@@ -5,9 +5,9 @@ import type { Metadata } from 'next';
 import type { Route } from 'next';
 import { redirect } from 'next/navigation';
 
-import { formatWikiTitle } from '@/modules/catalog/publishing/metadata';
-import { enumerateWeeklyBoardParams } from '@/modules/catalog/applause/server';
-import { RankingsBoardUnavailable } from '@/modules/catalog/applause/ui/rankings';
+import { formatWikiTitle } from '@/platform/publishing/metadata';
+import { enumerateWeeklyBoardParams } from '@/features/rankings/rankings-board';
+import { RankingsBoardUnavailable } from '@/features/rankings/RankingsBoardUnavailable';
 
 export async function generateMetadata({ params }: { params: Promise<{ locale: string }> }): Promise<Metadata> {
   const locale = parseLocale((await params).locale);

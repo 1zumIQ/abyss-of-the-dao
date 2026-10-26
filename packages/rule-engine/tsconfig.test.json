@@ -4,6 +4,6 @@
     "tsBuildInfoFile": "../../node_modules/.tmp/rule-engine-tsconfig.test.tsbuildinfo",
     "types": ["node"]
   },
-  "include": ["src/**/*.test.ts"],
+  "include": ["vitest.config.ts", "src/**/*.test.ts"],
   "exclude": []
 }

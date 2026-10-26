@@ -1,32 +1,36 @@
 import {
   createBlankAuthoringDraft,
+} from '@daoyuan/editor/domain/blank-draft';
+import {
   createDraftEntry,
+} from '@daoyuan/editor/domain/entry-mutations';
+import {
   WORKSHOP_AUTHORING_ENTRY_SOURCE_MAX_BYTES,
   WORKSHOP_AUTHORING_README_SOURCE_MAX_BYTES,
   WORKSHOP_AUTHORING_STYLE_SOURCE_MAX_BYTES,
-} from '@/modules/authoring/domain';
+} from '@daoyuan/editor/domain/section-size';
 import {
   type DraftUpdateProfilePhase,
-} from '@/modules/authoring/server/drizzle-draft-write';
-import { createWorkshopPackageDraft } from '@/modules/authoring/server/package-create';
+} from '@daoyuan/editor/authoring/server/drizzle-draft-write';
+import { createWorkshopPackageDraft } from '@daoyuan/editor/authoring/server/package-create';
 import {
   createWorkshopDraftEntry,
   createWorkshopDraftStyle,
   updateWorkshopDraftEntry,
   updateWorkshopDraftReadme,
-} from '@/modules/authoring/server/section-mutations';
-import type { DraftEntryV1 } from '@/modules/content/domain';
+} from '@daoyuan/editor/authoring/server/section-mutations';
+import type { DraftEntryV1 } from '@daoyuan/domain/mod-content';
 import {
   createDrizzleProfilePersistence,
   createWorkshopIdentityService,
   createWorkshopRequestIdentity,
   runCommittedWorkshopMutation,
   WORKSHOP_IDENTITY_KEY_ENVIRONMENT_VARIABLES,
-} from '@/modules/identity/server';
+} from '@daoyuan/workshop-governance/identity/server';
 import { readAuthSessionRuntimeConfig } from '@daoyuan/auth/session/config';
 import { createDiscordSessionToken } from '@daoyuan/auth/session/server';
 import { DAOYUAN_WIKI_LEGAL_VERSION } from '@daoyuan/auth/contracts';
-import { createWorkshopPGliteTestDatabase } from '../database/local-pglite';
+import { createWorkshopPGliteTestDatabase } from '@daoyuan/database/tooling/workshop/local-pglite';
 
 const profileId = '01890d57-02d8-7cc1-98a1-123456789abc';
 const packageRecordId = '01890d57-02d8-7cc1-98a1-123456789abd';

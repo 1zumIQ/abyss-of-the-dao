@@ -27,6 +27,8 @@ export const uiMessages = defineMessages({
     filters: 'Filters',
     resetFilters: 'Reset filters',
     backToTop: 'Back to top',
+    dismissNotice: 'Dismiss notice',
+    viewHelpFor: 'View help for {label}',
   },
   zh: {
     close: '关闭',
@@ -54,5 +56,7 @@ export const uiMessages = defineMessages({
     filters: '筛选',
     resetFilters: '重置筛选',
     backToTop: '返回顶部',
+    dismissNotice: '关闭提示',
+    viewHelpFor: '查看{label}说明',
   },
 });

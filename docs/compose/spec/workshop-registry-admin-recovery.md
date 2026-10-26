@@ -1,5 +1,7 @@
 # Registry and administration recovery
 
+Target source owners are Registry for its complete session/diagnostics/recovery operations and repositories, and Workshop Governance for complete administrator access/UI/operations. The App owns configured routes and deployment/provider binding. Follow the [capability-package specification](../../architecture/capability-package-boundaries.md); current operational paths below remain valid and do not establish completed source moves or a permanent App business remainder.
+
 Public-bucket CORS synchronization derives bucket and canonical origin from an explicit Preview/Production target, defaults to a read-only plan, and permits only the exact desired GET policy. Explicit apply requires exact remote readback. Preserve object URLs, pointer/Index schemas, SSR fallback and client flow.
 
 Administration keeps 401 for unauthenticated, 403 for authenticated callers without capability and 404 for genuinely missing resources; banned-profile concealment retains its existing policy. Render 403 as an explicit account-permission notice with creation-center/public-directory navigation, never a public-content not-found page.

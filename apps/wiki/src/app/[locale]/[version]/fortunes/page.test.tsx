@@ -8,11 +8,11 @@ const notFoundMock = vi.hoisted(() => vi.fn(() => {
 }));
 const getFortuneSummaryDataMock = vi.hoisted(() => vi.fn());
 
-vi.mock('next/navigation', async () => { const { createNextNavigationMock } = await import('@/tooling/testing/mock-next-navigation'); return createNextNavigationMock({
+vi.mock('next/navigation', async () => { const { createNextNavigationMock } = await import('@daoyuan/config/testing/next-navigation'); return createNextNavigationMock({
   notFound: () => notFoundMock(),
 }); });
 
-vi.mock('@/modules/catalog/fortune/query', () => ({
+vi.mock('@/features/fortune/data', () => ({
   getFortuneSummaryData: getFortuneSummaryDataMock,
 }));
 
@@ -63,7 +63,7 @@ describe('fortune route page', () => {
 
     fireEvent.pointerDown(screen.getByRole('button', { name: "Open filters and settings" }), { button: 0, ctrlKey: false });
     const filterActions = await screen.findByRole('group', { name: "Fortune filter actions" });
-    fireEvent.click(within(filterActions).getByRole('button', { name: "Filters" }));
+    fireEvent.click(within(filterActions).getByRole('menuitem', { name: "Filters" }));
     expect(await screen.findByText("Showing 1 / 1 fortunes")).toBeInTheDocument();
   });
 

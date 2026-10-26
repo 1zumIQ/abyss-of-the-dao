@@ -7,11 +7,11 @@ import { createHash } from 'node:crypto';
 import {
   readWorkshopBlobWithinLimit,
   type WorkshopRegistryCurrentPointerStorePort,
-} from '@/platform/blob';
+} from '@daoyuan/blob/workshop';
 import {
   createWorkshopProviderCacheHeaders,
 } from '#workshop/provider/cache-headers';
-import { mapAndReportWorkshopHttpFailure } from '@/platform/observability/server/reporter';
+import { mapAndReportWorkshopHttpFailure } from '@daoyuan/workshop-observability/server/reporter';
 
 export const WORKSHOP_REGISTRY_CURRENT_MAXIMUM_BYTES = 64 * 1_024;
 

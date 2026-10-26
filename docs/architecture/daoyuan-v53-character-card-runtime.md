@@ -1,6 +1,6 @@
 # DaoYuan v5.3 Card Runtime
 
-This describes static original card mechanics from `packages/catalog-data/data/cards/5.3.0/source.json`, not the generic Tavern host or Workshop installation. Original Chinese game fields/names/tokens inside that audited source are immutable business content; English developer prose does not translate their identities.
+This describes static original card mechanics from `packages/data/data/cards/5.3.0/source.json`, not the generic Tavern host or Workshop installation. Original Chinese game fields/names/tokens inside that audited source are immutable business content; English developer prose does not translate their identities.
 
 ## Composition
 

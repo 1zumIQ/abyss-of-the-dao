@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 
-import { DataScopeBridge } from '@/modules/shell/ui/DataScopeBridge';
+import { DataScopeBridge } from '@daoyuan/workshop-client/shell/DataScopeBridge';
 
 export default function WorkshopPrivateLayout({ children }: Readonly<{
   children: ReactNode;

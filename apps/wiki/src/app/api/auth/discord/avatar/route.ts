@@ -3,7 +3,7 @@ import {
   fetchDiscordAvatar,
   readAuthSessionRuntimeConfig,
   readRequestSession,
-} from '@/modules/auth/server';
+} from '@/platform/auth/server';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';

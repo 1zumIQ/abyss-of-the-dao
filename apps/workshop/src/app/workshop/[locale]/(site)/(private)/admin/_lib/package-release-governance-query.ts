@@ -1,6 +1,6 @@
 import {
   listWorkshopPackageReleaseGovernanceQuerySchemaV1,
-} from '@/modules/moderation/domain';
+} from '@daoyuan/workshop-governance/moderation/domain';
 
 type SearchParams = Readonly<Record<string, string | string[] | undefined>>;
 

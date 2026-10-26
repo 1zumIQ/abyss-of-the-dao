@@ -3,18 +3,20 @@ import 'server-only';
 import { createWorkshopRegistryBackedRequestIdentity } from '@/app/workshop/_lib/request-identity-runtime';
 import {
   createPackageDraftCommandSchemaV1,
+} from '@daoyuan/editor/authoring/domain/contracts';
+import {
   WorkshopAuthoringError,
-} from '@/modules/authoring/domain/contracts';
-import { createWorkshopPackageDraft } from '@/modules/authoring/server/package-create';
+} from '@daoyuan/editor/domain/contracts';
+import { createWorkshopPackageDraft } from '@daoyuan/editor/authoring/server/package-create';
 import {
   runCommittedWorkshopMutation,
   type WorkshopRequestIdentity,
-} from '@/modules/identity/server/request-actor';
-import type { WorkshopDatabaseTransaction } from '@/platform/database/contract';
-import { workshopBrowserJsonResponse } from '@/platform/browser-json';
-import { findPostgresError } from '@/platform/database/server/postgres-errors';
+} from '@daoyuan/workshop-governance/identity/server/request-actor';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
+import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
+import { findPostgresError } from '@daoyuan/database/workshop/server';
 import { transferFailurePhase } from '@daoyuan/monitoring/failure-phase';
-import { mapAndReportWorkshopHttpFailure } from '@/platform/observability/server/reporter';
+import { mapAndReportWorkshopHttpFailure } from '@daoyuan/workshop-observability/server/reporter';
 
 import {
   WORKSHOP_AUTHORING_HTTP_SCHEMA_VERSION,

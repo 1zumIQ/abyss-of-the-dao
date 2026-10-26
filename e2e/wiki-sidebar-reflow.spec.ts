@@ -24,7 +24,17 @@ async function openGallery(page: Page) {
   await expect(grid).not.toHaveAttribute('aria-busy', 'true');
   await expect.poll(() => grid.getByRole('article').count()).toBeGreaterThan(12);
   await page.evaluate(() => document.fonts.ready);
-  return page.getByRole('button', { name: /^(Collapse|Expand) character filters$/ });
+  const toggle = page.getByRole('button', { name: /^(Collapse|Expand) character filters$/ });
+  // A usable grid can still be entering. Measure sidebar interaction only after
+  // the toggle and its ancestors have finished their entrance transforms.
+  await toggle.evaluate(async (element) => {
+    const animations: Animation[] = [];
+    for (let owner: Element | null = element; owner; owner = owner.parentElement) {
+      animations.push(...owner.getAnimations());
+    }
+    await Promise.allSettled(animations.map((animation) => animation.finished));
+  });
+  return toggle;
 }
 
 async function captureNextClick(page: Page) {

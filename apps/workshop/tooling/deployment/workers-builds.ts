@@ -2,15 +2,14 @@ import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { z } from 'zod';
+import { runCommand } from '@daoyuan/cli/command';
+import { formatCliFailure } from '@daoyuan/cli/failure';
 import { readSentryUploadConfiguration, SENTRY_SOURCE_MAPS_ENV } from '@daoyuan/cli/sentry';
 
 import {
   cloudflareWorkersBuildEnvironment,
   parseCloudflareWorkersBuildInput,
 } from '../environment/cloudflare-environment';
-import {
-  runWorkshopCommand,
-} from './contracts';
 import {
   assertCloudflareDeploymentArtifact,
   cloudflareDeploymentProvider,
@@ -31,7 +30,7 @@ async function prepare(environment: NodeJS.ProcessEnv): Promise<void> {
     input,
   );
   isolatedEnvironment[SENTRY_SOURCE_MAPS_ENV] = 'true';
-  await runWorkshopCommand(
+  await runCommand(
     resolve(monorepoRoot, 'node_modules/.bin/turbo'),
     ['run', 'typecheck', 'lint', '--filter=@daoyuan/workshop...'],
     { cwd: monorepoRoot, environment: isolatedEnvironment },
@@ -40,7 +39,7 @@ async function prepare(environment: NodeJS.ProcessEnv): Promise<void> {
     environment: isolatedEnvironment,
     projectRoot,
     monorepoRoot,
-    runCommand: runWorkshopCommand,
+    runCommand,
   }, target);
   await assertCloudflareDeploymentArtifact(
     projectRoot,
@@ -58,7 +57,7 @@ async function publish(
     environment,
     projectRoot,
     monorepoRoot,
-    runCommand: runWorkshopCommand,
+    runCommand,
   }, input.DAOYUAN_ENVIRONMENT, action);
 }
 
@@ -70,11 +69,7 @@ async function main(): Promise<void> {
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   void main().catch((error: unknown) => {
-    console.error(
-      error instanceof Error
-        ? error.message
-        : 'Workshop Workers Build failed',
-    );
+    console.error(formatCliFailure(error, 'Workshop Workers Build failed'));
     process.exitCode = 1;
   });
 }

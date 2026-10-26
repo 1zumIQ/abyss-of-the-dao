@@ -1,4 +1,4 @@
-import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/catalog/embed/protocol/workshop-dymod/media-types';
+import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
 import { flushPendingUpdates } from '@daoyuan/config/testing/flush-pending-updates';
 
 /** @vitest-environment jsdom */
@@ -17,22 +17,33 @@ import {
   encodeRegistryCanonicalJson,
   registryIndexWireSchemaV1,
   verifyRegistryIndexCanonicalBytes,
-} from '@/modules/registry/domain';
-import { createPreviewContextFixture } from '#test/local-preview-context';
-import type { WorkshopPreviewContextValue } from '@/modules/local-preview/ui/session/WorkshopPreviewProvider';
+} from '@daoyuan/domain/registry/snapshot';
+import { createPreviewContextFixture } from '@daoyuan/previewer/testing/workshop-preview-context';
+import { presentWorkshopPreviewUiMessage } from '@daoyuan/previewer/workshop/session/failure-messages';
+import { presentWorkshopRegistryFailure } from '@daoyuan/registry/ui/client/registry-failure-presentation';
+import type { WorkshopPreviewContextValue } from '@daoyuan/previewer/workshop/session/WorkshopPreviewSession';
 import {
   createEmptyLocalPreviewProjectionV1,
   createLocalPreviewProjectionV1,
-} from '@/modules/local-preview/view-model';
+} from '@daoyuan/previewer/view-model';
 import {
   workshopPreviewWorkerCurrentViewStateSchema,
   type WorkshopPreviewWorkerViewState,
-} from '@/modules/local-preview/worker/protocol';
+} from '@daoyuan/previewer/worker/protocol';
 
-import { WorkshopBrowserAuthProvider } from '@/modules/shell/ui/useWorkshopBrowserAuth';
-import { WorkshopMobileShell } from '@/modules/shell/ui/WorkshopMobileShell';
+import { WorkshopBrowserAuthProvider } from '@daoyuan/workshop-client/shell/useWorkshopBrowserAuth';
+import { WorkshopMobileShell } from '@daoyuan/workshop-client/shell/WorkshopMobileShell';
+import { translate } from '@daoyuan/i18n/core';
 
+import { buildWorkshopSiteNavigation } from '../../_components/site-navigation';
+import { messages as siteNavigationMessages } from '../../_components/site-navigation-messages';
 import { LocalPreviewWorkspaceView } from './LocalPreviewWorkspace';
+
+const configurationNavigation = buildWorkshopSiteNavigation(
+  '/workshop/configurations',
+  'independent',
+  (key) => translate(siteNavigationMessages, 'en', key),
+);
 
 import { ToastProvider } from '@daoyuan/ui/toast';
 
@@ -114,7 +125,7 @@ async function createCardState(): Promise<WorkshopPreviewWorkerViewState> {
     checking: false,
     readOnly: false,
     tavernInstallationPackageIds: null,
-    tavernSourcePlanReady: false,
+    tavernSourcePlanRejection: { reason: 'source-evidence-unavailable', packageId: null, entryId: null },
     missingActualReason: 'pending-card-context',
   });
   return workshopPreviewWorkerCurrentViewStateSchema.parse({
@@ -152,6 +163,7 @@ function createPreview(
   source: 'current' | 'last-known-good' = 'current',
 ) {
   const value = createPreviewContextFixture(state, {
+    presentMessage: (message, locale) => presentWorkshopPreviewUiMessage(message, locale, presentWorkshopRegistryFailure),
     registry: { status: 'available', source, error: null },
   });
   return { actions: value.actions, value };
@@ -184,11 +196,19 @@ describe('LocalPreviewWorkspace', () => {
     expect(preview.actions.start).toHaveBeenCalledTimes(1);
     expect(screen.getByLabelText("Select JSON file")).toBeEnabled();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: "View help for Configuration" }));
-    expect(await screen.findByRole('dialog', { name: 'Help for Configuration' })).toBeVisible();
-    fireEvent.click(screen.getByRole('button', { name: "View help for Configuration" }));
-    fireEvent.click(screen.getByRole('button', { name: 'View help for JSON file' }));
-    expect(await screen.findByRole('dialog', { name: 'Help for JSON file' })).toBeVisible();
+    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+    const configurationHelp = screen.getByRole('button', { name: "View help for Configuration" });
+    act(() => {
+      configurationHelp.focus();
+    });
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(/installed content/);
+    const fileHelp = screen.getByRole('button', { name: 'View help for JSON file' });
+    act(() => {
+      fileHelp.focus();
+    });
+    await waitFor(() => {
+      expect(screen.getByRole('tooltip')).toHaveTextContent(/16 MiB/);
+    });
     expect(await screen.findByRole('heading', { name: /active dependencies/i }))
       .toBeInTheDocument();
     // Diagnostics and adjustments live in the bottom drawer; opening it reveals the empty state.
@@ -498,7 +518,7 @@ describe('LocalPreviewWorkspace', () => {
     const preview = createPreview();
     const rendered = renderWithNotices(
       <WorkshopBrowserAuthProvider>
-        <WorkshopMobileShell>
+        <WorkshopMobileShell navigation={configurationNavigation}>
           <LocalPreviewWorkspaceView preview={preview.value} />
         </WorkshopMobileShell>
       </WorkshopBrowserAuthProvider>,
@@ -528,7 +548,7 @@ describe('LocalPreviewWorkspace', () => {
     }));
     renderWithNotices(
       <WorkshopBrowserAuthProvider>
-        <WorkshopMobileShell>
+        <WorkshopMobileShell navigation={configurationNavigation}>
           <LocalPreviewWorkspaceView preview={preview.value} />
         </WorkshopMobileShell>
       </WorkshopBrowserAuthProvider>,

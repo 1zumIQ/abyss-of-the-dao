@@ -14,6 +14,8 @@
 >
 > Workshop platform amendment, 2026-10-20: [Retiring the Workshop Vercel target](./2026-10-20-retire-workshop-vercel-target.md) removes `dev:workshop:vercel` from the preserved command list; Workshop builds and develops only on Cloudflare.
 >
+> Capability-ownership amendment, 2026-10-24, revised 2026-10-25: [Capability packages and Domain consolidation](./2026-10-24-capability-packages-and-domain-consolidation.md) replaces the two-consumer admission rule. Dedicated App pages/features may own their complete components, state, queries, styles and tests. Packages own shared capabilities or boundaries with concrete dependency, runtime, verification or maintenance benefits, without mechanical page/directory extraction. The [capability-package specification](../architecture/capability-package-boundaries.md) defines ownership; the project inventory records implementation. Delivery, runtime isolation, package-to-App restrictions and release boundaries remain in force.
+>
 > Platform amendment, 2026-08-14: The original Vercel branch rules, universal WDK integration, and shared session-secret setup are historical. Cloudflare Workers/vinext became the active line (`dev-cf` Preview, `main-cf` Production); at that date Preview Builds were connected, Production Builds/triggers were not yet configured, and Vercel Production no longer served official domains. Resolve current state from the stable specification and [Wiki migration](./2026-07-29-wiki-vinext-cloudflare.md), [Workshop migration](./2026-07-30-workshop-vinext-cloudflare.md), [Workers Builds](./2026-08-01-cloudflare-workers-builds-github.md), and [Check IP migration](./2026-08-04-check-ip-vinext-cloudflare.md).
 
 ## Context
@@ -52,33 +54,56 @@ Historical Vercel Preview origins were `https://preview.daoyuan.mayuworld.com`, 
 
 User entrypoints, canonical metadata, and share URLs use the Wiki domain. Upstream origins are delivery details. Scripts has neither sitemap entries nor canonical pages.
 
-### 6. Extract genuinely shared packages
+### 6. Package complete capabilities
 
-Initial packages were Config, UI, Catalog, Catalog Data, and planned Search. Auth was to be extracted only when Workshop became a real server-auth consumer. Admission requires two actual independent delivery-unit consumers; do not mechanically package every module.
+Initial packages were Config, UI, Catalog, Catalog Data and planned Search. Auth
+was originally admitted after Workshop became a server-auth consumer. Those
+consumer-count conditions are historical. The capability-ownership amendment
+allows complete dedicated App features and packages with demonstrated shared or
+independent boundary benefits. Implementation and relevant tests stay cohesive.
+Apps may consume shared contracts and mechanisms without moving their entire page
+implementation into packages; do not duplicate the same state or rule across those
+owners. Remove replaced implementations and obsolete forwarding entries.
 
-Config owns reusable TS/ESLint/PostCSS configuration plus the checked-in local development port topology (`packages/config/development-ports.ts`), which build/dev tooling consumes; it still does not own app Next/env/deployment/test composition. UI owns shadcn/Radix primitives, `cn()`, and shared tokens; apps own Tailwind detection, page variants, root/body styles, headers, and layout.
+Config owns reusable engineering configuration and the checked-in development
+port topology (`packages/config/development-ports.ts`).
+UI owns neutral components and tokens. Feature components, styles, state and
+business repositories belong to their capability owner. Apps own their route
+files, configured framework/platform entrypoints, global style aggregation and
+final composition, rather than a second feature implementation.
 
-[Shared Search](./2026-07-29-shared-catalog-search-provider.md) now serves Wiki/Workshop and owns provider-neutral contracts, ranking, normalization, and engine adapters, not Catalog/Registry schemas. Catalog contains cross-app domain/routes/protocols and UI with actual consumers; Gallery, Modal, Publishing, Redis Repositories, and Wiki composition remain app-owned. Business UI lives with its capability rather than a technical `catalog-ui` package.
+[Shared Search](./2026-07-29-shared-catalog-search-provider.md) retains generic
+provider, ranking, normalization and engine adapters, and now owns search formats,
+resource validation, provider caching and fallback. Wiki owns its browsing, Modal
+navigation and preferences; Modal owns shared detail and iframe lifecycle. Content
+owns content semantics and admission, and Data owns game-field extraction and
+generation. Applause, Sharing and Publishing keep their complete capabilities.
+Registry owns Workshop browsing and acquisition. Business UI stays with its
+App-feature or package owner. See the central
+specification for the complete owner inventory and current project structure for
+what has actually moved.
 
-Catalog Data owns raw inputs, generators, committed outputs, and reading adapters. Dependency direction is `catalog-data -> catalog -> search`; Wiki consumes all three, Workshop consumes Search, Scripts consumes Catalog/Catalog Data.
+The original `catalog-data -> catalog -> search` inventory is historical. The
+accepted target separates Content/Data from Domain/Rules/Card Data while retaining
+one source of truth for shared contracts, explicit exports and acyclic dependencies.
 
 ### 7. Use explicit package and runtime entries
 
 Every workspace is private under `@daoyuan/*`. Imports cross exports only, never filesystem paths. Search has browser-safe `provider`, `ranking`, `query`, `query/pinyin`, `orama`, and `substring` entries, no root barrel/app source/domain DTOs.
 
-Catalog has explicit capability entries for versioning (registry/policy/normalization/core-version), Character/Lore domain/routes, Fortune, Embed protocols (messages, Tavern, `.dymod` contracts/inspector/projector/verifier), Search contracts/adapters, Terms domain/index/popover/Markdown/CSS, and Applause domain/contracts/periods/ranking/registry/protocol. Domain/routes/protocol do not import React, Next, Node, or UI. UI consumes its own domain and shared UI; interactive files declare `use client` individually. No mixed client/server root barrel.
+The original Catalog had explicit capability entries for versioning (registry/policy/normalization/core-version), Character/Lore domain/routes, Fortune, Embed protocols (messages, Tavern, `.dymod` contracts/inspector/projector/verifier), Search contracts/adapters, Terms domain/index/popover/Markdown/CSS, and Applause domain/contracts/periods/ranking/registry/protocol. Pure domain/routes/protocol entries do not import React, Next, Node, or UI. A capability package may contain separate runtime-specific entries without exposing their closure through those pure entries. UI consumes its own domain and shared UI; interactive files declare `use client` individually. No mixed client/server root barrel.
 
-Generated Catalog Data is private. Consumers use explicit `server`, `image-normalizer`, `artifacts`, `search-metadata`, `paths`, `term-summaries`, `workshop-card-manifests`, and `workshop-character-pools` exports.
+Generated data artifacts remain private behind explicit exports. The original Catalog Data export inventory included `server`, `image-normalizer`, `artifacts`, `search-metadata`, `paths`, `term-summaries`, `workshop-card-manifests` and `workshop-character-pools`; checked-in package manifests own the current inventory.
 
 ### 8. Own Catalog data and public resources explicitly
 
 Commit generated Catalog Data as auditable release facts. Local verification rebuilds in temporary directories and compares semantic hashes. `build:data` is offline/deterministic; remote image sync/uploads/manifest changes require explicit `sync:images:r2`.
 
-`/applause-character-registry.json` remains static/public. Permanent identity lives in `packages/catalog/src/applause/domain/character-registry.json`; Catalog Data derives its public output; Wiki materializes its own public file through a consumer-owned dev/build task.
+`/applause-character-registry.json` remains static/public. Permanent identity now lives in `packages/content/src/character/registry/character-registry.json`; Data derives its public output; Wiki materializes its own public file through a consumer-owned dev/build task.
 
 ### 9. Keep Scripts delivery separate from CDN release
 
-Scripts owns Widget runtime/custom elements/Tavern adapters/window injection, build entries, fixtures, performance tests, manifests, release, and publish logic. Shared Catalog domains/protocols/popovers remain in Catalog.
+Scripts originally contained Widget runtime/custom elements/Tavern adapters/window injection as well as delivery tooling. Under the capability-package amendment, complete Widget and Host implementations, UI/state and their tests belong to the owning capability packages. Scripts retains configured entrypoints, final artifact assembly, deployment fixtures and release/CDN publication authority. Target Content and runtime responsibilities are defined in the capability-package specification; release-level browser tests still verify the composed artifacts.
 
 Enabled Scripts deployments expose current-Git `/scripts/prod/latest/**` and `/scripts/preview/latest/**` fixture channels. In the historical Vercel line only the deployment's `VERCEL_ENV` channel embeds the Workshop key registry (`prod` Production; `preview` Preview/Development); the other uses empty trust roots and fails closed. Environment values never cross-read.
 
@@ -86,17 +111,17 @@ These are configuration channels, not formal CDN mirrors. Builds/deployments nev
 
 ### 10. Keep Wiki as Auth authority
 
-Wiki owns Discord OAuth/callback and Cookie issuance/clearing. Shared Auth provides browser-safe contracts and server-only principal verification when actually needed. The original Vercel projects shared `DAOYUAN_AUTH_SESSION_SECRET` so Workshop verified main-origin cookies locally without calling Wiki over the network.
+Wiki remains the exclusive deployed Discord OAuth/callback and Cookie issuer. Under the capability target, Auth owns complete OAuth/PKCE/session/grant operations and repositories through explicit server entries; Wiki binds issuer routes, Cookie/origin/secret configuration and providers. Workshop binds principal verification without gaining issuer endpoints. The original Vercel projects shared `DAOYUAN_AUTH_SESSION_SECRET` so Workshop verified main-origin cookies locally without calling Wiki over the network.
 
 Production uses `__Host-daoyuan-session`. Direct Workshop upstream access does not inherit main-domain login. Test authenticated flows through Wiki `/workshop/**`; do not weaken this to cross-subdomain Domain Cookies. Current platform secret configuration follows the stable specification.
 
-### 11. Keep CSS and shadcn composition app-owned
+### 11. Keep style delivery in Apps and feature styles with capabilities
 
-UI is the shared shadcn registry target. Wiki/Workshop own `components.json` targeting `@daoyuan/ui` with `rsc: true`; Scripts originally had none. Apps keep global CSS aggregators, import tokens explicitly, and scan actual workspaces with Tailwind v4 `@source`. Wiki scans itself/UI/Catalog, excluding generated architecture baselines.
+UI is the shared shadcn registry target. Wiki/Workshop own `components.json` targeting `@daoyuan/ui` with `rsc: true`; Scripts originally had none. Apps keep global CSS aggregators, import tokens explicitly, and scan their actual consuming workspaces with Tailwind v4 `@source`, excluding generated architecture baselines. Feature styles and components move with their complete capability; App style aggregation does not make feature presentation App-owned.
 
 ### 12. Preserve public tasks and cache rules
 
-Root dev commands run a non-deployed launcher (`tooling/dev/run-development.ts`) that composes zone environment and forwards to Turbo; other root commands still forward to Turbo or exact filters. Workshop dev commands name providers explicitly. Unsuffixed dev/build default to Cloudflare; Vercel uses explicit commands. Preserve `dev`, `dev:cloudflare`, `dev:vercel`, `dev:wiki`, `dev:workshop:cloudflare`, `dev:workshop:vercel`, `dev:scripts`, `dev:check-ip`, `build`, `build:data`, `build:script`, `typecheck`, `lint`, `test`, `test:e2e`, `release:script:prod`, and `release:script:preview`.
+Root dev commands run a non-deployed launcher (`tooling/dev/run-development.ts`) that composes zone environment and forwards to Turbo; other root commands still forward to Turbo or exact filters. Workshop dev commands name providers explicitly. Unsuffixed dev/build default to Cloudflare; Vercel uses explicit commands. Preserve `dev`, `dev:cloudflare`, `dev:vercel`, `dev:wiki`, `dev:workshop:cloudflare`, `dev:scripts`, `dev:check-ip`, `build`, `build:data`, `build:script`, `typecheck`, `lint`, `test`, `test:e2e`, `release:script:prod`, and `release:script:preview`. The former `dev:workshop:vercel` command was removed by the 2026-10-20 retirement and is not part of this preserved list.
 
 Default local ports are Wiki 3000, Workshop 3001, Scripts 3002, Check IP 3003; setting `DAOYUAN_DEV_PORT_OFFSET` shifts all zone and inspector ports and their local origins so a second worktree can run concurrently. Full dev runs each Cloudflare task (vinext for Wiki/Check IP, Workshop Cloudflare runtime, Scripts Next dev); Vercel dev uses linked projects. Each zone returns `X-Daoyuan-Zone` for reuse/debugging.
 
@@ -124,4 +149,4 @@ Multiple project/env/config/link sets, monorepo tracing/transpilation, explicit 
 
 ### Guardrails
 
-Apps never import one another's source; packages never import apps. Widget runtime stays out of shared Catalog. Domain/protocol do not import frameworks/data implementations. Preserve secure Cookies, disabled-zone direct-origin 404s, URLs/Redis/APIs/Widgets/visual behavior, and explicit CDN release authorization.
+Apps never import one another's source; packages never import apps. Widget Host runtime stays out of the game-content package and pure domain entries. Pure domain/protocol entries do not import frameworks/data implementations; runtime-specific capability entries remain explicit. Preserve secure Cookies, disabled-zone direct-origin 404s, URLs/Redis/APIs/Widgets/visual behavior, and explicit CDN release authorization.

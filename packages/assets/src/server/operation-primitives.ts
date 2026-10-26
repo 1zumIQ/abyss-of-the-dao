@@ -1,0 +1,83 @@
+import 'server-only';
+
+import {
+  WorkshopImageError,
+  type WorkshopImageErrorCode,
+} from '@daoyuan/domain/assets';
+import {
+  requireWorkshopCapability,
+  type WorkshopActor,
+} from '@daoyuan/workshop-governance/identity/domain';
+import {
+  runCommittedWorkshopMutation,
+  type WorkshopRequestIdentity,
+} from '@daoyuan/workshop-governance/identity/server/request-actor';
+
+import type { WorkshopImagePersistenceResult } from './persistence';
+
+const failureMessages: Readonly<Record<WorkshopImageErrorCode, string>> = {
+  UPLOAD_INTENT_NOT_FOUND: 'The requested image upload does not exist',
+  UPLOAD_INTENT_EXPIRED: 'The image upload has expired',
+  UPLOAD_INTENT_STATE_CONFLICT: 'The image upload is not in the required state',
+  UPLOAD_DECLARED_SIZE_MISMATCH: 'The uploaded image size does not match its declaration',
+  PRIVATE_BLOB_QUOTA_EXCEEDED: 'The publisher private image quota would be exceeded',
+  SOURCE_SIZE_EXCEEDED: 'The source image exceeds the upload size limit',
+  SOURCE_MEDIA_TYPE_UNSUPPORTED: 'The source image media type is not supported',
+  SOURCE_MEDIA_TYPE_MISMATCH: 'The source image media type does not match its bytes',
+  SOURCE_ANIMATION_NOT_ALLOWED: 'Animated source images are not supported',
+  SOURCE_DIMENSIONS_INVALID: 'The source image dimensions are invalid',
+  SOURCE_PIXEL_LIMIT_EXCEEDED: 'The source image pixel count is too large',
+  SOURCE_EDGE_LIMIT_EXCEEDED: 'The source image edge is too large',
+  SOURCE_DECODE_FAILED: 'The source image could not be decoded',
+  NORMALIZED_SIZE_EXCEEDED: 'The normalized image exceeds the size limit',
+  NORMALIZATION_CAPACITY_EXCEEDED: 'Image normalization capacity is temporarily exhausted',
+  NORMALIZATION_FAILED: 'The image could not be normalized safely',
+  NORMALIZATION_PROVIDER_UNAVAILABLE: 'The image normalization provider is temporarily unavailable',
+  PRIVATE_IMAGE_NOT_FOUND: 'The requested private image does not exist',
+  PRIVATE_IMAGE_NOT_AVAILABLE: 'The requested private image is not available',
+  ASSET_NOT_FOUND: 'The requested Workshop asset does not exist',
+  ASSET_PATH_CONFLICT: 'The Workshop asset path is already in use',
+  DRAFT_NOT_EDITABLE: 'The requested Workshop draft is not editable',
+  DRAFT_REVISION_CONFLICT: 'The Workshop draft revision is stale',
+};
+
+export function unwrapImagePersistenceResult<Value>(
+  result: WorkshopImagePersistenceResult<Value>,
+): Value {
+  if (result.ok) return result.value;
+  throw new WorkshopImageError(result.code, failureMessages[result.code]);
+}
+
+/** Runs one image mutation for an actor allowed to edit owned MODs, then commits it. */
+export async function runCommittedImageMutation<Transaction, Result>(
+  requestIdentity: WorkshopRequestIdentity<Transaction>,
+  request: Request,
+  environment: Readonly<Record<string, string | undefined>> | undefined,
+  mutation: (actor: WorkshopActor, transaction: Transaction) => Promise<Result>,
+): Promise<Result> {
+  return runCommittedWorkshopMutation(
+    requestIdentity,
+    request,
+    (actor, transaction) => {
+      requireWorkshopCapability(actor, 'edit_owned_mod');
+      return mutation(actor, transaction);
+    },
+    environment,
+  );
+}
+
+export type WorkshopImageTransactionRunner<Transaction> = <Result>(
+  operation: (transaction: Transaction) => Promise<Result>,
+) => Promise<Result>;
+
+export type WorkshopImageClock = () => Date;
+export type WorkshopImageIdGenerator = () => string;
+export type WorkshopCleanupOutboxDeferrer = (outboxId: string) => void;
+
+export function deferCommittedCleanupOutbox(
+  outboxId: string | null,
+  deferCleanupOutbox: WorkshopCleanupOutboxDeferrer | undefined,
+): void {
+  if (outboxId === null || deferCleanupOutbox === undefined) return;
+  deferCleanupOutbox(outboxId);
+}

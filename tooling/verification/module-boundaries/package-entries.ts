@@ -1,291 +1,178 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
-import type { ModuleRuntimeKind, PublicEntryDefinition } from './config';
+import type { ModuleRuntimeKind, PublicEntryDefinition } from './config.ts';
 
 /**
  * Public entries whose location is defined by a package exports map are
- * derived from that package.json at module load, so the registered import
- * surface cannot drift from what consumers can actually import. Adding an
- * export to the package automatically registers it as a boundary entry here.
+ * derived from that package.json when the registry loads, so the registered
+ * import surface cannot drift from what consumers can actually import. Adding
+ * an export to the package automatically registers it as a boundary entry.
+ * Each package declares how its exports map to entries in its own
+ * module-boundaries.ts.
  */
-const repoRoot = fileURLToPath(new URL('../../../', import.meta.url));
-
-type ExportSource = {
-  /** key under which the derived entries are returned */
-  name: string;
-  packageJsonPath: string;
-  idPrefix: string;
-  importPrefix: string;
+export type PackageEntryDerivation = {
+  /** Entry id prefix; defaults to the package name without its scope. */
+  idPrefix?: string;
   runtimeKind: ModuleRuntimeKind | ((key: string, target: string) => ModuleRuntimeKind);
-  toId?: (key: string) => string;
-  idMap?: Record<string, string>;
+  /**
+   * 'capability-directory' names an entry after its directory below `src`:
+   * `src/dymod/contracts.ts` and `src/dymod/media-types.ts` form `domain.dymod`.
+   */
+  toId?: 'capability-directory' | ((key: string, target: string) => string);
+  idMap?: Readonly<Record<string, string>>;
   skip?: (key: string, target: string) => boolean;
   /**
    * 'file' registers every export key as its own entry.
    * 'directory' groups a main export with sibling files under the same
    * directory as additional entries, so one directory exposes one boundary
    * entry with multiple import paths.
+   * 'package' makes the whole `src` tree of a single-capability package one
+   * area whose exports are its public entries.
    */
-  grouping: 'file' | 'directory';
+  grouping: 'file' | 'directory' | 'package';
+  /**
+   * Directory grouping only: project-relative source directories that each form
+   * one area with every export below them, including nested directories. The
+   * directory's index export, else its first export, is the main entry.
+   */
+  areaRoots?: readonly string[];
+};
+
+type ExportSource = PackageEntryDerivation & {
+  /** Project-relative package directory, such as `packages/ui`. */
+  packageDir: string;
+  idPrefix: string;
+  importPrefix: string;
 };
 
 const defaultToId = (prefix: string) => (key: string) =>
   `${prefix}.${key.slice(2).replace(/\.[^./]*$/, '').replaceAll('/', '-')}`;
 
-const catalogKinds: Record<string, ModuleRuntimeKind> = {
-  './embed/ui/modal-bridge': 'client',
-  './embed/ui/status': 'client',
-  './modal/layout': 'browser-safe',
-  './modal/entry': 'client',
-  './modal/frame': 'client',
-  './modal/media': 'client',
-  './modal/portrait-controls': 'client',
-  './modal/vertical-cover': 'client',
-  './terms/popover/markdown': 'client',
-};
-
-const catalogDataKinds: Record<string, ModuleRuntimeKind> = {
-  './server': 'server',
-  './image-normalizer': 'server',
-  './paths': 'build',
-  './term-summaries': 'build',
-  './term-summaries/generate': 'build',
-  './opening/build': 'build',
-};
-
-const sources: ExportSource[] = [
-  {
-    name: 'catalog',
-    packageJsonPath: 'packages/catalog/package.json',
-    idPrefix: 'catalog',
-    importPrefix: '@daoyuan/catalog',
-    runtimeKind: (key) => catalogKinds[key] ?? 'browser-safe',
-    toId: (key) => `catalog.${key.slice(2).replaceAll('/', '.')}`,
-    idMap: {
-      './embed/protocol/messages': 'catalog.modal.embed.protocol',
-    },
-    skip: (key) => key === './terms/popover/markdown.css',
-    grouping: 'directory',
-  },
-  {
-    name: 'catalog-data',
-    packageJsonPath: 'packages/catalog-data/package.json',
-    idPrefix: 'catalog-data',
-    importPrefix: '@daoyuan/catalog-data',
-    runtimeKind: (key) => catalogDataKinds[key] ?? 'browser-safe',
-    idMap: {
-      './server': 'catalog.data.server',
-    },
-    skip: (key) => key === './build',
-    grouping: 'file',
-  },
-  {
-    name: 'ui',
-    packageJsonPath: 'packages/ui/package.json',
-    idPrefix: 'ui',
-    importPrefix: '@daoyuan/ui',
-    runtimeKind: (key, target) => {
-      if (key === './markdown' || key === './messages') return 'browser-safe';
-      // The reflow entry exposes a React hook and belongs to the client runtime.
-      if (key === './live-grid-reflow') return 'client';
-      if (target.includes('/src/components/')) return 'client';
-      if (target.endsWith('client.tsx') || target.endsWith('components.tsx')) return 'client';
-      return 'browser-safe';
-    },
-    idMap: {
-      './account-settings-dialog.css': 'ui.account-settings-dialog-styles',
-      './dialog.css': 'ui.dialog-styles',
-      './drawer.css': 'ui.drawer-styles',
-      './legal-consent.css': 'ui.legal-consent-styles',
-      './markdown.css': 'ui.markdown-styles',
-      './mobile-shell.css': 'ui.mobile-shell-styles',
-      './theme.css': 'ui.theme-styles',
-      './toast.css': 'ui.toast-styles',
-      './topbar.css': 'ui.topbar-styles',
-      './live-grid-reflow.css': 'ui.live-grid-reflow-styles',
-      './reveal.css': 'ui.reveal-styles',
-      './app-entrance.css': 'ui.app-entrance-styles',
-      './skeleton.css': 'ui.skeleton-styles',
-      './icon-segment.css': 'ui.icon-segment-styles',
-      './state-panel.css': 'ui.state-panel-styles',
-      './diagnostics.css': 'ui.diagnostics-styles',
-    },
-    grouping: 'file',
-  },
-  {
-    name: 'i18n',
-    packageJsonPath: 'packages/i18n/package.json',
-    idPrefix: 'i18n',
-    importPrefix: '@daoyuan/i18n',
-    runtimeKind: (key) => key === './react' ? 'client' : key === './middleware' ? 'server' : 'browser-safe',
-    grouping: 'file',
-  },
-  {
-    name: 'schema',
-    packageJsonPath: 'packages/schema/package.json',
-    idPrefix: 'schema',
-    importPrefix: '@daoyuan/schema',
-    runtimeKind: 'browser-safe',
-    grouping: 'file',
-  },
-  {
-    name: 'rule-engine',
-    packageJsonPath: 'packages/rule-engine/package.json',
-    idPrefix: 'rule-engine',
-    importPrefix: '@daoyuan/rule-engine',
-    runtimeKind: 'browser-safe',
-    grouping: 'file',
-  },
-  {
-    name: 'search',
-    packageJsonPath: 'packages/search/package.json',
-    idPrefix: 'search',
-    importPrefix: '@daoyuan/search',
-    runtimeKind: 'browser-safe',
-    grouping: 'file',
-  },
-  {
-    name: 'webmcp',
-    packageJsonPath: 'packages/webmcp/package.json',
-    idPrefix: 'webmcp',
-    importPrefix: '@daoyuan/webmcp',
-    runtimeKind: 'browser-safe',
-    grouping: 'file',
-  },
-  {
-    name: 'notifications',
-    packageJsonPath: 'packages/notifications/package.json',
-    idPrefix: 'notifications',
-    importPrefix: '@daoyuan/notifications',
-    runtimeKind: (key) => key.startsWith('./ui/') ? 'client' : 'browser-safe',
-    grouping: 'directory',
-  },
-  {
-    name: 'auth',
-    packageJsonPath: 'packages/auth/package.json',
-    idPrefix: 'shared-auth',
-    importPrefix: '@daoyuan/auth',
-    runtimeKind: (key) => {
-      const subpath = key.slice(2);
-      return subpath.startsWith('server/') || subpath.endsWith('/server') ? 'server' : 'browser-safe';
-    },
-    idMap: {
-      './server/dpop-consumer': 'shared-auth.dpop-consumer-server',
-      './server/principal': 'shared-auth.principal-server',
-    },
-    grouping: 'file',
-  },
-  {
-    name: 'monitoring',
-    packageJsonPath: 'packages/monitoring/package.json',
-    idPrefix: 'monitoring',
-    importPrefix: '@daoyuan/monitoring',
-    runtimeKind: (key) => key === './sentry' || key === './sentry-error-data' || key === './redaction'
-      || key === './browser-failure-channel' ? 'browser-safe'
-      : key.startsWith('./browser-sentry') || key === './error-reporting-preference' ? 'client' : 'server',
-    // Test fakes are test-support entries, which only unit tests may import.
-    skip: (key) => key.startsWith('./testing/'),
-    grouping: 'file',
-  },
-  {
-    name: 'cloudflare-waf',
-    packageJsonPath: 'packages/cloudflare-waf/package.json',
-    idPrefix: 'cloudflare-waf',
-    importPrefix: '@daoyuan/cloudflare-waf',
-    runtimeKind: 'build',
-    grouping: 'file',
-  },
-  {
-    name: 'cli',
-    packageJsonPath: 'tooling/cli/package.json',
-    idPrefix: 'cli',
-    importPrefix: '@daoyuan/cli',
-    runtimeKind: 'build',
-    grouping: 'file',
-  },
-];
+const capabilityDirectoryId = (prefix: string) => (_key: string, target: string) => (
+  `${prefix}.${path.posix.dirname(target).replace(/^packages\/[^/]+\/src\/?/u, '').replaceAll('/', '.')}`
+);
 
 type ExportKey = { key: string; target: string };
 
-function loadExports(source: ExportSource): ExportKey[] {
-  const packageJson = JSON.parse(
-    readFileSync(path.join(repoRoot, source.packageJsonPath), 'utf8'),
-  ) as { exports?: unknown };
-  if (typeof packageJson.exports !== 'object' || packageJson.exports === null) {
-    throw new Error(`No exports map in ${source.packageJsonPath}; cannot derive boundary entries.`);
+function loadExports(source: ExportSource, exportsMap: unknown): ExportKey[] {
+  const packageJsonPath = `${source.packageDir}/package.json`;
+  if (typeof exportsMap !== 'object' || exportsMap === null) {
+    throw new Error(`No exports map in ${packageJsonPath}; cannot derive boundary entries.`);
   }
-  const packageDir = path.posix.dirname(source.packageJsonPath);
-  const entries = Object.entries(packageJson.exports as Record<string, unknown>);
-  const seen = new Set<string>();
+  const { packageDir } = source;
+  const entries = Object.entries(exportsMap as Record<string, unknown>);
   return entries
     .filter(([key]) => key.startsWith('./'))
     .filter(([key, target]) => !source.skip?.(key, target as string))
     .map(([key, target]): ExportKey => {
       if (typeof target !== 'string') {
-        throw new Error(`Export ${source.packageJsonPath} ${key} is not a plain file target; cannot derive a boundary entry.`);
+        throw new Error(`Export ${packageJsonPath} ${key} is not a plain file target; cannot derive a boundary entry.`);
       }
-      if (seen.has(key)) throw new Error(`Duplicate export key ${key} in ${source.packageJsonPath}.`);
-      seen.add(key);
       return { key, target: path.posix.join(packageDir, target.replace(/^\.\//, '')) };
     });
 }
 
-function entryId(source: ExportSource, key: string): string {
-  return source.idMap?.[key] ?? source.toId?.(key) ?? defaultToId(source.idPrefix)(key);
+function entryId(source: ExportSource, key: string, target: string): string {
+  const toId = source.toId === 'capability-directory'
+    ? capabilityDirectoryId(source.idPrefix)
+    : source.toId;
+  return source.idMap?.[key] ?? toId?.(key, target) ?? defaultToId(source.idPrefix)(key);
 }
 
 function isIndexTarget(target: string): boolean {
   return /^index\./.test(path.posix.basename(target));
 }
 
-function deriveFromSource(source: ExportSource): PublicEntryDefinition[] {
-  const exports = loadExports(source);
+function createEntry(
+  source: ExportSource,
+  id: string,
+  sourceRoot: string,
+  main: ExportKey,
+  additional: readonly ExportKey[] = [],
+): PublicEntryDefinition {
+  return {
+    id,
+    sourceRoot,
+    entryFile: main.target,
+    importPath: `${source.importPrefix}/${main.key.slice(2)}`,
+    ...(additional.length > 0 ? {
+      additionalEntries: additional.map(({ key, target }) => ({
+        entryFile: target,
+        importPath: `${source.importPrefix}/${key.slice(2)}`,
+      })),
+    } : {}),
+    runtimeKind: typeof source.runtimeKind === 'function'
+      ? source.runtimeKind(main.key, main.target)
+      : source.runtimeKind,
+  };
+}
+
+function deriveFromSource(source: ExportSource, exportsMap: unknown): PublicEntryDefinition[] {
+  const exports = loadExports(source, exportsMap);
   if (exports.length === 0) return [];
 
-  if (source.grouping === 'file') {
-    return exports.map(({ key, target }) => ({
-      id: entryId(source, key),
-      sourceRoot: isIndexTarget(target) ? path.posix.dirname(target) : target,
-      entryFile: target,
-      importPath: `${source.importPrefix}/${key.slice(2)}`,
-      runtimeKind: typeof source.runtimeKind === 'function' ? source.runtimeKind(key, target) : source.runtimeKind,
-    }));
+  if (source.grouping === 'package') {
+    const [main, ...rest] = exports;
+    return [createEntry(source, source.idPrefix, path.posix.join(source.packageDir, 'src'), main, rest)];
   }
 
-  const byDir = new Map<string, ExportKey[]>();
-  for (const entry of exports) {
-    const dir = path.posix.dirname(entry.target);
-    byDir.set(dir, [...(byDir.get(dir) ?? []), entry]);
+  if (source.grouping === 'file') {
+    return exports.map((entry) => createEntry(
+      source,
+      entryId(source, entry.key, entry.target),
+      isIndexTarget(entry.target) ? path.posix.dirname(entry.target) : entry.target,
+      entry,
+    ));
   }
 
   const consumed = new Set<string>();
   const entries: PublicEntryDefinition[] = [];
+  const areaRoots = [...(source.areaRoots ?? [])].sort((left, right) => right.length - left.length);
+  for (const root of areaRoots) {
+    const members = exports.filter((entry) => (
+      !consumed.has(entry.key) && entry.target.startsWith(`${root}/`)
+    ));
+    if (members.length === 0) {
+      throw new Error(`Area root ${root} of ${source.packageDir} has no export.`);
+    }
+    const main = members.find((member) => path.posix.dirname(member.target) === root && isIndexTarget(member.target))
+      ?? members[0];
+    for (const member of members) consumed.add(member.key);
+    entries.push(createEntry(
+      source,
+      source.idMap?.[main.key] ?? (source.toId === 'capability-directory'
+        ? `${source.idPrefix}.${root.replace(/^packages\/[^/]+\/src\/?/u, '').replaceAll('/', '.')}`
+        : entryId(source, main.key, main.target)),
+      root,
+      main,
+      members.filter((member) => member !== main),
+    ));
+  }
+
+  const byDir = new Map<string, ExportKey[]>();
+  for (const entry of exports.filter((entry) => !consumed.has(entry.key))) {
+    const dir = path.posix.dirname(entry.target);
+    byDir.set(dir, [...(byDir.get(dir) ?? []), entry]);
+  }
+
   for (const [dir, members] of byDir) {
     const indexMain = members.find((member) => isIndexTarget(member.target));
     if (!indexMain) continue;
-    const additional = members
-      .filter((member) => member !== indexMain)
-      .map(({ key, target }) => ({
-        entryFile: target,
-        importPath: `${source.importPrefix}/${key.slice(2)}`,
-      }));
     for (const member of members) consumed.add(member.key);
-    entries.push({
-      id: entryId(source, indexMain.key),
-      sourceRoot: dir,
-      entryFile: indexMain.target,
-      importPath: `${source.importPrefix}/${indexMain.key.slice(2)}`,
-      ...(additional.length > 0 ? { additionalEntries: additional } : {}),
-      runtimeKind: typeof source.runtimeKind === 'function'
-        ? source.runtimeKind(indexMain.key, indexMain.target)
-        : source.runtimeKind,
-    });
+    entries.push(createEntry(
+      source,
+      entryId(source, indexMain.key, indexMain.target),
+      dir,
+      indexMain,
+      members.filter((member) => member !== indexMain),
+    ));
   }
   for (const [dir, members] of byDir) {
     const open = members.filter((member) => !consumed.has(member.key));
     if (open.length === 0) continue;
-    const [main, ...sameDir] = open;
+    // An explicitly mapped member names the group, whatever the export order.
+    const main = open.find(({ key }) => source.idMap?.[key] !== undefined) ?? open[0];
+    const sameDir = open.filter((member) => member !== main);
     const sameDirKeys = new Set(sameDir.map(({ key }) => key));
     const nested = exports.filter(
       (entry) =>
@@ -294,29 +181,34 @@ function deriveFromSource(source: ExportSource): PublicEntryDefinition[] {
         entry.key !== main.key &&
         entry.target.startsWith(`${dir}/`),
     );
-    const additional = [...sameDir, ...nested].map(({ key, target }) => ({
-      entryFile: target,
-      importPath: `${source.importPrefix}/${key.slice(2)}`,
-    }));
     for (const member of [...open, ...nested]) consumed.add(member.key);
-    entries.push({
-      id: entryId(source, main.key),
-      sourceRoot: dir,
-      entryFile: main.target,
-      importPath: `${source.importPrefix}/${main.key.slice(2)}`,
-      ...(additional.length > 0 ? { additionalEntries: additional } : {}),
-      runtimeKind: typeof source.runtimeKind === 'function'
-        ? source.runtimeKind(main.key, main.target)
-        : source.runtimeKind,
-    });
+    entries.push(createEntry(
+      source,
+      entryId(source, main.key, main.target),
+      dir,
+      main,
+      [...sameDir, ...nested],
+    ));
   }
   return entries;
 }
 
-export function derivePackageEntries(): Record<string, PublicEntryDefinition[]> {
-  const result: Record<string, PublicEntryDefinition[]> = {};
-  for (const source of sources) {
-    result[source.name] = deriveFromSource(source);
+/** Derives a package's public entries from its package.json exports map. */
+export function derivePackageEntries(
+  repoRoot: string,
+  packageDir: string,
+  derivation: PackageEntryDerivation,
+): PublicEntryDefinition[] {
+  const packageJson = JSON.parse(
+    readFileSync(path.join(repoRoot, packageDir, 'package.json'), 'utf8'),
+  ) as { name?: unknown; exports?: unknown };
+  if (typeof packageJson.name !== 'string') {
+    throw new Error(`${packageDir}/package.json has no name; cannot derive boundary entries.`);
   }
-  return result;
+  return deriveFromSource({
+    ...derivation,
+    packageDir,
+    idPrefix: derivation.idPrefix ?? packageJson.name.replace(/^@[^/]+\//u, ''),
+    importPrefix: packageJson.name,
+  }, packageJson.exports);
 }

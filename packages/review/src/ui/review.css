@@ -1,0 +1,852 @@
+/* Review-specific structure for /workshop/review uses c-review BEM. Panels, rows, statistics, status, empty states, skeletons, and controls reuse shell primitives. */
+
+/* The page frame, header and management tabs come from ManagementPage. */
+
+/* Keyword chips. */
+.c-review-chip {
+  display: inline-flex;
+  min-height: 2rem;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  padding-inline: var(--space-3);
+  border: 0.0625rem solid var(--line);
+  border-radius: var(--radius-full);
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  white-space: nowrap;
+}
+
+/* Submission details. */
+.c-review-detail {
+  display: grid;
+  gap: var(--space-5);
+  align-items: start;
+}
+
+.c-review-hero__badges {
+  align-items: center;
+}
+
+.c-review-hero__badges > span {
+  display: inline-flex;
+  align-items: center;
+}
+
+.c-review-hero__badges [data-slot="badge"] {
+  align-self: center;
+  block-size: 1.5rem;
+  margin: 0;
+}
+
+.c-review-hero__identifiers {
+  display: grid;
+  min-width: 0;
+  max-width: 100%;
+  gap: var(--space-2);
+  margin-block-start: var(--space-3);
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  line-height: 1.6;
+}
+
+.c-review-hero__identifiers .c-pub-hero__package-id {
+  flex-wrap: nowrap;
+  gap: var(--space-3);
+  margin: 0;
+  font-size: inherit;
+  line-height: inherit;
+}
+
+.c-review-hero__identifier-label {
+  flex: 0 0 7rem;
+  color: var(--text-faint);
+  white-space: nowrap;
+}
+
+.c-review-hero__identifiers code,
+.c-review-hero__identifiers .c-review-identifier {
+  font-size: inherit;
+}
+
+.c-review-hero .c-pub-hero__meta {
+  gap: var(--space-2) var(--space-6);
+  font-size: var(--text-xs);
+  line-height: 1.6;
+}
+
+.c-review-aside {
+  align-content: start;
+}
+
+.c-review-aside .c-stats {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
+.c-review-aside .c-stat {
+  min-width: 0;
+  padding: var(--space-3);
+}
+
+.c-review-aside .c-stat:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
+
+.c-review-aside .c-stat__value {
+  font-size: var(--text-lg);
+  overflow-wrap: anywhere;
+}
+
+.c-review-aside .c-review-section {
+  container-type: inline-size;
+}
+
+#review-section-validation .c-stat {
+  padding-inline: var(--space-2);
+}
+
+#review-section-validation .c-stat:nth-child(3),
+#review-section-validation .c-stat:last-child {
+  grid-column: 1 / -1;
+}
+
+@container (min-width: 17.5rem) {
+  #review-section-validation .c-stats {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  #review-section-validation .c-stat:nth-child(3) {
+    grid-column: auto;
+  }
+}
+
+.c-review-aside .c-review-diff-identity {
+  display: grid;
+  gap: var(--space-2);
+  font-size: var(--text-xs);
+}
+
+.c-review-aside .c-review-diff-identity p {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.c-review-publication__footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+/* Section panels. */
+.c-review-section,
+.c-review-section [id^="review-"] {
+  scroll-margin-block-start: calc(
+    var(--workshop-mobile-shell-top-offset, var(--workshop-header-block-size)) + var(--space-6)
+  );
+}
+
+.c-review-section:target {
+  border-color: var(--line-gold);
+}
+
+/* Validation and feedback location anchors. */
+.c-review-section [id^="review-"]:target {
+  outline: 0.125rem solid var(--gold-bright);
+  outline-offset: var(--space-1);
+}
+
+.c-review-section__head {
+  flex-wrap: wrap;
+  align-items: flex-start;
+}
+
+.c-review-section__badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.c-review-section__body {
+  display: grid;
+  gap: var(--space-4);
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.c-review-section__body > * {
+  min-width: 0;
+}
+
+.c-review-subsection {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-3);
+}
+
+.c-review-subsection__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+}
+
+.c-review-subsection__head h3 {
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: 600;
+}
+
+/* Long identifiers collapse to one line and expand on selection. */
+.c-review-identifier {
+  position: relative;
+  display: grid;
+  min-width: 0;
+  max-width: 100%;
+  align-items: baseline;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.c-review-identifier[data-expandable="true"] {
+  gap: var(--space-2);
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.c-review-identifier__value {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.c-review-identifier[data-expanded="true"] .c-review-identifier__value {
+  overflow: visible;
+  overflow-wrap: anywhere;
+  text-overflow: clip;
+  white-space: normal;
+}
+
+.c-review-identifier__toggle {
+  display: inline-grid;
+  width: 1.25em;
+  min-height: 1.25em;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-full);
+  color: var(--text-faint);
+  background: transparent;
+  cursor: pointer;
+  font: inherit;
+}
+
+.c-review-identifier__toggle span {
+  font-size: var(--text-xs);
+  transition: transform 140ms ease;
+}
+
+.c-review-identifier__toggle[aria-expanded="true"] span {
+  transform: rotate(90deg);
+}
+
+.c-review-identifier__toggle:hover {
+  color: var(--text);
+}
+
+.c-review-identifier__toggle:focus-visible {
+  outline: 0.125rem solid var(--gold-bright);
+  outline-offset: 0.1875rem;
+}
+
+.c-review-identifier__measure {
+  position: absolute;
+  overflow: hidden;
+  width: 100%;
+  height: 0;
+  visibility: hidden;
+  white-space: nowrap;
+}
+
+/* Failure details stack inside an error-toned .c-workshop-notice. */
+.c-review-failure {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.c-review-failure p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.c-review-failure__meta {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+/* Validation findings and precise feedback. */
+.c-review-findings {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.c-review-finding {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-2);
+  padding-block: var(--space-3);
+  overflow-wrap: anywhere;
+}
+
+.c-review-finding + .c-review-finding {
+  border-block-start: 0.0625rem solid var(--line);
+}
+
+.c-review-finding__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.c-review-finding p {
+  margin: 0;
+  font-size: var(--text-sm);
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+
+.c-review-finding__meta {
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+}
+
+.c-review-locators {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
+}
+
+.c-review-locator-link {
+  border-radius: var(--radius-sm);
+  color: var(--gold-bright);
+  font-size: var(--text-xs);
+  overflow-wrap: anywhere;
+  text-underline-offset: 0.2em;
+}
+
+.c-review-locator-link:focus-visible {
+  outline: 0.125rem solid currentColor;
+  outline-offset: 0.1875rem;
+}
+
+/* Simple rows for relations, entries, styles, and images. */
+.c-review-list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  gap: var(--space-2);
+  list-style: none;
+}
+
+.c-review-list__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  min-width: 0;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--panel-soft);
+  font-size: var(--text-sm);
+}
+
+.c-review-list__row code {
+  overflow-wrap: anywhere;
+}
+
+/* Read-only source and structured data. */
+.c-review-source {
+  width: 100%;
+  max-height: min(44dvh, 32rem);
+  margin: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: var(--space-3) var(--space-4);
+  border: 0.0625rem solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--bg);
+  color: var(--text);
+  font: var(--text-xs)/1.6 var(--font-mono);
+  tab-size: 2;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* Diff summary. */
+.c-review-diff-identity {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-6);
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.c-review-diff-identity p {
+  margin: 0;
+}
+
+.c-review-diff-identity code {
+  overflow-wrap: anywhere;
+}
+
+/* Image thumbnails. */
+.c-review-asset__thumb {
+  width: 3.5rem;
+  aspect-ratio: 1;
+  flex: 0 0 auto;
+  border: 0.0625rem solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  object-fit: cover;
+}
+
+.c-review-asset-link {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--space-3);
+  color: inherit;
+  text-decoration: none;
+}
+
+.c-review-asset-link:hover {
+  color: var(--text);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+/* Structured entry preview. */
+.c-review-entry-keys {
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-1);
+}
+
+/* Publication attempt timeline. */
+.c-review-attempts {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  gap: var(--space-3);
+  list-style: none;
+}
+
+.c-review-attempt {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: 0.0625rem solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--panel-soft);
+}
+
+.c-review-attempt__marker {
+  display: grid;
+  padding-block-start: 0.3125rem;
+}
+
+.c-review-attempt__dot {
+  width: 0.625rem;
+  aspect-ratio: 1;
+  border-radius: var(--radius-full);
+  background: var(--text-faint);
+}
+
+.c-review-attempt__dot[data-state="succeeded"] { background: var(--success); }
+
+.c-review-attempt__dot[data-state="failed"] { background: var(--error); }
+
+.c-review-attempt__dot[data-state="running"] { background: var(--warning); }
+
+.c-review-attempt__dot[data-state="pending"] { background: var(--text-faint); }
+
+.c-review-attempt__body {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-2);
+}
+
+.c-review-attempt__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.c-review-attempt__reason {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+.c-review-attempt__facts {
+  display: flex;
+  flex-wrap: wrap;
+  margin: 0;
+  gap: var(--space-1) var(--space-4);
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+.c-review-attempt__facts > div {
+  display: flex;
+  gap: var(--space-1);
+}
+
+.c-review-attempt__facts dt {
+  color: var(--text-faint);
+}
+
+.c-review-attempt__facts dd {
+  margin: 0;
+}
+
+/* Collaborative claims. */
+.c-review-feedback-group {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: 0.0625rem dashed var(--line-strong);
+  border-radius: var(--radius-md);
+}
+
+.c-review-feedback-group__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+}
+
+.c-review-feedback-group__title {
+  margin: 0;
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.c-review-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* Submitted content and persistent review workspace entry. */
+.c-review-main {
+  min-width: 0;
+  padding-block-end: var(--space-8);
+}
+
+.c-review-workspace__trigger--dock {
+  position: fixed;
+  inset-inline-end: var(--space-5);
+  inset-block-end: var(--space-5);
+  z-index: calc(var(--mobile-shell-z, 40) - 1);
+  box-shadow: var(--shadow-lg);
+}
+
+.c-review-workspace__body {
+  gap: 0;
+}
+
+.c-review-workspace__body > * {
+  min-width: 0;
+}
+
+.c-review-workspace__body > .c-workshop-notice {
+  margin-block-start: var(--space-5);
+}
+
+.c-review-section--flat {
+  min-width: 0;
+}
+
+.c-review-section--flat .c-panel__head {
+  padding: 0 0 var(--space-3);
+  border-bottom: 0;
+}
+
+.c-review-section--flat .c-panel__body {
+  padding: var(--space-3) 0 0;
+}
+
+.c-review-section--flat + .c-review-section--flat {
+  margin-block-start: var(--space-5);
+  padding-block-start: var(--space-5);
+  border-block-start: 0.0625rem solid var(--line);
+}
+
+.c-review-relations {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.c-review-relations__group {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-1);
+}
+
+.c-review-relations__title {
+  margin: 0;
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+
+.c-review-relations__list {
+  display: grid;
+  margin: 0;
+}
+
+.c-review-relations__row {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: var(--space-3);
+  padding-block: var(--space-2);
+  border-block-end: 0.0625rem solid var(--line);
+}
+
+.c-review-relations__row:last-child {
+  border-block-end: 0;
+}
+
+.c-review-relations__row dt {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.c-review-relations__row dd {
+  margin: 0;
+  color: var(--success);
+  font-size: var(--text-sm);
+  white-space: nowrap;
+}
+
+.c-review-relations__empty {
+  margin: 0;
+  color: var(--text-faint);
+  font-size: var(--text-sm);
+}
+
+.c-review-workspace .c-review-attempt {
+  padding: var(--space-3) 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.c-review-workspace .c-review-attempt + .c-review-attempt {
+  border-block-start: 0.0625rem solid var(--line);
+}
+
+.c-review-workspace .c-review-feedback-group {
+  padding: var(--space-3) 0;
+  border: 0;
+  border-radius: 0;
+}
+
+.c-review-workspace .c-review-details {
+  border: 0;
+  background: transparent;
+}
+
+.c-review-workspace .c-review-details > summary,
+.c-review-workspace .c-review-details__body {
+  padding-inline: 0;
+}
+
+/* Review decision form. */
+.c-review-decision-grid {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.c-review-decision-tabs {
+  width: 100%;
+}
+
+.c-review-decision-tabs .c-segmented__item {
+  flex: 1 1 0;
+  min-width: 0;
+  padding-block: var(--space-1);
+  line-height: 1.25;
+  text-align: center;
+  white-space: normal;
+}
+
+.c-review-decision-panel {
+  display: grid;
+  min-width: 0;
+  align-content: start;
+  gap: var(--space-4);
+}
+
+.c-review-decision-panel[hidden] {
+  display: none;
+}
+
+.c-review-form {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.c-review-field-grid {
+  display: grid;
+  gap: var(--space-3);
+}
+
+@media (min-width: 40rem) {
+  .c-review-field-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.c-review-full-width {
+  width: 100%;
+}
+
+/* Precise feedback editor. */
+.c-review-feedback-list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.c-review-feedback {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-3);
+  padding-block: var(--space-4);
+}
+
+.c-review-feedback + .c-review-feedback {
+  border-block-start: 0.0625rem solid var(--line);
+}
+
+.c-review-feedback__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+}
+
+.c-review-feedback__title {
+  margin: 0;
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.c-review-details {
+  border: 0.0625rem solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--panel);
+}
+
+.c-review-details > summary {
+  min-height: var(--touch-target-min-size);
+  display: flex;
+  align-items: center;
+  padding-inline: var(--space-3);
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+
+.c-review-details > summary:hover {
+  color: var(--text);
+}
+
+.c-review-details__body {
+  display: grid;
+  gap: var(--space-3);
+  padding: 0 var(--space-3) var(--space-3);
+}
+
+.c-review-details--plain {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.c-review-details--plain > summary {
+  display: list-item;
+  align-content: center;
+  padding-inline: 0;
+}
+
+.c-review-details--plain > .c-review-details__body {
+  padding-inline: 0;
+}
+
+.c-review-details__body fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  display: grid;
+  gap: var(--space-2);
+}
+
+.c-review-details__body legend {
+  padding: 0;
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+}
+
+/* Loading skeleton. */
+.c-review-skeleton-stack {
+  display: grid;
+  gap: var(--space-5);
+}
+
+.c-review-skeleton--panel {
+  min-height: 12rem;
+  border-radius: var(--radius-lg);
+}
+
+/* Mobile source height and workspace clearance. */
+@media (max-width: 40rem) {
+  .c-review-main {
+    padding-block-end: var(--space-12);
+  }
+
+  .c-review-workspace__trigger--dock {
+    inline-size: var(--control-block-size-mobile);
+    block-size: var(--control-block-size-mobile);
+    padding: 0;
+    inset-inline-end: var(--space-3);
+    inset-block-end: calc(
+      var(--mobile-shell-tabbar-size, 4.125rem)
+      + var(--mobile-shell-safe-area-bottom, env(safe-area-inset-bottom, 0rem))
+      + var(--space-3)
+    );
+  }
+
+  .c-review-workspace__trigger--dock .c-review-workspace__trigger-label {
+    display: none;
+  }
+
+  .c-review-source {
+    max-height: min(40dvh, 24rem);
+  }
+}

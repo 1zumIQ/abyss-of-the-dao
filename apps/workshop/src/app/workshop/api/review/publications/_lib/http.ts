@@ -10,12 +10,12 @@ import {
   workshopApiTransportErrorCodeSchema,
   workshopApiTransportErrors,
 } from '@/app/workshop/api/_lib/http';
-import { WorkshopIdentityError } from '@/modules/identity/domain';
-import { WORKSHOP_PUBLICATION_HTTP_SCHEMA_VERSION } from '@/modules/publication/domain/browser-transport';
-import { projectWorkshopPublicationError } from '@/modules/publication/server/publication-error';
-import { workshopBrowserJsonResponse } from '@/platform/browser-json';
-import { WorkshopMutationOutcomeUnknownError } from '@/platform/mutation-outcome';
-import type { WorkshopHttpFailureOutcome } from '@/platform/observability';
+import { WorkshopIdentityError } from '@daoyuan/workshop-governance/identity/domain';
+import { WORKSHOP_PUBLICATION_HTTP_SCHEMA_VERSION } from '@daoyuan/publication/domain/browser-transport';
+import { projectWorkshopPublicationError } from '@daoyuan/publication/server/publication-error';
+import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
+import { WorkshopMutationOutcomeUnknownError } from '@daoyuan/workshop-governance/identity/server/mutation-outcome';
+import type { WorkshopHttpFailureOutcome } from '@daoyuan/workshop-observability/failure';
 
 const workshopPublicationTransportErrorCodeSchema = z.union([
   workshopApiTransportErrorCodeSchema,

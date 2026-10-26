@@ -3,19 +3,22 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json --noEmit",
-    "lint": "eslint src vitest.config.ts --max-warnings=0",
+    "typecheck": "tsrs -p tsconfig.json --noEmit && tsrs -p tsconfig.test.json --noEmit",
+    "lint": "node ../../tooling/verification/lint.mjs src vitest.config.ts --max-warnings=0",
     "test:unit": "vitest run --config vitest.config.ts"
   },
   "dependencies": {
     "@orama/orama": "catalog:",
     "@orama/stopwords": "catalog:",
-    "@orama/tokenizers": "catalog:"
+    "@orama/tokenizers": "catalog:",
+    "@daoyuan/schema": "workspace:*",
+    "zod": "catalog:"
   },
   "devDependencies": {
     "@daoyuan/config": "workspace:*",
     "@types/node": "catalog:",
     "eslint": "catalog:",
+    "tsrs": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"
   },
@@ -25,6 +28,10 @@
     "./query": "./src/query.ts",
     "./query/pinyin": "./src/query/pinyin.ts",
     "./orama": "./src/orama.ts",
-    "./substring": "./src/substring.ts"
+    "./substring": "./src/substring.ts",
+    "./contracts": "./src/contracts.ts",
+    "./resource": "./src/resource.ts",
+    "./artifacts-provider": "./src/artifacts-provider.ts",
+    "./build": "./src/build.ts"
   }
 }

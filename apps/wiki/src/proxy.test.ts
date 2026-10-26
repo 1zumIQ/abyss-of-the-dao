@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
 import { unstable_doesMiddlewareMatch } from 'next/experimental/testing/server';
-import { negotiatedMarkdownPath } from '@/modules/catalog/publishing/server/agent-markdown-paths';
+import { negotiatedMarkdownPath } from '@/platform/publishing/negotiated-routes';
 import { config, proxy } from './proxy';
 
 const handleWikiProviderZoneRequest = vi.hoisted(() => vi.fn(() => new Response(null, {
@@ -40,10 +40,17 @@ describe('Wiki hidden locale routing', () => {
     expect(request.headers.get('cookie')).toBe(cookie);
   });
 
-  it.each(['/en/v54?name=Lin', '/zh/legal/disclaimer?from=footer'])('keeps internal locale prefixes out of public URLs: %s', async (path) => {
-    const response = await proxy(new NextRequest(`https://wiki.example${path}`));
+  it.each([
+    ['/en/v54?name=Lin', 'zh', undefined, 'en'],
+    ['/zh/legal/disclaimer?from=footer', 'en', 'daoyuan.locale=en', 'zh'],
+  ])('persists an explicit locale URL %s before canonicalizing it', async (path, language, cookie, locale) => {
+    const headers = new Headers({ 'Accept-Language': language });
+    if (cookie) headers.set('Cookie', cookie);
+    const response = await proxy(new NextRequest(`https://wiki.example${path}`, { headers }));
+
     expect(response.status).toBe(307);
     expect(response.headers.get('location')).toBe(`https://wiki.example${path.slice(3)}`);
+    expect(response.headers.get('set-cookie')).toContain(`daoyuan.locale=${locale}`);
     expect(response.headers.get('x-middleware-rewrite')).toBeNull();
   });
 

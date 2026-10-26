@@ -1,14 +1,14 @@
 import { Profiler, useCallback, useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 
-import type { PublicPackageListItemV1 } from '@/modules/registry/domain/contracts';
-import type { PublicDirectorySort } from '@/modules/registry/domain/directory-sort';
-import { ConsumerPackageDirectory } from '@/modules/registry/ui/client/directory/ConsumerPackageDirectory';
+import type { PublicPackageListItemV1 } from '@daoyuan/registry/domain/contracts';
+import type { PublicDirectorySort } from '@daoyuan/registry/domain/directory-sort';
+import { ConsumerPackageDirectory } from '@daoyuan/registry/ui/client/directory/ConsumerPackageDirectory';
 
 import { beginSample, installDownloadCountsStub, recordDirectoryCommit } from './instrumentation';
 
 import 'tailwindcss/preflight.css';
-import '@/modules/registry/ui/registry.css';
+import '@daoyuan/registry/ui/registry.css';
 import './fixture.css';
 
 /**

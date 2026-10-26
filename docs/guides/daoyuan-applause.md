@@ -153,7 +153,7 @@ Events bubble from the component with `composed: true`:
 | `daoyuan-applause-state-change` | `busy`, `disabled`, `holdState` |
 | `daoyuan-applause-action` | `count`, `continuous` |
 | `daoyuan-applause-surface-change` | `surface`: `closed`, `feedback`, `auth` |
-| `daoyuan-applause-error` | `scope`, `code`, `message`, `retryable` |
+| `daoyuan-applause-error` | `scope`, `code`, `message`, `retryable`, optional `evidence` |
 
 ```js
 const applause = document.querySelector('daoyuan-applause');
@@ -168,6 +168,31 @@ applause?.addEventListener('daoyuan-applause-error', (event) => {
 });
 retryButton?.addEventListener('click', () => applause?.retry());
 ```
+
+Runtime errors may carry an `evidence` object of bounded strings, numbers and
+booleans. `ready-timeout` reports `timeoutMs` and `loadEventFired`, whether the
+iframe fired `load`. Browsers also fire it for network, CSP and error pages, so
+it does not prove the applause page arrived. `protocol-error` reports the undecodable message's
+`messageVersion` and `messageType`, and `receivedBeforeReady`.
+`unsupported-top-layer` reports `stage` (`install` or `show`). Older runtimes
+omit the field. Runtime errors are also written once to the console with
+`console.warn`; instance attribute errors stay off the console.
+
+Action errors (`scope: "action"`) describe applause the iframe did not
+complete, once per failed write, on the element that applauded, even when the
+write settles after its feedback closed. The iframe also shows them to the
+user, so hosts need not repeat them. `retryable` says whether pressing again may succeed:
+
+| Code | `retryable` | Meaning |
+| --- | --- | --- |
+| `applause-failed` | `true` | The applause was rejected and not counted |
+| `applause-unconfirmed` | `false` | The response was lost, unreadable or a server error; the applause may already be counted |
+| `rate-limited` | `true` | Applause was too fast; wait before pressing again |
+| `quota-exhausted` | `false` | The account's or character's daily quota is used up |
+
+Applause pages released before these codes send no action errors; any other
+code from an older page is reported with `retryable: true`. Scripts runtimes
+released before the field report every action error as retryable.
 
 ## Interaction
 

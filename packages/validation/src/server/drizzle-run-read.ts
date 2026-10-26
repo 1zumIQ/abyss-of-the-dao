@@ -1,0 +1,219 @@
+import 'server-only';
+
+import {
+  hasWorkshopPackageMutationCapability,
+} from '@daoyuan/workshop-governance/identity/domain';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/workshop-governance/identity/server';
+import { sha256Schema } from '@daoyuan/domain/mod-content';
+import {
+  validationExecutionReportMatchesLineage,
+  type ValidationExecutionReportDataV1,
+  type WorkshopValidationErrorCode,
+} from '@daoyuan/validation/domain';
+import {
+  workshopAuthoringDrafts,
+  workshopPackageVersionWorkflows,
+} from '@daoyuan/database/workshop/schema';
+import {
+  workshopPackages,
+} from '@daoyuan/database/workshop/schema';
+import {
+  workshopValidationRuns,
+  workshopValidationSnapshots,
+} from '@daoyuan/database/workshop/schema';
+import { and, eq, isNull } from 'drizzle-orm';
+
+import {
+  assertValidationSnapshotIdentityMatchesRow,
+  decodeValidationExecutionReport,
+  decodeValidationSnapshotIdentity,
+  validationSnapshotIdentitySelection,
+} from './canonical';
+import type {
+  PersistedValidationRunRead,
+  ReadValidationRunRecord,
+  ValidationPersistenceResult,
+} from './persistence';
+
+type RunRow = typeof workshopValidationRuns.$inferSelect;
+
+const failure = <Value = never>(
+  code: WorkshopValidationErrorCode,
+  cause?: unknown,
+): ValidationPersistenceResult<Value> => ({
+  ok: false, code, ...(cause === undefined ? {} : { cause }),
+});
+
+function success<Value>(value: Value): ValidationPersistenceResult<Value> {
+  return { ok: true, value };
+}
+
+export async function decodePersistedValidationRun(
+  transaction: WorkshopDatabaseTransaction,
+  run: RunRow,
+): Promise<ValidationPersistenceResult<PersistedValidationRunRead>> {
+  function invalid(reason:
+    | 'missing_lineage'
+    | 'missing_report_hash'
+    | 'report_status_or_lineage_mismatch'
+    | 'summary_count_mismatch'
+    | 'failed_report_has_counts'
+    | 'failure_start_mismatch'
+    | 'missing_report_body'
+    | 'terminal_report_mismatch'
+  ): ValidationPersistenceResult<never> {
+    return failure('VALIDATION_INFRASTRUCTURE_FAILED', Object.assign(
+      new Error(`Persisted validation run failed invariant: ${reason}`),
+      { reason, validationRunId: run.validationRunId, snapshotId: run.snapshotId },
+    ));
+  }
+
+  const [lineage] = await transaction.select({
+    ...validationSnapshotIdentitySelection,
+    snapshotHash: workshopValidationSnapshots.snapshotHash,
+    packageRecordId: workshopValidationSnapshots.packageRecordId,
+    workItemId: workshopValidationSnapshots.workItemId,
+    draftId: workshopValidationSnapshots.draftId,
+    revision: workshopValidationSnapshots.revision,
+    sourceDraftHash: workshopValidationSnapshots.sourceDraftHash,
+    currentRevision: workshopAuthoringDrafts.revision,
+    currentWorkflowStatus: workshopPackageVersionWorkflows.status,
+    draftFrozenAt: workshopAuthoringDrafts.frozenAt,
+  }).from(workshopValidationSnapshots).innerJoin(
+    workshopAuthoringDrafts,
+    eq(workshopAuthoringDrafts.draftId, workshopValidationSnapshots.draftId),
+  ).innerJoin(
+    workshopPackageVersionWorkflows,
+    eq(
+      workshopPackageVersionWorkflows.workItemId,
+      workshopValidationSnapshots.workItemId,
+    ),
+  ).where(eq(workshopValidationSnapshots.snapshotId, run.snapshotId));
+  if (!lineage) return invalid('missing_lineage');
+
+  try {
+    const snapshotHash = sha256Schema.parse(lineage.snapshotHash);
+    const identity = decodeValidationSnapshotIdentity(lineage);
+    assertValidationSnapshotIdentityMatchesRow(identity, lineage);
+    const catalogHash = sha256Schema.parse(identity.catalogHash);
+    let reportHash: string | null = null;
+    let report: ValidationExecutionReportDataV1 | null = null;
+    if (run.reportEnvelope !== null) {
+      if (run.reportHash === null) return invalid('missing_report_hash');
+      reportHash = sha256Schema.parse(run.reportHash);
+      report = decodeValidationExecutionReport(
+        run.reportEnvelope,
+        reportHash,
+      ).envelope.data;
+      if (
+        (run.status !== 'completed' && run.status !== 'failed')
+        || report.status !== run.status
+        || !validationExecutionReportMatchesLineage(report, {
+          validationRunId: run.validationRunId,
+          snapshotId: run.snapshotId,
+          draftId: identity.draftId,
+          revision: identity.revision,
+          sourceDraftHash: identity.sourceDraftHash,
+          snapshotHash,
+          catalogHash,
+          rulesetVersion: run.rulesetVersion,
+        })
+      ) return invalid('report_status_or_lineage_mismatch');
+      if (report.status === 'completed') {
+        if (
+          report.summary.errorCount !== run.errorCount
+          || report.summary.warningCount !== run.warningCount
+          || report.summary.infoCount !== run.infoCount
+        ) return invalid('summary_count_mismatch');
+      } else if (
+        run.errorCount !== null
+        || run.warningCount !== null
+        || run.infoCount !== null
+      ) return invalid('failed_report_has_counts');
+      if (
+        report.status === 'failed'
+        && (report.failure.code === 'workflow_start_failed')
+          !== (run.startedAt === null)
+      ) return invalid('failure_start_mismatch');
+    }
+    else if (run.reportHash !== null) {
+      return invalid('missing_report_body');
+    }
+    if (
+      (run.status === 'completed' || run.status === 'failed') !== (report !== null)
+    ) return invalid('terminal_report_mismatch');
+    return success(Object.freeze({
+      validationRunId: run.validationRunId,
+      snapshotId: run.snapshotId,
+      draftId: lineage.draftId,
+      revision: lineage.revision,
+      snapshotHash,
+      catalogHash,
+      rulesetVersion: run.rulesetVersion,
+      status: run.status,
+      createdAt: run.createdAt,
+      startedAt: run.startedAt,
+      completedAt: run.completedAt,
+      reportHash,
+      report,
+      currentRevision: lineage.currentRevision,
+      currentWorkflowStatus: lineage.currentWorkflowStatus,
+      draftFrozen: lineage.draftFrozenAt !== null,
+    }));
+  }
+  catch (cause) {
+    return failure('VALIDATION_INFRASTRUCTURE_FAILED', cause);
+  }
+}
+
+export async function readValidationRunRow(
+  transaction: WorkshopDatabaseTransaction,
+  validationRunId: string,
+  lock = false,
+): Promise<RunRow | undefined> {
+  const query = transaction.select().from(workshopValidationRuns).where(eq(
+    workshopValidationRuns.validationRunId,
+    validationRunId,
+  ));
+  const rows = lock ? await query.for('update') : await query;
+  return rows[0];
+}
+
+export async function readDrizzleValidationRun(
+  transaction: WorkshopDatabaseTransaction,
+  record: ReadValidationRunRecord,
+): Promise<ValidationPersistenceResult<PersistedValidationRunRead>> {
+  const [visibility] = await transaction.select({
+    packageType: workshopPackages.type,
+    ownerProfileId: workshopPackages.ownerProfileId,
+  }).from(workshopValidationRuns).innerJoin(
+    workshopValidationSnapshots,
+    eq(
+      workshopValidationSnapshots.snapshotId,
+      workshopValidationRuns.snapshotId,
+    ),
+  ).innerJoin(
+    workshopPackages,
+    eq(
+      workshopPackages.packageRecordId,
+      workshopValidationSnapshots.packageRecordId,
+    ),
+  ).where(and(
+    eq(workshopValidationRuns.validationRunId, record.validationRunId),
+    isNull(workshopPackages.deletedAt),
+  ));
+  if (
+    !visibility
+    || !hasWorkshopPackageMutationCapability(
+      record.actor,
+      visibility.packageType,
+      visibility.ownerProfileId,
+      'submit_owned_mod',
+    )
+  ) {
+    return failure('VALIDATION_RUN_NOT_FOUND');
+  }
+  const run = await readValidationRunRow(transaction, record.validationRunId);
+  if (!run) return failure('VALIDATION_RUN_NOT_FOUND');
+  return decodePersistedValidationRun(transaction, run);
+}

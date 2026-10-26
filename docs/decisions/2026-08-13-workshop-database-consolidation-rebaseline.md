@@ -28,6 +28,19 @@ The accepted pre-launch design allowed a broad refactor, loss of existing Worksh
 
 ## Decision
 
+### Target source ownership amendment, 2026-10-25
+
+The [capability-package specification](../architecture/capability-package-boundaries.md)
+assigns the single schema, immutable migration lineage, database clients and
+transaction primitives to target `@daoyuan/database`. Editor, Validation,
+Review, Publication, Registry, Assets and Workshop Governance own their respective
+queries, mutations and repositories, including atomic operations across their
+required facts. They share the database transaction instead of duplicating a
+schema or introducing per-package databases. Workshop App supplies configured
+connections and delivery bindings. This is an ownership target, not a new
+rebaseline or evidence that extraction is complete; the canonical facts, lock
+order, fencing and historical cutover evidence below remain applicable.
+
 ### 1. Remove proven redundant tables
 
 Remove `workshop_configurations`, `workshop_review_feedback`, `workshop_validation_rules`, and `workshop_validation_ruleset_rules`. The initial consolidation result was 42 tables; do not weaken constraints to reduce this further.

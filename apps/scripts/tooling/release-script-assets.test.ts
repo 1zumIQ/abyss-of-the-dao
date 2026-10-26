@@ -1,7 +1,7 @@
 // @vitest-environment node
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { SENTRY_SOURCE_MAPS_ENV, uploadSentrySourceMaps } from '@daoyuan/cli/sentry';
+import { recordSentryRelease, SENTRY_SOURCE_MAPS_ENV, uploadSentrySourceMaps } from '@daoyuan/cli/sentry';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -22,11 +22,13 @@ const registryStub = () => ({
 vi.mock('@daoyuan/cli/sentry', async (importOriginal) => ({
   ...await importOriginal<typeof import('@daoyuan/cli/sentry')>(),
   uploadSentrySourceMaps: vi.fn(),
+  recordSentryRelease: vi.fn(),
 }));
 
 beforeEach(() => {
   vi.stubEnv('SENTRY_AUTH_TOKEN', 'sentry-test-token');
   vi.mocked(uploadSentrySourceMaps).mockReset().mockResolvedValue();
+  vi.mocked(recordSentryRelease).mockReset().mockResolvedValue();
 });
 
 afterEach(() => vi.unstubAllEnvs());
@@ -291,9 +293,11 @@ describe('releaseScriptAssets', () => {
         source: 'apps/workshop/.env.cloudflare.preview',
       }),
       runPnpm: async (args, env) => {
+        if (args[0] === 'publish:script') expect(recordSentryRelease).not.toHaveBeenCalled();
         calls.push([args, env]);
       },
-      getGitSha: async () => 'a1b2c3d4e5f6',
+      getGitSha: async () => 'a'.repeat(40),
+      getGitStatus: async () => '',
       now: () => new Date('2026-07-07T15:30:22.000Z'),
       log: (message) => logs.push(message),
     });
@@ -306,6 +310,10 @@ describe('releaseScriptAssets', () => {
     });
     expect(calls[2][1]).toBeUndefined();
     expect(logs.join('\n')).toContain('trust root: apps/scripts/.env.preview.local');
+    expect(recordSentryRelease).toHaveBeenCalledWith(
+      expect.objectContaining({ project: 'daoyuan-workshop-preview' }),
+      '20260707153022-aaaaaaa', 'preview', { commit: 'a'.repeat(40) },
+    );
   });
 
   it('stops before CDN publication when the source-map upload fails', async () => {
@@ -314,13 +322,55 @@ describe('releaseScriptAssets', () => {
     await expect(releaseScriptAssets({
       argv: ['--channel', 'preview', '--app-origin', 'https://preview.example'],
       getGitSha: async () => 'a1b2c3d4',
+      getGitStatus: async () => '',
       readWorkshopDymodPublicKeyRegistry: registryStub,
       readWorkshopPublicSentryDsn: () => ({ value: 'https://browser@example.ingest.sentry.io/2', source: 'fixture' }),
       runPnpm: async args => { commands.push(args[0]!); },
       log: () => undefined,
-    })).rejects.toThrow('Upload failed');
+    })).rejects.toMatchObject({
+      message: expect.stringMatching(
+        /failed at sentry:source-maps\. Completed: build:data, build:script\. Sentry may hold some source maps/u,
+      ),
+      cause: new Error('Upload failed'),
+    });
     expect(commands).toEqual(['build:data', 'build:script']);
   });
+
+  it.each(['dirty', 'publish-failure', 'tracking-failure'] as const)(
+    'registers the exact Scripts release only after successful CDN publication: %s', async (outcome) => {
+      const events: string[] = [];
+      const commit = 'a'.repeat(40);
+      vi.mocked(recordSentryRelease).mockImplementationOnce(async () => {
+        events.push('sentry:release');
+        if (outcome === 'tracking-failure') throw new Error('Sentry unavailable');
+      });
+      const release = releaseScriptAssets({
+        argv: ['--channel', 'preview', '--app-origin', 'https://preview.example'],
+        getGitSha: async () => commit,
+        getGitStatus: async () => outcome === 'dirty' ? ' M src/entry.ts' : '',
+        readWorkshopDymodPublicKeyRegistry: registryStub,
+        readWorkshopPublicSentryDsn: () => ({ value: 'https://browser@example.ingest.sentry.io/2', source: 'fixture' }),
+        runPnpm: async (args) => {
+          events.push(args[0]!);
+          if (args[0] === 'publish:script' && outcome === 'publish-failure') throw new Error('CDN unavailable');
+        },
+        now: () => new Date('2026-10-25T10:00:00Z'),
+        log: () => undefined,
+      });
+      if (outcome === 'tracking-failure') {
+        await expect(release).rejects.toThrow('The CDN release was published and verified');
+      } else if (outcome === 'publish-failure') {
+        await expect(release).rejects.toThrow('failed at publish:script');
+      } else await release;
+      expect(events).toEqual(['build:data', 'build:script', 'publish:script',
+        ...(outcome === 'publish-failure' ? [] : ['sentry:release'])]);
+      if (outcome === 'publish-failure') expect(recordSentryRelease).not.toHaveBeenCalled();
+      else expect(recordSentryRelease).toHaveBeenCalledWith(
+        expect.objectContaining({ project: 'daoyuan-workshop-preview' }),
+        '20261025100000-aaaaaaa', 'preview', { commit: outcome === 'dirty' ? null : commit },
+      );
+    },
+  );
 
   it('requires upload credentials before starting a Sentry-enabled release', async () => {
     vi.stubEnv('SENTRY_AUTH_TOKEN', '');

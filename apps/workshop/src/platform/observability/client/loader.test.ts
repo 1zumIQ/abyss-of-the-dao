@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getClient, getCurrentScope } from '@sentry/browser';
 import type { Envelope, ErrorEvent } from '@sentry/core';
 import * as Sentry from '@sentry/nextjs';
-import { WorkshopCryptoError } from '@daoyuan/catalog/embed/protocol/workshop-crypto';
+import { WorkshopCryptoError } from '@daoyuan/domain/crypto';
 
 const delivered = vi.hoisted(() => [] as Envelope[]);
 const destination = vi.hoisted(() => ({ statusCode: 200 }));
@@ -30,7 +30,7 @@ async function createFixture() {
   vi.resetModules();
   const preference = await import('@daoyuan/monitoring/error-reporting-preference');
   const { loadWorkshopBrowserObservability } = await import('./loader');
-  const reporter = await import('@/platform/observability/browser-reporter');
+  const reporter = await import('@daoyuan/workshop-observability/browser-reporter');
   return { ...preference, ...reporter, loadWorkshopBrowserObservability };
 }
 
@@ -332,7 +332,7 @@ describe('caught HTTP diagnostics', () => {
     fixture.writeErrorReportingPreference(true);
     fixture.loadWorkshopBrowserObservability('true', dsn, 'preview');
     await vi.dynamicImportSettled();
-    const { requestWorkshopData } = await import('@/modules/client-data');
+    const { requestWorkshopData } = await import('@daoyuan/workshop-client/data');
     const { z } = await import('zod');
     const fetch = vi.fn()
       .mockRejectedValueOnce(new TypeError('Network interrupted'))
@@ -345,7 +345,7 @@ describe('caught HTTP diagnostics', () => {
       const events = outgoingEvents();
       expect(events).toHaveLength(2);
       for (const event of events) {
-        expect(event.fingerprint).toEqual(['{{ default }}', 'workshop', 'observability', 'request_data']);
+        expect(event.fingerprint).toEqual(['{{ default }}', 'workshop', 'browser', 'observability', 'request_data']);
       }
       expect(events[0]?.exception?.values).toContainEqual(expect.objectContaining({ type: 'TypeError', stacktrace: expect.any(Object) }));
       expect(events[1]?.exception?.values).toContainEqual(expect.objectContaining({ type: 'SyntaxError', stacktrace: expect.any(Object) }));
@@ -359,8 +359,8 @@ describe('caught HTTP diagnostics', () => {
     fixture.writeErrorReportingPreference(true);
     fixture.loadWorkshopBrowserObservability('true', dsn, 'preview');
     await vi.dynamicImportSettled();
-    const { requestWorkshopData } = await import('@/modules/client-data');
-    const { createSanitizedWorkshopFailure, reportWorkshopHttpFailure } = await import('@/platform/observability');
+    const { requestWorkshopData } = await import('@daoyuan/workshop-client/data');
+    const { createSanitizedWorkshopFailure, reportWorkshopHttpFailure } = await import('@daoyuan/workshop-observability/failure');
     const { z } = await import('zod');
     const serverError = new Error('Database read failed');
     const serverFailure = createSanitizedWorkshopFailure(serverError, 'cloudflare-worker', {
@@ -382,7 +382,7 @@ describe('caught HTTP diagnostics', () => {
       expect(outgoingEvents()[0]).toMatchObject({
         tags: { 'workshop.failure_id': serverFailure.failureId, 'daoyuan.runtime': 'browser' },
         contexts: { workshop: { runtime: 'browser', failureId: serverFailure.failureId } },
-        fingerprint: ['{{ default }}', 'workshop', 'observability', 'request_data'],
+        fingerprint: ['{{ default }}', 'workshop', 'browser', 'observability', 'request_data'],
       });
     } finally {
       vi.unstubAllGlobals();
@@ -391,7 +391,7 @@ describe('caught HTTP diagnostics', () => {
 
   it('delivers the network cause only after consent and stops on withdrawal', async () => {
     const fixture = await createFixture();
-    const { requestWorkshopData } = await import('@/modules/client-data');
+    const { requestWorkshopData } = await import('@daoyuan/workshop-client/data');
     const { z } = await import('zod');
     const cause = new TypeError('Network connection interrupted');
     vi.stubGlobal('fetch', vi.fn(async () => { throw cause; }));
@@ -410,7 +410,7 @@ describe('caught HTTP diagnostics', () => {
     fixture.reportWorkshopClientFailure(error, { subsystem: 'session', operation: 'render_failure' });
     await getClient()!.flush(1_000);
     expect(outgoingEvents()).toHaveLength(1);
-    expect(outgoingEvents()[0]?.fingerprint).toEqual(['{{ default }}', 'workshop', 'observability', 'request_data']);
+    expect(outgoingEvents()[0]?.fingerprint).toEqual(['{{ default }}', 'workshop', 'browser', 'observability', 'request_data']);
     expect(outgoingEvents()[0]?.exception?.values).toEqual(expect.arrayContaining([
       expect.objectContaining({ type: 'TypeError', value: cause.message, stacktrace: expect.any(Object) }),
       expect.objectContaining({ type: 'WorkshopDataError' }),

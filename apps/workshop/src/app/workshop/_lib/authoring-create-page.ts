@@ -2,9 +2,9 @@ import 'server-only';
 
 import { cache } from 'react';
 
-import { hasWorkshopCapability } from '@/modules/identity/domain/authorization';
-import { workshopReadOnlyRequestIdentity } from '@/modules/identity/server/read-only-request-identity';
-import { hasWorkshopSession } from '@/modules/identity/server/request-actor';
+import { hasWorkshopCapability } from '@daoyuan/workshop-governance/identity/domain/authorization';
+import { workshopReadOnlyRequestIdentity } from '@/app/workshop/_lib/read-only-request-identity';
+import { hasWorkshopSession } from '@daoyuan/workshop-governance/identity/server/request-actor';
 
 import { privateWorkshopPageLoader } from './private-page-loader';
 import { createPrivateWorkshopPageRequest } from './private-page-request';

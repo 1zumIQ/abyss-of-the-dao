@@ -1,0 +1,200 @@
+import { workshopTavernRegexSchemaV1 } from '@daoyuan/domain/tavern';
+import {
+  DAOYUAN_CORE_COMPONENT_ID,
+  builtinEntryIdSchema,
+  cardComponentSchemaV1,
+  cardSourceDescriptorSchemaV1,
+  regexSourceBindingSchemaV1,
+  worldbookSourceBindingSchemaV1,
+  type CardManifestDataV1,
+  type ManagedEntryDefinitionV1,
+} from '@daoyuan/domain/card-manifest';
+import {
+  cardCoreVersionSchema,
+} from '@daoyuan/content/versioning/card-identity';
+import { z } from 'zod';
+
+const regexEntryIdSchema = builtinEntryIdSchema.refine(
+  (entryId) => entryId.startsWith('daoyuan.regex.'),
+);
+const worldbookOrCharacterEntryIdSchema = builtinEntryIdSchema.refine(
+  (entryId) => !entryId.startsWith('daoyuan.regex.'),
+);
+const sourceRegexSchema = workshopTavernRegexSchemaV1.omit({
+  id: true,
+  scriptName: true,
+  enabled: true,
+});
+
+const entrySchema = z.union([
+  z.strictObject({
+    entryId: worldbookOrCharacterEntryIdSchema,
+    defaultEnabled: z.boolean().optional(),
+    sourceBinding: worldbookSourceBindingSchemaV1.omit({ sourceType: true }),
+  }),
+  z.strictObject({
+    entryId: regexEntryIdSchema,
+    defaultEnabled: z.boolean().optional(),
+    sourceBinding: regexSourceBindingSchemaV1.omit({ sourceType: true }),
+    tavernRegex: sourceRegexSchema.optional(),
+  }),
+  z.strictObject({
+    entryId: regexEntryIdSchema,
+    defaultEnabled: z.boolean().optional(),
+    derivedFromEntryId: regexEntryIdSchema,
+    tavernRegex: workshopTavernRegexSchemaV1,
+  }),
+]);
+
+// This is an Index wire projection; published CardManifest V1 and its hash stay
+// unchanged. Validate the expanded manifest with the owning V1 schema.
+export const registryCardManifestSchemaV4 = z.strictObject({
+  coreVersion: cardCoreVersionSchema,
+  source: z.strictObject({
+    catalogVersion: cardSourceDescriptorSchemaV1.shape.catalogVersion,
+    formalName: cardSourceDescriptorSchemaV1.shape.formalName,
+    aliases: z.array(cardSourceDescriptorSchemaV1.shape.formalName).optional(),
+    contentHash: cardSourceDescriptorSchemaV1.shape.contentHash,
+  }),
+  components: z.array(z.strictObject({
+    id: cardComponentSchemaV1.shape.id,
+    displayName: cardComponentSchemaV1.shape.displayName,
+    description: cardComponentSchemaV1.shape.description,
+    memberEntryIds: z.array(builtinEntryIdSchema).optional(),
+    dependencies: cardComponentSchemaV1.shape.dependencies.optional(),
+    conflicts: cardComponentSchemaV1.shape.conflicts.optional(),
+  })),
+  entries: z.array(entrySchema),
+});
+
+type RegistryCardManifestV4 = z.infer<typeof registryCardManifestSchemaV4>;
+type CompactEntry = z.infer<typeof entrySchema>;
+
+function compactEntry(entry: ManagedEntryDefinitionV1): CompactEntry {
+  const common = {
+    entryId: entry.entryId,
+    ...(entry.defaultEnabled ? {} : { defaultEnabled: false }),
+  };
+  if (entry.provenance === 'build-generated') {
+    return {
+      ...common,
+      derivedFromEntryId: entry.derivedFromEntryId,
+      tavernRegex: entry.tavernRegex,
+    };
+  }
+  const source = {
+    sourceName: entry.sourceBinding.sourceName,
+    contentHash: entry.sourceBinding.contentHash,
+    ...(entry.sourceBinding.tavernObservableHash === undefined ? {} : {
+      tavernObservableHash: entry.sourceBinding.tavernObservableHash,
+    }),
+  };
+  if (entry.kind !== 'regex') {
+    return {
+      ...common,
+      sourceBinding: { ...source, sourceId: entry.sourceBinding.sourceId },
+    };
+  }
+  return {
+    ...common,
+    sourceBinding: { ...source, sourceId: entry.sourceBinding.sourceId },
+    ...(entry.tavernRegex === undefined ? {} : {
+      tavernRegex: {
+        findRegex: entry.tavernRegex.findRegex,
+        replaceString: entry.tavernRegex.replaceString,
+        trimStrings: entry.tavernRegex.trimStrings,
+        source: entry.tavernRegex.source,
+        destination: entry.tavernRegex.destination,
+        runOnEdit: entry.tavernRegex.runOnEdit,
+        minDepth: entry.tavernRegex.minDepth,
+        maxDepth: entry.tavernRegex.maxDepth,
+      },
+    }),
+  };
+}
+
+export function compactRegistryCardManifest(
+  manifest: CardManifestDataV1,
+): RegistryCardManifestV4 {
+  return {
+    coreVersion: manifest.coreVersion,
+    source: {
+      catalogVersion: manifest.source.catalogVersion,
+      formalName: manifest.source.formalName,
+      contentHash: manifest.source.contentHash,
+      ...(manifest.source.aliases.length ? { aliases: manifest.source.aliases } : {}),
+    },
+    components: manifest.components.map((component) => ({
+      id: component.id,
+      displayName: component.displayName,
+      description: component.description,
+      ...(component.memberEntryIds.length ? { memberEntryIds: component.memberEntryIds } : {}),
+      ...(Object.keys(component.dependencies).length ? { dependencies: component.dependencies } : {}),
+      ...(Object.keys(component.conflicts).length ? { conflicts: component.conflicts } : {}),
+    })),
+    entries: manifest.entries.map(compactEntry),
+  };
+}
+
+function expandEntry(entry: CompactEntry): ManagedEntryDefinitionV1 {
+  const common = {
+    entryId: entry.entryId,
+    defaultEnabled: entry.defaultEnabled ?? true,
+  };
+  if ('derivedFromEntryId' in entry) {
+    return {
+      ...common,
+      kind: 'regex',
+      provenance: 'build-generated',
+      derivedFromEntryId: entry.derivedFromEntryId,
+      tavernRegex: entry.tavernRegex,
+    };
+  }
+  if (typeof entry.sourceBinding.sourceId === 'string') {
+    return {
+      ...common,
+      kind: 'regex',
+      provenance: 'source-backed',
+      sourceBinding: {
+        ...entry.sourceBinding,
+        sourceType: 'regex',
+        sourceId: entry.sourceBinding.sourceId,
+      },
+      ...('tavernRegex' in entry && entry.tavernRegex !== undefined ? {
+        tavernRegex: {
+          id: entry.sourceBinding.sourceId,
+          scriptName: entry.sourceBinding.sourceName,
+          enabled: common.defaultEnabled,
+          ...entry.tavernRegex,
+        },
+      } : {}),
+    };
+  }
+  return {
+    ...common,
+    kind: entry.entryId.startsWith('daoyuan.character.') ? 'character' : 'worldbook',
+    provenance: 'source-backed',
+    sourceBinding: {
+      ...entry.sourceBinding,
+      sourceType: 'worldbook',
+      sourceId: entry.sourceBinding.sourceId,
+    },
+  };
+}
+
+export function expandRegistryCardManifest(
+  manifest: RegistryCardManifestV4,
+): CardManifestDataV1 {
+  return {
+    coreVersion: manifest.coreVersion,
+    source: { ...manifest.source, aliases: manifest.source.aliases ?? [] },
+    components: manifest.components.map((component) => ({
+      ...component,
+      required: component.id === DAOYUAN_CORE_COMPONENT_ID,
+      memberEntryIds: component.memberEntryIds ?? [],
+      dependencies: component.dependencies ?? {},
+      conflicts: component.conflicts ?? {},
+    })),
+    entries: manifest.entries.map(expandEntry),
+  };
+}

@@ -4,7 +4,7 @@
 
 ### [S2.1] One shared ImageIndex v2 contract
 
-`@daoyuan/catalog/images` owns the strict runtime schema and TypeScript types aligned with the
+`@daoyuan/content/images` owns the strict runtime schema and TypeScript types aligned with the
 latest upstream `images.schema.json` and `daoyuan-images` SDK: HTTPS-only URL, open bounded
 entity/theme/tag strings, unique tags, optional bounded comment, non-empty entity image tuples,
 `character | sect` entity kinds and a non-empty schema-v2 index. Workshop imports or aliases this

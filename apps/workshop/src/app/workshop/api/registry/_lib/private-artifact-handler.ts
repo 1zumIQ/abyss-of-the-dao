@@ -1,22 +1,23 @@
+import { registryArtifactDownloadApiPath } from '@daoyuan/domain/registry/artifact-download';
 import 'server-only';
 
 import { z } from 'zod';
 
 import {
   artifactDownloadCapabilityResponseEnvelopeSchemaV1,
-  registryArtifactDownloadApiPath,
-} from '@/modules/registry/domain';
+} from '@daoyuan/domain/registry/artifact-download';
+
 import {
   ArtifactDownloadStepError,
   runArtifactDownloadStep,
   type ArtifactConsumerAuthenticator,
   type ArtifactConsumerLimiter,
   type ArtifactDownloadService,
-} from '@/modules/registry/server/artifact-download-runtime';
-import { packageIdSchemaV1 } from '@/modules/resolution/domain/contracts';
-import { packageVersionSchema } from '@/modules/content/domain';
-import { workshopBrowserJsonResponse } from '@/platform/browser-json';
-import { mapAndReportWorkshopHttpFailure } from '@/platform/observability/server/reporter';
+} from '@daoyuan/registry/server/artifact-download-runtime';
+import { packageIdSchemaV1 } from '@daoyuan/domain/resolution/contracts';
+import { packageVersionSchema } from '@daoyuan/domain/mod-content';
+import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
+import { mapAndReportWorkshopHttpFailure } from '@daoyuan/workshop-observability/server/reporter';
 import {
   WORKSHOP_API_NO_STORE_HEADERS,
   readWorkshopRouteParameters,

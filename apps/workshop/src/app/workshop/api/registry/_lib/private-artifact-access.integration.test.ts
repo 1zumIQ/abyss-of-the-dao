@@ -1,3 +1,4 @@
+import { registryArtifactDownloadApiPath } from '@daoyuan/domain/registry/artifact-download';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
@@ -6,18 +7,20 @@ import { parseAuthSessionRuntimeConfigSchema } from '@daoyuan/auth/session/confi
 import { createDiscordSessionToken } from '@daoyuan/auth/session/server';
 import { readVerifiedAuthSession } from '@daoyuan/auth/server/principal';
 import { WIKI_APPLAUSE_CONSUMER_POLICY } from '@daoyuan/auth/server/dpop-consumer';
-import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/catalog/embed/protocol/workshop-dymod/media-types';
+import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
 import createResponseStoreCdnCacheAdapter from '@vinext/cloudflare/cache/response-store-cdn.runtime';
 import { getCdnCacheAdapter, setCdnCacheAdapter } from 'vinext/shims/cdn-cache';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { runCdnRoute } from '#test/vinext-cdn-admission';
-import { createWorkshopAccessPolicy, createWorkshopAccessProxy } from '@/modules/access/server';
-import { artifactDownloadCapabilityResponseCodec, registryArtifactDownloadApiPath } from '@/modules/registry/domain';
+import { createWorkshopAccessPolicy } from '@daoyuan/workshop-governance/access/server';
+import { createWorkshopAccessProxy } from '@/platform/access/proxy';
+import { artifactDownloadCapabilityResponseCodec } from '@daoyuan/domain/registry/artifact-download';
+
 import {
   createArtifactConsumerAuthenticator, createArtifactConsumerDpopVerifier, type ArtifactDownloadService,
-} from '@/modules/registry/server/artifact-download-runtime';
-import { ENVIRONMENT, MemoryReplayPort, NOW, createRequest } from '../../../../../../tooling/testing/artifact-dpop-fixture';
+} from '@daoyuan/registry/server/artifact-download-runtime';
+import { ENVIRONMENT, MemoryReplayPort, NOW, createRequest } from '@daoyuan/auth/testing/dpop-consumer-request';
 
 import { createWorkshopPrivateArtifactHttpHandlers } from './private-artifact-handler';
 

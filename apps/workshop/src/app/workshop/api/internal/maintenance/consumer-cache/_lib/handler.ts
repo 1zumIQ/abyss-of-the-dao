@@ -5,7 +5,7 @@ import {
 } from '@/app/workshop/api/_lib/http';
 import {
   revalidateWorkshopConsumerCache,
-} from '@/modules/registry/server/consumer-cache';
+} from '@/platform/registry/consumer-cache';
 
 import {
   authorizeWorkshopMaintenanceRequest,

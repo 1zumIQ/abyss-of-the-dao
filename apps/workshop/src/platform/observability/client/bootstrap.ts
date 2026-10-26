@@ -1,3 +1,4 @@
+import { readWorkshopFailureEnvironment } from '@/platform/observability/environment';
 import {
   createConsentedSentryFailureReporter,
   initializeConsentedBrowserSentry,
@@ -6,15 +7,14 @@ import { readEnabledSentryDsn } from '@daoyuan/monitoring/sentry';
 import * as Sentry from '@sentry/nextjs';
 
 import {
-  readWorkshopFailureEnvironment,
   sanitizeWorkshopSentryEvent,
   workshopFailureFingerprint,
   type SanitizedWorkshopFailure,
-} from '@/platform/observability';
+} from '@daoyuan/workshop-observability/failure';
 import {
   setWorkshopClientRemoteReporter,
   setWorkshopClientWatermarkReporter,
-} from '@/platform/observability/browser-reporter';
+} from '@daoyuan/workshop-observability/browser-reporter';
 
 export function initializeWorkshopBrowserObservability(
   configuredDsn: string | undefined,

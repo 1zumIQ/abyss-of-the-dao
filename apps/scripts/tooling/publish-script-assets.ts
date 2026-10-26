@@ -11,13 +11,14 @@ import {
   encodeTermIndex,
   type TermIndex,
   type TermRecord,
-} from '@daoyuan/catalog/terms/index';
+} from '@daoyuan/content/terms/index';
 import {
   DEFAULT_SCRIPT_CDN_ORIGIN,
   DEFAULT_SCRIPT_PROD_APP_ORIGIN,
   getScriptOutputPaths,
 } from './build-script-assets';
 import { loadScriptsToolingEnv } from './load-env';
+import { ScriptPublishError, ScriptPublishProgress } from './script-publish-outcome';
 import {
   LATEST_CACHE_CONTROL,
   RELEASE_CACHE_CONTROL,
@@ -158,17 +159,23 @@ export async function publishScriptAssets(options: PublishScriptAssetsOptions): 
   const dryRun = options.dryRun ?? false;
 
   if (options.promote) {
-    await promoteRelease({
-      channel,
-      releaseId: options.promote,
-      uploadObject,
-      downloadObject,
-      objectExists,
-      purgeLatestPrefix,
-      verifyLatestPackage,
-      dryRun,
-      log,
-    });
+    const progress = new ScriptPublishProgress(channel, options.promote);
+    try {
+      await promoteRelease({
+        channel,
+        releaseId: options.promote,
+        uploadObject,
+        downloadObject,
+        objectExists,
+        purgeLatestPrefix,
+        verifyLatestPackage,
+        dryRun,
+        log,
+        progress,
+      });
+    } catch (error) {
+      throw new ScriptPublishError(progress, { cause: error });
+    }
     return;
   }
 
@@ -205,36 +212,48 @@ export async function publishScriptAssets(options: PublishScriptAssetsOptions): 
   );
   assertTermWidgetLoaderVariant(channel, filesWithManifest);
 
-  await uploadReleasePackage({
-    channel,
-    releaseId,
-    files: filesWithManifest,
-    uploadObject,
-    dryRun,
-    log,
-  });
-  await verifyReleaseManifest({
-    channel,
-    releaseId,
-    objectExists,
-    dryRun,
-    log,
-  });
-  await uploadLatestPackage({
-    channel,
-    files: filesWithManifest,
-    uploadObject,
-    dryRun,
-    log,
-  });
+  const progress = new ScriptPublishProgress(channel, releaseId);
+  try {
+    progress.enter('release_upload');
+    await uploadReleasePackage({
+      channel,
+      releaseId,
+      files: filesWithManifest,
+      uploadObject,
+      dryRun,
+      log,
+      progress,
+    });
+    progress.enter('release_verify');
+    await verifyReleaseManifest({
+      channel,
+      releaseId,
+      objectExists,
+      dryRun,
+      log,
+    });
+    progress.enter('latest_upload');
+    await uploadLatestPackage({
+      channel,
+      files: filesWithManifest,
+      uploadObject,
+      dryRun,
+      log,
+      progress,
+    });
 
-  if (dryRun) {
-    log(`[publish:script] dry run: would purge ${channel} latest prefix`);
-    log(`[publish:script] dry run: would verify ${channel} latest from ${assetOrigin}`);
-  } else {
-    await purgeLatestPrefix(channel);
-    await verifyLatestPackage({ assetOrigin, channel, files: filesWithManifest });
-    log(`[publish:script] verified ${assetOrigin}/scripts/${channel}/latest/`);
+    if (dryRun) {
+      log(`[publish:script] dry run: would purge ${channel} latest prefix`);
+      log(`[publish:script] dry run: would verify ${channel} latest from ${assetOrigin}`);
+    } else {
+      progress.enter('cdn_purge');
+      await purgeLatestPrefix(channel);
+      progress.enter('latest_verify');
+      await verifyLatestPackage({ assetOrigin, channel, files: filesWithManifest });
+      log(`[publish:script] verified ${assetOrigin}/scripts/${channel}/latest/`);
+    }
+  } catch (error) {
+    throw new ScriptPublishError(progress, { cause: error });
   }
 
   log(`[publish:script] ${channel} latest -> ${assetOrigin}/scripts/${channel}/latest/daoyuan-term-widget.min.js`);
@@ -250,6 +269,7 @@ async function promoteRelease({
   verifyLatestPackage,
   dryRun,
   log,
+  progress,
 }: {
   channel: ScriptChannel;
   releaseId: string;
@@ -260,7 +280,9 @@ async function promoteRelease({
   verifyLatestPackage: VerifyPublishedLatestPackage;
   dryRun: boolean;
   log: (message: string) => void;
+  progress: ScriptPublishProgress;
 }): Promise<void> {
+  progress.enter('promote_read');
   const releasePrefix = releaseObjectPrefix(channel, releaseId);
   const manifestKey = `${releasePrefix}/manifest.json`;
   if (!await objectExists(manifestKey)) {
@@ -298,11 +320,13 @@ async function promoteRelease({
   }
 
   assertTermWidgetLoaderVariant(channel, promotedFiles);
+  progress.enter('latest_upload');
+  progress.latest = { completed: 0, total: pendingUploads.length };
   for (const { sourceKey, upload } of pendingUploads) {
     if (dryRun) {
       log(`[publish:script] dry run: would promote ${sourceKey} -> ${upload.key}`);
     } else {
-      await uploadObject(upload);
+      await progress.upload('latest', upload.key, () => uploadObject(upload));
     }
   }
 
@@ -310,7 +334,9 @@ async function promoteRelease({
     log(`[publish:script] dry run: would purge ${channel} latest prefix`);
     log(`[publish:script] dry run: would verify ${channel} latest from ${manifest.assetOrigin}`);
   } else {
+    progress.enter('cdn_purge');
     await purgeLatestPrefix(channel);
+    progress.enter('latest_verify');
     await verifyLatestPackage({
       assetOrigin: manifest.assetOrigin,
       channel,
@@ -329,6 +355,7 @@ async function uploadReleasePackage({
   uploadObject,
   dryRun,
   log,
+  progress,
 }: {
   channel: ScriptChannel;
   releaseId: string;
@@ -336,7 +363,9 @@ async function uploadReleasePackage({
   uploadObject: (upload: ScriptUpload) => Promise<void>;
   dryRun: boolean;
   log: (message: string) => void;
+  progress: ScriptPublishProgress;
 }): Promise<void> {
+  progress.release = { completed: 0, total: files.length };
   for (const file of files) {
     const upload: ScriptUpload = {
       key: `${releaseObjectPrefix(channel, releaseId)}/${file.relativePath}`,
@@ -347,7 +376,7 @@ async function uploadReleasePackage({
     if (dryRun) {
       log(`[publish:script] dry run: would upload ${upload.key}`);
     } else {
-      await uploadObject(upload);
+      await progress.upload('release', upload.key, () => uploadObject(upload));
     }
   }
 }
@@ -381,13 +410,16 @@ async function uploadLatestPackage({
   uploadObject,
   dryRun,
   log,
+  progress,
 }: {
   channel: ScriptChannel;
   files: LocalPackageFile[];
   uploadObject: (upload: ScriptUpload) => Promise<void>;
   dryRun: boolean;
   log: (message: string) => void;
+  progress: ScriptPublishProgress;
 }): Promise<void> {
+  progress.latest = { completed: 0, total: files.length };
   for (const file of files) {
     const upload: ScriptUpload = {
       key: latestObjectKey(channel, file.relativePath),
@@ -398,7 +430,7 @@ async function uploadLatestPackage({
     if (dryRun) {
       log(`[publish:script] dry run: would upload ${upload.key}`);
     } else {
-      await uploadObject(upload);
+      await progress.upload('latest', upload.key, () => uploadObject(upload));
     }
   }
 }

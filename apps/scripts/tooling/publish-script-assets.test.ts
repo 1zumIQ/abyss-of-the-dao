@@ -7,7 +7,7 @@ import path from 'node:path';
 import {
   TERM_INDEX_SCHEMA_VERSION,
   decodeTermIndexJson,
-} from '@daoyuan/catalog/terms/index';
+} from '@daoyuan/content/terms/index';
 import {
   LATEST_CACHE_CONTROL,
   RELEASE_CACHE_CONTROL,
@@ -21,6 +21,7 @@ import {
   serializeScriptReleaseManifest,
 } from './script-release-manifest';
 import { PREVIEW_DIAGNOSTICS_MARKER } from './script-loader-variant';
+import { ScriptPublishError } from './script-publish-outcome';
 
 const LEGACY_LATEST_CACHE_CONTROL = 'public, max-age=60, s-maxage=300, stale-while-revalidate=86400';
 
@@ -462,6 +463,74 @@ describe('publishScriptAssets', () => {
       uploadObject: async () => undefined,
       purgeLatestPrefix: async () => undefined,
     })).rejects.toThrow('Production script publishing requires a clean Git worktree');
+  });
+
+  it('reports a partly replaced latest prefix and the unconfirmed object when an upload fails', async () => {
+    const outputRoot = makePackageRoot('prod');
+    const uploaded: string[] = [];
+    const failure = new Error('wrangler r2 object put failed');
+    const purge = vi.fn(async () => undefined);
+    let latestUploads = 0;
+
+    const error = await publishScriptAssets({
+      outputRoot,
+      channel: 'prod',
+      releaseId: '20260707153022-a1b2c3d',
+      gitSha: 'a1b2c3d4',
+      getGitStatus: async () => '',
+      uploadObject: async ({ key }) => {
+        if (key.startsWith('scripts/prod/latest/') && ++latestUploads === 2) throw failure;
+        uploaded.push(key);
+      },
+      objectExists: async (key) => uploaded.includes(key),
+      purgeLatestPrefix: purge,
+      verifyLatestPackage: async () => undefined,
+    }).catch((caught: unknown) => caught);
+
+    const releaseTotal = uploaded.filter((key) => key.startsWith('scripts/prod/releases/')).length;
+    expect(error).toBeInstanceOf(ScriptPublishError);
+    expect(error).toMatchObject({
+      cause: failure,
+      phase: 'latest_upload',
+      releaseObjects: { completed: releaseTotal, total: releaseTotal },
+      latestObjects: { completed: 1, total: releaseTotal },
+      unconfirmedKey: expect.stringMatching(/^scripts\/prod\/latest\//u),
+    });
+    expect((error as Error).message).toContain('may serve a mix of releases');
+    expect(purge).not.toHaveBeenCalled();
+  });
+
+  it('keeps latest unchanged when the release upload fails and states a failed purge', async () => {
+    const outputRoot = makePackageRoot('prod');
+    const options = {
+      outputRoot,
+      channel: 'prod' as const,
+      releaseId: '20260707153022-a1b2c3d',
+      gitSha: 'a1b2c3d4',
+      getGitStatus: async () => '',
+      verifyLatestPackage: async () => undefined,
+    };
+    await expect(publishScriptAssets({
+      ...options,
+      uploadObject: async () => { throw new Error('R2 unavailable'); },
+    })).rejects.toMatchObject({
+      phase: 'release_upload',
+      releaseObjects: { completed: 0 },
+      latestObjects: null,
+      message: expect.stringContaining('State: scripts/prod/latest unchanged.'),
+    });
+
+    const uploaded = new Set<string>();
+    await expect(publishScriptAssets({
+      ...options,
+      uploadObject: async ({ key }) => { uploaded.add(key); },
+      objectExists: async (key) => uploaded.has(key),
+      purgeLatestPrefix: async () => { throw new Error('Cloudflare purge failed: HTTP 500'); },
+    })).rejects.toMatchObject({
+      phase: 'cdn_purge',
+      unconfirmedKey: null,
+      message: expect.stringContaining('CDN purge not confirmed'),
+    });
   });
 
   it('promotes an immutable release to latest without reading the local package', async () => {

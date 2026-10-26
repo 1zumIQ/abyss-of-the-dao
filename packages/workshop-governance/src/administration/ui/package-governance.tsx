@@ -1,0 +1,148 @@
+'use client';
+import { useTranslations, useLocale } from '@daoyuan/i18n/react';
+import { messages } from './messages';
+import { Badge } from '@daoyuan/ui/badge';
+import { packageTypeBadgeVariant, availabilityBadgeVariant } from '@daoyuan/workshop-client/static-ui';
+import { Button } from '@daoyuan/ui/button';
+import {
+  NativeSelect,
+  NativeSelectOption,
+} from '@daoyuan/ui/native-select';
+import type { ReactNode } from 'react';
+
+import type {
+  WorkshopPackageGovernanceDeletionFilter,
+  WorkshopPackageGovernanceReadModelV1,
+  WorkshopPackageGovernanceTypeFilter,
+} from '@daoyuan/workshop-governance/moderation/domain';
+import { NavigationLink } from '@daoyuan/workshop-client/shell/NavigationLink';
+
+import { PackageModerationAction } from './actions/package-moderation-action';
+import { formatAdministrationDateTime } from './format';
+import { packageReleaseGovernanceRoute } from '@daoyuan/workshop-governance/administration/routes';
+
+
+
+export function PackageGovernance({
+  actionsDisabled = false,
+  deletion,
+  onReadModelChanged,
+  packageType,
+  packages,
+  pager,
+}: Readonly<{
+  actionsDisabled?: boolean;
+  deletion: WorkshopPackageGovernanceDeletionFilter;
+  onReadModelChanged?: () => void | Promise<unknown>;
+  packageType: WorkshopPackageGovernanceTypeFilter;
+  packages: WorkshopPackageGovernanceReadModelV1;
+  pager?: ReactNode;
+}>) {
+  const { locale } = useLocale();
+  const translateCopy = useTranslations(messages);
+  const packageTypeLabels = Object.freeze({
+  dlc: translateCopy("officialDlc"),
+  mod: translateCopy("communityMod"),
+});
+  return (
+    <section aria-label={translateCopy("packagegovernance.publishedPackages")} className="l-stack">
+      <form action="/workshop/admin/packages" className="c-toolbar c-admin-filters" method="get">
+        <label className="c-admin-filters__field">
+          <span>{translateCopy("contentType")}</span>
+          <NativeSelect defaultValue={packageType} name="packageType">
+            <NativeSelectOption value="all">{translateCopy("allTypes")}</NativeSelectOption>
+            <NativeSelectOption value="mod">{translateCopy("communityMod")}</NativeSelectOption>
+            <NativeSelectOption value="dlc">{translateCopy("officialDlc")}</NativeSelectOption>
+          </NativeSelect>
+        </label>
+        <label className="c-admin-filters__field">
+          <span>{translateCopy("listingStatus")}</span>
+          <NativeSelect defaultValue={deletion} name="deletion">
+            <NativeSelectOption value="all">{translateCopy("allStatuses")}</NativeSelectOption>
+            <NativeSelectOption value="active">{translateCopy("available")}</NativeSelectOption>
+            <NativeSelectOption value="deleted">{translateCopy("unlisted")}</NativeSelectOption>
+          </NativeSelect>
+        </label>
+        <Button type="submit" variant="outline">{translateCopy("filter")}</Button>
+      </form>
+
+      {packages.items.length === 0 ? (
+        <div className="c-empty">
+          <p className="c-empty__title">{translateCopy("noMatchingContent")}</p>
+          <p className="c-empty__description">
+            {translateCopy("noPublishedContentMatchesTheseFiltersChangeTheContent")}</p>
+        </div>
+      ) : (
+        <div className="c-rowlist">
+          {packages.items.map((item) => (
+            <div className="c-rowlist__row" key={item.packageRecordId}>
+              <div className="c-rowlist__main">
+                <div className="c-rowlist__title">
+                  <h3 className="c-rowlist__name c-mono" title={item.packageId}>{item.packageId}</h3>
+                  <Badge variant={packageTypeBadgeVariant(item.packageType)}>
+                    {packageTypeLabels[item.packageType]}
+                  </Badge>
+                  <Badge variant={availabilityBadgeVariant(item.availability)}>
+                    {item.availability === 'available' ? translateCopy("available") : translateCopy("unlisted")}
+                  </Badge>
+                </div>
+                <p className="c-rowlist__id">
+                  {item.ownerPublisherId === null
+                    ? translateCopy("packagegovernance.officialPlatformContent")
+                    : translateCopy("cleanuprow.publisher", { value1: String(item.ownerPublisherId) })}
+                </p>
+                <dl className="c-admin-facts">
+                  <div className="c-admin-facts__item">
+                    <dt>{translateCopy("latestVersion")}</dt>
+                    <dd>v{item.latestRelease.version}</dd>
+                  </div>
+                  <div className="c-admin-facts__item">
+                    <dt>{translateCopy("publicationTime")}</dt>
+                    <dd>{formatAdministrationDateTime(item.latestRelease.publishedAt, locale)}</dd>
+                  </div>
+                  <div className="c-admin-facts__item">
+                    <dt>{translateCopy("versionCount")}</dt>
+                    <dd>{item.releaseCount}</dd>
+                  </div>
+                  <div className="c-admin-facts__item">
+                    <dt>{translateCopy("firstPublication")}</dt>
+                    <dd>{formatAdministrationDateTime(item.firstPublishedAt, locale)}</dd>
+                  </div>
+                  <div className="c-admin-facts__item">
+                    <dt>{translateCopy("statusUpdated")}</dt>
+                    <dd>{formatAdministrationDateTime(item.availabilityUpdatedAt, locale)}</dd>
+                  </div>
+                  <div className="c-admin-facts__item">
+                    <dt>{translateCopy("unlistedAt")}</dt>
+                    <dd>
+                      {item.availability === 'withdrawn'
+                        ? formatAdministrationDateTime(item.availabilityUpdatedAt, locale)
+                        : '—'}
+                    </dd>
+                  </div>
+                </dl>
+              </div>
+              <div className="c-rowlist__actions">
+                <Button asChild variant="outline">
+                  <NavigationLink href={packageReleaseGovernanceRoute(item.packageRecordId)}>
+                    {translateCopy("manageVersions")}</NavigationLink>
+                </Button>
+                <PackageModerationAction
+                  disabled={actionsDisabled}
+                  availability={item.availability}
+                  availabilityRevision={item.availabilityRevision}
+                  availabilityUpdatedAt={item.availabilityUpdatedAt}
+                  onReadModelChanged={onReadModelChanged}
+                  packageId={item.packageId}
+                  packageRecordId={item.packageRecordId}
+                />
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {pager}
+    </section>
+  );
+}

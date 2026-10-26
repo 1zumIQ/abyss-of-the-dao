@@ -1,0 +1,294 @@
+import { describe, expect, it } from 'vitest';
+
+import { presentWorkshopTavernActionError } from './tavern-action-error';
+import {
+  WorkshopTavernBridgeActionError,
+  WorkshopTavernBridgeTransportError,
+  WorkshopTavernSessionTerminatedError,
+} from './errors';
+import {
+  formatWorkshopLocalPreviewFailureDetails,
+  workshopTavernStateOutcome,
+} from './tavern-diagnostics';
+
+describe('Tavern action failure presentation', () => {
+  it('requires verification after an apply acknowledgement times out', () => {
+    const message = presentWorkshopTavernActionError('apply',
+      new WorkshopTavernBridgeActionError('apply-outcome-unknown', true));
+
+    expect(message).toMatch(/may.*partially.*applied/i);
+    expect(message).toMatch(/reopen.*Workshop/i);
+    expect(message).toMatch(/verify.*before continuing/i);
+  });
+
+  it('reports an observed-text limit in UTF-16 code units without exposing content', () => {
+    const message = presentWorkshopTavernActionError('capture',
+      new WorkshopTavernBridgeActionError('host-incompatible', false, {
+        stage: 'content-projection',
+        field: 'character-regex.replace-string',
+        reason: 'size-limit-exceeded',
+      }));
+
+    expect(message).toContain("4194304 UTF-16 code units");
+    expect(message).toContain("Current character Regex replacement text");
+    expect(message).not.toContain('MiB');
+  });
+
+  it('distinguishes snapshot capacity from an individual text limit', () => {
+    const message = presentWorkshopTavernActionError('capture', new WorkshopTavernBridgeActionError(
+      'host-incompatible', false,
+      { stage: 'snapshot-encoding', field: 'snapshot', reason: 'size-limit-exceeded' },
+    ));
+    expect(message).toContain("read capacity limit");
+    expect(message).not.toContain('UTF-16');
+  });
+
+  it('explains failed runtime security verification without blaming content', () => {
+    const message = presentWorkshopTavernActionError('prepare',
+      new WorkshopTavernBridgeActionError('host-incompatible', false, {
+        stage: 'artifact-verification', field: 'registry-snapshot',
+      }));
+    expect(message).toContain("runtime could not complete security verification");
+    expect(message).toContain("Nothing was applied");
+    expect(message).toMatch(/retry/i);
+  });
+
+  it('distinguishes a confirmed pre-write failure from a possibly partial write', () => {
+    const before = presentWorkshopTavernActionError('apply', new WorkshopTavernBridgeActionError('write-failed', false, { stage: 'apply-preflight', field: 'regexes' }));
+    expect(before).toContain("was not modified");
+    expect(before).not.toContain("changed partially");
+    const partial = presentWorkshopTavernActionError('apply', new WorkshopTavernBridgeActionError('write-failed', true, { stage: 'apply-write', field: 'regexes' }));
+    expect(partial).toContain("may have changed partially");
+    expect(partial).not.toContain("was not modified");
+  });
+
+  it('keeps invalid content and unreadable Tavern data distinct', () => {
+    expect(presentWorkshopTavernActionError('prepare',
+      new WorkshopTavernBridgeActionError('verification-failed', false, {
+        stage: 'artifact-verification', field: 'artifacts',
+      }))).toContain("Installation content or apply plan validation failed");
+    expect(presentWorkshopTavernActionError('capture',
+      new WorkshopTavernBridgeActionError('host-incompatible', false, {
+        stage: 'content-projection',
+      }))).toContain("Local Tavern data cannot be read safely");
+  });
+
+  it.each([['unexpected-error' as const], [undefined]])('does not claim later local changes when final verification reason is %s', (reason) => {
+    const diagnostic = { stage: 'apply-final-verification' as const, field: 'snapshot' as const, ...(reason === undefined ? {} : { reason }) };
+    const message = presentWorkshopTavernActionError('apply',
+      new WorkshopTavernBridgeActionError('partial-apply', true, diagnostic));
+    expect(message).toContain("Content was written");
+    expect(message).toContain("could not confirm that local state matches the installation target");
+    expect(message).not.toMatch(/subsequent|later local change/i);
+    expect(message).not.toContain("Writing failed partway through");
+    const chinese = presentWorkshopTavernActionError('apply',
+      new WorkshopTavernBridgeActionError('partial-apply', true, diagnostic), 'zh');
+    expect(chinese).toContain('未能确认本地状态与安装目标一致');
+    expect(chinese).not.toContain('随后有变化');
+  });
+
+  it('does not claim later changes when the final readback itself failed', () => {
+    const message = presentWorkshopTavernActionError('apply',
+      new WorkshopTavernBridgeActionError('partial-apply', true, {
+        stage: 'apply-final-verification', field: 'snapshot', reason: 'host-request-failed',
+      }));
+    expect(message).toContain("Content was written");
+    expect(message).toContain("final verification did not finish");
+    expect(message).not.toContain("subsequent local changes");
+  });
+
+  it.each(['en', 'zh'] as const)('names the rejected materialization check and its entry in %s', (locale) => {
+    const diagnostic = {
+      stage: 'target-materialization' as const,
+      field: 'regexes' as const,
+      packageId: 'dlc:publisher.package',
+      entryId: 'entry_regex',
+    };
+    const present = (reason: 'preserved-regex-unavailable' | 'regex-id-allocation-exhausted') => (
+      presentWorkshopTavernActionError('prepare',
+        new WorkshopTavernBridgeActionError('verification-failed', false, { ...diagnostic, reason }), locale)
+    );
+    const preserved = present('preserved-regex-unavailable');
+    const exhausted = present('regex-id-allocation-exhausted');
+    expect(preserved).not.toBe(exhausted);
+    for (const message of [preserved, exhausted]) {
+      expect(message).toContain('dlc:publisher.package');
+      expect(message).toContain('entry_regex');
+    }
+    expect(preserved).toContain(locale === 'en' ? 'Regex to keep is missing' : '缺少要保留的 Regex');
+  });
+
+  it('separates a final readback mismatch from a readback that never compared', () => {
+    const present = (reason: 'readback-mismatch' | 'readback-unreadable' | 'session-closed') => (
+      presentWorkshopTavernActionError('apply', new WorkshopTavernBridgeActionError('partial-apply', true, {
+        stage: 'apply-final-verification', field: 'primary-worldbooks', reason,
+      }))
+    );
+    expect(present('readback-mismatch')).toContain('could not confirm that local state matches');
+    expect(present('readback-mismatch')).toContain('Character main worldbook entries');
+    expect(present('readback-mismatch')).toContain('differs from the installation target');
+    expect(present('readback-unreadable')).toContain('final verification did not finish');
+    expect(present('session-closed')).toContain('session closed during verification');
+  });
+
+  it('does not call an unconfirmed binding save a settings structure error', () => {
+    const present = (reason: 'readback-mismatch' | 'settings-response-invalid') => (
+      presentWorkshopTavernActionError('apply', new WorkshopTavernBridgeActionError('partial-apply', true, {
+        stage: 'apply-write', field: 'worldbook-bindings', reason,
+      }))
+    );
+    const unsaved = present('readback-mismatch');
+    expect(unsaved).toContain('Writing failed partway through');
+    expect(unsaved).toContain('Character worldbook bindings');
+    expect(unsaved).toContain('differs from the installation target');
+    expect(unsaved).not.toContain('settings structure');
+    expect(present('settings-response-invalid')).toContain('Invalid Tavern settings structure');
+  });
+
+  it('keeps the midway-failure wording for partial writes outside final verification', () => {
+    const message = presentWorkshopTavernActionError('apply',
+      new WorkshopTavernBridgeActionError('partial-apply', true, {
+        stage: 'apply-write', field: 'regexes',
+      }));
+    expect(message).toContain("Writing failed partway through");
+    expect(message).not.toContain("Content was written");
+  });
+
+  it('presents the action, guidance and diagnostic in Chinese', () => {
+    const message = presentWorkshopTavernActionError('capture',
+      new WorkshopTavernBridgeActionError('host-incompatible', false, {
+        stage: 'content-projection',
+        field: 'character-regex.replace-string',
+        reason: 'size-limit-exceeded',
+      }), 'zh');
+    expect(message).toContain('读取当前角色失败');
+    expect(message).toContain('4194304 个 UTF-16 代码单元');
+    expect(message).not.toMatch(/failed|Diagnostic/u);
+  });
+
+  it.each([
+    ['apply', new WorkshopTavernSessionTerminatedError({ interruptedOperation: 'apply' }), 'unknown', /may have been partially applied/i],
+    ['prepare', new WorkshopTavernSessionTerminatedError({ interruptedOperation: 'prepare' }), 'not-modified', /session ended\. Reopen Workshop/i],
+    ['apply', new WorkshopTavernBridgeActionError('apply-outcome-unknown', true), 'unknown', /may have been partially applied/i],
+    ['apply', new WorkshopTavernBridgeActionError('write-failed', false, { stage: 'apply-preflight' }), 'not-modified', /not modified/i],
+    ['apply', new WorkshopTavernBridgeActionError('partial-apply', true, { stage: 'apply-write', field: 'worldbook' }), 'possibly-partial', /changed partially/i],
+    ['apply', new WorkshopTavernBridgeActionError('partial-apply', true, {
+      stage: 'apply-final-verification', field: 'worldbook', reason: 'readback-unreadable',
+    }), 'written-unverified', /written, but final verification did not finish/i],
+    ['apply', new WorkshopTavernBridgeTransportError('apply', 'not-delivered'), 'not-modified', /did not finish/i],
+  ] as const)('keeps the %s guidance and copied outcome %#', (action, error, outcome, guidance) => {
+    expect(workshopTavernStateOutcome(error)).toBe(outcome);
+    expect(presentWorkshopTavernActionError(action, error)).toMatch(guidance);
+    expect(formatWorkshopLocalPreviewFailureDetails([{ code: 'fixture', outcome }]))
+      .toContain(`Outcome：${outcome}`);
+  });
+});
+
+describe('Tavern write completion from host v8 evidence', () => {
+  const write = (target: 'character-regexes' | 'managed-worldbook', outcome: 'confirmed' | 'conflict-not-applied' | 'unknown') => (
+    { target, outcome, elapsedMs: 3 }
+  );
+  const failure = (
+    completion: 'partial-confirmed' | 'partial-unknown' | 'unknown',
+    writes: ReturnType<typeof write>[],
+  ) => new WorkshopTavernBridgeActionError('partial-apply', true, { stage: 'apply-write', field: 'worldbook' },
+    'action_0123456789', { persistence: {
+      status: 'recorded',
+      completion,
+      confirmedWriteCount: writes.filter(({ outcome }) => outcome === 'confirmed').length,
+      writes,
+      omittedWriteCount: 0,
+    } });
+  const partialConfirmed = failure('partial-confirmed', [write('character-regexes', 'confirmed'), write('managed-worldbook', 'conflict-not-applied')]);
+  const partialUnknown = failure('partial-unknown', [write('character-regexes', 'confirmed'), write('managed-worldbook', 'unknown')]);
+  const unknown = failure('unknown', [write('managed-worldbook', 'unknown')]);
+
+  it('reports a known partial change as partial, not unknown', () => {
+    expect(workshopTavernStateOutcome(partialConfirmed)).toBe('partially-written');
+    const message = presentWorkshopTavernActionError('apply', partialConfirmed);
+    expect(message).toContain('1 of 2 writes were confirmed');
+    expect(message).toContain('(Workshop worldbook) was not applied');
+    expect(message).toMatch(/partial change/i);
+    expect(message).not.toMatch(/unknown/i);
+  });
+
+  it('reports confirmed writes that stopped before the rest were submitted as partial', () => {
+    const stopped = failure('partial-confirmed', [write('character-regexes', 'confirmed')]);
+    expect(workshopTavernStateOutcome(stopped)).toBe('partially-written');
+    const message = presentWorkshopTavernActionError('apply', stopped);
+    expect(message).toContain('all 1 submitted writes were confirmed, but the remaining writes were never submitted');
+    expect(message).not.toMatch(/failed write|unknown/i);
+    expect(presentWorkshopTavernActionError('apply', stopped, 'zh')).toContain('其余写入未提交');
+  });
+
+  it('never treats a write set that stopped before final verification as complete', () => {
+    const stopped = new WorkshopTavernBridgeActionError('partial-apply', true, { stage: 'apply-write' }, undefined, {
+      persistence: {
+        status: 'recorded',
+        completion: 'confirmed',
+        confirmedWriteCount: 1,
+        writes: [write('character-regexes', 'confirmed')],
+        omittedWriteCount: 0,
+      },
+      verification: { status: 'not-reached' },
+    });
+    expect(workshopTavernStateOutcome(stopped)).toBe('possibly-partial');
+  });
+
+  it('never presents an unknown completion as safe to retry', () => {
+    expect(workshopTavernStateOutcome(partialUnknown)).toBe('possibly-partial');
+    expect(workshopTavernStateOutcome(unknown)).toBe('unknown');
+    for (const error of [partialUnknown, unknown]) {
+      const message = presentWorkshopTavernActionError('apply', error);
+      expect(message).toMatch(/is unknown/i);
+      expect(message).toMatch(/verify the result before applying again/i);
+      expect(message).not.toMatch(/^.*\bRetry\b/u);
+    }
+    expect(presentWorkshopTavernActionError('apply', partialUnknown)).toContain('1 of 2 writes were confirmed');
+  });
+
+  it('keeps the shipped wording when a v7 host sent no completion', () => {
+    const shipped = new WorkshopTavernBridgeActionError('partial-apply', true, { stage: 'apply-write', field: 'worldbook' });
+    expect(workshopTavernStateOutcome(shipped)).toBe('possibly-partial');
+    expect(presentWorkshopTavernActionError('apply', shipped)).toContain('Writing failed partway through');
+  });
+
+  it('ignores a completion that contradicts the failure itself', () => {
+    const contradictory = new WorkshopTavernBridgeActionError('partial-apply', true, { stage: 'apply-write' }, undefined, {
+      persistence: { status: 'recorded', completion: 'not-submitted', confirmedWriteCount: 0, writes: [], omittedWriteCount: 0 },
+    });
+    expect(workshopTavernStateOutcome(contradictory)).toBe('possibly-partial');
+  });
+
+  it('names the terminal write and every confirmed write when writes were omitted', () => {
+    const writes = [
+      ...Array.from({ length: 15 }, () => write('character-regexes', 'confirmed')),
+      write('managed-worldbook', 'conflict-not-applied'),
+    ];
+    const bounded = new WorkshopTavernBridgeActionError('partial-apply', true, { stage: 'apply-write' }, undefined, {
+      persistence: { status: 'recorded', completion: 'partial-confirmed', confirmedWriteCount: 17, writes, omittedWriteCount: 2 },
+    });
+    const message = presentWorkshopTavernActionError('apply', bounded);
+    expect(message).toContain('17 of 18 writes were confirmed');
+    expect(message).toContain('(Workshop worldbook) was not applied');
+  });
+
+  it('states each completion in Chinese', () => {
+    expect(presentWorkshopTavernActionError('apply', partialConfirmed, 'zh')).toContain('2 次写入中已确认 1 次，失败的写入（工坊世界书）未生效');
+    expect(presentWorkshopTavernActionError('apply', partialUnknown, 'zh')).toContain('是否生效未知');
+    expect(presentWorkshopTavernActionError('apply', unknown, 'zh')).toContain('无法确定是否生效');
+  });
+
+  it('copies the completion, writes and outcome the notice states', () => {
+    const report = formatWorkshopLocalPreviewFailureDetails([{
+      code: 'partial-apply',
+      outcome: workshopTavernStateOutcome(partialConfirmed),
+      hostEvidence: partialConfirmed.evidence,
+    }]);
+    expect(report).toContain('Outcome：partially-written');
+    expect(report).toContain('Tavern write completion: partial-confirmed');
+    expect(report).toContain('Tavern write 2: managed-worldbook conflict-not-applied (3 ms)');
+    expect(formatWorkshopLocalPreviewFailureDetails([{ code: 'partial-apply', hostEvidence: null }]))
+      .toContain('Tavern evidence: unavailable');
+  });
+});

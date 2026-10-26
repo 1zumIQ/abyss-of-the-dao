@@ -3,18 +3,19 @@ import 'server-only';
 import { redirect, unstable_rethrow } from 'next/navigation';
 import { cache } from 'react';
 
-import { authoringModeSection, workshopDraftEditorPath } from '@/modules/authoring/domain';
-import { readAuthoringEditorPageBundle } from '@/modules/authoring/server/editor-query';
+import { authoringModeSection, workshopDraftEditorPath } from '@daoyuan/editor/authoring/domain';
+import { readAuthoringEditorPageBundle } from '@daoyuan/editor/authoring/server/editor-query';
+import { workshopValidationCatalog } from '@/platform/validation/catalog';
 import {
   projectWorkshopAuthoringReadModelError,
   type WorkshopAuthoringEditorPageBundle,
   type WorkshopAuthoringEditorPageRequest,
   type WorkshopAuthoringEditorPageSection,
-} from '@/modules/authoring/server/read-model';
-import { workshopReadOnlyRequestIdentity } from '@/modules/identity/server/read-only-request-identity';
+} from '@daoyuan/editor/authoring/server/read-model';
+import { workshopReadOnlyRequestIdentity } from '@/app/workshop/_lib/read-only-request-identity';
 import { runFailurePhase } from '@daoyuan/monitoring/failure-phase';
-import { publicPageRoute } from '@/platform/navigation/public-page-route';
-import { reportWorkshopFailure } from '@/platform/observability/server/reporter';
+import { publicPageRoute } from '@daoyuan/workshop-client/navigation';
+import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 
 import { privateWorkshopPageLoader } from './private-page-loader';
 import { createPrivateWorkshopPageRequest } from './private-page-request';
@@ -33,7 +34,9 @@ const loadSelectedEditorPage = privateWorkshopPageLoader(
       const outcome = await workshopReadOnlyRequestIdentity.withReadOnlyActor(
         request,
         (actor, transaction) => runFailurePhase('draft_read', () => (
-          readAuthoringEditorPageBundle(transaction, actor, draftId, page)
+          readAuthoringEditorPageBundle(transaction, actor, draftId, page, {
+            validationCatalog: workshopValidationCatalog,
+          })
         )),
       );
       return outcome?.result ?? null;

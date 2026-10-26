@@ -45,15 +45,53 @@ function references(node, names, visitorKeys) {
 }
 
 /** The caught error's name when `node` runs directly in a catch block. */
-function caughtErrorName(node) {
+function caughtErrorName(node, ancestors) {
   let child = node;
-  for (let parent = node.parent; parent; child = parent, parent = parent.parent) {
+  for (let index = ancestors.length - 1; index >= 0; index--) {
+    const parent = ancestors[index];
     if (functionTypes.has(parent.type)) return null;
     if (parent.type === 'CatchClause') {
       return child === parent.body && parent.param?.type === 'Identifier' ? parent.param.name : null;
     }
+    child = parent;
   }
   return null;
+}
+
+/** The syntax shared by the rule and its parser's decision to request types. */
+function caughtErrorCandidate(node, ancestors, visitorKeys) {
+  const created = node.argument;
+  if (created?.type !== 'NewExpression') return null;
+  const name = calleeName(created.callee);
+  if (!name || !errorClassName.test(name) || builtInErrors.has(name)) return null;
+  const caught = caughtErrorName(node, ancestors);
+  if (caught === null) return null;
+  const names = new Set([caught]);
+  const positionalArguments = [];
+  for (const [index, argument] of created.arguments.entries()) {
+    if (argument.type === 'Identifier' && argument.name === caught) positionalArguments.push(index);
+    if (argument.type === 'ObjectExpression' && argument.properties.some((property) => (
+      propertyName(property) === 'cause' && references(property.value, names, visitorKeys)
+    ))) return null;
+  }
+  return { created, name, caught, positionalArguments };
+}
+
+/** Raw parser ASTs have no parent links, so carry ancestors during this walk. */
+export function needsCaughtErrorTypes(ast, visitorKeys) {
+  const ancestors = [];
+  function visit(node) {
+    if (node.type === 'ThrowStatement'
+      && caughtErrorCandidate(node, ancestors, visitorKeys)?.positionalArguments.length > 0) return true;
+    ancestors.push(node);
+    const needsTypes = (visitorKeys[node.type] ?? []).some((key) => {
+      const child = node[key];
+      return Array.isArray(child) ? child.some((item) => item && visit(item)) : child && visit(child);
+    });
+    ancestors.pop();
+    return needsTypes;
+  }
+  return visit(ast);
 }
 
 /** With type information, the declared name of the constructor parameter at `index`. */
@@ -80,22 +118,13 @@ const caughtErrorCause = {
     const { visitorKeys } = context.sourceCode;
     return {
       ThrowStatement(node) {
-        const created = node.argument;
-        if (created?.type !== 'NewExpression') return;
-        const name = calleeName(created.callee);
-        if (!name || !errorClassName.test(name) || builtInErrors.has(name)) return;
-        const caught = caughtErrorName(node);
-        if (caught === null) return;
-        const names = new Set([caught]);
-        const carriesCause = created.arguments.some((argument, index) => {
+        const candidate = caughtErrorCandidate(node, context.sourceCode.getAncestors(node), visitorKeys);
+        if (!candidate) return;
+        const { created, name, caught, positionalArguments } = candidate;
+        const carriesCause = positionalArguments.some((index) => {
           // A constructor may take the cause positionally; its own forwarding is checked by error-options.
-          if (argument.type === 'Identifier' && argument.name === caught) {
-            const parameter = parameterName(context, created, index);
-            return parameter === undefined || parameter === 'cause';
-          }
-          return argument.type === 'ObjectExpression' && argument.properties.some((property) => (
-            propertyName(property) === 'cause' && references(property.value, names, visitorKeys)
-          ));
+          const parameter = parameterName(context, created, index);
+          return parameter === undefined || parameter === 'cause';
         });
         if (!carriesCause) {
           context.report({ node: created, messageId: 'missingCause', data: { caught, name } });
@@ -239,3 +268,6 @@ export const errorCausePlugin = {
     'error-options': errorOptions,
   },
 };
+
+/** @alias */
+export default errorCausePlugin;

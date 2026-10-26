@@ -171,3 +171,71 @@ test('toast stack peeks, expands on hover and focus, and collapses after both le
   await page.getByRole('button', { name: 'Focus outside notifications', exact: true }).focus();
   await expectStackCollapsed(page);
 });
+
+/** Tab from the focused toast region to a control, failing if focus leaves the region. */
+async function tabWithinToasts(page: Page, region: Locator, control: Locator) {
+  for (let index = 0; index < 4 && !(await control.evaluate((element) => element === document.activeElement)); index += 1) {
+    await page.keyboard.press('Tab');
+    expect(await region.evaluate((element) => element.contains(document.activeElement)), 'Tab stays in the toast region').toBe(true);
+  }
+}
+
+test.describe('toasts above modal layers', () => {
+  test('desktop dialog: Undo works by mouse and keyboard without dismissing the dialog', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await openFixture(page);
+    await page.getByRole('button', { name: 'Open notification details', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: 'Notification details', exact: true });
+    await expect(dialog).toBeVisible();
+
+    await dialog.getByRole('button', { name: 'Show notification dismissal', exact: true }).click();
+    // Not aria-hidden by the modal: found without includeHidden.
+    const region = page.getByRole('region', { name: 'Notifications', exact: true });
+    const undo = region.getByRole('button', { name: 'Undo', exact: true });
+    await expect(undo).toBeVisible();
+    await undo.click();
+    const restored = notification(page, 'Notification restored.');
+    await expect(restored).toBeVisible();
+    await expect(dialog, 'pressing a toast is not an outside press').toBeVisible();
+    await restored.getByRole('button', { name: 'Close', exact: true }).click();
+    await expect(restored).toHaveCount(0);
+
+    await dialog.getByRole('button', { name: 'Show notification dismissal', exact: true }).click();
+    await expect(undo).toBeVisible();
+    await page.keyboard.press('F6');
+    await expect(region).toBeFocused();
+    await tabWithinToasts(page, region, undo);
+    await expect(undo, 'the modal focus trap does not reclaim toast focus').toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(restored).toBeVisible();
+    await expect(dialog).toBeVisible();
+
+    await page.mouse.click(8, 8);
+    await expect(dialog, 'an actual outside press still dismisses the dialog').toBeHidden();
+  });
+
+  test.describe('on touch', () => {
+    test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+
+    test('mobile drawer: retry, copy and close toast controls respond to taps', async ({ page, context }) => {
+      await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+      await openFixture(page);
+      await page.getByRole('button', { name: 'Open filters', exact: true }).tap();
+      const drawer = page.getByRole('dialog', { name: 'Filters', exact: true });
+      await expect(drawer).toBeVisible();
+      await drawer.getByRole('button', { name: 'Show directory failure', exact: true }).tap();
+
+      // Not aria-hidden by the drawer: the live region is found without includeHidden.
+      await expect(page.getByRole('region', { name: 'Notifications', exact: true })).toBeAttached();
+      const failed = notification(page, 'Directory connection failed');
+      await failed.getByRole('button', { name: 'Copy error', exact: true, includeHidden: true }).tap();
+      await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toContain('DIRECTORY_UNAVAILABLE');
+      await failed.getByRole('button', { name: 'Retry public directory', exact: true, includeHidden: true }).tap();
+      const restored = notification(page, 'Directory connection restored.');
+      await expect(restored).toBeVisible();
+      await restored.getByRole('button', { name: 'Close', exact: true, includeHidden: true }).tap();
+      await expect(restored).toBeHidden();
+      await expect(drawer, 'tapping toasts keeps the drawer open').toBeVisible();
+    });
+  });
+});

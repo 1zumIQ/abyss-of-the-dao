@@ -43,6 +43,13 @@ export function expectNoOverlap(cards: readonly WikiCardFrame[]): void {
 export async function settleCards(page: Page): Promise<WikiCardFrame[]> {
   let result: WikiCardFrame[] = [];
   await expect(async () => {
+    // Delayed entrance keyframes hold the same backwards-filled rectangle for
+    // several frames. Equal rectangles during that delay do not mean settled.
+    await page.locator(CARD_SELECTOR).evaluateAll(async (cards) => {
+      const animations = cards.flatMap((card) => card.getAnimations())
+        .filter((animation) => animation.effect?.getTiming().iterations !== Infinity);
+      await Promise.allSettled(animations.map((animation) => animation.finished));
+    });
     const before = await readCardFrames(page);
     // Longer than the shared coalescing interval, so a gap between the CSS
     // transition and the next grid update cannot masquerade as completion.

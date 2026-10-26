@@ -15,8 +15,8 @@ import {
 import {
   WORKSHOP_API_NO_STORE_HEADERS,
 } from '@/app/workshop/api/_lib/http';
-import { workshopBrowserJsonResponse } from '@/platform/browser-json';
-import { mapAndReportWorkshopHttpFailure } from '@/platform/observability/server/reporter';
+import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
+import { mapAndReportWorkshopHttpFailure } from '@daoyuan/workshop-observability/server/reporter';
 
 export type WorkshopSessionHandlerDependencies = Readonly<{
   environment?: Readonly<Record<string, string | undefined>>;

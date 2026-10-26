@@ -1,0 +1,57 @@
+import { describe, expect, it } from 'vitest';
+
+import { reviewDataInvalidations, reviewDataKeys } from './keys';
+
+describe('Review SWR resource keys', () => {
+  it('normalizes pagination into primitive identity segments', () => {
+    const query = {
+      schemaVersion: 1 as const,
+      data: {
+        packageType: 'mod' as const,
+        cursor: {
+          submittedAt: '2026-07-24T00:00:00.000Z',
+          submissionId: '01984120-276b-7000-8000-000000000001',
+        },
+        limit: 30,
+      },
+    };
+
+    expect(reviewDataKeys.queue(query)).toEqual([
+      'workshop-data',
+      'review',
+      'queue',
+      'mod',
+      '2026-07-24T00:00:00.000Z',
+      '01984120-276b-7000-8000-000000000001',
+      30,
+    ]);
+  });
+
+  it('pins submission projections to their immutable identity', () => {
+    expect(reviewDataKeys.submissionEntry('submission', 'entry'))
+      .toEqual([
+        'workshop-data',
+        'review',
+        'submission-entry',
+        'submission',
+        'entry',
+      ]);
+  });
+
+  it('enumerates exact mutation invalidations without cache predicates', () => {
+    expect(reviewDataInvalidations.decisionChanged('submission')).toEqual([
+      reviewDataKeys.submission('submission'),
+    ]);
+    expect(reviewDataInvalidations.publicationRetried('publication'))
+      .toEqual([
+        reviewDataKeys.publication('publication'),
+        ...(['all', 'dlc', 'mod'] as const).map((packageType) => (
+          reviewDataKeys.publicationOperations({
+            packageType,
+            cursor: null,
+            limit: 20,
+          })
+        )),
+      ]);
+  });
+});

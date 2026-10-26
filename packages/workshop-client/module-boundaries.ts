@@ -1,0 +1,55 @@
+import type { WorkspaceBoundaries } from '../../tooling/verification/module-boundaries/workspaces.ts';
+
+export default {
+  packageEntries: {
+    // The data plane and shell are client code; route builders, browser
+    // helpers and static intros are browser-safe; JSON response encoding runs
+    // on the server.
+    runtimeKind: (key, target) => key === './data' || target.includes('/src/shell/') ? 'client'
+      : key.startsWith('./server/') ? 'server'
+        : 'browser-safe',
+    toId: 'capability-directory',
+    grouping: 'directory',
+  },
+  entryFamilyTargets: {
+    // Feature views link to public Workshop pages through the typed route builder.
+    'workshop-public-navigation': ['workshop-client.navigation'],
+  },
+  allowedEdges: {
+    'workshop-client.shell': [
+      'i18n.core',
+      'i18n.react',
+      'shared-auth.browser',
+      'shared-auth.contracts',
+      'ui.account-settings-dialog',
+      'ui.badge',
+      'ui.button',
+      'ui.cn',
+      'ui.diagnostics',
+      'ui.dialog',
+      'ui.drawer',
+      'ui.error-reporting-settings',
+      'ui.feedback',
+      'ui.intent-prefetch-link',
+      'ui.legal-consent',
+      'ui.loading-icon',
+      'ui.mobile-shell',
+      'ui.refresh-action-button',
+      'ui.route-error',
+      'ui.sheet',
+      'ui.side-drawer',
+      'ui.sidebar-state',
+      'ui.state-panel',
+      'ui.theme',
+      'ui.topbar',
+      'workshop-client.data',
+      'workshop-client.static-ui',
+      'workshop-observability.failure',
+      'workshop-observability.route-failure-reporting',
+    ],
+    'workshop-client.data': ['monitoring.request-lifetime', 'workshop-observability.failure'],
+    'workshop-client.server.browser-json': ['monitoring.failure-phase'],
+  },
+  srcTopLevelRoots: ['packages/workshop-client/src'],
+  strictSourceRoots: ['packages/workshop-client/src'],
+} satisfies WorkspaceBoundaries;

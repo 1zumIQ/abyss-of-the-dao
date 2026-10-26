@@ -1,6 +1,6 @@
 // @vitest-environment node
 
-import { loadPublishedCardManifest } from '@daoyuan/catalog-data/workshop-card-manifests';
+import { loadPublishedCardManifest } from '@daoyuan/card-data/manifests';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import createResponseStoreCdnCacheAdapter from '@vinext/cloudflare/cache/response-store-cdn.runtime';
@@ -9,16 +9,23 @@ import { getCdnCacheAdapter, setCdnCacheAdapter } from 'vinext/shims/cdn-cache';
 import { afterEach, expect, it, vi } from 'vitest';
 import { runCdnRoute } from '#test/vinext-cdn-admission';
 import { installResponseStorePurge } from '#test/response-store';
-import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/catalog/embed/protocol/workshop-dymod/media-types';
+import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
 import {
-  decodeRegistryIndexWire, identifyRegistryIndex, identifyReleaseDocument,
-  registrySnapshotDescriptorWireSchemaV1, releaseDocumentWireSchemaV1,
+  decodeRegistryIndexWire,
+  identifyRegistryIndex,
+  registrySnapshotDescriptorWireSchemaV1,
+} from '@daoyuan/domain/registry/snapshot';
+import {
+  identifyReleaseDocument,
+  releaseDocumentWireSchemaV1,
+} from '@daoyuan/domain/registry/release-document';
+import {
   registryMetadataQueueMessageCodec,
-} from '@/modules/registry/domain';
-import { createMaterializedRegistryPublicReader } from '@/modules/registry/server/materialized/public-reader';
-import type { MaterializedRegistrySnapshot } from '@/modules/registry/server/materialized/registry-reader';
-import { revalidateWorkshopConsumerCache } from '@/modules/registry/server/consumer-cache';
-import { createWorkshopAccessProxy } from '@/modules/access/server';
+} from '@daoyuan/registry/domain';
+import { createMaterializedRegistryPublicReader } from '@daoyuan/registry/server/materialized/public-reader';
+import type { MaterializedRegistrySnapshot } from '@daoyuan/registry/server/materialized/registry-reader';
+import { revalidateWorkshopConsumerCache } from '@/platform/registry/consumer-cache';
+import { createWorkshopAccessProxy } from '@/platform/access/proxy';
 import { routeWorkshopRegistryMetadataQueueBatch } from '@/platform/providers/cloudflare/registry-metadata-consumer';
 import { refreshWorkshopConsumerPages } from '@/platform/providers/cloudflare/maintenance-request';
 import { createWorkshopConsumerCacheRefreshHandler } from '@/app/workshop/api/internal/maintenance/consumer-cache/_lib/handler';

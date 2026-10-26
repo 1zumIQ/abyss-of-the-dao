@@ -119,8 +119,8 @@ function isSrcPath(file) {
   return normalized === 'src'
     || normalized.startsWith('src/')
     || /^(?:apps|packages)\/[^/]+\/src(?:\/|$)/u.test(normalized)
-    || normalized === 'packages/catalog-data/generated'
-    || normalized.startsWith('packages/catalog-data/generated/');
+    || normalized === 'packages/data/generated'
+    || normalized.startsWith('packages/data/generated/');
 }
 
 function projectRelativePath(projectRoot, file) {

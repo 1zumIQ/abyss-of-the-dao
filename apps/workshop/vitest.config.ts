@@ -13,12 +13,6 @@ export default defineDaoyuanVitestConfig({
         find: /^@\//u,
         replacement: fileURLToPath(new URL('./src/', import.meta.url)),
       },
-      {
-        find: '#test/pglite-database',
-        replacement: fileURLToPath(
-          new URL('./tooling/testing/pglite-database.ts', import.meta.url),
-        ),
-      },
       // Provider imports resolve to the Cloudflare leaves; Node tests replace
       // only the Workers runtime modules those leaves import.
       {

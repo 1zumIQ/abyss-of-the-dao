@@ -5,17 +5,19 @@ import {
   type ExternalAuthAttemptResultResponse,
 } from '@daoyuan/auth/contracts';
 import {
-  createRuntimeExternalEmbedAttemptRepository,
   parseExternalAuthAttemptResultRequest,
   pollExternalEmbedAuthAttempt,
-} from '@/modules/auth/external-embed/server';
+} from '@daoyuan/auth/wiki/external-embed';
 import {
   authError,
   decryptDiscordSessionToken,
   defineAuthRoute,
   readAuthSessionRuntimeConfig,
   setAuthCookie,
-} from '@/modules/auth/server';
+} from '@/platform/auth/server';
+import {
+  createRuntimeExternalEmbedAttemptRepository,
+} from '@/platform/auth/repositories';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';

@@ -3,10 +3,10 @@ import { notFound } from 'next/navigation';
 import {
   decodeCanonicalWorkshopRouteSegment,
   workshopExactReleasePagePath,
-} from '@daoyuan/catalog/embed/protocol/workshop-entry-index';
+} from '@daoyuan/domain/entry-index';
 
-import { consumerExactReleasePageCodec } from '@/modules/registry/domain/public-index-query';
-import { ConsumerExactReleasePage } from '@/modules/registry/ui/client/ConsumerExactReleasePage';
+import { consumerExactReleasePageCodec } from '@daoyuan/registry/domain/public-index-query';
+import { ConsumerExactReleasePage } from '@daoyuan/registry/ui/client/ConsumerExactReleasePage';
 import {
   readWorkshopRuntimeEnvironment,
 } from '#workshop/provider/runtime-environment';

@@ -1,6 +1,6 @@
 import { notFound } from 'next/navigation';
 
-import { ConsumerDirectoryPage } from '@/modules/registry/ui/client/directory/ConsumerDirectoryPage';
+import { ConsumerDirectoryPage } from '@daoyuan/registry/ui/client/directory/ConsumerDirectoryPage';
 import {
   waitForWorkshopPublicDirectoryRequest,
 } from '#workshop/provider/public-directory-request';

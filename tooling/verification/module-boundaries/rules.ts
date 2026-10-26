@@ -198,7 +198,7 @@ function findClientRuntimePoisoning(graph: ImportGraph): BoundaryIssue[] {
       visited.add(current.node.file);
       if (current.node !== root && current.node.directives.has('use server')) continue;
 
-      const poison = runtimePoison(graph, current.node);
+      const poison = runtimePoison(current.node);
       if (poison.length > 0) {
         issues.push({
           rule: 'client-runtime-poisoning',
@@ -228,7 +228,7 @@ function isPublicEnvironmentValue(name: string): boolean {
   return name === 'NODE_ENV' || name === '__VINEXT_BUILD_ID' || name.startsWith('NEXT_PUBLIC_');
 }
 
-function runtimePoison(graph: ImportGraph, node: ImportGraphNode): string[] {
+function runtimePoison(node: ImportGraphNode): string[] {
   const reasons: string[] = [];
   for (const edge of node.imports) {
     if (edge.typeOnly) continue;
@@ -323,8 +323,7 @@ function findStrictArchitectureIssues(
       if (verdict.allowed) continue;
       const isUnownedExternalConsumer = !sourceArea && !sourceIsApp;
       if (
-        (verdict.rule === 'unowned-source' || verdict.rule === 'app-import')
-        && isUnownedExternalConsumer
+        verdict.rule === 'unowned-source' && isUnownedExternalConsumer
       ) continue;
       issues.push({
         rule: cliRuleByVerdict[verdict.rule],
@@ -702,14 +701,14 @@ function isAppPath(file: string): boolean {
 function appSourceRoot(file: string): string | null {
   const normalized = normalizeProjectPath(file);
   if (normalized === 'src/app' || normalized.startsWith('src/app/')) return 'src/app';
-  const match = normalized.match(/^(apps\/[^/]+\/src\/app)(?:\/|$)/u);
+  const match = normalized.match(/^(apps\/[^/]+\/src)(?:\/|$)/u);
   return match?.[1] ?? null;
 }
 
 function isNextRouteConventionFile(graph: ImportGraph, file: string): boolean {
   const relative = projectRelativePath(graph, file);
   const baseName = path.posix.basename(relative).replace(/\.[^.]+$/u, '');
-  return isAppPath(relative) && routeConventionNames.has(baseName);
+  return /^(?:apps\/[^/]+\/)?src\/app\//u.test(relative) && routeConventionNames.has(baseName);
 }
 
 function isServerSensitiveSpecifier(specifier: string): boolean {

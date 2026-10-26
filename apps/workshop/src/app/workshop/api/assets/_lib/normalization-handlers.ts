@@ -3,23 +3,25 @@ import 'server-only';
 import {
   createWorkshopRegistryBackedRequestIdentity,
 } from '@/app/workshop/_lib/request-identity-runtime';
-import { deferWorkshopCleanupOutbox } from '@/modules/cleanup/server/publisher';
+import { deferWorkshopCleanupOutbox } from '@/platform/cleanup/publisher';
 import {
   createDrizzleWorkshopImageNormalizationPersistence,
-} from '@/modules/assets/server/drizzle-normalization-persistence';
+} from '@daoyuan/assets/server/drizzle-normalization-persistence';
 import {
   createWorkshopImageNormalizationOperations,
-} from '@/modules/assets/server/normalization-operations';
+} from '@daoyuan/assets/server/normalization-operations';
 import { normalizeWorkshopImage } from '#workshop/provider/image-normalizer';
 import {
   createWorkshopBlobPlatform,
 } from '#workshop/provider/blob';
-import { withWorkshopDb } from '@/platform/database/server/client';
-import { reportWorkshopFailure } from '@/platform/observability/server/reporter';
+import { withWorkshopDb } from '@/platform/database';
+import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
+import { runFailurePhase } from '@daoyuan/monitoring/failure-phase';
 
 import {
   createWorkshopAssetNormalizationHttpHandler,
 } from './handlers';
+import { projectWorkshopAssetError } from './http';
 
 export const workshopAssetNormalizeUploadHandler =
   createWorkshopAssetNormalizationHttpHandler({
@@ -33,6 +35,22 @@ export const workshopAssetNormalizeUploadHandler =
         process.env,
       ),
       deferCleanupOutbox: outboxId => deferWorkshopCleanupOutbox(outboxId, process.env),
+      runStage: runFailurePhase,
+      // The settlement failure becomes the HTTP failure, whose phase names the
+      // settlement stage; this record keeps the original failure it replaced.
+      reportSupersededFailure: (primary, _settlement, request) => {
+        const projected = projectWorkshopAssetError(primary);
+        reportWorkshopFailure(primary, {
+          level: 'warning',
+          boundary: 'http',
+          subsystem: 'assets',
+          operation: 'normalize_upload_superseded',
+          ...(projected.code === undefined ? {} : { httpCode: projected.code }),
+          ...(projected.errorProjection === undefined
+            ? {}
+            : { errorProjection: projected.errorProjection }),
+        }, request);
+      },
     }),
     environment: process.env,
     reportFailure: reportWorkshopFailure,

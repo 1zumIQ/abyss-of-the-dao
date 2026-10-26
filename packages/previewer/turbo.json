@@ -1,0 +1,46 @@
+{
+  "$schema": "https://turborepo.com/schema.json",
+  "extends": ["//"],
+  "tasks": {
+    "build": {
+      "inputs": [
+        "$TURBO_EXTENDS$",
+        "!solver/**",
+        "!testing/**"
+      ]
+    },
+    "transit": {
+      "inputs": ["$TURBO_EXTENDS$", "!solver/**"]
+    },
+    "typecheck": {
+      "inputs": ["$TURBO_EXTENDS$", "!solver/**"]
+    },
+    "lint": {
+      "inputs": ["$TURBO_EXTENDS$", "!solver/**"]
+    },
+    "test:unit": {
+      "inputs": ["$TURBO_EXTENDS$", "!solver/**"]
+    },
+    "build:resolver-wasm": {
+      "passThroughEnv": ["CARGO_TARGET_DIR"],
+      "inputs": [
+        "package.json",
+        "solver/**",
+        "!**/README.md",
+        "!solver/target/**",
+        "$TURBO_ROOT$/pnpm-lock.yaml"
+      ],
+      "outputs": ["generated/resolver/**", "generated/resolver-profile/**"]
+    },
+    "test:resolver-wasm": {
+      "passThroughEnv": ["CARGO_TARGET_DIR"],
+      "inputs": [
+        "package.json",
+        "solver/**",
+        "!**/README.md",
+        "!solver/target/**",
+        "$TURBO_ROOT$/pnpm-lock.yaml"
+      ]
+    }
+  }
+}

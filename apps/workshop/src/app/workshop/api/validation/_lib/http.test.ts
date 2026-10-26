@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { WorkshopValidationError } from '@/modules/validation/domain';
-import { WorkshopValidationAdmissionError } from '@/modules/validation/server/admission-error';
+import { WorkshopValidationError } from '@daoyuan/validation/domain';
+import { WorkshopValidationAdmissionError } from '@daoyuan/validation/server/admission-error';
 import { WORKSHOP_API_NO_STORE_HEADERS } from '@/app/workshop/api/_lib/http';
 
 import {

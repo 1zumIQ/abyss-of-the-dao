@@ -22,6 +22,7 @@ The iframe embed reuses the real Daoyuan modal surface, but it is intentionally 
 - It does not auto-prefetch adjacent character thumbnails or adjacent full modal routes after the iframe first opens.
 - Host chrome uses English by default. Low-level `dao-modal-frame` consumers can select the Chinese translation with `lang="zh"`; loading and fallback controls use the same locale.
 - A real embed gets a 12-second ready-handshake window. `loadTrusted(src, { readyTimeoutMs })` supports bounded per-load overrides for deterministic diagnostics without shortening the production default.
+- The fallback states a localized reason in `en` and `zh`: no or untrusted source, a browser load error, an error the embedded page reported, a page that did not respond in time, or a page that sent messages this widget version cannot read. The iframe `load` event does not change the reason, because browsers also fire it for network, CSP and error pages. Undecodable messages from the trusted frame do not fail the frame on their own; they only explain a later timeout. A load, page or timeout fallback also writes its evidence (target, whether `load` fired, timeout, the page's reported message and path, and the undecodable envelope's version and type) to the console with `console.warn`.
 
 ### Discord Session and Applause
 
@@ -94,7 +95,7 @@ When loaded from localhost or `127.0.0.1`, the widget uses local term indexes an
 - `indexUrl`: custom term-index URL. When omitted, the runtime resolves it relative to the loader package.
 - `origin`: optional script asset origin override used to derive the default `indexUrl`. Defaults to the loader script URL origin.
 - `maxMatchesPerRoot`: maximum replacements per scanned message root.
-- `debug`: enables concise console warnings.
+- `debug`: enables concise console warnings. A rejected `install()` keeps the failed term-index step as `error.stage` (`fetch`, `timeout`, `http-status`, `json` or `schema`), with `error.url`, `error.httpStatus` when a response arrived, and the original exception as `cause`.
 - `scanRules`: declarative DOM scan contract for manual `install()`. It defines both:
   - `roots`: which elements are scan roots
   - `skip`: which elements or ancestor regions must be ignored during text scanning
@@ -107,6 +108,8 @@ When loaded from localhost or `127.0.0.1`, the widget uses local term indexes an
 The default skip rules still protect interactive elements, editable regions, hidden regions, and existing `dao-*` widget DOM.
 
 `install()` and `autoInstall()` both resolve to an instance with `uninstall()` for repeated injection or hot reload cleanup.
+
+`install()` rejects when the term index cannot be loaded. `autoInstall()` instead resolves `undefined`, writes the error once with `console.warn`, and passes it to the optional `onInstallFailure(error)` callback. The error keeps its `stage` (`fetch`, `timeout`, `http-status`, `json` or `schema`), `url`, `httpStatus` and `cause`. A call made while another install is pending shares that install, and its own callback also receives the failure.
 
 ## Origin Model
 

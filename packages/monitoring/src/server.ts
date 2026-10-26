@@ -21,7 +21,7 @@ export type MonitoringRouteOptions = Readonly<{
    * the consuming app's cache-header provider. Shared response headers win.
    */
   cdnHeaders: Readonly<Record<string, string>>;
-  environment?: () => MonitoringEnvironment;
+  environment: () => MonitoringEnvironment;
   isEnabled?: (environment: MonitoringEnvironment) => boolean;
 }>;
 
@@ -67,7 +67,7 @@ function resolveOptions(
     component: componentSchema.parse(options.component),
     zone: zoneSchema.parse(options.zone),
     cdnHeaders: Object.freeze({ ...options.cdnHeaders }),
-    environment: options.environment ?? (() => process.env),
+    environment: options.environment,
     isEnabled: options.isEnabled ?? (() => true),
   });
 }

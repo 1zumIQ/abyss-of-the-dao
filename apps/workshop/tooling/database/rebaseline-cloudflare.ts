@@ -11,7 +11,7 @@ import {
 } from './rebaseline-contract';
 import {
   workshopCloudflareDatabaseCompatibilityTag,
-} from './deployment-compatibility';
+} from '@daoyuan/database/tooling/workshop/deployment-compatibility';
 import {
   WorkshopRebaselineError,
   wrapWorkshopRebaselineError,

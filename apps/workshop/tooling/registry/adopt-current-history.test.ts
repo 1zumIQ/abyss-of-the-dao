@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   WorkshopRegistryHistoryAdoptionError,
-} from '@/modules/registry/server/history-adoption';
+} from '@daoyuan/registry/server/history-adoption';
 
 import {
   formatWorkshopRegistryHistoryAdoptionFailure,

@@ -2,6 +2,7 @@ import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 
+import { runCommand } from '@daoyuan/cli/command';
 import { z } from 'zod';
 import {
   convertV4MiniflareOptions,
@@ -12,7 +13,6 @@ import {
 } from 'miniflare';
 import { unstable_getMiniflareWorkerOptions } from 'wrangler';
 
-import { runWorkshopCommand } from '../../deployment/contracts';
 import {
   assertCloudflareBrowserBuildArtifact,
   assertCloudflareDeploymentArtifact,
@@ -85,7 +85,7 @@ async function buildFreshCloudflareArtifact(
     NODE_ENV: 'production',
     PUBLIC_SITE_ORIGIN: BUILD_PUBLIC_SITE_ORIGIN,
   });
-  await runWorkshopCommand(
+  await runCommand(
     resolve(monorepoRoot, 'node_modules/.bin/tsx'),
     [resolve(projectRoot, 'tooling/deployment/run.ts'), 'build'],
     { cwd: projectRoot, environment },

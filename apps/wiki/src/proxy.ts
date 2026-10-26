@@ -2,17 +2,14 @@ import type { NextRequest } from 'next/server';
 import { NextResponse } from 'next/server';
 import { localeMiddleware } from '@daoyuan/i18n/middleware';
 import { publicPathname } from '@daoyuan/i18n/routing';
+import { acceptsAgentMarkdown } from '@daoyuan/publishing/negotiation';
+import { isMarkdownNegotiatedPath, negotiatedMarkdownPath } from '@/platform/publishing/negotiated-routes';
 import {
-  acceptsAgentMarkdown,
   isAgentFriendlyEnabled,
 } from '#publishing/agent-friendly';
 import {
   handleWikiProviderZoneRequest,
 } from '#wiki/provider/zone-proxy';
-import {
-  isMarkdownNegotiatedPath,
-  negotiatedMarkdownPath,
-} from '@/modules/catalog/publishing/server/agent-markdown-paths';
 
 export function proxy(request: NextRequest): Response | Promise<Response> {
   const pathname = request.nextUrl.pathname;

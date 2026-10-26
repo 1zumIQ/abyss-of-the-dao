@@ -1,137 +1,15 @@
 import 'server-only';
 
-import {
-  WORKSHOP_CLEANUP_TOPIC_OWNERS,
-  type WorkshopCleanupOutboxTopic,
-} from '@/modules/cleanup/domain';
-import {
-  reconcileWorkshopCleanupOutbox,
-  type WorkshopCleanupOutboxReconciliationResult,
-} from '@/modules/cleanup/server/reconciliation';
-import {
-  readOldestOverduePrivateObjectCleanupIssue,
-  readOldestOverduePublicationCleanupIssue,
-  readOldestOverdueUploadCleanupIssue,
-} from '@/modules/administration/server/cleanup/drizzle-persistence';
-import {
-  withWorkshopDb,
-  type WorkshopDatabaseTransaction,
-} from '@/platform/database/server/client';
-import { reportWorkshopFailure } from '@/platform/observability/server/reporter';
-import { traceOperation } from '@daoyuan/monitoring/tracing';
+import { createWorkshopScheduledMaintenance } from '@daoyuan/workshop-governance/administration/server/cleanup/scheduled-maintenance';
+import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
+import { workshopCleanupAdministrationCollaborators } from '@/app/workshop/_lib/cleanup-administration-runtime';
+import { reconcileWorkshopCleanupOutbox } from '@/platform/cleanup/reconciliation';
+import { withWorkshopDb } from '@/platform/database';
 
-type DeployedWorkshopEnvironment = 'preview' | 'production';
-type WorkshopRuntimeEnvironment = DeployedWorkshopEnvironment | 'development';
-
-export type WorkshopScheduledMaintenanceResult = Readonly<{
-  assetExpiry: PromiseSettledResult<WorkshopCleanupOutboxReconciliationResult>;
-  assetGc: PromiseSettledResult<WorkshopCleanupOutboxReconciliationResult>;
-  publicationCleanup: PromiseSettledResult<WorkshopCleanupOutboxReconciliationResult>;
-  registry: PromiseSettledResult<void>;
-}>;
-
-export type WorkshopScheduledMaintenanceDependencies = Readonly<{
-  sendRegistryReconciliation: () => Promise<void>;
-}>;
-
-function requireDeployedEnvironment(
-  environment: WorkshopRuntimeEnvironment,
-): DeployedWorkshopEnvironment {
-  if (environment === 'development') {
-    throw new Error('Workshop scheduled maintenance is disabled in development');
-  }
-  return environment;
-}
-
-async function runBranch<Result>(
-  subsystem: 'assets' | 'publication' | 'registry',
-  operation: string,
-  branch: () => Promise<Result>,
-): Promise<Result> {
-  try {
-    return await traceOperation(`workshop.maintenance.${operation}`, branch);
-  } catch (error) {
-    reportWorkshopFailure(error, {
-      boundary: 'scheduled',
-      subsystem,
-      operation,
-      retryable: true,
-    });
-    throw error;
-  }
-}
-
-type OldestOverdueReader = (
-  transaction: WorkshopDatabaseTransaction,
-  environment: DeployedWorkshopEnvironment,
-  now: Date,
-) => Promise<unknown | null>;
-
-/** Each Outbox lane's domain evidence that committed cleanup is overdue. */
-const OVERDUE_READERS: Readonly<Record<WorkshopCleanupOutboxTopic, OldestOverdueReader>> = Object.freeze({
-  asset_expiry: readOldestOverdueUploadCleanupIssue,
-  asset_gc: readOldestOverduePrivateObjectCleanupIssue,
-  publication_cleanup: readOldestOverduePublicationCleanupIssue,
+/** Configured Cron delivery; the cleanup capability owns lane recovery and overdue policy. */
+export const runWorkshopScheduledMaintenance = createWorkshopScheduledMaintenance({
+  withDatabase: withWorkshopDb,
+  reconcileOutbox: reconcileWorkshopCleanupOutbox,
+  decodePublicationFailure: workshopCleanupAdministrationCollaborators.decodePublicationFailure,
+  reportFailure: reportWorkshopFailure,
 });
-
-function reconcileCleanupLane(
-  topic: WorkshopCleanupOutboxTopic,
-  environment: Readonly<{ DAOYUAN_ENVIRONMENT: DeployedWorkshopEnvironment }>,
-  now: Date,
-): Promise<WorkshopCleanupOutboxReconciliationResult> {
-  const subsystem = WORKSHOP_CLEANUP_TOPIC_OWNERS[topic];
-  return runBranch(subsystem, `reconcile_${topic}_outbox`, async () => {
-    const reconciliation = await reconcileWorkshopCleanupOutbox(topic, environment, now);
-    const oldestOverdue = await withWorkshopDb(
-      database => database.transaction(transaction => OVERDUE_READERS[topic](
-        transaction,
-        environment.DAOYUAN_ENVIRONMENT,
-        now,
-      )),
-      environment,
-    );
-    if (oldestOverdue !== null) {
-      reportWorkshopFailure(new Error('Workshop cleanup lane is overdue'), {
-        level: 'warning',
-        boundary: 'scheduled',
-        subsystem,
-        operation: `observe_overdue_${topic}`,
-        retryable: false,
-      });
-    }
-    return reconciliation;
-  });
-}
-
-/**
- * Reconciles only already-committed Queue handoffs. Domain cleanup remains
- * exclusively owned by Queue consumers. Registry Cron only wakes the same
- * Queue for committed-request reconciliation and descriptor renewal.
- */
-export async function runWorkshopScheduledMaintenance(
-  scheduledAt: number,
-  runtimeEnvironment: WorkshopRuntimeEnvironment,
-  dependencies: WorkshopScheduledMaintenanceDependencies,
-): Promise<WorkshopScheduledMaintenanceResult> {
-  const deployedEnvironment = requireDeployedEnvironment(runtimeEnvironment);
-  const environment = Object.freeze({
-    DAOYUAN_ENVIRONMENT: deployedEnvironment,
-  });
-  const now = new Date(Math.max(Date.now(), scheduledAt));
-
-  const [assetExpiry, assetGc, publicationCleanup, registryResult] = await Promise.allSettled([
-    reconcileCleanupLane('asset_expiry', environment, now),
-    reconcileCleanupLane('asset_gc', environment, now),
-    reconcileCleanupLane('publication_cleanup', environment, now),
-    runBranch('registry', 'reconcile_registry_metadata_queue', () => (
-      dependencies.sendRegistryReconciliation()
-    )),
-  ]);
-
-  return Object.freeze({
-    assetExpiry,
-    assetGc,
-    publicationCleanup,
-    registry: registryResult,
-  });
-}

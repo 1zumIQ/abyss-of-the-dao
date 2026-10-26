@@ -5,10 +5,10 @@ import {
   WorkshopPublisherAdministrationError,
   workshopPublisherAdministrationErrorCodeSchema,
   type WorkshopPublisherAdministrationErrorCode,
-} from '@/modules/identity/domain';
+} from '@daoyuan/workshop-governance/identity/domain';
 import {
   workshopAdministrationAccessHttpErrorCode,
-} from '@/modules/administration/server/http-access-error';
+} from '@daoyuan/workshop-governance/administration/server/http-access-error';
 import {
   WORKSHOP_ADMIN_API_NO_STORE_HEADERS,
   workshopApiErrorMapping,
@@ -18,8 +18,8 @@ import {
 } from '@/app/workshop/api/_lib/http';
 import { createEnvelopeSchema } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
-import { workshopBrowserJsonResponse } from '@/platform/browser-json';
-import type { WorkshopHttpFailureOutcome } from '@/platform/observability';
+import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
+import type { WorkshopHttpFailureOutcome } from '@daoyuan/workshop-observability/failure';
 
 const workshopPublisherAdminHttpErrorCodeSchema = z.union([
   workshopApiTransportErrorCodeSchema,

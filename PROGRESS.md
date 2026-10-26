@@ -1,5 +1,11 @@
 # Structural refactoring progress
 
+Historical record of the 2026-10-20 simplification work below. Its completed tasks
+do not establish completion of the later capability-package migration. Current
+target ownership and completion criteria are defined in [capability package
+boundaries](docs/architecture/capability-package-boundaries.md); current workspaces
+are recorded in [project structure](docs/architecture/project-structure.md).
+
 Branch: `refactor/overnight-2026-10-20` (from `dev-cf` at `61443a891`).
 
 Iteration: 21

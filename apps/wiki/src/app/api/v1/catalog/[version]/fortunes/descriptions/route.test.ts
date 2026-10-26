@@ -1,16 +1,15 @@
-import { PUBLISHED_VERSION_KEYS } from '@daoyuan/catalog/versioning';
+import { PUBLISHED_VERSION_KEYS } from '@daoyuan/content/versioning';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import {
-  fortuneDescriptionsCodec,
-  WIKI_CATALOG_PROJECTION_REVISION_HEADER,
-} from '@/modules/catalog/client-data/domain';
+import { fortuneDescriptionsCodec } from '@/features/fortune/contracts';
+import { WIKI_CATALOG_PROJECTION_REVISION_HEADER } from '@/shared/catalog/projection-contracts';
+import { createWikiCatalogProjectionResource } from '@/shared/catalog/projection-resource';
 
 const { getFortuneDescriptionsResource } = vi.hoisted(() => ({
   getFortuneDescriptionsResource: vi.fn(),
 }));
 
-vi.mock('@/modules/catalog/fortune/query', () => ({
+vi.mock('@/features/fortune/data', () => ({
   getFortuneDescriptionsResource,
 }));
 
@@ -22,7 +21,6 @@ import {
 } from './route';
 
 const GENERATED_AT = '2026-07-16T11:36:40.000Z';
-const REVISION = `sha256:${'b'.repeat(64)}`;
 
 beforeEach(() => {
   getFortuneDescriptionsResource.mockReset();
@@ -43,11 +41,8 @@ describe('Fortune descriptions Route Handler', () => {
       generatedAt: GENERATED_AT,
       descriptions: [{ id: 1, description: '大吉' }],
     };
-    getFortuneDescriptionsResource.mockResolvedValue({
-      data,
-      envelope: fortuneDescriptionsCodec.encode(data),
-      revision: REVISION,
-    });
+    const resource = createWikiCatalogProjectionResource(fortuneDescriptionsCodec, data);
+    getFortuneDescriptionsResource.mockResolvedValue(resource);
 
     const response = await GET(
       new Request('https://example.test/api/v1/catalog/v52/fortunes/descriptions'),
@@ -56,7 +51,7 @@ describe('Fortune descriptions Route Handler', () => {
 
     expect(getFortuneDescriptionsResource).toHaveBeenCalledWith('v52');
     expect(response.headers.get(WIKI_CATALOG_PROJECTION_REVISION_HEADER))
-      .toBe(REVISION);
+      .toBe(resource.revision);
     expect(fortuneDescriptionsCodec.decode(await response.json())).toEqual(
       fortuneDescriptionsCodec.encode({
         sourceVersion: 'v52',

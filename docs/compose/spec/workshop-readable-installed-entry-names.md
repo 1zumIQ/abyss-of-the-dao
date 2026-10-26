@@ -6,7 +6,7 @@ Installed Worldbook and Character entry names use `[MOD|DLC][package name][versi
 
 `extra.daoyuanWorkshopEntry` has an independent Envelope v1 containing `packageId`, `version`, full `artifactSha256`, `entryId` and `kind: worldbook | character`. Decode from `unknown` with its owning codec. Unknown/invalid/conflicting metadata cannot fall back to name recognition. Recognition also requires the managed worldbook, installation record and unique logical identity. Preserve the shipped five-part name reader only when identity extra is absent; ordinary four-part names are not installation proof. Regex naming/ownership/recovery retains its existing contract.
 
-Scripts owns host extra reads/writes. Workshop consumes snapshot `managed` identity; raw character-card JSON and unmanaged historical entries retain their existing name checks. Display metadata never substitutes for signed ReleaseDocument or inventory integrity.
+Tavern Runtime owns host extra reads/writes and their lifecycle tests; Scripts binds configured delivery. Previewer consumes snapshot `managed` identity; raw character-card JSON and unmanaged historical entries retain their existing name checks. Display metadata never substitutes for signed ReleaseDocument or inventory integrity.
 
 ## Apply and lazy migration
 

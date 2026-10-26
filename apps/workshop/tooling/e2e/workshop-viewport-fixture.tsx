@@ -6,17 +6,17 @@ import {
   MobileShellTopBarActions,
   type MobileShellLinkComponentProps,
 } from '@daoyuan/ui/mobile-shell';
-import { createWorkshopTavernBridgeClient } from '@/modules/local-preview/client/tavern-bridge';
-import { useSafeAreaOwner } from '@/modules/shell/ui/use-embed-mode';
+import { createWorkshopTavernBridgeClient } from '@daoyuan/previewer/workshop/client/tavern-bridge';
+import { useSafeAreaOwner } from '@daoyuan/workshop-client/shell/use-embed-mode';
 import {
   WorkshopBottomDrawer, WorkshopDrawerTrigger, WorkshopBottomDrawerContent,
   WorkshopDrawerTitle, WorkshopDrawerDescription,
   WorkshopOverlayHeader, WorkshopOverlayBody,
-} from '@/modules/shell/ui/WorkshopOverlay';
+} from '@daoyuan/workshop-client/shell/WorkshopOverlay';
 
 // Only the remote application boundary is replaced. Connection, dismissal,
 // mobile chrome and its geometry use the same implementations as Workshop.
-const bridge = createWorkshopTavernBridgeClient({ targetWindow: window });
+const bridge = createWorkshopTavernBridgeClient({ reportingAvailable: false, targetWindow: window });
 bridge.connect();
 
 function Link(props: MobileShellLinkComponentProps) {

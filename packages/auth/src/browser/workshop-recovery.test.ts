@@ -1,6 +1,7 @@
 import {
   EXTERNAL_AUTH_HOST_SOURCE,
   encodeExternalAuthHostCapability,
+  encodeExternalAuthOpenFailure,
   decodeExternalAuthCapabilityRequest,
   workshopAuthRecoveryCodec,
 } from '@daoyuan/auth/contracts';
@@ -127,6 +128,31 @@ describe('Workshop recovery navigation', () => {
     expect(parent.postMessage).not.toHaveBeenCalled();
     parent.postMessage.mockImplementation(() => { throw new Error('detached'); });
     expect(port.openWorkshop('/workshop')).toBe(false);
+    stop();
+  });
+
+  it('passes a host opener failure only to subscribers of that bridge from its host', () => {
+    const { port, stop, parent, authCapability, receive } = fixture();
+    receive(authCapability, 'tauri://localhost');
+    const bridge = port.currentCapability()!;
+    const failed = vi.fn();
+    const stopFailure = port.subscribeOpenFailure(bridge, failed);
+    const failure = (bridgeId: string) => encodeExternalAuthOpenFailure({
+      source: EXTERNAL_AUTH_HOST_SOURCE,
+      type: 'external-auth-open-failed',
+      bridgeId,
+    });
+
+    receive(failure('c'.repeat(32)), 'tauri://localhost');
+    receive(failure(bridge.bridgeId), 'tauri://localhost', {});
+    receive(failure(bridge.bridgeId), 'https://elsewhere.example');
+    expect(failed).not.toHaveBeenCalled();
+
+    receive(failure(bridge.bridgeId), 'tauri://localhost', parent);
+    expect(failed).toHaveBeenCalledTimes(1);
+    stopFailure();
+    receive(failure(bridge.bridgeId), 'tauri://localhost', parent);
+    expect(failed).toHaveBeenCalledTimes(1);
     stop();
   });
 });

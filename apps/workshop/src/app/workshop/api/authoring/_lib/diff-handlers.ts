@@ -3,12 +3,12 @@ import 'server-only';
 import {
   projectWorkshopAuthoringDraftDiffTransport,
   workshopAuthoringDraftDiffTransportSchemaV1,
-} from '@/modules/authoring/domain';
+} from '@daoyuan/editor/authoring/domain';
 import {
   readDraftDiff,
   WorkshopAuthoringDraftDiffError,
-} from '@/modules/authoring/server/draft-diff';
-import { workshopReadOnlyRequestIdentity } from '@/modules/identity/server/read-only-request-identity';
+} from '@daoyuan/editor/authoring/server/draft-diff';
+import { workshopReadOnlyRequestIdentity } from '@/app/workshop/_lib/read-only-request-identity';
 
 import {
   workshopAuthoringDataResponse,

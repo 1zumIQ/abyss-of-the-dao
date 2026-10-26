@@ -67,12 +67,21 @@ failures, so a failed handoff cannot skip Sentry release registration.
 The publisher preserves the output file or directory supplied by Workers Builds
 so Cloudflare can still consume its deployment receipt and URLs.
 
-The existing `sentry-cli` associates commits with `--auto --ignore-missing`,
-finalizes the release, then records its Preview or Production deploy. Shallow
-checkouts fetch their remaining history before deployment. The repository must
-remain connected to the Sentry GitHub integration; confirm it with
-`sentry-cli repos list` using the existing build credential. Version uploads
-continue to upload source maps without claiming that the version was deployed.
+Preparation retains the actual `dist/server/BUILD_ID`, browser-reporter enablement
+and source revision in `.sentry-sourcemaps/release.json`. Publication verifies
+that metadata against the selected build before registering its Worker UUID
+and enabled browser build ID. The browser define reuses Vinext's server build
+ID, including when Vinext leaves its default client define empty.
+Source cleanliness is captured before building. Dirty builds remain publishable,
+with a null commit and an explicit warning that commit association was omitted.
+
+The existing `sentry-cli` associates the explicit repository revision with
+`--commit 1zumIQ/abyss-of-the-dao@<sha>`, finalizes the release, then records its
+Preview or Production deploy. It never substitutes the publication checkout's
+HEAD for the built source. The repository must remain connected to the Sentry
+GitHub integration; confirm it with `sentry-cli repos list` using the existing
+build credential. Version uploads continue to upload source maps without
+claiming that the version was deployed.
 
 Use the actual Sentry short ID in a fixing commit and preserve it in the PR's
 merge message, for example `Fixes DAOYUAN-WORKSHOP-6`. Keep a GitHub closing
@@ -85,8 +94,10 @@ reports that the Worker was already deployed. Do not infer a deployment
 rollback. After Sentry recovers, reconcile the existing version's release,
 commits and deploy, rather than publishing another Worker only to repair
 tracking. Verify a real deployed event against that release before considering
-the integration proven. This hook covers Workshop's hosted deployment path;
-Wiki, Scripts and direct operator deployments retain their existing behavior.
+the integration proven. This hook covers the Workshop and Wiki hosted
+deployment paths. Scripts records its CDN producer after publication as described
+below. Direct operator deployments can use the same bounded reconciliation
+command once the actual deployed identity, source and time are established.
 
 ## Wiki remote build
 
@@ -115,6 +126,53 @@ preserves them across deployments. Set the same flag on each trigger so its
 maps are uploaded. The direct `cf:*` deployment commands materialize both
 variables from `.env.cloudflare.<target>` but do not upload Sentry maps.
 
+### Wiki release tracking
+
+Wiki server events use the Worker version (`CF_VERSION_METADATA.id`) and browser
+events use the actual Vinext `BUILD_ID`. Preparation retains the same private
+build metadata as Workshop. After a successful `pnpm cloudflare-builds:deploy`,
+the publisher registers each enabled producer's exact identity with the source
+commit retained by that build. A browser-only trigger therefore registers its
+browser release without inventing a Worker event release.
+
+The publication order, version-upload behavior, preserved Wrangler output and
+post-deployment failure handling follow the Workshop rules above.
+
+### Reconcile an already-published producer
+
+The existing reconciliation command accepts a Worker UUID, browser build UUID,
+or immutable Scripts CDN release ID. Supply the source revision and original
+publication time from the deployment record and its matching build artifacts:
+
+```bash
+pnpm --filter @daoyuan/wiki sentry:release:reconcile --target production --version <event-release-id> --commit <deployed-commit-sha> --deployed-at <original-publication-time> --dry-run
+```
+
+Remove `--dry-run` only for an explicitly authorized metadata write. The exact
+commit is sent to Sentry, so no checkout switch or shallow-history repair is
+needed. The original publication time is required. Dry-run validates inputs
+without credentials or writes. Reconciliation adds a deploy record without
+republishing, so first check that the matching environment/publication record
+is absent. Reconcile each missing producer identity separately.
+
+### Resolution and old releases
+
+The Preview and Production projects contain several producers, and Sentry
+releases are organization-wide. A Wiki Worker release does not prove that a
+Workshop browser or Tavern fix shipped. Use the affected event's `daoyuan.app`,
+`daoyuan.runtime`, environment and exact release to identify its fixing commit
+and publication. Use an explicit fixing release when Sentry supports that
+binding; otherwise record the operator's producer-specific disposition instead
+of relying on an unqualified “next release”.
+
+For previously resolved groups, read back the affected producer's commits and
+deploys and reconcile the recorded disposition before claiming Production
+resolution. Cached pages and Scripts may continue emitting older release IDs;
+keep those events visible and distinguish them from failures on or after the
+fixing producer release. GitHub's integration-based issue closure policy remains
+unchanged; Production delivery belongs to the release record. No local check
+establishes this remote reconciliation or real-event acceptance.
+
 ## Scripts CDN release
 
 `release:script:preview` and `release:script:prod` resolve the existing
@@ -124,6 +182,11 @@ private `apps/scripts/.sentry-sourcemaps/<channel>` directory. After Debug ID
 injection, only the JavaScript is copied into public assets, before the publisher
 computes file integrity and immutable release bytes.
 The source-map upload finishes before `publish:script` can write to the CDN.
+After publication, purge and public-byte verification, the release command
+registers the existing CDN release ID, build commit and target environment,
+using the dirty-source policy above. A metadata failure states that publication
+already succeeded and directs the operator to reconciliation. No-DSN releases
+retain their existing behavior.
 Use these release commands for new Sentry-enabled releases. The lower-level
 `publish:script` and historical release promotion do not build or upload maps.
 
@@ -140,8 +203,9 @@ Before publishing, check the focused build/release and error-privacy tests,
 locally with the same public build inputs and a local upload credential; it
 builds and injects artifacts without deploying or uploading them to Sentry.
 
-After the next authorized deployment, trigger a new error and inspect its
-matching Debug ID, original source location and source context in Sentry.
+After the next authorized deployment, trigger a new error from each enabled
+producer and inspect its exact event release, matching commit and environment
+deploy, Debug ID, original source location and source context in Sentry.
 Existing events are not retroactively symbolicated by a later upload. Local
 artifact checks alone do not establish remote upload or production-event
 symbolication.

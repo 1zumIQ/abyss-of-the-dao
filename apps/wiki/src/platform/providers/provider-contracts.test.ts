@@ -78,6 +78,7 @@ describe('Wiki provider leaf contracts', () => {
     });
 
     const cloudflareHealth = createHealthzHandler({
+      environment: () => ({}),
       cdnHeaders: createCloudflareCacheHeaders('no-store'),
       component: 'wiki-runtime',
       zone: 'wiki',
@@ -90,6 +91,7 @@ describe('Wiki provider leaf contracts', () => {
     )).toBe(false);
 
     const vercelHealth = createHealthzHandler({
+      environment: () => ({}),
       cdnHeaders: createVercelCacheHeaders('no-store'),
       component: 'wiki-runtime',
       zone: 'wiki',

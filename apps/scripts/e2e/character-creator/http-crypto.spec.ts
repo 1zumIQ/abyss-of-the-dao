@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { formatCardCoreVersionLabel } from '@daoyuan/catalog/versioning/cards';
+import { formatCardCoreVersionLabel } from '@daoyuan/content/versioning/cards';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { createServer, type Server } from 'node:http';
 import { createRequire } from 'node:module';

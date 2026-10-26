@@ -11,37 +11,74 @@ its original language.
 [Check IP](https://check-ip.mayuworld.com)
 
 The repository uses pnpm workspaces, one lockfile and Turborepo. Cloudflare is
-the default development, build and verification target; explicit Vercel commands
-support the retained Wiki, Scripts and Check IP Vercel runtimes. Workshop runs
-only on Cloudflare.
+the default development, build and verification target. Vercel deployments and
+the legacy `dev`/`main` branch workflow are pending retirement. Their existing
+commands and configuration remain temporarily available; routine changes are
+verified against Cloudflare. Workshop runs only on Cloudflare.
 
 ## Repository structure
 
 | Workspace | Ownership |
 | --- | --- |
-| `apps/wiki` | Character/lore Wiki, search, Markdown delivery and shared authentication |
-| `apps/workshop` | Content authoring, publication, package browsing and local configuration preview at `/workshop/**` |
-| `apps/scripts` | Tavern integration, Widgets, character creator and explicit CDN release tooling |
-| `apps/check-ip` | Independent IP/country badge service; no Multi-Zone rewrite |
-| `packages/catalog` | Shared catalog domain, routes and protocols |
-| `packages/catalog-data` | Inputs, generators, committed generated data and server loaders |
-| `packages/ui`, `packages/config` | Shared UI primitives and engineering configuration |
+| `apps/wiki` | Complete Wiki browsing, preference and navigation features, page-local views and queries, client data and Modal assets, page/API delivery and configured runtime/Auth bindings |
+| `apps/workshop` | Workshop page/API/runtime delivery at `/workshop/**` and configured runtime/provider bindings |
+| `apps/scripts` | Configured Widget entrypoints, artifact assembly and explicit CDN release tooling |
+| `apps/check-ip` | Configured badge route and Worker deployment of the independent IP/country badge service; no Multi-Zone rewrite |
+| `packages/content` | Game versions, characters, lore, fortunes, terms, permanent applause identity and content-specific models and constraints |
+| `packages/domain` | Mod/DLC, CardManifest, Registry, Tavern and opening-preset models, protocols and foundational operations |
+| `packages/rules` | Shared judgments, checked Tavern projection, transport verification, card-manifest integrity and opening policies |
+| `packages/data` | Game inputs, base-card source exports, content generators, committed generated data and server loaders |
+| `packages/card-data` | CardManifest data, character pools and opening data derived from the base-card exports |
+| `packages/tavern-runtime`, `packages/terms-widget`, `packages/character-creator` | Tavern host runtime, Term Widget and Vue character creator; Scripts binds and delivers them |
+| `packages/applause`, `packages/sharing`, `packages/publishing` | Applause (including its HTTP handlers and the Wiki embed client), share links, landing and OG images, and Markdown/agent publishing and knowledge search; Wiki composes them |
+| `packages/redis` | Redis REST configuration, Upstash clients, command contracts, Lua rendering and deadlines |
+| `packages/previewer` | Workshop local configuration preview: models, Worker runtime, graph UI, the Rust/WASM resolver, and the preview session, panel and Tavern client; Workshop composes auth, Registry bytes and the configured Worker |
+| `packages/publication` | Workshop release publication lifecycle: models, publication repositories, fenced artifact and asset execution, manual retry, recovery, cleanup and Workflow steps; Workshop binds the signing keys, Blob and image verification |
+| `packages/editor` | Workshop content authoring: the draft change model and contracts, authoring read models, queries, commands and Draft repositories, the dashboard, create and editor workbench, local entry checks and reusable editor components; Workshop binds the validation catalog |
+| `packages/modal` | Shared content-detail frame, media, portrait controls, mobile cover and iframe protocol/lifecycle; concrete routes, data and authorization remain with their owners |
+| `packages/search` | Query/matching/ranking, index build and restoration, search document formats, resource validation, provider cache and fallback; Data supplies game-content projections and admission |
+| `packages/ui`, `packages/config` | Shared design tokens, UI primitives and engineering configuration; see the [design system](./docs/architecture/design-system.md) |
 | `packages/i18n` | Shared English/Chinese locale and message primitives |
-| `tooling/*` | Non-deployed verification and local development tools |
+| `packages/ip-badge` | IP badge request interpretation, address normalization, SVG construction and failure diagnostics; Check IP binds its route |
+| `packages/workshop-observability` | Workshop failure contract, sanitization, consented browser failure channel, route failure reporting and server failure logging; Workshop binds the Sentry SDK |
+| `packages/wiki-observability` | Wiki server failure logging and request-error records, consented browser failure channel, route failure reporting and Sentry event sanitizer; Wiki binds the Sentry SDK |
+| `packages/http` | Delivery-neutral request mechanisms: bounded bodies, strict JSON bodies, origin parsing and browser-write attestation over the origins a delivery trusts |
+| `packages/notifications` | Notification contracts, notification center UI and notification management (HTTP adapter, page, form and client); Wiki and Workshop bind their deliveries |
+| `packages/database` | Workshop PostgreSQL schema, migration history, executor/transaction mechanisms, cleanup outbox, lineage tooling and the PGlite test harness; Workshop binds the connection and operator commands |
+| `packages/workshop-client` | Workshop scoped data plane, browser JSON contract, auth/embed coordination and shell views receiving App navigation, search and notification slots |
+| `packages/workshop-governance` | Workshop identity/RBAC, access policy and gate views, moderation and administration; Workshop composes Registry, Assets and Publication operations |
+| `packages/validation`, `packages/workflow-dispatch` | Workshop validation snapshot admission, execution, recovery and trusted catalog acquisition, and the shared Workflow start lease shared with Publication |
+| `packages/registry` | Workshop Registry contracts and presentation, verified consumer client, materialized reads, private downloads, rankings, snapshot publication and browsing/release views; Workshop binds the configured origin and keys, Queue, CDN purge and HTTP adapters |
+| `packages/review` | Workshop review contracts, diff and baseline reads, queue and submission reads, the atomic decision and publication admission, and review views; Workshop binds the validation catalog and Publication starter |
+| `packages/assets`, `packages/blob` | Workshop upload/attachment/normalization/maintenance operations, and the object-storage layout, ports and R2 configuration; Workshop binds the R2 buckets |
+| `tooling/*` | Non-deployed verification, local development and operator tools |
 
 Important data paths:
 
-- Exact cards: `packages/catalog-data/data/cards/<coreVersion>/source.json`; see
-  [card provenance and maintenance](./packages/catalog-data/data/cards/README.md).
-- Wiki series: `packages/catalog-data/data/catalog/versions/<version>/{term-summaries.json,images.json,cover.png}`.
-- Shared catalog inputs: `packages/catalog-data/data/catalog/{character-overrides.json,extraction-settings.json,image-assets.json}`.
-- Permanent applause identity: `packages/catalog/src/applause/domain/character-registry.json`.
-- Runtime generated catalog: `packages/catalog-data/generated/catalog/<version>`.
-- Public registry: `packages/catalog-data/generated/public/applause-character-registry.json`.
+- Exact cards: `packages/data/data/cards/<coreVersion>/source.json`; see
+  [card provenance and maintenance](./packages/data/data/cards/README.md).
+- Wiki series: `packages/data/data/catalog/versions/<version>/{term-summaries.json,images.json,cover.png}`.
+- Shared catalog inputs: `packages/data/data/catalog/{character-overrides.json,extraction-settings.json,image-assets.json}`.
+- Permanent applause identity: `packages/content/src/character/registry/character-registry.json`.
+- Runtime generated catalog: `packages/data/generated/catalog/<version>`.
+- Public registry: `packages/data/generated/public/applause-character-registry.json`.
 - Ignored Scripts assets: `apps/scripts/public/scripts/<channel>/latest`.
 
-Apps consume data through `@daoyuan/catalog-data/server` or other explicit exports,
+Apps consume data through `@daoyuan/data/server` or other explicit exports,
 without importing generated files directly or another app's source.
+
+Apps may completely own their dedicated pages and features. Components, state,
+queries, styles and tests stay cohesive: page-local implementation lives near the
+route, features shared across routes live in `src/features`, and cross-feature
+code is organized by responsibility. Packages own shared capabilities or boundaries
+with concrete dependency, runtime, verification or maintenance benefits; consumer
+count alone does not decide ownership. Do not mechanically package pages or add
+uniform layers and forwarding entries. Packages never depend on App source. The
+[capability-package specification](./docs/architecture/capability-package-boundaries.md)
+defines the responsibilities and dependencies; the inventory above describes the
+current implementation. Wiki's content dependencies stay outside
+Domain, Rules and Card Data, so changes to those capabilities do not invalidate
+Wiki's tasks.
 
 ## Local development
 
@@ -150,6 +187,33 @@ pnpm validate:catalog-versions
 pnpm peers check
 ```
 
+The existing `typecheck` commands use the native tsrs checker. The JavaScript
+`typescript` package remains available to ESLint, Vue, Next.js and repository
+tooling. See
+[native typechecking](./docs/development/native-typechecking.md) for the
+compatibility choices and measured performance.
+
+The existing `lint` commands use Oxlint for syntax rules and its tsgolint backend
+for type-aware rules, followed by the residual custom cause and Vue ESLint checks.
+tsrs owns type correctness and unused TypeScript bindings. File targets and the
+zero-warning threshold remain in place; see
+[native linting](./docs/development/native-linting.md) for the rule split and
+combined measurements.
+
+`pnpm test:smoke:native-lint` checks the installed lint and compiler tools.
+It runs serially at the end of `pnpm verify:local` in the pre-push hook, after
+the other checks and tests have finished. `pnpm check` and the CI unit suites
+exclude this smoke test so its temporary source fixtures cannot interfere with
+parallel tests.
+The smoke command uses Turbo to reuse a successful result while its lint rules,
+compiler configuration, application sources and pinned dependencies are unchanged.
+It remains the final serial stage; `TURBO_FORCE=true` reruns it too.
+
+Vitest configurations choose isolated pools and Node/jsdom environments per
+workspace. See [Vitest performance](./docs/development/vitest-performance.md)
+for all 19 execution-entry comparisons, compatibility decisions and memory
+recycling evidence.
+
 `pnpm validate:unused` runs Knip across the workspace graph and fails on unused
 files, exports, types, dependencies and catalog entries; `pnpm check` runs it
 with the other static checks.
@@ -158,7 +222,7 @@ fixture servers, esbuild builds, Vitest aliases or manual runbooks reach;
 extend it rather than ignoring a finding. Tag an intentional second name for an
 export `@alias`, and an export only a declaration file names `@public`.
 `pnpm validate:unused --fix` removes unused exports and dependency declarations
-for review; then delete the declarations lint reports as unused.
+for review; then delete the declarations the compiler or JavaScript lint reports as unused.
 `pnpm audit:duplicates` reports copy-pasted code with jscpd; it is advisory and
 skips generated output, tests and immutable published manifests.
 
@@ -181,8 +245,15 @@ Setting `DAOYUAN_WORKSHOP_CLOUDFLARE_PREVIEW_FIXTURE_PATH` selects the uncached
 external-fixture task, including when that file changes in place. Set
 `TURBO_FORCE=true` to rerun every stage.
 
-Vercel build and artifact checks are opt-in. Set `DAOYUAN_VERIFY_VERCEL=true`
-in the repository root `.env.local` to append them to local verification;
+Resolver Cargo commands default to `cargo-target/` under the repository's Git
+common directory, sharing native compilation across linked worktrees. An explicit
+`CARGO_TARGET_DIR` takes precedence and passes through Turbo without entering
+task hashes. The reproducible WASM build retains its explicit `solver/target`
+output directory.
+
+Vercel build and artifact checks are retained for explicitly requested legacy
+work during retirement; do not add them to routine change acceptance. Set
+`DAOYUAN_VERIFY_VERCEL=true` in the repository root `.env.local` to append them to local verification;
 missing values and values other than `true` leave them disabled. Shell values
 override the file, including `false`. Only this switch is read from the root
 file; unrelated variables are not exported to application commands.
@@ -194,10 +265,10 @@ pnpm verify:vercel                         # Explicit Vercel build/artifact chec
 pnpm build:vercel                          # Explicit Vercel build only
 ```
 
-Explicit Vercel commands always run regardless of the switch. Enable Vercel
-verification when validating that target or preparing a Vercel release. This
-local preference does not change remote deployment configuration. Pushes,
-releases, remote writes and paid operations require explicit authorization.
+Explicit Vercel commands always run regardless of the switch. Run them only
+when legacy Vercel work is explicitly requested. This local preference does
+not change remote deployment configuration. Pushes, releases, remote writes
+and paid operations require explicit authorization.
 
 ## Agent-friendly Markdown
 
@@ -258,9 +329,10 @@ according to their watch paths. GitHub's default branch and Cloudflare's
 deployment branches are configured independently.
 
 Resolve live deployment topology from checked-in architecture/configuration
-and provider readback before acting. Historical Vercel auto-builds only `dev`;
-all three app configs disable `main` automatic Production deployment without
-stopping existing releases.
+and provider readback before acting. The Vercel deployment path and its legacy
+`dev`/`main` branch workflow are pending retirement. Retained app configuration
+allows only `dev` automatic Preview builds and disables `main` automatic
+Production deployment; this does not establish live branch or deployment state.
 
 ## Documentation
 
@@ -293,6 +365,7 @@ historical readers.
 - [Production status monitoring](./docs/operations/status-monitoring.md)
 - [Sentry source maps for Workers Builds and Scripts releases](./docs/operations/sentry-source-maps.md)
 - [Application errors and Workers logs, traces and issues](./docs/operations/observability.md)
+- [Response Store retention](./docs/operations/response-store-retention.md)
 
 ### Find the current owner
 

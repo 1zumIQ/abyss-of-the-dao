@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { WORKSHOP_ACCESS_FLAG_KEY } from '@/modules/access/server/provider';
+import { WORKSHOP_ACCESS_FLAG_KEY } from '@daoyuan/workshop-governance/access/server';
 import { evaluateWorkshopAccessFlag } from '@/platform/providers/cloudflare/access-flag';
 
 describe('Workshop Cloudflare Flagship evaluation', () => {

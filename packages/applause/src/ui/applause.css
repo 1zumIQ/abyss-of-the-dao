@@ -1,0 +1,1193 @@
+.c-applause-stats-trigger:focus-visible {
+  outline: 0.125rem solid var(--ring);
+  outline-offset: 0.125rem;
+}
+
+.c-icon-button--compact {
+  --icon-button-size: 1.875rem;
+  --icon-button-icon-size: 0.9375rem;
+}
+
+.c-applause-button {
+  --applause-hold-progress: 0deg;
+  --applause-hold-color: color-mix(in srgb, var(--gold-bright) 92%, transparent);
+  --applause-hold-track: color-mix(in srgb, var(--gold-bright) 14%, transparent);
+  --applause-active-color: var(--red);
+  position: relative;
+  color: var(--text);
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.c-applause-button svg {
+  color: color-mix(in srgb, var(--red) 76%, transparent);
+}
+
+.c-applause-button::after {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius-full);
+  content: "";
+  background: conic-gradient(
+    from -90deg,
+    var(--applause-hold-color) var(--applause-hold-progress),
+    var(--applause-hold-track) 0
+  );
+  opacity: 0;
+  pointer-events: none;
+  mask: radial-gradient(farthest-side, transparent calc(100% - 0.125rem), #000 0);
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 0.125rem), #000 0);
+}
+
+.c-applause-button[data-hold-state="arming"]::after {
+  opacity: 1;
+  animation: c-applause-hold-progress 400ms linear forwards;
+}
+
+.c-applause-button[data-hold-state="active"]::after {
+  --applause-hold-progress: 360deg;
+  opacity: 1;
+  filter: drop-shadow(0 0 0.25rem color-mix(in srgb, var(--red) 44%, transparent));
+}
+
+.c-applause-button[data-hold-state="active"] svg {
+  color: var(--applause-active-color);
+  fill: color-mix(in srgb, var(--applause-active-color) 20%, transparent);
+}
+
+.c-applause-button[data-hold-state="complete"] {
+  animation: c-applause-hold-complete 260ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@property --applause-hold-progress {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+
+@keyframes c-applause-hold-progress {
+  to {
+    --applause-hold-progress: 360deg;
+  }
+}
+
+@keyframes c-applause-hold-complete {
+  45% {
+    border-color: color-mix(in srgb, var(--gold-bright) 80%, transparent);
+    box-shadow: 0 0 0 0.1875rem color-mix(in srgb, var(--gold-bright) 12%, transparent);
+    transform: scale(1.06);
+  }
+}
+
+.c-character-card__applause-pill {
+  --character-card-applause-button-size: 1.625rem;
+  --character-card-applause-icon-size: 0.9375rem;
+  --character-card-rank-badge-size: 1.375rem;
+  --icon-button-bg: color-mix(in srgb, var(--panel) 94%, transparent);
+  position: absolute;
+  right: var(--character-card-applause-inline-end);
+  bottom: calc(var(--character-card-body-height, 8.5rem) + 0.4375rem);
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  min-block-size: var(--character-card-applause-button-size);
+  overflow: visible;
+  pointer-events: none;
+}
+
+.c-character-card__applause-pill[data-has-rank="true"] {
+  gap: 0.0625rem;
+  min-block-size: calc(var(--character-card-applause-button-size) + 0.125rem);
+  padding: 0.0625rem 0.0625rem 0.0625rem 0.125rem;
+  border: 0.0625rem solid color-mix(in srgb, var(--gold-bright) 38%, transparent);
+  border-radius: var(--radius-full);
+  background: var(--icon-button-bg);
+  box-shadow:
+    0 0.125rem 0.5rem color-mix(in srgb, var(--shadow-color) 22%, transparent),
+    inset 0 0.0625rem 0 color-mix(in srgb, var(--text) 4%, transparent);
+}
+
+.c-character-card__applause-pill .c-icon-button {
+  --icon-button-size: var(--character-card-applause-button-size);
+  --icon-button-icon-size: var(--character-card-applause-icon-size);
+  pointer-events: auto;
+}
+
+.c-character-card__applause-pill .c-icon-button > svg {
+  width: var(--character-card-applause-icon-size);
+  height: var(--character-card-applause-icon-size);
+}
+
+.c-character-card__applause-pill[data-has-rank="true"] .c-icon-button {
+  position: relative;
+  border-color: transparent;
+  border-radius: 0 62.4375rem 62.4375rem 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.c-character-card__applause-pill[data-has-rank="true"] .c-icon-button::before {
+  content: "";
+  position: absolute;
+  inset-block: 0.25rem;
+  inset-inline-start: 0;
+  inline-size: 0.0625rem;
+  border-radius: var(--radius-full);
+  background: color-mix(in srgb, var(--gold-bright) 32%, transparent);
+  pointer-events: none;
+}
+
+.c-character-card__applause-pill[data-has-rank="true"] .c-icon-button:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--text) 5.5%, transparent);
+}
+
+.c-character-card__rank-trigger {
+  display: grid;
+  place-items: center;
+  flex: 0 0 var(--character-card-rank-badge-size);
+  inline-size: var(--character-card-rank-badge-size);
+  block-size: var(--character-card-rank-badge-size);
+  overflow: visible;
+}
+
+.c-character-card__rank-trigger .c-applause-rank-badge {
+  --rank-badge-size: var(--character-card-rank-badge-size);
+}
+
+.c-character-card__rank-trigger .c-applause-rank-badge[data-tier] {
+  /* The badge remains inside the smaller pill track without clipping. */
+  --rank-badge-image-scale: 100%;
+  --rank-badge-image-shift-y: 0%;
+}
+
+.c-character-card__rank-trigger .c-applause-rank-badge__image {
+  aspect-ratio: 1 / 1;
+}
+
+.c-character-card__applause-pill > .c-applause-stats-trigger.c-character-card__rank-trigger {
+  --icon-button-size: var(--character-card-rank-badge-size);
+  --rank-badge-size: var(--character-card-rank-badge-size);
+  flex: 0 0 var(--character-card-rank-badge-size);
+  inline-size: var(--character-card-rank-badge-size);
+  min-inline-size: var(--character-card-rank-badge-size);
+  block-size: var(--character-card-rank-badge-size);
+  min-block-size: var(--character-card-rank-badge-size);
+  pointer-events: auto;
+}
+
+.c-character-card__favorite {
+  position: absolute;
+  top: -0.75rem;
+  right: var(--character-card-favorite-inline-center);
+  bottom: auto;
+  z-index: 3;
+  translate: 50% 0;
+}
+
+.c-applause-count-popover {
+  --applause-popover-bg: color-mix(in srgb, var(--panel) 98%, transparent);
+  --applause-depth-shadow: color-mix(in srgb, var(--shadow-color) 42%, transparent);
+  --applause-heart-color: #dd6464;
+  --applause-heart-pulse-color: #e87878;
+  --applause-heart-glow-color: #cf4e4e;
+  --applause-active-color: #e16f68;
+  position: fixed;
+  z-index: calc(var(--z-modal) + var(--z-modal-popover) + 1);
+  isolation: isolate;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  width: max-content;
+  max-width: calc(100dvw - 1rem);
+  min-height: 2.25rem;
+  padding: 0.375rem 0.5625rem 0.375rem 0.4375rem;
+  border: 0.0625rem solid color-mix(in srgb, var(--gold-bright) 38%, transparent);
+  border-radius: 0.5rem;
+  /* Badge pulse scale + rank image scale may paint slightly outside the slot. */
+  overflow: visible;
+  color: var(--text);
+  background: var(--applause-popover-bg);
+  box-shadow:
+    0 0.75rem 1.75rem var(--applause-depth-shadow),
+    inset 0 0.0625rem 0 color-mix(in srgb, var(--text) 6%, transparent);
+  line-height: 1;
+  pointer-events: none;
+  transform-origin: var(--applause-count-transform-origin, center bottom);
+}
+
+.c-applause-count-popover--modal {
+  position: absolute;
+}
+
+.c-applause-count-popover[data-placement="top"] {
+  --applause-count-enter-y: 0.25rem;
+  --applause-count-transform-origin: center bottom;
+}
+
+.c-applause-count-popover[data-placement="bottom"] {
+  --applause-count-enter-y: -0.25rem;
+  --applause-count-transform-origin: center top;
+}
+
+.c-applause-count-popover[data-state="open"] {
+  animation: c-applause-count-popover-in 140ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.c-applause-count-popover[data-state="closed"] {
+  animation: c-applause-count-popover-out 100ms ease both;
+}
+
+.c-applause-count-popover::before {
+  position: absolute;
+  z-index: 0;
+  left: var(--applause-count-arrow-inline, 50%);
+  width: 0.5rem;
+  height: 0.5rem;
+  content: "";
+  background: var(--applause-popover-bg);
+  transform: translateX(-50%) rotate(45deg);
+}
+
+.c-applause-count-popover[data-placement="top"]::before {
+  bottom: -0.3125rem;
+  border-right: 0.0625rem solid color-mix(in srgb, var(--gold-bright) 38%, transparent);
+  border-bottom: 0.0625rem solid color-mix(in srgb, var(--gold-bright) 38%, transparent);
+}
+
+.c-applause-count-popover[data-placement="bottom"]::before {
+  top: -0.3125rem;
+  border-top: 0.0625rem solid color-mix(in srgb, var(--gold-bright) 38%, transparent);
+  border-left: 0.0625rem solid color-mix(in srgb, var(--gold-bright) 38%, transparent);
+}
+
+.c-applause-count-popover__badge,
+.c-applause-count-popover__heart,
+.c-applause-count-popover__number,
+.c-applause-count-popover__divider,
+.c-applause-quota-ring {
+  position: relative;
+  z-index: 1;
+}
+
+.c-applause-count-popover__badge {
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 1.375rem;
+  height: 1.375rem;
+  /* Keep layout slot tight; scaled rank PNGs may paint outside. */
+  overflow: visible;
+  border-radius: var(--radius-full);
+  transform-origin: center center;
+}
+
+.c-applause-count-popover__badge .c-applause-rank-badge {
+  --rank-badge-size: 1.375rem;
+}
+
+.c-applause-count-popover__badge .c-applause-rank-badge__image {
+  /* Tinted depth only; pulse glint runs on the image so filter never clips scale overflow. */
+  filter: drop-shadow(0 0.0625rem 0.125rem var(--applause-depth-shadow));
+}
+
+.c-applause-count-popover__badge[data-pulse="true"] {
+  /* Heart leads (0ms); badge settles ~1 frame later for seal-like weight.
+   * Scale envelope only on this wrapper — no filter here (filter clips overflow). */
+  animation: c-applause-count-badge-pulse 420ms cubic-bezier(0.16, 1, 0.3, 1) 32ms both;
+}
+
+.c-applause-count-popover__badge[data-pulse="true"][data-state="ranked"] {
+  animation-name: c-applause-count-badge-pulse-ranked;
+  animation-duration: 460ms;
+}
+
+/* Brightness / gold glint on the painted image bounds (includes --rank-badge-image-scale). */
+.c-applause-count-popover__badge[data-pulse="true"][data-state="ranked"] .c-applause-rank-badge__image {
+  animation: c-applause-count-badge-glint-ranked 460ms cubic-bezier(0.16, 1, 0.3, 1) 32ms both;
+}
+
+.c-applause-count-popover__badge[data-pulse="true"]:not([data-state="ranked"]) .c-applause-rank-badge {
+  animation: c-applause-count-badge-glint-neutral 420ms cubic-bezier(0.16, 1, 0.3, 1) 32ms both;
+}
+
+.c-applause-count-popover__heart {
+  flex: 0 0 auto;
+  width: 1rem;
+  height: 1rem;
+  color: var(--applause-heart-color);
+  filter: drop-shadow(0 0 0.25rem color-mix(in srgb, var(--applause-heart-glow-color) 28%, transparent));
+}
+
+.c-applause-count-popover__heart[data-pulse="true"] {
+  animation: c-applause-count-heart-pulse 240ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.c-applause-count-popover[data-continuous="true"] .c-applause-count-popover__heart {
+  color: var(--applause-active-color);
+  filter: drop-shadow(0 0 0.3125rem color-mix(in srgb, var(--applause-heart-glow-color) 40%, transparent));
+  transform: scale(1.05);
+}
+
+.c-applause-count-popover__number {
+  display: inline-block;
+  flex: 0 0 auto;
+  inline-size: var(--applause-count-inline-size);
+  min-inline-size: 0.62em;
+  block-size: 1.05em;
+  overflow: hidden;
+  color: var(--text);
+  font-size: 0.92rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 750;
+  letter-spacing: 0.01em;
+  transition: inline-size 160ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.c-applause-count-popover__number-track {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  min-inline-size: max-content;
+}
+
+.c-applause-count-popover__divider {
+  flex: 0 0 auto;
+  inline-size: 0.0625rem;
+  block-size: 1.375rem;
+  margin-inline: 0.0625rem;
+  background: color-mix(in srgb, var(--gold-bright) 22%, transparent);
+}
+
+.c-applause-quota-ring {
+  --applause-account-quota-color: var(--gold);
+  --applause-character-quota-color: var(--jade);
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 auto;
+  inline-size: 2rem;
+  block-size: 2rem;
+  color: var(--applause-account-quota-color);
+  font-variant-numeric: tabular-nums;
+}
+
+.c-applause-quota-ring[data-limiting-dimension="character"] {
+  color: var(--applause-character-quota-color);
+}
+
+.c-applause-quota-ring__graphic,
+.c-applause-quota-ring__number {
+  grid-area: 1 / 1;
+}
+
+.c-applause-quota-ring__graphic {
+  inline-size: 100%;
+  block-size: 100%;
+  overflow: visible;
+  transform: rotate(-90deg);
+}
+
+.c-applause-quota-ring__track,
+.c-applause-quota-ring__value {
+  fill: none;
+}
+
+.c-applause-quota-ring__track--account,
+.c-applause-quota-ring__value--account {
+  stroke-width: 2.25;
+}
+
+.c-applause-quota-ring__track--character,
+.c-applause-quota-ring__value--character {
+  stroke-width: 2;
+}
+
+.c-applause-quota-ring__track--account {
+  stroke: color-mix(in srgb, var(--applause-account-quota-color) 16%, transparent);
+}
+
+.c-applause-quota-ring__track--character {
+  stroke: color-mix(in srgb, var(--applause-character-quota-color) 18%, transparent);
+}
+
+.c-applause-quota-ring__value {
+  stroke-linecap: round;
+  stroke-dasharray: 100;
+  transition:
+    stroke-dashoffset 180ms cubic-bezier(0.16, 1, 0.3, 1),
+    opacity 180ms ease;
+}
+
+.c-applause-quota-ring__value--account {
+  stroke: var(--applause-account-quota-color);
+  stroke-dashoffset: var(--applause-account-quota-offset);
+}
+
+.c-applause-quota-ring__value--character {
+  stroke: var(--applause-character-quota-color);
+  stroke-dashoffset: var(--applause-character-quota-offset);
+}
+
+.c-applause-quota-ring__number {
+  color: currentColor;
+  font-size: 0.5625rem;
+  font-weight: 720;
+  letter-spacing: -0.02em;
+  line-height: 1;
+  text-shadow: 0 0 0.25rem rgba(8, 12, 9, 0.9);
+}
+
+.c-applause-quota-ring[data-account-state="unknown"] .c-applause-quota-ring__value--account,
+.c-applause-quota-ring[data-character-state="unknown"] .c-applause-quota-ring__value--character {
+  opacity: 0.34;
+  stroke-dasharray: 2.5 3.5;
+}
+
+.c-applause-quota-ring[data-account-state="provisional"] .c-applause-quota-ring__value--account,
+.c-applause-quota-ring[data-character-state="provisional"] .c-applause-quota-ring__value--character {
+  opacity: 0.58;
+}
+
+.c-applause-quota-ring[data-account-state="authoritative"] .c-applause-quota-ring__value--account,
+.c-applause-quota-ring[data-character-state="authoritative"] .c-applause-quota-ring__value--character,
+.c-applause-quota-ring[data-account-state="exhausted"] .c-applause-quota-ring__value--account,
+.c-applause-quota-ring[data-character-state="exhausted"] .c-applause-quota-ring__value--character {
+  opacity: 1;
+}
+
+.c-applause-quota-ring[data-account-state="stale"] .c-applause-quota-ring__value--account,
+.c-applause-quota-ring[data-character-state="stale"] .c-applause-quota-ring__value--character {
+  opacity: 0.42;
+  stroke-dasharray: 4 3;
+}
+
+.c-applause-quota-ring[data-state="unknown"],
+.c-applause-quota-ring[data-state="provisional"],
+.c-applause-quota-ring[data-state="stale"] {
+  opacity: 0.72;
+}
+
+.c-applause-count-popover__slot {
+  position: relative;
+  display: inline-block;
+  flex: 0 0 auto;
+  block-size: 1.05em;
+  overflow: hidden;
+}
+
+.c-applause-count-popover__slot--digit {
+  inline-size: 0.62em;
+}
+
+.c-applause-count-popover__slot--separator {
+  inline-size: 0.34em;
+}
+
+.c-applause-count-popover__slot--symbol {
+  inline-size: 0.72em;
+}
+
+.c-applause-count-popover__glyph {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+}
+
+.c-applause-count-popover__slot[data-transition="roll"][data-direction="up"]
+  .c-applause-count-popover__glyph--previous {
+  animation: c-applause-count-glyph-out-up 200ms cubic-bezier(0.2, 0.75, 0.25, 1) both;
+}
+
+.c-applause-count-popover__slot[data-transition="roll"][data-direction="up"]
+  .c-applause-count-popover__glyph--current {
+  animation: c-applause-count-glyph-in-up 200ms cubic-bezier(0.2, 0.75, 0.25, 1) both;
+}
+
+.c-applause-count-popover__slot[data-transition="roll"][data-direction="down"]
+  .c-applause-count-popover__glyph--previous {
+  animation: c-applause-count-glyph-out-down 180ms cubic-bezier(0.2, 0.75, 0.25, 1) both;
+}
+
+.c-applause-count-popover__slot[data-transition="roll"][data-direction="down"]
+  .c-applause-count-popover__glyph--current {
+  animation: c-applause-count-glyph-in-down 180ms cubic-bezier(0.2, 0.75, 0.25, 1) both;
+}
+
+.c-applause-count-popover__slot[data-transition="fade"]
+  .c-applause-count-popover__glyph--previous {
+  animation: c-applause-count-glyph-fade-out 160ms ease both;
+}
+
+.c-applause-count-popover__slot[data-transition="fade"]
+  .c-applause-count-popover__glyph--current {
+  animation: c-applause-count-glyph-fade-in 160ms ease both;
+}
+
+.c-applause-count-popover__number[data-continuous="true"]
+  .c-applause-count-popover__glyph {
+  animation-duration: 36ms;
+  animation-timing-function: linear;
+}
+
+@keyframes c-applause-count-popover-in {
+  from {
+    opacity: 0;
+    transform: translateY(var(--applause-count-enter-y)) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes c-applause-count-popover-out {
+  from {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(var(--applause-count-enter-y)) scale(0.98);
+  }
+}
+
+@keyframes c-applause-count-heart-pulse {
+  0% {
+    color: var(--applause-heart-color);
+    filter: drop-shadow(0 0 0.125rem color-mix(in srgb, var(--applause-heart-glow-color) 18%, transparent));
+    transform: scale(0.94);
+  }
+  50% {
+    color: var(--applause-heart-pulse-color);
+    filter: drop-shadow(0 0 0.35rem color-mix(in srgb, var(--applause-heart-glow-color) 36%, transparent));
+    transform: scale(1.1);
+  }
+  100% {
+    color: var(--applause-heart-color);
+    filter: drop-shadow(0 0 0.25rem color-mix(in srgb, var(--applause-heart-glow-color) 28%, transparent));
+    transform: scale(1);
+  }
+}
+
+/* Neutral / unranked: quiet lift on the slot — filter lives on the badge (no overflow). */
+@keyframes c-applause-count-badge-pulse {
+  0% {
+    opacity: 0.86;
+    transform: scale(0.93);
+  }
+  42% {
+    opacity: 1;
+    transform: scale(1.05);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+/*
+ * Ranked: jade-seal settle (scale envelope on the slot).
+ * Filter/glint is a sibling keyframe on the image so scaled PNG edges are not clipped.
+ * No rotation, no neon halo — craft of the rank PNG stays primary.
+ */
+@keyframes c-applause-count-badge-pulse-ranked {
+  0% {
+    opacity: 0.9;
+    transform: scale(0.94);
+  }
+  38% {
+    opacity: 1;
+    transform: scale(1.07);
+  }
+  68% {
+    transform: scale(1.015);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+/* Warm gold glint on the rank image itself (includes full scaled paint bounds). */
+@keyframes c-applause-count-badge-glint-ranked {
+  0% {
+    filter:
+      brightness(0.98)
+      drop-shadow(0 0.0625rem 0.125rem var(--applause-depth-shadow))
+      drop-shadow(0 0 0 color-mix(in srgb, var(--gold-bright) 0%, transparent));
+  }
+  38% {
+    filter:
+      brightness(1.05)
+      drop-shadow(0 0.0625rem 0.125rem var(--applause-depth-shadow))
+      drop-shadow(0 0 0.22rem color-mix(in srgb, var(--gold-bright) 30%, transparent));
+  }
+  68% {
+    filter:
+      brightness(1.02)
+      drop-shadow(0 0.0625rem 0.125rem var(--applause-depth-shadow))
+      drop-shadow(0 0 0.14rem color-mix(in srgb, var(--gold-bright) 18%, transparent));
+  }
+  100% {
+    filter:
+      brightness(1)
+      drop-shadow(0 0.0625rem 0.125rem var(--applause-depth-shadow))
+      drop-shadow(0 0.0625rem 0.1rem color-mix(in srgb, var(--gold-bright) 12%, transparent));
+  }
+}
+
+@keyframes c-applause-count-badge-glint-neutral {
+  0% {
+    filter: brightness(0.97);
+  }
+  42% {
+    filter: brightness(1.03);
+  }
+  100% {
+    filter: brightness(1);
+  }
+}
+
+@keyframes c-applause-count-glyph-out-up {
+  to {
+    opacity: 0;
+    transform: translateY(-100%);
+  }
+}
+
+@keyframes c-applause-count-glyph-in-up {
+  from {
+    opacity: 0;
+    transform: translateY(100%);
+  }
+}
+
+@keyframes c-applause-count-glyph-out-down {
+  to {
+    opacity: 0;
+    transform: translateY(100%);
+  }
+}
+
+@keyframes c-applause-count-glyph-in-down {
+  from {
+    opacity: 0;
+    transform: translateY(-100%);
+  }
+}
+
+@keyframes c-applause-count-glyph-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes c-applause-count-glyph-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+.c-applause-rank-badge {
+  --rank-badge-size: var(--icon-button-size, 2.125rem);
+  --rank-badge-image-scale: 100%;
+  --rank-badge-image-shift-y: 0%;
+  --rank-badge-shadow-near: color-mix(in srgb, var(--shadow-color) 48%, transparent);
+  --rank-badge-shadow-mid: color-mix(in srgb, var(--shadow-color) 38%, transparent);
+  --rank-badge-shadow-far: color-mix(in srgb, var(--shadow-color) 22%, transparent);
+  --rank-badge-inner-shade: color-mix(in srgb, var(--shadow-color) 20%, transparent);
+  --applause-warm-line: var(--gold);
+  --applause-warm-sand: var(--text-muted);
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 auto;
+  inline-size: var(--rank-badge-size);
+  block-size: var(--rank-badge-size);
+  border-radius: var(--radius-full);
+  overflow: visible;
+  pointer-events: none;
+  user-select: none;
+}
+
+.c-applause-rank-badge--compact {
+  --rank-badge-size: 1.125rem;
+}
+
+/* Shadow intensity changes color levels while reusing the filter chain. */
+.c-applause-rank-badge[data-shadow='none'] {
+  --rank-badge-shadow-near: transparent;
+  --rank-badge-shadow-mid: transparent;
+  --rank-badge-shadow-far: transparent;
+}
+
+.c-applause-rank-badge[data-shadow='md'] {
+  --rank-badge-shadow-near: color-mix(in srgb, var(--shadow-color) 60%, transparent);
+  --rank-badge-shadow-mid: color-mix(in srgb, var(--shadow-color) 50%, transparent);
+  --rank-badge-shadow-far: color-mix(in srgb, var(--shadow-color) 34%, transparent);
+}
+
+.c-applause-rank-badge[data-shadow='lg'] {
+  --rank-badge-shadow-near: color-mix(in srgb, var(--shadow-color) 72%, transparent);
+  --rank-badge-shadow-mid: color-mix(in srgb, var(--shadow-color) 62%, transparent);
+  --rank-badge-shadow-far: color-mix(in srgb, var(--shadow-color) 44%, transparent);
+}
+
+.c-applause-rank-badge__image {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: contain;
+  /* Normalize by the visible outer ring, not by the transparent PNG canvas. */
+  transform: translateY(var(--rank-badge-image-shift-y)) scale(var(--rank-badge-image-scale));
+  transform-origin: center;
+  /* Soft depth only — no button chrome. Tinted to the dark green page hue. */
+  filter:
+    drop-shadow(0 0.0625rem 0.125rem var(--rank-badge-shadow-near))
+    drop-shadow(0 0.25rem 0.5rem var(--rank-badge-shadow-mid))
+    drop-shadow(0 0.5rem 0.875rem var(--rank-badge-shadow-far));
+}
+
+.c-applause-rank-badge[data-tier="rank-1"] {
+  --rank-badge-image-scale: 126%;
+  --rank-badge-image-shift-y: -6.7%;
+}
+
+.c-applause-rank-badge[data-tier="rank-2"] {
+  --rank-badge-image-scale: 115.7%;
+  --rank-badge-image-shift-y: -2%;
+}
+
+.c-applause-rank-badge[data-tier="rank-3"] {
+  --rank-badge-image-scale: 115.5%;
+  --rank-badge-image-shift-y: -1.8%;
+}
+
+.c-applause-rank-badge[data-tier="rank-4"] {
+  --rank-badge-image-scale: 115.2%;
+  --rank-badge-image-shift-y: -2.3%;
+}
+
+.c-applause-rank-badge[data-tier="rank-5"] {
+  --rank-badge-image-scale: 114.2%;
+  --rank-badge-image-shift-y: -1.1%;
+}
+
+.c-applause-rank-badge[data-tier="rank-6"] {
+  --rank-badge-image-scale: 112.1%;
+  --rank-badge-image-shift-y: -0.5%;
+}
+
+.c-applause-rank-badge[data-tier="rank-7"] {
+  --rank-badge-image-scale: 112.6%;
+  --rank-badge-image-shift-y: -0.9%;
+}
+
+.c-applause-rank-badge[data-tier="rank-10"] {
+  --rank-badge-image-scale: 112.9%;
+  --rank-badge-image-shift-y: -1.1%;
+}
+
+.c-applause-rank-badge[data-tier="rank-100"] {
+  --rank-badge-image-scale: 112.1%;
+  --rank-badge-image-shift-y: -0.5%;
+}
+
+.c-applause-rank-badge[data-tier="rank-100-plus"] {
+  --rank-badge-image-scale: 114.1%;
+  --rank-badge-image-shift-y: -1.8%;
+}
+
+.c-applause-rank-badge__neutral {
+  position: relative;
+  display: grid;
+  place-items: center;
+  inline-size: calc(100% - 0.125rem);
+  block-size: calc(100% - 0.125rem);
+  border: 0.0625rem solid color-mix(in srgb, var(--applause-warm-line) 34%, transparent);
+  border-radius: inherit;
+  color: color-mix(in srgb, var(--applause-warm-sand) 74%, transparent);
+  background: color-mix(in srgb, var(--panel) 94%, transparent);
+  box-shadow:
+    inset 0 0 0 0.0625rem color-mix(in srgb, var(--text) 2.5%, transparent),
+    inset 0 0.25rem 0.75rem var(--rank-badge-inner-shade);
+  font-size: calc(var(--rank-badge-size) * 0.43);
+  font-variant-numeric: tabular-nums;
+  font-weight: 620;
+  line-height: 1;
+}
+
+.c-applause-rank-badge[data-state="unranked"] .c-applause-rank-badge__neutral::after {
+  content: "";
+  inline-size: 36%;
+  block-size: 0.0625rem;
+  border-radius: var(--radius-full);
+  background: color-mix(in srgb, var(--applause-warm-sand) 58%, transparent);
+  box-shadow: 0 0.0625rem 0 rgba(4, 8, 4, 0.44);
+}
+
+.c-applause-rank-badge[data-state="loading"] .c-applause-rank-badge__neutral {
+  border-color: color-mix(in srgb, var(--applause-warm-line) 18%, transparent);
+  background: color-mix(in srgb, var(--panel-soft) 72%, transparent);
+  box-shadow: inset 0 0 0 0.0625rem color-mix(in srgb, var(--text) 2%, transparent);
+}
+
+.c-applause-rank-badge[data-state="failed"] .c-applause-rank-badge__neutral {
+  border-color: color-mix(in srgb, var(--applause-warm-line) 28%, transparent);
+  color: color-mix(in srgb, var(--applause-warm-sand) 64%, transparent);
+}
+
+.c-applause-stats-trigger {
+  --icon-button-size: 2.125rem;
+  --rank-badge-size: var(--icon-button-size);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: var(--icon-button-size);
+  min-width: var(--icon-button-size);
+  height: var(--icon-button-size);
+  min-height: var(--icon-button-size);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-full);
+  /* Rank PNGs scale past the slot; never clip on hover/active paint. */
+  overflow: visible;
+  color: inherit;
+  background: transparent;
+  box-shadow: none;
+  font: inherit;
+  line-height: 1;
+  cursor: pointer;
+  /* Filter on this box clips scaled logo overflow — hover filter is on the badge children. */
+  transition: transform 120ms ease;
+}
+
+.c-applause-stats-trigger .c-applause-rank-badge__image,
+.c-applause-stats-trigger .c-applause-rank-badge__neutral {
+  transition: filter 140ms ease;
+}
+
+.c-applause-stats-trigger:hover .c-applause-rank-badge__image {
+  filter:
+    brightness(1.08) saturate(1.04)
+    drop-shadow(0 0.0625rem 0.125rem var(--rank-badge-shadow-near))
+    drop-shadow(0 0.25rem 0.5rem var(--rank-badge-shadow-mid))
+    drop-shadow(0 0.5rem 0.875rem var(--rank-badge-shadow-far));
+}
+
+.c-applause-stats-trigger:hover .c-applause-rank-badge__neutral {
+  filter: brightness(1.08) saturate(1.04);
+}
+
+.c-applause-stats-trigger:active {
+  transform: scale(0.96);
+}
+
+.c-applause-stats-trigger .c-applause-rank-badge {
+  --rank-badge-size: var(--icon-button-size);
+}
+
+.c-applause-stats-popover {
+  --applause-stats-popover-shadow: color-mix(in srgb, var(--shadow-color) 48%, transparent);
+  --applause-stats-muted: var(--text-muted);
+  --applause-warm-sand: var(--text-muted);
+  position: fixed;
+  z-index: calc(var(--z-modal) + var(--z-modal-popover));
+  width: min(calc(100dvw - 1.5rem), 13.75rem);
+  padding: 0.5625rem 0.625rem 0.625rem;
+  border: 0.0625rem solid color-mix(in srgb, var(--gold-bright) 30%, transparent);
+  border-radius: 0.5rem;
+  color: var(--text);
+  background: color-mix(in srgb, var(--panel) 98%, transparent);
+  box-shadow:
+    0 0.875rem 2rem var(--applause-stats-popover-shadow),
+    inset 0 0.0625rem 0 color-mix(in srgb, var(--text) 5.5%, transparent);
+  pointer-events: auto;
+}
+
+.c-applause-stats-popover--modal {
+  position: absolute;
+}
+
+.c-applause-stats-popover__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.1875rem;
+  padding: 0.0625rem 0.125rem 0.375rem;
+  border-bottom: 0.0625rem solid color-mix(in srgb, var(--text) 10%, transparent);
+  color: color-mix(in srgb, var(--gold-bright) 92%, transparent);
+  font-size: 0.72rem;
+  font-weight: 650;
+  letter-spacing: 0.06em;
+  line-height: 1;
+}
+
+.c-applause-stats-popover__loading {
+  color: var(--text-muted);
+  font-size: 0.625rem;
+  font-weight: 500;
+  letter-spacing: 0.03em;
+}
+
+.c-applause-stats-popover__list {
+  display: grid;
+  gap: 0;
+  margin: 0;
+}
+
+.c-applause-stats-popover__row {
+  /* label(2.25) + gap(0.3125) + badge(1.125) = 3.6875 | count */
+  --stats-label-width: 2.25rem;
+  --stats-badge-slot: 1.125rem;
+  --stats-label-badge-gap: 0.3125rem;
+  display: grid;
+  grid-template-columns: 3.6875rem minmax(0, 1fr);
+  align-items: center;
+  column-gap: 0.3125rem;
+  min-height: 1.625rem;
+  padding: 0.1875rem 0.125rem;
+}
+
+.c-applause-stats-popover__row dt,
+.c-applause-stats-popover__row dd {
+  margin: 0;
+}
+
+.c-applause-stats-popover__row dt {
+  display: grid;
+  grid-template-columns: var(--stats-label-width) var(--stats-badge-slot);
+  align-items: center;
+  column-gap: var(--stats-label-badge-gap);
+  color: color-mix(in srgb, var(--applause-stats-muted) 84%, transparent);
+  font-size: 0.6875rem;
+  font-weight: 520;
+  letter-spacing: 0.035em;
+  line-height: 1;
+}
+
+.c-applause-stats-popover__label {
+  display: flex;
+  align-items: center;
+  min-block-size: var(--stats-badge-slot);
+  white-space: nowrap;
+}
+
+.c-applause-stats-popover__rank-logo-slot {
+  display: grid;
+  place-items: center;
+  justify-self: stretch;
+  inline-size: var(--stats-badge-slot);
+  block-size: var(--stats-badge-slot);
+  overflow: visible;
+  pointer-events: none;
+}
+
+.c-applause-stats-popover__rank-logo-slot .c-applause-rank-badge {
+  /* Compact badge fills the reserved slot so every row shares one centerline. */
+  --rank-badge-size: var(--stats-badge-slot);
+}
+
+.c-applause-stats-popover__rank-number {
+  color: color-mix(in srgb, var(--applause-warm-sand) 78%, transparent);
+  font-size: 0.625rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 640;
+  letter-spacing: 0.01em;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.c-applause-stats-popover__row dd {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  min-width: 0;
+  min-block-size: var(--stats-badge-slot);
+  overflow-wrap: anywhere;
+  text-align: right;
+  color: color-mix(in srgb, var(--text) 94%, transparent);
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 680;
+  letter-spacing: 0.015em;
+  line-height: 1;
+}
+
+.c-applause-stats-popover__row--featured {
+  position: relative;
+  margin-block: 0.0625rem;
+  margin-inline: -0.1875rem;
+  padding-inline: 0.3125rem;
+  border-radius: 0.375rem;
+  background: color-mix(in srgb, var(--gold-bright) 6.5%, transparent);
+  box-shadow:
+    inset 0 0 0 0.0625rem color-mix(in srgb, var(--gold-bright) 32%, transparent),
+    inset 0 0.0625rem 0 color-mix(in srgb, var(--text) 4%, transparent);
+}
+
+.c-applause-stats-popover__row--featured dt {
+  color: color-mix(in srgb, var(--gold-bright) 90%, transparent);
+}
+
+.c-applause-stats-popover__row--featured dd {
+  color: var(--gold);
+}
+
+.c-applause-stats-popover__row--total {
+  /* Same label|badge start as period rows; extra track room for optional #rank. */
+  grid-template-columns: 5.375rem minmax(0, 1fr);
+  margin-top: 0.125rem;
+  padding-top: 0.375rem;
+  border-top: 0.0625rem solid color-mix(in srgb, var(--gold-bright) 24%, transparent);
+  color: var(--gold-bright);
+}
+
+.c-applause-stats-popover__row--total dt {
+  /* Keep badge column origin identical to period rows (same gap). */
+  grid-template-columns: var(--stats-label-width) minmax(var(--stats-badge-slot), max-content);
+  column-gap: var(--stats-label-badge-gap);
+  color: color-mix(in srgb, var(--gold-bright) 78%, transparent);
+}
+
+.c-applause-stats-popover__row--total .c-applause-stats-popover__rank-logo-slot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 0.25rem;
+  justify-self: start;
+  inline-size: auto;
+  min-inline-size: var(--stats-badge-slot);
+  block-size: var(--stats-badge-slot);
+}
+
+.c-applause-stats-popover__row--total dd {
+  color: var(--gold-bright);
+  font-size: 0.875rem;
+  font-weight: 720;
+}
+
+.c-applause-stats-popover__row--total dd[data-state="unavailable"] {
+  font-size: 0.65625rem;
+}
+
+.c-applause-stats-popover__row dd[data-state="unavailable"] {
+  justify-self: end;
+  color: color-mix(in srgb, var(--applause-stats-muted) 72%, transparent);
+  font-size: 0.6875rem;
+  font-weight: 520;
+  letter-spacing: 0;
+  white-space: nowrap;
+}
+
+.c-applause-stats-popover__row dd[data-state="loading"] {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.c-applause-stats-popover__value-skeleton {
+  display: inline-block;
+  inline-size: 3.125rem;
+  block-size: 0.625rem;
+  border-radius: var(--radius-full);
+  background: color-mix(in srgb, var(--applause-stats-muted) 14%, transparent);
+  box-shadow: inset 0 0.0625rem 0 color-mix(in srgb, var(--text) 2.5%, transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .c-icon-button,
+  .c-applause-button,
+  .c-applause-button::after,
+  .c-applause-stats-trigger,
+  .c-applause-stats-trigger .c-applause-rank-badge__image,
+  .c-applause-stats-trigger .c-applause-rank-badge__neutral {
+    transition: none;
+    animation: none;
+  }
+
+  .c-applause-button[data-hold-state="arming"]::after {
+    --applause-hold-progress: 180deg;
+    opacity: 0.7;
+  }
+
+  .c-applause-button[data-hold-state="active"]::after {
+    --applause-hold-progress: 360deg;
+  }
+
+  .c-applause-stats-trigger:active {
+    transform: none;
+  }
+
+  .c-applause-count-popover,
+  .c-applause-count-popover__badge,
+  .c-applause-count-popover__badge .c-applause-rank-badge,
+  .c-applause-count-popover__badge .c-applause-rank-badge__image,
+  .c-applause-count-popover__heart,
+  .c-applause-count-popover__glyph {
+    animation: none !important;
+  }
+
+  .c-applause-count-popover[data-state="open"] {
+    opacity: 1;
+    transform: none;
+  }
+
+  .c-applause-count-popover[data-state="closed"] {
+    opacity: 0;
+    transform: none;
+  }
+
+  .c-applause-count-popover__number {
+    transition: none;
+  }
+
+  .c-applause-quota-ring__value {
+    transition: none;
+  }
+
+  .c-applause-count-popover__glyph--previous {
+    display: none;
+  }
+
+  .c-applause-count-popover__glyph--current {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+
+/* Light theme. */
+
+[data-theme='light'] .c-applause-count-popover {
+  --applause-depth-shadow: color-mix(in srgb, var(--shadow-color) 16%, transparent);
+  --applause-heart-color: #c74436;
+  --applause-heart-pulse-color: #d05246;
+  --applause-heart-glow-color: #c5402f;
+  --applause-active-color: #bd3e32;
+}
+
+[data-theme='light'] .c-applause-quota-ring__number {
+  text-shadow: 0 0 0.25rem rgba(255, 255, 255, 0.9);
+}
+
+[data-theme='light'] .c-applause-rank-badge {
+  --rank-badge-shadow-near: color-mix(in srgb, var(--shadow-color) 20%, transparent);
+  --rank-badge-shadow-mid: color-mix(in srgb, var(--shadow-color) 14%, transparent);
+  --rank-badge-shadow-far: color-mix(in srgb, var(--shadow-color) 10%, transparent);
+  --rank-badge-inner-shade: color-mix(in srgb, var(--shadow-color) 8%, transparent);
+}
+
+[data-theme='light'] .c-applause-rank-badge[data-state="unranked"] .c-applause-rank-badge__neutral::after {
+  box-shadow: 0 0.0625rem 0 rgba(255, 255, 255, 0.7);
+}
+
+[data-theme='light'] .c-applause-stats-popover {
+  --applause-stats-popover-shadow: color-mix(in srgb, var(--shadow-color) 18%, transparent);
+}

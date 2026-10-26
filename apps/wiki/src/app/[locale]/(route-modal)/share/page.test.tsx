@@ -1,18 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { provider } from '@/tooling/testing/render-with-providers';
 import { screen } from '@testing-library/react';
-import { ModalInteractionProvider } from '@/modules/catalog/modal/client';
-import { GalleryClientProvider } from '@/modules/catalog/gallery/client/gallery-client-context';
-import { UserPreferencesProvider } from '@/modules/catalog/preferences/client';
-import { fortuneIndexPath } from '@/modules/catalog/fortune/routes';
-import { loreIndexPath } from '@daoyuan/catalog/lore/routes';
+import { ModalInteractionProvider } from '@/features/modal/navigation/ModalInteractionProvider';
+import { UserPreferencesProvider } from '@/features/preferences/UserPreferencesProvider';
 import { ToastProvider } from '@daoyuan/ui/toast';
 import type { Locale } from '@daoyuan/i18n/core';
 import { LocaleProvider } from '@daoyuan/i18n/react';
 import { renderWithProviders } from '@/tooling/testing/render-with-providers';
-import { TestNotificationProvider } from '@/tooling/testing/notification-provider';
+import { TestNotificationProvider } from '@daoyuan/notifications/testing/notification-owner';
 import SharePage, { dynamic, generateMetadata, revalidate } from './page';
-import type { ReadyShareLanding, ShareLandingResult } from '@/modules/catalog/sharing/server';
+import type { ReadyShareLanding, ShareLandingResult } from '@/platform/sharing/landing';
 
 const mockResolveCachedDirectShareLanding = vi.hoisted(() => vi.fn());
 const pushMock = vi.hoisted(() => vi.fn());
@@ -20,16 +17,20 @@ const notFoundMock = vi.hoisted(() => vi.fn(() => {
   throw new Error('NEXT_NOT_FOUND');
 }));
 
-vi.mock('next/navigation', async () => { const { createNextNavigationMock } = await import('@/tooling/testing/mock-next-navigation'); return createNextNavigationMock({
+vi.mock('next/navigation', async () => { const { createNextNavigationMock } = await import('@daoyuan/config/testing/next-navigation'); return createNextNavigationMock({
   notFound: () => notFoundMock(),
   useRouter: () => ({ push: pushMock, replace: vi.fn(), back: vi.fn() }),
   usePathname: vi.fn(() => window.location.pathname),
   useSearchParams: () => new URLSearchParams(window.location.search),
 }); });
 
-vi.mock('@/modules/catalog/sharing/server', async () => {
-  const actual = await vi.importActual<typeof import('@/modules/catalog/sharing/server')>(
-    '@/modules/catalog/sharing/server',
+vi.mock('@daoyuan/auth/wiki/client', () => ({
+  useAuth: () => ({ openSettings: vi.fn() }),
+}));
+
+vi.mock('@/platform/sharing/landing', async () => {
+  const actual = await vi.importActual<typeof import('@/platform/sharing/landing')>(
+    '@/platform/sharing/landing',
   );
   return {
     ...actual,
@@ -45,14 +46,6 @@ function renderSharePage(node: React.ReactNode, locale: Locale = 'en') {
       provider(ToastProvider),
       provider(UserPreferencesProvider, { initialVersion: 'v51' }),
       provider(ModalInteractionProvider),
-      provider(GalleryClientProvider, {
-        dependencies: {
-          openSettings: vi.fn(),
-          consumePendingModalTarget: () => undefined,
-          resolveFortuneIndexPath: fortuneIndexPath,
-          resolveLoreIndexPath: loreIndexPath,
-        },
-      }),
     ],
   });
 }

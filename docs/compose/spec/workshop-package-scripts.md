@@ -9,6 +9,13 @@
 >
 > Installation lifecycle clarified on 2026-10-20 against DaoYuan `3138d12b7`
 > and local JS-Slash-Runner `4dd4b873f191accb5dd933089ddf36b846458585`.
+>
+> Target package ownership aligned on 2026-10-25 with the
+> [capability-package specification](../../architecture/capability-package-boundaries.md).
+
+Native package-script support and Script Review remain unimplemented. This
+revision defines target boundaries and behavior only; it creates no workspace,
+SDK configuration, runtime implementation or deployment.
 
 ## Purpose and agreed scope
 
@@ -113,9 +120,10 @@ When it is off, distinguish an installed/enabled entry from an actually running
 script in the existing status UI. Installation confirmation remains the current
 Workshop confirmation flow.
 
-Scripts owns character targeting, capture, managed identity, host mutation and
-durable confirmation. Extend the existing installation ledger and apply path;
-do not create a second script installation registry. Reuse a managed physical
+Tavern Runtime owns character targeting, capture, managed identity, host mutation
+and durable confirmation. Scripts App owns its configured delivery entrypoints.
+Script entries use the same installation ledger and apply path; there is no
+second script installation registry. Reuse a managed physical
 script ID for a stable logical entry where the existing identity rules permit
 it. Matching a name or an imported ID alone is not ownership proof. Preserve
 unrelated native scripts and folders; do not turn pre-existing card scripts into
@@ -129,9 +137,8 @@ existing conflict and recovery flow; installation remains character-scoped.
 
 Retain prepare, fresh-source comparison, current-character fencing, bounded
 writes, durable readback and partial-apply handling from the existing owner.
-Script writes join that workflow. Inspect actual native persistence and
-activation behavior before choosing their write point: the Helper collection
-setter returns synchronously while character settings persistence is asynchronous.
+Script writes share those guarantees. The Helper collection setter returns
+synchronously while character settings persistence is asynchronous.
 Returning from that setter alone is not durable installation success.
 
 Confirm the operation's target content and enabled state from durable storage
@@ -140,9 +147,8 @@ replacement use the complete release content, including initial `data` and
 buttons; same-release switch changes use `preserve-current`. Use the existing
 native write, readback and refresh owner within the same apply operation. The
 final enabled state remains the user's reviewed target; the character master
-switch is left under host/user control. Verify the concrete write/refresh order
-with the real host rather than treating the collection setter as the persistence
-boundary.
+switch is left under host/user control. Durable storage and the native activation
+boundary, rather than the collection setter's return, determine write success.
 
 After activation, script variable and button APIs may immediately change the
 installed entry. Capture these as local changes; final capture must not require
@@ -158,19 +164,35 @@ diff must make the replacement of `data` visible. Disabling or removing a script
 does not promise to reverse earlier changes to chats, character variables,
 external services or other resources outside its managed entry.
 
-## Existing implementation owners
+## Target package ownership
 
-| Responsibility | Owner to extend |
+| Owner | Script responsibility |
 | --- | --- |
-| Authored content and import | [Draft entries](../../../apps/workshop/src/modules/content/domain/draft.ts), [entry mutations](../../../apps/workshop/src/modules/authoring/domain/entry-mutations.ts), [Tavern JSON import](../../../apps/workshop/src/modules/authoring/domain/tavern-json-import.ts), existing authoring editor/WebMCP. |
-| Publication and compiled artifact | [Build plan](../../../apps/workshop/src/modules/publication/domain/build-plan.ts), [content compiler](../../../apps/workshop/src/modules/dymod/server/content-compiler.ts), existing validation/review/Registry projections. |
-| Shared signed and host contracts | [`.dymod` contracts](../../../packages/catalog/src/embed/protocol/workshop-dymod/contracts.ts), [Tavern protocol](../../../packages/catalog/src/embed/protocol/workshop-tavern/contracts.ts), their existing verifier/projector/ledger codecs. |
-| Local configuration | [Local snapshot](../../../apps/workshop/src/modules/local-preview/domain/local-snapshot.ts), [Tavern apply plan](../../../apps/workshop/src/modules/local-preview/worker/tavern-apply-plan.ts), existing Worker and preview UI. |
-| Native installation | [Scripts adapter](../../../apps/scripts/src/modules/workshop/tavern/adapters/silly-tavern.ts), [controller](../../../apps/scripts/src/modules/workshop/tavern/controller/controller.ts), existing durable-state owner. |
+| Domain | Authored script/frozen-content models, signed and host contracts, import/content transformations and compilation/archive primitives. |
+| Rules | Deterministic field, syntax/module, publication and installation policies and complete artifact verification. |
+| Editor | Complete authoring: entry forms/import and WebMCP, Draft state, commands/queries/repositories, localized diff/issue presentation, and atomic frozen Submission plus analysis admission/post-commit dispatch. |
+| Validation | Complete deterministic validation run/report lifecycle, runner, repositories and UI; consumes Rules judgments without redefining them. |
+| Previewer | Script inventory, configuration, source comparison and local preview state; no author-code execution. |
+| Tavern Runtime | Native capture, targeting, managed identity, apply/ledger, durable readback and recovery. Native Tavern Helper retains script execution. |
+| Script Review | Complete independent analysis attempt, stage/evidence/report models, tool/model/Workflow execution, report/source repositories, recovery, advisory findings and browser-safe report presentation before human review. |
+| Review | Human decision/access orchestration, review queries and UI, decision/audit repositories and the atomic approval/Publication-start transaction. |
+| Publication | Complete human-approved release lifecycle, frozen plan, execution, repositories and status UI; uses Domain construction and Rules verification without owning AI analysis. |
+| Registry / Assets | Complete Registry acquisition/publication/storage/presentation and upload/asset/quota/cleanup capabilities respectively. |
+| Workshop Governance / Workshop Client | Identity/access/moderation/administration and shared client-data/Auth/embed/shell integration respectively. |
+| Database | One schema, append-only migration lineage and shared transaction/fencing mechanisms for capability repositories. |
+| Apps | Page/route adapters, configured Worker/Workflow/Queue entrypoints, environment/provider binding and deployment. Scripts also owns final artifact/CDN delivery. No business orchestrator or repository remains in App glue. |
 
-Keep app ownership and shared exports under the existing
-[project structure](../../architecture/project-structure.md). No new workspace
-or cross-app source import is needed.
+These owners follow the [capability-package specification](../../architecture/capability-package-boundaries.md).
+Script Review depends on Domain and necessary deterministic Rules entries, never
+Publication; Publication does not depend on Script Review. Editor owns frozen
+Submission/analysis admission, and Review owns the human decision and approved
+Publication-start transaction. Explicit participant operations preserve one Workshop
+Database transaction without cyclic package imports or App orchestration. Each
+capability owns its implementation and tests; the expanded package inventory is
+target-only. Publication is not an analysis attempt, and analysis cannot authorize
+publication.
+
+## Native evidence
 
 Native evidence at the recorded checkout is
 [`Script`/`ScriptFolder`](../../../third-party/JS-Slash-Runner/src/type/scripts.ts),
@@ -185,67 +207,38 @@ In particular, native runtime ordering is by script ID, and script `data` is the
 backing value for script-scoped variable APIs. Native fixtures must model those
 contracts rather than adding convenient behavior absent from the host.
 
-## Contract evolution and rollout
+## Contract compatibility
 
 Follow [schema evolution](../../architecture/schema-evolution.md) and
 [post-launch compatibility](../../decisions/2026-08-30-workshop-post-launch-compatibility.md).
 Adding a kind affects strict entry unions and cannot be inserted into an already
 shipped strict format without examining its readers.
 
-During implementation, version the affected Draft/slice/submission/build,
-`.dymod`/ReleaseDocument/Registry, authoring/read HTTP, snapshot/apply and
-installation-ledger contracts at their existing owners. Audit their actual
-nested schemas and consumers; bump only affected lineages. Record the concrete
-versions and rollout combinations in the schema registry when implemented.
+Affected Draft/slice/submission/build, `.dymod`/ReleaseDocument/Registry,
+authoring/read HTTP, snapshot/apply and installation-ledger contracts retain
+their versioned owners. A new kind cannot change the meaning of a shipped strict
+union in place. Unaffected contract lineages retain their existing versions.
 
 Retain reachable historical readers. Verify original signed/hash-bound bytes
 before normalizing old entries into the new model. Existing packages have no
 script entries; do not rewrite immutable releases or frozen publication jobs.
-Append database migrations only where current persisted constraints require them.
+Production database history remains immutable under the existing append-only
+schema policy.
 
-Ship supporting readers in both Workshop and Scripts before enabling publication
-and installation of new script-bearing releases. Older peers that cannot
-represent the new kind must reject the operation before mutation rather than
-silently omitting scripts. Use existing version/incompatibility handling, with
-no new compatibility framework. Actual deployment and CDN release remain
-separately authorized work.
+Script-bearing publication and installation require compatible Workshop and
+Scripts readers. Unsupported peers fail before mutation rather than silently
+omitting scripts or partially applying an unrepresentable plan. Existing version
+and incompatibility handling remains authoritative; there is no second
+compatibility framework. Deployment and CDN publication remain App-owned.
 
-## Acceptance and delivery
+## Goals and evidence limits
 
-Extend the narrowest existing tests that demonstrate each distinct behavior:
+Script-only and mixed packages share one authored identity, signed-content
+contract and installation owner. Human-approved code and initial values are the
+published content; analysis-derived code never substitutes for them. Native
+storage confirmation precedes activation, and native startup mutations remain
+observable local changes rather than failed installation evidence.
 
-1. Create, import, edit, save and review a single script with code, buttons,
-   initial variables and export settings. Multiple entries work in one package;
-   folder import is rejected clearly. UI and WebMCP use the same operations.
-2. Accept a self-contained script and reject invalid syntax and module-import
-   loaders at submission. Rendering source or metadata never runs the script.
-3. Publish and verify a deterministic signed artifact containing the exact
-   authored script. Tampering is rejected through the existing verifier;
-   supported historical packages and frozen publication replay still work.
-4. Install a script-only package and a mixed package into the current character;
-   verify durable native storage, code execution and a visible button through
-   the actual Helper/host contract. Preserve unrelated scripts and folders.
-5. Exercise author defaults, preview overrides and a disabled character-script
-   master switch. Same-release enable/disable preserves current `data` at the
-   write boundary; enabling may subsequently run the script's own updates.
-6. Change `data` locally, then upgrade and downgrade: code, buttons and `data`
-   match the selected release at durable readback before activation. A script
-   that changes its own `data` or buttons on startup still installs successfully;
-   subsequent capture shows those local changes. Uninstall removes only owned
-   entries; runtime changes are not an automatic restoration trigger.
-7. Extend existing character-change, source-drift, persistence-failure and mixed
-   protocol-version cases for the new kind. Unsupported peers fail before a
-   partial script-bearing installation; native startup/readback behavior is
-   exercised rather than assumed from synchronous mocks.
-8. A native ID rewritten by Helper is reported through existing ownership/source
-   conflict handling. It does not cause automatic adoption or deletion of an
-   unrecognized script.
-
-Implementation crosses Workshop, shared contracts and Scripts. Run focused
-checks first, then the README-required `pnpm check`, `pnpm build:cloudflare` and
-`pnpm validate:module-boundaries`, with relevant production browser/native-host
-acceptance. Local checks do not establish CDN or live-host deployment acceptance.
-
-This documentation change has no implementation or runtime acceptance evidence.
-Update the owning architecture documents and schema registry when the feature
-is implemented; this draft does not describe already available functionality.
+This draft establishes no implementation, runtime verification or deployment
+evidence. Supporting scripts and their independent review capability remain
+pending; package ownership does not change shipped bytes or compatibility.

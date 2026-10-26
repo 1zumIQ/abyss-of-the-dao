@@ -1,13 +1,11 @@
-import {
-  CharacterModalShell,
-  MissingCharacterModalShell,
-} from '@/modules/catalog/modal/character/CharacterModalShell';
-import { getModalCharacterRouteData } from '@/modules/catalog/modal/server';
-import type { ReadyShareLanding } from '@/modules/catalog/sharing/server';
-import { ShareLandingInteractionInitializer } from '@/modules/catalog/sharing/modal-opening';
+import { CharacterModalShell, MissingCharacterModalShell } from '@/features/modal/character/CharacterModalShell';
+import { getModalCharacterRouteData } from '@/features/modal/queries/character-projection';
+import type { ReadyShareLanding } from '@/platform/sharing/landing';
+import { ShareLandingInteractionInitializer } from '@/features/modal/share-landing/ShareLandingInteractionInitializer';
+import { wikiCatalog } from '@/platform/catalog';
 
 export async function ShareLandingModal({ result }: { result: ReadyShareLanding }) {
-  const routeData = await getModalCharacterRouteData(result.version, result.character.name);
+  const routeData = await getModalCharacterRouteData(wikiCatalog, result.version, result.character.name);
   if (!routeData) return null;
 
   const characterSequenceEntries = routeData.kind === 'found'

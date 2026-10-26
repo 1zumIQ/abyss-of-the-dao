@@ -2,19 +2,17 @@ import type { ReactNode } from 'react';
 
 import {
   PreviewPanel,
-} from '@/modules/local-preview/ui/panel/PreviewPanel';
+} from '@daoyuan/previewer/workshop/panel/PreviewPanel';
 import {
   RegistryActionsProvider,
-} from '@/modules/local-preview/ui/session/RegistryActionsProvider';
-import {
-  WorkshopPreviewProvider,
-} from '@/modules/local-preview/ui/session/WorkshopPreviewProvider';
+} from './_components/RegistryActionsProvider';
+import { WorkshopPreviewProvider } from './_components/WorkshopPreviewProvider';
 import {
   WorkshopConsumerRegistryProvider,
-} from '@/modules/registry/ui/client/session/WorkshopConsumerRegistryProvider';
+} from '@daoyuan/registry/ui/client/session/WorkshopConsumerRegistryProvider';
 
-import '@/modules/registry/ui/registry.css';
-import '@/modules/registry/ui/workshop-modal.css';
+import '@daoyuan/registry/ui/registry.css';
+import '@daoyuan/registry/ui/workshop-modal.css';
 
 export default function WorkshopConsumerLayout({ children }: Readonly<{
   children: ReactNode;

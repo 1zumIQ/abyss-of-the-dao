@@ -14,16 +14,13 @@ import { useErrorReportingSettingsSection } from '@daoyuan/ui/error-reporting-se
 import { Image as ImageIcon } from 'lucide-react';
 import { useEffect } from 'react';
 
-import type { AuthSettingsDialogRenderProps } from '@/modules/auth/client/AuthProvider';
-import { ApplauseCoreBoundary } from '@/modules/catalog/applause/client/ApplauseCoreBoundary';
+import type { AuthSettingsDialogRenderProps } from '@daoyuan/auth/wiki/client';
+import { ApplauseCoreBoundary } from '@daoyuan/applause/client/core-boundary';
 import {
   useApplauseQuota,
   useApplauseStore,
-} from '@/modules/catalog/applause/client/ApplauseProvider';
-import {
-  ImageSettingsSection,
-  useImageSettingsSectionMetadata,
-} from '@/modules/catalog/preferences/ui/ImageSettingsSection';
+} from '@daoyuan/applause/client/provider';
+import { ImageSettingsSection, useImageSettingsSectionMetadata } from '@/features/preferences/ImageSettingsSection';
 import { isWikiBrowserReportingAvailable } from '@/platform/observability/browser-reporting';
 
 function ApplauseSettingsQuota({ enabled }: { enabled: boolean }) {

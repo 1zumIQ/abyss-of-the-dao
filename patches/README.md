@@ -11,27 +11,25 @@ MutationObserver measurements keep upstream behavior.
 Remove after an upstream release provides equivalent behavior and the mobile
 WebKit directory regression passes.
 
-## Vinext 1.1.0
+## Vinext 1.3.0
 
 The [design and regression tracking document](../docs/development/vinext-patch-regression-tracking.md)
 records each capability's original problem, Git provenance, retained boundaries,
 cross-capability interactions, regression owners, and dated verification limits.
 
-`vinext@1.1.0` retains fourteen repository-owned capabilities:
+`vinext@1.3.0` retains twelve repository-owned capabilities:
 
 - Exit only active request scopes: HMR leaves inactive module-local AsyncLocalStorage instances in
   vinext’s global registry; nesting exits for every historical instance overflows the call stack.
   The regression registers 20,000 inactive stores and verifies async isolation and caller restoration.
 - Resolve interception ownership from committed App Elements layout IDs.
 - Resolve prefetch interception through the browser runtime; return no context until available.
+  A prefetch whose captured source pathname is no longer current sends no context.
 - Reuse prepared prefetch payloads whose mounted slots match the committed state.
 - Key visited and seeded prefetch responses by their original request interception context;
   middleware-rewritten payload paths must not replace the identity used for lookup.
 - Read the browser's committed query after hydration; retain the server query only for the
   hydration snapshot and server-rendered page props, including rewritten queries.
-- Send only navigation-owned route graph fields to the browser.
-- Preserve the application's `no-transform` directive when replacing storage policy, keeping
-  Registry pointer and search byte/ETag contracts without changing CDN admission.
 - Honor explicit provider cache policy for public Route Handlers that read their keyed URL/query.
   Retain their already-authored policy and tags after complete-body admission; page static proof,
   credentials, forced vetoes, Vary, Set-Cookie and stream-error checks stay authoritative.
@@ -65,35 +63,58 @@ Wiki and Workshop set `htmlLimitedBots: /.*/`, so metadata always renders in `<h
 streams body metadata as parser-inserted markup that React does not own, which leaves the
 previous page's title and description behind after client navigation.
 
-Vinext optimistic loading-shell navigation also consumes route `paramNames` and layout
-`id`, `patternParts`, and `rootBoundaryId`; those belong in the browser projection. Its regression
-tests execute the generated bootstrap and pass the projected graph to the installed navigation
-consumers, in addition to checking that server-only graph data stays out.
+Vinext 1.3.0 owns the browser route-manifest projection and Route Handler `no-transform`
+preservation that the 1.1.0 patch carried locally ([#190](https://github.com/1zumIQ/abyss-of-the-dao/issues/190)).
+Optimistic loading-shell navigation still consumes route `paramNames` and layout `id`,
+`patternParts`, and `rootBoundaryId`. Its regression tests execute the generated manifest module,
+decode it as the browser does and pass it to the installed navigation consumers, in addition to
+checking that server-only graph data stays out. Admission tests keep the Registry pointer and
+search Route Handler byte, ETag and `no-transform` contracts against the upstream policy path.
+Vinext 1.3.0 also forwards incomplete non-hint Flight rows instead of buffering them until their
+newline ([#191](https://github.com/1zumIQ/abyss-of-the-dao/issues/191)); a regression exercises the
+installed normalizer.
 
 Remove each capability only after an upstream release provides equivalent behavior and its
 regression passes. The local capability manifest is installation metadata checked against the
 lockfile-selected package, not a public or durable application format.
 
-Vinext 1.1.0's request/response stages replace the old public middleware pass-through
+Vinext's request/response stages replace the old public middleware pass-through
 patch. The request entry runs routing and access control on every request; the official
 Response Store adapter owns shared response admission, persistent data caching, streaming
 fill, and revalidation. Do not restore the old middleware helper, static RSC header patch,
 or parallel-route implementation.
 
-`@vinext/cloudflare@1.1.0` needs corrections at its existing store boundaries:
+`@vinext/cloudflare@1.2.0` needs corrections at its existing store boundaries:
 propagate a rejected edge invalidation (`edgePurgeAccepted: false`) to the existing caller
 retry boundary. Both purge and SWR invalidation return an explicit acceptance result.
-`backingStoreUpdated: false` alone is a valid empty match set, not an error. The old direct
+`backingStoreUpdated: false` alone is a valid empty match set, not an error. Vinext 1.3.0 logs,
+rather than rethrows, a failed CDN-adapter purge after the data cache is invalidated; the Response
+Store's CDN adapter has no separate purge. Workshop awaits the data handler's invalidation
+directly, so its rejection still reaches the existing retry boundary. The old direct
 Workers Cache purge patch is removed because that adapter no longer owns these caches.
-Conditional and Range requests bypass the store before lookup, preserving origin validators and
-partial-response semantics. Standalone 206/304 responses cannot populate a full-representation key.
-These headers are absent from the upstream store key, so both the hit and fill paths need this
-boundary. Regressions use the installed adapters and substitute only storage/render stages.
+Conditional and Range headers are absent from the store key, so the adapter decides who answers
+them ([#179](https://github.com/1zumIQ/abyss-of-the-dao/issues/179)). Pages, including App RSC
+payloads, use the stored or rendered page as the selected representation (RFC 9110 section 13.2.2):
+an unsatisfied `If-Match` (strong comparison) or `If-Unmodified-Since` answers 412; upstream's
+page validation then answers a matching `If-None-Match`, including `*`, with 304 for GET and HEAD
+without replacing the entry. Invalid or inapplicable conditions, `If-Range` without `Range`, and
+`Range` (which a page ignores) receive the complete page. For Route Handlers and metadata routes,
+the adapter records whether admission supplied an ETag before the store generates one
+([#216](https://github.com/1zumIQ/abyss-of-the-dao/issues/216)). Fresh successful representations
+with generated ETags answer `If-None-Match` with 304 on a match or the complete response otherwise.
+This also reuses a newly regenerated response when the browser carries an expired revision's tag.
+Application-owned validators, other handler preconditions and GET `Range` still reach the handler.
+The ownership header stays internal; older unmarked entries keep handler validation. Stale and
+edge `UPDATING` responses cannot validate a handler request from the store.
+`Range` on HEAD and `If-Range` without `Range` are ignored for them too. Upstream excludes a
+standalone 304 from full-response admission; the patch also excludes 206. Regressions use the
+installed adapters and substitute only storage/render stages; the Workshop Cloudflare preview
+checks the same rows against the real Response Store's validator.
 
 The capability manifest is current-only installation metadata: pnpm atomically installs
 its package bytes, patch, and manifest from the lockfile. It is not shipped as application
 storage or consumed from historical browser/Worker versions; mismatches require reinstalling.
-Schema 14 identifies this release's fourteen capabilities. Old framework/browser wire readers
+Schema 15 identifies this release's twelve capabilities. Old framework/browser wire readers
 and application schema readers are unchanged.
 
 See the [Wiki cache plane](../docs/architecture/wiki-cloudflare-runtime.md#6-cache-plane)
@@ -109,3 +130,20 @@ loops during sustained viewport panning.
 
 Remove both xyflow patches together after an official `@xyflow/react` release includes equivalent
 static-node measurement opt-out support. Do not retain a compatibility alias or dual path.
+
+## zod size bounds before elements
+
+`zod@4.4.3` backports [colinhacks/zod#6652](https://github.com/colinhacks/zod/pull/6652)
+(commit `a0ebf970`) for `GHSA-mrhx-c7xc-m3w5`: an array, set or map that exceeds a leading
+`.max()`, `.length()` or `.size()` bound is rejected with that bound's issue before any element
+is parsed, instead of collecting one issue per failing element. The upstream compiled-parser
+change has no counterpart in 4.4.3. As upstream, that issue aborts its schema, so a plain `z.union`
+reports the rejection as `invalid_union` containing the bound's `too_big`; objects, optionals and
+discriminated unions still report `too_big` directly. The catalog pins zod exactly and an override routes the
+vulnerable transitive 4.1.11 to this version; other copies already use a fixed upstream release.
+
+Upstream ships the fix only in 4.6.6 and later, which also measure string `min`/`max`/`length` in
+code points instead of UTF-16 units. Remove this patch, its override and the audit exception
+together when the repository adopts a patched zod release with an audited UTF-16 to code-point
+migration and the development `vercel` CLI no longer resolves the unpatched zod 3.22.4, which the
+same advisory-wide exception also hides.
