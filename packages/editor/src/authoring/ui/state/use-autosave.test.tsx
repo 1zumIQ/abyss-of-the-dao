@@ -41,15 +41,17 @@ function DirtyOriginProbe({
   dirtyOrigin: 'human' | 'agent';
   flush: () => Promise<void>;
 }>) {
+  const snapshot = {
+    value: 'changed',
+    generation: 1,
+    savedGeneration: 0,
+    state: 'dirty' as const,
+    message: null,
+    dirtyOrigin,
+  };
   const controller: DraftSectionController<string> = {
-    snapshot: {
-      value: 'changed',
-      generation: 1,
-      savedGeneration: 0,
-      state: 'dirty',
-      message: null,
-      dirtyOrigin,
-    },
+    snapshot,
+    readSnapshot: () => snapshot,
     update: () => undefined,
     flush,
     structural: async () => undefined,
