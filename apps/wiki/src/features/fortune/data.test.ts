@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { getFortuneDescriptionsResource, getFortuneSummaryData } from './fortune-data';
+import { getFortuneDescriptionsResource, getFortuneSummaryData } from './data';
 
 describe('fortune query', () => {
   afterEach(() => {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { modalAssetsManifestSchema } from '@/shared/catalog/projection-contracts';
+import { modalAssetsManifestSchema } from '@/features/modal/assets/contracts';
 import { modalAssetsManifest } from './generated/manifest';
 import {
   getAllModalCharacterAssetRouteParams,

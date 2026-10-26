@@ -14,7 +14,7 @@ import {
 import type { ApplauseFeaturedTop } from '@daoyuan/applause/protocol';
 import { resolveGalleryFeaturedTop, unavailableFeaturedTop } from '@daoyuan/applause/server/featured-top';
 import type { GalleryCharacter, GalleryData } from '@/features/gallery/gallery';
-import { toWikiPortraitSource } from '@/shared/catalog/portrait';
+import { toWikiPortraitSource } from '@/shared/character/portrait';
 import { wikiCatalog } from '@/platform/catalog';
 import { applauseCatalogRuntime } from '@/platform/applause/catalog-runtime';
 import { getApplauseRuntimeServices } from '@/platform/applause/runtime';

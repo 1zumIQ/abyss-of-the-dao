@@ -25,7 +25,7 @@ import {
 import { buildLoreTermLinks, type LoreTermLinkSource } from '@daoyuan/content/terms/domain';
 import { CharacterGenderSymbol } from '@/shared/character/CharacterGenderSymbol';
 import { InfoGrid } from '@/shared/character/InfoGrid';
-import { PortraitVariantToggle } from '@/shared/character/PortraitVariantToggle';
+import { PortraitVariantToggle } from './PortraitVariantToggle';
 import { TextAvatar } from '@/shared/character/TextAvatar';
 import { MarkdownSection } from '@/shared/terms/MarkdownSection';
 import { ShareButton } from '@daoyuan/sharing/ui';

@@ -1,6 +1,6 @@
 import { act, renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fortuneDescriptionsPath } from '@/shared/catalog/projection-contracts';
+import { fortuneDescriptionsPath } from '@/features/fortune/routes';
 import { useFortuneDescriptions } from "./use-fortune-descriptions";
 
 const useWikiCatalogDataMock = vi.hoisted(() => vi.fn());

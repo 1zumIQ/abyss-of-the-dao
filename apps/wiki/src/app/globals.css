@@ -34,6 +34,7 @@
 @import "../features/gallery/components/loading-variants.css";
 @import "../features/modal/loading/modal-loading-skeleton.css";
 @import "../features/modal/modal.css";
+@import "./[locale]/[version]/characters/[name]/_components/portrait-variant-toggle.css";
 @import "../shared/search/search-highlight.css";
 @import "@daoyuan/sharing/ui/styles.css";
 @import "../shared/character/detail-content.css";

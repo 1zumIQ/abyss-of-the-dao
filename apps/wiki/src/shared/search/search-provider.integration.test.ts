@@ -12,7 +12,7 @@ import {
   vi,
 } from 'vitest';
 
-import { getCatalogSearchResourceResponse } from '@/shared/catalog/search-http';
+import { getCatalogSearchResourceResponse } from '@/shared/search/search-http';
 import {
   getWikiCatalogSearchProvider,
   resetWikiCatalogSearchProvider,

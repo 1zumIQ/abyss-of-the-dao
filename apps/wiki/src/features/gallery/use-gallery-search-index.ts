@@ -5,7 +5,7 @@ import { useMemo } from 'react';
 import {
   useCatalogSearch,
   type CatalogSearchState,
-} from '@/shared/catalog/use-catalog-search';
+} from '@/shared/search/use-catalog-search';
 
 export type GallerySearchIndexState = CatalogSearchState;
 

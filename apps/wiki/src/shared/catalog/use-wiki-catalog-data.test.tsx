@@ -2,10 +2,8 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import {
-  fortuneDescriptionsCodec,
-  WIKI_CATALOG_PROJECTION_REVISION_HEADER,
-} from '@/shared/catalog/projection-contracts';
+import { fortuneDescriptionsCodec } from '@/features/fortune/contracts';
+import { WIKI_CATALOG_PROJECTION_REVISION_HEADER } from '@/shared/catalog/projection-contracts';
 import { WikiCatalogDataProvider } from './provider';
 import { useWikiCatalogData } from './use-wiki-catalog-data';
 

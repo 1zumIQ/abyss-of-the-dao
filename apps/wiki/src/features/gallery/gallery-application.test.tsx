@@ -27,7 +27,7 @@ const MODAL_NAVIGATION_OPTIONS = { scroll: false };
 const GALLERY_GENERATED_AT = '2026-07-27T00:00:00.000Z';
 
 // Keep the gallery adapter and useCatalogSearch real; control only provider outcomes.
-vi.mock('@/shared/catalog/search-provider', () => ({
+vi.mock('@/shared/search/search-provider', () => ({
   getWikiCatalogSearchProvider: searchMocks.get,
   resetWikiCatalogSearchProvider: searchMocks.reset,
 }));

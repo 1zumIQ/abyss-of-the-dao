@@ -8,9 +8,9 @@ import { FortuneCountBadge } from '@/app/[locale]/[version]/fortunes/_components
 import { FortuneDirectory } from '@/app/[locale]/[version]/fortunes/_components/FortuneDirectory';
 import { FortuneGallery } from '@/app/[locale]/[version]/fortunes/_components/FortuneGallery';
 import { FortunePageProvider } from '@/app/[locale]/[version]/fortunes/_components/FortunePageProvider';
-import { getFortuneSummaryData } from '@/shared/catalog/fortune-data';
+import { getFortuneSummaryData } from '@/features/fortune/data';
 import { PUBLISHED_VERSION_KEYS, normalizeVersionKey, VERSION_LABELS } from '@daoyuan/content/versioning';
-import { fortuneIndexPath } from '@/shared/catalog/fortune-routes';
+import { fortuneIndexPath } from '@/features/fortune/routes';
 import { formatWikiTitle } from '@/platform/publishing/metadata';
 
 type FortunePageParams = {

@@ -88,8 +88,8 @@ const FIXTURE_FILES: Record<string, string> = {
     'embed grant legacy scalar + v1',
   'packages/auth/src/wiki/external-embed/redis/attempt-repository.ts':
     'external embed attempt state v2 (created/completed variants)',
-  'apps/wiki/src/shared/catalog/projection-contracts.ts':
-    'fortune v1 + modal links v2',
+  'apps/wiki/src/features/fortune/contracts.ts':
+    'fortune descriptions v1',
   'apps/wiki/src/features/modal/navigation/modal-history.ts':
     'legacy scalar, session v1/v2 and scalar storage legacy/v1',
   'apps/wiki/src/features/modal/navigation/route-path.ts':

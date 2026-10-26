@@ -146,8 +146,8 @@ describe('Wiki browser error reporting', () => {
     const {
       requestWikiCatalogAssetData, WikiCatalogDataError,
     } = await import('@/shared/catalog/http');
-    const { useWikiCatalogAssetFailureDiagnostic } = await import('@/shared/catalog/use-wiki-catalog-asset-diagnostic');
-    const { modalCharacterAssetCodec } = await import('@/shared/catalog/projection-contracts');
+    const { useWikiCatalogAssetFailureDiagnostic } = await import('@/features/modal/character/asset-failure-diagnostic');
+    const { modalCharacterAssetCodec } = await import('@/features/modal/assets/contracts');
     const cause = new TypeError('Asset transfer interrupted');
     vi.stubGlobal('fetch', vi.fn(async () => { throw cause; }));
     const output = vi.spyOn(console, 'error').mockImplementation(() => undefined);

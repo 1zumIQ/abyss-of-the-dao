@@ -24,7 +24,7 @@ import {
   type ModalCharacterAssetData,
   type ModalLinksAssetData,
   type WikiCatalogAssetReference,
-} from '@/shared/catalog/projection-contracts';
+} from '@/features/modal/assets/contracts';
 import {
   createWikiCatalogProjectionResource,
   type WikiCatalogProjectionResource,

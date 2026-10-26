@@ -4,7 +4,7 @@ import { FORTUNE_CATEGORIES } from '@daoyuan/content/fortune/domain';
 import { WikiCatalogDataProvider } from '@/shared/catalog/provider';
 import { FortunePageProvider } from '@/app/[locale]/[version]/fortunes/_components/FortunePageProvider';
 import { VirtualizedFortuneGrid } from '@/app/[locale]/[version]/fortunes/_components/VirtualizedFortuneGrid';
-import type { FortuneSummaryData } from "@/shared/catalog/fortune";
+import type { FortuneSummaryData } from "@/features/fortune/contracts";
 import '@daoyuan/ui/tokens.css';
 import "@/app/[locale]/[version]/fortunes/_components/fortune.css";
 

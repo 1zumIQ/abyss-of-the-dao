@@ -24,7 +24,7 @@ import { SearchHighlightedText } from '@/shared/search/SearchHighlight';
 import { useFortunePage } from "./FortunePageProvider";
 import { FortuneDirectoryList } from "./FortuneDirectory";
 import { VirtualizedFortuneGrid } from "./VirtualizedFortuneGrid";
-import { getCatalogSearchProgress } from '@/shared/catalog/use-catalog-search';
+import { getCatalogSearchProgress } from '@/shared/search/use-catalog-search';
 import { rankCatalogSearchItems } from '@daoyuan/search/ranking';
 
 export function FortuneGallery() {

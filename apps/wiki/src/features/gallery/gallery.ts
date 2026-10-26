@@ -4,7 +4,7 @@ import type {
 } from '@daoyuan/content/character/domain';
 import type { ApplauseFeaturedTop } from '@daoyuan/applause/protocol';
 import type { VersionKey } from '@daoyuan/content/versioning';
-import type { WikiPortraitSource } from '@/shared/catalog/portrait';
+import type { WikiPortraitSource } from '@/shared/character/portrait';
 import { resolvePreferredPortraitVariant, type PortraitPreferences } from '@/features/preferences/preferences';
 
 export type GalleryCharacter = Pick<

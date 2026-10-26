@@ -20,7 +20,7 @@ import {
 } from '@daoyuan/ui/mobile-shell';
 import type { LoreCategoryGroup } from '@daoyuan/content/lore/domain';
 import { WikiCatalogDataProvider } from '@/shared/catalog/provider';
-import type { CatalogSearchState } from '@/shared/catalog/use-catalog-search';
+import type { CatalogSearchState } from '@/shared/search/use-catalog-search';
 import { LoreCatalogShell } from "./LoreCatalogShell";
 
 const GENERATED_AT = '2026-07-27T00:00:00.000Z';
