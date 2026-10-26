@@ -27,7 +27,7 @@ function cacheResponse(
       'CF-Ray': ray,
       'Content-Type': overrides.contentType ?? 'text/html; charset=utf-8',
       'X-Daoyuan-Zone': overrides.zone ?? 'workshop',
-      ...(overrides.responseStoreStatus ? { 'X-Vinext-Cache': overrides.responseStoreStatus } : {}),
+      'X-Vinext-Cache': overrides.responseStoreStatus ?? cacheStatus,
     },
   });
 }
@@ -145,6 +145,23 @@ describe('Workshop consumer revalidation smoke', () => {
       .toEqual(['HIT', 'MISS', 'HIT']);
     expect([result.rsc.baseline.cacheStatus, result.rsc.invalidation.cacheStatus, result.rsc.refill.cacheStatus])
       .toEqual(['HIT', 'EXPIRED', 'HIT']);
+  });
+
+  it('rejects outer CDN cache evidence without Response Store status before publishing', async () => {
+    const htmlResponse = cacheResponse('HIT', 'a1-SJC');
+    htmlResponse.headers.delete('X-Vinext-Cache');
+    const publish = vi.fn(async () => undefined);
+
+    await expect(runWorkshopConsumerRevalidationSmoke({
+      publicSiteOrigin: PUBLIC_ORIGIN,
+      publish,
+      fetchImplementation: representationFetch({
+        html: [htmlResponse],
+        rsc: [rscResponse('HIT', 'b1-SJC')],
+      }),
+      wait: async () => undefined,
+    })).rejects.toThrow('X-Vinext-Cache is missing or unsupported');
+    expect(publish).not.toHaveBeenCalled();
   });
 
   it('establishes a common baseline colo and ignores later cold responses from another colo', async () => {

@@ -218,6 +218,9 @@ describe('Workshop Registry metadata Queue consumer', () => {
     );
 
     expect(fixture.cachedPages.has('/workshop')).toBe(false);
+    expect(fixture.values.refreshConsumerPages).toHaveBeenCalledExactlyOnceWith(
+      undefined,
+    );
     expect(message.ack).toHaveBeenCalledOnce();
   });
 
@@ -269,7 +272,36 @@ describe('Workshop Registry metadata Queue consumer', () => {
     expect(message.retry).not.toHaveBeenCalled();
   });
 
-  it('uses a full refresh when redelivery cannot recover an earlier drained request', async () => {
+  it('uses the named scope when a first-delivery request wake-up finds the FIFO empty', async () => {
+    const message = queueMessage(registryMetadataQueueMessageCodec.encode({
+      kind: 'request_committed',
+      requestId,
+    }));
+    const fixture = dependencies();
+
+    await routeWorkshopRegistryMetadataQueueBatch(
+      batch(message), { DAOYUAN_ENVIRONMENT: 'preview' }, fixture.values,
+    );
+
+    expect(fixture.values.refreshConsumerPages).toHaveBeenCalledExactlyOnceWith({
+      kind: 'requests', requestIds: [requestId],
+    });
+    expect(message.ack).toHaveBeenCalledOnce();
+    expect(message.retry).not.toHaveBeenCalled();
+  });
+
+  it.each<RegistryMetadataQueueDrainResult>([
+    {
+      status: 'succeeded',
+      requestId,
+      kind: 'publisher_profile_changed',
+      generation: '3',
+      changed: true,
+      recovery: 'committed',
+      hasMore: false,
+    },
+    { status: 'empty' },
+  ])('uses a full refresh when redelivery finds $status after an earlier drained request', async (redeliveryDrain) => {
     const body = registryMetadataQueueMessageCodec.encode({
       kind: 'request_committed',
       requestId,
@@ -298,15 +330,7 @@ describe('Workshop Registry metadata Queue consumer', () => {
         recovery: 'committed',
         hasMore: true,
       })
-      .mockResolvedValueOnce({
-        status: 'succeeded',
-        requestId,
-        kind: 'publisher_profile_changed',
-        generation: '3',
-        changed: true,
-        recovery: 'committed',
-        hasMore: false,
-      });
+      .mockResolvedValueOnce(redeliveryDrain);
     fixture.values.refreshConsumerPages
       .mockRejectedValueOnce(maintenanceFailure)
       .mockResolvedValueOnce(undefined);
@@ -412,7 +436,7 @@ describe('Workshop Registry metadata Queue consumer', () => {
     },
   );
 
-  it('combines the initial maintenance drain and its content action in one refresh target', async () => {
+  it('scopes scheduled maintenance to content drains without treating descriptor renewal as content', async () => {
     const message = queueMessage(registryMetadataQueueMessageCodec.encode({ kind: 'scheduled_reconciliation' }));
     const fixture = dependencies();
     fixture.maintenance.runScheduledMaintenance.mockResolvedValue({
@@ -422,7 +446,7 @@ describe('Workshop Registry metadata Queue consumer', () => {
         requestIds: [requestId, nextRequestId, thirdRequestId, fourthRequestId],
       },
       action: {
-        kind: 'card_manifests_changed', requestId: actionRequestId,
+        kind: 'snapshot_renewal', requestId: actionRequestId,
         generation: '5', recovery: 'committed',
       },
     });
@@ -433,7 +457,7 @@ describe('Workshop Registry metadata Queue consumer', () => {
 
     expect(fixture.values.refreshConsumerPages).toHaveBeenCalledExactlyOnceWith({
       kind: 'requests',
-      requestIds: [requestId, nextRequestId, thirdRequestId, fourthRequestId, actionRequestId],
+      requestIds: [requestId, nextRequestId, thirdRequestId, fourthRequestId],
     });
     expect(message.ack).toHaveBeenCalledOnce();
   });
