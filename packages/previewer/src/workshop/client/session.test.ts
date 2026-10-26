@@ -11,7 +11,7 @@ import {
 } from '@daoyuan/previewer/domain';
 import { RegistrySnapshotFreshnessError } from '@daoyuan/domain/registry/snapshot';
 import type { WorkshopTavernApplyPlanFailureEvidenceV1 } from '@daoyuan/previewer/domain/tavern-apply-rejection';
-import { WorkshopRegistrySnapshotUnavailableError } from '@daoyuan/registry/client';
+import { WorkshopRegistrySnapshotUnavailableError } from '@daoyuan/domain/registry/consumer-failure';
 import {
   createEmptyLocalPreviewProjectionV1,
   createLocalPreviewProjectionV1,
@@ -48,9 +48,6 @@ import {
   WorkshopPreviewImportError,
   WorkshopTavernApplyPlanError,
 } from './errors';
-import {
-  createWorkshopPreviewRegistryResourceBytesPort,
-} from './release-document-fetch';
 import {
   RELEASE_DOCUMENT_DEADLINE_MS,
   WorkshopPreviewReleaseDocumentReadError,
@@ -1485,7 +1482,7 @@ describe('Workshop preview client session', () => {
     expect(session.getSnapshot().analysis.reason).toBe('check-incomplete');
   });
 
-  it('times out a hostile closure body without awaiting stream cancellation', async () => {
+  it('propagates the closure deadline through its resource reader', async () => {
     const fake = createFakeWorker();
     const fixture = createSessionOptions(fake);
     const deadlines: Array<() => void> = [];
@@ -1494,22 +1491,20 @@ describe('Workshop preview client session', () => {
       return 1 as unknown as ReturnType<typeof setTimeout>;
     });
     const cancelTimeout = vi.fn();
-    const cancelBody = vi.fn(() => new Promise<void>(() => undefined));
-    const response = new Response(new ReadableStream<Uint8Array>({
-      pull() {
-        return new Promise<void>(() => undefined);
-      },
-      cancel: cancelBody,
-    }), {
-      status: 200,
-      headers: { 'Content-Type': 'application/json' },
-    });
+    const cancelled = vi.fn();
     const session = new WorkshopPreviewSession({
       ...fixture.options,
       lifecycleTarget: null,
-      registryResources: createWorkshopPreviewRegistryResourceBytesPort({
-        fetch: async () => response,
-      }),
+      registryResources: {
+        fetchReleaseDocuments: (_resources, { signal }) => {
+          return new Promise((_resolve, reject) => {
+            signal.addEventListener('abort', () => {
+              cancelled();
+              reject(signal.reason);
+            }, { once: true });
+          });
+        },
+      },
       scheduleTimeout,
       cancelTimeout,
     });
@@ -1547,7 +1542,7 @@ describe('Workshop preview client session', () => {
         code: 'RELEASE_DOCUMENT_CLOSURE_INVALID',
       }),
     });
-    expect(cancelBody).toHaveBeenCalled();
+    expect(cancelled).toHaveBeenCalled();
     expect(cancelTimeout).toHaveBeenCalled();
     expect(session.getSnapshot().analysis.reason).toBe('check-incomplete');
   });

@@ -21,6 +21,8 @@
     "./tooling/workshop/safe-migration-runner": "./tooling/workshop/safe-migration-runner.ts",
     "./workshop/cleanup-outbox": "./src/workshop/cleanup-outbox/outbox.ts",
     "./workshop/cleanup-outbox/messages": "./src/workshop/cleanup-outbox/messages.ts",
+    "./workshop/cleanup-outbox/publisher": "./src/workshop/cleanup-outbox/publisher.ts",
+    "./workshop/cleanup-outbox/reconciliation": "./src/workshop/cleanup-outbox/reconciliation.ts",
     "./workshop/contract": "./src/workshop/contract/index.ts",
     "./workshop/schema": "./src/workshop/schema/index.ts",
     "./workshop/server": "./src/workshop/server/index.ts"
@@ -38,14 +40,15 @@
   "dependencies": {
     "@daoyuan/monitoring": "workspace:*",
     "@daoyuan/schema": "workspace:*",
+    "@daoyuan/workshop-observability": "workspace:*",
     "drizzle-orm": "catalog:",
+    "p-map": "catalog:",
     "server-only": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {
     "@daoyuan/auth": "workspace:*",
     "@daoyuan/config": "workspace:*",
-    "@daoyuan/workshop-observability": "workspace:*",
     "@electric-sql/pglite": "catalog:",
     "@types/node": "catalog:",
     "@types/pg": "catalog:",

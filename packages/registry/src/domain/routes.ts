@@ -44,12 +44,6 @@ function registryExactReleaseApiPath(
   return `${registryReleaseHistoryApiPath(rawPackageId)}/${encodeSegment(version(rawVersion))}`;
 }
 
-export function registryArtifactDownloadApiPath(
-  rawPackageId: string,
-  rawVersion: string,
-): string {
-  return `${registryExactReleaseApiPath(rawPackageId, rawVersion)}/artifact`;
-}
 
 function registryReleaseReadmeApiPath(
   rawPackageId: string,
@@ -73,54 +67,6 @@ export function workshopPublisherPagePath(rawPublisherId: string): string {
   return `${WORKSHOP_REGISTRY_PAGE_ROOT}/publishers/${encodeSegment(publisherId(rawPublisherId))}`;
 }
 
-export const registryArtifactDownloadPathSchemaV1 = z.string()
-  .min(1)
-  .max(2_048)
-  .superRefine((value, context) => {
-    let parsed: URL;
-    try {
-      parsed = new URL(value, 'https://workshop.invalid');
-    } catch {
-      context.addIssue({ code: 'custom', message: 'Invalid Workshop artifact URL' });
-      return;
-    }
-
-    const segments = parsed.pathname.split('/');
-    if (
-      parsed.origin !== 'https://workshop.invalid'
-      || parsed.search !== ''
-      || parsed.hash !== ''
-      || segments.length !== 9
-      || segments[1] !== 'workshop'
-      || segments[2] !== 'api'
-      || segments[3] !== 'registry'
-      || segments[4] !== 'packages'
-      || segments[6] !== 'releases'
-      || segments[8] !== 'artifact'
-    ) {
-      context.addIssue({
-        code: 'custom',
-        message: 'Expected the canonical Workshop artifact API route',
-      });
-      return;
-    }
-
-    try {
-      const decodedPackageId = decodeURIComponent(segments[5]);
-      const decodedVersion = decodeURIComponent(segments[7]);
-      if (registryArtifactDownloadApiPath(decodedPackageId, decodedVersion) !== value) {
-        context.addIssue({
-          code: 'custom',
-          message: 'Workshop artifact API route must use canonical segment encoding',
-        });
-      }
-    } catch {
-      context.addIssue({
-        code: 'custom',
-        message: 'Workshop artifact API route contains an invalid encoded segment',
-      });
-    }
-  });
 
 export const registryReleaseReadmeRawPathSchemaV1 = z.string()
   .min(1)

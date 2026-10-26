@@ -45,7 +45,7 @@ import {
 import {
   asWorkshopRegistrySnapshotUnavailableError,
   WorkshopRegistrySnapshotUnavailableError,
-} from './snapshot-failure';
+} from '@daoyuan/domain/registry/consumer-failure';
 
 const WORKSHOP_REGISTRY_CURRENT_PATHNAME =
   '/workshop-static/registry/v1/current.json';

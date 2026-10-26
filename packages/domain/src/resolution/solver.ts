@@ -638,21 +638,24 @@ function search(context: SolverContext, state: SearchState): SearchResult {
         state.selectedComponents.has(id)
       )));
     if (unresolvedPreference) {
-      const preferred = context.componentsById.get(unresolvedPreference.preferredComponentId);
-      if (!preferred) {
-        return failure([{
-          ...issueBase(
-            state,
-            `Replaceable CardComponent ${unresolvedPreference.preferredComponentId} is unavailable`,
-          ),
-          code: 'REPLACEABLE_COMPONENT_GROUP_INVALID',
-          componentIds: unresolvedPreference.candidateComponentIds,
-        }]);
+      const candidates = [
+        unresolvedPreference.preferredComponentId,
+        ...unresolvedPreference.candidateComponentIds
+          .filter((id) => id !== unresolvedPreference.preferredComponentId)
+          .sort(compareBinary),
+      ];
+      const failures: ResolverIssueV1[] = [];
+      for (const id of candidates) {
+        // Initial admission verifies that every candidate exists and the group
+        // is mutually exclusive. Failed candidates must not pollute the next branch.
+        const component = context.componentsById.get(id)!;
+        const nextState = cloneState(state);
+        const issues = selectComponent(context, nextState, component, []);
+        const branch = issues.length > 0 ? failure(issues) : search(context, nextState);
+        if (branch.success) return branch;
+        failures.push(...branch.issues);
       }
-      const preferenceIssues = selectComponent(context, state, preferred, []);
-      return preferenceIssues.length > 0
-        ? failure(preferenceIssues)
-        : search(context, state);
+      return failure(stableIssues(failures));
     }
     return validateCompleteGraph(context, state);
   }

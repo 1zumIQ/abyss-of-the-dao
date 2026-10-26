@@ -1,31 +1,14 @@
 'use client';
 
-import { useMemo, type ReactNode } from 'react';
+import { useMemo } from 'react';
 
 import { availablePackageUpdateVersion } from '@daoyuan/previewer/view-model/package-update';
-import type {
-  ConsumerRegistryActions,
-} from '@daoyuan/registry/action-slots';
-import {
-  ConsumerRegistryActionsContext,
-} from '@daoyuan/registry/ui/client/ConsumerRegistryActionsContext';
-
 import { useWorkshopPreview } from './WorkshopPreviewSession';
-import {
-  DirectoryPackageIntentAction,
-  DirectoryPackageIntentStatus,
-  ExactReleaseIntentActions,
-  PackageIntentRegistryStatus,
-  UnavailablePackageIntentActions,
-} from './PackageIntentActions';
 
-const SLOTS = Object.freeze({
-  DirectoryPackageAction: DirectoryPackageIntentAction,
-  DirectoryPackageStatus: DirectoryPackageIntentStatus,
-  ExactReleaseAction: ExactReleaseIntentActions,
-  RegistryStatus: PackageIntentRegistryStatus,
-  UnavailablePackageAction: UnavailablePackageIntentActions,
-}) satisfies ConsumerRegistryActions['slots'];
+type PackageInstallationState = Readonly<{
+  installedPackageIds: ReadonlySet<string>;
+  isPackageUpdatable(packageId: string, latestAvailableVersion: string | null): boolean;
+}>;
 
 type InstalledSelection = readonly [
   packageId: string,
@@ -33,8 +16,8 @@ type InstalledSelection = readonly [
   proposedVersion: string | null,
 ];
 
-/** Binds the preview's package intents and installation state into every consumer Registry page. */
-export function RegistryActionsProvider({ children }: Readonly<{ children: ReactNode }>) {
+/** Projects the applied installation and update availability from the current preview. */
+export function usePackageInstallationState(): PackageInstallationState {
   const { state } = useWorkshopPreview();
   // Applied packages only: an unapplied install plan is not an installation. Keying on
   // this projection keeps the value stable across Worker snapshots that leave it unchanged.
@@ -44,12 +27,11 @@ export function RegistryActionsProvider({ children }: Readonly<{ children: React
       ? [[selection.packageId, selection.actualVersion, selection.proposedVersion]]
       : []
   )));
-  const value = useMemo((): ConsumerRegistryActions => {
+  return useMemo((): PackageInstallationState => {
     const installed = new Map((JSON.parse(installationKey) as InstalledSelection[]).map(
       ([packageId, actualVersion, proposedVersion]) => [packageId, { actualVersion, proposedVersion }] as const,
     ));
     return {
-      slots: SLOTS,
       installedPackageIds: new Set(installed.keys()),
       // Matches the cards' update badge: an update exists only while the current
       // plan still retains the installed release and the directory's latest
@@ -63,9 +45,4 @@ export function RegistryActionsProvider({ children }: Readonly<{ children: React
       },
     };
   }, [installationKey]);
-  return (
-    <ConsumerRegistryActionsContext.Provider value={value}>
-      {children}
-    </ConsumerRegistryActionsContext.Provider>
-  );
 }

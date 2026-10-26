@@ -44,6 +44,8 @@ const forbiddenRuntimePackages = new Set([
 ]);
 
 const forbiddenRuntimeFiles = [
+  // Snapshot/LKG reads already use bounded-response; exact release reads stay deferred.
+  'packages/registry/src/client/authenticated-resource-reader.ts',
   'packages/previewer/generated/resolver/',
   'packages/previewer/src/workshop/client/private-artifact-fetch.ts',
   'packages/previewer/src/workshop/client/tavern-apply-client.ts',
@@ -550,6 +552,18 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
     forbiddenImports: ['@cloudflare/actors', 'cloudflare:workers', 'server-only'],
     forbiddenImportPrefixes: ['node:', '#wiki/provider/', '#workshop/provider/'],
   },
+  {
+    group: 'G12',
+    boundary: 'committed cleanup handoffs stay outside reconciliation and resource maintenance',
+    entryFiles: ['apps/workshop/src/platform/cleanup/publisher.ts'],
+    forbiddenFiles: [
+      'packages/database/src/workshop/cleanup-outbox/reconciliation.ts',
+      'packages/workshop-governance/src/administration/server/cleanup/',
+      'packages/assets/src/server/',
+      'packages/publication/src/server/',
+    ],
+    forbiddenImports: ['p-map'],
+  },
 ] as const;
 
 // Repository assertions share one source snapshot. Rule-engine fixtures still
@@ -564,6 +578,26 @@ beforeAll(() => {
 }, 30_000);
 
 describe('Workshop public initial runtime graph', () => {
+
+  it('keeps Previewer independent of Registry implementations and App bindings', () => {
+    const entries = [...graph.nodes.keys()]
+      .map((file) => projectRelativePath(graph, file))
+      .filter((file) => file.startsWith('packages/previewer/src/'));
+    const closure = collectStaticRuntimeClosure(graph, entries);
+    const forbiddenFiles = collectRuntimeFileTargets(closure)
+      .map((file) => projectRelativePath(graph, file))
+      .filter((file) => file.startsWith('packages/registry/') || file.startsWith('apps/'));
+    // Type-only and deferred imports also recreate the workspace dependency,
+    // even when the initial runtime closure remains narrow.
+    const registryImports = entries.flatMap((file) => (
+      graph.nodes.get(path.resolve(repositoryRoot, file))!.imports
+        .filter(({ specifier }) => specifier.startsWith('@daoyuan/registry/'))
+        .map(({ line, specifier }) => `${file}:${line} -> ${specifier}`)
+    ));
+
+    expect(forbiddenFiles).toEqual([]);
+    expect(registryImports).toEqual([]);
+  });
 
   it('keeps Preview, Tavern, private artifacts, WASM, and graph rendering lazy', () => {
     const closure = collectStaticRuntimeClosure(graph, publicEntryFiles);

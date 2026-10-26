@@ -21,7 +21,7 @@ import type {
 import {
   RegistryActionsProvider,
 } from './RegistryActionsProvider';
-import type { WorkshopPreviewPackageSelection } from './WorkshopPreviewSession';
+import type { WorkshopPreviewPackageSelection } from '@daoyuan/previewer/workshop/session/WorkshopPreviewSession';
 
 import {
   ConsumerDirectoryPage as DirectoryPage,
@@ -62,7 +62,7 @@ const mockedNavigation = vi.hoisted(() => ({
   },
 }));
 
-vi.mock('./WorkshopPreviewSession', () => ({
+vi.mock('@daoyuan/previewer/workshop/session/WorkshopPreviewSession', () => ({
   useWorkshopPreview: () => ({ state: { projection: { packages: mockedPreview.packages } } }),
   useWorkshopPreviewPackage: (packageId: string) => ({
     command: {

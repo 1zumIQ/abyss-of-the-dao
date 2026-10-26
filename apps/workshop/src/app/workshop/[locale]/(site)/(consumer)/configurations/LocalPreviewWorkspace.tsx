@@ -96,6 +96,7 @@ function LocalPreviewWorkspaceLayout({
   const { projection } = preview.state;
   const previewFeedback = preview.actionError !== null || preview.registry.status === 'unavailable' ? (
     <WorkshopPreviewFailureNotices
+      presentMessage={preview.presentMessage}
       actionError={preview.actionError}
       registry={preview.registry}
     />

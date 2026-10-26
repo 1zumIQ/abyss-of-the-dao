@@ -1,3 +1,4 @@
+import { registryArtifactDownloadPathSchemaV1 } from '@daoyuan/domain/registry/artifact-download';
 import {
   createCurrentVersionedEnvelopeCodec,
   createEnvelopeSchema,
@@ -46,7 +47,6 @@ import {
 import { compareBinaryText } from '@daoyuan/domain/resolution/graph';
 
 import {
-  registryArtifactDownloadPathSchemaV1,
   registryReleaseReadmeRawPathSchemaV1,
 } from './routes';
 import { registryReleaseAvailabilitySchemaV1 } from '@daoyuan/domain/registry/snapshot';

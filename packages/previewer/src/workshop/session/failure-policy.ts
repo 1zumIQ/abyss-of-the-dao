@@ -40,7 +40,7 @@ import type { WorkshopFailureOutcome } from '@daoyuan/workshop-observability/fai
 import {
   WorkshopRegistrySnapshotUnavailableError,
   type WorkshopRegistrySnapshotFailureReason,
-} from '@daoyuan/registry/client';
+} from '@daoyuan/domain/registry/consumer-failure';
 
 import {
   workshopPreviewTextMessage as text,

@@ -6,6 +6,7 @@
   "exports": {
     "./browser-reporter": "./src/failure/browser-reporter.ts",
     "./failure": "./src/failure/index.ts",
+    "./failure/contract": "./src/failure/contract.ts",
     "./route-failure-reporting": "./src/route-failure-reporting/index.ts",
     "./server": "./src/server/index.ts",
     "./server/failure-phase": "./src/server/failure-phase.ts",

@@ -2,7 +2,6 @@
 
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import { presentWorkshopTavernActionError } from '@daoyuan/previewer/workshop/client/tavern-action-error';
-import { presentWorkshopPreviewUiMessage } from '@daoyuan/previewer/workshop/session/failure-messages';
 import { tavernSnapshotMessages } from './tavern-snapshot-messages';
 
 import { useEffect, useState } from 'react';
@@ -25,7 +24,7 @@ export function TavernApplyFeedback({ preview }: Readonly<{
   const failed = operation.status === 'failed';
   const diffSummary = preview.state.projection.diff.summary;
   const message = failed
-    ? 'error' in operation ? presentWorkshopTavernActionError(operation.action, operation.error, locale) : presentWorkshopPreviewUiMessage(operation.message, locale)
+    ? 'error' in operation ? presentWorkshopTavernActionError(operation.action, operation.error, locale) : preview.presentMessage(operation.message, locale)
     : operation.status === 'prepared'
       ? t("value_this_preview_is_locked_and_confirmation_will_apply_the_adjustmen", {
           value1: diffSummary.hasChanges

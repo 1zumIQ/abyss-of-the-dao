@@ -30,8 +30,12 @@
 @import "@daoyuan/registry/ui/workshop-embed.css";
 
 @source "../**/*.{ts,tsx}";
+@source "../../../../packages/auth/src/**/*.{ts,tsx}";
+@source "../../../../packages/content/src/**/*.{ts,tsx}";
+@source "../../../../packages/notifications/src/**/*.{ts,tsx}";
 @source "../../../../packages/ui/src/**/*.{ts,tsx}";
 @source "../../../../packages/workshop-client/src/**/*.{ts,tsx}";
+@source "../../../../packages/workshop-governance/src/**/*.{ts,tsx}";
 @source "../../../../packages/registry/src/**/*.{ts,tsx}";
 @source "../../../../packages/review/src/**/*.{ts,tsx}";
 @source "../../../../packages/editor/src/**/*.{ts,tsx}";

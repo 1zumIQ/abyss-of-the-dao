@@ -6,6 +6,8 @@ import {
   type WorkshopPreviewRegistryBytesPort,
 } from '@daoyuan/previewer/workshop/client/session-runtime';
 
+import type { WorkshopPreviewRegistryResourceReader } from '@daoyuan/previewer/workshop/client/release-document-fetch';
+
 export type WorkshopPreviewWorkerFactory = () => Worker;
 
 /**
@@ -17,10 +19,11 @@ export type WorkshopPreviewWorkerFactory = () => Worker;
 export function createBrowserWorkshopPreviewSession(
   registryBytes: WorkshopPreviewRegistryBytesPort,
   workerFactory: WorkshopPreviewWorkerFactory,
+  registryResourceReader: WorkshopPreviewRegistryResourceReader,
 ): WorkshopPreviewSession {
   return new WorkshopPreviewSession({
     workerFactory,
     registryBytes,
-    registryResources: createWorkshopPreviewRegistryResourceBytesPort(),
+    registryResources: createWorkshopPreviewRegistryResourceBytesPort(registryResourceReader),
   });
 }

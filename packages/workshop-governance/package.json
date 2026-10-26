@@ -14,6 +14,7 @@
     "./administration/server/card-manifest": "./src/administration/server/card-manifest.ts",
     "./administration/server/cleanup/drizzle-persistence": "./src/administration/server/cleanup/drizzle-persistence.ts",
     "./administration/server/cleanup/operations": "./src/administration/server/cleanup/operations.ts",
+    "./administration/server/cleanup/scheduled-maintenance": "./src/administration/server/cleanup/scheduled-maintenance.ts",
     "./administration/server/http-access-error": "./src/administration/server/http-access-error.ts",
     "./administration/ui/admin-page": "./src/administration/ui/admin-page.tsx",
     "./administration/ui/administration-navigation": "./src/administration/ui/administration-navigation.tsx",

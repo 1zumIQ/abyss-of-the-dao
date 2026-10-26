@@ -75,7 +75,7 @@ vi.mock('@daoyuan/previewer/workshop/panel/PreviewPanel', () => ({
   PreviewPanel: () => null,
 }));
 
-vi.mock('@daoyuan/previewer/workshop/session/RegistryActionsProvider', () => ({
+vi.mock('@/app/workshop/[locale]/(site)/(consumer)/_components/RegistryActionsProvider', () => ({
   RegistryActionsProvider: ({ children }: Readonly<{ children: ReactNode }>) => children,
 }));
 

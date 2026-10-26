@@ -5,7 +5,7 @@ import {
 } from '@daoyuan/previewer/workshop/panel/PreviewPanel';
 import {
   RegistryActionsProvider,
-} from '@daoyuan/previewer/workshop/session/RegistryActionsProvider';
+} from './_components/RegistryActionsProvider';
 import { WorkshopPreviewProvider } from './_components/WorkshopPreviewProvider';
 import {
   WorkshopConsumerRegistryProvider,

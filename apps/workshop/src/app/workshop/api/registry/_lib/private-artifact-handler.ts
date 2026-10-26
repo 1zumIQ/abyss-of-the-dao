@@ -1,3 +1,4 @@
+import { registryArtifactDownloadApiPath } from '@daoyuan/domain/registry/artifact-download';
 import 'server-only';
 
 import { z } from 'zod';
@@ -5,9 +6,7 @@ import { z } from 'zod';
 import {
   artifactDownloadCapabilityResponseEnvelopeSchemaV1,
 } from '@daoyuan/domain/registry/artifact-download';
-import {
-  registryArtifactDownloadApiPath,
-} from '@daoyuan/registry/domain';
+
 import {
   ArtifactDownloadStepError,
   runArtifactDownloadStep,

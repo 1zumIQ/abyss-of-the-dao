@@ -1,8 +1,15 @@
 @source "../../";
 @source "../../../../../packages/applause/src";
+@source "../../../../../packages/auth/src";
+@source "../../../../../packages/catalog-changelog/src";
+@source "../../../../../packages/catalog-fortune/src";
 @source "../../../../../packages/catalog-gallery/src";
+@source "../../../../../packages/catalog-lore/src";
 @source "../../../../../packages/catalog-modal/src";
+@source "../../../../../packages/catalog-preferences/src";
+@source "../../../../../packages/catalog-rankings/src";
 @source "../../../../../packages/content/src";
+@source "../../../../../packages/notifications/src";
 @source "../../../../../packages/sharing/src";
 @source "../../../../../packages/ui/src";
 @source "../../../../../packages/wiki-ui/src";

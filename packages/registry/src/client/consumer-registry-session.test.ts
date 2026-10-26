@@ -22,7 +22,7 @@ import type {
   WorkshopRegistrySnapshotHandle,
 } from './snapshot-client';
 
-import { WorkshopRegistrySnapshotUnavailableError } from './snapshot-failure';
+import { WorkshopRegistrySnapshotUnavailableError } from '@daoyuan/domain/registry/consumer-failure';
 
 beforeEach(() => {
   vi.spyOn(console, 'error').mockImplementation(() => undefined);

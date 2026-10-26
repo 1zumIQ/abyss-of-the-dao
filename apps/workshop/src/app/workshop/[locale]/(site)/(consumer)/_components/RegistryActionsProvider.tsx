@@ -1,0 +1,40 @@
+'use client';
+
+import { useMemo, type ReactNode } from 'react';
+import { useLocale } from '@daoyuan/i18n/react';
+import type { ConsumerRegistryActions, ConsumerRegistryStatusProps } from '@daoyuan/registry/action-slots';
+import { ConsumerRegistryActionsContext } from '@daoyuan/registry/ui/client/ConsumerRegistryActionsContext';
+import { presentWorkshopRegistryFailureCategory } from '@daoyuan/registry/ui/client/registry-failure-presentation';
+import { usePackageInstallationState } from '@daoyuan/previewer/workshop/session/usePackageInstallationState';
+import {
+  DirectoryPackageIntentAction,
+  DirectoryPackageIntentStatus,
+  ExactReleaseIntentActions,
+  PackageIntentRegistryStatus,
+  UnavailablePackageIntentActions,
+} from '@daoyuan/previewer/workshop/session/PackageIntentActions';
+
+function RegistryStatus({ failureCategory, ...props }: ConsumerRegistryStatusProps) {
+  const { locale } = useLocale();
+  return <PackageIntentRegistryStatus
+    {...props}
+    failurePresentation={presentWorkshopRegistryFailureCategory(failureCategory, locale)}
+  />;
+}
+
+const SLOTS = Object.freeze({
+  DirectoryPackageAction: DirectoryPackageIntentAction,
+  DirectoryPackageStatus: DirectoryPackageIntentStatus,
+  ExactReleaseAction: ExactReleaseIntentActions,
+  RegistryStatus,
+  UnavailablePackageAction: UnavailablePackageIntentActions,
+}) satisfies ConsumerRegistryActions['slots'];
+
+/** Connects Previewer installation state and controls to Registry's presentation slots. */
+export function RegistryActionsProvider({ children }: Readonly<{ children: ReactNode }>) {
+  const installation = usePackageInstallationState();
+  const value = useMemo(() => ({ ...installation, slots: SLOTS }), [installation]);
+  return <ConsumerRegistryActionsContext.Provider value={value}>
+    {children}
+  </ConsumerRegistryActionsContext.Provider>;
+}

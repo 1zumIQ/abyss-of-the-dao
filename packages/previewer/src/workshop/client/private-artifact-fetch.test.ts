@@ -1,3 +1,4 @@
+import { registryArtifactDownloadApiPath } from '@daoyuan/domain/registry/artifact-download';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
@@ -7,9 +8,7 @@ import {
 import {
   artifactDownloadCapabilityResponseCodec,
 } from '@daoyuan/domain/registry/artifact-download';
-import {
-  registryArtifactDownloadApiPath,
-} from '@daoyuan/registry/domain';
+
 
 import {
   createWorkshopPrivateArtifactClient,

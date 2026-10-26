@@ -1,3 +1,4 @@
+import { acceptWorkshopRegistrySnapshotBytesValue } from '@daoyuan/registry/client';
 import ResolverWorker from
   './resolver.worker?worker';
 import { startWorkshopPreviewWorker } from
@@ -5,4 +6,4 @@ import { startWorkshopPreviewWorker } from
 
 startWorkshopPreviewWorker(() => new ResolverWorker({
   name: 'workshop-preview-resolver',
-}));
+}), acceptWorkshopRegistrySnapshotBytesValue);

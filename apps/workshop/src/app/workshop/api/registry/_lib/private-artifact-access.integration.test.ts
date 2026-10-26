@@ -1,3 +1,4 @@
+import { registryArtifactDownloadApiPath } from '@daoyuan/domain/registry/artifact-download';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
@@ -15,7 +16,7 @@ import { runCdnRoute } from '#test/vinext-cdn-admission';
 import { createWorkshopAccessPolicy } from '@daoyuan/workshop-governance/access/server';
 import { createWorkshopAccessProxy } from '@/platform/access/proxy';
 import { artifactDownloadCapabilityResponseCodec } from '@daoyuan/domain/registry/artifact-download';
-import { registryArtifactDownloadApiPath } from '@daoyuan/registry/domain';
+
 import {
   createArtifactConsumerAuthenticator, createArtifactConsumerDpopVerifier, type ArtifactDownloadService,
 } from '@daoyuan/registry/server/artifact-download-runtime';

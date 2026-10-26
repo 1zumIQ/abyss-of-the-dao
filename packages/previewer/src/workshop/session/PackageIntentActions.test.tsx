@@ -11,7 +11,7 @@ import {
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { ConsumerDirectoryItemV1 } from '@daoyuan/registry/domain';
+import type { PackageIntentItem } from './PackageIntentActions';
 
 import type {
   WorkshopPreviewPackageSelection,
@@ -61,18 +61,14 @@ vi.mock('./WorkshopPreviewSession', () => ({
   },
 }));
 
+const failurePresentation = { title: 'Directory unavailable fixture', description: 'Directory content could not be verified fixture' };
+
 const packageId = 'dlc:daoyuan.actions';
-const item: ConsumerDirectoryItemV1 = {
+const item: PackageIntentItem = {
   packageId,
-  type: 'dlc',
-  publisher: null,
-  thumbnail: null,
   latestRelease: {
     version: '3.0.0',
     displayName: 'Actions Fixture',
-    summary: 'Actions fixture summary',
-    tags: ['utility'],
-    publishedAt: '2026-07-20T00:00:00.000Z',
   },
   recentAvailableVersions: ['3.0.0', '2.0.0', '1.0.0'],
 };
@@ -436,7 +432,7 @@ describe('consumer package intent actions', () => {
     const onRetry = vi.fn();
     renderWithNotices(
       <PackageIntentRegistryStatus
-        failureCategory="unknown"
+        failurePresentation={failurePresentation}
         interactive={false}
         onRetry={onRetry}
         status="ready"
@@ -452,7 +448,7 @@ describe('consumer package intent actions', () => {
   it('describes ordinary registry loading without asking to enable JavaScript', () => {
     renderWithNotices(
       <PackageIntentRegistryStatus
-        failureCategory="unknown"
+        failurePresentation={failurePresentation}
         interactive={false}
         onRetry={vi.fn()}
         status="loading"
@@ -467,7 +463,7 @@ describe('consumer package intent actions', () => {
   it('dismisses loading manually or automatically without hiding subsequent failures', () => {
     vi.useFakeTimers();
     try {
-      const props = { failureCategory: 'unknown' as const, interactive: false, onRetry: vi.fn() };
+      const props = { failurePresentation, interactive: false, onRetry: vi.fn() };
       const view = renderWithNotices(<PackageIntentRegistryStatus {...props} status="loading" />);
       fireEvent.click(within(screen.getByRole('dialog')).getByLabelText("Close"));
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
@@ -484,7 +480,7 @@ describe('consumer package intent actions', () => {
   it('offers JavaScript guidance in the server-rendered noscript fallback', () => {
     const markup = renderToStaticMarkup(
       <PackageIntentRegistryStatus
-        failureCategory="unknown"
+        failurePresentation={failurePresentation}
         interactive={false}
         onRetry={vi.fn()}
         status="loading"
@@ -500,7 +496,7 @@ describe('consumer package intent actions', () => {
     const onRetry = vi.fn();
     renderWithNotices(
       <PackageIntentRegistryStatus
-        failureCategory="integrity"
+        failurePresentation={failurePresentation}
         failureId="e34c4d4a-44fe-4396-b124-946c000d6f26"
         interactive={false}
         onRetry={onRetry}
