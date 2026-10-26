@@ -188,6 +188,33 @@ describe('AuthoringDashboard', () => {
     expect(screen.queryByRole('heading', { name: '官方扩展' })).not.toBeInTheDocument();
   });
 
+  it('refreshes retained rows when their relative time or server content changes', () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(new Date('2026-07-19T12:00:00.000Z'));
+      const item = dashboardPackage({ lastChangedAt: '2026-07-19T11:59:00.000Z' });
+      const dashboard = { ...createUnprovisionedAuthoringDashboard(), packages: [item] };
+      const view = render(<AuthoringDashboard dashboard={dashboard} />);
+      expect(screen.getByText('1 minute ago')).toBeInTheDocument();
+
+      vi.setSystemTime(new Date('2026-07-19T12:01:00.000Z'));
+      fireEvent.change(screen.getByRole('searchbox', { name: 'Search works' }), {
+        target: { value: '雪景' },
+      });
+      expect(screen.getByText('2 minutes ago')).toBeInTheDocument();
+
+      view.rerender(<AuthoringDashboard dashboard={{
+        ...dashboard,
+        packages: [{ ...item, displayName: '雪景更新', version: '2.0.0' }],
+      }} />);
+      expect(screen.getByRole('heading', { name: '雪景更新' })).toBeInTheDocument();
+      expect(screen.getByText('v2.0.0')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'More actions for 雪景更新' })).toBeEnabled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('keeps the latest results and search focus through sorting, empty results, and reset', async () => {
     render(<AuthoringDashboard dashboard={{
       ...createUnprovisionedAuthoringDashboard(),

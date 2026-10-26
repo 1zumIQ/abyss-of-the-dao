@@ -6,7 +6,7 @@ import { NotificationBell } from '@daoyuan/notifications/ui/notification-center'
 import type { LocalizedText } from '@daoyuan/i18n/core';
 import { LocalizedMessage, useTranslations } from '@daoyuan/i18n/react';
 
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Route } from 'next';
 import { publicWikiRoute } from '@/platform/navigation/public-route';
 import { usePathname, useRouter } from 'next/navigation';
@@ -35,6 +35,8 @@ import { WikiMainNavigationLink } from '@/shared/ui/WikiMainNavigationLink';
 import {
   MobileShellChrome,
   MobileShellFilterMenuActions,
+  type MobileShellMenuRegistration,
+  type MobileShellSearchRegistration,
 } from '@daoyuan/ui/mobile-shell';
 import {
   Drawer,
@@ -135,10 +137,10 @@ function GalleryClientContent({
   initialShareToastMessage,
 }: GalleryClientProps) {
   const t = useTranslations(messages);
-  const searchModes = [
+  const searchModes = useMemo(() => [
     { ...GALLERY_SEARCH_MODES[0], label: t(GALLERY_SEARCH_MODES[0].label), description: t(GALLERY_SEARCH_MODES[0].description) },
     { ...GALLERY_SEARCH_MODES[1], label: t(GALLERY_SEARCH_MODES[1].label), description: t(GALLERY_SEARCH_MODES[1].description) },
-  ] as const;
+  ] as const, [t]);
   const hydrated = useHydrated();
   const weeklyRanking = useApplauseWeeklyConsumer();
   const applauseStore = useApplauseStore();
@@ -196,6 +198,7 @@ function GalleryClientContent({
     orderMode,
     setOrderMode,
     candidates,
+    searchActive,
     searchIndexState,
     preloadSearchIndex,
     retrySearchIndex,
@@ -217,7 +220,7 @@ function GalleryClientContent({
   });
   const ordering = useGalleryOrdering({
     candidates,
-    query,
+    searchActive,
     mode: orderMode,
     weeklyRanking,
     featuredTop: data.featuredTop,
@@ -299,103 +302,125 @@ function GalleryClientContent({
   // The same readiness releases a pending site preloader; search, rankings and portraits stay lazy.
   useAppEntranceReadiness({ ready: !galleryPending });
 
+  const mobileSearch = useMemo<MobileShellSearchRegistration>(() => ({
+    prefix: <SearchModeSwitch value={searchMode} onValueChange={setSearchMode} options={searchModes} />,
+    label: t('searchCharacters'),
+    value: query,
+    onValueChange: setQuery,
+    onIntent: preloadSearchIndex,
+    placeholder: searchMode === 'keywords' ? t('searchCharactersPlaceholder') : t('searchCharactersFullTextPlaceholder'),
+    resetLabel: t('resetConditions'),
+    onReset: resetFilters,
+  }), [preloadSearchIndex, query, resetFilters, searchMode, searchModes, setQuery, setSearchMode, t]);
+  const mobileMenu = useMemo<MobileShellMenuRegistration>(() => ({
+    label: t('characterFiltersSettings'),
+    badgeCount: activeFilterCount,
+    items: [
+      {
+        kind: 'custom',
+        key: 'quick-toggles',
+        content: (
+          <div className="c-gallery-mobile-menu__quick-toggles" role="group" aria-label={t('characterQuickOptions')}>
+            <PortraitVariantButton
+              id="mobile-menu-portrait-default"
+              active={portraitPreferences.female}
+              onActiveChange={(enabled) => setPortraitPreference('female', enabled)}
+              disabled={!hasFemalePortraits}
+            />
+            <SpecialPortraitButton
+              id="mobile-menu-portrait-special"
+              active={portraitPreferences.special}
+              onActiveChange={(enabled) => setPortraitPreference('special', enabled)}
+              disabled={!hasSpecialPortraits}
+            />
+            <FavoritesOnlyButton
+              id="mobile-menu-favorites-only"
+              favoritesOnly={favoritesOnly}
+              onFavoritesOnlyChange={setFavoritesOnly}
+              label={t('favoritesOnly')}
+            />
+          </div>
+        ),
+      },
+      {
+        kind: 'custom',
+        key: 'sort',
+        content: (
+          <SortModeControl
+            mode={orderMode}
+            rankingState={weeklyRanking.state}
+            onModeChange={changeOrderMode}
+          />
+        ),
+      },
+      { kind: 'separator', key: 'sort-rankings-separator' },
+      {
+        kind: 'action',
+        key: 'rankings',
+        label: t('rankings'),
+        icon: Trophy,
+        onSelect: () => router.push(rankingsHref),
+      },
+      { kind: 'separator', key: 'rankings-filters-separator' },
+      {
+        kind: 'custom',
+        key: 'filter-actions',
+        content: (
+          <MobileShellFilterMenuActions
+            activeFilterCount={activeFilterCount}
+            ariaLabel={t('characterFilterActions')}
+            resetLabel={t('resetConditions')}
+            resetDisabled={!canResetFilters}
+            onOpenFilters={() => setFilterSheetOpen(true)}
+            onResetFilters={resetFilters}
+          />
+        ),
+      },
+      {
+        kind: 'submenu',
+        key: 'version',
+        label: t('version'),
+        ariaLabel: t('versionLabel', { p0: VERSION_LABELS[version] }),
+        icon: ImageIcon,
+        trailing: VERSION_LABELS[version],
+        items: VERSION_SELECTOR_ORDER.map((item) => ({
+          key: item,
+          label: VERSION_LABELS[item],
+          ariaLabel: t('versionLabel', { p0: VERSION_LABELS[item] }),
+          checked: item === version,
+          onSelect: () => changeVersion(item),
+        })),
+      },
+    ],
+  }), [
+    activeFilterCount,
+    canResetFilters,
+    changeOrderMode,
+    changeVersion,
+    favoritesOnly,
+    hasFemalePortraits,
+    hasSpecialPortraits,
+    orderMode,
+    portraitPreferences.female,
+    portraitPreferences.special,
+    rankingsHref,
+    resetFilters,
+    router,
+    setFavoritesOnly,
+    setPortraitPreference,
+    t,
+    version,
+    weeklyRanking.state,
+  ]);
+
   return (
     <GalleryPageRoot pending={galleryPending} filterPanelCollapsed={isFilterPanelCollapsed}>
       <PageScrollProgress label={t('characterBrowsingProgress')} />
       <CatalogSearchProgressStatus label={searchProgress ? searchStatusLabel : undefined} />
       <MobileShellChrome
         title={t('characterCatalog')}
-        search={{
-          prefix: <SearchModeSwitch value={searchMode} onValueChange={setSearchMode} options={searchModes} />,
-          label: t('searchCharacters'),
-          value: query,
-          onValueChange: setQuery,
-          onIntent: preloadSearchIndex,
-          placeholder: searchMode === 'keywords' ? t('searchCharactersPlaceholder') : t('searchCharactersFullTextPlaceholder'),
-          resetLabel: t('resetConditions'),
-          onReset: resetFilters,
-        }}
-        menu={{
-          label: t('characterFiltersSettings'),
-          badgeCount: activeFilterCount,
-          items: [
-            {
-              kind: 'custom',
-              key: 'quick-toggles',
-              content: (
-                <div className="c-gallery-mobile-menu__quick-toggles" role="group" aria-label={t('characterQuickOptions')}>
-                  <PortraitVariantButton
-                    id="mobile-menu-portrait-default"
-                    active={portraitPreferences.female}
-                    onActiveChange={(enabled) => setPortraitPreference('female', enabled)}
-                    disabled={!hasFemalePortraits}
-                  />
-                  <SpecialPortraitButton
-                    id="mobile-menu-portrait-special"
-                    active={portraitPreferences.special}
-                    onActiveChange={(enabled) => setPortraitPreference('special', enabled)}
-                    disabled={!hasSpecialPortraits}
-                  />
-                  <FavoritesOnlyButton
-                    id="mobile-menu-favorites-only"
-                    favoritesOnly={favoritesOnly}
-                    onFavoritesOnlyChange={setFavoritesOnly}
-                    label={t('favoritesOnly')}
-                  />
-                </div>
-              ),
-            },
-            {
-              kind: 'custom',
-              key: 'sort',
-              content: (
-                <SortModeControl
-                  mode={orderMode}
-                  rankingState={weeklyRanking.state}
-                  onModeChange={changeOrderMode}
-                />
-              ),
-            },
-            { kind: 'separator', key: 'sort-rankings-separator' },
-            {
-              kind: 'action',
-              key: 'rankings',
-              label: t('rankings'),
-              icon: Trophy,
-              onSelect: () => router.push(rankingsHref),
-            },
-            { kind: 'separator', key: 'rankings-filters-separator' },
-            {
-              kind: 'custom',
-              key: 'filter-actions',
-              content: (
-                <MobileShellFilterMenuActions
-                  activeFilterCount={activeFilterCount}
-                  ariaLabel={t('characterFilterActions')}
-                  resetLabel={t('resetConditions')}
-                  resetDisabled={!canResetFilters}
-                  onOpenFilters={() => setFilterSheetOpen(true)}
-                  onResetFilters={resetFilters}
-                />
-              ),
-            },
-            {
-              kind: 'submenu',
-              key: 'version',
-              label: t('version'),
-              ariaLabel: t('versionLabel', { p0: VERSION_LABELS[version] }),
-              icon: ImageIcon,
-              trailing: VERSION_LABELS[version],
-              items: VERSION_SELECTOR_ORDER.map((item) => ({
-                key: item,
-                label: VERSION_LABELS[item],
-                ariaLabel: t('versionLabel', { p0: VERSION_LABELS[item] }),
-                checked: item === version,
-                onSelect: () => changeVersion(item),
-              })),
-            },
-          ],
-        }}
+        search={mobileSearch}
+        menu={mobileMenu}
       />
       <Drawer open={filterSheetOpen} onOpenChange={setFilterSheetOpen}>
         <DrawerContent showCloseButton={false} className="c-filter-sheet" aria-label={t('characterFilters')}>

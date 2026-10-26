@@ -53,7 +53,7 @@ describe('gallery ordering', () => {
     function ServerOrderingProbe() {
       const ordering = useGalleryOrdering({
         candidates: CANDIDATES,
-        query: '',
+        searchActive: false,
         mode: 'discovery',
         weeklyRanking: { state: 'idle', refreshing: false },
         featureEnabled: true,

@@ -48,6 +48,7 @@ type UseGalleryFiltersInput = {
 
 const QUERY_URL_UPDATES = throttle(300);
 const RESET_QUERY_URL_UPDATES = throttle(50);
+const NO_FAVORITES: ReadonlySet<string> = new Set();
 
 export const GALLERY_SEARCH_MODES = [
   { value: GALLERY_SEARCH_MODE_VALUES[0], label: 'keywordSearch', description: 'keywordSearchDescription' },
@@ -149,41 +150,41 @@ export function useGalleryFilters({
     enabled: searchActive,
     includeContent: effectiveSearchMode === 'fulltext',
   });
+  const searchHits = searchIndex.state.status === 'ready' ? searchIndex.state.hits : null;
   const searchedCharacters = useMemo(
-    () => searchIndex.state.status === 'ready'
+    () => searchHits
       ? rankCatalogSearchItems(
         characters,
-        searchIndex.state.hits,
+        searchHits,
         (character) => `character:${character.id}`,
       )
       : characters,
-    [characters, searchIndex.state],
+    [characters, searchHits],
   );
   const galleryBackgroundSearch = useMemo(
     () => buildGalleryFilterBackgroundSearch(effectiveFilters),
     [effectiveFilters],
   );
+  const filterFavoriteNames = effectiveFavoritesOnly ? favoriteNames : NO_FAVORITES;
   const candidates = useMemo(() => (
     filterCharacters(
       searchedCharacters,
       {
-        query: effectiveQuery,
         genders: effectiveGenders,
         worlds: effectiveWorlds,
         realms: effectiveRealms,
         affiliations: effectiveAffiliations,
         favoritesOnly: effectiveFavoritesOnly,
-        favoriteNames,
+        favoriteNames: filterFavoriteNames,
       },
     )
   ), [
     effectiveAffiliations,
     effectiveFavoritesOnly,
     effectiveGenders,
-    effectiveQuery,
     effectiveRealms,
     effectiveWorlds,
-    favoriteNames,
+    filterFavoriteNames,
     searchedCharacters,
   ]);
   const activeFilterCount = useMemo(() => [
