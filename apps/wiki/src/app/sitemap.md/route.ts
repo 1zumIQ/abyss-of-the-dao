@@ -4,8 +4,8 @@ import {
   createMarkdownSitemapResponse,
   renderAgentMarkdownSitemap,
 } from '@daoyuan/publishing/markdown';
-import { resolveMetadataBaseUrl } from '@/modules/catalog/publishing/server/site-url';
-import { publicDiscoveryCacheHeaders } from '@/modules/catalog/publishing/server/discovery-headers';
+import { resolveMetadataBaseUrl } from '@/platform/publishing/server/site-url';
+import { publicDiscoveryCacheHeaders } from '@/platform/publishing/server/discovery-headers';
 
 export const dynamic = 'force-static';
 

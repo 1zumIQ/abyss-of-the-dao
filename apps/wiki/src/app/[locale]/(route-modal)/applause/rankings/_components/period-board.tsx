@@ -4,7 +4,7 @@ import { LocalizedMessage } from '@daoyuan/i18n/react';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 
-import { formatWikiTitle } from '@/modules/catalog/publishing/metadata';
+import { formatWikiTitle } from '@/platform/publishing/metadata';
 import {
   isBoardPeriodId,
   tryResolveBoardPresentation,

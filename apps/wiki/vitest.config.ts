@@ -40,7 +40,7 @@ export default defineDaoyuanVitestConfig({
       },
       {
         find: /^#publishing\/agent-friendly$/u,
-        replacement: fromProjectRoot('./src/modules/catalog/publishing/config/agent-friendly.mjs'),
+        replacement: fromProjectRoot('./src/platform/publishing/config/agent-friendly.mjs'),
       },
       {
         find: /^#test\/global-css$/u,

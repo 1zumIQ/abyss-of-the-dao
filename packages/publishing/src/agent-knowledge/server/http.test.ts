@@ -11,15 +11,20 @@ import {
 import { describe, expect, it, vi } from 'vitest';
 import { DEFAULT_VERSION_KEY } from '@daoyuan/content/versioning';
 
-import {
-  getWikiAgentKnowledgeSearchResponse,
-  getWikiAgentKnowledgeSearchPageResponse,
-} from './http';
-import { WikiAgentKnowledgeSearchUnavailableError } from './search';
+import { createCatalogReader } from '@daoyuan/catalog-data/server/catalog';
+import { generatedCatalogSearchAssets } from '@daoyuan/catalog-data/testing/search-assets';
 
-const enabledEnvironment = {
-  DAOYUAN_ENABLE_AGENT_FRIENDLY: 'true',
-} as const;
+import {
+  getAgentKnowledgeSearchResponse,
+  getAgentKnowledgeSearchPageResponse,
+} from './http';
+import { createAgentKnowledgeSearch, WikiAgentKnowledgeSearchUnavailableError } from './search';
+
+const knowledge = createAgentKnowledgeSearch({
+  catalog: createCatalogReader({ assetOrigin: () => null }),
+  searchAssets: generatedCatalogSearchAssets,
+});
+const enabled = () => true;
 
 function request(query: string): Request {
   return new Request(`https://wiki.example/api/v1/catalog/agent/search?${query}`);
@@ -35,9 +40,9 @@ describe('Wiki Agent knowledge search HTTP owner', () => {
       results: [],
       })
     ));
-    const response = await getWikiAgentKnowledgeSearchResponse(
+    const response = await getAgentKnowledgeSearchResponse(
       request('query=%20e%CC%81%E5%A2%83%20'),
-      { environment: enabledEnvironment, search },
+      { isEnabled: enabled, search },
     );
 
     expect(response.status).toBe(200);
@@ -73,8 +78,8 @@ describe('Wiki Agent knowledge search HTTP owner', () => {
     'query=%E5%A2%83%E7%95%8C&cursor=unexpected',
   ])('rejects invalid parameters without invoking search: %s', async (query) => {
     const search = vi.fn();
-    const response = await getWikiAgentKnowledgeSearchResponse(request(query), {
-      environment: enabledEnvironment,
+    const response = await getAgentKnowledgeSearchResponse(request(query), {
+      isEnabled: enabled,
       search,
     });
 
@@ -86,13 +91,13 @@ describe('Wiki Agent knowledge search HTTP owner', () => {
 
   it('fails closed for disabled, invalid, and unpublished configurations', async () => {
     const search = vi.fn();
-    for (const [query, environment] of [
-      ['query=%E5%A2%83%E7%95%8C', { DAOYUAN_ENABLE_AGENT_FRIENDLY: 'false' }],
-      ['query=%E5%A2%83%E7%95%8C', { DAOYUAN_ENABLE_AGENT_FRIENDLY: 'invalid' }],
-      ['query=%E5%A2%83%E7%95%8C&version=v99', enabledEnvironment],
+    for (const [query, isEnabled] of [
+      ['query=%E5%A2%83%E7%95%8C', () => false],
+      ['query=%E5%A2%83%E7%95%8C', () => { throw new Error('Invalid agent-friendly configuration'); }],
+      ['query=%E5%A2%83%E7%95%8C&version=v99', enabled],
     ] as const) {
-      const response = await getWikiAgentKnowledgeSearchResponse(request(query), {
-        environment,
+      const response = await getAgentKnowledgeSearchResponse(request(query), {
+        isEnabled,
         search,
       });
       expect(response.status).toBe(404);
@@ -106,10 +111,10 @@ describe('Wiki Agent knowledge search HTTP owner', () => {
     ['stale-resource', 'STALE_RESOURCE'],
     ['provider-failed', 'PROVIDER_UNAVAILABLE'],
   ] as const)('distinguishes safe %s failures', async (reason, code) => {
-    const response = await getWikiAgentKnowledgeSearchResponse(
+    const response = await getAgentKnowledgeSearchResponse(
       request('query=%E5%A2%83%E7%95%8C'),
       {
-        environment: enabledEnvironment,
+        isEnabled: enabled,
         search: async () => {
           throw new WikiAgentKnowledgeSearchUnavailableError(reason);
         },
@@ -122,10 +127,10 @@ describe('Wiki Agent knowledge search HTTP owner', () => {
   });
 
   it('does not expose unexpected provider details', async () => {
-    const response = await getWikiAgentKnowledgeSearchResponse(
+    const response = await getAgentKnowledgeSearchResponse(
       request('query=%E5%A2%83%E7%95%8C'),
       {
-        environment: enabledEnvironment,
+        isEnabled: enabled,
         search: async () => {
           throw new Error('secret provider pathname and stack');
         },
@@ -141,8 +146,9 @@ describe('Wiki Agent knowledge search HTTP owner', () => {
 
   it('returns bounded V2 pages through HTTP and preserves the V1 wire response', async () => {
     const query = 'query=%E5%AE%97%E9%97%A8&scope=characters&limit=10';
-    const firstResponse = await getWikiAgentKnowledgeSearchPageResponse(request(query), {
-      environment: enabledEnvironment,
+    const firstResponse = await getAgentKnowledgeSearchPageResponse(request(query), {
+      isEnabled: enabled,
+      search: knowledge.searchPage,
     });
     expect(firstResponse.status).toBe(200);
     expect(firstResponse.headers.get('Cache-Control')).toBe('no-store');
@@ -151,17 +157,18 @@ describe('Wiki Agent knowledge search HTTP owner', () => {
     expect(first.data.total).toBeGreaterThan(10);
     expect(first.data.results).toHaveLength(10);
     expect(first.data.nextCursor).toBeTypeOf('string');
-    const secondResponse = await getWikiAgentKnowledgeSearchPageResponse(
+    const secondResponse = await getAgentKnowledgeSearchPageResponse(
       request(`${query}&cursor=${first.data.nextCursor}`),
-      { environment: enabledEnvironment },
+      { isEnabled: enabled, search: knowledge.searchPage },
     );
     expect(secondResponse.status).toBe(200);
     const second = agentKnowledgeSearchPageResponseCodec.decode(await secondResponse.json());
     expect(second.data.total).toBe(first.data.total);
     expect(second.data.results).not.toEqual(first.data.results);
 
-    const legacyResponse = await getWikiAgentKnowledgeSearchResponse(request(query), {
-      environment: enabledEnvironment,
+    const legacyResponse = await getAgentKnowledgeSearchResponse(request(query), {
+      isEnabled: enabled,
+      search: knowledge.search,
     });
     expect(agentKnowledgeSearchResponseCodec.decode(await legacyResponse.json())).toEqual({
       schemaVersion: 1,
@@ -174,8 +181,9 @@ describe('Wiki Agent knowledge search HTTP owner', () => {
 
   it('distinguishes invalid continuations and changed resources from exhaustion over HTTP', async () => {
     const query = 'query=%E5%AE%97%E9%97%A8&scope=characters&limit=10';
-    const first = await getWikiAgentKnowledgeSearchPageResponse(request(query), {
-      environment: enabledEnvironment,
+    const first = await getAgentKnowledgeSearchPageResponse(request(query), {
+      isEnabled: enabled,
+      search: knowledge.searchPage,
     });
     const page = agentKnowledgeSearchPageResponseCodec.decode(await first.json());
     const continuation = decodeAgentKnowledgeSearchCursor(page.data.nextCursor!);
@@ -188,15 +196,16 @@ describe('Wiki Agent knowledge search HTTP owner', () => {
       [`query=changed&scope=characters&limit=10&cursor=${page.data.nextCursor}`, 400, 'INVALID_REQUEST'],
       [`${query}&cursor=${stale}`, 503, 'STALE_RESOURCE'],
     ] as const) {
-      const response = await getWikiAgentKnowledgeSearchPageResponse(request(parameters), {
-        environment: enabledEnvironment,
+      const response = await getAgentKnowledgeSearchPageResponse(request(parameters), {
+        isEnabled: enabled,
+        search: knowledge.searchPage,
       });
       expect(response.status).toBe(status);
       expect(agentKnowledgeErrorResponseCodec.decode(await response.json()))
         .toMatchObject({ data: { error: { code } } });
     }
-    const unavailable = await getWikiAgentKnowledgeSearchPageResponse(request(query), {
-      environment: enabledEnvironment,
+    const unavailable = await getAgentKnowledgeSearchPageResponse(request(query), {
+      isEnabled: enabled,
       search: async () => { throw new Error('provider details'); },
     });
     expect(unavailable.status).toBe(503);

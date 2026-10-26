@@ -18,7 +18,7 @@ import {
   resetWikiCatalogSearchProvider,
   type CatalogSearchIdentity,
 } from './search-provider';
-import { generatedCatalogSearchAssets } from '../../testing/search-assets';
+import { generatedCatalogSearchAssets } from '@daoyuan/catalog-data/testing/search-assets';
 
 let identity: CatalogSearchIdentity;
 let expectedKeys: string[];

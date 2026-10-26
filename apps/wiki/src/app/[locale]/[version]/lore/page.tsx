@@ -11,7 +11,7 @@ import {
 import { CatalogShellLoadingState } from '@/app/composition/CatalogRouteLoading';
 import { LoreIndexRouteContent } from '@/app/composition/lore/LoreIndexRouteContent';
 import { loreIndexPath } from '@daoyuan/content/lore/routes';
-import { formatWikiTitle } from '@/modules/catalog/publishing/metadata';
+import { formatWikiTitle } from '@/platform/publishing/metadata';
 
 type LoreIndexPageParams = {
   version: string;

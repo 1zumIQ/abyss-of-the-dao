@@ -5,7 +5,7 @@ import type { Metadata } from 'next';
 import type { Route } from 'next';
 import { redirect } from 'next/navigation';
 
-import { formatWikiTitle } from '@/modules/catalog/publishing/metadata';
+import { formatWikiTitle } from '@/platform/publishing/metadata';
 import { enumerateWeeklyBoardParams } from '@/modules/catalog/applause/server';
 import { RankingsBoardUnavailable } from '@/modules/catalog/applause/ui/rankings';
 

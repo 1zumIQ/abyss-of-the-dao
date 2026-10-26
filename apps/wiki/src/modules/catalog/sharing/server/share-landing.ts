@@ -16,7 +16,7 @@ import {
 import {
   formatWikiTitle,
   WIKI_SITE_NAME,
-} from '@/modules/catalog/publishing/metadata';
+} from '@/platform/publishing/metadata';
 import type { ShareStore } from '@daoyuan/sharing/server';
 import { defaultShareStore } from './share-store';
 import { wikiCatalog } from '@/platform/catalog';

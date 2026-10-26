@@ -10,7 +10,7 @@ import {
   loadDatasetIndex,
   loadLoreIndex,
 } from '@daoyuan/data/server';
-import { resolveMetadataBaseUrl } from '@/modules/catalog/publishing/server/site-url';
+import { resolveMetadataBaseUrl } from '@/platform/publishing/server/site-url';
 import { wikiCatalog } from '@/platform/catalog';
 
 const LEGAL_DOCUMENT_LAST_MODIFIED = new Date(

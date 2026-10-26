@@ -7,7 +7,7 @@ export default {
     // Catalog contracts and search scoring are browser-safe; the data plane hooks are client code; queries, projections, asset manifests and search resources run on the server.
     runtimeKind: (_key, target) => target.includes('/src/client/') ? 'client' : target.includes('/src/server/') ? 'server' : 'browser-safe',
     toId: 'capability-directory',
-    // The catalog image adapter is test support, which only tests may import.
+    // The catalog image adapter and generated search assets are test support, which only tests may import.
     skip: (key) => key.startsWith('./testing/'),
     grouping: 'directory',
   },
@@ -16,6 +16,11 @@ export default {
       id: 'catalog-data.test.image-adapter',
       entryFile: 'packages/catalog-data/testing/image-adapter.tsx',
       importPath: '@daoyuan/catalog-data/testing/image-adapter',
+    },
+    {
+      id: 'catalog-data.test.search-assets',
+      entryFile: 'packages/catalog-data/testing/search-assets.ts',
+      importPath: '@daoyuan/catalog-data/testing/search-assets',
     },
   ],
   allowedEdges: {

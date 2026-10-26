@@ -14,11 +14,8 @@ import {
   DEFAULT_VERSION_KEY,
   PUBLISHED_VERSION_KEYS,
 } from '@daoyuan/content/versioning/policy';
-import { isAgentFriendlyEnabled } from '#publishing/agent-friendly';
 
 import {
-  searchWikiAgentCatalogKnowledge,
-  searchWikiAgentCatalogKnowledgePage,
   WikiAgentKnowledgeSearchInvalidCursorError,
   WikiAgentKnowledgeSearchUnavailableError,
 } from './search';
@@ -35,19 +32,20 @@ const ALLOWED_QUERY_PARAMETERS = new Set([
 ]);
 const publishedVersions = new Set<string>(PUBLISHED_VERSION_KEYS);
 
-type WikiAgentKnowledgeSearchExecutor = (
-  input: AgentKnowledgeSearchInput,
-  request?: Request,
-) => Promise<AgentKnowledgeSearchResponse>;
-
-export type WikiAgentKnowledgeSearchHttpOptions = Readonly<{
-  environment?: Record<string, string | undefined>;
-  search?: WikiAgentKnowledgeSearchExecutor;
+type AgentKnowledgeSearchAvailability = Readonly<{
+  /** Whether the deployment serves Agent output; a throw counts as disabled. */
+  isEnabled(): boolean;
 }>;
 
-export type WikiAgentKnowledgeSearchPageHttpOptions = Readonly<{
-  environment?: Record<string, string | undefined>;
-  search?: (
+export type AgentKnowledgeSearchHttpOptions = AgentKnowledgeSearchAvailability & Readonly<{
+  search: (
+    input: AgentKnowledgeSearchInput,
+    request?: Request,
+  ) => Promise<AgentKnowledgeSearchResponse>;
+}>;
+
+export type AgentKnowledgeSearchPageHttpOptions = AgentKnowledgeSearchAvailability & Readonly<{
+  search: (
     input: AgentKnowledgeSearchPageInput,
     request?: Request,
   ) => Promise<AgentKnowledgeSearchPageResponse>;
@@ -121,12 +119,12 @@ function readSearchInput(url: URL, paginated: boolean):
 
 async function getSearchResponse(
   request: Request,
-  options: WikiAgentKnowledgeSearchHttpOptions | WikiAgentKnowledgeSearchPageHttpOptions,
+  options: AgentKnowledgeSearchHttpOptions | AgentKnowledgeSearchPageHttpOptions,
   paginated: boolean,
 ): Promise<Response> {
   let enabled = false;
   try {
-    enabled = isAgentFriendlyEnabled(options.environment ?? process.env);
+    enabled = options.isEnabled();
   } catch {
     // Invalid runtime configuration must not accidentally expose Agent output.
   }
@@ -137,10 +135,7 @@ async function getSearchResponse(
   if (decoded.status === 'not-available') return notAvailable();
 
   try {
-    const search = options.search ?? (paginated
-      ? searchWikiAgentCatalogKnowledgePage
-      : searchWikiAgentCatalogKnowledge);
-    const response = await search(
+    const response = await options.search(
       decoded.input,
       request,
     );
@@ -168,16 +163,16 @@ async function getSearchResponse(
   }
 }
 
-export async function getWikiAgentKnowledgeSearchResponse(
+export async function getAgentKnowledgeSearchResponse(
   request: Request,
-  options: WikiAgentKnowledgeSearchHttpOptions = {},
+  options: AgentKnowledgeSearchHttpOptions,
 ): Promise<Response> {
   return getSearchResponse(request, options, false);
 }
 
-export async function getWikiAgentKnowledgeSearchPageResponse(
+export async function getAgentKnowledgeSearchPageResponse(
   request: Request,
-  options: WikiAgentKnowledgeSearchPageHttpOptions = {},
+  options: AgentKnowledgeSearchPageHttpOptions,
 ): Promise<Response> {
   return getSearchResponse(request, options, true);
 }
