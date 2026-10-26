@@ -4,5 +4,5 @@
     "lib": ["ES2022"],
     "tsBuildInfoFile": "../../node_modules/.tmp/cli-tsconfig.tsbuildinfo"
   },
-  "include": ["src"]
+  "include": ["src", "vitest.config.ts"]
 }

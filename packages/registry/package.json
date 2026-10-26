@@ -99,8 +99,10 @@
   },
   "scripts": {
     "typecheck": "tsrs -p tsconfig.json --noEmit && tsrs -p tsconfig.test.json --noEmit",
-    "lint": "node ../../tooling/verification/lint.mjs src testing vitest.config.ts vitest.setup.ts --max-warnings=0",
-    "test:unit": "vitest run --config vitest.config.ts"
+    "lint": "node ../../tooling/verification/lint.mjs src testing e2e playwright.config.ts vitest.config.ts vitest.setup.ts --max-warnings=0",
+    "test:unit": "vitest run --config vitest.config.ts",
+    "test:e2e": "playwright test --config playwright.config.ts",
+    "test:e2e:navigation": "playwright test --config playwright.config.ts e2e/lightbox.spec.ts"
   },
   "dependencies": {
     "@daoyuan/auth": "workspace:*",
@@ -140,6 +142,7 @@
     "@daoyuan/config": "workspace:*",
     "@daoyuan/workshop-governance": "workspace:*",
     "@electric-sql/pglite": "catalog:",
+    "@playwright/test": "catalog:",
     "@testing-library/jest-dom": "catalog:",
     "@testing-library/react": "catalog:",
     "@types/mdast": "catalog:",
@@ -153,7 +156,9 @@
     "eslint": "catalog:",
     "jsdom": "catalog:",
     "pg": "catalog:",
+    "tailwindcss": "catalog:",
     "tsrs": "catalog:",
+    "tw-animate-css": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"
   }

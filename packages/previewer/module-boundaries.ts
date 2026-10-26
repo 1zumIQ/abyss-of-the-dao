@@ -12,7 +12,7 @@ export default {
         : 'browser-safe'
     ),
     toId: 'capability-directory',
-    // The Workshop preview context fixture is test support, which only unit tests may import.
+    // The Workshop preview context fixture is test support for unit, browser and App composition suites.
     skip: (key) => key.startsWith('./testing/'),
     // The wasm-bindgen output lives outside src; its loader and URL form one entry.
     idMap: {
@@ -33,6 +33,11 @@ export default {
       id: 'previewer.test.workshop-preview-context',
       entryFile: 'packages/previewer/testing/workshop-preview-context.ts',
       importPath: '@daoyuan/previewer/testing/workshop-preview-context',
+    },
+    {
+      id: 'previewer.test.preview-panel-fixture',
+      entryFile: 'packages/previewer/testing/preview-panel-fixture.ts',
+      importPath: '@daoyuan/previewer/testing/preview-panel-fixture',
     },
   ],
   allowedEdges: {

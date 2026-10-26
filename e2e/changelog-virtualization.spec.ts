@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-import { startStaticReactSpa, type StaticReactSpa } from '../apps/workshop/tooling/browser-fixtures/navigation/static-react-spa';
+import { startStaticReactSpa, type StaticReactSpa } from '@daoyuan/config/testing/browser-fixture';
 
 let fixture: StaticReactSpa;
 test.use({ isMobile: false, hasTouch: false, viewport: { width: 1000, height: 700 } });

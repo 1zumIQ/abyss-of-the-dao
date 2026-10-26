@@ -1,6 +1,8 @@
 {
   "$schema": "https://turborepo.com/schema.json",
-  "extends": ["//"],
+  "extends": [
+    "//"
+  ],
   "tasks": {
     "build": {
       "inputs": [
@@ -10,19 +12,43 @@
       ]
     },
     "transit": {
-      "inputs": ["$TURBO_EXTENDS$", "!solver/**"]
+      "inputs": [
+        "$TURBO_EXTENDS$",
+        "!solver/**",
+        "!testing/preview-panel-fixture.ts"
+      ]
     },
     "typecheck": {
-      "inputs": ["$TURBO_EXTENDS$", "!solver/**"]
+      "inputs": [
+        "$TURBO_EXTENDS$",
+        "!solver/**",
+        "$TURBO_ROOT$/packages/config/testing/browser-fixture.ts",
+        "$TURBO_ROOT$/packages/config/testing/fixture-app-router.ts",
+        "$TURBO_ROOT$/packages/config/testing/text-contrast.ts"
+      ]
     },
     "lint": {
-      "inputs": ["$TURBO_EXTENDS$", "!solver/**"]
+      "inputs": [
+        "$TURBO_EXTENDS$",
+        "!solver/**",
+        "$TURBO_ROOT$/packages/config/testing/browser-fixture.ts",
+        "$TURBO_ROOT$/packages/config/testing/fixture-app-router.ts",
+        "$TURBO_ROOT$/packages/config/testing/text-contrast.ts"
+      ]
     },
     "test:unit": {
-      "inputs": ["$TURBO_EXTENDS$", "!solver/**"]
+      "inputs": [
+        "$TURBO_EXTENDS$",
+        "!solver/**",
+        "!e2e/**",
+        "!playwright*.config.*",
+        "!testing/preview-panel-fixture.ts"
+      ]
     },
     "build:resolver-wasm": {
-      "passThroughEnv": ["CARGO_TARGET_DIR"],
+      "passThroughEnv": [
+        "CARGO_TARGET_DIR"
+      ],
       "inputs": [
         "package.json",
         "solver/**",
@@ -30,16 +56,39 @@
         "!solver/target/**",
         "$TURBO_ROOT$/pnpm-lock.yaml"
       ],
-      "outputs": ["generated/resolver/**", "generated/resolver-profile/**"]
+      "outputs": [
+        "generated/resolver/**",
+        "generated/resolver-profile/**"
+      ]
     },
     "test:resolver-wasm": {
-      "passThroughEnv": ["CARGO_TARGET_DIR"],
+      "passThroughEnv": [
+        "CARGO_TARGET_DIR"
+      ],
       "inputs": [
         "package.json",
         "solver/**",
         "!**/README.md",
         "!solver/target/**",
         "$TURBO_ROOT$/pnpm-lock.yaml"
+      ]
+    },
+    "test:e2e": {
+      "inputs": [
+        "$TURBO_EXTENDS$",
+        "$TURBO_ROOT$/packages/config/testing/fixture-app-router.ts",
+        "$TURBO_ROOT$/packages/config/testing/text-contrast.ts"
+      ]
+    },
+    "test:e2e:navigation": {
+      "inputs": [
+        "$TURBO_EXTENDS$",
+        "playwright.config.ts",
+        "e2e/preview-panel.spec.ts",
+        "e2e/fixtures/preview-panel/**",
+        "e2e/styles.css",
+        "testing/preview-panel-fixture.ts",
+        "$TURBO_ROOT$/packages/config/testing/fixture-app-router.ts"
       ]
     }
   }

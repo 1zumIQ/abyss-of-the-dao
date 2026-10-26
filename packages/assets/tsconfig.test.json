@@ -3,6 +3,10 @@
   "compilerOptions": {
     "tsBuildInfoFile": "../../node_modules/.tmp/assets-tsconfig.test.tsbuildinfo"
   },
-  "include": ["vitest.config.ts", "src/**/*.test.ts"],
+  "include": [
+    "vitest.config.ts",
+    "src/**/*.test.ts",
+    "testing"
+  ],
   "exclude": []
 }
