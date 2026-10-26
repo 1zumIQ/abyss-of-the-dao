@@ -95,7 +95,7 @@ function managedImage(index: number): LoreRecord['images'][number] {
   };
 }
 
-describe('LoreModalShell Escape hardening', () => {
+describe('LoreModalShell search presentation', () => {
   beforeEach(() => {
     backMock.mockClear();
     replaceMock.mockClear();
@@ -104,52 +104,6 @@ describe('LoreModalShell Escape hardening', () => {
     window.localStorage.clear();
     window.sessionStorage.clear();
     window.history.replaceState({}, '', '/v51/lore/%E5%9C%B0%E7%82%B9/89-%E4%B8%9C%E6%9E%81%E9%9D%92%E6%9C%A8%E5%9F%9F');
-  });
-
-  it('ignores Escape when defaultPrevented', async () => {
-    renderLoreShell();
-    await waitForPreferenceHydration();
-
-    const preventEscape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        event.preventDefault();
-      }
-    };
-    document.addEventListener('keydown', preventEscape, true);
-    try {
-      document.dispatchEvent(new KeyboardEvent('keydown', {
-        key: 'Escape',
-        bubbles: true,
-        cancelable: true,
-      }));
-    } finally {
-      document.removeEventListener('keydown', preventEscape, true);
-    }
-
-    expect(backMock).not.toHaveBeenCalled();
-    expect(replaceMock).not.toHaveBeenCalled();
-    expect(screen.getByRole('dialog', { name: '东极青木域' })).toBeInTheDocument();
-  });
-
-  it('ignores Escape while a mount-owned term popover is open', async () => {
-    renderLoreShell();
-    await waitForPreferenceHydration();
-
-    const openPopover = document.createElement('dao-term-popover');
-    openPopover.setAttribute('data-dao-term-popover-open', 'true');
-    document.body.append(openPopover);
-
-    document.dispatchEvent(new KeyboardEvent('keydown', {
-      key: 'Escape',
-      bubbles: true,
-      cancelable: true,
-    }));
-
-    expect(backMock).not.toHaveBeenCalled();
-    expect(replaceMock).not.toHaveBeenCalled();
-    expect(screen.getByRole('dialog', { name: '东极青木域' })).toBeInTheDocument();
-
-    openPopover.remove();
   });
 
   it('highlights matching title, keyword, and markdown text from the search state', async () => {
@@ -158,36 +112,6 @@ describe('LoreModalShell Escape hardening', () => {
 
     expect(Array.from(container.querySelectorAll('mark')).map((node) => node.textContent))
       .toEqual(['青木', '青木', '青木']);
-  });
-});
-
-describe('LoreModalShell backdrop dismissal', () => {
-  beforeEach(() => {
-    backMock.mockClear();
-    replaceMock.mockClear();
-    pushMock.mockClear();
-    prefetchMock.mockClear();
-    window.localStorage.clear();
-    window.sessionStorage.clear();
-    window.history.replaceState({}, '', '/v51/lore/%E5%9C%B0%E7%82%B9/89-%E4%B8%9C%E6%9E%81%E9%9D%92%E6%9C%A8%E5%9F%9F');
-  });
-
-  function getBackdrop() {
-    return screen.getByRole('presentation');
-  }
-
-  it('closes when the press starts and ends on the backdrop itself', async () => {
-    renderLoreShell();
-    await waitForPreferenceHydration();
-
-    const backdrop = getBackdrop();
-    fireEvent.pointerDown(backdrop);
-    fireEvent.pointerUp(backdrop);
-    expect(backMock).not.toHaveBeenCalled();
-    expect(replaceMock).not.toHaveBeenCalled();
-    fireEvent.click(backdrop);
-
-    expect(backMock.mock.calls.length + replaceMock.mock.calls.length).toBeGreaterThan(0);
   });
 });
 

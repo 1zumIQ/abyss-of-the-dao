@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { createHash } from 'node:crypto';
 
 import {
   fortuneDescriptionsCodec,
@@ -59,11 +60,11 @@ describe('Wiki catalog projection server boundary', () => {
     expect(response.headers.get('Cache-Control')).toBe(
       'public, max-age=31536000, s-maxage=31536000, immutable',
     );
-    expect(response.headers.get('Content-Length')).toBe(
-      String(new TextEncoder().encode(JSON.stringify(resource.envelope)).byteLength),
-    );
+    const body = await response.text();
+    expect(response.headers.get('Content-Length')).toBe(String(Buffer.byteLength(body)));
     expect(response.headers.get('ETag')).toBe(`W/"${resource.revision}"`);
-    await expect(response.json()).resolves.toEqual(resource.envelope);
+    expect(JSON.parse(body)).toEqual(resource.envelope);
+    expect(`sha256:${createHash('sha256').update(body).digest('hex')}`).toBe(resource.revision);
 
     const oversized = createWikiCatalogProjectionResource(
       fortuneDescriptionsCodec,

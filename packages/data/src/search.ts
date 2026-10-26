@@ -79,8 +79,8 @@ export function getServerCatalogSearchProvider(
 ): ArtifactSearchProvider {
   return getCatalogSearchProvider({
     cacheNamespace: 'server', identity, expectedKeys,
-    readResource: async (target) => target.kind === 'manifest'
+    readResource: async (target, manifest) => target.kind === 'manifest'
       ? (await assets.loadManifest(target.version, request)).resource.bytes
-      : (await assets.loadArtifact(target.version, target.scope, target.artifact, request)).bytes,
+      : (await assets.loadArtifact(target.version, target.scope, target.artifact, request, manifest)).bytes,
   });
 }

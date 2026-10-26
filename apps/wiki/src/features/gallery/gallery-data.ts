@@ -12,18 +12,13 @@ import {
   type VersionKey,
 } from '@daoyuan/content/versioning';
 import type { ApplauseFeaturedTop } from '@daoyuan/applause/protocol';
-import { unavailableFeaturedTop } from '@daoyuan/applause/server/featured-top';
+import { resolveGalleryFeaturedTop, unavailableFeaturedTop } from '@daoyuan/applause/server/featured-top';
 import type { GalleryCharacter, GalleryData } from '@/features/gallery/gallery';
 import { toWikiPortraitSource } from '@/shared/catalog/portrait';
-import type { CatalogReader } from '@/shared/catalog/reader';
+import { wikiCatalog } from '@/platform/catalog';
+import { applauseCatalogRuntime } from '@/platform/applause/catalog-runtime';
+import { getApplauseRuntimeServices } from '@/platform/applause/runtime';
 import { requireWikiCatalogVersion } from '@/shared/catalog/version';
-
-/** What the gallery reads besides its own projection. */
-export type GalleryDataSources = Readonly<{
-  catalog: Pick<CatalogReader, 'getVersionDataset'>;
-  /** The featured applause row; when it fails, the gallery shows the row as unavailable. */
-  loadFeaturedTop(version: VersionKey): Promise<ApplauseFeaturedTop>;
-}>;
 
 export function projectGalleryCharacter(character: CharacterRecord): GalleryCharacter {
   const portrait = toWikiPortraitSource(characterPrimaryPortraitFor(character));
@@ -51,48 +46,49 @@ export function projectGalleryCharacter(character: CharacterRecord): GalleryChar
   };
 }
 
-/** Gallery data per version, keeping each version's dataset for the process lifetime. */
-export function createGalleryDataLoader(sources: GalleryDataSources) {
-  const galleryDatasets = new Map<VersionKey, Promise<CharacterData>>();
+// Successful version datasets live for the process lifetime; failed reads can retry.
+const galleryDatasets = new Map<VersionKey, Promise<CharacterData>>();
 
-  async function resolveFeaturedTop(version: VersionKey): Promise<ApplauseFeaturedTop> {
-    try {
-      return await sources.loadFeaturedTop(version);
-    } catch {
-      // The featured row is optional: runtime/Redis failures never block the
-      // gallery characters themselves.
-      return unavailableFeaturedTop();
-    }
-  }
-
-  function getGalleryDataset(version: VersionKey): Promise<CharacterData> {
-    const cached = galleryDatasets.get(version);
-    if (cached) return cached;
-
-    const dataset = sources.catalog.getVersionDataset(version);
-    galleryDatasets.set(version, dataset);
-    void dataset.catch(() => {
-      if (galleryDatasets.get(version) === dataset) {
-        galleryDatasets.delete(version);
-      }
+async function resolveFeaturedTop(version: VersionKey): Promise<ApplauseFeaturedTop> {
+  try {
+    const services = getApplauseRuntimeServices(applauseCatalogRuntime);
+    return await resolveGalleryFeaturedTop({
+      version,
+      repository: services.repository,
+      publishedVersionKeys: applauseCatalogRuntime.publishedVersionKeys,
+      loadDataset: applauseCatalogRuntime.loadFeaturedTopDataset,
     });
-
-    return dataset;
+  } catch {
+    // The featured row is optional: runtime/Redis failures never block the
+    // gallery characters themselves.
+    return unavailableFeaturedTop();
   }
+}
 
-  async function loadVersionGalleryData(
-    versionValue: unknown,
-  ): Promise<GalleryData> {
-    const version = requireWikiCatalogVersion(versionValue);
-    const dataset = await getGalleryDataset(version);
+function getGalleryDataset(version: VersionKey): Promise<CharacterData> {
+  const cached = galleryDatasets.get(version);
+  if (cached) return cached;
 
-    return {
-      sourceVersion: version,
-      generatedAt: dataset.generatedAt,
-      characters: dataset.characters.map(projectGalleryCharacter),
-      featuredTop: await resolveFeaturedTop(version),
-    };
-  }
+  const dataset = wikiCatalog.getVersionDataset(version);
+  galleryDatasets.set(version, dataset);
+  void dataset.catch(() => {
+    if (galleryDatasets.get(version) === dataset) {
+      galleryDatasets.delete(version);
+    }
+  });
 
-  return Object.freeze({ loadVersionGalleryData });
+  return dataset;
+}
+
+/** Gallery projection over Wiki content and the configured Applause runtime. */
+export async function loadVersionGalleryData(versionValue: unknown): Promise<GalleryData> {
+  const version = requireWikiCatalogVersion(versionValue);
+  const dataset = await getGalleryDataset(version);
+
+  return {
+    sourceVersion: version,
+    generatedAt: dataset.generatedAt,
+    characters: dataset.characters.map(projectGalleryCharacter),
+    featuredTop: await resolveFeaturedTop(version),
+  };
 }

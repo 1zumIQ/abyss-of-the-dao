@@ -1,10 +1,23 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CharacterRecord } from '@daoyuan/content/character/domain';
 import { createCatalogReader } from '@/shared/catalog/reader';
 import {
-  createGalleryDataLoader,
   projectGalleryCharacter,
-} from "./gallery-data";
+} from './gallery-data';
+
+const { getVersionDataset, loadFeaturedTop } = vi.hoisted(() => ({
+  getVersionDataset: vi.fn(),
+  loadFeaturedTop: vi.fn(),
+}));
+
+vi.mock('@/platform/catalog', () => ({ wikiCatalog: { getVersionDataset } }));
+vi.mock('@/platform/applause/runtime', () => ({
+  getApplauseRuntimeServices: () => ({ repository: {} }),
+}));
+vi.mock('@daoyuan/applause/server/featured-top', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@daoyuan/applause/server/featured-top')>(),
+  resolveGalleryFeaturedTop: loadFeaturedTop,
+}));
 
 const catalog = createCatalogReader({ assetOrigin: () => null });
 
@@ -86,6 +99,12 @@ const character = {
 } satisfies CharacterRecord;
 
 describe('Gallery data projection', () => {
+  beforeEach(() => {
+    vi.resetModules();
+    getVersionDataset.mockReset().mockImplementation(catalog.getVersionDataset);
+    loadFeaturedTop.mockReset();
+  });
+
   it('serializes only fields consumed by the interactive Gallery', () => {
     const projected = projectGalleryCharacter(character);
     const serialized = JSON.stringify(projected);
@@ -134,30 +153,27 @@ describe('Gallery data projection', () => {
   });
 
   it('renders an unavailable featured Top N instead of failing when the featured row fails', async () => {
-    const loadFeaturedTop = vi.fn(() => {
-      throw new Error('Applause runtime unavailable');
-    });
-    const gallery = createGalleryDataLoader({ catalog, loadFeaturedTop });
-    const data = await gallery.loadVersionGalleryData('v51');
+    loadFeaturedTop.mockRejectedValue(new Error('Applause read failed'));
+    const { loadVersionGalleryData } = await import('./gallery-data');
+    const data = await loadVersionGalleryData('v51');
 
-    expect(loadFeaturedTop).toHaveBeenCalledWith('v51');
     expect(data.sourceVersion).toBe('v51');
     expect(data.characters.length).toBeGreaterThan(0);
     expect(data.featuredTop).toEqual({ state: 'unavailable' });
   });
 
-  it('reads each version dataset once and returns the featured row it was given', async () => {
-    const getVersionDataset = vi.fn(catalog.getVersionDataset);
+  it('retries a failed dataset read, then reuses the successful dataset and preserves the featured row', async () => {
+    const failure = new Error('Dataset unavailable');
+    getVersionDataset.mockRejectedValueOnce(failure);
     const featuredTop = { state: 'unavailable' } as const;
-    const gallery = createGalleryDataLoader({
-      catalog: { getVersionDataset },
-      loadFeaturedTop: async () => featuredTop,
-    });
+    loadFeaturedTop.mockResolvedValue(featuredTop);
+    const { loadVersionGalleryData } = await import('./gallery-data');
 
-    await gallery.loadVersionGalleryData('v51');
-    const data = await gallery.loadVersionGalleryData('v51');
+    await expect(loadVersionGalleryData('v51')).rejects.toBe(failure);
+    await loadVersionGalleryData('v51');
+    const data = await loadVersionGalleryData('v51');
 
-    expect(getVersionDataset).toHaveBeenCalledOnce();
+    expect(getVersionDataset).toHaveBeenCalledTimes(2);
     expect(data.featuredTop).toBe(featuredTop);
   });
 });

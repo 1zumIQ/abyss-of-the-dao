@@ -8,7 +8,6 @@ import { CharacterActionButton } from '@/features/preferences/CharacterActionBut
 import { useToast } from '@daoyuan/ui/toast';
 import { WikiImageAdapterProvider } from '@/platform/image/client';
 import { AuthClientComposition } from './AuthClientComposition';
-import { GalleryClientComposition } from './GalleryClientComposition';
 import { SharingClientComposition } from './SharingClientComposition';
 
 const APPLAUSE_ACTION_BUTTON = CharacterActionButton as ApplauseActionButtonComponent;
@@ -28,9 +27,7 @@ export function CatalogClientComposition({ children }: { children: ReactNode }) 
         >
           <AuthClientComposition>
             <SharingClientComposition>
-              <GalleryClientComposition>
-                {children}
-              </GalleryClientComposition>
+              {children}
             </SharingClientComposition>
           </AuthClientComposition>
         </ApplauseProvider>

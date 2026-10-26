@@ -73,7 +73,10 @@ import {
   useApplauseWeeklyConsumer,
 } from '@daoyuan/applause/client/provider';
 import { ApplauseCoreBoundary } from '@daoyuan/applause/client/core-boundary';
-import { useGalleryClient } from "./gallery-client-context";
+import { useAuth } from '@daoyuan/auth/wiki/client';
+import { loreIndexPath } from '@daoyuan/content/lore/routes';
+import { fortuneIndexPath } from '@/shared/catalog/fortune-routes';
+import { consumeShareModalPendingTarget } from '@/features/modal/share-landing/share-modal-handoff';
 import { getCatalogSearchProgress } from '@/shared/catalog/use-catalog-search';
 
 export interface GalleryClientProps {
@@ -130,12 +133,7 @@ function GalleryClientContent({
   const hydrated = useHydrated();
   const weeklyRanking = useApplauseWeeklyConsumer();
   const applauseStore = useApplauseStore();
-  const {
-    openSettings,
-    consumePendingModalTarget,
-    resolveFortuneIndexPath,
-    resolveLoreIndexPath,
-  } = useGalleryClient();
+  const { openSettings } = useAuth();
   const { showToast } = useToast();
   const router = useRouter();
   const pathname = publicPathname(usePathname() ?? '');
@@ -231,7 +229,7 @@ function GalleryClientContent({
     characters: data.characters,
     characterSequenceEntries,
     getGalleryModalRouteScope,
-    consumePendingTarget: consumePendingModalTarget,
+    consumePendingTarget: consumeShareModalPendingTarget,
   });
 
   useEffect(() => {
@@ -423,8 +421,8 @@ function GalleryClientContent({
           <TopbarMenu label={t('characterList')}>
             <nav aria-label={t('wikiMainNavigation')}>
               <WikiMainNavigationLink href={versionPath(version) as Route} aria-current="page"><Users aria-hidden="true" />{t('characterList')}</WikiMainNavigationLink>
-              <WikiMainNavigationLink href={resolveLoreIndexPath(version)}><BookOpen aria-hidden="true" />{t('lore')}</WikiMainNavigationLink>
-              <WikiMainNavigationLink href={resolveFortuneIndexPath(version)}><Sparkles aria-hidden="true" />{t('fortuneLibrary')}</WikiMainNavigationLink>
+              <WikiMainNavigationLink href={loreIndexPath(version)}><BookOpen aria-hidden="true" />{t('lore')}</WikiMainNavigationLink>
+              <WikiMainNavigationLink href={fortuneIndexPath(version)}><Sparkles aria-hidden="true" />{t('fortuneLibrary')}</WikiMainNavigationLink>
               <WikiMainNavigationLink href={publicWikiRoute('/changelog')}><History aria-hidden="true" />{t('changelog')}</WikiMainNavigationLink>
             </nav>
           </TopbarMenu>

@@ -1,5 +1,7 @@
 import 'server-only';
 
+import type { CatalogSearchManifest } from '@daoyuan/search/contracts';
+
 import rawCatalogChangelog from '../../generated/catalog/changelog.json';
 import {
   APPLAUSE_FEATURED_TOP_DATASET_FINGERPRINT,
@@ -194,9 +196,10 @@ export async function loadCatalogSearchArtifact(
   version: ConcreteVersionKey,
   scope: CatalogSearchScope,
   kind: CatalogSearchArtifactKind,
+  manifest?: CatalogSearchManifest,
 ): Promise<CatalogSearchResource> {
-  const [{ manifest }, loaded] = await Promise.all([
-    loadCatalogSearchManifest(version),
+  const [loadedManifest, loaded] = await Promise.all([
+    manifest ?? loadCatalogSearchManifest(version).then((result) => result.manifest),
     catalogSearchArtifactLoaders[version][scope][kind](),
   ]);
   return decodeCatalogSearchArtifactResource(
@@ -204,6 +207,6 @@ export async function loadCatalogSearchArtifact(
     scope,
     kind,
     loaded,
-    manifest,
+    loadedManifest,
   );
 }
