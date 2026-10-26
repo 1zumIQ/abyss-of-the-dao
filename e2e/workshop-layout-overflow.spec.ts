@@ -317,6 +317,14 @@ for (const width of [320, 390]) {
       return bounds.x + bounds.width;
     }).toBeLessThanOrEqual(width);
     await expectNoPageScroll(page);
+    // At this width the rejection label wraps while approval stays on one line.
+    if (width === 390) {
+      const [approve, reject] = await Promise.all([
+        box(drawer.getByRole('tab', { name: 'Approve and publish', exact: true })),
+        box(drawer.getByRole('tab', { name: 'Reject and request revisions', exact: true })),
+      ]);
+      expect(Math.abs(approve.height - reject.height)).toBeLessThanOrEqual(0.5);
+    }
     await drawer.getByRole('tab', { name: 'Reject and request revisions', exact: true }).click();
     await expect(drawer.getByRole('tabpanel')).toHaveCount(1);
     await drawer.getByRole('textbox', { name: 'Overall rejection reason', exact: true })
