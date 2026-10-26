@@ -1,27 +1,46 @@
 import { OPENING_CORE_VERSIONS } from '@daoyuan/content/versioning/cards';
-import { readFile, writeFile } from 'node:fs/promises';
+import { readFile, realpath, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import { test, expect, type Page } from '@playwright/test';
 import { z } from 'zod';
-import { loadFixtureManifest } from './fixture';
 import type { WorkshopTavernApplyPlanV1, WorkshopTavernSnapshotV2 } from '@daoyuan/domain/tavern';
 
-const manifestPath = process.env.OPENING_TAVERN_FIXTURE;
-const inputsPath = process.env.CREATOR_INSTALL_FIXTURE;
-if (!manifestPath || !inputsPath) throw new Error('Set OPENING_TAVERN_FIXTURE and CREATOR_INSTALL_FIXTURE to local fixture JSON paths.');
-const fixture = await loadFixtureManifest(manifestPath);
-const inputs: unknown = JSON.parse(await readFile(inputsPath, 'utf8'));
-const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..');
+// The delivery process supplies files; this suite owns only its read-only input
+// projection and verifies the isolated instance before issuing native writes.
+const fixtureSchema = z.object({
+  kind: z.literal('daoyuan-opening-isolated-tavern'),
+  root: z.string(), runtime: z.string(), data: z.string(),
+  url: z.literal('http://127.0.0.1:18765'), instanceId: z.uuid(),
+});
+let fixture: z.infer<typeof fixtureSchema>;
+let inputs: unknown;
+let javascript: string;
+const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const repositoryRoot = path.resolve(packageRoot, '../..');
 const object = z.record(z.string(), z.json());
 type Harness = {
   apply(installed: boolean): Promise<{ plan: WorkshopTavernApplyPlanV1; snapshot: WorkshopTavernSnapshotV2; managedWorldbookName: string | null; events: unknown[] }>;
   staleCasProbe(): Promise<{ rejected: boolean }>;
 };
 type TestWindow = Window & { CreatorInstallHarness: { createInstallHarness(sourceWindow: () => Window, input: unknown, version: string): Harness }; __creatorInstallHarness: Harness };
-const bundle = await build({ absWorkingDir: path.join(repositoryRoot, 'apps/scripts'), entryPoints: [path.join(repositoryRoot, 'packages/tavern-runtime/src/entrypoint/__fixtures__/install-native.ts')], bundle: true, write: false, platform: 'browser', format: 'iife', globalName: 'CreatorInstallHarness', target: 'es2022' });
-const javascript = bundle.outputFiles[0]!.text;
+test.beforeAll(async () => {
+  const manifestPath = process.env.OPENING_TAVERN_FIXTURE;
+  const inputsPath = process.env.CREATOR_INSTALL_FIXTURE;
+  if (!manifestPath || !inputsPath) throw new Error('Set OPENING_TAVERN_FIXTURE and CREATOR_INSTALL_FIXTURE to local fixture JSON paths.');
+  fixture = fixtureSchema.parse(JSON.parse(await readFile(manifestPath, 'utf8')));
+  const fixtureRoot = await realpath(fixture.root);
+  if (!path.basename(fixtureRoot).startsWith('daoyuan-opening-tavern-')
+    || path.resolve(fixture.runtime) !== path.join(fixture.root, 'runtime')
+    || path.resolve(fixture.data) !== path.join(fixture.root, 'data')) {
+    throw new Error('Expected an isolated opening fixture.');
+  }
+  inputs = JSON.parse(await readFile(inputsPath, 'utf8'));
+  const bundle = await build({ absWorkingDir: packageRoot, entryPoints: [path.join(packageRoot, 'src/entrypoint/__fixtures__/install-native.ts')], bundle: true, write: false, platform: 'browser', format: 'iife', globalName: 'CreatorInstallHarness', target: 'es2022' });
+  javascript = bundle.outputFiles[0]!.text;
+});
+
 async function post(page: Page, endpoint: string, body: unknown) {
   const token = z.object({ token: z.string() }).parse(await (await page.request.get(`${fixture.url}/csrf-token`)).json()).token;
   const response = await page.request.post(`${fixture.url}${endpoint}`, { headers: { 'X-CSRF-Token': token }, data: body });
@@ -85,10 +104,13 @@ for (const version of OPENING_CORE_VERSIONS) {
       await context.selectCharacterById(index);
     }, { avatar, bookName });
     const scriptPermission = page.getByRole('heading', {
-      name: `角色卡 '${avatar}' 中包含酒馆助手可用的嵌入式脚本`, exact: true,
+      name: /^角色卡 '.+' 中包含酒馆助手可用的嵌入式脚本$/u,
     });
     await expect(scriptPermission).toBeVisible();
-    await page.getByRole('button', { name: '确认', exact: true }).click();
+    // Helper versions identify the same imported card by its official name or avatar.
+    expect([avatar, z.string().parse(data.name)].map(identity => `角色卡 '${identity}' 中包含酒馆助手可用的嵌入式脚本`))
+      .toContain(await scriptPermission.textContent());
+    await page.getByRole('dialog').filter({ has: scriptPermission }).getByRole('button', { name: '确认', exact: true }).click();
     await expect(scriptPermission).not.toBeVisible();
     await connectNativeHarness(page, version);
     const originalReadback = object.parse(await post(page, '/api/characters/get', { avatar_url: avatar }));
