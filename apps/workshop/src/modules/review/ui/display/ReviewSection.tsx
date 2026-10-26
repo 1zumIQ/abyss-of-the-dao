@@ -15,7 +15,6 @@ export function ReviewSection({
   anchorId,
   busy,
   children,
-  className,
   count,
   live,
   title,
@@ -25,7 +24,6 @@ export function ReviewSection({
   anchorId: string;
   busy?: boolean;
   children: ReactNode;
-  className?: string;
   count?: number | null;
   live?: 'polite';
   title: string;
@@ -43,7 +41,6 @@ export function ReviewSection({
       className={cn(
         'c-review-section',
         variant === 'panel' ? 'c-panel' : 'c-review-section--flat',
-        className,
       )}
       id={anchorId}
     >

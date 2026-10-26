@@ -22,6 +22,7 @@ export function ReviewWorkspace({
   decision,
   onOpen,
   onOpenChange,
+  onOpenChangeComplete,
   open,
   returnFocusRef,
   targetId,
@@ -31,6 +32,7 @@ export function ReviewWorkspace({
   decision: ReactNode;
   onOpen(): void;
   onOpenChange(open: boolean): void;
+  onOpenChangeComplete?(open: boolean): void;
   open: boolean;
   returnFocusRef: RefObject<HTMLElement | null>;
   targetId: string;
@@ -46,7 +48,12 @@ export function ReviewWorkspace({
   }, [open, targetId]);
 
   return (
-    <WorkshopSideDrawer open={open} onOpenChange={onOpenChange} swipeDirection="right">
+    <WorkshopSideDrawer
+      open={open}
+      onOpenChange={onOpenChange}
+      onOpenChangeComplete={onOpenChangeComplete}
+      swipeDirection="right"
+    >
       {children}
       <WorkshopSideDrawerTrigger
         render={(
