@@ -215,16 +215,12 @@ async function handleMaintenanceMessage(
     || execution.initialDrain.hasContentChanges
     || message.attempts > 1
   ) {
-    const requestIds = [...new Set([
-      ...execution.initialDrain.requestIds,
-      ...(execution.action.kind === 'card_manifests_changed' ? [execution.action.requestId] : []),
-    ])];
     await refreshConsumerPages(
       dependencies,
       envelope.data.kind === 'scheduled_reconciliation'
         && message.attempts === 1
-        && requestIds.length > 0
-        ? { kind: 'requests', requestIds }
+        && execution.initialDrain.requestIds.length > 0
+        ? { kind: 'requests', requestIds: [...execution.initialDrain.requestIds] }
         : undefined,
     );
   }
