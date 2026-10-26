@@ -144,7 +144,7 @@ export function AssetGallery({ assets, focusAssetId = null, renderCard }: AssetG
     ])].sort((a, b) => a - b) : defaultRangeExtractor(range)
   ), [assets.length, reflowing]);
 
-  const { isActive, virtualizer } = useAppRouterWindowVirtualizer<HTMLDivElement>({
+  const { isActive, virtualItems: entries, totalSize, virtualizer } = useAppRouterWindowVirtualizer<HTMLDivElement>({
     count: assets.length,
     lanes: metrics.columns,
     laneAssignmentMode: 'measured',
@@ -188,7 +188,6 @@ export function AssetGallery({ assets, focusAssetId = null, renderCard }: AssetG
     flushSync(() => measureGridRef.current());
   }), []);
 
-  const entries = virtualizer.getVirtualItems();
   useBrowserLayoutEffect(() => {
     const grid = gridRef.current;
     if (!reflowing || !grid) return;
@@ -203,7 +202,7 @@ export function AssetGallery({ assets, focusAssetId = null, renderCard }: AssetG
   return (
     <section ref={gridRef} className="c-assets-gallery" aria-label={translateCopy("assetgallery.draftImages")}>
       {isActive ? (
-        <div className="c-assets-gallery__canvas" style={{ height: virtualizer.getTotalSize() }}>
+        <div className="c-assets-gallery__canvas" style={{ height: totalSize }}>
           {entries.map((entry) => assets[entry.index] ? (
             <div key={entry.key} data-index={entry.index} ref={measureCard}
               className="c-assets-gallery__item"

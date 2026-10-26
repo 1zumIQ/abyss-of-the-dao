@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 
 import tailwindcss from '@tailwindcss/postcss';
 import { build } from 'esbuild';
+import { transform } from 'oxc-transform-react';
 import postcss from 'postcss';
 
 export type StaticReactSpa = Readonly<{
@@ -53,6 +54,21 @@ export async function startStaticReactSpa({
       jsx: 'automatic',
       outdir: 'out',
       platform: 'browser',
+      // Wiki and Workshop both enable this compiler in their production builds.
+      plugins: [{
+        name: 'react-compiler',
+        setup(bundle) {
+          bundle.onLoad({ filter: /\.[jt]sx?$/ }, async ({ path }) => {
+            if (path.includes('/node_modules/')) return undefined;
+            const result = await transform(path, await readFile(path, 'utf8'), {
+              jsx: { runtime: 'automatic' },
+              reactCompiler: {},
+            });
+            if (result.fatal) return { errors: result.errors.map((error) => ({ text: error.message })) };
+            return { contents: result.code, loader: 'js' };
+          });
+        },
+      }],
       publicPath: '/',
       // The Cloudflare graph-layout provider imports its ELK worker with a Vite-style `?url` suffix.
       loader: { '.min.js': 'file' },

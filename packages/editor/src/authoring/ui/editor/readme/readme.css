@@ -10,9 +10,6 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-3);
-  padding: var(--space-2);
-  border: 0.0625rem solid var(--line);
-  border-radius: var(--radius-lg);
   background: color-mix(in srgb, var(--bg) 88%, transparent);
   -webkit-backdrop-filter: blur(0.875rem);
   backdrop-filter: blur(0.875rem);

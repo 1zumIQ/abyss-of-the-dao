@@ -437,7 +437,7 @@ export function AssetStylesWorkspace({
       if (uploadMode === 'create') {
         // Suggest the next available path when adding consecutive images.
         setPath(uniqueAssetPath(
-          assetController.snapshot.value.map((asset) => asset.path),
+          assetController.readSnapshot().value.map((asset) => asset.path),
         ));
       }
     } catch (error) {
