@@ -54,14 +54,14 @@ export const cases = [
     id: 'wiki-character-search-retry',
     label: 'Character search failure with retry',
     group: 'Wiki data failures',
-    source: 'apps/wiki/src/modules/catalog/gallery/ui/StateViews.tsx',
+    source: 'packages/catalog-gallery/src/ui/StateViews.tsx',
     description: 'The existing gallery results state for a recoverable search failure.',
   },
   {
     id: 'wiki-character-search-refresh',
     label: 'Character search failure requiring refresh',
     group: 'Wiki data failures',
-    source: 'apps/wiki/src/modules/catalog/gallery/ui/StateViews.tsx',
+    source: 'packages/catalog-gallery/src/ui/StateViews.tsx',
     description: 'The existing gallery results state for an incompatible search index.',
   },
   {

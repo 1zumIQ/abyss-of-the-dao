@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { provider } from '@/tooling/testing/render-with-providers';
 import { screen } from '@testing-library/react';
 import { ModalInteractionProvider } from '@daoyuan/catalog-modal/client';
-import { GalleryClientProvider } from '@/modules/catalog/gallery/client/gallery-client-context';
+import { GalleryClientProvider } from '@daoyuan/catalog-gallery/client/gallery-client-context';
 import { UserPreferencesProvider } from '@daoyuan/catalog-preferences/client';
 import { fortuneIndexPath } from '@daoyuan/catalog-data/domain/fortune-routes';
 import { loreIndexPath } from '@daoyuan/content/lore/routes';

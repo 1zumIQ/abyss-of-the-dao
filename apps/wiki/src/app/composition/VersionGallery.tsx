@@ -4,8 +4,8 @@ import type { Route } from 'next';
 import type { LocalizedText } from '@daoyuan/i18n/core';
 import { getPreviousBeijingWeekId } from '@daoyuan/applause/domain/periods';
 import type { VersionKey } from '@daoyuan/content/versioning/policy';
-import { GalleryClient } from '@/modules/catalog/gallery/client/GalleryClient';
-import { loadVersionGalleryData } from '@/modules/catalog/gallery/server';
+import { GalleryClient } from '@daoyuan/catalog-gallery/client/GalleryClient';
+import { wikiGalleryData } from './gallery-data';
 
 export type VersionGalleryProps = {
   version: VersionKey;
@@ -16,7 +16,7 @@ export async function VersionGallery({
   version,
   initialShareToastMessage,
 }: VersionGalleryProps) {
-  const data = await loadVersionGalleryData(version);
+  const data = await wikiGalleryData.loadVersionGalleryData(version);
   const latestRankingsHref = (
     `/applause/rankings/weekly/${getPreviousBeijingWeekId(new Date())}`
   ) as Route;
