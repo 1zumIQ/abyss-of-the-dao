@@ -182,7 +182,7 @@ export function PreviewPanelContent({
 
   return (
     <>
-      <WorkshopPreviewFailureNotices actionError={preview.actionError} registry={preview.registry} />
+      <WorkshopPreviewFailureNotices presentMessage={preview.presentMessage} actionError={preview.actionError} registry={preview.registry} />
       {/* Preserve desktop state while suspending the hidden dock's dismissal effects. */}
       <Activity mode={desktop ? 'visible' : 'hidden'}>{dock}</Activity>
     </>

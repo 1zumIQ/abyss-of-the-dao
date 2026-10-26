@@ -13,13 +13,6 @@ import { Popover, PopoverContent, PopoverTrigger } from '@daoyuan/ui/popover';
 import {
   useWorkshopPreviewPackage,
 } from './WorkshopPreviewSession';
-import type { ConsumerDirectoryItemV1 } from '@daoyuan/registry/domain/public-index-query';
-import type {
-  ConsumerRegistryStatusProps,
-} from '@daoyuan/registry/action-slots';
-import {
-  presentWorkshopRegistryFailureCategory,
-} from '@daoyuan/registry/ui/client/registry-failure-presentation';
 import { useToast } from '@daoyuan/ui/toast';
 import { LoadingIcon } from '@daoyuan/ui/loading-icon';
 import { Notice } from '@daoyuan/ui/notice';
@@ -36,6 +29,21 @@ import {
   retryAlternates,
   type PackageInstallActionIcon,
 } from './package-install-model';
+
+/** The package facts installation controls need, independent of any directory view model. */
+export type PackageIntentItem = Readonly<{
+  packageId: string;
+  latestRelease: Readonly<{ version: string; displayName: string }>;
+  recentAvailableVersions: readonly string[];
+}>;
+
+type PackageIntentRegistryStatusProps = Readonly<{
+  failurePresentation: Readonly<{ title: string; description: string }>;
+  failureId?: string | null;
+  interactive: boolean;
+  onRetry(): void;
+  status: 'loading' | 'ready' | 'failed' | 'not-found';
+}>;
 
 const ACTION_GLYPHS = {
   pin: Pin,
@@ -60,15 +68,15 @@ const REGISTRY_STATUS_TOAST_ID = 'workshop-registry-status';
 const REGISTRY_FAILED_TOAST_ID = 'workshop-registry-failed';
 
 export function PackageIntentRegistryStatus({
-  failureCategory,
+  failurePresentation,
   failureId,
   interactive,
   onRetry,
   status,
-}: ConsumerRegistryStatusProps) {
+}: PackageIntentRegistryStatusProps) {
   const t = useTranslations(packageInstallMessages);
-  const { locale } = useLocale();
   const { showToast, closeToast } = useToast();
+  const { title: failureTitle, description: failureDescription } = failurePresentation;
   const loading = status === 'loading';
   const failed = status === 'failed';
   const hidden = status === 'not-found' || (status === 'ready' && interactive);
@@ -93,11 +101,10 @@ export function PackageIntentRegistryStatus({
 
   useEffect(() => {
     if (failed) {
-      const failure = presentWorkshopRegistryFailureCategory(failureCategory, locale);
       showToast({
         id: REGISTRY_FAILED_TOAST_ID,
-        message: failure.title,
-        description: `${failure.description} ${t("installation_adjustments_paused")}`,
+        message: failureTitle,
+        description: `${failureDescription} ${t("installation_adjustments_paused")}`,
         tone: 'error',
         persistent: true,
         actions: <>
@@ -108,7 +115,7 @@ export function PackageIntentRegistryStatus({
     } else {
       closeToast(REGISTRY_FAILED_TOAST_ID);
     }
-  }, [failed, failureCategory, failureId, locale, t, onRetry, showToast, closeToast]);
+  }, [failed, failureTitle, failureDescription, failureId, t, onRetry, showToast, closeToast]);
 
   useEffect(() => () => {
     closeToast(REGISTRY_STATUS_TOAST_ID);
@@ -130,7 +137,7 @@ export function PackageIntentRegistryStatus({
 export function DirectoryPackageIntentStatus({
   item,
 }: Readonly<{
-  item: ConsumerDirectoryItemV1;
+  item: PackageIntentItem;
 }>) {
   const t = useTranslations(packageInstallMessages);
   const { locale } = useLocale();
@@ -175,7 +182,7 @@ function PinVersionSelect({
 }: Readonly<{
   candidateDisabled: boolean;
   pinned: boolean;
-  item: ConsumerDirectoryItemV1;
+  item: PackageIntentItem;
   onPin(version: string): Promise<boolean>;
 }>) {
   const t = useTranslations(packageInstallMessages);
@@ -213,7 +220,7 @@ export function DirectoryPackageIntentAction({
   item,
   interactive,
 }: Readonly<{
-  item: ConsumerDirectoryItemV1;
+  item: PackageIntentItem;
   interactive: boolean;
 }>) {
   const t = useTranslations(packageInstallMessages);

@@ -50,7 +50,7 @@ vi.mock(
 );
 
 vi.mock(
-  '@daoyuan/previewer/workshop/session/RegistryActionsProvider',
+  '@/app/workshop/[locale]/(site)/(consumer)/_components/RegistryActionsProvider',
   () => ({
     RegistryActionsProvider: ({
       children,

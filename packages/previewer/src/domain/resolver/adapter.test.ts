@@ -17,7 +17,7 @@ import {
   createJsonLocalPreviewSolverKernelV1,
   LocalPreviewSolverFailureError,
 } from './kernel';
-import type { LocalPreviewSolverInputV1 } from './wire';
+import { decodeLocalPreviewSolverOutputV1, type LocalPreviewSolverInputV1 } from './wire';
 
 const CORE_ID = 'daoyuan.core';
 const A_ID = 'dlc:daoyuan.a';
@@ -867,6 +867,128 @@ describe('local PubGrub resolver adapter', () => {
       schemaVersion: 1,
       kind: 'dependency-cycle',
       nodeIds: [A_ID, B_ID],
+    });
+  });
+
+  it('keeps cycle exclusions local when selecting a preferred implementation', async () => {
+    const { legacy, workshop } = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.componentIds;
+    const { manifest } = await v53Resolver();
+    const index = pinnedIndex([{
+      packageId: A_ID,
+      releases: [
+        release('2.0.0', { [CORE_ID]: '^5.3.0', [B_ID]: '*' }),
+        release('1.0.0', { [CORE_ID]: '^5.3.0' }),
+      ],
+    }, {
+      packageId: B_ID,
+      releases: [
+        release('2.0.0', { [CORE_ID]: '^5.3.0', [A_ID]: '^2.0.0' }),
+        release('1.0.0', { [CORE_ID]: '^5.3.0' }),
+      ],
+    }]);
+    const subject = createLocalPreviewResolverV1({
+      registryIndex: {
+        ...index,
+        current: {
+          ...index.current,
+          cardManifests: [{
+            ...manifest,
+            components: manifest.components.map(component => component.id === legacy
+              ? { ...component, conflicts: { ...component.conflicts, [A_ID]: '^1.0.0' } }
+              : component),
+          }],
+        },
+      },
+      kernel: kernel(),
+    });
+    const result = await subject.resolve({
+      ...request({ packages: [{ packageId: A_ID }] }),
+      coreVersion: manifest.coreVersion,
+      availableComponents: componentCandidates(manifest, [CORE_ID, legacy, workshop]),
+      implementationPreferences: [{
+        preferredComponentId: legacy,
+        candidateComponentIds: [legacy, workshop],
+        version: manifest.coreVersion,
+      }],
+    });
+
+    expect(result).toMatchObject({
+      status: 'resolved',
+      components: expect.arrayContaining([{ componentId: legacy, version: manifest.coreVersion }]),
+      packages: [
+        expect.objectContaining({ packageId: B_ID, version: '1.0.0' }),
+        expect.objectContaining({ packageId: A_ID, version: '2.0.0' }),
+      ],
+    });
+  });
+
+  it.each(['iterations', 'duration', 'cancelled'] as const)(
+    'stops cycle alternatives when the shared %s budget is exhausted',
+    async (stop) => {
+      const realKernel = kernel();
+      let cancelled = false;
+      const subject = createLocalPreviewResolverV1({
+        registryIndex: pinnedIndex([{
+          packageId: A_ID,
+          releases: [release('2.0.0', { [B_ID]: '*' }), release('1.0.0')],
+        }, {
+          packageId: B_ID,
+          releases: [release('1.0.0', { [CORE_ID]: '^5.2.0', [A_ID]: '^2.0.0' })],
+        }]),
+        maxSolverIterations: 100_000,
+        maxDurationMs: 10_000,
+        isCancelled: () => cancelled,
+        kernel: {
+          async solve(input) {
+            const output = decodeLocalPreviewSolverOutputV1(await realKernel.solve(input));
+            if (output.status !== 'resolved') throw new Error('Expected the cyclic fixture to reach graph validation');
+            if (stop === 'cancelled') cancelled = true;
+            return {
+              ...output,
+              metrics: {
+                ...output.metrics,
+                ...(stop === 'iterations' ? { solverIterations: 100_000 } : {}),
+                ...(stop === 'duration' ? { elapsedMs: 10_000 } : {}),
+              },
+            };
+          },
+          memoryByteLength: realKernel.memoryByteLength,
+        },
+      });
+
+      await expect(subject.resolve(request({ packages: [{ packageId: A_ID }] }))).resolves.toEqual({
+        status: 'incomplete',
+        packages: [],
+        diagnosticCodes: [],
+        reason: stop === 'cancelled' ? 'cancelled' : 'resource-exhausted',
+      });
+    },
+  );
+
+  it('preserves an infrastructure failure while trying a cycle alternative', async () => {
+    const realKernel = kernel();
+    const cause = new Error('Worker transport failed');
+    let solvedOnce = false;
+    const subject = createLocalPreviewResolverV1({
+      registryIndex: pinnedIndex([{
+        packageId: A_ID,
+        releases: [release('2.0.0', { [B_ID]: '*' }), release('1.0.0')],
+      }, {
+        packageId: B_ID,
+        releases: [release('1.0.0', { [CORE_ID]: '^5.2.0', [A_ID]: '^2.0.0' })],
+      }]),
+      kernel: {
+        async solve(input) {
+          if (solvedOnce) throw cause;
+          solvedOnce = true;
+          return realKernel.solve(input);
+        },
+        memoryByteLength: realKernel.memoryByteLength,
+      },
+    });
+
+    await expect(subject.resolve(request({ packages: [{ packageId: A_ID }] }))).rejects.toMatchObject({
+      code: 'LOCAL_PREVIEW_SOLVER_FAILED', stage: 'solver-execution', cause,
     });
   });
 

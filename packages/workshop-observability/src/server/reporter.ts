@@ -8,12 +8,8 @@ import {
   type WorkshopHttpFailureOutcome,
 } from '@daoyuan/workshop-observability/failure';
 import { WORKSHOP_FAILURE_ID_HEADER } from '@daoyuan/workshop-observability/support';
-
-export type WorkshopFailureReporter = (
-  error: unknown,
-  context: WorkshopFailureContext,
-  request?: Request,
-) => unknown;
+import type { WorkshopFailureReporter } from '@daoyuan/workshop-observability/failure/contract';
+export type { WorkshopFailureReporter } from '@daoyuan/workshop-observability/failure/contract';
 
 const reporterSymbol = Symbol.for('daoyuan.workshop.failure-reporter');
 

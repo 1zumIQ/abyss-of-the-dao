@@ -56,6 +56,8 @@ import {
   type WorkshopPreviewFailureUi,
   type WorkshopPreviewUiError,
 } from './failure-policy';
+import { presentWorkshopPreviewUiMessage, type WorkshopPreviewRegistryFailurePresenter } from './failure-messages';
+
 import {
   INITIAL_TAVERN_STATE,
   WorkshopTavernApplyController,
@@ -843,6 +845,7 @@ class WorkshopPreviewReactStore {
 }
 
 type WorkshopPreviewSessionBoundaryProps = Readonly<{
+  presentRegistryFailure: WorkshopPreviewRegistryFailurePresenter;
   children: ReactNode;
   createSession: WorkshopPreviewSessionFactory;
   artifactAuthorization?: WorkshopPreviewArtifactAuthorizationPort;
@@ -852,6 +855,7 @@ type WorkshopPreviewSessionBoundaryProps = Readonly<{
 /** Internal injection seam used to verify the real session lifecycle. */
 export function WorkshopPreviewSessionBoundary({
   children,
+  presentRegistryFailure,
   createSession,
   artifactAuthorization,
   lifecycleTarget,
@@ -875,7 +879,12 @@ export function WorkshopPreviewSessionBoundary({
 
   useEffect(() => store.connect(), [store]);
 
+  const presentMessage = useCallback<WorkshopPreviewContextValue['presentMessage']>(
+    (message, locale) => presentWorkshopPreviewUiMessage(message, locale, presentRegistryFailure),
+    [presentRegistryFailure],
+  );
   const value = useMemo<WorkshopPreviewContextValue>(() => Object.freeze({
+    presentMessage,
     actions: store.actions,
     actionError: snapshot.actionError,
     tavern: snapshot.tavern,
@@ -883,7 +892,7 @@ export function WorkshopPreviewSessionBoundary({
     revision: snapshot.revision,
     registry: snapshot.registry,
     state: snapshot.state,
-  }), [snapshot, store]);
+  }), [snapshot, store, presentMessage]);
   const client = useMemo<WorkshopPreviewClient>(() => Object.freeze({
     actions: store.actions,
     localDetails: store.localDetails,

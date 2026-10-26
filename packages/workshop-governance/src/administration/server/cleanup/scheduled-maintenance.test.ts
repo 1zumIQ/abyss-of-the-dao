@@ -9,29 +9,31 @@ const mocks = vi.hoisted(() => ({
   overduePublication: vi.fn(),
 }));
 
-vi.mock('@/platform/cleanup/reconciliation', () => ({
-  reconcileWorkshopCleanupOutbox: mocks.reconcile,
-}));
-
-vi.mock('@daoyuan/workshop-governance/administration/server/cleanup/drizzle-persistence', () => ({
+vi.mock('./drizzle-persistence', () => ({
   readOldestOverdueUploadCleanupIssue: mocks.overdueUpload,
   readOldestOverduePrivateObjectCleanupIssue: mocks.overduePrivateObject,
   readOldestOverduePublicationCleanupIssue: mocks.overduePublication,
 }));
 
-vi.mock('@/platform/database', () => ({
-  withWorkshopDb: async (operation: (database: Readonly<{
-    transaction: (callback: (transaction: unknown) => unknown) => unknown;
-  }>) => unknown) => operation({
-    transaction: callback => callback({}),
-  }),
-}));
+import type {
+  WorkshopDatabase,
+  WorkshopDatabaseExecutor,
+  WorkshopDatabaseTransaction,
+} from '@daoyuan/database/workshop/contract';
+import { createWorkshopScheduledMaintenance } from './scheduled-maintenance';
 
-vi.mock('@daoyuan/workshop-observability/server/reporter', () => ({
-  reportWorkshopFailure: mocks.report,
-}));
-
-import { runWorkshopScheduledMaintenance } from './scheduled-maintenance';
+const database = {
+  transaction: async <Result>(callback: (value: WorkshopDatabaseTransaction) => Promise<Result>) => (
+    callback({} as WorkshopDatabaseTransaction)
+  ),
+} as WorkshopDatabase;
+const withDatabase: WorkshopDatabaseExecutor = async operation => operation(database);
+const runWorkshopScheduledMaintenance = createWorkshopScheduledMaintenance({
+  withDatabase,
+  reconcileOutbox: mocks.reconcile,
+  decodePublicationFailure: () => ({ data: { safeMessage: 'Publication failure' } }),
+  reportFailure: mocks.report,
+});
 
 function runScheduled(
   scheduledAt: number,
@@ -134,6 +136,26 @@ describe('Workshop scheduled maintenance', () => {
         },
       }),
     );
+  });
+
+  it('settles a failed overdue read after reconciliation without blocking other lanes', async () => {
+    mocks.reconcile.mockImplementation(async (topic: string) => ({ topic }));
+    mocks.overduePrivateObject.mockRejectedValue(new Error('Cleanup evidence unavailable'));
+    mocks.registry.mockResolvedValue(undefined);
+
+    const result = await runScheduled(0, 'preview');
+
+    expect(result.assetExpiry.status).toBe('fulfilled');
+    expect(result.assetGc).toMatchObject({
+      status: 'rejected',
+      reason: expect.objectContaining({ message: 'Cleanup evidence unavailable' }),
+    });
+    expect(result.publicationCleanup.status).toBe('fulfilled');
+    expect(result.registry.status).toBe('fulfilled');
+    expect(mocks.report).toHaveBeenCalledWith(expect.any(Error), expect.objectContaining({
+      operation: 'reconcile_asset_gc_outbox',
+      retryable: true,
+    }));
   });
 
   it('settles and reports a rejected Registry Queue handoff independently', async () => {

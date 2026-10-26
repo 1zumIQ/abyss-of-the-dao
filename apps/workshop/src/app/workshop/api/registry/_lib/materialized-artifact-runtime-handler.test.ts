@@ -1,3 +1,4 @@
+import { registryArtifactDownloadApiPath } from '@daoyuan/domain/registry/artifact-download';
 import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
 
 import { describe, expect, it, vi } from 'vitest';
@@ -9,9 +10,7 @@ import {
   decodeRegistryIndexWire,
   registrySnapshotDescriptorWireSchemaV1,
 } from '@daoyuan/domain/registry/snapshot';
-import {
-  registryArtifactDownloadApiPath,
-} from '@daoyuan/registry/domain';
+
 import {
   MaterializedRegistryReadError,
   type MaterializedRegistrySnapshot,

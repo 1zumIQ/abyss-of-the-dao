@@ -14,8 +14,7 @@ import type {
 import type { WorkshopTavernApplyPlanFailureReasonV1 } from '@daoyuan/previewer/domain/tavern-apply-rejection';
 import type { LocalPreviewProfileViolationV1 } from '@daoyuan/previewer/view-model';
 import { localPreviewMessages } from '@daoyuan/previewer/ui/messages';
-import type { WorkshopRegistrySnapshotFailureReason } from '@daoyuan/registry/client';
-import { presentWorkshopRegistryFailure } from '@daoyuan/registry/ui/client/registry-failure-presentation';
+import type { WorkshopRegistrySnapshotFailureReason } from '@daoyuan/domain/registry/consumer-failure';
 
 const workshopPreviewFailureMessages = defineMessages({
   en: {
@@ -174,9 +173,15 @@ function formatProfileBudgetValue(
     : formatCount(value);
 }
 
+export type WorkshopPreviewRegistryFailurePresenter = (
+  reason: WorkshopRegistrySnapshotFailureReason | null,
+  locale: Locale,
+) => Readonly<{ title: string; description: string }>;
+
 export function presentWorkshopPreviewUiMessage(
   message: WorkshopPreviewUiMessage,
   locale: Locale,
+  presentRegistryFailure: WorkshopPreviewRegistryFailurePresenter,
 ): string {
   const t = (key: WorkshopPreviewFailureMessageKey, params?: MessageParameters) => (
     translate(workshopPreviewFailureMessages, locale, key, params)
@@ -185,7 +190,7 @@ export function presentWorkshopPreviewUiMessage(
     case 'text':
       return t(message.key, message.params);
     case 'registry': {
-      const { title, description } = presentWorkshopRegistryFailure(message.reason, locale);
+      const { title, description } = presentRegistryFailure(message.reason, locale);
       return t('titled', { title, description });
     }
     case 'input': {

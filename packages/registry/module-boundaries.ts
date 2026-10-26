@@ -36,7 +36,6 @@ export default {
     'registry.messages': ['i18n.core'],
     'registry.action-slots': ['registry.domain'],
     'registry.client': [
-      'domain.crypto',
       'domain.dymod',
       'domain.registry',
       'registry.domain',

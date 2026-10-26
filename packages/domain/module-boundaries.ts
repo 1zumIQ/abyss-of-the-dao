@@ -16,6 +16,11 @@ export default {
   },
   testSupportEntries: [
     {
+      id: 'domain.test.solver-semantic-vectors',
+      entryFile: 'packages/domain/src/resolution/testing/semantic-vectors.ts',
+      importPath: '@daoyuan/domain/resolution/testing/semantic-vectors',
+    },
+    {
       id: 'domain.test.mod-content-fixtures',
       entryFile: 'packages/domain/src/mod-content/testing/fixtures.ts',
       importPath: '@daoyuan/domain/mod-content/testing/fixtures',
@@ -58,7 +63,7 @@ export default {
     'domain.assets': ['domain.mod-content', 'domain.dymod'],
     'domain.content-diff': ['domain.mod-content'],
     'domain.mod-content': ['content.images', 'domain.dymod', 'domain.opening', 'schema.text', 'schema.versioned-envelope'],
-    'domain.resolution': ['domain.mod-content', 'content.versioning', 'domain.card-manifest'],
+    'domain.resolution': ['domain.mod-content', 'content.versioning', 'domain.card-manifest', 'domain.tavern'],
     'domain.resource-references': ['domain.dymod', 'domain.mod-content'],
     'domain.submission': [
       'domain.assets',

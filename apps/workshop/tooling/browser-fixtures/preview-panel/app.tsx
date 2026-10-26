@@ -16,6 +16,8 @@ import { createEmptyLocalPreviewProjectionV1 } from '@daoyuan/previewer/view-mod
 import { ConsumerExactReleasePage } from '@daoyuan/registry/ui/client/ConsumerExactReleasePage';
 import { ConsumerRegistryActionsContext } from '@daoyuan/registry/ui/client/ConsumerRegistryActionsContext';
 import { WorkshopConsumerRegistryContext } from '@daoyuan/registry/ui/client/session/WorkshopConsumerRegistryContext';
+import { presentWorkshopRegistryFailure } from '@daoyuan/registry/ui/client/registry-failure-presentation';
+import { presentWorkshopPreviewUiMessage } from '@daoyuan/previewer/workshop/session/failure-messages';
 
 import { createFixtureAppRouter } from '../fixture-app-router';
 
@@ -35,6 +37,7 @@ import './fixture.css';
 const parameters = new URLSearchParams(window.location.search);
 const emptyPreview = parameters.has('dismissal');
 const preview: PreviewPanelContentProps['preview'] = {
+  presentMessage: (message, locale) => presentWorkshopPreviewUiMessage(message, locale, presentWorkshopRegistryFailure),
   state: {
     analysis: emptyPreview
       ? { status: 'no-verdict', verdict: null, reason: 'pending-card-context' }

@@ -7,6 +7,7 @@ import type { WorkshopPreviewCardFile, WorkshopPreviewRegistrySnapshotSourceV1, 
 import type { WorkshopPreviewWorkerViewState } from '@daoyuan/previewer/worker/protocol';
 import type { WorkshopLocalPreviewFailureDetails } from '@daoyuan/previewer/workshop/client/tavern-diagnostics';
 import type { WorkshopPreviewUiError } from './failure-policy';
+import type { Locale } from '@daoyuan/i18n/core';
 import type { WorkshopPreviewUiMessage } from './failure-messages';
 import type { WorkshopPreviewPackageSelection } from './package-selection';
 
@@ -95,6 +96,7 @@ export type WorkshopLocalPreviewDetailsClient = Readonly<{
 }>;
 
 export type WorkshopPreviewContextValue = Readonly<{
+  presentMessage(message: WorkshopPreviewUiMessage, locale: Locale): string;
   state: WorkshopPreviewWorkerViewState;
   revision: number;
   registry: WorkshopPreviewRegistryAvailability;
