@@ -455,6 +455,8 @@ export function VirtualizedCharacterGrid({
   }, [rows]);
   const {
     isActive: isVirtualizing,
+    virtualItems: virtualRows,
+    totalSize,
     virtualizer: rowVirtualizer,
   } = useAppRouterWindowVirtualizer<HTMLDivElement>({
     count: rows.length,
@@ -525,7 +527,7 @@ export function VirtualizedCharacterGrid({
     '--virtual-card-width': `${metrics.cardWidthPx}px`,
   };
 
-  const firstVisibleKey = rowVirtualizer.getVirtualItems()[0]?.key;
+  const firstVisibleKey = virtualRows[0]?.key;
   useBrowserLayoutEffect(() => {
     if (freezeMeasurements) return;
     const card = gridRef.current?.querySelector<HTMLElement>('.c-character-card');
@@ -606,7 +608,6 @@ export function VirtualizedCharacterGrid({
     );
   }
 
-  const virtualRows = rowVirtualizer.getVirtualItems();
   const featuredVirtualRow = virtualRows.find((row) => isFeaturedCharacterRow(rows[row.index], hasFeaturedCharacterRow));
   const feature = featuredRow?.state === 'ready' && featuredVirtualRow ? featuredRow : undefined;
   const featuredCharacters = feature && featuredVirtualRow && rows[featuredVirtualRow.index]?.kind === 'characters'
@@ -624,7 +625,7 @@ export function VirtualizedCharacterGrid({
   return (
     <section ref={gridRef} className="c-character-virtual-grid" aria-label={t('characterList')}
       aria-busy={isFeaturedRowLoading ? 'true' : undefined} style={gridStyle}>
-      <div className="c-character-virtual-grid__spacer" style={{ height: `${rowVirtualizer.getTotalSize()}px` }}>
+      <div className="c-character-virtual-grid__spacer" style={{ height: `${totalSize}px` }}>
         {feature && featuredVirtualRow && featuredCharacters.length > 0 ? (
           <div className="c-character-virtual-grid__featured-group c-character-virtual-grid__featured-group--virtual c-app-entrance__frame"
             role="group" aria-label={t('featuredCharacterCount', { p0: featuredRowLabel(feature.source, featuredCharacters.length, locale), p1: featuredCharacters.length })}

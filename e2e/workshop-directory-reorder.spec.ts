@@ -44,6 +44,28 @@ async function sampleClick(page: Page, name: string): Promise<SampleReport> {
   return sample;
 }
 
+test('compiled directory list rows update while scrolling', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.setViewportSize({ width: 1000, height: 700 });
+  const region = await openDirectory(page, '/?layout=list');
+  const cards = region.getByRole('article');
+  // A later count response also changes the card props, which can hide stale virtual rows.
+  await expect(cards.first().getByLabel(/^Downloads: /)).toBeVisible();
+  const initialName = await cards.first().getByRole('heading').innerText();
+
+  await page.evaluate(() => window.scrollTo({ top: 6000, behavior: 'instant' }));
+
+  await expect(region.getByRole('heading', { name: initialName, exact: true })).not.toBeAttached();
+  const visibleNames = () => cards.getByRole('heading').evaluateAll((elements) => elements
+    .filter((element) => {
+      const bounds = element.getBoundingClientRect();
+      return bounds.bottom > 0 && bounds.top < window.innerHeight;
+    })
+    .map((element) => element.textContent));
+  await expect.poll(visibleNames).not.toEqual([]);
+  expect(await cards.count()).toBeLessThan(120);
+});
+
 function slowestFrameGap(frames: readonly SampleFrame[]): number {
   return frames.reduce((value, frame, index) => (
     index === 0 ? value : Math.max(value, frame.time - frames[index - 1].time)
