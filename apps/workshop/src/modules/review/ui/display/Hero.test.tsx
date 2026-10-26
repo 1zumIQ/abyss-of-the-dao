@@ -16,7 +16,7 @@ describe('Hero', () => {
     submittedAt: '2026-09-15T12:00:00.000Z',
   };
 
-  it('renders submission identity, badges, summary and tags with decision navigation', () => {
+  it('renders identity, badges, summary and tags without a duplicate workspace action', () => {
     render(
       <Hero
         decision={null}
@@ -27,19 +27,28 @@ describe('Hero', () => {
     );
 
     expect(screen.getByRole('heading', { name: '雪原物语' })).toBeInTheDocument();
-    expect(screen.getByText("Community MOD")).toBeInTheDocument();
-    expect(screen.getByText('v1.2.0')).toBeInTheDocument();
-    expect(screen.getByText("Awaiting review")).toBeInTheDocument();
-    expect(screen.getByText('mod:pub_v1_test.snow')).toBeInTheDocument();
-    expect(screen.getAllByText('01890d57-02d8-7cc1-98a1-123456789a01').length).toBeGreaterThan(0);
+    expect(document.querySelector('.c-review-hero__badges')).toBeInTheDocument();
+    const badges = document.querySelectorAll('.c-review-hero__badges [data-slot="badge"]');
+    expect(badges).toHaveLength(3);
+    for (const badge of badges) {
+      expect(badge).toHaveClass('h-6', 'px-2.5', 'py-0');
+      expect(badge).not.toHaveAttribute('size');
+    }
+    expect(document.querySelectorAll('.c-review-hero__identifier-label')).toHaveLength(2);
+    const packageRow = screen.getByText('mod:pub_v1_test.snow').closest('p');
+    const submissionRow = screen.getAllByText('01890d57-02d8-7cc1-98a1-123456789a01')[0]?.closest('p');
+    expect(packageRow?.parentElement).toHaveClass('c-review-hero__identifiers');
+    expect(packageRow?.nextElementSibling).toBe(submissionRow);
+    expect(packageRow?.parentElement?.nextElementSibling).toBeNull();
     expect(screen.getByText('这是一个精彩的雪原故事模组。')).toBeInTheDocument();
     expect(screen.getByText('Story')).toBeInTheDocument();
     expect(screen.getByText('Visuals')).toBeInTheDocument();
-
-    const jumpLink = screen.getByRole('link', { name: "Go to review decision" });
-    expect(jumpLink).toHaveAttribute('href', '#review-section-decision');
-
-    expect(screen.getByText(/pub_v1_author/u)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /review workspace/i }))
+      .not.toBeInTheDocument();
+    const metadata = screen.getByText(/pub_v1_author/u).closest('.c-pub-hero__meta');
+    expect(metadata?.previousElementSibling).toBe(packageRow?.parentElement?.parentElement);
+    expect(metadata?.textContent).toContain('Owner: pub_v1_author');
+    expect(metadata?.textContent).toContain('Submitted at ');
   });
 
   it('reflects approved or rejected decision outcomes in badges', () => {
