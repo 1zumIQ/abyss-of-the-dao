@@ -3,7 +3,7 @@ import { selectMessage } from '@daoyuan/i18n/core';
 import { LocalizedMessage } from '@daoyuan/i18n/react';
 import { WikiRouteHeader } from '@/app/composition/WikiRouteHeader';
 import { chromeMessages } from '@/app/composition/chrome-messages';
-import { normalizeVersionKey } from '@daoyuan/catalog/versioning';
+import { normalizeVersionKey } from '@daoyuan/content/versioning';
 
 export default async function LoreRoutesLayout({
   children,

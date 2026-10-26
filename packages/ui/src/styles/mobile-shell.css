@@ -206,7 +206,7 @@
   cursor: pointer;
   background: color-mix(in srgb, var(--bg, #0d100c) 95%, transparent);
   border: 1px solid var(--button-border, var(--mobile-shell-line));
-  border-radius: 999rem;
+  border-radius: var(--radius-full);
   transition: color 160ms ease, border-color 160ms ease, transform 100ms ease;
   -webkit-tap-highlight-color: transparent;
 }
@@ -247,6 +247,11 @@
 .c-mobile-topbar__action svg {
   inline-size: 1.25rem;
   block-size: 1.25rem;
+}
+
+.c-mobile-topbar__action-visual {
+  display: inline-flex;
+  pointer-events: none;
 }
 
 .c-mobile-topbar__scroll-top {
@@ -291,7 +296,7 @@
   padding-inline: 0.75rem;
   background: var(--mobile-shell-field);
   border: 1px solid var(--mobile-shell-line);
-  border-radius: 999rem;
+  border-radius: var(--radius-full);
 }
 
 .c-mobile-topbar__search-field:focus-within {
@@ -339,7 +344,7 @@
   cursor: pointer;
   background: transparent;
   border: 0;
-  border-radius: 999rem;
+  border-radius: var(--radius-full);
   -webkit-tap-highlight-color: transparent;
 }
 
@@ -421,7 +426,7 @@
   -webkit-backdrop-filter: var(--mobile-shell-blur);
   backdrop-filter: var(--mobile-shell-blur);
   border: 0.0625rem solid color-mix(in srgb, var(--foreground) 9%, transparent);
-  border-radius: 999rem;
+  border-radius: var(--radius-full);
   box-shadow: 0 0.375rem 1.25rem color-mix(in srgb, var(--shadow-color, #000) 20%, transparent);
 }
 
@@ -437,7 +442,7 @@
   padding-block: 0.375rem;
   color: var(--text-muted, #a89f8a);
   text-decoration: none;
-  border-radius: 999rem;
+  border-radius: var(--radius-full);
   -webkit-tap-highlight-color: transparent;
 }
 
@@ -506,7 +511,15 @@
   z-index: calc(var(--mobile-shell-z, 40) + 10);
   inline-size: 14rem;
   max-inline-size: calc(100vw - 1.5rem);
-  max-block-size: min(32rem, 64dvh);
+  /* Radix measures the room below the trigger; reserve the floating tab bar so the menu stops above it. */
+  max-block-size: min(
+    32rem,
+    calc(
+      var(--radix-dropdown-menu-content-available-height, 64dvh)
+      - var(--mobile-shell-tabbar-size)
+      - var(--mobile-shell-safe-area-bottom)
+    )
+  );
   padding: 0.25rem;
   overflow-x: hidden;
   overflow-y: auto;
@@ -638,7 +651,7 @@
   inline-size: 2.375rem;
   block-size: 1.4375rem;
   background: color-mix(in oklab, var(--text-muted, #a89f8a) 32%, transparent);
-  border-radius: 999rem;
+  border-radius: var(--radius-full);
   transition: background-color 180ms ease;
 }
 
@@ -688,7 +701,8 @@
 }
 
 .c-mobile-menu__filter-trigger:hover,
-.c-mobile-menu__filter-trigger:focus-visible {
+.c-mobile-menu__filter-trigger:focus-visible,
+.c-mobile-menu__filter-reset[data-highlighted] {
   background: color-mix(in oklab, var(--gold, #c8a45a) 14%, transparent);
 }
 

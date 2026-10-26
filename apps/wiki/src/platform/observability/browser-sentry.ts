@@ -7,9 +7,9 @@ import {
 import { readEnabledSentryDsn } from '@daoyuan/monitoring/sentry';
 import * as Sentry from '@sentry/nextjs';
 
-import { sanitizeWikiSentryEvent } from '@/platform/observability/sentry-event';
+import { sanitizeWikiSentryEvent } from '@daoyuan/wiki-observability/sentry-event';
 
-import { setWikiClientRemoteReporter, type WikiClientFailure } from './client-failure';
+import { setWikiClientRemoteReporter, type WikiClientFailure } from '@daoyuan/wiki-observability/client';
 
 export function initializeWikiBrowserSentry(
   configuredDsn: string | undefined,

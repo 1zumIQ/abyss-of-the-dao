@@ -1,5 +1,17 @@
 # Scripts boundaries
 
+- Scripts is a delivery unit: keep configured entrypoints, module/asset URLs,
+  build/release identity, artifact assembly, fixtures and CDN release tooling here.
+  Tavern Runtime, Character Creator, Terms Widget and Applause own their complete
+  feature implementations, state/persistence, UI, diagnostics, startup/retry/teardown
+  lifecycle and behavior tests in their packages. The name `entrypoint` or
+  `bootstrap` does not make lifecycle code delivery configuration. Follow the
+  [capability boundaries](../../docs/architecture/capability-package-boundaries.md);
+  keep these established capability boundaries cohesive. Dedicated App features
+  may own their complete implementation and tests; other package boundaries need
+  shared use or concrete dependency, runtime, verification or maintenance benefits.
+  Do not mechanically package directories, duplicate shared behavior, or let a
+  package depend on App source.
 - Own only `/scripts/**`, `/scripts/api/**`, and `/scripts-static/**`.
 - Fail closed unless `DAOYUAN_SCRIPTS_ZONE_ENABLED=true`.
 - When enabled, expose only anonymous read-only test assets with `no-store` and `noindex`; do not add secrets, write APIs, or operational entry points.

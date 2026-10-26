@@ -7,6 +7,7 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 export const GET = createHealthzHandler({
+  environment: () => process.env,
   cdnHeaders: createWikiProviderCacheHeaders('no-store'),
   component: 'wiki-runtime',
   zone: 'wiki',

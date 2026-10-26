@@ -1,0 +1,51 @@
+{
+  "name": "@daoyuan/publishing",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./agent-knowledge/client": "./src/agent-knowledge/client.ts",
+    "./agent-knowledge/contracts": "./src/agent-knowledge/contracts.ts",
+    "./agent-knowledge/server": "./src/agent-knowledge/server/index.ts",
+    "./agent-knowledge/ui": "./src/agent-knowledge/ui/WikiAgentKnowledgeWebMcp.tsx",
+    "./markdown": "./src/markdown/index.ts",
+    "./negotiation": "./src/negotiation.ts",
+    "./paths": "./src/paths.ts"
+  },
+  "scripts": {
+    "typecheck": "tsrs -p tsconfig.json --noEmit && tsrs -p tsconfig.test.json --noEmit",
+    "lint": "node ../../tooling/verification/lint.mjs src vitest.config.ts --max-warnings=0",
+    "test:unit": "vitest run --config vitest.config.ts"
+  },
+  "dependencies": {
+    "@daoyuan/content": "workspace:*",
+    "@daoyuan/data": "workspace:*",
+    "@daoyuan/schema": "workspace:*",
+    "@daoyuan/search": "workspace:*",
+    "@daoyuan/webmcp": "workspace:*",
+    "react": "catalog:",
+    "remark-parse": "catalog:",
+    "remark-stringify": "catalog:",
+    "server-only": "catalog:",
+    "unified": "catalog:",
+    "unist-util-visit": "catalog:",
+    "yaml": "catalog:",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@daoyuan/config": "workspace:*",
+    "@testing-library/jest-dom": "catalog:",
+    "@testing-library/react": "catalog:",
+    "@types/mdast": "catalog:",
+    "@types/node": "catalog:",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "@vitejs/plugin-react": "catalog:",
+    "eslint": "catalog:",
+    "jsdom": "catalog:",
+    "react-dom": "catalog:",
+    "tsrs": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

@@ -29,7 +29,7 @@ describe('change surface classification', () => {
   it.each([
     ['apps/workshop/src/modules/shell/ui/RouteError.tsx', 'production', 'workshop.shell.ui'],
     ['apps/wiki/src/app/composition/WikiRouteError.tsx', 'production', 'apps/wiki/src/app'],
-    ['apps/workshop/drizzle/20260813170247_baseline.sql', 'production', 'apps/workshop'],
+    ['packages/database/migrations/workshop/20260813170247_baseline.sql', 'production', 'packages/database'],
     ['apps/workshop/src/app/global-error.test.tsx', 'test', undefined],
     ['packages/config/testing/vitest-setup.ts', 'test', undefined],
     ['apps/wiki/tooling/browser-fixtures/error-pages/route-failure-stub.ts', 'fixture', undefined],
@@ -42,8 +42,11 @@ describe('change surface classification', () => {
     ['apps/workshop/wrangler.jsonc', 'configuration', undefined],
     ['.github/workflows/check.yml', 'configuration', undefined],
     ['tooling/verification/module-boundaries/config.ts', 'registration', undefined],
+    ['apps/workshop/module-boundaries.ts', 'registration', undefined],
+    ['packages/ui/module-boundaries.ts', 'registration', undefined],
+    ['tooling/verification/module-boundaries/workspaces.ts', 'tooling', undefined],
     ['pnpm-lock.yaml', 'lockfile', undefined],
-    ['packages/catalog-data/data/catalog/character-overrides.json', 'data', undefined],
+    ['packages/data/data/catalog/character-overrides.json', 'data', undefined],
   ])('classifies %s as %s', (file, category, area) => {
     const classified = classifyFile({ path: file }, areas);
     expect([classified.category, classified.area]).toEqual([category, area]);

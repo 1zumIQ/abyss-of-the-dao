@@ -4,11 +4,11 @@ import { LoreIndexRouteContent } from './LoreIndexRouteContent';
 
 const getLoreIndexDataMock = vi.hoisted(() => vi.fn());
 
-vi.mock('@/modules/catalog/lore/query', () => ({
-  getLoreIndexData: getLoreIndexDataMock,
+vi.mock('@/platform/catalog', () => ({
+  wikiCatalog: { getLoreIndexData: getLoreIndexDataMock },
 }));
 
-vi.mock('./LoreCatalogShell', () => ({
+vi.mock("@/features/lore/LoreCatalogShell", () => ({
   LoreCatalogShell: ({ children }: { children: React.ReactNode }) => (
     <article data-testid="lore-catalog">{children}</article>
   ),

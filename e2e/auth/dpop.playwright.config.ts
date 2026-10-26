@@ -6,7 +6,9 @@ export default defineConfig({
   testMatch: ['cross-zone/applause-external-auth.spec.ts', 'auth/embedded-consumer.acceptance.ts', 'auth/workshop-login.acceptance.ts', 'auth/workshop-preview.acceptance.ts'],
   grep: /consumer binds real browser DPoP|cross-site settings login|Workshop React shared login|Workshop protected preview/u,
   outputDir: '/tmp/daoyuan-dpop-browser-results',
-  workers: 1,
+  // Each file/project owns its fixtures; keep cases within a file sequential.
+  fullyParallel: false,
+  workers: 4,
   timeout: 30_000,
   use: {
     baseURL: 'https://dpop-fixture.test',

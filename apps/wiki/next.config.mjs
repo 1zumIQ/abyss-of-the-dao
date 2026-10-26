@@ -144,8 +144,8 @@ const nextConfig = {
   htmlLimitedBots: /.*/,
   transpilePackages: [
     '@daoyuan/auth',
-    '@daoyuan/catalog',
-    '@daoyuan/catalog-data',
+    '@daoyuan/content',
+    '@daoyuan/data',
     '@daoyuan/monitoring',
     '@daoyuan/notifications',
     '@daoyuan/ui',

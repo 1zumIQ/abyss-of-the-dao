@@ -5,11 +5,11 @@ import {
   buildPrivateImageBlobPathname,
   buildRegistryCurrentBlobPathname,
   WorkshopBlobReadIntegrityError,
-} from '@/platform/blob';
+} from '@daoyuan/blob/workshop';
 import {
   WorkshopBlobBodyTimeoutError,
   WorkshopBlobOperationTimeoutError,
-} from '@/platform/blob/server';
+} from '@daoyuan/blob/workshop/server';
 
 import {
   createLegacyVercelRegistryReadinessBlobPort,

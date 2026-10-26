@@ -6,7 +6,11 @@ import { notificationChangedSignalCodec } from '@daoyuan/notifications/contracts
 
 const MAX_FAILED_HANDSHAKES = 3;
 
-/** Signals only invalidate HTTP snapshots. A failed subscription keeps HTTP usable. */
+/**
+ * Signals only invalidate HTTP snapshots. A failed subscription keeps HTTP
+ * usable. Returns whether the path's first subscription attempt has settled;
+ * callers read before then and reconcile once it has.
+ */
 export function useChangedSocket(
   path: string | null,
   onChanged: () => void,
@@ -41,7 +45,7 @@ export function useChangedSocket(
       function recoverSnapshot() {
         if (recoveryRequested) return;
         recoveryRequested = true;
-        // The first settlement activates SWR's initial snapshot itself.
+        // The caller reconciles the first settlement through the returned state.
         if (settle()) recovered();
       }
       const url = new URL(path!, window.location.origin);
@@ -113,6 +117,8 @@ export function useChangedSocket(
       clearTimeout(handshake);
       clearTimeout(retry);
       socket?.close();
+      // A reopened path settles on its own subscription, not a previous one.
+      setSettledPath(null);
     };
   }, [path]);
 

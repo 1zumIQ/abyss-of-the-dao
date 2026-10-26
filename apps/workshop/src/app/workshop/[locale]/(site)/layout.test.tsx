@@ -18,7 +18,7 @@ import {
   vi,
 } from 'vitest';
 
-import { useWorkshopBrowserAuth } from '@/modules/shell/ui/useWorkshopBrowserAuth';
+import { useWorkshopBrowserAuth } from '@daoyuan/workshop-client/shell/useWorkshopBrowserAuth';
 
 import WorkshopConsumerLayout from './(consumer)/layout';
 import WorkshopLayout from './layout';
@@ -34,12 +34,12 @@ vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
 }));
 
-vi.mock('@/modules/authoring/ui/state/workshop-history-tracker', () => ({
+vi.mock('@daoyuan/editor/authoring/ui/state/workshop-history-tracker', () => ({
   WorkshopHistoryTracker: () => null,
 }));
 
 vi.mock(
-  '@/modules/local-preview/ui/session/WorkshopPreviewProvider',
+  '@/app/workshop/[locale]/(site)/(consumer)/_components/WorkshopPreviewProvider',
   async () => {
     const {
       useEffect: useReactEffect,
@@ -71,16 +71,16 @@ vi.mock(
   },
 );
 
-vi.mock('@/modules/local-preview/ui/panel/PreviewPanel', () => ({
+vi.mock('@daoyuan/previewer/workshop/panel/PreviewPanel', () => ({
   PreviewPanel: () => null,
 }));
 
-vi.mock('@/modules/local-preview/ui/session/RegistryActionsProvider', () => ({
+vi.mock('@/app/workshop/[locale]/(site)/(consumer)/_components/RegistryActionsProvider', () => ({
   RegistryActionsProvider: ({ children }: Readonly<{ children: ReactNode }>) => children,
 }));
 
 vi.mock(
-  '@/modules/registry/ui/client/session/WorkshopConsumerRegistryProvider',
+  '@daoyuan/registry/ui/client/session/WorkshopConsumerRegistryProvider',
   () => ({
     WorkshopConsumerRegistryProvider: ({
       children,

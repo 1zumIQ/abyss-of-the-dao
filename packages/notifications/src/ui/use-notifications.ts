@@ -23,11 +23,98 @@ import {
 
 import { useChangedSocket } from './changed-socket';
 
+/** Header carrying the server record's failure ID on a failed notification response. */
+const NOTIFICATION_FAILURE_ID_HEADER = 'X-DaoYuan-Failure-Id';
+const FAILURE_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
+
+export type NotificationRequestOperation =
+  | 'read_count'
+  | 'read_list'
+  | 'read_history'
+  | 'read_detail'
+  | 'read_latest'
+  | 'vote'
+  | 'acknowledge'
+  | 'dismiss'
+  | 'restore';
+
+/**
+ * `transport`: no response arrived; `response`: a response arrived but could
+ * not be decoded; `rejected`: the server returned a decoded error code.
+ */
+export type NotificationRequestStage = 'transport' | 'response' | 'rejected';
+
+const WRITE_OPERATIONS: ReadonlySet<NotificationRequestOperation> = new Set(['vote', 'acknowledge', 'dismiss', 'restore']);
+
+function isNotificationWriteOperation(operation: NotificationRequestOperation): boolean {
+  return WRITE_OPERATIONS.has(operation);
+}
+
 export class NotificationRequestError extends Error {
-  constructor(readonly code: NotificationErrorCode, readonly status: number, options?: ErrorOptions) {
-    super(code, options);
+  readonly stage: NotificationRequestStage;
+  readonly operation: NotificationRequestOperation;
+  /** The server record's failure ID, when the response named one. */
+  readonly failureId: string | null;
+  /** The ID shown to the user: the server's, or the browser report's once reported. */
+  diagnosticId: string | null;
+  /**
+   * For an unconfirmed vote: whether the poll was reread afterwards, so it
+   * shows the saved choices (`reread`), or that read failed too (`failed`).
+   */
+  voteRecovery: 'reread' | 'failed' | null = null;
+
+  constructor(
+    readonly code: NotificationErrorCode,
+    readonly status: number | null,
+    options: ErrorOptions & Readonly<{
+      stage: NotificationRequestStage;
+      operation: NotificationRequestOperation;
+      failureId?: string | null;
+    }>,
+  ) {
+    super(code, options.cause === undefined ? undefined : { cause: options.cause });
     this.name = 'NotificationRequestError';
+    this.stage = options.stage;
+    this.operation = options.operation;
+    this.failureId = options.failureId ?? null;
+    this.diagnosticId = this.failureId;
   }
+
+  /** For a write, whether it is known not to have been applied; `null` for a read. */
+  get writeOutcome(): 'not_applied' | 'unconfirmed' | null {
+    return isNotificationWriteOperation(this.operation) ? notificationWriteOutcome(this) : null;
+  }
+}
+
+/**
+ * Whether a failed write is known not to have been applied. A lost response,
+ * an undecodable one or a server error does not prove that nothing changed.
+ */
+export function notificationWriteOutcome(error: unknown): 'not_applied' | 'unconfirmed' {
+  return error instanceof NotificationRequestError
+    && error.stage === 'rejected'
+    && error.status !== null
+    && error.status < 500
+    ? 'not_applied'
+    : 'unconfirmed';
+}
+
+/** Records unexpected failures; apps pass their consented browser reporter. */
+export type NotificationFailureReporting = Readonly<{
+  /** Reports the failure once and returns the browser report's diagnostic ID, if any. */
+  report(error: NotificationRequestError): string | null;
+}>;
+
+function isUnexpectedFailure(error: NotificationRequestError): boolean {
+  if (error.stage === 'response') return true;
+  if (error.status !== null && error.status >= 500) return true;
+  // A read that cannot reach the server is ordinary offline state; a write is not.
+  return error.stage === 'transport' && isNotificationWriteOperation(error.operation);
+}
+
+function readFailureId(headers: Headers): string | null {
+  const value = headers.get(NOTIFICATION_FAILURE_ID_HEADER);
+  return value !== null && FAILURE_ID_PATTERN.test(value) ? value : null;
 }
 
 function compareNotificationSummaries(left: NotificationSummary, right: NotificationSummary): number {
@@ -54,7 +141,11 @@ const readOptions = {
 } as const;
 
 /** Mount within the keyed account-owned SWR provider. */
-export function useNotifications(detailId: string | null, listVisible: boolean) {
+export function useNotifications(
+  detailId: string | null,
+  listVisible: boolean,
+  reporting?: NotificationFailureReporting,
+) {
   const { cache, mutate: mutateCache } = useSWRConfig();
   const [authRejected, setAuthRejected] = useState(false);
   const [rejectedDetailId, setRejectedDetailId] = useState<string | null>(null);
@@ -77,6 +168,13 @@ export function useNotifications(detailId: string | null, listVisible: boolean) 
     optimisticallyRead: boolean;
   }>());
   const disposed = useRef(false);
+  const reportingRef = useRef(reporting);
+  // Background reads repeat; each kind of read failure is reported once per scope.
+  const reportedReads = useRef(new Set<string>());
+  // The detail whose subscription has settled and been followed by a read.
+  const settledDetailRead = useRef<string | null>(null);
+  // Whether both feed subscriptions have settled and been followed by a read.
+  const settledFeedRead = useRef(false);
 
   useEffect(() => {
     disposed.current = false;
@@ -91,44 +189,88 @@ export function useNotifications(detailId: string | null, listVisible: boolean) 
   useLayoutEffect(() => {
     activeDetailId.current = detailId;
     activeListVisible.current = listVisible;
-  }, [detailId, listVisible]);
+    reportingRef.current = reporting;
+  }, [detailId, listVisible, reporting]);
   useEffect(() => () => {
     clearTimeout(detailRecovery.current);
     detailRecovery.current = undefined;
   }, [detailId]);
 
-  const request = useCallback(async (url: string, body?: string): Promise<unknown> => {
+  const fail = useCallback((error: NotificationRequestError): NotificationRequestError => {
+    if (!isUnexpectedFailure(error)) return error;
+    if (!isNotificationWriteOperation(error.operation)) {
+      const key = `${error.operation}:${error.stage}:${error.status ?? 'none'}`;
+      if (reportedReads.current.has(key)) return error;
+      reportedReads.current.add(key);
+    }
+    try {
+      const reportedId = reportingRef.current?.report(error) ?? null;
+      // The server's ID names the record operators look up; the browser report reuses it.
+      error.diagnosticId = error.failureId ?? reportedId;
+    } catch {
+      // Reporting must not replace the failure the user sees.
+    }
+    return error;
+  }, []);
+
+  const request = useCallback(async <T>(
+    url: string,
+    operation: NotificationRequestOperation,
+    decode: (data: unknown) => T,
+    body?: string,
+  ): Promise<T> => {
     if (disposed.current) throw new DOMException('Notification scope closed', 'AbortError');
     const controller = new AbortController();
     requests.current.add(controller);
+    const closed = () => controller.signal.aborted || disposed.current;
     try {
-      const response = await fetch(url, {
-        method: body === undefined ? 'GET' : 'POST',
-        credentials: 'same-origin',
-        cache: 'no-store',
-        signal: controller.signal,
-        ...(body === undefined ? {} : {
-          headers: { 'Content-Type': 'application/json' },
-          body,
-        }),
-      });
-      if (controller.signal.aborted || disposed.current) {
+      let response: Response;
+      try {
+        response = await fetch(url, {
+          method: body === undefined ? 'GET' : 'POST',
+          credentials: 'same-origin',
+          cache: 'no-store',
+          signal: controller.signal,
+          ...(body === undefined ? {} : {
+            headers: { 'Content-Type': 'application/json' },
+            body,
+          }),
+        });
+      } catch (cause) {
+        if (closed()) throw new DOMException('Notification scope closed', 'AbortError');
+        throw fail(new NotificationRequestError('UNAVAILABLE', null, { stage: 'transport', operation, cause }));
+      }
+      if (closed()) {
         throw new DOMException('Notification scope closed', 'AbortError');
       }
       if (response.status === 401) setAuthRejected(true);
-      const data: unknown = await response.json();
-      if (controller.signal.aborted || disposed.current) {
+      const failureId = readFailureId(response.headers);
+      let data: unknown;
+      try {
+        data = await response.json();
+      } catch (cause) {
+        if (closed()) throw new DOMException('Notification scope closed', 'AbortError');
+        // A proxy error page or a cut-off body is a response, not a business rejection.
+        throw fail(new NotificationRequestError('UNAVAILABLE', response.status, { stage: 'response', operation, failureId, cause }));
+      }
+      if (closed()) {
         throw new DOMException('Notification scope closed', 'AbortError');
       }
       if (!response.ok) {
         const error = notificationErrorCodec.safeDecode(data);
-        throw new NotificationRequestError(error.success ? error.data.data.code : 'UNAVAILABLE', response.status);
+        throw fail(error.success
+          ? new NotificationRequestError(error.data.data.code, response.status, { stage: 'rejected', operation, failureId })
+          : new NotificationRequestError('UNAVAILABLE', response.status, { stage: 'response', operation, failureId, cause: error.error }));
       }
-      return data;
+      try {
+        return decode(data);
+      } catch (cause) {
+        throw fail(new NotificationRequestError('UNAVAILABLE', response.status, { stage: 'response', operation, failureId, cause }));
+      }
     } finally {
       requests.current.delete(controller);
     }
-  }, []);
+  }, [fail]);
 
   const discardHistory = useCallback(() => {
     // Offset pages belong to the old timeline. The next Load more starts again
@@ -150,6 +292,7 @@ export function useNotifications(detailId: string | null, listVisible: boolean) 
   const refreshFeeds = useEffectEvent(() => {
     clearTimeout(feedRecovery.current);
     feedRecovery.current = undefined;
+    if (feedsSubscribed) settledFeedRead.current = true;
     markHistoryStale();
     // Mutation completion refreshes both snapshots after all queued dismiss/Undo writes.
     if (dismissalWrites.current > 0) return;
@@ -159,7 +302,9 @@ export function useNotifications(detailId: string | null, listVisible: boolean) 
   const refreshDetail = useEffectEvent(() => {
     clearTimeout(detailRecovery.current);
     detailRecovery.current = undefined;
-    if (detailId) void refresh().catch(() => undefined);
+    if (!detailId) return;
+    if (detailReady) settledDetailRead.current = detailId;
+    void refresh().catch(() => undefined);
   });
   const recoverFeeds = useEffectEvent(() => {
     if (feedRecovery.current === undefined) feedRecovery.current = setTimeout(refreshFeeds, RECOVERY_INTERVAL_MS);
@@ -176,22 +321,30 @@ export function useNotifications(detailId: string | null, listVisible: boolean) 
     recoverDetail,
     stopForAuth,
   );
-  const feedsReady = !authRejected && globalReady && accountReady;
+  const feedsSubscribed = !authRejected && globalReady && accountReady;
+  // Feed activations read at once instead of waiting for their subscriptions.
   const count = useSWR(
-    feedsReady ? 'notification-unread-count' : null,
-    async () => notificationUnreadCountCodec.decode(await request('/api/notifications/unread-count')).data,
+    authRejected ? null : 'notification-unread-count',
+    async () => request('/api/notifications/unread-count', 'read_count', (data) => notificationUnreadCountCodec.decode(data).data),
     readOptions,
   );
   const list = useSWR<NotificationList>(
-    feedsReady && listVisible ? 'notification-list' : null,
-    async () => notificationListCodec.decode(await request('/api/notifications?page=0')).data,
+    !authRejected && listVisible ? 'notification-list' : null,
+    async () => request('/api/notifications?page=0', 'read_list', (data) => notificationListCodec.decode(data).data),
     readOptions,
   );
+  // Each activation reads at once instead of waiting for its subscription.
   const detail = useSWR<NotificationDetails>(
-    !authRejected && detailId && detailReady ? ['notification-detail', detailId] : null,
+    !authRejected && detailId ? ['notification-detail', detailId] : null,
     async ([, id]: readonly [string, string]) => {
       try {
-        return notificationDetailsCodec.decode(await request(`/api/notifications/${encodeURIComponent(id)}`)).data;
+        const details = await request(
+          `/api/notifications/${encodeURIComponent(id)}`,
+          'read_detail',
+          (data) => notificationDetailsCodec.decode(data).data,
+        );
+        setRejectedDetailId((rejected) => rejected === id ? null : rejected);
+        return details;
       } catch (error) {
         if (error instanceof NotificationRequestError && (error.status === 403 || error.status === 404)) {
           setRejectedDetailId(id);
@@ -236,8 +389,31 @@ export function useNotifications(detailId: string | null, listVisible: boolean) 
     if (!listVisible) return;
     markHistoryStale();
     // A first key activation loads its snapshot. Reopening uses an explicit read.
-    if (feedsReady && list.data && dismissalWrites.current === 0) void list.mutate().catch(() => undefined);
-  }, [listVisible, feedsReady, list.mutate, markHistoryStale]);
+    if (list.data && dismissalWrites.current === 0) void list.mutate().catch(() => undefined);
+  }, [listVisible, list.mutate, markHistoryStale]);
+
+  useEffect(() => {
+    // Feed reads that started before both subscriptions settled can miss a
+    // change committed in between. Once none is in flight, one more read covers it.
+    if (!feedsSubscribed || settledFeedRead.current || count.isValidating || list.isValidating) return;
+    refreshFeeds();
+  }, [feedsSubscribed, count.isValidating, list.isValidating]);
+
+  useEffect(() => {
+    // A first activation loads its snapshot. A cached one is reread at once.
+    if (detailId && detail.data) refreshDetail();
+  }, [detailId]);
+
+  useEffect(() => {
+    if (!detailId || !detailReady) {
+      settledDetailRead.current = null;
+      return;
+    }
+    // A read that started before the subscription settled can miss a change
+    // committed in between. Once no read is in flight, one more read covers it.
+    if (authRejected || rejectedDetailId === detailId || settledDetailRead.current === detailId || detail.isValidating) return;
+    refreshDetail();
+  }, [detailId, detailReady, detail.isValidating, authRejected, rejectedDetailId]);
 
   useEffect(() => {
     if (authRejected) {
@@ -263,6 +439,24 @@ export function useNotifications(detailId: string | null, listVisible: boolean) 
     };
   }, [authRejected]);
 
+  /**
+   * Reads a detail and stores it, resolving whether the read succeeded. SWR's
+   * own revalidation resolves either way, so it cannot tell a caller that.
+   */
+  const rereadDetail = useCallback(async (id: string): Promise<boolean> => {
+    try {
+      const fresh = await request(
+        `/api/notifications/${encodeURIComponent(id)}`,
+        'read_detail',
+        (data) => notificationDetailsCodec.decode(data).data,
+      );
+      if (!disposed.current && activeDetailId.current === id) await detail.mutate(fresh, { revalidate: false });
+      return true;
+    } catch {
+      return false;
+    }
+  }, [request, detail.mutate]);
+
   const mutateDetails = useCallback(async (id: string, command: VoteNotificationCommand | { stage: NotificationReadStage }) => {
     const homepage = cache.get('notification-list')?.data as NotificationList | undefined;
     const previousSummary = homepage?.items.find((item) => item.id === id);
@@ -270,8 +464,13 @@ export function useNotifications(detailId: string | null, listVisible: boolean) 
     const body = 'pollId' in command
       ? voteNotificationCommandCodec.encodeJson(command)
       : readNotificationCommandCodec.encodeJson(command);
-    const result = await request(`/api/notifications/${encodeURIComponent(id)}/${operation}`, body).then(
-      (data) => ({ updated: notificationDetailsCodec.decode(data).data }),
+    const result = await request(
+      `/api/notifications/${encodeURIComponent(id)}/${operation}`,
+      operation === 'vote' ? 'vote' : 'acknowledge',
+      (data) => notificationDetailsCodec.decode(data).data,
+      body,
+    ).then(
+      (updated) => ({ updated }),
       (error: unknown) => ({ error }),
     );
     // Only cache application waits for recovery; the POST has already settled.
@@ -280,10 +479,16 @@ export function useNotifications(detailId: string | null, listVisible: boolean) 
       if (disposed.current) throw new DOMException('Notification scope closed', 'AbortError');
       if ('error' in result) {
         const { error } = result;
-        if (error instanceof NotificationRequestError && (
+        const rereadPoll = error instanceof NotificationRequestError && (
           error.code === 'CONTENT_REVISION_CONFLICT' || error.code === 'POLL_CLOSED'
-        )) {
-          if (activeDetailId.current === id) await detail.mutate().catch(() => undefined);
+        );
+        if (operation === 'vote' && notificationWriteOutcome(error) === 'unconfirmed') {
+          // A vote that may have been saved shows the poll's saved choices only
+          // when they could be read; otherwise its outcome stays unknown.
+          const reread = await rereadDetail(id);
+          if (error instanceof NotificationRequestError) error.voteRecovery = reread ? 'reread' : 'failed';
+        } else if (rereadPoll && activeDetailId.current === id) {
+          await detail.mutate().catch(() => undefined);
         }
         throw error;
       }
@@ -339,7 +544,7 @@ export function useNotifications(detailId: string | null, listVisible: boolean) 
     return application.finally(() => {
       if (mutations.current.get(key) === application) mutations.current.delete(key);
     });
-  }, [cache, request, detail.mutate, mutateCache, count.mutate, markHistoryStale]);
+  }, [cache, request, detail.mutate, mutateCache, count.mutate, markHistoryStale, rereadDetail]);
 
   const vote = useCallback((id: string, command: VoteNotificationCommand) => {
     // Replacement order belongs to one poll, not the whole notification.
@@ -391,10 +596,12 @@ export function useNotifications(detailId: string | null, listVisible: boolean) 
     const key = `dismiss:${id}`;
     const mutation = (mutations.current.get(key) ?? Promise.resolve()).catch(() => undefined).then(async () => {
       try {
-        dismissNotificationResultCodec.decode(await request(
+        await request(
           `/api/notifications/${encodeURIComponent(id)}/dismiss`,
+          dismissed ? 'dismiss' : 'restore',
+          (data) => dismissNotificationResultCodec.decode(data),
           dismissNotificationCommandCodec.encodeJson({ dismissed }),
-        ));
+        );
         if (dismissed) record.summary = { ...record.summary, unread: false };
         else if (mutations.current.get(key) === mutation && record.summary.unread) updateList(false, true);
       } catch (error) {
@@ -434,7 +641,7 @@ export function useNotifications(detailId: string | null, listVisible: boolean) 
 
   // Imperative one-shot read for the arrival toast. Never touches SWR caches.
   const readLatest = useCallback(async (): Promise<NotificationSummary[]> => {
-    const page = notificationListCodec.decode(await request('/api/notifications?page=0')).data;
+    const page = await request('/api/notifications?page=0', 'read_latest', (data) => notificationListCodec.decode(data).data);
     return page.items;
   }, [request]);
 
@@ -450,7 +657,11 @@ export function useNotifications(detailId: string | null, listVisible: boolean) 
     setLoadingMore(true);
     setHistoryError(undefined);
     try {
-      const page = notificationListCodec.decode(await request(`/api/notifications?page=${previous.page + 1}`)).data;
+      const page = await request(
+        `/api/notifications?page=${previous.page + 1}`,
+        'read_history',
+        (data) => notificationListCodec.decode(data).data,
+      );
       if (!disposed.current && generation === historyGeneration.current) {
         setHistory((pages) => [...pages, page]);
       }
@@ -480,17 +691,19 @@ export function useNotifications(detailId: string | null, listVisible: boolean) 
     // Arrival baselines require a resolved count, excluding optimistic dismiss/Undo changes.
     countLoaded: !authRejected && count.data !== undefined && !dismissalPending,
     hasMore: (historyStale.current ? list.data?.hasMore : (history.at(-1) ?? list.data)?.hasMore) ?? false,
-    loading: !authRejected && (list.isLoading || !globalReady || !accountReady),
+    loading: !authRejected && list.isLoading,
     loadingMore: loadingMore || list.isValidating,
     error: (list.error as unknown) ?? historyError,
-    detail: authRejected ? undefined : detail.data,
-    detailLoading: Boolean(detailId) && !authRejected && (detail.isLoading || !detailReady),
+    // SWR keeps earlier data through a failed read; a rejected detail is no longer visible.
+    detail: authRejected || (detailId !== null && rejectedDetailId === detailId) ? undefined : detail.data,
+    detailLoading: Boolean(detailId) && !authRejected && detail.isLoading,
     detailError: detail.error as unknown,
     authRejected,
     loadMore,
     refresh,
     readLatest,
     vote,
+    rereadDetail,
     acknowledge,
     dismiss,
     restore,

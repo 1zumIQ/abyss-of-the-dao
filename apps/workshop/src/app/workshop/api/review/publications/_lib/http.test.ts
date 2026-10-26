@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { publicationError } from '@/modules/publication/server/publication-error';
-import { WorkshopMutationOutcomeUnknownError } from '@/platform/mutation-outcome';
+import { publicationError } from '@daoyuan/publication/server/publication-error';
+import { WorkshopMutationOutcomeUnknownError } from '@daoyuan/workshop-governance/identity/server/mutation-outcome';
 
 import {
   projectWorkshopPublicationHttpError,

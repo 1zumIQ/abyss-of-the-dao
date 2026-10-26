@@ -4,7 +4,7 @@
 >
 > Date: 2026-07-19
 >
-> Amendment: [Secretless CI quality gate](./2026-07-27-secretless-ci-quality-gate.md) supersedes the original restriction on GitHub Actions/remote blocking gates. Vitest, Workflow Local World, test layering, and provider-test boundaries remain valid.
+> Amendment: [Secretless CI quality gate](./2026-07-27-secretless-ci-quality-gate.md) supersedes the original restriction on GitHub Actions/remote blocking gates. Vitest, test layering and provider-test boundaries remain valid; the later 2026-10-20 amendment below retires Workflow Local World.
 >
 > Amendment (2026-10-20): [Retiring the Workshop Vercel target](./2026-10-20-retire-workshop-vercel-target.md) removes the WDK Local World suite of sections 3–5 together with `test:workflow`. Workshop runs three suites: Resolver, unit (including direct orchestration and operation tests), and Cloudflare Workers.
 >
@@ -22,7 +22,7 @@ Publication already used Workflow DevKit with one `use workflow` function and si
 
 ### 1. Migrate ordinary unit and integration tests to Vitest
 
-Wiki, Workshop, Scripts, Auth, Catalog, Catalog Data, Schema, and Architecture keep workspace-owned `vitest.config.ts` and test scripts, scheduled by Turbo's graph/affected/cache boundaries. Do not create a coupled root Vitest Project. Temporary dual runners during migration are acceptable; final code has no Jest runner, globals, environments, configs/setup, `next/jest`, or `--experimental-vm-modules`. Unit configs collect `*.test.ts(x)`, excluding independent Playwright `*.spec.ts` suites.
+At the original baseline, Wiki, Workshop, Scripts, Auth, Catalog, Catalog Data, Schema and Architecture owned their Vitest configurations and scripts. Under the [capability-package target](../architecture/capability-package-boundaries.md), implementation and its unit/component/repository tests stay with the complete App-feature or package owner; Apps also own configured delivery/runtime composition tests and end-to-end acceptance. Each actual workspace keeps its own `vitest.config.ts` and scripts, scheduled by Turbo's graph/affected/cache boundaries; target-only packages are not claimed to exist. Do not create a coupled root Vitest Project. Temporary dual runners during migration are acceptable; final code has no Jest runner, globals, environments, configs/setup, `next/jest`, or `--experimental-vm-modules`. Unit configs collect `*.test.ts(x)`, excluding independent Playwright `*.spec.ts` suites.
 
 ### 2. Keep test configuration with each workspace
 
@@ -30,13 +30,17 @@ Wiki, Workshop, Scripts, Auth, Catalog, Catalog Data, Schema, and Architecture k
 
 Maintain semantic test typechecks via `tsconfig.test.json` where production configs exclude tests. Prefer TypeScript aliases; configure resource-query/test aliases only when necessary. Stub `server-only` in test configuration without changing production conditions or adding production test branches. Use native stub/reset support for globals, environment, timers, and modules. The `/vitest` matcher entry is not a legacy Jest runner.
 
-### 3. Run independent real Workflow integration tests
+### 3. Historical WDK integration suite (retired)
 
-Workshop owns `vitest.workflow.config.ts` and `*.workflow.integration.test.ts`. `@workflow/vitest` compiles the actual workflow/six steps; each test uses isolated Local World and `workflow/api.start()` to run/query it. Do not mock Workflow APIs/functions/steps. Mock only the `WorkshopPublicationWorkflowStepService` business port; WDK owns compilation, durable boundaries, metadata, attempts, and retries.
+Sections 3–5 record the original Vercel Workflow decision, not current setup
+instructions. The suite, files and commands were removed on 2026-10-20; do not
+recreate them for package extraction. The current matrix follows section 5.
+
+Workshop originally owned `vitest.workflow.config.ts` and `*.workflow.integration.test.ts`. `@workflow/vitest` compiles the actual workflow/six steps; each test uses isolated Local World and `workflow/api.start()` to run/query it. Do not mock Workflow APIs/functions/steps. Mock only the `WorkshopPublicationWorkflowStepService` business port; WDK owns compilation, durable boundaries, metadata, attempts, and retries.
 
 Keep PGlite, Blob, Redis, and provider adapter tests in ordinary Vitest; do not connect real providers here. Temporary runtime/compiled data belongs to ignored isolated directories, never generated source routes or Turbo outputs. Do not redundantly test unused WDK hooks/sleep/webhooks/streams/cancel.
 
-### 4. Cover the Workflow scenario matrix
+### 4. Historical WDK scenario matrix (retired)
 
 1. Success executes register attempt, plan objects, publish assets, build artifact, finalize publication, checking run identity, generation fence, envelope, result, and completed status.
 2. Terminal claim stops immediately after register.
@@ -46,7 +50,7 @@ Keep PGlite, Blob, Redis, and provider adapter tests in ordinary Vitest; do not 
 
 Success covers five main steps; failure scenarios cover the sixth record-failure step.
 
-### 5. Preserve command, cache, and gate semantics
+### 5. Historical and current command/cache gates
 
 ```text
 test:resolver-wasm        -> Rust Resolver tests
@@ -56,9 +60,16 @@ test:workflow:cloudflare  -> Cloudflare Workers config
 test                      -> all four suites, sequentially
 ```
 
-Root `pnpm test`, `pnpm check`, and `pnpm check:affected` request the same real Turbo tasks: ordinary `test:unit` and Workshop's four independent suites. Affected changes selection only, allowing full checks to reuse task content hashes. Workshop's public `test` remains sequential; root `test:workflow` explicitly forwards to Workshop.
+That four-suite matrix and root `test:workflow` forwarding are historical and
+retired. Current root `pnpm test`, `pnpm check` and `pnpm check:affected` schedule
+`test:unit`, `test:resolver-wasm` and `test:workflow:cloudflare` through Turbo.
+Previewer owns the Rust resolver suite; each package owns its unit/component/core
+behavior tests; Workshop owns configured Cloudflare Workflow integration. Direct
+orchestration and operation tests run in unit suites. Affected selection reuses the
+same task definitions and hashes as full checks. Checked-in package/Turbo configs
+own exact concurrency and command composition; no `test:workflow` task survives.
 
-Side-effect-free Local World tests may be cached. Real provider tests are explicit and uncached. The original scope excluded real Vercel World canaries, Actions, branch protection, and remote blocking gates; the cited amendment supersedes the CI restriction. Any provider canary still needs a separate credentials/cost/cleanup/failure/nonblocking design.
+The removed Local World suite was cacheable. Current side-effect-free unit, resolver and Cloudflare integration tasks retain their declared Turbo cache policies. Real provider tests are explicit and uncached. The original scope excluded real Vercel World canaries, Actions, branch protection, and remote blocking gates; the cited amendment supersedes the CI restriction. Any provider canary still needs a separate credentials/cost/cleanup/failure/nonblocking design.
 
 ### 6. Preserve Next.js and browser test boundaries
 
@@ -70,9 +81,9 @@ Do not add a coverage provider or uncalibrated global threshold during runner mi
 
 Compare on the same machine with Turbo hits disabled, one warmup and median of three runs. Investigate ordinary-test regression of roughly 20% or more. Record Workflow duration separately from the Jest baseline.
 
-## Migration order
+## Historical migration order
 
-Record the baseline and ADR; add shared setup/catalog dependencies/workspace config; migrate Schema/Auth/Catalog Data/Architecture, Catalog/Scripts, Workshop, then Wiki; migrate provider runners, mocks, annotations, and test tsconfigs; add real Workflow coverage after ordinary Workshop stability; remove obsolete Jest/Next-only test dependencies; run focused checks, tests, check, and build. Extend Playwright only for changed route adapters.
+The original migration order was: record the baseline and ADR; add shared setup/catalog dependencies/workspace config; migrate Schema/Auth/Catalog Data/Architecture, Catalog/Scripts, Workshop, then Wiki; migrate provider runners, mocks, annotations, and test tsconfigs; add real Workflow coverage after ordinary Workshop stability; remove obsolete Jest/Next-only test dependencies; run focused checks, tests, check, and build. Extend Playwright only for changed route adapters.
 
 ## Consequences
 

@@ -1,25 +1,25 @@
 'use client';
 import { useTranslations } from '@daoyuan/i18n/react';
-import { messages } from '@/modules/shell/application-messages';
+import { messages } from '@/app/workshop/_lib/application-messages';
 
 
-import { localPreviewGraphMessages } from '@/modules/local-preview/ui/components/graph-messages';
+import { localPreviewGraphMessages } from '@daoyuan/previewer/ui/graph-messages';
 import { ChevronUp } from 'lucide-react';
 
 import {
   getLocalPreviewDiagnosticOverlayCopy,
   LocalPreviewDiagnosticOverlay,
-} from '@/modules/local-preview/ui/components/LocalPreviewDiagnosticOverlay';
+} from '@daoyuan/previewer/ui/components/LocalPreviewDiagnosticOverlay';
 import {
   LocalPreviewUnifiedDiff,
-} from '@/modules/local-preview/ui/components/LocalPreviewUnifiedDiff';
+} from '@daoyuan/previewer/ui/components/LocalPreviewUnifiedDiff';
 import {
   localPreviewOverlayToneV1,
   type LocalPreviewDiagnosticOverlayViewModelV1,
   type LocalPreviewGraphNodeViewModelV1,
   type LocalPreviewGraphViewModelV1,
   type LocalPreviewUnifiedDiffViewModelV1,
-} from '@/modules/local-preview/view-model';
+} from '@daoyuan/previewer/view-model';
 import {
   WorkshopBottomDrawer,
   WorkshopBottomDrawerContent,
@@ -28,7 +28,7 @@ import {
   WorkshopDrawerTrigger,
   WorkshopOverlayBody,
   WorkshopOverlayHeader,
-} from '@/modules/shell/ui/WorkshopOverlay';
+} from '@daoyuan/workshop-client/shell/WorkshopOverlay';
 
 import styles from './local-preview-workspace.module.css';
 
@@ -101,7 +101,7 @@ export function LocalPreviewInspectionDrawer({
           </WorkshopDrawerDescription>
         </WorkshopOverlayHeader>
         <WorkshopOverlayBody>
-          <LocalPreviewDiagnosticOverlay nodes={nodes} overlay={overlay} verdict={verdict} />
+          <LocalPreviewDiagnosticOverlay nodes={nodes} overlay={overlay} variant="inline" verdict={verdict} />
           <LocalPreviewUnifiedDiff diff={diff} />
         </WorkshopOverlayBody>
       </WorkshopBottomDrawerContent>

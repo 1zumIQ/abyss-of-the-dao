@@ -19,18 +19,18 @@ import {
   workshopPublisherRoleHistoryResponseSchemaV1,
   workshopRoleSchema,
   type WorkshopActor,
-} from '@/modules/identity/domain';
-import type { WorkshopRequestIdentity } from '@/modules/identity/server/request-actor';
+} from '@daoyuan/workshop-governance/identity/domain';
+import type { WorkshopRequestIdentity } from '@daoyuan/workshop-governance/identity/server/request-actor';
 import {
   createDrizzlePublisherAdministrationPersistence,
-} from '@/modules/identity/server/publisher-administration/drizzle-persistence';
+} from '@daoyuan/workshop-governance/identity/server/publisher-administration/drizzle-persistence';
 import {
   createWorkshopPublisherAdministrationService,
   type WorkshopPublisherAdministrationService,
-} from '@/modules/identity/server/publisher-administration/service';
-import { withWorkshopDb } from '@/platform/database/server/client';
-import { publisherIdSchema } from '@/modules/content/domain';
-import { workshopBrowserJsonResponse } from '@/platform/browser-json';
+} from '@daoyuan/workshop-governance/identity/server/publisher-administration/service';
+import { withWorkshopDb } from '@/platform/database';
+import { publisherIdSchema } from '@daoyuan/domain/mod-content';
+import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
 import {
   WORKSHOP_ADMIN_API_NO_STORE_HEADERS,
   hasNoQueryParameters,
@@ -41,11 +41,11 @@ import type {
   WorkshopBrowserMutationGuardResult,
 } from '@/app/workshop/api/_lib/browser-mutation';
 import { z } from 'zod';
-import { mapAndReportWorkshopHttpFailure } from '@/platform/observability/server/reporter';
+import { mapAndReportWorkshopHttpFailure } from '@daoyuan/workshop-observability/server/reporter';
 import { evaluateWorkshopBrowserMutation } from '@/app/workshop/api/_lib/browser-mutation';
 import {
   requirePrimaryAdministrationSession,
-} from '@/modules/administration/server/access-policy';
+} from '@daoyuan/workshop-governance/administration/server/access-policy';
 import {
   createWorkshopRegistryBackedRequestIdentity,
 } from '@/app/workshop/_lib/request-identity-runtime';

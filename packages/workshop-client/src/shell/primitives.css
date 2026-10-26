@@ -1,0 +1,866 @@
+/* Workshop layout and component primitives are shared by shell, registry, authoring, configuration, review, and administration. BEM uses c-primitive and layout helpers use l-*. */
+
+.c-workshop-stale-data {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.c-workshop-stale-data__status {
+  display: inline-flex;
+  min-width: 0;
+  inline-size: min(100%, 9rem);
+  height: 2rem;
+  vertical-align: middle;
+  justify-self: end;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0;
+}
+
+/* Without a failed refresh the status keeps its live region mounted but leaves the flow, so stacked pages gain no blank row. */
+.c-workshop-stale-data__status--idle {
+  position: absolute;
+  inline-size: 0.0625rem;
+  height: 0.0625rem;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.c-workshop-stale-data__status > :first-child {
+  flex: 1;
+  padding-inline-end: 0.375rem;
+}
+
+.c-workshop-stale-data__retry {
+  display: inline-flex;
+  inline-size: 2.75rem;
+  block-size: 2rem;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+}
+
+
+/* Inline action feedback beside forms and buttons. data-tone: neutral (default), success, warning, error. */
+.c-feedback-text {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.c-feedback-text[data-tone="success"] {
+  color: var(--success);
+}
+
+.c-feedback-text[data-tone="warning"] {
+  color: var(--warning);
+}
+
+.c-feedback-text[data-tone="error"] {
+  color: var(--error);
+}
+
+/* Image drop targets: a dashed frame inside a panel that warms to gold on hover and while a file
+   is dragged over it (.is-active on the zone or on the control that wraps it). */
+.c-dropzone {
+  border: 0.0625rem dashed var(--line-strong);
+  border-radius: var(--radius-md);
+  color: var(--text-muted);
+  background: var(--panel-soft);
+  font-size: var(--text-sm);
+  cursor: pointer;
+  transition: border-color 140ms ease, color 140ms ease, background 140ms ease;
+}
+
+.c-dropzone:hover,
+.c-dropzone.is-active,
+.is-active > .c-dropzone {
+  border-color: var(--line-gold);
+  color: var(--text);
+  background: var(--gold-softer);
+}
+
+.c-dropzone.is-active,
+.is-active > .c-dropzone {
+  border-color: var(--gold-bright);
+}
+
+.c-dropzone[aria-disabled="true"],
+.c-dropzone:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+/* Optional glyph at the start of a drop target. */
+.c-dropzone__icon {
+  display: grid;
+  width: 2.5rem;
+  flex: 0 0 auto;
+  aspect-ratio: 1;
+  place-items: center;
+  border-radius: var(--radius-full);
+  color: var(--gold);
+  background: var(--gold-softer);
+}
+
+.c-dropzone__icon svg {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+
+/* Inline "nothing here" note inside a populated page section; whole-page empty states use .c-empty. */
+.c-empty-note {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  color: var(--text-muted);
+  background: var(--panel-soft);
+  font-size: var(--text-sm);
+  line-height: 1.6;
+}
+
+/* Layout containers. */
+.l-container {
+  width: min(var(--workshop-max), calc(100% - 2 * var(--workshop-gutter)));
+  min-width: 0;
+  max-width: 100%;
+  margin-inline: auto;
+}
+
+/* Narrow container for single-task forms. */
+.l-container--reading {
+  width: min(var(--workshop-reading), calc(100% - 2 * var(--workshop-gutter)));
+}
+
+/* Workspace page frame: one gap separates the page header and every section, so the header
+   carries no bottom padding of its own here. */
+.l-page {
+  display: grid;
+  min-width: 0;
+  align-content: start;
+  gap: var(--space-4);
+  padding-block-end: var(--space-8);
+}
+
+.l-stack {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.l-stack--lg {
+  gap: var(--space-6);
+}
+
+/* Page header. */
+.c-page-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-6);
+  padding-block: clamp(var(--space-6), 4vw, var(--space-10)) var(--space-6);
+}
+
+.c-page-head--compact {
+  padding-block: clamp(var(--space-4), 2.5vw, var(--space-6)) var(--space-4);
+}
+
+/* Beside the desktop header bar the page title needs little top space. */
+@media (width > 40rem) {
+  .c-page-head {
+    padding-block: var(--space-2) var(--space-4);
+  }
+}
+
+.l-page > .c-page-head {
+  padding-block-end: 0;
+}
+
+.c-page-head__copy {
+  display: grid;
+  max-width: 46rem;
+  gap: var(--space-2);
+}
+
+.c-page-head__title {
+  margin: 0;
+  font-size: clamp(var(--text-xl), 3vw, var(--text-2xl));
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+  text-wrap: balance;
+}
+
+.c-page-head__description {
+  margin: 0;
+  max-width: 42rem;
+  color: var(--text-muted);
+  font-size: var(--text-md);
+  line-height: 1.7;
+  text-wrap: pretty;
+}
+
+.c-page-head__actions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+/* Route loading placeholders keep the header's measured size. */
+.c-page-head__title-skeleton {
+  inline-size: 14rem;
+  max-inline-size: 100%;
+  block-size: 1.75rem;
+}
+
+.c-page-head__description-skeleton {
+  inline-size: min(28rem, 65vw);
+  max-inline-size: 100%;
+  block-size: 1rem;
+}
+
+/* Shared section label. */
+.c-section-label {
+  margin: 0;
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+/* Panels. */
+.c-panel {
+  min-width: 0;
+  max-width: 100%;
+  border: 0.0625rem solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--panel);
+}
+
+.c-panel__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: var(--space-4) var(--space-5);
+  border-bottom: 0.0625rem solid var(--line);
+  min-width: 0;
+  max-width: 100%;
+}
+
+.c-panel__title {
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: 600;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.c-panel__meta {
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+  min-width: 0;
+}
+
+.c-panel__body {
+  padding: var(--space-5);
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* Fact lists with labels and values. */
+.c-facts {
+  display: grid;
+  margin: 0;
+  gap: var(--space-3);
+}
+
+.c-facts__row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.c-facts__row dt {
+  flex: 0 0 auto;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+.c-facts__row dd {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  text-align: end;
+  font-size: var(--text-sm);
+}
+
+/* Empty and status pages. */
+.c-empty {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-3);
+  padding: var(--space-12) var(--space-5);
+  border: 0.0625rem dashed var(--line-strong);
+  border-radius: var(--radius-lg);
+  text-align: center;
+}
+
+.c-empty__icon {
+  color: var(--text-faint);
+  font-size: var(--text-xl);
+  line-height: 1;
+}
+
+.c-empty__title {
+  margin: 0;
+  font-size: var(--text-lg);
+  font-weight: 600;
+}
+
+.c-empty__description {
+  margin: 0;
+  max-width: 30rem;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  line-height: 1.7;
+}
+
+.c-empty__action {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-3);
+  margin-top: var(--space-2);
+}
+
+.c-workshop-access-state {
+  min-block-size: 100svh;
+}
+
+.c-workshop-access-actions {
+  display: grid;
+  gap: var(--space-3);
+  inline-size: min(22rem, 100%);
+  margin-inline: auto;
+}
+
+.c-workshop-login-action {
+  display: grid;
+  gap: var(--space-3);
+  min-inline-size: 0;
+  inline-size: 100%;
+}
+
+.c-workshop-login-action__buttons {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+}
+
+.c-empty__action > [data-slot="button"],
+.c-workshop-access-actions [data-slot="button"] {
+  min-block-size: var(--touch-target-min-size);
+  gap: var(--space-2);
+  padding-inline: var(--space-6);
+  font-weight: 600;
+}
+
+.c-workshop-login-action__buttons > :is(button, [data-slot="button"]) {
+  min-inline-size: 0;
+  block-size: auto;
+  padding-block: var(--space-2);
+  padding-inline: var(--space-3);
+  white-space: normal;
+}
+
+.c-empty__action > [data-variant="default"] {
+  background: color-mix(in srgb, var(--gold) 78%, var(--text));
+  box-shadow: 0 0.25rem 0.875rem color-mix(in srgb, var(--gold) 18%, transparent);
+}
+
+.c-empty__action > [data-variant="default"]:hover {
+  background: color-mix(in srgb, var(--gold) 68%, var(--text));
+}
+
+/* Statistic cards. */
+.c-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  gap: var(--space-3);
+}
+
+.c-stat {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-4) var(--space-5);
+  border: 0.0625rem solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--panel);
+  text-align: start;
+}
+
+button.c-stat {
+  cursor: pointer;
+  transition: border-color 160ms ease, background 160ms ease;
+}
+
+button.c-stat:hover {
+  border-color: var(--line-strong);
+  background: var(--panel-raised);
+}
+
+.c-stat[aria-pressed="true"] {
+  border-color: var(--line-gold);
+  background: var(--gold-softer);
+}
+
+.c-stat__value {
+  font-size: var(--text-xl);
+  font-weight: 650;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+
+.c-stat__label {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+/* Quota and usage meters. */
+.c-meter {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.c-meter__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-4);
+  font-size: var(--text-xs);
+}
+
+.c-meter__label {
+  color: var(--text-muted);
+}
+
+.c-meter__value {
+  font-variant-numeric: tabular-nums;
+}
+
+.c-meter__track {
+  height: 0.375rem;
+  overflow: hidden;
+  border-radius: var(--radius-full);
+  background: var(--muted);
+}
+
+.c-meter__fill {
+  height: 100%;
+  border-radius: inherit;
+  background: var(--gold);
+  transition: width 240ms ease;
+}
+
+.c-meter[data-state="warning"] .c-meter__fill { background: var(--warning); }
+
+.c-meter[data-state="critical"] .c-meter__fill { background: var(--error); }
+
+.c-meter__detail {
+  margin: 0;
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+  line-height: 1.6;
+}
+
+.c-meter__breakdown {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+  margin: 0;
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+  line-height: 1.4;
+}
+
+.c-meter__breakdown-item {
+  display: inline-flex;
+  gap: 0.35em;
+}
+
+.c-meter__breakdown-item dd {
+  margin: 0;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (width > 40rem) {
+  .c-panel,
+  .c-stat,
+  .c-rowlist {
+    box-shadow: var(--shadow-surface);
+  }
+}
+
+/* Toolbars. */
+.c-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.c-toolbar__spacer {
+  flex: 1;
+}
+
+/* Row lists. */
+.c-rowlist {
+  overflow: hidden;
+  border: 0.0625rem solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--panel);
+}
+
+.c-rowlist__row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-4) var(--space-5);
+}
+
+.c-rowlist__row + .c-rowlist__row {
+  border-top: 0.0625rem solid var(--line);
+}
+
+.c-rowlist__main {
+  display: grid;
+  min-width: min(100%, 14rem);
+  flex: 1 1 18rem;
+  gap: var(--space-1);
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.c-rowlist__title {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* Unbreakable identifiers wrap anywhere and stop at two lines; pass the full value as the heading title. */
+.c-rowlist__name {
+  display: -webkit-box;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  font-size: var(--text-md);
+  font-weight: 600;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+.c-rowlist__id {
+  max-width: 100%;
+  margin: 0;
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+  overflow-wrap: anywhere;
+}
+
+.c-rowlist__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+.c-rowlist__actions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: var(--space-2);
+  margin-inline-start: auto;
+}
+
+.c-rowlist__row--interactive {
+  transition: background 120ms ease;
+}
+
+.c-rowlist__row--interactive:hover {
+  background: color-mix(in srgb, var(--panel-raised) 60%, transparent);
+}
+
+/* Details-based overflow menus. */
+.c-menu {
+  position: relative;
+  display: inline-flex;
+}
+
+.c-menu > summary {
+  list-style: none;
+}
+
+.c-menu > summary::-webkit-details-marker {
+  display: none;
+}
+
+.c-menu[open] > summary::before {
+  position: fixed;
+  z-index: 29;
+  content: "";
+  inset: 0;
+  cursor: default;
+}
+
+.c-menu__panel {
+  position: absolute;
+  z-index: 30;
+  inset-inline-end: 0;
+  top: calc(100% + var(--space-1));
+  display: grid;
+  min-width: 13rem;
+  padding: var(--space-1);
+  border: 0.0625rem solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--popover);
+  box-shadow: var(--shadow-md);
+}
+
+.c-menu__item {
+  display: flex;
+  width: 100%;
+  min-height: 2.25rem;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border: 0;
+  border-radius: var(--radius-md);
+  color: var(--text);
+  background: none;
+  font-size: var(--text-sm);
+  text-align: start;
+  cursor: pointer;
+}
+
+.c-menu__item:hover {
+  background: var(--accent);
+}
+
+.c-menu__item:disabled {
+  color: var(--text-faint);
+  cursor: not-allowed;
+}
+
+.c-menu__item--danger {
+  color: var(--error);
+}
+
+.c-menu__separator {
+  height: 0.0625rem;
+  margin: var(--space-1) var(--space-2);
+  background: var(--line);
+}
+
+.c-menu__note {
+  padding: var(--space-2) var(--space-3);
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+}
+
+/* Shared @daoyuan/ui/skeleton.css supplies shimmer for Wiki and Workshop; local classes define consumer dimensions only. */
+
+/* Shared helpers. */
+.c-mono {
+  font-family: var(--font-mono);
+  font-size: 0.92em;
+  font-variant-numeric: tabular-nums;
+}
+
+/* List pagination. */
+/* Caption stays left and actions right. Administration/review outline actions become full-width mobile touch targets. */
+.c-list-pagination {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+.c-list-pagination__caption {
+  margin-inline-end: auto;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+.c-list-pagination__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+@media (max-width: 40rem) {
+  .c-list-pagination--outline .c-list-pagination__actions {
+    flex: 1 1 auto;
+  }
+
+  .c-list-pagination--outline [data-slot="button"] {
+    flex: 1 1 auto;
+  }
+}
+
+/* Keep button labels and accessible names in layout while the loading animation overlays them. */
+.c-action-button {
+  position: relative;
+}
+
+.c-action-button[aria-busy="true"] > :not(.c-action-button__pending) {
+  opacity: 0;
+}
+
+.c-action-button__pending {
+  position: absolute;
+  inset: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25em;
+  margin: auto;
+  pointer-events: none;
+}
+
+.c-action-button__pending:is(svg) {
+  width: 1em;
+  height: 1em;
+}
+
+/* The native input for RSC and browser-safe modules aligns visually with the client-only @daoyuan/ui Input. */
+.c-input {
+  display: block;
+  width: 100%;
+  min-height: 2.25rem;
+  padding-inline: 0.75rem;
+  border: 0.0625rem solid var(--input);
+  border-radius: var(--radius-full);
+  color: var(--text);
+  background: transparent;
+  font-size: var(--text-sm);
+}
+
+.c-input::placeholder {
+  color: var(--text-faint);
+}
+
+.c-input:focus-visible {
+  border-color: var(--ring);
+  outline: none;
+  box-shadow: 0 0 0 0.1875rem var(--gold-softer);
+}
+
+.c-muted {
+  color: var(--text-muted);
+}
+
+.c-faint {
+  color: var(--text-faint);
+}
+
+.c-truncate {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Mobile below 40rem. */
+@media (max-width: 40rem) {
+  .c-page-head {
+    align-items: stretch;
+    flex-direction: column;
+    gap: var(--space-4);
+  }
+
+  .c-page-head.c-page-head--mobile-hidden {
+    display: none;
+  }
+
+  .c-page-head__actions {
+    width: 100%;
+  }
+
+  .c-page-head__actions [data-slot="button"] {
+    flex: 1;
+  }
+
+  .c-rowlist__row {
+    flex-wrap: wrap;
+    row-gap: var(--space-2);
+  }
+
+  .c-rowlist__actions {
+    width: 100%;
+    margin-inline-start: 0;
+  }
+
+  .c-rowlist__actions [data-slot="button"] {
+    min-block-size: var(--control-block-size-mobile);
+    flex: 1;
+  }
+}
+
+@media (forced-colors: active) {
+  .c-panel,
+  .c-rowlist,
+  .c-empty,
+  .c-input {
+    border-color: CanvasText;
+  }
+
+  .c-input:focus-visible {
+    outline: 0.125rem solid Highlight;
+    outline-offset: 0.1875rem;
+    box-shadow: none;
+  }
+}
+
+/* Mobile control height below 40rem. Ordinary controls share --control-block-size-mobile; component mobile rules
+   use the same token. Desktop keeps the @daoyuan/ui Button size scale. Compact xs, sm, and icon-xs buttons retain their
+   designed heights for dense actions. It follows the primitives above so it wins their size declarations. */
+@media (max-width: 40rem) {
+  .c-input,
+  .c-menu__item,
+  .c-workshop-overlay__close,
+  [data-slot="input"],
+  [data-slot="input-group"],
+  [data-slot="native-select"]:not([data-size="sm"]),
+  [data-slot="select-trigger"]:not([data-size="sm"]),
+  [data-slot="button"]:not([data-size="xs"]):not([data-size="sm"]):not([data-size="icon-xs"]) {
+    min-block-size: var(--control-block-size-mobile);
+  }
+
+  .c-workshop-overlay__close,
+  [data-slot="button"][data-size^="icon"]:not([data-size="icon-xs"]) {
+    min-inline-size: var(--control-block-size-mobile);
+  }
+
+  /* The bordered group takes the control height; its input fills the group so the whole box is clickable. */
+  [data-slot="input-group"] > [data-slot="input-group-control"] {
+    align-self: stretch;
+    block-size: auto;
+  }
+}

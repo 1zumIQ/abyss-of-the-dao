@@ -1,0 +1,47 @@
+.c-character-gender-symbol {
+  flex: 0 0 auto;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.1rem;
+  height: 1.1rem;
+  border: 0.0625rem solid color-mix(in srgb, var(--gold) 30%, transparent);
+  border-radius: var(--radius-full);
+  color: var(--gold-bright);
+  background: color-mix(in srgb, var(--text) 5.5%, transparent);
+  font-size: 0.78rem;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.c-character-gender-symbol--portrait-variant {
+  overflow: visible;
+}
+
+.c-character-gender-symbol__main {
+  position: relative;
+  z-index: 1;
+  display: block;
+  line-height: 1;
+}
+
+.c-character-gender-symbol--portrait-variant .c-character-gender-symbol__main {
+  transform: translateY(-0.08rem) rotate(12deg);
+  transform-origin: center;
+}
+
+.c-character-gender-symbol__portrait-mark {
+  position: absolute;
+  bottom: -2%;
+  left: 70%;
+  z-index: 0;
+  color: var(--jade);
+  font-size: 0.52rem;
+  font-weight: 800;
+  line-height: 1;
+  transform: translateX(-50%);
+  text-shadow:
+    0 0.0625rem 0.0625rem color-mix(in srgb, var(--shadow-color) 72%, transparent),
+    0 0 0.35rem color-mix(in srgb, var(--jade) 38%, transparent);
+}

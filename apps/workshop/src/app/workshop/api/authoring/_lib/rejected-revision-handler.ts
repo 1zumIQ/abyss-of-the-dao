@@ -12,17 +12,17 @@ import {
 } from '@/app/workshop/api/_lib/http';
 import {
   createAuthorRejectedRevision,
-} from '@/modules/authoring/server/rejected-revision';
+} from '@daoyuan/editor/authoring/server/rejected-revision';
 import {
   WorkshopReviewProtocolSchemaVersion,
   authorRejectedRevisionTransportResponseSchemaV1,
   createAuthorRejectedRevisionCommandSchemaV1,
   createAuthorRejectedRevisionRequestCommandSchemaV1,
   getReviewSubmissionCommandSchemaV1,
-} from '@/modules/review/domain';
-import { runCommittedWorkshopMutation } from '@/modules/identity/server/request-actor';
-import { workshopBrowserJsonResponse } from '@/platform/browser-json';
-import { mapAndReportWorkshopHttpFailure } from '@/platform/observability/server/reporter';
+} from '@daoyuan/review/domain';
+import { runCommittedWorkshopMutation } from '@daoyuan/workshop-governance/identity/server/request-actor';
+import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
+import { mapAndReportWorkshopHttpFailure } from '@daoyuan/workshop-observability/server/reporter';
 
 import {
   projectWorkshopReviewHttpError,

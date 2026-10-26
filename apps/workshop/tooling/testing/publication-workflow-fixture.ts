@@ -4,7 +4,7 @@ import type {
   PublicationWorkflowClaimResult,
   WorkshopRegistryPublicationWorkflowStepService,
   WorkshopPublicationWorkflowStepService,
-} from '@/modules/publication/domain';
+} from '@daoyuan/publication/domain';
 import {
   installWorkshopRegistryPublicationWorkflowStepService,
   installWorkshopPublicationWorkflowStepService,

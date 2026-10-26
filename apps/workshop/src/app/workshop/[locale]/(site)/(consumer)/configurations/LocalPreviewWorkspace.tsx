@@ -1,36 +1,36 @@
 'use client';
 import { useTranslations } from '@daoyuan/i18n/react';
-import { messages } from '@/modules/shell/application-messages';
-import { localPreviewGraphMessages } from '@/modules/local-preview/ui/components/graph-messages';
-import { getLocalPreviewDiagnosticOverlayCopy } from '@/modules/local-preview/ui/components/LocalPreviewDiagnosticOverlay';
+import { messages } from '@/app/workshop/_lib/application-messages';
+import { localPreviewGraphMessages } from '@daoyuan/previewer/ui/graph-messages';
+import { getLocalPreviewDiagnosticOverlayCopy } from '@daoyuan/previewer/ui/components/LocalPreviewDiagnosticOverlay';
 
 
 import { Waypoints } from 'lucide-react';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 
 import { MobileShellChrome } from '@daoyuan/ui/mobile-shell';
 import {
   LocalPreviewSelectedNodeInspector,
-} from '@/modules/local-preview/ui/components/LocalPreviewSelectedNodeInspector';
-import { PanelActions } from '@/modules/local-preview/ui/panel/PanelActions';
-import { LocalFilePicker } from '@/modules/local-preview/ui/panel/LocalFilePicker';
-import { GraphSurface } from '@/modules/local-preview/ui/panel/GraphSurface';
-import { TavernSnapshotPicker } from '@/modules/local-preview/ui/panel/TavernSnapshotPicker';
-import { useRepairFeedback } from '@/modules/local-preview/ui/panel/useRepairFeedback';
-import { workshopPreviewHeaderStats } from '@/modules/local-preview/ui/panel/presentation';
+} from '@daoyuan/previewer/ui/components/LocalPreviewSelectedNodeInspector';
+import { PanelActions } from '@daoyuan/previewer/workshop/panel/PanelActions';
+import { LocalFilePicker } from '@daoyuan/previewer/workshop/panel/LocalFilePicker';
+import { GraphSurface } from '@daoyuan/previewer/workshop/panel/GraphSurface';
+import { TavernSnapshotPicker } from '@daoyuan/previewer/workshop/panel/TavernSnapshotPicker';
+import { useRepairFeedback } from '@daoyuan/previewer/workshop/panel/useRepairFeedback';
+import { workshopPreviewHeaderStats } from '@daoyuan/previewer/workshop/panel/presentation';
 import {
   useEphemeralFileSelection,
   type EphemeralFileSelection,
-} from '@/modules/local-preview/ui/panel/useEphemeralFileSelection';
+} from '@daoyuan/previewer/workshop/panel/useEphemeralFileSelection';
 import {
   useWorkshopPreview,
   type WorkshopPreviewContextValue,
-} from '@/modules/local-preview/ui/session/WorkshopPreviewProvider';
-import { WorkshopPreviewFailureNotices } from '@/modules/local-preview/ui/session/WorkshopPreviewFailureNotices';
+} from '@daoyuan/previewer/workshop/session/WorkshopPreviewSession';
+import { WorkshopPreviewFailureNotices } from '@daoyuan/previewer/workshop/session/WorkshopPreviewFailureNotices';
 import {
   useEmbedMode,
-} from '@/modules/shell/ui/use-embed-mode';
-import { HelpHint } from '@/modules/shell/ui/HelpHint';
+} from '@daoyuan/workshop-client/shell/use-embed-mode';
+import { HelpHint } from '@daoyuan/ui/help-hint';
 
 import { LocalPreviewInspectionDrawer } from './LocalPreviewInspectionDrawer';
 import styles from './local-preview-workspace.module.css';
@@ -93,9 +93,14 @@ function LocalPreviewWorkspaceLayout({
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const busy = selection.importing;
   const repairFeedback = useRepairFeedback();
-  const { projection } = preview.state;
+  const { card, projection } = preview.state;
+  const headerStats = useMemo(
+    () => workshopPreviewHeaderStats(card, projection.packages, translatePreview),
+    [card, projection.packages, translatePreview],
+  );
   const previewFeedback = preview.actionError !== null || preview.registry.status === 'unavailable' ? (
     <WorkshopPreviewFailureNotices
+      presentMessage={preview.presentMessage}
       actionError={preview.actionError}
       registry={preview.registry}
     />
@@ -155,7 +160,7 @@ function LocalPreviewWorkspaceLayout({
             <GraphSurface
               active
               conflictActions={preview.actions}
-              headerStats={workshopPreviewHeaderStats(preview.state, translatePreview)}
+              headerStats={headerStats}
               selectComponent={preview.actions.selectComponent}
               onSelectedNodeIdChange={setSelectedNodeId}
               projection={projection}

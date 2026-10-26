@@ -11,8 +11,9 @@ export default defineConfig({
   outputDir: '/tmp/daoyuan-playwright-workshop-runtime-results',
   timeout: 30_000,
   expect: { timeout: 5_000 },
+  // Tests within a file share its fixture server; each file and project gets its own worker.
   fullyParallel: false,
-  workers: 1,
+  workers: 6,
   use: { trace: 'retain-on-failure' },
   projects: [
     { name: 'chromium', use: { ...devices['Desktop Chrome'] } },

@@ -4,10 +4,10 @@ import { env } from 'cloudflare:workers';
 
 import {
   publicationWorkflowRunIdSchema,
-} from '@/modules/publication/domain';
+} from '@daoyuan/publication/domain';
 import type {
   PublicationCleanupWorkflowStatusPort,
-} from '@/modules/publication/server/cleanup-service';
+} from '@daoyuan/publication/server/cleanup-service';
 
 const CLEANUP_STATUS_BY_WORKFLOW_STATUS = Object.freeze({
   queued: 'pending',

@@ -7,13 +7,14 @@ import {
 import {
   probeWikiCommunityReadiness,
   projectWikiReadinessFailure,
-} from '@/modules/community-monitoring/server';
-import { logWikiServerFailure } from '@/platform/observability/server-failure';
+} from '@/platform/monitoring';
+import { logWikiServerFailure } from '@daoyuan/wiki-observability/server';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 export const GET = createProductionReadinessHandler({
+  environment: () => process.env,
   cdnHeaders: createWikiProviderCacheHeaders('no-store'),
   component: 'community',
   zone: 'wiki',

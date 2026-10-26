@@ -6,24 +6,24 @@ import { NuqsAdapter } from 'nuqs/adapters/next/app';
 import { AppEntranceBootstrap, AppEntranceOverlay, AppEntranceStylesBootstrap } from '@daoyuan/ui/app-entrance';
 import { ScrollToTopOnNavigation } from '@daoyuan/ui/scroll-to-top-on-navigation';
 import { ThemeProvider } from '@daoyuan/ui/theme';
-import { ModalInteractionProvider } from '@/modules/catalog/modal/client/ModalInteractionProvider';
-import { RouteModalCoordinatorProvider } from '@/modules/catalog/modal/ui/RouteModalCoordinatorProvider';
-import { RuntimeChrome } from '@/modules/catalog/preferences/ui/RuntimeChrome';
-import { UserPreferencesProvider } from '@/modules/catalog/preferences/client/UserPreferencesProvider';
+import { ModalInteractionProvider } from '@/features/modal/navigation/ModalInteractionProvider';
+import { RouteModalCoordinatorProvider } from '@/features/modal/RouteModalCoordinatorProvider';
+import { RuntimeChrome } from '@/features/preferences/RuntimeChrome';
+import { UserPreferencesProvider } from '@/features/preferences/UserPreferencesProvider';
 import { ToastProvider } from '@daoyuan/ui/toast';
 import { CatalogClientComposition } from '../composition/CatalogClientComposition';
 import { WikiLocaleProvider } from '../composition/WikiLocaleProvider';
 import { WikiMobileShell } from '../composition/WikiMobileShell';
 import { WikiScrollbarCompatibility } from '../composition/WikiScrollbarCompatibility';
-import { DEFAULT_VERSION_KEY } from '@daoyuan/catalog/versioning/policy';
+import { DEFAULT_VERSION_KEY } from '@daoyuan/content/versioning/policy';
 import { WikiPlatformAnalytics } from '#wiki/provider/analytics';
 import { isAgentFriendlyEnabled } from '#publishing/agent-friendly';
-import { WikiAgentKnowledgeWebMcp } from '@/modules/catalog/agent-knowledge/client/WikiAgentKnowledgeWebMcp';
-import { WIKI_SITE_NAME } from '@/modules/catalog/publishing/metadata';
+import { WikiAgentKnowledgeWebMcp } from '@daoyuan/publishing/agent-knowledge/ui';
+import { WIKI_SITE_NAME } from '@/platform/publishing/metadata';
 import { messages } from '../composition/route-messages';
 import '../globals.css';
 
-import { resolveMetadataBaseUrl } from '@/modules/catalog/publishing/server/site-url';
+import { resolveMetadataBaseUrl } from '@/platform/publishing/server/site-url';
 
 // Preserve background scroll for both directions of modal navigation.
 const MODAL_ROUTE_PREFIXES = ['/modal/'] as const;

@@ -5,12 +5,14 @@ import {
   defineAuthRoute,
   readAuthSessionRuntimeConfig,
   setAuthCookie,
-} from '@/modules/auth/server';
+} from '@/platform/auth/server';
 import {
-  createRuntimeEmbedGrantRepository,
   parseEmbedBootstrapRequest,
   redeemEmbedGrant,
-} from '@/modules/auth/embed-session/server';
+} from '@daoyuan/auth/wiki/embed-session';
+import {
+  createRuntimeEmbedGrantRepository,
+} from '@/platform/auth/repositories';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';

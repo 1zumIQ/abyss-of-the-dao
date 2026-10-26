@@ -9,6 +9,7 @@ export default defineDaoyuanVitestConfig({
     tsconfigPaths: true,
   },
   test: {
+    pool: 'threads',
     environment: 'jsdom',
     include: [
       'src/**/*.test.{ts,tsx}',

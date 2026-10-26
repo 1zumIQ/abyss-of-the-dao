@@ -12,16 +12,16 @@ import { DAOYUAN_WIKI_LEGAL_VERSION, AUTH_SESSION_CHANNEL_NAME, encodeAuthSessio
 import { readVerifiedAuthSession } from '@daoyuan/auth/server/principal';
 import { readAuthSessionRuntimeConfig } from '@daoyuan/auth/session/config';
 import { createDiscordSessionToken, inspectRequestSession, AUTH_SESSION_PRIMARY_WITH_EMBED_FALLBACK } from '@daoyuan/auth/session/server';
-import type { OpeningPresetContent } from '@daoyuan/catalog/opening/contracts';
-import { createWorkshopAccessPolicy, type WorkshopAccessResult } from '@/modules/access/server/policy';
-import { createWorkshopAccessProxy } from '@/modules/access/server';
-import { buildOpeningDirectory } from '@/modules/registry/domain/opening-directory-projection';
-import { identifyOpeningDirectory, openingDirectoryLocator } from '@/modules/registry/domain/opening-directory';
-import { identifyRegistryIndex, registryIndexWireSchemaV3 } from '@/modules/registry/domain/snapshot-index';
-import { createMaterializedRegistryReader } from '@/modules/registry/server/materialized/registry-reader';
-import { createMaterializedOpeningDirectoryReader } from '@/modules/registry/server/materialized/opening-directory';
-import { createWorkshopOpeningDirectoryHttpHandler } from '@/modules/registry/server/opening-directory-http';
-import { createEd25519RegistrySnapshotDescriptorSignerV1 } from '@/modules/registry/server/publication/signer';
+import type { OpeningPresetContent } from '@daoyuan/domain/opening/contracts';
+import { createWorkshopAccessPolicy, type WorkshopAccessResult } from '@daoyuan/workshop-governance/access/server';
+import { createWorkshopAccessProxy } from '@/platform/access/proxy';
+import { buildOpeningDirectory } from '@daoyuan/domain/opening/directory-projection';
+import { identifyOpeningDirectory, openingDirectoryLocator } from '@daoyuan/domain/registry/opening-directory';
+import { identifyRegistryIndex, registryIndexWireSchemaV3 } from '@daoyuan/domain/registry/snapshot';
+import { createMaterializedRegistryReader } from '@daoyuan/registry/server/materialized/registry-reader';
+import { createMaterializedOpeningDirectoryReader } from '@daoyuan/registry/server/materialized/opening-directory';
+import { createWorkshopOpeningDirectoryHttpHandler } from '@/platform/registry/opening-directory-http';
+import { createEd25519RegistrySnapshotDescriptorSignerV1 } from '@daoyuan/registry/server/publication/signer';
 
 const host = '127.0.0.1';
 const port = 18766;
@@ -127,7 +127,7 @@ async function main(): Promise<void> {
   });
   const bridge = authMode ? null : await build({
     absWorkingDir: fileURLToPath(new URL('../../', import.meta.url)),
-    entryPoints: ['src/modules/registry/ui/client/opening-directory-bridge.ts'],
+    entryPoints: ['../../packages/registry/src/ui/client/opening-directory-bridge.ts'],
     bundle: true, write: false, platform: 'browser', format: 'iife', globalName: 'OpeningDirectoryFixtureBridge', target: 'es2022', minify: true,
   });
   const javascript = bridge?.outputFiles[0]?.contents;
@@ -137,7 +137,7 @@ async function main(): Promise<void> {
     stdin: {resolveDir: fileURLToPath(new URL('../../', import.meta.url)), loader: 'tsx', contents: `
       import {createRoot} from 'react-dom/client';
       import {AppRouterContext} from 'next/dist/shared/lib/app-router-context.shared-runtime';
-      import {WorkshopConsumerPreview} from './src/modules/registry/ui/client/WorkshopConsumerPreview';
+      import {WorkshopConsumerPreview} from '@daoyuan/registry/ui/client/WorkshopConsumerPreview';
       const root = document.getElementById('preview');
       // Only the Next router transport is adapted. Session broadcasts update
       // the production provider and consumer preview without a document reload.

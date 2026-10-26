@@ -8,8 +8,8 @@ import { setTimeout } from 'node:timers/promises';
 import { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import { freezeWorkshopMigrationLineage, verifyPGliteCurrentLineage } from './current-lineage-verifier';
-import { runWorkshopMigrations } from './safe-migration-runner';
+import { freezeWorkshopMigrationLineage, verifyPGliteCurrentLineage } from '@daoyuan/database/tooling/workshop/current-lineage-verifier';
+import { runWorkshopMigrations } from '@daoyuan/database/tooling/workshop/safe-migration-runner';
 import { verifyWorkshopRemoteCatalog } from './remote-catalog-verifier';
 import { readWorkshopRemoteDatabasePreflight } from './remote-preflight';
 

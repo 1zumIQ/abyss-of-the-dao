@@ -11,6 +11,7 @@
     "./module-boundaries/graph": "./module-boundaries/graph.ts",
     "./module-boundaries/rules": "./module-boundaries/rules.ts",
     "./module-boundaries/resolver": "./module-boundaries/resolver.ts",
+    "./module-boundaries/workspaces": "./module-boundaries/workspaces.ts",
     "./module-boundaries/eslint-plugin": "./module-boundaries/eslint-plugin.mjs",
     "./error-causes/eslint-plugin": "./error-causes/eslint-plugin.mjs"
   },
@@ -19,9 +20,10 @@
     "report:change-surface": "tsx change-surface/cli.ts",
     "validate:unused": "DAOYUAN_WIKI_PLATFORM_PROVIDER=cloudflare DAOYUAN_WORKSHOP_PLATFORM_PROVIDER=cloudflare knip --directory ../.. --config tooling/verification/code-health/knip.config.ts",
     "audit:duplicates": "jscpd --config code-health/jscpd.json",
-    "test:unit": "vitest run --config vitest.config.ts",
-    "typecheck": "tsc -p tsconfig.json --noEmit",
-    "lint": "eslint run-optional-vercel.ts android-modal change-surface code-health error-causes module-boundaries performance tests eslint.config.mjs vitest.config.ts --max-warnings=0"
+    "test:unit": "vitest run --config vitest.config.ts --exclude tests/native-lint.smoke.test.ts",
+    "test:smoke:native-lint": "vitest run --config vitest.config.ts tests/native-lint.smoke.test.ts",
+    "typecheck": "tsrs -p tsconfig.json --noEmit",
+    "lint": "node ../../tooling/verification/lint.mjs run-optional-vercel.ts android-modal change-surface code-health error-causes module-boundaries performance tests eslint.config.mjs lint.mjs oxlint-boundaries.mjs oxlint-compat.mjs vitest.config.ts --max-warnings=0"
   },
   "devDependencies": {
     "@daoyuan/config": "workspace:*",
@@ -29,12 +31,18 @@
     "eslint": "catalog:",
     "resolve.exports": "catalog:",
     "tsx": "catalog:",
+    "tsrs": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:",
     "@vue/compiler-sfc": "catalog:",
     "eslint-plugin-vue": "catalog:",
     "typescript-eslint": "catalog:",
     "jscpd": "catalog:",
-    "knip": "catalog:"
+    "knip": "catalog:",
+    "oxlint": "catalog:",
+    "oxlint-tsgolint": "catalog:",
+    "eslint-plugin-react": "catalog:",
+    "eslint-plugin-react-hooks": "catalog:",
+    "@next/eslint-plugin-next": "catalog:"
   }
 }

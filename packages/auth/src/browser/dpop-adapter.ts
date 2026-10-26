@@ -96,7 +96,7 @@ export function createDefaultDpopConsumerPort(
     isSupported() {
       return isCryptoSupported(crypto);
     },
-    async createKey() {
+    async createKey(): ReturnType<AuthDpopConsumerPort['createKey']> {
       if (!isCryptoSupported(crypto)) return unavailable();
       try {
         const generated = await crypto.subtle.generateKey(

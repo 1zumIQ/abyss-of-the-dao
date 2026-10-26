@@ -5,8 +5,8 @@ import {
   WorkshopReviewProtocolSchemaVersion,
   workshopReviewErrorCodeSchema,
   type WorkshopReviewErrorCode,
-} from '@/modules/review/domain';
-import { WorkshopIdentityError } from '@/modules/identity/domain';
+} from '@daoyuan/review/domain';
+import { WorkshopIdentityError } from '@daoyuan/workshop-governance/identity/domain';
 import {
   WORKSHOP_API_NO_STORE_HEADERS,
   workshopApiErrorMapping,
@@ -17,9 +17,9 @@ import {
 } from '@/app/workshop/api/_lib/http';
 import { createEnvelopeSchema } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
-import { workshopBrowserJsonResponse } from '@/platform/browser-json';
-import { WorkshopMutationOutcomeUnknownError } from '@/platform/mutation-outcome';
-import type { WorkshopHttpFailureOutcome } from '@/platform/observability';
+import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
+import { WorkshopMutationOutcomeUnknownError } from '@daoyuan/workshop-governance/identity/server/mutation-outcome';
+import type { WorkshopHttpFailureOutcome } from '@daoyuan/workshop-observability/failure';
 
 const workshopReviewHttpErrorCodeSchema = z.union([
   workshopApiTransportErrorCodeSchema,

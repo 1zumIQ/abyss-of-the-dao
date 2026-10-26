@@ -1,16 +1,27 @@
 /**
- * Sends one app failure record to a remote destination. Resolves whether the
- * destination accepted it; returns undefined when nothing was captured, for
- * example because the user has not opted in, so a later attempt can still
- * send the failure.
+ * The delivery evidence for one captured failure: the destination accepted
+ * it, refused it or the request failed (`rejected`), or no response arrived
+ * in time, so whether it was sent is unknown (`unconfirmed`).
+ */
+export type BrowserFailureDelivery = 'accepted' | 'rejected' | 'unconfirmed';
+
+/**
+ * Sends one app failure record to a remote destination. Resolves its delivery
+ * evidence (`true`/`false` are accepted and rejected); returns undefined when
+ * nothing was captured, for example because the user has not opted in, so a
+ * later attempt can still send the failure.
  */
 export type BrowserFailureReporter<Failure> = (
   failure: Failure,
   error: unknown,
-) => Promise<boolean> | undefined;
+) => Promise<BrowserFailureDelivery | boolean> | undefined;
 
-/** `recorded`: another runtime, such as the server, reports this failure instead. */
-export type BrowserFailureUpload = 'sent' | 'recorded' | 'failed';
+/**
+ * `recorded`: another runtime, such as the server, reports this failure instead.
+ * `unavailable`: no reporter captured it, for example because the SDK did not
+ * load. `unconfirmed`: no response confirmed its delivery in time.
+ */
+export type BrowserFailureUpload = 'sent' | 'recorded' | 'failed' | 'unavailable' | 'unconfirmed';
 
 export type BrowserFailureChannel<Failure> = Readonly<{
   /** Installs the destination; only the consented SDK bootstrap calls this. */
@@ -50,7 +61,7 @@ export function createBrowserFailureChannel<Failure>(
   options: BrowserFailureChannelOptions = {},
 ): BrowserFailureChannel<Failure> {
   const reporterTimeoutMs = options.reporterTimeoutMs ?? DEFAULT_REPORTER_TIMEOUT_MS;
-  const deliveries = new WeakMap<object, Promise<boolean>>();
+  const deliveries = new WeakMap<object, Promise<BrowserFailureDelivery>>();
   const reporterWaiters = new Set<() => void>();
   let reporter: BrowserFailureReporter<Failure> | undefined;
 
@@ -77,7 +88,11 @@ export function createBrowserFailureChannel<Failure>(
     });
   };
 
-  const capture = (error: unknown, createFailure: () => Failure | null): Promise<boolean> | undefined => {
+  const deliver = (
+    error: unknown,
+    createFailure: () => Failure | null,
+    onThrow?: () => void,
+  ): Promise<BrowserFailureDelivery> | undefined => {
     if (reporter === undefined) return undefined;
     try {
       if (isRecordedElsewhere(error)) return undefined;
@@ -88,12 +103,29 @@ export function createBrowserFailureChannel<Failure>(
       if (failure === null) return undefined;
       const attempt = reporter(failure, error);
       if (attempt === undefined) return undefined;
-      const delivery = attempt.then((accepted) => accepted === true, () => false);
+      const delivery = attempt.then(
+        (result): BrowserFailureDelivery => result === true || result === 'accepted' ? 'accepted'
+          : result === 'unconfirmed' ? 'unconfirmed' : 'rejected',
+        (): BrowserFailureDelivery => 'rejected',
+      );
       if (key !== null) deliveries.set(key, delivery);
       return delivery;
     } catch {
+      onThrow?.();
       return undefined;
     }
+  };
+  // `capture` keeps returning one promise per error, as before delivery evidence.
+  const acceptances = new WeakMap<Promise<BrowserFailureDelivery>, Promise<boolean>>();
+  const capture = (error: unknown, createFailure: () => Failure | null): Promise<boolean> | undefined => {
+    const delivery = deliver(error, createFailure);
+    if (delivery === undefined) return undefined;
+    let accepted = acceptances.get(delivery);
+    if (accepted === undefined) {
+      accepted = delivery.then((evidence) => evidence === 'accepted');
+      acceptances.set(delivery, accepted);
+    }
+    return accepted;
   };
 
   return {
@@ -106,9 +138,12 @@ export function createBrowserFailureChannel<Failure>(
     async send(error, createFailure) {
       try {
         if (isRecordedElsewhere(error)) return 'recorded';
-        if (!await waitForReporter()) return 'failed';
-        const delivery = capture(error, createFailure);
-        return delivery !== undefined && await delivery ? 'sent' : 'failed';
+        if (!await waitForReporter()) return 'unavailable';
+        let threw = false;
+        const delivery = deliver(error, createFailure, () => { threw = true; });
+        if (delivery === undefined) return threw ? 'failed' : 'unavailable';
+        const evidence = await delivery;
+        return evidence === 'accepted' ? 'sent' : evidence === 'unconfirmed' ? 'unconfirmed' : 'failed';
       } catch {
         return 'failed';
       }

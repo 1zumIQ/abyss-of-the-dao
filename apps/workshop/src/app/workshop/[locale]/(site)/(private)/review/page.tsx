@@ -2,7 +2,7 @@ import { notFound } from 'next/navigation';
 
 import {
   QueueData,
-} from '@/modules/review/ui/data/QueueData';
+} from '@daoyuan/review/ui/data/QueueData';
 import {
   parseWorkshopReviewQueueQuery,
 } from '@/app/workshop/api/review/_lib/query';

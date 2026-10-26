@@ -5,12 +5,13 @@ import {
 } from '#workshop/provider/cache-headers';
 import {
   isWorkshopMonitoringEnabled,
-} from '@/modules/monitoring/server/enablement';
+} from '@/platform/monitoring/enablement';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 export const GET = createHealthzHandler({
+  environment: () => process.env,
   component: 'workshop-runtime',
   zone: 'workshop',
   cdnHeaders: createWorkshopProviderCacheHeaders('no-store'),

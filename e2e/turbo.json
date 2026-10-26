@@ -2,6 +2,20 @@
   "$schema": "https://turborepo.com/schema.json",
   "extends": ["//"],
   "tasks": {
+    "typecheck": {
+      "dependsOn": ["$TURBO_EXTENDS$", "@daoyuan/wiki#transit", "@daoyuan/workshop#transit"],
+      "inputs": ["$TURBO_EXTENDS$", "$TURBO_ROOT$/playwright.config.ts"]
+    },
+    "lint": {
+      "dependsOn": [
+        "$TURBO_EXTENDS$",
+        "@daoyuan/wiki#transit",
+        "@daoyuan/workshop#transit",
+        "@daoyuan/wiki#boundaries",
+        "@daoyuan/workshop#boundaries"
+      ],
+      "inputs": ["$TURBO_EXTENDS$", "$TURBO_ROOT$/playwright.config.ts"]
+    },
     "test:auth-cookie-flow": {
       "dependsOn": [
         "transit",

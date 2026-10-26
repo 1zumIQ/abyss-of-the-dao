@@ -1,8 +1,10 @@
 // @vitest-environment node
 
-import { ACTIVE_APPLAUSE_CHARACTERS, getBeijingPeriods } from '@daoyuan/catalog/applause/domain';
-import { APPLAUSE_ORIGIN_AGE_HEADER, APPLAUSE_SCHEMA_VERSION } from '@daoyuan/catalog/applause/protocol';
-import { catalogSearchRevisions } from '@daoyuan/catalog-data/search-metadata';
+import { ACTIVE_APPLAUSE_CHARACTERS } from '@daoyuan/content/character/registry';
+import { getBeijingPeriods } from '@daoyuan/applause/domain';
+import { APPLAUSE_ORIGIN_AGE_HEADER, APPLAUSE_SCHEMA_VERSION } from '@daoyuan/applause/protocol';
+import { catalogSearchRevisions } from '@daoyuan/data/search-metadata';
+import { loadDatasetIndex } from '@daoyuan/data/server';
 import { createVinextResponseStoreHandler } from '@vinext/cloudflare/cache/response-store-adapter.worker';
 import createResponseStoreCdnCacheAdapter from '@vinext/cloudflare/cache/response-store-cdn.runtime';
 import { getCdnCacheAdapter, setCdnCacheAdapter } from 'vinext/shims/cdn-cache';
@@ -12,7 +14,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as searchRoute from '@/app/api/v1/catalog/[version]/search/[resource]/route';
 import * as rankingsRoute from '@/app/api/v1/characters/applause/rankings/route';
 import * as weeklyRoute from '@/app/api/v1/characters/applause/rankings/weekly/route';
-import { createApplauseHandlers, applauseMethodNotAllowed, type ApplauseRuntimeServices } from '@/modules/catalog/applause/server';
+import { applauseMethodNotAllowed, type ApplauseRuntimeServices } from '@daoyuan/applause/server/http';
+import { createWikiApplauseHandlers as createApplauseHandlers } from '@/platform/applause';
+import { getWikiCatalogSearchProvider, resetWikiCatalogSearchProvider } from '@/shared/search/search-provider';
 import {
   createAppRscRequestHandler,
   type AppRscRouteMatch,
@@ -155,8 +159,8 @@ function fixture() {
     sharedPolicies,
     advance(milliseconds: number) { now += milliseconds; },
     renewSnapshot() { snapshotAt = now; },
-    async fetch(path: string, method = 'GET') {
-      const response = await handler.fetch(new Request(`https://wiki.example${path}`, { method }), environment, context);
+    async fetch(path: string, method = 'GET', headers?: HeadersInit) {
+      const response = await handler.fetch(new Request(`https://wiki.example${path}`, { method, headers }), environment, context);
       const body = await response.text();
       while (pending.length) await Promise.all(pending.splice(0));
       return { response, body };
@@ -172,6 +176,7 @@ beforeEach(() => {
 afterEach(() => {
   setCdnCacheAdapter(previousAdapter);
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
 describe('public Wiki JSON response caching', () => {
@@ -195,6 +200,86 @@ describe('public Wiki JSON response caching', () => {
         expect(unavailable.response.headers.get('Cache-Control')).toContain('no-store');
       }
     }
+  });
+
+  it('fills cold search resources from a browser with cookies and reuses them on the next page', async () => {
+    const index = await loadDatasetIndex('v53');
+    const identity = { sourceVersion: 'v53', scope: 'characters' } as const;
+    const expectedKeys = index.characters.map(({ id }) => `character:${id}`);
+    const cache = fixture();
+    const path = `/api/v1/catalog/v53/search/characters.orama.${revision}.json`;
+    const cookie = 'daoyuan.locale=zh; session=browser-session';
+    const credentialed = await cache.fetch(path, 'GET', { Cookie: cookie });
+    expect(credentialed.response.headers.get('X-Vinext-Cache')).toBe('BYPASS');
+    expect(cache.sharedPolicies).toEqual([]);
+
+    const downloads: { cookie: string | null; cacheStatus: string | null }[] = [];
+    // Model the browser's cookie jar at the network boundary. The real browser
+    // reader determines whether these public fetches carry credentials.
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+      const request = new Request(new URL(String(input), 'https://wiki.example'), init);
+      if (request.credentials !== 'omit') request.headers.set('Cookie', cookie);
+      const resourcePath = new URL(request.url).pathname;
+      const { response, body } = await cache.fetch(resourcePath, request.method, request.headers);
+      downloads.push({ cookie: request.headers.get('Cookie'), cacheStatus: response.headers.get('X-Vinext-Cache') });
+      return new Response(body, { status: response.status, headers: response.headers });
+    });
+    try {
+      const first = await getWikiCatalogSearchProvider(identity, expectedKeys).search('林若悠', new AbortController().signal);
+      expect(first).toMatchObject({ status: 'success', provider: 'orama' });
+      expect(downloads.length).toBeGreaterThan(0);
+      expect(downloads.every(download => download.cookie === null && download.cacheStatus === 'MISS')).toBe(true);
+      const downloadCount = downloads.length;
+      downloads.length = 0;
+
+      resetWikiCatalogSearchProvider(identity);
+      const next = await getWikiCatalogSearchProvider(identity, expectedKeys).search('林若悠', new AbortController().signal);
+      expect(next).toEqual(first);
+      expect(downloads).toHaveLength(downloadCount);
+      expect(downloads.every(download => download.cookie === null && download.cacheStatus === 'HIT')).toBe(true);
+
+      const warmCredentialed = await cache.fetch(path, 'GET', { Cookie: cookie });
+      expect(warmCredentialed.response.headers.get('X-Vinext-Cache')).toBe('HIT');
+      expect(warmCredentialed.body).toBe(credentialed.body);
+    } finally {
+      resetWikiCatalogSearchProvider(identity);
+    }
+  });
+
+  it.each(['GET', 'HEAD'])('keeps a complete search artifact after an authored %s validator returns 304', async method => {
+    const cache = fixture();
+    const path = `/api/v1/catalog/v53/search/characters.orama.${revision}.json`;
+    const first = await cache.fetch(path);
+    const hit = await cache.fetch(path);
+    expect(hit.response.headers.get('X-Vinext-Cache')).toBe('HIT');
+    const etag = hit.response.headers.get('ETag')!;
+    const validated = await cache.fetch(path, method, { 'If-None-Match': `W/${etag}`, 'Cache-Control': 'max-age=0' });
+    expect(validated.response.status).toBe(304);
+    expect(validated.response.headers.get('ETag')).toBe(etag);
+    expect(validated.body).toBe('');
+    expect(cache.sharedPolicies).toHaveLength(1);
+
+    const after = await cache.fetch(path);
+    expect(after.response.status).toBe(200);
+    expect(after.response.headers.get('X-Vinext-Cache')).toBe('HIT');
+    expect(after.body).toBe(first.body);
+  });
+
+  it('does not admit a cold search 304 as a complete representation', async () => {
+    const cache = fixture();
+    const path = `/api/v1/catalog/v53/search/characters.orama.${revision}.json`;
+    const validated = await cache.fetch(path, 'GET', { 'If-None-Match': '*' });
+    expect(validated.response.status).toBe(304);
+    expect(validated.body).toBe('');
+    expect(cache.sharedPolicies).toEqual([]);
+
+    const first = await cache.fetch(path);
+    expect(first.response.status).toBe(200);
+    expect(first.response.headers.get('X-Vinext-Cache')).toBe('MISS');
+    expect(first.body.length).toBeGreaterThan(0);
+    const hit = await cache.fetch(path);
+    expect(hit.response.headers.get('X-Vinext-Cache')).toBe('HIT');
+    expect(hit.body).toBe(first.body);
   });
 
   it.each([rankingsPath, `${rankingsPath}/weekly`])('shares %s only within the snapshot remaining TTL', async path => {

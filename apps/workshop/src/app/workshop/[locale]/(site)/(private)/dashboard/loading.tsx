@@ -1,16 +1,14 @@
 'use client';
 import { useTranslations } from '@daoyuan/i18n/react';
-import { messages } from '@/modules/shell/application-messages';
+import { messages } from '@/app/workshop/_lib/application-messages';
 import { AppEntranceHold } from '@daoyuan/ui/app-entrance';
+import { PageIntroSkeleton } from '@daoyuan/workshop-client/static-ui';
 export default function AuthoringDashboardLoading() {
   const translateCopy = useTranslations(messages);
   return (
-    <div className="c-dashboard-skel" role="status" aria-label={translateCopy("loadingCreationCenter")}>
+    <div className="l-container l-page" role="status" aria-label={translateCopy("loadingCreationCenter")}>
       <AppEntranceHold />
-      <div className="c-dashboard-skel__head">
-        <div className="c-skeleton c-dashboard-skel__title" />
-        <div className="c-skeleton c-dashboard-skel__desc" />
-      </div>
+      <PageIntroSkeleton mobileHidden actions={<div className="c-skeleton c-dashboard-skel__action" />} />
       <div className="c-dashboard-skel__overview">
         <div className="c-dashboard-skel__stats">
           {Array.from({ length: 5 }, (_, index) => (

@@ -1,0 +1,367 @@
+'use client';
+
+import {
+  workshopTavernFailureDiagnosticSchemaV3,
+  workshopTavernFailureEvidenceSchemaV1,
+  type WorkshopTavernFailureEvidenceV1,
+} from '@daoyuan/domain/tavern';
+
+import {
+  workshopTavernApplyEvidenceOmissionSchemaV1,
+  workshopTavernApplyEvidenceOmissionV1,
+  workshopTavernApplyPlanFailureEvidenceSchemaV1,
+  type WorkshopTavernApplyEvidenceOmissionV1,
+  type WorkshopTavernApplyPlanFailureEvidenceV1,
+  type WorkshopTavernApplyRegexObservationV1,
+} from '@daoyuan/previewer/domain/tavern-apply-rejection';
+import { reportWorkshopClientFailure } from '@daoyuan/workshop-observability/browser-reporter';
+import type { WorkshopFailureOutcome } from '@daoyuan/workshop-observability/failure';
+import {
+  formatWorkshopFailureDetails,
+  type WorkshopFailureDetailsData,
+} from '@daoyuan/workshop-observability/support';
+import {
+  WorkshopTavernBridgeActionError,
+  WorkshopTavernBridgeTransportError,
+  WorkshopTavernSessionTerminatedError,
+  workshopTavernApplyCompletion,
+} from './errors';
+
+/**
+ * What a failed Tavern action is known to have done to Tavern state:
+ * `partially-written` when some writes were confirmed and the failed one is
+ * known not to have been applied, `possibly-partial` after a failed write
+ * whose completion is unknown (or a host that could not say), and
+ * `written-unverified` when every submitted write was confirmed but final
+ * verification did not confirm the target. `unknown`: no write is known to
+ * have completed, but one may have.
+ */
+export type WorkshopTavernStateOutcome =
+  | 'not-modified'
+  | 'partially-written'
+  | 'possibly-partial'
+  | 'written-unverified'
+  | 'written'
+  | 'unknown';
+
+/**
+ * Only `partially-written` is a known partial change; `possibly-partial` may
+ * include a write whose completion is unknown, so it stays `unknown`.
+ */
+const workshopFailureOutcomes = {
+  'not-modified': 'not_submitted',
+  'partially-written': 'partial',
+  'possibly-partial': 'unknown',
+  'written-unverified': 'committed',
+  written: 'committed',
+  unknown: 'unknown',
+} as const satisfies Record<WorkshopTavernStateOutcome, WorkshopFailureOutcome>;
+
+/** Null when the failure itself does not establish the outcome. */
+export function workshopTavernStateOutcome(error: unknown): WorkshopTavernStateOutcome | null {
+  if (error instanceof WorkshopTavernSessionTerminatedError) {
+    return error.interruptedOperation === null
+      ? null
+      : error.interruptedOperation === 'apply' ? 'unknown' : 'not-modified';
+  }
+  if (error instanceof WorkshopTavernBridgeActionError) {
+    if (error.controllerCode === 'apply-outcome-unknown') return 'unknown';
+    if (!error.partial) return 'not-modified';
+    switch (workshopTavernApplyCompletion(error)?.completion) {
+      case 'partial-confirmed': return 'partially-written';
+      case 'partial-unknown': return 'possibly-partial';
+      case 'unknown': return 'unknown';
+      case 'confirmed': return 'written-unverified';
+      default:
+        // A v1-v7 host sends only `partial`: a known partial change cannot
+        // be told from an unknown completion.
+        return error.diagnostic?.stage === 'apply-final-verification'
+          ? 'written-unverified'
+          : 'possibly-partial';
+    }
+  }
+  if (error instanceof WorkshopTavernBridgeTransportError) {
+    // Undelivered or unconnected actions never reached Tavern; an apply that
+    // timed out after delivery is unknown.
+    return error.operation === 'apply' && error.reason === 'timeout' ? 'unknown' : 'not-modified';
+  }
+  return null;
+}
+
+export type WorkshopTavernClientFailureOperation =
+  | 'connection_deadline'
+  | 'dismissal_delivery'
+  | 'handshake_delivery'
+  | 'port_message_decoding'
+  | 'port_message_identity'
+  | 'port_message_sequencing'
+  | 'port_messageerror'
+  | 'tavern_apply_prepared'
+  | 'tavern_cancel_prepared'
+  | 'tavern_capture_snapshot'
+  | 'tavern_prepare_apply'
+  | 'window_message_decoding'
+  | 'window_message_identity'
+  | 'window_message_sequencing'
+  | 'window_messageerror';
+
+type WorkshopTavernClientRuntimeFailureCode =
+  | 'connection-timeout'
+  | 'port-message-invalid'
+  | 'port-message-mismatched'
+  | 'port-message-out-of-order'
+  | 'port-messageerror'
+  | 'window-message-invalid'
+  | 'window-message-mismatched'
+  | 'window-message-out-of-order'
+  | 'window-messageerror';
+
+export class WorkshopTavernClientRuntimeError extends Error {
+  constructor(readonly code: WorkshopTavernClientRuntimeFailureCode, options?: ErrorOptions) {
+    super(`Workshop Tavern client runtime failed: ${code}`, options);
+    this.name = 'WorkshopTavernClientRuntimeError';
+  }
+}
+
+/** One projection feeds both copyable details and the existing remote reporter. */
+export function describeWorkshopTavernClientFailure(error: unknown): WorkshopFailureDetailsData {
+  if (error instanceof WorkshopTavernBridgeActionError) {
+    const parsed = workshopTavernFailureDiagnosticSchemaV3.safeParse(error.diagnostic);
+    return {
+      code: error.controllerCode,
+      actionId: error.actionId,
+      ...(parsed.success ? parsed.data : {}),
+    };
+  }
+  if (error instanceof WorkshopTavernBridgeTransportError) {
+    return { code: error.code, reason: error.reason, ...error.diagnostic };
+  }
+  if (error instanceof WorkshopTavernSessionTerminatedError) {
+    return {
+      code: error.code,
+      ...(error.interruptedOperation === null ? {} : { stage: `interrupted-${error.interruptedOperation}` }),
+    };
+  }
+  if (error instanceof WorkshopTavernClientRuntimeError) return { code: error.code };
+  return {};
+}
+
+export function reportWorkshopTavernClientFailure(
+  error: unknown,
+  operation: WorkshopTavernClientFailureOperation,
+): string | null {
+  const details = describeWorkshopTavernClientFailure(error);
+  const outcome = workshopTavernStateOutcome(error);
+  return reportWorkshopClientFailure(error, {
+    subsystem: 'session',
+    operation,
+    ...(details.actionId == null ? {} : { actionId: details.actionId }),
+    // The same outcome the notice and copied report state, in the record's vocabulary.
+    ...(outcome === null ? {} : { outcome: workshopFailureOutcomes[outcome] }),
+    errorProjection: {
+      kind: 'WorkshopTavernFailure',
+      ...(details.code == null ? {} : { code: details.code }),
+      ...(details.stage == null ? {} : { phase: details.stage }),
+      ...(details.field == null ? {} : { field: details.field }),
+      ...(details.reason == null ? {} : { reason: details.reason }),
+      ...(details.providerStatus == null ? {} : { providerStatus: details.providerStatus }),
+      ...(details.durationMs == null ? {} : { durationMs: details.durationMs }),
+    },
+  });
+}
+
+function value(text: string): string {
+  // Host IDs are opaque text; keep the copied report on one line per fact.
+  return text.replace(/[\p{Cc}\p{Cf}]/gu, '?');
+}
+
+function release(evidence: Readonly<{
+  packageId: string;
+  version: string;
+  artifactSha256: string | null;
+}>): string {
+  return `${value(evidence.packageId)}@${value(evidence.version)}`
+    + (evidence.artifactSha256 === null ? ' (artifact unverified)' : ` (${evidence.artifactSha256.slice(0, 16)})`);
+}
+
+function observation(item: WorkshopTavernApplyRegexObservationV1): string {
+  const claims = item.claims.map(({ packageId, entryId }) => `${value(packageId)}/${value(entryId)}`);
+  return `${item.scope} #${item.position}, Regex ID ${item.regexId === null ? 'unreadable' : value(item.regexId)}`
+    + (claims.length === 0 ? ', no Workshop claim' : `, claimed by ${claims.join(', ')}`)
+    + (item.omittedClaimCount === 0 ? '' : ` (+${item.omittedClaimCount} claims omitted)`);
+}
+
+function ids(values: readonly string[], omitted: number): string {
+  return values.length === 0 && omitted === 0
+    ? 'none'
+    : values.map(value).join(', ') + (omitted === 0 ? '' : ` (+${omitted} omitted)`);
+}
+
+function formatEvidenceOmission(omission: WorkshopTavernApplyEvidenceOmissionV1): string {
+  return `Evidence: ${omission.kind ?? 'unknown kind'} omitted (schema-invalid, `
+    + `${omission.issueCount} issue${omission.issueCount === 1 ? '' : 's'}`
+    + (omission.paths.length === 0 ? ')' : ` at ${omission.paths.join(', ')})`);
+}
+
+/**
+ * Locale-free lines for a copied report. Only IDs, counts and field names
+ * appear; evidence that fails its schema is never partially rendered, but is
+ * named as omitted with its kind and the failing schema paths.
+ */
+function formatWorkshopTavernApplyEvidence(
+  input: unknown,
+  omission: WorkshopTavernApplyEvidenceOmissionV1 | undefined,
+): string {
+  if (omission !== undefined) {
+    const parsed = workshopTavernApplyEvidenceOmissionSchemaV1.safeParse(omission);
+    return parsed.success ? formatEvidenceOmission(parsed.data) : 'Evidence: omitted';
+  }
+  if (input === undefined || input === null) return '';
+  const parsed = workshopTavernApplyPlanFailureEvidenceSchemaV1.safeParse(input);
+  if (!parsed.success) return formatEvidenceOmission(workshopTavernApplyEvidenceOmissionV1(input, parsed.error));
+  const evidence: WorkshopTavernApplyPlanFailureEvidenceV1 = parsed.data;
+  const lines = [`Evidence: ${evidence.kind}`];
+  const capture = evidence.capture;
+  if (capture !== null) {
+    lines.push(`Snapshot: ${value(capture.snapshotId)}`);
+    lines.push(capture.installation === null
+      ? 'Installation Ledger: not captured'
+      : `Installation Ledger: ${capture.installation.installationId} revision ${capture.installation.revision}`);
+  }
+  switch (evidence.kind) {
+    case 'regex-identity': {
+      lines.push(`Check: ${evidence.basis}`, `Scope: ${evidence.scope}`);
+      lines.push(`Release: ${release(evidence.release)}`, `Entry: ${value(evidence.entryId)}`);
+      lines.push(`Ledger record: ${evidence.ledger.status}`
+        + (evidence.ledger.version === null ? '' : `, version ${value(evidence.ledger.version)}`)
+        + (evidence.ledger.regexId === null ? '' : `, Regex ID ${value(evidence.ledger.regexId)}`));
+      lines.push(`Signed Regex ID: ${evidence.signedRegexId === null ? 'unavailable' : value(evidence.signedRegexId)}`
+        + ` (Ledger assignment: ${evidence.ledgerAssignment})`);
+      evidence.candidates.forEach((item, index) => {
+        lines.push(`Observed candidate ${index + 1}: ${observation(item)}`);
+      });
+      if (evidence.candidates.length === 0) lines.push('Observed candidates: none');
+      if (evidence.omittedCandidateCount > 0) {
+        lines.push(`Observed candidates omitted: ${evidence.omittedCandidateCount}`);
+      }
+      if (evidence.signedContent !== null) {
+        lines.push(`Signed content: ${evidence.signedContent.status}`
+          + (evidence.signedContent.differingFields.length === 0
+            ? ''
+            : ` (fields: ${evidence.signedContent.differingFields.map(value).join(', ')})`));
+      }
+      if (evidence.standInRejection !== null) {
+        lines.push(`Stand-in rule: ${evidence.standInRejection}`);
+      }
+      if (evidence.ledger.regexId !== null) {
+        evidence.recordedIdObservations.forEach((item, index) => {
+          lines.push(`Ledger ID observed ${index + 1}: ${observation(item)}`);
+        });
+        if (evidence.recordedIdObservations.length === 0) {
+          lines.push('Ledger ID observed: nowhere in the captured scopes');
+        }
+        if (evidence.omittedRecordedIdObservationCount > 0) {
+          lines.push(`Ledger ID observations omitted: ${evidence.omittedRecordedIdObservationCount}`);
+        }
+      }
+      break;
+    }
+    case 'entry-inventory':
+      lines.push(`Check: ${evidence.comparison}`, `Release: ${release(evidence.release)}`);
+      lines.push(`Expected entries: ${evidence.expectedCount}`, `Observed entries: ${evidence.observedCount}`);
+      lines.push(`Missing: ${ids(evidence.missingEntryIds, evidence.omittedMissingCount)}`);
+      lines.push(`Unexpected: ${ids(evidence.unexpectedEntryIds, evidence.omittedUnexpectedCount)}`);
+      lines.push(`Duplicated: ${ids(evidence.duplicateEntryIds, evidence.omittedDuplicateCount)}`);
+      if (evidence.kindMismatches.length + evidence.omittedKindMismatchCount > 0) {
+        lines.push(`Kind differs: ${evidence.kindMismatches
+          .map(({ entryId, expectedKind, observedKind }) => `${value(entryId)} (expected ${expectedKind}, observed ${observedKind})`)
+          .join(', ')}${evidence.omittedKindMismatchCount === 0 ? '' : ` (+${evidence.omittedKindMismatchCount} omitted)`}`);
+      }
+      if (evidence.orderDiffers) lines.push('Order: differs');
+      break;
+    case 'input-unavailable':
+      lines.push(`Unavailable inputs: ${evidence.missing.join(', ')}`);
+      break;
+  }
+  return lines.join('\n');
+}
+
+function omitted(section: Readonly<{ issueCount: number }>): string {
+  return `omitted (schema-invalid, ${section.issueCount} issue${section.issueCount === 1 ? '' : 's'})`;
+}
+
+/**
+ * Locale-free lines for the Tavern runtime's v8 failure evidence. Null means
+ * the host could not send it; a section the host marked omitted says so.
+ */
+function formatWorkshopTavernHostEvidence(input: unknown): string {
+  if (input === undefined) return '';
+  if (input === null) return 'Tavern evidence: unavailable (sent by an older Tavern runtime, or no result arrived)';
+  const parsed = workshopTavernFailureEvidenceSchemaV1.safeParse(input);
+  if (!parsed.success) return 'Tavern evidence: unavailable';
+  const { ledger, persistence, verification, hostRead } = parsed.data;
+  const lines: string[] = [];
+  if (ledger !== undefined) {
+    lines.push(`Tavern Ledger: ${ledger.status === 'read'
+      ? `read, ${ledger.installationId} revision ${ledger.revision} (${ledger.packageCount} packages, ${ledger.entryCount} entries)`
+      : ledger.status === 'omitted' ? omitted(ledger) : ledger.status}`);
+  }
+  if (persistence?.status === 'omitted') {
+    lines.push(`Tavern writes: ${omitted(persistence)}`);
+  } else if (persistence !== undefined) {
+    lines.push(`Tavern write completion: ${persistence.completion}`
+      + ` (${persistence.confirmedWriteCount} of ${persistence.writes.length + persistence.omittedWriteCount} writes confirmed)`);
+    persistence.writes.forEach((write, index) => {
+      lines.push(`Tavern write ${index + 1}: ${write.target} ${write.outcome} (${write.elapsedMs} ms)`);
+    });
+    if (persistence.omittedWriteCount > 0) {
+      lines.push(`Tavern writes omitted before the last: ${persistence.omittedWriteCount}`);
+    }
+  }
+  if (verification !== undefined) {
+    lines.push(`Tavern final verification: ${verification.status === 'omitted'
+      ? omitted(verification)
+      : verification.status
+        + ('slot' in verification
+          ? `, slot ${verification.slot ?? 'final capture'}`
+          : '')
+        + ('invalidation' in verification ? `, ${verification.invalidation}` : '')}`);
+  }
+  if (hostRead?.status === 'omitted') {
+    lines.push(`Tavern host read: ${omitted(hostRead)}`);
+  } else if (hostRead !== undefined) {
+    lines.push(`Tavern host read: ${hostRead.operation} ${hostRead.status} after ${hostRead.elapsedMs} ms (deadline ${hostRead.deadlineMs} ms)`);
+    if (hostRead.requests === null) {
+      lines.push('Tavern host requests: unavailable');
+    } else {
+      hostRead.requests.forEach((request, index) => {
+        lines.push(`Tavern host request ${index + 1}: ${request.endpoint} ${request.phase} after ${request.elapsedMs} ms`
+          + (request.responseMs === undefined ? '' : `, response at ${request.responseMs} ms`));
+      });
+      if (hostRead.omittedRequestCount > 0) lines.push(`Tavern host requests omitted: ${hostRead.omittedRequestCount}`);
+    }
+  }
+  return lines.length === 0 ? 'Tavern evidence: none recorded for this failure' : lines.join('\n');
+}
+
+/** Copyable failure facts plus the owner's structured evidence, when any. */
+export type WorkshopLocalPreviewFailureDetails = WorkshopFailureDetailsData & Readonly<{
+  evidence?: WorkshopTavernApplyPlanFailureEvidenceV1;
+  evidenceOmission?: WorkshopTavernApplyEvidenceOmissionV1;
+  /** The Tavern runtime's failure evidence; null when the host could not send it. */
+  hostEvidence?: WorkshopTavernFailureEvidenceV1 | null;
+}>;
+
+/** One copied report: audited labels first, then the comparison evidence. */
+export function formatWorkshopLocalPreviewFailureDetails(
+  failures: readonly WorkshopLocalPreviewFailureDetails[],
+): string {
+  return failures
+    .map(({ evidence, evidenceOmission, hostEvidence, ...details }) => [
+      formatWorkshopFailureDetails(details),
+      formatWorkshopTavernApplyEvidence(evidence, evidenceOmission),
+      formatWorkshopTavernHostEvidence(hostEvidence),
+    ].filter(Boolean).join('\n'))
+    .filter(Boolean)
+    .join('\n\n');
+}

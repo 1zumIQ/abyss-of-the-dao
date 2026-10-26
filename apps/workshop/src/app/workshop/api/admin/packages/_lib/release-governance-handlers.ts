@@ -8,14 +8,14 @@ import {
   workshopPackageReleaseGovernanceCursorSchemaV1,
   workshopPackageReleaseGovernanceResponseCodec,
   WorkshopPackageReleaseGovernanceSchemaVersion,
-} from '@/modules/moderation/domain';
+} from '@daoyuan/workshop-governance/moderation/domain';
 import {
   readWorkshopPackageReleases,
-} from '@/modules/moderation/server/release-governance';
+} from '@daoyuan/workshop-governance/moderation/server/release-governance';
 import { readWorkshopRouteParameters } from '@/app/workshop/api/_lib/http';
 import {
   requirePrimaryAdministrationSession,
-} from '@/modules/administration/server/access-policy';
+} from '@daoyuan/workshop-governance/administration/server/access-policy';
 import {
   createWorkshopRegistryBackedRequestIdentity,
 } from '@/app/workshop/_lib/request-identity-runtime';

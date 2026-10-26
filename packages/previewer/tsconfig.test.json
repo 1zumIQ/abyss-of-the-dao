@@ -1,0 +1,9 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "types": ["node", "@testing-library/jest-dom/vitest"],
+    "tsBuildInfoFile": "../../node_modules/.tmp/previewer-tsconfig.test.tsbuildinfo"
+  },
+  "include": ["src/environment.d.ts", "src/**/*.test.ts", "src/**/*.test.tsx", "testing", "vitest.config.ts", "vitest.setup.ts"],
+  "exclude": []
+}

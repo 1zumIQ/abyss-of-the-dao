@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
@@ -34,32 +35,43 @@ function readJson<T>(pathname: string): T {
 }
 
 const rootPackage = readJson<PackageJson>('package.json');
-const catalogDataPackage = readJson<PackageJson>('packages/catalog-data/package.json');
+const dataPackage = readJson<PackageJson>('packages/data/package.json');
+const cardDataPackage = readJson<PackageJson>('packages/card-data/package.json');
 const workshopPackage = readJson<PackageJson>('apps/workshop/package.json');
+const databasePackage = readJson<PackageJson>('packages/database/package.json');
+const previewerPackage = readJson<PackageJson>('packages/previewer/package.json');
 const scriptsPackage = readJson<PackageJson>('apps/scripts/package.json');
 const e2ePackage = readJson<PackageJson>('e2e/package.json');
 const devToolingPackage = readJson<PackageJson>('tooling/dev/package.json');
+const verificationPackage = readJson<PackageJson>('tooling/verification/package.json');
 const unitTestPackages = [
   'apps/check-ip/package.json',
   'apps/scripts/package.json',
   'apps/wiki/package.json',
   'packages/auth/package.json',
-  'packages/catalog/package.json',
-  'packages/catalog-data/package.json',
+  'packages/card-data/package.json',
+  'packages/content/package.json',
+  'packages/data/package.json',
+  'packages/domain/package.json',
   'packages/cloudflare-waf/package.json',
+  'packages/ip-badge/package.json',
   'packages/monitoring/package.json',
   'packages/notifications/package.json',
+  'packages/rules/package.json',
   'packages/schema/package.json',
   'packages/search/package.json',
   'tooling/verification/package.json',
 ].map((pathname) => readJson<PackageJson>(pathname));
 const turbo = readJson<TurboConfig>('turbo.json');
 const appTurbo = {
-  catalogData: readJson<TurboConfig>('packages/catalog-data/turbo.json'),
+  data: readJson<TurboConfig>('packages/data/turbo.json'),
+  cardData: readJson<TurboConfig>('packages/card-data/turbo.json'),
   wiki: readJson<TurboConfig>('apps/wiki/turbo.json'),
   workshop: readJson<TurboConfig>('apps/workshop/turbo.json'),
+  previewer: readJson<TurboConfig>('packages/previewer/turbo.json'),
   scripts: readJson<TurboConfig>('apps/scripts/turbo.json'),
   verification: readJson<TurboConfig>('tooling/verification/turbo.json'),
+  e2e: readJson<TurboConfig>('e2e/turbo.json'),
 } as const;
 const vercelConfigs = [
   readJson<VercelConfig>('apps/wiki/vercel.json'),
@@ -72,25 +84,59 @@ function scriptValues(pkg: PackageJson): string[] {
 }
 
 describe('monorepo operational safety', () => {
+  it('keeps build cache inputs independent of tests and boundary registrations', () => {
+    // Resolve the real task graph: inherited inputs and explicit upstream globs
+    // must agree, including scriptless package nodes in the ^build chain.
+    const graph = JSON.parse(execFileSync('pnpm', ['exec', 'turbo', 'run', 'build', '--dry=json'], {
+      cwd: root,
+      encoding: 'utf8',
+      maxBuffer: 16 * 1024 * 1024,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    })) as { tasks: Array<{ taskId: string; directory: string; inputs: Record<string, string> }> };
+    const inputs = new Map(graph.tasks.map((task) => [
+      task.taskId,
+      new Set(Object.keys(task.inputs).map((file) => resolve(root, task.directory, file))),
+    ]));
+    for (const [task, files] of inputs) {
+      expect([...files].filter((file) => file.endsWith('/module-boundaries.ts')), task).toEqual([]);
+      expect(files.has(resolve(root, 'packages/schema/src/text.test.ts')), task).toBe(false);
+      expect(files.has(resolve(root, 'packages/applause/vitest-setup.ts')), task).toBe(false);
+    }
+    expect(inputs.get('@daoyuan/schema#build')).toContain(resolve(root, 'packages/schema/src/text.ts'));
+    // Data's build actually executes this freshness suite, so it must remain
+    // hashed even though ordinary source-only build nodes exclude unit tests.
+    expect(inputs.get('@daoyuan/data#build'))
+      .toContain(resolve(root, 'packages/data/src/build/build-data.integration.test.ts'));
+    expect(inputs.get('@daoyuan/data#build'))
+      .toContain(resolve(root, 'packages/config/testing/vitest-config.ts'));
+    expect(inputs.get('@daoyuan/data#build'))
+      .toContain(resolve(root, 'packages/data/generated/public/applause-character-registry.json'));
+  });
+
   it('validates generated versions before building Catalog data', () => {
-    expect(catalogDataPackage.scripts?.['build:data']).toMatch(/^pnpm\s+validate:version-artifacts\s*&&/u);
-    expect(catalogDataPackage.scripts?.['validate:version-artifacts']).toContain('--check');
-    expect(catalogDataPackage.scripts?.['validate:workshop-card-manifests']).toContain('--check');
+    expect(rootPackage.scripts?.['build:data'])
+      .toMatch(/^pnpm\s+--filter\s+@daoyuan\/card-data\s+validate:version-artifacts\s*&&/u);
+    expect(cardDataPackage.scripts?.['validate:version-artifacts']).toContain('--check');
+    expect(cardDataPackage.scripts?.['validate:workshop-card-manifests']).toContain('--check');
   });
 
   it('shares non-mutating Catalog freshness validation with builds and checks', () => {
-    expect(catalogDataPackage.scripts?.build).toMatch(/^pnpm\s+validate:version-artifacts\s*&&/u);
-    expect(catalogDataPackage.scripts?.build).toContain('build-data.integration.test.ts');
-    expect(catalogDataPackage.scripts?.['test:unit'])
+    expect(cardDataPackage.scripts?.build).toMatch(/^pnpm\s+validate:version-artifacts$/u);
+    expect(dataPackage.scripts?.build).toContain('build-data.integration.test.ts');
+    expect(dataPackage.scripts?.['test:unit'])
       .toContain('--exclude src/build/build-data.integration.test.ts');
-    expect(appTurbo.catalogData.tasks?.build).toMatchObject({
-      dependsOn: [],
-      outputs: [],
-      passThroughEnv: [],
-      inputs: expect.arrayContaining(['$TURBO_DEFAULT$']),
-    });
-    expect(appTurbo.catalogData.tasks?.['test:unit']?.dependsOn)
-      .toEqual(expect.arrayContaining(['transit', 'build']));
+    for (const dataTurbo of [appTurbo.data, appTurbo.cardData]) {
+      expect(dataTurbo.tasks?.build).toMatchObject({
+        dependsOn: [],
+        outputs: [],
+        passThroughEnv: [],
+      });
+      expect(dataTurbo.tasks?.['test:unit']?.dependsOn)
+        .toEqual(expect.arrayContaining(['transit', 'build']));
+    }
+    // Card Data generation reads the base-card source exports owned by Data.
+    expect(appTurbo.cardData.tasks?.build?.inputs)
+      .toContain('$TURBO_ROOT$/packages/data/data/cards/**');
     expect(turbo.tasks?.['build:script']?.dependsOn).toContain('^build');
     expect(turbo.tasks?.['build:script']?.dependsOn).not.toContain('build:data');
   });
@@ -245,10 +291,10 @@ describe('monorepo operational safety', () => {
   });
 
   it('keeps database migration commands explicit and forward-only', () => {
-    const commands = scriptValues(workshopPackage).join('\n');
+    const commands = [workshopPackage, databasePackage].flatMap(scriptValues).join('\n');
 
     expect(commands).not.toMatch(/drizzle-kit (?:migrate|push)/u);
-    expect(workshopPackage.scripts).toHaveProperty('db:check');
+    expect(databasePackage.scripts).toHaveProperty('db:check');
     expect(workshopPackage.scripts?.['db:migrate:preview']).toMatch(
       /\bpreview$/u,
     );
@@ -381,23 +427,56 @@ describe('monorepo operational safety', () => {
         .toEqual(expect.arrayContaining(agentConfiguration));
     }
     expect(turbo.tasks?.typecheck?.dependsOn).toEqual(['transit']);
+    // E2E fixtures consume real app source through relative imports and aliases.
+    for (const task of ['typecheck', 'lint']) {
+      expect(appTurbo.e2e.tasks?.[task]?.dependsOn).toEqual(expect.arrayContaining([
+        '$TURBO_EXTENDS$', '@daoyuan/wiki#transit', '@daoyuan/workshop#transit',
+      ]));
+      expect(appTurbo.e2e.tasks?.[task]?.inputs).toEqual(expect.arrayContaining([
+        '$TURBO_EXTENDS$', '$TURBO_ROOT$/playwright.config.ts',
+      ]));
+    }
     expect(turbo.globalEnv).toBeUndefined();
+    // Each workspace registers its boundaries in module-boundaries.ts. Lint
+    // reads its own registry and, through ^boundaries, those of its direct
+    // workspace dependencies; other tasks never hash a registry.
+    expect(turbo.tasks?.boundaries).toEqual({ inputs: ['module-boundaries.ts', 'package.json'] });
+    for (const task of ['build', 'build:data', 'build:script', 'transit', 'typecheck', 'test:unit']) {
+      expect(turbo.tasks?.[task]?.inputs, task).toContain('!module-boundaries.ts');
+    }
+    expect(turbo.tasks?.lint?.inputs).not.toContain('!module-boundaries.ts');
     expect(turbo.tasks?.lint).toMatchObject({
-      dependsOn: ['transit'],
+      dependsOn: ['transit', '^boundaries'],
       inputs: expect.arrayContaining([
-        '$TURBO_ROOT$/tooling/verification/module-boundaries/config.ts',
+        '$TURBO_ROOT$/.oxlintrc.json',
+        '$TURBO_ROOT$/tooling/verification/lint.mjs',
+        '$TURBO_ROOT$/tooling/verification/oxlint-boundaries.mjs',
+        '$TURBO_ROOT$/tooling/verification/oxlint-compat.mjs',
+        '$TURBO_ROOT$/tooling/verification/error-causes/parser.mjs',
         '$TURBO_ROOT$/tooling/verification/module-boundaries/app-entries.ts',
         '$TURBO_ROOT$/tooling/verification/module-boundaries/entry-selection.ts',
         '$TURBO_ROOT$/tooling/verification/module-boundaries/package-entries.ts',
         '$TURBO_ROOT$/tooling/verification/module-boundaries/resolver.ts',
+        '$TURBO_ROOT$/tooling/verification/module-boundaries/workspaces.ts',
         '$TURBO_ROOT$/tooling/verification/module-boundaries/eslint-plugin.mjs',
         '$TURBO_ROOT$/tooling/verification/module-boundaries/import-policy.ts',
         '$TURBO_ROOT$/tsconfig.json',
-        '$TURBO_ROOT$/apps/*/package.json',
-        '$TURBO_ROOT$/packages/*/package.json',
-        '$TURBO_ROOT$/tooling/*/package.json',
       ]),
     });
+    for (const unscoped of [
+      '$TURBO_ROOT$/tooling/verification/module-boundaries/config.ts',
+      '$TURBO_ROOT$/apps/*/package.json',
+      '$TURBO_ROOT$/packages/*/package.json',
+      '$TURBO_ROOT$/tooling/*/package.json',
+    ]) {
+      expect(turbo.tasks?.lint?.inputs).not.toContain(unscoped);
+    }
+    expect(appTurbo.verification.tasks?.typecheck?.inputs).toEqual(expect.arrayContaining([
+      '$TURBO_EXTENDS$',
+      '$TURBO_ROOT$/apps/*/module-boundaries.ts',
+      '$TURBO_ROOT$/packages/*/module-boundaries.ts',
+      '$TURBO_ROOT$/tooling/*/module-boundaries.ts',
+    ]));
     expect(turbo.tasks?.['validate:module-boundaries']).toBeUndefined();
     expect(appTurbo.verification.tasks?.['validate:module-boundaries'])
       .toMatchObject({
@@ -409,11 +488,16 @@ describe('monorepo operational safety', () => {
         '$TURBO_ROOT$/packages/*/package.json',
         '$TURBO_ROOT$/tooling/*/package.json',
         '$TURBO_ROOT$/apps/*/src/**',
-        '$TURBO_ROOT$/apps/workshop/generated/**',
+        '$TURBO_ROOT$/apps/*/tooling/**',
+        '$TURBO_ROOT$/packages/previewer/generated/**',
         '$TURBO_ROOT$/packages/*/src/**',
-        '$TURBO_ROOT$/packages/catalog-data/generated/**',
+        '$TURBO_ROOT$/packages/database/tooling/**',
+        '$TURBO_ROOT$/packages/data/generated/**',
         '$TURBO_ROOT$/packages/config/testing/**',
         '$TURBO_ROOT$/tooling/*/src/**',
+        '$TURBO_ROOT$/pnpm-workspace.yaml',
+        '$TURBO_ROOT$/*/module-boundaries.ts',
+        '$TURBO_ROOT$/*/*/module-boundaries.ts',
         '$TURBO_ROOT$/tooling/verification/module-boundaries/**',
         '!$TURBO_ROOT$/**/__fixtures__/**',
         '!$TURBO_ROOT$/**/__tests__/**',
@@ -430,6 +514,7 @@ describe('monorepo operational safety', () => {
       expect.arrayContaining([
         '$TURBO_DEFAULT$',
         '$TURBO_ROOT$/.husky/*',
+        '$TURBO_ROOT$/.oxlintrc.json',
         '$TURBO_ROOT$/package.json',
         '$TURBO_ROOT$/turbo.json',
         '$TURBO_ROOT$/apps/**',
@@ -449,7 +534,7 @@ describe('monorepo operational safety', () => {
     for (const unitTestPackage of unitTestPackages) {
       expect(unitTestPackage.scripts?.['test:unit']).toBeTruthy();
     }
-    expect(appTurbo.workshop.tasks?.['test:resolver-wasm']?.inputs).toContain(
+    expect(appTurbo.previewer.tasks?.['test:resolver-wasm']?.inputs).toContain(
       '!solver/target/**',
     );
     expect(appTurbo.workshop.tasks?.['test:workflow:cloudflare']).toMatchObject({
@@ -480,18 +565,27 @@ describe('monorepo operational safety', () => {
   });
 
   it('keeps resolver verification sensitive to generated artifact drift', () => {
-    const verify = workshopPackage.scripts?.['verify:resolver-wasm'] ?? '';
+    const verify = previewerPackage.scripts?.['verify:resolver-wasm'] ?? '';
 
-    expect(workshopPackage.scripts?.['build:resolver-wasm']).toContain('workshop-resolver-bindgen');
+    expect(previewerPackage.scripts?.['build:resolver-wasm']).toContain('workshop-resolver-bindgen');
     // A cache hit restores the generated outputs, so the drift check below
     // still compares them with the committed tree on every run.
     expect(verify).toMatch(/^turbo run build:resolver-wasm\b/u);
-    expect(appTurbo.workshop.tasks?.['build:resolver-wasm']).toMatchObject({
+    expect(appTurbo.previewer.tasks?.['build:resolver-wasm']).toMatchObject({
       inputs: expect.arrayContaining(['solver/**', '!solver/target/**']),
-      outputs: ['generated/resolver/**'],
+      outputs: ['generated/resolver/**', 'generated/resolver-profile/**'],
     });
     expect(verify).toContain('git status --porcelain=v1 --untracked-files=all');
     expect(verify).toContain('-- generated/resolver');
+    expect(verify).toContain('generated/resolver-profile');
+  });
+
+  it('passes the Cargo cache directory through without hashing it', () => {
+    for (const task of ['build:resolver-wasm', 'test:resolver-wasm']) {
+      expect(appTurbo.previewer.tasks?.[task]?.passThroughEnv).toContain('CARGO_TARGET_DIR');
+      expect(appTurbo.previewer.tasks?.[task]?.env ?? []).not.toContain('CARGO_TARGET_DIR');
+    }
+    expect(turbo.globalEnv ?? []).not.toContain('CARGO_TARGET_DIR');
   });
 
   it('allows automatic Preview deployment only from dev', () => {
@@ -509,6 +603,20 @@ describe('monorepo operational safety', () => {
     }
   });
 
+  it('runs native lint smoke only at the end of the local push gate', () => {
+    expect(verificationPackage.scripts?.['test:unit']?.split(/\s+/u))
+      .toEqual(expect.arrayContaining(['--exclude', 'tests/native-lint.smoke.test.ts']));
+    expect(verificationPackage.scripts?.['test:smoke:native-lint'])
+      .toBe('vitest run --config vitest.config.ts tests/native-lint.smoke.test.ts');
+    expect(rootPackage.scripts?.['test:smoke:native-lint'])
+      .toBe('turbo run test:smoke:native-lint --filter=@daoyuan/verification --concurrency=1 --output-logs=new-only');
+    expect(rootPackage.scripts?.['verify:local']?.split(' && ').at(-1))
+      .toBe('pnpm test:smoke:native-lint');
+    for (const command of ['check', 'check:static', 'check:test', 'check:affected', 'test']) {
+      expect(rootPackage.scripts?.[command], command).not.toContain('test:smoke:native-lint');
+    }
+  });
+
   it('keeps the local release gate comprehensive and side-effect free', () => {
     const verify = rootPackage.scripts?.['verify:local'] ?? '';
     const audit = rootPackage.scripts?.['audit:prod'] ?? '';
@@ -523,7 +631,7 @@ describe('monorepo operational safety', () => {
     ]) {
       expect(verify).toContain(required);
     }
-    // One Turbo run replays the cached stages together; browser suites still run one at a time.
+    // One Turbo run replays the cached stages together; isolated browser and database suites overlap.
     expect(verify.split(/\s+/u)).toEqual(expect.arrayContaining([
       'test:auth-cookie-flow',
       'test:auth-dpop-flow',
@@ -532,7 +640,7 @@ describe('monorepo operational safety', () => {
       'db:verify-rebaseline',
       'db:verify-current-lineage',
       'test:e2e:navigation',
-      '--concurrency=1',
+      '--concurrency=4',
     ]));
     expect(audit).toContain('--prod');
     expect(audit).toContain('--audit-level high');

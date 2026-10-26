@@ -9,13 +9,13 @@ commit conventions.
 ## Adding a game version
 
 The example uses `5.3.0` / `v53`. `VERSION_DEFINITIONS` in
-`packages/catalog/src/versioning/definitions.ts` is the single version source:
+`packages/content/src/versioning/definitions.ts` is the single version source:
 `catalog` selects each Wiki series input, `catalogPolicy` owns publication/default/
 latest-term policy, and `cards` owns exact identities and capabilities.
 
 1. Save the complete exact card at `data/cards/5.3.0/source.json` and create series
    inputs `data/catalog/versions/v53/{term-summaries.json,images.json,cover.png}`
-   under `packages/catalog-data`. Overrides, extraction settings and image
+   under `packages/data`. Overrides, extraction settings and image
    sidecars remain shared catalog inputs.
 2. Register exact SemVer cards oldest first, with names/aliases, series, reviewed
    Manifest profile/ancestry and character-pool/opening capabilities. Existing
@@ -25,7 +25,7 @@ latest-term policy, and `cards` owns exact identities and capabilities.
    update only its selected `coreVersion` (v54 currently selects 5.4.2).
 3. Run `pnpm generate:versions` to generate Manifest/lazy imports/pools/opening
    projections, then `pnpm build:data` and `pnpm validate:catalog-versions`.
-   Runtime uses `@daoyuan/catalog-data/server`; do not restore public datasets or
+   Runtime uses `@daoyuan/data/server`; do not restore public datasets or
    `/api/datasets` compatibility paths. Review opening support per exact card.
 4. Refresh `images.json` from the registered upstream snapshot (v53 uses
    `https://raw.githubusercontent.com/YttriumCarbide/Daoyuan/main/images.json`).

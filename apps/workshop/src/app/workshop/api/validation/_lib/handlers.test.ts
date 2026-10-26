@@ -1,28 +1,28 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { WorkshopIdentityError } from '@/modules/identity/domain';
+import { WorkshopIdentityError } from '@daoyuan/workshop-governance/identity/domain';
 import {
   WorkshopValidationError,
   type SubmitDraftOutcomeV1,
   type SubmittedVersionV1,
   type ValidationRunReadModelV1,
-} from '@/modules/validation/domain';
+} from '@daoyuan/validation/domain';
 import {
   projectWorkshopAuthorSubmitDraftOutcomeTransport,
   projectWorkshopAuthorValidationRunTransport,
-} from '@/modules/validation/server/author-transport';
+} from '@daoyuan/validation/server/author-transport';
 import {
   WorkshopValidationAdmissionError,
-} from '@/modules/validation/server/admission-error';
+} from '@daoyuan/validation/server/admission-error';
 import { WORKSHOP_API_JSON_MAX_BYTES } from '@/app/workshop/api/_lib/http';
-import type { SanitizedWorkshopFailure } from '@/platform/observability';
-import { reportWorkshopServerFailure } from '@/platform/observability/server';
+import type { SanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure';
+import { reportWorkshopServerFailure } from '@daoyuan/workshop-observability/server';
 import { runFailurePhase } from '@daoyuan/monitoring/failure-phase';
-import { installWorkshopFailureReporter } from '@/platform/observability/server/reporter';
+import { installWorkshopFailureReporter } from '@daoyuan/workshop-observability/server/reporter';
 
 import type {
   WorkshopValidationRequestService,
-} from '@/modules/validation/server/request-service';
+} from '@daoyuan/validation/server/request-service';
 
 import { createWorkshopValidationHttpHandlers } from './handlers';
 

@@ -1,6 +1,6 @@
 import 'server-only';
 
-import type { RegistryMetadataQueueMessageV1 } from '@/modules/registry/domain';
+import type { RegistryMetadataQueueMessageV1 } from '@daoyuan/registry/domain';
 
 import {
   sendWorkshopCloudflareQueueMessage,

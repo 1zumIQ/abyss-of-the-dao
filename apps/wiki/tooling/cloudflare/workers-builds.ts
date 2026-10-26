@@ -1,13 +1,21 @@
-import { spawn } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { readFile, rm, stat } from 'node:fs/promises';
-import { isAbsolute, relative, resolve, sep } from 'node:path';
+import { tmpdir } from 'node:os';
+import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { runCommand } from '@daoyuan/cli/command';
+import { formatCliFailure } from '@daoyuan/cli/failure';
 import {
+  parseCloudflareDeployedVersion,
   prepareSentrySourceMaps,
+  readSentryBuildMetadata,
+  readSentrySourceRevision,
   readSentryUploadConfiguration,
+  recordSentryRelease,
   SENTRY_SOURCE_MAPS_ENV,
   uploadSentrySourceMaps,
+  writeSentryBuildMetadata,
 } from '@daoyuan/cli/sentry';
 import { readEnabledSentryDsn } from '@daoyuan/monitoring/sentry';
 import { parse as parseJsonc } from 'jsonc-parser';
@@ -183,36 +191,13 @@ export function resolveWikiWorkersBuildArtifactPath(
   return absolutePath;
 }
 
-async function runCommand(
-  command: string,
-  arguments_: readonly string[],
-  cwd: string,
-  environment: NodeJS.ProcessEnv,
-): Promise<void> {
-  await new Promise<void>((resolvePromise, reject) => {
-    const child = spawn(command, [...arguments_], {
-      cwd,
-      env: environment,
-      stdio: 'inherit',
-    });
-    child.once('error', reject);
-    child.once('exit', (code, signal) => {
-      if (code === 0) resolvePromise();
-      else reject(new Error(
-        signal
-          ? `Wiki Workers Build terminated by ${signal}`
-          : `Wiki Workers Build failed with exit code ${code ?? 'unknown'}`,
-      ));
-    });
-  });
-}
-
 async function prepare(
   input: WorkersBuildInput,
   environment: NodeJS.ProcessEnv,
 ): Promise<void> {
   const target = input.DAOYUAN_ENVIRONMENT;
   const sentryEnabled = wikiSentrySourceMapsEnabled(input);
+  const sourceRevision = sentryEnabled ? readSentrySourceRevision(monorepoRoot) : null;
   if (sentryEnabled) {
     await readSentryUploadConfiguration(monorepoRoot, target);
     await rm(sentryArtifactDirectory, { recursive: true, force: true });
@@ -220,8 +205,7 @@ async function prepare(
   await runCommand(
     resolve(monorepoRoot, 'node_modules/.bin/turbo'),
     wikiWorkersBuildCheckArguments(),
-    monorepoRoot,
-    environment,
+    { cwd: monorepoRoot, environment },
   );
   await runWikiBuild(environment);
   await assertWikiWorkersBuildArtifact(target);
@@ -239,6 +223,7 @@ async function prepare(
       { retainSourceMaps: true },
     );
   }
+  if (sentryEnabled) await writeSentryBuildMetadata(projectRoot, sourceRevision, wikiBrowserSentryEnabled(input));
 }
 
 export function wikiWorkersBuildCheckArguments(): readonly string[] {
@@ -258,29 +243,129 @@ export function wikiWorkersDeployArguments(
   ];
 }
 
+/**
+ * Workers Builds may consume Wrangler's structured output; keep its configured
+ * file or directory and own only a temporary file.
+ */
+export function wikiWranglerOutputFile(
+  environment: Readonly<Record<string, string | undefined>>,
+): Readonly<{ path: string; temporary: boolean }> {
+  const inheritedPath = environment.WRANGLER_OUTPUT_FILE_PATH;
+  const inheritedDirectory = environment.WRANGLER_OUTPUT_FILE_DIRECTORY;
+  return {
+    path: resolve(projectRoot, inheritedPath || join(
+      inheritedDirectory || tmpdir(), `wrangler-output-${randomUUID()}.json`,
+    )),
+    temporary: !inheritedPath && !inheritedDirectory,
+  };
+}
+
+/**
+ * Registers the exact Worker version a successful deploy published. The Worker
+ * is already live when this runs, so a failure says so and names the version.
+ */
+export async function recordDeployedWikiRelease(
+  readWranglerOutput: () => Promise<string>,
+  recordRelease: (version: string) => Promise<void>,
+): Promise<string> {
+  let version: string | undefined;
+  try {
+    version = parseCloudflareDeployedVersion(await readWranglerOutput());
+    await recordRelease(version);
+    return version;
+  } catch (cause) {
+    throw new Error(version === undefined
+      ? 'Wiki Worker was deployed, but its version could not be read for Sentry release tracking'
+      : `Wiki Worker version ${version} was deployed, but Sentry release tracking failed; `
+        + 'reconcile that version with sentry:release:reconcile',
+    { cause });
+  }
+}
+
+type SentryConfiguration = Awaited<ReturnType<typeof readSentryUploadConfiguration>>;
+
+/** The external operations of one publication, in the order publication uses them. */
+type WikiPublicationSteps = Readonly<{
+  readSentryConfiguration(): Promise<SentryConfiguration>;
+  uploadSourceMaps(configuration: SentryConfiguration): Promise<void>;
+  readBuildMetadata(): ReturnType<typeof readSentryBuildMetadata>;
+  runWrangler(outputPath: string | undefined): Promise<void>;
+  readWranglerOutput(path: string): Promise<string>;
+  recordRelease(configuration: SentryConfiguration, version: string, commit: string | null): Promise<void>;
+  removeWranglerOutput(path: string): Promise<void>;
+}>;
+
+/**
+ * Uploads enabled source maps before Wrangler publishes, then registers each
+ * enabled producer's actual release. A version upload never records a deployment.
+ */
+export async function publishWikiWorkersBuild(
+  action: 'deploy' | 'upload',
+  input: WorkersBuildInput,
+  steps: WikiPublicationSteps,
+  outputFile: Readonly<{ path: string; temporary: boolean }> = wikiWranglerOutputFile(process.env),
+): Promise<void> {
+  if (!wikiSentrySourceMapsEnabled(input)) {
+    await steps.runWrangler(undefined);
+    return;
+  }
+  const sentryConfiguration = await steps.readSentryConfiguration();
+  const build = await steps.readBuildMetadata();
+  await steps.uploadSourceMaps(sentryConfiguration);
+  if (action === 'upload') {
+    await steps.runWrangler(undefined);
+    return;
+  }
+  const serverEnabled = wikiServerSentryEnabled(input);
+  try {
+    await steps.runWrangler(serverEnabled ? outputFile.path : undefined);
+    if (serverEnabled) {
+      await recordDeployedWikiRelease(
+        () => steps.readWranglerOutput(outputFile.path),
+        (version) => steps.recordRelease(sentryConfiguration, version, build.commit),
+      );
+    }
+    if (build.browserEnabled) {
+      try {
+        await steps.recordRelease(sentryConfiguration, build.browserRelease, build.commit);
+      } catch (cause) {
+        throw new Error(`Wiki Worker was deployed, but browser release ${build.browserRelease} tracking failed; `
+          + 'reconcile that release with sentry:release:reconcile', { cause });
+      }
+    }
+  } finally {
+    if (serverEnabled && outputFile.temporary) await steps.removeWranglerOutput(outputFile.path);
+  }
+}
+
 async function publish(
   action: 'deploy' | 'upload',
   input: WorkersBuildInput,
 ): Promise<void> {
   const target = input.DAOYUAN_ENVIRONMENT;
   await assertWikiWorkersBuildArtifact(target);
-  if (wikiSentrySourceMapsEnabled(input)) {
-    await uploadSentrySourceMaps(
-      sentryArtifactDirectory,
-      await readSentryUploadConfiguration(monorepoRoot, target),
-    );
-  }
-  await runCommand(
-    resolve(projectRoot, 'node_modules/.bin/wrangler'),
-    wikiWorkersDeployArguments(action),
-    projectRoot,
-    Object.assign({ ...process.env }, {
-      CLOUDFLARE_ENV: '',
-      CLOUDFLARE_INCLUDE_PROCESS_ENV: 'false',
-      CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV: 'false',
-      WRANGLER_LOG: 'error',
-    }),
-  );
+  await publishWikiWorkersBuild(action, input, {
+    readSentryConfiguration: () => readSentryUploadConfiguration(monorepoRoot, target),
+    uploadSourceMaps: (configuration) => uploadSentrySourceMaps(sentryArtifactDirectory, configuration),
+    readBuildMetadata: () => readSentryBuildMetadata(projectRoot),
+    runWrangler: (outputPath) => runCommand(
+      resolve(projectRoot, 'node_modules/.bin/wrangler'),
+      wikiWorkersDeployArguments(action),
+      {
+        cwd: projectRoot,
+        environment: Object.assign({ ...process.env }, {
+          CLOUDFLARE_ENV: '',
+          CLOUDFLARE_INCLUDE_PROCESS_ENV: 'false',
+          CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV: 'false',
+          WRANGLER_LOG: 'error',
+          ...(outputPath === undefined ? {} : { WRANGLER_OUTPUT_FILE_PATH: outputPath }),
+        }),
+      },
+    ),
+    readWranglerOutput: (path) => readFile(path, 'utf8'),
+    recordRelease: (configuration, version, commit) => recordSentryRelease(configuration, version, target, { commit }),
+    removeWranglerOutput: (path) => rm(path, { force: true }),
+  });
 }
 
 async function main(): Promise<void> {
@@ -293,7 +378,7 @@ async function main(): Promise<void> {
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   void main().catch((error: unknown) => {
-    console.error(error instanceof Error ? error.message : 'Wiki Workers Build failed');
+    console.error(formatCliFailure(error, 'Wiki Workers Build failed'));
     process.exitCode = 1;
   });
 }

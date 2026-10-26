@@ -7,21 +7,23 @@ import {
   deleteDraftCoverCommandSchemaV1,
   renameDraftAssetBodySchemaV1,
   renameDraftAssetCommandSchemaV1,
+} from '@daoyuan/editor/domain/asset-mutations';
+import {
   workshopDraftIdSchema,
-} from '@/modules/authoring/domain';
+} from '@daoyuan/editor/domain/contracts';
 import {
   deleteWorkshopDraftAsset,
   deleteWorkshopDraftCover,
   mutateWorkshopDraftAsset,
   renameWorkshopDraftAsset,
   type DeletedDraftAssetMutation,
-} from '@/modules/authoring/server/asset-mutations';
-import type { WorkshopActor } from '@/modules/identity/domain';
-import { deferWorkshopCleanupOutbox } from '@/modules/cleanup/server/publisher';
-import { assetIdSchema } from '@/modules/content/domain';
-import type { WorkshopRequestIdentity } from '@/modules/identity/server/request-actor';
-import type { WorkshopDatabaseTransaction } from '@/platform/database/contract';
-import { workshopBrowserJsonResponse } from '@/platform/browser-json';
+} from '@daoyuan/editor/authoring/server/asset-mutations';
+import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
+import { deferWorkshopCleanupOutbox } from '@/platform/cleanup/publisher';
+import { assetIdSchema } from '@daoyuan/domain/mod-content';
+import type { WorkshopRequestIdentity } from '@daoyuan/workshop-governance/identity/server/request-actor';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
+import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
 import { rejectWorkshopBrowserMutation } from '@/app/workshop/api/_lib/browser-mutation';
 import { runFailurePhase, runFailurePhaseSync } from '@daoyuan/monitoring/failure-phase';
 import {
@@ -31,7 +33,7 @@ import {
   readWorkshopRouteParameters,
 } from '@/app/workshop/api/_lib/http';
 import { z } from 'zod';
-import { mapAndReportWorkshopHttpFailure } from '@/platform/observability/server/reporter';
+import { mapAndReportWorkshopHttpFailure } from '@daoyuan/workshop-observability/server/reporter';
 import {
   createWorkshopRegistryBackedRequestIdentity,
 } from '@/app/workshop/_lib/request-identity-runtime';

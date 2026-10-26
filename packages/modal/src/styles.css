@@ -1,0 +1,978 @@
+.c-modal-frame__backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-backdrop, 1000);
+  display: grid;
+  place-items: center;
+  min-block-size: 100vh;
+  min-block-size: 100dvh;
+  padding: clamp(0.75rem, 3vw, 1.5rem);
+  overflow: auto;
+  overscroll-behavior: contain;
+  background: var(--modal-backdrop, rgb(0 0 0 / 72%));
+}
+
+.c-modal-frame__backdrop-surface {
+  display: none;
+  pointer-events: none;
+}
+
+.c-modal-frame__wrapper {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: min(72rem, 100%);
+  max-block-size: calc(100dvh - clamp(1.5rem, 6vw, 3rem));
+}
+
+.c-modal-frame__dialog {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  inline-size: min(64rem, 100%);
+  max-block-size: calc(100dvh - clamp(1.5rem, 6vw, 3rem));
+  overflow: hidden;
+  pointer-events: auto;
+  border: 0.0625rem solid var(--line-strong, rgb(255 255 255 / 16%));
+  border-radius: var(--radius-lg);
+  outline: none;
+  color: var(--text, CanvasText);
+  background: var(--panel-strong, Canvas);
+  box-shadow: var(--shadow-lg, 0 1rem 2.5rem rgb(0 0 0 / 34%));
+}
+
+.c-modal-frame__dialog:focus-visible {
+  border-color: color-mix(in srgb, var(--gold-bright, currentColor) 58%, transparent);
+}
+
+.c-modal-frame__controls {
+  position: absolute;
+  inset-block-start: 1rem;
+  inset-inline-end: 1rem;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.c-modal-frame__action {
+  --modal-frame-action-size: 2.125rem;
+  --modal-frame-action-icon-size: 1.25rem;
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  inline-size: var(--modal-frame-action-size);
+  min-inline-size: var(--modal-frame-action-size);
+  block-size: var(--modal-frame-action-size);
+  min-block-size: var(--modal-frame-action-size);
+  padding: 0;
+  border: 0.0625rem solid var(--button-border, rgb(255 255 255 / 18%));
+  border-radius: var(--radius-full);
+  color: inherit;
+  background: color-mix(in srgb, var(--panel, Canvas) 94%, transparent);
+  box-shadow: 0 0.125rem 0.5rem color-mix(in srgb, var(--shadow-color, black) 22%, transparent);
+  font: inherit;
+  line-height: 1;
+  text-decoration: none;
+  cursor: pointer;
+  transition:
+    color 150ms ease,
+    border-color 150ms ease,
+    background 150ms ease,
+    box-shadow 150ms ease,
+    transform 120ms ease;
+}
+
+.c-modal-frame__action:hover:not(:disabled) {
+  border-color: var(--gold, currentColor);
+  color: var(--gold-bright, currentColor);
+  background: var(--panel-strong, Canvas);
+  box-shadow: 0 0.25rem 0.75rem color-mix(in srgb, var(--shadow-color, black) 30%, transparent);
+}
+
+.c-modal-frame__action.c-modal-entry__expand-action {
+  border-color: var(--gold-bright, currentColor);
+  color: var(--panel-strong, Canvas);
+  background: var(--gold-bright, currentColor);
+  box-shadow: 0 0.5rem 1.25rem color-mix(in srgb, var(--gold, currentColor) 22%, transparent);
+}
+
+.c-modal-frame__action.c-modal-entry__expand-action:hover:not(:disabled) {
+  border-color: var(--gold-bright, currentColor);
+  color: var(--panel-strong, Canvas);
+  background: color-mix(in srgb, var(--gold-bright, currentColor) 88%, white);
+}
+
+.c-modal-frame__action:focus-visible {
+  outline: 0.125rem solid var(--ring, currentColor);
+  outline-offset: 0.125rem;
+}
+
+.c-modal-frame__action:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+.c-modal-frame__action:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+
+.c-modal-frame__action svg {
+  flex: 0 0 auto;
+  inline-size: var(--modal-frame-action-icon-size);
+  block-size: var(--modal-frame-action-icon-size);
+}
+
+.c-modal-media {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  min-block-size: 16rem;
+  overflow: hidden;
+  background: var(--panel-soft, rgb(0 0 0 / 12%));
+}
+
+.c-modal-media__stage {
+  z-index: 1;
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  justify-content: center;
+  min-block-size: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  overflow: hidden;
+}
+
+.c-modal-media__outgoing {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  align-items: center;
+  justify-content: center;
+  inline-size: 100%;
+  block-size: 100%;
+  pointer-events: none;
+}
+
+.c-modal-media__preview-trigger {
+  z-index: 1;
+  position: relative;
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  align-items: center;
+  justify-content: center;
+  inline-size: 100%;
+  block-size: 100%;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  color: inherit;
+  background: transparent;
+  cursor: zoom-in;
+}
+
+.c-modal-media__preview-trigger.is-transition-pending {
+  opacity: 0.58;
+}
+
+.c-modal-media__preview-trigger.is-transitioning {
+  animation: modal-media-reveal 0.22s ease both;
+}
+
+.c-modal-media__image {
+  grid-area: 1 / 1;
+  min-inline-size: 0;
+  min-block-size: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: contain;
+}
+
+.c-modal-media__fallback {
+  display: grid;
+  place-items: center;
+  inline-size: 100%;
+  block-size: 100%;
+  min-block-size: 16rem;
+}
+
+.c-modal-media__groups,
+.c-modal-media__navigation {
+  position: absolute;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.375rem;
+  border: 0.0625rem solid color-mix(in srgb, var(--line-strong, currentColor) 72%, transparent);
+  border-radius: var(--radius-full);
+  background: color-mix(in srgb, var(--panel-strong, Canvas) 82%, transparent);
+  backdrop-filter: blur(0.5rem);
+}
+
+.c-modal-media__groups {
+  inset-block-start: 1rem;
+  inset-inline-start: 1rem;
+}
+
+.c-modal-media__navigation {
+  inset-inline-start: 50%;
+  inset-block-end: 1rem;
+  transform: translateX(-50%);
+}
+
+.c-modal-media__groups button,
+.c-modal-media__navigation button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-inline-size: 1.75rem;
+  min-block-size: 1.75rem;
+  padding: 0.25rem 0.5rem;
+  border: 0;
+  border-radius: var(--radius-full);
+  color: inherit;
+  background: transparent;
+  cursor: pointer;
+}
+
+.c-modal-media__groups button[aria-pressed='true'],
+.c-modal-media__items button[aria-pressed='true'] {
+  color: var(--primary-foreground, Canvas);
+  background: var(--gold, currentColor);
+}
+
+.c-modal-media__navigation button:disabled {
+  opacity: 0.42;
+  cursor: default;
+}
+
+.c-modal-media__items {
+  display: flex;
+  gap: 0.25rem;
+}
+
+.c-modal-media__items button {
+  min-inline-size: 0.5rem;
+  min-block-size: 0.5rem;
+  inline-size: 0.5rem;
+  block-size: 0.5rem;
+  padding: 0;
+  background: color-mix(in srgb, currentColor 42%, transparent);
+}
+
+.c-modal-media__counter {
+  min-inline-size: 3.25rem;
+  text-align: center;
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.c-modal-media__preview {
+  position: fixed;
+  inset: 0;
+  z-index: calc(var(--z-backdrop, 1000) + 20);
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background: rgb(0 0 0 / 92%);
+  animation: modal-media-preview-in 0.28s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.c-modal-media__preview.is-closing {
+  animation: modal-media-preview-out 0.22s cubic-bezier(0.4, 0, 1, 1) forwards;
+}
+
+.c-modal-media__preview-stage {
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  place-items: center;
+  inline-size: 100%;
+  block-size: 100%;
+  overflow: hidden;
+  touch-action: none;
+}
+
+.c-modal-media__preview-image {
+  /* Progressive renderers expose backing and original layers together. */
+  grid-area: 1 / 1;
+  max-inline-size: 94vw;
+  max-block-size: 92dvh;
+  object-fit: contain;
+  cursor: zoom-in;
+  user-select: none;
+  transition: transform 0.18s ease;
+}
+
+.c-modal-media__preview-image.is-zoomed {
+  cursor: grab;
+}
+
+.c-modal-media__preview-image.is-dragging {
+  cursor: grabbing;
+  transition: none;
+}
+
+.c-modal-media__preview-close {
+  position: absolute;
+  inset-block-start: clamp(0.75rem, 3vw, 1.5rem);
+  inset-inline-end: clamp(0.75rem, 3vw, 1.5rem);
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  inline-size: 2.5rem;
+  block-size: 2.5rem;
+  padding: 0;
+  border: 0.0625rem solid rgb(255 255 255 / 24%);
+  border-radius: var(--radius-full);
+  color: white;
+  background: rgb(0 0 0 / 48%);
+  cursor: pointer;
+}
+
+.c-modal-media__preview-close svg {
+  inline-size: 1.25rem;
+  block-size: 1.25rem;
+}
+
+.c-modal-media__preview-tip {
+  position: absolute;
+  inset-block-end: 1rem;
+  inset-inline-start: 50%;
+  max-inline-size: min(90vw, 28rem);
+  margin: 0;
+  padding: 0.375rem 0.75rem;
+  border-radius: var(--radius-full);
+  color: white;
+  background: rgb(0 0 0 / 64%);
+  transform: translateX(-50%);
+  text-align: center;
+  font-size: 0.75rem;
+}
+
+@keyframes modal-media-reveal {
+  from { opacity: 0.58; }
+  to { opacity: 1; }
+}
+
+@keyframes modal-media-preview-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes modal-media-preview-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+@media (max-width: 45rem) {
+  .c-modal-frame__backdrop {
+    isolation: isolate;
+    place-items: center;
+    padding: 0.75rem 0.625rem;
+    background: transparent;
+  }
+
+  .c-modal-frame__backdrop-surface {
+    position: absolute;
+    inset: 0;
+    z-index: var(--z-local-bg, 0);
+    display: block;
+    contain: paint;
+    background: var(--modal-backdrop, rgb(0 0 0 / 72%));
+    transform: translateZ(0);
+    will-change: transform;
+  }
+
+  .c-modal-frame__backdrop > .c-modal-frame__wrapper {
+    z-index: var(--z-local-fg, 1);
+  }
+
+  .c-modal-frame__controls {
+    inset-block-start: 0.625rem;
+    inset-inline-end: 0.625rem;
+    gap: 0.375rem;
+  }
+
+  .c-modal-frame__action {
+    --modal-frame-action-size: 1.875rem;
+    --modal-frame-action-icon-size: 1rem;
+  }
+
+  .c-modal-frame__wrapper,
+  .c-modal-frame__dialog {
+    inline-size: 100%;
+    max-block-size: calc(100dvh - 1.5rem);
+  }
+
+  .c-modal-media {
+    min-block-size: min(48dvh, 28rem);
+  }
+
+  .c-modal-media__groups {
+    inset-block-start: 0.75rem;
+    inset-inline-start: 0.75rem;
+  }
+
+  .c-modal-media__navigation {
+    inset-block-end: 0.75rem;
+  }
+}
+
+@media (max-width: 40rem) {
+  .c-modal-frame__action {
+    --modal-frame-action-size: var(--touch-target-min-size);
+  }
+}
+
+/*
+ * ModalEntryLayout: optional cover media beside an app-owned summary +
+ * markdown body. Without media the entry degrades to a single-column
+ * reading surface; app skins only restyle widths, borders, and typography.
+ */
+.c-modal-entry {
+  --modal-entry-desktop-height: min(calc(100dvh - clamp(1.5rem, 6vw, 3rem)), 46rem);
+  --modal-entry-media-motion: 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+  --modal-entry-collapse-motion: 0.78s cubic-bezier(0.16, 1, 0.3, 1);
+  --modal-entry-line: var(--line, rgb(127 127 127 / 24%));
+  inline-size: min(56rem, 100%);
+  block-size: var(--modal-entry-desktop-height);
+  max-block-size: var(--modal-entry-desktop-height);
+}
+
+.c-modal-entry--media-top {
+  flex-direction: column;
+  inline-size: min(60rem, 100%);
+}
+
+.c-modal-entry--media-top .c-modal-entry__media {
+  flex: 0 1 auto;
+  inline-size: 100%;
+  block-size: min(
+    calc(
+      min(68rem, calc(100vw - clamp(1.5rem, 6vw, 3rem)))
+      / var(--modal-image-aspect, 1.778)
+    ),
+    26rem,
+    58dvh
+  );
+  min-block-size: 14rem;
+  border-inline-end: 0;
+  border-block-end: 0.0625rem solid var(--modal-entry-line);
+  transition: block-size var(--modal-entry-media-motion);
+}
+
+.c-modal-entry--media-top .c-modal-entry__content {
+  padding-block-start: clamp(1.25rem, 3vw, 2rem);
+}
+
+.c-modal-entry__content {
+  position: relative;
+  display: flex;
+  flex: 1 1 0%;
+  flex-direction: column;
+  gap: 1rem;
+  min-inline-size: 0;
+  min-block-size: 0;
+  width: 100%;
+  padding: 4.25rem clamp(1.5rem, 4vw, 3rem) 2rem;
+  overflow-y: auto;
+  overflow-anchor: none;
+  overscroll-behavior: contain;
+}
+
+.c-modal-entry__summary {
+  flex: 0 0 auto;
+  display: grid;
+  gap: 1rem;
+}
+
+.c-modal-entry:not(.c-modal-entry--media) .c-modal-entry__content {
+  padding-block-start: clamp(1.25rem, 3vw, 2rem);
+}
+
+.c-modal-entry:not(.c-modal-entry--media) .c-modal-frame__controls {
+  inset-block-start: clamp(1.25rem, 3vw, 2rem);
+}
+
+.c-modal-entry__summary-actions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: var(--modal-header-inline-gap, 0.5rem);
+  margin-inline-start: auto;
+}
+
+.c-modal-entry__body {
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: inherit;
+  min-block-size: 0;
+  visibility: visible;
+  transition: opacity 0.22s ease;
+}
+
+.c-modal-entry__scroll-cue {
+  display: none;
+}
+
+/* Cover-active entries reveal their body through the one shared controller.
+ * Text-only entries never receive this class and remain ordinary readers. */
+.c-modal-entry--cover-active:not(.c-modal-portrait):not(.is-collapsed) .c-modal-cover__body {
+  display: none;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+@media (min-width: 45.001rem) {
+  .c-modal-entry--media-top.c-modal-entry--cover-active .c-modal-entry__media {
+    transition: block-size var(--modal-entry-collapse-motion);
+  }
+
+  /* The cover is content-sized; compact reading still uses the fixed viewport. */
+  .c-modal-entry--media-top.c-modal-entry--cover-active:not(.is-collapsed) {
+    block-size: auto;
+  }
+
+  .c-modal-entry--media-top.c-modal-entry--cover-active.is-collapsed .c-modal-entry__media {
+    block-size: clamp(10rem, 28dvh, 14rem);
+    min-block-size: 10rem;
+  }
+}
+
+@media (max-width: 45rem) {
+  .c-modal-frame__wrapper:has(> .c-modal-entry:not(.c-modal-portrait)) {
+    flex-direction: column;
+    gap: 0.25rem;
+  }
+
+  .c-modal-entry__content {
+    padding: 3.5rem 1rem 1rem;
+  }
+
+  .c-modal-entry--media-top {
+    --modal-entry-mobile-width: min(calc(100vw - 1.25rem), 24rem);
+    --modal-entry-mobile-media-height: min(
+      calc(var(--modal-entry-mobile-width) / var(--modal-image-aspect, 1.333)),
+      58dvh
+    );
+    flex-direction: column;
+    inline-size: var(--modal-entry-mobile-width);
+    block-size: auto;
+    max-block-size: calc(100dvh - 1.5rem);
+    interpolate-size: allow-keywords;
+    transition: block-size var(--modal-entry-collapse-motion);
+  }
+
+  .c-modal-entry--media-top.is-expanding {
+    --modal-entry-collapse-motion: 0.84s var(--ease-standard);
+  }
+
+  .c-modal-entry--media-top .c-modal-entry__media {
+    flex: 0 0 auto;
+    inline-size: 100%;
+    block-size: var(--modal-entry-mobile-media-height);
+    min-block-size: 0;
+    border-inline-end: 0;
+    border-block-end: 0.0625rem solid var(--modal-entry-line);
+    transition: block-size var(--modal-entry-collapse-motion);
+  }
+
+  .c-modal-entry--media-top.is-collapsed {
+    block-size: calc(100dvh - 1.5rem);
+  }
+
+  .c-modal-entry--media-top.is-collapsed .c-modal-entry__media {
+    block-size: clamp(22dvh, 25dvh, 28dvh);
+  }
+
+  .c-modal-entry--media-top .c-modal-entry__content {
+    flex: 0 1 auto;
+    gap: 0.75rem;
+    padding: 0.75rem 1rem 1rem;
+  }
+
+  .c-modal-entry--media-top.is-collapsed .c-modal-cover__content {
+    flex: 1 1 auto;
+    /* Preserve the snapped summary anchor once the scroll viewport grows. */
+    padding-block-end: calc(var(--modal-cover-summary-anchor, 0px) + 1rem);
+  }
+
+  .c-modal-cover__scroll-cue {
+    display: flex;
+    align-items: center;
+    align-self: center;
+    justify-content: center;
+    padding: 0.125rem 0.5rem;
+    border: 0;
+    color: var(--gold-bright, currentColor);
+    background: transparent;
+    cursor: pointer;
+    flex: 0 0 auto;
+    margin-block-start: -0.125rem;
+    animation: modal-entry-scroll-cue 2s infinite;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .c-modal-cover__scroll-cue svg {
+    inline-size: 1.25rem;
+    block-size: 1.25rem;
+  }
+}
+
+@keyframes modal-entry-scroll-cue {
+  0%,
+  20%,
+  50%,
+  80%,
+  100% {
+    transform: translateY(0);
+  }
+
+  40% {
+    transform: translateY(-0.375rem);
+  }
+
+  60% {
+    transform: translateY(-0.1875rem);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .c-modal-frame__dialog,
+  .c-modal-frame__action,
+  .c-modal-media__preview-trigger,
+  .c-modal-media__preview,
+  .c-modal-media__preview-image,
+  .c-modal-entry--media-top.c-modal-entry--cover-active .c-modal-entry__media,
+  .c-modal-entry--media,
+  .c-modal-entry__media,
+  .c-modal-entry__body {
+    scroll-behavior: auto;
+    animation: none;
+    transition: none;
+  }
+
+  .c-modal-entry__scroll-cue {
+    animation: none;
+  }
+}
+
+.c-modal-entry:not(.c-modal-entry--media) {
+  --modal-desktop-height: min(calc(100vh - 3rem), 44rem);
+  --modal-desktop-height: min(calc(100dvh - 3rem), 44rem);
+  flex-direction: column;
+  width: min(56rem, calc(100vw - 3rem));
+  min-width: min(36rem, calc(100vw - 3rem));
+  height: var(--modal-desktop-height);
+  max-height: var(--modal-desktop-height);
+  min-height: min(28rem, var(--modal-desktop-height));
+}
+
+@media (max-width: 45rem) {
+  .c-modal-entry:not(.c-modal-entry--media) {
+    --modal-mobile-width: min(calc(100vw - 1.25rem), 23.75rem);
+    width: var(--modal-mobile-width);
+    min-width: var(--modal-mobile-width);
+    max-width: var(--modal-mobile-width);
+    height: min(88dvh, 42rem);
+    max-height: 94dvh;
+    min-height: min(64dvh, 32rem);
+  }
+}
+
+/* Portrait geometry: the Wiki baseline, shared by both delivery units. */
+@property --modal-mobile-active-media-height {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+
+.c-modal-portrait {
+  --modal-desktop-height: min(calc(100vh - 3rem), 47.5rem);
+  --modal-desktop-height: min(calc(100dvh - 3rem), 47.5rem);
+  --modal-media-height: var(--modal-desktop-height);
+  --modal-canvas: var(--panel-strong);
+  --modal-media-min-width: 22.5rem;
+  --modal-media-max-width: min(38.75rem, 52vw);
+  --modal-media-width: clamp(var(--modal-media-min-width),
+      calc(var(--modal-media-height) * var(--modal-media-aspect, 0.667)),
+      var(--modal-media-max-width));
+  /*
+   * Shared media motion: panel resize and portrait crossfade consume these
+   * tokens so every layer animates in sync. Mobile collapsed/expanding
+   * states override --modal-media-motion with their slower choreography.
+   */
+  --modal-media-motion: 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+  --modal-media-fade-motion: 0.28s ease;
+  position: relative;
+  display: flex;
+  flex-direction: row;
+  width: min(77.5rem, 100%);
+  height: var(--modal-desktop-height);
+  max-height: var(--modal-desktop-height);
+  min-height: min(26.25rem, var(--modal-desktop-height));
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+.c-modal-frame__wrapper:has(> .c-modal-portrait) {
+  inline-size: min(77.5rem, 100%);
+  block-size: var(--modal-desktop-height);
+  pointer-events: none;
+}
+
+.c-modal-portrait .c-modal-portrait__media {
+  --portrait-control-edge-inset: var(--modal-header-controls-inline-offset, 1.125rem);
+  --portrait-control-size: var(--modal-header-control-size, 2.125rem);
+  --portrait-control-gap: 0.375rem;
+  --portrait-control-block-clearance: calc(
+    var(--modal-header-controls-offset, 1.125rem)
+    + var(--portrait-control-size)
+    + var(--portrait-control-gap)
+  );
+  position: relative;
+  isolation: isolate;
+  contain: paint;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex: 0 1 var(--modal-media-width);
+  min-width: 20rem;
+  overflow: hidden;
+  border-right: 0.0625rem solid var(--modal-entry-line, color-mix(in srgb, var(--gold) 18%, transparent));
+  background: var(--panel-soft);
+  /* Aspect changes animate the media/content split instead of jumping. */
+  transition: flex-basis var(--modal-media-motion);
+}
+
+.c-modal-portrait__media img,
+.c-modal-portrait__media .c-text-avatar--large {
+  position: absolute;
+  inset: 0;
+  z-index: var(--z-local-fg);
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.c-modal-portrait .c-modal-portrait__content {
+  position: relative;
+  flex: 1 1 0%;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  padding: var(--modal-content-padding, 1.5rem);
+  overflow-y: auto;
+  overflow-anchor: none;
+  overscroll-behavior: contain;
+  min-width: 0;
+  min-height: 0;
+  scrollbar-gutter: auto;
+  background: var(--modal-canvas);
+}
+
+.c-modal-portrait .c-modal-portrait__body {
+  display: contents;
+}
+
+.c-modal-portrait .c-modal-portrait__summary {
+  flex: 0 0 auto;
+  display: grid;
+  gap: 1rem;
+}
+
+.c-modal-portrait__layout {
+  display: contents;
+}
+
+@media (max-width: 45rem) {
+  .c-modal-portrait {
+    flex-direction: column;
+    --modal-mobile-modal-border-width: 0.125rem;
+    --modal-mobile-media-border-width: 0.0625rem;
+    /* Intrinsic content, with the old conservative budget before client layout. */
+    --modal-mobile-summary-window-height: calc(
+      var(--modal-cover-summary-height, 11.5rem)
+      + 2 * var(--modal-mobile-content-padding-block)
+    );
+    --modal-mobile-content-padding-inline: 0.625rem;
+    --modal-mobile-content-padding-block: 0.75rem;
+    --modal-mobile-content-gap: 0.75rem;
+    --modal-mobile-action-gap: 0.375rem;
+    --modal-mobile-width-viewport: min(calc(100vw - 1.25rem), 21.75rem);
+    /* Keep the Wiki width envelope independent of content wrapping. The 13rem
+       reference only sizes this envelope; it does not reserve summary space. */
+    --modal-mobile-height-budget-width: calc((94dvh - 13rem - var(--modal-mobile-modal-border-width) - var(--modal-mobile-media-border-width)) * 0.667 + var(--modal-mobile-modal-border-width));
+    --modal-mobile-width-max: min(var(--modal-mobile-width-viewport), var(--modal-mobile-height-budget-width));
+    --modal-mobile-width: var(--modal-mobile-width-max);
+    --modal-mobile-media-content-width: calc(var(--modal-mobile-width) - var(--modal-mobile-modal-border-width));
+    /* Oversized summaries scroll beside the same compact cover used for reading. */
+    --modal-mobile-media-height-cap: max(
+      var(--modal-mobile-collapsed-media-height),
+      calc(94dvh - var(--modal-mobile-summary-window-height) - var(--modal-mobile-modal-border-width))
+    );
+    --modal-mobile-expanded-media-height: min(calc(var(--modal-mobile-media-content-width) * var(--modal-image-height-ratio, 1.499) + var(--modal-mobile-media-border-width)), var(--modal-mobile-media-height-cap));
+    --modal-mobile-collapsed-media-height: clamp(22dvh, 25dvh, 28dvh);
+    --modal-mobile-active-media-height: var(--modal-mobile-expanded-media-height);
+    --modal-mobile-expanded-frame-height: calc(var(--modal-mobile-active-media-height) + var(--modal-mobile-summary-window-height) + var(--modal-mobile-modal-border-width));
+    width: var(--modal-mobile-width);
+    min-width: var(--modal-mobile-width);
+    max-width: var(--modal-mobile-width);
+    flex-shrink: 0;
+    /* A single typed length drives the frame and its direct media child. */
+    height: var(--modal-mobile-expanded-frame-height);
+    max-height: 94dvh;
+    min-height: 0;
+    position: relative;
+  }
+
+  .c-modal-portrait.is-collapsed {
+    --modal-media-motion: 0.78s cubic-bezier(0.16, 1, 0.3, 1);
+    --modal-mobile-active-media-height: var(--modal-mobile-collapsed-media-height);
+    height: 94dvh;
+    max-height: 94dvh;
+  }
+
+  .c-modal-portrait .c-modal-portrait__media {
+    position: relative;
+    display: block;
+    flex: 0 0 auto;
+    width: 100%;
+    aspect-ratio: var(--modal-media-aspect, 0.667);
+    height: var(--modal-mobile-active-media-height);
+    max-height: var(--modal-mobile-active-media-height);
+    min-height: 0;
+    min-width: 0;
+    border-right: 0;
+    background: var(--panel-soft);
+    overflow: hidden;
+    container-type: size;
+    transition: none;
+  }
+
+  .c-modal-portrait:not(.is-collapsed) .c-modal-portrait__media {
+    aspect-ratio: var(--modal-image-aspect, var(--modal-media-aspect, 0.667));
+    border-bottom: 0.0625rem solid var(--modal-entry-line, color-mix(in srgb, var(--gold) 18%, transparent));
+  }
+
+  .c-modal-portrait.is-expanding {
+    --modal-media-motion: 0.84s var(--ease-standard);
+  }
+
+  .c-modal-portrait.is-collapsed .c-modal-portrait__media {
+    aspect-ratio: auto;
+    border-bottom: 0.0625rem solid var(--modal-entry-line, color-mix(in srgb, var(--gold) 12%, transparent));
+  }
+
+  .c-modal-portrait .c-modal-portrait__content {
+    padding: var(--modal-mobile-content-padding-block) var(--modal-mobile-content-padding-inline);
+    gap: var(--modal-mobile-content-gap);
+    transition: padding-bottom var(--modal-media-motion);
+  }
+
+  .c-modal-portrait .c-modal-portrait__summary {
+    grid-auto-rows: max-content;
+    gap: 0.6875rem;
+  }
+
+  .c-modal-portrait .c-modal-portrait__content {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    scrollbar-gutter: auto;
+  }
+
+  .c-modal-portrait.is-collapsed .c-modal-portrait__content {
+    padding-bottom: calc(var(--modal-cover-summary-anchor, 13.75rem) + var(--modal-mobile-content-padding-block));
+  }
+
+  /* The modal owns the registered height. A direct media consumes it, while
+     the structural detail wrapper may relay it to its media. Reset every
+     unrelated branch before dynamic content and image subtrees so they are
+     not invalidated on each interpolation frame. */
+  .c-modal-portrait > :not(:is(.c-modal-portrait__layout, .c-modal-portrait__media)),
+  .c-modal-portrait__layout > :not(.c-modal-portrait__media),
+  .c-modal-portrait .c-modal-portrait__media > * {
+    --modal-mobile-active-media-height: initial;
+  }
+
+  .c-modal-frame__wrapper:has(> .c-modal-portrait) {
+    flex-direction: column;
+    gap: 0.5rem;
+    inline-size: 100%;
+    block-size: auto;
+    flex-shrink: 0;
+  }
+  .c-modal-portrait:not(.is-collapsed) .c-modal-portrait__body,
+  .c-modal-portrait.is-expanding .c-modal-portrait__body {
+    visibility: hidden;
+    pointer-events: none;
+  }
+
+  .c-modal-portrait .c-modal-portrait__body > * {
+    transition: opacity 0.22s ease;
+  }
+
+  .c-modal-portrait:not(.is-collapsed) .c-modal-portrait__body > *,
+  .c-modal-portrait.is-expanding .c-modal-portrait__body > * {
+    opacity: 0;
+  }
+}
+/* One height timeline; route motion may override transform during a swipe. */
+.c-modal-portrait {
+  transition: max-height 0.35s cubic-bezier(0.4, 0, 0.2, 1),
+    width 0.38s cubic-bezier(0.16, 1, 0.3, 1),
+    transform 0.24s cubic-bezier(0.4, 0, 0.2, 1),
+    opacity 0.24s cubic-bezier(0.4, 0, 0.2, 1),
+    border-color 0.16s ease;
+}
+
+@media (max-width: 45rem) {
+  /* Portrait changes interpolate one typed length consumed by the frame and
+   * its media consumer; inheritance stops before the image and content subtrees. */
+  .c-modal-portrait {
+    transition: --modal-mobile-active-media-height var(--modal-media-motion),
+      max-height 0.35s cubic-bezier(0.4, 0, 0.2, 1),
+      width 0.38s cubic-bezier(0.16, 1, 0.3, 1),
+      transform 0.24s cubic-bezier(0.4, 0, 0.2, 1),
+      opacity 0.24s cubic-bezier(0.4, 0, 0.2, 1),
+      border-color 0.16s ease;
+  }
+
+  /* Collapse/expand also changes the viewport-capped outer frame. */
+  .c-modal-portrait:is(.is-collapsed, .is-expanding) {
+    transition: --modal-mobile-active-media-height var(--modal-media-motion),
+      max-height 0.35s cubic-bezier(0.4, 0, 0.2, 1),
+      width 0.38s cubic-bezier(0.16, 1, 0.3, 1),
+      height var(--modal-media-motion),
+      transform 0.24s cubic-bezier(0.4, 0, 0.2, 1),
+      opacity 0.24s cubic-bezier(0.4, 0, 0.2, 1),
+      border-color 0.16s ease;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .c-modal-portrait,
+  .c-modal-portrait:is(.is-collapsed, .is-expanding),
+  .c-modal-portrait .c-modal-portrait__media,
+  .c-modal-portrait .c-modal-portrait__content,
+  .c-modal-portrait .c-modal-portrait__body > * {
+    transition: none;
+  }
+}
+
+@media (max-width: 45rem) {
+  .c-modal-portrait__loading-body {
+    visibility: hidden;
+  }
+}

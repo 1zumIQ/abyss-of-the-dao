@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
-import type { VersionKey } from '@daoyuan/catalog/versioning';
-import { getLoreIndexData } from '@/modules/catalog/lore/query';
-import { LoreCatalogShell } from './LoreCatalogShell';
+import type { VersionKey } from '@daoyuan/content/versioning';
+import { LoreCatalogShell } from '@/features/lore/LoreCatalogShell';
+import { wikiCatalog } from '@/platform/catalog';
 
 export async function LoreCatalogContent({
   children,
@@ -10,10 +10,10 @@ export async function LoreCatalogContent({
   children: ReactNode;
   version: VersionKey;
 }) {
-  const data = await getLoreIndexData(version);
+  const data = await wikiCatalog.getLoreIndexData(version);
 
   return (
-    <LoreCatalogShell version={version} generatedAt={data.generatedAt} groups={data.groups}>
+    <LoreCatalogShell version={version} groups={data.groups}>
       {children}
     </LoreCatalogShell>
   );

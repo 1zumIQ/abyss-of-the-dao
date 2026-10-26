@@ -1,19 +1,19 @@
-import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/catalog/embed/protocol/workshop-dymod/media-types';
+import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
 
-import { consumerDirectoryPageCodec, consumerExactReleasePageCodec, type ConsumerExactReleaseV1, type ConsumerPackagePageV1 } from '@/modules/registry/domain/public-index-query';
+import { consumerDirectoryPageCodec, consumerExactReleasePageCodec, type ConsumerExactReleaseV1, type ConsumerPackagePageV1 } from '@daoyuan/registry/domain/public-index-query';
 import {
   localPreviewProjectionSchemaV1,
   type LocalPreviewGraphEdgeViewModelV1,
   type LocalPreviewGraphNodeViewModelV1,
   type LocalPreviewInteractionNodeV1,
-} from '@/modules/local-preview/view-model';
-import { createEmptyLocalPreviewProjectionV1 } from '@/modules/local-preview/view-model/empty-projection';
-import type { WorkshopPreviewContextValue } from '@/modules/local-preview/ui/session/WorkshopPreviewProvider';
+} from '@daoyuan/previewer/view-model';
+import { createEmptyLocalPreviewProjectionV1 } from '@daoyuan/previewer/view-model/empty-projection';
+import type { WorkshopPreviewContextValue } from '@daoyuan/previewer/workshop/session/WorkshopPreviewSession';
 import {
   CONSUMER_RELEASE_ENTRY_PAGE_ITEMS,
   type ConsumerReleaseContentV1,
-} from '@/modules/registry/domain/release-document-presentation';
-import type { WorkshopConsumerRegistryContextValue } from '@/modules/registry/ui/client/session/WorkshopConsumerRegistryContext';
+} from '@daoyuan/registry/domain/release-document-presentation';
+import type { WorkshopConsumerRegistryContextValue } from '@daoyuan/registry/ui/client/session/WorkshopConsumerRegistryContext';
 
 const packageId = 'dlc:daoyuan.preview_fixture';
 const version = '1.0.0';

@@ -1,9 +1,21 @@
 'use client';
 
 import type { ReactNode } from 'react';
-import { NotificationProvider } from '@daoyuan/notifications/ui/notification-center';
+import {
+  NotificationProvider,
+  type NotificationFailureReporting,
+} from '@daoyuan/notifications/ui/notification-center';
 
-import { useAuth } from '@/modules/auth/client/AuthProvider';
+import { useAuth } from '@daoyuan/auth/wiki/client';
+import { reportWikiClientFailure } from '@daoyuan/wiki-observability/client';
+
+/** Unexpected notification request failures, under the server record's ID when it sent one. */
+const notificationFailureReporting: NotificationFailureReporting = {
+  report: (error) => reportWikiClientFailure(error, `notifications_${error.operation}`, {
+    ...(error.failureId === null ? {} : { failureId: error.failureId }),
+    details: { stage: error.stage, code: error.code, httpStatus: error.status },
+  }).failureId,
+};
 
 export function WikiNotificationProvider({ children }: { children: ReactNode }) {
   const { session, status, requireSession, expireSession } = useAuth();
@@ -11,6 +23,7 @@ export function WikiNotificationProvider({ children }: { children: ReactNode }) 
   return (
     <NotificationProvider
       mobileMediaQuery="(max-width: 45rem)"
+      reporting={notificationFailureReporting}
       auth={{
         loading: scope === null && (status === 'unknown' || status === 'loading'),
         scope,

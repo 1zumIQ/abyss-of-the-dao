@@ -1,15 +1,70 @@
-import { copyFile, mkdir, readFile, readdir, rename } from 'node:fs/promises';
+import { execFileSync } from 'node:child_process';
+import { copyFile, mkdir, readFile, readdir, rename, writeFile } from 'node:fs/promises';
 import { dirname, join, relative } from 'node:path';
 
 import { SentryCli } from '@sentry/cli';
 import { parse } from 'dotenv';
+import { z } from 'zod';
 
 export const SENTRY_SOURCE_MAPS_ENV = 'DAOYUAN_SENTRY_SOURCE_MAPS';
+const sourceRevisionSchema = z.string().regex(/^[0-9a-f]{40}$/u);
+const buildMetadataSchema = z.strictObject({
+  browserRelease: z.string().min(1),
+  browserEnabled: z.boolean(),
+  commit: sourceRevisionSchema.nullable(),
+});
 type SentryUploadConfiguration = Readonly<{
   org: string;
   project: string;
   authToken: string;
 }>;
+
+/** Vinext's client omits this define; keep the existing browser release equal to BUILD_ID. */
+export function vinextBrowserSentryRelease() {
+  return {
+    name: 'daoyuan:browser-sentry-release',
+    apply: 'build' as const,
+    configResolved(config: { environments: Record<string, { define?: Record<string, unknown> }> }) {
+      const key = 'process.env.__VINEXT_BUILD_ID';
+      const value = config.environments.rsc?.define?.[key];
+      if (typeof value !== 'string' || value === 'undefined') {
+        throw new Error('Vinext server build ID is unavailable for browser release tracking');
+      }
+      const client = config.environments.client;
+      client.define ??= {};
+      client.define[key] = value;
+    },
+  };
+}
+
+/** Dirty builds remain publishable, but HEAD cannot identify their uncommitted source. */
+export function readSentrySourceRevision(monorepoRoot: string): string | null {
+  const options = { cwd: monorepoRoot, encoding: 'utf8' as const };
+  if (execFileSync('git', ['status', '--porcelain'], options).trim()) return null;
+  return execFileSync('git', ['rev-parse', 'HEAD'], options).trim();
+}
+
+/** Retain source identity with private build artifacts, rather than consulting HEAD during publication. */
+export async function writeSentryBuildMetadata(projectRoot: string, commit: string | null, browserEnabled: boolean): Promise<void> {
+  const metadata = {
+    browserRelease: (await readFile(join(projectRoot, 'dist/server/BUILD_ID'), 'utf8')).trim(),
+    browserEnabled,
+    commit,
+  };
+  const directory = join(projectRoot, '.sentry-sourcemaps');
+  await mkdir(directory, { recursive: true });
+  await writeFile(join(directory, 'release.json'), `${JSON.stringify(metadata)}\n`);
+}
+
+export async function readSentryBuildMetadata(projectRoot: string): Promise<z.infer<typeof buildMetadataSchema>> {
+  const metadata = buildMetadataSchema.parse(JSON.parse(
+    await readFile(join(projectRoot, '.sentry-sourcemaps/release.json'), 'utf8'),
+  ) as unknown);
+  if (metadata.browserRelease !== (await readFile(join(projectRoot, 'dist/server/BUILD_ID'), 'utf8')).trim()) {
+    throw new Error('Sentry release metadata belongs to another build');
+  }
+  return metadata;
+}
 
 /** Build credentials never enter the application environment or public artifacts. */
 export async function readSentryUploadConfiguration(
@@ -85,10 +140,35 @@ export async function recordSentryRelease(
   configuration: SentryUploadConfiguration,
   version: string,
   environment: 'preview' | 'production',
+  // Reconciliation names the actual source and original deployment time, independently of this checkout.
+  options: Readonly<{ commit: string | null; deployedAt?: Date }>,
 ): Promise<void> {
+  const { commit } = options;
+  const deployedAt = options.deployedAt === undefined
+    ? undefined
+    : String(Math.floor(options.deployedAt.getTime() / 1000));
   const cli = new SentryCli(null, configuration);
   await cli.execute(['releases', 'new', version], true);
-  await cli.execute(['releases', 'set-commits', version, '--auto', '--ignore-missing'], true);
-  await cli.execute(['releases', 'finalize', version], true);
-  await cli.execute(['deploys', 'new', '--release', version, '--env', environment], true);
+  if (commit === null) {
+    console.warn(`Release ${version} was published from a dirty worktree; exact source commit association was omitted`);
+  } else {
+    await cli.execute(['releases', 'set-commits', version, '--commit', `1zumIQ/abyss-of-the-dao@${commit}`], true);
+  }
+  await cli.execute([
+    'releases', 'finalize', version, ...(deployedAt === undefined ? [] : ['--released', deployedAt]),
+  ], true);
+  await cli.execute([
+    'deploys', 'new', '--release', version, '--env', environment,
+    ...(deployedAt === undefined ? [] : ['--finished', deployedAt]),
+  ], true);
+}
+
+/** Wrangler's deployed version is the SDK's existing CF_VERSION_METADATA release. */
+export function parseCloudflareDeployedVersion(output: string): string {
+  const schema = z.object({ type: z.literal('deploy'), version_id: z.uuid() });
+  for (const line of output.trim().split('\n').reverse()) {
+    const result = schema.safeParse(JSON.parse(line) as unknown);
+    if (result.success) return result.data.version_id;
+  }
+  throw new Error('Wrangler output does not identify a deployed Worker version');
 }

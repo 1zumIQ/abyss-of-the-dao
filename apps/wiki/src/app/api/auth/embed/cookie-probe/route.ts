@@ -1,8 +1,8 @@
-import { randomBytes, timingSafeEqual } from 'node:crypto';
 import {
   decodeEmbedCookieProbeRequest,
   encodeEmbedCookieProbeResponse,
 } from '@daoyuan/auth/contracts';
+import { probeEmbedCookie } from '@daoyuan/auth/wiki/embed-session';
 import { NextRequest, NextResponse } from 'next/server';
 
 import {
@@ -12,18 +12,10 @@ import {
   defineAuthRoute,
   readAuthSessionRuntimeConfig,
   setAuthCookie,
-} from '@/modules/auth/server';
+} from '@/platform/auth/server';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
-
-function matchesChallenge(actual: string | undefined, expected: string): boolean {
-  if (!actual) return false;
-  const actualBytes = Buffer.from(actual);
-  const expectedBytes = Buffer.from(expected);
-  return actualBytes.length === expectedBytes.length
-    && timingSafeEqual(actualBytes, expectedBytes);
-}
 
 async function readProbeRequest(request: NextRequest) {
   try {
@@ -42,27 +34,13 @@ export const POST = defineAuthRoute<NextRequest>({
 
     const config = readAuthSessionRuntimeConfig();
     stage(parsed.operation === 'issue' ? 'issue_probe' : 'confirm_probe');
-    if (parsed.operation === 'issue') {
-      const challenge = randomBytes(32).toString('base64url');
-      const response = NextResponse.json(encodeEmbedCookieProbeResponse({
-        operation: 'issued',
-        challenge,
-      }));
-      setAuthCookie(response, config, 'embed-probe', challenge);
-      return response;
-    }
-
-    const cookieRoundTrip = matchesChallenge(
+    const result = probeEmbedCookie(
+      parsed,
       request.cookies.get(authCookieName(config, 'embed-probe'))?.value,
-      parsed.challenge,
-    )
-      ? 'available'
-      : 'unavailable';
-    const response = NextResponse.json(encodeEmbedCookieProbeResponse({
-      operation: 'confirmed',
-      cookieRoundTrip,
-    }));
-    clearAuthCookies(response, config, 'embed-probe');
+    );
+    const response = NextResponse.json(encodeEmbedCookieProbeResponse(result));
+    if (result.operation === 'issued') setAuthCookie(response, config, 'embed-probe', result.challenge);
+    else clearAuthCookies(response, config, 'embed-probe');
     return response;
   },
 });

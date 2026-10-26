@@ -5,7 +5,7 @@ import {
   type ListWorkshopAdminHistoryQueryV1,
   type ListWorkshopPublisherReleasesQueryV1,
   type ListWorkshopPublishersQueryV1,
-} from '@/modules/identity/domain';
+} from '@daoyuan/workshop-governance/identity/domain';
 
 type SearchParams = Readonly<Record<string, string | string[] | undefined>>;
 

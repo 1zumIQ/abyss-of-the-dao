@@ -2,7 +2,7 @@ import 'server-only';
 
 import type {
   DownloadRankingRuntimeCacheBoundary,
-} from '@/modules/registry/server/download-rankings';
+} from '@daoyuan/registry/server/download-rankings';
 
 const CACHE_KEY_ORIGIN = 'https://workshop-runtime-cache.daoyuan.invalid';
 

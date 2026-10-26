@@ -2,10 +2,10 @@ import 'server-only';
 
 import type { Route } from 'next';
 import type { LocalizedText } from '@daoyuan/i18n/core';
-import { getPreviousBeijingWeekId } from '@daoyuan/catalog/applause/domain/periods';
-import type { VersionKey } from '@daoyuan/catalog/versioning/policy';
-import { GalleryClient } from '@/modules/catalog/gallery/client/GalleryClient';
-import { loadVersionGalleryData } from '@/modules/catalog/gallery/server';
+import { getPreviousBeijingWeekId } from '@daoyuan/applause/domain/periods';
+import type { VersionKey } from '@daoyuan/content/versioning/policy';
+import { GalleryClient } from '@/features/gallery/GalleryClient';
+import { loadVersionGalleryData } from '@/features/gallery/gallery-data';
 
 export type VersionGalleryProps = {
   version: VersionKey;

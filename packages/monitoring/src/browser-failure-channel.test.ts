@@ -51,7 +51,7 @@ describe('browser failure channel', () => {
     channel.setReporter(reporter);
     const error = new Error('raised after opt-out');
     expect(channel.capture(error, failureOf('first'))).toBeUndefined();
-    await expect(channel.send(error, failureOf('first'))).resolves.toBe('failed');
+    await expect(channel.send(error, failureOf('first'))).resolves.toBe('unavailable');
 
     reporter.settleAs('accepted');
     await expect(channel.send(error, failureOf('first'))).resolves.toBe('sent');
@@ -74,11 +74,21 @@ describe('browser failure channel', () => {
     const channel = createBrowserFailureChannel<Failure>({ reporterTimeoutMs: 1_000 });
     const upload = channel.send(new Error('blocked'), failureOf('blocked'));
     await vi.advanceTimersByTimeAsync(1_000);
-    await expect(upload).resolves.toBe('failed');
+    await expect(upload).resolves.toBe('unavailable');
 
     const reporter = createFakeBrowserFailureReporter<Failure>();
     channel.setReporter(reporter);
     expect(reporter.reports).toEqual([]);
+  });
+
+  it('keeps an unanswered delivery unconfirmed instead of failed', async () => {
+    const channel = createBrowserFailureChannel<Failure>();
+    const reporter = createFakeBrowserFailureReporter<Failure>('unconfirmed');
+    channel.setReporter(reporter);
+    const error = new Error('slow destination');
+    await expect(channel.send(error, failureOf('slow'))).resolves.toBe('unconfirmed');
+    await expect(channel.capture(error, failureOf('slow'))).resolves.toBe(false);
+    expect(reporter.reports).toHaveLength(1);
   });
 
   it('leaves failures recorded elsewhere to their owner', async () => {

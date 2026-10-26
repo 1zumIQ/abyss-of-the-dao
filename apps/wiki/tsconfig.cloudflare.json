@@ -3,7 +3,6 @@
   "compilerOptions": {
     "tsBuildInfoFile": "../../node_modules/.tmp/wiki-cloudflare-tsconfig.tsbuildinfo",
     "customConditions": ["cloudflare"],
-    "baseUrl": ".",
     "paths": {
       "@/*": ["./src/*"]
     }
@@ -18,10 +17,6 @@
     "src/app/cloudflare-worker.ts",
     "src/proxy.ts",
     "vite.config.ts"
-  ],
-  "files": [
-    "src/platform/providers/cloudflare/notifications/deletion.test.ts",
-    "src/platform/providers/cloudflare/notifications/discovery-ordering.test.ts"
   ],
   "exclude": [
     "node_modules",

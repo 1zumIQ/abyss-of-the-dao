@@ -497,7 +497,7 @@ function MobileTopBar({
                   dispatch?.setSearchOpen(true);
                 }}
               >
-                <Search aria-hidden="true" />
+                <span className="c-mobile-topbar__action-visual" aria-hidden="true"><Search /></span>
               </button>
             )}
           </div>
@@ -602,7 +602,10 @@ function MobileSearchField({
           onCompositionEnd={handleCompositionEnd}
           onKeyDown={(event) => {
             if (event.key !== 'Escape') return;
+            // Also stops the native search-field clear, which would discard committed text.
             event.preventDefault();
+            // During IME composition Escape belongs to the IME, which dismisses the candidate.
+            if (isComposingRef.current || event.nativeEvent.isComposing) return;
             onCancel();
           }}
         />
@@ -656,7 +659,7 @@ function MobileMenu({
           className="c-mobile-topbar__action"
           aria-label={triggerLabel}
         >
-          <Ellipsis aria-hidden="true" />
+          <span className="c-mobile-topbar__action-visual" aria-hidden="true"><Ellipsis /></span>
           {badgeCount ? (
             <Badge variant="secondary" className="c-mobile-topbar__action-badge">
               {badgeCount > 99 ? '99+' : badgeCount}
@@ -723,30 +726,41 @@ export function MobileShellFilterMenuActions({
     onResetFilters();
   }
 
+  // Both controls join the menu's roving collection so arrows, Home/End and typeahead reach them.
   return (
-    <div className="c-mobile-menu__filter-actions" role="group" aria-label={ariaLabel ?? t('filterActions')}>
-      <button
-        type="button"
-        className="c-mobile-menu__item c-mobile-menu__filter-trigger"
-        onClick={openFilters}
-      >
-        <SlidersHorizontal aria-hidden="true" className="c-mobile-menu__item-icon" />
-        <span className="c-mobile-menu__item-label">{t('filters')}</span>
-        {activeFilterCount > 0 ? (
-          <Badge variant="secondary" aria-hidden="true">{activeFilterCount}</Badge>
-        ) : null}
-      </button>
-      <button
-        type="button"
-        className="c-mobile-menu__filter-reset"
-        aria-label={resetLabel ?? t('resetFilters')}
-        title={resetLabel ?? t('resetFilters')}
+    <DropdownMenuPrimitive.Group
+      className="c-mobile-menu__filter-actions"
+      aria-label={ariaLabel ?? t('filterActions')}
+    >
+      <DropdownMenuPrimitive.Item asChild textValue={t('filters')} onSelect={openFilters}>
+        <button
+          type="button"
+          className="c-mobile-menu__item c-mobile-menu__filter-trigger"
+        >
+          <SlidersHorizontal aria-hidden="true" className="c-mobile-menu__item-icon" />
+          <span className="c-mobile-menu__item-label">{t('filters')}</span>
+          {activeFilterCount > 0 ? (
+            <Badge variant="secondary" aria-hidden="true">{activeFilterCount}</Badge>
+          ) : null}
+        </button>
+      </DropdownMenuPrimitive.Item>
+      <DropdownMenuPrimitive.Item
+        asChild
         disabled={resetDisabled}
-        onClick={resetFilters}
+        textValue={resetLabel ?? t('resetFilters')}
+        onSelect={resetFilters}
       >
-        <RotateCcw aria-hidden="true" />
-      </button>
-    </div>
+        <button
+          type="button"
+          className="c-mobile-menu__filter-reset"
+          aria-label={resetLabel ?? t('resetFilters')}
+          title={resetLabel ?? t('resetFilters')}
+          disabled={resetDisabled}
+        >
+          <RotateCcw aria-hidden="true" />
+        </button>
+      </DropdownMenuPrimitive.Item>
+    </DropdownMenuPrimitive.Group>
   );
 }
 

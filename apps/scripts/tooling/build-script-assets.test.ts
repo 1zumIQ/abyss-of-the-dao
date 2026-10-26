@@ -9,11 +9,11 @@ import { build, type Metafile, type Plugin } from 'esbuild';
 import {
   TERM_INDEX_SCHEMA_VERSION,
   decodeTermIndexJson,
-} from '@daoyuan/catalog/terms/index';
+} from '@daoyuan/content/terms/index';
 import {
   PUBLISHED_VERSION_KEYS,
   TERM_INDEX_LATEST_VERSION_KEY,
-} from '@daoyuan/catalog/versioning';
+} from '@daoyuan/content/versioning';
 import { buildScriptAssets, getScriptOutputPaths, type BuildScriptAssetsOptions } from './build-script-assets';
 import {
   SCRIPT_RELEASE_MANIFEST_SCHEMA_VERSION,
@@ -24,9 +24,9 @@ import {
   readTermSummaryFile,
   termSummaryOutputPath,
   writeTermSummaryFile,
-} from '@daoyuan/catalog-data/term-summaries';
-import { generateTermSummaries } from '@daoyuan/catalog-data/term-summaries/generate';
-import { catalogDataPackageRoot } from '@daoyuan/catalog-data/paths';
+} from '@daoyuan/data/term-summaries';
+import { generateTermSummaries } from '@daoyuan/data/term-summaries/generate';
+import { catalogDataPackageRoot } from '@daoyuan/data/paths';
 import { PREVIEW_DIAGNOSTICS_MARKER } from './script-loader-variant';
 
 const productionPublicKeyRegistry = {
@@ -47,7 +47,7 @@ const productionPublicKeyRegistry = {
 const controllerInstallPort: Plugin = {
   name: 'controller-install-port',
   setup(builder) {
-    builder.onResolve({ filter: /^@\/modules\/workshop\/tavern\/runtime$/ }, ({ path: modulePath }) => (
+    builder.onResolve({ filter: /^@daoyuan\/tavern-runtime\/runtime$/ }, ({ path: modulePath }) => (
       { path: modulePath, namespace: 'controller-install-port' }
     ));
     builder.onLoad({ filter: /.*/, namespace: 'controller-install-port' }, () => ({
@@ -119,7 +119,7 @@ describe('buildScriptAssets', () => {
       fs.rmSync(outputRoot, { recursive: true, force: true });
       fs.rmSync(summaryRoot, { recursive: true, force: true });
     }
-  }, 20_000);
+  });
 
   it('writes the channel latest package with schema v3 term index envelopes and release manifest', async () => {
     const outputRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'daoyuan-script-'));
@@ -256,7 +256,7 @@ describe('buildScriptAssets', () => {
       fs.rmSync(outputRoot, { recursive: true, force: true });
       fs.rmSync(summaryRoot, { recursive: true, force: true });
     }
-  }, 20_000);
+  });
 
   it('keeps local build identity stable and changes it with Controller configuration or SDK bytes', async () => {
     const outputRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'daoyuan-workshop-build-id-'));

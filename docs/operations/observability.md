@@ -7,6 +7,17 @@ clients disable Sentry Logs, transactions and trace propagation. Browser and Tav
 reporting keeps its existing user opt-in. Do not add a second tracing SDK or export Workers logs
 and traces to Sentry.
 
+## Capability and delivery ownership
+
+`@daoyuan/monitoring` owns telemetry mechanisms and shared consent/reporting
+infrastructure. Each complete capability owns its operation spans, failure semantics,
+diagnostic projections and read-only readiness queries with the behavior they assess.
+Apps bind configured SDKs/sinks, deployment identity and readiness routes; endpoint
+composition does not make domain queries or business failure classification App-owned.
+The [capability specification](../architecture/capability-package-boundaries.md) defines
+the target. Source paths and coverage records below describe current implementations
+and remain valid migration evidence, without claiming those moves are complete.
+
 ## Consented Sentry diagnostics
 
 Sentry error events preserve the SDK's exception chain, complete stack frames,
@@ -22,9 +33,17 @@ the single opt-in. `browser-failure-channel` owns the state around caught
 failures: the reporter slot the consented bootstrap installs and the wait for
 it, sending each error at most once, and the `sent`/`recorded`/`failed` outcome
 of an error screen's upload. `createConsentedSentryFailureReporter` captures each
-failure in its own scope and confirms delivery. Each app keeps its failure
-record, diagnostic ID, console format and scope tags; Workshop also keeps its
-capacity watermarks and leaves failures with a server digest to the server.
+failure in its own scope and confirms delivery. An upload's status follows
+the delivery evidence rather than the SDK event ID: `sent` needs a 2xx
+response; a consent or sanitizer drop, a refused response or a failed request
+is `failed`; no response before the timeout is `unconfirmed`, because
+nothing shows whether the event left the browser or may still arrive; and `unavailable` means no reporter
+captured it, for example when the SDK chunk did not load. Capability owners retain
+failure meaning and diagnostic projections; App bindings supply deployment identity,
+console/sink configuration and route correlation. Current Wiki/Workshop records,
+diagnostic IDs and scope tags remain compatible as their implementations move.
+Workshop capacity checks belong to their capability owners, and failures with a
+server digest remain reported by the server.
 The route error screen in `@daoyuan/ui/route-error` reports through a
 `RouteFailureReporting` interface, which each app implements once in its
 observability layer (Workshop `route-failure-reporting.ts`, Wiki
@@ -131,10 +150,43 @@ as errors using the service's existing retry decision. Normal cache fallback,
 expected unavailability, user cancellation and successful work do not gain new
 error events merely to collect workload information.
 
-The local Preview and nested resolver Worker channels preserve `Error` objects
-through structured clone, so the browser can report the original Worker stack
-and cause. They do not publish those exceptions through the Tavern wire protocol
-or persist them in exported configurations.
+The local Preview and nested resolver Worker channels do not rely on cloning
+`Error` objects. Browser structured clone keeps an Error's message and stack but
+replaces its class name with `Error`; WebKit also drops its `cause`, and Chromium
+refuses the whole message when any cause cannot be cloned (verified in
+Chromium and WebKit). A failure reply therefore carries its `exception` as
+bounded text (`worker/worker-exception.ts`): the name, message and stack of the
+error and of up to five causes, each truncated at 16 KiB with its original
+length stated, plus `omittedCauseCount`. Forwarding a restored exception keeps
+the earlier omission count and adds any newly omitted causes, up to the existing
+counting limit. Known Worker error source locations travel in the exception's
+stack instead of the owner's error-handler frames. A non-Error object
+cause keeps only the fact that it was an object, never its content. The receiving
+realm rebuilds the chain as `Error` objects, so LinkedErrors and the Console show
+the Worker's own names, messages and stacks. Own properties are not carried:
+other facts a reader needs travel as explicit reply fields. These exceptions never enter the Tavern wire
+protocol or exported configurations.
+
+A Worker script error reaches its owner as an `ErrorEvent` whose `error`
+is null in both engines: only its message and source location cross. This includes
+syntax errors during parsing, errors during evaluation and later runtime errors;
+an `ErrorEvent` does not prove the script ran. The session and the resolver parent
+read it as `worker-runtime`, with a `WorkshopWorkerUncaughtError` cause holding the
+message, file, line and column. A plain `error` Event remains `worker-load`, with
+no detailed script error available. A dedicated Worker hears only its owner, so a
+message it cannot decode is part of a request the owner is waiting for. The
+resolver answers such a request, when its ID is readable, with a
+`worker-communication` failure whose cause holds the decoder issues. Otherwise it raises the failure with
+`reportError`. The preview Worker does the same for a message that matches none of
+its three protocols, and both Workers do so for a reply they cannot send. The owner's
+`error` listener then ends the session explicitly instead of leaving the request
+pending. Decoder failures on the receiving side keep their Zod issues as the
+protocol error's cause. A solver that rejects input the adapter's own schema
+accepted (`invalid-input`, `unsupported-schema`) still leaves the check
+`incomplete` with `RESOLUTION_RESULT_INVALID`. The Worker records a
+`LocalPreviewSolverRejectionError` naming the reason in its Console
+(`local-preview.resolver input rejected`). No remote event is sent, because no
+action failed.
 
 Signed URLs carry credentials in their query string. Before delivery, the
 Workshop and Wiki server/browser and Tavern `beforeSend` hooks replace the query of every `http(s)`
@@ -162,7 +214,13 @@ Publication, validation, authoring and review persistence results carry an optio
 in-memory cause through their existing unwrap functions. Neither that cause nor its
 stack enters a persisted failure envelope or an HTTP response.
 Validation, Authoring and Moderation projection failures also retain known target
-IDs and fixed invariant reasons when no decoder exception was thrown. Frozen
+IDs and fixed invariant reasons when no decoder exception was thrown. A rejected
+Draft write comparison keeps both operands on the thrown `WorkshopAuthoringError`
+as `check` (`reason`, `expected`, `observed`): revisions, byte counts, item counts
+and content hashes, never content or profile IDs. An operand the check did not read
+is absent; for example, a conditional write that matched no row has no observed
+revision. The HTTP failure record projects the reason and integer operands as
+`counters`; hashes remain in the exception record. Frozen
 Registry recovery reports at most three candidate root causes only after every
 representation fails; redundant composition wrappers are removed so LinkedErrors
 can retain all three within its normal exception budget. A successful historical
@@ -175,9 +233,24 @@ and rate-limit storage failures carry their cause to the Wiki or Workshop HTTP
 owner; invalid proofs remain ordinary authentication rejections. Request headers,
 proofs and tokens are not diagnostic context.
 
+Notification administration (`notifications_<op>`) reports Wiki Durable Object
+RPC failures with the failed stage as `phase`: `notification_access`,
+`notification_rpc`, or `notification_result_decode` when an older or newer Wiki
+peer answers with a result this build cannot decode. The original RPC or decoder
+exception remains the `cause`, and the notification ID is the `workItemId`. A
+create, edit or delete that failed before the RPC is `outcome: not_submitted`;
+after the RPC was sent it is `outcome: unknown`, because a lost or unreadable
+answer does not prove that the Actor wrote nothing. A Wiki storage result carries
+only its code, so the Wiki's own diagnostics stay in its `notification_failure`
+record; correlate the two by notification ID and time.
+
 Workflow dispatch records provider-start/timeouts and invalid provider results
 before projecting them into durable failure data, with the actual dispatch attempt
-and target identity. Publication cleanup reports one representative original error
+and target identity. These records carry `outcome: unknown`: a create that threw,
+timed out or answered unreadably may still have started the instance, which a
+later dispatch resolves through the same instance ID. Validation and Publication
+Workflow payloads or step inputs that fail decoding keep the Zod issues as the
+boundary error's `cause`; the persisted value itself is not copied. Publication cleanup reports one representative original error
 at the first failed wave, with claimed/attempted/completed/failed counts. Retryable
 failures are warnings and terminal failures are errors; neither reporter changes
 dispatch acknowledgement, Queue ACK/retry or settlement behavior.
@@ -185,16 +258,26 @@ dispatch acknowledgement, Queue ACK/retry or settlement behavior.
 Caught browser network and response-decoding errors use the existing consented
 reporters, including their transport Error or Zod validation issues. Expected
 HTTP access and domain rejections keep their response behavior. The lightweight
-Workshop emitter is `platform/observability/browser-reporter`; it imports no SDK
-and can be used by browser-safe Registry code. The client loader still owns lazy
-SDK initialization. HTTP adapters forward diagnostics without adding console
-output. A later UI report reuses the same diagnostic ID and logs once; remote
+Workshop emitter is `@daoyuan/workshop-observability/browser-reporter`; it imports
+no SDK and can be used by browser-safe Registry code. Workshop's
+`platform/observability/client` loader still owns lazy SDK initialization. HTTP adapters forward diagnostics without adding console
+output. A rejected Workshop data fetch keeps its original error and records the
+path without its query, milliseconds until rejection and whether `pagehide`
+fired while it was pending. Production download-count rejections matched
+client-canceled invocations: reloads during a pending read, and reads still
+pending on the server after about 15 s. A later UI report reuses the same diagnostic ID and logs once; remote
 capture and local logging are deduplicated separately. Wiki modal asset failures
 belong to the existing UI diagnostic hook, which includes the resource identity;
 the HTTP reader preserves the cause without reporting ahead of that owner.
 Browser Auth adapters likewise retain only in-memory error/stage/status diagnostics;
 the facade delivers them to Wiki's existing consented reporter at the final failure
-boundary. A diagnostic callback cannot alter authentication state or its response.
+boundary. A rejected fetch also records its endpoint (the fixed path without its
+`/api/auth` segment, which Sentry scrubs), milliseconds until rejection and whether
+`pagehide` fired while it was pending; it never records queries, bodies or cookies.
+Production rejections reached the Worker and got 200 while the embedding host was
+replacing the iframe, so these facts separate teardown from transport loss. Both
+adapters take the timing and `pagehide` facts from `@daoyuan/monitoring/request-lifetime`
+and keep their own endpoint form, cancellation and failure classification. A diagnostic callback cannot alter authentication state or its response.
 Cancellation, permission rejection and successful cookie/DPoP fallback stay silent.
 Wiki Auth 503 responses carry the server's diagnostic UUID in
 `X-DaoYuan-Failure-Id`. Fixed same-origin Auth fetch adapters validate that UUID and
@@ -205,9 +288,16 @@ and popup responses do not gain a synthetic cross-window correlation channel.
 Workshop HTTP failures can produce both server and browser events. The browser
 reuses the response's `X-Workshop-Failure-Id` as `workshop.failure_id`; the
 `daoyuan.runtime` tag distinguishes the two contexts. Notification requests use
-the same correlation path. Generic browser errors without an owner classification
-retain Sentry's default exception grouping through `{{ default }}`, scoped by
-subsystem and operation, instead of grouping every adapter failure as one issue.
+the same correlation path. Generic `UnknownFailure` projections and the fallback
+`PUBLICATION_WORKFLOW_RUNTIME_FAILED` code retain Sentry's default exception
+grouping through `{{ default }}` in every runtime. App, runtime, subsystem,
+operation and available phase/code scope that grouping; a fallback label must not
+merge different underlying exceptions. The two evidenced runtime messages
+`Network connection lost.` and `The render was aborted by the server without a reason.`
+receive fixed, distinct categories because they can share a renderer stack;
+arbitrary exception text never becomes a fingerprint component.
+Specific domain reasons retain their
+existing reason/phase/field/provider-status grouping.
 An existing server failure ID never suppresses a Registry browser report. Private
 Artifact authorization, permission, missing-release and rate-limit outcomes remain
 UI-only before they reach the SDK; actual service/transport/verification failures
@@ -216,8 +306,9 @@ batch workload through the Session and UI owner into the error event, while prof
 limits, cancellation and superseded actions keep their existing handling.
 `daoyuan.app` and `daoyuan.runtime` distinguish Workshop, Wiki, and Tavern events,
 including unhandled exceptions. Workshop also indexes boundary, HTTP status/code,
-request ID, action ID and work item ID as tags when present. These identities are
-correlation filters, not fingerprint components. Publication status failures reuse
+request ID, action ID and work item ID as tags when present. Request, action,
+failure, release and resource identities are never fingerprint components.
+Publication status failures reuse
 the release publication ID as `workshop.work_item_id`, matching Workflow reports.
 
 Artifact download failures retain package/version and phase; limiter failures
@@ -230,17 +321,81 @@ These details never enter the
 public HTTP failure envelope.
 
 Tavern host timeouts retain the host method, configured timeout and measured elapsed
-time. Host HTTP failures retain the method, pathname, elapsed time and response
+time. A host read or write that fails before its deadline keeps its original error
+and gains the same host method, `hostPhase: settled-with-error`, deadline and
+elapsed time, plus the owned bridge requests (`reads`: endpoint and phase
+`awaiting-response`, `reading-body`, `settled` or `failed`) that a timeout already
+records. Controller reports name the Installation Ledger as `read` (with
+installation ID, revision and counts), `no-installation` or `not-read`, so a
+Ledger that was never obtained is not reported as an empty installation. Apply
+reports list each write with `confirmed`, `not-submitted`,
+`conflict-not-applied` or `unknown`, plus a completion of `not-submitted`,
+`confirmed`, `partial-confirmed`, `partial-unknown` or `unknown`; a timeout or
+lost response after submission is `unknown`, never "not written". `confirmed`
+needs every planned write submitted; confirmed writes followed by a stop before
+the rest (for example a session close) are `partial-confirmed`. Final
+verification is `not-reached`, `unreadable`, `mismatch`, `uncomparable` or
+`session-invalidated`, with the readback slot when one was compared. Readback
+differences of two strings also give the first differing UTF-16 index, so equal
+lengths are not read as equal content. Target-materialization Regex identity
+rejections carry Console/Sentry-only evidence: the check, the Ledger's recorded
+ID, the compared ID and every captured character Regex with those IDs, and the
+field names that differ for a local collision. Those IDs and the failed entry's
+marker are listed in `tavern_workload` under `focused` for each Regex scope,
+whatever their size: up to 16 per scope, ID matches ahead of marker-only
+matches, with an omitted count. `focus.regexIdsNotFound` names IDs absent from
+every readable scope, counted before that cap. The same Ledger, write, completion,
+verification and failed-host-read facts reach the Workshop page in host message
+v8, as the failure's `evidence` (writes and owned requests
+capped at 16 with omitted counts; a section that fails its schema is sent as
+`omitted` with its issue count). The page's notice, copied report (`Tavern …`
+lines) and Sentry error context use them: a `partial-confirmed` completion is the
+`partially-written` outcome and the `partial` `workshop.outcome` tag, while
+`partial-unknown` and `unknown` stay `unknown`. A v7 host or a lost terminal
+leaves the evidence unavailable, never empty. Host HTTP failures retain the method, pathname, elapsed time and response
 status when available. Controller reports use the same final stage/field/reason
 as the iframe failure, and include `partial` and capture coverage. Coverage explains
 which environment values were not read; an empty list or `null` must not be treated
 as proof that the host has no extensions or runtime. Both events keep the same
 `workshop.action_id` and their own exception stacks.
 
-Selected-detail Worker replies preserve the originating Error through structured
-clone. Tavern apply-planning replies use current-only v2 within the same build/session;
-the Error stays in the private Worker reply and is never sent in a Tavern apply
-plan. The browser maps it to the displayed failure through `cause`. Wiki framework
+Selected-detail and Tavern apply-planning Worker replies carry the originating
+exception as that bounded text, within the same build/session; it stays in the
+private Worker reply and is never sent in a Tavern apply plan. The browser maps
+it to the displayed failure through `cause`. An unexpected failure is recorded
+once in the Worker's Console (`local-preview.worker detail projection` or
+`tavern.worker apply planning`), and its reply carries that record's
+`failureId`. The page reuses it for its own Console record and the Sentry
+`workshop.failure_id` tag, and an apply action's copied report states it, so the
+two runtimes' records share one ID. The selected-detail failure panel offers no
+copied report. An expected plan rejection is recorded only by the page. Structured
+clone keeps none of an Error's own fields, so a plan-invalid
+reply also carries the rejected package/entry `subject` and bounded `evidence` as
+explicit fields. `WorkshopTavernApplyPlanError` holds them as its own properties,
+so the event's error context, the action notice and the copied report show the
+same reason, subject and evidence. The notice renders the reason and subject with
+the preflight overlay's own messages, states that SillyTavern was not modified,
+and is retryable only when the rejection reflects release evidence or body state
+that a new check can load; other rejections direct the user to read the
+character again. Copied Tavern action reports add an `Outcome` line that
+follows the same facts as the displayed guidance; a plan rejection is recorded
+with `outcome: not_submitted`. Regex identity evidence names the check, the
+Installation Ledger's recorded ID, the signed release's preferred ID, every
+captured candidate with its position and Workshop claims, and where else the
+recorded ID appears by scope, with omitted counts. It compares a single
+candidate's body with the signed body field by field and never by length.
+Inventory evidence lists missing, unexpected and duplicated entry IDs, and the
+entries whose kind differs, so an inventory with equal IDs and counts is still
+explained entry by entry; inputs that were never obtained are named as
+unavailable, not empty. Evidence stays within 8 observations and 16 entry IDs
+per list, and IDs are cut at 128 characters. Evidence that fails its schema is
+never sent partially: the rejection still arrives with `evidenceOmission` (the
+evidence kind, issue count and failing schema paths, never values), which the
+error context and the copied report (`Evidence: … omitted`) state. The preflight
+overlay shows the same comparison beside the reason in en and zh: Ledger,
+signed and observed Regex IDs, expected and found entry counts, missing,
+unexpected, duplicated and kind-differing entries (four IDs per fact, the rest
+counted), order differences and inputs not yet loaded. Wiki framework
 request errors produce the same original exception in Workers Logs and Sentry,
 with the route pattern and method as context. Every Wiki server failure also
 carries one `failureId` in its log and the matching `wiki.failure_id` Sentry tag,
@@ -347,6 +502,126 @@ measured logging time, not the failed operation. Failure IDs, safe classificatio
 and the deepest failed phase's `error.durationMs` remain in the existing structured
 log. Correlate that log with operation spans using its invocation and trace IDs.
 
+### Expected Response Store misses in R2 spans
+
+Wiki and Workshop use Vinext's self-contained Response Store. Each binding read
+calls `CACHE_BODIES.get()` for
+`runtime-cache/<version-id>/r2-v2/[shards-<count>/]<digest>/active`. For an
+absent object, workerd resolves `get()` to `null`. The store then returns `404` with
+[`X-Workers-Response-Store: MISS`](https://github.com/cloudflare/vinext/blob/5e84aeaeb96ca2d11cb74c0183ac173fbe2a49b5/packages/workers-response-store/README.md#response-headers),
+and the `@vinext/cloudflare` adapter treats that response as an ordinary miss.
+The native `r2_get` span is still recorded at level `error`, with
+`cloudflare.r2.response.success: false` and `cloudflare.r2.error.code: 10007`.
+These records are cache-efficiency signals: they do not report an application
+exception, broken ISR or an R2 outage.
+
+A `r2_get` span is an expected miss only when **all** of these hold:
+
+| Field | Value |
+| --- | --- |
+| `name` | `r2_get` |
+| `cloudflare.entrypoint` | `ResponseStoreBinding` |
+| `cloudflare.r2.error.code` | `10007` |
+| `cloudflare.r2.request.key` | starts with `runtime-cache/` |
+
+Any other combination remains a potential failure. This includes a missing field,
+another error code, another operation (`r2_head` and `r2_put` stay actionable even
+under `runtime-cache/`), another entrypoint, and a business key such as a Registry
+or draft object. Raw traces keep every span; the classification only selects
+what an actionable R2-failure view shows.
+
+Use these filters with the Workers Observability
+[telemetry query API](https://developers.cloudflare.com/api/resources/workers/subresources/observability/)
+(`POST /accounts/{account_id}/workers/observability/telemetry/query`, with
+`parameters.filterCombination: "and"`). The expected-miss view:
+
+```json
+[
+  { "key": "name", "operation": "eq", "type": "string", "value": "r2_get" },
+  { "key": "$metadata.level", "operation": "eq", "type": "string", "value": "error" },
+  { "key": "cloudflare.entrypoint", "operation": "eq", "type": "string", "value": "ResponseStoreBinding" },
+  { "key": "cloudflare.r2.error.code", "operation": "eq", "type": "number", "value": 10007 },
+  { "key": "cloudflare.r2.request.key", "operation": "starts_with", "type": "string", "value": "runtime-cache/" }
+]
+```
+
+The actionable R2-failure view covers every failed R2 binding span (`r2_get`,
+`r2_head`, `r2_put` and the other `r2_*` operations) except that exact combination:
+
+```json
+[
+  { "key": "name", "operation": "starts_with", "type": "string", "value": "r2_" },
+  { "key": "$metadata.level", "operation": "eq", "type": "string", "value": "error" },
+  {
+    "kind": "group",
+    "filterCombination": "or",
+    "filters": [
+      { "key": "name", "operation": "neq", "type": "string", "value": "r2_get" },
+      { "key": "cloudflare.entrypoint", "operation": "is_null", "type": "string" },
+      { "key": "cloudflare.entrypoint", "operation": "neq", "type": "string", "value": "ResponseStoreBinding" },
+      { "key": "cloudflare.r2.error.code", "operation": "is_null", "type": "number" },
+      { "key": "cloudflare.r2.error.code", "operation": "neq", "type": "number", "value": 10007 },
+      { "key": "cloudflare.r2.request.key", "operation": "is_null", "type": "string" },
+      {
+        "key": "cloudflare.r2.request.key",
+        "operation": "regex",
+        "type": "string",
+        "value": "(?s)^(?:.{0,13}$|[^r]|r[^u]|ru[^n]|run[^t]|runt[^i]|runti[^m]|runtim[^e]|runtime[^-]|runtime-[^c]|runtime-c[^a]|runtime-ca[^c]|runtime-cac[^h]|runtime-cach[^e]|runtime-cache[^/])"
+      }
+    ]
+  }
+]
+```
+
+The query API's behavior shaped both filters (read back on 2026-10-24):
+
+- `neq` does not match events without the field, so each `neq` is paired with
+  `is_null`.
+- There is no negated `starts_with`. The regex matches exactly the keys that do
+  not start with `runtime-cache/`, including keys shorter than the prefix.
+- Groups use `kind: "group"` and nest up to four levels. The string operators
+  `eq`, `neq`, `includes`, `not_includes`, `starts_with`, `ends_with`, `regex`,
+  `exists` and `is_null` were accepted; `not_starts_with`, `not_regex` and
+  `not_exists` were rejected.
+- `groupBys` omit events that lack a grouped field. Compare an ungrouped count
+  before concluding that a category is empty: grouping the actionable view by
+  `cloudflare.entrypoint` hides Registry draft `r2_head` misses, whose spans have
+  no entrypoint.
+
+The dashboard query language documents `NOT` and `startsWith()`. Its handling of
+missing fields under `NOT` has not been verified, so use the filter tree above for
+alerts and saved views.
+
+Keep three statuses apart:
+
+| Signal | Where it appears | Meaning |
+| --- | --- | --- |
+| Internal `404` + `MISS` | `ResponseStoreBinding` invocation (`$workers.entrypoint`), usually with outcome `ok`; its `r2_get` child span is classified above | The Response Store had no object. The adapter renders and fills the entry. |
+| Final HTTP status | The outer `fetch` invocation of the same request (`$workers.event.response.status`, Ray ID, trace) | What the visitor received. A binding `404` does not establish the final status. |
+| Regeneration or admission failure | `Workers Response Store SWR regeneration failed` logs, failed `CacheMetadata` RPC spans and `ResponseStoreBinding` invocations with outcome `exception` | Cache refill or lookup failed. These remain actionable and are tracked separately ([#123](https://github.com/1zumIQ/abyss-of-the-dao/issues/123)). |
+
+The exclusion applies only to `r2_get` span events. Invocation views (failed
+`$workers.outcome`, 5xx responses), Workers Issues and regeneration logs never
+filter on these fields. A classified child miss therefore cannot hide a failed
+parent invocation. Storage timeouts and authentication or provider errors carry
+another code or none, so they remain actionable.
+
+The span's error status is set by the platform, not by application code. In workerd,
+[`objectNotFound()`](https://github.com/cloudflare/workerd/blob/f1e6e3435dd697b556b17f41a333cf9f97268362/src/workerd/api/r2-rpc.h#L80-L90)
+is `404` with code `10007`, and `get()` returns `null` for it. However,
+[`addR2ResponseSpanTags`](https://github.com/cloudflare/workerd/blob/f1e6e3435dd697b556b17f41a333cf9f97268362/src/workerd/api/r2-bucket.c%2B%2B#L341-L350)
+records `success()` (status below 400) together with the error code and message.
+Nothing is thrown, so no application `catch`, logging change or Sentry filter can
+rewrite that span. Changing it requires an upstream Cloudflare change. The minimal
+reproduction, derived from that source and the production spans but not run in
+isolation, is a deployed Worker with traces enabled and an R2 binding that runs
+`await env.BUCKET.get('absent')`: the call returns `null`, and its `r2_get` span is
+an error with code `10007`. Do not add a HEAD before GET, retries or suppression of
+all `r2_get` spans to quiet this view. Do not disable tracing for that purpose
+either. See Vinext's
+[tracing guide](https://vinext.dev/docs/guides/tracing#cloudflare-workers-traces)
+and Cloudflare's [R2 span attributes](https://developers.cloudflare.com/workers/observability/traces/spans-and-attributes/#r2).
+
 ### Interpreting missing or zero durations
 
 - Logs and Issues can exist without a persisted trace. Production trace sampling
@@ -392,12 +667,38 @@ Signature values and raw descriptor envelopes are excluded. A mismatch does not
 identify data corruption or a failed download: pointer CAS and database
 finalization are separate operations, and readiness reads the stores independently.
 
+Asset normalization runs each lifecycle stage as a failure phase, so the record
+names the stage that failed. When terminalizing the upload intent also fails, the
+settlement error becomes the HTTP failure, as before. The original failure is then
+kept as a `normalize_upload_superseded` warning with the same request ID. A
+retryable private image GC returns its R2 delete or verification failure in memory
+to the cleanup Queue consumer. The consumer reports it as a warning before the
+service's retry. An uncertain GC completion marks the deletion as confirmed on the
+thrown error. Cleanup Queue records separate an undecodable message
+(`decode_message`) from a failed follow-up send after the service settled its work
+(`queue_handoff`); the retry reruns that work idempotently.
+
 The framework request-error hook adds Sentry's `next_request` context with the
-query-free request path, framework route/render/revalidation context and selected
-RSC/prefetch negotiation headers. A generic React render-aborted error remains
-reportable: its message alone cannot distinguish a canceled navigation from an
-internal response-stream cancellation. Use the matching Cloudflare invocation's
-outcome and related logs to investigate the initiator.
+query-free request path, framework route/render/revalidation context, selected
+RSC/prefetch negotiation headers and the response progress (`responseStage`,
+`responseStatus`, `elapsedMs`).
+
+The Worker observes every HTML and RSC response body with the shared
+`@daoyuan/monitoring/response-lifecycle` observer, which the Wiki also uses. When
+the runtime cancels such a body because the browser abandoned the request (for
+example vinext aborting a superseded segment prefetch), the Worker writes one
+`workshop.request_canceled` warning without Sentry. It carries the query-free
+`path`, the Ray ID as `requestId`, the RSC/prefetch headers, `responseStage:
+canceled`, `responseStatus`, `cancelInitiator: downstream`, the serialized
+`cancelReason` and `cancelAfterMs`. The runtime cancels either without a reason
+(invocation outcome `canceled`) or with its own `Network connection lost.` error
+(outcome `ok`), which it also records as a native exception in Workers Logs and
+Issues. The warning is written even when the render keeps running to complete a
+Response Store fill and the renderer never reports the cancel. The request-error
+hook skips only the renderer's abort raised inside that cancel: the cancel reason
+itself, or React's reasonless abort after a reasonless cancel. The same messages
+raised outside a downstream cancel stay `handle_next_request` failures with a
+Sentry exception.
 
 The `workshop.failure` identity fields are not interchangeable:
 
@@ -406,8 +707,9 @@ The `workshop.failure` identity fields are not interchangeable:
 | `failureId` | Application report identity; also `X-Workshop-Failure-Id` and the Sentry `workshop.failure_id` tag |
 | `requestId` | Cloudflare Ray ID of the HTTP request only |
 | `executionId` | Provider execution: the Workflow instance ID |
-| `workItemId` | Durable application work item: publication/registry request or validation run |
+| `workItemId` | Durable application work item: publication/registry request, validation run or administered notification |
 | `attempt` | 1-based Workflow step attempt or Queue delivery attempt |
+| `outcome` | Known state effect of the reported operation: `not_submitted`, `committed`, `partial` or `unknown`; absent when the owner does not classify it |
 
 Workers Logs adds the invocation (`$workers.requestId`), script version
 (`$workers.scriptVersion.id`) and, for sampled invocations, trace and span IDs.
@@ -433,7 +735,12 @@ Publication step attempts report the original exception inside the attempt that
 observed it (`retry_<phase>` warning, `fail_<phase>` or `classify_<phase>`
 error), because only the classified failure survives the durable step boundary.
 The workflow-level `run_publication_workflow` record for a classified terminal
-outcome is therefore a warning; unclassified runtime failures remain errors. A
+outcome is therefore a warning; unclassified runtime failures remain errors.
+Workflows hands `run()` a serialized copy of a step's final error, so identity
+deduplication cannot recognize it there. Both Workflow entrypoints therefore also
+write the run-level record of a failure with the same name and message as an
+already-reported terminal step failure as a warning; a later, distinct failure
+remains an error. A
 `fail_<phase>` error remains when later failure recording reconciles the run to
 success (for example an ambiguous Registry pointer result): the dependency did
 fail, and the run's successful outcome shows the recovery.
@@ -443,11 +750,18 @@ Workflow recovery records each restart as a `recover_*_restarted` warning.
 
 The Wiki's unexpected server failures are single JSON console records
 (`notification_failure`, `wiki_image_failure`, `oauth_callback_failure`, `auth_request_failure`,
-`applause_api_failure`, `wiki_readiness_failure`) with stage/operation labels,
+`applause_api_failure`, `applause_cron_failure`, `wiki_readiness_failure`) with stage/operation labels,
 runtime facts including the `exception`, and failure phase. Notification records
 add `accountKey` (the InboxActor ID, equal to `$workers.durableObjectId` of that
 inbox's invocations) and `notificationId`; image records add `assetPath` and
-`width`. Expected domain rejections and missing
+`width`. Notification, notification socket and image 5xx responses carry the
+record's `failureId` in `X-DaoYuan-Failure-Id`, the header Auth already uses.
+Applause 503 responses carry none, because repeated identical records are
+limited to one per 30 seconds; the next record states the skipped count in
+`suppressedRecords`. The weekly Cron writes `applause_cron_failure` before its
+scheduled invocation fails, and a NotificationActor Alarm writes
+`alarm_<phase>` with its platform retry count: a warning while retries remain,
+an error on the final attempt. Expected domain rejections and missing
 images write nothing; client cancellation and recovered work are `console.warn`
 so Workers Issues tracks only `console.error` failures.
 
@@ -470,6 +784,17 @@ the consumer's 503 reporter. Concurrent participation failures retain the failin
 notification ID in the consumer cause so both records can be correlated. Recovery
 records remain warnings, and uncaught exceptions also appear in Workers Issues.
 On Vercel no server Sentry client is initialized, so capture is a no-op there.
+
+Wiki owner reports preserve default exception grouping and add app/runtime,
+event, operation and stage. Identical transport messages from rendering,
+notification sockets and Auth therefore retain their separate owners. The
+October 25 dashboard fingerprint rule for the exact `Network connection lost.`
+message predates this code-owned policy. When deploying it, read back and remove
+that redundant rule if it overrides the SDK fingerprint, preserving unrelated
+rules; this is a separate authorized settings change. Historical mixed groups
+remain historical evidence, and a group created by the new fingerprint is not
+by itself a new regression. Attribute each retained event by its owner and
+producer release before resolving it.
 
 See the [workflow coverage matrix](./observability-coverage.md) for per-workflow
 stages, remaining gaps and query examples.

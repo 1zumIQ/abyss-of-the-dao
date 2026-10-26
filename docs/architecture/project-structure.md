@@ -1,19 +1,22 @@
 # Monorepo, Multi-Zone, and Module Boundaries
 
-Status: current stable architecture. This document owns repository and delivery boundaries. Checked-in workspace, package-export, route, Turbo, Wrangler, and deployment configuration owns the exact command and resource inventory. The [monorepo ADR](../decisions/2026-07-16-monorepo-turborepo-multi-zone.md) records the original migration; later accepted decisions amend its historical platform assumptions.
+Status: current delivery architecture and implementation inventory. This document owns repository and delivery boundaries. The accepted ownership principles and remaining target capabilities are defined in [capability package boundaries](./capability-package-boundaries.md). Checked-in workspace, package-export, route, Turbo, Wrangler, and deployment configuration owns the exact command and resource inventory. The [monorepo ADR](../decisions/2026-07-16-monorepo-turborepo-multi-zone.md) records the original migration; later accepted decisions amend its historical platform assumptions.
 
 Workshop shipped on 2026-08-30. Production migrations, Registry/R2 artifacts, public APIs, browser/Tavern durable values, and Workshop/Scripts protocols are shipped compatibility surfaces. Follow [schema evolution](./schema-evolution.md) and the [post-launch compatibility decision](../decisions/2026-08-30-workshop-post-launch-compatibility.md). Earlier pre-launch rebaseline exceptions do not authorize new changes.
 
 ## 1. Architecture principles
 
 - One pnpm lockfile covers `apps/*`, `packages/*`, and `tooling/*`.
-- Apps are independent delivery units. A runtime package requires real consumers in at least two delivery units. Tooling is never deployed.
+- Apps are independent delivery units and may completely own their dedicated pages and features, alongside framework registration, runtime/provider bindings, deployment configuration and delivery tooling. Components, state, queries, styles and tests stay cohesive. Tooling is never deployed.
+- Packages own shared capabilities or boundaries with clear dependency, runtime, verification or maintenance benefits; consumer count is not the sole criterion. Keep implementation and behavior tests together with explicit runtime entries and acyclic dependencies. Page-local App code stays near its route; features used across routes live in `src/features`; cross-feature code follows its actual responsibility. Do not mechanically package pages or directories, impose a uniform layering scheme, or retain replaced implementations and forwarding entries.
 - Cross-workspace imports use explicit `@daoyuan/*` exports. Apps never import another app's source; packages never depend on apps. Broad root barrels and filesystem deep imports are prohibited.
-- Domain, contract, route, and protocol modules remain independent of React, Next.js, app source, and data implementations. Business UI follows its owning capability; generic primitives belong to `packages/ui`.
-- Catalog Data depends on Catalog domain. Catalog never depends on generated artifacts or data adapters.
-- Widget runtime and CDN tooling belong to Scripts. Shared Term/Applause contracts belong to Catalog.
-- Wiki alone issues authentication sessions. Shared Auth primitives verify principals and registered DPoP consumer policies; Workshop alone owns its profiles, RBAC, penalties, Registry, download capabilities, and resource limits.
+- Pure domain, contract, route, and protocol entries remain independent of React, Next.js, app source, and data implementations. A capability package may also contain explicitly separated UI or server entries; their complete import closures must respect the declared runtime. Business UI follows its owning capability; generic primitives belong to `packages/ui`.
+- Data adapters and generators depend on domain definitions, never the reverse. Data depends on Content; Card Data depends on Content, Domain, Rules and Data. Content, Domain and Rules never depend on generated artifacts or data adapters, and Data depends on neither Domain nor Rules.
+- Scripts owns configured Widget entrypoints, artifact assembly, and CDN release tooling. Capability packages own the Tavern runtime, Term Widget, character creator and Applause Widget; Term contracts remain in Content; target ownership is defined in the capability-package specification.
+- Wiki alone exposes Auth issuer endpoints. Auth owns issuance/session/verification implementations; Workshop Governance owns profiles/RBAC/penalties, Registry owns download capability policy, and resource owners enforce their limits. Apps configure the deployed authorities without retaining the business implementations.
 - Configuration and graph validation enforce route, task, environment, runtime, and publication ownership.
+
+The [capability-package decision](../decisions/2026-10-24-capability-packages-and-domain-consolidation.md) replaces the former two-app admission requirement. The [capability-package specification](./capability-package-boundaries.md) owns the accepted target responsibilities and dependency constraints. The inventories below describe existing code. A listed package can still be partial; [directory ownership and completion](./capability-package-boundaries.md#directory-ownership-and-completion) defines the target and the conditions for completing an ownership change. New target workspace names are not claimed to exist here.
 
 ## 2. Behavioral contracts
 
@@ -25,9 +28,13 @@ Internal workspace locations, import paths, module/chunk identities, build hashe
 
 ```text
 apps/        wiki, workshop, scripts, check-ip
-packages/    auth, catalog, catalog-data, cloudflare-waf, config, i18n,
-             monitoring, notifications, rule-engine, schema, search, ui, webmcp
-tooling/     cli, dev, verification; codex contains non-workspace worktree setup scripts (Codex and Claude)
+packages/    applause, assets, auth, blob, card-data, character-creator,
+             cloudflare-waf, config, content, data, database, domain, editor, i18n,
+             ip-badge, modal, monitoring, notifications, previewer, publication, publishing,
+             redis, registry, review, rule-engine, rules, schema, search, sharing,
+             tavern-runtime, terms-widget, ui, validation, webmcp, workflow-dispatch,
+             wiki-observability, workshop-client, workshop-governance, workshop-observability
+tooling/     cli, dev, response-store, verification; codex contains non-workspace worktree setup scripts (Codex and Claude)
 e2e/         non-deployed browser acceptance, android, auth, cross-zone, fixtures
 artifacts/   ignored local build artifacts
 assets/ docs/ patches/ third-party/
@@ -39,17 +46,106 @@ The root package schedules public commands and declares no internal workspace de
 
 ### 4.1 Wiki
 
-`apps/wiki` owns the default zone, global `/api/auth/**` and `/api/v1/**`, Catalog Gallery/detail/Modal/Changelog/Publishing, embed/share/Markdown/sitemap/robots/llms delivery, Discord OAuth and Cookie lifecycle, attestation and applause/sharing Redis composition.
+`apps/wiki` delivers the default zone, global `/api/auth/**` and `/api/v1/**`,
+and Catalog/embed/share/Markdown/sitemap/robots/llms pages and routes. Wiki retains
+exclusive configured Auth issuer/Cookie endpoints; Auth owns their complete
+implementation. Wiki owns its dedicated browsing and preference features.
+Gallery, Lore, Rankings, Preferences and Modal navigation/views live in
+`src/features/{gallery,lore,rankings,preferences,modal}`. Fortune data, contracts
+and route helpers used by its page and API belong to `src/features/fortune`;
+Fortune page UI and Changelog implementation stay near their routes. Standalone
+character-page views, portrait controls and page assembly likewise stay near their route.
+The character-detail projection shared by standalone and share-modal delivery
+lives in `shared/catalog/character-detail-projection`.
+Components, state, queries, styles and tests remain cohesive without a uniform
+client/server/domain hierarchy or forwarding layer. The former `catalog-*` and
+`wiki-ui` packages are removed.
 
-Wiki also owns the authenticated `/api/notifications/**` capability, notification rules/projections and SQLite notification Actors. Wiki/Workshop topbars consume the same API and scoped WebSocket signals; Workshop administration creates/edits through external DO bindings. The browser-safe contracts and notification UI actually used by both apps belong to `packages/notifications`; server voting, ranking and read-stage rules remain with the Wiki owner. See [site notifications and polls](./site-notifications-and-polls.md); this locally implemented capability does not establish deployment status.
+`src/shared` remains the home for actual cross-feature responsibilities. Its
+subdirectories have specific duties; feature-exclusive code belongs with that
+feature even when a shared component calls it or an App layout mounts it.
 
-Catalog client data uses Wiki-local SWR, fetchers, and content-revision URLs as cache keys. The `#wiki/provider/catalog-search` boundary selects the Node generated-data loader on Vercel or build-local private ASSETS on Cloudflare, using the same byte/hash/closure verifier. Agent search is Wiki-owned `/api/v1/catalog/agent/search`, with an independent V2 pagination path. Wiki and Workshop browser tools call the same public API and read canonical character/lore URLs with `Accept: text/markdown`; Workshop gains neither Wiki source nor a second index, server proxy, or renderer.
+| Wiki shared directory | Common responsibility |
+| --- | --- |
+| `catalog` | Content reads, the standalone/share character-detail projection and deployment asset-origin projection; immutable resource HTTP/SWR acquisition; canonical byte/revision responses and common budget/identity validation. Fortune and Modal codecs, data projections and feature diagnostics remain with their features. |
+| `search` | Wiki search HTTP delivery, provider integration and hooks, controls, query/location state and highlighting across browsing features. Search algorithms, formats, integrity, cache and fallback remain in `@daoyuan/search`. |
+| `character` | Character presentation used across Gallery, details, Modal, Rankings and Changelog, including portrait source/image handoff helpers. Page-exclusive portrait controls stay with the standalone character page. |
+| `shell` | Cross-feature loading/result states, main-navigation links, grid measurements, hydration and common control styles. Modal-only actions remain in `features/modal`. |
+| `terms` | Wiki term-aware Markdown with search highlighting and intent-prefetched links across detail, Lore and Modal views. |
+| `routing` | Public Wiki route typing over the framework's internal localized routes. |
+| `assets` | Shared TypeScript declarations for image and font imports used by Wiki features. |
+| `styles` | Wiki document frame, layout, topbar and Tailwind/style assembly. |
+| `testing` | Image and inline-asset fixtures used across Wiki tests. |
 
-The `(route-modal)` group owns the parallel modal slot for Gallery, Rankings, Changelog, and Share; the root layout has no named modal slot. Gallery uses canonical `(.)` intercepted routes; Changelog keeps `/modal/{targetVersion}/**` transport. Shared Modal Frame/Media/EmbedModalBridge and Image primitives remain neutral; Wiki owns content rendering, provider selection, source mapping, image endpoint, cache, and portrait prefetch.
+These directories expose concrete leaves without a shared root barrel or an
+additional application-wide service layer.
+
+Applause's HTTP handlers and the Wiki embed client are in `@daoyuan/applause`
+(`/server/http`, `/embed`); the rankings boards, their presentation and views are in
+`src/features/rankings`. `platform/applause` composes the Applause runtime
+(environment config, request identity, Redis, the ranking cache provider, DPoP and
+session authentication), binds the handlers to Wiki's failure log, trusted origins
+and CDN headers, resolves boards over that runtime and the catalog, and runs the
+weekly cron revalidation. Sharing owns share landing and OG behavior; Publishing owns
+reading/discovery representations and agent knowledge. XML sitemap construction
+remains in the App route as page-specific public route inventory.
+Wiki retains configured route, origin, font, image and cache bindings. Redis owns
+execution mechanisms, capability repositories own keys/retry/decoding policy, and
+Wiki selects credentials/instances. Provider contract suites still run through
+Wiki's current `pnpm test:redis:provider` command until tooling moves coherently.
+
+Wiki request mechanisms (bounded and strict JSON bodies, origin parsing and
+browser-write attestation) are in `@daoyuan/http`; `platform/http/server` keeps
+only Wiki's configured request-origin and trusted-origin policy. Wiki failure
+logging/classification, request failure records, the consented browser failure
+channel, route failure reporting and the Sentry event sanitizer remain in
+`@daoyuan/wiki-observability`. `instrumentation.ts` adapts Next request/context
+facts to the package reporter; the Worker uses Monitoring's response lifecycle
+directly. `platform/observability/browser-reporting` reads configured availability
+and `browser-sentry` binds the lazy Sentry SDK. Workshop likewise keeps environment
+selection and browser-reporting availability in its App; its observability package
+retains failure contracts, sanitization, classification and reporting behavior.
+
+Wiki exposes authenticated `/api/notifications/**` and configured SQLite Actors.
+Notifications owns the server rules, projections, voting, persistence, consumer API,
+socket upgrade, Actor core and management UI (`@daoyuan/notifications/server`,
+`/server/actors`). Wiki binds the Actor namespaces and its failure records in
+`platform/notifications`, and registers the Actors in its Worker entry, where the
+owner Actor subclass supplies the failure recorder.
+Wiki/Workshop topbars and external DO bindings continue to use the same deployed
+API and scoped WebSocket signals. See [site notifications and polls](./site-notifications-and-polls.md).
+A source migration does not establish deployment status.
+
+Wiki owns its client-data providers and SWR transport, resource URLs and HTTP
+responses, image-origin projection, Modal asset projections and generated manifest.
+Content revisions remain cache keys. Content owns game models and version/admission
+constraints; Data owns source/artifact reads and projects game records into search
+fields. Search owns format, matching, ranking, index build/restoration, byte and
+entity-set integrity checks, provider cache and fallback. Search does not import
+Content, Data or App source. Content/Data integration retains registered-version
+and entity/index membership validation on generation and consumption.
+
+The configured `#wiki/provider/catalog-search` binding selects Node data loading
+or Cloudflare private ASSETS. Wiki binds resource acquisition; the shared Search
+implementation verifies and executes it. Publishing maps search hits into knowledge
+responses, stable cursors and public links. The
+`/api/v1/catalog/agent/search` route retains V2 pagination and canonical Markdown
+URLs. Workshop consumes that public API without a second index, proxy or renderer.
+
+The `(route-modal)` group keeps the parallel slot for Gallery, Rankings, Changelog
+and Share; the root layout has no named modal slot. Canonical `(.)` routes and
+Changelog `/modal/{targetVersion}/**` transport remain App route configuration.
+`src/features/modal` owns Wiki modal state, source mapping, content composition,
+portrait prefetch and background/history behavior. `@daoyuan/modal` owns shared
+frame/media/portrait/cover mechanics, focus/scroll/close lifecycle and iframe
+protocol/bridge; its protocol entry remains React-free. Wiki and Workshop keep
+concrete routes, data, authorization and page actions; Terms Widget keeps scanning
+and host mounting. UI remains neutral, and Wiki binds router/cache resources and
+the configured image adapter (`platform/image/client`).
 
 Cloudflare main-site CN restrictions include Workshop paths at the same ingress. See [geo redirect](../compose/spec/wiki-main-site-geo-redirect.md), [modal routing](../decisions/2026-08-06-gallery-canonical-intercepted-modal-routes.md), and [Wiki runtime](./wiki-cloudflare-runtime.md).
 
-`src/app` contains delivery adapters, not repositories, business rules, or reusable page implementations. `DAOYUAN_WIKI_PLATFORM_PROVIDER=vercel|cloudflare` strictly selects one build/runtime family; a missing or invalid selection fails the build. Vercel generates `.next`, Next/image, Vercel analytics and Multi-Zone rewrites. Cloudflare generates vinext `dist`, Cloudflare assets/cache/analytics and the Images binding. Both adapters must not enter one runtime bundle.
+`src/app` contains framework routes and cohesive page-local implementation. Cross-route Wiki features live in `src/features`; platform bindings remain configuration and runtime integration. `DAOYUAN_WIKI_PLATFORM_PROVIDER=vercel|cloudflare` strictly selects one build/runtime family; a missing or invalid selection fails the build. Vercel generates `.next`, Next/image, Vercel analytics and Multi-Zone rewrites. Cloudflare generates vinext `dist`, Cloudflare assets/cache/analytics and the Images binding. Both adapters must not enter one runtime bundle.
 
 Wiki keeps its default Worker entry uncached so access control and routing execute on every request. The generated `ResponseStoreBinding` and public immutable-image `WikiImageBinding` entries enable Workers Cache; the image entry reuses canonical URL validation and transformation. [Wiki runtime](./wiki-cloudflare-runtime.md#61-image-delivery) owns the image-cache contract and verification.
 
@@ -63,9 +159,9 @@ Deployment CLI arguments explicitly select provider and `preview|production`; or
 
 The accepted [Production PostgreSQL migration plan](./workshop-postgres-supabase-migration-spec.md) moves only Production to the PostgreSQL database in managed Alibaba Cloud RDS Supabase, targeting PG17, while retaining Neon Preview and local development. Phase A tooling and Flagship admission refinements are implemented locally. The operator has prepared a candidate database and Hyperdrive; phase B still requires target acceptance and an independent Production Flagship configuration. Existing Neon runtime wiring remains current until verified cutover. The plan preserves business migration history and existing Auth, R2, Redis, and Workflow contracts.
 
-`DAOYUAN_WORKSHOP_PUBLIC_BLOB_ORIGIN` is an explicit environment-specific canonical HTTPS origin without path/query/fragment/trailing slash. Runtime cannot infer it from a token, Store ID, or object URL. Browser-safe `@/platform/blob/url-policy` uniquely owns pure URL/pathname identity; domain and provider readback reuse it without granting storage I/O to domain code.
+`DAOYUAN_WORKSHOP_PUBLIC_BLOB_ORIGIN` is an explicit environment-specific canonical HTTPS origin without path/query/fragment/trailing slash. Runtime cannot infer it from a token, Store ID, or object URL. Pure URL/pathname identity is package-owned; current App adapters must reuse that owner without granting storage I/O to Domain. Configured Blob origins and credentials remain App inputs.
 
-Exact entry embeds at `/workshop/embed/packages/[packageId]/releases/[version]/entries/[entryId]` use the separate `(embed)` group and read-only `modal-entry` composition. They pin and verify Index, exact ReleaseDocument, and a single entity before encoding ModalAsset v4. Their complete static closure excludes writes/CAS, Publication, Draft, executable Validation, Worker/WASM, Tavern apply, and database mutation. Shared path builders live in `@daoyuan/catalog/embed/protocol/workshop-entry-index`.
+Exact entry embeds at `/workshop/embed/packages/[packageId]/releases/[version]/entries/[entryId]` use the separate `(embed)` group and read-only `modal-entry` composition. They pin and verify Index, exact ReleaseDocument, and a single entity before encoding ModalAsset v4. Their complete static closure excludes writes/CAS, Publication, Draft, executable Validation, Worker/WASM, Tavern apply, and database mutation. Shared path builders live in `@daoyuan/domain/entry-index`.
 
 Wiki owns OAuth and Cookie issuance; Workshop verifies principals locally. Primary `__Host-` Cookies never become cross-subdomain Cookies for debugging. Production direct-origin mutation fails closed. The explicit Development/Preview exception accepts same-origin mutation and manually injected environment-valid Cookies; read-only `/workshop/api/auth/session` exists only there and grants no page/data/mutation access. Its introspection alone bypasses the access flag; zone, identity, penalties, RBAC, and capability checks remain.
 
@@ -75,17 +171,156 @@ Consumer configuration preview is browser-owned and anonymous. Cards, LocalSnaps
 
 Private `.dymod` delivery belongs to Registry: current authority, capability Envelope, subject limiter, counts, private-object facts, and signer. The canonical first hop returns a short-lived capability with 200; the browser independently reads Blob without Cookie/Auth/DPoP headers. Exact method rules, `50/10s` edge cost limits, environment-isolated emergency controls, dry-run/sync/readback tooling belong to Workshop.
 
-Rust/PubGrub source belongs to `apps/workshop/solver`; reproducible browser artifacts belong to `generated/resolver`. Normal app builds consume committed artifacts without installing Rust. TypeScript/Zod/semver adapters, Worker/session, and UI remain Workshop-local until a second delivery unit actually consumes them.
+Capability extraction status:
+
+- Previewer is complete. `@daoyuan/previewer` contains the preview models, view
+  model, Worker runtime/protocols, graph/inspector/diff UI and Rust/WASM at
+  `packages/previewer/solver` and `packages/previewer/generated/resolver`, and the
+  Workshop preview session, panel, Tavern client and Worker entry seam
+  (`/workshop/*`) with their behavior suites. Workshop keeps the
+  `WorkshopPreviewProvider` composition of browser auth, pinned Registry bytes,
+  exact-resource reads and Registry failure presentation, the Registry action-slot
+  bridge and the configured Worker snapshot acceptor. Previewer does not depend
+  on Registry implementations or React contexts. Workshop also keeps the browser
+  observability reporting suites and the character-creator install integration test
+  that composes Scripts' CLI. Domain owns TS solving semantics and shared semantic
+  vectors exercised by both the TS solver and Previewer's real adapter/WASM path.
+- Database is complete for the Workshop PostgreSQL lineage. `@daoyuan/database`
+  owns the schema and constraints (`/workshop/schema`), the immutable migration
+  history in `packages/database/migrations/workshop`, the contract and configuration
+  error, the operation-scoped executor, transaction and PostgreSQL error mechanisms
+  (`/workshop/contract`, `/workshop/server`), drizzle-kit generation and
+  `db:check`, the migration contract, safe runner, local PGlite/PG17 lineage
+  verification and the PGlite test harness. It also owns the shared cleanup
+  outbox (`/workshop/cleanup-outbox`): topic messages, in-transaction scheduling,
+  send-before-delete handoff (`/publisher`) and bounded reconciliation
+  (`/reconciliation`). The request-side publisher does not import reconciliation.
+  Workshop binds the database, Queue, request lifecycle and failure reporting in
+  `platform/cleanup`. Workshop keeps the selected
+  connection binding (`platform/database` over the Hyperdrive or Node session
+  factory) and the credentialed operator commands in `tooling/database`
+  (`db:migrate:*`, `db:preflight:*`, `db:verify-remote:*`, `db:rebaseline:*`).
+- `.dymod` artifact operations are complete outside the App: Domain's server
+  `/dymod/compiler`, `/dymod/archive` and `/dymod/signing` entries own compilation,
+  signed-output closure, the deterministic container and Ed25519 signing over
+  supplied keys; Rules' `/dymod-archive` owns closure, the hostile-input verified
+  read and the verified build, with their behavior tests. Workshop keeps only the
+  configured key binding in `platform/dymod-keys` (trust domain, public key registry,
+  signing keyring and key independence); the append-only published-key preflight
+  moves with Registry.
+- Workshop Client is complete. `@daoyuan/workshop-client` owns the scoped SWR
+  data plane (`/data`), the browser JSON response contract (`/server/browser-json`),
+  browser session history and timers, the typed public-page route builder
+  (`/navigation`), Workshop auth/embed coordination, the shell frame, header, mobile
+  shell, account/error/confirmation views and Tavern controls (`/shell/*`). The shell
+  renders an injected navigation model and search, notification and menu slots; the
+  App's `(site)/_components` composition derives the navigation from Workshop's
+  routes and binds Registry's directory search and the Notifications center. Feature
+  query keys and invalidations live with their features.
+- Governance is complete. `@daoyuan/workshop-governance` owns identity and
+  profiles, RBAC and request identity (`/identity/*`), the production access policy
+  and gate views (`/access/*`), package and release moderation (`/moderation/*`)
+  and administration views, routes, card-manifest and cleanup administration
+  (`/administration/*`). Moderation writes through its own Registry availability
+  port and cleanup administration receives the Assets private-image transition and
+  Publication failure decoder, so Governance stays below the capabilities it
+  manages. Cleanup's scheduled lane orchestration and overdue-resource evidence
+  also belong to Governance; Workshop supplies Outbox reconciliation and the
+  Registry wakeup. Workshop composes those operations (`api/admin/**/_lib`), binds the
+  access flag provider and keeps the proxy route classification in
+  `platform/access`. Integration suites that exercise Registry, Assets or Publication together
+  remain in the App to verify their configured composition.
+- Assets is complete. `@daoyuan/assets/server/*` owns upload, attachment,
+  normalization, preview and maintenance operations with their repositories and
+  the private-image GC transition, and runs the image-normalizer resource check
+  (`verify:image-normalizer-resources`). `@daoyuan/blob` owns Workshop's object
+  storage layout and server-owned pathnames, Blob ports, bounded and ETag-checked
+  reads, provider errors, the R2 presigner and R2 configuration validation.
+  Workshop keeps the R2 binding adapters, which use the Workers runtime types,
+  with its Cloudflare providers. Shared image input, signature, dimension and
+  compute-budget admission lives in Assets; Cloudflare Images and Sharp retain
+  separate execution adapters. Assets owns its maintenance repository suite over
+  Database fixtures. Tests of Authoring/Assets transactions and lock ordering
+  remain in the App without adding a reverse Assets-to-Editor dependency.
+- Validation is complete. `@daoyuan/validation` owns the run contracts and author
+  transport (`/domain`), snapshot admission, execution, recovery, run reads and
+  submission projection with their repositories (`/server/*`), trusted package
+  catalog acquisition (`/resolution/server`), the Workflow step operations
+  (`/workflow/*`) and its half of Workflow dispatch persistence. It reads Draft
+  content through an injected reader and names its catalog cache slot through the
+  database provider. `@daoyuan/workflow-dispatch` owns the shared start lease
+  mechanism: the dispatch failure contract, provider port and the claim, start
+  budget, acknowledgement and failure service, with Validation and Publication
+  implementing their persistence halves. Workshop binds them in `platform/validation`
+  and `platform/workflow-dispatch`. Integration suites that exercise Authoring or
+  Review together with Validation remain in the App.
+- Publication is complete. `@daoyuan/publication` owns the release lifecycle
+  models (`/domain/*`), the publication and cleanup repositories, fenced asset and
+  artifact execution, administration reads, manual retry, expired-run recovery,
+  the committed Workflow starter and Registry publication business port
+  (`/server/*`), and the Workflow step operations (`/workflow/*`), including the seal-before-commit
+  decision and waiting loop. Cloudflare binds seal and commit as separate durable
+  steps. Its step service
+  receives the image verifier, its reads and recovery receive the database
+  executor, and its Workflow operations receive their step services. Workshop's
+  `platform/publication` binds those to the database, Blob, Images, dymod keys and
+  Registry publication runtime, and reads the public Blob origin and the signing-key
+  isolation from the environment. Integration suites that exercise Authoring, Registry
+  or Review together with Publication remain in `platform/publication`.
+- Registry is complete. `@daoyuan/registry` owns its wire-adjacent contracts and
+  browsing/release presentation, including package-tag and opening-field labels
+  (`/domain/*`), the verified consumer client and session (`/client/*`), the
+  materialized reads, private-download policy, download rankings, history adoption,
+  snapshot publication, signing coordination, metadata reconciliation and the
+  governance producer (`/server/*`), and the directory, package, publisher and
+  release views (`/ui/*`, `/messages`, `/action-slots`). Its materialized runtime
+  receives the resolved trust root, content origin, fetch and current-pointer
+  store; its key-id reader receives the database executor. Workshop resolves the
+  configured origin and keys and holds the runtime singletons and request caches in
+  `platform/registry`, which also binds the metadata Queue, CDN purge, publication
+  runtime, preview access and the entry-preview, opening-directory and public-cache
+  HTTP adapters. Package views render images through the
+  `@daoyuan/ui/image/client` adapter context that the Workshop root layout binds.
+  Registry also owns its readiness verification (`/server/readiness`,
+  `/server/readiness/downloads`); `platform/monitoring` binds the configured
+  database, Blob, Redis, signer and trust inputs behind `api/readyz/*`.
+- Review is complete. `@daoyuan/review` owns the review contracts and feedback
+  (`/domain/*`), the review diff and content-diff baseline reads
+  (`/content-diff/*`), the queue and submission reads, asset previews, the atomic
+  decision and publication admission and reviewer publication reads
+  (`/server/*`), and the queue, submission, decision and publication views with
+  their route builders (`/ui/*`). The decision step receives the validation
+  catalog, the publication plan selection and the committed Workflow starter;
+  publication reads receive Publication's administration reads. Workshop composes
+  them in `platform/review` over its database cache namespace and Publication
+  bindings.
+- Editor is complete. `@daoyuan/editor` owns, besides the draft change model and
+  reusable editor components, the authoring read models and contracts
+  (`/authoring/domain`), the authoring queries, commands, Submission admission
+  and repositories (`/authoring/server/*`), the Draft storage and slice
+  repositories (`/drafts/*`) and the dashboard, create and editor workbench views
+  (`/authoring/ui/*`). Editor queries receive the validation catalog that
+  Workshop binds once in `platform/validation/catalog`; workbench images render
+  through the UI image adapter context.
+- Notification management is complete in `@daoyuan/notifications/administration/*`;
+  Workshop binds its route adapter and supplies the page host (administration
+  frame, sign-in, failure presentation, session and reporting).
+- Workshop has no `modules/*` directory: every business capability lives in its
+  package, and `src/platform` holds only configured bindings.
+
+Normal builds consume committed WASM and generated resolver-profile metadata without installing Rust. The Rust kernel is the profile authority; bindgen emits the pure metadata entry used by TypeScript schemas, and WASM parity tests cover the shared limits. Package migration
+preserves SQL fencing, atomic admission, public Registry authority, database lineage,
+server/browser separation and all [shipped contracts](./schema-evolution.md).
 
 ### 4.3 Scripts
 
-`apps/scripts` owns `/scripts/**`, `/scripts/api/**`, `/scripts-static/**`, `assetPrefix=/scripts-static`, Widget runtime, custom elements, Tavern host/controller and character creator, public `DaoyuanWorkshopAPI` (`open`, `getEntry`, `getImages`), constrained external Auth host navigation, build entrypoints, esbuild, fixtures/performance/browser tests, and R2/CDN release/promotion/purge.
+`apps/scripts` owns `/scripts/**`, `/scripts/api/**`, `/scripts-static/**`, `assetPrefix=/scripts-static`, configured build entrypoints (`src/entrypoints`, which bind build-time origins, release and build identity), esbuild/Vite assembly, fixtures/performance/browser tests, and R2/CDN release/promotion/purge. `@daoyuan/tavern-runtime` owns the Tavern host/controller, bootstrap and the public `DaoyuanWorkshopAPI` (`open`, `getEntry`, `getImages`); `@daoyuan/terms-widget` owns the Term Widget; `@daoyuan/character-creator` owns the Vue character creator; `@daoyuan/applause/widget` owns the Applause Widget elements, gestures and embed lifecycle. Each package owns its own message catalog. Host locale detection belongs to `@daoyuan/i18n/browser`, neutral host-embedding mechanisms to `@daoyuan/ui/embed/*`, the host-theme observer to `@daoyuan/modal/embed/protocol/host-theme`, and the constrained external Auth host bridge to `@daoyuan/auth/external-auth-host`.
 
 `DAOYUAN_SCRIPTS_ZONE_ENABLED` must equal `true`; disabled business/static/function paths return 404. Enabled fixture assets are anonymous, read-only, no-store, and noindex. Builds/deployments never publish CDN assets.
 
 Immutable `/scripts/{channel}/releases/{releaseId}/**` uses one-year immutable cache. Mutable `/latest/**` requires browser revalidation and allows at most one day at the edge. Repository-managed Cache Rules make all file types, including JSON, eligible and respect origin TTL. Publish must purge channel latest after writes, then verify public query-free bytes, Content-Type, and Cache-Control; failure means release failure.
 
-Preview diagnostics are a loader variant using the same runtime. Both readable/minified Preview loaders contain its marker; prod loaders exclude diagnostics. Build and pre-write publish checks enforce this. Diagnostics remain local to the host document and never upload chat bodies.
+Preview diagnostics are a loader variant using the same runtime. Terms Widget owns the Preview loader run through `@daoyuan/terms-widget/loader/preview-diagnostics`, including display-window selection, diagnostics mounting, concurrent-run coalescing, retry and failure settlement. The Scripts entrypoint only binds its window and runtime/index delivery URLs. Both readable/minified Preview loaders contain its marker; prod loaders exclude diagnostics. Build and pre-write publish checks enforce this. Diagnostics remain local to the host document and never upload chat bodies.
 
 The [compatibility matrix](./compatibility.md) records browser requirements, host restrictions and verification limits. Shared embed capability primitives report engine facts; each script owns requirements and failure behavior. Diagnostics cannot become authorization or compatibility evidence.
 
@@ -95,17 +330,17 @@ Fixture deployments materialize prod and preview assets, but only the channel ma
 
 ### 4.4 Check IP
 
-`apps/check-ip` is independent and outside Multi-Zone rewrites. `https://check-ip.mayuworld.com/` renders a request-specific Shields SVG for observed exit IP/country. `ipaddr.js` validates IPs and `badge-maker` generates SVG. Platform adapters trust Vercel geolocation headers or marked Cloudflare requests (`CF-Connecting-IP`, `CF-Connecting-IPv6`, `CF-IPCountry`). This self-diagnostic result is never an authorization/rate-limit/audit fact; no Cookie, persistence, external IP database, or app-source imports are involved. Success/failure are displayable SVG with no-store, noindex, cross-origin image embedding, and nosniff.
+`apps/check-ip` is independent and outside Multi-Zone rewrites. `@daoyuan/ip-badge/server` owns the complete badge capability: request interpretation, address normalization, SVG construction, failure diagnostics and their behavior tests. The App keeps only the root route that delivers it, the Worker entry and deployment configuration, with a route delivery test. `https://check-ip.mayuworld.com/` renders a request-specific Shields SVG for observed exit IP/country. `ipaddr.js` validates IPs and `badge-maker` generates SVG. Platform adapters trust Vercel geolocation headers or marked Cloudflare requests (`CF-Connecting-IP`, `CF-Connecting-IPv6`, `CF-IPCountry`). This self-diagnostic result is never an authorization/rate-limit/audit fact; no Cookie, persistence, external IP database, or app-source imports are involved. Success/failure are displayable SVG with no-store, noindex, cross-origin image embedding, and nosniff.
 
 Production is Cloudflare Worker `daoyuan-check-ip`; the historical Vercel project holds no production domain. There is no Preview Worker. Root `deploy:check-ip:check` is dry-run; write deployment needs explicit authorization.
 
 ### 4.5 App Router and route shells
 
-Server pages/layouts own params, metadata, reads, and route policy. Exact interactive leaves declare `"use client"`; serializable DTOs and `children`/slots cross that boundary. Reads move into a layout only when every child needs them with navigation-persistent semantics.
+Server pages/layouts parse params, invoke their App-owned or package-owned feature operations, and translate outcomes into framework responses or not-found handling. Dedicated page queries and views may remain together in the App; shared-capability policy stays with its package owner. Exact interactive leaves declare `"use client"`; serializable DTOs and `children`/slots cross that boundary. Mount a package read/provider in a persistent layout only when every child needs that lifetime.
 
-App-owned layout composition injects pathname/navigation/link/business state into neutral shared shell primitives. Global Auth/preferences/history providers are allowed with leaf imports and Server-rendered children; page-specific editors, graphs, Worker/WASM, Markdown runtime, or other heavy capabilities must not enter unrelated root closures.
+App layout assembly binds pathname/navigation/links and mounts feature views and state providers from their owners. Wiki preferences and navigation history live with its App features; Auth retains its shared implementation. Layout placement determines the mounted lifetime without transferring state ownership. Workshop Client supplies feature-independent infrastructure/controls and receives feature children/actions rather than importing feature implementations; page-specific editors, graphs, Worker/WASM, Markdown runtime, or other heavy capabilities must not enter unrelated root closures.
 
-Routes import concrete behavior owners directly. A leaf is an import boundary, not a required service/runtime/factory layer. Complete non-type static import closure determines compliance. Ordinary reads exclude unrelated execution/build, Registry mutation, native normalization, maintenance, Tavern control, editor, and Worker/WASM. Share primitives, not duplicate behavior implementations or narrow-named broad barrels. Register exact public entries only across strict module boundaries, then run full graph validation. Each cross-area import needs an explicit edge or entry-family membership; app areas use public `@daoyuan/ui` and `@daoyuan/i18n` entries through two families resolved from predicates ([ADR](../decisions/2026-10-21-app-foundation-entry-families.md)), and every other relation, including package imports of those packages, stays explicit.
+Routes import concrete behavior owners directly. A leaf is an import boundary, not a required service/runtime/factory layer. Complete non-type static import closure determines compliance. Ordinary reads exclude unrelated execution/build, Registry mutation, native normalization, maintenance, Tavern control, editor, and Worker/WASM. Share primitives, not duplicate behavior implementations or narrow-named broad barrels. Register exact public entries at genuine strict or runtime boundaries in the owning workspace's `module-boundaries.ts`, then run full graph validation. Same-App features, shared modules and their tests may import concrete local leaves without public-entry barrels or per-feature edge registrations. This allowance does not cross an App boundary: package-to-App and cross-App imports, including type-only imports, remain forbidden. Package exports and strict runtime entries retain their entry policy; local feature cycles and complete client closures remain checked for server-only dependencies. See [workspace-owned boundary registries](../decisions/2026-10-25-workspace-owned-boundary-registries.md).
 
 Performance decisions distinguish warm transfer, cold/new deployment transfer, and refresh execution/hydration. Do not refactor shared root infrastructure merely to reduce cached navigation downloads. Establish graph and fresh-production-build gates for proven coupling. Vercel `.next` manifest checks reject artifacts older than source unless the caller has just built them.
 
@@ -128,23 +363,45 @@ CF Wiki's local loopback exception can compose explicitly enabled Workshop rewri
 
 ## 6. Shared packages
 
+Packages may serve a single app under the capability rule above. This table records implemented ownership; target boundaries are defined in the [capability-package specification](./capability-package-boundaries.md).
+
 | Package | Owned capability | Explicit entry examples |
 | --- | --- | --- |
-| schema | Unicode text boundaries, RFC 8785 canonical JSON, versioned Envelope primitives | `/text`, `/canonical-json`, `/versioned-envelope` |
-| config | shared TypeScript/ESLint/PostCSS and test primitives | `/eslint/next`, `/postcss`, `/tsconfig/*`, `/testing/*` |
-| ui | Radix/shadcn, cn, semantic tokens, neutral topbar/shell/account settings/legal consent/Markdown/Image/Modal/window virtualizer and full-site preloader primitives | per-component paths, `/cn`, `/tokens.css`, `/window-virtualizer`, `/stable-random`, `/app-entrance` |
+| schema | Unicode text boundaries, RFC 8785 canonical JSON, versioned Envelope primitives and the public Discord avatar URL contract shared by Auth and Registry snapshots | `/text`, `/canonical-json`, `/versioned-envelope`, `/discord-avatar` |
+| config | shared TypeScript/PostCSS and test primitives | `/postcss`, `/tsconfig/*`, `/testing/*` |
+| ui | Radix/shadcn, cn, semantic tokens, neutral topbar/shell/account settings/legal consent/Markdown/Image/Dialog/Drawer/window virtualizer and full-site preloader primitives; neutral section headings, notices, help hints, loading indicators and refresh actions; the neutral text, Markdown and CSS code editors and Markdown view tabs; business-free host-embedding mechanisms (capability detection, random IDs, parent-window lookup, window-module injection, iframe permissions, embed frame copy/diagnostics) | per-component paths, `/cn`, `/tokens.css`, `/window-virtualizer`, `/stable-random`, `/app-entrance`, `/section-head`, `/notice`, `/help-hint`, `/text-code-editor`, `/text-code-editor/*`, `/markdown-view-tabs`, `/embed/*` |
+| modal | shared detail frame, entry layout, media, portrait controls, mobile cover, focus/scroll/close lifecycle, styles and behavior tests, plus common iframe protocols and lifecycle bridges; no concrete App routes or authorization | `/frame`, `/frame/backdrop-dismiss`, `/entry`, `/media`, `/portrait-controls`, `/vertical-cover`, `/embed/protocol/*`, `/embed/ui/*`, `/styles.css`; protocol imports do not acquire React |
 | i18n | supported `en`/`zh` locales, request negotiation, internal locale paths, translation/interpolation, durable browser preference and React context | `/core`, `/middleware`, `/routing`, `/browser`, `/react` |
-| search | provider-neutral contracts, ranking, query/pinyin, substring/Orama adapters | `/provider`, `/ranking`, `/query`, `/query/pinyin`, `/orama`, `/substring` |
-| catalog | versioning and character/lore/fortune/terms/applause domain, shared image/modal/embed/search/agent-knowledge protocols | exact capability subpaths |
-| catalog-data | original inputs, deterministic generators, committed artifacts, image/opening/version/card-manifest projections and read adapters | `/server`, `/artifacts`, `/paths`, `/image-normalizer`, `/opening/*`, `/workshop-card-manifests/*`, `/workshop-character-pools` |
-| auth | browser-safe contracts/coordinator and server session/principal/DPoP verifier primitives | `/contracts`, `/browser`, `/session/config`, `/session/server`, `/server/principal`, `/server/dpop-consumer` |
-| monitoring | neutral server health/readiness responses and Bearer semantics; browser-safe Sentry destination policy; shared operation tracing and failure-phase diagnostics, with platform providers inside the package | `/server`, `/sentry`, `/tracing`, `/failure-phase` |
-| notifications | cross-app notification/poll commands, public views, errors/signals and shared notification UI; Wiki owns server storage/RPC and voting rules | `/contracts`, `/ui/notification-center`, `/notification-center.css` |
+| search | query/pinyin, matching/ranking, substring/Orama runtime, search document/manifest formats, index build/restoration, resource integrity, provider cache and fallback; no Content/Data/App dependency | `/provider`, `/ranking`, `/query`, `/query/pinyin`, `/orama`, `/substring`, `/contracts`, `/resource`, `/artifacts-provider`, `/build` (Node-only) |
+| content | game-version authority and card identity, character/lore/fortune/terms models and permanent character identities, image and Wiki Modal asset contracts, content-specific version and entity/index admission semantics | exact capability subpaths, `/character/registry` |
+| applause | Applause contracts and periods/rankings, runtime protocol and codecs, client store, feature UI and rank badge, the Wiki embed client, ranking snapshots and cache, Redis repository, Lua scripts and their generator, the HTTP handlers over a deployment's runtime services, failure log, trusted origins and CDN headers, and the Applause Widget | `/domain/*`, `/protocol`, `/application`, `/client/*`, `/ui`, `/rank-badge`, `/embed`, `/server/*`, `/server/http`, `/widget` |
+| sharing | share contracts and historical codecs, normalization, link creation with collision retry, Redis storage and retention, short and direct subject/expired-share resolution over a supplied store, content reads and site titles; Wiki composes background/return navigation, feature UI and the share OG renderer | `/domain`, `/client`, `/ui`, `/server`, `/server/landing`, `/og` |
+| publishing | character/lore Markdown, Markdown sitemap and `llms.txt` representations, Markdown representation paths and Accept negotiation; Wiki owns concrete route matching/rewrites; agent-knowledge response contracts/history, HTTP client validation, continuation cursors and V2 search over supplied catalog/search resources; HTTP adapter behind an injected availability check and separate WebMCP UI | `/markdown`, `/paths`, `/negotiation`, `/agent-knowledge/contracts`, `/agent-knowledge/client` (React-free), `/agent-knowledge/server`, `/agent-knowledge/ui` |
+| redis | Redis REST configuration validation, Upstash client/store construction, command contracts, Lua rendering, operation deadlines, readiness probes and the provider contract harness | `/config`, `/lua`, `/server`, `/testing` |
+| domain | `.dymod` models, the signed manifest wire, codec, public key registry and archive build and compiler profiles; server `.dymod` content compilation and signed-output closure, the deterministic ZIP container and raw profile, and Ed25519 manifest signing/verification over supplied keys; Registry wire contracts (snapshot descriptor/index, release documents, artifact-download capability, opening-directory identity and their decoding/verification), the opening-directory projection, Tavern host, entry-index, opening-preset and CardManifest models and protocols; Mod Content Draft/Entry/Manifest models, frozen submission content and validation snapshots, dependency solving, asset contracts, content diff, resource-reference parsing (server), Workshop Modal contract, canonical Blob object URL policy and crypto primitives | `/dymod/*` (pure raw profile: `/dymod/archive-profile`; server: `/dymod/compiler`, `/dymod/archive`, `/dymod/signing`), `/tavern/*`, `/registry/authority`, `/registry/snapshot`, `/registry/snapshot-limits`, `/registry/release-document`, `/registry/artifact-download`, `/registry/opening-directory`, `/entry-index`, `/opening/*`, `/card-manifest`, `/mod-content/*`, `/submission/*`, `/resolution/*`, `/assets/*`, `/content-diff`, `/resource-references/*`, `/modal-asset`, `/crypto` |
+| rules | checked Tavern projection and installability, Tavern apply policies, Registry/artifact transport verification, card-manifest catalog integrity, opening apply/mode policies; authoring entry rules, `.dymod` manifest semantics, validation findings/locators and the active submission ruleset (server); server `.dymod` archive closure, hostile-input verified read and the verified build that checks closure before signing and reads its output back, with shared archive test fixtures | `/tavern-projection`, `/tavern-apply`, `/transport/verifier`, `/dymod-archive`, `/testing/dymod-archive-fixtures`, `/card-manifest-integrity`, `/opening`, `/entry`, `/manifest-semantics`, `/findings/*`, `/submission/*` |
+| data | original inputs including base-card source exports, deterministic content generators, committed artifacts, search-field projections and artifact generation through Search, and read adapters | `/server`, `/server/catalog`, `/search`, `/testing/search-assets`, `/artifacts`, `/paths`, `/image-normalizer`, `/source-json`, `/version-definitions` |
+| card-data | CardManifest data, character pools and opening data derived from Data's base-card exports, with their generators and loaders | `/manifests`, `/character-pools`, `/opening`, `/opening/build` |
+| editor | content editor draft change model: entry, section and asset changes, section size limits, Tavern JSON import, blank and quick-character drafts, basic package metadata and the shared authoring command and error contracts; localized local entry checks and reusable editor components (the accessible sortable list and keyword chips) with their messages; authoring read models and contracts, server authoring queries, commands and repositories, the Draft storage and slice repositories, and the dashboard, create and editor workbench views | `/domain/*`, `/ui/local-validation`, `/ui/messages`, `/ui/components/*`, `/authoring/domain`, `/authoring/domain/*`, `/authoring/server/*`, `/authoring/ui/*`, `/drafts`, `/drafts/*` |
+| publication | release publication lifecycle models and policies: publication input, attempts and leases, build plans and builds, execution, object ledger, cleanup runs, releases, failures, visible state and the browser transport; server publication and cleanup repositories, fenced asset and artifact execution, administration reads, manual retry, expired-run recovery, the committed Workflow starter, the Registry publication business port and the Workflow step operations, with artifact test fixtures | `/domain`, `/domain/*`, `/server`, `/server/*`, `/workflow/operations`, `/workflow/orchestration`, `/workflow/terminal-error`, `/testing/artifact-fixtures` |
+| registry | Registry contracts, presentation and package-tag/opening-field labels; the verified consumer client, session and trust root; server materialized reads, private-download policy, download rankings, history adoption, snapshot publication, signing coordination, metadata reconciliation and the governance producer; directory, package, publisher and release views with their messages and action slots, and modal asset test fixtures | `/domain`, `/domain/*`, `/client`, `/client/*`, `/server`, `/server/*`, `/messages`, `/action-slots`, `/ui/*`, `/ui/client/*`, `/testing/modal-asset-fixture` |
+| review | review contracts and feedback, the review diff and content-diff baseline reads; server queue and submission reads, asset previews, the atomic decision and publication admission and reviewer publication reads; queue, submission, decision and publication views with their route builders | `/domain`, `/domain/*`, `/content-diff`, `/content-diff/*`, `/server/*`, `/ui/*`, `/ui/client/*`, `/ui/data/*`, `/ui/routes` |
+| previewer | local configuration preview: snapshot, proposal and closure models, view model, Worker runtime and protocols, graph/inspector/diff UI and the Rust/WASM resolver with its committed artifacts; the Workshop preview session, panel, Tavern client and Worker entry seam, with the preview context test fixture | `/domain/*`, `/view-model/*`, `/worker/*`, `/ui/*`, `/resolver-profile` (pure metadata), `/resolver-wasm`, `/resolver-wasm-url`, `/workshop/client/*`, `/workshop/panel/*`, `/workshop/session/*`, `/workshop/worker/*`, `/testing/workshop-preview-context` |
+| tavern-runtime | Tavern host/controller, installation, persistence, recovery, bootstrap coordination, entry-index state and the public Host API | `/entrypoint`, `/runtime`, `/shared/persistence-http`, `/sentry` |
+| terms-widget | Term Widget installation, scanning, streaming highlights, popover/embed lifecycle and installed Workshop-entry overlays | `/widget`, `/loader`, `/loader/*`, `/scan-rules` |
+| character-creator | Vue character creator: preset selection, Draft state/persistence, random draws and selection, undo history, localized opening messages, startup preflight/failure presentation and creation-specific Host orchestration | `/app`, `/startup` |
+| auth | browser-safe contracts/coordinator, the external-auth host bridge, the shared pseudonymous consumer-subject key, and server session/principal/DPoP verifier primitives; the Wiki issuer and consumer: runtime config schemas, session Cookies and tokens, Discord OAuth and callback pages, DPoP consumer attempts, grants and tokens, embed session grants, external embed attempts, their Redis repositories over a supplied store opener, and the Auth client and dialogs | `/contracts`, `/browser`, `/external-auth-host`, `/consumer-subject/config`, `/session/config`, `/session/server`, `/server/principal`, `/server/dpop-consumer`, `/wiki/*` |
+| monitoring | neutral server health/readiness responses and Bearer semantics; browser-safe Sentry destination policy and request-lifetime facts; shared operation tracing and failure-phase diagnostics, with platform providers inside the package; health/readiness factories receive a required App-owned environment reader | `/server`, `/sentry`, `/tracing`, `/failure-phase` |
+| notifications | cross-app commands/views/signals and the notification center; server rules, projections, voting, persistence, consumer API, socket upgrade and SQLite Actor core; the management HTTP adapter, page, form and client behind an injected host | `/contracts`, `/ui/notification-center`, `/notification-center.css`, `/server`, `/server/actors`, `/administration/server`, `/administration/ui` |
+| http | delivery-neutral bounded and strict-JSON request bodies, origin parsing and browser-write attestation over supplied origins | `/request-body`, `/origins`, `/browser-write` |
+| wiki-observability | Wiki failure logging/classification, neutral request-failure records, consented browser failure channel, route failure reporting and Sentry event sanitization; App adapters own environment and framework registration | `/server`, `/client`, `/client/route-failure`, `/sentry-event` |
 | webmcp | progressive browser tool registration/cleanup and owning Zod input decoding | `/registration` |
 | rule-engine | code-owned ordered rulesets, scoped bindings, sync/async execution, severity counts | `/engine` |
 | cloudflare-waf | shared fingerprint/rule planning/client/phase synchronization | exact planning/client/sync paths |
+| ip-badge | Check IP request interpretation, address normalization, badge SVG construction and failure diagnostics | `/server` |
+| workshop-observability | Workshop failure contract and subsystems, sanitization and fingerprints, failure IDs and copyable details, the consented browser failure channel and route-error reporting, HTTP failure correlation, server failure classification, LogTape reporting and the request reporter; Workshop keeps the Sentry SDK bootstrap and loader | `/failure`, `/support`, `/browser-reporter`, `/route-failure-reporting`, `/server`, `/server/reporter`, `/server/failure-phase` |
 
-`packages/*/package.json` and boundary policy own the complete current export lists. No root barrel substitutes for those explicit entries.
+This table records implemented exports, not a completion checklist. `packages/*/package.json` and boundary policy own the complete current export lists. No root barrel substitutes for those explicit entries.
 
 I18N resolves the request language at each app's Proxy: a validated explicit `daoyuan.locale` Cookie takes precedence over supported `Accept-Language` preferences, with English fallback. Public URLs remain unchanged. Wiki rewrites `/v54` to `/en/v54` or `/zh/v54`; Workshop keeps its zone prefix and rewrites `/workshop` to `/workshop/en` or `/workshop/zh`. HTML layouts live below `[locale]` and use that validated route parameter for `html.lang` and the client Provider's initial value. Static pages never read request APIs to choose a language. Existing API, Markdown, asset, authentication, and zone boundaries continue to use their public paths.
 
@@ -158,15 +415,15 @@ The locale Cookie is the sole durable language preference. I18N is unshipped, so
 
 RSC payloads carry both languages for interface copy, so a saved language change updates the page immediately on the client. The following `router.refresh()` only brings metadata, params and navigation caches up to date with the new Cookie. The shared vinext patch leaves the `[locale]` value out of client state keys, so this refresh does not remount the page or close the settings dialog. Both apps disable streaming metadata, so React replaces the previous title and description in `<head>`.
 
-Shared UI owns appearance and neutral contracts, not app state, route selection, Auth HTTP/Cookies, environment, data loading, image trust policy, Markdown business links/raw-HTML policy, or app layout. JIT source exports do not generate `dist`. Components own neutral CSS; app BEM variants layer through module styles. `cn()` merges shadcn classes. Window virtualizer and random seed primitives share browser lifecycle only; consumers own score/tie-break/order/measurement and SSR fallback.
+Shared UI owns appearance and neutral contracts. Feature state, data loading, trust/link policies and feature layout belong to their complete App or package owner; concrete router/HTTP/Cookie/environment bindings remain App delivery. JIT source exports do not generate `dist`. Components own neutral CSS; feature variants/styles stay with their App or package owner. App global styles only assemble the consumed styles and document frame. `cn()` merges shadcn classes. Window virtualizer and random seed primitives share browser lifecycle only; consumers own score/tie-break/order/measurement and SSR fallback.
 
-Catalog Search uses three independent character/lore/fortune scopes with the same document contract and Orama/substring closure. Workshop Registry Search only wraps its pinned Index in substring provider and never reads Catalog artifacts. Build-time pinyin stays in Catalog Data; `pinyin-pro` does not enter shared search browser closure.
+Catalog Search uses three independent character/lore/fortune scopes with the same document contract and Orama/substring closure. Workshop Registry Search only wraps its pinned Index in substring provider and never reads Catalog artifacts. Build-time pinyin stays in Data; `pinyin-pro` does not enter shared search browser closure.
 
 The shared Workshop entry-index protocol contains only current controlled/enabled Character/Worldbook identities, metadata, and primary keys. It excludes body, secondary keys, Regex, bytes, Registry locator, mutation, and session data. Lightweight identity/image-limit leaves keep SemVer, Host, content runtime, and artifact verifier out of term matcher bundles; reproducible baseline/metafile gates prove this.
 
 ## 7. Auth
 
-Wiki is issuance authority for OAuth, PKCE, primary/embed Cookie, grants, external/DPoP attempts and token minting. `@daoyuan/auth/browser` is one shared typed coordinator with pure policy, narrow adapters, exhaustive failure presentation, and a public facade; it has no React/Next/UI, provider secrets, Redis, app source, Workshop identity/RBAC, or server-only closure.
+Wiki remains the deployed issuance authority for OAuth, PKCE, primary/embed Cookie, grants, external/DPoP attempts and token minting. Auth owns the complete implementation and repositories: `@daoyuan/auth/wiki/*` holds the runtime config schemas, session Cookies and tokens, Discord OAuth (state, PKCE, exchange, start/callback orchestration and the callback pages), the DPoP consumer, embed session and external embed attempts with their Redis repositories, and the Auth client and dialogs. `platform/auth` binds the Wiki's Redis store opener for each repository's operation deadline, the provider no-store headers, the route wrapper with browser-write attestation and the environment-backed config readers. `@daoyuan/auth/browser` is one shared typed coordinator with pure policy, narrow adapters, exhaustive failure presentation, and a public facade; it has no React/Next/UI, provider secrets, Redis, app source, Workshop identity/RBAC, or server-only closure.
 
 Session config decodes an explicitly supplied environment. Server exports verify current session/JWE and registered policy/token/proof with narrow replay/clock ports. Unknown versions fail closed. Old legal/session claims require reauthentication through Wiki Cookie lifecycle rather than retained secrets.
 
@@ -174,27 +431,27 @@ Primary valid Cookie wins over valid embed even for different subjects; fallback
 
 Workshop embeds share the main-site browser origin. Login resumes through the facade without replacing the document; host capability is bound to exact frame/source/origin and revoked on session/recovery/uninstall. Capability request recovers delayed subscriptions only with an updated host; historical announcements/readers remain. [Discord Auth](./discord-auth-spec.md), [DPoP](./auth-dpop-v2.md), and [schema evolution](./schema-evolution.md) own the detailed matrix.
 
-Workshop identity/RBAC lives in its identity module. Profiles have a nullable, unique text `discord_account_id`; server-side lookup prefers the verified Discord ID, then falls back to the existing lookup HMAC. New profiles write both identifiers, and existing identity maintenance/write transactions fill a missing Discord ID from the verified session; ordinary reads remain read-only. Successful new Mod/DLC submissions therefore have a bound author ID, while historical queued tasks continue without requiring one. Profile and public publisher IDs are unchanged. Lookup rotation stages new retained key across all old-active instances before switching active; rollback retains both until lazy migration completes. Lookup and publisher HMAC active keys must not rotate in one rolling deployment. Session secret, lookup keys, publisher HMAC, and signing seeds are four independent 32-byte categories with constant-time cross-category non-reuse checks. Ed25519 retains at most seven retry-only private seeds; remove one only after its frozen publications terminate, while public keys remain.
+Workshop Governance owns Workshop identity/RBAC, including its repositories and management views; the App binds request verification and configured identity resources. Profiles have a nullable, unique text `discord_account_id`; server-side lookup prefers the verified Discord ID, then falls back to the existing lookup HMAC. New profiles write both identifiers, and existing identity maintenance/write transactions fill a missing Discord ID from the verified session; ordinary reads remain read-only. Successful new Mod/DLC submissions therefore have a bound author ID, while historical queued tasks continue without requiring one. Profile and public publisher IDs are unchanged. Lookup rotation stages new retained key across all old-active instances before switching active; rollback retains both until lazy migration completes. Lookup and publisher HMAC active keys must not rotate in one rolling deployment. Session secret, lookup keys, publisher HMAC, and signing seeds are four independent 32-byte categories with constant-time cross-category non-reuse checks. Ed25519 retains at most seven retry-only private seeds; remove one only after its frozen publications terminate, while public keys remain.
 
 Bootstrap/grant commands target existing persistent `publisherId`, default to dry-run, and require `--apply` for one role/history/audit transaction. Operator grants record `grantSource=operator` and no actor/grantor. The legacy bootstrap environment variable belongs only to that CLI, never request allowlists.
 
-## 8. Catalog Data and public registries
+## 8. Data, Card Data and public registries
 
-Catalog Data uniquely owns original inputs/generated output. Applause permanent identity remains `packages/catalog/src/applause/domain/character-registry.json`; Catalog Data derives the public file and Wiki materializes it before dev/build. Neither generated copy becomes authority. Character pools use permanent identities including retired entries, independently of current applause eligibility.
+Data uniquely owns original inputs and generated content output; Card Data owns the CardManifest, character-pool and opening artifacts derived from them. Applause permanent identity remains `packages/content/src/character/registry/character-registry.json`; Data derives the public file and Wiki materializes it before dev/build. Neither generated copy becomes authority. Character pools use permanent identities including retired entries, independently of current applause eligibility.
 
-Term-summary generator instructions use typed English/Chinese resources owned by Catalog Data. The generator explicitly selects the Chinese translation because published game summaries remain Chinese business content; promptVersion 2 and exact historical Chinese prompt bytes are unchanged. Translation-only source organization does not regenerate cached summaries or alter their hashes.
+Term-summary generator instructions use typed English/Chinese resources owned by Data. The generator explicitly selects the Chinese translation because published game summaries remain Chinese business content; promptVersion 2 and exact historical Chinese prompt bytes are unchanged. Translation-only source organization does not regenerate cached summaries or alter their hashes.
 
-Catalog Data's `build` task validates version artifacts and runs the real-data build suite once in a temporary directory, comparing its complete generated inventory with committed artifacts. Only the four generated dataset/search identity timestamps are normalized, and they must agree within each version; payload bytes, module files, revisions, and checksums remain exact. Missing required image dimensions/input fails. `pnpm build:data` remains the explicit writer; ordinary application builds only validate and consume committed data.
+Data's `build` task runs the real-data build suite once in a temporary directory, comparing its complete generated inventory with committed artifacts. Only the four generated dataset/search identity timestamps are normalized, and they must agree within each version; payload bytes, module files, revisions, and checksums remain exact. Missing required image dimensions/input fails. `pnpm build:data` remains the explicit writer; ordinary application builds only validate and consume committed data.
 
-The Catalog Data unit task depends on this same cached `build` task and excludes the promoted build suite from its own run. Cloudflare, Vercel, and full checks therefore reuse one validation result per input state. The package's Turbo task treats committed generated files as inputs and declares no outputs, so a cache hit cannot rewrite artifacts or hide drift. Its explicit JIT workspace source inputs replace provider-sensitive `^build` transit hashes; update that input closure when generator or validation imports gain another workspace. Network image synchronization remains a separate explicit operation. Full upstream ImageIndex v2 includes character and sect; build projects character to Character artifact and sect to Lore detail using the same validated managed-image contract.
+Card Data's `build` task validates the generated CardManifest, character-pool and opening artifacts (`validate:version-artifacts`); root `pnpm build:data` runs that validation before writing data. Each package's unit task depends on its own cached `build` task, and Data's unit task excludes the promoted build suite from its own run. Cloudflare, Vercel, and full checks therefore reuse one validation result per input state. Each package's Turbo `build` task treats committed generated files as inputs and declares no outputs, so a cache hit cannot rewrite artifacts or hide drift. Their explicit JIT workspace source inputs replace provider-sensitive `^build` transit hashes; update that input closure when generator or validation imports gain another workspace. Card Data's closure includes Data's base-card source exports under `data/cards`. Network image synchronization remains a separate explicit operation. Full upstream ImageIndex v2 includes character and sect; build projects character to Character artifact and sect to Lore detail using the same validated managed-image contract.
 
 Image synchronization verifies exact owned CDN origin; `--verify-content` checks full source/main/OG hashes. OG derives from canonical lossless WebP. Profile changes require explicit `sync:images:r2 --all`. Cleanup defaults to listing direct children under `characters/images/v1`; `--apply` deletes only the current-manifest difference after current generated artifacts are deployed. Custom directory remains in `characters/images`, nonrecursive.
 
-Game version definitions in Catalog alone own exact core identity/capability; source cards are `data/cards/<coreVersion>/source.json`. `generate:versions`/`validate:versions` derive manifests, literal lazy imports, pools, opening data and drift checks. Opening contracts/build/runtime and Manifest definition/loader remain separate; generators never consume their own generated outputs. Series notes never infer exact card identity. Historical hashes and shipped opening durable values remain valid.
+Game version definitions in Content alone own exact core identity/capability; source cards are `data/cards/<coreVersion>/source.json`. `generate:versions`/`validate:versions` run Card Data's generator, which derives manifests, literal lazy imports, pools, opening data and drift checks. Opening contracts/build/runtime and Manifest definition/loader remain separate; generators never consume their own generated outputs. Series notes never infer exact card identity. Historical hashes and shipped opening durable values remain valid.
 
 ## 9. CSS and shadcn
 
-`packages/ui` is the shared registry target; app `components.json` points UI/utils aliases at it. Apps retain their own globals, html/body/background/layout/tokens, explicitly import shared CSS, and use Tailwind v4 `@source` for actually consumed workspaces. Architecture baselines are excluded from source detection. Mobile bounds use viewport/root-relative units; selectors remain semantic and flat.
+`packages/ui` is the shared registry target; app `components.json` points UI/utils aliases at it. Apps retain global CSS assembly and document-frame styles, import App-owned feature CSS and package-owned feature/design-system CSS, and use Tailwind v4 `@source` for actually consumed workspaces. Business component styles and variants stay with their feature owner. Architecture baselines are excluded from source detection. Mobile bounds use viewport/root-relative units; selectors remain semantic and flat.
 
 ## 10. Tasks and commands
 
@@ -202,7 +459,7 @@ Use `pnpm dev`/`dev:cloudflare` for all Cloudflare zones, `dev:vercel` for the h
 
 `check` covers typecheck/lint/unit/runtime/graph checks. `check:affected` uses an immutable merge-base with `dev-cf`, the same tasks/inputs/cache identities, and full production graph validation; a missing base fails. Type-aware checks include tests through `tsconfig.test.json` where production configs exclude them. Root checks keep tooling/E2E in ordinary owned Turbo tasks.
 
-Dev, release, publish, remote synchronization, migrations, and real-provider tests are never cached. Deterministic build/data/script/typecheck/lint/unit/validation can be cached. Ordinary builds use commit timestamp or `SOURCE_DATE_EPOCH`; only explicit release uses wall-clock identity.
+Dev, release, publish, remote synchronization, migrations, and real-provider tests are never cached. Deterministic build/data/script/typecheck/lint/unit/validation can be cached. Ordinary builds use commit timestamp or `SOURCE_DATE_EPOCH`; only explicit release uses wall-clock identity. Source-only `build` nodes exclude tests, test runner configuration and boundary registrations, including scriptless nodes in the `^build` chain. Data retains its executed build-validation suite and testing infrastructure; Data and Card Data exclude unrelated upstream tests from their explicit source inputs. Scripts inherits the common build inputs before adding its environment files.
 
 Registry metadata commits ledger state before Queue wake-up. One environment-local queue drives FIFO/lease/CAS publication; two-hour Cron repairs handoff and descriptor renewal, without becoming a second task store or cross-environment relay. Rebaseline alone initializes an empty Registry under persistent read-only fence, verifies Worker/Queue configuration, waits for a signed exact snapshot and probes before releasing. Standalone reset/rebuild commands are retired.
 
@@ -212,22 +469,31 @@ Root deployment dry-runs include `deploy:wiki:check:preview|production` and `dep
 
 ## 11. Historical Vercel control plane
 
-Wiki, Scripts, and Check IP roots remain independent Vercel project roots; Workshop no longer has a Vercel build or `vercel.json`. Each `vercel.json` denies unmatched branches (`"**": false`), permits only `dev` automatic Preview, and disables `main` Production; minimatch-aware tests cover nested branches. This stops future Git deployments without stopping existing runtime/Cron behavior. Restoring any project requires completed quality gates and explicit release authorization.
+Status: pending retirement. Vercel deployments and the legacy `dev`/`main`
+branch workflow are no longer targets for routine development or acceptance.
+Retained configuration documents the old path; live branches and deployments
+must be checked separately when carrying out an explicitly requested retirement.
+The active Cloudflare branches remain `dev-cf` for integration/Preview and
+`main-cf` for Production releases.
+
+Wiki, Scripts, and Check IP roots remain independent Vercel project roots; Workshop no longer has a Vercel build or `vercel.json`. Each `vercel.json` denies unmatched branches (`"**": false`), permits only `dev` automatic Preview, and disables `main` Production; minimatch-aware tests cover nested branches. These settings retain legacy `dev` Preview builds while blocking automatic Production and unrelated branches; they do not stop existing runtime/Cron behavior. Restoring any project requires completed quality gates and explicit release authorization.
 
 Current Cloudflare maintenance uses separate asset expiry, asset GC, publication cleanup, and Registry metadata queues. Two-hour Cron repairs pending outbox/scheduled reconciliation; ten-minute Workflow recovery handles expired stopped execution under fence/cooldown/attempt caps. Local config never proves remote Queue/hook/Registry availability.
 
 ## 12. Verification and invariants
 
-Vitest tests colocate by workspace with explicit imports/cleanup and owned setup. Shared setup responsibility lives in `testing/setup/**`; normal helpers use dependency tracking. Workflow orchestration and operation tests drive the shared publication and validation code with fake steps and mock only the business step-service port; Cloudflare Worker suites exercise the real Workflow entrypoints. Workshop aggregates Resolver, unit, and Cloudflare Worker suites; root tasks execute the real cached suites under a resource budget rather than duplicate aggregates. Root `check` runs static tasks (`check:static`) at full concurrency, then at most four test tasks at once (`check:test`); the GitHub check runs the two stages side by side. Typecheck, lint and test tasks depend on a no-op `transit` chain, which carries upstream sources into their cache keys without waiting for upstream tasks. Every Vitest configuration builds on `defineDaoyuanVitestConfig` from `@daoyuan/config/testing/vitest-config`, which owns the runner-wide defaults: `clearMocks`, 30-second test and hook timeouts, the shared DOM setup, the `server-only` marker and a guard that fails a test on unexpected console warnings or errors. A configuration adds its include patterns, environment and commented exceptions; Scripts is still exempt from the console guard until its Tavern and character-creator failure tests capture their logs. Pools declared `heavy` (Workshop, Wiki, Scripts, Catalog Data) fork within `@daoyuan/config/testing/vitest-budget`: a third of the cores locally, where several worktrees may check at once, and half under `CI=true`. Testing Library async queries wait up to 4 seconds. The verification suite reads repository-wide contracts and is not cached.
+Vitest tests colocate by workspace with explicit imports/cleanup and owned setup. Shared setup responsibility lives in `testing/setup/**`; normal helpers use dependency tracking. Workflow orchestration and operation tests drive the shared publication and validation code with fake steps and mock only the business step-service port; Cloudflare Worker suites exercise the real Workflow entrypoints. Previewer owns Resolver tests; current App unit suites still include some extracted capability behavior and must move that coverage to the owner while preserving App delivery integration tests; root tasks execute the real cached suites under a resource budget rather than duplicate aggregates. Root `check` runs static tasks (`check:static`) at full concurrency, then at most eight test tasks at once (`check:test`); the GitHub check runs the same sequential command. Typecheck, lint and test tasks depend on a no-op `transit` chain, which carries upstream sources into their cache keys without waiting for upstream tasks. Every Vitest configuration builds on `defineDaoyuanVitestConfig` from `@daoyuan/config/testing/vitest-config`, which owns the runner-wide defaults: `clearMocks`, 30-second test and hook timeouts, the shared DOM setup, the `server-only` marker and a guard that fails a test on unexpected console warnings or errors. A configuration adds its include patterns, environment and commented exceptions; Scripts is still exempt from the console guard until its Tavern and character-creator failure tests capture their logs. Configurations declared `heavy` use `@daoyuan/config/testing/vitest-budget`: a third of the cores locally, where several worktrees may check at once, and half under `CI=true`. Forks remain the default. Workspace configurations select isolated pools and environments; see [Vitest performance](../development/vitest-performance.md) for the selected configurations, compatibility limits and measurements. Testing Library uses a shared 4-second async query timeout; Wiki overrides it to 10 seconds. The verification suite reads repository-wide contracts through its explicit Turbo task inputs. Boundary verification includes the App tooling and Database tooling sources its scanner reads. Previewer ordinary TypeScript/transit tasks exclude Rust solver sources while retaining generated artifacts; its source-only build also excludes tests, fixtures and test configuration. Dedicated Rust build/test tasks retain solver inputs, and the resolver build captures both executable WASM and generated profile output.
 
-`verify:local` runs production audit, full checks, database/schema/current-lineage, Resolver drift, focused navigation, Cloudflare builds with emitted-graph constraints, and Cloudflare HTTP/production browser flows. The HTTP and public browser regressions share a freshly built Cloudflare fixture and signed Registry data in isolated local storage.
+`verify:local` runs production audit, full checks, database/schema/current-lineage, Resolver drift, focused navigation, Cloudflare builds with emitted-graph constraints, and Cloudflare HTTP/production browser flows. The HTTP and public browser regressions share a freshly built Cloudflare fixture and signed Registry data in isolated local storage. The native lint toolchain smoke runs last and serially through `test:smoke:native-lint`; unit checks and CI exclude it so its source fixtures do not overlap the other tests.
 
-Vercel build and fresh Next graph/trace assertions for Wiki, Scripts, and Check IP are appended only when `DAOYUAN_VERIFY_VERCEL` is exactly `true`. The optional runner reads this switch from the root `.env.local`, with the parent process taking precedence, and does not export other root-file values. The switch controls scheduling outside Turbo and does not change artifact cache identity.
+Vercel verification is retained only for explicitly requested legacy work during retirement. Its build and fresh Next graph/trace assertions for Wiki, Scripts, and Check IP are appended only when `DAOYUAN_VERIFY_VERCEL` is exactly `true`. The optional runner reads this switch from the root `.env.local`, with the parent process taking precedence, and does not export other root-file values. The switch controls scheduling outside Turbo and does not change artifact cache identity.
 
 Cloudflare build plugins join route client-boundary reachability with emitted chunks and their static imports; dynamic imports remain deferred. Next per-function trace checks stay in the optional Vercel stage. Explicit `build:vercel`, `verify:vercel`, and existing Vercel development/deployment commands always run regardless of this preference. Pre-push waits for final exit status. The GitHub `Check` workflow runs `pnpm check` for pull requests to `dev-cf` on the repository's self-hosted runner, with the Turbo cache, pnpm store, and Cargo registry kept on the runner's disk instead of `actions/cache` ([ADR](../decisions/2026-10-20-github-check-workflow.md)); full local verification remains in pre-push. Workers Builds is an independent deployment control plane.
 
-`pnpm report:change-surface` measures coupling as change surface: the production files a change touches, grouped by the boundary area that owns them, with tests, fixtures, tooling, configuration, registration files (`module-boundaries/config.ts` and package entry maps) and lockfiles counted beside them. It compares `HEAD` with its merge base with `dev-cf` by default, or takes `--base`/`--head` or `--range`. It also reports each commit's own surface and flags integration merges, which bring in commits from other branches, and commits that share no production area, which suggest a bundled change. `--hotspots` reports the files and areas changed by the largest share of commits in a window, the last 90 days of `dev-cf` by default, and the area pairs that change together. The command is report-only: the `Check` workflow appends a pull request's report to its job summary and never fails on it.
+`pnpm report:change-surface` measures coupling as change surface: the production files a change touches, grouped by the boundary area that owns them, with tests, fixtures, tooling, configuration, registration files (each workspace's `module-boundaries.ts` and package entry maps) and lockfiles counted beside them. It compares `HEAD` with its merge base with `dev-cf` by default, or takes `--base`/`--head` or `--range`. It also reports each commit's own surface and flags integration merges, which bring in commits from other branches, and commits that share no production area, which suggest a bundled change. `--hotspots` reports the files and areas changed by the largest share of commits in a window, the last 90 days of `dev-cf` by default, and the area pairs that change together. The command is report-only: the `Check` workflow appends a pull request's report to its job summary and never fails on it.
 
-The sole documented high advisory exception is `braces@3.0.3` (`GHSA-vfj7-8cjw-p6xm`), through trusted-source vinext/Vite and ESLint glob construction, with no product-request/untrusted-glob consumer. A compatible upstream fix or an untrusted consumer requires removing the exception. Other unreviewed high/critical advisories block push. The gate performs no remote mutation.
+The documented high advisory exceptions are `braces@3.0.3` (`GHSA-vfj7-8cjw-p6xm`), through trusted-source vinext/Vite and ESLint glob construction, with no product-request/untrusted-glob consumer; a compatible upstream fix or an untrusted consumer requires removing it. The zod exception (`GHSA-mrhx-c7xc-m3w5`) covers a vulnerability that is fixed locally: the exact catalog `zod@4.4.3` and the overridden transitive 4.1.11 resolve to one version, which carries the upstream size-bound fix as a [dependency patch](../../patches/README.md#zod-size-bounds-before-elements). The patched upstream releases also change string length checks from UTF-16 units to code points, which would alter shipped contracts. pnpm ignores advisories by ID, so the exception also hides the unpatched `zod@3.22.4` that only the development `vercel` CLI installs for retained legacy Vercel builds; zod 3 has no fixed release, and that CLI validates repository-owned build configuration rather than request input. Remove the patch, override and exception together when the repository adopts a patched zod release with an audited UTF-16 to code-point migration and the Vercel CLI no longer resolves zod 3. A production dependency on zod 3 requires removing the exception. Other unreviewed high/critical advisories block push. The gate performs no remote mutation.
 
-Use the narrowest behavioral test; browser tests prove framework/navigation/history/real-host semantics when local unit composition cannot. Full graph validation proves exact entry/runtime/domain/UI/route/widget ownership; Turbo proves workspace/task independence. Final invariants are independent filtered builds, fail-closed disabled zones, no automatic CDN publishing, unique data ownership, explicit exports, neutral shared UI, and no app-source imports across delivery units.
+Each workspace owns its strict/runtime entries, private areas, test-support entries and applicable relation policy in `module-boundaries.ts`; packages derive public entries from their exports map, while App source ownership is recognized across `apps/*/src` without forcing every local feature through a public entry ([ADR](../decisions/2026-10-25-workspace-owned-boundary-registries.md)). Graph validation composes every registry. Lint loads only the linted workspace and its direct workspace dependencies, and its Turbo task follows them through `^boundaries`; build, typecheck, unit and transit tasks do not hash registries.
+
+Use the narrowest behavioral test; browser tests prove framework/navigation/history/real-host semantics when local unit composition cannot. Full graph validation checks registered entry/runtime/domain/UI/route/widget boundaries; reviewers must additionally verify cohesive feature/capability ownership and removal of replaced implementations and forwarding entries; Turbo proves workspace/task independence. Final invariants are independent filtered builds, fail-closed disabled zones, no automatic CDN publishing, unique data ownership, explicit exports, neutral shared UI, and no app-source imports across delivery units.

@@ -3,7 +3,7 @@
 import { render, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { DraftEditorProvider } from '@/modules/authoring/ui/state/draft-editor-provider';
+import { DraftEditorProvider } from '@daoyuan/editor/authoring/ui/state/draft-editor-provider';
 
 const loadBundle = vi.hoisted(() => vi.fn());
 vi.mock('@/app/workshop/_lib/authoring-editor-page', () => ({ loadEditorPageBundle: loadBundle }));

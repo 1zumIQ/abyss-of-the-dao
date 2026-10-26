@@ -1,13 +1,13 @@
 'use client';
 
 import { useCallback, type ReactNode } from 'react';
-import { ApplauseProvider } from '@/modules/catalog/applause/client/ApplauseProvider';
-import type { ApplauseActionButtonComponent } from '@/modules/catalog/applause/client/ui-dependencies';
-import { WikiCatalogDataProvider } from '@/modules/catalog/client-data/client/provider';
-import { CharacterActionButton } from '@/modules/catalog/preferences/ui/CharacterActionButton';
+import { ApplauseProvider } from '@daoyuan/applause/client/provider';
+import type { ApplauseActionButtonComponent } from '@daoyuan/applause/client/ui-dependencies';
+import { WikiCatalogDataProvider } from '@/shared/catalog/provider';
+import { CharacterActionButton } from '@/features/preferences/CharacterActionButton';
 import { useToast } from '@daoyuan/ui/toast';
+import { WikiImageAdapterProvider } from '@/platform/image/client';
 import { AuthClientComposition } from './AuthClientComposition';
-import { GalleryClientComposition } from './GalleryClientComposition';
 import { SharingClientComposition } from './SharingClientComposition';
 
 const APPLAUSE_ACTION_BUTTON = CharacterActionButton as ApplauseActionButtonComponent;
@@ -19,19 +19,19 @@ export function CatalogClientComposition({ children }: { children: ReactNode }) 
   }, [showToast]);
 
   return (
-    <WikiCatalogDataProvider>
-      <ApplauseProvider
-        ActionButton={APPLAUSE_ACTION_BUTTON}
-        onNotice={showApplauseNotice}
-      >
-        <AuthClientComposition>
-          <SharingClientComposition>
-            <GalleryClientComposition>
+    <WikiImageAdapterProvider>
+      <WikiCatalogDataProvider>
+        <ApplauseProvider
+          ActionButton={APPLAUSE_ACTION_BUTTON}
+          onNotice={showApplauseNotice}
+        >
+          <AuthClientComposition>
+            <SharingClientComposition>
               {children}
-            </GalleryClientComposition>
-          </SharingClientComposition>
-        </AuthClientComposition>
-      </ApplauseProvider>
-    </WikiCatalogDataProvider>
+            </SharingClientComposition>
+          </AuthClientComposition>
+        </ApplauseProvider>
+      </WikiCatalogDataProvider>
+    </WikiImageAdapterProvider>
   );
 }

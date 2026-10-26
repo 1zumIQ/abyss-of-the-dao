@@ -170,6 +170,7 @@ function createHarness() {
     expiresAt: new Date(Date.now() + 5 * 60 * 1_000).toISOString(),
     startUrl: EXTERNAL_AUTH_START_URL,
   } satisfies ExternalAuthAttemptCreateResponse));
+  const openFailureListeners = new Set<() => void>();
   const pollExternalAttempt = vi.fn<
     BrowserAuthPorts['http']['pollExternalAttempt']
   >(async () => success({
@@ -344,6 +345,10 @@ function createHarness() {
       currentCapability: () => externalBridge,
       open: openExternal,
       subscribeCapability: () => () => undefined,
+      subscribeOpenFailure: (_bridge, listener) => {
+        openFailureListeners.add(listener);
+        return () => openFailureListeners.delete(listener);
+      },
     },
     sessionBroadcast: {
       broadcast,
@@ -413,6 +418,10 @@ function createHarness() {
     clearDpopStorage,
     openExternal,
     broadcast,
+    reportHostOpenFailure() {
+      for (const listener of [...openFailureListeners]) listener();
+    },
+    openFailureListenerCount: () => openFailureListeners.size,
     setVisible(value: boolean) {
       visible = value;
     },
@@ -1419,6 +1428,38 @@ describe('browser Auth facade characterization', () => {
     });
   });
 
+  it('ends a system-browser attempt when the host reports that its opener failed', async () => {
+    const harness = createHarness();
+    const bridge = {
+      bridgeId: 'b'.repeat(32),
+      parent: {},
+      targetOrigin: 'tauri://localhost',
+    };
+    harness.setExternalBridge(bridge);
+    harness.readSession.mockResolvedValue(success(UNAUTHENTICATED_SESSION));
+    harness.createExternalAttempt.mockResolvedValue(success({
+      attemptId: 'a'.repeat(32),
+      pollSecret: 's'.repeat(43),
+      expiresAt: new Date(Date.now() + 5 * 60 * 1_000).toISOString(),
+      startUrl: WORKSHOP_EXTERNAL_AUTH_START_URL,
+    }));
+    const { facade, results } = startFacade(harness, 'workshop-tavern-iframe');
+
+    facade.startLogin('settings', { returnTo: '/workshop/drafts/active' });
+    await flushMicrotasks();
+    expect(harness.openExternal).toHaveBeenCalledWith(bridge, WORKSHOP_EXTERNAL_AUTH_START_URL);
+    harness.reportHostOpenFailure();
+    await flushMicrotasks();
+
+    expect(results[0]).toMatchObject({
+      kind: 'failure',
+      failure: { stage: 'navigation', reason: 'navigation-unavailable' },
+    });
+    expect(harness.openFailureListenerCount()).toBe(0);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(harness.pollExternalAttempt).not.toHaveBeenCalled();
+  });
+
   it('stops a relayed Workshop login before OAuth when the embed Cookie probe fails', async () => {
     const harness = createHarness();
     harness.setExternalBridge({
@@ -1984,20 +2025,62 @@ describe('browser Auth facade characterization', () => {
     });
   });
 
-  it('commits persistent logout before the Cookie request and broadcasts once', async () => {
+  it('commits persistent logout before the Cookie request and broadcasts again once confirmed', async () => {
     const harness = createHarness();
     harness.setDpopState(persistentDpopState());
     harness.readSession.mockResolvedValue(success(UNAUTHENTICATED_SESSION));
     const { facade } = startFacade(harness, 'wiki-iframe');
     await flushMicrotasks();
+    const posted = deferred<AuthHttpResult<undefined>>();
+    harness.logout.mockReturnValueOnce(posted.promise);
 
-    await expect(facade.logout()).resolves.toEqual({ kind: 'success' });
+    const logout = facade.logout();
+    await flushMicrotasks();
+    expect(harness.getDpopState().credential).toBeNull();
+    expect(harness.broadcast).toHaveBeenCalledTimes(1);
+    posted.resolve(success(undefined));
+    await expect(logout).resolves.toEqual({ kind: 'success' });
 
     expect(harness.clearDpopStorage).toHaveBeenCalledTimes(1);
     expect(harness.logout).toHaveBeenCalledTimes(1);
-    expect(harness.broadcast).toHaveBeenCalledTimes(1);
+    expect(harness.broadcast).toHaveBeenCalledTimes(2);
     expect(harness.getDpopState().credential).toBeNull();
     expect(facade.getSnapshot().consumerAuthorizations).toEqual([]);
+  });
+
+  it.each([
+    { outcome: 'succeeds', post: success(undefined) },
+    { outcome: 'fails', post: { kind: 'failure', failure: { kind: 'retryable', stage: 'session-confirmation', reason: 'network' } } },
+  ] as const)('converges another tab that handled the DPoP broadcast early when logout $outcome', async ({ outcome, post }) => {
+    let cookieAuthenticated = true;
+    const readCookie = async () => success(cookieAuthenticated ? AUTHENTICATED_SESSION : UNAUTHENTICATED_SESSION);
+    const sender = createHarness();
+    const receiver = createHarness();
+    sender.readSession.mockImplementation(readCookie);
+    receiver.readSession.mockImplementation(readCookie);
+    sender.broadcast.mockImplementation(() => receiver.emitSessionBroadcast());
+    const { facade: senderTab } = startFacade(sender);
+    const { facade: receiverTab } = startFacade(receiver);
+    await senderTab.loadSession();
+    await receiverTab.loadSession();
+    const posted = deferred<AuthHttpResult<undefined>>();
+    sender.logout.mockReturnValueOnce(posted.promise);
+
+    const logout = senderTab.logout();
+    await flushMicrotasks();
+    // The receiver rereads the still-valid Cookie before the logout POST completes.
+    expect(sender.broadcast).toHaveBeenCalledTimes(1);
+    expect(receiver.readSession).toHaveBeenCalledTimes(2);
+    expect(receiverTab.getSnapshot().status).toBe('authenticated');
+
+    if (outcome === 'succeeds') cookieAuthenticated = false;
+    posted.resolve(post);
+    await expect(logout).resolves.toMatchObject({ kind: outcome === 'succeeds' ? 'success' : 'failure' });
+    await flushMicrotasks();
+
+    const status = outcome === 'succeeds' ? 'unauthenticated' : 'authenticated';
+    expect(receiverTab.getSnapshot().status).toBe(status);
+    await expect(receiverTab.loadSession()).resolves.toMatchObject({ kind: status });
   });
 
   it('confirms Cookie deletion with a fresh read before reporting logout success', async () => {

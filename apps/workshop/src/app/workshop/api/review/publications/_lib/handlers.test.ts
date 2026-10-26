@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { WorkshopActor } from '@/modules/identity/domain';
-import { WorkshopMutationOutcomeUnknownError } from '@/platform/mutation-outcome';
-import { installWorkshopFailureReporter } from '@/platform/observability/server/reporter';
-import { createSanitizedWorkshopFailure } from '@/platform/observability';
+import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
+import { WorkshopMutationOutcomeUnknownError } from '@daoyuan/workshop-governance/identity/server/mutation-outcome';
+import { installWorkshopFailureReporter } from '@daoyuan/workshop-observability/server/reporter';
+import { createSanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure';
 
 const mocks = vi.hoisted(() => ({
   readActor: vi.fn(),
@@ -12,7 +12,7 @@ const mocks = vi.hoisted(() => ({
   retry: vi.fn(),
 }));
 
-vi.mock('@/modules/identity/server/read-only-request-identity', () => ({
+vi.mock('@/app/workshop/_lib/read-only-request-identity', () => ({
   workshopReadOnlyRequestIdentity: {
     readActor: mocks.readActor,
     withReadOnlyActor: vi.fn(),
@@ -25,12 +25,12 @@ vi.mock('@/app/workshop/_lib/request-identity-runtime', () => ({
   }),
 }));
 
-vi.mock('@/modules/review/server/publication-read-operations', () => ({
+vi.mock('@/platform/review/publication-reads', () => ({
   readWorkshopPublicationStatus: mocks.readStatus,
   listWorkshopPublicationOperations: mocks.listOperations,
 }));
 
-vi.mock('@/modules/publication/server/manual-retry', async () => {
+vi.mock('@daoyuan/publication/server/manual-retry', async () => {
   const { z } = await import('zod');
   return {
     workshopPublicationRetryRequestSchema: z.strictObject({
@@ -46,6 +46,7 @@ import {
   listWorkshopPublicationOperationsHttpHandler,
 } from './read-handlers';
 import { workshopPublicationRetryHttpHandler } from './retry-handler';
+import { startCommittedPublicationWorkflow } from '@/platform/publication/workflow-start';
 
 const ids = {
   publication: '01890d57-02d8-7cc1-98a1-123456789a01',
@@ -226,6 +227,7 @@ describe('Workshop publication HTTP handlers', () => {
       expect.any(Request),
       { releasePublicationId: ids.publication, clientRequestId: ids.clientRequest },
       process.env,
+      startCommittedPublicationWorkflow,
     );
 
     mocks.retry.mockResolvedValue({

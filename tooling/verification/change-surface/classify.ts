@@ -48,10 +48,13 @@ export type ClassifiedFile = {
   area?: string;
 };
 
-/** Files whose edits register boundaries rather than change behavior. */
-const registrationFiles = new Set([
-  'tooling/verification/module-boundaries/config.ts',
-]);
+/**
+ * Boundary registries, whose edits register boundaries rather than change
+ * behavior. Each workspace owns a `module-boundaries.ts`; the central
+ * config.ts held every registration until 2026-10-25 and stays classified so
+ * historical hotspot reports remain comparable.
+ */
+const registrationFilePattern = /^(?:(?:(?:apps|packages|tooling)\/[^/]+\/|e2e\/)module-boundaries\.ts|tooling\/verification\/module-boundaries\/config\.ts)$/u;
 
 const lockfileNames = new Set(['pnpm-lock.yaml', 'uv.lock', 'Cargo.lock', 'package-lock.json']);
 
@@ -91,7 +94,7 @@ export function classifyFile(
 function categoryOf(filePath: string, entryMapChanged: boolean): FileCategory {
   const baseName = path.posix.basename(filePath);
   if (lockfileNames.has(baseName)) return 'lockfile';
-  if (registrationFiles.has(filePath)) return 'registration';
+  if (registrationFilePattern.test(filePath)) return 'registration';
   if (baseName === 'package.json' && entryMapChanged) return 'registration';
   if (/\.mdx?$/u.test(baseName) || filePath.startsWith('docs/')) return 'docs';
   if (fixturePathPattern.test(filePath) || fixtureNamePattern.test(baseName)) return 'fixture';
@@ -102,7 +105,7 @@ function categoryOf(filePath: string, entryMapChanged: boolean): FileCategory {
     || filePath.startsWith('.github/')
     || filePath.startsWith('.husky/')
   ) return 'configuration';
-  if (filePath.startsWith('packages/catalog-data/data/')) return 'data';
+  if (filePath.startsWith('packages/data/data/')) return 'data';
   if (toolingPathPattern.test(filePath)) return 'tooling';
   return 'production';
 }

@@ -1,16 +1,16 @@
 import { DEFAULT_LOCALE, parseLocale, translate } from '@daoyuan/i18n/core';
 import type { Metadata } from 'next';
 
-import { messages } from '@/modules/shell/application-messages';
+import { messages } from '@/app/workshop/_lib/application-messages';
 import { notFound } from 'next/navigation';
 
 import {
   VersionSubmissionWorkspace,
-} from '@/modules/authoring/ui/editor/release/VersionSubmissionWorkspace';
+} from '@daoyuan/editor/authoring/ui/editor/release/VersionSubmissionWorkspace';
 
-import '@/modules/authoring/ui/editor/release/release.css';
+import '@daoyuan/editor/authoring/ui/editor/release/release.css';
 
-import { assertWorkshopBrowserJsonSize } from '@/platform/browser-json';
+import { assertWorkshopBrowserJsonSize } from '@daoyuan/workshop-client/server/browser-json';
 import {
   loadEditorPageBundle,
 } from '../../../../../../_lib/authoring-editor-page';

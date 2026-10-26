@@ -81,33 +81,41 @@ function scannedCodecFiles(): string[] {
 
 /** Registered production codec owners and their supported lineages. */
 const FIXTURE_FILES: Record<string, string> = {
-  // apps/wiki
-  'apps/wiki/src/modules/auth/dpop-consumer/server/redis/attempt-repository.ts':
+  // Wiki capability packages
+  'packages/auth/src/wiki/dpop-consumer/redis/attempt-repository.ts':
     'DPoP attempt state v2 (created/completed variants)',
-  'apps/wiki/src/modules/auth/embed-session/server/redis/grant-repository.ts':
+  'packages/auth/src/wiki/embed-session/redis/grant-repository.ts':
     'embed grant legacy scalar + v1',
-  'apps/wiki/src/modules/auth/external-embed/server/redis/attempt-repository.ts':
+  'packages/auth/src/wiki/external-embed/redis/attempt-repository.ts':
     'external embed attempt state v2 (created/completed variants)',
-  'apps/wiki/src/modules/catalog/applause/client/quota.ts':
-    'quota session v2-v4 and broadcast v2-v4',
-  'apps/wiki/tooling/testing/applause-account-day-state.ts':
-    'account-day legacy tuple + v2',
-  'apps/wiki/src/modules/catalog/applause/server/redis/scripts/state-codecs.ts':
-    'global/source limiter legacy tuple + v2',
-  'apps/wiki/src/modules/catalog/client-data/domain/contracts.ts':
-    'fortune v1 + modal links v2',
-  'apps/wiki/src/modules/catalog/modal/client/modal-history.ts':
+  'apps/wiki/src/features/fortune/contracts.ts':
+    'fortune descriptions v1',
+  'apps/wiki/src/features/modal/navigation/modal-history.ts':
     'legacy scalar, session v1/v2 and scalar storage legacy/v1',
-  'apps/wiki/src/modules/catalog/modal/contracts/route-path.ts':
+  'apps/wiki/src/features/modal/navigation/route-path.ts':
     'route path legacy + v1',
-  'apps/wiki/src/modules/catalog/preferences/domain/preference-storage-codecs.ts':
+  'apps/wiki/src/features/preferences/preference-storage-codecs.ts':
     'favorites/version/portrait (legacy v1-v3)/image',
-  'apps/wiki/src/modules/catalog/preferences/migration/preference-migration.ts':
+  'apps/wiki/src/features/preferences/migration/preference-migration.ts':
     'migration payload v1 (frozen base64url bytes)',
-  'apps/wiki/src/modules/catalog/preferences/migration/storage-codecs.ts':
+  'apps/wiki/src/features/preferences/migration/storage-codecs.ts':
     'migration timestamp/dismissed legacy + v1',
-  'apps/wiki/src/modules/catalog/sharing/server/share-repository.ts':
+  // packages/applause
+  'packages/applause/src/protocol/applause-embed-messages.ts':
+    'applause host/embed flat v2 + v3',
+  'packages/applause/src/protocol/wire-codecs.ts':
+    'applause weekly/ranking/postResponse/error flat legacy and v2 lineage',
+  'packages/applause/src/client/quota.ts':
+    'quota session v2-v4 and broadcast v2-v4',
+  'packages/applause/src/server/redis/scripts/state-codecs.ts':
+    'global/source limiter legacy tuple + v2',
+  'packages/applause/src/server/redis/testing/account-day-state.ts':
+    'account-day legacy tuple + v2',
+  // packages/sharing
+  'packages/sharing/src/server/share-repository.ts':
     'share legacy + v2',
+  // packages/publishing
+  'packages/publishing/src/agent-knowledge/contracts.ts': 'agent knowledge search/read/error v1',
   // packages/auth + apps/scripts
   'packages/auth/src/contracts/browser-flow.ts':
     'result/channel legacy, pending redirect, embed bootstrap and error response v2',
@@ -119,81 +127,78 @@ const FIXTURE_FILES: Record<string, string> = {
   'packages/auth/src/contracts/external-embed-auth.ts': 'external embed 6 codec v2',
   'packages/auth/src/contracts/workshop-auth-recovery.ts': 'workshop recovery v1 variants',
   'apps/scripts/tooling/script-release-manifest.ts': 'manifest flat v1 and envelope v2-v5 all variants',
-  'apps/scripts/src/modules/workshop/tavern/domain/durable-state.ts':
+  'packages/tavern-runtime/src/domain/durable-state.ts':
     'Tavern ledger v1/v2 and component selection v1',
-  // packages/catalog + catalog-data
-  'packages/catalog/src/agent-knowledge/contracts.ts': 'agent knowledge search/read/error v1',
-  'packages/catalog/src/applause/domain/registry.ts': 'applause registry flat v1 + v2',
-  'packages/catalog/src/applause/protocol/applause-embed-messages.ts':
-    'applause host/embed flat v2 + v3',
-  'packages/catalog/src/applause/protocol/wire-codecs.ts':
-    'applause weekly/ranking/postResponse/error flat legacy and v2 lineage',
-  'packages/catalog/src/embed/protocol/embed-messages.ts': 'embed message flat v1 + v2',
-  'packages/catalog/src/embed/protocol/workshop-tavern/contracts.ts':
+  // packages/content, domain, data and card-data
+  'packages/content/src/character/registry/registry.ts': 'applause registry flat v1 + v2',
+  'packages/modal/src/embed/protocol/embed-messages.ts': 'embed message flat v1 + v2',
+  'packages/domain/src/dymod/key-registry.ts': 'dymod public key registry v1',
+  'packages/domain/src/registry/artifact-download-capability.ts':
+    'download capability v1',
+  'packages/domain/src/tavern/contracts.ts':
     'Tavern raw snapshot v1 and envelope v2/v3/v4, host message v1 failure diagnostic',
-  'packages/catalog/src/terms/index/term-index-codec.ts': 'term index flat v1/v2 + envelope v3',
-  'packages/catalog-data/src/applause/applause-character-registry.ts':
+  'packages/content/src/terms/index/term-index-codec.ts': 'term index flat v1/v2 + envelope v3',
+  'packages/data/src/applause/applause-character-registry.ts':
     'public registry flat v1 + v2',
-  'packages/catalog-data/src/term-summaries/contracts.ts': 'term summary flat v1 + v2',
-  'packages/catalog-data/src/workshop/card-manifests/definition/contracts.ts':
+  'packages/data/src/term-summaries/contracts.ts': 'term summary flat v1 + v2',
+  'packages/domain/src/card-manifest/contracts.ts':
     'card manifest v1 envelope',
   // apps/workshop
   'apps/workshop/src/app/workshop/api/configurations/_lib/retirement.ts': 'retirement response v1',
-  'apps/workshop/src/modules/administration/domain/cleanup.ts':
+  'packages/workshop-governance/src/administration/domain/cleanup.ts':
     'cleanup list/retry/audit 10 codec v1',
-  'apps/workshop/src/modules/administration/domain/contracts.ts': 'card manifest administration response v1',
-  'apps/workshop/src/modules/cleanup/domain/messages.ts': 'asset expiry/GC/publication cleanup messages v1',
-  'apps/workshop/src/modules/content/domain/draft-slices.ts':
+  'packages/workshop-governance/src/administration/domain/contracts.ts': 'card manifest administration response v1',
+  'packages/database/src/workshop/cleanup-outbox/messages.ts': 'asset expiry/GC/publication cleanup messages v1',
+  'packages/domain/src/mod-content/draft-slices.ts':
     'draft slice v1/v2 envelope and basic/ordering slice value',
-  'apps/workshop/src/modules/content/domain/draft.ts': 'authoring draft v1 to v2 migration + v2',
-  'apps/workshop/src/modules/content/domain/validation.ts': 'validation report v1 variants',
-  'apps/workshop/src/modules/dymod/domain/key-registry.ts': 'dymod public key registry v1',
-  'apps/workshop/src/modules/dymod/server/signing-config.ts': 'signing keyring config v1',
-  'apps/workshop/src/modules/identity/domain/administration.ts':
+  'packages/domain/src/mod-content/draft.ts': 'authoring draft v1 to v2 migration + v2',
+  'packages/review/src/domain/feedback.ts': 'validation report v1 variants',
+  'apps/workshop/src/platform/dymod-keys/signing-config.ts': 'signing keyring config v1',
+  'packages/workshop-governance/src/identity/domain/administration.ts':
     'publisher administration audit v1',
-  'apps/workshop/src/modules/identity/domain/audit.ts': 'security audit v1 variants',
-  'apps/workshop/src/modules/identity/server/config.ts': 'identity keyring/publisher key v1 (through public readers)',
-  'apps/workshop/src/modules/moderation/domain/release-contracts.ts':
+  'packages/workshop-governance/src/identity/domain/audit.ts': 'security audit v1 variants',
+  'packages/workshop-governance/src/identity/server/config.ts': 'identity keyring/publisher key v1 (through public readers)',
+  'packages/workshop-governance/src/moderation/domain/release-contracts.ts':
     'yank/restore commands, HTTP responses and audit v1',
-  'apps/workshop/src/modules/moderation/domain/release-governance.ts': 'governance response v1',
-  'apps/workshop/src/modules/publication/domain/attempt.ts': 'attempt/lease v1',
-  'apps/workshop/src/modules/publication/domain/build-plan.ts': 'build plan v1/v2',
-  'apps/workshop/src/modules/publication/domain/build.ts':
+  'packages/workshop-governance/src/moderation/domain/release-governance.ts': 'governance response v1',
+  'packages/publication/src/domain/attempt.ts': 'attempt/lease v1',
+  'packages/publication/src/domain/build-plan.ts': 'build plan v1/v2',
+  'packages/publication/src/domain/build.ts':
     'build v1-v3 (retains historical nested plan/manifest shapes)',
-  'apps/workshop/src/modules/publication/domain/cleanup.ts': 'blob cleanup run/batch/item v1',
-  'apps/workshop/src/modules/publication/domain/execution.ts': 'execution 12 codec v1/v2',
-  'apps/workshop/src/modules/publication/domain/release.ts': 'package release v1-v3',
-  'apps/workshop/src/modules/publication/domain/shared.ts': 'publication failure v1',
-  'apps/workshop/src/platform/workflow-dispatch/contract.ts': 'workflow dispatch failure v1',
-  'apps/workshop/src/modules/registry/client/lkg-cache.ts': 'LKG pointer v1',
-  'apps/workshop/src/modules/registry/domain/artifact-download-capability.ts':
-    'download capability v1',
-  'apps/workshop/src/modules/registry/domain/contracts.ts':
+  'packages/publication/src/domain/cleanup.ts': 'blob cleanup run/batch/item v1',
+  'packages/publication/src/domain/execution.ts': 'execution 12 codec v1/v2',
+  'packages/publication/src/domain/release.ts': 'package release v1-v3',
+  'packages/publication/src/domain/shared.ts': 'publication failure v1',
+  'packages/workflow-dispatch/src/contract.ts': 'workflow dispatch failure v1',
+  'packages/registry/src/client/lkg-cache.ts': 'LKG pointer v1',
+  'packages/registry/src/domain/contracts.ts':
     'registry HTTP query and detail/entries v1 to v2 (zero preset count)',
-  'apps/workshop/src/modules/registry/domain/cursor.ts': 'list/targets cursor v1 (bound fingerprint)',
-  'apps/workshop/src/modules/registry/domain/download-rankings.ts': 'download rankings 4 codec v1',
-  'apps/workshop/src/modules/registry/domain/metadata-queue-message.ts': 'metadata queue v1',
-  'apps/workshop/src/modules/registry/domain/snapshot-publication.ts':
+  'packages/registry/src/domain/cursor.ts': 'list/targets cursor v1 (bound fingerprint)',
+  'packages/registry/src/domain/download-rankings.ts': 'download rankings 4 codec v1',
+  'packages/registry/src/domain/metadata-queue-message.ts': 'metadata queue v1',
+  'packages/registry/src/domain/snapshot-publication.ts':
     'publication source v1/v2→v3 (zero preset count)',
-  'apps/workshop/src/modules/registry/server/publication/persistence.ts': 'publication failure v1',
-  'apps/workshop/src/modules/review/domain/contracts.ts': 'review feedback/decision v1',
-  'apps/workshop/src/modules/review/domain/transport.ts': 'review decision v1 to v2 English labels; detail v1/v2 to v3',
-  'apps/workshop/src/modules/validation/domain/contracts.ts':
-    'validation snapshot v1→v2 + report v1 variants',
-  'apps/workshop/src/modules/validation/domain/published-authoring-snapshot.ts':
+  'packages/registry/src/server/publication/persistence.ts': 'publication failure v1',
+  'packages/review/src/domain/contracts.ts': 'review feedback/decision v1',
+  'packages/review/src/domain/transport.ts': 'review decision v1 to v2 English labels; detail v1/v2 to v3',
+  'packages/validation/src/domain/contracts.ts':
+    'validation report v1 variants',
+  'packages/domain/src/submission/validation-snapshot.ts':
+    'validation snapshot v1→v2',
+  'packages/domain/src/submission/published-authoring-snapshot.ts':
     'authoring snapshot v1→v2',
-  'apps/workshop/src/modules/validation/domain/submission-content.ts':
+  'packages/domain/src/submission/content.ts':
     'submission content v1→v2 + queue summary v1',
-  'apps/workshop/src/modules/validation/domain/workflow.ts': 'workflow input/result v1',
+  'packages/validation/src/domain/workflow.ts': 'workflow input/result v1',
   'apps/workshop/tooling/http/public-route-registry-fixture-file.ts':
     'route registry fixture v1 (through public readers)',
-  'apps/scripts/src/modules/character-creator/persistence/contracts.ts':
+  'packages/character-creator/src/persistence/contracts.ts':
     'shipped opening ownership v1 and chat draft v1/v2',
 };
 
 /** Local harness owners with no independently shipped bytes. */
 const GRANDFATHERED_FILES: Record<string, string> = {
-  'apps/workshop/src/modules/assets/server/image-normalizer-resource-harness.ts':
+  'packages/assets/src/server/image-normalizer-resource-harness.ts':
     'Local resource measurement harness: executes on import, same-process tree, no shipped bytes',
   'apps/workshop/tooling/browser-fixtures/navigation/app.tsx':
     'Browser e2e harness: same-build sessionStorage, no cross-version bytes',

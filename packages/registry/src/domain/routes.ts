@@ -1,0 +1,119 @@
+import { z } from 'zod';
+
+import {
+  packageIdSchemaV1,
+  packageVersionSchema,
+  publisherIdSchema,
+} from '@daoyuan/domain/mod-content/manifest';
+
+const WORKSHOP_REGISTRY_API_ROOT = '/workshop/api/registry' as const;
+const WORKSHOP_REGISTRY_PAGE_ROOT = '/workshop' as const;
+
+function encodeSegment(value: string): string {
+  return encodeURIComponent(value);
+}
+
+function packageId(value: string): string {
+  return packageIdSchemaV1.parse(value);
+}
+
+function version(value: string): string {
+  return packageVersionSchema.parse(value);
+}
+
+function publisherId(value: string): string {
+  return publisherIdSchema.parse(value);
+}
+
+function registryPackagesApiPath(): string {
+  return `${WORKSHOP_REGISTRY_API_ROOT}/packages`;
+}
+
+function registryPackageApiPath(rawPackageId: string): string {
+  return `${registryPackagesApiPath()}/${encodeSegment(packageId(rawPackageId))}`;
+}
+
+export function registryReleaseHistoryApiPath(rawPackageId: string): string {
+  return `${registryPackageApiPath(rawPackageId)}/releases`;
+}
+
+function registryExactReleaseApiPath(
+  rawPackageId: string,
+  rawVersion: string,
+): string {
+  return `${registryReleaseHistoryApiPath(rawPackageId)}/${encodeSegment(version(rawVersion))}`;
+}
+
+
+function registryReleaseReadmeApiPath(
+  rawPackageId: string,
+  rawVersion: string,
+): string {
+  return `${registryExactReleaseApiPath(rawPackageId, rawVersion)}/readme`;
+}
+
+export function registryReleaseReadmeRawApiPath(
+  rawPackageId: string,
+  rawVersion: string,
+): string {
+  return `${registryReleaseReadmeApiPath(rawPackageId, rawVersion)}/raw`;
+}
+
+export function registryTargetsApiPath(): string {
+  return `${WORKSHOP_REGISTRY_API_ROOT}/targets`;
+}
+
+export function workshopPublisherPagePath(rawPublisherId: string): string {
+  return `${WORKSHOP_REGISTRY_PAGE_ROOT}/publishers/${encodeSegment(publisherId(rawPublisherId))}`;
+}
+
+
+export const registryReleaseReadmeRawPathSchemaV1 = z.string()
+  .min(1)
+  .max(2_048)
+  .superRefine((value, context) => {
+    let parsed: URL;
+    try {
+      parsed = new URL(value, 'https://workshop.invalid');
+    } catch {
+      context.addIssue({ code: 'custom', message: 'Invalid Workshop README URL' });
+      return;
+    }
+
+    const segments = parsed.pathname.split('/');
+    if (
+      parsed.origin !== 'https://workshop.invalid'
+      || parsed.search !== ''
+      || parsed.hash !== ''
+      || segments.length !== 10
+      || segments[1] !== 'workshop'
+      || segments[2] !== 'api'
+      || segments[3] !== 'registry'
+      || segments[4] !== 'packages'
+      || segments[6] !== 'releases'
+      || segments[8] !== 'readme'
+      || segments[9] !== 'raw'
+    ) {
+      context.addIssue({
+        code: 'custom',
+        message: 'Expected the canonical Workshop raw README API route',
+      });
+      return;
+    }
+
+    try {
+      const decodedPackageId = decodeURIComponent(segments[5]);
+      const decodedVersion = decodeURIComponent(segments[7]);
+      if (registryReleaseReadmeRawApiPath(decodedPackageId, decodedVersion) !== value) {
+        context.addIssue({
+          code: 'custom',
+          message: 'Workshop README API route must use canonical segment encoding',
+        });
+      }
+    } catch {
+      context.addIssue({
+        code: 'custom',
+        message: 'Workshop README API route contains an invalid encoded segment',
+      });
+    }
+  });

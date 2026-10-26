@@ -5,12 +5,13 @@
   "type": "module",
   "exports": {
     "./development-ports": "./development-ports.ts",
-    "./eslint/next": "./eslint/next.mjs",
     "./postcss": "./postcss.mjs",
+    "./testing/dom-feature-setup": "./testing/setup/dom-feature.ts",
     "./testing/fail-on-unexpected-console": "./testing/fail-on-unexpected-console.ts",
     "./testing/flush-pending-updates": "./testing/flush-pending-updates.ts",
     "./testing/install-synchronous-animation-frame": "./testing/install-synchronous-animation-frame.ts",
     "./testing/intersection-observer": "./testing/setup/intersection-observer.ts",
+    "./testing/next-navigation": "./testing/next-navigation.ts",
     "./testing/server-only": "./testing/server-only.ts",
     "./testing/vitest-budget": "./testing/vitest-budget.ts",
     "./testing/vitest-config": "./testing/vitest-config.ts",
@@ -19,15 +20,12 @@
     "./tsconfig/next.json": "./tsconfig/next.json"
   },
   "scripts": {
-    "typecheck": "tsc -p tsconfig.json --noEmit",
-    "lint": "eslint testing development-ports.ts --max-warnings=0"
+    "typecheck": "tsrs -p tsconfig.json --noEmit",
+    "lint": "node ../../tooling/verification/lint.mjs testing development-ports.ts --max-warnings=0"
   },
   "dependencies": {
-    "@eslint/compat": "catalog:",
     "@testing-library/jest-dom": "catalog:",
     "@testing-library/react": "catalog:",
-    "eslint-config-next": "catalog:",
-    "typescript-eslint": "catalog:",
     "undici": "catalog:",
     "vitest": "catalog:"
   },
@@ -35,7 +33,7 @@
     "@types/node": "catalog:",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
-    "eslint": "catalog:",
+    "tsrs": "catalog:",
     "typescript": "catalog:"
   }
 }

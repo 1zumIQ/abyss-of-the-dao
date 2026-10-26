@@ -18,7 +18,22 @@
   "tasks": {
     "build": {
       "dependsOn": ["^build"],
-      "inputs": ["$TURBO_DEFAULT$", "!**/.claude/**", "!**/AGENTS.md", "!**/CLAUDE.md", "!**/README.md"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "!**/.claude/**",
+        "!**/AGENTS.md",
+        "!**/CLAUDE.md",
+        "!**/README.md",
+        "!module-boundaries.ts",
+        "!**/__fixtures__/**",
+        "!**/__tests__/**",
+        "!**/*.test.*",
+        "!**/*.spec.*",
+        "!tests/**",
+        "!vitest*.config.*",
+        "!vitest*setup.*",
+        "!tsconfig.test.json"
+      ],
       "env": ["CI", "NODE_ENV", "SOURCE_DATE_EPOCH", "VERCEL_ENV"],
       "passThroughEnv": [
         "APPLAUSE_ALLOWED_ORIGINS",
@@ -65,13 +80,13 @@
     },
     "build:data": {
       "dependsOn": ["^build"],
-      "inputs": ["$TURBO_DEFAULT$", "!**/.claude/**", "!**/AGENTS.md", "!**/CLAUDE.md", "!**/README.md"],
+      "inputs": ["$TURBO_DEFAULT$", "!**/.claude/**", "!**/AGENTS.md", "!**/CLAUDE.md", "!**/README.md", "!module-boundaries.ts"],
       "env": ["CI", "NODE_ENV", "SOURCE_DATE_EPOCH"],
       "outputs": ["generated/**"]
     },
     "build:script": {
       "dependsOn": ["^build"],
-      "inputs": ["$TURBO_DEFAULT$", "!**/.claude/**", "!**/AGENTS.md", "!**/CLAUDE.md", "!**/README.md"],
+      "inputs": ["$TURBO_DEFAULT$", "!**/.claude/**", "!**/AGENTS.md", "!**/CLAUDE.md", "!**/README.md", "!module-boundaries.ts"],
       "env": [
         "CI",
         "DAOYUAN_SENTRY_SOURCE_MAPS",
@@ -180,6 +195,7 @@
         "!**/AGENTS.md",
         "!**/CLAUDE.md",
         "!**/README.md",
+        "!module-boundaries.ts",
         "!**/__fixtures__/**",
         "!**/__tests__/**",
         "!**/*.test.*",
@@ -189,8 +205,11 @@
         "!vitest*.config.*"
       ]
     },
+    "boundaries": {
+      "inputs": ["module-boundaries.ts", "package.json"]
+    },
     "lint": {
-      "dependsOn": ["transit"],
+      "dependsOn": ["transit", "^boundaries"],
       "env": ["CI", "NODE_ENV"],
       "inputs": [
         "$TURBO_DEFAULT$",
@@ -199,20 +218,21 @@
         "!**/CLAUDE.md",
         "!**/README.md",
         "$TURBO_ROOT$/eslint.config.mjs",
+        "$TURBO_ROOT$/.oxlintrc.json",
+        "$TURBO_ROOT$/tooling/verification/lint.mjs",
+        "$TURBO_ROOT$/tooling/verification/oxlint-boundaries.mjs",
+        "$TURBO_ROOT$/tooling/verification/oxlint-compat.mjs",
         "$TURBO_ROOT$/tooling/verification/eslint.config.mjs",
-        "$TURBO_ROOT$/tooling/verification/module-boundaries/config.ts",
         "$TURBO_ROOT$/tooling/verification/module-boundaries/app-entries.ts",
         "$TURBO_ROOT$/tooling/verification/module-boundaries/entry-selection.ts",
         "$TURBO_ROOT$/tooling/verification/module-boundaries/package-entries.ts",
         "$TURBO_ROOT$/tooling/verification/module-boundaries/resolver.ts",
+        "$TURBO_ROOT$/tooling/verification/module-boundaries/workspaces.ts",
         "$TURBO_ROOT$/tooling/verification/module-boundaries/eslint-plugin.mjs",
         "$TURBO_ROOT$/tooling/verification/error-causes/eslint-plugin.mjs",
+        "$TURBO_ROOT$/tooling/verification/error-causes/parser.mjs",
         "$TURBO_ROOT$/tooling/verification/module-boundaries/import-policy.ts",
         "$TURBO_ROOT$/tsconfig.json",
-        "$TURBO_ROOT$/apps/*/package.json",
-        "$TURBO_ROOT$/packages/*/package.json",
-        "$TURBO_ROOT$/tooling/*/package.json",
-        "$TURBO_ROOT$/packages/config/eslint/**",
         "$TURBO_ROOT$/packages/config/tsconfig/**"
       ]
     },
@@ -225,6 +245,7 @@
         "!**/AGENTS.md",
         "!**/CLAUDE.md",
         "!**/README.md",
+        "!module-boundaries.ts",
         "$TURBO_ROOT$/packages/config/tsconfig/**"
       ]
     },
@@ -237,6 +258,7 @@
         "!**/AGENTS.md",
         "!**/CLAUDE.md",
         "!**/README.md",
+        "!module-boundaries.ts",
         "$TURBO_ROOT$/packages/config/testing/**"
       ]
     },

@@ -9,9 +9,10 @@ import {
 } from '@/app/workshop/api/assets/_lib/maintenance-operations';
 import {
   getWorkshopPublicationCleanupService,
-} from '@/modules/publication/server/cleanup-runtime';
+} from '@/platform/publication/cleanup-runtime';
 import {
   registerWorkshopObservability,
+  runObservedWorkshopRequest,
   workshopCloudflareSentryOptions,
 } from '@/platform/providers/cloudflare/observability';
 import {
@@ -28,12 +29,13 @@ import {
 } from '@/platform/providers/cloudflare/registry-metadata-consumer';
 import {
   publishWorkshopRegistryMetadataQueueMessage,
-} from '@/modules/registry/server/metadata-queue-publisher';
+} from '@/platform/registry/metadata-queue-publisher';
 import {
   getWorkshopPublicationRegistryRuntime,
-} from '@/modules/publication/server/registry-publication-runtime';
+} from '@/platform/publication/registry-publication-runtime';
 
 export {
+  WorkshopPublicationStepEntrypoint,
   WorkshopReleasePublicationWorkflow,
 } from '@/platform/providers/cloudflare/workflows/publication';
 export {
@@ -43,7 +45,11 @@ export {
 const workshopCloudflareHandler = {
   fetch(request, workerEnv, context) {
     registerWorkshopObservability();
-    return handler.fetch(request, workerEnv, context);
+    // Request-error reports state the response progress and downstream cancellation.
+    return runObservedWorkshopRequest(
+      request,
+      async () => handler.fetch(request, workerEnv, context),
+    );
   },
 
   async scheduled(controller, workerEnv, _context) {

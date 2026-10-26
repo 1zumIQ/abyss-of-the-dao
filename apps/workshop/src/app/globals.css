@@ -1,16 +1,17 @@
 @import "tailwindcss" source(none);
-@import "../modules/shell/ui/tailwind-theme.css";
+@import "tw-animate-css";
+@import "@daoyuan/ui/tailwind-theme.css";
 @import "@daoyuan/ui/tokens.css";
 @import "@daoyuan/ui/theme.css";
 @import "@daoyuan/ui/scrollbars.css";
 @import "@daoyuan/ui/topbar.css";
-@import "@daoyuan/ui/icon-segment.css";
+@import "@daoyuan/ui/segmented.css";
 @import "@daoyuan/ui/markdown.css";
 @import "@daoyuan/ui/skeleton.css";
 @import "@daoyuan/ui/reveal.css";
 @import "@daoyuan/ui/app-entrance.css";
-@import "@daoyuan/catalog/modal/styles.css";
-@import "@daoyuan/catalog/modal/portrait-controls.css";
+@import "@daoyuan/modal/styles.css";
+@import "@daoyuan/modal/portrait-controls.css";
 @import "@daoyuan/ui/dialog.css";
 @import "@daoyuan/ui/drawer.css";
 @import "@daoyuan/ui/toast.css";
@@ -19,120 +20,39 @@
 @import "@daoyuan/ui/legal-consent.css";
 @import "@daoyuan/ui/state-panel.css";
 @import "@daoyuan/ui/diagnostics.css";
-@import "@daoyuan/catalog/embed/ui/status.css";
+@import "@daoyuan/modal/embed/ui/status.css";
 @import "@daoyuan/ui/mobile-shell.css";
-@import "../modules/shell/ui/workshop-overlay.css";
-@import "../modules/shell/ui/primitives.css";
-@import "../modules/shell/ui/shell.css";
-@import "../modules/registry/ui/workshop-embed.css";
+@import "@daoyuan/workshop-client/workshop-overlay.css";
+@import "@daoyuan/ui/notice.css";
+@import "@daoyuan/ui/section-head.css";
+@import "@daoyuan/workshop-client/primitives.css";
+@import "@daoyuan/workshop-client/shell.css";
+@import "@daoyuan/registry/ui/workshop-embed.css";
 
 @source "../**/*.{ts,tsx}";
+@source "../../../../packages/auth/src/**/*.{ts,tsx}";
+@source "../../../../packages/content/src/**/*.{ts,tsx}";
+@source "../../../../packages/modal/src/**/*.{ts,tsx}";
+@source "../../../../packages/notifications/src/**/*.{ts,tsx}";
 @source "../../../../packages/ui/src/**/*.{ts,tsx}";
+@source "../../../../packages/workshop-client/src/**/*.{ts,tsx}";
+@source "../../../../packages/workshop-governance/src/**/*.{ts,tsx}";
+@source "../../../../packages/registry/src/**/*.{ts,tsx}";
+@source "../../../../packages/review/src/**/*.{ts,tsx}";
+@source "../../../../packages/editor/src/**/*.{ts,tsx}";
+@source "../../../../packages/previewer/src/**/*.{ts,tsx}";
 
-/* Workshop extension tokens inherit the base theme and shadcn aliases from
-   @daoyuan/ui/tokens.css. The site uses two breakpoints:
+/* Workshop consumes the shared design tokens from @daoyuan/ui/tokens.css and adds only its
+   layout widths and font aliases. The site uses two breakpoints:
    - Mobile: < 40rem
    - Desktop: >= 64rem; 40–64rem is transitional, with flexible component sizing. */
 :root {
-  /* ---- Fonts ---- */
   --font-sans: var(--font-family-sans);
   --font-serif: var(--font-family-serif);
-  --font-mono: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
 
-  /* ---- Workshop extension surfaces ---- */
-  --panel-raised: var(--panel-strong);
-  --panel-hover: #262626;
-
-  /* ---- Borders: neutral hairlines; gold reserved for brand emphasis ---- */
-  --line-gold: rgba(194, 163, 91, 0.34);
-
-  /* ---- Text ---- */
-  /* Keep secondary copy readable on the hover surface. */
-  --text-faint: #939393;
-
-  /* ---- Brand and semantic colors ---- */
-  --gold-soft: rgba(200, 164, 90, 0.14);
-  --gold-softer: rgba(200, 164, 90, 0.07);
-  --success: var(--jade);
-  --success-soft: rgba(133, 173, 149, 0.13);
-  --warning: #d9a35f;
-  --warning-soft: rgba(217, 163, 95, 0.13);
-  --error: var(--red);
-  --error-soft: rgba(208, 107, 97, 0.13);
-  --info-soft: rgba(147, 167, 196, 0.13);
-
-  /* ---- Spacing scale: 0.25rem increments ---- */
-  --space-1: 0.25rem;
-  --space-2: 0.5rem;
-  --space-3: 0.75rem;
-  --space-4: 1rem;
-  --space-5: 1.25rem;
-  --space-6: 1.5rem;
-  --space-8: 2rem;
-  --space-10: 2.5rem;
-  --space-12: 3rem;
-  --space-16: 4rem;
-
-  /* ---- Corner-radius scale ---- */
-  --radius-sm: 0.25rem;
-  --radius-md: 0.375rem;
-  --radius-lg: 0.625rem;
-  --radius-xl: 0.875rem;
-  --radius-full: 999rem;
-
-  /* ---- Shadow scale ---- */
-  --shadow-sm: 0 0.0625rem 0.125rem rgba(0, 0, 0, 0.24);
-  --shadow-md: 0 0.5rem 1.5rem rgba(0, 0, 0, 0.3);
-  --shadow-lg: 0 1rem 2.5rem rgba(0, 0, 0, 0.34);
-
-  /* ---- Type scale ---- */
-  --text-xs: 0.75rem;
-  --text-sm: 0.8125rem;
-  --text-md: 0.9375rem;
-  --text-lg: 1.125rem;
-  --text-xl: 1.375rem;
-  --text-2xl: 1.75rem;
-
-  /* ---- Workshop layout ---- */
   --workshop-max: 76rem;
   --workshop-reading: 52rem;
   --workshop-gutter: clamp(1rem, 3vw, 2rem);
-}
-
-/* Light theme applies only to <html data-theme="light">, with silk-paper and
-   ink-gold styling. This block owns Workshop extension surfaces and status colors;
-   shared tokens provide the base theme. */
-:root[data-theme='light'] {
-  /* ---- Workshop extension surfaces ---- */
-  --panel-raised: #ffffff;
-  --panel-hover: #f2f1ec;
-
-  /* ---- Borders: ink-colored hairlines ---- */
-  --line-gold: rgba(156, 123, 44, 0.45);
-
-  /* ---- Text ---- */
-  /* 4.5:1 against the raised panel (#ffffff). */
-  --text-faint: #706d61;
-
-  /* ---- Brand and semantic colors: brighter antique gold preserves paper contrast ---- */
-  --gold-soft: rgba(156, 123, 44, 0.14);
-  --gold-softer: rgba(156, 123, 44, 0.07);
-  --success-soft: rgba(76, 122, 94, 0.12);
-  --warning: #a8722a;
-  --warning-soft: rgba(168, 114, 42, 0.12);
-  --error-soft: rgba(177, 74, 60, 0.12);
-  --info-soft: rgba(74, 107, 150, 0.12);
-
-  /* ---- Softer corners in the light theme ---- */
-  --radius-sm: 0.375rem;
-  --radius-md: 0.5rem;
-  --radius-lg: 0.75rem;
-  --radius-xl: 1rem;
-
-  /* ---- Neutral, soft shadows ---- */
-  --shadow-sm: 0 0.0625rem 0.125rem rgba(102, 98, 90, 0.08);
-  --shadow-md: 0 0.5rem 1.5rem rgba(102, 98, 90, 0.1);
-  --shadow-lg: 0 1rem 2.5rem rgba(102, 98, 90, 0.12);
 }
 
 html {
@@ -141,9 +61,25 @@ html {
   scroll-behavior: smooth;
 }
 
+/* Local interaction transitions leave the surrounding controls live. */
+::view-transition-old(root) {
+  display: none;
+}
+
+::view-transition-new(root) {
+  animation: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
+  }
+
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation-duration: 0s !important;
+    animation-delay: 0s !important;
   }
 
   *,

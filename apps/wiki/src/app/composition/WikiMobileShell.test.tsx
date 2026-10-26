@@ -2,7 +2,7 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { setClientLocale } from '@daoyuan/i18n/browser';
 import { LocaleProvider } from '@daoyuan/i18n/react';
 import { renderToString } from 'react-dom/server';
-import { TestNotificationProvider, renderWithNotificationOwner as render } from '@/tooling/testing/notification-provider';
+import { TestNotificationProvider, renderWithNotificationOwner as render } from '@daoyuan/notifications/testing/notification-owner';
 import { useState, type ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -20,15 +20,15 @@ const mockPendingHref = vi.hoisted(() => ({
   current: undefined as string | undefined,
 }));
 
-vi.mock('next/navigation', async () => { const { createNextNavigationMock } = await import('@/tooling/testing/mock-next-navigation'); return createNextNavigationMock({
+vi.mock('next/navigation', async () => { const { createNextNavigationMock } = await import('@daoyuan/config/testing/next-navigation'); return createNextNavigationMock({
   usePathname: () => mockUsePathname(),
 }); });
 
-vi.mock('@/modules/auth/client/AuthProvider', () => ({
+vi.mock('@daoyuan/auth/wiki/client', () => ({
   useAuth: () => ({ openSettings: mockOpenSettings }),
 }));
 
-vi.mock('@/modules/catalog/preferences/client/UserPreferencesProvider', () => ({
+vi.mock("@/features/preferences/UserPreferencesProvider", () => ({
   useUserPreferences: () => ({ defaultVersion: mockDefaultVersion() }),
 }));
 
@@ -270,7 +270,7 @@ describe('WikiMobileShell', () => {
     );
     const filterActions = screen.getByRole('group', { name: "Filter actions" });
 
-    fireEvent.click(within(filterActions).getByRole('button', { name: "Filters" }));
+    fireEvent.click(within(filterActions).getByRole('menuitem', { name: "Filters" }));
     await waitFor(() => {
       expect(menuWasOpenWhenFiltersOpened).toHaveBeenCalledWith(false);
     });
@@ -281,7 +281,7 @@ describe('WikiMobileShell', () => {
     );
     const reopenedFilterActions = screen.getByRole('group', { name: "Filter actions" });
     fireEvent.click(
-      within(reopenedFilterActions).getByRole('button', { name: "Reset filters" }),
+      within(reopenedFilterActions).getByRole('menuitem', { name: "Reset filters" }),
     );
     expect(onReset).toHaveBeenCalledTimes(1);
   });

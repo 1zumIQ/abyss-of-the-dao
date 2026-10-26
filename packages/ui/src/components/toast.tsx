@@ -2,7 +2,7 @@
 
 import { Toast } from '@base-ui/react/toast';
 import { CircleAlert, CircleCheck, Info, TriangleAlert, X, type LucideIcon } from 'lucide-react';
-import { createContext, useContext, useMemo, type ReactNode } from 'react';
+import { createContext, useContext, useLayoutEffect, useMemo, type ReactNode } from 'react';
 
 import { useTranslations } from '@daoyuan/i18n/react';
 import { Button } from '@daoyuan/ui/button';
@@ -50,6 +50,36 @@ const fallbackToastContext: ToastContextValue = {
 
 const ToastContext = createContext<ToastContextValue>(fallbackToastContext);
 
+const guardedDocuments = new WeakSet<Document>();
+
+function isInToastLayer(target: EventTarget | null): boolean {
+  return target instanceof Element && target.closest('[data-app-toast-layer]') !== null;
+}
+
+/**
+ * The toast stack is an app-wide layer above every modal layer, not part of
+ * any one modal. Modal dialogs, drawers and frames listen on `document` for
+ * outside presses, focus leaving their scope and Tab/Escape; none of those
+ * apply to input inside the toast layer. This listener is installed before
+ * any modal mounts its own document listeners, so stopping propagation here
+ * keeps toast controls usable without dismissing or refocusing the modal.
+ * Toast handlers still run: React dispatches portal events at the portal
+ * container, below `document`.
+ */
+function installToastLayerGuard(ownerDocument: Document): void {
+  if (guardedDocuments.has(ownerDocument)) return;
+  guardedDocuments.add(ownerDocument);
+  const keepInToastLayer = (event: Event) => {
+    const target = event instanceof FocusEvent && event.type === 'focusout'
+      ? event.relatedTarget
+      : event.target;
+    if (isInToastLayer(target)) event.stopImmediatePropagation();
+  };
+  for (const type of ['pointerdown', 'mousedown', 'touchstart', 'focusin', 'focusout', 'keydown']) {
+    ownerDocument.addEventListener(type, keepInToastLayer);
+  }
+}
+
 export function useToast(): ToastContextValue {
   return useContext(ToastContext);
 }
@@ -57,6 +87,8 @@ export function useToast(): ToastContextValue {
 function ToastScope({ children }: { children: ReactNode }) {
   const t = useTranslations(uiMessages);
   const { toasts, add, close } = Toast.useToastManager<ToastData>();
+  // Layout effects run before any child modal's passive effects add listeners.
+  useLayoutEffect(() => installToastLayerGuard(document), []);
   const context = useMemo<ToastContextValue>(() => ({
     showToast(input) {
       const options = typeof input === 'string' ? { message: input } : input;
@@ -85,7 +117,7 @@ function ToastScope({ children }: { children: ReactNode }) {
     <ToastContext value={context}>
       {children}
       <Toast.Portal>
-        <Toast.Viewport className="c-toaster__viewport" aria-label={t('notifications')}>
+        <Toast.Viewport className="c-toaster__viewport" aria-label={t('notifications')} data-app-toast-layer="">
           {toasts.map((toast) => {
             const Icon = TOAST_ICONS[toast.type ?? 'info'] ?? Info;
             return (

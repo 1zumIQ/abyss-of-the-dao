@@ -31,8 +31,7 @@ async function startWiki(enabled: string) {
   vi.stubEnv('NEXT_PUBLIC_DAOYUAN_WIKI_ENVIRONMENT', 'preview');
   vi.stubEnv('__VINEXT_BUILD_ID', browserBuildId);
   const preference = await import('@daoyuan/monitoring/error-reporting-preference');
-  const reporter = await import('@/platform/observability/client-failure');
-  // eslint-disable-next-line daoyuan-boundaries/path-imports -- Loads the framework's browser entry exactly as it runs.
+  const reporter = await import('@daoyuan/wiki-observability/client');
   await import('./instrumentation-client');
   await vi.dynamicImportSettled();
   return { ...preference, ...reporter };
@@ -71,7 +70,8 @@ describe('Wiki browser error reporting', () => {
       const wiki = await startWiki('true');
       wiki.writeErrorReportingPreference(true);
       await vi.dynamicImportSettled();
-      const { AuthProvider, useAuth } = await import('@/modules/auth/client/AuthProvider');
+      const { AuthProvider, useAuth } = await import('@daoyuan/auth/wiki/client');
+      const { reportWikiClientFailure } = await import('@daoyuan/wiki-observability/client');
       const error = new TypeError('Auth connection interrupted');
       vi.stubGlobal('fetch', vi.fn(async () => {
         if (kind === 'network') throw error;
@@ -83,7 +83,11 @@ describe('Wiki browser error reporting', () => {
       }));
       vi.spyOn(console, 'error').mockImplementation(() => undefined);
       function Status() { return createElement('output', null, useAuth().status); }
-      const view = render(createElement(AuthProvider, null, createElement(Status)));
+      const view = render(createElement(AuthProvider, {
+        reportFailure: (failure: unknown, report: { failureId?: string; details: Record<string, unknown> }) => (
+          reportWikiClientFailure(failure, 'auth', report)
+        ),
+      }, createElement(Status)));
       await waitFor(() => expect(view.getByText('error')).toBeTruthy());
       await getClient()!.flush(1_000);
 
@@ -114,7 +118,8 @@ describe('Wiki browser error reporting', () => {
       const wiki = await startWiki('true');
       if (kind !== 'no-consent') wiki.writeErrorReportingPreference(true);
       await vi.dynamicImportSettled();
-      const { AuthProvider, useAuth } = await import('@/modules/auth/client/AuthProvider');
+      const { AuthProvider, useAuth } = await import('@daoyuan/auth/wiki/client');
+      const { reportWikiClientFailure } = await import('@daoyuan/wiki-observability/client');
       const { encodeAuthSessionResponse } = await import('@daoyuan/auth/contracts');
       vi.stubGlobal('fetch', vi.fn(async () => {
         if (kind === 'no-consent') throw new TypeError('Offline without consent');
@@ -123,7 +128,11 @@ describe('Wiki browser error reporting', () => {
       }));
       vi.spyOn(console, 'error').mockImplementation(() => undefined);
       function Status() { return createElement('output', null, useAuth().status); }
-      const view = render(createElement(AuthProvider, null, createElement(Status)));
+      const view = render(createElement(AuthProvider, {
+        reportFailure: (failure: unknown, report: { failureId?: string; details: Record<string, unknown> }) => (
+          reportWikiClientFailure(failure, 'auth', report)
+        ),
+      }, createElement(Status)));
       await waitFor(() => expect(view.getByText(kind === 'anonymous' ? 'unauthenticated' : 'error')).toBeTruthy());
       await getClient()?.flush(1_000);
       expect(outgoingEvents()).toHaveLength(0);
@@ -135,9 +144,10 @@ describe('Wiki browser error reporting', () => {
     wiki.writeErrorReportingPreference(true);
     await vi.dynamicImportSettled();
     const {
-      requestWikiCatalogAssetData, useWikiCatalogAssetFailureDiagnostic, WikiCatalogDataError,
-    } = await import('@/modules/catalog/client-data/client');
-    const { modalCharacterAssetCodec } = await import('@/modules/catalog/client-data/domain');
+      requestWikiCatalogAssetData, WikiCatalogDataError,
+    } = await import('@/shared/catalog/http');
+    const { useWikiCatalogAssetFailureDiagnostic } = await import('@/features/modal/character/asset-failure-diagnostic');
+    const { modalCharacterAssetCodec } = await import('@/features/modal/assets/contracts');
     const cause = new TypeError('Asset transfer interrupted');
     vi.stubGlobal('fetch', vi.fn(async () => { throw cause; }));
     const output = vi.spyOn(console, 'error').mockImplementation(() => undefined);

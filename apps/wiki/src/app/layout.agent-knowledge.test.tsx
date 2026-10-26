@@ -2,12 +2,12 @@ import { encodeAuthSessionResponse } from '@daoyuan/auth/contracts';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { waitFor } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 
 const isAgentFriendlyEnabled = vi.hoisted(() => vi.fn());
 vi.mock('#publishing/agent-friendly', () => ({ isAgentFriendlyEnabled }));
 vi.mock('next/navigation', async () => {
-  const { createNextNavigationMock } = await import('@/tooling/testing/mock-next-navigation');
+  const { createNextNavigationMock } = await import('@daoyuan/config/testing/next-navigation');
   return createNextNavigationMock();
 });
 vi.mock('next/font/google', () => ({
@@ -18,9 +18,14 @@ vi.mock('next/font/google', () => ({
 import RootLayout from './[locale]/layout';
 
 let root: Root;
+let consoleError: MockInstance<typeof console.error>;
 const registerTool = vi.fn().mockResolvedValue(undefined);
+// The root layout's inline scripts arrive in server HTML. React warns once when this
+// client-only render creates them instead; any other console error still fails.
+const CLIENT_SCRIPT_WARNING = 'Encountered a script tag while rendering React component.';
 
 beforeEach(() => {
+  consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
   isAgentFriendlyEnabled.mockReset();
   vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
     if (String(input) !== '/api/auth/session') throw new Error(`Unexpected request ${String(input)}`);
@@ -40,6 +45,8 @@ beforeEach(() => {
 
 afterEach(async () => {
   await act(async () => root.unmount());
+  expect(consoleError.mock.calls.filter(([message]) => !String(message).startsWith(CLIENT_SCRIPT_WARNING)))
+    .toEqual([]);
   Reflect.deleteProperty(document, 'modelContext');
   vi.unstubAllGlobals();
 });

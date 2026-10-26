@@ -1,0 +1,801 @@
+/* Import @daoyuan/ui dialog styles without overriding them. */
+@import "@daoyuan/ui/dialog.css";
+
+/* Draft editor shell contains layout, navigation, issues, save state, supplemental dialogs, and navigation progress. Each workspace owns its own entries/basic/assets/readme/relations/release stylesheet. BEM uses c-ed; breakpoints are 40rem and 64rem, with rem units. */
+
+/* Layout. */
+.c-ed-shell {
+  --ed-viewport-content-block-size: calc(
+    100dvh - var(--workshop-header-block-size) - var(--space-6) - var(--space-6)
+  );
+  --ed-form-control-block-size: 2rem;
+
+  display: grid;
+  gap: var(--space-6);
+  padding-block: var(--space-6);
+}
+
+.c-ed-content {
+  min-width: 0;
+}
+
+/* Workspace sections share one frame: a SectionHead, then panels on the page's 1rem rhythm. */
+.c-ed-section {
+  display: grid;
+  min-width: 0;
+  align-content: start;
+  gap: var(--space-4);
+}
+
+/* Editor panels are working surfaces: one compact density for every workspace instead of the
+   roomier page panel. Panels without a head or body slot use --ed-panel-padding directly. */
+.c-ed-content {
+  --ed-panel-padding: var(--space-4);
+}
+
+.c-ed-content .c-panel__head {
+  padding: var(--space-3) var(--space-4);
+}
+
+.c-ed-content .c-panel__body {
+  padding: var(--ed-panel-padding);
+}
+
+/* The current item in any editor list reads like the current section in the sidebar. */
+.c-ed-nav__link[aria-current="page"],
+.c-entries-list li.is-selected,
+.c-assets-style-list li.is-selected,
+.c-opening-list__item:has([aria-pressed="true"]) {
+  color: var(--gold-bright);
+  background: var(--gold-soft);
+}
+
+/* Validation findings listed beneath a field or file. */
+.c-ed-field-issues {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  gap: var(--space-1);
+  list-style: none;
+}
+
+.c-ed-field-issues > .c-feedback-text {
+  font-size: var(--text-xs);
+}
+
+/* Collapsible groups share one chevron summary. The boxed variant frames a group that stands
+   alone in a panel; the plain one separates groups inside a form. */
+.c-ed-disclosure > summary {
+  position: relative;
+  display: flex;
+  min-height: var(--touch-target-min-size);
+  align-items: center;
+  gap: var(--space-2);
+  padding-inline-start: 1.5rem;
+  color: var(--text);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  list-style: none;
+  cursor: pointer;
+}
+
+.c-ed-disclosure > summary::-webkit-details-marker {
+  display: none;
+}
+
+.c-ed-disclosure > summary::before {
+  position: absolute;
+  inset-inline-start: 0.25rem;
+  width: 0.45rem;
+  height: 0.45rem;
+  border-inline-end: 0.1rem solid currentColor;
+  border-block-end: 0.1rem solid currentColor;
+  color: var(--text-faint);
+  content: "";
+  transform: rotate(-45deg);
+  transition: transform 160ms ease;
+}
+
+.c-ed-disclosure[open] > summary::before {
+  transform: rotate(45deg);
+}
+
+.c-ed-disclosure > summary:focus-visible {
+  outline: 0.125rem solid var(--ring);
+  outline-offset: -0.125rem;
+}
+
+.c-ed-disclosure--boxed {
+  min-width: 0;
+  overflow: hidden;
+  border: 0.0625rem solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--panel-soft);
+}
+
+.c-ed-disclosure--boxed > summary {
+  padding: var(--space-2) var(--space-4) var(--space-2) 2.5rem;
+}
+
+.c-ed-disclosure--boxed > summary::before {
+  inset-inline-start: var(--space-4);
+}
+
+.c-ed-disclosure--boxed > summary:hover {
+  background: var(--panel-raised);
+}
+
+.c-ed-disclosure--boxed[open] > summary {
+  border-block-end: 0.0625rem solid var(--line);
+}
+
+/* Keep editor forms compact while preserving control-specific icon and list touch targets. Input group controls
+   fill their bordered group, which takes the shared mobile height. */
+.c-ed-shell .c-ed-content input:not([data-slot="input-group-control"]):is(
+  :not([type]),
+  [type="email"],
+  [type="number"],
+  [type="password"],
+  [type="search"],
+  [type="text"],
+  [type="url"]
+),
+.c-ed-shell .c-ed-content [data-slot="button"]:not([data-size^="icon"]) {
+  height: var(--ed-form-control-block-size);
+  min-height: var(--ed-form-control-block-size);
+}
+
+/* Keep sidebar and coordinator mounted during section transitions to avoid full skeleton flashes. */
+.c-ed-section-loading {
+  display: grid;
+  min-block-size: clamp(14rem, 50dvh, 24rem);
+  place-items: center;
+  opacity: 0;
+  animation: ed-section-loading-reveal 160ms ease 120ms forwards;
+}
+
+.c-ed-section-loading__content {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border: 0.0625rem solid var(--line);
+  border-radius: var(--radius-full);
+  color: var(--text-muted);
+  background: var(--panel-raised);
+  font-size: var(--text-sm);
+}
+
+.c-ed-section-loading__indicator {
+  width: 0.75rem;
+  aspect-ratio: 1;
+  border: 0.125rem solid color-mix(in srgb, currentColor 24%, transparent);
+  border-inline-end-color: currentColor;
+  border-radius: var(--radius-full);
+  animation: ed-section-loading-spin 700ms linear infinite;
+}
+
+@keyframes ed-section-loading-reveal {
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes ed-section-loading-spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+/* Top bar below 64rem; hidden on desktop. */
+.c-ed-topbar {
+  --ed-topbar-control-block-size: 2.25rem;
+
+  position: sticky;
+  z-index: 10;
+  top: calc(var(--workshop-header-block-size) + var(--space-2));
+  display: grid;
+  grid-template-columns: auto minmax(10rem, 18rem) minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: var(--space-1);
+  /* Padding must contain the child controls' 3px focus-visible rings to avoid overflow clipping. */
+  padding: var(--space-1);
+  overflow: hidden;
+  border: 0.0625rem solid var(--line);
+  border-radius: var(--radius-full);
+  background: color-mix(in srgb, var(--panel-raised) 88%, transparent);
+  box-shadow: 0 0.5rem 1.5rem rgba(0, 0, 0, 0.16);
+  -webkit-backdrop-filter: blur(0.875rem);
+  backdrop-filter: blur(0.875rem);
+}
+
+@media (width > 40rem) {
+  .c-ed-topbar {
+    box-shadow: var(--shadow-surface);
+  }
+}
+
+.c-ed-topbar__back {
+  display: inline-flex;
+  min-height: var(--ed-topbar-control-block-size);
+  align-items: center;
+  gap: var(--space-2);
+  padding-inline: var(--space-2);
+  border-radius: var(--radius-full);
+  color: var(--gold-bright);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  white-space: nowrap;
+  transition: color 140ms ease, background 140ms ease;
+}
+
+.c-ed-topbar__back:hover {
+  color: var(--gold-bright);
+}
+
+.c-ed-topbar__select {
+  width: 100%;
+  min-width: 0;
+}
+
+.c-ed-topbar__select > [data-slot="native-select"] {
+  height: var(--ed-topbar-control-block-size);
+  border-color: var(--line-gold);
+  border-radius: var(--radius-full);
+  color: var(--gold-bright);
+  background: color-mix(in srgb, var(--gold-softer) 72%, var(--panel-raised));
+  box-shadow: none;
+  font-weight: 600;
+}
+
+.c-ed-topbar__issues {
+  grid-column: 4;
+  height: var(--ed-topbar-control-block-size);
+  border-color: transparent;
+  border-radius: var(--radius-full);
+  color: var(--gold-bright);
+}
+
+.c-ed-topbar__issues:hover:not(:disabled) {
+  color: var(--gold-bright);
+}
+
+.c-ed-topbar__issues-icon {
+  color: currentColor;
+}
+
+.c-ed-topbar__issues[data-has-issues="true"] .c-ed-topbar__issues-icon {
+  color: var(--error);
+}
+
+.c-ed-topbar__issues-value {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Shared mobile shell chrome is visible at 40rem or narrower. */
+.c-ed-mobile-chrome__save {
+  display: flex;
+  min-block-size: var(--control-block-size-mobile);
+  align-items: center;
+  padding-inline: var(--space-1);
+}
+
+.c-ed-mobile-chrome__save > .c-ed-save--compact {
+  grid-column: auto;
+  min-height: auto;
+  padding-inline: 0;
+}
+
+.c-ed-mobile-chrome__save .c-ed-save__action {
+  display: inline-flex;
+  min-inline-size: var(--control-block-size-mobile);
+  min-block-size: var(--control-block-size-mobile);
+  align-items: center;
+  justify-content: center;
+  padding-inline: var(--space-2);
+}
+
+.c-ed-mobile-chrome__issues {
+  border-radius: var(--radius-full);
+  color: var(--gold-bright);
+}
+
+.c-ed-mobile-chrome__issues[data-has-issues="true"] .c-ed-topbar__issues-icon {
+  color: var(--error);
+}
+
+/* Sidebar. */
+/* On small screens, the top bar sticks to the page shell while the heading stays in normal flow. */
+.c-ed-side {
+  display: contents;
+}
+
+.c-ed-side__body {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-5);
+  padding-block-start: var(--space-4);
+}
+
+.c-ed-back {
+  display: none;
+  width: fit-content;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.c-ed-back:hover {
+  color: var(--text);
+}
+
+.c-ed-back__icon {
+  flex: 0 0 auto;
+}
+
+.c-ed-heading {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-2);
+}
+
+.c-ed-heading__line {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: var(--space-2);
+  row-gap: var(--space-1);
+}
+
+.c-ed-heading__title {
+  min-width: 0;
+  margin: 0;
+  font-size: var(--text-lg);
+  font-weight: 650;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.c-ed-heading__id {
+  display: flex;
+  margin: 0;
+  min-width: 0;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+}
+
+.c-ed-heading__id > code {
+  min-width: 0;
+}
+
+.c-ed-heading__badges {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.c-ed-copy {
+  display: inline-grid;
+  width: 1.75rem;
+  aspect-ratio: 1;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 0.0625rem solid transparent;
+  border-radius: var(--radius-full);
+  color: var(--text-faint);
+  background: none;
+  cursor: pointer;
+  transition: color 140ms ease, background 140ms ease, border-color 140ms ease;
+}
+
+.c-ed-copy:hover {
+  border-color: var(--button-border, var(--line-strong));
+  color: var(--text);
+  background: var(--panel-raised);
+}
+
+/* Desktop section navigation; a top-bar select replaces it below 64rem. */
+.c-ed-nav {
+  display: none;
+  gap: var(--space-5);
+}
+
+.c-ed-nav__group {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.c-ed-nav__list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  gap: 0.125rem;
+  list-style: none;
+}
+
+.c-ed-nav__link {
+  display: flex;
+  min-height: var(--touch-target-min-size);
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-full);
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  transition: color 120ms ease, background 120ms ease;
+}
+
+.c-ed-nav__link:hover {
+  color: var(--text);
+  background: var(--panel-raised);
+}
+
+.c-ed-nav__link[aria-current="page"] {
+  font-weight: 600;
+}
+
+.c-ed-nav__label {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.c-ed-nav__dirty {
+  width: 0.4375rem;
+  aspect-ratio: 1;
+  flex: 0 0 auto;
+  border-radius: var(--radius-full);
+  background: var(--gold-bright);
+}
+
+.c-ed-nav__count {
+  display: inline-grid;
+  min-width: 1.25rem;
+  flex: 0 0 auto;
+  place-items: center;
+  padding-inline: var(--space-1);
+  border-radius: var(--radius-full);
+  color: var(--error);
+  background: var(--error-soft);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  line-height: 1.25rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.c-ed-nav__pending {
+  width: 0.375rem;
+  aspect-ratio: 1;
+  flex: 0 0 auto;
+  border-radius: var(--radius-full);
+  background: currentColor;
+  opacity: 0;
+  visibility: hidden;
+}
+
+.c-ed-nav__pending.is-pending {
+  visibility: visible;
+  animation: ed-nav-pending-reveal 160ms ease 100ms forwards,
+    ed-nav-pending-pulse 900ms ease-in-out 100ms infinite;
+}
+
+@keyframes ed-nav-pending-reveal {
+  to {
+    opacity: 0.5;
+  }
+}
+
+@keyframes ed-nav-pending-pulse {
+  50% {
+    opacity: 0.18;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .c-ed-section-loading,
+  .c-ed-section-loading__indicator,
+  .c-ed-nav__pending.is-pending {
+    animation-duration: 1ms;
+    animation-delay: 0ms;
+    animation-iteration-count: 1;
+  }
+
+  .c-ed-disclosure > summary::before {
+    transition: none;
+  }
+}
+
+/* Sidebar save state and issues; compact top-bar controls replace them below 64rem. */
+.c-ed-side__footer {
+  display: none;
+  gap: var(--space-3);
+}
+
+.c-ed-issues-trigger {
+  width: 100%;
+}
+
+/* Save state. */
+.c-ed-save {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  line-height: 1.4;
+}
+
+.c-ed-save--compact {
+  grid-column: 5;
+  flex: 0 0 auto;
+  min-height: var(--ed-topbar-control-block-size);
+  padding-inline: var(--space-1);
+  white-space: nowrap;
+}
+
+.c-ed-save__dot {
+  width: 0.5rem;
+  aspect-ratio: 1;
+  flex: 0 0 auto;
+  border-radius: var(--radius-full);
+  background: var(--success);
+}
+
+.c-ed-save[data-state="dirty"] .c-ed-save__dot,
+.c-ed-save[data-state="saving"] .c-ed-save__dot,
+.c-ed-save[data-state="reconciling"] .c-ed-save__dot {
+  background: var(--warning);
+}
+
+.c-ed-save[data-state="error"] .c-ed-save__dot,
+.c-ed-save[data-state="conflict"] .c-ed-save__dot {
+  background: var(--error);
+}
+
+.c-ed-save__action {
+  padding: 0;
+  border: 0;
+  color: inherit;
+  background: none;
+  font-size: inherit;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.c-ed-save[data-state="error"] .c-ed-save__action,
+.c-ed-save[data-state="conflict"] .c-ed-save__action {
+  color: var(--error);
+}
+
+.c-ed-save__action:hover {
+  color: var(--text);
+}
+
+/* Issue drawer. */
+.c-ed-issues__body {
+  gap: var(--space-6);
+}
+
+.c-ed-issues__group {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.c-ed-issues__list {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.c-ed-issues__item {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-4);
+  border: 0.0625rem solid var(--line);
+  border-radius: var(--radius-lg);
+  background: color-mix(in srgb, var(--panel-soft) 72%, transparent);
+}
+
+.c-ed-issues__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.c-ed-issues__message {
+  margin: 0;
+  font-size: var(--text-sm);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.c-ed-issues__link {
+  display: inline-flex;
+  width: fit-content;
+  min-height: 2.25rem;
+  align-items: center;
+  color: var(--gold-bright);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  text-underline-offset: 0.2em;
+}
+
+.c-ed-issues__error {
+  margin: 0;
+  color: var(--error);
+  font-size: var(--text-sm);
+}
+
+/* Prompt fields. */
+.c-ed-dialog__field {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.c-ed-dialog__label {
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+/* Below 64rem, the top bar and heading form one compact region. */
+@media (max-width: 63.999rem) {
+  .c-ed-shell {
+    gap: var(--space-3);
+  }
+
+  .c-ed-side__body {
+    padding-block-start: 0;
+  }
+}
+
+/* Compact mobile toolbar below 40rem. */
+@media (max-width: 40rem) {
+  .c-ed-shell {
+    --ed-form-control-block-size: var(--control-block-size-mobile);
+
+    gap: var(--space-2);
+    padding-block-start: var(--space-2);
+  }
+
+  .c-ed-topbar {
+    display: none;
+  }
+
+  .c-ed-shell .c-ed-content [data-slot="button"][data-size^="icon"] {
+    min-inline-size: var(--control-block-size-mobile);
+    min-block-size: var(--control-block-size-mobile);
+  }
+
+  .c-ed-topbar__back {
+    width: var(--ed-topbar-control-block-size);
+    justify-content: center;
+    padding: 0;
+  }
+
+  .c-ed-topbar__back .c-ed-back__label,
+  .c-ed-topbar__issues-label {
+    display: none;
+  }
+
+  .c-ed-topbar__select > [data-slot="native-select"] {
+    font-size: var(--text-sm);
+    font-weight: 600;
+  }
+
+  .c-ed-topbar > .c-ed-topbar__issues {
+    grid-column: auto;
+    min-width: var(--ed-topbar-control-block-size);
+    padding-inline: var(--space-2);
+  }
+
+  .c-ed-topbar > .c-ed-save--compact {
+    grid-column: auto;
+  }
+
+  .c-ed-side__body {
+    gap: var(--space-3);
+  }
+
+  .c-ed-heading__title {
+    display: none;
+  }
+
+  .c-ed-heading__id {
+    align-items: flex-start;
+  }
+
+  .c-ed-heading__id > code.c-truncate {
+    overflow: visible;
+    text-overflow: clip;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .c-ed-copy {
+    width: var(--control-block-size-mobile);
+  }
+}
+
+/* Desktop sidebar and content columns at 64rem or wider. */
+@media (min-width: 64rem) {
+  /* The editor already has bottom spacing. Extra outer spacing pushes the sticky sidebar upward at the page end. */
+  .c-workshop-main:has(.c-ed-shell) {
+    padding-block-end: 0;
+  }
+
+  .c-ed-shell {
+    grid-template-columns: 16rem minmax(0, 1fr);
+  }
+
+  .c-ed-section-loading {
+    min-block-size: var(--ed-viewport-content-block-size);
+  }
+
+  .c-ed-topbar {
+    display: none;
+  }
+
+  .c-ed-side {
+    position: sticky;
+    top: calc(var(--workshop-header-block-size) + var(--space-6));
+    display: block;
+    max-height: var(--ed-viewport-content-block-size);
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+    scrollbar-width: thin;
+  }
+
+  .c-ed-side__body {
+    min-height: var(--ed-viewport-content-block-size);
+    padding-block-start: 0;
+  }
+
+  .c-ed-back {
+    display: inline-flex;
+  }
+
+  .c-ed-nav {
+    display: grid;
+  }
+
+  .c-ed-side__footer {
+    display: grid;
+    margin-block-start: auto;
+    padding-block-start: var(--space-5);
+  }
+}
+
+.c-quick-character {
+  display: grid;
+  gap: var(--space-6);
+}
+
+@media (width > 40rem) {
+  .c-ed-shell {
+    --ed-viewport-content-block-size: calc(100dvh - var(--workshop-header-block-size) - 1rem);
+    width: calc(100% - 2rem);
+    padding-block: 0 1rem;
+  }
+  .c-ed-topbar__back { display: none; }
+  .c-ed-side { top: var(--workshop-header-block-size); }
+}
+
+/* First navigation uses the same shell as the mounted editor. */
+.c-ed-loading__title {
+  inline-size: min(12rem, 80%);
+  block-size: 1.75rem;
+}
+
+.c-ed-loading__panel {
+  min-block-size: var(--ed-viewport-content-block-size);
+}

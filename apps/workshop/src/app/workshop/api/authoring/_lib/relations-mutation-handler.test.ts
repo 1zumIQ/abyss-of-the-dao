@@ -1,18 +1,18 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { WorkshopAuthoringError } from '@/modules/authoring/domain/contracts';
-import type { WorkshopActor } from '@/modules/identity/domain';
-import type { WorkshopProfileMutation } from '@/modules/identity/server';
-import type { WorkshopRequestIdentity } from '@/modules/identity/server/request-actor';
-import type { WorkshopDatabaseTransaction } from '@/platform/database/contract';
+import { WorkshopAuthoringError } from '@daoyuan/editor/domain/contracts';
+import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
+import type { WorkshopProfileMutation } from '@daoyuan/workshop-governance/identity/server';
+import type { WorkshopRequestIdentity } from '@daoyuan/workshop-governance/identity/server/request-actor';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 
 import { createWorkshopRelationsMutationHttpHandlers } from './relations-mutation-handler';
 
 const updateRelations = vi.hoisted(() => vi.fn<
-  typeof import('@/modules/authoring/server/relation-mutation').updateWorkshopDraftRelations
+  typeof import('@daoyuan/editor/authoring/server/relation-mutation').updateWorkshopDraftRelations
 >());
 
-vi.mock('@/modules/authoring/server/relation-mutation', () => ({
+vi.mock('@daoyuan/editor/authoring/server/relation-mutation', () => ({
   updateWorkshopDraftRelations: updateRelations,
 }));
 

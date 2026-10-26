@@ -121,7 +121,7 @@ describe('browser Sentry delivery confirmation', () => {
     const accepted = captureConsentedBrowserSentryDelivery(sdk.client, () => 'captured', 1_000);
     sdk.send('other', { statusCode: 200 });
     sdk.send('captured', { statusCode: 200 });
-    await expect(accepted).resolves.toBe(true);
+    await expect(accepted).resolves.toBe('accepted');
     expect(sdk.listeners.size).toBe(0);
   });
 
@@ -132,16 +132,32 @@ describe('browser Sentry delivery confirmation', () => {
     const sdk = createClient();
     const delivery = captureConsentedBrowserSentryDelivery(sdk.client, () => 'captured', 1_000);
     sdk.send('captured', response);
-    await expect(delivery).resolves.toBe(false);
+    await expect(delivery).resolves.toBe('rejected');
   });
 
-  it('gives up when the event never reaches the destination', async () => {
+  it('leaves a send without any response unconfirmed rather than failed', async () => {
     vi.useFakeTimers();
     const sdk = createClient();
-    const delivery = captureConsentedBrowserSentryDelivery(sdk.client, () => 'dropped', 1_000);
+    const delivery = captureConsentedBrowserSentryDelivery(sdk.client, () => 'silent', 1_000);
     await vi.advanceTimersByTimeAsync(1_000);
-    await expect(delivery).resolves.toBe(false);
+    await expect(delivery).resolves.toBe('unconfirmed');
     expect(sdk.listeners.size).toBe(0);
+  });
+
+  it.each([
+    { label: 'after capture returns', synchronous: false },
+    { label: 'before capture returns', synchronous: true },
+  ])('settles a sanitizer drop $label as rejected without waiting', async ({ synchronous }) => {
+    vi.useFakeTimers();
+    const sdk = createClient();
+    const drop = (eventId: string) => sanitizeConsentedBrowserSentryEvent({ event_id: eventId, type: undefined }, {}, () => null);
+    const delivery = captureConsentedBrowserSentryDelivery(sdk.client, () => {
+      if (synchronous) drop(`dropped-${String(synchronous)}`);
+      return `dropped-${String(synchronous)}`;
+    }, 1_000);
+    if (!synchronous) drop('dropped-false');
+    await expect(delivery).resolves.toBe('rejected');
+    expect(vi.getTimerCount()).toBe(0);
   });
 
   it('captures nothing without consent so the failure stays eligible for a later send', () => {
@@ -168,7 +184,7 @@ describe('browser Sentry delivery confirmation', () => {
     expect(scope.setTag).toHaveBeenCalledExactlyOnceWith('app.failure_id', 'failure-1');
     expect(captureException).toHaveBeenCalledExactlyOnceWith(error);
     sdk.send('captured', { statusCode: 200 });
-    await expect(delivery).resolves.toBe(true);
+    await expect(delivery).resolves.toBe('accepted');
 
     writeErrorReportingPreference(false);
     expect(report({ failureId: 'failure-2' }, error)).toBeUndefined();
@@ -177,11 +193,11 @@ describe('browser Sentry delivery confirmation', () => {
 
   it('reports no delivery without a client or when capturing throws', async () => {
     const capture = vi.fn(() => 'captured');
-    await expect(captureConsentedBrowserSentryDelivery(undefined, capture, 1_000)).resolves.toBe(false);
+    await expect(captureConsentedBrowserSentryDelivery(undefined, capture, 1_000)).resolves.toBe('rejected');
     expect(capture).toHaveBeenCalledOnce();
     const sdk = createClient();
     await expect(captureConsentedBrowserSentryDelivery(sdk.client, () => { throw new Error('capture failed'); }, 1_000))
-      .resolves.toBe(false);
+      .resolves.toBe('rejected');
     expect(sdk.listeners.size).toBe(0);
   });
 });

@@ -10,29 +10,10 @@ import { instrumentWorkflowWithSentry } from '@sentry/cloudflare';
 
 import {
   runReleasePublicationWorkflow,
-} from '@/modules/publication/workflow/orchestration';
+} from '@daoyuan/publication/workflow/orchestration';
 import {
-  publicationWorkflowPublishRegistryStepOutputCodec,
-  publicationWorkflowSealRegistryStepOutputCodec,
-} from '@/modules/publication/domain';
-import {
-  projectPublicationWorkflowError,
-  PublicationWorkflowTerminalError,
-} from '@/modules/publication/workflow/terminal-error';
-import {
-  buildPublicationArtifactOperation,
-  commitRegistrySnapshotOperation,
-  listUnverifiedPublicationAssetsOperation,
-  prepareRegistryPublicationOperation,
-  PublicationWorkflowBoundaryError,
-  PublicationWorkflowRetryError,
-  PUBLICATION_WORKFLOW_STEP_MAX_RETRIES,
-  publishPublicationAssetOperation,
-  sealRegistrySnapshotOperation,
-  recordPublicationExecutionFailureOperation,
-  registerPublicationAttemptOperation,
-  type PublicationWorkflowOperationContext,
-} from '@/modules/publication/workflow/operations';
+  publicationWorkflowInputCodec,
+} from '@daoyuan/publication/domain';
 import {
   refreshWorkshopConsumerPages,
 } from '@/platform/providers/cloudflare/maintenance-request';
@@ -40,74 +21,67 @@ import {
   registerWorkshopObservability,
   workshopCloudflareWorkflowSentryOptions,
 } from '@/platform/providers/cloudflare/observability';
-import { reportWorkshopFailure } from '@/platform/observability/server';
+import {
+  decodePublicationStepResult,
+  PUBLICATION_WORKFLOW_STEP_RETRIES as RETRIES,
+  reportPublicationWorkflowFailure as reportFailure,
+  type PublicationStepOperationName,
+  type PublicationStepRequest,
+  type PublicationWorkflowFailureIdentity as WorkflowFailureIdentity,
+} from './publication-steps';
+import { createReportedStepFailures } from './step-failures';
 
-type PublicationOperationResult =
-  | Awaited<ReturnType<typeof buildPublicationArtifactOperation>>
-  | Awaited<ReturnType<typeof listUnverifiedPublicationAssetsOperation>>
-  | Awaited<ReturnType<typeof prepareRegistryPublicationOperation>>
-  | Awaited<ReturnType<typeof publishPublicationAssetOperation>>
-  | Awaited<ReturnType<typeof sealRegistrySnapshotOperation>>
-  | Awaited<ReturnType<typeof commitRegistrySnapshotOperation>>
-  | Awaited<ReturnType<typeof recordPublicationExecutionFailureOperation>>
-  | Awaited<ReturnType<typeof registerPublicationAttemptOperation>>;
+export {
+  WorkshopPublicationStepEntrypoint,
+  type PublicationStepRequest,
+  type PublicationStepResult,
+} from './publication-steps';
 
-type PublicationOperation = (
-  persisted: unknown,
-  context: PublicationWorkflowOperationContext,
-) => Promise<PublicationOperationResult>;
+type PublicationStepDispatch = (request: PublicationStepRequest) => Promise<unknown>;
 
-const RETRIES = Object.freeze({
-  limit: PUBLICATION_WORKFLOW_STEP_MAX_RETRIES,
-  backoff: 'constant' as const,
-  delay: ({ error }: Readonly<{ error: Error }>) => (
-    error instanceof PublicationWorkflowRetryError
-      ? error.retryAfterMs ?? 1_000
-      : 1_000
-  ),
-});
-
-function reportFailure(
-  error: unknown,
-  executionId: string,
-  attempt?: number,
-): void {
-  reportWorkshopFailure(error, {
-    // A classified terminal outcome's original exception was already reported
-    // at error level by the step attempt that observed it.
-    ...(error instanceof PublicationWorkflowTerminalError ? { level: 'warning' as const } : {}),
-    boundary: 'workflow',
-    subsystem: 'publication',
-    operation: 'run_publication_workflow',
-    executionId,
-    ...(attempt === undefined ? {} : { attempt }),
-    errorProjection: projectPublicationWorkflowError(error),
-  });
+function releasePublicationIdOf(payload: unknown): string | undefined {
+  const decoded = publicationWorkflowInputCodec.safeDecode(payload);
+  return decoded.success ? decoded.data.data.releasePublicationId : undefined;
 }
 
 function runStep(
   step: WorkflowStep,
   name: string,
   persisted: unknown,
-  workflowRunId: string,
-  operation: PublicationOperation,
+  identity: WorkflowFailureIdentity,
+  operation: PublicationStepOperationName,
+  dispatch: PublicationStepDispatch,
+  onTerminalReport: (error: unknown) => void,
 ) {
   return step.do(name, { retries: RETRIES }, async (context) => {
+    let persistedResult: unknown;
     try {
-      return await operation(persisted, {
-        workflowRunId,
+      persistedResult = await dispatch({
+        operation,
+        persisted,
+        identity,
         attempt: context.attempt,
       });
     } catch (error) {
-      const stepError = error instanceof PublicationWorkflowBoundaryError
-        ? Object.assign(new NonRetryableError(error.message), { cause: error })
-        : error;
-      if (stepError instanceof NonRetryableError || context.attempt > RETRIES.limit) {
-        // Capture the thrown object with owner context before the SDK's step hook.
-        reportFailure(stepError, workflowRunId, context.attempt);
+      // The step invocation itself failed, for example by exceeding its CPU limit.
+      if (context.attempt > RETRIES.limit) {
+        reportFailure(error, identity, context.attempt);
+        onTerminalReport(error);
       }
-      throw stepError;
+      throw error;
     }
+    const result = decodePublicationStepResult(persistedResult);
+    if ('output' in result) return result.output;
+    if (result.reported) {
+      onTerminalReport(result.error);
+    } else if (
+      result.error instanceof NonRetryableError
+      || context.attempt > RETRIES.limit
+    ) {
+      reportFailure(result.error, identity, context.attempt);
+      onTerminalReport(result.error);
+    }
+    throw result.error;
   });
 }
 
@@ -120,66 +94,69 @@ class WorkshopReleasePublicationWorkflowBase extends WorkflowEntrypoint<
     step: WorkflowStep,
   ) {
     registerWorkshopObservability();
+    const workItemId = releasePublicationIdOf(event.payload);
+    const identity: WorkflowFailureIdentity = {
+      executionId: event.instanceId,
+      ...(workItemId === undefined ? {} : { workItemId }),
+    };
+    const reportedStepFailures = createReportedStepFailures();
+    // Each step runs in its own invocation; this one only orchestrates them.
+    const dispatch: PublicationStepDispatch = (request) => (
+      this.ctx.exports.WorkshopPublicationStepEntrypoint.runStep(request)
+    );
     const run = (
       name: string,
       input: unknown,
-      operation: PublicationOperation,
-    ) => runStep(step, name, input, event.instanceId, operation);
+      operation: PublicationStepOperationName,
+    ) => runStep(step, name, input, identity, operation, dispatch, reportedStepFailures.add);
 
     try {
       return await runReleasePublicationWorkflow(event.payload, {
-        fatal(message): never {
-          throw new NonRetryableError(message);
+        fatal(message, cause): never {
+          throw Object.assign(
+            new NonRetryableError(message),
+            cause === undefined ? {} : { cause },
+          );
         },
         registerAttempt: (input) => run(
           'register publication attempt',
           input,
-          registerPublicationAttemptOperation,
+          'register_attempt',
         ),
         listAssets: (input) => run(
           'list publication assets',
           input,
-          listUnverifiedPublicationAssetsOperation,
+          'list_assets',
         ),
         publishAsset: (input, objectId) => run(
           `publish asset ${objectId}`,
           input,
-          publishPublicationAssetOperation,
+          'publish_asset',
         ),
         buildArtifact: (input) => run(
           'build publication artifact',
           input,
-          buildPublicationArtifactOperation,
+          'build_artifact',
         ),
         prepareRegistry: (input) => run(
           'prepare registry publication',
           input,
-          prepareRegistryPublicationOperation,
+          'prepare_registry',
         ),
-        publishRegistry: async (input) => {
-          const persistedSeal = await run(
-            'seal registry snapshot',
-            input,
-            sealRegistrySnapshotOperation,
-          );
-          const sealed = publicationWorkflowSealRegistryStepOutputCodec.decode(
-            persistedSeal,
-          ).data;
-          if (sealed.status !== 'completed') {
-            return publicationWorkflowPublishRegistryStepOutputCodec.encode(
-              sealed,
-            );
-          }
-          return run(
-            'commit registry snapshot',
-            input,
-            commitRegistrySnapshotOperation,
-          );
-        },
+        sealRegistry: (input) => run(
+          'seal registry snapshot',
+          input,
+          'seal_registry',
+        ),
+        commitRegistry: (input) => run(
+          'commit registry snapshot',
+          input,
+          'commit_registry',
+        ),
         recordFailure: (input) => run(
           'record publication failure',
           input,
-          recordPublicationExecutionFailureOperation,
+          'record_failure',
         ),
         waitForRegistry: (retryAfterMs) => step.sleep(
           'wait for registry writer',
@@ -198,7 +175,8 @@ class WorkshopReleasePublicationWorkflowBase extends WorkflowEntrypoint<
                 return null;
               } catch (error) {
                 if (context.attempt > RETRIES.limit) {
-                  reportFailure(error, event.instanceId, context.attempt);
+                  reportFailure(error, identity, context.attempt);
+                  reportedStepFailures.add(error);
                 }
                 throw error;
               }
@@ -207,7 +185,12 @@ class WorkshopReleasePublicationWorkflowBase extends WorkflowEntrypoint<
         },
       });
     } catch (error) {
-      reportFailure(error, event.instanceId);
+      reportFailure(
+        error,
+        identity,
+        undefined,
+        reportedStepFailures.has(error),
+      );
       throw error;
     }
   }

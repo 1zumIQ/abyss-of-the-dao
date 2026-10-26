@@ -1,17 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { WorkshopAuthoringError } from '@/modules/authoring/domain/contracts';
+import { WorkshopAuthoringError } from '@daoyuan/editor/domain/contracts';
 import {
   parseTavernJsonImport,
   WORKSHOP_TAVERN_JSON_IMPORT_MAX_ENTRIES,
-} from '@/modules/authoring/domain/tavern-json-import';
-import type { WorkshopActor } from '@/modules/identity/domain';
-import type { WorkshopProfileMutation } from '@/modules/identity/server';
-import type { WorkshopRequestIdentity } from '@/modules/identity/server/request-actor';
-import type { WorkshopDatabaseTransaction } from '@/platform/database/contract';
-import type { SanitizedWorkshopFailure } from '@/platform/observability';
-import { reportWorkshopServerFailure } from '@/platform/observability/server';
-import { installWorkshopFailureReporter } from '@/platform/observability/server/reporter';
+} from '@daoyuan/editor/domain/tavern-json-import';
+import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
+import type { WorkshopProfileMutation } from '@daoyuan/workshop-governance/identity/server';
+import type { WorkshopRequestIdentity } from '@daoyuan/workshop-governance/identity/server/request-actor';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
+import type { SanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure';
+import { reportWorkshopServerFailure } from '@daoyuan/workshop-observability/server';
+import { installWorkshopFailureReporter } from '@daoyuan/workshop-observability/server/reporter';
 
 import {
   WORKSHOP_README_COMMAND_JSON_MAX_BYTES,
@@ -20,15 +20,15 @@ import {
 import { createWorkshopSectionMutationHttpHandlers } from './section-mutation-handlers';
 
 const operations = vi.hoisted(() => ({
-  updateBasic: vi.fn<typeof import('@/modules/authoring/server/section-mutations').updateWorkshopDraftBasic>(),
-  createEntry: vi.fn<typeof import('@/modules/authoring/server/section-mutations').createWorkshopDraftEntry>(),
-  importEntries: vi.fn<typeof import('@/modules/authoring/server/section-mutations').importWorkshopDraftEntries>(),
-  deleteEntries: vi.fn<typeof import('@/modules/authoring/server/section-mutations').deleteWorkshopDraftEntries>(),
-  disableEntryRecursion: vi.fn<typeof import('@/modules/authoring/server/section-mutations').disableWorkshopDraftEntryRecursion>(),
+  updateBasic: vi.fn<typeof import('@daoyuan/editor/authoring/server/section-mutations').updateWorkshopDraftBasic>(),
+  createEntry: vi.fn<typeof import('@daoyuan/editor/authoring/server/section-mutations').createWorkshopDraftEntry>(),
+  importEntries: vi.fn<typeof import('@daoyuan/editor/authoring/server/section-mutations').importWorkshopDraftEntries>(),
+  deleteEntries: vi.fn<typeof import('@daoyuan/editor/authoring/server/section-mutations').deleteWorkshopDraftEntries>(),
+  disableEntryRecursion: vi.fn<typeof import('@daoyuan/editor/authoring/server/section-mutations').disableWorkshopDraftEntryRecursion>(),
 }));
 
-vi.mock('@/modules/authoring/server/section-mutations', async (importOriginal) => ({
-  ...await importOriginal<typeof import('@/modules/authoring/server/section-mutations')>(),
+vi.mock('@daoyuan/editor/authoring/server/section-mutations', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@daoyuan/editor/authoring/server/section-mutations')>(),
   updateWorkshopDraftBasic: operations.updateBasic,
   createWorkshopDraftEntry: operations.createEntry,
   importWorkshopDraftEntries: operations.importEntries,
@@ -158,6 +158,78 @@ describe('Workshop section-mutation HTTP handlers', () => {
       expect(response.headers.get('X-Workshop-Failure-Id')).toBe(reports[0]!.failureId);
     },
   );
+
+  it('reports the compared operands of a rejected Draft check without its hashes', async () => {
+    const reports: SanitizedWorkshopFailure[] = [];
+    installWorkshopFailureReporter((error, context) => {
+      const report = reportWorkshopServerFailure(error, 'cloudflare-worker', context);
+      if (report) reports.push(report);
+      return report;
+    });
+    operations.updateBasic.mockRejectedValueOnce(new WorkshopAuthoringError(
+      'DRAFT_REVISION_CONFLICT', 'stale', {
+        check: { reason: 'revision_stale', expected: { revision: 3 }, observed: { revision: 5 } },
+      },
+    ));
+    operations.deleteEntries.mockRejectedValueOnce(new WorkshopAuthoringError(
+      'DRAFT_DATA_INVALID', 'changed', {
+        check: {
+          reason: 'content_changed_before_lock',
+          expected: { revision: 3, contentHash: 'a'.repeat(64), payloadBytes: 10 },
+          observed: { revision: 3, contentHash: 'b'.repeat(64), payloadBytes: 12 },
+        },
+      },
+    ));
+    const basic = { expectedRevision: 3, version: '1.1.0', displayName: 'Snow', summary: 'Summary', tags: ['story'] };
+
+    expect((await handlers().updateBasic(requestWith('PUT', '/basic', basic), parameters())).status).toBe(409);
+    expect((await handlers().deleteEntries(
+      requestWith('DELETE', '/entries', { expectedRevision: 3, entryIds: [entryId] }), parameters(),
+    )).status).toBe(503);
+
+    expect(reports).toEqual([
+      expect.objectContaining({
+        level: 'warning',
+        httpCode: 'DRAFT_REVISION_CONFLICT',
+        error: expect.objectContaining({
+          kind: 'WorkshopAuthoringCheck',
+          reason: 'revision_stale',
+          counters: { expected_revision: 3, observed_revision: 5 },
+        }),
+      }),
+      expect.objectContaining({
+        level: 'error',
+        httpCode: 'DRAFT_DATA_INVALID',
+        error: expect.objectContaining({
+          reason: 'content_changed_before_lock',
+          counters: {
+            expected_revision: 3, expected_payloadBytes: 10,
+            observed_revision: 3, observed_payloadBytes: 12,
+          },
+        }),
+      }),
+    ]);
+    // Hashes stay on the thrown error for the exception record, not in the projection.
+    expect(JSON.stringify(reports)).not.toMatch(/a{64}|b{64}/u);
+  });
+
+  it('still answers and reports a failure whose cause accessor throws', async () => {
+    const reports: SanitizedWorkshopFailure[] = [];
+    installWorkshopFailureReporter((error, context) => {
+      const report = reportWorkshopServerFailure(error, 'cloudflare-worker', context);
+      if (report) reports.push(report);
+      return report;
+    });
+    const hostile = new Error('hostile cause');
+    Object.defineProperty(hostile, 'cause', { get() { throw new Error('cause getter'); } });
+    operations.updateBasic.mockRejectedValueOnce(hostile);
+    const basic = { expectedRevision: 3, version: '1.1.0', displayName: 'Snow', summary: 'Summary', tags: ['story'] };
+
+    const response = await handlers().updateBasic(requestWith('PUT', '/basic', basic), parameters());
+
+    expect(response.status).toBe(503);
+    expect(reports).toEqual([expect.objectContaining({ httpCode: 'SERVICE_UNAVAILABLE' })]);
+  });
 
   it('classifies a persistence outage without exposing driver details', async () => {
     let report: SanitizedWorkshopFailure | null = null;

@@ -1,17 +1,20 @@
-import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/catalog/embed/protocol/workshop-dymod/media-types';
+import { registryArtifactDownloadApiPath } from '@daoyuan/domain/registry/artifact-download';
+import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
 
 import { describe, expect, it, vi } from 'vitest';
 
 import {
   artifactDownloadCapabilityResponseCodec,
+} from '@daoyuan/domain/registry/artifact-download';
+import {
   decodeRegistryIndexWire,
-  registryArtifactDownloadApiPath,
   registrySnapshotDescriptorWireSchemaV1,
-} from '@/modules/registry/domain';
+} from '@daoyuan/domain/registry/snapshot';
+
 import {
   MaterializedRegistryReadError,
   type MaterializedRegistrySnapshot,
-} from '@/modules/registry/server';
+} from '@daoyuan/registry/server';
 
 import {
   createArtifactHttpHandlers,

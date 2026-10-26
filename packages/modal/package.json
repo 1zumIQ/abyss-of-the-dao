@@ -1,0 +1,56 @@
+{
+  "name": "@daoyuan/modal",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./embed/protocol/host-theme": "./src/embed/protocol/host-theme.ts",
+    "./embed/protocol/messages": "./src/embed/protocol/embed-messages.ts",
+    "./embed/protocol/theme": "./src/embed/protocol/embed-theme.ts",
+    "./embed/ui/modal-bridge": "./src/embed/ui/modal-bridge/index.tsx",
+    "./embed/ui/status": "./src/embed/ui/status/index.tsx",
+    "./embed/ui/status.css": "./src/embed/ui/status/status.css",
+    "./embed/ui/theme-bootstrap": "./src/embed/ui/embed-theme-bootstrap.tsx",
+    "./entry": "./src/entry/index.tsx",
+    "./escape": "./src/escape/index.ts",
+    "./frame": "./src/frame/index.tsx",
+    "./frame/after-next-paint": "./src/frame/after-next-paint.ts",
+    "./frame/backdrop-dismiss": "./src/frame/backdrop-dismiss.ts",
+    "./frame/overlay": "./src/frame/overlay.ts",
+    "./layout": "./src/layout/index.ts",
+    "./media": "./src/media/index.tsx",
+    "./messages": "./src/i18n/index.ts",
+    "./portrait-controls": "./src/portrait-controls/index.tsx",
+    "./portrait-controls.css": "./src/portrait-controls/styles.css",
+    "./portrait-controls/drag": "./src/portrait-controls/use-portrait-switch-drag.ts",
+    "./styles.css": "./src/styles.css",
+    "./vertical-cover": "./src/vertical-cover/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsrs -p tsconfig.json --noEmit && tsrs -p tsconfig.test.json --noEmit",
+    "lint": "node ../../tooling/verification/lint.mjs src vitest.config.ts --max-warnings=0",
+    "test:unit": "vitest run"
+  },
+  "dependencies": {
+    "@daoyuan/i18n": "workspace:*",
+    "@daoyuan/schema": "workspace:*",
+    "@daoyuan/ui": "workspace:*",
+    "react": "catalog:",
+    "react-dom": "catalog:",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@daoyuan/config": "workspace:*",
+    "@testing-library/jest-dom": "catalog:",
+    "@testing-library/react": "catalog:",
+    "@types/node": "catalog:",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "@vitejs/plugin-react": "catalog:",
+    "eslint": "catalog:",
+    "jsdom": "catalog:",
+    "tsrs": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

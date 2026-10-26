@@ -2,8 +2,8 @@ import { notFound } from 'next/navigation';
 
 import {
   workshopModerationPackageRecordIdSchema,
-} from '@/modules/moderation/domain';
-import { PackageReleasesData } from '@/modules/administration/ui/data/PackageReleasesData';
+} from '@daoyuan/workshop-governance/moderation/domain';
+import { PackageReleasesData } from '@daoyuan/workshop-governance/administration/ui/data/PackageReleasesData';
 import {
   parsePackageReleaseGovernancePageQuery,
 } from '../../_lib/package-release-governance-query';

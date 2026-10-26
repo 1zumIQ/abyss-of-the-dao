@@ -8,15 +8,13 @@ import {
   parseCliOptions,
 } from '@daoyuan/cli/parse';
 import type * as NextEnv from '@next/env';
-import { publisherIdSchema } from '@/modules/content/domain';
+import { publisherIdSchema } from '@daoyuan/domain/mod-content';
 import {
   createDrizzleAdminBootstrapPersistence,
   createWorkshopAdminBootstrapService,
-} from '@/modules/identity/server';
-import {
-  withWorkshopDb,
-  type WorkshopDatabaseExecutor,
-} from '@/platform/database/server';
+} from '@daoyuan/workshop-governance/identity/server';
+import { withWorkshopDb } from '@/platform/database';
+import type { WorkshopDatabaseExecutor } from '@daoyuan/database/workshop/contract';
 import { z } from 'zod';
 
 const { loadEnvConfig } = createRequire(import.meta.url)('@next/env') as typeof NextEnv;

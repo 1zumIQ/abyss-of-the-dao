@@ -1,6 +1,5 @@
 import { constants } from 'node:fs';
 import { createHash, randomUUID } from 'node:crypto';
-import { execFileSync } from 'node:child_process';
 import {
   access,
   mkdtemp,
@@ -14,15 +13,20 @@ import { join, relative, resolve } from 'node:path';
 import { parse as parseJsonc } from 'jsonc-parser';
 import { z } from 'zod';
 import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
+import { readEnabledSentryDsn } from '@daoyuan/monitoring/sentry';
 import {
+  parseCloudflareDeployedVersion,
   prepareSentrySourceMaps,
+  readSentryBuildMetadata,
+  readSentrySourceRevision,
   readSentryUploadConfiguration,
   recordSentryRelease,
   SENTRY_SOURCE_MAPS_ENV,
   uploadSentrySourceMaps,
+  writeSentryBuildMetadata,
 } from '@daoyuan/cli/sentry';
 
-import { dymodPublicKeyRegistryCodec } from '@/modules/dymod/domain';
+import { dymodPublicKeyRegistryCodec } from '@daoyuan/domain/dymod/key-registry';
 
 import {
   cloudflareRuntimeVariableNames,
@@ -45,7 +49,7 @@ import {
 } from '../contracts';
 import {
   workshopCloudflareDatabaseCompatibilityTag,
-} from '../../database/deployment-compatibility';
+} from '@daoyuan/database/tooling/workshop/deployment-compatibility';
 import {
   prepareWorkshopRegistryDeploymentHook,
   type WorkshopRegistryDeploymentHook,
@@ -132,9 +136,15 @@ const viteClientManifestSchema = z.record(
 
 const WORKSHOP_REGISTRY_CLIENT_CHUNK_NAME =
   'WorkshopConsumerRegistryProvider';
-const WORKSHOP_PREVIEW_CLIENT_CHUNK_NAME = 'WorkshopPreviewProvider';
+// The App's platform Worker factory is a dynamic client entry whose manifest
+// key is its source path; bundling may inline the Preview Provider composition
+// into a client-reference group, so its chunk name is not a stable anchor.
+const WORKSHOP_PREVIEW_WORKER_PROVIDER_ENTRY =
+  'src/platform/providers/client/cloudflare/preview-worker.ts';
+// Vinext emits Web Workers under its managed workers directory with hash-only
+// names, so the Worker factory's closure, not the file name, identifies it.
 const WORKSHOP_PREVIEW_WORKER_ASSET_PATTERN =
-  /(?:^|\/)workshop-preview\.worker-[A-Za-z0-9_-]+\.js$/u;
+  /(?:^|\/)_next\/static\/workers\/[a-f0-9]{8}-[A-Za-z0-9_-]+\.js$/u;
 const DIRECT_WORKER_CONSTRUCTOR_URL_PATTERN =
   /new\s+Worker\s*\(\s*(["'`])([^"'`]+)\1/gu;
 const BASED_WORKER_CONSTRUCTOR_URL_PATTERN =
@@ -395,18 +405,15 @@ async function readManifestArtifactClosure(
 async function assertCloudflarePreviewWorkerArtifact(
   clientRoot: string,
   manifest: ViteClientManifest,
-): Promise<void> {
-  const previewEntries = Object.entries(manifest).filter(
-    ([, entry]) => entry.name === WORKSHOP_PREVIEW_CLIENT_CHUNK_NAME,
-  );
-  if (previewEntries.length !== 1) {
+): Promise<string> {
+  if (!Object.hasOwn(manifest, WORKSHOP_PREVIEW_WORKER_PROVIDER_ENTRY)) {
     throw new Error('Cloudflare Workshop Preview Worker artifact is unavailable');
   }
   const closure = await readManifestArtifactClosure(
     clientRoot,
     manifest,
-    previewEntries[0]![0],
-    'Preview Provider chunk',
+    WORKSHOP_PREVIEW_WORKER_PROVIDER_ENTRY,
+    'Preview Worker provider chunk',
     'Cloudflare Workshop Preview Worker artifact is invalid',
     'Cloudflare Workshop Preview Worker artifact is unavailable',
   );
@@ -482,13 +489,10 @@ async function assertCloudflarePreviewWorkerArtifact(
       { cause: error },
     );
   }
+  return resolvedWorkerUrl.pathname;
 }
 
-export async function assertCloudflareBrowserBuildArtifact(
-  projectRoot: string,
-  environment: Readonly<Record<string, string | undefined>>,
-): Promise<void> {
-  const clientRoot = resolve(projectRoot, 'dist/client');
+async function readCloudflareClientManifest(clientRoot: string): Promise<ViteClientManifest> {
   let manifestInput: unknown;
   try {
     manifestInput = JSON.parse(await readFile(
@@ -505,6 +509,21 @@ export async function assertCloudflareBrowserBuildArtifact(
   if (!manifest.success) {
     throw new Error('Cloudflare Workshop client artifact manifest is unavailable');
   }
+  return manifest.data;
+}
+
+/** The same-origin path of the built Preview Worker, validated like a deployment artifact. */
+export async function readCloudflarePreviewWorkerPath(projectRoot: string): Promise<string> {
+  const clientRoot = resolve(projectRoot, 'dist/client');
+  return assertCloudflarePreviewWorkerArtifact(clientRoot, await readCloudflareClientManifest(clientRoot));
+}
+
+export async function assertCloudflareBrowserBuildArtifact(
+  projectRoot: string,
+  environment: Readonly<Record<string, string | undefined>>,
+): Promise<void> {
+  const clientRoot = resolve(projectRoot, 'dist/client');
+  const manifest = { data: await readCloudflareClientManifest(clientRoot) };
   const registryEntries = Object.entries(manifest.data).filter(
     ([, entry]) => entry.name === WORKSHOP_REGISTRY_CLIENT_CHUNK_NAME,
   );
@@ -771,18 +790,11 @@ export async function publishCloudflareWorkersBuildArtifact(
   const sentryConfiguration = await readSentryUploadConfiguration(
     context.monorepoRoot, target, context.environment,
   );
+  const build = await readSentryBuildMetadata(context.projectRoot);
   await uploadSentrySourceMaps(
     join(context.projectRoot, '.sentry-sourcemaps'),
     sentryConfiguration,
   );
-  if (action === 'deploy' && execFileSync(
-    'git', ['rev-parse', '--is-shallow-repository'],
-    { cwd: context.monorepoRoot, encoding: 'utf8' },
-  ).trim() === 'true') {
-    await context.runCommand('git', ['fetch', '--unshallow'], {
-      cwd: context.monorepoRoot, environment: { ...context.environment },
-    });
-  }
   // Workers Builds consumes this output too; retain its configured destination.
   const inheritedOutput = context.environment.WRANGLER_OUTPUT_FILE_PATH;
   const inheritedDirectory = context.environment.WRANGLER_OUTPUT_FILE_DIRECTORY;
@@ -814,7 +826,10 @@ export async function publishCloudflareWorkersBuildArtifact(
       async () => {
         try {
           const version = parseCloudflareDeployedVersion(await readFile(outputPath, 'utf8'));
-          await recordSentryRelease(sentryConfiguration, version, target);
+          await recordSentryRelease(sentryConfiguration, version, target, { commit: build.commit });
+          if (build.browserEnabled) {
+            await recordSentryRelease(sentryConfiguration, build.browserRelease, target, { commit: build.commit });
+          }
         } catch (cause) {
           throw new Error('Worker was deployed, but Sentry release tracking failed', { cause });
         }
@@ -823,16 +838,6 @@ export async function publishCloudflareWorkersBuildArtifact(
   } finally {
     if (!inheritedOutput && !inheritedDirectory) await rm(outputPath, { force: true });
   }
-}
-
-/** Wrangler's deployed version is the SDK's existing CF_VERSION_METADATA release. */
-export function parseCloudflareDeployedVersion(output: string): string {
-  const schema = z.object({ type: z.literal('deploy'), version_id: z.uuid() });
-  for (const line of output.trim().split('\n').reverse()) {
-    const result = schema.safeParse(JSON.parse(line) as unknown);
-    if (result.success) return result.data.version_id;
-  }
-  throw new Error('Wrangler output does not identify a deployed Worker version');
 }
 
 export const cloudflareDeploymentProvider: WorkshopDeploymentProvider =
@@ -853,6 +858,8 @@ export const cloudflareDeploymentProvider: WorkshopDeploymentProvider =
       if (environment[SENTRY_SOURCE_MAPS_ENV] === 'true') {
         await rm(join(context.projectRoot, '.sentry-sourcemaps'), { recursive: true, force: true });
       }
+      const sourceRevision = environment[SENTRY_SOURCE_MAPS_ENV] === 'true'
+        ? readSentrySourceRevision(context.monorepoRoot) : null;
 
       await context.runCommand(
         resolve(context.monorepoRoot, 'node_modules/.bin/tsx'),
@@ -891,6 +898,10 @@ export const cloudflareDeploymentProvider: WorkshopDeploymentProvider =
           join(context.projectRoot, '.sentry-sourcemaps/server'),
           { retainSourceMaps: true },
         );
+        await writeSentryBuildMetadata(context.projectRoot, sourceRevision, readEnabledSentryDsn(
+          environment.NEXT_PUBLIC_DAOYUAN_WORKSHOP_SENTRY_ENABLED,
+          environment.NEXT_PUBLIC_SENTRY_DSN,
+        ) !== null);
       }
       await writeWorkshopDeploymentManifest(
         manifest,

@@ -9,15 +9,17 @@ import {
   publicationCleanupMessageCodec,
   WORKSHOP_CLEANUP_TOPIC_OWNERS,
   type WorkshopCleanupOutboxTopic,
-} from '@/modules/cleanup/domain';
+} from '@daoyuan/database/workshop/cleanup-outbox/messages';
 import type {
   WorkshopImageAssetMaintenanceOperations,
   WorkshopImageCleanupResult,
-} from '@/modules/assets/server/maintenance-operations';
+} from '@daoyuan/assets/server/maintenance-operations';
 import type {
   WorkshopPublicationCleanupService,
-} from '@/modules/publication/server';
-import { reportWorkshopFailure } from '@/platform/observability/server/reporter';
+} from '@daoyuan/publication/server';
+import type { SanitizedWorkshopError } from '@daoyuan/workshop-observability/failure';
+import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
+import { readFailurePhase } from '@daoyuan/monitoring/failure-phase';
 import { traceOperation } from '@daoyuan/monitoring/tracing';
 
 import {
@@ -44,7 +46,15 @@ type WorkshopCleanupQueueSender = typeof sendWorkshopCleanupQueueMessage;
 type CleanupDecision =
   | Readonly<{ kind: 'ack' }>
   | Readonly<{ kind: 'handoff'; delaySeconds?: number }>
-  | Readonly<{ kind: 'retry'; delaySeconds: number }>;
+  | Readonly<{
+    kind: 'retry';
+    delaySeconds: number;
+    /** A failure the service settled as retryable; reported before the retry. */
+    failure?: Readonly<{ cause: unknown; errorProjection: SanitizedWorkshopError }>;
+  }>;
+
+/** Where a delivery failed: before, inside or after the owning service's work. */
+type CleanupDeliveryStage = 'decode_message' | 'cleanup_run' | 'queue_handoff';
 
 type CleanupLane<Service, Data> = Readonly<{
   topic: WorkshopCleanupOutboxTopic;
@@ -65,7 +75,22 @@ function assetDecision(result: WorkshopImageCleanupResult, now: number): Cleanup
     case 'lease_held':
       return { kind: 'handoff', delaySeconds: retryWorkshopQueueUntil(result.retryAt, now) };
     case 'retryable':
-      return { kind: 'retry', delaySeconds: retryWorkshopQueueUntil(result.retryAt, now) };
+      return {
+        kind: 'retry',
+        delaySeconds: retryWorkshopQueueUntil(result.retryAt, now),
+        ...(result.failure === undefined ? {} : {
+          failure: {
+            cause: result.failure.cause,
+            errorProjection: {
+              kind: 'PrivateImageGcFailure',
+              code: 'BLOB_DELETE_FAILED',
+              phase: result.failure.phase,
+              retryable: true,
+              counters: { deleteAttempt: result.failure.deleteAttempt },
+            },
+          },
+        }),
+      };
   }
 }
 
@@ -138,9 +163,11 @@ async function consumeCleanupBatch<Service, Data>(
   let service: Service | undefined;
   await pMap(batch.messages, async (message: WorkshopCloudflareQueueMessage) => {
     let workItemId: string | undefined;
+    let stage: CleanupDeliveryStage = 'decode_message';
     try {
       const envelope = lane.decode(message.body);
       workItemId = lane.workItemId(envelope.data);
+      stage = 'cleanup_run';
       const current = service ??= getService();
       // One span per delivery; Queue retries appear as separate attempts.
       const decision = await traceOperation(
@@ -149,9 +176,23 @@ async function consumeCleanupBatch<Service, Data>(
         { 'daoyuan.attempt': message.attempts },
       );
       if (decision.kind === 'retry') {
+        if (decision.failure !== undefined) {
+          reportWorkshopFailure(decision.failure.cause, {
+            level: 'warning',
+            boundary: 'maintenance',
+            subsystem: WORKSHOP_CLEANUP_TOPIC_OWNERS[lane.topic],
+            operation: `consume_${lane.topic}`,
+            attempt: message.attempts,
+            workItemId,
+            retryable: true,
+            errorProjection: decision.failure.errorProjection,
+          });
+        }
         message.retry({ delaySeconds: decision.delaySeconds });
         return;
       }
+      // The service's work for this delivery has settled; only the follow-up remains.
+      stage = 'queue_handoff';
       if (decision.kind === 'handoff') {
         // Re-send the decoded envelope: writers emit only the current version.
         await sendQueueMessage(
@@ -171,6 +212,8 @@ async function consumeCleanupBatch<Service, Data>(
         retryable: true,
         errorProjection: {
           kind: 'UnknownFailure',
+          // A deeper phase recorded by the service names the failed step inside the run.
+          phase: stage === 'cleanup_run' ? readFailurePhase(error)?.phase ?? stage : stage,
           counters: { batchMessages: batch.messages.length, concurrency: lane.concurrency },
         },
       });

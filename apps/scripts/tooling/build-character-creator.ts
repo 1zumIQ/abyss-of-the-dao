@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -6,10 +7,11 @@ import { parseArgs } from 'node:util';
 import vue from '@vitejs/plugin-vue';
 import { build, type Plugin } from 'vite';
 import { z } from 'zod';
-import { createOpeningDraft } from '@daoyuan/catalog/opening/rules';
-import { openingDirectorySchemaV1 } from '@daoyuan/catalog/opening/directory';
-import { OPENING_CORE_VERSIONS } from '@daoyuan/catalog/versioning/cards';
-import { openingBuiltinSnapshotSchema } from '@daoyuan/catalog-data/opening/contracts';
+import { createOpeningDraft } from '@daoyuan/domain/opening/draft';
+import { openingDirectorySchemaV1 } from '@daoyuan/domain/opening/directory';
+import { OPENING_CORE_VERSIONS } from '@daoyuan/content/versioning/cards';
+import { openingBuiltinSnapshotSchema } from '@daoyuan/card-data/opening/contracts';
+import { createCharacterCreatorStartupScript, createCharacterCreatorBootstrapScript } from '@daoyuan/character-creator/startup';
 
 const scriptsRoot = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const require = createRequire(import.meta.url);
@@ -17,6 +19,7 @@ export const CHARACTER_CREATOR_REGEX_ID = 'ed4a8d68-33cc-4f66-bb7f-a1d4fd0e70c4'
 const CHARACTER_CREATOR_GLOBAL = 'DaoYuanCharacterCreator';
 const DEFAULT_CHARACTER_CREATOR_DIRECTORY = path.resolve(scriptsRoot, '..', '..', 'artifacts', 'character-creator');
 const publicCharacterCreatorDirectory = path.join(scriptsRoot, 'public', 'scripts', 'character-creator');
+const BUILD_ID_PLACEHOLDER = '__daoyuan_character_creator_build_identity__';
 
 /** SillyTavern's native Regex JSON is a third-party format, not a Workshop Envelope. */
 export const characterCreatorRegexSchema = z.object({
@@ -33,6 +36,8 @@ type BuildCharacterCreatorOptions = {
   includeDebug?: boolean;
 };
 export type CharacterCreatorBuildResult = {
+  /** Content hash of the shipped Regex artifact, shown in the creator's copied diagnostics. */
+  buildId: string;
   regex: CharacterCreatorRegex;
   javascript: string;
   css: string;
@@ -62,23 +67,11 @@ export function createCharacterCreatorHtml(javascript: string, css: string, boot
 <style>html,body{margin:0;padding:0;color:var(--foreground)}</style>
 ${debug ? '<script src="./vue.runtime.global.prod.js"></script><script src="./zod.global.js"></script>' : ''}</head><body>
 <div id="daoyuan-character-creator" role="region" aria-label="Reshape Your Fate">Loading the opening creator…</div>
-<script>(function(){
-var root=document.getElementById('daoyuan-character-creator');
-var runtime=globalThis.Vue;
-if(!runtime||typeof runtime.createApp!=='function'||typeof runtime.shallowRef!=='function'||!/^3\\.(?:[5-9]|[1-9]\\d)(?:\\.|$)/.test(runtime.version||'')){
-root.textContent='The character creator requires Vue 3.5 or newer from Tavern Helper. Update Tavern Helper and verify that its bundled libraries have loaded.';return;}
-var zod=globalThis.z;
-if(!zod||typeof zod.object!=='function'||typeof zod.uuidv4!=='function'){
-root.textContent='The character creator requires Zod v4 from Tavern Helper. Update Tavern Helper and verify that its bundled libraries have loaded.';return;}
+<script>${createCharacterCreatorStartupScript(`
 function decode(value){return new TextDecoder().decode(Uint8Array.from(atob(value),function(c){return c.charCodeAt(0);}));}
-try{var style=document.createElement('style');style.textContent=decode('${styles}');document.head.appendChild(style);
+var style=document.createElement('style');style.textContent=decode('${styles}');document.head.appendChild(style);
 var script=document.createElement('script');script.textContent=decode('${payload}');document.body.appendChild(script);
-}catch(error){root.textContent='The creator could not load. Check your Tavern Helper version and reopen it. No opening was submitted to this chat.';}
-})();</script></body></html>`;
-}
-
-function productionBoot(): string {
-  return `void ${CHARACTER_CREATOR_GLOBAL}.bootstrapCharacterCreator(window).catch(function(error){var root=document.getElementById('daoyuan-character-creator');if(root){root.replaceChildren();var message=document.createElement('p');message.style.cssText='padding:1.5rem;font:1rem/1.8 sans-serif';message.textContent=error&&error.name==='ZodError'?'Tavern Helper provided an incomplete API. Update it, verify the character card version, and reopen the creator.':error instanceof Error?error.message:'Could not connect to Tavern Helper. Update it and reopen the creator.';root.appendChild(message);}});`;
+`)}</script></body></html>`;
 }
 
 function debugBoot(workshopOrigin: string): string {
@@ -141,7 +134,7 @@ export function createOpeningDataModule(snapshots: Record<string, unknown>): str
 }
 
 function openingDataPlugin(): Plugin {
-  const entryPath = require.resolve('@daoyuan/catalog-data/opening');
+  const entryPath = require.resolve('@daoyuan/card-data/opening');
   const moduleId = '\0character-creator-opening-data';
   return {
     name: 'character-creator-opening-data',
@@ -184,11 +177,11 @@ export async function buildCharacterCreator(options: BuildCharacterCreatorOption
   const built = await build({
     configFile: false, envDir: false, root: scriptsRoot, publicDir: false, logLevel: 'warn',
     plugins: [openingDataPlugin(), vue()], resolve: { alias: { '@': path.join(scriptsRoot, 'src') } },
-    define: { __DAOYUAN_WORKSHOP_ORIGIN__: JSON.stringify(workshopOrigin), 'process.env.NODE_ENV': '"production"', __VUE_OPTIONS_API__: 'true', __VUE_PROD_DEVTOOLS__: 'false', __VUE_PROD_HYDRATION_MISMATCH_DETAILS__: 'false' },
+    define: { __DAOYUAN_WORKSHOP_ORIGIN__: JSON.stringify(workshopOrigin), __DAOYUAN_CHARACTER_CREATOR_BUILD_ID__: JSON.stringify(BUILD_ID_PLACEHOLDER), 'process.env.NODE_ENV': '"production"', __VUE_OPTIONS_API__: 'true', __VUE_PROD_DEVTOOLS__: 'false', __VUE_PROD_HYDRATION_MISMATCH_DETAILS__: 'false' },
     build: {
       write: false, emptyOutDir: false, copyPublicDir: false, target: 'es2022', minify: true,
       cssCodeSplit: false, sourcemap: false,
-      lib: { entry: path.join(scriptsRoot, 'src/modules/character-creator/main.ts'), name: CHARACTER_CREATOR_GLOBAL, formats: ['iife'], fileName: 'character-creator' },
+      lib: { entry: path.join(scriptsRoot, 'src/entrypoints/character-creator.ts'), name: CHARACTER_CREATOR_GLOBAL, formats: ['iife'], fileName: 'character-creator' },
       rolldownOptions: { external: ['vue', 'zod'], output: { globals: { vue: 'Vue', zod: 'z' } } },
     },
   });
@@ -201,15 +194,19 @@ export async function buildCharacterCreator(options: BuildCharacterCreatorOption
   if (chunks.length !== 1 || !chunks[0]?.isEntry || chunks[0].dynamicImports.length
     || chunks[0].imports.some((dependency) => dependency !== 'vue' && dependency !== 'zod')
     || assets.some((asset) => !asset.fileName.endsWith('.css'))) throw new Error('Character creator must produce one self-contained IIFE and CSS only');
-  const javascript = chunks[0].code;
   const css = assets.map((asset) => typeof asset.source === 'string' ? asset.source : Buffer.from(asset.source).toString('utf8')).join('\n');
   if (!css.trim()) throw new Error('Character creator stylesheet was not emitted');
-  const html = createCharacterCreatorHtml(javascript, css, productionBoot());
-  const regex = characterCreatorRegexSchema.parse({
+  if (!chunks[0].code.includes(BUILD_ID_PLACEHOLDER)) throw new Error('Character creator bundle lost its build identity');
+  const regexFor = (bundle: string) => characterCreatorRegexSchema.parse({
     id: CHARACTER_CREATOR_REGEX_ID, scriptName: 'Reshape Your Fate · Workshop opening creator',
-    findRegex: '\\[重塑仙缘\\]', replaceString: `\`\`\`html\n${html}\n\`\`\``, trimStrings: [], placement: [2],
+    findRegex: '\\[重塑仙缘\\]', replaceString: `\`\`\`html\n${createCharacterCreatorHtml(bundle, css, createCharacterCreatorBootstrapScript(CHARACTER_CREATOR_GLOBAL))}\n\`\`\``, trimStrings: [], placement: [2],
     disabled: false, markdownOnly: true, promptOnly: false, runOnEdit: true, substituteRegex: 0, minDepth: null, maxDepth: null,
   });
+  // Hash the complete shipped Regex (bundle, CSS, loader, boot and metadata) with the
+  // placeholder in place, so the ID changes with any shipped byte and is reproducible.
+  const buildId = createHash('sha256').update(JSON.stringify(regexFor(chunks[0].code))).digest('hex').slice(0, 16);
+  const javascript = chunks[0].code.replaceAll(BUILD_ID_PLACEHOLDER, buildId);
+  const regex = regexFor(javascript);
   const regexPath = path.join(outputDirectory, 'character-creator.regex.json');
   const guidancePath = path.join(outputDirectory, 'authoring-notes.md');
   const includeDebug = options.includeDebug !== false;
@@ -223,13 +220,13 @@ export async function buildCharacterCreator(options: BuildCharacterCreatorOption
   await fs.writeFile(regexPath, `${JSON.stringify(regex, null, 2)}\n`);
   await fs.writeFile(path.join(outputDirectory, 'character-creator.iife.js'), javascript);
   await fs.writeFile(path.join(outputDirectory, 'character-creator.css'), css);
-  await fs.writeFile(guidancePath, `# Character creator local artifacts\n\nGenerated from current source. These artifacts are not published, signed, or assigned a Workshop MOD identity.\n\n- Regex file: character-creator.regex.json. Import it as ordinary Regex JSON in the Workshop author form.\n- Regex ID: ${CHARACTER_CREATOR_REGEX_ID}. It differs from the original creator and does not modify the source card or published CardManifest.\n- Suggested dependency: daoyuan.worldbook.core.mvu, exact range ${OPENING_CORE_VERSIONS.join(' || ')}.\n- Suggested conflict: daoyuan.character_creator. Use existing component replacement and installation preview.\n- Workshop read origin: ${workshopOrigin}.\n- Host requirements: Tavern Helper provides Vue 3.5+, Zod v4 through the \`z\` global, and Tavern APIs in the message iframe.\n- HTML, CSS, and compiled IIFE are inline. Base64 preserves script end tags, Markdown fences, Tavern macros, and replacement groups. There is no runtime template compiler or remote creator code.\n- debug.html uses local Vue runtime, a Zod global shim, and explicit samples. It cannot write to Tavern or start a game.\n- English is the default interface language; the creator supports English and Chinese through its language selector. Game content, legacy storage identities, and MVU field names retain their original language.\n\nBuilds do not publish CDN assets or create MOD identities/signatures. Install and publish through the existing Workshop workflow.\n`);
+  await fs.writeFile(guidancePath, `# Character creator local artifacts\n\nGenerated from current source. These artifacts are not published, signed, or assigned a Workshop MOD identity.\n\n- Regex file: character-creator.regex.json. Import it as ordinary Regex JSON in the Workshop author form.\n- Regex ID: ${CHARACTER_CREATOR_REGEX_ID}. It differs from the original creator and does not modify the source card or published CardManifest.\n- Suggested dependency: daoyuan.worldbook.core.mvu, exact range ${OPENING_CORE_VERSIONS.join(' || ')}.\n- Suggested conflict: daoyuan.character_creator. Use existing component replacement and installation preview.\n- Workshop read origin: ${workshopOrigin}.\n- Build ID: ${buildId}. The creator's copied diagnostics show it as \`build.id\`.\n- Host requirements: Tavern Helper provides Vue 3.5+, Zod v4 through the \`z\` global, and Tavern APIs in the message iframe.\n- HTML, CSS, and compiled IIFE are inline. Base64 preserves script end tags, Markdown fences, Tavern macros, and replacement groups. There is no runtime template compiler or remote creator code.\n- debug.html uses local Vue runtime, a Zod global shim, and explicit samples. It cannot write to Tavern or start a game.\n- English is the default interface language; the creator supports English and Chinese through its language selector. Game content, legacy storage identities, and MVU field names retain their original language.\n\nBuilds do not publish CDN assets or create MOD identities/signatures. Install and publish through the existing Workshop workflow.\n`);
   if (debugHtmlPath && debugHtml && runtimePath && zodPath && vueRuntime && zodShim) {
     await fs.writeFile(debugHtmlPath, debugHtml);
     await fs.writeFile(runtimePath, vueRuntime);
     await fs.writeFile(zodPath, zodShim);
   }
-  return { regex, javascript, css, outputDirectory, regexPath, debugHtmlPath, runtimePath, guidancePath };
+  return { buildId, regex, javascript, css, outputDirectory, regexPath, debugHtmlPath, runtimePath, guidancePath };
 }
 
 async function main() {
@@ -238,7 +235,7 @@ async function main() {
   } });
   if (!values['workshop-origin']) throw new Error('Required: --workshop-origin <http(s)://host>');
   const result = await buildCharacterCreator({ workshopOrigin: values['workshop-origin'], outputDirectory: values['out-dir'], includeDebug: !values['skip-debug'] });
-  console.log(JSON.stringify({ regex: result.regexPath, debugHtml: result.debugHtmlPath, authoringNotes: result.guidancePath, bytes: Buffer.byteLength(result.regex.replaceString) }, null, 2));
+  console.log(JSON.stringify({ buildId: result.buildId, regex: result.regexPath, debugHtml: result.debugHtmlPath, authoringNotes: result.guidancePath, bytes: Buffer.byteLength(result.regex.replaceString) }, null, 2));
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

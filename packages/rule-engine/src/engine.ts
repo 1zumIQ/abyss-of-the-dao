@@ -75,7 +75,9 @@ export class RuleExecutionError extends Error {
   }
 }
 
-const versionSchema = z.string().min(1).max(64).regex(/^[a-z0-9][a-z0-9._-]*$/u);
+/** Rule and ruleset versions share one bounded token grammar. */
+export const ruleVersionSchema = z.string().min(1).max(64).regex(/^[a-z0-9][a-z0-9._-]*$/u);
+const versionSchema = ruleVersionSchema;
 const identitySchema = z.object({
   ruleId: z.string().min(1).max(128).regex(/^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$/u),
   ruleVersion: versionSchema,

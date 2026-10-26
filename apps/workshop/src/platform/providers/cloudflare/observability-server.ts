@@ -1,22 +1,26 @@
+import { readWorkshopFailureEnvironment, readWorkshopSentryDsn } from '@/platform/observability/environment';
 import 'server-only';
 
 import { cloudflareServerSentryOptions } from '@daoyuan/monitoring/cloudflare-sentry';
+import {
+  isDownstreamRenderCancellation,
+  readResponseLifecycle,
+  runObservedRequest,
+} from '@daoyuan/monitoring/response-lifecycle';
 import * as Sentry from '@sentry/cloudflare';
 import type { CloudflareOptions } from '@sentry/cloudflare';
 import { env } from 'cloudflare:workers';
 import type { Instrumentation } from 'next';
 
 import {
-  readWorkshopFailureEnvironment,
-  readWorkshopSentryDsn,
   sanitizeWorkshopSentryEvent,
   type WorkshopFailureContext,
-} from '@/platform/observability';
+} from '@daoyuan/workshop-observability/failure';
 import {
   configureWorkshopServerObservability,
   installWorkshopFailureReporter,
   reportWorkshopServerFailure,
-} from '@/platform/observability/server';
+} from '@daoyuan/workshop-observability/server';
 import { readWorkshopRequestHeader } from '@/platform/providers/request-identity';
 import { readWorkshopProviderRequestId } from './request-identity';
 
@@ -28,6 +32,20 @@ const REQUEST_DIAGNOSTIC_HEADERS = [
   'next-router-segment-prefetch',
   'x-vinext-rsc-render-mode',
 ] as const;
+const REQUEST_CANCELED = Object.freeze({
+  schemaVersion: 1,
+  event: 'workshop.request_canceled',
+  level: 'warning',
+  boundary: 'next-request',
+  operation: 'handle_next_request',
+});
+
+function readDiagnosticHeaders(request: Parameters<typeof readWorkshopRequestHeader>[0]): Record<string, string> {
+  return Object.fromEntries(REQUEST_DIAGNOSTIC_HEADERS.flatMap((name) => {
+    const value = readWorkshopRequestHeader(request, name);
+    return value === null ? [] : [[name, value]];
+  }));
+}
 
 function withProviderRequestId(
   context: WorkshopFailureContext,
@@ -76,11 +94,39 @@ export function registerWorkshopObservability(): void {
   configureWorkshopServerObservability(dsn === null ? {} : { sentry: Sentry });
 }
 
+/**
+ * Runs one framework request with its HTML or RSC body observed. A downstream
+ * cancel, such as a browser abandoning a navigation or prefetch, writes one
+ * `workshop.request_canceled` warning with the request mode and response
+ * progress, whether or not the renderer then reports its abort.
+ */
+export function runObservedWorkshopRequest(
+  request: Request,
+  handle: () => Promise<Response>,
+): Promise<Response> {
+  return runObservedRequest(handle, {
+    onDownstreamCancel(lifecycle) {
+      const requestId = readWorkshopProviderRequestId(request);
+      console.warn(JSON.stringify({
+        ...REQUEST_CANCELED,
+        method: request.method,
+        // Queries and fragments may carry credentials.
+        path: new URL(request.url).pathname,
+        ...(requestId === null ? {} : { requestId }),
+        headers: readDiagnosticHeaders(request),
+        ...lifecycle,
+      }));
+    },
+  });
+}
+
 export const onWorkshopRequestError: Instrumentation.onRequestError = (
   error,
   request,
   context,
 ) => {
+  // The renderer's abort for an observed downstream cancel; its cancel record names the request.
+  if (isDownstreamRenderCancellation(error)) return;
   const runtimeEnvironment = env as unknown as Readonly<
     Record<string, string | undefined>
   >;
@@ -107,10 +153,8 @@ export const onWorkshopRequestError: Instrumentation.onRequestError = (
         routeType: context.routeType,
         renderSource: context.renderSource ?? null,
         revalidateReason: context.revalidateReason ?? null,
-        headers: Object.fromEntries(REQUEST_DIAGNOSTIC_HEADERS.flatMap((name) => {
-          const value = readWorkshopRequestHeader(request, name);
-          return value === null ? [] : [[name, value]];
-        })),
+        headers: readDiagnosticHeaders(request),
+        ...readResponseLifecycle(),
       });
       Sentry.captureException(error);
     });

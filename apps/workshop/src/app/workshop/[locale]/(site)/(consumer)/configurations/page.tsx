@@ -1,7 +1,7 @@
 import { DEFAULT_LOCALE, parseLocale, translate } from '@daoyuan/i18n/core';
 import type { Metadata } from 'next';
 
-import { messages } from '@/modules/shell/application-messages';
+import { messages } from '@/app/workshop/_lib/application-messages';
 
 import styles from './local-preview-workspace.module.css';
 import { LocalPreviewWorkspace } from './LocalPreviewWorkspace';

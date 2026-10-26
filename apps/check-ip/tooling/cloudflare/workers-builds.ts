@@ -1,8 +1,9 @@
-import { spawn } from 'node:child_process';
 import { readFile, stat } from 'node:fs/promises';
 import { isAbsolute, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { runCommand } from '@daoyuan/cli/command';
+import { formatCliFailure } from '@daoyuan/cli/failure';
 import { parse as parseJsonc } from 'jsonc-parser';
 import { z } from 'zod';
 
@@ -103,36 +104,12 @@ async function assertCheckIpWorkersBuildArtifact(): Promise<void> {
   const [main, assets] = await Promise.all([
     stat(resolveCheckIpWorkersBuildArtifactPath(config.main, 'server')),
     stat(resolveCheckIpWorkersBuildArtifactPath(config.assets.directory, 'dist')),
-  ]).catch(() => {
-    throw new Error('Generated Check IP Workers Builds artifact is unavailable');
+  ]).catch((cause: unknown) => {
+    throw new Error('Generated Check IP Workers Builds artifact is unavailable', { cause });
   });
   if (!main.isFile() || !assets.isDirectory()) {
     throw new Error('Generated Check IP Workers Builds artifact is unavailable');
   }
-}
-
-async function runCommand(
-  command: string,
-  arguments_: readonly string[],
-  cwd: string,
-  environment: NodeJS.ProcessEnv,
-): Promise<void> {
-  await new Promise<void>((resolvePromise, reject) => {
-    const child = spawn(command, [...arguments_], {
-      cwd,
-      env: environment,
-      stdio: 'inherit',
-    });
-    child.once('error', reject);
-    child.once('exit', (code, signal) => {
-      if (code === 0) resolvePromise();
-      else reject(new Error(
-        signal
-          ? `Check IP Workers Build terminated by ${signal}`
-          : `Check IP Workers Build failed with exit code ${code ?? 'unknown'}`,
-      ));
-    });
-  });
 }
 
 function checkIpWorkersBuildCheckArguments(): readonly string[] {
@@ -156,14 +133,12 @@ async function prepare(
   await runCommand(
     resolve(monorepoRoot, 'node_modules/.bin/turbo'),
     checkIpWorkersBuildCheckArguments(),
-    monorepoRoot,
-    environment,
+    { cwd: monorepoRoot, environment },
   );
   await runCommand(
     resolve(projectRoot, 'node_modules/.bin/vinext'),
     ['build'],
-    projectRoot,
-    environment,
+    { cwd: projectRoot, environment },
   );
   await assertCheckIpWorkersBuildArtifact();
 }
@@ -173,13 +148,15 @@ async function publish(): Promise<void> {
   await runCommand(
     resolve(projectRoot, 'node_modules/.bin/wrangler'),
     checkIpWorkersDeployArguments(),
-    projectRoot,
-    Object.assign({ ...process.env }, {
-      CLOUDFLARE_ENV: '',
-      CLOUDFLARE_INCLUDE_PROCESS_ENV: 'false',
-      CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV: 'false',
-      WRANGLER_LOG: 'error',
-    }),
+    {
+      cwd: projectRoot,
+      environment: Object.assign({ ...process.env }, {
+        CLOUDFLARE_ENV: '',
+        CLOUDFLARE_INCLUDE_PROCESS_ENV: 'false',
+        CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV: 'false',
+        WRANGLER_LOG: 'error',
+      }),
+    },
   );
 }
 
@@ -195,7 +172,7 @@ async function main(): Promise<void> {
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   void main().catch((error: unknown) => {
-    console.error(error instanceof Error ? error.message : 'Check IP Workers Build failed');
+    console.error(formatCliFailure(error, 'Check IP Workers Build failed'));
     process.exitCode = 1;
   });
 }

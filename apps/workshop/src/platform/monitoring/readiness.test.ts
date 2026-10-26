@@ -1,0 +1,245 @@
+import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
+
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const dependencies = vi.hoisted(() => {
+  const databaseExecute = vi.fn(async () => undefined);
+  const privateBlobHead = vi.fn<
+    () => Promise<Readonly<{ pathname: string }> | null>
+  >(async () => ({ pathname: 'current.json' }));
+  const loadSnapshot = vi.fn(async (): Promise<unknown> => downloadableSnapshot);
+  return {
+    databaseExecute,
+    privateBlobHead,
+    createArtifactConsumerDpopVerifier: vi.fn(() => vi.fn()),
+    createArtifactDpopReplayPort: vi.fn(() => ({ claimProof: vi.fn() })),
+    createPrivateArtifactSigner: vi.fn(() => vi.fn()),
+    createUpstashArtifactDpopReplayStore: vi.fn(() => ({ setIfAbsent: vi.fn() })),
+    createVercelBlobPlatform: vi.fn(() => ({
+      privateStore: { head: privateBlobHead },
+    })),
+    getMaterializedRegistryRuntime: vi.fn(() => ({ loadSnapshot })),
+    loadSnapshot,
+    parseAuthOriginRuntimeConfigSchema: vi.fn(() => ({
+      config: { authOrigin: 'https://daoyuan.example' },
+    })),
+    parseAuthSessionRuntimeConfigSchema: vi.fn(() => ({
+      config: { environment: 'production' },
+    })),
+    parseConsumerSubjectRuntimeConfigSchema: vi.fn(() => ({
+      config: { environment: 'production' },
+    })),
+    probeRepresentativePrivateArtifact: vi.fn(async (
+      _snapshot: unknown,
+      execute: (operation: (database: unknown) => Promise<unknown>) => Promise<unknown>,
+    ) => {
+      await execute(async () => undefined);
+    }),
+    probeArtifactRedis: vi.fn(async () => undefined),
+    readArtifactRedisConfig: vi.fn(() => ({
+      url: 'https://redis.example',
+      token: 'redis-token',
+    })),
+    resolveBlobConfig: vi.fn(() => ({
+      environment: 'production',
+      publicToken: 'public-token',
+      privateToken: 'private-token',
+    })),
+    withWorkshopDb: vi.fn(async (
+      operation: (database: Readonly<{
+        execute: typeof databaseExecute;
+      }>) => Promise<unknown>,
+    ) => operation({
+      execute: databaseExecute,
+    })),
+  };
+});
+
+const packageId = 'dlc:daoyuan.example';
+const version = '1.0.0';
+const artifact = Object.freeze({
+  sha256: 'a'.repeat(64),
+  byteLength: 1_024,
+  mediaType: DYMOD_ARTIFACT_MEDIA_TYPE,
+});
+const downloadableSnapshot = Object.freeze({
+  index: Object.freeze({
+    packages: Object.freeze([Object.freeze({
+      availability: 'available',
+      packageId,
+      releases: Object.freeze([Object.freeze({
+        availability: 'available',
+        version,
+        artifact,
+      })]),
+    })]),
+  }),
+});
+
+vi.mock('@daoyuan/auth/session/config', () => ({
+  parseAuthOriginRuntimeConfigSchema:
+    dependencies.parseAuthOriginRuntimeConfigSchema,
+  parseAuthSessionRuntimeConfigSchema:
+    dependencies.parseAuthSessionRuntimeConfigSchema,
+}));
+
+vi.mock('@daoyuan/auth/consumer-subject/config', () => ({
+  parseConsumerSubjectRuntimeConfigSchema:
+    dependencies.parseConsumerSubjectRuntimeConfigSchema,
+}));
+
+vi.mock('@daoyuan/registry/server/artifact-download-metrics', () => ({
+  probeUpstashArtifactRedisReadiness: dependencies.probeArtifactRedis,
+  readArtifactRedisConfig: dependencies.readArtifactRedisConfig,
+}));
+
+vi.mock('@daoyuan/registry/server/artifact-download-runtime', () => ({
+  createArtifactConsumerDpopVerifier:
+    dependencies.createArtifactConsumerDpopVerifier,
+  createArtifactDpopReplayPort: dependencies.createArtifactDpopReplayPort,
+  createUpstashArtifactDpopReplayStore:
+    dependencies.createUpstashArtifactDpopReplayStore,
+}));
+
+vi.mock('@daoyuan/registry/server/readiness/downloads', () => ({
+  probeRepresentativePrivateArtifact:
+    dependencies.probeRepresentativePrivateArtifact,
+}));
+
+vi.mock('@/platform/registry/materialized-runtime', () => ({
+  getWorkshopMaterializedRegistryRuntime:
+    dependencies.getMaterializedRegistryRuntime,
+}));
+
+vi.mock('#workshop/provider/artifact-signer', () => ({
+  createWorkshopPrivateArtifactSigner: dependencies.createPrivateArtifactSigner,
+}));
+
+vi.mock('#workshop/provider/blob', () => ({
+  createWorkshopBlobPlatform: dependencies.createVercelBlobPlatform,
+  resolveWorkshopBlobProviderConfig: dependencies.resolveBlobConfig,
+}));
+
+vi.mock('@/platform/database', () => ({
+  withWorkshopDb: dependencies.withWorkshopDb,
+}));
+
+import {
+  probeWorkshopAuthoringReadiness,
+  probeWorkshopDownloadsReadiness,
+} from './readiness';
+
+const environment = Object.freeze({
+  DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true',
+  DAOYUAN_ENVIRONMENT: 'production',
+});
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  dependencies.databaseExecute.mockResolvedValue(undefined);
+  dependencies.privateBlobHead.mockResolvedValue({ pathname: 'current.json' });
+  dependencies.loadSnapshot.mockResolvedValue(downloadableSnapshot);
+  dependencies.parseAuthOriginRuntimeConfigSchema.mockReturnValue({
+    config: { authOrigin: 'https://daoyuan.example' },
+  });
+  dependencies.parseAuthSessionRuntimeConfigSchema.mockReturnValue({
+    config: { environment: 'production' },
+  });
+  dependencies.parseConsumerSubjectRuntimeConfigSchema.mockReturnValue({
+    config: { environment: 'production' },
+  });
+  dependencies.readArtifactRedisConfig.mockReturnValue({
+    url: 'https://redis.example',
+    token: 'redis-token',
+  });
+  dependencies.resolveBlobConfig.mockReturnValue({
+    environment: 'production',
+    publicToken: 'public-token',
+    privateToken: 'private-token',
+  });
+});
+
+describe('Workshop authoring readiness composition', () => {
+  it('probes the database and exact private Registry pointer', async () => {
+    await expect(probeWorkshopAuthoringReadiness(environment))
+      .resolves.toBeUndefined();
+
+    expect(dependencies.withWorkshopDb)
+      .toHaveBeenCalledExactlyOnceWith(expect.any(Function), environment);
+    expect(dependencies.databaseExecute).toHaveBeenCalledOnce();
+    expect(dependencies.resolveBlobConfig)
+      .toHaveBeenCalledExactlyOnceWith(environment);
+    expect(dependencies.createVercelBlobPlatform)
+      .toHaveBeenCalledExactlyOnceWith({
+        environment: 'production',
+        publicToken: 'public-token',
+        privateToken: 'private-token',
+      });
+    expect(dependencies.privateBlobHead)
+      .toHaveBeenCalledExactlyOnceWith(
+        'workshop-static/registry/v1/current.json',
+      );
+  });
+
+  it('fails when the private Registry pointer is absent', async () => {
+    dependencies.privateBlobHead.mockResolvedValueOnce(null);
+
+    await expect(probeWorkshopAuthoringReadiness(environment))
+      .rejects.toThrow('Workshop Blob current pointer is unavailable');
+  });
+});
+
+describe('Workshop downloads readiness composition', () => {
+  it('checks the serving Registry, representative private fact, Redis, and download config', async () => {
+    await expect(probeWorkshopDownloadsReadiness(environment))
+      .resolves.toBeUndefined();
+
+    expect(dependencies.parseAuthSessionRuntimeConfigSchema)
+      .toHaveBeenCalledWith(environment);
+    expect(dependencies.parseAuthOriginRuntimeConfigSchema)
+      .toHaveBeenCalledWith(environment);
+    expect(dependencies.parseConsumerSubjectRuntimeConfigSchema)
+      .toHaveBeenCalledExactlyOnceWith(environment);
+    expect(dependencies.resolveBlobConfig)
+      .toHaveBeenCalledExactlyOnceWith(environment);
+    expect(dependencies.readArtifactRedisConfig)
+      .toHaveBeenCalledExactlyOnceWith(environment);
+    expect(dependencies.createArtifactDpopReplayPort).toHaveBeenCalledOnce();
+    expect(dependencies.createArtifactConsumerDpopVerifier).toHaveBeenCalledOnce();
+    expect(dependencies.createPrivateArtifactSigner)
+      .toHaveBeenCalledExactlyOnceWith(environment);
+    expect(dependencies.loadSnapshot).toHaveBeenCalledOnce();
+    expect(dependencies.probeRepresentativePrivateArtifact)
+      .toHaveBeenCalledExactlyOnceWith(downloadableSnapshot, expect.any(Function));
+    expect(dependencies.withWorkshopDb)
+      .toHaveBeenCalledExactlyOnceWith(expect.any(Function), environment);
+    expect(dependencies.probeArtifactRedis)
+      .toHaveBeenCalledExactlyOnceWith({
+        url: 'https://redis.example',
+        token: 'redis-token',
+      });
+  });
+
+  it('fails when the representative private artifact does not match the Registry', async () => {
+    dependencies.probeRepresentativePrivateArtifact.mockRejectedValueOnce(
+      new Error('Workshop private artifact fact is unavailable'),
+    );
+
+    await expect(probeWorkshopDownloadsReadiness(environment))
+      .rejects.toThrow('Workshop private artifact fact is unavailable');
+  });
+
+  it('fails before any provider probe when configuration is not production', async () => {
+    dependencies.parseAuthSessionRuntimeConfigSchema.mockReturnValueOnce({
+      config: { environment: 'preview' },
+    });
+
+    await expect(probeWorkshopDownloadsReadiness(environment))
+      .rejects.toThrow('Workshop download configuration is unavailable');
+
+    expect(dependencies.loadSnapshot).not.toHaveBeenCalled();
+    expect(dependencies.withWorkshopDb).not.toHaveBeenCalled();
+    expect(dependencies.probeArtifactRedis).not.toHaveBeenCalled();
+    expect(dependencies.createPrivateArtifactSigner).not.toHaveBeenCalled();
+  });
+});
