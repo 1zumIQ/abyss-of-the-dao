@@ -176,6 +176,7 @@ const FIXTURE_FILES: Record<string, string> = {
   'packages/registry/src/domain/cursor.ts': 'list/targets cursor v1 (bound fingerprint)',
   'packages/registry/src/domain/download-rankings.ts': 'download rankings 4 codec v1',
   'packages/registry/src/domain/metadata-queue-message.ts': 'metadata queue v1',
+  'packages/registry/src/domain/consumer-cache-invalidation.ts': 'optional internal cache refresh target v1; legacy unscoped GET',
   'packages/registry/src/domain/snapshot-publication.ts':
     'publication source v1/v2→v3 (zero preset count)',
   'packages/registry/src/server/publication/persistence.ts': 'publication failure v1',

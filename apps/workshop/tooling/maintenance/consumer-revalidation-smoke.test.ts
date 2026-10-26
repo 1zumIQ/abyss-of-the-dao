@@ -6,6 +6,7 @@ import {
 
 const PUBLIC_ORIGIN = 'https://preview.example';
 const PUBLIC_URL = `${PUBLIC_ORIGIN}/workshop`;
+type Representation = 'html' | 'rsc';
 
 function cacheResponse(
   cacheStatus: string,
@@ -31,173 +32,220 @@ function cacheResponse(
   });
 }
 
-function sequenceFetch(responses: readonly Response[]) {
-  let index = 0;
-  return vi.fn<typeof fetch>(async () => {
-    const response = responses[index];
-    index += 1;
-    if (!response) throw new Error('Unexpected public probe');
+function rscResponse(cacheStatus: string, ray: string): Response {
+  return cacheResponse(cacheStatus, ray, { contentType: 'text/x-component' });
+}
+
+function representationFetch(responses: Readonly<Record<
+  Representation,
+  readonly Response[] | (() => Response)
+>>) {
+  const indices = { html: 0, rsc: 0 };
+  return vi.fn<typeof fetch>(async (input) => {
+    const representation = new URL(String(input)).searchParams.has('_rsc') ? 'rsc' : 'html';
+    const sequence = responses[representation];
+    const response = typeof sequence === 'function' ? sequence() : sequence[indices[representation]++];
+    if (!response) throw new Error(`Unexpected ${representation} public probe`);
     return response;
   });
 }
 
+function successfulFetch() {
+  return representationFetch({
+    html: ['HIT', 'MISS', 'HIT'].map((status, index) => cacheResponse(status, `a${index}-NRT`)),
+    rsc: ['HIT', 'EXPIRED', 'HIT'].map((status, index) => rscResponse(status, `b${index}-NRT`)),
+  });
+}
+
 describe('Workshop consumer revalidation smoke', () => {
-  it('verifies full RSC navigation invalidation independently of HTML', async () => {
-    const fetchImplementation = sequenceFetch(['HIT', 'MISS', 'HIT'].map((status, index) => (
-      cacheResponse('DYNAMIC', `f${index}-NRT`, {
-        contentType: 'text/x-component', responseStoreStatus: status,
-      })
-    )));
+  it('warms both representations before one Queue publication and proves both transitions', async () => {
+    const warmed = new Set<Representation>();
+    let published = false;
+    const probeCounts = { html: 0, rsc: 0 };
+    const fetchImplementation = vi.fn<typeof fetch>(async (input) => {
+      const representation = new URL(String(input)).searchParams.has('_rsc') ? 'rsc' : 'html';
+      probeCounts[representation] += 1;
+      const status = !published
+        ? (representation === 'html' && probeCounts.html === 1 ? 'MISS' : 'HIT')
+        : (probeCounts[representation] === 3 ? (representation === 'html' ? 'MISS' : 'EXPIRED') : 'HIT');
+      if (status === 'HIT' && !published) warmed.add(representation);
+      return representation === 'html'
+        ? cacheResponse(status, `a${probeCounts.html}-SJC`)
+        : rscResponse(status, `b${probeCounts.rsc}-SJC`);
+    });
+    const publish = vi.fn(async () => {
+      expect([...warmed].sort()).toEqual(['html', 'rsc']);
+      published = true;
+    });
 
     const result = await runWorkshopConsumerRevalidationSmoke({
       publicSiteOrigin: PUBLIC_ORIGIN,
-      representation: 'rsc',
+      publish,
+      fetchImplementation,
+      wait: async () => undefined,
+    });
+
+    expect(publish).toHaveBeenCalledOnce();
+    expect(result).toEqual({
+      html: {
+        url: PUBLIC_URL,
+        colo: 'SJC',
+        baseline: { cacheStatus: 'HIT', ray: 'a2-SJC' },
+        invalidation: { cacheStatus: 'MISS', ray: 'a3-SJC' },
+        refill: { cacheStatus: 'HIT', ray: 'a4-SJC' },
+      },
+      rsc: {
+        url: `${PUBLIC_URL}?_rsc`,
+        colo: 'SJC',
+        baseline: { cacheStatus: 'HIT', ray: 'b2-SJC' },
+        invalidation: { cacheStatus: 'EXPIRED', ray: 'b3-SJC' },
+        refill: { cacheStatus: 'HIT', ray: 'b4-SJC' },
+      },
+    });
+  });
+
+  it('uses anonymous canonical HTML and full-navigation RSC request identities', async () => {
+    const fetchImplementation = successfulFetch();
+    await runWorkshopConsumerRevalidationSmoke({
+      publicSiteOrigin: PUBLIC_ORIGIN,
       publish: async () => undefined,
       fetchImplementation,
       wait: async () => undefined,
     });
 
-    expect(result.url).toBe(`${PUBLIC_URL}?_rsc`);
-    expect([result.baseline.cacheStatus, result.invalidation.cacheStatus, result.refill.cacheStatus])
-      .toEqual(['HIT', 'MISS', 'HIT']);
-    const headers = new Headers(fetchImplementation.mock.calls[0]?.[1]?.headers);
-    expect(headers.get('accept')).toBe('text/x-component');
-    expect(headers.get('rsc')).toBe('1');
-    expect(headers.has('next-router-state-tree')).toBe(false);
-  });
-
-  it('rejects an HTML cache HIT when probing RSC before publishing', async () => {
-    const publish = vi.fn(async () => undefined);
-    await expect(runWorkshopConsumerRevalidationSmoke({
-      publicSiteOrigin: PUBLIC_ORIGIN,
-      representation: 'rsc',
-      publish,
-      fetchImplementation: sequenceFetch([cacheResponse('HIT', 'a1-SJC')]),
-      wait: async () => undefined,
-    })).rejects.toThrow('expected text/x-component');
-    expect(publish).not.toHaveBeenCalled();
+    for (const [url, init] of fetchImplementation.mock.calls) {
+      const headers = new Headers(init?.headers);
+      const isRsc = new URL(String(url)).searchParams.has('_rsc');
+      expect(init?.method).toBe('GET');
+      expect(init?.redirect).toBe('manual');
+      expect(headers.get('accept')).toBe(isRsc ? 'text/x-component' : 'text/html');
+      expect(headers.get('rsc')).toBe(isRsc ? '1' : null);
+      expect(headers.get('accept-language')).toBe('en');
+      expect(headers.has('cookie')).toBe(false);
+      expect(headers.has('next-router-state-tree')).toBe(false);
+    }
   });
 
   it('observes Response Store while the outer Worker remains uncached', async () => {
     const result = await runWorkshopConsumerRevalidationSmoke({
       publicSiteOrigin: PUBLIC_ORIGIN,
       publish: async () => undefined,
-      fetchImplementation: sequenceFetch(['HIT', 'MISS', 'HIT'].map((responseStoreStatus, index) => (
-        cacheResponse('DYNAMIC', `f${index}-NRT`, { responseStoreStatus })
-      ))),
+      fetchImplementation: representationFetch({
+        html: ['HIT', 'MISS', 'HIT'].map((status, index) => cacheResponse('DYNAMIC', `a${index}-NRT`, {
+          responseStoreStatus: status,
+        })),
+        rsc: ['HIT', 'EXPIRED', 'HIT'].map((status, index) => cacheResponse('DYNAMIC', `b${index}-NRT`, {
+          contentType: 'text/x-component', responseStoreStatus: status,
+        })),
+      }),
       wait: async () => undefined,
     });
-    expect([result.baseline.cacheStatus, result.invalidation.cacheStatus, result.refill.cacheStatus])
+
+    expect([result.html.baseline.cacheStatus, result.html.invalidation.cacheStatus, result.html.refill.cacheStatus])
       .toEqual(['HIT', 'MISS', 'HIT']);
+    expect([result.rsc.baseline.cacheStatus, result.rsc.invalidation.cacheStatus, result.rsc.refill.cacheStatus])
+      .toEqual(['HIT', 'EXPIRED', 'HIT']);
   });
 
-  it.each(['MISS', 'EXPIRED'] as const)(
-    'proves one same-colo HIT -> %s -> HIT cache generation transition',
-    async (invalidationStatus) => {
-      const fetchImplementation = sequenceFetch([
-        cacheResponse('MISS', 'a1-SJC'),
-        cacheResponse('HIT', 'a2-SJC'),
-        cacheResponse('HIT', 'a3-SJC'),
-        cacheResponse(invalidationStatus, 'a4-SJC'),
-        cacheResponse('HIT', 'a5-SJC'),
-      ]);
-      const publish = vi.fn(async () => undefined);
-
-      const result = await runWorkshopConsumerRevalidationSmoke({
-        publicSiteOrigin: PUBLIC_ORIGIN,
-        publish,
-        fetchImplementation,
-        wait: async () => undefined,
-      });
-
-      expect(result).toEqual({
-        url: PUBLIC_URL,
-        colo: 'SJC',
-        baseline: { cacheStatus: 'HIT', ray: 'a2-SJC' },
-        invalidation: {
-          cacheStatus: invalidationStatus,
-          ray: 'a4-SJC',
-        },
-        refill: { cacheStatus: 'HIT', ray: 'a5-SJC' },
-      });
-      expect(publish).toHaveBeenCalledOnce();
-      expect(fetchImplementation).toHaveBeenCalledWith(
-        new URL(PUBLIC_URL),
-        expect.objectContaining({
-          method: 'GET',
-          redirect: 'manual',
-        }),
-      );
-      const headers = new Headers(fetchImplementation.mock.calls[0]?.[1]?.headers);
-      expect(headers.get('accept')).toBe('text/html');
-      expect(headers.get('accept-language')).toBe('en');
-    },
-  );
-
-  it('ignores a cold response from another Cloudflare data center', async () => {
-    const fetchImplementation = sequenceFetch([
-      cacheResponse('HIT', 'b1-SJC'),
-      cacheResponse('MISS', 'b2-LAX'),
-      cacheResponse('HIT', 'b3-SJC'),
-      cacheResponse('MISS', 'b4-SJC'),
-      cacheResponse('HIT', 'b5-SJC'),
-    ]);
-
+  it('establishes a common baseline colo and ignores later cold responses from another colo', async () => {
     const result = await runWorkshopConsumerRevalidationSmoke({
       publicSiteOrigin: PUBLIC_ORIGIN,
       publish: async () => undefined,
-      fetchImplementation,
+      fetchImplementation: representationFetch({
+        html: [
+          cacheResponse('HIT', 'a1-SJC'), cacheResponse('HIT', 'a2-SJC'),
+          cacheResponse('MISS', 'a3-LAX'), cacheResponse('HIT', 'a4-SJC'),
+          cacheResponse('MISS', 'a5-SJC'), cacheResponse('HIT', 'a6-SJC'),
+        ],
+        rsc: [
+          rscResponse('HIT', 'b1-LAX'), rscResponse('HIT', 'b2-SJC'),
+          rscResponse('MISS', 'b3-SJC'), rscResponse('HIT', 'b4-SJC'),
+        ],
+      }),
       wait: async () => undefined,
     });
 
-    expect(result.colo).toBe('SJC');
-    expect(result.invalidation.ray).toBe('b4-SJC');
+    expect(result.html.colo).toBe('SJC');
+    expect(result.rsc.colo).toBe('SJC');
+    expect(result.html.baseline.ray).toBe('a2-SJC');
+    expect(result.html.invalidation.ray).toBe('a5-SJC');
+    expect(result.rsc.invalidation.ray).toBe('b3-SJC');
   });
 
-  it('does not treat an accepted Queue message as revalidation success', async () => {
-    const fetchImplementation = vi.fn<typeof fetch>(async () => (
-      cacheResponse('HIT', 'c1-SJC')
-    ));
-    const publish = vi.fn(async () => undefined);
+  it.each(['html', 'rsc'] as const)(
+    'does not pass when only the other representation was invalidated (%s remains warm)',
+    async (unchanged) => {
+      const statuses = { html: 0, rsc: 0 };
+      const publish = vi.fn(async () => undefined);
+      await expect(runWorkshopConsumerRevalidationSmoke({
+        publicSiteOrigin: PUBLIC_ORIGIN,
+        publish,
+        fetchImplementation: vi.fn<typeof fetch>(async (input) => {
+          const representation = new URL(String(input)).searchParams.has('_rsc') ? 'rsc' : 'html';
+          const status = representation !== unchanged && statuses[representation]++ === 1 ? 'MISS' : 'HIT';
+          return representation === 'html' ? cacheResponse(status, 'a1-SJC') : rscResponse(status, 'b1-SJC');
+        }),
+        wait: async () => undefined,
+      })).rejects.toThrow(`${unchanged.toUpperCase()} did not observe cache invalidation`);
+      expect(publish).toHaveBeenCalledOnce();
+    },
+  );
 
-    await expect(runWorkshopConsumerRevalidationSmoke({
-      publicSiteOrigin: PUBLIC_ORIGIN,
-      publish,
-      fetchImplementation,
-      wait: async () => undefined,
-    })).rejects.toThrow('did not observe cache invalidation');
-    expect(publish).toHaveBeenCalledOnce();
-  });
-
-  it('requires the invalidated response to be cached again', async () => {
-    const fetchImplementation = vi.fn<typeof fetch>()
-      .mockResolvedValueOnce(cacheResponse('HIT', 'd1-SJC'))
-      .mockImplementation(async () => cacheResponse('MISS', 'd2-SJC'));
-
+  it('requires each invalidated response to be cached again', async () => {
+    let rscProbes = 0;
     await expect(runWorkshopConsumerRevalidationSmoke({
       publicSiteOrigin: PUBLIC_ORIGIN,
       publish: async () => undefined,
-      fetchImplementation,
+      fetchImplementation: representationFetch({
+        html: ['HIT', 'MISS', 'HIT'].map((status, index) => cacheResponse(status, `a${index}-SJC`)),
+        rsc: () => rscResponse(rscProbes++ === 0 ? 'HIT' : 'MISS', 'b1-SJC'),
+      }),
       wait: async () => undefined,
-    })).rejects.toThrow('did not observe a refilled cache HIT');
+    })).rejects.toThrow('RSC did not observe a refilled cache HIT');
   });
 
-  it.each([
-    ['redirect', cacheResponse('NONE', 'e1-SJC', { status: 302 })],
-    ['wrong zone', cacheResponse('HIT', 'e2-SJC', { zone: 'wiki' })],
-    ['non-HTML response', cacheResponse('HIT', 'e3-SJC', {
-      contentType: 'application/json',
-    })],
-    ['uncacheable response', cacheResponse('BYPASS', 'e4-SJC')],
-  ])('fails closed on a %s before publishing', async (_label, response) => {
+  it('does not publish when the representations never share a baseline colo', async () => {
     const publish = vi.fn(async () => undefined);
-
     await expect(runWorkshopConsumerRevalidationSmoke({
       publicSiteOrigin: PUBLIC_ORIGIN,
       publish,
-      fetchImplementation: sequenceFetch([response]),
+      fetchImplementation: representationFetch({
+        html: () => cacheResponse('HIT', 'a1-SJC'),
+        rsc: () => rscResponse('HIT', 'b1-LAX'),
+      }),
+      wait: async () => undefined,
+    })).rejects.toThrow('could not establish HTML and RSC cache HITs in one colo');
+    expect(publish).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['redirect', 'html', () => cacheResponse('NONE', 'e1-SJC', { status: 302 })],
+    ['wrong zone', 'html', () => cacheResponse('HIT', 'e2-SJC', { zone: 'wiki' })],
+    ['non-HTML response', 'html', () => cacheResponse('HIT', 'e3-SJC', { contentType: 'application/json' })],
+    ['HTML in place of RSC', 'rsc', () => cacheResponse('HIT', 'e4-SJC')],
+    ['uncacheable response', 'rsc', () => cacheResponse('BYPASS', 'e5-SJC', { contentType: 'text/x-component' })],
+  ] as const)('fails closed on a %s before publishing', async (_label, representation, response) => {
+    const publish = vi.fn(async () => undefined);
+    await expect(runWorkshopConsumerRevalidationSmoke({
+      publicSiteOrigin: PUBLIC_ORIGIN,
+      publish,
+      fetchImplementation: representationFetch({
+        html: () => representation === 'html' ? response() : cacheResponse('HIT', 'a1-SJC'),
+        rsc: () => representation === 'rsc' ? response() : rscResponse('HIT', 'b1-SJC'),
+      }),
       wait: async () => undefined,
     })).rejects.toThrow('Workshop consumer revalidation smoke');
     expect(publish).not.toHaveBeenCalled();
+  });
+
+  it('reports a rejected Queue publication after warming both representations', async () => {
+    const publish = vi.fn(async () => { throw new Error('Queue unavailable'); });
+    await expect(runWorkshopConsumerRevalidationSmoke({
+      publicSiteOrigin: PUBLIC_ORIGIN,
+      publish,
+      fetchImplementation: successfulFetch(),
+      wait: async () => undefined,
+    })).rejects.toThrow('could not publish the Queue trigger');
+    expect(publish).toHaveBeenCalledOnce();
   });
 });

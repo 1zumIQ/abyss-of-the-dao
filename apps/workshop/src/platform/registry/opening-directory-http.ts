@@ -71,7 +71,7 @@ export function createWorkshopOpeningDirectoryHttpHandler(dependencies: Readonly
       if (access.kind === 'unavailable') return withWorkshopFailureId(errorResponse('unavailable', 503, request), access.failureId);
       const canonicalJson = await (dependencies.loadDirectory ?? loadRuntimeDirectory)();
       return new Response(request.method === 'HEAD' ? null : canonicalJson, { status: 200, headers: publishedPublicRead
-        ? { ...publicRegistryReadHeaders(environment), 'Content-Type': 'application/json; charset=utf-8' }
+        ? { ...publicRegistryReadHeaders(environment, [{ kind: 'opening-directory' }]), 'Content-Type': 'application/json; charset=utf-8' }
         : privateHeaders() });
     } catch (error) {
       const code = error instanceof MaterializedOpeningDirectoryReadError ? error.code : 'unavailable';

@@ -4,6 +4,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import {
   publicationWorkflowInputCodec,
 } from '@daoyuan/publication/domain';
+import { REGISTRY_CONSUMER_CACHE_REFRESH_HEADER } from '@daoyuan/registry/domain/consumer-cache-invalidation';
 import {
   WorkshopReleasePublicationWorkflow,
   type PublicationStepRequest,
@@ -18,6 +19,7 @@ import {
   publicationWorkflowTestAssetObjectIds,
   publicationWorkflowTestInput,
   publicationWorkflowTestReleaseId,
+  publicationWorkflowTestRegistryRequestId,
   publicationWorkflowTestRetryableFailure,
 } from '../../../../../tooling/testing/publication-workflow-fixture';
 import {
@@ -226,6 +228,10 @@ it('refreshes after a recovered publish even when changed is false', async () =>
     `Bearer ${previewMaintenanceSecret}`,
   );
   expect(request?.redirect).toBe('manual');
+  expect(JSON.parse(request?.headers.get(REGISTRY_CONSUMER_CACHE_REFRESH_HEADER) ?? 'null')).toEqual({
+    schemaVersion: 1,
+    data: { kind: 'requests', requestIds: [publicationWorkflowTestRegistryRequestId] },
+  });
   expect(harness.stepNames().at(-1)).toBe(
     'refresh workshop consumer pages',
   );
@@ -282,7 +288,7 @@ it('refreshes after failure recording recovers an already committed publish', as
 });
 
 it('refreshes a terminal succeeded claim and skips a terminated claim', async () => {
-  const fetch = vi.fn(async () => new Response(null, { status: 204 }));
+  const fetch = vi.fn(async (_request: Request) => new Response(null, { status: 204 }));
   installVinextFetchHandlerStub(fetch);
   installPublicationWorkflowTestContext({
     claim: { status: 'terminal', publicationStatus: 'succeeded' },
@@ -301,6 +307,11 @@ it('refreshes a terminal succeeded claim and skips a terminated claim', async ()
     'refresh workshop consumer pages',
   ]);
   expect(fetch).toHaveBeenCalledOnce();
+
+  expect(JSON.parse(fetch.mock.calls[0]?.[0].headers.get(REGISTRY_CONSUMER_CACHE_REFRESH_HEADER) ?? 'null')).toEqual({
+    schemaVersion: 1,
+    data: { kind: 'publication', ...publicationWorkflowTestInput },
+  });
 
   installPublicationWorkflowTestContext({
     claim: { status: 'terminal', publicationStatus: 'terminated' },

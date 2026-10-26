@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { REGISTRY_CONSUMER_CACHE_REFRESH_HEADER, registryConsumerCacheRefreshCodec } from '@daoyuan/registry/domain/consumer-cache-invalidation';
 
 import * as consumerCacheRoute from '../route';
 import { createWorkshopConsumerCacheRefreshHandler } from './handler';
@@ -81,6 +82,31 @@ describe('Workshop consumer cache refresh handler', () => {
     const response = await handler(request());
 
     expect(response.status).toBe(404);
+    expect(refreshConsumerPages).not.toHaveBeenCalled();
+  });
+
+  it('passes the decoded durable target to the refresh owner', async () => {
+    const target = { kind: 'requests' as const, requestIds: ['01a17966-175a-723b-a7a4-45951df351da'] };
+    const incoming = request();
+    incoming.headers.set(REGISTRY_CONSUMER_CACHE_REFRESH_HEADER, registryConsumerCacheRefreshCodec.encodeJson(target));
+    const refreshConsumerPages = vi.fn();
+    const handler = createWorkshopConsumerCacheRefreshHandler({ environment: previewEnvironment(), refreshConsumerPages });
+    expect((await handler(incoming)).status).toBe(204);
+    expect(refreshConsumerPages).toHaveBeenCalledWith(target);
+  });
+
+  it.each([
+    '{broken',
+    JSON.stringify({ schemaVersion: 2, data: { kind: 'requests', requestIds: ['01a17966-175a-723b-a7a4-45951df351da'] } }),
+    JSON.stringify({ schemaVersion: 1, data: { kind: 'requests', requestIds: [] } }),
+    JSON.stringify({ schemaVersion: 1, data: { kind: 'publication', releasePublicationId: 'not-an-id' } }),
+    'x'.repeat(4097),
+  ])('rejects malformed explicit scope before touching caches', async (header) => {
+    const incoming = request();
+    incoming.headers.set(REGISTRY_CONSUMER_CACHE_REFRESH_HEADER, header);
+    const refreshConsumerPages = vi.fn();
+    const handler = createWorkshopConsumerCacheRefreshHandler({ environment: previewEnvironment(), refreshConsumerPages });
+    expect((await handler(incoming)).status).toBe(400);
     expect(refreshConsumerPages).not.toHaveBeenCalled();
   });
 
