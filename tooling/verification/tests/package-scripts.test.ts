@@ -127,7 +127,8 @@ describe('monorepo operational safety', () => {
     const owners = ['ui', 'editor', 'notifications', 'previewer', 'registry', 'workshop-client'];
     const graph = JSON.parse(execFileSync(resolve(root, 'node_modules/.bin/turbo'), [
       'run', 'test:unit', 'test:e2e', 'test:e2e:navigation', 'test:e2e:composition',
-      'test:workflow:cloudflare', 'test:workshop-runtime', 'typecheck', 'lint', '--dry=json',
+      'test:workflow:cloudflare', 'test:workshop-runtime', 'test:auth-cookie-flow',
+      'test:auth-dpop-flow', 'typecheck', 'lint', '--dry=json',
       ...[...owners, 'workshop', 'scripts', 'e2e'].map((owner) => `--filter=@daoyuan/${owner}`),
     ], {
       cwd: root,
@@ -192,6 +193,11 @@ describe('monorepo operational safety', () => {
     ]);
     expect(inputs.get('@daoyuan/e2e#test:workshop-runtime'))
       .toContain(resolve(root, 'apps/workshop/tooling/e2e/workshop-viewport-fixture.tsx'));
+    expect(inputs.get('@daoyuan/e2e#test:workshop-runtime'))
+      .toContain(resolve(root, 'e2e/fixtures/js-slash-runner-parent.ts'));
+    for (const task of ['test:workshop-runtime', 'test:auth-cookie-flow', 'test:auth-dpop-flow']) {
+      expect(inputs.get(`@daoyuan/e2e#${task}`), task).toContain(resolve(root, 'e2e/tsconfig.json'));
+    }
     for (const task of ['test:unit', 'test:workflow:cloudflare']) {
       const files = inputs.get(`@daoyuan/workshop#${task}`)!;
       expect([...files].filter((file) => /\/tooling\/(?:browser-fixtures|browser-tests|e2e)\//u.test(file)), task)

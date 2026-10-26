@@ -32,6 +32,7 @@
       "inputs": [
         "package.json",
         "turbo.json",
+        "tsconfig.json",
         "auth/cookie-flow.playwright.config.ts",
         "auth/cookie-flow.acceptance.ts",
         "fixtures/cookie-auth-server.ts",
@@ -56,6 +57,7 @@
       "inputs": [
         "package.json",
         "turbo.json",
+        "tsconfig.json",
         "auth/dpop.playwright.config.ts",
         "auth/embedded-consumer.acceptance.ts",
         "auth/workshop-login.acceptance.ts",
@@ -83,11 +85,13 @@
       "inputs": [
         "package.json",
         "turbo.json",
+        "tsconfig.json",
         "workshop-runtime.playwright.config.ts",
         "cross-zone/workshop-runtime-upgrade.acceptance.ts",
         "cross-zone/workshop-tavern-viewport.acceptance.ts",
         "cross-zone/workshop-tavern-connection.acceptance.ts",
         "fixtures/workshop-tavern.ts",
+        "fixtures/js-slash-runner-parent.ts",
         "fixtures/workshop-historical-runtime.ts",
         "fixtures/workshop-viewport-server.ts",
         "fixtures/tavern-layout-contract.ts",
