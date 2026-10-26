@@ -1,0 +1,175 @@
+'use client';
+
+import { messages } from './messages';
+import { useTranslations } from '@daoyuan/i18n/react';
+import { memo, type CSSProperties, type MouseEvent } from 'react';
+import { Badge } from '@daoyuan/ui/badge';
+import {
+  displayRealmLabel,
+} from '@daoyuan/content/character/domain';
+import { characterPath } from '@daoyuan/content/character/routes';
+import type { VersionKey } from '@daoyuan/content/versioning';
+import { FavoriteButton } from '@daoyuan/catalog-preferences/ui/FavoriteButton';
+import {
+  CharacterGenderSymbol,
+  TextAvatar,
+} from '@daoyuan/wiki-ui/character';
+import { CharacterCardApplausePill } from '@daoyuan/applause/ui';
+import { useImageComponents } from '@daoyuan/ui/image/components';
+import {
+  decodedImageHandoffFrom,
+  type DecodedImageHandoff,
+} from '@daoyuan/catalog-data/domain/character';
+import {
+  galleryHasFemalePortrait,
+  galleryPreferredPortraitVariant,
+  galleryPortraitFor,
+  type GalleryCharacter,
+} from '@daoyuan/catalog-gallery/contracts';
+import {
+  DEFAULT_PORTRAIT_PREFERENCES,
+  type PortraitPreferences,
+} from '@daoyuan/catalog-preferences/domain';
+import { IntentLink } from '@daoyuan/ui/intent-prefetch-link';
+
+export type CharacterCardRouteTarget = {
+  href: import('next').Route;
+  displayPath?: import('next').Route;
+};
+
+interface CharacterCardProps {
+  transitionName?: string;
+  /** Initial reveal delay derived from the grid index; inactive outside the reveal window. */
+  revealDelay?: string;
+  character: GalleryCharacter;
+  version: VersionKey;
+  favorite: boolean;
+  onToggleFavorite: (name: string) => void;
+  onOpen: (character: GalleryCharacter, handoff?: DecodedImageHandoff) => void;
+  onRouteIntent?: (target: CharacterCardRouteTarget) => void;
+  routeTarget?: CharacterCardRouteTarget;
+  getRouteTarget?: (character: GalleryCharacter) => CharacterCardRouteTarget;
+  portraitPreferences?: PortraitPreferences;
+  deferImage?: boolean;
+  imageLoading?: 'eager' | 'lazy';
+}
+
+const GALLERY_PORTRAIT_SIZES = [
+  '(max-width: 24.25rem) calc(100vw - 1.25rem)',
+  '(max-width: 36.625rem) calc((100vw - 2.25rem) / 2)',
+  '(max-width: 50.5rem) calc((100vw - 3.25rem) / 3)',
+  '(max-width: 62.625rem) calc((100vw - 5rem) / 4)',
+  '(max-width: 74.75rem) calc((100vw - 6rem) / 5)',
+  '(max-width: 86.875rem) calc((100vw - 7rem) / 6)',
+  '11.5rem',
+].join(', ');
+
+const GALLERY_PORTRAIT_ASPECT_RATIO = 2 / 3;
+
+type CharacterCardStyle = CSSProperties & { '--reveal-delay'?: string };
+
+/** Grid coordinates own named view-transition targets and staggered reveal delays. */
+function cardStyle(transitionName?: string, revealDelay?: string): CharacterCardStyle | undefined {
+  if (!transitionName && !revealDelay) return undefined;
+
+  return {
+    ...(transitionName ? { viewTransitionName: transitionName } : {}),
+    ...(revealDelay ? { '--reveal-delay': revealDelay } : {}),
+  };
+}
+
+function CharacterCardComponent({
+  character,
+  transitionName,
+  revealDelay,
+  version,
+  favorite,
+  onToggleFavorite,
+  onOpen,
+  onRouteIntent,
+  routeTarget: providedRouteTarget,
+  getRouteTarget,
+  portraitPreferences = DEFAULT_PORTRAIT_PREFERENCES,
+  deferImage = false,
+  imageLoading = 'lazy',
+}: CharacterCardProps) {
+  const { ThumbnailImage } = useImageComponents();
+  const t = useTranslations(messages);
+  const routeTarget = providedRouteTarget ?? getRouteTarget?.(character);
+  const portraitVariant = galleryPreferredPortraitVariant(character, portraitPreferences);
+  const portrait = deferImage ? undefined : galleryPortraitFor(character, portraitVariant);
+  const affiliation = character.affiliation || t('unknownAffiliation');
+  const summary = character.cardSummary;
+  const canonicalHref = characterPath(version, character.name) as import('next').Route;
+  const href = routeTarget?.href ?? canonicalHref;
+  const displayHref = routeTarget?.displayPath ?? canonicalHref;
+  const resolvedRouteTarget = { href, displayPath: displayHref };
+
+  return (
+    <article style={cardStyle(transitionName, revealDelay)} className="c-character-card" data-testid={`character-card-${character.name}`}>
+      <IntentLink
+        href={displayHref}
+        prefetch={false}
+        onIntent={() => onRouteIntent?.(resolvedRouteTarget)}
+        className="c-character-card__open-btn"
+        aria-label={t('viewCharacterDetails', { p0: character.name })}
+        onClick={(event: MouseEvent<HTMLAnchorElement>) => {
+          if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+
+          event.preventDefault();
+          onOpen(
+            character,
+            decodedImageHandoffFrom(
+              portrait?.url,
+              event.currentTarget.querySelector<HTMLImageElement>('img'),
+            ),
+          );
+        }}
+      >
+        <ThumbnailImage
+          key={portrait?.url ?? `deferred:${character.id}`}
+          source={portrait}
+          sizes={GALLERY_PORTRAIT_SIZES}
+          coverAspectRatio={GALLERY_PORTRAIT_ASPECT_RATIO}
+          alt={character.name}
+          fallback={(
+            <TextAvatar alt={character.name} text={character.name.slice(0, 2)} />
+          )}
+          loading={imageLoading}
+          decoding="async"
+        />
+        <div className="c-character-card__body">
+          <div className="c-character-card__heading">
+            <div className="c-character-card__title-line">
+              <h2>{character.name}</h2>
+              <CharacterGenderSymbol
+                gender={character.gender}
+                supportsFemalePortrait={galleryHasFemalePortrait(character)}
+              />
+            </div>
+            <span className="c-character-card__affiliation" title={affiliation}>
+              {affiliation}
+            </span>
+          </div>
+          <p>{summary}</p>
+          <div className="c-character-card__badges">
+            <Badge variant="outline">{character.world}</Badge>
+            <Badge variant="outline">{displayRealmLabel(character.realm, character.realmTier)}</Badge>
+          </div>
+        </div>
+      </IntentLink>
+      <CharacterCardApplausePill character={character} />
+      <FavoriteButton
+        characterName={character.name}
+        favorite={favorite}
+        onToggleFavorite={onToggleFavorite}
+        size="compact"
+        appearance="bookmark"
+        className="c-character-card__favorite"
+      />
+    </article>
+  );
+}
+
+export const CharacterCard = memo(CharacterCardComponent);
+CharacterCard.displayName = 'CharacterCard';

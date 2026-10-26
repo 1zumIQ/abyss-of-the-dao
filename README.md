@@ -44,6 +44,7 @@ verified against Cloudflare. Workshop runs only on Cloudflare.
 | `packages/catalog-data` | Wiki catalog data: client-data contracts and SWR transport, catalog search providers and ranking, character/lore/fortune reads with image projection, and Modal asset projections, build and manifest; Wiki binds the asset origin and search assets |
 | `packages/catalog-preferences` | Wiki preferences: favorites and image settings contracts, durable storage codecs, the domain-migration import and banner, the preferences provider and preference views |
 | `packages/catalog-changelog` | Wiki changelog: the version change projection, the virtualized timeline, its modal navigation state and character links |
+| `packages/catalog-gallery` | Wiki gallery: the gallery client with filters, ordering and search, the virtualized character grid and cards, modal opening, and gallery data over an injected catalog reader and featured Applause row |
 | `packages/catalog-fortune` | Wiki fortunes: the directory, gallery, virtualized grid, count badge and description loading |
 | `packages/catalog-lore` | Wiki lore browsing: the catalog shell with search, directory, category, search result and entry pages, and ranked result grouping |
 | `packages/catalog-modal` | Wiki modal browsing: route contracts and source resolvers, the modal session and history, character and lore modal views, loading states, embeds, character detail and share landing, and modal projections over an injected catalog reader |

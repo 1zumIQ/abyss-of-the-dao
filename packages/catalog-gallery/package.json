@@ -1,0 +1,61 @@
+{
+  "name": "@daoyuan/catalog-gallery",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./client/GalleryClient": "./src/client/GalleryClient.tsx",
+    "./client/gallery-client-context": "./src/client/gallery-client-context.tsx",
+    "./contracts": "./src/contracts/index.ts",
+    "./modal-opening": "./src/modal-opening/index.ts",
+    "./server": "./src/server/index.ts",
+    "./ui": "./src/ui/index.ts",
+    "./ui/GalleryLoadingState": "./src/ui/GalleryLoadingState.tsx",
+    "./ui/character-card.css": "./src/ui/character-card.css",
+    "./ui/gallery.css": "./src/ui/gallery.css",
+    "./ui/loading-context.css": "./src/ui/loading-context.css",
+    "./ui/loading-variants.css": "./src/ui/loading-variants.css",
+    "./ui/loading.css": "./src/ui/loading.css",
+    "./ui/mobile.css": "./src/ui/mobile.css",
+    "./ui/responsive.css": "./src/ui/responsive.css"
+  },
+  "scripts": {
+    "typecheck": "tsrs -p tsconfig.json --noEmit && tsrs -p tsconfig.test.json --noEmit",
+    "lint": "node ../../tooling/verification/lint.mjs src vitest.config.ts --max-warnings=0",
+    "test:unit": "vitest run"
+  },
+  "dependencies": {
+    "@daoyuan/applause": "workspace:*",
+    "@daoyuan/catalog-data": "workspace:*",
+    "@daoyuan/catalog-modal": "workspace:*",
+    "@daoyuan/catalog-preferences": "workspace:*",
+    "@daoyuan/content": "workspace:*",
+    "@daoyuan/i18n": "workspace:*",
+    "@daoyuan/notifications": "workspace:*",
+    "@daoyuan/search": "workspace:*",
+    "@daoyuan/ui": "workspace:*",
+    "@daoyuan/wiki-ui": "workspace:*",
+    "@tanstack/react-virtual": "catalog:",
+    "lucide-react": "catalog:",
+    "next": "catalog:",
+    "nuqs": "catalog:",
+    "react": "catalog:",
+    "react-dom": "catalog:",
+    "server-only": "catalog:"
+  },
+  "devDependencies": {
+    "@daoyuan/config": "workspace:*",
+    "@testing-library/jest-dom": "catalog:",
+    "@testing-library/react": "catalog:",
+    "@testing-library/user-event": "catalog:",
+    "@types/node": "catalog:",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "@vitejs/plugin-react": "catalog:",
+    "eslint": "catalog:",
+    "jsdom": "catalog:",
+    "tsrs": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}
