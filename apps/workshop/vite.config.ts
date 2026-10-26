@@ -270,6 +270,7 @@ export default defineConfig(({ command }) => ({
     workshopCloudflareClientBoundaries(),
     enforceCloudflareBundleBoundaries(),
     vinext({
+      react: { compiler: true },
       cache: responseStoreAdapter({ mode: 'self-contained' }),
       images: {
         optimizer: imagesOptimizer(),
