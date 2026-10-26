@@ -125,17 +125,16 @@ function drainRefreshTarget(
   envelope: RegistryMetadataQueueMessageV1,
   drainedRequestId?: string,
 ): RegistryConsumerCacheRefreshTarget | undefined {
-  // A continuation has no durable identity for a previous attempt's committed
-  // request. A later drain cannot prove that earlier refresh succeeded.
-  if (message.attempts > 1 && envelope.data.kind === 'continuation') return undefined;
-  const requestIds = drainedRequestId === undefined ? [] : [drainedRequestId];
-  if (
-    envelope.data.kind === 'request_committed'
-    && (message.attempts > 1 || drainedRequestId === undefined)
-  ) requestIds.push(envelope.data.requestId);
-  return requestIds.length === 0
-    ? undefined
-    : { kind: 'requests', requestIds: [...new Set(requestIds)] };
+  // Queue messages only wake the strict FIFO drainer; no message kind records
+  // which request an earlier delivery committed. A redelivery therefore cannot
+  // prove that the earlier refresh succeeded or reconstruct its narrow scope.
+  if (message.attempts > 1) return undefined;
+  if (drainedRequestId !== undefined) {
+    return { kind: 'requests', requestIds: [drainedRequestId] };
+  }
+  return envelope.data.kind === 'request_committed'
+    ? { kind: 'requests', requestIds: [envelope.data.requestId] }
+    : undefined;
 }
 
 async function handleDrainResult(
