@@ -18,14 +18,21 @@ import { loreEntryPath } from '@daoyuan/content/lore/routes';
 import { catalogSearchRevisions } from '@daoyuan/data/search-metadata';
 import type { SearchHit } from '@daoyuan/search/ranking';
 
-import type { GalleryCharacter } from '@daoyuan/catalog-gallery/contracts';
+import type { CharacterRecord } from '@daoyuan/content/character/domain';
+import type { CatalogReader } from '@daoyuan/catalog-data/server/catalog';
 import {
   getServerWikiCatalogSearchProvider,
+  type CatalogSearchAssets,
 } from '@daoyuan/catalog-data/server/search';
 import {
   rankCatalogSearchItems,
 } from '@daoyuan/catalog-data/search/ranking';
-import { wikiCatalog, wikiCatalogSearchAssets } from '@/platform/catalog';
+
+/** The catalog and the published search resources that knowledge search reads. */
+export type AgentKnowledgeSearchSources = Readonly<{
+  catalog: Pick<CatalogReader, 'getVersionDataset' | 'getLoreIndexData'>;
+  searchAssets: CatalogSearchAssets;
+}>;
 
 type SearchCandidate = Readonly<{
   key: string;
@@ -65,7 +72,7 @@ export class WikiAgentKnowledgeSearchUnavailableError extends Error {
 }
 
 type AgentCharacterSummarySource = Pick<
-  GalleryCharacter,
+  CharacterRecord,
   | 'id'
   | 'name'
   | 'aliases'
@@ -102,17 +109,18 @@ function projectCharacterCandidate(
 }
 
 async function searchCharacters(
+  sources: AgentKnowledgeSearchSources,
   input: AgentKnowledgeSearchInput,
   request?: Request,
 ): Promise<ScopeSearchResult> {
   // This uses the pure character dataset owner and projects the same public
   // summary fields as Gallery. It deliberately does not import gallery-data,
   // whose optional featured row owns Applause/Redis composition.
-  const dataset = await wikiCatalog.getVersionDataset(input.version);
+  const dataset = await sources.catalog.getVersionDataset(input.version);
   const candidates = dataset.characters.map((character) => (
     projectCharacterCandidate(input.version, character)
   ));
-  const provider = getServerWikiCatalogSearchProvider(wikiCatalogSearchAssets, {
+  const provider = getServerWikiCatalogSearchProvider(sources.searchAssets, {
     sourceVersion: input.version,
     generatedAt: dataset.generatedAt,
     scope: 'characters',
@@ -128,10 +136,11 @@ async function searchCharacters(
 }
 
 async function searchLore(
+  sources: AgentKnowledgeSearchSources,
   input: AgentKnowledgeSearchInput,
   request?: Request,
 ): Promise<ScopeSearchResult> {
-  const index = await wikiCatalog.getLoreIndexData(input.version);
+  const index = await sources.catalog.getLoreIndexData(input.version);
   const candidates: SearchCandidate[] = index.entries.map((entry) => ({
     key: `lore:${entry.id}`,
     result: {
@@ -143,7 +152,7 @@ async function searchLore(
       keys: [...entry.keys],
     },
   }));
-  const provider = getServerWikiCatalogSearchProvider(wikiCatalogSearchAssets, {
+  const provider = getServerWikiCatalogSearchProvider(sources.searchAssets, {
     sourceVersion: input.version,
     generatedAt: index.generatedAt,
     scope: 'lore',
@@ -159,6 +168,7 @@ async function searchLore(
 }
 
 async function searchCatalogKnowledge(
+  sources: AgentKnowledgeSearchSources,
   input: AgentKnowledgeSearchInput,
   request?: Request,
 ): Promise<Readonly<{
@@ -167,10 +177,10 @@ async function searchCatalogKnowledge(
 }>> {
   const searches: Promise<ScopeSearchResult>[] = [];
   if (input.scope === 'characters' || input.scope === 'all') {
-    searches.push(searchCharacters(input, request));
+    searches.push(searchCharacters(sources, input, request));
   }
   if (input.scope === 'lore' || input.scope === 'all') {
-    searches.push(searchLore(input, request));
+    searches.push(searchLore(sources, input, request));
   }
   const scopeResults = await Promise.all(searches);
   const unavailable = scopeResults.find(
@@ -201,11 +211,12 @@ async function searchCatalogKnowledge(
   };
 }
 
-export async function searchWikiAgentCatalogKnowledge(
+async function searchKnowledge(
+  sources: AgentKnowledgeSearchSources,
   input: AgentKnowledgeSearchInput,
   request?: Request,
 ): Promise<AgentKnowledgeSearchResponse> {
-  const { results } = await searchCatalogKnowledge(input, request);
+  const { results } = await searchCatalogKnowledge(sources, input, request);
 
   return agentKnowledgeSearchResponseCodec.encode({
     query: input.query,
@@ -215,7 +226,8 @@ export async function searchWikiAgentCatalogKnowledge(
   });
 }
 
-export async function searchWikiAgentCatalogKnowledgePage(
+async function searchKnowledgePage(
+  sources: AgentKnowledgeSearchSources,
   input: AgentKnowledgeSearchPageInput,
   request?: Request,
 ): Promise<AgentKnowledgeSearchPageResponse> {
@@ -230,7 +242,7 @@ export async function searchWikiAgentCatalogKnowledgePage(
       throw new WikiAgentKnowledgeSearchInvalidCursorError();
     }
   }
-  const { results, resources } = await searchCatalogKnowledge(input, request);
+  const { results, resources } = await searchCatalogKnowledge(sources, input, request);
   const searchRevision = catalogSearchRevisions[input.version];
   if (cursor && (
     cursor.searchRevision !== searchRevision
@@ -262,3 +274,17 @@ export async function searchWikiAgentCatalogKnowledgePage(
       : null,
   });
 }
+
+/** Ranked character and lore knowledge search over one catalog and its search resources. */
+export function createAgentKnowledgeSearch(sources: AgentKnowledgeSearchSources) {
+  return Object.freeze({
+    search: (input: AgentKnowledgeSearchInput, request?: Request) => (
+      searchKnowledge(sources, input, request)
+    ),
+    searchPage: (input: AgentKnowledgeSearchPageInput, request?: Request) => (
+      searchKnowledgePage(sources, input, request)
+    ),
+  });
+}
+
+export type AgentKnowledgeSearch = ReturnType<typeof createAgentKnowledgeSearch>;

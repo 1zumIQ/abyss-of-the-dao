@@ -3,7 +3,7 @@
 import { existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { expect, it, vi } from 'vitest';
-import { resolveMetadataBaseUrl } from '@/modules/catalog/publishing/server/site-url';
+import { resolveMetadataBaseUrl } from '@/platform/publishing/server/site-url';
 
 vi.mock('next/font/google', () => ({
   Noto_Sans_SC: () => ({ variable: '--font-sans' }),

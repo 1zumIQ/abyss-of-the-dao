@@ -4,7 +4,7 @@ import {
   createLlmsTxtResponse,
   renderLlmsTxt,
 } from '@daoyuan/publishing/markdown';
-import { resolveMetadataBaseUrl } from '@/modules/catalog/publishing/server/site-url';
+import { resolveMetadataBaseUrl } from '@/platform/publishing/server/site-url';
 
 export const dynamic = 'force-static';
 

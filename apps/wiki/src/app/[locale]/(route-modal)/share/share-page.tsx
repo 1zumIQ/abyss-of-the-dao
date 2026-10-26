@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { defineMessages, selectMessage, translate, type Locale } from '@daoyuan/i18n/core';
 import { VersionGallery } from '@/app/composition/VersionGallery';
-import { formatWikiTitle, WIKI_SITE_NAME } from '@/modules/catalog/publishing/metadata';
+import { formatWikiTitle, WIKI_SITE_NAME } from '@/platform/publishing/metadata';
 import type { ShareLandingResult } from '@/modules/catalog/sharing/server';
 
 const messages = defineMessages({

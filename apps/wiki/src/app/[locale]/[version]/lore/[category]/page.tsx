@@ -5,7 +5,7 @@ import { notFound, redirect } from 'next/navigation';
 import { normalizeVersionKey, VERSION_LABELS } from '@daoyuan/content/versioning';
 import { LoreCategoryPage } from '@daoyuan/catalog-lore/views/LoreDirectoryPages';
 import { isCanonicalLoreCategory, loreCategoryPath } from '@daoyuan/content/lore/routes';
-import { formatWikiTitle } from '@/modules/catalog/publishing/metadata';
+import { formatWikiTitle } from '@/platform/publishing/metadata';
 import { wikiCatalog } from '@/platform/catalog';
 
 type LoreCategoryPageParams = {

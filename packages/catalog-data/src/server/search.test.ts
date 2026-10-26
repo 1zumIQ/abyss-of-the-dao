@@ -3,7 +3,7 @@
 import { catalogSearchRevisions } from '@daoyuan/data/search-metadata';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { generatedCatalogSearchAssets } from '../../testing/search-assets';
+import { generatedCatalogSearchAssets } from '@daoyuan/catalog-data/testing/search-assets';
 import { getCatalogSearchResourceResponse as respond, type CatalogSearchAssets } from './search';
 
 const revision = catalogSearchRevisions.v53.slice('sha256:'.length);
