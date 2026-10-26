@@ -1,0 +1,6 @@
+@import "@daoyuan/ui/tokens.css";
+@import "@daoyuan/ui/markdown.css";
+@import "@daoyuan/editor/authoring/ui/editor/readme/readme.css";
+
+* { box-sizing: border-box; }
+body { margin: 0; padding: 1rem; }

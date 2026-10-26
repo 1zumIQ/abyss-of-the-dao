@@ -18,7 +18,7 @@ import { ReviewPage } from '@daoyuan/review/ui/review-page';
 import { StaleData } from '@daoyuan/workshop-client/shell/StaleData';
 import { ReviewFeedbackFixture, ReviewSubmissionFixture } from './review-submission';
 
-import { createFixtureAppRouter } from '../fixture-app-router';
+import { createFixtureAppRouter } from '@daoyuan/config/testing/fixture-app-router';
 
 import '@daoyuan/editor/authoring/ui/editor/release/release.css';
 import './fixture.css';

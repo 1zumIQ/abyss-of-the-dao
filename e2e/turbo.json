@@ -1,49 +1,104 @@
 {
   "$schema": "https://turborepo.com/schema.json",
-  "extends": ["//"],
+  "extends": [
+    "//"
+  ],
   "tasks": {
     "typecheck": {
-      "dependsOn": ["$TURBO_EXTENDS$", "@daoyuan/wiki#transit", "@daoyuan/workshop#transit"],
-      "inputs": ["$TURBO_EXTENDS$", "$TURBO_ROOT$/playwright.config.ts"]
+      "inputs": [
+        "$TURBO_EXTENDS$",
+        "$TURBO_ROOT$/playwright.config.ts",
+        "$TURBO_ROOT$/packages/config/testing/browser-fixture.ts",
+        "$TURBO_ROOT$/packages/config/testing/text-contrast.ts"
+      ]
     },
     "lint": {
-      "dependsOn": [
+      "inputs": [
         "$TURBO_EXTENDS$",
-        "@daoyuan/wiki#transit",
-        "@daoyuan/workshop#transit",
-        "@daoyuan/wiki#boundaries",
-        "@daoyuan/workshop#boundaries"
-      ],
-      "inputs": ["$TURBO_EXTENDS$", "$TURBO_ROOT$/playwright.config.ts"]
+        "$TURBO_ROOT$/playwright.config.ts",
+        "$TURBO_ROOT$/packages/config/testing/browser-fixture.ts",
+        "$TURBO_ROOT$/packages/config/testing/text-contrast.ts"
+      ]
     },
     "test:auth-cookie-flow": {
       "dependsOn": [
-        "transit",
         "@daoyuan/wiki#transit"
       ],
-      "env": ["CI", "DAOYUAN_CLOUD_SKIP_WEBKIT", "NODE_ENV"],
-      "inputs": ["$TURBO_DEFAULT$", "!**/.claude/**", "!**/AGENTS.md", "!**/CLAUDE.md", "!**/README.md"],
+      "env": [
+        "CI",
+        "DAOYUAN_CLOUD_SKIP_WEBKIT",
+        "NODE_ENV"
+      ],
+      "inputs": [
+        "package.json",
+        "turbo.json",
+        "tsconfig.json",
+        "auth/cookie-flow.playwright.config.ts",
+        "auth/cookie-flow.acceptance.ts",
+        "fixtures/cookie-auth-server.ts",
+        "fixtures/cookie-auth-browser.ts",
+        "fixtures/dpop-auth-repositories.ts",
+        "fixtures/cloud-browser-coverage.ts",
+        "$TURBO_ROOT$/tsconfig.json"
+      ],
       "outputs": []
     },
     "test:auth-dpop-flow": {
       "dependsOn": [
-        "transit",
         "@daoyuan/scripts#transit",
         "@daoyuan/wiki#transit",
         "@daoyuan/workshop#transit"
       ],
-      "env": ["CI", "DAOYUAN_CLOUD_SKIP_WEBKIT", "NODE_ENV"],
-      "inputs": ["$TURBO_DEFAULT$", "!**/.claude/**", "!**/AGENTS.md", "!**/CLAUDE.md", "!**/README.md"],
+      "env": [
+        "CI",
+        "DAOYUAN_CLOUD_SKIP_WEBKIT",
+        "NODE_ENV"
+      ],
+      "inputs": [
+        "package.json",
+        "turbo.json",
+        "tsconfig.json",
+        "auth/dpop.playwright.config.ts",
+        "auth/embedded-consumer.acceptance.ts",
+        "auth/workshop-login.acceptance.ts",
+        "auth/workshop-preview.acceptance.ts",
+        "cross-zone/applause-external-auth.spec.ts",
+        "fixtures/cookie-auth-server.ts",
+        "fixtures/dpop-browser-acceptance.ts",
+        "fixtures/dpop-auth-repositories.ts",
+        "fixtures/cloud-browser-coverage.ts",
+        "$TURBO_ROOT$/apps/workshop/tooling/browser-fixtures/auth/**",
+        "$TURBO_ROOT$/tsconfig.json"
+      ],
       "outputs": []
     },
     "test:workshop-runtime": {
       "dependsOn": [
-        "transit",
         "@daoyuan/scripts#transit",
         "@daoyuan/workshop#transit"
       ],
-      "env": ["CI", "DAOYUAN_CLOUD_SKIP_WEBKIT", "NODE_ENV"],
-      "inputs": ["$TURBO_DEFAULT$", "!**/.claude/**", "!**/AGENTS.md", "!**/CLAUDE.md", "!**/README.md"],
+      "env": [
+        "CI",
+        "DAOYUAN_CLOUD_SKIP_WEBKIT",
+        "NODE_ENV"
+      ],
+      "inputs": [
+        "package.json",
+        "turbo.json",
+        "tsconfig.json",
+        "workshop-runtime.playwright.config.ts",
+        "cross-zone/workshop-runtime-upgrade.acceptance.ts",
+        "cross-zone/workshop-tavern-viewport.acceptance.ts",
+        "cross-zone/workshop-tavern-connection.acceptance.ts",
+        "fixtures/workshop-tavern.ts",
+        "fixtures/js-slash-runner-parent.ts",
+        "fixtures/workshop-historical-runtime.ts",
+        "fixtures/workshop-viewport-server.ts",
+        "fixtures/tavern-layout-contract.ts",
+        "fixtures/cloud-browser-coverage.ts",
+        "$TURBO_ROOT$/apps/workshop/tooling/e2e/workshop-viewport-fixture.tsx",
+        "$TURBO_ROOT$/tsconfig.json"
+      ],
       "outputs": []
     }
   }

@@ -1,6 +1,6 @@
 # Character Creator browser acceptance
 
-Character Creator owns the opening, authentication return, visual/form and HTTP
+Character Creator owns the opening, visual/form and HTTP
 startup/storage behavior suites here. Scripts remains the producer of the actual
 Regex and its runtime sidecars, and owns the
 [disposable Tavern fixture](../../../apps/scripts/e2e/character-creator/README.md).
@@ -118,30 +118,7 @@ starts a generated opening through the real UI. Native World Info scanning must
 update `chat_metadata.timedWorldInfo`, and that update must survive alongside the
 committed first turn. It does not mock generation or the metadata update itself.
 
-For the authentication-return journey, restart only the signed-directory fixture
-with `--auth`, then run `auth-playwright.config.ts` against the same isolated
-Tavern manifest. This mode mounts the production `WorkshopConsumerPreview` for
-the Preview environment. Its browser auth facade, session subscription and opening
-bridge run unchanged; the directory API still applies the real access policy.
-The fixture issues encrypted local sessions and signals the public session
-BroadcastChannel from a separate same-origin return page. It does not perform
-Discord OAuth or contact a remote access provider.
-
-```sh
-# From apps/workshop, replace the existing signed-directory fixture process:
-NODE_OPTIONS='--conditions=react-server --import=./tooling/testing/register-cloudflare-workers-stub.mjs' \
-  ./node_modules/.bin/tsx tooling/testing/opening-directory-browser-fixture.ts --auth
-
-# From the repository root, in another terminal:
-OPENING_TAVERN_FIXTURE=/absolute/path/to/fixture.json \
-CHARACTER_CREATOR_ARTIFACT_DIR=/tmp/daoyuan-character-creator-local \
-  pnpm --filter @daoyuan/character-creator test:e2e:auth --max-failures=1
-```
-
-Each supported card version must progress from unauthenticated to denied to
-allowed while preserving the same creator iframe, editor step, search and draft
-values. The test verifies that denied states never read the signed directory,
-the eventual result comes from the current bridge handshake, and further preset
-selection adds no directory reads. Session broadcasts update the consumer preview
-in place; the standalone fixture adapts only Next router refresh to a document
-reload if a login result requests one.
+Authentication return is a Scripts delivery integration: it composes the real
+creator artifact with Workshop's consumer preview and the Auth session bridge.
+Follow the [Scripts suite instructions](../../../apps/scripts/e2e/character-creator/README.md)
+for that journey.

@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
-import { readTextContrast } from './fixtures/text-contrast';
-import { startStaticReactSpa, type StaticReactSpa } from '../apps/workshop/tooling/browser-fixtures/navigation/static-react-spa';
+import { readTextContrast } from '@daoyuan/config/testing/text-contrast';
+import { startStaticReactSpa, type StaticReactSpa } from '@daoyuan/config/testing/browser-fixture';
 
 let fixture: StaticReactSpa;
 test.use({ isMobile: false, hasTouch: false });

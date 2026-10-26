@@ -17,7 +17,10 @@
     "./testing/vitest-config": "./testing/vitest-config.ts",
     "./testing/vitest-setup": "./testing/vitest-setup.ts",
     "./tsconfig/base.json": "./tsconfig/base.json",
-    "./tsconfig/next.json": "./tsconfig/next.json"
+    "./tsconfig/next.json": "./tsconfig/next.json",
+    "./testing/browser-fixture": "./testing/browser-fixture.ts",
+    "./testing/fixture-app-router": "./testing/fixture-app-router.ts",
+    "./testing/text-contrast": "./testing/text-contrast.ts"
   },
   "scripts": {
     "typecheck": "tsrs -p tsconfig.json --noEmit",
@@ -27,13 +30,19 @@
     "@testing-library/jest-dom": "catalog:",
     "@testing-library/react": "catalog:",
     "undici": "catalog:",
-    "vitest": "catalog:"
+    "vitest": "catalog:",
+    "@tailwindcss/postcss": "catalog:",
+    "esbuild": "catalog:",
+    "oxc-transform-react": "catalog:",
+    "postcss": "catalog:"
   },
   "devDependencies": {
     "@types/node": "catalog:",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
     "tsrs": "catalog:",
-    "typescript": "catalog:"
+    "typescript": "catalog:",
+    "@playwright/test": "catalog:",
+    "next": "catalog:"
   }
 }

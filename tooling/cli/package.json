@@ -11,7 +11,8 @@
   },
   "scripts": {
     "typecheck": "tsrs -p tsconfig.json --noEmit",
-    "lint": "node ../../tooling/verification/lint.mjs src --max-warnings=0"
+    "lint": "node ../../tooling/verification/lint.mjs src vitest.config.ts --max-warnings=0",
+    "test:unit": "vitest run --config vitest.config.ts"
   },
   "dependencies": {
     "@daoyuan/monitoring": "workspace:*",
@@ -23,8 +24,10 @@
   "devDependencies": {
     "@daoyuan/config": "workspace:*",
     "@types/node": "catalog:",
+    "esbuild": "catalog:",
     "eslint": "catalog:",
     "tsrs": "catalog:",
-    "typescript": "catalog:"
+    "typescript": "catalog:",
+    "vitest": "catalog:"
   }
 }

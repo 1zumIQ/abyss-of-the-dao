@@ -87,7 +87,7 @@ describe('monorepo operational safety', () => {
   it('keeps build cache inputs independent of tests and boundary registrations', () => {
     // Resolve the real task graph: inherited inputs and explicit upstream globs
     // must agree, including scriptless package nodes in the ^build chain.
-    const graph = JSON.parse(execFileSync('pnpm', ['exec', 'turbo', 'run', 'build', '--dry=json'], {
+    const graph = JSON.parse(execFileSync(resolve(root, 'node_modules/.bin/turbo'), ['run', 'build', '--dry=json'], {
       cwd: root,
       encoding: 'utf8',
       maxBuffer: 16 * 1024 * 1024,
@@ -101,6 +101,16 @@ describe('monorepo operational safety', () => {
       expect([...files].filter((file) => file.endsWith('/module-boundaries.ts')), task).toEqual([]);
       expect(files.has(resolve(root, 'packages/schema/src/text.test.ts')), task).toBe(false);
       expect(files.has(resolve(root, 'packages/applause/vitest-setup.ts')), task).toBe(false);
+      for (const testSupport of [
+        'apps/scripts/e2e/character-creator/playwright.config.ts',
+        'apps/workshop/tooling/browser-fixtures/auth/app.tsx',
+        'apps/workshop/tooling/e2e/workshop-viewport-fixture.tsx',
+        'apps/workshop/tooling/e2e/workshop-tavern-browser-fixture.ts',
+        'packages/notifications/e2e/fixtures/center/app.tsx',
+        'packages/config/testing/browser-fixture.ts',
+      ]) {
+        expect(files.has(resolve(root, testSupport)), `${task}: ${testSupport}`).toBe(false);
+      }
     }
     expect(inputs.get('@daoyuan/schema#build')).toContain(resolve(root, 'packages/schema/src/text.ts'));
     // Data's build actually executes this freshness suite, so it must remain
@@ -111,6 +121,88 @@ describe('monorepo operational safety', () => {
       .toContain(resolve(root, 'packages/config/testing/vitest-config.ts'));
     expect(inputs.get('@daoyuan/data#build'))
       .toContain(resolve(root, 'packages/data/generated/public/applause-character-registry.json'));
+  });
+
+  it('isolates capability browser inputs from unit tests and unrelated navigation fixtures', () => {
+    const owners = ['ui', 'editor', 'notifications', 'previewer', 'registry', 'workshop-client'];
+    const graph = JSON.parse(execFileSync(resolve(root, 'node_modules/.bin/turbo'), [
+      'run', 'test:unit', 'test:e2e', 'test:e2e:navigation', 'test:e2e:composition',
+      'test:workflow:cloudflare', 'test:workshop-runtime', 'test:auth-cookie-flow',
+      'test:auth-dpop-flow', 'typecheck', 'lint', '--dry=json',
+      ...[...owners, 'workshop', 'scripts', 'e2e'].map((owner) => `--filter=@daoyuan/${owner}`),
+    ], {
+      cwd: root,
+      encoding: 'utf8',
+      maxBuffer: 16 * 1024 * 1024,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    })) as { tasks: Array<{ taskId: string; directory: string; inputs: Record<string, string> }> };
+    const inputs = new Map(graph.tasks.map((task) => [
+      task.taskId,
+      new Set(Object.keys(task.inputs).map((file) => resolve(root, task.directory, file))),
+    ]));
+    for (const owner of owners) {
+      const unit = inputs.get(`@daoyuan/${owner}#test:unit`)!;
+      const browser = inputs.get(`@daoyuan/${owner}#test:e2e`)!;
+      expect([...unit].filter((file) => file.includes(`/packages/${owner}/e2e/`)), owner).toEqual([]);
+      expect([...browser].filter((file) => /\.test\.|\/vitest[^/]*|\/__tests__\//u.test(file)), owner)
+        .toEqual([]);
+      expect(browser, owner).toContain(resolve(root, 'packages/config/testing/browser-fixture.ts'));
+    }
+    const navigation = {
+      editor: {
+        used: 'packages/editor/e2e/fixtures/entry-layout/read-models.ts',
+        unrelated: 'packages/editor/e2e/fixtures/entry-layout/app.tsx',
+        spec: 'packages/editor/e2e/readme-layout.spec.ts',
+      },
+      previewer: {
+        used: 'packages/previewer/e2e/fixtures/preview-panel/app.tsx',
+        unrelated: 'packages/previewer/e2e/fixtures/local-preview-inspector/app.tsx',
+        spec: 'packages/previewer/e2e/local-preview-inspector.spec.ts',
+      },
+      registry: {
+        used: 'packages/registry/e2e/fixtures/lightbox/app.tsx',
+        unrelated: 'packages/registry/e2e/fixtures/masonry/app.tsx',
+        spec: 'packages/registry/e2e/sidebar-reflow.spec.ts',
+      },
+      workshop: {
+        used: 'apps/workshop/tooling/browser-fixtures/preview-panel/read-models.ts',
+        unrelated: 'apps/workshop/tooling/browser-fixtures/workshop-layout/app.tsx',
+        spec: 'apps/workshop/tooling/browser-tests/composition/workshop-layout-overflow.spec.ts',
+      },
+    };
+    for (const [owner, files] of Object.entries(navigation)) {
+      const task = inputs.get(`@daoyuan/${owner}#test:e2e:navigation`)!;
+      expect(task, owner).toContain(resolve(root, files.used));
+      expect(task, owner).not.toContain(resolve(root, files.unrelated));
+      expect(task, owner).not.toContain(resolve(root, files.spec));
+    }
+    const previewFixture = resolve(root, 'packages/previewer/testing/preview-panel-fixture.ts');
+    for (const task of ['test:e2e:composition', 'test:e2e:navigation']) {
+      expect(inputs.get(`@daoyuan/workshop#${task}`), task).toContain(previewFixture);
+    }
+    for (const task of ['typecheck', 'lint']) {
+      expect(inputs.get(`@daoyuan/workshop#${task}`), task).toContain(previewFixture);
+    }
+    expect(inputs.get('@daoyuan/previewer#test:unit')).not.toContain(previewFixture);
+    expect(inputs.get('@daoyuan/previewer#transit')).not.toContain(previewFixture);
+    // Scripts still owns a real Vitest test alongside its streaming browser suite.
+    expect([...inputs.get('@daoyuan/scripts#test:unit')!]
+      .filter((file) => file.includes('/apps/scripts/e2e/'))).toEqual([
+      resolve(root, 'apps/scripts/e2e/streaming/static-server.test.ts'),
+      resolve(root, 'apps/scripts/e2e/streaming/static-server.ts'),
+    ]);
+    expect(inputs.get('@daoyuan/e2e#test:workshop-runtime'))
+      .toContain(resolve(root, 'apps/workshop/tooling/e2e/workshop-viewport-fixture.tsx'));
+    expect(inputs.get('@daoyuan/e2e#test:workshop-runtime'))
+      .toContain(resolve(root, 'e2e/fixtures/js-slash-runner-parent.ts'));
+    for (const task of ['test:workshop-runtime', 'test:auth-cookie-flow', 'test:auth-dpop-flow']) {
+      expect(inputs.get(`@daoyuan/e2e#${task}`), task).toContain(resolve(root, 'e2e/tsconfig.json'));
+    }
+    for (const task of ['test:unit', 'test:workflow:cloudflare']) {
+      const files = inputs.get(`@daoyuan/workshop#${task}`)!;
+      expect([...files].filter((file) => /\/tooling\/(?:browser-fixtures|browser-tests|e2e)\//u.test(file)), task)
+        .toEqual([]);
+    }
   });
 
   it('validates generated versions before building Catalog data', () => {
@@ -427,11 +519,9 @@ describe('monorepo operational safety', () => {
         .toEqual(expect.arrayContaining(agentConfiguration));
     }
     expect(turbo.tasks?.typecheck?.dependsOn).toEqual(['transit']);
-    // E2E fixtures consume real app source through relative imports and aliases.
+    // Static E2E checks use package contracts; dynamic App reads belong to browser tasks.
     for (const task of ['typecheck', 'lint']) {
-      expect(appTurbo.e2e.tasks?.[task]?.dependsOn).toEqual(expect.arrayContaining([
-        '$TURBO_EXTENDS$', '@daoyuan/wiki#transit', '@daoyuan/workshop#transit',
-      ]));
+      expect(appTurbo.e2e.tasks?.[task]?.dependsOn).toBeUndefined();
       expect(appTurbo.e2e.tasks?.[task]?.inputs).toEqual(expect.arrayContaining([
         '$TURBO_EXTENDS$', '$TURBO_ROOT$/playwright.config.ts',
       ]));

@@ -13,8 +13,7 @@
     "test:unit": "vitest run --config vitest.config.ts",
     "test:e2e": "playwright test -c e2e/playwright.config.ts",
     "test:e2e:http-crypto": "playwright test -c e2e/http-crypto.config.ts",
-    "test:e2e:visual": "playwright test -c e2e/visual.config.ts",
-    "test:e2e:auth": "playwright test -c e2e/auth-playwright.config.ts"
+    "test:e2e:visual": "playwright test -c e2e/visual.config.ts"
   },
   "dependencies": {
     "@daoyuan/auth": "workspace:*",

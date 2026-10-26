@@ -1,0 +1,16 @@
+{
+  "$schema": "https://turborepo.com/schema.json",
+  "extends": [
+    "//"
+  ],
+  "tasks": {
+    "transit": {
+      "inputs": [
+        "$TURBO_EXTENDS$",
+        "!testing/browser-fixture.ts",
+        "!testing/fixture-app-router.ts",
+        "!testing/text-contrast.ts"
+      ]
+    }
+  }
+}

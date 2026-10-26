@@ -1,9 +1,14 @@
 {
   "$schema": "https://turborepo.com/schema.json",
-  "extends": ["//"],
+  "extends": [
+    "//"
+  ],
   "tasks": {
     "build": {
-      "inputs": ["$TURBO_EXTENDS$", ".env*"],
+      "inputs": [
+        "$TURBO_EXTENDS$",
+        ".env*"
+      ],
       "env": [
         "CI",
         "DAOYUAN_SCRIPTS_ZONE_ENABLED",
@@ -17,6 +22,14 @@
         "SOURCE_DATE_EPOCH",
         "VERCEL_BRANCH_URL",
         "VERCEL_ENV"
+      ]
+    },
+    "test:unit": {
+      "inputs": [
+        "$TURBO_EXTENDS$",
+        "!e2e/character-creator/**",
+        "!e2e/**/*.spec.ts",
+        "!e2e/**/playwright.config.ts"
       ]
     }
   }
