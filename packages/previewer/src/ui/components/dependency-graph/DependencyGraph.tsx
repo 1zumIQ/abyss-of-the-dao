@@ -122,12 +122,18 @@ function createAriaLabelConfig(t: ReturnType<typeof useTranslations<keyof typeof
 }
 
 
-type TooltipState = Readonly<{
-  edgeId: string;
+type TooltipPosition = Readonly<{
   x: number;
   y: number;
   below: boolean;
 }>;
+
+function positionTooltip(element: HTMLDivElement, { x, y, below }: TooltipPosition): void {
+  element.style.left = `${x}px`;
+  element.style.top = `${y}px`;
+  if (below) element.dataset.below = 'true';
+  else delete element.dataset.below;
+}
 
 function sameFocus(left: DependencyGraphFocus | null, right: DependencyGraphFocus | null): boolean {
   return left?.kind === right?.kind && left?.id === right?.id;
@@ -176,7 +182,9 @@ function DependencyGraphFlow({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [selection, setSelection] = useState<DependencyGraphFocus | null>(null);
   const [hovered, setHovered] = useState<DependencyGraphFocus | null>(null);
-  const [tooltip, setTooltip] = useState<TooltipState | null>(null);
+  const [tooltipEdgeId, setTooltipEdgeId] = useState<string | null>(null);
+  const tooltipPositionRef = useRef<TooltipPosition | null>(null);
+  const tooltipElementRef = useRef<HTMLDivElement | null>(null);
   const [pendingConflictNodeId, setPendingConflictNodeId] = useState<string | null>(null);
   const pendingConflictNodeIdRef = useRef<string | null>(null);
   const fitTarget = useRef<DependencyGraphFitTarget | null>('all');
@@ -360,27 +368,32 @@ function DependencyGraphFlow({
     ));
   }, [selectEdge]);
 
-  const tooltipPosition = useCallback((event: MouseEvent, edgeId: string): TooltipState => {
-    const bounds = containerRef.current?.getBoundingClientRect();
-    const x = event.clientX - (bounds?.left ?? 0);
-    const y = event.clientY - (bounds?.top ?? 0);
-    return { edgeId, x, y, below: y < 72 };
+  // Pointer coordinates only move the tooltip. Graph selection and tooltip content
+  // remain React state, without rebuilding the graph on every mouse move.
+  const moveTooltip = useCallback((event: MouseEvent) => {
+    const bounds = containerRef.current!.getBoundingClientRect();
+    const x = event.clientX - bounds.left;
+    const y = event.clientY - bounds.top;
+    const position = { x, y, below: y < 72 };
+    tooltipPositionRef.current = position;
+    if (tooltipElementRef.current) positionTooltip(tooltipElementRef.current, position);
+  }, []);
+
+  const setTooltipElement = useCallback((element: HTMLDivElement | null) => {
+    tooltipElementRef.current = element;
+    if (element && tooltipPositionRef.current) positionTooltip(element, tooltipPositionRef.current);
   }, []);
 
   const handleEdgeEnter = useCallback((event: MouseEvent, edge: DependencyGraphFlowEdge) => {
     setHovered({ kind: 'edge', id: edge.id });
-    setTooltip(tooltipPosition(event, edge.id));
-  }, [tooltipPosition]);
-
-  const handleEdgeMove = useCallback((event: MouseEvent, edge: DependencyGraphFlowEdge) => {
-    setTooltip((current) => (current?.edgeId === edge.id
-      ? tooltipPosition(event, edge.id)
-      : current));
-  }, [tooltipPosition]);
+    moveTooltip(event);
+    setTooltipEdgeId(edge.id);
+  }, [moveTooltip]);
 
   const clearHover = useCallback(() => {
     setHovered(null);
-    setTooltip(null);
+    tooltipPositionRef.current = null;
+    setTooltipEdgeId(null);
   }, []);
 
   const handleNodeEnter = useCallback((_: MouseEvent, node: DependencyGraphFlowNode) => {
@@ -389,12 +402,14 @@ function DependencyGraphFlow({
 
   const handleEdgeClick = useCallback((event: MouseEvent, edge: DependencyGraphFlowEdge) => {
     // Selection is handled by onEdgesChange; click adds only the touch-friendly detail tooltip.
-    setTooltip(tooltipPosition(event, edge.id));
-  }, [tooltipPosition]);
+    moveTooltip(event);
+    setTooltipEdgeId(edge.id);
+  }, [moveTooltip]);
 
   const clearSelection = useCallback(() => {
     setSelection(null);
-    setTooltip(null);
+    tooltipPositionRef.current = null;
+    setTooltipEdgeId(null);
     onSelectedNodeIdChange?.(null);
   }, [onSelectedNodeIdChange]);
 
@@ -419,9 +434,13 @@ function DependencyGraphFlow({
     fitDependencies(focusNodes);
   }, [currentSelection, fitDependencies, layout.edges]);
 
-  const tooltipEdge = tooltip
-    ? layout.edges.find(({ id }) => id === tooltip.edgeId) ?? null
+  const tooltipEdge = tooltipEdgeId
+    ? layout.edges.find(({ id }) => id === tooltipEdgeId) ?? null
     : null;
+  const tooltipContent = useMemo(
+    () => tooltipEdge ? dependencyGraphEdgeTooltip(tooltipEdge.data, t) : null,
+    [tooltipEdge, t],
+  );
 
   return (
     <div
@@ -456,7 +475,7 @@ function DependencyGraphFlow({
         onEdgeClick={handleEdgeClick}
         onEdgeMouseEnter={handleEdgeEnter}
         onEdgeMouseLeave={clearHover}
-        onEdgeMouseMove={handleEdgeMove}
+        onEdgeMouseMove={moveTooltip}
         onEdgesChange={handleEdgesChange}
         onNodeMouseEnter={handleNodeEnter}
         onNodeMouseLeave={clearHover}
@@ -554,12 +573,10 @@ function DependencyGraphFlow({
           </details>
         </Panel>
       </ReactFlow>
-      {tooltip && tooltipEdge ? (
+      {tooltipContent ? (
         <DependencyGraphTooltip
-          below={tooltip.below}
-          tooltip={dependencyGraphEdgeTooltip(tooltipEdge.data, t)}
-          x={tooltip.x}
-          y={tooltip.y}
+          ref={setTooltipElement}
+          tooltip={tooltipContent}
         />
       ) : null}
     </div>

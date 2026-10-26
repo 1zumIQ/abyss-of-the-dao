@@ -81,6 +81,8 @@
     "./ui/client/WorkshopEntryModalContent": "./src/ui/client/WorkshopEntryModalContent.tsx",
     "./ui/client/directory/ConsumerDirectoryPage": "./src/ui/client/directory/ConsumerDirectoryPage.tsx",
     "./ui/client/directory/ConsumerPackageDirectory": "./src/ui/client/directory/ConsumerPackageDirectory.tsx",
+    "./ui/client/directory/DirectoryScopeFilters": "./src/ui/client/directory/DirectoryScopeFilters.tsx",
+    "./ui/client/directory/DirectorySortControl": "./src/ui/client/directory/DirectorySortControl.tsx",
     "./ui/client/directory/HeaderSearch": "./src/ui/client/directory/HeaderSearch.tsx",
     "./ui/client/directory/VirtualizedPackageMasonry": "./src/ui/client/directory/VirtualizedPackageMasonry.tsx",
     "./ui/client/registry-failure-presentation": "./src/ui/client/registry-failure-presentation.ts",

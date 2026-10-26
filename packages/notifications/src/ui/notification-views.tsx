@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type RefObject, type TouchEvent } from 'react';
+import { memo, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type RefObject, type TouchEvent } from 'react';
 import { ArrowLeft, Bell, ChevronLeft, ChevronRight, CircleAlert, LoaderCircle, RefreshCw, Undo2, X } from 'lucide-react';
 
 import { selectMessage } from '@daoyuan/i18n/core';
@@ -26,6 +26,8 @@ import {
 } from './use-notifications';
 import { formatNotificationFailure, notificationFailureMessage } from './request-failure';
 import { notificationMessages } from './messages';
+
+const NotificationBody = memo(Markdown);
 
 function NotificationFailureCopy({ error }: { error: unknown }) {
   const t = useTranslations(notificationMessages);
@@ -676,7 +678,7 @@ function NotificationDetail({ item, client }: { item: NotificationDetails; clien
         </div>
       ) : null}
       <div className="c-notifications__detail-body">
-        <Markdown source={item.body} skipHtml={true} />
+        <NotificationBody source={item.body} skipHtml={true} />
       </div>
       {voteFailure ? (
         <div role="alert" className="c-notifications__vote-error">

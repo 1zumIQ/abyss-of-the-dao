@@ -283,11 +283,17 @@
   padding-block: var(--space-2);
 }
 
-/* The compact help trigger's hit area extends 0.1875rem beyond its glyph; the inset keeps it inside the scrolling panel. */
+/* Keep the compact help trigger's hit area inside the scrolling panel. */
 .c-review-compact__panel-hint {
   display: flex;
   justify-content: flex-end;
   padding-inline-end: var(--space-1);
+}
+
+@media (max-width: 40rem) {
+  .c-review-compact__panel-hint {
+    padding-inline-end: calc(var(--touch-target-min-size) / 2);
+  }
 }
 
 .c-review-compact__diffstat {

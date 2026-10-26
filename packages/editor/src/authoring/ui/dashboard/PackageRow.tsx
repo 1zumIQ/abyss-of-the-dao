@@ -6,6 +6,7 @@ import { messages } from './messages';
 import { Badge } from '@daoyuan/ui/badge';
 import { packageTypeBadgeVariant, workflowStageBadgeVariant } from '@daoyuan/workshop-client/static-ui';
 import { useImageComponents } from '@daoyuan/ui/image/components';
+import { memo } from 'react';
 
 import type { WorkshopAuthoringDashboardPackageV1 } from '@daoyuan/editor/authoring/domain';
 import { CopyTextButton } from '../components/CopyTextButton';
@@ -13,7 +14,7 @@ import { draftAssetPreviewPath } from '../api/asset-preview';
 
 import { PackageActions } from './PackageActions';
 import { getDashboardStageCopy, StatusProgress } from './StatusProgress';
-import { formatAbsoluteTime, formatRelativeTime } from './format';
+import { formatAbsoluteTime } from './format';
 
 function packageCoverInitial(item: WorkshopAuthoringDashboardPackageV1, locale: Locale = DEFAULT_LOCALE): string {
   return Array.from((item.displayName || item.slug).trim())[0] ?? translate(messages, locale, "packagecoverinitial.work");
@@ -44,9 +45,11 @@ function DashboardPackageThumbnail({
 export interface PackageRowProps {
   item: WorkshopAuthoringDashboardPackageV1;
   actionsDisabled?: boolean;
+  /** Dashboard updates still refresh labels without rerendering unchanged row content. */
+  relativeTime: string;
 }
 
-export function PackageRow({ item, actionsDisabled = false }: PackageRowProps) {
+export const PackageRow = memo(function PackageRow({ item, actionsDisabled = false, relativeTime }: PackageRowProps) {
   const { locale } = useLocale();
   const translateCopy = useTranslations(messages);
   return (
@@ -104,7 +107,7 @@ export function PackageRow({ item, actionsDisabled = false }: PackageRowProps) {
           dateTime={item.lastChangedAt}
           title={formatAbsoluteTime(item.lastChangedAt, locale)}
         >
-          {formatRelativeTime(item.lastChangedAt, undefined, locale)}
+          {relativeTime}
         </time>
         <div className="c-dashboard-row__release">
           <span>{translateCopy("published")}</span>
@@ -114,4 +117,4 @@ export function PackageRow({ item, actionsDisabled = false }: PackageRowProps) {
       <PackageActions disabled={actionsDisabled} item={item} />
     </div>
   );
-}
+});

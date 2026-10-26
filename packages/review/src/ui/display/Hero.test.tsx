@@ -16,7 +16,7 @@ describe('Hero', () => {
     submittedAt: '2026-09-15T12:00:00.000Z',
   };
 
-  it('renders submission identity, badges, summary and tags with decision navigation', () => {
+  it('renders identity, badges, summary and tags without a duplicate workspace action', () => {
     render(
       <Hero
         decision={null}
@@ -27,19 +27,19 @@ describe('Hero', () => {
     );
 
     expect(screen.getByRole('heading', { name: '雪原物语' })).toBeInTheDocument();
-    expect(screen.getByText("Community MOD")).toBeInTheDocument();
+    expect(screen.getByText('Community MOD')).toBeInTheDocument();
     expect(screen.getByText('v1.2.0')).toBeInTheDocument();
-    expect(screen.getByText("Awaiting review")).toBeInTheDocument();
+    expect(screen.getByText('Awaiting review')).toBeInTheDocument();
     expect(screen.getByText('mod:pub_v1_test.snow')).toBeInTheDocument();
-    expect(screen.getAllByText('01890d57-02d8-7cc1-98a1-123456789a01').length).toBeGreaterThan(0);
+    expect(screen.getAllByText(submission.submissionId).length).toBeGreaterThan(0);
     expect(screen.getByText('这是一个精彩的雪原故事模组。')).toBeInTheDocument();
     expect(screen.getByText('Story')).toBeInTheDocument();
     expect(screen.getByText('Visuals')).toBeInTheDocument();
-
-    const jumpLink = screen.getByRole('link', { name: "Go to review decision" });
-    expect(jumpLink).toHaveAttribute('href', '#review-section-decision');
-
-    expect(screen.getByText(/pub_v1_author/u)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /review workspace/i }))
+      .not.toBeInTheDocument();
+    expect(screen.getByText('Owner: pub_v1_author')).toBeInTheDocument();
+    expect(screen.getByText(/^Submitted at /u))
+      .toHaveAttribute('datetime', submission.submittedAt);
   });
 
   it('reflects approved or rejected decision outcomes in badges', () => {

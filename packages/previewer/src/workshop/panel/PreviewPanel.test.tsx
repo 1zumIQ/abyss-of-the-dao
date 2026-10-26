@@ -186,7 +186,7 @@ describe('PreviewPanel', () => {
       },
     };
 
-    expect(workshopPreviewHeaderStats(state).slice(2)).toEqual([
+    expect(workshopPreviewHeaderStats(state.card, state.projection.packages).slice(2)).toEqual([
       { id: 'installed', label: "Installed", value: '1', emphasis: 'count' },
       { id: 'adjustments', label: "Adjustments", value: '1', emphasis: 'count' },
       { id: 'locked', label: "Locked", value: '0', emphasis: 'count' },

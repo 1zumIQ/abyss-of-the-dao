@@ -60,6 +60,7 @@ export default defineConfig({
     vinextBrowserSentryRelease(),
     wikiCloudflareBuildBoundaries(),
     vinext({
+      react: { compiler: true },
       cache: responseStoreAdapter({ mode: 'self-contained' }),
     }),
     cloudflare({

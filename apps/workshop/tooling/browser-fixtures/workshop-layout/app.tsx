@@ -3,6 +3,7 @@ import { AppRouterContext } from 'next/dist/shared/lib/app-router-context.shared
 import { PathnameContext } from 'next/dist/shared/lib/hooks-client-context.shared-runtime';
 import type { ReactNode } from 'react';
 
+import { setClientLocale } from '@daoyuan/i18n/browser';
 import { translate, type Locale } from '@daoyuan/i18n/core';
 import { LocaleProvider } from '@daoyuan/i18n/react';
 import { AdministrationPage } from '@daoyuan/workshop-governance/administration/ui/admin-page';
@@ -12,8 +13,10 @@ import { workshopPreviewHeaderStats } from '@daoyuan/previewer/workshop/panel/pr
 import { ReviewDiffCompact, type ReviewDiffCompactProps } from '@daoyuan/review/ui/client/ReviewDiffCompact';
 import { ReviewStaleData } from '@daoyuan/review/ui/client/review-data-failure';
 import { PublicationOperations } from '@daoyuan/review/ui/publication-operations';
+import { messages as reviewDataMessages } from '@daoyuan/review/ui/data/messages';
 import { ReviewPage } from '@daoyuan/review/ui/review-page';
 import { StaleData } from '@daoyuan/workshop-client/shell/StaleData';
+import { ReviewFeedbackFixture, ReviewSubmissionFixture } from './review-submission';
 
 import { createFixtureAppRouter } from '../fixture-app-router';
 
@@ -22,6 +25,7 @@ import './fixture.css';
 
 const parameters = new URLSearchParams(window.location.search);
 const locale: Locale = parameters.get('locale') === 'zh' ? 'zh' : 'en';
+setClientLocale(locale);
 document.documentElement.lang = locale === 'zh' ? 'zh-CN' : 'en';
 const view = window.location.pathname.slice(1);
 const longPackageId = 'mod:pub_v1_0c5522ff738afa3499f16d8a1daafe79';
@@ -162,8 +166,7 @@ function Diffs() {
 
 function Ledger() {
   const t = (key: keyof typeof localPreviewMessages.en) => translate(localPreviewMessages, locale, key);
-  const card = parameters.get('card') === 'loaded' ? { status: 'exact', coreVersion: '5.2.0' } : null;
-  const state = { projection: { packages: [] }, card } as unknown as Parameters<typeof workshopPreviewHeaderStats>[0];
+  const card = parameters.get('card') === 'loaded' ? { status: 'exact' as const, coreVersion: '5.2.0' } : null;
   return (
     <Shell workspace>
       <div className="l-container">
@@ -180,7 +183,7 @@ function Ledger() {
               rolePoolSwitches: 0, packagesToInstall: 0, componentsToDeactivate: 0, packagesToUninstall: 0,
             },
           }}
-          headerStats={workshopPreviewHeaderStats(state, t)}
+          headerStats={workshopPreviewHeaderStats(card, [], t)}
           overlay={{
             state: 'checking', ariaLive: 'polite', items: [], minimumConflict: null,
             highlightedNodeIds: [], highlightedEdgeIds: [], highlightedUnresolvedRelationIds: [],
@@ -218,10 +221,23 @@ function ManagementPages() {
 }
 
 const views: Readonly<Record<string, () => ReactNode>> = {
+  'review-feedback': () => <Shell><ReviewFeedbackFixture /></Shell>,
   publications: Publications,
   diffs: Diffs,
   ledger: Ledger,
   'review-desk': ManagementPages,
+  'review-submission': () => (
+    <Shell>
+      <ReviewPage
+        lead={translate(reviewDataMessages, locale, "reviewsubmissiondata.reviewThisSubmissionSContentValidationReportAndVersion")}
+        title="Snow v5.2.2"
+      >
+        <div className="c-review-detail l-stack l-stack--lg">
+          <ReviewSubmissionFixture />
+        </div>
+      </ReviewPage>
+    </Shell>
+  ),
   'content-management': ManagementPages,
 };
 const View = views[view] ?? Publications;

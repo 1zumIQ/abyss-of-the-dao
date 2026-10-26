@@ -5,7 +5,7 @@ import { LocalizedMessage } from '@daoyuan/i18n/react';
 import { localPreviewExplorerMessages } from '@daoyuan/previewer/ui/explorer-messages';
 
 import dynamic from 'next/dynamic';
-import { useCallback } from 'react';
+import { memo, useCallback } from 'react';
 
 import type {
   LocalPreviewGraphConflictAction,
@@ -46,12 +46,12 @@ export interface GraphSurfaceProps {
   renderOverlay?: boolean;
 }
 
-export function GraphSurface({
+export const GraphSurface = memo(function GraphSurface({
   active,
   projection,
   className,
   compact = false,
-  headerStats = [],
+  headerStats,
   selectComponent,
   conflictActions,
   onSelectedNodeIdChange,
@@ -90,4 +90,4 @@ export function GraphSurface({
       renderOverlay={renderOverlay}
     />
   );
-}
+});

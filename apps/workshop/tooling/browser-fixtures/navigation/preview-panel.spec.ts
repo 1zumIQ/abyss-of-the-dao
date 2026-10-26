@@ -348,6 +348,37 @@ test('the legend and minimap stay readable by expanding one at a time at 800×80
   await expect(page.getByText('Minimap', { exact: true })).toBeVisible();
 });
 
+test('an edge tooltip follows the pointer while retaining its details', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto(fixture.origin);
+  await expect(page.getByRole('group', { name: 'Archive helpers, Installed', exact: true })).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  const edge = page.getByRole('group', {
+    name: 'Dependency: Archive helpers and DaoYuan core; Dependencies', exact: true,
+  });
+  const tooltip = page.getByRole('tooltip');
+  await expect(async () => {
+    const bounds = await edge.boundingBox();
+    if (!bounds) throw new Error('The dependency edge has no bounds');
+    await page.mouse.move(bounds.x + bounds.width / 4, bounds.y + bounds.height / 2);
+    await expect(tooltip).toBeVisible();
+  }).toPass();
+  await expect(tooltip).toContainText('Archive helpers → DaoYuan core');
+  const edgeBounds = await edge.boundingBox();
+  const before = await tooltip.boundingBox();
+  if (!before || !edgeBounds) throw new Error('The dependency tooltip has no bounds');
+  const pointerX = edgeBounds.x + edgeBounds.width * 3 / 4;
+  const pointerY = edgeBounds.y + edgeBounds.height / 2;
+  await page.mouse.move(pointerX, pointerY);
+  await expect.poll(async () => (await tooltip.boundingBox())!.x - before.x)
+    .toBeCloseTo(edgeBounds.width / 2, 0);
+
+  await expect(tooltip).toContainText('Archive helpers → DaoYuan core');
+  await page.mouse.move(0, 0);
+  await expect(tooltip).toHaveCount(0);
+});
+
 for (const width of [800, 1280]) {
   test(`preview selection settles after delayed details and failure at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });

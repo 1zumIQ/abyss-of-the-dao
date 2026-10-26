@@ -3,7 +3,7 @@
 import { useTranslations } from '@daoyuan/i18n/react';
 import { localPreviewExplorerMessages } from '@daoyuan/previewer/ui/explorer-messages';
 
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 
 import {
   LocalPreviewSelectedNodeInspector,
@@ -27,13 +27,18 @@ export function GraphExplorer({
   const t = useTranslations(localPreviewExplorerMessages);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const inspectorOpen = selectedNodeId !== null;
+  const { card, projection } = preview.state;
+  const headerStats = useMemo(
+    () => workshopPreviewHeaderStats(card, projection.packages, t),
+    [card, projection.packages, t],
+  );
 
   const inspector = (
     <LocalPreviewSelectedNodeInspector
       applyPackageContentAction={preview.actions.applyPackageContent}
       applySwitchAction={preview.actions.applyDirectSwitch}
       checking={busy || preview.state.analysis.status === 'checking'}
-      graph={preview.state.projection.graph}
+      graph={projection.graph}
       loadEntryContentDetail={preview.localDetails.loadEntryContent}
       loadNodeDetail={preview.localDetails.loadNode}
       revision={preview.revision}
@@ -48,10 +53,10 @@ export function GraphExplorer({
         active
         compact
         conflictActions={preview.actions}
-        headerStats={workshopPreviewHeaderStats(preview.state, t)}
+        headerStats={headerStats}
         selectComponent={preview.actions.selectComponent}
         onSelectedNodeIdChange={setSelectedNodeId}
-        projection={preview.state.projection}
+        projection={projection}
       />
       {/* Details sit beside the graph in a fixed-height column that paginates its entries. */}
       <div
