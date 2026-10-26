@@ -4,9 +4,8 @@ Wiki and Workshop share one design language. Equivalent elements look and behave
 alike in both apps, while each page arranges them to suit its task. This page records
 where each decision lives and the conventions new pages follow. Complete feature UI,
 state, styles and tests follow their capability package; Apps retain route/page
-composition and configured providers. Current App-local source paths below identify
-migration sources where the [accepted package target](./capability-package-boundaries.md)
-has not been implemented.
+composition and configured providers, as the
+[capability boundaries](./capability-package-boundaries.md) define.
 
 ## Sources of truth
 
@@ -151,5 +150,6 @@ Neutral text/Markdown/code-input controls shared by authoring and notification
 management belong to UI. Editor and Notifications own their respective business
 forms, state and services. Notifications must not import Editor: Wiki consumes
 Notifications, so even a management-only Editor entry would pull Domain/Rules into
-Wiki's workspace dependency closure. The current Editor-owned reusable controls
-remain migration sources until the neutral controls and their tests move together.
+Wiki's workspace dependency closure. The neutral text, Markdown and CSS code editors
+and the Markdown view tabs are in `@daoyuan/ui` (`/text-code-editor`,
+`/text-code-editor/markdown`, `/markdown-view-tabs`) with their tests.
