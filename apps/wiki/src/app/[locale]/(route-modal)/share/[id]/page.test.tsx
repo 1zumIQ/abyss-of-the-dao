@@ -12,7 +12,7 @@ import { LocaleProvider } from '@daoyuan/i18n/react';
 import { renderWithProviders } from '@/tooling/testing/render-with-providers';
 import { TestNotificationProvider } from '@daoyuan/notifications/testing/notification-owner';
 import ShareIdPage, { dynamic, generateMetadata, revalidate } from './page';
-import type { ReadyShareLanding, ShareLandingResult } from '@/modules/catalog/sharing/server';
+import type { ReadyShareLanding, ShareLandingResult } from '@/platform/sharing';
 
 const mockResolveCachedShortShareLanding = vi.hoisted(() => vi.fn());
 const pushMock = vi.hoisted(() => vi.fn());
@@ -27,9 +27,9 @@ vi.mock('next/navigation', async () => { const { createNextNavigationMock } = aw
   useSearchParams: () => new URLSearchParams(window.location.search),
 }); });
 
-vi.mock('@/modules/catalog/sharing/server', async () => {
-  const actual = await vi.importActual<typeof import('@/modules/catalog/sharing/server')>(
-    '@/modules/catalog/sharing/server',
+vi.mock('@/platform/sharing', async () => {
+  const actual = await vi.importActual<typeof import('@/platform/sharing')>(
+    '@/platform/sharing',
   );
   return {
     ...actual,

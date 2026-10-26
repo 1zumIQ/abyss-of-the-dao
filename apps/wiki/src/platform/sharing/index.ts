@@ -6,7 +6,9 @@ export {
 export {
   resolveCachedDirectShareLanding,
   resolveCachedShortShareLanding,
+} from './landing';
+export {
   searchParamsRecordToURLSearchParams,
   type ReadyShareLanding,
   type ShareLandingResult,
-} from './share-landing';
+} from '@daoyuan/sharing/server/landing';

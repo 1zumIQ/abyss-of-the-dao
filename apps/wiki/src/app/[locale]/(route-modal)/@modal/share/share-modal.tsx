@@ -3,7 +3,7 @@ import {
   MissingCharacterModalShell,
 } from '@daoyuan/catalog-modal/views/character/CharacterModalShell';
 import { getModalCharacterRouteData } from '@daoyuan/catalog-modal/server';
-import type { ReadyShareLanding } from '@/modules/catalog/sharing/server';
+import type { ReadyShareLanding } from '@/platform/sharing';
 import { ShareLandingInteractionInitializer } from '@daoyuan/catalog-modal/share-landing';
 import { wikiCatalog } from '@/platform/catalog';
 

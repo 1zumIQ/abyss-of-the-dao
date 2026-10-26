@@ -2,9 +2,9 @@ import type { WorkspaceBoundaries } from '../../tooling/verification/module-boun
 
 export default {
   packageEntries: {
-    // Share storage, link creation and OG rendering are server capabilities.
+    // Share storage, link creation, landing resolution and OG rendering are server capabilities.
     runtimeKind: (key) => {
-      if (key === './server' || key === './og') return 'server';
+      if (key === './server' || key.startsWith('./server/') || key === './og') return 'server';
       return key.startsWith('./client') || key.startsWith('./ui') ? 'client' : 'browser-safe';
     },
     toId: 'capability-directory',

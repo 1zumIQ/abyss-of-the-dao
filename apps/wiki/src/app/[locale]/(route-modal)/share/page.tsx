@@ -3,7 +3,7 @@ import { DEFAULT_LOCALE, parseLocale } from '@daoyuan/i18n/core';
 import {
   resolveCachedDirectShareLanding,
   searchParamsRecordToURLSearchParams,
-} from '@/modules/catalog/sharing/server';
+} from '@/platform/sharing';
 import { metadataFromShareLanding, ShareLandingBackground } from './share-page';
 
 type SharePageSearchParams = Record<string, string | string[] | undefined>;
