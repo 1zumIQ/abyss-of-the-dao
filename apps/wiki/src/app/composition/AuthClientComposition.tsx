@@ -20,14 +20,14 @@ import {
   useAuth,
   type AuthDialogsRenderProps,
   type AuthNotice,
-} from '@/modules/auth/client/AuthProvider';
+} from '@daoyuan/auth/wiki/client';
 import {
   WIKI_APPLAUSE_CONSUMER_POLICY_ID,
 } from '@daoyuan/auth/contracts';
 import {
   AuthPromptDialog,
   type AuthDialogPrimitives,
-} from '@/modules/auth/ui/DiscordAuthDialogs';
+} from '@daoyuan/auth/wiki/ui';
 import {
   APPLAUSE_AUTH_REQUIRED_EVENT,
   APPLAUSE_SURFACE_DISMISS_EVENT,
@@ -37,6 +37,7 @@ import { useApplauseStore } from '@daoyuan/applause/client/provider';
 import { ApplauseAuthorizationProvider } from '@daoyuan/applause/client/ui-dependencies';
 import type { ApplauseAuthorizationBinding } from '@daoyuan/applause/client/store-contract';
 import { useToast } from '@daoyuan/ui/toast';
+import { reportWikiAuthFailure } from './auth-failure-reporting';
 import { WikiNotificationProvider } from './WikiNotificationProvider';
 
 const CatalogAccountSettingsDialog = dynamic(() => (
@@ -164,6 +165,7 @@ export function AuthClientComposition({ children }: { children: ReactNode }) {
   return (
     <AuthProvider
       isEmbed={isEmbed}
+      reportFailure={reportWikiAuthFailure}
       notify={notify}
       onPromptDismiss={dismissApplauseSurface}
       Dialogs={CatalogAuthDialogs}

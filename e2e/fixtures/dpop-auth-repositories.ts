@@ -4,15 +4,15 @@ import type {
   DpopAttemptRepository,
   DpopAttemptState,
   DpopSecurityRepository,
-} from '@/modules/auth/dpop-consumer/server';
+} from '@daoyuan/auth/wiki/dpop-consumer';
 import type {
   ExternalEmbedAttemptCompletion,
   ExternalEmbedAttemptRepository,
   ExternalEmbedAttemptState,
-} from '@/modules/auth/external-embed/server';
+} from '@daoyuan/auth/wiki/external-embed';
 
-// Only the remote persistence ports are replaced. Production routes own attempt
-// binding, OAuth/PKCE, grant signing, proof verification and token exchange.
+// Only the Wiki's remote persistence binding is replaced. Production routes own
+// attempt binding, OAuth/PKCE, grant signing, proof verification and token exchange.
 export class RedisDpopAttemptRepository implements DpopAttemptRepository {
   private readonly records = new Map<string, { state: DpopAttemptState; expiresAt: number }>();
 
@@ -129,3 +129,22 @@ const externalAttempts = new RedisExternalEmbedAttemptRepository();
 export const createRuntimeDpopAttemptRepository = () => attempts;
 export const createRuntimeDpopSecurityRepository = () => security;
 export const createRuntimeExternalEmbedAttemptRepository = () => externalAttempts;
+
+class MemoryEmbedGrantRepository {
+  private readonly grants = new Map<string, { token: string; expiresAt: number }>();
+
+  async storeOneTimeGrant(grant: string, token: string, seconds: number) {
+    if (this.grants.has(grant)) return false;
+    this.grants.set(grant, { token, expiresAt: Date.now() + seconds * 1_000 });
+    return true;
+  }
+
+  async consumeOneTimeGrant(grant: string) {
+    const value = this.grants.get(grant);
+    this.grants.delete(grant);
+    return value && value.expiresAt > Date.now() ? value.token : null;
+  }
+}
+
+const embedGrants = new MemoryEmbedGrantRepository();
+export const createRuntimeEmbedGrantRepository = () => embedGrants;

@@ -10,7 +10,7 @@ import {
   resolveProviderRequestOrigin,
 } from '#wiki/provider/request-identity';
 
-export function getRequestUrl(request: Request): URL {
+function getRequestUrl(request: Request): URL {
   return new URL(request.url);
 }
 

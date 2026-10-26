@@ -38,7 +38,7 @@ import {
   type ApplauseTriggerRenderState,
   type ApplauseGestureController,
 } from '@daoyuan/applause/ui';
-import { useAuth } from '@/modules/auth/client';
+import { useAuth } from '@daoyuan/auth/wiki/client';
 
 type ActiveOwner = {
   anchor: ApplauseEmbedAnchor;

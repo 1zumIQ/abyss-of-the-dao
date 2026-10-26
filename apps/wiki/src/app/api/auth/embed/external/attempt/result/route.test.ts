@@ -7,8 +7,8 @@ import {
 import {
   createDiscordSessionToken,
   readAuthSessionRuntimeConfig,
-} from '@/modules/auth/server';
-import { digestExternalAuthPollSecret } from '@/modules/auth/external-embed/server';
+} from '@/platform/auth/server';
+import { digestExternalAuthPollSecret } from '@daoyuan/auth/wiki/external-embed';
 
 const repository = vi.hoisted(() => ({
   create: vi.fn(),
@@ -18,8 +18,11 @@ const repository = vi.hoisted(() => ({
   consume: vi.fn(),
 }));
 
-vi.mock('@/modules/auth/external-embed/server', async (importOriginal) => ({
-  ...await importOriginal<typeof import('@/modules/auth/external-embed/server')>(),
+vi.mock('@daoyuan/auth/wiki/external-embed', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@daoyuan/auth/wiki/external-embed')>(),
+}));
+vi.mock('@/platform/auth/repositories', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@/platform/auth/repositories')>(),
   createRuntimeExternalEmbedAttemptRepository: () => repository,
 }));
 

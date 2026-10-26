@@ -48,7 +48,7 @@ The root package schedules public commands and declares no internal workspace de
 
 `apps/wiki` delivers the default zone, global `/api/auth/**` and `/api/v1/**`,
 and Catalog/embed/share/Markdown/sitemap/robots/llms pages and routes. Wiki retains
-exclusive configured Auth issuer/Cookie endpoints; Auth's target owns their complete
+exclusive configured Auth issuer/Cookie endpoints; Auth owns their complete
 implementation. Catalog Browser is the target owner of browsing, preferences,
 client data, search interaction and feature views.
 
@@ -334,7 +334,7 @@ Packages may serve a single app under the capability rule above. This table reco
 | tavern-runtime | Tavern host/controller, installation, persistence, recovery, bootstrap coordination, entry-index state and the public Host API | `/entrypoint`, `/runtime`, `/shared/persistence-http`, `/sentry` |
 | terms-widget | Term Widget installation, scanning, streaming highlights, popover/embed lifecycle and installed Workshop-entry overlays | `/widget`, `/loader`, `/loader/*`, `/scan-rules` |
 | character-creator | Vue character creator: preset selection, Draft state/persistence, draws and creation-specific Host orchestration | `/app` |
-| auth | browser-safe contracts/coordinator, the external-auth host bridge, the shared pseudonymous consumer-subject key, and server session/principal/DPoP verifier primitives | `/contracts`, `/browser`, `/external-auth-host`, `/consumer-subject/config`, `/session/config`, `/session/server`, `/server/principal`, `/server/dpop-consumer` |
+| auth | browser-safe contracts/coordinator, the external-auth host bridge, the shared pseudonymous consumer-subject key, and server session/principal/DPoP verifier primitives; the Wiki issuer and consumer: runtime config schemas, session Cookies and tokens, Discord OAuth and callback pages, DPoP consumer attempts, grants and tokens, embed session grants, external embed attempts, their Redis repositories over a supplied store opener, and the Auth client and dialogs | `/contracts`, `/browser`, `/external-auth-host`, `/consumer-subject/config`, `/session/config`, `/session/server`, `/server/principal`, `/server/dpop-consumer`, `/wiki/*` |
 | monitoring | neutral server health/readiness responses and Bearer semantics; browser-safe Sentry destination policy and request-lifetime facts; shared operation tracing and failure-phase diagnostics, with platform providers inside the package | `/server`, `/sentry`, `/tracing`, `/failure-phase` |
 | notifications | cross-app commands/views/signals and the notification center; server rules, projections, voting, persistence, consumer API, socket upgrade and SQLite Actor core; the management HTTP adapter, page, form and client behind an injected host | `/contracts`, `/ui/notification-center`, `/notification-center.css`, `/server`, `/server/actors`, `/administration/server`, `/administration/ui` |
 | catalog-preferences | Wiki favorites and image-setting contracts with their storage codecs, legacy-domain preference migration, the preferences provider and local-storage hook, runtime chrome, favorite/character actions, image settings and the migration import and banner | `/domain`, `/migration`, `/client`, `/client/UserPreferencesProvider`, `/ui/*` |
@@ -375,7 +375,7 @@ The shared Workshop entry-index protocol contains only current controlled/enable
 
 ## 7. Auth
 
-Wiki remains the deployed issuance authority for OAuth, PKCE, primary/embed Cookie, grants, external/DPoP attempts and token minting. Auth owns the complete target implementation and repositories through server entries; current Wiki-local issuer code is incomplete migration, not a separate permanent owner. `@daoyuan/auth/browser` is one shared typed coordinator with pure policy, narrow adapters, exhaustive failure presentation, and a public facade; it has no React/Next/UI, provider secrets, Redis, app source, Workshop identity/RBAC, or server-only closure.
+Wiki remains the deployed issuance authority for OAuth, PKCE, primary/embed Cookie, grants, external/DPoP attempts and token minting. Auth owns the complete implementation and repositories: `@daoyuan/auth/wiki/*` holds the runtime config schemas, session Cookies and tokens, Discord OAuth (state, PKCE, exchange and the callback pages), the DPoP consumer, embed session and external embed attempts with their Redis repositories, and the Auth client and dialogs. `platform/auth` binds the Wiki's Redis store opener for each repository's operation deadline, the provider no-store headers, the route wrapper with browser-write attestation and the environment-backed config readers. `@daoyuan/auth/browser` is one shared typed coordinator with pure policy, narrow adapters, exhaustive failure presentation, and a public facade; it has no React/Next/UI, provider secrets, Redis, app source, Workshop identity/RBAC, or server-only closure.
 
 Session config decodes an explicitly supplied environment. Server exports verify current session/JWE and registered policy/token/proof with narrow replay/clock ports. Unknown versions fail closed. Old legal/session claims require reauthentication through Wiki Cookie lifecycle rather than retained secrets.
 

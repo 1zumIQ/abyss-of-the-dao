@@ -18,15 +18,17 @@ import {
   parseDiscordOAuthStartRequest,
   readDiscordOAuthRuntimeConfig,
   setOAuthStateCookie,
-} from '@/modules/auth/server';
+} from '@/platform/auth/server';
 import {
   claimExternalEmbedAuthAttempt,
-  createRuntimeExternalEmbedAttemptRepository,
-} from '@/modules/auth/external-embed/server';
+} from '@daoyuan/auth/wiki/external-embed';
 import {
   claimDpopConsumerAttempt,
+} from '@daoyuan/auth/wiki/dpop-consumer';
+import {
   createRuntimeDpopAttemptRepository,
-} from '@/modules/auth/dpop-consumer/server';
+  createRuntimeExternalEmbedAttemptRepository,
+} from '@/platform/auth/repositories';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';

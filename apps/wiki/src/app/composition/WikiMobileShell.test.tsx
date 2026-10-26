@@ -24,7 +24,7 @@ vi.mock('next/navigation', async () => { const { createNextNavigationMock } = aw
   usePathname: () => mockUsePathname(),
 }); });
 
-vi.mock('@/modules/auth/client/AuthProvider', () => ({
+vi.mock('@daoyuan/auth/wiki/client', () => ({
   useAuth: () => ({ openSettings: mockOpenSettings }),
 }));
 

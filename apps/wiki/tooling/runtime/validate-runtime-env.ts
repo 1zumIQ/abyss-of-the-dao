@@ -4,7 +4,7 @@ import { parseConsumerSubjectRuntimeConfigSchema } from '@daoyuan/auth/consumer-
 import { resolvePlatformProvider } from '@daoyuan/schema/platform-provider';
 import {
   parseDiscordOAuthRuntimeConfigSchema,
-} from '@/modules/auth/config';
+} from '@daoyuan/auth/wiki/config';
 import { parseCloudflareWebAnalyticsConfig } from '@/platform/analytics/config';
 import { parseAssetOriginConfig } from '@/platform/assets/config';
 import { parseFontOriginConfig } from '@/platform/fonts/config';
