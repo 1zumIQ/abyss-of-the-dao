@@ -12,7 +12,29 @@
 
 All five projects are connected. `dev-cf` is the GitHub default branch and day-to-day integration trunk; task PRs target it and its matching builds update Preview. Production remains bound to `main-cf`: manually merge a `dev-cf` to `main-cf` release PR after explicit Production release authorization to trigger matching Production builds. GitHub's default branch and these deployment bindings are independent. Current provider API readback is required before changing them. Each project root is its own apps/wiki, apps/workshop, or apps/check-ip workspace. Build uses pnpm cloudflare-builds:prepare; branch deployment uses cloudflare-builds:deploy; nonproduction Wiki/Workshop uses cloudflare-builds:upload. The underlying root Turbo filter includes the selected app's real dependencies; app-source sharing is prohibited.
 
-Watch paths include app, consumed packages, root workspace/lockfile/Turbo/config/runtime/patch inputs. Runtime version is rooted in package.json devEngines.runtime and lockfile, not retired .node-version. Changed Dashboard bootstrap values need explicit operation; local declarations alone do not update them.
+Each trigger includes its own `apps/wiki/*`, `apps/workshop/*`, or
+`apps/check-ip/*` path and the following shared build inputs:
+
+```text
+packages/*
+tooling/cli/**
+tooling/verification/**
+patches/**
+package.json
+pnpm-lock.yaml
+pnpm-workspace.yaml
+turbo.json
+tsconfig.json
+eslint.config.mjs
+.oxlintrc.json
+```
+
+Apply the shared list to Production, active Preview and other-branch upload
+triggers. Shared CLI execution, lint rules and compiler configuration can change
+without an app or lockfile edit. Runtime version is rooted in package.json
+devEngines.runtime and lockfile, not retired .node-version. Changed Dashboard
+bootstrap values need explicit operation; local declarations alone do not update
+them.
 
 ## Configuration planes
 
