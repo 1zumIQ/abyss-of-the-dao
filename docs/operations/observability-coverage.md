@@ -6,8 +6,8 @@ Workflow `run`, Durable Object RPC/Alarm/WebSocket) and their current source mod
 The [capability specification](../architecture/capability-package-boundaries.md) defines
 the target: feature diagnostics/readiness and their tests move with the complete
 feature; Monitoring keeps generic telemetry mechanisms; Apps retain configured
-entrypoints and sinks. The target `@daoyuan/catalog-browser` and `@daoyuan/ip-badge`
-workspaces are not created by this documentation change. Existing App-local paths in
+entrypoints and sinks. Catalog browsing is implemented by the `@daoyuan/catalog-*` packages
+and Check IP's badge by `@daoyuan/ip-badge`. Existing App-local paths in
 this inventory identify current evidence, not permanent ownership exceptions.
 "Platform" means native Cloudflare spans/invocation logs; it needs no code.
 
