@@ -8,6 +8,7 @@ import {
   waitFor,
 } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { useState } from 'react';
 
 import type { WorkshopAuthoringEditorReadModelV1 } from '@daoyuan/editor/authoring/domain';
 import type { WorkshopAuthorSubmitDraftOutcomeTransportV1 } from '@daoyuan/validation/domain';
@@ -171,6 +172,27 @@ function SectionProbe({ sectionId }: Readonly<{ sectionId: 'basic' | 'readme' }>
     <button type="button" onClick={() => controller.update({ text: `${sectionId}-changed` })}>
       {sectionId}:{controller.snapshot.value.text}
     </button>
+  );
+}
+
+function CapturedSectionProbe() {
+  const controller = useDraftSection('basic', {
+    revision: 1,
+    value: { text: 'basic' },
+  }, adapters.basic!);
+  const [completion, setCompletion] = useState('');
+  return (
+    <>
+      <button type="button" onClick={async () => {
+        controller.update({ text: 'changed' });
+        await Promise.resolve();
+        setCompletion(`${controller.snapshot.value.text}/${controller.readSnapshot().value.text}`);
+      }}>
+        Change captured section
+      </button>
+      <output aria-label="Current render value">{controller.snapshot.value.text}</output>
+      <output aria-label="Async completion values">{completion}</output>
+    </>
   );
 }
 
@@ -375,5 +397,18 @@ describe('DraftEditorProvider section subscriptions', () => {
     expect(screen.getByRole('button', { name: 'basic:basic-changed' })).toBeVisible();
     expect(screen.getByRole('button', { name: 'readme:readme' })).toBeVisible();
     expect(screen.getByRole('status')).toHaveTextContent('revision:1');
+  });
+
+  it('keeps render snapshots fixed while imperative completion reads stay current', async () => {
+    render(
+      <DraftEditorProvider draftId="draft-1" revision={1}>
+        <CapturedSectionProbe />
+      </DraftEditorProvider>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Change captured section' }));
+
+    expect(screen.getByLabelText('Current render value')).toHaveTextContent('changed');
+    await waitFor(() => expect(screen.getByLabelText('Async completion values')).toHaveTextContent('basic/changed'));
   });
 });

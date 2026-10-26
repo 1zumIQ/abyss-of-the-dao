@@ -30,6 +30,7 @@ and Tavern installation flow; Tavern Helper remains the script runtime.
 | Enablement | Author default, adjustable in Workshop preview; respect the host's character-script master switch. |
 | Upgrade and downgrade | Restore the target release's complete authored script content, including `data`. |
 | Authoring and import | Edit individual script entries; import one native script JSON object at a time. A package may contain multiple scripts. |
+| Editor availability | Cloudflare Flagship controls script authoring entrypoints independently in Preview and Production; other processing does not use this flag. |
 | Execution | Native Tavern Helper lifecycle; no Workshop guarantee of script startup order or readiness. |
 
 This feature does not add global/preset installation, script-folder authoring or
@@ -70,6 +71,39 @@ metadata and source may be inspected as text, but browsing, editing, reviewing,
 importing and local configuration preview must not execute package code. Render
 `info` through the existing safe content presentation policy. Add English and
 Chinese UI messages through the existing typed i18n resources.
+
+## Editor script entry availability
+
+Add the boolean flag key `workshop-editor-scripts` to the existing Workshop
+Flagship App for each environment, rather than creating new Flagship Apps for
+this feature. It controls the Editor's script creation, import and editing
+entrypoints. The same Editor availability value applies to its script-specific
+WebMCP actions, while other entry kinds remain available under their existing
+permissions.
+
+Workshop binds evaluation through its existing environment-specific Flagship
+configuration and passes a simple `scriptEditingEnabled` value to Editor.
+Editor owns the corresponding buttons, import options, forms and WebMCP exposure;
+it does not acquire a Cloudflare SDK dependency. Use a false fallback for an
+unavailable flag, affecting only these script entrypoints. This is a separate
+feature key from the existing Workshop access flag.
+
+Preview and Production values are independent. Early versions may keep the
+Production entrypoints off while enabling them in Preview to exercise script
+support as AI review matures. Production already uses the
+`daoyuan-workshop-production` App; Preview uses the existing App named
+`daoyuan-workshop-preview`. Add the new key alongside `workshop-production-access`
+in each App, retaining the existing Worker bindings and access flag behavior.
+The [dated control-plane evidence](../../architecture/workshop-production-access-gate.md#0-current-control-plane-evidence)
+records those App identities and bindings; the
+[environment binding contract](../../architecture/workshop-production-access-gate.md#1-environment-and-provider-policy)
+remains authoritative for configuration.
+
+This flag controls Editor entrypoints only. Do not add flag checks to authoring
+HTTP mutations, Domain/Rules, submission validation, Script Review, human Review,
+Publication, Registry, Previewer or Tavern Runtime. Existing content, permissions
+and downstream processing retain their normal behavior when the Editor entry is
+closed; the flag is not a system-wide script enablement switch.
 
 ## Self-contained code policy
 
@@ -174,7 +208,7 @@ external services or other resources outside its managed entry.
 | Validation | Complete deterministic validation run/report lifecycle, runner, repositories and UI; consumes Rules judgments without redefining them. |
 | Previewer | Script inventory, configuration, source comparison and local preview state; no author-code execution. |
 | Tavern Runtime | Native capture, targeting, managed identity, apply/ledger, durable readback and recovery. Native Tavern Helper retains script execution. |
-| Script Review | Complete independent analysis attempt, stage/evidence/report models, tool/model/Workflow execution, report/source repositories, recovery, advisory findings and browser-safe report presentation before human review. |
+| Script Review | Complete independent analysis attempt, stage/evidence/report models, tool/model/Workflow execution, attempt/report persistence, retained report evidence, recovery, advisory findings and browser-safe report presentation before human review. |
 | Review | Human decision/access orchestration, review queries and UI, decision/audit repositories and the atomic approval/Publication-start transaction. |
 | Publication | Complete human-approved release lifecycle, frozen plan, execution, repositories and status UI; uses Domain construction and Rules verification without owning AI analysis. |
 | Registry / Assets | Complete Registry acquisition/publication/storage/presentation and upload/asset/quota/cleanup capabilities respectively. |
@@ -191,6 +225,15 @@ Database transaction without cyclic package imports or App orchestration. Each
 capability owns its implementation and tests; the expanded package inventory is
 target-only. Publication is not an analysis attempt, and analysis cannot authorize
 publication.
+
+The [security review specification](./workshop-script-security-review.md) owns
+the report and evidence contract. Formal reports and their displayed snippets
+remain permanent private business data in R2; PostgreSQL retains attempt state,
+exact report descriptors and review references. Script Review reuses Blob's
+generic storage capabilities without depending on Publication. Cloudflare owns
+ordinary runtime logs, errors and model/tool-call tracing and their retention;
+SDK/runtime capabilities own temporary Agent state and workspaces. Additional
+analysis artifacts are optional and require their own justified lifecycle.
 
 ## Native evidence
 

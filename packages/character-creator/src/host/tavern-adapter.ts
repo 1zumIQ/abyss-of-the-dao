@@ -17,7 +17,7 @@ export const worldbookSchema = z.object({
 export type OpeningWorldbook = z.infer<typeof worldbookSchema>;
 export type OpeningMessage = z.infer<typeof openingMessageSchema>;
 export type OpeningCapture = {
-  target: OpeningTarget; message: OpeningMessage; messageCount: number;
+  target: OpeningTarget; message: OpeningMessage; reply: OpeningMessage | null; messageCount: number;
   metadata: z.infer<typeof jsonObjectSchema>; worldbookName: string | null;
 };
 
@@ -91,7 +91,7 @@ export async function createTavernOpeningAdapter(frameWindow: Window) {
     }
     const metadata = persistedChatMetadata(context.chatMetadata);
     const worldbookName = z.string().min(1).nullable().parse(metadata.world_info ?? null);
-    return { target, message, messageCount: chat.length, metadata, worldbookName };
+    return { target, message, reply: chat[1] ?? null, messageCount: chat.length, metadata, worldbookName };
   };
   const readChat = async (target: OpeningTarget, signal: AbortSignal): Promise<OpeningCapture> => {
     const raw = await postTavernJson(sourceWindow, getContext(), '/api/chats/get', {
@@ -101,7 +101,8 @@ export async function createTavernOpeningAdapter(frameWindow: Window) {
     const header = chatHeaderSchema.parse(list[0]);
     const metadata = persistedChatMetadata(header.chat_metadata);
     const message = openingMessageSchema.parse(list[1]);
-    return { target, message, messageCount: list.length - 1, metadata,
+    const reply = list[2] === undefined ? null : openingMessageSchema.parse(list[2]);
+    return { target, message, reply, messageCount: list.length - 1, metadata,
       worldbookName: z.string().min(1).nullable().parse(metadata.world_info ?? null) };
   };
   const readWorldbook = async (name: string, signal: AbortSignal): Promise<OpeningWorldbook | null> => {
@@ -138,16 +139,12 @@ export async function createTavernOpeningAdapter(frameWindow: Window) {
       }
     },
     generate: async (attemptId: string, userInput: string, setting: string): Promise<string> => {
-      try {
-        helper('injectPrompts', [{
-          id: `TH-CustomInjects-daoyuan-opening-${attemptId}`, position: 'in_chat', depth: 0, role: 'system', content: setting, should_scan: false,
-        }]);
-        return z.string().parse(await helper('generate', {
-          preset_name: 'in_use', generation_id: attemptId, overrides: { chat_history: { prompts: [] } }, user_input: userInput,
-        }));
-      } finally {
-        helper('uninjectPrompts', [`TH-CustomInjects-daoyuan-opening-${attemptId}`]);
-      }
+      // Project the saved narrator summary without its temporary recovery UI.
+      // The native history contains the creator marker until the opening ends.
+      return z.string().parse(await helper('generate', {
+        preset_name: 'in_use', generation_id: attemptId, user_input: userInput,
+        overrides: { chat_history: { prompts: [{ role: 'system', content: setting }] } },
+      }));
     },
     validateMvu: async (variables: z.infer<typeof jsonObjectSchema>, commands: OpeningMvuCommand[]): Promise<void> => {
       // registerMvuSchema owns this native command-validation phase. It mutates
@@ -167,10 +164,7 @@ export async function createTavernOpeningAdapter(frameWindow: Window) {
         ccText('Some character settings could not be applied'),
         { timeOut: 0, extendedTimeOut: 0, closeButton: true, escapeHtml: true });
     },
-    stopGeneration: (attemptId: string) => {
-      try { helper('stopGenerationById', attemptId); }
-      finally { helper('uninjectPrompts', [`TH-CustomInjects-daoyuan-opening-${attemptId}`]); }
-    },
+    stopGeneration: (attemptId: string): void => { helper('stopGenerationById', attemptId); },
     createEmptyWorldbook: async (name: string): Promise<void> => {
       if (await helper('createWorldbook', name, []) !== true) throw new CreatorError('The target worldbook already exists. Retry with another worldbook.');
     },
@@ -187,6 +181,13 @@ export async function createTavernOpeningAdapter(frameWindow: Window) {
       // resets that array, and its swiped overload unwraps extra incorrectly.
       // This synchronous slot update is persisted by the host's saveChat lock.
       chat[target.messageId] = message;
+    },
+    appendReply: async (text: string, extra: z.infer<typeof jsonObjectSchema>): Promise<void> => {
+      // Affected-message refresh emits the native MESSAGE_RECEIVED event. A full
+      // reload with two messages does not emit that event for the new reply.
+      await helper('createChatMessages', [{ role: 'assistant', message: text, extra }], {
+        insert_before: 'end', refresh: 'affected',
+      });
     },
     saveChat: async (metadata?: OpeningCapture['metadata']): Promise<void> => {
       const context = getContext();

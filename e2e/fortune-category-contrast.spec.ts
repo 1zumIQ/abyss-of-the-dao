@@ -11,6 +11,28 @@ test.beforeAll(async () => {
 });
 test.afterAll(async () => { await fixture?.close(); });
 
+test('compiled fortune rows update while scrolling', async ({ page }) => {
+  await page.setViewportSize({ width: 1000, height: 700 });
+  await page.goto(`${fixture.origin}/?large`);
+  const fortunes = page.getByRole('region', { name: 'Fortune list', exact: true });
+  const buttons = fortunes.getByRole('button');
+  const first = fortunes.getByRole('button', { name: 'Fortune 1', exact: true });
+  await expect(first).toBeInViewport();
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollHeight)).toBeGreaterThan(700);
+
+  await page.evaluate(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' }));
+
+  await expect(first).not.toBeAttached();
+  const visibleNames = () => buttons.evaluateAll((elements) => elements
+    .filter((element) => {
+      const bounds = element.getBoundingClientRect();
+      return bounds.bottom > 0 && bounds.top < window.innerHeight;
+    })
+    .map((element) => element.textContent));
+  await expect.poll(visibleNames).not.toEqual([]);
+  expect(await buttons.count()).toBeLessThan(200);
+});
+
 for (const theme of ['dark', 'light']) {
   test(`fortune category text remains readable through idle, hover and selection in ${theme}`, async ({ page }) => {
     await page.goto(fixture.origin);

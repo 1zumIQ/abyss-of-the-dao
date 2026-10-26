@@ -1,23 +1,27 @@
 import { expect, test } from '@playwright/test';
 import { formatCardCoreVersionLabel } from '@daoyuan/content/versioning/cards';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { regexEntrySchemaV1 } from '@daoyuan/domain/dymod/content-schemas';
+import { readFile } from 'node:fs/promises';
 import { createServer, type Server } from 'node:http';
-import { createRequire } from 'node:module';
-import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { buildCharacterCreator, buildZodGlobalShim } from '../../tooling/build-character-creator';
 
 let server: Server | undefined;
-let outputDirectory: string | undefined;
 let port: number;
 
 test.beforeAll(async () => {
-  outputDirectory = await mkdtemp(path.join(tmpdir(), 'daoyuan-opening-http-crypto-build-'));
-  const built = await buildCharacterCreator({
-    workshopOrigin: 'https://workshop.example', outputDirectory, includeDebug: false,
-  });
-  const runtime = await readFile(createRequire(import.meta.url).resolve('vue/dist/vue.runtime.global.prod.js'));
-  const zodShim = await buildZodGlobalShim();
+  const artifactDirectory = process.env.CHARACTER_CREATOR_ARTIFACT_DIR;
+  if (!artifactDirectory) throw new Error('Set CHARACTER_CREATOR_ARTIFACT_DIR to the existing character creator build directory, including debug runtime assets.');
+  const [rawRegex, runtime, zodShim] = await Promise.all([
+    readFile(path.join(artifactDirectory, 'character-creator.regex.json'), 'utf8'),
+    readFile(path.join(artifactDirectory, 'vue.runtime.global.prod.js')),
+    readFile(path.join(artifactDirectory, 'zod.global.js')),
+  ]);
+  const regex = regexEntrySchemaV1.parse(JSON.parse(rawRegex));
+  const fenceStart = '```html\n';
+  const fenceEnd = '\n```';
+  if (!regex.replaceString.startsWith(fenceStart) || !regex.replaceString.endsWith(fenceEnd)) {
+    throw new Error('The compiled character creator Regex must contain one fenced HTML document.');
+  }
   // Only the host identity/event boundary is supplied. Vue, zod, the directory
   // client, draft codecs, storage and production bootstrap all remain real.
   const identity = {
@@ -32,7 +36,7 @@ test.beforeAll(async () => {
     context.eventSource = { on() {}, removeListener() {} };
     window.SillyTavern = { getContext: () => context };
     window.getCurrentMessageId = () => 0;`;
-  const html = built.regex.replaceString.slice('```html\n'.length, -'\n```'.length)
+  const html = regex.replaceString.slice(fenceStart.length, -fenceEnd.length)
     .replace('<head>', '<head><script src="/vue.js"></script><script src="/zod.js"></script><script src="/host.js"></script>');
   const creators = '<iframe title="First creator" src="/" width="1000" height="900"></iframe>'
     + '<iframe title="Second creator" src="/" width="1000" height="900"></iframe>';
@@ -66,7 +70,6 @@ test.beforeAll(async () => {
 
 test.afterAll(async () => {
   if (server) await new Promise<void>((resolve, reject) => server!.close((error) => error ? reject(error) : resolve()));
-  if (outputDirectory) await rm(outputDirectory, { recursive: true, force: true });
 });
 
 for (const hostname of ['127.0.0.1', 'tavern-review.invalid']) {

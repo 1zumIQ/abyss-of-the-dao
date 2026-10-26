@@ -3,7 +3,7 @@ import { test, expect, type Page, type Frame, type APIRequestContext, type TestI
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { z } from 'zod';
-import { FIRST_TEXT, loadFixtureManifest, type FixtureManifest } from './fixture';
+import { loadFixtureManifest, type FixtureManifest } from './fixture';
 
 const object = z.record(z.string(), z.json());
 let fixture: FixtureManifest;
@@ -34,6 +34,37 @@ async function creatorFrame(page: Page): Promise<Frame> {
   await result.getByRole('combobox', { name: /Language|语言/u, exact: true }).selectOption('zh');
   return result;
 }
+async function setMvuMode(page: Page, mode: '随AI输出' | '额外模型解析'): Promise<void> {
+  const extensions = page.getByRole('button').and(page.getByTitle('Extensions', { exact: true }));
+  await extensions.click();
+  const method = page.getByRole('combobox').filter({ has: page.getByRole('option', { name: '额外模型解析', exact: true, includeHidden: true }) });
+  if (!await method.isVisible()) await page.getByText('MVU 变量框架', { exact: true }).click();
+  await method.selectOption({ label: mode });
+  await extensions.click();
+}
+
+async function expectOpeningStatus(page: Page): Promise<void> {
+  let status: Frame | undefined;
+  await expect.poll(async () => {
+    for (const frame of page.frames()) {
+      if (!await frame.getByTitle('点击查看主角信息', { exact: true }).isVisible().catch(() => false)) continue;
+      const messageId = await frame.evaluate(() => {
+        const host = window as unknown as { getCurrentMessageId(): number };
+        return host.getCurrentMessageId();
+      });
+      if (messageId === 1) { status = frame; return true; }
+    }
+    return false;
+  }).toBe(true);
+  if (!status) throw new Error('The opening reply status bar did not render.');
+  const name = status.getByText('青禾', { exact: true }).first();
+  // The source-card emblem pulses continuously and binds its click listener after data rendering.
+  await expect(async () => {
+    if (!await name.isVisible()) await status!.getByTitle('点击查看主角信息', { exact: true }).dispatchEvent('click');
+    await expect(name).toBeVisible({ timeout: 1000 });
+  }).toPass({ timeout: 30000 });
+}
+
 async function prepareCard(page: Page, avatar: string, primaryWorldbook: string, chatName: string) {
   const identity = await page.request.get(`${fixture.url}/opening-e2e/identity.json`);
   expect(await identity.json()).toEqual({ kind: fixture.kind, instanceId: fixture.instanceId });
@@ -74,6 +105,7 @@ async function prepareCard(page: Page, avatar: string, primaryWorldbook: string,
     const global = window as unknown as { SillyTavern: { getContext(): { saveChat(): Promise<void> } } };
     await global.SillyTavern.getContext().saveChat();
   });
+  await setMvuMode(page, '随AI输出');
 }
 
 test('real creator selects uninstalled directory sources and reuses one directory across steps', async ({ page }, info) => {
@@ -149,11 +181,12 @@ for (const version of OPENING_CORE_VERSIONS) {
         if (request?.file_name !== chatName || request?.avatar_url !== descriptor.avatar) return;
         void response.json().then((input: unknown) => {
           const parsed = z.array(object).safeParse(input);
-          if (parsed.success && parsed.data[1]?.mes === FIRST_TEXT
+          if (parsed.success && typeof parsed.data[2]?.mes === 'string' && parsed.data[2].mes.startsWith(fixture.scenario.firstText)
             && object.safeParse(parsed.data[1]?.extra).data?.daoyuanOpening) exactFirstReads.push(parsed.data);
         }).catch(() => undefined);
       });
       page.on('pageerror', (error) => { errors.push(error.message); console.warn(`Tavern page error: ${error.message}`); });
+      page.on('console', (message) => { if (message.type() === 'error') console.warn(`Tavern console error: ${message.text()}`); });
       page.on('requestfailed', (request) => { console.warn(`Tavern request failed: ${request.url()} ${request.failure()?.errorText}`); });
       const beforeControl = await readFile(path.join(fixture.data, 'default-user/chats', descriptor.avatar.replace(/\.png$/u, ''), 'opening-control.jsonl'), 'utf8');
       await prepareCard(page, descriptor.avatar, descriptor.primaryWorldbook, chatName);
@@ -163,12 +196,13 @@ for (const version of OPENING_CORE_VERSIONS) {
       await creator.getByRole('button', { name: '简单', exact: true }).press('Enter');
       await creator.getByRole('textbox', { name: /姓名/u }).first().fill('青禾');
       await creator.getByLabel('性别', { exact: true }).fill('女');
-      await creator.getByLabel('身份', { exact: true }).fill('山门前的游方散修');
+      await creator.getByLabel('身份', { exact: true }).fill(kind === 'fixed'
+        ? '山门前的游方散修 {{setvar::opening_e2e_probe::changed}} <b>原始资料</b>' : '山门前的游方散修');
       await creator.getByRole('region', { name: 'Reshape Your Fate', exact: true }).screenshot({ path: testInfo.outputPath('creator-profile.png') });
       await creator.getByRole('button', { name: /情景与开场/u }).press('Enter');
       if (kind === 'fixed') {
         await creator.getByRole('button', { name: '固定开场', exact: true }).press('Enter');
-        await creator.getByRole('textbox', { name: /首轮正文/u }).fill(FIRST_TEXT);
+        await creator.getByRole('textbox', { name: /首轮正文/u }).fill(fixture.scenario.firstText);
       } else {
         await creator.getByRole('textbox', { name: /开场情景/u }).fill('青石山门，清晨启程。');
       }
@@ -177,9 +211,26 @@ for (const version of OPENING_CORE_VERSIONS) {
       await creator.getByRole('region', { name: 'Reshape Your Fate', exact: true }).screenshot({ path: testInfo.outputPath('creator-overview.png') });
       await creator.getByRole('button', { name: /开始游戏/u }).press('Enter');
       const body = { ch_name: descriptor.name, file_name: chatName, avatar_url: descriptor.avatar };
-      await expect.poll(() => exactFirstReads.length, { timeout: 90000 }).toBeGreaterThan(0);
+      try { await expect.poll(() => exactFirstReads.length, { timeout: 90000 }).toBeGreaterThan(0); }
+      catch (error) {
+        for (const frame of page.frames()) {
+          const region = frame.getByRole('region', { name: 'Reshape Your Fate', exact: true });
+          if (await region.isVisible().catch(() => false)) {
+            const text = await region.innerText();
+            console.warn(`Opening creator failure UI: ${text}`);
+            await writeEvidence(testInfo, 'creator-failure-ui.json', { text, sameFrame: frame === creator });
+          }
+        }
+        throw error;
+      }
       const chat = exactFirstReads.at(-1)!;
-      const metadata = object.parse(chat[0]?.chat_metadata); const message = chat[1]!;
+      expect(chat).toHaveLength(3);
+      const metadata = object.parse(chat[0]?.chat_metadata); const message = chat[1]!; const reply = chat[2]!;
+      expect(message.mes).toEqual(expect.stringContaining('山门前的游方散修'));
+      expect(message.mes).not.toEqual(expect.stringContaining('[重塑仙缘]'));
+      expect(reply.mes).toBe(`${kind === 'generated' ? fixture.scenario.generatedFirstText : fixture.scenario.firstText}\n\n<StatusPlaceHolderImpl/>`);
+      expect(reply.is_user).toBe(false);
+      expect(object.parse(reply.extra).daoyuanOpeningReply).toEqual(expect.objectContaining({ schemaVersion: 1 }));
       const variables = z.array(object).parse(message.variables);
       const swipeId = z.number().parse(message.swipe_id);
       const stat = object.parse(variables[swipeId]?.stat_data);
@@ -191,11 +242,23 @@ for (const version of OPENING_CORE_VERSIONS) {
       const baselineInfo = z.array(object).parse(baselineChat[1]?.swipe_info);
       expect(swipeInfo[0]).toEqual(baselineInfo[0]);
       expect(swipeInfo[swipeId]).toEqual({ ...baselineInfo[swipeId], extra: {
-        ...object.parse(baselineInfo[swipeId]?.extra),
+        ...object.parse(baselineInfo[swipeId]?.extra), type: 'narrator',
+        daoyuanOpeningSetup: object.parse(message.extra).daoyuanOpeningSetup,
         daoyuanOpening: object.parse(message.extra).daoyuanOpening,
       } });
-      expect(message.extra).toEqual({ ...object.parse(baselineChat[1]?.extra), daoyuanOpening: expect.objectContaining({ schemaVersion: 1 }) });
+      expect(message.extra).toEqual({ ...object.parse(baselineChat[1]?.extra), type: 'narrator',
+        daoyuanOpeningSetup: expect.objectContaining({ schemaVersion: 1 }),
+        daoyuanOpening: expect.objectContaining({ schemaVersion: 2 }) });
+      const replyVariables = z.array(object).parse(reply.variables);
+      const replyStat = object.parse(replyVariables[z.number().parse(reply.swipe_id ?? 0)]?.stat_data);
+      expect(replyStat.主角).toMatchObject({ 姓名: '青禾', 性别: '女' });
+      expect(replyVariables[0]?.schema).toBeDefined();
+      if (kind === 'generated') {
+        expect(object.parse(stat.世界).当前地点).not.toBe(fixture.scenario.openingLocation);
+        expect(object.parse(replyStat.世界).当前地点).toBe(fixture.scenario.openingLocation);
+      }
       expect(metadata.world_info).toBe(fixture.sharedWorldbook);
+      if (kind === 'fixed') expect(object.safeParse(metadata.variables).data?.opening_e2e_probe).toBeUndefined();
       const source = await post(page.request, '/api/worldinfo/get', { name: fixture.sharedWorldbook });
       expect(source).toEqual(JSON.parse(await readFile(path.join(fixture.root, 'shared-baseline.json'), 'utf8')));
       const completion = object.parse(object.parse(object.parse(message.extra).daoyuanOpening).data);
@@ -213,10 +276,12 @@ for (const version of OPENING_CORE_VERSIONS) {
         }
         return false;
       }).toBe(false);
-      await expect(page.getByText(FIRST_TEXT, { exact: true }).filter({ visible: true })).toBeVisible();
+      await expect(page.getByText(fixture.scenario.firstText, { exact: true }).filter({ visible: true })).toBeVisible();
       await page.screenshot({ path: testInfo.outputPath('tavern-complete.png'), fullPage: false });
       const afterReload = z.array(object).parse(await post(page.request, '/api/chats/get', body));
-      expect([FIRST_TEXT, `${FIRST_TEXT}\n\n<StatusPlaceHolderImpl/>`]).toContain(afterReload[1]?.mes);
+      expect(afterReload).toHaveLength(3);
+      expect(afterReload[2]?.mes).toBe(reply.mes);
+      await expectOpeningStatus(page);
       expect(object.parse(afterReload[1]?.extra).daoyuanOpening).toEqual(object.parse(message.extra).daoyuanOpening);
       await writeEvidence(testInfo, 'after-refresh-readback.json', afterReload);
       expect(await page.evaluate(() => {
@@ -237,6 +302,39 @@ for (const version of OPENING_CORE_VERSIONS) {
     });
   }
 }
+
+test('native extra-model analysis processes the opening reply at floor one', async ({ page }, info) => {
+  const descriptor = fixture.cards.find((card) => card.version === '5.4.2')!;
+  const chatName = 'opening-extra-model';
+  const requestBody = { ch_name: descriptor.name, file_name: chatName, avatar_url: descriptor.avatar };
+  await prepareCard(page, descriptor.avatar, descriptor.primaryWorldbook, chatName);
+  await setMvuMode(page, '额外模型解析');
+  const countRequests = async () => (await readFile(path.join(fixture.root, 'model-requests.jsonl'), 'utf8').catch(() => ''))
+    .trim().split('\n').filter(Boolean).length;
+  const beforeRequests = await countRequests();
+  const creator = await creatorFrame(page);
+  await creator.getByRole('link', { name: '重塑仙缘，返回人物与模式' }).press('Enter');
+  await creator.getByRole('textbox', { name: '姓名', exact: true }).fill('青禾');
+  await creator.getByRole('button', { name: '04 情景与开场', exact: true }).press('Enter');
+  await creator.getByRole('textbox', { name: /开场情景/u }).fill('青石山门，清晨启程。');
+  await creator.getByRole('button', { name: '05 开局总览', exact: true }).press('Enter');
+  await creator.getByRole('button', { name: '开始游戏', exact: true }).press('Enter');
+  await expect.poll(async () => {
+    const chat = z.array(object).parse(await post(page.request, '/api/chats/get', requestBody));
+    return object.safeParse(chat[1]?.extra).data?.daoyuanOpening !== undefined;
+  }, { timeout: 90000 }).toBe(true);
+  const chat = z.array(object).parse(await post(page.request, '/api/chats/get', requestBody));
+  expect(chat).toHaveLength(3);
+  const setup = chat[1]!; const reply = chat[2]!;
+  const setupVariables = z.array(object).parse(setup.variables)[z.number().parse(setup.swipe_id)]!;
+  const replyVariables = z.array(object).parse(reply.variables)[z.number().parse(reply.swipe_id ?? 0)]!;
+  expect(object.parse(object.parse(setupVariables.stat_data).世界).当前地点).not.toBe(fixture.scenario.openingLocation);
+  expect(object.parse(object.parse(replyVariables.stat_data).世界).当前地点).toBe(fixture.scenario.openingLocation);
+  expect(reply.mes).toEqual(expect.stringContaining('<StatusPlaceHolderImpl/>'));
+  expect(await countRequests()).toBe(beforeRequests + 2);
+  await expectOpeningStatus(page);
+  await writeEvidence(info, 'extra-model-opening-readback.json', chat);
+});
 
 test('failed worldbook persistence resumes after refresh without regenerating the opening', async ({ page }, info) => {
   const descriptor = fixture.cards.find((card) => card.version === '5.3.0')!;
@@ -274,7 +372,7 @@ test('failed worldbook persistence resumes after refresh without regenerating th
   expect(failedChat[0]).toMatchObject(beforeChat[0]!);
   const orphan = object.parse(await post(page.request, '/api/worldinfo/get', { name: rejectedBook }));
   expect(orphan.entries).toEqual({});
-  expect(await modelRequests()).toBe(beforeRequests + 1);
+  expect(await modelRequests()).toBe(beforeRequests);
   await page.reload();
   // The default Tavern welcome screen lists recent chats after a full reload.
   const recent = page.getByTitle('opening-recovery.jsonl', { exact: true }).filter({ hasText: descriptor.name });
@@ -284,11 +382,14 @@ test('failed worldbook persistence resumes after refresh without regenerating th
   const restored = await creatorFrame(page);
   await expect(restored.getByRole('button', { name: '换世界书重试', exact: true })).toBeEnabled();
   await restored.getByRole('button', { name: '换世界书重试', exact: true }).press('Enter');
-  await expect(page.getByText(FIRST_TEXT, { exact: true }).filter({ visible: true })).toBeVisible();
+  await expect(page.getByText(fixture.scenario.firstText, { exact: true }).filter({ visible: true })).toBeVisible();
   const chat = z.array(object).parse(await post(page.request, '/api/chats/get', requestBody));
   const metadata = object.parse(chat[0]?.chat_metadata);
   expect(metadata.world_info).not.toBe(rejectedBook);
   expect(object.parse(chat[1]?.extra).daoyuanOpening).toBeDefined();
+  expect(chat).toHaveLength(3);
+  expect(chat[2]?.mes).toEqual(expect.stringContaining('<StatusPlaceHolderImpl/>'));
+  await expectOpeningStatus(page);
   expect(await modelRequests()).toBe(beforeRequests + 1);
   expect(await post(page.request, '/api/worldinfo/get', { name: fixture.sharedWorldbook })).toEqual(beforeBook);
   expect(await post(page.request, '/api/worldinfo/get', { name: rejectedBook })).toEqual(orphan);
@@ -323,12 +424,15 @@ test('native timed worldbook metadata can change while generating the opening', 
   await creator.getByRole('textbox', { name: '姓名', exact: true }).fill('青禾');
   await creator.getByRole('button', { name: '05 开局总览', exact: true }).press('Enter');
   await creator.getByRole('button', { name: '开始游戏', exact: true }).press('Enter');
-  await expect(page.getByText(FIRST_TEXT, { exact: true }).filter({ visible: true })).toBeVisible();
+  await expect(page.getByText(fixture.scenario.firstText, { exact: true }).filter({ visible: true })).toBeVisible();
   const chat = z.array(object).parse(await post(page.request, '/api/chats/get', {
     ch_name: descriptor.name, file_name: chatName, avatar_url: descriptor.avatar,
   }));
   const timed = object.parse(object.parse(chat[0]?.chat_metadata).timedWorldInfo);
   expect(Object.keys(object.parse(timed.sticky)).length).toBeGreaterThan(0);
   expect(object.parse(chat[1]?.extra).daoyuanOpening).toBeDefined();
+  expect(chat).toHaveLength(3);
+  expect(chat[2]?.mes).toEqual(expect.stringContaining('<StatusPlaceHolderImpl/>'));
+  await expectOpeningStatus(page);
   await writeEvidence(info, 'native-timed-metadata.json', chat);
 });

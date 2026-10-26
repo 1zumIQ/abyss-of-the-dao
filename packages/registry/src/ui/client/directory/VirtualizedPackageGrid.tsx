@@ -141,6 +141,8 @@ function VirtualizedPackageRows<
   const shouldVirtualize = items.length > VIRTUALIZATION_THRESHOLD;
   const {
     isActive: isVirtualizing,
+    virtualItems: virtualRows,
+    totalSize,
     virtualizer: rowVirtualizer,
   } = useAppRouterWindowVirtualizer<HTMLDivElement>({
     count: rows.length,
@@ -174,7 +176,6 @@ function VirtualizedPackageRows<
     );
   }
 
-  const virtualRows = rowVirtualizer.getVirtualItems();
   const gridStyle: VirtualGridStyle = {
     '--virtual-grid-columns': String(metrics.columns),
   };
@@ -188,13 +189,13 @@ function VirtualizedPackageRows<
     >
       <div
         className="c-pub-virtual-grid__spacer"
-        style={{ height: `${rowVirtualizer.getTotalSize()}px` }}
+        style={{ height: `${totalSize}px` }}
       >
         {virtualRows.map((virtualRow) => {
           const row = rows[virtualRow.index];
           if (!row) return null;
           const rowStyle: VirtualGridStyle = {
-            '--virtual-row-start': `${virtualRow.start - rowVirtualizer.options.scrollMargin}px`,
+            '--virtual-row-start': `${virtualRow.start - metrics.scrollMargin}px`,
           };
 
           return (
