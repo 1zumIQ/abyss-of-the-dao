@@ -3,10 +3,10 @@
 import type {
   ModalMediaImage,
   ModalMediaRenderRequest,
-} from '@daoyuan/content/modal/media';
+} from '@daoyuan/modal/media';
 import type {
   ModalPortraitPreviewRenderRequest,
-} from '@daoyuan/content/modal/portrait-controls';
+} from '@daoyuan/modal/portrait-controls';
 
 /**
  * Workshop entry media uses immutable verified ReleaseDocument CDN objects with contract-approved optional

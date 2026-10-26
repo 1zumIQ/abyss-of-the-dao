@@ -1,4 +1,5 @@
 'use client';
+import { isWorkshopBrowserReportingAvailable } from '@/platform/observability/browser-reporting';
 import { useTranslations } from '@daoyuan/i18n/react';
 import { messages } from '@/app/workshop/_lib/application-messages';
 
@@ -15,6 +16,7 @@ export default function WorkshopError({
   const translateCopy = useTranslations(messages);
   return (
     <RouteError
+      reportingAvailable={isWorkshopBrowserReportingAvailable()}
       title={translateCopy("workshoperror.workshopCouldNotBeOpened")}
       description={translateCopy("workshoperror.publicContentHasBeenPreservedTryAgainLaterOr")}
       actionLabel={translateCopy("workshoperror.reload")}

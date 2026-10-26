@@ -1,3 +1,4 @@
+import { isWorkshopBrowserReportingAvailable } from '@/platform/observability/browser-reporting';
 import type { ReactNode } from 'react';
 
 import {
@@ -19,7 +20,7 @@ export default function WorkshopLayout({ children }: { children: ReactNode }) {
       <WorkshopSiteNotifications>
         <WorkshopHistoryTracker />
         <WorkshopSiteShell
-          headerAccessory={<WorkshopTavernConnectionBadgeSlot />}
+          headerAccessory={<WorkshopTavernConnectionBadgeSlot reportingAvailable={isWorkshopBrowserReportingAvailable()} />}
         >
           {children}
         </WorkshopSiteShell>

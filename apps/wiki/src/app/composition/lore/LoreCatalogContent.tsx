@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import type { VersionKey } from '@daoyuan/content/versioning';
-import { LoreCatalogShell } from '@daoyuan/catalog-lore/views/LoreCatalogShell';
+import { LoreCatalogShell } from '@/features/lore/LoreCatalogShell';
 import { wikiCatalog } from '@/platform/catalog';
 
 export async function LoreCatalogContent({

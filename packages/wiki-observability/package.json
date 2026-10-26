@@ -5,11 +5,9 @@
   "type": "module",
   "exports": {
     "./client": "./src/client/failure.ts",
-    "./client/browser-reporting": "./src/client/browser-reporting.ts",
     "./client/route-failure": "./src/client/route-failure.ts",
     "./sentry-event": "./src/sentry/event.ts",
-    "./server": "./src/server/failure.ts",
-    "./server/request-lifecycle": "./src/server/request-lifecycle.ts"
+    "./server": "./src/server/failure.ts"
   },
   "scripts": {
     "typecheck": "tsrs -p tsconfig.json --noEmit && tsrs -p tsconfig.test.json --noEmit",
@@ -20,7 +18,6 @@
     "@daoyuan/monitoring": "workspace:*",
     "@daoyuan/ui": "workspace:*",
     "@sentry/core": "catalog:",
-    "next": "catalog:",
     "react": "catalog:",
     "server-only": "catalog:"
   },

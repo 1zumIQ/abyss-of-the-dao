@@ -80,7 +80,7 @@ export default {
     'domain.modal-asset': ['content.images', 'content.modal.asset', 'domain.dymod', 'schema.versioned-envelope'],
     'domain.opening': ['domain.dymod', 'schema.text', 'schema.versioned-envelope'],
     'domain.tavern': [
-      'content.embed.protocol',
+      'modal.embed.protocol',
       'content.images',
       'content.versioning',
       'domain.dymod',

@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { FORTUNE_CATEGORIES } from '@daoyuan/content/fortune/domain';
-import { WikiCatalogDataProvider } from '@daoyuan/catalog-data/client';
-import { FortunePageProvider, VirtualizedFortuneGrid } from '@daoyuan/catalog-fortune/ui';
-import type { FortuneSummaryData } from '@daoyuan/catalog-data/domain/fortune';
+import { WikiCatalogDataProvider } from '@/shared/catalog/provider';
+import { FortunePageProvider } from '@/app/[locale]/[version]/fortunes/_components/FortunePageProvider';
+import { VirtualizedFortuneGrid } from '@/app/[locale]/[version]/fortunes/_components/VirtualizedFortuneGrid';
+import type { FortuneSummaryData } from "@/shared/catalog/fortune";
 import '@daoyuan/ui/tokens.css';
-import '@daoyuan/catalog-fortune/ui/fortune.css';
+import "@/app/[locale]/[version]/fortunes/_components/fortune.css";
 
 const data: FortuneSummaryData = {
   sourceVersion: 'v53', generatedAt: '2026-08-01T00:00:00.000Z', descriptionsRevision: 'contrast-fixture',

@@ -4,7 +4,7 @@ import type {
   CreateSharePayload,
   CreateShareResult,
 } from '@daoyuan/sharing/domain';
-import { requireWikiCatalogVersion } from '@daoyuan/catalog-data/server/version';
+import { requireWikiCatalogVersion } from '@/shared/catalog/version';
 import {
   getRequestHeadersOrigin,
   type HttpHeaderReader,

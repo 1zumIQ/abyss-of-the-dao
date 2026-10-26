@@ -1,7 +1,7 @@
 # Capability Package Boundaries
 
-Status: accepted target architecture, clarified 2026-10-25 for complete capability
-ownership. Implementation remains partial. This specification defines responsibilities,
+Status: accepted target architecture, amended 2026-10-25 to distinguish complete
+App-owned features from shared and independently useful capability packages. Implementation remains partial. This specification defines responsibilities,
 dependency constraints and ownership invariants. It does not describe the current
 source layout. [Project structure](./project-structure.md) records the current
 workspace inventory; the [capability-package ADR](../decisions/2026-10-24-capability-packages-and-domain-consolidation.md)
@@ -20,38 +20,37 @@ development and maintenance while shared schemas, constants and rules remain
 authoritative. Package count, moved-file count and smaller individual files are
 not success measures.
 
-A package owns a complete, cohesive business capability or infrastructure
-responsibility and may serve a single app. Consumer count does not determine
-package eligibility. Its state, business UI, queries, commands, orchestration,
-repositories, runtime adapters and behavior tests share that owner. Explicit
-browser, UI, server, persistence and execution entries preserve runtime boundaries
-within a package; runtime differences do not justify leaving half a capability
-inside an App. Packages declare actual dependencies and do not require generic
-APIs, a DI framework or a separate service layer for every operation.
+An App may completely own its dedicated pages and features. Related components,
+state, queries, styles and tests remain cohesive. Page-local implementation stays
+near its route; a complete feature used across routes lives in `src/features`;
+cross-feature code is organized by its actual responsibility. These are ownership
+choices, not exceptions to a rule that Apps may only assemble packages.
 
-Apps retain pages, routes and configured bindings: framework registration,
-request/response adaptation, deployment configuration, environment/credential
-lookup, selection of concrete providers, asset materialization and final wiring.
-Page files render package-owned feature views. A binding constructs dependencies
-and connects concrete operations; it does not implement a state machine, query,
-authorization policy, retry loop, workflow, repository or business projection.
-Business orchestration and transaction admission belong to a capability even when
-they coordinate several other capabilities.
+An independent package owns a shared capability or a cohesive boundary with clear
+dependency, runtime, verification or maintenance benefits. Consumer count is not
+the sole criterion. A package does not need two deployed consumers; a planned
+cross-application capability can have a justified owner before all integrations
+exist. Conversely, dependencies among mechanically extracted page packages do not
+establish independent value. Do not package every page or directory, impose a
+uniform service/domain/client hierarchy, or add pass-through layers.
 
-An entire capability may remain App-local only when its owning architecture
-document records the concrete delivery constraint, complete source/test boundary,
-and reason a package would not provide a useful independent boundary. Such an
-exception keeps the whole capability together and may consume other complete
-packages. Single-App usage, server code, SQL, or an existing App directory is not
-sufficient justification. No capability exception is granted by this document;
-the current App implementations are migration state, not implicit exceptions.
+The chosen owner keeps the capability's implementation and behavior tests together.
+Explicit browser, UI, server, persistence and execution entries preserve runtime
+boundaries within a package. Packages declare actual dependencies, never import
+App source and do not require generic APIs or a DI framework. Shared mechanisms
+and App-specific behavior may have different owners without duplicating state or
+rules; an App consuming a shared capability is not an incomplete extraction.
 
-Extract a complete capability, not each existing subdirectory. Multiple cohesive
-submodules may share a package, and a mixed historical directory may separate
-into genuinely different owners such as Domain computation and Editor presentation.
-After an extraction, delete the former business implementation directory and
-forwarding barrels. A temporary split is incomplete until its remaining behavior,
-adapters and tests have moved; package creation alone is not completion.
+Apps also own framework registration, deployment configuration,
+environment/credential lookup, selection of concrete providers, asset
+materialization and configured runtime binding. A binding connects operations;
+application feature logic belongs in the App's feature, not hidden under the name
+of a provider or environment adapter. The specific Workshop capability assignments
+below retain their package-owned repositories and transaction/lifecycle policy.
+
+After an ownership change, delete replaced implementations, obsolete packages and
+forwarding entries. Complete ownership is measured by a cohesive change surface
+and preserved behavior, not by how little code remains in an App.
 
 | Package | Owned responsibility | Outside its boundary |
 | --- | --- | --- |
@@ -73,7 +72,7 @@ adapters and tests have moved; package creation alone is not completion.
 | `@daoyuan/assets` | Upload/attachment/resource lifecycle, normalization coordination, ownership/quota checks, repositories, storage adapters and asset cleanup/outboxes. | Domain reference parsing, shared image transformation mechanics, Publication object lifecycle, shared schema ownership and credential lookup. |
 | `@daoyuan/workshop-governance` | Workshop identity/profile, access and RBAC, moderation/administration operations, audit, repositories and management views. | Shared Auth issuance/verification mechanisms, other capabilities' resource rules, schema ownership and configured entrypoints. |
 | `@daoyuan/workshop-client` | Feature-independent Workshop browser integration: scoped cache/transport, auth/embed coordination, shell/account/error views and Tavern controls receiving explicit state/actions. Features consume narrow entries; configured App layouts supply feature children/accessories without Client importing their implementations. | Feature query keys/invalidation/queries/mutations, Registry/Previewer authoritative sessions, feature implementations, generic UI/Auth mechanisms and concrete router/provider configuration. |
-| Catalog Browser (`@daoyuan/catalog-*`) | Wiki catalog browsing, split by change surface so pages recombine what they use: `catalog-data` (content queries, client data, search interaction, catalog reads and Modal assets), `catalog-preferences` (favorites, preferences and storage recovery), `catalog-modal` (Modal routing, sessions, views and character detail), and `catalog-gallery`, `catalog-lore`, `catalog-fortune`, `catalog-changelog` and `catalog-rankings` (their browsing behavior and feature views). | Content models/version semantics, Data generation, Applause/Sharing/Publishing implementations and configured routing, origins, readers, assets and images. |
+| `@daoyuan/modal` | Shared content-detail frame, media, portrait controls, mobile cover, focus/scroll/close lifecycle, styles and behavior tests; common iframe protocol and lifecycle bridge, with a React-free protocol entry. | Concrete routes, page background/history and selection policy, data acquisition, authorization, and Terms Widget scanning and host mounting. |
 | `@daoyuan/ip-badge` | IP badge request interpretation, address normalization, badge construction and behavior tests. | Configured endpoint/provider selection, deployment and WAF operator tooling. |
 
 “Target workspace” means an accepted destination, not an existing workspace.
@@ -131,10 +130,12 @@ reads do not enter the diff engine.
 Sharing owns the share lifecycle and the only OG renderer. Publishing owns public
 reading representations and may supply an OG destination in metadata, but does
 not resolve share records. Apps combine resolved share state with their subject
-and page presentation.
+and page presentation, including page background and return navigation. Concrete
+content-type implementations may remain in Sharing and Publishing; anticipated
+Workshop/Scripts use does not require a speculative subject/plugin framework.
 
-Catalog Browser and the relevant Workshop capability resolve and authorize share
-subjects through their package operations. Sharing receives
+Wiki features and the relevant Workshop capability resolve and authorize share
+subjects through their owning operations. Sharing receives
 the supported subject references, public destinations and display facts required
 by its contracts; Workshop Draft/ReleaseDocument objects and repositories do not
 enter the shared package. Content-specific entries reuse Content definitions.
@@ -200,18 +201,18 @@ package is implied.
 
 | Owner | Target responsibility |
 | --- | --- |
-| `@daoyuan/content` | Game-version authority; character/lore/fortune models and routes; image contracts/limits; content search, agent knowledge and term domain/index; permanent character identities; Wiki Modal data contracts and version/alias semantics; content-aware portrait grouping and display preference policies, term popovers and term-aware Markdown; non-Workshop embed message/theme contracts and adapters. |
-| `@daoyuan/data` | Original game inputs, including the base-card source exports and their decoders, and content inputs (versions, characters, lore, terms, images and search metadata); deterministic generators, generated artifacts, projections and loaders, plus shared source/path helpers. Depends on Content and foundations, not Domain or Rules. |
-| `@daoyuan/catalog-data` | Wiki catalog reads over Data: client-data contracts and transport, catalog search providers and resource responses, character/lore/fortune reads with asset-origin image projection, and Wiki Modal asset projections and immutable manifests. Receives the configured asset origin and search assets; it moved out of Data because projections depend on the Wiki's configured asset origin and client-data contracts, which Data does not own. |
+| `@daoyuan/content` | Game-version authority; character/lore/fortune models and content routes; image contracts/limits; agent-knowledge and term domain/index; permanent character identities, Wiki Modal asset contracts and version/alias semantics; content-specific constraints for admitted versions and entity/index membership. No search engine, index format, provider cache or generated-data access. |
+| `@daoyuan/data` | Original game inputs, including base-card source exports and decoders; deterministic generators, generated artifacts and data readers. Extracts search fields from character/lore/fortune records, applies project content constraints, invokes Search build/verification and saves products. Depends on Content, Search and foundations, not Domain or Rules. |
+| `@daoyuan/search` | Query processing, matching, ranking, index construction/restoration, search document/manifest formats, resource integrity checks, provider caching and fallback. Content/Data integration supplies project version and entity-membership constraints; Search never depends on Content, Data or App source. |
 | `@daoyuan/card-data` | Actual CardManifest data, character pools and opening inputs derived from Data's base-card source exports, with their deterministic generators, generated artifacts and loaders, including published-manifest loading. Consumes Domain definitions, explicit Rules entries for generation and validation, and Data/Content inputs. |
-| `@daoyuan/ui` | Neutral presentation primitives, including Modal frame/media/layout/entry/vertical-cover, neutral text/Markdown/code-input controls reused by Editor and Notifications, generic messages and CSS, plus business-free browser host-embedding mechanisms. No content identity, term resolution or Workshop policy. |
+| `@daoyuan/ui` | Neutral presentation primitives, ordinary Dialog/Drawer/Sheet, text/Markdown/code-input controls reused by Editor and Notifications, generic messages and CSS, and business-free browser host mechanisms. Shared content-detail Modal behavior has its own Modal owner. No content identity, term resolution or Workshop policy. |
 | `@daoyuan/rule-engine` | Business-independent rule identities/bindings, ordered synchronous/asynchronous execution, exception attribution and result aggregation. No content/domain models or scenario policies. |
 | `@daoyuan/redis` | Explicit configuration validation, provider client construction, narrow command/store contracts, Lua execution mechanisms, cancellation/deadline propagation and readiness probes. No business keyspaces, retention, scripts, domain codecs or application environment lookup. |
 | `@daoyuan/database` | Database infrastructure: database schemas and constraints, immutable migration histories, connection and transaction mechanisms and shared atomic primitives. Preserves the single Workshop PostgreSQL lineage and each independently owned datastore's lifecycle. Feature repositories and business transaction policies remain with their complete capability owners. No reverse imports of feature implementations. |
-| `@daoyuan/workshop-observability` | Workshop failure contract and subsystems, sanitization, failure IDs and copyable details, the consented browser failure channel, route-error reporting, HTTP failure correlation and server failure classification/logging. It sits below Workshop Client and the Workshop capability packages so their failure reporting depends neither on App `platform` nor on Workshop Client UI; Monitoring keeps the business-free mechanisms it builds on. Workshop binds the Sentry SDK and installs the request reporter. |
+| `@daoyuan/wiki-observability`, `@daoyuan/workshop-observability` | Complete failure reporting and diagnostic capabilities for their respective consumers, including failure identities/contracts, sanitization, classification, privacy, browser reporting and route-error presentation. Both reuse Monitoring mechanisms. Apps own deployment configuration, environment reads, SDK/provider installation and framework registration. Keep package/runtime isolation according to dependency and maintenance benefits; names alone justify neither merging nor returning a capability to an App. |
 | `@daoyuan/auth` | Complete Auth mechanisms, including OAuth/session/grant/issuance, persisted stores, browser coordination and feature UI through explicit runtime entries. Wiki alone exposes configured issuer/Cookie routes; Workshop remains a verifier. |
 | `@daoyuan/notifications` | Complete notification/poll rules, projections, voting, persistence, Actor execution and feature UI, with separate read/mutation/runtime entries. Apps register configured Actors/routes. |
-| Existing foundation packages | Schema owns text/canonical JSON/Envelope primitives, the canonical JSON hash identity of persisted envelopes and Workshop's deployment-environment parsing (server entries); Search owns search infrastructure; I18N owns locale/message primitives; Monitoring owns telemetry mechanisms. WebMCP, Cloudflare WAF and Config retain their infrastructure boundaries. Business readiness queries stay with the capability they assess. |
+| Existing foundation packages | Schema owns text/canonical JSON/Envelope primitives, the canonical JSON hash identity of persisted envelopes and Workshop's deployment-environment parsing (server entries); I18N owns locale/message primitives; Monitoring owns telemetry mechanisms. WebMCP, Cloudflare WAF and Config retain their infrastructure boundaries. Business readiness queries stay with the capability they assess. |
 
 Permanent character identity, including retired identities, has one authority in
 Content. Applause owns eligibility and other applause-specific policies. Data
@@ -219,10 +220,23 @@ owns the derived public registry. Opening pools belong to Card Data, preset mode
 transformation mechanics to Domain, and shared preset/mode policies to Rules.
 Interactive creator selection/draw behavior belongs to Character Creator.
 
-Wiki Modal generators consume Content's version/alias semantics without defining
-another interpretation. Data receives generation inputs explicitly; deployment
-origin selection, output-directory materialization and configured HTTP/provider
-bindings belong to Wiki. Catalog Browser (`@daoyuan/catalog-data`) owns SWR/cache/lifecycle implementation.
+Wiki owns its Modal asset projection, manifest generation, materialization and
+HTTP delivery, consuming Content's version/alias semantics and Data's authoritative
+readers. Its React providers, SWR hooks, page data requests, image-origin projection
+and error presentation belong with the App features they support. There is no
+intermediate Catalog Data capability package.
+
+Search owns the existing search format and algorithms without importing the game
+version registry or business entity models. Content/Data integration validates
+registered versions, index scope and expected entity membership on generation and
+consumption; Search validates bytes, hashes, format identity, document uniqueness
+and exact membership against those admitted inputs. Browser and server consumers
+preserve these checks before either the primary index or fallback becomes usable.
+Moving ownership preserves index bytes, schema versions, engine/tokenizer/ranking
+fingerprints, ordering, cache identity and failure semantics. Wiki owns resource
+URLs and HTTP delivery, search controls, filters, result presentation and page
+state. Publishing converts search results into knowledge responses, cursors and
+public links.
 
 Redis provides execution mechanisms; Applause, Sharing, Auth and Registry
 retain their own keys, TTLs, atomic business scripts and result codecs. Consumers
@@ -237,25 +251,23 @@ business error classification remain with their callers.
 ## Application responsibilities
 
 Apps remain independent delivery units. Package ownership does not create a
-service, public API or separately deployed process. Apps import explicit entries
-and bind runtime instances; they never retain a second implementation of the
-capability. `pages`, `routes` and `bindings` describe responsibilities rather than
+service, public API or separately deployed process. Apps own dedicated features, import explicit shared-package entries and bind
+runtime instances; they never retain a second implementation of the same capability. `pages`, `routes` and `bindings` describe responsibilities rather than
 requiring those literal directory names.
 
-| App | Package-owned implementation | App-owned delivery |
+| App | Package-owned implementation | App-owned features and delivery |
 | --- | --- | --- |
-| Wiki | Catalog Browser, Content/Data, Auth, Applause, Sharing, Publishing, Notifications and supporting foundations. | Page/API/proxy entrypoints, registered Auth issuer and Cookie transport, router integration, environment/origin/font/image/cache configuration, Actor registration and asset materialization. |
+| Wiki | Content/Data, Search, Modal, Auth, Applause, Sharing, Publishing, Notifications, Wiki Observability and supporting foundations. | Complete dedicated browsing, preference, page-data and navigation features with their tests; page/API/proxy entrypoints, registered Auth issuer and Cookie transport, environment/origin/font/image/cache configuration, Actor registration and Wiki asset projection/materialization. |
 | Workshop | Editor, Previewer, Validation, Review, Publication, Registry, Assets, Governance, Workshop Client, Database and shared packages; future Script Review. | Page/API/embed/proxy entrypoints, environment/provider/signer instances, configured Worker/Workflow/Cron/Queue/Actor/Agent registration, router integration and deployment. |
 | Scripts | Character Creator, Tavern Runtime, Terms Widget and Applause Widget with their complete lifecycle and tests. | Configured startup/module/asset URLs, final artifact assembly, fixture delivery, release metadata and explicit CDN publication. |
 | Check IP | IP Badge. | Configured request endpoint, provider selection, deployment and WAF operator commands. |
 
 Only actual direct consumers declare dependencies. Wiki preference persistence
-belongs to Catalog Browser (`@daoyuan/catalog-preferences`), independently of Sharing. Public Publishing and
+belongs to its complete App feature, independently of Sharing. Public Publishing and
 release Publication are distinct capabilities. Review owns its decision and
 publication-start transaction; Registry owns both consumption and write authority.
-Do not introduce a second Registry Client package or cache. An App-local exception
-must satisfy the complete-capability rule above rather than silently expanding
-this delivery table.
+Do not introduce a second Registry Client package or cache. Dedicated App features
+and shared capabilities follow the same cohesive-ownership and no-duplication rules.
 
 ## Directory ownership and completion
 
@@ -272,18 +284,24 @@ remain authoritative until code and tooling move together.
 | Workshop `modules/client-data`, feature `shell` | Generic scoped cache/transport/auth integration and feature-independent shell views to Workshop Client; capability query keys, invalidations, clients and hooks to their feature owners. Neutral controls to UI, Auth mechanisms to Auth, notification UI to Notifications. App layouts supply feature children/actions/accessories. Complete: `@daoyuan/workshop-client` renders an injected navigation model with search, notification and menu slots; feature keys live with their features; Registry owns the directory header search. |
 | Workshop `modules/cleanup` | Asset and Publication own resource cleanup; Database owns the shared Outbox messages, transaction scheduling, send-before-delete publishing and bounded reconciliation through separate leaves. Governance owns scheduled lane orchestration and overdue-resource evidence. App Cron/Queue entrypoints bind database, Queue, request lifecycle, failure reporting and Registry wakeup. Behavior tests follow these owners; App tests verify configured delivery. |
 | Workshop `platform/database` | Database. Complete: schema, migration history, contract, executor/transaction mechanisms and lineage tooling are in `@daoyuan/database`; credential lookup, the selected runtime connection binding and credentialed operator commands remain App delivery. |
-| Wiki `modules/catalog` | Catalog Browser for browsing/preferences/client data; Applause, Sharing and Publishing for those complete features; Content/Data for models and generation. Complete: the directory is removed. Client data, search, catalog reads and Modal assets are complete in `@daoyuan/catalog-data`; `platform/catalog` binds the asset origin and search assets. Favorites, image settings and preference migration are complete in `@daoyuan/catalog-preferences`. Modal routing, sessions, views, character detail and share landing are complete in `@daoyuan/catalog-modal`, which receives the catalog reader per call and renders images through the UI image adapter the Wiki provides. The changelog projection, timeline and links are complete in `@daoyuan/catalog-changelog`, gallery browsing in `@daoyuan/catalog-gallery` (its data loader receives the catalog reader and the featured Applause row that Wiki composes in `app/composition/gallery-data`), fortune browsing in `@daoyuan/catalog-fortune` and lore browsing, including the catalog shell and pages, in `@daoyuan/catalog-lore`; Wiki's lore layouts load the index through `wikiCatalog` and render the package shell. Agent knowledge search, its HTTP adapter and WebMCP tools are complete in `@daoyuan/publishing/agent-knowledge/*`; `platform/publishing` keeps the agent-friendly and discovery-cache flags, site URL, discovery headers, Markdown route adaptation and the agent knowledge binding. Share landing resolution is complete in `@daoyuan/sharing/server/landing`; `platform/sharing` binds the Redis store, link origin, OG fonts and cache headers, the Wiki icon and the per-request cached landing resolvers. Applause HTTP handlers and the embed client are in `@daoyuan/applause/server/http` and `/embed`, rankings boards in `@daoyuan/catalog-rankings`; `platform/applause` composes the runtime, the handler binding, board resolution and cron revalidation. |
+| Wiki browsing and former `catalog-*` / `wiki-ui` packages | Complete dedicated features return to Wiki: Gallery, Lore, Rankings, Preferences and Modal navigation/views span routes in `src/features`; Changelog, Fortune and standalone character-page implementation colocate with their routes. Cross-feature presentation and page-data code follow actual responsibilities in `src/shared`. Content retains models/version semantics; Data retains readers and game-data generation; Search owns search format/algorithms/verification/provider state; Modal owns shared detail and iframe mechanics. Publishing retains knowledge/Markdown output and Sharing retains link/storage/OG behavior; Wiki composes page background and return navigation. Replaced packages and forwarding entries are removed. |
 | Wiki `modules/auth`; Wiki/Workshop `modules/notifications` | Auth and Notifications respectively, including server implementation and persistence. Auth is complete: the Wiki issuer and consumer are in `@daoyuan/auth/wiki/*`, whose repositories receive a store opener and whose callback pages and avatar proxy receive the no-store headers; `platform/auth` binds them with the route wrapper and environment-backed config. Notifications is complete: Wiki's consumer API, rules, socket upgrade and SQLite Actors are in `@daoyuan/notifications/server` and `/server/actors`, which receive Wiki's Actor bindings and failure recorder. Workshop's part is in `@daoyuan/notifications/administration/*`: the management HTTP adapter receives the zone flag, identity classification, JSON encoding and failure reporting from Workshop's route binding, and the management page, form, client and preview receive the API path, administration frame, sign-in, failure presentation, session and reporting through a host the Workshop page supplies. |
 | Wiki `community-monitoring`; Workshop `modules/monitoring` | Capability-owned readiness queries and telemetry mechanisms in Monitoring; App endpoint binds configured probes without business classification. Workshop's part is complete: Registry generation and download-fact verification are in `@daoyuan/registry/server/readiness` and `/readiness/downloads`; `apps/workshop/src/platform/monitoring` binds the configured database, Blob, Redis, signer and trust inputs. Wiki's part is complete: `apps/wiki/src/platform/monitoring` binds the community probe, which checks the Applause configuration and Redis readiness through Redis's provider probe. Neither App keeps a `src/modules` layer; both registries retire it. |
 | Scripts Widget entrypoint lifecycle | Owning Widget packages. Check IP's former `modules/ip-badge` is complete in IP Badge. |
-| App `platform` / `shared` helpers | Mechanisms and tests to their capability/foundation owner; only framework registration, environment selection and thin runtime wiring remain. A directory name grants no exception. |
+| App `platform` / `shared` helpers | Platform code owns framework registration, environment selection and configured runtime wiring. App-owned feature and shared page code remains local where it has a concrete responsibility; shared capabilities and foundations retain their mechanisms and tests. Directory names do not determine ownership. |
 
-A capability is complete only when its business implementation and behavior tests
-have one owner, former App implementation/forwarding directories are removed,
-consumers use explicit entries, and its focused checks run independently. App tests
-cover delivery and real integration. Package checks cover core state transitions,
-persistence behavior and execution, including code previously tested from an App.
-Graph checks must cover actual runtime closures and dependency direction. The
+A capability is complete when its implementation and behavior tests have one
+cohesive owner, replaced implementations and forwarding entries are removed,
+consumers use appropriate concrete entries, and focused checks exercise its behavior.
+App tests cover App-owned features, delivery and real integration; package tests
+cover their owned state transitions, persistence and execution. Moving ownership
+moves the corresponding behavior coverage without discarding distinct regressions.
+Graph checks must cover actual runtime closures and dependency direction. Same-App
+features and tests may import concrete local leaves without a public-entry barrel
+or an artificial per-feature edge registry. Package-to-App and cross-App imports
+remain forbidden, including type-only imports. Local feature cycles and client
+closures that reach server-only code remain checked; pure Modal protocol entries
+must exclude React, UI, framework and host-runtime implementations. The
 Domain-owned solver corpus runs against both TS and Worker/WASM implementations;
 existing property and failure-lifecycle tests retain their independent coverage.
 
@@ -293,8 +311,8 @@ existing change-surface report and Turbo task graph/cache results to check which
 workspaces rerun for a feature-only edit and which correctly rerun for a shared
 contract change. Include production, test, development and tooling dependencies,
 explicit task inputs and shared registration files. A feature-only change should
-primarily stay with its owner; any remaining App business edits or unrelated
-invalidations need a concrete explanation. Cache gains must come from correct
+primarily stay with its owner; unrelated invalidations or repeated cross-owner
+edits need a concrete explanation. Cache gains must come from correct
 boundaries, not omitted inputs, disabled checks or lost integration coverage.
 
 Compatibility, database transaction/fence semantics, URLs, generated bytes,
@@ -320,12 +338,18 @@ flowchart TB
   RE["rule-engine<br/>Generic rule execution"]
   C["content<br/>Game versions, characters, terms and presentation"]
   UI["ui<br/>Neutral presentation primitives"]
+  M["modal<br/>Shared detail and iframe lifecycle"]
+  S["search<br/>Formats, algorithms and index execution"]
 
   CD -->|Generation and validation entries| R
   CD --> D
   CD --> DATA
   CD --> C
   DATA --> C
+  DATA --> S
+  C -->|Content admission contracts| S
+  C -->|Popover coordination| M
+  M --> UI
   R --> D
   R --> RE
   D -->|Pure entries| C
@@ -377,12 +401,14 @@ flowchart TB
   DATA[data]
   C[content]
   UI[ui]
+  S[search]
 
   SH -->|Content-specific contracts| C
   SH -->|Storage entries| REDIS
   SH -->|Presentation entries| UI
   WEB --> C
   WEB --> DATA
+  WEB --> S
   A -->|Storage entries| REDIS
   AUTH -->|Redis-backed adapters| REDIS
 ```
@@ -426,6 +452,12 @@ own the Workshop-entry overlay.
   depend on each other; Workshop supplies their distinct runtime bindings.
 - Rules depends on Domain and Rule Engine, not Data, Card Data, apps or feature
   packages. Rule Engine depends on neither Domain nor Rules nor other business packages.
+- Search depends on neither Content, Data nor App source. Project version and
+  entity/index admission remain in the content/data integration; Search owns
+  format, integrity, cache and fallback mechanics.
+- Modal does not depend on Content, Domain or App source. Its pure iframe protocol
+  entries do not depend on React; concrete page routing/data/auth and Widget host
+  scanning/mounting stay with their owners.
 - UI does not depend on business packages. Pure Domain and Rules entries do not
   depend on UI.
 - Previewer and Editor are sibling capabilities with no mutual dependency.
@@ -437,8 +469,10 @@ own the Workshop-entry overlay.
   belong to Data; actual CardManifest data, its generators and published-manifest
   loading belong to Card Data.
 
-Catalog Browser (the `catalog-*` packages) consumes Content/Data and complete presentation capabilities;
-Content/Data never depend on Catalog Browser. Workshop features may consume narrow
+Wiki features consume Content/Data, Search, Modal and complete presentation
+capabilities; those packages never depend on Wiki. Search has no Content/Data/App
+dependency. Modal protocols remain React-free and independent of App routing or
+authorization; common UI entries do not acquire the concrete Wiki/Workshop pages. Workshop features may consume narrow
 Workshop Client infrastructure/control entries; Workshop Client never imports feature
 implementations. Configured App layouts pass feature children, navigation/actions,
 notification menu/unread facts and Tavern session facts into its shell. Shared
@@ -464,7 +498,7 @@ IP Badge does not depend on other application features.
 ## Change surface
 
 Task-cache boundaries follow workspace dependencies, even when consumers import
-narrow public entries. Wiki's dependency closure, including Catalog Browser, Auth,
+narrow public entries. Wiki's dependency closure, including Modal, Search, Auth,
 Notifications, Content, Data, Applause, Sharing and Publishing, stays outside
 Domain/Rules/Card Data/Publication/Script Review. Separate runtime entries cannot
 repair an unwanted workspace dependency.
@@ -561,9 +595,10 @@ belongs to the owning capability even when its source is named `entrypoint` or
 Scripts. Shared Host bootstrap coordination preserves one authoritative controller.
 
 Wiki Modal data contracts belong to Content; Workshop Modal data contracts belong
-to Domain. Neutral Modal presentation belongs to UI; term matching and
-term-specific interaction policy belong to Content. Generic UI does not depend
-on business rules to implement its own lifecycle.
+to Domain. Shared Modal frame/media/cover and iframe lifecycle belong to Modal;
+term matching and term-specific interaction policy belong to Content. Modal
+exposes neutral overlay/escape coordination for content popovers without importing
+Content, and generic UI remains independent of business rules.
 
 Neutral Workshop shell primitives that feature packages use, such as section
 headings, notices, help hints, loading indicators and copy-error controls, belong
@@ -574,8 +609,9 @@ Previewer/Registry session. App layouts only configure and mount these entries.
 
 Shared external-auth message validation, capability binding and bridge lifecycle
 belong to Auth's browser entries. Concrete host discovery/navigation belongs to
-the host adapter and is supplied explicitly. Content owns shared embed-theme
-protocols and observation; UI owns neutral frame/status presentation. Feature
+the host adapter and is supplied explicitly. Modal owns shared iframe message and
+theme protocols, observation, status presentation and lifecycle bridges; its pure
+protocol entries do not acquire React or host mounting code. Feature
 packages reuse these owners without importing App `platform` modules or pulling
 the Tavern installation runtime into unrelated Widgets. Distinct iframe lifecycle
 and failure semantics remain with their capability owners.

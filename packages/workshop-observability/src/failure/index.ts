@@ -13,11 +13,6 @@ export {
   sanitizedWorkshopFailureSchema,
   WORKSHOP_FAILURE_SCHEMA_VERSION,
 } from './contract';
-export {
-  isWorkshopBrowserReportingAvailable,
-  readWorkshopFailureEnvironment,
-  readWorkshopSentryDsn,
-} from './environment';
 export type {
   WorkshopHttpFailureOutcome,
   WorkshopHttpFailureReporter,

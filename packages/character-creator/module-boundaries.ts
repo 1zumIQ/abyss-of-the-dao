@@ -4,7 +4,7 @@ export default {
   packageEntries: { runtimeKind: 'widget', grouping: 'package' },
   allowedEdges: {
     'character-creator': [
-      'content.embed.protocol',
+      'modal.embed.protocol',
       'i18n.browser',
       'i18n.core',
       'shared-auth.external-auth-host',

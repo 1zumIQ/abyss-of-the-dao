@@ -8,7 +8,7 @@ vi.mock('@/platform/catalog', () => ({
   wikiCatalog: { getLoreIndexData: getLoreIndexDataMock },
 }));
 
-vi.mock('@daoyuan/catalog-lore/views/LoreCatalogShell', () => ({
+vi.mock("@/features/lore/LoreCatalogShell", () => ({
   LoreCatalogShell: ({ children }: { children: React.ReactNode }) => (
     <article data-testid="lore-catalog">{children}</article>
   ),

@@ -38,7 +38,7 @@ function WorkshopConsumerFixture() {
         ? 'DPoP connected' : 'Not connected'}</output>
     <output aria-label="Download result">{resourceStatus === undefined ? 'Not downloaded' : `Resource response: ${resourceStatus}`}</output>
     {inline ? <LoginAction returnTo={returnTo} /> : null}
-    {auth.dialog ? <WorkshopAccountSettingsDialog
+    {auth.dialog ? <WorkshopAccountSettingsDialog reportingAvailable={false}
       open
       returnTo={auth.dialog.returnTo}
       onOpenChange={(open) => { if (!open) auth.closeDialog(); }}

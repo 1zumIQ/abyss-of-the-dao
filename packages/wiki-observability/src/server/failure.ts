@@ -1,10 +1,12 @@
 import 'server-only';
 
 import { captureException, withScope } from '@sentry/core';
-import type { Instrumentation } from 'next';
 import { readFailurePhase, readRuntimeFailureFacts } from '@daoyuan/monitoring/failure-phase';
 
-import { isDownstreamRenderCancellation, readWikiResponseLifecycle } from './request-lifecycle';
+import {
+  isDownstreamRenderCancellation,
+  readResponseLifecycle,
+} from '@daoyuan/monitoring/response-lifecycle';
 
 /**
  * Response header carrying `failureId` on a Wiki 5xx. It is the header Auth
@@ -59,12 +61,17 @@ export function logWikiServerFailure(record: WikiServerFailureRecord, error?: un
   return failure.failureId;
 }
 
-type RequestHeaders = Parameters<Instrumentation.onRequestError>[1]['headers'];
-
-function readHeader(headers: RequestHeaders, name: string): string | undefined {
-  const value = headers[name];
-  return Array.isArray(value) ? value[0] : value;
-}
+type WikiRequestFailureContext = Readonly<{
+  method: string;
+  path: string;
+  routerKind: string;
+  routePath: string;
+  routeType: string;
+  renderSource?: string;
+  rsc: boolean;
+  prefetch: boolean;
+  rayId?: string;
+}>;
 
 /** The requested pathname; queries and fragments may carry OAuth credentials. */
 function requestPathname(path: string): string | undefined {
@@ -80,20 +87,20 @@ function requestPathname(path: string): string | undefined {
  * response status had already been sent. The renderer's abort for a downstream
  * cancel of the render stream is recorded as a cancellation instead.
  */
-export const onWikiRequestError: Instrumentation.onRequestError = (error, request, context) => {
+export function reportWikiRequestFailure(error: unknown, context: WikiRequestFailureContext): void {
   const record = {
     operation: 'handle_next_request',
-    method: request.method,
-    path: requestPathname(request.path),
+    method: context.method,
+    path: requestPathname(context.path),
     // Concrete paths and route patterns differ; both identify the failing render.
     routerKind: context.routerKind,
     routePath: context.routePath,
     routeType: context.routeType,
     renderSource: context.renderSource,
-    rsc: readHeader(request.headers, 'rsc') === '1',
-    prefetch: readHeader(request.headers, 'next-router-prefetch') === '1',
-    rayId: readHeader(request.headers, 'cf-ray'),
-    ...readWikiResponseLifecycle(),
+    rsc: context.rsc,
+    prefetch: context.prefetch,
+    rayId: context.rayId,
+    ...readResponseLifecycle(),
     ...readRuntimeFailureFacts(error),
     ...readFailurePhase(error),
   };
@@ -106,4 +113,4 @@ export const onWikiRequestError: Instrumentation.onRequestError = (error, reques
     return;
   }
   logWikiServerFailure({ event: 'wiki_request_failure', ...record }, error);
-};
+}

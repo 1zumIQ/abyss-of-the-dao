@@ -150,7 +150,7 @@ function SettingsHost() {
   return (
     <>
       <button type="button" onClick={() => setOpen(true)}>Open settings</button>
-      <WorkshopAccountSettingsDialog open={open} onOpenChange={setOpen} returnTo="/workshop" />
+      <WorkshopAccountSettingsDialog reportingAvailable={false} open={open} onOpenChange={setOpen} returnTo="/workshop" />
     </>
   );
 }
@@ -162,7 +162,7 @@ function SharedLoginSurfaces({ inlineVisible }: { inlineVisible: boolean }) {
       <button type="button" onClick={() => auth.openSettings('/workshop')}>Open account</button>
       {inlineVisible ? <LoginAction returnTo="/workshop" /> : null}
       {auth.dialog ? (
-        <WorkshopAccountSettingsDialog
+        <WorkshopAccountSettingsDialog reportingAvailable={false}
           open
           onOpenChange={(open) => { if (!open) auth.closeDialog(); }}
           returnTo={auth.dialog.returnTo}
@@ -342,7 +342,7 @@ describe('Workshop login surfaces', () => {
           <WorkshopBrowserAuthProvider>
             {surface === 'inline'
               ? <LoginAction returnTo="/workshop" />
-              : <WorkshopAccountSettingsDialog open onOpenChange={() => undefined} returnTo="/workshop" />}
+              : <WorkshopAccountSettingsDialog reportingAvailable={false} open onOpenChange={() => undefined} returnTo="/workshop" />}
           </WorkshopBrowserAuthProvider>,
         );
       });

@@ -32,7 +32,6 @@ async function startWiki(enabled: string) {
   vi.stubEnv('__VINEXT_BUILD_ID', browserBuildId);
   const preference = await import('@daoyuan/monitoring/error-reporting-preference');
   const reporter = await import('@daoyuan/wiki-observability/client');
-  // oxlint-disable-next-line daoyuan-boundaries/path-imports -- Loads the framework's browser entry exactly as it runs.
   await import('./instrumentation-client');
   await vi.dynamicImportSettled();
   return { ...preference, ...reporter };
@@ -145,9 +144,10 @@ describe('Wiki browser error reporting', () => {
     wiki.writeErrorReportingPreference(true);
     await vi.dynamicImportSettled();
     const {
-      requestWikiCatalogAssetData, useWikiCatalogAssetFailureDiagnostic, WikiCatalogDataError,
-    } = await import('@daoyuan/catalog-data/client');
-    const { modalCharacterAssetCodec } = await import('@daoyuan/catalog-data/domain');
+      requestWikiCatalogAssetData, WikiCatalogDataError,
+    } = await import('@/shared/catalog/http');
+    const { useWikiCatalogAssetFailureDiagnostic } = await import('@/shared/catalog/use-wiki-catalog-asset-diagnostic');
+    const { modalCharacterAssetCodec } = await import('@/shared/catalog/projection-contracts');
     const cause = new TypeError('Asset transfer interrupted');
     vi.stubGlobal('fetch', vi.fn(async () => { throw cause; }));
     const output = vi.spyOn(console, 'error').mockImplementation(() => undefined);

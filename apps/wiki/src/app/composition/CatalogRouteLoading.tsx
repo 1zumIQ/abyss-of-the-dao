@@ -2,7 +2,7 @@
 
 import { messages } from '@/app/composition/route-messages';
 import { useTranslations } from '@daoyuan/i18n/react';
-import { LoadingSkeleton } from '@daoyuan/wiki-ui/shell/LoadingSkeleton';
+import { LoadingSkeleton } from '@/shared/shell/LoadingSkeleton';
 
 type CatalogSection = 'lore' | 'fortune';
 

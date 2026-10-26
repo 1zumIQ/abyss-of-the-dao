@@ -79,6 +79,7 @@
     "@dagrejs/graphlib": "catalog:",
     "@daoyuan/content": "workspace:*",
     "@daoyuan/i18n": "workspace:*",
+    "@daoyuan/modal": "workspace:*",
     "@daoyuan/schema": "workspace:*",
     "@noble/curves": "catalog:",
     "@noble/hashes": "catalog:",

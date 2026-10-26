@@ -137,8 +137,21 @@ export function checkImportPolicy(
   }
 
   if (targetAppRoot) {
-    if (sourceAppRoot === targetAppRoot) return { allowed: true };
-    return denied('app-import', `Only tests and composition code under ${targetAppRoot} may import app implementation files.`);
+    const appWorkspace = targetAppRoot.match(/^(apps\/[^/]+)\/src$/u)?.[1];
+    const owningTest = sourceIsTest && !sourceIsE2e && appWorkspace !== undefined
+      && sourcePath.startsWith(`${appWorkspace}/`);
+    // Deployment/configuration entrypoints and build tooling belong to the
+    // same App workspace, even when they live outside its src directory.
+    const owningWorkspace = !sourceIsE2e && appWorkspace !== undefined
+      && sourcePath.startsWith(`${appWorkspace}/`);
+    // Proxy is a framework entrypoint, not an operation for production callers.
+    if (/\/src\/proxy\.[cm]?[jt]s$/u.test(targetPath)) {
+      return owningTest
+        ? { allowed: true }
+        : denied('app-import', 'Only owning App tests may import its Proxy entrypoint.');
+    }
+    if (sourceAppRoot === targetAppRoot || owningWorkspace) return { allowed: true };
+    return denied('app-import', `Only source, tests and configuration owned by ${targetAppRoot} may import its implementation files.`);
   }
 
   if (
@@ -150,10 +163,6 @@ export function checkImportPolicy(
   }
 
   if (sourceIsTest) {
-    // Proxy is a framework delivery adapter outside app/. Its owning app's
-    // unit/integration tests must exercise the real request entry point.
-    const proxyOwner = targetPath.match(/^(apps\/[^/]+)\/src\/proxy\.[cm]?[jt]s$/u)?.[1];
-    if (!sourceIsE2e && proxyOwner && sourcePath.startsWith(`${proxyOwner}/`)) return { allowed: true };
     const sourceScope = logicalModuleScope(sourcePath);
     const targetScope = logicalModuleScope(targetPath);
     if (!sourceIsE2e && sourceArea && sourceArea.id === targetArea?.id) return { allowed: true };
@@ -289,16 +298,13 @@ function sourcePathParts(file: string): { root: string[]; parts: string[] } | nu
   if ((parts[0] === 'apps' || parts[0] === 'packages') && parts[1] && parts[2] === 'src') {
     return { root: parts.slice(0, 3), parts: parts.slice(3) };
   }
-  if (parts[0] === 'packages' && parts[1] === 'catalog-data' && parts[2] === 'generated') {
-    return { root: parts.slice(0, 3), parts: parts.slice(3) };
-  }
   return null;
 }
 
 function appSourceRoot(file: string): string | null {
   const normalized = normalizeProjectPath(file);
   if (normalized === 'src/app' || normalized.startsWith('src/app/')) return 'src/app';
-  const match = normalized.match(/^(apps\/[^/]+\/src\/app)(?:\/|$)/u);
+  const match = normalized.match(/^(apps\/[^/]+\/src)(?:\/|$)/u);
   return match?.[1] ?? null;
 }
 

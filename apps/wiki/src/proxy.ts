@@ -2,11 +2,8 @@ import type { NextRequest } from 'next/server';
 import { NextResponse } from 'next/server';
 import { localeMiddleware } from '@daoyuan/i18n/middleware';
 import { publicPathname } from '@daoyuan/i18n/routing';
-import {
-  acceptsAgentMarkdown,
-  isMarkdownNegotiatedPath,
-  negotiatedMarkdownPath,
-} from '@daoyuan/publishing/negotiation';
+import { acceptsAgentMarkdown } from '@daoyuan/publishing/negotiation';
+import { isMarkdownNegotiatedPath, negotiatedMarkdownPath } from '@/platform/publishing/negotiated-routes';
 import {
   isAgentFriendlyEnabled,
 } from '#publishing/agent-friendly';

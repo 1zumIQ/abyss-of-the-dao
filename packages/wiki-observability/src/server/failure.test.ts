@@ -3,17 +3,20 @@ import { createElement, Suspense, use } from 'react';
 import { renderToReadableStream } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { runObservedWikiRequest } from './request-lifecycle';
-import { onWikiRequestError } from './failure';
+import { runObservedRequest } from '@daoyuan/monitoring/response-lifecycle';
+import { reportWikiRequestFailure } from './failure';
 
 afterEach(() => vi.restoreAllMocks());
 
 const REQUEST = {
   path: '/v54/characters/%E6%85%95?code=secret',
   method: 'GET',
-  headers: { 'rsc': '1', 'cf-ray': 'a4f37384a8b0067d-SJC' },
+  rsc: true,
+  prefetch: false,
+  rayId: 'a4f37384a8b0067d-SJC',
 };
 const CONTEXT = {
+  ...REQUEST,
   routerKind: 'App Router',
   routePath: '/[locale]/[version]',
   routeType: 'render',
@@ -37,10 +40,10 @@ function renderPage(pending: Promise<string>): Promise<Response> {
   function Pending() {
     return createElement('p', null, use(pending));
   }
-  return runObservedWikiRequest(async () => {
+  return runObservedRequest(async () => {
     const stream = await renderToReadableStream(
       createElement('main', null, createElement(Suspense, { fallback: 'Loading' }, createElement(Pending))),
-      { onError: error => void onWikiRequestError(error, REQUEST, CONTEXT) },
+      { onError: error => void reportWikiRequestFailure(error, CONTEXT) },
     );
     return new Response(stream, { status: 200, headers: { 'Content-Type': 'text/x-component' } });
   });
@@ -130,8 +133,8 @@ describe('Wiki request error records', () => {
       throw Object.assign(new Error('Network connection lost.'), { retryable: true });
     });
 
-    const response = await runObservedWikiRequest(async () => {
-      await redisFailure.catch(error => onWikiRequestError(error, REQUEST, CONTEXT));
+    const response = await runObservedRequest(async () => {
+      await redisFailure.catch(error => reportWikiRequestFailure(error, CONTEXT));
       return new Response('failed', { status: 500, headers: { 'Content-Type': 'text/html' } });
     });
 
@@ -149,9 +152,9 @@ describe('Wiki request error records', () => {
   it('keeps a cancel that settles a pending read as canceled for later reports', async () => {
     const { errors } = captureOutput();
     let reportLate!: () => void;
-    const response = await runObservedWikiRequest(async () => {
+    const response = await runObservedRequest(async () => {
       void new Promise<void>((resolve) => { reportLate = resolve; })
-        .then(() => onWikiRequestError(new Error('late render failure'), REQUEST, CONTEXT));
+        .then(() => reportWikiRequestFailure(new Error('late render failure'), CONTEXT));
       return new Response(new ReadableStream({ pull: () => new Promise(() => undefined) }), {
         headers: { 'Content-Type': 'text/x-component' },
       });
@@ -175,7 +178,7 @@ describe('Wiki request error records', () => {
   it('passes non-render responses through unchanged', async () => {
     const original = Response.json({ ok: true }, { status: 202, headers: { 'Cache-Control': 'no-store' } });
 
-    const response = await runObservedWikiRequest(async () => original);
+    const response = await runObservedRequest(async () => original);
 
     expect(response).toBe(original);
   });

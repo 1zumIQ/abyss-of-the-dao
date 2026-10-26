@@ -3,8 +3,8 @@
 import { useCallback, type ReactNode } from 'react';
 import { ApplauseProvider } from '@daoyuan/applause/client/provider';
 import type { ApplauseActionButtonComponent } from '@daoyuan/applause/client/ui-dependencies';
-import { WikiCatalogDataProvider } from '@daoyuan/catalog-data/client/provider';
-import { CharacterActionButton } from '@daoyuan/catalog-preferences/ui/CharacterActionButton';
+import { WikiCatalogDataProvider } from '@/shared/catalog/provider';
+import { CharacterActionButton } from '@/features/preferences/CharacterActionButton';
 import { useToast } from '@daoyuan/ui/toast';
 import { WikiImageAdapterProvider } from '@/platform/image/client';
 import { AuthClientComposition } from './AuthClientComposition';

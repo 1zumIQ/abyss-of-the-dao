@@ -1,4 +1,5 @@
 'use client';
+import { isWorkshopBrowserReportingAvailable } from '@/platform/observability/browser-reporting';
 import { LocaleProvider, useLocale, useTranslations } from '@daoyuan/i18n/react';
 
 import { messages } from '@/app/workshop/_lib/application-messages';
@@ -26,6 +27,7 @@ function GlobalErrorDocument({ error, reset }: WorkshopGlobalErrorProps) {
     <html lang={locale}>
       <body>
         <RouteError
+          reportingAvailable={isWorkshopBrowserReportingAvailable()}
           title={translateCopy("workshopglobalerror.workshopIsTemporarilyUnavailable")}
           description={translateCopy("workshopglobalerror.thePageDidNotFinishLoadingTryAgainLater")}
           actionLabel={translateCopy("workshopembedaccessgate.tryAgain")}

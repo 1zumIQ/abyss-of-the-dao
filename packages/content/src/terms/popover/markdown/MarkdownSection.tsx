@@ -39,7 +39,7 @@ import {
   type TermPopoverRecord,
   type TermPopoverOwner,
 } from '@daoyuan/content/terms/popover';
-import { useOptionalModalFrameOverlayRegistrar } from '@daoyuan/content/modal/frame/overlay';
+import { useOptionalModalFrameOverlayRegistrar } from '@daoyuan/modal/frame/overlay';
 import { createResolvedTermMatcher, resolveTermCandidates } from '@daoyuan/content/terms/domain';
 
 export type MarkdownLinkComponentProps = Omit<ComponentPropsWithoutRef<'a'>, 'href'> & {

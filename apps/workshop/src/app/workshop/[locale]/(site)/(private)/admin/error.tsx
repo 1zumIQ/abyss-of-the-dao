@@ -1,4 +1,5 @@
 'use client';
+import { isWorkshopBrowserReportingAvailable } from '@/platform/observability/browser-reporting';
 import { useTranslations } from '@daoyuan/i18n/react';
 import { messages } from '@/app/workshop/_lib/application-messages';
 
@@ -12,6 +13,7 @@ export default function WorkshopAdministrationError({
   const translateCopy = useTranslations(messages);
   return (
     <RouteError
+      reportingAvailable={isWorkshopBrowserReportingAvailable()}
       title={translateCopy("workshopadministrationerror.theAdministrationAreaIsTemporarilyUnavailable")}
       description={translateCopy("workshopadministrationerror.administrationDataIsTemporarilyUnavailableDatabaseIdentityAndConfiguration")}
       actionLabel={translateCopy("workshopadministrationerror.reload")}

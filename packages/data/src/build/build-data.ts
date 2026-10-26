@@ -23,7 +23,9 @@ import {
 } from '@daoyuan/content/character/registry';
 import type { FortuneData } from '@daoyuan/content/fortune/domain';
 import type { LoreData } from '@daoyuan/content/lore/domain';
-import { buildSearchText } from '@daoyuan/content/search';
+import {
+  buildSearchText
+} from '@daoyuan/search/substring';
 import { buildTermIndex } from '@daoyuan/content/terms/index';
 import {
   buildCharacterData,

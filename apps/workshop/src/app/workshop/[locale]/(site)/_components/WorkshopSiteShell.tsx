@@ -1,4 +1,5 @@
 'use client';
+import { isWorkshopBrowserReportingAvailable } from '@/platform/observability/browser-reporting';
 
 import {
   NotificationBell,
@@ -31,6 +32,7 @@ export function WorkshopSiteShell({
   const mobileMenuItems = useMemo(() => [notificationMenuItem], [notificationMenuItem]);
   return (
     <WorkshopShell
+      reportingAvailable={isWorkshopBrowserReportingAvailable()}
       navigation={navigation}
       headerAccessory={headerAccessory}
       search={<HeaderSearch action={pathname as Route} directory={isDirectoryListing(pathname)} />}

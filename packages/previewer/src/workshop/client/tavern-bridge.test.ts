@@ -74,9 +74,9 @@ function createWindowHarness() {
 
 function createBridgeHarness(
   harness: ReturnType<typeof createWindowHarness>,
-  options: Omit<NonNullable<Parameters<typeof createWorkshopTavernBridgeClient>[0]>, 'targetWindow'> = {},
+  options: Partial<Omit<Parameters<typeof createWorkshopTavernBridgeClient>[0], 'targetWindow'>> = {},
 ) {
-  const bridge = createWorkshopTavernBridgeClient({ targetWindow: harness.target, ...options });
+  const bridge = createWorkshopTavernBridgeClient({ reportingAvailable: false, targetWindow: harness.target, ...options });
   const disconnect = bridge.connect();
   const channel = new MessageChannel();
   return { bridge, disconnect, channel };
@@ -312,7 +312,7 @@ function registrySnapshot(): WorkshopTavernRegistrySnapshotTransferV1 {
 
 describe('Workshop Tavern iframe bridge', () => {
   it('renders as unavailable without touching window during SSR', async () => {
-    const bridge = getBrowserWorkshopTavernBridgeClient();
+    const bridge = getBrowserWorkshopTavernBridgeClient(false);
 
     expect(bridge.getSnapshot()).toEqual({ status: 'unavailable' });
     expect(bridge.getServerSnapshot()).toEqual({ status: 'unavailable' });
@@ -453,11 +453,9 @@ describe('Workshop Tavern iframe bridge', () => {
   });
 
   it('sends a separate consent signal only after the current host is ready and revokes it when switched off', async () => {
-    vi.stubEnv('NEXT_PUBLIC_DAOYUAN_WORKSHOP_SENTRY_ENABLED', 'true');
-    vi.stubEnv('NEXT_PUBLIC_SENTRY_DSN', 'https://public@example.ingest.sentry.io/1');
     const harness = createWindowHarness();
     vi.stubGlobal('window', harness.target);
-    const { bridge, disconnect, channel } = createBridgeHarness(harness);
+    const { bridge, disconnect, channel } = createBridgeHarness(harness, { reportingAvailable: true });
     startReadyHost(channel);
     const consentMessages = () => parentMessageCalls(harness, workshopTavernReportingMessageCodec);
 
@@ -507,8 +505,6 @@ describe('Workshop Tavern iframe bridge', () => {
   });
 
   it('does not grant Tavern reporting when deployment reporting is unavailable', async () => {
-    vi.stubEnv('NEXT_PUBLIC_DAOYUAN_WORKSHOP_SENTRY_ENABLED', 'false');
-    vi.stubEnv('NEXT_PUBLIC_SENTRY_DSN', 'https://public@example.ingest.sentry.io/1');
     const harness = createWindowHarness();
     vi.stubGlobal('window', harness.target);
     expect(writeErrorReportingPreference(true)).toBe(true);
@@ -861,6 +857,7 @@ describe('Workshop Tavern iframe bridge', () => {
     } as unknown as MessageEvent<unknown>);
 
     const bridge = createWorkshopTavernBridgeClient({
+      reportingAvailable: false,
       targetWindow: harness.target,
     });
     const disconnect = bridge.connect();
@@ -1032,6 +1029,7 @@ describe('Workshop Tavern iframe bridge', () => {
       .mockImplementation(() => undefined);
     const harness = createWindowHarness();
     const bridge = createWorkshopTavernBridgeClient({
+      reportingAvailable: false,
       targetWindow: harness.target,
     });
     const disconnect = bridge.connect();
@@ -1098,7 +1096,7 @@ describe('Workshop Tavern iframe bridge', () => {
     vi.useFakeTimers();
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const harness = createWindowHarness();
-    const bridge = createWorkshopTavernBridgeClient({ targetWindow: harness.target });
+    const bridge = createWorkshopTavernBridgeClient({ reportingAvailable: false, targetWindow: harness.target });
     const disconnect = bridge.connect();
     const channel = new MessageChannel();
     try {
@@ -1130,7 +1128,7 @@ describe('Workshop Tavern iframe bridge', () => {
     vi.useFakeTimers();
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const harness = createWindowHarness();
-    const bridge = createWorkshopTavernBridgeClient({ targetWindow: harness.target });
+    const bridge = createWorkshopTavernBridgeClient({ reportingAvailable: false, targetWindow: harness.target });
     const disconnect = bridge.connect();
     try {
       await vi.advanceTimersByTimeAsync(19_999);
@@ -1146,7 +1144,7 @@ describe('Workshop Tavern iframe bridge', () => {
     vi.useFakeTimers();
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const harness = createWindowHarness();
-    const bridge = createWorkshopTavernBridgeClient({ targetWindow: harness.target });
+    const bridge = createWorkshopTavernBridgeClient({ reportingAvailable: false, targetWindow: harness.target });
     const disconnect = bridge.connect();
     const channel = new MessageChannel();
     try {
@@ -1174,7 +1172,7 @@ describe('Workshop Tavern iframe bridge', () => {
     vi.useFakeTimers();
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const harness = createWindowHarness();
-    const bridge = createWorkshopTavernBridgeClient({ targetWindow: harness.target });
+    const bridge = createWorkshopTavernBridgeClient({ reportingAvailable: false, targetWindow: harness.target });
     const disconnect = bridge.connect();
     const channel = new MessageChannel();
     try {
@@ -1201,7 +1199,7 @@ describe('Workshop Tavern iframe bridge', () => {
     vi.useFakeTimers();
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const harness = createWindowHarness();
-    const bridge = createWorkshopTavernBridgeClient({ targetWindow: harness.target });
+    const bridge = createWorkshopTavernBridgeClient({ reportingAvailable: false, targetWindow: harness.target });
     const disconnect = bridge.connect();
     await vi.advanceTimersByTimeAsync(7_000);
     harness.dispatch('pagehide', {} as PageTransitionEvent);
@@ -1226,7 +1224,7 @@ describe('Workshop Tavern iframe bridge', () => {
     vi.useFakeTimers();
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const harness = createWindowHarness();
-    const bridge = createWorkshopTavernBridgeClient({ targetWindow: harness.target });
+    const bridge = createWorkshopTavernBridgeClient({ reportingAvailable: false, targetWindow: harness.target });
     const disconnect = bridge.connect();
     const channel = new MessageChannel();
     const close = vi.spyOn(channel.port1, 'close');
@@ -2143,8 +2141,8 @@ describe('Workshop Tavern iframe bridge', () => {
     vi.stubGlobal('window', harness.target);
     const channel = new MessageChannel();
     try {
-      activateBrowserWorkshopTavernBridgeForDocument();
-      const bridge = getBrowserWorkshopTavernBridgeClient();
+      activateBrowserWorkshopTavernBridgeForDocument(false);
+      const bridge = getBrowserWorkshopTavernBridgeClient(false);
       const releaseRouteOwner = bridge.connect();
       expect(parentMessageCalls(harness, workshopTavernConnectionRequestCodec)).toEqual([[
         {
@@ -2163,7 +2161,7 @@ describe('Workshop Tavern iframe bridge', () => {
       await waitForBridgeStatus(bridge, 'ready');
 
       releaseRouteOwner();
-      activateBrowserWorkshopTavernBridgeForDocument();
+      activateBrowserWorkshopTavernBridgeForDocument(false);
 
       expect(parentMessageCalls(harness, workshopTavernConnectionRequestCodec)).toHaveLength(1);
       expect(bridge.getSnapshot().status).toBe('ready');

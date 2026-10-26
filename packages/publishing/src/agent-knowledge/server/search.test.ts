@@ -8,13 +8,13 @@ import {
 } from '@daoyuan/content/agent-knowledge';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { createCatalogReader } from '@daoyuan/catalog-data/server/catalog';
-import { getServerWikiCatalogSearchProvider } from '@daoyuan/catalog-data/server/search';
-import { generatedCatalogSearchAssets } from '@daoyuan/catalog-data/testing/search-assets';
+import { loadCharacterDataset, loadLoreCatalogIndex } from '@daoyuan/data/server/catalog';
+import { getServerCatalogSearchProvider } from '@daoyuan/data/search';
+import { generatedCatalogSearchAssets } from '@daoyuan/data/testing/search-assets';
 
 import { createAgentKnowledgeSearch } from './search';
 
-const catalog = createCatalogReader({ assetOrigin: () => null });
+const catalog = { getVersionDataset: loadCharacterDataset, getLoreIndexData: loadLoreCatalogIndex };
 const searchAssets = generatedCatalogSearchAssets;
 const knowledge = createAgentKnowledgeSearch({ catalog, searchAssets });
 
@@ -111,7 +111,7 @@ describe('Wiki Agent Catalog knowledge search', () => {
       query: '宗门', scope: 'characters', limit: 10,
     });
     const dataset = await catalog.getVersionDataset(input.version);
-    const provider = getServerWikiCatalogSearchProvider(searchAssets, {
+    const provider = getServerCatalogSearchProvider(searchAssets, {
       sourceVersion: input.version,
       generatedAt: dataset.generatedAt,
       scope: 'characters',

@@ -1,3 +1,4 @@
+import { readWorkshopFailureEnvironment } from '@/platform/observability/environment';
 import {
   createConsentedSentryFailureReporter,
   initializeConsentedBrowserSentry,
@@ -6,7 +7,6 @@ import { readEnabledSentryDsn } from '@daoyuan/monitoring/sentry';
 import * as Sentry from '@sentry/nextjs';
 
 import {
-  readWorkshopFailureEnvironment,
   sanitizeWorkshopSentryEvent,
   workshopFailureFingerprint,
   type SanitizedWorkshopFailure,

@@ -4,11 +4,10 @@ import { catalogSearchRevisions } from '@daoyuan/data/search-metadata';
 import {
   decodeCatalogSearchArtifactResource,
   decodeCatalogSearchManifestResource,
-  type CatalogSearchArtifactKind,
-  type CatalogSearchManifest,
-  type CatalogSearchResource,
-  type CatalogSearchScope,
-} from '@daoyuan/content/search';
+} from '@daoyuan/data/search';
+import type { CatalogSearchArtifactKind, CatalogSearchResource } from '@daoyuan/search/resource';
+import type { CatalogSearchManifest } from '@daoyuan/search/contracts';
+import type { CatalogSearchScope } from '@daoyuan/content/search';
 import type { ConcreteVersionKey } from '@daoyuan/content/versioning';
 
 import { catalogSearchAssetPath } from '../catalog-search-assets';

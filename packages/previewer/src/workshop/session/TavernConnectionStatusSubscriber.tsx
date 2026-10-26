@@ -14,8 +14,8 @@ import { TavernSessionControls } from '@daoyuan/workshop-client/shell/TavernSess
  * earliest route-independent bridge lease. The client itself deduplicates its
  * window listeners when Local Preview later takes another feature lease.
  */
-export function TavernConnectionStatusSubscriber() {
-  const bridge = getBrowserWorkshopTavernBridgeClient();
+export function TavernConnectionStatusSubscriber({ reportingAvailable }: { reportingAvailable: boolean }) {
+  const bridge = getBrowserWorkshopTavernBridgeClient(reportingAvailable);
   useEffect(() => bridge.connect(), [bridge]);
   const state = useSyncExternalStore(
     bridge.subscribe,

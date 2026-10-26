@@ -4,7 +4,6 @@ import { SWRConfig } from 'swr';
 import { setClientLocale } from '@daoyuan/i18n/browser';
 import { LocaleProvider } from '@daoyuan/i18n/react';
 import { DEFAULT_VERSION_KEY } from '@daoyuan/content/versioning';
-/* oxlint-disable daoyuan-boundaries/path-imports -- This isolated fixture renders actual route boundaries without adding production exports. */
 import GlobalError from '@/app/global-error';
 import ShareError from '@/app/[locale]/(route-modal)/share/error';
 import EmbedError from '@/app/[locale]/embed/error';
@@ -13,13 +12,12 @@ import VersionNotFound from '@/app/[locale]/[version]/not-found';
 import CharacterNotFound from '@/app/[locale]/[version]/characters/[name]/not-found';
 import ShareNotFound from '@/app/[locale]/(route-modal)/share/not-found';
 import EmbedNotFound from '@/app/[locale]/embed/not-found';
-import { LoreSearchResultsPage } from '@daoyuan/catalog-lore/views/LoreDirectoryPages';
-/* oxlint-enable daoyuan-boundaries/path-imports */
-import { GalleryResultsState } from '@daoyuan/catalog-gallery/ui';
-import { ModalCharacterRouteView } from '@daoyuan/catalog-modal/views/character/ModalCharacterRouteView';
-import { ModalInteractionProvider } from '@daoyuan/catalog-modal/client/ModalInteractionProvider';
-import { WikiCatalogDataError } from '@daoyuan/catalog-data/client';
-import { publicWikiRoute } from '@daoyuan/wiki-ui/routing/public-route';
+import { LoreSearchResultsPage } from '@/features/lore/LoreDirectoryPages';
+import { GalleryResultsState } from '@/features/gallery/components/StateViews';
+import { ModalCharacterRouteView } from '@/features/modal/character/ModalCharacterRouteView';
+import { ModalInteractionProvider } from '@/features/modal/navigation/ModalInteractionProvider';
+import { WikiCatalogDataError } from '@/shared/catalog/http';
+import { publicWikiRoute } from "@/shared/routing/public-route";
 import { cases, type WikiErrorCaseId } from './cases';
 
 const parameters = new URLSearchParams(window.location.search);

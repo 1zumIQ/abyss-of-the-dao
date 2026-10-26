@@ -1,4 +1,4 @@
-import { DomainMigrationImport } from '@daoyuan/catalog-preferences/ui/DomainMigrationImport';
+import { DomainMigrationImport } from '@/features/preferences/DomainMigrationImport';
 
 export const dynamic = 'force-static';
 export const revalidate = false;

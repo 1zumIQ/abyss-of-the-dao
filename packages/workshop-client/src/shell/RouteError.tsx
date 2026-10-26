@@ -12,8 +12,9 @@ export interface RouteErrorProps {
   error: Error;
   subsystem: WorkshopFailureSubsystem;
   operation: string;
+  reportingAvailable: boolean;
 }
 
-export function RouteError({ subsystem, operation, ...screen }: Readonly<RouteErrorProps>) {
-  return <RouteErrorScreen {...screen} reporting={useWorkshopRouteFailureReporting(subsystem, operation)} />;
+export function RouteError({ subsystem, operation, reportingAvailable, ...screen }: Readonly<RouteErrorProps>) {
+  return <RouteErrorScreen {...screen} reporting={useWorkshopRouteFailureReporting(subsystem, operation, reportingAvailable)} />;
 }

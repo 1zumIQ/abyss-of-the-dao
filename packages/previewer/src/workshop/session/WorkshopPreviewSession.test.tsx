@@ -608,7 +608,7 @@ function renderTavernPreview(
   artifactAuthorization?: ComponentProps<typeof WorkshopPreviewSessionBoundary>['artifactAuthorization'],
 ) {
   return renderWithNotices(
-    <WorkshopPreviewSessionBoundary presentRegistryFailure={testRegistryFailurePresenter}
+    <WorkshopPreviewSessionBoundary reportingAvailable={false} presentRegistryFailure={testRegistryFailurePresenter}
       artifactAuthorization={artifactAuthorization}
       createSession={() => createTestPreviewSessionPort(session)}
     >
@@ -767,7 +767,7 @@ describe('Workshop preview React session boundary', () => {
 
     const view = renderWithNotices(
       <StrictMode>
-        <WorkshopPreviewSessionBoundary presentRegistryFailure={testRegistryFailurePresenter} createSession={createSession}>
+        <WorkshopPreviewSessionBoundary reportingAvailable={false} presentRegistryFailure={testRegistryFailurePresenter} createSession={createSession}>
           <PreviewProbe location="directory" />
         </WorkshopPreviewSessionBoundary>
       </StrictMode>,
@@ -792,7 +792,7 @@ describe('Workshop preview React session boundary', () => {
 
     view.rerender(
       <StrictMode>
-        <WorkshopPreviewSessionBoundary presentRegistryFailure={testRegistryFailurePresenter} createSession={createSession}>
+        <WorkshopPreviewSessionBoundary reportingAvailable={false} presentRegistryFailure={testRegistryFailurePresenter} createSession={createSession}>
           <PreviewProbe location="package" />
         </WorkshopPreviewSessionBoundary>
       </StrictMode>,
@@ -812,7 +812,7 @@ describe('Workshop preview React session boundary', () => {
   it('starts the same package idle after a failed Boundary is replaced', async () => {
     const item = packageItem('dlc:daoyuan.session_failed');
     const failedView = renderWithNotices(
-      <WorkshopPreviewSessionBoundary presentRegistryFailure={testRegistryFailurePresenter}
+      <WorkshopPreviewSessionBoundary reportingAvailable={false} presentRegistryFailure={testRegistryFailurePresenter}
         createSession={() => createTestPreviewSessionPort({
           setPackageIntent: async () => {
             throw new WorkshopPreviewWorkerActionError({
@@ -832,7 +832,7 @@ describe('Workshop preview React session boundary', () => {
     failedView.unmount();
 
     renderWithNotices(
-      <WorkshopPreviewSessionBoundary presentRegistryFailure={testRegistryFailurePresenter}
+      <WorkshopPreviewSessionBoundary reportingAvailable={false} presentRegistryFailure={testRegistryFailurePresenter}
         createSession={() => createTestPreviewSessionPort()}
       >
         <PackageIntentCard item={item} />
@@ -853,7 +853,7 @@ describe('Workshop preview React session boundary', () => {
       },
     );
     const pendingView = renderWithNotices(
-      <WorkshopPreviewSessionBoundary presentRegistryFailure={testRegistryFailurePresenter}
+      <WorkshopPreviewSessionBoundary reportingAvailable={false} presentRegistryFailure={testRegistryFailurePresenter}
         createSession={() => createTestPreviewSessionPort({
           setPackageIntent: () => pendingIntent,
         })}
@@ -869,7 +869,7 @@ describe('Workshop preview React session boundary', () => {
     pendingView.unmount();
 
     renderWithNotices(
-      <WorkshopPreviewSessionBoundary presentRegistryFailure={testRegistryFailurePresenter}
+      <WorkshopPreviewSessionBoundary reportingAvailable={false} presentRegistryFailure={testRegistryFailurePresenter}
         createSession={() => createTestPreviewSessionPort()}
       >
         <PackageIntentCard item={item} />
@@ -894,7 +894,7 @@ describe('Workshop preview React session boundary', () => {
       },
     );
     renderWithNotices(
-      <WorkshopPreviewSessionBoundary presentRegistryFailure={testRegistryFailurePresenter}
+      <WorkshopPreviewSessionBoundary reportingAvailable={false} presentRegistryFailure={testRegistryFailurePresenter}
         createSession={() => createTestPreviewSessionPort({
           setPackageIntent: () => pendingIntent,
         })}
@@ -931,7 +931,7 @@ describe('Workshop preview React session boundary', () => {
       }))
       .mockResolvedValueOnce(READY_STATE);
     renderWithNotices(
-      <WorkshopPreviewSessionBoundary presentRegistryFailure={testRegistryFailurePresenter}
+      <WorkshopPreviewSessionBoundary reportingAvailable={false} presentRegistryFailure={testRegistryFailurePresenter}
         createSession={() => createTestPreviewSessionPort({ setPackageIntent })}
       >
         <PackageIntentCard item={item} />
@@ -962,7 +962,7 @@ describe('Workshop preview React session boundary', () => {
       }))
       .mockResolvedValueOnce(READY_STATE);
     renderWithNotices(
-      <WorkshopPreviewSessionBoundary presentRegistryFailure={testRegistryFailurePresenter}
+      <WorkshopPreviewSessionBoundary reportingAvailable={false} presentRegistryFailure={testRegistryFailurePresenter}
         createSession={() => createTestPreviewSessionPort({ setPackageIntent })}
       >
         <PackageIntentCard item={item} />
@@ -992,7 +992,7 @@ describe('Workshop preview React session boundary', () => {
       }))
       .mockResolvedValueOnce(READY_STATE);
     renderWithNotices(
-      <WorkshopPreviewSessionBoundary presentRegistryFailure={testRegistryFailurePresenter}
+      <WorkshopPreviewSessionBoundary reportingAvailable={false} presentRegistryFailure={testRegistryFailurePresenter}
         createSession={() => createTestPreviewSessionPort({ setPackageIntent })}
       >
         <PackageIntentCard item={item} />
@@ -1036,7 +1036,7 @@ describe('Workshop preview React session boundary', () => {
       });
 
       renderWithNotices(
-        <WorkshopPreviewSessionBoundary presentRegistryFailure={testRegistryFailurePresenter} createSession={createSession}>
+        <WorkshopPreviewSessionBoundary reportingAvailable={false} presentRegistryFailure={testRegistryFailurePresenter} createSession={createSession}>
           <PreviewProbe location="directory" />
         </WorkshopPreviewSessionBoundary>,
       );
@@ -1063,7 +1063,7 @@ describe('Workshop preview React session boundary', () => {
     });
 
     renderWithNotices(
-      <WorkshopPreviewSessionBoundary presentRegistryFailure={testRegistryFailurePresenter} createSession={createSession}>
+      <WorkshopPreviewSessionBoundary reportingAvailable={false} presentRegistryFailure={testRegistryFailurePresenter} createSession={createSession}>
         <PreviewProbe location="directory" />
       </WorkshopPreviewSessionBoundary>,
     );
@@ -1107,7 +1107,7 @@ describe('Workshop preview React session boundary', () => {
       getRegistrySnapshotSource: () => null,
     });
     renderWithNotices(
-      <WorkshopPreviewSessionBoundary presentRegistryFailure={testRegistryFailurePresenter} createSession={() => session}>
+      <WorkshopPreviewSessionBoundary reportingAvailable={false} presentRegistryFailure={testRegistryFailurePresenter} createSession={() => session}>
         <RegistryFailurePersistenceProbe />
       </WorkshopPreviewSessionBoundary>,
     );
@@ -1161,7 +1161,7 @@ describe('Workshop preview React session boundary', () => {
       getRegistrySnapshotSource: () => null,
     });
     renderWithNotices(
-      <WorkshopPreviewSessionBoundary presentRegistryFailure={testRegistryFailurePresenter} createSession={() => session}>
+      <WorkshopPreviewSessionBoundary reportingAvailable={false} presentRegistryFailure={testRegistryFailurePresenter} createSession={() => session}>
         <RegistryFailurePersistenceProbe />
       </WorkshopPreviewSessionBoundary>,
     );
@@ -1216,7 +1216,7 @@ describe('Workshop preview React session boundary', () => {
       },
     });
     renderWithNotices(
-      <WorkshopPreviewSessionBoundary presentRegistryFailure={testRegistryFailurePresenter} createSession={() => session}>
+      <WorkshopPreviewSessionBoundary reportingAvailable={false} presentRegistryFailure={testRegistryFailurePresenter} createSession={() => session}>
         <PreviewProbe location="retry" />
       </WorkshopPreviewSessionBoundary>,
     );
@@ -1292,7 +1292,7 @@ describe('Workshop preview React session boundary', () => {
         throw failure;
       };
       renderWithNotices(
-        <WorkshopPreviewSessionBoundary presentRegistryFailure={testRegistryFailurePresenter} createSession={createSession}>
+        <WorkshopPreviewSessionBoundary reportingAvailable={false} presentRegistryFailure={testRegistryFailurePresenter} createSession={createSession}>
           <PreviewProbe location="directory" />
         </WorkshopPreviewSessionBoundary>,
       );
@@ -1342,7 +1342,7 @@ describe('Workshop preview React session boundary', () => {
     }));
 
     renderWithNotices(
-      <WorkshopPreviewSessionBoundary presentRegistryFailure={testRegistryFailurePresenter} createSession={createSession}>
+      <WorkshopPreviewSessionBoundary reportingAvailable={false} presentRegistryFailure={testRegistryFailurePresenter} createSession={createSession}>
         <PreviewProbe location="directory" />
       </WorkshopPreviewSessionBoundary>,
     );
@@ -1375,7 +1375,7 @@ describe('Workshop preview React session boundary', () => {
       })
     ));
     renderWithNotices(
-      <WorkshopPreviewSessionBoundary presentRegistryFailure={testRegistryFailurePresenter} createSession={createSession}>
+      <WorkshopPreviewSessionBoundary reportingAvailable={false} presentRegistryFailure={testRegistryFailurePresenter} createSession={createSession}>
         <StableClientProbe />
       </WorkshopPreviewSessionBoundary>,
     );
@@ -1438,7 +1438,7 @@ describe('Workshop preview React session boundary', () => {
       })
     ));
     renderWithNotices(
-      <WorkshopPreviewSessionBoundary presentRegistryFailure={testRegistryFailurePresenter} createSession={createSession}>
+      <WorkshopPreviewSessionBoundary reportingAvailable={false} presentRegistryFailure={testRegistryFailurePresenter} createSession={createSession}>
         <StableClientProbe />
         <PackageSelectionProbe packageId="dlc:daoyuan.a" />
         <PackageSelectionProbe packageId="dlc:daoyuan.b" />
@@ -1477,7 +1477,7 @@ describe('Workshop preview React session boundary', () => {
       .mockRejectedValueOnce(new Error('chunk unavailable'))
       .mockResolvedValue(session);
     renderWithNotices(
-      <WorkshopPreviewSessionBoundary presentRegistryFailure={testRegistryFailurePresenter} createSession={createSession}>
+      <WorkshopPreviewSessionBoundary reportingAvailable={false} presentRegistryFailure={testRegistryFailurePresenter} createSession={createSession}>
         <PreviewIntentProbe />
       </WorkshopPreviewSessionBoundary>,
     );
@@ -1511,7 +1511,7 @@ describe('Workshop preview React session boundary', () => {
       },
     );
     const view = renderWithNotices(
-      <WorkshopPreviewSessionBoundary presentRegistryFailure={testRegistryFailurePresenter} createSession={createSession}>
+      <WorkshopPreviewSessionBoundary reportingAvailable={false} presentRegistryFailure={testRegistryFailurePresenter} createSession={createSession}>
         <PreviewIntentProbe />
       </WorkshopPreviewSessionBoundary>,
     );
@@ -1549,7 +1549,7 @@ describe('Workshop preview React session boundary', () => {
       start,
     });
     const view = renderWithNotices(
-      <WorkshopPreviewSessionBoundary presentRegistryFailure={testRegistryFailurePresenter} createSession={() => session}>
+      <WorkshopPreviewSessionBoundary reportingAvailable={false} presentRegistryFailure={testRegistryFailurePresenter} createSession={() => session}>
         <PreviewProbe location="directory" />
       </WorkshopPreviewSessionBoundary>,
     );
@@ -1596,7 +1596,7 @@ describe('Workshop preview React session boundary', () => {
     ));
 
     renderWithNotices(
-      <WorkshopPreviewSessionBoundary presentRegistryFailure={testRegistryFailurePresenter} createSession={createSession}>
+      <WorkshopPreviewSessionBoundary reportingAvailable={false} presentRegistryFailure={testRegistryFailurePresenter} createSession={createSession}>
         <RepairOutcomeProbe />
       </WorkshopPreviewSessionBoundary>,
     );
@@ -1615,7 +1615,7 @@ describe('Workshop preview React session boundary', () => {
   it('routes reset through one session action', async () => {
     const resetChanges = vi.fn(async () => READY_STATE);
     renderWithNotices(
-      <WorkshopPreviewSessionBoundary presentRegistryFailure={testRegistryFailurePresenter}
+      <WorkshopPreviewSessionBoundary reportingAvailable={false} presentRegistryFailure={testRegistryFailurePresenter}
         createSession={() => createTestPreviewSessionPort({ resetChanges })}
       >
         <ResetChangesProbe />
@@ -1770,7 +1770,7 @@ describe('Workshop preview React session boundary', () => {
       createTavernApplyPlan: async () => tavernApplyDraft(),
     });
     const view = renderWithNotices(
-      <WorkshopPreviewSessionBoundary presentRegistryFailure={testRegistryFailurePresenter} createSession={createSession}>
+      <WorkshopPreviewSessionBoundary reportingAvailable={false} presentRegistryFailure={testRegistryFailurePresenter} createSession={createSession}>
         <TavernOperationRouteProbe location="directory" />
       </WorkshopPreviewSessionBoundary>,
     );
@@ -1793,7 +1793,7 @@ describe('Workshop preview React session boundary', () => {
     });
 
     view.rerender(
-      <WorkshopPreviewSessionBoundary presentRegistryFailure={testRegistryFailurePresenter} createSession={createSession}>
+      <WorkshopPreviewSessionBoundary reportingAvailable={false} presentRegistryFailure={testRegistryFailurePresenter} createSession={createSession}>
         <TavernOperationRouteProbe key="package" location="package" />
       </WorkshopPreviewSessionBoundary>,
     );
@@ -1811,7 +1811,7 @@ describe('Workshop preview React session boundary', () => {
       );
     });
     view.rerender(
-      <WorkshopPreviewSessionBoundary presentRegistryFailure={testRegistryFailurePresenter} createSession={createSession}>
+      <WorkshopPreviewSessionBoundary reportingAvailable={false} presentRegistryFailure={testRegistryFailurePresenter} createSession={createSession}>
         <TavernOperationRouteProbe key="details" location="details" />
       </WorkshopPreviewSessionBoundary>,
     );
@@ -2434,7 +2434,7 @@ describe('Workshop preview React session boundary', () => {
       })
     ));
     renderWithNotices(
-      <WorkshopPreviewSessionBoundary presentRegistryFailure={testRegistryFailurePresenter} createSession={createSession}>
+      <WorkshopPreviewSessionBoundary reportingAvailable={false} presentRegistryFailure={testRegistryFailurePresenter} createSession={createSession}>
         <RepairOutcomeProbe />
       </WorkshopPreviewSessionBoundary>,
     );

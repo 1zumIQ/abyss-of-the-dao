@@ -148,9 +148,49 @@ const fixtures: LintFixture[] = [
     code: "import { useI18n } from '@daoyuan/i18n/react';\nvoid useI18n;\n",
   },
   {
-    name: 'unregistered cross-module import inside an app',
+    name: 'same-app feature and platform imports',
     file: 'apps/workshop/src/platform/review/read-runtime.ts',
     code: "import { getWorkshopMaterializedRegistryRuntime } from '@/platform/registry/materialized-runtime';\nvoid getWorkshopMaterializedRegistryRuntime;\n",
+  },
+  {
+    name: 'owning App browser fixture imports a local shared implementation',
+    file: 'apps/wiki/tooling/browser-fixtures/local/app.tsx',
+    code: "import { publicWikiRoute } from '@/shared/routing/public-route';\nvoid publicWikiRoute;\n",
+  },
+  {
+    name: 'owning App build tooling imports its deployment configuration',
+    file: 'apps/wiki/tooling/catalog/local.ts',
+    code: "import { parseAssetOriginConfig } from '@/platform/assets/config';\nvoid parseAssetOriginConfig;\n",
+  },
+  {
+    name: 'owning App root configuration imports its deployment implementation',
+    file: 'apps/wiki/next.config.mjs',
+    code: "import { isAgentFriendlyEnabled } from '#publishing/agent-friendly';\nvoid isAgentFriendlyEnabled;\n",
+  },
+  {
+    name: 'another App configuration imports Wiki implementation',
+    file: 'apps/workshop/next.config.mjs',
+    code: "import { isAgentFriendlyEnabled } from '../wiki/src/platform/publishing/config/agent-friendly.mjs';\nvoid isAgentFriendlyEnabled;\n",
+  },
+  {
+    name: 'App E2E spec imports private App implementation',
+    file: 'apps/wiki/e2e/local.spec.ts',
+    code: "import { publicWikiRoute } from '@/shared/routing/public-route';\nvoid publicWikiRoute;\n",
+  },
+  {
+    name: 'package imports App feature implementation',
+    file: 'packages/search/src/fixture.ts',
+    code: "import { internalRoutePathStorageCodec } from '../../../apps/wiki/src/features/modal/navigation/route-path';\nvoid internalRoutePathStorageCodec;\n",
+  },
+  {
+    name: 'package test imports App implementation',
+    file: 'packages/search/src/fixture.test.ts',
+    code: "import { publicWikiRoute } from '../../../apps/wiki/src/shared/routing/public-route';\nvoid publicWikiRoute;\n",
+  },
+  {
+    name: 'cross-App shared implementation import',
+    file: 'apps/workshop/src/platform/fixture.ts',
+    code: "import { publicWikiRoute } from '../../../wiki/src/shared/routing/public-route';\nvoid publicWikiRoute;\n",
   },
   {
     name: 'additional Workshop Registry public entry',
@@ -170,9 +210,13 @@ const rejectedFixtures = new Set([
   'require deep import',
   'require.resolve deep import',
   'dynamic import deep import',
-  'unregistered cross-module import inside an app',
   'design-system import from a package without an edge',
   'i18n import from a package without an edge',
+  'package imports App feature implementation',
+  'package test imports App implementation',
+  'cross-App shared implementation import',
+  'another App configuration imports Wiki implementation',
+  'App E2E spec imports private App implementation',
   ...vitestDeepImportFixtures.map(({ name }) => name),
 ]);
 

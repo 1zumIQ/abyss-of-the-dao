@@ -234,6 +234,7 @@ class WorkshopPreviewReactStore {
     createSession: WorkshopPreviewSessionFactory,
     artifactAuthorization: WorkshopPreviewArtifactAuthorizationPort | null,
     lifecycleTarget: WorkshopPreviewPageLifecycleTarget | null,
+    reportingAvailable: boolean,
   ) {
     this.#createSession = createSession;
     this.#lifecycleTarget = lifecycleTarget;
@@ -249,7 +250,7 @@ class WorkshopPreviewReactStore {
         this.#snapshot = Object.freeze({ ...this.#snapshot, tavern });
         this.#notify();
       },
-    }, artifactAuthorization);
+    }, artifactAuthorization, reportingAvailable);
     this.actions = Object.freeze({
       activateTavernBridge: () => this.#tavern.activateBridge(),
       start: () => this.#runAction('start', (session) => session.start()),
@@ -849,6 +850,7 @@ type WorkshopPreviewSessionBoundaryProps = Readonly<{
   children: ReactNode;
   createSession: WorkshopPreviewSessionFactory;
   artifactAuthorization?: WorkshopPreviewArtifactAuthorizationPort;
+  reportingAvailable: boolean;
   lifecycleTarget?: WorkshopPreviewPageLifecycleTarget | null;
 }>;
 
@@ -858,6 +860,7 @@ export function WorkshopPreviewSessionBoundary({
   presentRegistryFailure,
   createSession,
   artifactAuthorization,
+  reportingAvailable,
   lifecycleTarget,
 }: WorkshopPreviewSessionBoundaryProps) {
   const [store] = useState(() => new WorkshopPreviewReactStore(
@@ -870,6 +873,7 @@ export function WorkshopPreviewSessionBoundary({
             : window as unknown as WorkshopPreviewPageLifecycleTarget
         )
       : lifecycleTarget,
+    reportingAvailable,
   ));
   const snapshot = useSyncExternalStore(
     store.subscribe,

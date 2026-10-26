@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { DEFAULT_VERSION_KEY, normalizeVersionKey, type VersionKey } from '@daoyuan/content/versioning';
+import { normalizeVersionKey, type VersionKey } from '@daoyuan/content/versioning';
 import type { CharacterRecord } from '@daoyuan/content/character/domain';
 import {
   LEGACY_SHARE_VERSION_KEY,
@@ -24,11 +24,9 @@ type ShareLandingInvalidReason =
   | 'character-not-found'
   | 'invalid-payload';
 
-export type ReadyShareLanding = {
+type ReadyShareLanding = {
   kind: 'ready';
   source: 'short' | 'direct';
-  backgroundVersion: VersionKey;
-  modalClosePath: import('next').Route;
   title: string;
   description: string;
   ogImagePath: string;
@@ -40,8 +38,6 @@ export type ReadyShareLanding = {
 
 type ExpiredShareLanding = {
   kind: 'expired';
-  backgroundVersion: VersionKey;
-  modalClosePath: import('next').Route;
   toastMessage: typeof SHARE_LANDING_EXPIRED_TOAST;
   title: string;
   description: string;
@@ -67,9 +63,6 @@ export type ShareLandingSources = Readonly<{
     formatTitle(...parts: string[]): string;
   }>;
 }>;
-
-const BACKGROUND_VERSION = DEFAULT_VERSION_KEY;
-const MODAL_CLOSE_PATH = `/${BACKGROUND_VERSION}` as import('next').Route;
 
 function buildShortShareOgImagePath(shareId: string): string {
   const params = new URLSearchParams();
@@ -114,8 +107,6 @@ export function createShareLandingResolver({ store, catalog, site }: ShareLandin
     return {
       kind: 'ready',
       source,
-      backgroundVersion: BACKGROUND_VERSION,
-      modalClosePath: MODAL_CLOSE_PATH,
       title: titleForShare(character, shareLanding),
       description: await catalog.getCharacterTermSummary(version, character),
       ogImagePath: source === 'short' && shareId
@@ -132,8 +123,6 @@ export function createShareLandingResolver({ store, catalog, site }: ShareLandin
     params.set('expired', '1');
     return {
       kind: 'expired',
-      backgroundVersion: BACKGROUND_VERSION,
-      modalClosePath: MODAL_CLOSE_PATH,
       toastMessage: SHARE_LANDING_EXPIRED_TOAST,
       title: site.formatTitle("Share expired"),
       description: expiredDescription,
@@ -206,17 +195,4 @@ export function createShareLandingResolver({ store, catalog, site }: ShareLandin
   }
 
   return Object.freeze({ resolveShortShareLanding, resolveDirectShareLanding });
-}
-
-export function searchParamsRecordToURLSearchParams(searchParams: Record<string, string | string[] | undefined>): URLSearchParams {
-  const params = new URLSearchParams();
-  for (const [key, value] of Object.entries(searchParams)) {
-    if (typeof value === 'undefined') continue;
-    if (Array.isArray(value)) {
-      for (const item of value) params.append(key, item);
-      continue;
-    }
-    params.append(key, value);
-  }
-  return params;
 }

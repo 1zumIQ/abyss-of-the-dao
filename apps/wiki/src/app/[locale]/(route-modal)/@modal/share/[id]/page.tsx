@@ -1,4 +1,4 @@
-import { resolveCachedShortShareLanding } from '@/platform/sharing';
+import { resolveCachedShortShareLanding } from '@/platform/sharing/landing';
 import { ShareLandingModal } from '../share-modal';
 
 type ShareIdModalPageParams = {

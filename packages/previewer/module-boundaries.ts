@@ -96,7 +96,7 @@ export default {
       'workshop-client.shell',
     ],
     'previewer.workshop.client': [
-      'content.embed.protocol',
+      'modal.embed.protocol',
       'domain.crypto',
       'domain.dymod',
       'domain.registry',

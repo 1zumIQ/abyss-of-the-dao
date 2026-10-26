@@ -6,7 +6,7 @@ import {
   decodeExternalAuthHostCapability,
   encodeExternalAuthOpenRequest,
 } from '@daoyuan/auth/contracts';
-import { getHostThemeObserver } from '@daoyuan/content/embed/protocol/host-theme';
+import { getHostThemeObserver } from '@daoyuan/modal/embed/protocol/host-theme';
 import {
   WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
   WORKSHOP_TAVERN_HOST_MESSAGE_SCHEMA_VERSION,

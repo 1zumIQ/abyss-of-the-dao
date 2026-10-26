@@ -19,18 +19,23 @@ import { catalogSearchRevisions } from '@daoyuan/data/search-metadata';
 import type { SearchHit } from '@daoyuan/search/ranking';
 
 import type { CharacterRecord } from '@daoyuan/content/character/domain';
-import type { CatalogReader } from '@daoyuan/catalog-data/server/catalog';
+import type { CharacterData } from '@daoyuan/content/character/domain';
+import type { LoreIndexData } from '@daoyuan/content/lore/domain';
+import type { VersionKey } from '@daoyuan/content/versioning';
 import {
-  getServerWikiCatalogSearchProvider,
+  getServerCatalogSearchProvider,
   type CatalogSearchAssets,
-} from '@daoyuan/catalog-data/server/search';
+} from '@daoyuan/data/search';
 import {
   rankCatalogSearchItems,
-} from '@daoyuan/catalog-data/search/ranking';
+} from '@daoyuan/search/ranking';
 
 /** The catalog and the published search resources that knowledge search reads. */
 export type AgentKnowledgeSearchSources = Readonly<{
-  catalog: Pick<CatalogReader, 'getVersionDataset' | 'getLoreIndexData'>;
+  catalog: Readonly<{
+    getVersionDataset(version: VersionKey): Promise<CharacterData>;
+    getLoreIndexData(version: VersionKey): Promise<LoreIndexData>;
+  }>;
   searchAssets: CatalogSearchAssets;
 }>;
 
@@ -120,7 +125,7 @@ async function searchCharacters(
   const candidates = dataset.characters.map((character) => (
     projectCharacterCandidate(input.version, character)
   ));
-  const provider = getServerWikiCatalogSearchProvider(sources.searchAssets, {
+  const provider = getServerCatalogSearchProvider(sources.searchAssets, {
     sourceVersion: input.version,
     generatedAt: dataset.generatedAt,
     scope: 'characters',
@@ -152,7 +157,7 @@ async function searchLore(
       keys: [...entry.keys],
     },
   }));
-  const provider = getServerWikiCatalogSearchProvider(sources.searchAssets, {
+  const provider = getServerCatalogSearchProvider(sources.searchAssets, {
     sourceVersion: input.version,
     generatedAt: index.generatedAt,
     scope: 'lore',

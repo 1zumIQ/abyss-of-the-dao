@@ -4,7 +4,6 @@ import type { RouteFailureReporting } from '@daoyuan/ui/route-error';
 import { useMemo } from 'react';
 
 import {
-  isWorkshopBrowserReportingAvailable,
   reportCaughtWorkshopBrowserFailure,
   type WorkshopFailureSubsystem,
 } from '@daoyuan/workshop-observability/failure';
@@ -17,6 +16,7 @@ import { formatWorkshopFailureDetails } from '@daoyuan/workshop-observability/su
 export function useWorkshopRouteFailureReporting(
   subsystem: WorkshopFailureSubsystem,
   operation: string,
+  reportingAvailable: boolean,
 ): RouteFailureReporting {
   return useMemo(() => {
     const context = { subsystem, operation };
@@ -28,10 +28,10 @@ export function useWorkshopRouteFailureReporting(
         .then(({ reportWorkshopClientFailure }) => reportWorkshopClientFailure(error, context))
         .catch(() => reportCaughtWorkshopBrowserFailure(error, context))
         .then((failureId) => formatWorkshopFailureDetails({ failureId, operation })),
-      ...(isWorkshopBrowserReportingAvailable() ? {
+      ...(reportingAvailable ? {
         upload: (error: Error) => loadReporter()
           .then(({ sendWorkshopClientFailure }) => sendWorkshopClientFailure(error, context)),
       } : {}),
     };
-  }, [operation, subsystem]);
+  }, [operation, reportingAvailable, subsystem]);
 }

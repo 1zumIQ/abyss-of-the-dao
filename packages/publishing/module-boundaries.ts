@@ -24,8 +24,8 @@ export default {
     'publishing.paths': ['content.lore.domain', 'content.lore.routes', 'content.versioning'],
     'publishing.agent-knowledge-client': ['webmcp.registration', 'content.agent-knowledge'],
     'publishing.agent-knowledge-server': [
-      'catalog-data.search',
-      'catalog-data.server',
+      'data.search',
+      'content.lore.domain',
       'content.agent-knowledge',
       'content.character.domain',
       'content.character.routes',

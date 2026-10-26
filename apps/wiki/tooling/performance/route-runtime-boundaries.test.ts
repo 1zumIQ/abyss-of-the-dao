@@ -19,12 +19,10 @@ import {
 const temporaryRoots: string[] = [];
 const markdownClientModule = '[project]/apps/wiki/src/Markdown.tsx';
 const sharedClientModule = '[project]/apps/wiki/src/Shared.tsx';
-const preferencesUiBarrel =
-  '[project]/packages/catalog-preferences/src/ui/index.ts';
 const runtimeChrome =
-  '[project]/packages/catalog-preferences/src/ui/RuntimeChrome.tsx';
+  '[project]/apps/wiki/src/features/preferences/RuntimeChrome.tsx';
 const domainMigrationImport =
-  '[project]/packages/catalog-preferences/src/ui/DomainMigrationImport.tsx';
+  '[project]/apps/wiki/src/features/preferences/DomainMigrationImport.tsx';
 
 afterEach(() => {
   for (const root of temporaryRoots.splice(0)) {
@@ -148,7 +146,6 @@ describe('Wiki production route runtime boundaries', () => {
       loreIndexChunks: ['static/chunks/shared.js'],
       entryChunks: ['static/chunks/shared.js', 'static/chunks/markdown.js'],
       rootClientModules: [
-        preferencesUiBarrel,
         runtimeChrome,
         domainMigrationImport,
       ],
@@ -281,7 +278,7 @@ function writeBuild({
   writeSource(appRoot, 'src/Markdown.tsx', "export { Markdown } from '@fixture/ui/markdown';");
   writeSource(repositoryRoot, 'packages/ui/package.json', JSON.stringify({ name: '@fixture/ui', exports: { './markdown': './src/markdown.tsx' } }));
   writeSource(repositoryRoot, 'packages/ui/src/markdown.tsx', "export { default as Markdown } from 'react-markdown';");
-  for (const clientModule of [preferencesUiBarrel, runtimeChrome, domainMigrationImport]) {
+  for (const clientModule of [runtimeChrome, domainMigrationImport]) {
     writeSource(repositoryRoot, clientModule.replace('[project]/', ''), 'export const Component = () => null;');
   }
   writeChunk(appRoot, 'static/chunks/shared.js', rootChunkSource);

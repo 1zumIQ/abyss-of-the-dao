@@ -212,6 +212,73 @@ describe('module boundary verification', () => {
     });
   });
 
+  it('allows cohesive App features to use local shared and platform implementations', () => {
+    usingProject({
+      'apps/wiki/src/features/gallery/view.ts': [
+        "import { label } from '../../shared/labels';",
+        "import { origin } from '../../platform/assets';",
+        'export const result = label + origin;',
+      ].join('\n'),
+      'apps/wiki/src/shared/labels.ts': "export const label = 'Gallery';\n",
+      'apps/wiki/src/platform/assets.ts': "export const origin = '/assets';\n",
+    }, (projectRoot) => {
+      const report = evaluateModuleBoundaries(buildGraph(projectRoot, ['apps/wiki/src']), emptyConfig);
+      expect(report.issues).toEqual([]);
+    });
+  });
+
+  it.each([
+    { kind: 'server-only marker', source: "import 'server-only';\nexport const result = 'secret';\n" },
+    { kind: 'private environment', source: 'export const result = process.env.PRIVATE_TOKEN;\n' },
+    { kind: 'Node builtin', source: "import { readFileSync } from 'node:fs';\nexport const result = readFileSync('secret');\n" },
+  ])('rejects $kind reached through unregistered App-local features and shared code', ({ source }) => {
+    usingProject({
+      'apps/wiki/src/features/gallery/view.ts':
+        "'use client';\nimport { result } from '../../shared/query';\nvoid result;\n",
+      'apps/wiki/src/shared/query.ts': "export { result } from '../features/gallery/query';\n",
+      'apps/wiki/src/features/gallery/query.ts': source,
+    }, (projectRoot) => {
+      const report = evaluateModuleBoundaries(buildGraph(projectRoot, ['apps/wiki/src']), emptyConfig);
+      expect(report.issues).toEqual([
+        expect.objectContaining({
+          rule: 'client-runtime-poisoning',
+          from: 'apps/wiki/src/features/gallery/view.ts',
+          to: 'apps/wiki/src/features/gallery/query.ts',
+        }),
+      ]);
+    });
+  });
+
+  it.each(['features/gallery', 'shared/catalog', 'platform/catalog'])(
+    'rejects package and cross-App type imports of App-owned %s',
+    (directory) => {
+      usingProject({
+        [`apps/wiki/src/${directory}/model.ts`]: 'export type Model = string;\n',
+        'packages/fixture/src/consumer.ts':
+          `import type { Model } from '../../../apps/wiki/src/${directory}/model';\nexport type Value = Model;\n`,
+        'apps/workshop/src/consumer.ts':
+          `import type { Model } from '../../wiki/src/${directory}/model';\nexport type Value = Model;\n`,
+      }, (projectRoot) => {
+        const report = evaluateModuleBoundaries(buildGraph(projectRoot, [
+          'apps/wiki/src', 'apps/workshop/src', 'packages/fixture/src',
+        ]), emptyConfig);
+        expect(report.issues).toEqual(expect.arrayContaining([
+          expect.objectContaining({
+            rule: 'owned-source-imports-unowned',
+            from: 'packages/fixture/src/consumer.ts',
+            to: `apps/wiki/src/${directory}/model.ts`,
+          }),
+          expect.objectContaining({
+            rule: 'owned-source-imports-unowned',
+            from: 'apps/workshop/src/consumer.ts',
+            to: `apps/wiki/src/${directory}/model.ts`,
+          }),
+        ]));
+        expect(report.issues).toHaveLength(2);
+      });
+    },
+  );
+
   it('rejects files under retired source roots', () => {
     usingProject({
       'src/components/RetiredCard.tsx': 'export function RetiredCard() { return null; }\n',

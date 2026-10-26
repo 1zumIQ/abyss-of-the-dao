@@ -2,6 +2,7 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { setClientLocale } from '@daoyuan/i18n/browser';
 import { LocaleProvider, useLocale } from '@daoyuan/i18n/react';
+import { ModalFrame } from '@daoyuan/modal/frame';
 
 import { MarkdownSection } from './MarkdownSection';
 
@@ -11,6 +12,49 @@ function SelectChinese() {
 }
 
 describe('MarkdownSection rendering', () => {
+  it('closes a term popover before its parent modal and restores the term link focus', () => {
+    const onClose = vi.fn();
+    const view = render(
+      <ModalFrame ariaLabel="Character details" onRequestClose={onClose}>
+        <MarkdownSection
+          value="东极青木域"
+          characterNames={[]}
+          excludeNames={[]}
+          characterLinks={[{
+            terms: ['苏琉璃', '东极青木域'],
+            href: '/v52/characters/%E8%8B%8F%E7%90%89%E7%92%83',
+            target: { kind: 'character', version: 'v52', name: '苏琉璃' },
+          }]}
+          loreLinks={[{
+            terms: ['东极青木域'],
+            href: '/v52/lore/location/89',
+            target: {
+              kind: 'lore', version: 'v52',
+              entry: { id: 89, category: '地点', title: '东极青木域' },
+            },
+          }]}
+        />
+      </ModalFrame>,
+    );
+    try {
+      const term = screen.getByRole('link', { name: '东极青木域' });
+      fireEvent.click(term);
+      const popover = document.querySelector<HTMLElement>('dao-term-popover')!;
+      expect(within(popover.shadowRoot as unknown as HTMLElement)
+        .getByRole('dialog')).toBeInTheDocument();
+
+      fireEvent.keyDown(document, { key: 'Escape' });
+      expect(popover).not.toBeInTheDocument();
+      expect(term).toHaveFocus();
+      expect(onClose).not.toHaveBeenCalled();
+
+      fireEvent.keyDown(document, { key: 'Escape' });
+      expect(onClose).toHaveBeenCalledTimes(1);
+    } finally {
+      view.unmount();
+    }
+  });
+
   it('keeps headings below the page title and renders authored tables', () => {
     render(
       <MarkdownSection

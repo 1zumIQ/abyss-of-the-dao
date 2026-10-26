@@ -2,10 +2,10 @@ import { render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { characterPrimaryPortraitFor } from '@daoyuan/content/character/domain';
 
-import { RankingsPodium } from '@daoyuan/catalog-rankings/ui';
+import { RankingsPodium } from '@/features/rankings/RankingsPodium';
 import { catalogImagePathFromCloudflareSource } from '@/platform/image';
 import { WikiImageAdapterProvider } from '@/platform/image/client';
-import { resolveWeeklyRankingsBoard } from '@daoyuan/catalog-rankings/server';
+import { resolveWeeklyRankingsBoard } from '@/features/rankings/rankings-board';
 import { tryResolveWikiBoardPresentation as tryResolveBoardPresentation } from '@/platform/applause';
 import { wikiCatalog } from '@/platform/catalog';
 

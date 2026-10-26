@@ -323,8 +323,7 @@ function findStrictArchitectureIssues(
       if (verdict.allowed) continue;
       const isUnownedExternalConsumer = !sourceArea && !sourceIsApp;
       if (
-        (verdict.rule === 'unowned-source' || verdict.rule === 'app-import')
-        && isUnownedExternalConsumer
+        verdict.rule === 'unowned-source' && isUnownedExternalConsumer
       ) continue;
       issues.push({
         rule: cliRuleByVerdict[verdict.rule],
@@ -702,14 +701,14 @@ function isAppPath(file: string): boolean {
 function appSourceRoot(file: string): string | null {
   const normalized = normalizeProjectPath(file);
   if (normalized === 'src/app' || normalized.startsWith('src/app/')) return 'src/app';
-  const match = normalized.match(/^(apps\/[^/]+\/src\/app)(?:\/|$)/u);
+  const match = normalized.match(/^(apps\/[^/]+\/src)(?:\/|$)/u);
   return match?.[1] ?? null;
 }
 
 function isNextRouteConventionFile(graph: ImportGraph, file: string): boolean {
   const relative = projectRelativePath(graph, file);
   const baseName = path.posix.basename(relative).replace(/\.[^.]+$/u, '');
-  return isAppPath(relative) && routeConventionNames.has(baseName);
+  return /^(?:apps\/[^/]+\/)?src\/app\//u.test(relative) && routeConventionNames.has(baseName);
 }
 
 function isServerSensitiveSpecifier(specifier: string): boolean {

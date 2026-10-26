@@ -1,6 +1,6 @@
 import { notFound } from 'next/navigation';
-import { ModalLoreRouteView } from '@daoyuan/catalog-modal/views/lore/ModalLoreRouteView';
-import { resolveModalLorePage } from '@daoyuan/catalog-modal/server';
+import { ModalLoreRouteView } from '@/features/modal/lore/ModalLoreRouteView';
+import { resolveModalLorePage } from '@/features/modal/queries/route-resolution';
 import { wikiCatalog } from '@/platform/catalog';
 
 type ModalLorePageParams = {

@@ -8,7 +8,7 @@ const enumerateWeeklyBoardParamsMock = vi.hoisted(() =>
 );
 const redirectMock = vi.hoisted(() => vi.fn());
 
-vi.mock('@daoyuan/catalog-rankings/server', () => ({
+vi.mock('@/features/rankings/rankings-board', () => ({
   enumerateWeeklyBoardParams: enumerateWeeklyBoardParamsMock,
 }));
 

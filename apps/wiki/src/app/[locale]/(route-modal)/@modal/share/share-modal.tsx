@@ -1,10 +1,7 @@
-import {
-  CharacterModalShell,
-  MissingCharacterModalShell,
-} from '@daoyuan/catalog-modal/views/character/CharacterModalShell';
-import { getModalCharacterRouteData } from '@daoyuan/catalog-modal/server';
-import type { ReadyShareLanding } from '@/platform/sharing';
-import { ShareLandingInteractionInitializer } from '@daoyuan/catalog-modal/share-landing';
+import { CharacterModalShell, MissingCharacterModalShell } from '@/features/modal/character/CharacterModalShell';
+import { getModalCharacterRouteData } from '@/features/modal/queries/character-projection';
+import type { ReadyShareLanding } from '@/platform/sharing/landing';
+import { ShareLandingInteractionInitializer } from '@/features/modal/share-landing/ShareLandingInteractionInitializer';
 import { wikiCatalog } from '@/platform/catalog';
 
 export async function ShareLandingModal({ result }: { result: ReadyShareLanding }) {
