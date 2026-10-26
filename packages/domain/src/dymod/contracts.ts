@@ -492,22 +492,6 @@ export type WorkshopDymodPublicKeyRegistryEnvelopeV1 = z.infer<
   typeof workshopDymodPublicKeyRegistryEnvelopeSchemaV1
 >;
 
-export function workshopDymodEntryByteLimit(path: string): number | null {
-  if (path === 'manifest.json') return WORKSHOP_DYMOD_LIMITS.manifestBytes;
-  if (path === 'README.md') return WORKSHOP_DYMOD_LIMITS.readmeBytes;
-  if (/^assets\/[a-z][a-z0-9_-]*\.css$/u.test(path)) {
-    return WORKSHOP_DYMOD_LIMITS.cssBytes;
-  }
-  if (
-    entryPathByType.worldbook.safeParse(path).success
-    || entryPathByType.character.safeParse(path).success
-    || entryPathByType.regex.safeParse(path).success
-  ) {
-    return WORKSHOP_DYMOD_LIMITS.entryDocumentBytes;
-  }
-  return null;
-}
-
 export function workshopDymodEntrySchema(
   type: 'worldbook' | 'character' | 'regex',
 ): z.ZodType<unknown> {

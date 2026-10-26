@@ -3,9 +3,7 @@
 import { afterNextPaint } from './after-next-paint';
 
 export type DeferredModalCleanup = {
-  cancelled: boolean;
   restorePageScroll: () => void;
-  restoreFocus?: () => void;
 };
 
 type ModalPageScrollLockState = {
@@ -122,7 +120,6 @@ export function lockModalPageScrollWithReplayGuard(
 ): () => void {
   const pendingCleanup = cleanupRef.current;
   if (pendingCleanup) {
-    pendingCleanup.cancelled = true;
     cleanupRef.current = null;
     return pendingCleanup.restorePageScroll;
   }
@@ -135,15 +132,12 @@ export function deferModalCleanup(
   restoreFocus?: () => void,
 ): void {
   const pendingCleanup: DeferredModalCleanup = {
-    cancelled: false,
     restorePageScroll,
-    restoreFocus,
   };
-  if (cleanupRef.current) cleanupRef.current.cancelled = true;
   cleanupRef.current = pendingCleanup;
 
   queueMicrotask(() => {
-    if (pendingCleanup.cancelled || cleanupRef.current !== pendingCleanup) return;
+    if (cleanupRef.current !== pendingCleanup) return;
     cleanupRef.current = null;
     restorePageScroll();
     restoreFocus?.();

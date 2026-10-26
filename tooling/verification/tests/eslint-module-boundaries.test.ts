@@ -9,6 +9,7 @@ type LintFixture = {
   name: string;
   file: string;
   code: string;
+  rejected?: true;
 };
 
 const vitestModuleLoaderMethods = [
@@ -22,6 +23,7 @@ const vitestModuleLoaderMethods = [
 
 const vitestDeepImportFixtures = vitestModuleLoaderMethods.map((method) => ({
   name: `Vitest ${method} loader deep import`,
+  rejected: true as const,
   file: `tooling/verification/tests/fixtures/deep-${method}.test.ts`,
   code: `import { vi } from 'vitest';\nvi.${method}('@daoyuan/content/character/registry/character-registry.json');\n`,
 }));
@@ -34,21 +36,25 @@ const fixtures: LintFixture[] = [
   },
   {
     name: 'external test Proxy import',
+    rejected: true,
     file: 'tooling/verification/tests/fixtures/proxy-consumer.test.ts',
     code: "import { proxy } from '@/proxy';\nvoid proxy;\n",
   },
   {
     name: 'production Proxy import',
+    rejected: true,
     file: 'apps/wiki/src/platform/applause/handlers.ts',
     code: "import { proxy } from '@/proxy';\nvoid proxy;\n",
   },
   {
     name: 'external test deep import',
+    rejected: true,
     file: 'tooling/verification/tests/fixtures/external-consumer.test.ts',
     code: "import registry from '@daoyuan/content/character/registry/character-registry.json';\nvoid registry;\n",
   },
   {
     name: 'external test private import',
+    rejected: true,
     file: 'packages/applause/src/client/fixture.test.ts',
     code: "import { APPLAUSE_QUOTA_SCRIPT } from '../server/redis/scripts/quota';\nvoid APPLAUSE_QUOTA_SCRIPT;\n",
   },
@@ -59,11 +65,13 @@ const fixtures: LintFixture[] = [
   },
   {
     name: 'external test app import',
+    rejected: true,
     file: 'tooling/verification/tests/fixtures/external-app.test.ts',
     code: "import { AuthClientComposition } from '@/app/composition/AuthClientComposition';\nvoid AuthClientComposition;\n",
   },
   {
     name: 'production deep import',
+    rejected: true,
     file: 'apps/wiki/src/platform/applause/handlers.ts',
     code: "import registry from '@daoyuan/content/character/registry/character-registry.json';\nvoid registry;\n",
   },
@@ -74,6 +82,7 @@ const fixtures: LintFixture[] = [
     ['dynamic import', "import('@daoyuan/content/character/registry/character-registry.json');"],
   ].map(([name, code]) => ({
     name: `${name} deep import`,
+    rejected: true as const,
     file: 'tooling/verification/tests/fixtures/deep-loader.test.ts',
     code: `${code}\n`,
   })),
@@ -99,6 +108,7 @@ const fixtures: LintFixture[] = [
   },
   {
     name: 'external unowned package import',
+    rejected: true,
     file: 'tooling/verification/tests/fixtures/unowned-package.test.ts',
     code: "import type { ImageAssetManifest } from '@daoyuan/data/src/images/image-manifest';\nvoid (null as unknown as ImageAssetManifest);\n",
   },
@@ -139,11 +149,13 @@ const fixtures: LintFixture[] = [
   },
   {
     name: 'design-system import from a package without an edge',
+    rejected: true,
     file: 'packages/monitoring/src/browser-sentry.ts',
     code: "import { Button } from '@daoyuan/ui/button';\nvoid Button;\n",
   },
   {
     name: 'i18n import from a package without an edge',
+    rejected: true,
     file: 'packages/ui/src/components/state-panel.tsx',
     code: "import { useI18n } from '@daoyuan/i18n/react';\nvoid useI18n;\n",
   },
@@ -169,26 +181,31 @@ const fixtures: LintFixture[] = [
   },
   {
     name: 'another App configuration imports Wiki implementation',
+    rejected: true,
     file: 'apps/workshop/next.config.mjs',
     code: "import { isAgentFriendlyEnabled } from '../wiki/src/platform/publishing/config/agent-friendly.mjs';\nvoid isAgentFriendlyEnabled;\n",
   },
   {
     name: 'App E2E spec imports private App implementation',
+    rejected: true,
     file: 'apps/wiki/e2e/local.spec.ts',
     code: "import { publicWikiRoute } from '@/shared/routing/public-route';\nvoid publicWikiRoute;\n",
   },
   {
     name: 'package imports App feature implementation',
+    rejected: true,
     file: 'packages/search/src/fixture.ts',
     code: "import { internalRoutePathStorageCodec } from '../../../apps/wiki/src/features/modal/navigation/route-path';\nvoid internalRoutePathStorageCodec;\n",
   },
   {
     name: 'package test imports App implementation',
+    rejected: true,
     file: 'packages/search/src/fixture.test.ts',
     code: "import { publicWikiRoute } from '../../../apps/wiki/src/shared/routing/public-route';\nvoid publicWikiRoute;\n",
   },
   {
     name: 'cross-App shared implementation import',
+    rejected: true,
     file: 'apps/workshop/src/platform/fixture.ts',
     code: "import { publicWikiRoute } from '../../../wiki/src/shared/routing/public-route';\nvoid publicWikiRoute;\n",
   },
@@ -198,27 +215,6 @@ const fixtures: LintFixture[] = [
     code: "import { createWorkshopRegistryAvailabilityGovernanceProducer } from '@daoyuan/registry/server/governance';\nvoid createWorkshopRegistryAvailabilityGovernanceProducer;\n",
   },
 ];
-
-const rejectedFixtures = new Set([
-  'external test Proxy import',
-  'production Proxy import',
-  'external test deep import',
-  'external test private import',
-  'external test app import',
-  'production deep import',
-  'external unowned package import',
-  'require deep import',
-  'require.resolve deep import',
-  'dynamic import deep import',
-  'design-system import from a package without an edge',
-  'i18n import from a package without an edge',
-  'package imports App feature implementation',
-  'package test imports App implementation',
-  'cross-App shared implementation import',
-  'another App configuration imports Wiki implementation',
-  'App E2E spec imports private App implementation',
-  ...vitestDeepImportFixtures.map(({ name }) => name),
-]);
 
 RuleTester.describe = describe;
 RuleTester.it = it;
@@ -231,13 +227,14 @@ const plugin = createModuleBoundaryPlugin({
   resolver: createProjectModuleResolver(projectRoot, 'tsconfig.json'),
 });
 const ruleTester = new RuleTester({ cwd: projectRoot });
-const cases = fixtures.map(({ name, file, code }) => ({ name, filename: file, code }));
 
 // Both engines implement the same rule API, but publish separate context types.
 ruleTester.run('path-imports', plugin.rules!['path-imports'] as unknown as Parameters<RuleTester['run']>[1], {
-  valid: cases.filter(({ name }) => !rejectedFixtures.has(name)),
-  invalid: cases.filter(({ name }) => rejectedFixtures.has(name)).map((fixture) => ({
-    ...fixture,
+  valid: fixtures.filter(({ rejected }) => !rejected).map(({ name, file, code }) => ({
+    name, filename: file, code,
+  })),
+  invalid: fixtures.filter(({ rejected }) => rejected).map(({ name, file, code }) => ({
+    name, filename: file, code,
     errors: [{ messageId: 'boundary' }],
   })),
 });

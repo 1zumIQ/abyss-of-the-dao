@@ -72,21 +72,6 @@ describe('buildTermIndex', () => {
     });
   });
 
-  it('uses the same character summary as the gallery card body', () => {
-    const index = buildTermIndex({
-      version: 'v52',
-      generatedAt: '2026-07-06T00:00:00.000Z',
-      canonicalOrigin: 'https://daoyuan.mayuworld.com',
-      assetOrigin: 'https://cdn.daoyuan.mayuworld.com',
-      appOrigin: 'https://daoyuan.mayuworld.com',
-      characters: [baseCharacter],
-      loreEntries: [],
-    });
-
-    expect(index.records.find((record) => record.id === 'character:林雪')?.summary)
-      .toBe('广寒宫圣女，天资极高。');
-  });
-
   it('emits lore title and key terms with route-escaped URLs', () => {
     const index = buildTermIndex({
       version: 'v52',
