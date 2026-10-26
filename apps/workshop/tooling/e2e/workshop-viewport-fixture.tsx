@@ -16,7 +16,7 @@ import {
 
 // Only the remote application boundary is replaced. Connection, dismissal,
 // mobile chrome and its geometry use the same implementations as Workshop.
-const bridge = createWorkshopTavernBridgeClient({ targetWindow: window });
+const bridge = createWorkshopTavernBridgeClient({ reportingAvailable: false, targetWindow: window });
 bridge.connect();
 
 function Link(props: MobileShellLinkComponentProps) {

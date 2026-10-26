@@ -1,9 +1,0 @@
-{
-  "extends": "./tsconfig.json",
-  "compilerOptions": {
-    "types": ["node", "@testing-library/jest-dom/vitest"],
-    "tsBuildInfoFile": "../../node_modules/.tmp/catalog-preferences-tsconfig.test.tsbuildinfo"
-  },
-  "include": ["vitest.config.ts", "src/**/*.d.ts", "src/**/*.test.ts", "src/**/*.test.tsx", "testing/**/*.ts", "testing/**/*.tsx"],
-  "exclude": []
-}

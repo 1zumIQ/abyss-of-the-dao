@@ -7,8 +7,11 @@
   lifecycle and behavior tests in their packages. The name `entrypoint` or
   `bootstrap` does not make lifecycle code delivery configuration. Follow the
   [capability boundaries](../../docs/architecture/capability-package-boundaries.md);
-  do not preserve a permanent half-App/half-package capability. Any necessary
-  App-local exception must document the whole capability and its concrete reason.
+  keep these established capability boundaries cohesive. Dedicated App features
+  may own their complete implementation and tests; other package boundaries need
+  shared use or concrete dependency, runtime, verification or maintenance benefits.
+  Do not mechanically package directories, duplicate shared behavior, or let a
+  package depend on App source.
 - Own only `/scripts/**`, `/scripts/api/**`, and `/scripts-static/**`.
 - Fail closed unless `DAOYUAN_SCRIPTS_ZONE_ENABLED=true`.
 - When enabled, expose only anonymous read-only test assets with `no-store` and `noindex`; do not add secrets, write APIs, or operational entry points.

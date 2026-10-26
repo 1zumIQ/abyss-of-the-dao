@@ -1,9 +1,9 @@
 import { notFound, redirect } from 'next/navigation';
-import { EmbedModalBridge } from '@daoyuan/content/embed/ui/modal-bridge';
-import { LoreModalShell } from '@daoyuan/catalog-modal/views/lore/LoreModalShell';
+import { EmbedModalBridge } from '@daoyuan/modal/embed/ui/modal-bridge';
+import { LoreModalShell } from '@/features/modal/lore/LoreModalShell';
 import { normalizeVersionKey } from '@daoyuan/content/versioning';
 import { isCanonicalLoreCategory, isCanonicalLoreEntrySlug, loreEntryPath } from '@daoyuan/content/lore/routes';
-import { getModalLoreRouteData } from '@daoyuan/catalog-modal/server';
+import { getModalLoreRouteData } from '@/features/modal/queries/lore-projection';
 import { wikiCatalog } from '@/platform/catalog';
 
 type LoreEmbedPageParams = {

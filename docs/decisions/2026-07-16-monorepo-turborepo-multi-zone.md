@@ -14,7 +14,7 @@
 >
 > Workshop platform amendment, 2026-10-20: [Retiring the Workshop Vercel target](./2026-10-20-retire-workshop-vercel-target.md) removes `dev:workshop:vercel` from the preserved command list; Workshop builds and develops only on Cloudflare.
 >
-> Capability-package amendment, 2026-10-24, clarified 2026-10-25: [Capability packages and Domain consolidation](./2026-10-24-capability-packages-and-domain-consolidation.md) replaces both the two-consumer admission rule and the final App-local implementation split. A capability package owns its complete UI, state, operations, repositories and tests; Apps retain pages/routes, configured entrypoints, environment/provider binding and delivery composition. A whole capability may remain App-local only with an explicit rationale. The [capability-package specification](../architecture/capability-package-boundaries.md) defines the target; it does not claim the remaining extractions are implemented. Delivery, runtime isolation and release boundaries remain in force.
+> Capability-ownership amendment, 2026-10-24, revised 2026-10-25: [Capability packages and Domain consolidation](./2026-10-24-capability-packages-and-domain-consolidation.md) replaces the two-consumer admission rule. Dedicated App pages/features may own their complete components, state, queries, styles and tests. Packages own shared capabilities or boundaries with concrete dependency, runtime, verification or maintenance benefits, without mechanical page/directory extraction. The [capability-package specification](../architecture/capability-package-boundaries.md) defines ownership; the project inventory records implementation. Delivery, runtime isolation, package-to-App restrictions and release boundaries remain in force.
 >
 > Platform amendment, 2026-08-14: The original Vercel branch rules, universal WDK integration, and shared session-secret setup are historical. Cloudflare Workers/vinext became the active line (`dev-cf` Preview, `main-cf` Production); at that date Preview Builds were connected, Production Builds/triggers were not yet configured, and Vercel Production no longer served official domains. Resolve current state from the stable specification and [Wiki migration](./2026-07-29-wiki-vinext-cloudflare.md), [Workshop migration](./2026-07-30-workshop-vinext-cloudflare.md), [Workers Builds](./2026-08-01-cloudflare-workers-builds-github.md), and [Check IP migration](./2026-08-04-check-ip-vinext-cloudflare.md).
 
@@ -58,13 +58,12 @@ User entrypoints, canonical metadata, and share URLs use the Wiki domain. Upstre
 
 Initial packages were Config, UI, Catalog, Catalog Data and planned Search. Auth
 was originally admitted after Workshop became a server-auth consumer. Those
-consumer-count conditions are historical. The capability-package amendment makes
-cohesive responsibility the default boundary, including single-App capabilities.
-Do not treat extracting contracts or pure functions while leaving their feature
-UI, state, operations and repositories in the App as the final architecture.
-Implementation and relevant tests move together; temporary migration splits must
-have an explicit remaining scope. A justified App-local exception keeps the
-whole capability together and records why it is an exception.
+consumer-count conditions are historical. The capability-ownership amendment
+allows complete dedicated App features and packages with demonstrated shared or
+independent boundary benefits. Implementation and relevant tests stay cohesive.
+Apps may consume shared contracts and mechanisms without moving their entire page
+implementation into packages; do not duplicate the same state or rule across those
+owners. Remove replaced implementations and obsolete forwarding entries.
 
 Config owns reusable engineering configuration and the checked-in development
 port topology (`packages/config/development-ports.ts`).
@@ -74,11 +73,13 @@ files, configured framework/platform entrypoints, global style aggregation and
 final composition, rather than a second feature implementation.
 
 [Shared Search](./2026-07-29-shared-catalog-search-provider.md) retains generic
-provider, ranking, normalization and engine adapters. Target Catalog Browser owns
-Wiki browsing, Modal interaction and preferences; Content owns content semantics;
-Data owns generation; Applause, Sharing and Publishing own their complete
-capabilities. Registry owns Workshop browsing and acquisition. Business UI is
-part of its capability, not a technical `catalog-ui` package. See the central
+provider, ranking, normalization and engine adapters, and now owns search formats,
+resource validation, provider caching and fallback. Wiki owns its browsing, Modal
+navigation and preferences; Modal owns shared detail and iframe lifecycle. Content
+owns content semantics and admission, and Data owns game-field extraction and
+generation. Applause, Sharing and Publishing keep their complete capabilities.
+Registry owns Workshop browsing and acquisition. Business UI stays with its
+App-feature or package owner. See the central
 specification for the complete owner inventory and current project structure for
 what has actually moved.
 

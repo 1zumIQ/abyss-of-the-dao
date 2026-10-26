@@ -3,15 +3,9 @@ import type { ReactNode } from 'react';
 import { DEFAULT_VERSION_KEY } from '@daoyuan/content/versioning/policy';
 
 import { WikiRouteHeader } from '@/app/composition/WikiRouteHeader';
-import {
-  enumerateMonthlyBoardParams,
-  enumerateWeeklyBoardParams,
-  enumerateYearlyBoardParams,
-} from '@daoyuan/catalog-rankings/server';
-import {
-  RankingsBoardChrome,
-  RankingsBoardShell,
-} from '@daoyuan/catalog-rankings/ui';
+import { enumerateMonthlyBoardParams, enumerateWeeklyBoardParams, enumerateYearlyBoardParams } from '@/features/rankings/rankings-board';
+import { RankingsBoardChrome } from '@/features/rankings/RankingsBoardChrome';
+import { RankingsBoardShell } from '@/features/rankings/RankingsBoardShell';
 
 // The weekly cron revalidates this layout subtree at each Beijing week
 // boundary; this window backstops the gap so `latest`/`periods` stay fresh.

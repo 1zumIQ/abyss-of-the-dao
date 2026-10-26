@@ -17,7 +17,7 @@ export default {
       'content.terms.domain',
       'content.terms.index',
       'content.terms.popover',
-      'content.embed.protocol',
+      'modal.embed.protocol',
     ],
   },
   entryFamilies: {

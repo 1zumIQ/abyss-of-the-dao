@@ -8,10 +8,12 @@ Version identification and historical compatibility are separate decisions. A ve
 
 Contract history follows the capability that owns the bytes, regardless of its
 current directory. Auth owns issuance/grant/session stores and codecs; Notifications
-owns notification SQL/RPC/socket behavior and codecs; complete catalog browsing and
-preference persistence are in the `@daoyuan/catalog-*` packages, preference storage
-codecs in `@daoyuan/catalog-preferences`. App names in rollout ordering identify deployed
-producers and readers, not a reason to keep business stores or readers App-local.
+owns notification SQL/RPC/socket behavior and codecs; Wiki owns its complete
+browsing and preference features, including storage codecs and historical migration
+readers. Modal owns common iframe protocols; Search owns search formats while
+Content/Data integration preserves project-specific admission. App names in rollout
+ordering identify deployed producers and readers; moving source ownership does not
+change the lifetime of their stored or in-flight bytes.
 [Capability boundaries](./capability-package-boundaries.md) defines implementation
 ownership; this document retains the same shipped lineages and compatibility duties.
 

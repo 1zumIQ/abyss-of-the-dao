@@ -5,7 +5,7 @@ import {
 } from '@daoyuan/sharing/domain';
 import {
   resolveCachedShortShareLanding,
-} from '@/platform/sharing';
+} from '@/platform/sharing/landing';
 import { metadataFromShareLanding, ShareLandingBackground } from '../share-page';
 
 type ShareIdPageParams = {

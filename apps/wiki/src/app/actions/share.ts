@@ -2,7 +2,7 @@
 
 import { headers } from 'next/headers';
 import type { CreateSharePayload, CreateShareResult } from '@daoyuan/sharing/domain';
-import { createShareLinkForRequest } from '@/platform/sharing';
+import { createShareLinkForRequest } from '@/platform/sharing/share-links';
 
 export type { CreateSharePayload } from '@daoyuan/sharing/domain';
 

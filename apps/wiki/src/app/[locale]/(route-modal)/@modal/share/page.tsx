@@ -1,7 +1,7 @@
 import {
   resolveCachedDirectShareLanding,
   searchParamsRecordToURLSearchParams,
-} from '@/platform/sharing';
+} from '@/platform/sharing/landing';
 import { ShareLandingModal } from './share-modal';
 
 type ShareModalSearchParams = Record<string, string | string[] | undefined>;

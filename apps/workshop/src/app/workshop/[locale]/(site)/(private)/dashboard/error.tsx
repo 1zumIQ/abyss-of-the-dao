@@ -1,4 +1,5 @@
 'use client';
+import { isWorkshopBrowserReportingAvailable } from '@/platform/observability/browser-reporting';
 import { useTranslations } from '@daoyuan/i18n/react';
 import { messages } from '@/app/workshop/_lib/application-messages';
 
@@ -15,6 +16,7 @@ export default function AuthoringDashboardError({
   const translateCopy = useTranslations(messages);
   return (
     <RouteError
+      reportingAvailable={isWorkshopBrowserReportingAvailable()}
       title={translateCopy("authoringdashboarderror.theCreationCenterCouldNotBeOpened")}
       description={translateCopy("authoringdashboarderror.yourWorksHaveNotChangedThisReadFailedTry")}
       actionLabel={translateCopy("createpackageerror.retry")}

@@ -3,12 +3,14 @@
 ## Effective ownership
 
 The [capability-package specification](../../architecture/capability-package-boundaries.md)
-is the target ownership authority. A capability owns its complete UI, state,
-operations, repositories and behavior tests. Apps retain pages/routes, configured
-entrypoints, environment/provider binding and final delivery composition. An
-explicitly justified App-local exception keeps the whole capability together;
-a package/App split is only a temporary migration state with a remaining scope.
-These targets do not imply that the corresponding workspaces already exist.
+is the ownership authority. Dedicated App features may own their complete UI,
+state, queries, styles and tests. Packages own shared capabilities or boundaries
+with concrete dependency, runtime, verification or maintenance benefits; consumer
+count and directory names do not decide extraction. Shared mechanisms and App
+feature behavior may have separate owners without duplicating state or rules.
+Apps also own configured deployment and framework registration. Remove replaced
+implementations and forwarding entries, and keep package dependencies free of App
+source. Target capabilities do not imply delivered product features.
 
 
 Previewer owns the per-boundary React store and its package pending/failure/retry/success state; session-ended Promises cannot mutate another session. Worker browser views expose consumed package intent, card status and core version while full closure/verdict/apply state stays in Worker. Derive apply dismissibility from preflight/mutating/verifying phase; retain modal dismissal, host mutation latch, outcomes and terminal replay.

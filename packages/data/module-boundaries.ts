@@ -3,6 +3,7 @@ import type { WorkspaceBoundaries } from '../../tooling/verification/module-boun
 
 const dataKinds: Readonly<Record<string, ModuleRuntimeKind>> = {
   './server': 'server',
+  './server/catalog': 'server',
   './image-normalizer': 'server',
   './paths': 'build',
   './term-summaries': 'build',
@@ -25,6 +26,7 @@ export default {
     { id: 'generated.public', sourceRoot: 'packages/data/generated/public', runtimeKind: 'generated' },
   ],
   testSupportEntries: [
+    { id: 'data.test.search-assets', entryFile: 'packages/data/testing/search-assets.ts', importPath: '@daoyuan/data/testing/search-assets' },
     {
       id: 'data.test.staged-version-definitions',
       entryFile: 'packages/data/src/versions/testing/staged-definitions.ts',
@@ -43,8 +45,12 @@ export default {
       'data.artifacts',
       'data.search-metadata',
       'content.search',
+      'data.search',
+      'search.resource',
       'data.term-summaries.contract',
     ],
+    'data.server-catalog': ['data.server', 'content.character.domain', 'content.lore.domain', 'content.versioning'],
+    'data.search': ['content.versioning', 'content.search', 'data.search-metadata', 'search.artifacts-provider', 'search.resource', 'search.contracts'],
     'generated.catalog': ['content.versioning'],
     'data.artifacts': ['content.versioning', 'content.character.domain', 'content.lore.domain', 'content.images'],
     'data.search-metadata': ['content.versioning'],

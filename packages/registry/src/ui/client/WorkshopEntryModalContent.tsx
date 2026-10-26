@@ -11,15 +11,15 @@ import {
   workshopModalAssetCodecV4,
   type WorkshopModalAssetDataV4,
 } from '@daoyuan/domain/modal-asset';
-import { ModalEntryLayout } from '@daoyuan/content/modal/entry';
+import { ModalEntryLayout } from '@daoyuan/modal/entry';
 import {
   MODAL_FRAME_ACTION_CLASS_NAME,
-} from '@daoyuan/content/modal/frame';
+} from '@daoyuan/modal/frame';
 import {
   ModalPortraitControls,
   projectCharacterModalImageGroups,
   projectDefaultModalImageGroups,
-} from '@daoyuan/content/modal/portrait-controls';
+} from '@daoyuan/modal/portrait-controls';
 
 import {
   renderWorkshopModalImage,

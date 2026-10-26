@@ -1,7 +1,7 @@
 import 'server-only';
 
 import { resolveGalleryFeaturedTop } from '@daoyuan/applause/server/featured-top';
-import { createGalleryDataLoader } from '@daoyuan/catalog-gallery/server';
+import { createGalleryDataLoader } from '@/features/gallery/gallery-data';
 import {
   applauseCatalogRuntime,
   getApplauseRuntimeServices,

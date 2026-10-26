@@ -1,0 +1,84 @@
+'use client';
+
+import { messages } from "./messages";
+import { useTranslations } from '@daoyuan/i18n/react';
+import type { Route } from 'next';
+import Link from 'next/link';
+
+import { getApplauseBadgeTier } from '@daoyuan/applause/domain/ranking';
+
+import type { RankingsBoardPresentationEntry } from '@/features/rankings/rankings-presentation';
+import { ApplauseRankBadge } from '@daoyuan/applause/rank-badge';
+import { TextAvatar } from '@/shared/character/TextAvatar';
+import { useImageComponents } from '@daoyuan/ui/image/components';
+
+const PODIUM_PORTRAIT_ASPECT_RATIO = 2 / 3;
+const FIRST_PORTRAIT_SIZES = '(max-width: 45rem) 36vw, 15rem';
+const PODIUM_PORTRAIT_SIZES = '(max-width: 45rem) 28vw, 12rem';
+
+/**
+ * Top-three stage: DOM order stays 1-2-3 for reading and assistive tech; CSS
+ * seats #1 in the center, raised above #2 and #3 at every width.
+ */
+export function RankingsPodium({
+  entries,
+}: {
+  entries: RankingsBoardPresentationEntry[];
+}) {
+  const { ThumbnailImage } = useImageComponents();
+  const t = useTranslations(messages);
+  if (entries.length === 0) return null;
+  return (
+    <ol className="c-rankings-board__podium" aria-label={t('topThreeThisPeriod')}>
+      {entries.map((entry) => (
+        <li
+          key={entry.characterId}
+          className="c-rankings-board__podium-item"
+          data-rank={entry.rank}
+        >
+          <Link
+            href={entry.href as Route}
+            prefetch={false}
+            className="c-rankings-board__podium-card"
+          >
+            <span className="c-rankings-board__podium-portrait">
+              <ThumbnailImage
+                source={entry.portrait}
+                sizes={entry.rank === 1 ? FIRST_PORTRAIT_SIZES : PODIUM_PORTRAIT_SIZES}
+                coverAspectRatio={PODIUM_PORTRAIT_ASPECT_RATIO}
+                alt={entry.name}
+                fallback={(
+                  <TextAvatar alt={entry.name} text={entry.name.slice(0, 2)} />
+                )}
+                loading="eager"
+                decoding="async"
+              />
+            </span>
+            <ApplauseRankBadge
+              className="c-rankings-board__podium-badge"
+              resolution="2x"
+              shadow="lg"
+              visual={{
+                state: 'ranked',
+                tier: getApplauseBadgeTier(entry.rank),
+                rank: entry.rank,
+              }}
+            />
+            <span className="c-rankings-board__podium-body">
+              <span className="c-rankings-board__podium-name">{entry.name}</span>
+              {entry.affiliation ? (
+                <span className="c-rankings-board__podium-affiliation">
+                  {entry.affiliation}
+                </span>
+              ) : null}
+              <span className="c-rankings-board__podium-count">
+                <strong>{entry.formattedCount}</strong>
+                <span className="c-rankings-board__count-unit">{t('applauseUnit')}</span>
+              </span>
+            </span>
+          </Link>
+        </li>
+      ))}
+    </ol>
+  );
+}

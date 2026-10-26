@@ -6,8 +6,8 @@ import type { Route } from 'next';
 import { redirect } from 'next/navigation';
 
 import { formatWikiTitle } from '@/platform/publishing/metadata';
-import { enumerateWeeklyBoardParams } from '@daoyuan/catalog-rankings/server';
-import { RankingsBoardUnavailable } from '@daoyuan/catalog-rankings/ui';
+import { enumerateWeeklyBoardParams } from '@/features/rankings/rankings-board';
+import { RankingsBoardUnavailable } from '@/features/rankings/RankingsBoardUnavailable';
 
 export async function generateMetadata({ params }: { params: Promise<{ locale: string }> }): Promise<Metadata> {
   const locale = parseLocale((await params).locale);

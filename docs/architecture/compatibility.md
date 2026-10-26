@@ -76,8 +76,8 @@ Runtime pins and exact historical-reader ranges remain with their owners:
 [share-button]: ../../packages/sharing/src/ui/ShareButton.tsx
 [lkg-cache]: ../../packages/registry/src/client/lkg-cache.ts
 [entrance-styles]: ../../packages/ui/src/styles/app-entrance.css
-[modal-styles]: ../../packages/content/src/modal/styles.css
-[portrait-styles]: ../../packages/content/src/modal/portrait-controls/styles.css
+[modal-styles]: ../../packages/modal/src/styles.css
+[portrait-styles]: ../../packages/modal/src/portrait-controls/styles.css
 [scroll-progress]: ../../packages/ui/src/components/page-scroll-progress.tsx
 [highlight-painter]: ../../packages/terms-widget/src/highlighting/streaming-painter.ts
 [tailwind-compat]: https://tailwindcss.com/docs/compatibility#browser-support

@@ -8,7 +8,7 @@ import {
 import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import { z } from 'zod';
 import { imageSchemaV2 } from '@daoyuan/content/images';
-import { EMBED_THEMES } from '@daoyuan/content/embed/protocol/theme';
+import { EMBED_THEMES } from '@daoyuan/modal/embed/protocol/theme';
 import { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from './character-regex-contract';
 import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
 import {

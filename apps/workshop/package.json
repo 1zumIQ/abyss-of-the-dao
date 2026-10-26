@@ -111,6 +111,7 @@
     "@daoyuan/domain": "workspace:*",
     "@daoyuan/editor": "workspace:*",
     "@daoyuan/i18n": "workspace:*",
+    "@daoyuan/modal": "workspace:*",
     "@daoyuan/monitoring": "workspace:*",
     "@daoyuan/notifications": "workspace:*",
     "@daoyuan/previewer": "workspace:*",

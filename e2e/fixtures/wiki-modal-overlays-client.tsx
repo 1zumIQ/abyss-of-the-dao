@@ -1,7 +1,7 @@
 import { createRoot } from 'react-dom/client';
 import { useState } from 'react';
 import { LocaleProvider } from '@daoyuan/i18n/react';
-import { ModalFrame } from '@daoyuan/content/modal/frame';
+import { ModalFrame } from '@daoyuan/modal/frame';
 import { MarkdownSection } from '@daoyuan/content/terms/popover/markdown';
 import { Button } from '@daoyuan/ui/button';
 import { ToastProvider, useToast } from '@daoyuan/ui/toast';

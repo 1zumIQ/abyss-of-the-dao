@@ -17,7 +17,7 @@ import {
   WORKSHOP_TAVERN_REPORTING_MESSAGE_SOURCE,
   workshopTavernReportingMessageCodec,
 } from '@daoyuan/domain/tavern/reporting';
-import type { EmbedTheme } from '@daoyuan/content/embed/protocol/theme';
+import type { EmbedTheme } from '@daoyuan/modal/embed/protocol/theme';
 
 import {
   cancelGlobalTimeout,
@@ -25,7 +25,6 @@ import {
   type TimeoutCanceller,
   type TimeoutScheduler,
 } from '@daoyuan/workshop-client/browser/timers';
-import { isWorkshopBrowserReportingAvailable } from '@daoyuan/workshop-observability/failure';
 import {
   WorkshopTavernBridgeActionError,
   WorkshopTavernBridgeTransportError,
@@ -192,6 +191,7 @@ function randomActionId(): string {
 
 export function createWorkshopTavernBridgeClient(options: Readonly<{
   targetWindow: WorkshopTavernWindowPort;
+  reportingAvailable: boolean;
   createActionId?: () => string;
   setTimer?: TimeoutScheduler;
   clearTimer?: TimeoutCanceller;
@@ -242,7 +242,7 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
   }
 
   function synchronizeReportingConsent(): void {
-    sendReportingConsent(isWorkshopBrowserReportingAvailable() && readErrorReportingPreference().enabled);
+    sendReportingConsent(options.reportingAvailable && readErrorReportingPreference().enabled);
   }
 
   function publish(next: WorkshopTavernBridgeState): void {
@@ -1186,9 +1186,9 @@ const SERVER_BRIDGE_CLIENT: WorkshopTavernBridgeClient = Object.freeze({
   dismissModal: () => undefined,
 });
 
-export function getBrowserWorkshopTavernBridgeClient(): WorkshopTavernBridgeClient {
+export function getBrowserWorkshopTavernBridgeClient(reportingAvailable: boolean): WorkshopTavernBridgeClient {
   if (typeof window === 'undefined') return SERVER_BRIDGE_CLIENT;
-  browserClient ??= createWorkshopTavernBridgeClient({ targetWindow: window });
+  browserClient ??= createWorkshopTavernBridgeClient({ targetWindow: window, reportingAvailable });
   return browserClient;
 }
 
@@ -1197,12 +1197,12 @@ export function getBrowserWorkshopTavernBridgeClient(): WorkshopTavernBridgeClie
  * intentionally receive no disposer: only pagehide ends this document-scoped
  * capability, including when the document enters the back-forward cache.
  */
-export function activateBrowserWorkshopTavernBridgeForDocument(): void {
+export function activateBrowserWorkshopTavernBridgeForDocument(reportingAvailable: boolean): void {
   if (typeof window === 'undefined' || browserDocumentLeaseRelease !== null) {
     return;
   }
   const targetWindow = window;
-  const disconnect = getBrowserWorkshopTavernBridgeClient().connect();
+  const disconnect = getBrowserWorkshopTavernBridgeClient(reportingAvailable).connect();
   const release = () => {
     if (browserDocumentLeaseRelease !== release) return;
     browserDocumentLeaseRelease = null;

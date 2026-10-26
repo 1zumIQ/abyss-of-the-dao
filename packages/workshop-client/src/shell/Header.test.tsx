@@ -198,7 +198,7 @@ function currentNavigation() {
 function renderHeader(brandAccessory?: ReactNode) {
   return render(
     <WorkshopBrowserAuthProvider>
-      <Header navigation={currentNavigation()} brandAccessory={brandAccessory} />
+      <Header reportingAvailable={false} navigation={currentNavigation()} brandAccessory={brandAccessory} />
     </WorkshopBrowserAuthProvider>,
   );
 }
@@ -206,7 +206,7 @@ function renderHeader(brandAccessory?: ReactNode) {
 function renderWorkshopShell() {
   return render(
     <WorkshopBrowserAuthProvider>
-      <Header navigation={currentNavigation()} />
+      <Header reportingAvailable={false} navigation={currentNavigation()} />
       <WorkshopMobileShell navigation={currentNavigation()} />
     </WorkshopBrowserAuthProvider>,
   );
@@ -303,7 +303,7 @@ describe('Header', () => {
     render(
       <LocaleProvider>
         <WorkshopBrowserAuthProvider>
-          <Header navigation={currentNavigation()} />
+          <Header reportingAvailable={false} navigation={currentNavigation()} />
           <WorkshopMobileShell navigation={currentNavigation()} />
         </WorkshopBrowserAuthProvider>
       </LocaleProvider>,

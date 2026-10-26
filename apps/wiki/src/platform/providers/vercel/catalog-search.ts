@@ -4,11 +4,9 @@ import {
   loadCatalogSearchArtifact as loadNodeCatalogSearchArtifact,
   loadCatalogSearchManifest as loadNodeCatalogSearchManifest,
 } from '@daoyuan/data/server';
-import type {
-  CatalogSearchArtifactKind,
-  CatalogSearchManifest,
-  CatalogSearchScope,
-} from '@daoyuan/content/search';
+import type { CatalogSearchArtifactKind } from '@daoyuan/search/resource';
+import type { CatalogSearchManifest } from '@daoyuan/search/contracts';
+import type { CatalogSearchScope } from '@daoyuan/content/search';
 import type { ConcreteVersionKey } from '@daoyuan/content/versioning';
 
 export {

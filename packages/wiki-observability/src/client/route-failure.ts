@@ -3,13 +3,11 @@
 import type { RouteFailureReporting } from '@daoyuan/ui/route-error';
 import { useMemo } from 'react';
 
-import { isWikiBrowserReportingAvailable } from './browser-reporting';
-
 /**
  * Reporting for the route error screen of one Wiki boundary. Its diagnostics
  * appear once the failure is reported and list only its ID and operation.
  */
-export function useWikiRouteFailureReporting(operation: string): RouteFailureReporting {
+export function useWikiRouteFailureReporting(operation: string, reportingAvailable: boolean): RouteFailureReporting {
   return useMemo(() => {
     // Keep the reporter out of the error screen's initial render path.
     const loadReporter = () => import('./failure');
@@ -21,10 +19,10 @@ export function useWikiRouteFailureReporting(operation: string): RouteFailureRep
           `Operation: ${failure.operation}`,
         ].join('\n');
       }),
-      ...(isWikiBrowserReportingAvailable() ? {
+      ...(reportingAvailable ? {
         upload: (error: Error) => loadReporter()
           .then(({ sendWikiClientFailure }) => sendWikiClientFailure(error, operation)),
       } : {}),
     };
-  }, [operation]);
+  }, [operation, reportingAvailable]);
 }

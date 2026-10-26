@@ -6,14 +6,14 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   postEmbedClose,
   postEmbedError,
-} from '@daoyuan/content/embed/ui/modal-bridge';
+} from '@daoyuan/modal/embed/ui/modal-bridge';
 
 import WorkshopModalEntryEmbedError from './error';
 import WorkshopModalEntryEmbedLoading from './loading';
 import WorkshopModalEntryEmbedNotFound from './not-found';
 
-vi.mock('@daoyuan/content/embed/ui/modal-bridge', async (importOriginal) => ({
-  ...await importOriginal<typeof import('@daoyuan/content/embed/ui/modal-bridge')>(),
+vi.mock('@daoyuan/modal/embed/ui/modal-bridge', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@daoyuan/modal/embed/ui/modal-bridge')>(),
   postEmbedClose: vi.fn(),
   postEmbedError: vi.fn(),
 }));

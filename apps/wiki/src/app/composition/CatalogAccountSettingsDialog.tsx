@@ -20,11 +20,8 @@ import {
   useApplauseQuota,
   useApplauseStore,
 } from '@daoyuan/applause/client/provider';
-import {
-  ImageSettingsSection,
-  useImageSettingsSectionMetadata,
-} from '@daoyuan/catalog-preferences/ui/ImageSettingsSection';
-import { isWikiBrowserReportingAvailable } from '@daoyuan/wiki-observability/client/browser-reporting';
+import { ImageSettingsSection, useImageSettingsSectionMetadata } from '@/features/preferences/ImageSettingsSection';
+import { isWikiBrowserReportingAvailable } from '@/platform/observability/browser-reporting';
 
 function ApplauseSettingsQuota({ enabled }: { enabled: boolean }) {
   const t = useTranslations(chromeMessages);

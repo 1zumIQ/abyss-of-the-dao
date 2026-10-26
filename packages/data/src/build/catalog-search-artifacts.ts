@@ -1,31 +1,22 @@
+import { buildSearchScopeArtifacts, buildSearchManifest, type CatalogSearchPayload } from '@daoyuan/search/build';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import {
-  CATALOG_SEARCH_FORMAT,
-  CATALOG_SEARCH_LIMITS,
-  CATALOG_SEARCH_MANIFEST_SCHEMA_VERSION,
   CATALOG_SEARCH_PINYIN_DICTIONARY_SHA256,
   canonicalizeCatalogSearchDocuments,
-  catalogSearchDocumentSchema,
-  catalogSearchDocumentsCodec,
-  catalogSearchManifestCodec,
-  catalogSearchRevisionDescriptorSchema,
-  validateCatalogSearchDocumentClosure,
   type CatalogSearchDocument,
+} from '@daoyuan/search/contracts';
+import {
+  catalogSearchArtifactPolicy,
+  catalogSearchManifestCodec,
   type CatalogSearchManifest,
-  type CatalogSearchManifestData,
-  type CatalogSearchScope,
-  type CatalogSearchScopeDescriptor,
+  type CatalogSearchScope
 } from '@daoyuan/content/search';
 import type { CharacterRecord } from '@daoyuan/content/character/domain';
 import type { FortuneRecord } from '@daoyuan/content/fortune/domain';
 import type { LoreRecord } from '@daoyuan/content/lore/domain';
 import type { ConcreteVersionKey } from '@daoyuan/content/versioning';
 import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
-import {
-  buildOramaSnapshot,
-  restoreOramaSnapshot,
-} from '@daoyuan/search/orama';
 import { normalizeSearchQuery } from '@daoyuan/search/query';
 import {
   clearCustomDict,
@@ -47,11 +38,6 @@ export type CatalogSearchProjection = Readonly<
   Record<CatalogSearchScope, readonly CatalogSearchDocument[]>
 >;
 
-type CatalogSearchPayload = Readonly<{
-  bytes: string;
-  sha256: `sha256:${string}`;
-}>;
-
 export type CatalogSearchVersionArtifacts = Readonly<{
   manifest: CatalogSearchManifest;
   manifestPayload: CatalogSearchPayload;
@@ -64,32 +50,6 @@ export type CatalogSearchVersionArtifacts = Readonly<{
 
 function sha256(value: string): `sha256:${string}` {
   return `sha256:${createHash('sha256').update(value, 'utf8').digest('hex')}`;
-}
-
-const prettyJsonIndent = 2;
-
-function formatPayloadBytes(value: unknown, pretty: boolean): string {
-  const canonical = canonicalizeJson(value);
-  if (!pretty) return canonical;
-  return `${JSON.stringify(JSON.parse(canonical) as unknown, null, prettyJsonIndent)}\n`;
-}
-
-function payload(value: unknown, pretty = false): CatalogSearchPayload {
-  const bytes = formatPayloadBytes(value, pretty);
-  return Object.freeze({ bytes, sha256: sha256(bytes) });
-}
-
-function assertPayloadBudget(
-  label: string,
-  value: CatalogSearchPayload,
-  maximumBytes: number,
-): void {
-  const actualBytes = Buffer.byteLength(value.bytes, 'utf8');
-  if (actualBytes > maximumBytes) {
-    throw new TypeError(
-      `${label} is ${actualBytes} bytes, exceeding the ${maximumBytes} byte limit`,
-    );
-  }
 }
 
 function stableUnique(values: readonly string[]): string[] {
@@ -258,60 +218,6 @@ export function buildCatalogSearchProjection({
   }
 }
 
-async function buildScopeArtifacts(
-  sourceVersion: ConcreteVersionKey,
-  scope: CatalogSearchScope,
-  documents: readonly CatalogSearchDocument[],
-): Promise<Readonly<{
-  descriptor: CatalogSearchScopeDescriptor;
-  orama: CatalogSearchPayload;
-  legacy: CatalogSearchPayload;
-}>> {
-  if (documents.length > CATALOG_SEARCH_LIMITS.documentsPerScope) {
-    throw new TypeError(`${scope} exceeds the Catalog search document limit`);
-  }
-  const documentSetHash = sha256(canonicalizeJson(documents));
-  const rawSnapshot = z.json().parse(
-    JSON.parse(await buildOramaSnapshot(documents)) as unknown,
-  );
-  const expectedKeys = new Set(documents.map(({ key }) => key));
-  const restored = await restoreOramaSnapshot({
-    snapshot: rawSnapshot,
-    documentCount: documents.length,
-    decodeDocument: (value) => catalogSearchDocumentSchema.parse(value),
-    validateDocuments: (value) => validateCatalogSearchDocumentClosure(
-      scope,
-      value,
-      expectedKeys,
-    ),
-  });
-  if (canonicalizeJson(restored.documents) !== canonicalizeJson(documents)) {
-    throw new TypeError(`${scope} Orama snapshot changed the canonical documents`);
-  }
-  const orama = payload(rawSnapshot);
-  const legacy = payload(catalogSearchDocumentsCodec.encode({
-    sourceVersion,
-    scope,
-    documentSetHash,
-    documents: [...documents],
-  }), true);
-  assertPayloadBudget(`${scope}.orama.json`, orama, CATALOG_SEARCH_LIMITS.oramaBytes);
-  assertPayloadBudget(`${scope}.legacy.json`, legacy, CATALOG_SEARCH_LIMITS.legacyBytes);
-
-  return Object.freeze({
-    descriptor: {
-      documentCount: documents.length,
-      documentSetHash,
-      artifacts: {
-        orama: { sha256: orama.sha256 },
-        legacy: { sha256: legacy.sha256 },
-      },
-    },
-    orama,
-    legacy,
-  });
-}
-
 export async function buildCatalogSearchVersionArtifacts({
   sourceVersion,
   generatedAt,
@@ -322,49 +228,37 @@ export async function buildCatalogSearchVersionArtifacts({
   projection: CatalogSearchProjection;
 }>): Promise<CatalogSearchVersionArtifacts> {
   const byScope = {
-    characters: await buildScopeArtifacts(
+    characters: await buildSearchScopeArtifacts(
       sourceVersion,
       'characters',
       projection.characters,
+      catalogSearchArtifactPolicy,
     ),
-    lore: await buildScopeArtifacts(
+    lore: await buildSearchScopeArtifacts(
       sourceVersion,
       'lore',
       projection.lore,
+      catalogSearchArtifactPolicy,
     ),
-    fortunes: await buildScopeArtifacts(
+    fortunes: await buildSearchScopeArtifacts(
       sourceVersion,
       'fortunes',
       projection.fortunes,
+      catalogSearchArtifactPolicy,
     ),
   };
-  const descriptor = catalogSearchRevisionDescriptorSchema.parse({
-    schemaVersion: CATALOG_SEARCH_MANIFEST_SCHEMA_VERSION,
-    data: {
-      sourceVersion,
-      format: CATALOG_SEARCH_FORMAT,
-      scopes: {
-        characters: byScope.characters.descriptor,
-        lore: byScope.lore.descriptor,
-        fortunes: byScope.fortunes.descriptor,
-      },
-    },
-  });
-  const searchRevision = sha256(canonicalizeJson(descriptor));
-  // The served manifest keeps generatedAt (consumers compare it against their
-  // identity), but the revision itself is content-addressed without it.
-  const manifestData: CatalogSearchManifestData = {
-    ...descriptor.data,
+  const built = buildSearchManifest({
+    sourceVersion,
     generatedAt,
-    searchRevision,
-  };
-  const manifest = catalogSearchManifestCodec.encode(manifestData);
-  const manifestPayload = payload(manifest, true);
-  assertPayloadBudget(
-    'manifest.json',
-    manifestPayload,
-    CATALOG_SEARCH_LIMITS.manifestBytes,
-  );
+    scopes: {
+      characters: byScope.characters.descriptor,
+      lore: byScope.lore.descriptor,
+      fortunes: byScope.fortunes.descriptor,
+    },
+    policy: catalogSearchArtifactPolicy,
+  });
+  const manifest = catalogSearchManifestCodec.decode(built.manifest);
+  const { manifestPayload, searchRevision } = built;
 
   return Object.freeze({
     manifest,

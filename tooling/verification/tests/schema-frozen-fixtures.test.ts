@@ -88,17 +88,17 @@ const FIXTURE_FILES: Record<string, string> = {
     'embed grant legacy scalar + v1',
   'packages/auth/src/wiki/external-embed/redis/attempt-repository.ts':
     'external embed attempt state v2 (created/completed variants)',
-  'packages/catalog-data/src/domain/contracts.ts':
+  'apps/wiki/src/shared/catalog/projection-contracts.ts':
     'fortune v1 + modal links v2',
-  'packages/catalog-modal/src/client/modal-history.ts':
+  'apps/wiki/src/features/modal/navigation/modal-history.ts':
     'legacy scalar, session v1/v2 and scalar storage legacy/v1',
-  'packages/catalog-modal/src/contracts/route-path.ts':
+  'apps/wiki/src/features/modal/navigation/route-path.ts':
     'route path legacy + v1',
-  'packages/catalog-preferences/src/domain/preference-storage-codecs.ts':
+  'apps/wiki/src/features/preferences/preference-storage-codecs.ts':
     'favorites/version/portrait (legacy v1-v3)/image',
-  'packages/catalog-preferences/src/migration/preference-migration.ts':
+  'apps/wiki/src/features/preferences/migration/preference-migration.ts':
     'migration payload v1 (frozen base64url bytes)',
-  'packages/catalog-preferences/src/migration/storage-codecs.ts':
+  'apps/wiki/src/features/preferences/migration/storage-codecs.ts':
     'migration timestamp/dismissed legacy + v1',
   // packages/applause
   'packages/applause/src/protocol/applause-embed-messages.ts':
@@ -130,7 +130,7 @@ const FIXTURE_FILES: Record<string, string> = {
   // packages/content, domain, data and card-data
   'packages/content/src/agent-knowledge/contracts.ts': 'agent knowledge search/read/error v1',
   'packages/content/src/character/registry/registry.ts': 'applause registry flat v1 + v2',
-  'packages/content/src/embed/protocol/embed-messages.ts': 'embed message flat v1 + v2',
+  'packages/modal/src/embed/protocol/embed-messages.ts': 'embed message flat v1 + v2',
   'packages/domain/src/dymod/key-registry.ts': 'dymod public key registry v1',
   'packages/domain/src/registry/artifact-download-capability.ts':
     'download capability v1',

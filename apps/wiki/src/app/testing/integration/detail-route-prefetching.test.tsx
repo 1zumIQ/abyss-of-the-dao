@@ -3,16 +3,13 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { renderWithNotificationOwner as render } from '@daoyuan/notifications/testing/notification-owner';
 import { act } from 'react';
 import type { ReactNode } from 'react';
-import { MarkdownSection } from '@daoyuan/wiki-ui/terms';
-import { LoreCatalogShell } from '@daoyuan/catalog-lore/views/LoreCatalogShell';
-import { LoreDirectory } from '@daoyuan/catalog-lore/views/LoreDirectory';
-import { groupRankedLoreEntries } from '@daoyuan/catalog-lore/search/lore-filtering';
-import {
-  LoreCategoryPage,
-  LoreIndexPage,
-} from '@daoyuan/catalog-lore/views/LoreDirectoryPages';
-import { LoreEntryPage } from '@daoyuan/catalog-lore/views/LoreEntryPage';
-import { StandaloneCharacterPage } from '@daoyuan/catalog-modal/character-detail/ui';
+import { MarkdownSection } from '@/shared/terms/MarkdownSection';
+import { LoreCatalogShell } from '@/features/lore/LoreCatalogShell';
+import { LoreDirectory } from '@/features/lore/LoreDirectory';
+import { groupRankedLoreEntries } from '@/features/lore/lore-filtering';
+import { LoreCategoryPage, LoreIndexPage } from '@/features/lore/LoreDirectoryPages';
+import { LoreEntryPage } from '@/features/lore/LoreEntryPage';
+import { StandaloneCharacterPage } from '@/app/[locale]/[version]/characters/[name]/_components/StandaloneCharacterPage';
 import { flushPendingUpdates } from '@daoyuan/config/testing/flush-pending-updates';
 import { navigateDocumentHref } from '@daoyuan/content/terms/popover';
 import { MobileShell, type MobileShellLinkComponentProps } from '@daoyuan/ui/mobile-shell';
@@ -54,12 +51,12 @@ const loreSearchFixtures = vi.hoisted(() => {
   };
 });
 
-vi.mock('@daoyuan/catalog-data/client/search-provider', async () => {
+vi.mock('@/shared/catalog/search-provider', async () => {
   const actual = await vi.importActual<
-    typeof import('@daoyuan/catalog-data/client/search-provider')
-  >('@daoyuan/catalog-data/client/search-provider');
+    typeof import('@/shared/catalog/search-provider')
+  >('@/shared/catalog/search-provider');
   const { matchCatalogSearchDocumentsSubstring } =
-    await import('@daoyuan/content/search/substring');
+    await import('@daoyuan/search/substring');
   const { createSubstringSearchProvider } = await import('@daoyuan/search/substring');
   return {
     ...actual,

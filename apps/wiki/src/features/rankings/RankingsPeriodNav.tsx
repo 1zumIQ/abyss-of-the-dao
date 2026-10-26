@@ -1,0 +1,144 @@
+'use client';
+
+import { messages } from "./messages";
+import { useTranslations } from '@daoyuan/i18n/react';
+import type { Route } from 'next';
+import Link from 'next/link';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
+import type { CSSProperties, ReactNode } from 'react';
+
+import type {
+  ApplauseBoardLatestPeriods,
+  ApplauseBoardPeriodArchive,
+  ApplauseBoardPeriodKind,
+} from '@daoyuan/applause/application';
+
+import { RankingsPeriodPicker } from "./RankingsPeriodPicker";
+
+/** Latest closed period id per kind; `yearly` may be the open (in-progress) year. */
+export type RankingsPeriodLatest = ApplauseBoardLatestPeriods;
+
+export type RankingsPeriodNavProps = {
+  active: ApplauseBoardPeriodKind;
+  latest: RankingsPeriodLatest;
+  /** Full ascending period history per kind, fed to the archive picker. */
+  periods: ApplauseBoardPeriodArchive;
+  /** Period id of the current page (period pages only). */
+  currentPeriodId?: string;
+  previousHref?: Route;
+  nextHref?: Route;
+};
+
+const KINDS: readonly { kind: ApplauseBoardPeriodKind; label: keyof typeof messages.en }[] = [
+  { kind: 'weekly', label: 'weeklyBoard' },
+  { kind: 'monthly', label: 'monthlyBoard' },
+  { kind: 'yearly', label: 'yearlyBoard' },
+];
+
+function kindHref(
+  kind: ApplauseBoardPeriodKind,
+  latest: RankingsPeriodLatest,
+): Route | undefined {
+  const periodId = latest[kind];
+  return periodId
+    ? `/applause/rankings/${kind}/${periodId}` as Route
+    : undefined;
+}
+
+/**
+ * Board toolbar: a sliding segmented switch selects the board kind (each
+ * opens its latest period), and one stepper pairs the previous/next arrows
+ * with the archive picker so the same control works at every width.
+ */
+export function RankingsPeriodNav({
+  active,
+  latest,
+  periods,
+  currentPeriodId,
+  previousHref,
+  nextHref,
+}: RankingsPeriodNavProps) {
+  const t = useTranslations(messages);
+  const activeIndex = KINDS.findIndex(({ kind }) => kind === active);
+  return (
+    <nav className="c-rankings-board__toolbar" aria-label={t('rankingPeriods')}>
+      <div
+        className="c-rankings-board__kinds"
+        role="group"
+        aria-label={t('rankingTypes')}
+        style={{ '--rankings-kind-index': activeIndex } as CSSProperties}
+      >
+        {KINDS.map(({ kind, label }) => {
+          const href = kindHref(kind, latest);
+          if (!href) {
+            return (
+              <span key={kind} className="c-rankings-board__kind" aria-disabled="true">
+                {t(label)}
+              </span>
+            );
+          }
+          return (
+            <Link
+              key={kind}
+              href={href}
+              prefetch={false}
+              aria-current={kind === active ? 'page' : undefined}
+              className="c-rankings-board__kind"
+            >
+              {t(label)}
+            </Link>
+          );
+        })}
+      </div>
+      <div className="c-rankings-board__stepper">
+        <PeriodStep
+          href={previousHref}
+          direction="previous"
+          label={t('previousPeriod')}
+          icon={<ChevronLeft aria-hidden="true" />}
+        />
+        <RankingsPeriodPicker
+          kind={active}
+          periods={periods}
+          latestPeriodId={latest[active]}
+          currentPeriodId={currentPeriodId}
+        />
+        <PeriodStep
+          href={nextHref}
+          direction="next"
+          label={t('nextPeriod')}
+          icon={<ChevronRight aria-hidden="true" />}
+        />
+      </div>
+    </nav>
+  );
+}
+
+/** Stepper arrow; an inert placeholder keeps the period label centered at either end. */
+function PeriodStep({
+  href,
+  direction,
+  label,
+  icon,
+}: {
+  href?: Route;
+  direction: 'previous' | 'next';
+  label: string;
+  icon: ReactNode;
+}) {
+  if (!href) {
+    return <span className="c-rankings-board__step" aria-hidden="true">{icon}</span>;
+  }
+  return (
+    <Link
+      href={href}
+      prefetch={false}
+      className="c-rankings-board__step"
+      rel={direction === 'previous' ? 'prev' : 'next'}
+      aria-label={label}
+      title={label}
+    >
+      {icon}
+    </Link>
+  );
+}

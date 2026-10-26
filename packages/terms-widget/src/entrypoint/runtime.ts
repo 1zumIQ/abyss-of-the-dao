@@ -21,7 +21,7 @@ import {
 import {
   getHostThemeObserver,
   type HostThemeObserver,
-} from '@daoyuan/content/embed/protocol/host-theme';
+} from '@daoyuan/modal/embed/protocol/host-theme';
 import {
   readEmbedCapabilities,
 } from '@daoyuan/ui/embed/capabilities';
@@ -49,8 +49,8 @@ import {
   createEmbedFocusRequestMessage,
   decodeIframeToParentEmbedMessage,
   encodeDaoyuanEmbedMessage,
-} from '@daoyuan/content/embed/protocol/messages';
-import { withEmbedThemeQuery, type EmbedTheme } from '@daoyuan/content/embed/protocol/theme';
+} from '@daoyuan/modal/embed/protocol/messages';
+import { withEmbedThemeQuery, type EmbedTheme } from '@daoyuan/modal/embed/protocol/theme';
 import {
   attachWorkshopEntrySource,
   type WorkshopTermOverlay,

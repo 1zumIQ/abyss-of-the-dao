@@ -1,10 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { provider } from '@/tooling/testing/render-with-providers';
 import { screen } from '@testing-library/react';
-import { ModalInteractionProvider } from '@daoyuan/catalog-modal/client';
-import { GalleryClientProvider } from '@daoyuan/catalog-gallery/client/gallery-client-context';
-import { UserPreferencesProvider } from '@daoyuan/catalog-preferences/client';
-import { fortuneIndexPath } from '@daoyuan/catalog-data/domain/fortune-routes';
+import { ModalInteractionProvider } from '@/features/modal/navigation/ModalInteractionProvider';
+import { GalleryClientProvider } from '@/features/gallery/gallery-client-context';
+import { UserPreferencesProvider } from '@/features/preferences/UserPreferencesProvider';
+import { fortuneIndexPath } from '@/shared/catalog/fortune-routes';
 import { loreIndexPath } from '@daoyuan/content/lore/routes';
 import { ToastProvider } from '@daoyuan/ui/toast';
 import type { Locale } from '@daoyuan/i18n/core';
@@ -12,7 +12,7 @@ import { LocaleProvider } from '@daoyuan/i18n/react';
 import { renderWithProviders } from '@/tooling/testing/render-with-providers';
 import { TestNotificationProvider } from '@daoyuan/notifications/testing/notification-owner';
 import SharePage, { dynamic, generateMetadata, revalidate } from './page';
-import type { ReadyShareLanding, ShareLandingResult } from '@/platform/sharing';
+import type { ReadyShareLanding, ShareLandingResult } from '@/platform/sharing/landing';
 
 const mockResolveCachedDirectShareLanding = vi.hoisted(() => vi.fn());
 const pushMock = vi.hoisted(() => vi.fn());
@@ -27,9 +27,9 @@ vi.mock('next/navigation', async () => { const { createNextNavigationMock } = aw
   useSearchParams: () => new URLSearchParams(window.location.search),
 }); });
 
-vi.mock('@/platform/sharing', async () => {
-  const actual = await vi.importActual<typeof import('@/platform/sharing')>(
-    '@/platform/sharing',
+vi.mock('@/platform/sharing/landing', async () => {
+  const actual = await vi.importActual<typeof import('@/platform/sharing/landing')>(
+    '@/platform/sharing/landing',
   );
   return {
     ...actual,

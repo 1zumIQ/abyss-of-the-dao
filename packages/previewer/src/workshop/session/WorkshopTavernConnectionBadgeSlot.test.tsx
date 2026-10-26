@@ -118,7 +118,7 @@ describe('WorkshopTavernConnectionBadgeSlot', () => {
     const fixture = createBridgeFixture();
     testState.bridge = fixture.bridge;
 
-    const independent = render(<WorkshopTavernConnectionBadgeSlot />);
+    const independent = render(<WorkshopTavernConnectionBadgeSlot reportingAvailable={false} />);
     await act(async () => Promise.resolve());
     expect(independent.container).toBeEmptyDOMElement();
     expect(testState.subscriberLoaded).not.toHaveBeenCalled();
@@ -126,7 +126,7 @@ describe('WorkshopTavernConnectionBadgeSlot', () => {
     independent.unmount();
 
     setWindowParent({ postMessage: () => undefined });
-    render(<WorkshopTavernConnectionBadgeSlot />);
+    render(<WorkshopTavernConnectionBadgeSlot reportingAvailable={false} />);
 
     await waitFor(() => expect(testState.subscriberLoaded)
       .toHaveBeenCalledTimes(1));
@@ -180,7 +180,7 @@ describe('WorkshopTavernConnectionBadgeSlot', () => {
     render(
       <ThemeProvider>
         <ThemeControl />
-        <WorkshopTavernConnectionBadgeSlot />
+        <WorkshopTavernConnectionBadgeSlot reportingAvailable={false} />
       </ThemeProvider>,
     );
 

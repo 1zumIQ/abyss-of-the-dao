@@ -1,3 +1,4 @@
+import { readWorkshopFailureEnvironment, readWorkshopSentryDsn } from '@/platform/observability/environment';
 import 'server-only';
 
 import { cloudflareServerSentryOptions } from '@daoyuan/monitoring/cloudflare-sentry';
@@ -12,8 +13,6 @@ import { env } from 'cloudflare:workers';
 import type { Instrumentation } from 'next';
 
 import {
-  readWorkshopFailureEnvironment,
-  readWorkshopSentryDsn,
   sanitizeWorkshopSentryEvent,
   type WorkshopFailureContext,
 } from '@daoyuan/workshop-observability/failure';

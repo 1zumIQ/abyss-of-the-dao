@@ -1,4 +1,5 @@
 'use client';
+import { isWorkshopBrowserReportingAvailable } from '@/platform/observability/browser-reporting';
 
 import { useMemo, type ReactNode } from 'react';
 import { presentWorkshopRegistryFailure } from '@daoyuan/registry/ui/client/registry-failure-presentation';
@@ -48,6 +49,7 @@ export function WorkshopPreviewProvider({ children }: Readonly<{
 
   return (
     <WorkshopPreviewSessionBoundary
+      reportingAvailable={isWorkshopBrowserReportingAvailable()}
       presentRegistryFailure={presentWorkshopRegistryFailure}
       artifactAuthorization={artifactAuthorization}
       createSession={createSession}

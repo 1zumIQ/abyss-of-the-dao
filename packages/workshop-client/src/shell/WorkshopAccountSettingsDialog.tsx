@@ -22,7 +22,6 @@ import {
   useState,
 } from 'react';
 
-import { isWorkshopBrowserReportingAvailable } from '@daoyuan/workshop-observability/failure';
 import {
   normalizeWorkshopReturnTo,
   useWorkshopBrowserAuth,
@@ -30,6 +29,7 @@ import {
 
 export type WorkshopAccountSettingsDialogProps = Readonly<{
   open: boolean;
+  reportingAvailable: boolean;
   onOpenChange(open: boolean): void;
   returnTo: string;
   consumerPolicyId?: ConsumerPolicyId;
@@ -40,6 +40,7 @@ export type WorkshopAccountSettingsDialogProps = Readonly<{
 
 export function WorkshopAccountSettingsDialog({
   open,
+  reportingAvailable,
   onOpenChange,
   returnTo,
   consumerPolicyId,
@@ -140,7 +141,7 @@ export function WorkshopAccountSettingsDialog({
     setLogoutPending(false);
   }
 
-  const errorReportingSection = useErrorReportingSettingsSection(isWorkshopBrowserReportingAvailable());
+  const errorReportingSection = useErrorReportingSettingsSection(reportingAvailable);
   const session = snapshot.session;
   const hasDownloadAuthorization = snapshot.consumerAuthorizations.some(
     (authorization) => authorization.consumerPolicyId === WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,

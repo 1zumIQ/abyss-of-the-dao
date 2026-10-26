@@ -4,11 +4,12 @@ Companion to [application and platform observability](./observability.md). The
 inventory follows the Worker entry points (`fetch`, `scheduled`, `queue`,
 Workflow `run`, Durable Object RPC/Alarm/WebSocket) and their current source modules.
 The [capability specification](../architecture/capability-package-boundaries.md) defines
-the target: feature diagnostics/readiness and their tests move with the complete
-feature; Monitoring keeps generic telemetry mechanisms; Apps retain configured
-entrypoints and sinks. Catalog browsing is implemented by the `@daoyuan/catalog-*` packages
-and Check IP's badge by `@daoyuan/ip-badge`. Existing App-local paths in
-this inventory identify current evidence, not permanent ownership exceptions.
+the ownership rule: feature diagnostics/readiness and their tests stay with the
+complete App feature or capability; Monitoring keeps common telemetry mechanisms.
+Wiki and Workshop observability retain their capability boundaries. Apps own
+deployment configuration, framework registration and configured sinks. Wiki owns
+catalog browsing and preferences; Check IP's badge remains in `@daoyuan/ip-badge`.
+Paths in this inventory identify evidence rather than deciding ownership by name.
 "Platform" means native Cloudflare spans/invocation logs; it needs no code.
 
 Legend: **span** = application `traceOperation`/`runFailurePhase` name;

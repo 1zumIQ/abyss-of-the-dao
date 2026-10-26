@@ -5,7 +5,7 @@ import type { ReactNode } from 'react';
 import ChangelogPage from './page';
 import { flushPendingUpdates } from '@daoyuan/config/testing/flush-pending-updates';
 
-vi.mock('@daoyuan/catalog-changelog/ui', () => ({ ChangelogTimeline: () => null }));
+vi.mock('./_components/ChangelogTimeline', () => ({ ChangelogTimeline: () => null }));
 
 vi.mock('next/navigation', async () => { const { createNextNavigationMock } = await import('@daoyuan/config/testing/next-navigation'); return createNextNavigationMock({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }),

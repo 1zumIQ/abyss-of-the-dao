@@ -12,6 +12,10 @@ const fromProjectRoot = (path: string) => fileURLToPath(new URL(path, import.met
 // DOM. Server, domain and tooling tests otherwise use Node's native web APIs.
 const browserTests = [
   'src/**/*.test.tsx',
+  'src/shared/catalog/http.test.ts',
+  'src/features/modal/navigation/modal-history.test.ts',
+  'src/features/modal/navigation/route-history.test.ts',
+  'src/features/modal/share-landing/share-modal-handoff.test.ts',
   'tooling/**/*.test.tsx',
   'src/app/api/auth/discord/callback/route.test.ts',
   'src/app/api/auth/discord/start/route.test.ts',

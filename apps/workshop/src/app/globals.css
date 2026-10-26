@@ -10,8 +10,8 @@
 @import "@daoyuan/ui/skeleton.css";
 @import "@daoyuan/ui/reveal.css";
 @import "@daoyuan/ui/app-entrance.css";
-@import "@daoyuan/content/modal/styles.css";
-@import "@daoyuan/content/modal/portrait-controls.css";
+@import "@daoyuan/modal/styles.css";
+@import "@daoyuan/modal/portrait-controls.css";
 @import "@daoyuan/ui/dialog.css";
 @import "@daoyuan/ui/drawer.css";
 @import "@daoyuan/ui/toast.css";
@@ -20,7 +20,7 @@
 @import "@daoyuan/ui/legal-consent.css";
 @import "@daoyuan/ui/state-panel.css";
 @import "@daoyuan/ui/diagnostics.css";
-@import "@daoyuan/content/embed/ui/status.css";
+@import "@daoyuan/modal/embed/ui/status.css";
 @import "@daoyuan/ui/mobile-shell.css";
 @import "@daoyuan/workshop-client/workshop-overlay.css";
 @import "@daoyuan/ui/notice.css";
@@ -32,6 +32,7 @@
 @source "../**/*.{ts,tsx}";
 @source "../../../../packages/auth/src/**/*.{ts,tsx}";
 @source "../../../../packages/content/src/**/*.{ts,tsx}";
+@source "../../../../packages/modal/src/**/*.{ts,tsx}";
 @source "../../../../packages/notifications/src/**/*.{ts,tsx}";
 @source "../../../../packages/ui/src/**/*.{ts,tsx}";
 @source "../../../../packages/workshop-client/src/**/*.{ts,tsx}";

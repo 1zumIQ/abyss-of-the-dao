@@ -19,6 +19,7 @@ import { useSafeAreaOwner } from './use-embed-mode';
 export interface WorkshopShellProps {
   children: ReactNode;
   navigation: WorkshopShellNavigation;
+  reportingAvailable: boolean;
   headerAccessory?: ReactNode;
   /** Search control of the current route, supplied by its owner. */
   search?: ReactNode;
@@ -31,6 +32,7 @@ export interface WorkshopShellProps {
 export function WorkshopShell({
   children,
   navigation,
+  reportingAvailable,
   headerAccessory,
   search,
   notificationAction,
@@ -53,7 +55,7 @@ export function WorkshopShell({
         {translateCopy("workshopshell.skipToMainContent")}</a>
       <NavigationProgress><WorkshopMobileShell navigation={navigation}
         menuItems={mobileMenuItems} menuBadgeCount={mobileMenuBadgeCount}>
-        <Header navigation={navigation} search={search} notificationAction={notificationAction}
+        <Header reportingAvailable={reportingAvailable} navigation={navigation} search={search} notificationAction={notificationAction}
           leadingRef={setLeadingTarget} brandAccessory={headerAccessory}
           sidebarOpen={sidebarOpen}
           onToggleSidebar={directory ? () => setSidebarOpen((open) => !open) : undefined} />

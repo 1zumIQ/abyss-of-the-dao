@@ -104,9 +104,9 @@ export default {
       'workshop-governance.identity.server',
     ],
     'review.ui.client': [
-      'content.modal.entry',
-      'content.modal.frame',
-      'content.modal.portrait-controls',
+      'modal.entry',
+      'modal.frame',
+      'modal.portrait-controls',
       'domain.mod-content',
       'i18n.core',
       'i18n.react',

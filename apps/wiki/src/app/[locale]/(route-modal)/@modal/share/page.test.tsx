@@ -2,18 +2,14 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { provider } from '@/tooling/testing/render-with-providers';
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { ModalInteractionProvider } from '@daoyuan/catalog-modal/client';
-import { UserPreferencesProvider } from '@daoyuan/catalog-preferences/client';
+import { ModalInteractionProvider } from '@/features/modal/navigation/ModalInteractionProvider';
+import { UserPreferencesProvider } from '@/features/preferences/UserPreferencesProvider';
 import { ToastProvider } from '@daoyuan/ui/toast';
 import { renderWithProviders } from '@/tooling/testing/render-with-providers';
 import ShareModalPage from './page';
-import type { ReadyShareLanding, ShareLandingResult } from '@/platform/sharing';
-import {
-  encodeFavoriteListPreference,
-  encodeVersionPreference,
-  FAVORITES_STORAGE_KEY,
-  VERSION_STORAGE_KEY,
-} from '@daoyuan/catalog-preferences/domain';
+import type { ReadyShareLanding, ShareLandingResult } from '@/platform/sharing/landing';
+import { encodeFavoriteListPreference, encodeVersionPreference } from '@/features/preferences/preference-storage-codecs';
+import { FAVORITES_STORAGE_KEY, VERSION_STORAGE_KEY } from '@/features/preferences/preferences';
 
 const replaceMock = vi.hoisted(() => vi.fn());
 const backMock = vi.hoisted(() => vi.fn());
@@ -26,9 +22,9 @@ vi.mock('next/navigation', async () => { const { createNextNavigationMock } = aw
   useSearchParams: () => new URLSearchParams(window.location.search),
 }); });
 
-vi.mock('@/platform/sharing', async () => {
-  const actual = await vi.importActual<typeof import('@/platform/sharing')>(
-    '@/platform/sharing',
+vi.mock('@/platform/sharing/landing', async () => {
+  const actual = await vi.importActual<typeof import('@/platform/sharing/landing')>(
+    '@/platform/sharing/landing',
   );
   return {
     ...actual,

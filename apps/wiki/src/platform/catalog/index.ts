@@ -1,7 +1,7 @@
 import 'server-only';
 
-import { createCatalogReader } from '@daoyuan/catalog-data/server/catalog';
-import type { CatalogSearchAssets } from '@daoyuan/catalog-data/server/search';
+import { createCatalogReader } from '@/shared/catalog/reader';
+import type { CatalogSearchAssets } from '@daoyuan/data/search';
 import { parseWikiProviderAssetOriginConfig } from '#wiki/provider/assets';
 import {
   loadCatalogSearchArtifact,
