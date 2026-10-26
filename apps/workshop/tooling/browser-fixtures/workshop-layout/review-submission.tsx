@@ -57,7 +57,7 @@ const diff = {
     textFileChanges: 1,
   },
 };
-const images = Array.from({ length: 8 }, (_, index) => {
+const images = Array.from({ length: new URLSearchParams(window.location.search).has('large-gallery') ? 32 : 8 }, (_, index) => {
   const hue = 215 + index * 17;
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="480" height="720"><defs><linearGradient id="g" x2="1" y2="1"><stop stop-color="hsl(${hue} 45% 16%)"/><stop offset="1" stop-color="hsl(${hue + 35} 55% 42%)"/></linearGradient></defs><rect width="480" height="720" fill="url(#g)"/><circle cx="240" cy="285" r="110" fill="hsl(${hue} 35% 75% / .45)"/><path d="M70 720Q110 440 240 420T410 720" fill="hsl(${hue} 30% 10% / .75)"/><text x="36" y="64" fill="white" font-family="serif" font-size="30">Snow ${index + 1}</text></svg>`;
   return {
@@ -160,7 +160,7 @@ export function ReviewSubmissionFixture() {
           conflictCount: 0,
           entryCount: 27,
           styleCount: 1,
-          assetCount: 8,
+          assetCount: images.length,
           hasReadme: true,
           openingPresetCount: 0,
         }}

@@ -128,7 +128,7 @@ export function VirtualizedPackageMasonry<Item extends PublicPackageListItemV1>(
     ])].sort((a, b) => a - b) : defaultRangeExtractor(range)
   ), [items.length, reflowing]);
 
-  const { isActive, virtualizer } = useAppRouterWindowVirtualizer<HTMLDivElement>({
+  const { isActive, virtualItems: entries, totalSize, virtualizer } = useAppRouterWindowVirtualizer<HTMLDivElement>({
     enabled: measurable,
     count: items.length,
     lanes: metrics.columns,
@@ -176,7 +176,6 @@ export function VirtualizedPackageMasonry<Item extends PublicPackageListItemV1>(
     flushSync(() => measureGridRef.current());
   }), []);
 
-  const entries = virtualizer.getVirtualItems();
   const itemTargets = useCallback(() => entries.flatMap((entry) => {
     const element = virtualizer.elementsCache.get(entry.key);
     return element ? [{ element, width: metrics.columnWidth,
@@ -212,7 +211,7 @@ export function VirtualizedPackageMasonry<Item extends PublicPackageListItemV1>(
   return (
     <section ref={gridRef} className="c-directory-masonry" aria-label={t("public_content")}>
       {isActive ? (
-        <div className="c-directory-masonry__canvas" style={{ height: virtualizer.getTotalSize() }}>
+        <div className="c-directory-masonry__canvas" style={{ height: totalSize }}>
           {entries.map((entry) => items[entry.index] ? (
             <div key={entry.key} data-index={entry.index} ref={measureCard}
               className="c-directory-masonry__item"
