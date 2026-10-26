@@ -231,6 +231,12 @@ and also carries only the applicable scoped tags. For scoped pages, the operatio
 expands each canonical public path to both internal locale paths, including every
 affected historical release. The installed framework already stores each raw
 localized pathname as a tag on HTML, full RSC and cacheable loading shells.
+The Workshop locale proxy normalizes consumer-page segment encoding in its
+internal rewrite. Accepted spellings such as a package ID's literal `:`, `%3a`
+and canonical `%3A` therefore reach the same canonical localized pathname and
+cache tag, without changing the public URL or its locale preference.
+The Response Store may keep distinct outer entries for those public URL spellings;
+the common tag makes one scoped purge invalidate all of them.
 Those existing page tags and API scope tags are submitted in one awaited provider
 purge, avoiding a separate metadata-shard fanout per locale/history entry. No new
 page tagging mechanism or framework patch is added. A full/unknown-scope fallback
@@ -335,9 +341,15 @@ design, beyond this dependency-scope change.
 The refresh plan is rebuilt for repeated terminal-success, recovered-commit and
 redelivered empty-queue cases. `changed: false` can mean that the pointer/ledger
 already committed, while the prior cache acknowledgement was lost. The owning
-recovery path must still finish refresh. A narrowly scoped normal event must not
-turn into an unrelated global flush merely because it is retried; unknown
-recovery scope uses the explicit safe fallback.
+recovery path must still finish refresh. Publication retries retain their durable
+publication/attempt or committed request identity and can rebuild the same narrow
+scope. Queue envelopes only wake the FIFO drainer: a `request_committed` message
+can drain a different, older request whose original wake-up was lost. Every Queue
+redelivery therefore uses the full fallback, even when the envelope names a
+request or the new drain succeeds. Neither identity proves which request an
+earlier delivery committed before losing its refresh acknowledgement. First
+deliveries still scope successful drains to the actual committed request; an
+empty first delivery can resolve its named, already-completed request.
 
 The HTML/RSC operational smoke warms both representations in the same POP,
 publishes one forced reconciliation message, and observes each representation's
@@ -369,6 +381,7 @@ that changed while leaving independent cached responses available.
 | SSR package/publisher/directory projection dependencies | [`public-index-query.ts`](../../packages/registry/src/domain/public-index-query.ts), [request-owned page reads](../../apps/workshop/src/app/workshop/_lib/public-registry.ts) |
 | Exact HTTP overview/content projection dependencies | [`public-reader.ts`](../../packages/registry/src/server/materialized/public-reader.ts) |
 | Release mutation and publisher-family convergence | [`index-composer.ts`](../../packages/registry/src/server/publication/index-composer.ts) |
+| Canonical localized page invalidation tags | [Workshop locale proxy](../../apps/workshop/src/proxy.ts) |
 | Page/provider invalidation and API headers | [`consumer-cache.ts`](../../apps/workshop/src/platform/registry/consumer-cache.ts), [`public-cache-policy.ts`](../../apps/workshop/src/platform/registry/public-cache-policy.ts) |
 | Publication completion and recovery | [`orchestration.ts`](../../packages/publication/src/workflow/orchestration.ts), [Cloudflare Workflow entry](../../apps/workshop/src/platform/providers/cloudflare/workflows/publication.ts) |
 | Metadata drain/maintenance and acknowledgement | [`registry-metadata-consumer.ts`](../../apps/workshop/src/platform/providers/cloudflare/registry-metadata-consumer.ts), [`maintenance.ts`](../../packages/registry/src/server/publication/maintenance.ts) |
