@@ -9,7 +9,7 @@ import {
 } from '@daoyuan/content/modal/media';
 
 import { createImageComponents } from '@daoyuan/ui/image/components';
-import { testImageAdapter } from '../../../testing/image-adapter';
+import { testImageAdapter } from '@daoyuan/catalog-data/testing/image-adapter';
 
 /** Exercises the shared Media owner through the progressive image the modal renders. */
 const { ProgressiveImage } = createImageComponents(testImageAdapter.Image, testImageAdapter.getImageRequest);

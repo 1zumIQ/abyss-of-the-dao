@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, screen, waitFor, within } from '@testing-library/react';
-import { renderWithNotificationOwner as render } from '@/tooling/testing/notification-provider';
+import { renderWithNotificationOwner as render } from '@daoyuan/notifications/testing/notification-owner';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 import { NuqsAdapter } from 'nuqs/adapters/next/app';

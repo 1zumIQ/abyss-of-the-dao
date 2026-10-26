@@ -13,9 +13,9 @@ import {
 } from 'react';
 import type { ReactVirtualizer } from '@tanstack/react-virtual';
 import { useAppRouterWindowVirtualizer } from '@daoyuan/ui/window-virtualizer';
-import { ChangelogCharacterLink } from '@/modules/catalog/changelog/modal-opening';
+import { ChangelogCharacterLink } from '@daoyuan/catalog-changelog/modal-opening';
 import { resolveRootSlotModalRoute } from '@daoyuan/catalog-modal/routes';
-import { ChangelogModalNavigationState } from '@/modules/catalog/changelog/client';
+import { ChangelogModalNavigationState } from '@daoyuan/catalog-changelog/client';
 import { useHydrated } from '@daoyuan/wiki-ui/shell/useHydrated';
 import { chunkRows, getRootFontSize, readCssLength } from '@daoyuan/wiki-ui/shell/grid-metrics';
 import {

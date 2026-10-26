@@ -10,7 +10,7 @@ import {
   resolveWikiModalPreviewImage,
   WikiModalPortraitPreviewImage,
 } from './WikiModalImage';
-import { TestImageAdapterProvider, testImageAdapter } from '../../../testing/image-adapter';
+import { TestImageAdapterProvider, testImageAdapter } from '@daoyuan/catalog-data/testing/image-adapter';
 
 const image = {
   url: 'https://assets.example/characters/images/v1/wiki-modal.image.0123456789.webp',
