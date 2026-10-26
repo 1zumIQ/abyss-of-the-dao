@@ -11,25 +11,27 @@ import {
   readDiscordOAuthRuntimeConfig,
   readOAuthCallbackContext,
   setAuthCookie,
-} from '@/modules/auth/server';
+} from '@/platform/auth/server';
 import {
   createEmbedGrant,
-  createRuntimeEmbedGrantRepository,
-} from '@/modules/auth/embed-session/server';
+} from '@daoyuan/auth/wiki/embed-session';
 import {
   completeExternalEmbedAuthAttempt,
-  createRuntimeExternalEmbedAttemptRepository,
-} from '@/modules/auth/external-embed/server';
+} from '@daoyuan/auth/wiki/external-embed';
 import {
   completeDpopConsumerAttempt,
-  createRuntimeDpopAttemptRepository,
   mintDpopConsumerGrant,
-} from '@/modules/auth/dpop-consumer/server';
+} from '@daoyuan/auth/wiki/dpop-consumer';
 import {
   getApplauseAccountIdentifier,
   readApplauseRuntimeConfig,
 } from '@/modules/catalog/applause/server/config';
 import { logWikiServerFailure } from '@daoyuan/wiki-observability/server';
+import {
+  createRuntimeDpopAttemptRepository,
+  createRuntimeEmbedGrantRepository,
+  createRuntimeExternalEmbedAttemptRepository,
+} from '@/platform/auth/repositories';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';

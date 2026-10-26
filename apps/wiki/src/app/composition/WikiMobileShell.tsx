@@ -25,7 +25,7 @@ import {
   useMobileShellThemeMenuItem,
 } from '@daoyuan/ui/mobile-shell';
 
-import { useAuth } from '@/modules/auth/client/AuthProvider';
+import { useAuth } from '@daoyuan/auth/wiki/client';
 import { fortuneIndexPath } from '@daoyuan/catalog-data/domain/fortune-routes';
 import { useUserPreferences } from '@daoyuan/catalog-preferences/client/UserPreferencesProvider';
 import { WikiMainNavigationLink } from '@daoyuan/wiki-ui/shell/WikiMainNavigationLink';

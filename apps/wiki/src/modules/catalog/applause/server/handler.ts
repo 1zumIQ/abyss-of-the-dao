@@ -39,7 +39,7 @@ import {
   getApplauseQuotaResponseMetadata,
   getApplauseSuccessCachePolicy,
 } from './response';
-import type { DpopSecurityFailure } from '@/modules/auth/dpop-consumer/server';
+import type { DpopSecurityFailure } from '@daoyuan/auth/wiki/dpop-consumer';
 import type { ApplauseRuntimeServices } from './runtime';
 
 type ApplauseRouteName = 'write' | 'quota' | 'rankings' | 'weekly-rankings';

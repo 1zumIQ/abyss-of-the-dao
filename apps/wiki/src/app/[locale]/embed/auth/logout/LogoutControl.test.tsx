@@ -7,7 +7,7 @@ import { setClientLocale } from '@daoyuan/i18n/browser';
 
 const logout = vi.fn<() => Promise<boolean>>();
 
-vi.mock('@/modules/auth/client/AuthProvider', () => ({
+vi.mock('@daoyuan/auth/wiki/client', () => ({
   useAuth: () => ({ logout }),
 }));
 

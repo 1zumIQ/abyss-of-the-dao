@@ -14,7 +14,7 @@ import { useErrorReportingSettingsSection } from '@daoyuan/ui/error-reporting-se
 import { Image as ImageIcon } from 'lucide-react';
 import { useEffect } from 'react';
 
-import type { AuthSettingsDialogRenderProps } from '@/modules/auth/client/AuthProvider';
+import type { AuthSettingsDialogRenderProps } from '@daoyuan/auth/wiki/client';
 import { ApplauseCoreBoundary } from '@daoyuan/applause/client/core-boundary';
 import {
   useApplauseQuota,

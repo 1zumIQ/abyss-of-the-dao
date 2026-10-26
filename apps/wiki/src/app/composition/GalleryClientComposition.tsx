@@ -1,7 +1,7 @@
 'use client';
 
 import { useMemo, type ReactNode } from 'react';
-import { useAuth } from '@/modules/auth/client';
+import { useAuth } from '@daoyuan/auth/wiki/client';
 import {
   GalleryClientProvider,
   type GalleryClientDependencies,
