@@ -169,6 +169,9 @@ export const messages = defineMessages({
     "publicationretryconfirmationpolicy.confirmPublicationRetry": "Confirm publication retry",
     "publicationretryconfirmationpolicy.theSystemStartsANewAttemptFromCurrentPublication": "Publication will resume from its current progress",
     "publicationretryconfirmationpolicy.theRegisteredRetryAttemptCannotBeCancelledOrDeleted": "Once scheduled, this retry cannot be cancelled",
+    "reviewworkspace.reviewWorkspace": "Review workspace",
+    "reviewworkspace.closeReviewWorkspace": "Close review workspace",
+    "reviewworkspace.reviewDependenciesPublicationAndDecisionWithoutLeaving": "Check dependencies and record your decision without leaving the submission.",
     "diffTabs.workInformation": "Work information",
     "diffTabs.imageAndFileInformation": "Image and file information",
     "diffTabs.text": "Text"
@@ -341,6 +344,9 @@ export const messages = defineMessages({
     "publicationretryconfirmationpolicy.confirmPublicationRetry": "确认重试发布",
     "publicationretryconfirmationpolicy.theSystemStartsANewAttemptFromCurrentPublication": "将从当前进度继续发布",
     "publicationretryconfirmationpolicy.theRegisteredRetryAttemptCannotBeCancelledOrDeleted": "安排重试后无法取消",
+    "reviewworkspace.reviewWorkspace": "审核工作台",
+    "reviewworkspace.closeReviewWorkspace": "关闭审核工作台",
+    "reviewworkspace.reviewDependenciesPublicationAndDecisionWithoutLeaving": "无需离开当前内容，即可核对依赖并记录审核决定。",
     "diffTabs.workInformation": "作品信息",
     "diffTabs.imageAndFileInformation": "图片与文件信息",
     "diffTabs.text": "文本"

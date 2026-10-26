@@ -41,7 +41,7 @@ const completeCounts = new Map(candidates.map((item, index) => [item.id, index])
 function options(overrides: Partial<GalleryOrderingOptions> = {}): GalleryOrderingOptions {
   return {
     mode: 'discovery',
-    query: '',
+    searchActive: false,
     shuffleSeed: 0x1234_5678,
     weeklyRanking: { state: 'ready', counts: completeCounts },
     featuredTop: { state: 'ready', source: 'previous', characterIds: [] },
@@ -153,7 +153,7 @@ describe('gallery legacy ordering', () => {
     ];
     const result = orderGalleryCharacters(legacyCandidates, options({
       mode: 'legacy',
-      query: '宗门',
+      searchActive: true,
       weeklyRanking: { state: 'failed' },
       featureEnabled: false,
     }));
@@ -221,7 +221,7 @@ describe('gallery search ordering', () => {
       ];
       const result = orderGalleryCharacters(searchCandidates, options({
         mode,
-        query: '宗门',
+        searchActive: true,
         weeklyRanking: {
           state: 'ready',
           counts: new Map([[1, 10], [2, 20], [3, 30], [4, 30], [5, 10_000], [6, 30]]),

@@ -6,6 +6,7 @@ import { messages } from './messages';
 
 
 import { v4 as uuidV4 } from 'uuid';
+import { useCallback } from 'react';
 
 import type { WorkshopAuthoringAssetsReadModelV1 } from '@daoyuan/editor/authoring/domain';
 
@@ -16,10 +17,10 @@ export function useEntryImageUpload(initialAssets: WorkshopAuthoringAssetsReadMo
   const translateCopy = useTranslations(messages);
   const assetController = useDraftAssets(initialAssets);
 
-  async function uploadEntryImage(
+  const uploadEntryImage = useCallback(async (
     file: File,
     onProgress: (percentage: number) => void,
-  ): Promise<string> {
+  ): Promise<string> => {
     const path = `assets/image-${uuidV4()}.webp`;
     let uploadedAssetId = '';
     await assetController.structural('attach_image', async (expectedRevision) => {
@@ -35,7 +36,7 @@ export function useEntryImageUpload(initialAssets: WorkshopAuthoringAssetsReadMo
     });
     if (!uploadedAssetId) throw new Error(translate(messages, 'en', "useentryimageupload.theImageWasUploadedButItsAssetIdentifierCould"));
     return uploadedAssetId;
-  }
+  }, [assetController, initialAssets.draftId, translateCopy]);
 
   return { assetController, uploadEntryImage };
 }

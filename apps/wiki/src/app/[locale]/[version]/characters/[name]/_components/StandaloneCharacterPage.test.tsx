@@ -135,4 +135,37 @@ describe('StandaloneCharacterPage', () => {
     expect(applause.compareDocumentPosition(share) & Node.DOCUMENT_POSITION_FOLLOWING)
       .toBeTruthy();
   });
+
+  it('updates body links when the route version and navigation targets change', async () => {
+    const character = { ...han, rawText: '韩立遇见林若悠。' };
+    const navigation = [han, { ...han, id: 2, name: '林若悠' }];
+    const { rerender } = render(
+      <UserPreferencesProvider initialVersion="v52">
+        <StandaloneCharacterPage character={character} version="v52" navigationCharacters={navigation} />
+      </UserPreferencesProvider>,
+    );
+    await act(async () => { await Promise.resolve(); });
+
+    const bodyLink = await screen.findByRole('link', { name: '林若悠' });
+    expect(bodyLink).toHaveAttribute('href', '/v52/characters/%E6%9E%97%E8%8B%A5%E6%82%A0');
+    rerender(
+      <UserPreferencesProvider initialVersion="v52">
+        <StandaloneCharacterPage character={character} version="v53" navigationCharacters={navigation} />
+      </UserPreferencesProvider>,
+    );
+    expect(screen.getByRole('link', { name: '林若悠' }))
+      .toHaveAttribute('href', '/v53/characters/%E6%9E%97%E8%8B%A5%E6%82%A0');
+
+    rerender(
+      <UserPreferencesProvider initialVersion="v52">
+        <StandaloneCharacterPage
+          character={character}
+          version="v53"
+          navigationCharacters={[han, { ...han, id: 2, name: '林青', aliases: ['林若悠'] }]}
+        />
+      </UserPreferencesProvider>,
+    );
+    expect(screen.getByRole('link', { name: '林若悠' }))
+      .toHaveAttribute('href', '/v53/characters/%E6%9E%97%E9%9D%92');
+  });
 });

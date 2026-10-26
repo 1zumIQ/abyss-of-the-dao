@@ -6,7 +6,6 @@ import {
   compareWeeklyCharacters,
   realmSortWeight,
 } from '@daoyuan/content/character/domain';
-import { normalizeSearchQuery } from '@daoyuan/search/query';
 import { mixUint32 } from '@daoyuan/ui/stable-random';
 import type { GalleryCharacter, GalleryFeaturedRow, GalleryOrderMode } from '@/features/gallery/gallery';
 
@@ -27,7 +26,7 @@ export type GalleryFeaturedTop =
 
 export interface GalleryOrderingOptions {
   mode: GalleryOrderMode;
-  query: string;
+  searchActive: boolean;
   shuffleSeed: number;
   weeklyRanking: WeeklyRanking;
   featuredTop?: GalleryFeaturedTop;
@@ -123,15 +122,11 @@ export function orderGalleryCharacters(
   candidates: readonly GalleryCharacter[],
   options: GalleryOrderingOptions,
 ): GalleryOrderingResult {
-  const hasQuery = normalizeSearchQuery(options.query).length > 0;
-  if (hasQuery) {
+  if (options.searchActive) {
     return { characters: [...candidates], appliedMode: 'legacy' };
   }
   const effectiveMode = options.mode;
   const isLegacy = effectiveMode === 'legacy';
-  const fallbackCharacters = isLegacy
-    ? legacyOrder(candidates)
-    : stableRandomOrder(candidates, options.shuffleSeed);
   const fallbackMode = isLegacy ? 'legacy' as const : 'random' as const;
 
   const weeklyCounts = effectiveMode === 'ranked'
@@ -139,7 +134,9 @@ export function orderGalleryCharacters(
     : undefined;
   const orderedCharacters = weeklyCounts
     ? rankedOrder(candidates, weeklyCounts)
-    : fallbackCharacters;
+    : isLegacy
+      ? legacyOrder(candidates)
+      : stableRandomOrder(candidates, options.shuffleSeed);
   const appliedMode = weeklyCounts ? 'ranked' as const : fallbackMode;
 
   if (!options.featureEnabled) {

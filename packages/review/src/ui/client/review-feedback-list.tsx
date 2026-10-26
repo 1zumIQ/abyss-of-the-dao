@@ -29,7 +29,6 @@ export function ReviewFeedbackList({
   options,
 }: ReviewFeedbackListProps) {
   const translateCopy = useTranslations(messages);
-  const draftCounter = useRef(0);
   const addTrigger = useRef<HTMLButtonElement>(null);
   const removeTriggers = useRef(new Map<string, HTMLButtonElement>());
   const pendingFocus = useRef<string | 'add' | null>(null);
@@ -46,8 +45,7 @@ export function ReviewFeedbackList({
 
   function add(): void {
     if (feedback.length >= MAX_REVIEW_FEEDBACK_ITEMS) return;
-    draftCounter.current += 1;
-    onChange([...feedback, createEmptyFeedbackDraft(String(draftCounter.current))]);
+    onChange([...feedback, createEmptyFeedbackDraft(crypto.randomUUID())]);
   }
 
   function remove(key: string): void {

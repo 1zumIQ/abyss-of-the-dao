@@ -7,11 +7,11 @@ import { ConsumerReleaseEntryButton } from '@daoyuan/registry/ui/client/release/
 import { ConsumerReleaseInventoryPager } from '@daoyuan/registry/ui/client/release/ConsumerReleaseInventoryPager';
 
 import {
-  ShowcaseEmptyNote,
-  ShowcaseErrorNote,
-  ShowcaseSection,
-  ShowcaseSkeleton,
-} from '@daoyuan/review/ui/display/ShowcaseSection';
+  ReviewEmptyNote,
+  ReviewErrorNote,
+  ReviewSection,
+  ReviewSkeleton,
+} from '@daoyuan/review/ui/display/ReviewSection';
 
 import { useReviewSectionPage } from './use-review-section-page';
 
@@ -28,14 +28,14 @@ export function StylesSectionData({
   const items = section.page?.items ?? [];
 
   return (
-    <ShowcaseSection anchorId="review-section-styles" title={translateCopy("reviewstylessectiondata.style")}>
-      {section.isLoading ? <ShowcaseSkeleton /> : null}
+    <ReviewSection anchorId="review-section-styles" title={translateCopy("reviewstylessectiondata.style")}>
+      {section.isLoading ? <ReviewSkeleton /> : null}
       {section.error && !section.page ? (
-        <ShowcaseErrorNote onRetry={section.reload} />
+        <ReviewErrorNote onRetry={section.reload} />
       ) : null}
       {section.page ? (
         items.length === 0 ? (
-          <ShowcaseEmptyNote note={translateCopy("reviewstylessectiondata.thisSubmissionHasNoStyleFiles")} />
+          <ReviewEmptyNote note={translateCopy("reviewstylessectiondata.thisSubmissionHasNoStyleFiles")} />
         ) : (
           <ol className="c-pub-entry-list">
             {items.map(({ path }) => (
@@ -61,6 +61,6 @@ export function StylesSectionData({
           totalCount={section.page.total}
         />
       ) : null}
-    </ShowcaseSection>
+    </ReviewSection>
   );
 }

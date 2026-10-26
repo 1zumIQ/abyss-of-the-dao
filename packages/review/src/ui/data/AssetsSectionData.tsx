@@ -7,11 +7,11 @@ import { ReleaseImageGallery } from '@daoyuan/registry/ui/client/ReleaseImageGal
 import { ConsumerReleaseInventoryPager } from '@daoyuan/registry/ui/client/release/ConsumerReleaseInventoryPager';
 
 import {
-  ShowcaseEmptyNote,
-  ShowcaseErrorNote,
-  ShowcaseSection,
-  ShowcaseSkeleton,
-} from '@daoyuan/review/ui/display/ShowcaseSection';
+  ReviewEmptyNote,
+  ReviewErrorNote,
+  ReviewSection,
+  ReviewSkeleton,
+} from '@daoyuan/review/ui/display/ReviewSection';
 
 import { useReviewSectionPage } from './use-review-section-page';
 
@@ -24,14 +24,14 @@ export function AssetsSectionData({
   const items = section.page?.items ?? [];
 
   return (
-    <ShowcaseSection anchorId="review-section-assets" title={translateCopy("reviewassetssectiondata.imageAsset")}>
-      {section.isLoading ? <ShowcaseSkeleton /> : null}
+    <ReviewSection anchorId="review-section-assets" title={translateCopy("reviewassetssectiondata.imageAsset")}>
+      {section.isLoading ? <ReviewSkeleton /> : null}
       {section.error && !section.page ? (
-        <ShowcaseErrorNote onRetry={section.reload} />
+        <ReviewErrorNote onRetry={section.reload} />
       ) : null}
       {section.page ? (
         items.length === 0 ? (
-          <ShowcaseEmptyNote note={translateCopy("reviewassetssectiondata.thisSubmissionHasNoImageAssets")} />
+          <ReviewEmptyNote note={translateCopy("reviewassetssectiondata.thisSubmissionHasNoImageAssets")} />
         ) : (
           <ReleaseImageGallery
             images={items.map(({ asset, assetId }) => ({
@@ -55,6 +55,6 @@ export function AssetsSectionData({
           totalCount={section.page.total}
         />
       ) : null}
-    </ShowcaseSection>
+    </ReviewSection>
   );
 }

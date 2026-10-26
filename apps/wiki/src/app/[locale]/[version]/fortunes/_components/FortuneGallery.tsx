@@ -51,11 +51,12 @@ export function FortuneGallery() {
     : searchProgress === 'updating'
       ? t('updatingFortuneResults')
       : undefined;
+  const searchHits = search.status === 'ready' ? search.hits : undefined;
   const filtered = useMemo(() => {
-    const searchedFortunes = search.status === 'ready'
+    const searchedFortunes = searchHits
       ? rankCatalogSearchItems(
         data.fortunes,
-        search.hits,
+        searchHits,
         (fortune) => `fortune:${fortune.id}`,
       )
       : data.fortunes;
@@ -66,7 +67,7 @@ export function FortuneGallery() {
       );
   }, [
     data.fortunes,
-    search,
+    searchHits,
     selectedCategory,
   ]);
 
@@ -87,43 +88,45 @@ export function FortuneGallery() {
   const activeFilterCount = selectedCategory === 'all' ? 0 : 1;
   const canResetFilters = activeFilterCount > 0 || Boolean(query.trim());
 
-  function resetFilters() {
-    setQuery('');
-    setSelectedCategory('all');
-  }
+  const mobileChrome = useMemo(() => (
+    <MobileShellChrome
+      title={t('fortuneLibrary')}
+      search={{
+        label: t('searchFortunes'),
+        value: query,
+        onValueChange: setQuery,
+        onIntent: preloadSearch,
+        placeholder: t('searchFortunesPlaceholder'),
+      }}
+      menu={{
+        label: t('fortuneCategoriesSettings'),
+        badgeCount: activeFilterCount,
+        items: [
+          {
+            kind: 'custom',
+            key: 'filter-actions',
+            content: (
+              <MobileShellFilterMenuActions
+                activeFilterCount={activeFilterCount}
+                ariaLabel={t('fortuneFilterActions')}
+                resetDisabled={!canResetFilters}
+                onOpenFilters={() => setCategorySheetOpen(true)}
+                onResetFilters={() => {
+                  setQuery('');
+                  setSelectedCategory('all');
+                }}
+              />
+            ),
+          },
+        ],
+      }}
+    />
+  ), [activeFilterCount, canResetFilters, preloadSearch, query, setQuery, setSelectedCategory, t]);
 
   return (
     <div className="c-fortune-gallery">
       <CatalogSearchProgressStatus label={searchProgressLabel} />
-      <MobileShellChrome
-        title={t('fortuneLibrary')}
-        search={{
-          label: t('searchFortunes'),
-          value: query,
-          onValueChange: setQuery,
-          onIntent: preloadSearch,
-          placeholder: t('searchFortunesPlaceholder'),
-        }}
-        menu={{
-          label: t('fortuneCategoriesSettings'),
-          badgeCount: activeFilterCount,
-          items: [
-            {
-              kind: 'custom',
-              key: 'filter-actions',
-              content: (
-                <MobileShellFilterMenuActions
-                  activeFilterCount={activeFilterCount}
-                  ariaLabel={t('fortuneFilterActions')}
-                  resetDisabled={!canResetFilters}
-                  onOpenFilters={() => setCategorySheetOpen(true)}
-                  onResetFilters={resetFilters}
-                />
-              ),
-            },
-          ],
-        }}
-      />
+      {mobileChrome}
       <Drawer open={categorySheetOpen} onOpenChange={setCategorySheetOpen}>
         <DrawerContent
           showCloseButton={false}

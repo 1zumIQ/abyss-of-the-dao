@@ -47,6 +47,7 @@ export default {
       'rules.findings',
       'ui.badge',
       'ui.button',
+      'ui.cn',
       'ui.help-hint',
       'ui.refresh-action-button',
       'workshop-client.shell',
