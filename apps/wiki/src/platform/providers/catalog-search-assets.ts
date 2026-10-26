@@ -1,6 +1,6 @@
 import 'server-only';
 
-import type { ConcreteVersionKey } from '@daoyuan/catalog/versioning';
+import type { ConcreteVersionKey } from '@daoyuan/content/versioning';
 
 import { wikiResponseHeaders } from './response-headers';
 

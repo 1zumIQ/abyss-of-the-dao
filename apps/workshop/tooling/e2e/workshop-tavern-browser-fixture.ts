@@ -2,16 +2,16 @@ import type {
   WorkshopTavernApplyPlanV1,
   WorkshopTavernArtifactTransferV1,
   WorkshopTavernRegistrySnapshotTransferV1,
-} from '@daoyuan/catalog/embed/protocol/workshop-tavern';
+} from '@daoyuan/domain/tavern';
 
 import {
   createWorkshopPrivateArtifactClient,
-} from '@/modules/local-preview/client/private-artifact-fetch';
+} from '@daoyuan/previewer/workshop/client/private-artifact-fetch';
 import {
   createWorkshopTavernBridgeClient,
   type WorkshopTavernBridgeClient,
   type WorkshopTavernBridgeState,
-} from '@/modules/local-preview/client/tavern-bridge';
+} from '@daoyuan/previewer/workshop/client/tavern-bridge';
 
 export { createWorkshopPrivateArtifactClient };
 
@@ -38,6 +38,7 @@ declare global {
 function installBridgeFixture(): void {
   const actionIds = ['handshake_0123456789', 'prepare_0123456789'];
   const bridge = createWorkshopTavernBridgeClient({
+    reportingAvailable: false,
     targetWindow: window,
     createActionId: () => {
       const actionId = actionIds.shift();

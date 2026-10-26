@@ -5,7 +5,7 @@ import {
   type ListWorkshopPrivateObjectCleanupQueryV1,
   type ListWorkshopPublicationCleanupQueryV1,
   type ListWorkshopUploadCleanupQueryV1,
-} from '@/modules/administration/domain';
+} from '@daoyuan/workshop-governance/administration/domain';
 
 type SearchParams = Readonly<Record<string, string | string[] | undefined>>;
 

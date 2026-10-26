@@ -9,7 +9,7 @@ import { consumeDynamicUsage } from 'vinext/shims/headers';
 import { runWithExecutionContext } from 'vinext/shims/request-context';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
-import { createWorkshopAccessProxy } from '@/modules/access/server';
+import { createWorkshopAccessProxy } from '@/platform/access/proxy';
 import { dynamic, revalidate } from '@/app/workshop/[locale]/(site)/(consumer)/configurations/page';
 import { applyAppMiddleware } from '../../../../../../../node_modules/vinext/dist/server/app-middleware.js';
 import { createAppRscRequestHandler } from '../../../../../../../node_modules/vinext/dist/server/app-rsc-handler.js';

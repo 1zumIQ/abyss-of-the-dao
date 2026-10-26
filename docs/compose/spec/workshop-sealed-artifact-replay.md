@@ -1,5 +1,7 @@
 # Workshop sealed artifact replay
 
+Source ownership follows the [capability-package specification](../../architecture/capability-package-boundaries.md): Domain owns deterministic compilation/archive/replay construction, Rules owns complete verification, and Publication owns execution/recovery and frozen-build/object repositories. Review owns approval/start orchestration. Database owns the shared schema and transaction/fencing mechanisms; the App binds configured signers/providers/entrypoints. These target boundaries neither change historical bytes nor claim completed extraction.
+
 ## Authority and replay
 
 A verified sealed build is the authority for exact replay. Reconstruct the original Manifest v1 or v2 and deterministic ZIP bytes, preserve signatures and all persisted build/object identities, and verify the complete result before any Blob write. Retain the verified-artifact fast path. Missing, inconsistent or unsupported evidence fails closed; retries never replace a sealed build or resolve a historical private signing key merely to reuse a stored signature.

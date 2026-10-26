@@ -1,4 +1,5 @@
-import { applauseHandlers, applauseMethodNotAllowed } from '@/app/composition/applause-server';
+import { applauseMethodNotAllowed } from '@daoyuan/applause/server/http';
+import { applauseHandlers } from '@/app/composition/applause-server';
 
 export const runtime = 'nodejs';
 

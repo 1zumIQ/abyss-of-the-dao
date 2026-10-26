@@ -1,0 +1,30 @@
+import type { WorkspaceBoundaries } from '../../tooling/verification/module-boundaries/workspaces.ts';
+
+export default {
+  packageEntries: {
+    // Workshop's deployment-environment parsing and the canonical JSON hash
+    // identity run on the server; the remaining primitives are browser-safe.
+    runtimeKind: (key) => key === './workshop-runtime-environment' || key === './canonical-json-identity'
+      ? 'server'
+      : 'browser-safe',
+    grouping: 'file',
+  },
+  allowedEdges: {
+    'schema.canonical-json': ['schema.text'],
+    'schema.canonical-json-identity': ['schema.canonical-json'],
+    'schema.workshop-runtime-environment': ['schema.runtime-environment'],
+  },
+  entryFamilyTargets: {
+    'schema-entry-family': [
+      'schema.canonical-json',
+      'schema.canonical-json-identity',
+      'schema.platform-provider',
+      'schema.runtime-environment',
+      'schema.text',
+      'schema.versioned-envelope',
+      'schema.workshop-runtime-environment',
+    ],
+  },
+  srcTopLevelRoots: ['packages/schema/src'],
+  strictSourceRoots: ['packages/schema/src'],
+} satisfies WorkspaceBoundaries;

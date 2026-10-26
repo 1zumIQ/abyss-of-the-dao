@@ -3,7 +3,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 
 import {
   publicationWorkflowInputCodec,
-} from '@/modules/publication/domain';
+} from '@daoyuan/publication/domain';
 import {
   WorkshopReleasePublicationWorkflow,
   type PublicationStepRequest,

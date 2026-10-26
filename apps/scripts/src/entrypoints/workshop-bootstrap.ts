@@ -1,7 +1,7 @@
 import {
   controllerUrlForBootstrap,
   runWorkshopTavernBootstrap,
-} from '@/modules/workshop/tavern/entrypoint';
+} from '@daoyuan/tavern-runtime/entrypoint';
 
 declare const __DAOYUAN_WORKSHOP_APP_ORIGIN__: string;
 declare const __DAOYUAN_WORKSHOP_CHANNEL__: 'prod' | 'preview';

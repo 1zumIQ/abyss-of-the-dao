@@ -1,28 +1,30 @@
+import { isWorkshopBrowserReportingAvailable } from '@/platform/observability/browser-reporting';
 import type { ReactNode } from 'react';
 
 import {
   WorkshopHistoryTracker,
-} from '@/modules/authoring/ui/state/workshop-history-tracker';
+} from '@daoyuan/editor/authoring/ui/state/workshop-history-tracker';
 import {
   WorkshopTavernConnectionBadgeSlot,
-} from '@/modules/local-preview/ui/session/WorkshopTavernConnectionBadgeSlot';
-import { WorkshopShell } from '@/modules/shell/ui/WorkshopShell';
-import { WorkshopNotificationProvider } from '@/modules/shell/ui/WorkshopNotificationProvider';
+} from '@daoyuan/previewer/workshop/session/WorkshopTavernConnectionBadgeSlot';
 import {
   WorkshopBrowserAuthProvider,
-} from '@/modules/shell/ui/useWorkshopBrowserAuth';
+} from '@daoyuan/workshop-client/shell/useWorkshopBrowserAuth';
+
+import { WorkshopSiteNotifications } from './_components/WorkshopSiteNotifications';
+import { WorkshopSiteShell } from './_components/WorkshopSiteShell';
 
 export default function WorkshopLayout({ children }: { children: ReactNode }) {
   return (
     <WorkshopBrowserAuthProvider>
-      <WorkshopNotificationProvider>
+      <WorkshopSiteNotifications>
         <WorkshopHistoryTracker />
-        <WorkshopShell
-          headerAccessory={<WorkshopTavernConnectionBadgeSlot />}
+        <WorkshopSiteShell
+          headerAccessory={<WorkshopTavernConnectionBadgeSlot reportingAvailable={isWorkshopBrowserReportingAvailable()} />}
         >
           {children}
-        </WorkshopShell>
-      </WorkshopNotificationProvider>
+        </WorkshopSiteShell>
+      </WorkshopSiteNotifications>
     </WorkshopBrowserAuthProvider>
   );
 }

@@ -100,7 +100,7 @@ jobs:
         run: pnpm --silent report:change-surface --base "origin/$BASE_REF" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Install the solver Rust toolchain
-        working-directory: apps/workshop/solver
+        working-directory: packages/previewer/solver
         # rustup 1.28 and later install the rust-toolchain.toml toolchain with no
         # argument; older versions, such as the runner's, install it in `rustup show`.
         run: rustup toolchain install || rustup show

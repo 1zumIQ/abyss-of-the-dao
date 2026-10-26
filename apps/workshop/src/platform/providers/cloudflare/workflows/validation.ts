@@ -8,26 +8,31 @@ import {
 import { NonRetryableError } from 'cloudflare:workflows';
 import { instrumentWorkflowWithSentry } from '@sentry/cloudflare';
 
-import { validationExecutionWorkflowInputCodec } from '@/modules/validation/domain';
+import { validationExecutionWorkflowInputCodec } from '@daoyuan/validation/domain';
 import {
   runValidationWorkflow,
-} from '@/modules/validation/workflow/orchestration';
+} from '@daoyuan/validation/workflow/orchestration';
 import {
-  executeValidationRunOperation,
-  settleValidationRunOperation,
+  createValidationWorkflowOperations,
   ValidationWorkflowBoundaryError,
   ValidationWorkflowRetryError,
   VALIDATION_WORKFLOW_STEP_MAX_RETRIES,
-} from '@/modules/validation/workflow/operations';
+} from '@daoyuan/validation/workflow/operations';
+import { getWorkshopValidationWorkflowStepService } from '@/platform/validation/workflow-step-service';
 import {
   WORKSHOP_VALIDATION_CLAIM_LEASE_SECONDS,
-} from '@/platform/database/schema';
+} from '@daoyuan/database/workshop/schema';
 import {
   registerWorkshopObservability,
   workshopCloudflareWorkflowSentryOptions,
 } from '@/platform/providers/cloudflare/observability';
-import { reportWorkshopFailure } from '@/platform/observability/server';
+import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server';
 import { createReportedStepFailures } from './step-failures';
+
+const {
+  executeValidationRunOperation,
+  settleValidationRunOperation,
+} = createValidationWorkflowOperations(getWorkshopValidationWorkflowStepService);
 
 const RETRIES = Object.freeze({
   limit: VALIDATION_WORKFLOW_STEP_MAX_RETRIES,

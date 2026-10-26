@@ -6,14 +6,14 @@ import {
 import {
   readWorkshopMigrationPlan,
   WorkshopMigrationError,
-} from './migration-contract';
-import { formatWorkshopMigrationFailure } from './migration-failure-report';
+} from '@daoyuan/database/tooling/workshop/migration-contract';
+import { formatWorkshopMigrationFailure } from '@daoyuan/database/tooling/workshop/migration-failure-report';
 import {
   runWorkshopMigrations,
   type WorkshopMigrationRunResult,
   type WorkshopMigrationSession,
-} from './safe-migration-runner';
-import { withPostgresPoolClient } from './postgres-pool-session';
+} from '@daoyuan/database/tooling/workshop/safe-migration-runner';
+import { withPostgresPoolClient } from '@daoyuan/database/tooling/workshop/postgres-pool-session';
 
 type MigrationTarget = 'preview' | 'production';
 

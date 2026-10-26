@@ -21,22 +21,22 @@ import {
   workshopImageUploadIntentIdSchema,
   workshopPrivateImageObjectIdSchema,
   workshopSourceImageMediaTypeSchema,
-} from '@/modules/assets/domain';
+} from '@daoyuan/domain/assets';
 import type {
   WorkshopImageAttachmentOperations,
-} from '@/modules/assets/server/attachment-operations';
+} from '@daoyuan/assets/server/attachment-operations';
 import type {
   WorkshopImageNormalizationOperations,
   WorkshopImageSourceUpload,
-} from '@/modules/assets/server/normalization-operations';
+} from '@daoyuan/assets/server/normalization-operations';
 import type {
   WorkshopImagePreviewOperations,
-} from '@/modules/assets/server/preview-operations';
+} from '@daoyuan/assets/server/preview-operations';
 import type {
   WorkshopImageUploadOperations,
-} from '@/modules/assets/server/upload-operations';
-import { assetIdSchema } from '@/modules/content/domain';
-import { workshopBrowserJsonResponse } from '@/platform/browser-json';
+} from '@daoyuan/assets/server/upload-operations';
+import { assetIdSchema } from '@daoyuan/domain/mod-content';
+import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
 import {
   WORKSHOP_API_NO_STORE_HEADERS,
   WORKSHOP_API_RESPONSE_SECURITY_HEADERS,
@@ -45,8 +45,8 @@ import {
   readWorkshopRouteParameters,
 } from '@/app/workshop/api/_lib/http';
 import { z } from 'zod';
-import type { WorkshopHttpFailureReporter } from '@/platform/observability';
-import { reportWorkshopHttpFailure } from '@/platform/observability';
+import type { WorkshopHttpFailureReporter } from '@daoyuan/workshop-observability/failure';
+import { reportWorkshopHttpFailure } from '@daoyuan/workshop-observability/failure';
 import { runFailurePhaseSync } from '@daoyuan/monitoring/failure-phase';
 
 import {

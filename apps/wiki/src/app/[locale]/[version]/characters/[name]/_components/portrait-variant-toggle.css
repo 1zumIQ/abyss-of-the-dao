@@ -1,0 +1,153 @@
+.c-portrait-switch {
+  --portrait-switch-button-size: 1.625rem;
+  --portrait-switch-gap: 0.125rem;
+  --portrait-switch-position-motion: 260ms cubic-bezier(0.2, 0.8, 0.26, 1);
+  --portrait-switch-border-color: color-mix(in srgb, var(--gold-bright) 38%, transparent);
+  --portrait-switch-bg: color-mix(in srgb, var(--panel) 68%, transparent);
+  --portrait-switch-highlight: rgba(255, 246, 204, 0.12);
+  --portrait-switch-glow: color-mix(in srgb, var(--gold) 12%, transparent);
+  --portrait-switch-text: color-mix(in srgb, var(--text) 84%, transparent);
+  --portrait-switch-text-hover: var(--gold-bright);
+  --portrait-switch-text-active: var(--primary-foreground);
+  --portrait-switch-thumb-bg: linear-gradient(180deg, var(--gold), var(--gold-bright));
+  --portrait-switch-thumb-inset: rgba(255, 255, 255, 0.24);
+  position: absolute;
+  z-index: var(--z-modal-absolute);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--portrait-switch-gap);
+  padding: 0.1875rem;
+  border: 0.0625rem solid var(--portrait-switch-border-color);
+  border-radius: var(--radius-full);
+  background: var(--portrait-switch-bg);
+  box-shadow:
+    inset 0 0.0625rem 0.0625rem var(--portrait-switch-highlight),
+    inset 0 -0.0625rem 0.125rem color-mix(in srgb, var(--shadow-color) 18%, transparent),
+    0 0.3125rem 1rem color-mix(in srgb, var(--shadow-color) 32%, transparent),
+    0 0 0.625rem var(--portrait-switch-glow);
+  backdrop-filter: blur(0.75rem);
+  -webkit-backdrop-filter: blur(0.75rem);
+  appearance: none;
+  font: inherit;
+  white-space: nowrap;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: pointer;
+  pointer-events: auto;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: pan-y;
+}
+
+.c-portrait-switch__button {
+  position: relative;
+  z-index: var(--z-local-fg);
+  display: inline-grid;
+  place-items: center;
+  width: var(--portrait-switch-button-size);
+  height: var(--portrait-switch-button-size);
+  border: 0;
+  border-radius: var(--radius-full);
+  background: transparent;
+  color: var(--portrait-switch-text);
+  font-size: 1rem;
+  line-height: 1;
+  pointer-events: none;
+  transition: background 180ms cubic-bezier(0.2, 0, 0, 1), color 180ms cubic-bezier(0.2, 0, 0, 1), transform 180ms cubic-bezier(0.2, 0, 0, 1), box-shadow 180ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+/* Sliding highlight behind the active segment; follows touch drags and snaps into place on release. */
+.c-portrait-switch__thumb {
+  position: absolute;
+  top: 0.1875rem;
+  left: 0.1875rem;
+  z-index: var(--z-local-bg);
+  width: var(--portrait-switch-button-size);
+  height: var(--portrait-switch-button-size);
+  border-radius: var(--radius-full);
+  background: var(--portrait-switch-thumb-bg);
+  box-shadow:
+    inset 0 0 0 0.0625rem var(--portrait-switch-thumb-inset),
+    0 0.125rem 0.5rem color-mix(in srgb, var(--shadow-color) 28%, transparent);
+  transition: transform var(--portrait-switch-position-motion);
+  will-change: transform;
+  pointer-events: none;
+}
+
+.c-portrait-switch--dragging .c-portrait-switch__thumb {
+  transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .c-portrait-switch__thumb {
+    transition: none;
+  }
+}
+
+.c-portrait-switch:hover .c-portrait-switch__button:not([data-active="true"]),
+.c-portrait-switch:focus-visible .c-portrait-switch__button:not([data-active="true"]) {
+  color: var(--portrait-switch-text-hover);
+  background: color-mix(in srgb, var(--gold-bright) 14%, transparent);
+}
+
+.c-portrait-switch:focus-visible {
+  outline: 0.125rem solid var(--ring);
+  outline-offset: 0.0625rem;
+}
+
+.c-portrait-switch__button[data-active="true"] {
+  color: var(--portrait-switch-text-active);
+}
+
+.c-portrait-switch:active .c-portrait-switch__button:not([data-active="true"]) {
+  transform: translateY(0.0625rem);
+}
+
+.c-character-detail__portrait-switch {
+  --portrait-switch-border-color: color-mix(in srgb, var(--gold-bright) 50%, transparent);
+  --portrait-switch-bg: color-mix(in srgb, var(--panel) 86%, transparent);
+  --portrait-switch-highlight: rgba(255, 246, 204, 0.08);
+  --portrait-switch-glow: color-mix(in srgb, var(--gold) 16%, transparent);
+  --portrait-switch-text: color-mix(in srgb, var(--text) 86%, transparent);
+  --portrait-switch-text-active: #11140f;
+  --portrait-switch-thumb-bg: linear-gradient(180deg, #f6db8b, #caa24a);
+  --portrait-switch-thumb-inset: rgba(255, 255, 255, 0.28);
+  border-color: var(--portrait-switch-border-color);
+  border-radius: 0.1875rem;
+  background: var(--portrait-switch-bg);
+  box-shadow:
+    inset 0 0 0 0.0625rem var(--portrait-switch-highlight),
+    0 0.625rem 1.5rem color-mix(in srgb, var(--shadow-color) 46%, transparent),
+    0 0 0.75rem var(--portrait-switch-glow);
+}
+
+.c-character-detail__portrait-switch .c-portrait-switch__button {
+  border-radius: 0.125rem;
+  color: var(--portrait-switch-text);
+}
+
+.c-character-detail__portrait-switch:hover .c-portrait-switch__button:not([data-active="true"]),
+.c-character-detail__portrait-switch:focus-visible .c-portrait-switch__button:not([data-active="true"]) {
+  color: var(--portrait-switch-text-hover);
+  background: color-mix(in srgb, var(--gold-bright) 14%, transparent);
+}
+
+.c-character-detail__portrait-switch .c-portrait-switch__button[data-active="true"] {
+  color: var(--portrait-switch-text-active);
+}
+
+.c-character-detail__portrait-switch .c-portrait-switch__thumb {
+  border-radius: 0.125rem;
+  background: var(--portrait-switch-thumb-bg);
+  box-shadow:
+    inset 0 0 0 0.0625rem var(--portrait-switch-thumb-inset),
+    0 0.125rem 0.5rem color-mix(in srgb, var(--shadow-color) 32%, transparent);
+}
+
+/* Light theme. */
+[data-theme='light'] .c-portrait-switch {
+  --portrait-switch-highlight: rgba(255, 255, 255, 0.45);
+}
+
+[data-theme='light'] .c-character-detail__portrait-switch {
+  --portrait-switch-highlight: rgba(255, 255, 255, 0.35);
+}

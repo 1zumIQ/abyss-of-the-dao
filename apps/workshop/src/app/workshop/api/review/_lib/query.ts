@@ -5,7 +5,7 @@ import {
   listReviewQueueQuerySchemaV1,
   reviewQueueCursorSchemaV1,
   type ListReviewQueueQueryV1,
-} from '@/modules/review/domain';
+} from '@daoyuan/review/domain';
 import { decodeCanonicalCursor } from '@/app/workshop/api/_lib/canonical-cursor';
 import { z } from 'zod';
 

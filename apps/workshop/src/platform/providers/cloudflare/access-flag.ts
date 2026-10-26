@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { WORKSHOP_ACCESS_FLAG_KEY } from '@/modules/access/server/provider';
+import { WORKSHOP_ACCESS_FLAG_KEY } from '@daoyuan/workshop-governance/access/server';
 
 type WorkshopFlagshipBinding = Readonly<{
   getBooleanDetails(

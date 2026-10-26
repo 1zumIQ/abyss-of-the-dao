@@ -8,10 +8,10 @@ import {
   WorkshopCleanupAdministrationSchemaVersion,
   workshopCleanupAdministrationErrorCodeSchema,
   type WorkshopCleanupAdministrationErrorCode,
-} from '@/modules/administration/domain';
+} from '@daoyuan/workshop-governance/administration/domain';
 import {
   workshopAdministrationAccessHttpErrorCode,
-} from '@/modules/administration/server/http-access-error';
+} from '@daoyuan/workshop-governance/administration/server/http-access-error';
 import {
   WORKSHOP_ADMIN_API_NO_STORE_HEADERS,
   workshopApiErrorMapping,
@@ -20,8 +20,8 @@ import {
   type WorkshopApiErrorMapping,
   type WorkshopApiTransportErrorCode,
 } from '@/app/workshop/api/_lib/http';
-import { workshopBrowserJsonResponse } from '@/platform/browser-json';
-import type { WorkshopHttpFailureOutcome } from '@/platform/observability';
+import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
+import type { WorkshopHttpFailureOutcome } from '@daoyuan/workshop-observability/failure';
 
 const cleanupPublicErrorCodeSchema = z.union([
   workshopApiTransportErrorCodeSchema,

@@ -1,5 +1,11 @@
 /** @vitest-environment jsdom */
 
+import { presentWorkshopRegistryFailure } from '@daoyuan/registry/ui/client/registry-failure-presentation';
+import {
+  assertWorkshopAuthenticatedExactResource,
+  readWorkshopAuthenticatedExactResourceBytes,
+} from '@daoyuan/registry/client/authenticated-resource-reader';
+
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getClient, getCurrentScope } from '@sentry/browser';
@@ -22,26 +28,26 @@ vi.mock('@sentry/browser', async () => {
 vi.mock('@sentry/nextjs', async () => import('@sentry/browser'));
 
 import { initializeWorkshopBrowserObservability } from './bootstrap';
-import { dymodPublicKeyRegistryCodec } from '@/modules/dymod/domain';
-import { createWorkshopConsumerRegistrySession } from '@/modules/registry/client/consumer-session';
+import { dymodPublicKeyRegistryCodec } from '@daoyuan/domain/dymod/key-registry';
+import { createWorkshopConsumerRegistrySession } from '@daoyuan/registry/client/consumer-session';
 import {
   createWorkshopRegistrySnapshotClient,
   WORKSHOP_REGISTRY_BUILD_TRUST_ENVIRONMENT_VARIABLES,
-} from '@/modules/registry/client';
-import { createWorkshopPrivateArtifactClient, WorkshopPrivateArtifactReadError } from '@/modules/local-preview/client/private-artifact-fetch';
-import { createWorkshopPreviewRegistryResourceBytesPort } from '@/modules/local-preview/client/session-runtime';
+} from '@daoyuan/registry/client';
+import { createWorkshopPrivateArtifactClient, WorkshopPrivateArtifactReadError } from '@daoyuan/previewer/workshop/client/private-artifact-fetch';
+import { createWorkshopPreviewRegistryResourceBytesPort } from '@daoyuan/previewer/workshop/client/session-runtime';
 import {
   WorkshopPreviewSession,
   type WorkshopPreviewRegistryResourceBytesPort,
   type WorkshopPreviewWorkerLike,
-} from '@/modules/local-preview/client/session';
+} from '@daoyuan/previewer/workshop/client/session';
 import {
   createEmptyWorkshopPreviewWorkerProjection,
   decodeWorkshopPreviewWorkerRequest,
   encodeWorkshopPreviewWorkerResponse,
   type WorkshopPreviewWorkerResponse,
-} from '@/modules/local-preview/worker/protocol';
-import { WorkshopPreviewSessionBoundary, useWorkshopPreview } from '@/modules/local-preview/ui/session/WorkshopPreviewProvider';
+} from '@daoyuan/previewer/worker/protocol';
+import { WorkshopPreviewSessionBoundary, useWorkshopPreview } from '@daoyuan/previewer/workshop/session/WorkshopPreviewSession';
 
 const serverFailureId = 'f127cdbc-8304-48da-b42c-56a5a83b051f';
 
@@ -155,9 +161,12 @@ function previewSession(registryResources: WorkshopPreviewRegistryResourceBytesP
 }
 
 async function reportThroughPreviewOwner(failure: unknown) {
-  const session = previewSession(createWorkshopPreviewRegistryResourceBytesPort());
+  const session = previewSession(createWorkshopPreviewRegistryResourceBytesPort({
+    assertResource: assertWorkshopAuthenticatedExactResource,
+    readBytes: readWorkshopAuthenticatedExactResourceBytes,
+  }));
   vi.spyOn(session, 'setPackageIntent').mockRejectedValue(failure);
-  render(<ToastProvider><WorkshopPreviewSessionBoundary createSession={() => session} lifecycleTarget={null}>
+  render(<ToastProvider><WorkshopPreviewSessionBoundary reportingAvailable={false} presentRegistryFailure={presentWorkshopRegistryFailure} createSession={() => session} lifecycleTarget={null}>
     <DownloadProbe />
   </WorkshopPreviewSessionBoundary></ToastProvider>);
   fireEvent.click(screen.getByRole('button', { name: 'Load release' }));
@@ -214,9 +223,13 @@ describe('business failure owners through the serialized browser Sentry transpor
     writeErrorReportingPreference(enabled);
     const transportFailure = new TypeError('Network unavailable while loading release document');
     const session = previewSession(createWorkshopPreviewRegistryResourceBytesPort({
+      assertResource: assertWorkshopAuthenticatedExactResource,
+      readBytes: (resource, options) => readWorkshopAuthenticatedExactResourceBytes(resource, {
+        ...options,
         fetch: async () => { throw transportFailure; },
-      }));
-    render(<ToastProvider><WorkshopPreviewSessionBoundary createSession={() => session} lifecycleTarget={null}>
+      }),
+    }));
+    render(<ToastProvider><WorkshopPreviewSessionBoundary reportingAvailable={false} presentRegistryFailure={presentWorkshopRegistryFailure} createSession={() => session} lifecycleTarget={null}>
       <DownloadProbe />
     </WorkshopPreviewSessionBoundary></ToastProvider>);
     fireEvent.click(screen.getByRole('button', { name: 'Load release' }));

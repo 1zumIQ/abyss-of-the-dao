@@ -7,9 +7,9 @@ import { WORKSHOP_API_NO_STORE_HEADERS } from '@/app/workshop/api/_lib/http';
 import {
   WorkshopRegistryProtocolSchemaVersion,
   workshopRegistryErrorCodeSchema,
-} from '@/modules/registry/domain';
-import { workshopBrowserJsonResponse } from '@/platform/browser-json';
-import type { WorkshopHttpFailureOutcome } from '@/platform/observability';
+} from '@daoyuan/registry/domain';
+import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
+import type { WorkshopHttpFailureOutcome } from '@daoyuan/workshop-observability/failure';
 
 const workshopRegistryTransportErrorCodeSchema = z.enum([
   'INVALID_REQUEST',

@@ -16,16 +16,16 @@ import {
   DraftEditorProvider,
   useDraftCoordinatorSnapshot,
   useDraftSection,
-} from '@/modules/authoring/ui/state/draft-editor-provider';
+} from '@daoyuan/editor/authoring/ui/state/draft-editor-provider';
 import {
   DraftRevisionConflictError,
   type DraftSectionAdapter,
   type DraftSectionRead,
   type DraftSectionSaveResult,
-} from '@/modules/authoring/ui/state/draft-mutation-coordinator';
+} from '@daoyuan/editor/authoring/ui/state/draft-mutation-coordinator';
 import {
   WorkshopHistoryTracker,
-} from '@/modules/authoring/ui/state/workshop-history-tracker';
+} from '@daoyuan/editor/authoring/ui/state/workshop-history-tracker';
 
 const routePaths = ['/a', '/b', '/c'] as const;
 type RoutePath = (typeof routePaths)[number];

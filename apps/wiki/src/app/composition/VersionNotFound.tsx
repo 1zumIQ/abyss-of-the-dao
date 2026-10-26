@@ -6,7 +6,7 @@ import { StatePanel } from '@daoyuan/ui/state-panel';
 import { FileQuestion } from 'lucide-react';
 import Link from 'next/link';
 
-import { DEFAULT_VERSION_KEY, versionPath } from '@daoyuan/catalog/versioning';
+import { DEFAULT_VERSION_KEY, versionPath } from '@daoyuan/content/versioning';
 
 export function VersionNotFound({
   message = selectMessage(messages, 'characterDataVersionNotFound'),

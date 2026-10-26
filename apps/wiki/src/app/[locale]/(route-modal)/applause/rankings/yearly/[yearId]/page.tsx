@@ -1,4 +1,4 @@
-import { enumerateYearlyBoardParams } from '@/modules/catalog/applause/server';
+import { enumerateYearlyBoardParams } from '@/features/rankings/rankings-board';
 
 import { rankingsPeriodBoard, rankingsPeriodMetadata } from '../../_components/period-board';
 

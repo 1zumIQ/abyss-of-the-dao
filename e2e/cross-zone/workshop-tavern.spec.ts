@@ -19,11 +19,11 @@ import { build } from 'esbuild';
 import {
   DYMOD_ARTIFACT_MEDIA_TYPE,
   DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE,
-} from '@daoyuan/catalog/embed/protocol/workshop-dymod/media-types';
+} from '@daoyuan/domain/dymod/media-types';
 import {
   WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
   WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION,
-} from '@daoyuan/catalog/embed/protocol/workshop-tavern';
+} from '@daoyuan/domain/tavern';
 
 const packageId =
   'mod:pub_v1_0123456789abcdef0123456789abcdef.private_fetch';

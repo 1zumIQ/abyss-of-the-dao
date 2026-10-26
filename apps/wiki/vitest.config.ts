@@ -12,14 +12,13 @@ const fromProjectRoot = (path: string) => fileURLToPath(new URL(path, import.met
 // DOM. Server, domain and tooling tests otherwise use Node's native web APIs.
 const browserTests = [
   'src/**/*.test.tsx',
+  'src/shared/catalog/http.test.ts',
+  'src/features/modal/navigation/modal-history.test.ts',
+  'src/features/modal/navigation/route-history.test.ts',
+  'src/features/modal/share-landing/share-modal-handoff.test.ts',
   'tooling/**/*.test.tsx',
   'src/app/api/auth/discord/callback/route.test.ts',
   'src/app/api/auth/discord/start/route.test.ts',
-  'src/modules/auth/discord-oauth/server/callback-response.test.ts',
-  'src/modules/catalog/applause/client/client-store.test.ts',
-  'src/modules/catalog/modal/client/modal-history.test.ts',
-  'src/modules/catalog/modal/routes/index.test.ts',
-  'src/modules/catalog/sharing/modal-opening/share-modal-handoff.test.ts',
   'src/instrumentation-client.test.ts',
   'tooling/vinext/browser-route-manifest.test.ts',
   'tooling/vinext/interception-ownership.test.ts',
@@ -44,7 +43,7 @@ export default defineDaoyuanVitestConfig({
       },
       {
         find: /^#publishing\/agent-friendly$/u,
-        replacement: fromProjectRoot('./src/modules/catalog/publishing/config/agent-friendly.mjs'),
+        replacement: fromProjectRoot('./src/platform/publishing/config/agent-friendly.mjs'),
       },
       {
         find: /^#test\/global-css$/u,

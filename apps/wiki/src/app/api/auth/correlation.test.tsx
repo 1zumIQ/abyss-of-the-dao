@@ -31,8 +31,7 @@ async function startWiki(enabled: string) {
   vi.stubEnv('NEXT_PUBLIC_DAOYUAN_WIKI_ENVIRONMENT', 'preview');
   vi.stubEnv('__VINEXT_BUILD_ID', browserBuildId);
   const preference = await import('@daoyuan/monitoring/error-reporting-preference');
-  const reporter = await import('@/platform/observability/client-failure');
-  // oxlint-disable-next-line daoyuan-boundaries/path-imports -- Loads the framework's browser entry exactly as it runs.
+  const reporter = await import('@daoyuan/wiki-observability/client');
   await import('../../../instrumentation-client');
   await vi.dynamicImportSettled();
   return { ...preference, ...reporter };
@@ -106,9 +105,10 @@ describe('Auth diagnostic correlation', () => {
       });
       if (scenario !== 'no-consent') wiki.writeErrorReportingPreference(true);
       await vi.dynamicImportSettled();
-      const { AuthProvider, useAuth } = await import('@/modules/auth/client/AuthProvider');
+      const { AuthProvider, useAuth } = await import('@daoyuan/auth/wiki/client');
+      const { reportWikiAuthFailure } = await import('@/app/composition/auth-failure-reporting');
       function Status() { return createElement('output', null, useAuth().status); }
-      const view = render(createElement(AuthProvider, null, createElement(Status)));
+      const view = render(createElement(AuthProvider, { reportFailure: reportWikiAuthFailure }, createElement(Status)));
       await waitFor(() => expect(view.getByText('error')).toBeTruthy());
       await getClient()?.flush(1_000);
       if (scenario === 'no-consent') {
@@ -137,9 +137,10 @@ describe('Auth diagnostic correlation', () => {
       if (String(input) === '/api/auth/session') throw new TypeError('Failed to fetch');
       return new Response(null, { status: 200 });
     });
-    const { AuthProvider, useAuth } = await import('@/modules/auth/client/AuthProvider');
+    const { AuthProvider, useAuth } = await import('@daoyuan/auth/wiki/client');
+    const { reportWikiAuthFailure } = await import('@/app/composition/auth-failure-reporting');
     function Status() { return createElement('output', null, useAuth().status); }
-    const view = render(createElement(AuthProvider, null, createElement(Status)));
+    const view = render(createElement(AuthProvider, { reportFailure: reportWikiAuthFailure }, createElement(Status)));
     await waitFor(() => expect(view.getByText('error')).toBeTruthy());
     await getClient()?.flush(1_000);
 

@@ -1,7 +1,15 @@
 # Workshop
 
-Workshop is an independent delivery unit. Cloudflare Workers Builds executes
-from this directory:
+Workshop is an independent delivery unit. It retains configured routes/pages,
+Worker/Workflow/Queue/DO entrypoints, environment/provider bindings, deployment
+tooling and final composition. Complete feature implementations, repositories,
+state/UI and behavior tests follow their owners in the accepted
+[capability boundaries](../../docs/architecture/capability-package-boundaries.md).
+Existing App-local feature modules identify remaining migration work, not a permanent
+half-App/half-package design. [Project structure](../../docs/architecture/project-structure.md)
+records current source placement; this document does not implement the target moves.
+
+Cloudflare Workers Builds executes from this directory:
 
 ```sh
 pnpm cloudflare-builds:prepare
@@ -63,8 +71,9 @@ pnpm preview:workshop:vinext-auth
 ```
 
 This builds the Workshop vinext artifact, runs Wrangler at 3001, then starts Wiki
-vinext development at 3000. Browse only `http://127.0.0.1:3000/workshop`: Wiki owns
-OAuth and rewrites Workshop to 3001. There is no HMR; restart after source changes.
+vinext development at 3000. Browse only `http://127.0.0.1:3000/workshop`: Wiki hosts
+the configured Auth issuer routes and rewrites Workshop to 3001. There is no HMR;
+restart after source changes.
 Occupied 3000/3001 ports fail rather than drifting. The development file overrides
 only two local origins; database, R2, secrets and other values remain in
 `.env.cloudflare.preview`.

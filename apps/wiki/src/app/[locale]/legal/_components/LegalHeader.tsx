@@ -4,7 +4,7 @@ import { getDaoyuanWikiLegalDocument } from '@daoyuan/auth/contracts';
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import { uiMessages } from '@daoyuan/ui/messages';
 import { Settings } from 'lucide-react';
-import { useAuth } from '@/modules/auth/client/AuthProvider';
+import { useAuth } from '@daoyuan/auth/wiki/client';
 import { legalPageMessages } from './legal-messages';
 
 export function LegalHeader() {

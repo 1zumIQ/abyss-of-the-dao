@@ -22,6 +22,7 @@ import {
   decodedImageHandoffFor,
   recordDecodedImageHandoff,
 } from '@daoyuan/ui/image/handoff';
+import { useImageAdapter, type ImageAdapter } from '@daoyuan/ui/image/client';
 
 export type ImageSource = Readonly<{
   url: string;
@@ -361,4 +362,21 @@ export function createImageComponents(
   ProgressiveImage.displayName = 'ProgressiveImage';
 
   return Object.freeze({ ThumbnailImage, ProgressiveImage });
+}
+
+type ImageComponents = ReturnType<typeof createImageComponents>;
+
+// Every view under one adapter shares its components, so a grid of cards keeps
+// one component identity instead of building a set per instance.
+const componentsByAdapter = new WeakMap<ImageAdapter, ImageComponents>();
+
+/** Image components over the adapter the App bound for this tree. */
+export function useImageComponents(): ImageComponents {
+  const adapter = useImageAdapter();
+  let components = componentsByAdapter.get(adapter);
+  if (!components) {
+    components = createImageComponents(adapter.Image, adapter.getImageRequest);
+    componentsByAdapter.set(adapter, components);
+  }
+  return components;
 }

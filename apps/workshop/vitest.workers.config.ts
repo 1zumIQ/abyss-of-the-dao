@@ -1,5 +1,5 @@
 import { fileURLToPath } from 'node:url';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 
 import { defineDaoyuanVitestConfig } from '@daoyuan/config/testing/vitest-config';
 import type { Plugin } from 'vitest/config';
@@ -21,17 +21,16 @@ const cloudflareWorkflowsStub = fileURLToPath(
 );
 const workshopSource = fileURLToPath(new URL('./src', import.meta.url));
 
-// The Workflow entrypoints reach their step services through relative
-// `./step-service` imports (operations.ts), which Vite aliases cannot match.
-// Intercept the resolved module paths instead so the real database-backed
-// services never enter the Workers test bundle.
+// The Workflow entrypoints reach their step services through their App
+// compositions. Intercept the resolved module paths so the real
+// database-backed services never enter the Workers test bundle.
 const stepServiceDoubles: readonly (readonly [string, string])[] = [
   [
-    join(workshopSource, 'modules/publication/workflow/step-service.ts'),
+    join(workshopSource, 'platform/publication/workflow-step-service.ts'),
     workflowStepServiceDouble,
   ],
   [
-    join(workshopSource, 'modules/validation/workflow/step-service.ts'),
+    join(workshopSource, 'platform/validation/workflow-step-service.ts'),
     workflowStepServiceDouble,
   ],
 ];
@@ -40,21 +39,15 @@ function workflowStepServiceDoublesPlugin(): Plugin {
   return {
     name: 'workshop:workflow-step-service-doubles',
     enforce: 'pre',
-    resolveId(source, importer) {
+    resolveId(source) {
       for (const [realModule, double] of stepServiceDoubles) {
-        if (source === realModule) return double;
-        const aliased = source.replace(/^@\/(?=modules\/)/u, '');
+        // The `@` alias has already expanded App specifiers to extensionless
+        // absolute paths when this hook runs.
+        if (source === realModule || `${source}.ts` === realModule) return double;
+        const aliased = source.replace(/^@\/(?=(?:modules|platform)\/)/u, '');
         if (
           aliased.length !== source.length
           && join(workshopSource, `${aliased}.ts`) === realModule
-        ) {
-          return double;
-        }
-        if (
-          source === './step-service'
-          && importer !== undefined
-          && join(dirname(importer.split('?')[0] ?? ''), 'step-service.ts')
-            === realModule
         ) {
           return double;
         }
@@ -77,14 +70,6 @@ export default defineDaoyuanVitestConfig({
       {
         find: '#monitoring/tracing-provider',
         replacement: fileURLToPath(new URL('../../packages/monitoring/src/tracing/cloudflare.ts', import.meta.url)),
-      },
-      {
-        find: /^@\/modules\/publication\/workflow\/step-service$/u,
-        replacement: workflowStepServiceDouble,
-      },
-      {
-        find: /^@\/modules\/validation\/workflow\/step-service$/u,
-        replacement: workflowStepServiceDouble,
       },
       {
         find: /^cloudflare:workers$/u,

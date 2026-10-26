@@ -2,17 +2,17 @@ import { strict as assert } from 'node:assert';
 import { createHash } from 'node:crypto';
 import { readFile, writeFile } from 'node:fs/promises';
 
-import { createBlankAuthoringDraft } from '@/modules/authoring/domain/blank-draft';
-import { createDraftEntry } from '@/modules/authoring/domain/entry-mutations';
+import { createBlankAuthoringDraft } from '@daoyuan/editor/domain/blank-draft';
+import { createDraftEntry } from '@daoyuan/editor/domain/entry-mutations';
 import {
   requireWorkshopAuthoringDraftSectionSizes,
   WORKSHOP_AUTHORING_STYLE_SOURCE_MAX_BYTES,
-} from '@/modules/authoring/domain/section-size';
-import { readAuthoringDashboard } from '@/modules/authoring/server/dashboard-query';
+} from '@daoyuan/editor/domain/section-size';
+import { readAuthoringDashboard } from '@daoyuan/editor/authoring/server/dashboard-query';
 import {
   readAuthoringEditorPageBundle,
   readAuthoringEditorShell,
-} from '@/modules/authoring/server/editor-query';
+} from '@daoyuan/editor/authoring/server/editor-query';
 import {
   readAuthoringAssets,
   readAuthoringEditorBasic,
@@ -23,22 +23,28 @@ import {
   readAuthoringReadme,
   readAuthoringStyle,
   readAuthoringStyleList,
-} from '@/modules/authoring/server/section-read-query';
-import type { AuthoringDraftDataV2 } from '@/modules/content/domain/draft';
-import { readMaterializedAuthoringDraft } from '@/modules/content/server/drizzle-draft-slices';
-import { encodeAuthoringDraftForStorage } from '@/modules/content/server/draft-storage';
-import type { WorkshopActor } from '@/modules/identity/domain/contracts';
-import * as workshopSchema from '@/platform/database/schema';
+} from '@daoyuan/editor/authoring/server/section-read-query';
+import type { AuthoringDraftDataV2 } from '@daoyuan/domain/mod-content/draft';
+import { readMaterializedAuthoringDraft } from '@daoyuan/editor/drafts/drizzle-draft-slices';
+import { encodeAuthoringDraftForStorage } from '@daoyuan/editor/drafts/draft-storage';
+import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain/contracts';
+import * as workshopSchema from '@daoyuan/database/workshop/schema';
 import type {
   WorkshopDatabase,
   WorkshopDatabaseTransaction,
-} from '@/platform/database/contract';
+} from '@daoyuan/database/workshop/contract';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { PGlite } from '@electric-sql/pglite';
 import { eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/pglite';
 
-import { createWorkshopPGliteTestDatabase } from '../database/local-pglite';
+import { createWorkshopPGliteTestDatabase } from '@daoyuan/database/tooling/workshop/local-pglite';
+import { createDrizzleWorkshopValidationCatalogPort } from '@daoyuan/validation/server/drizzle-catalog';
+
+// The profile reads the trusted catalog from its local database under a fixed cache namespace.
+const editorQueryOptions = {
+  validationCatalog: createDrizzleWorkshopValidationCatalogPort(() => 'profile-authoring-reads'),
+};
 
 // Synthetic local data only. Run separately from builds, tests, and other
 // benchmarks. The optional data-dir file lets baseline/current processes reuse
@@ -239,9 +245,9 @@ async function main(): Promise<void> {
       readme: (transaction: WorkshopDatabaseTransaction) => readAuthoringReadme(transaction, actor, ids.draft),
       assets: (transaction: WorkshopDatabaseTransaction) => readAuthoringAssets(transaction, actor, ids.draft),
       'opening-presets': (transaction: WorkshopDatabaseTransaction) => readAuthoringOpeningPresets(transaction, actor, ids.draft),
-      'editor-shell': (transaction: WorkshopDatabaseTransaction) => readAuthoringEditorShell(transaction, actor, ids.draft),
-      'actual-leaf-basic': (transaction: WorkshopDatabaseTransaction) => readAuthoringEditorPageBundle(transaction, actor, ids.draft, { section: 'basic' }),
-      'actual-leaf-entries': (transaction: WorkshopDatabaseTransaction) => readAuthoringEditorPageBundle(transaction, actor, ids.draft, { section: 'entries', entryId: entryId(0) }),
+      'editor-shell': (transaction: WorkshopDatabaseTransaction) => readAuthoringEditorShell(transaction, actor, ids.draft, editorQueryOptions),
+      'actual-leaf-basic': (transaction: WorkshopDatabaseTransaction) => readAuthoringEditorPageBundle(transaction, actor, ids.draft, { section: 'basic' }, editorQueryOptions),
+      'actual-leaf-entries': (transaction: WorkshopDatabaseTransaction) => readAuthoringEditorPageBundle(transaction, actor, ids.draft, { section: 'entries', entryId: entryId(0) }, editorQueryOptions),
     };
     const operations = [
       ...Object.entries(readOperations).map(([name, operation]) => ({
@@ -255,8 +261,8 @@ async function main(): Promise<void> {
         transactionCount: 2,
         measurement: 'layout-and-leaf',
         execute: async () => {
-          const editor = await inReadTransaction((transaction) => readAuthoringEditorShell(transaction, actor, ids.draft));
-          const bundle = await inReadTransaction((transaction) => readAuthoringEditorPageBundle(transaction, actor, ids.draft, { section: 'basic' }));
+          const editor = await inReadTransaction((transaction) => readAuthoringEditorShell(transaction, actor, ids.draft, editorQueryOptions));
+          const bundle = await inReadTransaction((transaction) => readAuthoringEditorPageBundle(transaction, actor, ids.draft, { section: 'basic' }, editorQueryOptions));
           assert(editor && bundle);
           return { editor, leaf: bundle };
         },
@@ -266,8 +272,8 @@ async function main(): Promise<void> {
         transactionCount: 2,
         measurement: 'layout-and-leaf',
         execute: async () => {
-          const editor = await inReadTransaction((transaction) => readAuthoringEditorShell(transaction, actor, ids.draft));
-          const bundle = await inReadTransaction((transaction) => readAuthoringEditorPageBundle(transaction, actor, ids.draft, { section: 'entries', entryId: entryId(0) }));
+          const editor = await inReadTransaction((transaction) => readAuthoringEditorShell(transaction, actor, ids.draft, editorQueryOptions));
+          const bundle = await inReadTransaction((transaction) => readAuthoringEditorPageBundle(transaction, actor, ids.draft, { section: 'entries', entryId: entryId(0) }, editorQueryOptions));
           assert(editor && bundle);
           return { editor, leaf: bundle };
         },

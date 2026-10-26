@@ -1,10 +1,10 @@
 import { createRoot } from 'react-dom/client';
 
-import { LocalPreviewNodeInspector } from '@/modules/local-preview/ui/components';
+import { LocalPreviewNodeInspector } from '@daoyuan/previewer/ui/components';
 import type {
   LocalPreviewInteractionEntryContentDetailV1,
   LocalPreviewInteractionNodeV1,
-} from '@/modules/local-preview/view-model';
+} from '@daoyuan/previewer/view-model';
 
 import 'tailwindcss/preflight.css';
 import './fixture.css';

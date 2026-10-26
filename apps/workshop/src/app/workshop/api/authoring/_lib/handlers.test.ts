@@ -1,12 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { WorkshopActor } from '@/modules/identity/domain';
-import type { WorkshopProfileMutation } from '@/modules/identity/server';
-import type { WorkshopRequestIdentity } from '@/modules/identity/server/request-actor';
-import type { WorkshopDatabaseTransaction } from '@/platform/database/contract';
-import type { SanitizedWorkshopFailure } from '@/platform/observability';
-import { reportWorkshopServerFailure } from '@/platform/observability/server';
-import { installWorkshopFailureReporter } from '@/platform/observability/server/reporter';
+import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
+import type { WorkshopProfileMutation } from '@daoyuan/workshop-governance/identity/server';
+import type { WorkshopRequestIdentity } from '@daoyuan/workshop-governance/identity/server/request-actor';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
+import type { SanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure';
+import { reportWorkshopServerFailure } from '@daoyuan/workshop-observability/server';
+import { installWorkshopFailureReporter } from '@daoyuan/workshop-observability/server/reporter';
 
 import { createWorkshopAuthoringHttpHandlers } from './handlers';
 
@@ -15,7 +15,7 @@ const operations = vi.hoisted(() => ({
   deleteWorkshopUnpublishedPackage: vi.fn(),
 }));
 
-vi.mock('@/modules/authoring/server/package-mutations', () => operations);
+vi.mock('@daoyuan/editor/authoring/server/package-mutations', () => operations);
 
 const origin = 'https://daoyuan.example';
 const environment = Object.freeze({

@@ -1,0 +1,111 @@
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { afterEach, describe, expect, it } from 'vitest';
+import type { ModuleBoundaryConfig } from '../module-boundaries/config.ts';
+import {
+  listWorkspaceDirs,
+  loadModuleBoundaryConfig,
+  loadScopedModuleBoundaryConfig,
+  workspaceBoundaryFile,
+} from '../module-boundaries/workspaces.ts';
+
+const repoRoot = fileURLToPath(new URL('../../../', import.meta.url));
+
+const areasOf = (config: ModuleBoundaryConfig) => new Map(
+  [...config.publicEntries, ...config.privateAreas].map((area) => [area.id, area]),
+);
+
+const relationsOf = (config: ModuleBoundaryConfig): Set<string> => {
+  const relations = new Set(config.allowedEntryEdges.map(({ from, to }) => `${from} -> ${to}`));
+  for (const family of config.allowedEntryFamilies) {
+    for (const from of family.sourceIds) {
+      for (const to of family.targetIds) relations.add(`${from} -> ${to}`);
+    }
+  }
+  return relations;
+};
+
+describe('workspace boundary registries', async () => {
+  const full = await loadModuleBoundaryConfig(repoRoot);
+  const fullAreas = areasOf(full);
+  const fullRelations = relationsOf(full);
+  const registeredWorkspaces = listWorkspaceDirs(repoRoot)
+    .filter((dir) => existsSync(path.join(repoRoot, dir, workspaceBoundaryFile)));
+
+  it.each(registeredWorkspaces)('gives %s lint the full verdicts for its own imports', async (dir) => {
+    const { config, workspaceDirs } = await loadScopedModuleBoundaryConfig(path.join(repoRoot, dir), repoRoot);
+    expect(workspaceDirs?.[0]).toBe(dir);
+    const scopedAreas = areasOf(config);
+    for (const [id, area] of scopedAreas) expect(fullAreas.get(id), id).toEqual(area);
+
+    const ownAreaIds = [...scopedAreas.values()]
+      .filter((area) => area.sourceRoot === dir || area.sourceRoot.startsWith(`${dir}/`))
+      .map((area) => area.id);
+    const scopedRelations = relationsOf(config);
+    for (const from of ownAreaIds) {
+      for (const to of scopedAreas.keys()) {
+        const relation = `${from} -> ${to}`;
+        expect(scopedRelations.has(relation), relation).toBe(fullRelations.has(relation));
+      }
+    }
+  });
+
+  it.each(registeredWorkspaces)('makes %s lint depend on the registries of its source imports', async (dir) => {
+    const { default: boundaries } = await import(path.join(repoRoot, dir, workspaceBoundaryFile)) as {
+      default: { sourceImports?: readonly string[] };
+    };
+    const turboPath = path.join(repoRoot, dir, 'turbo.json');
+    const lintDependencies = existsSync(turboPath)
+      ? (JSON.parse(readFileSync(turboPath, 'utf8')) as {
+        tasks?: { lint?: { dependsOn?: readonly string[] } };
+      }).tasks?.lint?.dependsOn ?? []
+      : [];
+    for (const imported of boundaries.sourceImports ?? []) {
+      const { name } = JSON.parse(readFileSync(path.join(repoRoot, imported, 'package.json'), 'utf8')) as {
+        name: string;
+      };
+      expect(lintDependencies).toContain(`${name}#boundaries`);
+    }
+  });
+});
+
+describe('workspace boundary ownership', () => {
+  let fixtureRoot: string | undefined;
+  afterEach(() => {
+    if (fixtureRoot) rmSync(fixtureRoot, { recursive: true, force: true });
+    fixtureRoot = undefined;
+  });
+
+  const writeWorkspace = (dir: string, boundaries: string) => {
+    fixtureRoot ??= mkdtempSync(path.join(tmpdir(), 'daoyuan-boundaries-'));
+    writeFileSync(path.join(fixtureRoot, 'pnpm-workspace.yaml'), 'packages:\n  - packages/*\n');
+    mkdirSync(path.join(fixtureRoot, dir, 'src'), { recursive: true });
+    writeFileSync(path.join(fixtureRoot, dir, 'package.json'), JSON.stringify({
+      name: `@fixture/${path.basename(dir)}`,
+      exports: { './entry': './src/entry.ts' },
+    }));
+    writeFileSync(path.join(fixtureRoot, dir, workspaceBoundaryFile), `export default ${boundaries};\n`);
+  };
+
+  it('rejects an edge that starts in another workspace', async () => {
+    writeWorkspace('packages/a', "{ packageEntries: { runtimeKind: 'browser-safe', grouping: 'file' } }");
+    writeWorkspace('packages/b', `{
+      packageEntries: { runtimeKind: 'browser-safe', grouping: 'file' },
+      allowedEdges: { 'a.entry': ['b.entry'] },
+    }`);
+    await expect(loadModuleBoundaryConfig(fixtureRoot)).rejects.toThrow(
+      'packages/b/module-boundaries.ts edge source a.entry is not an area of the workspace.',
+    );
+  });
+
+  it('rejects an area outside its workspace', async () => {
+    writeWorkspace('packages/a', `{
+      privateAreas: [{ id: 'a.other', sourceRoot: 'packages/b/src', runtimeKind: 'browser-safe' }],
+    }`);
+    await expect(loadModuleBoundaryConfig(fixtureRoot)).rejects.toThrow(
+      'packages/a/module-boundaries.ts private area packages/b/src is outside the workspace.',
+    );
+  });
+});

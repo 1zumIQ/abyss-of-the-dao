@@ -16,6 +16,19 @@
 >
 > Deployment amendment, 2026-08-14: Original Preview-only/no-Production statements are historical. The same V1 file adapter shipped on Cloudflare Preview/Production; Production has used the same implementation/access gate since 2026-08-03.
 
+## Target capability ownership
+
+The [capability-package specification](../architecture/capability-package-boundaries.md)
+amends physical ownership without changing the behavior and historical delivery
+evidence below. Previewer owns the complete local-preview UI, session/store,
+Worker lifecycle and execution. Registry owns the complete browsing, consumer
+session, pinned identity/cache, acquisition, persistence and publication authority.
+Domain owns shared wire models and solver semantics; Rules owns shared judgments
+and complete verification. Previewer consumes Registry through its narrow access
+port and does not duplicate that session. Workshop Client supplies feature-independent browser
+integration; Workshop App retains pages/routes and configured resource/entrypoint
+binding. Remaining package extractions are targets, not completed work.
+
 ## Context
 
 The old server accepted only card `data.name`, selected defaults, resolved versions, and stored UUID/revision/CAS/quota configurations in Neon. It could not observe actual modified Worldbook/Regex content and incorrectly described desired defaults as installed state.
@@ -142,7 +155,7 @@ Withdrawn packages disappear from discovery/details (404), with minimal Index to
 
 ### 8. Share one state and complete two-phase checks
 
-Consumer layout owns one preview session/lazy Worker across directory/details/preview/configuration. Worker holds verified pinned Index, lazy ReleaseDocuments, local snapshot, actual/proposed. Main thread selects files, performs constrained authenticated-public-locator I/O, and projects bounded UI. No Registry identity through server sessions/Cookies/URL/leases.
+Previewer owns one preview session/lazy Worker across directory/details/preview/configuration; the consumer layout mounts and configures its package entry. Registry owns acquisition and the authoritative pinned-generation cache; the Worker receives verified facts through the preview port. Worker holds verified pinned Index, lazy ReleaseDocuments, local snapshot, actual/proposed. Main thread selects files, performs constrained authenticated-public-locator I/O, and projects bounded UI. No Registry identity through server sessions/Cookies/URL/leases.
 
 Import identifies ordinary installed exact nodes, retaining installed preferences unless users pin. It never changes versions/adds/removes/toggles. Yanked/withdrawn actual state remains diagnostic, never silently replaced or valid.
 
@@ -164,7 +177,7 @@ Use one diff view rather than dual actual/proposed panels. Unsatisfiable actions
 
 PubGrub propagation/learning/backjumping plus candidate pruning/intersections/unit propagation/MRV/stable ties implements deterministic first solution, not global optimality. Exclude withdrawals/yanks/hard exclusions; prefer hard pins, installed exact versions, then descending SemVer. Actual package presence is hard until explicit removal; amended components are soft except explicit roots/exclusions. Tie by full package ID. Build final graph/cycle/core/order only after version selection. UI uses localized business explanations, not solver internals.
 
-Fixed Rust 1.92.0/PubGrub 0.4.0/wasm-bindgen 0.2.126/Cargo.lock live in Workshop solver; committed browser outputs need no Rust during ordinary builds. Strict TS Zod/semver compiles bounded candidates; WASM owns solving; graphlib owns final graph. No vendoring/patching upstream MPL-2.0. Upgrades require audit/differential/property/real-Worker/production verification.
+Fixed Rust 1.92.0/PubGrub 0.4.0/wasm-bindgen 0.2.126/Cargo.lock live in `packages/previewer/solver`; committed outputs in `packages/previewer/generated/resolver` need no Rust during ordinary builds. Strict TS Zod/semver compiles bounded candidates; WASM owns solving; graphlib owns final graph. No vendoring/patching upstream MPL-2.0. Upgrades require audit/differential/property/real-Worker/production verification.
 
 Do not claim an arbitrary decision count is a correctness cap. Record bounded counters/time/final WASM memory, with operational iteration/deadline/cancellation/lifecycle watchdogs. Failure yields `resolution-incomplete`, never false UNSAT.
 

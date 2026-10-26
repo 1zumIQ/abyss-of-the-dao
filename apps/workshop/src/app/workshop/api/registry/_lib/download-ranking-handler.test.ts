@@ -2,28 +2,30 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 
 import {
   downloadRankingPageCodec,
-  decodeRegistryIndexWire,
   packageDownloadCountCodec,
   packageDownloadCountsCodec,
   registryDownloadRankingsApiPath,
   registryPackageDownloadCountApiPath,
   registryPackageDownloadCountsApiUrl,
+} from '@daoyuan/registry/domain';
+import {
+  decodeRegistryIndexWire,
   registrySnapshotDescriptorWireSchemaV1,
-} from '@/modules/registry/domain';
+} from '@daoyuan/domain/registry/snapshot';
 import type {
   DownloadRankingService,
   DownloadRankingSnapshotRead,
-} from '@/modules/registry/server';
-import { createRedisArtifactDownloadAuthority } from '@/modules/registry/server/artifact-download-metrics';
-import { createDownloadRankingService } from '@/modules/registry/server/download-rankings';
-import type { MaterializedRegistryReader } from '@/modules/registry/server/materialized/registry-reader';
-import { sanitizedWorkshopFailureSchema } from '@/platform/observability';
-import { readWorkshopFailureId } from '@/platform/observability/support';
+} from '@daoyuan/registry/server';
+import { createRedisArtifactDownloadAuthority } from '@daoyuan/registry/server/artifact-download-metrics';
+import { createDownloadRankingService } from '@daoyuan/registry/server/download-rankings';
+import type { MaterializedRegistryReader } from '@daoyuan/registry/server/materialized/registry-reader';
+import { sanitizedWorkshopFailureSchema } from '@daoyuan/workshop-observability/failure';
+import { readWorkshopFailureId } from '@daoyuan/workshop-observability/support';
 import {
   configureWorkshopServerObservability,
   reportWorkshopServerFailure,
-} from '@/platform/observability/server';
-import { installWorkshopFailureReporter } from '@/platform/observability/server/reporter';
+} from '@daoyuan/workshop-observability/server';
+import { installWorkshopFailureReporter } from '@daoyuan/workshop-observability/server/reporter';
 
 import { createDownloadRankingHttpHandlers } from './download-ranking-handler';
 

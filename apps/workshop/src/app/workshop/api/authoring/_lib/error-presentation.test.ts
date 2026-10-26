@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { WorkshopAuthoringError } from '@/modules/authoring/domain';
-import { WorkshopIdentityError } from '@/modules/identity/domain';
+import { WorkshopAuthoringError } from '@daoyuan/editor/domain/contracts';
+import { WorkshopIdentityError } from '@daoyuan/workshop-governance/identity/domain';
 import { projectWorkshopDraftAssetError } from '../../drafts/_lib/asset-http';
 import { projectWorkshopAuthoringHttpError } from './http';
 import { classifyWorkshopAuthoringError } from './error-presentation';

@@ -5,7 +5,7 @@ import {
   NOTIFICATION_LIMITS,
 } from '@daoyuan/notifications/contracts';
 import { parseWorkshopJson } from '@/app/workshop/api/_lib/http';
-import { createNotificationAdministrationHandlers } from '@/modules/notifications/server/handlers';
+import { createWorkshopNotificationAdministrationHandlers } from './handlers';
 
 const id = '8ca6f7fc-fae0-4469-baf8-59b8fe076d60';
 
@@ -14,7 +14,7 @@ function setup() {
     const command = createNotificationCommandCodec.decode(raw).data;
     return adminNotificationCodec.encode({ ...command, id: command.notificationId, audience: command.audience.type, publishedAt: 1, contentRevision: 1 });
   });
-  const handlers = createNotificationAdministrationHandlers({
+  const handlers = createWorkshopNotificationAdministrationHandlers({
     environment: { DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true' },
     requireAccess: async () => undefined,
     evaluateMutation: () => ({ ok: true }),

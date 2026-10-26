@@ -6,21 +6,21 @@ import type { ReactNode } from 'react';
 import { setClientLocale } from '@daoyuan/i18n/browser';
 import { translate, type Locale } from '@daoyuan/i18n/core';
 import { LocaleProvider } from '@daoyuan/i18n/react';
-import { AdministrationPage } from '@/modules/administration/ui/admin-page';
-import { LocalPreviewGraph } from '@/modules/local-preview/ui/components/LocalPreviewGraph';
-import { localPreviewMessages } from '@/modules/local-preview/ui/messages';
-import { workshopPreviewHeaderStats } from '@/modules/local-preview/ui/panel/presentation';
-import { ReviewDiffCompact, type ReviewDiffCompactProps } from '@/modules/review/ui/client/ReviewDiffCompact';
-import { ReviewStaleData } from '@/modules/review/ui/client/review-data-failure';
-import { PublicationOperations } from '@/modules/review/ui/publication-operations';
-import { messages as reviewDataMessages } from '@/modules/review/ui/data/messages';
-import { ReviewPage } from '@/modules/review/ui/review-page';
-import { StaleData } from '@/modules/shell/ui/StaleData';
+import { AdministrationPage } from '@daoyuan/workshop-governance/administration/ui/admin-page';
+import { LocalPreviewGraph } from '@daoyuan/previewer/ui/components/LocalPreviewGraph';
+import { localPreviewMessages } from '@daoyuan/previewer/ui/messages';
+import { workshopPreviewHeaderStats } from '@daoyuan/previewer/workshop/panel/presentation';
+import { ReviewDiffCompact, type ReviewDiffCompactProps } from '@daoyuan/review/ui/client/ReviewDiffCompact';
+import { ReviewStaleData } from '@daoyuan/review/ui/client/review-data-failure';
+import { PublicationOperations } from '@daoyuan/review/ui/publication-operations';
+import { messages as reviewDataMessages } from '@daoyuan/review/ui/data/messages';
+import { ReviewPage } from '@daoyuan/review/ui/review-page';
+import { StaleData } from '@daoyuan/workshop-client/shell/StaleData';
 import { ReviewFeedbackFixture, ReviewSubmissionFixture } from './review-submission';
 
 import { createFixtureAppRouter } from '../fixture-app-router';
 
-import '@/modules/authoring/ui/editor/release/release.css';
+import '@daoyuan/editor/authoring/ui/editor/release/release.css';
 import './fixture.css';
 
 const parameters = new URLSearchParams(window.location.search);

@@ -8,7 +8,7 @@ import {
   type PublicExactReleaseDetailV2,
   type RegistryTargetsQueryV1,
   type RegistryTargetsResponseDataV1,
-} from '@/modules/registry/domain';
+} from '@daoyuan/registry/domain';
 
 import {
   createWorkshopRegistryHttpHandlers,

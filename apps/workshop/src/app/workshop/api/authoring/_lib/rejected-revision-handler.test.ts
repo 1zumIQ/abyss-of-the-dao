@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { WorkshopActor } from '@/modules/identity/domain';
-import { WorkshopReviewError } from '@/modules/review/domain';
+import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
+import { WorkshopReviewError } from '@daoyuan/review/domain';
 
 const mocks = vi.hoisted(() => ({
   withMutationActor: vi.fn(),
@@ -14,7 +14,7 @@ vi.mock('@/app/workshop/_lib/request-identity-runtime', () => ({
   }),
 }));
 
-vi.mock('@/modules/authoring/server/rejected-revision', () => ({
+vi.mock('@daoyuan/editor/authoring/server/rejected-revision', () => ({
   createAuthorRejectedRevision: mocks.createAuthorRejectedRevision,
 }));
 

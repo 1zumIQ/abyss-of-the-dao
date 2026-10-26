@@ -1,21 +1,21 @@
 import { describe, expect, it } from 'vitest';
 
-import { WorkshopCleanupAdministrationError } from '@/modules/administration/domain';
-import { WorkshopImageError } from '@/modules/assets/domain';
-import { WorkshopAuthoringError } from '@/modules/authoring/domain';
+import { WorkshopCleanupAdministrationError } from '@daoyuan/workshop-governance/administration/domain';
+import { WorkshopImageError } from '@daoyuan/domain/assets';
+import { WorkshopAuthoringError } from '@daoyuan/editor/domain/contracts';
 import {
   WorkshopIdentityError,
   WorkshopPublisherAdministrationError,
-} from '@/modules/identity/domain';
+} from '@daoyuan/workshop-governance/identity/domain';
 import {
   WorkshopModerationError,
   WorkshopReleaseModerationError,
-} from '@/modules/moderation/domain';
-import { WorkshopReviewError } from '@/modules/review/domain';
-import { WorkshopValidationError } from '@/modules/validation/domain';
-import { WorkshopValidationAdmissionError } from '@/modules/validation/server/admission-error';
-import { WorkshopMutationOutcomeUnknownError } from '@/platform/mutation-outcome';
-import type { WorkshopHttpFailureOutcome } from '@/platform/observability';
+} from '@daoyuan/workshop-governance/moderation/domain';
+import { WorkshopReviewError } from '@daoyuan/review/domain';
+import { WorkshopValidationError } from '@daoyuan/validation/domain';
+import { WorkshopValidationAdmissionError } from '@daoyuan/validation/server/admission-error';
+import { WorkshopMutationOutcomeUnknownError } from '@daoyuan/workshop-governance/identity/server/mutation-outcome';
+import type { WorkshopHttpFailureOutcome } from '@daoyuan/workshop-observability/failure';
 
 import {
   projectWorkshopCleanupAdministrationHttpError,

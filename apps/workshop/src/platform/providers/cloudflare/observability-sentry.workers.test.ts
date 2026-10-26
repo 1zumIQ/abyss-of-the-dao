@@ -5,7 +5,7 @@ import { recordFailurePhase, transferFailurePhase } from '@daoyuan/monitoring/fa
 import { env } from 'cloudflare:workers';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { reportWorkshopServerFailure } from '@/platform/observability/server';
+import { reportWorkshopServerFailure } from '@daoyuan/workshop-observability/server';
 import {
   registerWorkshopObservability,
   runObservedWorkshopRequest,

@@ -1,0 +1,56 @@
+'use client';
+import { createWebMcpTool } from '@daoyuan/webmcp/registration';
+import { z } from 'zod';
+
+import { publicReleaseRelationItemSchemaV1 } from '@daoyuan/registry/domain/contracts';
+
+import {
+  abortableRead, editorPath, expectedDraftRevisionSchema, executeSignal,
+  mutationToolAnnotations, readToolAnnotations, requireCurrentDraftRevision,
+  safely, structural, throwIfAborted, type DraftToolRuntime,
+} from './draft-tool-runtime';
+
+const previewSchema = z.strictObject({ action: z.literal('preview') });
+const targetIdSchema = publicReleaseRelationItemSchemaV1.shape.targetId.describe("ID of a published MOD/DLC or component to manage. Find it with search_registry_targets.");
+const managementSchema = z.discriminatedUnion('action', [
+  previewSchema,
+  z.strictObject({
+    action: z.literal('set'), expectedRevision: expectedDraftRevisionSchema,
+    targetId: targetIdSchema, range: publicReleaseRelationItemSchemaV1.shape.range.describe("SemVer dependency range, such as ^5.3.0. Existing dependencies are updated to this range."),
+  }),
+  z.strictObject({ action: z.literal('remove'), expectedRevision: expectedDraftRevisionSchema, targetId: targetIdSchema }),
+]);
+
+export function createDependenciesTool(runtime: DraftToolRuntime) {
+  const editable = runtime.mutationToolsEnabled && runtime.editor.permissions.canEdit;
+  return createWebMcpTool({
+    name: 'daoyuan.workshop.manage_dependencies',
+    title: "Manage MOD dependencies",
+    description: editable
+      ? "Add, update, or remove current MOD dependencies, or preview saved dependency and conflict compatibility. Read current relations with inspect_draft (view=relations). Saves unsaved edits before mutations and preserves other dependencies and all conflicts. Preview checks saved content only."
+      : "Preview saved dependency and conflict compatibility, returning compatible DaoYuan versions and issues. This draft is read-only, so only preview is available.",
+    inputSchema: editable ? managementSchema : previewSchema,
+    annotations: editable ? mutationToolAnnotations() : readToolAnnotations(),
+    execute: (input, invocation) => safely("The MOD dependency action could not be completed.", async () => {
+      const signal = executeSignal(invocation);
+      throwIfAborted(signal);
+      if (input.action === 'preview') {
+        const preview = await abortableRead(runtime.api.getDraftResolutionPreview(runtime.draftId), signal);
+        requireCurrentDraftRevision(runtime, preview.revision);
+        return preview;
+      }
+      return structural(runtime, 'save_draft_relations', input.expectedRevision, async (revision) => {
+        const loaded = await abortableRead(runtime.api.getRelationsSection(runtime.draftId), signal);
+        requireCurrentDraftRevision(runtime, loaded.revision);
+        const dependencies = { ...loaded.dependencies };
+        if (input.action === 'set') dependencies[input.targetId] = input.range;
+        else delete dependencies[input.targetId];
+        throwIfAborted(signal);
+        const result = await runtime.api.saveRelationsSection(runtime.draftId, revision, {
+          dependencies, conflicts: loaded.conflicts,
+        });
+        return { ...result, action: input.action, targetId: input.targetId, editorPath: editorPath(runtime.draftId, 'relations') };
+      }, ['relations']);
+    }),
+  });
+}

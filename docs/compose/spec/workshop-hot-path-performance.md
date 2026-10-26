@@ -7,6 +7,8 @@ branch: codex/workshop-hot-path-performance
 
 # Workshop Editing, Read, and Workflow Hot-Path Consolidation
 
+This delivered record preserves dated paths, measurements, migration and verification evidence; it does not define permanent App source ownership. The [capability-package specification](../../architecture/capability-package-boundaries.md) now assigns complete authoring, validation, review, publication, Registry, preview and Host behaviors plus their repositories/UI/tests to their capability packages. Database owns the single schema/migration/transaction mechanisms. App pages/routes/configured entrypoints bind those operations. These target source moves do not rerun or extend the historical acceptance evidence below.
+
 ## Problem and scope
 
 Prioritize removing repeated full-content work that can take hundreds of milliseconds or seconds
@@ -427,7 +429,7 @@ connectivity immediately triggers one read, displays `published`, and then stops
 another 60 seconds. Explicit hidden-page refresh works, and events no longer trigger requests
 after unmounting. Before the change, both pause regressions failed with 12 requests received;
 after the change, all four regressions passed. Reproduce with
-`pnpm --filter @daoyuan/workshop exec vitest run --config vitest.config.ts src/modules/authoring/ui/state/draft-editor-refresh.test.tsx`.
+`pnpm --filter @daoyuan/editor exec vitest run --config vitest.config.ts src/authoring/ui/state/draft-editor-refresh.test.tsx`.
 
 This proves only that the client call chain makes fewer unnecessary request attempts. The
 logical clock does not simulate browser background-timer throttling, and the offline transport

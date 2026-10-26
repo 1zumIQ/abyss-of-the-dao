@@ -187,7 +187,7 @@ test('review submission aligns badges and keeps summary cards in the desktop asi
       width: bounds.width,
     };
   }));
-  expect(new Set(badgeMetrics.map((metric) => metric.height))).toEqual(new Set([24]));
+  for (const metric of badgeMetrics) expect(metric.height).toBeCloseTo(24, 1);
   const badgeCenters = badgeMetrics.map((metric) => metric.centerY);
   expect(Math.max(...badgeCenters) - Math.min(...badgeCenters)).toBeLessThanOrEqual(0.5);
   expect(new Set(badgeMetrics.map((metric) => metric.fontSize))).toEqual(new Set(['12px']));

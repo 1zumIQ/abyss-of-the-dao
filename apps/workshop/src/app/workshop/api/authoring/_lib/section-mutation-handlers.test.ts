@@ -1,17 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { WorkshopAuthoringError } from '@/modules/authoring/domain/contracts';
+import { WorkshopAuthoringError } from '@daoyuan/editor/domain/contracts';
 import {
   parseTavernJsonImport,
   WORKSHOP_TAVERN_JSON_IMPORT_MAX_ENTRIES,
-} from '@/modules/authoring/domain/tavern-json-import';
-import type { WorkshopActor } from '@/modules/identity/domain';
-import type { WorkshopProfileMutation } from '@/modules/identity/server';
-import type { WorkshopRequestIdentity } from '@/modules/identity/server/request-actor';
-import type { WorkshopDatabaseTransaction } from '@/platform/database/contract';
-import type { SanitizedWorkshopFailure } from '@/platform/observability';
-import { reportWorkshopServerFailure } from '@/platform/observability/server';
-import { installWorkshopFailureReporter } from '@/platform/observability/server/reporter';
+} from '@daoyuan/editor/domain/tavern-json-import';
+import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
+import type { WorkshopProfileMutation } from '@daoyuan/workshop-governance/identity/server';
+import type { WorkshopRequestIdentity } from '@daoyuan/workshop-governance/identity/server/request-actor';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
+import type { SanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure';
+import { reportWorkshopServerFailure } from '@daoyuan/workshop-observability/server';
+import { installWorkshopFailureReporter } from '@daoyuan/workshop-observability/server/reporter';
 
 import {
   WORKSHOP_README_COMMAND_JSON_MAX_BYTES,
@@ -20,15 +20,15 @@ import {
 import { createWorkshopSectionMutationHttpHandlers } from './section-mutation-handlers';
 
 const operations = vi.hoisted(() => ({
-  updateBasic: vi.fn<typeof import('@/modules/authoring/server/section-mutations').updateWorkshopDraftBasic>(),
-  createEntry: vi.fn<typeof import('@/modules/authoring/server/section-mutations').createWorkshopDraftEntry>(),
-  importEntries: vi.fn<typeof import('@/modules/authoring/server/section-mutations').importWorkshopDraftEntries>(),
-  deleteEntries: vi.fn<typeof import('@/modules/authoring/server/section-mutations').deleteWorkshopDraftEntries>(),
-  disableEntryRecursion: vi.fn<typeof import('@/modules/authoring/server/section-mutations').disableWorkshopDraftEntryRecursion>(),
+  updateBasic: vi.fn<typeof import('@daoyuan/editor/authoring/server/section-mutations').updateWorkshopDraftBasic>(),
+  createEntry: vi.fn<typeof import('@daoyuan/editor/authoring/server/section-mutations').createWorkshopDraftEntry>(),
+  importEntries: vi.fn<typeof import('@daoyuan/editor/authoring/server/section-mutations').importWorkshopDraftEntries>(),
+  deleteEntries: vi.fn<typeof import('@daoyuan/editor/authoring/server/section-mutations').deleteWorkshopDraftEntries>(),
+  disableEntryRecursion: vi.fn<typeof import('@daoyuan/editor/authoring/server/section-mutations').disableWorkshopDraftEntryRecursion>(),
 }));
 
-vi.mock('@/modules/authoring/server/section-mutations', async (importOriginal) => ({
-  ...await importOriginal<typeof import('@/modules/authoring/server/section-mutations')>(),
+vi.mock('@daoyuan/editor/authoring/server/section-mutations', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@daoyuan/editor/authoring/server/section-mutations')>(),
   updateWorkshopDraftBasic: operations.updateBasic,
   createWorkshopDraftEntry: operations.createEntry,
   importWorkshopDraftEntries: operations.importEntries,

@@ -12,6 +12,10 @@ import type { Plugin } from 'vite';
 const appRoot = fileURLToPath(new URL('../..', import.meta.url));
 const source = (relative: string) => path.join(appRoot, 'src', relative);
 const layout = source('app/[locale]/layout.tsx');
+const applauseClientStore = path.join(appRoot, '../../packages/applause/src/client/client-store.ts');
+const preferencesUi = (file: string) => source(`features/preferences/${file}`);
+const migrationModule = preferencesUi('DomainMigrationImport.tsx');
+const runtimeChromeModule = preferencesUi('RuntimeChrome.tsx');
 
 export function wikiCloudflareBuildBoundaries(): Plugin {
   return {
@@ -45,16 +49,15 @@ export function wikiCloudflareBuildBoundaries(): Plugin {
       const forbiddenRoot = findStaticClosureModule(rootEntries, resolveChunk, id => (
         isBundledPackage(id, '@orama/orama')
         || isBundledPackage(id, 'semver')
-        || id.split('?', 1)[0] === source('modules/catalog/applause/client/client-store.ts')
-        || id.split('?', 1)[0] === source('modules/catalog/preferences/ui/DomainMigrationImport.tsx')
+        || id.split('?', 1)[0] === applauseClientStore
+        || id.split('?', 1)[0] === migrationModule
       ));
       if (forbiddenRoot) throw new Error(`Wiki root initial JS contains deferred code: ${forbiddenRoot}`);
-      const migrationModule = source('modules/catalog/preferences/ui/DomainMigrationImport.tsx');
       const homeEntries = routeEntries('app/[locale]/page.tsx');
       if (findStaticClosureModule(homeEntries, resolveChunk, id => id.split('?', 1)[0] === migrationModule)) {
         throw new Error('Wiki home initial JS contains the migration client entry');
       }
-      if (!findStaticClosureModule(rootEntries, resolveChunk, id => id.split('?', 1)[0] === source('modules/catalog/preferences/ui/RuntimeChrome.tsx'))) {
+      if (!findStaticClosureModule(rootEntries, resolveChunk, id => id.split('?', 1)[0] === runtimeChromeModule)) {
         throw new Error('Wiki root layout must retain RuntimeChrome');
       }
       for (const [route, includesMarkdown] of [

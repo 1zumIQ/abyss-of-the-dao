@@ -3,8 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { SWRConfig } from 'swr';
 import { setClientLocale } from '@daoyuan/i18n/browser';
 import { LocaleProvider } from '@daoyuan/i18n/react';
-import { DEFAULT_VERSION_KEY } from '@daoyuan/catalog/versioning';
-/* oxlint-disable daoyuan-boundaries/path-imports -- This isolated fixture renders actual route boundaries without adding production exports. */
+import { DEFAULT_VERSION_KEY } from '@daoyuan/content/versioning';
 import GlobalError from '@/app/global-error';
 import ShareError from '@/app/[locale]/(route-modal)/share/error';
 import EmbedError from '@/app/[locale]/embed/error';
@@ -13,15 +12,12 @@ import VersionNotFound from '@/app/[locale]/[version]/not-found';
 import CharacterNotFound from '@/app/[locale]/[version]/characters/[name]/not-found';
 import ShareNotFound from '@/app/[locale]/(route-modal)/share/not-found';
 import EmbedNotFound from '@/app/[locale]/embed/not-found';
-import { LoreSearchResultsPage } from '@/app/composition/lore/LoreDirectoryPages';
-/* oxlint-enable daoyuan-boundaries/path-imports */
-// Isolated browser fixtures render the owning leaves without adding runtime entries.
-// oxlint-disable-next-line daoyuan-boundaries/path-imports
-import { GalleryResultsState } from '@/modules/catalog/gallery/ui/StateViews';
-import { ModalCharacterRouteView } from '@/modules/catalog/modal/character/ModalCharacterRouteView';
-import { ModalInteractionProvider } from '@/modules/catalog/modal/client/ModalInteractionProvider';
-import { WikiCatalogDataError } from '@/modules/catalog/client-data/client';
-import { publicWikiRoute } from '@/platform/navigation/public-route';
+import { LoreSearchResultsPage } from '@/features/lore/LoreDirectoryPages';
+import { GalleryResultsState } from '@/features/gallery/components/StateViews';
+import { ModalCharacterRouteView } from '@/features/modal/character/ModalCharacterRouteView';
+import { ModalInteractionProvider } from '@/features/modal/navigation/ModalInteractionProvider';
+import { WikiCatalogDataError } from '@/shared/catalog/http';
+import { publicWikiRoute } from "@/shared/routing/public-route";
 import { cases, type WikiErrorCaseId } from './cases';
 
 const parameters = new URLSearchParams(window.location.search);

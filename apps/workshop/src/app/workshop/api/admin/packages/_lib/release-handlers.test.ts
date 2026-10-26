@@ -1,23 +1,23 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { WorkshopActor } from '@/modules/identity/domain';
-import type { WorkshopRequestIdentity } from '@/modules/identity/server/request-actor';
+import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
+import type { WorkshopRequestIdentity } from '@daoyuan/workshop-governance/identity/server/request-actor';
 import {
   WorkshopReleaseModerationError,
   yankWorkshopPackageReleaseCommandCodec,
-} from '@/modules/moderation/domain';
-import type { WorkshopDatabaseTransaction } from '@/platform/database/contract';
+} from '@daoyuan/workshop-governance/moderation/domain';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 
 import { createReleaseModerationHandlers } from './release-handlers';
 
-type ReleaseModeration = typeof import('@/modules/moderation/server/release-moderation');
+type ReleaseModeration = typeof import('./moderation-commands');
 
 const operations = vi.hoisted(() => ({
   yankWorkshopPackageRelease: vi.fn<ReleaseModeration['yankWorkshopPackageRelease']>(),
   restoreWorkshopPackageRelease: vi.fn<ReleaseModeration['restoreWorkshopPackageRelease']>(),
 }));
 
-vi.mock('@/modules/moderation/server/release-moderation', () => operations);
+vi.mock('./moderation-commands', () => operations);
 
 const origin = 'https://daoyuan.example';
 const environment = Object.freeze({

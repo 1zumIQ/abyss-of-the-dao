@@ -3,7 +3,7 @@ import type {
 } from './drizzle-config';
 import type {
   FullRecordedMigrationJournalRow,
-} from './migration-plumbing';
+} from '@daoyuan/database/tooling/workshop/migration-plumbing';
 
 export type WorkshopRebaselineEnvironment = 'preview' | 'production';
 

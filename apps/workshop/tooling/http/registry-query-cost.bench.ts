@@ -1,7 +1,7 @@
 import { createSignedPublicRouteRegistryFixture, PUBLIC_ROUTE_FIXTURE_PACKAGE_ID } from './public-route-registry-fixture';
-import { decodeRegistryIndexWire, type RegistryIndex } from '@/modules/registry/domain/snapshot-index';
-import { createPublicIndexQuery } from '@/modules/registry/domain/public-index-query';
-import { packageListQueryCodec } from '@/modules/registry/domain/contracts';
+import { decodeRegistryIndexWire, type RegistryIndex } from '@daoyuan/domain/registry/snapshot';
+import { createPublicIndexQuery } from '@daoyuan/registry/domain/public-index-query';
+import { packageListQueryCodec } from '@daoyuan/registry/domain/contracts';
 
 // Synthetic, already-verified public metadata. Provider I/O and signature/index
 // verification are deliberately excluded from this projection CPU comparison.

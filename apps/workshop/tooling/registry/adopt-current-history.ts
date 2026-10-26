@@ -5,25 +5,21 @@ import { fileURLToPath } from 'node:url';
 import type * as NextEnv from '@next/env';
 import { z } from 'zod';
 
-import {
-  readDymodTrustedPublicKeyRegistry,
-} from '@/modules/dymod/server/signing-config';
+import { readDymodTrustedPublicKeyRegistry } from '@/platform/dymod-keys/signing-config';
 import {
   resolveWorkshopPublicationRuntimeConfiguration,
-} from '@/modules/publication/server/runtime-config';
+} from '@/platform/publication/runtime-config';
 import {
   createDrizzleHistoryAdoptionPersistence,
-} from '@/modules/registry/server/drizzle-history-adoption';
+} from '@daoyuan/registry/server/drizzle-history-adoption';
 import {
   createHistoryAdoptionService,
   WorkshopRegistryHistoryAdoptionError,
-} from '@/modules/registry/server/history-adoption';
-import {
-  withWorkshopDb,
-} from '@/platform/database/server';
+} from '@daoyuan/registry/server/history-adoption';
+import { withWorkshopDb } from '@/platform/database';
 import {
   readWorkshopMigrationPlan,
-} from '../database/migration-contract';
+} from '@daoyuan/database/tooling/workshop/migration-contract';
 import {
   createHistoryAdoptionSource,
 } from './history-adoption-source';

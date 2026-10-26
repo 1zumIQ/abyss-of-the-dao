@@ -3,27 +3,27 @@ import { useCallback, useRef, useState, type ComponentProps, type ReactNode } fr
 import { SWRConfig, unstable_serialize } from 'swr';
 
 import { Badge } from '@daoyuan/ui/badge';
-import { workshopDataKeys } from '@/modules/client-data';
+import { reviewDataKeys } from '@daoyuan/review/ui/data/keys';
 import type {
   ReviewSubmissionDetailTransportV3,
   ReviewSubmissionSectionTransportV2,
-} from '@/modules/review/domain';
-import { messages } from '@/modules/review/ui/data/messages';
-import { SubmissionData } from '@/modules/review/ui/data/SubmissionData';
-import { ReleaseImageGallery } from '@/modules/registry/ui/client/ReleaseImageGallery';
-import { SafeReadme } from '@/modules/registry/ui/SafeReadme';
-import { NavigationLink } from '@/modules/shell/ui/NavigationLink';
-import { ReviewDecisionForm } from '@/modules/review/ui/client/decision-form';
-import { ReviewWorkspace } from '@/modules/review/ui/client/review-workspace';
-import { DecisionResult } from '@/modules/review/ui/display/DecisionResult';
-import { DiffSummary } from '@/modules/review/ui/display/DiffSummary';
-import { Hero } from '@/modules/review/ui/display/Hero';
-import { IndexNav } from '@/modules/review/ui/display/IndexNav';
-import { PublicationStatus } from '@/modules/review/ui/display/PublicationStatus';
-import { RelationsPanel } from '@/modules/review/ui/display/RelationsPanel';
-import { ResolutionEvidence } from '@/modules/review/ui/display/ResolutionEvidence';
-import { ReviewSection } from '@/modules/review/ui/display/ReviewSection';
-import { reviewPublicationPagePath } from '@/modules/review/ui/routes';
+} from '@daoyuan/review/domain';
+import { messages } from '@daoyuan/review/ui/data/messages';
+import { SubmissionData } from '@daoyuan/review/ui/data/SubmissionData';
+import { ReleaseImageGallery } from '@daoyuan/registry/ui/client/ReleaseImageGallery';
+import { SafeReadme } from '@daoyuan/registry/ui/SafeReadme';
+import { NavigationLink } from '@daoyuan/workshop-client/shell/NavigationLink';
+import { ReviewDecisionForm } from '@daoyuan/review/ui/client/decision-form';
+import { ReviewWorkspace } from '@daoyuan/review/ui/client/review-workspace';
+import { DecisionResult } from '@daoyuan/review/ui/display/DecisionResult';
+import { DiffSummary } from '@daoyuan/review/ui/display/DiffSummary';
+import { Hero } from '@daoyuan/review/ui/display/Hero';
+import { IndexNav } from '@daoyuan/review/ui/display/IndexNav';
+import { PublicationStatus } from '@daoyuan/review/ui/display/PublicationStatus';
+import { RelationsPanel } from '@daoyuan/review/ui/display/RelationsPanel';
+import { ResolutionEvidence } from '@daoyuan/review/ui/display/ResolutionEvidence';
+import { ReviewSection } from '@daoyuan/review/ui/display/ReviewSection';
+import { reviewPublicationPagePath } from '@daoyuan/review/ui/routes';
 
 const submissionId = '01890d57-02d8-7cc1-98a1-123456789a01';
 const publicationId = '01890d57-02d8-7cc1-98a1-123456789c01';
@@ -340,9 +340,9 @@ const feedbackSections = [
 ] satisfies ReviewSubmissionSectionTransportV2[];
 
 const feedbackCache = {
-  [unstable_serialize(workshopDataKeys.reviewSubmission(submissionId))]: feedbackDetail,
+  [unstable_serialize(reviewDataKeys.submission(submissionId))]: feedbackDetail,
   ...Object.fromEntries(feedbackSections.map((section) => [
-    unstable_serialize(workshopDataKeys.reviewSubmissionSection(
+    unstable_serialize(reviewDataKeys.submissionSection(
       submissionId,
       section.kind === 'readme' ? { kind: 'readme' } : { kind: section.kind, offset: 0 },
     )),

@@ -1,0 +1,47 @@
+{
+  "name": "@daoyuan/rules",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./card-manifest-integrity": "./src/card-manifest-integrity/index.ts",
+    "./dymod-archive": "./src/dymod-archive/index.ts",
+    "./entry": "./src/entry/index.ts",
+    "./findings": "./src/findings/index.ts",
+    "./findings/locators": "./src/findings/locators.ts",
+    "./manifest-semantics": "./src/manifest-semantics/index.ts",
+    "./opening": "./src/opening/index.ts",
+    "./submission": "./src/submission/index.ts",
+    "./submission/findings": "./src/submission/findings.ts",
+    "./submission/resource-analysis": "./src/submission/resource-analysis.ts",
+    "./submission/ruleset-version": "./src/submission/ruleset-version.ts",
+    "./tavern-apply": "./src/tavern-apply/index.ts",
+    "./tavern-apply/vectors": "./src/tavern-apply/vectors.ts",
+    "./tavern-projection": "./src/tavern-projection/index.ts",
+    "./transport/verifier": "./src/transport/verifier.ts",
+    "./testing/dymod-archive-fixtures": "./testing/dymod-archive-fixtures.ts"
+  },
+  "scripts": {
+    "typecheck": "tsrs -p tsconfig.json --noEmit && tsrs -p tsconfig.test.json --noEmit",
+    "lint": "node ../../tooling/verification/lint.mjs src testing vitest.config.ts --max-warnings=0",
+    "test:unit": "vitest run --config vitest.config.ts"
+  },
+  "dependencies": {
+    "@daoyuan/domain": "workspace:*",
+    "@daoyuan/rule-engine": "workspace:*",
+    "@daoyuan/schema": "workspace:*",
+    "@zip.js/zip.js": "catalog:",
+    "semver": "catalog:",
+    "server-only": "catalog:",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@daoyuan/config": "workspace:*",
+    "@types/node": "catalog:",
+    "@types/semver": "catalog:",
+    "eslint": "catalog:",
+    "tsrs": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

@@ -34,8 +34,8 @@ export async function startStableFeedbackServer(baseline?: string) {
   const styles = await postcss([tailwindcss()]).process(await read(globals), { from: globals });
   const assets = new Map(client.outputFiles.map((file) => [`/${file.path.split('/').at(-1)}`, file.text]));
   const extraCss = await Promise.all([
-    'apps/workshop/src/modules/authoring/ui/create/create.css',
-    'apps/workshop/src/modules/authoring/ui/editor/editor.css',
+    'packages/editor/src/authoring/ui/create/create.css',
+    'packages/editor/src/authoring/ui/editor/editor.css',
   ].map((path) => read(root + path)));
   assets.set('/stable-feedback-client.css', `${styles.css}\n${extraCss.join('\n')}\n${assets.get('/stable-feedback-client.css') ?? ''}`);
   const server = createServer((request, response) => {

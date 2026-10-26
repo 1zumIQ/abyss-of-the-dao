@@ -10,8 +10,8 @@
 @import "@daoyuan/ui/skeleton.css";
 @import "@daoyuan/ui/reveal.css";
 @import "@daoyuan/ui/app-entrance.css";
-@import "@daoyuan/catalog/modal/styles.css";
-@import "@daoyuan/catalog/modal/portrait-controls.css";
+@import "@daoyuan/modal/styles.css";
+@import "@daoyuan/modal/portrait-controls.css";
 @import "@daoyuan/ui/dialog.css";
 @import "@daoyuan/ui/drawer.css";
 @import "@daoyuan/ui/toast.css";
@@ -20,15 +20,27 @@
 @import "@daoyuan/ui/legal-consent.css";
 @import "@daoyuan/ui/state-panel.css";
 @import "@daoyuan/ui/diagnostics.css";
-@import "@daoyuan/catalog/embed/ui/status.css";
+@import "@daoyuan/modal/embed/ui/status.css";
 @import "@daoyuan/ui/mobile-shell.css";
-@import "../modules/shell/ui/workshop-overlay.css";
-@import "../modules/shell/ui/primitives.css";
-@import "../modules/shell/ui/shell.css";
-@import "../modules/registry/ui/workshop-embed.css";
+@import "@daoyuan/workshop-client/workshop-overlay.css";
+@import "@daoyuan/ui/notice.css";
+@import "@daoyuan/ui/section-head.css";
+@import "@daoyuan/workshop-client/primitives.css";
+@import "@daoyuan/workshop-client/shell.css";
+@import "@daoyuan/registry/ui/workshop-embed.css";
 
 @source "../**/*.{ts,tsx}";
+@source "../../../../packages/auth/src/**/*.{ts,tsx}";
+@source "../../../../packages/content/src/**/*.{ts,tsx}";
+@source "../../../../packages/modal/src/**/*.{ts,tsx}";
+@source "../../../../packages/notifications/src/**/*.{ts,tsx}";
 @source "../../../../packages/ui/src/**/*.{ts,tsx}";
+@source "../../../../packages/workshop-client/src/**/*.{ts,tsx}";
+@source "../../../../packages/workshop-governance/src/**/*.{ts,tsx}";
+@source "../../../../packages/registry/src/**/*.{ts,tsx}";
+@source "../../../../packages/review/src/**/*.{ts,tsx}";
+@source "../../../../packages/editor/src/**/*.{ts,tsx}";
+@source "../../../../packages/previewer/src/**/*.{ts,tsx}";
 
 /* Workshop consumes the shared design tokens from @daoyuan/ui/tokens.css and adds only its
    layout widths and font aliases. The site uses two breakpoints:

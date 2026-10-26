@@ -4,6 +4,8 @@ import type * as NextEnv from '@next/env';
 import { defineConfig } from 'drizzle-kit';
 import { z } from 'zod';
 
+import { workshopDrizzleSchemaConfig } from '@daoyuan/database/tooling/workshop/drizzle-schema-config';
+
 const { loadEnvConfig } = createRequire(import.meta.url)('@next/env') as typeof NextEnv;
 
 export type WorkshopMigrationEnvironmentVariable =
@@ -40,23 +42,6 @@ const connectionUrlSchema = z.string().min(1).superRefine((value, context) => {
     context.addIssue({ code: 'custom', message: 'Connection URL has an invalid database name' });
   }
 });
-
-const baseConfig = {
-  dialect: 'postgresql' as const,
-  schema: './src/platform/database/schema/index.ts',
-  out: './drizzle',
-  strict: true,
-  verbose: true,
-  migrations: {
-    table: '__workshop_migrations',
-    schema: 'drizzle',
-    prefix: 'timestamp' as const,
-  },
-};
-
-export function createSchemaConfig() {
-  return defineConfig(baseConfig);
-}
 
 export type WorkshopMigrationConnection = Readonly<{
   connectionString: string;
@@ -159,7 +144,7 @@ export function loadWorkshopPostgresConfiguration(target: WorkshopDatabaseTarget
 export function createMigrationConfig(variableName: WorkshopMigrationEnvironmentVariable) {
   const connection = loadWorkshopMigrationConnection(variableName);
   return defineConfig({
-    ...baseConfig,
+    ...workshopDrizzleSchemaConfig,
     dbCredentials: { url: connection.connectionString },
   });
 }

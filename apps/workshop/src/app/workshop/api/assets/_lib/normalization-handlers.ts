@@ -3,19 +3,19 @@ import 'server-only';
 import {
   createWorkshopRegistryBackedRequestIdentity,
 } from '@/app/workshop/_lib/request-identity-runtime';
-import { deferWorkshopCleanupOutbox } from '@/modules/cleanup/server/publisher';
+import { deferWorkshopCleanupOutbox } from '@/platform/cleanup/publisher';
 import {
   createDrizzleWorkshopImageNormalizationPersistence,
-} from '@/modules/assets/server/drizzle-normalization-persistence';
+} from '@daoyuan/assets/server/drizzle-normalization-persistence';
 import {
   createWorkshopImageNormalizationOperations,
-} from '@/modules/assets/server/normalization-operations';
+} from '@daoyuan/assets/server/normalization-operations';
 import { normalizeWorkshopImage } from '#workshop/provider/image-normalizer';
 import {
   createWorkshopBlobPlatform,
 } from '#workshop/provider/blob';
-import { withWorkshopDb } from '@/platform/database/server/client';
-import { reportWorkshopFailure } from '@/platform/observability/server/reporter';
+import { withWorkshopDb } from '@/platform/database';
+import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 import { runFailurePhase } from '@daoyuan/monitoring/failure-phase';
 
 import {
