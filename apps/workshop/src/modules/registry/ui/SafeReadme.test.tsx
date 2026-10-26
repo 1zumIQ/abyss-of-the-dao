@@ -169,6 +169,28 @@ describe('SafeReadme', () => {
     expect(markup).toContain('other');
   });
 
+  it('retains an allowed image while the body changes and removes it when permission changes', () => {
+    const allowedImageUrls = [allowedImageUrl];
+    const view = render(
+      <SafeReadme
+        source={`![portrait](${allowedImageUrl})\n\n# Initial notes`}
+        allowedImageUrls={allowedImageUrls}
+      />,
+    );
+    const image = screen.getByRole('img', { name: 'portrait' });
+    const updatedSource = `![portrait](${allowedImageUrl})\n\n# Updated notes`;
+
+    view.rerender(<SafeReadme source={updatedSource} allowedImageUrls={allowedImageUrls} />);
+
+    expect(screen.getByRole('heading', { name: 'Updated notes' })).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'portrait' })).toBe(image);
+
+    view.rerender(<SafeReadme source={updatedSource} allowedImageUrls={[]} />);
+
+    expect(screen.queryByRole('img', { name: 'portrait' })).not.toBeInTheDocument();
+    expect(screen.getByRole('note')).toHaveTextContent('portrait');
+  });
+
   it.each([
     ['external URL', 'https://external.example/packages/snow.webp'],
     ['same-origin unlisted URL', 'https://assets.example/packages/other.webp'],

@@ -15,6 +15,9 @@ describe('formatRelativeTime', () => {
     expect(formatRelativeTime('2026-07-19T11:59:00.000Z', NOW)).toBe("1 minute ago");
     expect(formatRelativeTime('2026-07-19T11:41:00.000Z', NOW)).toBe("19 minutes ago");
     expect(formatRelativeTime('2026-07-19T11:01:00.000Z', NOW)).toBe("59 minutes ago");
+    expect(formatRelativeTime('2026-07-19T11:59:00.000Z', NOW, 'zh')).toBe(
+      new Intl.RelativeTimeFormat('zh-CN').format(-1, 'minute'),
+    );
   });
 
   it('reports whole hours below one day', () => {

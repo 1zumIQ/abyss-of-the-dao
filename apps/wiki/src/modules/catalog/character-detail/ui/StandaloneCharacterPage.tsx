@@ -2,7 +2,7 @@
 import { messages } from './messages';
 import { useTranslations } from '@daoyuan/i18n/react';
 
-import { useEffect, useState, type CSSProperties } from 'react';
+import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { Badge } from '@daoyuan/ui/badge';
 
 import {
@@ -48,6 +48,8 @@ type StandaloneCharacterPageProps = {
   loreEntriesForLinks?: readonly LoreTermLinkSource[];
 };
 
+const EMPTY_LORE_ENTRIES: readonly LoreTermLinkSource[] = [];
+
 export function StandaloneCharacterPage(props: StandaloneCharacterPageProps) {
   return (
     <ApplauseCoreBoundary>
@@ -60,7 +62,7 @@ function StandaloneCharacterPageContent({
   character,
   version,
   navigationCharacters,
-  loreEntriesForLinks = [],
+  loreEntriesForLinks = EMPTY_LORE_ENTRIES,
 }: StandaloneCharacterPageProps) {
   const t = useTranslations(messages);
   useApplauseCharacterConsumer(character.id);
@@ -79,13 +81,22 @@ function StandaloneCharacterPageContent({
   const [sharePortraitVariant, setSharePortraitVariant] = useState<PortraitVariant | undefined>();
   const activePortrait = characterPrimaryPortraitFor(character, activePortraitVariant);
   const portrait = isPortraitReady ? activePortrait : undefined;
-  const characterNames = navigationCharacters.flatMap((item) => [item.name, ...item.aliases.filter(Boolean)]);
-  const characterLinks = navigationCharacters.map((item) => ({
+  const characterNames = useMemo(
+    () => navigationCharacters.flatMap((item) => [item.name, ...item.aliases.filter(Boolean)]),
+    [navigationCharacters],
+  );
+  const characterLinks = useMemo(() => navigationCharacters.map((item) => ({
     terms: [item.name, ...item.aliases.filter(Boolean)],
     href: characterPath(version, item.name),
-  }));
-  const loreLinks = buildLoreTermLinks(version, loreEntriesForLinks);
-  const excludedNames = new Set([character.name, ...character.aliases.filter(Boolean)]);
+  })), [navigationCharacters, version]);
+  const loreLinks = useMemo(
+    () => buildLoreTermLinks(version, loreEntriesForLinks),
+    [loreEntriesForLinks, version],
+  );
+  const excludedNames = useMemo(
+    () => new Set([character.name, ...character.aliases.filter(Boolean)]),
+    [character.aliases, character.name],
+  );
   const identityLabel = character.identity || character.position || character.affiliation || t('unknownIdentity');
 
   const imageAspect = activePortrait

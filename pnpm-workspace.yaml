@@ -42,7 +42,7 @@ catalog:
   '@testing-library/jest-dom': ^6.6.3
   '@testing-library/react': ^16.1.0
   '@testing-library/user-event': ^14.5.2
-  '@vitejs/plugin-react': ^6.0.3
+  '@vitejs/plugin-react': ^6.1.2
   '@vitejs/plugin-vue': 6.0.8
   '@vue/compiler-sfc': 3.5.42
   '@vitejs/plugin-rsc': 0.5.38
@@ -105,6 +105,7 @@ catalog:
   node-gyp: ^11.5.0
   nuqs: ^2.8.9
   overlayscrollbars: ^2.16.0
+  oxc-transform-react: 0.152.0
   oxlint: 1.89.0
   oxlint-tsgolint: 7.0.2005
   p-map: ^7.0.5

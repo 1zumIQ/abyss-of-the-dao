@@ -7,6 +7,8 @@ import { useWorkshopConsumerRegistry } from '@/modules/registry/ui/client/sessio
 
 // Leave capacity for foreground content reads in the six-document session limit.
 const SEARCH_CONCURRENCY = 4;
+const EMPTY_MATCHES: ReadonlySet<string> = new Set();
+const EMPTY_FAILURES: ReadonlySet<number> = new Set();
 
 export function useDirectoryEntrySearch<Item extends PublicPackageListItemV1>(items: readonly Item[], text: string | null, includeEntries = true) {
   const { releaseContent } = useWorkshopConsumerRegistry();
@@ -17,8 +19,8 @@ export function useDirectoryEntrySearch<Item extends PublicPackageListItemV1>(it
     client: typeof releaseContent;
     query: string;
     checked: number;
-    matches: Set<string>;
-    failures: Set<number>;
+    matches: ReadonlySet<string>;
+    failures: ReadonlySet<number>;
     retrying: boolean;
   } | null>(null);
   const [retryRequest, setRetryRequest] = useState<{
@@ -30,6 +32,10 @@ export function useDirectoryEntrySearch<Item extends PublicPackageListItemV1>(it
   const checked = current?.checked ?? 0;
   const retrying = current?.retrying ?? false;
   const loading = retrying || checked < candidates.length;
+  const matches = current?.matches ?? EMPTY_MATCHES;
+  const visibleItems = useMemo(() => query
+    ? items.filter((item) => publicPackageMatchesQuery(item, query) || matches.has(item.packageId))
+    : items, [items, matches, query]);
 
   useEffect(() => {
     if (!candidates.length) return;
@@ -56,13 +62,17 @@ export function useDirectoryEntrySearch<Item extends PublicPackageListItemV1>(it
         setState((previous) => {
           const progress = previous?.source === candidates && previous.client === releaseContent && previous.query === query
             ? previous
-            : { source: candidates, client: releaseContent, query, checked: 0, matches: new Set<string>(), failures: new Set<number>(), retrying: false };
-          const matches = new Set(progress.matches);
-          const failures = new Set(progress.failures);
-          if (failed) failures.add(index);
-          else {
-            failures.delete(index);
-            if (matched) matches.add(item.packageId);
+            : { source: candidates, client: releaseContent, query, checked: 0, matches: EMPTY_MATCHES, failures: EMPTY_FAILURES, retrying: false };
+          const matches = matched && !progress.matches.has(item.packageId)
+            ? new Set(progress.matches).add(item.packageId)
+            : progress.matches;
+          let failures = progress.failures;
+          if (failed && !failures.has(index)) {
+            failures = new Set(failures).add(index);
+          } else if (!failed && failures.has(index)) {
+            const remaining = new Set(failures);
+            remaining.delete(index);
+            failures = remaining;
           }
           return { ...progress, checked: progress.checked + (isRetry ? 0 : 1), matches, failures, retrying: isRetry && !finished };
         });
@@ -73,7 +83,7 @@ export function useDirectoryEntrySearch<Item extends PublicPackageListItemV1>(it
   }, [candidates, items, query, releaseContent, retryRequest]);
 
   return {
-    items: query ? items.filter((item) => publicPackageMatchesQuery(item, query) || current?.matches.has(item.packageId)) : items,
+    items: visibleItems,
     loading,
     retrying,
     checked,
