@@ -24,12 +24,6 @@ const dpopRepository = vi.hoisted(() => ({
   consume: vi.fn(),
 }));
 
-vi.mock('@daoyuan/auth/wiki/external-embed', async (importOriginal) => ({
-  ...await importOriginal<typeof import('@daoyuan/auth/wiki/external-embed')>(),
-}));
-vi.mock('@daoyuan/auth/wiki/dpop-consumer', async (importOriginal) => ({
-  ...await importOriginal<typeof import('@daoyuan/auth/wiki/dpop-consumer')>(),
-}));
 vi.mock('@/platform/auth/repositories', async (importOriginal) => ({
   ...await importOriginal<typeof import('@/platform/auth/repositories')>(),
   createRuntimeExternalEmbedAttemptRepository: () => repository,

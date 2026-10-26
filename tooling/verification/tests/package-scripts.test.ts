@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
@@ -83,6 +84,35 @@ function scriptValues(pkg: PackageJson): string[] {
 }
 
 describe('monorepo operational safety', () => {
+  it('keeps build cache inputs independent of tests and boundary registrations', () => {
+    // Resolve the real task graph: inherited inputs and explicit upstream globs
+    // must agree, including scriptless package nodes in the ^build chain.
+    const graph = JSON.parse(execFileSync('pnpm', ['exec', 'turbo', 'run', 'build', '--dry=json'], {
+      cwd: root,
+      encoding: 'utf8',
+      maxBuffer: 16 * 1024 * 1024,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    })) as { tasks: Array<{ taskId: string; directory: string; inputs: Record<string, string> }> };
+    const inputs = new Map(graph.tasks.map((task) => [
+      task.taskId,
+      new Set(Object.keys(task.inputs).map((file) => resolve(root, task.directory, file))),
+    ]));
+    for (const [task, files] of inputs) {
+      expect([...files].filter((file) => file.endsWith('/module-boundaries.ts')), task).toEqual([]);
+      expect(files.has(resolve(root, 'packages/schema/src/text.test.ts')), task).toBe(false);
+      expect(files.has(resolve(root, 'packages/applause/vitest-setup.ts')), task).toBe(false);
+    }
+    expect(inputs.get('@daoyuan/schema#build')).toContain(resolve(root, 'packages/schema/src/text.ts'));
+    // Data's build actually executes this freshness suite, so it must remain
+    // hashed even though ordinary source-only build nodes exclude unit tests.
+    expect(inputs.get('@daoyuan/data#build'))
+      .toContain(resolve(root, 'packages/data/src/build/build-data.integration.test.ts'));
+    expect(inputs.get('@daoyuan/data#build'))
+      .toContain(resolve(root, 'packages/config/testing/vitest-config.ts'));
+    expect(inputs.get('@daoyuan/data#build'))
+      .toContain(resolve(root, 'packages/data/generated/public/applause-character-registry.json'));
+  });
+
   it('validates generated versions before building Catalog data', () => {
     expect(rootPackage.scripts?.['build:data'])
       .toMatch(/^pnpm\s+--filter\s+@daoyuan\/card-data\s+validate:version-artifacts\s*&&/u);
@@ -100,7 +130,6 @@ describe('monorepo operational safety', () => {
         dependsOn: [],
         outputs: [],
         passThroughEnv: [],
-        inputs: expect.arrayContaining(['$TURBO_DEFAULT$']),
       });
       expect(dataTurbo.tasks?.['test:unit']?.dependsOn)
         .toEqual(expect.arrayContaining(['transit', 'build']));

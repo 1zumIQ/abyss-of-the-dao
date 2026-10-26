@@ -7,7 +7,7 @@ import type { CharacterCreatorHost } from '../host/character-creator-host';
 import type { OpeningChatDraft } from '../persistence/contracts';
 import { OpeningStorageError } from '../persistence/chat-draft';
 import { CreatorError, type CreatorMessage } from '../i18n';
-import { OpeningRuleError } from '@daoyuan/domain/opening/messages';
+import { OpeningRuleError } from '@daoyuan/domain/opening/issues';
 import { useCharacterCreator, type CharacterCreatorOptions } from './use-character-creator';
 
 const mounted: (() => void)[] = [];
@@ -81,6 +81,18 @@ describe('character creator draft actions', () => {
     expect(state.draft.value.companions).toEqual([]);
     expect(state.draft.value.protagonist.name).toBe('新主角');
     state.undo(); expect(state.draft.value).toEqual(initial);
+  });
+
+  it('keeps the last twenty explicit changes available to undo', () => {
+    const { state } = setup();
+    for (let index = 1; index <= 25; index += 1) {
+      state.applyPreset(preset({ protagonist: { name: String(index) } }));
+    }
+    expect(state.draft.value.protagonist.name).toBe('25');
+    for (let index = 0; index < 20; index += 1) state.undo();
+    expect(state.draft.value.protagonist.name).toBe('5');
+    state.undo();
+    expect(state.draft.value.protagonist.name).toBe('5');
   });
 
   it('preserves unsaved edits on external storage change and only reloads on explicit action', () => {

@@ -12,11 +12,7 @@ import {
   WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
   WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE,
   WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
-  WORKSHOP_RAW_IMAGE_MAX_BYTES,
-  WORKSHOP_SOURCE_IMAGE_MAX_EDGE,
-  WORKSHOP_SOURCE_IMAGE_MAX_PIXELS,
   WorkshopImageError,
-  workshopSourceImageMediaTypeSchema,
   type WorkshopImageFailurePhase,
 } from '@daoyuan/domain/assets';
 import {
@@ -25,7 +21,9 @@ import {
   type NormalizeWorkshopImageOptions,
 } from '@daoyuan/assets/server/image-normalizer-contract';
 import {
-  WORKSHOP_IMAGE_NORMALIZATION_COMPUTE_DEADLINE_MS,
+  requireWorkshopImageComputeTimeout,
+  requireWorkshopImageDimensions,
+  requireWorkshopImageInput,
 } from '@daoyuan/assets/server/image-normalization-policy';
 
 import {
@@ -39,35 +37,8 @@ import {
   inspectWebpChunks,
   isAnimatedPng,
   requireRasterInfo,
-  signatureMediaType,
   sha256,
 } from './image-primitives';
-
-function checkDimensions(width: number, height: number): void {
-  if (
-    !Number.isSafeInteger(width)
-    || !Number.isSafeInteger(height)
-    || width <= 0
-    || height <= 0
-  ) {
-    throw new WorkshopImageError(
-      'SOURCE_DIMENSIONS_INVALID',
-      'Source image dimensions are invalid',
-    );
-  }
-  if (width > WORKSHOP_SOURCE_IMAGE_MAX_EDGE || height > WORKSHOP_SOURCE_IMAGE_MAX_EDGE) {
-    throw new WorkshopImageError(
-      'SOURCE_EDGE_LIMIT_EXCEEDED',
-      `Source image edges must not exceed ${WORKSHOP_SOURCE_IMAGE_MAX_EDGE} pixels`,
-    );
-  }
-  if (width * height > WORKSHOP_SOURCE_IMAGE_MAX_PIXELS) {
-    throw new WorkshopImageError(
-      'SOURCE_PIXEL_LIMIT_EXCEEDED',
-      `Source image must not exceed ${WORKSHOP_SOURCE_IMAGE_MAX_PIXELS} pixels`,
-    );
-  }
-}
 
 type ImageDimensions = Readonly<{ width: number; height: number }>;
 
@@ -118,15 +89,7 @@ function requireBudget(options: NormalizeWorkshopImageOptions): Readonly<{
   deadlineAt: number;
   signal?: AbortSignal;
 }> {
-  const timeoutMs = options.timeoutMs
-    ?? WORKSHOP_IMAGE_NORMALIZATION_COMPUTE_DEADLINE_MS;
-  if (
-    !Number.isSafeInteger(timeoutMs)
-    || timeoutMs <= 0
-    || timeoutMs > WORKSHOP_IMAGE_NORMALIZATION_COMPUTE_DEADLINE_MS
-  ) {
-    throw new RangeError('Image normalization compute timeout is invalid');
-  }
+  const timeoutMs = requireWorkshopImageComputeTimeout(options.timeoutMs);
   options.signal?.throwIfAborted();
   return Object.freeze({
     deadlineAt: Date.now() + timeoutMs,
@@ -239,31 +202,7 @@ export async function normalizeWorkshopImage(
   input: NormalizeWorkshopImageInput,
   options: NormalizeWorkshopImageOptions = {},
 ): Promise<NormalizedWorkshopImage> {
-  const mediaType = workshopSourceImageMediaTypeSchema.safeParse(
-    input.declaredMediaType,
-  );
-  if (!mediaType.success) {
-    throw new WorkshopImageError(
-      'SOURCE_MEDIA_TYPE_UNSUPPORTED',
-      'Image normalization input is invalid',
-    );
-  }
-  if (input.bytes.byteLength <= 0) {
-    throw new WorkshopImageError('SOURCE_DECODE_FAILED', 'Source image is empty');
-  }
-  if (input.bytes.byteLength > WORKSHOP_RAW_IMAGE_MAX_BYTES) {
-    throw new WorkshopImageError(
-      'SOURCE_SIZE_EXCEEDED',
-      `Source image must not exceed ${WORKSHOP_RAW_IMAGE_MAX_BYTES} bytes`,
-    );
-  }
-  const signature = signatureMediaType(input.bytes);
-  if (signature !== mediaType.data) {
-    throw new WorkshopImageError(
-      'SOURCE_MEDIA_TYPE_MISMATCH',
-      'Declared source media type does not match the image signature',
-    );
-  }
+  const signature = requireWorkshopImageInput(input);
   if (
     (signature === 'image/png' && isAnimatedPng(input.bytes))
     || (
@@ -298,7 +237,7 @@ export async function normalizeWorkshopImage(
     );
   }
   assertBudget(budget);
-  checkDimensions(sourceInfo.width, sourceInfo.height);
+  requireWorkshopImageDimensions(sourceInfo.width, sourceInfo.height);
 
   const [normalized, lqip] = await Promise.all([
     transform(

@@ -6,9 +6,7 @@ import type { AtomicField } from '@daoyuan/domain/opening/directory';
 import {
   applyOpeningAtom,
   applyOpeningPreset,
-  rememberOpeningUndo,
   switchOpeningMode,
-  undoOpeningChange,
   validateOpeningStart,
   type OpeningApplyOptions,
   type OpeningApplyResult,
@@ -61,19 +59,23 @@ export function useCharacterCreator(options: CharacterCreatorOptions) {
     try { host.saveDraft(draft.value, step.value); saved.value = true; saveError.value = null; }
     catch (error) { saved.value = false; saveError.value = failure(error, 'save-draft', draftSaveOutcome(error), 'The draft is not saved. Export a backup.'); }
   }
+  /** Each explicit change owns one snapshot; ordinary typing and draws do not add history. */
+  function rememberChange(previous: OpeningDraft) {
+    history.value = [...history.value.slice(-19), structuredClone(previous)];
+  }
   function edit(update: (next: OpeningDraft) => void, remember = false) {
     if (!canEdit.value) return;
     const previous = draft.value;
     const next = structuredClone(previous);
     update(next);
-    if (remember) history.value = rememberOpeningUndo(history.value, previous);
+    if (remember) rememberChange(previous);
     draft.value = next;
     if (remember) flush();
   }
   function commit(result: OpeningApplyResult, label: ChangeLabel) {
     skipped.value = result.skipped;
     if (result.changed) {
-      if (result.previous) history.value = rememberOpeningUndo(history.value, result.previous);
+      if (result.previous) rememberChange(result.previous);
       draft.value = result.draft;
       selectedCompanion.value = draft.value.companions.length ? Math.min(selectedCompanion.value ?? 0, draft.value.companions.length - 1) : undefined;
       status.value = { key: `${label}. You can undo this change.` };
@@ -112,10 +114,10 @@ export function useCharacterCreator(options: CharacterCreatorOptions) {
   }
   function undo() {
     if (!canEdit.value) return;
-    const result = undoOpeningChange(history.value);
-    if (!result.draft) return;
-    draft.value = result.draft;
-    history.value = result.history;
+    const previous = history.value.at(-1);
+    if (!previous) return;
+    history.value = history.value.slice(0, -1);
+    draft.value = previous;
     status.value = { key: 'The last change was undone.' };
     skipped.value = [];
     flush();

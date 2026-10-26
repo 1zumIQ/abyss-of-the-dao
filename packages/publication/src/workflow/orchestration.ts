@@ -14,6 +14,7 @@ import {
   publicationWorkflowPublishRegistryStepInputCodec,
   publicationWorkflowPublishRegistryStepOutputCodec,
   publicationWorkflowResultCodec,
+  publicationWorkflowSealRegistryStepOutputCodec,
   PUBLICATION_ASSET_WORK_CONCURRENCY,
   type PublicationWorkflowFailurePhaseContextV1,
   type PublicationWorkflowFailureRecordStepResultDataV2,
@@ -39,7 +40,8 @@ export type PublicationWorkflowSteps = Readonly<{
   publishAsset(input: unknown, objectId: string): Promise<unknown>;
   buildArtifact(input: unknown): Promise<unknown>;
   prepareRegistry(input: unknown): Promise<unknown>;
-  publishRegistry(input: unknown): Promise<unknown>;
+  sealRegistry(input: unknown): Promise<unknown>;
+  commitRegistry(input: unknown): Promise<unknown>;
   recordFailure(input: unknown): Promise<unknown>;
   waitForRegistry(retryAfterMs: number): Promise<void>;
   refreshConsumerPages(): Promise<void>;
@@ -89,11 +91,16 @@ async function publishRegistryWhenAvailable(
   steps: PublicationWorkflowSteps,
 ) {
   for (;;) {
-    const published = decodeDurableWorkflowBoundary(
-      publicationWorkflowPublishRegistryStepOutputCodec,
-      await steps.publishRegistry(input),
-      steps,
-    );
+    const sealed = publicationWorkflowSealRegistryStepOutputCodec.decode(
+      await steps.sealRegistry(input),
+    ).data;
+    const published = sealed.status === 'completed'
+      ? decodeDurableWorkflowBoundary(
+          publicationWorkflowPublishRegistryStepOutputCodec,
+          await steps.commitRegistry(input),
+          steps,
+        )
+      : sealed;
     if (published.status !== 'waiting') return published;
     await steps.waitForRegistry(published.retryAfterMs);
   }

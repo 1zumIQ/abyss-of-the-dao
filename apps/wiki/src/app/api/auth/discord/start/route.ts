@@ -7,24 +7,13 @@ import { NextRequest, NextResponse } from 'next/server';
 import {
   authError,
   authServiceUnavailable,
-  createDiscordAuthorizeUrl,
-  createOAuthState,
   createOAuthStartErrorResponse,
-  createPkcePair,
   defineAuthRoute,
   isDiscordOAuthStartFormRequest,
-  oauthStateCookieName,
-  parseDiscordOAuthAttemptStartRequest,
-  parseDiscordOAuthStartRequest,
   readDiscordOAuthRuntimeConfig,
   setOAuthStateCookie,
 } from '@/platform/auth/server';
-import {
-  claimExternalEmbedAuthAttempt,
-} from '@daoyuan/auth/wiki/external-embed';
-import {
-  claimDpopConsumerAttempt,
-} from '@daoyuan/auth/wiki/dpop-consumer';
+import { startDiscordOAuth, startDiscordOAuthAttempt } from '@daoyuan/auth/wiki/discord-oauth';
 import {
   createRuntimeDpopAttemptRepository,
   createRuntimeExternalEmbedAttemptRepository,
@@ -54,17 +43,9 @@ export const POST = defineAuthRoute<NextRequest>({
   async handler(request, { stage }) {
     const isForm = isDiscordOAuthStartFormRequest(request);
     const config = readDiscordOAuthRuntimeConfig();
-    stage('parse_request');
-    const parsed = await parseDiscordOAuthStartRequest(request, config.authOrigin);
-    if (!parsed) return isForm ? createOAuthStartErrorResponse(400) : authError('INVALID_REQUEST', 400);
-    stage('create_state');
-    const pkce = createPkcePair();
-    const oauth = await createOAuthState({ ...parsed, verifier: pkce.verifier }, config);
-    const authorizeUrl = createDiscordAuthorizeUrl(config, {
-      state: oauth.value.state,
-      challenge: pkce.challenge,
-    });
-    stage('response');
+    const started = await startDiscordOAuth(request, config, stage);
+    if (!started) return isForm ? createOAuthStartErrorResponse(400) : authError('INVALID_REQUEST', 400);
+    const { authorizeUrl, stateCookie } = started;
     const response = withoutReferrer(isForm
       ? NextResponse.redirect(authorizeUrl, 303)
       : NextResponse.json(
@@ -74,8 +55,8 @@ export const POST = defineAuthRoute<NextRequest>({
     setOAuthStateCookie(
       response,
       config,
-      oauthStateCookieName(config, oauth.value.state),
-      oauth.token,
+      stateCookie.name,
+      stateCookie.value,
     );
     return response;
   },
@@ -85,47 +66,18 @@ export const GET = defineAuthRoute<NextRequest>({
   operation: 'start_discord_attempt',
   async handler(request, { stage }) {
     const config = readDiscordOAuthRuntimeConfig();
-    stage('parse_request');
-    const parsed = parseDiscordOAuthAttemptStartRequest(
-      request.nextUrl.searchParams,
-      config.authOrigin,
-    );
-    if (!parsed) return authError('INVALID_REQUEST', 400);
-    const pkce = createPkcePair();
-    stage('claim_attempt');
-    const stateInput = parsed.mode === 'dpop'
-      ? await claimDpopConsumerAttempt(
-          parsed.attemptId,
-          createRuntimeDpopAttemptRepository(config.environment),
-        ).then((attempt) => attempt
-          ? {
-              surface: 'embed' as const,
-              mode: 'dpop' as const,
-              returnTo: '/embed/applause' as const,
-              legalVersion: attempt.data.legalVersion,
-              attempt,
-              verifier: pkce.verifier,
-            }
-          : null)
-      : await claimExternalEmbedAuthAttempt(
-          parsed.attemptId,
-          createRuntimeExternalEmbedAttemptRepository(config.environment),
-        ).then((legalVersion) => legalVersion
-          ? { ...parsed, legalVersion, verifier: pkce.verifier }
-          : null);
-    if (!stateInput) return authError('INVALID_REQUEST', 400);
-    stage('create_state');
-    const oauth = await createOAuthState(stateInput, config);
-    stage('response');
-    const response = withoutReferrer(NextResponse.redirect(createDiscordAuthorizeUrl(config, {
-      state: oauth.value.state,
-      challenge: pkce.challenge,
-    }), 302));
+    const started = await startDiscordOAuthAttempt(request.nextUrl.searchParams, config, {
+      createDpopAttemptRepository: () => createRuntimeDpopAttemptRepository(config.environment),
+      createExternalEmbedAttemptRepository: () => createRuntimeExternalEmbedAttemptRepository(config.environment),
+    }, stage);
+    if (!started) return authError('INVALID_REQUEST', 400);
+    const { stateCookie } = started;
+    const response = withoutReferrer(NextResponse.redirect(started.authorizeUrl, 302));
     setOAuthStateCookie(
       response,
       config,
-      oauthStateCookieName(config, oauth.value.state),
-      oauth.token,
+      stateCookie.name,
+      stateCookie.value,
     );
     return response;
   },

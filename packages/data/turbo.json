@@ -18,6 +18,7 @@
         "!**/AGENTS.md",
         "!**/CLAUDE.md",
         "!**/README.md",
+        "!module-boundaries.ts",
         "$TURBO_ROOT$/package.json",
         "$TURBO_ROOT$/tsconfig.json",
         "$TURBO_ROOT$/packages/config/package.json",
@@ -31,6 +32,14 @@
         "$TURBO_ROOT$/packages/i18n/src/**",
         "$TURBO_ROOT$/packages/search/package.json",
         "$TURBO_ROOT$/packages/search/src/**",
+        "!$TURBO_ROOT$/packages/content/src/**/*.test.*",
+        "!$TURBO_ROOT$/packages/content/src/**/*.spec.*",
+        "!$TURBO_ROOT$/packages/schema/src/**/*.test.*",
+        "!$TURBO_ROOT$/packages/schema/src/**/*.spec.*",
+        "!$TURBO_ROOT$/packages/i18n/src/**/*.test.*",
+        "!$TURBO_ROOT$/packages/i18n/src/**/*.spec.*",
+        "!$TURBO_ROOT$/packages/search/src/**/*.test.*",
+        "!$TURBO_ROOT$/packages/search/src/**/*.spec.*",
         "!$TURBO_ROOT$/**/README.md"
       ]
     },
