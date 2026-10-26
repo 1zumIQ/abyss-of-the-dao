@@ -8,7 +8,7 @@ import { VersionGallery } from '@/app/composition/VersionGallery';
 import { fortuneIndexPath } from '@daoyuan/catalog-data/domain/fortune-routes';
 import { loreIndexPath } from '@daoyuan/content/lore/routes';
 import { renderWithProviders } from '@/tooling/testing/render-with-providers';
-import { TestNotificationProvider } from '@/tooling/testing/notification-provider';
+import { TestNotificationProvider } from '@daoyuan/notifications/testing/notification-owner';
 import {
   DEFAULT_VERSION_KEY,
   PUBLISHED_VERSION_KEYS,

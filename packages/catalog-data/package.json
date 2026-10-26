@@ -21,7 +21,8 @@
     "./server/modal-assets-build": "./src/server/build/modal-assets.ts",
     "./server/projection": "./src/server/projection-resource.ts",
     "./server/search": "./src/server/search.ts",
-    "./server/version": "./src/server/version.ts"
+    "./server/version": "./src/server/version.ts",
+    "./testing/image-adapter": "./testing/image-adapter.tsx"
   },
   "scripts": {
     "typecheck": "tsrs -p tsconfig.json --noEmit && tsrs -p tsconfig.test.json --noEmit",

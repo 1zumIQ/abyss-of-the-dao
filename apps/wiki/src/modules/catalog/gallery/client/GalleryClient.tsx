@@ -8,7 +8,7 @@ import { LocalizedMessage, useTranslations } from '@daoyuan/i18n/react';
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Route } from 'next';
-import { publicWikiRoute } from '@/platform/navigation/public-route';
+import { publicWikiRoute } from '@daoyuan/wiki-ui/routing/public-route';
 import { usePathname, useRouter } from 'next/navigation';
 import { useQueryState } from 'nuqs';
 import {

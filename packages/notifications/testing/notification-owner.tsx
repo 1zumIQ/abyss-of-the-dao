@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 
 import { NotificationProvider } from '@daoyuan/notifications/ui/notification-center';
 
-/** App infrastructure for isolated pages and headers that do not mount the root. */
+/** The notification owner for isolated pages and headers rendered without the App root. */
 export function TestNotificationProvider({ children }: { children: ReactNode }) {
   return (
     <NotificationProvider auth={{

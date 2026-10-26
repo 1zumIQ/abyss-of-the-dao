@@ -5,7 +5,8 @@ const root = 'packages/wiki-ui/src';
 export default {
   packageEntries: {
     // Wiki presentation atoms and shared views are client code; stylesheets serve the App's global sheet.
-    runtimeKind: () => 'client',
+    // Public route typing is browser-safe.
+    runtimeKind: (_key, target) => target.includes('/src/routing/') ? 'browser-safe' : 'client',
     toId: 'capability-directory',
     grouping: 'directory',
   },
