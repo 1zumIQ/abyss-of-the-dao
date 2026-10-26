@@ -7,7 +7,8 @@
     "vitest.config.ts",
     "src/**/*.test.ts",
     "src/**/__fixtures__/**/*.ts",
-    "src/vue-shim.d.ts"
+    "src/vue-shim.d.ts",
+    "e2e/**/*.ts"
   ],
   "exclude": []
 }
