@@ -577,6 +577,40 @@ beforeAll(() => {
   });
 }, 30_000);
 
+describe('shared Search and Modal ownership', () => {
+  it('keeps all Search imports independent of content, data, and App implementations', () => {
+    const violations = [...graph.nodes.values()]
+      .filter(({ file }) => projectRelativePath(graph, file).startsWith('packages/search/src/'))
+      .flatMap(({ imports }) => imports)
+      .filter(({ specifier, to }) => (
+        /^@daoyuan\/(?:content|data)(?:\/|$)/u.test(specifier)
+        || (to !== null && /^(?:apps\/|packages\/(?:content|data)\/)/u.test(projectRelativePath(graph, to)))
+      ))
+      .map(({ from, specifier }) => `${projectRelativePath(graph, from)} -> ${specifier}`)
+      .sort();
+    // Type-only imports also couple the shared search workspace to a consumer.
+    expect(violations).toEqual([]);
+  });
+
+  it('keeps the iframe protocol independent of React, UI, framework, and host lifecycle', () => {
+    const entries = [...graph.nodes.keys()]
+      .map((file) => projectRelativePath(graph, file))
+      .filter((file) => file.startsWith('packages/modal/src/embed/protocol/'));
+    expect(entries.length).toBeGreaterThan(0);
+    // A protocol entry must stay independent even through deferred imports.
+    const files = new Set(entries.flatMap((entry) => runtimeFiles(graph, entry)));
+    const forbiddenImports = [...files]
+      .flatMap((file) => graph.nodes.get(file)?.imports ?? [])
+      .filter(({ specifier }) => /^(?:react(?:-dom)?(?:\/|$)|next(?:\/|$)|@daoyuan\/(?:ui|terms-widget)(?:\/|$))/u.test(specifier))
+      .map(({ from, specifier }) => `${projectRelativePath(graph, from)} -> ${specifier}`);
+    const forbiddenFiles = [...files]
+      .map((file) => projectRelativePath(graph, file))
+      .filter((file) => /^(?:apps\/|packages\/(?:ui|terms-widget)\/|packages\/modal\/src\/(?:frame|media|entry|embed\/ui)\/)/u.test(file));
+    expect(forbiddenImports).toEqual([]);
+    expect(forbiddenFiles).toEqual([]);
+  });
+});
+
 describe('Workshop public initial runtime graph', () => {
 
   it('keeps Previewer independent of Registry implementations and App bindings', () => {
@@ -857,15 +891,15 @@ const markdownRuntimePackages = new Set([
 ]);
 
 const rootRouteOwnedRuntimeFiles = [
-  'packages/catalog-preferences/src/ui/DomainMigrationImport.tsx',
-  'packages/catalog-modal/src/views/character/CharacterModalShell.tsx',
-  'packages/catalog-modal/src/views/lore/LoreModalShell.tsx',
-  'packages/wiki-ui/src/terms/MarkdownSection.tsx',
+  'apps/wiki/src/features/preferences/DomainMigrationImport.tsx',
+  'apps/wiki/src/features/modal/character/CharacterModalShell.tsx',
+  'apps/wiki/src/features/modal/lore/LoreModalShell.tsx',
+  'apps/wiki/src/shared/terms/MarkdownSection.tsx',
 ] as const;
 
 const loreIndexRouteOwnedRuntimeFiles = [
-  'packages/catalog-lore/src/views/LoreEntryPage.tsx',
-  'packages/wiki-ui/src/terms/MarkdownSection.tsx',
+  'apps/wiki/src/features/lore/LoreEntryPage.tsx',
+  'apps/wiki/src/shared/terms/MarkdownSection.tsx',
 ] as const;
 
 describe('Wiki route runtime boundaries', () => {

@@ -28,7 +28,7 @@ vi.mock('@daoyuan/auth/wiki/client', () => ({
   useAuth: () => ({ openSettings: mockOpenSettings }),
 }));
 
-vi.mock('@daoyuan/catalog-preferences/client/UserPreferencesProvider', () => ({
+vi.mock("@/features/preferences/UserPreferencesProvider", () => ({
   useUserPreferences: () => ({ defaultVersion: mockDefaultVersion() }),
 }));
 

@@ -20,9 +20,9 @@ import {
   normalizeHttpOrigin,
   type ExternalAuthHostBridge,
 } from '@daoyuan/auth/external-auth-host';
-import { withEmbedThemeQuery } from '@daoyuan/content/embed/protocol/theme';
+import { withEmbedThemeQuery } from '@daoyuan/modal/embed/protocol/theme';
 import { createEmbedRandomId } from '@daoyuan/ui/embed/random-id';
-import { getHostThemeObserver } from '@daoyuan/content/embed/protocol/host-theme';
+import { getHostThemeObserver } from '@daoyuan/modal/embed/protocol/host-theme';
 
 export const DAOYUAN_APPLAUSE_READY_TIMEOUT_MS = 12_000;
 export const DEFAULT_APPLAUSE_APP_ORIGIN = 'https://daoyuan.mayuworld.com';

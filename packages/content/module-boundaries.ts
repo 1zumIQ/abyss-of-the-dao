@@ -2,14 +2,6 @@ import type { ModuleRuntimeKind } from '../../tooling/verification/module-bounda
 import type { WorkspaceBoundaries } from '../../tooling/verification/module-boundaries/workspaces.ts';
 
 const contentKinds: Readonly<Record<string, ModuleRuntimeKind>> = {
-  './embed/ui/modal-bridge': 'client',
-  './embed/ui/status': 'client',
-  './modal/layout': 'browser-safe',
-  './modal/entry': 'client',
-  './modal/frame': 'client',
-  './modal/media': 'client',
-  './modal/portrait-controls': 'client',
-  './modal/vertical-cover': 'client',
   './terms/popover/markdown': 'client',
 };
 
@@ -17,33 +9,16 @@ export default {
   packageEntries: {
     runtimeKind: (key) => contentKinds[key] ?? 'browser-safe',
     toId: (key) => `content.${key.slice(2).replaceAll('/', '.')}`,
-    idMap: {
-      './embed/protocol/messages': 'content.embed.protocol',
-    },
     skip: (key) => key === './terms/popover/markdown.css',
     grouping: 'directory',
   },
   allowedEdges: {
     'content.character.registry': ['schema.versioned-envelope'],
-    'content.embed.ui.modal-bridge': ['content.embed.protocol'],
-    'content.embed.ui.status': ['content.embed.ui.modal-bridge', 'content.modal.frame', 'ui.state-panel'],
-    'content.embed.ui.theme-bootstrap': ['content.embed.protocol'],
     'content.modal.asset': ['content.character.domain', 'content.versioning', 'schema.versioned-envelope'],
-    'content.modal.entry': [
-      'content.modal.layout',
-      'content.modal.frame',
-      'content.modal.media',
-      'content.modal.vertical-cover',
-      'content.modal.messages',
-    ],
-    'content.modal.portrait-controls': ['content.modal.media', 'content.modal.messages'],
-    'content.modal.vertical-cover': ['content.modal.layout', 'content.modal.media'],
-    'content.modal.frame': ['content.terms.popover', 'content.modal.messages'],
-    'content.modal.media': ['content.modal.frame', 'content.modal.messages'],
     'content.terms.popover.markdown': [
       'content.terms.domain',
       'content.terms.popover',
-      'content.modal.frame',
+      'modal.frame',
       'ui.markdown',
       'search.query',
     ],
@@ -66,8 +41,8 @@ export default {
       'content.lore.domain',
       'content.lore.routes',
     ],
-    'content.terms.popover': ['content.embed.protocol', 'content.terms.domain'],
-    'content.search': ['content.versioning', 'search.provider', 'search.ranking', 'search.query', 'search.substring'],
+    'content.terms.popover': ['modal.embed.protocol', 'modal.escape', 'content.terms.domain'],
+    'content.search': ['content.versioning', 'search.contracts', 'search.resource'],
     'content.agent-knowledge': [
       'content.character.domain',
       'content.character.routes',
@@ -79,16 +54,10 @@ export default {
   },
   entryFamilies: {
     'i18n-core-entry-family': [
-      'content.modal.messages',
-      'content.modal.portrait-controls',
       'content.terms.popover',
       'content.terms.popover.markdown',
     ],
     'i18n-react-entry-family': [
-      'content.modal.entry',
-      'content.modal.frame',
-      'content.modal.media',
-      'content.modal.portrait-controls',
       'content.terms.popover.markdown',
     ],
     'ui-entry-family': [
@@ -104,8 +73,6 @@ export default {
       'content.terms.index',
       'content.terms.popover',
       'content.terms.popover.markdown',
-      'content.embed.protocol',
-      'content.embed.ui.theme-bootstrap',
     ],
     'schema-entry-family': [
       'content.versioning',
@@ -120,8 +87,6 @@ export default {
       'content.terms.index',
       'content.terms.popover',
       'content.terms.popover.markdown',
-      'content.embed.protocol',
-      'content.embed.ui.theme-bootstrap',
     ],
   },
   srcTopLevelRoots: ['packages/content/src'],

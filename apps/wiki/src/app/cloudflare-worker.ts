@@ -1,7 +1,7 @@
 import * as Sentry from '@sentry/cloudflare';
 import { WorkerEntrypoint } from 'cloudflare:workers';
 import handler from 'vinext/server/fetch-handler';
-import { runObservedWikiRequest } from '@daoyuan/wiki-observability/server/request-lifecycle';
+import { runObservedRequest } from '@daoyuan/monitoring/response-lifecycle';
 import { handleNotificationSocket } from '@daoyuan/notifications/server/actors';
 import { wikiNotificationFailures } from '@/platform/notifications/failures';
 
@@ -75,7 +75,7 @@ const wikiCloudflareHandler = {
       return response;
     }
     // Request-error reports state the response progress and downstream cancellation.
-    return runObservedWikiRequest(async () => handler.fetch(request, environment, context));
+    return runObservedRequest(async () => handler.fetch(request, environment, context));
   },
 
   async scheduled(controller, environment, context) {

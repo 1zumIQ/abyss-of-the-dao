@@ -31,6 +31,7 @@ import { useEmbedMode } from './use-embed-mode';
 
 export function Header({
   navigation,
+  reportingAvailable,
   search,
   notificationAction,
   brandAccessory,
@@ -39,6 +40,7 @@ export function Header({
   onToggleSidebar,
 }: Readonly<{
   navigation: WorkshopShellNavigation;
+  reportingAvailable: boolean;
   /** Search control of the current route, supplied by its owner. */
   search?: ReactNode;
   /** Notification entry, supplied by the configured notification owner. */
@@ -254,6 +256,7 @@ export function Header({
         </Topbar>
         {auth.dialog ? (
           <WorkshopAccountSettingsDialog
+            reportingAvailable={reportingAvailable}
             key={auth.dialog.kind === 'consumer'
               ? auth.dialog.consumerPolicyId
               : 'settings'}

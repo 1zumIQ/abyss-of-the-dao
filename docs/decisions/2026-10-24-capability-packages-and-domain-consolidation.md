@@ -6,11 +6,15 @@
 >
 > Amended: 2026-10-25 to separate shared rules, card data, Widget runtimes,
 > sharing/public presentation, release publication, script review and Redis infrastructure,
-> then clarified to require complete capability ownership with pages/routes/bindings
-> in Apps. The earlier allowance for permanently App-owned halves is replaced.
+> then clarified to require cohesive capability ownership.
 >
-> Implementation status: Partial. This amendment changes documentation only.
-> Target workspace names are not evidence that packages or features exist.
+> Further amended: 2026-10-25 to allow complete App-owned page features, return Wiki
+> browsing to the App, and consolidate shared Modal and Search responsibilities.
+> This replaces the universal packages-first/App-exception rule, while retaining
+> the specific shared and independent capability boundaries below.
+>
+> Implementation status: See [project structure](../architecture/project-structure.md)
+> for the current inventory. Target names do not establish feature delivery.
 >
 > Script Review status: Not implemented. This decision defines its target
 > ownership only; it does not implement the capability or create its workspace.
@@ -34,6 +38,15 @@ Workshop/Tavern protocol or opening code. Although Wiki does not consume those
 capabilities, those sources participate in its upstream check hashes. Catalog Data
 has the same coupling: Wiki loads its content artifacts, while its card-manifest
 and opening generators consume the Workshop/Tavern protocol.
+
+The initial Wiki extraction applied the packages-first rule to browsing pages,
+preferences and navigation. Their code remained coupled to Wiki routing and page
+state, while manifests, public entries, styles and check configuration multiplied.
+The original cache evidence justifies separating Wiki content from Workshop/Tavern
+protocols; it does not prove a useful package boundary for each Wiki page. Shared
+Modal mechanics already serve Wiki and Workshop, and Search has one format and
+execution responsibility spread across several owners. Those are concrete shared
+boundaries worth retaining and consolidating.
 
 Base-card components and Mod/DLC share models, composition operations and Tavern
 interoperability contracts. These belong to one Domain package, including Mod
@@ -59,32 +72,38 @@ decision. Their common content models do not require one execution owner.
 
 ## Decision
 
-The default end state is complete business and infrastructure capabilities in
-packages, with pages, routes and configured bindings in Apps. A capability may
-serve one App. Its UI, state, services, orchestration, repositories, runtime adapters
-and relevant tests move together. Pure/client/server/execution entries preserve
-runtime isolation within that owner. Extracting only models or helpers while
-keeping the feature's lifecycle in an App is an incomplete intermediate state.
+Apps may completely own dedicated pages and features. Related components, state,
+queries, styles and tests stay together. Page-local code belongs near its route;
+complete features spanning routes belong in `src/features`; cross-feature code
+follows its actual responsibility. No universal layering or forwarding layer is
+required.
 
-A genuinely delivery-bound capability may remain wholly App-local when its owning
-specification records the concrete reason and complete source/test boundary.
-Single-App usage, SQL or server execution alone is not such a reason. An exception
-cannot leave the same capability half in a package and half in the App. No such
-exception is granted here. Temporary split implementation is migration debt.
+Independent packages own shared capabilities or boundaries with concrete dependency,
+runtime, verification or maintenance benefits. Consumer count is not the sole
+criterion, and packages are not created mechanically for pages or directories.
+Planned cross-App uses of Sharing, Publishing, Observability and UI justify their
+shared boundaries before every integration exists. Existing mutual references
+among extracted page packages are not evidence that those boundaries are useful.
 
-Apps select environments/providers, register framework routes and runtime
-entrypoints, adapt requests/responses and mount package-owned views. They do not
-retain business services under names such as bindings, composition or platform.
-Package operations own cross-capability workflow and transaction policy; App
-bindings connect those operations. Delete former business directories and forwarding
-barrels after extraction. This does not require one package per old subdirectory,
-a generic API, a DI framework or a service layer for each function.
+Cohesion applies to either owner: state, operations, relevant presentation and
+behavior tests move together. Packages never import App source; explicit runtime
+entries and acyclic dependencies keep consumers from acquiring unrelated code.
+Shared mechanisms may be consumed by complete App features without treating their
+composition as an unfinished migration. Remove replaced implementations, unused
+packages and forwarding entries after ownership changes.
 
-Name the game-content package `@daoyuan/content`, replacing `@daoyuan/catalog`.
-Split `@daoyuan/catalog-data` into `@daoyuan/data`, for original game inputs
+Apps additionally own configured environments/providers, framework registration,
+runtime entrypoints and deployment. The specific Workshop capability assignments
+below preserve their repository, workflow and transaction authority; allowing
+App-owned features does not relocate those established package responsibilities.
+
+The initial foundation split renamed `@daoyuan/catalog` to `@daoyuan/content`
+and separated the original data package into `@daoyuan/data`, for original game inputs
 (including base-card source exports), content generators, artifacts and loaders,
 and `@daoyuan/card-data`, for the CardManifest, character-pool and opening data
-derived from those exports. The initially selected capability packages remain:
+derived from those exports. The later Wiki-facing package also named
+`catalog-data` is dissolved by the ownership amendment below; it is not another
+data foundation. The initially selected capability packages remain:
 
 - `@daoyuan/domain`
 - `@daoyuan/rules`
@@ -101,10 +120,10 @@ derived from those exports. The initially selected capability packages remain:
 
 Define `@daoyuan/redis` as a foundation package for Redis infrastructure. Complete
 the target ownership with Registry, Review, Validation, Assets, Workshop Governance,
-Workshop Client, Catalog Browser and IP Badge packages, plus the independent `@daoyuan/database` infrastructure package to own database
+Workshop Client and IP Badge packages, plus the independent `@daoyuan/database` infrastructure package to own database
 schemas, migration histories, connections and transaction mechanisms. Their exact target names and complete
 directory mapping are in the [specification](../architecture/capability-package-boundaries.md#directory-ownership-and-completion).
-These additional destinations are not implemented by this documentation amendment.
+The current implementation inventory records which destinations are implemented.
 Auth and Notifications expand to own their complete existing capabilities, including
 server persistence and runtime implementations; configured issuer/Actor registration
 stays with the independently deployed App. Neutral editing controls shared by Editor
@@ -152,8 +171,11 @@ persistence and execution/signing providers. Lifecycle policies stay with their
 capability owners; Rules does not acquire scheduling or Host write authority.
 
 Content owns game content and its content-specific semantics. UI owns neutral
-presentation primitives. Data owns deterministic Wiki Modal asset generation;
-Wiki owns deployment origins, output materialization and provider binding.
+presentation primitives. Wiki owns its Modal asset projections, generation and
+delivery over Content definitions and Data readers. Shared Modal frame/media/cover
+behavior, focus/scroll/close lifecycle and iframe protocols/bridges belong to
+`@daoyuan/modal`, with React-free protocol entries. Concrete routes, data and
+authorization stay with their owners.
 Terms Widget owns scanning, streaming highlights, popover/embed lifecycle and
 the installed-entry term overlay. It consumes Content's term capabilities and
 Domain's public Host contracts, without importing Tavern installation internals.
@@ -220,9 +242,28 @@ owns its entire preview-session/Worker lifecycle and receives snapshot/release a
 through a narrow port implemented by Registry, without a second acquisition cache.
 Editor owns complete authoring UI/state and server queries/commands/repositories;
 Review and Validation retain their distinct decision and execution responsibilities.
-Catalog Browser owns Wiki browsing and preference state/persistence; content-specific
-semantics remain in Content and deterministic generators in Data. Apps own delivery
-and configured wiring rather than these capabilities' execution or state.
+Wiki owns complete browsing, preference, page-data and navigation features.
+The `catalog-changelog`, `catalog-gallery`, `catalog-fortune`, `catalog-lore`,
+`catalog-rankings`, `catalog-preferences`, `catalog-modal`, `catalog-data` and
+`wiki-ui` extraction does not provide sufficient independent benefit and is
+replaced by cohesive App ownership plus the existing shared capabilities.
+
+Search owns query processing, matching, ranking, index construction/restoration,
+search document formats, resource-integrity checks, provider caching and fallback.
+It does not depend on Content, Data or an App. Content owns game models, versions
+and content constraints. Data projects game records into search fields, validates
+project version/index membership, calls Search and saves products. Wiki owns
+search URLs/HTTP delivery, controls, filters, results and page state; Publishing
+maps search results into knowledge responses, cursors and public links. Move
+format/algorithm code out of Content rather than reverse the dependency to create
+a Search/Content cycle. Preserve format, fingerprints, hashes, exact entity
+coverage and validation at both generation and consumption boundaries.
+
+Wiki and Workshop observability retain their capability boundaries and share
+Monitoring mechanisms. Apps own only the deployment configuration and framework
+registration portions of that capability. Whether the capabilities use separate
+packages or isolated entries is decided by dependency and maintenance benefits,
+not name symmetry or an application prefix.
 The [specification](../architecture/capability-package-boundaries.md)
 defines the complete target responsibilities and dependency constraints.
 
@@ -230,12 +271,12 @@ defines the complete target responsibilities and dependency constraints.
 
 - Drive boundaries by change surface: reduce the workspaces and shared files a
   feature change touches so concurrent tasks can progress independently.
-- Give each complete capability one implementation/test owner, deleting obsolete
-  App business directories rather than leaving permanent split ownership.
+- Give each complete App feature or shared capability a cohesive implementation
+  and test owner, deleting replaced implementations and forwarding entries.
 - Prevent rule drift through shared judgments and explicit scenario policies,
   preserving the distinction between partial checks and complete verification.
-- Keep application delivery concerns separate from business capabilities, without
-  requiring multiple consumers or a package for every internal module.
+- Keep deployment/framework wiring distinct from feature implementation, while
+  allowing complete App-owned features and packages with justified boundaries.
 - Support independent development and verification through explicit, acyclic
   package boundaries and runtime-specific entries.
 - Limit each change's surface to workspaces that use the changed capability, so
@@ -246,10 +287,10 @@ defines the complete target responsibilities and dependency constraints.
 
 ## Completion and retained constraints
 
-Completion is assessed per capability: its implementation and behavior tests are
-co-located, independent verification is runnable, consumers use explicit runtime
-entries, old App forwarding/implementation directories are gone, and remaining App
-files are delivery or documented complete-capability exceptions. Existing graph
+Completion is assessed per owner: implementation and behavior tests are cohesive,
+focused verification is runnable, consumers use appropriate runtime entries, and
+replaced implementations, obsolete packages and forwarding entries are gone. App
+features are supported owners rather than documented exceptions. Existing graph
 checks passing does not establish these ownership facts. Core tests move with their
 implementation; App route/provider/integration tests remain with their delivery.
 

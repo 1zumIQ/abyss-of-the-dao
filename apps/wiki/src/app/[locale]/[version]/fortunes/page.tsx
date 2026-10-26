@@ -4,15 +4,13 @@ import { LocalizedMessage } from '@daoyuan/i18n/react';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { Badge } from '@daoyuan/ui/badge';
-import {
-  FortuneCountBadge,
-  FortuneDirectory,
-  FortuneGallery,
-  FortunePageProvider,
-} from '@daoyuan/catalog-fortune/ui';
-import { getFortuneSummaryData } from '@daoyuan/catalog-data/server/fortune';
+import { FortuneCountBadge } from '@/app/[locale]/[version]/fortunes/_components/FortuneCountBadge';
+import { FortuneDirectory } from '@/app/[locale]/[version]/fortunes/_components/FortuneDirectory';
+import { FortuneGallery } from '@/app/[locale]/[version]/fortunes/_components/FortuneGallery';
+import { FortunePageProvider } from '@/app/[locale]/[version]/fortunes/_components/FortunePageProvider';
+import { getFortuneSummaryData } from '@/shared/catalog/fortune-data';
 import { PUBLISHED_VERSION_KEYS, normalizeVersionKey, VERSION_LABELS } from '@daoyuan/content/versioning';
-import { fortuneIndexPath } from '@daoyuan/catalog-data/domain/fortune-routes';
+import { fortuneIndexPath } from '@/shared/catalog/fortune-routes';
 import { formatWikiTitle } from '@/platform/publishing/metadata';
 
 type FortunePageParams = {

@@ -4,7 +4,7 @@ import type { Route } from 'next';
 import type { LocalizedText } from '@daoyuan/i18n/core';
 import { getPreviousBeijingWeekId } from '@daoyuan/applause/domain/periods';
 import type { VersionKey } from '@daoyuan/content/versioning/policy';
-import { GalleryClient } from '@daoyuan/catalog-gallery/client/GalleryClient';
+import { GalleryClient } from '@/features/gallery/GalleryClient';
 import { wikiGalleryData } from './gallery-data';
 
 export type VersionGalleryProps = {

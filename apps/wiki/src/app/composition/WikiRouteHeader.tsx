@@ -18,12 +18,12 @@ import { VERSION_LABELS } from '@daoyuan/content/versioning/registry';
 import type { VersionKey } from '@daoyuan/content/versioning/policy';
 import { decodeCharacterRouteName } from '@daoyuan/content/character/routes';
 import { versionPath } from '@daoyuan/content/versioning/normalization';
-import { fortuneIndexPath } from '@daoyuan/catalog-data/domain/fortune-routes';
+import { fortuneIndexPath } from '@/shared/catalog/fortune-routes';
 import { decodeLorePathSegment, loreIndexPath } from '@daoyuan/content/lore/routes';
 import { Breadcrumb } from '@daoyuan/ui/breadcrumb';
 import { ThemeToggle } from '@daoyuan/ui/theme';
 import { IntentPrefetchLink } from '@daoyuan/ui/intent-prefetch-link';
-import { WikiMainNavigationLink } from '@daoyuan/wiki-ui/shell/WikiMainNavigationLink';
+import { WikiMainNavigationLink } from '@/shared/shell/WikiMainNavigationLink';
 import { useAuth } from '@daoyuan/auth/wiki/client';
 
 type WikiRouteHeaderProps = {

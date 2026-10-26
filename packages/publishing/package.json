@@ -16,7 +16,6 @@
     "test:unit": "vitest run --config vitest.config.ts"
   },
   "dependencies": {
-    "@daoyuan/catalog-data": "workspace:*",
     "@daoyuan/content": "workspace:*",
     "@daoyuan/data": "workspace:*",
     "@daoyuan/search": "workspace:*",

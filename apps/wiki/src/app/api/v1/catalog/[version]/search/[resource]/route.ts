@@ -1,4 +1,4 @@
-import { getCatalogSearchResourceResponse } from '@daoyuan/catalog-data/server/search';
+import { getCatalogSearchResourceResponse } from '@/shared/catalog/search-http';
 import { wikiCatalogSearchAssets } from '@/platform/catalog';
 
 type CatalogSearchRouteContext = Readonly<{

@@ -1,13 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_VERSION_KEY } from '@daoyuan/content/versioning';
-import { createCatalogReader } from '@daoyuan/catalog-data/server/catalog';
+import { findCharacterByName } from '@daoyuan/data/server/catalog';
+import { loadCharacterTermSummary } from '@daoyuan/data/server';
 import {
   createShareLandingResolver,
   SHARE_LANDING_EXPIRED_TOAST,
 } from './landing';
 import type { SharePayload, ShareStore } from '.';
 
-const catalog = createCatalogReader({ assetOrigin: () => null });
+const catalog = {
+  findDatasetCharacterByName: findCharacterByName,
+  getCharacterTermSummary: loadCharacterTermSummary,
+};
 const site = {
   name: 'Daoyuan WIKI',
   formatTitle: (...parts: string[]) => [...parts, 'Daoyuan WIKI'].join(' - '),
@@ -47,10 +50,8 @@ describe('share landing resolution', () => {
     expect(result).toMatchObject({
       kind: 'ready',
       source: 'short',
-      backgroundVersion: DEFAULT_VERSION_KEY,
       version: 'v49',
       shareId: 'frag123xyz',
-      modalClosePath: `/${DEFAULT_VERSION_KEY}`,
       title: '林若悠 character lore excerpt - Daoyuan WIKI',
       description: '玉灵宫圣女，空明幻体令她虚实难测，迷糊又常迷路。',
       ogImagePath: '/api/og?share=frag123xyz',
@@ -73,8 +74,6 @@ describe('share landing resolution', () => {
 
     expect(result).toEqual({
       kind: 'expired',
-      backgroundVersion: DEFAULT_VERSION_KEY,
-      modalClosePath: `/${DEFAULT_VERSION_KEY}`,
       toastMessage: SHARE_LANDING_EXPIRED_TOAST,
       title: 'Share expired - Daoyuan WIKI',
       description: "This share link has expired. Visit the Daoyuan WIKI home page.",
@@ -117,9 +116,7 @@ describe('share landing resolution', () => {
     expect(result).toMatchObject({
       kind: 'ready',
       source: 'direct',
-      backgroundVersion: DEFAULT_VERSION_KEY,
       version: 'v49',
-      modalClosePath: `/${DEFAULT_VERSION_KEY}`,
       title: '林若悠 character lore excerpt - Daoyuan WIKI',
       description: '玉灵宫圣女，空明幻体令她虚实难测，迷糊又常迷路。',
       shareLanding: {

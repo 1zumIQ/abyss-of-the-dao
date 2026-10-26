@@ -1,12 +1,9 @@
 import { notFound, redirect } from 'next/navigation';
-import { ModalCharacterRouteView } from '@daoyuan/catalog-modal/views/character/ModalCharacterRouteView';
-import { EmbedModalBridge } from '@daoyuan/content/embed/ui/modal-bridge';
+import { ModalCharacterRouteView } from '@/features/modal/character/ModalCharacterRouteView';
+import { EmbedModalBridge } from '@daoyuan/modal/embed/ui/modal-bridge';
 import { characterPath } from '@daoyuan/content/character/routes';
-import { resolveEmbedModalPath } from '@daoyuan/catalog-modal/embed/routes';
-import {
-  getAllModalCharacterAssetParams,
-  resolveModalCharacterAssetPage,
-} from '@daoyuan/catalog-modal/server/asset-route';
+import { resolveEmbedModalPath } from '@/features/modal/embed/embed-modal-routes';
+import { getAllModalCharacterAssetParams, resolveModalCharacterAssetPage } from '@/features/modal/queries/asset-route';
 
 type CharacterEmbedPageParams = {
   version: string;

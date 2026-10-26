@@ -19,9 +19,9 @@ const LazyTavernConnectionStatusSubscriber = dynamic(
  * Tavern embeds load the document-lifetime listener as soon as the client
  * resolves the surface, independently of Local Preview route hydration.
  */
-export function WorkshopTavernConnectionBadgeSlot() {
+export function WorkshopTavernConnectionBadgeSlot({ reportingAvailable }: { reportingAvailable: boolean }) {
   const surface = useEmbedMode();
   return surface === 'embed'
-    ? <LazyTavernConnectionStatusSubscriber />
+    ? <LazyTavernConnectionStatusSubscriber reportingAvailable={reportingAvailable} />
     : null;
 }

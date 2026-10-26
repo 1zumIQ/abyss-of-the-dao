@@ -76,7 +76,7 @@ export default {
       'ui.embed-window-module',
       'applause.domain',
       'applause.protocol',
-      'content.embed.protocol',
+      'modal.embed.protocol',
     ],
     'applause.application': ['applause.domain'],
     'applause.server.redis.scripts': ['applause.domain'],

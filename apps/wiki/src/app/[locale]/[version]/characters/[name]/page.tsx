@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { notFound, redirect } from 'next/navigation';
 import { isAgentFriendlyEnabled } from '#publishing/agent-friendly';
 import { VERSION_LABELS, normalizeVersionKey } from '@daoyuan/content/versioning';
-import { StandaloneCharacterPage } from '@daoyuan/catalog-modal/character-detail/ui';
+import { StandaloneCharacterPage } from '@/app/[locale]/[version]/characters/[name]/_components/StandaloneCharacterPage';
 import { characterPath, isCanonicalRouteName } from '@daoyuan/content/character/routes';
 import {
   absoluteAgentUrl,
@@ -11,7 +11,7 @@ import {
   characterMarkdownPath,
 } from '@daoyuan/publishing/paths';
 import { formatWikiTitle } from '@/platform/publishing/metadata';
-import { getCharacterDetailRouteData } from '@daoyuan/catalog-modal/character-detail/server';
+import { getCharacterDetailRouteData } from '@/app/[locale]/[version]/characters/[name]/_lib/character-detail-projection';
 import { wikiCatalog } from '@/platform/catalog';
 
 type CharacterPageParams = {

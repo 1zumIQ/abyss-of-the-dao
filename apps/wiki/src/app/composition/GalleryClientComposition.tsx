@@ -2,13 +2,10 @@
 
 import { useMemo, type ReactNode } from 'react';
 import { useAuth } from '@daoyuan/auth/wiki/client';
-import {
-  GalleryClientProvider,
-  type GalleryClientDependencies,
-} from '@daoyuan/catalog-gallery/client/gallery-client-context';
-import { fortuneIndexPath } from '@daoyuan/catalog-data/domain/fortune-routes';
+import { GalleryClientProvider, type GalleryClientDependencies } from '@/features/gallery/gallery-client-context';
+import { fortuneIndexPath } from '@/shared/catalog/fortune-routes';
 import { loreIndexPath } from '@daoyuan/content/lore/routes';
-import { consumeShareModalPendingTarget } from '@daoyuan/catalog-modal/share-landing';
+import { consumeShareModalPendingTarget } from '@/features/modal/share-landing/share-modal-handoff';
 
 export function GalleryClientComposition({ children }: { children: ReactNode }) {
   const { openSettings } = useAuth();

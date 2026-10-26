@@ -21,7 +21,7 @@ vi.mock('./WorkshopMobileShell', () => ({
 describe('WorkshopShell', () => {
   it('keeps global navigation in the header without rendering a page footer', () => {
     render(
-      <WorkshopShell navigation={workshopShellTestNavigation('/workshop')}>
+      <WorkshopShell reportingAvailable={false} navigation={workshopShellTestNavigation('/workshop')}>
         <p>Page content</p>
       </WorkshopShell>,
     );

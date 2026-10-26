@@ -141,7 +141,7 @@ function ConsumerDialogHost() {
       </button>
       <output data-testid="install-result">{result}</output>
       {auth.dialog ? (
-        <WorkshopAccountSettingsDialog
+        <WorkshopAccountSettingsDialog reportingAvailable={false}
           open
           onOpenChange={(open) => {
             if (!open) auth.closeDialog();

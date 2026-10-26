@@ -6,7 +6,6 @@ import { defineMessages, type Locale } from '@daoyuan/i18n/core';
 import { LocaleProvider, useTranslations } from '@daoyuan/i18n/react';
 import { Button } from '@daoyuan/ui/button';
 
-/* oxlint-disable daoyuan-boundaries/path-imports -- This isolated visual fixture renders the actual route leaves, which have no production module exports. */
 import GlobalError from '@/app/global-error';
 import WorkshopError from '@/app/workshop/[locale]/(site)/error';
 import DashboardError from '@/app/workshop/[locale]/(site)/(private)/dashboard/error';
@@ -18,7 +17,6 @@ import CreateError from '@/app/workshop/[locale]/(site)/(private)/create/error';
 import EmbedError from '@/app/workshop/[locale]/(embed)/embed/packages/[packageId]/releases/[version]/entries/[entryId]/error';
 import EmbedNotFound from '@/app/workshop/[locale]/(embed)/embed/packages/[packageId]/releases/[version]/entries/[entryId]/not-found';
 import WorkshopNotFound from '@/app/workshop/_components/WorkshopNotFound';
-/* oxlint-enable daoyuan-boundaries/path-imports */
 import { WorkshopDataError } from '@daoyuan/workshop-client/data';
 import { ConsumerMissingContent } from '@daoyuan/registry/ui/client/ConsumerMissingContent';
 import type { WorkshopRegistrySnapshotFailureReason } from '@daoyuan/registry/client';

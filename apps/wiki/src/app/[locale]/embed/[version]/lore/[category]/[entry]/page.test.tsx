@@ -11,7 +11,7 @@ vi.mock('next/navigation', async () => { const { createNextNavigationMock } = aw
   notFound: () => notFoundMock(),
 }); });
 
-vi.mock('@daoyuan/catalog-modal/views/lore/LoreModalShell', () => ({
+vi.mock("@/features/modal/lore/LoreModalShell", () => ({
   LoreModalShell: ({ entry, surface }: { entry: { title: string }; surface: string }) => (
     <div data-testid="lore-modal" data-surface={surface}>
       {entry.title}
@@ -19,8 +19,8 @@ vi.mock('@daoyuan/catalog-modal/views/lore/LoreModalShell', () => ({
   ),
 }));
 
-vi.mock('@daoyuan/content/embed/ui/modal-bridge', async (importOriginal) => ({
-  ...await importOriginal<typeof import('@daoyuan/content/embed/ui/modal-bridge')>(),
+vi.mock('@daoyuan/modal/embed/ui/modal-bridge', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@daoyuan/modal/embed/ui/modal-bridge')>(),
   EmbedModalBridge: ({ children, canonicalPath }: { children: ReactNode; canonicalPath: string }) => (
     <div data-testid="embed-bridge" data-canonical-path={canonicalPath}>
       {children}

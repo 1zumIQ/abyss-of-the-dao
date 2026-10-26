@@ -20,11 +20,11 @@ verified against Cloudflare. Workshop runs only on Cloudflare.
 
 | Workspace | Ownership |
 | --- | --- |
-| `apps/wiki` | Wiki page/API delivery and configured Auth issuer/runtime bindings |
+| `apps/wiki` | Complete Wiki browsing, preference and navigation features, page-local views and queries, client data and Modal assets, page/API delivery and configured runtime/Auth bindings |
 | `apps/workshop` | Workshop page/API/runtime delivery at `/workshop/**` and configured runtime/provider bindings |
 | `apps/scripts` | Configured Widget entrypoints, artifact assembly and explicit CDN release tooling |
 | `apps/check-ip` | Configured badge route and Worker deployment of the independent IP/country badge service; no Multi-Zone rewrite |
-| `packages/content` | Game versions, characters, lore, terms, applause identity and Wiki-facing presentation contracts |
+| `packages/content` | Game versions, characters, lore, fortunes, terms, permanent applause identity and content-specific models and constraints |
 | `packages/domain` | Mod/DLC, CardManifest, Registry, Tavern and opening-preset models, protocols and foundational operations |
 | `packages/rules` | Shared judgments, checked Tavern projection, transport verification, card-manifest integrity and opening policies |
 | `packages/data` | Game inputs, base-card source exports, content generators, committed generated data and server loaders |
@@ -35,20 +35,13 @@ verified against Cloudflare. Workshop runs only on Cloudflare.
 | `packages/previewer` | Workshop local configuration preview: models, Worker runtime, graph UI, the Rust/WASM resolver, and the preview session, panel and Tavern client; Workshop composes auth, Registry bytes and the configured Worker |
 | `packages/publication` | Workshop release publication lifecycle: models, publication repositories, fenced artifact and asset execution, manual retry, recovery, cleanup and Workflow steps; Workshop binds the signing keys, Blob and image verification |
 | `packages/editor` | Workshop content authoring: the draft change model and contracts, authoring read models, queries, commands and Draft repositories, the dashboard, create and editor workbench, local entry checks and reusable editor components; Workshop binds the validation catalog |
+| `packages/modal` | Shared content-detail frame, media, portrait controls, mobile cover and iframe protocol/lifecycle; concrete routes, data and authorization remain with their owners |
+| `packages/search` | Query/matching/ranking, index build and restoration, search document formats, resource validation, provider cache and fallback; Data supplies game-content projections and admission |
 | `packages/ui`, `packages/config` | Shared design tokens, UI primitives and engineering configuration; see the [design system](./docs/architecture/design-system.md) |
 | `packages/i18n` | Shared English/Chinese locale and message primitives |
 | `packages/ip-badge` | IP badge request interpretation, address normalization, SVG construction and failure diagnostics; Check IP binds its route |
 | `packages/workshop-observability` | Workshop failure contract, sanitization, consented browser failure channel, route failure reporting and server failure logging; Workshop binds the Sentry SDK |
 | `packages/wiki-observability` | Wiki server failure logging and request-error records, consented browser failure channel, route failure reporting and Sentry event sanitizer; Wiki binds the Sentry SDK |
-| `packages/wiki-ui` | Wiki presentation atoms and shared views: search highlighting and controls, results/loading states, navigation links, character atoms and term-aware Markdown sections |
-| `packages/catalog-data` | Wiki catalog data: client-data contracts and SWR transport, catalog search providers and ranking, character/lore/fortune reads with image projection, and Modal asset projections, build and manifest; Wiki binds the asset origin and search assets |
-| `packages/catalog-preferences` | Wiki preferences: favorites and image settings contracts, durable storage codecs, the domain-migration import and banner, the preferences provider and preference views |
-| `packages/catalog-changelog` | Wiki changelog: the version change projection, the virtualized timeline, its modal navigation state and character links |
-| `packages/catalog-gallery` | Wiki gallery: the gallery client with filters, ordering and search, the virtualized character grid and cards, modal opening, and gallery data over an injected catalog reader and featured Applause row |
-| `packages/catalog-fortune` | Wiki fortunes: the directory, gallery, virtualized grid, count badge and description loading |
-| `packages/catalog-lore` | Wiki lore browsing: the catalog shell with search, directory, category, search result and entry pages, and ranked result grouping |
-| `packages/catalog-rankings` | Wiki Applause rankings: board resolution and presentation over supplied Applause and catalog reads, and the board, podium and period views |
-| `packages/catalog-modal` | Wiki modal browsing: route contracts and source resolvers, the modal session and history, character and lore modal views, loading states, embeds, character detail and share landing, and modal projections over an injected catalog reader |
 | `packages/http` | Delivery-neutral request mechanisms: bounded bodies, strict JSON bodies, origin parsing and browser-write attestation over the origins a delivery trusts |
 | `packages/notifications` | Notification contracts, notification center UI and notification management (HTTP adapter, page, form and client); Wiki and Workshop bind their deliveries |
 | `packages/database` | Workshop PostgreSQL schema, migration history, executor/transaction mechanisms, cleanup outbox, lineage tooling and the PGlite test harness; Workshop binds the connection and operator commands |
@@ -74,16 +67,16 @@ Important data paths:
 Apps consume data through `@daoyuan/data/server` or other explicit exports,
 without importing generated files directly or another app's source.
 
-The target keeps pages, routes and configured bindings in Apps and complete
-capabilities in packages: UI, state, server operations, repositories, orchestration
-and behavior tests share an owner. The inventory above describes existing
-workspaces, not completed extraction. App business directories still present are
-migration work unless an owning spec explicitly justifies keeping the entire
-capability App-local. A permanent half-App/half-package capability is not an
-accepted outcome. Packages may serve a single app. The
+Apps may completely own their dedicated pages and features. Components, state,
+queries, styles and tests stay cohesive: page-local implementation lives near the
+route, features shared across routes live in `src/features`, and cross-feature
+code is organized by responsibility. Packages own shared capabilities or boundaries
+with concrete dependency, runtime, verification or maintenance benefits; consumer
+count alone does not decide ownership. Do not mechanically package pages or add
+uniform layers and forwarding entries. Packages never depend on App source. The
 [capability-package specification](./docs/architecture/capability-package-boundaries.md)
-defines the target responsibilities and dependencies; the inventory above
-describes the current implementation. Wiki's content dependencies stay outside
+defines the responsibilities and dependencies; the inventory above describes the
+current implementation. Wiki's content dependencies stay outside
 Domain, Rules and Card Data, so changes to those capabilities do not invalidate
 Wiki's tasks.
 

@@ -21,7 +21,7 @@ export default {
       'rules.transport',
       'monitoring.sentry',
       'monitoring.sentry-error-data',
-      'content.embed.protocol',
+      'modal.embed.protocol',
       'rules.tavern-apply',
       'content.images',
       'card-data.character-pools',

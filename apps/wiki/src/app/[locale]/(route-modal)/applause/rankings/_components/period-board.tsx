@@ -5,18 +5,14 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 
 import { formatWikiTitle } from '@/platform/publishing/metadata';
-import {
-  isBoardPeriodId,
-  type ApplauseBoardPeriodKind,
-} from '@daoyuan/catalog-rankings/server';
+import { isBoardPeriodId } from '@/features/rankings/rankings-board';
+import { type ApplauseBoardPeriodKind } from '@daoyuan/applause/application';
 import {
   tryResolveWikiBoardPresentation,
   tryResolveWikiRankingsBoard,
 } from '@/platform/applause';
-import {
-  RankingsBoard,
-  RankingsBoardUnavailable,
-} from '@daoyuan/catalog-rankings/ui';
+import { RankingsBoard } from '@/features/rankings/RankingsBoard';
+import { RankingsBoardUnavailable } from '@/features/rankings/RankingsBoardUnavailable';
 
 export async function rankingsPeriodMetadata(
   kind: ApplauseBoardPeriodKind,

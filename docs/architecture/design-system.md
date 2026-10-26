@@ -3,8 +3,9 @@
 Wiki and Workshop share one design language. Equivalent elements look and behave
 alike in both apps, while each page arranges them to suit its task. This page records
 where each decision lives and the conventions new pages follow. Complete feature UI,
-state, styles and tests follow their capability package; Apps retain route/page
-composition and configured providers, as the
+state, styles and tests follow their App or package owner. Shared primitives stay
+in UI, common content-detail and iframe lifecycle in Modal, and dedicated page
+behavior stays with its App feature, as the
 [capability boundaries](./capability-package-boundaries.md) define.
 
 ## Sources of truth
@@ -17,7 +18,7 @@ composition and configured providers, as the
 | Segmented controls (text, icon and scope switches) | `packages/ui/src/styles/segmented.css` |
 | Neutral section headings, panels, rows, notices, feedback, drop targets and pagination | `@daoyuan/ui`; remaining neutral pieces in `@daoyuan/workshop-client` (`primitives.css`, `/static-ui`, `/shell/*`) are migration sources |
 | Application page frame and configured header/navigation | `@daoyuan/workshop-client` renders the frame; the App composition supplies navigation, search and notification slots |
-| Feature layout (dashboard table, review diff, editor panes) | The complete owning capability's stylesheet, colocated with its state/UI/tests |
+| Feature layout (gallery, dashboard table, review diff, editor panes) | The owning App feature or capability stylesheet, colocated with its state/UI/tests |
 
 Both apps import `@daoyuan/ui/tailwind-theme.css` and `@daoyuan/ui/tokens.css`, so a
 shared component renders identically in each. Apps do not override shared component

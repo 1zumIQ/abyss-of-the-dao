@@ -38,6 +38,7 @@ declare global {
 function installBridgeFixture(): void {
   const actionIds = ['handshake_0123456789', 'prepare_0123456789'];
   const bridge = createWorkshopTavernBridgeClient({
+    reportingAvailable: false,
     targetWindow: window,
     createActionId: () => {
       const actionId = actionIds.shift();

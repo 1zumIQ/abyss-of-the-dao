@@ -139,6 +139,7 @@ export const INITIAL_TAVERN_STATE: WorkshopPreviewTavernState = Object.freeze({
 export class WorkshopTavernApplyController<
   Session extends WorkshopTavernApplySession,
 > {
+  readonly #reportingAvailable: boolean;
   readonly #host: WorkshopTavernApplyHost<Session>;
   readonly #artifactAuthorization: WorkshopPreviewArtifactAuthorizationPort | null;
   #state: WorkshopPreviewTavernState = INITIAL_TAVERN_STATE;
@@ -157,8 +158,10 @@ export class WorkshopTavernApplyController<
   constructor(
     host: WorkshopTavernApplyHost<Session>,
     artifactAuthorization: WorkshopPreviewArtifactAuthorizationPort | null,
+    reportingAvailable: boolean,
   ) {
     this.#host = host;
+    this.#reportingAvailable = reportingAvailable;
     this.#artifactAuthorization = artifactAuthorization;
   }
 
@@ -238,9 +241,9 @@ export class WorkshopTavernApplyController<
       '@daoyuan/previewer/workshop/client/tavern-bridge'
     ).then((tavernBridge) => {
       if (this.#host.isDocumentActive()) {
-        tavernBridge.activateBrowserWorkshopTavernBridgeForDocument();
+        tavernBridge.activateBrowserWorkshopTavernBridgeForDocument(this.#reportingAvailable);
       }
-      return tavernBridge.getBrowserWorkshopTavernBridgeClient();
+      return tavernBridge.getBrowserWorkshopTavernBridgeClient(this.#reportingAvailable);
     });
     this.#bridgePromise = bridgePromise;
     try {

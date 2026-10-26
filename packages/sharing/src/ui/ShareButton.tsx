@@ -21,7 +21,7 @@ import type { PortraitVariant } from '@daoyuan/content/character/domain';
 import {
   useOptionalModalFrameOverlay,
   type ModalFrameOverlayRegistration,
-} from '@daoyuan/content/modal/frame/overlay';
+} from '@daoyuan/modal/frame/overlay';
 import { useSharingClient } from '@daoyuan/sharing/client';
 import { SHARE_MESSAGE_MAX_LENGTH } from '@daoyuan/sharing/domain';
 

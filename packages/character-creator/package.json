@@ -17,6 +17,7 @@
     "@daoyuan/content": "workspace:*",
     "@daoyuan/domain": "workspace:*",
     "@daoyuan/i18n": "workspace:*",
+    "@daoyuan/modal": "workspace:*",
     "@daoyuan/rules": "workspace:*",
     "@daoyuan/schema": "workspace:*",
     "@daoyuan/tavern-runtime": "workspace:*",

@@ -1364,7 +1364,7 @@ async function main() {
       document.documentElement.getAttribute('data-theme')
     ));
     await page.addInitScript(({ seed, themeToRestore }) => {
-      const gallerySeedKey = Symbol.for('daoyuan.gallery.shuffle-seed');
+      const gallerySeedKey = Symbol.for('daoyuan.document.shuffle-seed');
       const originalGallerySeed = Object.getOwnPropertyDescriptor(document, gallerySeedKey);
       const applyControlledTheme = () => {
         if (document.documentElement.getAttribute('data-theme') !== 'light') {

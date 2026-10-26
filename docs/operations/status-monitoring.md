@@ -35,9 +35,10 @@ resources in this design.
 Readiness queries and integrity judgments belong to the capability they assess,
 together with its repositories and tests. Monitoring owns generic telemetry/probe
 mechanisms; Apps bind the configured endpoints, credentials and selected probes.
-Current App-local monitoring modules are migration sources under the
-[capability boundaries](../architecture/capability-package-boundaries.md), not a
-second owner of domain queries. This ownership target changes no monitor URL,
+App-owned features may own their complete readiness queries, while shared
+capabilities retain theirs; neither duplicates another owner's query. Follow the
+[capability boundaries](../architecture/capability-package-boundaries.md).
+This ownership rule changes no monitor URL,
 frequency, status, access policy or remote resource recorded here.
 
 All Production readiness routes share `DAOYUAN_PRODUCTION_READINESS_SECRET`.

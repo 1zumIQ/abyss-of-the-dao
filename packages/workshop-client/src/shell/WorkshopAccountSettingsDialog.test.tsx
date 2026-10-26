@@ -34,7 +34,7 @@ type StoredState = Extract<
 
 function createSettingsFixture(
   consumerPolicyId: ConsumerPolicyId,
-  options: { authenticated?: boolean; clearStorageFails?: boolean; startDisconnected?: boolean; expired?: boolean; inline?: boolean; nativeRecovery?: boolean; cookieRelay?: boolean } = {},
+  options: { reportingAvailable?: boolean; authenticated?: boolean; clearStorageFails?: boolean; startDisconnected?: boolean; expired?: boolean; inline?: boolean; nativeRecovery?: boolean; cookieRelay?: boolean } = {},
 ) {
   let authenticated = options.authenticated ?? false;
   let clearStorageFails = options.clearStorageFails ?? false;
@@ -194,7 +194,7 @@ function createSettingsFixture(
       <WorkshopBrowserAuthProvider createFacade={() => facade}>
         {options.inline
           ? <LoginAction returnTo="/workshop/authoring" />
-          : <WorkshopAccountSettingsDialog open={open} onOpenChange={() => undefined} returnTo="/workshop" />}
+          : <WorkshopAccountSettingsDialog reportingAvailable={options.reportingAvailable ?? true} open={open} onOpenChange={() => undefined} returnTo="/workshop" />}
       </WorkshopBrowserAuthProvider>
     </LocaleProvider>
   );
@@ -215,8 +215,6 @@ describe('Workshop account settings consumer authorization', () => {
   beforeEach(() => {
     window.localStorage.clear();
     document.cookie = 'daoyuan.locale=; Path=/; Max-Age=0';
-    vi.stubEnv('NEXT_PUBLIC_DAOYUAN_WORKSHOP_SENTRY_ENABLED', 'true');
-    vi.stubEnv('NEXT_PUBLIC_SENTRY_DSN', 'https://public@sentry.example/42');
   });
 
   afterEach(() => {
@@ -425,8 +423,7 @@ describe('Workshop account settings consumer authorization', () => {
 
   it('lets users turn off a saved choice even when reporting is unavailable', async () => {
     expect(writeErrorReportingPreference(true)).toBe(true);
-    vi.stubEnv('NEXT_PUBLIC_DAOYUAN_WORKSHOP_SENTRY_ENABLED', 'false');
-    createSettingsFixture(WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID, { startDisconnected: true });
+    createSettingsFixture(WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID, { startDisconnected: true, reportingAvailable: false });
     await screen.findByRole('button', { name: "Sign in with Discord" });
     fireEvent.click(screen.getByRole('button', { name: "Diagnostics" }));
     const control = screen.getByRole('switch', { name: "Automatically send diagnostics" });
@@ -438,13 +435,8 @@ describe('Workshop account settings consumer authorization', () => {
     expect(control).toBeDisabled();
   });
 
-  it.each([
-    { enabled: 'false', dsn: 'https://public@sentry.example/42' },
-    { enabled: 'true', dsn: 'invalid' },
-  ])('explains when error reporting is unavailable in this deployment ($enabled, $dsn)', async ({ enabled, dsn }) => {
-    vi.stubEnv('NEXT_PUBLIC_DAOYUAN_WORKSHOP_SENTRY_ENABLED', enabled);
-    vi.stubEnv('NEXT_PUBLIC_SENTRY_DSN', dsn);
-    createSettingsFixture(WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID, { authenticated: true });
+  it('explains when error reporting is unavailable in this deployment', async () => {
+    createSettingsFixture(WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID, { authenticated: true, reportingAvailable: false });
 
     await screen.findByText('道友');
     fireEvent.click(screen.getByRole('button', { name: "Diagnostics" }));

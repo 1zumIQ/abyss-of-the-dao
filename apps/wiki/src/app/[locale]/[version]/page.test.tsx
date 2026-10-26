@@ -1,11 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { provider } from '@/tooling/testing/render-with-providers';
 import { screen } from '@testing-library/react';
-import { ModalInteractionProvider } from '@daoyuan/catalog-modal/client';
-import { GalleryClientProvider } from '@daoyuan/catalog-gallery/client/gallery-client-context';
-import { UserPreferencesProvider } from '@daoyuan/catalog-preferences/client';
+import { ModalInteractionProvider } from '@/features/modal/navigation/ModalInteractionProvider';
+import { GalleryClientProvider } from '@/features/gallery/gallery-client-context';
+import { UserPreferencesProvider } from '@/features/preferences/UserPreferencesProvider';
 import { VersionGallery } from '@/app/composition/VersionGallery';
-import { fortuneIndexPath } from '@daoyuan/catalog-data/domain/fortune-routes';
+import { fortuneIndexPath } from '@/shared/catalog/fortune-routes';
 import { loreIndexPath } from '@daoyuan/content/lore/routes';
 import { renderWithProviders } from '@/tooling/testing/render-with-providers';
 import { TestNotificationProvider } from '@daoyuan/notifications/testing/notification-owner';

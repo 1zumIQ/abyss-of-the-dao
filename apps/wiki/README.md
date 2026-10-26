@@ -1,15 +1,18 @@
 # Wiki
 
-Wiki is an independent delivery unit. It retains configured routes/pages, Worker/DO
-entrypoints, environment/provider/origin/Cookie bindings, deployment tooling and
-final composition. Auth, Applause, Sharing, Publishing and Notifications own their
-complete implementations, repositories, UI/state and tests under the accepted
-[capability boundaries](../../docs/architecture/capability-package-boundaries.md).
-The target `@daoyuan/catalog-browser` owns complete catalog browsing, preferences,
-client-data and search interaction; that workspace is not created by this document.
-App-local feature source is migration work, not a permanent split capability.
-[Project structure](../../docs/architecture/project-structure.md) records the
-current checkout separately from that target.
+Wiki is an independent delivery unit and owns its complete browsing, preference,
+page-data and navigation features. Page-local components, queries, styles and tests
+stay near their routes; cross-route features live in `src/features`; shared App
+code is organized by responsibility. Auth, Applause, Sharing, Publishing,
+Notifications and Wiki Observability retain their capability boundaries. Search
+owns shared search formats and execution; Modal owns shared detail presentation
+and iframe protocols/lifecycle. Packages never depend on Wiki source.
+
+Wiki also owns configured routes, Worker/DO registration, environment/provider/
+origin/Cookie bindings, deployment tooling and runtime composition. The
+[capability boundaries](../../docs/architecture/capability-package-boundaries.md)
+define ownership; [project structure](../../docs/architecture/project-structure.md)
+records the current layout and package entries.
 
 Cloudflare Workers Builds executes from this directory:
 

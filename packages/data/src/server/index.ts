@@ -33,10 +33,14 @@ import {
 import type { ConcreteVersionKey } from '@daoyuan/content/versioning';
 import {
   decodeCatalogSearchArtifactResource,
-  decodeCatalogSearchManifestResource,
+  decodeCatalogSearchManifestResource
+} from '@daoyuan/data/search';
+import {
   type CatalogSearchArtifactKind,
-  type CatalogSearchResource,
-  type CatalogSearchScope,
+  type CatalogSearchResource
+} from '@daoyuan/search/resource';
+import {
+  type CatalogSearchScope
 } from '@daoyuan/content/search';
 
 export {
@@ -172,8 +176,8 @@ export async function loadFortuneIndex(version: ConcreteVersionKey): Promise<Dat
 
 export type {
   CatalogSearchArtifactKind,
-  CatalogSearchResource,
-} from '@daoyuan/content/search';
+  CatalogSearchResource
+} from '@daoyuan/search/resource';
 
 export async function loadCatalogSearchManifest(
   version: ConcreteVersionKey,

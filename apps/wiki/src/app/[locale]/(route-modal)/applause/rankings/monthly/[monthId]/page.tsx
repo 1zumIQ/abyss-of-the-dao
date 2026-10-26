@@ -1,4 +1,4 @@
-import { enumerateMonthlyBoardParams } from '@daoyuan/catalog-rankings/server';
+import { enumerateMonthlyBoardParams } from '@/features/rankings/rankings-board';
 
 import { rankingsPeriodBoard, rankingsPeriodMetadata } from '../../_components/period-board';
 

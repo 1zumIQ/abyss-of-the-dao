@@ -1,4 +1,5 @@
 'use client';
+import { isWorkshopBrowserReportingAvailable } from '@/platform/observability/browser-reporting';
 import { useTranslations } from '@daoyuan/i18n/react';
 import { messages } from '@/app/workshop/_lib/application-messages';
 
@@ -15,6 +16,7 @@ export default function DraftEditorError({
   const translateCopy = useTranslations(messages);
   return (
     <RouteError
+      reportingAvailable={isWorkshopBrowserReportingAvailable()}
       title={translateCopy("drafteditorerror.theDraftCouldNotBeOpened")}
       description={translateCopy("drafteditorerror.unconfirmedLocalInputWillRemainOnThisPageCopy")}
       actionLabel={translateCopy("workshopadministrationerror.reload")}

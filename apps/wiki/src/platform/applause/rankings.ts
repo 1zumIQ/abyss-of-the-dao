@@ -3,7 +3,8 @@ import 'server-only';
 import type { ApplauseBoardPeriodKind } from '@daoyuan/applause/application';
 import { wikiCatalog } from '@/platform/catalog';
 import { applauseCatalogRuntime } from './catalog-runtime';
-import { createBoardPresentation, tryResolveRankingsBoard } from '@daoyuan/catalog-rankings/server';
+import { createBoardPresentation } from '@/features/rankings/rankings-board-presentation';
+import { tryResolveRankingsBoard } from '@/features/rankings/rankings-board';
 import { getApplauseRuntimeServices } from './runtime';
 
 /** A rankings board read from Wiki's Applause store; failures leave the page without a board. */

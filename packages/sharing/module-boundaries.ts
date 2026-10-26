@@ -26,7 +26,7 @@ export default {
       'content.character.domain',
       'sharing.domain',
       'sharing.client',
-      'content.modal.frame',
+      'modal.frame',
     ],
     'sharing.domain': ['content.versioning', 'content.character.domain'],
     'sharing.client': ['sharing.domain'],

@@ -62,7 +62,7 @@ it.each([
   render(
     <NuqsTestingAdapter>
       <WorkshopConsumerRegistrySessionBoundary createSession={() => session}>
-        <WorkshopPreviewSessionBoundary presentRegistryFailure={presentWorkshopRegistryFailure} createSession={() => {
+        <WorkshopPreviewSessionBoundary reportingAvailable={false} presentRegistryFailure={presentWorkshopRegistryFailure} createSession={() => {
           throw new Error('Reading registry failures must not activate a preview worker');
         }}>
           <RegistryActionsProvider><ConsumerDirectoryPage

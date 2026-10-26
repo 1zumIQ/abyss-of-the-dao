@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     "./entrypoint": "./src/entrypoint/index.ts",
+    "./entrypoint/character-refresh": "./src/entrypoint/character-refresh.ts",
     "./runtime": "./src/runtime/index.ts",
     "./sentry": "./src/runtime/daoyuan-workshop-sentry.ts",
     "./shared/persistence-http": "./src/shared/persistence-http.ts"
@@ -20,6 +21,7 @@
     "@daoyuan/content": "workspace:*",
     "@daoyuan/domain": "workspace:*",
     "@daoyuan/i18n": "workspace:*",
+    "@daoyuan/modal": "workspace:*",
     "@daoyuan/monitoring": "workspace:*",
     "@daoyuan/rules": "workspace:*",
     "@daoyuan/schema": "workspace:*",

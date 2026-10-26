@@ -15,7 +15,7 @@ import {
 import {
   withEmbedThemeQuery,
   type EmbedTheme,
-} from '@daoyuan/content/embed/protocol/theme';
+} from '@daoyuan/modal/embed/protocol/theme';
 import { createSillyTavernWorkshopAdapter } from '../adapters';
 import {
   WorkshopTavernController,
@@ -30,7 +30,7 @@ import {
 } from '@daoyuan/ui/embed/frame-diagnostics';
 import {
   getHostThemeObserver,
-} from '@daoyuan/content/embed/protocol/host-theme';
+} from '@daoyuan/modal/embed/protocol/host-theme';
 import {
   readEmbedCapabilities,
   type EmbedCapabilities,

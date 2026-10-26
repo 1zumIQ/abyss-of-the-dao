@@ -1,7 +1,9 @@
 import { createHash } from 'node:crypto';
 import {
-  catalogSearchDocumentSchema,
-  validateCatalogSearchDocumentClosure,
+  catalogSearchDocumentSchema
+} from '@daoyuan/search/contracts';
+import {
+  validateCatalogSearchDocumentClosure
 } from '@daoyuan/content/search';
 import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import { restoreOramaSnapshot } from '@daoyuan/search/orama';

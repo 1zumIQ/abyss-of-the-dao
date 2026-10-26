@@ -16,7 +16,7 @@ describe('WorkshopPreviewSessionBoundary server rendering', () => {
     };
 
     expect(renderToString(
-      <WorkshopPreviewSessionBoundary presentRegistryFailure={testRegistryFailurePresenter} createSession={createSession}>
+      <WorkshopPreviewSessionBoundary reportingAvailable={false} presentRegistryFailure={testRegistryFailurePresenter} createSession={createSession}>
         <p>Configuration preview</p>
       </WorkshopPreviewSessionBoundary>,
     )).toContain("Configuration preview");
