@@ -18,7 +18,7 @@ import { loreEntryPath } from '@daoyuan/content/lore/routes';
 import { catalogSearchRevisions } from '@daoyuan/data/search-metadata';
 import type { SearchHit } from '@daoyuan/search/ranking';
 
-import type { GalleryCharacter } from '@/modules/catalog/gallery/contracts';
+import type { GalleryCharacter } from '@daoyuan/catalog-gallery/contracts';
 import {
   getServerWikiCatalogSearchProvider,
 } from '@daoyuan/catalog-data/server/search';

@@ -1,0 +1,348 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen } from '@testing-library/react';
+import type { ReactNode } from 'react';
+import { CharacterCard } from './CharacterCard';
+import type { GalleryCharacter } from '@daoyuan/catalog-gallery/contracts';
+
+vi.mock('next/link', async () => {
+  const React = await vi.importActual<typeof import('react')>('react');
+
+  return {
+    __esModule: true,
+    default: ({
+      href,
+      as,
+      prefetch: _prefetch,
+      children,
+      ...props
+    }: {
+      href: string;
+      as?: string;
+      prefetch?: boolean | null;
+      children?: ReactNode;
+    }) => React.createElement('a', {
+      href: as ?? href,
+      ...props,
+    }, children),
+  };
+});
+
+const character = {
+  id: 1,
+  name: '林若悠',
+  aliases: ['玉灵宫圣女'],
+  affiliation: '玉灵宫',
+  affiliations: ['玉灵宫'],
+  gender: '女',
+  world: '玄天界',
+  realm: '元婴期',
+  realmTier: '元婴期',
+  portrait: {
+    url: '/portraits/lin.webp',
+    width: 1024,
+    height: 1536,
+    blurDataURL: 'data:image/webp;base64,UklGRg==',
+  },
+  cardSummary: '玉灵宫圣女',
+} satisfies GalleryCharacter;
+
+function expectPortraitSource(name: string, expectedUrl: string) {
+  expect(screen.getByRole('img', { name })).toHaveAttribute('src', expectedUrl);
+}
+
+describe('CharacterCard', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('uses the canonical portrait through responsive thumbnail delivery', () => {
+    render(
+      <CharacterCard
+        character={character}
+        version="v51"
+        favorite={false}
+        onToggleFavorite={vi.fn()}
+        onOpen={vi.fn()}
+      />,
+    );
+
+    expectPortraitSource('林若悠', character.portrait.url);
+  });
+
+  it('keeps applause standalone until the weekly rank is available', () => {
+    render(
+      <CharacterCard
+        character={character}
+        version="v51"
+        favorite={false}
+        onToggleFavorite={vi.fn()}
+        onOpen={vi.fn()}
+      />,
+    );
+
+    expect(screen.queryByRole('img', { name: "Loading rank" })).not.toBeInTheDocument();
+  });
+
+  it('switches the favorite action to cancel when the character is collected', () => {
+    render(
+      <CharacterCard
+        character={character}
+        version="v51"
+        favorite
+        onToggleFavorite={vi.fn()}
+        onOpen={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByRole('button', { name: "Remove 林若悠 from favorites" })).toBeInTheDocument();
+  });
+
+  it('marks male characters that support female portraits', () => {
+    const maleWithFemalePortrait = {
+      ...character,
+      name: '韩立',
+      aliases: [],
+      gender: '男',
+      portrait: {
+        url: '/portraits/han.webp',
+        width: 1024,
+        height: 1536,
+        blurDataURL: 'data:image/webp;base64,UklGRg==',
+      },
+      femalePortrait: {
+        url: '/portraits/han-female.webp',
+        width: 1024,
+        height: 1536,
+        blurDataURL: 'data:image/webp;base64,UklGRg==',
+      },
+    } satisfies GalleryCharacter;
+
+    render(
+      <CharacterCard
+        character={maleWithFemalePortrait}
+        version="v51"
+        favorite={false}
+        onToggleFavorite={vi.fn()}
+        onOpen={vi.fn()}
+      />,
+    );
+
+    const symbol = screen.getByLabelText("Gender: male, female portrait available");
+    expect(symbol).toHaveTextContent('♂');
+    expect(symbol).toHaveTextContent('♀');
+  });
+
+  it('uses the female preference only for characters with a supported portrait', () => {
+    const maleWithFemalePortrait = {
+      ...character,
+      name: '韩立',
+      aliases: [],
+      gender: '男',
+      portrait: {
+        url: '/portraits/han-male.webp',
+        width: 900,
+        height: 1300,
+        blurDataURL: 'data:image/webp;base64,UklGRg==',
+      },
+      femalePortrait: {
+        url: '/portraits/han-female.webp',
+        width: 900,
+        height: 1300,
+        blurDataURL: 'data:image/webp;base64,UklGRg==',
+      },
+    } satisfies GalleryCharacter;
+
+    const { rerender } = render(
+      <CharacterCard
+        character={maleWithFemalePortrait}
+        version="v52"
+        favorite={false}
+        onToggleFavorite={vi.fn()}
+        onOpen={vi.fn()}
+        portraitPreferences={{ female: true, special: false }}
+      />,
+    );
+
+    expectPortraitSource('韩立', '/portraits/han-female.webp');
+
+    fireEvent.error(screen.getByRole('img', { name: '韩立' }));
+
+    expect(screen.getByRole('img', { name: '韩立' })).toHaveTextContent('韩立');
+
+    rerender(
+      <CharacterCard
+        character={character}
+        version="v52"
+        favorite={false}
+        onToggleFavorite={vi.fn()}
+        onOpen={vi.fn()}
+        portraitPreferences={{ female: true, special: false }}
+      />,
+    );
+
+    expectPortraitSource('林若悠', character.portrait.url);
+  });
+
+  it.each([false, true])('uses a special portrait with female preference %s and falls back when unavailable', (female) => {
+    const characterWithSpecialPortrait = {
+      ...character,
+      gender: '男',
+      femalePortrait: {
+        ...character.portrait,
+        url: '/portraits/lin-female.webp',
+      },
+      specialPortrait: {
+        url: '/portraits/lin-special.webp',
+        width: 1600,
+        height: 900,
+        blurDataURL: 'data:image/webp;base64,UklGRg==',
+      },
+    } satisfies GalleryCharacter;
+    const { rerender } = render(
+      <CharacterCard
+        character={characterWithSpecialPortrait}
+        version="v52"
+        favorite={false}
+        onToggleFavorite={vi.fn()}
+        onOpen={vi.fn()}
+        portraitPreferences={{ female, special: true }}
+      />,
+    );
+
+    expectPortraitSource('林若悠', characterWithSpecialPortrait.specialPortrait.url);
+
+    rerender(
+      <CharacterCard
+        character={character}
+        version="v52"
+        favorite={false}
+        onToggleFavorite={vi.fn()}
+        onOpen={vi.fn()}
+        portraitPreferences={{ female, special: true }}
+      />,
+    );
+    expectPortraitSource('林若悠', character.portrait.url);
+  });
+
+  it('falls back to the text avatar when the canonical portrait fails', () => {
+    render(
+      <CharacterCard
+        character={character}
+        version="v51"
+        favorite={false}
+        onToggleFavorite={vi.fn()}
+        onOpen={vi.fn()}
+      />,
+    );
+
+    fireEvent.error(screen.getByRole('img', { name: '林若悠' }));
+
+    expect(screen.getByRole('img', { name: '林若悠' })).toHaveTextContent('林若');
+  });
+
+  it('reports the exact route on intent while preserving the portrait', () => {
+    const onRouteIntent = vi.fn();
+
+    render(
+      <CharacterCard
+        character={character}
+        version="v51"
+        favorite={false}
+        onToggleFavorite={vi.fn()}
+        onOpen={vi.fn()}
+        onRouteIntent={onRouteIntent}
+      />,
+    );
+
+    const link = screen.getByRole('link', { name: "View 林若悠 details" });
+    expect(onRouteIntent).not.toHaveBeenCalled();
+
+    expectPortraitSource('林若悠', character.portrait.url);
+
+    fireEvent.mouseEnter(link);
+
+    expect(onRouteIntent).toHaveBeenCalledWith({
+      href: '/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0',
+      displayPath: '/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0',
+    });
+    expectPortraitSource('林若悠', character.portrait.url);
+  });
+
+  it.each(['value', 'factory'] as const)('reports hidden modal routes while preserving the canonical browser href (%s)', (source) => {
+    const onRouteIntent = vi.fn();
+    const target = {
+      href: '/modal/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0',
+      displayPath: '/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0',
+    } as const;
+    render(
+      <CharacterCard
+        character={character}
+        version="v51"
+        favorite={false}
+        onToggleFavorite={vi.fn()}
+        onOpen={vi.fn()}
+        onRouteIntent={onRouteIntent}
+        {...(source === 'factory' ? { getRouteTarget: () => target } : { routeTarget: target })}
+      />,
+    );
+
+    const link = screen.getByRole('link', { name: "View 林若悠 details" });
+    expect(link).toHaveAttribute(
+      'href',
+      '/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0',
+    );
+
+    fireEvent.mouseEnter(link);
+
+    expect(onRouteIntent).toHaveBeenCalledWith({
+      href: '/modal/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0',
+      displayPath: '/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0',
+    });
+  });
+
+  it('waits for fresh intent when a reused card receives a new route target', () => {
+    const onRouteIntent = vi.fn();
+    const props = {
+      character,
+      version: 'v51' as const,
+      favorite: false,
+      onToggleFavorite: vi.fn(),
+      onOpen: vi.fn(),
+      onRouteIntent,
+    };
+    const { rerender } = render(
+      <CharacterCard
+        {...props}
+        routeTarget={{
+          href: '/modal/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0?q=first',
+          displayPath: '/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0?q=first',
+        }}
+      />,
+    );
+
+    fireEvent.mouseEnter(screen.getByRole('link', { name: "View 林若悠 details" }));
+    expect(onRouteIntent).toHaveBeenLastCalledWith({
+      href: '/modal/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0?q=first',
+      displayPath: '/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0?q=first',
+    });
+
+    rerender(
+      <CharacterCard
+        {...props}
+        routeTarget={{
+          href: '/modal/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0?q=second',
+          displayPath: '/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0?q=second',
+        }}
+      />,
+    );
+
+    const updatedLink = screen.getByRole('link', { name: "View 林若悠 details" });
+
+    fireEvent.focus(updatedLink);
+
+    expect(onRouteIntent).toHaveBeenLastCalledWith({
+      href: '/modal/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0?q=second',
+      displayPath: '/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0?q=second',
+    });
+  });
+});
