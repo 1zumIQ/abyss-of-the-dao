@@ -1,7 +1,7 @@
 'use client';
 
 import { publicPathname } from '@daoyuan/i18n/routing';
-import { messages } from '@/app/composition/lore/messages';
+import { messages } from './messages';
 import { useTranslations } from '@daoyuan/i18n/react';
 
 import {
@@ -16,14 +16,14 @@ import type { VersionKey } from '@daoyuan/content/versioning';
 import { Button } from '@daoyuan/ui/button';
 import {
   groupRankedLoreEntries,
-} from './lore-filtering';
+} from '@daoyuan/catalog-lore/search/lore-filtering';
 import { LORE_SEARCH_QUERY_PARAM, readLoreSearchQuery, withLoreSearchQuery } from '@daoyuan/content/lore/routes';
 import { normalizeSearchQuery } from '@daoyuan/search/query';
 import type { LoreCategoryGroup } from '@daoyuan/content/lore/domain';
 import { LoreDirectory, LoreMobileControls } from './LoreDirectory';
 import { LoreSearchResultsPage } from './LoreDirectoryPages';
-import { useLoreSearchIndex } from '@/modules/catalog/lore/client';
-import { LoreSearchNavigationProvider } from '@/modules/catalog/lore/ui/LoreSearchNavigation';
+import { useLoreSearchIndex } from '@daoyuan/catalog-lore/client';
+import { LoreSearchNavigationProvider } from '@daoyuan/catalog-lore/ui/LoreSearchNavigation';
 import { getCatalogSearchProgress } from '@daoyuan/catalog-data/client/use-catalog-search';
 import { rankCatalogSearchItems } from '@daoyuan/catalog-data/search/ranking';
 import { CatalogSearchProgressStatus } from '@daoyuan/wiki-ui/search/CatalogSearchControls';

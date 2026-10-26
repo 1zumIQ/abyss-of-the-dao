@@ -49,10 +49,10 @@
 @import "@daoyuan/sharing/ui/share-dialog.css";
 @import "@daoyuan/catalog-modal/views/ui/transitions.css";
 @import "@daoyuan/catalog-modal/character-detail/ui/navigation.css";
-@import "../modules/catalog/lore/ui/lore.css";
+@import "@daoyuan/catalog-lore/ui/lore.css";
 @import "@daoyuan/wiki-ui/search/catalog-search-controls.css";
-@import "../modules/catalog/lore/ui/lore-directory.css";
-@import "../modules/catalog/fortune/ui/fortune.css";
+@import "@daoyuan/catalog-lore/ui/lore-directory.css";
+@import "@daoyuan/catalog-fortune/ui/fortune.css";
 @import "@daoyuan/catalog-changelog/ui/changelog.css";
 @import "@daoyuan/ui/dialog.css";
 @import "@daoyuan/notifications/notification-center.css";

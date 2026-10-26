@@ -4,7 +4,7 @@ import type { Metadata } from 'next';
 import { notFound, redirect } from 'next/navigation';
 import { isAgentFriendlyEnabled } from '#publishing/agent-friendly';
 import { normalizeVersionKey, VERSION_LABELS } from '@daoyuan/content/versioning';
-import { LoreEntryPage } from '@/app/composition/lore/LoreEntryPage';
+import { LoreEntryPage } from '@daoyuan/catalog-lore/views/LoreEntryPage';
 import { isCanonicalLoreCategory, isCanonicalLoreEntrySlug, loreEntryPath } from '@daoyuan/content/lore/routes';
 import {
   absoluteAgentUrl,

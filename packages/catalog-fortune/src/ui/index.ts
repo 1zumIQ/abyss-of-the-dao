@@ -6,3 +6,4 @@ export {
   FortuneGallery,
 } from './FortuneGallery';
 export { FortunePageProvider } from './FortunePageProvider';
+export { VirtualizedFortuneGrid } from './VirtualizedFortuneGrid';

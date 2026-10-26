@@ -1,6 +1,6 @@
 import type { VersionKey } from '@daoyuan/content/versioning';
-import { LoreCatalogShell } from './LoreCatalogShell';
-import { LoreIndexPage } from './LoreDirectoryPages';
+import { LoreCatalogShell } from '@daoyuan/catalog-lore/views/LoreCatalogShell';
+import { LoreIndexPage } from '@daoyuan/catalog-lore/views/LoreDirectoryPages';
 import { wikiCatalog } from '@/platform/catalog';
 
 export async function LoreIndexRouteContent({

@@ -1,6 +1,6 @@
 'use client';
 
-import { messages } from '@/app/composition/lore/messages';
+import { messages } from './messages';
 import { useTranslations } from '@daoyuan/i18n/react';
 import { Badge } from '@daoyuan/ui/badge';
 import type { CharacterLinkEntry } from '@daoyuan/content/character/domain';
@@ -8,7 +8,7 @@ import type { LoreIndexEntry, LoreRecord } from '@daoyuan/content/lore/domain';
 import { buildCharacterTermLinks, buildLoreTermLinks } from '@daoyuan/content/terms/domain';
 import type { VersionKey } from '@daoyuan/content/versioning';
 import { VERSION_LABELS } from '@daoyuan/content/versioning';
-import { LoreEntryBottomNavigation } from '@/modules/catalog/lore/ui/LoreSearchNavigation';
+import { LoreEntryBottomNavigation } from '@daoyuan/catalog-lore/ui/LoreSearchNavigation';
 import { MarkdownSection } from '@daoyuan/wiki-ui/terms';
 import { LorePageSeparator } from './LorePageSeparator';
 import { SearchHighlightedText } from '@daoyuan/wiki-ui/search/SearchHighlight';

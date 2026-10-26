@@ -14,7 +14,7 @@ import type { FortuneSummaryData } from '@daoyuan/catalog-data/domain/fortune';
 import {
   useFortuneDescriptions,
   type FortuneDescriptionsState,
-} from '@/modules/catalog/fortune/client';
+} from '@daoyuan/catalog-fortune/client';
 import {
   useCatalogSearch,
   type CatalogSearchState,

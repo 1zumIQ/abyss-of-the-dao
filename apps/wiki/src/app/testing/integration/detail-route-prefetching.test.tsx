@@ -4,14 +4,14 @@ import { renderWithNotificationOwner as render } from '@daoyuan/notifications/te
 import { act } from 'react';
 import type { ReactNode } from 'react';
 import { MarkdownSection } from '@daoyuan/wiki-ui/terms';
-import { LoreCatalogShell } from '@/app/composition/lore/LoreCatalogShell';
-import { LoreDirectory } from '@/app/composition/lore/LoreDirectory';
-import { groupRankedLoreEntries } from '@/app/composition/lore/lore-filtering';
+import { LoreCatalogShell } from '@daoyuan/catalog-lore/views/LoreCatalogShell';
+import { LoreDirectory } from '@daoyuan/catalog-lore/views/LoreDirectory';
+import { groupRankedLoreEntries } from '@daoyuan/catalog-lore/search/lore-filtering';
 import {
   LoreCategoryPage,
   LoreIndexPage,
-} from '@/app/composition/lore/LoreDirectoryPages';
-import { LoreEntryPage } from '@/app/composition/lore/LoreEntryPage';
+} from '@daoyuan/catalog-lore/views/LoreDirectoryPages';
+import { LoreEntryPage } from '@daoyuan/catalog-lore/views/LoreEntryPage';
 import { StandaloneCharacterPage } from '@daoyuan/catalog-modal/character-detail/ui';
 import { flushPendingUpdates } from '@daoyuan/config/testing/flush-pending-updates';
 import { navigateDocumentHref } from '@daoyuan/content/terms/popover';

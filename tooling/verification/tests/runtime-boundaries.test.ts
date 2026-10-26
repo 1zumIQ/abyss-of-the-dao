@@ -830,7 +830,7 @@ const rootRouteOwnedRuntimeFiles = [
 ] as const;
 
 const loreIndexRouteOwnedRuntimeFiles = [
-  'apps/wiki/src/app/composition/lore/LoreEntryPage.tsx',
+  'packages/catalog-lore/src/views/LoreEntryPage.tsx',
   'packages/wiki-ui/src/terms/MarkdownSection.tsx',
 ] as const;
 
