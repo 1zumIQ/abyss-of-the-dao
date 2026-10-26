@@ -16,7 +16,7 @@ import { PublicationOperations } from '@/modules/review/ui/publication-operation
 import { messages as reviewDataMessages } from '@/modules/review/ui/data/messages';
 import { ReviewPage } from '@/modules/review/ui/review-page';
 import { StaleData } from '@/modules/shell/ui/StaleData';
-import { ReviewSubmissionFixture } from './review-submission';
+import { ReviewFeedbackFixture, ReviewSubmissionFixture } from './review-submission';
 
 import { createFixtureAppRouter } from '../fixture-app-router';
 
@@ -222,6 +222,7 @@ function ManagementPages() {
 }
 
 const views: Readonly<Record<string, () => ReactNode>> = {
+  'review-feedback': () => <Shell><ReviewFeedbackFixture /></Shell>,
   publications: Publications,
   diffs: Diffs,
   ledger: Ledger,

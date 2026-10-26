@@ -1,8 +1,15 @@
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import { useCallback, useRef, useState, type ComponentProps, type ReactNode } from 'react';
+import { SWRConfig, unstable_serialize } from 'swr';
 
 import { Badge } from '@daoyuan/ui/badge';
+import { workshopDataKeys } from '@/modules/client-data';
+import type {
+  ReviewSubmissionDetailTransportV3,
+  ReviewSubmissionSectionTransportV2,
+} from '@/modules/review/domain';
 import { messages } from '@/modules/review/ui/data/messages';
+import { SubmissionData } from '@/modules/review/ui/data/SubmissionData';
 import { ReleaseImageGallery } from '@/modules/registry/ui/client/ReleaseImageGallery';
 import { SafeReadme } from '@/modules/registry/ui/SafeReadme';
 import { NavigationLink } from '@/modules/shell/ui/NavigationLink';
@@ -238,5 +245,116 @@ export function ReviewSubmissionFixture() {
     >
       {content}
     </ReviewDecisionForm>
+  );
+}
+
+const feedbackEntryId = 'entry_01890d57-02d8-7cc1-98a1-123456789a11';
+const feedbackAssetId = 'asset_01890d57-02d8-7cc1-98a1-123456789a12';
+const feedbackStylePath = 'assets/theme.css';
+const feedbackRelationId = 'dlc:daoyuan.core';
+const feedbackReadme = '## Feedback README\n\nThe submitted content remains available after following review feedback.';
+
+const feedbackDetail: ReviewSubmissionDetailTransportV3 = {
+  submission: {
+    ...submission,
+    owner: { kind: 'community', publisherId: diff.currentPackage.publisherId },
+  },
+  mutationToken,
+  contentSummary: {
+    dependencyCount: 1, conflictCount: 0, entryCount: 1, styleCount: 1,
+    assetCount: 1, hasReadme: true, openingPresetCount: 0,
+  },
+  locatorOptions: {
+    entries: [{ id: feedbackEntryId, label: 'Feedback entry' }],
+    assets: [{ id: feedbackAssetId, label: images[0]!.label }],
+    styles: [feedbackStylePath],
+    relations: { dependency: [{ id: feedbackRelationId, label: 'Core' }], conflict: [] },
+    truncated: false,
+  },
+  validation: {
+    rulesetVersion: '2026-09-07.v1',
+    summary: { gate: 'passed', errorCount: 0, warningCount: 0, infoCount: 0 },
+    findingCount: 0,
+    evidence: { isStale: false, staleReasons: [] },
+  },
+  decision: {
+    reviewer: { role: 'moderator' },
+    outcome: 'rejected',
+    decidedAt: '2026-09-15T12:05:00.000Z',
+    reason: 'Revise the reported content.',
+    feedbackCount: 1,
+  },
+  diff,
+  resolution: {
+    resolverVersion: 1, resolvable: true, compatibleCoreVersions: ['5.4.2'],
+    attemptCount: 1, failedAttemptCount: 0,
+  },
+  summary: 'A rejected submission with precise feedback across content sections.',
+  tags: [],
+  relations: {
+    dependencies: [{ relation: 'dependency', targetId: feedbackRelationId, range: '^5.4.2' }],
+    conflicts: [],
+  },
+};
+
+const feedbackSections = [
+  {
+    kind: 'entries',
+    items: [{
+      entryId: feedbackEntryId, type: 'worldbook', label: 'Feedback entry', position: 0,
+      enabled: true, excludeRecursion: null, preventRecursion: null, recursionWarning: false,
+    }],
+    total: 1, nextOffset: null,
+  },
+  {
+    kind: 'assets',
+    items: [{
+      assetId: feedbackAssetId,
+      asset: {
+        label: images[0]!.label, path: 'assets/snow.webp',
+        preview: {
+          origin: 'draft_private', mimeType: 'image/webp', width: images[0]!.width,
+          height: images[0]!.height, byteLength: 1024,
+        },
+      },
+    }],
+    total: 1, nextOffset: null,
+  },
+  { kind: 'styles', items: [{ path: feedbackStylePath, position: 0 }], total: 1, nextOffset: null },
+  { kind: 'readme', preview: feedbackReadme, sourceByteLength: feedbackReadme.length, truncated: false },
+  {
+    kind: 'feedback',
+    items: [{
+      source: 'review', feedbackId: '01890d57-02d8-7cc1-98a1-123456789a13',
+      code: 'content_revision', message: 'Inspect the entry and its related content.',
+      locator: { area: 'entries', target: { kind: 'entry', entryId: feedbackEntryId } },
+      relatedLocators: [
+        { area: 'assets', target: { kind: 'asset', assetId: feedbackAssetId } },
+        { area: 'styles', target: { kind: 'file', path: feedbackStylePath } },
+        { area: 'readme', target: { kind: 'file', path: 'README.md' } },
+        { area: 'relations', target: { kind: 'relation', relation: 'dependency', targetId: feedbackRelationId } },
+      ],
+    }],
+    total: 1, nextOffset: null,
+  },
+] satisfies ReviewSubmissionSectionTransportV2[];
+
+const feedbackCache = {
+  [unstable_serialize(workshopDataKeys.reviewSubmission(submissionId))]: feedbackDetail,
+  ...Object.fromEntries(feedbackSections.map((section) => [
+    unstable_serialize(workshopDataKeys.reviewSubmissionSection(
+      submissionId,
+      section.kind === 'readme' ? { kind: 'readme' } : { kind: section.kind, offset: 0 },
+    )),
+    section,
+  ])),
+};
+
+/** Seed the real submission data owner so navigation tests cover its drawer wiring. */
+export function ReviewFeedbackFixture() {
+  return (
+    <SWRConfig value={{ fallback: feedbackCache, isPaused: () => true, provider: () => new Map() }}>
+      <SubmissionData initialSectionQuery={null} submissionId={submissionId} />
+    </SWRConfig>
   );
 }
