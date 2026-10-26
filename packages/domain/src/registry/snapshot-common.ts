@@ -27,6 +27,19 @@ import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
 import {
   resolutionNodeIdSchemaV1,
 } from '@daoyuan/domain/resolution/contracts';
+import {
+  RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
+} from '@daoyuan/domain/registry/snapshot-limits';
+
+export {
+  REGISTRY_INDEX_MAX_CARD_MANIFESTS,
+  REGISTRY_INDEX_MAX_PACKAGES,
+  REGISTRY_INDEX_MAX_RELEASES,
+  REGISTRY_INDEX_MAX_RELEASES_PER_PACKAGE,
+  REGISTRY_INDEX_MAX_RELATION_EDGES,
+  RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
+  RELEASE_DOCUMENT_MAX_ENTRIES,
+} from '@daoyuan/domain/registry/snapshot-limits';
 
 export {
   REGISTRY_INDEX_MAX_CANONICAL_BYTES,
@@ -46,14 +59,6 @@ export {
 export const RegistryIndexSchemaVersion = 4 as const;
 export const ReleaseDocumentSchemaVersion = 2 as const;
 
-export const REGISTRY_INDEX_MAX_PACKAGES = 10_000;
-export const REGISTRY_INDEX_MAX_RELEASES = 10_000;
-export const REGISTRY_INDEX_MAX_RELEASES_PER_PACKAGE = 256;
-export const REGISTRY_INDEX_MAX_RELATION_EDGES = 100_000;
-export const REGISTRY_INDEX_MAX_CARD_MANIFESTS = 64;
-export const RELEASE_DOCUMENT_MAX_CANONICAL_BYTES = 12 * 1_024 * 1_024;
-/** One ReleaseDocument's entry count. A single document is not the installation. */
-export const RELEASE_DOCUMENT_MAX_ENTRIES = 4_096;
 /**
  * One preview's release and entry closure. Both derive from the Tavern host
  * protocol so a previewable installation is always appliable; the byte budget

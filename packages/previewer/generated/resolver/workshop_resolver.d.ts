@@ -3,11 +3,17 @@
 
 export function solve_json(input_json: string): string;
 
+/**
+ * The wire decoder and the shipped WASM use this kernel-owned resource profile.
+ */
+export function solver_profile_json(): string;
+
 export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembly.Module;
 
 export interface InitOutput {
     readonly memory: WebAssembly.Memory;
     readonly solve_json: (a: number, b: number, c: number) => void;
+    readonly solver_profile_json: (a: number) => void;
     readonly __wbindgen_add_to_stack_pointer: (a: number) => number;
     readonly __wbindgen_export: (a: number, b: number) => number;
     readonly __wbindgen_export2: (a: number, b: number, c: number, d: number) => number;

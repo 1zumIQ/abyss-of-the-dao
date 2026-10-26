@@ -28,7 +28,6 @@ type UseGalleryFiltersInput = {
   favoriteNames: Set<string>;
   pathname: string;
   version: VersionKey;
-  generatedAt: string;
   modalVariant: ModalInteractionVariant;
   modalBackgroundSearch?: string;
   onResetModalBackgroundFilters?: (remainingSearch?: string) => void;
@@ -76,7 +75,6 @@ export function useGalleryFilters({
   favoriteNames,
   pathname,
   version,
-  generatedAt,
   modalVariant,
   modalBackgroundSearch,
   onResetModalBackgroundFilters,
@@ -131,7 +129,6 @@ export function useGalleryFilters({
   );
   const searchIndex = useGallerySearchIndex({
     version,
-    generatedAt,
     expectedCharacterIds,
     query: effectiveQuery,
     enabled: searchActive,

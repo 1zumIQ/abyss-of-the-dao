@@ -4,10 +4,12 @@ import {
   agentKnowledgeErrorResponseCodec,
   agentKnowledgeSearchResponseCodec,
   agentKnowledgeSearchPageResponseCodec,
+  type AgentKnowledgeSearchInput,
+} from '@daoyuan/publishing/agent-knowledge/contracts';
+import {
   decodeAgentKnowledgeSearchCursor,
   encodeAgentKnowledgeSearchCursor,
-  type AgentKnowledgeSearchInput,
-} from '@daoyuan/content/agent-knowledge';
+} from '@daoyuan/publishing/agent-knowledge/contracts';
 import { describe, expect, it, vi } from 'vitest';
 import { DEFAULT_VERSION_KEY } from '@daoyuan/content/versioning';
 

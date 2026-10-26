@@ -61,6 +61,7 @@ describe('healthz handler', () => {
 
   it('emits only the delivery-supplied CDN headers without overriding shared headers', () => {
     const response = createHealthzHandler({
+      environment: () => ({}),
       cdnHeaders: {
         'Cloudflare-CDN-Cache-Control': 'no-store',
         'Cache-Control': 'public, max-age=60',

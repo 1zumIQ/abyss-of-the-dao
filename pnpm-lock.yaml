@@ -635,9 +635,6 @@ importers:
       '@daoyuan/terms-widget':
         specifier: workspace:*
         version: link:../../packages/terms-widget
-      '@daoyuan/ui':
-        specifier: workspace:*
-        version: link:../../packages/ui
       next:
         specifier: 'catalog:'
         version: 16.4.2(@opentelemetry/api@1.9.1)(@playwright/test@1.61.1)(@types/node@22.19.20)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -2102,6 +2099,9 @@ importers:
       '@daoyuan/publication':
         specifier: workspace:*
         version: link:../publication
+      '@daoyuan/publishing':
+        specifier: workspace:*
+        version: link:../publishing
       '@daoyuan/registry':
         specifier: workspace:*
         version: link:../registry
@@ -2549,9 +2549,6 @@ importers:
       '@dagrejs/graphlib':
         specifier: 'catalog:'
         version: 4.0.1
-      '@daoyuan/auth':
-        specifier: workspace:*
-        version: link:../auth
       '@daoyuan/domain':
         specifier: workspace:*
         version: link:../domain
@@ -2767,6 +2764,9 @@ importers:
       '@daoyuan/data':
         specifier: workspace:*
         version: link:../data
+      '@daoyuan/schema':
+        specifier: workspace:*
+        version: link:../schema
       '@daoyuan/search':
         specifier: workspace:*
         version: link:../search
@@ -2794,6 +2794,9 @@ importers:
       yaml:
         specifier: 'catalog:'
         version: 2.9.1
+      zod:
+        specifier: 'catalog:'
+        version: 4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)
     devDependencies:
       '@daoyuan/config':
         specifier: workspace:*

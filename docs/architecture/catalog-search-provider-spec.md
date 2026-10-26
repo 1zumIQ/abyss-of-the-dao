@@ -13,7 +13,9 @@ constraints during both generation and consumption.
 Wiki owns resource URLs, HTTP delivery and configured resource readers, React/SWR
 page-data integration, search controls, filtering, navigation, result presentation
 and page state. Publishing converts search hits into knowledge responses, cursors
-and public links. Shared search behavior is not duplicated in either consumer.
+and public links, and owns their HTTP response validation and continuation
+contracts. The React-free Publishing client is separate from its WebMCP UI entry.
+Shared search behavior is not duplicated in either consumer.
 Workshop Registry owns its pinned-Index search behavior and reuses the substring
 provider without acquiring Catalog artifact/Orama/revision lineage. See
 [capability boundaries](./capability-package-boundaries.md).
@@ -28,9 +30,13 @@ Hard tiers: raw exact title, raw important fields, full pinyin important fields,
 
 ## Artifact and loader closure
 
-Per sourceVersion: one Envelope v1 manifest, three scopes characters/lore/fortunes, each with Orama native snapshot and Envelope v2 legacy documents. Legacy means fallback representation, not old-schema acceptance. Shared documentSetHash binds same canonical normalized documents sorted by canonical key, excluding sourceOrder/redundant metadata. Manifest scope stores payload hashes/count/closure facts; no key list/filename/locator/byteLength. SearchRevision is full 64-lowercase SHA-256 of JCS manifest semantics excluding itself/derived locators; six payloads omit revision. Seven fixed revisioned URLs derive from version/scope/kind/revision and use their own payload ETag.
+Per sourceVersion: one Envelope v1 manifest, three scopes characters/lore/fortunes, each with Orama native snapshot and Envelope v2 legacy documents. Legacy means fallback representation, not old-schema acceptance. Shared documentSetHash binds same canonical normalized documents sorted by canonical key, excluding sourceOrder/redundant metadata. Manifest scope stores payload hashes/count/closure facts; no key list/filename/locator/byteLength. SearchRevision is full 64-lowercase SHA-256 of JCS manifest semantics excluding itself, `generatedAt` and derived locators; six payloads omit revision. Seven fixed revisioned URLs derive from version/scope/kind/revision and use their own payload ETag.
 
-Load bounded manifest (256 KiB), verify descriptor revision/client/URL, sourceVersion/generatedAt, then bounded decoded payload hash. Legacy is at most 2 MiB; Orama at most 8 MiB; scope at most 4,096 documents. Restore pinned native format and enumerate public search hits, not private storage. Validate owning Zod documents/count/key uniqueness/prefix/documentSetHash and exact expected-key set. Only then publish ready. Decode each restored document once at that boundary; key-closure checks and canonical hash ordering operate on those decoded values without repeating field validation or sorting merely to check membership.
+Load bounded manifest (256 KiB), verify descriptor revision/client/URL and sourceVersion, then bounded decoded payload hash. Manifest `generatedAt` remains schema-validated metadata, not a second artifact identity. A cached immutable manifest with the same source version/revision remains valid when only a later dataset timestamp changes. Legacy is at most 2 MiB; Orama at most 8 MiB; scope at most 4,096 documents. Restore pinned native format and enumerate public search hits, not private storage. Validate owning Zod documents/count/key uniqueness/prefix/documentSetHash and exact expected-key set. Only then publish ready. Decode each restored document once at that boundary; key-closure checks and canonical hash ordering operate on those decoded values without repeating field validation or sorting merely to check membership.
+
+Publishing's response/cursor resource timestamps remain a separate knowledge-continuation
+contract; removing a search-artifact timestamp gate does not change those cursor
+checks or the persisted manifest/document format.
 
 Resource load is signal-free/shared by precise identity; query cancellation propagates signal.reason, generation aborts stale calls and rechecks before publish. Search owns in-flight/ready provider caching by runtime namespace, source version, revision and scope; callers provide the admitted content identity and resource reader. Primary recoverable failure makes that identity sticky degraded; explicit retry replaces instance. Unavailable is stale-resource or provider-failed. Failed loading remains retryable and never masquerades as empty success.
 

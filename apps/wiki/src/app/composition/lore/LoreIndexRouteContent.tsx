@@ -11,7 +11,7 @@ export async function LoreIndexRouteContent({
   const data = await wikiCatalog.getLoreIndexData(version);
 
   return (
-    <LoreCatalogShell version={version} generatedAt={data.generatedAt} groups={data.groups}>
+    <LoreCatalogShell version={version} groups={data.groups}>
       <LoreIndexPage
         version={version}
         groups={data.groups}

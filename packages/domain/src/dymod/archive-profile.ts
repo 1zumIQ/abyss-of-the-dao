@@ -1,11 +1,40 @@
-import 'server-only';
-
 import {
   DYMOD_ARCHIVE_BUILD_PROFILE_V1,
   getDymodEntryByteLimit,
 } from '@daoyuan/domain/dymod/build-profile';
 
-import { DymodArchiveError } from './errors';
+type DymodArchiveErrorCode =
+  | 'ARTIFACT_EMPTY'
+  | 'ARTIFACT_HASH_MISMATCH'
+  | 'ARTIFACT_TOO_LARGE'
+  | 'ARCHIVE_STRUCTURE_INVALID'
+  | 'ARCHIVE_ENTRY_LIMIT_EXCEEDED'
+  | 'ARCHIVE_METADATA_INVALID'
+  | 'ARCHIVE_PATH_INVALID'
+  | 'MANIFEST_INVALID'
+  | 'MANIFEST_NOT_CANONICAL'
+  | 'SIGNATURE_INVALID'
+  | 'FILE_INVENTORY_INVALID'
+  | 'FILE_INTEGRITY_INVALID'
+  | 'FILE_CONTENT_INVALID'
+  | 'SEMANTIC_CLOSURE_INVALID'
+  | 'RESOURCE_CLOSURE_INVALID'
+  | 'DEPENDENCY_CLOSURE_INVALID';
+
+export class DymodArchiveError extends Error {
+  constructor(
+    readonly code: DymodArchiveErrorCode,
+    message: string,
+    options?: ErrorOptions,
+  ) {
+    super(message, options);
+    this.name = 'DymodArchiveError';
+  }
+}
+
+export function isDymodArchiveError(error: unknown): error is DymodArchiveError {
+  return error instanceof DymodArchiveError;
+}
 
 const END_OF_CENTRAL_DIRECTORY_SIGNATURE = 0x06054b50;
 const CENTRAL_FILE_HEADER_SIGNATURE = 0x02014b50;

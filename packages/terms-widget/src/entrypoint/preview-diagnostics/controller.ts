@@ -1,5 +1,13 @@
 import { decodeTermIndexJson } from '@daoyuan/content/terms/index';
-import type { TermWidgetLoaderEvent, TermWidgetLoaderObserver } from '../loader-core';
+import { findAccessibleParentWindow } from '@daoyuan/ui/embed/parent-window';
+import {
+  findAccessibleParentTavernWindow,
+} from '../../adapters/silly-tavern/tavern-window-bridge';
+import {
+  loadTermWidget,
+  type TermWidgetLoaderEvent,
+  type TermWidgetLoaderObserver,
+} from '../loader-core';
 import { isAdmissibleDeclaredOrigin } from '../embed-origin-policy';
 import {
   applyLoaderEvent,
@@ -19,13 +27,13 @@ import {
 const REPORT_REFRESH_INTERVAL_MS = 1_500;
 const INDEX_FETCH_TIMEOUT_MS = 15_000;
 
-export type PreviewTermWidgetDiagnosticsOptions = {
+type PreviewTermWidgetDiagnosticsOptions = {
   sourceWindow: Window;
   displayWindow: Window;
   indexUrl: string;
 };
 
-export type PreviewTermWidgetDiagnostics = {
+type PreviewTermWidgetDiagnostics = {
   observer: TermWidgetLoaderObserver;
   begin(): void;
   fail(stage: string, error: unknown): void;
@@ -34,7 +42,66 @@ export type PreviewTermWidgetDiagnostics = {
   dispose(): void;
 };
 
-export async function createPreviewTermWidgetDiagnostics({
+/**
+ * Starts the Preview loader and keeps its retry and diagnostics lifecycle with
+ * the Term Widget. Scripts supplies only the release-specific resource URLs.
+ */
+export async function runPreviewTermWidgetLoader({
+  sourceWindow,
+  runtimeUrl,
+  indexUrl,
+}: Readonly<{
+  sourceWindow: Window;
+  runtimeUrl: string;
+  indexUrl: string;
+}>): Promise<void> {
+  const displayWindow = findAccessibleParentTavernWindow(sourceWindow)
+    ?? findAccessibleParentWindow(sourceWindow)
+    ?? sourceWindow;
+
+  let diagnostics: PreviewTermWidgetDiagnostics | undefined;
+  try {
+    diagnostics = await createPreviewTermWidgetDiagnostics({
+      sourceWindow,
+      displayWindow,
+      indexUrl,
+    });
+  } catch (error) {
+    console.warn('[daoyuan-term-widget] Preview diagnostics failed to mount.', error);
+  }
+
+  let activeRun: Promise<void> | undefined;
+  const run = (): Promise<void> => {
+    activeRun ??= (async () => {
+      diagnostics?.begin();
+      try {
+        await loadTermWidget({
+          sourceWindow,
+          runtimeUrl,
+          observer: diagnostics?.observer,
+        });
+      } catch (error) {
+        diagnostics?.fail('loader', error);
+        throw error;
+      }
+    })().finally(() => {
+      activeRun = undefined;
+    });
+    return activeRun;
+  };
+
+  diagnostics?.setRetry(async () => {
+    try {
+      await run();
+    } catch {
+      // The panel already owns the error state; keep retry failures visible there.
+    }
+  });
+
+  await run();
+}
+
+async function createPreviewTermWidgetDiagnostics({
   sourceWindow,
   displayWindow,
   indexUrl,

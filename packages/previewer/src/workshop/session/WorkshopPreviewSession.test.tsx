@@ -1,9 +1,6 @@
 /** @vitest-environment jsdom */
 
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import {
-  WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
-} from '@daoyuan/auth/contracts';
 import { StrictMode, useState, type ComponentProps } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -139,7 +136,6 @@ import {
   DirectoryPackageIntentStatus,
 } from './PackageIntentActions';
 import {
-  createWorkshopPreviewArtifactAuthorizationPort,
   WorkshopPreviewSessionBoundary,
   useWorkshopPreview,
   useWorkshopPreviewClient,
@@ -231,30 +227,6 @@ function removedActualPackageProjection(packageId: string) {
     missingActualReason: 'pending-card-context',
   });
 }
-
-describe('Workshop artifact browser authorization', () => {
-  it('pins authorization and resource fetches to the shared Workshop policy', async () => {
-    const fetchConsumer = vi.fn(async () => new Response(null, { status: 200 }));
-    const requestConsumerAuthorization = vi.fn(async () => true);
-    const port = createWorkshopPreviewArtifactAuthorizationPort({
-      facade: { fetchConsumer },
-      requestConsumerAuthorization,
-    });
-
-    await expect(port.require()).resolves.toBe(true);
-    await expect(port.fetchCapability('https://workshop.example/artifact', {
-      method: 'GET',
-    })).resolves.toHaveProperty('status', 200);
-    expect(requestConsumerAuthorization).toHaveBeenCalledWith(
-      WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
-    );
-    expect(fetchConsumer).toHaveBeenCalledWith(
-      WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
-      'https://workshop.example/artifact',
-      { method: 'GET' },
-    );
-  });
-});
 
 type MessageListener = (event: MessageEvent<unknown>) => void;
 type ErrorListener = (event: Event) => void;

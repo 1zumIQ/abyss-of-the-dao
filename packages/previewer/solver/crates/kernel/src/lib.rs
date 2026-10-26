@@ -22,6 +22,20 @@ const MAX_REASONS: usize = 4_096;
 const MAX_SOLVER_ITERATIONS: u64 = 10_000_000;
 const MAX_DURATION_MS: u64 = 60_000;
 
+/// The wire decoder and the shipped WASM use this kernel-owned resource profile.
+#[wasm_bindgen]
+pub fn solver_profile_json() -> String {
+    serde_json::json!({
+        "maxNodes": MAX_NODES,
+        "maxVersions": MAX_VERSIONS,
+        "maxRelations": MAX_RELATIONS,
+        "maxReasons": MAX_REASONS,
+        "maxSolverIterations": MAX_SOLVER_ITERATIONS,
+        "maxDurationMs": MAX_DURATION_MS,
+    })
+    .to_string()
+}
+
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct SolveInput {

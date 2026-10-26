@@ -5,7 +5,7 @@ import {
   encodeAgentKnowledgeSearchCursor,
   matchesAgentKnowledgeSearchCursor,
   type AgentKnowledgeSearchCursor,
-} from './search-cursor';
+} from '@daoyuan/publishing/agent-knowledge/contracts';
 
 const continuation: AgentKnowledgeSearchCursor = {
   query: '青木域', scope: 'all', version: 'v53', limit: 5, offset: 10,

@@ -27,7 +27,6 @@ beforeAll(async () => {
   const index = await loadDatasetIndex('v53');
   identity = {
     sourceVersion: 'v53',
-    generatedAt: index.generatedAt,
     scope: 'characters',
   };
   expectedKeys = index.characters.map(({ id }) => `character:${id}`);
@@ -49,6 +48,32 @@ async function routeResponse(input: RequestInfo | URL): Promise<Response> {
 }
 
 describe('Wiki Catalog browser search provider', () => {
+  it('accepts an immutable cached manifest after a timestamp-only data rebuild', async () => {
+    const pageData = await loadDatasetIndex('v53');
+    const { manifest } = await generatedCatalogSearchAssets.loadManifest('v53');
+    const cachedManifest = {
+      ...manifest,
+      data: {
+        ...manifest.data,
+        generatedAt: new Date(Date.parse(pageData.generatedAt) - 86_400_000).toISOString(),
+      },
+    };
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => (
+      String(input).includes('/manifest.')
+        ? Response.json(cachedManifest)
+        : routeResponse(input)
+    )));
+
+    const result = await getWikiCatalogSearchProvider(identity, expectedKeys)
+      .search('林若悠', new AbortController().signal);
+
+    expect(result).toMatchObject({
+      status: 'success',
+      provider: 'orama',
+      hits: expect.arrayContaining([expect.objectContaining({ key: 'character:2', matchTier: 0 })]),
+    });
+  });
+
   it.each([
     ['lore', '态生成机', 'lore:0'],
     ['fortunes', '命之子机', 'fortune:1'],
@@ -59,7 +84,7 @@ describe('Wiki Catalog browser search provider', () => {
     const keys = 'entries' in dataset
       ? dataset.entries.map(({ id }) => `lore:${id}`)
       : dataset.fortunes.map(({ id }) => `fortune:${id}`);
-    const scopeIdentity = { ...identity, generatedAt: dataset.generatedAt, scope };
+    const scopeIdentity = { ...identity, scope };
     const fetchMock = vi.fn(routeResponse);
     vi.stubGlobal('fetch', fetchMock);
     try {

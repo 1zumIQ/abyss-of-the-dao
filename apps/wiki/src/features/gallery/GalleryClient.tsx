@@ -196,7 +196,6 @@ function GalleryClientContent({
     favoriteNames,
     pathname,
     version,
-    generatedAt: data.generatedAt,
     modalVariant: modalInteraction.variant,
     modalBackgroundSearch: modalInteraction.backgroundSearch,
     onResetModalBackgroundFilters: resetModalBackgroundFilters,

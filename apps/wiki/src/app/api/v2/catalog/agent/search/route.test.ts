@@ -3,7 +3,7 @@
 import {
   agentKnowledgeSearchResponseCodec,
   agentKnowledgeSearchPageResponseCodec,
-} from '@daoyuan/content/agent-knowledge';
+} from '@daoyuan/publishing/agent-knowledge/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { GET as getLegacySearch } from '@/app/api/v1/catalog/agent/search/route';

@@ -31,9 +31,9 @@ export type ArtifactSearchProvider = SearchProvider<
   'orama' | 'substring'
 >;
 
+/** Artifact identity follows immutable content revisions; build timestamps remain wire metadata. */
 export type SearchArtifactIdentity<Version extends string = string, Scope extends string = string> = Readonly<{
   sourceVersion: Version;
-  generatedAt: string;
   scope: Scope;
 }>;
 
@@ -85,12 +85,6 @@ async function loadManifest<Version extends string, Scope extends string>(
     await readSearchResource(reader, { kind: 'manifest', version: identity.sourceVersion }),
     policy,
   );
-  if (manifest.data.generatedAt !== identity.generatedAt) {
-    throw new SearchResourceUnavailableError(
-      'provider-failed',
-      'Catalog search manifest identity mismatch',
-    );
-  }
   const descriptor = createCatalogSearchRevisionDescriptor(manifest);
   if (await hashSearchResourceBytes(utf8Encoder.encode(canonicalizeJson(descriptor))) !== revision) {
     throw new SearchResourceUnavailableError(

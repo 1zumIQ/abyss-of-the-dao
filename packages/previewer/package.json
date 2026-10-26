@@ -25,6 +25,7 @@
     "./domain/tavern-apply-rejection": "./src/domain/tavern-apply-rejection.ts",
     "./domain/tavern-local-snapshot": "./src/domain/tavern-local-snapshot.ts",
     "./domain/verdict": "./src/domain/verdict.ts",
+    "./resolver-profile": "./generated/resolver-profile/index.ts",
     "./resolver-wasm": "./generated/resolver/workshop_resolver.js",
     "./resolver-wasm-url": "./generated/resolver/workshop_resolver_url.ts",
     "./testing/workshop-preview-context": "./testing/workshop-preview-context.ts",
@@ -86,11 +87,10 @@
     "test:resolver-wasm": "cd solver && CARGO_TARGET_DIR=\"${CARGO_TARGET_DIR:-$(git rev-parse --path-format=absolute --git-common-dir)/cargo-target}\" cargo test --locked --workspace",
     "test:unit": "vitest run --config vitest.config.ts",
     "typecheck": "tsrs -p tsconfig.json --noEmit && tsrs -p tsconfig.test.json --noEmit",
-    "verify:resolver-wasm": "turbo run build:resolver-wasm --filter=@daoyuan/previewer --output-logs=new-only && test -z \"$(git status --porcelain=v1 --untracked-files=all -- generated/resolver)\""
+    "verify:resolver-wasm": "turbo run build:resolver-wasm --filter=@daoyuan/previewer --output-logs=new-only && test -z \"$(git status --porcelain=v1 --untracked-files=all -- generated/resolver generated/resolver-profile)\""
   },
   "dependencies": {
     "@dagrejs/graphlib": "catalog:",
-    "@daoyuan/auth": "workspace:*",
     "@daoyuan/domain": "workspace:*",
     "@daoyuan/i18n": "workspace:*",
     "@daoyuan/modal": "workspace:*",

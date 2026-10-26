@@ -3,7 +3,9 @@ import {
   render,
   waitFor,
 } from '@testing-library/react';
-import { encodeAgentKnowledgeSearchCursor } from '@daoyuan/content/agent-knowledge';
+import {
+  encodeAgentKnowledgeSearchCursor,
+} from '@daoyuan/publishing/agent-knowledge/contracts';
 import type {
   WebMcpRegisterToolOptions,
   WebMcpTool,

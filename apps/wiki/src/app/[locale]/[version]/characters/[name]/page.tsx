@@ -11,7 +11,7 @@ import {
   characterMarkdownPath,
 } from '@daoyuan/publishing/paths';
 import { formatWikiTitle } from '@/platform/publishing/metadata';
-import { getCharacterDetailRouteData } from '@/app/[locale]/[version]/characters/[name]/_lib/character-detail-projection';
+import { getCharacterDetailRouteData } from '@/shared/catalog/character-detail-projection';
 import { wikiCatalog } from '@/platform/catalog';
 
 type CharacterPageParams = {

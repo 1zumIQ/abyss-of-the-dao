@@ -79,7 +79,6 @@ export function FortunePageProvider({ version, initialData, children }: FortuneP
   } = useCatalogSearch({
     identity: {
       sourceVersion: version,
-      generatedAt: initialData.generatedAt,
       scope: 'fortunes',
     },
     expectedKeys: expectedSearchKeys,
