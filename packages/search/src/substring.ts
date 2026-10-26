@@ -6,10 +6,7 @@ import {
   type SearchProvider,
   type SearchOptions,
 } from '@daoyuan/search/provider';
-import {
-  isSearchMatchTier,
-  type SearchMatchTier,
-} from '@daoyuan/search/ranking';
+import type { SearchMatchTier } from '@daoyuan/search/ranking';
 
 export type SubstringSearchMatch<TKey extends string> = Readonly<{
   key: TKey;
@@ -45,18 +42,7 @@ export function createSubstringSearchProvider<
       try {
         const matches = await search(query, signal, options);
         throwIfSearchAborted(signal);
-        const keys = new Set<TKey>();
-        const hits = matches.map((match) => {
-          if (
-            keys.has(match.key)
-            || !isSearchMatchTier(match.matchTier)
-            || !Number.isFinite(match.score)
-          ) {
-            throw new TypeError('Invalid substring search match');
-          }
-          keys.add(match.key);
-          return Object.freeze({ ...match, provider });
-        });
+        const hits = matches.map((match) => Object.freeze({ ...match, provider }));
         return Object.freeze({
           status: 'success',
           provider,
