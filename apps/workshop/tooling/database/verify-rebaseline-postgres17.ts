@@ -52,6 +52,7 @@ import { workshopMigrationTimeouts } from '@daoyuan/database/tooling/workshop/sa
 import {
   freezeWorkshopMigrationLineage,
 } from '@daoyuan/database/tooling/workshop/current-lineage-verifier';
+import { workshopMigrationsFolder } from '@daoyuan/database/tooling/workshop/migration-contract';
 import {
   workshopRebaselineDatabaseResetSql,
   workshopRebaselineRejectMutationFunctionSql,
@@ -65,7 +66,6 @@ const migrationTable = '__workshop_migrations';
 
 const scriptDirectory = dirname(fileURLToPath(import.meta.url));
 const repositoryRoot = resolve(scriptDirectory, '../../../..');
-const candidateMigrationsFolder = resolve(scriptDirectory, '../../drizzle');
 
 const journalSchema = z.object({
   version: z.string(),
@@ -593,7 +593,7 @@ async function verify(
   ] = await Promise.all([
     loadMigrations(referenceMigrationsFolder),
     loadMigrations(candidateInitialMigrationsFolder),
-    loadMigrations(candidateMigrationsFolder),
+    loadMigrations(workshopMigrationsFolder),
   ]);
   if (referenceMigrations.length !== reference.source.journal.entryCount) {
     throw new Error(
