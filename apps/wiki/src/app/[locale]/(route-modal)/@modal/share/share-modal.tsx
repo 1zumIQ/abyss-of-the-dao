@@ -1,13 +1,14 @@
 import {
   CharacterModalShell,
   MissingCharacterModalShell,
-} from '@/modules/catalog/modal/character/CharacterModalShell';
-import { getModalCharacterRouteData } from '@/modules/catalog/modal/server';
+} from '@daoyuan/catalog-modal/views/character/CharacterModalShell';
+import { getModalCharacterRouteData } from '@daoyuan/catalog-modal/server';
 import type { ReadyShareLanding } from '@/modules/catalog/sharing/server';
-import { ShareLandingInteractionInitializer } from '@/modules/catalog/sharing/modal-opening';
+import { ShareLandingInteractionInitializer } from '@daoyuan/catalog-modal/share-landing';
+import { wikiCatalog } from '@/platform/catalog';
 
 export async function ShareLandingModal({ result }: { result: ReadyShareLanding }) {
-  const routeData = await getModalCharacterRouteData(result.version, result.character.name);
+  const routeData = await getModalCharacterRouteData(wikiCatalog, result.version, result.character.name);
   if (!routeData) return null;
 
   const characterSequenceEntries = routeData.kind === 'found'

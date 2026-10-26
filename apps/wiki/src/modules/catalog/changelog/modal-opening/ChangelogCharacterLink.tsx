@@ -2,11 +2,11 @@
 
 import type { ComponentProps, MouseEvent } from 'react';
 import { publicWikiRoute } from '@/platform/navigation/public-route';
-import { useRouteModalCoordinator } from '@/modules/catalog/modal/client';
+import { useRouteModalCoordinator } from '@daoyuan/catalog-modal/client';
 import type { WikiPortraitSource } from '@daoyuan/catalog-data/domain/character';
 import { IntentLink } from '@daoyuan/ui/intent-prefetch-link';
 import { decodedImageHandoffFrom } from '@daoyuan/catalog-data/domain/character';
-import { resolveChangelogModalRoute } from './changelog-route-resolver';
+import { resolveRootSlotModalRoute } from '@daoyuan/catalog-modal/routes';
 
 type ChangelogCharacterLinkProps = Omit<
   ComponentProps<typeof IntentLink>,
@@ -54,7 +54,7 @@ export function ChangelogCharacterLink({
             closeToPath: publicWikiRoute('/changelog'),
             closeStrategy: 'history-first',
             shareLanding: undefined,
-            resolveRoute: resolveChangelogModalRoute,
+            resolveRoute: resolveRootSlotModalRoute,
           },
           openingImage: portrait ? {
             portrait,

@@ -18,8 +18,8 @@ import { LoreSearchResultsPage } from '@/app/composition/lore/LoreDirectoryPages
 // Isolated browser fixtures render the owning leaves without adding runtime entries.
 // oxlint-disable-next-line daoyuan-boundaries/path-imports
 import { GalleryResultsState } from '@/modules/catalog/gallery/ui/StateViews';
-import { ModalCharacterRouteView } from '@/modules/catalog/modal/character/ModalCharacterRouteView';
-import { ModalInteractionProvider } from '@/modules/catalog/modal/client/ModalInteractionProvider';
+import { ModalCharacterRouteView } from '@daoyuan/catalog-modal/views/character/ModalCharacterRouteView';
+import { ModalInteractionProvider } from '@daoyuan/catalog-modal/client/ModalInteractionProvider';
 import { WikiCatalogDataError } from '@daoyuan/catalog-data/client';
 import { publicWikiRoute } from '@/platform/navigation/public-route';
 import { cases, type WikiErrorCaseId } from './cases';

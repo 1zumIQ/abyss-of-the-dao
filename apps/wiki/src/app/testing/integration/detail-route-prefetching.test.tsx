@@ -12,7 +12,7 @@ import {
   LoreIndexPage,
 } from '@/app/composition/lore/LoreDirectoryPages';
 import { LoreEntryPage } from '@/app/composition/lore/LoreEntryPage';
-import { StandaloneCharacterPage } from '@/modules/catalog/character-detail/ui';
+import { StandaloneCharacterPage } from '@daoyuan/catalog-modal/character-detail/ui';
 import { flushPendingUpdates } from '@daoyuan/config/testing/flush-pending-updates';
 import { navigateDocumentHref } from '@daoyuan/content/terms/popover';
 import { MobileShell, type MobileShellLinkComponentProps } from '@daoyuan/ui/mobile-shell';

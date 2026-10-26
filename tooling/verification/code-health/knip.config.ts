@@ -87,6 +87,12 @@ const config: KnipConfig = {
     'packages/*': {
       entry: ['module-boundaries.ts'],
     },
+    'packages/catalog-modal': {
+      entry: ['module-boundaries.ts'],
+      // The asset request-graph test mocks Data's loaders to prove the route
+      // never loads them; the mock resolves through this declaration.
+      ignoreDependencies: ['@daoyuan/data'],
+    },
     'packages/tavern-runtime': {
       // Scripts' native-install browser spec bundles this fixture with esbuild.
       entry: ['module-boundaries.ts', 'src/entrypoint/__fixtures__/*.ts'],

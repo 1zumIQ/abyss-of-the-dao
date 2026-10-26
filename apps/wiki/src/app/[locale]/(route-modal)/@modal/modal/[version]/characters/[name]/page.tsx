@@ -1,10 +1,10 @@
 import { notFound, redirect } from 'next/navigation';
-import { ModalCharacterRouteView } from '@/modules/catalog/modal/character/ModalCharacterRouteView';
+import { ModalCharacterRouteView } from '@daoyuan/catalog-modal/views/character/ModalCharacterRouteView';
 import {
   getAllModalCharacterAssetParams,
   resolveModalCharacterAssetPage,
   type ModalCharacterAssetPageParams,
-} from '@/modules/catalog/modal/server/asset-route';
+} from '@daoyuan/catalog-modal/server/asset-route';
 
 type GalleryModalCharacterPageProps = {
   params: Promise<ModalCharacterAssetPageParams>;

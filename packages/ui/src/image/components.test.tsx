@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
 
-import { forwardRef } from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { forwardRef, type ReactNode } from 'react';
+import { fireEvent, render, renderHook, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { ImageProps, ImageRequestOptions } from '@daoyuan/ui/image';
-import { createImageComponents } from '@daoyuan/ui/image/components';
+import { createImageAdapter, ImageAdapterProvider } from '@daoyuan/ui/image/client';
+import { createImageComponents, useImageComponents } from '@daoyuan/ui/image/components';
 import { recordDecodedImageHandoff } from '@daoyuan/ui/image/handoff';
 
 const ResourceImage = forwardRef<HTMLImageElement, ImageProps>(function ResourceImage({
@@ -220,5 +221,18 @@ describe('shared image components', () => {
     const thumbnail = screen.getByAltText('');
     expect(thumbnail).toHaveAttribute('src', '/decoded-thumbnail.webp');
     expect(screen.queryByText('正在加载')).not.toBeInTheDocument();
+  });
+
+  it('shares one component set across the views under an adapter', () => {
+    const adapter = createImageAdapter();
+    const wrapper = ({ children }: Readonly<{ children: ReactNode }>) => (
+      <ImageAdapterProvider adapter={adapter}>{children}</ImageAdapterProvider>
+    );
+    const first = renderHook(() => useImageComponents(), { wrapper });
+    const second = renderHook(() => useImageComponents(), { wrapper });
+    const unbound = renderHook(() => useImageComponents());
+
+    expect(second.result.current).toBe(first.result.current);
+    expect(unbound.result.current.ThumbnailImage).not.toBe(first.result.current.ThumbnailImage);
   });
 });

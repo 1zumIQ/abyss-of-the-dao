@@ -824,8 +824,8 @@ const markdownRuntimePackages = new Set([
 
 const rootRouteOwnedRuntimeFiles = [
   'packages/catalog-preferences/src/ui/DomainMigrationImport.tsx',
-  'apps/wiki/src/modules/catalog/modal/character/CharacterModalShell.tsx',
-  'apps/wiki/src/modules/catalog/modal/lore/LoreModalShell.tsx',
+  'packages/catalog-modal/src/views/character/CharacterModalShell.tsx',
+  'packages/catalog-modal/src/views/lore/LoreModalShell.tsx',
   'packages/wiki-ui/src/terms/MarkdownSection.tsx',
 ] as const;
 

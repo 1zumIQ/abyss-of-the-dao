@@ -30,8 +30,8 @@ import {
   mergeGalleryFilterSearch,
   type GalleryFilterValues,
 } from '@/modules/catalog/gallery/modal-opening';
-import type { ModalInteractionVariant } from '@/modules/catalog/modal/client/ModalInteractionProvider';
-import { isRootModalSlotPath } from '@/modules/catalog/modal/routes';
+import type { ModalInteractionVariant } from '@daoyuan/catalog-modal/client/ModalInteractionProvider';
+import { isRootModalSlotPath } from '@daoyuan/catalog-modal/routes';
 import { useGallerySearchIndex } from './use-gallery-search-index';
 import { rankCatalogSearchItems } from '@daoyuan/catalog-data/search/ranking';
 

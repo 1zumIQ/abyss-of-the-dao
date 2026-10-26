@@ -2,9 +2,9 @@
 
 import { useEffect, useMemo } from 'react';
 import { publicWikiRoute } from '@/platform/navigation/public-route';
-import { resolveChangelogModalRoute } from '@/modules/catalog/changelog/modal-opening';
-import { useModalInteraction } from '@/modules/catalog/modal/client';
-import type { ModalCharacterSequenceEntry } from '@/modules/catalog/modal/contracts';
+import { useModalInteraction } from '@daoyuan/catalog-modal/client';
+import { resolveRootSlotModalRoute } from '@daoyuan/catalog-modal/routes';
+import type { ModalCharacterSequenceEntry } from '@daoyuan/catalog-modal/contracts';
 import {
   PUBLISHED_VERSION_KEYS,
   type VersionKey,
@@ -70,7 +70,7 @@ export function ChangelogModalNavigationState({ items }: { items: ChangelogItem[
       characterSequenceEntries,
       characterSequenceVersion: undefined,
       shareLanding: undefined,
-      resolveRoute: resolveChangelogModalRoute,
+      resolveRoute: resolveRootSlotModalRoute,
     });
   }, [characterSequenceEntries, patchModalInteractionState]);
 

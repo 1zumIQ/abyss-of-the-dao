@@ -70,9 +70,9 @@ import type {
   GalleryOrderMode,
 } from '@/modules/catalog/gallery/contracts';
 import { useUserPreferences } from '@daoyuan/catalog-preferences/client/UserPreferencesProvider';
-import { useModalInteraction } from '@/modules/catalog/modal/client/ModalInteractionProvider';
-import { useRouteModalCoordinator } from '@/modules/catalog/modal/client/RouteModalCoordinator';
-import { isRootModalSlotPath } from '@/modules/catalog/modal/routes';
+import { useModalInteraction } from '@daoyuan/catalog-modal/client/ModalInteractionProvider';
+import { useRouteModalCoordinator } from '@daoyuan/catalog-modal/client/RouteModalCoordinator';
+import { isRootModalSlotPath } from '@daoyuan/catalog-modal/routes';
 import { GALLERY_SEARCH_MODES, useGalleryFilters } from './use-gallery-filters';
 import { SearchModeSwitch } from '@daoyuan/ui/search-mode';
 import { useGalleryOrdering } from './use-gallery-ordering';

@@ -1,5 +1,5 @@
 import sharp from 'sharp';
-import { internalRoutePathStorageCodec } from '@/modules/catalog/modal/contracts';
+import { internalRoutePathStorageCodec } from '@daoyuan/catalog-modal/contracts';
 import { SHARE_MODAL_PENDING_TARGET_STORAGE_KEY } from '@daoyuan/sharing/domain';
 import {
   classifyGalleryExposure,

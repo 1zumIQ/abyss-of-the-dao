@@ -16,7 +16,7 @@ vi.mock('next/navigation', async () => { const { createNextNavigationMock } = aw
   notFound: () => notFoundMock(),
 }); });
 
-vi.mock('@/modules/catalog/modal/character/ModalCharacterRouteView', () => ({
+vi.mock('@daoyuan/catalog-modal/views/character/ModalCharacterRouteView', () => ({
   ModalCharacterRouteView: ({ data, surface }: { data: { canonicalName: string; kind: string }; surface: string }) => (
     <div data-testid="character-modal" data-kind={data.kind} data-surface={surface}>
       {data.canonicalName}
