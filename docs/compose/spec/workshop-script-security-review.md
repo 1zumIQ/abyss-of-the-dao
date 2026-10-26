@@ -39,6 +39,11 @@ style review, automatic repairs, or a second approval process. The package-scrip
 specification continues to own content, installation and self-contained code
 requirements.
 
+During early rollout, the [Editor script entry flag](./workshop-package-scripts.md#editor-script-entry-availability)
+allows script authoring in Preview while Production entrypoints remain closed.
+This availability decision belongs only to Editor delivery; the analysis and
+human-review flows defined here do not evaluate that flag.
+
 ## Package boundaries
 
 `@daoyuan/script-review` owns an analysis attempt's identity/state, stage policy,

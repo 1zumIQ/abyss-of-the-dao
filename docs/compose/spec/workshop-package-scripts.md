@@ -30,6 +30,7 @@ and Tavern installation flow; Tavern Helper remains the script runtime.
 | Enablement | Author default, adjustable in Workshop preview; respect the host's character-script master switch. |
 | Upgrade and downgrade | Restore the target release's complete authored script content, including `data`. |
 | Authoring and import | Edit individual script entries; import one native script JSON object at a time. A package may contain multiple scripts. |
+| Editor availability | Cloudflare Flagship controls script authoring entrypoints independently in Preview and Production; other processing does not use this flag. |
 | Execution | Native Tavern Helper lifecycle; no Workshop guarantee of script startup order or readiness. |
 
 This feature does not add global/preset installation, script-folder authoring or
@@ -70,6 +71,31 @@ metadata and source may be inspected as text, but browsing, editing, reviewing,
 importing and local configuration preview must not execute package code. Render
 `info` through the existing safe content presentation policy. Add English and
 Chinese UI messages through the existing typed i18n resources.
+
+## Editor script entry availability
+
+Use a dedicated Cloudflare Flagship boolean, `workshop-editor-scripts`, to
+control the Editor's script creation, import and editing entrypoints. The same
+Editor availability value applies to its script-specific WebMCP actions, while
+other entry kinds remain available under their existing permissions.
+
+Workshop binds evaluation through its existing environment-specific Flagship
+configuration and passes a simple `scriptEditingEnabled` value to Editor.
+Editor owns the corresponding buttons, import options, forms and WebMCP exposure;
+it does not acquire a Cloudflare SDK dependency. Use a false fallback for an
+unavailable flag, affecting only these script entrypoints. This is a separate
+feature key from the existing Workshop access flag.
+
+Preview and Production values are independent. Early versions may keep the
+Production entrypoints off while enabling them in Preview to exercise script
+support as AI review matures. Follow the existing
+[environment binding contract](../../architecture/workshop-production-access-gate.md#1-environment-and-provider-policy).
+
+This flag controls Editor entrypoints only. Do not add flag checks to authoring
+HTTP mutations, Domain/Rules, submission validation, Script Review, human Review,
+Publication, Registry, Previewer or Tavern Runtime. Existing content, permissions
+and downstream processing retain their normal behavior when the Editor entry is
+closed; the flag is not a system-wide script enablement switch.
 
 ## Self-contained code policy
 
