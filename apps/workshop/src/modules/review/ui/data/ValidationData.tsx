@@ -9,8 +9,9 @@ import type {
 import { Badge } from '@daoyuan/ui/badge';
 import { LocatorLink } from '@/modules/review/ui/display/LocatorLink';
 import {
-  ShowcaseErrorNote,
-} from '@/modules/review/ui/display/ShowcaseSection';
+  ReviewErrorNote,
+  ReviewSection,
+} from '@/modules/review/ui/display/ReviewSection';
 import { SeverityBadge } from '@/modules/review/ui/display/SeverityBadge';
 import { ConsumerReleaseInventoryPager } from '@/modules/registry/ui/client/release/ConsumerReleaseInventoryPager';
 
@@ -20,9 +21,11 @@ import { useReviewSectionPage } from './use-review-section-page';
 
 /** Validation summary reads directly; findings load when the section mounts, with no request for an empty report. */
 export function ValidationData({
+  onOpenRelations,
   submissionId,
   validation,
 }: Readonly<{
+  onOpenRelations?(targetId: string): void;
   submissionId: string;
   validation: ReviewSubmissionDetailTransportV3['validation'];
 }>) {
@@ -41,22 +44,18 @@ export function ValidationData({
   const { evidence, summary } = validation;
 
   return (
-    <section
-      aria-labelledby="review-validation-title"
-      className="c-panel c-review-section"
-      id="review-section-validation"
-    >
-      <div className="c-panel__head c-review-section__head">
-        <h2 className="c-panel__title" id="review-validation-title">{translateCopy("reviewvalidationdata.validationReport")}</h2>
-        <div className="c-review-section__badges">
+    <ReviewSection
+      actions={(
+        <>
           <Badge variant={summary.gate === 'passed' ? 'success' : 'destructive'}>
             {summary.gate === 'passed' ? translateCopy("reviewvalidationdata.passed") : translateCopy("reviewvalidationdata.blocked")}
           </Badge>
           {evidence.isStale ? <Badge variant="warning">{translateCopy("reviewvalidationdata.changedSinceSubmission")}</Badge> : null}
-        </div>
-      </div>
-
-      <div className="c-panel__body c-review-section__body">
+        </>
+      )}
+      anchorId="review-section-validation"
+      title={translateCopy("reviewvalidationdata.validationReport")}
+    >
         {evidence.isStale ? (
           <p className="c-workshop-notice" data-tone="warning">
             {evidence.staleReasons.length > 0
@@ -90,7 +89,7 @@ export function ValidationData({
         {validation.findingCount === 0 ? (
           <p className="c-empty-note">{translateCopy("reviewvalidationdata.theReportHasNoValidationFindings")}</p>
         ) : findings.error && !findings.page ? (
-          <ShowcaseErrorNote onRetry={findings.reload} />
+          <ReviewErrorNote onRetry={findings.reload} />
         ) : findings.page ? (
           <ol className="c-review-findings">
             {findings.page.items.map((finding, index) => (
@@ -101,10 +100,15 @@ export function ValidationData({
                 </div>
                 <p>{finding.message}</p>
                 <div className="c-review-locators">
-                  <LocatorLink locator={finding.locator} prefix={translateCopy("reviewvalidationdata.location")} />
+                  <LocatorLink
+                    locator={finding.locator}
+                    onRelationsNavigate={onOpenRelations}
+                    prefix={translateCopy("reviewvalidationdata.location")}
+                  />
                   {finding.relatedLocators.map((locator, relatedIndex) => (
                     <LocatorLink
                       locator={locator}
+                      onRelationsNavigate={onOpenRelations}
                       prefix={translateCopy("reviewvalidationdata.related")}
                       key={`${JSON.stringify(locator)}:${relatedIndex}`}
                     />
@@ -128,7 +132,6 @@ export function ValidationData({
             totalCount={validation.findingCount}
           />
         ) : null}
-      </div>
-    </section>
+    </ReviewSection>
   );
 }

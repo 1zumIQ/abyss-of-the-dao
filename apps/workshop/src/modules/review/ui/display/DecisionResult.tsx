@@ -17,6 +17,7 @@ import {
 
 import { formatWorkshopDate } from './format';
 import { LocatorLink } from './LocatorLink';
+import { ReviewSection, type ReviewSectionVariant } from './ReviewSection';
 
 export interface DecisionResultProps {
   decision: ReviewDecisionTransportV2;
@@ -25,33 +26,34 @@ export interface DecisionResultProps {
     { kind: 'feedback' }
   > | null;
   submissionId: string;
+  onContentNavigate?(targetId: string): void;
   onSelectSection: ReviewSectionSelect;
+  variant?: ReviewSectionVariant;
 }
 
 export function DecisionResult({
   decision,
   feedback = null,
+  onContentNavigate,
   onSelectSection,
   submissionId,
+  variant = 'panel',
 }: DecisionResultProps) {
   const { locale } = useLocale();
   const translateCopy = useTranslations(messages);
   const approved = decision.outcome === 'approved';
 
   return (
-    <section
-      aria-labelledby="review-decision-result-title"
-      className="c-panel c-review-section"
-      id="review-section-decision"
-    >
-      <div className="c-panel__head c-review-section__head">
-        <h2 className="c-panel__title" id="review-decision-result-title">{translateCopy("reviewdecision.reviewDecision")}</h2>
+    <ReviewSection
+      actions={(
         <Badge variant={approved ? 'success' : 'destructive'}>
           {approved ? translateCopy("reviewdecision.approved") : translateCopy("reviewdecision.rejected")}
         </Badge>
-      </div>
-
-      <div className="c-panel__body c-review-section__body">
+      )}
+      anchorId="review-section-decision"
+      title={translateCopy("reviewdecision.reviewDecision")}
+      variant={variant}
+    >
         <dl className="c-facts">
           <div className="c-facts__row">
             <dt>{translateCopy("reviewdecision.decisionTime")}</dt>
@@ -105,11 +107,16 @@ export function DecisionResult({
                       </div>
                       <p>{item.message}</p>
                       <div className="c-review-locators">
-                        <LocatorLink locator={item.locator} prefix={translateCopy("reviewdecision.location")} />
+                        <LocatorLink
+                          locator={item.locator}
+                          onContentNavigate={onContentNavigate}
+                          prefix={translateCopy("reviewdecision.location")}
+                        />
                         {item.relatedLocators.map((locator, index) => (
                           <LocatorLink
                             key={`${item.feedbackId}:related:${index}`}
                             locator={locator}
+                            onContentNavigate={onContentNavigate}
                             prefix={translateCopy("reviewdecision.related")}
                           />
                         ))}
@@ -133,7 +140,6 @@ export function DecisionResult({
             </div>
           </>
         )}
-      </div>
-    </section>
+    </ReviewSection>
   );
 }

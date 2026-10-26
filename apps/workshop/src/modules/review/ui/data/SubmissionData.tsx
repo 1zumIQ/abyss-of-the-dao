@@ -3,7 +3,7 @@ import { useTranslations } from '@daoyuan/i18n/react';
 import { messages } from '@/modules/review/ui/data/messages';
 
 
-import { useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 
 import {
   shouldWithdrawWorkshopData,
@@ -29,6 +29,7 @@ import {
   ReviewStaleData,
 } from '@/modules/review/ui/client/review-data-failure';
 import { ReviewDecisionForm } from '@/modules/review/ui/client/decision-form';
+import { ReviewWorkspace } from '@/modules/review/ui/client/review-workspace';
 import {
   ReviewInlineDataState,
 } from '@/modules/review/ui/client/inline-data-state';
@@ -74,7 +75,7 @@ const SECTION_ANCHOR_IDS: Readonly<
   feedback: 'review-section-decision',
 };
 
-/** Review details match the release page: hero, content index, flat validation/diff/content/decision sections, and a relations/resolution/publication sidebar. Initial sections reuse prefetched detail; later pages and modal source load on demand. */
+/** Review details pair submitted content with validation, diff and publication cards in the release-page sidebar. Decision and dependency tools stay in the right-side workspace. Initial sections reuse prefetched detail; later pages and modal source load on demand. */
 export function SubmissionData({
   initialSectionQuery,
   submissionId,
@@ -100,21 +101,88 @@ export function SubmissionData({
       ? { kind: 'feedback', offset: 0 }
       : null,
   );
+  const [workspaceState, setWorkspaceState] = useState({
+    open: false,
+    submissionId,
+    targetId: 'review-section-decision',
+  });
+  const workspaceReturnFocusRef = useRef<HTMLElement | null>(null);
+  const contentNavigationRef = useRef<string | null>(null);
+  const workspaceOpen = workspaceState.submissionId === submissionId && workspaceState.open;
+  const workspaceTargetId = workspaceState.submissionId === submissionId
+    ? workspaceState.targetId
+    : 'review-section-decision';
+  const openWorkspace = useCallback((targetId = 'review-section-decision') => {
+    contentNavigationRef.current = null;
+    const activeElement = document.activeElement;
+    workspaceReturnFocusRef.current = activeElement instanceof HTMLElement
+      && activeElement !== document.body
+      ? activeElement
+      : null;
+    setWorkspaceState({ open: true, submissionId, targetId });
+  }, [submissionId]);
+
+  const changeWorkspaceOpen = useCallback((open: boolean) => {
+    setWorkspaceState((current) => ({
+      open,
+      submissionId,
+      targetId: current.submissionId === submissionId
+        ? current.targetId
+        : 'review-section-decision',
+    }));
+  }, [submissionId]);
+
+  function navigateToContent(targetId: string): void {
+    const target = document.getElementById(targetId);
+    if (target && target.tabIndex < 0) target.tabIndex = -1;
+    contentNavigationRef.current = targetId;
+    workspaceReturnFocusRef.current = target;
+    changeWorkspaceOpen(false);
+  }
+
+  function completeWorkspaceChange(open: boolean): void {
+    if (open) return;
+    const targetId = contentNavigationRef.current;
+    contentNavigationRef.current = null;
+    if (targetId === null) return;
+    // Navigate after the drawer releases its focus trap and page scroll lock.
+    window.location.hash = targetId;
+    const target = document.getElementById(targetId);
+    target?.scrollIntoView({ block: 'start' });
+  }
 
   const modalTarget = isModalTarget(sectionQuery) ? sectionQuery : null;
 
-  // Flat sections remain mounted; non-modal deep links perform one scroll to their anchor.
   // Scroll each query only once so background refreshes do not move the reader.
   const scrolledQueryRef = useRef('');
   useEffect(() => {
     if (modalTarget || sectionQuery === null || !detail) return;
-    const queryKey = JSON.stringify(sectionQuery);
+    const queryKey = `${submissionId}:${JSON.stringify(sectionQuery)}`;
     if (scrolledQueryRef.current === queryKey) return;
     scrolledQueryRef.current = queryKey;
-    document
-      .getElementById(SECTION_ANCHOR_IDS[sectionQuery.kind])
-      ?.scrollIntoView();
-  }, [modalTarget, sectionQuery, detail]);
+    const targetId = SECTION_ANCHOR_IDS[sectionQuery.kind];
+    if (sectionQuery.kind === 'relations' || sectionQuery.kind === 'feedback') {
+      const frame = requestAnimationFrame(() => { openWorkspace(targetId); });
+      return () => { cancelAnimationFrame(frame); };
+    }
+    document.getElementById(targetId)?.scrollIntoView();
+  }, [modalTarget, sectionQuery, detail, openWorkspace, submissionId]);
+
+  const handledHashRef = useRef('');
+  useEffect(() => {
+    if (!detail) return;
+    const targetId = window.location.hash.slice(1);
+    const movedToWorkspace = targetId === 'review-section-decision'
+      || targetId === 'review-section-relations'
+      || targetId === 'review-section-resolution'
+      || targetId.startsWith('review-relation-');
+    if (!movedToWorkspace) return;
+    const hashKey = `${submissionId}:${targetId}`;
+    if (handledHashRef.current === hashKey) return;
+    handledHashRef.current = hashKey;
+    const frame = requestAnimationFrame(() => { openWorkspace(targetId); });
+    return () => { cancelAnimationFrame(frame); };
+  }, [detail, openWorkspace, submissionId]);
 
   const accessError = [
     detailState.error,
@@ -183,16 +251,14 @@ export function SubmissionData({
     );
   }
 
-  const validationCount = detail.validation?.findingCount ?? 0;
-  const diffSummary = detail.diff?.summary;
-  const diffCount = diffSummary
-    ? diffSummary.packageFieldChanges
-      + diffSummary.relationChanges
-      + diffSummary.entryChanges
-      + diffSummary.assetChanges
-      + diffSummary.textFileChanges
-    : 0;
-  const entryLabels = detail.locatorOptions?.entries ?? [];
+  const validationCount = detail.validation.findingCount;
+  const diffSummary = detail.diff.summary;
+  const diffCount = diffSummary.packageFieldChanges
+    + diffSummary.relationChanges
+    + diffSummary.entryChanges
+    + diffSummary.assetChanges
+    + diffSummary.textFileChanges;
+  const entryLabels = detail.locatorOptions.entries;
   const modalTitle = modalTarget === null
     ? ''
     : modalTarget.kind === 'entry'
@@ -202,13 +268,54 @@ export function SubmissionData({
         ? modalTarget.path
         : modalTarget.entryId;
 
-  return (
-    <ReviewPage
-      busy={busy}
-      lead={translateCopy("reviewsubmissiondata.reviewThisSubmissionSContentValidationReportAndVersion")}
-      title={`${submission.displayName} v${submission.version}`}
-    >
-      <div className="c-review-detail l-stack l-stack--lg">
+  const reviewChecks = (
+    <>
+      <RelationsPanel relations={detail.relations} variant="flat" />
+      <ResolutionEvidence evidence={detail.resolution} variant="flat" />
+    </>
+  );
+  const publicationDetails = publication ? (
+    <PublicationStatus publication={publication}>
+      <div className="c-review-publication__footer">
+        {publication.canRetry ? (
+          <PublicationRetry
+            disabled={mutationsDisabled}
+            key={publication.attempts.at(-1)?.attemptId
+              ?? 'unattempted'}
+            releasePublicationId={publication.releasePublicationId}
+            targetLabel={translateCopy("reviewpublicationdata.publication", { value1: String(publication.packageId), value2: String(publication.version), value3: String(publication.releasePublicationId) })}
+          />
+        ) : null}
+        <p className="c-pub-note">
+          <NavigationLink
+            href={reviewPublicationPagePath(
+              publication.releasePublicationId,
+            )}
+          >
+            {translateCopy("reviewsubmissiondata.openSeparatePublicationRecord")}</NavigationLink>
+        </p>
+      </div>
+    </PublicationStatus>
+  ) : publicationId !== null ? (
+    <ReviewInlineDataState
+      error={publicationState.error}
+      kind="publication"
+      onRetry={() => { void publicationState.mutate(); }}
+    />
+  ) : null;
+
+  const renderWorkspace = (decisionContent: ReactNode) => {
+    return (
+      <ReviewWorkspace
+        checks={reviewChecks}
+        decision={decisionContent}
+        onOpen={() => { openWorkspace(); }}
+        onOpenChange={changeWorkspaceOpen}
+        onOpenChangeComplete={completeWorkspaceChange}
+        open={workspaceOpen}
+        returnFocusRef={workspaceReturnFocusRef}
+        targetId={workspaceTargetId}
+      >
         <Hero
           decision={detail.decision}
           submission={submission}
@@ -228,15 +335,7 @@ export function SubmissionData({
           }}
         >
           <div className="c-pub-release__layout">
-            <div className="c-pub-release__content l-stack l-stack--lg">
-              <ValidationData
-                submissionId={submission.submissionId}
-                validation={detail.validation}
-              />
-              <DiffData
-                metadata={detail.diff}
-                submissionId={submission.submissionId}
-              />
+            <div className="c-pub-release__content c-review-main l-stack l-stack--lg">
               {detail.contentSummary.assetCount > 0 ? (
                 <AssetsSectionData
                   submissionId={submission.submissionId}
@@ -263,62 +362,58 @@ export function SubmissionData({
                   submissionId={submission.submissionId}
                 />
               ) : null}
-              {detail.decision === null ? (
-                <ReviewDecisionForm
-                  disabled={mutationsDisabled}
-                  key={`review-decision:${submission.submissionId}`}
-                  locatorOptions={detail.locatorOptions}
-                  mutationToken={detail.mutationToken}
-                  submissionId={submission.submissionId}
-                  targetLabel={translateCopy("reviewsubmissiondata.vSubmission", { value1: String(submission.displayName), value2: String(submission.version), value3: String(submission.packageId), value4: String(submission.submissionId) })}
-                />
-              ) : (
-                <DecisionResult
-                  decision={detail.decision}
-                  feedback={feedbackState.data?.kind === 'feedback'
-                    ? feedbackState.data
-                    : null}
-                  key={`review-decision:${submission.submissionId}`}
-                  onSelectSection={selectSection}
-                  submissionId={submission.submissionId}
-                />
-              )}
             </div>
-            <aside className="c-pub-release__sidebar l-stack">
-              <RelationsPanel relations={detail.relations} />
-              <ResolutionEvidence evidence={detail.resolution} />
-              {publication ? (
-                <>
-                  <PublicationStatus publication={publication}>
-                    {publication.canRetry ? (
-                      <PublicationRetry
-                        disabled={mutationsDisabled}
-                        key={publication.attempts.at(-1)?.attemptId
-                          ?? 'unattempted'}
-                        releasePublicationId={publication.releasePublicationId}
-                        targetLabel={translateCopy("reviewpublicationdata.publication", { value1: String(publication.packageId), value2: String(publication.version), value3: String(publication.releasePublicationId) })}
-                      />
-                    ) : null}
-                  </PublicationStatus>
-                  <p className="c-workshop-notice" data-tone="neutral">
-                    <NavigationLink
-                      href={reviewPublicationPagePath(
-                        publication.releasePublicationId,
-                      )}
-                    >
-                      {translateCopy("reviewsubmissiondata.openSeparatePublicationRecord")}</NavigationLink>
-                  </p>
-                </>
-              ) : publicationId !== null ? (
-                <ReviewInlineDataState
-                  error={publicationState.error}
-                  kind="publication"
-                  onRetry={() => { void publicationState.mutate(); }}
-                />
-              ) : null}
+            <aside className="c-pub-release__sidebar c-review-aside l-stack">
+              <ValidationData
+                onOpenRelations={openWorkspace}
+                submissionId={submission.submissionId}
+                validation={detail.validation}
+              />
+              <DiffData
+                metadata={detail.diff}
+                submissionId={submission.submissionId}
+              />
+              {publicationDetails}
             </aside>
           </div>
         </ReviewStaleData>
+      </ReviewWorkspace>
+    );
+  };
+
+  return (
+    <ReviewPage
+      busy={busy}
+      lead={translateCopy("reviewsubmissiondata.reviewThisSubmissionSContentValidationReportAndVersion")}
+      title={`${submission.displayName} v${submission.version}`}
+    >
+      <div className="c-review-detail l-stack l-stack--lg">
+        {detail.decision === null ? (
+          <ReviewDecisionForm
+            disabled={mutationsDisabled}
+            key={`review-decision:${submission.submissionId}`}
+            locatorOptions={detail.locatorOptions}
+            mutationToken={detail.mutationToken}
+            requestedAction={sectionQuery?.kind === 'feedback' ? 'reject' : undefined}
+            submissionId={submission.submissionId}
+            targetLabel={translateCopy("reviewsubmissiondata.vSubmission", { value1: String(submission.displayName), value2: String(submission.version), value3: String(submission.packageId), value4: String(submission.submissionId) })}
+            variant="flat"
+          >
+            {renderWorkspace}
+          </ReviewDecisionForm>
+        ) : renderWorkspace(
+          <DecisionResult
+            decision={detail.decision}
+            feedback={feedbackState.data?.kind === 'feedback'
+              ? feedbackState.data
+              : null}
+            key={`review-decision:${submission.submissionId}`}
+            onContentNavigate={navigateToContent}
+            onSelectSection={selectSection}
+            submissionId={submission.submissionId}
+            variant="flat"
+          />,
+        )}
         <SubmissionModalData
           onClose={() => { selectSection(null); }}
           submissionId={submission.submissionId}
