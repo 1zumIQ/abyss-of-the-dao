@@ -14,10 +14,8 @@ export type BuildTermIndexInput = {
   appOrigin: string;
   characters: readonly CharacterRecord[];
   loreEntries: readonly LoreRecord[];
-  summariesById?: TermSummaryOverrides;
+  summariesById?: Readonly<Record<string, string>>;
 };
-
-export type TermSummaryOverrides = Readonly<Record<string, string>> | ReadonlyMap<string, string>;
 
 export function buildTermIndex(input: BuildTermIndexInput): TermIndex {
   const canonicalOrigin = normalizeOrigin(input.canonicalOrigin);
@@ -44,7 +42,7 @@ function buildCharacterTermRecord(
   version: ConcreteVersionKey,
   origin: string,
   character: CharacterRecord,
-  summariesById: TermSummaryOverrides | undefined,
+  summariesById: BuildTermIndexInput['summariesById'],
 ): TermRecord {
   const path = characterPath(version, character.name);
   const id = `character:${character.name}`;
@@ -53,7 +51,7 @@ function buildCharacterTermRecord(
     kind: 'character',
     title: character.name,
     terms: uniqueTerms([character.name, ...character.aliases]),
-    summary: summaryForRecord(id, characterCardSummary(character), summariesById),
+    summary: summariesById?.[id] ?? characterCardSummary(character),
     href: absoluteUrl(origin, path),
     embedHref: absoluteUrl(origin, `/embed${path}`),
     priority: 10,
@@ -66,7 +64,7 @@ function buildLoreTermRecord(
   version: ConcreteVersionKey,
   origin: string,
   entry: LoreRecord,
-  summariesById: TermSummaryOverrides | undefined,
+  summariesById: BuildTermIndexInput['summariesById'],
 ): TermRecord {
   const path = loreEntryPath(version, entry);
   const id = `lore:${entry.category}:${entry.id}`;
@@ -77,30 +75,12 @@ function buildLoreTermRecord(
     kind: 'lore',
     title: entry.title,
     terms: uniqueTerms([entry.title, ...entry.keys]),
-    summary: summaryForRecord(id, fallbackSummary, summariesById),
+    summary: summariesById?.[id] ?? fallbackSummary,
     href: absoluteUrl(origin, path),
     embedHref: absoluteUrl(origin, `/embed${path}`),
     category: entry.category,
     priority: 20,
   };
-}
-
-function summaryForRecord(
-  id: string,
-  fallbackSummary: string,
-  summariesById: TermSummaryOverrides | undefined,
-): string {
-  if (!summariesById) {
-    return fallbackSummary;
-  }
-  if (isSummaryMap(summariesById)) {
-    return summariesById.get(id) ?? fallbackSummary;
-  }
-  return summariesById[id] ?? fallbackSummary;
-}
-
-function isSummaryMap(summariesById: TermSummaryOverrides): summariesById is ReadonlyMap<string, string> {
-  return typeof (summariesById as ReadonlyMap<string, string>).get === 'function';
 }
 
 function uniqueTerms(terms: readonly string[]): string[] {

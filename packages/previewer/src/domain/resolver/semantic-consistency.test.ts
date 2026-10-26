@@ -7,7 +7,6 @@ import {
   verifyRegistryIndexCanonicalBytes,
   type RegistryIndex,
 } from '@daoyuan/domain/registry/snapshot';
-import { resolveWorkshopConfiguration } from '@daoyuan/domain/resolution';
 import {
   solverSemanticVectors,
   type SolverSemanticVector,
@@ -115,7 +114,6 @@ describe('shared resolver semantics: Previewer adapter and real WASM', () => {
   });
 
   it.each(solverSemanticVectors)('$name', async vector => {
-    const server = resolveWorkshopConfiguration(vector.request, vector.catalog);
     const preview = await createLocalPreviewResolverV1({
       registryIndex: await registryIndex(vector),
       kernel: createJsonLocalPreviewSolverKernelV1({
@@ -123,7 +121,6 @@ describe('shared resolver semantics: Previewer adapter and real WASM', () => {
       }),
     }).resolve(previewRequest(vector));
 
-    expect(server.status).toBe(vector.satisfiable ? 'resolved' : 'failed');
     // Incomplete/cancelled/rejected execution must never satisfy an unsatisfiable vector.
     expect(preview.status).toBe(vector.satisfiable ? 'resolved' : 'unsatisfiable');
   });

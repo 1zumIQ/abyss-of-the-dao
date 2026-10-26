@@ -31,15 +31,13 @@ type PreviewTermWidgetDiagnosticsOptions = {
   sourceWindow: Window;
   displayWindow: Window;
   indexUrl: string;
+  onRetry(): Promise<void>;
 };
 
 type PreviewTermWidgetDiagnostics = {
   observer: TermWidgetLoaderObserver;
   begin(): void;
   fail(stage: string, error: unknown): void;
-  setRetry(action: () => Promise<void>): void;
-  snapshot(): PreviewDiagnosticsSnapshot;
-  dispose(): void;
 };
 
 /**
@@ -60,16 +58,6 @@ export async function runPreviewTermWidgetLoader({
     ?? sourceWindow;
 
   let diagnostics: PreviewTermWidgetDiagnostics | undefined;
-  try {
-    diagnostics = await createPreviewTermWidgetDiagnostics({
-      sourceWindow,
-      displayWindow,
-      indexUrl,
-    });
-  } catch (error) {
-    console.warn('[daoyuan-term-widget] Preview diagnostics failed to mount.', error);
-  }
-
   let activeRun: Promise<void> | undefined;
   const run = (): Promise<void> => {
     activeRun ??= (async () => {
@@ -90,13 +78,22 @@ export async function runPreviewTermWidgetLoader({
     return activeRun;
   };
 
-  diagnostics?.setRetry(async () => {
-    try {
-      await run();
-    } catch {
-      // The panel already owns the error state; keep retry failures visible there.
-    }
-  });
+  try {
+    diagnostics = await createPreviewTermWidgetDiagnostics({
+      sourceWindow,
+      displayWindow,
+      indexUrl,
+      onRetry: async () => {
+        try {
+          await run();
+        } catch {
+          // The panel already owns the error state; keep retry failures visible there.
+        }
+      },
+    });
+  } catch (error) {
+    console.warn('[daoyuan-term-widget] Preview diagnostics failed to mount.', error);
+  }
 
   await run();
 }
@@ -105,10 +102,10 @@ async function createPreviewTermWidgetDiagnostics({
   sourceWindow,
   displayWindow,
   indexUrl,
+  onRetry,
 }: PreviewTermWidgetDiagnosticsOptions): Promise<PreviewTermWidgetDiagnostics> {
   const state = createPreviewDiagnosticsState();
   let runtimeWindow = sourceWindow;
-  let retryAction: (() => Promise<void>) | undefined;
   let probeGeneration = 0;
   let probeController: AbortController | undefined;
   let disposed = false;
@@ -147,11 +144,7 @@ async function createPreviewTermWidgetDiagnostics({
 
   const view: PreviewDiagnosticsView = await mountPreviewDiagnosticsView({
     targetWindow: displayWindow,
-    onRetry: async () => {
-      if (retryAction) {
-        await retryAction();
-      }
-    },
+    onRetry,
     onRefresh: refreshHighlights,
   });
 
@@ -187,9 +180,6 @@ async function createPreviewTermWidgetDiagnostics({
     appendError(state, stage, error);
     render();
   };
-  const setRetry = (action: () => Promise<void>): void => {
-    retryAction = action;
-  };
   const refreshTimer = displayWindow.setInterval(render, REPORT_REFRESH_INTERVAL_MS);
   const dispose = (): void => {
     if (disposed) {
@@ -209,9 +199,6 @@ async function createPreviewTermWidgetDiagnostics({
     observer,
     begin,
     fail,
-    setRetry,
-    snapshot,
-    dispose,
   };
 }
 

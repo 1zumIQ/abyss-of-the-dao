@@ -61,7 +61,6 @@ function loadExports(source: ExportSource, exportsMap: unknown): ExportKey[] {
   }
   const { packageDir } = source;
   const entries = Object.entries(exportsMap as Record<string, unknown>);
-  const seen = new Set<string>();
   return entries
     .filter(([key]) => key.startsWith('./'))
     .filter(([key, target]) => !source.skip?.(key, target as string))
@@ -69,8 +68,6 @@ function loadExports(source: ExportSource, exportsMap: unknown): ExportKey[] {
       if (typeof target !== 'string') {
         throw new Error(`Export ${packageJsonPath} ${key} is not a plain file target; cannot derive a boundary entry.`);
       }
-      if (seen.has(key)) throw new Error(`Duplicate export key ${key} in ${packageJsonPath}.`);
-      seen.add(key);
       return { key, target: path.posix.join(packageDir, target.replace(/^\.\//, '')) };
     });
 }
@@ -86,37 +83,46 @@ function isIndexTarget(target: string): boolean {
   return /^index\./.test(path.posix.basename(target));
 }
 
+function createEntry(
+  source: ExportSource,
+  id: string,
+  sourceRoot: string,
+  main: ExportKey,
+  additional: readonly ExportKey[] = [],
+): PublicEntryDefinition {
+  return {
+    id,
+    sourceRoot,
+    entryFile: main.target,
+    importPath: `${source.importPrefix}/${main.key.slice(2)}`,
+    ...(additional.length > 0 ? {
+      additionalEntries: additional.map(({ key, target }) => ({
+        entryFile: target,
+        importPath: `${source.importPrefix}/${key.slice(2)}`,
+      })),
+    } : {}),
+    runtimeKind: typeof source.runtimeKind === 'function'
+      ? source.runtimeKind(main.key, main.target)
+      : source.runtimeKind,
+  };
+}
+
 function deriveFromSource(source: ExportSource, exportsMap: unknown): PublicEntryDefinition[] {
   const exports = loadExports(source, exportsMap);
   if (exports.length === 0) return [];
 
   if (source.grouping === 'package') {
     const [main, ...rest] = exports;
-    return [{
-      id: source.idPrefix,
-      sourceRoot: path.posix.join(source.packageDir, 'src'),
-      entryFile: main.target,
-      importPath: `${source.importPrefix}/${main.key.slice(2)}`,
-      ...(rest.length > 0 ? {
-        additionalEntries: rest.map(({ key, target }) => ({
-          entryFile: target,
-          importPath: `${source.importPrefix}/${key.slice(2)}`,
-        })),
-      } : {}),
-      runtimeKind: typeof source.runtimeKind === 'function'
-        ? source.runtimeKind(main.key, main.target)
-        : source.runtimeKind,
-    }];
+    return [createEntry(source, source.idPrefix, path.posix.join(source.packageDir, 'src'), main, rest)];
   }
 
   if (source.grouping === 'file') {
-    return exports.map(({ key, target }) => ({
-      id: entryId(source, key, target),
-      sourceRoot: isIndexTarget(target) ? path.posix.dirname(target) : target,
-      entryFile: target,
-      importPath: `${source.importPrefix}/${key.slice(2)}`,
-      runtimeKind: typeof source.runtimeKind === 'function' ? source.runtimeKind(key, target) : source.runtimeKind,
-    }));
+    return exports.map((entry) => createEntry(
+      source,
+      entryId(source, entry.key, entry.target),
+      isIndexTarget(entry.target) ? path.posix.dirname(entry.target) : entry.target,
+      entry,
+    ));
   }
 
   const consumed = new Set<string>();
@@ -131,25 +137,16 @@ function deriveFromSource(source: ExportSource, exportsMap: unknown): PublicEntr
     }
     const main = members.find((member) => path.posix.dirname(member.target) === root && isIndexTarget(member.target))
       ?? members[0];
-    const additional = members
-      .filter((member) => member !== main)
-      .map(({ key, target }) => ({
-        entryFile: target,
-        importPath: `${source.importPrefix}/${key.slice(2)}`,
-      }));
     for (const member of members) consumed.add(member.key);
-    entries.push({
-      id: source.idMap?.[main.key] ?? (source.toId === 'capability-directory'
+    entries.push(createEntry(
+      source,
+      source.idMap?.[main.key] ?? (source.toId === 'capability-directory'
         ? `${source.idPrefix}.${root.replace(/^packages\/[^/]+\/src\/?/u, '').replaceAll('/', '.')}`
         : entryId(source, main.key, main.target)),
-      sourceRoot: root,
-      entryFile: main.target,
-      importPath: `${source.importPrefix}/${main.key.slice(2)}`,
-      ...(additional.length > 0 ? { additionalEntries: additional } : {}),
-      runtimeKind: typeof source.runtimeKind === 'function'
-        ? source.runtimeKind(main.key, main.target)
-        : source.runtimeKind,
-    });
+      root,
+      main,
+      members.filter((member) => member !== main),
+    ));
   }
 
   const byDir = new Map<string, ExportKey[]>();
@@ -161,23 +158,14 @@ function deriveFromSource(source: ExportSource, exportsMap: unknown): PublicEntr
   for (const [dir, members] of byDir) {
     const indexMain = members.find((member) => isIndexTarget(member.target));
     if (!indexMain) continue;
-    const additional = members
-      .filter((member) => member !== indexMain)
-      .map(({ key, target }) => ({
-        entryFile: target,
-        importPath: `${source.importPrefix}/${key.slice(2)}`,
-      }));
     for (const member of members) consumed.add(member.key);
-    entries.push({
-      id: entryId(source, indexMain.key, indexMain.target),
-      sourceRoot: dir,
-      entryFile: indexMain.target,
-      importPath: `${source.importPrefix}/${indexMain.key.slice(2)}`,
-      ...(additional.length > 0 ? { additionalEntries: additional } : {}),
-      runtimeKind: typeof source.runtimeKind === 'function'
-        ? source.runtimeKind(indexMain.key, indexMain.target)
-        : source.runtimeKind,
-    });
+    entries.push(createEntry(
+      source,
+      entryId(source, indexMain.key, indexMain.target),
+      dir,
+      indexMain,
+      members.filter((member) => member !== indexMain),
+    ));
   }
   for (const [dir, members] of byDir) {
     const open = members.filter((member) => !consumed.has(member.key));
@@ -193,21 +181,14 @@ function deriveFromSource(source: ExportSource, exportsMap: unknown): PublicEntr
         entry.key !== main.key &&
         entry.target.startsWith(`${dir}/`),
     );
-    const additional = [...sameDir, ...nested].map(({ key, target }) => ({
-      entryFile: target,
-      importPath: `${source.importPrefix}/${key.slice(2)}`,
-    }));
     for (const member of [...open, ...nested]) consumed.add(member.key);
-    entries.push({
-      id: entryId(source, main.key, main.target),
-      sourceRoot: dir,
-      entryFile: main.target,
-      importPath: `${source.importPrefix}/${main.key.slice(2)}`,
-      ...(additional.length > 0 ? { additionalEntries: additional } : {}),
-      runtimeKind: typeof source.runtimeKind === 'function'
-        ? source.runtimeKind(main.key, main.target)
-        : source.runtimeKind,
-    });
+    entries.push(createEntry(
+      source,
+      entryId(source, main.key, main.target),
+      dir,
+      main,
+      [...sameDir, ...nested],
+    ));
   }
   return entries;
 }

@@ -1,7 +1,6 @@
 export {
   buildTermIndex,
   type BuildTermIndexInput,
-  type TermSummaryOverrides,
 } from './term-index';
 export {
   TERM_INDEX_SCHEMA_VERSION,

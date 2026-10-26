@@ -56,23 +56,6 @@ export type SearchArtifactResourceReader<Version extends string = string, Scope 
 
 const utf8Encoder = new TextEncoder();
 
-async function readSearchResource<Version extends string, Scope extends string>(
-  reader: SearchArtifactResourceReader<Version, Scope>,
-  target: SearchArtifactResourceTarget<Version, Scope>,
-  manifest?: CatalogSearchManifest,
-): Promise<unknown> {
-  try {
-    return await reader(target, manifest);
-  } catch (error) {
-    if (error instanceof SearchResourceUnavailableError) throw error;
-    throw new SearchResourceUnavailableError(
-      'provider-failed',
-      'Catalog search resource provider failed',
-      { cause: error },
-    );
-  }
-}
-
 async function loadManifest<Version extends string, Scope extends string>(
   reader: SearchArtifactResourceReader<Version, Scope>,
   identity: SearchArtifactIdentity<Version, Scope>,
@@ -82,7 +65,7 @@ async function loadManifest<Version extends string, Scope extends string>(
   const { manifest } = await decodeCatalogSearchManifestResource(
     identity.sourceVersion,
     revision,
-    await readSearchResource(reader, { kind: 'manifest', version: identity.sourceVersion }),
+    await reader({ kind: 'manifest', version: identity.sourceVersion }),
     policy,
   );
   const descriptor = createCatalogSearchRevisionDescriptor(manifest);
@@ -205,7 +188,7 @@ export function getArtifactSearchProvider<Version extends string, Scope extends 
         identity.sourceVersion,
         identity.scope,
         'orama',
-        await readSearchResource(readResource, {
+        await readResource({
           kind: 'artifact', version: identity.sourceVersion, scope: identity.scope, artifact: 'orama',
         }, manifest),
         manifest,
@@ -244,7 +227,7 @@ export function getArtifactSearchProvider<Version extends string, Scope extends 
         identity.sourceVersion,
         identity.scope,
         'legacy',
-        await readSearchResource(readResource, {
+        await readResource({
           kind: 'artifact', version: identity.sourceVersion, scope: identity.scope, artifact: 'legacy',
         }, manifest),
         manifest,

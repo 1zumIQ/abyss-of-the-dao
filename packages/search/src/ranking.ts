@@ -10,13 +10,6 @@ export type SearchHit<
   provider: TProvider;
 }>;
 
-export function isSearchMatchTier(value: unknown): value is SearchMatchTier {
-  return Number.isInteger(value)
-    && typeof value === 'number'
-    && value >= 0
-    && value <= 4;
-}
-
 export function compareSearchRank<
   TKey extends string,
   TProvider extends string,

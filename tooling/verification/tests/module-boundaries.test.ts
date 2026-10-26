@@ -864,16 +864,15 @@ describe('module boundary verification', () => {
           to: 'src/modules/catalog/server/index.ts',
         }),
       ]));
-      expect(report.issues).not.toEqual(expect.arrayContaining([
-        expect.objectContaining({
+      for (const from of [
+        'src/modules/catalog/server/tsconfig.json',
+        'src/modules/catalog/ui/styles.css',
+      ]) {
+        expect(report.issues).not.toContainEqual(expect.objectContaining({
           rule: 'runtime-boundary',
-          from: 'src/modules/catalog/server/tsconfig.json',
-        }),
-        expect.objectContaining({
-          rule: 'runtime-boundary',
-          from: 'src/modules/catalog/ui/styles.css',
-        }),
-      ]));
+          from,
+        }));
+      }
     });
   });
 });
