@@ -35,6 +35,10 @@ resources in this design.
 Readiness queries and integrity judgments belong to the capability they assess,
 together with its repositories and tests. Monitoring owns generic telemetry/probe
 mechanisms; Apps bind the configured endpoints, credentials and selected probes.
+Health/readiness factories require an explicit environment reader from each App;
+Monitoring does not fall back to reading `process.env` or readiness credentials on
+its own. Environment classification, Bearer checks, fail-closed behavior and
+response/probe semantics remain owned by Monitoring.
 App-owned features may own their complete readiness queries, while shared
 capabilities retain theirs; neither duplicates another owner's query. Follow the
 [capability boundaries](../architecture/capability-package-boundaries.md).

@@ -6,7 +6,6 @@ import { useCatalogSearch } from '@/shared/search/use-catalog-search';
 
 export function useLoreSearchIndex(
   version: VersionKey,
-  generatedAt: string,
   expectedEntryIds: readonly number[],
   query: string,
   enabled: boolean,
@@ -16,7 +15,7 @@ export function useLoreSearchIndex(
     [expectedEntryIds],
   );
   return useCatalogSearch({
-    identity: { sourceVersion: version, generatedAt, scope: 'lore' },
+    identity: { sourceVersion: version, scope: 'lore' },
     expectedKeys,
     query,
     enabled,

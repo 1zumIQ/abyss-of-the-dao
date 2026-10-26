@@ -44,6 +44,7 @@ export default {
       'domain.crypto',
       'domain.dymod',
       'domain.registry',
+      'domain.registry-limits',
       'domain.tavern',
       'rule-engine.engine',
       'schema.canonical-json',

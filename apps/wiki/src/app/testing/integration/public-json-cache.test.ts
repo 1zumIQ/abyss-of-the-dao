@@ -204,7 +204,7 @@ describe('public Wiki JSON response caching', () => {
 
   it('fills cold search resources from a browser with cookies and reuses them on the next page', async () => {
     const index = await loadDatasetIndex('v53');
-    const identity = { sourceVersion: 'v53', generatedAt: index.generatedAt, scope: 'characters' } as const;
+    const identity = { sourceVersion: 'v53', scope: 'characters' } as const;
     const expectedKeys = index.characters.map(({ id }) => `character:${id}`);
     const cache = fixture();
     const path = `/api/v1/catalog/v53/search/characters.orama.${revision}.json`;

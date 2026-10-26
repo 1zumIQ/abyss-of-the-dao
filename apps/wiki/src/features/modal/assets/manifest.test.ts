@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { PUBLISHED_VERSION_KEYS } from '@daoyuan/content/versioning';
 
 import { modalAssetsManifestSchema } from '@/features/modal/assets/contracts';
 import { modalAssetsManifest } from './generated/manifest';
@@ -44,6 +45,7 @@ describe('generated modal assets manifest', () => {
 
   it('emits canonical static params for every version', () => {
     const params = getAllModalCharacterAssetRouteParams();
+    expect(new Set(params.map((item) => item.version))).toEqual(new Set(PUBLISHED_VERSION_KEYS));
     expect(params).toContainEqual({ version: 'v53', name: '林若悠' });
     expect(params).not.toContainEqual({ version: 'v53', name: '玉灵宫圣女' });
     expect(params).toContainEqual({ version: 'v54', name: '萝敏' });

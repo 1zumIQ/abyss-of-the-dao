@@ -10,3 +10,4 @@ anyhow.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
 wasm-bindgen-cli-support.workspace = true
+workshop-resolver = { path = "../kernel" }

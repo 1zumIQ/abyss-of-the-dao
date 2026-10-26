@@ -24,6 +24,13 @@ Relations are resolver-node→SemVer range; runtime package closure connects to 
 
 ## ZIP profile and limits
 
+`@daoyuan/domain/dymod/archive-profile` owns the browser-safe raw ZIP profile
+parser and its error contract, shared by Domain archive operations and Rules
+transport verification. The server-only archive entry retains container I/O;
+Rules retains bounded extraction/CRC/content verification and maps profile failures
+to its existing opaque artifacts-stage error. One parser and the versioned build
+profile define the accepted metadata without changing shipped bytes or errors.
+
 Use one deterministic STORE profile: canonical NFC POSIX paths, stable ordering, fixed metadata/platform/time flags, no duplicate/overlapping/symlink/directory/extra control file/exotic encoding/encryption/data-descriptor/profile alternative. The versioned owning archive profile is the single writer/reader authority rather than library defaults. Physical order is manifest.json first, then payload.files by unsigned UTF-8 byte order. Use local DOS 1980-01-01 00:00:00, constructed with new Date(1980,0,1,0,0,0,0); no UTC conversion/mtime/build time/extended or NTFS timestamp. Version-needed is 10, made-by 0x0314 (Unix 2.0), regular Unix mode 0100644, external attributes 0100644 << 16, internal attributes 0. Filename round-trips fatal UTF-8/NFC with UTF-8 flag; entry/archive comments empty. Reject ZIP64, extra fields, encryption/split disks/symlinks/nonregular files, prepended bytes and post-EOCD appended bytes. Local/central/data path/method/flags/CRC/sizes/offset must agree with no overlapping data. STORE compressed/uncompressed sizes equal; both metadata preflight and actual bounded byte counting enforce each/total cap independently. CRC32 never replaces signed SHA-256.
 
 | Limit | Maximum |

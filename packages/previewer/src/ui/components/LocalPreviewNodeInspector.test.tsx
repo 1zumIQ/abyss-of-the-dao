@@ -212,29 +212,37 @@ describe('LocalPreviewNodeInspector', () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole('switch', { name: "检查器测试包 toggle" }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole('switch', { name: "检查器测试包 toggle" }));
+    });
     await waitFor(() => expect(applySwitchAction).toHaveBeenCalledWith({
       kind: 'set-owner-activation',
       target: { kind: 'package', id: PACKAGE_ID },
       enabled: false,
     }));
 
-    fireEvent.click(screen.getByRole('button', {
-      name: "Restore 检查器测试包 default toggle",
-    }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', {
+        name: "Restore 检查器测试包 default toggle",
+      }));
+    });
     await waitFor(() => expect(applySwitchAction).toHaveBeenCalledWith({
       kind: 'reset-node-switch-defaults',
       target: { kind: 'package', id: PACKAGE_ID },
     }));
 
-    fireEvent.click(screen.getByRole('button', { name: "Restore all" }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: "Restore all" }));
+    });
     await waitFor(() => expect(applyPackageContentAction).toHaveBeenCalledWith(
       PACKAGE_ID,
       '1.2.3',
       { kind: 'restore-package-original' },
     ));
 
-    fireEvent.click(screen.getByRole('button', { name: "Restore original" }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: "Restore original" }));
+    });
     await waitFor(() => expect(applyPackageContentAction).toHaveBeenCalledWith(
       PACKAGE_ID,
       '1.2.3',
@@ -244,13 +252,17 @@ describe('LocalPreviewNodeInspector', () => {
       kind: 'restore-package-original',
     }));
 
-    fireEvent.click(screen.getByRole('button', { name: `Pin v${VERSION}` }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: `Pin v${VERSION}` }));
+    });
     await waitFor(() => expect(setPackageIntent).toHaveBeenCalledWith(
       PACKAGE_ID,
       { operation: 'pin', version: VERSION },
     ));
 
-    fireEvent.click(screen.getByRole('button', { name: "Remove 检查器测试包" }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: "Remove 检查器测试包" }));
+    });
     await waitFor(() => expect(setPackageIntent).toHaveBeenCalledWith(
       PACKAGE_ID,
       { operation: 'remove' },

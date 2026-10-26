@@ -12,6 +12,9 @@ export default {
     toId: 'capability-directory',
     // Test fixtures are test-support entries, which only unit tests may import.
     skip: (key) => key.includes('/testing/'),
+    idMap: {
+      './registry/snapshot-limits': 'domain.registry-limits',
+    },
     grouping: 'directory',
   },
   testSupportEntries: [
@@ -38,6 +41,7 @@ export default {
   ],
   allowedEdges: {
     'domain.dymod': [
+      'domain.registry-limits',
       'schema.canonical-json',
       'schema.versioned-envelope',
       'domain.mod-content',
@@ -56,6 +60,7 @@ export default {
       'domain.opening',
       'domain.resolution',
       'domain.tavern',
+      'domain.registry-limits',
       'schema.discord-avatar',
       'schema.versioned-envelope',
       'schema.canonical-json',

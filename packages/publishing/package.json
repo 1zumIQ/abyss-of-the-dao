@@ -4,8 +4,10 @@
   "private": true,
   "type": "module",
   "exports": {
-    "./agent-knowledge/client": "./src/agent-knowledge/client/index.ts",
+    "./agent-knowledge/client": "./src/agent-knowledge/client.ts",
+    "./agent-knowledge/contracts": "./src/agent-knowledge/contracts.ts",
     "./agent-knowledge/server": "./src/agent-knowledge/server/index.ts",
+    "./agent-knowledge/ui": "./src/agent-knowledge/ui/WikiAgentKnowledgeWebMcp.tsx",
     "./markdown": "./src/markdown/index.ts",
     "./negotiation": "./src/negotiation.ts",
     "./paths": "./src/paths.ts"
@@ -18,6 +20,7 @@
   "dependencies": {
     "@daoyuan/content": "workspace:*",
     "@daoyuan/data": "workspace:*",
+    "@daoyuan/schema": "workspace:*",
     "@daoyuan/search": "workspace:*",
     "@daoyuan/webmcp": "workspace:*",
     "react": "catalog:",
@@ -26,7 +29,8 @@
     "server-only": "catalog:",
     "unified": "catalog:",
     "unist-util-visit": "catalog:",
-    "yaml": "catalog:"
+    "yaml": "catalog:",
+    "zod": "catalog:"
   },
   "devDependencies": {
     "@daoyuan/config": "workspace:*",

@@ -6,7 +6,9 @@
 >
 > Specification: [Catalog search provider](../architecture/catalog-search-provider-spec.md).
 >
-> Ownership amendment, 2026-10-25: [capability boundaries](../architecture/capability-package-boundaries.md) replace the original App-local browsing/cache/UI allocation. Search remains neutral; target Catalog Browser and Registry own their complete feature lifecycles. Historical integration evidence below does not claim the remaining extractions are implemented.
+> Ownership amendment, 2026-10-25: [capability boundaries](../architecture/capability-package-boundaries.md) assign formats, algorithms, validation and provider cache/fallback to Search; Content/Data supply project admission and generation, Wiki owns browsing integration, and Publishing owns knowledge contracts/client/cursors. Registry retains its independent pinned-Index search behavior.
+>
+> Identity clarification, 2026-10-26: search artifact/cache identity excludes manifest `generatedAt`, matching the existing revision and immutable URLs. Historical initial document v1 below has been replaced by current document v2 as recorded in the [stable specification](../architecture/catalog-search-provider-spec.md); this clarification changes neither format nor knowledge-cursor timestamp checks.
 
 ## Context
 
@@ -30,7 +32,7 @@ Rejected: retains nearly identical app-local projection contracts and does not a
 
 ### C. Introduce a Catalog Search Index contract and shared provider pipeline
 
-Accepted mechanism: generic contracts/adapters live in Search, Content owns content codecs and Data owns generation. Under the ownership amendment, Catalog Browser and Registry own their respective acquisition/cache/filtering/UI lifecycles; Apps configure and compose them.
+Accepted mechanism: Search owns formats, algorithms and the verified provider pipeline; Content/Data own project admission and data projection/generation. Wiki owns browsing acquisition bindings, filtering and UI; Registry owns its independent pinned-Index discovery behavior.
 
 ## Decision
 
@@ -38,9 +40,9 @@ Accepted mechanism: generic contracts/adapters live in Search, Content owns cont
 
 Use explicit `@daoyuan/search/{provider,ranking,query,query/pinyin,orama,substring}` subpaths and no root barrel. Provider owns requests/outcomes/fallback/cancellation; ranking owns ordinal tiers and comparator; query shares raw normalization; browser-safe pinyin query never imports `pinyin-pro`; Orama restores caller-validated artifacts; substring mechanically adapts the existing implementation without new relevance rules. The package reads no environment and depends on no Next/React/SWR/app source.
 
-The original `@daoyuan/catalog/search` contracts now have Content as their target owner: documents, three scopes and Manifest/artifact codecs, depending on Search. Data owns projection, build-only `pinyin-pro`, prebuilt Orama and committed artifacts. The original delivery demonstrated real Wiki and Workshop consumers; that evidence is not a two-consumer admission requirement for current capability packages.
+The original `@daoyuan/catalog/search` format and engine contracts now belong to Search through `/contracts`, `/resource`, `/artifacts-provider` and `/build`. Content retains project version/scope admission; Data owns game-field projection, build-only pinyin preparation and committed artifacts, invoking Search for index construction. The original delivery demonstrated real Wiki and Workshop consumers; that evidence is not a two-consumer admission requirement for current capability packages.
 
-The consuming capability owns provider instances/cache: Catalog Browser for Wiki browsing, Registry for Workshop discovery. Catalog identity is `sourceVersion + searchRevision + scope`; reuse one in-flight/ready provider per identity. Identity changes release references naturally. Do not permanently cache rejected loads globally; degraded state belongs to the instance and explicit surface retry replaces it. Workshop identity is `registryGeneration + pinnedIndexIdentity`, constructed directly from the pinned in-memory Index without artifact-load cache.
+Search owns the artifact provider cache used by Wiki browsing and knowledge search. Its identity is runtime namespace plus `sourceVersion + searchRevision + scope`; reuse one in-flight/ready provider per identity. Identity changes release references naturally. Do not permanently cache rejected loads globally; degraded state belongs to the instance and explicit surface retry replaces it. Workshop identity is `registryGeneration + pinnedIndexIdentity`, constructed directly from the pinned in-memory Index without artifact-load cache.
 
 Separate resource and query lifecycles. Shared bounded loading has no individual query signal; each signal cancels only its wait/result publication. Check signal/stale generation around each synchronous tier query. Cancellation/unmount/stale queries never trigger fallback. Identity change drops old references but lets bounded downloads finish; no reference counting or last-consumer cancellation in v1. Only whole-app resource teardown may abort loading. Workshop `preload()` is a no-op and has no second resource lifecycle/sticky state.
 
@@ -74,9 +76,9 @@ Catalog uses Orama primary and substring fallback with these invariants:
 - Aborted queries reject with the unchanged `signal.reason`; no cancelled outcome. Generation changes abort previous calls, tiers check signals, and composition rechecks generation before publishing. Cancellation is not an error/fallback/degradation and cannot poison/cancel shared loading.
 - `stale-resource` means the current deployment no longer serves the identity, forbids fallback, and offers manual hard reload. `provider-failed` means both paths unavailable and uses existing surface retry. Adapter logs own detailed diagnostics.
 - Providers return complete recall and tier/score relevance. Surfaces apply same-version `sourceOrder`, then canonical key tie-break, domain/user filters, and pagination. Do not apply domain order or top-k prematurely.
-- Catalog Browser owns loading/error/retry UI, character filters, Lore grouping, Fortune categories and favorites; Registry owns its equivalent discovery surface. Search itself renders no UI. Apps supply route and provider configuration.
+- Wiki features own loading/error/retry UI, character filters, Lore grouping, Fortune categories and favorites; Registry owns its equivalent discovery surface. Search itself renders no UI. Apps supply route and provider configuration.
 
-Identity, resource acquisition and caching remain with each consuming capability, outside the neutral Search provider; configured origins and delivery are supplied by its App. No generic Search loader, reference counter or `dispose()` contract is added.
+Search owns artifact identity verification and provider caching by runtime namespace, source version, revision and scope. Consumers supply resource acquisition and admitted content facts; Apps own resource URLs, configured origins and HTTP delivery. No generic reference counter or `dispose()` contract is added.
 
 ### 4. Prebuilt Orama and pinyin
 
@@ -113,15 +115,15 @@ Each version has one Manifest and characters/lore/fortunes Orama/legacy pairs un
 /api/v1/catalog/{version}/search/{characters|lore|fortunes}.{orama|legacy}.{searchRevision}.json
 ```
 
-Catalog Data generates client-safe `sourceVersion -> searchRevision` metadata carried by Wiki's client bundle; static scope/version derive the Manifest URL. No RSC expansion, latest endpoint, or runtime discovery. Metadata, consumer, routes, and seven resources switch atomically in one deployment. Old bundles carry old revision and can use a complete immutable cached closure; a miss reaching the new deployment gets `410`.
+Data generates client-safe `sourceVersion -> searchRevision` metadata carried by Wiki's client bundle; static scope/version derive the Manifest URL. No RSC expansion, latest endpoint, or runtime discovery. Metadata, consumer, routes, and seven resources switch atomically in one deployment. Old bundles carry old revision and can use a complete immutable cached closure; a miss reaching the new deployment gets `410`.
 
 All seven URLs share the full 64-lowercase-hex closure revision; Manifest stores `sha256:<hex>`. This is not an individual file hash. Each payload and response has its own SHA-256/strong `"sha256:<payloadHex>"` ETag. Readers bound decoded bodies and verify hash before legacy decoding or Orama restoration, without reading/comparing Content-Length.
 
 Successful responses use one-year browser/CDN `immutable, no-transform`, individual strong ETags, and no stale-while-revalidate. Valid noncurrent revision returns `410 Gone`, no-store, classified stale-resource with no legacy request; surface offers manual hard reload without automatic loops/current-revision headers. Malformed revisions/unknown versions return `404`, no-store.
 
-`SearchRevisionDescriptor` is exactly Manifest Envelope v1 without `data.searchRevision`; fixed `scopes.characters/lore/fortunes` and `artifacts.orama/legacy` are canonical slots. Share the codec/constructor, not a duplicate field list. Deterministically serialize six payloads/hash each, form the descriptor, RFC 8785 JCS/hash it, and insert revision into final Manifest. Do not feed final Manifest bytes or derived locators back into the hash. Equal descriptors yield equal bytes; payload or Manifest semantics change revision.
+`SearchRevisionDescriptor` is Manifest Envelope v1 without `data.searchRevision` or `data.generatedAt`; fixed `scopes.characters/lore/fortunes` and `artifacts.orama/legacy` are canonical slots. Share the codec/constructor, not a duplicate field list. Deterministically serialize six payloads/hash each, form the descriptor, RFC 8785 JCS/hash it, and insert revision into final Manifest. Do not feed final Manifest bytes or derived locators back into the hash. Equal descriptors yield equal revisions even when generated timestamp metadata differs; payload or hashed Manifest semantics change revision.
 
-Shared source/format/revision/fingerprint fields occur once at Manifest root; each scope stores count/document-set hash and two payload hashes. Source version and deterministic source timestamp/`SOURCE_DATE_EPOCH` `generatedAt` must match the surface's existing identity, never current build time. Manifest stores no locators/filenames; Wiki owns URL derivation from version/scope/kind/revision. A scope content change alters its hash and the global revision; scopes retain independent closure/cache identities.
+Shared source/format/revision/fingerprint fields occur once at Manifest root; each scope stores count/document-set hash and two payload hashes. Source version must match the admitted surface identity. Deterministic source timestamp/`SOURCE_DATE_EPOCH` `generatedAt` remains schema-validated metadata, never current build time, and is excluded from artifact/revision identity; a timestamp-only update must not invalidate cached verified bytes at the same immutable URL. Manifest stores no locators/filenames; Wiki owns URL derivation from version/scope/kind/revision. A scope content change alters its hash and the global revision; scopes retain independent closure/cache identities.
 
 Each surface loads its own scope. Future cross-scope search may load several from one Manifest; v1 has no fourth aggregate snapshot or unnecessary other-domain download. Primary snapshots load normally; legacy loads only after a degradable failure, never on zero hits/cancellation/stale results. Both bind the same scope document-set hash and cannot mix version/scope/hash.
 
@@ -187,23 +189,23 @@ Gallery/Lore old search APIs and new resources switched atomically in the same d
 | D-038 | Accepted | Tier queries merged by key, score/boost within tier |
 | D-039 | Accepted | Initial boosts 3/2/1; public ordered relationship only |
 | D-040 | Accepted | Mechanical existing substring adapter |
-| D-041 | Amended | Consuming-capability exact-identity cache, no global singleton; App supplies configuration |
+| D-041 | Amended | Search-owned provider cache keyed by runtime namespace/source version/revision/scope; content/data/App integration supplies admission and resource acquisition |
 | D-042 | Accepted | Separate shared load/query cancellation |
 | D-043 | Accepted | Sticky degradation; explicit retry replaces instance |
 | D-044 | Accepted | Only stale-resource/provider-failed unavailable reasons |
 | D-045 | Accepted | Neutral ordinal tiers, domain-specific names |
 | D-046 | Accepted | Abort rejection preserves reason; generation recheck |
 | D-047 | Accepted | No-argument preload, no public loader/dispose |
-| D-048 | Accepted | Project v1 envelopes; native Orama persistence |
+| D-048 | Accepted, evolved | Manifest v1 and current documents v2; native Orama persistence |
 | D-049 | Accepted | One-year immutable/no-transform; failures no-store |
 | D-050 | Accepted, refined | Bundle revision metadata without RSC/latest discovery |
 | D-051 | Accepted, corrected | Workshop has no Orama or new search/Registry wire |
 | D-052 | Accepted | Derive URLs in Wiki, no Manifest locator |
 | D-053 | Accepted | Shared fields once at Manifest root |
 | D-054 | Accepted | Canonical-key-sorted normalized JCS document hash |
-| D-055 | Accepted | Same sourceVersion/deterministic generatedAt closure |
+| D-055 | Amended | Same sourceVersion/revision closure; deterministic generatedAt is metadata, not cache/admission identity |
 | D-056 | Accepted | No payload revision; verify restored public documents |
 | D-057 | Accepted, refined | Mechanical key/native-id mapping, no duplicate identity |
-| D-058 | Accepted | Descriptor is exactly Manifest minus revision |
+| D-058 | Amended | Descriptor excludes revision and generatedAt metadata |
 | D-059 | Accepted | Shared format; engine mismatch degrades, document mismatch fails |
 | D-060 | Accepted, simplified | No byteLength/Content-Length comparison, only bounded bodies/hash |

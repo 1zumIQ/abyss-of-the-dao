@@ -89,7 +89,6 @@ export function useCatalogSearch({
   }> | null>(null);
   const providerLoader = useMemo(
     () => createCatalogSearchProviderLoader({
-      generatedAt: identity.generatedAt,
       scope: identity.scope,
       sourceVersion: identity.sourceVersion,
     }, expectedKeys),
@@ -97,7 +96,6 @@ export function useCatalogSearch({
     [
       attempt,
       expectedKeys,
-      identity.generatedAt,
       identity.scope,
       identity.sourceVersion,
     ],

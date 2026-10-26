@@ -16,6 +16,7 @@ export default {
     skip: (key) => key.startsWith('./testing/'),
     // The wasm-bindgen output lives outside src; its loader and URL form one entry.
     idMap: {
+      './resolver-profile': 'previewer.resolver-profile',
       './resolver-wasm': 'previewer.resolver-wasm',
       './resolver-wasm-url': 'previewer.resolver-wasm',
     },
@@ -47,7 +48,7 @@ export default {
       'domain.resolution',
       'domain.card-manifest',
     ],
-    'previewer.domain.resolver': ['domain.registry', 'domain.resolution', 'domain.tavern', 'previewer.domain'],
+    'previewer.domain.resolver': ['domain.registry', 'domain.resolution', 'domain.tavern', 'previewer.domain', 'previewer.resolver-profile'],
     'previewer.ui': ['i18n.core'],
     'previewer.ui.components': [
       'i18n.core',
@@ -120,8 +121,6 @@ export default {
       'previewer.view-model',
       'previewer.worker',
       'previewer.workshop.client',
-      'shared-auth.browser',
-      'shared-auth.contracts',
       'ui.button',
       'ui.diagnostics',
       'ui.loading-icon',

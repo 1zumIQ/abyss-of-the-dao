@@ -23,6 +23,19 @@ fn main() -> Result<()> {
     }
     fs::create_dir_all(&output_path).context("create generated resolver directory")?;
 
+    let profile: serde_json::Value =
+        serde_json::from_str(&workshop_resolver::solver_profile_json())?;
+    let profile_path = solver_root.join("../generated/resolver-profile");
+    fs::create_dir_all(&profile_path).context("create resolver resource profile directory")?;
+    fs::write(
+        profile_path.join("index.ts"),
+        format!(
+            "// Generated from the Rust resolver resource profile.\nexport const localPreviewSolverProfile = {} as const;\n",
+            serde_json::to_string_pretty(&profile)?,
+        ),
+    )
+    .context("write resolver resource profile")?;
+
     let mut bindgen = Bindgen::new();
     bindgen
         .input_path(&wasm_path)

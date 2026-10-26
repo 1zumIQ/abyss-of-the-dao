@@ -19,7 +19,6 @@ vi.mock('./search-provider', () => ({
 
 const identity = {
   sourceVersion: 'v53',
-  generatedAt: '2026-08-01T00:00:00.000Z',
   scope: 'lore',
 } as const;
 const expectedKeys = ['lore:1', 'lore:2'] as const;
@@ -159,7 +158,7 @@ describe('useCatalogSearch', () => {
     const { loadLoreIndex } = await import('@daoyuan/data/server');
     const { getCatalogSearchResourceResponse } = await import('@/shared/search/search-http');
     const index = await loadLoreIndex('v53');
-    const realIdentity = { sourceVersion: 'v53', generatedAt: index.generatedAt, scope: 'lore' } as const;
+    const realIdentity = { sourceVersion: 'v53', scope: 'lore' } as const;
     const keys = index.entries.map(({ id }) => `lore:${id}`);
     vi.stubGlobal('crypto', webcrypto);
     const fetchMock = vi.fn(async (_input: RequestInfo | URL) => new Response(null, { status: 503 }));

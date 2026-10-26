@@ -29,7 +29,6 @@ import { replaceCatalogSearchQuery, SearchHighlightProvider, useCatalogLocationS
 
 type LoreCatalogShellProps = {
   version: VersionKey;
-  generatedAt: string;
   groups: LoreCategoryGroup[];
   children: ReactNode;
 };
@@ -38,7 +37,6 @@ type LoreSearchState = 'idle' | 'loading' | 'error' | 'ready';
 
 export function LoreCatalogShell({
   version,
-  generatedAt,
   groups,
   children,
 }: LoreCatalogShellProps) {
@@ -70,7 +68,6 @@ export function LoreCatalogShell({
   );
   const searchIndex = useLoreSearchIndex(
     version,
-    generatedAt,
     expectedEntryIds,
     deferredQuery,
     isSearching,

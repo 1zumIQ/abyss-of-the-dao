@@ -2,6 +2,7 @@
 import { isWorkshopBrowserReportingAvailable } from '@/platform/observability/browser-reporting';
 
 import { useMemo, type ReactNode } from 'react';
+import { WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID } from '@daoyuan/auth/contracts';
 import { presentWorkshopRegistryFailure } from '@daoyuan/registry/ui/client/registry-failure-presentation';
 
 import {
@@ -14,7 +15,7 @@ import {
   createBrowserWorkshopPreviewSessionFactory,
 } from '@daoyuan/previewer/workshop/session/load-session';
 import {
-  createWorkshopPreviewArtifactAuthorizationPort,
+  type WorkshopPreviewArtifactAuthorizationPort,
   WorkshopPreviewSessionBoundary,
 } from '@daoyuan/previewer/workshop/session/WorkshopPreviewSession';
 
@@ -26,12 +27,18 @@ import {
 export function WorkshopPreviewProvider({ children }: Readonly<{
   children: ReactNode;
 }>) {
-  const auth = useWorkshopBrowserAuth();
+  const { facade, requestConsumerAuthorization } = useWorkshopBrowserAuth();
   const registry = useWorkshopConsumerRegistry();
-  const artifactAuthorization = useMemo(() => createWorkshopPreviewArtifactAuthorizationPort({
-    facade: auth.facade,
-    requestConsumerAuthorization: auth.requestConsumerAuthorization,
-  }), [auth.facade, auth.requestConsumerAuthorization]);
+  const artifactAuthorization = useMemo<WorkshopPreviewArtifactAuthorizationPort>(() => ({
+    fetchCapability: (resource, init) => facade.fetchConsumer(
+      WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
+      resource,
+      init,
+    ),
+    require: () => requestConsumerAuthorization(
+      WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
+    ),
+  }), [facade, requestConsumerAuthorization]);
   const createSession = useMemo(() => createBrowserWorkshopPreviewSessionFactory({
     loadWorkerFactory: () => import(
       '#workshop/provider/preview-worker'

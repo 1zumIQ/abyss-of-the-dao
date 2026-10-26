@@ -13,7 +13,8 @@ import {
   type SolverSemanticVector,
 } from '@daoyuan/domain/resolution/testing/semantic-vectors';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
-import { initSync, solve_json as solveJson } from '@daoyuan/previewer/resolver-wasm';
+import { initSync, solve_json as solveJson, solver_profile_json as solverProfileJson } from '@daoyuan/previewer/resolver-wasm';
+import { localPreviewSolverProfile } from '@daoyuan/previewer/resolver-profile';
 
 import { localPreviewResolutionRequestSchemaV1 } from '@daoyuan/previewer/domain/proposal';
 import { createLocalPreviewResolverV1 } from './adapter';
@@ -109,6 +110,10 @@ function previewRequest({ request, catalog }: SolverSemanticVector) {
 }
 
 describe('shared resolver semantics: Previewer adapter and real WASM', () => {
+  it('uses the shipped WASM resource profile for its wire decoder', () => {
+    expect(JSON.parse(solverProfileJson())).toEqual(localPreviewSolverProfile);
+  });
+
   it.each(solverSemanticVectors)('$name', async vector => {
     const server = resolveWorkshopConfiguration(vector.request, vector.catalog);
     const preview = await createLocalPreviewResolverV1({

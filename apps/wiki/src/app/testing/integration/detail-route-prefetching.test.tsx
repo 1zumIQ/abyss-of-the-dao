@@ -20,36 +20,23 @@ import type { LoreCategoryGroup, LoreIndexEntry, LoreRecord } from '@daoyuan/con
 const mockUsePathname = vi.hoisted(() => vi.fn(() => '/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/10-%E5%A2%83%E7%95%8C'));
 const mockUseSearchParams = vi.hoisted(() => vi.fn(() => new URLSearchParams(window.location.search)));
 const mockRouterReplace = vi.hoisted(() => vi.fn());
-const loreSearchFixtures = vi.hoisted(() => {
-  const entriesByRevision: Record<
-    string,
-    Array<{ id: number; searchText: string }>
-  > = {
-    '2026-07-27T00:00:00.000Z': [
-      { id: 10, searchText: '境界\n境界体系\n境界说明' },
-      { id: 98, searchText: '炼气期\n境界体系\n灵气淬体入门' },
-    ],
-    '2026-07-27T00:00:01.000Z': [
-      { id: 74, searchText: '突破丹药\n丹药价格\n灵石消耗' },
-      { id: 67, searchText: '仙界天骄大比\n参赛需要缴纳灵石押金' },
-      { id: 88, searchText: '报名规则\n灵石押金退还规则' },
-      { id: 19, searchText: '玄天界灵石体系\n玄天界货币说明' },
-    ],
-    '2026-07-27T00:00:02.000Z': [
-      { id: 19, searchText: '玄天界灵石体系\n玄天界货币说明' },
-      { id: 74, searchText: '突破丹药\n丹药价格\n灵石消耗' },
-      { id: 67, searchText: '仙界天骄大比\n飞升者必须参与' },
-    ],
-  };
-
-  return {
-    mutate: vi.fn(),
-    defaultRevision: '2026-07-27T00:00:00.000Z',
-    orderedRevision: '2026-07-27T00:00:01.000Z',
-    fallbackRevision: '2026-07-27T00:00:02.000Z',
-    entriesByRevision,
-  };
-});
+const loreSearchFixtures = vi.hoisted(() => [
+  [
+    { id: 10, searchText: '境界\n境界体系\n境界说明' },
+    { id: 98, searchText: '炼气期\n境界体系\n灵气淬体入门' },
+  ],
+  [
+    { id: 74, searchText: '突破丹药\n丹药价格\n灵石消耗' },
+    { id: 67, searchText: '仙界天骄大比\n参赛需要缴纳灵石押金' },
+    { id: 88, searchText: '报名规则\n灵石押金退还规则' },
+    { id: 19, searchText: '玄天界灵石体系\n玄天界货币说明' },
+  ],
+  [
+    { id: 19, searchText: '玄天界灵石体系\n玄天界货币说明' },
+    { id: 74, searchText: '突破丹药\n丹药价格\n灵石消耗' },
+    { id: 67, searchText: '仙界天骄大比\n飞升者必须参与' },
+  ],
+]);
 
 vi.mock('@/shared/search/search-provider', async () => {
   const actual = await vi.importActual<
@@ -63,11 +50,12 @@ vi.mock('@/shared/search/search-provider', async () => {
     // Stub only the resource-loading boundary: serve fixture documents to
     // the real substring search and ranking logic.
     getWikiCatalogSearchProvider: (
-      identity: { generatedAt: string },
+      _identity: unknown,
+      expectedKeys: readonly string[],
     ) => {
-      const documents = (
-        loreSearchFixtures.entriesByRevision[identity.generatedAt] ?? []
-      ).map((entry) => {
+      const documents = (loreSearchFixtures.find((entries) => (
+        entries.length === expectedKeys.length && entries.every(({ id }) => expectedKeys.includes(`lore:${id}`))
+      )) ?? []).map((entry) => {
         const [title] = entry.searchText.split('\n');
         return {
           key: `lore:${entry.id}`,
@@ -563,7 +551,6 @@ describe('LoreEntryPage detail route prefetching', () => {
       <TestMobileShell>
         <LoreCatalogShell
           version="v51"
-          generatedAt={loreSearchFixtures.defaultRevision}
           groups={loreGroups}
         >
           <LoreCategoryPage
@@ -603,7 +590,6 @@ describe('LoreEntryPage detail route prefetching', () => {
       <TestMobileShell>
         <LoreCatalogShell
           version="v51"
-          generatedAt={loreSearchFixtures.defaultRevision}
           groups={loreGroups}
         >
           <LoreCategoryPage
@@ -645,7 +631,6 @@ describe('LoreEntryPage detail route prefetching', () => {
       <TestMobileShell>
         <LoreCatalogShell
           version="v51"
-          generatedAt={loreSearchFixtures.defaultRevision}
           groups={loreGroups}
         >
           <LoreCategoryPage
@@ -678,7 +663,6 @@ describe('LoreEntryPage detail route prefetching', () => {
       <TestMobileShell>
         <LoreCatalogShell
           version="v51"
-          generatedAt={loreSearchFixtures.defaultRevision}
           groups={loreGroups}
         >
           <LoreCategoryPage
@@ -694,7 +678,7 @@ describe('LoreEntryPage detail route prefetching', () => {
     const categorySearchBox = openMobileLoreSearch();
     await waitFor(() => expect(categorySearchBox).toHaveValue('淬体'));
 
-    const resultLink = within(reader).getByRole('link', { name: '炼气期' });
+    const resultLink = await within(reader).findByRole('link', { name: '炼气期' });
     expect(resultLink).toHaveAttribute(
       'href',
       '/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/98-%E7%82%BC%E6%B0%94%E6%9C%9F?q=%E6%B7%AC%E4%BD%93',
@@ -720,7 +704,6 @@ describe('LoreEntryPage detail route prefetching', () => {
       <TestMobileShell>
         <LoreCatalogShell
           version="v51"
-          generatedAt={loreSearchFixtures.defaultRevision}
           groups={loreGroups}
         >
           <LoreEntryPage
@@ -807,7 +790,6 @@ describe('LoreEntryPage detail route prefetching', () => {
       <TestMobileShell>
         <LoreCatalogShell
           version="v51"
-          generatedAt={loreSearchFixtures.orderedRevision}
           groups={searchGroups}
         >
           <LoreEntryPage
@@ -897,7 +879,6 @@ describe('LoreEntryPage detail route prefetching', () => {
       <TestMobileShell>
         <LoreCatalogShell
           version="v51"
-          generatedAt={loreSearchFixtures.fallbackRevision}
           groups={searchGroups}
         >
           <LoreEntryPage
@@ -935,7 +916,6 @@ describe('LoreEntryPage detail route prefetching', () => {
       <TestMobileShell>
         <LoreCatalogShell
           version="v51"
-          generatedAt={loreSearchFixtures.defaultRevision}
           groups={loreGroups}
         >
           <LoreCategoryPage

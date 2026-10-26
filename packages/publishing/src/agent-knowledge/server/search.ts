@@ -3,16 +3,18 @@ import 'server-only';
 import {
   agentKnowledgeSearchResponseCodec,
   agentKnowledgeSearchPageResponseCodec,
-  decodeAgentKnowledgeSearchCursor,
-  encodeAgentKnowledgeSearchCursor,
-  matchesAgentKnowledgeSearchCursor,
   type AgentKnowledgeResult,
-  type AgentKnowledgeSearchCursor,
   type AgentKnowledgeSearchInput,
   type AgentKnowledgeSearchPageInput,
   type AgentKnowledgeSearchPageResponse,
   type AgentKnowledgeSearchResponse,
-} from '@daoyuan/content/agent-knowledge';
+} from '@daoyuan/publishing/agent-knowledge/contracts';
+import {
+  decodeAgentKnowledgeSearchCursor,
+  encodeAgentKnowledgeSearchCursor,
+  matchesAgentKnowledgeSearchCursor,
+  type AgentKnowledgeSearchCursor,
+} from '@daoyuan/publishing/agent-knowledge/contracts';
 import { characterPath } from '@daoyuan/content/character/routes';
 import { loreEntryPath } from '@daoyuan/content/lore/routes';
 import { catalogSearchRevisions } from '@daoyuan/data/search-metadata';
@@ -127,7 +129,6 @@ async function searchCharacters(
   ));
   const provider = getServerCatalogSearchProvider(sources.searchAssets, {
     sourceVersion: input.version,
-    generatedAt: dataset.generatedAt,
     scope: 'characters',
   }, candidates.map(({ key }) => key), request);
   return {
@@ -159,7 +160,6 @@ async function searchLore(
   }));
   const provider = getServerCatalogSearchProvider(sources.searchAssets, {
     sourceVersion: input.version,
-    generatedAt: index.generatedAt,
     scope: 'lore',
   }, candidates.map(({ key }) => key), request);
   return {

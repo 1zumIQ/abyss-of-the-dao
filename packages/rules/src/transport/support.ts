@@ -36,18 +36,19 @@ import {
 } from './errors';
 import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
 import {
-  inspectWorkshopDymodZipProfile,
-  type WorkshopDymodRawZipEntry,
-} from './zip-profile';
+  inspectDymodRawZipProfile,
+  type DymodRawZipEntry,
+} from '@daoyuan/domain/dymod/archive-profile';
+import { DYMOD_ARCHIVE_BUILD_PROFILE_V1 } from '@daoyuan/domain/dymod/build-profile';
+import {
+  REGISTRY_INDEX_MAX_CARD_MANIFESTS,
+  REGISTRY_INDEX_MAX_PACKAGES,
+  REGISTRY_INDEX_MAX_RELEASES,
+  REGISTRY_INDEX_MAX_RELEASES_PER_PACKAGE,
+  RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
+} from '@daoyuan/domain/registry/snapshot-limits';
 const decoder = new TextDecoder('utf-8', { fatal: true });
-const VERSION_NEEDED = 10;
-const VERSION_MADE_BY = 0x0314;
-const EXTERNAL_ATTRIBUTES = 0o100644 * 0x10000;
-const REGISTRY_INDEX_MAX_PACKAGES = 10_000;
-export const REGISTRY_INDEX_MAX_RELEASES = 10_000;
-const REGISTRY_INDEX_MAX_RELEASES_PER_PACKAGE = 256;
-const REGISTRY_INDEX_MAX_CARD_MANIFESTS = 64;
-const REGISTRY_RELEASE_DOCUMENT_MAX_BYTES = 12 * 1_024 * 1_024;
+export { REGISTRY_INDEX_MAX_RELEASES };
 
 type WorkshopDymodReleaseEntry = WorkshopReleaseDocument['entries'][string];
 type WorkshopDymodReleaseEntryKind = WorkshopDymodReleaseEntry['type'];
@@ -116,7 +117,7 @@ const registryIndexArtifactIdentitySchema = z.looseObject({
 const registryIndexReleaseDocumentIdentitySchema = z.looseObject({
   sha256: z.string().regex(/^[0-9a-f]{64}$/u),
   byteLength: z.number().int().positive()
-    .max(REGISTRY_RELEASE_DOCUMENT_MAX_BYTES).safe(),
+    .max(RELEASE_DOCUMENT_MAX_CANONICAL_BYTES).safe(),
   mediaType: z.literal('application/json'),
 });
 
@@ -396,8 +397,9 @@ export function createPlanSelections(
 
 function assertZipMetadata(
   entry: Entry,
-  raw: WorkshopDymodRawZipEntry,
+  raw: DymodRawZipEntry,
 ): void {
+  const profile = DYMOD_ARCHIVE_BUILD_PROFILE_V1;
   if (
     entry.directory
     || entry.filename !== raw.path
@@ -407,14 +409,14 @@ function assertZipMetadata(
     )
     || !entry.filenameUTF8
     || entry.encrypted
-    || entry.compressionMethod !== 0
+    || entry.compressionMethod !== profile.compressionMethod
     || entry.compressedSize !== raw.byteLength
     || entry.uncompressedSize !== raw.byteLength
     || entry.signature !== raw.crc32
-    || entry.version !== VERSION_NEEDED
-    || entry.versionMadeBy !== VERSION_MADE_BY
-    || entry.externalFileAttributes !== EXTERNAL_ATTRIBUTES
-    || entry.internalFileAttributes !== 0
+    || entry.version !== profile.versionNeededToExtract
+    || entry.versionMadeBy !== profile.versionMadeBy
+    || entry.externalFileAttributes !== profile.externalFileAttributes
+    || entry.internalFileAttributes !== profile.internalFileAttributes
     || entry.diskNumberStart !== 0
     || entry.rawExtraField.byteLength !== 0
     || entry.rawComment.byteLength !== 0
@@ -427,7 +429,7 @@ function assertZipMetadata(
 
 async function extract(
   entry: Entry,
-  raw: WorkshopDymodRawZipEntry,
+  raw: DymodRawZipEntry,
 ): Promise<Uint8Array> {
   if (entry.directory) fail();
   try {
@@ -445,8 +447,8 @@ async function extract(
       bytes.byteLength !== raw.byteLength
       || local === undefined
       || local.rawExtraField.byteLength !== 0
-      || local.version !== VERSION_NEEDED
-      || local.compressionMethod !== 0
+      || local.version !== DYMOD_ARCHIVE_BUILD_PROFILE_V1.versionNeededToExtract
+      || local.compressionMethod !== DYMOD_ARCHIVE_BUILD_PROFILE_V1.compressionMethod
       || local.encrypted
       || local.bitFlag.dataDescriptor
       || !local.bitFlag.languageEncodingFlag
@@ -465,7 +467,12 @@ export async function readArchive(artifactBytes: Uint8Array): Promise<Readonly<{
   files: ReadonlyMap<string, Uint8Array>;
 }>> {
   const snapshot = Uint8Array.from(artifactBytes);
-  const raw = inspectWorkshopDymodZipProfile(snapshot);
+  let raw: ReturnType<typeof inspectDymodRawZipProfile>;
+  try {
+    raw = inspectDymodRawZipProfile(snapshot);
+  } catch {
+    return fail();
+  }
   const reader = new ZipReader(new Uint8ArrayReader(snapshot), {
     checkAmbiguity: true,
     checkOverlappingEntry: true,

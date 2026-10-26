@@ -114,6 +114,8 @@ const FIXTURE_FILES: Record<string, string> = {
   // packages/sharing
   'packages/sharing/src/server/share-repository.ts':
     'share legacy + v2',
+  // packages/publishing
+  'packages/publishing/src/agent-knowledge/contracts.ts': 'agent knowledge search/read/error v1',
   // packages/auth + apps/scripts
   'packages/auth/src/contracts/browser-flow.ts':
     'result/channel legacy, pending redirect, embed bootstrap and error response v2',
@@ -128,7 +130,6 @@ const FIXTURE_FILES: Record<string, string> = {
   'packages/tavern-runtime/src/domain/durable-state.ts':
     'Tavern ledger v1/v2 and component selection v1',
   // packages/content, domain, data and card-data
-  'packages/content/src/agent-knowledge/contracts.ts': 'agent knowledge search/read/error v1',
   'packages/content/src/character/registry/registry.ts': 'applause registry flat v1 + v2',
   'packages/modal/src/embed/protocol/embed-messages.ts': 'embed message flat v1 + v2',
   'packages/domain/src/dymod/key-registry.ts': 'dymod public key registry v1',

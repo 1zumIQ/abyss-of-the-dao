@@ -8,7 +8,7 @@ import {
   type AgentKnowledgeReadResponse,
   type AgentKnowledgeResult,
   type AgentKnowledgeSearchPageResponse,
-} from './contracts';
+} from '@daoyuan/publishing/agent-knowledge/contracts';
 import {
   AGENT_KNOWLEDGE_SEARCH_PAGE_API_PATH,
   parseAgentKnowledgeCanonicalPath,
@@ -17,7 +17,7 @@ import {
   decodeAgentKnowledgeSearchCursor,
   matchesAgentKnowledgeSearchCursor,
   type AgentKnowledgeSearchCursor,
-} from './search-cursor';
+} from '@daoyuan/publishing/agent-knowledge/contracts';
 
 export type WikiAgentKnowledgeFetch = (
   input: RequestInfo | URL,

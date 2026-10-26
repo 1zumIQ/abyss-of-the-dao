@@ -1,17 +1,12 @@
 import { z } from 'zod';
 
 import { resolutionNodeIdSchemaV1 } from '@daoyuan/domain/resolution/contracts';
+import { localPreviewSolverProfile } from '@daoyuan/previewer/resolver-profile';
 
 export const LocalPreviewSolverWireSchemaVersion = 1 as const;
-const LOCAL_PREVIEW_SOLVER_MAX_NODES_V1 = 10_128;
-const LOCAL_PREVIEW_SOLVER_MAX_VERSIONS_V1 = 10_128;
-const LOCAL_PREVIEW_SOLVER_MAX_RELATIONS_V1 = 100_000;
-const LOCAL_PREVIEW_SOLVER_MAX_REASONS_V1 = 4_096;
-const LOCAL_PREVIEW_SOLVER_MAX_ITERATIONS_V1 = 10_000_000;
-const LOCAL_PREVIEW_SOLVER_MAX_DURATION_MS_V1 = 60_000;
 
 const versionIdSchemaV1 = z.number().int().positive().safe()
-  .max(LOCAL_PREVIEW_SOLVER_MAX_VERSIONS_V1);
+  .max(localPreviewSolverProfile.maxVersions);
 const versionIdsSchemaV1 = z.array(versionIdSchemaV1).max(256);
 
 const solverConstraintSchemaV1 = z.strictObject({
@@ -22,28 +17,28 @@ const solverConstraintSchemaV1 = z.strictObject({
 const solverVersionSchemaV1 = z.strictObject({
   versionId: versionIdSchemaV1,
   dependencies: z.array(solverConstraintSchemaV1)
-    .max(LOCAL_PREVIEW_SOLVER_MAX_RELATIONS_V1),
+    .max(localPreviewSolverProfile.maxRelations),
   conflicts: z.array(solverConstraintSchemaV1)
-    .max(LOCAL_PREVIEW_SOLVER_MAX_RELATIONS_V1),
+    .max(localPreviewSolverProfile.maxRelations),
 });
 
 const solverNodeSchemaV1 = z.strictObject({
   nodeId: resolutionNodeIdSchemaV1,
   versions: z.array(solverVersionSchemaV1)
-    .max(LOCAL_PREVIEW_SOLVER_MAX_VERSIONS_V1),
+    .max(localPreviewSolverProfile.maxVersions),
   preferredVersionIds: versionIdsSchemaV1,
 });
 
 export const localPreviewSolverInputSchemaV1 = z.strictObject({
   schemaVersion: z.literal(LocalPreviewSolverWireSchemaVersion),
   rootRequirements: z.array(solverConstraintSchemaV1)
-    .max(LOCAL_PREVIEW_SOLVER_MAX_NODES_V1),
-  nodes: z.array(solverNodeSchemaV1).max(LOCAL_PREVIEW_SOLVER_MAX_NODES_V1),
+    .max(localPreviewSolverProfile.maxNodes),
+  nodes: z.array(solverNodeSchemaV1).max(localPreviewSolverProfile.maxNodes),
   limits: z.strictObject({
     maxSolverIterations: z.number().int().positive().safe()
-      .max(LOCAL_PREVIEW_SOLVER_MAX_ITERATIONS_V1),
+      .max(localPreviewSolverProfile.maxSolverIterations),
     maxDurationMs: z.number().int().positive().safe()
-      .max(LOCAL_PREVIEW_SOLVER_MAX_DURATION_MS_V1),
+      .max(localPreviewSolverProfile.maxDurationMs),
     cancelRequested: z.boolean(),
   }),
 }).superRefine((input, context) => {
@@ -113,10 +108,10 @@ export const localPreviewSolverInputSchemaV1 = z.strictObject({
     }
   });
 
-  if (versionCount > LOCAL_PREVIEW_SOLVER_MAX_VERSIONS_V1) {
+  if (versionCount > localPreviewSolverProfile.maxVersions) {
     context.addIssue({ code: 'custom', path: ['nodes'], message: 'Too many solver versions' });
   }
-  if (relationCount > LOCAL_PREVIEW_SOLVER_MAX_RELATIONS_V1) {
+  if (relationCount > localPreviewSolverProfile.maxRelations) {
     context.addIssue({ code: 'custom', path: ['nodes'], message: 'Too many solver relations' });
   }
 
@@ -207,7 +202,7 @@ const localPreviewSolverOutputSchemaV1 = z.discriminatedUnion('status', [
     selections: z.array(z.strictObject({
       nodeId: resolutionNodeIdSchemaV1,
       versionId: versionIdSchemaV1,
-    })).max(LOCAL_PREVIEW_SOLVER_MAX_NODES_V1),
+    })).max(localPreviewSolverProfile.maxNodes),
     metrics: solverMetricsSchemaV1,
   }),
   z.strictObject({
@@ -215,7 +210,7 @@ const localPreviewSolverOutputSchemaV1 = z.discriminatedUnion('status', [
     schemaVersion: z.literal(LocalPreviewSolverWireSchemaVersion),
     reasons: z.array(solverReasonSchemaV1)
       .min(1)
-      .max(LOCAL_PREVIEW_SOLVER_MAX_REASONS_V1),
+      .max(localPreviewSolverProfile.maxReasons),
     metrics: solverMetricsSchemaV1,
   }),
   z.strictObject({

@@ -459,8 +459,10 @@ describe('monorepo operational safety', () => {
         '$TURBO_ROOT$/packages/*/package.json',
         '$TURBO_ROOT$/tooling/*/package.json',
         '$TURBO_ROOT$/apps/*/src/**',
+        '$TURBO_ROOT$/apps/*/tooling/**',
         '$TURBO_ROOT$/packages/previewer/generated/**',
         '$TURBO_ROOT$/packages/*/src/**',
+        '$TURBO_ROOT$/packages/database/tooling/**',
         '$TURBO_ROOT$/packages/data/generated/**',
         '$TURBO_ROOT$/packages/config/testing/**',
         '$TURBO_ROOT$/tooling/*/src/**',
@@ -542,10 +544,11 @@ describe('monorepo operational safety', () => {
     expect(verify).toMatch(/^turbo run build:resolver-wasm\b/u);
     expect(appTurbo.previewer.tasks?.['build:resolver-wasm']).toMatchObject({
       inputs: expect.arrayContaining(['solver/**', '!solver/target/**']),
-      outputs: ['generated/resolver/**'],
+      outputs: ['generated/resolver/**', 'generated/resolver-profile/**'],
     });
     expect(verify).toContain('git status --porcelain=v1 --untracked-files=all');
     expect(verify).toContain('-- generated/resolver');
+    expect(verify).toContain('generated/resolver-profile');
   });
 
   it('passes the Cargo cache directory through without hashing it', () => {

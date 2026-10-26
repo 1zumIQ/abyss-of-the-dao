@@ -1,10 +1,7 @@
 import 'server-only';
 
-import {
-  PUBLISHED_VERSION_KEYS,
-  type VersionKey,
-} from '@daoyuan/content/versioning';
-import { getCharacterDetailRouteData, type CharacterDetailRouteData } from '@/app/[locale]/[version]/characters/[name]/_lib/character-detail-projection';
+import type { VersionKey } from '@daoyuan/content/versioning';
+import { getCharacterDetailRouteData, type CharacterDetailRouteData } from '@/shared/catalog/character-detail-projection';
 import type { CatalogReader } from '@/shared/catalog/reader';
 import { requireWikiCatalogVersion } from '@/shared/catalog/version';
 
@@ -48,14 +45,4 @@ export async function getModalCharacterRouteData(
     matchedBy: availability.matchedBy,
     versionsWithCharacter: availability.versions,
   };
-}
-
-export async function getAllModalCharacterRouteParams(catalog: CatalogReader): Promise<Array<{
-  version: VersionKey;
-  name: string;
-}>> {
-  const names = (await catalog.getAllKnownCharacterLinks()).map((character) => character.name);
-  return PUBLISHED_VERSION_KEYS.flatMap((version) => (
-    names.map((name) => ({ version, name }))
-  ));
 }

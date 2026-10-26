@@ -22,6 +22,11 @@ RD package/version/display/summary/artifact/relations/counts/asset locator must 
 
 ## Verification and budgets
 
+`@daoyuan/domain/registry/snapshot-limits` is the narrow shared budget owner for
+Registry decoding and transport verification. It also owns the ReleaseDocument
+byte cap used by `.dymod` transport limits. Consumers import these values
+rather than maintaining numeric copies; limits and wire formats are unchanged.
+
 Domain owns the shared lossless canonical Registry decoder, including strict JSON preflight/domain parse/member-loss/path issues/cap; Rules composes complete verification without per-document copies. Reject nested unknown/exotic/accessor/symbol/custom array/own __proto__/lone surrogate/duplicate key or dropped member. Verify descriptor fatal UTF-8/unique keys/JCS, original signature/freshness/build trust; Index raw cap/length/JCS/SHA then historical schema; RD raw cap/length/JCS/SHA then historical schema and complete Index crosscheck. Only verified original bytes normalize. Never migration-before-signature or rewriting immutable artifacts. Generation/schema/ETag/hash are distinct identities.
 
 | Boundary | Cap |

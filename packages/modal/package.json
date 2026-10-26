@@ -15,6 +15,7 @@
     "./escape": "./src/escape/index.ts",
     "./frame": "./src/frame/index.tsx",
     "./frame/after-next-paint": "./src/frame/after-next-paint.ts",
+    "./frame/backdrop-dismiss": "./src/frame/backdrop-dismiss.ts",
     "./frame/overlay": "./src/frame/overlay.ts",
     "./layout": "./src/layout/index.ts",
     "./media": "./src/media/index.tsx",

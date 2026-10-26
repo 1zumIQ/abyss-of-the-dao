@@ -21,7 +21,7 @@ Each workspace registers its own boundaries in `module-boundaries.ts` at its roo
 
 `loadModuleBoundaryConfig()` composes every registry for `validate:module-boundaries`, the change-surface report and the verification tests. Lint calls `loadScopedModuleBoundaryConfig(cwd)`, which loads the linted workspace and its direct workspace dependencies, found through the workspace's own `node_modules` links. The plugin's resolver sees only those workspaces.
 
-Turbo follows the same closure. A scriptless `boundaries` task hashes `module-boundaries.ts` and `package.json`. `lint` depends on `transit` and `^boundaries` and no longer lists the central registry or every manifest. `transit`, `build*`, `typecheck` and `test:unit` exclude `module-boundaries.ts`, so a registration change reruns only the lint tasks that can observe it, `validate:module-boundaries` and the verification workspace. Verification typechecks every registry and lists them in its graph-validation inputs.
+Turbo follows the same closure. A scriptless `boundaries` task hashes `module-boundaries.ts` and `package.json`. `lint` depends on `transit` and `^boundaries` and no longer lists the central registry or every manifest. `transit`, `build*`, `typecheck` and `test:unit` exclude `module-boundaries.ts`, so a registration change reruns only the lint tasks that can observe it, `validate:module-boundaries` and the verification workspace. Verification typechecks every registry and lists them in its graph-validation inputs. Its graph-validation task also hashes scanned App tooling and Database tooling sources, with hidden directories excluded in the same way as the scanner, so changes to those imports cannot replay an obsolete successful boundary check.
 
 ### Complete App ownership amendment
 

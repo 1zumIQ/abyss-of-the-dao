@@ -9,7 +9,7 @@ import {
   type AgentKnowledgeSearchPageInput,
   type AgentKnowledgeSearchPageResponse,
   type AgentKnowledgeSearchResponse,
-} from '@daoyuan/content/agent-knowledge';
+} from '@daoyuan/publishing/agent-knowledge/contracts';
 import {
   DEFAULT_VERSION_KEY,
   PUBLISHED_VERSION_KEYS,
