@@ -49,15 +49,21 @@ The root package schedules public commands and declares no internal workspace de
 `apps/wiki` delivers the default zone, global `/api/auth/**` and `/api/v1/**`,
 and Catalog/embed/share/Markdown/sitemap/robots/llms pages and routes. Wiki retains
 exclusive configured Auth issuer/Cookie endpoints; Auth owns their complete
-implementation. Catalog Browser is the target owner of browsing, preferences,
-client data, search interaction and feature views.
+implementation. Catalog browsing is split by change surface into
+`@daoyuan/catalog-data` (client data, search, catalog reads and Modal assets),
+`catalog-preferences`, `catalog-modal`, `catalog-gallery`, `catalog-changelog`,
+`catalog-fortune`, `catalog-lore` and `catalog-rankings`; there is no
+`src/modules/catalog` layer, and pages and layouts recombine these packages directly.
 
-Current extraction is partial. Applause, Sharing and Publishing packages exist,
-but Wiki still contains ranking query/projection/UI and aggregate runtime coupling,
-subject integration, metadata/XML sitemap construction and Catalog browsing code.
-These are remaining migrations, not App responsibilities in the final architecture.
-Applause owns ranking/revalidation behavior; subject capabilities own lookup/access;
-Sharing owns share/OG behavior; Publishing owns reading/discovery representations.
+Applause's HTTP handlers and the Wiki embed client are in `@daoyuan/applause`
+(`/server/http`, `/embed`); the rankings boards, their presentation and views are in
+`@daoyuan/catalog-rankings`. `platform/applause` composes the Applause runtime
+(environment config, request identity, Redis, the ranking cache provider, DPoP and
+session authentication), binds the handlers to Wiki's failure log, trusted origins
+and CDN headers, resolves boards over that runtime and the catalog, and runs the
+weekly cron revalidation. Sharing owns share landing and OG behavior; Publishing owns
+reading/discovery representations and agent knowledge. XML sitemap construction
+remains in the App route as a remaining Publishing migration.
 Wiki retains configured route, origin, font, image and cache bindings. Redis owns
 execution mechanisms, capability repositories own keys/retry/decoding policy, and
 Wiki selects credentials/instances. Provider contract suites still run through
@@ -318,7 +324,7 @@ Packages may serve a single app under the capability rule above. This table reco
 | i18n | supported `en`/`zh` locales, request negotiation, internal locale paths, translation/interpolation, durable browser preference and React context | `/core`, `/middleware`, `/routing`, `/browser`, `/react` |
 | search | provider-neutral contracts, ranking, query/pinyin, substring/Orama adapters | `/provider`, `/ranking`, `/query`, `/query/pinyin`, `/orama`, `/substring` |
 | content | game-version authority and card identity, character/lore/fortune/terms models and permanent character identities, shared image, Wiki Modal, non-Workshop embed, search and agent-knowledge contracts | exact capability subpaths, `/character/registry` |
-| applause | Applause contracts and periods/rankings, runtime protocol and codecs, client store, feature UI and rank badge, ranking snapshots and cache, Redis repository, Lua scripts and their generator, and the Applause Widget | `/domain/*`, `/protocol`, `/application`, `/client/*`, `/ui`, `/rank-badge`, `/server/*`, `/widget` |
+| applause | Applause contracts and periods/rankings, runtime protocol and codecs, client store, feature UI and rank badge, the Wiki embed client, ranking snapshots and cache, Redis repository, Lua scripts and their generator, the HTTP handlers over a deployment's runtime services, failure log, trusted origins and CDN headers, and the Applause Widget | `/domain/*`, `/protocol`, `/application`, `/client/*`, `/ui`, `/rank-badge`, `/embed`, `/server/*`, `/server/http`, `/widget` |
 | sharing | share contracts and historical codecs, normalization, link creation with collision retry, Redis storage and retention, short and direct share landing resolution over a supplied store, catalog and site titles, feature UI and the share OG renderer | `/domain`, `/client`, `/ui`, `/server`, `/server/landing`, `/og` |
 | publishing | character/lore Markdown, Markdown sitemap and `llms.txt` representations, Markdown paths and content negotiation; agent knowledge search with V2 paging over a supplied catalog and search resources, its HTTP adapter behind an injected availability check, and the WebMCP tool registration | `/markdown`, `/paths`, `/negotiation`, `/agent-knowledge/server`, `/agent-knowledge/client` |
 | redis | Redis REST configuration validation, Upstash client/store construction, command contracts, Lua rendering, operation deadlines, readiness probes and the provider contract harness | `/config`, `/lua`, `/server`, `/testing` |
@@ -342,6 +348,7 @@ Packages may serve a single app under the capability rule above. This table reco
 | catalog-gallery | Wiki gallery contracts, the gallery client with filters, ordering and search, filter controls, the virtualized character grid and cards, loading and state views, modal opening, and the gallery data loader over a supplied catalog reader and featured Applause row | `/contracts`, `/client/*`, `/ui`, `/ui/*`, `/modal-opening`, `/server` |
 | catalog-fortune | Wiki fortune directory, gallery, virtualized grid and count badge, and the fortune description hook over catalog client data | `/ui`, `/ui/fortune.css`, `/client` |
 | catalog-lore | Wiki lore catalog shell with search, directory, category, search result and entry pages, search navigation, the lore search index hook and ranked result grouping | `/views/*`, `/ui/*`, `/client`, `/search/lore-filtering` |
+| catalog-rankings | Wiki Applause rankings boards: period ids and history, board resolution over a supplied Applause repository, presentation over a supplied catalog, and the board, podium, list, period navigation and picker views | `/server`, `/presentation`, `/ui`, `/ui/rankings-board.css` |
 | catalog-modal | Wiki modal route contracts, canonical mapping and the intercepted/root-slot source resolvers; the modal session, history, prefetch and coordinator; character and lore modal views, loading states and embeds; the standalone character page and share landing; modal and character-detail projections over a supplied catalog reader and the modal asset route | `/contracts`, `/routes`, `/client`, `/client/*`, `/loading`, `/embed/*`, `/views/*`, `/character-detail/*`, `/share-landing`, `/server`, `/server/asset-route` |
 | http | delivery-neutral bounded and strict-JSON request bodies, origin parsing and browser-write attestation over supplied origins | `/request-body`, `/origins`, `/browser-write` |
 | wiki-observability | Wiki server failure logging and request-error records, the request lifecycle, consented browser failure channel, route failure reporting and the Sentry event sanitizer | `/server`, `/server/request-lifecycle`, `/client`, `/client/browser-reporting`, `/client/route-failure`, `/sentry-event` |

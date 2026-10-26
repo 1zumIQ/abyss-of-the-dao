@@ -130,10 +130,12 @@ describe('rankings board resolvers', () => {
   });
 
   it('resolves runtime or repository failures to undefined instead of throwing', async () => {
-    vi.stubEnv('DAOYUAN_ENVIRONMENT', undefined);
-    vi.stubEnv('KV_REST_API_URL', undefined);
-    vi.stubEnv('KV_REST_API_TOKEN', undefined);
-    await expect(tryResolveRankingsBoard('weekly', '2026-W31')).resolves.toBeUndefined();
-    vi.unstubAllEnvs();
+    await expect(tryResolveRankingsBoard('weekly', '2026-W31', () => {
+      throw new Error('Applause runtime is not configured');
+    })).resolves.toBeUndefined();
+    await expect(tryResolveRankingsBoard('weekly', '2026-W31', () => ({
+      readWeeklyRankings: async () => { throw new Error('Redis unavailable'); },
+      readRankings: async () => new Map(),
+    }))).resolves.toBeUndefined();
   });
 });

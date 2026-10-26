@@ -18,7 +18,7 @@ import { runWithExecutionContext } from 'vinext/shims/request-context';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { config, proxy } from '@/proxy';
-import { revalidateWeeklyApplausePages } from '@/modules/catalog/applause/server';
+import { revalidateWeeklyApplausePages } from '@/platform/applause';
 import { applyAppMiddleware } from '../../node_modules/vinext/dist/server/app-middleware.js';
 import { createAppRscRequestHandler } from '../../node_modules/vinext/dist/server/app-rsc-handler.js';
 import { createRscRequestUrl } from '../../node_modules/vinext/dist/server/app-rsc-cache-busting.js';

@@ -39,7 +39,7 @@ const fixtures: LintFixture[] = [
   },
   {
     name: 'production Proxy import',
-    file: 'apps/wiki/src/modules/catalog/applause/server/handler.ts',
+    file: 'apps/wiki/src/platform/applause/handlers.ts',
     code: "import { proxy } from '@/proxy';\nvoid proxy;\n",
   },
   {
@@ -64,7 +64,7 @@ const fixtures: LintFixture[] = [
   },
   {
     name: 'production deep import',
-    file: 'apps/wiki/src/modules/catalog/applause/server/handler.ts',
+    file: 'apps/wiki/src/platform/applause/handlers.ts',
     code: "import registry from '@daoyuan/content/character/registry/character-registry.json';\nvoid registry;\n",
   },
   ...vitestDeepImportFixtures,

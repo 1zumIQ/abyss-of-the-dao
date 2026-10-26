@@ -8,8 +8,6 @@ import {
   getPreviousBeijingWeekId,
   type ApplausePeriods,
 } from '@daoyuan/applause/domain';
-import { getApplauseRuntimeServices } from '@/modules/catalog/applause/server/runtime';
-import { applauseCatalogRuntime } from '@/modules/catalog/applause/server/catalog-runtime';
 import type {
   ApplauseBoardPeriodKind,
   ApplauseRepository,
@@ -57,9 +55,10 @@ export function isBoardPeriodId(kind: ApplauseBoardPeriodKind, value: string): b
 export async function tryResolveRankingsBoard(
   kind: ApplauseBoardPeriodKind,
   periodId: string,
+  openRepository: () => Pick<ApplauseRepository, 'readWeeklyRankings' | 'readRankings'>,
 ): Promise<ApplauseRankingsBoardData | undefined> {
   try {
-    const { repository } = getApplauseRuntimeServices(applauseCatalogRuntime);
+    const repository = openRepository();
     switch (kind) {
       case 'weekly':
         return await resolveWeeklyRankingsBoard(periodId, repository);

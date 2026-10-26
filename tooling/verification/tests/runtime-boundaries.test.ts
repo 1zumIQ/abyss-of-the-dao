@@ -809,7 +809,7 @@ function collectRuntimeFileTargets(
 const rootLayout = 'apps/wiki/src/app/[locale]/layout.tsx';
 const discordStartRoute = 'apps/wiki/src/app/api/auth/discord/start/route.ts';
 const applauseServerRoots = [
-  'apps/wiki/src/modules/catalog/applause/server/',
+  'apps/wiki/src/platform/applause/',
   'packages/applause/src/server/',
 ] as const;
 const loreIndexRouteEntries = [

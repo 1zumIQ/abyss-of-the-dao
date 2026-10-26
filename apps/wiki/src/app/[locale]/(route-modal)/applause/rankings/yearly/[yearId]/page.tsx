@@ -1,4 +1,4 @@
-import { enumerateYearlyBoardParams } from '@/modules/catalog/applause/server';
+import { enumerateYearlyBoardParams } from '@daoyuan/catalog-rankings/server';
 
 import { rankingsPeriodBoard, rankingsPeriodMetadata } from '../../_components/period-board';
 

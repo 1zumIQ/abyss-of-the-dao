@@ -15,7 +15,7 @@
 @import "@daoyuan/content/modal/styles.css";
 @import "@daoyuan/content/modal/portrait-controls.css";
 @import "@daoyuan/catalog-modal/embed/embed.css";
-@import "../modules/catalog/applause/embed/applause-embed.css";
+@import "@daoyuan/applause/embed/applause-embed.css";
 @import "../shared/styles/base.css";
 @import "@daoyuan/wiki-ui/shell/icon-button.css";
 @import "@daoyuan/ui/scrollbars.css";
@@ -26,7 +26,7 @@
 @import "@daoyuan/wiki-ui/character/character.css";
 @import "@daoyuan/catalog-gallery/ui/character-card.css";
 @import "@daoyuan/applause/ui/styles.css";
-@import "../modules/catalog/applause/ui/rankings/rankings-board.css";
+@import "@daoyuan/catalog-rankings/ui/rankings-board.css";
 @import "@daoyuan/catalog-preferences/ui/favorites.css";
 @import "@daoyuan/catalog-gallery/ui/loading.css";
 @import "@daoyuan/catalog-gallery/ui/loading-context.css";

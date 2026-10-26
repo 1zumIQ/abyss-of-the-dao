@@ -37,7 +37,7 @@ describe('Wiki image worker runtime', () => {
       external: ['cloudflare:workers', 'node:*'],
       alias: {
         '@': fromProjectRoot('src'),
-        '@/modules/catalog/applause/server': fixture,
+        '@/platform/applause': fixture,
         'vinext/server/fetch-handler': fixture,
         'server-only': fixture,
       },

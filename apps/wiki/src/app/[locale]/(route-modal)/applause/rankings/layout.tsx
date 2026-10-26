@@ -7,11 +7,11 @@ import {
   enumerateMonthlyBoardParams,
   enumerateWeeklyBoardParams,
   enumerateYearlyBoardParams,
-} from '@/modules/catalog/applause/server';
+} from '@daoyuan/catalog-rankings/server';
 import {
   RankingsBoardChrome,
   RankingsBoardShell,
-} from '@/modules/catalog/applause/ui/rankings';
+} from '@daoyuan/catalog-rankings/ui';
 
 // The weekly cron revalidates this layout subtree at each Beijing week
 // boundary; this window backstops the gap so `latest`/`periods` stay fresh.

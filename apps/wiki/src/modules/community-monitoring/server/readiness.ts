@@ -1,7 +1,7 @@
 import 'server-only';
 import { transferFailurePhase } from '@daoyuan/monitoring/failure-phase';
 
-import { readApplauseRuntimeConfig } from '@/modules/catalog/applause/server';
+import { readApplauseRuntimeConfig } from '@/platform/applause';
 import { probeWikiRedisReadiness, readRedisRestConfig } from '@/platform/redis/server';
 
 const REDIS_READINESS_DEADLINE_MS = 2_000;

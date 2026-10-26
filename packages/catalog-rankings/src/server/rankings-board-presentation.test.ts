@@ -4,9 +4,6 @@ import type { ApplauseRankingsBoardData } from '@daoyuan/applause/application';
 
 const getVersionDatasetMock = vi.hoisted(() => vi.fn());
 
-vi.mock('@/platform/catalog', () => ({
-  wikiCatalog: { getVersionDataset: getVersionDatasetMock },
-}));
 
 function boardOf(entries: { characterId: number; name: string; count: number }[]): ApplauseRankingsBoardData {
   return {
@@ -19,7 +16,7 @@ function boardOf(entries: { characterId: number; name: string; count: number }[]
 
 async function loadResolver() {
   const mod = await import('./rankings-board-presentation');
-  return mod.tryResolveBoardPresentation;
+  return mod.createBoardPresentation({ getVersionDataset: getVersionDatasetMock }).tryResolveBoardPresentation;
 }
 
 describe('tryResolveBoardPresentation', () => {

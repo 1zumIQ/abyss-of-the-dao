@@ -5,7 +5,7 @@ import { createGalleryDataLoader } from '@daoyuan/catalog-gallery/server';
 import {
   applauseCatalogRuntime,
   getApplauseRuntimeServices,
-} from '@/modules/catalog/applause/server';
+} from '@/platform/applause';
 import { wikiCatalog } from '@/platform/catalog';
 
 /** Gallery data over the Wiki catalog, featuring the configured Applause runtime's top characters. */

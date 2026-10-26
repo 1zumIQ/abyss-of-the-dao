@@ -22,14 +22,13 @@ import {
   parseCanonicalIsoTimestamp,
 } from '@daoyuan/applause/protocol';
 import { getBeijingPeriods } from '@daoyuan/applause/domain';
-import type { ApplauseEnvironment } from './config';
+import type { ApplauseEnvironment, ApplauseRepository } from '@daoyuan/applause/application';
 import { BoundedExpiryCache } from '@daoyuan/applause/server/expiry-cache';
 import {
   getApplauseRankingCacheTag,
   getApplauseRankingSnapshotFreshUntilMs,
 } from '@daoyuan/applause/server/ranking-cache';
-import { evaluateBrowserWriteAttestation } from '@/platform/http/server';
-import { logWikiServerFailure } from '@daoyuan/wiki-observability/server';
+import type { ApplauseRankingSnapshots } from '@daoyuan/applause/server/ranking-snapshots';
 import { parseApplausePostRequest, parseApplauseQuotaRequest } from './request';
 import {
   applauseErrorResponse,
@@ -38,9 +37,23 @@ import {
   applauseSuccessResponse,
   getApplauseQuotaResponseMetadata,
   getApplauseSuccessCachePolicy,
+  type ApplauseCdnCacheHeaders,
 } from './response';
 import type { DpopSecurityFailure } from '@daoyuan/auth/wiki/dpop-consumer';
-import type { ApplauseRuntimeServices } from './runtime';
+
+/** The Applause runtime services a deployment composes for its HTTP handlers. */
+export type ApplauseRuntimeServices = {
+  config: Readonly<{ environment: ApplauseEnvironment }>;
+  repository: ApplauseRepository;
+  rankingSnapshots: ApplauseRankingSnapshots;
+  identifySource(request: Request): { identifier: string; unknown: boolean };
+  authenticateAccount(request: Request): Promise<
+    | { identifier: string }
+    | { rateLimited: true; retryAfterSeconds: number }
+    | ({ unavailable: true } & (DpopSecurityFailure | { stage: 'config'; reason: 'invalid-config'; cause?: unknown }))
+    | null
+  >;
+};
 
 type ApplauseRouteName = 'write' | 'quota' | 'rankings' | 'weekly-rankings';
 type ApplauseMethodContract = 'write' | 'rankings';
@@ -71,6 +84,10 @@ type HandlerDependencies = {
   now: () => Date;
   random: () => number;
   logFailure: (record: ApplauseFailureLog, error?: unknown) => void;
+  /** Admits a browser write; the deployment decides which origins it trusts. */
+  isAttestedBrowserWrite: (request: Request) => boolean;
+  /** The deployment's CDN directives for a shared Cache-Control value. */
+  cdnCacheHeaders: ApplauseCdnCacheHeaders;
   monotonicNow: () => number;
   /** `false` suppresses a repeat; otherwise the count suppressed since the last record. */
   allowServiceFailureLog: (record: ApplauseFailureLog) => number | false;
@@ -79,18 +96,21 @@ type HandlerDependencies = {
 const RATE_LIMIT_LOG_SAMPLE_RATE = 0.01;
 
 const defaultDependencies = {
-  getRuntimeServices: () => {
-    throw new Error('Applause runtime composition is not configured');
-  },
   now: () => new Date(),
   random: Math.random,
-  logFailure: logWikiServerFailure,
   monotonicNow: () => performance.now(),
-} satisfies Omit<HandlerDependencies, 'allowServiceFailureLog'>;
+} satisfies Partial<HandlerDependencies>;
+
+/** What a deployment supplies to the handlers; clocks and sampling default to the runtime's. */
+export type ApplauseHandlerDependencies = Pick<
+  HandlerDependencies,
+  'getRuntimeServices' | 'logFailure' | 'isAttestedBrowserWrite' | 'cdnCacheHeaders'
+> & Partial<Omit<HandlerDependencies, 'getRuntimeServices' | 'logFailure' | 'isAttestedBrowserWrite' | 'cdnCacheHeaders'>>;
 
 type ApplauseRankingSnapshot = ApplauseRankingResponse | ApplauseWeeklySnapshot;
 
 function rankingSnapshotResponse(
+  cdnCacheHeaders: ApplauseCdnCacheHeaders,
   snapshot: ApplauseRankingSnapshot,
   body: EncodedApplauseRankingResponse | EncodedApplauseWeeklyResponse,
   responseAt: Date,
@@ -109,11 +129,13 @@ function rankingSnapshotResponse(
     head,
     getApplauseSuccessCachePolicy(snapshotAtMs, freshUntilMs, responseAtMs),
     getApplauseRankingCacheTag(environment),
+    cdnCacheHeaders,
     metadataHeaders,
   );
 }
 
 function weeklySnapshotResponse(
+  cdnCacheHeaders: ApplauseCdnCacheHeaders,
   snapshot: ApplauseWeeklySnapshot,
   responseAt: Date,
   head: boolean,
@@ -127,6 +149,7 @@ function weeklySnapshotResponse(
     characters: snapshot.characters,
   };
   return rankingSnapshotResponse(
+    cdnCacheHeaders,
     snapshot,
     encodeApplauseWeeklyResponse(body),
     responseAt,
@@ -228,7 +251,7 @@ function getServices(
   }
 }
 
-export function createApplauseHandlers(overrides: Partial<HandlerDependencies> = {}) {
+export function createApplauseHandlers(overrides: ApplauseHandlerDependencies) {
   const serviceFailureLogs = new BoundedExpiryCache(128);
   // Keys are fixed labels, so this stays as small as the label combinations.
   const suppressedServiceFailures = new Map<string, number>();
@@ -310,7 +333,7 @@ export function createApplauseHandlers(overrides: Partial<HandlerDependencies> =
       if (snapshot.periods.week !== periods.week) {
         throw new Error('Applause weekly snapshot period mismatch');
       }
-      return weeklySnapshotResponse(snapshot, deps.now(), head, services.config.environment);
+      return weeklySnapshotResponse(deps.cdnCacheHeaders, snapshot, deps.now(), head, services.config.environment);
     } catch (error) {
       return serviceUnavailable(deps, services, route, request.method, 'read-store', head, undefined, error);
     }
@@ -341,6 +364,7 @@ export function createApplauseHandlers(overrides: Partial<HandlerDependencies> =
         throw new Error('Applause ranking snapshot period mismatch');
       }
       return rankingSnapshotResponse(
+        deps.cdnCacheHeaders,
         snapshot,
         encodeApplauseRankingResponse(snapshot),
         deps.now(),
@@ -368,7 +392,7 @@ export function createApplauseHandlers(overrides: Partial<HandlerDependencies> =
         account.identifier,
         parsedRequest.characterId,
       ));
-      return applauseQuotaResponse(quota);
+      return applauseQuotaResponse(quota, deps.cdnCacheHeaders);
     } catch (error) {
       return serviceUnavailable(deps, services, route, request.method, 'read-store', head, undefined, error);
     }
@@ -378,9 +402,7 @@ export function createApplauseHandlers(overrides: Partial<HandlerDependencies> =
     const route = 'write' as const;
     // Browser attestation before body read / Redis: reject cross-origin and
     // header-less scripts without spending parse or Upstash budget.
-    if (!evaluateBrowserWriteAttestation(request, {
-      additionalAllowedOrigins: process.env.APPLAUSE_ALLOWED_ORIGINS?.split(','),
-    }).ok) {
+    if (!deps.isAttestedBrowserWrite(request)) {
       return applauseErrorResponse({ status: 403, code: 'FORBIDDEN' });
     }
     const resolved = getServices(deps, route, request.method, false);

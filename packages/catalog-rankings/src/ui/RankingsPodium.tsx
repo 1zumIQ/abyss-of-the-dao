@@ -7,7 +7,7 @@ import Link from 'next/link';
 
 import { getApplauseBadgeTier } from '@daoyuan/applause/domain/ranking';
 
-import type { RankingsBoardPresentationEntry } from '@/modules/catalog/applause/rankings-presentation';
+import type { RankingsBoardPresentationEntry } from '@daoyuan/catalog-rankings/presentation';
 import { ApplauseRankBadge } from '@daoyuan/applause/rank-badge';
 import { TextAvatar } from '@daoyuan/wiki-ui/character';
 import { useImageComponents } from '@daoyuan/ui/image/components';

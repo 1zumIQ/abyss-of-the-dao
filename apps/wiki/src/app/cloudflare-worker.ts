@@ -32,7 +32,7 @@ import {
 } from '#wiki/provider/static-asset-boundary';
 import {
   dispatchWeeklyCronRevalidation,
-} from '@/modules/catalog/applause/server';
+} from '@/platform/applause';
 
 // Image failures run in this entrypoint's own invocation, so it needs its own client.
 export const WikiImageBinding = Sentry.withSentry(
