@@ -13,7 +13,7 @@ import type {
 import type { RankingsBoardPresentation } from '@/features/rankings/rankings-presentation';
 import {
   toWikiPortraitSource,
-} from '@/shared/catalog/portrait';
+} from '@/shared/character/portrait';
 import type { CatalogReader } from '@/shared/catalog/reader';
 
 const countFormatter = new Intl.NumberFormat('zh-CN');

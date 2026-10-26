@@ -13,7 +13,7 @@ import { useRouteModalCoordinator } from '@/features/modal/navigation/RouteModal
 import { resolveInterceptedModalRoute } from '@/features/modal/navigation/source-resolvers';
 import { galleryPreferredPortraitVariant, galleryPortraitFor, type GalleryCharacter } from '@/features/gallery/gallery';
 import type { PortraitPreferences } from '@/features/preferences/preferences';
-import type { DecodedImageHandoff } from '@/shared/catalog/portrait';
+import type { DecodedImageHandoff } from '@/shared/character/portrait';
 import type { GalleryModalRouteScope } from "./gallery-modal-routes";
 
 const useBrowserLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;

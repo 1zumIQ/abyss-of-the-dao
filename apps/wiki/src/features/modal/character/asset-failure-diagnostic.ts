@@ -5,7 +5,7 @@ import type { VersionKey } from '@daoyuan/content/versioning';
 
 import { reportWikiClientFailure, wikiClientFailureIdFor } from '@daoyuan/wiki-observability/client';
 
-import type { WikiCatalogDataError } from './http';
+import type { WikiCatalogDataError } from '@/shared/catalog/http';
 
 export type WikiCatalogAssetResource = 'character' | 'links';
 

@@ -6,16 +6,12 @@ import {
 import {
   type VersionKey,
 } from '@daoyuan/content/versioning';
-import {
-  fortuneDescriptionsCodec,
-  type FortuneDescriptionsData,
-} from '@/shared/catalog/projection-contracts';
+import { fortuneDescriptionsCodec, type FortuneDescriptionsData, type FortuneSummaryData } from './contracts';
 import {
   createWikiCatalogProjectionResource,
   type WikiCatalogProjectionResource,
 } from '@/shared/catalog/projection-resource';
-import type { FortuneSummaryData } from '@/shared/catalog/fortune';
-import { requireWikiCatalogVersion } from './version';
+import { requireWikiCatalogVersion } from '@/shared/catalog/version';
 
 const fortuneDescriptionResources = new Map<
   VersionKey,

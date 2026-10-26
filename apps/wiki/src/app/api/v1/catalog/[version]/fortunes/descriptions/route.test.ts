@@ -1,17 +1,15 @@
 import { PUBLISHED_VERSION_KEYS } from '@daoyuan/content/versioning';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import {
-  fortuneDescriptionsCodec,
-  WIKI_CATALOG_PROJECTION_REVISION_HEADER,
-} from '@/shared/catalog/projection-contracts';
+import { fortuneDescriptionsCodec } from '@/features/fortune/contracts';
+import { WIKI_CATALOG_PROJECTION_REVISION_HEADER } from '@/shared/catalog/projection-contracts';
 import { createWikiCatalogProjectionResource } from '@/shared/catalog/projection-resource';
 
 const { getFortuneDescriptionsResource } = vi.hoisted(() => ({
   getFortuneDescriptionsResource: vi.fn(),
 }));
 
-vi.mock('@/shared/catalog/fortune-data', () => ({
+vi.mock('@/features/fortune/data', () => ({
   getFortuneDescriptionsResource,
 }));
 

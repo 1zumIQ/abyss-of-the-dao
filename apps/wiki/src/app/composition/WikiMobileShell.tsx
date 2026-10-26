@@ -26,7 +26,7 @@ import {
 } from '@daoyuan/ui/mobile-shell';
 
 import { useAuth } from '@daoyuan/auth/wiki/client';
-import { fortuneIndexPath } from '@/shared/catalog/fortune-routes';
+import { fortuneIndexPath } from '@/features/fortune/routes';
 import { useUserPreferences } from '@/features/preferences/UserPreferencesProvider';
 import { WikiMainNavigationLink } from '@/shared/shell/WikiMainNavigationLink';
 

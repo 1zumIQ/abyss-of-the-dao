@@ -2,10 +2,8 @@
 
 import { useCallback, useMemo } from 'react';
 import type { VersionKey } from '@daoyuan/content/versioning';
-import {
-  fortuneDescriptionsCodec,
-  fortuneDescriptionsPath,
-} from '@/shared/catalog/projection-contracts';
+import { fortuneDescriptionsCodec } from '@/features/fortune/contracts';
+import { fortuneDescriptionsPath } from '@/features/fortune/routes';
 import { isRetryableWikiCatalogDataError } from '@/shared/catalog/http';
 import { useWikiCatalogData } from '@/shared/catalog/use-wiki-catalog-data';
 

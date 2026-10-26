@@ -1,4 +1,4 @@
-import type { WikiPortraitSource } from '@/shared/catalog/portrait';
+import type { WikiPortraitSource } from '@/shared/character/portrait';
 import type { ApplauseBoardPeriodKind } from '@daoyuan/applause/application';
 
 /**

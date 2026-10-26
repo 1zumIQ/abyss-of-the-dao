@@ -8,7 +8,7 @@ import { WikiCatalogDataProvider } from '@/shared/catalog/provider';
 import { PORTRAIT_STORAGE_KEY } from '@/features/preferences/preferences';
 import { portraitStorageCodec } from '@/features/preferences/preference-storage-codecs';
 import { GalleryClient } from "./GalleryClient";
-import type { CatalogSearchState } from '@/shared/catalog/use-catalog-search';
+import type { CatalogSearchState } from '@/shared/search/use-catalog-search';
 import { ModalInteractionProvider, useModalInteraction } from '@/features/modal/navigation/ModalInteractionProvider';
 import { RouteModalCoordinatorProvider } from '@/features/modal/RouteModalCoordinatorProvider';
 import { UserPreferencesProvider } from '@/features/preferences/UserPreferencesProvider';

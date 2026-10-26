@@ -1,4 +1,4 @@
-import { getCatalogSearchResourceResponse } from '@/shared/catalog/search-http';
+import { getCatalogSearchResourceResponse } from '@/shared/search/search-http';
 import { wikiCatalogSearchAssets } from '@/platform/catalog';
 
 type CatalogSearchRouteContext = Readonly<{

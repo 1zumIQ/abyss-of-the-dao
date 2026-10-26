@@ -157,7 +157,7 @@ describe('useCatalogSearch', () => {
   it('replaces a sticky failed provider only after an explicit retry', async () => {
     const realProvider = await vi.importActual<typeof import('./search-provider')>('./search-provider');
     const { loadLoreIndex } = await import('@daoyuan/data/server');
-    const { getCatalogSearchResourceResponse } = await import('@/shared/catalog/search-http');
+    const { getCatalogSearchResourceResponse } = await import('@/shared/search/search-http');
     const index = await loadLoreIndex('v53');
     const realIdentity = { sourceVersion: 'v53', generatedAt: index.generatedAt, scope: 'lore' } as const;
     const keys = index.entries.map(({ id }) => `lore:${id}`);
