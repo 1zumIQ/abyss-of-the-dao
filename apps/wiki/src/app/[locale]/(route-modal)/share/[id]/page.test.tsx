@@ -10,7 +10,7 @@ import { ToastProvider } from '@daoyuan/ui/toast';
 import type { Locale } from '@daoyuan/i18n/core';
 import { LocaleProvider } from '@daoyuan/i18n/react';
 import { renderWithProviders } from '@/tooling/testing/render-with-providers';
-import { TestNotificationProvider } from '@/tooling/testing/notification-provider';
+import { TestNotificationProvider } from '@daoyuan/notifications/testing/notification-owner';
 import ShareIdPage, { dynamic, generateMetadata, revalidate } from './page';
 import type { ReadyShareLanding, ShareLandingResult } from '@/modules/catalog/sharing/server';
 

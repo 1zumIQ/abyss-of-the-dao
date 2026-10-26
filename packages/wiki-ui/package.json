@@ -7,6 +7,7 @@
     "./character": "./src/character/index.ts",
     "./character/character.css": "./src/character/character.css",
     "./character/detail-content.css": "./src/character/detail-content.css",
+    "./routing/public-route": "./src/routing/public-route.ts",
     "./search/CatalogSearchControls": "./src/search/CatalogSearchControls.tsx",
     "./search/SearchHighlight": "./src/search/SearchHighlight.tsx",
     "./search/catalog-search-controls.css": "./src/search/catalog-search-controls.css",

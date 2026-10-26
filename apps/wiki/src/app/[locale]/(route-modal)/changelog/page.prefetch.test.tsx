@@ -1,11 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, screen } from '@testing-library/react';
-import { renderWithNotificationOwner as render } from '@/tooling/testing/notification-provider';
+import { renderWithNotificationOwner as render } from '@daoyuan/notifications/testing/notification-owner';
 import type { ReactNode } from 'react';
 import ChangelogPage from './page';
 import { flushPendingUpdates } from '@daoyuan/config/testing/flush-pending-updates';
 
-vi.mock('@/modules/catalog/changelog/ui', () => ({ ChangelogTimeline: () => null }));
+vi.mock('@daoyuan/catalog-changelog/ui', () => ({ ChangelogTimeline: () => null }));
 
 vi.mock('next/navigation', async () => { const { createNextNavigationMock } = await import('@daoyuan/config/testing/next-navigation'); return createNextNavigationMock({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }),

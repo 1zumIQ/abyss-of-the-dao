@@ -53,7 +53,7 @@
 @import "@daoyuan/wiki-ui/search/catalog-search-controls.css";
 @import "../modules/catalog/lore/ui/lore-directory.css";
 @import "../modules/catalog/fortune/ui/fortune.css";
-@import "../modules/catalog/changelog/ui/changelog.css";
+@import "@daoyuan/catalog-changelog/ui/changelog.css";
 @import "@daoyuan/ui/dialog.css";
 @import "@daoyuan/notifications/notification-center.css";
 @import "@daoyuan/ui/account-settings-dialog.css";

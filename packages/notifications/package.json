@@ -10,7 +10,8 @@
     "./administration/server": "./src/administration/server/handlers.ts",
     "./administration/ui": "./src/administration/ui/index.ts",
     "./server": "./src/server/index.ts",
-    "./server/actors": "./src/server/actors/index.ts"
+    "./server/actors": "./src/server/actors/index.ts",
+    "./testing/notification-owner": "./testing/notification-owner.tsx"
   },
   "scripts": {
     "typecheck": "tsrs -p tsconfig.json --noEmit && tsrs -p tsconfig.cloudflare.json --noEmit && tsrs -p tsconfig.test.json --noEmit",

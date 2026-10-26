@@ -1,7 +1,7 @@
 'use client';
 
 import type { ComponentProps, MouseEvent } from 'react';
-import { publicWikiRoute } from '@/platform/navigation/public-route';
+import { publicWikiRoute } from '@daoyuan/wiki-ui/routing/public-route';
 import { useRouteModalCoordinator } from '@daoyuan/catalog-modal/client';
 import type { WikiPortraitSource } from '@daoyuan/catalog-data/domain/character';
 import { IntentLink } from '@daoyuan/ui/intent-prefetch-link';

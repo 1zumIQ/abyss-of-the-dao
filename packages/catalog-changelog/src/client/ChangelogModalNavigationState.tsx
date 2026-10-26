@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo } from 'react';
-import { publicWikiRoute } from '@/platform/navigation/public-route';
+import { publicWikiRoute } from '@daoyuan/wiki-ui/routing/public-route';
 import { useModalInteraction } from '@daoyuan/catalog-modal/client';
 import { resolveRootSlotModalRoute } from '@daoyuan/catalog-modal/routes';
 import type { ModalCharacterSequenceEntry } from '@daoyuan/catalog-modal/contracts';

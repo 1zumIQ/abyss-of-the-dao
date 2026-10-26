@@ -1,7 +1,7 @@
 import { act, screen } from '@testing-library/react';
 import { LocaleProvider } from '@daoyuan/i18n/react';
 import { setClientLocale } from '@daoyuan/i18n/browser';
-import { renderWithNotificationOwner as render } from '@/tooling/testing/notification-provider';
+import { renderWithNotificationOwner as render } from '@daoyuan/notifications/testing/notification-owner';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import LoreRoutesLayout from './layout';
 

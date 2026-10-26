@@ -7,6 +7,8 @@ export default {
     runtimeKind: (key) => key.startsWith('./ui/') || key === './administration/ui' ? 'client'
       : key === './administration/server' || key.startsWith('./server') ? 'server'
         : 'browser-safe',
+    // The notification owner render helper is test support, which only tests may import.
+    skip: (key) => key.startsWith('./testing/'),
     grouping: 'directory',
     // Management and the server backend have their own areas, so the
     // contracts directory does not absorb them.
@@ -16,6 +18,13 @@ export default {
       'packages/notifications/src/server',
     ],
   },
+  testSupportEntries: [
+    {
+      id: 'notifications.test.notification-owner',
+      entryFile: 'packages/notifications/testing/notification-owner.tsx',
+      importPath: '@daoyuan/notifications/testing/notification-owner',
+    },
+  ],
   allowedEdges: {
     'notifications.administration-server': ['notifications.contracts'],
     'notifications.administration-ui': [

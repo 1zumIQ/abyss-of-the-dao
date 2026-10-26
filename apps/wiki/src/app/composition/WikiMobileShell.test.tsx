@@ -2,7 +2,7 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { setClientLocale } from '@daoyuan/i18n/browser';
 import { LocaleProvider } from '@daoyuan/i18n/react';
 import { renderToString } from 'react-dom/server';
-import { TestNotificationProvider, renderWithNotificationOwner as render } from '@/tooling/testing/notification-provider';
+import { TestNotificationProvider, renderWithNotificationOwner as render } from '@daoyuan/notifications/testing/notification-owner';
 import { useState, type ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 

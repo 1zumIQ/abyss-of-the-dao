@@ -1,8 +1,8 @@
 import type { ReactNode } from 'react';
 import { createImageAdapter, ImageAdapterProvider } from '@daoyuan/ui/image/client';
 
-// Like the Wiki's providers, only immutable managed catalog images are resized;
-// any other source keeps its URL.
+// Like the Wiki's image providers, only immutable managed catalog images are
+// resized; any other source keeps its URL.
 const MANAGED_IMAGE_PATTERN = /\.image\.[a-f0-9]{10}\.webp$/u;
 
 /**

@@ -31,7 +31,7 @@ import {
   resolveInterceptedModalRoute,
   resolveRootSlotModalRoute,
 } from '@daoyuan/catalog-modal/routes';
-import { TestImageAdapterProvider } from '../../../testing/image-adapter';
+import { TestImageAdapterProvider } from '@daoyuan/catalog-data/testing/image-adapter';
 
 const backMock = vi.hoisted(() => vi.fn());
 const replaceMock = vi.hoisted(() => vi.fn());

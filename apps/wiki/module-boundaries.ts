@@ -2,7 +2,6 @@ import type { WorkspaceBoundaries } from '../../tooling/verification/module-boun
 
 export default {
   entries: [
-    { id: 'platform.navigation', entryFile: 'apps/wiki/src/platform/navigation/public-route.ts', runtimeKind: 'browser-safe' },
     { id: 'platform.http.server', entryFile: 'apps/wiki/src/platform/http/server/index.ts', runtimeKind: 'server' },
     { id: 'platform.redis.server', entryFile: 'apps/wiki/src/platform/redis/server/index.ts', runtimeKind: 'server' },
     { id: 'auth.config', entryFile: 'apps/wiki/src/modules/auth/config/index.ts', runtimeKind: 'browser-safe' },
@@ -68,10 +67,6 @@ export default {
       ],
     },
     { id: 'catalog.gallery.modal-opening', entryFile: 'apps/wiki/src/modules/catalog/gallery/modal-opening/index.ts', runtimeKind: 'client' },
-    { id: 'catalog.changelog.server', entryFile: 'apps/wiki/src/modules/catalog/changelog/server/index.ts', runtimeKind: 'server' },
-    { id: 'catalog.changelog.client', entryFile: 'apps/wiki/src/modules/catalog/changelog/client/index.ts', runtimeKind: 'client' },
-    { id: 'catalog.changelog.ui', entryFile: 'apps/wiki/src/modules/catalog/changelog/ui/index.ts', runtimeKind: 'client' },
-    { id: 'catalog.changelog.modal-opening', entryFile: 'apps/wiki/src/modules/catalog/changelog/modal-opening/index.ts', runtimeKind: 'client' },
     {
       id: 'catalog.publishing.server',
       entryFile: 'apps/wiki/src/modules/catalog/publishing/server/site-url.ts',
@@ -164,7 +159,6 @@ export default {
   privateAreas: [
     { id: 'shared.testing', sourceRoot: 'apps/wiki/src/shared/testing', runtimeKind: 'build' },
     { id: 'shared.styles', sourceRoot: 'apps/wiki/src/shared/styles', runtimeKind: 'browser-safe' },
-    { id: 'catalog.changelog.internal', sourceRoot: 'apps/wiki/src/modules/catalog/changelog/internal', runtimeKind: 'browser-safe' },
     { id: 'catalog.sharing.assets', sourceRoot: 'apps/wiki/src/modules/catalog/sharing/server/assets', runtimeKind: 'browser-safe' },
   ],
   allowedEdges: {
@@ -339,30 +333,6 @@ export default {
       'catalog.gallery.contracts',
       'catalog-preferences.domain',
     ],
-    'catalog.changelog.internal': ['content.versioning', 'data.artifacts'],
-    'catalog.changelog.server': ['content.versioning', 'data.server', 'catalog.changelog.internal'],
-    'catalog.changelog.client': [
-      'content.versioning',
-      'catalog-modal.contracts',
-      'catalog-modal.client',
-      'catalog.changelog.internal',
-      'catalog-modal.routes',
-    ],
-    'catalog.changelog.ui': [
-      'content.versioning',
-      'content.character.routes',
-      'wiki-ui.character',
-      'catalog.changelog.internal',
-      'catalog.changelog.client',
-      'catalog.changelog.modal-opening',
-      'wiki-ui.shell',
-      'catalog-modal.routes',
-    ],
-    'catalog.changelog.modal-opening': [
-      'catalog-data.domain',
-      'catalog-modal.client',
-      'catalog-modal.routes',
-    ],
     'platform.http.server': ['http.browser-write', 'http.origins', 'platform.providers.server'],
     'auth.session.server': ['auth.config', 'shared-auth.contracts', 'shared-auth.session-server'],
     'auth.discord-oauth.server': [
@@ -435,7 +405,7 @@ export default {
     'platform.catalog': ['catalog-data.server', 'platform.providers.server'],
   },
   entryFamilies: {
-    'wiki-public-navigation': ['catalog.changelog.client', 'catalog.changelog.modal-opening', 'catalog.gallery.client'],
+    'wiki-public-navigation': ['catalog.gallery.client'],
     'ui-entry-family': [
       'platform.http.server',
       'platform.redis.server',
@@ -451,7 +421,6 @@ export default {
       'catalog.sharing.server',
       'catalog.gallery.server',
       'catalog.gallery.contracts',
-      'catalog.changelog.server',
       'catalog.publishing.server',
       'catalog.publishing.metadata',
       'catalog.publishing.config',
@@ -477,7 +446,6 @@ export default {
       'catalog.sharing.server',
       'catalog.gallery.server',
       'catalog.gallery.contracts',
-      'catalog.changelog.server',
       'catalog.publishing.server',
       'catalog.publishing.metadata',
       'catalog.publishing.config',
@@ -495,9 +463,6 @@ export default {
       'catalog.gallery.client',
       'catalog.gallery.ui',
       'catalog.gallery.modal-opening',
-      'catalog.changelog.client',
-      'catalog.changelog.ui',
-      'catalog.changelog.modal-opening',
       'platform.image.client',
       'platform.providers.client',
       'catalog.agent-knowledge.client',
@@ -505,12 +470,11 @@ export default {
       'catalog.fortune.client',
       'shared.testing',
       'shared.styles',
-      'catalog.changelog.internal',
       'catalog.sharing.assets',
     ],
   },
   entryFamilyTargets: {
-    'wiki-public-navigation': ['platform.navigation'],
+    'wiki-public-navigation': ['wiki-ui.routing'],
   },
   srcTopLevelRoots: ['apps/wiki/src/app', 'apps/wiki/src/modules', 'apps/wiki/src/platform', 'apps/wiki/src/shared'],
   strictSourceRoots: ['apps/wiki/src/modules', 'apps/wiki/src/platform', 'apps/wiki/src/shared'],

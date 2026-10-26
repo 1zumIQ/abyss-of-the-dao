@@ -99,6 +99,7 @@
   "dependencies": {
     "@daoyuan/applause": "workspace:*",
     "@daoyuan/auth": "workspace:*",
+    "@daoyuan/catalog-changelog": "workspace:*",
     "@daoyuan/catalog-data": "workspace:*",
     "@daoyuan/catalog-modal": "workspace:*",
     "@daoyuan/catalog-preferences": "workspace:*",

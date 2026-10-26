@@ -21,7 +21,7 @@ import { GalleryResultsState } from '@/modules/catalog/gallery/ui/StateViews';
 import { ModalCharacterRouteView } from '@daoyuan/catalog-modal/views/character/ModalCharacterRouteView';
 import { ModalInteractionProvider } from '@daoyuan/catalog-modal/client/ModalInteractionProvider';
 import { WikiCatalogDataError } from '@daoyuan/catalog-data/client';
-import { publicWikiRoute } from '@/platform/navigation/public-route';
+import { publicWikiRoute } from '@daoyuan/wiki-ui/routing/public-route';
 import { cases, type WikiErrorCaseId } from './cases';
 
 const parameters = new URLSearchParams(window.location.search);

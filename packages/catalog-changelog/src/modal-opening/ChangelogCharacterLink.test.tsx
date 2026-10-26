@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import type { ComponentProps, ReactNode } from 'react';
 import { useImageComponents } from '@daoyuan/ui/image/components';
-import { WikiImageAdapterProvider } from '@/platform/image/client';
+import { TestImageAdapterProvider } from '@daoyuan/catalog-data/testing/image-adapter';
 import {
   ModalInteractionProvider,
   useModalInteraction,
@@ -82,7 +82,7 @@ function ThumbnailImage(props: ThumbnailImageProps) {
 
 function renderChangelogLink(children: ReactNode = '林若悠') {
   render(
-    <WikiImageAdapterProvider>
+    <TestImageAdapterProvider>
       <ModalInteractionProvider
         initialState={{
           variant: 'changelog',
@@ -101,7 +101,7 @@ function renderChangelogLink(children: ReactNode = '林若悠') {
           </ChangelogCharacterLink>
         </RouteModalCoordinatorProvider>
       </ModalInteractionProvider>
-    </WikiImageAdapterProvider>,
+    </TestImageAdapterProvider>,
   );
 }
 
