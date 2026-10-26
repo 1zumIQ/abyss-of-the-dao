@@ -1,6 +1,9 @@
 import semver from 'semver';
 import { z } from 'zod';
 import { openingPresetContentMapSchema } from '@daoyuan/domain/opening/contracts';
+import {
+  RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
+} from '@daoyuan/domain/registry/snapshot-limits';
 
 import { imageSchemaV2 } from '@daoyuan/content/images';
 import { workshopPackageTagsSchema } from './package-tags';
@@ -53,7 +56,7 @@ export const WORKSHOP_DYMOD_LIMITS = Object.freeze({
   totalUncompressedBytes: 10 * 1024 * 1024,
   pathBytes: 240,
   trustedPublicKeys: 32,
-  releaseDocumentBytes: 12 * 1024 * 1024,
+  releaseDocumentBytes: RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
   imageCount: 100,
   imageMaxEdge: 4_096,
   imageBytes: 8 * 1024 * 1024,

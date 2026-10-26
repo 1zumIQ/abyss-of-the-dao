@@ -15,6 +15,7 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 export const GET = createProductionReadinessHandler({
+  environment: () => process.env,
   component: 'workshop-authoring',
   zone: 'workshop',
   cdnHeaders: createWorkshopProviderCacheHeaders('no-store'),

@@ -43,14 +43,6 @@ export default {
     ],
     'content.terms.popover': ['modal.embed.protocol', 'modal.escape', 'content.terms.domain'],
     'content.search': ['content.versioning', 'search.contracts', 'search.resource'],
-    'content.agent-knowledge': [
-      'content.character.domain',
-      'content.character.routes',
-      'content.lore.domain',
-      'content.lore.routes',
-      'content.versioning',
-      'schema.versioned-envelope',
-    ],
   },
   entryFamilies: {
     'i18n-core-entry-family': [

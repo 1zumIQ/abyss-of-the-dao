@@ -16,7 +16,6 @@ import {
   type PublishedVersionKey,
 } from '@daoyuan/content/versioning/policy';
 
-export const AGENT_KNOWLEDGE_SEARCH_API_PATH = '/api/v1/catalog/agent/search' as const;
 export const AGENT_KNOWLEDGE_SEARCH_PAGE_API_PATH = '/api/v2/catalog/agent/search' as const;
 
 const publishedVersionKeys = new Set<string>(PUBLISHED_VERSION_KEYS);

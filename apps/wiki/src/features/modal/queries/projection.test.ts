@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { PUBLISHED_VERSION_KEYS } from '@daoyuan/content/versioning';
 import { getModalCharacterAssetRouteData } from './asset-route';
-import { getAllModalCharacterRouteParams, getModalCharacterRouteData } from './character-projection';
+import { getModalCharacterRouteData } from './character-projection';
 import { getModalLoreRouteData } from './lore-projection';
 import { createCatalogReader } from '@/shared/catalog/reader';
 
@@ -22,14 +21,6 @@ describe('modal server projection', () => {
     });
     await expect(getModalCharacterRouteData(catalog, 'v51', '不存在的人物')).resolves.toBeNull();
     await expect(getModalCharacterRouteData(catalog, 'latest', '不存在的人物')).rejects.toThrow('Invalid version');
-  });
-
-  it('generates modal params for every published version and known character', async () => {
-    const params = await getAllModalCharacterRouteParams(catalog);
-
-    expect(params).toContainEqual({ version: 'v49', name: '璃宫花火' });
-    expect(params).toContainEqual({ version: 'v52', name: '璃宫花火' });
-    expect(new Set(params.map((item) => item.version))).toEqual(new Set(PUBLISHED_VERSION_KEYS));
   });
 
   it('projects found route modals as lightweight immutable asset descriptors', async () => {

@@ -11,7 +11,7 @@ import {
   createDymodZipEpochLocalDate,
 } from '@daoyuan/domain/dymod/build-profile';
 
-import { DymodArchiveError } from './errors';
+import { DymodArchiveError } from '@daoyuan/domain/dymod/archive-profile';
 
 export type DymodArchiveContainerFile = Readonly<{
   path: string;

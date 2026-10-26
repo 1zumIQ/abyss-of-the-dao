@@ -18,7 +18,7 @@ import { WikiScrollbarCompatibility } from '../composition/WikiScrollbarCompatib
 import { DEFAULT_VERSION_KEY } from '@daoyuan/content/versioning/policy';
 import { WikiPlatformAnalytics } from '#wiki/provider/analytics';
 import { isAgentFriendlyEnabled } from '#publishing/agent-friendly';
-import { WikiAgentKnowledgeWebMcp } from '@daoyuan/publishing/agent-knowledge/client';
+import { WikiAgentKnowledgeWebMcp } from '@daoyuan/publishing/agent-knowledge/ui';
 import { WIKI_SITE_NAME } from '@/platform/publishing/metadata';
 import { messages } from '../composition/route-messages';
 import '../globals.css';

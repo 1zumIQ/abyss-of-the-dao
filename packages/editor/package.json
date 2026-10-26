@@ -86,6 +86,7 @@
     "@daoyuan/i18n": "workspace:*",
     "@daoyuan/monitoring": "workspace:*",
     "@daoyuan/publication": "workspace:*",
+    "@daoyuan/publishing": "workspace:*",
     "@daoyuan/registry": "workspace:*",
     "@daoyuan/review": "workspace:*",
     "@daoyuan/rule-engine": "workspace:*",

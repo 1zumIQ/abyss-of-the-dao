@@ -6,7 +6,7 @@ import {
   WIKI_AGENT_KNOWLEDGE_READ_TITLE,
   WIKI_AGENT_KNOWLEDGE_SEARCH_DESCRIPTION,
   WIKI_AGENT_KNOWLEDGE_SEARCH_TITLE,
-} from '@daoyuan/content/agent-knowledge';
+} from '@daoyuan/publishing/agent-knowledge/contracts';
 import { createWebMcpTool, type WebMcpTool } from '@daoyuan/webmcp/registration';
 import { z } from 'zod';
 

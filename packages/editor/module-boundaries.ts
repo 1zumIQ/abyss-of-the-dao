@@ -35,7 +35,8 @@ export default {
       'schema.versioned-envelope',
     ],
     'editor.authoring.ui': [
-      'content.agent-knowledge',
+      'publishing.agent-knowledge-client',
+      'publishing.agent-knowledge-contracts',
       'domain.assets',
       'domain.dymod',
       'domain.entry-index',

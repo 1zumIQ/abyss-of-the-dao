@@ -4,7 +4,6 @@
   "private": true,
   "type": "module",
   "exports": {
-    "./agent-knowledge": "./src/agent-knowledge/index.ts",
     "./character/domain": "./src/character/domain/index.ts",
     "./character/domain/contracts": "./src/character/domain/contracts.ts",
     "./character/registry": "./src/character/registry/registry.ts",

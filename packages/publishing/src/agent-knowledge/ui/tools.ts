@@ -1,14 +1,16 @@
 import {
   agentKnowledgeReadInputSchema,
   agentKnowledgeSearchPageInputSchema,
-  readWikiAgentKnowledge,
-  searchWikiAgentKnowledge,
   WIKI_AGENT_KNOWLEDGE_READ_DESCRIPTION,
   WIKI_AGENT_KNOWLEDGE_READ_TITLE,
   WIKI_AGENT_KNOWLEDGE_SEARCH_DESCRIPTION,
   WIKI_AGENT_KNOWLEDGE_SEARCH_TITLE,
+} from '@daoyuan/publishing/agent-knowledge/contracts';
+import {
+  readWikiAgentKnowledge,
+  searchWikiAgentKnowledge,
   type WikiAgentKnowledgeFetch,
-} from '@daoyuan/content/agent-knowledge';
+} from '@daoyuan/publishing/agent-knowledge/client';
 import {
   createWebMcpTool,
   type WebMcpTool,

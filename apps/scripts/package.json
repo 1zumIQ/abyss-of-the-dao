@@ -37,7 +37,6 @@
     "@daoyuan/schema": "workspace:*",
     "@daoyuan/tavern-runtime": "workspace:*",
     "@daoyuan/terms-widget": "workspace:*",
-    "@daoyuan/ui": "workspace:*",
     "next": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:",

@@ -7,11 +7,6 @@ export type { WorkshopPreviewRepairOutcome, WorkshopPreviewPackageIntent, Worksh
 
 import { isWorkshopTavernApplyPhaseDismissible } from '@daoyuan/domain/tavern';
 import {
-  WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
-  type ConsumerPolicyId,
-} from '@daoyuan/auth/contracts';
-import type { BrowserAuthFacade } from '@daoyuan/auth/browser';
-import {
   useCallback,
   useContext,
   useEffect,
@@ -124,24 +119,6 @@ type WorkshopPreviewPageLifecycleTarget = Readonly<{
     listener: (event: PageTransitionEvent) => void,
   ): void;
 }>;
-
-export function createWorkshopPreviewArtifactAuthorizationPort(input: Readonly<{
-  facade: Pick<BrowserAuthFacade, 'fetchConsumer'>;
-  requestConsumerAuthorization(
-    consumerPolicyId: ConsumerPolicyId,
-  ): Promise<boolean>;
-}>): WorkshopPreviewArtifactAuthorizationPort {
-  return Object.freeze({
-    fetchCapability: (resource, init) => input.facade.fetchConsumer(
-      WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
-      resource,
-      init,
-    ),
-    require: () => input.requestConsumerAuthorization(
-      WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
-    ),
-  });
-}
 
 const INITIAL_PREVIEW_STATE: WorkshopPreviewWorkerViewState = {
   analysis: {

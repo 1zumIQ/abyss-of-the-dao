@@ -3,9 +3,11 @@
 import {
   agentKnowledgeSearchInputSchema,
   agentKnowledgeSearchPageInputSchema,
+} from '@daoyuan/publishing/agent-knowledge/contracts';
+import {
   decodeAgentKnowledgeSearchCursor,
   encodeAgentKnowledgeSearchCursor,
-} from '@daoyuan/content/agent-knowledge';
+} from '@daoyuan/publishing/agent-knowledge/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { loadCharacterDataset, loadLoreCatalogIndex } from '@daoyuan/data/server/catalog';
@@ -113,7 +115,6 @@ describe('Wiki Agent Catalog knowledge search', () => {
     const dataset = await catalog.getVersionDataset(input.version);
     const provider = getServerCatalogSearchProvider(searchAssets, {
       sourceVersion: input.version,
-      generatedAt: dataset.generatedAt,
       scope: 'characters',
     }, dataset.characters.map(({ id }) => `character:${id}`));
     const expected = await provider.search(input.query, new AbortController().signal);

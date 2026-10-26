@@ -635,4 +635,5 @@ dependencies = [
  "serde_json",
  "sha2",
  "wasm-bindgen-cli-support",
+ "workshop-resolver",
 ]

@@ -23,7 +23,6 @@ import { WikiCatalogDataProvider } from '@/shared/catalog/provider';
 import type { CatalogSearchState } from '@/shared/search/use-catalog-search';
 import { LoreCatalogShell } from "./LoreCatalogShell";
 
-const GENERATED_AT = '2026-07-27T00:00:00.000Z';
 const pathname = vi.hoisted(() => vi.fn(() => '/v51/lore'));
 const routerReplace = vi.hoisted(() => vi.fn());
 
@@ -39,7 +38,7 @@ vi.mock('next/navigation', async () => { const { createNextNavigationMock } = aw
 }); });
 
 vi.mock("@/features/lore/useLoreSearchIndex", () => ({
-  useLoreSearchIndex: (_version: string, _generatedAt: string, _ids: number[], _query: string, enabled: boolean) => ({
+  useLoreSearchIndex: (_version: string, _ids: number[], _query: string, enabled: boolean) => ({
     state: enabled ? searchMocks.state : { status: 'idle' },
     retry: searchMocks.retry,
     preload: searchMocks.preload,
@@ -92,7 +91,7 @@ function shell() {
   return (
     <WikiCatalogDataProvider>
       <MobileShell tabs={[]} title="设定集" linkComponent={TestLink}>
-        <LoreCatalogShell version="v51" generatedAt={GENERATED_AT} groups={groups}>
+        <LoreCatalogShell version="v51" groups={groups}>
           <div>原始设定内容</div>
         </LoreCatalogShell>
       </MobileShell>

@@ -8,13 +8,12 @@ import {
   useEffect,
   useRef,
   type CSSProperties,
-  type MouseEvent as ReactMouseEvent,
-  type PointerEvent as ReactPointerEvent,
   type ReactNode,
   type Ref,
   type RefObject,
 } from 'react';
 
+import { useBackdropDismiss } from './backdrop-dismiss';
 import { shouldDeferModalEscapeToOverlay } from '@daoyuan/modal/escape';
 import {
   ModalFrameOverlayContext,
@@ -203,36 +202,6 @@ function CloseIcon() {
       <path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" strokeLinecap="round" strokeWidth="2" />
     </svg>
   );
-}
-
-function useBackdropDismiss(onDismiss: () => void) {
-  const pressStartedOnBackdropRef = useRef(false);
-  const pressEndedOnBackdropRef = useRef(false);
-
-  return {
-    onPointerDown(event: ReactPointerEvent<HTMLDivElement>) {
-      pressStartedOnBackdropRef.current = event.target === event.currentTarget;
-      pressEndedOnBackdropRef.current = false;
-    },
-    onPointerUp(event: ReactPointerEvent<HTMLDivElement>) {
-      pressEndedOnBackdropRef.current = event.target === event.currentTarget;
-    },
-    onPointerCancel() {
-      pressStartedOnBackdropRef.current = false;
-      pressEndedOnBackdropRef.current = false;
-    },
-    onClick(event: ReactMouseEvent<HTMLDivElement>) {
-      const isBackdropTarget = event.target === event.currentTarget;
-      const shouldDismiss = pressStartedOnBackdropRef.current
-        && pressEndedOnBackdropRef.current
-        && isBackdropTarget;
-      pressStartedOnBackdropRef.current = false;
-      pressEndedOnBackdropRef.current = false;
-      event.stopPropagation();
-      if (isBackdropTarget) event.preventDefault();
-      if (shouldDismiss) onDismiss();
-    },
-  };
 }
 
 function focusWithoutPageScroll(element: HTMLElement | null): void {

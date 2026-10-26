@@ -1,7 +1,7 @@
 'use client';
 
 import type { ReactNode } from 'react';
-import { useBackdropDismiss } from "./useBackdropDismiss";
+import { useBackdropDismiss } from '@daoyuan/modal/frame/backdrop-dismiss';
 
 type ModalBackdropProps = {
   children: ReactNode;

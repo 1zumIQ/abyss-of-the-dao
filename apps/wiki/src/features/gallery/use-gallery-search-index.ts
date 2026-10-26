@@ -11,14 +11,12 @@ export type GallerySearchIndexState = CatalogSearchState;
 
 export function useGallerySearchIndex({
   version,
-  generatedAt,
   expectedCharacterIds,
   query,
   enabled,
   includeContent = true,
 }: {
   version: VersionKey;
-  generatedAt: string;
   expectedCharacterIds: readonly number[];
   query: string;
   enabled: boolean;
@@ -33,7 +31,7 @@ export function useGallerySearchIndex({
     [expectedCharacterIds],
   );
   return useCatalogSearch({
-    identity: { sourceVersion: version, generatedAt, scope: 'characters' },
+    identity: { sourceVersion: version, scope: 'characters' },
     expectedKeys,
     query,
     enabled,

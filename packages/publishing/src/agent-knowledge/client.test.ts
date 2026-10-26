@@ -5,7 +5,7 @@ import {
   agentKnowledgeSearchResponseCodec,
   agentKnowledgeSearchPageResponseCodec,
 } from './contracts';
-import { encodeAgentKnowledgeSearchCursor } from './search-cursor';
+import { encodeAgentKnowledgeSearchCursor } from '@daoyuan/publishing/agent-knowledge/contracts';
 import {
   WikiAgentKnowledgeClientError,
   readWikiAgentKnowledge,
