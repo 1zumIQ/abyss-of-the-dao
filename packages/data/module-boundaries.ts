@@ -47,6 +47,7 @@ export default {
       'content.search',
       'data.search',
       'search.resource',
+      'search.contracts',
       'data.term-summaries.contract',
     ],
     'data.server-catalog': ['data.server', 'content.character.domain', 'content.lore.domain', 'content.versioning'],

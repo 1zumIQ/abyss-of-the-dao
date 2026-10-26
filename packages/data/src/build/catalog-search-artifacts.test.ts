@@ -136,7 +136,7 @@ describe('Catalog search artifact builder', () => {
       decodeDocument: (value) => catalogSearchDocumentSchema.parse(value),
       validateDocuments: (value) => validateCatalogSearchDocumentClosure(
         'characters',
-        value.map((document) => catalogSearchDocumentSchema.parse(document)),
+        value,
         new Set(['character:7']),
       ),
     });

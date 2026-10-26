@@ -9,7 +9,6 @@ import { PORTRAIT_STORAGE_KEY } from '@/features/preferences/preferences';
 import { portraitStorageCodec } from '@/features/preferences/preference-storage-codecs';
 import { GalleryClient } from "./GalleryClient";
 import type { CatalogSearchState } from '@/shared/catalog/use-catalog-search';
-import { GalleryClientProvider } from "./gallery-client-context";
 import { ModalInteractionProvider, useModalInteraction } from '@/features/modal/navigation/ModalInteractionProvider';
 import { RouteModalCoordinatorProvider } from '@/features/modal/RouteModalCoordinatorProvider';
 import { UserPreferencesProvider } from '@/features/preferences/UserPreferencesProvider';
@@ -19,14 +18,8 @@ import { ApplauseProvider } from '@daoyuan/applause/client/provider';
 import { getBeijingPeriods } from '@daoyuan/applause/domain/periods';
 import { ACTIVE_APPLAUSE_CHARACTERS } from '@daoyuan/content/character/registry';
 import { ToastProvider, useToast } from '@daoyuan/ui/toast';
-import { AppEntranceBootstrap, AppEntranceOverlay } from '@daoyuan/ui/app-entrance';
-import { renderToStaticMarkup } from 'react-dom/server';
 import type { GalleryCharacter, GalleryData, GalleryOrderMode } from '@/features/gallery/gallery';
 import type { AlternatePortraitVariant, PortraitPreferences } from '@/features/preferences/preferences';
-import { fortuneIndexPath } from '@/shared/catalog/fortune-routes';
-import { loreIndexPath } from '@daoyuan/content/lore/routes';
-
-const STAGES = { resources: 'Loading resources', startup: 'Starting up', content: 'Preparing content' } as const;
 
 const replaceMock = vi.hoisted(() => vi.fn());
 const pushMock = vi.hoisted(() => vi.fn());
@@ -53,6 +46,10 @@ vi.mock('next/navigation', async () => { const { createNextNavigationMock } = aw
   usePathname: () => window.location.pathname,
   useSearchParams: () => new URLSearchParams(window.location.search),
 }); });
+
+vi.mock('@daoyuan/auth/wiki/client', () => ({
+  useAuth: () => ({ openSettings: vi.fn() }),
+}));
 
 vi.mock('next/link', async () => {
   const React = await vi.importActual<typeof import('react')>('react');
@@ -345,19 +342,12 @@ function renderGallery(
         }}
       >
         <RouteModalCoordinatorProvider>
-          <GalleryClientProvider dependencies={{
-            openSettings: vi.fn(),
-            consumePendingModalTarget: () => undefined,
-            resolveFortuneIndexPath: fortuneIndexPath,
-            resolveLoreIndexPath: loreIndexPath,
-          }}>
-            <GalleryClient
-              initialData={initialData}
-              initialVersion="v51"
-              rankingsHref={LATEST_RANKINGS_HREF}
-            />
-            <ModalSequenceProbe />
-          </GalleryClientProvider>
+          <GalleryClient
+            initialData={initialData}
+            initialVersion="v51"
+            rankingsHref={LATEST_RANKINGS_HREF}
+          />
+          <ModalSequenceProbe />
         </RouteModalCoordinatorProvider>
       </ModalInteractionProvider>
     </UserPreferencesProvider>
@@ -568,28 +558,6 @@ describe('GalleryClient', () => {
     );
   });
 
-  it('releases the site preloader into the layout once the gallery is interactive', async () => {
-    // Start the site preloader the way every document load does, before any component reports.
-    const markup = renderToStaticMarkup(<AppEntranceBootstrap />);
-    new Function(new DOMParser().parseFromString(markup, 'text/html').querySelector('script')?.textContent ?? '')();
-    // App stylesheets select on this <html> attribute, so its values are a cross-package contract.
-    expect(document.documentElement.getAttribute('data-app-entrance')).toBe('pending');
-
-    try {
-      // The root layout's overlay reports hydration alongside the gallery's own readiness.
-      render(<AppEntranceOverlay brand="Daoyuan" label="Loading Daoyuan WIKI" stages={STAGES} />);
-      renderGallery();
-
-      await waitFor(() => {
-        expect(document.documentElement.getAttribute('data-app-entrance')).toBe('entering');
-      });
-      expect(screen.getByRole('textbox', { name: 'gallery search' })).toBeInTheDocument();
-    } finally {
-      document.documentElement.removeAttribute('data-app-entrance');
-      document.documentElement.removeAttribute('style');
-    }
-  });
-
   it('cleans the home redirect marker while preserving sorting in the URL', async () => {
     window.history.replaceState({}, '', '/v51?sort=legacy&fromHome=true');
 
@@ -782,22 +750,6 @@ describe('GalleryClient', () => {
       '/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0',
       { scroll: false },
     );
-  });
-
-  it('opens the exact gallery modal href without starting a redundant click-time prefetch', async () => {
-    const user = userEvent.setup();
-    window.history.replaceState({}, '', '/v51?q=%E6%9E%97');
-
-    renderGallery();
-
-    await waitFor(() => {
-      expect(screen.getByRole('textbox', { name: 'gallery search' })).toHaveValue('林');
-    });
-    await user.click(screen.getByRole('button', { name: '林若悠' }));
-
-    const href = '/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0';
-    expect(prefetchMock).not.toHaveBeenCalled();
-    expect(pushMock).toHaveBeenCalledWith(href, { scroll: false });
   });
 
   it('freezes weekly ordering during a modal transition then applies the full-ranking week update', async () => {

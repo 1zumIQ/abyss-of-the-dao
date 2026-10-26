@@ -19,7 +19,7 @@ import type {
   ModalMediaImage,
 } from '@daoyuan/modal/media';
 
-import { afterNextPaint } from './after-next-paint';
+import { afterNextPaint } from '@daoyuan/modal/frame/after-next-paint';
 import {
   ModalPortraitPreview,
   type ModalPortraitPreviewRenderRequest,

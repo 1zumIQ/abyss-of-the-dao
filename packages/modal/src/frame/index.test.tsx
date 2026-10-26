@@ -23,6 +23,15 @@ describe('ModalFrame', () => {
     fireEvent.keyDown(document, { key: 'Tab' });
     expect(screen.getByRole('button', { name: 'Close details' })).toHaveFocus();
 
+    const preventedEscape = new KeyboardEvent('keydown', {
+      key: 'Escape',
+      bubbles: true,
+      cancelable: true,
+    });
+    preventedEscape.preventDefault();
+    document.dispatchEvent(preventedEscape);
+    expect(onRequestClose).not.toHaveBeenCalled();
+
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(onRequestClose).toHaveBeenCalledTimes(1);
 
@@ -45,6 +54,11 @@ describe('ModalFrame', () => {
     fireEvent.pointerDown(backdrop);
     fireEvent.pointerUp(dialog);
     fireEvent.click(dialog);
+    expect(onRequestClose).not.toHaveBeenCalled();
+
+    fireEvent.pointerDown(dialog);
+    fireEvent.pointerUp(backdrop);
+    fireEvent.click(backdrop);
     expect(onRequestClose).not.toHaveBeenCalled();
 
     fireEvent.pointerDown(backdrop);

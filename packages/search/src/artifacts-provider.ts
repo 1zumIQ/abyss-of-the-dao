@@ -51,6 +51,7 @@ type SearchArtifactResourceTarget<Version extends string, Scope extends string> 
 
 export type SearchArtifactResourceReader<Version extends string = string, Scope extends string = string> = (
   target: SearchArtifactResourceTarget<Version, Scope>,
+  manifest?: CatalogSearchManifest,
 ) => Promise<unknown>;
 
 const utf8Encoder = new TextEncoder();
@@ -58,9 +59,10 @@ const utf8Encoder = new TextEncoder();
 async function readSearchResource<Version extends string, Scope extends string>(
   reader: SearchArtifactResourceReader<Version, Scope>,
   target: SearchArtifactResourceTarget<Version, Scope>,
+  manifest?: CatalogSearchManifest,
 ): Promise<unknown> {
   try {
-    return await reader(target);
+    return await reader(target, manifest);
   } catch (error) {
     if (error instanceof SearchResourceUnavailableError) throw error;
     throw new SearchResourceUnavailableError(
@@ -211,7 +213,7 @@ export function getArtifactSearchProvider<Version extends string, Scope extends 
         'orama',
         await readSearchResource(readResource, {
           kind: 'artifact', version: identity.sourceVersion, scope: identity.scope, artifact: 'orama',
-        }),
+        }, manifest),
         manifest,
         policy,
       );
@@ -250,7 +252,7 @@ export function getArtifactSearchProvider<Version extends string, Scope extends 
         'legacy',
         await readSearchResource(readResource, {
           kind: 'artifact', version: identity.sourceVersion, scope: identity.scope, artifact: 'legacy',
-        }),
+        }, manifest),
         manifest,
         policy,
       );

@@ -1,9 +1,12 @@
-import { describe, expect, it } from 'vitest';
-import { renderHook } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { act, renderHook } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { SWRConfig, useSWRConfig } from 'swr';
+import useSWRImmutable from 'swr/immutable';
 
-import { createWikiCatalogDataConfiguration, WikiCatalogDataProvider } from './provider';
+import { WikiCatalogDataProvider } from './provider';
+
+afterEach(() => vi.useRealTimers());
 
 describe('Wiki catalog SWR provider policy', () => {
   it('uses an isolated cache for each mounted provider', () => {
@@ -25,9 +28,17 @@ describe('Wiki catalog SWR provider policy', () => {
     expect(parentCache.has('catalog-resource')).toBe(false);
   });
 
-  it('leaves immutable revalidation to useSWRImmutable and retries explicit', () => {
-    expect(createWikiCatalogDataConfiguration()).toMatchObject({
-      shouldRetryOnError: false,
+  it('does not automatically retry a failed immutable resource', async () => {
+    vi.useFakeTimers();
+    const error = new Error('Catalog resource unavailable');
+    const fetcher = vi.fn(async () => { throw error; });
+    const { result } = renderHook(() => useSWRImmutable('catalog-resource', fetcher).error, {
+      wrapper: WikiCatalogDataProvider,
     });
+
+    await act(() => vi.advanceTimersByTimeAsync(60_000));
+
+    expect(result.current).toBe(error);
+    expect(fetcher).toHaveBeenCalledOnce();
   });
 });

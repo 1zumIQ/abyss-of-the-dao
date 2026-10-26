@@ -40,7 +40,6 @@ import { ShareButton } from '@daoyuan/sharing/ui';
 import { useUserPreferences } from '@/features/preferences/UserPreferencesProvider';
 import { excludedImageThemesFor, resolvePreferredPortraitVariant } from '@/features/preferences/preferences';
 import { getModalMediaStyle } from '@daoyuan/modal/layout';
-import { cleanModalRoutePath } from '@/features/modal/navigation/route-path';
 import { buildLoreTermLinks, type CatalogTermLink, type LoreTermLinkSource } from '@daoyuan/content/terms/domain';
 import {
   DAO_TERM_POPOVER_OPEN_EVENT,
@@ -94,8 +93,6 @@ type MissingCharacterModalShellProps = {
 function canonicalCharacterForName(characters: readonly LinkableCharacter[], name: string): LinkableCharacter | undefined {
   return characters.find((item) => item.name === name || item.aliases.includes(name));
 }
-
-export { cleanModalRoutePath };
 
 export function MissingCharacterModalShell({
   name,

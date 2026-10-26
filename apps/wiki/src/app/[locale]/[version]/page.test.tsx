@@ -2,11 +2,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { provider } from '@/tooling/testing/render-with-providers';
 import { screen } from '@testing-library/react';
 import { ModalInteractionProvider } from '@/features/modal/navigation/ModalInteractionProvider';
-import { GalleryClientProvider } from '@/features/gallery/gallery-client-context';
 import { UserPreferencesProvider } from '@/features/preferences/UserPreferencesProvider';
 import { VersionGallery } from '@/app/composition/VersionGallery';
-import { fortuneIndexPath } from '@/shared/catalog/fortune-routes';
-import { loreIndexPath } from '@daoyuan/content/lore/routes';
 import { renderWithProviders } from '@/tooling/testing/render-with-providers';
 import { TestNotificationProvider } from '@daoyuan/notifications/testing/notification-owner';
 import {
@@ -54,6 +51,10 @@ vi.mock('next/navigation', async () => { const { createNextNavigationMock } = aw
   useSearchParams: () => new URLSearchParams(window.location.search),
 }); });
 
+vi.mock('@daoyuan/auth/wiki/client', () => ({
+  useAuth: () => ({ openSettings: vi.fn() }),
+}));
+
 describe('version app routes', () => {
   beforeEach(() => {
     redirectMock.mockClear();
@@ -99,14 +100,6 @@ describe('version app routes', () => {
           provider(TestNotificationProvider),
           provider(UserPreferencesProvider, { initialVersion: 'v51' }),
           provider(ModalInteractionProvider),
-          provider(GalleryClientProvider, {
-            dependencies: {
-              openSettings: vi.fn(),
-              consumePendingModalTarget: () => undefined,
-              resolveFortuneIndexPath: fortuneIndexPath,
-              resolveLoreIndexPath: loreIndexPath,
-            },
-          }),
         ],
       },
     );
