@@ -6,11 +6,11 @@ import { StandaloneCharacterPage } from '@daoyuan/catalog-modal/character-detail
 import { characterPath, isCanonicalRouteName } from '@daoyuan/content/character/routes';
 import {
   absoluteAgentUrl,
-} from '@/modules/catalog/publishing/server/agent-markdown-paths';
+} from '@/platform/publishing/server/agent-markdown-paths';
 import {
   characterMarkdownPath,
 } from '@daoyuan/publishing/paths';
-import { formatWikiTitle } from '@/modules/catalog/publishing/metadata';
+import { formatWikiTitle } from '@/platform/publishing/metadata';
 import { getCharacterDetailRouteData } from '@daoyuan/catalog-modal/character-detail/server';
 import { wikiCatalog } from '@/platform/catalog';
 

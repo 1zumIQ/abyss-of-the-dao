@@ -6,7 +6,7 @@ import { Badge } from '@daoyuan/ui/badge';
 import { WikiRouteHeader } from '@/app/composition/WikiRouteHeader';
 import { getChangelogNavigationItems, getPublishedChangelog } from '@daoyuan/catalog-changelog/server';
 import { ChangelogTimeline } from '@daoyuan/catalog-changelog/ui';
-import { formatWikiTitle } from '@/modules/catalog/publishing/metadata';
+import { formatWikiTitle } from '@/platform/publishing/metadata';
 import { DEFAULT_VERSION_KEY } from '@daoyuan/content/versioning';
 
 const changelogNavigationItems = getChangelogNavigationItems();

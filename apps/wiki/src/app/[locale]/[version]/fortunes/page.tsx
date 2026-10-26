@@ -13,7 +13,7 @@ import {
 import { getFortuneSummaryData } from '@daoyuan/catalog-data/server/fortune';
 import { PUBLISHED_VERSION_KEYS, normalizeVersionKey, VERSION_LABELS } from '@daoyuan/content/versioning';
 import { fortuneIndexPath } from '@daoyuan/catalog-data/domain/fortune-routes';
-import { formatWikiTitle } from '@/modules/catalog/publishing/metadata';
+import { formatWikiTitle } from '@/platform/publishing/metadata';
 
 type FortunePageParams = {
   version: string;

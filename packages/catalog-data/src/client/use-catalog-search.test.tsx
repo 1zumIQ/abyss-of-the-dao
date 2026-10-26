@@ -3,7 +3,7 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { useCatalogSearch } from './use-catalog-search';
-import { generatedCatalogSearchAssets } from '../../testing/search-assets';
+import { generatedCatalogSearchAssets } from '@daoyuan/catalog-data/testing/search-assets';
 
 const providerMocks = vi.hoisted(() => ({
   get: vi.fn(),

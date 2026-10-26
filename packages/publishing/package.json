@@ -4,6 +4,8 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./agent-knowledge/client": "./src/agent-knowledge/client/index.ts",
+    "./agent-knowledge/server": "./src/agent-knowledge/server/index.ts",
     "./markdown": "./src/markdown/index.ts",
     "./negotiation": "./src/negotiation.ts",
     "./paths": "./src/paths.ts"
@@ -14,8 +16,12 @@
     "test:unit": "vitest run --config vitest.config.ts"
   },
   "dependencies": {
+    "@daoyuan/catalog-data": "workspace:*",
     "@daoyuan/content": "workspace:*",
     "@daoyuan/data": "workspace:*",
+    "@daoyuan/search": "workspace:*",
+    "@daoyuan/webmcp": "workspace:*",
+    "react": "catalog:",
     "remark-parse": "catalog:",
     "remark-stringify": "catalog:",
     "server-only": "catalog:",
@@ -25,9 +31,16 @@
   },
   "devDependencies": {
     "@daoyuan/config": "workspace:*",
+    "@testing-library/jest-dom": "catalog:",
+    "@testing-library/react": "catalog:",
     "@types/mdast": "catalog:",
     "@types/node": "catalog:",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "@vitejs/plugin-react": "catalog:",
     "eslint": "catalog:",
+    "jsdom": "catalog:",
+    "react-dom": "catalog:",
     "tsrs": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"

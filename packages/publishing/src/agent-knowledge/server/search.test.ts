@@ -8,10 +8,15 @@ import {
 } from '@daoyuan/content/agent-knowledge';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { createCatalogReader } from '@daoyuan/catalog-data/server/catalog';
 import { getServerWikiCatalogSearchProvider } from '@daoyuan/catalog-data/server/search';
+import { generatedCatalogSearchAssets } from '@daoyuan/catalog-data/testing/search-assets';
 
-import { searchWikiAgentCatalogKnowledge, searchWikiAgentCatalogKnowledgePage } from './search';
-import { wikiCatalog, wikiCatalogSearchAssets } from '@/platform/catalog';
+import { createAgentKnowledgeSearch } from './search';
+
+const catalog = createCatalogReader({ assetOrigin: () => null });
+const searchAssets = generatedCatalogSearchAssets;
+const knowledge = createAgentKnowledgeSearch({ catalog, searchAssets });
 
 describe('Wiki Agent Catalog knowledge search', () => {
   afterEach(() => {
@@ -24,7 +29,7 @@ describe('Wiki Agent Catalog knowledge search', () => {
     });
     vi.stubGlobal('fetch', fetchMock);
 
-    const response = await searchWikiAgentCatalogKnowledge(
+    const response = await knowledge.search(
       agentKnowledgeSearchInputSchema.parse({
         query: '林若悠',
         scope: 'characters',
@@ -63,7 +68,7 @@ describe('Wiki Agent Catalog knowledge search', () => {
   });
 
   it('searches the real lore index and emits canonical public paths', async () => {
-    const response = await searchWikiAgentCatalogKnowledge(
+    const response = await knowledge.search(
       agentKnowledgeSearchInputSchema.parse({
         query: '境界',
         scope: 'lore',
@@ -85,7 +90,7 @@ describe('Wiki Agent Catalog knowledge search', () => {
   });
 
   it('combines character and lore hits through the shared ranker before limiting', async () => {
-    const response = await searchWikiAgentCatalogKnowledge(
+    const response = await knowledge.search(
       agentKnowledgeSearchInputSchema.parse({
         query: '玉灵宫',
         scope: 'all',
@@ -105,8 +110,8 @@ describe('Wiki Agent Catalog knowledge search', () => {
     const input = agentKnowledgeSearchPageInputSchema.parse({
       query: '宗门', scope: 'characters', limit: 10,
     });
-    const dataset = await wikiCatalog.getVersionDataset(input.version);
-    const provider = getServerWikiCatalogSearchProvider(wikiCatalogSearchAssets, {
+    const dataset = await catalog.getVersionDataset(input.version);
+    const provider = getServerWikiCatalogSearchProvider(searchAssets, {
       sourceVersion: input.version,
       generatedAt: dataset.generatedAt,
       scope: 'characters',
@@ -126,7 +131,7 @@ describe('Wiki Agent Catalog knowledge search', () => {
     let response;
     do {
       lastInput = { ...input, ...(cursor ? { cursor } : {}) };
-      response = await searchWikiAgentCatalogKnowledgePage(lastInput);
+      response = await knowledge.searchPage(lastInput);
       expect(response.schemaVersion).toBe(2);
       expect(response.data.total).toBe(expectedKeys.size);
       expect(response.data.results.length).toBeGreaterThan(0);
@@ -138,15 +143,15 @@ describe('Wiki Agent Catalog knowledge search', () => {
     } while (cursor);
     expect(new Set(paths).size).toBe(expectedKeys.size);
     expect([...titles].sort()).toEqual([...expectedTitles].sort());
-    await expect(searchWikiAgentCatalogKnowledgePage(lastInput)).resolves.toEqual(response);
+    await expect(knowledge.searchPage(lastInput)).resolves.toEqual(response);
 
-    const legacy = await searchWikiAgentCatalogKnowledge(input);
-    const firstPage = await searchWikiAgentCatalogKnowledgePage(input);
+    const legacy = await knowledge.search(input);
+    const firstPage = await knowledge.searchPage(input);
     expect(legacy.data.results).toEqual(firstPage.data.results);
   });
 
   it('returns a complete empty page only for a successful search without matches', async () => {
-    await expect(searchWikiAgentCatalogKnowledgePage(
+    await expect(knowledge.searchPage(
       agentKnowledgeSearchPageInputSchema.parse({ query: 'no-such-knowledge-98a712' }),
     )).resolves.toMatchObject({
       schemaVersion: 2,
@@ -158,7 +163,7 @@ describe('Wiki Agent Catalog knowledge search', () => {
     const input = agentKnowledgeSearchPageInputSchema.parse({
       query: '青木域', scope: 'characters', limit: 2,
     });
-    const first = await searchWikiAgentCatalogKnowledgePage(input);
+    const first = await knowledge.searchPage(input);
     const cursor = first.data.nextCursor!;
     for (const continuation of [
       { ...input, cursor: 'bad-cursor' },
@@ -171,7 +176,7 @@ describe('Wiki Agent Catalog knowledge search', () => {
         offset: (first.data.total + 1) * input.limit,
       }) },
     ]) {
-      await expect(searchWikiAgentCatalogKnowledgePage(continuation))
+      await expect(knowledge.searchPage(continuation))
         .rejects.toMatchObject({ name: 'WikiAgentKnowledgeSearchInvalidCursorError' });
     }
   });
@@ -180,7 +185,7 @@ describe('Wiki Agent Catalog knowledge search', () => {
     const input = agentKnowledgeSearchPageInputSchema.parse({
       query: '青木域', scope: 'characters', limit: 2,
     });
-    const first = await searchWikiAgentCatalogKnowledgePage(input);
+    const first = await knowledge.searchPage(input);
     const continuation = decodeAgentKnowledgeSearchCursor(first.data.nextCursor!);
     const resource = continuation.resources[0]!;
     for (const changed of [
@@ -189,7 +194,7 @@ describe('Wiki Agent Catalog knowledge search', () => {
       { ...continuation, resources: [{ ...resource, provider: resource.provider === 'orama'
         ? 'substring' as const : 'orama' as const }] },
     ]) {
-      await expect(searchWikiAgentCatalogKnowledgePage({
+      await expect(knowledge.searchPage({
         ...input, cursor: encodeAgentKnowledgeSearchCursor(changed),
       })).rejects.toMatchObject({ reason: 'stale-resource' });
     }

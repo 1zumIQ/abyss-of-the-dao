@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { WIKI_SITE_NAME } from '@/modules/catalog/publishing/metadata';
+import { WIKI_SITE_NAME } from '@/platform/publishing/metadata';
 import {
   createShareOgHandler,
   OG_FONT_NAME,

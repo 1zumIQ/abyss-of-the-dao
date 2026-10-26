@@ -69,7 +69,7 @@ I18N has not shipped to Production. Its locale preference is a current-only `en`
 
 | Boundary | Writer | Historical/current-only policy and owner |
 | --- | --- | --- |
-| Agent search | V1 path Envelope v1; independent V2 paging path v2 | Keep V1 HTTP/decoder; V2 cannot reinterpret truncated V1 as complete pages. `catalog/agent-knowledge/contracts.ts` |
+| Agent search | V1 path Envelope v1; independent V2 paging path v2 | Keep V1 HTTP/decoder; V2 cannot reinterpret truncated V1 as complete pages. `packages/content/src/agent-knowledge/contracts.ts` |
 | Agent continuation | URL-safe Base64 Envelope v1 | Bind query/scope/version/limit/offset/resource/provider; corruption/query mismatch rejects, changed resource/provider yields `STALE_RESOURCE`; no permission or persistence. `search-cursor.ts` |
 | Applause HTTP/cache | v3 | Read flat v1 and Envelope v2. `catalog/applause/protocol` |
 | Site notifications HTTP/RPC/DO JSON and socket signals/attachments | initial v1, released to Preview | The 2026-10-15 Preview baseline is Git `692409254332b9f45c8c797bfb68179cd64fee6a`. Retain its public HTTP, socket, attachment and persisted v1 contracts. The user explicitly authorized incompatible replacement of private Inbox RPCs for the current Preview cleanup; mixed versions may be unavailable during replacement. No data clearing or Production exception is authorized. `@daoyuan/notifications/contracts` and Wiki notification server contracts; [notification lifecycle](./site-notifications-and-polls.md) |

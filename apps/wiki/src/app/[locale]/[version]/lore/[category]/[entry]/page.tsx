@@ -8,11 +8,11 @@ import { LoreEntryPage } from '@daoyuan/catalog-lore/views/LoreEntryPage';
 import { isCanonicalLoreCategory, isCanonicalLoreEntrySlug, loreEntryPath } from '@daoyuan/content/lore/routes';
 import {
   absoluteAgentUrl,
-} from '@/modules/catalog/publishing/server/agent-markdown-paths';
+} from '@/platform/publishing/server/agent-markdown-paths';
 import {
   loreMarkdownPath,
 } from '@daoyuan/publishing/paths';
-import { formatWikiTitle } from '@/modules/catalog/publishing/metadata';
+import { formatWikiTitle } from '@/platform/publishing/metadata';
 import { wikiCatalog } from '@/platform/catalog';
 
 type LoreEntryPageParams = {

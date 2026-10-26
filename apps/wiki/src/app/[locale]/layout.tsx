@@ -18,12 +18,12 @@ import { WikiScrollbarCompatibility } from '../composition/WikiScrollbarCompatib
 import { DEFAULT_VERSION_KEY } from '@daoyuan/content/versioning/policy';
 import { WikiPlatformAnalytics } from '#wiki/provider/analytics';
 import { isAgentFriendlyEnabled } from '#publishing/agent-friendly';
-import { WikiAgentKnowledgeWebMcp } from '@/modules/catalog/agent-knowledge/client/WikiAgentKnowledgeWebMcp';
-import { WIKI_SITE_NAME } from '@/modules/catalog/publishing/metadata';
+import { WikiAgentKnowledgeWebMcp } from '@daoyuan/publishing/agent-knowledge/client';
+import { WIKI_SITE_NAME } from '@/platform/publishing/metadata';
 import { messages } from '../composition/route-messages';
 import '../globals.css';
 
-import { resolveMetadataBaseUrl } from '@/modules/catalog/publishing/server/site-url';
+import { resolveMetadataBaseUrl } from '@/platform/publishing/server/site-url';
 
 // Preserve background scroll for both directions of modal navigation.
 const MODAL_ROUTE_PREFIXES = ['/modal/'] as const;
