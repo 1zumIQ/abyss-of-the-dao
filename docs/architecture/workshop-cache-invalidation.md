@@ -355,6 +355,8 @@ The HTML/RSC operational smoke warms both representations in the same POP,
 publishes one forced reconciliation message, and observes each representation's
 `HIT -> MISS|EXPIRED -> HIT` transition after that shared trigger. A second
 publication is unnecessary to prove the same invalidation reaches both caches.
+Acceptance requires the Response Store's `X-Vinext-Cache` status on every probe;
+an outer `CF-Cache-Status` transition alone cannot establish that this path ran.
 Authorization for a production smoke is still a production-operation decision;
 local adapter tests do not establish a live Cloudflare HIT or purge.
 
