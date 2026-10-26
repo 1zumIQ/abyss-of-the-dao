@@ -104,7 +104,7 @@ export default {
       runtimeKind: 'server',
       additionalEntryFiles: ['apps/wiki/src/platform/notifications/failures.ts'],
     },
-    { id: 'wiki.monitoring.server', entryFile: 'apps/wiki/src/modules/community-monitoring/server/index.ts', runtimeKind: 'server' },
+    { id: 'platform.monitoring', entryFile: 'apps/wiki/src/platform/monitoring/index.ts', runtimeKind: 'server' },
   ],
   privateAreas: [
     { id: 'shared.testing', sourceRoot: 'apps/wiki/src/shared/testing', runtimeKind: 'build' },
@@ -199,7 +199,7 @@ export default {
       'shared-auth.session-config',
       'shared-auth.session-server',
     ],
-    'wiki.monitoring.server': ['monitoring.failure-phase', 'platform.applause', 'platform.redis.server'],
+    'platform.monitoring': ['monitoring.failure-phase', 'platform.applause', 'platform.redis.server'],
     'wiki.notifications.actors': ['notifications.server', 'wiki.notifications'],
     'platform.fonts': ['platform.assets'],
     'platform.image.client': ['platform.providers.client'],
@@ -258,8 +258,8 @@ export default {
       'platform.sharing.assets',
     ],
   },
-  srcTopLevelRoots: ['apps/wiki/src/app', 'apps/wiki/src/modules', 'apps/wiki/src/platform', 'apps/wiki/src/shared'],
-  strictSourceRoots: ['apps/wiki/src/modules', 'apps/wiki/src/platform', 'apps/wiki/src/shared'],
+  srcTopLevelRoots: ['apps/wiki/src/app', 'apps/wiki/src/platform', 'apps/wiki/src/shared'],
+  strictSourceRoots: ['apps/wiki/src/platform', 'apps/wiki/src/shared'],
   retiredSourceRoots: [
     'apps/wiki/src/applause',
     'apps/wiki/src/assets',
@@ -269,6 +269,8 @@ export default {
     'apps/wiki/src/domain',
     'apps/wiki/src/hooks',
     'apps/wiki/src/lib',
+    // Business capabilities live in packages; the App keeps delivery and bindings.
+    'apps/wiki/src/modules',
     'apps/wiki/src/navigation',
     'apps/wiki/src/server',
     'apps/wiki/src/test',
