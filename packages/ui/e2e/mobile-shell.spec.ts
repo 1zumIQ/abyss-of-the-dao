@@ -1,0 +1,218 @@
+import { devices, expect, test, type Page } from '@playwright/test';
+
+import { startSharedMobileShellFixture } from './fixtures/mobile-shell/server';
+import type { StaticReactSpa } from '@daoyuan/config/testing/browser-fixture';
+
+test.use({ ...devices['Pixel 5'], viewport: { width: 390, height: 844 } });
+
+let fixture: StaticReactSpa;
+test.beforeAll(async () => {
+  fixture = await startSharedMobileShellFixture();
+});
+test.afterAll(async () => { await fixture?.close(); });
+
+async function openFixture(page: Page, query = '') {
+  await page.goto(`${fixture.origin}/${query}`);
+  await expect(page.getByRole('heading', { name: 'Shared mobile shell preview' })).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+}
+
+function menuTrigger(page: Page) {
+  return page.getByRole('button', { name: 'Open filters and settings', exact: true });
+}
+
+async function layoutSnapshot(page: Page) {
+  return page.evaluate(() => ({
+    documentHeight: document.documentElement.scrollHeight,
+    scrollY: window.scrollY,
+    mainTop: document.querySelector('main')!.getBoundingClientRect().top,
+  }));
+}
+
+async function openAdministrationMenu(page: Page) {
+  const tabs = page.getByRole('navigation', { name: 'Workshop tabs', includeHidden: true });
+  const tabsBefore = await tabs.boundingBox();
+  const layoutBefore = await layoutSnapshot(page);
+  await menuTrigger(page).click();
+  const menu = page.getByRole('menu');
+  await expect(menu).toBeVisible();
+  // Wait for the opening animation so geometry reflects the settled menu.
+  await expect.poll(() => menu.evaluate((node) => node.getAnimations().length)).toBe(0);
+  expect(await tabs.boundingBox()).toEqual(tabsBefore);
+  expect(await layoutSnapshot(page)).toEqual(layoutBefore);
+  return { menu, tabs: tabsBefore! };
+}
+
+async function menuOverflow(page: Page) {
+  return page.getByRole('menu')
+    .evaluate((node) => node.scrollHeight - node.clientHeight);
+}
+
+test.describe('mobile menu height', () => {
+  for (const viewport of [
+    { width: 360, height: 623 },
+    { width: 360, height: 640 },
+    { width: 390, height: 844 },
+  ]) {
+    test(`uses the space above the tab bar at ${viewport.width}×${viewport.height}`, async ({ page }) => {
+      await page.setViewportSize(viewport);
+      await openFixture(page);
+      const { menu, tabs } = await openAdministrationMenu(page);
+
+      expect(await menuOverflow(page)).toBeLessThanOrEqual(0);
+      await expect(menu.getByRole('menuitem', { name: 'Settings' })).toBeInViewport({ ratio: 1 });
+      const menuBox = (await menu.boundingBox())!;
+      expect(menuBox.y + menuBox.height).toBeLessThanOrEqual(tabs.y - 8);
+    });
+  }
+
+  test('scrolls above the tab bar only when enlarged text exceeds the space', async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 640 });
+    await openFixture(page, '?root=20');
+    const { menu, tabs } = await openAdministrationMenu(page);
+
+    expect(await menuOverflow(page)).toBeGreaterThan(0);
+    const menuBox = (await menu.boundingBox())!;
+    expect(menuBox.y + menuBox.height).toBeLessThanOrEqual(tabs.y - 8);
+
+    await page.keyboard.press('End');
+    const settings = menu.getByRole('menuitem', { name: 'Settings' });
+    await expect(settings).toBeFocused();
+    await expect(settings).toBeInViewport({ ratio: 1 });
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('list', { name: 'Events' }).getByRole('listitem')).toHaveText(['settings']);
+  });
+});
+
+test.describe('mobile menu filter controls', () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  function events(page: Page) {
+    return page.getByRole('list', { name: 'Events' }).getByRole('listitem');
+  }
+
+  async function openFromKeyboard(page: Page) {
+    await menuTrigger(page).focus();
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('menu')).toBeVisible();
+  }
+
+  test('joins arrow, Home/End and typeahead navigation with standard rows', async ({ page }) => {
+    await openFixture(page, '?scenario=filters');
+    await openFromKeyboard(page);
+    const menu = page.getByRole('menu');
+    const filters = menu.getByRole('menuitem', { name: 'Filters', exact: true });
+    const reset = menu.getByRole('menuitem', { name: 'Reset filters' });
+    const sort = menu.getByRole('menuitem', { name: 'Sort' });
+    const settings = menu.getByRole('menuitem', { name: 'Settings' });
+
+    await expect(menu.getByRole('group', { name: 'Filter actions' })).toContainText('Filters');
+    await expect(filters).toBeFocused();
+    await page.keyboard.press('ArrowDown');
+    await expect(reset).toBeFocused();
+    await page.keyboard.press('ArrowDown');
+    await expect(sort).toBeFocused();
+    await page.keyboard.press('End');
+    await expect(settings).toBeFocused();
+    await page.keyboard.press('Home');
+    await expect(filters).toBeFocused();
+    await page.keyboard.press('ArrowUp');
+    await expect(settings).toBeFocused();
+    await page.keyboard.press('r');
+    await expect(reset).toBeFocused();
+
+    // Standard toggle and submenu rows keep working beside the custom row.
+    await page.keyboard.press('End');
+    await expect(settings).toBeFocused();
+    await page.keyboard.press('ArrowUp');
+    const lightMode = menu.getByRole('menuitemcheckbox', { name: 'Light mode' });
+    await expect(lightMode).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(lightMode).toBeChecked();
+    await page.keyboard.press('Home');
+    await expect(filters).toBeFocused();
+    await page.keyboard.press('ArrowDown');
+    await expect(reset).toBeFocused();
+    await page.keyboard.press('ArrowDown');
+    await expect(sort).toBeFocused();
+    await page.keyboard.press('ArrowRight');
+    await expect(page.getByRole('menuitem', { name: 'Newest' })).toBeFocused();
+    await page.keyboard.press('ArrowLeft');
+    await expect(sort).toBeFocused();
+    expect(await events(page).count()).toBe(0);
+  });
+
+  test('keyboard activation runs the same actions as touch and returns focus', async ({ page }) => {
+    await openFixture(page, '?scenario=filters');
+    await openFromKeyboard(page);
+    await expect(page.getByRole('menuitem', { name: 'Filters', exact: true })).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(events(page)).toHaveText(['open filters']);
+    await expect(page.getByRole('menu')).toBeHidden();
+    await expect(menuTrigger(page)).toBeFocused();
+
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('menuitem', { name: 'Filters', exact: true })).toBeFocused();
+    await page.keyboard.press('ArrowDown');
+    await expect(page.getByRole('menuitem', { name: 'Reset filters' })).toBeFocused();
+    await page.keyboard.press(' ');
+    await expect(events(page)).toHaveText(['open filters', 'reset filters']);
+    await expect(page.getByRole('menu')).toBeHidden();
+    await expect(menuTrigger(page)).toBeFocused();
+
+    await menuTrigger(page).tap();
+    await page.getByRole('menuitem', { name: 'Filters', exact: true }).tap();
+    await menuTrigger(page).tap();
+    await page.getByRole('menuitem', { name: 'Reset filters' }).tap();
+    await expect(events(page)).toHaveText(['open filters', 'reset filters', 'open filters', 'reset filters']);
+  });
+
+  test('keeps a disabled reset control unavailable', async ({ page }) => {
+    await openFixture(page, '?scenario=filters&reset-disabled');
+    await openFromKeyboard(page);
+    const menu = page.getByRole('menu');
+    await expect(menu.getByRole('menuitem', { name: 'Reset filters' })).toBeDisabled();
+    await expect(menu.getByRole('menuitem', { name: 'Filters', exact: true })).toBeFocused();
+    await page.keyboard.press('ArrowDown');
+    await expect(menu.getByRole('menuitem', { name: 'Sort' })).toBeFocused();
+    await page.keyboard.press('r');
+    await expect(menu.getByRole('menuitem', { name: 'Reset filters' })).not.toBeFocused();
+    await menu.getByRole('menuitem', { name: 'Reset filters' }).click({ force: true });
+    await expect(menu).toBeVisible();
+    expect(await events(page).count()).toBe(0);
+  });
+});
+
+test.describe('mobile search composition', () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  test('keeps search open when Escape ends an active IME composition', async ({ page }) => {
+    await openFixture(page);
+    const trigger = page.getByRole('button', { name: 'Search packages', exact: true });
+    await trigger.click();
+    const input = page.getByRole('searchbox', { name: 'Search packages' });
+    await expect(input).toBeFocused();
+    await input.fill('before');
+    await expect(input).toHaveValue('before');
+
+    const client = await page.context().newCDPSession(page);
+    await client.send('Input.imeSetComposition', { text: '东', selectionStart: 1, selectionEnd: 1 });
+    await expect(input).toHaveValue('before东');
+    await page.keyboard.press('Escape');
+    await expect(input).toBeVisible();
+    await expect(input).toBeFocused();
+
+    await expect(input).toHaveValue(/^before/);
+    const events = page.getByRole('list', { name: 'Events', includeHidden: true }).getByRole('listitem', { includeHidden: true });
+    await expect(events.last()).toHaveText('query before');
+
+    // Completing the composition commits the composed text as before.
+    await client.send('Input.insertText', { text: '东' });
+    await expect(input).toHaveValue('before东');
+    await expect(events.last()).toHaveText('query before东');
+
+    await page.keyboard.press('Escape');
+    await expect(input).toBeHidden();
+    await expect(trigger).toBeFocused();
+  });
+});

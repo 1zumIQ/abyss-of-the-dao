@@ -12,7 +12,9 @@
     "vitest.setup.ts",
     "src/**/*.test.ts",
     "src/**/*.test.tsx",
-    "src/**/__fixtures__/*.ts"
+    "src/**/__fixtures__/*.ts",
+    "e2e/**/*.ts",
+    "e2e/**/*.tsx"
   ],
   "exclude": []
 }

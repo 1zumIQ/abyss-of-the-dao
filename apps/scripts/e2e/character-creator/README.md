@@ -5,8 +5,10 @@ Creator owns its behavior suites in
 [packages/character-creator/e2e](../../../../packages/character-creator/e2e/README.md);
 Tavern Runtime owns
 [native installation and restoration acceptance](../../../../packages/tavern-runtime/e2e/README.md).
-Those suites consume built artifacts and the emitted fixture manifest. They do
-not import Scripts build or fixture implementation.
+The Scripts authentication-return suite composes the built creator, Workshop
+consumer preview and Auth session bridge. Package behavior suites consume built
+artifacts and the emitted fixture manifest. They do not import Scripts build or
+fixture implementation.
 
 Use the existing `pnpm build:character-creator` command to assemble the Regex.
 Omit `--skip-debug` when HTTP or visual acceptance also needs `debug.html`,
@@ -79,7 +81,32 @@ unrelated effects. The local model service records requests and supports ordinar
 and streaming responses. Tests do not replace host globals, fetch, persistence
 or MVU APIs.
 
-For authentication-return acceptance, restart the separate signed-directory
-fixture with `--auth`, then follow the package suite's instructions. The Workshop
-fixture remains owned by its delivery. This local setup does not establish a
-Production release or TauriTavern device acceptance.
+For authentication-return acceptance, restart only the signed-directory fixture
+with `--auth`. It mounts the production `WorkshopConsumerPreview`, browser Auth
+facade, session subscription, opening bridge and directory access policy. It
+issues encrypted local sessions and signals the public session BroadcastChannel
+from a separate same-origin return page.
+
+```sh
+# From apps/workshop, replace the existing signed-directory fixture process:
+NODE_OPTIONS='--conditions=react-server --import=./tooling/testing/register-cloudflare-workers-stub.mjs' \
+  ./node_modules/.bin/tsx tooling/testing/opening-directory-browser-fixture.ts --auth
+
+# From the repository root, in another terminal:
+OPENING_TAVERN_FIXTURE=/absolute/path/to/fixture.json \
+CHARACTER_CREATOR_ARTIFACT_DIR=/tmp/daoyuan-character-creator-local \
+  pnpm --filter @daoyuan/scripts test:e2e:character-creator:auth --max-failures=1
+```
+
+Each supported card version progresses from unauthenticated to denied to allowed
+while preserving the same creator iframe, editor step, search and draft values.
+Denied states never read the signed directory; the eventual result comes from
+the current bridge handshake, and further preset selection adds no directory
+reads. Session broadcasts update the consumer preview in place; the standalone
+fixture adapts only Next router refresh to a document reload if a login result
+requests one. The suite compares the complete seeded Regex with the selected
+artifact, including activation metadata, before opening Tavern.
+
+The Workshop fixture remains owned by its delivery. This local setup does not
+perform Discord OAuth, contact a remote access provider, or establish a Production
+release or TauriTavern device acceptance.

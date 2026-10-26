@@ -7,7 +7,7 @@ import {
 } from '@/app/[locale]/(route-modal)/changelog/_components/ChangelogTimeline';
 import { ModalInteractionProvider } from '@/features/modal/navigation/ModalInteractionProvider';
 import { RouteModalCoordinatorStateProvider } from '@/features/modal/navigation/RouteModalCoordinator';
-import { createFixtureAppRouter } from '../../../../workshop/tooling/browser-fixtures/fixture-app-router';
+import { createFixtureAppRouter } from '@daoyuan/config/testing/fixture-app-router';
 
 import '@daoyuan/ui/tokens.css';
 import '@/app/[locale]/(route-modal)/changelog/_components/changelog.css';
