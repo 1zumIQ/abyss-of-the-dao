@@ -1,14 +1,5 @@
 import 'server-only';
 
-import {
-  applauseCatalogRuntime,
-  createApplauseHandlers,
-  getApplauseRuntimeServices,
-  applauseMethodNotAllowed,
-} from '@/modules/catalog/applause/server';
+import { createWikiApplauseHandlers } from '@/platform/applause';
 
-export const applauseHandlers = createApplauseHandlers({
-  getRuntimeServices: () => getApplauseRuntimeServices(applauseCatalogRuntime),
-});
-
-export { applauseMethodNotAllowed };
+export const applauseHandlers = createWikiApplauseHandlers();

@@ -6,9 +6,8 @@ import { AuthConfigError, readDpopConsumerRuntimeConfig } from '@/platform/auth/
 import {
   RedisDpopSecurityRepository,
   authenticateDpopConsumerRequest,
-  type DpopSecurityFailure,
 } from '@daoyuan/auth/wiki/dpop-consumer';
-import type { ApplauseRepository } from '@daoyuan/applause/application';
+import type { ApplauseRuntimeServices } from '@daoyuan/applause/server/http';
 import { createWikiRedisStore, readRedisRestConfig } from '@/platform/redis/server';
 import {
   createWikiProviderRankingCache,
@@ -20,10 +19,7 @@ import {
   readApplauseRuntimeConfig,
   type ApplauseRuntimeConfig,
 } from './config';
-import {
-  createApplauseRankingSnapshotService,
-  type ApplauseRankingSnapshots,
-} from '@daoyuan/applause/server/ranking-snapshots';
+import { createApplauseRankingSnapshotService } from '@daoyuan/applause/server/ranking-snapshots';
 import { createApplauseStorageKeyspace, RedisApplauseRepository } from '@daoyuan/applause/server/redis';
 import type { FeaturedTopDatasetLoader } from '@daoyuan/applause/server/featured-top';
 
@@ -33,20 +29,12 @@ export type ApplauseCatalogRuntime = {
   loadFeaturedTopDataset: FeaturedTopDatasetLoader;
 };
 
-export type ApplauseRuntimeServices = {
+/** The services Wiki composes for Applause, with its full runtime configuration. */
+export type WikiApplauseRuntimeServices = ApplauseRuntimeServices & {
   config: ApplauseRuntimeConfig;
-  repository: ApplauseRepository;
-  rankingSnapshots: ApplauseRankingSnapshots;
-  identifySource(request: Request): { identifier: string; unknown: boolean };
-  authenticateAccount(request: Request): Promise<
-    | { identifier: string }
-    | { rateLimited: true; retryAfterSeconds: number }
-    | ({ unavailable: true } & (DpopSecurityFailure | { stage: 'config'; reason: 'invalid-config'; cause?: unknown }))
-    | null
-  >;
 };
 
-let cachedServices: ApplauseRuntimeServices | undefined;
+let cachedServices: WikiApplauseRuntimeServices | undefined;
 let cachedSignature = '';
 const REDIS_OPERATION_DEADLINE_MS = 2_000;
 
@@ -67,7 +55,7 @@ function configSignature(
 
 export function getApplauseRuntimeServices(
   catalog: ApplauseCatalogRuntime,
-): ApplauseRuntimeServices {
+): WikiApplauseRuntimeServices {
   const config = readApplauseRuntimeConfig();
   const redis = readRedisRestConfig();
   const signature = configSignature(config, redis, catalog);

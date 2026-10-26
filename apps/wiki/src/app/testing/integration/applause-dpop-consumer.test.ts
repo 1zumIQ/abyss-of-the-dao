@@ -20,11 +20,11 @@ import {
 } from '@daoyuan/auth/wiki/dpop-consumer';
 
 import {
-  createApplauseHandlers,
   getApplauseRuntimeServices,
   resetApplauseRuntimeForTests,
-  type ApplauseFailureLog,
-} from '@/modules/catalog/applause/server';
+  createWikiApplauseHandlers as createApplauseHandlers,
+} from '@/platform/applause';
+import type { ApplauseFailureLog } from '@daoyuan/applause/server/http';
 
 const NOW = new Date('2026-07-23T08:00:00.000Z');
 const CONFIG = {

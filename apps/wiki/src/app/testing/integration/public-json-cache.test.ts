@@ -14,7 +14,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as searchRoute from '@/app/api/v1/catalog/[version]/search/[resource]/route';
 import * as rankingsRoute from '@/app/api/v1/characters/applause/rankings/route';
 import * as weeklyRoute from '@/app/api/v1/characters/applause/rankings/weekly/route';
-import { createApplauseHandlers, applauseMethodNotAllowed, type ApplauseRuntimeServices } from '@/modules/catalog/applause/server';
+import { applauseMethodNotAllowed, type ApplauseRuntimeServices } from '@daoyuan/applause/server/http';
+import { createWikiApplauseHandlers as createApplauseHandlers } from '@/platform/applause';
 import { getWikiCatalogSearchProvider, resetWikiCatalogSearchProvider } from '@daoyuan/catalog-data/client/search-provider';
 import {
   createAppRscRequestHandler,

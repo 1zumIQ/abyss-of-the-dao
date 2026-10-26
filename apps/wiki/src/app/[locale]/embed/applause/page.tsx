@@ -1,5 +1,5 @@
 import { ApplauseCoreBoundary } from '@daoyuan/applause/client/core-boundary';
-import { ApplauseEmbedClient } from '@/modules/catalog/applause/embed';
+import { ApplauseEmbedClient } from '@daoyuan/applause/embed';
 import { PUBLISHED_VERSION_KEYS } from '@daoyuan/content/versioning';
 
 export const dynamic = 'force-static';

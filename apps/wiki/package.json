@@ -106,6 +106,7 @@
     "@daoyuan/catalog-lore": "workspace:*",
     "@daoyuan/catalog-modal": "workspace:*",
     "@daoyuan/catalog-preferences": "workspace:*",
+    "@daoyuan/catalog-rankings": "workspace:*",
     "@daoyuan/cloudflare-waf": "workspace:*",
     "@daoyuan/content": "workspace:*",
     "@daoyuan/data": "workspace:*",

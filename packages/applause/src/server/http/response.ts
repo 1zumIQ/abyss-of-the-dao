@@ -22,9 +22,12 @@ import {
   type EncodedApplauseErrorResponse,
 } from '@daoyuan/applause/protocol';
 import type { ApplauseQuotaSnapshot } from '@daoyuan/applause/application';
-import {
-  createWikiProviderCacheHeaders,
-} from '#wiki/provider/cache-headers';
+
+/** CDN directives a deployment adds for a shared Cache-Control value and optional cache tag. */
+export type ApplauseCdnCacheHeaders = (
+  cdnCacheControl: string,
+  cacheTag?: string,
+) => Readonly<Record<string, string>>;
 
 const APPLAUSE_BROWSER_CACHE_CONTROL = 'public, max-age=0, must-revalidate';
 
@@ -165,6 +168,7 @@ export function applauseSuccessResponse(
   head: boolean,
   cachePolicy: ApplauseSuccessCachePolicy,
   cacheTag: string,
+  cdnCacheHeaders: ApplauseCdnCacheHeaders,
   metadataHeaders?: HeadersInit,
 ): Response {
   const sharedCacheControl = cachePolicy.sharedMaxAgeSeconds > 0
@@ -173,7 +177,7 @@ export function applauseSuccessResponse(
   const headers = new Headers(metadataHeaders);
   headers.set('Cache-Control', APPLAUSE_BROWSER_CACHE_CONTROL);
   for (const [name, value] of Object.entries(
-    createWikiProviderCacheHeaders(sharedCacheControl, cacheTag),
+    cdnCacheHeaders(sharedCacheControl, cacheTag),
   )) {
     headers.set(name, value);
   }
@@ -198,10 +202,11 @@ export function applausePostSuccessResponse(
 
 export function applauseQuotaResponse(
   quota: ApplauseQuotaSnapshot,
+  cdnCacheHeaders: ApplauseCdnCacheHeaders,
 ): Response {
   const headers = new Headers({
     'Cache-Control': 'private, no-store',
-    ...createWikiProviderCacheHeaders('no-store'),
+    ...cdnCacheHeaders('no-store'),
   });
   setQuotaHeaders(headers, quota);
   return new Response(null, { status: 204, headers });

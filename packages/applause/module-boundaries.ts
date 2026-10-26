@@ -10,7 +10,7 @@ export default {
       if (key === './build') return 'build';
       if (key.startsWith('./server/')) return 'server';
       if (key === './widget') return 'widget';
-      return key.startsWith('./client/') || key.startsWith('./ui') ? 'client' : 'browser-safe';
+      return key.startsWith('./client/') || key.startsWith('./ui') || key.startsWith('./embed') ? 'client' : 'browser-safe';
     },
     toId: 'capability-directory',
     skip: (key) => testSupportKeys.has(key),
@@ -80,6 +80,23 @@ export default {
     ],
     'applause.application': ['applause.domain'],
     'applause.server.redis.scripts': ['applause.domain'],
+    'applause.server.http': [
+      'applause.application',
+      'applause.domain',
+      'applause.protocol',
+      'applause.server',
+      'content.character.registry',
+      'http.request-body',
+      'monitoring.failure-phase',
+      'monitoring.tracing',
+      'shared-auth.wiki-dpop-consumer',
+    ],
+    'applause.embed': [
+      'applause.client',
+      'applause.protocol',
+      'applause.ui',
+      'shared-auth.wiki-client',
+    ],
   },
   entryFamilies: {
     'ui-entry-family': ['applause.application', 'applause.domain', 'applause.protocol', 'applause.widget'],

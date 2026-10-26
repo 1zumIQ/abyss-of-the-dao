@@ -25,7 +25,7 @@ import {
 import {
   getApplauseAccountIdentifier,
   readApplauseRuntimeConfig,
-} from '@/modules/catalog/applause/server/config';
+} from '@/platform/applause/config';
 import { logWikiServerFailure } from '@daoyuan/wiki-observability/server';
 import {
   createRuntimeDpopAttemptRepository,

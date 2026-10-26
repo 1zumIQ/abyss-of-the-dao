@@ -7,14 +7,16 @@ import { notFound } from 'next/navigation';
 import { formatWikiTitle } from '@/platform/publishing/metadata';
 import {
   isBoardPeriodId,
-  tryResolveBoardPresentation,
-  tryResolveRankingsBoard,
   type ApplauseBoardPeriodKind,
-} from '@/modules/catalog/applause/server';
+} from '@daoyuan/catalog-rankings/server';
+import {
+  tryResolveWikiBoardPresentation,
+  tryResolveWikiRankingsBoard,
+} from '@/platform/applause';
 import {
   RankingsBoard,
   RankingsBoardUnavailable,
-} from '@/modules/catalog/applause/ui/rankings';
+} from '@daoyuan/catalog-rankings/ui';
 
 export async function rankingsPeriodMetadata(
   kind: ApplauseBoardPeriodKind,
@@ -33,8 +35,8 @@ export async function rankingsPeriodMetadata(
 export async function rankingsPeriodBoard(kind: ApplauseBoardPeriodKind, periodId: string) {
   if (!isBoardPeriodId(kind, periodId)) notFound();
 
-  const board = await tryResolveRankingsBoard(kind, periodId);
-  const presentation = board ? await tryResolveBoardPresentation(board) : undefined;
+  const board = await tryResolveWikiRankingsBoard(kind, periodId);
+  const presentation = board ? await tryResolveWikiBoardPresentation(board) : undefined;
 
   if (!presentation) {
     return (

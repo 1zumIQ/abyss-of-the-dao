@@ -18,7 +18,7 @@ import {
 import { ApplauseProvider } from '@daoyuan/applause/client/provider';
 import { ApplauseStore } from '@daoyuan/applause/client/store';
 import { AuthClientComposition } from '@/app/composition/AuthClientComposition';
-import { ApplauseEmbedClient } from '@/modules/catalog/applause/embed';
+import { ApplauseEmbedClient } from '@daoyuan/applause/embed';
 import { ToastProvider } from '@daoyuan/ui/toast';
 import {
   encodeAuthSessionResponse,
