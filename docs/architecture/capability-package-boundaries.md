@@ -68,7 +68,7 @@ and preserved behavior, not by how little code remains in an App.
 | `@daoyuan/sharing` | Share contracts and historical codecs, content normalization, link creation/read/expiry, collision handling, business storage/retention, feature UI and OG rendering, including fragment layout and expired-share presentation. Target consumers are Wiki and Workshop. | Subject-specific lookup/access decisions owned by the subject capability, Workshop content models, environment credentials, deployment origins, configured routes and platform image/cache bindings. |
 | `@daoyuan/publishing` | Public reading representations: metadata and canonical-link construction, character/lore Markdown, sitemap/LLM discovery, content negotiation and public discovery policies; agent-knowledge contracts/history, HTTP client validation, continuation cursors and WebMCP presentation. Consumes Content definitions and Data readers. | OG renderer and share storage, Mod/DLC release lifecycle, application routes, environment lookup, deployment/feature flags and platform response/cache bindings. |
 | `@daoyuan/publication` | Complete release lifecycle: models, frozen plans, inventories/ledger, stage ordering, fenced execution, publication repositories and atomic operation predicates, retry/recovery/cleanup, and runtime adapters. Coordinates Domain construction and Rules verification. | Duplicate content rules/builders, shared schema/migration ownership, environment/private-key lookup, configured Workflow/Cron/Queue registration, human Review approval and Registry authority. |
-| `@daoyuan/script-review` (not implemented) | Complete advisory script analysis: inputs, attempts/reports and their repositories, provenance, scanning/deobfuscation/classification/Agent coordination, failure policy, execution and report presentation. | Human approve/reject authority, mutable Draft ownership, source rewriting, publication/installation lifecycle, shared schema ownership, credentials and configured review routes/provider registration. |
+| `@daoyuan/script-review` (not implemented) | Complete advisory script analysis: inputs, attempt/report persistence, retained report evidence and provenance, scanning/deobfuscation/classification/Agent coordination, failure policy, execution and report presentation. | Human approve/reject authority, mutable Draft ownership, source rewriting, publication/installation lifecycle, shared schema ownership, platform log retention, credentials and configured review routes/provider registration. |
 | `@daoyuan/registry` | Registry queries, browsing/release presentation, verified consumer session and caches, persistence, private-download policy, current-pointer CAS, index/snapshot/ReleaseDocument publication, signing coordination and metadata reconciliation. | Domain wire definitions, shared Rules verification, Publication lifecycle, configured origins/keys and Queue/HTTP registration. |
 | `@daoyuan/review` | Review reads/views, decision policy, audit evidence and the atomic human-decision/publication-admission transaction, using frozen submission and recorded analysis identity. | Mutable authoring state, advisory analysis, technical release execution, global identity policy and shared schema ownership. |
 | `@daoyuan/validation` | Authoritative validation execution: fact acquisition, snapshot/report persistence, budgets, run lifecycle and runtime adapters using Rules scenarios. | Deterministic rule definitions, editor state, script-analysis model calls and configured Workflow registration. |
@@ -178,6 +178,10 @@ Script Review uses Domain content models and necessary Rules policies without
 depending on Publication, and Publication does not depend on Script Review.
 Analysis attempts and publication attempts have separate identities and lifecycles.
 
+Script Review assembles trusted reference material from Tavern Helper documentation,
+source code and project-authored documents for its review skills. Those references
+retain their existing code/contract owners and do not redefine Domain/Rules policy.
+
 Editor owns the transaction admitting a frozen Submission and its analysis attempt,
 and invokes Script Review's admission and dispatch/recovery operations. Script Review
 owns attempt/report persistence. Review owns the human decision/audit transaction
@@ -189,6 +193,16 @@ submissions do not start analysis or model calls. A decision records its exact
 analysis attempt/report and submission/hash identity. Later analysis retries do
 not rewrite that evidence or start publication, and publication retries do not
 rerun analysis. Derived analysis views never replace frozen or published source.
+
+Formal reports and displayed evidence snippets are permanent private R2 business
+data. PostgreSQL stores attempt state and exact report descriptors/review references,
+not duplicate report bodies. Script Review uses Database's shared primitives and
+Blob's generic storage operations without Publication dependencies. Cloudflare's
+native observability owns ordinary logs, errors and model/tool-call tracing with
+platform retention; SDK/runtime facilities own temporary Agent state and
+workspaces. Additional persisted analysis artifacts need a concrete use and an
+explicit lifecycle; failure to save optional extras cannot block the formal report
+or human review.
 
 Script entry support is also unimplemented. Its model/protocol/construction
 responsibilities belong to Domain; deterministic content and installability

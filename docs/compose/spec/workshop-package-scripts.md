@@ -174,7 +174,7 @@ external services or other resources outside its managed entry.
 | Validation | Complete deterministic validation run/report lifecycle, runner, repositories and UI; consumes Rules judgments without redefining them. |
 | Previewer | Script inventory, configuration, source comparison and local preview state; no author-code execution. |
 | Tavern Runtime | Native capture, targeting, managed identity, apply/ledger, durable readback and recovery. Native Tavern Helper retains script execution. |
-| Script Review | Complete independent analysis attempt, stage/evidence/report models, tool/model/Workflow execution, report/source repositories, recovery, advisory findings and browser-safe report presentation before human review. |
+| Script Review | Complete independent analysis attempt, stage/evidence/report models, tool/model/Workflow execution, attempt/report persistence, retained report evidence, recovery, advisory findings and browser-safe report presentation before human review. |
 | Review | Human decision/access orchestration, review queries and UI, decision/audit repositories and the atomic approval/Publication-start transaction. |
 | Publication | Complete human-approved release lifecycle, frozen plan, execution, repositories and status UI; uses Domain construction and Rules verification without owning AI analysis. |
 | Registry / Assets | Complete Registry acquisition/publication/storage/presentation and upload/asset/quota/cleanup capabilities respectively. |
@@ -191,6 +191,15 @@ Database transaction without cyclic package imports or App orchestration. Each
 capability owns its implementation and tests; the expanded package inventory is
 target-only. Publication is not an analysis attempt, and analysis cannot authorize
 publication.
+
+The [security review specification](./workshop-script-security-review.md) owns
+the report and evidence contract. Formal reports and their displayed snippets
+remain permanent private business data in R2; PostgreSQL retains attempt state,
+exact report descriptors and review references. Script Review reuses Blob's
+generic storage capabilities without depending on Publication. Cloudflare owns
+ordinary runtime logs, errors and model/tool-call tracing and their retention;
+SDK/runtime capabilities own temporary Agent state and workspaces. Additional
+analysis artifacts are optional and require their own justified lifecycle.
 
 ## Native evidence
 
