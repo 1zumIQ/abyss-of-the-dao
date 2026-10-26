@@ -1,0 +1,89 @@
+.fixture {
+  display: grid;
+  gap: 1rem;
+  width: min(100%, 48rem);
+  margin-inline: auto;
+  padding: 1rem;
+}
+
+.fixture-frame {
+  display: grid;
+  gap: 0.75rem;
+  padding: 1rem;
+}
+
+.fixture-frame h1 {
+  margin: 0;
+  font-size: 1.25rem;
+}
+
+.fixture-frame iframe {
+  display: block;
+  box-sizing: content-box;
+  max-width: 100%;
+  height: min(80dvh, 55rem);
+  margin-inline: auto;
+  border: 0.0625rem solid var(--line);
+  border-radius: var(--radius-lg);
+}
+
+.fixture__header,
+.fixture__card {
+  display: grid;
+  min-width: 0;
+  gap: 0.75rem;
+}
+
+.fixture__header h1 {
+  margin: 0;
+  font-size: 1.5rem;
+  line-height: 1.2;
+}
+
+.fixture__card p {
+  margin: 0;
+}
+
+.fixture__header nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  color: var(--gold-bright);
+}
+
+.fixture__setting {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: var(--text-sm);
+}
+
+.fixture__setting input[type='range'] {
+  flex: 1;
+  min-width: 8rem;
+}
+
+.fixture__card {
+  padding: 1rem;
+  border: 0.0625rem solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--panel);
+}
+
+.fixture__card h2 {
+  margin: 0;
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+
+.fixture__stage {
+  width: min(100%, var(--fixture-width));
+  min-width: 0;
+}
+
+.fixture__hint {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  line-height: 1.45;
+}
