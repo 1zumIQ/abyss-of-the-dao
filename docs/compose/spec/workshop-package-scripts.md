@@ -74,10 +74,12 @@ Chinese UI messages through the existing typed i18n resources.
 
 ## Editor script entry availability
 
-Use a dedicated Cloudflare Flagship boolean, `workshop-editor-scripts`, to
-control the Editor's script creation, import and editing entrypoints. The same
-Editor availability value applies to its script-specific WebMCP actions, while
-other entry kinds remain available under their existing permissions.
+Add the boolean flag key `workshop-editor-scripts` to the existing Workshop
+Flagship App for each environment, rather than creating new Flagship Apps for
+this feature. It controls the Editor's script creation, import and editing
+entrypoints. The same Editor availability value applies to its script-specific
+WebMCP actions, while other entry kinds remain available under their existing
+permissions.
 
 Workshop binds evaluation through its existing environment-specific Flagship
 configuration and passes a simple `scriptEditingEnabled` value to Editor.
@@ -88,8 +90,14 @@ feature key from the existing Workshop access flag.
 
 Preview and Production values are independent. Early versions may keep the
 Production entrypoints off while enabling them in Preview to exercise script
-support as AI review matures. Follow the existing
-[environment binding contract](../../architecture/workshop-production-access-gate.md#1-environment-and-provider-policy).
+support as AI review matures. Production already uses the
+`daoyuan-workshop-production` App; Preview uses the existing App named
+`daoyuan-workshop-preview`. Add the new key alongside `workshop-production-access`
+in each App, retaining the existing Worker bindings and access flag behavior.
+The [dated control-plane evidence](../../architecture/workshop-production-access-gate.md#0-current-control-plane-evidence)
+records those App identities and bindings; the
+[environment binding contract](../../architecture/workshop-production-access-gate.md#1-environment-and-provider-policy)
+remains authoritative for configuration.
 
 This flag controls Editor entrypoints only. Do not add flag checks to authoring
 HTTP mutations, Domain/Rules, submission validation, Script Review, human Review,

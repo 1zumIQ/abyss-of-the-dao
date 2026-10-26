@@ -10,11 +10,25 @@ Read-only Workers settings and Flagship GET on 2026-09-11 confirmed production W
 
 At that observation every verified Discord account passed flag admission. OAuth requests identify only, never guild membership/roles. Code retains session/flag checks and false error fallback; access does not replace RBAC. Diagnose actual target deployment/binding/flag/evaluation before assuming a denied user needs a test list or Discord role.
 
+Read-only Flagship App/flag listings and Worker settings on 2026-10-26 confirmed
+the following current bindings:
+
+| Worker environment | Existing Flagship App | App ID |
+| --- | --- | --- |
+| Production (`daoyuan-workshop`) | `daoyuan-workshop-production` | `162451b6-2231-48d6-aab1-6e7a9d833586` |
+| Preview (`daoyuan-workshop-preview`) | `daoyuan-workshop-preview` | `8e5d3f69-8436-4373-8fe5-d87c714ee576` |
+
+Both Workers bind their respective App as `WORKSHOP_ACCESS_FLAGS`. Each App then
+contained only the enabled `workshop-production-access` flag; neither contained
+`workshop-editor-scripts`. The [Editor script entry design](../compose/spec/workshop-package-scripts.md#editor-script-entry-availability)
+adds that new key to these existing Apps and does not require creating another
+App. These dated GET observations do not create the flag or change its value.
+
 ## 1. Environment and provider policy
 
 Zone enabled must equal true before Auth/flags/provider I/O, otherwise all business paths return 404. Unset/development environment immediately admits without session/flag I/O; preview/production requires verified Cookie subject plus flag. Other nonempty environment values fail closed. Build conditionals select exactly one adapter, with no fallback/dual-write/general entitlement framework.
 
-WorkshopAccessFlagProvider.evaluate receives verified raw Discord ID and explicitly supplied environment. Fixed key is workshop-production-access. Cloudflare WORKSHOP_ACCESS_FLAGS Flagship evaluates boolean with false fallback and userId; any details.errorCode throws unavailable, not denied. Preview and local development retain the existing app ID. Production source config declares an empty `flagship` list and requires `DAOYUAN_WORKSHOP_PRODUCTION_FLAGSHIP_APP_ID` during authorized preparation/Workers Builds. The ID must differ from Preview; Vite binds it into the artifact and publish checks the selected ID again. The field is build configuration, not a runtime secret/variable. This repo change creates no remote app and changes no deployed binding. Provision/select the independent Production app and configure the same historic flag key before deploying. See the [Flagship binding contract](https://developers.cloudflare.com/flagship/binding/). Removed access KV was empty, with no reader/migration/dual-write; remote namespace deletion is separate work.
+WorkshopAccessFlagProvider.evaluate receives verified raw Discord ID and explicitly supplied environment. Fixed key is workshop-production-access. Cloudflare WORKSHOP_ACCESS_FLAGS Flagship evaluates boolean with false fallback and userId; any details.errorCode throws unavailable, not denied. Preview and local development retain the existing app ID. Production source config declares an empty `flagship` list and requires `DAOYUAN_WORKSHOP_PRODUCTION_FLAGSHIP_APP_ID` during authorized preparation/Workers Builds. The ID must differ from Preview; Vite binds it into the artifact and publish checks the selected ID again. The field is build configuration, not a runtime secret/variable. This repo change creates no remote app and changes no deployed binding. Reuse the existing Production App recorded above and retain the historic access flag; feature-specific flags add new keys within the existing environment Apps. See the [Flagship binding contract](https://developers.cloudflare.com/flagship/binding/). Removed access KV was empty, with no reader/migration/dual-write; remote namespace deletion is separate work.
 
 Historical Vercel adapter requires trimmed nonempty FLAGS, user.id only, sanitized Request without Cookie/query/header/override, no defaultValue and reportValue=false. Cloudflare observation does not establish Vercel control-plane state. Artifacts exclude the other provider runtime.
 
