@@ -36,7 +36,7 @@ The user repeatedly requested the simplest direct implementation. The following 
 
 Wiki and Workshop are independent delivery units on the same main-site origin. Wiki hosts the configured Discord session issuer; Auth owns its implementation. Workshop verifies shared principals and applies its profile/RBAC capability. Browser `sessionKey` changes per login and is not a durable account identifier. A valid Wiki login does not imply a Workshop profile exists. Preserve the existing session precedence and administration policy.
 
-Sources: [project structure](./project-structure.md), [monorepo decision](../decisions/2026-07-16-monorepo-turborepo-multi-zone.md), [Discord authentication](./discord-auth-spec.md), `packages/auth/src/server/principal.ts`, `packages/auth/src/contracts/browser-session.ts` and `apps/workshop/src/modules/identity/server/read-only-identity.ts`.
+Sources: [project structure](./project-structure.md), [monorepo decision](../decisions/2026-07-16-monorepo-turborepo-multi-zone.md), [Discord authentication](./discord-auth-spec.md), `packages/auth/src/server/principal.ts`, `packages/auth/src/contracts/browser-session.ts` and `packages/workshop-governance/src/identity/server/read-only-identity.ts`.
 
 Use the existing desktop topbar composition and the mobile collapse ("...") menu footer. Both apps already use SWR and shared Dialog/Markdown styles:
 
