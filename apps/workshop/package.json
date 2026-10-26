@@ -180,6 +180,7 @@
     "eslint-config-next": "catalog:",
     "jsdom": "catalog:",
     "miniflare": "catalog:",
+    "oxc-transform-react": "catalog:",
     "tailwindcss": "catalog:",
     "tw-animate-css": "catalog:",
     "tsx": "catalog:",

@@ -59,11 +59,17 @@ describe('ReadmeSection', () => {
 
   it('continues from the preview and exposes its pending state', async () => {
     const onContinue = vi.fn();
+    const imageUrl = 'https://assets.example/readme/portrait.webp';
+    const readmeWithImage = {
+      ...readme,
+      preview: `![portrait](${imageUrl})\n\n${readme.preview}`,
+      allowedImageUrls: [imageUrl],
+    };
     const view = render(
       <ReadmeSection
         page={null}
         pending={false}
-        readme={readme}
+        readme={readmeWithImage}
         regionId="release-showcase-test"
         visitedOffsetCount={0}
         onContinue={onContinue}
@@ -76,14 +82,15 @@ describe('ReadmeSection', () => {
     const continueButton = await screen.findByRole('button', {
       name: "Continue viewing",
     });
+    const image = screen.getByRole('img', { name: 'portrait' });
     fireEvent.click(continueButton);
-    expect(onContinue).toHaveBeenCalledWith(readme.preview?.length);
+    expect(onContinue).toHaveBeenCalledWith(readmeWithImage.preview.length);
 
     view.rerender(
       <ReadmeSection
         page={null}
         pending
-        readme={readme}
+        readme={readmeWithImage}
         regionId="release-showcase-test"
         visitedOffsetCount={0}
         onContinue={onContinue}
@@ -92,6 +99,7 @@ describe('ReadmeSection', () => {
       />,
     );
     expect(screen.getByRole('button', { name: "Reading" })).toBeDisabled();
+    expect(screen.getByRole('img', { name: 'portrait' })).toBe(image);
   });
 
   it('keeps rendering Markdown for paged continuations instead of raw source', async () => {

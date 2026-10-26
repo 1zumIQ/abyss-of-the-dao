@@ -274,17 +274,23 @@ export function DirectoryPackageIntentAction({
     const pin = pinRef.current;
     if (!bar || !leading || !full || !pin || typeof ResizeObserver === 'undefined') return;
     const desktop = window.matchMedia('(width > 40rem)');
+    // Shared border-box sizing gives layout widths for buttons and the pending
+    // SVG alike, without including the card's entrance or reflow transform.
+    // Mobile hides utilities, whose computed width then stays `max-content`.
+    const layoutWidth = (element: Element) => Number.parseFloat(getComputedStyle(element).width) || 0;
     const measure = () => {
-      if (bar.clientWidth === 0) return;
+      const availableWidth = bar.clientWidth;
+      if (availableWidth === 0) return;
       const actions = Array.from(leading.children);
       const leadingGap = Number.parseFloat(getComputedStyle(leading).columnGap) || 0;
       const barGap = Number.parseFloat(getComputedStyle(bar).columnGap) || 0;
       const utilityGap = Number.parseFloat(getComputedStyle(pin.parentElement!).columnGap) || 0;
-      const leadingWidth = actions.reduce((width, action) => width + action.getBoundingClientRect().width, 0)
+      const leadingWidth = actions.reduce((width, action) => width + layoutWidth(action), 0)
         + Math.max(0, actions.length - 1) * leadingGap;
-      const utilityWidth = full.getBoundingClientRect().width + pin.getBoundingClientRect().width + utilityGap;
-      pin.parentElement!.style.setProperty('--card-utility-items-width', `${full.getBoundingClientRect().width}px`);
-      const collapsed = desktop.matches && leadingWidth + utilityWidth + barGap > bar.clientWidth;
+      const fullWidth = layoutWidth(full);
+      const utilityWidth = fullWidth + layoutWidth(pin) + utilityGap;
+      pin.parentElement!.style.setProperty('--card-utility-items-width', `${fullWidth}px`);
+      const collapsed = desktop.matches && leadingWidth + utilityWidth + barGap > availableWidth;
       if (!collapsed && (document.activeElement === utilityToggleRef.current
         || utilityMenuRef.current?.contains(document.activeElement))) {
         focusStableControl();

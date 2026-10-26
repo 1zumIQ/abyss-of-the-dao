@@ -164,6 +164,7 @@
     "jsdom": "catalog:",
     "jsonc-parser": "catalog:",
     "miniflare": "catalog:",
+    "oxc-transform-react": "catalog:",
     "postcss": "catalog:",
     "tsrs": "catalog:",
     "tsx": "catalog:",

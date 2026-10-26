@@ -244,6 +244,25 @@ describe('FortuneGallery', () => {
     expect(screen.getByRole('button', { name: '稳扎稳打' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '机缘' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '桃花照命' })).not.toBeInTheDocument();
+
+    catalogSearchStateOverride.current = {
+      status: 'ready',
+      provider: 'substring',
+      isUpdating: false,
+      hits: [{
+        key: 'fortune:1',
+        matchTier: 1,
+        score: 0,
+        provider: 'substring',
+      }],
+    };
+    fireEvent.change(screen.getAllByRole('searchbox', { name: "Search fortunes" })[0], {
+      target: { value: '机缘' },
+    });
+
+    expect(await screen.findByRole('button', { name: '机缘' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '稳扎稳打' })).not.toBeInTheDocument();
+    expect(screen.queryByText("Updating fortune search results")).not.toBeInTheDocument();
   });
 
   it('restores fortune search and highlights from q on hydration', async () => {
@@ -304,7 +323,7 @@ describe('FortuneGallery', () => {
     expect(detailPanel).toHaveTextContent('#1');
   });
 
-  it('updates the detail panel when hovering a different item', async () => {
+  it('keeps selection and details current across hover and keyboard focus', async () => {
     await renderFortunePage();
 
     fireEvent.click(screen.getByRole('button', { name: '机缘' }));
@@ -314,6 +333,14 @@ describe('FortuneGallery', () => {
 
     expect(await screen.findByText('修行速度稳定。')).toBeInTheDocument();
     expect(screen.queryByText('更容易撞见高阶机缘。')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '稳扎稳打' })).toHaveAttribute('aria-current', 'true');
+    expect(screen.getByRole('button', { name: '机缘' })).not.toHaveAttribute('aria-current');
+
+    fireEvent.focus(screen.getByRole('button', { name: '机缘' }));
+
+    expect(await screen.findByText('更容易撞见高阶机缘。')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '机缘' })).toHaveAttribute('aria-current', 'true');
+    expect(screen.getByRole('button', { name: '稳扎稳打' })).not.toHaveAttribute('aria-current');
   });
 
   it('shows the light detail shell while descriptions load and shares one request', async () => {

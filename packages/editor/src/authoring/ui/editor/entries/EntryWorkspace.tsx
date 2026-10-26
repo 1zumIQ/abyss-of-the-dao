@@ -198,14 +198,28 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
   const listValue = listController.snapshot.value;
   const assetItems = assetController.snapshot.value;
   const entries = useMemo(() => orderedEntryItems(listValue), [listValue]);
-  const worldbookEntries = entries.filter((entry) => entry.type !== 'regex');
-  const regexEntries = entries.filter((entry) => entry.type === 'regex');
-  const visibleEntries = entries.filter((entry) => (
-    (filter === 'all' || entry.type === filter)
-    && entry.label.toLocaleLowerCase('zh-CN').includes(query.toLocaleLowerCase('zh-CN'))
-  ));
-  const visibleWorldbookEntries = visibleEntries.filter((entry) => entry.type !== 'regex');
-  const visibleRegexEntries = visibleEntries.filter((entry) => entry.type === 'regex');
+  const worldbookEntries = useMemo(() => entries.filter((entry) => entry.type !== 'regex'), [entries]);
+  const regexEntries = useMemo(() => entries.filter((entry) => entry.type === 'regex'), [entries]);
+  const visibleEntries = useMemo(() => {
+    const normalizedQuery = query.toLocaleLowerCase('zh-CN');
+    return entries.filter((entry) => (
+      (filter === 'all' || entry.type === filter)
+      && entry.label.toLocaleLowerCase('zh-CN').includes(normalizedQuery)
+    ));
+  }, [entries, filter, query]);
+  const visibleWorldbookEntries = useMemo(() => visibleEntries.filter((entry) => entry.type !== 'regex'), [visibleEntries]);
+  const visibleRegexEntries = useMemo(() => visibleEntries.filter((entry) => entry.type === 'regex'), [visibleEntries]);
+  const visibleEntriesRef = useRef(visibleEntries);
+  const mutationEntriesRef = useRef<typeof visibleEntries | null>(null);
+  useLayoutEffect(() => {
+    visibleEntriesRef.current = visibleEntries;
+  }, [visibleEntries]);
+  const handleCollectionMutationPending = useCallback((pending: boolean) => {
+    // Deletion reloads the collection before its completion callback. Keep the
+    // prior visible order so focus still advances from the removed entry.
+    mutationEntriesRef.current = pending ? visibleEntriesRef.current : null;
+    setEntryCollectionMutationPending(pending);
+  }, []);
   const filterActive = filter !== 'all' || query !== '';
   const collectionDisabled = !editable
     || entryListStale
@@ -297,12 +311,12 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
     return () => window.cancelAnimationFrame(frame);
   }, [navigation?.entryId, navigation?.focusPointer]);
 
-  async function flushSelected() {
+  const flushSelected = useCallback(async () => {
     if (!selected) return;
     const sectionId = `entry:${selected.entryId}`;
     const snapshot = coordinator.getSnapshot().sections[sectionId];
     if (snapshot && snapshot.generation !== snapshot.savedGeneration) await coordinator.flush(sectionId);
-  }
+  }, [coordinator, selected]);
 
   async function selectEntry(entryId: string) {
     if (entryId === selected?.entryId) {
@@ -515,7 +529,7 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
     }
   }
 
-  async function closeRecursionForAllEntries() {
+  const closeRecursionForAllEntries = useCallback(async () => {
     if (closingRecursion) return;
     setClosingRecursion(true);
     setMessage(null);
@@ -536,12 +550,13 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
     } finally {
       setClosingRecursion(false);
     }
-  }
+  }, [closingRecursion, flushSelected, initialList.draftId, listController, selected]);
 
-  function handleDeleted(deletedEntryId: string) {
-    const deletedIndex = visibleEntries.findIndex(({ entryId }) => entryId === deletedEntryId);
-    const fallback = visibleEntries[deletedIndex + 1]
-      ?? visibleEntries[deletedIndex - 1]
+  const handleDeleted = useCallback((deletedEntryId: string) => {
+    const visible = mutationEntriesRef.current ?? visibleEntriesRef.current;
+    const deletedIndex = visible.findIndex(({ entryId }) => entryId === deletedEntryId);
+    const fallback = visible[deletedIndex + 1]
+      ?? visible[deletedIndex - 1]
       ?? null;
     pendingListFocusRef.current = fallback
       ? entrySelectionControlId(fallback.entryId)
@@ -549,7 +564,7 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
     entryRequestSequence.current += 1;
     setSelected(null);
     replaceEntryUrlParam(null);
-  }
+  }, []);
 
   const saveMessage = presentDraftSaveMessage(listController.snapshot.message, locale);
   const operationError = renderedMessage ?? (entryListStale ? null : saveMessage);
@@ -737,9 +752,9 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
                 editable={editable && !entryListStale && !importing && batchPending === null}
                 focusPointer={navigation?.focusPointer ?? null}
                 initial={selected}
-                onCloseAllRecursion={() => void closeRecursionForAllEntries()}
+                onCloseAllRecursion={closeRecursionForAllEntries}
                 onDeleted={handleDeleted}
-                onEntryCollectionMutationPendingChange={setEntryCollectionMutationPending}
+                onEntryCollectionMutationPendingChange={handleCollectionMutationPending}
                 onUploadImage={uploadEntryImage}
                 textPosition={navigation?.textPosition ?? null}
               />

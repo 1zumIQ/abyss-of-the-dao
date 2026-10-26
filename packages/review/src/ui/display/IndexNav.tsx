@@ -5,7 +5,6 @@ import { messages } from './messages';
 
 import {
   BookOpen,
-  CheckSquare,
   FileText,
   GitCompare,
   Images,
@@ -81,12 +80,6 @@ export function IndexNav({
           label: translateCopy("reviewindexnav.openingPresets"),
         }]
       : []),
-    {
-      anchor: 'review-section-decision',
-      count: null,
-      icon: CheckSquare,
-      label: translateCopy("reviewdecision.reviewDecision"),
-    },
   ];
 
   return (

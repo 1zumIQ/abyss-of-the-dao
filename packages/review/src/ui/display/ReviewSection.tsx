@@ -2,44 +2,67 @@
 import { useTranslations } from '@daoyuan/i18n/react';
 import { messages } from './messages';
 
-
 import type { ReactNode } from 'react';
 
+import { Badge } from '@daoyuan/ui/badge';
+import { cn } from '@daoyuan/ui/cn';
 import { RefreshActionButton } from '@daoyuan/ui/refresh-action-button';
 
-/** Submission showcase section matches the release-page c-pub-showcase__section structure: title, count, and flat body. */
-export function ShowcaseSection({
+export type ReviewSectionVariant = 'panel' | 'flat';
+
+export function ReviewSection({
+  actions,
   anchorId,
+  busy,
   children,
   count,
+  live,
   title,
+  variant = 'panel',
 }: Readonly<{
-  /** Section anchor ID also prefixes aria-labelledby. */
+  actions?: ReactNode;
   anchorId: string;
+  busy?: boolean;
   children: ReactNode;
-  /** Summary count; null hides the count, such as for one README. */
   count?: number | null;
+  live?: 'polite';
   title: string;
+  variant?: ReviewSectionVariant;
 }>) {
   const translateCopy = useTranslations(messages);
+  const hasActions = actions !== undefined && actions !== null;
+  const hasCount = count !== undefined && count !== null;
+
   return (
     <section
+      aria-busy={busy}
       aria-labelledby={`${anchorId}-title`}
-      className="c-pub-showcase__section"
+      aria-live={live}
+      className={cn(
+        'c-review-section',
+        variant === 'panel' ? 'c-panel' : 'c-review-section--flat',
+      )}
       id={anchorId}
     >
-      <div className="c-pub-showcase__head">
-        <h2 id={`${anchorId}-title`}>{title}</h2>
-        {count === undefined || count === null ? null : (
-          <span className="c-pub-showcase__count">{translateCopy("reviewshowcasesection.total")}{count} {translateCopy("reviewdecision.items")}</span>
-        )}
+      <div className="c-panel__head c-review-section__head">
+        <h2 className="c-panel__title" id={`${anchorId}-title`}>{title}</h2>
+        {hasActions || hasCount ? (
+          <div className="c-review-section__badges">
+            {hasCount ? (
+              <Badge variant="outline">
+                {translateCopy("reviewshowcasesection.total")}{count} {translateCopy("reviewdecision.items")}
+              </Badge>
+            ) : null}
+            {actions}
+          </div>
+        ) : null}
       </div>
-      {children}
+      <div className="c-panel__body c-review-section__body">{children}</div>
     </section>
   );
 }
 
-export function ShowcaseSkeleton() {
+export function ReviewSkeleton() {
   return (
     <div
       aria-hidden="true"
@@ -53,7 +76,7 @@ export function ShowcaseSkeleton() {
   );
 }
 
-export function ShowcaseErrorNote({
+export function ReviewErrorNote({
   onRetry,
 }: Readonly<{ onRetry: () => void }>) {
   const translateCopy = useTranslations(messages);
@@ -70,6 +93,6 @@ export function ShowcaseErrorNote({
   );
 }
 
-export function ShowcaseEmptyNote({ note }: Readonly<{ note: string }>) {
+export function ReviewEmptyNote({ note }: Readonly<{ note: string }>) {
   return <p className="c-empty-note">{note}</p>;
 }

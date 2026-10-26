@@ -10,11 +10,11 @@ import type { ReviewEntrySummaryTransportV1 } from '@daoyuan/review/domain';
 import { Badge } from '@daoyuan/ui/badge';
 import { reviewEntryTypeLabels } from '@daoyuan/review/ui/display/EntryView';
 import {
-  ShowcaseEmptyNote,
-  ShowcaseErrorNote,
-  ShowcaseSection,
-  ShowcaseSkeleton,
-} from '@daoyuan/review/ui/display/ShowcaseSection';
+  ReviewEmptyNote,
+  ReviewErrorNote,
+  ReviewSection,
+  ReviewSkeleton,
+} from '@daoyuan/review/ui/display/ReviewSection';
 
 import { useReviewSectionPage } from './use-review-section-page';
 
@@ -62,14 +62,14 @@ export function EntriesSectionData({
   const items = section.page?.items ?? [];
 
   return (
-    <ShowcaseSection anchorId="review-section-entries" title={translateCopy("reviewentriessectiondata.entry")}>
-      {section.isLoading ? <ShowcaseSkeleton /> : null}
+    <ReviewSection anchorId="review-section-entries" title={translateCopy("reviewentriessectiondata.entry")}>
+      {section.isLoading ? <ReviewSkeleton /> : null}
       {section.error && !section.page ? (
-        <ShowcaseErrorNote onRetry={section.reload} />
+        <ReviewErrorNote onRetry={section.reload} />
       ) : null}
       {section.page ? (
         items.length === 0 ? (
-          <ShowcaseEmptyNote note={translateCopy("reviewentriessectiondata.thisSubmissionHasNoEntries")} />
+          <ReviewEmptyNote note={translateCopy("reviewentriessectiondata.thisSubmissionHasNoEntries")} />
         ) : (
           <div className="c-pub-entry-groups">
             {ENTRY_GROUP_ORDER.map((type) => {
@@ -117,6 +117,6 @@ export function EntriesSectionData({
           totalCount={section.page.total}
         />
       ) : null}
-    </ShowcaseSection>
+    </ReviewSection>
   );
 }

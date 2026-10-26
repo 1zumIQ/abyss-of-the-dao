@@ -2,13 +2,12 @@ import { characterAffiliations, type Affiliation, type Gender, type RealmTier, t
 import type { GalleryCharacter } from '@/features/gallery/gallery';
 
 export interface CharacterFilters {
-  query: string;
   genders: Set<Gender>;
   worlds: Set<World>;
   realms: Set<RealmTier>;
   affiliations: Set<Affiliation>;
   favoritesOnly: boolean;
-  favoriteNames: Set<string>;
+  favoriteNames: ReadonlySet<string>;
 }
 
 export function filterCharacters(

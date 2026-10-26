@@ -6,10 +6,10 @@ import { messages } from './messages';
 import { SafeReadme } from '@daoyuan/registry/ui/SafeReadme';
 
 import {
-  ShowcaseErrorNote,
-  ShowcaseSection,
-  ShowcaseSkeleton,
-} from '@daoyuan/review/ui/display/ShowcaseSection';
+  ReviewErrorNote,
+  ReviewSection,
+  ReviewSkeleton,
+} from '@daoyuan/review/ui/display/ReviewSection';
 
 import { useReviewSubmissionSection } from './hooks';
 
@@ -23,13 +23,13 @@ export function ReadmeSectionData({
   const failed = section.error !== undefined && readme === null;
 
   return (
-    <ShowcaseSection
+    <ReviewSection
       anchorId="review-section-readme"
       title={translateCopy("reviewreadmesectiondata.releaseDescriptionReadme")}
     >
-      {section.isLoading ? <ShowcaseSkeleton /> : null}
+      {section.isLoading ? <ReviewSkeleton /> : null}
       {failed ? (
-        <ShowcaseErrorNote onRetry={() => void section.mutate()} />
+        <ReviewErrorNote onRetry={() => void section.mutate()} />
       ) : null}
       {/* Keep the README anchor in every content state so validation findings can link to it. */}
       <div id="review-file-README.md">
@@ -62,6 +62,6 @@ export function ReadmeSectionData({
           )
         ) : null}
       </div>
-    </ShowcaseSection>
+    </ReviewSection>
   );
 }

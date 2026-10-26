@@ -3,6 +3,7 @@ import { DEFAULT_LOCALE, translate, type Locale } from '@daoyuan/i18n/core';
 
 import { useTranslations, useLocale } from '@daoyuan/i18n/react';
 import { messages } from './messages';
+import { memo } from 'react';
 import type {
   WorkshopAuthoringDashboardPackageV1,
   WorkshopAuthoringDashboardV1,
@@ -73,7 +74,7 @@ export interface OverviewProps {
   onToggleStat: (stat: DashboardStatFilter) => void;
 }
 
-export function Overview({
+export const Overview = memo(function Overview({
   activeStat,
   dashboard,
   onToggleStat,
@@ -130,4 +131,4 @@ export function Overview({
       </div>
     </section>
   );
-}
+});
