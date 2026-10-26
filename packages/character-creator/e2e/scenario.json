@@ -1,0 +1,5 @@
+{
+  "firstText": "晨光越过青石山门，青禾拂去衣上薄霜，向着云海中的小径迈出第一步。",
+  "generatedFirstText": "晨光越过青石山门，青禾拂去衣上薄霜，向着云海中的小径迈出第一步。\n<UpdateVariable><Analysis>The opening establishes the location.</Analysis><JSONPatch>[{\"op\":\"replace\",\"path\":\"/世界/当前地点\",\"value\":\"青石山门\"}]</JSONPatch></UpdateVariable>",
+  "openingLocation": "青石山门"
+}

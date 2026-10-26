@@ -182,8 +182,9 @@ Capability extraction status:
   exact-resource reads and Registry failure presentation, the Registry action-slot
   bridge and the configured Worker snapshot acceptor. Previewer does not depend
   on Registry implementations or React contexts. Workshop also keeps the browser
-  observability reporting suites and the character-creator install integration test
-  that composes Scripts' CLI. Domain owns TS solving semantics and shared semantic
+  observability reporting suites and the compiled character-creator signed-artifact
+  and Tavern-projection integration test that composes Scripts' CLI. Native
+  controller install/restore/CAS browser acceptance belongs to Tavern Runtime. Domain owns TS solving semantics and shared semantic
   vectors exercised by both the TS solver and Previewer's real adapter/WASM path.
 - Database is complete for the Workshop PostgreSQL lineage. `@daoyuan/database`
   owns the schema and constraints (`/workshop/schema`), the immutable migration
@@ -314,7 +315,7 @@ server/browser separation and all [shipped contracts](./schema-evolution.md).
 
 ### 4.3 Scripts
 
-`apps/scripts` owns `/scripts/**`, `/scripts/api/**`, `/scripts-static/**`, `assetPrefix=/scripts-static`, configured build entrypoints (`src/entrypoints`, which bind build-time origins, release and build identity), esbuild/Vite assembly, fixtures/performance/browser tests, and R2/CDN release/promotion/purge. `@daoyuan/tavern-runtime` owns the Tavern host/controller, bootstrap and the public `DaoyuanWorkshopAPI` (`open`, `getEntry`, `getImages`); `@daoyuan/terms-widget` owns the Term Widget; `@daoyuan/character-creator` owns the Vue character creator; `@daoyuan/applause/widget` owns the Applause Widget elements, gestures and embed lifecycle. Each package owns its own message catalog. Host locale detection belongs to `@daoyuan/i18n/browser`, neutral host-embedding mechanisms to `@daoyuan/ui/embed/*`, the host-theme observer to `@daoyuan/modal/embed/protocol/host-theme`, and the constrained external Auth host bridge to `@daoyuan/auth/external-auth-host`.
+`apps/scripts` owns `/scripts/**`, `/scripts/api/**`, `/scripts-static/**`, `assetPrefix=/scripts-static`, configured build entrypoints (`src/entrypoints`, which bind build-time origins, release and build identity), esbuild/Vite assembly, fixture delivery and composed-artifact/performance checks, and R2/CDN release/promotion/purge. `@daoyuan/tavern-runtime` owns the Tavern host/controller, bootstrap and the public `DaoyuanWorkshopAPI` (`open`, `getEntry`, `getImages`); `@daoyuan/terms-widget` owns the Term Widget; `@daoyuan/character-creator` owns the Vue character creator; `@daoyuan/applause/widget` owns the Applause Widget elements, gestures and embed lifecycle. Character Creator's behavior E2E lives in `packages/character-creator/e2e`; Tavern Runtime's native install/restore E2E lives in `packages/tavern-runtime/e2e`. These suites consume built artifacts and isolated fixture manifests, without importing App build or fixture code. Scripts retains the build CLI and fixture startup/seeding. Each package owns its own message catalog. Host locale detection belongs to `@daoyuan/i18n/browser`, neutral host-embedding mechanisms to `@daoyuan/ui/embed/*`, the host-theme observer to `@daoyuan/modal/embed/protocol/host-theme`, and the constrained external Auth host bridge to `@daoyuan/auth/external-auth-host`.
 
 `DAOYUAN_SCRIPTS_ZONE_ENABLED` must equal `true`; disabled business/static/function paths return 404. Enabled fixture assets are anonymous, read-only, no-store, and noindex. Builds/deployments never publish CDN assets.
 

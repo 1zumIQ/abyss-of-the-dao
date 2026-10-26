@@ -5,9 +5,10 @@ import { getOpeningCardIdentity, validateOpeningRandomState } from '@daoyuan/car
 import { decodeFrozenBytes, safeDecodeFrozenBytes } from '@daoyuan/schema/versioned-envelope-testing';
 import { OpeningStorageError, createOpeningDraftStore, openingDraftKey } from './chat-draft';
 import { decodeOpeningPresetImport, readLegacyOpeningPresets } from './legacy-presets';
-import { openingChatDraftCodec, openingOwnershipCodec } from './contracts';
+import { openingChatDraftCodec, openingCompletionCodec, openingOwnershipCodec, openingReplyReceiptCodec, openingSetupReceiptCodec } from './contracts';
 import rawPendingV52 from './fixtures/chat-draft-v1-pending-5.2.0.json';
 import rawPendingV53 from './fixtures/chat-draft-v1-pending-5.3.0.json';
+import rawPendingV3 from './fixtures/chat-draft-v3-pending-5.3.0.json';
 
 const target = { avatar: 'same-name:card.png', chatId: 'chat:one' };
 afterEach(() => localStorage.clear());
@@ -35,7 +36,7 @@ describe('chat-scoped drafts and read-only legacy import', () => {
     expect(validateOpeningRandomState(pending.target.coreVersion, pending.values)).toEqual([]);
     expect(store.raw()).toBe(raw);
     store.save(restored);
-    expect(JSON.parse(store.raw()!)).toEqual({ schemaVersion: 3, data: restored });
+    expect(JSON.parse(store.raw()!)).toEqual({ schemaVersion: 4, data: restored });
     expect(createOpeningDraftStore(localStorage, target).load()).toEqual(restored);
   });
   it.each([undefined, null, 42, 'sha256:invalid'])('rejects an invalid shipped v1 hash (%s) before normalization', (cardManifestHash) => {
@@ -58,7 +59,7 @@ describe('chat-scoped drafts and read-only legacy import', () => {
     localStorage.setItem(openingDraftKey(target), JSON.stringify(fixture));
     expect(() => createOpeningDraftStore(localStorage, target).load()).toThrow('cannot be read');
   });
-  it('reads a v1 draft without pending and writes only v2 on the next save', () => {
+  it('reads a v1 draft without pending and writes only v4 on the next save', () => {
     const data = { values: createOpeningDraft(), step: 2, pending: null };
     const raw = JSON.stringify({ schemaVersion: 1, data });
     localStorage.setItem(openingDraftKey(target), raw);
@@ -66,10 +67,10 @@ describe('chat-scoped drafts and read-only legacy import', () => {
     expect(store.load()).toEqual(data);
     expect(store.raw()).toBe(raw);
     store.save(data);
-    expect(JSON.parse(store.raw()!)).toEqual({ schemaVersion: 3, data });
+    expect(JSON.parse(store.raw()!)).toEqual({ schemaVersion: 4, data });
   });
   it('rejects a future envelope even with otherwise valid pending data', () => {
-    const raw = JSON.stringify({ ...rawPendingV53, schemaVersion: 4 });
+    const raw = JSON.stringify({ ...rawPendingV53, schemaVersion: 5 });
     localStorage.setItem(openingDraftKey(target), raw);
     const store = createOpeningDraftStore(localStorage, target);
     expect(() => store.load()).toThrow('newer version');
@@ -90,7 +91,7 @@ describe('chat-scoped drafts and read-only legacy import', () => {
     expect(restored.pending?.firstText).toBe(data.pending!.firstText);
     expect(store.raw()).toBe(raw);
   });
-  it('retains legacy MVU replacement semantics when v2 pending is saved by v3', () => {
+  it('retains legacy MVU replacement semantics when v2 pending is saved by v4', () => {
     const data = openingChatDraftCodec.decode(rawPendingV53).data;
     const pending = { ...data.pending!, mvu: undefined };
     const restored = openingChatDraftCodec.decode({ schemaVersion: 2, data: { ...data, pending } }).data;
@@ -135,6 +136,46 @@ describe('chat-scoped drafts and read-only legacy import', () => {
       message: { mes: '[重塑仙缘]', is_user: false },
       worldbookName: '共享原书',
     });
+  });
+  it('reads frozen v3 pending as a single-message attempt without recalculating MVU', () => {
+    const raw = JSON.stringify(rawPendingV3);
+    localStorage.setItem(openingDraftKey(target), raw);
+    const store = createOpeningDraftStore(localStorage, target);
+    const restored = store.load()!;
+    expect(restored.pending).toEqual({ ...rawPendingV3.data.pending, layout: 'single-message' });
+    expect(store.raw()).toBe(raw);
+    store.save(restored);
+    expect(JSON.parse(store.raw()!)).toEqual({ schemaVersion: 4, data: restored });
+  });
+  it.each([null, '新的首轮正文。'])('roundtrips a two-message attempt with firstText=%s', (firstText) => {
+    const previous = openingChatDraftCodec.decode(rawPendingV3).data;
+    const data = {
+      ...previous,
+      pending: { ...previous.pending!, layout: 'two-message' as const, mvu: previous.pending!.mvu!,
+        firstText, setupText: '【开局资料】\n姓名：青禾' },
+    };
+    const store = createOpeningDraftStore(localStorage, target);
+    store.load(); store.save(data);
+    expect(JSON.parse(store.raw()!)).toEqual({ schemaVersion: 4, data });
+    expect(createOpeningDraftStore(localStorage, target).load()).toEqual(data);
+  });
+  it('preserves setup text larger than the independent first-reply limit', () => {
+    const previous = openingChatDraftCodec.decode(rawPendingV3).data;
+    const setupText = `【开局资料】\n${'甲'.repeat(32768)}\n${'乙'.repeat(32768)}`;
+    const data = { ...previous, pending: { ...previous.pending!, layout: 'two-message' as const,
+      mvu: previous.pending!.mvu!, firstText: null, setupText } };
+    const store = createOpeningDraftStore(localStorage, target);
+    store.load(); store.save(data);
+    expect(createOpeningDraftStore(localStorage, target).load()?.pending).toEqual(data.pending);
+  });
+  it('rejects incomplete historical pending instead of interpreting it as a new attempt', () => {
+    expect(openingChatDraftCodec.safeDecode({ ...rawPendingV3, data: {
+      ...rawPendingV3.data, pending: { ...rawPendingV3.data.pending, firstText: null },
+    } }).success).toBe(false);
+    expect(openingChatDraftCodec.safeDecode({ schemaVersion: 4, data: {
+      ...rawPendingV3.data, pending: { ...rawPendingV3.data.pending, layout: 'two-message',
+        firstText: null, setupText: '开局资料', mvu: null },
+    } }).success).toBe(false);
   });
   it('prevents a stale store from overwriting a concurrently updated draft', () => {
     const key = openingDraftKey(target);
@@ -195,6 +236,20 @@ describe('chat-scoped drafts and read-only legacy import', () => {
 });
 
 describe('shipped opening ownership bytes', () => {
+  it('normalizes frozen v1 completion and writes explicit layout in v2', () => {
+    const raw = '{"schemaVersion":1,"data":{"attemptId":"01890d57-02d8-4cc1-98a1-123456789abc","worldbookName":"道渊开局 · 01890d57-02d8-4cc1-98a1-123456789abc"}}';
+    const completion = decodeFrozenBytes(openingCompletionCodec, raw).data;
+    expect(completion.layout).toBe('single-message');
+    expect(openingCompletionCodec.encode(completion)).toEqual({ schemaVersion: 2, data: completion });
+    const current = { ...completion, layout: 'two-message' as const };
+    expect(openingCompletionCodec.decode(openingCompletionCodec.encode(current)).data).toEqual(current);
+    expect(safeDecodeFrozenBytes(openingCompletionCodec, raw.replace('"schemaVersion":1', '"schemaVersion":3')).success).toBe(false);
+  });
+  it.each([openingSetupReceiptCodec, openingReplyReceiptCodec])('roundtrips independent stage receipts', (codec) => {
+    const data = { attemptId: '01890d57-02d8-4cc1-98a1-123456789abc', worldbookName: '道渊开局 · 01890d57-02d8-4cc1-98a1-123456789abc' };
+    expect(codec.decode(codec.encode(data))).toEqual({ schemaVersion: 1, data });
+    expect(codec.safeDecode({ schemaVersion: 2, data }).success).toBe(false);
+  });
   it('reads frozen shipped entry ownership and rejects unknown versions', () => {
     const frozenShippedOwnershipEnvelope = '{"schemaVersion":1,"data":{"attemptId":"01890d57-02d8-4cc1-98a1-123456789abc","avatar":"same-name:card.png","chatId":"chat:one","retainedHash":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","settingHash":"sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}}';
     expect(decodeFrozenBytes(openingOwnershipCodec, frozenShippedOwnershipEnvelope)).toEqual({
@@ -237,7 +292,7 @@ describe('draft storage failure evidence', () => {
     expect(caught(() => store.save(draft()))).toMatchObject({ code: 'corrupt', cause: corrupt });
     expect(store.raw()).toBe('{not json');
 
-    localStorage.setItem(openingDraftKey(target), JSON.stringify({ schemaVersion: 4, data: {} }));
+    localStorage.setItem(openingDraftKey(target), JSON.stringify({ schemaVersion: 5, data: {} }));
     const future = caught(() => store.load());
     expect(future).toMatchObject({ code: 'future' });
     expect(future.cause).toMatchObject({ name: 'ZodError' });

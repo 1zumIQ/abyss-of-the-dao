@@ -1,6 +1,6 @@
 # Character creator build and release
 
-Updated: 2026-10-13.
+Updated: 2026-10-26.
 
 Character Creator owns the Vue interface, draft persistence, creation-specific Host
 orchestration, diagnostics and behavior tests. Domain/Rules/Card Data and Tavern
@@ -59,11 +59,13 @@ this runbook retains the current build/release commands and compatibility eviden
   eligibility still checks the initial message, active swipe, completion evidence
   and chat baseline. Uninitialized MVU is a separate failure; the entire MVU no
   longer has to equal the original template.
-- The draft writer emits v3; readers retain v1/v2/v3 under the same localStorage
-  key. New pending writes freeze validated `mvu.statData` and `mvu.skipped`; retries
-  never recalculate them. Historical v1/v2 pending values normalize to `mvu: null`
-  and retain the old initialization/eligibility algorithm and original pending
-  JSON where required. Old creators cannot read v3: update them and preserve
+- The draft writer emits v4; readers retain v1–v4 under the same localStorage
+  key. New pending writes freeze canonical setup text, setting entries and
+  validated `mvu.statData`/`mvu.skipped`, then freeze the first reply when it is
+  available. Retries never recalculate frozen results. Historical v1/v2 pending
+  values normalize to `mvu: null` and retain the old initialization/eligibility
+  algorithm and original pending JSON where required. V3 pending retains its
+  frozen MVU result and single-message delivery. Old creators cannot read v4: update them and preserve
   the draft instead of clearing it or rolling back without the matching reader.
   Storage failures keep the browser, parse or schema exception as `cause`. A
   write the browser accepted but did not read back unchanged is `unconfirmed`,
@@ -75,43 +77,70 @@ this runbook retains the current build/release commands and compatibility eviden
   with its Workshop origin, so a report can be matched to the Regex artifact
   that produced it. They stay local: the creator has no remote error reporter.
 - Protagonist, technique, trait and partner settings become individually editable
-  reference-book entries in the game's language; the first turn reuses their
+  reference-book entries in the game's language; the setup message reuses their
   bodies. Historical owned JSON entries convert to this prose form while
   retaining unrelated entries and settings. Edits, deletion and disabled entries
   do not trigger whole-book hash/content checks. Completed openings can clear
   pending state after book edits/deletion/rebinding, without resetting MVU.
   New books carry independent lightweight write evidence to distinguish interrupted
-  empty creation; historical ownership readers remain. Workshop directory,
-  shared-preset and completion-marker versions remain unchanged.
+  empty creation; historical ownership readers remain. Workshop directory and
+  shared-preset versions remain unchanged. Completion writes v2 and reads v1/v2;
+  independent setup and reply receipts each use v1.
 - Reference books retain their explanatory role: new books are not automatically
   chat/character-bound or globally enabled and do not copy the chat worldbook.
   Preserve unique names, write/readback verification and retries. During current
   opening/recovery, detach only the exact book named by initial-message completion
   evidence or pending state. Never enumerate/read unrelated books. Missing,
   corrupt, unsupported or unconvertible historical entries do not block recovery.
-- Generated first turns use current Tavern presets and worldbook rules, preserving
-  HTML, variable blocks and code fences. Native generation may update timed-world-
-  info metadata. A name alone is sufficient input.
-- Conflict detection checks the same chat/swipe, unique initial message, placeholder
-  body and completion marker. The placeholder or first-turn body may follow one
-  non-blank display label line, such as a third-party floor number; the opening
-  replaces that whole text, and any other edit remains a conflict. The unchanged
-  Regex already renders the creator below such a line. Start writes from the
+- New openings save opening information and the complete initial MVU envelope at
+  message 0. The canonical setup text enters the generation context. Generated
+  first turns use current Tavern presets and worldbook rules, preserving HTML,
+  variable blocks and code fences. A name alone is sufficient input. Native
+  generation may update timed-world-info metadata. Setup facts are escaped literal
+  text in message 0 so Tavern and Helper
+  rendering cannot execute authored macros, HTML or Markdown. Canonical facts
+  remain unchanged in pending state, the guide and the generation context.
+- The first story reply is frozen and appended as assistant message 1 through
+  native `createChatMessages` with `refresh: 'affected'`. MVU processes that
+  message using message 0 as its baseline and owns the resulting variables and
+  status bar. The creator never applies the reply's update commands itself.
+  Reply creation alone does not establish successful MVU processing: check the
+  native result and persisted readback before recording completion. Native MVU
+  may defer its received-message handler; the creator waits for its result
+  without replaying the message event. Recovery
+  recognizes an existing reply from the same attempt instead of appending it
+  again or resetting its variables.
+- Unfinished message 0 keeps the creator marker so reloading retains a recovery
+  entry. Completion removes that marker and preserves the opening information.
+  Conflict detection checks the same chat/swipe, expected setup/reply boundary
+  and attempt receipts. Historical single-message pending keeps its original
+  placeholder/first-turn checks. Expected text may follow one non-blank display
+  label line, such as a third-party floor number; other setup edits remain a
+  conflict. Native reply processing may change reply text and variables. The
+  unchanged Regex renders the creator below that line. Start writes from the
   latest server message. Merge chat metadata only at the top level, preserving
   server values and adding missing host initialization fields; do not restore deleted nested fields or array items.
-  Save the current EJS marker with the first turn and read completion evidence from
+  Preserve the initial message's current EJS marker and read completion evidence from
   that same write. Real conflicts show field paths without chat text or variables.
   Completed recovery can clear pending state after later messages; incomplete
-  initialization still verifies the initial-message/message-count boundary.
+  initialization still verifies the expected message-count boundary.
 - UUIDs use the existing `uuid` dependency. Shared SHA-256 supports LAN HTTP when
   SubtleCrypto is unavailable, covering drafts, fixed/generated openings and
   pending recovery. Workshop Ed25519 and DPoP requirements remain unchanged.
   Real compiled mounting/draft recovery is checked by:
 
 ```sh
-pnpm --filter @daoyuan/scripts exec playwright test -c e2e/character-creator/http-crypto.config.ts
+pnpm build:character-creator \
+  --workshop-origin https://workshop.example \
+  --out-dir "$PWD/artifacts/character-creator/acceptance"
+CHARACTER_CREATOR_ARTIFACT_DIR="$PWD/artifacts/character-creator/acceptance" \
+  pnpm --filter @daoyuan/character-creator test:e2e:http-crypto
 ```
 
+Behavior E2E lives in `packages/character-creator/e2e` and consumes the existing
+Scripts build outputs; [the suite README](../../packages/character-creator/e2e/README.md)
+documents native, auth, visual and HTTP acceptance. Scripts retains fixture
+assembly/startup/seeding. Tavern Runtime owns native installation/restore tests.
 Host-boundary tests prove opening persistence. Installed Regex/MODs require the
 normal build, release and import workflow to receive changes.
 
