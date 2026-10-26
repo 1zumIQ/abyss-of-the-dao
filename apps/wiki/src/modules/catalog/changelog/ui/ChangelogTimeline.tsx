@@ -13,10 +13,8 @@ import {
 } from 'react';
 import type { ReactVirtualizer } from '@tanstack/react-virtual';
 import { useAppRouterWindowVirtualizer } from '@daoyuan/ui/window-virtualizer';
-import {
-  ChangelogCharacterLink,
-  resolveChangelogModalRoute,
-} from '@/modules/catalog/changelog/modal-opening';
+import { ChangelogCharacterLink } from '@/modules/catalog/changelog/modal-opening';
+import { resolveRootSlotModalRoute } from '@daoyuan/catalog-modal/routes';
 import { ChangelogModalNavigationState } from '@/modules/catalog/changelog/client';
 import { useHydrated } from '@daoyuan/wiki-ui/shell/useHydrated';
 import { chunkRows, getRootFontSize, readCssLength } from '@daoyuan/wiki-ui/shell/grid-metrics';
@@ -26,7 +24,7 @@ import {
 } from '@daoyuan/content/versioning';
 import { characterPath } from '@daoyuan/content/character/routes';
 import { TextAvatar } from '@daoyuan/wiki-ui/character';
-import { ThumbnailImage } from '@/platform/image/client';
+import { useImageComponents } from '@daoyuan/ui/image/components';
 import {
   getPreviousChangelogVersion,
   type ChangelogItem,
@@ -117,7 +115,7 @@ function measureRows(element: HTMLElement, options: RowMeasureOptions): RowMetri
 
 function characterPathWithModal(version: VersionKey, name: string): ChangelogCharacterRoute {
   const canonicalPath = characterPath(version, name) as import('next').Route;
-  const target = resolveChangelogModalRoute(canonicalPath);
+  const target = resolveRootSlotModalRoute(canonicalPath);
   return {
     href: target.href,
     as: target.displayPath ?? canonicalPath,
@@ -239,6 +237,7 @@ function AddedCharacterCard({
   character: ChangelogAddedCharacter;
   version: VersionKey;
 }) {
+  const { ThumbnailImage } = useImageComponents();
   const route = characterPathWithModal(version, character.name);
 
   return (
@@ -369,6 +368,7 @@ function UpdatedCharacterCard({
   previousVersion?: VersionKey;
   virtualized?: boolean;
 }) {
+  const { ThumbnailImage } = useImageComponents();
   const t = useTranslations(messages);
   const oldVersionLink = previousVersion ? characterPathWithModal(previousVersion, character.name) : undefined;
   const newVersionLink = characterPathWithModal(version, character.name);

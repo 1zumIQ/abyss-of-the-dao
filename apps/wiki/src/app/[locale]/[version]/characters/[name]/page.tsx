@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { notFound, redirect } from 'next/navigation';
 import { isAgentFriendlyEnabled } from '#publishing/agent-friendly';
 import { VERSION_LABELS, normalizeVersionKey } from '@daoyuan/content/versioning';
-import { StandaloneCharacterPage } from '@/modules/catalog/character-detail/ui';
+import { StandaloneCharacterPage } from '@daoyuan/catalog-modal/character-detail/ui';
 import { characterPath, isCanonicalRouteName } from '@daoyuan/content/character/routes';
 import {
   absoluteAgentUrl,
@@ -11,7 +11,7 @@ import {
   characterMarkdownPath,
 } from '@daoyuan/publishing/paths';
 import { formatWikiTitle } from '@/modules/catalog/publishing/metadata';
-import { getCharacterDetailRouteData } from '@/modules/catalog/character-detail/server';
+import { getCharacterDetailRouteData } from '@daoyuan/catalog-modal/character-detail/server';
 import { wikiCatalog } from '@/platform/catalog';
 
 type CharacterPageParams = {
@@ -80,7 +80,7 @@ export default async function CharacterPage({ params }: { params: Promise<Charac
   const version = normalizeVersionKey(rawVersion);
   if (!version) notFound();
 
-  const routeData = await getCharacterDetailRouteData(version, rawName);
+  const routeData = await getCharacterDetailRouteData(wikiCatalog, version, rawName);
   if (!routeData) notFound();
 
   if (routeData.matchedBy === 'alias' || !isCanonicalRouteName(rawName, routeData.canonicalName)) {

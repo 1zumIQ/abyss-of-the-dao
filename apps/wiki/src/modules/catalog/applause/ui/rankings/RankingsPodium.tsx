@@ -10,7 +10,7 @@ import { getApplauseBadgeTier } from '@daoyuan/applause/domain/ranking';
 import type { RankingsBoardPresentationEntry } from '@/modules/catalog/applause/rankings-presentation';
 import { ApplauseRankBadge } from '@daoyuan/applause/rank-badge';
 import { TextAvatar } from '@daoyuan/wiki-ui/character';
-import { ThumbnailImage } from '@/platform/image/client';
+import { useImageComponents } from '@daoyuan/ui/image/components';
 
 const PODIUM_PORTRAIT_ASPECT_RATIO = 2 / 3;
 const FIRST_PORTRAIT_SIZES = '(max-width: 45rem) 36vw, 15rem';
@@ -25,6 +25,7 @@ export function RankingsPodium({
 }: {
   entries: RankingsBoardPresentationEntry[];
 }) {
+  const { ThumbnailImage } = useImageComponents();
   const t = useTranslations(messages);
   if (entries.length === 0) return null;
   return (

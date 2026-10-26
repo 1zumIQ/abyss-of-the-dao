@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
-import { ModalInteractionProvider } from '@/modules/catalog/modal/client';
+import { ModalInteractionProvider } from '@daoyuan/catalog-modal/client';
 import ModalLorePage from './page';
 
 const notFoundMock = vi.hoisted(() => vi.fn(() => {

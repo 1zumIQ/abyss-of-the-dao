@@ -9,9 +9,6 @@ export {
   type GalleryFilterValues,
 } from './gallery-filter-search-params';
 export {
-  resolveGalleryModalRoute,
-} from './gallery-modal-routes';
-export {
   useGalleryModalOpening,
 } from './use-gallery-modal-opening';
 export { useGalleryPendingModalTargetOpening } from './use-pending-modal-target-opening';

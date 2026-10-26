@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import {
   ModalInteractionProvider,
   RouteModalCoordinatorStateProvider,
-} from '@/modules/catalog/modal/client';
+} from '@daoyuan/catalog-modal/client';
 import {
   DEFAULT_PORTRAIT_PREFERENCES,
   type PortraitPreferences,

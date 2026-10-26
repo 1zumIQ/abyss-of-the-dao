@@ -12,8 +12,8 @@ import {
 import { GalleryClient } from './GalleryClient';
 import type { CatalogSearchState } from '@daoyuan/catalog-data/client/use-catalog-search';
 import { GalleryClientProvider } from './gallery-client-context';
-import { ModalInteractionProvider, useModalInteraction } from '@/modules/catalog/modal/client';
-import { RouteModalCoordinatorProvider } from '@/modules/catalog/modal/ui/RouteModalCoordinatorProvider';
+import { ModalInteractionProvider, useModalInteraction } from '@daoyuan/catalog-modal/client';
+import { RouteModalCoordinatorProvider } from '@daoyuan/catalog-modal/views/ui/RouteModalCoordinatorProvider';
 import { UserPreferencesProvider } from '@daoyuan/catalog-preferences/client';
 import { flushPendingUpdates } from '@daoyuan/config/testing/flush-pending-updates';
 import { ApplauseStore } from '@daoyuan/applause/client/store';

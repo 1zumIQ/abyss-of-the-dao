@@ -94,8 +94,10 @@ URLs. Workshop consumes that public API without a second index, proxy or rendere
 The `(route-modal)` group keeps the parallel slot for Gallery, Rankings, Changelog
 and Share; the root layout has no named modal slot. Canonical `(.)` routes and
 Changelog `/modal/{targetVersion}/**` transport remain App route configuration.
-Catalog Browser owns content rendering, modal state, source mapping and portrait
-prefetch; UI remains neutral, and App binds router/image/cache resources.
+`@daoyuan/catalog-modal` owns content rendering, modal state, source mapping and
+portrait prefetch; its server reads receive `wikiCatalog` per call. UI remains
+neutral, and App binds router and cache resources and the image adapter
+(`platform/image/client`) that package views render through.
 
 Cloudflare main-site CN restrictions include Workshop paths at the same ingress. See [geo redirect](../compose/spec/wiki-main-site-geo-redirect.md), [modal routing](../decisions/2026-08-06-gallery-canonical-intercepted-modal-routes.md), and [Wiki runtime](./wiki-cloudflare-runtime.md).
 
@@ -336,6 +338,7 @@ Packages may serve a single app under the capability rule above. This table reco
 | monitoring | neutral server health/readiness responses and Bearer semantics; browser-safe Sentry destination policy and request-lifetime facts; shared operation tracing and failure-phase diagnostics, with platform providers inside the package | `/server`, `/sentry`, `/tracing`, `/failure-phase` |
 | notifications | cross-app commands/views/signals and the notification center; server rules, projections, voting, persistence, consumer API, socket upgrade and SQLite Actor core; the management HTTP adapter, page, form and client behind an injected host | `/contracts`, `/ui/notification-center`, `/notification-center.css`, `/server`, `/server/actors`, `/administration/server`, `/administration/ui` |
 | catalog-preferences | Wiki favorites and image-setting contracts with their storage codecs, legacy-domain preference migration, the preferences provider and local-storage hook, runtime chrome, favorite/character actions, image settings and the migration import and banner | `/domain`, `/migration`, `/client`, `/client/UserPreferencesProvider`, `/ui/*` |
+| catalog-modal | Wiki modal route contracts, canonical mapping and the intercepted/root-slot source resolvers; the modal session, history, prefetch and coordinator; character and lore modal views, loading states and embeds; the standalone character page and share landing; modal and character-detail projections over a supplied catalog reader and the modal asset route | `/contracts`, `/routes`, `/client`, `/client/*`, `/loading`, `/embed/*`, `/views/*`, `/character-detail/*`, `/share-landing`, `/server`, `/server/asset-route` |
 | http | delivery-neutral bounded and strict-JSON request bodies, origin parsing and browser-write attestation over supplied origins | `/request-body`, `/origins`, `/browser-write` |
 | wiki-observability | Wiki server failure logging and request-error records, the request lifecycle, consented browser failure channel, route failure reporting and the Sentry event sanitizer | `/server`, `/server/request-lifecycle`, `/client`, `/client/browser-reporting`, `/client/route-failure`, `/sentry-event` |
 | wiki-ui | Wiki presentation atoms and shared views: search highlighting and controls, results/loading states, action drawer, navigation links, character atoms and term-aware Markdown sections | `/search/*`, `/shell/*`, `/character`, `/terms` |

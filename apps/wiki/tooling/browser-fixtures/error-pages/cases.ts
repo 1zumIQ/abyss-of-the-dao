@@ -82,7 +82,7 @@ export const cases = [
     id: 'wiki-character-modal-error',
     label: 'Character details failure in a modal',
     group: 'Wiki data failures',
-    source: 'apps/wiki/src/modules/catalog/modal/character/ModalCharacterRouteView.tsx',
+    source: 'packages/catalog-modal/src/views/character/ModalCharacterRouteView.tsx',
     description: 'The real character route view with failed assets held in an isolated SWR cache.',
   },
 ] as const;

@@ -1,12 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
-import type { ReactNode } from 'react';
-import { ThumbnailImage } from '@/platform/image/client';
+import type { ComponentProps, ReactNode } from 'react';
+import { useImageComponents } from '@daoyuan/ui/image/components';
+import { WikiImageAdapterProvider } from '@/platform/image/client';
 import {
   ModalInteractionProvider,
   useModalInteraction,
-} from '@/modules/catalog/modal/client';
-import { RouteModalCoordinatorProvider } from '@/modules/catalog/modal/ui/RouteModalCoordinatorProvider';
+} from '@daoyuan/catalog-modal/client';
+import { RouteModalCoordinatorProvider } from '@daoyuan/catalog-modal/views/ui/RouteModalCoordinatorProvider';
 import { ChangelogCharacterLink } from './ChangelogCharacterLink';
 
 const pushMock = vi.hoisted(() => vi.fn());
@@ -72,26 +73,35 @@ const changelogPortrait = {
   blurDataURL: 'data:image/webp;base64,UklGRg==',
 };
 
+type ThumbnailImageProps = ComponentProps<ReturnType<typeof useImageComponents>['ThumbnailImage']>;
+
+function ThumbnailImage(props: ThumbnailImageProps) {
+  const { ThumbnailImage: ProviderThumbnailImage } = useImageComponents();
+  return <ProviderThumbnailImage {...props} />;
+}
+
 function renderChangelogLink(children: ReactNode = '林若悠') {
   render(
-    <ModalInteractionProvider
-      initialState={{
-        variant: 'changelog',
-        closeToPath: '/changelog',
-      }}
-    >
-      <RouteModalCoordinatorProvider>
-        <ModalInteractionSnapshot />
-        <ChangelogCharacterLink
-          href="/modal/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0"
-          as="/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0"
-          portrait={changelogPortrait}
-          targetName="林若悠"
-        >
-          {children}
-        </ChangelogCharacterLink>
-      </RouteModalCoordinatorProvider>
-    </ModalInteractionProvider>,
+    <WikiImageAdapterProvider>
+      <ModalInteractionProvider
+        initialState={{
+          variant: 'changelog',
+          closeToPath: '/changelog',
+        }}
+      >
+        <RouteModalCoordinatorProvider>
+          <ModalInteractionSnapshot />
+          <ChangelogCharacterLink
+            href="/modal/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0"
+            as="/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0"
+            portrait={changelogPortrait}
+            targetName="林若悠"
+          >
+            {children}
+          </ChangelogCharacterLink>
+        </RouteModalCoordinatorProvider>
+      </ModalInteractionProvider>
+    </WikiImageAdapterProvider>,
   );
 }
 

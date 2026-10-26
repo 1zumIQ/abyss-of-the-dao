@@ -6,8 +6,8 @@ import { NuqsAdapter } from 'nuqs/adapters/next/app';
 import { WikiCatalogDataProvider } from '@daoyuan/catalog-data/client';
 import { GalleryClient } from '@/modules/catalog/gallery/client/GalleryClient';
 import { GalleryClientProvider } from '@/modules/catalog/gallery/client/gallery-client-context';
-import { ModalInteractionProvider, useModalInteraction } from '@/modules/catalog/modal/client';
-import { RouteModalCoordinatorProvider } from '@/modules/catalog/modal/ui/RouteModalCoordinatorProvider';
+import { ModalInteractionProvider, useModalInteraction } from '@daoyuan/catalog-modal/client';
+import { RouteModalCoordinatorProvider } from '@daoyuan/catalog-modal/views/ui/RouteModalCoordinatorProvider';
 import { UserPreferencesProvider } from '@daoyuan/catalog-preferences/client';
 import { ToastProvider } from '@daoyuan/ui/toast';
 import type {
@@ -24,7 +24,7 @@ import type { VersionKey } from '@daoyuan/content/versioning';
 import {
   consumeShareModalPendingTarget,
   writeShareModalPendingTarget,
-} from '@/modules/catalog/sharing/modal-opening';
+} from '@daoyuan/catalog-modal/share-landing';
 import { flushPendingUpdates } from '@daoyuan/config/testing/flush-pending-updates';
 import { fortuneIndexPath } from '@daoyuan/catalog-data/domain/fortune-routes';
 import { loreIndexPath } from '@daoyuan/content/lore/routes';
