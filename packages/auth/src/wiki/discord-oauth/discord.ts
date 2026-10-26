@@ -1,0 +1,157 @@
+import 'server-only';
+
+import { z } from 'zod';
+import type { DiscordOAuthRuntimeConfig } from '@daoyuan/auth/wiki/config';
+
+export type DiscordIdentity = {
+  id: string;
+  username: string;
+  displayName: string;
+  avatarHash: string | null;
+};
+
+const DISCORD_API_ORIGIN = 'https://discord.com';
+const DISCORD_AUTHORIZE_URL = `${DISCORD_API_ORIGIN}/oauth2/authorize`;
+const DISCORD_TOKEN_URL = `${DISCORD_API_ORIGIN}/api/oauth2/token`;
+const DISCORD_CURRENT_USER_URL = `${DISCORD_API_ORIGIN}/api/users/@me`;
+const DISCORD_OAUTH_SCOPE = 'identify';
+const DISCORD_OAUTH_SCOPE_SET_MAX_CHARS = 64;
+const DISCORD_OAUTH_KNOWN_SCOPES: ReadonlySet<string> = new Set([
+  DISCORD_OAUTH_SCOPE,
+  'email',
+  'guilds',
+]);
+
+const discordOAuthScopeSetSchema = z.string()
+  .min(1)
+  .max(DISCORD_OAUTH_SCOPE_SET_MAX_CHARS)
+  .regex(/^[a-z]+(?: [a-z]+)*$/u)
+  .transform((value) => value.split(' '))
+  .refine((scopes) => {
+    const scopeSet = new Set(scopes);
+    return scopeSet.size === scopes.length
+      && scopeSet.has(DISCORD_OAUTH_SCOPE)
+      && scopes.every((scope) => DISCORD_OAUTH_KNOWN_SCOPES.has(scope));
+  })
+  .transform((scopes) => new Set(scopes));
+
+const discordTokenResponseSchema = z.object({
+  access_token: z.string().min(16).max(4096),
+  token_type: z.string().refine((value) => value.toLowerCase() === 'bearer'),
+  scope: discordOAuthScopeSetSchema,
+});
+const discordCurrentUserResponseSchema = z.object({
+  id: z.string().regex(/^\d{1,32}$/u),
+  username: z.string().min(1).max(80),
+  global_name: z.string().max(100).nullable(),
+  avatar: z.string().regex(/^(?:a_)?[a-f0-9]{1,128}$/u).nullable(),
+});
+
+export function createDiscordAuthorizeUrl(
+  config: DiscordOAuthRuntimeConfig,
+  input: { state: string; challenge: string },
+): string {
+  const url = new URL(DISCORD_AUTHORIZE_URL);
+  url.searchParams.set('response_type', 'code');
+  url.searchParams.set('client_id', config.clientId);
+  url.searchParams.set('scope', DISCORD_OAUTH_SCOPE);
+  url.searchParams.set('redirect_uri', config.callbackUrl);
+  url.searchParams.set('state', input.state);
+  url.searchParams.set('code_challenge', input.challenge);
+  url.searchParams.set('code_challenge_method', 'S256');
+  return url.toString();
+}
+
+type DiscordProviderRequest = 'code' | 'token' | 'user';
+type DiscordProviderReason = 'invalid_code' | 'status' | 'content_type' | 'schema';
+
+const MAX_PROVIDER_BODY_LENGTH = 4_096;
+
+/** Keeps the shipped message while recording which provider step rejected the login. */
+export class DiscordProviderError extends Error {
+  readonly providerStatus?: number;
+  /** Body of a rejected response. Accepted responses can carry tokens and are never kept. */
+  readonly providerBody?: string;
+
+  constructor(
+    readonly request: DiscordProviderRequest,
+    readonly reason: DiscordProviderReason,
+    details: Readonly<{ providerStatus?: number; providerBody?: string; cause?: unknown }> = {},
+  ) {
+    super('Discord response failed', details.cause === undefined ? undefined : { cause: details.cause });
+    this.name = 'DiscordProviderError';
+    if (details.providerStatus !== undefined) this.providerStatus = details.providerStatus;
+    if (details.providerBody !== undefined) this.providerBody = details.providerBody;
+  }
+}
+
+async function rejectedResponse(response: Response, request: DiscordProviderRequest): Promise<DiscordProviderError> {
+  let providerBody: string | undefined;
+  try {
+    const body = await response.text();
+    providerBody = body.length <= MAX_PROVIDER_BODY_LENGTH ? body : `${body.slice(0, MAX_PROVIDER_BODY_LENGTH)}…`;
+  } catch {
+    providerBody = undefined;
+  }
+  return new DiscordProviderError(request, 'status', { providerStatus: response.status, providerBody });
+}
+
+async function readJson(response: Response, request: DiscordProviderRequest): Promise<unknown> {
+  const contentType = response.headers.get('content-type') ?? '';
+  if (!contentType.toLowerCase().startsWith('application/json')) {
+    throw new DiscordProviderError(request, 'content_type', { providerStatus: response.status });
+  }
+  return response.json();
+}
+
+export async function exchangeDiscordCode(
+  config: DiscordOAuthRuntimeConfig,
+  input: { code: string; verifier: string },
+  fetchImpl: typeof fetch = fetch,
+): Promise<DiscordIdentity> {
+  if (!/^[A-Za-z0-9_-]{1,256}$/u.test(input.code)) throw new DiscordProviderError('code', 'invalid_code');
+  const body = new URLSearchParams({
+    grant_type: 'authorization_code',
+    code: input.code,
+    redirect_uri: config.callbackUrl,
+    code_verifier: input.verifier,
+  });
+  const tokenResponse = await fetchImpl(DISCORD_TOKEN_URL, {
+    method: 'POST',
+    headers: {
+      Accept: 'application/json',
+      Authorization: `Basic ${Buffer.from(`${config.clientId}:${config.clientSecret}`).toString('base64')}`,
+      'Content-Type': 'application/x-www-form-urlencoded',
+    },
+    body,
+    cache: 'no-store',
+    signal: AbortSignal.timeout(8_000),
+  });
+  if (!tokenResponse.ok) throw await rejectedResponse(tokenResponse, 'token');
+  const tokenBody = discordTokenResponseSchema.safeParse(await readJson(tokenResponse, 'token'));
+  if (!tokenBody.success) {
+    throw new DiscordProviderError('token', 'schema', { providerStatus: tokenResponse.status, cause: tokenBody.error });
+  }
+  const accessToken = tokenBody.data.access_token;
+
+  const userResponse = await fetchImpl(DISCORD_CURRENT_USER_URL, {
+    headers: {
+      Accept: 'application/json',
+      Authorization: `Bearer ${accessToken}`,
+    },
+    cache: 'no-store',
+    signal: AbortSignal.timeout(8_000),
+  });
+  if (!userResponse.ok) throw await rejectedResponse(userResponse, 'user');
+  const user = discordCurrentUserResponseSchema.safeParse(await readJson(userResponse, 'user'));
+  if (!user.success) {
+    throw new DiscordProviderError('user', 'schema', { providerStatus: userResponse.status, cause: user.error });
+  }
+  const displayName = user.data.global_name || user.data.username;
+  return {
+    id: user.data.id,
+    username: user.data.username,
+    displayName,
+    avatarHash: user.data.avatar,
+  };
+}

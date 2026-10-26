@@ -1465,12 +1465,18 @@ importers:
 
   packages/auth:
     dependencies:
+      '@daoyuan/http':
+        specifier: workspace:*
+        version: link:../http
       '@daoyuan/i18n':
         specifier: workspace:*
         version: link:../i18n
       '@daoyuan/monitoring':
         specifier: workspace:*
         version: link:../monitoring
+      '@daoyuan/redis':
+        specifier: workspace:*
+        version: link:../redis
       '@daoyuan/schema':
         specifier: workspace:*
         version: link:../schema
@@ -1483,6 +1489,12 @@ importers:
       jose:
         specifier: 'catalog:'
         version: 6.2.3
+      lucide-react:
+        specifier: 'catalog:'
+        version: 0.492.0(react@19.3.1)
+      react:
+        specifier: 'catalog:'
+        version: 19.3.1
       server-only:
         specifier: 'catalog:'
         version: 0.0.1
@@ -1493,9 +1505,24 @@ importers:
       '@daoyuan/config':
         specifier: workspace:*
         version: link:../config
+      '@testing-library/jest-dom':
+        specifier: 'catalog:'
+        version: 6.9.1
+      '@testing-library/react':
+        specifier: 'catalog:'
+        version: 16.3.2(@testing-library/dom@10.4.1)(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@types/node':
         specifier: 'catalog:'
         version: 22.19.20
+      '@types/react':
+        specifier: 'catalog:'
+        version: 19.2.17
+      '@types/react-dom':
+        specifier: 'catalog:'
+        version: 19.2.3(@types/react@19.2.17)
+      '@upstash/redis':
+        specifier: 'catalog:'
+        version: 1.38.0
       eslint:
         specifier: 'catalog:'
         version: 9.39.5(jiti@2.7.0)
@@ -1505,6 +1532,12 @@ importers:
       jsdom:
         specifier: 'catalog:'
         version: 29.1.1(@noble/hashes@2.4.0)
+      next:
+        specifier: 'catalog:'
+        version: 16.4.2(@opentelemetry/api@1.9.1)(@playwright/test@1.61.1)(@types/node@22.19.20)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      react-dom:
+        specifier: 'catalog:'
+        version: 19.3.1(react@19.3.1)
       tsrs:
         specifier: 'catalog:'
         version: 0.18.0-ts7.1.0-dev.20260929

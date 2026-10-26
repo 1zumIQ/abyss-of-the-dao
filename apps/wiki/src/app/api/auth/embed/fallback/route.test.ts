@@ -3,7 +3,7 @@ import { DAOYUAN_WIKI_LEGAL_VERSION } from '@daoyuan/auth/contracts';
 import {
   createDiscordSessionToken,
   readAuthSessionRuntimeConfig,
-} from '@/modules/auth/server';
+} from '@/platform/auth/server';
 import { DELETE, PUT } from './route';
 
 const ROUTE_URL = 'https://daoyuan.mayuworld.com/api/auth/embed/fallback';

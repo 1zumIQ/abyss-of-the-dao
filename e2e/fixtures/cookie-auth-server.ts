@@ -266,7 +266,7 @@ export async function startCookieAuthFixture(
       import { NextRequest } from 'next/server';
       import { authenticateDpopConsumerRequest, getDpopConsumerPolicy, SYSTEM_DPOP_CONSUMER_CLOCK } from '@daoyuan/auth/server/dpop-consumer';
       import { decodeAuthSessionResponse, WIKI_APPLAUSE_CONSUMER_POLICY_ID, WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID } from '@daoyuan/auth/contracts';
-      import { readDpopConsumerRuntimeConfig } from ${JSON.stringify(path.join(root, 'apps/wiki/src/modules/auth/server/config.ts'))};
+      import { readDpopConsumerRuntimeConfig } from ${JSON.stringify(path.join(root, 'apps/wiki/src/platform/auth/server/config.ts'))};
       import { createRuntimeDpopSecurityRepository } from ${JSON.stringify(path.join(root, 'e2e/fixtures/dpop-auth-repositories.ts'))};
       export { providerRequests } from ${JSON.stringify(providerPath)};
       const routes = { ${Object.entries(routeModules).map(([name, route]) => (
@@ -344,37 +344,13 @@ export async function startCookieAuthFixture(
         builder.onResolve({ filter: /^server-only$/ }, () => ({ path: 'server-only', namespace: 'fixture' }));
         // Workshop provider leaves target Workers; this fixture injects its own ports.
         builder.onResolve({ filter: /^cloudflare:workers$/ }, () => ({ path: 'cloudflare-workers', namespace: 'fixture' }));
-        // Redis adapter basenames repeat across Auth owners, so each stub also checks its owning importer.
-        builder.onResolve({ filter: /\/redis\/grant-repository$/ }, args => (
-          args.importer.includes('/apps/wiki/src/modules/auth/embed-session/server/')
-            ? { path: 'grant-store', namespace: 'fixture' } : undefined
-        ));
-        builder.onResolve({ filter: /\/redis\/(attempt|security)-repository$/ }, args => (
-          args.importer.includes('/apps/wiki/src/modules/auth/dpop-consumer/server/')
-            ? { path: path.join(root, 'e2e/fixtures/dpop-auth-repositories.ts') } : undefined
-        ));
-        builder.onResolve({ filter: /\/redis\/attempt-repository$/ }, args => (
-          args.importer.includes('/apps/wiki/src/modules/auth/external-embed/server/')
-            ? { path: path.join(root, 'e2e/fixtures/dpop-auth-repositories.ts') } : undefined
+        // The Wiki's Redis repository binding is the only replaced Auth module.
+        builder.onResolve({ filter: /^@\/platform\/auth\/repositories$/ }, () => (
+          { path: path.join(root, 'e2e/fixtures/dpop-auth-repositories.ts') }
         ));
         builder.onLoad({ filter: /.*/, namespace: 'fixture' }, ({ path: fixture }) => ({
-          contents: fixture === 'server-only' ? '' : fixture === 'cloudflare-workers'
-            ? 'export const env = {}; export function waitUntil(promise) { void promise; }'
-            : `
-            const grants = new Map();
-            export class RedisEmbedGrantRepository {
-              async storeOneTimeGrant(grant, token, seconds) {
-                if (grants.has(grant)) return false;
-                grants.set(grant, { token, expiresAt: Date.now() + seconds * 1000 });
-                return true;
-              }
-              async consumeOneTimeGrant(grant) {
-                const value = grants.get(grant); grants.delete(grant);
-                return value && value.expiresAt > Date.now() ? value.token : null;
-              }
-            }
-            export const createRuntimeEmbedGrantRepository = () => new RedisEmbedGrantRepository();
-          `,
+          contents: fixture === 'server-only' ? ''
+            : 'export const env = {}; export function waitUntil(promise) { void promise; }',
         }));
       } }],
     });

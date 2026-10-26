@@ -14,8 +14,8 @@ const { inspectRequestSession, SESSION_CONFIG } = vi.hoisted(() => ({
   } as const,
 }));
 
-vi.mock('@/modules/auth/server', async (importOriginal) => ({
-  ...await importOriginal<typeof import('@/modules/auth/server')>(),
+vi.mock('@/platform/auth/server', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@/platform/auth/server')>(),
   inspectRequestSession,
   readAuthSessionRuntimeConfig: () => SESSION_CONFIG,
 }));

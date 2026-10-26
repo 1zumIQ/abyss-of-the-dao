@@ -1,13 +1,13 @@
 import 'server-only';
 
 import { after } from 'next/server';
-import { readAuthPrincipal } from '@/modules/auth/server/principal';
-import { AuthConfigError, readDpopConsumerRuntimeConfig } from '@/modules/auth/server';
+import { readAuthPrincipal } from '@/platform/auth/server/principal';
+import { AuthConfigError, readDpopConsumerRuntimeConfig } from '@/platform/auth/server';
 import {
   RedisDpopSecurityRepository,
   authenticateDpopConsumerRequest,
   type DpopSecurityFailure,
-} from '@/modules/auth/dpop-consumer/server';
+} from '@daoyuan/auth/wiki/dpop-consumer';
 import type { ApplauseRepository } from '@daoyuan/applause/application';
 import { createWikiRedisStore, readRedisRestConfig } from '@/platform/redis/server';
 import {

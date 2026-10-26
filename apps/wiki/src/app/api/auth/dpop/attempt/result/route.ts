@@ -4,15 +4,17 @@ import {
   type DpopAttemptResultResponse,
 } from '@daoyuan/auth/contracts';
 import {
-  createRuntimeDpopAttemptRepository,
   parseDpopAttemptResultRequest,
   pollDpopConsumerAttempt,
-} from '@/modules/auth/dpop-consumer/server';
+} from '@daoyuan/auth/wiki/dpop-consumer';
 import {
   authError,
   defineAuthRoute,
   readAuthSessionRuntimeConfig,
-} from '@/modules/auth/server';
+} from '@/platform/auth/server';
+import {
+  createRuntimeDpopAttemptRepository,
+} from '@/platform/auth/repositories';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';

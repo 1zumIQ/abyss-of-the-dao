@@ -19,7 +19,7 @@ import {
   getBeijingPeriods,
 } from '@daoyuan/applause/domain';
 import { ApplauseButton } from '@daoyuan/applause/ui';
-import { useAuth } from '@/modules/auth/client';
+import { useAuth } from '@daoyuan/auth/wiki/client';
 import { NotificationBell } from '@daoyuan/notifications/ui/notification-center';
 import {
   notificationListCodec,

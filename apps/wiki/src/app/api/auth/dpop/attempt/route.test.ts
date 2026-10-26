@@ -15,8 +15,11 @@ const repository = vi.hoisted(() => ({
   consume: vi.fn(),
 }));
 
-vi.mock('@/modules/auth/dpop-consumer/server', async (importOriginal) => ({
-  ...await importOriginal<typeof import('@/modules/auth/dpop-consumer/server')>(),
+vi.mock('@daoyuan/auth/wiki/dpop-consumer', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@daoyuan/auth/wiki/dpop-consumer')>(),
+}));
+vi.mock('@/platform/auth/repositories', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@/platform/auth/repositories')>(),
   createRuntimeDpopAttemptRepository: () => repository,
 }));
 

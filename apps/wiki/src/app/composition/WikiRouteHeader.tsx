@@ -24,7 +24,7 @@ import { Breadcrumb } from '@daoyuan/ui/breadcrumb';
 import { ThemeToggle } from '@daoyuan/ui/theme';
 import { IntentPrefetchLink } from '@daoyuan/ui/intent-prefetch-link';
 import { WikiMainNavigationLink } from '@daoyuan/wiki-ui/shell/WikiMainNavigationLink';
-import { useAuth } from '@/modules/auth/client/AuthProvider';
+import { useAuth } from '@daoyuan/auth/wiki/client';
 
 type WikiRouteHeaderProps = {
   version: VersionKey;

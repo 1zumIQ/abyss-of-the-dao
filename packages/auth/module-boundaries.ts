@@ -3,8 +3,13 @@ import type { WorkspaceBoundaries } from '../../tooling/verification/module-boun
 export default {
   packageEntries: {
     idPrefix: 'shared-auth',
+    // Wiki's issuer and consumer mechanisms run on the server, except its
+    // runtime configuration schemas (browser-safe) and its auth client and
+    // dialogs (client code).
     runtimeKind: (key) => {
       const subpath = key.slice(2);
+      if (subpath === 'wiki/client' || subpath.startsWith('wiki/ui')) return 'client';
+      if (subpath.startsWith('wiki/') && subpath !== 'wiki/config') return 'server';
       return subpath.startsWith('server/') || subpath.endsWith('/server') ? 'server' : 'browser-safe';
     },
     idMap: {
@@ -30,6 +35,49 @@ export default {
     'shared-auth.session-server': ['shared-auth.contracts', 'shared-auth.session-config'],
     'shared-auth.principal-server': ['shared-auth.contracts', 'shared-auth.session-config', 'shared-auth.session-server'],
     'shared-auth.dpop-consumer-server': ['shared-auth.contracts', 'shared-auth.session-config'],
+    'shared-auth.wiki-dpop-consumer': [
+      'http.request-body',
+      'redis.server',
+      'schema.versioned-envelope',
+      'shared-auth.contracts',
+      'shared-auth.dpop-consumer-server',
+      'shared-auth.wiki-session',
+    ],
+    'shared-auth.wiki-client': ['i18n.react', 'shared-auth.browser', 'shared-auth.contracts'],
+    'shared-auth.wiki-session': [
+      'shared-auth.contracts',
+      'shared-auth.session-server',
+      'shared-auth.wiki-config',
+    ],
+    'shared-auth.wiki-external-embed': [
+      'http.request-body',
+      'redis.server',
+      'schema.versioned-envelope',
+      'shared-auth.contracts',
+      'shared-auth.wiki-session',
+    ],
+    'shared-auth.wiki-ui': [
+      'i18n.core',
+      'i18n.react',
+      'shared-auth.contracts',
+      'ui.feedback',
+      'ui.legal-consent',
+    ],
+    'shared-auth.wiki-embed-session': [
+      'http.request-body',
+      'redis.server',
+      'schema.versioned-envelope',
+      'shared-auth.contracts',
+      'shared-auth.wiki-session',
+    ],
+    'shared-auth.wiki-config': ['shared-auth.session-config'],
+    'shared-auth.wiki-discord-oauth': [
+      'http.request-body',
+      'i18n.core',
+      'schema.versioned-envelope',
+      'shared-auth.contracts',
+      'shared-auth.wiki-config',
+    ],
   },
   entryFamilies: {
     'i18n-core-entry-family': ['shared-auth.browser', 'shared-auth.contracts'],

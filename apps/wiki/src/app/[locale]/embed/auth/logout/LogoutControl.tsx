@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { useTranslations } from '@daoyuan/i18n/react';
 import { logoutMessages } from './messages';
-import { useAuth } from '@/modules/auth/client/AuthProvider';
+import { useAuth } from '@daoyuan/auth/wiki/client';
 import styles from './logout-control.module.css';
 
 type LogoutState = 'idle' | 'pending' | 'success' | 'error';

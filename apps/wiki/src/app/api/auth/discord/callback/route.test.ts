@@ -15,7 +15,7 @@ import {
   decryptDiscordSessionToken,
   oauthStateCookieName,
   readDiscordOAuthRuntimeConfig,
-} from '@/modules/auth/server';
+} from '@/platform/auth/server';
 
 const repository = vi.hoisted(() => ({
   create: vi.fn(),
@@ -26,9 +26,8 @@ const repository = vi.hoisted(() => ({
 }));
 const embedRepository = vi.hoisted(() => ({ storeOneTimeGrant: vi.fn(), consumeOneTimeGrant: vi.fn() }));
 
-vi.mock('@/modules/auth/embed-session/server', async (importOriginal) => ({
-  ...await importOriginal<typeof import('@/modules/auth/embed-session/server')>(),
-  createRuntimeEmbedGrantRepository: () => embedRepository,
+vi.mock('@daoyuan/auth/wiki/embed-session', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@daoyuan/auth/wiki/embed-session')>(),
 }));
 
 const dpopRepository = vi.hoisted(() => ({
@@ -39,12 +38,16 @@ const dpopRepository = vi.hoisted(() => ({
   consume: vi.fn(),
 }));
 
-vi.mock('@/modules/auth/external-embed/server', async (importOriginal) => ({
-  ...await importOriginal<typeof import('@/modules/auth/external-embed/server')>(),
-  createRuntimeExternalEmbedAttemptRepository: () => repository,
+vi.mock('@daoyuan/auth/wiki/external-embed', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@daoyuan/auth/wiki/external-embed')>(),
 }));
-vi.mock('@/modules/auth/dpop-consumer/server', async (importOriginal) => ({
-  ...await importOriginal<typeof import('@/modules/auth/dpop-consumer/server')>(),
+vi.mock('@daoyuan/auth/wiki/dpop-consumer', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@daoyuan/auth/wiki/dpop-consumer')>(),
+}));
+vi.mock('@/platform/auth/repositories', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@/platform/auth/repositories')>(),
+  createRuntimeEmbedGrantRepository: () => embedRepository,
+  createRuntimeExternalEmbedAttemptRepository: () => repository,
   createRuntimeDpopAttemptRepository: () => dpopRepository,
 }));
 

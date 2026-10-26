@@ -71,7 +71,8 @@ describe('Wiki browser error reporting', () => {
       const wiki = await startWiki('true');
       wiki.writeErrorReportingPreference(true);
       await vi.dynamicImportSettled();
-      const { AuthProvider, useAuth } = await import('@/modules/auth/client/AuthProvider');
+      const { AuthProvider, useAuth } = await import('@daoyuan/auth/wiki/client');
+      const { reportWikiClientFailure } = await import('@daoyuan/wiki-observability/client');
       const error = new TypeError('Auth connection interrupted');
       vi.stubGlobal('fetch', vi.fn(async () => {
         if (kind === 'network') throw error;
@@ -83,7 +84,11 @@ describe('Wiki browser error reporting', () => {
       }));
       vi.spyOn(console, 'error').mockImplementation(() => undefined);
       function Status() { return createElement('output', null, useAuth().status); }
-      const view = render(createElement(AuthProvider, null, createElement(Status)));
+      const view = render(createElement(AuthProvider, {
+        reportFailure: (failure: unknown, report: { failureId?: string; details: Record<string, unknown> }) => (
+          reportWikiClientFailure(failure, 'auth', report)
+        ),
+      }, createElement(Status)));
       await waitFor(() => expect(view.getByText('error')).toBeTruthy());
       await getClient()!.flush(1_000);
 
@@ -114,7 +119,8 @@ describe('Wiki browser error reporting', () => {
       const wiki = await startWiki('true');
       if (kind !== 'no-consent') wiki.writeErrorReportingPreference(true);
       await vi.dynamicImportSettled();
-      const { AuthProvider, useAuth } = await import('@/modules/auth/client/AuthProvider');
+      const { AuthProvider, useAuth } = await import('@daoyuan/auth/wiki/client');
+      const { reportWikiClientFailure } = await import('@daoyuan/wiki-observability/client');
       const { encodeAuthSessionResponse } = await import('@daoyuan/auth/contracts');
       vi.stubGlobal('fetch', vi.fn(async () => {
         if (kind === 'no-consent') throw new TypeError('Offline without consent');
@@ -123,7 +129,11 @@ describe('Wiki browser error reporting', () => {
       }));
       vi.spyOn(console, 'error').mockImplementation(() => undefined);
       function Status() { return createElement('output', null, useAuth().status); }
-      const view = render(createElement(AuthProvider, null, createElement(Status)));
+      const view = render(createElement(AuthProvider, {
+        reportFailure: (failure: unknown, report: { failureId?: string; details: Record<string, unknown> }) => (
+          reportWikiClientFailure(failure, 'auth', report)
+        ),
+      }, createElement(Status)));
       await waitFor(() => expect(view.getByText(kind === 'anonymous' ? 'unauthenticated' : 'error')).toBeTruthy());
       await getClient()?.flush(1_000);
       expect(outgoingEvents()).toHaveLength(0);
