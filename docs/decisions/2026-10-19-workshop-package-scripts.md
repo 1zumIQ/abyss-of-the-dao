@@ -71,6 +71,15 @@ migration policy.
    and WebMCP operations. One native script object represents one entry. Authored
    code and native fields retain their meaning; there is no script-folder model
    or hosted build service.
+   Add a new Cloudflare Flagship key, `workshop-editor-scripts`, inside each
+   environment's existing Workshop App, without creating new Flagship Apps or
+   changing the existing access flag. It controls only Editor's script
+   creation/import/editing entrypoints and corresponding WebMCP exposure.
+   Workshop binds the existing environment-specific evaluation and supplies one
+   boolean to Editor, allowing Production off and Preview on during early AI
+   review development. Other entry kinds and downstream processing keep
+   their existing behavior; this flag adds no mutation, validation, review,
+   publication, Registry or Tavern gate.
 5. Use author defaults and the user's preview selection for entry enablement.
    Leave the native character-script master switch under host/user control and
    distinguish installed state from actual execution when that switch is off.
@@ -91,9 +100,9 @@ migration policy.
    [schema evolution](../architecture/schema-evolution.md). Script-bearing
    publication and installation require supporting readers; older peers must
    reject unsupported operations before mutation rather than silently drop scripts.
-9. Script Review owns advisory analysis, repositories and reports for each frozen
-   script-bearing submission. Editor atomically admits the frozen Submission and
-   analysis attempt, then invokes dispatch/recovery after commit. Review owns human
+9. Script Review owns advisory analysis and attempt/report persistence for each
+   frozen script-bearing submission. Editor atomically admits the frozen Submission
+   and analysis attempt, then invokes dispatch/recovery after commit. Review owns human
    decisions and their audit/publication-admission transaction. Workshop supplies
    configured runtime resources and routes. Packages without
    script entries skip analysis. `ThinkWorkflow` owns prechecks, deterministic stage
@@ -121,11 +130,36 @@ migration policy.
 11. The Think Agent and review workspace are scoped to one analysis attempt.
     Editor's post-commit dispatch invokes Script Review through the configured
     Agent's `runWorkflow()` so the SDK supplies its context. Use `step.prompt()`
-    and the report's Zod schema for
-    durable Agent submission, result delivery and validation. Workflow code
-    retains Sandbox analysis stages and analysis settlement through Script Review's
-    repositories using the configured database and storage clients. SDK turn
-    completion is not the analysis business status.
+    and the Agent review-content Zod schema for durable Agent submission, result
+    delivery and validation. The first Agent version uses `ls`, `read`, `find`
+    and `grep`, SDK skill activation/resource reading, configured context tools
+    and the SDK's final-answer tool. Provide a trusted reference directory with
+    Tavern Helper documentation, declarations, examples and the Helper source
+    tree, plus project-authored requirements, behavior notes and review guidance.
+    Script Review assembles these versioned references for its trusted skill;
+    upstream code and project contracts retain their existing owners.
+    Executable SDK checks and `run_skill_script` are outside the first version
+    and may be added later. Submitted source and
+    evidence remain read-only; skill activation and Agent context management are
+    supported through SDK facilities. The Agent cannot initiate additional
+    scanning or unpacking. Workflow code retains Sandbox analysis stages and
+    analysis settlement through Script Review's repositories using the configured
+    database and storage clients. SDK turn completion is not the analysis
+    business status.
+12. Produce a complete readable report with an overall review and inline comments
+    graded `high`, `medium` or `low`. The model returns comments and source
+    locations; the Workflow extracts actual snippets from original or derived
+    views and records their provenance. Formal reports and displayed snippets are
+    permanent private R2 business data; PostgreSQL stores attempt state, exact
+    report descriptors and human-review references, not duplicate report bodies.
+    Reuse Blob's generic operations without depending on Publication. Ordinary
+    logs, errors and model/tool-call tracing use Cloudflare's native observability
+    with platform-managed retention. SDK/runtime facilities own temporary Agent
+    state and workspaces, released after execution safely ends. Extra artifacts,
+    such as complete deobfuscated files or dedicated accuracy-evaluation samples,
+    are saved to R2 only for a concrete need with an explicit lifecycle; the
+    default 90-day retention applies only to those artifacts. Failure to save
+    optional extras cannot block the formal report or human review.
 
 ## Package boundaries
 
@@ -136,7 +170,7 @@ migration policy.
 | `@daoyuan/editor` | Complete authoring UI/state, editing/import, queries/mutations/repositories, frozen Submission and analysis-attempt admission, and post-commit dispatch/recovery invocation. |
 | `@daoyuan/previewer` | Configuration selection, source comparison and preview state without executing submitted scripts. |
 | `@daoyuan/tavern-runtime` | Character targeting, managed identity, installation, persistence confirmation and recovery; native Tavern Helper owns script execution. |
-| `@daoyuan/script-review` | Complete analysis attempt lifecycle, tool/model/Workflow execution core, repositories, evidence, bypass policy, reports and browser-safe report presentation. No human approval or publication authority. |
+| `@daoyuan/script-review` | Complete analysis attempt lifecycle, tool/model/Workflow execution core, attempt/report persistence, evidence views, bypass policy and browser-safe report presentation. No human approval or publication authority. |
 | `@daoyuan/publication` | Release lifecycle and execution for human-approved frozen content, using Domain construction and Rules verification. |
 | `@daoyuan/review` | Human review UI/state, reads and repositories, decision timing, and atomic decision/audit/Publication admission using the exact frozen submission and analysis evidence. |
 | `@daoyuan/validation` | Validation runtime admission, runner and report lifecycle, composing deterministic Rules rather than owning script analysis. |

@@ -1,9 +1,7 @@
 import { readFile } from 'node:fs/promises';
-import { z } from 'zod';
 import { loadFixtureManifest, seedTavernFixture } from './fixture';
-const [manifest, html] = process.argv.slice(2);
-if (!manifest || !html) throw new Error('Usage: seed-fixture.ts <isolated fixture.json> <compiled Regex HTML>');
+const [manifest, regex] = process.argv.slice(2);
+if (!manifest || !regex) throw new Error('Usage: seed-fixture.ts <isolated fixture.json> <compiled Regex JSON>');
 const fixture = await loadFixtureManifest(manifest);
-const raw = await readFile(html, 'utf8');
-await seedTavernFixture(fixture, html.endsWith('.json') ? z.record(z.string(), z.json()).parse(JSON.parse(raw)) : raw);
+await seedTavernFixture(fixture, JSON.parse(await readFile(regex, 'utf8')));
 console.log(`Seeded ${fixture.cards.map((card) => card.version).join(', ')} cards in ${fixture.root}. Reload the isolated Tavern to discover them.`);

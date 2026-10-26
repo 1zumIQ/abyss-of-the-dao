@@ -105,6 +105,8 @@ export function VirtualizedFortuneGrid({ fortunes }: { fortunes: FortuneSummaryR
   const shouldVirtualize = fortunes.length > VIRTUALIZATION_THRESHOLD;
   const {
     isActive: isVirtualizing,
+    virtualItems: virtualRows,
+    totalSize,
     virtualizer: rowVirtualizer,
   } = useAppRouterWindowVirtualizer<HTMLDivElement>({
     count: rows.length,
@@ -152,15 +154,13 @@ export function VirtualizedFortuneGrid({ fortunes }: { fortunes: FortuneSummaryR
     );
   }
 
-  const virtualRows = rowVirtualizer.getVirtualItems();
-
   return (
     <section ref={gridRef} className="c-fortune-virtual-grid" aria-label={t('fortuneList')} style={gridStyle}>
-      <div className="c-fortune-virtual-grid__spacer" style={{ height: `${rowVirtualizer.getTotalSize()}px` }}>
+      <div className="c-fortune-virtual-grid__spacer" style={{ height: `${totalSize}px` }}>
         {virtualRows.map((virtualRow) => {
           const row = rows[virtualRow.index] ?? [];
           const rowStyle: VirtualGridStyle = {
-            '--virtual-row-start': `${virtualRow.start - rowVirtualizer.options.scrollMargin}px`,
+            '--virtual-row-start': `${virtualRow.start - metrics.scrollMargin}px`,
           };
           return (
             <div

@@ -1,0 +1,165 @@
+{
+  "schemaVersion": 3,
+  "data": {
+    "values": {
+      "mode": "normal",
+      "protagonist": {
+        "name": "青禾",
+        "gender": "女",
+        "race": "人族",
+        "appearance": "",
+        "identity": "",
+        "realm": "未修炼",
+        "spiritRoot": "",
+        "fortunes": [],
+        "techniques": []
+      },
+      "companions": [],
+      "opening": {
+        "kind": "generated",
+        "scene": ""
+      },
+      "random": {
+        "spiritRootRolls": 0,
+        "fortuneRolls": 1,
+        "spiritRootResult": null,
+        "candidates": [
+          {
+            "fortune": {
+              "name": "三足金乌",
+              "description": "身怀残缺太阳真火，略掌至阳之力，可凝小日蒸腾湖水，做不到焚尽江海。每一次催动，烈火都会灼烧自身经脉，心神愈发躁狂。"
+            },
+            "kind": "normal",
+            "isTrue": false
+          }
+        ],
+        "selected": [
+          {
+            "fortune": {
+              "name": "三足金乌",
+              "description": "身怀残缺太阳真火，略掌至阳之力，可凝小日蒸腾湖水，做不到焚尽江海。每一次催动，烈火都会灼烧自身经脉，心神愈发躁狂。"
+            },
+            "kind": "normal",
+            "isTrue": false
+          }
+        ],
+        "cheat": false,
+        "ero": false,
+        "heavy": false,
+        "customSelection": false
+      }
+    },
+    "step": 4,
+    "pending": {
+      "attemptId": "1418445e-2430-487f-a990-f92439be774c",
+      "target": {
+        "avatar": "same-name:card.png",
+        "chatId": "chat:one",
+        "characterName": "《道渊》v5.3",
+        "coreVersion": "5.3.0",
+        "messageId": 0,
+        "swipeId": 1
+      },
+      "baseline": {
+        "message": {
+          "mes": "[重塑仙缘]",
+          "is_user": false,
+          "swipe_id": 1,
+          "swipes": [
+            "保留备用开场",
+            "[重塑仙缘]"
+          ],
+          "variables": [
+            {
+              "untouched": {
+                "value": 7
+              }
+            },
+            {
+              "stat_data": {},
+              "engine_metadata": {
+                "revision": 9
+              }
+            }
+          ],
+          "extra": {
+            "unrelated": {
+              "note": "保留"
+            }
+          }
+        },
+        "worldbookName": "共享原书"
+      },
+      "values": {
+        "mode": "normal",
+        "protagonist": {
+          "name": "青禾",
+          "gender": "女",
+          "race": "人族",
+          "appearance": "",
+          "identity": "",
+          "realm": "未修炼",
+          "spiritRoot": "",
+          "fortunes": [],
+          "techniques": []
+        },
+        "companions": [],
+        "opening": {
+          "kind": "generated",
+          "scene": ""
+        },
+        "random": {
+          "spiritRootRolls": 0,
+          "fortuneRolls": 1,
+          "spiritRootResult": null,
+          "candidates": [
+            {
+              "fortune": {
+                "name": "三足金乌",
+                "description": "身怀残缺太阳真火，略掌至阳之力，可凝小日蒸腾湖水，做不到焚尽江海。每一次催动，烈火都会灼烧自身经脉，心神愈发躁狂。"
+              },
+              "kind": "normal",
+              "isTrue": false
+            }
+          ],
+          "selected": [
+            {
+              "fortune": {
+                "name": "三足金乌",
+                "description": "身怀残缺太阳真火，略掌至阳之力，可凝小日蒸腾湖水，做不到焚尽江海。每一次催动，烈火都会灼烧自身经脉，心神愈发躁狂。"
+              },
+              "kind": "normal",
+              "isTrue": false
+            }
+          ],
+          "cheat": false,
+          "ero": false,
+          "heavy": false,
+          "customSelection": false
+        }
+      },
+      "firstText": "晨光映入山门，你踏上新的旅途。",
+      "worldbookName": "道渊开局 · 1418445e-2430-487f-a990-f92439be774c",
+      "settingEntries": [
+        {
+          "comment": "旧版人物设定",
+          "content": "旧版冻结人物设定，恢复时保留原文。"
+        }
+      ],
+      "mvu": {
+        "statData": {
+          "主角": {
+            "姓名": "旧版青禾",
+            "修为": 17
+          },
+          "世界": {
+            "当前地点": "旧版山门"
+          }
+        },
+        "skipped": [
+          "主角.容貌: The current variables do not contain this field; variable write skipped."
+        ]
+      }
+    }
+  }
+}

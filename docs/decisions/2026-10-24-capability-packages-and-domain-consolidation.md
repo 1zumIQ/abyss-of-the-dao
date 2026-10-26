@@ -219,9 +219,10 @@ to approve, modify submitted content, publish or install it.
 
 Script Review and Publication remain siblings; neither depends on the other.
 Editor owns atomic frozen-submission/analysis admission and invokes Script Review's
-post-commit dispatch/recovery operations. Script Review owns analysis repositories.
-Review owns the human-decision/audit/publication-admission transaction. Workshop
-registers configured runtime endpoints and connects these operations. Decisions retain their specific analysis attempt/report
+post-commit dispatch/recovery operations. Script Review owns attempt/report
+persistence and evidence views. Review owns the human-decision/audit/publication-admission
+transaction. Workshop registers configured runtime endpoints and connects these
+operations. Decisions retain their specific analysis attempt/report
 and frozen-content identity. Publication consumes approved frozen content without
 rerunning analysis; analysis retries cannot rewrite earlier decisions. Script
 models, deterministic policies, editing, preview and native installation retain
@@ -230,6 +231,15 @@ their Domain, Rules, Editor, Previewer and Tavern Runtime owners. The
 [Script Review specification](../compose/spec/workshop-script-security-review.md)
 define the target behavior; both features remain unimplemented and are outside
 this documentation change's implementation scope.
+
+Formal reports and displayed snippets are permanent private business data in R2;
+PostgreSQL stores attempt state, exact report descriptors and review references
+rather than duplicate reports. Script Review reuses generic Blob storage and
+Database primitives without importing Publication. Ordinary logs, errors and
+model/tool-call tracing use Cloudflare's native observability and platform
+retention. Temporary Agent state/workspaces use SDK/runtime capabilities and are
+released safely. Extra analysis artifacts require a concrete use and explicit
+lifecycle; failure to save optional extras cannot block reports or human decisions.
 
 Redis owns explicit configuration validation, provider clients, narrow command
 interfaces, script execution, cancellation/deadline mechanisms and readiness

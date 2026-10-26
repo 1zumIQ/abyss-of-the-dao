@@ -31,6 +31,9 @@ vi.mock('../use-draft-assets', () => ({
     get snapshot() {
       return { value: initial.assets, message: mockedController.message };
     },
+    readSnapshot() {
+      return { value: initial.assets, message: mockedController.message };
+    },
     structural: mockedController.structural,
   }),
 }));
