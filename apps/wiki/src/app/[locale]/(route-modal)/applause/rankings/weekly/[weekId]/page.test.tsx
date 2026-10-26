@@ -8,11 +8,13 @@ import type { ApplauseRankingsBoardData } from '@daoyuan/applause/application';
 const tryResolveRankingsBoardMock = vi.hoisted(() => vi.fn());
 const tryResolveBoardPresentationMock = vi.hoisted(() => vi.fn());
 
-vi.mock('@/modules/catalog/applause/server', () => ({
+vi.mock('@daoyuan/catalog-rankings/server', () => ({
   enumerateWeeklyBoardParams: () => ['2026-W27'],
   isBoardPeriodId: (_kind: string, value: string) => /^\d{4}-W\d{2}$/.test(value),
-  tryResolveRankingsBoard: tryResolveRankingsBoardMock,
-  tryResolveBoardPresentation: tryResolveBoardPresentationMock,
+}));
+vi.mock('@/platform/applause', () => ({
+  tryResolveWikiRankingsBoard: tryResolveRankingsBoardMock,
+  tryResolveWikiBoardPresentation: tryResolveBoardPresentationMock,
 }));
 
 vi.mock('next/navigation', async () => {

@@ -9,9 +9,13 @@ import {
 } from '@daoyuan/applause/protocol';
 import type { ApplauseRankingSnapshotCache } from '@daoyuan/applause/server/ranking-cache';
 import { createApplauseRankingSnapshotService, type ApplauseRankingSnapshots } from '@daoyuan/applause/server/ranking-snapshots';
-import type { ApplauseRuntimeServices } from './runtime';
 import type { ApplauseRepository } from '@daoyuan/applause/application';
-import { applauseMethodNotAllowed, createApplauseHandlers, type ApplauseFailureLog } from './handler';
+import {
+  applauseMethodNotAllowed,
+  type ApplauseFailureLog,
+  type ApplauseRuntimeServices,
+} from '@daoyuan/applause/server/http';
+import { createWikiApplauseHandlers as createApplauseHandlers } from './handlers';
 
 const NOW = new Date('2026-07-10T12:00:00.000Z');
 const WEEKLY_URL = 'https://example.test/api/v1/characters/applause/rankings/weekly';

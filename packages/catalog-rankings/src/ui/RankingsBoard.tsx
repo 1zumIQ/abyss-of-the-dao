@@ -4,7 +4,7 @@ import { messages } from './messages';
 import { useTranslations } from '@daoyuan/i18n/react';
 import { Trophy } from 'lucide-react';
 
-import type { RankingsBoardPresentationEntry } from '@/modules/catalog/applause/rankings-presentation';
+import type { RankingsBoardPresentationEntry } from '@daoyuan/catalog-rankings/presentation';
 import { CatalogResultsState } from '@daoyuan/wiki-ui/shell/CatalogResultsState';
 
 import { RankingsBoardList } from './RankingsBoardList';

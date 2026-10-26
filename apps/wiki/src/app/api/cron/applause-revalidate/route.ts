@@ -1,7 +1,7 @@
 import {
   isAuthorizedCronRequest,
   revalidateWeeklyApplausePages,
-} from '@/modules/catalog/applause/server';
+} from '@/platform/applause';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';

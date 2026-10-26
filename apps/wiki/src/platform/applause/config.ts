@@ -11,8 +11,6 @@ import {
   WIKI_TRUSTED_CLIENT_IP_HEADER,
 } from '#wiki/provider/request-identity';
 
-export type { ApplauseEnvironment } from '@daoyuan/applause/application';
-
 export type ApplauseRuntimeConfig = {
   environment: ApplauseEnvironment;
   ipHmacSecret: Uint8Array;

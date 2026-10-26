@@ -2,11 +2,11 @@ import { render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { characterPrimaryPortraitFor } from '@daoyuan/content/character/domain';
 
-import { RankingsPodium } from '@/modules/catalog/applause/ui/rankings/RankingsPodium';
+import { RankingsPodium } from '@daoyuan/catalog-rankings/ui';
 import { catalogImagePathFromCloudflareSource } from '@/platform/image';
 import { WikiImageAdapterProvider } from '@/platform/image/client';
-import { resolveWeeklyRankingsBoard } from './rankings-board';
-import { tryResolveBoardPresentation } from './rankings-board-presentation';
+import { resolveWeeklyRankingsBoard } from '@daoyuan/catalog-rankings/server';
+import { tryResolveWikiBoardPresentation as tryResolveBoardPresentation } from '@/platform/applause';
 import { wikiCatalog } from '@/platform/catalog';
 
 describe('weekly ranking portrait presentation', () => {
