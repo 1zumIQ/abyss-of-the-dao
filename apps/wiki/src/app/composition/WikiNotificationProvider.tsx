@@ -6,8 +6,8 @@ import {
   type NotificationFailureReporting,
 } from '@daoyuan/notifications/ui/notification-center';
 
-import { useAuth } from '@/modules/auth/client/AuthProvider';
-import { reportWikiClientFailure } from '@/platform/observability/client-failure';
+import { useAuth } from '@daoyuan/auth/wiki/client';
+import { reportWikiClientFailure } from '@daoyuan/wiki-observability/client';
 
 /** Unexpected notification request failures, under the server record's ID when it sent one. */
 const notificationFailureReporting: NotificationFailureReporting = {

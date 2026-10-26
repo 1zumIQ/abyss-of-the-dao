@@ -7,14 +7,16 @@ import { jsonb, pgTable, text } from 'drizzle-orm/pg-core';
 import {
   MAX_VALIDATION_REPORT_FINDINGS,
   validationExecutionReportEnvelopeSchemaV1,
+} from '@daoyuan/validation/domain/contracts';
+import {
   validationRuleFindingSchemaV1,
-} from '@/modules/validation/domain/contracts';
+} from '@daoyuan/rules/findings';
 import {
   decodeValidationExecutionReport,
   decodeValidationExecutionReportMetadata,
   sha256CanonicalJson,
   validationExecutionReportMetadataProjection,
-} from '@/modules/validation/server/canonical';
+} from '@daoyuan/validation/server/canonical';
 
 // Synthetic runner-valid controls. Run separately from builds and tests.
 // The all-bounds case is a legal stress limit, not a typical production report.

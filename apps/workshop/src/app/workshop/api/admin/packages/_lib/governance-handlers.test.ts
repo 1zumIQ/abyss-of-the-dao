@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { WorkshopIdentityError, type WorkshopActor } from '@/modules/identity/domain';
-import type { WorkshopRequestIdentity } from '@/modules/identity/server/request-actor';
-import type { WorkshopDatabaseTransaction } from '@/platform/database/contract';
+import { WorkshopIdentityError, type WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
+import type { WorkshopRequestIdentity } from '@daoyuan/workshop-governance/identity/server/request-actor';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 
 import {
   createPackageGovernanceHandlers,
@@ -10,10 +10,10 @@ import {
 } from './governance-handlers';
 
 const listPublishedPackages = vi.hoisted(() => vi.fn<
-  typeof import('@/modules/moderation/server/package-governance').listWorkshopPublishedPackages
+  typeof import('@daoyuan/workshop-governance/moderation/server/package-governance').listWorkshopPublishedPackages
 >());
 
-vi.mock('@/modules/moderation/server/package-governance', () => ({
+vi.mock('@daoyuan/workshop-governance/moderation/server/package-governance', () => ({
   listWorkshopPublishedPackages: listPublishedPackages,
 }));
 

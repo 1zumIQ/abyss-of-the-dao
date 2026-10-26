@@ -2,10 +2,10 @@ import { notFound } from 'next/navigation';
 
 import {
   releasePublicationIdSchema,
-} from '@/modules/publication/domain/release-publication';
+} from '@daoyuan/publication/domain/release-publication';
 import {
   PublicationData,
-} from '@/modules/review/ui/data/PublicationData';
+} from '@daoyuan/review/ui/data/PublicationData';
 
 interface ReviewPublicationPageProps {
   params: Promise<{ releasePublicationId: string }>;

@@ -3,10 +3,10 @@ import { afterEach, expect, it, vi } from 'vitest';
 
 import {
   publicationWorkflowInputCodec,
-} from '@/modules/publication/domain';
+} from '@daoyuan/publication/domain';
 import {
   validationExecutionWorkflowInputCodec,
-} from '@/modules/validation/domain';
+} from '@daoyuan/validation/domain';
 
 import { workshopWorkflowDispatchProvider } from './workflow-dispatch-provider';
 

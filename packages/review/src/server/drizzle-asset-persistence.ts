@@ -1,0 +1,206 @@
+import 'server-only';
+
+import {
+  normalizedPrivateImageMetadataSchemaV1,
+  sameNormalizedPrivateImageMetadata,
+  type NormalizedPrivateImageMetadataV1,
+} from '@daoyuan/domain/assets';
+import {
+  readVerifiedPackageReleaseAssetIdentity,
+} from '@daoyuan/publication/server/release-asset-identity';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
+import {
+  workshopPrivateImageObjects,
+  workshopReleasePublications,
+  workshopSubmissionPrivateImageReferences,
+} from '@daoyuan/database/workshop/schema';
+import {
+  asServerOwnedPathname,
+  isAuthenticPrivateImageBlobPathname,
+} from '@daoyuan/blob/workshop';
+import { and, eq } from 'drizzle-orm';
+
+import {
+  reviewPersistenceFailure,
+  reviewPersistenceSuccess,
+} from './drizzle-read-persistence';
+import type {
+  ReviewAssetStorageSource,
+  ReviewPersistenceResult,
+  ReviewSubmissionAssetRead,
+  ReviewSubmissionRead,
+  WorkshopReviewAssetPersistence,
+} from './persistence';
+import { projectReviewReleaseAssetStorageSource } from './release-asset-source';
+
+type ReviewReleaseAssetStorageSource = Extract<
+  ReviewAssetStorageSource,
+  Readonly<{ kind: 'release_asset' }>
+>;
+
+async function readReleaseAssetSource(
+  transaction: WorkshopDatabaseTransaction,
+  input: Readonly<{
+    packageRecordId: string;
+    releaseId: string;
+    assetId: string;
+    frozen: NormalizedPrivateImageMetadataV1 & Readonly<{
+      environment: 'preview' | 'production';
+    }>;
+  }>,
+): Promise<ReviewReleaseAssetStorageSource | null> {
+  const source = await readVerifiedPackageReleaseAssetIdentity(transaction, {
+    packageRecordId: input.packageRecordId,
+    releaseId: input.releaseId,
+    assetId: input.assetId,
+    environment: input.frozen.environment,
+    frozen: input.frozen,
+  });
+  return source ? projectReviewReleaseAssetStorageSource(source) : null;
+}
+
+async function readSubmissionAsset(
+  transaction: WorkshopDatabaseTransaction,
+  submission: ReviewSubmissionRead,
+  assetId: string,
+): Promise<ReviewPersistenceResult<ReviewSubmissionAssetRead>> {
+  // Authorization and immutable content verification belong to the caller's
+  // read in this transaction. Only storage binding remains to be resolved here.
+  const { submissionId, packageRecordId } = submission.queueItem;
+  const asset = submission.content.assets[assetId];
+  if (!asset) return reviewPersistenceFailure('SUBMISSION_NOT_FOUND');
+  const source = asset.source;
+  if (source.kind === 'inherited_release') {
+    if (source.assetId !== assetId || submission.baseReleaseId !== source.releaseId) {
+      return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED');
+    }
+    const storageSource = await readReleaseAssetSource(transaction, {
+      packageRecordId,
+      releaseId: source.releaseId,
+      assetId,
+      frozen: source,
+    });
+    if (storageSource === null) {
+      return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED');
+    }
+    return reviewPersistenceSuccess(Object.freeze({
+      submissionId,
+      assetId,
+      source: storageSource,
+    }));
+  }
+
+  if (
+    submission.decision?.outcome === 'approved'
+    && submission.decision.releasePublication.status === 'succeeded'
+  ) {
+    const [publication] = await transaction.select({
+      releasePublicationId: workshopReleasePublications.releasePublicationId,
+      plannedReleaseId: workshopReleasePublications.plannedReleaseId,
+      status: workshopReleasePublications.status,
+    }).from(workshopReleasePublications).where(eq(
+      workshopReleasePublications.submissionId,
+      submissionId,
+    ));
+    if (
+      !publication?.plannedReleaseId
+      || publication.status !== 'succeeded'
+      || publication.releasePublicationId
+        !== submission.decision.releasePublication.releasePublicationId
+    ) return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED');
+    const storageSource = await readReleaseAssetSource(transaction, {
+      packageRecordId,
+      releaseId: publication.plannedReleaseId,
+      assetId,
+      frozen: source,
+    });
+    if (storageSource === null) {
+      return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED');
+    }
+    return reviewPersistenceSuccess(Object.freeze({
+      submissionId,
+      assetId,
+      source: storageSource,
+    }));
+  }
+
+  const assetRecordId = assetId.slice('asset_'.length);
+  const [storage] = await transaction.select({
+    referenceBlobId: workshopSubmissionPrivateImageReferences.blobId,
+    privateObjectId: workshopPrivateImageObjects.privateObjectId,
+    packageRecordId: workshopPrivateImageObjects.packageRecordId,
+    environment: workshopPrivateImageObjects.environment,
+    state: workshopPrivateImageObjects.state,
+    pathname: workshopPrivateImageObjects.pathname,
+    blobId: workshopPrivateImageObjects.blobId,
+    sha256: workshopPrivateImageObjects.sha256,
+    mimeType: workshopPrivateImageObjects.mimeType,
+    normalizerVersion: workshopPrivateImageObjects.normalizerVersion,
+    width: workshopPrivateImageObjects.width,
+    height: workshopPrivateImageObjects.height,
+    byteLength: workshopPrivateImageObjects.byteLength,
+    blurDataURL: workshopPrivateImageObjects.blurDataUrl,
+    etag: workshopPrivateImageObjects.etag,
+  }).from(workshopSubmissionPrivateImageReferences).innerJoin(
+    workshopPrivateImageObjects,
+    eq(
+      workshopPrivateImageObjects.privateObjectId,
+      workshopSubmissionPrivateImageReferences.privateObjectId,
+    ),
+  ).where(and(
+    eq(workshopSubmissionPrivateImageReferences.submissionId, submissionId),
+    eq(workshopSubmissionPrivateImageReferences.assetId, assetRecordId),
+  ));
+  if (!storage || storage.etag === null || storage.packageRecordId === null) {
+    return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED');
+  }
+  const storageMetadata = normalizedPrivateImageMetadataSchemaV1.safeParse({
+    normalizerVersion: storage.normalizerVersion,
+    blobId: storage.blobId,
+    sha256: storage.sha256,
+    mimeType: storage.mimeType,
+    width: storage.width,
+    height: storage.height,
+    byteLength: storage.byteLength,
+    blurDataURL: storage.blurDataURL,
+  });
+  if (
+    storage.privateObjectId !== source.privateObjectId
+    || storage.packageRecordId !== packageRecordId
+    || storage.environment !== source.environment
+    || storage.state !== 'active'
+    || !isAuthenticPrivateImageBlobPathname(storage.pathname, {
+      packageRecordId,
+      privateObjectId: source.privateObjectId,
+      sha256: source.sha256,
+    })
+    || storage.referenceBlobId !== source.blobId
+    || !storageMetadata.success
+    || !sameNormalizedPrivateImageMetadata(source, storageMetadata.data)
+  ) {
+    return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED');
+  }
+  return reviewPersistenceSuccess(Object.freeze({
+    submissionId,
+    assetId,
+    source: Object.freeze({
+      kind: source.kind,
+      environment: source.environment,
+      privateObjectId: source.privateObjectId,
+      access: 'private' as const,
+      pathname: asServerOwnedPathname(storage.pathname),
+      etag: storage.etag,
+      blobId: source.blobId,
+      sha256: source.sha256,
+      mimeType: source.mimeType,
+      byteLength: source.byteLength,
+      width: source.width,
+      height: source.height,
+    }),
+  }));
+}
+
+export function createDrizzleWorkshopReviewAssetPersistence():
+WorkshopReviewAssetPersistence<WorkshopDatabaseTransaction> {
+  return Object.freeze({ readSubmissionAsset });
+}

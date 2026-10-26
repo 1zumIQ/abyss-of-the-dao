@@ -1,9 +1,10 @@
 // @vitest-environment node
 
-import { ACTIVE_APPLAUSE_CHARACTERS, getBeijingPeriods } from '@daoyuan/catalog/applause/domain';
-import { APPLAUSE_ORIGIN_AGE_HEADER, APPLAUSE_SCHEMA_VERSION } from '@daoyuan/catalog/applause/protocol';
-import { catalogSearchRevisions } from '@daoyuan/catalog-data/search-metadata';
-import { loadDatasetIndex } from '@daoyuan/catalog-data/server';
+import { ACTIVE_APPLAUSE_CHARACTERS } from '@daoyuan/content/character/registry';
+import { getBeijingPeriods } from '@daoyuan/applause/domain';
+import { APPLAUSE_ORIGIN_AGE_HEADER, APPLAUSE_SCHEMA_VERSION } from '@daoyuan/applause/protocol';
+import { catalogSearchRevisions } from '@daoyuan/data/search-metadata';
+import { loadDatasetIndex } from '@daoyuan/data/server';
 import { createVinextResponseStoreHandler } from '@vinext/cloudflare/cache/response-store-adapter.worker';
 import createResponseStoreCdnCacheAdapter from '@vinext/cloudflare/cache/response-store-cdn.runtime';
 import { getCdnCacheAdapter, setCdnCacheAdapter } from 'vinext/shims/cdn-cache';
@@ -13,8 +14,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as searchRoute from '@/app/api/v1/catalog/[version]/search/[resource]/route';
 import * as rankingsRoute from '@/app/api/v1/characters/applause/rankings/route';
 import * as weeklyRoute from '@/app/api/v1/characters/applause/rankings/weekly/route';
-import { createApplauseHandlers, applauseMethodNotAllowed, type ApplauseRuntimeServices } from '@/modules/catalog/applause/server';
-import { getWikiCatalogSearchProvider, resetWikiCatalogSearchProvider } from '@/modules/catalog/search/client/provider';
+import { applauseMethodNotAllowed, type ApplauseRuntimeServices } from '@daoyuan/applause/server/http';
+import { createWikiApplauseHandlers as createApplauseHandlers } from '@/platform/applause';
+import { getWikiCatalogSearchProvider, resetWikiCatalogSearchProvider } from '@/shared/search/search-provider';
 import {
   createAppRscRequestHandler,
   type AppRscRouteMatch,
@@ -202,7 +204,7 @@ describe('public Wiki JSON response caching', () => {
 
   it('fills cold search resources from a browser with cookies and reuses them on the next page', async () => {
     const index = await loadDatasetIndex('v53');
-    const identity = { sourceVersion: 'v53', generatedAt: index.generatedAt, scope: 'characters' } as const;
+    const identity = { sourceVersion: 'v53', scope: 'characters' } as const;
     const expectedKeys = index.characters.map(({ id }) => `character:${id}`);
     const cache = fixture();
     const path = `/api/v1/catalog/v53/search/characters.orama.${revision}.json`;

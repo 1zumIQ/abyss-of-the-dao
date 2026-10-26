@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { DEFAULT_LOCALE, translate, type Locale } from '@daoyuan/i18n/core';
 
-import { messages } from '@/modules/shell/application-messages';
+import { messages } from '@/app/workshop/_lib/application-messages';
 
 export interface WorkshopMetadataEnvironment {
   publicSiteOrigin?: string;

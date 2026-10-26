@@ -12,13 +12,13 @@ import {
   type WorkshopBlobRead,
   type WorkshopBlobReadOptions,
   type WorkshopRegistryReadinessBlobPort,
-} from '@/platform/blob';
+} from '@daoyuan/blob/workshop';
 import {
   WorkshopBlobBodyTimeoutError,
   WorkshopBlobOperationTimeoutError,
   WorkshopBlobProtocolError,
   WorkshopBlobProviderConfigurationError,
-} from '@/platform/blob/server';
+} from '@daoyuan/blob/workshop/server';
 
 /**
  * Read-only source for `registry:adopt-current:*`, which adopts the Registry

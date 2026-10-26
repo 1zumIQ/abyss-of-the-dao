@@ -1,18 +1,19 @@
 'use client';
+import { isWorkshopBrowserReportingAvailable } from '@/platform/observability/browser-reporting';
 import { useTranslations } from '@daoyuan/i18n/react';
-import { messages } from '@/modules/shell/application-messages';
+import { messages } from '@/app/workshop/_lib/application-messages';
 
 
 import { useEffect } from 'react';
 
-import { postEmbedError } from '@daoyuan/catalog/embed/ui/modal-bridge';
-import { EmbedStatus } from '@daoyuan/catalog/embed/ui/status';
+import { postEmbedError } from '@daoyuan/modal/embed/ui/modal-bridge';
+import { EmbedStatus } from '@daoyuan/modal/embed/ui/status';
 import { Button } from '@daoyuan/ui/button';
 import { DiagnosticsDisclosure } from '@daoyuan/ui/diagnostics';
 import { useRouteFailureDiagnostics } from '@daoyuan/ui/route-error';
 import { CircleAlert } from 'lucide-react';
 
-import { useWorkshopRouteFailureReporting } from '@/platform/observability/route-failure-reporting';
+import { useWorkshopRouteFailureReporting } from '@daoyuan/workshop-observability/route-failure-reporting';
 
 export default function WorkshopModalEntryEmbedError({
   error,
@@ -24,7 +25,7 @@ export default function WorkshopModalEntryEmbedError({
   const translateCopy = useTranslations(messages);
   const diagnostics = useRouteFailureDiagnostics(
     error,
-    useWorkshopRouteFailureReporting('registry', 'render_embed_entry'),
+    useWorkshopRouteFailureReporting('registry', 'render_embed_entry', isWorkshopBrowserReportingAvailable()),
   );
   useEffect(() => {
     postEmbedError('Workshop embed failed', '/workshop/embed/error');

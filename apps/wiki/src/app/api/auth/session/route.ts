@@ -5,7 +5,7 @@ import {
   inspectRequestSession,
   readAuthSessionRuntimeConfig,
   toAuthSessionResponse,
-} from '@/modules/auth/server';
+} from '@/platform/auth/server';
 import { encodeAuthSessionResponse } from '@daoyuan/auth/contracts';
 
 export const runtime = 'nodejs';

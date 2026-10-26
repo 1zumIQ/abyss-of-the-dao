@@ -1,6 +1,6 @@
 import 'server-only';
 import { env } from 'cloudflare:workers';
-import type { NotificationAdministrationBackend } from '@/modules/notifications/server/handlers';
+import type { NotificationAdministrationBackend } from '@daoyuan/notifications/administration/server';
 import { NOTIFICATION_SHARED_FEED_NAME, type AdminNotificationActorRpc, type AdminNotificationFeedRpc } from '@daoyuan/notifications/contracts';
 
 function notification(id: string) {

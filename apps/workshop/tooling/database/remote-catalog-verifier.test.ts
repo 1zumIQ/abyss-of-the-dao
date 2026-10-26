@@ -5,7 +5,7 @@ import {
   normalizeWorkshopCatalogRuntimeOwnership,
   workshopCatalogQueries,
   type WorkshopCatalog,
-} from '../testing/database-catalog';
+} from '@daoyuan/database/tooling/workshop/database-catalog';
 import { isWorkshopRemoteOwnershipPolicySafe } from './remote-catalog-verifier';
 
 const emptyCatalog = {

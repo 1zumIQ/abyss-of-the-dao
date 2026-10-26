@@ -1,14 +1,14 @@
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { parseApplauseRuntimeConfigSchema } from '@daoyuan/catalog/applause/protocol';
+import { parseConsumerSubjectRuntimeConfigSchema } from '@daoyuan/auth/consumer-subject/config';
 import { resolvePlatformProvider } from '@daoyuan/schema/platform-provider';
 import {
   parseDiscordOAuthRuntimeConfigSchema,
-} from '@/modules/auth/config';
+} from '@daoyuan/auth/wiki/config';
 import { parseCloudflareWebAnalyticsConfig } from '@/platform/analytics/config';
 import { parseAssetOriginConfig } from '@/platform/assets/config';
 import { parseFontOriginConfig } from '@/platform/fonts/config';
-import { parseRedisRestConfigSchema } from '@/platform/redis';
+import { parseRedisRestConfigSchema } from '@daoyuan/redis/config';
 import { loadProjectRuntimeEnv } from './runtime-env-loader';
 
 export type RuntimeEnvValidationIssue = Readonly<{
@@ -36,7 +36,7 @@ export function validateRuntimeEnvironment(
       ? 'DAOYUAN_FONT_ORIGIN'
       : 'NEXT_PUBLIC_FONT_CDN_BASE_URL',
   );
-  const applause = parseApplauseRuntimeConfigSchema(env);
+  const applause = parseConsumerSubjectRuntimeConfigSchema(env);
   const redis = parseRedisRestConfigSchema(env);
   return [
     ...analytics.invalidVariables.map((variable) => ({

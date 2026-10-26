@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { normalizeVersionKey } from '@daoyuan/catalog/versioning';
+import { normalizeVersionKey } from '@daoyuan/content/versioning';
 
 import { notFoundResponse } from './boundary-response';
 

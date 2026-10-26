@@ -2,18 +2,20 @@ import 'server-only';
 
 import {
   artifactDownloadCapabilityUrlSchemaV1,
+} from '@daoyuan/domain/registry/artifact-download';
+import {
   registryArtifactPathnameSchemaV1,
-} from '@/modules/registry/domain';
+} from '@daoyuan/domain/registry/snapshot';
 import {
   ARTIFACT_DOWNLOAD_CAPABILITY_TTL_MS,
   type PrivateArtifactSigner,
-} from '@/modules/registry/server/private-artifact-signer-port';
+} from '@daoyuan/registry/server/private-artifact-signer-port';
 import {
   createWorkshopR2Presigner,
-} from '@/platform/blob/server/r2-presigner';
+} from '@daoyuan/blob/workshop/server/r2-presigner';
 import {
   resolveWorkshopR2RuntimeConfig,
-} from '@/platform/blob/server/r2-runtime-config';
+} from '@daoyuan/blob/workshop/server/r2-runtime-config';
 
 export function createWorkshopPrivateArtifactSigner(
   environment: Readonly<Record<string, string | undefined>> = process.env,

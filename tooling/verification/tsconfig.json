@@ -14,6 +14,10 @@
     "performance",
     "tests",
     "vitest.config.ts",
-    "run-optional-vercel.ts"
+    "run-optional-vercel.ts",
+    "../../e2e/module-boundaries.ts",
+    "../../apps/*/module-boundaries.ts",
+    "../../packages/*/module-boundaries.ts",
+    "../../tooling/*/module-boundaries.ts"
   ]
 }

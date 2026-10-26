@@ -20,7 +20,7 @@ const fixtures = vi.hoisted(() => ({
   exchangeOutcome: undefined as unknown,
 }));
 
-vi.mock('@/modules/auth/dpop-consumer/server', async (importOriginal) => {
+vi.mock('@daoyuan/auth/wiki/dpop-consumer', async (importOriginal) => {
   const contracts = await import('@daoyuan/auth/contracts');
   const attempt = contracts.encodeBoundDpopAttempt({
     attemptId: fixtures.attemptId,
@@ -29,9 +29,7 @@ vi.mock('@/modules/auth/dpop-consumer/server', async (importOriginal) => {
     legalVersion: contracts.DAOYUAN_WIKI_LEGAL_VERSION,
   });
   return {
-    ...await importOriginal<typeof import('@/modules/auth/dpop-consumer/server')>(),
-    createRuntimeDpopAttemptRepository: () => ({}),
-    createRuntimeDpopSecurityRepository: () => ({}),
+    ...await importOriginal<typeof import('@daoyuan/auth/wiki/dpop-consumer')>(),
     parseDpopAttemptCreateRequest: async () => attempt,
     createDpopConsumerAttempt: async () => ({
       attempt,
@@ -52,9 +50,8 @@ vi.mock('@/modules/auth/dpop-consumer/server', async (importOriginal) => {
     }),
   };
 });
-vi.mock('@/modules/auth/external-embed/server', async (importOriginal) => ({
-  ...await importOriginal<typeof import('@/modules/auth/external-embed/server')>(),
-  createRuntimeExternalEmbedAttemptRepository: () => ({}),
+vi.mock('@daoyuan/auth/wiki/external-embed', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@daoyuan/auth/wiki/external-embed')>(),
   parseExternalAuthAttemptCreateRequest: async () => ({ returnTo: '/embed/applause', legalVersion: 'fixture' }),
   createExternalEmbedAuthAttempt: async () => ({
     attemptId: fixtures.attemptId,
@@ -65,13 +62,19 @@ vi.mock('@/modules/auth/external-embed/server', async (importOriginal) => ({
   parseExternalAuthAttemptResultRequest: async () => ({ attemptId: fixtures.attemptId, pollSecret: fixtures.pollSecret }),
   pollExternalEmbedAuthAttempt: async () => ({ kind: 'pending' }),
 }));
-vi.mock('@/modules/auth/embed-session/server', async (importOriginal) => ({
-  ...await importOriginal<typeof import('@/modules/auth/embed-session/server')>(),
-  createRuntimeEmbedGrantRepository: () => ({}),
+vi.mock('@daoyuan/auth/wiki/embed-session', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@daoyuan/auth/wiki/embed-session')>(),
   redeemEmbedGrant: async () => {
     if (fixtures.redeemFailure) throw fixtures.redeemFailure;
     return null;
   },
+}));
+vi.mock('@/platform/auth/repositories', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@/platform/auth/repositories')>(),
+  createRuntimeDpopAttemptRepository: () => ({}),
+  createRuntimeDpopSecurityRepository: () => ({}),
+  createRuntimeExternalEmbedAttemptRepository: () => ({}),
+  createRuntimeEmbedGrantRepository: () => ({}),
 }));
 
 import { GET as readAvatar } from './discord/avatar/route';

@@ -1,13 +1,14 @@
+import { registryArtifactDownloadApiPath } from '@daoyuan/domain/registry/artifact-download';
 import 'server-only';
 
 import { z } from 'zod';
-import { mapAndReportWorkshopHttpFailure } from '@/platform/observability/server/reporter';
+import { mapAndReportWorkshopHttpFailure } from '@daoyuan/workshop-observability/server/reporter';
 
 import {
   hasNoQueryParameters,
   readWorkshopRouteParameters,
 } from '@/app/workshop/api/_lib/http';
-import { packageVersionSchema, publisherIdSchema } from '@/modules/content/domain';
+import { packageVersionSchema, publisherIdSchema } from '@daoyuan/domain/mod-content';
 import {
   WorkshopRegistryProtocolSchemaVersion,
   WorkshopRegistryPackageListResponseSchemaVersion,
@@ -15,7 +16,6 @@ import {
   packageDetailResponseCodec,
   packageListResponseEnvelopeSchemaV1,
   publisherDetailResponseEnvelopeSchemaV1,
-  registryArtifactDownloadApiPath,
   registryReleaseReadmeRawApiPath,
   registryTargetsResponseEnvelopeSchemaV1,
   releaseAssetsResponseEnvelopeSchemaV1,
@@ -37,15 +37,15 @@ import {
   type PublicReleaseRelationsV1,
   type RegistryTargetsQueryV1,
   type RegistryTargetsResponseDataV1,
-} from '@/modules/registry/domain';
-import { packageIdSchemaV1 } from '@/modules/resolution/domain/contracts';
+} from '@daoyuan/registry/domain';
+import { packageIdSchemaV1 } from '@daoyuan/domain/resolution/contracts';
 import {
   encodeWorkshopBrowserJson,
   workshopEncodedBrowserJsonResponse,
   type EncodedWorkshopBrowserJson,
-} from '@/platform/browser-json';
+} from '@daoyuan/workshop-client/server/browser-json';
 
-import { publicRegistryReadHeaders } from '@/modules/registry/server/public-cache-policy';
+import { publicRegistryReadHeaders } from '@/platform/registry/public-cache-policy';
 
 import {
   projectWorkshopRegistryHttpError,

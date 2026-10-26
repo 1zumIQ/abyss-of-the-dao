@@ -1,10 +1,10 @@
 'use client';
 
 import { useTranslations } from '@daoyuan/i18n/react';
-import { messages } from '@/modules/shell/application-messages';
-import '@/modules/administration/ui/administration.css';
+import { messages } from '@/app/workshop/_lib/application-messages';
+import '@daoyuan/workshop-governance/administration/ui/administration.css';
 import { AppEntranceHold } from '@daoyuan/ui/app-entrance';
-import { PageIntroSkeleton } from '@/modules/shell/static-ui';
+import { PageIntroSkeleton } from '@daoyuan/workshop-client/static-ui';
 
 export default function WorkshopAdministrationLoading() {
   const translateCopy = useTranslations(messages);

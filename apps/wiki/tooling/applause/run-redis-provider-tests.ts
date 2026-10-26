@@ -2,15 +2,53 @@ import { spawn } from 'node:child_process';
 import { globSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { parseRedisRestConfigSchema } from '@/platform/redis';
+import { parseRedisRestConfigSchema } from '@daoyuan/redis/config';
 import { loadProjectRuntimeEnv } from '../runtime/runtime-env-loader';
 
-function discoverRedisProviderTests(): readonly string[] {
-  const tests = globSync('src/**/*.provider.test.ts', { cwd: process.cwd() }).sort();
-  if (tests.length === 0) {
-    throw new Error('No Redis provider contract tests discovered under src/');
-  }
-  return tests;
+/**
+ * Wiki binds these Redis-backed capabilities; each workspace runs its own
+ * provider contract suites with its Vitest configuration.
+ */
+const PROVIDER_TEST_WORKSPACES = [
+  '.',
+  '../../packages/redis',
+  '../../packages/applause',
+  '../../packages/sharing',
+] as const;
+
+function discoverRedisProviderTests(workspace: string): readonly string[] {
+  return globSync('src/**/*.provider.test.ts', { cwd: workspace }).sort();
+}
+
+function runWorkspaceProviderTests(
+  workspace: string,
+  tests: readonly string[],
+): Promise<number> {
+  const vitestBin = resolve(workspace, 'node_modules/vitest/vitest.mjs');
+  const child = spawn(process.execPath, [
+    vitestBin,
+    'run',
+    '--no-file-parallelism',
+    '--maxWorkers=1',
+    ...tests,
+    ...process.argv.slice(2),
+  ], {
+    cwd: workspace,
+    env: {
+      ...process.env,
+      NODE_ENV: 'test',
+      DAOYUAN_TEST_PLATFORM_REDIS: '1',
+      DAOYUAN_TEST_AUTH_EMBED_REDIS: '1',
+      DAOYUAN_TEST_APPLAUSE_REDIS: '1',
+      DAOYUAN_TEST_SHARING_REDIS: '1',
+    },
+    stdio: 'inherit',
+  });
+
+  return new Promise<number>((resolveExit) => {
+    child.once('error', () => resolveExit(1));
+    child.once('exit', (code) => resolveExit(code ?? 1));
+  });
 }
 
 async function runRedisProviderTests(): Promise<number> {
@@ -24,31 +62,20 @@ async function runRedisProviderTests(): Promise<number> {
     return 1;
   }
 
-  const vitestBin = resolve(process.cwd(), 'node_modules/vitest/vitest.mjs');
-  const child = spawn(process.execPath, [
-    vitestBin,
-    'run',
-    '--no-file-parallelism',
-    '--maxWorkers=1',
-    ...discoverRedisProviderTests(),
-    ...process.argv.slice(2),
-  ], {
-    cwd: process.cwd(),
-    env: {
-      ...process.env,
-      NODE_ENV: 'test',
-      DAOYUAN_TEST_PLATFORM_REDIS: '1',
-      DAOYUAN_TEST_AUTH_EMBED_REDIS: '1',
-      DAOYUAN_TEST_APPLAUSE_REDIS: '1',
-      DAOYUAN_TEST_SHARING_REDIS: '1',
-    },
-    stdio: 'inherit',
+  const suites = PROVIDER_TEST_WORKSPACES.map((workspace) => {
+    const root = resolve(process.cwd(), workspace);
+    return { root, tests: discoverRedisProviderTests(root) };
   });
+  if (suites.some(({ tests }) => tests.length === 0)) {
+    throw new Error('A Redis provider workspace has no contract tests under src/');
+  }
 
-  return await new Promise<number>((resolveExit) => {
-    child.once('error', () => resolveExit(1));
-    child.once('exit', (code) => resolveExit(code ?? 1));
-  });
+  let exitCode = 0;
+  for (const { root, tests } of suites) {
+    const code = await runWorkspaceProviderTests(root, tests);
+    if (code !== 0) exitCode = code;
+  }
+  return exitCode;
 }
 
 async function main(): Promise<void> {

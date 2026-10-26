@@ -10,13 +10,13 @@ const mocks = vi.hoisted(() => ({
   report: vi.fn(),
 }));
 
-vi.mock('@/modules/publication/server/expired-workflow-recovery', () => ({
+vi.mock('@daoyuan/publication/server/expired-workflow-recovery', () => ({
   createWorkshopPublicationRecoveryService: () => ({
     readExpiredHead: mocks.publicationHead,
     claimExpired: mocks.claimPublication,
   }),
 }));
-vi.mock('@/modules/validation/server/recovery', () => ({
+vi.mock('@daoyuan/validation/server/recovery', () => ({
   createWorkshopValidationRecoveryService: () => ({
     listExpiredValidationWorkflowRuns: mocks.validationRuns,
     claimExpiredValidationWorkflowRun: mocks.claimValidation,
@@ -24,7 +24,7 @@ vi.mock('@/modules/validation/server/recovery', () => ({
     settleExhaustedValidationWorkflowRun: mocks.settleValidation,
   }),
 }));
-vi.mock('@/platform/observability/server', () => ({
+vi.mock('@daoyuan/workshop-observability/server', () => ({
   reportWorkshopFailure: mocks.report,
 }));
 

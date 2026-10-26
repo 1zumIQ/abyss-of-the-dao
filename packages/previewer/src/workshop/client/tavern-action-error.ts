@@ -1,0 +1,410 @@
+'use client';
+
+import { DEFAULT_LOCALE, defineMessages, translate, type Locale } from '@daoyuan/i18n/core';
+import {
+  WORKSHOP_TAVERN_READ_LIMITS,
+  type WorkshopTavernFailureDiagnostic,
+} from '@daoyuan/domain/tavern';
+
+import {
+  WorkshopTavernBridgeActionError,
+  WorkshopTavernSessionTerminatedError,
+  workshopTavernApplyCompletion,
+} from './errors';
+
+export type WorkshopTavernAction =
+  | 'capture'
+  | 'prepare'
+  | 'apply'
+  | 'cancel';
+
+const tavernActionMessages = defineMessages({
+  en: {
+    'failed': '{action} failed: {message}',
+    'sessionEnded': 'the Tavern session ended. Reopen Workshop.',
+    'sessionEndedDuringApply': 'the Tavern session ended before the apply result arrived. Content may have been partially applied. Reopen Workshop and read the current character before continuing.',
+    'unfinished': 'the operation did not finish. Retry; reopen Workshop if the session refreshed.',
+    'finalVerificationUnconfirmed': 'Content was written, but final verification could not confirm that local state matches the installation target; read the current character again to verify the result.',
+    'finalVerificationUnfinished': 'Content was written, but final verification did not finish; read the current character again to verify the result.',
+    'preflightUnfinished': 'Apply preflight did not finish. Tavern content was not modified. Read the current character again and retry.',
+    'runtimeVerificationFailed': 'The current Tavern runtime could not complete security verification. Nothing was applied; retry, and include diagnostics in feedback if it still fails.',
+    'partialChange': ' Local state may have changed partially.',
+    'diagnostic': ' Diagnostic stage: {stage}{field}{reason}.',
+    'diagnosticField': ', field: {field}',
+    'diagnosticReason': ', reason: {reason}',
+    'textSegmentLimit': 'text segment exceeds the limit of {limit} UTF-16 code units',
+    'action.capture': 'Read current character',
+    'action.prepare': 'Prepare apply',
+    'action.apply': 'Apply to Tavern',
+    'action.cancel': 'Cancel apply',
+    'controller.apply-outcome-unknown': 'Tavern confirmation timed out. Content may have been partially applied. Reopen Workshop and read the current character. Verify the result before continuing.',
+    'controller.busy': 'Another local operation is still running.',
+    'controller.cancelled': 'The local operation was cancelled.',
+    'controller.host-incompatible': 'Local Tavern data cannot be read safely.',
+    'controller.input-invalid': 'The operation data is incomplete or unsupported. Read the current character again and retry.',
+    'controller.ownership-ambiguous': 'Content managed by DaoYuan Workshop cannot be identified.',
+    'controller.partial-apply': 'Writing failed partway through. Local state may have changed partially; read the current character again before continuing.',
+    'controller.replay': 'This operation expired and cannot be replayed.',
+    'controller.session-invalid': 'The local Tavern session expired.',
+    'controller.stale': 'Local state changed. Read it again and preview.',
+    'controller.verification-failed': 'Installation content or apply plan validation failed.',
+    'controller.write-failed': 'Tavern writing did not finish. Read the current character again before continuing.',
+    'stage.character-session': 'Character session',
+    'stage.ownership-scan': 'Scan Workshop installation records',
+    'stage.content-projection': 'Read current character content',
+    'stage.snapshot-encoding': 'Encode character snapshot',
+    'stage.plan-validation': 'Verify apply plan',
+    'stage.target-materialization': 'Materialize apply target',
+    'stage.action-input': 'Validate operation input',
+    'stage.artifact-verification': 'Verify installation content',
+    'stage.apply-preflight': 'Apply preflight',
+    'stage.apply-write': 'Local write',
+    'stage.apply-readback': 'Read saved results',
+    'stage.apply-final-verification': 'Final state verification',
+    'field.character-id': 'Current character ID',
+    'field.card-name': 'Character name',
+    'field.worldbook-bindings': 'Character worldbook bindings',
+    'field.worldbook-names': 'Worldbook index',
+    'field.worldbook-control-entry': 'Workshop records in worldbook',
+    'field.worldbook-entry': 'Worldbook entry',
+    'field.worldbook-entry.strategy.keys-secondary.logic': 'Worldbook secondary keyword logic',
+    'field.character-regex': 'Current character Regex',
+    'field.character-regex.identity': 'Current character Regex ID',
+    'field.character-regex.placement': 'Current character Regex placement',
+    'field.character-regex.find-regex': 'Current character Regex pattern',
+    'field.character-regex.replace-string': 'Current character Regex replacement text',
+    'field.character-regex.substitute-mode': 'Current character Regex substitution mode',
+    'field.character-regex.depth': 'Current character Regex depth',
+    'field.plan': 'Apply plan',
+    'field.artifacts': 'Installation content',
+    'field.registry-snapshot': 'Release directory verification data',
+    'field.snapshot': 'Captured character data',
+    'field.worldbook': 'Worldbook',
+    'field.regexes': 'Character Regex',
+    'reason.size-limit-exceeded': 'Data exceeds the read capacity limit',
+    'reason.schema-invalid': 'Data does not match the required format',
+    'reason.host-capability-unavailable': 'Tavern read or save capabilities unavailable',
+    'reason.host-request-failed': 'Tavern request failed',
+    'reason.host-http-error': 'Tavern returned a failure status',
+    'reason.host-response-invalid': 'Invalid Tavern response format',
+    'reason.host-json-invalid': 'Tavern response is not valid JSON',
+    'reason.host-operation-timeout': 'Tavern operation timed out',
+    'reason.worldbook-binding-missing': 'Character is still bound to a missing Workshop worldbook',
+    'reason.worldbook-missing': 'Target worldbook does not exist',
+    'reason.worldbook-name-duplicate': 'Duplicate names in worldbook index',
+    'reason.worldbook-response-invalid': 'Invalid worldbook data structure',
+    'reason.worldbook-entry-invalid': 'Invalid worldbook entry structure',
+    'reason.settings-response-invalid': 'Invalid Tavern settings structure',
+    'reason.settings-json-invalid': 'Tavern settings are not valid JSON',
+    'reason.character-binding-record-duplicate': 'Duplicate binding records for the current character',
+    'reason.character-bindings-invalid': 'Invalid character binding record format',
+    'reason.character-bindings-unsynchronized': 'Character bindings have not synchronized with saved results',
+    'reason.character-changed': 'Current character changed during reading',
+    'reason.character-unavailable': 'Current character unavailable',
+    'reason.character-response-invalid': 'Invalid saved character data structure',
+    'reason.snapshot-unavailable': 'No character snapshot available',
+    'reason.target-not-writable': 'Target content cannot be written safely according to the plan',
+    'reason.artifact-invalid': 'Installation artifact validation failed',
+    'reason.CRYPTO_UNAVAILABLE': 'Security verification unavailable',
+    'reason.CRYPTO_ALGORITHM_UNSUPPORTED': 'Required verification algorithm unsupported in this environment',
+    'reason.CRYPTO_OPERATION_FAILED': 'Security verification failed',
+    'reason.unexpected-error': 'Unclassified operation error',
+    'reason.target-worldbook-entry-not-writable': 'Target worldbook entry cannot be written exactly',
+    'reason.target-bindings-not-writable': 'Target character worldbook bindings cannot be written exactly',
+    'reason.regex-id-allocation-exhausted': 'No free Regex ID could be allocated',
+    'reason.worldbook-uid-exhausted': 'The managed worldbook has no free entry UID',
+    'reason.source-regex-ledger-mismatch': 'A Workshop Regex differs from the installation record',
+    'reason.source-regex-ledger-id-absent': 'A Workshop Regex is missing at the ID in its installation record',
+    'reason.source-worldbook-ledger-mismatch': 'A Workshop worldbook entry differs from the installation record',
+    'reason.source-marker-package-unverified': 'A marked extension in Tavern has no verified release',
+    'reason.source-marker-regex-mismatch': 'A marked Workshop Regex differs from its signed release',
+    'reason.source-marker-worldbook-mismatch': 'A marked Workshop worldbook entry differs from its signed release',
+    'reason.source-marker-kind-mismatch': 'A marked Workshop entry has the wrong kind',
+    'reason.source-marker-regex-uncovered': 'A marked Workshop Regex is outside the apply plan',
+    'reason.source-marker-worldbook-uncovered': 'A marked Workshop worldbook entry is outside the apply plan',
+    'reason.preserved-regex-unavailable': 'A Regex to keep is missing from the current character',
+    'reason.preserved-worldbook-unavailable': 'A worldbook entry to keep is missing from the current character',
+    'reason.preserved-regex-ledger-mismatch': 'A Regex to keep is not the one in the installation record',
+    'reason.target-regex-id-unavailable': 'A target Regex has no usable ID',
+    'reason.target-regex-id-duplicate': 'Two target Regexes use the same ID',
+    'reason.target-regex-local-collision': 'A target Regex ID is already used by local content',
+    'reason.signed-regex-body-unavailable': 'The signed content of a target Regex is unavailable',
+    'reason.signed-worldbook-body-unavailable': 'The signed content of a target worldbook entry is unavailable',
+    'reason.readback-mismatch': 'Saved content differs from the installation target',
+    'reason.readback-uncomparable': 'Saved content could not be compared with the installation target',
+    'reason.readback-unreadable': 'Saved content could not be read back',
+    'reason.session-closed': 'The Tavern session closed during verification',
+    'reason.session-reloaded': 'The Tavern page reloaded during verification',
+    'field.primary-worldbooks': 'Character main worldbook entries',
+    'field.snapshot-blocked': 'Character readability',
+    'diagnosticPackage': ', extension: {packageId}',
+    'diagnosticEntry': ', extension: {packageId}, entry: {entryId}',
+    'completion.partialConfirmed': 'Writing stopped partway: {confirmed} of {submitted} writes were confirmed, and the failed write ({target}) was not applied. Tavern now holds a partial change; read the current character again and preview it before applying.',
+    'completion.partialStopped': 'Writing stopped partway: all {confirmed} submitted writes were confirmed, but the remaining writes were never submitted. Tavern now holds a partial change; read the current character again and preview it before applying.',
+    'completion.partialUnknown': 'Writing stopped partway: {confirmed} of {submitted} writes were confirmed, but whether the last write ({target}) took effect is unknown. Reopen Workshop and read the current character to verify the result before applying again.',
+    'completion.unknown': 'The result of the write ({target}) was lost, so whether it took effect is unknown. Reopen Workshop and read the current character to verify the result before applying again.',
+    'writeTarget.character-regexes': 'character Regexes',
+    'writeTarget.primary-worldbook': 'main worldbook entry switches',
+    'writeTarget.managed-worldbook': 'Workshop worldbook',
+    'writeTarget.character-binding': 'character worldbook binding',
+  },
+  zh: {
+    'failed': '{action}失败：{message}',
+    'sessionEnded': 'Tavern 会话已结束，请重新打开 Workshop。',
+    'sessionEndedDuringApply': '应用结果返回前 Tavern 会话已结束，内容可能已部分应用。请重新打开 Workshop 并读取当前角色，确认结果后再继续。',
+    'unfinished': '操作未完成，请重试；若会话已刷新，请重新打开 Workshop。',
+    'finalVerificationUnconfirmed': '内容已写入，但最终核对未能确认本地状态与安装目标一致；请重新读取当前角色确认结果。',
+    'finalVerificationUnfinished': '内容已写入，但最终核对未能完成；请重新读取当前角色确认结果。',
+    'preflightUnfinished': '应用前检查未完成，本次尚未修改酒馆内容。请重新读取当前角色后再试。',
+    'runtimeVerificationFailed': '当前 Tavern 运行环境未能完成安全校验，本次尚未应用；请重试，若仍失败，请提供诊断信息反馈问题。',
+    'partialChange': ' 本地状态可能已部分改变。',
+    'diagnostic': ' 诊断阶段：{stage}{field}{reason}。',
+    'diagnosticField': '，字段：{field}',
+    'diagnosticReason': '，原因：{reason}',
+    'textSegmentLimit': '单段文字长度超过 {limit} 个 UTF-16 代码单元上限',
+    'action.capture': '读取当前角色',
+    'action.prepare': '准备应用',
+    'action.apply': '应用到 Tavern',
+    'action.cancel': '取消应用',
+    'controller.apply-outcome-unknown': '等待酒馆确认超时，内容可能已部分应用。 请重新打开工坊并读取当前角色，确认结果后再操作。',
+    'controller.busy': '另一个本地操作仍在进行。',
+    'controller.cancelled': '本地操作已取消。',
+    'controller.host-incompatible': '本地 Tavern 数据无法安全读取。',
+    'controller.input-invalid': '本次操作的数据不完整或格式不受支持，请重新读取当前角色后重试。',
+    'controller.ownership-ambiguous': '无法确认哪些本地内容由道渊工坊管理。',
+    'controller.partial-apply': '写入中途失败，本地状态可能已部分改变；请重新读取当前角色后再继续。',
+    'controller.replay': '本次操作已失效，不能重复执行。',
+    'controller.session-invalid': '本地 Tavern 会话已失效。',
+    'controller.stale': '本地状态已变化，需要重新读取并预览。',
+    'controller.verification-failed': '安装内容或应用计划验证失败。',
+    'controller.write-failed': 'Tavern 写入未完成；请重新读取当前角色后再继续。',
+    'stage.character-session': '角色会话',
+    'stage.ownership-scan': '检查工坊安装记录',
+    'stage.content-projection': '读取当前角色内容',
+    'stage.snapshot-encoding': '编码角色快照',
+    'stage.plan-validation': '核对应用计划',
+    'stage.target-materialization': '生成应用目标',
+    'stage.action-input': '操作输入校验',
+    'stage.artifact-verification': '安装内容验证',
+    'stage.apply-preflight': '应用前复核',
+    'stage.apply-write': '本地写入',
+    'stage.apply-readback': '读取保存结果',
+    'stage.apply-final-verification': '最终状态核对',
+    'field.character-id': '当前角色标识',
+    'field.card-name': '角色名称',
+    'field.worldbook-bindings': '角色世界书绑定',
+    'field.worldbook-names': '世界书索引',
+    'field.worldbook-control-entry': '世界书中的工坊记录',
+    'field.worldbook-entry': '世界书词条',
+    'field.worldbook-entry.strategy.keys-secondary.logic': '世界书副关键词逻辑',
+    'field.character-regex': '当前角色 Regex',
+    'field.character-regex.identity': '当前角色 Regex 标识',
+    'field.character-regex.placement': '当前角色 Regex 匹配位置',
+    'field.character-regex.find-regex': '当前角色 Regex 查找表达式',
+    'field.character-regex.replace-string': '当前角色 Regex 替换文本',
+    'field.character-regex.substitute-mode': '当前角色 Regex 替换模式',
+    'field.character-regex.depth': '当前角色 Regex 深度',
+    'field.plan': '应用计划',
+    'field.artifacts': '安装内容',
+    'field.registry-snapshot': '版本目录校验信息',
+    'field.snapshot': '读取的角色数据',
+    'field.worldbook': '世界书',
+    'field.regexes': '角色 Regex',
+    'reason.size-limit-exceeded': '数据超过读取容量上限',
+    'reason.schema-invalid': '数据格式不符合要求',
+    'reason.host-capability-unavailable': '酒馆读取或保存能力不可用',
+    'reason.host-request-failed': '请求酒馆失败',
+    'reason.host-http-error': '酒馆返回失败状态',
+    'reason.host-response-invalid': '酒馆响应格式异常',
+    'reason.host-json-invalid': '酒馆响应无法解析为 JSON',
+    'reason.host-operation-timeout': '等待酒馆操作超时',
+    'reason.worldbook-binding-missing': '角色仍绑定已不存在的工坊世界书',
+    'reason.worldbook-missing': '目标世界书不存在',
+    'reason.worldbook-name-duplicate': '世界书索引中存在重复名称',
+    'reason.worldbook-response-invalid': '世界书数据结构异常',
+    'reason.worldbook-entry-invalid': '世界书词条结构异常',
+    'reason.settings-response-invalid': '酒馆设置结构异常',
+    'reason.settings-json-invalid': '酒馆设置无法解析为 JSON',
+    'reason.character-binding-record-duplicate': '当前角色存在重复绑定记录',
+    'reason.character-bindings-invalid': '角色绑定记录格式异常',
+    'reason.character-bindings-unsynchronized': '角色绑定尚未与保存结果同步',
+    'reason.character-changed': '读取期间当前角色发生变化',
+    'reason.character-unavailable': '当前角色不可用',
+    'reason.character-response-invalid': '已保存的角色数据结构异常',
+    'reason.snapshot-unavailable': '尚无可用的角色快照',
+    'reason.target-not-writable': '目标内容无法按计划安全写入',
+    'reason.artifact-invalid': '安装材料校验失败',
+    'reason.CRYPTO_UNAVAILABLE': '安全校验能力不可用',
+    'reason.CRYPTO_ALGORITHM_UNSUPPORTED': '当前环境不支持所需校验算法',
+    'reason.CRYPTO_OPERATION_FAILED': '安全校验运算失败',
+    'reason.unexpected-error': '操作发生未分类异常',
+    'reason.target-worldbook-entry-not-writable': '目标世界书词条无法按原样写入',
+    'reason.target-bindings-not-writable': '目标角色世界书绑定无法按原样写入',
+    'reason.regex-id-allocation-exhausted': '无法分配可用的 Regex ID',
+    'reason.worldbook-uid-exhausted': '工坊世界书已没有可用的词条 UID',
+    'reason.source-regex-ledger-mismatch': '某个工坊 Regex 与安装记录不一致',
+    'reason.source-regex-ledger-id-absent': '安装记录中的 ID 下找不到对应的工坊 Regex',
+    'reason.source-worldbook-ledger-mismatch': '某个工坊世界书词条与安装记录不一致',
+    'reason.source-marker-package-unverified': '酒馆中带标记的扩展没有已验证的发布',
+    'reason.source-marker-regex-mismatch': '某个带标记的工坊 Regex 与签名发布不一致',
+    'reason.source-marker-worldbook-mismatch': '某个带标记的工坊世界书词条与签名发布不一致',
+    'reason.source-marker-kind-mismatch': '某个带标记的工坊条目类型不符',
+    'reason.source-marker-regex-uncovered': '某个带标记的工坊 Regex 不在应用计划中',
+    'reason.source-marker-worldbook-uncovered': '某个带标记的工坊世界书词条不在应用计划中',
+    'reason.preserved-regex-unavailable': '当前角色中缺少要保留的 Regex',
+    'reason.preserved-worldbook-unavailable': '当前角色中缺少要保留的世界书词条',
+    'reason.preserved-regex-ledger-mismatch': '要保留的 Regex 不是安装记录中的那一个',
+    'reason.target-regex-id-unavailable': '目标 Regex 没有可用的 ID',
+    'reason.target-regex-id-duplicate': '两个目标 Regex 使用了相同 ID',
+    'reason.target-regex-local-collision': '目标 Regex ID 已被本地内容占用',
+    'reason.signed-regex-body-unavailable': '目标 Regex 的签名内容不可用',
+    'reason.signed-worldbook-body-unavailable': '目标世界书词条的签名内容不可用',
+    'reason.readback-mismatch': '已保存内容与安装目标不一致',
+    'reason.readback-uncomparable': '已保存内容无法与安装目标比较',
+    'reason.readback-unreadable': '无法读回已保存内容',
+    'reason.session-closed': '核对期间 Tavern 会话已关闭',
+    'reason.session-reloaded': '核对期间 Tavern 页面已重新加载',
+    'field.primary-worldbooks': '角色主世界书词条',
+    'field.snapshot-blocked': '角色可读状态',
+    'diagnosticPackage': '，扩展：{packageId}',
+    'diagnosticEntry': '，扩展：{packageId}，条目：{entryId}',
+    'completion.partialConfirmed': '写入中途停止：{submitted} 次写入中已确认 {confirmed} 次，失败的写入（{target}）未生效。酒馆现处于部分修改状态；请重新读取当前角色并预览后再应用。',
+    'completion.partialStopped': '写入中途停止：已确认 {confirmed} 次写入，其余写入未提交。酒馆现处于部分修改状态；请重新读取当前角色并预览后再应用。',
+    'completion.partialUnknown': '写入中途停止：{submitted} 次写入中已确认 {confirmed} 次，但最后一次写入（{target}）是否生效未知。请重新打开工坊并读取当前角色，确认结果后再重新应用。',
+    'completion.unknown': '写入（{target}）的结果已丢失，无法确定是否生效。请重新打开工坊并读取当前角色，确认结果后再重新应用。',
+    'writeTarget.character-regexes': '角色 Regex',
+    'writeTarget.primary-worldbook': '主世界书词条开关',
+    'writeTarget.managed-worldbook': '工坊世界书',
+    'writeTarget.character-binding': '角色世界书绑定',
+  },
+});
+
+type TavernActionMessageKey = keyof typeof tavernActionMessages.en;
+
+function formatDiagnostic(
+  diagnostic: WorkshopTavernFailureDiagnostic | undefined,
+  text: (key: TavernActionMessageKey, parameters?: Readonly<Record<string, string | number>>) => string,
+): string {
+  if (diagnostic === undefined) return '';
+  const field = diagnostic.field === undefined
+    ? ''
+    : text('diagnosticField', { field: text(`field.${diagnostic.field}`) });
+  const reason = diagnostic.reason === 'size-limit-exceeded'
+    && (diagnostic.field === 'character-regex.find-regex' || diagnostic.field === 'character-regex.replace-string')
+    ? text('diagnosticReason', { reason: text('textSegmentLimit', { limit: WORKSHOP_TAVERN_READ_LIMITS.text }) })
+    : diagnostic.reason === undefined ? '' : text('diagnosticReason', { reason: text(`reason.${diagnostic.reason}`) });
+  const subject = diagnostic.packageId === undefined
+    ? ''
+    : diagnostic.entryId === undefined
+      ? text('diagnosticPackage', { packageId: diagnostic.packageId })
+      : text('diagnosticEntry', { packageId: diagnostic.packageId, entryId: diagnostic.entryId });
+  return text('diagnostic', {
+    stage: text(`stage.${diagnostic.stage}`),
+    field,
+    reason: reason + subject,
+  });
+}
+
+/**
+ * Guidance from the host's write completion when it is a partial or unknown
+ * one: a known partial change is never presented as unknown, and an unknown
+ * completion never as safe to retry. Null when the host sent no completion.
+ */
+function formatApplyCompletion(
+  error: WorkshopTavernBridgeActionError,
+  text: (key: TavernActionMessageKey, parameters?: Readonly<Record<string, string | number>>) => string,
+): string | null {
+  const persistence = workshopTavernApplyCompletion(error);
+  const failed = persistence?.writes.at(-1);
+  if (
+    persistence === null
+    || failed === undefined
+    || (persistence.completion !== 'partial-confirmed'
+      && persistence.completion !== 'partial-unknown'
+      && persistence.completion !== 'unknown')
+  ) return null;
+  const parameters = {
+    confirmed: persistence.confirmedWriteCount,
+    submitted: persistence.writes.length + persistence.omittedWriteCount,
+    target: text(`writeTarget.${failed.target}`),
+  };
+  switch (persistence.completion) {
+    case 'partial-confirmed':
+      // Every submitted write was confirmed; the rest were never submitted.
+      return failed.outcome === 'confirmed'
+        ? text('completion.partialStopped', parameters)
+        : text('completion.partialConfirmed', parameters);
+    case 'partial-unknown': return text('completion.partialUnknown', parameters);
+    case 'unknown': return text('completion.unknown', parameters);
+  }
+}
+
+/** Rendered where the failure is shown so the copy follows the viewer's locale. */
+export function presentWorkshopTavernActionError(
+  action: WorkshopTavernAction,
+  error: unknown,
+  locale: Locale = DEFAULT_LOCALE,
+): string {
+  const text = (key: TavernActionMessageKey, parameters?: Readonly<Record<string, string | number>>) => (
+    translate(tavernActionMessages, locale, key, parameters)
+  );
+  const failed = (message: string) => text('failed', { action: text(`action.${action}`), message });
+  if (error instanceof WorkshopTavernSessionTerminatedError) {
+    // A pending apply may have written before the session ended; never imply it did not.
+    return failed(text(error.interruptedOperation === 'apply' ? 'sessionEndedDuringApply' : 'sessionEnded'));
+  }
+  if (!(error instanceof WorkshopTavernBridgeActionError)) return failed(text('unfinished'));
+  if (
+    error.controllerCode === 'partial-apply'
+    && error.diagnostic?.stage === 'apply-final-verification'
+  ) {
+    // A mismatch or an unclassified reason does not prove a later local change;
+    // unreadable readback and session invalidation never reached a comparison.
+    const outcome = error.diagnostic.reason === undefined
+      || error.diagnostic.reason === 'unexpected-error'
+      || error.diagnostic.reason === 'readback-mismatch'
+      || error.diagnostic.reason === 'readback-uncomparable'
+      ? text('finalVerificationUnconfirmed')
+      : text('finalVerificationUnfinished');
+    return failed(outcome) + formatDiagnostic(error.diagnostic, text);
+  }
+  const completion = formatApplyCompletion(error, text);
+  if (completion !== null) return failed(completion) + formatDiagnostic(error.diagnostic, text);
+  const partial = error.partial
+    && error.controllerCode !== 'partial-apply'
+    && error.controllerCode !== 'apply-outcome-unknown'
+    ? text('partialChange')
+    : '';
+  const message = error.controllerCode === 'write-failed' && !error.partial
+    ? text('preflightUnfinished')
+    : error.controllerCode === 'host-incompatible'
+    && error.diagnostic?.stage === 'artifact-verification'
+    ? text('runtimeVerificationFailed')
+    : text(`controller.${error.controllerCode}`);
+  return failed(message)
+    + formatDiagnostic(error.diagnostic, text)
+    + partial;
+}
+
+export function shouldReportWorkshopTavernActionError(
+  error: unknown,
+): boolean {
+  if (error instanceof WorkshopTavernSessionTerminatedError) return false;
+  if (!(error instanceof WorkshopTavernBridgeActionError)) return true;
+  switch (error.controllerCode) {
+    case 'apply-outcome-unknown':
+    case 'host-incompatible':
+    case 'input-invalid':
+    case 'partial-apply':
+    case 'verification-failed':
+    case 'write-failed':
+      return true;
+    case 'busy':
+    case 'cancelled':
+    case 'ownership-ambiguous':
+    case 'replay':
+    case 'session-invalid':
+    case 'stale':
+      return false;
+  }
+}

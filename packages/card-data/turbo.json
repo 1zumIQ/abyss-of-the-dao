@@ -1,0 +1,50 @@
+{
+  "$schema": "https://turborepo.com/schema.json",
+  "extends": [
+    "//"
+  ],
+  "tasks": {
+    "build": {
+      "dependsOn": [],
+      "env": [
+        "CI",
+        "NODE_ENV"
+      ],
+      "passThroughEnv": [],
+      "outputs": [],
+      "inputs": [
+        "$TURBO_EXTENDS$",
+        "$TURBO_ROOT$/package.json",
+        "$TURBO_ROOT$/tsconfig.json",
+        "$TURBO_ROOT$/packages/config/package.json",
+        "$TURBO_ROOT$/packages/config/tsconfig/**",
+        "$TURBO_ROOT$/packages/content/package.json",
+        "$TURBO_ROOT$/packages/content/src/**",
+        "$TURBO_ROOT$/packages/domain/package.json",
+        "$TURBO_ROOT$/packages/domain/src/**",
+        "$TURBO_ROOT$/packages/rules/package.json",
+        "$TURBO_ROOT$/packages/rules/src/**",
+        "$TURBO_ROOT$/packages/data/package.json",
+        "$TURBO_ROOT$/packages/data/src/**",
+        "$TURBO_ROOT$/packages/data/data/cards/**",
+        "$TURBO_ROOT$/packages/schema/package.json",
+        "$TURBO_ROOT$/packages/schema/src/**",
+        "$TURBO_ROOT$/packages/i18n/package.json",
+        "$TURBO_ROOT$/packages/i18n/src/**",
+        "$TURBO_ROOT$/packages/search/package.json",
+        "$TURBO_ROOT$/packages/search/src/**",
+        "$TURBO_ROOT$/packages/rule-engine/package.json",
+        "$TURBO_ROOT$/packages/rule-engine/src/**",
+        "!$TURBO_ROOT$/packages/*/src/**/*.test.*",
+        "!$TURBO_ROOT$/packages/*/src/**/*.spec.*",
+        "!$TURBO_ROOT$/**/README.md"
+      ]
+    },
+    "test:unit": {
+      "dependsOn": [
+        "transit",
+        "build"
+      ]
+    }
+  }
+}

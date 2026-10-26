@@ -1,6 +1,8 @@
 # Workshop Content Platform
 
-Workshop authors, reviews, publishes, discovers and locally previews DLC/MOD content for exact DaoYuan card versions. Independent Wiki issues shared Auth, Workshop owns identity/RBAC/database/Registry/publication/preview, Scripts owns Tavern observation/write/controller, Catalog Data owns exact card/Manifest source facts. Shared packages carry only real neutral contracts/primitives. [Project structure](./project-structure.md) governs imports and delivery.
+Workshop authors, reviews, publishes, discovers and locally previews DLC/MOD content for exact DaoYuan card versions. Workshop and Scripts are delivery units; their business capabilities have complete package owners under the [capability-package specification](./capability-package-boundaries.md). Editor owns authoring, Review owns human decisions, Validation owns validation runs and reports, Publication owns release execution, Registry owns discovery and Registry publication, Assets owns uploads and object cleanup, Workshop Governance owns identity/access/administration, and Previewer owns local preview. Tavern Runtime owns host observation and writes. Data owns original card inputs and Card Data owns derived manifests and opening data. Wiki remains Auth issuance authority.
+
+These are target source boundaries, including packages not yet implemented; they do not assert completed moves. Each capability owns its state, UI, operations, repositories and tests. `@daoyuan/database` owns the single schema, append-only migration lineage and transaction mechanisms; capability repositories share that transaction boundary without creating separate databases. `@daoyuan/workshop-client` owns shared client data, Auth/embed and shell integration. `apps/workshop` owns page/route adapters, configured runtime entrypoints, environment/provider binding and deployment. These established package responsibilities remain intact while dedicated App-owned features may retain their complete implementation under the general ownership rule; shared mechanisms do not require moving every page into a package. [Project structure](./project-structure.md) records the current checkout.
 
 ## Identity and content
 
@@ -22,7 +24,7 @@ Registry publication materializes one signed descriptor + canonical Index + hash
 
 ## Storage, safety, and evolution
 
-Git/Catalog Data owns source/generated manifests; Neon owns relational identities/roles/workflow/history plus versioned canonical JSONB; R2 owns environment-separated public/private objects with ledger; Upstash owns existing rate/atomic state. Image normalization/quotas/CAS/resource cleanup follow owning adapters, never speculative provider abstraction. Ordinary builds/deploys do not run migrations or publish CDN.
+Git/Card Data owns source-derived generated manifests; Neon owns relational identities/roles/workflow/history plus versioned canonical JSONB; R2 owns environment-separated public/private objects with ledger; Upstash owns existing rate/atomic state. Image normalization/quotas/CAS/resource cleanup follow owning adapters, never speculative provider abstraction. Ordinary builds/deploys do not run migrations or publish CDN.
 
 Never-released package may hard-delete under finalization mutex with independent cleanup inventory; released package withdraw/yank preserves immutable releases/artifacts/history and does not cascade visibility to dependents. Current public projection reflects own availability, not recursively hidden dependents. Unsafe raw HTML/Markdown/CSS/URLs/scripts never gain execution beyond explicitly owned parser/security policy. Consumer private capability excludes all unpublished material; admin document is top-level anti-framed.
 

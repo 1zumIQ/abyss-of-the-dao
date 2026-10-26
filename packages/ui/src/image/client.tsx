@@ -2,12 +2,15 @@
 
 import { Image as UnpicImage } from '@unpic/react/base';
 import {
+  createContext,
   forwardRef,
   useCallback,
+  useContext,
   useRef,
   useState,
   type CSSProperties,
   type ForwardRefExoticComponent,
+  type ReactNode,
   type RefAttributes,
   type SyntheticEvent,
 } from 'react';
@@ -327,4 +330,24 @@ export function createImageAdapter(
 
   Image.displayName = 'Image';
   return Object.freeze({ Image, getImageRequest });
+}
+
+const unoptimizedImageAdapter = createImageAdapter();
+const ImageAdapterContext = createContext<ImageAdapter>(unoptimizedImageAdapter);
+
+/** Supplies the deployment's image adapter to package views that render images. */
+export function ImageAdapterProvider({
+  adapter,
+  children,
+}: Readonly<{ adapter: ImageAdapter; children: ReactNode }>) {
+  return (
+    <ImageAdapterContext.Provider value={adapter}>
+      {children}
+    </ImageAdapterContext.Provider>
+  );
+}
+
+/** The adapter the App bound for this tree; views outside a provider render unoptimized images. */
+export function useImageAdapter(): ImageAdapter {
+  return useContext(ImageAdapterContext);
 }

@@ -4,14 +4,16 @@ import {
 } from '@daoyuan/auth/contracts';
 import {
   createExternalEmbedAuthAttempt,
-  createRuntimeExternalEmbedAttemptRepository,
   parseExternalAuthAttemptCreateRequest,
-} from '@/modules/auth/external-embed/server';
+} from '@daoyuan/auth/wiki/external-embed';
 import {
   authError,
   defineAuthRoute,
   readDiscordOAuthRuntimeConfig,
-} from '@/modules/auth/server';
+} from '@/platform/auth/server';
+import {
+  createRuntimeExternalEmbedAttemptRepository,
+} from '@/platform/auth/repositories';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';

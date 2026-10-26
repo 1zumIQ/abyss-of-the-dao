@@ -1,0 +1,69 @@
+import type { WorkspaceBoundaries } from '../../tooling/verification/module-boundaries/workspaces.ts';
+
+export default {
+  packageEntries: {
+    // Notification center and management views are client code; the
+    // management HTTP adapter, consumer API and Actors run on the server.
+    runtimeKind: (key) => key.startsWith('./ui/') || key === './administration/ui' ? 'client'
+      : key === './administration/server' || key.startsWith('./server') ? 'server'
+        : 'browser-safe',
+    // The notification owner render helper is test support, which only tests may import.
+    skip: (key) => key.startsWith('./testing/'),
+    grouping: 'directory',
+    // Management and the server backend have their own areas, so the
+    // contracts directory does not absorb them.
+    areaRoots: [
+      'packages/notifications/src/administration/server',
+      'packages/notifications/src/administration/ui',
+      'packages/notifications/src/server',
+    ],
+  },
+  testSupportEntries: [
+    {
+      id: 'notifications.test.notification-owner',
+      entryFile: 'packages/notifications/testing/notification-owner.tsx',
+      importPath: '@daoyuan/notifications/testing/notification-owner',
+    },
+  ],
+  allowedEdges: {
+    'notifications.administration-server': ['notifications.contracts'],
+    'notifications.administration-ui': [
+      'i18n.core',
+      'i18n.react',
+      'notifications.contracts',
+      'ui.button',
+      'ui.dialog',
+      'ui.input',
+      'ui.markdown',
+      'ui.markdown-view-tabs',
+      'ui.state-panel',
+      'ui.text-code-editor-markdown',
+      'ui.textarea',
+    ],
+    'notifications.contracts': ['schema.text', 'schema.versioned-envelope'],
+    'notifications.ui-notification-center': [
+      'notifications.contracts',
+      'i18n.core',
+      'i18n.react',
+      'ui.button',
+      'ui.cn',
+      'ui.diagnostics',
+      'ui.dialog',
+      'ui.drawer',
+      'ui.markdown',
+      'ui.mobile-shell',
+      'ui.toast',
+    ],
+    'notifications.server': [
+      'http.request-body',
+      'monitoring.failure-phase',
+      'notifications.contracts',
+      'schema.canonical-json',
+      'schema.versioned-envelope',
+      'shared-auth.session-config',
+      'shared-auth.session-server',
+    ],
+  },
+  srcTopLevelRoots: ['packages/notifications/src'],
+  strictSourceRoots: ['packages/notifications/src'],
+} satisfies WorkspaceBoundaries;

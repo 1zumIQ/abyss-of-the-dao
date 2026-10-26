@@ -11,7 +11,7 @@ import {
   encodeTermIndex,
   type TermIndex,
   type TermRecord,
-} from '@daoyuan/catalog/terms/index';
+} from '@daoyuan/content/terms/index';
 import {
   DEFAULT_SCRIPT_CDN_ORIGIN,
   DEFAULT_SCRIPT_PROD_APP_ORIGIN,

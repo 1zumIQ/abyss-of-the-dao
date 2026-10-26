@@ -151,7 +151,7 @@ describe('repository lint configuration', () => {
   it('delegates built-in typed lint and TypeScript unused bindings out of ESLint', async () => {
     const eslint = new ESLint({ cwd: process.cwd() });
     for (const filePath of [
-      'apps/wiki/src/modules/catalog/applause/client/display.ts',
+      'packages/applause/src/client/display.ts',
       'tooling/verification/tests/eslint-error-causes.test.ts',
       'apps/workshop/tooling/browser-tests/notifications/notifications.spec.ts',
     ]) {
@@ -169,7 +169,7 @@ describe('repository lint configuration', () => {
 
   it.each([false, true])('rejects dropped causes and checks edited positional parameters (diskFiles=%s)', (diskFiles) => {
     // Type-aware ESLint requires lintText paths to belong to the active TS project.
-    const filePath = 'apps/wiki/src/modules/catalog/applause/client/display.ts';
+    const filePath = 'packages/applause/src/client/display.ts';
     const results = lintCauses([
       { filePath, code: droppedCauses },
       {
@@ -241,8 +241,8 @@ describe('repository lint configuration', () => {
   }, lintChildTimeout);
 
   it('keeps unsaved imported constructor edits in the default ESLint API', () => {
-    const errorPath = 'apps/wiki/src/modules/catalog/applause/client/display.ts';
-    const callerPath = 'apps/wiki/src/modules/catalog/applause/client/ApplauseProvider.tsx';
+    const errorPath = 'packages/applause/src/client/display.ts';
+    const callerPath = 'packages/applause/src/client/ApplauseProvider.tsx';
     const caller = 'import { FixtureError } from "./display";\n'
       + 'export function read(input: () => void): void { try { input(); } catch (error) { throw new FixtureError(error); } }';
     expect(lintCauses([

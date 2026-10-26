@@ -1,16 +1,16 @@
 import 'server-only';
 
 import { rejectWorkshopBrowserMutation } from '@/app/workshop/api/_lib/browser-mutation';
-import { workshopDraftIdSchema } from '@/modules/authoring/domain';
+import { workshopDraftIdSchema } from '@daoyuan/editor/domain/contracts';
 import {
   submitDraftCommandSchemaV1,
   validateDraftCommandSchemaV1,
   workshopAuthorValidationRunTransportResponseSchemaV1,
-} from '@/modules/validation/domain';
+} from '@daoyuan/validation/domain';
 import {
   projectWorkshopAuthorValidationRunTransport,
-} from '@/modules/validation/server/author-transport';
-import { workshopBrowserJsonResponse } from '@/platform/browser-json';
+} from '@daoyuan/validation/server/author-transport';
+import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
 import {
   WORKSHOP_API_NO_STORE_HEADERS,
   parseWorkshopJson,
@@ -18,17 +18,17 @@ import {
 } from '@/app/workshop/api/_lib/http';
 import { z } from 'zod';
 import { createEnvelopeSchema } from '@daoyuan/schema/versioned-envelope';
-import { mapAndReportWorkshopHttpFailure } from '@/platform/observability/server/reporter';
+import { mapAndReportWorkshopHttpFailure } from '@daoyuan/workshop-observability/server/reporter';
 import { runFailurePhaseSync } from '@daoyuan/monitoring/failure-phase';
 import {
   createWorkshopValidationRuntime,
-} from '@/modules/validation/server/runtime';
+} from '@/platform/validation/request-runtime';
 import {
   createWorkshopRegistryBackedRequestIdentity,
 } from '@/app/workshop/_lib/request-identity-runtime';
 import type {
   WorkshopValidationRequestService,
-} from '@/modules/validation/server/request-service';
+} from '@daoyuan/validation/server/request-service';
 
 import {
   WORKSHOP_VALIDATION_HTTP_SCHEMA_VERSION,

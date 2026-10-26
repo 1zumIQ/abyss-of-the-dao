@@ -2,6 +2,14 @@
 
 Updated: 2026-10-13.
 
+Character Creator owns the Vue interface, draft persistence, creation-specific Host
+orchestration, diagnostics and behavior tests. Domain/Rules/Card Data and Tavern
+Runtime retain their own shared contracts, policies, data and installation behavior.
+Scripts owns configured startup values, final Regex/IIFE/CSS assembly and explicit
+release tooling. Any remaining feature lifecycle in an App entrypoint is migration
+work under the [capability target](../architecture/capability-package-boundaries.md);
+this runbook retains the current build/release commands and compatibility evidence.
+
 ## Host and release requirements
 
 - Tavern Helper supplies Zod v4 through the `z` global and Vue 3.5+ in the message
@@ -12,7 +20,7 @@ Updated: 2026-10-13.
   [project structure](../architecture/project-structure.md). Historical Workshop
   subdomains are unsuitable creator origins.
 - Supported versions come from each `opening` flag in
-  [version definitions](../../packages/catalog/src/versioning/definitions.ts).
+  [version definitions](../../packages/content/src/versioning/definitions.ts).
   After changing them, run `pnpm generate:versions` before building. The current
   set is 5.2.0, 5.3.0, 5.4.0 and 5.4.2, with the original supported starting world.
   Widening a dependency range does not add card support.

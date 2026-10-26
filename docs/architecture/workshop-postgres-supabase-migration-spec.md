@@ -60,8 +60,8 @@ Original entrypoint inventory used to scope phase A (the operating contract belo
 | --- | --- |
 | [Cloudflare database](../../apps/workshop/src/platform/providers/cloudflare/database.ts) | Already uses invocation-scoped `pg.Client + Drizzle`; retain lifecycle and change only the selected production binding |
 | [Migration runner](../../apps/workshop/tooling/database/run-migrations.ts), [remote preflight](../../apps/workshop/tooling/database/remote-preflight.ts), [catalog verifier](../../apps/workshop/tooling/database/remote-catalog-verifier.ts) | Use Neon WebSocket pools; preflight/catalog CLI also require Neon project variables |
-| [Migration plumbing](../../apps/workshop/tooling/database/migration-plumbing.ts), [safe runner](../../apps/workshop/tooling/database/safe-migration-runner.ts) | Require PG17, `public`, expected database identity, migration privileges, transactions, and a session advisory lock |
-| [Database catalog](../../apps/workshop/tooling/testing/database-catalog.ts) | Separates structural comparison from owner/ACL normalization; default-privilege queries can also encounter Supabase platform roles |
+| [Migration plumbing](../../packages/database/tooling/workshop/migration-plumbing.ts), [safe runner](../../packages/database/tooling/workshop/safe-migration-runner.ts) | Require PG17, `public`, expected database identity, migration privileges, transactions, and a session advisory lock |
+| [Database catalog](../../packages/database/tooling/workshop/database-catalog.ts) | Separates structural comparison from owner/ACL normalization; default-privilege queries can also encounter Supabase platform roles |
 | [Node database configuration](../../apps/workshop/tooling/database/node-database.ts) | Preview requires a Neon `-pooler.` hostname; Production accepts the selected direct PostgreSQL URL. Node administration selects this tooling leaf with `--conditions=workshop-node` instead of a Worker binding |
 | [Environment runner](../../apps/workshop/tooling/environment/run-workshop-command.ts) | `env:run:*` reads a local database maintenance file for the selected target; no provider CLI or remote environment fallback |
 | [Worker](../../apps/workshop/src/app/cloudflare-worker.ts) | HTTP is only one writer; scheduled handlers, Queues, and validation/publication Workflows also write |
@@ -583,8 +583,8 @@ Migration, preflight, and catalog tools share standard PostgreSQL transport. Can
 After focused tests, run the local gates needed for shared runtime/build changes:
 
 ```sh
-pnpm --filter @daoyuan/workshop db:check
-pnpm --filter @daoyuan/workshop db:verify-current-lineage:pg17
+pnpm --filter @daoyuan/database db:check
+pnpm --filter @daoyuan/database db:verify-current-lineage:pg17
 pnpm check
 pnpm build:cloudflare
 ```

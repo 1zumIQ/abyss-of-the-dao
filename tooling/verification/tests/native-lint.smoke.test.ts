@@ -174,7 +174,7 @@ describe('compiler, native and residual lint ownership', () => {
       'production.ts': droppedCauses,
       'fixture.spec.ts': droppedCauses,
       'fixture.test.ts': droppedCauses,
-      'boundary.test.ts': 'import registry from "@daoyuan/catalog/applause/domain/character-registry.json";\nvoid registry;\n',
+      'boundary.test.ts': 'import registry from "@daoyuan/content/character/registry/character-registry.json";\nvoid registry;\n',
     }, (directory) => {
       const result = nativeLint(directory);
       expect(result.status, result.stdout + result.stderr).toBe(1);
@@ -230,7 +230,7 @@ describe('compiler, native and residual lint ownership', () => {
       const invalid = lint(directory);
       expect(invalid.status, invalid.output).toBe(1);
       expect(invalid.output).toContain('vue/valid-v-if');
-    }, 'apps/scripts/src/modules/character-creator');
+    }, 'packages/character-creator/src');
   }, lintChildTimeout);
 
   it('delegates TS unused bindings and JSX correctness to the compiler', () => {

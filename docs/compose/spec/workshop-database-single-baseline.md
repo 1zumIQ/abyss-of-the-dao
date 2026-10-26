@@ -1,5 +1,7 @@
 # Workshop database baseline ownership
 
+Target source owner: `@daoyuan/database` owns the complete shared schema, migrations, clients and transaction/fencing mechanisms. Editor, Validation, Review, Publication, Registry, Assets and Workshop Governance own their business repositories and repository tests against that single database. Cross-capability operations receive the same transaction; package boundaries must not split atomic invariants or create per-capability schemas/migration lineages. The App supplies configured bindings and route/runtime entrypoints. This [target ownership](../../architecture/capability-package-boundaries.md) does not move or rewrite any shipped SQL or claim that extraction is complete.
+
 ## Shipped lineage
 
 The database lineage begins with `20260813170247_workshop_database_baseline` and `20260813170249_workshop_database_integrity`. Baseline owns structure, enums, tables, checks, keys, indexes, FKs and views; only immutable helpers required by table checks precede table creation. Integrity owns hardened invoker functions, triggers and deferred cross-row invariants.

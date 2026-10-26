@@ -12,6 +12,5 @@
     "src/**/*.test.tsx",
     "tooling/**/*.test.ts",
     "tooling/**/*.test.tsx"
-  ],
-  "exclude": ["src/platform/providers/cloudflare/notifications/**/*.test.ts"]
+  ]
 }

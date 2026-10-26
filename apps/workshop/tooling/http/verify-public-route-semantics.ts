@@ -3,12 +3,12 @@ import {
   workshopExactReleasePagePath,
   workshopModalEntryEmbedPath,
   workshopPackagePagePath,
-} from '@daoyuan/catalog/embed/protocol/workshop-entry-index';
+} from '@daoyuan/domain/entry-index';
 
 import {
   registryReleaseHistoryApiPath,
   workshopPublisherPagePath,
-} from '@/modules/registry/domain';
+} from '@daoyuan/registry/domain';
 
 import {
   PUBLIC_ROUTE_FIXTURE_PACKAGE_ID,

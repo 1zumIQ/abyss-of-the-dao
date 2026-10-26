@@ -1,0 +1,38 @@
+import { defineMessages } from '@daoyuan/i18n/core';
+
+export const messages = defineMessages({
+  en: {
+    unknownIdentity: "Unknown identity",
+    characterDetailPage: "{p0} detail page",
+    characterPortrait: "{p0} portrait",
+    characterProperties: "Character properties",
+    unknownWorld: "Unknown world",
+    characterNavigation: "Character navigation",
+    previousCharacter: "Previous character",
+    none: "None",
+    nextCharacter: "Next character",
+    switchToFemalePortrait: "Switch to the female portrait",
+    switchToMalePortrait: "Switch to the male portrait",
+    useFemalePortrait: "Use female portrait",
+    switchToSpecialPortrait: "Switch to the special portrait",
+    switchToDefaultPortrait: "Switch to the default portrait",
+    useSpecialPortrait: "Use special portrait",
+  },
+  zh: {
+    unknownIdentity: "身份未知",
+    characterDetailPage: "{p0} 详情页",
+    characterPortrait: "{p0} 立绘",
+    characterProperties: "角色属性",
+    unknownWorld: "未知世界",
+    characterNavigation: "人物导航",
+    previousCharacter: "上一位",
+    none: "无",
+    nextCharacter: "下一位",
+    switchToFemalePortrait: "切换到女版立绘",
+    switchToMalePortrait: "切换到男版立绘",
+    useFemalePortrait: "使用女版立绘",
+    switchToSpecialPortrait: "切换到特殊立绘",
+    switchToDefaultPortrait: "切换到默认立绘",
+    useSpecialPortrait: "使用特殊立绘",
+  },
+});

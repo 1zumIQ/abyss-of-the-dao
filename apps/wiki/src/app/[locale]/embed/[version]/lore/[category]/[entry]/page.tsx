@@ -1,10 +1,10 @@
 import { notFound, redirect } from 'next/navigation';
-import { EmbedModalBridge } from '@daoyuan/catalog/embed/ui/modal-bridge';
-import { LoreModalShell } from '@/modules/catalog/modal/lore/LoreModalShell';
-import { normalizeVersionKey } from '@daoyuan/catalog/versioning';
-import { isCanonicalLoreCategory, isCanonicalLoreEntrySlug, loreEntryPath } from '@daoyuan/catalog/lore/routes';
-import { getAllLoreEntryRouteParams } from '@/modules/catalog/lore/query';
-import { getModalLoreRouteData } from '@/modules/catalog/modal/server';
+import { EmbedModalBridge } from '@daoyuan/modal/embed/ui/modal-bridge';
+import { LoreModalShell } from '@/features/modal/lore/LoreModalShell';
+import { normalizeVersionKey } from '@daoyuan/content/versioning';
+import { isCanonicalLoreCategory, isCanonicalLoreEntrySlug, loreEntryPath } from '@daoyuan/content/lore/routes';
+import { getModalLoreRouteData } from '@/features/modal/queries/lore-projection';
+import { wikiCatalog } from '@/platform/catalog';
 
 type LoreEmbedPageParams = {
   version: string;
@@ -20,7 +20,7 @@ export const dynamic = 'force-static';
 export const revalidate = false;
 
 export async function generateStaticParams() {
-  return getAllLoreEntryRouteParams();
+  return wikiCatalog.getAllLoreEntryRouteParams();
 }
 
 export default async function LoreEmbedPage({ params }: LoreEmbedPageProps) {
@@ -28,7 +28,7 @@ export default async function LoreEmbedPage({ params }: LoreEmbedPageProps) {
   const version = normalizeVersionKey(rawVersion);
   if (!version) notFound();
 
-  const data = await getModalLoreRouteData(version, rawCategory, rawEntry);
+  const data = await getModalLoreRouteData(wikiCatalog, version, rawCategory, rawEntry);
   if (!data) notFound();
 
   const canonicalPath = loreEntryPath(version, data.entry);

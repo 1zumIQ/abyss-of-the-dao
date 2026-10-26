@@ -3,13 +3,11 @@ import 'server-only';
 import {
   loadCatalogSearchArtifact as loadNodeCatalogSearchArtifact,
   loadCatalogSearchManifest as loadNodeCatalogSearchManifest,
-} from '@daoyuan/catalog-data/server';
-import type {
-  CatalogSearchArtifactKind,
-  CatalogSearchManifest,
-  CatalogSearchScope,
-} from '@daoyuan/catalog/search';
-import type { ConcreteVersionKey } from '@daoyuan/catalog/versioning';
+} from '@daoyuan/data/server';
+import type { CatalogSearchArtifactKind } from '@daoyuan/search/resource';
+import type { CatalogSearchManifest } from '@daoyuan/search/contracts';
+import type { CatalogSearchScope } from '@daoyuan/content/search';
+import type { ConcreteVersionKey } from '@daoyuan/content/versioning';
 
 export {
   rejectDirectCatalogSearchAssetRequest,
@@ -27,7 +25,7 @@ export async function loadCatalogSearchArtifact(
   scope: CatalogSearchScope,
   kind: CatalogSearchArtifactKind,
   _request?: Request,
-  _manifest?: CatalogSearchManifest,
+  manifest?: CatalogSearchManifest,
 ) {
-  return loadNodeCatalogSearchArtifact(version, scope, kind);
+  return loadNodeCatalogSearchArtifact(version, scope, kind, manifest);
 }

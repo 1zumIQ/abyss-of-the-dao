@@ -1,10 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import {
-  createWorkshopDatabaseExecutor,
-  WorkshopDatabaseConfigurationError,
-  type WorkshopDatabase,
-} from '@/platform/database/server';
+import { createWorkshopDatabaseExecutor } from '@daoyuan/database/workshop/server';
+import { WorkshopDatabaseConfigurationError, type WorkshopDatabase } from '@daoyuan/database/workshop/contract';
 
 import {
   createReusableWorkshopDatabaseSessionFactory,

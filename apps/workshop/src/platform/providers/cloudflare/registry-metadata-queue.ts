@@ -2,7 +2,7 @@ import 'server-only';
 
 import { env } from 'cloudflare:workers';
 
-import type { RegistryMetadataQueueMessageV1 } from '@/modules/registry/domain';
+import type { RegistryMetadataQueueMessageV1 } from '@daoyuan/registry/domain';
 
 type WorkshopRegistryMetadataQueueSendOptions = Readonly<{
   delaySeconds?: number;

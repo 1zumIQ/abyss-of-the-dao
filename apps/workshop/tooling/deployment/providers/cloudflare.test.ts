@@ -33,7 +33,7 @@ import {
 } from './cloudflare';
 import {
   workshopCloudflareDatabaseCompatibilityTag,
-} from '../../database/deployment-compatibility';
+} from '@daoyuan/database/tooling/workshop/deployment-compatibility';
 import { writeWorkshopDeploymentManifest, type WorkshopDeploymentContext } from '../contracts';
 
 vi.mock('@daoyuan/cli/sentry', async (importOriginal) => ({
@@ -155,12 +155,12 @@ async function writeBrowserBuildFixture(
             },
           }
         : {}),
-      preview: {
+      'src/platform/providers/client/cloudflare/preview-worker.ts': {
         assets: [
           'workshop-static/_next/static/workers/0a1b2c3d-fixture.js',
         ],
         file: 'workshop-static/_next/static/chunks/preview.js',
-        name: 'WorkshopPreviewProvider',
+        name: 'preview-worker',
       },
     }),
   );

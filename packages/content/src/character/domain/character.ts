@@ -1,0 +1,199 @@
+import type { ConcreteVersionKey } from '@daoyuan/content/versioning';
+import {
+  REALM_TIERS,
+  type CharacterImage,
+  type CharacterRecord,
+  type Gender,
+  type PortraitAsset,
+  type RealmTier,
+} from './contracts';
+
+export {
+  GENDERS,
+  REALM_TIERS,
+  WORLDS,
+  type CharacterImageSize,
+  type CharacterImage,
+  type CharacterRecord,
+  type Gender,
+  type PortraitAsset,
+  type RealmTier,
+  type World,
+} from './contracts';
+
+export const XUANTIAN_REALM_TIERS = [
+  '凡人',
+  '炼气期',
+  '筑基期',
+  '金丹期',
+  '元婴期',
+  '化神期',
+  '炼虚期',
+  '合体期',
+  '大乘期',
+  '渡劫期',
+] as const satisfies readonly RealmTier[];
+
+export const IMMORTAL_REALM_TIERS = [
+  '真仙境',
+  '金仙境',
+  '玄仙境',
+  '仙帝境',
+  '半步超脱境',
+  '超脱境',
+] as const satisfies readonly RealmTier[];
+
+export const XUANTIAN_AFFILIATIONS = [
+  '广寒宫', '蜀山剑门', '昆仑道门', '大雷音寺',
+  '天机阁', '太阳神宫', '万法宗', '星道宗', '桃花宗', '大周仙朝',
+  '血神宫', '万魂殿', '合欢宗', '尸魔宗',
+  '万宝楼', '黑金阁',
+  '柳蛇族', '九尾天狐族', '五色孔雀族', '蛟龙一族', '神猿族', '万蛛谷',
+  '阵天宗', '符韵门', '青玉宗', '灵墟宗', '湮丹宗', '斩仙盟', '空娆谷',
+  '南梁古国', '蓬莱仙岛', '守护者',
+  '散修',
+] as const;
+
+export const IMMORTAL_AFFILIATIONS = [
+  '云上瑶池', '天庭', '玉灵宫', '极乐宗', '阴煞宗',
+  '上古妖族圣地', '先天仙族', '真灵血脉', '太古王族',
+] as const;
+
+export const AFFILIATIONS = [...XUANTIAN_AFFILIATIONS, ...IMMORTAL_AFFILIATIONS] as const;
+
+export type Affiliation = (typeof AFFILIATIONS)[number];
+
+export type PortraitVariant = 'male' | 'female' | 'special';
+
+export const OPT_IN_CHARACTER_IMAGE_THEMES = ['nai', 'real'] as const;
+export type OptInCharacterImageTheme = (typeof OPT_IN_CHARACTER_IMAGE_THEMES)[number];
+
+export type CharacterNavigationEntry = Pick<CharacterRecord, 'id' | 'name' | 'aliases'>;
+
+export type CharacterLinkEntry = Pick<CharacterRecord, 'name' | 'aliases'>;
+
+export const CHARACTER_DATA_SCHEMA_VERSION = 4 as const;
+
+export interface CharacterData {
+  schemaVersion: typeof CHARACTER_DATA_SCHEMA_VERSION;
+  sourceVersion: ConcreteVersionKey;
+  generatedAt: string;
+  stats: {
+    sourceEntries: number;
+    characterCount: number;
+    imageCount: number;
+    excludedEntries: number;
+    namelessCount: number;
+    missingGenderCount: number;
+    missingRealmCount: number;
+    missingImageCount: number;
+    femalePortraitVariantCount?: number;
+  };
+  characters: CharacterRecord[];
+}
+
+type CharacterPrimaryPortraitLike = {
+  images?: readonly CharacterImage[];
+};
+type CharacterFemalePortraitLike = {
+  gender?: Gender;
+  images?: readonly CharacterImage[];
+};
+
+const realmPatterns: Array<[RealmTier, RegExp]> = [
+  ['半步超脱境', /半步超脱/],
+  ['超脱境', /超脱/],
+  ['仙帝境', /仙帝/],
+  ['玄仙境', /玄仙/],
+  ['金仙境', /金仙/],
+  ['真仙境', /真仙/],
+  ['渡劫期', /渡劫/],
+  ['渡劫期', /九阶|妖祖/],
+  ['大乘期', /大乘/],
+  ['大乘期', /八阶|妖帝/],
+  ['合体期', /合体/],
+  ['合体期', /七阶|妖圣/],
+  ['炼虚期', /炼虚/],
+  ['炼虚期', /六阶|妖尊/],
+  ['化神期', /化神/],
+  ['化神期', /五阶|妖皇/],
+  ['元婴期', /元婴/],
+  ['元婴期', /四阶|妖王/],
+  ['金丹期', /金丹/],
+  ['金丹期', /三阶|大妖/],
+  ['筑基期', /筑基/],
+  ['筑基期', /二阶|妖将/],
+  ['炼气期', /炼气/],
+  ['炼气期', /一阶|妖兵/],
+  ['凡人', /凡人|未修炼/],
+];
+
+export function normalizeRealmTier(value: string | undefined): RealmTier {
+  const text = (value ?? '').trim();
+  if (!text) return '未知';
+  return realmPatterns.find(([, pattern]) => pattern.test(text))?.[0] ?? '未知';
+}
+
+export function displayRealmLabel(realm: string | undefined, realmTier: RealmTier): string {
+  const label = (realm ?? '').replace(/[（(][^）)]*[）)]/g, '').trim();
+  return label || realmTier;
+}
+
+export function characterAffiliations(character: Pick<CharacterRecord, 'affiliation' | 'affiliations'>): string[] {
+  if (character.affiliations?.length) return character.affiliations;
+  return character.affiliation
+    .split(/[、,，;；/／+]/)
+    .map((item) => item.trim())
+    .filter(Boolean);
+}
+
+export function realmSortWeight(realm: RealmTier): number {
+  const index = REALM_TIERS.indexOf(realm);
+  return index === -1 ? REALM_TIERS.length - 1 : index;
+}
+
+export function normalizePortraitVariant(value: unknown): PortraitVariant | undefined {
+  if (typeof value !== 'string') return undefined;
+  const variant = value.trim().toLowerCase();
+  if (variant === 'male' || variant === 'female' || variant === 'special') return variant;
+  return undefined;
+}
+
+export function hasFemalePortraitVariant(character: CharacterFemalePortraitLike): boolean {
+  if (character.gender !== '男') return false;
+  return Boolean(character.images?.some((image) => image.theme === 'female' && image.url.trim()));
+}
+
+export function hasSpecialPortraitVariant(character: CharacterPrimaryPortraitLike): boolean {
+  return Boolean(character.images?.some((image) => image.theme === 'special' && image.url.trim()));
+}
+
+export interface CharacterPortraitAssetsOptions {
+  excludedThemes?: ReadonlySet<string>;
+}
+
+export function characterPortraitAssetsFor(
+  character: CharacterPrimaryPortraitLike,
+  variant?: PortraitVariant,
+  options?: CharacterPortraitAssetsOptions,
+): PortraitAsset[] {
+  const images = character.images;
+  if (!images) return [];
+  if (variant === 'female') return images.filter((image) => image.theme === 'female');
+  if (variant === 'special') return images.filter((image) => image.theme === 'special');
+  return images.filter((image) => (
+    image.theme !== 'female'
+    && image.theme !== 'special'
+    && !options?.excludedThemes?.has(image.theme)
+  ));
+}
+
+export function characterPrimaryPortraitFor(
+  character: CharacterPrimaryPortraitLike,
+  variant?: PortraitVariant,
+  index = 0,
+  options?: CharacterPortraitAssetsOptions,
+): PortraitAsset | undefined {
+  const assets = characterPortraitAssetsFor(character, variant, options);
+  return assets[index] ?? assets[0] ?? characterPortraitAssetsFor(character, 'male', options)[0];
+}

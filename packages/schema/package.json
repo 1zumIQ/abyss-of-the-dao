@@ -5,11 +5,14 @@
   "type": "module",
   "exports": {
     "./canonical-json": "./src/canonical-json.ts",
+    "./canonical-json-identity": "./src/canonical-json-identity.ts",
+    "./discord-avatar": "./src/discord-avatar.ts",
     "./platform-provider": "./src/platform-provider.ts",
     "./runtime-environment": "./src/runtime-environment.ts",
     "./text": "./src/text.ts",
     "./versioned-envelope": "./src/versioned-envelope.ts",
-    "./versioned-envelope-testing": "./src/versioned-envelope-testing.ts"
+    "./versioned-envelope-testing": "./src/versioned-envelope-testing.ts",
+    "./workshop-runtime-environment": "./src/workshop-runtime-environment.ts"
   },
   "scripts": {
     "typecheck": "tsrs -p tsconfig.json --noEmit && tsrs -p tsconfig.test.json --noEmit",
@@ -18,10 +21,12 @@
   },
   "dependencies": {
     "canonicalize": "catalog:",
+    "server-only": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {
     "@daoyuan/config": "workspace:*",
+    "@types/node": "catalog:",
     "eslint": "catalog:",
     "tsrs": "catalog:",
     "typescript": "catalog:",

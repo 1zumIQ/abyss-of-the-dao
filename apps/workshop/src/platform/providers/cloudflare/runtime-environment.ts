@@ -6,4 +6,4 @@ export {
   requireWorkshopDeploymentEnvironment,
   resolveWorkshopDeploymentEnvironment,
   resolveWorkshopRuntimeEnvironment,
-} from '@/platform/runtime-environment';
+} from '@daoyuan/schema/workshop-runtime-environment';

@@ -1,4 +1,4 @@
-import { installWorkshopTavernHost } from '@/modules/workshop/tavern/runtime';
+import { installWorkshopTavernHost } from '@daoyuan/tavern-runtime/runtime';
 
 declare const __DAOYUAN_WORKSHOP_APP_ORIGIN__: string;
 declare const __DAOYUAN_WORKSHOP_CHANNEL__: 'prod' | 'preview';

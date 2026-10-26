@@ -1,0 +1,654 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { eq } from 'drizzle-orm';
+
+import { WorkshopCleanupAdministrationError } from '@daoyuan/workshop-governance/administration/domain';
+import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
+import { publicationFailureCodec } from '@daoyuan/publication/domain';
+import type { WorkshopDatabase, WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
+import {
+  workshopBlobCleanupBatches,
+  workshopBlobCleanupItems,
+  workshopBlobCleanupSources,
+  workshopCleanupOutbox,
+  workshopImageUploadIntents,
+  workshopPrivateImageObjects,
+  workshopProfileUsage,
+  workshopPublisherProfiles,
+} from '@daoyuan/database/workshop/schema';
+import {
+  withReplicaFixtureWrites,
+  createWorkshopPGliteTestDatabase,
+  type WorkshopPGliteTestDatabase,
+} from '@daoyuan/database/testing/workshop/pglite';
+
+import { workshopCleanupAdministrationCollaborators } from '@/app/workshop/_lib/cleanup-administration-runtime';
+
+import { createDrizzleCleanupAdministrationPersistence } from '@daoyuan/workshop-governance/administration/server/cleanup/drizzle-persistence';
+
+const ids = Object.freeze({
+  profile: '019b1022-8a8e-7a86-96e8-3d458ac39701',
+  sourcePackage: '019b1022-8a8e-7a86-96e8-3d458ac39702',
+  cleanupBatch: '019b1022-8a8e-7a86-96e8-3d458ac39703',
+  sourcePublication: '019b1022-8a8e-7a86-96e8-3d458ac39704',
+  sourceObject: '019b1022-8a8e-7a86-96e8-3d458ac39705',
+  cleanupItem: '019b1022-8a8e-7a86-96e8-3d458ac39706',
+  clientRequest: '019b1022-8a8e-7a86-96e8-3d458ac39707',
+  outbox: '019b1022-8a8e-7a86-96e8-3d458ac39708',
+  uploadIntent: '019b1022-8a8e-7a86-96e8-3d458ac39709',
+  uploadRequest: '019b1022-8a8e-7a86-96e8-3d458ac3970a',
+  privateObject: '019b1022-8a8e-7a86-96e8-3d458ac3970b',
+});
+
+const actor: WorkshopActor = Object.freeze({
+  profileId: ids.profile,
+  publisherId: `pub_v1_${'a'.repeat(32)}`,
+  status: 'active',
+  roles: ['admin' as const],
+});
+
+let testDatabase: WorkshopPGliteTestDatabase;
+
+beforeEach(async () => {
+  testDatabase = await createWorkshopPGliteTestDatabase();
+  await testDatabase.execute(async (database) => {
+    await database.insert(workshopPublisherProfiles).values({
+      profileId: ids.profile,
+      discordSubjectKey: `dsk_v1_${'b'.repeat(64)}`,
+      publisherId: actor.publisherId,
+      lastKnownUsername: 'cleanup-admin',
+      lastKnownDisplayName: 'Cleanup Admin',
+      publicDisplayName: 'Cleanup Admin',
+    });
+    await database.insert(workshopProfileUsage).values({ profileId: ids.profile });
+  });
+});
+
+afterEach(async () => {
+  await testDatabase.close();
+});
+
+function inTransaction<Result>(
+  operation: (transaction: WorkshopDatabaseTransaction) => Promise<Result>,
+): Promise<Result> {
+  return testDatabase.execute((database) => database.transaction(operation));
+}
+
+async function seedPersistedRows(
+  operation: (database: WorkshopDatabase) => Promise<void>,
+): Promise<void> {
+  await withReplicaFixtureWrites(testDatabase.database, async () => {
+    await testDatabase.execute(operation);
+  });
+}
+
+async function seedExpiredUploadIntent(
+  database: WorkshopDatabase,
+  createdAt: Date,
+  expiredAt: Date,
+): Promise<void> {
+  await database.insert(workshopImageUploadIntents).values({
+    uploadIntentId: ids.uploadIntent,
+    clientRequestId: ids.uploadRequest,
+    ownerProfileId: ids.profile,
+    environment: 'preview',
+    state: 'expired',
+    declaredByteLength: 128,
+    declaredMediaType: 'image/png',
+    reservedBytes: 0,
+    privateObjectId: ids.privateObject,
+    uploadDeadlineAt: new Date(createdAt.getTime() + 3 * 60 * 1_000),
+    quotaReleasedAt: expiredAt,
+    expiredAt,
+    createdAt,
+    updatedAt: expiredAt,
+  });
+}
+
+describe('Drizzle Workshop cleanup administration', () => {
+  it('rejects corrupted Publication failure identity before recovery is scheduled', async () => {
+    const failureEnvelope = publicationFailureCodec.encode({
+      code: 'PUBLICATION_CLEANUP_RETRYABLE',
+      classification: 'cleanup',
+      retryable: true,
+      safeMessage: 'Publication cleanup can be retried',
+    });
+    const dueAt = new Date('2030-01-01T00:00:00.000Z');
+    await seedPersistedRows(async (database) => {
+      await database.insert(workshopBlobCleanupBatches).values({
+        cleanupBatchId: ids.cleanupBatch,
+        sourcePackageRecordId: ids.sourcePackage,
+        environment: 'preview',
+        store: 'public',
+        storeIdentity: 'workshop-preview-blob-public',
+        status: 'failed',
+        sourcePublicationCount: 1,
+        itemCount: 1,
+        deletedItemCount: 0,
+        runCount: 0,
+        terminatedRunCount: 0,
+        failureEnvelope,
+        failureHash: '0'.repeat(64),
+        requestedAt: dueAt,
+        startedAt: dueAt,
+        finishedAt: dueAt,
+        updatedAt: dueAt,
+      });
+      await database.insert(workshopBlobCleanupSources).values({
+        cleanupBatchId: ids.cleanupBatch,
+        sourceReleasePublicationId: ids.sourcePublication,
+      });
+      await database.insert(workshopBlobCleanupItems).values({
+        cleanupItemId: ids.cleanupItem,
+        cleanupBatchId: ids.cleanupBatch,
+        sourceReleasePublicationId: ids.sourcePublication,
+        sourceObjectId: ids.sourceObject,
+        sourceObjectStatus: 'planned',
+        ordinal: 101,
+        buildPlanHash: null,
+        objectInventoryHash: null,
+        ownerPackageRecordId: ids.sourcePackage,
+        ownerPackageId: `mod:${actor.publisherId}.cleanup`,
+        ownerVersion: '1.0.0',
+        kind: 'registry_release_document',
+        environment: 'preview',
+        store: 'public',
+        storeIdentity: 'workshop-preview-blob-public',
+        publicOrigin: 'https://workshop.example',
+        pathname: `packages/${ids.sourcePackage}/releases/1.0.0/release-document.json`,
+        sha256: 'c'.repeat(64),
+        byteLength: 128,
+        mimeType: 'application/json',
+        status: 'pending',
+        createdAt: dueAt,
+        updatedAt: dueAt,
+      });
+    });
+
+    const persistence = createDrizzleCleanupAdministrationPersistence(workshopCleanupAdministrationCollaborators);
+    const now = new Date('2030-01-01T03:00:00.000Z');
+    await expect(inTransaction((transaction) => persistence.listPublicationCleanup(
+      transaction,
+      'preview',
+      now,
+      { cursor: null, limit: 30 },
+    ))).rejects.toMatchObject({
+      code: 'CLEANUP_DATA_INTEGRITY_FAILED',
+    } satisfies Partial<WorkshopCleanupAdministrationError>);
+    await expect(inTransaction((transaction) => persistence.reprocessPublicationCleanup(
+      transaction,
+      ids.cleanupBatch,
+      {
+        actor,
+        clientRequestId: ids.clientRequest,
+        outboxId: ids.outbox,
+        environment: 'preview',
+        now,
+      },
+    ))).rejects.toMatchObject({
+      code: 'CLEANUP_DATA_INTEGRITY_FAILED',
+    } satisfies Partial<WorkshopCleanupAdministrationError>);
+
+    const outbox = await testDatabase.execute((database) => (
+      database.select({ outboxId: workshopCleanupOutbox.outboxId })
+        .from(workshopCleanupOutbox)
+    ));
+    expect(outbox).toEqual([]);
+  });
+
+  it('projects reserved upload expiry at the single upload deadline', async () => {
+    const createdAt = new Date('2030-01-01T07:30:00.000Z');
+    const uploadDeadlineAt = new Date('2030-01-01T07:33:00.000Z');
+    await seedPersistedRows(async (database) => {
+      await database.insert(workshopImageUploadIntents).values({
+        uploadIntentId: ids.uploadIntent,
+        clientRequestId: ids.uploadRequest,
+        ownerProfileId: ids.profile,
+        environment: 'preview',
+        state: 'reserved',
+        declaredByteLength: 128,
+        declaredMediaType: 'image/png',
+        reservedBytes: 8 * 1024 * 1024 + 128,
+        privateObjectId: ids.privateObject,
+        uploadDeadlineAt,
+        createdAt,
+        updatedAt: createdAt,
+      });
+    });
+
+    const persistence = createDrizzleCleanupAdministrationPersistence(workshopCleanupAdministrationCollaborators);
+    await expect(inTransaction((transaction) => persistence.listUploadCleanup(
+      transaction,
+      'preview',
+      new Date(uploadDeadlineAt.getTime() - 1),
+      { cursor: null, limit: 30 },
+    ))).resolves.toMatchObject({ items: [] });
+
+    const result = await inTransaction((transaction) => persistence.listUploadCleanup(
+      transaction,
+      'preview',
+      uploadDeadlineAt,
+      { cursor: null, limit: 30 },
+    ));
+    expect(result.items).toHaveLength(1);
+    expect(result.items[0]).toMatchObject({
+      uploadIntentId: ids.uploadIntent,
+      state: 'reserved',
+      plannedAt: uploadDeadlineAt.toISOString(),
+      overdueMilliseconds: 0,
+      scheduling: false,
+    });
+  });
+
+  it('projects processing upload expiry at the single upload deadline', async () => {
+    const createdAt = new Date('2030-01-01T07:40:00.000Z');
+    const uploadDeadlineAt = new Date('2030-01-01T07:43:00.000Z');
+    await seedPersistedRows(async (database) => {
+      await database.insert(workshopImageUploadIntents).values({
+        uploadIntentId: ids.uploadIntent,
+        clientRequestId: ids.uploadRequest,
+        ownerProfileId: ids.profile,
+        environment: 'preview',
+        state: 'processing',
+        declaredByteLength: 128,
+        declaredMediaType: 'image/png',
+        reservedBytes: 8 * 1024 * 1024,
+        privateObjectId: ids.privateObject,
+        leaseId: ids.cleanupItem,
+        leaseAcquiredAt: new Date('2030-01-01T07:42:00.000Z'),
+        attemptCount: 1,
+        uploadDeadlineAt,
+        createdAt,
+        updatedAt: new Date('2030-01-01T07:42:00.000Z'),
+      });
+    });
+
+    const persistence = createDrizzleCleanupAdministrationPersistence(workshopCleanupAdministrationCollaborators);
+    await expect(inTransaction((transaction) => persistence.listUploadCleanup(
+      transaction,
+      'preview',
+      new Date(uploadDeadlineAt.getTime() - 1),
+      { cursor: null, limit: 30 },
+    ))).resolves.toMatchObject({ items: [] });
+
+    const result = await inTransaction((transaction) => persistence.listUploadCleanup(
+      transaction,
+      'preview',
+      uploadDeadlineAt,
+      { cursor: null, limit: 30 },
+    ));
+    expect(result.items).toHaveLength(1);
+    expect(result.items[0]).toMatchObject({
+      uploadIntentId: ids.uploadIntent,
+      state: 'processing',
+      plannedAt: uploadDeadlineAt.toISOString(),
+      overdueMilliseconds: 0,
+      scheduling: false,
+    });
+  });
+
+  it('projects ready upload expiry at the single upload deadline', async () => {
+    const createdAt = new Date('2030-01-01T07:50:00.000Z');
+    const uploadDeadlineAt = new Date('2030-01-01T07:53:00.000Z');
+    await seedPersistedRows(async (database) => {
+      await database.insert(workshopImageUploadIntents).values({
+        uploadIntentId: ids.uploadIntent,
+        clientRequestId: ids.uploadRequest,
+        ownerProfileId: ids.profile,
+        environment: 'preview',
+        state: 'ready',
+        declaredByteLength: 128,
+        declaredMediaType: 'image/png',
+        reservedBytes: 0,
+        privateObjectId: ids.privateObject,
+        uploadDeadlineAt,
+        readyAt: new Date('2030-01-01T07:52:00.000Z'),
+        quotaReleasedAt: new Date('2030-01-01T07:51:00.000Z'),
+        createdAt,
+        updatedAt: new Date('2030-01-01T07:52:00.000Z'),
+      });
+    });
+
+    const persistence = createDrizzleCleanupAdministrationPersistence(workshopCleanupAdministrationCollaborators);
+    const beforeDeadline = await inTransaction((transaction) => persistence.listUploadCleanup(
+      transaction,
+      'preview',
+      new Date(uploadDeadlineAt.getTime() - 1),
+      { cursor: null, limit: 30 },
+    ));
+    expect(beforeDeadline.items).toEqual([]);
+
+    const result = await inTransaction((transaction) => persistence.listUploadCleanup(
+      transaction,
+      'preview',
+      uploadDeadlineAt,
+      { cursor: null, limit: 30 },
+    ));
+    expect(result.items).toHaveLength(1);
+    expect(result.items[0]).toMatchObject({
+      uploadIntentId: ids.uploadIntent,
+      plannedAt: uploadDeadlineAt.toISOString(),
+      overdueMilliseconds: 0,
+      scheduling: false,
+    });
+    expect(result.items[0]).not.toHaveProperty('attemptCount');
+  });
+
+  it('projects an attached zero-reference canonical object as immediately due', async () => {
+    const createdAt = new Date('2030-01-01T08:00:00.000Z');
+    const uploadDeadlineAt = new Date('2030-01-01T08:03:00.000Z');
+    const unreferencedAt = new Date('2030-01-01T08:04:00.000Z');
+    const sha256 = 'c'.repeat(64);
+    await seedPersistedRows(async (database) => {
+      await database.insert(workshopImageUploadIntents).values({
+        uploadIntentId: ids.uploadIntent,
+        clientRequestId: ids.uploadRequest,
+        ownerProfileId: ids.profile,
+        environment: 'preview',
+        state: 'attached',
+        declaredByteLength: 128,
+        declaredMediaType: 'image/png',
+        reservedBytes: 0,
+        privateObjectId: ids.privateObject,
+        uploadDeadlineAt,
+        readyAt: new Date('2030-01-01T08:02:00.000Z'),
+        attachmentFingerprint: 'd'.repeat(64),
+        attachedAssetId: ids.sourceObject,
+        attachedDraftRevision: 1,
+        attachedAt: new Date('2030-01-01T08:02:30.000Z'),
+        quotaReleasedAt: new Date('2030-01-01T08:01:00.000Z'),
+        createdAt,
+        updatedAt: unreferencedAt,
+      });
+      await database.insert(workshopPrivateImageObjects).values({
+        privateObjectId: ids.privateObject,
+        sourceUploadIntentId: ids.uploadIntent,
+        ownerProfileId: ids.profile,
+        environment: 'preview',
+        state: 'active',
+        pathname: `canonical/${ids.privateObject}.webp`,
+        blobUrl: 'https://private.example/canonical.webp',
+        blobId: `sha256:${sha256}`,
+        sha256,
+        normalizerVersion: 'static-lossless-webp-v3',
+        width: 16,
+        height: 16,
+        byteLength: 96,
+        blurDataUrl: 'data:image/webp;base64,AAAA',
+        etag: 'canonical-etag',
+        referenceCount: 0,
+        mutableReferenceCount: 0,
+        unreferencedAt,
+        createdAt: new Date('2030-01-01T08:02:00.000Z'),
+        updatedAt: unreferencedAt,
+      });
+      await database.update(workshopProfileUsage).set({
+        unpublishedPrivateBlobBytes: 96,
+        updatedAt: unreferencedAt,
+      }).where(eq(workshopProfileUsage.profileId, ids.profile));
+    });
+
+    const persistence = createDrizzleCleanupAdministrationPersistence(workshopCleanupAdministrationCollaborators);
+    const beforeDue = await inTransaction((transaction) => (
+      persistence.listPrivateObjectCleanup(
+        transaction,
+        'preview',
+        new Date(unreferencedAt.getTime() - 1),
+        { cursor: null, limit: 30 },
+      )
+    ));
+    expect(beforeDue.items).toEqual([]);
+
+    const result = await inTransaction((transaction) => (
+      persistence.listPrivateObjectCleanup(
+        transaction,
+        'preview',
+        unreferencedAt,
+        { cursor: null, limit: 30 },
+      )
+    ));
+    expect(result.items).toHaveLength(1);
+    expect(result.items[0]).toMatchObject({
+      privateObjectId: ids.privateObject,
+      plannedAt: unreferencedAt.toISOString(),
+      overdueMilliseconds: 0,
+      attemptCount: 0,
+      scheduling: false,
+    });
+  });
+
+  it('projects and reschedules a migrated expired owner with an active zero-ref object', async () => {
+    const createdAt = new Date('2030-01-01T08:10:00.000Z');
+    const objectCreatedAt = new Date('2030-01-01T08:11:00.000Z');
+    const unreferencedAt = new Date('2030-01-01T08:13:00.000Z');
+    const sha256 = 'e'.repeat(64);
+    await seedPersistedRows(async (database) => {
+      await seedExpiredUploadIntent(database, createdAt, unreferencedAt);
+      await database.insert(workshopPrivateImageObjects).values({
+        privateObjectId: ids.privateObject,
+        sourceUploadIntentId: ids.uploadIntent,
+        ownerProfileId: ids.profile,
+        environment: 'preview',
+        state: 'active',
+        pathname: `canonical/${ids.privateObject}.webp`,
+        blobUrl: 'https://private.example/migrated-canonical.webp',
+        blobId: `sha256:${sha256}`,
+        sha256,
+        normalizerVersion: 'static-lossless-webp-v3',
+        width: 16,
+        height: 16,
+        byteLength: 96,
+        blurDataUrl: 'data:image/webp;base64,AAAA',
+        etag: 'migrated-canonical-etag',
+        referenceCount: 0,
+        mutableReferenceCount: 0,
+        unreferencedAt,
+        createdAt: objectCreatedAt,
+        updatedAt: unreferencedAt,
+      });
+      await database.update(workshopProfileUsage).set({
+        unpublishedPrivateBlobBytes: 96,
+        updatedAt: unreferencedAt,
+      }).where(eq(workshopProfileUsage.profileId, ids.profile));
+    });
+
+    const persistence = createDrizzleCleanupAdministrationPersistence(workshopCleanupAdministrationCollaborators);
+    const projected = await inTransaction((transaction) => (
+      persistence.listPrivateObjectCleanup(
+        transaction,
+        'preview',
+        unreferencedAt,
+        { cursor: null, limit: 30 },
+      )
+    ));
+    expect(projected.items).toHaveLength(1);
+    expect(projected.items[0]).toMatchObject({
+      privateObjectId: ids.privateObject,
+      plannedAt: unreferencedAt.toISOString(),
+      overdueMilliseconds: 0,
+    });
+
+    const reprocessed = await inTransaction((transaction) => (
+      persistence.reprocessPrivateObjectCleanup(transaction, ids.privateObject, {
+        actor,
+        clientRequestId: ids.clientRequest,
+        outboxId: ids.outbox,
+        environment: 'preview',
+        now: unreferencedAt,
+      })
+    ));
+    expect(reprocessed.data.result).toBe('reprocessing_scheduled');
+    expect(reprocessed.createdOutboxId).toBe(ids.outbox);
+    const outbox = await testDatabase.execute((database) => database.select({
+      topic: workshopCleanupOutbox.topic,
+      aggregateId: workshopCleanupOutbox.aggregateId,
+      availableAt: workshopCleanupOutbox.availableAt,
+    }).from(workshopCleanupOutbox));
+    expect(outbox).toEqual([{
+      topic: 'asset_gc',
+      aggregateId: ids.privateObject,
+      availableAt: unreferencedAt,
+    }]);
+    await expect(testDatabase.execute((database) => database.select({
+      state: workshopPrivateImageObjects.state,
+      pendingDeleteAt: workshopPrivateImageObjects.pendingDeleteAt,
+    }).from(workshopPrivateImageObjects))).resolves.toEqual([{
+      state: 'pending_delete',
+      pendingDeleteAt: unreferencedAt,
+    }]);
+  });
+
+  it('refuses direct private-object reprocessing while a ready owner is current', async () => {
+    const createdAt = new Date('2030-01-01T08:30:00.000Z');
+    const readyAt = new Date('2030-01-01T08:32:00.000Z');
+    const now = new Date('2030-01-01T08:32:30.000Z');
+    const sha256 = 'a'.repeat(64);
+    await seedPersistedRows(async (database) => {
+      await database.insert(workshopImageUploadIntents).values({
+        uploadIntentId: ids.uploadIntent,
+        clientRequestId: ids.uploadRequest,
+        ownerProfileId: ids.profile,
+        packageRecordId: ids.sourcePackage,
+        draftId: ids.sourceObject,
+        environment: 'preview',
+        state: 'ready',
+        declaredByteLength: 128,
+        declaredMediaType: 'image/png',
+        reservedBytes: 0,
+        privateObjectId: ids.privateObject,
+        uploadDeadlineAt: new Date(createdAt.getTime() + 3 * 60 * 1_000),
+        readyAt,
+        quotaReleasedAt: readyAt,
+        createdAt,
+        updatedAt: readyAt,
+      });
+      await database.insert(workshopPrivateImageObjects).values({
+        privateObjectId: ids.privateObject,
+        sourceUploadIntentId: ids.uploadIntent,
+        ownerProfileId: ids.profile,
+        environment: 'preview',
+        state: 'active',
+        pathname: `canonical/${ids.privateObject}.webp`,
+        blobUrl: 'https://private.example/current-ready.webp',
+        blobId: `sha256:${sha256}`,
+        sha256,
+        normalizerVersion: 'static-lossless-webp-v3',
+        width: 16,
+        height: 16,
+        byteLength: 96,
+        blurDataUrl: 'data:image/webp;base64,AAAA',
+        etag: 'current-ready-etag',
+        referenceCount: 0,
+        mutableReferenceCount: 0,
+        unreferencedAt: readyAt,
+        createdAt: readyAt,
+        updatedAt: readyAt,
+      });
+      await database.update(workshopProfileUsage).set({
+        unpublishedPrivateBlobBytes: 96,
+        updatedAt: readyAt,
+      }).where(eq(workshopProfileUsage.profileId, ids.profile));
+    });
+
+    const persistence = createDrizzleCleanupAdministrationPersistence(workshopCleanupAdministrationCollaborators);
+    await expect(inTransaction((transaction) => (
+      persistence.reprocessPrivateObjectCleanup(transaction, ids.privateObject, {
+        actor,
+        clientRequestId: ids.clientRequest,
+        outboxId: ids.outbox,
+        environment: 'preview',
+        now,
+      })
+    ))).rejects.toMatchObject({ code: 'CLEANUP_STATE_CONFLICT' });
+    await expect(testDatabase.execute((database) => database.select({
+      state: workshopPrivateImageObjects.state,
+    }).from(workshopPrivateImageObjects))).resolves.toEqual([{ state: 'active' }]);
+    await expect(testDatabase.execute((database) => database.select({
+      outboxId: workshopCleanupOutbox.outboxId,
+    }).from(workshopCleanupOutbox))).resolves.toEqual([]);
+  });
+
+  it('surfaces a pending-delete provider failure at its persisted retry time', async () => {
+    const createdAt = new Date('2030-01-01T08:20:00.000Z');
+    const plannedAt = new Date('2030-01-01T08:21:00.000Z');
+    const retryAt = new Date('2030-01-01T08:22:00.000Z');
+    const sha256 = 'f'.repeat(64);
+    await seedPersistedRows(async (database) => {
+      await seedExpiredUploadIntent(database, createdAt, plannedAt);
+      await database.insert(workshopPrivateImageObjects).values({
+        privateObjectId: ids.privateObject,
+        sourceUploadIntentId: ids.uploadIntent,
+        ownerProfileId: ids.profile,
+        environment: 'preview',
+        state: 'pending_delete',
+        pathname: `canonical/${ids.privateObject}.webp`,
+        blobId: `sha256:${sha256}`,
+        sha256,
+        normalizerVersion: 'static-lossless-webp-v3',
+        width: 16,
+        height: 16,
+        byteLength: 96,
+        blurDataUrl: 'data:image/webp;base64,AAAA',
+        pendingDeleteAt: plannedAt,
+        deleteAttemptCount: 1,
+        deleteFailureCode: 'BLOB_DELETE_FAILED',
+        deleteNextAttemptAt: retryAt,
+        createdAt: plannedAt,
+        updatedAt: retryAt,
+      });
+    });
+
+    const result = await inTransaction((transaction) => (
+      createDrizzleCleanupAdministrationPersistence(workshopCleanupAdministrationCollaborators).listPrivateObjectCleanup(
+        transaction,
+        'preview',
+        retryAt,
+        { cursor: null, limit: 30 },
+      )
+    ));
+    expect(result.items).toHaveLength(1);
+    expect(result.items[0]).toMatchObject({
+      privateObjectId: ids.privateObject,
+      state: 'pending_delete',
+      plannedAt: retryAt.toISOString(),
+      overdueMilliseconds: 0,
+      failureSummary: 'BLOB_DELETE_FAILED',
+    });
+  });
+
+  it('projects Workflow continuation after one minute without a two-hour domain wait', async () => {
+    const updatedAt = new Date('2030-01-01T09:00:00.000Z');
+    await seedPersistedRows(async (database) => {
+      await database.insert(workshopBlobCleanupBatches).values({
+        cleanupBatchId: ids.cleanupBatch,
+        sourcePackageRecordId: ids.sourcePackage,
+        environment: 'preview',
+        store: 'public',
+        storeIdentity: 'workshop-preview-blob-public',
+        status: 'waiting_for_workflows',
+        sourcePublicationCount: 1,
+        itemCount: 0,
+        deletedItemCount: 0,
+        runCount: 1,
+        terminatedRunCount: 0,
+        requestedAt: updatedAt,
+        updatedAt,
+      });
+    });
+
+    const persistence = createDrizzleCleanupAdministrationPersistence(workshopCleanupAdministrationCollaborators);
+    const result = await inTransaction((transaction) => (
+      persistence.listPublicationCleanup(
+        transaction,
+        'preview',
+        new Date('2030-01-01T12:00:00.000Z'),
+        { cursor: null, limit: 30 },
+      )
+    ));
+
+    expect(result.items).toHaveLength(1);
+    expect(result.items[0]).toMatchObject({
+      cleanupBatchId: ids.cleanupBatch,
+      plannedAt: '2030-01-01T09:01:00.000Z',
+    });
+  });
+});

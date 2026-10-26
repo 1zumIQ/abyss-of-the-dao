@@ -7,11 +7,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   createPackageGovernanceHandlers,
 } from '@/app/workshop/api/admin/packages/_lib/governance-handlers';
-import { WorkshopDataError } from '@/modules/client-data';
-import { WorkshopIdentityError } from '@/modules/identity/domain';
+import { WorkshopDataError } from '@daoyuan/workshop-client/data';
+import { WorkshopIdentityError } from '@daoyuan/workshop-governance/identity/domain';
 
-import { AdministrationDataFailure } from '@/modules/administration/ui/data/AdministrationDataState';
-import { getAdministrationPackages } from '@/modules/administration/ui/data/client';
+import { AdministrationDataFailure } from '@daoyuan/workshop-governance/administration/ui/data/AdministrationDataState';
+import { getAdministrationPackages } from '@daoyuan/workshop-governance/administration/ui/data/client';
 
 vi.mock('next/link', () => ({
   default: ({ children, prefetch: _prefetch, ...props }: ComponentProps<'a'> & {

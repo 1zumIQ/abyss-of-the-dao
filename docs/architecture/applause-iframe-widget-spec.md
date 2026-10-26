@@ -6,6 +6,8 @@ Integration instructions are in [the public guide](../guides/daoyuan-applause.md
 
 ## Ownership and configuration
 
+Applause owns both sides of its feature interaction: host elements and coordinator, iframe client state/UI, diagnostics, retries and teardown, with their tests. Wiki keeps the configured `/embed/applause` route, page composition and Auth/provider/origin bindings. Scripts keeps the configured loader entrypoint and artifact/release assembly. Lifecycle code does not remain App-owned merely because its file is named `entrypoint`, `bootstrap` or a route component. Auth owns the shared external-auth bridge; the Applause host adapter supplies concrete host discovery/navigation. The iframe client is `@daoyuan/applause/embed`; these are the [accepted package boundaries](./capability-package-boundaries.md).
+
 Each element validates character-id, optional version/aria-label, disabled; owns Shadow DOM button with surface/visual parts and visual-only slot; normalizes input and mirrors runtime state. Never nest interactive slot content. A Document coordinator registers instances/revisions, prewarms near viewport, captures pointer/key arbitration, converts anchors, and dispatches public events. Owner-realm runtime owns one iframe, deadlines/retry/disposal, coordinates, focus restoration, scroll/resize, exact origin/source/channel/owner/revision validation and constrained external-auth host adapter.
 
 Iframe route is `/embed/applause`, with no URL target/version/instance identity. Validated messages set target; its React owner alone generates deltas/hold timing and runs Auth/quota/write/feedback. Hidden prewarm becomes top layer only for feedback/auth; full viewport is 100vw/100dvh and both element/document use color-scheme normal.

@@ -41,6 +41,21 @@ export const wellFormedUnicodeTextSchema = z.string().refine(isWellFormedUnicode
   message: 'Text must be well-formed Unicode',
 });
 
+/** Well-formed text in Unicode NFC with LF line endings. */
+export const normalizedTextSchema = wellFormedUnicodeTextSchema
+  .refine((value) => value.normalize('NFC') === value, {
+    message: 'Text must use NFC normalization',
+  })
+  .refine((value) => !value.includes('\r'), {
+    message: 'Text must use LF line endings',
+  });
+
+/** Canonical identity of one Workflow instance run, as its provider reports it. */
+export const workflowRunIdSchema = normalizedTextSchema
+  .min(1)
+  .max(512)
+  .refine((value) => value === value.trim(), 'Workflow run ID must be canonical');
+
 /**
  * Orders text by unsigned UTF-16 code units (JavaScript `<`). This differs
  * from UTF-8 byte order when a supplementary-plane character meets U+E000–U+FFFF.

@@ -1,12 +1,15 @@
 import { fileURLToPath } from 'node:url';
-import { moduleBoundaryConfig } from './module-boundaries/config.ts';
 import { createModuleBoundaryPlugin } from './module-boundaries/eslint-plugin.mjs';
 import { createProjectModuleResolver } from './module-boundaries/resolver.ts';
+import { loadScopedModuleBoundaryConfig } from './module-boundaries/workspaces.ts';
 
 const projectRoot = fileURLToPath(new URL('../../', import.meta.url));
+// A workspace lint sees its own registrations and those of its direct
+// workspace dependencies, the same closure as its Turbo `^boundaries` inputs.
+const { config, workspaceDirs } = await loadScopedModuleBoundaryConfig(process.cwd(), projectRoot);
 
 export default createModuleBoundaryPlugin({
   projectRoot,
-  config: moduleBoundaryConfig,
-  resolver: createProjectModuleResolver(projectRoot, 'tsconfig.json'),
+  config,
+  resolver: createProjectModuleResolver(projectRoot, 'tsconfig.json', workspaceDirs),
 });

@@ -5,6 +5,15 @@
     "transit": {
       "inputs": ["$TURBO_EXTENDS$", "!module-boundaries/cli.ts"]
     },
+    "typecheck": {
+      "inputs": [
+        "$TURBO_EXTENDS$",
+        "$TURBO_ROOT$/e2e/module-boundaries.ts",
+        "$TURBO_ROOT$/apps/*/module-boundaries.ts",
+        "$TURBO_ROOT$/packages/*/module-boundaries.ts",
+        "$TURBO_ROOT$/tooling/*/module-boundaries.ts"
+      ]
+    },
     "test:smoke:native-lint": {
       "dependsOn": [
         "transit",
@@ -72,7 +81,7 @@
         "!$TURBO_ROOT$/apps/wiki/public/_daoyuan/catalog-modal/**",
         "!$TURBO_ROOT$/apps/wiki/public/_daoyuan/catalog-search/**",
         "!$TURBO_ROOT$/apps/workshop/.tmp/**",
-        "!$TURBO_ROOT$/apps/workshop/solver/target/**",
+        "!$TURBO_ROOT$/packages/previewer/solver/target/**",
         "!$TURBO_ROOT$/apps/workshop/src/app/.well-known/workflow/**",
         "!$TURBO_ROOT$/tooling/codex/**"
       ]
@@ -116,7 +125,7 @@
         "!$TURBO_ROOT$/apps/wiki/public/_daoyuan/catalog-modal/**",
         "!$TURBO_ROOT$/apps/wiki/public/_daoyuan/catalog-search/**",
         "!$TURBO_ROOT$/apps/workshop/.tmp/**",
-        "!$TURBO_ROOT$/apps/workshop/solver/target/**",
+        "!$TURBO_ROOT$/packages/previewer/solver/target/**",
         "!$TURBO_ROOT$/apps/workshop/src/app/.well-known/workflow/**",
         "!$TURBO_ROOT$/tooling/codex/**"
       ],
@@ -131,11 +140,16 @@
         "$TURBO_ROOT$/packages/*/package.json",
         "$TURBO_ROOT$/tooling/*/package.json",
         "$TURBO_ROOT$/apps/*/src/**",
-        "$TURBO_ROOT$/apps/workshop/generated/**",
+        "$TURBO_ROOT$/apps/*/tooling/**",
+        "$TURBO_ROOT$/packages/previewer/generated/**",
         "$TURBO_ROOT$/packages/*/src/**",
-        "$TURBO_ROOT$/packages/catalog-data/generated/**",
+        "$TURBO_ROOT$/packages/database/tooling/**",
+        "$TURBO_ROOT$/packages/data/generated/**",
         "$TURBO_ROOT$/packages/config/testing/**",
         "$TURBO_ROOT$/tooling/*/src/**",
+        "$TURBO_ROOT$/pnpm-workspace.yaml",
+        "$TURBO_ROOT$/*/module-boundaries.ts",
+        "$TURBO_ROOT$/*/*/module-boundaries.ts",
         "$TURBO_ROOT$/tooling/verification/module-boundaries/**",
         "$TURBO_ROOT$/tooling/verification/package.json",
         "$TURBO_ROOT$/tooling/verification/tsconfig.json",
@@ -146,7 +160,9 @@
         "!$TURBO_ROOT$/**/*.spec.{ts,tsx,mts,cts,js,jsx,mjs,cjs}",
         "!$TURBO_ROOT$/apps/*/src/**/.*/**",
         "!$TURBO_ROOT$/packages/*/src/**/.*/**",
-        "!$TURBO_ROOT$/tooling/*/src/**/.*/**"
+        "!$TURBO_ROOT$/tooling/*/src/**/.*/**",
+        "!$TURBO_ROOT$/apps/*/tooling/**/.*/**",
+        "!$TURBO_ROOT$/packages/database/tooling/**/.*/**"
       ]
     }
   }

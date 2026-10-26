@@ -8,14 +8,16 @@ import {
   type DpopTokenExchangeSuccess,
 } from '@daoyuan/auth/contracts';
 import {
-  createRuntimeDpopSecurityRepository,
   exchangeDpopConsumerToken,
   parseDpopTokenExchangeRequest,
-} from '@/modules/auth/dpop-consumer/server';
+} from '@daoyuan/auth/wiki/dpop-consumer';
 import {
   defineAuthRoute,
   readDpopConsumerRuntimeConfig,
-} from '@/modules/auth/server';
+} from '@/platform/auth/server';
+import {
+  createRuntimeDpopSecurityRepository,
+} from '@/platform/auth/repositories';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';

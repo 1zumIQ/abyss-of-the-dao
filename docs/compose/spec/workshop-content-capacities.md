@@ -1,5 +1,7 @@
 # Workshop content capacities
 
+Source ownership follows the [capability-package specification](../../architecture/capability-package-boundaries.md): Domain owns the shared content contracts/constants, Rules owns deterministic scenario judgments, and complete Editor, Validation, Publication, Registry, Previewer and Tavern Runtime capabilities consume them. Database owns matching schema constraints; feature repositories stay with their capabilities. This target ownership does not change the capacities or claim every package extraction is complete.
+
 Issue #250 raised content validation limits that rejected otherwise readable Tavern and Workshop content. One long Worldbook comment, such as AutoCardUpdater metadata appended to SillyTavern's `comment`, previously made a whole character snapshot unreadable. This document records the supported capacities and their owners. Account quotas, package/draft counts, private-blob quotas and rate limits are unchanged.
 
 ## Supported capacities

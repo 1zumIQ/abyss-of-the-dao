@@ -1,5 +1,6 @@
-import { getWikiAgentKnowledgeSearchResponse } from '@/modules/catalog/agent-knowledge/server/http';
+import { getAgentKnowledgeSearchResponse } from '@daoyuan/publishing/agent-knowledge/server';
+import { wikiAgentKnowledge } from '@/platform/publishing/server/agent-knowledge';
 
 export async function GET(request: Request): Promise<Response> {
-  return getWikiAgentKnowledgeSearchResponse(request);
+  return getAgentKnowledgeSearchResponse(request, wikiAgentKnowledge);
 }

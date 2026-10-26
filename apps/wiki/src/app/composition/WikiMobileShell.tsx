@@ -11,12 +11,12 @@ import type { Route } from 'next';
 import { usePathname } from 'next/navigation';
 import { useMemo, type ReactNode } from 'react';
 
-import { loreIndexPath } from '@daoyuan/catalog/lore/routes';
+import { loreIndexPath } from '@daoyuan/content/lore/routes';
 import {
   normalizeVersionKey,
   versionPath,
-} from '@daoyuan/catalog/versioning/normalization';
-import type { VersionKey } from '@daoyuan/catalog/versioning/policy';
+} from '@daoyuan/content/versioning/normalization';
+import type { VersionKey } from '@daoyuan/content/versioning/policy';
 import {
   MobileShell,
   type MobileShellLinkComponentProps,
@@ -25,10 +25,10 @@ import {
   useMobileShellThemeMenuItem,
 } from '@daoyuan/ui/mobile-shell';
 
-import { useAuth } from '@/modules/auth/client/AuthProvider';
-import { fortuneIndexPath } from '@/modules/catalog/fortune/routes';
-import { useUserPreferences } from '@/modules/catalog/preferences/client/UserPreferencesProvider';
-import { WikiMainNavigationLink } from '@/shared/ui/WikiMainNavigationLink';
+import { useAuth } from '@daoyuan/auth/wiki/client';
+import { fortuneIndexPath } from '@/features/fortune/routes';
+import { useUserPreferences } from '@/features/preferences/UserPreferencesProvider';
+import { WikiMainNavigationLink } from '@/shared/shell/WikiMainNavigationLink';
 
 function WikiMobileShellLink({ href, ...props }: MobileShellLinkComponentProps) {
   return <WikiMainNavigationLink href={href as Route} {...props} />;

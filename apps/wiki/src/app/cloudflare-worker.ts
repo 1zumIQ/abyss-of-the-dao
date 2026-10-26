@@ -1,8 +1,9 @@
 import * as Sentry from '@sentry/cloudflare';
 import { WorkerEntrypoint } from 'cloudflare:workers';
 import handler from 'vinext/server/fetch-handler';
-import { runObservedWikiRequest } from '@/platform/observability/request-lifecycle';
-import { handleNotificationSocket } from '@/platform/providers/cloudflare/notifications/socket';
+import { runObservedRequest } from '@daoyuan/monitoring/response-lifecycle';
+import { handleNotificationSocket } from '@daoyuan/notifications/server/actors';
+import { wikiNotificationFailures } from '@/platform/notifications/failures';
 
 export {
   SharedFeedActor,
@@ -31,7 +32,7 @@ import {
 } from '#wiki/provider/static-asset-boundary';
 import {
   dispatchWeeklyCronRevalidation,
-} from '@/modules/catalog/applause/server';
+} from '@/platform/applause';
 
 // Image failures run in this entrypoint's own invocation, so it needs its own client.
 export const WikiImageBinding = Sentry.withSentry(
@@ -46,7 +47,7 @@ export const WikiImageBinding = Sentry.withSentry(
 
 const wikiCloudflareHandler = {
   async fetch(request, environment, context) {
-    const notificationSocketResponse = await handleNotificationSocket(request, environment);
+    const notificationSocketResponse = await handleNotificationSocket(request, environment, wikiNotificationFailures);
     if (notificationSocketResponse) return notificationSocketResponse;
     const privateAssetResponse = rejectDirectCatalogSearchAssetRequest(request);
     if (privateAssetResponse) return privateAssetResponse;
@@ -74,7 +75,7 @@ const wikiCloudflareHandler = {
       return response;
     }
     // Request-error reports state the response progress and downstream cancellation.
-    return runObservedWikiRequest(async () => handler.fetch(request, environment, context));
+    return runObservedRequest(async () => handler.fetch(request, environment, context));
   },
 
   async scheduled(controller, environment, context) {

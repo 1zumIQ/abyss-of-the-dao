@@ -4,17 +4,14 @@ import { createRoot } from 'react-dom/client';
 import { setClientLocale } from '@daoyuan/i18n/browser';
 import type { Locale } from '@daoyuan/i18n/core';
 import { LocaleProvider } from '@daoyuan/i18n/react';
-import type { PublicDirectorySort } from '@/modules/registry/domain/directory-sort';
-// oxlint-disable-next-line daoyuan-boundaries/path-imports -- Isolated geometry fixture exercises the control without the directory's data providers.
-import { DirectoryScopeFilters } from '@/modules/registry/ui/client/directory/DirectoryScopeFilters';
-// oxlint-disable-next-line daoyuan-boundaries/path-imports -- Isolated geometry fixture exercises the control without the directory's data providers.
-import { DirectorySortControl } from '@/modules/registry/ui/client/directory/DirectorySortControl';
-import { ReviewDecisionForm } from '@/modules/review/ui/client/decision-form';
-import { MarkdownViewTabs, type MarkdownView } from '@/modules/shell/ui/MarkdownViewTabs';
+import type { PublicDirectorySort } from '@daoyuan/registry/domain/directory-sort';
+import { DirectoryScopeFilters } from '@daoyuan/registry/ui/client/directory/DirectoryScopeFilters';
+import { DirectorySortControl } from '@daoyuan/registry/ui/client/directory/DirectorySortControl';
+import { ReviewDecisionForm } from '@daoyuan/review/ui/client/decision-form';
+import { MarkdownViewTabs, type MarkdownView } from '@daoyuan/ui/markdown-view-tabs';
 
-import '@/modules/registry/ui/registry.css';
-// oxlint-disable-next-line daoyuan-boundaries/path-imports -- Load the owning decision stylesheet without composing the review page and its navigation.
-import '@/modules/review/ui/review.css';
+import '@daoyuan/registry/ui/registry.css';
+import '@daoyuan/review/ui/review.css';
 import './fixture.css';
 
 const parameters = new URLSearchParams(window.location.search);

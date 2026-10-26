@@ -1,6 +1,6 @@
-import { DEFAULT_VERSION_KEY } from '@daoyuan/catalog/versioning';
-import { configureTermWidgetRuntime } from '@/modules/catalog/terms/widget';
+import { DEFAULT_VERSION_KEY } from '@daoyuan/content/versioning';
+import { configureTermWidgetRuntime } from '@daoyuan/terms-widget/widget';
 
 configureTermWidgetRuntime({ defaultVersion: DEFAULT_VERSION_KEY });
 
-export * from '@/modules/catalog/terms/widget';
+export * from '@daoyuan/terms-widget/widget';

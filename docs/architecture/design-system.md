@@ -2,7 +2,11 @@
 
 Wiki and Workshop share one design language. Equivalent elements look and behave
 alike in both apps, while each page arranges them to suit its task. This page records
-where each decision lives and the conventions new pages follow.
+where each decision lives and the conventions new pages follow. Complete feature UI,
+state, styles and tests follow their App or package owner. Shared primitives stay
+in UI, common content-detail and iframe lifecycle in Modal, and dedicated page
+behavior stays with its App feature, as the
+[capability boundaries](./capability-package-boundaries.md) define.
 
 ## Sources of truth
 
@@ -12,8 +16,9 @@ where each decision lives and the conventions new pages follow.
 | Tailwind utility names for those tokens (`bg-success`, `text-sm`, `rounded-md`, `dark:`) | `packages/ui/src/styles/tailwind-theme.css` |
 | Control geometry and variants (Button, Input, Select, Badge, Dialog) | `packages/ui/src/components/*` |
 | Segmented controls (text, icon and scope switches) | `packages/ui/src/styles/segmented.css` |
-| Workshop page frame, headers, panels, rows, notices, feedback, drop targets and pagination | `apps/workshop/src/modules/shell/ui/primitives.css` and `modules/shell/{static-ui,ui}` |
-| Task-specific layout (dashboard table, review diff, editor panes) | The owning module's stylesheet |
+| Neutral section headings, panels, rows, notices, feedback, drop targets and pagination | `@daoyuan/ui`; remaining neutral pieces in `@daoyuan/workshop-client` (`primitives.css`, `/static-ui`, `/shell/*`) are migration sources |
+| Application page frame and configured header/navigation | `@daoyuan/workshop-client` renders the frame; the App composition supplies navigation, search and notification slots |
+| Feature layout (gallery, dashboard table, review diff, editor panes) | The owning App feature or capability stylesheet, colocated with its state/UI/tests |
 
 Both apps import `@daoyuan/ui/tailwind-theme.css` and `@daoyuan/ui/tokens.css`, so a
 shared component renders identically in each. Apps do not override shared component
@@ -74,9 +79,11 @@ Badges, notices and feedback text use one tone per meaning:
 Neutral badges (`secondary`, `outline`) carry a gold hairline and status badges a border in
 their own tone, matching the Wiki's tag chips.
 
-Workshop's `modules/shell/static-ui/badge-tones.ts` maps recurring facts (package type,
-workflow stage, availability, finding severity) to these variants; use it instead of
-choosing a variant per page.
+Each capability owns the mapping from its business facts (package type, workflow stage,
+availability, finding severity) to neutral variants. The current
+`@daoyuan/workshop-client/static-ui` badge tones are a migration source for those mappings;
+UI owns the variants themselves, not a shared business-policy catalog. Pages reuse
+the owning mapping instead of choosing a variant independently.
 
 ## Workshop page anatomy
 
@@ -99,9 +106,11 @@ choosing a variant per page.
 
 ## Draft editor
 
-The draft editor is a workspace, not a page: a sticky sidebar for the draft and its
-sections beside one section at a time. `modules/authoring/ui/editor/editor.css` owns its
-shared parts, and each section's stylesheet keeps only its own layout.
+The draft editor is a workspace: a sticky sidebar for the draft and its sections beside
+one section at a time. Editor owns this feature UI, state, styles and tests together.
+The current `packages/editor/src/authoring/ui/editor/editor.css` is its migration
+source; each section's stylesheet keeps only its own layout. Workshop composes the
+configured editor page and supplies its route/Auth/operation bindings.
 
 - **Section frame:** every section root is `c-ed-section` (the 1rem rhythm) and opens with
   `SectionHead`; help hints go in `titleExtras`, save feedback and counts in `actions`.
@@ -137,3 +146,11 @@ shared parts, and each section's stylesheet keeps only its own layout.
   colors. Do not remove outlines without an equivalent ring.
 - Selection uses `aria-pressed` for toggles, `aria-selected` for tabs and
   `aria-current="page"` for links, and all of them share the same visual state.
+
+Neutral text/Markdown/code-input controls shared by authoring and notification
+management belong to UI. Editor and Notifications own their respective business
+forms, state and services. Notifications must not import Editor: Wiki consumes
+Notifications, so even a management-only Editor entry would pull Domain/Rules into
+Wiki's workspace dependency closure. The neutral text, Markdown and CSS code editors
+and the Markdown view tabs are in `@daoyuan/ui` (`/text-code-editor`,
+`/text-code-editor/markdown`, `/markdown-view-tabs`) with their tests.

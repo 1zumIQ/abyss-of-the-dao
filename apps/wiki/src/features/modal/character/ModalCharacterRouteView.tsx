@@ -1,0 +1,233 @@
+'use client';
+import { messages } from "../messages";
+import { useTranslations } from '@daoyuan/i18n/react';
+
+import { ModalFrame } from '@daoyuan/modal/frame';
+import { Button } from '@daoyuan/ui/button';
+import { CopyDiagnosticsButton } from '@daoyuan/ui/diagnostics';
+import { StatePanel } from '@daoyuan/ui/state-panel';
+import { CircleAlert } from 'lucide-react';
+import { characterPath } from '@daoyuan/content/character/routes';
+import type { VersionKey } from '@daoyuan/content/versioning';
+import { useRouter } from 'next/navigation';
+
+import {
+  modalCharacterAssetCodec,
+  modalLinksAssetCodec,
+  type WikiCatalogAssetReference,
+} from '@/features/modal/assets/contracts';
+import { formatWikiCatalogAssetFailure, useWikiCatalogAssetFailureDiagnostic } from './asset-failure-diagnostic';
+import { useWikiCatalogAssetData } from '@/shared/catalog/use-wiki-catalog-data';
+import { type WikiCatalogDataError } from '@/shared/catalog/http';
+import { CharacterModalLoadingState } from '@/features/modal/loading/ModalLoadingStates';
+import { useModalRouteSession } from '@/features/modal/navigation/useModalRouteSession';
+import {
+  CharacterModalShell,
+  MissingCharacterModalShell,
+} from "./CharacterModalShell";
+import { resolveModalSurface, type ModalSurfaceName } from '../modal-surface';
+import { ModalSearchHighlightProvider } from '../ModalSearchHighlightProvider';
+
+type ModalCharacterRouteViewData =
+  | {
+    kind: 'missing-in-version';
+    canonicalName: string;
+    versionsWithCharacter: VersionKey[];
+  }
+  | {
+    kind: 'found';
+    canonicalName: string;
+    characterAsset: WikiCatalogAssetReference;
+    linksAsset: WikiCatalogAssetReference;
+  };
+
+type FailedCharacterAsset = Readonly<{
+  error: WikiCatalogDataError;
+  resource: 'character' | 'links';
+}>;
+
+/**
+ * The reason a read failed, as far as its error establishes it. A 404 or a
+ * version mismatch does not say which side is older, so the copy does not either.
+ */
+function failureDescriptionKey(error: WikiCatalogDataError) {
+  if (error.kind === 'network') return 'characterDetailsFailedDescription';
+  if (error.kind === 'http' && error.status === 404) return 'characterDetailsMissing';
+  if (error.kind === 'identity') return 'characterDetailsMismatch';
+  if (error.kind === 'decode') return 'characterDetailsUnreadable';
+  return 'characterDetailsServerFailed';
+}
+
+function ModalCharacterAssetPendingState({
+  failure,
+  name,
+  onRetry,
+  surface,
+  version,
+}: {
+  failure: FailedCharacterAsset | undefined;
+  name: string;
+  onRetry: () => void;
+  surface: ModalSurfaceName;
+  version: VersionKey;
+}) {
+  const t = useTranslations(messages);
+  const error = failure !== undefined;
+  const canonicalPath = characterPath(version, name) as import('next').Route;
+  const { routeAdapter } = resolveModalSurface(surface);
+  const {
+    closeModal,
+    isOpeningCancelled,
+  } = useModalRouteSession({
+    version,
+    canonicalPath,
+    routeAdapter,
+    completeOpeningWhenMounted: error,
+    syncDisplayPath: false,
+  });
+
+  if (isOpeningCancelled) return null;
+  if (!error) {
+    return (
+      <CharacterModalLoadingState
+        label={name}
+        onCancel={closeModal}
+      />
+    );
+  }
+
+  return (
+    <ModalFrame
+      ariaLabel={name}
+      onRequestClose={closeModal}
+      dialogClassName="c-character-modal c-character-modal--fg c-character-modal--route is-idle"
+      controlsClassName="c-character-modal__absolute-controls"
+      closeButtonClassName="c-icon-button c-character-modal__control-btn c-character-modal__close-btn"
+    >
+      <div className="c-character-modal__content c-scroll-region" role="alert">
+        <StatePanel
+          icon={<CircleAlert strokeWidth={1.5} />}
+          title={t('characterDetailsFailed')}
+          description={t(failureDescriptionKey(failure.error))}
+          action={(
+            <>
+              <Button type="button" onClick={onRetry}>{t('reloadCharacterDetails')}</Button>
+              <CopyDiagnosticsButton report={formatWikiCatalogAssetFailure(failure.error, failure.resource, version)} />
+            </>
+          )}
+        />
+      </div>
+    </ModalFrame>
+  );
+}
+
+function FoundModalCharacterRouteView({
+  data,
+  surface,
+  version,
+}: {
+  data: Extract<ModalCharacterRouteViewData, { kind: 'found' }>;
+  surface: ModalSurfaceName;
+  version: VersionKey;
+}) {
+  const router = useRouter();
+  const characterResource = useWikiCatalogAssetData(
+    data.characterAsset.pathname,
+    modalCharacterAssetCodec,
+    data.characterAsset.identity,
+    true,
+  );
+  const linksResource = useWikiCatalogAssetData(
+    data.linksAsset.pathname,
+    modalLinksAssetCodec,
+    data.linksAsset.identity,
+    true,
+  );
+  useWikiCatalogAssetFailureDiagnostic({
+    error: characterResource.error,
+    pathname: data.characterAsset.pathname,
+    resource: 'character',
+    version,
+  });
+  useWikiCatalogAssetFailureDiagnostic({
+    error: linksResource.error,
+    pathname: data.linksAsset.pathname,
+    resource: 'links',
+    version,
+  });
+  const failure: FailedCharacterAsset | undefined = characterResource.error
+    ? { error: characterResource.error, resource: 'character' }
+    : linksResource.error ? { error: linksResource.error, resource: 'links' } : undefined;
+  const hasMissingAsset = (
+    characterResource.error?.kind === 'http'
+    && characterResource.error.status === 404
+  ) || (
+    linksResource.error?.kind === 'http'
+    && linksResource.error.status === 404
+  );
+
+  if (!characterResource.data || !linksResource.data) {
+    return (
+      <ModalCharacterAssetPendingState
+        failure={failure}
+        name={data.canonicalName}
+        onRetry={() => {
+          if (hasMissingAsset) {
+            router.refresh();
+            return;
+          }
+          void Promise.all([
+            characterResource.mutate(),
+            linksResource.mutate(),
+          ]);
+        }}
+        surface={surface}
+        version={version}
+      />
+    );
+  }
+
+  return (
+    <ModalSearchHighlightProvider>
+      <CharacterModalShell
+        character={characterResource.data.character}
+        version={version}
+        linkableCharacters={linksResource.data.charactersForNavigation}
+        loreEntriesForLinks={linksResource.data.loreEntriesForLinks}
+        availableVersions={characterResource.data.versionsWithCharacter}
+        surface={surface}
+      />
+    </ModalSearchHighlightProvider>
+  );
+}
+
+export function ModalCharacterRouteView({
+  version,
+  data,
+  surface = 'default',
+}: {
+  version: VersionKey;
+  data: ModalCharacterRouteViewData;
+  surface?: ModalSurfaceName;
+}) {
+  if (data.kind === 'missing-in-version') {
+    return (
+      <ModalSearchHighlightProvider>
+        <MissingCharacterModalShell
+          name={data.canonicalName}
+          version={version}
+          availableVersions={data.versionsWithCharacter}
+          surface={surface}
+        />
+      </ModalSearchHighlightProvider>
+    );
+  }
+
+  return (
+    <FoundModalCharacterRouteView
+      data={data}
+      surface={surface}
+      version={version}
+    />
+  );
+}

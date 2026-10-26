@@ -3,7 +3,7 @@ import { render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import WorkshopModalEntryEmbedPage from './page';
 vi.mock('next/navigation', () => ({ notFound: () => { throw new Error('NEXT_NOT_FOUND'); } }));
-vi.mock('@/modules/registry/ui/client/WorkshopConsumerPreview', () => ({
+vi.mock('@daoyuan/registry/ui/client/WorkshopConsumerPreview', () => ({
   WorkshopConsumerPreview: ({ entry }: { entry: { packageId: string } }) => <p>登录以读取 {entry.packageId}</p>,
 }));
 describe('Workshop preview document shell', () => {

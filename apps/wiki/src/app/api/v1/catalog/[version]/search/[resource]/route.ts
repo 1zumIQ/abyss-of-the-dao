@@ -1,4 +1,5 @@
-import { getCatalogSearchResourceResponse } from '@/modules/catalog/search/server';
+import { getCatalogSearchResourceResponse } from '@/shared/search/search-http';
+import { wikiCatalogSearchAssets } from '@/platform/catalog';
 
 type CatalogSearchRouteContext = Readonly<{
   params: Promise<{ version: string; resource: string }>;
@@ -9,5 +10,5 @@ export async function GET(
   context: CatalogSearchRouteContext,
 ): Promise<Response> {
   const { version, resource } = await context.params;
-  return getCatalogSearchResourceResponse(version, resource, request);
+  return getCatalogSearchResourceResponse(wikiCatalogSearchAssets, version, resource, request);
 }

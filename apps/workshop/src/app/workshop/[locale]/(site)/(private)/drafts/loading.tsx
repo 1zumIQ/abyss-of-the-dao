@@ -1,8 +1,8 @@
 'use client';
 
 import { useTranslations } from '@daoyuan/i18n/react';
-import { messages } from '@/modules/shell/application-messages';
-import '@/modules/authoring/ui/editor/editor.css';
+import { messages } from '@/app/workshop/_lib/application-messages';
+import '@daoyuan/editor/authoring/ui/editor/editor.css';
 import { AppEntranceHold } from '@daoyuan/ui/app-entrance';
 
 export default function DraftEditorLoading() {

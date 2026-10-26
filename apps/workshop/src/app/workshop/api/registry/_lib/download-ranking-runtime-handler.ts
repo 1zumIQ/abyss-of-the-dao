@@ -4,9 +4,9 @@ import {
   createDownloadRankingService,
   createRedisArtifactDownloadAuthority,
   createUpstashArtifactRedisBoundary,
-  getWorkshopMaterializedRegistryRuntime,
   readArtifactRedisConfig,
-} from '@/modules/registry/server/download-ranking-runtime';
+} from '@daoyuan/registry/server/download-ranking-runtime';
+import { getWorkshopMaterializedRegistryRuntime } from '@/platform/registry/materialized-runtime';
 import {
   createWorkshopDownloadRankingRuntimeCache,
 } from '#workshop/provider/download-ranking-runtime';
@@ -17,7 +17,7 @@ import {
 import {
   createWorkshopProviderCacheHeaders,
 } from '#workshop/provider/cache-headers';
-import { mapAndReportWorkshopHttpFailure } from '@/platform/observability/server/reporter';
+import { mapAndReportWorkshopHttpFailure } from '@daoyuan/workshop-observability/server/reporter';
 import { runFailurePhaseSync } from '@daoyuan/monitoring/failure-phase';
 
 import { createDownloadRankingHttpHandlers } from './download-ranking-handler';

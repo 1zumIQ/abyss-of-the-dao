@@ -1,28 +1,28 @@
 import 'server-only';
 
 import { z } from 'zod';
-import { WorkshopIdentityError } from '@/modules/identity/domain';
+import { WorkshopIdentityError } from '@daoyuan/workshop-governance/identity/domain';
 import {
   workshopReadOnlyRequestIdentity,
-} from '@/modules/identity/server/read-only-request-identity';
+} from '@/app/workshop/_lib/read-only-request-identity';
 import {
   getWorkshopPublicationStatusCommandSchemaV1,
   workshopPublicationOperationsResponseSchema,
   workshopPublicationStatusResponseSchemaV1,
   WORKSHOP_PUBLICATION_HTTP_SCHEMA_VERSION,
-} from '@/modules/publication/domain/browser-transport';
+} from '@daoyuan/publication/domain/browser-transport';
 import {
   listWorkshopPublicationOperations,
   readWorkshopPublicationStatus,
-} from '@/modules/review/server/publication-read-operations';
+} from '@/platform/review/publication-reads';
 import {
   WORKSHOP_API_NO_STORE_HEADERS,
   hasNoQueryParameters,
   hasNoRequestBody,
   readWorkshopRouteParameters,
 } from '@/app/workshop/api/_lib/http';
-import { workshopBrowserJsonResponse } from '@/platform/browser-json';
-import { mapAndReportWorkshopHttpFailure } from '@/platform/observability/server/reporter';
+import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
+import { mapAndReportWorkshopHttpFailure } from '@daoyuan/workshop-observability/server/reporter';
 
 import { parseWorkshopPublicationOperationsQuery } from './query';
 import {

@@ -4,6 +4,19 @@ Status: current stable architecture. This document owns unstable JSON boundaries
 
 Version identification and historical compatibility are separate decisions. A version always identifies shape and detects stale/mismatched bytes. A historical reader exists only when an independently surviving byte/reference lifecycle can legitimately deliver old bytes to a supported new reader.
 
+## Capability ownership
+
+Contract history follows the capability that owns the bytes, regardless of its
+current directory. Auth owns issuance/grant/session stores and codecs; Notifications
+owns notification SQL/RPC/socket behavior and codecs; Wiki owns its complete
+browsing and preference features, including storage codecs and historical migration
+readers. Modal owns common iframe protocols; Search owns search formats while
+Content/Data integration preserves project-specific admission. App names in rollout
+ordering identify deployed producers and readers; moving source ownership does not
+change the lifetime of their stored or in-flight bytes.
+[Capability boundaries](./capability-package-boundaries.md) defines implementation
+ownership; this document retains the same shipped lineages and compatibility duties.
+
 ## 1. Boundary inputs
 
 Treat HTTP requests/responses, Redis/Runtime Cache/database JSON, custom JWE/JWT claims, browser storage/BroadcastChannel/postMessage, Widget/CDN/Registry/index/manifest JSON, and third-party API JSON as `unknown`. Decode with owning Zod schemas before domain/application use; JOSE separately verifies standard issuer/audience/time claims.
@@ -58,8 +71,8 @@ I18N has not shipped to Production. Its locale preference is a current-only `en`
 
 | Boundary | Writer | Historical/current-only policy and owner |
 | --- | --- | --- |
-| Agent search | V1 path Envelope v1; independent V2 paging path v2 | Keep V1 HTTP/decoder; V2 cannot reinterpret truncated V1 as complete pages. `catalog/agent-knowledge/contracts.ts` |
-| Agent continuation | URL-safe Base64 Envelope v1 | Bind query/scope/version/limit/offset/resource/provider; corruption/query mismatch rejects, changed resource/provider yields `STALE_RESOURCE`; no permission or persistence. `search-cursor.ts` |
+| Agent search | V1 path Envelope v1; independent V2 paging path v2 | Keep V1 HTTP/decoder; V2 cannot reinterpret truncated V1 as complete pages. `packages/publishing/src/agent-knowledge/contracts.ts` |
+| Agent continuation | URL-safe Base64 Envelope v1 | Bind query/scope/version/limit/offset/resource/provider; corruption/query mismatch rejects, changed resource/provider yields `STALE_RESOURCE`; no permission or persistence. `packages/publishing/src/agent-knowledge/contracts.ts` |
 | Applause HTTP/cache | v3 | Read flat v1 and Envelope v2. `catalog/applause/protocol` |
 | Site notifications HTTP/RPC/DO JSON and socket signals/attachments | initial v1, released to Preview | The 2026-10-15 Preview baseline is Git `692409254332b9f45c8c797bfb68179cd64fee6a`. Retain its public HTTP, socket, attachment and persisted v1 contracts. The user explicitly authorized incompatible replacement of private Inbox RPCs for the current Preview cleanup; mixed versions may be unavailable during replacement. No data clearing or Production exception is authorized. `@daoyuan/notifications/contracts` and Wiki notification server contracts; [notification lifecycle](./site-notifications-and-polls.md) |
 | Site notification deletion command/result and owner deletion record | independent initial v1 | Delete command/result cross Workshop/Wiki; owner deletion metadata and removed-ID reference markers survive storage. Preserve existing owner/ballot/discovery v1 readers. Wiki reader first; retain deletion-aware create checks on rollback. [Deletion lifecycle](./site-notifications-and-polls.md#deletion-and-retry) |
@@ -73,7 +86,7 @@ I18N has not shipped to Production. Its locale preference is a current-only `en`
 | Popup result/result channel | result v2, optional verified-state requestId; existing outer channel ID | Keep unversioned popup/v1 channel and shipped v2 without ID. Unbound source requires exact origin/surface/random requestId/real other Window; legacy without ID requires already-bound source. Final grant/session verification remains. Wiki callback response |
 | Other Auth errors/messages | v2 | Read v1/legacy. `auth/contracts` |
 | Embed Cookie probe | v1 | Shipped first version. `auth/contracts` |
-| External bridge capability/open | shipped v2 unchanged | Independently released host/cached frame keeps v2 reachable; attempt TTL does not retire bridge. `auth/contracts`, Scripts embedded platform |
+| External bridge capability/open | shipped v2 unchanged | Independently released host/cached frame keeps v2 reachable; attempt TTL does not retire bridge. `auth/contracts` and Auth's host bridge, bound by the owning Widget/Tavern runtime |
 | External bridge recovery navigation | independent shipped Envelope v1 unchanged | Retain v1 historical reader for independently released host/cached frame/old-page recovery; do not infer v2 from capability/open lineage |
 | Capability request | new independent `request-external-auth-capability` v2 | Source/type only; exact source/origin validation, existing unsolicited announcement remains; old host ignores request. No ACK/retry/store. `auth/browser` |
 | Host opener failure | new independent `external-auth-open-failed` v2 | Host → frame, source/type/bridge ID only, sent only when the host opener threw; the frame accepts it from its bound parent and bridge and ends the attempt as `navigation-unavailable`. Old frames ignore it and keep their deadline; old hosts never send it. No ACK/retry/store. `auth/contracts`, Scripts embedded platform |
@@ -86,12 +99,12 @@ I18N has not shipped to Production. Its locale preference is a current-only `en`
 | Quota/preferences/modal/markers | quota v4; portrait v3; image v1; other preference v1; history v2/scalar v1 | Quota v2/v3; portrait scalar/v1/v2; history raw path/flat/v1; other scalar/array lazy rewrite. Image v1 has no old reader. Owning colocated codecs |
 | Share/migration payload | v2 | Read flat v1, preserve browser keys. sharing/preferences codecs |
 | Applause/modal iframe messages | v3/v2 | Read flat v2/flat v1. Shared protocol entries |
-| Dataset index | v3 | Current-only fully rebuilt generated tree. catalog-data/artifacts |
+| Dataset index | v3 | Current-only fully rebuilt generated tree. data/artifacts |
 | Character artifact | v5 ordered images | Current-only; reject v1–v4. No temporary source locators enter artifact |
 | Lore detail/index | v3/v2 | Current-only; detail owns full managed ordered images, index does not duplicate them |
 | Fortune/Changelog | v2/v3 | Current-only rebuilt tree. Changelog canonical portrait/oldPortrait/newPortrait includes URL/dimensions/LQIP |
 | Catalog Image Manifest | v6 | Current-only Git state regenerated/synchronized with branch-matching reader; usage is version/name/index, reject v1–v5; physical namespace remains characters/images/v1 |
-| Upstream ImageIndex | strict third-party v2, no Envelope | Validate character/sect, open themes/tags; project to owning generated artifacts. `catalog/images` |
+| Upstream ImageIndex | strict third-party v2, no Envelope | Validate character/sect, open themes/tags; project to owning generated artifacts. Content image contracts |
 | Vinext patch capability manifest | v2 | First lineage; unknown/missing capability rejects. Wiki patch verification |
 | Fortune description HTTP | v1 | Shipped first version; owning client-data codec |
 | Catalog Search manifest/documents | v1/v2 | Deployment-local current-only; complete manifest/artifact/routes/consumer atomic closure. Three scope indexes, not a fourth aggregate |
@@ -105,7 +118,7 @@ Portrait v3 stores independent female/special preferences; old male/female/speci
 
 Term-summary instructions now have an English source and exact Chinese I18N translation; existing generation still explicitly selects the original Chinese bytes. promptVersion remains 2 and no summary regeneration/cache invalidation occurs. Its runtime prompt SHA-256 remains `5bfa50b06122e477e617aed06243155bebd47f6fbda283efe1b233f1a569379b`. This source-language change does not alter TermSummary wire or generated content identity.
 
-Catalog search manifest binds three independent character/lore/fortune document sets and primary Orama/fallback payloads with hashes. Seven URLs share deployment-local searchRevision; six payloads exclude their own derived revision. Consumer metadata is deployed atomically with Wiki routes, not RSC/latest discovery. Workshop Registry Search only reuses generic substring provider over its pinned Index; it adds no search lineage.
+Catalog search manifest binds three independent character/lore/fortune document sets and primary Orama/fallback payloads with hashes. Seven URLs share deployment-local searchRevision; six payloads exclude their own derived revision. Search artifact identity is source version, scope and revision (plus runtime namespace for provider caching); manifest `generatedAt` remains schema-validated metadata and is excluded from revision. A timestamp-only dataset update cannot reject an otherwise verified cached immutable manifest. Agent-knowledge response/cursor resource timestamps retain their existing independent validation. Consumer metadata is deployed atomically with Wiki routes, not RSC/latest discovery. Workshop Registry Search only reuses generic substring provider over its pinned Index; it adds no search lineage.
 
 Orama persistence format 2 disables unused property-sort indexes. Queries retain the same tokenizer, match tiers, BM25 scores, and application ranking; only native persistence configuration and its fingerprint change. Rebuild snapshots, manifests, and revision metadata together under the existing deployment-local closure. Freshness validation compares actual payload bytes and hashes, including the disabled-sorter representation; it never normalizes native index fields.
 
@@ -195,7 +208,7 @@ The new, unshipped decision v2/detail v3 responses carry only reviewer role; dis
 
 Frozen execution survives deployments. New approvals use Plan/profile v2 and Manifest v2. Historical profile v1 produced Manifest v1 and v2. A sealed Build's original signed Manifest alone chooses version/signature: rebuild with the shared compiler/ZIP owner, verify original Manifest/artifact hash and length, continue original object confirmation, and never re-sign, replace envelope, or parse retired private key merely to reuse a signature. Unsealed old profile selects historical output from hash-verified SubmissionContent version; unknown/inconsistent nonempty presets reject. Keep these readers until incomplete/retry/sealed/Registry-reference/rollback inventories prove retirement. Current evidence does not establish retirement. See [sealed replay](../compose/spec/workshop-sealed-artifact-replay.md).
 
-Opening content is owned by `catalog/opening/contracts`. Draft/Manifest/Submission/RD embed entry-ID keyed maps; shared exports/directories use bodies with IDs. Selected directory content is copied configuration, never durable chat identity. Build-local card pool/identity uses exact version registration and full source inputs in the same Regex artifact, with no independent remote JSON lifecycle. Presets do not become Tavern inventory/apply/snapshot/ledger members.
+Opening content is owned by `@daoyuan/domain/opening/contracts`. Draft/Manifest/Submission/RD embed entry-ID keyed maps; shared exports/directories use bodies with IDs. Selected directory content is copied configuration, never durable chat identity. Build-local card pool/identity uses exact version registration and full source inputs in the same Regex artifact, with no independent remote JSON lifecycle. Presets do not become Tavern inventory/apply/snapshot/ledger members.
 
 Registry writes immutable directory and verifies hash/length before Index/descriptor/fence/CAS advancement; empty directory is valid. Renewal reuses original Index/directory. Protected API returns original private/no-store bytes and checks descriptor freshness even on cache hits. Creator trusts exact HTTPS/bridge origin and validates Envelope/reference closure, without claiming independent signature verification.
 

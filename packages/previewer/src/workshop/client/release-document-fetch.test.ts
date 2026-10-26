@@ -1,0 +1,80 @@
+import { describe, expect, it, vi } from 'vitest';
+import {
+  REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES,
+  REGISTRY_PREVIEW_MAX_RELEASES,
+  RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
+} from '@daoyuan/domain/registry/snapshot';
+import {
+  RELEASE_DOCUMENT_FETCH_CONCURRENCY,
+  createWorkshopPreviewRegistryResourceBytesPort,
+} from './release-document-fetch';
+
+describe('Preview closure resource admission and scheduling', () => {
+  it('rejects per-document and aggregate budget violations before reading resources', async () => {
+    const readBytes = vi.fn();
+    const port = createWorkshopPreviewRegistryResourceBytesPort({
+      assertResource: (resource) => resource,
+      readBytes,
+    });
+    const signal = new AbortController().signal;
+    const resource = { url: 'https://content.example/release.json', byteLength: 1 };
+    await expect(port.fetchReleaseDocuments(
+      Array.from({ length: REGISTRY_PREVIEW_MAX_RELEASES + 1 }, () => resource), { signal },
+    )).rejects.toMatchObject({ profileViolation: { budget: 'releases' } });
+    await expect(port.fetchReleaseDocuments([
+      { ...resource, byteLength: RELEASE_DOCUMENT_MAX_CANONICAL_BYTES + 1 },
+    ], { signal })).rejects.toThrow();
+    await expect(port.fetchReleaseDocuments(Array.from({
+      length: Math.floor(REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES / RELEASE_DOCUMENT_MAX_CANONICAL_BYTES) + 1,
+    }, () => ({ ...resource, byteLength: RELEASE_DOCUMENT_MAX_CANONICAL_BYTES })), { signal }))
+      .rejects.toMatchObject({ profileViolation: { budget: 'releaseDocumentBytes' } });
+    expect(readBytes).not.toHaveBeenCalled();
+  });
+
+  it('limits an authenticated closure plan to six concurrent fetches', async () => {
+    let active = 0;
+    let maximumActive = 0;
+    const releases: Array<() => void> = [];
+    const fetchResource = vi.fn(async (resource: { url: string }) => {
+      const ordinal = Number(
+        new URL(resource.url).pathname.slice(1, -'.json'.length),
+      );
+      active += 1;
+      maximumActive = Math.max(maximumActive, active);
+      await new Promise<void>((resolve) => releases.push(resolve));
+      active -= 1;
+      return new Uint8Array([ordinal + 1]);
+    });
+    const resources = Array.from({ length: 8 }, (_, index) => ({
+      url: `https://workshop-content.example/${index}.json`,
+      byteLength: 1,
+    }));
+    const port = createWorkshopPreviewRegistryResourceBytesPort({
+      assertResource: (resource) => resource,
+      readBytes: fetchResource,
+    });
+    const fetching = port.fetchReleaseDocuments(resources, {
+      signal: new AbortController().signal,
+    });
+
+    await vi.waitFor(() => {
+      expect(fetchResource).toHaveBeenCalledTimes(
+        RELEASE_DOCUMENT_FETCH_CONCURRENCY,
+      );
+    });
+    expect(maximumActive).toBe(
+      RELEASE_DOCUMENT_FETCH_CONCURRENCY,
+    );
+    releases.splice(0).reverse().forEach((release) => release());
+    await vi.waitFor(() => expect(fetchResource).toHaveBeenCalledTimes(8));
+    releases.splice(0).reverse().forEach((release) => release());
+
+    await expect(fetching).resolves.toEqual(resources.map(
+      (_resource, index) => new Uint8Array([index + 1]),
+    ));
+    expect(maximumActive).toBe(
+      RELEASE_DOCUMENT_FETCH_CONCURRENCY,
+    );
+  });
+
+});

@@ -3,23 +3,30 @@ import vue from 'eslint-plugin-vue';
 import tseslint from 'typescript-eslint';
 
 import { errorCausePlugin } from '@daoyuan/verification/error-causes/eslint-plugin';
-import { moduleBoundaryConfig } from '@daoyuan/verification/module-boundaries/config';
 import { createModuleBoundaryPlugin } from '@daoyuan/verification/module-boundaries/eslint-plugin';
 import { createProjectModuleResolver } from '@daoyuan/verification/module-boundaries/resolver';
+import { loadScopedModuleBoundaryConfig } from '@daoyuan/verification/module-boundaries/workspaces';
 import { errorCauseParser } from './error-causes/parser.mjs';
 
 const projectRoot = fileURLToPath(new URL('../../', import.meta.url));
+// A workspace lint sees its own registrations and those of its direct
+// workspace dependencies, the same closure as its Turbo `^boundaries` inputs.
+const boundaryScope = await loadScopedModuleBoundaryConfig(process.cwd(), projectRoot);
 const typeCheckedFiles = [
   'apps/*/src/**/*.{ts,tsx,mts,cts}',
   'apps/*/tooling/**/*.{ts,tsx,mts,cts}',
+
+  'packages/*/tooling/**/*.{ts,tsx,mts,cts}',
+
+  'packages/*/testing/**/*.{ts,tsx,mts,cts}',
   'packages/*/src/**/*.{ts,tsx,mts,cts}',
-  'packages/catalog-data/generated/**/*.{ts,mts,cts}',
+  'packages/data/generated/**/*.{ts,mts,cts}',
   'tooling/verification/**/*.{ts,mts,cts}',
   'tooling/dev/**/*.{ts,mts,cts}',
   'e2e/**/*.{ts,mts,cts}',
   'playwright.config.ts',
 ];
-const vueFiles = ['apps/scripts/src/modules/character-creator/**/*.vue'];
+const vueFiles = ['packages/character-creator/src/**/*.vue'];
 
 export default [
   {
@@ -43,6 +50,10 @@ export default [
     files: [
       'apps/*/src/**/*.{js,jsx,mjs,ts,tsx,mts,cts}',
       'apps/*/tooling/**/*.{js,jsx,mjs,ts,tsx,mts,cts}',
+
+      'packages/*/tooling/**/*.{js,jsx,mjs,ts,tsx,mts,cts}',
+
+      'packages/*/testing/**/*.{js,jsx,mjs,ts,tsx,mts,cts}',
       'packages/*/src/**/*.{js,jsx,mjs,ts,tsx,mts,cts}',
       'packages/*/generated/**/*.{js,mjs,ts,mts,cts}',
       'tooling/*/**/*.{js,mjs,ts,mts,cts}',
@@ -106,8 +117,8 @@ export default [
       '@typescript-eslint': tseslint.plugin,
       'daoyuan-boundaries': createModuleBoundaryPlugin({
         projectRoot,
-        config: moduleBoundaryConfig,
-        resolver: createProjectModuleResolver(projectRoot, 'tsconfig.json'),
+        config: boundaryScope.config,
+        resolver: createProjectModuleResolver(projectRoot, 'tsconfig.json', boundaryScope.workspaceDirs),
       }),
     },
     rules: {

@@ -4,11 +4,11 @@ import { resolveRuntimeEnvironment } from '@daoyuan/schema/runtime-environment';
 import {
   reportWorkshopHttpFailure,
   type WorkshopFailureSubsystem,
-} from '@/platform/observability';
-import { reportWorkshopFailure } from '@/platform/observability/server/reporter';
+} from '@daoyuan/workshop-observability/failure';
+import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 import {
   resolveWorkshopPublicSiteOrigin,
-} from '@/platform/runtime-environment';
+} from '@daoyuan/schema/workshop-runtime-environment';
 
 export type WorkshopBrowserMutationGuardResult =
   | Readonly<{ ok: true }>

@@ -14,7 +14,7 @@ personal environment for this repository. Its setup conversation should request:
 
 > Prepare a `dev-cf` source development environment for DaoYuan. Read AGENTS.md,
 > README.md, CONTRIBUTING.md, package.json, pnpm-lock.yaml
-> and apps/workshop/solver/rust-toolchain.toml.
+> and packages/previewer/solver/rust-toolchain.toml.
 > Install the declared tools, dependencies, Chromium and WebKit. Run pnpm check
 > and pnpm verify:local:cloud. The selected image lacks libGLESv2.so.2: record the
 > confirmed WebKit exclusions (Cookie flow 6, DPoP 22, Workshop runtime 20; total
@@ -26,7 +26,7 @@ personal environment for this repository. Its setup conversation should request:
 | --- | --- | --- |
 | Node.js | Root `package.json` → `devEngines.runtime` (`24.15.0` at documentation update) | Project scripts, builds and tests |
 | pnpm | Root `package.json` → `packageManager` (`11.6.0`) | Single-lockfile workspace installation |
-| Rust | `apps/workshop/solver/rust-toolchain.toml` (`1.92.0`) | Resolver source and WASM verification |
+| Rust | `packages/previewer/solver/rust-toolchain.toml` (`1.92.0`) | Resolver source and WASM verification |
 | Rust target | Same file: `wasm32-unknown-unknown` | Rebuild committed Resolver artifacts |
 | Playwright | Root pnpm catalog and lockfile | Chromium and, where available, WebKit gates |
 

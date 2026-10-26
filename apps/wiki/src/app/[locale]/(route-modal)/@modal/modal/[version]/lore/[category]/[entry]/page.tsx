@@ -1,7 +1,7 @@
 import { notFound } from 'next/navigation';
-import { getAllLoreEntryRouteParams } from '@/modules/catalog/lore/query';
-import { ModalLoreRouteView } from '@/modules/catalog/modal/lore/ModalLoreRouteView';
-import { resolveModalLorePage } from '@/modules/catalog/modal/server';
+import { ModalLoreRouteView } from '@/features/modal/lore/ModalLoreRouteView';
+import { resolveModalLorePage } from '@/features/modal/queries/route-resolution';
+import { wikiCatalog } from '@/platform/catalog';
 
 type GalleryModalLorePageProps = {
   params: Promise<{
@@ -12,11 +12,11 @@ type GalleryModalLorePageProps = {
 };
 
 export async function generateStaticParams() {
-  return getAllLoreEntryRouteParams();
+  return wikiCatalog.getAllLoreEntryRouteParams();
 }
 
 export default async function GalleryModalLorePage({ params }: GalleryModalLorePageProps) {
-  const resolution = await resolveModalLorePage(await params);
+  const resolution = await resolveModalLorePage(wikiCatalog, await params);
   if (resolution.kind === 'not-found') notFound();
   return <ModalLoreRouteView version={resolution.version} data={resolution.data} />;
 }

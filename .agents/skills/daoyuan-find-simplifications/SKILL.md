@@ -16,7 +16,7 @@ This skill helps turn a broad "find things to simplify" request into evidence-ba
 - Scan `docs/decisions/` and `docs/architecture/` for an owning ADR or spec before proposing anything that fights a recorded decision. Simplification precedent: [non-production-overdesign-trim](../../../docs/compose/spec/non-production-overdesign-trim.md) (11 hand-rolled CLI parsers collapsed onto `tooling/cli`/cac, shared test harnesses). [2026-08-13-workshop-database-consolidation-rebaseline](../../../docs/decisions/2026-08-13-workshop-database-consolidation-rebaseline.md) records an authorized pre-release cleanup, not permission to rebaseline shipped data or migrations.
 - Treat these as intentional by default. Do not propose collapsing them as "low effort" unless the user explicitly overrides the constraint or new evidence beats the recorded rationale:
   - The four independent delivery units `apps/wiki`, `apps/workshop`, `apps/scripts`, `apps/check-ip`, and the rule that app source is never imported across apps.
-  - Runtime code in `packages/*` only when at least two delivery units consume it; cross-workspace imports only through explicit `@daoyuan/*` exports, never filesystem deep imports or root barrels.
+  - Apps may completely own their exclusive pages and features, with cohesive components, state, queries, styles and tests. Independent packages own shared capabilities or boundaries with concrete dependency, runtime, verification or maintenance benefits; consumer count alone is not an extraction or deletion criterion. Follow the [capability-package decision](../../../docs/decisions/2026-10-24-capability-packages-and-domain-consolidation.md). Keep each responsibility with its implementation and tests, without mechanically packaging pages or directories or splitting one owner across App and package. Preserve acyclic dependencies: packages never import App source, and cross-workspace imports use explicit `@daoyuan/*` exports rather than filesystem deep imports or root barrels.
   - The documented Cloudflare/Vercel platform forks and zone/runtime boundaries, including the fail-closed Workshop/Scripts enable flags (exactly `true`) and the rule that builds and deployments never publish CDN assets except explicit `release:script:*` commands.
   - Shipped schema, migration, and compatibility boundaries for Workshop, Scripts, Tavern, Wiki, and other released surfaces; preserve only the historical readers required by their actual lifecycle.
   - Removing an unused method, hook, or export inside a protected seam is still valid if it does not collapse the protected design.
@@ -27,9 +27,9 @@ A strong simplification removes, folds, or demotes something real and has clear 
 
 - A public `@daoyuan/*` export, route, API, config key, CLI flag, catalog field, Redis key, generated registry/manifest entry, or wire field has no production consumer.
 - Tests or docs are the only consumers, and the behavior they pin is not load-bearing.
-- Two representations mirror the same fact, especially across `packages/schema` envelopes, `packages/catalog-data` generated files, runtime config, Redis values, or database columns — doubly so when read-time cross-validation or triggers exist only to prove the copies equal.
+- Two representations mirror the same fact, especially across `packages/schema` envelopes, `packages/data` generated files, runtime config, Redis values, or database columns — doubly so when read-time cross-validation or triggers exist only to prove the copies equal.
 - A seam has methods every implementation must support but no consumer uses.
-- A separate package exists only for test/demo/support code and adds publish or dependency overhead without two consuming delivery units (violates the packages rule from `AGENTS.md`).
+- A package adds dependency or task overhead without a cohesive responsibility or a useful dependency, verification, or development-ownership boundary. A single consumer is not evidence of redundancy; inspect the production and tooling callers before proposing removal or consolidation.
 - A feature implements speculative product generality: unused generalized hooks or config knobs, duplicated lifecycle/defensive machinery, state machines with unreachable states, or rollback paths for APIs nobody calls.
 - An invariant, rollback path, set of expected outputs, or special-case test exists only to protect an unused API.
 - Hand-rolled code reimplements what a well-maintained external package or a Node builtin at the engine floor already provides, and the swap would delete the implementation plus its dedicated tests.
@@ -45,7 +45,7 @@ Use parallel subagents when the user asks for breadth or many candidates. Give e
 - `apps/workshop`: authoring, content and content-diff, client data plane, registry/resolution, review/publication, validation, moderation, identity, administration, workflows and cleanup queues, local preview/resolver, production access gate, database schema and migrations.
 - `apps/scripts`: widget runtime, CDN tooling, release metadata, workshop registry wire.
 - `apps/check-ip`: ip-badge module and WAF sync surfaces.
-- `packages/*`: `auth`, `catalog`, `catalog-data`, `cloudflare-waf`, `config`, `monitoring`, `schema`, `search`, `ui` — exported seams, decoders, generators, and registries.
+- `packages/*`: `auth`, `card-data`, `cloudflare-waf`, `config`, `content`, `data`, `domain`, `monitoring`, `rules`, `schema`, `search`, `ui` — exported seams, decoders, generators, and registries.
 - `tooling/*`: non-deployed CLIs, dev scripts, verification (including `module-boundaries`) — anything duplicated with app/package code or an existing shared helper.
 - Test and harness surface: vitest setups, provider harnesses, workflow step doubles, e2e fixtures, snapshots and generated expected outputs, duplicated helpers across `apps/wiki`, `apps/workshop`, and `packages/*`.
 
@@ -117,7 +117,7 @@ Prefer this structure, adjusting when the idea needs it:
 - `## Acceptance criteria`: observable end state and gates.
 - `## Risks`: public API changes, behavior changes, future product wants, and why the tradeoff is still reasonable.
 
-When a proposal changes an architecture fact (workspace/package/zone/runtime boundaries, schema or contract rules), update the owning `docs/architecture/*.md` spec — `project-structure.md` for boundaries, `schema-evolution.md` for contract rules, the per-feature spec otherwise — only once the decision is accepted and implemented; keep the proposal itself in the ADR.
+When a proposal changes an architecture fact (workspace/package/zone/runtime boundaries, schema or contract rules), keep an unaccepted proposal in its ADR. Once accepted, the owning target specification may define the decision before implementation when explicitly requested, but must distinguish target ownership from actual workspaces and source layout. Update current implementation inventories only when the code has moved. Use `project-structure.md` for actual boundaries, `capability-package-boundaries.md` for accepted target ownership, `schema-evolution.md` for contract rules and the per-feature spec otherwise. Amend conflicting live ownership rules in related documents rather than adding a banner while leaving the contradictory rule operative.
 
 Be concrete enough that an implementing PR can follow the trail. Avoid vague "simplify this package" ADRs. When a proposal overlaps an existing ADR or spec, consolidate the useful details into the existing one rather than creating a duplicate.
 

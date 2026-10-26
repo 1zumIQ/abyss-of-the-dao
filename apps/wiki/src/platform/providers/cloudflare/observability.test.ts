@@ -2,7 +2,8 @@ import * as Sentry from '@sentry/cloudflare';
 import { parseEnvelope, type ErrorEvent } from '@sentry/core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { logWikiServerFailure, onWikiRequestError } from '@/platform/observability/server-failure';
+import { logWikiServerFailure } from '@daoyuan/wiki-observability/server';
+import { onRequestError } from '@/instrumentation';
 
 import { wikiCloudflareSentryOptions } from './observability';
 
@@ -184,7 +185,7 @@ describe('wiki Cloudflare Sentry events', () => {
 
     await invoke(ENABLED, async () => { throw new Error('uncaught'); });
     await invoke(ENABLED, async () => {
-      await onWikiRequestError(
+      await onRequestError(
         new Error('render failed', { cause }),
         { path: '/zh/characters?code=secret', method: 'GET', headers: {} },
         { routerKind: 'App Router', routePath: '/[locale]/characters', routeType: 'render', renderSource: 'react-server-components', revalidateReason: undefined },

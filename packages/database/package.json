@@ -1,0 +1,63 @@
+{
+  "name": "@daoyuan/database",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./testing/workshop/pglite": "./testing/workshop/pglite.ts",
+    "./testing/workshop/query-log": "./testing/workshop/query-log.ts",
+    "./tooling/workshop/catalog-runtime-provenance": "./tooling/workshop/catalog-runtime-provenance.ts",
+    "./tooling/workshop/current-lineage-verifier": "./tooling/workshop/current-lineage-verifier.ts",
+    "./tooling/workshop/database-catalog": "./tooling/workshop/database-catalog.ts",
+    "./tooling/workshop/database-consolidation-reference": "./tooling/workshop/database-consolidation-reference.ts",
+    "./tooling/workshop/deployment-compatibility": "./tooling/workshop/deployment-compatibility.ts",
+    "./tooling/workshop/drizzle-schema-config": "./tooling/workshop/drizzle-schema-config.ts",
+    "./tooling/workshop/local-pglite": "./tooling/workshop/local-pglite.ts",
+    "./tooling/workshop/local-postgres17": "./tooling/workshop/local-postgres17.ts",
+    "./tooling/workshop/migration-contract": "./tooling/workshop/migration-contract.ts",
+    "./tooling/workshop/migration-failure-report": "./tooling/workshop/migration-failure-report.ts",
+    "./tooling/workshop/migration-plumbing": "./tooling/workshop/migration-plumbing.ts",
+    "./tooling/workshop/postgres-pool-session": "./tooling/workshop/postgres-pool-session.ts",
+    "./tooling/workshop/safe-migration-runner": "./tooling/workshop/safe-migration-runner.ts",
+    "./workshop/cleanup-outbox": "./src/workshop/cleanup-outbox/outbox.ts",
+    "./workshop/cleanup-outbox/messages": "./src/workshop/cleanup-outbox/messages.ts",
+    "./workshop/cleanup-outbox/publisher": "./src/workshop/cleanup-outbox/publisher.ts",
+    "./workshop/cleanup-outbox/reconciliation": "./src/workshop/cleanup-outbox/reconciliation.ts",
+    "./workshop/contract": "./src/workshop/contract/index.ts",
+    "./workshop/schema": "./src/workshop/schema/index.ts",
+    "./workshop/server": "./src/workshop/server/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsrs -p tsconfig.json --noEmit && tsrs -p tsconfig.test.json --noEmit",
+    "lint": "node ../../tooling/verification/lint.mjs src testing tooling vitest.config.ts drizzle.config.ts --max-warnings=0",
+    "test:unit": "vitest run --config vitest.config.ts",
+    "db:generate": "drizzle-kit generate --config=drizzle.config.ts",
+    "db:check": "drizzle-kit check --config=drizzle.config.ts && tsx tooling/workshop/check-migration-contract.ts",
+    "db:verify-rebaseline": "tsx tooling/workshop/verify-rebaseline-catalog.ts",
+    "db:verify-current-lineage": "tsx tooling/workshop/verify-current-lineage-catalog.ts",
+    "db:verify-current-lineage:pg17": "tsx tooling/workshop/verify-current-lineage-postgres17.ts"
+  },
+  "dependencies": {
+    "@daoyuan/monitoring": "workspace:*",
+    "@daoyuan/schema": "workspace:*",
+    "@daoyuan/workshop-observability": "workspace:*",
+    "drizzle-orm": "catalog:",
+    "p-map": "catalog:",
+    "server-only": "catalog:",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@daoyuan/auth": "workspace:*",
+    "@daoyuan/config": "workspace:*",
+    "@electric-sql/pglite": "catalog:",
+    "@types/node": "catalog:",
+    "@types/pg": "catalog:",
+    "drizzle-kit": "catalog:",
+    "eslint": "catalog:",
+    "pg": "catalog:",
+    "tsrs": "catalog:",
+    "tsx": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

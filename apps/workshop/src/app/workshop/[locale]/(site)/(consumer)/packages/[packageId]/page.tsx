@@ -4,11 +4,11 @@ import { notFound } from 'next/navigation';
 import {
   decodeCanonicalWorkshopRouteSegment,
   workshopPackagePagePath,
-} from '@daoyuan/catalog/embed/protocol/workshop-entry-index';
+} from '@daoyuan/domain/entry-index';
 
-import { consumerPackagePageCodec } from '@/modules/registry/domain/public-index-query';
-import { messages } from '@/modules/shell/application-messages';
-import { ConsumerPackagePage } from '@/modules/registry/ui/client/ConsumerPackagePage';
+import { consumerPackagePageCodec } from '@daoyuan/registry/domain/public-index-query';
+import { messages } from '@/app/workshop/_lib/application-messages';
+import { ConsumerPackagePage } from '@daoyuan/registry/ui/client/ConsumerPackagePage';
 import {
   readWorkshopRuntimeEnvironment,
 } from '#workshop/provider/runtime-environment';
