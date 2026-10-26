@@ -7,7 +7,7 @@ import {
 import {
   probeWikiCommunityReadiness,
   projectWikiReadinessFailure,
-} from '@/modules/community-monitoring/server';
+} from '@/platform/monitoring';
 import { logWikiServerFailure } from '@daoyuan/wiki-observability/server';
 
 export const runtime = 'nodejs';

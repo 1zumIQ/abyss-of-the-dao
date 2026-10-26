@@ -293,4 +293,6 @@ export default {
   },
   srcTopLevelRoots: ['apps/workshop/src/app', 'apps/workshop/src/platform'],
   strictSourceRoots: ['apps/workshop/src/platform'],
+  // Business capabilities live in packages; the App keeps delivery and bindings.
+  retiredSourceRoots: ['apps/workshop/src/modules'],
 } satisfies WorkspaceBoundaries;
