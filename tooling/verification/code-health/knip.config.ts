@@ -87,9 +87,12 @@ const config: KnipConfig = {
     'packages/*': {
       entry: ['module-boundaries.ts'],
     },
+    'packages/character-creator': {
+      entry: ['module-boundaries.ts', 'e2e/**/*.{config,spec}.ts'],
+    },
     'packages/tavern-runtime': {
-      // Scripts' native-install browser spec bundles this fixture with esbuild.
-      entry: ['module-boundaries.ts', 'src/entrypoint/__fixtures__/*.ts'],
+      // Runtime's native-install browser spec bundles its own protocol fixture.
+      entry: ['module-boundaries.ts', 'src/entrypoint/__fixtures__/*.ts', 'e2e/**/*.{config,spec}.ts'],
     },
     'packages/data': {
       entry: ['module-boundaries.ts'],

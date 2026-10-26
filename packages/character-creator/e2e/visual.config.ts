@@ -3,13 +3,6 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 const input = process.env.OPENING_CREATOR_VISUAL_URL;
-if (!input) throw new Error('Set OPENING_CREATOR_VISUAL_URL to the compiled local creator/debug.html.');
-const url = new URL(input);
-if (!['http:', 'https:'].includes(url.protocol)
-  || !['localhost', '127.0.0.1'].includes(url.hostname)
-  || url.username || url.password || !url.pathname.endsWith('/debug.html')) {
-  throw new Error('Opening creator visual checks require localhost/127.0.0.1 and the read-only debug.html document.');
-}
 
 const outputDir = path.resolve(process.env.OPENING_CREATOR_VISUAL_OUTPUT
   ?? path.join(tmpdir(), `daoyuan-opening-visual-${Date.now()}`));
@@ -24,7 +17,7 @@ export default defineConfig({
   outputDir,
   reporter: 'list',
   use: {
-    baseURL: url.href,
+    ...(input ? { baseURL: input } : {}),
     browserName: 'chromium',
     deviceScaleFactor: 1,
     actionTimeout: 10_000,
