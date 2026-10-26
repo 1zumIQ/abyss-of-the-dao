@@ -9,7 +9,7 @@ import {
   FortuneDirectory,
   FortuneGallery,
   FortunePageProvider,
-} from '@/modules/catalog/fortune/ui';
+} from '@daoyuan/catalog-fortune/ui';
 import { getFortuneSummaryData } from '@daoyuan/catalog-data/server/fortune';
 import { PUBLISHED_VERSION_KEYS, normalizeVersionKey, VERSION_LABELS } from '@daoyuan/content/versioning';
 import { fortuneIndexPath } from '@daoyuan/catalog-data/domain/fortune-routes';

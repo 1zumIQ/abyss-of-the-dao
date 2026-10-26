@@ -1,7 +1,7 @@
 'use client';
 
 import { publicPathname } from '@daoyuan/i18n/routing';
-import { messages } from '@/app/composition/lore/messages';
+import { messages } from './messages';
 import { useTranslations } from '@daoyuan/i18n/react';
 
 import { useState } from 'react';

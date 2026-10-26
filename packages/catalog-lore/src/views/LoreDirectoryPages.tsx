@@ -1,6 +1,6 @@
 'use client';
 
-import { messages } from '@/app/composition/lore/messages';
+import { messages } from './messages';
 import { useTranslations } from '@daoyuan/i18n/react';
 import { Badge } from '@daoyuan/ui/badge';
 import { Button } from '@daoyuan/ui/button';
