@@ -6,7 +6,6 @@ import { messages } from '@/modules/review/ui/display/messages';
 import { PackageTypeBadge } from '@/modules/registry/ui/PackageTypeBadge';
 import { PackageTags } from '@/modules/registry/ui/PackageTags';
 import { Badge } from '@daoyuan/ui/badge';
-import { Button } from '@daoyuan/ui/button';
 import type { ReviewSubmissionDetailTransportV3 } from '@/modules/review/domain';
 import { formatWorkshopDate } from './format';
 import { ExpandableIdentifier } from './ExpandableIdentifier';
@@ -28,33 +27,25 @@ export function Hero({
   const { locale } = useLocale();
   const translateCopy = useTranslations(messages);
   const statusBadge = decision === null ? (
-    <Badge variant="default">{translateCopy("reviewhero.awaitingReview")}</Badge>
+    <Badge size="md" variant="default">{translateCopy("reviewhero.awaitingReview")}</Badge>
   ) : decision.outcome === 'approved' ? (
-    <Badge variant="secondary">{translateCopy("reviewhero.passed")}</Badge>
+    <Badge size="md" variant="secondary">{translateCopy("reviewhero.passed")}</Badge>
   ) : (
-    <Badge variant="secondary">{translateCopy("reviewdecision.rejected")}</Badge>
+    <Badge size="md" variant="secondary">{translateCopy("reviewdecision.rejected")}</Badge>
   );
 
   return (
-    <header className="c-pub-hero">
+    <header className="c-pub-hero c-review-hero">
       <div className="c-pub-hero__heading">
         <p className="c-pub-hero__kicker" aria-hidden="true">
           Workshop / Submission
         </p>
-        <div className="c-pub-hero__identity">
-          <div className="c-pub-hero__badges">
-            <PackageTypeBadge type={submission.packageType ?? 'mod'} />
-            <span id="review-version">
-              <Badge variant="outline">v{submission.version}</Badge>
-            </span>
-            {statusBadge}
-          </div>
-          <p className="c-pub-hero__package-id" id="review-package">
-            {translateCopy("reviewhero.packageIdentifier")}<code>{submission.packageId}</code>
-          </p>
-          <p className="c-pub-hero__package-id">
-            {translateCopy("reviewhero.submissionId")}<ExpandableIdentifier value={submission.submissionId} />
-          </p>
+        <div className="c-pub-hero__badges c-review-hero__badges">
+          <PackageTypeBadge size="md" type={submission.packageType ?? 'mod'} />
+          <span id="review-version">
+            <Badge size="md" variant="outline">v{submission.version}</Badge>
+          </span>
+          {statusBadge}
         </div>
         <h1 className="c-pub-hero__title">{submission.displayName}</h1>
         {summary && summary.length > 0 ? (
@@ -63,18 +54,21 @@ export function Hero({
         {tags && tags.length > 0 ? (
           <PackageTags tags={tags} />
         ) : null}
-      </div>
-
-      <div className="c-pub-hero__actions">
-        <Button asChild size="lg">
-          <a href="#review-section-decision">
-            {translateCopy("reviewhero.goToReviewDecision")}</a>
-        </Button>
+        <div className="c-review-hero__identifiers">
+          <p className="c-pub-hero__package-id" id="review-package">
+            <span className="c-review-hero__identifier-label">{translateCopy("reviewhero.packageIdentifier")}</span>
+            <code>{submission.packageId}</code>
+          </p>
+          <p className="c-pub-hero__package-id">
+            <span className="c-review-hero__identifier-label">{translateCopy("reviewhero.submissionId")}</span>
+            <ExpandableIdentifier value={submission.submissionId} />
+          </p>
+        </div>
       </div>
 
       <div className="c-pub-hero__meta">
         <span>
-          {translateCopy("reviewhero.owner")}{submission.owner
+          {translateCopy("reviewhero.owner")}{' '}{submission.owner
             ? submission.owner.kind === 'official'
               ? translateCopy("reviewhero.officialDaoyuan")
               : submission.owner.publisherId
@@ -82,7 +76,7 @@ export function Hero({
         </span>
         {submission.submittedAt ? (
           <time dateTime={submission.submittedAt}>
-            {translateCopy("reviewhero.submittedAt")}{formatWorkshopDate(submission.submittedAt, locale)}
+            {translateCopy("reviewhero.submittedAt")}{' '}{formatWorkshopDate(submission.submittedAt, locale)}
           </time>
         ) : null}
       </div>

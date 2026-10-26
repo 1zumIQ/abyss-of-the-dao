@@ -4,11 +4,17 @@ import { messages } from '@/modules/review/ui/display/messages';
 
 
 import type { ReviewRelationsSummaryTransportV1 } from '@/modules/review/domain';
+import {
+  ReviewSection,
+  type ReviewSectionVariant,
+} from '@/modules/review/ui/display/ReviewSection';
 
 export function RelationsPanel({
   relations,
+  variant = 'panel',
 }: Readonly<{
   relations?: ReviewRelationsSummaryTransportV1;
+  variant?: ReviewSectionVariant;
 }>) {
   const translateCopy = useTranslations(messages);
   if (!relations) return null;
@@ -20,48 +26,43 @@ export function RelationsPanel({
   const conflictCount = relations.conflicts.length;
 
   return (
-    <section
-      aria-labelledby="review-relations-title"
-      className="c-panel c-pub-side-section c-pub-relations-panel c-review-section"
-      id="review-section-relations"
+    <ReviewSection
+      actions={(
+        <span className="c-panel__meta">
+          {depCount} {translateCopy("relationspanel.dependencies")}{conflictCount} {translateCopy("relationspanel.conflicts")}
+        </span>
+      )}
+      anchorId="review-section-relations"
+      title={translateCopy("relationspanel.dependenciesAndConflicts")}
+      variant={variant}
     >
-      <div className="c-panel__head c-pub-side-section__head">
-        <h2
-          className="c-panel__title c-pub-side-section__title"
-          id="review-relations-title"
-        >
-          {translateCopy("relationspanel.dependenciesAndConflicts")}</h2>
-        <span className="c-pub-side-section__meta">
-          {depCount} {translateCopy("relationspanel.dependencies")}{conflictCount} {translateCopy("relationspanel.conflicts")}</span>
+      <div className="c-review-relations">
+        {groups.map(([title, items]) => (
+          <section className="c-review-relations__group" key={title}>
+            <h3 className="c-review-relations__title">{title}</h3>
+            {items.length === 0 ? (
+              <p className="c-review-relations__empty">{translateCopy("relationspanel.none")}</p>
+            ) : (
+              <dl className="c-review-relations__list">
+                {items.map((relation) => (
+                  <div
+                    className="c-review-relations__row"
+                    id={`review-relation-${relation.relation}-${relation.targetId}`}
+                    key={`${relation.relation}:${relation.targetId}`}
+                  >
+                    <dt>
+                      <code>{relation.targetId}</code>
+                    </dt>
+                    <dd>
+                      <code>{relation.range}</code>
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            )}
+          </section>
+        ))}
       </div>
-      <div className="c-panel__body c-pub-side-section__body l-stack">
-        <div className="c-pub-relations">
-          {groups.map(([title, items]) => (
-            <section key={title}>
-              <h3>{title}</h3>
-              {items.length === 0 ? (
-                <p className="c-faint">{translateCopy("relationspanel.none")}</p>
-              ) : (
-                <dl>
-                  {items.map((relation) => (
-                    <div
-                      id={`review-relation-${relation.relation}-${relation.targetId}`}
-                      key={`${relation.relation}:${relation.targetId}`}
-                    >
-                      <dt>
-                        <code>{relation.targetId}</code>
-                      </dt>
-                      <dd>
-                        <code>{relation.range}</code>
-                      </dd>
-                    </div>
-                  ))}
-                </dl>
-              )}
-            </section>
-          ))}
-        </div>
-      </div>
-    </section>
+    </ReviewSection>
   );
 }

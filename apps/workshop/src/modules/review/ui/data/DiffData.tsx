@@ -21,6 +21,7 @@ import {
 import {
   DiffSummary,
 } from '@/modules/review/ui/display/DiffSummary';
+import { ReviewSection } from '@/modules/review/ui/display/ReviewSection';
 import {
   ReviewDataFailure,
 } from '@/modules/review/ui/client/review-data-failure';
@@ -85,18 +86,12 @@ export function DiffData({
         legend={translateCopy("reviewdiffdata.outdatedReviewDiffInteractionPaused")}
         onRetry={state.mutate}
       >
-        <section
-          aria-labelledby="review-diff-title"
-          className="c-panel c-review-section"
-          id="review-section-diff"
+        <ReviewSection
+          anchorId="review-section-diff"
+          title={translateCopy("reviewdiffdata.versionDiff")}
         >
-          <div className="c-panel__head c-review-section__head">
-            <h2 className="c-panel__title" id="review-diff-title">{translateCopy("reviewdiffdata.versionDiff")}</h2>
-          </div>
-          <div className="c-panel__body c-review-section__body">
-            <ReviewDiffCompact diff={state.data} />
-          </div>
-        </section>
+          <ReviewDiffCompact diff={state.data} />
+        </ReviewSection>
       </StaleData>
     );
   }
