@@ -2,6 +2,8 @@ import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import createResponseStoreCdnCacheAdapter from '@vinext/cloudflare/cache/response-store-cdn.runtime';
 import { encodeCloudflareCacheTag } from '@vinext/cloudflare/cache/cdn-adapter.runtime';
+import { getRewrittenUrl } from 'next/experimental/testing/server';
+import { NextRequest, NextResponse } from 'next/server';
 import { getCdnCacheAdapter, setCdnCacheAdapter } from 'vinext/shims/cdn-cache';
 import { runWithExecutionContext } from 'vinext/shims/request-context';
 import { installResponseStorePurge } from '#test/response-store';
@@ -14,6 +16,10 @@ vi.mock('#workshop/provider/cache-invalidation', () => vi.importActual<Record<st
 vi.mock('#workshop/provider/runtime-environment', () => vi.importActual<Record<string, unknown>>(
   pathToFileURL(resolve(process.cwd(), 'src/platform/providers/cloudflare/runtime-environment.ts')).href,
 ));
+
+const { createWorkshopLocaleProxy } = await vi.importActual<{
+  createWorkshopLocaleProxy: typeof import('@/proxy').createWorkshopLocaleProxy;
+}>(pathToFileURL(resolve(process.cwd(), 'src/proxy.ts')).href);
 
 import { revalidateWorkshopConsumerCache } from './consumer-cache';
 import { workshopRegistryPublicCacheTag, type RegistryPublicCacheScope } from '@daoyuan/registry/domain/public-cache-policy';
@@ -50,17 +56,63 @@ it('purges both page locales and public API variants in the same Worker cache sc
   expect([...cache.keys()]).toEqual(['production-api', 'immutable-rd', 'configuration-shell']);
 });
 
-it('invalidates only the selected localized page paths and API dependencies across representations', async () => {
+it('purges canonical page aliases and API dependencies while retaining unrelated entries', async () => {
   const cache = new Map<string, string[]>();
   const packagePath = '/workshop/packages/mod%3Apub_one.example';
-  const historicalPath = `${packagePath}/releases/1.0.0%2Bbuild.1`;
+  const historicalPath = `${packagePath}/releases/1.0.0`;
   const publisherPath = '/workshop/publishers/pub_one';
-  const paths = ['/workshop', packagePath, historicalPath, publisherPath, '/workshop/packages/mod%3Apub_two.other', '/workshop/publishers/pub_two', '/workshop/configurations'];
+  const consumerSegments = ['workshop', '[locale]', '(site)', '(consumer)'];
+  const pages = [
+    { affected: true, paths: ['/workshop'], routeSegments: consumerSegments },
+    {
+      affected: true,
+      paths: [packagePath, packagePath.replace('%3A', ':'), packagePath.replace('%3A', '%3a')],
+      routeSegments: [...consumerSegments, 'packages', '[packageId]'],
+    },
+    {
+      affected: true,
+      paths: [
+        historicalPath,
+        historicalPath.replace('%3A', ':'),
+        historicalPath.replace('%3A', '%3a'),
+      ],
+      routeSegments: [...consumerSegments, 'packages', '[packageId]', 'releases', '[version]'],
+    },
+    {
+      affected: true,
+      paths: [publisherPath, publisherPath.replace('/publishers/p', '/publishers/%70')],
+      routeSegments: [...consumerSegments, 'publishers', '[publisherId]'],
+    },
+    {
+      affected: false,
+      paths: ['/workshop/packages/mod%3Apub_two.other'],
+      routeSegments: [...consumerSegments, 'packages', '[packageId]'],
+    },
+    {
+      affected: false,
+      paths: ['/workshop/publishers/pub_two'],
+      routeSegments: [...consumerSegments, 'publishers', '[publisherId]'],
+    },
+    {
+      affected: false,
+      paths: ['/workshop/configurations'],
+      routeSegments: [...consumerSegments, 'configurations'],
+    },
+  ] as const;
+  const localeProxy = createWorkshopLocaleProxy(async () => NextResponse.next());
+  const retainedPageKeys: string[] = [];
   for (const locale of ['en', 'zh']) {
-    for (const path of paths) {
-      const localized = `/workshop/${locale}${path.slice('/workshop'.length)}`;
-      for (const representation of ['html', 'rsc', 'loading-shell']) {
-        cache.set(`${localized}:${representation}`, buildAppPageTags(localized, [], ['workshop', '[locale]', '(site)', '(consumer)', ...path.split('/').slice(2)]));
+    for (const page of pages) {
+      for (const path of page.paths) {
+        const response = await localeProxy(new NextRequest(`https://workshop.example${path}`, {
+          headers: { 'Accept-Language': locale },
+        }));
+        const rewrite = getRewrittenUrl(response);
+        if (rewrite === null) throw new Error(`Expected localized rewrite for ${path}`);
+        const localized = new URL(rewrite).pathname;
+        const key = `page:${locale}:${path}`;
+        cache.set(key, buildAppPageTags(localized, [], page.routeSegments));
+        if (!page.affected) retainedPageKeys.push(key);
       }
     }
   }
@@ -90,10 +142,8 @@ it('invalidates only the selected localized page paths and API dependencies acro
     apiScopes: [{ kind: 'directory' }, { kind: 'targets' }, { kind: 'package-summary', packageId }, { kind: 'package-history', packageId }],
   }));
 
-  expect([...cache.keys()].filter(key => key.startsWith('/workshop/'))).toEqual(
-    ['en', 'zh'].flatMap(locale => ['/workshop/packages/mod%3Apub_two.other', '/workshop/publishers/pub_two', '/workshop/configurations'].flatMap(path => ['html', 'rsc', 'loading-shell'].map(representation => `/workshop/${locale}${path.slice('/workshop'.length)}:${representation}`))),
-  );
-  expect([...cache.keys()].filter(key => !key.startsWith('/workshop/'))).toEqual(['existing-exact-release', 'existing-readme', 'unrelated-package']);
+  expect([...cache.keys()].filter(key => key.startsWith('page:'))).toEqual(retainedPageKeys);
+  expect([...cache.keys()].filter(key => !key.startsWith('page:'))).toEqual(['existing-exact-release', 'existing-readme', 'unrelated-package']);
   expect(purgeCount).toBe(1);
 });
 
