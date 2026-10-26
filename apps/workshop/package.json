@@ -73,7 +73,6 @@
     "test": "pnpm test:unit && pnpm test:workflow:cloudflare",
     "test:unit": "vitest run --config vitest.config.ts",
     "test:workflow:cloudflare": "vitest run --config vitest.workers.config.ts",
-    "test:e2e:navigation": "playwright test --config tooling/browser-fixtures/navigation/playwright.config.ts",
     "test:e2e:cloudflare-preview": "playwright test --config tooling/browser-fixtures/cloudflare-preview/playwright.config.ts",
     "test:e2e:cloudflare-preview:default": "DAOYUAN_WORKSHOP_CLOUDFLARE_PREVIEW_FIXTURE_PATH= pnpm test:e2e:cloudflare-preview",
     "db:verify-rebaseline:pg17": "pnpm --filter @daoyuan/database db:verify-rebaseline && tsx tooling/database/verify-rebaseline-postgres17.ts",
@@ -98,7 +97,9 @@
     "sync:private-cors:production": "tsx tooling/storage/sync-private-bucket-cors.ts production",
     "sync:public-cors:preview": "tsx tooling/storage/sync-public-bucket-cors.ts preview",
     "sync:public-cors:production": "tsx tooling/storage/sync-public-bucket-cors.ts production",
-    "set:artifact:waf-emergency": "tsx tooling/firewall/set-artifact-emergency.ts"
+    "set:artifact:waf-emergency": "tsx tooling/firewall/set-artifact-emergency.ts",
+    "test:e2e:composition": "playwright test --config tooling/browser-tests/composition/playwright.config.ts",
+    "test:e2e:navigation": "playwright test --config tooling/browser-tests/composition/playwright.config.ts preview-panel.spec.ts"
   },
   "dependencies": {
     "@daoyuan/assets": "workspace:*",

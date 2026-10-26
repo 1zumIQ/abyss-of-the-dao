@@ -209,6 +209,16 @@ The smoke command uses Turbo to reuse a successful result while its lint rules,
 compiler configuration, application sources and pinned dependencies are unchanged.
 It remains the final serial stage; `TURBO_FORCE=true` reruns it too.
 
+Capability browser suites run through `pnpm test:e2e:capabilities`; their tests,
+fixtures and Playwright configurations live in the owning packages.
+`pnpm test:e2e:workshop-navigation` runs navigation, motion and preview coverage
+through their Editor, Previewer, Registry and Workshop owners, and
+`pnpm test:e2e:workshop-composition` runs Workshop component compositions.
+Root `pnpm test:e2e` runs those suites plus App acceptance and cross-zone flows;
+`pnpm test:e2e:apps` runs just the latter with normal Playwright filters.
+Passing file selectors or CLI options to `pnpm test:e2e` keeps that focused App run. Character Creator
+and Tavern Runtime artifact suites keep their explicit build/fixture setup.
+
 Vitest configurations choose isolated pools and Node/jsdom environments per
 workspace. See [Vitest performance](./docs/development/vitest-performance.md)
 for all 19 execution-entry comparisons, compatibility decisions and memory

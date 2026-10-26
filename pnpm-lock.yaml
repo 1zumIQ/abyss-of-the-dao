@@ -648,6 +648,9 @@ importers:
         specifier: 'catalog:'
         version: 4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)
     devDependencies:
+      '@daoyuan/auth':
+        specifier: workspace:*
+        version: link:../../packages/auth
       '@daoyuan/cli':
         specifier: workspace:*
         version: link:../../tooling/cli
@@ -1238,9 +1241,6 @@ importers:
       '@daoyuan/domain':
         specifier: workspace:*
         version: link:../packages/domain
-      '@daoyuan/editor':
-        specifier: workspace:*
-        version: link:../packages/editor
       '@daoyuan/i18n':
         specifier: workspace:*
         version: link:../packages/i18n
@@ -1262,9 +1262,6 @@ importers:
       '@daoyuan/verification':
         specifier: workspace:*
         version: link:../tooling/verification
-      '@daoyuan/workshop-client':
-        specifier: workspace:*
-        version: link:../packages/workshop-client
       '@playwright/test':
         specifier: 'catalog:'
         version: 1.61.1
@@ -1746,12 +1743,24 @@ importers:
 
   packages/config:
     dependencies:
+      '@tailwindcss/postcss':
+        specifier: 'catalog:'
+        version: 4.3.0
       '@testing-library/jest-dom':
         specifier: 'catalog:'
         version: 6.9.1
       '@testing-library/react':
         specifier: 'catalog:'
         version: 16.3.2(@testing-library/dom@10.4.1)(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      esbuild:
+        specifier: 'catalog:'
+        version: 0.28.2
+      oxc-transform-react:
+        specifier: 'catalog:'
+        version: 0.152.0
+      postcss:
+        specifier: 'catalog:'
+        version: 8.5.23
       undici:
         specifier: 'catalog:'
         version: 8.12.3
@@ -1759,6 +1768,9 @@ importers:
         specifier: 'catalog:'
         version: 5.0.5(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@22.19.20)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
     devDependencies:
+      '@playwright/test':
+        specifier: 'catalog:'
+        version: 1.61.1
       '@types/node':
         specifier: 'catalog:'
         version: 22.19.20
@@ -1768,6 +1780,9 @@ importers:
       '@types/react-dom':
         specifier: 'catalog:'
         version: 19.2.3(@types/react@19.2.17)
+      next:
+        specifier: 'catalog:'
+        version: 16.4.2(@opentelemetry/api@1.9.1)(@playwright/test@1.61.1)(@types/node@22.19.20)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       tsrs:
         specifier: 'catalog:'
         version: 0.18.0-ts7.1.0-dev.20260929
@@ -2199,6 +2214,9 @@ importers:
       '@electric-sql/pglite':
         specifier: 'catalog:'
         version: 0.5.4
+      '@playwright/test':
+        specifier: 'catalog:'
+        version: 1.61.1
       '@testing-library/jest-dom':
         specifier: 'catalog:'
         version: 6.9.1
@@ -2235,9 +2253,15 @@ importers:
       pg:
         specifier: 'catalog:'
         version: 8.22.0
+      tailwindcss:
+        specifier: 'catalog:'
+        version: 4.3.0
       tsrs:
         specifier: 'catalog:'
         version: 0.18.0-ts7.1.0-dev.20260929
+      tw-animate-css:
+        specifier: 'catalog:'
+        version: 1.4.0
       typescript:
         specifier: 'catalog:'
         version: 5.9.3
@@ -2516,6 +2540,9 @@ importers:
       '@daoyuan/config':
         specifier: workspace:*
         version: link:../config
+      '@playwright/test':
+        specifier: 'catalog:'
+        version: 1.61.1
       '@testing-library/jest-dom':
         specifier: 'catalog:'
         version: 6.9.1
@@ -2543,6 +2570,9 @@ importers:
       react-dom:
         specifier: 'catalog:'
         version: 19.3.1(react@19.3.1)
+      tailwindcss:
+        specifier: 'catalog:'
+        version: 4.3.0
       tsrs:
         specifier: 'catalog:'
         version: 0.18.0-ts7.1.0-dev.20260929
@@ -2625,6 +2655,9 @@ importers:
       '@daoyuan/config':
         specifier: workspace:*
         version: link:../config
+      '@playwright/test':
+        specifier: 'catalog:'
+        version: 1.61.1
       '@testing-library/jest-dom':
         specifier: 'catalog:'
         version: 6.9.1
@@ -2655,9 +2688,18 @@ importers:
       jsdom:
         specifier: 'catalog:'
         version: 29.1.1(@noble/hashes@2.4.0)
+      swr:
+        specifier: 'catalog:'
+        version: 2.4.2(react@19.3.1)
+      tailwindcss:
+        specifier: 'catalog:'
+        version: 4.3.0
       tsrs:
         specifier: 'catalog:'
         version: 0.18.0-ts7.1.0-dev.20260929
+      tw-animate-css:
+        specifier: 'catalog:'
+        version: 1.4.0
       typescript:
         specifier: 'catalog:'
         version: 5.9.3
@@ -2989,6 +3031,9 @@ importers:
       '@electric-sql/pglite':
         specifier: 'catalog:'
         version: 0.5.4
+      '@playwright/test':
+        specifier: 'catalog:'
+        version: 1.61.1
       '@testing-library/jest-dom':
         specifier: 'catalog:'
         version: 6.9.1
@@ -3028,9 +3073,15 @@ importers:
       pg:
         specifier: 'catalog:'
         version: 8.22.0
+      tailwindcss:
+        specifier: 'catalog:'
+        version: 4.3.0
       tsrs:
         specifier: 'catalog:'
         version: 0.18.0-ts7.1.0-dev.20260929
+      tw-animate-css:
+        specifier: 'catalog:'
+        version: 1.4.0
       typescript:
         specifier: 'catalog:'
         version: 5.9.3
@@ -3583,6 +3634,9 @@ importers:
       '@daoyuan/config':
         specifier: workspace:*
         version: link:../config
+      '@playwright/test':
+        specifier: 'catalog:'
+        version: 1.61.1
       '@testing-library/jest-dom':
         specifier: 'catalog:'
         version: 6.9.1
@@ -3604,9 +3658,15 @@ importers:
       jsdom:
         specifier: 'catalog:'
         version: 29.1.1(@noble/hashes@2.4.0)
+      tailwindcss:
+        specifier: 'catalog:'
+        version: 4.3.0
       tsrs:
         specifier: 'catalog:'
         version: 0.18.0-ts7.1.0-dev.20260929
+      tw-animate-css:
+        specifier: 'catalog:'
+        version: 1.4.0
       typescript:
         specifier: 'catalog:'
         version: 5.9.3
@@ -3837,6 +3897,9 @@ importers:
       '@daoyuan/config':
         specifier: workspace:*
         version: link:../config
+      '@playwright/test':
+        specifier: 'catalog:'
+        version: 1.61.1
       '@testing-library/jest-dom':
         specifier: 'catalog:'
         version: 6.9.1
@@ -3861,9 +3924,15 @@ importers:
       jsdom:
         specifier: 'catalog:'
         version: 29.1.1(@noble/hashes@2.4.0)
+      tailwindcss:
+        specifier: 'catalog:'
+        version: 4.3.0
       tsrs:
         specifier: 'catalog:'
         version: 0.18.0-ts7.1.0-dev.20260929
+      tw-animate-css:
+        specifier: 'catalog:'
+        version: 1.4.0
       typescript:
         specifier: 'catalog:'
         version: 5.9.3
@@ -4056,6 +4125,9 @@ importers:
       '@types/node':
         specifier: 'catalog:'
         version: 22.19.20
+      esbuild:
+        specifier: 'catalog:'
+        version: 0.28.2
       eslint:
         specifier: 'catalog:'
         version: 9.39.5(jiti@2.7.0)
@@ -4065,6 +4137,9 @@ importers:
       typescript:
         specifier: 'catalog:'
         version: 5.9.3
+      vitest:
+        specifier: 'catalog:'
+        version: 5.0.5(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@22.19.20)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
 
   tooling/dev:
     devDependencies:
@@ -9670,10 +9745,6 @@ packages:
 
   end-of-stream@1.4.5:
     resolution: {integrity: sha512-ooEGc6HP26xXq/N+GCGOT0JKCLDGrq2bQUZrQ7gyrJiZANJ/8YDTxTpQBXGMn+WbIQXNVpyWymm7KYVICQnyOg==}
-
-  enhanced-resolve@5.24.0:
-    resolution: {integrity: sha512-SkE2t82KlkkxQRVMVLAGKxLfORGQfrkx5dkj+vlgXRVNEdPc4eZcR+J/Fvj8C+yKSFH5L0q3NFlyufOVQnCcYQ==}
-    engines: {node: '>=10.13.0'}
 
   enhanced-resolve@5.24.3:
     resolution: {integrity: sha512-PwKooW9JUzh5chmYfHM3IQl5OkK2u2Nm011MgeZrss3JmFraUx/fqrf78kk8GUMYoibx/14MdwTl/1WKkG7TpQ==}
@@ -15967,7 +16038,7 @@ snapshots:
   '@tailwindcss/node@4.3.0':
     dependencies:
       '@jridgewell/remapping': 2.3.5
-      enhanced-resolve: 5.24.0
+      enhanced-resolve: 5.24.3
       jiti: 2.7.0
       lightningcss: 1.32.0
       magic-string: 0.30.21
@@ -17653,11 +17724,6 @@ snapshots:
   end-of-stream@1.4.5:
     dependencies:
       once: 1.4.0
-
-  enhanced-resolve@5.24.0:
-    dependencies:
-      graceful-fs: 4.2.11
-      tapable: 2.3.3
 
   enhanced-resolve@5.24.3:
     dependencies:

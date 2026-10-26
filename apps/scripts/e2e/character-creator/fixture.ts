@@ -32,7 +32,7 @@ const fixtureManifestSchema = z.object({
     name: z.string().min(1), primaryWorldbook: z.string().min(1) })).length(cards.length),
   sharedWorldbook: z.literal('开局 E2E 共享原书'), scenario: openingScenarioSchema,
 });
-type FixtureManifest = z.infer<typeof fixtureManifestSchema>;
+export type FixtureManifest = z.infer<typeof fixtureManifestSchema>;
 
 export async function loadFixtureManifest(manifestPath: string): Promise<FixtureManifest> {
   const fixture = fixtureManifestSchema.parse(JSON.parse(await readFile(manifestPath, 'utf8')));
