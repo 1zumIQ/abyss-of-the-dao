@@ -5,8 +5,8 @@ import { ChangelogTimeline, type ChangelogItem } from './ChangelogTimeline';
 import {
   ModalInteractionProvider,
   useModalInteraction,
-} from '@/modules/catalog/modal/client';
-import { RouteModalCoordinatorProvider } from '@/modules/catalog/modal/ui/RouteModalCoordinatorProvider';
+} from '@daoyuan/catalog-modal/client';
+import { RouteModalCoordinatorProvider } from '@daoyuan/catalog-modal/views/ui/RouteModalCoordinatorProvider';
 import { flushPendingUpdates } from '@daoyuan/config/testing/flush-pending-updates';
 
 const mockPush = vi.hoisted(() => vi.fn());

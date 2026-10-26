@@ -8,7 +8,7 @@ import {
 } from '@/modules/catalog/gallery/client/gallery-client-context';
 import { fortuneIndexPath } from '@daoyuan/catalog-data/domain/fortune-routes';
 import { loreIndexPath } from '@daoyuan/content/lore/routes';
-import { consumeShareModalPendingTarget } from '@/modules/catalog/sharing/modal-opening';
+import { consumeShareModalPendingTarget } from '@daoyuan/catalog-modal/share-landing';
 
 export function GalleryClientComposition({ children }: { children: ReactNode }) {
   const { openSettings } = useAuth();

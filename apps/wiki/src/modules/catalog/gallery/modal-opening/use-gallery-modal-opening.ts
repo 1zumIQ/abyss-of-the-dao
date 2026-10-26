@@ -8,8 +8,9 @@ import {
 } from '@daoyuan/content/character/domain';
 import { characterPath } from '@daoyuan/content/character/routes';
 import { versionPath } from '@daoyuan/content/versioning';
-import { useModalInteraction } from '@/modules/catalog/modal/client';
-import { useRouteModalCoordinator } from '@/modules/catalog/modal/client';
+import { useModalInteraction } from '@daoyuan/catalog-modal/client';
+import { useRouteModalCoordinator } from '@daoyuan/catalog-modal/client';
+import { resolveInterceptedModalRoute } from '@daoyuan/catalog-modal/routes';
 import {
   galleryPreferredPortraitVariant,
   galleryPortraitFor,
@@ -17,10 +18,7 @@ import {
 } from '@/modules/catalog/gallery/contracts';
 import type { PortraitPreferences } from '@daoyuan/catalog-preferences/domain';
 import type { DecodedImageHandoff } from '@daoyuan/catalog-data/domain/character';
-import {
-  resolveGalleryModalRoute,
-  type GalleryModalRouteScope,
-} from './gallery-modal-routes';
+import type { GalleryModalRouteScope } from './gallery-modal-routes';
 
 const useBrowserLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
 
@@ -86,7 +84,7 @@ export function useGalleryModalOpening({
     [galleryModalRouteScope],
   );
   const resolveGalleryRoute = useCallback(
-    (path: string) => resolveGalleryModalRoute(path),
+    (path: string) => resolveInterceptedModalRoute(path),
     [],
   );
 

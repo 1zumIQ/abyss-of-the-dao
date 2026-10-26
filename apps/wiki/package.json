@@ -100,6 +100,7 @@
     "@daoyuan/applause": "workspace:*",
     "@daoyuan/auth": "workspace:*",
     "@daoyuan/catalog-data": "workspace:*",
+    "@daoyuan/catalog-modal": "workspace:*",
     "@daoyuan/catalog-preferences": "workspace:*",
     "@daoyuan/cloudflare-waf": "workspace:*",
     "@daoyuan/content": "workspace:*",

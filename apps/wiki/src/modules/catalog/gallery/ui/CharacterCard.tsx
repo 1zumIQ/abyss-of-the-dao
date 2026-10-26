@@ -15,7 +15,7 @@ import {
   TextAvatar,
 } from '@daoyuan/wiki-ui/character';
 import { CharacterCardApplausePill } from '@daoyuan/applause/ui';
-import { ThumbnailImage } from '@/platform/image/client';
+import { useImageComponents } from '@daoyuan/ui/image/components';
 import {
   decodedImageHandoffFrom,
   type DecodedImageHandoff,
@@ -93,6 +93,7 @@ function CharacterCardComponent({
   deferImage = false,
   imageLoading = 'lazy',
 }: CharacterCardProps) {
+  const { ThumbnailImage } = useImageComponents();
   const t = useTranslations(messages);
   const routeTarget = providedRouteTarget ?? getRouteTarget?.(character);
   const portraitVariant = galleryPreferredPortraitVariant(character, portraitPreferences);

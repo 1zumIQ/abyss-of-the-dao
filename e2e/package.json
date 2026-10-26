@@ -14,6 +14,7 @@
   "devDependencies": {
     "@daoyuan/applause": "workspace:*",
     "@daoyuan/auth": "workspace:*",
+    "@daoyuan/catalog-modal": "workspace:*",
     "@daoyuan/config": "workspace:*",
     "@daoyuan/content": "workspace:*",
     "@daoyuan/domain": "workspace:*",

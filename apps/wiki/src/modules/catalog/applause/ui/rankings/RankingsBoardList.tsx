@@ -12,7 +12,7 @@ import { getApplauseBadgeTier } from '@daoyuan/applause/domain/ranking';
 import type { RankingsBoardPresentationEntry } from '@/modules/catalog/applause/rankings-presentation';
 import { ApplauseRankBadge } from '@daoyuan/applause/rank-badge';
 import { TextAvatar } from '@daoyuan/wiki-ui/character';
-import { ThumbnailImage } from '@/platform/image/client';
+import { useImageComponents } from '@daoyuan/ui/image/components';
 
 const ROW_PORTRAIT_ASPECT_RATIO = 2 / 3;
 const ROW_PORTRAIT_SIZES = '2.5rem';
@@ -31,6 +31,7 @@ export function RankingsBoardList({
   /** Applause count of first place; row bars are drawn relative to it. */
   leaderCount?: number;
 }) {
+  const { ThumbnailImage } = useImageComponents();
   const t = useTranslations(messages);
   if (entries.length === 0) return null;
   return (

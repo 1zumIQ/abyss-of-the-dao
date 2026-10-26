@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { provider } from '@/tooling/testing/render-with-providers';
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { ModalInteractionProvider } from '@/modules/catalog/modal/client';
+import { ModalInteractionProvider } from '@daoyuan/catalog-modal/client';
 import { UserPreferencesProvider } from '@daoyuan/catalog-preferences/client';
 import { ToastProvider } from '@daoyuan/ui/toast';
 import { renderWithProviders } from '@/tooling/testing/render-with-providers';

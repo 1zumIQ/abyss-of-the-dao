@@ -90,9 +90,9 @@ const FIXTURE_FILES: Record<string, string> = {
     'external embed attempt state v2 (created/completed variants)',
   'packages/catalog-data/src/domain/contracts.ts':
     'fortune v1 + modal links v2',
-  'apps/wiki/src/modules/catalog/modal/client/modal-history.ts':
+  'packages/catalog-modal/src/client/modal-history.ts':
     'legacy scalar, session v1/v2 and scalar storage legacy/v1',
-  'apps/wiki/src/modules/catalog/modal/contracts/route-path.ts':
+  'packages/catalog-modal/src/contracts/route-path.ts':
     'route path legacy + v1',
   'packages/catalog-preferences/src/domain/preference-storage-codecs.ts':
     'favorites/version/portrait (legacy v1-v3)/image',

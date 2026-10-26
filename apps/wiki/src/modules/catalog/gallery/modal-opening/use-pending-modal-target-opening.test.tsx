@@ -5,7 +5,7 @@ import {
   ModalInteractionProvider,
   RouteModalCoordinatorStateProvider,
   useRouteModalOpeningState,
-} from '@/modules/catalog/modal/client';
+} from '@daoyuan/catalog-modal/client';
 import type { GalleryCharacter } from '@/modules/catalog/gallery/contracts';
 import { useGalleryPendingModalTargetOpening } from './use-pending-modal-target-opening';
 

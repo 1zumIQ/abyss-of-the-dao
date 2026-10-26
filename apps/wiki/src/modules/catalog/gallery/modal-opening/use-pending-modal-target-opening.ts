@@ -3,18 +3,15 @@
 import { useCallback, useEffect } from 'react';
 import { type VersionKey } from '@daoyuan/content/versioning';
 import { versionPath } from '@daoyuan/content/versioning';
-import type { ModalCharacterSequenceEntry } from '@/modules/catalog/modal/contracts';
+import type { ModalCharacterSequenceEntry } from '@daoyuan/catalog-modal/contracts';
 import type { GalleryCharacter } from '@/modules/catalog/gallery/contracts';
-import { useRouteModalCoordinator } from '@/modules/catalog/modal/client';
-import { parseCanonicalModalRoute } from '@/modules/catalog/modal/routes';
+import { useRouteModalCoordinator } from '@daoyuan/catalog-modal/client';
+import { parseCanonicalModalRoute, resolveInterceptedModalRoute } from '@daoyuan/catalog-modal/routes';
 import {
   modalOpeningPortraitAsset,
   portraitVariantFromPath,
 } from './use-gallery-modal-opening';
-import {
-  resolveGalleryModalRoute,
-  type GalleryModalRouteScope,
-} from './gallery-modal-routes';
+import type { GalleryModalRouteScope } from './gallery-modal-routes';
 
 type UseSharePendingModalTargetInput = {
   version: VersionKey;
@@ -61,7 +58,7 @@ export function useGalleryPendingModalTargetOpening({
 }: UseSharePendingModalTargetInput) {
   const { openRouteModal } = useRouteModalCoordinator();
   const resolveGalleryRoute = useCallback(
-    (path: string) => resolveGalleryModalRoute(path),
+    (path: string) => resolveInterceptedModalRoute(path),
     [],
   );
 

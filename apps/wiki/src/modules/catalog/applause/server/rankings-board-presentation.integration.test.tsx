@@ -4,6 +4,7 @@ import { characterPrimaryPortraitFor } from '@daoyuan/content/character/domain';
 
 import { RankingsPodium } from '@/modules/catalog/applause/ui/rankings/RankingsPodium';
 import { catalogImagePathFromCloudflareSource } from '@/platform/image';
+import { WikiImageAdapterProvider } from '@/platform/image/client';
 import { resolveWeeklyRankingsBoard } from './rankings-board';
 import { tryResolveBoardPresentation } from './rankings-board-presentation';
 import { wikiCatalog } from '@/platform/catalog';
@@ -25,7 +26,11 @@ describe('weekly ranking portrait presentation', () => {
       readWeeklyRankings: async () => new Map([[character.id, 42]]),
     });
     const presentation = await tryResolveBoardPresentation(board);
-    render(<RankingsPodium entries={presentation.entries} />);
+    render(
+      <WikiImageAdapterProvider>
+        <RankingsPodium entries={presentation.entries} />
+      </WikiImageAdapterProvider>,
+    );
 
     const portrait = screen.getByRole('img', { name: character.name });
     const imageRequest = new URL(portrait.getAttribute('src')!, 'https://wiki.example');
