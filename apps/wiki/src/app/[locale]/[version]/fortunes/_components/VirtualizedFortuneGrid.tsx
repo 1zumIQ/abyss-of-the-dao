@@ -6,7 +6,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperti
 
 import { displayFortuneName } from '@daoyuan/content/fortune/domain';
 import { useAppRouterWindowVirtualizer } from '@daoyuan/ui/window-virtualizer';
-import type { FortuneSummaryRecord } from '@/shared/catalog/fortune';
+import type { FortuneSummaryRecord } from '@/features/fortune/contracts';
 import { SearchHighlightedText } from '@/shared/search/SearchHighlight';
 import { chunkRows, readCssLength } from '@/shared/shell/grid-metrics';
 import { useFortunePage } from "./FortunePageProvider";

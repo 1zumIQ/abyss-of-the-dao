@@ -17,7 +17,7 @@ import { useImageComponents } from '@daoyuan/ui/image/components';
 import {
   decodedImageHandoffFrom,
   type DecodedImageHandoff,
-} from '@/shared/catalog/portrait';
+} from '@/shared/character/portrait';
 import { galleryHasFemalePortrait, galleryPreferredPortraitVariant, galleryPortraitFor, type GalleryCharacter } from '@/features/gallery/gallery';
 import { DEFAULT_PORTRAIT_PREFERENCES, type PortraitPreferences } from '@/features/preferences/preferences';
 import { IntentLink } from '@daoyuan/ui/intent-prefetch-link';

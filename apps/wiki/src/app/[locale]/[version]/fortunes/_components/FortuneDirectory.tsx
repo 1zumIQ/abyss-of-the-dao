@@ -4,9 +4,9 @@ import { useTranslations } from '@daoyuan/i18n/react';
 
 import { useFortunePage } from "./FortunePageProvider";
 import type { FortuneCategorySummary } from '@daoyuan/content/fortune/domain';
-import type { FortuneSummaryData } from '@/shared/catalog/fortune';
+import type { FortuneSummaryData } from '@/features/fortune/contracts';
 import { CatalogSearchField } from '@/shared/search/CatalogSearchControls';
-import { getCatalogSearchProgress } from '@/shared/catalog/use-catalog-search';
+import { getCatalogSearchProgress } from '@/shared/search/use-catalog-search';
 
 export function FortuneDirectory() {
   const t = useTranslations(messages);

@@ -32,7 +32,7 @@ import { useHydrated } from '@/shared/shell/useHydrated';
 import { chunkRows, readCssLength } from '@/shared/shell/grid-metrics';
 import { DEFAULT_PORTRAIT_PREFERENCES, type PortraitPreferences } from '@/features/preferences/preferences';
 import type { GalleryCharacter, GalleryFeaturedRow } from '@/features/gallery/gallery';
-import type { DecodedImageHandoff } from '@/shared/catalog/portrait';
+import type { DecodedImageHandoff } from '@/shared/character/portrait';
 
 interface VirtualizedCharacterGridProps {
   characters: GalleryCharacter[];

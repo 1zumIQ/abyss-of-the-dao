@@ -10,7 +10,7 @@ import { getModalMediaStyle, syncModalSummaryHeight } from '@daoyuan/modal/layou
 import { deferModalCleanup, lockModalPageScrollWithReplayGuard, type DeferredModalCleanup } from '@daoyuan/modal/frame';
 import {
   hasWikiPortraitDimensions,
-} from '@/shared/catalog/portrait';
+} from '@/shared/character/portrait';
 import { useImageComponents } from '@daoyuan/ui/image/components';
 import { LoadingSkeleton } from '@/shared/shell/LoadingSkeleton';
 

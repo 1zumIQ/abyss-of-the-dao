@@ -10,12 +10,12 @@ import {
 } from 'react';
 import type { FortuneCategoryId } from '@daoyuan/content/fortune/domain';
 import type { VersionKey } from '@daoyuan/content/versioning';
-import type { FortuneSummaryData } from '@/shared/catalog/fortune';
+import type { FortuneSummaryData } from '@/features/fortune/contracts';
 import { useFortuneDescriptions, type FortuneDescriptionsState } from '@/app/[locale]/[version]/fortunes/_components/use-fortune-descriptions';
 import {
   useCatalogSearch,
   type CatalogSearchState,
-} from '@/shared/catalog/use-catalog-search';
+} from '@/shared/search/use-catalog-search';
 import { normalizeSearchQuery } from '@daoyuan/search/query';
 import { replaceCatalogSearchQuery, SearchHighlightProvider, useCatalogLocationSearch } from '@/shared/search/SearchHighlight';
 

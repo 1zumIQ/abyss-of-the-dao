@@ -22,7 +22,7 @@ import { LoreDirectory, LoreMobileControls } from "./LoreDirectory";
 import { LoreSearchResultsPage } from "./LoreDirectoryPages";
 import { useLoreSearchIndex } from '@/features/lore/useLoreSearchIndex';
 import { LoreSearchNavigationProvider } from '@/features/lore/LoreSearchNavigation';
-import { getCatalogSearchProgress } from '@/shared/catalog/use-catalog-search';
+import { getCatalogSearchProgress } from '@/shared/search/use-catalog-search';
 import { rankCatalogSearchItems } from '@daoyuan/search/ranking';
 import { CatalogSearchProgressStatus } from '@/shared/search/CatalogSearchControls';
 import { replaceCatalogSearchQuery, SearchHighlightProvider, useCatalogLocationSearch } from '@/shared/search/SearchHighlight';

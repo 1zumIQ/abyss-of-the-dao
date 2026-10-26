@@ -51,13 +51,32 @@ and Catalog/embed/share/Markdown/sitemap/robots/llms pages and routes. Wiki reta
 exclusive configured Auth issuer/Cookie endpoints; Auth owns their complete
 implementation. Wiki owns its dedicated browsing and preference features.
 Gallery, Lore, Rankings, Preferences and Modal navigation/views live in
-`src/features/{gallery,lore,rankings,preferences,modal}`. Changelog and Fortune
-implementation colocates in their routes' `_components` and `_lib` directories;
-standalone character-page views and queries likewise stay near their route.
-Cross-feature character, search, shell, term and routing presentation lives under
-`src/shared` by responsibility. Components, state, queries, styles and tests remain
-cohesive without a uniform client/server/domain hierarchy or forwarding layer.
-The former `catalog-*` and `wiki-ui` packages are removed.
+`src/features/{gallery,lore,rankings,preferences,modal}`. Fortune data, contracts
+and route helpers used by its page and API belong to `src/features/fortune`;
+Fortune page UI and Changelog implementation stay near their routes. Standalone
+character-page views, portrait controls and queries likewise stay near their route.
+Components, state, queries, styles and tests remain cohesive without a uniform
+client/server/domain hierarchy or forwarding layer. The former `catalog-*` and
+`wiki-ui` packages are removed.
+
+`src/shared` remains the home for actual cross-feature responsibilities. Its
+subdirectories have specific duties; feature-exclusive code belongs with that
+feature even when a shared component calls it or an App layout mounts it.
+
+| Wiki shared directory | Common responsibility |
+| --- | --- |
+| `catalog` | Content reads and deployment asset-origin projection; immutable resource HTTP/SWR acquisition; canonical byte/revision responses and common budget/identity validation. Fortune and Modal codecs, data projections and feature diagnostics remain with their features. |
+| `search` | Wiki search HTTP delivery, provider integration and hooks, controls, query/location state and highlighting across browsing features. Search algorithms, formats, integrity, cache and fallback remain in `@daoyuan/search`. |
+| `character` | Character presentation used across Gallery, details, Modal, Rankings and Changelog, including portrait source/image handoff helpers. Page-exclusive portrait controls stay with the standalone character page. |
+| `shell` | Cross-feature loading/result states, main-navigation links, grid measurements, hydration and common control styles. Modal-only actions remain in `features/modal`. |
+| `terms` | Wiki term-aware Markdown with search highlighting and intent-prefetched links across detail, Lore and Modal views. |
+| `routing` | Public Wiki route typing over the framework's internal localized routes. |
+| `assets` | Shared TypeScript declarations for image and font imports used by Wiki features. |
+| `styles` | Wiki document frame, layout, topbar and Tailwind/style assembly. |
+| `testing` | Image and inline-asset fixtures used across Wiki tests. |
+
+These directories expose concrete leaves without a shared root barrel or an
+additional application-wide service layer.
 
 Applause's HTTP handlers and the Wiki embed client are in `@daoyuan/applause`
 (`/server/http`, `/embed`); the rankings boards, their presentation and views are in

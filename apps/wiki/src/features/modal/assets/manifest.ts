@@ -6,7 +6,7 @@ import type { VersionKey } from '@daoyuan/content/versioning';
 import type {
   ModalAssetsManifest,
   ModalCharacterAssetRouteResolution,
-} from '@/shared/catalog/projection-contracts';
+} from '@/features/modal/assets/contracts';
 import { modalAssetsManifest } from './generated/manifest';
 
 export type ResolvedModalCharacterAssetData = ModalCharacterAssetRouteResolution;

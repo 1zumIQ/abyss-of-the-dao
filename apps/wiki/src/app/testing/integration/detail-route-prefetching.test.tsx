@@ -51,10 +51,10 @@ const loreSearchFixtures = vi.hoisted(() => {
   };
 });
 
-vi.mock('@/shared/catalog/search-provider', async () => {
+vi.mock('@/shared/search/search-provider', async () => {
   const actual = await vi.importActual<
-    typeof import('@/shared/catalog/search-provider')
-  >('@/shared/catalog/search-provider');
+    typeof import('@/shared/search/search-provider')
+  >('@/shared/search/search-provider');
   const { matchCatalogSearchDocumentsSubstring } =
     await import('@daoyuan/search/substring');
   const { createSubstringSearchProvider } = await import('@daoyuan/search/substring');

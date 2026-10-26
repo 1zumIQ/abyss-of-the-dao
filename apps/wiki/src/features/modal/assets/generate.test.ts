@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import {
   modalCharacterAssetCodec,
   modalLinksAssetCodec,
-} from '@/shared/catalog/projection-contracts';
+} from '@/features/modal/assets/contracts';
 import {
   createVersionAliases,
   generateModalCatalogAssets,

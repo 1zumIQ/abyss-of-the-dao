@@ -15,8 +15,8 @@ import {
   modalCharacterAssetCodec,
   modalLinksAssetCodec,
   type WikiCatalogAssetReference,
-} from '@/shared/catalog/projection-contracts';
-import { formatWikiCatalogAssetFailure, useWikiCatalogAssetFailureDiagnostic } from '@/shared/catalog/use-wiki-catalog-asset-diagnostic';
+} from '@/features/modal/assets/contracts';
+import { formatWikiCatalogAssetFailure, useWikiCatalogAssetFailureDiagnostic } from './asset-failure-diagnostic';
 import { useWikiCatalogAssetData } from '@/shared/catalog/use-wiki-catalog-data';
 import { type WikiCatalogDataError } from '@/shared/catalog/http';
 import { CharacterModalLoadingState } from '@/features/modal/loading/ModalLoadingStates';

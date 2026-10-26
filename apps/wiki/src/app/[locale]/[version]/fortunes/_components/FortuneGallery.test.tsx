@@ -2,15 +2,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MobileShell, type MobileShellLinkComponentProps } from '@daoyuan/ui/mobile-shell';
-import {
-  fortuneDescriptionsCodec,
-  WIKI_CATALOG_PROJECTION_REVISION_HEADER,
-  type FortuneDescriptionsData,
-} from '@/shared/catalog/projection-contracts';
+import { fortuneDescriptionsCodec, type FortuneDescriptionsData } from '@/features/fortune/contracts';
+import { WIKI_CATALOG_PROJECTION_REVISION_HEADER } from '@/shared/catalog/projection-contracts';
 import { WikiCatalogDataProvider } from '@/shared/catalog/provider';
 import { flushPendingUpdates } from '@daoyuan/config/testing/flush-pending-updates';
 import { installSynchronousAnimationFrame } from '@daoyuan/config/testing/install-synchronous-animation-frame';
-import type { FortuneSummaryData } from '@/shared/catalog/fortune';
+import type { FortuneSummaryData } from '@/features/fortune/contracts';
 import { FortuneDirectory } from "./FortuneDirectory";
 import { FortuneGallery } from "./FortuneGallery";
 import { FortunePageProvider } from "./FortunePageProvider";
@@ -31,9 +28,9 @@ const catalogSearchStateOverride = vi.hoisted(() => ({
       },
 }));
 
-vi.mock('@/shared/catalog/use-catalog-search', async (importOriginal) => {
+vi.mock('@/shared/search/use-catalog-search', async (importOriginal) => {
   const actual = await importOriginal<
-    typeof import('@/shared/catalog/use-catalog-search')
+    typeof import('@/shared/search/use-catalog-search')
   >();
   return {
     ...actual,

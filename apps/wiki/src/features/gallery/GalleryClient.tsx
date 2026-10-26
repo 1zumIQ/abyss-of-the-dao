@@ -75,9 +75,9 @@ import {
 import { ApplauseCoreBoundary } from '@daoyuan/applause/client/core-boundary';
 import { useAuth } from '@daoyuan/auth/wiki/client';
 import { loreIndexPath } from '@daoyuan/content/lore/routes';
-import { fortuneIndexPath } from '@/shared/catalog/fortune-routes';
+import { fortuneIndexPath } from '@/features/fortune/routes';
 import { consumeShareModalPendingTarget } from '@/features/modal/share-landing/share-modal-handoff';
-import { getCatalogSearchProgress } from '@/shared/catalog/use-catalog-search';
+import { getCatalogSearchProgress } from '@/shared/search/use-catalog-search';
 
 export interface GalleryClientProps {
   initialData: GalleryData;

@@ -1,10 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { createHash } from 'node:crypto';
 
-import {
-  fortuneDescriptionsCodec,
-  WIKI_CATALOG_PROJECTION_REVISION_HEADER,
-} from '@/shared/catalog/projection-contracts';
+import { fortuneDescriptionsCodec } from '@/features/fortune/contracts';
+import { WIKI_CATALOG_PROJECTION_REVISION_HEADER } from '@/shared/catalog/projection-contracts';
 import {
   createWikiCatalogProjectionResource,
   createWikiCatalogProjectionResponse,
