@@ -7,6 +7,24 @@
 @source "../../../../../packages/sharing/src";
 @source "../../../../../packages/ui/src";
 
+/* Test-only markup does not contribute production CSS. */
+@source not "../../**/*.{test,spec}.*";
+@source not "../../**/{__tests__,__fixtures__}/**";
+@source not "../../../../../packages/applause/src/**/*.{test,spec}.*";
+@source not "../../../../../packages/applause/src/**/{__tests__,__fixtures__}/**";
+@source not "../../../../../packages/auth/src/**/*.{test,spec}.*";
+@source not "../../../../../packages/auth/src/**/{__tests__,__fixtures__}/**";
+@source not "../../../../../packages/content/src/**/*.{test,spec}.*";
+@source not "../../../../../packages/content/src/**/{__tests__,__fixtures__}/**";
+@source not "../../../../../packages/modal/src/**/*.{test,spec}.*";
+@source not "../../../../../packages/modal/src/**/{__tests__,__fixtures__}/**";
+@source not "../../../../../packages/notifications/src/**/*.{test,spec}.*";
+@source not "../../../../../packages/notifications/src/**/{__tests__,__fixtures__}/**";
+@source not "../../../../../packages/sharing/src/**/*.{test,spec}.*";
+@source not "../../../../../packages/sharing/src/**/{__tests__,__fixtures__}/**";
+@source not "../../../../../packages/ui/src/**/*.{test,spec}.*";
+@source not "../../../../../packages/ui/src/**/{__tests__,__fixtures__}/**";
+
 /* @daoyuan/ui/tailwind-theme.css supplies the shared color, font and dark-variant bridge; this file adds Wiki-only variants and stacking layers. */
 
 @custom-variant data-open {

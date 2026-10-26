@@ -6,8 +6,16 @@ export default {
     runtimeKind: 'server',
     toId: 'capability-directory',
     grouping: 'directory',
+    skip: (key) => key.startsWith('./testing/'),
     areaRoots: ['packages/assets/src/server'],
   },
+  testSupportEntries: [
+    {
+      id: 'assets.test.memory-blob-platform',
+      entryFile: 'packages/assets/testing/memory-blob-platform.ts',
+      importPath: '@daoyuan/assets/testing/memory-blob-platform',
+    },
+  ],
   allowedEdges: {
     'assets.server': [
       'blob.workshop',

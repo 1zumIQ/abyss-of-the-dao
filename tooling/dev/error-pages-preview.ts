@@ -6,7 +6,7 @@ import { build } from 'esbuild';
 
 import { cases as wikiCases } from '../../apps/wiki/tooling/browser-fixtures/error-pages/cases';
 import { cases as workshopCases } from '../../apps/workshop/tooling/browser-fixtures/error-pages/cases';
-import { compileWorkshopStyles } from '../../apps/workshop/tooling/browser-fixtures/navigation/static-react-spa';
+import { compileFixtureStyles } from '@daoyuan/config/testing/browser-fixture';
 
 const root = new URL('../../', import.meta.url);
 const fixtureDirectory = new URL('./error-pages/', import.meta.url);
@@ -62,7 +62,7 @@ async function compileApp(app: 'wiki' | 'workshop') {
         new URL('../../packages/review/src/ui/review.css', directory),
         new URL('fixture.css', fixture),
       ] : []),
-    ].map(compileWorkshopStyles)).then((styles) => styles.join('\n')),
+    ].map(compileFixtureStyles)).then((styles) => styles.join('\n')),
     readFile(new URL('index.html', fixture), 'utf8'),
   ]);
   for (const output of result.outputFiles) {

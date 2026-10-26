@@ -200,8 +200,6 @@ const FIXTURE_FILES: Record<string, string> = {
 const GRANDFATHERED_FILES: Record<string, string> = {
   'packages/assets/src/server/image-normalizer-resource-harness.ts':
     'Local resource measurement harness: executes on import, same-process tree, no shipped bytes',
-  'apps/workshop/tooling/browser-fixtures/navigation/app.tsx':
-    'Browser e2e harness: same-build sessionStorage, no cross-version bytes',
 };
 
 describe('versioned codec ownership inventory', () => {

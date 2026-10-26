@@ -19,16 +19,10 @@ import { WorkshopConsumerRegistryContext } from '@daoyuan/registry/ui/client/ses
 import { presentWorkshopRegistryFailure } from '@daoyuan/registry/ui/client/registry-failure-presentation';
 import { presentWorkshopPreviewUiMessage } from '@daoyuan/previewer/workshop/session/failure-messages';
 
-import { createFixtureAppRouter } from '../fixture-app-router';
+import { createFixtureAppRouter } from '@daoyuan/config/testing/fixture-app-router';
 
-import {
-  previewDetails,
-  previewProjection,
-  registry,
-  release,
-  releasePage,
-  unavailable,
-} from './read-models';
+import { previewDetails, previewProjection, unavailable } from '@daoyuan/previewer/testing/preview-panel-fixture';
+import { registry, release, releasePage } from './read-models';
 
 import '@daoyuan/registry/ui/registry.css';
 import '@daoyuan/registry/ui/workshop-modal.css';

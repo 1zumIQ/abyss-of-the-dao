@@ -1,13 +1,20 @@
 {
   "extends": "@daoyuan/config/tsconfig/base.json",
   "compilerOptions": {
-    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "lib": [
+      "ES2022",
+      "DOM",
+      "DOM.Iterable"
+    ],
     "jsx": "react-jsx",
-    "tsBuildInfoFile": "../node_modules/.tmp/e2e-tsconfig.tsbuildinfo",
-    "paths": {
-      "@/*": ["../apps/wiki/src/*"]
-    }
+    "tsBuildInfoFile": "../node_modules/.tmp/e2e-tsconfig.tsbuildinfo"
   },
-  "include": ["**/*.ts", "**/*.tsx", "../playwright.config.ts"],
-  "exclude": ["module-boundaries.ts", "fixtures/modal-layout-client.tsx", "fixtures/stable-feedback-client.tsx"]
+  "include": [
+    "**/*.ts",
+    "**/*.tsx",
+    "../playwright.config.ts"
+  ],
+  "exclude": [
+    "module-boundaries.ts"
+  ]
 }
