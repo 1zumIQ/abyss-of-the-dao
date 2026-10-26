@@ -228,8 +228,8 @@ Capability extraction status:
   also belong to Governance; Workshop supplies Outbox reconciliation and the
   Registry wakeup. Workshop composes those operations (`api/admin/**/_lib`), binds the
   access flag provider and keeps the proxy route classification in
-  `platform/access`. Integration suites that need Registry, Assets or Publication
-  run in the App until those capabilities are packages.
+  `platform/access`. Integration suites that exercise Registry, Assets or Publication together
+  remain in the App to verify their configured composition.
 - Assets is complete. `@daoyuan/assets/server/*` owns upload, attachment,
   normalization, preview and maintenance operations with their repositories and
   the private-image GC transition, and runs the image-normalizer resource check
@@ -237,8 +237,11 @@ Capability extraction status:
   storage layout and server-owned pathnames, Blob ports, bounded and ETag-checked
   reads, provider errors, the R2 presigner and R2 configuration validation.
   Workshop keeps the R2 binding adapters, which use the Workers runtime types,
-  with its Cloudflare providers. Integration suites that create drafts through
-  Authoring run in the App until Editor is a package.
+  with its Cloudflare providers. Shared image input, signature, dimension and
+  compute-budget admission lives in Assets; Cloudflare Images and Sharp retain
+  separate execution adapters. Assets owns its maintenance repository suite over
+  Database fixtures. Tests of Authoring/Assets transactions and lock ordering
+  remain in the App without adding a reverse Assets-to-Editor dependency.
 - Validation is complete. `@daoyuan/validation` owns the run contracts and author
   transport (`/domain`), snapshot admission, execution, recovery, run reads and
   submission projection with their repositories (`/server/*`), trusted package
@@ -249,19 +252,21 @@ Capability extraction status:
   mechanism: the dispatch failure contract, provider port and the claim, start
   budget, acknowledgement and failure service, with Validation and Publication
   implementing their persistence halves. Workshop binds them in `platform/validation`
-  and `platform/workflow-dispatch`. Integration suites that need Authoring or
-  Review run in the App until those capabilities are packages.
+  and `platform/workflow-dispatch`. Integration suites that exercise Authoring or
+  Review together with Validation remain in the App.
 - Publication is complete. `@daoyuan/publication` owns the release lifecycle
   models (`/domain/*`), the publication and cleanup repositories, fenced asset and
   artifact execution, administration reads, manual retry, expired-run recovery,
   the committed Workflow starter and Registry publication business port
-  (`/server/*`), and the Workflow step operations (`/workflow/*`). Its step service
+  (`/server/*`), and the Workflow step operations (`/workflow/*`), including the seal-before-commit
+  decision and waiting loop. Cloudflare binds seal and commit as separate durable
+  steps. Its step service
   receives the image verifier, its reads and recovery receive the database
   executor, and its Workflow operations receive their step services. Workshop's
   `platform/publication` binds those to the database, Blob, Images, dymod keys and
   Registry publication runtime, and reads the public Blob origin and the signing-key
-  isolation from the environment. Integration suites that need Authoring, Registry
-  or Review run in `platform/publication` until those capabilities are packages.
+  isolation from the environment. Integration suites that exercise Authoring, Registry
+  or Review together with Publication remain in `platform/publication`.
 - Registry is complete. `@daoyuan/registry` owns its wire-adjacent contracts and
   browsing/release presentation, including package-tag and opening-field labels
   (`/domain/*`), the verified consumer client and session (`/client/*`), the
@@ -384,7 +389,7 @@ Packages may serve a single app under the capability rule above. This table reco
 | previewer | local configuration preview: snapshot, proposal and closure models, view model, Worker runtime and protocols, graph/inspector/diff UI and the Rust/WASM resolver with its committed artifacts; the Workshop preview session, panel, Tavern client and Worker entry seam, with the preview context test fixture | `/domain/*`, `/view-model/*`, `/worker/*`, `/ui/*`, `/resolver-profile` (pure metadata), `/resolver-wasm`, `/resolver-wasm-url`, `/workshop/client/*`, `/workshop/panel/*`, `/workshop/session/*`, `/workshop/worker/*`, `/testing/workshop-preview-context` |
 | tavern-runtime | Tavern host/controller, installation, persistence, recovery, bootstrap coordination, entry-index state and the public Host API | `/entrypoint`, `/runtime`, `/shared/persistence-http`, `/sentry` |
 | terms-widget | Term Widget installation, scanning, streaming highlights, popover/embed lifecycle and installed Workshop-entry overlays | `/widget`, `/loader`, `/loader/*`, `/scan-rules` |
-| character-creator | Vue character creator: preset selection, Draft state/persistence, draws and creation-specific Host orchestration | `/app` |
+| character-creator | Vue character creator: preset selection, Draft state/persistence, random draws and selection, undo history, localized opening messages, startup preflight/failure presentation and creation-specific Host orchestration | `/app`, `/startup` |
 | auth | browser-safe contracts/coordinator, the external-auth host bridge, the shared pseudonymous consumer-subject key, and server session/principal/DPoP verifier primitives; the Wiki issuer and consumer: runtime config schemas, session Cookies and tokens, Discord OAuth and callback pages, DPoP consumer attempts, grants and tokens, embed session grants, external embed attempts, their Redis repositories over a supplied store opener, and the Auth client and dialogs | `/contracts`, `/browser`, `/external-auth-host`, `/consumer-subject/config`, `/session/config`, `/session/server`, `/server/principal`, `/server/dpop-consumer`, `/wiki/*` |
 | monitoring | neutral server health/readiness responses and Bearer semantics; browser-safe Sentry destination policy and request-lifetime facts; shared operation tracing and failure-phase diagnostics, with platform providers inside the package; health/readiness factories receive a required App-owned environment reader | `/server`, `/sentry`, `/tracing`, `/failure-phase` |
 | notifications | cross-app commands/views/signals and the notification center; server rules, projections, voting, persistence, consumer API, socket upgrade and SQLite Actor core; the management HTTP adapter, page, form and client behind an injected host | `/contracts`, `/ui/notification-center`, `/notification-center.css`, `/server`, `/server/actors`, `/administration/server`, `/administration/ui` |
@@ -418,7 +423,7 @@ The shared Workshop entry-index protocol contains only current controlled/enable
 
 ## 7. Auth
 
-Wiki remains the deployed issuance authority for OAuth, PKCE, primary/embed Cookie, grants, external/DPoP attempts and token minting. Auth owns the complete implementation and repositories: `@daoyuan/auth/wiki/*` holds the runtime config schemas, session Cookies and tokens, Discord OAuth (state, PKCE, exchange and the callback pages), the DPoP consumer, embed session and external embed attempts with their Redis repositories, and the Auth client and dialogs. `platform/auth` binds the Wiki's Redis store opener for each repository's operation deadline, the provider no-store headers, the route wrapper with browser-write attestation and the environment-backed config readers. `@daoyuan/auth/browser` is one shared typed coordinator with pure policy, narrow adapters, exhaustive failure presentation, and a public facade; it has no React/Next/UI, provider secrets, Redis, app source, Workshop identity/RBAC, or server-only closure.
+Wiki remains the deployed issuance authority for OAuth, PKCE, primary/embed Cookie, grants, external/DPoP attempts and token minting. Auth owns the complete implementation and repositories: `@daoyuan/auth/wiki/*` holds the runtime config schemas, session Cookies and tokens, Discord OAuth (state, PKCE, exchange, start/callback orchestration and the callback pages), the DPoP consumer, embed session and external embed attempts with their Redis repositories, and the Auth client and dialogs. `platform/auth` binds the Wiki's Redis store opener for each repository's operation deadline, the provider no-store headers, the route wrapper with browser-write attestation and the environment-backed config readers. `@daoyuan/auth/browser` is one shared typed coordinator with pure policy, narrow adapters, exhaustive failure presentation, and a public facade; it has no React/Next/UI, provider secrets, Redis, app source, Workshop identity/RBAC, or server-only closure.
 
 Session config decodes an explicitly supplied environment. Server exports verify current session/JWE and registered policy/token/proof with narrow replay/clock ports. Unknown versions fail closed. Old legal/session claims require reauthentication through Wiki Cookie lifecycle rather than retained secrets.
 
@@ -426,7 +431,7 @@ Primary valid Cookie wins over valid embed even for different subjects; fallback
 
 Workshop embeds share the main-site browser origin. Login resumes through the facade without replacing the document; host capability is bound to exact frame/source/origin and revoked on session/recovery/uninstall. Capability request recovers delayed subscriptions only with an updated host; historical announcements/readers remain. [Discord Auth](./discord-auth-spec.md), [DPoP](./auth-dpop-v2.md), and [schema evolution](./schema-evolution.md) own the detailed matrix.
 
-Workshop identity/RBAC currently lives in its App identity module; Workshop Governance is the complete target owner, including its repositories and management views. Profiles have a nullable, unique text `discord_account_id`; server-side lookup prefers the verified Discord ID, then falls back to the existing lookup HMAC. New profiles write both identifiers, and existing identity maintenance/write transactions fill a missing Discord ID from the verified session; ordinary reads remain read-only. Successful new Mod/DLC submissions therefore have a bound author ID, while historical queued tasks continue without requiring one. Profile and public publisher IDs are unchanged. Lookup rotation stages new retained key across all old-active instances before switching active; rollback retains both until lazy migration completes. Lookup and publisher HMAC active keys must not rotate in one rolling deployment. Session secret, lookup keys, publisher HMAC, and signing seeds are four independent 32-byte categories with constant-time cross-category non-reuse checks. Ed25519 retains at most seven retry-only private seeds; remove one only after its frozen publications terminate, while public keys remain.
+Workshop Governance owns Workshop identity/RBAC, including its repositories and management views; the App binds request verification and configured identity resources. Profiles have a nullable, unique text `discord_account_id`; server-side lookup prefers the verified Discord ID, then falls back to the existing lookup HMAC. New profiles write both identifiers, and existing identity maintenance/write transactions fill a missing Discord ID from the verified session; ordinary reads remain read-only. Successful new Mod/DLC submissions therefore have a bound author ID, while historical queued tasks continue without requiring one. Profile and public publisher IDs are unchanged. Lookup rotation stages new retained key across all old-active instances before switching active; rollback retains both until lazy migration completes. Lookup and publisher HMAC active keys must not rotate in one rolling deployment. Session secret, lookup keys, publisher HMAC, and signing seeds are four independent 32-byte categories with constant-time cross-category non-reuse checks. Ed25519 retains at most seven retry-only private seeds; remove one only after its frozen publications terminate, while public keys remain.
 
 Bootstrap/grant commands target existing persistent `publisherId`, default to dry-run, and require `--apply` for one role/history/audit transaction. Operator grants record `grantSource=operator` and no actor/grantor. The legacy bootstrap environment variable belongs only to that CLI, never request allowlists.
 
@@ -454,7 +459,7 @@ Use `pnpm dev`/`dev:cloudflare` for all Cloudflare zones, `dev:vercel` for the h
 
 `check` covers typecheck/lint/unit/runtime/graph checks. `check:affected` uses an immutable merge-base with `dev-cf`, the same tasks/inputs/cache identities, and full production graph validation; a missing base fails. Type-aware checks include tests through `tsconfig.test.json` where production configs exclude them. Root checks keep tooling/E2E in ordinary owned Turbo tasks.
 
-Dev, release, publish, remote synchronization, migrations, and real-provider tests are never cached. Deterministic build/data/script/typecheck/lint/unit/validation can be cached. Ordinary builds use commit timestamp or `SOURCE_DATE_EPOCH`; only explicit release uses wall-clock identity.
+Dev, release, publish, remote synchronization, migrations, and real-provider tests are never cached. Deterministic build/data/script/typecheck/lint/unit/validation can be cached. Ordinary builds use commit timestamp or `SOURCE_DATE_EPOCH`; only explicit release uses wall-clock identity. Source-only `build` nodes exclude tests, test runner configuration and boundary registrations, including scriptless nodes in the `^build` chain. Data retains its executed build-validation suite and testing infrastructure; Data and Card Data exclude unrelated upstream tests from their explicit source inputs. Scripts inherits the common build inputs before adding its environment files.
 
 Registry metadata commits ledger state before Queue wake-up. One environment-local queue drives FIFO/lease/CAS publication; two-hour Cron repairs handoff and descriptor renewal, without becoming a second task store or cross-environment relay. Rebaseline alone initializes an empty Registry under persistent read-only fence, verifies Worker/Queue configuration, waits for a signed exact snapshot and probes before releasing. Standalone reset/rebuild commands are retired.
 

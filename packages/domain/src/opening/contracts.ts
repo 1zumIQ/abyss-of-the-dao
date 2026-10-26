@@ -6,7 +6,7 @@ import {
   workshopDymodEntityDisplayNameSchemaV1,
   workshopDymodEntryIdSchemaV1,
 } from '@daoyuan/domain/dymod/identity-contracts';
-import { openingIssueParams, type OpeningIssueCode } from './messages';
+import { openingIssueParams, type OpeningIssueCode } from './issues';
 
 export const OPENING_PRESET_MAX_BYTES = 256 * 1024;
 export const OPENING_PRESETS_PER_PACKAGE = 64;

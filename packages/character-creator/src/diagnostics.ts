@@ -1,4 +1,4 @@
-import { OpeningRuleError } from '@daoyuan/domain/opening/messages';
+import { OpeningRuleError } from '@daoyuan/domain/opening/issues';
 import { CreatorError, creatorMessageOf, type CreatorMessage, type CreatorMessageKey } from './i18n';
 import { OpeningStorageError } from './persistence/chat-draft';
 import { characterCreatorBuildIdentity } from './build-identity';

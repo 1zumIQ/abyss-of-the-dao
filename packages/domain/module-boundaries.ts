@@ -106,7 +106,6 @@ export default {
     'domain.dymod.signing': ['domain.dymod', 'schema.canonical-json'],
   },
   entryFamilies: {
-    'i18n-core-entry-family': ['domain.opening'],
     'schema-entry-family': ['domain.assets', 'domain.content-diff', 'domain.resolution', 'domain.card-manifest'],
   },
   srcTopLevelRoots: ['packages/domain/src'],

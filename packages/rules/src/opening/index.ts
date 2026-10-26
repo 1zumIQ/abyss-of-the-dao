@@ -11,7 +11,7 @@ import {
   createOpeningDraft, createOpeningRandomState, openingDraftSchema, sameOpeningFortuneCandidate,
   type OpeningDraft,
 } from '@daoyuan/domain/opening/draft';
-import { OpeningRuleError, openingSchemaIssueCode, type OpeningIssueCode } from '@daoyuan/domain/opening/messages';
+import { OpeningRuleError, openingSchemaIssueCode, type OpeningIssueCode } from '@daoyuan/domain/opening/issues';
 
 export const OPENING_NORMAL_REALMS = ['未修炼', '练气一层', '筑基初期'] as const;
 export const OPENING_MODE_RULES = Object.freeze({
@@ -210,12 +210,4 @@ export function validateOpeningStart(draft: OpeningDraft): OpeningIssue[] {
   }
   if (!openingUniqueNames(getOpeningEffectiveFortunes(draft))) add('protagonist.fortunes', 'duplicateEffectiveFortunes');
   return [...issues, ...validateOpeningRandomRules(draft)];
-}
-
-/** Snapshots are deliberately in memory; callers do not record ordinary typing or draws. */
-export function rememberOpeningUndo(history: readonly OpeningDraft[], previous: OpeningDraft): OpeningDraft[] {
-  return [...history.slice(-19), clone(previous)];
-}
-export function undoOpeningChange(history: readonly OpeningDraft[]): { draft: OpeningDraft | null; history: OpeningDraft[] } {
-  return { draft: history.length ? clone(history[history.length - 1]!) : null, history: history.slice(0, -1).map(clone) };
 }

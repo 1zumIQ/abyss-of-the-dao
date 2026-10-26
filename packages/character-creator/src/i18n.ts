@@ -1,6 +1,7 @@
 import { ref } from 'vue';
 import { defineMessages, translate, type Locale, type MessageParameters } from '@daoyuan/i18n/core';
-import { OpeningRuleError, openingIssueMessages } from '@daoyuan/domain/opening/messages';
+import { OpeningRuleError } from '@daoyuan/domain/opening/issues';
+import { openingIssueMessages } from './opening-messages';
 import { getClientLocale, setClientLocale, subscribeClientLocale } from '@daoyuan/i18n/browser';
 
 export const creatorLocale = ref<Locale>(getClientLocale());

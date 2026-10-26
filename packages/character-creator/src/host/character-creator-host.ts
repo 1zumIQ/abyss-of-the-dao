@@ -1,6 +1,6 @@
 import { v4 as uuidv4 } from 'uuid';
 import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
-import { OpeningRuleError } from '@daoyuan/domain/opening/messages';
+import { OpeningRuleError } from '@daoyuan/domain/opening/issues';
 import { openingDraftSchema, type OpeningDraft } from '@daoyuan/domain/opening/draft';
 import { validateOpeningFirstText } from '@daoyuan/domain/opening/contracts';
 import { validateOpeningStart } from '@daoyuan/rules/opening';

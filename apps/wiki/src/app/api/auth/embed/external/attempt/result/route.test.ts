@@ -4,10 +4,9 @@ import {
   decodeExternalAuthAttemptResultResponse,
   encodeExternalAuthAttemptResultRequest,
 } from '@daoyuan/auth/contracts';
-import {
-  createDiscordSessionToken,
-  readAuthSessionRuntimeConfig,
-} from '@/platform/auth/server';
+import { readAuthSessionRuntimeConfig } from '@/platform/auth/server';
+import { createDiscordSessionToken } from '@daoyuan/auth/wiki/session';
+
 import { digestExternalAuthPollSecret } from '@daoyuan/auth/wiki/external-embed';
 
 const repository = vi.hoisted(() => ({

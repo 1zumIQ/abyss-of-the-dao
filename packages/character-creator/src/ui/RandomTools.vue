@@ -2,7 +2,7 @@
 import { ccText } from '../i18n';
 import { computed, ref } from 'vue';
 import type { OpeningCoreVersion } from '@daoyuan/content/versioning/cards';
-import { drawOpeningFortunes, drawOpeningSpiritRoot, getOpeningSelectableFortunes, selectOpeningFortune, setOpeningRandomOptions } from '@daoyuan/card-data/opening';
+import { drawOpeningFortunes, drawOpeningSpiritRoot, getOpeningSelectableFortunes, selectOpeningFortune, setOpeningRandomOptions } from '../random';
 import { OPENING_MODE_RULES } from '@daoyuan/rules/opening';
 import { type OpeningDraft, type OpeningFortuneCandidate, type OpeningRandomState } from '@daoyuan/domain/opening/draft';
 import CcIcon from './CcIcon.vue';

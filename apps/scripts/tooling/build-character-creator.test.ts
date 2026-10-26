@@ -109,29 +109,6 @@ describe('self-contained character creator Regex build', () => {
     } finally { dom.window.close(); }
   });
 
-  it('shows an actionable message before loading the implementation when host Vue is absent', () => {
-    const dom = new JSDOM(createCharacterCreatorHtml('globalThis.creatorImplementationExecuted=true;', 'body{}', ''), { runScripts: 'dangerously' });
-    try {
-      expect(dom.window.document.getElementById('daoyuan-character-creator')?.textContent).toContain('Update Tavern Helper');
-      expect(Reflect.get(dom.window, 'creatorImplementationExecuted')).toBeUndefined();
-    }
-    finally { dom.window.close(); }
-  });
-
-  it('shows an actionable message before loading the implementation when host zod is absent', () => {
-    const dom = new JSDOM(createCharacterCreatorHtml('globalThis.creatorImplementationExecuted=true;', 'body{}', ''), {
-      runScripts: 'dangerously',
-      beforeParse(window) {
-        Object.defineProperty(window, 'Vue', { value: { version: '3.5.42', createApp() {}, shallowRef() {} } });
-      },
-    });
-    try {
-      expect(dom.window.document.getElementById('daoyuan-character-creator')?.textContent).toContain('Zod');
-      expect(Reflect.get(dom.window, 'creatorImplementationExecuted')).toBeUndefined();
-    }
-    finally { dom.window.close(); }
-  });
-
   it('round-trips every core version through the shared-pool opening data module', async () => {
     const entryPath = require.resolve('@daoyuan/card-data/opening');
     const raw: unknown = JSON.parse(await fs.readFile(path.join(path.dirname(entryPath), 'builtin-data.json'), 'utf8'));

@@ -13,8 +13,6 @@ import {
 } from '@daoyuan/publication/workflow/orchestration';
 import {
   publicationWorkflowInputCodec,
-  publicationWorkflowPublishRegistryStepOutputCodec,
-  publicationWorkflowSealRegistryStepOutputCodec,
 } from '@daoyuan/publication/domain';
 import {
   refreshWorkshopConsumerPages,
@@ -145,26 +143,16 @@ class WorkshopReleasePublicationWorkflowBase extends WorkflowEntrypoint<
           input,
           'prepare_registry',
         ),
-        publishRegistry: async (input) => {
-          const persistedSeal = await run(
-            'seal registry snapshot',
-            input,
-            'seal_registry',
-          );
-          const sealed = publicationWorkflowSealRegistryStepOutputCodec.decode(
-            persistedSeal,
-          ).data;
-          if (sealed.status !== 'completed') {
-            return publicationWorkflowPublishRegistryStepOutputCodec.encode(
-              sealed,
-            );
-          }
-          return run(
-            'commit registry snapshot',
-            input,
-            'commit_registry',
-          );
-        },
+        sealRegistry: (input) => run(
+          'seal registry snapshot',
+          input,
+          'seal_registry',
+        ),
+        commitRegistry: (input) => run(
+          'commit registry snapshot',
+          input,
+          'commit_registry',
+        ),
         recordFailure: (input) => run(
           'record publication failure',
           input,
