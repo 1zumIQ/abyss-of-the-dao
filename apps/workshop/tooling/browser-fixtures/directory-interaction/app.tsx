@@ -77,7 +77,7 @@ function App() {
           items={items}
           sort={sort}
           onSortChange={changeSort}
-          layout="gallery"
+          layout={fixtureParams.get('layout') === 'list' ? 'list' : 'gallery'}
           title="Directory content"
           titleId="fixture-directory-title"
         />

@@ -5,6 +5,7 @@ import { parseArgs } from 'node:util';
 // These specs only use setContent or servers owned by their own fixtures.
 // Mixed suites such as modal-layout-parity still need the application server.
 const standaloneSpecs = new Set([
+  'changelog-virtualization.spec.ts',
   'fortune-category-contrast.spec.ts',
   'notification-dismiss.spec.ts',
   'notification-poll-images.spec.ts',

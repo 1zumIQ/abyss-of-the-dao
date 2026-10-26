@@ -3,6 +3,7 @@
 import { useTranslations } from '@daoyuan/i18n/react';
 import { registryMessages } from '@daoyuan/registry/messages';
 
+import { useVirtualizer } from '@tanstack/react-virtual';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import {
   useCallback,
@@ -12,7 +13,6 @@ import {
   type CSSProperties,
 } from 'react';
 
-import { useWorkshopElementVirtualizer } from './useWorkshopElementVirtualizer';
 import { ImageLightbox, type LightboxImage } from './ImageLightbox';
 
 export type ReleaseGalleryImage = LightboxImage & Readonly<{
@@ -55,7 +55,8 @@ export function ReleaseImageGallery({ images }: ReleaseImageGalleryProps) {
   const [scrollable, setScrollable] = useState(false);
   const isVirtualizing = images.length > VIRTUALIZATION_THRESHOLD;
 
-  const virtualizer = useWorkshopElementVirtualizer<
+  // Keep the library hook visible so React Compiler recognizes its mutable layout API.
+  const virtualizer = useVirtualizer<
     HTMLDivElement,
     HTMLDivElement | HTMLButtonElement
   >({

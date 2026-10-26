@@ -8,11 +8,29 @@ import type { FortuneSummaryData } from "@/features/fortune/contracts";
 import '@daoyuan/ui/tokens.css';
 import "@/app/[locale]/[version]/fortunes/_components/fortune.css";
 
+const large = new URLSearchParams(window.location.search).has('large');
+const fortunes = Array.from({ length: large ? 200 : FORTUNE_CATEGORIES.length }, (_, index) => {
+  const category = FORTUNE_CATEGORIES[index % FORTUNE_CATEGORIES.length];
+  return {
+    id: index + 1,
+    name: large ? `Fortune ${index + 1}` : category.label,
+    category: category.id,
+    categoryLabel: category.label,
+  };
+});
+const categories = FORTUNE_CATEGORIES.map(({ id, label }) => ({
+  id,
+  label,
+  count: fortunes.filter((fortune) => fortune.category === id).length,
+}));
 const data: FortuneSummaryData = {
   sourceVersion: 'v53', generatedAt: '2026-08-01T00:00:00.000Z', descriptionsRevision: 'contrast-fixture',
-  stats: { fortuneCount: FORTUNE_CATEGORIES.length, byCategory: { true: 1, restricted: 1, female: 1, neutral: 1, male: 1, 'heavy-female': 1, heavy: 1 } },
-  categories: FORTUNE_CATEGORIES.map(({ id, label }) => ({ id, label, count: 1 })),
-  fortunes: FORTUNE_CATEGORIES.map(({ id, label }, index) => ({ id: index + 1, name: label, category: id, categoryLabel: label })),
+  stats: {
+    fortuneCount: fortunes.length,
+    byCategory: Object.fromEntries(categories.map(({ id, count }) => [id, count])) as FortuneSummaryData['stats']['byCategory'],
+  },
+  categories,
+  fortunes,
 };
 
 function Fixture() {

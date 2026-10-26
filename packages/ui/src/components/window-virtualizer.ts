@@ -7,6 +7,7 @@ import {
   type PartialKeys,
   type ReactVirtualizer,
   type ReactVirtualizerOptions,
+  type VirtualItem,
   type Virtualizer,
 } from '@tanstack/react-virtual';
 
@@ -21,10 +22,12 @@ export type AppRouterWindowVirtualizerOptions<TItemElement extends Element> = Om
   'initialOffset' | 'observeElementOffset' | 'scrollToFn'
 >;
 
-export type AppRouterWindowVirtualizer<TItemElement extends Element> = {
+export type AppRouterWindowVirtualizer<TItemElement extends Element> = Readonly<{
   isActive: boolean;
+  virtualItems: readonly VirtualItem[];
+  totalSize: number;
   virtualizer: ReactVirtualizer<Window, TItemElement>;
-};
+}>;
 
 function observeCurrentWindowOffset<TItemElement extends Element>(
   instance: Virtualizer<Window, TItemElement>,
@@ -97,7 +100,14 @@ export function useAppRouterWindowVirtualizer<TItemElement extends Element>(
   // Keep consumers on their static first-screen fallback until TanStack has
   // measured the viewport and can publish at least one visible row. The
   // virtualizer stays enabled so its observers can finish initialization.
-  const isActive = isEnabled && virtualizer.getVirtualItems().length > 0;
+  const virtualItems = virtualizer.getVirtualItems();
+  const isActive = isEnabled && virtualItems.length > 0;
 
-  return { isActive, virtualizer };
+  // Render from these snapshots; the mutable instance is for measurement and commands.
+  return {
+    isActive,
+    virtualItems,
+    totalSize: virtualizer.getTotalSize(),
+    virtualizer,
+  };
 }

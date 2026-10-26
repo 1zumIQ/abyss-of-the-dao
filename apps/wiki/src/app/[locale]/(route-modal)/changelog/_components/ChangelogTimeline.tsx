@@ -11,7 +11,7 @@ import {
   type CSSProperties,
   type ReactNode,
 } from 'react';
-import type { ReactVirtualizer } from '@tanstack/react-virtual';
+import type { VirtualItem } from '@tanstack/react-virtual';
 import { useAppRouterWindowVirtualizer } from '@daoyuan/ui/window-virtualizer';
 import { ChangelogCharacterLink } from '@/app/[locale]/(route-modal)/changelog/_components/ChangelogCharacterLink';
 import { resolveRootSlotModalRoute } from '@/features/modal/navigation/source-resolvers';
@@ -162,6 +162,8 @@ function useVirtualRows<T>(
   const hasVirtualizableItems = hydrated && items.length > VIRTUALIZATION_THRESHOLD;
   const {
     isActive: shouldVirtualize,
+    virtualItems: virtualRows,
+    totalSize,
     virtualizer: rowVirtualizer,
   } = useAppRouterWindowVirtualizer<HTMLDivElement>({
     count: rows.length,
@@ -188,7 +190,9 @@ function useVirtualRows<T>(
     hydrated,
     metrics,
     rows,
-    rowVirtualizer,
+    virtualRows,
+    totalSize,
+    measureElement: rowVirtualizer.measureElement,
     hasVirtualizableItems,
     shouldVirtualize,
   };
@@ -196,25 +200,29 @@ function useVirtualRows<T>(
 
 function renderVirtualRows<T>({
   rows,
-  rowVirtualizer,
+  virtualRows,
+  scrollMargin,
+  measureElement,
   className,
   renderItem,
 }: {
   rows: T[][];
-  rowVirtualizer: ReactVirtualizer<Window, HTMLDivElement>;
+  virtualRows: readonly VirtualItem[];
+  scrollMargin: number;
+  measureElement: (element: HTMLDivElement | null) => void;
   className: string;
   renderItem: (item: T, index: number, rowIndex: number) => ReactNode;
 }) {
-  return rowVirtualizer.getVirtualItems().map((virtualRow) => {
+  return virtualRows.map((virtualRow) => {
     const row = rows[virtualRow.index] ?? [];
     const rowStyle: VirtualRowStyle = {
-      '--changelog-virtual-row-start': `${virtualRow.start - rowVirtualizer.options.scrollMargin}px`,
+      '--changelog-virtual-row-start': `${virtualRow.start - scrollMargin}px`,
     };
 
     return (
       <div
         key={virtualRow.key}
-        ref={rowVirtualizer.measureElement}
+        ref={measureElement}
         className="c-changelog__virtual-row"
         data-index={virtualRow.index}
         style={rowStyle}
@@ -308,7 +316,9 @@ function VirtualizedAddedGrid({
     hydrated,
     metrics,
     rows,
-    rowVirtualizer,
+    virtualRows,
+    totalSize,
+    measureElement,
     hasVirtualizableItems,
     shouldVirtualize,
   } = useVirtualRows(characters, measureOptions);
@@ -336,10 +346,12 @@ function VirtualizedAddedGrid({
 
   return (
     <div ref={containerRef} className="c-changelog__virtual-grid c-changelog__virtual-grid--added" style={gridStyle}>
-      <div className="c-changelog__virtual-spacer" style={{ height: `${rowVirtualizer.getTotalSize()}px` }}>
+      <div className="c-changelog__virtual-spacer" style={{ height: `${totalSize}px` }}>
         {renderVirtualRows({
           rows,
-          rowVirtualizer,
+          virtualRows,
+          scrollMargin: metrics.scrollMargin,
+          measureElement,
           className: 'c-changelog__virtual-row-grid',
           renderItem: (character) => (
             <AddedCharacterCard
@@ -538,7 +550,9 @@ function VirtualizedUpdatedList({
     hydrated,
     metrics,
     rows,
-    rowVirtualizer,
+    virtualRows,
+    totalSize,
+    measureElement,
     hasVirtualizableItems,
     shouldVirtualize,
   } = useVirtualRows(characters, measureOptions);
@@ -572,10 +586,12 @@ function VirtualizedUpdatedList({
       className="c-changelog__update-list c-changelog__update-list--virtual"
       style={listStyle}
     >
-      <div className="c-changelog__virtual-spacer" style={{ height: `${rowVirtualizer.getTotalSize()}px` }}>
+      <div className="c-changelog__virtual-spacer" style={{ height: `${totalSize}px` }}>
         {renderVirtualRows({
           rows,
-          rowVirtualizer,
+          virtualRows,
+          scrollMargin: metrics.scrollMargin,
+          measureElement,
           className: 'c-changelog__virtual-row-grid c-changelog__virtual-row-grid--updated',
           renderItem: (character) => (
             <UpdatedCharacterCard
