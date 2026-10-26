@@ -22,7 +22,7 @@ import type { DownloadRankingSnapshotRead } from '@daoyuan/registry/server/downl
 import { createWorkshopRegistryHttpHandlers } from './handlers';
 import { createWorkshopRegistryHeadHandler } from './head';
 import { dynamic } from '../packages/route';
-import { serviceWith, packageId, publisherId, version, packageParams, releaseParams, publisherParams } from './__tests__/registry-fixture';
+import { serviceWith, packageId, publisherId, version, packageParams, releaseParams, publisherParams, latestPackage } from './__tests__/registry-fixture';
 import { buildAppPageTags } from '../../../../../../node_modules/vinext/dist/server/implicit-tags.js';
 
 vi.mock('next/cache', () => import('vinext/shims/cache'));
@@ -80,25 +80,29 @@ describe('published Registry final CDN responses', () => {
     const handler = kind === 'directory'
       ? createWorkshopOpeningDirectoryHttpHandler({ environment: production, authorize, loadDirectory: async () => '{"published":true}' })
       : (request: Request) => entryHandler(request, params);
+    const expectedTags = (await handler(new Request(`https://workshop.example${path}`))).headers.get('cache-tag');
     for (const method of ['GET', 'HEAD'] as const) {
       const response = await runCdnRoute(new Request(`https://workshop.example${path}`, { method }), {
         middleware: { config, proxy: createWorkshopAccessProxy({ environment: production, readAccess: authorize }) }, dynamic, handler,
       });
       expect(response.status).toBe(200);
       expect(response.headers.get('cloudflare-cdn-cache-control') ?? response.headers.get('cdn-cache-control')).toMatch(/(?:s-maxage|max-age)=31536000(?:,|$)/u);
-      expect(response.headers.get('cache-tag')).toBe(encodeCloudflareCacheTag('workshop-registry-public:v1:production'));
+      expect(response.headers.get('cache-tag')).toBe(expectedTags);
+      expect(response.headers.get('cache-tag')?.split(',')).toContain(encodeCloudflareCacheTag('workshop-registry-public:v1:production'));
       expect(response.headers.get('set-cookie')).toBeNull();
       if (method === 'HEAD') expect(await response.text()).toBe('');
     }
     expect(authorize).not.toHaveBeenCalled();
   });
   it.each(cases)('preserves long-lived policy and tag for anonymous %s', async (path, handler) => {
+    const expectedTags = (await handler(new Request(`https://workshop.example${path}`))).headers.get('cache-tag');
     for (const method of ['GET', 'HEAD'] as const) {
       const response = await read(path, handler, method);
       expect(response.status).toBe(200);
       expect(response.headers.get('cache-control')).toBe('public, max-age=0, must-revalidate');
       expect(response.headers.get('cloudflare-cdn-cache-control') ?? response.headers.get('cdn-cache-control')).toMatch(/(?:s-maxage|max-age)=31536000(?:,|$)/u);
-      expect(response.headers.get('cache-tag')).toBe(encodeCloudflareCacheTag('workshop-registry-public:v1:preview'));
+      expect(response.headers.get('cache-tag')).toBe(expectedTags);
+      expect(response.headers.get('cache-tag')?.split(',')).toContain(encodeCloudflareCacheTag('workshop-registry-public:v1:preview'));
       if (method === 'HEAD') expect(await response.text()).toBe('');
     }
   });
@@ -190,6 +194,60 @@ describe('published Registry final CDN responses', () => {
   });
 });
 
+it('preserves admitted historical content and unrelated entities across scoped publication and availability refreshes', async () => {
+  const cached = new Map<string, string[]>();
+  for (const [path, handler] of cases) {
+    const response = await read(path, handler);
+    expect(response.status).toBe(200);
+    cached.set(path, response.headers.get('cache-tag')!.split(','));
+  }
+  const otherId = 'dlc:daoyuan.summer';
+  const otherPath = `/workshop/api/registry/packages/${encodeURIComponent(otherId)}`;
+  const otherHandlers = createWorkshopRegistryHttpHandlers({
+    environment,
+    getRequestService: () => serviceWith({
+      getLatestPackage: async () => ({ ...latestPackage(), packageId: otherId, latestRelease: null }),
+    }),
+  });
+  const other = await read(otherPath, request => otherHandlers.getLatestPackage(request, Promise.resolve({ packageId: otherId })));
+  expect(other.status).toBe(200);
+  cached.set(otherPath, other.headers.get('cache-tag')!.split(','));
+  installResponseStorePurge(async ({ tags = [] }) => {
+    for (const [path, entryTags] of cached) {
+      if (entryTags.some(tag => tags.includes(tag))) cached.delete(path);
+    }
+    return { backingStoreUpdated: true, edgePurgeAccepted: true };
+  });
+
+  // A new version changes current/history and aggregate queries, not existing exact-release bodies.
+  await revalidateWorkshopConsumerCache({
+    kind: 'scoped', pagePaths: [], apiScopes: [
+      { kind: 'directory' }, { kind: 'targets' },
+      { kind: 'package-summary', packageId }, { kind: 'package-history', packageId },
+    ],
+  });
+  expect([...cached.keys()]).toEqual([
+    releasePath, `${releasePath}/readme`, `${releasePath}/readme/raw`, `${releasePath}/entries`,
+    `${releasePath}/assets`, `${releasePath}/relations`, publisherPath, `${publisherPath}/packages`, otherPath,
+  ]);
+
+  // Yank/restore changes exact authority projections while immutable RD partitions remain readable.
+  await revalidateWorkshopConsumerCache({
+    kind: 'scoped', pagePaths: [],
+    apiScopes: [{ kind: 'release-availability', packageId, version }],
+  });
+  expect([...cached.keys()]).toEqual([
+    `${releasePath}/readme`, `${releasePath}/readme/raw`, `${releasePath}/entries`,
+    `${releasePath}/assets`, publisherPath, `${publisherPath}/packages`, otherPath,
+  ]);
+
+  // Package withdrawal must remove every formerly public partition for that package.
+  await revalidateWorkshopConsumerCache({
+    kind: 'scoped', pagePaths: [], apiScopes: [{ kind: 'package', packageId }],
+  });
+  expect([...cached.keys()]).toEqual([publisherPath, `${publisherPath}/packages`, otherPath]);
+});
+
 
 it.each(['api', 'page'])('awaits %s tag purge before maintenance succeeds, then retries safely', async (rejectedCache) => {
   const queryPaths = ['/workshop/api/registry/packages?query=one', '/workshop/api/registry/packages?query=two'];
@@ -205,7 +263,7 @@ it.each(['api', 'page'])('awaits %s tag purge before maintenance succeeds, then 
   }
   cached.set('production', ['workshop-registry-public:v1:production']);
   const apiTag = cached.get(queryPaths[0])![0];
-  const pageTag = encodeCloudflareCacheTag('_N_T_/workshop/[locale]/(site)/(consumer)/layout');
+  const pageTag = encodeCloudflareCacheTag('_N_T_/workshop/[locale]/(site)/(consumer)/page');
   let rejectApi = true;
   const context = { waitUntil() {} };
   installResponseStorePurge(async ({ tags = [] }) => {
@@ -216,7 +274,7 @@ it.each(['api', 'page'])('awaits %s tag purge before maintenance succeeds, then 
   const secret = 'cHJldmlldy1jb25zdW1lci1jYWNoZS1yZWZyZXNoLXNlY3JldA';
   const maintenance = createWorkshopConsumerCacheRefreshHandler({
     environment: { ...environment, DAOYUAN_WORKSHOP_PREVIEW_MAINTENANCE_SECRET: secret },
-    refreshConsumerPages: revalidateWorkshopConsumerCache,
+    refreshConsumerPages: () => revalidateWorkshopConsumerCache(),
   });
   const failures: Error[] = [];
   const refresh = () => runCdnRoute(new Request('https://workshop.example/workshop/api/internal/maintenance/consumer-cache', {

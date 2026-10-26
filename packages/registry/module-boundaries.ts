@@ -131,6 +131,7 @@ export default {
       'domain.dymod',
       'domain.dymod.compiler',
       'domain.dymod.signing',
+      'domain.entry-index',
       'domain.mod-content',
       'domain.modal-asset',
       'domain.opening',

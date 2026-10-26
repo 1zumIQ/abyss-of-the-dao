@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { REGISTRY_CONSUMER_CACHE_REFRESH_HEADER, registryConsumerCacheRefreshCodec } from '@daoyuan/registry/domain/consumer-cache-invalidation';
 
 import {
   projectWorkshopCloudflareMaintenanceRequestFailure,
@@ -62,6 +63,20 @@ describe('Workshop Cloudflare internal maintenance requests', () => {
       code: 'WORKSHOP_CLOUDFLARE_MAINTENANCE_REQUEST_FAILED',
     });
     expect(dispatch).not.toHaveBeenCalled();
+  });
+
+  it('adds a versioned target without changing the existing authenticated GET transport', async () => {
+    const target = { kind: 'requests' as const, requestIds: ['01a17966-175a-723b-a7a4-45951df351da'] };
+    const dispatch = vi.fn(async (request: Request) => {
+      expect(request.method).toBe('GET');
+      expect(new URL(request.url).search).toBe('');
+      const header = request.headers.get(REGISTRY_CONSUMER_CACHE_REFRESH_HEADER);
+      expect(registryConsumerCacheRefreshCodec.decodeJson(header!).data).toEqual(target);
+      // A previous receiver ignores this additive header and retains its full refresh.
+      return new Response(null, { status: 204 });
+    });
+    await expect(refreshWorkshopConsumerPages(dispatch, environment('production'), target)).resolves.toBeUndefined();
+    expect(dispatch).toHaveBeenCalledOnce();
   });
 
   it('requires the exact successful consumer-cache response', async () => {

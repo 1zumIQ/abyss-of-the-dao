@@ -32,7 +32,10 @@ describe('protected opening directory HTTP operation', () => {
     const response = await get(new Request(request(), { method }));
     expect(response.status).toBe(200);
     expect(response.headers.get('cache-control')).toBe('public, max-age=0, must-revalidate');
-    expect(response.headers.get('cache-tag')).toBe(encodeCloudflareCacheTag('workshop-registry-public:v1:production'));
+    expect(response.headers.get('cache-tag')?.split(',')).toEqual([
+      'workshop-registry-public:v1:production',
+      'workshop-registry-public:v1:production:opening-directory',
+    ].map(encodeCloudflareCacheTag));
     expect(response.headers.get('set-cookie')).toBeNull();
     expect(await response.text()).toBe(method === 'HEAD' ? '' : directory);
     expect(authorize).not.toHaveBeenCalled();
@@ -44,6 +47,7 @@ describe('protected opening directory HTTP operation', () => {
     expect(await response.text()).toBe(directory);
     expect(response.headers.get('content-type')).toBe('application/json; charset=utf-8');
     expectNoStore(response);
+    expect(response.headers.get('cache-tag')).toBeNull();
     await source.get(request());
     expect(source.authorize).toHaveBeenCalledTimes(2);
     expect(source.loadDirectory).toHaveBeenCalledTimes(2);
