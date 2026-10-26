@@ -25,7 +25,7 @@ export async function loadCatalogSearchArtifact(
   scope: CatalogSearchScope,
   kind: CatalogSearchArtifactKind,
   _request?: Request,
-  _manifest?: CatalogSearchManifest,
+  manifest?: CatalogSearchManifest,
 ) {
-  return loadNodeCatalogSearchArtifact(version, scope, kind);
+  return loadNodeCatalogSearchArtifact(version, scope, kind, manifest);
 }

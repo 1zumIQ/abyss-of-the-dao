@@ -23,7 +23,7 @@ export default {
     'modal.entry': ['modal.layout', 'modal.frame', 'modal.media', 'modal.vertical-cover', 'modal.messages'],
     'modal.frame': ['modal.escape', 'modal.messages'],
     'modal.media': ['modal.frame', 'modal.messages'],
-    'modal.portrait-controls': ['modal.media', 'modal.messages'],
+    'modal.portrait-controls': ['modal.frame', 'modal.media', 'modal.messages'],
     'modal.vertical-cover': ['modal.layout', 'modal.media'],
   },
   entryFamilies: {

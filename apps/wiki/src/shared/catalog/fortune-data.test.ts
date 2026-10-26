@@ -39,7 +39,7 @@ describe('fortune query', () => {
       getFortuneSummaryData('v52'),
       getFortuneDescriptionsResource('v52'),
     ]);
-    const descriptions = resource.data;
+    const descriptions = resource.envelope.data;
 
     expect(descriptions).toMatchObject({
       sourceVersion: summary.sourceVersion,
@@ -53,7 +53,6 @@ describe('fortune query', () => {
       description: expect.any(String),
     });
     expect(descriptions.descriptions[0]).not.toHaveProperty('name');
-    expect(resource.data).toEqual(descriptions);
     expect(summary.descriptionsRevision).toBe(resource.revision);
     expect(fetchMock).not.toHaveBeenCalled();
   });

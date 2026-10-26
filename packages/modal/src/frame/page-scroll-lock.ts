@@ -1,5 +1,7 @@
 'use client';
 
+import { afterNextPaint } from './after-next-paint';
+
 export type DeferredModalCleanup = {
   cancelled: boolean;
   restorePageScroll: () => void;
@@ -146,16 +148,4 @@ export function deferModalCleanup(
     restorePageScroll();
     restoreFocus?.();
   });
-}
-
-function afterNextPaint(callback: () => void): () => void {
-  let nextFrameId: number | undefined;
-  const currentFrameId = window.requestAnimationFrame(() => {
-    nextFrameId = window.requestAnimationFrame(callback);
-  });
-
-  return () => {
-    window.cancelAnimationFrame(currentFrameId);
-    if (nextFrameId !== undefined) window.cancelAnimationFrame(nextFrameId);
-  };
 }

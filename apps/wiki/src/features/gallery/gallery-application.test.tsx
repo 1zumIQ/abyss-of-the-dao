@@ -5,7 +5,6 @@ import userEvent from '@testing-library/user-event';
 import { NuqsAdapter } from 'nuqs/adapters/next/app';
 import { WikiCatalogDataProvider } from '@/shared/catalog/provider';
 import { GalleryClient } from "./GalleryClient";
-import { GalleryClientProvider } from "./gallery-client-context";
 import { ModalInteractionProvider, useModalInteraction } from '@/features/modal/navigation/ModalInteractionProvider';
 import { RouteModalCoordinatorProvider } from '@/features/modal/RouteModalCoordinatorProvider';
 import { UserPreferencesProvider } from '@/features/preferences/UserPreferencesProvider';
@@ -14,10 +13,8 @@ import type { GalleryCharacter, GalleryData } from '@/features/gallery/gallery';
 import { encodeFavoriteListPreference, encodeVersionPreference } from '@/features/preferences/preference-storage-codecs';
 import { FAVORITES_STORAGE_KEY, VERSION_STORAGE_KEY } from '@/features/preferences/preferences';
 import type { VersionKey } from '@daoyuan/content/versioning';
-import { consumeShareModalPendingTarget, writeShareModalPendingTarget } from '@/features/modal/share-landing/share-modal-handoff';
+import { writeShareModalPendingTarget } from '@/features/modal/share-landing/share-modal-handoff';
 import { flushPendingUpdates } from '@daoyuan/config/testing/flush-pending-updates';
-import { fortuneIndexPath } from '@/shared/catalog/fortune-routes';
-import { loreIndexPath } from '@daoyuan/content/lore/routes';
 import type { LocalizedText } from '@daoyuan/i18n/core';
 import { setClientLocale } from '@daoyuan/i18n/browser';
 import { LocaleProvider } from '@daoyuan/i18n/react';
@@ -40,6 +37,10 @@ vi.mock('next/navigation', async () => { const { createNextNavigationMock } = aw
   usePathname: () => window.location.pathname,
   useSearchParams: () => new URLSearchParams(window.location.search),
 }); });
+
+vi.mock('@daoyuan/auth/wiki/client', () => ({
+  useAuth: () => ({ openSettings: vi.fn() }),
+}));
 
 const mockData: GalleryData = {
   sourceVersion: 'v51',
@@ -107,19 +108,12 @@ function renderGallery(options: {
           <UserPreferencesProvider initialVersion={initialVersion}>
             <ModalInteractionProvider>
               <RouteModalCoordinatorProvider>
-                <GalleryClientProvider dependencies={{
-                  openSettings: vi.fn(),
-                  consumePendingModalTarget: consumeShareModalPendingTarget,
-                  resolveFortuneIndexPath: fortuneIndexPath,
-                  resolveLoreIndexPath: loreIndexPath,
-                }}>
-                  <GalleryClient
-                    initialData={options.initialData ?? mockData}
-                    initialVersion={initialVersion}
-                    initialShareToastMessage={options.initialShareToastMessage}
-                    rankingsHref="/applause/rankings/weekly/2026-W31"
-                  />
-                </GalleryClientProvider>
+                <GalleryClient
+                  initialData={options.initialData ?? mockData}
+                  initialVersion={initialVersion}
+                  initialShareToastMessage={options.initialShareToastMessage}
+                  rankingsHref="/applause/rankings/weekly/2026-W31"
+                />
                 {options.showModalInteractionSnapshot ? <ModalInteractionSnapshot /> : null}
               </RouteModalCoordinatorProvider>
             </ModalInteractionProvider>
@@ -205,7 +199,6 @@ describe('Gallery application integration', () => {
     await flushPendingUpdates();
 
     expect(fetch).not.toHaveBeenCalled();
-    expect(fetch).not.toHaveBeenCalledWith(expect.stringMatching(/\/data\/v\d+\.json$/));
   });
 
   it('does not prefetch route data during passive gallery render', async () => {
@@ -218,7 +211,6 @@ describe('Gallery application integration', () => {
   });
 
   it('uses canonical detail hrefs and opens cards through route navigation', async () => {
-    const user = userEvent.setup();
     renderGallery();
 
     const linCard = await screen.findByTestId('character-card-林若悠');
@@ -226,8 +218,9 @@ describe('Gallery application integration', () => {
 
     expect(openLink).toHaveAttribute('href', '/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0');
 
-    await user.click(openLink);
+    fireEvent.click(openLink);
 
+    expect(prefetchMock).not.toHaveBeenCalled();
     expect(pushMock).toHaveBeenCalledWith('/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0', MODAL_NAVIGATION_OPTIONS);
     expect(window.location.pathname).toBe('/v51');
   });

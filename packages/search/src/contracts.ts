@@ -221,13 +221,12 @@ export function validateSearchDocumentClosure(
 export function createCatalogSearchRevisionDescriptor(
   manifest: CatalogSearchManifest,
 ): SearchRevisionDescriptor {
-  const decoded = searchManifestCodec.decode(manifest);
-  return catalogSearchRevisionDescriptorSchema.parse({
+  return {
     schemaVersion: CATALOG_SEARCH_MANIFEST_SCHEMA_VERSION,
     data: {
-      sourceVersion: decoded.data.sourceVersion,
-      format: decoded.data.format,
-      scopes: decoded.data.scopes,
+      sourceVersion: manifest.data.sourceVersion,
+      format: manifest.data.format,
+      scopes: manifest.data.scopes,
     },
-  });
+  };
 }

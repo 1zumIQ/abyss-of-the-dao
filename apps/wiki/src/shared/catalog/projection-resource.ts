@@ -23,7 +23,6 @@ type EnvelopeEncoder<Data> = Readonly<{
 }>;
 
 export type WikiCatalogProjectionResource<Data> = Readonly<{
-  data: Data;
   envelope: Readonly<{
     schemaVersion: number;
     data: Data;
@@ -43,7 +42,6 @@ export function createWikiCatalogProjectionResource<Data>(
     .digest('hex')}`;
 
   return {
-    data: envelope.data,
     envelope,
     revision,
     body,
@@ -53,10 +51,7 @@ export function createWikiCatalogProjectionResource<Data>(
 export function createWikiCatalogProjectionResponse<Data>(
   resource: WikiCatalogProjectionResource<Data>,
 ): Response {
-  // Encode from the public envelope contract at the response boundary. This
-  // keeps callers and test doubles independent from the materializer-only
-  // canonical body field while producing the same revision source bytes.
-  const encodedBody = new TextEncoder().encode(canonicalizeJson(resource.envelope));
+  const encodedBody = new TextEncoder().encode(resource.body);
   if (encodedBody.byteLength > WIKI_CATALOG_RESPONSE_MAX_BYTES) {
     throw new Error('Wiki catalog projection exceeds the browser response budget');
   }

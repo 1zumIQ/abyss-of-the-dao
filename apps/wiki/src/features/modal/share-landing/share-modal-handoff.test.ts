@@ -2,9 +2,9 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import {
   consumeShareModalPendingTarget,
   isShareEntryPath,
-  SHARE_MODAL_PENDING_TARGET_STORAGE_KEY,
   writeShareModalPendingTarget,
 } from "./share-modal-handoff";
+import { SHARE_MODAL_PENDING_TARGET_STORAGE_KEY } from '@daoyuan/sharing/domain';
 
 describe('Sharing modal handoff', () => {
   beforeEach(() => {

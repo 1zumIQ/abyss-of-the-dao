@@ -182,7 +182,7 @@ function toAssetReference(
   return {
     pathname,
     identity: {
-      sourceVersion: resource.data.sourceVersion,
+      sourceVersion: resource.envelope.data.sourceVersion,
       revision: resource.revision,
     },
   };

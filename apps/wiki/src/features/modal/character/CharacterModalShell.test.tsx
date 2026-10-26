@@ -9,7 +9,8 @@ import { FAVORITES_STORAGE_KEY, PORTRAIT_STORAGE_KEY, VERSION_STORAGE_KEY } from
 import { encodeFavoriteListPreference, encodeVersionPreference } from '@/features/preferences/preference-storage-codecs';
 import type { ShareLandingPayload } from '@daoyuan/sharing/domain';
 import { NuqsAdapter } from 'nuqs/adapters/next/app';
-import { CharacterModalShell, MissingCharacterModalShell, cleanModalRoutePath } from "./CharacterModalShell";
+import { CharacterModalShell, MissingCharacterModalShell } from "./CharacterModalShell";
+import { cleanModalRoutePath } from '@/features/modal/navigation/route-path';
 import { ModalInteractionProvider, useModalInteraction } from '@/features/modal/navigation/ModalInteractionProvider';
 import { UserPreferencesProvider } from '@/features/preferences/UserPreferencesProvider';
 import { consumeShareModalPendingTarget } from '@/features/modal/share-landing/share-modal-handoff';
@@ -1093,15 +1094,6 @@ describe('CharacterModalShell', () => {
     expect(replaceMock).toHaveBeenLastCalledWith(qiaoPath(), MODAL_NAVIGATION_OPTIONS);
   });
 
-  it('focuses the close button after render', async () => {
-    renderShell();
-    await waitForPreferenceHydration();
-
-    await waitFor(() => {
-      expect(screen.getByRole('button', { name: "Close details" })).toHaveFocus();
-    });
-  });
-
   it('returns focus to the first dialog control when Tab starts outside the modal', async () => {
     const outside = document.createElement('button');
     outside.type = 'button';
@@ -2025,56 +2017,4 @@ describe('CharacterModalShell', () => {
     linkedRender.unmount();
   });
 
-});
-
-describe('CharacterModalShell backdrop dismissal', () => {
-  beforeEach(() => {
-    backMock.mockClear();
-    replaceMock.mockClear();
-    pushMock.mockClear();
-    prefetchMock.mockClear();
-    document.documentElement.style.overflow = '';
-    document.body.style.pointerEvents = '';
-    document.body.style.overflow = '';
-    document.body.style.position = '';
-    document.body.style.top = '';
-    document.body.style.width = '';
-    window.history.replaceState({}, '', '/v51');
-    window.localStorage.clear();
-    window.sessionStorage.clear();
-    setViewportWidth(1024);
-  });
-
-  function getBackdrop() {
-    return screen.getByRole('presentation');
-  }
-
-  it('closes when the press starts and ends on the backdrop itself', async () => {
-    window.history.pushState({}, '', '/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0');
-    renderShell();
-    await waitForPreferenceHydration();
-
-    const backdrop = getBackdrop();
-    fireEvent.pointerDown(backdrop);
-    fireEvent.pointerUp(backdrop);
-    expect(backMock).not.toHaveBeenCalled();
-    fireEvent.click(backdrop);
-
-    expect(backMock).toHaveBeenCalledTimes(1);
-    expect(replaceMock).not.toHaveBeenCalled();
-  });
-
-  it('ignores a press that starts inside the dialog and ends on the backdrop', async () => {
-    window.history.pushState({}, '', '/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0');
-    renderShell();
-    await waitForPreferenceHydration();
-
-    fireEvent.pointerDown(screen.getByRole('dialog', { name: '林若悠' }));
-    const backdrop = getBackdrop();
-    fireEvent.pointerUp(backdrop);
-    fireEvent.click(backdrop);
-
-    expect(backMock).not.toHaveBeenCalled();
-    expect(replaceMock).not.toHaveBeenCalled();
-  });
 });

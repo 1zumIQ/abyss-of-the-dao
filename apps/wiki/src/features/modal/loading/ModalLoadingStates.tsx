@@ -7,7 +7,7 @@ import { ChevronUp, X } from 'lucide-react';
 import { ModalBackdrop } from '@/features/modal/navigation/ModalBackdrop';
 import { useRouteModalOpeningState, type ModalOpeningImage } from '@/features/modal/navigation/RouteModalCoordinator';
 import { getModalMediaStyle, syncModalSummaryHeight } from '@daoyuan/modal/layout';
-import { deferModalCleanup, lockModalPageScrollWithReplayGuard, type DeferredModalCleanup } from '@/features/modal/navigation/modal-page-scroll-lock';
+import { deferModalCleanup, lockModalPageScrollWithReplayGuard, type DeferredModalCleanup } from '@daoyuan/modal/frame';
 import {
   hasWikiPortraitDimensions,
 } from '@/shared/catalog/portrait';
