@@ -101,6 +101,8 @@
     "@daoyuan/auth": "workspace:*",
     "@daoyuan/catalog-changelog": "workspace:*",
     "@daoyuan/catalog-data": "workspace:*",
+    "@daoyuan/catalog-fortune": "workspace:*",
+    "@daoyuan/catalog-lore": "workspace:*",
     "@daoyuan/catalog-modal": "workspace:*",
     "@daoyuan/catalog-preferences": "workspace:*",
     "@daoyuan/cloudflare-waf": "workspace:*",

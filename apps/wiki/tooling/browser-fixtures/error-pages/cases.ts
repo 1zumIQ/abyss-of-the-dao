@@ -68,14 +68,14 @@ export const cases = [
     id: 'wiki-lore-search-retry',
     label: 'Lore search failure with retry',
     group: 'Wiki data failures',
-    source: 'apps/wiki/src/app/composition/lore/LoreDirectoryPages.tsx',
+    source: 'packages/catalog-lore/src/views/LoreDirectoryPages.tsx',
     description: 'The existing lore search results page for a recoverable failure.',
   },
   {
     id: 'wiki-lore-search-refresh',
     label: 'Lore search failure requiring refresh',
     group: 'Wiki data failures',
-    source: 'apps/wiki/src/app/composition/lore/LoreDirectoryPages.tsx',
+    source: 'packages/catalog-lore/src/views/LoreDirectoryPages.tsx',
     description: 'The existing lore search results page for an incompatible search index.',
   },
   {

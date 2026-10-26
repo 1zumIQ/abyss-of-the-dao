@@ -38,7 +38,7 @@ vi.mock('next/navigation', async () => { const { createNextNavigationMock } = aw
   useRouter: () => ({ replace: routerReplace }),
 }); });
 
-vi.mock('@/modules/catalog/lore/client', () => ({
+vi.mock('@daoyuan/catalog-lore/client', () => ({
   useLoreSearchIndex: (_version: string, _generatedAt: string, _ids: number[], _query: string, enabled: boolean) => ({
     state: enabled ? searchMocks.state : { status: 'idle' },
     retry: searchMocks.retry,

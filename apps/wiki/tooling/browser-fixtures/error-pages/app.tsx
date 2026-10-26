@@ -13,7 +13,7 @@ import VersionNotFound from '@/app/[locale]/[version]/not-found';
 import CharacterNotFound from '@/app/[locale]/[version]/characters/[name]/not-found';
 import ShareNotFound from '@/app/[locale]/(route-modal)/share/not-found';
 import EmbedNotFound from '@/app/[locale]/embed/not-found';
-import { LoreSearchResultsPage } from '@/app/composition/lore/LoreDirectoryPages';
+import { LoreSearchResultsPage } from '@daoyuan/catalog-lore/views/LoreDirectoryPages';
 /* oxlint-enable daoyuan-boundaries/path-imports */
 // Isolated browser fixtures render the owning leaves without adding runtime entries.
 // oxlint-disable-next-line daoyuan-boundaries/path-imports
