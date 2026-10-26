@@ -387,7 +387,7 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
         mode: input.mode,
         entries: input.entries,
       }));
-      const reloadFailed = listController.snapshot.state === 'conflict';
+      const reloadFailed = listController.readSnapshot().state === 'conflict';
       setEntryListStale(reloadFailed);
       if (input.mode === 'replace') {
         entryRequestSequence.current += 1;

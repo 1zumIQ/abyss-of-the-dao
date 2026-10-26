@@ -9,6 +9,7 @@ import { createUnprovisionedAuthoringDashboard, type WorkshopAuthoringDashboardP
 import { AuthoringDashboard } from '@daoyuan/editor/authoring/ui/dashboard/AuthoringDashboard';
 import { DraftEditorShell } from '@daoyuan/editor/authoring/ui/editor/DraftEditorShell';
 import { ReadmeEditor } from '@daoyuan/editor/authoring/ui/editor/readme/ReadmeEditor';
+import { useDraftCoordinator } from '@daoyuan/editor/authoring/ui/state/draft-editor-provider';
 // Exercise uncached lightbox media without the gallery preloading its thumbnails.
 import { ImageLightbox } from '@daoyuan/registry/ui/client/ImageLightbox';
 
@@ -63,6 +64,18 @@ function LightboxFixture() {
   </>;
 }
 
+function ExternalReadmeUpdate() {
+  const coordinator = useDraftCoordinator();
+  return (
+    <button
+      type="button"
+      onClick={() => coordinator.update('readme', '# External update\n\nThe editor adopted this value.')}
+    >
+      Replace README externally
+    </button>
+  );
+}
+
 function App() {
   if (parameters.has('lightbox')) return <LightboxFixture />;
   if (parameters.has('readme')) return (
@@ -72,6 +85,7 @@ function App() {
         editable={!parameters.has('readonly')}
         initial={{ draftId, revision: 1, readme, byteLength: new TextEncoder().encode(readme).byteLength }}
       />
+      {parameters.has('external-update') ? <ExternalReadmeUpdate /> : null}
     </DraftEditorShell>
   );
   return <AuthoringDashboard dashboard={dashboard} />;

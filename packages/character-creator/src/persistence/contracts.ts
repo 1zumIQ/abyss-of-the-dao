@@ -44,10 +44,21 @@ const openingPendingSchemaV2 = z.object({
   settingEntries: z.array(openingSettingEntrySchema).min(1),
 }).refine((value) => value.worldbookName === `道渊开局 · ${value.attemptId}`, 'Pending worldbook identity mismatch');
 export const openingMvuResultSchema = z.object({ statData: jsonObjectSchema, skipped: z.array(z.string()) });
-export const openingPendingSchema = openingPendingSchemaV2.extend({
+const openingPendingSchemaV3 = openingPendingSchemaV2.extend({
   // null retains the shipped v1/v2 replacement semantics when recovering old attempts.
   mvu: openingMvuResultSchema.nullable(),
 });
+const openingSinglePendingSchema = openingPendingSchemaV3.extend({ layout: z.literal('single-message') });
+const openingTwoPendingSchema = z.object({
+  ...openingPendingSchemaV2.shape,
+  layout: z.literal('two-message'),
+  mvu: openingMvuResultSchema,
+  firstText: z.string().min(1).max(OPENING_TEXT_MAX_LENGTH).nullable(),
+  setupText: z.string().min(1),
+}).refine((value) => value.worldbookName === `道渊开局 · ${value.attemptId}`, 'Pending worldbook identity mismatch');
+export const openingPendingSchema = z.discriminatedUnion('layout', [openingSinglePendingSchema, openingTwoPendingSchema]);
+export type OpeningSinglePending = z.infer<typeof openingSinglePendingSchema>;
+export type OpeningTwoPending = z.infer<typeof openingTwoPendingSchema>;
 export type OpeningPending = z.infer<typeof openingPendingSchema>;
 const openingChatDraftSchemaV1 = z.object({
   values: openingDraftSchema, step: z.number().int().min(0).max(4),
@@ -56,21 +67,27 @@ const openingChatDraftSchemaV1 = z.object({
 const openingChatDraftSchemaV2 = openingChatDraftSchemaV1.extend({
   pending: openingPendingSchemaV2.nullable().default(null),
 });
+const openingChatDraftSchemaV3 = openingChatDraftSchemaV1.extend({
+  pending: openingPendingSchemaV3.nullable().default(null),
+});
 const openingChatDraftSchema = openingChatDraftSchemaV1.extend({
   pending: openingPendingSchema.nullable().default(null),
 });
 export type OpeningChatDraft = z.infer<typeof openingChatDraftSchema>;
 export const openingChatDraftCodec = createVersionedEnvelopeCodec({
-  schemaVersion: 3, dataSchema: openingChatDraftSchema,
+  schemaVersion: 4, dataSchema: openingChatDraftSchema,
   persistedSchema: z.discriminatedUnion('schemaVersion', [
     createEnvelopeSchema(1, openingChatDraftSchemaV1),
     createEnvelopeSchema(2, openingChatDraftSchemaV2),
-    createEnvelopeSchema(3, openingChatDraftSchema),
+    createEnvelopeSchema(3, openingChatDraftSchemaV3),
+    createEnvelopeSchema(4, openingChatDraftSchema),
   ]),
   migrate: (stored): OpeningChatDraft => {
-    if (stored.schemaVersion === 3) return stored.data;
+    if (stored.schemaVersion === 4) return stored.data;
+    if (stored.schemaVersion === 3) return { ...stored.data,
+      pending: stored.data.pending ? { ...stored.data.pending, layout: 'single-message' } : null };
     if (stored.schemaVersion === 2) return { ...stored.data,
-      pending: stored.data.pending ? { ...stored.data.pending, mvu: null } : null };
+      pending: stored.data.pending ? { ...stored.data.pending, layout: 'single-message', mvu: null } : null };
     if (!stored.data.pending) return { ...stored.data, pending: null };
     const pending = stored.data.pending;
     const draft = pending.values;
@@ -81,7 +98,7 @@ export const openingChatDraftCodec = createVersionedEnvelopeCodec({
         fortunes: getOpeningEffectiveFortunes(draft) },
       companions: draft.companions,
     })}`;
-    return { ...stored.data, pending: { ...pending, mvu: null, settingEntries: [{ comment: '开局设定', content: settingText }] } };
+    return { ...stored.data, pending: { ...pending, layout: 'single-message', mvu: null, settingEntries: [{ comment: '开局设定', content: settingText }] } };
   },
 });
 export const OPENING_OWNERSHIP_KEY = 'daoyuanOpening';
@@ -100,7 +117,22 @@ export const openingOwnershipCodec = createCurrentVersionedEnvelopeCodec({
     settingHash: z.string().regex(/^sha256:[a-f0-9]{64}$/u),
   }),
 });
-export const openingCompletionCodec = createCurrentVersionedEnvelopeCodec({
-  schemaVersion: 1,
-  dataSchema: z.object({ attemptId: z.uuid(), worldbookName: z.string().min(1) }),
+const openingStageReceiptSchema = z.object({ attemptId: z.uuid(), worldbookName: z.string().min(1) });
+const openingCompletionSchema = openingStageReceiptSchema.extend({ layout: z.enum(['single-message', 'two-message']) });
+export const openingCompletionCodec = createVersionedEnvelopeCodec({
+  schemaVersion: 2,
+  dataSchema: openingCompletionSchema,
+  persistedSchema: z.discriminatedUnion('schemaVersion', [
+    createEnvelopeSchema(1, openingStageReceiptSchema),
+    createEnvelopeSchema(2, openingCompletionSchema),
+  ]),
+  migrate: (stored) => stored.schemaVersion === 2 ? stored.data : { ...stored.data, layout: 'single-message' as const },
+});
+export const OPENING_SETUP_KEY = 'daoyuanOpeningSetup';
+export const OPENING_REPLY_KEY = 'daoyuanOpeningReply';
+export const openingSetupReceiptCodec = createCurrentVersionedEnvelopeCodec({
+  schemaVersion: 1, dataSchema: openingStageReceiptSchema,
+});
+export const openingReplyReceiptCodec = createCurrentVersionedEnvelopeCodec({
+  schemaVersion: 1, dataSchema: openingStageReceiptSchema,
 });

@@ -95,7 +95,7 @@ export function PackageCoverControl({
       return { revision: outcome.attached.revision };
     });
     setMessageTone('success');
-    setMessage({ messageKey: controller.snapshot.message
+    setMessage({ messageKey: controller.readSnapshot().message
       ? 'packagecovercontrol.coverUpdatedRefreshFailed'
       : 'packagecovercontrol.coverUpdated' });
   }
@@ -116,7 +116,7 @@ export function PackageCoverControl({
       });
       setRemoveOpen(false);
       setMessageTone('success');
-      setMessage({ messageKey: controller.snapshot.message
+      setMessage({ messageKey: controller.readSnapshot().message
         ? 'packagecovercontrol.coverRemovedRefreshFailed'
         : 'packagecovercontrol.coverRemoved' });
     } catch (error) {

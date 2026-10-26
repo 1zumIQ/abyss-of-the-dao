@@ -4,6 +4,17 @@ import { expect, test, type Page, type TestInfo } from '@playwright/test';
 // read-only demonstration data. Actual Tavern writes have a separate suite.
 type Observations = { errors: string[]; requests: Array<{ method: string; url: string; type: string }> };
 
+test.beforeAll(() => {
+  const input = process.env.OPENING_CREATOR_VISUAL_URL;
+  if (!input) throw new Error('Set OPENING_CREATOR_VISUAL_URL to the compiled local creator/debug.html.');
+  const url = new URL(input);
+  if (!['http:', 'https:'].includes(url.protocol)
+    || !['localhost', '127.0.0.1'].includes(url.hostname)
+    || url.username || url.password || !url.pathname.endsWith('/debug.html')) {
+    throw new Error('Opening creator visual checks require localhost/127.0.0.1 and the read-only debug.html document.');
+  }
+});
+
 async function openDemo(page: Page): Promise<Observations> {
   const observations: Observations = { errors: [], requests: [] };
   page.on('pageerror', (error) => observations.errors.push(error.message));

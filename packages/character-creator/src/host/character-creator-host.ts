@@ -7,8 +7,9 @@ import { validateOpeningStart } from '@daoyuan/rules/opening';
 import { z } from 'zod';
 import { validateOpeningRandomState } from '@daoyuan/card-data/opening';
 import {
-  OPENING_OWNERSHIP_KEY, jsonObjectSchema, openingCompletionCodec, openingMessageSchema, openingOwnershipCodec, openingWorldbookReceiptCodec,
-  openingPendingSchema, type OpeningChatDraft, type OpeningPending, type OpeningTarget,
+  OPENING_OWNERSHIP_KEY, OPENING_SETUP_KEY, OPENING_REPLY_KEY, jsonObjectSchema, openingCompletionCodec, openingMessageSchema, openingOwnershipCodec, openingWorldbookReceiptCodec,
+  openingSetupReceiptCodec, openingReplyReceiptCodec,
+  openingPendingSchema, type OpeningChatDraft, type OpeningPending, type OpeningSinglePending, type OpeningTwoPending, type OpeningTarget,
 } from '../persistence/contracts';
 import { createOpeningDraftStore, type OpeningDraftStore } from '../persistence/chat-draft';
 import { CreatorError, type CreatorMessage } from '../i18n';
@@ -39,22 +40,28 @@ function matchesOpeningText(value: string | undefined, text: string): boolean {
 }
 
 function openingConflicts(
-  capture: Pick<OpeningCapture, 'target' | 'message'> & { messageCount?: number },
+  capture: Pick<OpeningCapture, 'target' | 'message'> & { messageCount?: number; reply?: OpeningMessage | null },
   target: OpeningTarget, pending?: OpeningPending,
 ): string[] {
   const fields: string[] = [];
   if (!jsonEqual(capture.target, target)) fields.push('/target');
-  if (capture.messageCount !== undefined && capture.messageCount !== 1) fields.push('/messageCount');
+  const setup = pending?.layout === 'two-message' && hasOwnSetup(capture.message, pending);
+  const reply = setup && capture.reply && hasOwnReply(capture.reply, pending);
+  if (capture.messageCount !== undefined && capture.messageCount !== (reply ? 2 : 1)) fields.push('/messageCount');
   const message = capture.message;
   if ((message.swipe_id ?? 0) !== target.swipeId) fields.push('/message/swipe_id');
   if (message.is_user) fields.push('/message/is_user');
   if (message.is_system) fields.push('/message/is_system');
-  if (message.extra?.type === 'narrator') fields.push('/message/extra/type');
+  if (message.extra?.type === 'narrator' && !setup) fields.push('/message/extra/type');
   const ownCompletion = pending !== undefined && hasOwnCompletion(message, pending);
-  const text = ownCompletion ? pending.firstText : OPENING_PLACEHOLDER;
-  if (!matchesOpeningText(message.mes, text)) fields.push('/message/mes');
+  const text = setup ? setupDisplayText(pending, !ownCompletion)
+    : ownCompletion && pending.layout === 'single-message' ? pending.firstText : OPENING_PLACEHOLDER;
+  // Reloading an unfinished one-message chat lets native MVU add its display
+  // marker to the setup. Only this exact native suffix is accepted as well.
+  const texts = setup && !ownCompletion ? [text, `${text}\n\n<StatusPlaceHolderImpl/>`] : [text];
+  if (!texts.some((expected) => matchesOpeningText(message.mes, expected))) fields.push('/message/mes');
   const swipe = message.swipes?.[target.swipeId];
-  if (swipe !== undefined && !matchesOpeningText(swipe, text)) fields.push(`/message/swipes/${target.swipeId}`);
+  if (swipe !== undefined && !texts.some((expected) => matchesOpeningText(swipe, expected))) fields.push(`/message/swipes/${target.swipeId}`);
   if (message.extra?.[OPENING_OWNERSHIP_KEY] !== undefined && !ownCompletion) fields.push(`/message/extra/${OPENING_OWNERSHIP_KEY}`);
   return fields;
 }
@@ -68,33 +75,55 @@ function requireInitial(capture: Pick<OpeningCapture, 'target' | 'message'> & { 
   }
 }
 
-function createCommittedMessage(pending: OpeningPending, server: OpeningMessage, memory: OpeningMessage): OpeningMessage {
-  const message = structuredClone(server);
-  const swipeId = pending.target.swipeId;
-  // Rendering can advance this flag without saving. Preserve that active flag
-  // while keeping the server's other swipe state.
+function preserveActiveEjsFlag(message: OpeningMessage, memory: OpeningMessage, swipeId: number): void {
   if (Array.isArray(memory.is_ejs_processed) && memory.is_ejs_processed[swipeId] === true) {
     const flags = Array.isArray(message.is_ejs_processed) ? [...message.is_ejs_processed] : [];
     while (flags.length <= swipeId) flags.push(null);
     flags[swipeId] = true; message.is_ejs_processed = flags;
   }
-  const completion = openingCompletionCodec.encode({ attemptId: pending.attemptId, worldbookName: pending.worldbookName });
+}
+
+function createCommittedMessage(pending: OpeningPending, server: OpeningMessage, memory: OpeningMessage): OpeningMessage {
+  const message = structuredClone(server);
+  const swipeId = pending.target.swipeId;
+  // Rendering can advance this flag without saving. Preserve that active flag
+  // while keeping the server's other swipe state.
+  preserveActiveEjsFlag(message, memory, swipeId);
+  const receiptData = { attemptId: pending.attemptId, worldbookName: pending.worldbookName };
+  const receiptKey = pending.layout === 'two-message' ? OPENING_SETUP_KEY : OPENING_OWNERSHIP_KEY;
+  const receipt = pending.layout === 'two-message' ? openingSetupReceiptCodec.encode(receiptData)
+    : openingCompletionCodec.encode({ ...receiptData, layout: pending.layout });
+  const text = pending.layout === 'two-message' ? setupDisplayText(pending, true) : pending.firstText;
   const statData = pending.mvu?.statData ?? jsonObjectSchema.parse(createOpeningStatData(pending.values));
-  const data = { ...messageValues(message), stat_data: statData };
+  const data: ReturnType<typeof messageValues> = { ...messageValues(message), stat_data: statData };
+  if (pending.layout === 'two-message') {
+    // Native initialization can still be waiting for its debounced save. Keep
+    // its required baseline metadata without restoring unrelated deleted fields.
+    const initialized = messageValues(pending.baseline.message);
+    for (const key of ['schema', 'initialized_lorebooks']) {
+      if (!Object.hasOwn(data, key) && Object.hasOwn(initialized, key)) data[key] = initialized[key]!;
+    }
+  }
   // Replace the whole text, including a tolerated display label: its script
   // reapplies that label, and the saved first turn stays the validated text.
-  message.mes = pending.firstText;
-  if (message.swipes) message.swipes[swipeId] = pending.firstText;
+  message.mes = text;
+  if (message.swipes) message.swipes[swipeId] = text;
   message.variables ??= Array.from({ length: message.swipes?.length ?? swipeId + 1 }, () => ({}));
   if (Array.isArray(message.variables)) {
     while (message.variables.length <= swipeId) message.variables.push({});
     message.variables[swipeId] = data;
   } else message.variables[String(swipeId)] = data;
-  message.extra = { ...message.extra, [OPENING_OWNERSHIP_KEY]: completion };
+  message.extra = { ...message.extra, [receiptKey]: receipt };
+  if (pending.layout === 'two-message') {
+    message.extra.type = 'narrator';
+    delete message.extra.display_text;
+  }
   if (message.swipe_info !== undefined) {
     const info = z.array(jsonObjectSchema).parse(message.swipe_info);
     const active = jsonObjectSchema.parse(info[swipeId]);
-    info[swipeId] = { ...active, extra: { ...jsonObjectSchema.parse(active.extra ?? {}), [OPENING_OWNERSHIP_KEY]: completion } };
+    const extra = { ...jsonObjectSchema.parse(active.extra ?? {}), [receiptKey]: receipt };
+    if (pending.layout === 'two-message') { extra.type = 'narrator'; delete extra.display_text; }
+    info[swipeId] = { ...active, extra };
     message.swipe_info = info;
   }
   return openingMessageSchema.parse(message);
@@ -103,7 +132,33 @@ function createCommittedMessage(pending: OpeningPending, server: OpeningMessage,
 function hasOwnCompletion(message: OpeningMessage, pending: OpeningPending): boolean {
   const decoded = openingCompletionCodec.safeDecode(message.extra?.[OPENING_OWNERSHIP_KEY]);
   return decoded.success && decoded.data.data.attemptId === pending.attemptId
-    && decoded.data.data.worldbookName === pending.worldbookName;
+    && decoded.data.data.worldbookName === pending.worldbookName && decoded.data.data.layout === pending.layout;
+}
+
+function setupDisplayText(pending: OpeningTwoPending, unfinished = false): string {
+  // Floor zero expands Tavern macros before sanitizing HTML. Display profile
+  // facts literally; Helper refreshes can bypass Tavern's display_text field.
+  // The canonical facts stay unchanged in pending and in the model prompt.
+  const text = pending.setupText.replace(/[&<>{}\[\]`~]/gu, (character) => `&#${character.codePointAt(0)};`);
+  return `<pre>${text}</pre>${unfinished ? `\n\n${OPENING_PLACEHOLDER}` : ''}`;
+}
+
+function hasOwnSetup(message: OpeningMessage, pending: OpeningTwoPending): boolean {
+  const receipt = openingSetupReceiptCodec.safeDecode(message.extra?.[OPENING_SETUP_KEY]);
+  return receipt.success && receipt.data.data.attemptId === pending.attemptId
+    && receipt.data.data.worldbookName === pending.worldbookName;
+}
+
+function hasOwnReply(message: OpeningMessage, pending: OpeningTwoPending): boolean {
+  const receipt = openingReplyReceiptCodec.safeDecode(message.extra?.[OPENING_REPLY_KEY]);
+  return receipt.success && receipt.data.data.attemptId === pending.attemptId
+    && receipt.data.data.worldbookName === pending.worldbookName && !message.is_user && !message.is_system;
+}
+
+function hasParsedReply(message: OpeningMessage, pending: OpeningTwoPending): boolean {
+  const variables = messageValues(message);
+  return hasOwnReply(message, pending) && message.mes.includes('<StatusPlaceHolderImpl/>')
+    && jsonObjectSchema.safeParse(variables.stat_data).success && Object.hasOwn(variables, 'schema');
 }
 
 function hasOwnWorldbook(book: OpeningWorldbook, pending: OpeningPending): boolean {
@@ -153,7 +208,7 @@ export function createCharacterCreatorSession(adapter: TavernOpeningAdapter, fra
   let initialError: CreatorFeedback | null = null;
   let initialDraft: OpeningChatDraft | null = null;
   let currentDraft: OpeningChatDraft | null = null;
-  let preparingTarget: OpeningTarget | null = null;
+  let preparing: OpeningTarget | OpeningTwoPending | null = null;
   let preGenerationMetadata: { memory: OpeningCapture['metadata']; server: OpeningCapture['metadata'] } | null = null;
   const emit = (event: HostEvent) => { for (const listener of listeners) listener(event); };
   try {
@@ -195,8 +250,10 @@ export function createCharacterCreatorSession(adapter: TavernOpeningAdapter, fra
   const bounded = async <T>(operation: (signal: AbortSignal) => Promise<T>, ms = 20000): Promise<T> => {
     const check = () => {
       assertCurrent();
-      if (preparingTarget) {
-        const fields = openingConflicts(adapter.capture(), preparingTarget);
+      if (preparing) {
+        const expectedTarget = 'layout' in preparing ? preparing.target : preparing;
+        const pending = 'layout' in preparing ? preparing : undefined;
+        const fields = openingConflicts(adapter.capture(), expectedTarget, pending);
         if (fields.length) {
           throw new CreatorError('The chat changed while preparing the opening. This opening was stopped.', undefined,
             `The chat changed while preparing the opening. This opening was stopped. Changed fields: ${fields.join(', ')}. Check the current chat and retry.`);
@@ -236,7 +293,7 @@ export function createCharacterCreatorSession(adapter: TavernOpeningAdapter, fra
     if (old) return old;
     const key = store.key;
     const pending = operation().finally(() => {
-      preparingTarget = null;
+      preparing = null;
       if (map.get(key) === pending) map.delete(key);
     });
     map.set(key, pending); return pending;
@@ -269,15 +326,44 @@ export function createCharacterCreatorSession(adapter: TavernOpeningAdapter, fra
     try { adapter.notifySkippedMvu(pending.mvu?.skipped ?? []); }
     catch { console.warn('The opening was saved; these fields were not written to MVU:', pending.mvu?.skipped ?? []); }
     emit({ type: 'progress', message: { key: reload ? 'Opening saved. Refreshing chat.' : 'Opening saved. Recovery records were cleaned up.' } });
-    preparingTarget = null;
+    preparing = null;
     if (!reload) return;
     try { await bounded(() => adapter.reload()); }
     catch {
       if (!lifetime.signal.aborted) emit({ type: 'progress', message: { key: 'Opening saved. Refresh chat to see the first turn.' } });
     }
   };
-  const commit = async (pending: OpeningPending) => {
-    preparingTarget = null;
+  const prepareWorldbook = async (pending: OpeningPending, server: OpeningCapture) => {
+    let actual = await bounded((signal) => adapter.readWorldbook(pending.worldbookName, signal));
+    emit({ type: 'progress', message: { key: 'Saving the opening guide worldbook.' } });
+    if (!actual) {
+      const desired = createOwnedWorldbook(pending);
+      await bounded(() => adapter.createEmptyWorldbook(pending.worldbookName));
+      // Creation and content persistence are two distinct writes. An interruption
+      // here leaves an unowned object; retries must select a new attempt/name.
+      await bounded(() => adapter.writeWorldbook(pending.worldbookName, desired));
+      actual = await bounded((signal) => adapter.readWorldbook(pending.worldbookName, signal));
+    }
+    if (!actual || !hasOwnWorldbook(actual, pending)
+      && server.worldbookName !== pending.worldbookName && adapter.capture().worldbookName !== pending.worldbookName) {
+      throw new CreatorError('Writing the target worldbook is not confirmed. Retry with another worldbook.');
+    }
+    return actual;
+  };
+  const mergeMetadata = (memory: OpeningCapture, server: OpeningCapture, pending: OpeningPending) => {
+    const metadata = { ...memory.metadata, ...server.metadata };
+    // Native generation may advance timed effects before its debounced save.
+    if (preGenerationMetadata && memory.metadata.timedWorldInfo !== undefined
+      && jsonEqual(preGenerationMetadata.memory.timedWorldInfo ?? null, preGenerationMetadata.server.timedWorldInfo ?? null)
+      && !jsonEqual(memory.metadata.timedWorldInfo, preGenerationMetadata.memory.timedWorldInfo ?? null)
+      && jsonEqual(server.metadata.timedWorldInfo ?? null, preGenerationMetadata.server.timedWorldInfo ?? null)) {
+      metadata.timedWorldInfo = memory.metadata.timedWorldInfo;
+    }
+    if (metadata.world_info === pending.worldbookName) delete metadata.world_info;
+    return metadata;
+  };
+  const commitSingle = async (pending: OpeningSinglePending) => {
+    preparing = null;
     if (!jsonEqual(pending.target, target)) throw new CreatorError('The pending record belongs to another chat. Preserve its original content for investigation.');
     let server = await bounded((signal) => adapter.readChat(pending.target, signal));
     // The marker was saved together with this attempt's first turn and MVU.
@@ -293,20 +379,7 @@ export function createCharacterCreatorSession(adapter: TavernOpeningAdapter, fra
     if (pending.mvu === null) requireInitial({ target: pending.target, message: pending.baseline.message }, true);
     const issues = [...validateOpeningStart(pending.values), ...validateOpeningRandomState(pending.target.coreVersion, pending.values), ...validateOpeningFirstText(pending.firstText, pending.values.opening.kind)];
     if (issues.length) throw new CreatorError('The pending opening could not be verified. Preserve its original content and update the creator.');
-    let actual = await bounded((signal) => adapter.readWorldbook(pending.worldbookName, signal));
-    emit({ type: 'progress', message: { key: 'Saving the opening guide worldbook.' } });
-    if (!actual) {
-      const desired = createOwnedWorldbook(pending);
-      await bounded(() => adapter.createEmptyWorldbook(pending.worldbookName));
-      // Creation and content persistence are two distinct writes. An interruption
-      // here leaves an unowned object; retries must select a new attempt/name.
-      await bounded(() => adapter.writeWorldbook(pending.worldbookName, desired));
-      actual = await bounded((signal) => adapter.readWorldbook(pending.worldbookName, signal));
-    }
-    if (!actual || !hasOwnWorldbook(actual, pending)
-      && server.worldbookName !== pending.worldbookName && adapter.capture().worldbookName !== pending.worldbookName) {
-      throw new CreatorError('Writing the target worldbook is not confirmed. Retry with another worldbook.');
-    }
+    const actual = await prepareWorldbook(pending, server);
     // The book is reference material; never bind or activate it automatically.
     // Recheck the server after book I/O before replacing the initial message.
     server = await bounded((signal) => adapter.readChat(pending.target, signal));
@@ -315,17 +388,7 @@ export function createCharacterCreatorSession(adapter: TavernOpeningAdapter, fra
     const memory = adapter.capture();
     requireBaseline(pending, memory);
     const message = createCommittedMessage(pending, server.message, memory.message);
-    const metadata = { ...memory.metadata, ...server.metadata };
-    // Native World Info updates live metadata before its debounced save. Keep
-    // that whole value only while the persisted timed state has not advanced.
-    if (preGenerationMetadata && memory.metadata.timedWorldInfo !== undefined
-      && jsonEqual(preGenerationMetadata.memory.timedWorldInfo ?? null, preGenerationMetadata.server.timedWorldInfo ?? null)
-      && !jsonEqual(memory.metadata.timedWorldInfo, preGenerationMetadata.memory.timedWorldInfo ?? null)
-      && jsonEqual(server.metadata.timedWorldInfo ?? null, preGenerationMetadata.server.timedWorldInfo ?? null)) {
-      metadata.timedWorldInfo = memory.metadata.timedWorldInfo;
-    }
-    // Remove only this attempt's old binding in the same save as the first turn.
-    if (metadata.world_info === pending.worldbookName) delete metadata.world_info;
+    const metadata = mergeMetadata(memory, server, pending);
     emit({ type: 'progress', message: { key: 'Saving the first turn and verifying the server result.' } });
     try {
       await bounded(() => adapter.setMessage(pending.target, message));
@@ -342,6 +405,127 @@ export function createCharacterCreatorSession(adapter: TavernOpeningAdapter, fra
     await maintainBook(pending.worldbookName, actual);
     await finish(pending);
   };
+
+  const commitTwo = async (initial: OpeningTwoPending) => {
+    let pending = initial;
+    preparing = null;
+    if (!jsonEqual(pending.target, target)) throw new CreatorError('The pending record belongs to another chat. Preserve its original content for investigation.');
+    let server = await bounded((signal) => adapter.readChat(pending.target, signal));
+    if (hasOwnCompletion(server.message, pending)) {
+      await maintainBook(pending.worldbookName, undefined, false);
+      await finish(pending, false); return;
+    }
+    const issues = [...validateOpeningStart(pending.values), ...validateOpeningRandomState(pending.target.coreVersion, pending.values)];
+    const textIssues = pending.firstText === null ? [] : validateOpeningFirstText(pending.firstText, pending.values.opening.kind);
+    if (issues.length || textIssues.length) throw new CreatorError('The pending opening could not be verified. Preserve its original content and update the creator.');
+    requireBaseline(pending, server);
+    requireBaseline(pending, adapter.capture());
+    const actual = await prepareWorldbook(pending, server);
+    server = await bounded((signal) => adapter.readChat(pending.target, signal));
+    requireBaseline(pending, server);
+    let memory = adapter.capture();
+    requireBaseline(pending, memory);
+    preparing = pending;
+    if (!hasOwnSetup(server.message, pending)) {
+      // A previous save may have changed only memory. Reuse the same frozen setup.
+      const message = createCommittedMessage(pending, server.message, memory.message);
+      const metadata = { ...memory.metadata, ...server.metadata };
+      if (metadata.world_info === pending.worldbookName) delete metadata.world_info;
+      try {
+        await bounded(() => adapter.setMessage(pending.target, message));
+        await bounded(() => adapter.saveChat(metadata));
+      } catch { assertCurrent(); }
+      server = await bounded((signal) => adapter.readChat(pending.target, signal));
+      if (!hasOwnSetup(server.message, pending)) throw new CreatorError('The saved result still needs confirmation.');
+    }
+    if (pending.firstText === null) {
+      memory = adapter.capture();
+      preGenerationMetadata = { memory: memory.metadata, server: server.metadata };
+      emit({ type: 'progress', message: { key: 'Preparing the first story turn.' } });
+      let firstText: string;
+      try {
+        firstText = await bounded(() => adapter.generate(pending.attemptId,
+          '根据当前预设和世界书规则，结合第零楼的开局资料与情景撰写开局首轮。', pending.setupText), 180000);
+      } catch (error) {
+        try { adapter.stopGeneration(pending.attemptId); } catch { /* Generation may already have stopped. */ }
+        throw error;
+      }
+      const textIssues = validateOpeningFirstText(firstText, pending.values.opening.kind);
+      if (textIssues.length) throw new OpeningRuleError(textIssues[0]!);
+      pending = { ...pending, firstText };
+      save({ values: pending.values, step: currentDraft?.step ?? 4, pending });
+      preparing = pending;
+    }
+    // Only native message creation emits the receive event that MVU owns. Never
+    // recreate or replay it when an interrupted request already left this reply.
+    server = await bounded((signal) => adapter.readChat(pending.target, signal));
+    requireBaseline(pending, server);
+    memory = adapter.capture();
+    requireBaseline(pending, memory);
+    if (!memory.reply && server.reply) throw new CreatorError('The current chat changed or was modified. This opening was stopped. Changed fields: /target.');
+    if (!memory.reply) {
+      const firstText = pending.firstText;
+      const extra = { [OPENING_REPLY_KEY]: openingReplyReceiptCodec.encode({ attemptId: pending.attemptId, worldbookName: pending.worldbookName }) };
+      try { await bounded(() => adapter.appendReply(firstText!, extra), 180000); }
+      catch { assertCurrent(); }
+    }
+    memory = adapter.capture();
+    requireBaseline(pending, memory);
+    if (!memory.reply) throw new CreatorError('The saved result still needs confirmation.');
+    try {
+      // MVU can throttle MESSAGE_RECEIVED, so the native creator may return
+      // before parsing finishes. Observe its result without replaying the event.
+      await bounded(async (signal) => {
+        while (!signal.aborted) {
+          const current = adapter.capture();
+          requireBaseline(pending, current);
+          if (current.reply && hasParsedReply(current.reply, pending)) return current;
+          await new Promise<void>((resolve) => setTimeout(resolve, 100));
+        }
+        throw new CreatorError('MVU has not finished processing the opening reply. Check MVU, retry its update, then continue the opening.');
+      }, 180000);
+    } catch (error) {
+      assertCurrent();
+      const current = adapter.capture();
+      requireBaseline(pending, current);
+      if (!current.reply || !hasParsedReply(current.reply, pending)) {
+        throw new CreatorError('MVU has not finished processing the opening reply. Check MVU, retry its update, then continue the opening.', undefined, undefined, { cause: error });
+      }
+    }
+    server = await bounded((signal) => adapter.readChat(pending.target, signal));
+    requireBaseline(pending, server);
+    memory = adapter.capture();
+    requireBaseline(pending, memory);
+    // Native MVU owns floor one's variables. Finalization changes only the setup
+    // text/receipt and saves the current chat; it never restores that reply's data.
+    const message = structuredClone(server.message);
+    preserveActiveEjsFlag(message, memory.message, pending.target.swipeId);
+    message.mes = setupDisplayText(pending);
+    if (message.swipes) message.swipes[pending.target.swipeId] = message.mes;
+    message.extra = { ...message.extra, [OPENING_OWNERSHIP_KEY]: openingCompletionCodec.encode({
+      attemptId: pending.attemptId, worldbookName: pending.worldbookName, layout: pending.layout,
+    }) };
+    delete message.extra.display_text;
+    if (Array.isArray(message.swipe_info)) {
+      const info = jsonObjectSchema.parse(message.swipe_info[pending.target.swipeId]);
+      const extra: ReturnType<typeof messageValues> = { ...jsonObjectSchema.parse(info.extra ?? {}), [OPENING_OWNERSHIP_KEY]: message.extra[OPENING_OWNERSHIP_KEY]! };
+      delete extra.display_text;
+      message.swipe_info[pending.target.swipeId] = { ...info, extra };
+    }
+    const metadata = mergeMetadata(memory, server, pending);
+    preparing = null;
+    try {
+      await bounded(() => adapter.setMessage(pending.target, message));
+      await bounded(() => adapter.saveChat(metadata));
+    } catch { assertCurrent(); }
+    server = await bounded((signal) => adapter.readChat(pending.target, signal));
+    if (!hasOwnCompletion(server.message, pending) || !server.reply || !hasParsedReply(server.reply, pending)) {
+      throw new CreatorError('The saved result still needs confirmation.');
+    }
+    await maintainBook(pending.worldbookName, actual);
+    await finish(pending);
+  };
+  const commit = (pending: OpeningPending) => pending.layout === 'two-message' ? commitTwo(pending) : commitSingle(pending);
 
   return {
     target, initialDraft, initialError,
@@ -364,37 +548,27 @@ export function createCharacterCreatorSession(adapter: TavernOpeningAdapter, fra
         if (issues.length) throw new OpeningRuleError(issues[0]!.code);
         save({ values: frozen, step, pending: null });
         const baseline = adapter.capture();
-        preparingTarget = baseline.target;
+        preparing = baseline.target;
         const server = await bounded((signal) => adapter.readChat(baseline.target, signal));
         const fields = openingConflicts(server, baseline.target);
         if (fields.length) {
           throw new CreatorError('The initial message cannot be replaced safely. The opening was stopped.', undefined,
             `The initial message cannot be replaced safely. The opening was stopped. Changed fields: ${fields.join(', ')}. Check the chat and retry.`);
         }
-        const mvu = await bounded(() => prepareOpeningMvu(messageValues(baseline.message), frozen, adapter.validateMvu));
+        const variables = messageValues(baseline.message);
+        if (!Object.hasOwn(variables, 'schema')) {
+          throw new CreatorError('MVU variables for this opening are not initialized. Check MVU and the variable script before retrying.');
+        }
+        const mvu = await bounded(() => prepareOpeningMvu(variables, frozen, adapter.validateMvu));
         const attemptId = uuidv4();
         const settingEntries = createOpeningSettingEntries(frozen);
         const settingText = settingEntries.map((entry) => entry.content).join('\n\n');
-        emit({ type: 'progress', message: { key: frozen.opening.kind === 'generated' ? 'Preparing the first story turn.' : 'Preparing the opening.' } });
-        let firstText: string;
-        if (frozen.opening.kind === 'fixed') firstText = frozen.opening.text;
-        else {
-          preGenerationMetadata = { memory: baseline.metadata, server: server.metadata };
-          try {
-            firstText = await bounded(() => adapter.generate(attemptId,
-              `根据当前预设和世界书规则，结合人物设定与以下情景撰写开局首轮。\n${frozen.opening.kind === 'generated' ? frozen.opening.scene : ''}`,
-              settingText), 180000);
-          } catch (error) {
-            try { adapter.stopGeneration(attemptId); } catch { /* Generation may already have stopped. */ }
-            throw error;
-          }
-        }
-        const textIssues = validateOpeningFirstText(firstText, frozen.opening.kind);
-        if (textIssues.length) throw new OpeningRuleError(textIssues[0]!);
-        const pending = openingPendingSchema.parse({ attemptId, target: baseline.target,
-          baseline: { message: baseline.message, worldbookName: baseline.worldbookName },
-          values: frozen, firstText, settingEntries, mvu, worldbookName: `道渊开局 · ${attemptId}` });
-        // bounded() has already checked the target and replaceable text after generation.
+        const setupText = [settingText, frozen.opening.kind === 'generated' && frozen.opening.scene
+          ? `【开局情景】\n${frozen.opening.scene}` : ''].filter(Boolean).join('\n\n');
+        const pending = openingPendingSchema.parse({ layout: 'two-message', attemptId, target: baseline.target,
+          baseline: { message: baseline.message, worldbookName: baseline.worldbookName }, values: frozen,
+          firstText: frozen.opening.kind === 'fixed' ? frozen.opening.text : null,
+          setupText, settingEntries, mvu, worldbookName: `道渊开局 · ${attemptId}` });
         save({ values: frozen, step, pending });
         await commit(pending);
       });

@@ -428,7 +428,7 @@ export function VersionSubmissionWorkspace({
 
   function releaseFailureDetails(error: unknown, operation: 'validate_draft' | 'submit_draft') {
     const failure = getWorkshopAuthoringFailureDetails(error);
-    const snapshot = releaseController.snapshot;
+    const snapshot = releaseController.readSnapshot();
     const matchesFailure = (snapshot.state === 'error' || snapshot.state === 'conflict')
       && failure.failureId === snapshot.failureId;
     return {
