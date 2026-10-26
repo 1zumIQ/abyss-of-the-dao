@@ -1,4 +1,4 @@
-import { wellFormedUnicodeTextSchema } from '@daoyuan/schema/text';
+import { normalizedTextSchema } from '@daoyuan/schema/text';
 import { z } from 'zod';
 
 /**
@@ -32,13 +32,7 @@ export const workshopContentKeywordsSchema = z.array(
   z.string().max(WORKSHOP_CONTENT_LIMITS.keyword),
 ).max(WORKSHOP_CONTENT_LIMITS.keywords);
 
-export const workshopNormalizedTextSchema = wellFormedUnicodeTextSchema
-  .refine((value) => value.normalize('NFC') === value, {
-    message: 'Text must use NFC normalization',
-  })
-  .refine((value) => !value.includes('\r'), {
-    message: 'Text must use LF line endings',
-  });
+export const workshopNormalizedTextSchema = normalizedTextSchema;
 
 export const workshopNormalizedLabelSchema = workshopNormalizedTextSchema
   .min(1)

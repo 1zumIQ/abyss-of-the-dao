@@ -4,7 +4,8 @@
   "private": true,
   "type": "module",
   "exports": {
-    "./app": "./src/main.ts"
+    "./app": "./src/main.ts",
+    "./startup": "./src/startup.ts"
   },
   "scripts": {
     "typecheck": "tsrs -p tsconfig.json --noEmit && tsrs -p tsconfig.test.json --noEmit && vue-tsc --noEmit -p tsconfig.vue.json",
@@ -29,6 +30,7 @@
   "devDependencies": {
     "@daoyuan/config": "workspace:*",
     "@testing-library/react": "catalog:",
+    "@types/jsdom": "catalog:",
     "@types/node": "catalog:",
     "@vitejs/plugin-vue": "catalog:",
     "eslint": "catalog:",

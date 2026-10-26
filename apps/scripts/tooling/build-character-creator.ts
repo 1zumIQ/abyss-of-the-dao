@@ -11,6 +11,7 @@ import { createOpeningDraft } from '@daoyuan/domain/opening/draft';
 import { openingDirectorySchemaV1 } from '@daoyuan/domain/opening/directory';
 import { OPENING_CORE_VERSIONS } from '@daoyuan/content/versioning/cards';
 import { openingBuiltinSnapshotSchema } from '@daoyuan/card-data/opening/contracts';
+import { createCharacterCreatorStartupScript, createCharacterCreatorBootstrapScript } from '@daoyuan/character-creator/startup';
 
 const scriptsRoot = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const require = createRequire(import.meta.url);
@@ -66,23 +67,11 @@ export function createCharacterCreatorHtml(javascript: string, css: string, boot
 <style>html,body{margin:0;padding:0;color:var(--foreground)}</style>
 ${debug ? '<script src="./vue.runtime.global.prod.js"></script><script src="./zod.global.js"></script>' : ''}</head><body>
 <div id="daoyuan-character-creator" role="region" aria-label="Reshape Your Fate">Loading the opening creator…</div>
-<script>(function(){
-var root=document.getElementById('daoyuan-character-creator');
-var runtime=globalThis.Vue;
-if(!runtime||typeof runtime.createApp!=='function'||typeof runtime.shallowRef!=='function'||!/^3\\.(?:[5-9]|[1-9]\\d)(?:\\.|$)/.test(runtime.version||'')){
-root.textContent='The character creator requires Vue 3.5 or newer from Tavern Helper. Update Tavern Helper and verify that its bundled libraries have loaded.';return;}
-var zod=globalThis.z;
-if(!zod||typeof zod.object!=='function'||typeof zod.uuidv4!=='function'){
-root.textContent='The character creator requires Zod v4 from Tavern Helper. Update Tavern Helper and verify that its bundled libraries have loaded.';return;}
+<script>${createCharacterCreatorStartupScript(`
 function decode(value){return new TextDecoder().decode(Uint8Array.from(atob(value),function(c){return c.charCodeAt(0);}));}
-try{var style=document.createElement('style');style.textContent=decode('${styles}');document.head.appendChild(style);
+var style=document.createElement('style');style.textContent=decode('${styles}');document.head.appendChild(style);
 var script=document.createElement('script');script.textContent=decode('${payload}');document.body.appendChild(script);
-}catch(error){root.textContent='The creator could not load. Check your Tavern Helper version and reopen it. No opening was submitted to this chat.';}
-})();</script></body></html>`;
-}
-
-function productionBoot(): string {
-  return `void ${CHARACTER_CREATOR_GLOBAL}.bootstrapCharacterCreator(window).catch(function(error){var root=document.getElementById('daoyuan-character-creator');if(root){root.replaceChildren();var message=document.createElement('p');message.style.cssText='padding:1.5rem;font:1rem/1.8 sans-serif';message.textContent=error&&error.name==='ZodError'?'Tavern Helper provided an incomplete API. Update it, verify the character card version, and reopen the creator.':error instanceof Error?error.message:'Could not connect to Tavern Helper. Update it and reopen the creator.';root.appendChild(message);}});`;
+`)}</script></body></html>`;
 }
 
 function debugBoot(workshopOrigin: string): string {
@@ -210,7 +199,7 @@ export async function buildCharacterCreator(options: BuildCharacterCreatorOption
   if (!chunks[0].code.includes(BUILD_ID_PLACEHOLDER)) throw new Error('Character creator bundle lost its build identity');
   const regexFor = (bundle: string) => characterCreatorRegexSchema.parse({
     id: CHARACTER_CREATOR_REGEX_ID, scriptName: 'Reshape Your Fate · Workshop opening creator',
-    findRegex: '\\[重塑仙缘\\]', replaceString: `\`\`\`html\n${createCharacterCreatorHtml(bundle, css, productionBoot())}\n\`\`\``, trimStrings: [], placement: [2],
+    findRegex: '\\[重塑仙缘\\]', replaceString: `\`\`\`html\n${createCharacterCreatorHtml(bundle, css, createCharacterCreatorBootstrapScript(CHARACTER_CREATOR_GLOBAL))}\n\`\`\``, trimStrings: [], placement: [2],
     disabled: false, markdownOnly: true, promptOnly: false, runOnEdit: true, substituteRegex: 0, minDepth: null, maxDepth: null,
   });
   // Hash the complete shipped Regex (bundle, CSS, loader, boot and metadata) with the

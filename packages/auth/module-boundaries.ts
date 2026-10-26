@@ -72,6 +72,11 @@ export default {
     ],
     'shared-auth.wiki-config': ['shared-auth.session-config'],
     'shared-auth.wiki-discord-oauth': [
+      'monitoring.failure-phase',
+      'shared-auth.wiki-dpop-consumer',
+      'shared-auth.wiki-external-embed',
+      'shared-auth.wiki-embed-session',
+      'shared-auth.wiki-session',
       'http.request-body',
       'i18n.core',
       'schema.versioned-envelope',

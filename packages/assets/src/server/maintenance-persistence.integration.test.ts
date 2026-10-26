@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
 
-import { createWorkshopPackageDraft } from '@daoyuan/editor/authoring/server/package-create';
+import { authoringDraftCodec } from '@daoyuan/domain/mod-content';
+import { canonicalJsonIdentity } from '@daoyuan/schema/canonical-json-identity';
 import { WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES } from '@daoyuan/domain/assets';
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import {
@@ -12,12 +13,16 @@ import {
 } from '@daoyuan/blob/workshop';
 import type { WorkshopDatabase, WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {
+  workshopAuthoringDrafts,
   workshopCleanupOutbox,
   workshopImageNormalizationPermits,
   workshopImageUploadIntents,
+  workshopPackages,
+  workshopPackageVersionWorkflows,
   workshopPrivateImageObjects,
   workshopProfileUsage,
   workshopPublisherProfiles,
+  workshopUnpublishedQuotaAllocations,
 } from '@daoyuan/database/workshop/schema';
 import {
   withReplicaFixtureWrites,
@@ -25,12 +30,12 @@ import {
   type WorkshopPGliteTestDatabase,
 } from '@daoyuan/database/testing/workshop/pglite';
 
-import { createDrizzleWorkshopImageAttachmentPersistence } from '@daoyuan/assets/server/drizzle-attachment-persistence';
-import { createDrizzleWorkshopImageMaintenancePersistence } from '@daoyuan/assets/server/drizzle-maintenance-persistence';
-import { createDrizzleWorkshopImageNormalizationPersistence } from '@daoyuan/assets/server/drizzle-normalization-persistence';
-import { createWorkshopImageAssetMaintenanceOperations } from '@daoyuan/assets/server/maintenance-operations';
-import { unwrapImagePersistenceResult } from '@daoyuan/assets/server/operation-primitives';
-import { transitionDisposablePrivateImageToPendingDelete } from '@daoyuan/assets/server/private-image-gc-transition';
+import { createDrizzleWorkshopImageAttachmentPersistence } from './drizzle-attachment-persistence';
+import { createDrizzleWorkshopImageMaintenancePersistence } from './drizzle-maintenance-persistence';
+import { createDrizzleWorkshopImageNormalizationPersistence } from './drizzle-normalization-persistence';
+import { createWorkshopImageAssetMaintenanceOperations } from './maintenance-operations';
+import { unwrapImagePersistenceResult } from './operation-primitives';
+import { transitionDisposablePrivateImageToPendingDelete } from './private-image-gc-transition';
 
 const profileId = '019b1022-8a8e-7a86-96e8-3d458ac37301';
 const packageRecordId = '019b1022-8a8e-7a86-96e8-3d458ac37302';
@@ -76,7 +81,7 @@ let testDatabase: WorkshopPGliteTestDatabase;
 
 beforeEach(async () => {
   testDatabase = await createWorkshopPGliteTestDatabase();
-  await testDatabase.execute(async (database) => {
+  await inTransaction(async (database) => {
     await database.insert(workshopPublisherProfiles).values({
       profileId,
       discordSubjectKey: `dsk_v1_${'b'.repeat(64)}`,
@@ -86,18 +91,54 @@ beforeEach(async () => {
       publicDisplayName: 'Asset Maintenance',
     });
     await database.insert(workshopProfileUsage).values({ profileId });
+    // Maintenance only needs a persisted reference owner; authoring admission is
+    // exercised by the App's Editor/Assets integration suites.
+    await database.insert(workshopPackages).values({
+      packageRecordId,
+      type: 'mod',
+      slug: 'snow',
+      ownerProfileId: profileId,
+      publisherId: actor.publisherId,
+      createdByProfileId: profileId,
+    });
+    await database.insert(workshopPackageVersionWorkflows).values({
+      workItemId,
+      packageRecordId,
+      createdByProfileId: profileId,
+    });
+    const contentEnvelope = authoringDraftCodec.encode({
+      version: '1.0.0',
+      displayName: 'Snow',
+      summary: '',
+      tags: [],
+      dependencies: {},
+      conflicts: {},
+      entries: {},
+      openingPresets: {},
+      ordering: { worldbookOrder: [], regexOrder: [], styleOrder: [], openingPresetOrder: [] },
+      readme: null,
+      styles: {},
+      assets: {},
+    });
+    const identity = canonicalJsonIdentity(contentEnvelope);
+    await database.insert(workshopAuthoringDrafts).values({
+      draftId,
+      workItemId,
+      contentEnvelope,
+      contentHash: identity.sha256,
+      payloadBytes: identity.payloadBytes,
+      baseContentHash: identity.sha256,
+      basePayloadBytes: identity.payloadBytes,
+      createdByProfileId: profileId,
+      updatedByProfileId: profileId,
+    });
+    await database.insert(workshopUnpublishedQuotaAllocations).values({
+      packageRecordId,
+      workItemId,
+      contentOwnerProfileId: profileId,
+      contentBytes: identity.payloadBytes,
+    });
   });
-  const authoringIds = [packageRecordId, workItemId, draftId][Symbol.iterator]();
-  await inTransaction((transaction) => createWorkshopPackageDraft(
-    actor,
-    transaction,
-    'mod',
-    {
-      schemaVersion: 1,
-      data: { clientRequestId, displayName: 'Snow', slug: 'snow' },
-    },
-    () => authoringIds.next().value!,
-  ));
 });
 
 afterEach(async () => {
@@ -119,63 +160,35 @@ async function seedPersistedRows(
 }
 
 function createPrivateBlobStore() {
-  const objects = new Map<string, Readonly<{
-    bytes: Buffer;
-    metadata: WorkshopBlobMetadata<'private'>;
-  }>>();
+  const objects = new Map<ServerOwnedBlobPathname, WorkshopBlobMetadata<'private'>>();
   let deleteFailures = 0;
   let deleteCalls = 0;
   let headCalls = 0;
 
-  function seed(pathname: ServerOwnedBlobPathname, bytes = Buffer.from([1])): void {
-    objects.set(pathname, Object.freeze({
-      bytes,
-      metadata: Object.freeze({
-        pathname,
-        url: `https://private.example/${pathname}`,
-        contentType: 'image/webp',
-        contentDisposition: 'inline',
-        cacheControl: 'private, no-store',
-        etag: `etag-${bytes.byteLength}-${bytes[0]?.toString(16) ?? 'empty'}`,
-        size: bytes.byteLength,
-        uploadedAt: new Date(createdAt),
-      }),
-    }));
+  function seed(pathname: ServerOwnedBlobPathname): void {
+    objects.set(pathname, {
+      pathname,
+      url: `https://private.example/${pathname}`,
+      contentType: 'image/webp',
+      contentDisposition: 'inline',
+      cacheControl: 'private, no-store',
+      etag: 'fixture-etag',
+      size: canonicalByteLength,
+      uploadedAt: createdAt,
+    });
   }
 
   const store: WorkshopBlobStorePort<'private'> = Object.freeze({
     access: 'private' as const,
-    async get(pathname) {
-      const object = objects.get(pathname);
-      if (!object) return null;
-      return Object.freeze({
-        metadata: object.metadata,
-        stream: new ReadableStream<Uint8Array>({
-          start(controller) {
-            controller.enqueue(object.bytes);
-            controller.close();
-          },
-        }),
-      });
+    async get() {
+      throw new Error('Maintenance does not read image bytes');
     },
     async head(pathname) {
       headCalls += 1;
-      return objects.get(pathname)?.metadata ?? null;
+      return objects.get(pathname) ?? null;
     },
-    async put(input) {
-      const bytes = Buffer.isBuffer(input.body)
-        ? Buffer.from(input.body)
-        : Buffer.from(await new Blob([input.body]).arrayBuffer());
-      seed(input.pathname, bytes);
-      const metadata = objects.get(input.pathname)!.metadata;
-      return Object.freeze({
-        pathname: input.pathname,
-        url: metadata.url,
-        contentType: input.contentType,
-        contentDisposition: 'inline',
-        etag: metadata.etag,
-        verifiedSha256: canonicalSha256,
-      });
+    async put() {
+      throw new Error('Maintenance does not write image bytes');
     },
     async delete(pathname) {
       deleteCalls += 1;

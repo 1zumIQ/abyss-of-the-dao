@@ -48,7 +48,7 @@
     "./opening/directory": "./src/opening/directory.ts",
     "./opening/directory-projection": "./src/opening/directory-projection.ts",
     "./opening/draft": "./src/opening/draft.ts",
-    "./opening/messages": "./src/opening/messages.ts",
+    "./opening/issues": "./src/opening/issues.ts",
     "./registry/artifact-download": "./src/registry/artifact-download-capability.ts",
     "./registry/authority": "./src/registry/authority.ts",
     "./registry/consumer-failure": "./src/registry/consumer-failure.ts",
@@ -80,7 +80,6 @@
   "dependencies": {
     "@dagrejs/graphlib": "catalog:",
     "@daoyuan/content": "workspace:*",
-    "@daoyuan/i18n": "workspace:*",
     "@daoyuan/modal": "workspace:*",
     "@daoyuan/schema": "workspace:*",
     "@noble/curves": "catalog:",

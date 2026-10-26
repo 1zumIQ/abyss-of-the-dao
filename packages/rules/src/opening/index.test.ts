@@ -2,9 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   applyOpeningAtom,
   applyOpeningPreset,
-  rememberOpeningUndo,
   switchOpeningMode,
-  undoOpeningChange,
   validateOpeningStart,
 } from './index';
 import {
@@ -53,7 +51,7 @@ describe('opening draft application', () => {
     const result = applyOpeningPreset(current, { entryId, displayName: '新局', scope: 'complete', values: { mode: 'normal', protagonist: { name: '新主角', realm: '化神', spiritRoot: '手动' } } });
     expect(result.draft).toMatchObject({ mode: 'normal', protagonist: { name: '新主角', realm: '未修炼', race: '人族', spiritRoot: '', fortunes: [], techniques: [] }, companions: [], opening: { kind: 'generated', scene: '' }, random: { fortuneRolls: 0, spiritRootRolls: 0, spiritRootResult: null } });
     expect(result.skipped).toHaveLength(2);
-    expect(undoOpeningChange(rememberOpeningUndo([], result.previous!)).draft).toEqual(current);
+    expect(result.previous).toEqual(current);
   });
   it('applies current-companion fields and resolves rename collision by retaining the edited final person', () => {
     const current = createOpeningDraft();
@@ -100,15 +98,7 @@ describe('mode and start rules', () => {
     draft.random.spiritRootResult = '凡品 · 金灵根 (杂乱不堪，四/五灵根混杂)';
     expect(validateOpeningStart(draft)).toEqual([]);
   });
-  it('limits undo to twenty explicit operations', () => {
-    let history = [] as ReturnType<typeof createOpeningDraft>[];
-    for (let index = 0; index < 25; index += 1) history = rememberOpeningUndo(history, { ...createOpeningDraft(), protagonist: { ...createOpeningDraft().protagonist, name: String(index) } });
-    expect(history).toHaveLength(20);
-    expect(history[0]?.protagonist.name).toBe('5');
-    expect(undoOpeningChange(history).draft?.protagonist.name).toBe('24');
-  });
 });
-
 
 describe('random candidate constraints', () => {
   it.each(['too many', 'duplicate', 'without a draw'] as const)('rejects candidates %s independently of version data', (kind) => {

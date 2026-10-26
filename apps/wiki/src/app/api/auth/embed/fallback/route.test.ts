@@ -1,9 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DAOYUAN_WIKI_LEGAL_VERSION } from '@daoyuan/auth/contracts';
-import {
-  createDiscordSessionToken,
-  readAuthSessionRuntimeConfig,
-} from '@/platform/auth/server';
+import { readAuthSessionRuntimeConfig } from '@/platform/auth/server';
+import { createDiscordSessionToken } from '@daoyuan/auth/wiki/session';
+
 import { DELETE, PUT } from './route';
 
 const ROUTE_URL = 'https://daoyuan.mayuworld.com/api/auth/embed/fallback';

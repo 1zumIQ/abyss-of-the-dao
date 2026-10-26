@@ -1682,6 +1682,9 @@ importers:
       '@testing-library/react':
         specifier: 'catalog:'
         version: 16.3.2(@testing-library/dom@10.4.1)(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@types/jsdom':
+        specifier: 'catalog:'
+        version: 30.0.0
       '@types/node':
         specifier: 'catalog:'
         version: 22.19.20
@@ -1996,9 +1999,6 @@ importers:
       '@daoyuan/content':
         specifier: workspace:*
         version: link:../content
-      '@daoyuan/i18n':
-        specifier: workspace:*
-        version: link:../i18n
       '@daoyuan/modal':
         specifier: workspace:*
         version: link:../modal

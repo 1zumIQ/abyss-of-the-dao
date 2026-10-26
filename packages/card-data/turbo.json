@@ -13,11 +13,7 @@
       "passThroughEnv": [],
       "outputs": [],
       "inputs": [
-        "$TURBO_DEFAULT$",
-        "!**/.claude/**",
-        "!**/AGENTS.md",
-        "!**/CLAUDE.md",
-        "!**/README.md",
+        "$TURBO_EXTENDS$",
         "$TURBO_ROOT$/package.json",
         "$TURBO_ROOT$/tsconfig.json",
         "$TURBO_ROOT$/packages/config/package.json",
@@ -39,6 +35,8 @@
         "$TURBO_ROOT$/packages/search/src/**",
         "$TURBO_ROOT$/packages/rule-engine/package.json",
         "$TURBO_ROOT$/packages/rule-engine/src/**",
+        "!$TURBO_ROOT$/packages/*/src/**/*.test.*",
+        "!$TURBO_ROOT$/packages/*/src/**/*.spec.*",
         "!$TURBO_ROOT$/**/README.md"
       ]
     },

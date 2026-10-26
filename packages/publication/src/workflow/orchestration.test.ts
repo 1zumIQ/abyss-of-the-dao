@@ -14,6 +14,7 @@ import {
   publicationWorkflowPublishRegistryStepInputCodec,
   publicationWorkflowPublishRegistryStepOutputCodec,
   publicationWorkflowResultCodec,
+  publicationWorkflowSealRegistryStepOutputCodec,
   PUBLICATION_ASSET_WORK_CONCURRENCY,
 } from '@daoyuan/publication/domain';
 
@@ -66,6 +67,10 @@ const completedOutcomes = Object.freeze({
       registryRequestId,
     }),
   }),
+  seal: Object.freeze({
+    status: 'completed' as const,
+    value: null,
+  }),
   publish: Object.freeze({
     status: 'completed' as const,
     value: Object.freeze({
@@ -85,7 +90,8 @@ const steps = {
   publishAsset: vi.fn<(input: unknown, objectId: string) => Promise<unknown>>(),
   buildArtifact: vi.fn<(input: unknown) => Promise<unknown>>(),
   prepareRegistry: vi.fn<(input: unknown) => Promise<unknown>>(),
-  publishRegistry: vi.fn<(input: unknown) => Promise<unknown>>(),
+  sealRegistry: vi.fn<(input: unknown) => Promise<unknown>>(),
+  commitRegistry: vi.fn<(input: unknown) => Promise<unknown>>(),
   recordFailure: vi.fn<(input: unknown) => Promise<unknown>>(),
   waitForRegistry: vi.fn<(retryAfterMs: number) => Promise<void>>(),
   refreshConsumerPages: vi.fn<() => Promise<void>>(),
@@ -125,7 +131,10 @@ beforeEach(() => {
   steps.prepareRegistry.mockResolvedValue(
     publicationWorkflowPrepareRegistryStepOutputCodec.encode(completedOutcomes.prepare),
   );
-  steps.publishRegistry.mockResolvedValue(
+  steps.sealRegistry.mockResolvedValue(
+    publicationWorkflowSealRegistryStepOutputCodec.encode(completedOutcomes.seal),
+  );
+  steps.commitRegistry.mockResolvedValue(
     publicationWorkflowPublishRegistryStepOutputCodec.encode(completedOutcomes.publish),
   );
   steps.recordFailure.mockResolvedValue(
@@ -156,7 +165,10 @@ describe('release publication orchestration', () => {
         completedOutcomes.prepare,
       ),
     ));
-    steps.publishRegistry.mockResolvedValue(withResumeAdditions(
+    steps.sealRegistry.mockResolvedValue(withResumeAdditions(
+      publicationWorkflowSealRegistryStepOutputCodec.encode(completedOutcomes.seal),
+    ));
+    steps.commitRegistry.mockResolvedValue(withResumeAdditions(
       publicationWorkflowPublishRegistryStepOutputCodec.encode(
         completedOutcomes.publish,
       ),
@@ -199,11 +211,13 @@ describe('release publication orchestration', () => {
         objectId,
       );
     });
-    expect(steps.publishRegistry).toHaveBeenCalledExactlyOnceWith(
-      publicationWorkflowPublishRegistryStepInputCodec.encode(
-        completedOutcomes.prepare.value,
-      ),
-    );
+    for (const step of [steps.sealRegistry, steps.commitRegistry]) {
+      expect(step).toHaveBeenCalledExactlyOnceWith(
+        publicationWorkflowPublishRegistryStepInputCodec.encode(
+          completedOutcomes.prepare.value,
+        ),
+      );
+    }
     expect(steps.recordFailure).not.toHaveBeenCalled();
     expect(steps.refreshConsumerPages).toHaveBeenCalledOnce();
   });
@@ -275,7 +289,8 @@ describe('release publication orchestration', () => {
     expect(steps.listAssets).not.toHaveBeenCalled();
     expect(steps.publishAsset).not.toHaveBeenCalled();
     expect(steps.prepareRegistry).not.toHaveBeenCalled();
-    expect(steps.publishRegistry).not.toHaveBeenCalled();
+    expect(steps.sealRegistry).not.toHaveBeenCalled();
+    expect(steps.commitRegistry).not.toHaveBeenCalled();
     expect(steps.refreshConsumerPages).not.toHaveBeenCalled();
   });
 
@@ -284,8 +299,8 @@ describe('release publication orchestration', () => {
     ['artifact', steps.buildArtifact, completedOutcomes.artifact, steps.listAssets, 2],
     ['asset work', steps.listAssets, completedOutcomes.assetWork, steps.publishAsset, 2],
     ['assets', steps.publishAsset, completedOutcomes.assets, steps.prepareRegistry, 2],
-    ['prepare', steps.prepareRegistry, completedOutcomes.prepare, steps.publishRegistry, 2],
-    ['publish', steps.publishRegistry, completedOutcomes.publish, steps.recordFailure, 3],
+    ['prepare', steps.prepareRegistry, completedOutcomes.prepare, steps.sealRegistry, 2],
+    ['publish', steps.commitRegistry, completedOutcomes.publish, steps.recordFailure, 3],
   ] as const)(
     'fails closed before later work for a future %s output',
     async (_phase, step, data, nextStep, schemaVersion) => {
@@ -321,6 +336,17 @@ describe('release publication orchestration', () => {
     expect(steps.recordFailure).not.toHaveBeenCalled();
   });
 
+  it('rejects a future persisted seal before committing the Registry', async () => {
+    steps.sealRegistry.mockResolvedValue({ schemaVersion: 2, data: completedOutcomes.seal });
+
+    await expect(run(publicationWorkflowInputCodec.encode(input)))
+      .rejects.toMatchObject({ name: 'ZodError' });
+
+    expect(steps.commitRegistry).not.toHaveBeenCalled();
+    expect(steps.recordFailure).not.toHaveBeenCalled();
+    expect(steps.refreshConsumerPages).not.toHaveBeenCalled();
+  });
+
   it('records a Registry preparation failure before any pointer publication', async () => {
     steps.prepareRegistry.mockResolvedValue(
       publicationWorkflowPrepareRegistryStepOutputCodec.encode({
@@ -344,7 +370,8 @@ describe('release publication orchestration', () => {
         failure: safeFailure,
       }),
     );
-    expect(steps.publishRegistry).not.toHaveBeenCalled();
+    expect(steps.sealRegistry).not.toHaveBeenCalled();
+    expect(steps.commitRegistry).not.toHaveBeenCalled();
   });
 
   it('rejects recovered success outside the pointer publication phase', async () => {
@@ -368,12 +395,16 @@ describe('release publication orchestration', () => {
     await expect(run(
       publicationWorkflowInputCodec.encode(input),
     )).rejects.toThrow('Publication failure recovery is invalid for this phase');
-    expect(steps.publishRegistry).not.toHaveBeenCalled();
+    expect(steps.sealRegistry).not.toHaveBeenCalled();
+    expect(steps.commitRegistry).not.toHaveBeenCalled();
   });
 
-  it('records a proven pre-CAS publish failure and stops safely', async () => {
-    steps.publishRegistry.mockResolvedValue(
-      publicationWorkflowPublishRegistryStepOutputCodec.encode({
+  it.each([
+    ['seal', steps.sealRegistry, publicationWorkflowSealRegistryStepOutputCodec],
+    ['commit', steps.commitRegistry, publicationWorkflowPublishRegistryStepOutputCodec],
+  ] as const)('records a proven pre-CAS %s failure and stops safely', async (phase, step, codec) => {
+    step.mockResolvedValue(
+      codec.encode({
         status: 'failed',
         failure: safeFailure,
       }),
@@ -394,17 +425,26 @@ describe('release publication orchestration', () => {
         failure: safeFailure,
       }),
     );
+    if (phase === 'seal') expect(steps.commitRegistry).not.toHaveBeenCalled();
     expect(steps.refreshConsumerPages).not.toHaveBeenCalled();
   });
 
-  it('durably waits for Registry publication beyond the step retry budget', async () => {
+  it.each([
+    ['seal', steps.sealRegistry, publicationWorkflowSealRegistryStepOutputCodec],
+    ['commit', steps.commitRegistry, publicationWorkflowPublishRegistryStepOutputCodec],
+  ] as const)('durably waits for Registry %s beyond the step retry budget', async (phase, step, codec) => {
     for (let attempt = 0; attempt < 5; attempt += 1) {
-      steps.publishRegistry.mockResolvedValueOnce(
-        publicationWorkflowPublishRegistryStepOutputCodec.encode({
+      step.mockResolvedValueOnce(
+        codec.encode({
           status: 'waiting',
           retryAfterMs: 60_000,
         }),
       );
+    }
+    if (phase === 'seal') {
+      steps.waitForRegistry.mockImplementation(async () => {
+        expect(steps.commitRegistry).not.toHaveBeenCalled();
+      });
     }
 
     await expect(run(
@@ -414,14 +454,15 @@ describe('release publication orchestration', () => {
       data: { status: 'succeeded' },
     });
 
-    expect(steps.publishRegistry).toHaveBeenCalledTimes(6);
+    expect(step).toHaveBeenCalledTimes(6);
+    if (phase === 'seal') expect(steps.commitRegistry).toHaveBeenCalledOnce();
     expect(steps.waitForRegistry).toHaveBeenCalledTimes(5);
     expect(steps.waitForRegistry).toHaveBeenCalledWith(60_000);
     expect(steps.recordFailure).not.toHaveBeenCalled();
   });
 
   it('resumes a shipped V1 Registry publish step result', async () => {
-    steps.publishRegistry.mockResolvedValue({
+    steps.commitRegistry.mockResolvedValue({
       schemaVersion: 1,
       data: completedOutcomes.publish,
     });
@@ -433,12 +474,12 @@ describe('release publication orchestration', () => {
       data: { status: 'succeeded' },
     });
 
-    expect(steps.publishRegistry).toHaveBeenCalledOnce();
+    expect(steps.commitRegistry).toHaveBeenCalledOnce();
     expect(steps.recordFailure).not.toHaveBeenCalled();
   });
 
   it('durably waits until Registry failure reconciliation owns the FIFO head', async () => {
-    steps.publishRegistry.mockResolvedValue(
+    steps.commitRegistry.mockResolvedValue(
       publicationWorkflowPublishRegistryStepOutputCodec.encode({
         status: 'failed',
         failure: safeFailure,
@@ -463,7 +504,7 @@ describe('release publication orchestration', () => {
   });
 
   it('resumes a shipped V1 Registry failure-record result', async () => {
-    steps.publishRegistry.mockResolvedValue(
+    steps.commitRegistry.mockResolvedValue(
       publicationWorkflowPublishRegistryStepOutputCodec.encode({
         status: 'failed',
         failure: safeFailure,
@@ -482,7 +523,7 @@ describe('release publication orchestration', () => {
   });
 
   it('completes when failure reconciliation recovers an already-switched pointer', async () => {
-    steps.publishRegistry.mockResolvedValue(
+    steps.commitRegistry.mockResolvedValue(
       publicationWorkflowPublishRegistryStepOutputCodec.encode({
         status: 'failed',
         failure: safeFailure,
@@ -530,7 +571,8 @@ describe('release publication orchestration', () => {
     await expect(run(
       publicationWorkflowInputCodec.encode(input),
     )).rejects.toThrow('Registry publication preparation fence is invalid');
-    expect(steps.publishRegistry).not.toHaveBeenCalled();
+    expect(steps.sealRegistry).not.toHaveBeenCalled();
+    expect(steps.commitRegistry).not.toHaveBeenCalled();
     expect(steps.recordFailure).not.toHaveBeenCalled();
   });
 

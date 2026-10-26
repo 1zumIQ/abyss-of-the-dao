@@ -11,7 +11,7 @@ import {
   type AtomicField,
   type DirectorySource,
 } from '@daoyuan/domain/opening/directory';
-import { openingSchemaIssueCode, type OpeningIssueCode } from '@daoyuan/domain/opening/messages';
+import { openingSchemaIssueCode, type OpeningIssueCode } from '@daoyuan/domain/opening/issues';
 import { applyOpeningPreset } from '@daoyuan/rules/opening';
 import { createOpeningDraft } from '@daoyuan/domain/opening/draft';
 import { Field, FieldLabel } from '@daoyuan/ui/field';

@@ -1,5 +1,5 @@
-import { defineMessages, translate } from '@daoyuan/i18n/core';
-import type { z } from 'zod';
+import { defineMessages } from '@daoyuan/i18n/core';
+import type { OpeningIssueCode } from '@daoyuan/domain/opening/issues';
 
 /** Player-facing copy for opening rule codes. Rules emit codes; consumers translate at render time. */
 export const openingIssueMessages = defineMessages({
@@ -50,7 +50,7 @@ export const openingIssueMessages = defineMessages({
     fortuneOutsideSourceCard: 'Choose fortunes from the current character card.',
     trueFortuneOutsideRandomRange: 'This true fortune is unavailable in the current roll.',
     spiritRootNotOriginal: 'Use a spirit root from the original rolls.',
-  },
+  } satisfies Record<OpeningIssueCode, string>,
   zh: {
     protagonistNameRequired: '请填写人物姓名。',
     spiritRootRollRequired: '当前模式需要抽取灵根。',
@@ -100,28 +100,3 @@ export const openingIssueMessages = defineMessages({
     spiritRootNotOriginal: '请使用原版抽取获得的灵根。',
   },
 });
-
-export type OpeningIssueCode = keyof typeof openingIssueMessages.en;
-
-/** A rule violation thrown by opening operations; `code` is the display contract. */
-export class OpeningRuleError extends Error {
-  readonly code: OpeningIssueCode;
-
-  constructor(code: OpeningIssueCode, options?: ErrorOptions) {
-    super(translate(openingIssueMessages, 'en', code), options);
-    this.name = 'OpeningRuleError';
-    this.code = code;
-  }
-}
-
-/** Zod refinement params that tag a schema issue with its opening code. */
-export function openingIssueParams(code: OpeningIssueCode): { params: { openingIssue: OpeningIssueCode } } {
-  return { params: { openingIssue: code } };
-}
-
-/** Reads the opening code from a schema issue, falling back to a generic length or format code. */
-export function openingSchemaIssueCode(issue: z.core.$ZodIssue): OpeningIssueCode {
-  const code: unknown = issue.code === 'custom' ? issue.params?.openingIssue : undefined;
-  if (typeof code === 'string' && Object.hasOwn(openingIssueMessages.en, code)) return code as OpeningIssueCode;
-  return issue.code === 'too_big' ? 'contentTooLong' : 'invalidContent';
-}

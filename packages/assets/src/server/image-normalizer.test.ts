@@ -48,8 +48,9 @@ describe('normalizeWorkshopImage', () => {
     ['webp', 'image/webp'],
   ] as const)('fully normalizes static %s to deterministic WebP', async (format, mediaType) => {
     const source = await createImage(format);
+    const padded = Buffer.concat([Buffer.from([0]), source, Buffer.from([0])]);
     const first = await normalizeWorkshopImage({
-      bytes: source,
+      bytes: padded.subarray(1, -1),
       declaredMediaType: mediaType,
     });
     const second = await normalizeWorkshopImage({
@@ -234,12 +235,12 @@ describe('normalizeWorkshopImage', () => {
       bytes: source,
       declaredMediaType: 'image/png',
     }, { signal: controller.signal })).rejects.toBe(reason);
-    await expect(normalizeWorkshopImage({
-      bytes: source,
-      declaredMediaType: 'image/png',
-    }, {
-      timeoutMs: WORKSHOP_IMAGE_NORMALIZATION_COMPUTE_DEADLINE_MS + 1,
-    })).rejects.toBeInstanceOf(RangeError);
+    for (const timeoutMs of [0, 0.5, WORKSHOP_IMAGE_NORMALIZATION_COMPUTE_DEADLINE_MS + 1]) {
+      await expect(normalizeWorkshopImage({
+        bytes: source,
+        declaredMediaType: 'image/png',
+      }, { timeoutMs })).rejects.toBeInstanceOf(RangeError);
+    }
   });
 
   it('rejects raw byte, source edge, and decoding violations', async () => {

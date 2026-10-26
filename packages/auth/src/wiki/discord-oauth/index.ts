@@ -25,3 +25,6 @@ export {
   isDiscordOAuthStartFormRequest,
   parseDiscordOAuthStartRequest,
 } from './start-request';
+
+export { startDiscordOAuth, startDiscordOAuthAttempt } from './start';
+export { completeDiscordOAuthCallback } from './callback';
