@@ -73,7 +73,7 @@ adapters and tests have moved; package creation alone is not completion.
 | `@daoyuan/assets` | Upload/attachment/resource lifecycle, normalization coordination, ownership/quota checks, repositories, storage adapters and asset cleanup/outboxes. | Domain reference parsing, shared image transformation mechanics, Publication object lifecycle, shared schema ownership and credential lookup. |
 | `@daoyuan/workshop-governance` | Workshop identity/profile, access and RBAC, moderation/administration operations, audit, repositories and management views. | Shared Auth issuance/verification mechanisms, other capabilities' resource rules, schema ownership and configured entrypoints. |
 | `@daoyuan/workshop-client` | Feature-independent Workshop browser integration: scoped cache/transport, auth/embed coordination, shell/account/error views and Tavern controls receiving explicit state/actions. Features consume narrow entries; configured App layouts supply feature children/accessories without Client importing their implementations. | Feature query keys/invalidation/queries/mutations, Registry/Previewer authoritative sessions, feature implementations, generic UI/Auth mechanisms and concrete router/provider configuration. |
-| `@daoyuan/catalog-browser` (target workspace) | Wiki Gallery/detail/Lore/Fortune/Changelog/Modal browsing, content queries and client data, search interaction, favorites/preferences/storage recovery and feature views. | Content models/version semantics, Data generation, Applause/Sharing/Publishing implementations and configured routing/origins. |
+| Catalog Browser (`@daoyuan/catalog-*`) | Wiki catalog browsing, split by change surface so pages recombine what they use: `catalog-data` (content queries, client data, search interaction, catalog reads and Modal assets), `catalog-preferences` (favorites, preferences and storage recovery), `catalog-modal` (Modal routing, sessions, views and character detail), and `catalog-gallery`, `catalog-lore`, `catalog-fortune`, `catalog-changelog` and `catalog-rankings` (their browsing behavior and feature views). | Content models/version semantics, Data generation, Applause/Sharing/Publishing implementations and configured routing, origins, readers, assets and images. |
 | `@daoyuan/ip-badge` | IP badge request interpretation, address normalization, badge construction and behavior tests. | Configured endpoint/provider selection, deployment and WAF operator tooling. |
 
 “Target workspace” means an accepted destination, not an existing workspace.
@@ -222,7 +222,7 @@ Interactive creator selection/draw behavior belongs to Character Creator.
 Wiki Modal generators consume Content's version/alias semantics without defining
 another interpretation. Data receives generation inputs explicitly; deployment
 origin selection, output-directory materialization and configured HTTP/provider
-bindings belong to Wiki. Catalog Browser owns SWR/cache/lifecycle implementation.
+bindings belong to Wiki. Catalog Browser (`@daoyuan/catalog-data`) owns SWR/cache/lifecycle implementation.
 
 Redis provides execution mechanisms; Applause, Sharing, Auth and Registry
 retain their own keys, TTLs, atomic business scripts and result codecs. Consumers
@@ -250,7 +250,7 @@ requiring those literal directory names.
 | Check IP | IP Badge. | Configured request endpoint, provider selection, deployment and WAF operator commands. |
 
 Only actual direct consumers declare dependencies. Wiki preference persistence
-belongs to Catalog Browser, independently of Sharing. Public Publishing and
+belongs to Catalog Browser (`@daoyuan/catalog-preferences`), independently of Sharing. Public Publishing and
 release Publication are distinct capabilities. Review owns its decision and
 publication-start transaction; Registry owns both consumption and write authority.
 Do not introduce a second Registry Client package or cache. An App-local exception
@@ -437,7 +437,7 @@ own the Workshop-entry overlay.
   belong to Data; actual CardManifest data, its generators and published-manifest
   loading belong to Card Data.
 
-Catalog Browser consumes Content/Data and complete presentation capabilities;
+Catalog Browser (the `catalog-*` packages) consumes Content/Data and complete presentation capabilities;
 Content/Data never depend on Catalog Browser. Workshop features may consume narrow
 Workshop Client infrastructure/control entries; Workshop Client never imports feature
 implementations. Configured App layouts pass feature children, navigation/actions,

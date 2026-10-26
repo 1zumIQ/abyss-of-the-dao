@@ -9,8 +9,8 @@ Version identification and historical compatibility are separate decisions. A ve
 Contract history follows the capability that owns the bytes, regardless of its
 current directory. Auth owns issuance/grant/session stores and codecs; Notifications
 owns notification SQL/RPC/socket behavior and codecs; complete catalog browsing and
-preference persistence target `@daoyuan/catalog-browser`. The latter is a target
-workspace, not an implemented move. App names in rollout ordering identify deployed
+preference persistence are in the `@daoyuan/catalog-*` packages, preference storage
+codecs in `@daoyuan/catalog-preferences`. App names in rollout ordering identify deployed
 producers and readers, not a reason to keep business stores or readers App-local.
 [Capability boundaries](./capability-package-boundaries.md) defines implementation
 ownership; this document retains the same shipped lineages and compatibility duties.
