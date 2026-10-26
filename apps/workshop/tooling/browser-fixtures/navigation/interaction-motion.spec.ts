@@ -12,6 +12,35 @@ test.beforeAll(async () => {
 });
 test.afterAll(async () => { await fixture?.close(); });
 
+test('README adopts an external section update in the current view', async ({ page }) => {
+  await page.goto(`${fixture.origin}/?readme&external-update`);
+  const source = page.getByRole('textbox', { name: 'README Markdown source' });
+  await expect(source).toContainText('Keep this text');
+
+  await page.getByRole('button', { name: 'Replace README externally' }).click();
+
+  await expect(source).toContainText('The editor adopted this value.');
+});
+
+test('README shows its section save failure after autosave', async ({ page }) => {
+  test.setTimeout(30_000);
+  await page.route('**/workshop/api/drafts/*/readme', async (route) => {
+    await route.fulfill({
+      status: 500,
+      json: {
+        schemaVersion: 1,
+        error: { code: 'INTERNAL_ERROR', message: 'save failed' },
+      },
+    });
+  });
+  await page.goto(`${fixture.origin}/?readme`);
+
+  await page.getByRole('textbox', { name: 'README Markdown source' }).fill('X'.repeat(55));
+
+  await expect(page.getByRole('button', { name: 'View README save error' }))
+    .toBeVisible({ timeout: 15_000 });
+});
+
 for (const reducedMotion of ['no-preference', 'reduce'] as const) {
   test(`dashboard keeps the latest filters and search focus (${reducedMotion})`, async ({ page }) => {
     await page.emulateMedia({ reducedMotion });

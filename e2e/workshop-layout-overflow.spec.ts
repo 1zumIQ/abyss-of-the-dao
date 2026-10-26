@@ -168,6 +168,28 @@ for (const { width, truncated } of [{ width: 360, truncated: 3 }, { width: 390, 
   });
 }
 
+test('review portraits stay closely spaced and scroll', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await open(page, 1280, '/review-submission?large-gallery');
+  const assets = page.getByRole('region', { name: 'Image asset', exact: true });
+  const first = assets.getByRole('button', { name: 'Snow 1', exact: true });
+  const second = assets.getByRole('button', { name: 'Snow 2', exact: true });
+  await expect(first).toBeVisible();
+  await expect(second).toBeVisible();
+
+  await expect.poll(async () => {
+    const firstBox = await box(first);
+    const secondBox = await box(second);
+    return (secondBox.x - firstBox.x - firstBox.width) / firstBox.width;
+  }).toBeLessThan(0.3);
+  const firstBox = await box(first);
+  const secondBox = await box(second);
+  expect(secondBox.x).toBeGreaterThan(firstBox.x + firstBox.width);
+
+  await assets.getByRole('button', { name: 'Scroll images forward', exact: true }).click();
+  await expect.poll(async () => (await box(first)).x).toBeLessThan(firstBox.x);
+});
+
 test('review submission aligns badges and keeps summary cards in the desktop aside', async ({ page }) => {
   await open(page, 1280, '/review-submission');
   const badges = page.locator('.c-review-hero__badges [data-slot="badge"]');

@@ -810,7 +810,10 @@ export function useDraftSectionSnapshot<Value>(
 }
 
 export type DraftSectionController<Value> = Readonly<{
+  /** Snapshot owned by the current render. */
   readonly snapshot: DraftSectionSnapshot<Value>;
+  /** Read after an awaited operation when the initiating render may be stale. */
+  readSnapshot(): DraftSectionSnapshot<Value>;
   update: (value: Value) => void;
   flush: () => Promise<void>;
   structural: (
@@ -864,7 +867,7 @@ export function useDraftSection<Value>(
     () => coordinator.getSectionSnapshot<Value>(sectionId) ?? fallbackSnapshot,
     [coordinator, fallbackSnapshot, sectionId],
   );
-  useSyncExternalStore(
+  const snapshot = useSyncExternalStore(
     subscribe,
     getSectionSnapshot,
     getSectionSnapshot,
@@ -889,17 +892,15 @@ export function useDraftSection<Value>(
     ), [coordinator, sectionId]);
 
   return useMemo(() => Object.freeze({
-    get snapshot() {
-      return coordinator.getSectionSnapshot<Value>(sectionId) ?? fallbackSnapshot;
-    },
+    snapshot,
+    readSnapshot: getSectionSnapshot,
     update,
     flush,
     structural,
   }), [
-    coordinator,
-    fallbackSnapshot,
     flush,
-    sectionId,
+    getSectionSnapshot,
+    snapshot,
     structural,
     update,
   ]);
