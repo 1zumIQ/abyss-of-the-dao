@@ -93,10 +93,12 @@ export default {
       'workshop-governance.moderation.domain',
     ],
     'workshop-governance.administration.server': [
+      'workshop-observability.server',
       'card-data.manifests',
       'database.workshop.cleanup-outbox',
       'database.workshop.contract',
       'database.workshop.schema',
+      'monitoring.tracing',
       'schema.workshop-runtime-environment',
       'workshop-governance.administration.domain',
       'workshop-governance.identity.domain',

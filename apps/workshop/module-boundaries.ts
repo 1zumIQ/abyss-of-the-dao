@@ -163,7 +163,12 @@ export default {
       'workshop.publication',
       'workshop.registry',
     ],
-    'workshop.providers.client': ['previewer.worker', 'previewer.resolver-wasm', 'previewer.workshop.worker'],
+    'workshop.providers.client': [
+      'previewer.worker',
+      'previewer.resolver-wasm',
+      'previewer.workshop.worker',
+      'registry.client',
+    ],
     'workshop.providers.server': [
       'domain.registry',
       'monitoring.failure-phase',

@@ -5,7 +5,7 @@ import {
   writeFile,
 } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { afterEach, describe, expect, it } from 'vitest';
@@ -19,6 +19,7 @@ import {
   serializeWorkshopPrelaunchCatalogReference,
 } from './catalog-runtime-provenance';
 import { workshopPrelaunchCatalogReference } from './database-catalog-reference';
+import { readWorkshopConsolidationReference } from './database-consolidation-reference';
 
 const temporaryDirectories: string[] = [];
 
@@ -29,6 +30,17 @@ afterEach(async () => {
 });
 
 describe('Workshop catalog runtime provenance', () => {
+  it('locates both pinned catalog readers without changing their source identity', async () => {
+    const repositoryRoot = fileURLToPath(new URL('../../../../', import.meta.url));
+    const consolidation = await readWorkshopConsolidationReference();
+    for (const { generator } of [workshopPrelaunchCatalogReference, consolidation]) {
+      await expect(assertCatalogReaderProvenance(
+        resolve(repositoryRoot, generator.sourcePath),
+        generator.sourceSha256,
+      )).resolves.toBe(generator.sourceSha256);
+    }
+  });
+
   it('reads the installed resolved versions matching the pinned runtime contract', async () => {
     const packageRoot = fileURLToPath(new URL('../..', import.meta.url));
     const provenance = await readCatalogRuntimeProvenance(packageRoot);

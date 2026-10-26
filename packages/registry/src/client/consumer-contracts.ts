@@ -21,7 +21,7 @@ import type {
 } from '@daoyuan/registry/domain/release-document-presentation';
 import type {
   WorkshopRegistrySnapshotFailureReason,
-} from './snapshot-failure';
+} from '@daoyuan/domain/registry/consumer-failure';
 
 export const workshopConsumerRegistryQuerySchemaV1 = z.discriminatedUnion(
   'kind',

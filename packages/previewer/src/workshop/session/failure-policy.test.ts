@@ -20,7 +20,7 @@ import { translate, type Locale } from '@daoyuan/i18n/core';
 import { localPreviewMessages } from '@daoyuan/previewer/ui/messages';
 
 import { classifyWorkshopPreviewFailure } from './failure-policy';
-import { presentWorkshopPreviewUiMessage } from './failure-messages';
+import { presentTestPreviewMessage as presentWorkshopPreviewUiMessage } from '../../../testing/registry-presentation';
 
 function text(result: ReturnType<typeof classifyWorkshopPreviewFailure>, locale: Locale = 'en'): string {
   return presentWorkshopPreviewUiMessage(result.ui!.error.message, locale);
@@ -81,7 +81,11 @@ describe('Workshop Tavern apply-plan failure presentation', () => {
       for (const error of [cause, new WorkshopPreviewBootstrapError('registry-load', { registryFailureReason: reason, cause })]) {
         const result = classifyWorkshopPreviewFailure(error);
         expect(result.report?.projection.reason).toBe(reason);
-        expect(text(result)).toMatch(reason === 'CRYPTO_OPERATION_FAILED' ? /verification/i : /browser/i);
+        if (result.ui!.error.message.kind === 'registry') {
+          expect(text(result)).toContain(reason);
+        } else {
+          expect(text(result)).toMatch(reason === 'CRYPTO_OPERATION_FAILED' ? /verification/i : /browser/i);
+        }
         expect(text(result)).not.toMatch(/content validation failed|trust configuration mismatch|private value/iu);
       }
     },

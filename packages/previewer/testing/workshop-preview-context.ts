@@ -1,4 +1,5 @@
 import { vi } from 'vitest';
+import { presentTestPreviewMessage } from './registry-presentation';
 
 import type { WorkshopPreviewContextValue } from '@daoyuan/previewer/workshop/session/WorkshopPreviewSession';
 import { createEmptyLocalPreviewProjectionV1 } from '@daoyuan/previewer/view-model/empty-projection';
@@ -9,6 +10,7 @@ export function createPreviewContextFixture(
   overrides: Partial<Omit<WorkshopPreviewContextValue, 'state' | 'actions'>> = {},
 ) {
   return {
+    presentMessage: presentTestPreviewMessage,
     actions: {
       activateTavernBridge: vi.fn(async () => undefined),
       start: vi.fn(async () => true),

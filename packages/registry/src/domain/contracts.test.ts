@@ -1,3 +1,4 @@
+import { registryArtifactDownloadApiPath } from '@daoyuan/domain/registry/artifact-download';
 import { DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE } from '@daoyuan/domain/dymod/media-types';
 
 import { describe, expect, it } from 'vitest';
@@ -28,7 +29,6 @@ import {
   registryTargetSchemaV1,
   registryTargetsQueryCodec,
   registryTargetsResponseEnvelopeSchemaV1,
-  registryArtifactDownloadApiPath,
   releaseEntriesResponseCodec,
   releaseHistoryResponseCodec,
   releaseRelationsResponseCodec,

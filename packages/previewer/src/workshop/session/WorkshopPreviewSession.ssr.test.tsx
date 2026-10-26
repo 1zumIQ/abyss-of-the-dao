@@ -1,5 +1,6 @@
 // @vitest-environment node
 
+import { testRegistryFailurePresenter } from '../../../testing/registry-presentation';
 import { renderToString } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 
@@ -15,7 +16,7 @@ describe('WorkshopPreviewSessionBoundary server rendering', () => {
     };
 
     expect(renderToString(
-      <WorkshopPreviewSessionBoundary createSession={createSession}>
+      <WorkshopPreviewSessionBoundary presentRegistryFailure={testRegistryFailurePresenter} createSession={createSession}>
         <p>Configuration preview</p>
       </WorkshopPreviewSessionBoundary>,
     )).toContain("Configuration preview");

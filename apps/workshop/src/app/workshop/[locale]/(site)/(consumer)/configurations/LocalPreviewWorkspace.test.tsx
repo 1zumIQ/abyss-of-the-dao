@@ -19,6 +19,8 @@ import {
   verifyRegistryIndexCanonicalBytes,
 } from '@daoyuan/domain/registry/snapshot';
 import { createPreviewContextFixture } from '@daoyuan/previewer/testing/workshop-preview-context';
+import { presentWorkshopPreviewUiMessage } from '@daoyuan/previewer/workshop/session/failure-messages';
+import { presentWorkshopRegistryFailure } from '@daoyuan/registry/ui/client/registry-failure-presentation';
 import type { WorkshopPreviewContextValue } from '@daoyuan/previewer/workshop/session/WorkshopPreviewSession';
 import {
   createEmptyLocalPreviewProjectionV1,
@@ -161,6 +163,7 @@ function createPreview(
   source: 'current' | 'last-known-good' = 'current',
 ) {
   const value = createPreviewContextFixture(state, {
+    presentMessage: (message, locale) => presentWorkshopPreviewUiMessage(message, locale, presentWorkshopRegistryFailure),
     registry: { status: 'available', source, error: null },
   });
   return { actions: value.actions, value };

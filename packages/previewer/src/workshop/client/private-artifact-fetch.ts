@@ -1,5 +1,6 @@
 'use client';
 
+import { registryArtifactDownloadApiPath } from '@daoyuan/domain/registry/artifact-download';
 import { readWorkshopFailureId } from '@daoyuan/workshop-observability/support';
 import { reportWorkshopClientFailure } from '@daoyuan/workshop-observability/browser-reporter';
 import { parseRetryAfterMilliseconds } from '@daoyuan/workshop-client/data';
@@ -24,9 +25,7 @@ import {
 import {
   artifactDownloadCapabilityResponseCodec,
 } from '@daoyuan/domain/registry/artifact-download';
-import {
-  registryArtifactDownloadApiPath,
-} from '@daoyuan/registry/domain';
+
 
 import {
   isReportableWorkshopPrivateArtifactFailure,

@@ -1,3 +1,4 @@
+import { registryArtifactDownloadApiPath } from '@daoyuan/domain/registry/artifact-download';
 import 'server-only';
 
 import {
@@ -13,7 +14,6 @@ import {
   publicReleaseReadmeSchemaV1,
   publicReleaseReadmeSourceSchemaV1,
   publicReleaseRelationsProjectionSchemaV1,
-  registryArtifactDownloadApiPath,
   registryReleaseReadmeRawApiPath,
   registryTargetsResponseDataSchemaV1,
   type PackageListQueryV1,

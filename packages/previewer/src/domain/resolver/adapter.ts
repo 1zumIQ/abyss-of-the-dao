@@ -636,9 +636,15 @@ function validateSelectedAssignment(
 ): ReadonlyMap<string, CatalogVersion> {
   const selected = new Map<string, CatalogVersion>();
   const selectedVersionIds = new Map<string, number>();
+  const wireNodes = new Map(wire.nodes.map((node) => [node.nodeId, node]));
   for (const selection of selections) {
     if (selected.has(selection.nodeId)) {
       throw new ResolverAdapterInputError('Solver selected a node more than once');
+    }
+    if (!wireNodes.get(selection.nodeId)?.versions.some(
+      ({ versionId }) => versionId === selection.versionId,
+    )) {
+      throw new ResolverAdapterInputError('Solver selected an unavailable candidate');
     }
     selected.set(
       selection.nodeId,
@@ -810,6 +816,7 @@ function metricsWithMemory(
 type SolverAttempt = Readonly<{
   wire: LocalPreviewSolverInputV1;
   output: LocalPreviewSolverOutputV1;
+  graphReasons?: readonly LocalPreviewResolutionReasonV1[];
 }>;
 
 type SolverRequestBudget = Readonly<{
@@ -853,14 +860,13 @@ function mergeSolverMetrics(
 }
 
 function wireWithComponentRoot(
-  compiled: CompiledSolverInput,
   wire: LocalPreviewSolverInputV1,
   componentId: string,
 ): LocalPreviewSolverInputV1 {
   if (wire.rootRequirements.some(({ nodeId }) => nodeId === componentId)) {
     return wire;
   }
-  const node = compiled.nodes.get(componentId);
+  const node = wire.nodes.find(({ nodeId }) => nodeId === componentId);
   const allowedVersionIds = node?.versions.map(({ versionId }) => versionId) ?? [];
   return localPreviewSolverInputSchemaV1.parse({
     ...wire,
@@ -869,6 +875,32 @@ function wireWithComponentRoot(
       { nodeId: componentId, allowedVersionIds },
     ].sort((left, right) => compareBinaryText(left.nodeId, right.nodeId)),
   });
+}
+
+function wireWithoutCandidates(
+  wire: LocalPreviewSolverInputV1,
+  exclusions: ReadonlySet<string>,
+): LocalPreviewSolverInputV1 {
+  const isExcluded = (nodeId: string, versionId: number) => exclusions.has(`${nodeId}\u0000${versionId}`);
+  const restrict = (constraint: LocalPreviewSolverInputV1['rootRequirements'][number]) => ({
+    ...constraint,
+    allowedVersionIds: constraint.allowedVersionIds.filter(id => !isExcluded(constraint.nodeId, id)),
+  });
+  return {
+    ...wire,
+    rootRequirements: wire.rootRequirements.map(restrict),
+    nodes: wire.nodes.map(node => ({
+      ...node,
+      preferredVersionIds: node.preferredVersionIds.filter(id => !isExcluded(node.nodeId, id)),
+      versions: node.versions
+        .filter(version => !isExcluded(node.nodeId, version.versionId))
+        .map(version => ({
+          ...version,
+          dependencies: version.dependencies.map(restrict),
+          conflicts: version.conflicts.map(restrict),
+        })),
+    })),
+  };
 }
 
 /**
@@ -887,7 +919,10 @@ async function solveWithComponentPreferences(
 }>> {
   let metrics: LocalPreviewSolverMetricsV1 | null = null;
 
-  const attempt = async (wire: LocalPreviewSolverInputV1): Promise<SolverAttempt> => {
+  const run = async (
+    wire: LocalPreviewSolverInputV1,
+    exclusions: ReadonlySet<string>,
+  ): Promise<SolverAttempt> => {
     const stop = (
       reason: 'cancelled' | 'deadline-exceeded' | 'resource-exhausted',
     ): SolverAttempt => {
@@ -913,7 +948,7 @@ async function solveWithComponentPreferences(
     if (remainingDurationMs <= 0) return stop('deadline-exceeded');
 
     const boundedWire = localPreviewSolverInputSchemaV1.parse({
-      ...wire,
+      ...(exclusions.size === 0 ? wire : wireWithoutCandidates(wire, exclusions)),
       limits: {
         maxSolverIterations: remainingIterations,
         maxDurationMs: remainingDurationMs,
@@ -923,6 +958,49 @@ async function solveWithComponentPreferences(
     const output = await solve(boundedWire);
     if ('metrics' in output) metrics = mergeSolverMetrics(metrics, output.metrics);
     return Object.freeze({ wire: boundedWire, output });
+  };
+
+  const attempt = async (wire: LocalPreviewSolverInputV1): Promise<SolverAttempt> => {
+    const pending: string[][] = [[]];
+    const visited = new Set<string>();
+    let lastUnsatisfiable: SolverAttempt | null = null;
+    let graphReasons: readonly LocalPreviewResolutionReasonV1[] | undefined;
+    while (pending.length > 0) {
+      const branchExclusions = pending.pop()!;
+      const candidate = await run(wire, new Set(branchExclusions));
+      if (candidate.output.status === 'unsatisfiable') {
+        lastUnsatisfiable = candidate;
+        continue;
+      }
+      if (candidate.output.status !== 'resolved') return candidate;
+      const resolved = resolvedPackagesAndGraph(compiled, candidate.wire, candidate.output.selections);
+      // Cycle exclusions only guide this search. Later component preferences
+      // must retain the original candidates, since a different valid branch
+      // can satisfy a preference that this assignment cannot.
+      if (resolved.valid) return { wire, output: candidate.output };
+      graphReasons ??= resolved.graphReasons;
+      const cycle = resolved.graphReasons.find(reason => reason.kind === 'dependency-cycle');
+      if (!cycle) throw new ResolverAdapterInputError('Selected graph has no valid load order');
+      const selectedVersions = new Map(candidate.output.selections.map(
+        ({ nodeId, versionId }) => [nodeId, versionId] as const,
+      ));
+
+      // Every acyclic alternative must change at least one selected version in
+      // this cycle. Each exclusion belongs to its own branch, so rejecting one
+      // release here cannot hide a solution that instead changes its dependency.
+      // All branches use run(), sharing the original time/iteration/cancel budget.
+      for (const nodeId of [...cycle.nodeIds].reverse()) {
+        const versionId = selectedVersions.get(nodeId)!;
+        const exclusions = [...branchExclusions, `${nodeId}\u0000${versionId}`].sort(compareBinaryText);
+        const key = JSON.stringify(exclusions);
+        if (visited.has(key)) continue;
+        visited.add(key);
+        // Materialize only the next branch, after checking its remaining budget.
+        pending.push(exclusions);
+      }
+    }
+    if (!lastUnsatisfiable) throw new ResolverAdapterInputError('Cycle alternatives did not terminate');
+    return { ...lastUnsatisfiable, ...(graphReasons === undefined ? {} : { graphReasons }) };
   };
 
   let selectedAttempt = await attempt(compiled.wire);
@@ -951,7 +1029,6 @@ async function solveWithComponentPreferences(
     let lastUnsatisfiable: SolverAttempt | null = null;
     for (const componentId of candidates) {
       const candidateAttempt = await attempt(wireWithComponentRoot(
-        compiled,
         selectedAttempt.wire,
         componentId,
       ));
@@ -974,7 +1051,6 @@ async function solveWithComponentPreferences(
     const selectedIds = selectedNodeIds(selectedAttempt);
     if (selectedIds.has(componentId)) continue;
     const preferredAttempt = await attempt(wireWithComponentRoot(
-      compiled,
       selectedAttempt.wire,
       componentId,
     ));
@@ -1100,7 +1176,7 @@ export function createLocalPreviewResolverV1(input: Readonly<{
         });
       }
       if (output.status === 'unsatisfiable') {
-        const reasons = mapSolverReasons(compiled, output.reasons);
+        const reasons = solved.attempt.graphReasons ?? mapSolverReasons(compiled, output.reasons);
         return Object.freeze({
           result: localPreviewResolutionResultSchemaV1.parse({
             status: 'unsatisfiable',
@@ -1114,19 +1190,6 @@ export function createLocalPreviewResolverV1(input: Readonly<{
       }
 
       const resolved = resolvedPackagesAndGraph(compiled, wire, output.selections);
-      if (!resolved.valid) {
-        const reasons = resolved.graphReasons;
-        return Object.freeze({
-          result: localPreviewResolutionResultSchemaV1.parse({
-            status: 'unsatisfiable',
-            packages: [],
-            diagnosticCodes: diagnosticsForUnsatisfiable(compiled, reasons),
-            reasons,
-          }),
-          reasons,
-          metrics,
-        });
-      }
       return Object.freeze({
         result: localPreviewResolutionResultSchemaV1.parse({
           status: 'resolved',

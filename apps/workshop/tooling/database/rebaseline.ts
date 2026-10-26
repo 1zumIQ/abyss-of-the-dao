@@ -2,7 +2,7 @@ import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 
@@ -25,7 +25,10 @@ import {
   verifyPGliteCurrentLineage,
 } from '@daoyuan/database/tooling/workshop/current-lineage-verifier';
 import { loadWorkshopMigrationConnection } from './drizzle-config';
-import { readWorkshopMigrationPlan } from '@daoyuan/database/tooling/workshop/migration-contract';
+import {
+  readWorkshopMigrationPlan,
+  workshopMigrationsFolder,
+} from '@daoyuan/database/tooling/workshop/migration-contract';
 import {
   fingerprintRecordedMigrationJournal,
   workshopTargetIdentitySchema,
@@ -78,6 +81,7 @@ import { readWorkshopRemoteDatabasePreflight } from './remote-preflight';
 
 const workshopRoot = resolve(fileURLToPath(new URL('../..', import.meta.url)));
 const repositoryRoot = resolve(workshopRoot, '../..');
+const migrationsGitPath = relative(repositoryRoot, workshopMigrationsFolder).split(sep).join('/');
 const execFileAsync = promisify(execFile);
 const projectIdSchema = z.string().regex(/^[a-z0-9-]{1,60}$/u);
 const accountIdSchema = z.string().regex(/^[a-f0-9]{32}$/u);
@@ -215,8 +219,8 @@ function targetJournalRows(): readonly FullRecordedMigrationJournalRow[] {
 async function readRepositoryEvidence() {
   const plan = readWorkshopMigrationPlan();
   const journalBytes = await readFile(resolve(
-    workshopRoot,
-    'drizzle/meta/_journal.json',
+    workshopMigrationsFolder,
+    'meta/_journal.json',
   ));
   const journalSha256 = sha256(journalBytes);
   const targetDirectory = await mkdtemp(join(
@@ -257,12 +261,12 @@ async function readRepositoryEvidence() {
   ] = await Promise.all([
     execFileAsync('git', ['branch', '--show-current'], { cwd: repositoryRoot }),
     execFileAsync('git', ['rev-parse', 'HEAD'], { cwd: repositoryRoot }),
-    execFileAsync('git', ['rev-parse', 'HEAD:apps/workshop/drizzle'], {
+    execFileAsync('git', ['rev-parse', `HEAD:${migrationsGitPath}`], {
       cwd: repositoryRoot,
     }),
     execFileAsync(
       'git',
-      ['status', '--porcelain=v1', '--', 'apps/workshop/drizzle'],
+      ['status', '--porcelain=v1', '--', migrationsGitPath],
       { cwd: repositoryRoot },
     ),
     execFileAsync(

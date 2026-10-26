@@ -1,9 +1,12 @@
+import { registryArtifactDownloadApiPath } from '@daoyuan/domain/registry/artifact-download';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { serializeFailure } from '@daoyuan/monitoring/failure-phase';
 
 import { createWorkshopPrivateArtifactHttpHandlers } from './private-artifact-handler';
-import { registryArtifactDownloadApiPath, WorkshopRegistryError } from '@daoyuan/registry/domain';
+import {
+  WorkshopRegistryError,
+} from '@daoyuan/registry/domain';
 import { createSanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure';
 import { installWorkshopFailureReporter } from '@daoyuan/workshop-observability/server/reporter';
 import { sanitizeWorkshopSentryEvent } from '@daoyuan/workshop-observability/failure';

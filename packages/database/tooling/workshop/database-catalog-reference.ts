@@ -18,7 +18,7 @@ export const workshopPrelaunchCatalogReference = {
   },
   generator: {
     contract: 'workshop-catalog-parity-v2',
-    sourcePath: 'apps/workshop/tooling/testing/database-catalog.ts',
+    sourcePath: 'packages/database/tooling/workshop/database-catalog.ts',
     sourceSha256: 'a494c0b3a72a5cace68b83a758515ea34afef54c3c9c48821739ff332ce88436',
     serialization: 'query-ordered rows -> JSON.stringify -> LF join -> UTF-8 SHA-256',
     normalization: [

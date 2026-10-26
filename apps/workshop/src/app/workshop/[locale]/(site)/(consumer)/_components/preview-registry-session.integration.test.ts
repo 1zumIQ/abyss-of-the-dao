@@ -21,11 +21,11 @@ import {
 
 import {
   WorkshopPreviewBootstrapError,
-} from './errors';
+} from '@daoyuan/previewer/workshop/client/errors';
 import {
   WorkshopPreviewSession,
   type WorkshopPreviewWorkerLike,
-} from './session';
+} from '@daoyuan/previewer/workshop/client/session';
 import { reportCaughtWorkshopBrowserFailure } from '@daoyuan/workshop-observability/failure';
 
 const contentBaseUrl = 'https://workshop-content.example/';

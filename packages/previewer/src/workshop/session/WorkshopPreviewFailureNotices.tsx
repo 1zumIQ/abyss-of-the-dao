@@ -15,11 +15,10 @@ import type {
   WorkshopPreviewContextValue,
 } from './WorkshopPreviewSession';
 import { workshopPreviewUiFailureDetails } from './failure-details';
-import { presentWorkshopPreviewUiMessage } from './failure-messages';
 
 export type WorkshopPreviewFailureNoticesProps = Pick<
   WorkshopPreviewContextValue,
-  'registry' | 'actionError'
+  'registry' | 'actionError' | 'presentMessage'
 >;
 
 const PREVIEW_FAILURE_TOAST_ID = 'workshop-preview-failure';
@@ -35,6 +34,7 @@ export function LocalPreviewCopyFailureButton({ failure }: Readonly<{
 export function WorkshopPreviewFailureNotices({
   actionError,
   registry,
+  presentMessage,
 }: WorkshopPreviewFailureNoticesProps) {
   const t = useTranslations(localPreviewMessages);
   const { locale } = useLocale();
@@ -61,7 +61,7 @@ export function WorkshopPreviewFailureNotices({
         ? t("preview_directory_temporarily_unavailable")
         : t("preview_action_incomplete"),
       description: errors
-        .map((error) => presentWorkshopPreviewUiMessage(error.message, locale))
+        .map((error) => presentMessage(error.message, locale))
         .join(locale === 'zh' ? '；' : ' '),
       actions: <LocalPreviewCopyFailureButton failure={errors.map((error) => (
         workshopPreviewUiFailureDetails(error)
@@ -70,7 +70,7 @@ export function WorkshopPreviewFailureNotices({
       persistent: true,
       onDismiss: () => setDismissed([registryError, actionError]),
     });
-  }, [active, registryError, actionError, locale, t, showToast, closeToast]);
+  }, [active, registryError, actionError, locale, t, showToast, closeToast, presentMessage]);
 
   useEffect(() => () => closeToast(PREVIEW_FAILURE_TOAST_ID), [closeToast]);
 

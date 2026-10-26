@@ -8,7 +8,8 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { createWorkshopConsumerRegistrySession } from '@daoyuan/registry/client/consumer-session';
 import { createWorkshopRegistrySnapshotClient } from '@daoyuan/registry/client';
 import { consumerDirectoryPageCodec } from '@daoyuan/registry/domain';
-import { WorkshopPreviewSessionBoundary } from './WorkshopPreviewSession';
+import { presentWorkshopRegistryFailure } from '@daoyuan/registry/ui/client/registry-failure-presentation';
+import { WorkshopPreviewSessionBoundary } from '@daoyuan/previewer/workshop/session/WorkshopPreviewSession';
 import { RegistryActionsProvider } from './RegistryActionsProvider';
 
 import { ConsumerDirectoryPage } from '@daoyuan/registry/ui/client/directory/ConsumerDirectoryPage';
@@ -61,7 +62,7 @@ it.each([
   render(
     <NuqsTestingAdapter>
       <WorkshopConsumerRegistrySessionBoundary createSession={() => session}>
-        <WorkshopPreviewSessionBoundary createSession={() => {
+        <WorkshopPreviewSessionBoundary presentRegistryFailure={presentWorkshopRegistryFailure} createSession={() => {
           throw new Error('Reading registry failures must not activate a preview worker');
         }}>
           <RegistryActionsProvider><ConsumerDirectoryPage

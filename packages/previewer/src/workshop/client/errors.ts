@@ -15,7 +15,7 @@ import type {
 } from '@daoyuan/previewer/worker/protocol';
 import type {
   WorkshopRegistrySnapshotFailureReason,
-} from '@daoyuan/registry/client';
+} from '@daoyuan/domain/registry/consumer-failure';
 
 const WORKSHOP_PREVIEW_BOOTSTRAP_FAILURE_CODES = Object.freeze({
   'session-module-load': 'SESSION_MODULE_LOAD_FAILED',

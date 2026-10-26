@@ -16,6 +16,10 @@ const registryBytes = Object.freeze({
     indexBytes: new Uint8Array([2]),
   }),
 });
+const registryResourceReader = {
+  assertResource: (resource: { url: string; byteLength: number }) => resource,
+  readBytes: async () => new Uint8Array(),
+};
 const workerFactory = () => ({} as Worker);
 
 describe('Workshop preview session module bootstrap', () => {
@@ -39,6 +43,7 @@ describe('Workshop preview session module bootstrap', () => {
       loadModule,
       loadWorkerFactory: async () => workerFactory,
       registryBytes,
+      loadRegistryResourceReader: async () => registryResourceReader,
     }).catch((reason: unknown) => reason);
 
     expect(error).toBeInstanceOf(WorkshopPreviewBootstrapError);
@@ -57,10 +62,27 @@ describe('Workshop preview session module bootstrap', () => {
       }),
       loadWorkerFactory: async () => workerFactory,
       registryBytes,
+      loadRegistryResourceReader: async () => registryResourceReader,
     }).catch((reason: unknown) => reason);
 
     expect(error).toBeInstanceOf(WorkshopPreviewBootstrapError);
     expect((error as Error).cause).toBe(cause);
+  });
+
+  it('attributes a Registry reader chunk failure to session module loading', async () => {
+    const cause = new Error('https://private.example/reader.js?secret=module');
+    const createBrowserWorkshopPreviewSession = vi.fn();
+    const error = await loadBrowserWorkshopPreviewSession({
+      loadModule: async () => ({ createBrowserWorkshopPreviewSession }),
+      loadWorkerFactory: async () => workerFactory,
+      loadRegistryResourceReader: async () => { throw cause; },
+      registryBytes,
+    }).catch((reason: unknown) => reason);
+
+    expect(error).toBeInstanceOf(WorkshopPreviewBootstrapError);
+    expect(error).toMatchObject({ stage: 'session-module-load', cause });
+    expect(String(error)).not.toMatch(/private|secret|https:/u);
+    expect(createBrowserWorkshopPreviewSession).not.toHaveBeenCalled();
   });
 
   it('forwards only the narrow Registry and Worker factory ports', async () => {
@@ -71,10 +93,12 @@ describe('Workshop preview session module bootstrap', () => {
       loadModule: async () => ({ createBrowserWorkshopPreviewSession }),
       loadWorkerFactory: async () => workerFactory,
       registryBytes,
+      loadRegistryResourceReader: async () => registryResourceReader,
     })).resolves.toBe(session);
     expect(createBrowserWorkshopPreviewSession).toHaveBeenCalledWith(
       registryBytes,
       workerFactory,
+      registryResourceReader,
     );
   });
 });

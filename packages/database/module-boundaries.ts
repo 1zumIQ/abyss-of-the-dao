@@ -38,6 +38,7 @@ export default {
       'database.workshop.contract',
       'database.workshop.schema',
       'schema.versioned-envelope',
+      'workshop-observability.failure',
     ],
   },
   srcTopLevelRoots: ['packages/database/src'],

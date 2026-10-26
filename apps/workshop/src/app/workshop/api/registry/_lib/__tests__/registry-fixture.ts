@@ -1,5 +1,8 @@
+import { registryArtifactDownloadApiPath } from '@daoyuan/domain/registry/artifact-download';
 import { DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE } from '@daoyuan/domain/dymod/media-types';
-import { registryArtifactDownloadApiPath, registryReleaseReadmeRawApiPath } from '@daoyuan/registry/domain';
+import {
+  registryReleaseReadmeRawApiPath,
+} from '@daoyuan/registry/domain';
 import type { PackageListResponseDataV1, PublicExactReleaseDetailV2, PublicPackageDetailV2, PublicPublisherDetailV1, PublicReleaseHistoryV1 } from '@daoyuan/registry/domain';
 import type { WorkshopRegistryRouteService } from '../handlers';
 

@@ -1,3 +1,4 @@
+import { registryArtifactDownloadApiPath, registryArtifactDownloadPathSchemaV1 } from '@daoyuan/domain/registry/artifact-download';
 import {
   createCurrentVersionedEnvelopeCodec,
   createEnvelopeSchema,
@@ -53,10 +54,7 @@ import {
   encodeRegistryTargetsCursor,
 } from './cursor';
 import { WorkshopRegistryError } from './errors';
-import {
-  registryArtifactDownloadApiPath,
-  registryArtifactDownloadPathSchemaV1,
-} from './routes';
+
 import {
   REGISTRY_INDEX_MAX_RELEASES_PER_PACKAGE,
   registryContentBaseUrlSchema,

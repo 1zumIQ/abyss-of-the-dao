@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from '@daoyuan/domain/tavern/character-regex-contract';
 
 import {
   resolverResponseDataSchemaV1,
@@ -15,8 +16,8 @@ const publisherId = `pub_v1_${'a'.repeat(32)}`;
 const alphaId = `mod:${publisherId}.alpha` as const;
 const betaId = 'dlc:daoyuan.beta' as const;
 const missingId = `mod:${publisherId}.missing` as const;
-const legacyComponentId = 'daoyuan.character-injection.legacy' as const;
-const workshopComponentId = 'daoyuan.character-injection.workshop' as const;
+const legacyComponentId = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.componentIds.legacy;
+const workshopComponentId = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.componentIds.workshop;
 const artifactA = 'a'.repeat(64);
 const artifactB = 'b'.repeat(64);
 const artifactC = 'c'.repeat(64);
@@ -198,8 +199,8 @@ describe('Workshop installation resolver', () => {
     }), catalog(injectionComponents())));
 
     expect(response.components.map(({ id }) => id)).toEqual([
-      legacyComponentId,
       'daoyuan.core',
+      legacyComponentId,
     ]);
   });
 
@@ -215,10 +216,48 @@ describe('Workshop installation resolver', () => {
     ])));
 
     expect(response.components.map(({ id }) => id)).toEqual([
-      workshopComponentId,
       'daoyuan.core',
+      workshopComponentId,
     ]);
     expect(response.components.some(({ id }) => id === legacyComponentId)).toBe(false);
+  });
+
+  it('tries another implementation when the preferred component conflicts', () => {
+    const response = expectResolved(resolve(request({
+      replaceableComponentPreferences: [{
+        preferredComponentId: legacyComponentId,
+        candidateComponentIds: [legacyComponentId, workshopComponentId],
+      }],
+      packages: [{ id: alphaId, selection: { kind: 'solve' } }],
+    }), catalog(injectionComponents(), [
+      availablePackage(alphaId, [release('1.0.0', undefined, {
+        conflicts: { [legacyComponentId]: '^5.2.0' },
+      })]),
+    ])));
+
+    expect(response.components.map(({ id }) => id)).toEqual([
+      'daoyuan.core',
+      workshopComponentId,
+    ]);
+    expect(response.packages.map(({ id }) => id)).toEqual([alphaId]);
+  });
+
+  it('fails when every replaceable implementation conflicts', () => {
+    const response = expectFailed(resolve(request({
+      replaceableComponentPreferences: [{
+        preferredComponentId: legacyComponentId,
+        candidateComponentIds: [legacyComponentId, workshopComponentId],
+      }],
+      packages: [{ id: alphaId, selection: { kind: 'solve' } }],
+    }), catalog(injectionComponents(), [
+      availablePackage(alphaId, [release('1.0.0', undefined, {
+        conflicts: { [legacyComponentId]: '^5.2.0', [workshopComponentId]: '^5.2.0' },
+      })]),
+    ])));
+
+    expect(response.issues).toEqual(expect.arrayContaining([
+      expect.objectContaining({ code: 'NODE_CONFLICT' }),
+    ]));
   });
 
   it('fails when independent dependencies require both exclusive implementations', () => {

@@ -1,6 +1,7 @@
 'use client';
 
 import { useMemo, type ReactNode } from 'react';
+import { presentWorkshopRegistryFailure } from '@daoyuan/registry/ui/client/registry-failure-presentation';
 
 import {
   useWorkshopConsumerRegistry,
@@ -34,6 +35,12 @@ export function WorkshopPreviewProvider({ children }: Readonly<{
     loadWorkerFactory: () => import(
       '#workshop/provider/preview-worker'
     ).then((provider) => provider.createWorkshopPreviewWorker),
+    loadRegistryResourceReader: () => import(
+      '@daoyuan/registry/client/authenticated-resource-reader'
+    ).then((reader) => ({
+      assertResource: reader.assertWorkshopAuthenticatedExactResource,
+      readBytes: reader.readWorkshopAuthenticatedExactResourceBytes,
+    })),
     registryBytes: Object.freeze({
       loadForWorker: registry.copyPinnedBytesForPreview,
     }),
@@ -41,6 +48,7 @@ export function WorkshopPreviewProvider({ children }: Readonly<{
 
   return (
     <WorkshopPreviewSessionBoundary
+      presentRegistryFailure={presentWorkshopRegistryFailure}
       artifactAuthorization={artifactAuthorization}
       createSession={createSession}
     >

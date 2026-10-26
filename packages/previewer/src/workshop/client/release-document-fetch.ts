@@ -7,30 +7,26 @@ import {
 } from '@daoyuan/domain/registry/snapshot';
 
 import {
-  assertWorkshopAuthenticatedExactResource,
-  readWorkshopAuthenticatedExactResourceBytes,
-  type WorkshopAuthenticatedExactResource,
-  type WorkshopAuthenticatedResourceFetch,
-} from '@daoyuan/registry/client/authenticated-resource-reader';
-
-import {
   WorkshopPreviewReleaseDocumentReadError,
   type WorkshopPreviewRegistryResourceBytesPort,
   type WorkshopPreviewReleaseDocumentFetchResourceV1,
 } from './session';
 
-type WorkshopPreviewRegistryResourceFetch =
-  WorkshopAuthenticatedResourceFetch;
-
-type WorkshopPreviewRegistryResourceFetchOptions = Readonly<{
-  fetch?: WorkshopPreviewRegistryResourceFetch;
+/** Exact, authenticated public resource access supplied by the Registry owner. */
+export type WorkshopPreviewRegistryResourceReader = Readonly<{
+  assertResource(input: WorkshopPreviewReleaseDocumentFetchResourceV1): WorkshopPreviewReleaseDocumentFetchResourceV1;
+  readBytes(
+    resource: WorkshopPreviewReleaseDocumentFetchResourceV1,
+    options: Readonly<{ signal: AbortSignal }>,
+  ): Promise<Uint8Array>;
 }>;
 
 export const RELEASE_DOCUMENT_FETCH_CONCURRENCY = 6;
 
 function requireReleaseDocumentResource(
   input: WorkshopPreviewReleaseDocumentFetchResourceV1,
-): WorkshopAuthenticatedExactResource {
+  reader: WorkshopPreviewRegistryResourceReader,
+): WorkshopPreviewReleaseDocumentFetchResourceV1 {
   if (
     !Number.isSafeInteger(input.byteLength)
     || input.byteLength < 1
@@ -38,17 +34,17 @@ function requireReleaseDocumentResource(
   ) {
     throw new WorkshopPreviewReleaseDocumentReadError();
   }
-  return assertWorkshopAuthenticatedExactResource({
+  return reader.assertResource({
     url: input.url,
     byteLength: input.byteLength,
   });
 }
 
 async function fetchReleaseDocumentPlan(
-  resources: readonly WorkshopAuthenticatedExactResource[],
+  resources: readonly WorkshopPreviewReleaseDocumentFetchResourceV1[],
   totalBytes: number,
   options: Readonly<{
-    fetch?: WorkshopPreviewRegistryResourceFetch;
+    reader: WorkshopPreviewRegistryResourceReader;
     signal: AbortSignal;
   }>,
 ): Promise<readonly Uint8Array[]> {
@@ -67,9 +63,9 @@ async function fetchReleaseDocumentPlan(
       nextIndex += 1;
       const resource = resources[index];
       if (!resource) return;
-      documents[index] = await readWorkshopAuthenticatedExactResourceBytes(
+      documents[index] = await options.reader.readBytes(
         resource,
-        options,
+        { signal: options.signal },
       );
       completedDocumentCount += 1;
       completedBytes += resource.byteLength;
@@ -94,7 +90,7 @@ async function fetchReleaseDocumentPlan(
  * directly to that Worker's one-use continuation and never enter React state.
  */
 export function createWorkshopPreviewRegistryResourceBytesPort(
-  options: WorkshopPreviewRegistryResourceFetchOptions = {},
+  reader: WorkshopPreviewRegistryResourceReader,
 ): WorkshopPreviewRegistryResourceBytesPort {
   return Object.freeze({
     async fetchReleaseDocuments(resources, { signal }) {
@@ -107,7 +103,7 @@ export function createWorkshopPreviewRegistryResourceBytesPort(
             limit: REGISTRY_PREVIEW_MAX_RELEASES,
           });
         }
-        const authenticated = resources.map(requireReleaseDocumentResource);
+        const authenticated = resources.map((resource) => requireReleaseDocumentResource(resource, reader));
         const totalBytes = authenticated.reduce(
           (total, resource) => total + resource.byteLength,
           0,
@@ -123,7 +119,7 @@ export function createWorkshopPreviewRegistryResourceBytesPort(
           });
         }
         return await fetchReleaseDocumentPlan(authenticated, totalBytes, {
-          fetch: options.fetch,
+          reader,
           signal,
         });
       } catch (error) {

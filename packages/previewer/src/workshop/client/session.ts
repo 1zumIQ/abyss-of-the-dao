@@ -16,7 +16,7 @@ import { RegistrySnapshotFreshnessError } from '@daoyuan/domain/registry/snapsho
 import {
   WorkshopRegistrySnapshotUnavailableError,
   type WorkshopRegistrySnapshotFailureReason,
-} from '@daoyuan/registry/client';
+} from '@daoyuan/domain/registry/consumer-failure';
 import {
   cancelGlobalTimeout,
   scheduleGlobalTimeout,

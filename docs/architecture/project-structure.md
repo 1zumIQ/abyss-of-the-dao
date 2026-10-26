@@ -140,11 +140,13 @@ Capability extraction status:
   `packages/previewer/solver` and `packages/previewer/generated/resolver`, and the
   Workshop preview session, panel, Tavern client and Worker entry seam
   (`/workshop/*`) with their behavior suites. Workshop keeps the
-  `WorkshopPreviewProvider` composition of browser auth, pinned Registry bytes and
-  the configured preview Worker, the configured Worker entrypoints, the browser
+  `WorkshopPreviewProvider` composition of browser auth, pinned Registry bytes,
+  exact-resource reads and Registry failure presentation, the Registry action-slot
+  bridge and the configured Worker snapshot acceptor. Previewer does not depend
+  on Registry implementations or React contexts. Workshop also keeps the browser
   observability reporting suites and the character-creator install integration test
   that composes Scripts' CLI. Domain owns TS solving semantics and shared semantic
-  vectors.
+  vectors exercised by both the TS solver and Previewer's real adapter/WASM path.
 - Database is complete for the Workshop PostgreSQL lineage. `@daoyuan/database`
   owns the schema and constraints (`/workshop/schema`), the immutable migration
   history in `packages/database/migrations/workshop`, the contract and configuration
@@ -152,9 +154,11 @@ Capability extraction status:
   (`/workshop/contract`, `/workshop/server`), drizzle-kit generation and
   `db:check`, the migration contract, safe runner, local PGlite/PG17 lineage
   verification and the PGlite test harness. It also owns the shared cleanup
-  outbox (`/workshop/cleanup-outbox`): topic messages and in-transaction
-  scheduling; queue publishing and reconciliation are App bindings in
-  `platform/cleanup`. Workshop keeps only the selected
+  outbox (`/workshop/cleanup-outbox`): topic messages, in-transaction scheduling,
+  send-before-delete handoff (`/publisher`) and bounded reconciliation
+  (`/reconciliation`). The request-side publisher does not import reconciliation.
+  Workshop binds the database, Queue, request lifecycle and failure reporting in
+  `platform/cleanup`. Workshop keeps the selected
   connection binding (`platform/database` over the Hyperdrive or Node session
   factory) and the credentialed operator commands in `tooling/database`
   (`db:migrate:*`, `db:preflight:*`, `db:verify-remote:*`, `db:rebaseline:*`).
@@ -182,7 +186,9 @@ Capability extraction status:
   (`/administration/*`). Moderation writes through its own Registry availability
   port and cleanup administration receives the Assets private-image transition and
   Publication failure decoder, so Governance stays below the capabilities it
-  manages. Workshop composes those operations (`api/admin/**/_lib`), binds the
+  manages. Cleanup's scheduled lane orchestration and overdue-resource evidence
+  also belong to Governance; Workshop supplies Outbox reconciliation and the
+  Registry wakeup. Workshop composes those operations (`api/admin/**/_lib`), binds the
   access flag provider and keeps the proxy route classification in
   `platform/access`. Integration suites that need Registry, Assets or Publication
   run in the App until those capabilities are packages.

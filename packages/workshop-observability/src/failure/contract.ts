@@ -169,3 +169,10 @@ export type WorkshopFailureContext = Readonly<{
   /** Already-sanitized output from an owner-specific projector. */
   errorProjection?: SanitizedWorkshopError;
 }>;
+
+/** The configured reporter accepts only the shared failure facts and optional request. */
+export type WorkshopFailureReporter = (
+  error: unknown,
+  context: WorkshopFailureContext,
+  request?: Request,
+) => unknown;
