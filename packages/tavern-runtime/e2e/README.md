@@ -1,8 +1,11 @@
-# Native creator installation acceptance
+# Native Tavern installation acceptance
 
-Run after the ordinary opening matrix, against the disposable Tavern identified
-by `OPENING_TAVERN_FIXTURE`. The suite verifies the fixture identity before any
-write and imports a fresh character for each version through Tavern's native
+The Tavern Runtime package owns installation, restoration and CAS behavior.
+Scripts supplies the compiled Regex and the
+[isolated Tavern fixture](../../../apps/scripts/e2e/character-creator/README.md).
+Run after the [ordinary opening matrix](../../character-creator/e2e/README.md),
+against the disposable Tavern identified by `OPENING_TAVERN_FIXTURE`. The suite
+verifies the fixture identity before any write and imports a fresh character for each version through Tavern's native
 `/api/characters/import`; it does not modify the source cards or the opening
 matrix's existing characters/chats. Imported copies preserve the original Regex
 bodies and identities, retain the native MVU/ZOD scripts, and use a private copy
@@ -12,8 +15,17 @@ creator Regex, and uses Tavern's exported `allowScopedScripts` operation.
 The test accepts Helper's native embedded-script confirmation for each newly
 imported avatar before connecting the controller harness.
 
-Build the real creator Regex first, then generate short-lived signed test input
-from `apps/workshop`:
+Build the real creator Regex with Scripts' existing command; the test consumes
+its signed fixture bytes and never imports the App builder. From the repository
+root:
+
+```sh
+pnpm build:character-creator \
+  --workshop-origin http://127.0.0.1:18766 \
+  --out-dir /tmp/daoyuan-character-creator-local
+```
+
+Then generate short-lived signed test input from `apps/workshop`:
 
 ```sh
 NODE_OPTIONS=--conditions=react-server ./node_modules/.bin/tsx \
@@ -29,16 +41,16 @@ local bytes only. Regenerate before rerunning so the signed registry descriptor
 is fresh. Its verification keys are test keys, used only by the compiled browser
 harness; they are never registered in a deployed application.
 
-From `apps/scripts`, with the isolated Tavern running:
+From the repository root, with the isolated Tavern running:
 
 ```sh
 OPENING_TAVERN_FIXTURE=/absolute/path/to/fixture.json \
 CREATOR_INSTALL_FIXTURE=/tmp/daoyuan-creator-install-fixture.json \
-  ./node_modules/.bin/playwright test \
-  -c e2e/character-creator/install-native.config.ts --max-failures=1
+  pnpm --filter @daoyuan/tavern-runtime test:e2e:install --max-failures=1
 ```
 
-The test bundles an in-memory protocol client and invokes the existing
+The suite bundles its own `src/entrypoint/__fixtures__/install-native.ts` harness
+from this package's working directory, then invokes the existing
 `WorkshopTavernController`, the production transport/signature verifier,
 `createSillyTavernWorkshopAdapter`, and `createWorkshopTavernOwnerBridge` against
 a real JS-Slash-Runner script realm. The fixture client constructs bounded

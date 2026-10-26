@@ -9,8 +9,12 @@
   },
   "scripts": {
     "typecheck": "tsrs -p tsconfig.json --noEmit && tsrs -p tsconfig.test.json --noEmit && vue-tsc --noEmit -p tsconfig.vue.json",
-    "lint": "node ../../tooling/verification/lint.mjs src vitest.config.ts --max-warnings=0",
-    "test:unit": "vitest run --config vitest.config.ts"
+    "lint": "node ../../tooling/verification/lint.mjs src e2e vitest.config.ts --max-warnings=0",
+    "test:unit": "vitest run --config vitest.config.ts",
+    "test:e2e": "playwright test -c e2e/playwright.config.ts",
+    "test:e2e:http-crypto": "playwright test -c e2e/http-crypto.config.ts",
+    "test:e2e:visual": "playwright test -c e2e/visual.config.ts",
+    "test:e2e:auth": "playwright test -c e2e/auth-playwright.config.ts"
   },
   "dependencies": {
     "@daoyuan/auth": "workspace:*",
@@ -38,6 +42,7 @@
     "tsrs": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:",
-    "vue-tsc": "catalog:"
+    "vue-tsc": "catalog:",
+    "@playwright/test": "catalog:"
   }
 }

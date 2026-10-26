@@ -6,6 +6,7 @@ import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { OPENING_CORE_VERSIONS, formatCardCoreVersionLabel } from '@daoyuan/content/versioning/cards';
 import { catalogDataCardSourcePath } from '@daoyuan/data/paths';
+import { regexEntrySchemaV1 } from '@daoyuan/domain/dymod/content-schemas';
 
 const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..');
 const object = z.record(z.string(), z.json());
@@ -16,6 +17,11 @@ const cards = OPENING_CORE_VERSIONS.map((version) => {
   return { version, avatar: `opening-v${label.replaceAll('.', '')}.png`,
     name: `《道渊》v${label}`, primaryWorldbook: `道渊原书 v${label.replaceAll('.', '')} E2E` };
 });
+export const openingScenarioSchema = z.object({
+  firstText: z.string().min(1), generatedFirstText: z.string().min(1), openingLocation: z.string().min(1),
+});
+type OpeningScenario = z.infer<typeof openingScenarioSchema>;
+
 const fixtureManifestSchema = z.object({
   kind: z.literal('daoyuan-opening-isolated-tavern'),
   root: z.string(), runtime: z.string(), data: z.string(), config: z.string(),
@@ -24,10 +30,9 @@ const fixtureManifestSchema = z.object({
   }), instanceId: z.uuid(),
   cards: z.array(z.object({ version: z.enum(OPENING_CORE_VERSIONS), avatar: z.string().regex(/^opening-v\d+\.png$/u),
     name: z.string().min(1), primaryWorldbook: z.string().min(1) })).length(cards.length),
-  sharedWorldbook: z.literal('开局 E2E 共享原书'),
+  sharedWorldbook: z.literal('开局 E2E 共享原书'), scenario: openingScenarioSchema,
 });
-export type FixtureManifest = z.infer<typeof fixtureManifestSchema>;
-export const FIRST_TEXT = '晨光越过青石山门，青禾拂去衣上薄霜，向着云海中的小径迈出第一步。';
+type FixtureManifest = z.infer<typeof fixtureManifestSchema>;
 
 export async function loadFixtureManifest(manifestPath: string): Promise<FixtureManifest> {
   const fixture = fixtureManifestSchema.parse(JSON.parse(await readFile(manifestPath, 'utf8')));
@@ -38,7 +43,7 @@ export async function loadFixtureManifest(manifestPath: string): Promise<Fixture
   return fixture;
 }
 
-export async function prepareTavernFixture(dependencies: string, modelUrl: string): Promise<FixtureManifest> {
+export async function prepareTavernFixture(dependencies: string, modelUrl: string, scenario: OpeningScenario): Promise<FixtureManifest> {
   const source = path.resolve(process.env.OPENING_TAVERN_SOURCE ?? path.join(repositoryRoot, 'third-party/SillyTavern'));
   const pkg = z.object({ version: z.string(), dependencies: z.record(z.string(), z.string()) }).parse(JSON.parse(await readFile(path.join(source, 'package.json'), 'utf8')));
   const dependencyOwner = z.object({ version: z.string() }).parse(JSON.parse(await readFile(path.join(dependencies, '../package.json'), 'utf8')));
@@ -57,7 +62,7 @@ export async function prepareTavernFixture(dependencies: string, modelUrl: strin
   await symlink(path.resolve(dependencies), path.join(runtime, 'node_modules'), 'dir');
   const user = path.join(data, 'default-user');
   for (const directory of ['extensions/JS-Slash-Runner', 'characters', 'chats', 'worlds']) await mkdir(path.join(user, directory), { recursive: true });
-  const helper = path.join(repositoryRoot, 'third-party/JS-Slash-Runner');
+  const helper = path.resolve(process.env.OPENING_TAVERN_HELPER_SOURCE ?? path.join(repositoryRoot, 'third-party/JS-Slash-Runner'));
   for (const item of ['dist', 'lib', 'i18n', 'manifest.json']) await cp(path.join(helper, item), path.join(user, 'extensions/JS-Slash-Runner', item), { recursive: true });
   const helperManifest = object.parse(JSON.parse(await readFile(path.join(user, 'extensions/JS-Slash-Runner/manifest.json'), 'utf8')));
   helperManifest.auto_update = false;
@@ -77,21 +82,22 @@ export async function prepareTavernFixture(dependencies: string, modelUrl: strin
   settings.extension_settings = { ...object.parse(settings.extension_settings),
     character_allowed_regex: cards.map((card) => card.avatar),
     tavern_helper: { audio: { enabled: false }, render: { enabled: true },
-      script: { enabled: { global: true, characters: cards.map((card) => card.avatar), presets: [] },
-        popuped: { characters: cards.map((card) => card.avatar), presets: [] }, scripts: [] } },
+      script: { enabled: { global: true, characters: cards.flatMap((card) => [card.avatar, card.name]), presets: [] },
+        popuped: { characters: cards.flatMap((card) => [card.avatar, card.name]), presets: [] }, scripts: [] } },
   };
   await writeFile(path.join(user, 'settings.json'), JSON.stringify(settings));
   const fixture = fixtureManifestSchema.parse({ kind: 'daoyuan-opening-isolated-tavern', root, runtime, data, config,
     url: `http://127.0.0.1:${OPENING_TAVERN_PORT}`, modelUrl, instanceId: randomUUID(), cards,
-    sharedWorldbook: '开局 E2E 共享原书' });
+    sharedWorldbook: '开局 E2E 共享原书', scenario });
   await writeFile(path.join(root, 'fixture.json'), JSON.stringify(fixture, null, 2));
   await mkdir(path.join(runtime, 'public/opening-e2e'));
   await writeFile(path.join(runtime, 'public/opening-e2e/identity.json'), JSON.stringify({ kind: fixture.kind, instanceId: fixture.instanceId }));
   return fixture;
 }
 
-export async function seedTavernFixture(fixture: FixtureManifest, input: string | z.infer<typeof object>): Promise<void> {
-  const html = typeof input === 'string' ? input : z.string().parse(input.replaceString);
+export async function seedTavernFixture(fixture: FixtureManifest, input: unknown): Promise<void> {
+  const regex = regexEntrySchemaV1.parse(input);
+  const html = regex.replaceString;
   if (!html.includes('daoyuan-character-creator')) throw new Error('Expected the actual compiled character creator Regex HTML.');
   const parser = await import(pathToFileURL(path.join(fixture.runtime, 'src/character-card-parser.js')).href);
   const writeCard = z.custom<(image: Buffer, data: string) => Buffer>((value) => typeof value === 'function').parse(parser.write);
@@ -112,8 +118,7 @@ export async function seedTavernFixture(fixture: FixtureManifest, input: string 
     const regexes = z.array(object).parse(extensions.regex_scripts);
     const creator = regexes.filter((entry) => entry.scriptName === '开局创造人物2');
     if (creator.length !== 1) throw new Error('Expected one source creator Regex.');
-    if (typeof input === 'string') { creator[0]!.replaceString = html; creator[0]!.disabled = false; }
-    else regexes[regexes.indexOf(creator[0]!)] = input;
+    regexes[regexes.indexOf(creator[0]!)] = regex;
     extensions.regex_scripts = regexes; extensions.world = descriptor.primaryWorldbook;
     const helper = object.parse(extensions.tavern_helper);
     helper.scripts = z.array(object).parse(helper.scripts).map((script) => ({ ...script, enabled: script.name === 'MVU' || script.name === 'ZOD' }));
@@ -121,7 +126,7 @@ export async function seedTavernFixture(fixture: FixtureManifest, input: string 
     await writeFile(path.join(user, 'characters', descriptor.avatar), writeCard(image, JSON.stringify(card)));
     const directory = path.join(user, 'chats', descriptor.avatar.replace(/\.png$/u, ''));
     await mkdir(directory, { recursive: true });
-    for (const name of ['opening-fixed', 'opening-generated', 'opening-control', 'opening-visual', 'opening-recovery', 'opening-timed-metadata']) {
+    for (const name of ['opening-fixed', 'opening-generated', 'opening-control', 'opening-visual', 'opening-recovery', 'opening-timed-metadata', 'opening-extra-model']) {
       const header = { user_name: 'unused', character_name: 'unused', chat_metadata: { integrity: randomUUID(), world_info: fixture.sharedWorldbook } };
       const extra = { e2e_preserved: '保留消息扩展' };
       const message = { name: descriptor.name, is_user: false, is_system: false, send_date: '2026-09-06T00:00:00.000Z',
@@ -134,5 +139,5 @@ export async function seedTavernFixture(fixture: FixtureManifest, input: string 
       await writeFile(path.join(directory, `${name}.jsonl`), `${JSON.stringify(header)}\n${JSON.stringify(message)}\n`);
     }
   }
-  await writeFile(path.join(fixture.root, 'compiled-regex.html'), html);
+  await writeFile(path.join(fixture.root, 'compiled-regex.json'), JSON.stringify(regex));
 }
