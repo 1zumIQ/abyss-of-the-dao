@@ -10,15 +10,15 @@ import {
   WORKSHOP_RAW_IMAGE_MAX_BYTES,
   WorkshopImageError,
   type NormalizedPrivateImageMetadataV1,
-} from '@/modules/assets/domain';
+} from '@daoyuan/domain/assets';
 import {
   PublicationImageProviderError,
   PublicationImageVerificationError,
   type PublicationImageProviderPhase,
   type PublicationImageProviderReason,
   type PublicationImageVerificationSite,
-} from '@/modules/publication/server/image-verifier-error';
-import { reportWorkshopFailure } from '@/platform/observability/server/reporter';
+} from '@daoyuan/publication/server/image-verifier-error';
+import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 
 import {
   boundedBytes,

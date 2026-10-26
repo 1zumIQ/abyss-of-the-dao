@@ -7,11 +7,11 @@ import {
   PUBLISHED_VERSION_KEYS,
   normalizeVersionKey,
   VERSION_LABELS,
-} from '@daoyuan/catalog/versioning';
+} from '@daoyuan/content/versioning';
 import { CatalogShellLoadingState } from '@/app/composition/CatalogRouteLoading';
 import { LoreIndexRouteContent } from '@/app/composition/lore/LoreIndexRouteContent';
-import { loreIndexPath } from '@daoyuan/catalog/lore/routes';
-import { formatWikiTitle } from '@/modules/catalog/publishing/metadata';
+import { loreIndexPath } from '@daoyuan/content/lore/routes';
+import { formatWikiTitle } from '@/platform/publishing/metadata';
 
 type LoreIndexPageParams = {
   version: string;

@@ -1,0 +1,210 @@
+'use client';
+import { reportWikiClientFailure } from '@daoyuan/wiki-observability/client';
+
+import type { VersionKey } from '@daoyuan/content/versioning';
+import type { VersionedEnvelopeDecoder } from '@daoyuan/schema/versioned-envelope';
+import {
+  WIKI_CATALOG_PROJECTION_REVISION_HEADER,
+  WIKI_CATALOG_RESPONSE_MAX_BYTES,
+} from '@/shared/catalog/projection-contracts';
+
+export type WikiCatalogDataErrorKind =
+  | 'decode'
+  | 'http'
+  | 'identity'
+  | 'network';
+
+type WikiCatalogResponseWorkload = {
+  declaredResponseBytes?: number;
+  responseBytes?: number;
+  responseByteLimit: number;
+};
+
+export class WikiCatalogDataError extends Error {
+  workload?: Readonly<WikiCatalogResponseWorkload>;
+
+  constructor(
+    readonly kind: WikiCatalogDataErrorKind,
+    message: string,
+    readonly status: number | null = null,
+    options?: ErrorOptions,
+  ) {
+    super(message, options);
+    this.name = 'WikiCatalogDataError';
+  }
+}
+
+export function isRetryableWikiCatalogDataError(
+  error: WikiCatalogDataError | undefined,
+): boolean {
+  if (error?.kind === 'network') return true;
+  if (error?.kind !== 'http' || error.status === null) return false;
+  return error.status === 408
+    || error.status === 425
+    || error.status === 429
+    || error.status >= 500;
+}
+
+export type WikiCatalogDataIdentity = Readonly<{
+  sourceVersion: VersionKey;
+  revision: string;
+}>;
+
+type IdentifiedWikiCatalogData = Readonly<{
+  sourceVersion: VersionKey;
+}>;
+
+function declaredResponseBytes(response: Response): number | undefined {
+  const raw = response.headers.get('content-length');
+  return raw && /^\d+$/u.test(raw) ? Number(raw) : undefined;
+}
+
+async function readJsonSource(
+  response: Response,
+  workload: WikiCatalogResponseWorkload,
+): Promise<string> {
+  if (workload.declaredResponseBytes !== undefined
+    && (!Number.isSafeInteger(workload.declaredResponseBytes)
+      || workload.declaredResponseBytes > WIKI_CATALOG_RESPONSE_MAX_BYTES)) {
+    throw new WikiCatalogDataError(
+      'decode',
+      "The server returned too much Wiki catalog data",
+      response.status,
+    );
+  }
+
+  let source: string;
+  try {
+    source = await response.text();
+  } catch (cause) {
+    throw new WikiCatalogDataError('network', "Wiki catalog transfer was interrupted. Try again later.", response.status, { cause });
+  }
+
+  workload.responseBytes = new TextEncoder().encode(source).byteLength;
+  if (workload.responseBytes > WIKI_CATALOG_RESPONSE_MAX_BYTES) {
+    throw new WikiCatalogDataError(
+      'decode',
+      "The server returned too much Wiki catalog data",
+      response.status,
+    );
+  }
+
+  return source;
+}
+
+function parseUnknownJson(source: string, status: number): unknown {
+  try {
+    return JSON.parse(source) as unknown;
+  } catch (cause) {
+    throw new WikiCatalogDataError('decode', "The server returned unrecognized Wiki catalog data", status, { cause });
+  }
+}
+
+async function fetchWikiCatalogResource(pathname: string): Promise<Response> {
+  try {
+    return await fetch(pathname, {
+      cache: 'force-cache',
+      credentials: 'omit',
+      headers: { Accept: 'application/json' },
+    });
+  } catch (cause) {
+    throw new WikiCatalogDataError('network', "The network connection was interrupted. Try again later.", undefined, { cause });
+  }
+}
+
+function decodeIdentifiedData<Data extends IdentifiedWikiCatalogData>(
+  raw: unknown,
+  decoder: VersionedEnvelopeDecoder<Data>,
+  expectedIdentity: WikiCatalogDataIdentity,
+  status: number,
+): Data {
+  let data: Data;
+  try {
+    data = decoder.decode(raw).data;
+  } catch (cause) {
+    throw new WikiCatalogDataError('decode', "The server returned incompatible Wiki catalog data", status, { cause });
+  }
+
+  if (data.sourceVersion !== expectedIdentity.sourceVersion) {
+    throw new WikiCatalogDataError(
+      'identity',
+      "Wiki catalog data identity mismatch",
+      status,
+    );
+  }
+
+  return data;
+}
+
+async function decodeWikiCatalogResponse<Data extends IdentifiedWikiCatalogData>(
+  response: Response,
+  decoder: VersionedEnvelopeDecoder<Data>,
+  expectedIdentity: WikiCatalogDataIdentity,
+): Promise<Data> {
+  const workload = {
+    declaredResponseBytes: declaredResponseBytes(response),
+    responseByteLimit: WIKI_CATALOG_RESPONSE_MAX_BYTES,
+  };
+  try {
+    const source = await readJsonSource(response, workload);
+    return decodeIdentifiedData(parseUnknownJson(source, response.status), decoder, expectedIdentity, response.status);
+  } catch (error) {
+    if (error instanceof WikiCatalogDataError) error.workload = workload;
+    throw error;
+  }
+}
+
+export async function requestWikiCatalogData<
+  Data extends IdentifiedWikiCatalogData,
+>(
+  pathname: string,
+  decoder: VersionedEnvelopeDecoder<Data>,
+  expectedIdentity: WikiCatalogDataIdentity,
+): Promise<Data> {
+  try {
+    const response = await fetchWikiCatalogResource(pathname);
+
+    if (!response.ok) {
+      throw new WikiCatalogDataError(
+        'http',
+        "Wiki catalog data is temporarily unavailable",
+        response.status,
+      );
+    }
+
+    if (
+      response.headers.get(WIKI_CATALOG_PROJECTION_REVISION_HEADER)
+      !== expectedIdentity.revision
+    ) {
+      throw new WikiCatalogDataError(
+        'identity',
+        "Wiki catalog cache version mismatch",
+        response.status,
+      );
+    }
+
+    return await decodeWikiCatalogResponse(response, decoder, expectedIdentity);
+  } catch (error) {
+    reportWikiClientFailure(error, 'catalog_data_read', { details: { pathname, ...expectedIdentity }, logToConsole: false });
+    throw error;
+  }
+}
+
+export async function requestWikiCatalogAssetData<
+  Data extends IdentifiedWikiCatalogData,
+>(
+  pathname: string,
+  decoder: VersionedEnvelopeDecoder<Data>,
+  expectedIdentity: WikiCatalogDataIdentity,
+): Promise<Data> {
+  const response = await fetchWikiCatalogResource(pathname);
+  if (!response.ok) {
+    throw new WikiCatalogDataError(
+      'http',
+      "Wiki catalog data is temporarily unavailable",
+      response.status,
+    );
+  }
+
+  return decodeWikiCatalogResponse(response, decoder, expectedIdentity);
+}

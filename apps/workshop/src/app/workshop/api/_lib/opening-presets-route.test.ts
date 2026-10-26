@@ -7,14 +7,14 @@ const dependencies = vi.hoisted(() => ({
   update: vi.fn(),
 }));
 
-vi.mock('@/modules/identity/server/read-only-request-identity', () => ({
+vi.mock('@/app/workshop/_lib/read-only-request-identity', () => ({
   workshopReadOnlyRequestIdentity: { withReadOnlyActor: dependencies.withReadOnlyActor },
 }));
 vi.mock('@/app/workshop/_lib/request-identity-runtime', () => ({
   createWorkshopRegistryBackedRequestIdentity: () => ({ withMutationActor: dependencies.withMutationActor }),
 }));
-vi.mock('@/modules/authoring/server/section-read-query', () => ({ readAuthoringOpeningPresets: dependencies.read }));
-vi.mock('@/modules/authoring/server/section-mutations', () => ({ updateWorkshopDraftOpeningPresets: dependencies.update }));
+vi.mock('@daoyuan/editor/authoring/server/section-read-query', () => ({ readAuthoringOpeningPresets: dependencies.read }));
+vi.mock('@daoyuan/editor/authoring/server/section-mutations', () => ({ updateWorkshopDraftOpeningPresets: dependencies.update }));
 
 import { GET, PUT } from '../drafts/[draftId]/opening-presets/route';
 import { WORKSHOP_OPENING_PRESETS_COMMAND_JSON_MAX_BYTES } from '../authoring/_lib/mutation-http';

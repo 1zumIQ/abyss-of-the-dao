@@ -2,13 +2,13 @@ import { DEFAULT_LOCALE, parseLocale, translate } from '@daoyuan/i18n/core';
 
 import type { Metadata } from 'next';
 
-import { messages } from '@/modules/shell/application-messages';
+import { messages } from '@/app/workshop/_lib/application-messages';
 import { notFound } from 'next/navigation';
 
-import { decodeEditorNavigationSearchParams } from '@/modules/authoring/domain/editor-navigation';
-import { OpeningPresetsWorkspace } from '@/modules/authoring/ui/editor/opening-presets/OpeningPresetsWorkspace';
-import { entryIdSchema } from '@/modules/content/domain/primitives';
-import { assertWorkshopBrowserJsonSize } from '@/platform/browser-json';
+import { decodeEditorNavigationSearchParams } from '@daoyuan/editor/authoring/domain/editor-navigation';
+import { OpeningPresetsWorkspace } from '@daoyuan/editor/authoring/ui/editor/opening-presets/OpeningPresetsWorkspace';
+import { entryIdSchema } from '@daoyuan/domain/mod-content/primitives';
+import { assertWorkshopBrowserJsonSize } from '@daoyuan/workshop-client/server/browser-json';
 
 import { loadEditorPageBundle } from '../../../../../../_lib/authoring-editor-page';
 

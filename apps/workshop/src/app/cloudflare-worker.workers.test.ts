@@ -29,7 +29,7 @@ vi.mock('@/app/workshop/api/internal/maintenance/_lib/scheduled-maintenance', ()
   runWorkshopScheduledMaintenance: mocks.scheduledMaintenance,
 }));
 
-vi.mock('@/modules/publication/server/registry-publication-runtime', () => ({
+vi.mock('@/platform/publication/registry-publication-runtime', () => ({
   getWorkshopPublicationRegistryRuntime: () => ({
     metadataQueueDrainer: { drainNextMetadataRequest: mocks.drainRegistryMetadata },
     maintenanceService: {
@@ -38,8 +38,8 @@ vi.mock('@/modules/publication/server/registry-publication-runtime', () => ({
     },
   }),
 }));
-vi.mock('@/platform/observability/server/reporter', async (importOriginal) => ({
-  ...await importOriginal<typeof import('@/platform/observability/server/reporter')>(),
+vi.mock('@daoyuan/workshop-observability/server/reporter', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@daoyuan/workshop-observability/server/reporter')>(),
   installWorkshopFailureReporter: vi.fn(),
   reportWorkshopFailure: vi.fn(),
 }));
@@ -61,11 +61,12 @@ import worker, {
   WorkshopReleasePublicationWorkflow,
   WorkshopValidationWorkflow,
 } from '@/app/cloudflare-worker';
-import { registryMetadataQueueMessageCodec } from '@/modules/registry/domain';
-import { revalidateWorkshopConsumerCache } from '@/modules/registry/server/consumer-cache';
-import { createWorkshopAccessPolicy, createWorkshopAccessProxy } from '@/modules/access/server';
+import { registryMetadataQueueMessageCodec } from '@daoyuan/registry/domain';
+import { revalidateWorkshopConsumerCache } from '@/platform/registry/consumer-cache';
+import { createWorkshopAccessPolicy } from '@daoyuan/workshop-governance/access/server';
+import { createWorkshopAccessProxy } from '@/platform/access/proxy';
 import { workshopAccessFlagProvider } from '#workshop/provider/production-access';
-import { publicRegistryReadHeaders } from '@/modules/registry/server/public-cache-policy';
+import { publicRegistryReadHeaders } from '@/platform/registry/public-cache-policy';
 import { createWorkshopConsumerCacheRefreshHandler } from '@/app/workshop/api/internal/maintenance/consumer-cache/_lib/handler';
 import { WorkshopReleasePublicationWorkflow as PublicationWorkflowClass } from '@/platform/providers/cloudflare/workflows/publication';
 import { WorkshopValidationWorkflow as ValidationWorkflowClass } from '@/platform/providers/cloudflare/workflows/validation';

@@ -4,21 +4,21 @@ import { AppRouterContext } from 'next/dist/shared/lib/app-router-context.shared
 import { PathnameContext } from 'next/dist/shared/lib/hooks-client-context.shared-runtime';
 import { SWRConfig } from 'swr';
 
-import { createUnprovisionedAuthoringDashboard, type WorkshopAuthoringDashboardPackageV1 } from '@/modules/authoring/domain';
-// oxlint-disable-next-line daoyuan-boundaries/path-imports -- Isolated browser fixture exercises the list owner without authentication transport.
-import { AuthoringDashboard } from '@/modules/authoring/ui/dashboard/AuthoringDashboard';
-import { DraftEditorShell } from '@/modules/authoring/ui/editor/DraftEditorShell';
-import { ReadmeEditor } from '@/modules/authoring/ui/editor/readme/ReadmeEditor';
-// oxlint-disable-next-line daoyuan-boundaries/path-imports -- Exercise uncached lightbox media without the gallery preloading its thumbnails.
-import { ImageLightbox } from '@/modules/registry/ui/client/ImageLightbox';
+import { createUnprovisionedAuthoringDashboard, type WorkshopAuthoringDashboardPackageV1 } from '@daoyuan/editor/authoring/domain';
+// Isolated browser fixture exercises the list owner without authentication transport.
+import { AuthoringDashboard } from '@daoyuan/editor/authoring/ui/dashboard/AuthoringDashboard';
+import { DraftEditorShell } from '@daoyuan/editor/authoring/ui/editor/DraftEditorShell';
+import { ReadmeEditor } from '@daoyuan/editor/authoring/ui/editor/readme/ReadmeEditor';
+// Exercise uncached lightbox media without the gallery preloading its thumbnails.
+import { ImageLightbox } from '@daoyuan/registry/ui/client/ImageLightbox';
 
 import { createEntryLayoutReadModels } from '../entry-layout/read-models';
 import { createFixtureAppRouter } from '../fixture-app-router';
 
-import '@/modules/authoring/ui/dashboard/dashboard.css';
-import '@/modules/authoring/ui/editor/editor.css';
-import '@/modules/authoring/ui/editor/readme/readme.css';
-import '@/modules/registry/ui/registry.css';
+import '@daoyuan/editor/authoring/ui/dashboard/dashboard.css';
+import '@daoyuan/editor/authoring/ui/editor/editor.css';
+import '@daoyuan/editor/authoring/ui/editor/readme/readme.css';
+import '@daoyuan/registry/ui/registry.css';
 
 const parameters = new URLSearchParams(window.location.search);
 const { draftId, editor } = createEntryLayoutReadModels();

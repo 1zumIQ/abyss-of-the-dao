@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { normalizeOrigin } from '@/platform/http';
+import { normalizeOrigin } from '@daoyuan/http/origins';
 
 export const WIKI_TRUSTED_CLIENT_IP_HEADER = 'x-vercel-forwarded-for';
 

@@ -1,11 +1,11 @@
-import resolverWasmUrl from '#resolver-wasm-url';
+import resolverWasmUrl from '@daoyuan/previewer/resolver-wasm-url';
 
 import { createDirectBrowserLocalPreviewSolverKernelV1 } from
-  '@/modules/local-preview/worker/direct-wasm-resolver-kernel';
+  '@daoyuan/previewer/worker/direct-wasm-resolver-kernel';
 import {
   attachWorkshopResolverWorker,
   type WorkshopResolverWorkerHost,
-} from '@/modules/local-preview/worker/resolver.worker';
+} from '@daoyuan/previewer/worker/resolver.worker';
 
 attachWorkshopResolverWorker(
   globalThis as unknown as WorkshopResolverWorkerHost,

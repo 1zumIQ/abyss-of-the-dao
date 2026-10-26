@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
 import { unstable_doesMiddlewareMatch } from 'next/experimental/testing/server';
-import { negotiatedMarkdownPath } from '@/modules/catalog/publishing/server/agent-markdown-paths';
+import { negotiatedMarkdownPath } from '@/platform/publishing/negotiated-routes';
 import { config, proxy } from './proxy';
 
 const handleWikiProviderZoneRequest = vi.hoisted(() => vi.fn(() => new Response(null, {

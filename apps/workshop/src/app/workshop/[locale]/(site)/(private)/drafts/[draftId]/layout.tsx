@@ -3,11 +3,11 @@ import type { ReactNode } from 'react';
 
 import {
   DraftEditorShell,
-} from '@/modules/authoring/ui/editor/DraftEditorShell';
+} from '@daoyuan/editor/authoring/ui/editor/DraftEditorShell';
 
-import '@/modules/authoring/ui/editor/editor.css';
+import '@daoyuan/editor/authoring/ui/editor/editor.css';
 
-import { assertWorkshopBrowserJsonSize } from '@/platform/browser-json';
+import { assertWorkshopBrowserJsonSize } from '@daoyuan/workshop-client/server/browser-json';
 import {
   loadEditorPageBundle,
 } from '../../../../../_lib/authoring-editor-page';

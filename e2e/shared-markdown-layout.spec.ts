@@ -34,7 +34,7 @@ async function renderPreview(page: Page, split: boolean, content = shortContent)
   for (const path of [
     '../packages/ui/src/styles/tokens.css',
     '../packages/ui/src/styles/markdown.css',
-    '../apps/workshop/src/modules/authoring/ui/editor/readme/readme.css',
+    '../packages/editor/src/authoring/ui/editor/readme/readme.css',
   ]) {
     await page.addStyleTag({ path: fileURLToPath(new URL(path, import.meta.url)) });
   }

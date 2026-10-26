@@ -1,20 +1,20 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { WorkshopIdentityError, type WorkshopActor } from '@/modules/identity/domain';
-import type { WorkshopRequestIdentity } from '@/modules/identity/server/request-actor';
-import { WorkshopModerationError } from '@/modules/moderation/domain';
-import type { WorkshopDatabaseTransaction } from '@/platform/database/contract';
+import { WorkshopIdentityError, type WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
+import type { WorkshopRequestIdentity } from '@daoyuan/workshop-governance/identity/server/request-actor';
+import { WorkshopModerationError } from '@daoyuan/workshop-governance/moderation/domain';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 
 import { createPackageModerationHandlers } from './handlers';
 
-type PackageModeration = typeof import('@/modules/moderation/server/package-moderation');
+type PackageModeration = typeof import('./moderation-commands');
 
 const operations = vi.hoisted(() => ({
   softDeleteWorkshopPackage: vi.fn<PackageModeration['softDeleteWorkshopPackage']>(),
   restoreWorkshopPackage: vi.fn<PackageModeration['restoreWorkshopPackage']>(),
 }));
 
-vi.mock('@/modules/moderation/server/package-moderation', () => operations);
+vi.mock('./moderation-commands', () => operations);
 
 const origin = 'https://daoyuan.example';
 const environment = Object.freeze({

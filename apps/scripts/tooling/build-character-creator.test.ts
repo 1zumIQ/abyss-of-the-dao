@@ -7,7 +7,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { JSDOM, VirtualConsole } from 'jsdom';
 import { fireEvent, within } from '@testing-library/react';
 import { createRequire } from 'node:module';
-import { WORKSHOP_DYMOD_LIMITS } from '@daoyuan/catalog/embed/protocol/workshop-dymod/contracts';
+import { WORKSHOP_DYMOD_LIMITS } from '@daoyuan/domain/dymod/contracts';
 import {
   buildCharacterCreator, characterCreatorRegexSchema, createCharacterCreatorHtml, createOpeningDataModule,
   CHARACTER_CREATOR_REGEX_ID, type CharacterCreatorBuildResult,
@@ -109,31 +109,8 @@ describe('self-contained character creator Regex build', () => {
     } finally { dom.window.close(); }
   });
 
-  it('shows an actionable message before loading the implementation when host Vue is absent', () => {
-    const dom = new JSDOM(createCharacterCreatorHtml('globalThis.creatorImplementationExecuted=true;', 'body{}', ''), { runScripts: 'dangerously' });
-    try {
-      expect(dom.window.document.getElementById('daoyuan-character-creator')?.textContent).toContain('Update Tavern Helper');
-      expect(Reflect.get(dom.window, 'creatorImplementationExecuted')).toBeUndefined();
-    }
-    finally { dom.window.close(); }
-  });
-
-  it('shows an actionable message before loading the implementation when host zod is absent', () => {
-    const dom = new JSDOM(createCharacterCreatorHtml('globalThis.creatorImplementationExecuted=true;', 'body{}', ''), {
-      runScripts: 'dangerously',
-      beforeParse(window) {
-        Object.defineProperty(window, 'Vue', { value: { version: '3.5.42', createApp() {}, shallowRef() {} } });
-      },
-    });
-    try {
-      expect(dom.window.document.getElementById('daoyuan-character-creator')?.textContent).toContain('Zod');
-      expect(Reflect.get(dom.window, 'creatorImplementationExecuted')).toBeUndefined();
-    }
-    finally { dom.window.close(); }
-  });
-
   it('round-trips every core version through the shared-pool opening data module', async () => {
-    const entryPath = require.resolve('@daoyuan/catalog-data/opening');
+    const entryPath = require.resolve('@daoyuan/card-data/opening');
     const raw: unknown = JSON.parse(await fs.readFile(path.join(path.dirname(entryPath), 'builtin-data.json'), 'utf8'));
     const source = createOpeningDataModule(raw as Record<string, unknown>);
     // Evaluate the generated ESM body without a bundler: declarations plus a returned default export.

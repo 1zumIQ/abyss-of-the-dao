@@ -1,6 +1,6 @@
 import { notFound } from 'next/navigation';
 
-import { PublishersData } from '@/modules/administration/ui/data/PublishersData';
+import { PublishersData } from '@daoyuan/workshop-governance/administration/ui/data/PublishersData';
 import { parsePublisherAdministrationListQuery } from '../_lib/query';
 
 export default async function PublisherAdministrationListPage({

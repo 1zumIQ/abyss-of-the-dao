@@ -5,6 +5,13 @@
 > Date: 2026-07-28.
 >
 > Specification: [Catalog multi-portrait specification](../architecture/catalog-v53-multi-portrait-spec.md).
+>
+> Source-ownership amendment, 2026-10-25: the original Catalog Data paths below
+> describe this historical migration. Current source inputs and the shared image
+> normalizer belong to Data (`packages/data/data/catalog/image-assets.json` and
+> `@daoyuan/data/image-normalizer`); Wiki owns its page/Modal projections and
+> delivery. See [current package ownership](../architecture/capability-package-boundaries.md).
+> This amendment does not repeat the historical rebuild or authorize remote cleanup.
 
 ## Context
 
@@ -48,7 +55,7 @@ The normalizer generates real WebP LQIP bytes. Manifest stores the resulting blu
 
 Versioned `portraits.json` must contain all three records: `charPortraits`, `charPortraitsFemale`, and `specialPortraits`. Missing records fail closed; a character absent from a record has `[]` for that type.
 
-Evolve the single `packages/catalog-data/data/catalog/image-assets.json` in place. Each unique source owns variants and associates usages `{ version, name, portraitType, index }`; all four fields form identity, with a zero-based position. Legacy discovery maps directly into current types; the current Manifest does not accept historical male/female usage. Keep the `variants` container, emitting only `variants.image` (primary locator, metadata, blur) and `variants.og`. Historical portrait/thumb variants are not current schema or reusable v1 objects.
+The original migration evolved the single `packages/catalog-data/data/catalog/image-assets.json` in place (now `packages/data/data/catalog/image-assets.json`). Each unique source owns variants and associates usages `{ version, name, portraitType, index }`; all four fields form identity, with a zero-based position. Legacy discovery maps directly into current types; the current Manifest does not accept historical male/female usage. Keep the `variants` container, emitting only `variants.image` (primary locator, metadata, blur) and `variants.og`. Historical portrait/thumb variants are not current schema or reusable v1 objects.
 
 Image overrides move to `$sourceImages.<version>.<default|female|special>.<character-name>`. Values are nonempty HTTP(S) URL arrays or explicit `null` deletion; rewrite former scalar overrides as one-element arrays. Reject scalar, pipe-delimited, data-URL, and duplicate inputs. Character-property overlays no longer accept `images` or `portraitVariants`. A nonempty array replaces the entire ordered source list; `null` removes it. No append/merge/partial-delete language is introduced.
 
@@ -68,7 +75,7 @@ The list is atomic: empty segments, invalid URLs, or duplicates within one chara
 
 ### Image normalization and R2 rebuilding
 
-Extract the app-neutral Node/server core to the explicit server-only `@daoyuan/catalog-data/image-normalizer` export in the existing package. Workshop retains upload/publication business; Catalog Data retains discovery, Manifest, R2, and OG. Neither imports another app's source.
+The original extraction placed the app-neutral Node/server core at `@daoyuan/catalog-data/image-normalizer`; its current server-only entry is `@daoyuan/data/image-normalizer`. Workshop retains upload/publication business; Data owns image discovery, generated manifests and normalization/synchronization tooling, Sharing owns the share OG renderer, and Wiki owns page/Modal projections and configured image delivery. No package imports App source.
 
 Generate one `lossless: true, effort: 6` primary WebP with automatic orientation, metadata removal, maximum edge `4096px`, `fit: inside`, and no upscaling; store genuine blur metadata instead of portrait/thumb variants. The original unchanged OG-input decision is superseded by [canonical OG derivation](./2026-07-30-catalog-managed-cdn-image-reuse.md): derive OG only from the canonical lossless primary. R2 carries binaries and required content/cache headers, never blur metadata.
 

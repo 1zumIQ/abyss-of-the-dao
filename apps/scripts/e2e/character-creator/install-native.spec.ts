@@ -1,4 +1,4 @@
-import { OPENING_CORE_VERSIONS } from '@daoyuan/catalog/versioning/cards';
+import { OPENING_CORE_VERSIONS } from '@daoyuan/content/versioning/cards';
 import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -6,7 +6,7 @@ import { build } from 'esbuild';
 import { test, expect, type Page } from '@playwright/test';
 import { z } from 'zod';
 import { loadFixtureManifest } from './fixture';
-import type { WorkshopTavernApplyPlanV1, WorkshopTavernSnapshotV2 } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
+import type { WorkshopTavernApplyPlanV1, WorkshopTavernSnapshotV2 } from '@daoyuan/domain/tavern';
 
 const manifestPath = process.env.OPENING_TAVERN_FIXTURE;
 const inputsPath = process.env.CREATOR_INSTALL_FIXTURE;
@@ -20,7 +20,7 @@ type Harness = {
   staleCasProbe(): Promise<{ rejected: boolean }>;
 };
 type TestWindow = Window & { CreatorInstallHarness: { createInstallHarness(sourceWindow: () => Window, input: unknown, version: string): Harness }; __creatorInstallHarness: Harness };
-const bundle = await build({ absWorkingDir: path.join(repositoryRoot, 'apps/scripts'), entryPoints: ['src/modules/workshop/tavern/entrypoint/__fixtures__/install-native.ts'], bundle: true, write: false, platform: 'browser', format: 'iife', globalName: 'CreatorInstallHarness', target: 'es2022' });
+const bundle = await build({ absWorkingDir: path.join(repositoryRoot, 'apps/scripts'), entryPoints: [path.join(repositoryRoot, 'packages/tavern-runtime/src/entrypoint/__fixtures__/install-native.ts')], bundle: true, write: false, platform: 'browser', format: 'iife', globalName: 'CreatorInstallHarness', target: 'es2022' });
 const javascript = bundle.outputFiles[0]!.text;
 async function post(page: Page, endpoint: string, body: unknown) {
   const token = z.object({ token: z.string() }).parse(await (await page.request.get(`${fixture.url}/csrf-token`)).json()).token;
@@ -50,7 +50,7 @@ async function connectNativeHarness(page: Page, version: string) {
 for (const version of OPENING_CORE_VERSIONS) {
   test(`${version} native install and original creator restore preserve ordinary MOD`, async ({ page }, info) => {
     expect(await (await page.request.get(`${fixture.url}/opening-e2e/identity.json`)).json()).toEqual({ kind: fixture.kind, instanceId: fixture.instanceId });
-    const source = object.parse(JSON.parse(await readFile(path.join(repositoryRoot, `packages/catalog-data/data/cards/${version}/source.json`), 'utf8')));
+    const source = object.parse(JSON.parse(await readFile(path.join(repositoryRoot, `packages/data/data/cards/${version}/source.json`), 'utf8')));
     const data = object.parse(source.data); const extensions = object.parse(data.extensions);
     const baselineRegexes = z.array(object).parse(extensions.regex_scripts);
     const originalCreator = baselineRegexes.find(regex => regex.scriptName === '开局创造人物2');

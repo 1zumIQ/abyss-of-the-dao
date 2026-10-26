@@ -24,9 +24,9 @@ document the concrete mixed-lifecycle path and retention window.
 
 ### [S2.2] Catalog generated artifacts use current-only codecs
 
-Catalog Data Dataset index, Character, Lore index/file, Fortune index and Changelog codecs accept
+Data's Dataset index, Character, Lore index/file, Fortune index and Changelog codecs accept
 only their existing current schema versions. The checked-in generated tree is rebuilt completely
-by the owning build and consumed by same-checkout Catalog Data, Wiki and Scripts code. The dead
+by the owning build and consumed by same-checkout Data, Wiki and Scripts code. The dead
 v1-v4 schemas and migrations are removed, including the shared Character v4 portrait migration
 once it has no current consumer.
 

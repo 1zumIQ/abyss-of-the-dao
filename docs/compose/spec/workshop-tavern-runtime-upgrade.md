@@ -21,7 +21,10 @@ running controller into another build.
 
 ### Ownership, identity, and lifecycle
 
-Keep this behavior in the existing Scripts bootstrap/host owner. The current
+Keep this complete bootstrap/host behavior and its tests in `@daoyuan/tavern-runtime`;
+Scripts owns configured entrypoints, module URLs, artifact assembly and CDN delivery.
+This follows the [capability-package specification](../../architecture/capability-package-boundaries.md),
+not a second App-local bootstrap implementation. The current
 runtime exposes a small, frozen lifecycle contract with an explicit owner/ABI
 identity, its immutable loaded registration, and a readable active/disposal
 state. Validate boundary values before using them. This is a live parent-window

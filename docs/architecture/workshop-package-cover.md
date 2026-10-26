@@ -1,12 +1,14 @@
 # Workshop Package Covers
 
+Target ownership follows the [capability-package specification](./capability-package-boundaries.md): Editor owns cover authoring forms/commands/repositories, Assets owns the complete upload/normalization/quota/cleanup capability, and Registry owns public card presentation and thumbnail publication. Domain owns image/content contracts and Rules owns their shared judgments. Cross-capability attachment uses one Database transaction. App pages/routes bind package operations; this allocation does not claim completed source moves.
+
 An optional cover is an ordinary release image at reserved `assets/cover.webp`. No coverAssetId, purpose, boolean, or parallel reference is stored. If absent, choose the asset with lowest binary assetId; with no images, PackageCard generates a decorative title SVG using stable packageId colors. Placeholder is presentation only and never becomes an asset/artifact/Registry fact.
 
 ## Authoring and identity
 
 Basic information alone creates/replaces/removes cover through the generic image upload capability. It does not choose/copy existing assets, expose a library in cover mode, or add cropping/editing. First upload allocates ordinary assetId; replacement keeps it/path and changes blob identity. Ordinary image mutations cannot create/rename onto reserved path or rename cover away. Cover remains referenceable as ordinary Worldbook/Character/README/CSS image; removal confirms and atomically clears current references under Draft revision CAS.
 
-A compact preview row uses a 16:9 cover container, fixed path, canonical dimensions/bytes and upload/remove. Private authenticated preview is unoptimized; this does not change public provider optimization. Missing explicit cover explains fallback without presenting fallback as selected cover. Narrow layout wraps the same operation/content.
+A compact preview row uses a 16:9 cover container, fixed path, canonical dimensions/bytes and upload/remove. Private authenticated preview keeps its same-origin authorized URL; public views keep canonical public asset URLs through the configured image adapter. Missing explicit cover explains fallback without presenting fallback as selected cover. Narrow layout wraps the same operation/content.
 
 ## Normalization
 
@@ -16,7 +18,7 @@ Same normalization produces real WebP LQIP, at most 10 px longest side, quality 
 
 ## Public projection
 
-Directory and publisher PackageCard lists show cover; package/release detail adds no hero. One existing card link owns thumbnail/title accessible name; decorative media uses empty alt. Provider-neutral image adapter respects exact build-authenticated public origin and immutable release paths. Vercel optimizer is `/workshop-static/_next/image`, quality 75 only, sizes matches layout, default lazy loading without first-row priority. Blur comes from selected verified asset. Failure becomes local title placeholder without retry/persistence/Registry mutation.
+Directory and publisher PackageCard lists show covers; package and release detail views render `PackageHeroCover`. Preserve both presentations when moving Registry UI. One existing card link owns the thumbnail/title accessible name; decorative media uses empty alt. The configured Cloudflare client image adapter preserves canonical public URLs and immutable release paths and settles cached/new images after decoding. It has no optimizer endpoint; the former Vercel `/workshop-static/_next/image` and quality-75 optimizer contract are retired. Layout sizing, verified-asset blur and local title-placeholder failure behavior remain; loading failure does not mutate persistence or Registry state.
 
 Registry generation selects one thumbnail with path/hash/bytes/MIME/dimensions/LQIP or null only when there truly are no assets. Public DTO resolves URL from authenticated descriptor contentBaseUrl. Lists/Worker never fetch RD per card. Selected asset without valid LQIP fails publication instead of silently becoming null.
 

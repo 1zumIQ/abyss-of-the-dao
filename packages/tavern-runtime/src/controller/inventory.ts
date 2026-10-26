@@ -1,0 +1,617 @@
+import {
+  parseWorkshopManagedEntryMarkerV1,
+  type WorkshopTavernObservedRegexV1,
+  type WorkshopTavernSnapshotV3,
+  type WorkshopTavernOwnershipEvidence,
+} from '@daoyuan/domain/tavern';
+
+import type {
+  CapturedWorkshopTavernState,
+  WorkshopTavernAdapter,
+  WorkshopTavernCharacterRegexCapture,
+  WorkshopTavernOwnershipScan,
+} from '../adapters';
+import {
+  decodeWorkshopTavernBindingEntry,
+  decodeWorkshopTavernLedgerEntry,
+  inspectWorkshopTavernEntryIdentity,
+  inspectWorkshopTavernComponentSelectionEntry,
+  toWorkshopTavernInstallationSummary,
+  workshopTavernWorldbookName,
+  type WorkshopTavernCharacterBindingV1,
+  type WorkshopTavernHostWorldbookEntry,
+  type WorkshopTavernInstallationLedger,
+  type WorkshopTavernComponentSelection,
+} from '../domain';
+import type { WorkshopRuntimeEntity } from '../runtime/content';
+
+import {
+  isControlEntry,
+  entryKey,
+  type PlanEntryIdentity,
+} from './support';
+
+type ManagedWorldbook = Readonly<{
+  name: string;
+  bound: boolean;
+  binding: WorkshopTavernCharacterBindingV1;
+  ledger: WorkshopTavernInstallationLedger;
+  componentSelection: WorkshopTavernComponentSelection | null;
+  bindingEntry: WorkshopTavernHostWorldbookEntry;
+  ledgerEntry: WorkshopTavernHostWorldbookEntry;
+}>;
+
+type WorldbookSource = Readonly<{
+  kind: 'worldbook';
+  worldbookName: string;
+  uid: number;
+  source: 'primary' | 'managed-additional';
+}>;
+
+type RegexSource = Readonly<{
+  kind: 'regex';
+  regexId: string;
+}>;
+
+export type Source = WorldbookSource | RegexSource;
+
+export type CaptureRecord = Readonly<{
+  state: CapturedWorkshopTavernState;
+  characterRegexCapture: WorkshopTavernCharacterRegexCapture;
+  snapshot: WorkshopTavernSnapshotV3;
+  snapshotBytes: Uint8Array;
+  characterId: string;
+  installationId: string;
+  expectedRevision: number;
+  managedWorldbook: ManagedWorldbook | null;
+  inventory: ReturnType<typeof inventoryMaps> | null;
+  sources: ReadonlyMap<string, Source>;
+  blocked: boolean;
+}>;
+
+function observedWorldbookEntry(
+  entry: WorkshopTavernHostWorldbookEntry,
+): WorkshopTavernSnapshotV3['worldbookEntries'][number]['entry'] {
+  const observed = { ...entry };
+  delete observed.extra;
+  return observed;
+}
+
+export function findWorldbook(
+  state: CapturedWorkshopTavernState,
+  name: string,
+) {
+  return state.worldbooks.find((worldbook) => worldbook.name === name);
+}
+
+export function inspectManagedWorldbook(
+  state: WorkshopTavernOwnershipScan,
+): Readonly<{
+  managed: ManagedWorldbook | null;
+  diagnostics: WorkshopTavernSnapshotV3['diagnostics'];
+  ownershipBlocked: boolean;
+  writeBlocked: boolean;
+}> {
+  const diagnostics: Array<WorkshopTavernSnapshotV3['diagnostics'][number]> = [];
+  const ownershipCandidates: ManagedWorldbook[] = [];
+  let ownershipBlocked = false;
+  const candidateEvidence: WorkshopTavernOwnershipEvidence['candidates'] = [];
+  const addOwnershipDiagnostic = (
+    code: 'orphan-binding-marker' | 'ownership-ambiguous',
+    candidate: WorkshopTavernOwnershipEvidence['candidates'][number],
+  ) => {
+    let diagnostic = diagnostics.find(value => value.code === code);
+    if (diagnostic === undefined) {
+      diagnostic = { code, ownership: { candidates: [], omittedCandidateCount: 0 } };
+      diagnostics.push(diagnostic);
+    }
+    const evidence = diagnostic.ownership!;
+    if (evidence.candidates.length < 16) evidence.candidates.push(candidate);
+    else evidence.omittedCandidateCount += 1;
+  };
+
+  for (const worldbook of state.ownershipWorldbooks) {
+    const namedBindings = worldbook.controls.filter(
+      (entry) => entry.kind === 'binding',
+    );
+    const namedLedgers = worldbook.controls.filter(
+      (entry) => entry.kind === 'ledger',
+    );
+    const decodedBindings = namedBindings
+      .filter((candidate) => candidate.status === 'valid')
+      .map(({ entry }) => ({
+        entry,
+        data: decodeWorkshopTavernBindingEntry(entry),
+      }))
+      .filter((value): value is {
+        entry: WorkshopTavernHostWorldbookEntry;
+        data: WorkshopTavernCharacterBindingV1;
+      } => value.data !== null);
+    const decodedLedgers = namedLedgers
+      .filter((candidate) => candidate.status === 'valid')
+      .map(({ entry }) => ({
+        entry,
+        data: decodeWorkshopTavernLedgerEntry(entry),
+      }))
+      .filter((value): value is {
+        entry: WorkshopTavernHostWorldbookEntry;
+        data: WorkshopTavernInstallationLedger;
+      } => value.data !== null);
+
+    const claimsCurrentCharacter = decodedBindings.some(
+      ({ data }) => data.characterId === state.characterId,
+    );
+    const bound = state.bindings.additional.includes(worldbook.name);
+    const characterMatches = decodedBindings.length === 1
+      ? decodedBindings[0].data.characterId === state.characterId : null;
+    const installationMatches = decodedBindings.length === 1 && decodedLedgers.length === 1
+      ? decodedBindings[0].data.installationId === decodedLedgers[0].data.installationId : null;
+    const expectedNameMatches = decodedLedgers.length === 1
+      ? worldbook.name === workshopTavernWorldbookName(decodedLedgers[0].data.installationId) : null;
+    // Slice by code point first so a truncated name never contains a lone surrogate.
+    const name = Array.from(worldbook.name).slice(0, 80).join('');
+    const evidence: WorkshopTavernOwnershipEvidence['candidates'][number] = {
+      worldbookName: name, nameTruncated: name !== worldbook.name, bound,
+      bindingCount: namedBindings.length, ledgerCount: namedLedgers.length,
+      validBindingCount: decodedBindings.length, validLedgerCount: decodedLedgers.length,
+      characterMatches, installationMatches, expectedNameMatches, reasons: [],
+    };
+    if (claimsCurrentCharacter && !bound) {
+      addOwnershipDiagnostic('orphan-binding-marker', { ...evidence, reasons: ['unbound'] });
+    }
+    if (!bound && !claimsCurrentCharacter) continue;
+
+    if (
+      namedBindings.length === 0
+      && namedLedgers.length === 0
+    ) {
+      continue;
+    }
+    if (namedBindings.length !== 1) evidence.reasons.push('binding-count');
+    if (namedLedgers.length !== 1) evidence.reasons.push('ledger-count');
+    if (decodedBindings.length !== namedBindings.length) evidence.reasons.push('invalid-binding');
+    if (decodedLedgers.length !== namedLedgers.length) evidence.reasons.push('invalid-ledger');
+    if (characterMatches === false) evidence.reasons.push('character-mismatch');
+    if (installationMatches === false) evidence.reasons.push('installation-mismatch');
+    if (!bound && expectedNameMatches === false) evidence.reasons.push('name-mismatch');
+    if (evidence.reasons.length > 0) {
+      addOwnershipDiagnostic('ownership-ambiguous', evidence);
+      ownershipBlocked = true;
+      continue;
+    }
+
+    const componentSelection = inspectWorkshopTavernComponentSelectionEntry(
+      decodedLedgers[0].entry,
+    );
+    if (componentSelection.status === 'invalid') {
+      diagnostics.push({ code: 'component-selection-invalid' });
+    }
+    if (
+      componentSelection.status === 'valid'
+      && (
+        componentSelection.data.installationId
+          !== decodedLedgers[0].data.installationId
+        || componentSelection.data.revision !== decodedLedgers[0].data.revision
+        || componentSelection.data.planHash !== decodedLedgers[0].data.planHash
+      )
+    ) {
+      diagnostics.push({ code: 'installation-drift' });
+    }
+
+    candidateEvidence.push(evidence);
+    ownershipCandidates.push({
+      name: worldbook.name,
+      bound,
+      binding: decodedBindings[0].data,
+      ledger: decodedLedgers[0].data,
+      componentSelection: componentSelection.status === 'valid'
+        ? componentSelection.data
+        : null,
+      bindingEntry: decodedBindings[0].entry,
+      ledgerEntry: decodedLedgers[0].entry,
+    });
+  }
+
+  if (ownershipCandidates.length > 1) {
+    for (const candidate of candidateEvidence) {
+      addOwnershipDiagnostic('ownership-ambiguous', { ...candidate, reasons: ['multiple-candidates'] });
+    }
+    ownershipBlocked = true;
+  }
+
+  return {
+    managed: ownershipCandidates.length === 1 ? ownershipCandidates[0] : null,
+    diagnostics,
+    ownershipBlocked,
+    writeBlocked: ownershipBlocked || diagnostics.some(({ code }) => (
+      code === 'component-selection-invalid' || code === 'installation-drift'
+    )),
+  };
+}
+
+export function inventoryMaps(ledger: WorkshopTavernInstallationLedger) {
+  const releases = new Map(ledger.packages.map((pkg) => [
+    pkg.packageId,
+    pkg,
+  ]));
+  type LocatedInventoryEntry = WorkshopTavernInstallationLedger[
+    'packages'
+  ][number]['entries'][number] & Readonly<{
+    packageId: string;
+    version: string;
+    artifactSha256: string;
+  }>;
+  const entries = new Map<string, LocatedInventoryEntry>();
+  let duplicate = releases.size !== ledger.packages.length;
+  for (const pkg of ledger.packages) {
+    for (const entry of pkg.entries) {
+      const key = entryKey(pkg.packageId, entry.entryId);
+      if (entries.has(key)) duplicate = true;
+      entries.set(key, {
+        packageId: pkg.packageId,
+        version: pkg.version,
+        artifactSha256: pkg.artifactSha256,
+        ...entry,
+      });
+    }
+  }
+  // Derive from the final logical inventory so duplicate-entry handling stays
+  // identical to the ownership checks. A null locator records an ambiguous ID.
+  const regexesById = new Map<string, LocatedInventoryEntry | null>();
+  for (const entry of entries.values()) {
+    if (entry.kind !== 'regex') continue;
+    regexesById.set(entry.regexId, regexesById.has(entry.regexId) ? null : entry);
+  }
+  return { releases, entries, regexesById, duplicate };
+}
+
+export function managedIdentityForWorldbookEntry(
+  entry: WorkshopTavernHostWorldbookEntry,
+  index: ReturnType<typeof inventoryMaps>,
+): PlanEntryIdentity | null {
+  const metadata = inspectWorkshopTavernEntryIdentity(entry);
+  if (metadata.status === 'invalid') return null;
+  if (metadata.status === 'valid') {
+    const identity = metadata.identity;
+    const inventory = index.entries.get(
+      entryKey(identity.packageId, identity.entryId),
+    );
+    return inventory !== undefined
+      && identity.version === inventory.version
+      && identity.artifactSha256 === inventory.artifactSha256
+      && identity.kind === inventory.kind
+      ? identity
+      : null;
+  }
+  const marker = parseWorkshopManagedEntryMarkerV1(entry.name);
+  if (!marker) return null;
+  const { releases, entries } = index;
+  const release = releases.get(marker.packageId);
+  const inventory = entries.get(entryKey(marker.packageId, marker.entryId));
+  if (
+    !release
+    || !inventory
+    || inventory.kind === 'regex'
+    || marker.version !== release.version
+    || marker.artifactSha256Prefix !== release.artifactSha256.slice(0, 16)
+  ) {
+    return null;
+  }
+  return {
+    packageId: marker.packageId,
+    version: release.version,
+    artifactSha256: release.artifactSha256,
+    entryId: marker.entryId,
+    kind: inventory.kind,
+  };
+}
+
+export function managedIdentityForRegex(
+  regex: WorkshopTavernObservedRegexV1,
+  index: ReturnType<typeof inventoryMaps>,
+): (PlanEntryIdentity & Readonly<{ regexId: string }>) | null {
+  const inventory = index.regexesById.get(regex.id);
+  if (inventory?.kind !== 'regex') return null;
+  const marker = parseWorkshopManagedEntryMarkerV1(regex.scriptName);
+  // A readable label may replace the old marker. An explicit contradictory
+  // marker is still conflicting evidence, never a reason to reassign ownership.
+  if (marker && (marker.packageId !== inventory.packageId || marker.entryId !== inventory.entryId
+    || marker.version !== inventory.version
+    || marker.artifactSha256Prefix !== inventory.artifactSha256.slice(0, 16))) return null;
+  return {
+    packageId: inventory.packageId,
+    version: inventory.version,
+    artifactSha256: inventory.artifactSha256,
+    entryId: inventory.entryId,
+    kind: 'regex',
+    regexId: regex.id,
+  };
+}
+
+function validateWorldbookInventory(
+  worldbook: CapturedWorkshopTavernState['worldbooks'][number],
+  inventory: ReturnType<typeof inventoryMaps>,
+): boolean {
+  const { entries, duplicate } = inventory;
+  if (duplicate) return false;
+  const expected = [...entries.values()].filter(({ kind }) => kind !== 'regex');
+  const observed = new Set<string>();
+  for (const entry of worldbook.entries) {
+    if (isControlEntry(entry)) continue;
+    const identity = managedIdentityForWorldbookEntry(entry, inventory);
+    if (!identity) return false;
+    const key = entryKey(identity.packageId, identity.entryId);
+    if (observed.has(key)) return false;
+    observed.add(key);
+  }
+  return observed.size === expected.length
+    && expected.every(({ packageId, entryId }) => observed.has(entryKey(packageId, entryId)));
+}
+
+/**
+ * Whether the captured physical entries are exactly the Ledger inventory.
+ * Local Preview has no copy: it reads the resulting snapshot diagnostics.
+ * Its installedReleaseInventoryMatchesDocument (Workshop
+ * local-preview/worker/tavern-apply-plan.ts) compares the Ledger with the
+ * signed ReleaseDocument instead, which is a different rule.
+ */
+export function validateExistingInventory(
+  state: CapturedWorkshopTavernState,
+  managed: ManagedWorldbook,
+  inventory: ReturnType<typeof inventoryMaps>,
+): boolean {
+  const worldbook = findWorldbook(state, managed.name);
+  if (!worldbook || !validateWorldbookInventory(worldbook, inventory)) return false;
+  const { entries } = inventory;
+  const expected = [...entries.values()].filter((entry) => entry.kind === 'regex');
+  const expectedIds = new Set(expected.map((entry) => entry.regexId));
+  const observed = new Set<string>();
+  for (const regex of state.regexes) {
+    const identity = managedIdentityForRegex(regex, inventory);
+    if (!identity) {
+      const marker = parseWorkshopManagedEntryMarkerV1(regex.scriptName);
+      if (expectedIds.has(regex.id)
+        || (marker && entries.has(entryKey(marker.packageId, marker.entryId)))) return false;
+      continue;
+    }
+    const key = entryKey(identity.packageId, identity.entryId);
+    if (observed.has(key)) return false;
+    observed.add(key);
+  }
+  return observed.size === expected.length
+    && expected.every(({ packageId, entryId }) => observed.has(entryKey(packageId, entryId)));
+}
+
+/**
+ * Decides at capture whether an inexact installation can be recovered and
+ * reports it as the installation-recovery-required snapshot diagnostic.
+ * Local Preview's physical-inventory-not-recoverable check (Workshop
+ * local-preview/worker/tavern-apply-plan.ts) reads that verdict instead of
+ * deriving its own.
+ */
+export function validateRecoverableInventory(
+  state: CapturedWorkshopTavernState,
+  managed: ManagedWorldbook,
+  index: ReturnType<typeof inventoryMaps>,
+): boolean {
+  const { entries, duplicate } = index;
+  if (duplicate) return false;
+  const worldbook = findWorldbook(state, managed.name);
+  if (!worldbook) return false;
+  const observed = new Set<string>();
+  const claim = (packageId: string, entryId: string): boolean => {
+    const key = entryKey(packageId, entryId);
+    if (observed.has(key)) return false;
+    observed.add(key);
+    return true;
+  };
+
+  for (const entry of worldbook.entries) {
+    if (isControlEntry(entry)) continue;
+    const metadata = inspectWorkshopTavernEntryIdentity(entry);
+    if (metadata.status !== 'missing') {
+      const identity = managedIdentityForWorldbookEntry(entry, index);
+      if (!identity || !claim(identity.packageId, identity.entryId)) return false;
+      continue;
+    }
+    const marker = parseWorkshopManagedEntryMarkerV1(entry.name);
+    if (!marker || !claim(marker.packageId, marker.entryId)) return false;
+    const inventory = entries.get(entryKey(marker.packageId, marker.entryId));
+    if (inventory?.kind === 'regex') return false;
+  }
+  for (const regex of state.regexes) {
+    const marker = parseWorkshopManagedEntryMarkerV1(regex.scriptName);
+    if (!marker) continue;
+    if (!claim(marker.packageId, marker.entryId)) return false;
+    const inventory = entries.get(entryKey(marker.packageId, marker.entryId));
+    if (inventory !== undefined && inventory.kind !== 'regex') return false;
+  }
+  return true;
+}
+
+export class WorkshopTavernRuntimeEntitiesInvalidError extends Error {
+  constructor(options?: ErrorOptions) {
+    super('Workshop Tavern runtime entities are invalid', options);
+    this.name = 'WorkshopTavernRuntimeEntitiesInvalidError';
+  }
+}
+
+export type WorkshopTavernRuntimeContent = Readonly<{
+  entities: readonly WorkshopRuntimeEntity[];
+  enabledBuiltinEntryUids: readonly number[];
+  worldbookNames: readonly string[];
+}>;
+
+export async function readWorkshopTavernRuntimeContent(
+  adapter: WorkshopTavernAdapter,
+): Promise<WorkshopTavernRuntimeContent> {
+  // Runtime content describes what this Tavern session uses, not durable proof.
+  const reader = adapter.createReadScope({ freshness: 'session' });
+  try {
+    return await readRuntimeContent(reader);
+  } finally {
+    reader.close();
+  }
+}
+
+async function readRuntimeContent(
+  reader: ReturnType<WorkshopTavernAdapter['createReadScope']>,
+): Promise<WorkshopTavernRuntimeContent> {
+  const scan = await reader.scanOwnership();
+  const ownership = inspectManagedWorldbook(scan);
+  if (ownership.ownershipBlocked) {
+    throw new WorkshopTavernRuntimeEntitiesInvalidError();
+  }
+  const managed = ownership.managed;
+  const primary = scan.bindings.primary === null
+    ? null
+    : await reader.readWorldbook(scan.bindings.primary);
+  const enabledBuiltinEntryUids = primary?.entries
+    .filter((entry) => entry.enabled).map((entry) => entry.uid) ?? [];
+  const worldbookNames = [
+    ...(primary === null ? [] : [primary.name]),
+    ...(managed === null ? [] : [managed.name]),
+  ];
+  if (!managed) return { entities: [], enabledBuiltinEntryUids, worldbookNames };
+  if (!managed.bound) {
+    throw new WorkshopTavernRuntimeEntitiesInvalidError();
+  }
+  const worldbook = await reader.readWorldbook(managed.name);
+  const inventoryIndex = inventoryMaps(managed.ledger);
+  if (!validateWorldbookInventory(worldbook, inventoryIndex)) {
+    throw new WorkshopTavernRuntimeEntitiesInvalidError();
+  }
+
+  const { entries, releases } = inventoryIndex;
+  const entities: WorkshopRuntimeEntity[] = [];
+  for (const entry of worldbook.entries) {
+    if (!entry.enabled || isControlEntry(entry)) continue;
+    const identity = managedIdentityForWorldbookEntry(entry, inventoryIndex);
+    if (!identity) continue;
+    const release = releases.get(identity.packageId);
+    const inventory = entries.get(entryKey(identity.packageId, identity.entryId));
+    if (
+      release === undefined
+      || inventory === undefined
+      || inventory.kind === 'regex'
+      || inventory.kind !== identity.kind
+      || inventory.displayName === null
+      || inventory.images === null
+    ) {
+      throw new WorkshopTavernRuntimeEntitiesInvalidError();
+    }
+    entities.push(Object.freeze({
+      packageId: identity.packageId,
+      packageDisplayName: release.displayName,
+      version: identity.version,
+      entryId: identity.entryId,
+      kind: inventory.kind,
+      displayName: inventory.displayName,
+      primaryKeys: Object.freeze([...entry.strategy.keys]),
+      images: Object.freeze([...inventory.images]),
+    }));
+  }
+  entities.sort((left, right) => (
+    left.packageId < right.packageId ? -1
+      : left.packageId > right.packageId ? 1
+        : left.version < right.version ? -1
+          : left.version > right.version ? 1
+            : left.entryId < right.entryId ? -1
+              : left.entryId > right.entryId ? 1
+                : 0
+  ));
+  return {
+    entities: Object.freeze(entities), enabledBuiltinEntryUids, worldbookNames,
+  };
+}
+
+function appendSource(
+  sources: Map<string, Source>,
+  createOpaqueId: () => string,
+  source: Source,
+): string {
+  let id = createOpaqueId();
+  while (sources.has(id)) id = createOpaqueId();
+  sources.set(id, source);
+  return id;
+}
+
+export function createSnapshotProjection(
+  state: CapturedWorkshopTavernState,
+  managed: ManagedWorldbook | null,
+  inventory: ReturnType<typeof inventoryMaps> | null,
+  snapshotId: string,
+  sources: Map<string, Source>,
+  createOpaqueId: () => string,
+  diagnostics: WorkshopTavernSnapshotV3['diagnostics'],
+): WorkshopTavernSnapshotV3 {
+  const worldbookEntries: WorkshopTavernSnapshotV3['worldbookEntries'][number][] = [];
+  const primary = state.bindings.primary
+    ? findWorldbook(state, state.bindings.primary)
+    : undefined;
+  if (primary) {
+    for (const entry of primary.entries) {
+      worldbookEntries.push({
+        sourceId: appendSource(sources, createOpaqueId, {
+          kind: 'worldbook',
+          worldbookName: primary.name,
+          uid: entry.uid,
+          source: 'primary',
+        }),
+        source: 'primary',
+        managed: null,
+        entry: observedWorldbookEntry(entry),
+      });
+    }
+  }
+
+  if (managed && inventory) {
+    const worldbook = findWorldbook(state, managed.name);
+    if (worldbook) {
+      for (const entry of worldbook.entries) {
+        if (isControlEntry(entry)) continue;
+        const identity = managedIdentityForWorldbookEntry(entry, inventory);
+        worldbookEntries.push({
+          sourceId: appendSource(sources, createOpaqueId, {
+            kind: 'worldbook',
+            worldbookName: worldbook.name,
+            uid: entry.uid,
+            source: 'managed-additional',
+          }),
+          source: 'managed-additional',
+          managed: identity,
+          entry: observedWorldbookEntry(entry),
+        });
+      }
+    }
+  }
+
+  const regexes = state.regexes.map((regex) => {
+    const managedIdentity = inventory
+      ? managedIdentityForRegex(regex, inventory)
+      : null;
+    return {
+      sourceId: appendSource(sources, createOpaqueId, {
+        kind: 'regex',
+        regexId: regex.id,
+      }),
+      managed: managedIdentity,
+      regex,
+    };
+  });
+
+  return {
+    snapshotId,
+    cardName: state.cardName,
+    installation: managed
+      ? toWorkshopTavernInstallationSummary(managed.ledger)
+      : null,
+    componentSelection: managed?.componentSelection ?? null,
+    worldbookEntries,
+    regexes,
+    externalRegexes: [...state.externalRegexes],
+    coverage: state.coverage,
+    environment: state.environment,
+    diagnostics,
+  };
+}

@@ -9,10 +9,10 @@ import {
   workshopReleaseModerationErrorCodeSchema,
   type WorkshopModerationErrorCode,
   type WorkshopReleaseModerationErrorCode,
-} from '@/modules/moderation/domain';
+} from '@daoyuan/workshop-governance/moderation/domain';
 import {
   workshopAdministrationAccessHttpErrorCode,
-} from '@/modules/administration/server/http-access-error';
+} from '@daoyuan/workshop-governance/administration/server/http-access-error';
 import {
   WORKSHOP_ADMIN_API_NO_STORE_HEADERS,
   hasNoQueryParameters,
@@ -27,12 +27,12 @@ import {
 import type {
   WorkshopBrowserMutationGuardResult,
 } from '@/app/workshop/api/_lib/browser-mutation';
-import type { WorkshopRequestIdentity } from '@/modules/identity/server/request-actor';
+import type { WorkshopRequestIdentity } from '@daoyuan/workshop-governance/identity/server/request-actor';
 import { z } from 'zod';
-import { workshopBrowserJsonResponse } from '@/platform/browser-json';
-import type { WorkshopHttpFailureOutcome } from '@/platform/observability';
-import { mapAndReportWorkshopHttpFailure } from '@/platform/observability/server/reporter';
-import type { WorkshopDatabaseTransaction } from '@/platform/database/contract';
+import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
+import type { WorkshopHttpFailureOutcome } from '@daoyuan/workshop-observability/failure';
+import { mapAndReportWorkshopHttpFailure } from '@daoyuan/workshop-observability/server/reporter';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 
 const workshopModerationPublicHttpErrorCodeSchema = z.union([
   workshopApiTransportErrorCodeSchema,

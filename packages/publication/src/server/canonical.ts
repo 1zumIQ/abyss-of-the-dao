@@ -1,0 +1,124 @@
+import 'server-only';
+
+import { z } from 'zod';
+
+import {
+  publicationBuildCodec,
+  publicationBuildPlanCodec,
+  publicationFailureCodec,
+} from '@daoyuan/publication/domain';
+import { canonicalJsonIdentity } from '@daoyuan/schema/canonical-json-identity';
+
+export {
+  canonicalJsonIdentity as publicationCanonicalIdentity,
+  canonicalJsonSha256 as publicationCanonicalHash,
+} from '@daoyuan/schema/canonical-json-identity';
+
+const publicationBuildPlanIdentityWireSchema = z.object({
+  schemaVersion: z.union([z.literal(1), z.literal(2)]),
+  data: z.object({
+    approvalCatalog: z.unknown(),
+    approvalCatalogHash: z.string(),
+    buildProfile: z.unknown(),
+  }),
+});
+
+const publicationBuildIdentityWireSchema = z.object({
+  schemaVersion: z.union([z.literal(1), z.literal(2), z.literal(3)]),
+  data: z.object({
+    buildPlan: z.unknown(),
+    buildPlanHash: z.string(),
+    buildProfileHash: z.string(),
+    signedManifest: z.object({
+      manifest: z.unknown(),
+      sha256: z.string(),
+      byteLength: z.number().int().positive().safe(),
+    }),
+  }),
+});
+
+type PublicationCanonicalErrorCode =
+  | 'PUBLICATION_BUILD_HASH_MISMATCH'
+  | 'PUBLICATION_BUILD_PLAN_HASH_MISMATCH'
+  | 'PUBLICATION_BUILD_PROFILE_HASH_MISMATCH'
+  | 'PUBLICATION_FAILURE_HASH_MISMATCH'
+  | 'PUBLICATION_MANIFEST_HASH_MISMATCH'
+  | 'PUBLICATION_MANIFEST_PAYLOAD_BYTES_MISMATCH'
+  | 'PUBLICATION_APPROVAL_CATALOG_HASH_MISMATCH';
+
+class PublicationCanonicalError extends Error {
+  constructor(readonly code: PublicationCanonicalErrorCode, options?: ErrorOptions) {
+    super(code, options);
+    this.name = 'PublicationCanonicalError';
+  }
+}
+
+function requireHash(
+  value: unknown,
+  expectedHash: string,
+  code: PublicationCanonicalErrorCode,
+) {
+  const identity = canonicalJsonIdentity(value);
+  if (identity.sha256 !== expectedHash) throw new PublicationCanonicalError(code);
+  return identity;
+}
+
+function requireCurrentBuildPlanWire(persisted: unknown, expectedHash: string) {
+  requireHash(
+    persisted,
+    expectedHash,
+    'PUBLICATION_BUILD_PLAN_HASH_MISMATCH',
+  );
+  const wire = publicationBuildPlanIdentityWireSchema.parse(persisted);
+  requireHash(
+    wire.data.approvalCatalog,
+    wire.data.approvalCatalogHash,
+    'PUBLICATION_APPROVAL_CATALOG_HASH_MISMATCH',
+  );
+  return wire;
+}
+
+/** Verifies the persisted wire identity before decoding. */
+export function decodePersistedPublicationFailure(
+  persisted: unknown,
+  expectedHash: string,
+) {
+  requireHash(persisted, expectedHash, 'PUBLICATION_FAILURE_HASH_MISMATCH');
+  return publicationFailureCodec.decode(persisted);
+}
+
+/** Verifies the current plan and its nested catalog before decoding. */
+export function decodePersistedPublicationBuildPlan(
+  persisted: unknown,
+  expectedHash: string,
+) {
+  requireCurrentBuildPlanWire(persisted, expectedHash);
+  return publicationBuildPlanCodec.decode(persisted);
+}
+
+/** Verifies the build, nested plan/profile, and signed manifest wire identities. */
+export function decodePersistedPublicationBuild(
+  persisted: unknown,
+  expectedHash: string,
+) {
+  requireHash(persisted, expectedHash, 'PUBLICATION_BUILD_HASH_MISMATCH');
+  const wire = publicationBuildIdentityWireSchema.parse(persisted);
+  const buildPlanWire = requireCurrentBuildPlanWire(
+    wire.data.buildPlan,
+    wire.data.buildPlanHash,
+  );
+  requireHash(
+    buildPlanWire.data.buildProfile,
+    wire.data.buildProfileHash,
+    'PUBLICATION_BUILD_PROFILE_HASH_MISMATCH',
+  );
+  const manifestIdentity = requireHash(
+    wire.data.signedManifest.manifest,
+    wire.data.signedManifest.sha256,
+    'PUBLICATION_MANIFEST_HASH_MISMATCH',
+  );
+  if (manifestIdentity.payloadBytes !== wire.data.signedManifest.byteLength) {
+    throw new PublicationCanonicalError('PUBLICATION_MANIFEST_PAYLOAD_BYTES_MISMATCH');
+  }
+  return publicationBuildCodec.decode(persisted);
+}

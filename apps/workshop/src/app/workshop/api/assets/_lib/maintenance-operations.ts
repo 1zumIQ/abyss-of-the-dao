@@ -1,15 +1,15 @@
 import 'server-only';
 
-import { deferWorkshopCleanupOutbox } from '@/modules/cleanup/server/publisher';
+import { deferWorkshopCleanupOutbox } from '@/platform/cleanup/publisher';
 import {
   createDrizzleWorkshopImageMaintenancePersistence,
-} from '@/modules/assets/server/drizzle-maintenance-persistence';
+} from '@daoyuan/assets/server/drizzle-maintenance-persistence';
 import {
   createWorkshopImageAssetMaintenanceOperations,
   type WorkshopImageAssetMaintenanceOperations,
-} from '@/modules/assets/server/maintenance-operations';
+} from '@daoyuan/assets/server/maintenance-operations';
 import { createWorkshopBlobPlatform } from '#workshop/provider/blob';
-import { withWorkshopDb } from '@/platform/database/server/client';
+import { withWorkshopDb } from '@/platform/database';
 
 let operations: WorkshopImageAssetMaintenanceOperations | undefined;
 

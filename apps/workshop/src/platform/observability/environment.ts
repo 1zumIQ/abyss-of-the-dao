@@ -1,6 +1,6 @@
 import { readEnabledSentryDsn } from '@daoyuan/monitoring/sentry';
 import { z } from 'zod';
-import type { WorkshopFailureEnvironment } from './contract';
+import type { WorkshopFailureEnvironment } from '@daoyuan/workshop-observability/failure/contract';
 
 const failureEnvironmentSchema = z.enum([
   'development',
@@ -29,15 +29,4 @@ export function readWorkshopSentryDsn(
     environment.DAOYUAN_WORKSHOP_SENTRY_ENABLED,
     environment.SENTRY_DSN,
   );
-}
-
-/**
- * Whether this deployment can send browser diagnostics once the user opts in.
- * Client code reads it here instead of checking the public variables itself.
- */
-export function isWorkshopBrowserReportingAvailable(): boolean {
-  return readEnabledSentryDsn(
-    process.env.NEXT_PUBLIC_DAOYUAN_WORKSHOP_SENTRY_ENABLED,
-    process.env.NEXT_PUBLIC_SENTRY_DSN,
-  ) !== null;
 }

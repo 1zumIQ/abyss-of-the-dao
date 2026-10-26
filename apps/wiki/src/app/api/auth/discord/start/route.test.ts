@@ -24,18 +24,15 @@ const dpopRepository = vi.hoisted(() => ({
   consume: vi.fn(),
 }));
 
-vi.mock('@/modules/auth/external-embed/server', async (importOriginal) => ({
-  ...await importOriginal<typeof import('@/modules/auth/external-embed/server')>(),
+vi.mock('@/platform/auth/repositories', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@/platform/auth/repositories')>(),
   createRuntimeExternalEmbedAttemptRepository: () => repository,
-}));
-vi.mock('@/modules/auth/dpop-consumer/server', async (importOriginal) => ({
-  ...await importOriginal<typeof import('@/modules/auth/dpop-consumer/server')>(),
   createRuntimeDpopAttemptRepository: () => dpopRepository,
 }));
 
 import { GET, POST } from './route';
-import { readDiscordOAuthRuntimeConfig } from '@/modules/auth/server';
-import { decryptOAuthState } from '@/modules/auth/discord-oauth/server';
+import { readDiscordOAuthRuntimeConfig } from '@/platform/auth/server';
+import { decryptOAuthState } from '@daoyuan/auth/wiki/discord-oauth';
 
 const ORIGIN = 'https://daoyuan.mayuworld.com';
 const ATTEMPT_ID = 'a'.repeat(32);

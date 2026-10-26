@@ -8,12 +8,12 @@ const enumerateWeeklyBoardParamsMock = vi.hoisted(() =>
 );
 const redirectMock = vi.hoisted(() => vi.fn());
 
-vi.mock('@/modules/catalog/applause/server', () => ({
+vi.mock('@/features/rankings/rankings-board', () => ({
   enumerateWeeklyBoardParams: enumerateWeeklyBoardParamsMock,
 }));
 
 vi.mock('next/navigation', async () => {
-  const { createNextNavigationMock } = await import('@/tooling/testing/mock-next-navigation');
+  const { createNextNavigationMock } = await import('@daoyuan/config/testing/next-navigation');
   return createNextNavigationMock({ redirect: redirectMock });
 });
 

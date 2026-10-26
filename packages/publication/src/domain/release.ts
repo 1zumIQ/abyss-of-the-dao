@@ -1,0 +1,479 @@
+import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import {
+  createVersionedEnvelopeCodec,
+  createEnvelopeSchema,
+} from '@daoyuan/schema/versioned-envelope';
+import { z } from 'zod';
+
+import {
+  WORKSHOP_RELEASE_MAX_IMAGE_BYTES,
+  WORKSHOP_RELEASE_MAX_IMAGE_COUNT,
+  normalizedPrivateImageMetadataSchemaV1,
+  sameNormalizedPrivateImageMetadata,
+} from '@daoyuan/domain/assets';
+import {
+  assetIdSchema,
+  assetPathSchemaV1,
+  entryDocumentPathSchemaV1,
+  entryIdSchema,
+  labelSchema,
+  semverRangeSchema,
+  sha256Schema,
+} from '@daoyuan/domain/mod-content';
+import {
+  DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE,
+} from '@daoyuan/domain/dymod/media-types';
+import {
+  DYMOD_MAX_ARTIFACT_BYTES,
+  DYMOD_MAX_ARCHIVE_ENTRIES,
+  DYMOD_MAX_ENTRY_DOCUMENT_BYTES,
+} from '@daoyuan/domain/dymod/build-profile';
+import { cardComponentIdSchemaV1 } from '@daoyuan/domain/resolution/contracts';
+import {
+  packageReleaseAuthoringSnapshotEnvelopeSchemaV1,
+  packageReleaseAuthoringSnapshotEnvelopeSchemaV2,
+} from '@daoyuan/domain/submission/published-authoring-snapshot';
+export {
+  packageReleaseAuthoringSnapshotCodec,
+  type PackageReleaseAuthoringSnapshotDataV2,
+  packageReleaseAuthoringSnapshotDataSchemaV2,
+} from '@daoyuan/domain/submission/published-authoring-snapshot';
+
+import { publicationSourceLineageSchemaV1 } from './build-plan';
+import { publicationBuildEnvelopeSchemaV1, publicationBuildEnvelopeSchemaV2, publicationBuildWireSchema } from './build';
+import {
+  PUBLICATION_ASSET_CONTENT_TYPE,
+} from './object-ledger';
+import { releasePublicationIdSchema } from './release-publication';
+import {
+  packageReleaseIdSchema,
+  publicationEnvironmentSchema,
+  publicationEtagSchema,
+  publicationDownloadUrlMatchesObjectUrl,
+  publicationObjectDownloadUrlSchema,
+  publicationObjectIdSchema,
+  publicationObjectPathnameSchema,
+  publicationObjectUrl,
+  publicationObjectUrlSchema,
+  publicationPackageIdSchema,
+  publicationPrivateStoreIdentitySchema,
+  publicationPublicStoreIdentitySchema,
+  privateStoreIdentityForEnvironment,
+  releaseArtifactPathname,
+  releaseAssetPathname,
+} from './shared';
+
+const PackageReleaseSchemaVersion = 3 as const;
+
+const packageReleaseRelationIdentityShapeV1 = {
+  relationKind: z.enum(['dependency', 'conflict']),
+  versionRange: semverRangeSchema,
+} as const;
+
+const packageReleaseRelationSchemaV1 = z.discriminatedUnion('targetKind', [
+  z.strictObject({
+    ...packageReleaseRelationIdentityShapeV1,
+    targetKind: z.literal('component'),
+    targetId: cardComponentIdSchemaV1,
+    targetPackageRecordId: z.null(),
+  }),
+  z.strictObject({
+    ...packageReleaseRelationIdentityShapeV1,
+    targetKind: z.literal('package'),
+    targetId: publicationPackageIdSchema,
+    targetPackageRecordId: z.uuidv7(),
+  }),
+]);
+
+const packageReleaseEntrySchemaV1 = z.strictObject({
+  entryId: entryIdSchema,
+  kind: z.enum(['worldbook', 'character', 'regex']),
+  orderGroup: z.enum(['worldbook', 'regex']),
+  ordinal: z.number().int().nonnegative().max(DYMOD_MAX_ARCHIVE_ENTRIES - 1).safe(),
+  archivePath: entryDocumentPathSchemaV1,
+  defaultEnabled: z.boolean(),
+  contentHash: sha256Schema,
+  byteLength: z.number()
+    .int()
+    .nonnegative()
+    .max(DYMOD_MAX_ENTRY_DOCUMENT_BYTES)
+    .safe(),
+}).superRefine((entry, context) => {
+  const expectedOrderGroup = entry.kind === 'regex' ? 'regex' : 'worldbook';
+  const expectedPathPrefix = entry.kind === 'regex'
+    ? 'regex/'
+    : entry.kind === 'character'
+      ? 'characters/'
+      : 'worldbooks/';
+  if (entry.orderGroup !== expectedOrderGroup) {
+    context.addIssue({
+      code: 'custom',
+      path: ['orderGroup'],
+      message: 'Release entry order group must match its entry kind',
+    });
+  }
+  if (!entry.archivePath.startsWith(expectedPathPrefix)) {
+    context.addIssue({
+      code: 'custom',
+      path: ['archivePath'],
+      message: 'Release entry archive path must match its entry kind',
+    });
+  }
+});
+
+const packageReleasePublicObjectIdentityShapeV1 = {
+  objectId: publicationObjectIdSchema,
+  publicStoreIdentity: publicationPublicStoreIdentitySchema,
+  pathname: publicationObjectPathnameSchema,
+  url: publicationObjectUrlSchema,
+  downloadUrl: publicationObjectDownloadUrlSchema,
+  etag: publicationEtagSchema,
+} as const;
+
+const packageReleasePrivateArtifactMetadataSchemaV1 = z.strictObject({
+  access: z.literal('private'),
+  objectId: publicationObjectIdSchema,
+  storeIdentity: publicationPrivateStoreIdentitySchema,
+  pathname: publicationObjectPathnameSchema,
+  etag: publicationEtagSchema,
+  contentType: z.literal(DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE),
+  sha256: sha256Schema,
+  byteLength: z.number().int().positive().max(DYMOD_MAX_ARTIFACT_BYTES).safe(),
+});
+
+const packageReleaseAssetMetadataSchemaV1 = z.strictObject({
+  ...packageReleasePublicObjectIdentityShapeV1,
+  assetId: assetIdSchema,
+  label: labelSchema,
+  virtualPath: assetPathSchemaV1,
+  contentType: z.literal(PUBLICATION_ASSET_CONTENT_TYPE),
+  ...normalizedPrivateImageMetadataSchemaV1.shape,
+}).superRefine((asset, context) => {
+  if (!publicationDownloadUrlMatchesObjectUrl(asset.url, asset.downloadUrl)) {
+    context.addIssue({
+      code: 'custom',
+      path: ['downloadUrl'],
+      message: 'Asset download URL must identify the same immutable public object',
+    });
+  }
+});
+
+function relationSortKey(
+  relation: z.infer<typeof packageReleaseRelationSchemaV1>,
+): string {
+  const kind = relation.relationKind === 'dependency' ? '0' : '1';
+  return `${kind}\u0000${relation.targetId}`;
+}
+
+function isStrictlySorted<Value>(
+  values: readonly Value[],
+  keyOf: (value: Value) => string,
+): boolean {
+  return values.every((value, index) => index === 0 || keyOf(values[index - 1]) < keyOf(value));
+}
+
+function expectedEntryOrdinal(
+  entryId: string,
+  kind: 'worldbook' | 'character' | 'regex',
+  ordering: Readonly<{
+    worldbookOrder: readonly string[];
+    regexOrder: readonly string[];
+  }>,
+): number {
+  return kind === 'regex'
+    ? ordering.regexOrder.indexOf(entryId)
+    : ordering.worldbookOrder.indexOf(entryId);
+}
+
+const packageReleasePrivateDataSchemaV1Base = z.object({
+  releaseId: packageReleaseIdSchema,
+  releasePublicationId: releasePublicationIdSchema,
+  sourceLineage: publicationSourceLineageSchemaV1,
+  environment: publicationEnvironmentSchema,
+  build: publicationBuildEnvelopeSchemaV1,
+  authoringSnapshot: packageReleaseAuthoringSnapshotEnvelopeSchemaV1,
+  authoringSnapshotHash: sha256Schema,
+  relations: z.array(packageReleaseRelationSchemaV1),
+  entries: z.array(packageReleaseEntrySchemaV1).max(DYMOD_MAX_ARCHIVE_ENTRIES - 1),
+  artifact: packageReleasePrivateArtifactMetadataSchemaV1,
+  assets: z.array(packageReleaseAssetMetadataSchemaV1)
+    .max(WORKSHOP_RELEASE_MAX_IMAGE_COUNT),
+  publishedAt: z.iso.datetime({ offset: true }),
+});
+const packageReleasePrivateDataSchemaV2Base = z.object({ ...packageReleasePrivateDataSchemaV1Base.shape, build: z.union([publicationBuildEnvelopeSchemaV1, publicationBuildEnvelopeSchemaV2]), authoringSnapshot: z.union([packageReleaseAuthoringSnapshotEnvelopeSchemaV1, packageReleaseAuthoringSnapshotEnvelopeSchemaV2]) });
+const packageReleasePrivateDataSchemaV3Base = packageReleasePrivateDataSchemaV2Base.extend({
+  build: publicationBuildWireSchema,
+});
+function refinePackageReleasePrivateDataSchemaV1(release: z.infer<typeof packageReleasePrivateDataSchemaV1Base> | z.infer<typeof packageReleasePrivateDataSchemaV2Base> | z.infer<typeof packageReleasePrivateDataSchemaV3Base>, context: z.RefinementCtx): void {
+  const lineage = release.sourceLineage;
+  const build = release.build.data;
+  const plan = build.buildPlan.data;
+  const manifest = build.signedManifest.manifest;
+  const snapshot = release.authoringSnapshot.data;
+
+  if (
+    release.releasePublicationId !== lineage.releasePublicationId
+    || release.releaseId !== plan.plannedReleaseId
+    || build.releasePublicationId !== release.releasePublicationId
+    || requireCanonicalJson(plan.sourceLineage) !== requireCanonicalJson(lineage)
+    || plan.environment !== release.environment
+  ) {
+    context.addIssue({
+      code: 'custom',
+      path: ['build'],
+      message: 'PackageRelease must retain the exact configured publication plan and build',
+    });
+  }
+  if (
+    snapshot.releaseId !== release.releaseId
+    || snapshot.packageRecordId !== lineage.packageRecordId
+    || snapshot.packageId !== lineage.packageId
+    || snapshot.version !== lineage.version
+    || snapshot.sourceSubmissionId !== lineage.submissionId
+    || snapshot.sourceContentHash !== lineage.contentHash
+    || snapshot.environment !== release.environment
+  ) {
+    context.addIssue({
+      code: 'custom',
+      path: ['authoringSnapshot'],
+      message: 'PackageRelease authoring snapshot must preserve immutable publication lineage',
+    });
+  }
+  if (
+    requireCanonicalJson(manifest.payload.package)
+      !== requireCanonicalJson(snapshot.content.data.package)
+  ) {
+    context.addIssue({
+      code: 'custom',
+      path: ['build', 'data', 'signedManifest', 'manifest', 'payload', 'package'],
+      message: 'Signed manifest package must match the frozen authoring snapshot',
+    });
+  }
+  if (
+    requireCanonicalJson(manifest.payload.dependencies)
+      !== requireCanonicalJson(snapshot.content.data.dependencies)
+    || requireCanonicalJson(manifest.payload.conflicts)
+      !== requireCanonicalJson(snapshot.content.data.conflicts)
+    || requireCanonicalJson({ ...manifest.payload.ordering, openingPresetOrder: manifest.schemaVersion === 2 ? manifest.payload.ordering.openingPresetOrder : [] })
+      !== requireCanonicalJson({ ...snapshot.content.data.ordering, openingPresetOrder: snapshot.content.schemaVersion === 2 ? snapshot.content.data.ordering.openingPresetOrder : [] })
+    || requireCanonicalJson(manifest.schemaVersion === 2 ? manifest.payload.openingPresets : {})
+      !== requireCanonicalJson(snapshot.content.schemaVersion === 2 ? snapshot.content.data.openingPresets : {})
+  ) {
+    context.addIssue({
+      code: 'custom',
+      path: ['authoringSnapshot', 'data', 'content'],
+      message: 'Signed relations and ordering must match the authoring snapshot',
+    });
+  }
+
+  const expectedArtifactPathname = releaseArtifactPathname(
+    lineage.packageRecordId,
+    lineage.version,
+  );
+  if (
+    release.artifact.objectId !== build.artifactObjectId
+    || release.artifact.storeIdentity !== privateStoreIdentityForEnvironment(
+      release.environment,
+    )
+    || release.artifact.pathname !== expectedArtifactPathname
+    || release.artifact.sha256 !== build.artifact.sha256
+    || release.artifact.byteLength !== build.artifact.byteLength
+  ) {
+    context.addIssue({
+      code: 'custom',
+      path: ['artifact'],
+      message: 'Private PackageRelease artifact must match its verified build and environment',
+    });
+  }
+
+  if (!isStrictlySorted(release.relations, relationSortKey)) {
+    context.addIssue({
+      code: 'custom',
+      path: ['relations'],
+      message: 'PackageRelease relations must use canonical dependency/conflict target order',
+    });
+  }
+  const expectedRelations = new Map<string, string>();
+  for (const [targetId, versionRange] of Object.entries(manifest.payload.dependencies)) {
+    expectedRelations.set(`dependency\u0000${targetId}`, versionRange);
+  }
+  for (const [targetId, versionRange] of Object.entries(manifest.payload.conflicts)) {
+    expectedRelations.set(`conflict\u0000${targetId}`, versionRange);
+  }
+  if (
+    expectedRelations.size !== release.relations.length
+    || release.relations.some((relation) => (
+      expectedRelations.get(`${relation.relationKind}\u0000${relation.targetId}`)
+        !== relation.versionRange
+    ))
+  ) {
+    context.addIssue({
+      code: 'custom',
+      path: ['relations'],
+      message: 'PackageRelease relations must exactly project the signed manifest',
+    });
+  }
+
+  const manifestFiles = new Map(manifest.payload.files.map((file) => [file.path, file]));
+  if (!isStrictlySorted(release.entries, (entry) => (
+    `${entry.orderGroup === 'worldbook' ? '0' : '1'}\u0000${String(entry.ordinal).padStart(10, '0')}`
+  ))) {
+    context.addIssue({
+      code: 'custom',
+      path: ['entries'],
+      message: 'PackageRelease entries must use canonical group and ordinal order',
+    });
+  }
+  if (
+    release.entries.length !== Object.keys(manifest.payload.entries).length
+    || release.entries.length !== Object.keys(snapshot.content.data.entries).length
+  ) {
+    context.addIssue({
+      code: 'custom',
+      path: ['entries'],
+      message: 'PackageRelease entries must exactly cover the signed manifest',
+    });
+  }
+  for (const [index, entry] of release.entries.entries()) {
+    const manifestEntry = manifest.payload.entries[entry.entryId];
+    const manifestFile = manifestFiles.get(entry.archivePath);
+    const authoringEntry = snapshot.content.data.entries[entry.entryId];
+    if (
+      manifestEntry === undefined
+      || authoringEntry === undefined
+      || manifestEntry.type !== entry.kind
+      || authoringEntry.type !== entry.kind
+      || manifestEntry.path !== entry.archivePath
+      || manifestEntry.defaultEnabled !== entry.defaultEnabled
+      || manifestFile?.sha256 !== entry.contentHash
+      || manifestFile?.byteLength !== entry.byteLength
+      || expectedEntryOrdinal(entry.entryId, entry.kind, manifest.payload.ordering) !== entry.ordinal
+    ) {
+      context.addIssue({
+        code: 'custom',
+        path: ['entries', index],
+        message: 'PackageRelease entry must match manifest, file, ordering, and authoring identity',
+      });
+    }
+  }
+
+  if (!isStrictlySorted(release.assets, (asset) => asset.assetId)) {
+    context.addIssue({
+      code: 'custom',
+      path: ['assets'],
+      message: 'PackageRelease assets must use canonical assetId order',
+    });
+  }
+  const authoringAssets = snapshot.content.data.assets;
+  const manifestAssets = manifest.payload.assets;
+  const manifestBlobs = new Map(manifest.payload.blobs.map((blob) => [blob.blobId, blob]));
+  const assetObjectIds = release.assets.map((asset) => asset.objectId).sort();
+  if (
+    release.assets.length !== Object.keys(authoringAssets).length
+    || release.assets.length !== Object.keys(manifestAssets).length
+    || release.assets.length !== manifestBlobs.size
+    || release.assets.reduce((total, asset) => total + asset.byteLength, 0)
+      > WORKSHOP_RELEASE_MAX_IMAGE_BYTES
+    || requireCanonicalJson(assetObjectIds) !== requireCanonicalJson(build.assetObjectIds)
+  ) {
+    context.addIssue({
+      code: 'custom',
+      path: ['assets'],
+      message: 'PackageRelease assets must exactly cover its build and signed inventories',
+    });
+  }
+  const seenBlobIds = new Set<string>();
+  const seenHashes = new Set<string>();
+  const seenPaths = new Set<string>();
+  const seenUrls = new Set<string>();
+  for (const [index, asset] of release.assets.entries()) {
+    const authoringAsset = authoringAssets[asset.assetId];
+    const manifestAsset = manifestAssets[asset.assetId];
+    const manifestBlob = manifestBlobs.get(asset.blobId);
+    const authoringSource = authoringAsset?.source;
+    const expectedPathname = releaseAssetPathname(
+      lineage.packageRecordId,
+      lineage.version,
+      asset.sha256,
+    );
+    const expectedUrl = publicationObjectUrl(plan.publicOrigin, expectedPathname);
+    if (
+      authoringAsset === undefined
+      || manifestAsset === undefined
+      || manifestBlob === undefined
+      || authoringSource === undefined
+      || asset.label !== authoringAsset.label
+      || asset.virtualPath !== authoringAsset.path
+      || asset.blobId !== authoringAsset.blobId
+      || !sameNormalizedPrivateImageMetadata(authoringSource, asset)
+      || asset.label !== manifestAsset.label
+      || asset.virtualPath !== manifestAsset.path
+      || asset.blobId !== manifestAsset.blobId
+      || asset.sha256 !== manifestBlob.sha256
+      || asset.url !== manifestBlob.url
+      || asset.mimeType !== manifestBlob.mimeType
+      || asset.width !== manifestBlob.width
+      || asset.height !== manifestBlob.height
+      || asset.byteLength !== manifestBlob.byteLength
+      || asset.pathname !== expectedPathname
+      || asset.url !== expectedUrl
+      || !publicationDownloadUrlMatchesObjectUrl(expectedUrl, asset.downloadUrl)
+      || asset.publicStoreIdentity !== plan.publicStoreIdentity
+    ) {
+      context.addIssue({
+        code: 'custom',
+        path: ['assets', index],
+        message: 'PackageRelease asset must close over authoring, manifest, blob, and destination',
+      });
+    }
+    if (
+      seenBlobIds.has(asset.blobId)
+      || seenHashes.has(asset.sha256)
+      || seenPaths.has(asset.virtualPath)
+      || seenUrls.has(asset.url)
+    ) {
+      context.addIssue({
+        code: 'custom',
+        path: ['assets', index],
+        message: 'PackageRelease assets must map one-to-one to unique blobs and public objects',
+      });
+    }
+    seenBlobIds.add(asset.blobId);
+    seenHashes.add(asset.sha256);
+    seenPaths.add(asset.virtualPath);
+    seenUrls.add(asset.url);
+  }
+
+  if (Date.parse(release.publishedAt) < Date.parse(build.builtAt)) {
+    context.addIssue({
+      code: 'custom',
+      path: ['publishedAt'],
+      message: 'PackageRelease cannot be published before its verified build',
+    });
+  }
+}
+const packageReleasePrivateDataSchemaV1 = packageReleasePrivateDataSchemaV1Base.superRefine(refinePackageReleasePrivateDataSchemaV1);
+const packageReleasePrivateDataSchemaV2 = packageReleasePrivateDataSchemaV2Base.superRefine(refinePackageReleasePrivateDataSchemaV1);
+
+const packageReleaseEnvelopeSchemaV1 = createEnvelopeSchema(
+  1,
+  packageReleasePrivateDataSchemaV1,
+);
+
+export const packageReleaseEnvelopeSchemaV2 = createEnvelopeSchema(2, packageReleasePrivateDataSchemaV2);
+
+export const packageReleasePrivateDataSchemaV3 = packageReleasePrivateDataSchemaV3Base.superRefine(refinePackageReleasePrivateDataSchemaV1);
+const packageReleaseEnvelopeSchemaV3 = createEnvelopeSchema(3, packageReleasePrivateDataSchemaV3);
+export type PackageReleasePrivateData = z.infer<typeof packageReleasePrivateDataSchemaV3>;
+
+export const packageReleaseCodec = createVersionedEnvelopeCodec({
+  schemaVersion: PackageReleaseSchemaVersion,
+  dataSchema: packageReleasePrivateDataSchemaV3,
+  persistedSchema: z.union([packageReleaseEnvelopeSchemaV1, packageReleaseEnvelopeSchemaV2, packageReleaseEnvelopeSchemaV3]),
+  migrate: (persisted) => persisted.data,
+});
+
+export type PackageReleaseRelationV1 = z.infer<
+  typeof packageReleaseRelationSchemaV1
+>;
+export type PackageReleaseEntryV1 = z.infer<typeof packageReleaseEntrySchemaV1>;

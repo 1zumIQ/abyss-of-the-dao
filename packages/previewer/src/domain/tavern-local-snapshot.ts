@@ -1,0 +1,215 @@
+import {
+  encodeWorkshopTavernSnapshotBytesV5,
+  normalizeWorkshopTavernSnapshot,
+  projectWorkshopTavernRegexObservableV2,
+  projectWorkshopTavernWorldbookObservableV2,
+  type WorkshopTavernObservedRegexV1,
+  type WorkshopTavernObservedWorldbookEntryV2,
+  type WorkshopTavernSnapshotV2,
+} from '@daoyuan/domain/tavern';
+
+import type { LocalJsonObject } from './bounded-json';
+import type {
+  LocalCardProjectionV1,
+  LocalExternalRegexV1,
+  LocalRegexProjectionV1,
+  LocalSnapshotV1,
+  LocalWorldbookProjectionV1,
+} from './local-snapshot';
+import { resolveLocalRegexEffectiveEnabledV1 } from './local-snapshot';
+import {
+  projectWorkshopTavernObservableToCompatibilityContentV1,
+} from './tavern-content-compatibility';
+
+function freezeTree<Value>(value: Value): Readonly<Value> {
+  if (typeof value !== 'object' || value === null) return value;
+  const pending: object[] = [value];
+  const visited = new WeakSet<object>();
+  while (pending.length > 0) {
+    const current = pending.pop();
+    if (current === undefined || visited.has(current)) continue;
+    visited.add(current);
+    for (const nested of Object.values(
+      current as Readonly<Record<string, unknown>>,
+    )) {
+      if (typeof nested === 'object' && nested !== null) pending.push(nested);
+    }
+    Object.freeze(current);
+  }
+  return value;
+}
+
+/**
+ * Compatibility body used only by the existing restore/edit workspace.
+ * Current equality and built-in identity never use this lossy shape; both use
+ * contentIdentity at their owning versioned boundary.
+ */
+function toCompatibilityWorldbookRecord(
+  entry: WorkshopTavernObservedWorldbookEntryV2,
+): LocalJsonObject {
+  return {
+    id: entry.uid,
+    comment: entry.name,
+    enabled: entry.enabled,
+    ...projectWorkshopTavernObservableToCompatibilityContentV1(
+      projectWorkshopTavernWorldbookObservableV2(entry),
+    ),
+  };
+}
+
+function toCompatibilityRegexRecord(
+  regex: WorkshopTavernObservedRegexV1,
+): LocalJsonObject {
+  return {
+    id: regex.id,
+    scriptName: regex.scriptName,
+    disabled: !regex.enabled,
+    ...projectWorkshopTavernObservableToCompatibilityContentV1(
+      projectWorkshopTavernRegexObservableV2(regex),
+    ),
+  };
+}
+
+function projectWorldbook(
+  entry: WorkshopTavernObservedWorldbookEntryV2,
+  sourceIndex: number,
+): LocalWorldbookProjectionV1 {
+  return Object.freeze({
+    kind: 'worldbook',
+    sourceIndex,
+    locator: Object.freeze({
+      sourceId: entry.uid,
+      sourceName: entry.name,
+    }),
+    enabled: entry.enabled,
+    contentIdentity: Object.freeze({
+      kind: 'tavern-observable',
+      value: projectWorkshopTavernWorldbookObservableV2(entry),
+    }),
+    diagnostics: Object.freeze([]),
+  });
+}
+
+function projectRegex(
+  regex: WorkshopTavernObservedRegexV1,
+  sourceIndex: number,
+  execution: WorkshopTavernSnapshotV2['environment']['regexExecution'],
+): LocalRegexProjectionV1 {
+  return Object.freeze({
+    kind: 'regex',
+    sourceIndex,
+    locator: Object.freeze({
+      sourceId: regex.id,
+      sourceName: regex.scriptName,
+    }),
+    enabled: regex.enabled,
+    effectiveEnabled: resolveLocalRegexEffectiveEnabledV1(
+      regex.enabled,
+      'character',
+      execution,
+    ),
+    contentIdentity: Object.freeze({
+      kind: 'tavern-observable',
+      value: projectWorkshopTavernRegexObservableV2(regex),
+    }),
+    diagnostics: Object.freeze([]),
+  });
+}
+
+/**
+ * Creates the Worker-owned local snapshot directly from the bounded Tavern
+ * protocol. It never serializes a reverse-engineered character-card document
+ * for built-in content identity.
+ */
+export function createLocalSnapshotFromWorkshopTavern(
+  input: unknown,
+): LocalSnapshotV1 {
+  const snapshot = normalizeWorkshopTavernSnapshot(input);
+  const bytes = encodeWorkshopTavernSnapshotBytesV5(snapshot);
+  return createLocalSnapshotFromVerifiedWorkshopTavern(snapshot, bytes.byteLength);
+}
+
+/**
+ * Builds the Worker-owned projection from the snapshot already decoded from
+ * canonical transferable bytes. Keeping this seam typed avoids a second Zod
+ * clone on the memory-sensitive Tavern ingress path.
+ */
+export function createLocalSnapshotFromVerifiedWorkshopTavern(
+  snapshot: WorkshopTavernSnapshotV2,
+  transferredBytes: number,
+): LocalSnapshotV1 {
+  const localEntries = snapshot.worldbookEntries.length
+    + snapshot.regexes.length
+    + snapshot.externalRegexes.length;
+  const worldbookRecords = snapshot.worldbookEntries.map(({ entry }) => (
+    toCompatibilityWorldbookRecord(entry)
+  ));
+  const regexRecords = snapshot.regexes.map(({ regex }) => (
+    toCompatibilityRegexRecord(regex)
+  ));
+  const raw = freezeTree({
+    data: {
+      name: snapshot.cardName,
+      character_book: { entries: worldbookRecords },
+      extensions: { regex_scripts: regexRecords },
+    },
+  }) as LocalJsonObject;
+  const projection: LocalCardProjectionV1 = Object.freeze({
+    cardName: snapshot.cardName,
+    worldbooks: Object.freeze(snapshot.worldbookEntries.map(
+      ({ entry }, index) => projectWorldbook(entry, index),
+    )),
+    regexes: Object.freeze(snapshot.regexes.map(
+      ({ regex }, index) => projectRegex(
+        regex,
+        index,
+        snapshot.environment.regexExecution,
+      ),
+    )),
+  });
+  const externalRegexes = Object.freeze(snapshot.externalRegexes.map(
+    ({ scope, regex }): LocalExternalRegexV1 => {
+      const effectiveEnabled = resolveLocalRegexEffectiveEnabledV1(
+        regex.enabled,
+        scope,
+        snapshot.environment.regexExecution,
+      );
+      return Object.freeze({ scope, regex: freezeTree(regex), effectiveEnabled });
+    },
+  ));
+
+  return Object.freeze({
+    format: 'workshop-tavern-snapshot',
+    coverage: freezeTree(snapshot.coverage),
+    environment: freezeTree(snapshot.environment),
+    externalRegexes,
+    raw,
+    projection,
+    resourceUsage: Object.freeze({
+      utf8Bytes: transferredBytes,
+      worldbookEntries: snapshot.worldbookEntries.length,
+      regexEntries: snapshot.regexes.length + snapshot.externalRegexes.length,
+      localEntries,
+    }),
+    tavern: Object.freeze({
+      snapshotId: snapshot.snapshotId,
+      installation: snapshot.installation === null
+        ? null
+        : freezeTree(snapshot.installation),
+      componentSelection: snapshot.componentSelection === null
+        ? null
+        : freezeTree(snapshot.componentSelection),
+      diagnostics: freezeTree(snapshot.diagnostics),
+      worldbookSources: Object.freeze(snapshot.worldbookEntries.map((entry) => (
+        Object.freeze({
+          sourceId: entry.sourceId,
+          source: entry.source,
+          managed: entry.managed === null ? null : freezeTree(entry.managed),
+        })
+      ))),
+      regexSources: Object.freeze(snapshot.regexes.map(({ sourceId, managed }) => (
+        Object.freeze({ sourceId, managed: managed === null ? null : freezeTree(managed) })
+      ))),
+    }),
+  });
+}

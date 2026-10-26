@@ -1,15 +1,15 @@
 import 'server-only';
 
 import { createWorkshopRegistryBackedRequestIdentity } from '@/app/workshop/_lib/request-identity-runtime';
-import { createQuickCharacterCommandSchemaV1 } from '@/modules/authoring/domain/quick-character-contracts';
-import { createWorkshopQuickCharacterDraft } from '@/modules/authoring/server/quick-character-create';
+import { createQuickCharacterCommandSchemaV1 } from '@daoyuan/editor/domain/quick-character-contracts';
+import { createWorkshopQuickCharacterDraft } from '@daoyuan/editor/authoring/server/quick-character-create';
 import {
   runCommittedWorkshopMutation,
   type WorkshopRequestIdentity,
-} from '@/modules/identity/server/request-actor';
-import type { WorkshopDatabaseTransaction } from '@/platform/database/contract';
-import { workshopBrowserJsonResponse } from '@/platform/browser-json';
-import { mapAndReportWorkshopHttpFailure } from '@/platform/observability/server/reporter';
+} from '@daoyuan/workshop-governance/identity/server/request-actor';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
+import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
+import { mapAndReportWorkshopHttpFailure } from '@daoyuan/workshop-observability/server/reporter';
 
 import {
   WORKSHOP_AUTHORING_HTTP_SCHEMA_VERSION,

@@ -15,7 +15,7 @@ import {
   retireApplauseLegacyGlobalLimiter,
   type ApplauseGlobalLimiterEnvironment,
   type ApplauseLegacyGlobalLimiterRetirement,
-} from '@/modules/catalog/applause/application';
+} from '@daoyuan/applause/application';
 
 const USAGE = 'Usage: pnpm migrate:applause:global-limiter --environment <development|preview|production> [--apply]';
 

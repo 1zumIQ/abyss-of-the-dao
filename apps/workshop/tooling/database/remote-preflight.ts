@@ -11,8 +11,8 @@ import {
   workshopMigrationJournalSql,
   workshopTargetIdentitySchema,
   workshopTargetIdentitySql,
-} from './migration-plumbing';
-import { withPostgresPoolClient } from './postgres-pool-session';
+} from '@daoyuan/database/tooling/workshop/migration-plumbing';
+import { withPostgresPoolClient } from '@daoyuan/database/tooling/workshop/postgres-pool-session';
 import {
   formatWorkshopRebaselineFailure,
   projectWorkshopRebaselineError,

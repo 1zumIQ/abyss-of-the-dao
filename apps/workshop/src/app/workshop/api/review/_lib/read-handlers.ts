@@ -1,10 +1,10 @@
 import 'server-only';
 
-import { draftStylePathSchemaV1, entryIdSchema } from '@/modules/content/domain';
-import { rejectMissingWorkshopActor } from '@/modules/identity/server/request-actor';
+import { draftStylePathSchemaV1, entryIdSchema } from '@daoyuan/domain/mod-content';
+import { rejectMissingWorkshopActor } from '@daoyuan/workshop-governance/identity/server/request-actor';
 import {
   workshopReadOnlyRequestIdentity,
-} from '@/modules/identity/server/read-only-request-identity';
+} from '@/app/workshop/_lib/read-only-request-identity';
 import {
   authorSubmissionRejectionTransportResponseSchemaV1,
   getReviewSubmissionCommandSchemaV1,
@@ -18,20 +18,20 @@ import {
   reviewSubmissionSectionTransportResponseSchemaV2,
   WorkshopReviewProtocolSchemaVersion,
   type ReviewSubmissionSectionQueryV2,
-} from '@/modules/review/domain';
+} from '@daoyuan/review/domain';
 import {
   workshopReviewReadOperations,
-} from '@/modules/review/server/read-operations';
+} from '@/platform/review/read-runtime';
 import {
   projectAuthorSubmissionRejectionTransport,
-} from '@/modules/review/server/transport';
+} from '@daoyuan/review/server/transport';
 import {
   WORKSHOP_API_NO_STORE_HEADERS,
   hasNoQueryParameters,
   readWorkshopRouteParameters,
 } from '@/app/workshop/api/_lib/http';
-import { workshopBrowserJsonResponse } from '@/platform/browser-json';
-import { mapAndReportWorkshopHttpFailure } from '@/platform/observability/server/reporter';
+import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
+import { mapAndReportWorkshopHttpFailure } from '@daoyuan/workshop-observability/server/reporter';
 import { z } from 'zod';
 
 import {

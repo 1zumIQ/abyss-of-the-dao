@@ -7,6 +7,17 @@ clients disable Sentry Logs, transactions and trace propagation. Browser and Tav
 reporting keeps its existing user opt-in. Do not add a second tracing SDK or export Workers logs
 and traces to Sentry.
 
+## Capability and delivery ownership
+
+`@daoyuan/monitoring` owns telemetry mechanisms and shared consent/reporting
+infrastructure. Each complete capability owns its operation spans, failure semantics,
+diagnostic projections and read-only readiness queries with the behavior they assess.
+Apps bind configured SDKs/sinks, deployment identity and readiness routes; endpoint
+composition does not make domain queries or business failure classification App-owned.
+The [capability specification](../architecture/capability-package-boundaries.md) defines
+the target. Source paths and coverage records below describe current implementations
+and remain valid migration evidence, without claiming those moves are complete.
+
 ## Consented Sentry diagnostics
 
 Sentry error events preserve the SDK's exception chain, complete stack frames,
@@ -27,9 +38,12 @@ the delivery evidence rather than the SDK event ID: `sent` needs a 2xx
 response; a consent or sanitizer drop, a refused response or a failed request
 is `failed`; no response before the timeout is `unconfirmed`, because
 nothing shows whether the event left the browser or may still arrive; and `unavailable` means no reporter
-captured it, for example when the SDK chunk did not load. Each app keeps its failure
-record, diagnostic ID, console format and scope tags; Workshop also keeps its
-capacity watermarks and leaves failures with a server digest to the server.
+captured it, for example when the SDK chunk did not load. Capability owners retain
+failure meaning and diagnostic projections; App bindings supply deployment identity,
+console/sink configuration and route correlation. Current Wiki/Workshop records,
+diagnostic IDs and scope tags remain compatible as their implementations move.
+Workshop capacity checks belong to their capability owners, and failures with a
+server digest remain reported by the server.
 The route error screen in `@daoyuan/ui/route-error` reports through a
 `RouteFailureReporting` interface, which each app implements once in its
 observability layer (Workshop `route-failure-reporting.ts`, Wiki
@@ -244,9 +258,9 @@ dispatch acknowledgement, Queue ACK/retry or settlement behavior.
 Caught browser network and response-decoding errors use the existing consented
 reporters, including their transport Error or Zod validation issues. Expected
 HTTP access and domain rejections keep their response behavior. The lightweight
-Workshop emitter is `platform/observability/browser-reporter`; it imports no SDK
-and can be used by browser-safe Registry code. The client loader still owns lazy
-SDK initialization. HTTP adapters forward diagnostics without adding console
+Workshop emitter is `@daoyuan/workshop-observability/browser-reporter`; it imports
+no SDK and can be used by browser-safe Registry code. Workshop's
+`platform/observability/client` loader still owns lazy SDK initialization. HTTP adapters forward diagnostics without adding console
 output. A rejected Workshop data fetch keeps its original error and records the
 path without its query, milliseconds until rejection and whether `pagehide`
 fired while it was pending. Production download-count rejections matched

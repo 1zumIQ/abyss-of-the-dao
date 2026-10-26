@@ -1,5 +1,5 @@
-import { AccessGateState } from '@/modules/access/ui';
-import { resolveWorkshopPublicSiteOrigin } from '@/platform/runtime-environment';
+import { AccessGateState } from '@daoyuan/workshop-governance/access/ui';
+import { resolveWorkshopPublicSiteOrigin } from '@daoyuan/schema/workshop-runtime-environment';
 
 export default async function WorkshopAccessGatePreparingPage({ searchParams }: {
   searchParams: Promise<{ returnTo?: string | string[] }>;

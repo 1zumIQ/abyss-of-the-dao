@@ -1,6 +1,5 @@
 import sharp from 'sharp';
-import { internalRoutePathStorageCodec } from '@/modules/catalog/modal/contracts';
-import { SHARE_MODAL_PENDING_TARGET_STORAGE_KEY } from '@/modules/catalog/sharing/domain';
+import { SHARE_MODAL_PENDING_TARGET_STORAGE_KEY } from '@daoyuan/sharing/domain';
 import {
   classifyGalleryExposure,
   classifyStableSurfaceHole,
@@ -64,7 +63,7 @@ async function configureGalleryDocument(
   await page.setViewportSize(viewport);
   await page.addInitScript((seed) => {
     localStorage.setItem('daoyuan-theme', 'light');
-    Object.defineProperty(document, Symbol.for('daoyuan.gallery.shuffle-seed'), {
+    Object.defineProperty(document, Symbol.for('daoyuan.document.shuffle-seed'), {
       configurable: false,
       enumerable: false,
       value: seed,
@@ -1079,7 +1078,8 @@ test('route modal keeps a portrait skeleton for a cross-version target without o
     sessionStorage.setItem(key, value);
   }, {
     key: SHARE_MODAL_PENDING_TARGET_STORAGE_KEY,
-    value: internalRoutePathStorageCodec.encodeJson(NO_METADATA_TARGET_PATH),
+    // Frozen persisted route-path v1 exercises the shipped reader independently.
+    value: JSON.stringify({ schemaVersion: 1, data: NO_METADATA_TARGET_PATH }),
   });
   let releaseRouteResponse!: () => void;
   const routeResponseGate = new Promise<void>((resolve) => {

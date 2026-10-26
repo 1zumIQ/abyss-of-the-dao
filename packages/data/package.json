@@ -1,0 +1,63 @@
+{
+  "name": "@daoyuan/data",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./server": "./src/server/index.ts",
+    "./image-normalizer": "./src/images/image-normalizer.ts",
+    "./image-normalizer-profile": "./src/images/image-normalizer-profile.ts",
+    "./artifacts": "./src/artifacts.ts",
+    "./search-metadata": "./generated/catalog/search-revisions.ts",
+    "./paths": "./src/paths.ts",
+    "./term-summaries": "./src/term-summaries/artifact.ts",
+    "./term-summaries/generate": "./src/term-summaries/generate.ts",
+    "./source-json": "./src/source/source-json.ts",
+    "./version-definitions": "./src/versions/validate-version-definitions.ts",
+    "./testing/staged-definitions": "./src/versions/testing/staged-definitions.ts",
+    "./server/catalog": "./src/server/catalog.ts",
+    "./search": "./src/search.ts",
+    "./testing/search-assets": "./testing/search-assets.ts"
+  },
+  "scripts": {
+    "build": "vitest run src/build/build-data.integration.test.ts",
+    "build:data": "NODE_OPTIONS=--conditions=react-server tsx src/build/build-data.ts",
+    "sync:wiki-public": "tsx src/public/sync-wiki-public.ts",
+    "validate:versions": "tsx src/versions/validate-catalog-versions.ts",
+    "generate:term-summaries": "tsx src/term-summaries/generate.ts",
+    "sync:images:r2": "NODE_OPTIONS=--conditions=react-server tsx src/images/sync-r2-images.ts",
+    "sync:image:clean": "NODE_OPTIONS=--conditions=react-server tsx src/images/clean-r2-images.ts",
+    "typecheck": "tsrs -p tsconfig.json --noEmit && tsrs -p tsconfig.test.json --noEmit",
+    "lint": "node ../../tooling/verification/lint.mjs src vitest.config.ts --max-warnings=0",
+    "test:unit": "vitest run --exclude src/build/build-data.integration.test.ts",
+    "test:provider": "DAOYUAN_TEST_OPENAI_PROVIDER=1 vitest run src/term-summaries/generate.provider.test.ts"
+  },
+  "dependencies": {
+    "@daoyuan/content": "workspace:*",
+    "@daoyuan/i18n": "workspace:*",
+    "@daoyuan/schema": "workspace:*",
+    "@daoyuan/search": "workspace:*",
+    "cli-progress": "catalog:",
+    "parse5": "catalog:",
+    "picocolors": "catalog:",
+    "pinyin-pro": "catalog:",
+    "semver": "catalog:",
+    "server-only": "catalog:",
+    "sharp": "catalog:",
+    "validator": "catalog:",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@daoyuan/config": "workspace:*",
+    "@types/cli-progress": "catalog:",
+    "@types/node": "catalog:",
+    "@types/semver": "catalog:",
+    "@types/validator": "catalog:",
+    "eslint": "catalog:",
+    "tsx": "catalog:",
+    "tsrs": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:",
+    "wrangler": "catalog:"
+  }
+}

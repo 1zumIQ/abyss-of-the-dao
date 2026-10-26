@@ -2,15 +2,15 @@ import 'server-only';
 
 import {
   createDrizzleWorkshopImagePreviewPersistence,
-} from '@/modules/authoring/server/drizzle-image-preview-persistence';
-import { createWorkshopImagePreviewOperations } from '@/modules/assets/server/preview-operations';
+} from '@daoyuan/editor/authoring/server/drizzle-image-preview-persistence';
+import { createWorkshopImagePreviewOperations } from '@daoyuan/assets/server/preview-operations';
 import {
   workshopReadOnlyRequestIdentity,
-} from '@/modules/identity/server/read-only-request-identity';
+} from '@/app/workshop/_lib/read-only-request-identity';
 import {
   createWorkshopBlobReadPlatform,
 } from '#workshop/provider/blob-read';
-import { reportWorkshopFailure } from '@/platform/observability/server/reporter';
+import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 
 import {
   createWorkshopAssetPreviewHttpHandlers,

@@ -21,13 +21,19 @@ const fallbackExtensions = [
   '.vue',
 ] as const;
 
+/**
+ * `workspaceDirs` limits workspace-package fallback resolution to those
+ * project-relative workspaces, so a scoped lint reads no package.json outside
+ * its dependency closure. By default every workspace is visible.
+ */
 export function createProjectModuleResolver(
   projectRoot: string,
   tsconfigPath = 'tsconfig.json',
+  workspaceDirs?: readonly string[] | null,
 ): ProjectModuleResolver {
   const absoluteRoot = path.resolve(projectRoot);
   const packageImportsCache = new Map<string, PackageImports>();
-  const workspacePackages = readWorkspacePackages(absoluteRoot);
+  const workspacePackages = readWorkspacePackages(absoluteRoot, workspaceDirs ?? null);
   const absoluteConfigPath = path.resolve(absoluteRoot, tsconfigPath);
   const configFile = ts.readConfigFile(absoluteConfigPath, ts.sys.readFile);
   if (configFile.error) {
@@ -86,6 +92,12 @@ export function createProjectModuleResolver(
       ).resolvedModule?.resolvedFileName;
 
       const localResolved = resolved && normalizeLocalPath(absoluteRoot, resolved);
+      // A workspace export of generated JavaScript resolves to its runtime file,
+      // not the declaration TypeScript reads beside it.
+      if (localResolved?.endsWith('.d.ts')) {
+        const runtime = resolveWorkspacePackage(absoluteRoot, workspacePackages, specifier);
+        if (runtime && !runtime.endsWith('.d.ts')) return runtime;
+      }
       if (localResolved) {
         if (localResolved.endsWith('.d.vue.ts') || localResolved.endsWith('.vue.d.ts')) {
           const component = resolveWorkspacePackage(absoluteRoot, workspacePackages, specifier);
@@ -119,21 +131,27 @@ type WorkspacePackage = {
 
 type WorkspacePackages = ReadonlyMap<string, WorkspacePackage>;
 
-function readWorkspacePackages(projectRoot: string): WorkspacePackages {
+function readWorkspacePackages(
+  projectRoot: string,
+  workspaceDirs: readonly string[] | null,
+): WorkspacePackages {
   const packages = new Map<string, WorkspacePackage>();
-  for (const workspaceRoot of ['apps', 'packages', 'tooling']) {
-    const absoluteWorkspaceRoot = path.join(projectRoot, workspaceRoot);
-    if (!fs.existsSync(absoluteWorkspaceRoot)) continue;
-    for (const entry of fs.readdirSync(absoluteWorkspaceRoot, { withFileTypes: true })) {
-      if (!entry.isDirectory()) continue;
-      const packageRoot = path.join(absoluteWorkspaceRoot, entry.name);
-      const packageJson = readPackageJson(packageRoot);
-      if (!packageJson?.name) continue;
-      packages.set(packageJson.name, {
-        root: packageRoot,
-        exports: packageJson.exports,
-      });
-    }
+  const packageRoots = workspaceDirs
+    ? workspaceDirs.map((dir) => path.join(projectRoot, dir))
+    : ['apps', 'packages', 'tooling'].flatMap((workspaceRoot) => {
+      const absoluteWorkspaceRoot = path.join(projectRoot, workspaceRoot);
+      if (!fs.existsSync(absoluteWorkspaceRoot)) return [];
+      return fs.readdirSync(absoluteWorkspaceRoot, { withFileTypes: true })
+        .filter((entry) => entry.isDirectory())
+        .map((entry) => path.join(absoluteWorkspaceRoot, entry.name));
+    });
+  for (const packageRoot of packageRoots) {
+    const packageJson = readPackageJson(packageRoot);
+    if (!packageJson?.name) continue;
+    packages.set(packageJson.name, {
+      root: packageRoot,
+      exports: packageJson.exports,
+    });
   }
   return packages;
 }

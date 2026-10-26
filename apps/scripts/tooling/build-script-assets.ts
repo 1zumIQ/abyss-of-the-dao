@@ -8,28 +8,28 @@ import {
   TERM_INDEX_LATEST_VERSION_KEY,
   type ConcreteVersionKey,
   type VersionKey,
-} from '@daoyuan/catalog/versioning';
-import { workshopDymodPublicKeyRegistryEnvelopeSchemaV1 } from '@daoyuan/catalog/embed/protocol/workshop-dymod/contracts';
-import type { CharacterRecord } from '@daoyuan/catalog/character/domain';
-import type { LoreRecord } from '@daoyuan/catalog/lore/domain';
+} from '@daoyuan/content/versioning';
+import { workshopDymodPublicKeyRegistryEnvelopeSchemaV1 } from '@daoyuan/domain/dymod/contracts';
+import type { CharacterRecord } from '@daoyuan/content/character/domain';
+import type { LoreRecord } from '@daoyuan/content/lore/domain';
 import {
   buildTermIndex,
   encodeTermIndex,
   type TermRecord,
-} from '@daoyuan/catalog/terms/index';
+} from '@daoyuan/content/terms/index';
 import {
   readTermSummaryFile,
   termSummaryOutputPath,
   validateTermSummaryFile,
-} from '@daoyuan/catalog-data/term-summaries';
+} from '@daoyuan/data/term-summaries';
 import {
   datasetCharacterCodec,
   datasetIndexCodec,
   datasetLoreFileCodec,
   datasetLoreIndexCodec,
-} from '@daoyuan/catalog-data/artifacts';
+} from '@daoyuan/data/artifacts';
 import type { VersionedEnvelopeDecoder } from '@daoyuan/schema/versioned-envelope';
-import { catalogDataPackageRoot } from '@daoyuan/catalog-data/paths';
+import { catalogDataPackageRoot } from '@daoyuan/data/paths';
 import { loadScriptsToolingEnv } from './load-env';
 import {
   createScriptReleaseManifest,
@@ -221,8 +221,8 @@ export async function buildScriptAssets(options: BuildScriptAssetsOptions = {}):
   if (options.bundleWidget !== false) {
     const build = options.bundleBuilder ?? (await import('esbuild')).build;
     const loaderEntryPoint = channel === 'preview'
-      ? 'src/modules/catalog/terms/widget/entrypoint/preview-loader.ts'
-      : 'src/modules/catalog/terms/widget/entrypoint/loader.ts';
+      ? 'src/entrypoints/term-widget-preview-loader.ts'
+      : 'src/entrypoints/term-widget-loader.ts';
     const bundles = [
       ['src/entrypoints/term-widget-runtime.ts', paths.runtimeBundle, false, undefined],
       ['src/entrypoints/term-widget-runtime.ts', paths.runtimeMinBundle, true, undefined],
@@ -258,7 +258,7 @@ export async function buildScriptAssets(options: BuildScriptAssetsOptions = {}):
         ['./daoyuan-workshop-sentry.js'], sourceMaps ? paths.sourceMapRoot : undefined);
     }
     await buildWidgetBundle(build,
-      'src/modules/workshop/tavern/runtime/daoyuan-workshop-sentry.ts',
+      'src/entrypoints/workshop-sentry.ts',
       paths.workshopSentryBundle, true, undefined, undefined,
       sourceMaps ? paths.sourceMapRoot : undefined);
     if (sourceMaps) await prepareSentrySourceMaps(paths.channelRoot, paths.sourceMapRoot);

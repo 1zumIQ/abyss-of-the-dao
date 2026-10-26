@@ -5,16 +5,16 @@ import {
   validationRunIdSchema,
   workshopAuthorValidationRunTransportResponseSchemaV1,
   WorkshopValidationError,
-} from '@/modules/validation/domain';
+} from '@daoyuan/validation/domain';
 import {
   projectWorkshopAuthorValidationRunTransport,
-} from '@/modules/validation/server/author-transport';
+} from '@daoyuan/validation/server/author-transport';
 import {
   readCurrentWorkshopValidationRun,
-} from '@/modules/validation/server/run-read';
+} from '@/platform/validation/run-read';
 import {
   workshopReadOnlyRequestIdentity,
-} from '@/modules/identity/server/read-only-request-identity';
+} from '@/app/workshop/_lib/read-only-request-identity';
 import {
   WORKSHOP_API_NO_STORE_HEADERS,
   hasNoQueryParameters,
@@ -25,8 +25,8 @@ import {
   projectWorkshopValidationHttpError,
   workshopValidationHttpError,
 } from '@/app/workshop/api/validation/_lib/http';
-import { workshopBrowserJsonResponse } from '@/platform/browser-json';
-import { mapAndReportWorkshopHttpFailure } from '@/platform/observability/server/reporter';
+import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
+import { mapAndReportWorkshopHttpFailure } from '@daoyuan/workshop-observability/server/reporter';
 import { z } from 'zod';
 
 type DynamicParameters = Readonly<Record<string, string>>;

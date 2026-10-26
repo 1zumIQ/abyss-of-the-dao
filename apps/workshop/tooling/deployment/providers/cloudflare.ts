@@ -26,7 +26,7 @@ import {
   writeSentryBuildMetadata,
 } from '@daoyuan/cli/sentry';
 
-import { dymodPublicKeyRegistryCodec } from '@/modules/dymod/domain';
+import { dymodPublicKeyRegistryCodec } from '@daoyuan/domain/dymod/key-registry';
 
 import {
   cloudflareRuntimeVariableNames,
@@ -49,7 +49,7 @@ import {
 } from '../contracts';
 import {
   workshopCloudflareDatabaseCompatibilityTag,
-} from '../../database/deployment-compatibility';
+} from '@daoyuan/database/tooling/workshop/deployment-compatibility';
 import {
   prepareWorkshopRegistryDeploymentHook,
   type WorkshopRegistryDeploymentHook,
@@ -136,9 +136,13 @@ const viteClientManifestSchema = z.record(
 
 const WORKSHOP_REGISTRY_CLIENT_CHUNK_NAME =
   'WorkshopConsumerRegistryProvider';
-const WORKSHOP_PREVIEW_CLIENT_CHUNK_NAME = 'WorkshopPreviewProvider';
+// The App's platform Worker factory is a dynamic client entry whose manifest
+// key is its source path; bundling may inline the Preview Provider composition
+// into a client-reference group, so its chunk name is not a stable anchor.
+const WORKSHOP_PREVIEW_WORKER_PROVIDER_ENTRY =
+  'src/platform/providers/client/cloudflare/preview-worker.ts';
 // Vinext emits Web Workers under its managed workers directory with hash-only
-// names, so the Preview Provider's closure, not the file name, identifies it.
+// names, so the Worker factory's closure, not the file name, identifies it.
 const WORKSHOP_PREVIEW_WORKER_ASSET_PATTERN =
   /(?:^|\/)_next\/static\/workers\/[a-f0-9]{8}-[A-Za-z0-9_-]+\.js$/u;
 const DIRECT_WORKER_CONSTRUCTOR_URL_PATTERN =
@@ -402,17 +406,14 @@ async function assertCloudflarePreviewWorkerArtifact(
   clientRoot: string,
   manifest: ViteClientManifest,
 ): Promise<string> {
-  const previewEntries = Object.entries(manifest).filter(
-    ([, entry]) => entry.name === WORKSHOP_PREVIEW_CLIENT_CHUNK_NAME,
-  );
-  if (previewEntries.length !== 1) {
+  if (!Object.hasOwn(manifest, WORKSHOP_PREVIEW_WORKER_PROVIDER_ENTRY)) {
     throw new Error('Cloudflare Workshop Preview Worker artifact is unavailable');
   }
   const closure = await readManifestArtifactClosure(
     clientRoot,
     manifest,
-    previewEntries[0]![0],
-    'Preview Provider chunk',
+    WORKSHOP_PREVIEW_WORKER_PROVIDER_ENTRY,
+    'Preview Worker provider chunk',
     'Cloudflare Workshop Preview Worker artifact is invalid',
     'Cloudflare Workshop Preview Worker artifact is unavailable',
   );

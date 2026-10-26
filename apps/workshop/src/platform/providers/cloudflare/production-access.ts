@@ -2,7 +2,7 @@ import 'server-only';
 
 import { env } from 'cloudflare:workers';
 
-import type { WorkshopAccessFlagProvider } from '@/modules/access/server/provider';
+import type { WorkshopAccessFlagProvider } from '@daoyuan/workshop-governance/access/server';
 import { evaluateWorkshopAccessFlag } from '@/platform/providers/cloudflare/access-flag';
 
 export const workshopAccessFlagProvider:

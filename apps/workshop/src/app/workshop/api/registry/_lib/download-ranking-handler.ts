@@ -10,14 +10,14 @@ import {
   registryPackageDownloadCountApiPath,
   registryPackageDownloadCountsApiPath,
   registryPackageDownloadCountsApiUrl,
-} from '@/modules/registry/domain';
+} from '@daoyuan/registry/domain';
 import type {
   DownloadRankingService,
   DownloadRankingSnapshotRead,
-} from '@/modules/registry/server/download-rankings';
-import { packageIdSchemaV1 } from '@/modules/resolution/domain/contracts';
-import { workshopBrowserJsonResponse } from '@/platform/browser-json';
-import { mapAndReportWorkshopHttpFailure } from '@/platform/observability/server/reporter';
+} from '@daoyuan/registry/server/download-rankings';
+import { packageIdSchemaV1 } from '@daoyuan/domain/resolution/contracts';
+import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
+import { mapAndReportWorkshopHttpFailure } from '@daoyuan/workshop-observability/server/reporter';
 import {
   createWorkshopProviderCacheHeaders,
 } from '#workshop/provider/cache-headers';

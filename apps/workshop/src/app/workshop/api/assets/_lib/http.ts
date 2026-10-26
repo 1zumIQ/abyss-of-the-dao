@@ -6,25 +6,25 @@ import {
   workshopImageFailurePhaseSchema,
   workshopImageProviderFailureReasonSchema,
   type WorkshopImageErrorCode,
-} from '@/modules/assets/domain';
+} from '@daoyuan/domain/assets';
 import {
   isAuthenticWorkshopIdentityError,
   workshopIdentityErrorCodeSchema,
-} from '@/modules/identity/domain';
+} from '@daoyuan/workshop-governance/identity/domain';
 import {
   isAuthenticWorkshopBlobProviderConfigurationError,
   isAuthenticWorkshopBlobProtocolError,
-} from '@/platform/blob/server/errors';
+} from '@daoyuan/blob/workshop/server/errors';
 import {
   isAuthenticWorkshopBlobProviderRuntimeConfigurationError,
 } from '#workshop/provider/blob-config';
 import {
   isAuthenticWorkshopDatabaseConfigurationError,
-} from '@/platform/database/contract';
+} from '@daoyuan/database/workshop/contract';
 import {
   isAuthenticWorkshopIdentityKeyConfigurationError,
-} from '@/modules/identity/server/config';
-import { workshopBrowserJsonResponse } from '@/platform/browser-json';
+} from '@daoyuan/workshop-governance/identity/server/config';
+import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
 import {
   WORKSHOP_API_NO_STORE_HEADERS,
   WORKSHOP_API_TRANSPORT_ERROR_STATUSES,
@@ -42,7 +42,7 @@ import {
   sanitizedWorkshopErrorSchema,
   type SanitizedWorkshopError,
   type WorkshopHttpFailureOutcome,
-} from '@/platform/observability';
+} from '@daoyuan/workshop-observability/failure';
 
 const WORKSHOP_ASSET_HTTP_SCHEMA_VERSION = 1 as const;
 

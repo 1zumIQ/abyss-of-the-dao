@@ -8,25 +8,25 @@ const mocks = vi.hoisted(() => ({
   readValidationFindings: vi.fn(),
 }));
 
-vi.mock('@/modules/identity/server/read-only-request-identity', () => ({
+vi.mock('@/app/workshop/_lib/read-only-request-identity', () => ({
   workshopReadOnlyRequestIdentity: {
     withReadOnlyActor: mocks.withReadOnlyActor,
   },
 }));
 
-vi.mock('@/modules/identity/server/request-actor', () => ({
+vi.mock('@daoyuan/workshop-governance/identity/server/request-actor', () => ({
   hasWorkshopSession: mocks.hasSession,
 }));
 
-vi.mock('@/modules/authoring/server/dashboard-query', () => ({
+vi.mock('@daoyuan/editor/authoring/server/dashboard-query', () => ({
   readAuthoringDashboard: mocks.readDashboard,
 }));
 
-vi.mock('@/modules/authoring/server/editor-query', () => ({
+vi.mock('@daoyuan/editor/authoring/server/editor-query', () => ({
   readAuthoringValidationFindings: mocks.readValidationFindings,
 }));
 
-vi.mock('@/modules/authoring/server/section-read-query', () => ({
+vi.mock('@daoyuan/editor/authoring/server/section-read-query', () => ({
   readAuthoringAssets: vi.fn(),
   readAuthoringEditorBasic: mocks.readBasic,
   readAuthoringEditorRelations: vi.fn(),

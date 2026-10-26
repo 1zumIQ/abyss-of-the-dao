@@ -212,6 +212,73 @@ describe('module boundary verification', () => {
     });
   });
 
+  it('allows cohesive App features to use local shared and platform implementations', () => {
+    usingProject({
+      'apps/wiki/src/features/gallery/view.ts': [
+        "import { label } from '../../shared/labels';",
+        "import { origin } from '../../platform/assets';",
+        'export const result = label + origin;',
+      ].join('\n'),
+      'apps/wiki/src/shared/labels.ts': "export const label = 'Gallery';\n",
+      'apps/wiki/src/platform/assets.ts': "export const origin = '/assets';\n",
+    }, (projectRoot) => {
+      const report = evaluateModuleBoundaries(buildGraph(projectRoot, ['apps/wiki/src']), emptyConfig);
+      expect(report.issues).toEqual([]);
+    });
+  });
+
+  it.each([
+    { kind: 'server-only marker', source: "import 'server-only';\nexport const result = 'secret';\n" },
+    { kind: 'private environment', source: 'export const result = process.env.PRIVATE_TOKEN;\n' },
+    { kind: 'Node builtin', source: "import { readFileSync } from 'node:fs';\nexport const result = readFileSync('secret');\n" },
+  ])('rejects $kind reached through unregistered App-local features and shared code', ({ source }) => {
+    usingProject({
+      'apps/wiki/src/features/gallery/view.ts':
+        "'use client';\nimport { result } from '../../shared/query';\nvoid result;\n",
+      'apps/wiki/src/shared/query.ts': "export { result } from '../features/gallery/query';\n",
+      'apps/wiki/src/features/gallery/query.ts': source,
+    }, (projectRoot) => {
+      const report = evaluateModuleBoundaries(buildGraph(projectRoot, ['apps/wiki/src']), emptyConfig);
+      expect(report.issues).toEqual([
+        expect.objectContaining({
+          rule: 'client-runtime-poisoning',
+          from: 'apps/wiki/src/features/gallery/view.ts',
+          to: 'apps/wiki/src/features/gallery/query.ts',
+        }),
+      ]);
+    });
+  });
+
+  it.each(['features/gallery', 'shared/catalog', 'platform/catalog'])(
+    'rejects package and cross-App type imports of App-owned %s',
+    (directory) => {
+      usingProject({
+        [`apps/wiki/src/${directory}/model.ts`]: 'export type Model = string;\n',
+        'packages/fixture/src/consumer.ts':
+          `import type { Model } from '../../../apps/wiki/src/${directory}/model';\nexport type Value = Model;\n`,
+        'apps/workshop/src/consumer.ts':
+          `import type { Model } from '../../wiki/src/${directory}/model';\nexport type Value = Model;\n`,
+      }, (projectRoot) => {
+        const report = evaluateModuleBoundaries(buildGraph(projectRoot, [
+          'apps/wiki/src', 'apps/workshop/src', 'packages/fixture/src',
+        ]), emptyConfig);
+        expect(report.issues).toEqual(expect.arrayContaining([
+          expect.objectContaining({
+            rule: 'owned-source-imports-unowned',
+            from: 'packages/fixture/src/consumer.ts',
+            to: `apps/wiki/src/${directory}/model.ts`,
+          }),
+          expect.objectContaining({
+            rule: 'owned-source-imports-unowned',
+            from: 'apps/workshop/src/consumer.ts',
+            to: `apps/wiki/src/${directory}/model.ts`,
+          }),
+        ]));
+        expect(report.issues).toHaveLength(2);
+      });
+    },
+  );
+
   it('rejects files under retired source roots', () => {
     usingProject({
       'src/components/RetiredCard.tsx': 'export function RetiredCard() { return null; }\n',
@@ -340,6 +407,33 @@ describe('module boundary verification', () => {
           rule: 'disallowed-entry-edge',
           from: 'src/modules/catalog/consumer/index.ts',
           to: 'src/modules/catalog/publishing/config/agent-friendly.mjs',
+        }),
+      ]);
+    });
+  });
+
+  it('resolves a workspace export of generated JavaScript to its runtime file', () => {
+    usingProject({
+      'packages/generated/package.json': `${JSON.stringify({
+        name: '@daoyuan/generated-fixture',
+        type: 'module',
+        exports: { './loader': './generated/loader.js' },
+      }, null, 2)}\n`,
+      'packages/generated/generated/loader.js': 'export const solve = () => null;\n',
+      'packages/generated/generated/loader.d.ts': 'export declare const solve: () => null;\n',
+      'src/app/page.ts': "import { solve } from '@daoyuan/generated-fixture/loader';\nvoid solve;\n",
+    }, (projectRoot) => {
+      fs.mkdirSync(path.join(projectRoot, 'node_modules/@daoyuan'), { recursive: true });
+      fs.symlinkSync(
+        path.join(projectRoot, 'packages/generated'),
+        path.join(projectRoot, 'node_modules/@daoyuan/generated-fixture'),
+        'dir',
+      );
+      const page = buildGraph(projectRoot).nodes.get(path.join(projectRoot, 'src/app/page.ts'));
+      expect(page?.imports).toEqual([
+        expect.objectContaining({
+          specifier: '@daoyuan/generated-fixture/loader',
+          to: path.join(projectRoot, 'packages/generated/generated/loader.js'),
         }),
       ]);
     });
@@ -770,16 +864,15 @@ describe('module boundary verification', () => {
           to: 'src/modules/catalog/server/index.ts',
         }),
       ]));
-      expect(report.issues).not.toEqual(expect.arrayContaining([
-        expect.objectContaining({
+      for (const from of [
+        'src/modules/catalog/server/tsconfig.json',
+        'src/modules/catalog/ui/styles.css',
+      ]) {
+        expect(report.issues).not.toContainEqual(expect.objectContaining({
           rule: 'runtime-boundary',
-          from: 'src/modules/catalog/server/tsconfig.json',
-        }),
-        expect.objectContaining({
-          rule: 'runtime-boundary',
-          from: 'src/modules/catalog/ui/styles.css',
-        }),
-      ]));
+          from,
+        }));
+      }
     });
   });
 });

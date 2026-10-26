@@ -5,16 +5,17 @@ import {
 } from '#workshop/provider/cache-headers';
 import {
   isWorkshopMonitoringEnabled,
-} from '@/modules/monitoring/server/enablement';
+} from '@/platform/monitoring/enablement';
 import {
   probeWorkshopRegistryReadiness,
-} from '@/modules/monitoring/server/registry-readiness';
-import { reportWorkshopFailure } from '@/platform/observability/server/reporter';
+} from '@/platform/monitoring/registry-readiness';
+import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 export const GET = createProductionReadinessHandler({
+  environment: () => process.env,
   component: 'workshop-registry',
   zone: 'workshop',
   cdnHeaders: createWorkshopProviderCacheHeaders('no-store'),

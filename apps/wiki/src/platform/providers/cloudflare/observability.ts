@@ -4,7 +4,7 @@ import { cloudflareServerSentryOptions } from '@daoyuan/monitoring/cloudflare-se
 import { readEnabledSentryDsn } from '@daoyuan/monitoring/sentry';
 import type { CloudflareOptions } from '@sentry/cloudflare';
 
-import { sanitizeWikiSentryEvent } from '@/platform/observability/sentry-event';
+import { sanitizeWikiSentryEvent } from '@daoyuan/wiki-observability/sentry-event';
 
 /**
  * The server reporter needs both Worker variables: `DAOYUAN_WIKI_SENTRY_ENABLED=true`

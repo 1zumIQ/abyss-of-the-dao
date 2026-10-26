@@ -22,15 +22,10 @@
     "test:unit": "vitest run"
   },
   "dependencies": {
-    "@daoyuan/i18n": "workspace:*",
-    "@daoyuan/monitoring": "workspace:*",
-    "@vercel/functions": "catalog:",
-    "badge-maker": "catalog:",
-    "ipaddr.js": "catalog:",
+    "@daoyuan/ip-badge": "workspace:*",
     "next": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:",
-    "server-only": "catalog:",
     "vinext": "catalog:"
   },
   "devDependencies": {

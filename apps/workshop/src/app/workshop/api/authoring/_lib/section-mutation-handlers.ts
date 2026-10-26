@@ -18,7 +18,7 @@ import {
   reorderDraftEntriesCommandSchemaV1,
   updateDraftEntryBodySchemaV1,
   updateDraftEntryCommandSchemaV1,
-} from '@/modules/authoring/domain/entry-mutations';
+} from '@daoyuan/editor/domain/entry-mutations';
 import {
   createDraftStyleBodySchemaV1,
   createDraftStyleCommandSchemaV1,
@@ -34,8 +34,8 @@ import {
   updateDraftOpeningPresetsCommandSchemaV2,
   updateDraftStyleBodySchemaV1,
   updateDraftStyleCommandSchemaV1,
-} from '@/modules/authoring/domain/section-mutations';
-import { workshopDraftIdSchema } from '@/modules/authoring/domain/contracts';
+} from '@daoyuan/editor/domain/section-mutations';
+import { workshopDraftIdSchema } from '@daoyuan/editor/domain/contracts';
 import {
   convertWorkshopDraftEntry,
   createWorkshopDraftEntry,
@@ -52,10 +52,10 @@ import {
   updateWorkshopDraftReadme,
   updateWorkshopDraftOpeningPresets,
   updateWorkshopDraftStyle,
-} from '@/modules/authoring/server/section-mutations';
-import { draftStylePathSchemaV1 } from '@/modules/content/domain/draft';
-import { entryIdSchema } from '@/modules/content/domain/primitives';
-import { workshopBrowserJsonResponse } from '@/platform/browser-json';
+} from '@daoyuan/editor/authoring/server/section-mutations';
+import { draftStylePathSchemaV1 } from '@daoyuan/domain/mod-content/draft';
+import { entryIdSchema } from '@daoyuan/domain/mod-content/primitives';
+import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
 import { z } from 'zod';
 
 import {

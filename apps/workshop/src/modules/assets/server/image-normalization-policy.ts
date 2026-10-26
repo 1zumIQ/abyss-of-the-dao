@@ -1,3 +1,0 @@
-import 'server-only';
-
-export const WORKSHOP_IMAGE_NORMALIZATION_COMPUTE_DEADLINE_MS = 45_000;

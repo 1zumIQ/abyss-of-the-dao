@@ -5,7 +5,7 @@ const presigner = vi.hoisted(() => ({
   signGet: vi.fn<(pathname: string, validUntilMs: number) => Promise<Request>>(),
 }));
 
-vi.mock('@/platform/blob/server/r2-presigner', () => ({
+vi.mock('@daoyuan/blob/workshop/server/r2-presigner', () => ({
   createWorkshopR2Presigner: presigner.create,
 }));
 

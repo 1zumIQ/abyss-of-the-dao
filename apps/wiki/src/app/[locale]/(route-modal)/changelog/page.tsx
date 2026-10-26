@@ -4,10 +4,10 @@ import { parseLocale, selectMessage, translate } from '@daoyuan/i18n/core';
 import { LocalizedMessage } from '@daoyuan/i18n/react';
 import { Badge } from '@daoyuan/ui/badge';
 import { WikiRouteHeader } from '@/app/composition/WikiRouteHeader';
-import { getChangelogNavigationItems, getPublishedChangelog } from '@/modules/catalog/changelog/server';
-import { ChangelogTimeline } from '@/modules/catalog/changelog/ui';
-import { formatWikiTitle } from '@/modules/catalog/publishing/metadata';
-import { DEFAULT_VERSION_KEY } from '@daoyuan/catalog/versioning';
+import { getChangelogNavigationItems, getPublishedChangelog } from '@/app/[locale]/(route-modal)/changelog/_lib/changelog-projection';
+import { ChangelogTimeline } from '@/app/[locale]/(route-modal)/changelog/_components/ChangelogTimeline';
+import { formatWikiTitle } from '@/platform/publishing/metadata';
+import { DEFAULT_VERSION_KEY } from '@daoyuan/content/versioning';
 
 const changelogNavigationItems = getChangelogNavigationItems();
 

@@ -10,7 +10,7 @@ import type {
 import {
   validationExecutionWorkflowInputCodec,
   type ValidationExecutionWorkflowResultEnvelopeV1,
-} from '@/modules/validation/domain';
+} from '@daoyuan/validation/domain';
 import {
   WorkshopValidationWorkflow,
 } from '@/platform/providers/cloudflare/workflows/validation';

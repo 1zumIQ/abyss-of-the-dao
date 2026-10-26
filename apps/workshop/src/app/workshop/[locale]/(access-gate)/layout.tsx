@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 
-import { WorkshopBrowserAuthProvider } from '@/modules/shell/ui/useWorkshopBrowserAuth';
+import { WorkshopBrowserAuthProvider } from '@daoyuan/workshop-client/shell/useWorkshopBrowserAuth';
 
 export default function WorkshopAccessGateLayout({ children }: { children: ReactNode }) {
   return (

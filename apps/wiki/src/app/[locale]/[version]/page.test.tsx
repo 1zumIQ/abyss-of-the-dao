@@ -1,18 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { provider } from '@/tooling/testing/render-with-providers';
 import { screen } from '@testing-library/react';
-import { ModalInteractionProvider } from '@/modules/catalog/modal/client';
-import { GalleryClientProvider } from '@/modules/catalog/gallery/client/gallery-client-context';
-import { UserPreferencesProvider } from '@/modules/catalog/preferences/client';
+import { ModalInteractionProvider } from '@/features/modal/navigation/ModalInteractionProvider';
+import { UserPreferencesProvider } from '@/features/preferences/UserPreferencesProvider';
 import { VersionGallery } from '@/app/composition/VersionGallery';
-import { fortuneIndexPath } from '@/modules/catalog/fortune/routes';
-import { loreIndexPath } from '@daoyuan/catalog/lore/routes';
 import { renderWithProviders } from '@/tooling/testing/render-with-providers';
-import { TestNotificationProvider } from '@/tooling/testing/notification-provider';
+import { TestNotificationProvider } from '@daoyuan/notifications/testing/notification-owner';
 import {
   DEFAULT_VERSION_KEY,
   PUBLISHED_VERSION_KEYS,
-} from '@daoyuan/catalog/versioning';
+} from '@daoyuan/content/versioning';
 import RootPage from '../page';
 import VersionPage, {
   dynamicParams,
@@ -46,13 +43,17 @@ async function expectRootRedirect(props: RootPageProps | undefined, path: string
   expect(redirectMock).toHaveBeenCalledWith(path);
 }
 
-vi.mock('next/navigation', async () => { const { createNextNavigationMock } = await import('@/tooling/testing/mock-next-navigation'); return createNextNavigationMock({
+vi.mock('next/navigation', async () => { const { createNextNavigationMock } = await import('@daoyuan/config/testing/next-navigation'); return createNextNavigationMock({
   redirect: (path: string) => redirectMock(path),
   notFound: () => notFoundMock(),
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
   usePathname: vi.fn(() => window.location.pathname),
   useSearchParams: () => new URLSearchParams(window.location.search),
 }); });
+
+vi.mock('@daoyuan/auth/wiki/client', () => ({
+  useAuth: () => ({ openSettings: vi.fn() }),
+}));
 
 describe('version app routes', () => {
   beforeEach(() => {
@@ -99,14 +100,6 @@ describe('version app routes', () => {
           provider(TestNotificationProvider),
           provider(UserPreferencesProvider, { initialVersion: 'v51' }),
           provider(ModalInteractionProvider),
-          provider(GalleryClientProvider, {
-            dependencies: {
-              openSettings: vi.fn(),
-              consumePendingModalTarget: () => undefined,
-              resolveFortuneIndexPath: fortuneIndexPath,
-              resolveLoreIndexPath: loreIndexPath,
-            },
-          }),
         ],
       },
     );

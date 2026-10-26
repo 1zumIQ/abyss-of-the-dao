@@ -3,6 +3,13 @@
 > Status: Implemented. Date: 2026-10-21.
 >
 > Amends [Explicit source-target families for module entry policy](./2026-08-24-module-boundaries-entry-family-policy.md) for one class of imports. Current owner: [project structure](../architecture/project-structure.md). Issue: #66.
+>
+> Registry location amended 2026-10-25: each workspace now registers its boundaries in its own `module-boundaries.ts`, and the two predicate families live in `module-boundaries/workspaces.ts`. See [workspace-owned boundary registries](./2026-10-25-workspace-owned-boundary-registries.md).
+
+> App-local feature policy amended 2026-10-25: complete App features and their
+> tests may import concrete same-App leaves without per-feature public-entry or
+> edge registration. Package-to-App/cross-App imports and runtime closures remain
+> checked. See [workspace-owned boundary registries](./2026-10-25-workspace-owned-boundary-registries.md#complete-app-ownership-amendment).
 
 ## Context
 
@@ -10,7 +17,7 @@ The module-boundary registry, `tooling/verification/module-boundaries/config.ts`
 
 These registrations record no decision a reviewer needs: they neither couple business modules nor invert a layer. The entry-family ADR nevertheless rejects rules derived from owner, runtime kind or target package, because such rules newly allow pairs that are denied today.
 
-## Decision
+## Original decision (2026-10-21)
 
 Two families are defined by predicates over the registered areas:
 
@@ -23,7 +30,7 @@ Two families are defined by predicates over the registered areas:
 
 The explicit edges and family members these families cover were removed: 103 explicit edges (101 app client → `ui.*`, 2 app → `i18n.*`), 33 app client members of the UI family, 71 app members of the three i18n families, and the `localized-public-pathnames` family, all of whose members are app areas. The schema family is unchanged; it lists the 33 former UI members itself because it was built on the UI list.
 
-Everything else stays explicit, as the entry-family ADR requires:
+At the original implementation, every other relation remained explicit under the entry-family ADR:
 
 - imports from packages, including `monitoring`, `i18n` and `catalog`, into `ui` or `i18n`;
 - imports into any other package, such as `monitoring` or `shared-auth`;
@@ -48,4 +55,4 @@ The broader rules measured for #66 were rejected: any client area → public `ui
 
 An app module can import a new public `@daoyuan/ui` or `@daoyuan/i18n` entry, and a new app area can import existing ones, without editing `config.ts`. Reviewers lose the per-edge record of which app modules use which design-system entries; the import graph still shows it, and `validate:module-boundaries` still checks every such import's runtime kind and exact public entry.
 
-A new predicate family needs the same complete-universe measurement and its own amendment. The rejected alternatives of the entry-family ADR still apply outside these two families.
+A new predicate family needs a complete-universe measurement and its own amendment. The later complete-App-ownership rule replaces per-feature grants for same-App implementation; it does not grant package-to-App or cross-App imports or relax runtime validation.

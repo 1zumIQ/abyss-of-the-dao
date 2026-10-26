@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   MAX_WORKSHOP_BROWSER_JSON_RESPONSE_BYTES,
   assertWorkshopBrowserJsonSize,
-} from '@/platform/browser-json';
+} from '@daoyuan/workshop-client/server/browser-json';
 
 import {
   loadAuthoringDashboardInitialState,

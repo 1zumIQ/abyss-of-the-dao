@@ -6,32 +6,30 @@ import { createHash, type KeyObject } from 'node:crypto';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { z } from 'zod';
 
-import type {
-  DymodTrustedPublicKeyRegistry,
-} from '@/modules/dymod/server/signing-config';
+import type { DymodTrustedPublicKeyRegistry } from '@daoyuan/domain/dymod/signing';
 import {
   publicationDownloadUrlMatchesObjectUrl,
   publicationEtagSchema,
   publicationObjectUrlSchema,
   publicationPublicOriginSchema,
-} from '@/modules/publication/domain/shared';
+} from '@daoyuan/publication/domain/shared';
 import {
   REGISTRY_INDEX_MAX_CANONICAL_BYTES,
   OPENING_DIRECTORY_MAX_CANONICAL_BYTES,
-  verifyOpeningDirectoryCanonicalBytes,
   REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES,
   decodeRegistrySnapshotDescriptorCanonicalBytesV1,
-  registrySnapshotPublicationSourceCodec,
   verifyRegistryIndexBytesAgainstDescriptorV1,
   verifyRegistrySnapshotDescriptorSignaturePrimitiveV1,
-} from '@/modules/registry/domain';
+} from '@daoyuan/domain/registry/snapshot';
+import { verifyOpeningDirectoryCanonicalBytes } from '@daoyuan/domain/registry/opening-directory';
+import { registrySnapshotPublicationSourceCodec } from '@daoyuan/registry/domain';
 import {
   buildRegistryCurrentBlobPathname,
   readWorkshopBlobWithinLimit,
   type ServerOwnedBlobPathname,
   type WorkshopBlobRead,
   type WorkshopRegistryReadinessBlobPort,
-} from '@/platform/blob';
+} from '@daoyuan/blob/workshop';
 
 import {
   WorkshopRegistryHistoryAdoptionError,
@@ -40,7 +38,7 @@ import {
   type HistoryAdoptionEnvironment,
   type HistoryAdoptionOperatorStage,
   type HistoryAdoptionSource,
-} from '@/modules/registry/server/history-adoption';
+} from '@daoyuan/registry/server/history-adoption';
 
 const pointerEtagSchema = publicationEtagSchema.max(512);
 const immutableCacheControl = 'public, max-age=31536000';

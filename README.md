@@ -20,29 +20,65 @@ verified against Cloudflare. Workshop runs only on Cloudflare.
 
 | Workspace | Ownership |
 | --- | --- |
-| `apps/wiki` | Character/lore Wiki, search, Markdown delivery and shared authentication |
-| `apps/workshop` | Content authoring, publication, package browsing and local configuration preview at `/workshop/**` |
-| `apps/scripts` | Tavern integration, Widgets, character creator and explicit CDN release tooling |
-| `apps/check-ip` | Independent IP/country badge service; no Multi-Zone rewrite |
-| `packages/catalog` | Shared catalog domain, routes and protocols |
-| `packages/catalog-data` | Inputs, generators, committed generated data and server loaders |
+| `apps/wiki` | Complete Wiki browsing, preference and navigation features, page-local views and queries, client data and Modal assets, page/API delivery and configured runtime/Auth bindings |
+| `apps/workshop` | Workshop page/API/runtime delivery at `/workshop/**` and configured runtime/provider bindings |
+| `apps/scripts` | Configured Widget entrypoints, artifact assembly and explicit CDN release tooling |
+| `apps/check-ip` | Configured badge route and Worker deployment of the independent IP/country badge service; no Multi-Zone rewrite |
+| `packages/content` | Game versions, characters, lore, fortunes, terms, permanent applause identity and content-specific models and constraints |
+| `packages/domain` | Mod/DLC, CardManifest, Registry, Tavern and opening-preset models, protocols and foundational operations |
+| `packages/rules` | Shared judgments, checked Tavern projection, transport verification, card-manifest integrity and opening policies |
+| `packages/data` | Game inputs, base-card source exports, content generators, committed generated data and server loaders |
+| `packages/card-data` | CardManifest data, character pools and opening data derived from the base-card exports |
+| `packages/tavern-runtime`, `packages/terms-widget`, `packages/character-creator` | Tavern host runtime, Term Widget and Vue character creator; Scripts binds and delivers them |
+| `packages/applause`, `packages/sharing`, `packages/publishing` | Applause (including its HTTP handlers and the Wiki embed client), share links, landing and OG images, and Markdown/agent publishing and knowledge search; Wiki composes them |
+| `packages/redis` | Redis REST configuration, Upstash clients, command contracts, Lua rendering and deadlines |
+| `packages/previewer` | Workshop local configuration preview: models, Worker runtime, graph UI, the Rust/WASM resolver, and the preview session, panel and Tavern client; Workshop composes auth, Registry bytes and the configured Worker |
+| `packages/publication` | Workshop release publication lifecycle: models, publication repositories, fenced artifact and asset execution, manual retry, recovery, cleanup and Workflow steps; Workshop binds the signing keys, Blob and image verification |
+| `packages/editor` | Workshop content authoring: the draft change model and contracts, authoring read models, queries, commands and Draft repositories, the dashboard, create and editor workbench, local entry checks and reusable editor components; Workshop binds the validation catalog |
+| `packages/modal` | Shared content-detail frame, media, portrait controls, mobile cover and iframe protocol/lifecycle; concrete routes, data and authorization remain with their owners |
+| `packages/search` | Query/matching/ranking, index build and restoration, search document formats, resource validation, provider cache and fallback; Data supplies game-content projections and admission |
 | `packages/ui`, `packages/config` | Shared design tokens, UI primitives and engineering configuration; see the [design system](./docs/architecture/design-system.md) |
 | `packages/i18n` | Shared English/Chinese locale and message primitives |
+| `packages/ip-badge` | IP badge request interpretation, address normalization, SVG construction and failure diagnostics; Check IP binds its route |
+| `packages/workshop-observability` | Workshop failure contract, sanitization, consented browser failure channel, route failure reporting and server failure logging; Workshop binds the Sentry SDK |
+| `packages/wiki-observability` | Wiki server failure logging and request-error records, consented browser failure channel, route failure reporting and Sentry event sanitizer; Wiki binds the Sentry SDK |
+| `packages/http` | Delivery-neutral request mechanisms: bounded bodies, strict JSON bodies, origin parsing and browser-write attestation over the origins a delivery trusts |
+| `packages/notifications` | Notification contracts, notification center UI and notification management (HTTP adapter, page, form and client); Wiki and Workshop bind their deliveries |
+| `packages/database` | Workshop PostgreSQL schema, migration history, executor/transaction mechanisms, cleanup outbox, lineage tooling and the PGlite test harness; Workshop binds the connection and operator commands |
+| `packages/workshop-client` | Workshop scoped data plane, browser JSON contract, auth/embed coordination and shell views receiving App navigation, search and notification slots |
+| `packages/workshop-governance` | Workshop identity/RBAC, access policy and gate views, moderation and administration; Workshop composes Registry, Assets and Publication operations |
+| `packages/validation`, `packages/workflow-dispatch` | Workshop validation snapshot admission, execution, recovery and trusted catalog acquisition, and the shared Workflow start lease shared with Publication |
+| `packages/registry` | Workshop Registry contracts and presentation, verified consumer client, materialized reads, private downloads, rankings, snapshot publication and browsing/release views; Workshop binds the configured origin and keys, Queue, CDN purge and HTTP adapters |
+| `packages/review` | Workshop review contracts, diff and baseline reads, queue and submission reads, the atomic decision and publication admission, and review views; Workshop binds the validation catalog and Publication starter |
+| `packages/assets`, `packages/blob` | Workshop upload/attachment/normalization/maintenance operations, and the object-storage layout, ports and R2 configuration; Workshop binds the R2 buckets |
 | `tooling/*` | Non-deployed verification, local development and operator tools |
 
 Important data paths:
 
-- Exact cards: `packages/catalog-data/data/cards/<coreVersion>/source.json`; see
-  [card provenance and maintenance](./packages/catalog-data/data/cards/README.md).
-- Wiki series: `packages/catalog-data/data/catalog/versions/<version>/{term-summaries.json,images.json,cover.png}`.
-- Shared catalog inputs: `packages/catalog-data/data/catalog/{character-overrides.json,extraction-settings.json,image-assets.json}`.
-- Permanent applause identity: `packages/catalog/src/applause/domain/character-registry.json`.
-- Runtime generated catalog: `packages/catalog-data/generated/catalog/<version>`.
-- Public registry: `packages/catalog-data/generated/public/applause-character-registry.json`.
+- Exact cards: `packages/data/data/cards/<coreVersion>/source.json`; see
+  [card provenance and maintenance](./packages/data/data/cards/README.md).
+- Wiki series: `packages/data/data/catalog/versions/<version>/{term-summaries.json,images.json,cover.png}`.
+- Shared catalog inputs: `packages/data/data/catalog/{character-overrides.json,extraction-settings.json,image-assets.json}`.
+- Permanent applause identity: `packages/content/src/character/registry/character-registry.json`.
+- Runtime generated catalog: `packages/data/generated/catalog/<version>`.
+- Public registry: `packages/data/generated/public/applause-character-registry.json`.
 - Ignored Scripts assets: `apps/scripts/public/scripts/<channel>/latest`.
 
-Apps consume data through `@daoyuan/catalog-data/server` or other explicit exports,
+Apps consume data through `@daoyuan/data/server` or other explicit exports,
 without importing generated files directly or another app's source.
+
+Apps may completely own their dedicated pages and features. Components, state,
+queries, styles and tests stay cohesive: page-local implementation lives near the
+route, features shared across routes live in `src/features`, and cross-feature
+code is organized by responsibility. Packages own shared capabilities or boundaries
+with concrete dependency, runtime, verification or maintenance benefits; consumer
+count alone does not decide ownership. Do not mechanically package pages or add
+uniform layers and forwarding entries. Packages never depend on App source. The
+[capability-package specification](./docs/architecture/capability-package-boundaries.md)
+defines the responsibilities and dependencies; the inventory above describes the
+current implementation. Wiki's content dependencies stay outside
+Domain, Rules and Card Data, so changes to those capabilities do not invalidate
+Wiki's tasks.
 
 ## Local development
 

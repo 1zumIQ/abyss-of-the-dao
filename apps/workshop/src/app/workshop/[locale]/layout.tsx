@@ -9,11 +9,12 @@ import { AppEntranceBootstrap, AppEntranceOverlay, AppEntranceStylesBootstrap } 
 import { ScrollToTopOnNavigation } from '@daoyuan/ui/scroll-to-top-on-navigation';
 import { THEME_STORAGE_KEY, ThemeProvider } from '@daoyuan/ui/theme';
 import { ToastProvider } from '@daoyuan/ui/toast';
-import { EmbedThemeBootstrap } from '@daoyuan/catalog/embed/ui/theme-bootstrap';
+import { EmbedThemeBootstrap } from '@daoyuan/modal/embed/ui/theme-bootstrap';
 
 import { createWorkshopRootMetadata } from '@/app/workshop/_lib/workshop-metadata';
 import { WorkshopLocaleProvider } from '@/app/workshop/_components/WorkshopLocaleProvider';
-import { messages } from '@/modules/shell/application-messages';
+import { WorkshopImageAdapterProvider } from '@/platform/image/client/provider';
+import { messages } from '@/app/workshop/_lib/application-messages';
 import {
   readWorkshopRuntimeEnvironment,
 } from '#workshop/provider/runtime-environment';
@@ -77,7 +78,9 @@ export default async function WorkshopRootLayout({ children, params }: Readonly<
           <ThemeProvider>
             <ToastProvider limit={5}>
               <NuqsAdapter>
-                {children}
+                <WorkshopImageAdapterProvider>
+                  {children}
+                </WorkshopImageAdapterProvider>
                 <ScrollToTopOnNavigation />
               </NuqsAdapter>
             </ToastProvider>
