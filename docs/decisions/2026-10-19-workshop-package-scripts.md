@@ -71,11 +71,13 @@ migration policy.
    and WebMCP operations. One native script object represents one entry. Authored
    code and native fields retain their meaning; there is no script-folder model
    or hosted build service.
-   A dedicated Cloudflare Flagship flag, `workshop-editor-scripts`, controls only
-   Editor's script creation/import/editing entrypoints and corresponding WebMCP
-   exposure. Workshop binds the existing environment-specific evaluation and
-   supplies one boolean to Editor, allowing Production off and Preview on during
-   early AI review development. Other entry kinds and downstream processing keep
+   Add a new Cloudflare Flagship key, `workshop-editor-scripts`, inside each
+   environment's existing Workshop App, without creating new Flagship Apps or
+   changing the existing access flag. It controls only Editor's script
+   creation/import/editing entrypoints and corresponding WebMCP exposure.
+   Workshop binds the existing environment-specific evaluation and supplies one
+   boolean to Editor, allowing Production off and Preview on during early AI
+   review development. Other entry kinds and downstream processing keep
    their existing behavior; this flag adds no mutation, validation, review,
    publication, Registry or Tavern gate.
 5. Use author defaults and the user's preview selection for entry enablement.
