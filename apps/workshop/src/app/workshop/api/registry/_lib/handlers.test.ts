@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { encodeCloudflareCacheTag } from '@vinext/cloudflare/cache/cdn-adapter.runtime';
+import { workshopRegistryPublicCacheTag, type RegistryPublicCacheScope } from '@daoyuan/registry/domain/public-cache-policy';
 
 import {
   WorkshopRegistryError,
@@ -388,33 +389,63 @@ describe('Workshop Registry HTTP handlers', () => {
 });
 
 describe('published Registry cache policy', () => {
-  it('gives all successful metadata and content partitions the same environment-scoped long CDN policy', async () => {
+  it('tags every public metadata and content partition with its actual invalidation dependencies', async () => {
     const handlers = createWorkshopRegistryHttpHandlers({ environment, getRequestService: () => serviceWith() });
     const packagePath = `/workshop/api/registry/packages/${encodeURIComponent(packageId)}`;
     const releasePath = `${packagePath}/releases/${version}`;
     const publisherPath = `/workshop/api/registry/publishers/${publisherId}`;
-    const calls = [
-      () => handlers.listPackages(request('/workshop/api/registry/packages?query=winter&limit=5')),
-      () => handlers.getLatestPackage(request(packagePath), packageParams),
-      () => handlers.getReleaseHistory(request(`${packagePath}/releases`), packageParams),
-      () => handlers.getExactRelease(request(releasePath), releaseParams),
-      () => handlers.getReleaseReadme(request(`${releasePath}/readme`), releaseParams),
-      () => handlers.getReleaseReadmeRaw(request(`${releasePath}/readme/raw`), releaseParams),
-      () => handlers.getReleaseEntries(request(`${releasePath}/entries`), releaseParams),
-      () => handlers.getReleaseAssets(request(`${releasePath}/assets`), releaseParams),
-      () => handlers.getReleaseRelations(request(`${releasePath}/relations`), releaseParams),
-      () => handlers.getPublisher(request(publisherPath), publisherParams),
-      () => handlers.listPublisherPackages(request(`${publisherPath}/packages`), publisherParams),
-      () => handlers.listTargets(request('/workshop/api/registry/targets?query=core')),
+    const packageScope = { kind: 'package', packageId } as const;
+    const releaseScope = { kind: 'release-availability', packageId, version } as const;
+    const publisherScope = { kind: 'publisher-profile', publisherId } as const;
+    const calls: readonly [() => Promise<Response>, readonly RegistryPublicCacheScope[]][] = [
+      [() => handlers.listPackages(request('/workshop/api/registry/packages?query=winter&limit=5')), [{ kind: 'directory' }]],
+      [() => handlers.getLatestPackage(request(packagePath), packageParams), [packageScope, { kind: 'package-summary', packageId }]],
+      [() => handlers.getReleaseHistory(request(`${packagePath}/releases`), packageParams), [packageScope, { kind: 'package-history', packageId }]],
+      [() => handlers.getExactRelease(request(releasePath), releaseParams), [packageScope, releaseScope]],
+      [() => handlers.getReleaseReadme(request(`${releasePath}/readme`), releaseParams), [packageScope]],
+      [() => handlers.getReleaseReadmeRaw(request(`${releasePath}/readme/raw`), releaseParams), [packageScope]],
+      [() => handlers.getReleaseEntries(request(`${releasePath}/entries`), releaseParams), [packageScope]],
+      [() => handlers.getReleaseAssets(request(`${releasePath}/assets`), releaseParams), [packageScope]],
+      [() => handlers.getReleaseRelations(request(`${releasePath}/relations`), releaseParams), [packageScope, releaseScope]],
+      [() => handlers.getPublisher(request(publisherPath), publisherParams), [publisherScope]],
+      [() => handlers.listPublisherPackages(request(`${publisherPath}/packages`), publisherParams), [publisherScope, { kind: 'publisher-packages', publisherId }]],
+      [() => handlers.listTargets(request('/workshop/api/registry/targets?query=core')), [{ kind: 'targets' }]],
     ];
-    for (const call of calls) {
+    for (const [call, scopes] of calls) {
       const response = await call();
       expect(response.status).toBe(200);
       expect(response.headers.get('cache-control')).toBe('public, max-age=0, must-revalidate');
       expect(response.headers.get('cloudflare-cdn-cache-control')).toBe('public, s-maxage=31536000');
-      expect(response.headers.get('cache-tag')).toBe(
-        encodeCloudflareCacheTag('workshop-registry-public:v1:preview'),
-      );
+      expect(response.headers.get('cache-tag')?.split(',')).toEqual([
+        workshopRegistryPublicCacheTag('preview'),
+        ...scopes.map(scope => workshopRegistryPublicCacheTag('preview', scope)),
+      ].map(encodeCloudflareCacheTag));
     }
+  });
+
+  it('tracks a MOD publisher projection only on the package summary that embeds it', async () => {
+    const modPackageId = `mod:${publisherId}.snow`;
+    const handlers = createWorkshopRegistryHttpHandlers({
+      environment,
+      getRequestService: () => serviceWith({
+        getLatestPackage: async () => ({
+          packageId: modPackageId,
+          type: 'mod',
+          publisher: publisherDetail(),
+          latestRelease: null,
+        }),
+      }),
+    });
+    const response = await handlers.getLatestPackage(
+      request(`/workshop/api/registry/packages/${encodeURIComponent(modPackageId)}`),
+      Promise.resolve({ packageId: modPackageId }),
+    );
+    expect(response.status).toBe(200);
+    expect(response.headers.get('cache-tag')?.split(',')).toEqual([
+      workshopRegistryPublicCacheTag('preview'),
+      workshopRegistryPublicCacheTag('preview', { kind: 'package', packageId: modPackageId }),
+      workshopRegistryPublicCacheTag('preview', { kind: 'package-summary', packageId: modPackageId }),
+      workshopRegistryPublicCacheTag('preview', { kind: 'publisher-profile', publisherId }),
+    ].map(encodeCloudflareCacheTag));
   });
 });

@@ -17,6 +17,8 @@ const PUBLIC_WORKSHOP_PATH = '/workshop';
 const PROBE_INTERVAL_MS = 1_000;
 const MAX_WARM_PROBES = 5;
 const MAX_REVALIDATION_PROBES = 90;
+const representations = ['html', 'rsc'] as const;
+type WorkshopRepresentation = typeof representations[number];
 
 const cacheStatuses = Object.freeze([
   'HIT',
@@ -51,7 +53,7 @@ export type WorkshopConsumerCacheProbe = Readonly<{
   ray: string;
 }>;
 
-export type WorkshopConsumerRevalidationSmokeResult = Readonly<{
+type WorkshopRepresentationRevalidationResult = Readonly<{
   url: string;
   colo: string;
   baseline: WorkshopConsumerCacheProbe;
@@ -59,9 +61,13 @@ export type WorkshopConsumerRevalidationSmokeResult = Readonly<{
   refill: WorkshopConsumerCacheProbe;
 }>;
 
+export type WorkshopConsumerRevalidationSmokeResult = Readonly<Record<
+  WorkshopRepresentation,
+  WorkshopRepresentationRevalidationResult
+>>;
+
 type WorkshopConsumerRevalidationSmokeInput = Readonly<{
   publicSiteOrigin: string;
-  representation?: 'html' | 'rsc';
   publish: () => Promise<void>;
   fetchImplementation?: typeof fetch;
   wait?: (milliseconds: number) => Promise<void>;
@@ -78,7 +84,7 @@ function smokeFailure(reason: string, cause?: unknown): Error {
   );
 }
 
-function publicWorkshopUrl(publicSiteOrigin: string, representation: 'html' | 'rsc'): URL {
+function publicWorkshopUrl(publicSiteOrigin: string, representation: WorkshopRepresentation): URL {
   let origin: URL;
   try {
     origin = new URL(publicSiteOrigin);
@@ -188,17 +194,22 @@ async function defaultWait(milliseconds: number): Promise<void> {
   await delay(milliseconds);
 }
 
-async function establishCacheHit(
-  url: URL,
+async function establishCacheHits(
+  urls: Readonly<Record<WorkshopRepresentation, URL>>,
   fetchImplementation: typeof fetch,
   wait: (milliseconds: number) => Promise<void>,
-): Promise<LocatedWorkshopConsumerCacheProbe> {
+): Promise<Readonly<Record<WorkshopRepresentation, LocatedWorkshopConsumerCacheProbe>>> {
   for (let attempt = 0; attempt < MAX_WARM_PROBES; attempt += 1) {
     if (attempt > 0) await wait(PROBE_INTERVAL_MS);
-    const probe = await probePublicWorkshop(url, fetchImplementation);
-    if (probe.cacheStatus === 'HIT') return probe;
+    const [html, rsc] = await Promise.all([
+      probePublicWorkshop(urls.html, fetchImplementation),
+      probePublicWorkshop(urls.rsc, fetchImplementation),
+    ]);
+    if (html.cacheStatus === 'HIT' && rsc.cacheStatus === 'HIT' && html.colo === rsc.colo) {
+      return { html, rsc };
+    }
   }
-  throw smokeFailure('could not establish a cache HIT before Queue publication');
+  throw smokeFailure('could not establish HTML and RSC cache HITs in one colo before Queue publication');
 }
 
 function publicProbe(
@@ -212,17 +223,20 @@ function publicProbe(
 
 /**
  * Proves the deployed Queue -> Registry consumer -> cache-tag purge path by
- * observing one public HTML or full-navigation RSC cache generation move from
- * HIT to cold and back to HIT.
+ * warming public HTML and full-navigation RSC in one colo, then observing both
+ * cache generations move from HIT to cold and back to HIT after one publication.
  * Queue acceptance alone is deliberately insufficient.
  */
 export async function runWorkshopConsumerRevalidationSmoke(
   input: WorkshopConsumerRevalidationSmokeInput,
 ): Promise<WorkshopConsumerRevalidationSmokeResult> {
-  const url = publicWorkshopUrl(input.publicSiteOrigin, input.representation ?? 'html');
+  const urls = {
+    html: publicWorkshopUrl(input.publicSiteOrigin, 'html'),
+    rsc: publicWorkshopUrl(input.publicSiteOrigin, 'rsc'),
+  };
   const fetchImplementation = input.fetchImplementation ?? fetch;
   const wait = input.wait ?? defaultWait;
-  const baseline = await establishCacheHit(url, fetchImplementation, wait);
+  const baselines = await establishCacheHits(urls, fetchImplementation, wait);
 
   try {
     await input.publish();
@@ -230,30 +244,41 @@ export async function runWorkshopConsumerRevalidationSmoke(
     throw smokeFailure('could not publish the Queue trigger', error);
   }
 
-  let invalidation: LocatedWorkshopConsumerCacheProbe | null = null;
+  const invalidations: Partial<Record<WorkshopRepresentation, LocatedWorkshopConsumerCacheProbe>> = {};
+  const results: Partial<Record<WorkshopRepresentation, WorkshopRepresentationRevalidationResult>> = {};
   for (let attempt = 0; attempt < MAX_REVALIDATION_PROBES; attempt += 1) {
     if (attempt > 0) await wait(PROBE_INTERVAL_MS);
-    const probe = await probePublicWorkshop(url, fetchImplementation);
-    if (probe.colo !== baseline.colo) continue;
+    await Promise.all(representations.filter(representation => !results[representation]).map(
+      async (representation) => {
+        const probe = await probePublicWorkshop(urls[representation], fetchImplementation);
+        const baseline = baselines[representation];
+        if (probe.colo !== baseline.colo) return;
 
-    if (!invalidation) {
-      if (invalidationStatuses.has(probe.cacheStatus)) invalidation = probe;
-      continue;
-    }
-    if (probe.cacheStatus !== 'HIT') continue;
+        const invalidation = invalidations[representation];
+        if (!invalidation) {
+          if (invalidationStatuses.has(probe.cacheStatus)) invalidations[representation] = probe;
+          return;
+        }
+        if (probe.cacheStatus !== 'HIT') return;
 
-    return Object.freeze({
-      url: url.href,
-      colo: baseline.colo,
-      baseline: publicProbe(baseline),
-      invalidation: publicProbe(invalidation),
-      refill: publicProbe(probe),
-    });
+        results[representation] = Object.freeze({
+          url: urls[representation].href,
+          colo: baseline.colo,
+          baseline: publicProbe(baseline),
+          invalidation: publicProbe(invalidation),
+          refill: publicProbe(probe),
+        });
+      },
+    ));
+    if (results.html && results.rsc) return Object.freeze({ html: results.html, rsc: results.rsc });
   }
 
-  throw invalidation
-    ? smokeFailure('did not observe a refilled cache HIT')
-    : smokeFailure('did not observe cache invalidation');
+  const unfinished = representations.filter(representation => !results[representation]);
+  throw smokeFailure(unfinished.map(representation => (
+    `${representation.toUpperCase()} ${invalidations[representation]
+      ? 'did not observe a refilled cache HIT'
+      : 'did not observe cache invalidation'}`
+  )).join('; '));
 }
 
 function parseTarget(arguments_: readonly unknown[]): WorkshopDeploymentTarget {
@@ -269,7 +294,7 @@ function parseTarget(arguments_: readonly unknown[]): WorkshopDeploymentTarget {
 
 function formatResult(
   target: WorkshopDeploymentTarget,
-  result: WorkshopConsumerRevalidationSmokeResult,
+  result: WorkshopRepresentationRevalidationResult,
 ): readonly string[] {
   return Object.freeze([
     'Workshop consumer revalidation smoke passed.',
@@ -278,7 +303,6 @@ function formatResult(
     `Cloudflare colo: ${result.colo}`,
     `Cache transition: ${result.baseline.cacheStatus} -> ${result.invalidation.cacheStatus} -> ${result.refill.cacheStatus}`,
     `CF-Ray evidence: ${result.baseline.ray}, ${result.invalidation.ray}, ${result.refill.ray}`,
-    'Queue trigger: card_manifest_reconciliation',
   ]);
 }
 
@@ -296,15 +320,15 @@ async function main(): Promise<void> {
     apiToken: deploymentInput.apiToken,
     target,
   });
-  for (const representation of ['html', 'rsc'] as const) {
-    const result = await runWorkshopConsumerRevalidationSmoke({
-      publicSiteOrigin: deploymentInput.runtimeVariables.PUBLIC_SITE_ORIGIN ?? '',
-      representation,
-      publish: hook.publish,
-    });
+  const results = await runWorkshopConsumerRevalidationSmoke({
+    publicSiteOrigin: deploymentInput.runtimeVariables.PUBLIC_SITE_ORIGIN ?? '',
+    publish: hook.publish,
+  });
+  for (const representation of representations) {
     console.log(`Representation: ${representation.toUpperCase()}`);
-    for (const line of formatResult(target, result)) console.log(line);
+    for (const line of formatResult(target, results[representation])) console.log(line);
   }
+  console.log('Queue trigger: card_manifest_reconciliation (shared by HTML and RSC)');
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

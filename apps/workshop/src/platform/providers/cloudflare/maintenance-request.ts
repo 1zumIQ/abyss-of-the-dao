@@ -1,6 +1,12 @@
 import 'server-only';
 
 import {
+  REGISTRY_CONSUMER_CACHE_REFRESH_HEADER,
+  registryConsumerCacheRefreshCodec,
+  type RegistryConsumerCacheRefreshTarget,
+} from '@daoyuan/registry/domain/consumer-cache-invalidation';
+
+import {
   workshopMaintenanceExecutionEnvironmentSchema,
   workshopMaintenanceSecretSchema,
 } from '@/platform/maintenance';
@@ -88,6 +94,7 @@ function fail(
 
 function createRequest(
   environment: WorkshopCloudflareMaintenanceRequestEnvironment,
+  target?: RegistryConsumerCacheRefreshTarget,
 ): Request {
   const parsedEnvironment = workshopMaintenanceExecutionEnvironmentSchema.safeParse(
     environment.DAOYUAN_ENVIRONMENT,
@@ -112,6 +119,9 @@ function createRequest(
       headers: {
         Accept: '*/*',
         Authorization: `Bearer ${secret.data}`,
+        ...(target === undefined ? {} : {
+          [REGISTRY_CONSUMER_CACHE_REFRESH_HEADER]: registryConsumerCacheRefreshCodec.encodeJson(target),
+        }),
       },
       redirect: 'manual',
     });
@@ -145,8 +155,9 @@ async function dispatchRequest(
 export async function refreshWorkshopConsumerPages(
   dispatch: WorkshopMaintenanceRequestDispatch,
   environment: WorkshopCloudflareMaintenanceRequestEnvironment,
+  target?: RegistryConsumerCacheRefreshTarget,
 ): Promise<void> {
-  const request = createRequest(environment);
+  const request = createRequest(environment, target);
   const response = await dispatchRequest(dispatch, request);
   let accepted: boolean;
   try {
