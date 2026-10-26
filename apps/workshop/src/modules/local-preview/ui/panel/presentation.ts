@@ -63,22 +63,23 @@ export function workshopPreviewSessionStatus(
   };
 }
 
-function workshopPreviewCardStatus(state: WorkshopPreviewState, t: MessageTranslator = englishTranslation): string {
-  if (!state.card) return t("not_selected");
-  if (state.card.status === 'exact') return t("loaded");
-  if (state.card.status === 'unsupported-card') return t("full_checks_are_not_supported_yet");
+function workshopPreviewCardStatus(card: WorkshopPreviewState['card'], t: MessageTranslator = englishTranslation): string {
+  if (!card) return t("not_selected");
+  if (card.status === 'exact') return t("loaded");
+  if (card.status === 'unsupported-card') return t("full_checks_are_not_supported_yet");
   return t("character_card_loaded");
 }
 
 export function workshopPreviewHeaderStats(
-  state: WorkshopPreviewState,
+  card: WorkshopPreviewState['card'],
+  packages: WorkshopPreviewState['projection']['packages'],
   t: MessageTranslator = englishTranslation,
 ): readonly WorkshopPreviewHeaderStat[] {
   let installed = 0;
   let adjustments = 0;
   let locked = 0;
   let removed = 0;
-  for (const selection of state.projection.packages) {
+  for (const selection of packages) {
     if (selection.actual) installed += 1;
     if (selection.intent !== null) adjustments += 1;
     if (selection.hardPinned) locked += 1;
@@ -88,13 +89,13 @@ export function workshopPreviewHeaderStats(
     {
       id: 'character-card',
       label: t("character_card"),
-      value: workshopPreviewCardStatus(state, t),
+      value: workshopPreviewCardStatus(card, t),
       emphasis: 'identity',
     },
     {
       id: 'core',
       label: t("core"),
-      value: state.card?.coreVersion ? `v${state.card.coreVersion}` : t("unconfirmed"),
+      value: card?.coreVersion ? `v${card.coreVersion}` : t("unconfirmed"),
       emphasis: 'identity',
     },
     { id: 'installed', label: t("installed"), value: String(installed), emphasis: 'count' },

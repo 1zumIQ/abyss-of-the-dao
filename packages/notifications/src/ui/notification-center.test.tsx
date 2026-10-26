@@ -681,7 +681,7 @@ describe('Notification center', () => {
       if (url.endsWith('/vote')) {
         votes.push(voteNotificationCommandCodec.decodeJson(init.body as string).data.contentRevision);
         if (votes.length === 1) {
-          item = { ...item, contentRevision: 2, polls: [{ ...item.polls[0], question: 'Choose the updated theme' }] };
+          item = { ...item, body: `${item.body}\n\nUpdated notification body`, contentRevision: 2, polls: [{ ...item.polls[0], question: 'Choose the updated theme' }] };
           return Promise.resolve(json(notificationErrorCodec.encode({ code: 'CONTENT_REVISION_CONFLICT' }), 409));
         }
         return Promise.resolve(json(notificationDetailsCodec.encode(item)));
@@ -699,6 +699,7 @@ describe('Notification center', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Submit vote' }));
     expect((await screen.findByRole('alert')).textContent).toMatch(/\S/u);
     expect(screen.getByRole('region', { name: 'Choose the updated theme' })).toBeTruthy();
+    expect(screen.getByText('Updated notification body')).toBeTruthy();
     expect(votes).toEqual([1]);
     fireEvent.click(screen.getByRole('radio', { name: 'Ocean' }));
     fireEvent.click(screen.getByRole('button', { name: 'Submit vote' }));

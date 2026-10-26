@@ -11,7 +11,7 @@ import { useMemo } from 'react';
 
 import {
   MobileShellChrome,
-  type MobileShellMenuItem,
+  type MobileShellMenuRegistration,
 } from '@daoyuan/ui/mobile-shell';
 
 import {
@@ -37,52 +37,52 @@ export function DraftEditorMobileChrome({
 }: DraftEditorMobileChromeProps) {
   const translateCopy = useTranslations(messages);
   const { locale } = useLocale();
-  groups ??= getEditorSectionGroups(locale);
+  const sectionGroups = useMemo(() => groups ?? getEditorSectionGroups(locale), [groups, locale]);
   const pathname = publicPathname(usePathname() ?? '', '/workshop');
   const router = useRouter();
   const prepareProtectedNavigation = useDraftProtectedNavigation();
   const selectedSection = editorSectionFromPathname(pathname).id;
 
-  const menuItems = useMemo<readonly MobileShellMenuItem[]>(() => {
+  const menu = useMemo<MobileShellMenuRegistration>(() => {
     const navigate = async (href: Route) => {
       if (!await prepareProtectedNavigation()) return;
       router.prefetch(href);
       router.push(href);
     };
 
-    return [
-      {
-        kind: 'action',
-        key: 'authoring-dashboard',
-        label: translateCopy("drafteditormobilechrome.returnToCreationCenter"),
-        icon: ArrowLeft,
-        onSelect: () => void navigate(authoringDashboardPath),
-      },
-      { kind: 'separator', key: 'editor-navigation' },
-      ...groups.flatMap((group) => [
-        { kind: 'label' as const, key: `group-${group.key}`, label: group.label },
-        ...group.sections.map(({ id, label }) => {
-          const href = draftEditorPath(draftId, id);
-          return {
-            kind: 'action' as const,
-            key: id,
-            label,
-            ariaLabel: selectedSection === id ? translateCopy("drafteditormobilechrome.currentSection", { value1: String(label) }) : undefined,
-            trailing: selectedSection === id ? <Check aria-hidden="true" /> : undefined,
-            onSelect: () => void navigate(href),
-          };
-        }),
-      ]),
-    ];
-  }, [draftId, groups, prepareProtectedNavigation, router, selectedSection, translateCopy]);
+    return {
+      label: translateCopy("drafteditormobilechrome.draftEditorNavigationAndSettings"),
+      items: [
+        {
+          kind: 'action',
+          key: 'authoring-dashboard',
+          label: translateCopy("drafteditormobilechrome.returnToCreationCenter"),
+          icon: ArrowLeft,
+          onSelect: () => void navigate(authoringDashboardPath),
+        },
+        { kind: 'separator', key: 'editor-navigation' },
+        ...sectionGroups.flatMap((group) => [
+          { kind: 'label' as const, key: `group-${group.key}`, label: group.label },
+          ...group.sections.map(({ id, label }) => {
+            const href = draftEditorPath(draftId, id);
+            return {
+              kind: 'action' as const,
+              key: id,
+              label,
+              ariaLabel: selectedSection === id ? translateCopy("drafteditormobilechrome.currentSection", { value1: String(label) }) : undefined,
+              trailing: selectedSection === id ? <Check aria-hidden="true" /> : undefined,
+              onSelect: () => void navigate(href),
+            };
+          }),
+        ]),
+      ],
+    };
+  }, [draftId, sectionGroups, prepareProtectedNavigation, router, selectedSection, translateCopy]);
 
   return (
     <MobileShellChrome
       title={title}
-      menu={{
-        label: translateCopy("drafteditormobilechrome.draftEditorNavigationAndSettings"),
-        items: menuItems,
-      }}
+      menu={menu}
     />
   );
 }

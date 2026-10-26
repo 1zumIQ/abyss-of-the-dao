@@ -3,7 +3,7 @@
 import { useTranslations } from '@daoyuan/i18n/react';
 import { registryMessages } from '@/modules/registry/ui/messages';
 
-import type { ComponentProps } from 'react';
+import { memo, useMemo, type ComponentProps } from 'react';
 import {
   Markdown,
   type MarkdownComponents,
@@ -245,7 +245,7 @@ interface SafeMarkdownProps {
  * Render untrusted Markdown with GFM, downgraded headings, external links in new windows, an immutable HTTPS
  * image allowlist, and an AST node cap. Skip raw HTML.
  */
-export function SafeMarkdown({
+export const SafeMarkdown = memo(function SafeMarkdown({
   allowedImageUrls,
   className,
   fragmentIdPrefix,
@@ -254,29 +254,30 @@ export function SafeMarkdown({
 }: SafeMarkdownProps) {
   const t = useTranslations(registryMessages);
   const hiddenImageLabel = suppliedHiddenImageLabel ?? t("image_hidden");
-  const allowedImageUrlSet = new Set(
-    allowedImageUrls.filter(isCanonicalHttpsObjectUrl),
-  );
-  const components: MarkdownComponents = {
-    pre: TemplateCodeBlock,
-    a: SafeLink,
-    img: createSafeImage(allowedImageUrlSet, hiddenImageLabel),
-  };
-  const template = prepareTemplateMarkdown(source);
-  const remarkPlugins: PluggableList = fragmentIdPrefix === undefined
-    ? [remarkLimitMarkdownNodes]
-    : [
-      createRemarkFragmentIds(fragmentIdPrefix),
-      remarkLimitMarkdownNodes,
-    ];
+  const components = useMemo<MarkdownComponents>(() => {
+    const allowedImageUrlSet = new Set(
+      allowedImageUrls.filter(isCanonicalHttpsObjectUrl),
+    );
+    return {
+      pre: TemplateCodeBlock,
+      a: SafeLink,
+      img: createSafeImage(allowedImageUrlSet, hiddenImageLabel),
+    };
+  }, [allowedImageUrls, hiddenImageLabel]);
+  const template = useMemo(() => prepareTemplateMarkdown(source), [source]);
+  const remarkPlugins = useMemo<PluggableList>(() => [
+    ...template.remarkPlugins,
+    ...(fragmentIdPrefix === undefined ? [] : [createRemarkFragmentIds(fragmentIdPrefix)]),
+    remarkLimitMarkdownNodes,
+  ], [fragmentIdPrefix, template.remarkPlugins]);
 
   return (
     <Markdown
       className={className}
       components={components}
-      remarkPlugins={[...template.remarkPlugins, ...remarkPlugins]}
+      remarkPlugins={remarkPlugins}
       skipHtml
       source={template.source}
     />
   );
-}
+});
