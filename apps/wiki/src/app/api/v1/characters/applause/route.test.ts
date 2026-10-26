@@ -19,7 +19,7 @@ import {
   HEAD as QUOTA_HEAD,
   POST as QUOTA_POST,
 } from './quota/route';
-import { resetApplauseRuntimeForTests } from '@/modules/catalog/applause/server';
+import { resetApplauseRuntimeForTests } from '@/platform/applause';
 
 describe('applause route integration', () => {
   let consoleErrorSpy: MockInstance<typeof console.error>;

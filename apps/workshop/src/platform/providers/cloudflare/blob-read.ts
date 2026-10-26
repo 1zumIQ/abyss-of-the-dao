@@ -2,8 +2,8 @@ import 'server-only';
 
 import { env } from 'cloudflare:workers';
 
-import { createWorkshopR2BlobReadPlatform } from '@/platform/blob/server/r2-blob-read';
-import { resolveWorkshopR2RuntimeConfig } from '@/platform/blob/server/r2-runtime-config';
+import { createWorkshopR2BlobReadPlatform } from './r2-blob-read';
+import { resolveWorkshopR2RuntimeConfig } from '@daoyuan/blob/workshop/server/r2-runtime-config';
 
 export function createWorkshopBlobReadPlatform(
   config = resolveWorkshopR2RuntimeConfig(),

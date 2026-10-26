@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 
-import type { useWikiRouteFailureReporting as useReporting } from '@/platform/observability/route-failure';
+import type { useWikiRouteFailureReporting as useReporting } from '@daoyuan/wiki-observability/client/route-failure';
 
 const fixtureFailureId = 'f17e2026-1020-4000-8000-000000000002';
 

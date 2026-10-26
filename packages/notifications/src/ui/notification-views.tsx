@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type RefObject, type TouchEvent } from 'react';
+import { memo, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type RefObject, type TouchEvent } from 'react';
 import { ArrowLeft, Bell, ChevronLeft, ChevronRight, CircleAlert, LoaderCircle, RefreshCw, Undo2, X } from 'lucide-react';
 
 import { selectMessage } from '@daoyuan/i18n/core';
@@ -14,26 +14,49 @@ import type {
 } from '@daoyuan/notifications/contracts';
 import { Button } from '@daoyuan/ui/button';
 import { cn } from '@daoyuan/ui/cn';
+import { CopyDiagnosticsButton } from '@daoyuan/ui/diagnostics';
 import { Dialog, DialogContent, DialogTitle } from '@daoyuan/ui/dialog';
 import { Markdown } from '@daoyuan/ui/markdown';
 import { useToast } from '@daoyuan/ui/toast';
 
 import {
   NotificationRequestError,
+  notificationWriteOutcome,
   type NotificationsClient,
 } from './use-notifications';
-import { notificationErrorMessage, notificationMessages } from './messages';
+import { formatNotificationFailure, notificationFailureMessage } from './request-failure';
+import { notificationMessages } from './messages';
 
-function requestErrorMessage(error: unknown) {
-  return notificationErrorMessage(error instanceof NotificationRequestError ? error.code : undefined);
+const NotificationBody = memo(Markdown);
+
+function NotificationFailureCopy({ error }: { error: unknown }) {
+  const t = useTranslations(notificationMessages);
+  return <CopyDiagnosticsButton report={formatNotificationFailure(error)} label={t('copyDiagnostics')} />;
+}
+
+/** A dismiss/Undo failure; an unconfirmed write says the refreshed list decides. */
+function writeFailureToast(id: string | undefined, error: unknown, operation: 'dismiss' | 'restore') {
+  const unconfirmed = notificationWriteOutcome(error) === 'unconfirmed';
+  const key = operation === 'dismiss'
+    ? unconfirmed ? 'dismissUnconfirmed' : 'dismissFailed'
+    : unconfirmed ? 'restoreUnconfirmed' : 'restoreFailed';
+  return {
+    ...(id === undefined ? {} : { id }),
+    message: <LocalizedMessage message={selectMessage(notificationMessages, key)} />,
+    tone: 'error' as const,
+    actions: <NotificationFailureCopy error={error} />,
+  };
 }
 
 function RequestFeedback({ error, onRetry }: { error: unknown; onRetry(): void }) {
   const t = useTranslations(notificationMessages);
   return (
     <div className="c-notifications__feedback" role="alert">
-      <p>{t(requestErrorMessage(error))}</p>
-      <Button type="button" variant="outline" className="c-notifications__retry" onClick={onRetry}>{t('retry')}</Button>
+      <p>{t(notificationFailureMessage(error))}</p>
+      <div className="c-notifications__feedback-actions">
+        <Button type="button" variant="outline" className="c-notifications__retry" onClick={onRetry}>{t('retry')}</Button>
+        <NotificationFailureCopy error={error} />
+      </div>
     </div>
   );
 }
@@ -217,13 +240,15 @@ export function NotificationListView({ client, itemButtons, onOpenDetail }: {
           showToast({ id: toastId, message: <LocalizedMessage message={selectMessage(notificationMessages, 'restoring')} />, persistent: true, onDismiss });
           void client.restore(item).then(
             () => { if (!closed) showToast({ id: toastId, message: <LocalizedMessage message={selectMessage(notificationMessages, 'restored')} />, tone: 'success' }); },
-            () => { if (!closed) showToast({ id: toastId, message: <LocalizedMessage message={selectMessage(notificationMessages, 'restoreFailed')} />, tone: 'error' }); },
+            (error: unknown) => {
+              if (!closed) showToast(writeFailureToast(toastId, error, 'restore'));
+            },
           );
         },
       },
     });
-    void client.dismiss(item).catch(() => {
-      if (!closed) showToast({ id: toastId, message: <LocalizedMessage message={selectMessage(notificationMessages, 'dismissFailed')} />, tone: 'error', onDismiss });
+    void client.dismiss(item).catch((error: unknown) => {
+      if (!closed) showToast({ ...writeFailureToast(toastId, error, 'dismiss'), onDismiss });
     });
   }
 
@@ -235,17 +260,20 @@ export function NotificationListView({ client, itemButtons, onOpenDetail }: {
            empty and error keep the same content height. */
         <div className="c-notifications__empty c-notifications__empty--error" role="alert">
           <CircleAlert aria-hidden="true" className="c-notifications__empty-icon" />
-          <p>{t(requestErrorMessage(client.error))}</p>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="c-notifications__empty-action"
-            onClick={() => { void client.refresh(); }}
-          >
-            <RefreshCw aria-hidden="true" />
-            {t('retry')}
-          </Button>
+          <p>{t(notificationFailureMessage(client.error))}</p>
+          <div className="c-notifications__feedback-actions">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="c-notifications__empty-action"
+              onClick={() => { void client.refresh(); }}
+            >
+              <RefreshCw aria-hidden="true" />
+              {t('retry')}
+            </Button>
+            <NotificationFailureCopy error={client.error} />
+          </div>
         </div>
       ) : null}
       {!client.loading && !client.error && !client.hasMore && client.items.length === 0 ? (
@@ -575,7 +603,11 @@ function NotificationDetail({ item, client }: { item: NotificationDetails; clien
   const { locale } = useLocale();
   const attempted = useRef(new Set<string>());
   const [readFailed, setReadFailed] = useState(false);
-  const [voteError, setVoteError] = useState<unknown>();
+  /** A failed vote, and whether the poll was reread afterwards to show its saved choices. */
+  const [voteFailure, setVoteFailure] = useState<Readonly<{ error: unknown; reread: boolean }>>();
+  const [rereading, setRereading] = useState(false);
+  // Remounts the polls so drafts match the saved choices the recovery read returned.
+  const [pollRecovery, setPollRecovery] = useState(0);
   const closed = useClosedDeadline(item.closesAt);
 
   async function acknowledgeDisplayed() {
@@ -600,14 +632,30 @@ function NotificationDetail({ item, client }: { item: NotificationDetails; clien
   }, [item.id, item.currentStage, item.unread, client.acknowledge]);
 
   async function vote(command: VoteNotificationCommand) {
-    setVoteError(undefined);
+    setVoteFailure(undefined);
     try {
       await client.vote(item.id, command);
     } catch (error) {
-      setVoteError(error);
+      const reread = error instanceof NotificationRequestError && error.voteRecovery === 'reread';
+      setVoteFailure({ error, reread });
+      // After a successful reread an unchanged reply must still replace the draft.
+      if (reread) setPollRecovery((count) => count + 1);
       throw error;
     }
   }
+
+  async function rereadPoll(error: unknown) {
+    setRereading(true);
+    try {
+      if (!await client.rereadDetail(item.id)) return;
+      setVoteFailure({ error, reread: true });
+      setPollRecovery((count) => count + 1);
+    } finally {
+      setRereading(false);
+    }
+  }
+
+  const voteUnconfirmed = voteFailure !== undefined && notificationWriteOutcome(voteFailure.error) === 'unconfirmed';
 
   return (
     <article className="c-notifications__detail">
@@ -630,12 +678,32 @@ function NotificationDetail({ item, client }: { item: NotificationDetails; clien
         </div>
       ) : null}
       <div className="c-notifications__detail-body">
-        <Markdown source={item.body} skipHtml={true} />
+        <NotificationBody source={item.body} skipHtml={true} />
       </div>
-      {voteError ? <p role="alert" className="c-notifications__vote-error">{t(requestErrorMessage(voteError))}</p> : null}
+      {voteFailure ? (
+        <div role="alert" className="c-notifications__vote-error">
+          <p>{t(!voteUnconfirmed
+            ? notificationFailureMessage(voteFailure.error)
+            : voteFailure.reread ? 'voteUnconfirmed' : 'voteUnconfirmedUnchecked')}</p>
+          <div className="c-notifications__feedback-actions">
+            {voteUnconfirmed && !voteFailure.reread ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={rereading}
+                onClick={() => { void rereadPoll(voteFailure.error); }}
+              >
+                {t('reloadPoll')}
+              </Button>
+            ) : null}
+            <NotificationFailureCopy error={voteFailure.error} />
+          </div>
+        </div>
+      ) : null}
       {item.polls.map((poll) => (
         <Poll
-          key={`${poll.id}:${item.contentRevision}:${poll.selectedOptionIds.join(',')}`}
+          key={`${poll.id}:${item.contentRevision}:${poll.selectedOptionIds.join(',')}:${pollRecovery}`}
           poll={poll}
           closed={closed || item.currentStage === 2}
           contentRevision={item.contentRevision}

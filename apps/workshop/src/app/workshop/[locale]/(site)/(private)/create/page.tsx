@@ -1,13 +1,15 @@
 
 import { DEFAULT_LOCALE, parseLocale, selectMessage, translate } from '@daoyuan/i18n/core';
 import { LocalizedMessage } from '@daoyuan/i18n/react';
-import { messages } from '@/modules/shell/application-messages';
+import { messages } from '@/app/workshop/_lib/application-messages';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 
+import { PageIntro } from '@daoyuan/workshop-client/static-ui';
+
 import {
   PackageCreateForm,
-} from '@/modules/authoring/ui/create/PackageCreateForm';
+} from '@daoyuan/editor/authoring/ui/create/PackageCreateForm';
 
 import {
   loadAuthoringCreatePermissions,
@@ -27,14 +29,11 @@ export default async function CreateModPage() {
   const permissions = await loadAuthoringCreatePermissions();
   if (!permissions.canCreateMod) notFound();
   return (
-    <div className="c-create-page">
-      <header className="c-page-head">
-        <div className="c-page-head__copy">
-          <h1 className="c-page-head__title"><LocalizedMessage message={selectMessage(messages, 'createMod')} /></h1>
-          <p className="c-page-head__description">
-            <LocalizedMessage message={selectMessage(messages, 'enterPublicInformationToCreateAWorkAndOpen')} /></p>
-        </div>
-      </header>
+    <div className="l-container l-container--reading l-page">
+      <PageIntro
+        title={<LocalizedMessage message={selectMessage(messages, 'createMod')} />}
+        description={<LocalizedMessage message={selectMessage(messages, 'enterPublicInformationToCreateAWorkAndOpen')} />}
+      />
       <PackageCreateForm type="mod" />
     </div>
   );

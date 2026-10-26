@@ -1,0 +1,13 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "tsBuildInfoFile": "../../node_modules/.tmp/character-creator-tsconfig.test.tsbuildinfo"
+  },
+  "include": [
+    "vitest.config.ts",
+    "src/**/*.test.ts",
+    "src/**/__fixtures__/**/*.ts",
+    "src/vue-shim.d.ts"
+  ],
+  "exclude": []
+}

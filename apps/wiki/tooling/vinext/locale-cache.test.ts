@@ -18,7 +18,7 @@ import { runWithExecutionContext } from 'vinext/shims/request-context';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { config, proxy } from '@/proxy';
-import { revalidateWeeklyApplausePages } from '@/modules/catalog/applause/server';
+import { revalidateWeeklyApplausePages } from '@/platform/applause';
 import { applyAppMiddleware } from '../../node_modules/vinext/dist/server/app-middleware.js';
 import { createAppRscRequestHandler } from '../../node_modules/vinext/dist/server/app-rsc-handler.js';
 import { createRscRequestUrl } from '../../node_modules/vinext/dist/server/app-rsc-cache-busting.js';
@@ -231,6 +231,24 @@ afterEach(() => {
 });
 
 describe('hidden locale rewrite response caching', () => {
+  it.each([undefined, 'invalid_locale'])('caches anonymous requests with language header %s', async language => {
+    const { fetchPage } = fixture();
+    const requestHeaders = new Headers();
+    if (language !== undefined) requestHeaders.set('Accept-Language', language);
+
+    const first = await fetchPage('html', requestHeaders);
+    const second = await fetchPage('html', requestHeaders);
+
+    expect(first.body).toBe('en:public');
+    expect(second.body).toBe(first.body);
+    expect(first.response.headers.get('X-Vinext-Cache')).toBe('MISS');
+    expect(second.response.headers.get('X-Vinext-Cache')).toBe('HIT');
+    for (const { response } of [first, second]) {
+      expect(response.headers.get('Set-Cookie')).toBeNull();
+      expect(response.headers.get('Location')).toBeNull();
+    }
+  });
+
   it.each(['html', 'rsc', 'rsc-prefetch'] as const)('isolates %s variants and replays each resolved locale', async representation => {
     const { fetchPage, replay } = fixture();
     const english = await fetchPage(representation, { 'Accept-Language': 'en' });

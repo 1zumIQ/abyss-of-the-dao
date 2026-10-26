@@ -10,6 +10,13 @@
 > Related feature: [Workshop package scripts](./workshop-package-scripts.md).
 >
 > Decision: [Add native character scripts as Workshop entries](../../decisions/2026-10-19-workshop-package-scripts.md).
+>
+> Target ownership aligned on 2026-10-25 with the
+> [capability-package specification](../../architecture/capability-package-boundaries.md).
+
+Script Review and native package-script support remain unimplemented. This
+revision records target boundaries and requirements only. It does not implement
+analysis, add a workspace, configure an SDK/runtime or establish deployment evidence.
 
 ## Purpose and scope
 
@@ -29,22 +36,55 @@ style review, automatic repairs, or a second approval process. The package-scrip
 specification continues to own content, installation and self-contained code
 requirements.
 
+## Package boundaries
+
+`@daoyuan/script-review` owns an analysis attempt's identity/state, stage policy,
+tool/model/Workflow execution core, source and evidence views, bypass decision,
+structured report, source/report/attempt repositories, independent report
+presentation, dispatch/recovery policy and analysis settlement. Its
+subject is frozen submitted content. An analysis attempt is separate from a release Publication attempt and
+has no human approval, source mutation, installation or publication authority.
+
+Script Review depends on Domain's script and frozen-content models and on Rules
+where analysis prechecks need deterministic content policy. Domain and Rules do
+not depend on Script Review. Rules retains publishing validation authority;
+Rule Engine does not run the long analysis or determine model-based approval.
+Script Review does not depend on Publication, and Publication does not depend on
+Script Review. Editor owns frozen Submission/analysis admission; Review composes
+the human decision and approved Publication start. Explicit participant operations
+share one Database transaction without cyclic imports. App configured
+entrypoints bind these operations and do not retain an analysis orchestrator.
+
+| Owner | Responsibility |
+| --- | --- |
+| Script Review | Complete analysis contracts, stage dependencies, evidence coverage, failure/bypass semantics, runtime, source/report/attempt repositories, recovery and browser-safe report presentation/tests. |
+| Domain / Rules | Content and protocol definitions / deterministic content and artifact judgments. |
+| Editor | Frozen-submission acquisition and atomic submission/analysis admission, followed by recoverable post-commit dispatch through Script Review operations. |
+| Review | Review queries/UI/repositories, access orchestration, decision timing/audit and atomic decision/Publication creation. |
+| Workshop Governance / Database | Shared identity/access policy / one schema, append-only migrations and transaction mechanisms used by the capability repositories. |
+| Workshop App | Page/route adapters, configured Workflow/Agent/Sandbox entrypoints, provider credentials/binding and deployment; no business repository or orchestrator. |
+| Publication | Complete release lifecycle, execution, repositories and status presentation for approved frozen content; no analysis lifecycle or human decision. |
+| Tavern Runtime / native Helper | Managed installation and persistence / native script execution, independent of analysis runtimes. |
+
 ## Agreed decisions
 
 | Concern | Behavior |
 | --- | --- |
 | Trigger | A frozen Submission containing script entries, after existing Validation and before normal human review. Draft autosave and packages without script entries do not trigger analysis or model calls. |
-| Orchestration | Use one `ThinkWorkflow` for prechecks, deterministic analysis stages, failure handling and final settlement. The Agent does not choose which required stages to attempt. |
+| Orchestration | Script Review owns one `ThinkWorkflow` analysis core for prechecks, deterministic stage dependencies, failure handling and final settlement. The App supplies configured runtime/provider bindings; Script Review owns storage operations and repositories. The Agent does not choose which required stages to attempt. |
 | Tool execution | Original-source JS-X-Ray scanning and optional webcrack run in parallel in a Cloudflare Sandbox. JS-X-Ray scanning of derived code waits for webcrack output. |
 | Classification | The Workflow calls Clef directly through its Workers AI binding inside a `step.do()`. It supplies categories, review priorities and scores for the Agent bypass decision. |
 | Agent | Use `Think` in a Cloudflare Durable Object with an API supplied by the operator. The Workflow invokes `step.prompt()` for a structured report unless the bypass condition below is met; unavailable source or runtime is reported as incomplete analysis. |
-| Agent bypass | Use one configurable threshold in `[0, 1]`. The first version sets it to `1` and requires a strictly greater bypass score, so no script-bearing submission skips the Agent. Tune later using recorded scores and review outcomes. |
+| Agent bypass | One configurable threshold in `[0, 1]`, initially `1`, requires a strictly greater bypass score, so no script-bearing submission skips the Agent. Subsequent threshold changes require recorded scores and review outcomes. |
 | Decision timing | While analysis is `pending` or `running`, reviewers may inspect the submission and progress but cannot approve or reject. Both actions become available at `completed` or `failed`. |
 | High-risk model findings | Advisory evidence. An authorized human reviewer may still approve. |
 | Analysis failure | Show the incomplete checks and failure stage. Human review and approval may continue; record the analysis state at the time of the decision. |
 | Existing validation | Deterministic publishing checks retain their existing authority. This feature adds no model-score approval gate. |
 
-## Processing flow
+## Analysis stage contracts
+
+Arrows describe required analysis-stage dependencies and the human decision
+boundary, not package imports or implementation tasks.
 
 ```mermaid
 flowchart TD
@@ -64,38 +104,25 @@ flowchart TD
     G -->|Yes: record threshold bypass| R[Workflow: save report and settle analysis]
     A --> R
     R --> H
-    H --> U[Existing publication]
+    H -->|Approved| U[Publication of approved frozen content]
+    H -->|Rejected| N[No publication]
 ```
 
 Packages without script entries keep the existing review flow: no analysis
 record, review Workflow, Sandbox startup, Clef call or Agent call is needed.
 
-1. The review Workflow performs prechecks and reads the frozen submission's
-   script entries, including code, initial `data`, button configuration and the
-   existing author description/README. Do not read a later mutable draft as the
-   review subject. Existing publishing Validation retains its own checks.
-2. Start original-source JS-X-Ray scanning and, when useful, webcrack in parallel.
-   The original scan collects suspicious patterns, imports, URLs and source
-   locations. The webcrack branch handles packed, minified or obfuscated code;
-   it does not depend on the original scan succeeding or reporting a finding.
-3. After webcrack produces output, scan the derived code and unpacked modules
-   with JS-X-Ray. Keep original and derived views and their locations distinct.
-   The Workflow waits for both branches to settle, retaining each result or
-   failure independently before proceeding.
-4. In a separate `step.do()`, call `this.env.AI.run("@cf/cloudflare/clef", ...)`
-   directly with code and collected evidence for the fixed behavior/risk
-   questions. No separate Worker proxy or Sandbox model call is needed.
-5. Evaluate the Agent bypass condition below. Unless it is met, call
-   `step.prompt()` with the report's Zod object schema. Give the Think Agent the
-   original source, useful analysis views, findings, author intent and concise
-   Tavern Helper API context. Require findings to identify the relevant script,
-   source/view location, evidence and reason. Distinguish demonstrated behavior
-   from a hypothesis requiring human judgment. A bypass retains the tool and
-   classifier evidence and explicitly records that Agent review did not run.
-6. The Workflow saves the report and settles the analysis state for the existing
-   review page. Normal processing supplies this report before the human
-   decision. If a stage fails, retain available evidence and identify what was
-   not completed; never present that result as a clean scan.
+The analysis subject includes frozen script code, initial `data`, buttons and
+the existing author description/README. A later mutable Draft is not the review
+subject, and analysis does not replace existing publishing Validation.
+
+| Stage | Contract |
+| --- | --- |
+| Original-source scan | JS-X-Ray collects suspicious patterns, imports, URLs and source locations from original submitted code. |
+| Optional deobfuscation | webcrack handles packed, minified or obfuscated code in parallel with the original scan, independently of that scan's success or findings. |
+| Derived-source scan | JS-X-Ray examines available webcrack output and unpacked modules after that output exists. Original and derived views retain distinct locations. Both branches settle independently before classification. |
+| Classification | The Workflow calls `@cf/cloudflare/clef` directly through its Workers AI binding in a separate `step.do()`, using code and collected evidence for the fixed risk questions. There is no Worker proxy or Sandbox model call. |
+| Agent report | Unless the recorded bypass condition holds, `step.prompt()` uses the report's Zod object schema. Context includes original source, useful derived views, findings, author intent and trusted Tavern Helper API context. Findings distinguish demonstrated behavior from hypotheses and identify script, view/location, evidence and reason. |
+| Settlement | The analysis Workflow saves the report through Script Review repositories and settles the attempt from all applicable stage outcomes. A bypass records that Agent review did not run. Failed/incomplete checks remain visible and are never presented as a clean scan. |
 
 An individual tool failure does not short-circuit the remaining analysis.
 If JS-X-Ray or webcrack fails, continue with the original source and available
@@ -136,80 +163,71 @@ script. Missing/invalid scores, failed stages or truncated/incomplete analysis
 prevent bypass. Skipping webcrack because it is not applicable does not make the
 analysis incomplete.
 
-Set `agentBypassThreshold` to `1` in the first version. The comparison is strictly
+The first-version `agentBypassThreshold` is `1`. The comparison is strictly
 `>`, so even a score of `1` still runs the Agent. There is no additional enable
-flag. Later, an operator may lower this one threshold using the logs and
-telemetry described below. Capture the effective threshold and review
-configuration for each attempt; later changes apply to new attempts only.
+flag. The effective threshold and review configuration are fixed for each attempt;
+operator configuration changes apply only to new attempts.
 
 A threshold bypass skips only Agent review. It does not approve a submission,
 bypass publishing Validation or remove human review. When all other applicable
 stages succeeded, the Workflow may settle the analysis as `completed` with an
 explicit Agent-bypassed reason; no new overall analysis status is needed.
 
-Record per-script risk probabilities, the aggregate bypass score, effective
+Reports retain per-script risk probabilities, aggregate bypass score, effective
 threshold, model/question configuration and the run/bypass decision with its
-reason in the existing analysis report. Correlate these with Agent findings and
-human review outcomes through the existing attempt identity. Use existing logs
-and telemetry for score distributions, failures, latency and model usage; keep
-source and detailed evidence in access-controlled report storage. The first
-version's full Agent coverage supplies comparison data for later threshold
-changes. Review candidate bypasses for missed risks before lowering the threshold;
-model/question changes require reassessing it. No automatic threshold tuning or
-separate telemetry system is added.
+reason, correlated with Agent findings and human outcomes by attempt identity.
+Lower thresholds require recorded evidence about these outcomes and missed risks;
+a model/question change requires reassessment. The first version's full Agent
+coverage provides the comparison baseline. Existing telemetry owns score
+distributions, failures, latency and model usage; source and detailed evidence
+remain in access-controlled report storage. There is no automatic threshold
+tuning or separate telemetry system.
 
-## Runtime and existing owners
+## Runtime and application boundaries
 
-Use a `ReviewAgent` extending `Think` and a `ReviewWorkflow` extending
-`ThinkWorkflow`, with one Sandbox analysis image. Give each analysis attempt its
-own Agent instance and review workspace. The Workflow owns prechecks,
+The selected runtime contract uses a `ReviewAgent` extending `Think` and a
+`ReviewWorkflow` extending `ThinkWorkflow`, with one Sandbox analysis image.
+Each analysis attempt has its own Agent instance and review workspace. Script
+Review owns the runtime core. Its analysis Workflow owns prechecks,
 deterministic stage dependencies, bypass, remaining-stage attempts after failures
 and final settlement. Think owns the model/tool loop and execution context; the
-Sandbox runs the analysis tools. Reuse existing Workshop dispatch, storage,
-review and publication mechanisms. The analysis remains a Workshop review
-responsibility, separate from the shared rule engine and Tavern installation.
+Sandbox runs the analysis tools. Script Review owns dispatch/recovery policy and
+PostgreSQL/private-R2 repositories, receiving configured clients and credentials
+through App bindings. The existing dispatch/recovery behavior moves with this
+complete capability instead of remaining App orchestration; it does not become a
+second job framework or a Publication attempt.
 
-For a script-bearing submission, create the associated `pending` analysis record
-in the submission-promotion transaction. Dispatch it after commit and use durable
-recovery if dispatch is interrupted. Extend the existing validation/publication
-dispatch and recovery owners for analysis; do not add a separate job framework.
-The review dispatch branch calls the attempt's Agent to start the Workflow with
+For a script-bearing submission, its `pending` analysis record and submission
+promotion are committed atomically by Editor through explicit Script Review
+admission operations in the same Database transaction. Editor requests
+dispatch only after that commit; Script Review recovery retains the committed
+identity when dispatch is interrupted.
+The analysis dispatch branch calls the attempt's Agent to start the Workflow with
 `runWorkflow()`, preserving stable attempt/workflow identities for redelivery.
 This SDK entry point supplies the Agent context required by `ThinkWorkflow`;
 do not start this Workflow with a bare binding `create()` call. Starting it via
 the Agent does not move stage orchestration or review decisions into the Agent.
 Agent execution recovery remains within the Workflow's bounded analysis attempt.
-Bound dispatch and execution retries so an unavailable analysis eventually
+Dispatch and execution retries are bounded so unavailable analysis eventually
 becomes `failed` rather than remaining `pending` or `running` indefinitely.
 
-Use `step.prompt()` for the non-bypassed Agent stage. Reuse its idempotent
-submission, durable completion notification, Workflow wait and Zod result
-validation. Set a bounded prompt timeout and Agent step budget. An invalid or
-missing structured result, timeout or exhausted recovery follows the existing
+The non-bypassed Agent stage uses `step.prompt()` with its idempotent submission,
+durable completion notification, Workflow wait and Zod result validation. Prompt
+timeouts and Agent step budgets are bounded. An invalid or missing structured
+result, timeout or exhausted recovery follows the existing
 failed-stage path with partial evidence. The Workflow saves the validated report
 and settles the business status; SDK turn status alone is not that status.
 
-The existing Validation runner has a five-second per-rule budget. Keep the
-longer analysis outside that runner rather than increasing every rule's budget.
-The implementation starts from these existing owners:
-
-- [Submission promotion](../../../apps/workshop/src/modules/validation/server/service.ts)
-  supplies the immutable review subject.
-- [Workflow dispatch](../../../apps/workshop/src/platform/workflow-dispatch/service.ts)
-  and the [Cloudflare provider](../../../apps/workshop/src/platform/providers/cloudflare/workflow-dispatch-provider.ts)
-  provide the existing scheduling integration.
-- [Review decision](../../../apps/workshop/src/modules/review/server/decision-operation.ts)
-  retains permission checks, submission identity and the approval/rejection record.
-
-Prepare the workspace from the attempt's frozen source, derived views,
-tool/classifier evidence, author description and trusted Tavern Helper API
-context. It is an execution view of those artifacts, not a new source of truth.
-Choose concrete tools during implementation based on actual review needs.
+The existing Validation runner retains its five-second per-rule budget; the
+longer analysis has a separate lifetime and budget. The review workspace is an
+execution view of the attempt's frozen source, derived views, tool/classifier
+evidence, author description and trusted Tavern Helper API context. It is not a
+second source of truth.
 
 The Sandbox image contains the analysis tools at recorded versions. Clef calls
 originate directly in the Workflow; Agent model calls originate in its Durable
-Object. Model credentials and bindings remain in those runtimes. The Sandbox
-receives submitted material through controlled file operations and has outbound
+Object. Workshop configures credentials and bindings for those runtimes. The
+Sandbox receives submitted material through controlled file operations and has outbound
 network access disabled. It receives neither publication credentials nor
 production Tavern data. Sharing an analysis image does not authorize sharing
 private submission files between unrelated attempts.
@@ -234,8 +252,11 @@ Keep the report small and directly useful:
 Bind the report to the existing `submissionId` and `snapshotHash`, and retain
 the tool versions and model/review configuration identifiers used. A report for
 different submitted bytes cannot stand in for the current submission's review.
-Use existing PostgreSQL storage for status and report references, and private R2
-for larger reports and analysis files. Apply existing review access controls.
+Script Review's PostgreSQL repositories own durable attempt/status and report
+references; its private-R2 repositories store larger reports and analysis files
+under existing review access controls. Database owns schema/migrations
+and transaction mechanisms; App configuration supplies the database/R2 bindings.
+Analysis meaning, persistence and lifecycle tests remain one complete capability.
 Durable Object execution context is not the authority for review decisions.
 
 Reuse the existing WorkItem states and approve/reject actions. A small associated
@@ -249,75 +270,44 @@ the same `pending`/`running` decision restriction.
 
 Keep the WorkItem in its existing `awaiting_review` state during analysis.
 Enforce the decision-timing rule at the shared server-side review decision
-owner and reflect it in the existing UI. It applies equally to self-review and
-review by another authorized person. No early-decision bypass is added;
+owner and reflect it in the existing UI. It applies to direct API requests,
+self-review and review by another authorized person. No early-decision bypass is added;
 submissions without scripts keep their existing review behavior.
 
 High-risk model findings and failed analysis do not remove the reviewer's
-approval authority. Record the report reference and available analysis state in
-the decision's audit context in the same transaction as the decision. Retain the
-specific attempt and report shown for that decision, rather than a mutable
+approval authority. Review records the report reference and available analysis
+state in the decision's audit context in the same Database transaction
+as the decision and any approved Publication creation, using explicit participant
+operations. Retain the specific attempt and report
+shown for that decision, rather than a mutable
 latest-report reference. Later analysis or retries must not rewrite what the
 reviewer saw or automatically reverse a decision or start publication.
 Existing deterministic validation and publication requirements still apply.
 
-Add the report to the existing review UI using English/Chinese typed messages.
-Clearly distinguish no reported findings from checks that did not complete.
+Script Review owns independently usable report presentation with English/Chinese
+typed messages in a browser-safe entry. It distinguishes no reported findings
+from incomplete checks and excludes Sandbox, Agent and Workflow execution SDKs
+and credentials. Review owns its complete human-review UI, queries, decision
+operations and repositories around that presentation. App pages/routes invoke
+those entries and bind navigation/runtime configuration.
 Persisted reports and changed review boundaries follow
 [schema evolution](../../architecture/schema-evolution.md); preserve existing
 submissions and decisions rather than rewriting their history.
 
-## Acceptance
+## Goals and evidence limits
 
-Verify the smallest complete integration with representative Tavern scripts:
+One independently owned analysis capability supplies attributable evidence for
+the existing human decision. Analysis cannot modify frozen/published source,
+replace deterministic validation, silently omit required stages or grant approval.
+Its state and report remain bound to the submitted bytes and to the specific
+attempt used by the decision.
 
-1. A script-bearing submission starts analysis of its frozen content. Autosave
-   and submissions without scripts do not start it; packages without scripts
-   make no Clef or Agent calls and retain existing human review behavior.
-   Interrupted dispatch is recoverable from the committed analysis record.
-2. Original-source JS-X-Ray scanning and optional webcrack run in parallel.
-   Derived-code/module scanning waits for webcrack output. Each branch retains
-   its results or failures independently, and available evidence reaches Clef
-   and any Agent review. Tool failures prevent threshold bypass and still
-   attempt later stages. Sandbox failure does not suppress Clef or Agent review
-   when frozen source and their runtimes remain available; identify every stage
-   that could not run.
-3. The report shows behavior, concrete evidence and completion state. Legitimate
-   data requests or variable writes are assessed in context rather than rejected
-   solely because the API appears in the source.
-4. A high-risk report and an analysis failure each allow an authorized human
-   approval, with the contemporaneous report/state retained in the audit record.
-   Both approve and reject are unavailable while analysis is `pending` or
-   `running`, including self-review and direct API requests. Exhausted dispatch
-   or execution retries end in `failed`. Existing deterministic validation
-   failures retain their current behavior.
-5. Analysis output and retries cannot alter the frozen source, an earlier human
-   decision, or the content selected for publication.
-6. The Agent runs in the Durable Object and analysis tools run in the Sandbox.
-   Clef is called directly from a Workflow step through the Workers AI binding;
-   Agent model calls stay in the Durable Object and Sandbox outbound access is
-   disabled. The Workflow owns prechecks, stage dependencies, bypass and final
-   settlement; an Agent turn ending successfully cannot hide a failed stage.
-7. With the first-version threshold of `1`, every script-bearing submission with
-   available source and Agent runtime attempts Agent review, including a bypass
-   score of exactly `1`.
-   With a lower threshold, only a strictly greater score and complete pre-Agent
-   analysis permit bypass; equality, any missing score or a failed/incomplete
-   stage still attempts Agent review. Verify aggregation across multiple scripts,
-   the recorded bypass reason and continued human review. Reports retain the
-   scores and configuration needed to evaluate later threshold changes.
-8. Review dispatch supplies the Agent context through `runWorkflow()` and
-   redelivery preserves the same attempt. `step.prompt()` returns a validated
-   report after an interrupted turn or produces an explicit terminal failure;
-   failure cannot be presented as a completed Agent review.
-
-Validate the chosen tool image in a real Cloudflare Sandbox and evaluate the
-models on representative normal and policy-violating scripts before claiming
-useful detection quality. Verify that the operator API supports streaming tool
-calls, including ThinkWorkflow's forced final-answer call. Think is experimental;
-pin compatible SDK/provider versions during implementation. No detection-rate,
-latency or cost claim is established by this design. Implementation and runtime
-verification remain pending.
+The chosen model API contract requires streaming tool calls and ThinkWorkflow's
+structured final-answer call. Tool/image/SDK and model/review configuration
+identities are recorded for reproducibility. The historical runtime selection
+does not establish current SDK/provider compatibility or tested behavior.
+Implementation and runtime verification remain pending; this document establishes
+no detection-rate, latency, cost, deployment or live-host claim.
 
 ## Tool references
 
@@ -332,6 +322,6 @@ verification remain pending.
 - [Clef on Workers AI](https://developers.cloudflare.com/workers-ai/models/clef/)
 
 Provider APIs and model capabilities were consulted on 2026-10-19; the Agent,
-Sandbox, Workflow and Think boundaries were checked on 2026-10-21. Resolve exact
-package/image versions and verify the operator-supplied API contract during
-implementation.
+Sandbox, Workflow and Think boundaries were checked on 2026-10-21. These dates
+record the design evidence, not implementation or runtime verification of the
+Script Review capability.

@@ -1,0 +1,25 @@
+{
+  "name": "@daoyuan/http",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./browser-write": "./src/browser-write.ts",
+    "./origins": "./src/origins.ts",
+    "./request-body": "./src/request-body.ts"
+  },
+  "scripts": {
+    "typecheck": "tsrs -p tsconfig.json --noEmit && tsrs -p tsconfig.test.json --noEmit",
+    "lint": "node ../../tooling/verification/lint.mjs src vitest.config.ts --max-warnings=0",
+    "test:unit": "vitest run"
+  },
+  "dependencies": {},
+  "devDependencies": {
+    "@daoyuan/config": "workspace:*",
+    "@types/node": "catalog:",
+    "eslint": "catalog:",
+    "tsrs": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

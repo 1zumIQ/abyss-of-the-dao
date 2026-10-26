@@ -1,31 +1,29 @@
 import { strict as assert } from 'node:assert';
 import { availableParallelism } from 'node:os';
 
-import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/catalog/embed/protocol/workshop-dymod/media-types';
+import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { z } from 'zod';
 
 import {
   REGISTRY_SNAPSHOT_DESCRIPTOR_VALIDITY_MILLISECONDS,
   createRegistrySnapshotProtectedSignatureBytesV1,
-  decodeRegistryIndexWire,
-  decodeRegistrySnapshotDescriptorCanonicalBytesV1,
-  downloadRankingSnapshotCodec,
-  encodeRegistryCanonicalJson,
-  identifyRegistryIndex,
-  identifyOpeningDirectory,
-  openingDirectoryLocator,
   registrySnapshotDescriptorWireSchemaV1,
-  verifyRegistryIndexBytesAgainstDescriptorV1,
   verifyRegistrySnapshotDescriptorSignaturePrimitiveV1,
-  type DownloadRankingSnapshotDataV1,
-} from '@/modules/registry/domain';
-import { createArtifactDownloadService } from '@/modules/registry/server/artifact-download-service';
-import { buildOpeningDirectory } from '@/modules/registry/domain/opening-directory-projection';
-import { createDownloadRankingService } from '@/modules/registry/server/download-rankings';
-import { createMaterializedArtifactAdmissionLoader } from '@/modules/registry/server/materialized/artifact';
-import { createMaterializedRegistryReader } from '@/modules/registry/server/materialized/registry-reader';
-import type { PrivateArtifactFactV1 } from '@/modules/registry/server/artifact-download-runtime';
+  decodeRegistryIndexWire,
+  identifyRegistryIndex,
+  decodeRegistrySnapshotDescriptorCanonicalBytesV1,
+  verifyRegistryIndexBytesAgainstDescriptorV1,
+  encodeRegistryCanonicalJson,
+} from '@daoyuan/domain/registry/snapshot';
+import { downloadRankingSnapshotCodec, type DownloadRankingSnapshotDataV1 } from '@daoyuan/registry/domain';
+import { identifyOpeningDirectory, openingDirectoryLocator } from '@daoyuan/domain/registry/opening-directory';
+import { createArtifactDownloadService } from '@daoyuan/registry/server/artifact-download-service';
+import { buildOpeningDirectory } from '@daoyuan/domain/opening/directory-projection';
+import { createDownloadRankingService } from '@daoyuan/registry/server/download-rankings';
+import { createMaterializedArtifactAdmissionLoader } from '@daoyuan/registry/server/materialized/artifact';
+import { createMaterializedRegistryReader } from '@daoyuan/registry/server/materialized/registry-reader';
+import type { PrivateArtifactFactV1 } from '@daoyuan/registry/server/artifact-download-runtime';
 import { createWorkshopPrivateArtifactSigner } from '#workshop/provider/artifact-signer';
 import { createWorkshopDownloadRankingRuntimeCache } from '#workshop/provider/download-ranking-runtime';
 

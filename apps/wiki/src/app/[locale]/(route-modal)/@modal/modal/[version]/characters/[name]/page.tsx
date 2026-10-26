@@ -1,10 +1,6 @@
 import { notFound, redirect } from 'next/navigation';
-import { ModalCharacterRouteView } from '@/modules/catalog/modal/character/ModalCharacterRouteView';
-import {
-  getAllModalCharacterAssetParams,
-  resolveModalCharacterAssetPage,
-  type ModalCharacterAssetPageParams,
-} from '@/modules/catalog/modal/server/asset-route';
+import { ModalCharacterRouteView } from '@/features/modal/character/ModalCharacterRouteView';
+import { getAllModalCharacterAssetParams, resolveModalCharacterAssetPage, type ModalCharacterAssetPageParams } from '@/features/modal/queries/asset-route';
 
 type GalleryModalCharacterPageProps = {
   params: Promise<ModalCharacterAssetPageParams>;

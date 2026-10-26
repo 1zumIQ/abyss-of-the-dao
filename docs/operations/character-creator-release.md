@@ -2,6 +2,14 @@
 
 Updated: 2026-10-13.
 
+Character Creator owns the Vue interface, draft persistence, creation-specific Host
+orchestration, diagnostics and behavior tests. Domain/Rules/Card Data and Tavern
+Runtime retain their own shared contracts, policies, data and installation behavior.
+Scripts owns configured startup values, final Regex/IIFE/CSS assembly and explicit
+release tooling. Any remaining feature lifecycle in an App entrypoint is migration
+work under the [capability target](../architecture/capability-package-boundaries.md);
+this runbook retains the current build/release commands and compatibility evidence.
+
 ## Host and release requirements
 
 - Tavern Helper supplies Zod v4 through the `z` global and Vue 3.5+ in the message
@@ -12,7 +20,7 @@ Updated: 2026-10-13.
   [project structure](../architecture/project-structure.md). Historical Workshop
   subdomains are unsuitable creator origins.
 - Supported versions come from each `opening` flag in
-  [version definitions](../../packages/catalog/src/versioning/definitions.ts).
+  [version definitions](../../packages/content/src/versioning/definitions.ts).
   After changing them, run `pnpm generate:versions` before building. The current
   set is 5.2.0, 5.3.0, 5.4.0 and 5.4.2, with the original supported starting world.
   Widening a dependency range does not add card support.
@@ -57,6 +65,15 @@ Updated: 2026-10-13.
   and retain the old initialization/eligibility algorithm and original pending
   JSON where required. Old creators cannot read v3: update them and preserve
   the draft instead of clearing it or rolling back without the matching reader.
+  Storage failures keep the browser, parse or schema exception as `cause`. A
+  write the browser accepted but did not read back unchanged is `unconfirmed`,
+  not unsaved, and the next save stops as a conflict instead of overwriting it.
+  Every action failure shows its known chat or draft outcome and offers copyable
+  English diagnostics (operation, stable reason, outcome, core version, build
+  identity and cause chain). The build identity is a content hash of the shipped Regex artifact
+  (`build.id`, also printed by the build and written to `authoring-notes.md`)
+  with its Workshop origin, so a report can be matched to the Regex artifact
+  that produced it. They stay local: the creator has no remote error reporter.
 - Protagonist, technique, trait and partner settings become individually editable
   reference-book entries in the game's language; the first turn reuses their
   bodies. Historical owned JSON entries convert to this prose form while
@@ -76,9 +93,12 @@ Updated: 2026-10-13.
   HTML, variable blocks and code fences. Native generation may update timed-world-
   info metadata. A name alone is sufficient input.
 - Conflict detection checks the same chat/swipe, unique initial message, placeholder
-  body and completion marker. Start writes from the latest server message. Merge
-  chat metadata only at the top level, preserving server values and adding missing
-  host initialization fields; do not restore deleted nested fields or array items.
+  body and completion marker. The placeholder or first-turn body may follow one
+  non-blank display label line, such as a third-party floor number; the opening
+  replaces that whole text, and any other edit remains a conflict. The unchanged
+  Regex already renders the creator below such a line. Start writes from the
+  latest server message. Merge chat metadata only at the top level, preserving
+  server values and adding missing host initialization fields; do not restore deleted nested fields or array items.
   Save the current EJS marker with the first turn and read completion evidence from
   that same write. Real conflicts show field paths without chat text or variables.
   Completed recovery can clear pending state after later messages; incomplete

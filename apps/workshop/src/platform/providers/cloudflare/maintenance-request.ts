@@ -7,7 +7,7 @@ import {
 import {
   sanitizedWorkshopErrorSchema,
   type SanitizedWorkshopError,
-} from '@/platform/observability';
+} from '@daoyuan/workshop-observability/failure';
 
 const INTERNAL_MAINTENANCE_ORIGIN = 'https://workshop.internal';
 const CONSUMER_CACHE_PATH = (

@@ -5,13 +5,13 @@ import {
   WorkshopPackageGovernanceSchemaVersion,
   workshopPackageGovernanceCursorSchemaV1,
   workshopPackageGovernanceResponseCodec,
-} from '@/modules/moderation/domain';
+} from '@daoyuan/workshop-governance/moderation/domain';
 import {
   listWorkshopPublishedPackages,
-} from '@/modules/moderation/server/package-governance';
+} from '@daoyuan/workshop-governance/moderation/server/package-governance';
 import {
   requirePrimaryAdministrationSession,
-} from '@/modules/administration/server/access-policy';
+} from '@daoyuan/workshop-governance/administration/server/access-policy';
 import {
   createWorkshopRegistryBackedRequestIdentity,
 } from '@/app/workshop/_lib/request-identity-runtime';

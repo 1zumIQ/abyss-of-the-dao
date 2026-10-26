@@ -30,6 +30,7 @@ import type {
   AuthDpopKeyHandle,
   AuthPopupHandle,
   BrowserAuthPorts,
+  ExternalAuthBridge,
   StorageAccessResult,
 } from './ports';
 import type {
@@ -851,7 +852,6 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
     const superseded = (): BrowserAuthLogoutResult => failed({
       kind: 'terminal', stage: 'session-confirmation', reason: 'session-superseded',
     });
-    let broadcasted = false;
     try {
       if (this.#ports.dpopStorage.isSupported()) {
         const cleared = await this.#ports.dpopStorage.clear();
@@ -861,10 +861,9 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
           return failed(this.#storageFailure());
         }
         this.#adoptPersistentDpopState(cleared.state);
-        if (cleared.kind === 'committed') {
-          this.#ports.sessionBroadcast.broadcast();
-          broadcasted = true;
-        }
+        // Other tabs adopt the cleared DPoP state now, but still read a valid
+        // Cookie until the logout request deletes it.
+        if (cleared.kind === 'committed') this.#ports.sessionBroadcast.broadcast();
       }
       const outcome = await this.#ports.http.logout(controller.signal);
       if (!isCurrent()) return superseded();
@@ -882,7 +881,8 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
       if (confirmation.value.authenticated) {
         return failed(unexpectedFailure('session-confirmation'));
       }
-      if (!broadcasted) this.#ports.sessionBroadcast.broadcast();
+      // Only confirmed Cookie deletion lets other tabs reread a logged-out session.
+      this.#ports.sessionBroadcast.broadcast();
       return { kind: 'success' };
     } catch (error) {
       return isCurrent() ? failed(unexpectedFailure('session-confirmation', error)) : superseded();
@@ -1176,6 +1176,7 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
         });
         return;
       }
+      if (bridge) this.#failWhenHostOpenFails(flow, bridge);
       this.#setFlow({
         generation: flow.generation,
         phase: 'waiting-result',
@@ -1297,6 +1298,21 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
       if (!flow.isActive() || flow.signal.aborted || isAbortError(error)) return;
       flow.fail(unexpectedFailure('result-poll', error));
     }
+  }
+
+  /**
+   * Ends a system-browser attempt at once when the host reports that its
+   * opener failed, instead of waiting for the attempt deadline.
+   */
+  #failWhenHostOpenFails(
+    flow: AuthFlowHandle<BrowserAuthLoginResult>,
+    bridge: ExternalAuthBridge,
+  ): void {
+    const stop = this.#ports.externalBrowser.subscribeOpenFailure(bridge, () => {
+      flow.fail({ kind: 'terminal', stage: 'navigation', reason: 'navigation-unavailable' });
+    });
+    if (flow.signal.aborted) stop();
+    else flow.signal.addEventListener('abort', stop, { once: true });
   }
 
   #waitForLoginGesture(attempt: RelayAttempt, navigate: () => boolean): Promise<boolean> {
@@ -1578,6 +1594,7 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
           });
           return;
         }
+        if (bridge) this.#failWhenHostOpenFails(flow, bridge);
         this.#setFlow({
           generation: flow.generation,
           phase: 'waiting-result',

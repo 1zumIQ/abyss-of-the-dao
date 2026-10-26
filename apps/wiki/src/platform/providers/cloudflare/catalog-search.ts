@@ -1,14 +1,14 @@
 import 'server-only';
 
-import { catalogSearchRevisions } from '@daoyuan/catalog-data/search-metadata';
+import { catalogSearchRevisions } from '@daoyuan/data/search-metadata';
 import {
   decodeCatalogSearchArtifactResource,
   decodeCatalogSearchManifestResource,
-  type CatalogSearchArtifactKind,
-  type CatalogSearchResource,
-  type CatalogSearchScope,
-} from '@daoyuan/catalog/search';
-import type { ConcreteVersionKey } from '@daoyuan/catalog/versioning';
+} from '@daoyuan/data/search';
+import type { CatalogSearchArtifactKind, CatalogSearchResource } from '@daoyuan/search/resource';
+import type { CatalogSearchManifest } from '@daoyuan/search/contracts';
+import type { CatalogSearchScope } from '@daoyuan/content/search';
+import type { ConcreteVersionKey } from '@daoyuan/content/versioning';
 
 import { catalogSearchAssetPath } from '../catalog-search-assets';
 
@@ -55,9 +55,10 @@ export async function loadCatalogSearchArtifact(
   scope: CatalogSearchScope,
   kind: CatalogSearchArtifactKind,
   request?: Request,
+  manifest?: CatalogSearchManifest,
 ): Promise<CatalogSearchResource> {
-  const [{ manifest }, bytes] = await Promise.all([
-    loadCatalogSearchManifest(version, request),
+  const [loadedManifest, bytes] = await Promise.all([
+    manifest ?? loadCatalogSearchManifest(version, request).then((loaded) => loaded.manifest),
     readCatalogSearchAsset(catalogSearchAssetPath(
       version,
       `${scope}.${kind}.json`,
@@ -68,6 +69,6 @@ export async function loadCatalogSearchArtifact(
     scope,
     kind,
     bytes,
-    manifest,
+    loadedManifest,
   );
 }

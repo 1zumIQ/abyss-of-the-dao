@@ -1,20 +1,24 @@
+// @vitest-environment node
+
 import { renderToString } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { ApplauseRankingsBoardData } from '@/modules/catalog/applause/application';
+import type { ApplauseRankingsBoardData } from '@daoyuan/applause/application';
 
 const tryResolveRankingsBoardMock = vi.hoisted(() => vi.fn());
 const tryResolveBoardPresentationMock = vi.hoisted(() => vi.fn());
 
-vi.mock('@/modules/catalog/applause/server', () => ({
+vi.mock('@/features/rankings/rankings-board', () => ({
   enumerateWeeklyBoardParams: () => ['2026-W27'],
   isBoardPeriodId: (_kind: string, value: string) => /^\d{4}-W\d{2}$/.test(value),
-  tryResolveRankingsBoard: tryResolveRankingsBoardMock,
-  tryResolveBoardPresentation: tryResolveBoardPresentationMock,
+}));
+vi.mock('@/platform/applause', () => ({
+  tryResolveWikiRankingsBoard: tryResolveRankingsBoardMock,
+  tryResolveWikiBoardPresentation: tryResolveBoardPresentationMock,
 }));
 
 vi.mock('next/navigation', async () => {
-  const { createNextNavigationMock } = await import('@/tooling/testing/mock-next-navigation');
+  const { createNextNavigationMock } = await import('@daoyuan/config/testing/next-navigation');
   return createNextNavigationMock({});
 });
 

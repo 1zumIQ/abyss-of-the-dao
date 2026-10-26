@@ -1,14 +1,14 @@
 import 'server-only';
 
-import type { WorkshopActor } from '@/modules/identity/domain';
+import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import {
   runCommittedWorkshopMutation,
   type WorkshopRequestIdentity,
-} from '@/modules/identity/server/request-actor';
+} from '@daoyuan/workshop-governance/identity/server/request-actor';
 import {
   deferWorkshopRegistryMetadataRequest,
-} from '@/modules/registry/server/metadata-queue-publisher';
-import type { WorkshopDatabaseTransaction } from '@/platform/database/contract';
+} from '@/platform/registry/metadata-queue-publisher';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 
 type WorkshopEnvironment = Readonly<Record<string, string | undefined>>;
 

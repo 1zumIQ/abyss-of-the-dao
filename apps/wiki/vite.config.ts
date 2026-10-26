@@ -3,6 +3,7 @@ import { parseEnv } from 'node:util';
 
 import { cloudflare } from '@cloudflare/vite-plugin';
 import { developmentInspectorPort } from '@daoyuan/config/development-ports';
+import { vinextBrowserSentryRelease } from '@daoyuan/cli/sentry';
 import { resolvePlatformProvider } from '@daoyuan/schema/platform-provider';
 import { responseStoreAdapter } from '@vinext/cloudflare/cache/response-store-adapter';
 import { defineConfig } from 'vite';
@@ -56,8 +57,10 @@ export default defineConfig({
     alias: cloudflareProviderAliases,
   },
   plugins: [
+    vinextBrowserSentryRelease(),
     wikiCloudflareBuildBoundaries(),
     vinext({
+      react: { compiler: true },
       cache: responseStoreAdapter({ mode: 'self-contained' }),
     }),
     cloudflare({

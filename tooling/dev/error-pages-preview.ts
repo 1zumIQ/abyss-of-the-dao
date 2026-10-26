@@ -33,8 +33,8 @@ async function compileApp(app: 'wiki' | 'workshop') {
         setup(builder) {
           // Route error screens report through one module per app; its typed stub sends nothing.
           const reporting = app === 'workshop'
-            ? /^@\/platform\/observability\/route-failure-reporting$/
-            : /^@\/platform\/observability\/route-failure$/;
+            ? /^@daoyuan\/workshop-observability\/route-failure-reporting$/
+            : /^@daoyuan\/wiki-observability\/client\/route-failure$/;
           builder.onResolve({ filter: reporting }, () => ({
             path: fileURLToPath(new URL('route-failure-stub.ts', fixture)),
           }));
@@ -57,9 +57,9 @@ async function compileApp(app: 'wiki' | 'workshop') {
     Promise.all([
       new URL('src/app/globals.css', directory),
       ...(app === 'workshop' ? [
-        new URL('src/modules/registry/ui/registry.css', directory),
-        new URL('src/modules/registry/ui/workshop-modal.css', directory),
-        new URL('src/modules/review/ui/review.css', directory),
+        new URL('../../packages/registry/src/ui/registry.css', directory),
+        new URL('../../packages/registry/src/ui/workshop-modal.css', directory),
+        new URL('../../packages/review/src/ui/review.css', directory),
         new URL('fixture.css', fixture),
       ] : []),
     ].map(compileWorkshopStyles)).then((styles) => styles.join('\n')),

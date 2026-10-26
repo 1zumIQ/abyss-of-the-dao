@@ -3,7 +3,6 @@
   "compilerOptions": {
     "tsBuildInfoFile": "../../node_modules/.tmp/workshop-cloudflare-tsconfig.tsbuildinfo",
     "customConditions": ["cloudflare"],
-    "baseUrl": ".",
     "paths": {
       "@/*": ["./src/*"]
     }
@@ -12,7 +11,6 @@
     "src/**/*.d.ts",
     "vinext-worker-entry.d.ts",
     "worker-configuration.d.ts",
-    "src/platform/blob/server/r2-*.ts",
     "src/platform/providers/cloudflare/**/*.ts",
     "src/platform/providers/client/cloudflare/**/*.ts",
     "src/app/cloudflare-worker.ts"

@@ -3,18 +3,18 @@ import 'server-only';
 import {
   createWorkshopRegistryBackedRequestIdentity,
 } from '@/app/workshop/_lib/request-identity-runtime';
-import { applyDraftUpdate } from '@/modules/authoring/server/drizzle-draft-write';
+import { applyDraftUpdate } from '@daoyuan/editor/authoring/server/drizzle-draft-write';
 import {
   createWorkshopImageAttachmentOperations,
-} from '@/modules/assets/server/attachment-operations';
+} from '@daoyuan/assets/server/attachment-operations';
 import {
   createDrizzleWorkshopImageAttachmentPersistence,
-} from '@/modules/assets/server/drizzle-attachment-persistence';
-import { deferWorkshopCleanupOutbox } from '@/modules/cleanup/server/publisher';
+} from '@daoyuan/assets/server/drizzle-attachment-persistence';
+import { deferWorkshopCleanupOutbox } from '@/platform/cleanup/publisher';
 import {
   resolveWorkshopBlobProviderConfig,
 } from '#workshop/provider/blob-config';
-import { reportWorkshopFailure } from '@/platform/observability/server/reporter';
+import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 
 import {
   createWorkshopAssetAttachmentHttpHandlers,

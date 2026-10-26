@@ -15,12 +15,12 @@ import {
   summarizeWorkshopCatalog,
   type WorkshopCatalog,
   type WorkshopCatalogQueryPort,
-} from '../testing/database-catalog';
+} from '@daoyuan/database/tooling/workshop/database-catalog';
 import {
   freezeWorkshopMigrationLineage,
   verifyPGliteCurrentLineage,
   verifyWorkshopCatalogPolicy,
-} from './current-lineage-verifier';
+} from '@daoyuan/database/tooling/workshop/current-lineage-verifier';
 import {
   loadWorkshopPostgresConfiguration,
 } from './drizzle-config';
@@ -29,11 +29,11 @@ import {
   workshopMigrationJournalSql,
   workshopTargetIdentitySchema,
   workshopTargetIdentitySql,
-} from './migration-plumbing';
+} from '@daoyuan/database/tooling/workshop/migration-plumbing';
 import {
   reconcileWorkshopMigrationJournal,
-} from './migration-contract';
-import { withPostgresPoolClient } from './postgres-pool-session';
+} from '@daoyuan/database/tooling/workshop/migration-contract';
+import { withPostgresPoolClient } from '@daoyuan/database/tooling/workshop/postgres-pool-session';
 import {
   formatWorkshopRebaselineFailure,
   projectWorkshopRebaselineError,

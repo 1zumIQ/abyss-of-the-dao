@@ -3,10 +3,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   WorkshopDraftResolutionPreviewError,
   type readDraftResolutionPreview,
-} from '@/modules/authoring/server/draft-resolution-preview';
-import type { WorkshopActor } from '@/modules/identity/domain';
-import type { WorkshopReadOnlyRequestIdentity } from '@/modules/identity/server/read-only-identity';
-import type { WorkshopDatabaseTransaction } from '@/platform/database/server/client';
+} from '@daoyuan/editor/authoring/server/draft-resolution-preview';
+import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
+import type { WorkshopReadOnlyRequestIdentity } from '@daoyuan/workshop-governance/identity/server/read-only-identity';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 
 import {
   createWorkshopAuthoringResolutionPreviewHttpHandlers,
@@ -18,8 +18,8 @@ const environment = Object.freeze({ DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true' });
 
 const mocks = vi.hoisted(() => ({ read: vi.fn() }));
 
-vi.mock('@/modules/authoring/server/draft-resolution-preview', async (importOriginal) => ({
-  ...await importOriginal<typeof import('@/modules/authoring/server/draft-resolution-preview')>(),
+vi.mock('@daoyuan/editor/authoring/server/draft-resolution-preview', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@daoyuan/editor/authoring/server/draft-resolution-preview')>(),
   readDraftResolutionPreview: mocks.read,
 }));
 

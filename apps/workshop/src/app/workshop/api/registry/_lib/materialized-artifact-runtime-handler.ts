@@ -1,11 +1,10 @@
 import 'server-only';
 
-import { createArtifactConsumerRuntime } from '@/modules/registry/server/artifact-consumer-runtime';
+import { createArtifactConsumerRuntime } from '@daoyuan/registry/server/artifact-consumer-runtime';
 
 import {
   createArtifactDownloadService,
   createMaterializedArtifactAdmissionLoader,
-  getWorkshopMaterializedRegistryRuntime,
   readDrizzlePrivateArtifactFact,
   type ArtifactConsumerAuthenticator,
   type ArtifactConsumerLimiter,
@@ -13,7 +12,8 @@ import {
   type MaterializedRegistryReader,
   type PrivateArtifactFactV1,
   type PrivateArtifactSigner,
-} from '@/modules/registry/server/artifact-download-runtime';
+} from '@daoyuan/registry/server/artifact-download-runtime';
+import { getWorkshopMaterializedRegistryRuntime } from '@/platform/registry/materialized-runtime';
 import {
   createWorkshopPrivateArtifactSigner,
 } from '#workshop/provider/artifact-signer';
@@ -21,16 +21,14 @@ import {
   createWorkshopBlobPlatform,
   resolveWorkshopBlobProviderConfig,
 } from '#workshop/provider/blob';
-import {
-  withWorkshopDb,
-} from '@/platform/database/server/client';
+import { withWorkshopDb } from '@/platform/database';
 import {
   resolveWorkshopDeploymentEnvironment,
 } from '#workshop/provider/runtime-environment';
 import {
   createWorkshopProviderCacheHeaders,
 } from '#workshop/provider/cache-headers';
-import { mapAndReportWorkshopHttpFailure } from '@/platform/observability/server/reporter';
+import { mapAndReportWorkshopHttpFailure } from '@daoyuan/workshop-observability/server/reporter';
 
 import {
   createWorkshopPrivateArtifactHttpHandlers,

@@ -3,7 +3,6 @@
   "compilerOptions": {
     "tsBuildInfoFile": "../../node_modules/.tmp/check-ip-cloudflare-tsconfig.tsbuildinfo",
     "customConditions": ["cloudflare"],
-    "baseUrl": ".",
     "paths": {
       "@/*": ["./src/*"]
     }

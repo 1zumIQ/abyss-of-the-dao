@@ -1,7 +1,7 @@
 import { notFound, redirect } from 'next/navigation';
-import { normalizeVersionKey } from '@daoyuan/catalog/versioning';
-import { loreEntryPath } from '@daoyuan/catalog/lore/routes';
-import { getLoreEntryData } from '@/modules/catalog/lore/query';
+import { normalizeVersionKey } from '@daoyuan/content/versioning';
+import { loreEntryPath } from '@daoyuan/content/lore/routes';
+import { wikiCatalog } from '@/platform/catalog';
 
 type VersionLoreCatchAllPageParams = {
   version: string;
@@ -21,7 +21,7 @@ export default async function VersionLoreCatchAllPage({
 
   const [rawCategory, ...entrySegments] = catchAll;
   const rawEntry = entrySegments.join('/');
-  const data = await getLoreEntryData(version, rawCategory, rawEntry);
+  const data = await wikiCatalog.getLoreEntryData(version, rawCategory, rawEntry);
   if (!data) notFound();
 
   redirect(loreEntryPath(version, data.entry));

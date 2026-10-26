@@ -4,22 +4,27 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./command": "./src/command.ts",
     "./parse": "./src/parse.ts",
-    "./sentry": "./src/sentry.ts"
+    "./sentry": "./src/sentry.ts",
+    "./failure": "./src/failure.ts"
   },
   "scripts": {
-    "typecheck": "tsc -p tsconfig.json --noEmit",
-    "lint": "eslint src --max-warnings=0"
+    "typecheck": "tsrs -p tsconfig.json --noEmit",
+    "lint": "node ../../tooling/verification/lint.mjs src --max-warnings=0"
   },
   "dependencies": {
+    "@daoyuan/monitoring": "workspace:*",
     "@sentry/cli": "catalog:",
     "cac": "catalog:",
-    "dotenv": "catalog:"
+    "dotenv": "catalog:",
+    "zod": "catalog:"
   },
   "devDependencies": {
     "@daoyuan/config": "workspace:*",
     "@types/node": "catalog:",
     "eslint": "catalog:",
+    "tsrs": "catalog:",
     "typescript": "catalog:"
   }
 }

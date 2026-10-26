@@ -7,7 +7,8 @@ import {
 } from '@daoyuan/monitoring/failure-phase';
 
 import { parseAssetOriginConfig } from '@/platform/assets/config';
-import { logWikiServerFailure } from '@/platform/observability/server-failure';
+import { contentLengthExceedsLimit, readBoundedRequestBody } from '@daoyuan/http/request-body';
+import { logWikiServerFailure, WIKI_FAILURE_ID_HEADER } from '@daoyuan/wiki-observability/server';
 import {
   buildCloudflareWikiImageUrl,
   catalogImagePathFromCloudflareSource,
@@ -22,6 +23,10 @@ import { wikiResponseHeaders } from '../response-headers';
 const IMAGE_CACHE_CONTROL = 'public, max-age=31536000, immutable';
 const IMAGE_CDN_CACHE_CONTROL = 'public, s-maxage=31536000, immutable';
 const IMAGE_CONTENT_SECURITY_POLICY = "script-src 'none'; frame-src 'none'; sandbox;";
+// Catalog sources are well under 1 MiB; the bound keeps a buffered source far below isolate memory.
+const MAX_SOURCE_BYTES = 20 * 1024 * 1024;
+// Healthy source reads finish in about a second; a stalled body fails fast instead of holding the request.
+const SOURCE_DEADLINE_MS = 10_000;
 
 type ImageTransformation = Readonly<{
   response(): Response;
@@ -47,11 +52,12 @@ export type WikiImageOptimizationEnvironment = Readonly<{
   }>;
 }>;
 
-function errorResponse(status: number, message: string, allow?: string): Response {
+function errorResponse(status: number, message: string, allow?: string, failureId?: string): Response {
   return new Response(message, {
     status,
     headers: wikiResponseHeaders({
       ...(allow ? { Allow: allow } : {}),
+      ...(failureId === undefined ? {} : { [WIKI_FAILURE_ID_HEADER]: failureId }),
       'Cache-Control': 'no-store',
       'Cloudflare-CDN-Cache-Control': 'no-store',
       'Content-Type': 'text/plain; charset=utf-8',
@@ -117,14 +123,31 @@ export function resolveWikiImageOptimizationRequest(
   return parseImageRequest(url) ?? errorResponse(400, 'Invalid image request');
 }
 
-function upstreamImageRequest(assetOrigin: string, assetPath: string): Request {
+function upstreamImageRequest(assetOrigin: string, assetPath: string, signal: AbortSignal): Request {
   return new Request(new URL(assetPath, assetOrigin), {
     method: 'GET',
     headers: {
       Accept: 'image/avif,image/webp,image/*',
     },
     redirect: 'manual',
+    signal,
   });
+}
+
+/**
+ * Reads the complete source before it reaches Images. The binding otherwise pipes the live
+ * source stream into its upload, so a stalled or dropped source connection surfaces only as a
+ * late transform failure (9504 download timeout or a lost connection).
+ */
+async function readImageSource(source: Response): Promise<Uint8Array<ArrayBuffer>> {
+  if (contentLengthExceedsLimit(source.headers.get('Content-Length'), MAX_SOURCE_BYTES)) {
+    await source.body?.cancel();
+    throw new Error(`Image source exceeds ${MAX_SOURCE_BYTES} bytes`);
+  }
+  const bytes = await readBoundedRequestBody(source, MAX_SOURCE_BYTES);
+  if (bytes === 'too-large') throw new Error(`Image source exceeds ${MAX_SOURCE_BYTES} bytes`);
+  if (bytes === null) throw new Error('Image source is empty');
+  return bytes;
 }
 
 function optimizedImageResponse(response: Response): Response {
@@ -142,24 +165,37 @@ function optimizedImageResponse(response: Response): Response {
   });
 }
 
-type ImageFailureStage = 'source_response' | 'transform' | 'transform_response';
+type ImageFailureStage = 'config' | 'source' | 'source_response' | 'transform' | 'transform_response';
 
-/** Image pipeline failure with its source asset, provider status and original exception. */
+/** Why a received provider response was rejected. */
+type ImageResponseRejection = 'status' | 'content_type' | 'missing_body';
+
+/**
+ * Image pipeline failure with its source asset, provider status and original
+ * exception. Returns the failure ID for the 5xx response.
+ */
 function logImageFailure(
   stage: ImageFailureStage,
   image: Readonly<{ assetPath: string; width: number }>,
-  facts: Readonly<{ providerStatus?: number; error?: unknown }>,
-): void {
+  facts: Readonly<{
+    providerStatus?: number;
+    rejection?: ImageResponseRejection;
+    contentType?: string | null;
+    error?: unknown;
+  }>,
+): string | undefined {
   try {
     const code: unknown = facts.error !== null && typeof facts.error === 'object'
       ? Object.getOwnPropertyDescriptor(facts.error, 'code')?.value
       : undefined;
-    logWikiServerFailure({
+    return logWikiServerFailure({
       event: 'wiki_image_failure',
       stage,
       assetPath: image.assetPath,
       width: image.width,
       ...(facts.providerStatus === undefined ? {} : { providerStatus: facts.providerStatus }),
+      ...(facts.rejection === undefined ? {} : { rejection: facts.rejection }),
+      ...(facts.contentType === undefined ? {} : { contentType: facts.contentType }),
       ...(Number.isSafeInteger(code) ? { providerCode: code } : {}),
       ...(facts.error === undefined ? {} : {
         ...readRuntimeFailureFacts(facts.error),
@@ -168,7 +204,13 @@ function logImageFailure(
     }, facts.error);
   } catch {
     // Diagnostics never replace the image response.
+    return undefined;
   }
+}
+
+function responseRejection(response: Response, status: number): ImageResponseRejection {
+  if (response.status !== status) return 'status';
+  return response.body ? 'content_type' : 'missing_body';
 }
 
 export async function handleWikiImageOptimization(
@@ -182,24 +224,41 @@ export async function handleWikiImageOptimization(
     { DAOYUAN_ASSET_ORIGIN: environment.DAOYUAN_ASSET_ORIGIN },
     'DAOYUAN_ASSET_ORIGIN',
   );
-  if (!assetOrigin) return errorResponse(503, 'Image origin unavailable');
+  if (!assetOrigin) {
+    // A deployment without its asset origin cannot serve any image.
+    const failureId = logImageFailure('config', imageRequest, {});
+    return errorResponse(503, 'Image origin unavailable', undefined, failureId);
+  }
 
+  let stage: ImageFailureStage = 'source';
+  const sourceDeadline = new AbortController();
+  const sourceTimer = setTimeout(() => {
+    sourceDeadline.abort(new DOMException(`Image source exceeded ${SOURCE_DEADLINE_MS} ms`, 'TimeoutError'));
+  }, SOURCE_DEADLINE_MS);
   try {
     // The platform traces the source subrequest; its rejection is the source stage.
     const source = await runFailurePhase('wiki.image.source_fetch', () => (
-      fetch(upstreamImageRequest(assetOrigin, imageRequest.assetPath))
+      fetch(upstreamImageRequest(assetOrigin, imageRequest.assetPath, sourceDeadline.signal))
     ));
     const sourceType = source.headers.get('Content-Type')?.split(';', 1)[0]?.trim();
     if (source.status !== 200 || !source.body || !sourceType?.startsWith('image/')) {
-      await source.body?.cancel();
+      // Discarding the rejected body cannot replace the rejection itself.
+      await source.body?.cancel().catch(() => undefined);
       // A missing source is an expected 404, not an image pipeline failure.
-      if (source.status !== 404) logImageFailure('source_response', imageRequest, { providerStatus: source.status });
-      return errorResponse(source.status === 404 ? 404 : 502, 'Image source unavailable');
+      if (source.status === 404) return errorResponse(404, 'Image source unavailable');
+      const failureId = logImageFailure('source_response', imageRequest, {
+        providerStatus: source.status,
+        rejection: responseRejection(source, 200),
+        contentType: sourceType ?? null,
+      });
+      return errorResponse(502, 'Image source unavailable', undefined, failureId);
     }
 
-    const body = source.body;
+    const sourceBytes = await runFailurePhase('wiki.image.source_body', () => readImageSource(source));
+    clearTimeout(sourceTimer);
+    stage = 'transform';
     const transformed = await runFailurePhase('wiki.image.transform', () => environment.IMAGES
-      .input(body)
+      .input(new Blob([sourceBytes]).stream())
       .transform({
         width: imageRequest.width,
         fit: 'scale-down',
@@ -211,13 +270,23 @@ export async function handleWikiImageOptimization(
       }));
     const response = transformed.response();
     if (!response.ok || !response.body) {
-      await response.body?.cancel();
-      logImageFailure('transform_response', imageRequest, { providerStatus: response.status });
-      return errorResponse(502, 'Image transformation failed');
+      await response.body?.cancel().catch(() => undefined);
+      const failureId = logImageFailure('transform_response', imageRequest, {
+        providerStatus: response.status,
+        rejection: response.ok ? 'missing_body' : 'status',
+      });
+      return errorResponse(502, 'Image transformation failed', undefined, failureId);
     }
     return optimizedImageResponse(response);
   } catch (error) {
-    logImageFailure('transform', imageRequest, { error });
-    return errorResponse(502, 'Image transformation failed');
+    const failureId = logImageFailure(stage, imageRequest, { error });
+    return errorResponse(
+      502,
+      stage === 'source' ? 'Image source unavailable' : 'Image transformation failed',
+      undefined,
+      failureId,
+    );
+  } finally {
+    clearTimeout(sourceTimer);
   }
 }

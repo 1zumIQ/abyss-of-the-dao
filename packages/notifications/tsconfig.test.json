@@ -1,9 +1,12 @@
 {
   "extends": "./tsconfig.json",
   "compilerOptions": {
-    "tsBuildInfoFile": "../../node_modules/.tmp/notifications-tsconfig.test.tsbuildinfo",
-    "types": ["node"]
+    "types": [
+      "node",
+      "@testing-library/jest-dom/vitest"
+    ],
+    "tsBuildInfoFile": "../../node_modules/.tmp/notifications-tsconfig.test.tsbuildinfo"
   },
-  "include": ["src/**/*.test.ts", "src/**/*.test.tsx", "testing/**/*.ts"],
-  "exclude": []
+  "include": ["vitest.config.ts", "src/**/*.d.ts", "src/**/*.test.ts", "src/**/*.test.tsx", "testing/**/*.ts", "testing/**/*.tsx"],
+  "exclude": ["src/server/actors"]
 }

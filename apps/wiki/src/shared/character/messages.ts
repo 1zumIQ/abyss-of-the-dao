@@ -1,0 +1,36 @@
+import { defineMessages } from '@daoyuan/i18n/core';
+
+export const messages = defineMessages({
+  en: {
+    male: "Male",
+    female: "Female",
+    intersex: "Intersex",
+    malePortraitVariant: "Gender: male, female portrait available",
+    genderValue: "Gender: {p0}",
+    expand: "Expand",
+    collapse: "Collapse",
+    noInformation: "No information available",
+    aliases: "Aliases",
+    world: "World",
+    affiliation: "Sect / faction",
+    unknown: "Unknown",
+    realm: "Realm",
+    gender: "Gender",
+  },
+  zh: {
+    male: "男",
+    female: "女",
+    intersex: "双性",
+    malePortraitVariant: "性别：男，可切换女性画像",
+    genderValue: "性别：{p0}",
+    expand: "展开",
+    collapse: "收起",
+    noInformation: "暂无资料",
+    aliases: "别名",
+    world: "世界",
+    affiliation: "宗门/势力",
+    unknown: "未知",
+    realm: "境界",
+    gender: "性别",
+  },
+});

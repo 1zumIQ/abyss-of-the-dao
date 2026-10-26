@@ -6,8 +6,8 @@ import {
   createWorkshopR2BlobPlatform,
   createWorkshopR2RegistryCurrentPointerStore,
   createWorkshopR2RegistryReadinessBlobPort,
-} from '@/platform/blob/server/r2-blob-adapter';
-import { resolveWorkshopR2RuntimeConfig } from '@/platform/blob/server/r2-runtime-config';
+} from './r2-blob-adapter';
+import { resolveWorkshopR2RuntimeConfig } from '@daoyuan/blob/workshop/server/r2-runtime-config';
 
 export {
   isAuthenticWorkshopBlobProviderRuntimeConfigurationError,

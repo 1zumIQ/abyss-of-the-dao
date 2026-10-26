@@ -2,8 +2,8 @@ import 'server-only';
 
 import { env } from 'cloudflare:workers';
 
-import type { WorkshopCleanupOutboxTopic } from '@/modules/cleanup/domain';
-import type { SanitizedWorkshopError } from '@/platform/observability';
+import type { WorkshopCleanupOutboxTopic } from '@daoyuan/database/workshop/cleanup-outbox/messages';
+import type { SanitizedWorkshopError } from '@daoyuan/workshop-observability/failure';
 
 type CleanupQueueSendOptions = Readonly<{
   delaySeconds?: number;

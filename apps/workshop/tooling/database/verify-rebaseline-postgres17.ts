@@ -17,28 +17,28 @@ import {
   postgres17RelationNotNullConstraintSql,
   readPostgres17ServerVersion,
   readPostgres17WorkshopCatalog,
-} from './migration-plumbing';
+} from '@daoyuan/database/tooling/workshop/migration-plumbing';
 import {
   compareWorkshopCatalogManifests,
   createWorkshopCatalogManifest,
   normalizeWorkshopCatalogRuntimeOwnership,
   summarizeWorkshopCatalog,
   workshopFunctionSearchPathConfiguration,
-} from '../testing/database-catalog';
+} from '@daoyuan/database/tooling/workshop/database-catalog';
 import {
   workshopDatabaseCatalogManifestSha256,
   workshopDatabaseRuntimeCatalogManifestSha256,
-} from './deployment-compatibility';
+} from '@daoyuan/database/tooling/workshop/deployment-compatibility';
 import {
   assertCatalogReaderProvenance,
   assertCatalogRuntimeProvenance,
   readCatalogRuntimeProvenance,
   type CatalogRuntimeProvenance,
-} from '../testing/catalog-runtime-provenance';
+} from '@daoyuan/database/tooling/workshop/catalog-runtime-provenance';
 import {
   readWorkshopConsolidationReference,
   type WorkshopConsolidationReference,
-} from '../testing/database-consolidation-reference';
+} from '@daoyuan/database/tooling/workshop/database-consolidation-reference';
 import {
   createPostgres17Database as createDatabase,
   executePostgres17Sql as executeSql,
@@ -47,11 +47,12 @@ import {
   runLocalProcess as runProcess,
   startLocalPostgres17,
   stopLocalPostgres17,
-} from './local-postgres17';
-import { workshopMigrationTimeouts } from './safe-migration-runner';
+} from '@daoyuan/database/tooling/workshop/local-postgres17';
+import { workshopMigrationTimeouts } from '@daoyuan/database/tooling/workshop/safe-migration-runner';
 import {
   freezeWorkshopMigrationLineage,
-} from './current-lineage-verifier';
+} from '@daoyuan/database/tooling/workshop/current-lineage-verifier';
+import { workshopMigrationsFolder } from '@daoyuan/database/tooling/workshop/migration-contract';
 import {
   workshopRebaselineDatabaseResetSql,
   workshopRebaselineRejectMutationFunctionSql,
@@ -65,7 +66,6 @@ const migrationTable = '__workshop_migrations';
 
 const scriptDirectory = dirname(fileURLToPath(import.meta.url));
 const repositoryRoot = resolve(scriptDirectory, '../../../..');
-const candidateMigrationsFolder = resolve(scriptDirectory, '../../drizzle');
 
 const journalSchema = z.object({
   version: z.string(),
@@ -593,7 +593,7 @@ async function verify(
   ] = await Promise.all([
     loadMigrations(referenceMigrationsFolder),
     loadMigrations(candidateInitialMigrationsFolder),
-    loadMigrations(candidateMigrationsFolder),
+    loadMigrations(workshopMigrationsFolder),
   ]);
   if (referenceMigrations.length !== reference.source.journal.entryCount) {
     throw new Error(

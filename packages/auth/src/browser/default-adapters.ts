@@ -35,6 +35,7 @@ import {
   encodeExternalAuthAttemptResultRequest,
   encodeExternalAuthCapabilityRequest,
   encodeExternalAuthOpenRequest,
+  decodeExternalAuthOpenFailure,
   encodePendingAuthRedirect,
   normalizeAuthReturnToLocation,
   resolveAuthResultMessage,
@@ -52,6 +53,7 @@ import {
   type PendingAuthRedirect,
   type ResolvedAuthResultMessage,
 } from '@daoyuan/auth/contracts';
+import { observeRequestLifetime } from '@daoyuan/monitoring/request-lifetime';
 import { z } from 'zod';
 
 import { createDefaultDpopConsumerPort } from './dpop-adapter';
@@ -121,20 +123,35 @@ function classifyDecodedFailure(
     : { kind: 'terminal', stage, reason: 'invalid-schema', diagnostics: { error, status, failureId } };
 }
 
+/**
+ * Fetches a constant same-origin Auth path. A rejection keeps the original
+ * error with the endpoint, time to rejection and whether `pagehide` fired
+ * while pending, which separates document teardown from transport loss.
+ */
+async function fetchAuthEndpoint(
+  path: string,
+  init: RequestInit,
+  stage: AuthFailureStage,
+): Promise<Readonly<{ kind: 'response'; response: Response } | { kind: 'failure'; failure: AuthAdapterFailure }>> {
+  const observed = await observeRequestLifetime(() => fetch(path, init));
+  if (observed.status === 'fulfilled') return { kind: 'response', response: observed.value };
+  const error = observed.reason;
+  if (init.signal?.aborted) throw error;
+  // Sentry's server-side scrubbing replaces values that contain "auth".
+  const request = { endpoint: path.replace('/api/auth/', '/'), ...observed.lifetime };
+  return { kind: 'failure', failure: { kind: 'retryable', stage, reason: 'network', diagnostics: { error, request } } };
+}
+
 async function requestJson<Value>(
-  input: RequestInfo | URL,
+  path: string,
   init: RequestInit,
   stage: AuthFailureStage,
   currentSchemaVersion: number,
   decode: (value: unknown) => Value,
 ): Promise<AuthHttpResult<Value>> {
-  let response: Response;
-  try {
-    response = await fetch(input, init);
-  } catch (error) {
-    if (init.signal?.aborted) throw error;
-    return { kind: 'failure', failure: { kind: 'retryable', stage, reason: 'network', diagnostics: { error } } };
-  }
+  const fetched = await fetchAuthEndpoint(path, init, stage);
+  if (fetched.kind === 'failure') return fetched;
+  const { response } = fetched;
   if (!response.ok) {
     return { kind: 'failure', failure: mapHttpFailure(stage, response.status, responseFailureId(response)) };
   }
@@ -160,17 +177,13 @@ async function requestJson<Value>(
 }
 
 async function requestEmpty(
-  input: RequestInfo | URL,
+  path: string,
   init: RequestInit,
   stage: AuthFailureStage,
 ): Promise<AuthHttpResult<undefined>> {
-  let response: Response;
-  try {
-    response = await fetch(input, init);
-  } catch (error) {
-    if (init.signal?.aborted) throw error;
-    return { kind: 'failure', failure: { kind: 'retryable', stage, reason: 'network', diagnostics: { error } } };
-  }
+  const fetched = await fetchAuthEndpoint(path, init, stage);
+  if (fetched.kind === 'failure') return fetched;
+  const { response } = fetched;
   return response.status === 204
     ? { kind: 'success', value: undefined }
     : { kind: 'failure', failure: mapHttpFailure(stage, response.status, responseFailureId(response)) };
@@ -421,32 +434,20 @@ function createHttpPort(
       proof: string,
       signal?: AbortSignal,
     ): Promise<AuthDpopTokenExchangeResult> {
-      let response: Response;
-      try {
-        response = await fetch('/api/auth/dpop/token', {
-          method: 'POST',
-          credentials: 'omit',
-          cache: 'no-store',
-          headers: {
-            Accept: 'application/json',
-            'Content-Type': 'application/json',
-            DPoP: proof,
-          },
-          body: JSON.stringify(encodeDpopTokenExchangeRequest(request)),
-          ...(signal ? { signal } : {}),
-        });
-      } catch (error) {
-        if (signal?.aborted) throw error;
-        return {
-          kind: 'failure',
-          failure: {
-            kind: 'retryable',
-            stage: 'grant-exchange',
-            reason: 'network',
-            diagnostics: { error },
-          },
-        };
-      }
+      const fetched = await fetchAuthEndpoint('/api/auth/dpop/token', {
+        method: 'POST',
+        credentials: 'omit',
+        cache: 'no-store',
+        headers: {
+          Accept: 'application/json',
+          'Content-Type': 'application/json',
+          DPoP: proof,
+        },
+        body: JSON.stringify(encodeDpopTokenExchangeRequest(request)),
+        ...(signal ? { signal } : {}),
+      }, 'grant-exchange');
+      if (fetched.kind === 'failure') return fetched;
+      const { response } = fetched;
       let value: unknown;
       try {
         value = await response.json();
@@ -745,6 +746,7 @@ function createExternalBrowserPort(): AuthExternalBrowserPort {
   let activeBridge: ExternalAuthBridge | null = null;
   let recoveryEnabled = false;
   const listeners = new Set<(bridge: ExternalAuthBridge) => void>();
+  const openFailureListeners = new Set<Readonly<{ bridge: ExternalAuthBridge; listener: () => void }>>();
   let listening = false;
   const parent = (): Window => window.parent;
   const onMessage = (event: MessageEvent<unknown>) => {
@@ -752,6 +754,14 @@ function createExternalBrowserPort(): AuthExternalBrowserPort {
     const targetOrigin = event.origin === 'null' ? '*' : event.origin;
     const fromActiveParent = activeBridge?.parent === event.source
       && activeBridge?.targetOrigin === targetOrigin;
+    const openFailure = decodeExternalAuthOpenFailure(event.data);
+    if (openFailure) {
+      if (!fromActiveParent) return;
+      for (const subscription of [...openFailureListeners]) {
+        if (subscription.bridge.bridgeId === openFailure.bridgeId) subscription.listener();
+      }
+      return;
+    }
     const recovery = workshopAuthRecoveryCodec.safeDecode(event.data);
     if (recovery.success && recovery.data.data.type === 'workshop-recovery-capability') {
       if (fromActiveParent && activeBridge?.bridgeId === recovery.data.data.bridgeId) {
@@ -802,6 +812,14 @@ function createExternalBrowserPort(): AuthExternalBrowserPort {
       } catch {
         return false;
       }
+    },
+    subscribeOpenFailure(bridge, listener) {
+      // A bridge exists only while a capability subscription listens for messages.
+      const subscription = Object.freeze({ bridge, listener });
+      openFailureListeners.add(subscription);
+      return () => {
+        openFailureListeners.delete(subscription);
+      };
     },
     subscribeCapability(listener) {
       listeners.add(listener);

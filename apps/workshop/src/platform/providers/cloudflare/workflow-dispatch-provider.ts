@@ -5,15 +5,12 @@ import { env } from 'cloudflare:workers';
 import {
   publicationWorkflowInputCodec,
   publicationWorkflowInputDataSchemaV1,
-} from '@/modules/publication/domain';
+} from '@daoyuan/publication/domain';
 import {
   validationExecutionWorkflowInputCodec,
   validationRunIdSchema,
-} from '@/modules/validation/domain';
-import type {
-  WorkshopWorkflowDispatchProvider,
-  WorkshopWorkflowDispatchWork,
-} from '@/platform/workflow-dispatch';
+} from '@daoyuan/validation/domain';
+import type { WorkshopWorkflowDispatchProvider, WorkshopWorkflowDispatchWork } from '@daoyuan/workflow-dispatch/server';
 
 import {
   cloudflareValidationWorkflowInstanceId,

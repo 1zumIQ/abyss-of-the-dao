@@ -237,9 +237,10 @@ describe('Notification center', () => {
     await act(() => setClientLocale('en'));
     expect(screen.getByText('Restoring notification…')).toBeTruthy();
     await act(async () => { finishRestore!(); });
-    expect(await screen.findByText(failed ? 'Could not restore this notification.' : 'Notification restored.')).toBeTruthy();
+    // A 503 does not prove the Undo was not saved; the refreshed list decides.
+    expect(await screen.findByText(failed ? 'Restoring this notification could not be confirmed. The list now shows whether it was restored.' : 'Notification restored.')).toBeTruthy();
     await act(() => setClientLocale('zh'));
-    expect(screen.getByText(failed ? '未能恢复此通知。' : '已恢复通知。')).toBeTruthy();
+    expect(screen.getByText(failed ? '未能确认是否已恢复此通知。列表现在显示其实际状态。' : '已恢复通知。')).toBeTruthy();
     expect(screen.queryByText('Restoring notification…')).toBeNull();
   });
 
@@ -278,7 +279,7 @@ describe('Notification center', () => {
     await waitFor(() => expect(finishDismiss).toBeDefined());
     await act(() => finishDismiss?.());
     await screen.findByRole('button', { name: 'Notifications, 1 unread' });
-    expect((await screen.findAllByText(/Could not dismiss/)).length).toBeGreaterThan(0);
+    expect((await screen.findAllByText(/Hiding this notification could not be confirmed/)).length).toBeGreaterThan(0);
     expect(screen.queryByRole('button', { name: 'View' })).toBeNull();
     expect(screen.queryByText(item.title)).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Notifications, 1 unread' }));
@@ -309,13 +310,15 @@ describe('Notification center', () => {
     vi.stubGlobal('fetch', fetcher);
     render(<Center double />);
     expect(TestSocket.connections).toHaveLength(2);
-    expect(fetcher).not.toHaveBeenCalled();
-    await act(() => TestSocket.connections[0].open());
-    expect(fetcher).not.toHaveBeenCalled();
-    await act(() => TestSocket.connections[1].open());
+    // The count is read while both subscriptions are still pending.
     await waitFor(() => expect(screen.getAllByRole('button', { name: 'Notifications, 1 unread' })).toHaveLength(2));
     expect(fetcher).toHaveBeenCalledTimes(1);
     expect(fetcher).toHaveBeenCalledWith('/api/notifications/unread-count', expect.objectContaining({ credentials: 'same-origin', cache: 'no-store' }));
+    await act(() => TestSocket.connections[0].open());
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    await act(() => TestSocket.connections[1].open());
+    await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(2));
+    expect(fetcher.mock.calls.every(([url]) => url === '/api/notifications/unread-count')).toBe(true);
   });
 
   it('refreshes advisory signals without marking unseen details read, then acknowledges only the displayed stage', async () => {
@@ -495,7 +498,7 @@ describe('Notification center', () => {
           : notices;
         return Promise.resolve(json(notificationListCodec.encode({ page, hasMore: page === 0, items: timeline.slice(page * 20, (page + 1) * 20) })));
       }
-      return Promise.resolve(json(snapshot(url, item)));
+      return Promise.resolve(json(snapshot(url, acknowledged ? { ...item, unread: false } : item)));
     });
     vi.stubGlobal('fetch', fetcher);
     render(<Center />);
@@ -622,6 +625,54 @@ describe('Notification center', () => {
     expect(screen.getAllByText(item.title)).toHaveLength(2);
   });
 
+  it('shows the saved choices, not the draft, after a vote whose response was lost', async () => {
+    const item = details();
+    const fetcher = vi.fn((url: string) => {
+      if (url.endsWith('/read')) return Promise.resolve(json(notificationDetailsCodec.encode({ ...item, unread: false })));
+      if (url.endsWith('/vote')) return Promise.reject(new TypeError('Failed to fetch'));
+      return Promise.resolve(json(snapshot(url, item)));
+    });
+    vi.stubGlobal('fetch', fetcher);
+    render(<Center />);
+    await connectFeeds();
+    await openDetail();
+    fireEvent.click(screen.getByRole('radio', { name: 'Forest' }));
+    expect(screen.getByRole('radio', { name: 'Forest' })).toHaveProperty('checked', true);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Submit vote' }));
+
+    expect(await screen.findByText(/Your vote could not be confirmed/u)).toBeTruthy();
+    // The reread returned the same saved choices (none); the unsaved draft is gone.
+    await waitFor(() => expect(screen.getByRole('radio', { name: 'Forest' })).toHaveProperty('checked', false));
+  });
+
+  it('does not claim saved choices when the poll cannot be reread after a lost vote', async () => {
+    const item = details();
+    let offline = false;
+    const fetcher = vi.fn((url: string) => {
+      if (url.endsWith('/read')) return Promise.resolve(json(notificationDetailsCodec.encode({ ...item, unread: false })));
+      if (url.endsWith('/vote')) return Promise.reject(new TypeError('Failed to fetch'));
+      if (offline && url === `/api/notifications/${item.id}`) return Promise.reject(new TypeError('Failed to fetch'));
+      return Promise.resolve(json(snapshot(url, item)));
+    });
+    vi.stubGlobal('fetch', fetcher);
+    render(<Center />);
+    await connectFeeds();
+    await openDetail();
+    fireEvent.click(screen.getByRole('radio', { name: 'Forest' }));
+    offline = true;
+
+    fireEvent.click(screen.getByRole('button', { name: 'Submit vote' }));
+
+    expect(await screen.findByText(/could not be reloaded to check it/u)).toBeTruthy();
+    expect(screen.queryByText(/now shows your saved choices/u)).toBeNull();
+    offline = false;
+    fireEvent.click(screen.getByRole('button', { name: 'Reload poll' }));
+
+    expect(await screen.findByText(/now shows your saved choices/u)).toBeTruthy();
+    await waitFor(() => expect(screen.getByRole('radio', { name: 'Forest' })).toHaveProperty('checked', false));
+  });
+
   it('requires a new user submission after stale content and keeps Markdown scripts inert', async () => {
     let item = details({ body: 'Notification body stays visible\n\n[Unsafe](javascript:alert(1))\n\n<script>Hidden script</script>' });
     const votes: number[] = [];
@@ -630,7 +681,7 @@ describe('Notification center', () => {
       if (url.endsWith('/vote')) {
         votes.push(voteNotificationCommandCodec.decodeJson(init.body as string).data.contentRevision);
         if (votes.length === 1) {
-          item = { ...item, contentRevision: 2, polls: [{ ...item.polls[0], question: 'Choose the updated theme' }] };
+          item = { ...item, body: `${item.body}\n\nUpdated notification body`, contentRevision: 2, polls: [{ ...item.polls[0], question: 'Choose the updated theme' }] };
           return Promise.resolve(json(notificationErrorCodec.encode({ code: 'CONTENT_REVISION_CONFLICT' }), 409));
         }
         return Promise.resolve(json(notificationDetailsCodec.encode(item)));
@@ -648,6 +699,7 @@ describe('Notification center', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Submit vote' }));
     expect((await screen.findByRole('alert')).textContent).toMatch(/\S/u);
     expect(screen.getByRole('region', { name: 'Choose the updated theme' })).toBeTruthy();
+    expect(screen.getByText('Updated notification body')).toBeTruthy();
     expect(votes).toEqual([1]);
     fireEvent.click(screen.getByRole('radio', { name: 'Ocean' }));
     fireEvent.click(screen.getByRole('button', { name: 'Submit vote' }));
@@ -910,7 +962,12 @@ describe('Notification center', () => {
     await connectFeeds();
     fireEvent.click(screen.getByRole('button', { name: /Notifications/ }));
     const alert = await screen.findByRole('alert');
-    expect(within(alert).getByText('Something went wrong. Try again.')).toBeTruthy();
+    expect(within(alert).getByText('Could not reach notifications. Check your connection and try again.')).toBeTruthy();
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    fireEvent.click(within(alert).getByRole('button', { name: 'Copy diagnostics' }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith(expect.stringContaining('Stage: transport')));
+    expect(writeText.mock.calls[0]?.[0]).toContain('Operation: notifications.read_list');
     const retry = within(alert).getByRole('button', { name: 'Try again' });
     available = true;
     fireEvent.click(retry);

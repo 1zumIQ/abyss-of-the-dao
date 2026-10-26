@@ -2,33 +2,29 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { provider } from '@/tooling/testing/render-with-providers';
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { ModalInteractionProvider } from '@/modules/catalog/modal/client';
-import { UserPreferencesProvider } from '@/modules/catalog/preferences/client';
+import { ModalInteractionProvider } from '@/features/modal/navigation/ModalInteractionProvider';
+import { UserPreferencesProvider } from '@/features/preferences/UserPreferencesProvider';
 import { ToastProvider } from '@daoyuan/ui/toast';
 import { renderWithProviders } from '@/tooling/testing/render-with-providers';
 import ShareModalPage from './page';
-import type { ReadyShareLanding, ShareLandingResult } from '@/modules/catalog/sharing/server';
-import {
-  encodeFavoriteListPreference,
-  encodeVersionPreference,
-  FAVORITES_STORAGE_KEY,
-  VERSION_STORAGE_KEY,
-} from '@/modules/catalog/preferences/domain';
+import type { ReadyShareLanding, ShareLandingResult } from '@/platform/sharing/landing';
+import { encodeFavoriteListPreference, encodeVersionPreference } from '@/features/preferences/preference-storage-codecs';
+import { FAVORITES_STORAGE_KEY, VERSION_STORAGE_KEY } from '@/features/preferences/preferences';
 
 const replaceMock = vi.hoisted(() => vi.fn());
 const backMock = vi.hoisted(() => vi.fn());
 const pushMock = vi.hoisted(() => vi.fn());
 const mockResolveCachedDirectShareLanding = vi.hoisted(() => vi.fn());
 
-vi.mock('next/navigation', async () => { const { createNextNavigationMock } = await import('@/tooling/testing/mock-next-navigation'); return createNextNavigationMock({
+vi.mock('next/navigation', async () => { const { createNextNavigationMock } = await import('@daoyuan/config/testing/next-navigation'); return createNextNavigationMock({
   useRouter: () => ({ push: pushMock, replace: replaceMock, back: backMock }),
   usePathname: vi.fn(() => window.location.pathname),
   useSearchParams: () => new URLSearchParams(window.location.search),
 }); });
 
-vi.mock('@/modules/catalog/sharing/server', async () => {
-  const actual = await vi.importActual<typeof import('@/modules/catalog/sharing/server')>(
-    '@/modules/catalog/sharing/server',
+vi.mock('@/platform/sharing/landing', async () => {
+  const actual = await vi.importActual<typeof import('@/platform/sharing/landing')>(
+    '@/platform/sharing/landing',
   );
   return {
     ...actual,

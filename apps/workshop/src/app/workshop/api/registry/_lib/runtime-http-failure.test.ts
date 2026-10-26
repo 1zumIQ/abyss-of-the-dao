@@ -3,9 +3,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   createSanitizedWorkshopFailure,
   type SanitizedWorkshopFailure,
-} from '@/platform/observability';
-import { installWorkshopFailureReporter } from '@/platform/observability/server/reporter';
-import { enrichWorkshopFailureContext } from '@/platform/observability/server/failure-phase';
+} from '@daoyuan/workshop-observability/failure';
+import { installWorkshopFailureReporter } from '@daoyuan/workshop-observability/server/reporter';
+import { enrichWorkshopFailureContext } from '@daoyuan/workshop-observability/server/failure-phase';
 
 import { workshopDownloadRankingRuntimeHandlers } from './download-ranking-runtime-handler';
 import { artifactHttpHandlers } from './materialized-artifact-runtime-handler';

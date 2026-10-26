@@ -1,5 +1,5 @@
-import { getNotifications } from '@/modules/notifications/server/consumer';
+import { wikiNotificationConsumer } from '@/platform/notifications/consumer';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
-export const GET = getNotifications;
+export const GET = wikiNotificationConsumer.getNotifications;

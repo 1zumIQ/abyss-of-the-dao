@@ -11,23 +11,8 @@ import { NextRequest } from 'next/server';
 import { matchesMiddleware } from '../node_modules/vinext/dist/server/middleware-matcher.js';
 import { describe, expect, it, vi } from 'vitest';
 
-import {
-  classifyWorkshopAccessRequest,
-  createWorkshopAccessProxy,
-  createWorkshopAccessPolicy,
-  WORKSHOP_AUTH_SESSION_PATH,
-  WORKSHOP_ACCESS_GATE_DENIED_PATH,
-  WORKSHOP_ACCESS_GATE_PREPARING_PATH,
-  WORKSHOP_ACCESS_GATE_UNAVAILABLE_PATH,
-  WORKSHOP_EMBED_ACCESS_GATE_DENIED_PATH,
-  WORKSHOP_EMBED_ACCESS_GATE_UNAUTHENTICATED_PATH,
-  WORKSHOP_EMBED_ACCESS_GATE_UNAVAILABLE_PATH,
-  WORKSHOP_HEALTHZ_PATH,
-  WORKSHOP_READINESS_ROOT_PATH,
-  WORKSHOP_REGISTRY_DISCOVERY_PATH,
-  WORKSHOP_REGISTRY_PACKAGE_LIST_PATH,
-  type WorkshopAccessResult,
-} from '@/modules/access/server';
+import { classifyWorkshopAccessRequest, createWorkshopAccessProxy, WORKSHOP_AUTH_SESSION_PATH, WORKSHOP_ACCESS_GATE_DENIED_PATH, WORKSHOP_ACCESS_GATE_PREPARING_PATH, WORKSHOP_ACCESS_GATE_UNAVAILABLE_PATH, WORKSHOP_EMBED_ACCESS_GATE_DENIED_PATH, WORKSHOP_EMBED_ACCESS_GATE_UNAUTHENTICATED_PATH, WORKSHOP_EMBED_ACCESS_GATE_UNAVAILABLE_PATH, WORKSHOP_HEALTHZ_PATH, WORKSHOP_READINESS_ROOT_PATH, WORKSHOP_REGISTRY_DISCOVERY_PATH, WORKSHOP_REGISTRY_PACKAGE_LIST_PATH } from '@/platform/access/proxy';
+import { createWorkshopAccessPolicy, type WorkshopAccessResult } from '@daoyuan/workshop-governance/access/server';
 
 const { config: PROXY_CONFIG, createWorkshopLocaleProxy } = await vi.importActual<{
   config: { matcher: readonly string[] };
@@ -99,6 +84,27 @@ describe('Workshop hidden locale routing', () => {
     expect(response.headers.get('set-cookie')).toBeNull();
     expect(response.headers.get('x-middleware-override-headers')).toBeNull();
     expect(gate.readAccess).not.toHaveBeenCalled();
+  });
+
+  it('does not save an anonymous default without a language header', async () => {
+    const gate = localizedProxy({ kind: 'unauthenticated' });
+    const response = await gate.proxy(workshopRequest('/workshop'));
+
+    expect(getRewrittenUrl(response)).toBe('https://daoyuan.example/workshop/en');
+    expect(response.headers.get('set-cookie')).toBeNull();
+    expect(response.headers.get('x-middleware-set-cookie')).toBeNull();
+    expect(response.headers.get('location')).toBeNull();
+  });
+
+  it('persists an explicit locale URL before canonicalizing it', async () => {
+    const gate = localizedProxy({ kind: 'unauthenticated' });
+    const response = await gate.proxy(workshopRequest('/workshop/zh', {
+      headers: { 'Accept-Language': 'en' },
+    }));
+
+    expect(response.status).toBe(307);
+    expect(response.headers.get('location')).toBe('https://daoyuan.example/workshop');
+    expect(response.headers.get('set-cookie')).toContain('daoyuan.locale=zh');
   });
 
   it('keeps the public auth boundary and every credential before localizing a rejected page', async () => {

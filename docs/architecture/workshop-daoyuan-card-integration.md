@@ -1,6 +1,6 @@
 # Workshop and DaoYuan Card Integration
 
-Exact CardManifest describes reviewed core/components/source-backed entries/defaults for one canonical game version. Shared game-version definitions own coreVersion/formal name/aliases/capabilities; source card is immutable audited input. Wiki current series selection cannot rewrite old exact identity/hash. Catalog Data uniquely builds manifests, pools and derived injection components; no app source is imported across Workshop/Scripts.
+Exact CardManifest describes reviewed core/components/source-backed entries/defaults for one canonical game version. Shared game-version definitions own coreVersion/formal name/aliases/capabilities; source card is immutable audited input. Wiki current series selection cannot rewrite old exact identity/hash. Card Data uniquely builds manifests, pools and derived injection components from Data's source exports; no app source is imported across Workshop/Scripts.
 
 Character package manually declares appropriate reviewed core/injection SemVer dependency. Build generates original/Workshop random injection alternatives with peer conflict and source/target carrier; runtime does not invent dependencies from content type or cardinality. daoyuan.core remains required root; full proposed graph covers all installed packages and selected components, not isolated per-package solve.
 

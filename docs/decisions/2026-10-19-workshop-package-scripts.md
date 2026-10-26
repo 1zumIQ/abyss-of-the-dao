@@ -17,6 +17,13 @@
 > tools, parallel scan branches, direct Workflow classification and an Agent
 > bypass threshold initially set to prevent all skips. Select Think with
 > ThinkWorkflow.
+>
+> Target ownership aligned on 2026-10-25 with the
+> [capability-package decision](./2026-10-24-capability-packages-and-domain-consolidation.md).
+
+Native package-script support and Script Review remain unimplemented. This
+documentation revision defines boundaries and requirements; it does not implement
+either feature or create a workspace, SDK configuration, runtime or deployment.
 
 ## Context
 
@@ -49,8 +56,8 @@ migration policy.
 1. Add a `script` entry kind to the existing package content model. One package
    may contain multiple scripts or mix scripts with existing entry kinds.
    Workshop entry identity remains separate from native script IDs.
-2. Install only into the current character's native script collection. Extend
-   the existing Scripts adapter, controller and installation ledger. Existing
+2. Installation targets only the current character's native script collection.
+   Tavern Runtime owns the adapter, controller and installation ledger. Existing
    ownership evidence determines which entries may be updated or removed;
    ordinary scripts are not adopted by name or imported ID. A native ID that no
    longer matches the ledger follows existing ownership/source-conflict handling,
@@ -60,9 +67,10 @@ migration policy.
    code loading is outside the publishing contract. Validation checks normal
    syntax/module cases, while existing review handles other code-loading
    patterns; this does not claim sandbox isolation or exhaustive code analysis.
-4. Reuse the entry editor, Tavern JSON importer and their WebMCP operations.
-   Import one native script object into one entry. Preserve authored code and
-   native fields without inventing a script-folder model or a build service.
+4. Editor owns script editing and Tavern JSON import through the existing entry
+   and WebMCP operations. One native script object represents one entry. Authored
+   code and native fields retain their meaning; there is no script-folder model
+   or hosted build service.
 5. Use author defaults and the user's preview selection for entry enablement.
    Leave the native character-script master switch under host/user control and
    distinguish installed state from actual execution when that switch is off.
@@ -78,13 +86,17 @@ migration policy.
    installed content; they do not schedule startup or wait for script readiness.
    Installation success remains a confirmed managed write, not proof that every
    script initialized successfully.
-8. Evolve only the affected contracts through their existing versioned owners.
-   Preserve shipped readers and original signed bytes under
-   [schema evolution](../architecture/schema-evolution.md). Deliver readers
-   before new writers; older peers must not silently drop the new entry kind.
-9. Add advisory analysis of each frozen script-bearing submission through the
-   existing Workflow dispatch, storage and review owners. Packages without script
-   entries skip AI review. Use `ThinkWorkflow` for prechecks, deterministic stage
+8. Affected contracts retain their versioned owners, reachable shipped readers
+   and original signed bytes under
+   [schema evolution](../architecture/schema-evolution.md). Script-bearing
+   publication and installation require supporting readers; older peers must
+   reject unsupported operations before mutation rather than silently drop scripts.
+9. Script Review owns advisory analysis, repositories and reports for each frozen
+   script-bearing submission. Editor atomically admits the frozen Submission and
+   analysis attempt, then invokes dispatch/recovery after commit. Review owns human
+   decisions and their audit/publication-admission transaction. Workshop supplies
+   configured runtime resources and routes. Packages without
+   script entries skip analysis. `ThinkWorkflow` owns prechecks, deterministic stage
    dependencies and final analysis settlement, with a `Think` Agent in a
    Cloudflare Durable Object. Run original-source JS-X-Ray scanning
    and optional webcrack in parallel in the Sandbox; scan derived code after
@@ -95,7 +107,7 @@ migration policy.
    partial evidence, prevent Agent bypass and still attempt the remaining stages
    when their source and runtimes are available. The decision records the
    specific analysis attempt/report and state, which later retries cannot rewrite.
-10. Allow the Workflow to skip Agent review using one configurable threshold:
+10. The analysis Workflow may skip Agent review using one configurable threshold:
     `bypassScore = 1 - max(riskProbabilities)` across all scripts and configured
     security/publishing-risk questions. Bypass requires complete pre-Agent
     analysis and `bypassScore > agentBypassThreshold`. Set the threshold to `1`
@@ -106,12 +118,45 @@ migration policy.
     Validation and human review in place and is shown explicitly in the report.
     The [security review spec](../compose/spec/workshop-script-security-review.md)
     owns the detailed processing, threshold and failure rules.
-11. Scope the Think Agent and review workspace to one analysis attempt. Existing
-    dispatch starts the review through the Agent's `runWorkflow()` so the SDK
-    supplies its context. Use `step.prompt()` and the report's Zod schema for
+11. The Think Agent and review workspace are scoped to one analysis attempt.
+    Editor's post-commit dispatch invokes Script Review through the configured
+    Agent's `runWorkflow()` so the SDK supplies its context. Use `step.prompt()`
+    and the report's Zod schema for
     durable Agent submission, result delivery and validation. Workflow code
-    retains Sandbox analysis stages, report persistence and settlement. Concrete
-    tools will be chosen during implementation based on actual review needs.
+    retains Sandbox analysis stages and analysis settlement through Script Review's
+    repositories using the configured database and storage clients. SDK turn
+    completion is not the analysis business status.
+
+## Package boundaries
+
+| Owner | Responsibility |
+| --- | --- |
+| `@daoyuan/domain` | Script entry and frozen-content models, versioned signed/host contracts, deterministic transformations and compilation/archive primitives. |
+| `@daoyuan/rules` | Deterministic content, self-contained-code, compatibility and artifact-verification policies. |
+| `@daoyuan/editor` | Complete authoring UI/state, editing/import, queries/mutations/repositories, frozen Submission and analysis-attempt admission, and post-commit dispatch/recovery invocation. |
+| `@daoyuan/previewer` | Configuration selection, source comparison and preview state without executing submitted scripts. |
+| `@daoyuan/tavern-runtime` | Character targeting, managed identity, installation, persistence confirmation and recovery; native Tavern Helper owns script execution. |
+| `@daoyuan/script-review` | Complete analysis attempt lifecycle, tool/model/Workflow execution core, repositories, evidence, bypass policy, reports and browser-safe report presentation. No human approval or publication authority. |
+| `@daoyuan/publication` | Release lifecycle and execution for human-approved frozen content, using Domain construction and Rules verification. |
+| `@daoyuan/review` | Human review UI/state, reads and repositories, decision timing, and atomic decision/audit/Publication admission using the exact frozen submission and analysis evidence. |
+| `@daoyuan/validation` | Validation runtime admission, runner and report lifecycle, composing deterministic Rules rather than owning script analysis. |
+| `@daoyuan/database` | One shared schema/migration lineage and transaction primitives; capability repositories participate in the same required transaction. |
+| Workshop App | Pages/routes, configured database/R2/Cloudflare entrypoints and credentials, provider binding and final delivery composition. |
+
+Script Review and Publication are sibling capabilities with no dependency on
+each other. Script Review uses Domain's content models and Rules where a precheck
+needs deterministic content policy. Editor admits analysis before human review;
+Review admits Publication after approval. Editor records Script Review's `pending`
+attempt and the frozen Submission in one transaction through their owning
+operations; dispatch follows commit. Review records the human decision, its
+specific analysis evidence and any approved Publication atomically. Shared
+database primitives preserve these transactions; package extraction never splits
+a commit into independent operations. Analysis completion or later retries cannot
+create Publication or rewrite an earlier decision.
+
+The [capability-package specification](../architecture/capability-package-boundaries.md)
+owns the complete target dependency constraints. App source and configured
+providers do not become dependencies of these capability packages.
 
 ## Alternatives and tradeoffs
 
@@ -146,22 +191,19 @@ Tavern's native runtime. Tool failures and model findings remain visible evidenc
 for the existing human review, with deterministic publishing rules retaining
 their authority.
 
-## Acceptance criteria
+## Goals and evidence limits
 
-The [specification](../compose/spec/workshop-package-scripts.md#acceptance-and-delivery)
-owns behavioral acceptance and verification. A representative self-contained
-script with a button and initial variables must complete import, authoring,
-publication, preview, installation, switching, upgrade/downgrade and uninstall.
-Prove `data` replacement on version changes, preservation on same-release switch
-changes, respect for the native master switch, and preservation of unrelated
-scripts. Verify a startup variable change and a native ID conflict against the
-real host contract. The linked security review spec also requires recoverable
-analysis dispatch, parallel scan branches, remaining-stage attempts after
-individual tool failures, no first-version Agent bypass, decision timing and
-immutable contemporaneous audit evidence. Verify ThinkWorkflow's recoverable
-structured-report handoff. Pin compatible experimental SDK versions and check
-the operator API's streaming tool calls before claiming runtime acceptance.
+- Script entries participate in the existing content, review and installation
+  contracts, preserving authored values, managed ownership and historical readers.
+- One analysis capability supplies attributable evidence without replacing
+  deterministic validation or the human decision.
+- Publication operates only on human-approved frozen content; analysis and release
+  attempts retain separate identities and lifecycles.
+- Runtime ownership stays explicit: analysis tools run in the Sandbox, model
+  execution follows the chosen Think/ThinkWorkflow contract, and native script
+  execution remains with Tavern Helper.
 
-This ADR records the agreed direction, not implementation or deployment
-completion. Existing architecture and shipped compatibility specifications
-remain authoritative until implementation updates their owning contracts.
+The specifications record required behavior, not implementation, detection quality
+or runtime/deployment verification. SDK/image compatibility and the operator API's
+streaming-tool and structured-answer behavior have no runtime verification evidence
+from this documentation revision. Existing shipped compatibility remains binding.

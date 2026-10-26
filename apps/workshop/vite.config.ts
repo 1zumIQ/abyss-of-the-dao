@@ -2,6 +2,7 @@ import { fileURLToPath } from 'node:url';
 
 import { cloudflare } from '@cloudflare/vite-plugin';
 import { developmentInspectorPort } from '@daoyuan/config/development-ports';
+import { vinextBrowserSentryRelease } from '@daoyuan/cli/sentry';
 import { resolvePlatformProvider } from '@daoyuan/schema/platform-provider';
 import { responseStoreAdapter } from '@vinext/cloudflare/cache/response-store-adapter';
 import { imagesOptimizer } from '@vinext/cloudflare/images/images-optimizer';
@@ -44,27 +45,30 @@ const cloudflareLocalPreviewWorkerEntries = new Set([
   )),
 ]);
 const publishedCardManifestPayloadRoot = fileURLToPath(new URL(
-  '../../packages/catalog-data/src/workshop/card-manifests/published-manifests',
+  '../../packages/card-data/src/manifests/published-manifests',
   import.meta.url,
 ));
-const workshopObservabilityRoot = fileURLToPath(new URL(
-  './src/platform/observability',
-  import.meta.url,
-));
+// Workshop failure reporting and the App's consented Sentry binding stay out
+// of the browser entry; only the loader that defers them may be static.
+const workshopObservabilityRoots = [
+  fileURLToPath(new URL('../../packages/workshop-observability/src', import.meta.url)),
+  fileURLToPath(new URL('./src/platform/observability', import.meta.url)),
+];
 const workshopObservabilityLoader = fileURLToPath(new URL(
   './src/platform/observability/client/loader.ts',
   import.meta.url,
 ));
 const localPreviewGraphModule = fileURLToPath(new URL(
-  './src/modules/local-preview/ui/components/LocalPreviewGraph.tsx',
+  '../../packages/previewer/src/ui/components/LocalPreviewGraph.tsx',
   import.meta.url,
 ));
 
 function isOptionalBrowserObservabilityModule(moduleId: string): boolean {
   const cleanModuleId = moduleId.split('?', 1)[0]!;
   return cleanModuleId !== workshopObservabilityLoader
-    && (cleanModuleId === workshopObservabilityRoot
-      || cleanModuleId.startsWith(`${workshopObservabilityRoot}/`)
+    && (workshopObservabilityRoots.some((root) => (
+      cleanModuleId === root || cleanModuleId.startsWith(`${root}/`)
+    ))
       || cleanModuleId.includes('/node_modules/.pnpm/@sentry+')
       || cleanModuleId.includes('/node_modules/@sentry/')
       || cleanModuleId.includes('/node_modules/.pnpm/zod@')
@@ -263,11 +267,13 @@ export default defineConfig(({ command }) => ({
     },
   },
   plugins: [
+    vinextBrowserSentryRelease(),
     workshopDevelopmentBase(),
     inlineRegistryBuildTrustRoot(),
     workshopCloudflareClientBoundaries(),
     enforceCloudflareBundleBoundaries(),
     vinext({
+      react: { compiler: true },
       cache: responseStoreAdapter({ mode: 'self-contained' }),
       images: {
         optimizer: imagesOptimizer(),

@@ -1,9 +1,9 @@
 'use client';
 import { useTranslations } from '@daoyuan/i18n/react';
-import { messages } from '@/modules/shell/application-messages';
+import { messages } from '@/app/workshop/_lib/application-messages';
 
 
-import { EmbedStatus } from '@daoyuan/catalog/embed/ui/status';
+import { EmbedStatus } from '@daoyuan/modal/embed/ui/status';
 import { FileQuestion } from 'lucide-react';
 
 export default function WorkshopModalEntryEmbedNotFound() {

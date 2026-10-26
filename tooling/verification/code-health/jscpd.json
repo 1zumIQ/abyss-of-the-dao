@@ -8,7 +8,7 @@
     "**/node_modules/**",
     "**/generated/**",
     "**/*.d.ts",
-    "**/drizzle/**",
+    "**/migrations/**",
     "**/published-manifests/**",
     "**/card-manifests/character-pools.ts",
     "**/__fixtures__/**",

@@ -4,17 +4,15 @@ import { LocalizedMessage } from '@daoyuan/i18n/react';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 
-import { formatWikiTitle } from '@/modules/catalog/publishing/metadata';
+import { formatWikiTitle } from '@/platform/publishing/metadata';
+import { isBoardPeriodId } from '@/features/rankings/rankings-board';
+import { type ApplauseBoardPeriodKind } from '@daoyuan/applause/application';
 import {
-  isBoardPeriodId,
-  tryResolveBoardPresentation,
-  tryResolveRankingsBoard,
-  type ApplauseBoardPeriodKind,
-} from '@/modules/catalog/applause/server';
-import {
-  RankingsBoard,
-  RankingsBoardUnavailable,
-} from '@/modules/catalog/applause/ui/rankings';
+  tryResolveWikiBoardPresentation,
+  tryResolveWikiRankingsBoard,
+} from '@/platform/applause';
+import { RankingsBoard } from '@/features/rankings/RankingsBoard';
+import { RankingsBoardUnavailable } from '@/features/rankings/RankingsBoardUnavailable';
 
 export async function rankingsPeriodMetadata(
   kind: ApplauseBoardPeriodKind,
@@ -33,8 +31,8 @@ export async function rankingsPeriodMetadata(
 export async function rankingsPeriodBoard(kind: ApplauseBoardPeriodKind, periodId: string) {
   if (!isBoardPeriodId(kind, periodId)) notFound();
 
-  const board = await tryResolveRankingsBoard(kind, periodId);
-  const presentation = board ? await tryResolveBoardPresentation(board) : undefined;
+  const board = await tryResolveWikiRankingsBoard(kind, periodId);
+  const presentation = board ? await tryResolveWikiBoardPresentation(board) : undefined;
 
   if (!presentation) {
     return (

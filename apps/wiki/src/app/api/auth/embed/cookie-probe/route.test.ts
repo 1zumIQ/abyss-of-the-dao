@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   authCookieName,
   readAuthSessionRuntimeConfig,
-} from '@/modules/auth/server';
+} from '@/platform/auth/server';
 import { POST } from './route';
 
 const ROUTE_URL = 'https://daoyuan.mayuworld.com/api/auth/embed/cookie-probe';

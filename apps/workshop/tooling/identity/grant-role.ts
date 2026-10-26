@@ -8,14 +8,14 @@ import {
   parseCliOptions,
 } from '@daoyuan/cli/parse';
 import type * as NextEnv from '@next/env';
-import { publisherIdSchema } from '@/modules/content/domain';
-import { workshopRoleSchema, type WorkshopRole } from '@/modules/identity/domain';
+import { publisherIdSchema } from '@daoyuan/domain/mod-content';
+import { workshopRoleSchema, type WorkshopRole } from '@daoyuan/workshop-governance/identity/domain';
 import {
   createDrizzleOperatorRoleGrantPersistence,
   createWorkshopOperatorRoleGrantService,
   type WorkshopOperatorRoleGrantOutcome,
-} from '@/modules/identity/server';
-import { withWorkshopDb } from '@/platform/database/server';
+} from '@daoyuan/workshop-governance/identity/server';
+import { withWorkshopDb } from '@/platform/database';
 
 const { loadEnvConfig } = createRequire(import.meta.url)('@next/env') as typeof NextEnv;
 

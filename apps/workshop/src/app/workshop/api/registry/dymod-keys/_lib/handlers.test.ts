@@ -3,14 +3,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   createSanitizedWorkshopFailure,
   type SanitizedWorkshopFailure,
-} from '@/platform/observability';
-import { installWorkshopFailureReporter } from '@/platform/observability/server/reporter';
+} from '@daoyuan/workshop-observability/failure';
+import { installWorkshopFailureReporter } from '@daoyuan/workshop-observability/server/reporter';
 
-import {
-  readDymodPublicKeyRegistryDocument,
-  WORKSHOP_DYMOD_KEY_ENVIRONMENT_VARIABLES,
-} from '@/modules/dymod/server';
-import { MAX_WORKSHOP_BROWSER_JSON_RESPONSE_BYTES } from '@/platform/browser-json';
+import { readDymodPublicKeyRegistryDocument } from '@/platform/dymod-keys/public-key-registry';
+import { WORKSHOP_DYMOD_KEY_ENVIRONMENT_VARIABLES } from '@/platform/dymod-keys/signing-config';
+import { MAX_WORKSHOP_BROWSER_JSON_RESPONSE_BYTES } from '@daoyuan/workshop-client/server/browser-json';
 
 import { createWorkshopDymodKeyRegistryHttpHandlers } from './handlers';
 

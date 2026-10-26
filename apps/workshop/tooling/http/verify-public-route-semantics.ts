@@ -3,12 +3,12 @@ import {
   workshopExactReleasePagePath,
   workshopModalEntryEmbedPath,
   workshopPackagePagePath,
-} from '@daoyuan/catalog/embed/protocol/workshop-entry-index';
+} from '@daoyuan/domain/entry-index';
 
 import {
   registryReleaseHistoryApiPath,
   workshopPublisherPagePath,
-} from '@/modules/registry/domain';
+} from '@daoyuan/registry/domain';
 
 import {
   PUBLIC_ROUTE_FIXTURE_PACKAGE_ID,
@@ -219,12 +219,13 @@ async function verifySharedResponses(
   cacheHeader: CacheHeader,
 ): Promise<void> {
   for (const pathname of pathnames) {
-    // Wait for the provider cache to finish populating after the first request.
+    // No cookie jar: a crawler must reuse the default locale without first
+    // retaining a preference cookie. Wait for deferred storage admission.
     const deadline = Date.now() + REQUEST_DEADLINE_MILLISECONDS;
     let cacheStatus: string | null = null;
     do {
       const response = await fetch(new URL(pathname, origin), {
-        headers: { 'accept-language': 'en' },
+        headers: { 'accept-language': '' },
         signal: AbortSignal.timeout(REQUEST_DEADLINE_MILLISECONDS),
       });
       assertHttp(response.status === 200, `Cannot read ${pathname}: ${response.status}`);
@@ -242,13 +243,76 @@ export async function verifySharedEmbedShells(origin: URL, cacheHeader: CacheHea
   await verifySharedResponses(origin, EMBED_SHELL_PATHS, cacheHeader);
 }
 
+async function readStoredPage(
+  origin: URL,
+  pathname: string,
+  cacheHeader: CacheHeader,
+  init: Readonly<{ method?: 'GET' | 'HEAD'; headers?: Readonly<Record<string, string>> }> = {},
+) {
+  const conditional = Object.keys(init.headers ?? {}).some((name) => name.startsWith('if-'));
+  const response = await fetch(new URL(pathname, origin), {
+    method: init.method ?? 'GET',
+    // Fetch adds `Cache-Control: no-cache` to a conditional request unless one is
+    // present; a browser revalidating its cached copy sends no such directive.
+    headers: { 'accept-language': 'en', ...(conditional ? { 'cache-control': 'max-age=0' } : {}), ...init.headers },
+    signal: AbortSignal.timeout(REQUEST_DEADLINE_MILLISECONDS),
+  });
+  return {
+    status: response.status,
+    cacheStatus: response.headers.get(cacheHeader),
+    etag: response.headers.get('etag'),
+    body: await response.text(),
+  };
+}
+
+// RFC 9110 conditional requests against the Response Store's own validator.
+async function verifyStoredPageValidation(
+  origin: URL,
+  pathname: string,
+  cacheHeader: CacheHeader,
+): Promise<void> {
+  const stored = await readStoredPage(origin, pathname, cacheHeader);
+  assertHttp(stored.cacheStatus === 'HIT' && stored.etag !== null, `${pathname} has no stored validator`);
+  const etag = stored.etag;
+  const expectStored = async (
+    label: string,
+    init: Parameters<typeof readStoredPage>[3],
+    status: number,
+  ) => {
+    const result = await readStoredPage(origin, pathname, cacheHeader, init);
+    assertHttp(
+      result.status === status && result.cacheStatus === 'HIT',
+      `${pathname} ${label}: expected ${status} HIT, received ${result.status} ${result.cacheStatus}`,
+    );
+    assertHttp(
+      status !== 200 || init?.method === 'HEAD' || result.body === stored.body,
+      `${pathname} ${label} changed the stored body`,
+    );
+  };
+  await expectStored('matching If-None-Match', { headers: { 'if-none-match': etag } }, 304);
+  await expectStored('If-None-Match: *', { headers: { 'if-none-match': '*' } }, 304);
+  await expectStored('unsatisfied If-Match', { headers: { 'if-match': '"deliberately-different"' } }, 412);
+  await expectStored('invalid If-Modified-Since', { headers: { 'if-modified-since': 'yesterday' } }, 200);
+  await expectStored('If-Range without Range', { headers: { 'if-range': etag } }, 200);
+  const after = await readStoredPage(origin, pathname, cacheHeader);
+  assertHttp(after.etag === etag && after.body === stored.body, `${pathname} validation replaced its stored entry`);
+
+  const deadline = Date.now() + REQUEST_DEADLINE_MILLISECONDS;
+  let head = await readStoredPage(origin, pathname, cacheHeader, { method: 'HEAD' });
+  while (head.cacheStatus !== 'HIT' && Date.now() < deadline) {
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    head = await readStoredPage(origin, pathname, cacheHeader, { method: 'HEAD' });
+  }
+  assertHttp(head.cacheStatus === 'HIT' && head.etag !== null, `${pathname} HEAD did not enter ISR`);
+  await expectStored('HEAD with matching If-None-Match', { method: 'HEAD', headers: { 'if-none-match': head.etag } }, 304);
+  await expectStored('HEAD with Range', { method: 'HEAD', headers: { range: 'bytes=0-15' } }, 200);
+}
+
 // Detail pages have no build-time params; the first request generates them on demand.
 export async function verifySharedPublicPages(origin: URL, cacheHeader: CacheHeader): Promise<void> {
-  await verifySharedResponses(
-    origin,
-    [FIXTURE_PACKAGE_PATH, FIXTURE_RELEASE_PATH, FIXTURE_PUBLISHER_PATH],
-    cacheHeader,
-  );
+  const pathnames = [FIXTURE_PACKAGE_PATH, FIXTURE_RELEASE_PATH, FIXTURE_PUBLISHER_PATH];
+  await verifySharedResponses(origin, pathnames, cacheHeader);
+  for (const pathname of pathnames) await verifyStoredPageValidation(origin, pathname, cacheHeader);
 }
 
 export async function verifyAuthoringDocuments(origin: URL): Promise<void> {

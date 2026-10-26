@@ -4,6 +4,11 @@ Implementation contracts belong to the
 [Discord authentication specification](../architecture/discord-auth-spec.md) and
 [applause specification](../architecture/applause-counter-spec.md). This runbook
 contains configuration names and operational steps, without credential values.
+Auth and Applause own their complete implementations, repositories, lifecycle and
+behavior tests. Wiki hosts the configured routes and binds environment/Redis/Auth/
+cache/Cron resources; Scripts assembles configured Widget releases. The
+[capability target](../architecture/capability-package-boundaries.md) does not alter
+these commands, deployed authorities, keyspaces or rollout requirements.
 
 ## Runtime configuration
 

@@ -16,11 +16,11 @@ import {
   packageListQueryCodec,
   publisherPackageListQueryCodec,
   type PackageListQueryScopeV1,
-} from '@/modules/registry/domain';
+} from '@daoyuan/registry/domain';
 import {
   loadWorkshopMaterializedRegistryContext,
-} from '@/modules/registry/server/materialized/runtime';
-import { parseWorkshopBrowserJsonForRsc } from '@/platform/browser-json';
+} from '@/platform/registry/materialized-runtime';
+import { parseWorkshopBrowserJsonForRsc } from '@daoyuan/workshop-client/server/browser-json';
 
 function registryContext() {
   if (process.env.DAOYUAN_WORKSHOP_ZONE_ENABLED !== 'true') notFound();

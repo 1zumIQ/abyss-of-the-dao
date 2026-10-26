@@ -1,0 +1,78 @@
+import type { ReactNode } from 'react';
+import { SWRConfig } from 'swr';
+
+import {
+  NotificationAdministrationHostProvider,
+  type NotificationAdministrationFailureDetails,
+  type NotificationAdministrationHost,
+} from '@daoyuan/notifications/administration/ui';
+
+export const ADMINISTRATION_TEST_API_PATH = '/api/admin/notifications';
+export const ADMINISTRATION_TEST_FAILURE_ID_HEADER = 'X-Test-Failure-Id';
+
+/** The signed-in session the test host reports; tests switch it to simulate signing in again. */
+export const administrationTestSession: { key: string | null } = { key: 'admin-first-session' };
+
+export type ReportedAdministrationFailure = Readonly<{ error: Error; failureId?: string }>;
+export const reportedAdministrationFailures: ReportedAdministrationFailure[] = [];
+
+/** Diagnostics as labeled lines, so tests read the facts each failure carries. */
+function TestFailureDetails(details: NotificationAdministrationFailureDetails) {
+  const lines = [
+    details.failureId ? `Diagnostic ID: ${details.failureId}` : null,
+    details.code ? `Error code：${details.code}` : null,
+    details.operation ? `Operation：${details.operation}` : null,
+    details.httpStatus ? `HTTP status: ${details.httpStatus}` : null,
+    details.outcome ? `Outcome：${details.outcome}` : null,
+  ].filter((line) => line !== null);
+  return <details><summary>Diagnostics</summary><p>{lines.join('\n')}</p></details>;
+}
+
+function TestFrame({ title, lead, children }: Readonly<{ title: string; lead: string; children: ReactNode }>) {
+  return <main>
+    <nav aria-label="Administration navigation" />
+    <h1>{title}</h1>
+    <p>{lead}</p>
+    {children}
+  </main>;
+}
+
+function TestReturnActions() {
+  return <a href="/dashboard">Return to dashboard</a>;
+}
+
+function TestLoginAction() {
+  return <button type="button">Sign in</button>;
+}
+
+function useTestSessionKey(): string | null {
+  return administrationTestSession.key;
+}
+
+export const administrationTestHost: NotificationAdministrationHost = Object.freeze({
+  apiPath: ADMINISTRATION_TEST_API_PATH,
+  Frame: TestFrame,
+  ReturnActions: TestReturnActions,
+  LoginAction: TestLoginAction,
+  FailureDetails: TestFailureDetails,
+  useSessionKey: useTestSessionKey,
+  describeFailure: (facts, operation) => ({
+    failureId: facts.failureId,
+    code: facts.code,
+    operation,
+    stage: facts.stage,
+    httpStatus: facts.status,
+    outcome: facts.stage === 'not-sent' ? 'not_sent' : facts.outcomeUnknown ? 'unconfirmed' : 'rejected',
+  }),
+  readFailureId: (headers) => headers.get(ADMINISTRATION_TEST_FAILURE_ID_HEADER),
+  reportFailure: (error, context) => {
+    reportedAdministrationFailures.push({ error, ...context });
+  },
+});
+
+/** Notification administration under the test host, with one data cache per session. */
+export function AdministrationTestHost({ children }: Readonly<{ children: ReactNode }>) {
+  return <SWRConfig key={administrationTestSession.key ?? 'anonymous'} value={{ provider: () => new Map() }}>
+    <NotificationAdministrationHostProvider host={administrationTestHost}>{children}</NotificationAdministrationHostProvider>
+  </SWRConfig>;
+}

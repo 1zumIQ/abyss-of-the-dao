@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { DEFAULT_VERSION_KEY } from '@daoyuan/catalog/versioning';
+import { DEFAULT_VERSION_KEY } from '@daoyuan/content/versioning';
 
 const defaultGalleryPath = `/${DEFAULT_VERSION_KEY}`;
 
@@ -228,25 +228,34 @@ test('closing a Gallery route modal preserves the visible character position', a
   const page = await context.newPage();
   await page.goto('/v53');
   await expect(page.getByRole('link').and(page.locator('[href^="/v53/characters/"]')).first()).toBeVisible();
-
-  const anchorHref = await page.evaluate(async () => {
+  // SSR links appear before the entrance finishes measuring the virtual grid.
+  await expect(page.getByRole('progressbar', { name: 'Loading Daoyuan WIKI', exact: true })).toBeHidden();
+  await page.evaluate(() => {
     document.documentElement.style.scrollBehavior = 'auto';
     window.scrollTo({ top: 5_000, left: 0, behavior: 'instant' });
     document.documentElement.style.scrollBehavior = '';
-    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
-    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+  });
 
+  let anchorHref: string | null = null;
+  await expect.poll(async () => {
+    anchorHref = await page.evaluate(() => {
+      const anchor = Array.from(document.querySelectorAll<HTMLAnchorElement>(
+        'a[href^="/v53/characters/"]',
+      )).find((link) => {
+        const rect = link.getBoundingClientRect();
+        return rect.top >= 100 && rect.bottom <= window.innerHeight - 100;
+      });
+      return anchor?.getAttribute('href') ?? null;
+    });
+    return anchorHref;
+  }).not.toBeNull();
+  await page.evaluate((href) => {
     const anchor = Array.from(document.querySelectorAll<HTMLAnchorElement>(
       'a[href^="/v53/characters/"]',
-    )).find((link) => {
-      const rect = link.getBoundingClientRect();
-      return rect.top >= 100 && rect.bottom <= window.innerHeight - 100;
-    });
-    if (!anchor) throw new Error('No fully visible Gallery character found');
-    const href = anchor.getAttribute('href');
+    )).find((link) => link.getAttribute('href') === href);
+    if (!anchor) throw new Error('Selected Gallery character disappeared');
     anchor.click();
-    return href;
-  });
+  }, anchorHref);
 
   await expect(page.getByRole('dialog')).toBeVisible();
   await expect(page.getByRole('dialog')).not.toHaveAttribute('aria-busy', 'true');

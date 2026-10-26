@@ -2,6 +2,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+import { parseCloudflareDeployedVersion, recordSentryRelease, writeSentryBuildMetadata } from '@daoyuan/cli/sentry';
 import { parse as parseDotenv } from 'dotenv';
 import { parse as parseJsonc } from 'jsonc-parser';
 import { describe, expect, it, vi } from 'vitest';
@@ -27,12 +28,23 @@ import {
   cloudflareRuntimeVariableNames,
   materializeCloudflareDeploymentConfig,
   parseCloudflareDeploymentInput,
-  parseCloudflareDeployedVersion,
+  publishCloudflareWorkersBuildArtifact,
   runCloudflareDeploymentWithRegistryHook,
 } from './cloudflare';
 import {
   workshopCloudflareDatabaseCompatibilityTag,
-} from '../../database/deployment-compatibility';
+} from '@daoyuan/database/tooling/workshop/deployment-compatibility';
+import { writeWorkshopDeploymentManifest, type WorkshopDeploymentContext } from '../contracts';
+
+vi.mock('@daoyuan/cli/sentry', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@daoyuan/cli/sentry')>(),
+  readSentryUploadConfiguration: vi.fn(async () => ({ org: 'mayuworld', project: 'daoyuan-workshop-preview', authToken: 'fixture' })),
+  uploadSentrySourceMaps: vi.fn(async () => undefined),
+  recordSentryRelease: vi.fn(async () => undefined),
+}));
+vi.mock('../registry-metadata-hook', () => ({
+  prepareWorkshopRegistryDeploymentHook: vi.fn(async () => ({ publish: async () => undefined })),
+}));
 
 const ACCOUNT_ID = 'a'.repeat(32);
 const PRODUCTION_FLAGSHIP_APP_ID = '9ab359df-7abb-4e57-862f-e9fa367f6ce4';
@@ -120,9 +132,10 @@ async function writeBrowserBuildFixture(
   const registryPath = join(staticRoot, 'chunks/registry.js');
   const registryTrustPath = join(staticRoot, 'chunks/registry-trust.js');
   const previewPath = join(staticRoot, 'chunks/preview.js');
-  const workerPath = join(staticRoot, 'workshop-preview.worker-fixture.js');
+  const workerPath = join(staticRoot, 'workers/0a1b2c3d-fixture.js');
   await mkdir(join(projectRoot, 'dist/client/.vite'), { recursive: true });
   await mkdir(join(staticRoot, 'chunks'), { recursive: true });
+  await mkdir(join(staticRoot, 'workers'), { recursive: true });
   await writeFile(
     join(projectRoot, 'dist/client/.vite/manifest.json'),
     JSON.stringify({
@@ -142,12 +155,12 @@ async function writeBrowserBuildFixture(
             },
           }
         : {}),
-      preview: {
+      'src/platform/providers/client/cloudflare/preview-worker.ts': {
         assets: [
-          'workshop-static/_next/static/workshop-preview.worker-fixture.js',
+          'workshop-static/_next/static/workers/0a1b2c3d-fixture.js',
         ],
         file: 'workshop-static/_next/static/chunks/preview.js',
-        name: 'WorkshopPreviewProvider',
+        name: 'preview-worker',
       },
     }),
   );
@@ -211,6 +224,57 @@ async function writeDevelopmentArtifactFixture(
 }
 
 describe('Cloudflare Workshop deployment input', () => {
+  it('attributes deployed producers from the build without recording an unserved upload', async () => {
+    const projectRoot = await mkdtemp(join(tmpdir(), 'workshop-release-attribution-'));
+    const environment = browserBuildEnvironment();
+    const commit = 'a'.repeat(40);
+    const browserRelease = 'd370be14-67a4-43a4-bc0c-f5e253e4c4ac';
+    const workerRelease = 'd51e044f-7f1b-496b-b8a6-1de6ec5fe930';
+    vi.mocked(recordSentryRelease).mockClear();
+    try {
+      await writeDevelopmentArtifactFixture(projectRoot, true);
+      await writeBrowserBuildFixture(projectRoot, environment, '/workshop-static/_next/static/workers/0a1b2c3d-fixture.js');
+      const queues = { producers: [], consumers: [] };
+      await writeFile(join(projectRoot, 'wrangler.jsonc'), JSON.stringify({ env: { preview: { queues }, production: { queues } } }));
+      await writeFile(join(projectRoot, 'dist/server/wrangler.json'), JSON.stringify({
+        name: 'daoyuan-workshop-preview', keep_vars: true, main: 'index.js',
+        assets: { directory: '../client' }, images: { binding: 'IMAGES' }, queues,
+        vars: { DAOYUAN_ENVIRONMENT: 'preview', DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true' },
+        flagship: [{ binding: 'WORKSHOP_ACCESS_FLAGS', app_id: resolveCloudflareFlagshipAppId('preview', {}) }],
+      }));
+      await writeFile(join(projectRoot, 'dist/server/BUILD_ID'), browserRelease);
+      await writeSentryBuildMetadata(projectRoot, commit, true);
+      await writeWorkshopDeploymentManifest(join(projectRoot, 'dist/workshop-deployment.json'), 'cloudflare', 'preview',
+        cloudflareBrowserBuildConfigurationSha256(environment));
+      let published = false;
+      vi.mocked(recordSentryRelease).mockImplementation(async () => { expect(published).toBe(true); });
+      const context: WorkshopDeploymentContext = {
+        projectRoot, monorepoRoot: projectRoot, environment: {
+          ...environment,
+          NODE_ENV: 'test',
+          DAOYUAN_ENVIRONMENT: 'preview',
+          DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true',
+        },
+        runCommand: async (_command, _args, options) => {
+          const output = options.environment.WRANGLER_OUTPUT_FILE_PATH;
+          if (output) await writeFile(output, JSON.stringify({ type: 'deploy', version_id: workerRelease }));
+          published = true;
+        },
+      };
+      await publishCloudflareWorkersBuildArtifact(context, 'preview', 'upload');
+      expect(recordSentryRelease).not.toHaveBeenCalled();
+      published = false;
+      await publishCloudflareWorkersBuildArtifact(context, 'preview', 'deploy');
+      expect(vi.mocked(recordSentryRelease).mock.calls.map(([, version, target, metadata]) => ({ version, target, metadata })))
+        .toEqual([
+          { version: workerRelease, target: 'preview', metadata: { commit } },
+          { version: browserRelease, target: 'preview', metadata: { commit } },
+        ]);
+    } finally {
+      await rm(projectRoot, { recursive: true, force: true });
+    }
+  });
+
   it('preserves Preview Flagship and requires a separate explicit Production application', async () => {
     const previewAppId = resolveCloudflareFlagshipAppId('preview', {});
     const source = parseJsonc(await readFile(new URL('../../../wrangler.jsonc', import.meta.url), 'utf8'));
@@ -394,7 +458,7 @@ describe('Cloudflare Workshop deployment input', () => {
       await writeBrowserBuildFixture(
         projectRoot,
         environment,
-        '/workshop-static/_next/static/workshop-preview.worker-fixture.js',
+        '/workshop-static/_next/static/workers/0a1b2c3d-fixture.js',
       );
 
       await expect(assertCloudflareBrowserBuildArtifact(
@@ -413,7 +477,7 @@ describe('Cloudflare Workshop deployment input', () => {
       await writeBrowserBuildFixture(
         projectRoot,
         environment,
-        '/workshop-static/_next/static/workshop-preview.worker-fixture.js',
+        '/workshop-static/_next/static/workers/0a1b2c3d-fixture.js',
         { registryTrustLocation: 'reachable-import' },
       );
       await expect(assertCloudflareBrowserBuildArtifact(
@@ -424,7 +488,7 @@ describe('Cloudflare Workshop deployment input', () => {
       await writeBrowserBuildFixture(
         projectRoot,
         environment,
-        '/workshop-static/_next/static/workshop-preview.worker-fixture.js',
+        '/workshop-static/_next/static/workers/0a1b2c3d-fixture.js',
         { registryTrustLocation: 'unreachable-chunk' },
       );
       await expect(assertCloudflareBrowserBuildArtifact(
@@ -443,7 +507,7 @@ describe('Cloudflare Workshop deployment input', () => {
       await writeBrowserBuildFixture(
         projectRoot,
         environment,
-        '/workshop-static/_next/static/workshop-preview.worker-fixture.js',
+        '/workshop-static/_next/static/workers/0a1b2c3d-fixture.js',
         { workerBaseUrl: 'file:///ROOT/preview-worker-provider.ts' },
       );
       await expect(assertCloudflareBrowserBuildArtifact(
@@ -456,25 +520,25 @@ describe('Cloudflare Workshop deployment input', () => {
   });
 
   it.each([
-    ['file URL', 'file:///private/workshop-preview.worker-fixture.js', true],
+    ['file URL', 'file:///private/_next/static/workers/0a1b2c3d-fixture.js', true],
     [
       'blob URL',
-      'blob:https://preview.example/workshop-preview.worker-fixture.js',
+      'blob:https://preview.example/_next/static/workers/0a1b2c3d-fixture.js',
       true,
     ],
     [
       'cross-origin URL',
-      'https://assets.example/workshop-preview.worker-fixture.js',
+      'https://assets.example/_next/static/workers/0a1b2c3d-fixture.js',
       true,
     ],
     [
       'unhashed same-build path',
-      '/workshop-static/_next/static/workshop-preview.worker.js',
+      '/workshop-static/_next/static/workers/preview.js',
       true,
     ],
     [
       'missing Worker asset',
-      '/workshop-static/_next/static/workshop-preview.worker-fixture.js',
+      '/workshop-static/_next/static/workers/0a1b2c3d-fixture.js',
       false,
     ],
   ] as const)('rejects a %s in the Preview Worker artifact', async (

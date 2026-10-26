@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { WorkshopImageError } from '@/modules/assets/domain';
-import { WorkshopBlobProtocolError } from '@/platform/blob/server/errors';
+import { WorkshopImageError } from '@daoyuan/domain/assets';
+import { WorkshopBlobProtocolError } from '@daoyuan/blob/workshop/server/errors';
 
 import {
   projectWorkshopAssetError,

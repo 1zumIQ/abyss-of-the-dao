@@ -10,12 +10,10 @@ const clientReferenceManifestSchema = z.object({
   entryJSFiles: z.record(z.string(), z.array(z.string())),
 }).passthrough();
 
-const PREFERENCES_UI_BARREL_CLIENT_MODULE =
-  '[project]/apps/wiki/src/modules/catalog/preferences/ui/index.ts';
 const RUNTIME_CHROME_CLIENT_MODULE =
-  '[project]/apps/wiki/src/modules/catalog/preferences/ui/RuntimeChrome.tsx';
+  '[project]/apps/wiki/src/features/preferences/RuntimeChrome.tsx';
 const DOMAIN_MIGRATION_IMPORT_CLIENT_MODULE =
-  '[project]/apps/wiki/src/modules/catalog/preferences/ui/DomainMigrationImport.tsx';
+  '[project]/apps/wiki/src/features/preferences/DomainMigrationImport.tsx';
 const ROOT_LAYOUT_ENTRY = '[project]/apps/wiki/src/app/[locale]/layout';
 const rootLayoutForbiddenMarkers = [
   {
@@ -60,7 +58,6 @@ const preferencesUiClientReferenceExpectations = [
     pathname: '/',
     required: [RUNTIME_CHROME_CLIENT_MODULE],
     forbidden: [
-      PREFERENCES_UI_BARREL_CLIENT_MODULE,
       DOMAIN_MIGRATION_IMPORT_CLIENT_MODULE,
     ],
   },
@@ -71,7 +68,7 @@ const preferencesUiClientReferenceExpectations = [
       RUNTIME_CHROME_CLIENT_MODULE,
       DOMAIN_MIGRATION_IMPORT_CLIENT_MODULE,
     ],
-    forbidden: [PREFERENCES_UI_BARREL_CLIENT_MODULE],
+    forbidden: [],
   },
 ] as const;
 

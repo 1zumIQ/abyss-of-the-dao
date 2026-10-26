@@ -1,5 +1,5 @@
-/* Bottom-sheet drawer (vaul). Open/close motion and drag transforms are
-   driven by vaul's own injected styles; this file owns the visual surface. */
+/* Bottom-sheet drawer (vaul) and Base UI side drawer. Motion and swipe transforms
+   are owned by the respective primitives; this file owns shared visual surfaces. */
 
 .c-drawer__overlay {
   position: fixed;
@@ -18,7 +18,7 @@
   flex-direction: column;
   max-height: 92dvh;
   border-top: 0.0625rem solid var(--line);
-  border-radius: calc(var(--radius) * 2) calc(var(--radius) * 2) 0 0;
+  border-radius: var(--radius-xl) var(--radius-xl) 0 0;
   background: var(--panel);
   color: var(--text);
   outline: none;
@@ -29,7 +29,7 @@
   width: 2rem;
   height: 0.25rem;
   margin: 0.75rem auto 0;
-  border-radius: 62.4375rem;
+  border-radius: var(--radius-full);
   background: var(--line-strong);
 }
 
@@ -67,4 +67,26 @@
   margin-top: auto;
   padding: 1rem;
   padding-bottom: calc(1rem + env(safe-area-inset-bottom));
+}
+
+.c-side-drawer__viewport {
+  position: fixed;
+  inset: 0;
+  z-index: calc(var(--z-modal, 50) + 31);
+  display: flex;
+  justify-content: flex-end;
+}
+
+.c-side-drawer__content {
+  min-height: 0;
+  outline: none;
+}
+
+.c-side-drawer__title {
+  margin: 0;
+}
+
+.c-side-drawer__description {
+  margin: 0;
+  color: var(--text-muted);
 }

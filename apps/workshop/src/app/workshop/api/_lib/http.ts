@@ -1,9 +1,9 @@
 import 'server-only';
 
 import { z } from 'zod';
-import type { WorkshopIdentityErrorCode } from '@/modules/identity/domain';
-import { WORKSHOP_API_RESPONSE_SECURITY_HEADERS } from '@/platform/browser-json';
-export { WORKSHOP_API_RESPONSE_SECURITY_HEADERS } from '@/platform/browser-json';
+import type { WorkshopIdentityErrorCode } from '@daoyuan/workshop-governance/identity/domain';
+import { WORKSHOP_API_RESPONSE_SECURITY_HEADERS } from '@daoyuan/workshop-client/server/browser-json';
+export { WORKSHOP_API_RESPONSE_SECURITY_HEADERS } from '@daoyuan/workshop-client/server/browser-json';
 
 import {
   createWorkshopProviderCacheHeaders,

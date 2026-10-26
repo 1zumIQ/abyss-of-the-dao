@@ -2,11 +2,12 @@ import * as Sentry from '@sentry/cloudflare';
 import { env } from 'cloudflare:workers';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { registryPackageDownloadCountApiPath } from '@/modules/registry/domain';
-import { createRedisArtifactDownloadAuthority } from '@/modules/registry/server/artifact-download-metrics';
-import { createDownloadRankingService } from '@/modules/registry/server/download-rankings';
-import { createWorkshopMaterializedRegistryRuntime } from '@/modules/registry/server/materialized/runtime';
-import { readWorkshopFailureId } from '@/platform/observability/support';
+import { registryPackageDownloadCountApiPath } from '@daoyuan/registry/domain';
+import { createRedisArtifactDownloadAuthority } from '@daoyuan/registry/server/artifact-download-metrics';
+import { createDownloadRankingService } from '@daoyuan/registry/server/download-rankings';
+import { createWorkshopMaterializedRegistryRuntime } from '@daoyuan/registry/server/materialized/read-runtime';
+import { resolveWorkshopMaterializedRegistryConfiguration } from '@/platform/registry/materialized-runtime';
+import { readWorkshopFailureId } from '@daoyuan/workshop-observability/support';
 import {
   registerWorkshopObservability,
   workshopCloudflareSentryOptions,
@@ -84,7 +85,7 @@ afterEach(() => vi.restoreAllMocks());
 function createPackageCountWorker(bucket: R2Bucket) {
   Object.assign(env, { WORKSHOP_PRIVATE_OBJECTS: bucket });
   const registry = createWorkshopMaterializedRegistryRuntime({
-    environment: {
+    configuration: resolveWorkshopMaterializedRegistryConfiguration({
       DAOYUAN_ENVIRONMENT: 'preview',
       DAOYUAN_WORKSHOP_PUBLIC_BLOB_ORIGIN: r2Config.publicOrigin,
       DAOYUAN_WORKSHOP_DYMOD_TRUSTED_PUBLIC_KEY_REGISTRY: JSON.stringify({
@@ -101,9 +102,9 @@ function createPackageCountWorker(bucket: R2Bucket) {
           },
         },
       }),
-    },
+    }),
     fetch: vi.fn(),
-    currentPointerStore: createWorkshopBlobReadPlatform(r2Config).privateStore,
+    currentPointerStore: () => createWorkshopBlobReadPlatform(r2Config).privateStore,
   });
   const authority = createRedisArtifactDownloadAuthority({
     environment: 'preview',

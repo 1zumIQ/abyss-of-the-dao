@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { NuqsAdapter } from 'nuqs/adapters/next/app';
-import { ModalInteractionProvider } from '@/modules/catalog/modal/client';
-import { UserPreferencesProvider } from '@/modules/catalog/preferences/client';
+import { ModalInteractionProvider } from '@/features/modal/navigation/ModalInteractionProvider';
+import { UserPreferencesProvider } from '@/features/preferences/UserPreferencesProvider';
 import ModalCharacterPage from './page';
 
 const redirectMock = vi.hoisted(() => vi.fn((path: string) => {
@@ -13,7 +13,7 @@ const notFoundMock = vi.hoisted(() => vi.fn(() => {
   throw new Error('NEXT_NOT_FOUND');
 }));
 
-vi.mock('next/navigation', async () => { const { createNextNavigationMock } = await import('@/tooling/testing/mock-next-navigation'); return createNextNavigationMock({
+vi.mock('next/navigation', async () => { const { createNextNavigationMock } = await import('@daoyuan/config/testing/next-navigation'); return createNextNavigationMock({
   redirect: (path: string) => redirectMock(path),
   notFound: () => notFoundMock(),
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn() }),

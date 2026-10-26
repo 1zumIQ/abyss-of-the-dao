@@ -121,7 +121,7 @@ test.beforeAll(async () => {
     bundles.get('/other-release/daoyuan-workshop-controller.js')!);
   const refreshModule = await build({
     absWorkingDir: scriptsRoot,
-    entryPoints: ['src/modules/workshop/tavern/entrypoint/character-refresh.ts'],
+    entryPoints: [fileURLToPath(import.meta.resolve('@daoyuan/tavern-runtime/entrypoint/character-refresh'))],
     bundle: true, format: 'esm', target: 'es2022', write: false,
   });
   bundles.set('/character-refresh.js', refreshModule.outputFiles[0]!.text);

@@ -2,8 +2,10 @@ import { notFound } from 'next/navigation';
 import { DEFAULT_LOCALE, parseLocale } from '@daoyuan/i18n/core';
 import {
   normalizeShareId,
+} from '@daoyuan/sharing/domain';
+import {
   resolveCachedShortShareLanding,
-} from '@/modules/catalog/sharing/server';
+} from '@/platform/sharing/landing';
 import { metadataFromShareLanding, ShareLandingBackground } from '../share-page';
 
 type ShareIdPageParams = {

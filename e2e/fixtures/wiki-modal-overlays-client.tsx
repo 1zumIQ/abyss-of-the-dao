@@ -1,0 +1,79 @@
+import { createRoot } from 'react-dom/client';
+import { useState } from 'react';
+import { LocaleProvider } from '@daoyuan/i18n/react';
+import { ModalFrame } from '@daoyuan/modal/frame';
+import { MarkdownSection } from '@daoyuan/content/terms/popover/markdown';
+import { Button } from '@daoyuan/ui/button';
+import { ToastProvider, useToast } from '@daoyuan/ui/toast';
+// Real Share surface; share creation is local and makes no network request.
+import { SharingClientProvider } from '@daoyuan/sharing/client';
+import { ShareButton } from '@daoyuan/sharing/ui';
+
+// Current v54 ambiguity: Lore 175 mentions 东极青木域, which is both Lore 89 and a 苏琉璃 term.
+const characterLink = {
+  terms: ['苏琉璃', '东极青木域'],
+  href: '/v54/characters/%E8%8B%8F%E7%90%89%E7%92%83',
+  target: { kind: 'character' as const, version: 'v54' as const, name: '苏琉璃' },
+};
+const loreLink = {
+  terms: ['东极青木域'],
+  href: '/v54/lore/%E7%A7%98%E5%A2%83/89-%E4%B8%9C%E6%9E%81%E9%9D%92%E6%9C%A8%E5%9F%9F',
+  target: {
+    kind: 'lore' as const,
+    version: 'v54' as const,
+    entry: { id: 89, category: '秘境' as const, title: '东极青木域' },
+  },
+};
+
+function Fixture() {
+  const [open, setOpen] = useState(true);
+  const [status, setStatus] = useState('');
+  const { showToast } = useToast();
+  return <main>
+    <button type="button">Page behind modal</button>
+    <p role="status">{status}</p>
+    {open ? <ModalFrame
+      ariaLabel="蓬莱仙岛"
+      onRequestClose={() => { setOpen(false); setStatus('Detail closed'); }}
+      controls={<>
+        <ShareButton characterName="苏琉璃" version="v54" portrait="female" />
+        <button type="button">Favorite</button>
+      </>}
+    >
+      <MarkdownSection
+        value="蓬莱仙岛远在东极青木域之外。"
+        characterNames={[]}
+        excludeNames={[]}
+        characterLinks={[characterLink]}
+        loreLinks={[loreLink]}
+        onNavigateCharacterLink={(link) => setStatus(`Opened ${link.href}`)}
+        onNavigateLoreLink={(link) => setStatus(`Opened ${link.href}`)}
+      />
+      <button type="button" onClick={() => showToast({
+        message: 'Notification dismissed.',
+        persistent: true,
+        action: { label: 'Undo', onClick: () => setStatus('Undo restored') },
+      })}>Dismiss notice</button>
+    </ModalFrame> : null}
+  </main>;
+}
+
+function SharingFixture() {
+  const { showToast } = useToast();
+  return <SharingClientProvider dependencies={{
+    ButtonComponent: Button,
+    createShare: async () => ({ id: 'fixture', url: 'https://wiki.example/share/fixture', expiresInSeconds: 60 }),
+    formatLinkTitle: (title) => `${title} - Daoyuan WIKI`,
+    showToast,
+  }}>
+    <Fixture />
+  </SharingClientProvider>;
+}
+
+createRoot(document.getElementById('root')!).render(
+  <LocaleProvider initialLocale="en">
+    <ToastProvider>
+      <SharingFixture />
+    </ToastProvider>
+  </LocaleProvider>,
+);

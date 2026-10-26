@@ -1,0 +1,69 @@
+import type { WorkspaceBoundaries } from '../../tooling/verification/module-boundaries/workspaces.ts';
+
+const root = 'packages/validation/src';
+
+export default {
+  packageEntries: {
+    // Run contracts and author transport are browser-safe; snapshot
+    // admission, execution, catalog acquisition and Workflow steps run on
+    // the server.
+    runtimeKind: (key) => key.startsWith('./domain') ? 'browser-safe' : 'server',
+    toId: 'capability-directory',
+    // The static trusted catalog is test support, which only unit tests may import.
+    skip: (key) => key.startsWith('./testing/'),
+    grouping: 'directory',
+    areaRoots: [`${root}/domain`, `${root}/resolution/server`, `${root}/server`, `${root}/workflow`],
+  },
+  testSupportEntries: [
+    {
+      id: 'validation.test.static-catalog',
+      entryFile: 'packages/validation/testing/static-catalog.ts',
+      importPath: '@daoyuan/validation/testing/static-catalog',
+    },
+  ],
+  allowedEdges: {
+    'validation.resolution.server': [
+      'card-data.manifests',
+      'database.workshop.schema',
+      'domain.resolution',
+      'schema.text',
+      'workshop-governance.identity.server',
+    ],
+    'validation.server': [
+      'assets.server',
+      'database.workshop.cleanup-outbox',
+      'database.workshop.contract',
+      'database.workshop.schema',
+      'domain.assets',
+      'domain.mod-content',
+      'domain.resolution',
+      'domain.submission',
+      'monitoring.failure-phase',
+      'rule-engine.engine',
+      'rules.findings',
+      'rules.submission',
+      'schema.canonical-json',
+      'schema.canonical-json-identity',
+      'validation.domain',
+      'validation.resolution.server',
+      'workflow-dispatch',
+      'workshop-governance.identity.domain',
+      'workshop-governance.identity.server',
+      'workshop-observability.server',
+    ],
+    'validation.domain': [
+      'domain.mod-content',
+      'rule-engine.engine',
+      'rules.findings',
+      'schema.versioned-envelope',
+    ],
+    'validation.workflow': [
+      'database.workshop.contract',
+      'validation.domain',
+      'validation.server',
+      'workshop-observability.server',
+    ],
+  },
+  srcTopLevelRoots: [root],
+  strictSourceRoots: [root],
+} satisfies WorkspaceBoundaries;

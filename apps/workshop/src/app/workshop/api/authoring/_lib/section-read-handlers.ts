@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { workshopDraftIdSchema } from '@/modules/authoring/domain/contracts';
+import { workshopDraftIdSchema } from '@daoyuan/editor/domain/contracts';
 import {
   workshopAuthoringAssetsReadModelSchemaV1,
   workshopAuthoringEditorBasicSchemaV1,
@@ -11,7 +11,7 @@ import {
   workshopAuthoringOpeningPresetsReadModelSchemaV1,
   workshopAuthoringStyleListSchemaV1,
   workshopAuthoringStyleReadModelSchemaV1,
-} from '@/modules/authoring/domain/editor-read-model';
+} from '@daoyuan/editor/authoring/domain/editor-read-model';
 import {
   readAuthoringAssets,
   readAuthoringEditorBasic,
@@ -22,12 +22,12 @@ import {
   readAuthoringOpeningPresets,
   readAuthoringStyle,
   readAuthoringStyleList,
-} from '@/modules/authoring/server/section-read-query';
-import { draftStylePathSchemaV1 } from '@/modules/content/domain/draft';
-import { entryIdSchema } from '@/modules/content/domain/primitives';
-import { workshopReadOnlyRequestIdentity } from '@/modules/identity/server/read-only-request-identity';
-import type { WorkshopDatabaseTransaction } from '@/platform/database/server/client';
-import type { WorkshopActor } from '@/modules/identity/domain/contracts';
+} from '@daoyuan/editor/authoring/server/section-read-query';
+import { draftStylePathSchemaV1 } from '@daoyuan/domain/mod-content/draft';
+import { entryIdSchema } from '@daoyuan/domain/mod-content/primitives';
+import { workshopReadOnlyRequestIdentity } from '@/app/workshop/_lib/read-only-request-identity';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
+import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain/contracts';
 import { z } from 'zod';
 import { readWorkshopRouteParameters } from '../../_lib/http';
 

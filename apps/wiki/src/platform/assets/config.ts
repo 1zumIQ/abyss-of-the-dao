@@ -53,10 +53,3 @@ export function parseAssetOriginConfig(
 ): OriginConfig {
   return parseBareHttpOriginConfig(env, variable);
 }
-
-export function projectAssetUrl(url: string, assetOrigin: string | null): string {
-  if (!assetOrigin) return url;
-  const parsed = new URL(url);
-  if (!parsed.pathname.startsWith('/characters/images/v1/')) return url;
-  return new URL(`${parsed.pathname}${parsed.search}${parsed.hash}`, assetOrigin).toString();
-}

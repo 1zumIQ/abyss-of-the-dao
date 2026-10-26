@@ -3,12 +3,12 @@ declare module 'cloudflare:workers' {
     ASSETS: Readonly<{
       fetch(input: Request): Promise<Response>;
     }>;
-    SharedFeedActor: import('../modules/notifications/server/contracts').NotificationNamespace<import('../modules/notifications/server/contracts').FeedRpc>;
+    SharedFeedActor: import('@daoyuan/notifications/server').NotificationNamespace<import('@daoyuan/notifications/server').FeedRpc>;
     InboxActor: Readonly<{
       idFromName(name: string): { toString(): string };
       idFromString(id: string): { toString(): string };
-      get(id: { toString(): string }): import('../modules/notifications/server/contracts').InboxRpc;
+      get(id: { toString(): string }): import('@daoyuan/notifications/server').InboxRpc;
     }>;
-    NotificationActor: import('../modules/notifications/server/contracts').NotificationNamespace<import('../modules/notifications/server/contracts').NotificationRpc>;
+    NotificationActor: import('@daoyuan/notifications/server').NotificationNamespace<import('@daoyuan/notifications/server').NotificationRpc>;
   }>;
 }

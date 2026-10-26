@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 
-import '@/modules/registry/ui/workshop-modal.css';
+import '@daoyuan/registry/ui/workshop-modal.css';
 
 export default function WorkshopEmbedRouteGroupLayout({
   children,

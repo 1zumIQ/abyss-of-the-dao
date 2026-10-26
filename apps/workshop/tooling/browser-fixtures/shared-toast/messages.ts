@@ -14,6 +14,8 @@ export const messages = defineMessages({
     directoryDescription: 'Check your connection and try again. Installation adjustments paused.',
     retryDirectory: 'Retry public directory', directoryRestored: 'Directory connection restored.',
     dismissed: 'Notification dismissed.', undo: 'Undo', restored: 'Notification restored.',
+    openDialog: 'Open notification details', dialogTitle: 'Notification details',
+    openDrawer: 'Open filters', drawerTitle: 'Filters',
   },
   zh: {
     heading: 'Toast 预览',
@@ -28,5 +30,7 @@ export const messages = defineMessages({
     directoryDescription: '请检查网络连接后重试。安装调整已暂停。',
     retryDirectory: '重试公共目录', directoryRestored: '目录连接已恢复。',
     dismissed: '已隐藏通知。', undo: '撤销', restored: '已恢复通知。',
+    openDialog: '打开通知详情', dialogTitle: '通知详情',
+    openDrawer: '打开筛选', drawerTitle: '筛选',
   },
 });

@@ -1,21 +1,21 @@
 import { DEFAULT_LOCALE, parseLocale, translate } from '@daoyuan/i18n/core';
 import type { Metadata } from 'next';
 
-import { messages } from '@/modules/shell/application-messages';
+import { messages } from '@/app/workshop/_lib/application-messages';
 import { notFound } from 'next/navigation';
 
 import {
   decodeEditorNavigationSearchParams,
-} from '@/modules/authoring/domain/editor-navigation';
+} from '@daoyuan/editor/authoring/domain/editor-navigation';
 import {
   BasicInformationForm,
-} from '@/modules/authoring/ui/editor/basic/BasicInformationForm';
+} from '@daoyuan/editor/authoring/ui/editor/basic/BasicInformationForm';
 
-import { QuickCharacterWorkspace } from '@/modules/authoring/ui/editor/QuickCharacterWorkspace';
-import '@/modules/authoring/ui/editor/entries/entries.css';
-import '@/modules/authoring/ui/editor/basic/basic.css';
+import { QuickCharacterWorkspace } from '@daoyuan/editor/authoring/ui/editor/QuickCharacterWorkspace';
+import '@daoyuan/editor/authoring/ui/editor/entries/entries.css';
+import '@daoyuan/editor/authoring/ui/editor/basic/basic.css';
 
-import { assertWorkshopBrowserJsonSize } from '@/platform/browser-json';
+import { assertWorkshopBrowserJsonSize } from '@daoyuan/workshop-client/server/browser-json';
 import {
   loadEditorPageBundle,
 } from '../../../../../../_lib/authoring-editor-page';

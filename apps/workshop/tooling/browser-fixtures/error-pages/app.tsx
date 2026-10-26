@@ -4,8 +4,8 @@ import type { BrowserAuthFacade, BrowserAuthSessionResult, BrowserAuthSnapshot }
 import { setClientLocale } from '@daoyuan/i18n/browser';
 import { defineMessages, type Locale } from '@daoyuan/i18n/core';
 import { LocaleProvider, useTranslations } from '@daoyuan/i18n/react';
+import { Button } from '@daoyuan/ui/button';
 
-/* eslint-disable daoyuan-boundaries/path-imports -- This isolated visual fixture renders the actual route leaves, which have no production module exports. */
 import GlobalError from '@/app/global-error';
 import WorkshopError from '@/app/workshop/[locale]/(site)/error';
 import DashboardError from '@/app/workshop/[locale]/(site)/(private)/dashboard/error';
@@ -17,14 +17,13 @@ import CreateError from '@/app/workshop/[locale]/(site)/(private)/create/error';
 import EmbedError from '@/app/workshop/[locale]/(embed)/embed/packages/[packageId]/releases/[version]/entries/[entryId]/error';
 import EmbedNotFound from '@/app/workshop/[locale]/(embed)/embed/packages/[packageId]/releases/[version]/entries/[entryId]/not-found';
 import WorkshopNotFound from '@/app/workshop/_components/WorkshopNotFound';
-/* eslint-enable daoyuan-boundaries/path-imports */
-import { WorkshopDataError } from '@/modules/client-data';
-import { ConsumerMissingContent } from '@/modules/registry/ui/client/ConsumerMissingContent';
-import type { WorkshopRegistrySnapshotFailureReason } from '@/modules/registry/client';
-import { ReviewDataFailure } from '@/modules/review/ui/client/review-data-failure';
-import { ReviewInlineDataState } from '@/modules/review/ui/client/inline-data-state';
-import { StaleData } from '@/modules/shell/ui/StaleData';
-import { WorkshopBrowserAuthProvider } from '@/modules/shell/ui/useWorkshopBrowserAuth';
+import { WorkshopDataError } from '@daoyuan/workshop-client/data';
+import { ConsumerMissingContent } from '@daoyuan/registry/ui/client/ConsumerMissingContent';
+import type { WorkshopRegistrySnapshotFailureReason } from '@daoyuan/registry/client';
+import { ReviewDataFailure } from '@daoyuan/review/ui/client/review-data-failure';
+import { ReviewInlineDataState } from '@daoyuan/review/ui/client/inline-data-state';
+import { StaleData } from '@daoyuan/workshop-client/shell/StaleData';
+import { WorkshopBrowserAuthProvider } from '@daoyuan/workshop-client/shell/useWorkshopBrowserAuth';
 
 import { cases } from './cases';
 import { fixtureFailureId } from './route-failure-stub';
@@ -120,7 +119,7 @@ function SelectedError() {
     case 'review-inline-section':
     case 'review-inline-publication': return <div className="error-fixture-partial"><ReviewInlineDataState error={fixtureError} kind={id === 'review-inline-section' ? 'section' : 'publication'} onRetry={retry} /></div>;
     case 'stale-data': return <div className="error-fixture-partial"><StaleData error={dataError('unavailable')} onRetry={retry}>
-      <section className="c-panel"><div className="c-panel__body"><label htmlFor="fixture-retained-input">{t('retainedInput')}</label><input className="c-input" id="fixture-retained-input" defaultValue="Fixture draft input" /><button type="button" className="c-button">{t('save')}</button></div></section>
+      <section className="c-panel"><div className="c-panel__body"><label htmlFor="fixture-retained-input">{t('retainedInput')}</label><input className="c-input" id="fixture-retained-input" defaultValue="Fixture draft input" /><Button type="button">{t('save')}</Button></div></section>
     </StaleData></div>;
     default:
       if (id.startsWith('registry-')) return <ConsumerMissingContent unavailable failureReason={registryReasons[id.slice(9)]} failureId={fixtureFailureId} onRetry={retry} />;

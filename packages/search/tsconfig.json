@@ -1,9 +1,18 @@
 {
   "extends": "@daoyuan/config/tsconfig/base.json",
   "compilerOptions": {
-    "lib": ["DOM", "ES2023"],
-    "types": []
+    "lib": [
+      "DOM",
+      "ES2023"
+    ],
+    "types": [
+      "node"
+    ]
   },
-  "include": ["src/**/*.ts"],
-  "exclude": ["src/**/*.test.ts"]
+  "include": [
+    "src/**/*.ts"
+  ],
+  "exclude": [
+    "src/**/*.test.ts"
+  ]
 }
