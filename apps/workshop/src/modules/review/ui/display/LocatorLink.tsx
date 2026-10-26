@@ -7,18 +7,19 @@ import { reviewLocatorLabel, reviewLocatorTargetId } from './locator';
 
 export interface LocatorLinkProps {
   locator: ValidationLocatorV1;
+  onContentNavigate?(targetId: string): void;
   onRelationsNavigate?(targetId: string): void;
   prefix?: string;
 }
 
-export function LocatorLink({ locator, onRelationsNavigate, prefix }: LocatorLinkProps) {
+export function LocatorLink({ locator, onContentNavigate, onRelationsNavigate, prefix }: LocatorLinkProps) {
   const { locale } = useLocale();
   const targetId = reviewLocatorTargetId(locator);
 
   function navigate(event: MouseEvent<HTMLAnchorElement>): void {
+    const onNavigate = locator.area === 'relations' ? onRelationsNavigate : onContentNavigate;
     if (
-      locator.area !== 'relations'
-      || !onRelationsNavigate
+      !onNavigate
       || event.button !== 0
       || event.metaKey
       || event.altKey
@@ -26,7 +27,7 @@ export function LocatorLink({ locator, onRelationsNavigate, prefix }: LocatorLin
       || event.shiftKey
     ) return;
     event.preventDefault();
-    onRelationsNavigate(targetId);
+    onNavigate(targetId);
   }
 
   return (

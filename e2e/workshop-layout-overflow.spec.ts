@@ -328,3 +328,39 @@ for (const width of [320, 390]) {
       .toHaveValue('Mobile review draft');
   });
 }
+
+for (const width of [390, 1280]) {
+  test(`rejected review feedback returns to interactive content at ${width}px`, async ({ page }) => {
+    await page.route('**/workshop/api/review/submissions/**/assets/**/preview', (route) => route.fulfill({
+      contentType: 'image/svg+xml',
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="480" height="720"><rect width="480" height="720" fill="slateblue"/></svg>',
+    }));
+    await open(page, width, '/review-feedback');
+    const trigger = page.getByRole('button', { name: 'Review workspace', exact: true });
+    const drawer = page.getByRole('dialog', { name: 'Review workspace', exact: true });
+
+    for (const { linkName, targetId, focusRole } of [
+      { linkName: /^Location.*Entry/, targetId: 'review-entry-entry_01890d57-02d8-7cc1-98a1-123456789a11', focusRole: 'button' },
+      { linkName: /^Related.*Asset/, targetId: 'review-asset-asset_01890d57-02d8-7cc1-98a1-123456789a12', focusRole: null },
+      { linkName: /^Related.*Style file/, targetId: 'review-file-assets/theme.css', focusRole: 'button' },
+      { linkName: /^Related.*README/, targetId: 'review-file-README.md', focusRole: 'link' },
+    ] as const) {
+      await trigger.click();
+      await drawer.getByRole('link', { name: linkName }).click();
+      await expect(drawer).toHaveCount(0);
+      await expect(page).toHaveURL((url) => url.hash === `#${targetId}`);
+      const target = page.locator(`[id="${targetId}"]`);
+      const focusTarget = focusRole ? target.getByRole(focusRole) : target;
+      await expect(focusTarget).toBeFocused();
+      await expect(target).toBeInViewport();
+    }
+
+    await trigger.click();
+    await drawer.getByRole('link', { name: /^Related.*dlc:daoyuan.core/ }).click();
+    await expect(drawer).toBeVisible();
+    await expect(drawer.getByText('dlc:daoyuan.core', { exact: true })).toBeInViewport();
+    await page.keyboard.press('Escape');
+    await expect(drawer).toHaveCount(0);
+    await expect(trigger).toBeFocused();
+  });
+}

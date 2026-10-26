@@ -99,7 +99,6 @@ export function ReviewDecisionForm({
   const [feedback, setFeedback] = useState<readonly FeedbackDraft[]>([]);
   const [preparationMessage, setPreparationMessage] = useState<string | null>(null);
   const [prepared, setPrepared] = useState<PreparedReviewDecision | null>(null);
-  const [previousDisabled, setPreviousDisabled] = useState(disabled);
   const [previousRequestedAction, setPreviousRequestedAction] = useState(requestedAction);
   const [activeDecision, setActiveDecision] = useState<'approve' | 'reject'>(requestedAction ?? 'approve');
   const command = useReviewCommand<'approve' | 'reject'>({
@@ -138,10 +137,7 @@ export function ReviewDecisionForm({
     decisionTabRefs.current[nextIndex]?.focus({ preventScroll: true });
   }
 
-  if (disabled !== previousDisabled) {
-    setPreviousDisabled(disabled);
-    if (disabled && prepared !== null) setPrepared(null);
-  }
+  if (disabled && prepared !== null) setPrepared(null);
 
   function submitDecision(decision: PreparedReviewDecision): void {
     setPreparationMessage(null);
@@ -379,10 +375,6 @@ export function ReviewDecisionForm({
           submitDecision(decision);
         }}
         onOpenChange={(open) => {
-          if (disabled) {
-            setPrepared(null);
-            return;
-          }
           if (!open && !pending) setPrepared(null);
         }}
         open={!disabled && prepared !== null}

@@ -26,6 +26,7 @@ export interface DecisionResultProps {
     { kind: 'feedback' }
   > | null;
   submissionId: string;
+  onContentNavigate?(targetId: string): void;
   onSelectSection: ReviewSectionSelect;
   variant?: ReviewSectionVariant;
 }
@@ -33,6 +34,7 @@ export interface DecisionResultProps {
 export function DecisionResult({
   decision,
   feedback = null,
+  onContentNavigate,
   onSelectSection,
   submissionId,
   variant = 'panel',
@@ -105,11 +107,16 @@ export function DecisionResult({
                       </div>
                       <p>{item.message}</p>
                       <div className="c-review-locators">
-                        <LocatorLink locator={item.locator} prefix={translateCopy("reviewdecision.location")} />
+                        <LocatorLink
+                          locator={item.locator}
+                          onContentNavigate={onContentNavigate}
+                          prefix={translateCopy("reviewdecision.location")}
+                        />
                         {item.relatedLocators.map((locator, index) => (
                           <LocatorLink
                             key={`${item.feedbackId}:related:${index}`}
                             locator={locator}
+                            onContentNavigate={onContentNavigate}
                             prefix={translateCopy("reviewdecision.related")}
                           />
                         ))}

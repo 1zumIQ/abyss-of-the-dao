@@ -107,11 +107,13 @@ export function SubmissionData({
     targetId: 'review-section-decision',
   });
   const workspaceReturnFocusRef = useRef<HTMLElement | null>(null);
+  const contentNavigationRef = useRef<string | null>(null);
   const workspaceOpen = workspaceState.submissionId === submissionId && workspaceState.open;
   const workspaceTargetId = workspaceState.submissionId === submissionId
     ? workspaceState.targetId
     : 'review-section-decision';
   const openWorkspace = useCallback((targetId = 'review-section-decision') => {
+    contentNavigationRef.current = null;
     const activeElement = document.activeElement;
     workspaceReturnFocusRef.current = activeElement instanceof HTMLElement
       && activeElement !== document.body
@@ -119,6 +121,7 @@ export function SubmissionData({
       : null;
     setWorkspaceState({ open: true, submissionId, targetId });
   }, [submissionId]);
+
   const changeWorkspaceOpen = useCallback((open: boolean) => {
     setWorkspaceState((current) => ({
       open,
@@ -128,6 +131,25 @@ export function SubmissionData({
         : 'review-section-decision',
     }));
   }, [submissionId]);
+
+  function navigateToContent(targetId: string): void {
+    const target = document.getElementById(targetId);
+    if (target && target.tabIndex < 0) target.tabIndex = -1;
+    contentNavigationRef.current = targetId;
+    workspaceReturnFocusRef.current = target;
+    changeWorkspaceOpen(false);
+  }
+
+  function completeWorkspaceChange(open: boolean): void {
+    if (open) return;
+    const targetId = contentNavigationRef.current;
+    contentNavigationRef.current = null;
+    if (targetId === null) return;
+    // Navigate after the drawer releases its focus trap and page scroll lock.
+    window.location.hash = targetId;
+    const target = document.getElementById(targetId);
+    target?.scrollIntoView({ block: 'start' });
+  }
 
   const modalTarget = isModalTarget(sectionQuery) ? sectionQuery : null;
 
@@ -289,6 +311,7 @@ export function SubmissionData({
         decision={decisionContent}
         onOpen={() => { openWorkspace(); }}
         onOpenChange={changeWorkspaceOpen}
+        onOpenChangeComplete={completeWorkspaceChange}
         open={workspaceOpen}
         returnFocusRef={workspaceReturnFocusRef}
         targetId={workspaceTargetId}
@@ -385,6 +408,7 @@ export function SubmissionData({
               ? feedbackState.data
               : null}
             key={`review-decision:${submission.submissionId}`}
+            onContentNavigate={navigateToContent}
             onSelectSection={selectSection}
             submissionId={submission.submissionId}
             variant="flat"

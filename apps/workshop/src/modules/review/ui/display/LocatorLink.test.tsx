@@ -29,4 +29,25 @@ describe('LocatorLink', () => {
       'review-relation-dependency-dlc:daoyuan.core',
     );
   });
+
+  it.each([
+    { ctrlKey: true },
+    { metaKey: true },
+    { shiftKey: true },
+    { altKey: true },
+    { button: 1 },
+  ])('keeps modified content-link clicks native: %j', (modifiers) => {
+    const onContentNavigate = vi.fn();
+    render(
+      <LocatorLink
+        locator={{ area: 'readme', target: { kind: 'file', path: 'README.md' } }}
+        onContentNavigate={onContentNavigate}
+      />,
+    );
+
+    const event = new MouseEvent('click', { bubbles: true, cancelable: true, ...modifiers });
+    fireEvent(screen.getByRole('link', { name: 'README' }), event);
+    expect(event.defaultPrevented).toBe(false);
+    expect(onContentNavigate).not.toHaveBeenCalled();
+  });
 });
