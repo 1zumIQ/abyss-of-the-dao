@@ -6,7 +6,7 @@ import { UserPreferencesProvider } from '@daoyuan/catalog-preferences/client';
 import { ToastProvider } from '@daoyuan/ui/toast';
 import { renderWithProviders } from '@/tooling/testing/render-with-providers';
 import ShareIdModalPage from './page';
-import type { ReadyShareLanding, ShareLandingResult } from '@/modules/catalog/sharing/server';
+import type { ReadyShareLanding, ShareLandingResult } from '@/platform/sharing';
 import {
   encodeFavoriteListPreference,
   encodeVersionPreference,
@@ -23,9 +23,9 @@ vi.mock('next/navigation', async () => { const { createNextNavigationMock } = aw
   useSearchParams: () => new URLSearchParams(window.location.search),
 }); });
 
-vi.mock('@/modules/catalog/sharing/server', async () => {
-  const actual = await vi.importActual<typeof import('@/modules/catalog/sharing/server')>(
-    '@/modules/catalog/sharing/server',
+vi.mock('@/platform/sharing', async () => {
+  const actual = await vi.importActual<typeof import('@/platform/sharing')>(
+    '@/platform/sharing',
   );
   return {
     ...actual,

@@ -8,6 +8,7 @@
     "./domain": "./src/domain/index.ts",
     "./og": "./src/og/render.tsx",
     "./server": "./src/server/index.ts",
+    "./server/landing": "./src/server/landing.ts",
     "./ui": "./src/ui/index.ts",
     "./ui/share-dialog.css": "./src/ui/share-dialog.css",
     "./ui/styles.css": "./src/ui/sharing.css"
@@ -23,12 +24,14 @@
     "@daoyuan/redis": "workspace:*",
     "@daoyuan/schema": "workspace:*",
     "lucide-react": "catalog:",
+    "next": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:",
     "server-only": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {
+    "@daoyuan/catalog-data": "workspace:*",
     "@daoyuan/config": "workspace:*",
     "@daoyuan/ui": "workspace:*",
     "@testing-library/jest-dom": "catalog:",

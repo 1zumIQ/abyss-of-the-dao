@@ -1,11 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_VERSION_KEY } from '@daoyuan/content/versioning';
+import { createCatalogReader } from '@daoyuan/catalog-data/server/catalog';
 import {
-  resolveDirectShareLanding,
-  resolveShortShareLanding,
+  createShareLandingResolver,
   SHARE_LANDING_EXPIRED_TOAST,
-} from './share-landing';
-import type { SharePayload, ShareStore } from '@daoyuan/sharing/server';
+} from './landing';
+import type { SharePayload, ShareStore } from '.';
+
+const catalog = createCatalogReader({ assetOrigin: () => null });
+const site = {
+  name: 'Daoyuan WIKI',
+  formatTitle: (...parts: string[]) => [...parts, 'Daoyuan WIKI'].join(' - '),
+};
 
 function createMemoryStore(records: Record<string, SharePayload | null>): ShareStore {
   return {
@@ -16,6 +22,10 @@ function createMemoryStore(records: Record<string, SharePayload | null>): ShareS
       return records[id] ?? null;
     },
   };
+}
+
+function resolver(store: ShareStore = createMemoryStore({})) {
+  return createShareLandingResolver({ store, catalog, site });
 }
 
 describe('share landing resolution', () => {
@@ -32,7 +42,7 @@ describe('share landing resolution', () => {
       },
     });
 
-    const result = await resolveShortShareLanding('frag123xyz', { store });
+    const result = await resolver(store).resolveShortShareLanding('frag123xyz');
 
     expect(result).toMatchObject({
       kind: 'ready',
@@ -59,7 +69,7 @@ describe('share landing resolution', () => {
   });
 
   it('returns an expired landing for missing short links', async () => {
-    const result = await resolveShortShareLanding('expired1', { store: createMemoryStore({}) });
+    const result = await resolver().resolveShortShareLanding('expired1');
 
     expect(result).toEqual({
       kind: 'expired',
@@ -80,7 +90,7 @@ describe('share landing resolution', () => {
       },
     });
 
-    const result = await resolveShortShareLanding('legacy123', { store });
+    const result = await resolver(store).resolveShortShareLanding('legacy123');
 
     expect(result).toMatchObject({
       kind: 'ready',
@@ -93,7 +103,7 @@ describe('share landing resolution', () => {
   });
 
   it('resolves direct share params while preserving literal plus signs', async () => {
-    const result = await resolveDirectShareLanding(
+    const result = await resolver().resolveDirectShareLanding(
       new URLSearchParams({
         name: '林若悠',
         version: 'v49',
@@ -128,11 +138,11 @@ describe('share landing resolution', () => {
   });
 
   it('rejects direct share params without a concrete version', async () => {
-    await expect(resolveDirectShareLanding(new URLSearchParams({ name: '林若悠' }))).resolves.toEqual({
+    await expect(resolver().resolveDirectShareLanding(new URLSearchParams({ name: '林若悠' }))).resolves.toEqual({
       kind: 'invalid',
       reason: 'version-required',
     });
-    await expect(resolveDirectShareLanding(new URLSearchParams({ name: '林若悠', version: 'latest' }))).resolves.toEqual({
+    await expect(resolver().resolveDirectShareLanding(new URLSearchParams({ name: '林若悠', version: 'latest' }))).resolves.toEqual({
       kind: 'invalid',
       reason: 'invalid-version',
     });
