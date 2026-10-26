@@ -38,12 +38,12 @@ export default {
       ],
     },
     {
-      id: 'catalog.sharing.server',
-      entryFile: 'apps/wiki/src/modules/catalog/sharing/server/index.ts',
+      id: 'platform.sharing.server',
+      entryFile: 'apps/wiki/src/platform/sharing/index.ts',
       runtimeKind: 'server',
       additionalEntryFiles: [
-        'apps/wiki/src/modules/catalog/sharing/server/og.ts',
-        'apps/wiki/src/modules/catalog/sharing/server/og-assets.ts',
+        'apps/wiki/src/platform/sharing/og.ts',
+        'apps/wiki/src/platform/sharing/og-assets.ts',
       ],
     },
     {
@@ -131,7 +131,7 @@ export default {
   privateAreas: [
     { id: 'shared.testing', sourceRoot: 'apps/wiki/src/shared/testing', runtimeKind: 'build' },
     { id: 'shared.styles', sourceRoot: 'apps/wiki/src/shared/styles', runtimeKind: 'browser-safe' },
-    { id: 'catalog.sharing.assets', sourceRoot: 'apps/wiki/src/modules/catalog/sharing/server/assets', runtimeKind: 'browser-safe' },
+    { id: 'platform.sharing.assets', sourceRoot: 'apps/wiki/src/platform/sharing/assets', runtimeKind: 'browser-safe' },
   ],
   allowedEdges: {
     'platform.observability.browser-sentry': [
@@ -151,14 +151,12 @@ export default {
       'platform.catalog',
       'publishing.agent-knowledge-server',
     ],
-    'catalog.sharing.server': [
-      'catalog.sharing.assets',
+    'platform.sharing.server': [
+      'platform.sharing.assets',
       'platform.fonts',
       'platform.providers.server',
       'sharing.og',
       'sharing.server',
-      'content.versioning',
-      'content.character.domain',
       'catalog-data.server',
       'sharing.domain',
       'platform.http.server',
@@ -301,7 +299,7 @@ export default {
       'auth.server',
       'auth.server.principal',
       'catalog.applause.server',
-      'catalog.sharing.server',
+      'platform.sharing.server',
       'platform.publishing.server',
       'platform.publishing.metadata',
       'platform.publishing.config',
@@ -323,7 +321,7 @@ export default {
       'auth.server',
       'auth.server.principal',
       'catalog.applause.server',
-      'catalog.sharing.server',
+      'platform.sharing.server',
       'platform.publishing.server',
       'platform.publishing.metadata',
       'platform.publishing.config',
@@ -339,7 +337,7 @@ export default {
       'platform.providers.client',
       'shared.testing',
       'shared.styles',
-      'catalog.sharing.assets',
+      'platform.sharing.assets',
     ],
   },
   srcTopLevelRoots: ['apps/wiki/src/app', 'apps/wiki/src/modules', 'apps/wiki/src/platform', 'apps/wiki/src/shared'],
