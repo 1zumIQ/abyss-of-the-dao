@@ -563,6 +563,17 @@ function readCharacterPoolGeneration(sourceWindow: Window): Readonly<{
   });
 }
 
+/**
+ * SillyTavern and Tavern Helper mark the body from the point a request passes
+ * its preflight checks until it ends; a request that exits during preflight
+ * (offline, failed ping) never marks it.
+ */
+function isHostGenerating(sourceWindow: Window): boolean {
+  const { document } = sourceWindow as Window & Record<string, unknown>;
+  const body = isRecord(document) ? document.body : undefined;
+  return isRecord(body) && isRecord(body.dataset) && body.dataset.generating === 'true';
+}
+
 /** Sets or removes the one extension prompt this feature owns. */
 function setCharacterPoolScanInput(sourceWindow: Window, text: unknown): void {
   const context = getSillyTavernContext(sourceWindow);
@@ -1310,7 +1321,11 @@ export function createWorkshopTavernOwnerBridge(
     if (typeof listener !== 'function') {
       throw new TypeError('Workshop generation listener must be a function');
     }
-    const prepare = listener as (type: string, dryRun: boolean) => unknown;
+    const prepare = listener as (
+      type: string,
+      dryRun: boolean,
+      generating: boolean,
+    ) => unknown;
     // The host awaits each listener's promise before it scans World Info.
     return subscribeTavernEvent(
       sourceWindow,
@@ -1320,6 +1335,7 @@ export function createWorkshopTavernOwnerBridge(
       (type, _options, dryRun) => prepare(
         typeof type === 'string' ? type : 'normal',
         dryRun === true,
+        isHostGenerating(sourceWindow),
       ),
     );
   };

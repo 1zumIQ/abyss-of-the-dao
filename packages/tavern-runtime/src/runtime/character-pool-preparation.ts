@@ -23,7 +23,7 @@ type Subscription = Readonly<{ stop(): void }>;
 type CharacterPoolGenerationBridge = Readonly<{
   onChatChanged(listener: () => void): Subscription;
   onGenerationStart(
-    listener: (type: string, dryRun: boolean) => Promise<void>,
+    listener: (type: string, dryRun: boolean, generating: boolean) => Promise<void>,
   ): Subscription;
   onGenerationEnd(listener: () => void): Subscription;
   readCharacterPoolGeneration(): unknown;
@@ -53,6 +53,7 @@ const generationStateSchema = z.object({
 const tavernRegexSchema = z.object({
   replaceString: z.string(),
   disabled: z.boolean().optional(),
+  promptOnly: z.boolean().optional(),
   placement: z.array(z.number()),
 });
 
@@ -67,8 +68,10 @@ const slotByReplaceString = new Map(
 
 /**
  * Finds the enabled World Info Regex carrying the generated Workshop
- * replacement. Component switches, manual Regex switches and the legacy
- * implementation all show up here; an edited body is not recognized.
+ * replacement. The host formats World Info as prompt text, so only Regex
+ * that alter the prompt run there. Component switches, manual Regex switches
+ * and the legacy implementation all show up here; an edited body is not
+ * recognized.
  */
 export function effectiveCharacterPoolSlots(
   regexes: readonly unknown[],
@@ -80,6 +83,7 @@ export function effectiveCharacterPoolSlots(
     if (
       !regex.success
       || regex.data.disabled === true
+      || regex.data.promptOnly !== true
       || !regex.data.placement.includes(WORLD_INFO_PLACEMENT)
     ) {
       continue;
@@ -129,10 +133,13 @@ export function connectCharacterPoolPreparation(
   let epoch = 0;
   let stopped = false;
 
-  const reset = (): void => {
-    epoch += 1;
+  const discard = (): void => {
     retained = null;
     host.setCharacterPoolScanInput(null);
+  };
+  const reset = (): void => {
+    epoch += 1;
+    discard();
   };
   const clear = (): void => {
     try {
@@ -141,11 +148,18 @@ export function connectCharacterPoolPreparation(
       report(error);
     }
   };
-  const start = async (type: string, dryRun: boolean): Promise<void> => {
-    // Hosts run dry runs (token counts, previews) inside a real request; they
-    // send nothing and Prompt Template does not evaluate them.
-    if (stopped || dryRun) return;
+  const start = async (type: string, dryRun: boolean, generating: boolean): Promise<void> => {
+    if (stopped) return;
     try {
+      if (dryRun) {
+        // Dry runs (token counts, previews) send nothing and Prompt Template
+        // does not evaluate them; one inside a live request keeps its
+        // preparation. A request that exits during preflight never ends, so a
+        // dry run outside one discards what it left, without superseding a
+        // start that is still selecting.
+        if (!generating) discard();
+        return;
+      }
       // A failed request may never end, so each generation starts clean.
       reset();
       const current = epoch;

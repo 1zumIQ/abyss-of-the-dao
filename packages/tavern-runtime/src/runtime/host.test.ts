@@ -1769,6 +1769,7 @@ describe('Workshop Tavern parent host', () => {
         regexes: WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members.map((_, slotIndex) => ({
           replaceString: workshopCharacterPoolReplaceString('5.3.0', slotIndex),
           placement: [5],
+          promptOnly: true,
           disabled: false,
         })),
       }),

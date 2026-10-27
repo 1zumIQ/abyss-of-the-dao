@@ -2586,10 +2586,10 @@ describe('Workshop character-pool generation bridge', () => {
     let finishPreparation: () => void = () => undefined;
     const start = (
       bridge.onGenerationStart as (
-        listener: (type: string, dryRun: boolean) => Promise<void>,
+        listener: (type: string, dryRun: boolean, generating: boolean) => Promise<void>,
       ) => { stop(): void }
-    )((type, dryRun) => {
-      started.push([type, dryRun]);
+    )((type, dryRun, generating) => {
+      started.push([type, dryRun, generating]);
       return new Promise((resolve) => {
         finishPreparation = resolve;
       });
@@ -2605,14 +2605,17 @@ describe('Workshop character-pool generation bridge', () => {
     ).then(() => {
       hostResumed = true;
     });
-    expect(started).toEqual([['normal', false]]);
+    expect(started).toEqual([['normal', false, false]]);
     await Promise.resolve();
     expect(hostResumed).toBe(false);
     finishPreparation();
     await hostWait;
     expect(hostResumed).toBe(true);
+    // The host marks the body once a request passes its preflight checks.
+    document.body.dataset.generating = 'true';
     void listeners.get('GENERATION_AFTER_COMMANDS')?.('swipe', {}, true);
-    expect(started).toEqual([['normal', false], ['swipe', true]]);
+    delete document.body.dataset.generating;
+    expect(started).toEqual([['normal', false, false], ['swipe', true, true]]);
 
     listeners.get('generation_ended')?.(3);
     listeners.get('generation_stopped')?.();
