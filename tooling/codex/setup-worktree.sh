@@ -12,11 +12,12 @@ readonly daoyuan_rust_target="wasm32-unknown-unknown"
 # v2-ts, TauriTavern docs-refresh) that never exist on the remote, so the
 # entries below pin the closest upstream line instead (Daoyuan v2, TauriTavern
 # main). third-party/ is gitignored, so a fresh worktree has nothing to copy
-# from git.
+# from git. See docs/development/third-party.md for purposes and maintenance.
 readonly -a daoyuan_third_party=(
   'Daoyuan git@github-new:YttriumCarbide/Daoyuan.git v2'
   'JS-Slash-Runner https://github.com/N0VI028/JS-Slash-Runner.git main'
   'SillyTavern https://github.com/SillyTavern/SillyTavern.git release'
+  'ST-Prompt-Template https://github.com/zonde306/ST-Prompt-Template.git main'
   'TauriTavern https://github.com/Darkatse/TauriTavern.git main'
 )
 
