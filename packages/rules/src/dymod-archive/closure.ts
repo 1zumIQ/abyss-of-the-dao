@@ -43,15 +43,15 @@ import {
 } from '@daoyuan/domain/dymod/manifest-codec';
 import {
   resolvePrePublicationCandidate,
-  trustedCatalogSnapshotDataSchemaV1,
+  trustedCatalogSnapshotDataSchemaV2,
 } from '@daoyuan/domain/resolution';
 
 import {
   compareDymodUtf8Paths,
   DymodArchiveError,
+  isDymodArchivePayloadPath,
 } from '@daoyuan/domain/dymod/archive';
 
-const allowedPayloadPath = /^(?:(?:worldbooks|characters|regex)\/entry_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.json|README\.md|assets\/[a-z][a-z0-9_-]*\.css)$/;
 const utf8Decoder = new TextDecoder('utf-8', { fatal: true });
 
 export type DymodArchiveContentFile = Readonly<{
@@ -80,7 +80,7 @@ const dymodArchiveVerificationContextSchemaV1 = z.strictObject({
   expectedPackage: packageIdentitySchemaV1,
   packageRecordId: z.uuidv7().refine((value) => value === value.toLowerCase()),
   publicBlobOrigin: exactPublicBlobOriginSchema,
-  trustedCatalog: trustedCatalogSnapshotDataSchemaV1,
+  trustedCatalog: trustedCatalogSnapshotDataSchemaV2,
 });
 
 export type DymodArchiveVerificationContextV1 = z.infer<
@@ -280,7 +280,8 @@ function assertResourceClosure(
 
   try {
     for (const [entryId, index] of Object.entries(manifest.payload.entries)) {
-      if (index.type === 'regex') continue;
+      // Regex and script bodies are signed verbatim and reference no package resources.
+      if (index.type === 'regex' || index.type === 'script') continue;
       const document = entryDocuments[entryId];
       if (document === undefined || !('images' in document)) {
         throw new DymodArchiveError(
@@ -447,7 +448,7 @@ export function assertDymodArchiveClosure(
   const declaredPaths = declaredFiles.map(({ path }) => path);
   if (
     new Set(declaredPaths).size !== declaredPaths.length
-    || declaredPaths.some((path) => !allowedPayloadPath.test(path))
+    || declaredPaths.some((path) => !isDymodArchivePayloadPath(path))
     || declaredPaths.some((path, index) => (
       index > 0 && compareDymodUtf8Paths(declaredPaths[index - 1], path) >= 0
     ))

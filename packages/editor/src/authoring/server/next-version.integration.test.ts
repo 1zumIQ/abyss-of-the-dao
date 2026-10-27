@@ -1,3 +1,4 @@
+import { isWorkshopEntityEntry } from '@daoyuan/domain/mod-content';
 import { createHash } from 'node:crypto';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -15,7 +16,7 @@ import {
 } from '@daoyuan/publication/domain';
 import {
   submissionContentCodec,
-  type SubmissionContentDataV1,
+  type SubmissionContentDataV3,
 } from '@daoyuan/domain/submission/content';
 import {
   activeWorkshopValidationRuleset,
@@ -139,7 +140,7 @@ function sha256(value: unknown): string {
 
 function createRegexContent(
   replaceString = 'snowfall',
-): Extract<SubmissionContentDataV1['entries'][string], { type: 'regex' }>['content'] {
+): Extract<SubmissionContentDataV3['entries'][string], { type: 'regex' }>['content'] {
   return {
     id: '123e4567-e89b-42d3-a456-426614174000',
     scriptName: 'Normalize snow',
@@ -189,6 +190,7 @@ function createRelease(
       worldbookOrder: [],
       regexOrder: [entryId],
       styleOrder: includeAsset ? ['assets/theme.css'] : [],
+      scriptOrder: [],
     },
     readme: includeAsset ? '![Snow](./assets/snow.webp)\n' : null,
     styles: includeAsset
@@ -672,7 +674,7 @@ describe('Workshop next-version Draft persistence', () => {
         sourcePath: 'assets/snow.webp',
         entryContents: Object.fromEntries(
           Object.entries(loaded.draft.entries).flatMap(([entryId, entry]) => (
-            entry.type === 'regex' ? [] : [[entryId, entry.content.worldbook.content]]
+            isWorkshopEntityEntry(entry) ? [[entryId, entry.content.worldbook.content]] : []
           )),
         ),
         readme: '![Snow](./assets/renamed.webp)\n',

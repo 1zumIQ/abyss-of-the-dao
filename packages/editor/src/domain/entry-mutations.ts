@@ -4,12 +4,15 @@ import { z } from 'zod';
 import {
   entryLabelSchema,
   draftEntrySchemaV1,
+  draftEntrySchemaV3,
   draftRegexEntrySchemaV1,
   entryIdSchema,
+  isWorkshopEntityEntry,
   projectDraftEntryPlatformIdentity,
+  workshopEntryOrderingKey,
   worldbookEntityDisplayNameSchemaV1,
-  type DraftEntryV1,
-  type ReadonlyAuthoringDraftDataV2,
+  type DraftEntryV3,
+  type ReadonlyAuthoringDraftDataV3,
 } from '@daoyuan/domain/mod-content';
 
 import {
@@ -21,9 +24,10 @@ import {
 import {
   deriveTavernWorldbookImportDisplayName,
   tavernJsonImportEntryCandidateSchemaV1,
+  tavernJsonImportEntryCandidateSchemaV2,
   tavernJsonImportModeSchemaV1,
   WORKSHOP_TAVERN_JSON_IMPORT_MAX_ENTRIES,
-  type TavernJsonImportEntryCandidateV1,
+  type TavernJsonImportEntryCandidateV2,
   type TavernJsonImportModeV1,
 } from './tavern-json-import';
 
@@ -34,52 +38,88 @@ const draftMutationAddressSchemaV1 = draftMutationBodySchemaV1.extend({
   draftId: workshopDraftIdSchema,
 });
 
-const createDraftEntryBodyDataSchemaV1 = z.discriminatedUnion('type', [
-  draftMutationBodySchemaV1.extend({
-    type: z.enum(['worldbook', 'character']),
-    label: worldbookEntityDisplayNameSchemaV1,
-  }),
-  draftMutationBodySchemaV1.extend({
-    type: z.literal('regex'),
-    label: entryLabelSchema,
-  }),
-]);
+/**
+ * Entry command V2 adds Tavern Helper script entries (create, update, import)
+ * and the script ordering. V1 bodies keep their meaning: they cannot name a
+ * script and their reorder leaves the script order unchanged. Writers send V2.
+ */
+export const WorkshopAuthoringEntryCommandSchemaVersion = 2 as const;
 
-export const createDraftEntryBodySchemaV1 = createEnvelopeSchema(
+const createEntityEntryDataSchemaV1 = draftMutationBodySchemaV1.extend({
+  type: z.enum(['worldbook', 'character']),
+  label: worldbookEntityDisplayNameSchemaV1,
+});
+const createRegexEntryDataSchemaV1 = draftMutationBodySchemaV1.extend({
+  type: z.literal('regex'),
+  label: entryLabelSchema,
+});
+const createScriptEntryDataSchemaV2 = draftMutationBodySchemaV1.extend({
+  type: z.literal('script'),
+  label: entryLabelSchema,
+});
+
+const createDraftEntryBodySchemaV1 = createEnvelopeSchema(
   WorkshopAuthoringCommandSchemaVersion,
-  createDraftEntryBodyDataSchemaV1,
+  z.discriminatedUnion('type', [createEntityEntryDataSchemaV1, createRegexEntryDataSchemaV1]),
 );
-
-export const createDraftEntryCommandSchemaV1 = createEnvelopeSchema(
-  WorkshopAuthoringCommandSchemaVersion,
+const createDraftEntryBodySchemaV2 = createEnvelopeSchema(
+  WorkshopAuthoringEntryCommandSchemaVersion,
   z.discriminatedUnion('type', [
-    draftMutationAddressSchemaV1.extend({
-      type: z.enum(['worldbook', 'character']),
-      label: worldbookEntityDisplayNameSchemaV1,
-    }),
-    draftMutationAddressSchemaV1.extend({
-      type: z.literal('regex'),
-      label: entryLabelSchema,
-    }),
+    createEntityEntryDataSchemaV1,
+    createRegexEntryDataSchemaV1,
+    createScriptEntryDataSchemaV2,
   ]),
 );
+export const createDraftEntryBodySchema = z.union([
+  createDraftEntryBodySchemaV1,
+  createDraftEntryBodySchemaV2,
+]);
+
+export const createDraftEntryCommandSchema = z.union([
+  createEnvelopeSchema(
+    WorkshopAuthoringCommandSchemaVersion,
+    z.discriminatedUnion('type', [
+      createEntityEntryDataSchemaV1.extend({ draftId: workshopDraftIdSchema }),
+      createRegexEntryDataSchemaV1.extend({ draftId: workshopDraftIdSchema }),
+    ]),
+  ),
+  createEnvelopeSchema(
+    WorkshopAuthoringEntryCommandSchemaVersion,
+    z.discriminatedUnion('type', [
+      createEntityEntryDataSchemaV1.extend({ draftId: workshopDraftIdSchema }),
+      createRegexEntryDataSchemaV1.extend({ draftId: workshopDraftIdSchema }),
+      createScriptEntryDataSchemaV2.extend({ draftId: workshopDraftIdSchema }),
+    ]),
+  ),
+]);
 
 const updateDraftEntryBodyDataSchemaV1 = draftMutationBodySchemaV1.extend({
   entry: draftEntrySchemaV1,
 });
+const updateDraftEntryBodyDataSchemaV2 = draftMutationBodySchemaV1.extend({
+  entry: draftEntrySchemaV3,
+});
 
-export const updateDraftEntryBodySchemaV1 = createEnvelopeSchema(
-  WorkshopAuthoringCommandSchemaVersion,
-  updateDraftEntryBodyDataSchemaV1,
-);
+export const updateDraftEntryBodySchema = z.union([
+  createEnvelopeSchema(WorkshopAuthoringCommandSchemaVersion, updateDraftEntryBodyDataSchemaV1),
+  createEnvelopeSchema(WorkshopAuthoringEntryCommandSchemaVersion, updateDraftEntryBodyDataSchemaV2),
+]);
 
-export const updateDraftEntryCommandSchemaV1 = createEnvelopeSchema(
-  WorkshopAuthoringCommandSchemaVersion,
-  updateDraftEntryBodyDataSchemaV1.extend({
-    draftId: workshopDraftIdSchema,
-    entryId: entryIdSchema,
-  }),
-);
+const entryAddressShape = {
+  draftId: workshopDraftIdSchema,
+  entryId: entryIdSchema,
+} as const;
+
+export const updateDraftEntryCommandSchema = z.union([
+  createEnvelopeSchema(
+    WorkshopAuthoringCommandSchemaVersion,
+    updateDraftEntryBodyDataSchemaV1.extend(entryAddressShape),
+  ),
+  createEnvelopeSchema(
+    WorkshopAuthoringEntryCommandSchemaVersion,
+    updateDraftEntryBodyDataSchemaV2.extend(entryAddressShape),
+  ),
+]);
 
 const convertDraftEntryBodyDataSchemaV1 = draftMutationBodySchemaV1.extend({
   targetType: z.enum(['worldbook', 'character']),
@@ -139,16 +179,25 @@ const reorderDraftEntriesBodyDataSchemaV1 = draftMutationBodySchemaV1.extend({
   worldbookOrder: z.array(entryIdSchema),
   regexOrder: z.array(entryIdSchema),
 });
+const reorderDraftEntriesBodyDataSchemaV2 = reorderDraftEntriesBodyDataSchemaV1.extend({
+  scriptOrder: z.array(entryIdSchema),
+});
 
-export const reorderDraftEntriesBodySchemaV1 = createEnvelopeSchema(
-  WorkshopAuthoringCommandSchemaVersion,
-  reorderDraftEntriesBodyDataSchemaV1,
-);
+export const reorderDraftEntriesBodySchema = z.union([
+  createEnvelopeSchema(WorkshopAuthoringCommandSchemaVersion, reorderDraftEntriesBodyDataSchemaV1),
+  createEnvelopeSchema(WorkshopAuthoringEntryCommandSchemaVersion, reorderDraftEntriesBodyDataSchemaV2),
+]);
 
-export const reorderDraftEntriesCommandSchemaV1 = createEnvelopeSchema(
-  WorkshopAuthoringCommandSchemaVersion,
-  reorderDraftEntriesBodyDataSchemaV1.extend({ draftId: workshopDraftIdSchema }),
-);
+export const reorderDraftEntriesCommandSchema = z.union([
+  createEnvelopeSchema(
+    WorkshopAuthoringCommandSchemaVersion,
+    reorderDraftEntriesBodyDataSchemaV1.extend({ draftId: workshopDraftIdSchema }),
+  ),
+  createEnvelopeSchema(
+    WorkshopAuthoringEntryCommandSchemaVersion,
+    reorderDraftEntriesBodyDataSchemaV2.extend({ draftId: workshopDraftIdSchema }),
+  ),
+]);
 
 const importDraftEntriesBodyDataSchemaV1 = draftMutationBodySchemaV1.extend({
   mode: tavernJsonImportModeSchemaV1,
@@ -156,29 +205,40 @@ const importDraftEntriesBodyDataSchemaV1 = draftMutationBodySchemaV1.extend({
     .min(1)
     .max(WORKSHOP_TAVERN_JSON_IMPORT_MAX_ENTRIES),
 });
+const importDraftEntriesBodyDataSchemaV2 = importDraftEntriesBodyDataSchemaV1.extend({
+  entries: z.array(tavernJsonImportEntryCandidateSchemaV2)
+    .min(1)
+    .max(WORKSHOP_TAVERN_JSON_IMPORT_MAX_ENTRIES),
+});
 
-export const importDraftEntriesBodySchemaV1 = createEnvelopeSchema(
-  WorkshopAuthoringCommandSchemaVersion,
-  importDraftEntriesBodyDataSchemaV1,
-);
+export const importDraftEntriesBodySchema = z.union([
+  createEnvelopeSchema(WorkshopAuthoringCommandSchemaVersion, importDraftEntriesBodyDataSchemaV1),
+  createEnvelopeSchema(WorkshopAuthoringEntryCommandSchemaVersion, importDraftEntriesBodyDataSchemaV2),
+]);
 
-export const importDraftEntriesCommandSchemaV1 = createEnvelopeSchema(
-  WorkshopAuthoringCommandSchemaVersion,
-  importDraftEntriesBodyDataSchemaV1.extend({ draftId: workshopDraftIdSchema }),
-);
+export const importDraftEntriesCommandSchema = z.union([
+  createEnvelopeSchema(
+    WorkshopAuthoringCommandSchemaVersion,
+    importDraftEntriesBodyDataSchemaV1.extend({ draftId: workshopDraftIdSchema }),
+  ),
+  createEnvelopeSchema(
+    WorkshopAuthoringEntryCommandSchemaVersion,
+    importDraftEntriesBodyDataSchemaV2.extend({ draftId: workshopDraftIdSchema }),
+  ),
+]);
 
 export const createdDraftEntrySchemaV1 = savedAuthoringDraftSchemaV1.extend({
   entryId: entryIdSchema,
 });
 
-export type CreateDraftEntryCommandV1 = z.infer<typeof createDraftEntryCommandSchemaV1>;
-export type UpdateDraftEntryCommandV1 = z.infer<typeof updateDraftEntryCommandSchemaV1>;
+export type CreateDraftEntryCommand = z.infer<typeof createDraftEntryCommandSchema>;
+export type UpdateDraftEntryCommand = z.infer<typeof updateDraftEntryCommandSchema>;
 export type ConvertDraftEntryCommandV1 = z.infer<typeof convertDraftEntryCommandSchemaV1>;
 export type DeleteDraftEntryCommandV1 = z.infer<typeof deleteDraftEntryCommandSchemaV1>;
 export type DeleteDraftEntriesCommandV1 = z.infer<typeof deleteDraftEntriesCommandSchemaV1>;
 export type DisableEntryRecursionCommandV1 = z.infer<typeof disableEntryRecursionCommandSchemaV1>;
-export type ReorderDraftEntriesCommandV1 = z.infer<typeof reorderDraftEntriesCommandSchemaV1>;
-export type ImportDraftEntriesCommandV1 = z.infer<typeof importDraftEntriesCommandSchemaV1>;
+export type ReorderDraftEntriesCommand = z.infer<typeof reorderDraftEntriesCommandSchema>;
+export type ImportDraftEntriesCommand = z.infer<typeof importDraftEntriesCommandSchema>;
 export type CreatedDraftEntry = z.infer<typeof createdDraftEntrySchemaV1>;
 
 export type DraftEntryIdentityFactory = Readonly<{
@@ -235,11 +295,10 @@ function blankWorldbook(localId: number, label: string) {
   };
 }
 
-function nextWorldbookLocalId(draft: ReadonlyAuthoringDraftDataV2): number {
-  const ids = Object.values(draft.entries).flatMap((entry) => {
-    if (entry.type === 'regex') return [];
-    return [entry.content.worldbook.id];
-  });
+function nextWorldbookLocalId(draft: ReadonlyAuthoringDraftDataV3): number {
+  const ids = Object.values(draft.entries).flatMap((entry) => (
+    isWorkshopEntityEntry(entry) ? [entry.content.worldbook.id] : []
+  ));
   const nextId = ids.length === 0 ? 0 : Math.max(...ids) + 1;
   return Number.isSafeInteger(nextId) ? nextId : nextAvailableWorldbookLocalId(new Set(ids));
 }
@@ -288,34 +347,35 @@ function importedRegexLocalId(
 }
 
 type ImportedDraftEntries = Readonly<{
-  draft: ReadonlyAuthoringDraftDataV2;
+  draft: ReadonlyAuthoringDraftDataV3;
   createdEntryIds: readonly string[];
   deletedEntryIds: readonly string[];
 }>;
 
 export function importDraftEntries(
-  current: ReadonlyAuthoringDraftDataV2,
+  current: ReadonlyAuthoringDraftDataV3,
   input: Readonly<{
     mode: TavernJsonImportModeV1;
-    entries: readonly TavernJsonImportEntryCandidateV1[];
+    entries: readonly TavernJsonImportEntryCandidateV2[];
   }>,
   identities: DraftEntryIdentityFactory,
 ): ImportedDraftEntries {
   const replacing = input.mode === 'replace';
   const entries: Record<
     string,
-    ReadonlyAuthoringDraftDataV2['entries'][string]
+    ReadonlyAuthoringDraftDataV3['entries'][string]
   > = replacing
     ? {}
     : { ...current.entries };
   const worldbookOrder = replacing ? [] : [...current.ordering.worldbookOrder];
   const regexOrder = replacing ? [] : [...current.ordering.regexOrder];
+  const scriptOrder = replacing ? [] : [...current.ordering.scriptOrder];
   const reservedEntryIds = new Set(Object.keys(current.entries));
   const worldbookIds = new Set<number>();
   const regexIds = new Set<string>();
   for (const entry of Object.values(entries)) {
     if (entry.type === 'regex') regexIds.add(entry.content.id);
-    else worldbookIds.add(entry.content.worldbook.id);
+    else if (isWorkshopEntityEntry(entry)) worldbookIds.add(entry.content.worldbook.id);
   }
 
   const createdEntryIds: string[] = [];
@@ -328,8 +388,11 @@ export function importDraftEntries(
       );
     }
     reservedEntryIds.add(entryId);
-    let entry: DraftEntryV1;
-    if (candidate.type === 'worldbook') {
+    let entry: DraftEntryV3;
+    if (candidate.type === 'script') {
+      // The native script ID was dropped at import; it is never an identity.
+      entry = { type: 'script', content: candidate.content };
+    } else if (candidate.type === 'worldbook') {
       const localId = importedWorldbookLocalId(candidate.sourceId, worldbookIds);
       entry = {
         type: 'worldbook',
@@ -350,7 +413,8 @@ export function importDraftEntries(
     }
     entries[entryId] = entry;
     createdEntryIds.push(entryId);
-    if (entry.type === 'regex') regexOrder.push(entryId);
+    if (entry.type === 'script') scriptOrder.push(entryId);
+    else if (entry.type === 'regex') regexOrder.push(entryId);
     else worldbookOrder.push(entryId);
   }
 
@@ -362,6 +426,7 @@ export function importDraftEntries(
         ...current.ordering,
         worldbookOrder,
         regexOrder,
+        scriptOrder,
       },
     },
     createdEntryIds: Object.freeze(createdEntryIds),
@@ -370,9 +435,7 @@ export function importDraftEntries(
 }
 
 /** Default the current character name while preserving authored keywords. */
-export function withDefaultCharacterNameKey(
-  entry: DraftEntryV1,
-): DraftEntryV1 {
+export function withDefaultCharacterNameKey<Entry extends DraftEntryV3>(entry: Entry): Entry {
   if (entry.type !== 'character') return entry;
   const name = entry.content.displayName.trim();
   const keys = new Set(entry.content.worldbook.keys);
@@ -391,9 +454,9 @@ export function withDefaultCharacterNameKey(
   };
 }
 
-/** Close recursive activation for one entry; Regex entries pass through unchanged. */
-export function withEntryRecursionDisabled(entry: DraftEntryV1): DraftEntryV1 {
-  if (entry.type === 'regex') return entry;
+/** Close recursive activation for one entry; Regex and Script entries pass through unchanged. */
+export function withEntryRecursionDisabled<Entry extends DraftEntryV3>(entry: Entry): Entry {
+  if (!isWorkshopEntityEntry(entry)) return entry;
   const { exclude_recursion, prevent_recursion } = entry.content.worldbook.extensions;
   if (exclude_recursion === true && prevent_recursion === true) return entry;
   return {
@@ -412,11 +475,24 @@ export function withEntryRecursionDisabled(entry: DraftEntryV1): DraftEntryV1 {
   };
 }
 
+/** Native Tavern Helper defaults for a new script (`src/type/scripts.ts`). */
+function blankScript(name: string): Extract<DraftEntryV3, { type: 'script' }>['content'] {
+  return {
+    name,
+    enabled: false,
+    content: '',
+    info: '',
+    button: { enabled: true, buttons: [] },
+    data: {},
+    export_with: { data: true, button: true },
+  };
+}
+
 export function createDraftEntry(
-  current: ReadonlyAuthoringDraftDataV2,
-  input: Readonly<{ type: DraftEntryV1['type']; label: string }>,
+  current: ReadonlyAuthoringDraftDataV3,
+  input: Readonly<{ type: DraftEntryV3['type']; label: string }>,
   identities: DraftEntryIdentityFactory,
-): Readonly<{ draft: ReadonlyAuthoringDraftDataV2; entryId: string }> {
+): Readonly<{ draft: ReadonlyAuthoringDraftDataV3; entryId: string }> {
   const entryId = entryIdSchema.parse(identities.entryId());
   if (entryId in current.entries) {
     throw new WorkshopAuthoringError('ENTRY_IDENTITY_CHANGED', 'Entry identity already exists');
@@ -436,15 +512,17 @@ export function createDraftEntry(
       'Generated Regex identity already exists',
     );
   }
-  const entry: DraftEntryV1 = input.type !== 'regex'
-    ? {
-      type: input.type,
-      content: {
-        displayName: input.label,
-        worldbook: blankWorldbook(localId, input.label),
-        images: [],
-      },
-    }
+  const entry: DraftEntryV3 = input.type === 'script'
+    ? { type: 'script', content: blankScript(input.label) }
+    : input.type !== 'regex'
+      ? {
+        type: input.type,
+        content: {
+          displayName: input.label,
+          worldbook: blankWorldbook(localId, input.label),
+          images: [],
+        },
+      }
       : {
         type: 'regex',
         content: {
@@ -463,6 +541,7 @@ export function createDraftEntry(
           promptOnly: false,
         },
       };
+  const orderingKey = workshopEntryOrderingKey(input.type);
   return Object.freeze({
     entryId,
     draft: {
@@ -470,22 +549,17 @@ export function createDraftEntry(
       entries: { ...current.entries, [entryId]: withDefaultCharacterNameKey(entry) },
       ordering: {
         ...current.ordering,
-        worldbookOrder: input.type === 'regex'
-          ? current.ordering.worldbookOrder
-          : [...current.ordering.worldbookOrder, entryId],
-        regexOrder: input.type === 'regex'
-          ? [...current.ordering.regexOrder, entryId]
-          : current.ordering.regexOrder,
+        [orderingKey]: [...current.ordering[orderingKey], entryId],
       },
     },
   });
 }
 
 export function updateDraftEntry(
-  current: ReadonlyAuthoringDraftDataV2,
+  current: ReadonlyAuthoringDraftDataV3,
   entryId: string,
-  nextEntry: DraftEntryV1,
-): ReadonlyAuthoringDraftDataV2 {
+  nextEntry: DraftEntryV3,
+): ReadonlyAuthoringDraftDataV3 {
   const currentEntry = current.entries[entryId];
   if (!currentEntry) {
     throw new WorkshopAuthoringError('ENTRY_NOT_FOUND', 'The Draft entry does not exist');
@@ -508,22 +582,22 @@ export function updateDraftEntry(
 }
 
 export function convertDraftEntry(
-  current: ReadonlyAuthoringDraftDataV2,
+  current: ReadonlyAuthoringDraftDataV3,
   entryId: string,
   conversion: Readonly<{ targetType: 'worldbook' | 'character' }>,
-): ReadonlyAuthoringDraftDataV2 {
+): ReadonlyAuthoringDraftDataV3 {
   const entry = current.entries[entryId];
   if (!entry) {
     throw new WorkshopAuthoringError('ENTRY_NOT_FOUND', 'The Draft entry does not exist');
   }
-  if (entry.type === 'regex' || entry.type === conversion.targetType) {
+  if (!isWorkshopEntityEntry(entry) || entry.type === conversion.targetType) {
     throw new WorkshopAuthoringError(
       'ENTRY_CONVERSION_INVALID',
       'Only Worldbook and Character entries can convert to the other representation',
     );
   }
 
-  const converted: DraftEntryV1 = {
+  const converted: DraftEntryV3 = {
     type: conversion.targetType,
     content: entry.content,
   };
@@ -535,9 +609,9 @@ export function convertDraftEntry(
 }
 
 export function deleteDraftEntries(
-  current: ReadonlyAuthoringDraftDataV2,
+  current: ReadonlyAuthoringDraftDataV3,
   entryIds: readonly string[],
-): ReadonlyAuthoringDraftDataV2 {
+): ReadonlyAuthoringDraftDataV3 {
   for (const entryId of entryIds) {
     if (!(entryId in current.entries)) {
       throw new WorkshopAuthoringError('ENTRY_NOT_FOUND', 'The Draft entry does not exist');
@@ -553,16 +627,17 @@ export function deleteDraftEntries(
       ...current.ordering,
       worldbookOrder: current.ordering.worldbookOrder.filter((id) => !deletedEntryIds.has(id)),
       regexOrder: current.ordering.regexOrder.filter((id) => !deletedEntryIds.has(id)),
+      scriptOrder: current.ordering.scriptOrder.filter((id) => !deletedEntryIds.has(id)),
     },
   };
 }
 
 /** Close recursive activation for every Worldbook and Character entry in one pass. */
 export function disableDraftEntryRecursion(
-  current: ReadonlyAuthoringDraftDataV2,
-): Readonly<{ draft: ReadonlyAuthoringDraftDataV2; affectedEntryIds: readonly string[] }> {
+  current: ReadonlyAuthoringDraftDataV3,
+): Readonly<{ draft: ReadonlyAuthoringDraftDataV3; affectedEntryIds: readonly string[] }> {
   const affectedEntryIds: string[] = [];
-  const entries: ReadonlyAuthoringDraftDataV2['entries'] = { ...current.entries };
+  const entries: ReadonlyAuthoringDraftDataV3['entries'] = { ...current.entries };
   for (const [entryId, entry] of Object.entries(current.entries)) {
     const next = withEntryRecursionDisabled(entry);
     if (next === entry) continue;
@@ -588,19 +663,26 @@ function hasExactMembers(
     && expected.every((value) => proposedSet.has(value));
 }
 
+/**
+ * Each ordering must exactly cover its own entries. An absent script order is
+ * the shipped V1 command meaning: the script order stays unchanged.
+ */
 export function reorderDraftEntries(
-  current: ReadonlyAuthoringDraftDataV2,
-  ordering: Readonly<{ worldbookOrder: readonly string[]; regexOrder: readonly string[] }>,
-): ReadonlyAuthoringDraftDataV2 {
-  const worldbookIds = Object.entries(current.entries)
-    .filter(([, entry]) => entry.type !== 'regex')
-    .map(([entryId]) => entryId);
-  const regexIds = Object.entries(current.entries)
-    .filter(([, entry]) => entry.type === 'regex')
+  current: ReadonlyAuthoringDraftDataV3,
+  ordering: Readonly<{
+    worldbookOrder: readonly string[];
+    regexOrder: readonly string[];
+    scriptOrder?: readonly string[];
+  }>,
+): ReadonlyAuthoringDraftDataV3 {
+  const idsOf = (key: 'worldbookOrder' | 'regexOrder' | 'scriptOrder') => Object.entries(current.entries)
+    .filter(([, entry]) => workshopEntryOrderingKey(entry.type) === key)
     .map(([entryId]) => entryId);
   if (
-    !hasExactMembers(ordering.worldbookOrder, worldbookIds)
-    || !hasExactMembers(ordering.regexOrder, regexIds)
+    !hasExactMembers(ordering.worldbookOrder, idsOf('worldbookOrder'))
+    || !hasExactMembers(ordering.regexOrder, idsOf('regexOrder'))
+    || (ordering.scriptOrder !== undefined
+      && !hasExactMembers(ordering.scriptOrder, idsOf('scriptOrder')))
   ) {
     throw new WorkshopAuthoringError(
       'ENTRY_ORDER_INVALID',
@@ -613,6 +695,7 @@ export function reorderDraftEntries(
       ...current.ordering,
       worldbookOrder: [...ordering.worldbookOrder],
       regexOrder: [...ordering.regexOrder],
+      scriptOrder: [...(ordering.scriptOrder ?? current.ordering.scriptOrder)],
     },
   };
 }

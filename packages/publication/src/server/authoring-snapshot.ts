@@ -2,18 +2,18 @@ import 'server-only';
 
 import {
   authoringDraftCodec,
-  authoringDraftDataSchemaV2,
+  authoringDraftDataSchemaV3,
 } from '@daoyuan/domain/mod-content';
 import {
   projectAuthoringDraftToSubmissionContent,
   submissionContentCodec,
-  type SubmissionContentDataV2,
+  type SubmissionContentDataV3,
 } from '@daoyuan/domain/submission/content';
 import type { NormalizedPrivateImageMetadataV1 } from '@daoyuan/domain/assets';
 
 import {
-  packageReleaseAuthoringSnapshotDataSchemaV2,
-  type PackageReleaseAuthoringSnapshotDataV2,
+  packageReleaseAuthoringSnapshotDataSchemaV3,
+  type PackageReleaseAuthoringSnapshotDataV3,
   type PublicationSourceLineageV1,
 } from '@daoyuan/publication/domain';
 
@@ -35,9 +35,9 @@ export function createPackageReleaseAuthoringSnapshot(input: Readonly<{
   releaseId: string;
   sourceLineage: PublicationSourceLineageV1;
   environment: 'preview' | 'production';
-  submissionContent: SubmissionContentDataV2;
+  submissionContent: SubmissionContentDataV3;
   releaseAssets: Readonly<Record<string, NormalizedPrivateImageMetadataV1>>;
-}>): PackageReleaseAuthoringSnapshotDataV2 {
+}>): PackageReleaseAuthoringSnapshotDataV3 {
   const {
     releaseId,
     sourceLineage,
@@ -54,7 +54,7 @@ export function createPackageReleaseAuthoringSnapshot(input: Readonly<{
   ) {
     throw new PublicationAuthoringSnapshotError();
   }
-  const draft = authoringDraftDataSchemaV2.parse({
+  const draft = authoringDraftDataSchemaV3.parse({
     version: submissionContent.package.version,
     displayName: submissionContent.package.displayName,
     summary: submissionContent.summary,
@@ -68,6 +68,7 @@ export function createPackageReleaseAuthoringSnapshot(input: Readonly<{
       regexOrder: [...submissionContent.ordering.regexOrder],
       styleOrder: [...submissionContent.ordering.styleOrder],
       openingPresetOrder: [...submissionContent.ordering.openingPresetOrder],
+      scriptOrder: [...submissionContent.ordering.scriptOrder],
     },
     readme: submissionContent.readme,
     styles: { ...submissionContent.styles },
@@ -113,7 +114,7 @@ export function createPackageReleaseAuthoringSnapshot(input: Readonly<{
   if (!projectedContent.success) {
     throw new PublicationAuthoringSnapshotError();
   }
-  return packageReleaseAuthoringSnapshotDataSchemaV2.parse({
+  return packageReleaseAuthoringSnapshotDataSchemaV3.parse({
     releaseId,
     packageRecordId: sourceLineage.packageRecordId,
     packageId: sourceLineage.packageId,

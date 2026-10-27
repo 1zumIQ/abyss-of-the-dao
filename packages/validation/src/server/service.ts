@@ -21,7 +21,7 @@ import {
   type ValidationRuleFindingV1,
 } from '@daoyuan/rules/findings';
 import {
-  type ValidationSnapshotDataV2,
+  type ValidationSnapshotDataV3,
 } from '@daoyuan/domain/submission/validation-snapshot';
 import { v7 as uuidV7 } from 'uuid';
 import { WORKSHOP_VALIDATION_CLAIM_LEASE_SECONDS } from '@daoyuan/database/workshop/schema';
@@ -151,7 +151,7 @@ export type CreateWorkshopValidationRequestOperationsOptions<Transaction> = Read
 
 type CreateWorkshopValidationServiceOptions<Transaction> =
   CreateWorkshopValidationRequestOperationsOptions<Transaction> & Readonly<{
-  registry: Ruleset<ValidationSnapshotDataV2, ValidationRuleFindingV1>;
+  registry: Ruleset<ValidationSnapshotDataV3, ValidationRuleFindingV1>;
 }>;
 
 function createValidationCurrentIdentity(

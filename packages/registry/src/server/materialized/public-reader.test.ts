@@ -6,6 +6,7 @@ import {
   identifyReleaseDocument,
   releaseDocumentWireSchemaV1,
   releaseDocumentWireSchemaV2,
+  releaseDocumentWireSchemaV3,
   type ReleaseDocumentWireV1,
 } from '@daoyuan/domain/registry/release-document';
 import {
@@ -320,7 +321,7 @@ describe('materialized Registry public reader', () => {
               dependencies: {},
               counts: {
                 dependencies: 0, conflicts: 0, worldbookEntries: 0, characterEntries: 0,
-                regexEntries: 0, styles: 0, assets: 0, openingPresets: 1,
+                regexEntries: 0, scriptEntries: 0, styles: 0, assets: 0, openingPresets: 1,
               },
               releaseDocument: {
                 pathname: `packages/${packageRecordId}/releases/1.0.0/release-document.json`,
@@ -337,11 +338,77 @@ describe('materialized Registry public reader', () => {
     );
     const registry = reader({ ...current.snapshot, index }, fetchFrom(current.bytesByUrl));
     await expect(registry.getExactRelease({ packageId, version: '1.0.0' })).resolves.toMatchObject({
-      contentCounts: { worldbook: 0, character: 0, regex: 0, assets: 0, openingPresets: 1 },
+      contentCounts: { worldbook: 0, character: 0, regex: 0, script: 0, assets: 0, openingPresets: 1 },
       relationCounts: { dependencies: 0, conflicts: 0 },
     });
     await expect(registry.getReleaseEntries({ packageId, version: '1.0.0' })).resolves.toEqual({
       packageId, version: '1.0.0', entries: [],
+    });
+  });
+
+  it('counts and lists script entries after Regex entries in v3 projections', async () => {
+    const current = await fixture();
+    const scriptEntryId = 'entry_018f0000-0000-7000-8000-000000000009';
+    const scriptDocument = releaseDocumentWireSchemaV3.parse({
+      ...document('1.0.0', 'Scripts'),
+      schemaVersion: 3,
+      entries: {
+        ...document('1.0.0', 'Scripts').entries,
+        [scriptEntryId]: {
+          type: 'script',
+          defaultEnabled: false,
+          content: {
+            name: 'Round counter',
+            enabled: false,
+            content: 'export const rounds = 0;',
+            info: '',
+            button: { enabled: true, buttons: [] },
+            data: {},
+            export_with: { data: true, button: true },
+          },
+        },
+      },
+      openingPresets: {},
+      ordering: {
+        worldbookOrder: [], regexOrder: [entryId], styleOrder: [], openingPresetOrder: [], scriptOrder: [scriptEntryId],
+      },
+    });
+    const identity = await identifyReleaseDocument(scriptDocument);
+    const index: RegistryIndex = {
+      ...current.snapshot.index,
+      packages: current.snapshot.index.packages.map((workshopPackage) => workshopPackage.availability === 'withdrawn' ? workshopPackage : ({
+        ...workshopPackage,
+        releases: workshopPackage.releases.map((release) => release.version !== '1.0.0'
+          ? release
+          : {
+              ...release,
+              displayName: scriptDocument.package.displayName,
+              summary: scriptDocument.summary,
+              counts: { ...release.counts, regexEntries: 1, scriptEntries: 1 },
+              releaseDocument: {
+                pathname: `packages/${packageRecordId}/releases/1.0.0/release-document.json`,
+                sha256: identity.sha256,
+                byteLength: identity.byteLength,
+                mediaType: 'application/json' as const,
+              },
+            }),
+      })),
+    };
+    current.bytesByUrl.set(
+      `${contentBaseUrl}packages/${packageRecordId}/releases/1.0.0/release-document.json`,
+      identity.bytes,
+    );
+    const registry = reader({ ...current.snapshot, index }, fetchFrom(current.bytesByUrl));
+    await expect(registry.getExactRelease({ packageId, version: '1.0.0' })).resolves.toMatchObject({
+      contentCounts: { worldbook: 0, character: 0, regex: 1, script: 1 },
+    });
+    await expect(registry.getReleaseEntries({ packageId, version: '1.0.0' })).resolves.toEqual({
+      packageId,
+      version: '1.0.0',
+      entries: [
+        { entryId, kind: 'regex', ordinal: 0, defaultEnabled: true },
+        { entryId: scriptEntryId, kind: 'script', ordinal: 0, defaultEnabled: false },
+      ],
     });
   });
 

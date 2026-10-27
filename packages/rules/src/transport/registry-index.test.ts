@@ -11,7 +11,7 @@ describe('Scripts Registry Index transport versions', () => {
   it('retains V1 without a directory', () => {
     expect(decodeRegistryIndex(bytes({ ...base, schemaVersion: 1 })).schemaVersion).toBe(1);
   });
-  it.each([2, 3, 4])('retains the V%s directory losslessly', schemaVersion => {
+  it.each([2, 3, 4, 5])('retains the V%s directory losslessly', schemaVersion => {
     const input = { ...base, schemaVersion, openingDirectory };
     expect(decodeRegistryIndex(bytes(input))).toEqual(input);
     expect(() => decodeRegistryIndex(bytes({ ...base, schemaVersion }))).toThrow();
@@ -20,14 +20,15 @@ describe('Scripts Registry Index transport versions', () => {
     expect(() => decodeRegistryIndex(bytes({ ...base, schemaVersion: 1, openingDirectory }))).toThrow();
     expect(() => decodeRegistryIndex(bytes({ ...base, schemaVersion: 99, openingDirectory }))).toThrow();
   });
-  it('binds V4 compact releases while excluding yanked and withdrawn history', () => {
+  it.each([4, 5])('binds V%s compact releases while excluding yanked and withdrawn history', (schemaVersion) => {
     const release = {
       version: '1.0.0',
       artifact: { sha256: 'b'.repeat(64), byteLength: 512 },
       releaseDocument: { sha256: 'c'.repeat(64), byteLength: 256 },
+      ...(schemaVersion === 5 ? { counts: { scriptEntries: 1 } } : {}),
     };
     const input = {
-      schemaVersion: 4, cardManifests: [], openingDirectory,
+      schemaVersion, cardManifests: [], openingDirectory,
       packages: [{
         packageId: 'dlc:compact',
         releases: [release, { ...release, version: '0.9.0', availability: 'yanked' }],

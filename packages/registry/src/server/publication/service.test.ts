@@ -327,6 +327,7 @@ function finalizationFixture(): PublicationFinalizationRead {
       worldbookOrder: [],
       regexOrder: [serviceEntryId],
       styleOrder: [],
+      scriptOrder: [],
     },
     readme: '# Service fixture',
     styles: {},
@@ -378,6 +379,8 @@ function finalizationFixture(): PublicationFinalizationRead {
   };
   const planEnvelope = publicationBuildPlanCodec.encode(plan);
   const planHash = sha256Canonical(planEnvelope);
+  // Manifest v2 predates script entries and their order.
+  const { scriptOrder: _scriptOrder, ...manifestV2Ordering } = content.ordering;
   const manifest = {
     schemaVersion: 2 as const,
     payload: {
@@ -391,7 +394,7 @@ function finalizationFixture(): PublicationFinalizationRead {
           defaultEnabled: true,
         },
       },
-      ordering: content.ordering,
+      ordering: manifestV2Ordering,
       openingPresets: {},
       files: [{
         path: `regex/${serviceEntryId}.json`,
@@ -1155,16 +1158,28 @@ function createHarness(options: Readonly<{
     getRequest: () => request,
     advanceAvatar: () => { publicAvatarUrl = 'https://cdn.discordapp.com/avatars/123/abcdef.webp?size=128'; publicProjectionRevision += 1; },
     restoreV2RequestSource: () => {
-      if (!request) throw new Error('missing request');
-      const sourceEnvelope = { schemaVersion: 2, data: request.source };
+      if (request?.source.kind !== 'release_published') throw new Error('missing release request');
+      const source = request.source;
+      // Source v2 release projections predate script counts.
+      const historicalRelease = (release: typeof source.release) => {
+        const { scriptEntries, ...counts } = release.counts;
+        if (scriptEntries !== 0) throw new Error('V2 fixture cannot contain script entries');
+        return { ...release, counts };
+      };
+      const sourceEnvelope = { schemaVersion: 2, data: {
+        ...source,
+        release: historicalRelease(source.release),
+        targetPackage: { ...source.targetPackage, releases: source.targetPackage.releases.map(historicalRelease) },
+      } };
       request = { ...request, sourceEnvelope, sourceHash: sha256Canonical(sourceEnvelope), source: registrySnapshotPublicationSourceCodec.decode(sourceEnvelope).data };
     },
     restoreV1RequestSource: () => {
       if (request?.source.kind !== 'release_published') throw new Error('missing release request');
       const source = request.source;
       const historicalRelease = (release: typeof source.release) => {
-        const { openingPresets, ...counts } = release.counts;
+        const { openingPresets, scriptEntries, ...counts } = release.counts;
         if (openingPresets !== 0) throw new Error('V1 fixture cannot contain opening presets');
+        if (scriptEntries !== 0) throw new Error('V1 fixture cannot contain script entries');
         return { ...release, counts };
       };
       // Model bytes frozen by the previous deployment. The real persistence

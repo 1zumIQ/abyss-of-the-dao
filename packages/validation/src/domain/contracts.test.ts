@@ -38,27 +38,30 @@ const frozenValidationReportCompletedV1 = `{"schemaVersion":1,"data":{"status":"
 const frozenValidationReportFailedV1 = `{"schemaVersion":1,"data":{"status":"failed",${reportLineageJson},"failure":{"code":"rule_execution_failed","message":"规则执行失败","retryable":true,"failedRuleId":"entry_shape"}}}`;
 
 describe('validation snapshot persistence codec', () => {
-  it('migrates frozen v1 snapshot bytes and normalizes the inner draft to v2', () => {
+  it('migrates frozen v1 snapshot bytes and normalizes the inner draft to v3', () => {
     const decoded = decodeFrozenBytes(validationSnapshotCodec, frozenValidationSnapshotV1);
 
-    expect(decoded.schemaVersion).toBe(2);
-    // The v1 → v2 migration re-reads the persisted v1 draft through the
-    // aggregate draft codec, normalizing the additive preset collection.
-    expect(decoded.data.draft.schemaVersion).toBe(2);
+    expect(decoded.schemaVersion).toBe(3);
+    // The migration re-reads the persisted v1 draft through the aggregate
+    // draft codec, normalizing the additive preset and script collections.
+    expect(decoded.data.draft.schemaVersion).toBe(3);
+    expect(decoded.data.draft.data.ordering.scriptOrder).toEqual([]);
     expect(decoded.data.draft.data.openingPresets).toEqual({});
     expect(decoded.data.draft.data.ordering.openingPresetOrder).toEqual([]);
     // Pre-existing snapshot identity and draft content survive unchanged.
     expect(decoded.data.packageId).toBe(modPackageId);
     expect(decoded.data.draft.data.ordering.regexOrder).toEqual([entryId]);
     expect(decoded.data.assetSources).toEqual({});
-    expect(decoded.data.trustedCatalog.data).toEqual({ cardManifests: [], packages: [] });
+    expect(decoded.data.trustedCatalog).toEqual({ schemaVersion: 1, data: { cardManifests: [], packages: [] } });
   });
 
-  it('reads frozen v2 snapshot bytes without reinterpreting them', () => {
+  it('migrates frozen v2 snapshot bytes and keeps their frozen catalog envelope', () => {
     const decoded = decodeFrozenBytes(validationSnapshotCodec, frozenValidationSnapshotV2);
 
-    expect(decoded.schemaVersion).toBe(2);
-    expect(decoded.data.draft.schemaVersion).toBe(2);
+    expect(decoded.schemaVersion).toBe(3);
+    expect(decoded.data.draft.schemaVersion).toBe(3);
+    expect(decoded.data.draft.data.ordering.scriptOrder).toEqual([]);
+    expect(decoded.data.trustedCatalog.schemaVersion).toBe(1);
     expect(decoded.data.draft.data.version).toBe('1.0.0');
     expect(decoded.data.draft.data.openingPresets).toEqual({});
   });
@@ -66,8 +69,20 @@ describe('validation snapshot persistence codec', () => {
   it('fails closed on a future snapshot envelope version', () => {
     expect(validationSnapshotCodec.safeDecode({
       ...decodeFrozenBytes(validationSnapshotCodec, frozenValidationSnapshotV2),
-      schemaVersion: 3,
+      schemaVersion: 4,
     }).success).toBe(false);
+  });
+
+  it('never admits a script-capable draft or catalog inside a shipped v2 snapshot', () => {
+    const scriptDraft = frozenValidationSnapshotV2.replace(
+      '"draft":{"schemaVersion":2,',
+      '"draft":{"schemaVersion":3,',
+    ).replace('"openingPresetOrder":[]}', '"openingPresetOrder":[],"scriptOrder":[]}');
+    expect(scriptDraft).not.toBe(frozenValidationSnapshotV2);
+    expect(validationSnapshotCodec.safeDecode(JSON.parse(scriptDraft)).success).toBe(false);
+    const catalogV2 = frozenValidationSnapshotV2.replace(trustedCatalogJson, '{"schemaVersion":2,"data":{"cardManifests":[],"packages":[]}}');
+    expect(validationSnapshotCodec.safeDecode(JSON.parse(catalogV2)).success).toBe(false);
+    expect(validationSnapshotCodec.safeDecode(JSON.parse(scriptDraft.replace('{"schemaVersion":2,"data":{"packageRecordId"', '{"schemaVersion":3,"data":{"packageRecordId"'))).success).toBe(true);
   });
 });
 

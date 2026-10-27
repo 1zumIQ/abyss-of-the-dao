@@ -7,7 +7,7 @@ import {
 import {
   projectValidationSnapshotToSubmissionContent,
   submissionContentCodec,
-  submissionContentDataSchemaV2,
+  submissionContentDataSchemaV3,
   submissionContentDataSchemaV1,
 } from '@daoyuan/domain/submission/content';
 
@@ -30,7 +30,7 @@ const projected = projectValidationSnapshotToSubmissionContent(
 );
 if (!projected.success) throw new TypeError('Expected a valid baseline fixture');
 
-const content = submissionContentDataSchemaV2.parse({
+const content = submissionContentDataSchemaV3.parse({
   ...projected.data,
   assets: Object.fromEntries(Object.entries(projected.data.assets).map(
     ([assetId, asset]) => [assetId, {

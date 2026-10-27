@@ -217,6 +217,64 @@ describe('consumer ReleaseDocument presentation', () => {
     expect(keys).not.toContain('provider');
   });
 
+  it('lists script entries after Regex entries as labelled inert source', () => {
+    const current = fixture();
+    const scriptEntryId = entryId(200);
+    const scriptContent = {
+      name: 'Round counter',
+      enabled: false,
+      content: 'await import("https://evil.example/x.js");\ndocument.title = "hidden";',
+      info: 'Counts **rounds**',
+      button: { enabled: true, buttons: [{ name: 'Reset', visible: true }] },
+      data: { rounds: 0 },
+      export_with: { data: true, button: false },
+    };
+    const scripted = {
+      ...current.document,
+      entries: {
+        ...current.document.entries,
+        [scriptEntryId]: { type: 'script' as const, defaultEnabled: false, content: scriptContent },
+      },
+      ordering: { ...current.document.ordering, scriptOrder: [scriptEntryId] },
+    };
+
+    const overview = projectConsumerReleaseContent(
+      contentBaseUrl,
+      current.workshopPackage.releases[0],
+      scripted,
+    );
+    expect(overview.entries).toMatchObject({ totalCount: 82, truncated: true });
+    expect(projectConsumerReleaseEntryPage(packageId, version, scripted, 80).items).toEqual([
+      {
+        entryId: entryId(90), kind: 'regex', ordinal: 80, defaultEnabled: true, label: 'Presentation release',
+      },
+      {
+        entryId: scriptEntryId, kind: 'script', ordinal: 0, defaultEnabled: false, label: 'Round counter',
+      },
+    ]);
+
+    expect(releaseDocumentMatchesEntryQuery(scripted, 'round COUNTER')).toBe(true);
+    for (const body of ['evil.example', 'hidden', '**rounds**', 'Reset']) {
+      expect(releaseDocumentMatchesEntryQuery(scripted, body)).toBe(false);
+    }
+
+    const detail = projectConsumerReleaseEntryDetailPage(
+      contentBaseUrl,
+      packageId,
+      version,
+      scripted,
+      scriptEntryId,
+      0,
+    );
+    if (detail.presentation !== 'source') throw new TypeError('Expected a script source page');
+    expect(detail).toMatchObject({
+      entryId: scriptEntryId,
+      kind: 'script',
+      page: { offset: 0, nextOffset: null },
+    });
+    expect(JSON.parse(detail.page.source)).toEqual(scriptContent);
+  });
+
   it('matches character labels and primary/secondary keywords without searching injected bodies', () => {
     const current = fixture();
     const id = entryId(1);

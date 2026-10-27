@@ -8,10 +8,15 @@ import {
 } from '@daoyuan/domain/mod-content/primitives';
 import {
   draftEntrySchemaV1,
+  draftEntrySchemaV3,
   draftRegexEntrySchemaV1,
   draftStylePathSchemaV1,
   draftWorldbookEntrySchemaV1,
 } from '@daoyuan/domain/mod-content/draft';
+import {
+  createEnvelopeSchema,
+  createVersionedEnvelopeCodec,
+} from '@daoyuan/schema/versioned-envelope';
 import { packageVersionSchema } from '@daoyuan/domain/mod-content/manifest';
 import { workshopAuthoringBasicValueSchemaV1 } from '@daoyuan/editor/domain/basic-value';
 import { workshopDraftIdSchema } from '@daoyuan/editor/domain/contracts';
@@ -226,35 +231,83 @@ export const workshopAuthoringEditorRelationsSchemaV1 = z.object({
 
 const workshopAuthoringEntrySummaryShapeV1 = {
   entryId: entryIdSchema,
-  // Regex script names or entity display names, projected without truncation.
+  // Regex and script names or entity display names, projected without truncation.
   label: workshopContentNameSchema,
   order: z.number().int().nonnegative().safe(),
 } as const;
 
-export const workshopAuthoringEntrySummarySchemaV1 = z.discriminatedUnion('type', [
+const workshopAuthoringEntitySummarySchemaV1 = z.strictObject({
+  ...workshopAuthoringEntrySummaryShapeV1,
+  type: z.enum(['worldbook', 'character']),
+  localId: draftWorldbookEntrySchemaV1.shape.id,
+});
+const workshopAuthoringRegexSummarySchemaV1 = z.strictObject({
+  ...workshopAuthoringEntrySummaryShapeV1,
+  type: z.literal('regex'),
+  localId: draftRegexEntrySchemaV1.shape.id,
+});
+
+const workshopAuthoringEntrySummarySchemaV1 = z.discriminatedUnion('type', [
+  workshopAuthoringEntitySummarySchemaV1,
+  workshopAuthoringRegexSummarySchemaV1,
+]);
+
+/**
+ * V2 adds Tavern Helper script entries. A script has no platform-managed local
+ * ID: the native ID is a host locator assigned at installation.
+ */
+export const workshopAuthoringEntrySummarySchemaV2 = z.discriminatedUnion('type', [
+  workshopAuthoringEntitySummarySchemaV1,
+  workshopAuthoringRegexSummarySchemaV1,
   z.strictObject({
     ...workshopAuthoringEntrySummaryShapeV1,
-    type: z.enum(['worldbook', 'character']),
-    localId: draftWorldbookEntrySchemaV1.shape.id,
-  }),
-  z.strictObject({
-    ...workshopAuthoringEntrySummaryShapeV1,
-    type: z.literal('regex'),
-    localId: draftRegexEntrySchemaV1.shape.id,
+    type: z.literal('script'),
+    localId: z.null(),
   }),
 ]);
 
-export const workshopAuthoringEntryListSchemaV1 = z.object({
+const workshopAuthoringEntryListSchemaV1 = z.object({
   draftId: workshopDraftIdSchema,
   revision: z.number().int().nonnegative().safe(),
   entries: z.array(workshopAuthoringEntrySummarySchemaV1),
 });
 
-export const workshopAuthoringEntryReadModelSchemaV1 = z.object({
+export const workshopAuthoringEntryListSchemaV2 = workshopAuthoringEntryListSchemaV1.extend({
+  entries: z.array(workshopAuthoringEntrySummarySchemaV2),
+});
+
+const workshopAuthoringEntryReadModelSchemaV1 = z.object({
   draftId: workshopDraftIdSchema,
   revision: z.number().int().nonnegative().safe(),
   entryId: entryIdSchema,
   entry: draftEntrySchemaV1,
+});
+
+export const workshopAuthoringEntryReadModelSchemaV2 = workshopAuthoringEntryReadModelSchemaV1.extend({
+  entry: draftEntrySchemaV3,
+});
+
+/** The entry HTTP reads emit V2; shipped V1 responses stay readable. */
+export const WORKSHOP_AUTHORING_ENTRY_READ_SCHEMA_VERSION = 2 as const;
+
+export const workshopAuthoringEntryListCodec = createVersionedEnvelopeCodec({
+  schemaVersion: WORKSHOP_AUTHORING_ENTRY_READ_SCHEMA_VERSION,
+  dataSchema: workshopAuthoringEntryListSchemaV2,
+  persistedSchema: z.union([
+    createEnvelopeSchema(1, workshopAuthoringEntryListSchemaV1),
+    createEnvelopeSchema(2, workshopAuthoringEntryListSchemaV2),
+  ]),
+  migrate: (response) => response.data,
+});
+
+export const workshopAuthoringEntryReadModelCodec = createVersionedEnvelopeCodec({
+  schemaVersion: WORKSHOP_AUTHORING_ENTRY_READ_SCHEMA_VERSION,
+  dataSchema: workshopAuthoringEntryReadModelSchemaV2,
+  persistedSchema: z.union([
+    createEnvelopeSchema(1, workshopAuthoringEntryReadModelSchemaV1),
+    createEnvelopeSchema(2, workshopAuthoringEntryReadModelSchemaV2),
+  ]),
+  migrate: (response) => response.data,
 });
 
 export const workshopAuthoringReadmeReadModelSchemaV1 = z.object({
@@ -339,11 +392,11 @@ export type WorkshopAuthoringEditorBasicV1 = z.infer<
 export type WorkshopAuthoringEditorRelationsV1 = z.infer<
   typeof workshopAuthoringEditorRelationsSchemaV1
 >;
-export type WorkshopAuthoringEntryListV1 = z.infer<
-  typeof workshopAuthoringEntryListSchemaV1
+export type WorkshopAuthoringEntryListV2 = z.infer<
+  typeof workshopAuthoringEntryListSchemaV2
 >;
-export type WorkshopAuthoringEntryReadModelV1 = z.infer<
-  typeof workshopAuthoringEntryReadModelSchemaV1
+export type WorkshopAuthoringEntryReadModelV2 = z.infer<
+  typeof workshopAuthoringEntryReadModelSchemaV2
 >;
 export type WorkshopAuthoringReadmeReadModelV1 = z.infer<
   typeof workshopAuthoringReadmeReadModelSchemaV1

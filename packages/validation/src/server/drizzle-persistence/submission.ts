@@ -16,7 +16,7 @@ import {
 } from '@daoyuan/validation/domain';
 import {
   type ValidationAssetSourceV1,
-  type ValidationSnapshotDataV2,
+  type ValidationSnapshotDataV3,
 } from '@daoyuan/domain/submission/validation-snapshot';
 import {
   workshopAuthoringDrafts,
@@ -341,7 +341,7 @@ export async function loadSubmissionCandidate(
 
   for (const candidateRow of candidates) {
     const run = candidateRow.run;
-    let snapshot: ValidationSnapshotDataV2;
+    let snapshot: ValidationSnapshotDataV3;
     try {
       snapshot = decodeSnapshotRow({
         contentEnvelope: candidateRow.snapshotEnvelope,

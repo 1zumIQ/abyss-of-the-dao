@@ -9,20 +9,21 @@ import { Field, FieldLabel } from '@daoyuan/ui/field';
 import { ArrowDown, ArrowUp, GripVertical } from 'lucide-react';
 import { useCallback, useMemo } from 'react';
 
-import type { WorkshopAuthoringEntryListV1 } from '@daoyuan/editor/authoring/domain';
-import type { DraftEntryV1 } from '@daoyuan/domain/mod-content';
+import type { WorkshopAuthoringEntryListV2 } from '@daoyuan/editor/authoring/domain';
+import type { DraftEntryV3 } from '@daoyuan/domain/mod-content';
 
 import { AccessibleSortableItem, AccessibleSortableList } from '@daoyuan/editor/ui/components/sortable-list';
 import { useDraftSectionSnapshot } from '../../state';
 import { localEntryIssues } from '@daoyuan/editor/ui/local-validation';
 
-export type EntryListItem = WorkshopAuthoringEntryListV1['entries'][number];
-export function getEntryTypeCopy(locale: Locale = DEFAULT_LOCALE): Readonly<Record<DraftEntryV1['type'], string>> {
+export type EntryListItem = WorkshopAuthoringEntryListV2['entries'][number];
+export function getEntryTypeCopy(locale: Locale = DEFAULT_LOCALE): Readonly<Record<DraftEntryV3['type'], string>> {
   return {
-  worldbook: translate(messages, locale, "entryworkspace.worldbook"),
-  character: translate(messages, locale, "entryworkspace.character"),
-  regex: 'Regex',
-};
+    worldbook: translate(messages, locale, "entryworkspace.worldbook"),
+    character: translate(messages, locale, "entryworkspace.character"),
+    regex: 'Regex',
+    script: translate(messages, locale, "entryworkspace.script"),
+  };
 }
 
 export function entrySelectionControlId(entryId: string): string {
@@ -33,6 +34,8 @@ interface EntryOrderGroupProps {
   allEntries: readonly EntryListItem[];
   contextId: string;
   disabled: boolean;
+  /** Keeps entries selectable while their order cannot change. */
+  orderingDisabled?: boolean;
   entries: readonly EntryListItem[];
   selectedEntryId: string | null;
   selection: ReadonlySet<string> | null;
@@ -48,6 +51,7 @@ export function EntryOrderGroup({
   allEntries,
   contextId,
   disabled,
+  orderingDisabled = false,
   entries,
   selectedEntryId,
   selection,
@@ -70,6 +74,7 @@ export function EntryOrderGroup({
     return entry ? `${getEntryTypeCopy(locale)[entry.type]} ${entry.label}` : translateCopy("entryordergroup.entry");
   }, [allEntries, entryPositions, locale, translateCopy]);
   const titleId = `${contextId}-title`;
+  const reorderDisabled = disabled || orderingDisabled;
 
   if (selection !== null) {
     return (
@@ -115,7 +120,7 @@ export function EntryOrderGroup({
                 key={entry.entryId}
                 id={entry.entryId}
                 className={selectedEntryId === entry.entryId ? 'is-selected' : undefined}
-                disabled={disabled}
+                disabled={reorderDisabled}
               >
                 {({ attributes, listeners, setActivatorNodeRef }) => (
                   <>
@@ -139,10 +144,10 @@ export function EntryOrderGroup({
                         {...attributes}
                         {...listeners}
                         aria-label={translateCopy("assetstylesworkspace.dragToReorder", { value1: String(entry.label) })}
-                        disabled={disabled}
+                        disabled={reorderDisabled}
                       ><GripVertical aria-hidden="true" /></Button>
-                      <Button type="button" size="icon-xs" variant="ghost" aria-label={translateCopy("assetstylesworkspace.moveUp", { value1: String(entry.label) })} disabled={disabled || typeIndex === 0} onClick={() => onMove(entry.entryId, -1)}><ArrowUp aria-hidden="true" /></Button>
-                      <Button type="button" size="icon-xs" variant="ghost" aria-label={translateCopy("assetstylesworkspace.moveDown", { value1: String(entry.label) })} disabled={disabled || typeIndex === allEntries.length - 1} onClick={() => onMove(entry.entryId, 1)}><ArrowDown aria-hidden="true" /></Button>
+                      <Button type="button" size="icon-xs" variant="ghost" aria-label={translateCopy("assetstylesworkspace.moveUp", { value1: String(entry.label) })} disabled={reorderDisabled || typeIndex === 0} onClick={() => onMove(entry.entryId, -1)}><ArrowUp aria-hidden="true" /></Button>
+                      <Button type="button" size="icon-xs" variant="ghost" aria-label={translateCopy("assetstylesworkspace.moveDown", { value1: String(entry.label) })} disabled={reorderDisabled || typeIndex === allEntries.length - 1} onClick={() => onMove(entry.entryId, 1)}><ArrowDown aria-hidden="true" /></Button>
                     </div>
                   </>
                 )}
@@ -157,7 +162,7 @@ export function EntryOrderGroup({
 
 function SelectedEntryIssueCount({ entryId, issueCount }: Readonly<{ entryId: string; issueCount: number }>) {
   const { locale } = useLocale();
-  const entry = useDraftSectionSnapshot<DraftEntryV1>(`entry:${entryId}`)?.value;
+  const entry = useDraftSectionSnapshot<DraftEntryV3>(`entry:${entryId}`)?.value;
   const localIssueCount = useMemo(() => entry ? localEntryIssues(entry, locale).length : 0, [entry, locale]);
   return <EntryIssueCount count={issueCount + localIssueCount} />;
 }

@@ -6,6 +6,7 @@ import {
   encodeRegistryIndexWire,
   identifyRegistryIndex,
   registryIndexWireSchemaV3,
+  registryIndexWireSchemaV4,
 } from './snapshot-index';
 import { verifyRegistryIndexCanonicalBytes } from './snapshot-verification';
 
@@ -51,7 +52,7 @@ const frozenIndexV3 = {
 };
 
 describe('Registry Index compact wire', () => {
-  it('retains frozen V3 identity and reconstructs its full catalog from V4', async () => {
+  it('retains frozen V3 identity and reconstructs its full catalog from the compact wire', async () => {
     const historical = await identifyRegistryIndex(frozenIndexV3);
     const index = decodeRegistryIndexWire(frozenIndexV3);
     const compact = encodeRegistryIndexWire(index);
@@ -65,6 +66,23 @@ describe('Registry Index compact wire', () => {
     expect(registryIndexWireSchemaV3.safeParse(compact).success).toBe(false);
   });
 
+  it('writes V5 only when a release counts scripts, keeping scriptless bytes readable as V4', () => {
+    const index = decodeRegistryIndexWire(frozenIndexV3);
+    const scriptless = encodeRegistryIndexWire(index);
+    expect(scriptless.schemaVersion).toBe(4);
+    // Scripts runtimes released before script support read the frozen V4 shape.
+    expect(registryIndexWireSchemaV4.safeParse(scriptless).success).toBe(true);
+
+    const pkg = index.packages[0];
+    if (pkg.availability !== 'available') throw new Error('Expected available fixture');
+    pkg.releases[0].counts.scriptEntries = 2;
+    const scripted = encodeRegistryIndexWire(index);
+    expect(scripted.schemaVersion).toBe(5);
+    expect(JSON.stringify(scripted)).toContain('"scriptEntries":2');
+    expect(registryIndexWireSchemaV4.safeParse({ ...scripted, schemaVersion: 4 }).success).toBe(false);
+    expect(decodeRegistryIndexWire(scripted)).toEqual(index);
+  });
+
   it('preserves yanked and pure opening releases without inventing runtime dependencies', () => {
     const index = decodeRegistryIndexWire(frozenIndexV3);
     const pkg = index.packages[0];
@@ -72,7 +90,7 @@ describe('Registry Index compact wire', () => {
     const release = pkg.releases[0];
     release.availability = 'yanked';
     release.dependencies = {};
-    release.counts = { dependencies: 0, conflicts: 0, worldbookEntries: 0, characterEntries: 0, regexEntries: 0, styles: 0, assets: 0, openingPresets: 1 };
+    release.counts = { dependencies: 0, conflicts: 0, worldbookEntries: 0, characterEntries: 0, regexEntries: 0, scriptEntries: 0, styles: 0, assets: 0, openingPresets: 1 };
     release.thumbnail = null;
     expect(decodeRegistryIndexWire(encodeRegistryIndexWire(index))).toEqual(index);
   });

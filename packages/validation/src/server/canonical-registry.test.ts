@@ -138,7 +138,7 @@ describe('validation canonical identities and code registry', () => {
     const snapshot = createValidValidationSnapshot();
     const encoded = encodeValidationSnapshot(snapshot);
 
-    expect(encoded.envelope.schemaVersion).toBe(2);
+    expect(encoded.envelope.schemaVersion).toBe(3);
     expect(sha256CanonicalJson(encoded.envelope).sha256).toBe(encoded.snapshotHash);
   });
 

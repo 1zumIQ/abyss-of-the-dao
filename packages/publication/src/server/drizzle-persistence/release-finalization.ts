@@ -22,7 +22,7 @@ import { scheduleAssetGcCleanup } from '@daoyuan/database/workshop/cleanup-outbo
 import { workshopPackageTagsSchema } from '@daoyuan/domain/dymod/package-tags';
 import { compareBinaryText } from '@daoyuan/domain/resolution';
 import {
-  packageReleasePrivateDataSchemaV3,
+  packageReleasePrivateDataSchemaV4,
   type PackageReleasePrivateData,
   type PublicationBuildData,
 } from '@daoyuan/publication/domain';
@@ -530,7 +530,7 @@ async function lockReleaseFinalizationContext(
 ): Promise<PublicationPersistenceResult<ReleaseFinalizationContext>> {
   let release: PackageReleasePrivateData;
   try {
-    release = packageReleasePrivateDataSchemaV3.parse(record.release);
+    release = packageReleasePrivateDataSchemaV4.parse(record.release);
     if (publicationCanonicalHash(release.authoringSnapshot) !== release.authoringSnapshotHash) {
       return failure('data_integrity');
     }

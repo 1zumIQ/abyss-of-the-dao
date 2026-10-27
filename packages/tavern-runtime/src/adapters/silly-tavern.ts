@@ -1,16 +1,22 @@
 import {
   WORKSHOP_TAVERN_PROTOCOL_LIMITS,
   WORKSHOP_TAVERN_READ_LIMITS,
-  workshopTavernEnvironmentSchemaV1,
+  workshopTavernEnvironmentSchemaV2,
   workshopTavernObservedRegexSchemaV1,
   workshopTavernObservedWorldbookEntrySchemaV2,
   workshopTavernWorldbookEntrySchemaV2,
-  type WorkshopTavernEnvironmentV1,
+  type WorkshopTavernEnvironmentV2,
   type WorkshopTavernExternalRegexV1,
   type WorkshopTavernFailureDiagnostic,
   type WorkshopTavernObservedRegexV1,
-  type WorkshopTavernSnapshotCoverageV1,
+  type WorkshopTavernSnapshotCoverageV2,
 } from '@daoyuan/domain/tavern';
+import {
+  observeTavernHelperScriptTreesV1,
+  workshopTavernObservedScriptSchemaV1,
+  type TavernHelperScriptTreeObservationV1,
+  type WorkshopTavernObservedScriptV1,
+} from '@daoyuan/domain/tavern/helper-script';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { z } from 'zod';
 
@@ -62,6 +68,13 @@ const characterRegexCaptureSchema = z.object({
   target: characterRegexTargetSchema,
   rawRegexes: z.array(z.unknown())
     .max(WORKSHOP_TAVERN_READ_LIMITS.entries),
+});
+const characterScriptCaptureSchema = z.object({
+  target: characterRegexTargetSchema,
+  rawTrees: z.array(z.unknown())
+    .max(WORKSHOP_TAVERN_READ_LIMITS.entries),
+  hostScriptIds: z.array(z.string())
+    .max(WORKSHOP_TAVERN_READ_LIMITS.entries * 2),
 });
 /** Bounded owner-bridge request timing attached to a read timeout. */
 const readEvidenceSchema = z.strictObject({
@@ -121,21 +134,35 @@ export type WorkshopTavernCharacterRegexCapture = Readonly<{
   rawRegexes: readonly unknown[];
   regexes: readonly WorkshopTavernObservedRegexV1[];
 }>;
+/**
+ * The current character's Tavern Helper script collection: the raw items a
+ * write compares and preserves, the same items as Helper loads them, and the
+ * IDs Helper's global and preset collections occupy.
+ */
+export type WorkshopTavernCharacterScriptCapture = Readonly<{
+  target: CharacterRegexTarget;
+  rawTrees: readonly unknown[];
+  trees: readonly TavernHelperScriptTreeObservationV1[];
+  hostScriptIds: readonly string[];
+}>;
 export type CapturedWorkshopTavernState =
   WorkshopTavernOwnershipScan & Readonly<{
     worldbooks: readonly WorkshopTavernWorldbookProjection[];
     regexes: readonly WorkshopTavernObservedRegexV1[];
     externalRegexes: readonly WorkshopTavernExternalRegexV1[];
-    environment: WorkshopTavernEnvironmentV1;
-    coverage: WorkshopTavernSnapshotCoverageV1;
+    /** Top-level and folder items; empty when `coverage.characterScripts` is false. */
+    scriptTrees: readonly TavernHelperScriptTreeObservationV1[];
+    environment: WorkshopTavernEnvironmentV2;
+    coverage: WorkshopTavernSnapshotCoverageV2;
   }>;
 
 type EnvironmentCapture = Readonly<{
-  environment: WorkshopTavernEnvironmentV1;
+  environment: WorkshopTavernEnvironmentV2;
   coverage: Readonly<{
     runtime: boolean;
     extensions: boolean;
     regexExecution: boolean;
+    scriptExecution: boolean;
   }>;
 }>;
 
@@ -161,6 +188,21 @@ export type WorkshopTavernCharacterRegexMutation = Readonly<{
   managedOrderIds: readonly string[];
 }>;
 
+/**
+ * Script writes name collection items by host ID. `enabled` merges the new
+ * switch into the stored script, keeping the state it currently holds;
+ * `content` writes the complete native script, in place or appended.
+ */
+export type WorkshopTavernCharacterScriptMutation = Readonly<{
+  target: CharacterRegexTarget;
+  expectedRawTrees: readonly unknown[];
+  removals: readonly string[];
+  updates: readonly (
+    | Readonly<{ kind: 'enabled'; id: string; enabled: boolean }>
+    | Readonly<{ kind: 'content'; existing: boolean; script: WorkshopTavernObservedScriptV1 }>
+  )[];
+}>;
+
 export type WorkshopTavernWorldbookEnabledChange = Readonly<{
   uid: number;
   expectedEnabled: boolean;
@@ -173,6 +215,8 @@ type ReadAdapter = Readonly<{
   readWorldbook(name: string): Promise<WorkshopTavernWorldbookProjection>;
   captureCharacterRegexes(): Promise<WorkshopTavernCharacterRegexCapture>;
   readCharacterRegexes(): Promise<readonly WorkshopTavernObservedRegexV1[]>;
+  /** Null when the host cannot read and install Tavern Helper scripts. */
+  captureCharacterScripts(): Promise<WorkshopTavernCharacterScriptCapture | null>;
   readGlobalRegexes(): Promise<readonly WorkshopTavernObservedRegexV1[]>;
   readPresetRegexes(): Promise<readonly WorkshopTavernObservedRegexV1[]>;
   readEnvironment(): Promise<EnvironmentCapture>;
@@ -192,6 +236,10 @@ export type WorkshopTavernAdapter = ReadAdapter & Readonly<{
   /** Mutation methods resolve only after the owning host confirms persistence. */
   mutateCharacterRegexes(
     mutation: WorkshopTavernCharacterRegexMutation,
+  ): Promise<void>;
+  /** Resolves after durable readback, before which Helper never runs the change. */
+  mutateCharacterScripts(
+    mutation: WorkshopTavernCharacterScriptMutation,
   ): Promise<void>;
   setWorldbookEntriesEnabled(
     name: string,
@@ -253,6 +301,10 @@ type HostFunction = (...args: unknown[]) => unknown;
 type SillyTavernHost = Readonly<{
   createWorkshopReadScope?: HostFunction;
   describeWorkshopReads?: HostFunction;
+  /** Absent from bridges released before script support and without Helper's script API. */
+  captureWorkshopCharacterScripts?: HostFunction;
+  captureWorkshopScriptExecution?: HostFunction;
+  mutateWorkshopCharacterScripts?: HostFunction;
   getCurrentCharacterId: HostFunction;
   getCurrentCharacterName: HostFunction;
   getWorldbookNames: HostFunction;
@@ -302,6 +354,9 @@ function requireHost(value: unknown): SillyTavernHost {
   }
   const optionalFunctionNames = [
     'createWorkshopReadScope',
+    'captureWorkshopCharacterScripts',
+    'captureWorkshopScriptExecution',
+    'mutateWorkshopCharacterScripts',
   ] as const;
   return Object.freeze({
     ...Object.fromEntries(functionNames.map((name) => [name, value[name]])),
@@ -638,6 +693,26 @@ async function captureRawCharacterRegexes(
   );
 }
 
+function normalizeCharacterScriptCapture(
+  input: unknown,
+): WorkshopTavernCharacterScriptCapture {
+  const capture = characterScriptCaptureSchema.parse(input);
+  const trees = observeTavernHelperScriptTreesV1(capture.rawTrees);
+  if (trees === null) {
+    throw new WorkshopTavernAdapterError({
+      stage: 'content-projection',
+      field: 'character-scripts',
+      reason: 'schema-invalid',
+    });
+  }
+  return Object.freeze({
+    target: Object.freeze(capture.target),
+    rawTrees: Object.freeze(capture.rawTrees),
+    trees,
+    hostScriptIds: Object.freeze(capture.hostScriptIds),
+  });
+}
+
 async function readRegexCollection(
   hostOperation: 'getWorkshopGlobalRegexes' | 'getWorkshopPresetRegexes',
   operation: () => unknown,
@@ -659,13 +734,33 @@ async function readRegexCollection(
 
 async function readRegexExecution(
   host: SillyTavernHost,
-): Promise<WorkshopTavernEnvironmentV1['regexExecution']> {
+): Promise<WorkshopTavernEnvironmentV2['regexExecution']> {
   try {
-    return workshopTavernEnvironmentSchemaV1.shape.regexExecution.unwrap()
+    return workshopTavernEnvironmentSchemaV2.shape.regexExecution.unwrap()
       .parse(await withDeadline('captureWorkshopRegexExecution', () => host.captureWorkshopRegexExecution()));
   } catch {
     return null;
   }
+}
+
+/** Unknown, never off, when the bridge or Helper cannot state the switch. */
+async function readScriptExecution(
+  host: SillyTavernHost,
+): Promise<WorkshopTavernEnvironmentV2['scriptExecution']> {
+  const capture = host.captureWorkshopScriptExecution;
+  if (capture === undefined) return null;
+  try {
+    return workshopTavernEnvironmentSchemaV2.shape.scriptExecution.unwrap()
+      .parse(await withDeadline('captureWorkshopScriptExecution', () => capture()));
+  } catch {
+    return null;
+  }
+}
+
+function toRawCharacterScript(
+  script: WorkshopTavernObservedScriptV1,
+): Readonly<Record<string, unknown>> {
+  return { type: 'script', ...workshopTavernObservedScriptSchemaV1.parse(script) };
 }
 
 function toHostWorldbookEntry(
@@ -1121,6 +1216,20 @@ function createReadAdapter(
       return (await this.captureCharacterRegexes()).regexes;
     },
 
+    async captureCharacterScripts(): Promise<WorkshopTavernCharacterScriptCapture | null> {
+      const capture = host.captureWorkshopCharacterScripts;
+      if (capture === undefined) return null;
+      return withDiagnostic(
+        { stage: 'content-projection', field: 'character-scripts' },
+        async () => normalizeCharacterScriptCapture(await withDeadline(
+          'captureWorkshopCharacterScripts',
+          (signal) => capture({ signal }),
+          undefined,
+          host.describeWorkshopReads,
+        )),
+      );
+    },
+
     async readGlobalRegexes(): Promise<readonly WorkshopTavernObservedRegexV1[]> {
       return readRegexCollection(
         'getWorkshopGlobalRegexes',
@@ -1138,17 +1247,22 @@ function createReadAdapter(
     },
 
     async readEnvironment(): Promise<EnvironmentCapture> {
-      const regexExecution = await readRegexExecution(host);
+      const [regexExecution, scriptExecution] = await Promise.all([
+        readRegexExecution(host),
+        readScriptExecution(host),
+      ]);
       return Object.freeze({
-        environment: workshopTavernEnvironmentSchemaV1.parse({
+        environment: workshopTavernEnvironmentSchemaV2.parse({
           runtime: null,
           extensions: [],
           regexExecution,
+          scriptExecution,
         }),
         coverage: Object.freeze({
           runtime: false,
           extensions: false,
           regexExecution: regexExecution !== null,
+          scriptExecution: scriptExecution !== null,
         }),
       });
     },
@@ -1186,9 +1300,17 @@ export function createSillyTavernWorkshopAdapter(
       ) {
         throw new TypeError('SillyTavern read scope is incompatible');
       }
-      const reads = Object.fromEntries(names.map((name) => [name, scope[name]])) as Pick<
-        SillyTavernHost, typeof names[number]
-      >;
+      if (
+        scope.captureWorkshopCharacterScripts !== undefined
+        && typeof scope.captureWorkshopCharacterScripts !== 'function'
+      ) {
+        throw new TypeError('SillyTavern read scope is incompatible');
+      }
+      const reads = {
+        ...Object.fromEntries(names.map((name) => [name, scope[name]])),
+        // A scope reads scripts only when its bridge can also install them.
+        captureWorkshopCharacterScripts: scope.captureWorkshopCharacterScripts,
+      } as Pick<SillyTavernHost, typeof names[number] | 'captureWorkshopCharacterScripts'>;
       const close = scope.close as HostFunction | undefined;
       const describeWorkshopReads = scope.describeWorkshopReads as HostFunction | undefined;
       return createReadAdapter({
@@ -1291,6 +1413,44 @@ export function createSillyTavernWorkshopAdapter(
             removals,
             updates,
             managedOrderIds,
+          }));
+        },
+      );
+    },
+
+    async mutateCharacterScripts(
+      mutation: WorkshopTavernCharacterScriptMutation,
+    ): Promise<void> {
+      const mutate = host.mutateWorkshopCharacterScripts;
+      await withDiagnostic(
+        { stage: 'apply-write', field: 'character-scripts' },
+        async () => {
+          if (mutate === undefined) {
+            throw new WorkshopTavernAdapterError({
+              stage: 'apply-write',
+              field: 'character-scripts',
+              reason: 'host-capability-unavailable',
+            }, undefined, 'not-submitted');
+          }
+          const capture = characterScriptCaptureSchema.shape.rawTrees.parse(
+            mutation.expectedRawTrees,
+          );
+          const removals = z.array(z.string().min(1)).parse(mutation.removals);
+          const updates = mutation.updates.map((update) => (
+            update.kind === 'enabled'
+              ? { id: z.string().min(1).parse(update.id), mode: 'enabled' as const, enabled: z.boolean().parse(update.enabled) }
+              : {
+                  id: update.script.id,
+                  mode: 'replace' as const,
+                  existing: z.boolean().parse(update.existing),
+                  fields: toRawCharacterScript(update.script),
+                }
+          ));
+          await withMutationConflict(() => mutate({
+            target: characterRegexTargetSchema.parse(mutation.target),
+            expectedRawTrees: capture,
+            removals,
+            updates,
           }));
         },
       );

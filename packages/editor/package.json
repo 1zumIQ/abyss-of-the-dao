@@ -71,6 +71,7 @@
     "./ui/components/keyword-chips": "./src/ui/components/keyword-chips/KeywordChips.tsx",
     "./ui/components/sortable-list": "./src/ui/components/sortable-list/index.ts",
     "./ui/local-validation": "./src/ui/local-validation.ts",
+    "./ui/script-code-finding": "./src/ui/script-code-finding.ts",
     "./ui/messages": "./src/ui/messages.ts"
   },
   "scripts": {

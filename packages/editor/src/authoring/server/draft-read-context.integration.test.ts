@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { authoringDraftDataSchemaV2 } from '@daoyuan/domain/mod-content';
+import { authoringDraftDataSchemaV3 } from '@daoyuan/domain/mod-content';
 import { encodeAuthoringDraftForStorage } from '@daoyuan/editor/drafts';
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import { inLoggedTransaction, type QueryLogEntry } from '@daoyuan/database/testing/workshop/query-log';
@@ -71,7 +71,7 @@ async function insertDraftWorkflow(
       work_item_id, package_record_id, status, base_release_id, created_by_profile_id
     ) values ($1, $2, 'draft', $3, $4)
   `, [workItemId, packageRecordId, baseReleaseId, ids.owner]);
-  const encoded = encodeAuthoringDraftForStorage(authoringDraftDataSchemaV2.parse({
+  const encoded = encodeAuthoringDraftForStorage(authoringDraftDataSchemaV3.parse({
     openingPresets: {},
     version: '2.0.0',
     displayName: 'Snow',
@@ -80,7 +80,7 @@ async function insertDraftWorkflow(
     dependencies: {},
     conflicts: {},
     entries: {},
-    ordering: { openingPresetOrder: [], worldbookOrder: [], regexOrder: [], styleOrder: [] },
+    ordering: { openingPresetOrder: [], worldbookOrder: [], regexOrder: [], styleOrder: [], scriptOrder: [] },
     readme: null,
     styles: {},
     assets: {},

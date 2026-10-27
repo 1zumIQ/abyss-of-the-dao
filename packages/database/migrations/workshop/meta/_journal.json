@@ -113,6 +113,13 @@
       "when": 1792051968938,
       "tag": "20261015081248_expand_discord_account_id",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1793052998999,
+      "tag": "20261026221638_contract_tavern_helper_scripts",
+      "breakpoints": true
     }
   ]
 }

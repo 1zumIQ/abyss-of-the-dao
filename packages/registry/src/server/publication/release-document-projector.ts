@@ -19,12 +19,13 @@ import {
   ReleaseDocumentSchemaVersion,
 } from '@daoyuan/domain/registry/snapshot';
 import {
+  releaseDocumentWireSchemaV3,
   releaseDocumentWireSchemaV2,
   releaseDocumentWireSchemaV1,
   type ReleaseDocumentPersistedWire,
 } from '@daoyuan/domain/registry/release-document';
 import { cardComponentIdSchemaV1 } from '@daoyuan/domain/resolution';
-import type { SubmissionContentDataV2 } from '@daoyuan/domain/submission/content';
+import type { SubmissionContentDataV3 } from '@daoyuan/domain/submission/content';
 
 export type RegistryReleaseDocumentPublicationPort = Readonly<{
   decodeBuild(input: unknown, expectedHash: string): PublicationBuildData;
@@ -32,7 +33,7 @@ export type RegistryReleaseDocumentPublicationPort = Readonly<{
     sha256: string;
     payloadBytes: number;
   }>;
-  parseSubmissionContentEnvelope(input: unknown): SubmissionContentDataV2;
+  parseSubmissionContentEnvelope(input: unknown): SubmissionContentDataV3;
   parseObjectLedger(input: unknown): PublicationObjectLedger;
   privateStoreIdentityForEnvironment(
     environment: 'preview' | 'production',
@@ -276,14 +277,18 @@ export function projectReleaseDocumentWireV1(
       styles: compiled.styles,
       assets,
     };
-    // Preserve the immutable document identity of an already signed V1 build.
-    if (frozen.build.data.signedManifest.manifest.schemaVersion === 1) {
+    const manifestVersion = frozen.build.data.signedManifest.manifest.schemaVersion;
+    if (manifestVersion === 3) return releaseDocumentWireSchemaV3.parse(document);
+    // Preserve the immutable document identity of an already signed V1/V2 build.
+    const {scriptOrder, ...scriptlessOrdering} = document.ordering;
+    if (scriptOrder.length > 0) return fail();
+    if (manifestVersion === 1) {
       const {openingPresets, ordering: currentOrdering, ...historical} = document;
       if (Object.keys(openingPresets).length > 0 || currentOrdering.openingPresetOrder.length > 0) return fail();
       const ordering = {worldbookOrder: currentOrdering.worldbookOrder, regexOrder: currentOrdering.regexOrder, styleOrder: currentOrdering.styleOrder};
       return releaseDocumentWireSchemaV1.parse({...historical, schemaVersion: 1, ordering});
     }
-    return releaseDocumentWireSchemaV2.parse(document);
+    return releaseDocumentWireSchemaV2.parse({...document, schemaVersion: 2, ordering: scriptlessOrdering});
   } catch (error) {
     if (error instanceof RegistryReleaseDocumentProjectionError) throw error;
     throw new RegistryReleaseDocumentProjectionError({ cause: error });

@@ -4,12 +4,15 @@ import { createHash } from 'node:crypto';
 
 import {
   authoringDraftEnvelopeSchemaV1,
+  authoringDraftEnvelopeSchemaV2,
   applyAuthoringDraftSlices,
   authoringDraftSliceAddressSchemaV2,
   authoringDraftSliceCodec,
   parseAuthoringDraftSlice,
   type AuthoringDraftSliceAddressV2,
+  type AuthoringDraftDataV3,
   type AuthoringDraftSliceDataV1,
+  type AuthoringDraftSlicePersistedSchemaVersion,
   type ParsedAuthoringDraftSliceV1,
 } from '@daoyuan/domain/mod-content';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
@@ -19,6 +22,7 @@ import {
   encodeValidatedAuthoringDraftForStorage,
   parseAuthoringDraftForStorage,
   type DecodedAuthoringDraft,
+  type EncodedAuthoringDraft,
 } from './draft-storage';
 
 type PersistedAuthoringDraftSlice = Readonly<{
@@ -109,6 +113,17 @@ export function decodeAuthoringDraftSliceFromStorage(
   value: unknown,
   expected: Readonly<{ contentHash: string; payloadBytes: number }>,
 ): ParsedAuthoringDraftSliceV1 {
+  return decodeVersionedSlice(rawAddress, value, expected).slice;
+}
+
+function decodeVersionedSlice(
+  rawAddress: Readonly<{ kind: string; itemKey: string }>,
+  value: unknown,
+  expected: Readonly<{ contentHash: string; payloadBytes: number }>,
+): Readonly<{
+  schemaVersion: AuthoringDraftSlicePersistedSchemaVersion;
+  slice: ParsedAuthoringDraftSliceV1;
+}> {
   const address = authoringDraftSliceAddressSchemaV2.parse(rawAddress);
   const canonicalJson = requireCanonicalJson(value);
   const bytes = Buffer.from(canonicalJson, 'utf8');
@@ -122,9 +137,43 @@ export function decodeAuthoringDraftSliceFromStorage(
   if (wire.schemaVersion === 1 && address.kind === 'opening_presets') {
     throw new AuthoringDraftSliceIntegrityError('SLICE_VERSION_INVALID');
   }
-  // Both shipped slice versions have an identity migration. The owning value
-  // schema below validates the body; parsing the same envelope again adds no gate.
-  return parseAuthoringDraftSlice(address, wire.data);
+  // Slice envelopes have an identity data migration. The value schema of the
+  // stored envelope version validates the body, so v1/v2 never admit scripts.
+  return Object.freeze({
+    schemaVersion: wire.schemaVersion,
+    slice: parseAuthoringDraftSlice(address, wire.data, wire.schemaVersion),
+  });
+}
+
+type MaterializedIdentity = Readonly<{ contentHash: string; payloadBytes: number }>;
+
+function canonicalIdentity(value: unknown): MaterializedIdentity {
+  const bytes = Buffer.from(requireCanonicalJson(value), 'utf8');
+  return { contentHash: sha256(bytes), payloadBytes: bytes.byteLength };
+}
+
+function matchesRow(identity: MaterializedIdentity, row: MaterializedAuthoringDraftStorage): boolean {
+  return identity.contentHash === row.contentHash && identity.payloadBytes === row.payloadBytes;
+}
+
+/** Re-encodes current data as the shipped Draft version that wrote its materialized hash. */
+function legacyMaterializedEnvelope(
+  data: AuthoringDraftDataV3,
+  schemaVersion: 1 | 2,
+): unknown {
+  const { openingPresets, ordering, ...v1Data } = data;
+  const { scriptOrder: ignoredScriptOrder, openingPresetOrder, ...v1Ordering } = ordering;
+  void ignoredScriptOrder;
+  if (schemaVersion === 2) {
+    return authoringDraftEnvelopeSchemaV2.parse({
+      schemaVersion: 2,
+      data: { ...v1Data, openingPresets, ordering: { ...v1Ordering, openingPresetOrder } },
+    });
+  }
+  return authoringDraftEnvelopeSchemaV1.parse({
+    schemaVersion: 1,
+    data: { ...v1Data, ordering: v1Ordering },
+  });
 }
 
 export function materializeAuthoringDraftFromStorage(
@@ -136,6 +185,7 @@ export function materializeAuthoringDraftFromStorage(
     payloadBytes: row.basePayloadBytes,
   });
   const decodedSlices: ParsedAuthoringDraftSliceV1[] = [];
+  let identityVersion: AuthoringDraftSlicePersistedSchemaVersion = base.persistedSchemaVersion;
   const seen = new Set<string>();
   for (const slice of slices) {
     if (
@@ -145,11 +195,12 @@ export function materializeAuthoringDraftFromStorage(
     ) {
       throw new AuthoringDraftSliceIntegrityError('SLICE_REVISION_INVALID');
     }
-    const decoded = decodeAuthoringDraftSliceFromStorage(
+    const { schemaVersion, slice: decoded } = decodeVersionedSlice(
       { kind: slice.kind, itemKey: slice.itemKey },
       slice.valueEnvelope,
       { contentHash: slice.valueHash, payloadBytes: slice.valueBytes },
     );
+    if (schemaVersion > identityVersion) identityVersion = schemaVersion;
     const identity = addressIdentity(decoded);
     if (seen.has(identity)) {
       throw new AuthoringDraftSliceIntegrityError('DUPLICATE_SLICE');
@@ -159,38 +210,33 @@ export function materializeAuthoringDraftFromStorage(
   }
   let data = applyAuthoringDraftSlices(base.data, decodedSlices);
   let envelope = base.envelope;
+  let current: EncodedAuthoringDraft | null = null;
+  let materializedIdentity: MaterializedIdentity;
 
   if (slices.length === 0) {
-    if (row.contentHash !== row.baseContentHash) {
-      throw new AuthoringDraftSliceIntegrityError('MATERIALIZED_CONTENT_HASH_MISMATCH');
-    }
-    if (row.payloadBytes !== row.basePayloadBytes) {
-      throw new AuthoringDraftSliceIntegrityError('MATERIALIZED_PAYLOAD_BYTES_MISMATCH');
-    }
+    materializedIdentity = { contentHash: row.baseContentHash, payloadBytes: row.basePayloadBytes };
   } else {
     data = parseAuthoringDraftForStorage(data);
-    const encoded = encodeValidatedAuthoringDraftForStorage(data);
-    envelope = encoded.envelope;
-    // Historical materialized hashes belong to V1 bytes, even though the
-    // application receives normalized V2 data. Any V2 slice switches the
-    // aggregate writer to V2; legacy reconstruction is then forbidden.
-    let materializedIdentity = encoded;
-    const legacySlices = slices.every((slice) => typeof slice.valueEnvelope === 'object' && slice.valueEnvelope !== null && 'schemaVersion' in slice.valueEnvelope && slice.valueEnvelope.schemaVersion === 1);
-    if (base.persistedSchemaVersion === 1 && legacySlices) {
-      const { openingPresets: ignoredPresets, ordering, ...legacyData } = data;
-      const { openingPresetOrder: ignoredOrder, ...legacyOrdering } = ordering;
-      void ignoredPresets;
-      void ignoredOrder;
-      const legacyEnvelope = authoringDraftEnvelopeSchemaV1.parse({ schemaVersion: 1, data: { ...legacyData, ordering: legacyOrdering } });
-      const legacyBytes = Buffer.from(requireCanonicalJson(legacyEnvelope), 'utf8');
-      materializedIdentity = { ...encoded, contentHash: sha256(legacyBytes), payloadBytes: legacyBytes.byteLength };
-    }
-    if (materializedIdentity.contentHash !== row.contentHash) {
-      throw new AuthoringDraftSliceIntegrityError('MATERIALIZED_CONTENT_HASH_MISMATCH');
-    }
-    if (materializedIdentity.payloadBytes !== row.payloadBytes) {
-      throw new AuthoringDraftSliceIntegrityError('MATERIALIZED_PAYLOAD_BYTES_MISMATCH');
-    }
+    current = encodeValidatedAuthoringDraftForStorage(data);
+    envelope = current.envelope;
+    // Historical materialized hashes belong to the bytes their writer emitted,
+    // even though the application receives normalized current data. The newest
+    // persisted version among the base and its slices identifies that writer.
+    materializedIdentity = identityVersion === 3
+      ? current
+      : canonicalIdentity(legacyMaterializedEnvelope(data, identityVersion));
+  }
+  if (identityVersion !== 3 && !matchesRow(materializedIdentity, row)) {
+    // A current writer whose mutation changed no slice records current bytes
+    // over an older base and older slices.
+    current ??= encodeValidatedAuthoringDraftForStorage(data);
+    if (matchesRow(current, row)) materializedIdentity = current;
+  }
+  if (materializedIdentity.contentHash !== row.contentHash) {
+    throw new AuthoringDraftSliceIntegrityError('MATERIALIZED_CONTENT_HASH_MISMATCH');
+  }
+  if (materializedIdentity.payloadBytes !== row.payloadBytes) {
+    throw new AuthoringDraftSliceIntegrityError('MATERIALIZED_PAYLOAD_BYTES_MISMATCH');
   }
 
   return Object.freeze({

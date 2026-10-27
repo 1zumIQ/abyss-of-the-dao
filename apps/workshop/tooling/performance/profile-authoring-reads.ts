@@ -24,7 +24,7 @@ import {
   readAuthoringStyle,
   readAuthoringStyleList,
 } from '@daoyuan/editor/authoring/server/section-read-query';
-import type { AuthoringDraftDataV2 } from '@daoyuan/domain/mod-content/draft';
+import type { AuthoringDraftDataV3 } from '@daoyuan/domain/mod-content/draft';
 import { readMaterializedAuthoringDraft } from '@daoyuan/editor/drafts/drizzle-draft-slices';
 import { encodeAuthoringDraftForStorage } from '@daoyuan/editor/drafts/draft-storage';
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain/contracts';
@@ -72,7 +72,7 @@ const actor: WorkshopActor = {
 type Query = Readonly<{ query: string; params: unknown[] }>;
 type ReadOperation = (transaction: WorkshopDatabaseTransaction) => Promise<unknown>;
 
-function createFixtureDraft(): AuthoringDraftDataV2 {
+function createFixtureDraft(): AuthoringDraftDataV3 {
   const blank = createBlankAuthoringDraft('Authoring reads profile');
   const template = createDraftEntry(blank, { type: 'worldbook', label: 'Profile entry' }, {
     entryId: () => entryId(0),
@@ -95,7 +95,7 @@ function createFixtureDraft(): AuthoringDraftDataV2 {
       },
     },
   ]));
-  const draft: AuthoringDraftDataV2 = {
+  const draft: AuthoringDraftDataV3 = {
     ...blank,
     summary: 'A synthetic near-quota read profile.',
     entries,

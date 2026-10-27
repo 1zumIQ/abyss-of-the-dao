@@ -21,16 +21,20 @@ const submissionContentSharedJson = `"package":{"type":"mod","id":"${modPackageI
 const frozenSubmissionContentV1 = `{"schemaVersion":1,"data":{${submissionContentSharedJson},"ordering":{"worldbookOrder":[],"regexOrder":["${entryId}"],"styleOrder":[]},"readme":null,"styles":{},"assets":{}}}`;
 const frozenSubmissionContentV2 = `{"schemaVersion":2,"data":{${submissionContentSharedJson},"ordering":{"worldbookOrder":[],"regexOrder":["${entryId}"],"styleOrder":[],"openingPresetOrder":[]},"openingPresets":{},"readme":null,"styles":{},"assets":{}}}`;
 
+const scriptEntryId = 'entry_01890d57-02d8-7cc1-98a1-123456789a0c';
+const scriptEntryJson = `{"type":"script","content":{"name":"示例脚本","enabled":true,"content":"export {}","info":"","button":{"enabled":false,"buttons":[]},"data":{},"export_with":{"data":true,"button":true}}}`;
+
 /**
  * Frozen bytes of the single-version v1 review queue summary writer.
  */
 const frozenReviewQueueSummaryV1 = `{"schemaVersion":1,"data":{"packageId":"${modPackageId}","packageType":"mod","version":"1.0.0","displayName":"示例 MOD"}}`;
 
 describe('submission content persistence codec', () => {
-  it('migrates frozen v1 content bytes to the v2 reader shape', () => {
+  it('migrates frozen v1 content bytes to the current v3 reader shape', () => {
     const decoded = decodeFrozenBytes(submissionContentCodec, frozenSubmissionContentV1);
 
-    expect(decoded.schemaVersion).toBe(2);
+    expect(decoded.schemaVersion).toBe(3);
+    expect(decoded.data.ordering.scriptOrder).toEqual([]);
     // The v1 → v2 migration normalizes the additive preset collection to empty.
     expect(decoded.data.openingPresets).toEqual({});
     expect(decoded.data.ordering.openingPresetOrder).toEqual([]);
@@ -45,19 +49,46 @@ describe('submission content persistence codec', () => {
     });
   });
 
-  it('reads frozen v2 content bytes without reinterpreting them', () => {
+  it('migrates frozen v2 content bytes with an empty script order', () => {
     const decoded = decodeFrozenBytes(submissionContentCodec, frozenSubmissionContentV2);
 
-    expect(decoded.schemaVersion).toBe(2);
+    expect(decoded.schemaVersion).toBe(3);
+    expect(decoded.data.ordering.scriptOrder).toEqual([]);
     expect(decoded.data.openingPresets).toEqual({});
     expect(decoded.data.ordering.openingPresetOrder).toEqual([]);
     expect(decoded.data.summary).toBe('一个用于夹具的最小 MOD');
   });
 
+  it('never admits script entries through a shipped v2 envelope', () => {
+    const hostile = frozenSubmissionContentV2.replace(
+      `"entries":{`,
+      `"entries":{"${scriptEntryId}":${scriptEntryJson},`,
+    );
+    expect(submissionContentCodec.safeDecode(JSON.parse(hostile)).success).toBe(false);
+  });
+
+  it('writes v3 content that carries a labelled script entry', () => {
+    const v2 = decodeFrozenBytes(submissionContentCodec, frozenSubmissionContentV2).data;
+    const content = {
+      ...v2,
+      entries: { ...v2.entries, [scriptEntryId]: JSON.parse(scriptEntryJson) },
+      ordering: { ...v2.ordering, scriptOrder: [scriptEntryId] },
+    };
+    const encoded = submissionContentCodec.encode(content);
+
+    expect(encoded.schemaVersion).toBe(3);
+    expect(submissionContentCodec.decode(JSON.parse(JSON.stringify(encoded)))).toEqual(encoded);
+    const unlabelled = structuredClone(content);
+    const script = unlabelled.entries[scriptEntryId];
+    if (script?.type !== 'script') throw new Error('Expected script fixture');
+    script.content.name = '';
+    expect(submissionContentCodec.safeDecode({ schemaVersion: 3, data: unlabelled }).success).toBe(false);
+  });
+
   it('fails closed on a future content envelope version', () => {
     expect(submissionContentCodec.safeDecode({
       ...decodeFrozenBytes(submissionContentCodec, frozenSubmissionContentV2),
-      schemaVersion: 3,
+      schemaVersion: 4,
     }).success).toBe(false);
   });
 });

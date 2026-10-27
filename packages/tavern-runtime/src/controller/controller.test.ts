@@ -9,8 +9,9 @@ import {
   WORKSHOP_TAVERN_PROTOCOL_LIMITS,
   WORKSHOP_TAVERN_READ_LIMITS,
   workshopTavernApplyPlanSchemaV1,
-  workshopTavernHostMessageDataSchemaV4,
-  type WorkshopTavernApplyPlanV1,
+  workshopTavernApplyPlanSchemaV2,
+  workshopTavernHostMessageDataSchemaV5,
+  type WorkshopTavernApplyPlanV2,
   type WorkshopTavernCardRegexStateV1,
   type WorkshopTavernPlanReleaseV1,
   type WorkshopTavernReleaseIdentityV1,
@@ -40,6 +41,7 @@ import type {
   WorkshopTavernCharacterBindings,
   WorkshopTavernCharacterRegexCapture,
   WorkshopTavernCharacterRegexMutation,
+  WorkshopTavernCharacterScriptMutation,
   WorkshopTavernOwnershipScan,
   WorkshopTavernReadFreshness,
   WorkshopTavernWorldbookProjection,
@@ -68,6 +70,10 @@ import {
 } from './inventory';
 import * as sentryReporter from '../runtime/sentry-reporter';
 import { createWorkshopTavernOwnerBridge } from '../entrypoint/owner-bridge';
+import {
+  createTavernHelperHostFixture,
+  type TavernHelperHostFixtureOptions,
+} from '../entrypoint/__fixtures__/tavern-helper-host';
 
 const channelId = 'channel_0123456789';
 const sessionNonce = 'session_0123456789';
@@ -329,7 +335,7 @@ function registerSignedEntry(
 }
 
 function verifiedTransportFor(
-  selectedPlan: WorkshopTavernApplyPlanV1,
+  selectedPlan: WorkshopTavernApplyPlanV2,
   artifacts: readonly WorkshopTavernArtifactTransferV1[],
 ): WorkshopDymodVerifiedTransport {
   const releases: readonly WorkshopDymodVerifiedRegistryRelease[] =
@@ -415,6 +421,7 @@ class FakeAdapter implements WorkshopTavernAdapter {
     worldbooks: [],
     regexes: [],
     externalRegexes: [],
+    scriptTrees: [],
     environment: {
       runtime: {
         sillyTavernVersion: '1.18.0',
@@ -426,6 +433,7 @@ class FakeAdapter implements WorkshopTavernAdapter {
         characterAllowed: true,
         activePreset: null,
       },
+      scriptExecution: null,
     },
     coverage: {
       primaryWorldbook: true,
@@ -436,6 +444,8 @@ class FakeAdapter implements WorkshopTavernAdapter {
       runtime: true,
       extensions: true,
       regexExecution: true,
+      characterScripts: false,
+      scriptExecution: false,
     },
   };
 
@@ -507,6 +517,26 @@ class FakeAdapter implements WorkshopTavernAdapter {
     return (await this.captureCharacterRegexes()).regexes;
   }
 
+  /**
+   * The real owner bridge over a Tavern Helper host fixture. Without it this
+   * adapter models a host that cannot read or install scripts.
+   */
+  scriptHost: WorkshopTavernAdapter | null = null;
+  afterScriptMutation: (() => void) | null = null;
+
+  async captureCharacterScripts() {
+    return this.scriptHost === null ? null : this.scriptHost.captureCharacterScripts();
+  }
+
+  async mutateCharacterScripts(
+    mutation: WorkshopTavernCharacterScriptMutation,
+  ): Promise<void> {
+    this.calls.push('scripts');
+    if (this.scriptHost === null) throw new TypeError('Fixture host cannot write scripts');
+    await this.scriptHost.mutateCharacterScripts(mutation);
+    this.afterScriptMutation?.();
+  }
+
   async readGlobalRegexes(): Promise<readonly WorkshopTavernObservedRegexV1[]> {
     if (this.failGlobalRegex) throw new Error('fixture global Regex failure');
     return clone(this.state.externalRegexes
@@ -522,12 +552,21 @@ class FakeAdapter implements WorkshopTavernAdapter {
 
   async readEnvironment() {
     if (this.failEnvironment) throw new Error('fixture environment failure');
+    const scriptExecution = this.scriptHost === null
+      ? null
+      : (await this.scriptHost.readEnvironment()).environment.scriptExecution;
     return clone({
-      environment: this.state.environment,
+      environment: {
+        ...this.state.environment,
+        ...(this.scriptHost === null ? {} : { scriptExecution }),
+      },
       coverage: {
         runtime: this.state.coverage.runtime,
         extensions: this.state.coverage.extensions,
         regexExecution: this.state.coverage.regexExecution,
+        scriptExecution: this.scriptHost === null
+          ? this.state.coverage.scriptExecution
+          : scriptExecution !== null,
       },
     });
   }
@@ -681,11 +720,12 @@ function createHarness(
   options: Readonly<{
     now?: () => number;
     createRegexId?: () => string;
+    createScriptId?: () => string;
   }> = {},
 ) {
   let nextId = 0;
   const verify = vi.fn(async (input: Readonly<{
-    plan: WorkshopTavernApplyPlanV1;
+    plan: WorkshopTavernApplyPlanV2;
     registrySnapshot: WorkshopTavernRegistrySnapshotTransferV1;
     artifacts: readonly WorkshopTavernArtifactTransferV1[];
   }>): Promise<WorkshopDymodVerifiedTransport> => (
@@ -702,6 +742,7 @@ function createHarness(
     createOpaqueId: () => `opaque_${String(++nextId).padStart(8, '0')}`,
     createInstallationId: () => installationId,
     createRegexId: options.createRegexId,
+    createScriptId: options.createScriptId,
     now: options.now,
     onApplySucceeded,
   });
@@ -758,10 +799,15 @@ function capturedSourcePackages(
             managed?.packageId === pkg.packageId
             && managed.entryId === inventory.entryId
           ))?.regex.enabled
-        : snapshot.worldbookEntries.find(({ managed }) => (
-            managed?.packageId === pkg.packageId
-            && managed.entryId === inventory.entryId
-          ))?.entry.enabled;
+        : inventory.kind === 'script'
+          ? snapshot.scripts.find(({ managed }) => (
+              managed?.packageId === pkg.packageId
+              && managed.entryId === inventory.entryId
+            ))?.script.enabled
+          : snapshot.worldbookEntries.find(({ managed }) => (
+              managed?.packageId === pkg.packageId
+              && managed.entryId === inventory.entryId
+            ))?.entry.enabled;
       return enabled === undefined ? [] : [{
         entryId: inventory.entryId,
         kind: inventory.kind,
@@ -801,7 +847,7 @@ function plan(
     bodyMode?: 'preserve-current' | 'restore-signed';
     entryKind?: 'worldbook' | 'character';
   }> = {},
-): WorkshopTavernApplyPlanV1 {
+): WorkshopTavernApplyPlanV2 {
   const snapshot = capturedSnapshot(snapshotId);
   const selectedRelease: WorkshopTavernReleaseIdentityV1 = {
     packageId,
@@ -884,7 +930,7 @@ function managedRegexPlan(
     bodyMode?: 'preserve-current' | 'restore-signed';
     enabled?: boolean;
   }> = {},
-): WorkshopTavernApplyPlanV1 {
+): WorkshopTavernApplyPlanV2 {
   const snapshot = capturedSnapshot(snapshotId);
   const selectedRelease: WorkshopTavernReleaseIdentityV1 = {
     packageId,
@@ -979,7 +1025,7 @@ function managedRegexPlan(
 }
 
 function artifactTransfer(
-  selectedPlan: WorkshopTavernApplyPlanV1,
+  selectedPlan: WorkshopTavernApplyPlanV2,
 ): WorkshopTavernArtifactTransferV1 {
   const release = selectedPlan.evidence[0];
   if (release === undefined) throw new TypeError('Expected plan evidence');
@@ -994,7 +1040,7 @@ function characterPlan(
   snapshotId: string,
   displayName = '林雪',
   bodyMode: 'preserve-current' | 'restore-signed' = 'restore-signed',
-): WorkshopTavernApplyPlanV1 {
+): WorkshopTavernApplyPlanV2 {
   const selectedPlan = plan(snapshotId, {
     entryKind: 'character',
     bodyMode,
@@ -1109,9 +1155,9 @@ function ordinaryRegexChange(
 }
 
 function withCardRegexes(
-  selectedPlan: WorkshopTavernApplyPlanV1,
+  selectedPlan: WorkshopTavernApplyPlanV2,
   changes: readonly CardRegexTransition[],
-): WorkshopTavernApplyPlanV1 {
+): WorkshopTavernApplyPlanV2 {
   return workshopTavernApplyPlanSchemaV1.parse({
     ...selectedPlan,
     source: {
@@ -1126,9 +1172,9 @@ function withCardRegexes(
 }
 
 function withPrimarySwitches(
-  selectedPlan: WorkshopTavernApplyPlanV1,
+  selectedPlan: WorkshopTavernApplyPlanV2,
   switches: readonly Readonly<{ sourceId: string; enabled: boolean }>[],
-): WorkshopTavernApplyPlanV1 {
+): WorkshopTavernApplyPlanV2 {
   const snapshot = capturedSnapshot(selectedPlan.snapshotId);
   const sourceStates = switches.map(({ sourceId }) => {
     const source = snapshot.worldbookEntries.find(
@@ -1155,12 +1201,12 @@ function withPrimarySwitches(
 function removalPlan(
   snapshotId: string,
   removePackageIds: readonly string[],
-  registry: WorkshopTavernApplyPlanV1['registry'] = {
+  registry: WorkshopTavernApplyPlanV2['registry'] = {
     trustDomain: 'preview',
     generation: '1',
     indexSha256,
   },
-): WorkshopTavernApplyPlanV1 {
+): WorkshopTavernApplyPlanV2 {
   const snapshot = capturedSnapshot(snapshotId);
   const sourcePackages = capturedSourcePackages(snapshot);
   const ownershipByPackageId = new Map(
@@ -1170,7 +1216,7 @@ function removalPlan(
   );
   const removals = new Set(removePackageIds);
   const sourceSelection = capturedComponentSelection(snapshot);
-  return workshopTavernApplyPlanSchemaV1.parse({
+  return workshopTavernApplyPlanSchemaV2.parse({
     kind: 'source-target',
     snapshotId,
     registry,
@@ -1202,7 +1248,7 @@ function removalPlan(
 
 async function prepare(
   harness: ReturnType<typeof createHarness>,
-  selectedPlan: WorkshopTavernApplyPlanV1,
+  selectedPlan: WorkshopTavernApplyPlanV2,
   artifacts: readonly WorkshopTavernArtifactTransferV1[] =
     selectedPlan.evidence.length === 0
       ? []
@@ -1232,7 +1278,7 @@ async function prepare(
 
 async function apply(
   harness: ReturnType<typeof createHarness>,
-  selectedPlan: WorkshopTavernApplyPlanV1,
+  selectedPlan: WorkshopTavernApplyPlanV2,
   actionId: string,
   artifacts?: readonly WorkshopTavernArtifactTransferV1[],
 ) {
@@ -1663,6 +1709,8 @@ describe('Workshop Tavern controller', () => {
       runtime: true,
       extensions: true,
       regexExecution: true,
+      characterScripts: false,
+      scriptExecution: false,
     });
     expect(snapshot.environment.runtime).toEqual({
       sillyTavernVersion: '1.18.0',
@@ -1788,6 +1836,7 @@ describe('Workshop Tavern controller', () => {
       runtime: null,
       extensions: [],
       regexExecution: null,
+      scriptExecution: null,
     });
   });
 
@@ -3612,7 +3661,7 @@ describe('Workshop Tavern controller', () => {
 
     async function applyUntilLedgerWrite(
       harness: ReturnType<typeof createHarness>,
-      selectedPlan: WorkshopTavernApplyPlanV1,
+      selectedPlan: WorkshopTavernApplyPlanV2,
       actionId: string,
     ) {
       const prepared = await prepare(harness, selectedPlan);
@@ -5428,7 +5477,7 @@ describe('Workshop Tavern controller', () => {
         partial: false,
         diagnostic: { stage: 'artifact-verification', field: stage },
       });
-      expect(workshopTavernHostMessageDataSchemaV4.safeParse(failure).success).toBe(true);
+      expect(workshopTavernHostMessageDataSchemaV5.safeParse(failure).success).toBe(true);
       expect(JSON.stringify(failure)).not.toContain('private browser detail');
       expect(harness.adapter.calls).toEqual([]);
       expect(harness.emitted.some((message) => message.type === 'prepared')).toBe(false);
@@ -5895,4 +5944,528 @@ describe('Workshop Tavern controller', () => {
     expect(harness.adapter.calls).toEqual([]);
   });
 
+});
+
+const scriptEntryIds = [
+  'entry_01890d57-02d8-7cc1-98a1-123456789ad0',
+  'entry_01890d57-02d8-7cc1-98a1-123456789ad1',
+] as const;
+const managedScriptIds = [
+  '123e4567-e89b-42d3-a456-426614174030',
+  '123e4567-e89b-42d3-a456-426614174031',
+  '123e4567-e89b-42d3-a456-426614174032',
+] as const;
+const managedWorldbookName = `DaoYuan Workshop · ${installationId}`;
+
+/** A native script exactly as Tavern Helper stores it. */
+function nativeScript(
+  id: string,
+  overrides: Readonly<Record<string, unknown>> = {},
+): Record<string, unknown> {
+  return {
+    type: 'script',
+    enabled: true,
+    name: 'Player notes',
+    id,
+    content: 'console.info("notes");',
+    info: '',
+    button: { enabled: true, buttons: [] },
+    data: {},
+    export_with: { data: true, button: true },
+    ...overrides,
+  };
+}
+
+function signedScript(index: 0 | 1, version: string) {
+  return {
+    name: `Status panel ${index}`,
+    enabled: true,
+    content: `globalThis.statusPanel = '${version}-${index}';`,
+    info: `Status panel ${version}`,
+    button: { enabled: true, buttons: [{ name: `Refresh ${version}`, visible: true }] },
+    data: { version, layout: { columns: index + 1 } },
+    export_with: { data: true, button: true },
+  };
+}
+
+function signedNativeScript(index: 0 | 1, version: string, id: string, enabled = true) {
+  return { type: 'script', id, ...signedScript(index, version), enabled };
+}
+
+type ScriptPlanEntry = Readonly<{
+  index: 0 | 1;
+  enabled?: boolean;
+  bodyMode?: 'preserve-current' | 'restore-signed';
+}>;
+
+function scriptPlan(
+  snapshotId: string,
+  scripts: readonly ScriptPlanEntry[],
+  {
+    version = '1.0.0',
+    sha256 = artifactSha256,
+    documentSha256 = releaseDocumentSha256,
+    worldbook = false,
+    regex = false,
+  }: Readonly<{
+    version?: string;
+    sha256?: string;
+    documentSha256?: string;
+    worldbook?: boolean;
+    regex?: boolean;
+  }> = {},
+): WorkshopTavernApplyPlanV2 {
+  const snapshot = capturedSnapshot(snapshotId);
+  const selectedRelease: WorkshopTavernReleaseIdentityV1 = {
+    packageId,
+    version,
+    artifact: {
+      sha256,
+      byteLength: 4,
+      mediaType: 'application/vnd.daoyuan.dymod+zip',
+    },
+    releaseDocumentSha256: documentSha256,
+  };
+  const sourceSelection = capturedComponentSelection(snapshot);
+  const restoresSigned = worldbook || regex || scripts.some(
+    ({ bodyMode = 'restore-signed' }) => bodyMode === 'restore-signed',
+  );
+  const selectedPlan = workshopTavernApplyPlanSchemaV2.parse({
+    kind: 'source-target',
+    snapshotId,
+    registry: { trustDomain: 'preview', generation: '1', indexSha256 },
+    evidence: restoresSigned ? [selectedRelease] : [],
+    source: {
+      componentSelection: sourceSelection,
+      packages: capturedSourcePackages(snapshot),
+      cardRegexes: [],
+      primaryWorldbooks: [],
+    },
+    target: {
+      componentSelection: sourceSelection ?? {
+        coreVersion: '5.3.0',
+        cardManifestHash: `sha256:${'c'.repeat(64)}`,
+        selectedComponentIds: [],
+      },
+      packages: [{
+        release: planRelease(selectedRelease),
+        installationOwnership: 'manual',
+        entries: [
+          ...(worldbook
+            ? [{ entryId, kind: 'worldbook', enabled: true, body: { mode: 'restore-signed' } }]
+            : []),
+          ...(regex
+            ? [{ entryId: managedRegexEntryIds[0], kind: 'regex', enabled: true, body: { mode: 'restore-signed' } }]
+            : []),
+          ...scripts.map(({ index, enabled = true, bodyMode = 'restore-signed' }) => ({
+            entryId: scriptEntryIds[index],
+            kind: 'script',
+            enabled,
+            body: { mode: bodyMode },
+          })),
+        ],
+      }],
+      cardRegexes: [],
+      primaryWorldbooks: [],
+    },
+  });
+  const release = selectedPlan.target.packages[0]!.release;
+  if (worldbook) {
+    registerSignedEntry(release, entryId, {
+      entryId,
+      kind: 'worldbook',
+      defaultEnabled: true,
+      content: { displayName: '示例世界书', images: [], worldbook: signedWorldbook() },
+    });
+  }
+  if (regex) {
+    registerSignedEntry(release, managedRegexEntryIds[0], {
+      entryId: managedRegexEntryIds[0],
+      kind: 'regex',
+      defaultEnabled: true,
+      content: signedRegex(0, version),
+    });
+  }
+  for (const { index } of scripts) {
+    registerSignedEntry(release, scriptEntryIds[index], {
+      entryId: scriptEntryIds[index],
+      kind: 'script',
+      defaultEnabled: true,
+      content: signedScript(index, version),
+    });
+  }
+  return selectedPlan;
+}
+
+/** Controller → adapter → real owner bridge → Tavern Helper host fixture. */
+function scriptHarness(options: TavernHelperHostFixtureOptions = {}) {
+  const adapter = new FakeAdapter();
+  const host = createTavernHelperHostFixture({ avatar: adapter.state.characterId, ...options });
+  adapter.scriptHost = createSillyTavernWorkshopAdapter(
+    createWorkshopTavernOwnerBridge(host.window),
+  );
+  let nextScriptId = 0;
+  const harness = createHarness(adapter, {
+    createScriptId: () => managedScriptIds[nextScriptId++ % managedScriptIds.length]!,
+  });
+  return { adapter, host, harness };
+}
+
+function storedScripts(host: ReturnType<typeof createTavernHelperHostFixture>): unknown[] {
+  const extension = host.server.read().data.extensions.tavern_helper as { scripts: unknown[] };
+  return extension.scripts;
+}
+
+function editCharacterScripts(
+  host: ReturnType<typeof createTavernHelperHostFixture>,
+  edit: (trees: Record<string, unknown>[]) => void,
+): void {
+  const trees = host.helper.characterTrees() as unknown as Record<string, unknown>[];
+  edit(trees);
+  // Helper's script panel writes through the same collection setter.
+  (host.window as unknown as Record<string, (...args: unknown[]) => void>)
+    .replaceScriptTrees!(trees, { type: 'character' });
+}
+
+describe('Workshop Tavern controller character scripts', () => {
+  const unrelatedId = '9a0c3d5e-7f1b-4d2a-8c3e-5f7a9b1c3d5e';
+  const foldedId = '9a0c3d5e-7f1b-4d2a-8c3e-5f7a9b1c3d5f';
+  const unrelated = nativeScript(unrelatedId, {
+    data: { notes: ['keep'] },
+    // A field this Helper build does not know; the write keeps it as stored.
+    future_field: { keep: true },
+  });
+  const folder = {
+    type: 'folder',
+    enabled: true,
+    name: 'Tools',
+    id: 'folder-tools',
+    icon: 'fa-solid fa-folder',
+    color: '#e18a24',
+    scripts: [nativeScript(foldedId, { name: 'Folded tool' })],
+  };
+  const unrelatedSettings = { scripts: [unrelated, folder], variables: { affection: 3 } };
+  // Helper's own next save stores what its schema keeps.
+  const { future_field: _futureField, ...helperSavedUnrelated } = unrelated;
+
+  afterEach(() => { vi.restoreAllMocks(); });
+
+  it('installs a mixed package, persisting scripts before Helper runs them', async () => {
+    const { adapter, host, harness } = scriptHarness({
+      tavernHelper: unrelatedSettings,
+      globalScripts: [nativeScript(managedScriptIds[0], { name: 'Global helper' })],
+    });
+    const initial = await capture(harness);
+    expect(initial.coverage).toMatchObject({ characterScripts: true, scriptExecution: true });
+    expect(initial.environment.scriptExecution).toEqual({ characterEnabled: true });
+    expect(initial.scripts).toEqual([
+      expect.objectContaining({ managed: null, script: expect.objectContaining({ id: unrelatedId }) }),
+    ]);
+    const runningAtWrite: unknown[] = [];
+    host.server.afterMerge = () => { runningAtWrite.push(host.helper.runningScripts()); };
+
+    const result = await apply(
+      harness,
+      scriptPlan(initial.snapshotId, [{ index: 0 }, { index: 1, enabled: false }], {
+        worldbook: true,
+        regex: true,
+      }),
+      'action_scripts_install_01',
+    );
+
+    expect(result).toMatchObject({ type: 'result', partial: false });
+    expect(adapter.calls).toEqual([
+      'regex', 'scripts', `worldbook:${managedWorldbookName}`, 'rebind',
+    ]);
+    // The global script holds the first candidate, so Helper would rewrite it.
+    const [installedId, disabledId] = [managedScriptIds[1], managedScriptIds[2]];
+    expect(host.merges).toEqual([{
+      avatar: host.avatar,
+      data: { extensions: { tavern_helper: { scripts: [
+        unrelated,
+        folder,
+        signedNativeScript(0, '1.0.0', installedId),
+        signedNativeScript(1, '1.0.0', disabledId, false),
+      ] } } },
+    }]);
+    // Persisted and read back before Helper's store received anything.
+    expect(runningAtWrite).toEqual([[
+      { id: foldedId, content: 'console.info("notes");' },
+      { id: unrelatedId, content: 'console.info("notes");' },
+    ].sort((left, right) => left.id.localeCompare(right.id))]);
+    expect(host.helper.runningScripts().map(({ id }) => id)).toContain(installedId);
+    expect(host.helper.runningScripts().map(({ id }) => id)).not.toContain(disabledId);
+    await host.helper.settle();
+    expect(host.server.read().data.extensions.tavern_helper).toMatchObject({
+      variables: { affection: 3 },
+    });
+    expect(managedLedger(adapter).packages[0]!.entries).toEqual(expect.arrayContaining([
+      { entryId: scriptEntryIds[0], kind: 'script', scriptId: installedId },
+      { entryId: scriptEntryIds[1], kind: 'script', scriptId: disabledId },
+    ]));
+
+    const installed = await capture(harness);
+    expect(installed.scripts.map(({ managed, script }) => [script.id, managed?.entryId ?? null]))
+      .toEqual([
+        [unrelatedId, null],
+        [installedId, scriptEntryIds[0]],
+        [disabledId, scriptEntryIds[1]],
+      ]);
+  });
+
+  it('changes a same-release switch with preserve-current, keeping code and data', async () => {
+    const { host, harness } = scriptHarness({ tavernHelper: unrelatedSettings });
+    const initial = await capture(harness);
+    await apply(harness, scriptPlan(initial.snapshotId, [{ index: 0 }]), 'action_scripts_switch_01');
+    const id = managedScriptIds[0];
+    host.helper.replaceScriptData(id, { visits: 2 });
+    host.helper.replaceScriptButtons(id, [{ name: 'Visited', visible: true }]);
+    await host.helper.settle();
+
+    const installed = await capture(harness);
+    const result = await apply(
+      harness,
+      scriptPlan(installed.snapshotId, [{ index: 0, enabled: false, bodyMode: 'preserve-current' }]),
+      'action_scripts_switch_02',
+    );
+
+    expect(result).toMatchObject({ type: 'result', partial: false });
+    expect(storedScripts(host).at(-1)).toEqual({
+      ...signedNativeScript(0, '1.0.0', id, false),
+      button: { enabled: true, buttons: [{ name: 'Visited', visible: true }] },
+      data: { visits: 2 },
+    });
+    expect(storedScripts(host).slice(0, 2)).toEqual([helperSavedUnrelated, folder]);
+    expect(host.helper.runningScripts().map(({ id: running }) => running)).not.toContain(id);
+  });
+
+  it('replaces code, buttons and data on upgrade, downgrade and explicit restore', async () => {
+    const { host, harness } = scriptHarness();
+    const id = managedScriptIds[0];
+    const initial = await capture(harness);
+    await apply(harness, scriptPlan(initial.snapshotId, [{ index: 0 }]), 'action_scripts_upgrade_01');
+    host.helper.replaceScriptData(id, { visits: 7 });
+    await host.helper.settle();
+
+    const upgradeSnapshot = await capture(harness);
+    await apply(harness, scriptPlan(upgradeSnapshot.snapshotId, [{ index: 0 }], {
+      version: '1.1.0',
+      sha256: upgradedArtifactSha256,
+      documentSha256: upgradedReleaseDocumentSha256,
+    }), 'action_scripts_upgrade_02');
+    expect(storedScripts(host)).toEqual([signedNativeScript(0, '1.1.0', id)]);
+    expect(host.helper.runningScripts()).toEqual([
+      { id, content: signedScript(0, '1.1.0').content },
+    ]);
+
+    const downgradeSnapshot = await capture(harness);
+    expect(downgradeSnapshot.scripts[0]?.managed).toMatchObject({ version: '1.1.0', scriptId: id });
+    await apply(harness, scriptPlan(downgradeSnapshot.snapshotId, [{ index: 0 }]), 'action_scripts_upgrade_03');
+    expect(storedScripts(host)).toEqual([signedNativeScript(0, '1.0.0', id)]);
+
+    editCharacterScripts(host, (trees) => { trees[0]!.content = 'globalThis.statusPanel = "edited";'; });
+    await host.helper.settle();
+    const editedSnapshot = await capture(harness);
+    expect(editedSnapshot.scripts[0]?.script.content).toBe('globalThis.statusPanel = "edited";');
+    await apply(harness, scriptPlan(editedSnapshot.snapshotId, [{ index: 0 }]), 'action_scripts_upgrade_04');
+    expect(storedScripts(host)).toEqual([signedNativeScript(0, '1.0.0', id)]);
+    expect(host.helper.runningScripts()).toEqual([
+      { id, content: signedScript(0, '1.0.0').content },
+    ]);
+  });
+
+  it('uninstalls only managed scripts', async () => {
+    const { host, harness } = scriptHarness({ tavernHelper: unrelatedSettings });
+    const initial = await capture(harness);
+    await apply(harness, scriptPlan(initial.snapshotId, [{ index: 0 }, { index: 1 }]), 'action_scripts_remove_01');
+    expect(storedScripts(host)).toHaveLength(4);
+
+    const installed = await capture(harness);
+    const result = await apply(harness, removalPlan(installed.snapshotId, [packageId]), 'action_scripts_remove_02');
+
+    expect(result).toMatchObject({ type: 'result', partial: false });
+    expect(host.merges.at(-1)).toEqual({
+      avatar: host.avatar,
+      data: { extensions: { tavern_helper: { scripts: [helperSavedUnrelated, folder] } } },
+    });
+    expect(host.helper.runningScripts().map(({ id }) => id).sort())
+      .toEqual([foldedId, unrelatedId].sort());
+  });
+
+  it('never adopts a foreign script with the same name, code or ID', async () => {
+    const foreign = signedNativeScript(0, '1.0.0', managedScriptIds[0]);
+    const { adapter, host, harness } = scriptHarness({ tavernHelper: { scripts: [foreign] } });
+    const initial = await capture(harness);
+    expect(initial.scripts).toEqual([expect.objectContaining({ managed: null })]);
+
+    await apply(harness, scriptPlan(initial.snapshotId, [{ index: 0 }]), 'action_scripts_foreign_01');
+
+    expect(storedScripts(host)).toEqual([
+      foreign,
+      signedNativeScript(0, '1.0.0', managedScriptIds[1]),
+    ]);
+    expect(managedLedger(adapter).packages[0]!.entries).toEqual([
+      { entryId: scriptEntryIds[0], kind: 'script', scriptId: managedScriptIds[1] },
+    ]);
+    const removed = await capture(harness);
+    expect(removed.scripts.map(({ managed }) => managed?.scriptId ?? null))
+      .toEqual([null, managedScriptIds[1]]);
+    await apply(harness, removalPlan(removed.snapshotId, [packageId]), 'action_scripts_foreign_02');
+    expect(storedScripts(host)).toEqual([foreign]);
+  });
+
+  it('treats an ID Helper rewrote as drift, never adopting or deleting the replacement', async () => {
+    const { adapter, host, harness } = scriptHarness();
+    const initial = await capture(harness);
+    await apply(harness, scriptPlan(initial.snapshotId, [{ index: 0 }]), 'action_scripts_rewrite_01');
+    // A global script with the same ID arrives; Helper renames the character copy.
+    host.helper.addGlobalScript(nativeScript(managedScriptIds[0], { name: 'Imported global' }));
+    host.helper.reloadCharacter();
+    await host.helper.settle();
+    const [rewritten] = storedScripts(host) as Record<string, unknown>[];
+    expect(rewritten?.id).not.toBe(managedScriptIds[0]);
+
+    const drifted = await capture(harness);
+    expect(drifted.diagnostics).toContainEqual({ code: 'installation-recovery-required' });
+    expect(drifted.scripts).toEqual([expect.objectContaining({ managed: null })]);
+
+    const result = await apply(harness, scriptPlan(drifted.snapshotId, [{ index: 0 }]), 'action_scripts_rewrite_02');
+
+    expect(result).toMatchObject({ type: 'result', partial: false });
+    // The rewritten copy stays local; the restored entry gets a free ID.
+    expect(storedScripts(host)).toEqual([
+      rewritten,
+      signedNativeScript(0, '1.0.0', managedScriptIds[1]),
+    ]);
+    expect(managedLedger(adapter).packages[0]!.entries).toEqual([
+      { entryId: scriptEntryIds[0], kind: 'script', scriptId: managedScriptIds[1] },
+    ]);
+  });
+
+  it.each(['http-error', 'ignore'] as const)(
+    'never activates scripts whose persistence is unconfirmed (%s)',
+    async (outcome) => {
+      vi.spyOn(sentryReporter, 'reportWorkshopTavernErrorToSentry').mockImplementation(() => undefined);
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      const { adapter, host, harness } = scriptHarness({ tavernHelper: unrelatedSettings });
+      const initial = await capture(harness);
+      const runningBefore = host.helper.runningScripts();
+      const treesBefore = host.helper.characterTrees();
+      host.server.nextMerge = outcome;
+
+      await harness.send({
+        ...frameBase(),
+        type: 'apply-prepared',
+        actionId: 'action_scripts_unconfirmed_01',
+        previewId: (await prepare(harness, scriptPlan(initial.snapshotId, [{ index: 0 }], {
+          worldbook: true,
+        }))).previewId,
+      });
+
+      expect(harness.emitted.at(-1)).toMatchObject({
+        type: 'failure',
+        code: 'partial-apply',
+        partial: true,
+        diagnostic: {
+          stage: 'apply-write',
+          field: 'character-scripts',
+          reason: outcome === 'http-error' ? 'host-http-error' : 'readback-mismatch',
+        },
+        evidence: {
+          persistence: {
+            writes: [{ target: 'character-scripts', outcome: 'unknown' }],
+          },
+        },
+      });
+      expect(adapter.calls).toEqual(['scripts']);
+      expect(host.context.getOneCharacter).not.toHaveBeenCalled();
+      expect(host.helper.runningScripts()).toEqual(runningBefore);
+      expect(host.helper.characterTrees()).toEqual(treesBefore);
+    },
+  );
+
+  it('accepts script startup changes to data and buttons after the confirmed write', async () => {
+    const { adapter, host, harness } = scriptHarness();
+    const initial = await capture(harness);
+    const id = managedScriptIds[0];
+    let release: (() => void) | null = null;
+    adapter.afterScriptMutation = () => {
+      // The new iframe starts, rewrites its own state and Helper's save is still in flight.
+      release = host.helper.holdSaves();
+      host.helper.replaceScriptData(id, { started: true });
+      host.helper.replaceScriptButtons(id, [{ name: 'Started', visible: false }]);
+    };
+
+    const result = await apply(harness, scriptPlan(initial.snapshotId, [{ index: 0 }]), 'action_scripts_startup_01');
+    release!();
+    await host.helper.settle();
+
+    expect(result).toMatchObject({ type: 'result', partial: false });
+    expect(storedScripts(host)).toEqual([{
+      ...signedNativeScript(0, '1.0.0', id),
+      button: { enabled: true, buttons: [{ name: 'Started', visible: false }] },
+      data: { started: true },
+    }]);
+  });
+
+  it('refuses to write over an unsaved Helper change and reports it as stale', async () => {
+    const { adapter, host, harness } = scriptHarness({ tavernHelper: unrelatedSettings });
+    const initial = await capture(harness);
+    const prepared = await prepare(harness, scriptPlan(initial.snapshotId, [{ index: 0 }]));
+    const release = host.helper.holdSaves();
+    host.helper.replaceScriptData(unrelatedId, { notes: ['unsaved'] });
+    await Promise.resolve();
+    await Promise.resolve();
+
+    await harness.send({
+      ...frameBase(),
+      type: 'apply-prepared',
+      actionId: 'action_scripts_unsaved_01',
+      previewId: prepared.previewId,
+    });
+    release();
+    await host.helper.settle();
+
+    expect(harness.emitted.at(-1)).toMatchObject({ type: 'failure', code: 'stale', partial: false });
+    expect(adapter.calls).toEqual(['scripts']);
+    expect(host.merges).toEqual([]);
+    expect(storedScripts(host)[0]).toMatchObject({ id: unrelatedId, data: { notes: ['unsaved'] } });
+  });
+
+  it('records Helper\'s character switch without changing it', async () => {
+    const { host, harness } = scriptHarness({ characterScriptsEnabled: false });
+    const initial = await capture(harness);
+    expect(initial.environment.scriptExecution).toEqual({ characterEnabled: false });
+
+    await apply(harness, scriptPlan(initial.snapshotId, [{ index: 0 }]), 'action_scripts_switch_off_01');
+
+    expect(storedScripts(host)).toEqual([signedNativeScript(0, '1.0.0', managedScriptIds[0])]);
+    expect(host.helper.runningScripts()).toEqual([]);
+    expect(host.context.extensionSettings).toEqual({
+      tavern_helper: { script: { enabled: { global: true, presets: [], characters: [] } } },
+    });
+  });
+
+  it('rejects a script plan before any write when the host cannot install scripts', async () => {
+    const adapter = new FakeAdapter();
+    const harness = createHarness(adapter);
+    const initial = await capture(harness);
+    expect(initial.coverage).toMatchObject({ characterScripts: false });
+
+    await harness.send({
+      ...frameBase(),
+      type: 'prepare-apply',
+      actionId: 'action_scripts_unsupported_01',
+      plan: scriptPlan(initial.snapshotId, [{ index: 0 }]),
+      registrySnapshot: registrySnapshotTransfer(),
+      artifacts: [artifactTransfer(scriptPlan(initial.snapshotId, [{ index: 0 }]))],
+    });
+
+    expect(harness.emitted.at(-1)).toMatchObject({
+      type: 'failure',
+      partial: false,
+      diagnostic: { field: 'character-scripts', reason: 'target-scripts-not-writable' },
+    });
+    expect(adapter.calls).toEqual([]);
+  });
 });

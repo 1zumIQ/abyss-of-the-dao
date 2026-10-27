@@ -228,6 +228,7 @@ function contentFixture(): PublicationFinalizationRead['submissionContent']['dat
       worldbookOrder: [worldbookEntryId, characterEntryId],
       regexOrder: [regexEntryId],
       styleOrder: ['assets/theme.css'],
+      scriptOrder: [],
     },
     readme: '# Snow Pack\n\n![Snow](./assets/snow.webp)',
     styles: {
@@ -343,7 +344,9 @@ function verifiedArtifactLedger(): PublicationFinalizationRead['artifact'] {
 }
 
 const content = contentFixture();
-const submissionEnvelope = Object.freeze({ schemaVersion: 2, data: content });
+/** The frozen submission is a shipped v2 envelope; readers normalize it to current data. */
+const { scriptOrder: _scriptOrder, ...v2Ordering } = content.ordering;
+const submissionEnvelope = Object.freeze({ schemaVersion: 2, data: { ...content, ordering: v2Ordering } });
 const submissionIdentity = canonicalIdentity(submissionEnvelope);
 const approvalCatalog = Object.freeze({
   schemaVersion: 1,
@@ -895,7 +898,7 @@ describe('ReleaseDocument publication projector', () => {
           content: content.entries[regexEntryId]!.content,
         },
       },
-      ordering: content.ordering,
+      ordering: v2Ordering,
       readme: `# Snow Pack\n\n![Snow](${snowUrl})\n`,
       styles: {
         'assets/theme.css': `.snow { background: url("${nightUrl}"); }\n`,

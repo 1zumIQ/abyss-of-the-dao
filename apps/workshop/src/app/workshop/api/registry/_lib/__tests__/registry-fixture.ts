@@ -3,7 +3,7 @@ import { DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE } from '@daoyuan/domain/dymod/media
 import {
   registryReleaseReadmeRawApiPath,
 } from '@daoyuan/registry/domain';
-import type { PackageListResponseDataV1, PublicExactReleaseDetailV2, PublicPackageDetailV2, PublicPublisherDetailV1, PublicReleaseHistoryV1 } from '@daoyuan/registry/domain';
+import type { PackageListResponseDataV1, PublicExactReleaseDetailV3, PublicPackageDetailV3, PublicPublisherDetailV1, PublicReleaseHistoryV1 } from '@daoyuan/registry/domain';
 import type { WorkshopRegistryRouteService } from '../handlers';
 
 export const environment = Object.freeze({ DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true' });
@@ -40,7 +40,7 @@ const modReleaseSummary = Object.freeze({
   publishedAt: '2026-07-18T02:00:00.000Z',
 });
 
-export function exactRelease(): PublicExactReleaseDetailV2 {
+export function exactRelease(): PublicExactReleaseDetailV3 {
   return {
     packageId,
     type: 'dlc',
@@ -54,6 +54,7 @@ export function exactRelease(): PublicExactReleaseDetailV2 {
       worldbook: 1,
       character: 0,
       regex: 0,
+      script: 0,
       assets: 0,
     },
     relationCounts: {
@@ -84,7 +85,7 @@ export function listData(): PackageListResponseDataV1 {
   };
 }
 
-export function latestPackage(): PublicPackageDetailV2 {
+export function latestPackage(): PublicPackageDetailV3 {
   return {
     packageId,
     type: 'dlc',

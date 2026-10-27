@@ -3,7 +3,10 @@ import 'server-only';
 import { env } from 'cloudflare:workers';
 
 import type { WorkshopAccessFlagProvider } from '@daoyuan/workshop-governance/access/server';
-import { evaluateWorkshopAccessFlag } from '@/platform/providers/cloudflare/access-flag';
+import {
+  evaluateWorkshopAccessFlag,
+  evaluateWorkshopEditorScriptsFlag,
+} from '@/platform/providers/cloudflare/access-flag';
 
 export const workshopAccessFlagProvider:
 WorkshopAccessFlagProvider = Object.freeze({
@@ -14,3 +17,8 @@ WorkshopAccessFlagProvider = Object.freeze({
     );
   },
 });
+
+/** The same environment Flagship App evaluates the Editor script entry flag. */
+export function evaluateWorkshopEditorScriptsAvailability(): Promise<boolean> {
+  return evaluateWorkshopEditorScriptsFlag(env.WORKSHOP_ACCESS_FLAGS);
+}

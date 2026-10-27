@@ -4,23 +4,23 @@ import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { expect } from 'vitest';
 import { getDownloadUrl } from '@vercel/blob';
 import sharp from 'sharp';
-import { authoringDraftCodec, authoringDraftDataSchemaV2 } from '@daoyuan/domain/mod-content';
+import { authoringDraftCodec, authoringDraftDataSchemaV3 } from '@daoyuan/domain/mod-content';
 import { createEd25519DymodManifestSigner, createEd25519DymodManifestVerifier } from '@daoyuan/domain/dymod/signing';
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/workshop-governance/identity/server';
 import {
-  PUBLICATION_BUILD_PROFILE_V1,
-  frozenPublicationPlanDataSchemaV1,
+  PUBLICATION_BUILD_PROFILE_V3,
+  frozenPublicationPlanDataSchemaV3,
   publicationBuildPlanCodec,
 } from '@daoyuan/publication/domain';
-import { trustedCatalogSnapshotDataSchemaV1 } from '@daoyuan/domain/resolution';
+import { trustedCatalogSnapshotDataSchemaV2 } from '@daoyuan/domain/resolution';
 import {
   projectValidationSnapshotToSubmissionContent,
   submissionContentCodec,
 } from '@daoyuan/domain/submission/content';
 import {
   validationSnapshotCodec,
-  validationSnapshotDataSchemaV2,
+  validationSnapshotDataSchemaV3,
 } from '@daoyuan/domain/submission/validation-snapshot';
 import {
   buildPrivateImageBlobPathname,
@@ -67,6 +67,9 @@ const ids = {
   sourceUploadIntent: '019b1022-8a8e-7a86-96e8-3d458ac38113',
   assetObject: '019b1022-8a8e-7a86-96e8-3d458ac38114',
   sourceUploadRequest: '019b1022-8a8e-7a86-96e8-3d458ac38116',
+  regexEntry: '019b1022-8a8e-7a86-96e8-3d458ac38117',
+  scriptEntry: '019b1022-8a8e-7a86-96e8-3d458ac38118',
+  secondScriptEntry: '019b1022-8a8e-7a86-96e8-3d458ac38119',
 } as const;
 
 const publisherId = `pub_v1_${'a'.repeat(32)}`;
@@ -78,6 +81,11 @@ const relationTargetPackageRecordId = '019b1022-8a8e-7a86-96e8-3d458ac38138';
 const relationTargetPackageId = `mod:${publisherId}.frost`;
 
 const entryId = `entry_${ids.entry}`;
+
+const regexEntryId = `entry_${ids.regexEntry}`;
+
+/** Script entries make every Publication fixture a mixed runtime package. */
+const scriptEntryIds = [`entry_${ids.scriptEntry}`, `entry_${ids.secondScriptEntry}`] as const;
 
 const signingKeyId = 'publication-integration-key-v1';
 
@@ -106,7 +114,7 @@ function worldbook() {
   };
 }
 
-const draft = authoringDraftDataSchemaV2.parse({
+const draft = authoringDraftDataSchemaV3.parse({
   openingPresets: {},
   version: '1.0.0',
   displayName: 'Snow',
@@ -119,8 +127,57 @@ const draft = authoringDraftDataSchemaV2.parse({
       type: 'worldbook',
       content: { displayName: 'Snow', worldbook: worldbook(), images: [] },
     },
+    [regexEntryId]: {
+      type: 'regex',
+      content: {
+        id: '7b6e4c1a-2f3d-4e5a-8b9c-0d1e2f3a4b5c',
+        scriptName: 'Snow trim',
+        disabled: false,
+        runOnEdit: false,
+        findRegex: '/\\s+$/g',
+        trimStrings: [],
+        replaceString: '',
+        placement: [2],
+        substituteRegex: 0,
+        minDepth: null,
+        maxDepth: null,
+        markdownOnly: true,
+        promptOnly: false,
+      },
+    },
+    [scriptEntryIds[0]]: {
+      type: 'script',
+      content: {
+        name: 'Round counter',
+        enabled: true,
+        content: 'export const rounds = 0;\nconsole.info("</scripts> stay inert");',
+        info: 'Counts **rounds**.',
+        button: { enabled: true, buttons: [{ name: 'Reset', visible: true }] },
+        data: { rounds: 0, labels: ['spring', 'winter'] },
+        export_with: { data: true, button: true },
+      },
+    },
+    [scriptEntryIds[1]]: {
+      type: 'script',
+      content: {
+        name: 'Status bar',
+        enabled: false,
+        content: 'export const ready = await Promise.resolve(true);',
+        info: '',
+        button: { enabled: false, buttons: [] },
+        data: {},
+        export_with: { data: false, button: true },
+      },
+    },
   },
-  ordering: { openingPresetOrder: [], worldbookOrder: [entryId], regexOrder: [], styleOrder: [] },
+  ordering: {
+    openingPresetOrder: [],
+    worldbookOrder: [entryId],
+    regexOrder: [regexEntryId],
+    styleOrder: [],
+    // Reversed against ID order, so release ordinals must follow scriptOrder.
+    scriptOrder: [scriptEntryIds[1], scriptEntryIds[0]],
+  },
   readme: null,
   styles: {},
   assets: {},
@@ -129,7 +186,7 @@ const draft = authoringDraftDataSchemaV2.parse({
 const draftEnvelope = authoringDraftCodec.encode(draft);
 
 function catalog(cardManifestHash: string) {
-  return trustedCatalogSnapshotDataSchemaV1.parse({
+  return trustedCatalogSnapshotDataSchemaV2.parse({
     cardManifests: [{
       coreVersion: '5.2.0',
       cardManifestHash,
@@ -168,7 +225,7 @@ const approvalCatalogEnvelope = {
   },
 };
 
-const snapshotData = validationSnapshotDataSchemaV2.parse({
+const snapshotData = validationSnapshotDataSchemaV3.parse({
   packageRecordId: ids.packageRecord,
   packageId,
   packageType: 'mod',
@@ -245,14 +302,14 @@ const sourceLineage = {
   baseReleaseId: null,
 } as const;
 
-const buildPlan = frozenPublicationPlanDataSchemaV1.parse({
+const buildPlan = frozenPublicationPlanDataSchemaV3.parse({
   configuration: 'configured',
   plannedReleaseId: ids.plannedRelease,
   sourceLineage,
   environment: 'preview',
   trustDomain: 'preview',
   keyId: signingKeyId,
-  buildProfile: PUBLICATION_BUILD_PROFILE_V1,
+  buildProfile: PUBLICATION_BUILD_PROFILE_V3,
   publicStoreIdentity: 'workshop-preview-blob-public',
   publicOrigin,
   approvalCatalog: approvalCatalogEnvelope,
@@ -317,7 +374,7 @@ async function publicationAssetFacts() {
     byteLength: metadata.byteLength,
     blurDataURL: metadata.blurDataURL,
   };
-  const assetDraft = authoringDraftDataSchemaV2.parse({
+  const assetDraft = authoringDraftDataSchemaV3.parse({
     ...draft,
     readme: '![Snow](./assets/snow.webp)',
     assets: {
@@ -334,7 +391,7 @@ async function publicationAssetFacts() {
     },
   });
   const assetDraftEnvelope = authoringDraftCodec.encode(assetDraft);
-  const assetSnapshotData = validationSnapshotDataSchemaV2.parse({
+  const assetSnapshotData = validationSnapshotDataSchemaV3.parse({
     ...snapshotData,
     sourceDraftHash: canonicalHash(assetDraftEnvelope),
     draft: assetDraftEnvelope,
@@ -362,7 +419,7 @@ async function publicationAssetFacts() {
   if (!projected.success) throw new TypeError('Publication asset fixture is invalid');
   const assetSubmissionEnvelope = submissionContentCodec.encode(projected.data);
   const assetContentHash = canonicalHash(assetSubmissionEnvelope);
-  const assetBuildPlan = frozenPublicationPlanDataSchemaV1.parse({
+  const assetBuildPlan = frozenPublicationPlanDataSchemaV3.parse({
     ...buildPlan,
     sourceLineage: {
       ...sourceLineage,
@@ -405,13 +462,13 @@ async function publicationAssetFacts() {
 }
 
 function packageRelationPublicationFacts() {
-  const relationDraft = authoringDraftDataSchemaV2.parse({
+  const relationDraft = authoringDraftDataSchemaV3.parse({
     ...draft,
     dependencies: { [relationTargetPackageId]: '^1.0.0' },
   });
   const relationDraftEnvelope = authoringDraftCodec.encode(relationDraft);
   const withTarget = (cardManifestHash: string) => (
-    trustedCatalogSnapshotDataSchemaV1.parse({
+    trustedCatalogSnapshotDataSchemaV2.parse({
       ...catalog(cardManifestHash),
       packages: [{
         availability: 'available',
@@ -437,7 +494,7 @@ function packageRelationPublicationFacts() {
     schemaVersion: 1 as const,
     data: withTarget(`sha256:${'d'.repeat(64)}`),
   };
-  const relationSnapshotData = validationSnapshotDataSchemaV2.parse({
+  const relationSnapshotData = validationSnapshotDataSchemaV3.parse({
     ...snapshotData,
     sourceDraftHash: canonicalHash(relationDraftEnvelope),
     draft: relationDraftEnvelope,
@@ -457,7 +514,7 @@ function packageRelationPublicationFacts() {
     snapshotHash: relationSnapshotHash,
     contentHash: relationContentHash,
   };
-  const relationBuildPlan = frozenPublicationPlanDataSchemaV1.parse({
+  const relationBuildPlan = frozenPublicationPlanDataSchemaV3.parse({
     ...buildPlan,
     sourceLineage: relationSourceLineage,
     approvalCatalog: relationApprovalCatalogEnvelope,
@@ -665,10 +722,12 @@ async function seedApprovedPublication(): Promise<void> {
       canonicalBytes(draftEnvelope),
       ids.profile,
     ]);
-    await database.query(`
-      insert into workshop_package_entry_identities (entry_id, package_record_id)
-      values ($1, $2)
-    `, [ids.entry, ids.packageRecord]);
+    for (const entryIdentity of [ids.entry, ids.regexEntry, ids.scriptEntry, ids.secondScriptEntry]) {
+      await database.query(`
+        insert into workshop_package_entry_identities (entry_id, package_record_id)
+        values ($1, $2)
+      `, [entryIdentity, ids.packageRecord]);
+    }
     await database.query(`
       insert into workshop_validation_snapshots (
         snapshot_id, package_record_id, work_item_id, draft_id, revision,
@@ -1061,14 +1120,21 @@ async function seedPackageRelationPublication(): Promise<void> {
   await seedRelationTargetRelease('1.0.0', 0x200);
 }
 
-function createStepService(
-  generatedObjectIds: readonly string[] = [ids.artifactObject, ids.build],
-  privateSource?: Readonly<{ pathname: string; bytes: Buffer }>,
-  onPrivatePut?: () => void,
-  onCryptoResolve?: () => void,
-  runTransaction: typeof inTransaction = inTransaction,
-  persistence = createDrizzleWorkshopPublicationPersistence(),
-) {
+type StepServiceOptions = Readonly<{
+  generatedObjectIds?: readonly string[];
+  privateSource?: Readonly<{ pathname: string; bytes: Buffer }>;
+  onPrivatePut?: () => void;
+  onCryptoResolve?: () => void;
+  runTransaction?: typeof inTransaction;
+  persistence?: ReturnType<typeof createDrizzleWorkshopPublicationPersistence>;
+}>;
+
+/**
+ * Real Publication step service plus its in-memory Blob platform and manifest
+ * verifier, so end-to-end tests can read back and independently verify the
+ * exact artifact bytes the service published.
+ */
+function createObservableStepService(options: StepServiceOptions = {}) {
   const { privateKey, publicKey } = generateKeyPairSync('ed25519');
   const manifestSigner = createEd25519DymodManifestSigner({
     trustDomain: 'preview',
@@ -1080,13 +1146,14 @@ function createStepService(
     keyIds: [signingKeyId],
     getPublicKey: (keyId) => keyId === signingKeyId ? publicKey : undefined,
   });
-  const generatedIds = [...generatedObjectIds];
-  return createWorkshopPublicationStepService<WorkshopDatabaseTransaction>({
-    persistence,
-    runTransaction,
-    blobPlatform: createBlobPlatform(privateSource, onPrivatePut),
+  const generatedIds = [...(options.generatedObjectIds ?? [ids.artifactObject, ids.build])];
+  const blobPlatform = createBlobPlatform(options.privateSource, options.onPrivatePut);
+  const services = createWorkshopPublicationStepService<WorkshopDatabaseTransaction>({
+    persistence: options.persistence ?? createDrizzleWorkshopPublicationPersistence(),
+    runTransaction: options.runTransaction ?? inTransaction,
+    blobPlatform,
     crypto: { resolve: () => {
-      onCryptoResolve?.();
+      options.onCryptoResolve?.();
       return { manifestSigner, signatureVerifier };
     } },
     // Node tests verify frozen bytes with the Sharp reference verifier;
@@ -1098,6 +1165,25 @@ function createStepService(
       return id;
     },
   });
+  return Object.freeze({ services, blobPlatform, signatureVerifier, signingKeyId });
+}
+
+function createStepService(
+  generatedObjectIds: readonly string[] = [ids.artifactObject, ids.build],
+  privateSource?: Readonly<{ pathname: string; bytes: Buffer }>,
+  onPrivatePut?: () => void,
+  onCryptoResolve?: () => void,
+  runTransaction: typeof inTransaction = inTransaction,
+  persistence = createDrizzleWorkshopPublicationPersistence(),
+) {
+  return createObservableStepService({
+    generatedObjectIds,
+    privateSource,
+    onPrivatePut,
+    onCryptoResolve,
+    runTransaction,
+    persistence,
+  }).services;
 }
 
 function initialPublicationAddress(workflowRunId: string) {
@@ -1257,6 +1343,7 @@ export {
   testDatabase,
   seedPublicationAsset,
   createStepService,
+  createObservableStepService,
   ids,
   initialPublicationAddress,
   publishPreparedAssets,
@@ -1275,6 +1362,9 @@ export {
   readPublicationOperations,
   buildPlanEnvelope,
   draft,
+  entryId,
+  regexEntryId,
+  scriptEntryIds,
   relationTargetPackageRecordId,
   seedPackageRelationPublication,
   relationTargetPackageId,

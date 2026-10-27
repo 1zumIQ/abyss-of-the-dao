@@ -15,10 +15,14 @@ import {
   assetIdSchema,
   assetPathSchemaV1,
   entryDocumentPathSchemaV1,
+  entryDocumentPathSchemaV3,
   entryIdSchema,
   labelSchema,
   semverRangeSchema,
   sha256Schema,
+  workshopEntryOrderGroup,
+  workshopEntryOrderingKey,
+  type WorkshopEntryKind,
 } from '@daoyuan/domain/mod-content';
 import {
   DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE,
@@ -32,15 +36,21 @@ import { cardComponentIdSchemaV1 } from '@daoyuan/domain/resolution/contracts';
 import {
   packageReleaseAuthoringSnapshotEnvelopeSchemaV1,
   packageReleaseAuthoringSnapshotEnvelopeSchemaV2,
+  packageReleaseAuthoringSnapshotEnvelopeSchemaV3,
 } from '@daoyuan/domain/submission/published-authoring-snapshot';
 export {
   packageReleaseAuthoringSnapshotCodec,
-  type PackageReleaseAuthoringSnapshotDataV2,
-  packageReleaseAuthoringSnapshotDataSchemaV2,
+  type PackageReleaseAuthoringSnapshotDataV3,
+  packageReleaseAuthoringSnapshotDataSchemaV3,
 } from '@daoyuan/domain/submission/published-authoring-snapshot';
 
 import { publicationSourceLineageSchemaV1 } from './build-plan';
-import { publicationBuildEnvelopeSchemaV1, publicationBuildEnvelopeSchemaV2, publicationBuildWireSchema } from './build';
+import {
+  publicationBuildEnvelopeSchemaV1,
+  publicationBuildEnvelopeSchemaV2,
+  publicationBuildWireSchema,
+  publicationBuildWireSchemaV1V3,
+} from './build';
 import {
   PUBLICATION_ASSET_CONTENT_TYPE,
 } from './object-ledger';
@@ -63,7 +73,7 @@ import {
   releaseAssetPathname,
 } from './shared';
 
-const PackageReleaseSchemaVersion = 3 as const;
+const PackageReleaseSchemaVersion = 4 as const;
 
 const packageReleaseRelationIdentityShapeV1 = {
   relationKind: z.enum(['dependency', 'conflict']),
@@ -85,7 +95,34 @@ const packageReleaseRelationSchemaV1 = z.discriminatedUnion('targetKind', [
   }),
 ]);
 
-const packageReleaseEntrySchemaV1 = z.strictObject({
+const packageReleaseEntryArchivePrefixes = Object.freeze({
+  worldbook: 'worldbooks/',
+  character: 'characters/',
+  regex: 'regex/',
+  script: 'scripts/',
+} as const);
+
+function refinePackageReleaseEntry(
+  entry: Readonly<{ kind: WorkshopEntryKind; orderGroup: string; archivePath: string }>,
+  context: z.RefinementCtx,
+): void {
+  if (entry.orderGroup !== workshopEntryOrderGroup(entry.kind)) {
+    context.addIssue({
+      code: 'custom',
+      path: ['orderGroup'],
+      message: 'Release entry order group must match its entry kind',
+    });
+  }
+  if (!entry.archivePath.startsWith(packageReleaseEntryArchivePrefixes[entry.kind])) {
+    context.addIssue({
+      code: 'custom',
+      path: ['archivePath'],
+      message: 'Release entry archive path must match its entry kind',
+    });
+  }
+}
+
+const packageReleaseEntryShapeV1 = {
   entryId: entryIdSchema,
   kind: z.enum(['worldbook', 'character', 'regex']),
   orderGroup: z.enum(['worldbook', 'regex']),
@@ -98,28 +135,18 @@ const packageReleaseEntrySchemaV1 = z.strictObject({
     .nonnegative()
     .max(DYMOD_MAX_ENTRY_DOCUMENT_BYTES)
     .safe(),
-}).superRefine((entry, context) => {
-  const expectedOrderGroup = entry.kind === 'regex' ? 'regex' : 'worldbook';
-  const expectedPathPrefix = entry.kind === 'regex'
-    ? 'regex/'
-    : entry.kind === 'character'
-      ? 'characters/'
-      : 'worldbooks/';
-  if (entry.orderGroup !== expectedOrderGroup) {
-    context.addIssue({
-      code: 'custom',
-      path: ['orderGroup'],
-      message: 'Release entry order group must match its entry kind',
-    });
-  }
-  if (!entry.archivePath.startsWith(expectedPathPrefix)) {
-    context.addIssue({
-      code: 'custom',
-      path: ['archivePath'],
-      message: 'Release entry archive path must match its entry kind',
-    });
-  }
-});
+} as const;
+
+/** Shipped PackageRelease v1-v3 entries; scripts first appear in v4. */
+const packageReleaseEntrySchemaV1 = z.strictObject(packageReleaseEntryShapeV1)
+  .superRefine(refinePackageReleaseEntry);
+
+const packageReleaseEntrySchemaV4 = z.strictObject({
+  ...packageReleaseEntryShapeV1,
+  kind: z.enum(['worldbook', 'character', 'regex', 'script']),
+  orderGroup: z.enum(['worldbook', 'regex', 'script']),
+  archivePath: entryDocumentPathSchemaV3,
+}).superRefine(refinePackageReleaseEntry);
 
 const packageReleasePublicObjectIdentityShapeV1 = {
   objectId: publicationObjectIdSchema,
@@ -172,17 +199,39 @@ function isStrictlySorted<Value>(
   return values.every((value, index) => index === 0 || keyOf(values[index - 1]) < keyOf(value));
 }
 
-function expectedEntryOrdinal(
+type PackageReleaseOrdering = Readonly<{
+  worldbookOrder: readonly string[];
+  regexOrder: readonly string[];
+  styleOrder: readonly string[];
+  openingPresetOrder?: readonly string[];
+  scriptOrder?: readonly string[];
+}>;
+
+/** The entry's position in its signed order group, or -1 when absent. */
+export function packageReleaseEntryOrdinal(
   entryId: string,
-  kind: 'worldbook' | 'character' | 'regex',
-  ordering: Readonly<{
-    worldbookOrder: readonly string[];
-    regexOrder: readonly string[];
-  }>,
+  kind: WorkshopEntryKind,
+  ordering: PackageReleaseOrdering,
 ): number {
-  return kind === 'regex'
-    ? ordering.regexOrder.indexOf(entryId)
-    : ordering.worldbookOrder.indexOf(entryId);
+  return (ordering[workshopEntryOrderingKey(kind)] ?? []).indexOf(entryId);
+}
+
+/** Historical manifests and snapshots omit collections they cannot contain. */
+function completeOrdering(ordering: PackageReleaseOrdering) {
+  return {
+    ...ordering,
+    openingPresetOrder: ordering.openingPresetOrder ?? [],
+    scriptOrder: ordering.scriptOrder ?? [],
+  };
+}
+
+const packageReleaseEntryGroupRank = Object.freeze({ worldbook: '0', regex: '1', script: '2' } as const);
+
+/** Canonical release entry order: Worldbook, then Regex, then script groups by ordinal. */
+export function packageReleaseEntrySortKey(
+  entry: Readonly<{ orderGroup: keyof typeof packageReleaseEntryGroupRank; ordinal: number }>,
+): string {
+  return `${packageReleaseEntryGroupRank[entry.orderGroup]}\u0000${String(entry.ordinal).padStart(10, '0')}`;
 }
 
 const packageReleasePrivateDataSchemaV1Base = z.object({
@@ -202,9 +251,19 @@ const packageReleasePrivateDataSchemaV1Base = z.object({
 });
 const packageReleasePrivateDataSchemaV2Base = z.object({ ...packageReleasePrivateDataSchemaV1Base.shape, build: z.union([publicationBuildEnvelopeSchemaV1, publicationBuildEnvelopeSchemaV2]), authoringSnapshot: z.union([packageReleaseAuthoringSnapshotEnvelopeSchemaV1, packageReleaseAuthoringSnapshotEnvelopeSchemaV2]) });
 const packageReleasePrivateDataSchemaV3Base = packageReleasePrivateDataSchemaV2Base.extend({
-  build: publicationBuildWireSchema,
+  build: publicationBuildWireSchemaV1V3,
 });
-function refinePackageReleasePrivateDataSchemaV1(release: z.infer<typeof packageReleasePrivateDataSchemaV1Base> | z.infer<typeof packageReleasePrivateDataSchemaV2Base> | z.infer<typeof packageReleasePrivateDataSchemaV3Base>, context: z.RefinementCtx): void {
+/** PackageRelease v4 records script entries, Build v4 and authoring snapshot v3. */
+const packageReleasePrivateDataSchemaV4Base = packageReleasePrivateDataSchemaV3Base.extend({
+  build: publicationBuildWireSchema,
+  authoringSnapshot: z.union([
+    packageReleaseAuthoringSnapshotEnvelopeSchemaV1,
+    packageReleaseAuthoringSnapshotEnvelopeSchemaV2,
+    packageReleaseAuthoringSnapshotEnvelopeSchemaV3,
+  ]),
+  entries: z.array(packageReleaseEntrySchemaV4).max(DYMOD_MAX_ARCHIVE_ENTRIES - 1),
+});
+function refinePackageReleasePrivateDataSchemaV1(release: z.infer<typeof packageReleasePrivateDataSchemaV1Base> | z.infer<typeof packageReleasePrivateDataSchemaV2Base> | z.infer<typeof packageReleasePrivateDataSchemaV3Base> | z.infer<typeof packageReleasePrivateDataSchemaV4Base>, context: z.RefinementCtx): void {
   const lineage = release.sourceLineage;
   const build = release.build.data;
   const plan = build.buildPlan.data;
@@ -254,10 +313,10 @@ function refinePackageReleasePrivateDataSchemaV1(release: z.infer<typeof package
       !== requireCanonicalJson(snapshot.content.data.dependencies)
     || requireCanonicalJson(manifest.payload.conflicts)
       !== requireCanonicalJson(snapshot.content.data.conflicts)
-    || requireCanonicalJson({ ...manifest.payload.ordering, openingPresetOrder: manifest.schemaVersion === 2 ? manifest.payload.ordering.openingPresetOrder : [] })
-      !== requireCanonicalJson({ ...snapshot.content.data.ordering, openingPresetOrder: snapshot.content.schemaVersion === 2 ? snapshot.content.data.ordering.openingPresetOrder : [] })
-    || requireCanonicalJson(manifest.schemaVersion === 2 ? manifest.payload.openingPresets : {})
-      !== requireCanonicalJson(snapshot.content.schemaVersion === 2 ? snapshot.content.data.openingPresets : {})
+    || requireCanonicalJson(completeOrdering(manifest.payload.ordering))
+      !== requireCanonicalJson(completeOrdering(snapshot.content.data.ordering))
+    || requireCanonicalJson(manifest.schemaVersion === 1 ? {} : manifest.payload.openingPresets)
+      !== requireCanonicalJson(snapshot.content.schemaVersion === 1 ? {} : snapshot.content.data.openingPresets)
   ) {
     context.addIssue({
       code: 'custom',
@@ -315,9 +374,7 @@ function refinePackageReleasePrivateDataSchemaV1(release: z.infer<typeof package
   }
 
   const manifestFiles = new Map(manifest.payload.files.map((file) => [file.path, file]));
-  if (!isStrictlySorted(release.entries, (entry) => (
-    `${entry.orderGroup === 'worldbook' ? '0' : '1'}\u0000${String(entry.ordinal).padStart(10, '0')}`
-  ))) {
+  if (!isStrictlySorted(release.entries, packageReleaseEntrySortKey)) {
     context.addIssue({
       code: 'custom',
       path: ['entries'],
@@ -347,7 +404,7 @@ function refinePackageReleasePrivateDataSchemaV1(release: z.infer<typeof package
       || manifestEntry.defaultEnabled !== entry.defaultEnabled
       || manifestFile?.sha256 !== entry.contentHash
       || manifestFile?.byteLength !== entry.byteLength
-      || expectedEntryOrdinal(entry.entryId, entry.kind, manifest.payload.ordering) !== entry.ordinal
+      || packageReleaseEntryOrdinal(entry.entryId, entry.kind, manifest.payload.ordering) !== entry.ordinal
     ) {
       context.addIssue({
         code: 'custom',
@@ -462,18 +519,25 @@ const packageReleaseEnvelopeSchemaV1 = createEnvelopeSchema(
 
 export const packageReleaseEnvelopeSchemaV2 = createEnvelopeSchema(2, packageReleasePrivateDataSchemaV2);
 
-export const packageReleasePrivateDataSchemaV3 = packageReleasePrivateDataSchemaV3Base.superRefine(refinePackageReleasePrivateDataSchemaV1);
+const packageReleasePrivateDataSchemaV3 = packageReleasePrivateDataSchemaV3Base.superRefine(refinePackageReleasePrivateDataSchemaV1);
 const packageReleaseEnvelopeSchemaV3 = createEnvelopeSchema(3, packageReleasePrivateDataSchemaV3);
-export type PackageReleasePrivateData = z.infer<typeof packageReleasePrivateDataSchemaV3>;
+export const packageReleasePrivateDataSchemaV4 = packageReleasePrivateDataSchemaV4Base.superRefine(refinePackageReleasePrivateDataSchemaV1);
+const packageReleaseEnvelopeSchemaV4 = createEnvelopeSchema(4, packageReleasePrivateDataSchemaV4);
+export type PackageReleasePrivateData = z.infer<typeof packageReleasePrivateDataSchemaV4>;
 
 export const packageReleaseCodec = createVersionedEnvelopeCodec({
   schemaVersion: PackageReleaseSchemaVersion,
-  dataSchema: packageReleasePrivateDataSchemaV3,
-  persistedSchema: z.union([packageReleaseEnvelopeSchemaV1, packageReleaseEnvelopeSchemaV2, packageReleaseEnvelopeSchemaV3]),
+  dataSchema: packageReleasePrivateDataSchemaV4,
+  persistedSchema: z.union([
+    packageReleaseEnvelopeSchemaV1,
+    packageReleaseEnvelopeSchemaV2,
+    packageReleaseEnvelopeSchemaV3,
+    packageReleaseEnvelopeSchemaV4,
+  ]),
   migrate: (persisted) => persisted.data,
 });
 
 export type PackageReleaseRelationV1 = z.infer<
   typeof packageReleaseRelationSchemaV1
 >;
-export type PackageReleaseEntryV1 = z.infer<typeof packageReleaseEntrySchemaV1>;
+export type PackageReleaseEntryV4 = z.infer<typeof packageReleaseEntrySchemaV4>;

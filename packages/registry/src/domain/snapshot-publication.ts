@@ -22,18 +22,24 @@ import {
   registrySha256Schema,
   registryAvailablePackageReleaseSchemaV1,
   registryAvailablePackageReleaseSchemaV2,
+  registryAvailablePackageReleaseSchemaV5,
   registryAvailablePackageSchemaV2,
   registryAvailablePackageSchemaV3,
+  registryAvailablePackageSchemaV5,
+  type RegistryAvailablePackageReleaseV2,
+  type RegistryAvailablePackageV5,
   type RegistryPackageV3,
+  type RegistryPackageV5,
   type RegistryPackageV1,
   registryWithdrawnPackageSchemaV2,
   normalizeRegistryPackageV1,
+  normalizeRegistryPackageV3,
   registryAvailablePackageSchemaV1,
   registryCardManifestSchemaV1,
   registryWithdrawnPackageSchemaV1,
 } from '@daoyuan/domain/registry/snapshot';
 
-const RegistrySnapshotPublicationSourceSchemaVersion = 3 as const;
+const RegistrySnapshotPublicationSourceSchemaVersion = 4 as const;
 export const REGISTRY_SNAPSHOT_PUBLICATION_SOURCE_MAX_CANONICAL_BYTES =
   32 * 1_024 * 1_024;
 
@@ -99,7 +105,7 @@ function addReleasePublishedIssues(
   mutation: {
     package: { packageRecordId: string; packageId: string; type: 'dlc' | 'mod'; publisher: z.infer<typeof registryPublisherSummarySchemaV2> | null };
     release: z.infer<typeof registryAvailablePackageReleaseSchemaV1>;
-    targetPackage: z.infer<typeof registryAvailablePackageSchemaV1> | z.infer<typeof registryAvailablePackageSchemaV3>;
+    targetPackage: z.infer<typeof registryAvailablePackageSchemaV1> | z.infer<typeof registryAvailablePackageSchemaV3> | z.infer<typeof registryAvailablePackageSchemaV5>;
     publisherAuthority: z.infer<typeof registryReleasePublisherAuthoritySchemaV1>;
   },
   context: z.RefinementCtx,
@@ -227,7 +233,7 @@ const registryPackageAvailabilityMutationShapeV1 = {
 function addPackageTargetIssues(
   mutation: Readonly<{
     packageRecordId: string;
-    package: RegistryPackageV1 | RegistryPackageV3;
+    package: RegistryPackageV1 | RegistryPackageV3 | RegistryPackageV5;
   }>,
   context: z.RefinementCtx,
 ): void {
@@ -405,30 +411,83 @@ const registrySnapshotPublicationSourceDataSchemaV3Base = z.discriminatedUnion('
   registryPackageWithdrawnMutationSchemaV2, registryPackageRestoredMutationSchemaV3,
   registryPublisherProfileChangedMutationSchemaV2, registrySnapshotRenewalMutationSchemaV1,
 ]);
-const registrySnapshotPublicationSourceDataSchemaV3 = z.unknown()
-  .superRefine((data, context) => addRegistrySnapshotPublicationSourceBudgetIssue({ schemaVersion: 3, data }, context))
-  .pipe(registrySnapshotPublicationSourceDataSchemaV3Base);
 const registrySnapshotPublicationSourceEnvelopeSchemaV3 = z.unknown()
   .superRefine(addRegistrySnapshotPublicationSourceBudgetIssue)
   .pipe(createEnvelopeSchema(3, registrySnapshotPublicationSourceDataSchemaV3Base));
+/** Source v4 freezes Index v5 package projections, whose counts include scripts. */
+const registryReleasePublishedMutationSchemaV4 = z.object({
+  ...registryReleasePublishedMutationSchemaV3.shape,
+  release: registryAvailablePackageReleaseSchemaV5,
+  targetPackage: registryAvailablePackageSchemaV5,
+}).superRefine(addReleasePublishedIssues);
+const registryPackageRestoredMutationSchemaV4 = z.object({
+  ...registryPackageRestoredMutationSchemaV3.shape,
+  package: registryAvailablePackageSchemaV5,
+}).superRefine((mutation, context) => {
+  addPackageTargetIssues(mutation, context);
+  if (mutation.availabilityRevision % 2 !== 0) context.addIssue({ code: 'custom', path: ['availabilityRevision'], message: 'Available package revisions must be even' });
+});
+const registrySnapshotPublicationSourceDataSchemaV4Base = z.discriminatedUnion('kind', [
+  registryReleasePublishedMutationSchemaV4, registryCardManifestsChangedMutationSchemaV1,
+  registryReleaseYankedMutationSchemaV1, registryReleaseRestoredMutationSchemaV1,
+  registryPackageWithdrawnMutationSchemaV2, registryPackageRestoredMutationSchemaV4,
+  registryPublisherProfileChangedMutationSchemaV2, registrySnapshotRenewalMutationSchemaV1,
+]);
+const registrySnapshotPublicationSourceDataSchemaV4 = z.unknown()
+  .superRefine((data, context) => addRegistrySnapshotPublicationSourceBudgetIssue({ schemaVersion: 4, data }, context))
+  .pipe(registrySnapshotPublicationSourceDataSchemaV4Base);
+const registrySnapshotPublicationSourceEnvelopeSchemaV4 = z.unknown()
+  .superRefine(addRegistrySnapshotPublicationSourceBudgetIssue)
+  .pipe(createEnvelopeSchema(4, registrySnapshotPublicationSourceDataSchemaV4Base));
 export type RegistryReleasePublishedPackageV2 = z.infer<typeof registryReleasePublishedPackageSchemaV2>;
-export type RegistryReleasePublishedMutationV3 = z.infer<typeof registryReleasePublishedMutationSchemaV3>;
-export type RegistryPackageRestoredMutationV3 = z.infer<typeof registryPackageRestoredMutationSchemaV3>;
+export type RegistryReleasePublishedMutationV4 = z.infer<typeof registryReleasePublishedMutationSchemaV4>;
+export type RegistryPackageRestoredMutationV4 = z.infer<typeof registryPackageRestoredMutationSchemaV4>;
 export type RegistryPublisherProfileChangedMutationV2 = z.infer<typeof registryPublisherProfileChangedMutationSchemaV2>;
-export type RegistrySnapshotPublicationSourceDataV3 = z.infer<typeof registrySnapshotPublicationSourceDataSchemaV3>;
-export type RegistrySnapshotPublicationSourceEnvelopeV3 = z.infer<typeof registrySnapshotPublicationSourceEnvelopeSchemaV3>;
+export type RegistrySnapshotPublicationSourceDataV4 = z.infer<typeof registrySnapshotPublicationSourceDataSchemaV4>;
+export type RegistrySnapshotPublicationSourceEnvelopeV4 = z.infer<typeof registrySnapshotPublicationSourceEnvelopeSchemaV4>;
+
+function withScriptCount(release: RegistryAvailablePackageReleaseV2) {
+  return { ...release, counts: { ...release.counts, scriptEntries: 0 } };
+}
+
+/**
+ * Historical sources describe no scripts. Their frozen bytes keep their own
+ * source hash; only the decoded projection gains zero script counts.
+ */
+function migrateRegistrySnapshotPublicationSourceV3(
+  source: z.infer<typeof registrySnapshotPublicationSourceDataSchemaV3Base>,
+): RegistrySnapshotPublicationSourceDataV4 {
+  if (source.kind === 'release_published') {
+    return {
+      ...source,
+      release: withScriptCount(source.release),
+      targetPackage: normalizeRegistryPackageV3(source.targetPackage) as RegistryAvailablePackageV5,
+    };
+  }
+  if (source.kind === 'package_restored') {
+    return { ...source, package: normalizeRegistryPackageV3(source.package) as RegistryAvailablePackageV5 };
+  }
+  return source;
+}
+
 export const registrySnapshotPublicationSourceCodec = createVersionedEnvelopeCodec({
   schemaVersion: RegistrySnapshotPublicationSourceSchemaVersion,
-  dataSchema: registrySnapshotPublicationSourceDataSchemaV3,
-  persistedSchema: z.union([registrySnapshotPublicationSourcePersistedSchemaV1, registrySnapshotPublicationSourceEnvelopeSchemaV2, registrySnapshotPublicationSourceEnvelopeSchemaV3]),
+  dataSchema: registrySnapshotPublicationSourceDataSchemaV4,
+  persistedSchema: z.union([
+    registrySnapshotPublicationSourcePersistedSchemaV1,
+    registrySnapshotPublicationSourceEnvelopeSchemaV2,
+    registrySnapshotPublicationSourceEnvelopeSchemaV3,
+    registrySnapshotPublicationSourceEnvelopeSchemaV4,
+  ]),
   migrate: (persisted) => {
-    if (persisted.schemaVersion !== 1) return persisted.data;
+    if (persisted.schemaVersion === 4) return persisted.data;
+    if (persisted.schemaVersion !== 1) return migrateRegistrySnapshotPublicationSourceV3(persisted.data);
     const source = persisted.data;
-    if (source.kind === 'release_published') return { ...source,
+    if (source.kind === 'release_published') return migrateRegistrySnapshotPublicationSourceV3({ ...source,
       release: { ...source.release, counts: { ...source.release.counts, openingPresets: 0 } },
       targetPackage: registryAvailablePackageSchemaV2.parse(normalizeRegistryPackageV1(source.targetPackage)),
-    };
-    if (source.kind === 'package_restored') return { ...source, package: registryAvailablePackageSchemaV2.parse(normalizeRegistryPackageV1(source.package)) };
+    } as z.infer<typeof registrySnapshotPublicationSourceDataSchemaV3Base>);
+    if (source.kind === 'package_restored') return migrateRegistrySnapshotPublicationSourceV3({ ...source, package: registryAvailablePackageSchemaV2.parse(normalizeRegistryPackageV1(source.package)) } as z.infer<typeof registrySnapshotPublicationSourceDataSchemaV3Base>);
     return source;
   },
 });
@@ -444,5 +503,5 @@ export type RegistryPackageWithdrawnMutationV1 = z.infer<
   typeof registryPackageWithdrawnMutationSchemaV1
 >;
 export type RegistrySnapshotPublicationSourceReadData = z.infer<
-  typeof registrySnapshotPublicationSourceDataSchemaV3
+  typeof registrySnapshotPublicationSourceDataSchemaV4
 >;

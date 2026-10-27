@@ -12,11 +12,11 @@ import {
   cardCoreVersionSchemaV1,
   resolverRequestDataSchemaV1,
   resolverIssueSchemaV1,
-  trustedCatalogSnapshotDataSchemaV1,
-  trustedPackageReleaseBaseSchemaV1,
+  trustedCatalogSnapshotDataSchemaV2,
+  trustedPackageReleaseBaseSchemaV2,
   type ResolvedResponseDataV1,
   type TrustedCardManifestV1,
-  type TrustedCatalogSnapshotDataV1,
+  type TrustedCatalogSnapshotDataV2,
 } from './contracts';
 import {
   analyzeSelectedDependencyGraph,
@@ -50,10 +50,10 @@ const unique = <Value>(
 export const prePublicationPackageCandidateSchemaV1 = z.strictObject({
   id: packageIdSchemaV1,
   type: packageTypeSchemaV1,
-  version: trustedPackageReleaseBaseSchemaV1.shape.version,
-  dependencies: trustedPackageReleaseBaseSchemaV1.shape.dependencies,
-  conflicts: trustedPackageReleaseBaseSchemaV1.shape.conflicts,
-  entries: trustedPackageReleaseBaseSchemaV1.shape.entries,
+  version: trustedPackageReleaseBaseSchemaV2.shape.version,
+  dependencies: trustedPackageReleaseBaseSchemaV2.shape.dependencies,
+  conflicts: trustedPackageReleaseBaseSchemaV2.shape.conflicts,
+  entries: trustedPackageReleaseBaseSchemaV2.shape.entries,
 }).superRefine((candidate, context) => {
   if (!candidate.id.startsWith(`${candidate.type}:`)) {
     context.addIssue({
@@ -189,7 +189,7 @@ export const prePublicationCandidateResolutionAttemptSchemaV1 = z.discriminatedU
 
 export const prePublicationCandidateResolutionSchemaV1 = z.strictObject({
   resolvable: z.boolean(),
-  compatibleCoreVersions: z.array(trustedPackageReleaseBaseSchemaV1.shape.version),
+  compatibleCoreVersions: z.array(trustedPackageReleaseBaseSchemaV2.shape.version),
   attempts: z.array(prePublicationCandidateResolutionAttemptSchemaV1).min(1),
 });
 
@@ -203,9 +203,9 @@ export type PrePublicationCandidateResolutionV1 = z.infer<
 
 function catalogWithCandidate(
   candidate: PrePublicationPackageCandidateV1,
-  snapshot: TrustedCatalogSnapshotDataV1,
-): TrustedCatalogSnapshotDataV1 {
-  return trustedCatalogSnapshotDataSchemaV1.parse({
+  snapshot: TrustedCatalogSnapshotDataV2,
+): TrustedCatalogSnapshotDataV2 {
+  return trustedCatalogSnapshotDataSchemaV2.parse({
     cardManifests: snapshot.cardManifests,
     packages: [
       ...snapshot.packages.filter(({ id }) => id !== candidate.id),
@@ -229,7 +229,7 @@ function catalogWithCandidate(
 
 function selectedGraphNodes(
   candidate: PrePublicationPackageCandidateV1,
-  catalog: TrustedCatalogSnapshotDataV1,
+  catalog: TrustedCatalogSnapshotDataV2,
   manifest: TrustedCardManifestV1,
   response: ResolvedResponseDataV1,
 ): readonly SelectedResolutionNode[] {
@@ -290,7 +290,7 @@ function safeDeclaration(
 
 function resolvedAttempt(
   candidate: PrePublicationPackageCandidateV1,
-  catalog: TrustedCatalogSnapshotDataV1,
+  catalog: TrustedCatalogSnapshotDataV2,
   manifest: TrustedCardManifestV1,
   response: ResolvedResponseDataV1,
 ): PrePublicationCandidateResolutionAttemptV1 {
@@ -327,7 +327,7 @@ function resolvedAttempt(
  */
 export function resolvePrePublicationCandidate(
   candidateValue: PrePublicationPackageCandidateV1,
-  snapshot: TrustedCatalogSnapshotDataV1,
+  snapshot: TrustedCatalogSnapshotDataV2,
 ): PrePublicationCandidateResolutionV1 {
   const candidate = prePublicationPackageCandidateSchemaV1.parse(candidateValue);
   const catalog = catalogWithCandidate(candidate, snapshot);

@@ -6,12 +6,15 @@ import { messages } from './messages';
 
 import {
   regexEntrySchemaV1,
+  scriptEntrySchemaV1,
   worldbookEntitySchemaV1,
   type RegexEntryV1,
+  type ScriptEntryV1,
   type WorldbookEntityV1,
 } from '@daoyuan/domain/mod-content';
+import { ScriptEntryDetails } from '@daoyuan/registry/ui/ScriptEntryDetails';
 import type {
-  ReviewSubmissionEntryRawTransportV1,
+  ReviewSubmissionEntryRawTransportV2,
 } from '@daoyuan/review/domain';
 
 import { formatStructuredValue } from './format';
@@ -19,7 +22,7 @@ import { Badge } from '@daoyuan/ui/badge';
 
 export interface EntryViewProps {
   submissionId: string;
-  entry: ReviewSubmissionEntryRawTransportV1;
+  entry: ReviewSubmissionEntryRawTransportV2;
 }
 
 function getEntrytypelabels(locale: Locale = DEFAULT_LOCALE) {
@@ -27,6 +30,7 @@ function getEntrytypelabels(locale: Locale = DEFAULT_LOCALE) {
   worldbook: translate(messages, locale, "regexplacementlabels.worldbook"),
   character: translate(messages, locale, "entrytypelabels.character"),
   regex: translate(messages, locale, "entrytypelabels.regexScript"),
+  script: translate(messages, locale, "entrytypelabels.tavernHelperScript"),
 } as const;
 }
 
@@ -41,14 +45,19 @@ export { entryTypeLabels as reviewEntryTypeLabels };
 type ParsedEntryContent =
   | Readonly<{ kind: 'worldbook' | 'character'; entity: WorldbookEntityV1 }>
   | Readonly<{ kind: 'regex'; regex: RegexEntryV1 }>
+  | Readonly<{ kind: 'script'; script: ScriptEntryV1 }>
   | null;
 
 function parseEntryContent(
-  entry: ReviewSubmissionEntryRawTransportV1,
+  entry: ReviewSubmissionEntryRawTransportV2,
 ): ParsedEntryContent {
   if (entry.type === 'regex') {
     const result = regexEntrySchemaV1.safeParse(entry.content);
     return result.success ? { kind: 'regex', regex: result.data } : null;
+  }
+  if (entry.type === 'script') {
+    const result = scriptEntrySchemaV1.safeParse(entry.content);
+    return result.success ? { kind: 'script', script: result.data } : null;
   }
   const result = worldbookEntitySchemaV1.safeParse(entry.content);
   return result.success ? { kind: entry.type, entity: result.data } : null;
@@ -253,10 +262,31 @@ function RegexEntryContent({
   );
 }
 
+function ScriptEntryContent({
+  entryId,
+  script,
+}: Readonly<{ entryId: string; script: ScriptEntryV1 }>) {
+  const translateCopy = useTranslations(messages);
+  return (
+    <>
+      <div className="c-review-subsection__head">
+        <h3>{script.name}</h3>
+        <div className="c-review-section__badges">
+          {script.enabled
+            ? <Badge variant="secondary">{translateCopy("worldbookentrycontent.enable")}</Badge>
+            : <Badge variant="destructive">{translateCopy("worldbookentrycontent.disable")}</Badge>}
+        </div>
+      </div>
+      <ScriptEntryDetails fragmentIdPrefix={`review-entry-${entryId}-`} script={script} />
+    </>
+  );
+}
+
 /**
  * Read-only structured preview of a submitted entry. Author text is only ever
- * rendered as escaped React text; content that does not match the known
- * schema falls back to a visible raw JSON view instead of a blank card.
+ * rendered as escaped React text (script info as sanitized Markdown without
+ * images); script code is never executed. Content that does not match the
+ * known schema falls back to a visible raw JSON view instead of a blank card.
  */
 export function EntryView({ entry, submissionId }: EntryViewProps) {
   const translateCopy = useTranslations(messages);
@@ -273,14 +303,16 @@ export function EntryView({ entry, submissionId }: EntryViewProps) {
         </>
       ) : (
         <>
-          {parsed.kind === 'regex'
-            ? <RegexEntryContent regex={parsed.regex} />
-            : (
-              <WorldbookEntryContent
-                entity={parsed.entity}
-                submissionId={submissionId}
-              />
-            )}
+          {parsed.kind === 'regex' ? <RegexEntryContent regex={parsed.regex} /> : null}
+          {parsed.kind === 'script'
+            ? <ScriptEntryContent entryId={entry.entryId} script={parsed.script} />
+            : null}
+          {parsed.kind === 'worldbook' || parsed.kind === 'character' ? (
+            <WorldbookEntryContent
+              entity={parsed.entity}
+              submissionId={submissionId}
+            />
+          ) : null}
           <details className="c-review-details">
             <summary>{translateCopy("reviewentryview.rawJson")}</summary>
             <div className="c-review-details__body">

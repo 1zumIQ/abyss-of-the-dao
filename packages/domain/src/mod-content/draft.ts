@@ -12,10 +12,12 @@ import { openingPresetContentMapSchema } from '@daoyuan/domain/opening/contracts
 import {
   regexEntrySchemaV1,
   regexPlacementSchemaV1,
+  scriptEntrySchemaV1,
   worldbookEntrySchemaV1,
   worldbookExtensionsSchemaV1,
   worldbookEntityDisplayNameSchemaV1,
 } from './entries';
+import { workshopEntryOrderingKey } from '@daoyuan/domain/dymod/entry-kinds';
 import { assetPathSchemaV1 } from './manifest';
 import {
   assetIdSchema,
@@ -30,7 +32,7 @@ import {
 } from './primitives';
 import { workshopPackageTagsSchema } from '@daoyuan/domain/dymod/package-tags';
 
-export const AuthoringDraftSchemaVersion = 2 as const;
+export const AuthoringDraftSchemaVersion = 3 as const;
 
 export const draftRegexEntrySchemaV1 = z.strictObject({
   ...regexEntrySchemaV1.shape,
@@ -110,18 +112,40 @@ export const draftWorldbookEntitySchemaV1 = z.strictObject({
 
 const draftCharacterEntrySchemaV1 = draftWorldbookEntitySchemaV1;
 
+const draftWorldbookEntryMemberSchemaV1 = z.strictObject({
+  type: z.literal('worldbook'),
+  content: draftWorldbookEntitySchemaV1,
+});
+const draftCharacterEntryMemberSchemaV1 = z.strictObject({
+  type: z.literal('character'),
+  content: draftCharacterEntrySchemaV1,
+});
+const draftRegexEntryMemberSchemaV1 = z.strictObject({
+  type: z.literal('regex'),
+  content: draftRegexEntrySchemaV1,
+});
+
+/** Shipped Draft v1/v2 entry union; it never contains script entries. */
 export const draftEntrySchemaV1 = z.discriminatedUnion('type', [
+  draftWorldbookEntryMemberSchemaV1,
+  draftCharacterEntryMemberSchemaV1,
+  draftRegexEntryMemberSchemaV1,
+]);
+
+/** Incomplete Drafts may keep an empty script name; submission requires a label. */
+export const draftScriptEntrySchemaV1 = z.strictObject({
+  ...scriptEntrySchemaV1.shape,
+  name: entryTextSchema,
+});
+
+/** Draft v3 adds native Tavern Helper script entries. */
+export const draftEntrySchemaV3 = z.discriminatedUnion('type', [
+  draftWorldbookEntryMemberSchemaV1,
+  draftCharacterEntryMemberSchemaV1,
+  draftRegexEntryMemberSchemaV1,
   z.strictObject({
-    type: z.literal('worldbook'),
-    content: draftWorldbookEntitySchemaV1,
-  }),
-  z.strictObject({
-    type: z.literal('character'),
-    content: draftCharacterEntrySchemaV1,
-  }),
-  z.strictObject({
-    type: z.literal('regex'),
-    content: draftRegexEntrySchemaV1,
+    type: z.literal('script'),
+    content: draftScriptEntrySchemaV1,
   }),
 ]);
 
@@ -208,39 +232,52 @@ const authoringDraftAssetsSchemaV1 = z.record(assetIdSchema, draftAssetSchemaV1)
   }
 });
 
-export const authoringDraftDataSchemaV1 = z.object({
-  version: normalizedTextSchema,
-  displayName: packageTitleInputSchema,
-  summary: packageSummaryInputSchema,
-  tags: workshopPackageTagsSchema,
-  dependencies: z.record(labelSchema, normalizedTextSchema),
-  conflicts: z.record(labelSchema, normalizedTextSchema),
-  entries: z.record(entryIdSchema, draftEntrySchemaV1),
-  ordering: z.strictObject({
-    worldbookOrder: z.array(entryIdSchema),
-    regexOrder: z.array(entryIdSchema),
-    styleOrder: z.array(draftStylePathSchemaV1),
-  }),
-  readme: normalizedTextSchema.nullable(),
-  styles: z.record(draftStylePathSchemaV1, normalizedTextSchema),
-  assets: authoringDraftAssetsSchemaV1,
-}).superRefine(({ assets, entries, ordering, styles }, context) => {
+type AuthoringDraftContentRefinementInput = Readonly<{
+  assets: Readonly<Record<string, DraftAssetV1>>;
+  entries: Readonly<Record<string, DraftEntryV3>>;
+  ordering: Readonly<{
+    worldbookOrder: readonly string[];
+    regexOrder: readonly string[];
+    styleOrder: readonly string[];
+    scriptOrder?: readonly string[];
+  }>;
+  styles: Readonly<Record<string, string>>;
+}>;
+
+/**
+ * Shared Draft content invariants. Shipped v1/v2 entry unions never contain
+ * script entries and carry no script ordering, so their accepted set is
+ * unchanged; v3 additionally binds `scriptOrder` to its script entries.
+ */
+function refineAuthoringDraftContent(
+  { assets, entries, ordering, styles }: AuthoringDraftContentRefinementInput,
+  context: z.RefinementCtx,
+): void {
+  const entriesInOrdering = (key: 'worldbookOrder' | 'regexOrder' | 'scriptOrder') => (
+    Object.entries(entries)
+      .filter(([, entry]) => workshopEntryOrderingKey(entry.type) === key)
+      .map(([entryId]) => entryId)
+  );
   addExactOrderingIssues(
     ordering.worldbookOrder,
-    Object.entries(entries)
-      .filter(([, entry]) => entry.type !== 'regex')
-      .map(([entryId]) => entryId),
+    entriesInOrdering('worldbookOrder'),
     ['ordering', 'worldbookOrder'],
     context,
   );
   addExactOrderingIssues(
     ordering.regexOrder,
-    Object.entries(entries)
-      .filter(([, entry]) => entry.type === 'regex')
-      .map(([entryId]) => entryId),
+    entriesInOrdering('regexOrder'),
     ['ordering', 'regexOrder'],
     context,
   );
+  if (ordering.scriptOrder !== undefined) {
+    addExactOrderingIssues(
+      ordering.scriptOrder,
+      entriesInOrdering('scriptOrder'),
+      ['ordering', 'scriptOrder'],
+      context,
+    );
+  }
   addExactOrderingIssues(
     ordering.styleOrder,
     Object.keys(styles),
@@ -251,6 +288,7 @@ export const authoringDraftDataSchemaV1 = z.object({
   const worldbookLocalIds = new Set<number>();
   const regexLocalIds = new Set<string>();
   for (const [entryId, entry] of Object.entries(entries)) {
+    if (entry.type === 'script') continue;
     if (entry.type === 'regex') {
       addUniqueIdentityIssue(
         regexLocalIds,
@@ -287,7 +325,28 @@ export const authoringDraftDataSchemaV1 = z.object({
       }
     });
   }
-});
+}
+
+const authoringDraftDataShapeV1 = {
+  version: normalizedTextSchema,
+  displayName: packageTitleInputSchema,
+  summary: packageSummaryInputSchema,
+  tags: workshopPackageTagsSchema,
+  dependencies: z.record(labelSchema, normalizedTextSchema),
+  conflicts: z.record(labelSchema, normalizedTextSchema),
+  entries: z.record(entryIdSchema, draftEntrySchemaV1),
+  ordering: z.strictObject({
+    worldbookOrder: z.array(entryIdSchema),
+    regexOrder: z.array(entryIdSchema),
+    styleOrder: z.array(draftStylePathSchemaV1),
+  }),
+  readme: normalizedTextSchema.nullable(),
+  styles: z.record(draftStylePathSchemaV1, normalizedTextSchema),
+  assets: authoringDraftAssetsSchemaV1,
+} as const;
+
+export const authoringDraftDataSchemaV1 = z.object(authoringDraftDataShapeV1)
+  .superRefine(refineAuthoringDraftContent);
 
 export const authoringDraftEnvelopeSchemaV1 = createEnvelopeSchema(
   1,
@@ -299,12 +358,34 @@ export const authoringDraftDataSchemaV2 = authoringDraftDataSchemaV1.safeExtend(
   ordering: authoringDraftDataSchemaV1.shape.ordering.extend({
     openingPresetOrder: z.array(entryIdSchema),
   }),
-}).superRefine((draft, context) => {
-  addExactOrderingIssues(draft.ordering.openingPresetOrder,
-    Object.keys(draft.openingPresets), ['ordering', 'openingPresetOrder'], context);
-});
+}).superRefine((draft, context) => refineOpeningPresetOrdering(draft, context));
 
 export const authoringDraftEnvelopeSchemaV2 = createEnvelopeSchema(2, authoringDraftDataSchemaV2);
+
+function refineOpeningPresetOrdering(
+  draft: Readonly<{
+    openingPresets: Readonly<Record<string, unknown>>;
+    ordering: Readonly<{ openingPresetOrder: readonly string[] }>;
+  }>,
+  context: z.RefinementCtx,
+): void {
+  addExactOrderingIssues(draft.ordering.openingPresetOrder,
+    Object.keys(draft.openingPresets), ['ordering', 'openingPresetOrder'], context);
+}
+
+/** Draft v3 adds script entries and their presentation and storage order. */
+export const authoringDraftDataSchemaV3 = z.object({
+  ...authoringDraftDataShapeV1,
+  entries: z.record(entryIdSchema, draftEntrySchemaV3),
+  openingPresets: openingPresetContentMapSchema,
+  ordering: z.strictObject({
+    ...authoringDraftDataShapeV1.ordering.shape,
+    openingPresetOrder: z.array(entryIdSchema),
+    scriptOrder: z.array(entryIdSchema),
+  }),
+}).superRefine(refineAuthoringDraftContent).superRefine(refineOpeningPresetOrdering);
+
+export const authoringDraftEnvelopeSchemaV3 = createEnvelopeSchema(3, authoringDraftDataSchemaV3);
 export const authoringDraftOpeningPresetsSliceValueSchemaV2 = z.object({
   openingPresets: authoringDraftDataSchemaV2.shape.openingPresets,
   openingPresetOrder: authoringDraftDataSchemaV2.shape.ordering.shape.openingPresetOrder,
@@ -314,18 +395,31 @@ export const authoringDraftOpeningPresetsSliceValueSchemaV2 = z.object({
 function migrateAuthoringDraftV1(data: AuthoringDraftDataV1): AuthoringDraftDataV2 {
   return { ...data, openingPresets: {}, ordering: { ...data.ordering, openingPresetOrder: [] } };
 }
+function migrateAuthoringDraftV2(data: AuthoringDraftDataV2): AuthoringDraftDataV3 {
+  return { ...data, ordering: { ...data.ordering, scriptOrder: [] } };
+}
 export const authoringDraftCodec = createVersionedEnvelopeCodec({
   schemaVersion: AuthoringDraftSchemaVersion,
-  dataSchema: authoringDraftDataSchemaV2,
-  persistedSchema: z.union([authoringDraftEnvelopeSchemaV1, authoringDraftEnvelopeSchemaV2]),
-  migrate: (persisted) => persisted.schemaVersion === 1
-    ? migrateAuthoringDraftV1(persisted.data) : persisted.data,
+  dataSchema: authoringDraftDataSchemaV3,
+  persistedSchema: z.union([
+    authoringDraftEnvelopeSchemaV1,
+    authoringDraftEnvelopeSchemaV2,
+    authoringDraftEnvelopeSchemaV3,
+  ]),
+  migrate: (persisted) => {
+    if (persisted.schemaVersion === 3) return persisted.data;
+    return migrateAuthoringDraftV2(persisted.schemaVersion === 1
+      ? migrateAuthoringDraftV1(persisted.data)
+      : persisted.data);
+  },
 });
 export type AuthoringDraftDataV2 = z.infer<typeof authoringDraftDataSchemaV2>;
+export type AuthoringDraftDataV3 = z.infer<typeof authoringDraftDataSchemaV3>;
 
 export type DraftEntryV1 = z.infer<typeof draftEntrySchemaV1>;
+export type DraftEntryV3 = z.infer<typeof draftEntrySchemaV3>;
 export type DraftAssetSourceV1 = z.infer<typeof draftAssetSourceSchemaV1>;
 export type DraftAssetV1 = z.infer<typeof draftAssetSchemaV1>;
 type AuthoringDraftDataV1 = z.infer<typeof authoringDraftDataSchemaV1>;
 
-export type ReadonlyAuthoringDraftDataV2 = Readonly<AuthoringDraftDataV2>;
+export type ReadonlyAuthoringDraftDataV3 = Readonly<AuthoringDraftDataV3>;

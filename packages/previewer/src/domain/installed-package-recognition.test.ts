@@ -1,5 +1,8 @@
 import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
-import type { WorkshopTavernSnapshotV1 } from '@daoyuan/domain/tavern';
+import {
+  normalizeWorkshopTavernSnapshot,
+  type WorkshopTavernSnapshotV1,
+} from '@daoyuan/domain/tavern';
 
 import {
   encodeRegistryCanonicalJson,
@@ -821,5 +824,108 @@ describe('installed PackageRelease recognition', () => {
       'PACKAGE_RELEASE_ENTRY_DUPLICATE',
       'PACKAGE_RELEASE_ENTRY_SOURCE_CONTRADICTION',
     ]);
+  });
+});
+
+describe('installed Tavern Helper script recognition', () => {
+  const scriptId = '7c0e4a9b-3d2f-4e1a-8b6c-5d4e3f2a1b0c';
+  const script = {
+    id: scriptId,
+    name: 'Status panel',
+    enabled: true,
+    content: 'globalThis.status = 1;',
+    info: '',
+    button: { enabled: true, buttons: [] },
+    data: {},
+    export_with: { data: true, button: true },
+  };
+  const managed = {
+    packageId: AVAILABLE_PACKAGE_ID,
+    version: '2.0.0',
+    artifactSha256: AVAILABLE_SHA,
+    entryId: ENTRY_C,
+    kind: 'script' as const,
+    scriptId,
+  };
+
+  /** A current capture whose Ledger may record the script entry. */
+  function scriptCapture(options: Readonly<{ recorded: boolean; managed: typeof managed | null }>) {
+    const base = normalizeWorkshopTavernSnapshot(tavernSnapshot());
+    const installation = base.installation!;
+    return createLocalSnapshotFromWorkshopTavern({
+      ...base,
+      installation: {
+        ...installation,
+        packages: installation.packages.map((pkg) => ({
+          ...pkg,
+          entries: [
+            ...pkg.entries,
+            ...(options.recorded ? [{ entryId: ENTRY_C, kind: 'script' as const, scriptId }] : []),
+          ],
+        })),
+      },
+      scripts: [{ sourceId: 'source_recognition_script', managed: options.managed, script }],
+      coverage: { ...base.coverage, characterScripts: true, scriptExecution: true },
+      environment: { ...base.environment, scriptExecution: { characterEnabled: true } },
+    });
+  }
+
+  it('claims a script entry only through the captured Ledger', () => {
+    const snapshot = scriptCapture({ recorded: true, managed });
+    const recognition = recognizeInstalledPackageReleases(snapshot, registryIndex);
+
+    expect(recognition.releases).toMatchObject([{
+      packageId: AVAILABLE_PACKAGE_ID,
+      entries: [
+        { entryId: ENTRY_A },
+        { entryId: ENTRY_B },
+        { entryId: ENTRY_C, sources: [{ kind: 'script', sourceIndex: 0 }] },
+      ],
+      diagnostics: [],
+    }]);
+    expect(isWorkshopTavernLedgerPackageInventoryExactV1(
+      snapshot,
+      snapshot.tavern!.installation!.packages[0]!,
+      recognition,
+    )).toBe(true);
+  });
+
+  it('never claims a script by its name, code or ID alone', () => {
+    // The capture has no Ledger record for it: the host reports it unmanaged.
+    const unrecorded = recognizeInstalledPackageReleases(
+      scriptCapture({ recorded: false, managed: null }),
+      registryIndex,
+    );
+    expect(unrecorded.releases[0]?.entries.map(({ entryId }) => entryId))
+      .toEqual([ENTRY_A, ENTRY_B]);
+
+    // A card file of the same character carries no Ledger at all.
+    const card = decodeLocalSnapshotBytes(encoder.encode(JSON.stringify({
+      data: {
+        name: 'Private local card',
+        character_book: { entries: [] },
+        extensions: {
+          regex_scripts: [],
+          tavern_helper: { scripts: [{ type: 'script', ...script }] },
+        },
+      },
+    })));
+    expect(card.projection.scripts).toHaveLength(1);
+    expect(recognizeInstalledPackageReleases(card, registryIndex)).toEqual({
+      markerCount: 0,
+      releases: [],
+    });
+  });
+
+  it('reports a managed script whose ID contradicts the Ledger record', () => {
+    const recognition = recognizeInstalledPackageReleases(
+      scriptCapture({
+        recorded: true,
+        managed: { ...managed, scriptId: '7c0e4a9b-3d2f-4e1a-8b6c-5d4e3f2a1b0d' },
+      }),
+      registryIndex,
+    );
+    expect(recognition.releases[0]?.diagnostics.map(({ code }) => code))
+      .toContain('PACKAGE_RELEASE_ENTRY_SOURCE_CONTRADICTION');
   });
 });

@@ -2,7 +2,7 @@ import { WORKSHOP_DYMOD_LIMITS } from '@daoyuan/domain/dymod/contracts';
 import { z } from 'zod';
 
 import {
-  entryDocumentPathSchemaV1,
+  entryDocumentPathSchemaV3,
 } from '@daoyuan/domain/mod-content';
 
 const DymodArchiveBuildProfileSchemaVersion = 1 as const;
@@ -126,7 +126,8 @@ export function getDymodEntryByteLimit(path: string): number | undefined {
   if (path === 'manifest.json') return DYMOD_MAX_MANIFEST_BYTES;
   if (path === 'README.md') return DYMOD_MAX_README_BYTES;
   if (/^assets\/[a-z][a-z0-9_-]*\.css$/.test(path)) return DYMOD_MAX_CSS_FILE_BYTES;
-  if (entryDocumentPathSchemaV1.safeParse(path).success) {
+  // Manifest v1/v2 paths are a subset; the signed manifest version admits paths.
+  if (entryDocumentPathSchemaV3.safeParse(path).success) {
     return DYMOD_MAX_ENTRY_DOCUMENT_BYTES;
   }
   return undefined;

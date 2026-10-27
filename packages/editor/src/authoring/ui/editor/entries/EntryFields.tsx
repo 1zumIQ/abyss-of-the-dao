@@ -4,6 +4,7 @@ import { useTranslations, useLocale } from '@daoyuan/i18n/react';
 import { messages } from './messages';
 
 
+import { Button } from '@daoyuan/ui/button';
 import { Checkbox } from '@daoyuan/ui/checkbox';
 import { Field, FieldLabel } from '@daoyuan/ui/field';
 import { InputFeedback } from '@daoyuan/ui/feedback';
@@ -39,9 +40,12 @@ import { HelpHint } from '@daoyuan/ui/help-hint';
 
 import {
   WORKSHOP_ENTRY_TEXT_MAX_LENGTH,
+  workshopScriptDataSchemaV1,
   type DraftEntryV1,
+  type DraftEntryV3,
   type WorldbookTriggerV1,
 } from '@daoyuan/domain/mod-content';
+import { ArrowDown, ArrowUp, Trash2 } from 'lucide-react';
 
 import {
   TextCodeEditor,
@@ -66,6 +70,7 @@ type WorldbookDraft = Extract<
 >['content']['worldbook'];
 type WorldbookExtensionsDraft = WorldbookDraft['extensions'];
 type RegexDraft = Extract<DraftEntryV1, { type: 'regex' }>['content'];
+type ScriptDraft = Extract<DraftEntryV3, { type: 'script' }>['content'];
 
 function EntryMarkdownPreviewLoading() {
   const translateCopy = useTranslations(messages);
@@ -1090,6 +1095,219 @@ export function RegexFields({
         <FieldLabel htmlFor={`${idPrefix}-trim`}>{translateCopy("regexfields.trimStrings")}</FieldLabel>
         <Textarea id={`${idPrefix}-trim`} value={content.trimStrings.join('\n')} disabled={disabled} placeholder={translateCopy("regexfields.oneStringPerLine")} onChange={(event) => onChange({ ...content, trimStrings: event.currentTarget.value.split('\n') })} />
       </Field>
+    </div>
+  );
+}
+
+function formatScriptData(data: ScriptDraft['data']): string {
+  return JSON.stringify(data, null, 2);
+}
+
+/**
+ * JSON text editor for script `data`. Only a value that is a valid script data
+ * object reaches the Draft; other input stays local with a visible error.
+ */
+function ScriptDataField({ disabled, id, onChange, value }: Readonly<{
+  disabled: boolean;
+  id: string;
+  onChange: (data: ScriptDraft['data']) => void;
+  value: ScriptDraft['data'];
+}>) {
+  const translateCopy = useTranslations(messages);
+  const [text, setText] = useState(() => formatScriptData(value));
+  const [invalid, setInvalid] = useState(false);
+  const emitted = useRef(value);
+  useEffect(() => {
+    if (value === emitted.current) return;
+    emitted.current = value;
+    setText(formatScriptData(value));
+    setInvalid(false);
+  }, [value]);
+  const errorId = `${id}-error`;
+  return (
+    <Field>
+      <div className="c-entries-field-label-row">
+        <FieldLabel id={`${id}-label`}>{translateCopy("scriptfields.data")}</FieldLabel>
+        <HelpHint label={translateCopy("scriptfields.data")} size="compact">{translateCopy("scriptfields.dataHint")}</HelpHint>
+      </div>
+      <InputFeedback label={translateCopy("scriptfields.data")} message={invalid ? translateCopy("scriptfields.dataInvalid") : null} descriptionId={errorId}>
+        <TextCodeEditor
+          id={id}
+          className="c-entries-fields__long-text"
+          value={text}
+          disabled={disabled}
+          language="text"
+          lineWrapping={false}
+          aria-labelledby={`${id}-label`}
+          aria-invalid={invalid || undefined}
+          aria-describedby={invalid ? errorId : undefined}
+          onChange={(next) => {
+            setText(next);
+            let parsed: unknown;
+            try {
+              parsed = JSON.parse(next);
+            } catch {
+              setInvalid(true);
+              return;
+            }
+            const data = workshopScriptDataSchemaV1.safeParse(parsed);
+            setInvalid(!data.success);
+            if (!data.success) return;
+            emitted.current = data.data;
+            onChange(data.data);
+          }}
+        />
+      </InputFeedback>
+    </Field>
+  );
+}
+
+export interface ScriptFieldsProps {
+  content: ScriptDraft;
+  disabled: boolean;
+  focusTargetId?: string | null;
+  idPrefix: string;
+  onChange: (content: ScriptDraft) => void;
+  textPosition?: EditorTextPosition | null;
+}
+
+/** Native Tavern Helper script fields. Code, notes and data are edited as inert text. */
+export function ScriptFields({
+  content,
+  disabled,
+  focusTargetId = null,
+  idPrefix,
+  onChange,
+  textPosition = null,
+}: ScriptFieldsProps) {
+  const translateCopy = useTranslations(messages);
+  const codeEditorRef = useRef<TextCodeEditorHandle>(null);
+  const [infoView, setInfoView] = useState<MarkdownView>('source');
+  useEffect(() => {
+    if (textPosition && focusTargetId === `${idPrefix}-code`) {
+      codeEditorRef.current?.focusAt(textPosition);
+    }
+  }, [focusTargetId, idPrefix, textPosition]);
+  const buttons = content.button.buttons;
+  const setButtons = (next: ScriptDraft['button']['buttons']) => onChange({
+    ...content,
+    button: { ...content.button, buttons: next },
+  });
+  const moveButton = (index: number, offset: -1 | 1) => {
+    const target = index + offset;
+    if (target < 0 || target >= buttons.length) return;
+    const next = [...buttons];
+    [next[index], next[target]] = [next[target]!, next[index]!];
+    setButtons(next);
+  };
+
+  return (
+    <div className="c-entries-fields">
+      <p className="c-entries-hint" role="note">{translateCopy("scriptfields.codeIsText")}</p>
+      <Field>
+        <FieldLabel htmlFor={`${idPrefix}-name`}>{translateCopy("regexfields.scriptName")}</FieldLabel>
+        <Input id={`${idPrefix}-name`} value={content.name} maxLength={WORKSHOP_ENTRY_TEXT_MAX_LENGTH} disabled={disabled} onChange={(event) => onChange({ ...content, name: event.currentTarget.value })} />
+      </Field>
+      <BooleanField name={`${idPrefix}-enabled`} label={translateCopy("scriptfields.enabledByDefault")} checked={content.enabled} disabled={disabled} onChange={(enabled) => onChange({ ...content, enabled })} />
+      <Field>
+        <div className="c-entries-field-label-row">
+          <FieldLabel id={`${idPrefix}-code-label`}>{translateCopy("scriptfields.code")}</FieldLabel>
+          <HelpHint label={translateCopy("scriptfields.code")} size="compact">{translateCopy("scriptfields.codeHint")}</HelpHint>
+        </div>
+        <TextCodeEditor
+          ref={codeEditorRef}
+          id={`${idPrefix}-code`}
+          className="c-entries-fields__long-text"
+          value={content.content}
+          disabled={disabled}
+          language="text"
+          lineWrapping={false}
+          aria-labelledby={`${idPrefix}-code-label`}
+          onChange={(code) => onChange({ ...content, content: code })}
+        />
+      </Field>
+      <Field>
+        <div className="c-entries-field-label-row c-entries-markdown__head">
+          <FieldLabel id={`${idPrefix}-info-label`}>{translateCopy("scriptfields.info")}</FieldLabel>
+          <MarkdownViewTabs
+            label={translateCopy("scriptfields.infoView")}
+            value={infoView}
+            onChange={setInfoView}
+          />
+        </div>
+        {infoView === 'preview' ? (
+          <AuthoringMarkdownPreview
+            assets={[]}
+            className="c-entries-markdown__preview"
+            emptyClassName="c-entries-markdown__empty"
+            emptyMessage={translateCopy("scriptfields.infoEmpty")}
+            label={translateCopy("scriptfields.infoPreview")}
+            value={content.info}
+          />
+        ) : (
+          <MarkdownCodeEditor
+            id={`${idPrefix}-info`}
+            className="c-entries-fields__long-text"
+            value={content.info}
+            disabled={disabled}
+            aria-labelledby={`${idPrefix}-info-label`}
+            onChange={(info) => onChange({ ...content, info })}
+          />
+        )}
+      </Field>
+      <fieldset className="c-entries-fields" id={`${idPrefix}-buttons`} aria-label={translateCopy("scriptfields.buttons")}>
+        <BooleanField
+          name={`${idPrefix}-buttons-enabled`}
+          label={translateCopy("scriptfields.showButtons")}
+          checked={content.button.enabled}
+          disabled={disabled}
+          onChange={(enabled) => onChange({ ...content, button: { ...content.button, enabled } })}
+        />
+        {buttons.length === 0 ? <p className="c-entries-hint">{translateCopy("scriptfields.noButtons")}</p> : (
+          <ol className="c-entries-fields">
+            {buttons.map((button, index) => {
+              const position = String(index + 1);
+              return (
+                <li key={index} className="c-entries-fields__grid c-entries-fields__grid--compact">
+                  <Input
+                    id={`${idPrefix}-button-${index}-name`}
+                    aria-label={translateCopy("scriptfields.buttonName", { value1: position })}
+                    value={button.name}
+                    maxLength={WORKSHOP_ENTRY_TEXT_MAX_LENGTH}
+                    disabled={disabled}
+                    onChange={(event) => setButtons(buttons.map((item, itemIndex) => (
+                      itemIndex === index ? { ...item, name: event.currentTarget.value } : item
+                    )))}
+                  />
+                  <Checkbox
+                    id={`${idPrefix}-button-${index}-visible`}
+                    aria-label={translateCopy("scriptfields.buttonVisible", { value1: position })}
+                    checked={button.visible}
+                    disabled={disabled}
+                    onCheckedChange={(visible) => setButtons(buttons.map((item, itemIndex) => (
+                      itemIndex === index ? { ...item, visible: visible === true } : item
+                    )))}
+                  />
+                  <Button type="button" size="icon-xs" variant="ghost" aria-label={translateCopy("scriptfields.moveButtonUp", { value1: position })} disabled={disabled || index === 0} onClick={() => moveButton(index, -1)}><ArrowUp aria-hidden="true" /></Button>
+                  <Button type="button" size="icon-xs" variant="ghost" aria-label={translateCopy("scriptfields.moveButtonDown", { value1: position })} disabled={disabled || index === buttons.length - 1} onClick={() => moveButton(index, 1)}><ArrowDown aria-hidden="true" /></Button>
+                  <Button type="button" size="icon-xs" variant="ghost" aria-label={translateCopy("scriptfields.removeButton", { value1: position })} disabled={disabled} onClick={() => setButtons(buttons.filter((_, itemIndex) => itemIndex !== index))}><Trash2 aria-hidden="true" /></Button>
+                </li>
+              );
+            })}
+          </ol>
+        )}
+        <Button type="button" size="sm" variant="outline" disabled={disabled} onClick={() => setButtons([...buttons, { name: '', visible: true }])}>{translateCopy("scriptfields.addButton")}</Button>
+      </fieldset>
+      <ScriptDataField
+        id={`${idPrefix}-data`}
+        value={content.data}
+        disabled={disabled}
+        onChange={(data) => onChange({ ...content, data })}
+      />
+      <div className="c-entries-fields__grid c-entries-fields__grid--compact">
+        <BooleanField name={`${idPrefix}-export-data`} label={translateCopy("scriptfields.exportData")} checked={content.export_with.data} disabled={disabled} onChange={(value) => onChange({ ...content, export_with: { ...content.export_with, data: value } })} />
+        <BooleanField name={`${idPrefix}-export-button`} label={translateCopy("scriptfields.exportButtons")} checked={content.export_with.button} disabled={disabled} onChange={(value) => onChange({ ...content, export_with: { ...content.export_with, button: value } })} />
+      </div>
     </div>
   );
 }

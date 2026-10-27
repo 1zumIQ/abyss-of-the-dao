@@ -10,6 +10,7 @@ import {
   normalizedTextSchema,
   packageIdentitySchemaV1,
   semverRangeSchema,
+  WORKSHOP_ENTRY_KINDS,
 } from '@daoyuan/domain/mod-content';
 
 const jsonPointerSchema = z.string().regex(/^(?:\/(?:[^~/]|~0|~1)*)*$/u);
@@ -103,9 +104,18 @@ const reviewRelationDiffSchemaV1 = z.strictObject({
   }
 });
 
+/**
+ * The full content diff is computed per request on the server and never
+ * persisted or sent as is; browser and agent surfaces receive versioned bounded
+ * projections. Script bodies diff like every other entry: code, `info`,
+ * buttons and settings are JSON values at their own pointers, and `data`
+ * reports each changed member, so a replaced `data` is always visible.
+ */
+const entryKindSchema = z.enum(WORKSHOP_ENTRY_KINDS);
+
 const projectedEntrySchemaV1 = z.strictObject({
   entryId: entryIdSchema,
-  type: z.enum(['worldbook', 'character', 'regex']),
+  type: entryKindSchema,
   content: z.json(),
 });
 
@@ -125,8 +135,8 @@ const reviewEntryDiffSchemaV1 = z.discriminatedUnion('kind', [
   z.strictObject({
     kind: z.literal('changed'),
     entryId: entryIdSchema,
-    beforeType: z.enum(['worldbook', 'character', 'regex']),
-    afterType: z.enum(['worldbook', 'character', 'regex']),
+    beforeType: entryKindSchema,
+    afterType: entryKindSchema,
     beforeIndex: z.number().int().nonnegative().safe(),
     afterIndex: z.number().int().nonnegative().safe(),
     moved: z.boolean(),

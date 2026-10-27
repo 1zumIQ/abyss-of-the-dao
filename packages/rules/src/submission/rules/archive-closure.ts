@@ -6,7 +6,7 @@ import type {
   ValidationRuleFindingV1,
 } from '@daoyuan/rules/findings';
 import type {
-  ValidationSnapshotDataV2,
+  ValidationSnapshotDataV3,
 } from '@daoyuan/domain/submission/validation-snapshot';
 
 import {
@@ -23,7 +23,7 @@ function sameExactMembers(actual: readonly string[], expected: readonly string[]
     && actual.every((value) => expectedSet.has(value));
 }
 
-export const archiveClosureRule = defineRule<ValidationSnapshotDataV2, ValidationRuleFindingV1>({
+export const archiveClosureRule = defineRule<ValidationSnapshotDataV3, ValidationRuleFindingV1>({
   ruleId: 'archive.submission-closure',
   ruleVersion: '2',
   target: 'archive',

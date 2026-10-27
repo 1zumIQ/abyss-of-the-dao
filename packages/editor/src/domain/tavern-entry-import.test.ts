@@ -1,17 +1,17 @@
 import { describe, expect, it } from 'vitest';
 
-import { authoringDraftDataSchemaV2 } from '@daoyuan/domain/mod-content';
+import { authoringDraftDataSchemaV3 } from '@daoyuan/domain/mod-content';
 
 import { createBlankAuthoringDraft } from './blank-draft';
 import {
   createDraftEntry,
   importDraftEntries,
-  importDraftEntriesCommandSchemaV1,
+  importDraftEntriesCommandSchema,
   type DraftEntryIdentityFactory,
 } from './entry-mutations';
 import {
   parseTavernJsonImport,
-  type TavernJsonImportEntryCandidateV1,
+  type TavernJsonImportEntryCandidateV2,
 } from './tavern-json-import';
 
 const draftId = '01890d57-02d8-7cc1-98a1-123456789abc';
@@ -34,7 +34,7 @@ function identities(
   };
 }
 
-function importCandidates(source: unknown): readonly TavernJsonImportEntryCandidateV1[] {
+function importCandidates(source: unknown): readonly TavernJsonImportEntryCandidateV2[] {
   const preview = parseTavernJsonImport(JSON.stringify(source), {
     mode: 'replace',
     existingEntries: [],
@@ -54,7 +54,7 @@ function currentDraft() {
     { type: 'regex', label: 'Existing regex' },
     identities([existingRegexEntryId], [existingRegexId]),
   );
-  return authoringDraftDataSchemaV2.parse({
+  return authoringDraftDataSchemaV3.parse({
     ...regex.draft,
     readme: '# Keep me',
     styles: { 'assets/winter.css': '.snow {}' },
@@ -75,7 +75,7 @@ describe('Tavern entry import mutation', () => {
     })[0];
     if (!candidate) throw new Error('Expected Regex candidate');
 
-    expect(importDraftEntriesCommandSchemaV1.safeParse({
+    expect(importDraftEntriesCommandSchema.safeParse({
       schemaVersion: 1,
       data: {
         draftId,
@@ -84,7 +84,7 @@ describe('Tavern entry import mutation', () => {
         entries: [{ ...candidate, entryId: importedEntryA }],
       },
     }).success).toBe(false);
-    expect(importDraftEntriesCommandSchemaV1.parse({
+    expect(importDraftEntriesCommandSchema.parse({
       schemaVersion: 1,
       data: {
         draftId,
@@ -101,7 +101,7 @@ describe('Tavern entry import mutation', () => {
         entries: [candidate],
       },
     });
-    expect(importDraftEntriesCommandSchemaV1.safeParse({
+    expect(importDraftEntriesCommandSchema.safeParse({
       schemaVersion: 1,
       data: { draftId, expectedRevision: 4, mode: 'append', entries: [] },
     }).success).toBe(false);
@@ -158,7 +158,7 @@ describe('Tavern entry import mutation', () => {
       },
       identities([importedEntryA]),
     );
-    expect(authoringDraftDataSchemaV2.safeParse(imported.draft).success).toBe(true);
+    expect(authoringDraftDataSchemaV3.safeParse(imported.draft).success).toBe(true);
 
     const created = createDraftEntry(
       imported.draft,
@@ -166,7 +166,7 @@ describe('Tavern entry import mutation', () => {
       identities([importedEntryB]),
     );
 
-    expect(authoringDraftDataSchemaV2.safeParse(created.draft).success).toBe(true);
+    expect(authoringDraftDataSchemaV3.safeParse(created.draft).success).toBe(true);
     expect(created.draft.entries[importedEntryA]).toEqual(imported.draft.entries[importedEntryA]);
     expect(created.draft.entries[importedEntryB]).toMatchObject({
       content: { worldbook: { id: 1 } },
@@ -201,7 +201,7 @@ describe('Tavern entry import mutation', () => {
         worldbook: { comment: '人物详情: 楚瑶 ' },
       },
     });
-    expect(authoringDraftDataSchemaV2.safeParse(imported.draft).success).toBe(true);
+    expect(authoringDraftDataSchemaV3.safeParse(imported.draft).success).toBe(true);
   });
 
   it('replaces only entries and ordering while resolving duplicate Regex IDs', () => {
@@ -237,6 +237,7 @@ describe('Tavern entry import mutation', () => {
       worldbookOrder: [],
       regexOrder: [importedEntryA, importedEntryB],
       styleOrder: ['assets/winter.css'],
+      scriptOrder: [],
     });
     expect(imported.draft.entries[importedEntryA]).toMatchObject({
       type: 'regex',

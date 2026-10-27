@@ -4,10 +4,10 @@ import { createHash } from 'node:crypto';
 
 import {
   AuthoringDraftSchemaVersion,
-  authoringDraftDataSchemaV2,
-  authoringDraftEnvelopeSchemaV2,
+  authoringDraftDataSchemaV3,
+  authoringDraftEnvelopeSchemaV3,
   authoringDraftCodec,
-  type AuthoringDraftDataV2,
+  type AuthoringDraftDataV3,
 } from '@daoyuan/domain/mod-content';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 
@@ -20,9 +20,9 @@ export type EncodedAuthoringDraft = Readonly<{
 
 export type DecodedAuthoringDraft = Readonly<{
   schemaVersion: typeof AuthoringDraftSchemaVersion;
-  persistedSchemaVersion: 1 | 2;
+  persistedSchemaVersion: 1 | 2 | 3;
   envelope: ReturnType<typeof authoringDraftCodec.encode>;
-  data: AuthoringDraftDataV2;
+  data: AuthoringDraftDataV3;
 }>;
 
 type PersistedAuthoringDraftIntegrity = Readonly<{
@@ -63,13 +63,16 @@ export function decodeAuthoringDraftFromStorage(
     throw new AuthoringDraftIntegrityError('PAYLOAD_BYTES_MISMATCH');
   }
 
-  const persistedSchemaVersion = typeof value === 'object' && value !== null
-    && 'schemaVersion' in value && value.schemaVersion === 2 ? 2 : 1;
+  const wireVersion = typeof value === 'object' && value !== null && 'schemaVersion' in value
+    ? value.schemaVersion
+    : undefined;
   // The current envelope already validates the current data. Going through the
   // migration codec would parse the whole Draft again after that same schema.
-  const decoded = persistedSchemaVersion === 2
-    ? authoringDraftEnvelopeSchemaV2.parse(value)
+  const decoded = wireVersion === AuthoringDraftSchemaVersion
+    ? authoringDraftEnvelopeSchemaV3.parse(value)
     : authoringDraftCodec.decode(value);
+  // Decoding succeeded, so the wire version is one of the persisted versions.
+  const persistedSchemaVersion = wireVersion === 3 ? 3 : wireVersion === 2 ? 2 : 1;
   return Object.freeze({
     schemaVersion: AuthoringDraftSchemaVersion,
     persistedSchemaVersion,
@@ -80,12 +83,12 @@ export function decodeAuthoringDraftFromStorage(
 
 export function parseAuthoringDraftForStorage(
   value: unknown,
-): AuthoringDraftDataV2 {
-  return authoringDraftDataSchemaV2.parse(value);
+): AuthoringDraftDataV3 {
+  return authoringDraftDataSchemaV3.parse(value);
 }
 
 export function encodeValidatedAuthoringDraftForStorage(
-  data: AuthoringDraftDataV2,
+  data: AuthoringDraftDataV3,
 ): EncodedAuthoringDraft {
   const envelope: ReturnType<typeof authoringDraftCodec.encode> = Object.freeze({
     schemaVersion: AuthoringDraftSchemaVersion,

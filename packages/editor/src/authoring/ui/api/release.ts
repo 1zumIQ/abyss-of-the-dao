@@ -1,7 +1,7 @@
 'use client';
 import {
-  workshopAuthoringDraftDiffTransportSchemaV1,
-  type WorkshopAuthoringDraftDiffTransportV1,
+  workshopAuthoringDraftDiffTransportCodec,
+  type WorkshopAuthoringDraftDiffTransportV2,
 } from '@daoyuan/editor/authoring/domain/draft-diff';
 import {
   workshopAuthorSubmitDraftTransportResponseSchemaV1,
@@ -14,16 +14,16 @@ import {
   draftPath,
   encoded,
   jsonRequest,
-  requestData,
   requestEnvelope,
+  requestVersionedData,
 } from './request';
 
 export function getDraftDiff(
   draftId: string,
-): Promise<WorkshopAuthoringDraftDiffTransportV1> {
-  return requestData(
+): Promise<WorkshopAuthoringDraftDiffTransportV2> {
+  return requestVersionedData(
     draftPath(draftId, '/diff'),
-    workshopAuthoringDraftDiffTransportSchemaV1,
+    workshopAuthoringDraftDiffTransportCodec.decodedSchema.transform(({ data }) => data),
   );
 }
 

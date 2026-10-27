@@ -8,14 +8,16 @@ import {
 import {
   authorSubmissionRejectionTransportResponseSchemaV1,
   getReviewSubmissionCommandSchemaV1,
-  reviewDiffDataTransportResponseSchemaV1,
+  reviewDiffDataTransportCodec,
+  reviewDiffDataTransportResponseSchemaV2,
   reviewQueueTransportResponseSchemaV1,
-  reviewSubmissionDetailTransportResponseSchemaV3,
+  reviewSubmissionDetailTransportResponseSchemaV4,
   reviewSubmissionDetailTransportCodec,
   reviewSubmissionSectionTransportCodec,
-  reviewSubmissionEntryRawTransportResponseSchemaV1,
+  reviewSubmissionEntryRawTransportCodec,
+  reviewSubmissionEntryRawTransportResponseSchemaV2,
   reviewSubmissionSectionQuerySchemaV2,
-  reviewSubmissionSectionTransportResponseSchemaV2,
+  reviewSubmissionSectionTransportResponseSchemaV3,
   WorkshopReviewProtocolSchemaVersion,
   type ReviewSubmissionSectionQueryV2,
 } from '@daoyuan/review/domain';
@@ -206,7 +208,7 @@ async function getSubmission(
       )
     ));
     return workshopBrowserJsonResponse(
-      reviewSubmissionDetailTransportResponseSchemaV3,
+      reviewSubmissionDetailTransportResponseSchemaV4,
       reviewSubmissionDetailTransportCodec.encode(detail),
       { headers: WORKSHOP_API_NO_STORE_HEADERS },
     );
@@ -231,7 +233,7 @@ async function getSubmissionSection(
       )
     ));
     return workshopBrowserJsonResponse(
-      reviewSubmissionSectionTransportResponseSchemaV2,
+      reviewSubmissionSectionTransportResponseSchemaV3,
       reviewSubmissionSectionTransportCodec.encode(section),
       { headers: WORKSHOP_API_NO_STORE_HEADERS },
     );
@@ -278,8 +280,8 @@ async function getSubmissionEntry(
       )
     ));
     return workshopReviewRawJsonResponse(
-      reviewSubmissionEntryRawTransportResponseSchemaV1,
-      { schemaVersion: WorkshopReviewProtocolSchemaVersion, data: entry },
+      reviewSubmissionEntryRawTransportResponseSchemaV2,
+      reviewSubmissionEntryRawTransportCodec.encode(entry),
       {
         headers: {
           ...REVIEW_SOURCE_HEADERS,
@@ -325,11 +327,12 @@ async function getDiff(
   const parameters = await readRoute(params, submissionParametersSchema);
   if (parameters instanceof Response) return parameters;
   if (!hasNoQueryParameters(request)) return workshopReviewHttpError('INVALID_REQUEST');
-  return respond(request, 'get_submission_diff', async () => noStoreJson(
-    reviewDiffDataTransportResponseSchemaV1,
-    await readAsActor(request, (actor, transaction) => (
+  return respond(request, 'get_submission_diff', async () => workshopBrowserJsonResponse(
+    reviewDiffDataTransportResponseSchemaV2,
+    reviewDiffDataTransportCodec.encode(await readAsActor(request, (actor, transaction) => (
       workshopReviewReadOperations.getDiff(actor, transaction, parameters.submissionId)
-    )),
+    ))),
+    { headers: WORKSHOP_API_NO_STORE_HEADERS },
   ));
 }
 

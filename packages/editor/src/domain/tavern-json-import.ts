@@ -8,10 +8,15 @@ import {
   WORKSHOP_LOCAL_JSON_RESOURCE_LIMITS,
   decodeWorkshopBoundedJsonText,
   draftRegexEntrySchemaV1,
+  draftScriptEntrySchemaV1,
   draftWorldbookEntrySchemaV1,
   workshopJsonDiagnosticPathSegment,
-  type DraftEntryV1,
+  type DraftEntryV3,
 } from '@daoyuan/domain/mod-content';
+import {
+  TAVERN_HELPER_SCRIPT_EXPORT_FIELDS_V1,
+  parseTavernHelperScriptExportV1,
+} from '@daoyuan/domain/tavern/helper-script';
 import { tavernJsonImportEntryRuleset } from '@daoyuan/rules/entry';
 
 import {
@@ -49,8 +54,20 @@ export const tavernJsonImportEntryCandidateSchemaV1 = z.discriminatedUnion('type
   }),
 ]);
 
-export type TavernJsonImportEntryCandidateV1 = z.infer<
-  typeof tavernJsonImportEntryCandidateSchemaV1
+/**
+ * V2 adds one native Tavern Helper script. Its host ID is not part of the
+ * candidate: it is a locator, never a Workshop identity or ownership proof.
+ */
+export const tavernJsonImportEntryCandidateSchemaV2 = z.discriminatedUnion('type', [
+  ...tavernJsonImportEntryCandidateSchemaV1.options,
+  z.strictObject({
+    type: z.literal('script'),
+    content: draftScriptEntrySchemaV1,
+  }),
+]);
+
+export type TavernJsonImportEntryCandidateV2 = z.infer<
+  typeof tavernJsonImportEntryCandidateSchemaV2
 >;
 
 /**
@@ -73,7 +90,7 @@ export function deriveTavernWorldbookImportDisplayName(comment: string): string 
   return prefix.trimEnd();
 }
 
-type TavernJsonImportFormat = 'worldbook' | 'regex-single' | 'regex-batch';
+type TavernJsonImportFormat = 'worldbook' | 'regex-single' | 'regex-batch' | 'script-single';
 type TavernJsonImportIssueCode =
   | 'collection-empty'
   | 'collection-too-large'
@@ -99,14 +116,14 @@ type TavernJsonImportIssue = Readonly<{
 }>;
 
 export type TavernJsonImportExistingEntry = Readonly<{
-  type: DraftEntryV1['type'];
-  localId: string | number;
+  type: DraftEntryV3['type'];
+  localId: string | number | null;
 }>;
 
 export type TavernJsonImportPreview = Readonly<{
   format: TavernJsonImportFormat | null;
-  entries: readonly TavernJsonImportEntryCandidateV1[];
-  counts: Readonly<{ total: number; worldbook: number; regex: number }>;
+  entries: readonly TavernJsonImportEntryCandidateV2[];
+  counts: Readonly<{ total: number; worldbook: number; regex: number; script: number }>;
   issues: readonly TavernJsonImportIssue[];
   canImport: boolean;
 }>;
@@ -114,6 +131,8 @@ export type TavernJsonImportPreview = Readonly<{
 type TavernJsonImportParseOptions = Readonly<{
   mode: TavernJsonImportModeV1;
   existingEntries: readonly TavernJsonImportExistingEntry[];
+  /** The Editor's script availability; when closed (the default), script JSON is unsupported. */
+  scriptEditingEnabled?: boolean;
 }>;
 
 const nullableIntegerSchema = z.number().int().safe().nullable();
@@ -247,7 +266,7 @@ const FALLBACK_REGEX_ID = '00000000-0000-4000-8000-000000000000';
 const utf8Encoder = new TextEncoder();
 type LocatedCandidate = Readonly<{
   path: string;
-  candidate: TavernJsonImportEntryCandidateV1;
+  candidate: TavernJsonImportEntryCandidateV2;
 }>;
 
 function pointerSegment(value: string | number): string {
@@ -310,7 +329,7 @@ function emptyPreview(issues: readonly TavernJsonImportIssue[]): TavernJsonImpor
   return Object.freeze({
     format: null,
     entries: Object.freeze([]),
-    counts: Object.freeze({ total: 0, worldbook: 0, regex: 0 }),
+    counts: Object.freeze({ total: 0, worldbook: 0, regex: 0, script: 0 }),
     issues: Object.freeze([...issues]),
     canImport: false,
   });
@@ -441,7 +460,8 @@ function appendWorldbookUnsupportedFields(
   }
 }
 
-function importedDraftEntry(candidate: TavernJsonImportEntryCandidateV1): DraftEntryV1 {
+function importedDraftEntry(candidate: TavernJsonImportEntryCandidateV2): DraftEntryV3 {
+  if (candidate.type === 'script') return candidate;
   return candidate.type === 'worldbook'
     ? {
       type: 'worldbook',
@@ -469,8 +489,8 @@ function appendCandidateIssues(
   candidate: unknown,
   basePath: string,
   issues: TavernJsonImportIssueCollector,
-): TavernJsonImportEntryCandidateV1 | null {
-  const parsed = tavernJsonImportEntryCandidateSchemaV1.safeParse(candidate);
+): TavernJsonImportEntryCandidateV2 | null {
+  const parsed = tavernJsonImportEntryCandidateSchemaV2.safeParse(candidate);
   if (!parsed.success) {
     appendZodIssues(parsed.error, basePath, issues);
     return null;
@@ -559,7 +579,7 @@ function worldbookPublishIssuePath(basePath: string, rawPath: readonly PropertyK
 }
 
 function appendEntryPublishIssues(
-  candidate: TavernJsonImportEntryCandidateV1,
+  candidate: TavernJsonImportEntryCandidateV2,
   basePath: string,
   issues: TavernJsonImportIssueCollector,
 ): void {
@@ -913,6 +933,137 @@ function parseRegexEntry(
   return candidate ? Object.freeze({ path: basePath, candidate }) : null;
 }
 
+/**
+ * Script code keeps its exact meaning. Line endings are normalized as the
+ * host's HTML parser does when it embeds the code, and the change is shown
+ * before import. NFC normalization could change string literals and
+ * identifiers, so non-NFC code is rejected instead of rewritten.
+ */
+const SCRIPT_BUTTON_SETTINGS_FIELDS: ReadonlySet<string> = new Set(['enabled', 'buttons']);
+const SCRIPT_BUTTON_FIELDS: ReadonlySet<string> = new Set(['name', 'visible']);
+const SCRIPT_EXPORT_WITH_FIELDS: ReadonlySet<string> = new Set(['data', 'button']);
+
+function normalizeScriptCode(
+  value: string,
+  path: string,
+  issues: TavernJsonImportIssueCollector,
+): string {
+  if (!isWellFormedUnicode(value)) {
+    issues.add(issue(
+      'error',
+      'field-invalid',
+      path,
+      'The code contains Unicode characters that cannot be saved safely.',
+    ));
+    return value;
+  }
+  const lineFeeds = value.replaceAll(/\r\n?/gu, '\n');
+  if (lineFeeds.normalize('NFC') !== lineFeeds) {
+    issues.add(issue(
+      'error',
+      'field-invalid',
+      path,
+      'The code is not in Unicode NFC form. Workshop does not rewrite code; convert it to NFC or escape the affected characters before importing.',
+    ));
+    return lineFeeds;
+  }
+  if (lineFeeds !== value) {
+    issues.add(issue(
+      'warning',
+      'text-normalized',
+      path,
+      'The code will use LF line endings, as Tavern Helper\'s HTML embedding already does; no other code changes.',
+    ));
+  }
+  return lineFeeds;
+}
+
+function parseScriptEntry(
+  root: Readonly<Record<string, unknown>>,
+  options: TavernJsonImportParseOptions,
+  issues: TavernJsonImportIssueCollector,
+): TavernJsonImportPreview {
+  if (!options.scriptEditingEnabled) {
+    return emptyPreview([issue(
+      'error',
+      'unsupported-root',
+      '',
+      'Tavern Helper script import is not available in this editor.',
+    )]);
+  }
+  const parsed = parseTavernHelperScriptExportV1(root);
+  if (!parsed.success) {
+    const { reason, path } = parsed.failure;
+    return emptyPreview([reason === 'folder'
+      ? issue(
+        'error',
+        'unsupported-root',
+        pointer('', 'type'),
+        'Tavern Helper script folders cannot be imported. Export and import each script separately.',
+      )
+      : issue(
+        'error',
+        'field-invalid',
+        pointer('', ...path),
+        'The field type does not match the Tavern Helper script export format.',
+      )]);
+  }
+  const { script } = parsed;
+  // The native schema strips unknown members at every level; report each one
+  // so nothing an author wrote disappears without a visible issue.
+  const reportUnknownFields = (
+    value: unknown,
+    known: ReadonlySet<string>,
+    path: string,
+  ) => {
+    if (!isRecord(value)) return;
+    for (const [field, member] of Object.entries(value)) {
+      if (known.has(field) || !meaningful(member)) continue;
+      issues.add(issue(
+        'warning',
+        'unsupported-field',
+        pointer(path, field),
+        'This field is not part of a Tavern Helper script and will not be imported.',
+      ));
+    }
+  };
+  reportUnknownFields(root, TAVERN_HELPER_SCRIPT_EXPORT_FIELDS_V1, '');
+  reportUnknownFields(root.button, SCRIPT_BUTTON_SETTINGS_FIELDS, pointer('', 'button'));
+  if (isRecord(root.button) && Array.isArray(root.button.buttons)) {
+    root.button.buttons.forEach((button, index) => reportUnknownFields(
+      button,
+      SCRIPT_BUTTON_FIELDS,
+      pointer('', 'button', 'buttons', index),
+    ));
+  }
+  reportUnknownFields(root.export_with, SCRIPT_EXPORT_WITH_FIELDS, pointer('', 'export_with'));
+  const candidate = appendCandidateIssues({
+    type: 'script',
+    content: {
+      name: normalizeText(script.name, pointer('', 'name'), issues),
+      enabled: script.enabled,
+      content: normalizeScriptCode(script.content, pointer('', 'content'), issues),
+      info: normalizeText(script.info, pointer('', 'info'), issues),
+      button: {
+        enabled: script.button.enabled,
+        buttons: script.button.buttons.map((button, index) => ({
+          name: normalizeText(button.name, pointer('', 'button', 'buttons', index, 'name'), issues),
+          visible: button.visible,
+        })),
+      },
+      data: script.data,
+      export_with: script.export_with,
+    },
+  }, '', issues);
+  if (candidate?.type === 'script') appendEntryPublishIssues(candidate, '', issues);
+  return buildPreview(
+    'script-single',
+    candidate ? [Object.freeze({ path: '', candidate })] : [],
+    options,
+    issues,
+  );
+}
+
 function appendIdentityIssues(
   candidates: readonly LocatedCandidate[],
   options: TavernJsonImportParseOptions,
@@ -953,6 +1104,7 @@ function appendIdentityIssues(
       sourceWorldbookIds.add(sourceId);
       continue;
     }
+    if (candidate.type === 'script') continue;
     const sourceId = candidate.sourceId;
     if (sourceId === null) continue;
     if (sourceRegexIds.has(sourceId)) {
@@ -1045,7 +1197,7 @@ function boundedJsonIssue(text: string, error: unknown): TavernJsonImportIssue {
 }
 
 function exceedsSerializedCandidateBudget(
-  candidates: readonly TavernJsonImportEntryCandidateV1[],
+  candidates: readonly TavernJsonImportEntryCandidateV2[],
 ): boolean {
   let bytes = 2; // JSON array brackets.
   for (const [index, candidate] of candidates.entries()) {
@@ -1078,6 +1230,7 @@ function buildPreview(
     total: mapped.length,
     worldbook: mapped.filter(({ type }) => type === 'worldbook').length,
     regex: mapped.filter(({ type }) => type === 'regex').length,
+    script: mapped.filter(({ type }) => type === 'script').length,
   });
   return Object.freeze({
     format,
@@ -1176,6 +1329,11 @@ export function parseTavernJsonImport(
     return buildPreview('regex-batch', located, options, issues);
   }
 
+  // One native object at a time: a script, or a folder that is refused.
+  if (isRecord(root) && (root.type === 'script' || root.type === 'folder')) {
+    return parseScriptEntry(root, options, issues);
+  }
+
   if (
     isRecord(root)
     && (
@@ -1192,6 +1350,6 @@ export function parseTavernJsonImport(
     'error',
     'unsupported-root',
     '',
-    'The top-level structure is not a supported SillyTavern worldbook or regex export.',
+    'The top-level structure is not a supported SillyTavern worldbook, regex or Tavern Helper script export.',
   )]);
 }

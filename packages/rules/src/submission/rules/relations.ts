@@ -5,6 +5,7 @@ import {
   hasExplicitPrereleaseComparator,
   packageVersionSchema,
   semverRangeSchema,
+  workshopEntryDefaultEnabled,
 } from '@daoyuan/domain/mod-content';
 import {
   compareBinaryText,
@@ -15,7 +16,7 @@ import type {
   ValidationRuleFindingV1,
 } from '@daoyuan/rules/findings';
 import type {
-  ValidationSnapshotDataV2,
+  ValidationSnapshotDataV3,
 } from '@daoyuan/domain/submission/validation-snapshot';
 
 import {
@@ -24,7 +25,7 @@ import {
   ruleFinding,
 } from '../findings';
 
-export const relationsGraphRule = defineRule<ValidationSnapshotDataV2, ValidationRuleFindingV1>({
+export const relationsGraphRule = defineRule<ValidationSnapshotDataV3, ValidationRuleFindingV1>({
   ruleId: 'relations.graph',
   ruleVersion: '3',
   target: 'relations',
@@ -113,9 +114,7 @@ export const relationsGraphRule = defineRule<ValidationSnapshotDataV2, Validatio
       entries: Object.entries(entries).map(([entryId, entry]) => ({
         entryId,
         kind: entry.type,
-        defaultEnabled: entry.type === 'regex'
-          ? !entry.content.disabled
-          : entry.content.worldbook.enabled,
+        defaultEnabled: workshopEntryDefaultEnabled(entry),
       })),
     });
     if (!candidate.success) {

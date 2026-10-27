@@ -32,6 +32,9 @@ import {
 } from '@daoyuan/domain/mod-content';
 import {
   regexEntrySchemaV1,
+  scriptEntrySchemaV1,
+  workshopEntryOrderingKey,
+  type WorkshopEntryKind,
 } from '@daoyuan/domain/mod-content';
 import { draftStylePathSchemaV1 } from '@daoyuan/domain/mod-content';
 
@@ -52,43 +55,67 @@ import {
   type RegistryCanonicalIdentity,
 } from './snapshot-codec';
 
+const releaseDocumentWorldbookEntrySchema = z.strictObject({
+  type: z.literal('worldbook'),
+  defaultEnabled: z.boolean(),
+  content: workshopDymodWorldbookEntitySchemaV1,
+}).superRefine((entry, context) => {
+  if (entry.defaultEnabled !== entry.content.worldbook.enabled) {
+    context.addIssue({
+      code: 'custom',
+      path: ['defaultEnabled'],
+      message: 'Worldbook default must match its normalized release body',
+    });
+  }
+});
+const releaseDocumentCharacterEntrySchema = z.strictObject({
+  type: z.literal('character'),
+  defaultEnabled: z.boolean(),
+  content: workshopDymodCharacterEntrySchemaV1,
+}).superRefine((entry, context) => {
+  if (entry.defaultEnabled !== entry.content.worldbook.enabled) {
+    context.addIssue({
+      code: 'custom',
+      path: ['defaultEnabled'],
+      message: 'Character default must match its normalized Worldbook body',
+    });
+  }
+});
+const releaseDocumentRegexEntrySchema = z.strictObject({
+  type: z.literal('regex'),
+  defaultEnabled: z.boolean(),
+  content: regexEntrySchemaV1,
+}).superRefine((entry, context) => {
+  if (entry.defaultEnabled === entry.content.disabled) {
+    context.addIssue({
+      code: 'custom',
+      path: ['defaultEnabled'],
+      message: 'Regex default must be the inverse of its disabled release body',
+    });
+  }
+});
+
+/** Shipped ReleaseDocument v1/v2 entry union; it never contains scripts. */
 const releaseDocumentEntrySchema = z.discriminatedUnion('type', [
+  releaseDocumentWorldbookEntrySchema,
+  releaseDocumentCharacterEntrySchema,
+  releaseDocumentRegexEntrySchema,
+]);
+
+const releaseDocumentEntrySchemaV3 = z.discriminatedUnion('type', [
+  releaseDocumentWorldbookEntrySchema,
+  releaseDocumentCharacterEntrySchema,
+  releaseDocumentRegexEntrySchema,
   z.strictObject({
-    type: z.literal('worldbook'),
+    type: z.literal('script'),
     defaultEnabled: z.boolean(),
-    content: workshopDymodWorldbookEntitySchemaV1,
+    content: scriptEntrySchemaV1,
   }).superRefine((entry, context) => {
-    if (entry.defaultEnabled !== entry.content.worldbook.enabled) {
+    if (entry.defaultEnabled !== entry.content.enabled) {
       context.addIssue({
         code: 'custom',
         path: ['defaultEnabled'],
-        message: 'Worldbook default must match its normalized release body',
-      });
-    }
-  }),
-  z.strictObject({
-    type: z.literal('character'),
-    defaultEnabled: z.boolean(),
-    content: workshopDymodCharacterEntrySchemaV1,
-  }).superRefine((entry, context) => {
-    if (entry.defaultEnabled !== entry.content.worldbook.enabled) {
-      context.addIssue({
-        code: 'custom',
-        path: ['defaultEnabled'],
-        message: 'Character default must match its normalized Worldbook body',
-      });
-    }
-  }),
-  z.strictObject({
-    type: z.literal('regex'),
-    defaultEnabled: z.boolean(),
-    content: regexEntrySchemaV1,
-  }).superRefine((entry, context) => {
-    if (entry.defaultEnabled === entry.content.disabled) {
-      context.addIssue({
-        code: 'custom',
-        path: ['defaultEnabled'],
-        message: 'Regex default must be the inverse of its disabled release body',
+        message: 'Script default must match its enabled release body',
       });
     }
   }),
@@ -157,11 +184,12 @@ function addReleaseDocumentIssues(
     package: z.infer<typeof packageIdentitySchemaV1>;
     dependencies: Readonly<Record<string, string>>;
     conflicts: Readonly<Record<string, string>>;
-    entries: Readonly<Record<string, z.infer<typeof releaseDocumentEntrySchema>>>;
+    entries: Readonly<Record<string, Readonly<{ type: WorkshopEntryKind }>>>;
     ordering: Readonly<{
       worldbookOrder: readonly string[];
       regexOrder: readonly string[];
       styleOrder: readonly string[];
+      scriptOrder?: readonly string[];
     }>;
     styles: Readonly<Record<string, string>>;
     assets: Readonly<Record<string, Readonly<{
@@ -178,23 +206,31 @@ function addReleaseDocumentIssues(
     conflicts: document.conflicts,
   }, context, [], !current || Object.keys(document.entries).length > 0);
 
-  const worldbookEntryIds: string[] = [];
-  const regexEntryIds: string[] = [];
+  const entryIds = { worldbookOrder: [] as string[], regexOrder: [] as string[], scriptOrder: [] as string[] };
   for (const [entryId, entry] of Object.entries(document.entries)) {
-    (entry.type === 'regex' ? regexEntryIds : worldbookEntryIds).push(entryId);
+    entryIds[workshopEntryOrderingKey(entry.type)].push(entryId);
   }
   addExactPermutationIssues(
     document.ordering.worldbookOrder,
-    worldbookEntryIds,
+    entryIds.worldbookOrder,
     ['ordering', 'worldbookOrder'],
     context,
   );
   addExactPermutationIssues(
     document.ordering.regexOrder,
-    regexEntryIds,
+    entryIds.regexOrder,
     ['ordering', 'regexOrder'],
     context,
   );
+  // Shipped v1/v2 documents carry neither script entries nor script order.
+  if (document.ordering.scriptOrder !== undefined) {
+    addExactPermutationIssues(
+      document.ordering.scriptOrder,
+      entryIds.scriptOrder,
+      ['ordering', 'scriptOrder'],
+      context,
+    );
+  }
   addExactPermutationIssues(
     document.ordering.styleOrder,
     Object.keys(document.styles),
@@ -267,32 +303,69 @@ export const releaseDocumentWireSchemaV1 =
 
 const releaseDocumentObjectSchemaV2 = z.strictObject({
   ...releaseDocumentObjectBaseShape,
-  schemaVersion: z.literal(ReleaseDocumentSchemaVersion),
+  schemaVersion: z.literal(2),
   entries: z.record(entryIdSchema, releaseDocumentEntrySchema).refine(entries => Object.keys(entries).length <= RELEASE_DOCUMENT_MAX_ENTRIES),
   openingPresets: z.record(entryIdSchema, openingPresetContentSchema).refine(presets => Object.keys(presets).length <= OPENING_PRESETS_PER_PACKAGE, 'Too many opening presets in one release'),
   ordering: releaseDocumentObjectBaseShape.ordering.extend({ openingPresetOrder: z.array(entryIdSchema) }),
   assets: z.record(assetIdSchema, releaseDocumentAssetSchemaV1),
 }).superRefine((document, context) => {
   addReleaseDocumentIssues(document, context, true);
-  if (Object.keys(document.entries).length + Object.keys(document.openingPresets).length === 0) {
-    context.addIssue({ code: 'custom', path: ['entries'], message: 'ReleaseDocument must contain runtime entries or opening presets' });
-  }
-  addExactPermutationIssues(document.ordering.openingPresetOrder, Object.keys(document.openingPresets), ['ordering', 'openingPresetOrder'], context);
+  addRuntimeOrPresetIssues(document, context);
 });
 export const releaseDocumentWireSchemaV2 = createRegistryLosslessCanonicalWireSchema(
   releaseDocumentObjectSchemaV2, { maxCanonicalByteLength: RELEASE_DOCUMENT_MAX_CANONICAL_BYTES },
 );
+
+function addRuntimeOrPresetIssues(
+  document: Readonly<{
+    entries: Readonly<Record<string, unknown>>;
+    openingPresets: Readonly<Record<string, unknown>>;
+    ordering: Readonly<{ openingPresetOrder: readonly string[] }>;
+  }>,
+  context: z.RefinementCtx,
+): void {
+  if (Object.keys(document.entries).length + Object.keys(document.openingPresets).length === 0) {
+    context.addIssue({ code: 'custom', path: ['entries'], message: 'ReleaseDocument must contain runtime entries or opening presets' });
+  }
+  addExactPermutationIssues(document.ordering.openingPresetOrder, Object.keys(document.openingPresets), ['ordering', 'openingPresetOrder'], context);
+}
+
+/** ReleaseDocument v3 adds script entries and their order beside Manifest v3. */
+const releaseDocumentObjectSchemaV3 = z.strictObject({
+  ...releaseDocumentObjectBaseShape,
+  schemaVersion: z.literal(ReleaseDocumentSchemaVersion),
+  entries: z.record(entryIdSchema, releaseDocumentEntrySchemaV3).refine(entries => Object.keys(entries).length <= RELEASE_DOCUMENT_MAX_ENTRIES),
+  openingPresets: z.record(entryIdSchema, openingPresetContentSchema).refine(presets => Object.keys(presets).length <= OPENING_PRESETS_PER_PACKAGE, 'Too many opening presets in one release'),
+  ordering: releaseDocumentObjectBaseShape.ordering.extend({
+    openingPresetOrder: z.array(entryIdSchema),
+    scriptOrder: z.array(entryIdSchema),
+  }),
+  assets: z.record(assetIdSchema, releaseDocumentAssetSchemaV1),
+}).superRefine((document, context) => {
+  addReleaseDocumentIssues(document, context, true);
+  addRuntimeOrPresetIssues(document, context);
+});
+export const releaseDocumentWireSchemaV3 = createRegistryLosslessCanonicalWireSchema(
+  releaseDocumentObjectSchemaV3, { maxCanonicalByteLength: RELEASE_DOCUMENT_MAX_CANONICAL_BYTES },
+);
 type ReleaseDocumentWireV2 = z.infer<typeof releaseDocumentWireSchemaV2>;
-export type ReleaseDocumentPersistedWire = ReleaseDocumentWireV1 | ReleaseDocumentWireV2;
+type ReleaseDocumentWireV3 = z.infer<typeof releaseDocumentWireSchemaV3>;
+export type ReleaseDocumentPersistedWire = ReleaseDocumentWireV1 | ReleaseDocumentWireV2 | ReleaseDocumentWireV3;
 
-export const releaseDocumentPersistedWireSchema = z.union([releaseDocumentWireSchemaV1, releaseDocumentWireSchemaV2]);
+export const releaseDocumentPersistedWireSchema = z.union([
+  releaseDocumentWireSchemaV1,
+  releaseDocumentWireSchemaV2,
+  releaseDocumentWireSchemaV3,
+]);
 
+/** Entries representable by the shipped v1/v2 contracts; they never include scripts. */
 export type ReleaseDocumentEntryV1 = z.infer<typeof releaseDocumentEntrySchema>;
+export type ReleaseDocumentEntryV3 = z.infer<typeof releaseDocumentEntrySchemaV3>;
 type ReleaseDocumentAssetV1 = z.infer<typeof releaseDocumentAssetSchemaV1>;
 export type ReleaseDocumentWireV1 = z.infer<typeof releaseDocumentWireSchemaV1>;
 type ReleaseDocumentAsset = ReleaseDocumentAssetV1;
-export type ReleaseDocument = ReleaseDocumentWireV2;
-export type ReleaseDocumentWireSchemaVersion = 1 | 2;
+export type ReleaseDocument = ReleaseDocumentWireV3;
+export type ReleaseDocumentWireSchemaVersion = 1 | 2 | 3;
 
 export { WORKSHOP_COVER_ASSET_PATH };
 
@@ -303,7 +376,7 @@ export function releaseDocumentAssetEntries(
   return Object.entries(assets);
 }
 
-function decodePersistedReleaseDocument(input: unknown): ReleaseDocumentWireV1 | ReleaseDocumentWireV2 {
+function decodePersistedReleaseDocument(input: unknown): ReleaseDocumentPersistedWire {
   const parsed = releaseDocumentPersistedWireSchema.safeParse(input);
   if (parsed.success) return parsed.data;
   const schemaVersion = z.object({
@@ -312,6 +385,7 @@ function decodePersistedReleaseDocument(input: unknown): ReleaseDocumentWireV1 |
   if (
     schemaVersion.success
     && schemaVersion.data.schemaVersion !== 1
+    && schemaVersion.data.schemaVersion !== 2
     && schemaVersion.data.schemaVersion !== ReleaseDocumentSchemaVersion
   ) {
     throw new UnsupportedRegistryWireSchemaVersionError(
@@ -331,8 +405,26 @@ export function decodeReleaseDocumentVersionedWire(
   const document = decodePersistedReleaseDocument(input);
   return Object.freeze({
     sourceSchemaVersion: document.schemaVersion,
-    current: document.schemaVersion === 1 ? { ...document, schemaVersion: 2 as const, openingPresets: {}, ordering: { ...document.ordering, openingPresetOrder: [] } } : document,
+    current: normalizeReleaseDocument(document),
   });
+}
+
+/**
+ * Historical documents gain empty preset and script collections. Call only
+ * after the original bytes passed their canonical, hash and length checks.
+ */
+function normalizeReleaseDocument(document: ReleaseDocumentPersistedWire): ReleaseDocument {
+  if (document.schemaVersion === 3) return document;
+  return {
+    ...document,
+    schemaVersion: 3,
+    openingPresets: document.schemaVersion === 2 ? document.openingPresets : {},
+    ordering: {
+      ...document.ordering,
+      openingPresetOrder: document.schemaVersion === 2 ? document.ordering.openingPresetOrder : [],
+      scriptOrder: [],
+    },
+  };
 }
 
 export function decodeReleaseDocumentWire(input: unknown): ReleaseDocument {
@@ -349,9 +441,11 @@ export function releaseDocumentCounts(document: ReleaseDocument) {
   let worldbookEntries = 0;
   let characterEntries = 0;
   let regexEntries = 0;
+  let scriptEntries = 0;
   for (const entry of Object.values(document.entries)) {
     if (entry.type === 'worldbook') worldbookEntries += 1;
     else if (entry.type === 'character') characterEntries += 1;
+    else if (entry.type === 'script') scriptEntries += 1;
     else regexEntries += 1;
   }
   return {
@@ -360,6 +454,7 @@ export function releaseDocumentCounts(document: ReleaseDocument) {
     worldbookEntries,
     characterEntries,
     regexEntries,
+    scriptEntries,
     openingPresets: Object.keys(document.openingPresets).length,
     styles: Object.keys(document.styles).length,
     assets: Object.keys(document.assets).length,

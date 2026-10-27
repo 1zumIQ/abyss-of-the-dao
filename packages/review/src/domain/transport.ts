@@ -16,6 +16,7 @@ import {
   packageVersionSchema,
   publisherIdSchema,
   semverRangeSchema,
+  WORKSHOP_ENTRY_KINDS,
 } from '@daoyuan/domain/mod-content';
 import {
   reviewFeedbackSchemaV1,
@@ -42,7 +43,10 @@ import {
   validationFindingSummarySchemaV1,
 } from '@daoyuan/validation/domain';
 
-import { reviewDiffDataTransportSchemaV1 } from './bounded-diff';
+import {
+  reviewDiffDataTransportSchemaV1,
+  reviewDiffDataTransportSchemaV2,
+} from './bounded-diff';
 import {
   MAX_REVIEW_FEEDBACK_ITEMS,
   MAX_REVIEW_NOTE_CHARS,
@@ -336,10 +340,18 @@ export const reviewDiffMetadataTransportSchemaV1 = z.object({
   summary: reviewDiffSummarySchemaV1,
 });
 
-export const reviewDiffDataTransportResponseSchemaV1 = createEnvelopeSchema(
+const reviewDiffDataTransportResponseSchemaV1 = createEnvelopeSchema(
   WorkshopReviewProtocolSchemaVersion,
   reviewDiffDataTransportSchemaV1,
 );
+/** V2 diff metadata admits script entries; V1 responses remain readable. */
+export const reviewDiffDataTransportResponseSchemaV2 = createEnvelopeSchema(2, reviewDiffDataTransportSchemaV2);
+export const reviewDiffDataTransportCodec = createVersionedEnvelopeCodec({
+  schemaVersion: 2,
+  dataSchema: reviewDiffDataTransportSchemaV2,
+  persistedSchema: z.union([reviewDiffDataTransportResponseSchemaV1, reviewDiffDataTransportResponseSchemaV2]),
+  migrate: (response) => response.data,
+});
 
 export const reviewSubmissionDetailTransportSchemaV1 = z.object({
   submission: reviewQueueItemTransportSchemaV1,
@@ -396,9 +408,11 @@ const reviewPaginationShapeV1 = {
   nextOffset: z.number().int().nonnegative().safe().nullable(),
 } as const;
 
+const reviewEntryKindsV1 = ['worldbook', 'character', 'regex'] as const;
+
 const reviewEntrySummaryTransportSchemaV1 = z.object({
   entryId: entryIdSchema,
-  type: z.enum(['worldbook', 'character', 'regex']),
+  type: z.enum(reviewEntryKindsV1),
   label: labelSchema,
   position: z.number().int().nonnegative().safe(),
   enabled: z.boolean().default(true),
@@ -407,8 +421,13 @@ const reviewEntrySummaryTransportSchemaV1 = z.object({
   recursionWarning: z.boolean().default(false),
 });
 
-export type ReviewEntrySummaryTransportV1 = z.infer<
-  typeof reviewEntrySummaryTransportSchemaV1
+/** V3 entry pages admit script entries, labelled by their native name. */
+const reviewEntrySummaryTransportSchemaV3 = reviewEntrySummaryTransportSchemaV1.extend({
+  type: z.enum(WORKSHOP_ENTRY_KINDS),
+});
+
+export type ReviewEntrySummaryTransportV3 = z.infer<
+  typeof reviewEntrySummaryTransportSchemaV3
 >;
 export type ReviewRelationsSummaryTransportV1 = z.infer<
   typeof reviewRelationsSummaryTransportSchemaV1
@@ -435,16 +454,21 @@ const reviewSubmissionSectionQuerySchemaV1 = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('style'), path: draftStylePathSchemaV1 }),
 ]);
 
-const reviewEntrySectionTransportSchemaV1 = z.object({
-  kind: z.literal('entry'),
-  entryId: entryIdSchema,
-  type: z.enum(['worldbook', 'character', 'regex']),
-  preview: boundedReviewSourcePreviewSchemaV1,
-  sourceByteLength: z.number().int().positive().safe(),
-  truncated: z.boolean(),
-}).superRefine(({ preview, sourceByteLength, truncated }, context) => {
-  validateReviewPreviewLength(preview, sourceByteLength, truncated, context);
-});
+function reviewEntrySectionTransportSchema<Kind extends string>(
+  kinds: readonly [Kind, ...Kind[]],
+) {
+  return z.object({
+    kind: z.literal('entry'),
+    entryId: entryIdSchema,
+    type: z.enum(kinds),
+    preview: boundedReviewSourcePreviewSchemaV1,
+    sourceByteLength: z.number().int().positive().safe(),
+    truncated: z.boolean(),
+  }).superRefine(({ preview, sourceByteLength, truncated }, context) => {
+    validateReviewPreviewLength(preview, sourceByteLength, truncated, context);
+  });
+}
+const reviewEntrySectionTransportSchemaV1 = reviewEntrySectionTransportSchema(reviewEntryKindsV1);
 
 const reviewReadmeSectionTransportSchemaV1 = z.object({
   kind: z.literal('readme'),
@@ -530,15 +554,55 @@ export const reviewSubmissionSectionTransportSchemaV2 = z.discriminatedUnion('ki
   })).max(OPENING_PRESETS_PER_PACKAGE), ...reviewPaginationShapeV1 }),
   z.object({ kind: z.literal('opening-preset'), entryId: entryIdSchema, preset: openingPresetContentSchema }),
 ]);
-export const reviewSubmissionSectionTransportResponseSchemaV2 = createEnvelopeSchema(2, reviewSubmissionSectionTransportSchemaV2);
+const reviewSubmissionSectionTransportResponseSchemaV2 = createEnvelopeSchema(2, reviewSubmissionSectionTransportSchemaV2);
+// Shipped V2 sections are frozen; V3 replaces only its entry list and entry.
+const [
+  packageSectionV2,
+  relationsSectionV2,
+  ,
+  ,
+  readmeSectionV2,
+  stylesSectionV2,
+  styleSectionV2,
+  assetsSectionV2,
+  validationSectionV2,
+  feedbackSectionV2,
+  openingPresetsSectionV2,
+  openingPresetSectionV2,
+] = reviewSubmissionSectionTransportSchemaV2.options;
+/** V3 entry list and entry sections admit script entries. */
+export const reviewSubmissionSectionTransportSchemaV3 = z.discriminatedUnion('kind', [
+  packageSectionV2,
+  relationsSectionV2,
+  readmeSectionV2,
+  stylesSectionV2,
+  styleSectionV2,
+  assetsSectionV2,
+  validationSectionV2,
+  feedbackSectionV2,
+  openingPresetsSectionV2,
+  openingPresetSectionV2,
+  z.object({
+    kind: z.literal('entries'),
+    items: z.array(reviewEntrySummaryTransportSchemaV3)
+      .max(WORKSHOP_REVIEW_SECTION_PAGE_SIZE),
+    ...reviewPaginationShapeV1,
+  }),
+  reviewEntrySectionTransportSchema(WORKSHOP_ENTRY_KINDS),
+]);
+export const reviewSubmissionSectionTransportResponseSchemaV3 = createEnvelopeSchema(3, reviewSubmissionSectionTransportSchemaV3);
 export const reviewSubmissionSectionTransportCodec = createVersionedEnvelopeCodec({
-  schemaVersion: 2,
-  dataSchema: reviewSubmissionSectionTransportSchemaV2,
-  persistedSchema: z.union([reviewSubmissionSectionTransportResponseSchemaV1, reviewSubmissionSectionTransportResponseSchemaV2]),
+  schemaVersion: 3,
+  dataSchema: reviewSubmissionSectionTransportSchemaV3,
+  persistedSchema: z.union([
+    reviewSubmissionSectionTransportResponseSchemaV1,
+    reviewSubmissionSectionTransportResponseSchemaV2,
+    reviewSubmissionSectionTransportResponseSchemaV3,
+  ]),
   migrate: (response) => response.data,
 });
 export type ReviewSubmissionSectionQueryV2 = z.infer<typeof reviewSubmissionSectionQuerySchemaV2>;
-export type ReviewSubmissionSectionTransportV2 = z.infer<typeof reviewSubmissionSectionTransportSchemaV2>;
+export type ReviewSubmissionSectionTransportV3 = z.infer<typeof reviewSubmissionSectionTransportSchemaV3>;
 
 const reviewSubmissionDetailTransportSchemaV2 = reviewSubmissionDetailTransportSchemaV1.extend({
   contentSummary: reviewSubmissionContentSummaryTransportSchemaV2,
@@ -556,17 +620,27 @@ const reviewSubmissionDetailTransportSchemaV2 = reviewSubmissionDetailTransportS
   }),
 });
 const reviewSubmissionDetailTransportResponseSchemaV2 = createEnvelopeSchema(2, reviewSubmissionDetailTransportSchemaV2);
-export const reviewSubmissionDetailTransportSchemaV3 = reviewSubmissionDetailTransportSchemaV2.extend({
+const reviewSubmissionDetailTransportSchemaV3 = reviewSubmissionDetailTransportSchemaV2.extend({
   decision: reviewDecisionTransportSchemaV2.nullable(),
 });
-export const reviewSubmissionDetailTransportResponseSchemaV3 = createEnvelopeSchema(3, reviewSubmissionDetailTransportSchemaV3);
+const reviewSubmissionDetailTransportResponseSchemaV3 = createEnvelopeSchema(3, reviewSubmissionDetailTransportSchemaV3);
+/** V4 bundles V3 first-page sections, which may list script entries. */
+export const reviewSubmissionDetailTransportSchemaV4 = reviewSubmissionDetailTransportSchemaV3.extend({
+  initialSections: z.array(reviewSubmissionSectionTransportSchemaV3).max(7)
+    .refine((sections) => sections.every((section) => [
+      'entries', 'assets', 'readme', 'styles', 'opening-presets', 'validation', 'feedback',
+    ].includes(section.kind)), 'Only bounded first-page sections may be bundled')
+    .optional(),
+});
+export const reviewSubmissionDetailTransportResponseSchemaV4 = createEnvelopeSchema(4, reviewSubmissionDetailTransportSchemaV4);
 export const reviewSubmissionDetailTransportCodec = createVersionedEnvelopeCodec({
-  schemaVersion: 3,
-  dataSchema: reviewSubmissionDetailTransportSchemaV3,
+  schemaVersion: 4,
+  dataSchema: reviewSubmissionDetailTransportSchemaV4,
   persistedSchema: z.union([
     reviewSubmissionDetailTransportResponseSchemaV1,
     reviewSubmissionDetailTransportResponseSchemaV2,
     reviewSubmissionDetailTransportResponseSchemaV3,
+    reviewSubmissionDetailTransportResponseSchemaV4,
   ]),
   migrate: (response) => {
     const data = response.schemaVersion === 1
@@ -584,21 +658,39 @@ export const reviewSubmissionDetailTransportCodec = createVersionedEnvelopeCodec
     };
   },
 });
-export type ReviewSubmissionDetailTransportV3 = z.infer<typeof reviewSubmissionDetailTransportSchemaV3>;
+export type ReviewSubmissionDetailTransportV4 = z.infer<typeof reviewSubmissionDetailTransportSchemaV4>;
 
-export const reviewSubmissionEntryRawTransportSchemaV1 = z.object({
+const reviewSubmissionEntryRawTransportSchemaV1 = z.object({
   entryId: entryIdSchema,
-  type: z.enum(['worldbook', 'character', 'regex']),
+  type: z.enum(reviewEntryKindsV1),
   content: z.json(),
 });
 
-export const reviewSubmissionEntryRawTransportResponseSchemaV1 = createEnvelopeSchema(
+const reviewSubmissionEntryRawTransportResponseSchemaV1 = createEnvelopeSchema(
   WorkshopReviewProtocolSchemaVersion,
   reviewSubmissionEntryRawTransportSchemaV1,
 );
 
-export type ReviewSubmissionEntryRawTransportV1 = z.infer<
-  typeof reviewSubmissionEntryRawTransportSchemaV1
+/** V2 raw entries admit script bodies, returned as inert JSON text. */
+export const reviewSubmissionEntryRawTransportSchemaV2 = reviewSubmissionEntryRawTransportSchemaV1.extend({
+  type: z.enum(WORKSHOP_ENTRY_KINDS),
+});
+export const reviewSubmissionEntryRawTransportResponseSchemaV2 = createEnvelopeSchema(
+  2,
+  reviewSubmissionEntryRawTransportSchemaV2,
+);
+export const reviewSubmissionEntryRawTransportCodec = createVersionedEnvelopeCodec({
+  schemaVersion: 2,
+  dataSchema: reviewSubmissionEntryRawTransportSchemaV2,
+  persistedSchema: z.union([
+    reviewSubmissionEntryRawTransportResponseSchemaV1,
+    reviewSubmissionEntryRawTransportResponseSchemaV2,
+  ]),
+  migrate: (response) => response.data,
+});
+
+export type ReviewSubmissionEntryRawTransportV2 = z.infer<
+  typeof reviewSubmissionEntryRawTransportSchemaV2
 >;
 
 export const authorRejectionRevisionCasTokenSchemaV1 = z.string()

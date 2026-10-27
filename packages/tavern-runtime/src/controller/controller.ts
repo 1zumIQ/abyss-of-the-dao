@@ -3,16 +3,16 @@ import {
   WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
   WORKSHOP_TAVERN_READ_LIMITS,
   WorkshopTavernSnapshotLimitError,
-  encodeWorkshopTavernSnapshotBytesV5,
-  workshopTavernHostMessageDataSchemaV4,
-  type WorkshopTavernApplyPlanV1,
+  encodeWorkshopTavernSnapshotBytesV6,
+  workshopTavernHostMessageDataSchemaV5,
+  type WorkshopTavernApplyPlanV2,
   type WorkshopTavernArtifactTransferV1,
   type WorkshopTavernFailureDiagnostic,
-  type WorkshopTavernFailureEvidenceV1,
+  type WorkshopTavernFailureEvidenceV2,
   type WorkshopTavernFrameMessage,
   type WorkshopTavernHostMessage,
   type WorkshopTavernRegistrySnapshotTransferV1,
-  type WorkshopTavernSnapshotV3,
+  type WorkshopTavernSnapshotV4,
 } from '@daoyuan/domain/tavern';
 import {
   WorkshopDymodVerificationError,
@@ -58,7 +58,9 @@ import {
   normalizeApplyAdmissionState,
   buildTargetState,
   buildRegexMutation,
+  buildScriptMutation,
   regexMutationChangesState,
+  scriptMutationChangesState,
   preflightMatches,
   primaryWorldbookChanges,
   assertFinalReadbackMatchesTarget,
@@ -87,7 +89,7 @@ type HostMessageBody =
 
 export type WorkshopTavernArtifactVerifier = Readonly<{
   verify(input: Readonly<{
-    plan: WorkshopTavernApplyPlanV1;
+    plan: WorkshopTavernApplyPlanV2;
     registrySnapshot: WorkshopTavernRegistrySnapshotTransferV1;
     artifacts: readonly WorkshopTavernArtifactTransferV1[];
   }>): Promise<WorkshopDymodVerifiedTransport>;
@@ -103,6 +105,7 @@ type ControllerOptions = Readonly<{
   createOpaqueId?: () => string;
   createInstallationId?: () => string;
   createRegexId?: () => string;
+  createScriptId?: () => string;
   now?: () => number;
   onApplySucceeded?: () => Promise<void>;
 }>;
@@ -119,7 +122,7 @@ type ApplyOutcome =
     code: Extract<WorkshopTavernHostMessage, { type: 'failure' }>['code'];
     partial: boolean;
     diagnostic?: WorkshopTavernFailureDiagnostic;
-    evidence: WorkshopTavernFailureEvidenceV1;
+    evidence: WorkshopTavernFailureEvidenceV2;
   }>;
 
 function verifiedRegistryAuthorityIsCurrent(
@@ -145,6 +148,7 @@ function unavailableTavernEnvironment(): CapturedWorkshopTavernState['environmen
     runtime: null,
     extensions: [],
     regexExecution: null,
+    scriptExecution: null,
   };
 }
 
@@ -171,6 +175,7 @@ export class WorkshopTavernController {
   readonly #createOpaqueId: () => string;
   readonly #createInstallationId: () => string;
   readonly #createRegexId: () => string;
+  readonly #createScriptId: () => string;
   readonly #now: () => number;
   readonly #onApplySucceeded: () => Promise<void>;
   #capture: CaptureRecord | null = null;
@@ -196,6 +201,7 @@ export class WorkshopTavernController {
     this.#createOpaqueId = options.createOpaqueId ?? randomToken;
     this.#createInstallationId = options.createInstallationId ?? uuidv4;
     this.#createRegexId = options.createRegexId ?? uuidv4;
+    this.#createScriptId = options.createScriptId ?? uuidv4;
     this.#now = options.now ?? Date.now;
     this.#onApplySucceeded = options.onApplySucceeded ?? (async () => undefined);
   }
@@ -417,11 +423,18 @@ export class WorkshopTavernController {
         });
       }
     }
-    const [worldbooks, characterRegexCapture, optionalCaptures] = await Promise.all([
+    const [
+      worldbooks,
+      characterRegexCapture,
+      characterScriptCapture,
+      optionalCaptures,
+    ] = await Promise.all([
       Promise.all([...projectedWorldbookNames].map(
         (name) => reader.readWorldbook(name),
       )),
       reader.captureCharacterRegexes(),
+      // Required content when the host can install scripts, like character Regex.
+      reader.captureCharacterScripts(),
       Promise.allSettled([
         reader.readGlobalRegexes(),
         reader.readPresetRegexes(),
@@ -430,7 +443,11 @@ export class WorkshopTavernController {
     ]);
     const [globalRegexCapture, presetRegexCapture, environmentCapture] =
       optionalCaptures;
-    if (characterRegexCapture.target.avatar !== scan.characterId) {
+    if (
+      characterRegexCapture.target.avatar !== scan.characterId
+      || (characterScriptCapture !== null
+        && characterScriptCapture.target.avatar !== scan.characterId)
+    ) {
       throw new WorkshopTavernHostError('character-changed', 'Workshop Tavern session character changed');
     }
     const regexes = characterRegexCapture.regexes;
@@ -443,12 +460,14 @@ export class WorkshopTavernController {
           runtime: false,
           extensions: false,
           regexExecution: false,
+          scriptExecution: false,
         });
     let state: CapturedWorkshopTavernState = Object.freeze({
       ...scan,
       worldbooks: Object.freeze(worldbooks),
       regexes: Object.freeze(regexes),
       externalRegexes: Object.freeze([]),
+      scriptTrees: characterScriptCapture?.trees ?? Object.freeze([]),
       environment,
       coverage: Object.freeze({
         primaryWorldbook: true,
@@ -459,6 +478,8 @@ export class WorkshopTavernController {
         runtime: environmentCoverage.runtime,
         extensions: environmentCoverage.extensions,
         regexExecution: environmentCoverage.regexExecution,
+        characterScripts: characterScriptCapture !== null,
+        scriptExecution: environmentCoverage.scriptExecution,
       }),
     });
     const diagnostics = [...ownership.diagnostics];
@@ -502,7 +523,9 @@ export class WorkshopTavernController {
       this.#createOpaqueId,
       diagnostics,
     );
-    const requiredEntryCount = snapshot.worldbookEntries.length + snapshot.regexes.length;
+    const requiredEntryCount = snapshot.worldbookEntries.length
+      + snapshot.regexes.length
+      + snapshot.scripts.length;
     if (requiredEntryCount > WORKSHOP_TAVERN_READ_LIMITS.entries) {
       throw new WorkshopTavernAdapterError({
         stage: 'snapshot-encoding',
@@ -512,7 +535,7 @@ export class WorkshopTavernController {
     }
     let snapshotBytes: Uint8Array;
     try {
-      snapshotBytes = encodeWorkshopTavernSnapshotBytesV5(snapshot);
+      snapshotBytes = encodeWorkshopTavernSnapshotBytesV6(snapshot);
     } catch (error) {
       throw new WorkshopTavernAdapterError(
         { stage: 'snapshot-encoding', field: 'snapshot',
@@ -531,7 +554,7 @@ export class WorkshopTavernController {
         requiredEntryCount + snapshot.externalRegexes.length + result.value.length
           > WORKSHOP_TAVERN_READ_LIMITS.entries
       ) continue;
-      const candidate: WorkshopTavernSnapshotV3 = {
+      const candidate: WorkshopTavernSnapshotV4 = {
         ...snapshot,
         externalRegexes: [
           ...snapshot.externalRegexes,
@@ -540,7 +563,7 @@ export class WorkshopTavernController {
         coverage: { ...snapshot.coverage, [coverageKey]: true },
       };
       try {
-        snapshotBytes = encodeWorkshopTavernSnapshotBytesV5(candidate);
+        snapshotBytes = encodeWorkshopTavernSnapshotBytesV6(candidate);
         snapshot = candidate;
       } catch (error) {
         if (!(error instanceof WorkshopTavernSnapshotLimitError)) throw error;
@@ -554,6 +577,7 @@ export class WorkshopTavernController {
     return {
       state,
       characterRegexCapture,
+      characterScriptCapture,
       snapshot,
       snapshotBytes,
       characterId: state.characterId,
@@ -669,6 +693,7 @@ export class WorkshopTavernController {
         source,
         evidence,
         this.#createRegexId,
+        this.#createScriptId,
       );
       const scope = createApplyReadbackScope(capture, plan, source);
       const planHash = await applyHash(plan, target);
@@ -907,6 +932,18 @@ export class WorkshopTavernController {
         if (this.#closed) throw new TypeError('Controller session was invalidated');
       }
 
+      // Character content first: the script writer confirms persistence and
+      // only then lets Tavern Helper start, restart or stop the scripts.
+      const scriptMutation = buildScriptMutation(prepared, preflight);
+      if (scriptMutation !== null && scriptMutationChangesState(scriptMutation)) {
+        failureDiagnostic = { stage: 'apply-write', field: 'character-scripts' };
+        await writeMutation(
+          'character-scripts',
+          () => this.#adapter.mutateCharacterScripts(scriptMutation),
+        );
+        if (this.#closed) throw new TypeError('Controller session was invalidated');
+      }
+
       const worldbookChanges = primaryWorldbookChanges(prepared, preflight);
       for (const [name, changes] of worldbookChanges) {
         if (changes.every((change) => change.expectedEnabled === change.enabled)) {
@@ -1065,7 +1102,7 @@ export class WorkshopTavernController {
     emit: Emit,
     message: HostMessageBody,
   ): void {
-    emit(workshopTavernHostMessageDataSchemaV4.parse({
+    emit(workshopTavernHostMessageDataSchemaV5.parse({
       source: WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
       channelId: this.#channelId,
       sessionNonce: this.#sessionNonce,
@@ -1079,7 +1116,7 @@ export class WorkshopTavernController {
     code: Extract<WorkshopTavernHostMessage, { type: 'failure' }>['code'],
     partial: boolean,
     diagnostic?: WorkshopTavernFailureDiagnostic,
-    evidence: WorkshopTavernFailureEvidenceV1 = {},
+    evidence: WorkshopTavernFailureEvidenceV2 = {},
   ): void {
     this.#emit(emit, {
       type: 'failure',

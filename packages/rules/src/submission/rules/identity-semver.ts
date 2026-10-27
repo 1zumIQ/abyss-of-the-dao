@@ -8,12 +8,12 @@ import type {
   ValidationRuleFindingV1,
 } from '@daoyuan/rules/findings';
 import type {
-  ValidationSnapshotDataV2,
+  ValidationSnapshotDataV3,
 } from '@daoyuan/domain/submission/validation-snapshot';
 
 import { ruleFinding, versionLocator } from '../findings';
 
-export const packageIdentitySemverRule = defineRule<ValidationSnapshotDataV2, ValidationRuleFindingV1>({
+export const packageIdentitySemverRule = defineRule<ValidationSnapshotDataV3, ValidationRuleFindingV1>({
   ruleId: 'package.identity-semver',
   ruleVersion: '1',
   target: 'version',

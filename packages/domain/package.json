@@ -20,6 +20,7 @@
     "./dymod/content-schemas": "./src/dymod/content-schemas.ts",
     "./dymod/content-text": "./src/dymod/content-text.ts",
     "./dymod/contracts": "./src/dymod/contracts.ts",
+    "./dymod/entry-kinds": "./src/dymod/entry-kinds.ts",
     "./dymod/identity-contracts": "./src/dymod/identity-contracts.ts",
     "./dymod/key-registry": "./src/dymod/key-registry.ts",
     "./dymod/manifest-codec": "./src/dymod/manifest-codec.ts",
@@ -69,6 +70,7 @@
     "./submission/validation-snapshot": "./src/submission/validation-snapshot.ts",
     "./tavern": "./src/tavern/contracts.ts",
     "./tavern/character-regex-contract": "./src/tavern/character-regex-contract.ts",
+    "./tavern/helper-script": "./src/tavern/helper-script.ts",
     "./tavern/read-limits": "./src/tavern/read-limits.ts",
     "./tavern/reporting": "./src/tavern/reporting.ts"
   },

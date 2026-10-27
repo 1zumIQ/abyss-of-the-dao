@@ -24,9 +24,12 @@ import {
   readWorkshopWorldbookState,
   projectPersistedWorldbookEntries,
   readCharacterRegexesFromPayload,
+  readCharacterScriptTrees,
   readPersistedCharacter,
   readPersistedTavernSettings,
+  readTavernHelperScopeScriptIds,
   projectPersistedAdditionalBindings,
+  sameCharacterScriptsIgnoringRuntimeState,
 } from './owner-host';
 
 const MAX_TRACKED_READS = 2_048;
@@ -68,6 +71,34 @@ type CharacterRegexCapture = Readonly<{
   target: CharacterRegexTarget;
   rawRegexes: readonly unknown[];
 }>;
+
+type CharacterScriptCapture = Readonly<{
+  target: CharacterRegexTarget;
+  rawTrees: readonly unknown[];
+  /** IDs Helper's global and preset collections already use. */
+  hostScriptIds: readonly string[];
+}>;
+
+type HostFunction = (...args: unknown[]) => unknown;
+
+/**
+ * Tavern Helper's character script collection API (`src/function/script.ts`),
+ * which every script iframe inherits from `TavernHelper`. Without both the
+ * reader and the activation setter the host cannot install scripts.
+ */
+export function readTavernHelperScriptCollectionApi(sourceWindow: Window): Readonly<{
+  getScriptTrees: HostFunction;
+  replaceScriptTrees: HostFunction;
+}> | null {
+  const source = sourceWindow as Window & Record<string, unknown>;
+  return typeof source.getScriptTrees === 'function'
+    && typeof source.replaceScriptTrees === 'function'
+    ? {
+        getScriptTrees: source.getScriptTrees as HostFunction,
+        replaceScriptTrees: source.replaceScriptTrees as HostFunction,
+      }
+    : null;
+}
 
 type WorkshopWorldbookSnapshot =
   | Readonly<{ status: 'absent' }>
@@ -212,6 +243,20 @@ function captureSessionCharacterRegexes(
   });
 }
 
+/** This page's loaded card, which is what Helper's character store loaded. */
+function captureSessionCharacterScripts(
+  sourceWindow: Window,
+  getScriptTrees: HostFunction,
+): CharacterScriptCapture | null {
+  const state = readSessionCharacter(sourceWindow);
+  if (state === null) return null;
+  return Object.freeze({
+    target: Object.freeze({ sessionIndex: state.characterId, avatar: state.avatar }),
+    rawTrees: Object.freeze(cloneHostValue(sourceWindow, [...readCharacterScriptTrees(state.character)])),
+    hostScriptIds: readTavernHelperScopeScriptIds(getScriptTrees, sourceWindow),
+  });
+}
+
 function readSessionWorldbookNames(sourceWindow: Window): readonly string[] | null {
   const getWorldbookNames = (sourceWindow as Window & Record<string, unknown>).getWorldbookNames;
   if (typeof getWorldbookNames !== 'function') return null;
@@ -258,6 +303,7 @@ export function createWorkshopReadBridge(
   freshness: ReadFreshness = 'durable',
   readCachedWorldbook?: (name: string, signal?: AbortSignal) => Promise<WorkshopWorldbookState | null>,
 ) {
+  const scriptApi = readTavernHelperScriptCollectionApi(sourceWindow);
   return Object.freeze({
     getCharWorldbookNames: async (character: unknown, options?: unknown) => {
       if (character !== 'current') {
@@ -293,6 +339,21 @@ export function createWorkshopReadBridge(
       return (freshness === 'session' ? captureSessionCharacterRegexes(sourceWindow) : null)
         ?? captureWorkshopCharacterRegexes(sourceWindow, readCharacter, signal);
     },
+    // Absent when Helper cannot install scripts: script coverage is then unknown.
+    ...(scriptApi === null ? {} : {
+      captureWorkshopCharacterScripts: async (options?: unknown) => {
+        const signal = readOptionalSignal(options);
+        return (freshness === 'session'
+          ? captureSessionCharacterScripts(sourceWindow, scriptApi.getScriptTrees)
+          : null)
+          ?? captureWorkshopCharacterScripts(
+            sourceWindow,
+            scriptApi.getScriptTrees,
+            readCharacter,
+            signal,
+          );
+      },
+    }),
   });
 }
 
@@ -473,6 +534,48 @@ async function captureWorkshopCharacterRegexes(
   return Object.freeze({
     target,
     rawRegexes: Object.freeze(cloneHostValue(sourceWindow, persistedRegexes)),
+  });
+}
+
+/**
+ * Durable script capture. The persisted collection must agree with the card
+ * this page loaded, apart from the state running scripts rewrite: Helper
+ * saves those changes asynchronously, so an in-flight save is not a
+ * disagreement. The persisted collection is the captured value.
+ */
+async function captureWorkshopCharacterScripts(
+  sourceWindow: Window,
+  getScriptTrees: HostFunction,
+  readCharacter: PersistedCharacterReader = readPersistedCharacter,
+  signal?: AbortSignal,
+): Promise<CharacterScriptCapture> {
+  const initial = getCurrentCharacterRegexState(sourceWindow);
+  const persisted = readCharacterScriptTrees(await readCharacter(
+    sourceWindow,
+    initial.context,
+    initial.avatar,
+    signal,
+  ));
+  const final = getCurrentCharacterRegexState(sourceWindow);
+  if (
+    final.characterId !== initial.characterId
+    || final.avatar !== initial.avatar
+  ) {
+    throw new WorkshopTavernHostError('character-changed', 'SillyTavern character changed while reading');
+  }
+  if (!sameCharacterScriptsIgnoringRuntimeState(
+    readCharacterScriptTrees(final.character),
+    persisted,
+  )) {
+    throw new WorkshopTavernHostError(
+      'character-scripts-unsynchronized',
+      'Tavern Helper character scripts are not synchronized with persistence',
+    );
+  }
+  return Object.freeze({
+    target: Object.freeze({ sessionIndex: initial.characterId, avatar: initial.avatar }),
+    rawTrees: Object.freeze(cloneHostValue(sourceWindow, [...persisted])),
+    hostScriptIds: readTavernHelperScopeScriptIds(getScriptTrees, sourceWindow),
   });
 }
 

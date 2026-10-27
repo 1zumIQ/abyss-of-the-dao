@@ -3,14 +3,14 @@ import 'server-only';
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import {
   listReviewQueueQuerySchemaV1,
-  reviewSubmissionEntryRawTransportSchemaV1,
+  reviewSubmissionEntryRawTransportSchemaV2,
   WorkshopReviewError,
   type ListReviewQueueQueryV1,
   type ReviewQueueTransportV1,
-  type ReviewSubmissionDetailTransportV3,
-  type ReviewSubmissionEntryRawTransportV1,
+  type ReviewSubmissionDetailTransportV4,
+  type ReviewSubmissionEntryRawTransportV2,
   type ReviewSubmissionSectionQueryV2,
-  type ReviewSubmissionSectionTransportV2,
+  type ReviewSubmissionSectionTransportV3,
   type SubmissionRejectionReadModelV1,
 } from '@daoyuan/review/domain';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
@@ -63,13 +63,13 @@ type WorkshopReviewReadOperations<Transaction> = Readonly<{
     transaction: Transaction,
     submissionId: unknown,
     queryOptions?: Readonly<{ includeInitialSections: boolean }>,
-  ) => Promise<ReviewSubmissionDetailTransportV3>;
+  ) => Promise<ReviewSubmissionDetailTransportV4>;
   getSubmissionSection: (
     actor: WorkshopActor,
     transaction: Transaction,
     submissionId: unknown,
     query: ReviewSubmissionSectionQueryV2,
-  ) => Promise<ReviewSubmissionSectionTransportV2>;
+  ) => Promise<ReviewSubmissionSectionTransportV3>;
   getSubmissionReadme: (
     actor: WorkshopActor,
     transaction: Transaction,
@@ -80,7 +80,7 @@ type WorkshopReviewReadOperations<Transaction> = Readonly<{
     transaction: Transaction,
     submissionId: unknown,
     entryId: string,
-  ) => Promise<ReviewSubmissionEntryRawTransportV1>;
+  ) => Promise<ReviewSubmissionEntryRawTransportV2>;
   getSubmissionStyle: (
     actor: WorkshopActor,
     transaction: Transaction,
@@ -236,7 +236,7 @@ export function createWorkshopReviewReadOperations<Transaction>(
       if (!entry) {
         throw new WorkshopReviewError('SUBMISSION_NOT_FOUND', 'Review entry not found');
       }
-      return reviewSubmissionEntryRawTransportSchemaV1.parse({
+      return reviewSubmissionEntryRawTransportSchemaV2.parse({
         entryId,
         type: entry.type,
         content: entry.content,

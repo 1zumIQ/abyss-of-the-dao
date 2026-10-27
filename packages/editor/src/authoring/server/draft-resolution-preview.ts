@@ -11,7 +11,7 @@ import {
   type WorkshopDraftResolutionPreviewV1,
   type WorkshopDraftResolutionPreviewVersionV1,
 } from '@daoyuan/editor/authoring/domain';
-import { packageVersionSchema } from '@daoyuan/domain/mod-content';
+import { packageVersionSchema, workshopEntryDefaultEnabled } from '@daoyuan/domain/mod-content';
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import {
   prePublicationPackageCandidateSchemaV1,
@@ -85,9 +85,7 @@ function parseResolutionCandidate(
       .map(([entryId, entry]) => ({
         entryId,
         kind: entry.type,
-        defaultEnabled: entry.type === 'regex'
-          ? !entry.content.disabled
-          : entry.content.worldbook.enabled,
+        defaultEnabled: workshopEntryDefaultEnabled(entry),
       })),
   });
 }
