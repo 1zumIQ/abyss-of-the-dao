@@ -89,6 +89,9 @@ runtime. Install the declared dependencies from the repository root:
 pnpm install --frozen-lockfile
 ```
 
+For local Tavern hosts, extensions and upstream data checkouts, see
+[third-party repositories and worktree initialization](./docs/development/third-party.md).
+
 Configure the owning app's local environment from its checked-in examples before
 starting services. Wiki and Scripts use their `.env.example` templates. Workshop
 Cloudflare development uses `.env.cloudflare.preview` plus
