@@ -19,7 +19,7 @@ import {
   packageDetailResponseCodec,
   packageListQueryCodec,
   packageListResponseEnvelopeSchemaV1,
-  publicExactReleaseDetailSchemaV2,
+  publicExactReleaseDetailSchemaV3,
   publicPackageListItemSchemaV1,
   publicReleaseAssetSchemaV1,
   publicReleaseHistorySchemaV1,
@@ -33,7 +33,7 @@ import {
   releaseHistoryResponseCodec,
   releaseRelationsResponseCodec,
   workshopRegistryErrorCodeSchema,
-  type PublicExactReleaseDetailV2,
+  type PublicExactReleaseDetailV3,
   type PublicPackageListItemV1,
   type PublicPublisherSummaryV1,
   type PublicReleaseOverviewV2,
@@ -110,7 +110,7 @@ const exactRelease: PublicReleaseOverviewV2 = {
   publishedAt: latestRelease.publishedAt,
 };
 
-const exactReleaseDetail: PublicExactReleaseDetailV2 = {
+const exactReleaseDetail: PublicExactReleaseDetailV3 = {
   packageId: exactRelease.packageId,
   type: exactRelease.type,
   version: exactRelease.version,
@@ -118,7 +118,7 @@ const exactReleaseDetail: PublicExactReleaseDetailV2 = {
   displayName: exactRelease.displayName,
   summary: exactRelease.summary,
   tags: exactRelease.tags,
-  contentCounts: exactRelease.contentCounts,
+  contentCounts: { ...exactRelease.contentCounts, script: 0 },
   relationCounts: exactRelease.relationCounts,
   hasReadme: exactRelease.hasReadme,
   artifact: exactRelease.artifact,
@@ -154,13 +154,13 @@ describe('Workshop registry public contracts', () => {
     expect(exactReleaseDetailResponseCodec.decode({
       schemaVersion: 1,
       data: historicalRelease,
-    })).toEqual({ schemaVersion: 2, data: exactRelease });
+    })).toEqual({ schemaVersion: 3, data: exactReleaseDetail });
     expect(packageDetailResponseCodec.decode({
       schemaVersion: 1,
       data: { packageId, type: 'mod', publisher, latestRelease: historicalRelease },
     })).toEqual({
-      schemaVersion: 2,
-      data: { packageId, type: 'mod', publisher, latestRelease: exactRelease },
+      schemaVersion: 3,
+      data: { packageId, type: 'mod', publisher, latestRelease: exactReleaseDetail },
     });
     expect(packageDetailResponseCodec.decode({
       schemaVersion: 1,
@@ -193,9 +193,9 @@ describe('Workshop registry public contracts', () => {
       exactReleaseDetailResponseCodec,
       '{"schemaVersion":1,"data":{"packageId":"mod:pub_v1_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.snow","type":"mod","version":"1.2.0","availability":"available","displayName":"Snow","summary":"A quiet snow package","tags":["story"],"contentCounts":{"worldbook":1,"character":0,"regex":0,"assets":1},"relationCounts":{"dependencies":1,"conflicts":0},"hasReadme":true,"artifact":{"sha256":"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc","byteLength":4096,"contentType":"application/octet-stream","downloadUrl":"/workshop/api/registry/packages/mod%3Apub_v1_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.snow/releases/1.2.0/artifact"},"publishedAt":"2026-07-19T02:00:00.000Z"}}',
     );
-    expect(exactReleaseV1.schemaVersion).toBe(2);
+    expect(exactReleaseV1.schemaVersion).toBe(3);
     expect(exactReleaseV1.data.contentCounts).toEqual({
-      openingPresets: 0, worldbook: 1, character: 0, regex: 0, assets: 1,
+      openingPresets: 0, worldbook: 1, character: 0, regex: 0, script: 0, assets: 1,
     });
     expect(exactReleaseV1.data.relationCounts).toEqual({ dependencies: 1, conflicts: 0 });
     expect(exactReleaseV1.data.artifact.downloadUrl).toBe(
@@ -206,8 +206,9 @@ describe('Workshop registry public contracts', () => {
       packageDetailResponseCodec,
       '{"schemaVersion":1,"data":{"packageId":"mod:pub_v1_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.snow","type":"mod","publisher":{"publisherId":"pub_v1_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","currentDisplayName":"Snow Author","currentAvatarUrl":null},"latestRelease":{"packageId":"mod:pub_v1_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.snow","type":"mod","version":"1.2.0","availability":"available","displayName":"Snow","summary":"A quiet snow package","tags":["story"],"contentCounts":{"worldbook":1,"character":0,"regex":0,"assets":1},"relationCounts":{"dependencies":1,"conflicts":0},"hasReadme":true,"artifact":{"sha256":"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc","byteLength":4096,"contentType":"application/octet-stream","downloadUrl":"/workshop/api/registry/packages/mod%3Apub_v1_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.snow/releases/1.2.0/artifact"},"publishedAt":"2026-07-19T02:00:00.000Z"}}}',
     );
-    expect(packageDetailV1.schemaVersion).toBe(2);
+    expect(packageDetailV1.schemaVersion).toBe(3);
     expect(packageDetailV1.data.latestRelease?.contentCounts.openingPresets).toBe(0);
+    expect(packageDetailV1.data.latestRelease?.contentCounts.script).toBe(0);
     expect(decodeFrozenBytes(
       packageDetailResponseCodec,
       '{"schemaVersion":1,"data":{"packageId":"dlc:daoyuan.winter","type":"dlc","publisher":null,"latestRelease":null}}',
@@ -218,12 +219,36 @@ describe('Workshop registry public contracts', () => {
       '{"schemaVersion":1,"data":{"packageId":"dlc:daoyuan.winter","version":"2.0.0","entries":[{"entryId":"entry_01890d57-02d8-7cc1-98a1-123456789abc","kind":"worldbook","ordinal":0,"defaultEnabled":true}]}}',
     );
     expect(releaseEntriesV1).toEqual({
-      schemaVersion: 2,
+      schemaVersion: 3,
       data: {
         packageId: 'dlc:daoyuan.winter',
         version: '2.0.0',
         entries: [releaseEntry],
       },
+    });
+
+    // Frozen bytes of the v2 writers before script counts and script entries.
+    const exactReleaseV2 = decodeFrozenBytes(
+      exactReleaseDetailResponseCodec,
+      '{"schemaVersion":2,"data":{"packageId":"mod:pub_v1_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.snow","type":"mod","version":"1.2.0","availability":"available","displayName":"Snow","summary":"A quiet snow package","tags":["story"],"contentCounts":{"worldbook":0,"character":0,"regex":0,"assets":0,"openingPresets":1},"relationCounts":{"dependencies":0,"conflicts":0},"hasReadme":true,"artifact":{"sha256":"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc","byteLength":4096,"contentType":"application/octet-stream","downloadUrl":"/workshop/api/registry/packages/mod%3Apub_v1_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.snow/releases/1.2.0/artifact"},"publishedAt":"2026-07-19T02:00:00.000Z"}}',
+    );
+    expect(exactReleaseV2.schemaVersion).toBe(3);
+    expect(exactReleaseV2.data.contentCounts).toEqual({
+      openingPresets: 1, worldbook: 0, character: 0, regex: 0, script: 0, assets: 0,
+    });
+    expect(decodeFrozenBytes(
+      packageDetailResponseCodec,
+      '{"schemaVersion":2,"data":{"packageId":"dlc:daoyuan.winter","type":"dlc","publisher":null,"latestRelease":null}}',
+    )).toEqual({
+      schemaVersion: 3,
+      data: { packageId: 'dlc:daoyuan.winter', type: 'dlc', publisher: null, latestRelease: null },
+    });
+    expect(decodeFrozenBytes(
+      releaseEntriesResponseCodec,
+      '{"schemaVersion":2,"data":{"packageId":"dlc:daoyuan.winter","version":"2.0.0","entries":[]}}',
+    )).toEqual({
+      schemaVersion: 3,
+      data: { packageId: 'dlc:daoyuan.winter', version: '2.0.0', entries: [] },
     });
 
     expect(decodeFrozenBytes(
@@ -269,43 +294,75 @@ describe('Workshop registry public contracts', () => {
     });
   });
 
-  it('writes pure-preset detail responses as v2 without widening historical v1', () => {
+  it('reads pure-preset v2 detail responses and writes them as v3 with zero scripts', () => {
     const presetRelease = {
       ...exactRelease,
       contentCounts: { worldbook: 0, character: 0, regex: 0, assets: 0, openingPresets: 1 },
       relationCounts: { dependencies: 0, conflicts: 0 },
     };
-    const releaseResponse = exactReleaseDetailResponseCodec.encode(presetRelease);
-    const packageResponse = packageDetailResponseCodec.encode({
-      packageId, type: 'mod', publisher, latestRelease: presetRelease,
-    });
-    expect(releaseResponse).toEqual({ schemaVersion: 2, data: presetRelease });
-    expect(packageResponse.schemaVersion).toBe(2);
-    expect(exactReleaseDetailResponseCodec.decode(releaseResponse)).toEqual(releaseResponse);
-    expect(packageDetailResponseCodec.decode(packageResponse)).toEqual(packageResponse);
+    const currentPresetRelease = {
+      ...presetRelease,
+      contentCounts: { ...presetRelease.contentCounts, script: 0 },
+    };
+    expect(exactReleaseDetailResponseCodec.decode({ schemaVersion: 2, data: presetRelease }))
+      .toEqual({ schemaVersion: 3, data: currentPresetRelease });
+    expect(packageDetailResponseCodec.decode({
+      schemaVersion: 2,
+      data: { packageId, type: 'mod', publisher, latestRelease: presetRelease },
+    }).data.latestRelease).toEqual(currentPresetRelease);
+    expect(exactReleaseDetailResponseCodec.encode(currentPresetRelease))
+      .toEqual({ schemaVersion: 3, data: currentPresetRelease });
     expect(exactReleaseDetailResponseCodec.safeDecode({
-      ...releaseResponse, schemaVersion: 1,
-    }).success).toBe(false);
-    expect(packageDetailResponseCodec.safeDecode({
-      ...packageResponse, schemaVersion: 1,
+      schemaVersion: 1, data: presetRelease,
     }).success).toBe(false);
     expect(exactReleaseDetailResponseCodec.safeDecode({
-      ...releaseResponse,
+      schemaVersion: 2,
       data: { ...presetRelease, contentCounts: { ...presetRelease.contentCounts, openingPresets: 0 } },
     }).success).toBe(false);
   });
 
+  it('writes script counts only in v3 detail responses', () => {
+    const scriptRelease = {
+      ...exactReleaseDetail,
+      contentCounts: { worldbook: 0, character: 0, regex: 0, script: 2, assets: 0, openingPresets: 0 },
+    };
+    const releaseResponse = exactReleaseDetailResponseCodec.encode(scriptRelease);
+    const packageResponse = packageDetailResponseCodec.encode({
+      packageId, type: 'mod', publisher, latestRelease: scriptRelease,
+    });
+    expect(releaseResponse).toEqual({ schemaVersion: 3, data: scriptRelease });
+    expect(packageResponse.schemaVersion).toBe(3);
+    expect(exactReleaseDetailResponseCodec.decode(releaseResponse)).toEqual(releaseResponse);
+    expect(packageDetailResponseCodec.decode(packageResponse)).toEqual(packageResponse);
+    // A script-only release cannot be described by the historical counts.
+    for (const schemaVersion of [1, 2]) {
+      expect(exactReleaseDetailResponseCodec.safeDecode({
+        ...releaseResponse, schemaVersion,
+      }).success).toBe(false);
+      expect(packageDetailResponseCodec.safeDecode({
+        ...packageResponse, schemaVersion,
+      }).success).toBe(false);
+    }
+    for (const script of [0, -1]) {
+      expect(exactReleaseDetailResponseCodec.safeDecode({
+        ...releaseResponse,
+        data: { ...scriptRelease, contentCounts: { ...scriptRelease.contentCounts, script } },
+      }).success).toBe(false);
+    }
+  });
+
   it('retains nonempty v1 entry inventories while allowing empty v2 inventories', () => {
     const current = releaseEntriesResponseCodec.encode({ packageId, version: '1.2.0', entries: [] });
-    expect(current.schemaVersion).toBe(2);
+    expect(current.schemaVersion).toBe(3);
     expect(releaseEntriesResponseCodec.decode(current)).toEqual(current);
+    expect(releaseEntriesResponseCodec.decode({ ...current, schemaVersion: 2 })).toEqual(current);
     expect(releaseEntriesResponseCodec.safeDecode({ ...current, schemaVersion: 1 }).success).toBe(false);
     expect(releaseEntriesResponseCodec.decode({
       schemaVersion: 1,
       data: { ...current.data, entries: [releaseEntry] },
-    })).toEqual({ schemaVersion: 2, data: { ...current.data, entries: [releaseEntry] } });
-    expect(releaseEntriesResponseCodec.safeDecode({ ...current, schemaVersion: 3 }).success).toBe(false);
-    for (const schemaVersion of [1, 2]) {
+    })).toEqual({ schemaVersion: 3, data: { ...current.data, entries: [releaseEntry] } });
+    expect(releaseEntriesResponseCodec.safeDecode({ ...current, schemaVersion: 4 }).success).toBe(false);
+    for (const schemaVersion of [1, 2, 3]) {
       expect(releaseEntriesResponseCodec.safeDecode({
         schemaVersion,
         data: { ...current.data, entries: [{ ...releaseEntry, ordinal: 1 }] },
@@ -313,6 +370,42 @@ describe('Workshop registry public contracts', () => {
       expect(releaseEntriesResponseCodec.safeDecode({
         schemaVersion,
         data: { ...current.data, entries: [releaseEntry, { ...releaseEntry, ordinal: 1 }] },
+      }).success).toBe(false);
+    }
+  });
+
+  it('lists script entries after Regex entries only in v3 inventories', () => {
+    const regexEntry = {
+      entryId: 'entry_01890d57-02d8-7cc1-98a1-123456789abd',
+      kind: 'regex' as const,
+      ordinal: 0,
+      defaultEnabled: false,
+    };
+    const scriptEntries = [0, 1].map((ordinal) => ({
+      entryId: `entry_01890d57-02d8-7cc1-98a1-12345678900${ordinal}`,
+      kind: 'script' as const,
+      ordinal,
+      defaultEnabled: ordinal === 0,
+    }));
+    const data = {
+      packageId,
+      version: '1.2.0',
+      entries: [releaseEntry, regexEntry, ...scriptEntries],
+    };
+    expect(releaseEntriesResponseCodec.encode(data)).toEqual({ schemaVersion: 3, data });
+    expect(releaseEntriesResponseCodec.decode({ schemaVersion: 3, data })).toEqual({ schemaVersion: 3, data });
+    for (const schemaVersion of [1, 2]) {
+      expect(releaseEntriesResponseCodec.safeDecode({ schemaVersion, data }).success).toBe(false);
+    }
+    for (const entries of [
+      [releaseEntry, scriptEntries[0], regexEntry],
+      [scriptEntries[0], releaseEntry],
+      [releaseEntry, scriptEntries[1]],
+      [releaseEntry, scriptEntries[0], scriptEntries[0]],
+    ]) {
+      expect(releaseEntriesResponseCodec.safeDecode({
+        schemaVersion: 3,
+        data: { ...data, entries },
       }).success).toBe(false);
     }
   });
@@ -689,8 +782,8 @@ describe('Workshop registry public contracts', () => {
       availability: 'yanked' as const,
       artifact: { ...exactReleaseDetail.artifact, downloadUrl: null },
     };
-    expect(publicExactReleaseDetailSchemaV2.parse(yanked)).toEqual(yanked);
-    expect(publicExactReleaseDetailSchemaV2.safeParse({
+    expect(publicExactReleaseDetailSchemaV3.parse(yanked)).toEqual(yanked);
+    expect(publicExactReleaseDetailSchemaV3.safeParse({
       ...yanked,
       artifact: exactReleaseDetail.artifact,
     }).success).toBe(false);

@@ -3,7 +3,7 @@ import type {
   EditorNavigationState,
   WorkshopAuthoringAssetsReadModelV1,
   WorkshopAuthoringEditorBasicV1,
-  WorkshopAuthoringEntryReadModelV1,
+  WorkshopAuthoringEntryReadModelV2,
 } from '@daoyuan/editor/authoring/domain';
 
 import { BasicInformationForm } from './basic/BasicInformationForm';
@@ -12,7 +12,7 @@ import { useEntryImageUpload } from './entries/use-entry-image-upload';
 
 export function QuickCharacterWorkspace({ initial, entry, assets, editable, navigation }: Readonly<{
   initial: WorkshopAuthoringEditorBasicV1;
-  entry: WorkshopAuthoringEntryReadModelV1;
+  entry: WorkshopAuthoringEntryReadModelV2;
   assets: WorkshopAuthoringAssetsReadModelV1;
   editable: boolean;
   navigation: EditorNavigationState;

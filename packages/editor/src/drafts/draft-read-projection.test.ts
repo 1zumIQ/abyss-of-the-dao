@@ -4,7 +4,7 @@ import { createWorkshopPGliteTestDatabase, withReplicaFixtureWrites, type Worksh
 import { inLoggedTransaction, type QueryLogEntry } from '@daoyuan/database/testing/workshop/query-log';
 import { createBlankAuthoringDraft } from '@daoyuan/editor/domain/blank-draft';
 import { createDraftEntry } from '@daoyuan/editor/domain/entry-mutations';
-import type { AuthoringDraftDataV2 } from '@daoyuan/domain/mod-content/draft';
+import type { AuthoringDraftDataV3 } from '@daoyuan/domain/mod-content/draft';
 import { workshopAuthoringDrafts } from '@daoyuan/database/workshop/schema';
 import { eq } from 'drizzle-orm';
 import { createHash } from 'node:crypto';
@@ -21,7 +21,7 @@ const workItemId = '01890d57-02d8-7cc1-98a1-123456789ab3';
 const profileId = '01890d57-02d8-7cc1-98a1-123456789ab4';
 const stylePath = 'assets/theme.css';
 let testDatabase: WorkshopPGliteTestDatabase;
-let draft: AuthoringDraftDataV2;
+let draft: AuthoringDraftDataV3;
 
 beforeEach(async () => {
   testDatabase = await createWorkshopPGliteTestDatabase();
@@ -30,7 +30,7 @@ beforeEach(async () => {
       entryId: () => entryId, regexId: () => '',
     }).draft,
     styles: { [stylePath]: '雪😀\\"\n' },
-    ordering: { worldbookOrder: [entryId], regexOrder: [], styleOrder: [stylePath], openingPresetOrder: [] },
+    ordering: { worldbookOrder: [entryId], regexOrder: [], styleOrder: [stylePath], openingPresetOrder: [], scriptOrder: [] },
   };
   const encoded = encodeAuthoringDraftForStorage(draft);
   await withReplicaFixtureWrites(testDatabase.database, () => testDatabase.database.query(`

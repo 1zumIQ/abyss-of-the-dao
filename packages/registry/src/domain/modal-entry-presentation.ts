@@ -41,7 +41,8 @@ export function projectWorkshopModalAsset(
   entryId: string,
 ): WorkshopModalAssetEnvelopeV4 {
   const entry = document.entries[entryId];
-  if (!entry || entry.type === 'regex') {
+  // Only Worldbook and Character entities have a shared ModalAsset.
+  if (!entry || entry.type === 'regex' || entry.type === 'script') {
     throw new WorkshopModalEntryPresentationError();
   }
   const dimensionsByUrl = new Map(

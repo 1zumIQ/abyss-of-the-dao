@@ -36,11 +36,11 @@ const packages = await Promise.all(['creator', 'regular'].map(async kind => {
     package: identity, summary: 'Disposable native installation acceptance', tags: ['utility'],
     dependencies: { 'daoyuan.worldbook.core.mvu': OPENING_CORE_VERSIONS.join(' || ') }, conflicts: kind === 'creator' ? { [creatorId]: '*' } : {},
     entries: { [entryId]: kind === 'creator' ? { type: 'regex', content: regex } : { type: 'worldbook', content: { displayName: 'Retained ordinary content', worldbook: createDymodTestWorldbook(), images: [] } } },
-    openingPresets: {}, ordering: { worldbookOrder: kind === 'regular' ? [entryId] : [], regexOrder: kind === 'creator' ? [entryId] : [], styleOrder: [], openingPresetOrder: [] }, readme: null, styles: {}, assets: {},
+    openingPresets: {}, ordering: { worldbookOrder: kind === 'regular' ? [entryId] : [], regexOrder: kind === 'creator' ? [entryId] : [], styleOrder: [], openingPresetOrder: [], scriptOrder: [] }, readme: null, styles: {}, assets: {},
   }).data;
   const compiled = compileDymodContent({ submissionContent: content, verifiedPublicBlobs: [] });
   const built = await buildDymodArchive(compiled, { ...fixture.options, verificationContext: { ...fixture.options.verificationContext, expectedPackage: content.package, packageRecordId: recordId, trustedCatalog } });
-  const document = await identifyReleaseDocument({ schemaVersion: 2, package: content.package, summary: content.summary, tags: content.tags,
+  const document = await identifyReleaseDocument({ schemaVersion: 3, package: content.package, summary: content.summary, tags: content.tags,
     artifact: { sha256: built.artifactSha256, byteLength: built.artifactBytes.byteLength, mediaType: 'application/vnd.daoyuan.dymod+zip' }, dependencies: content.dependencies, conflicts: content.conflicts,
     entries: compiled.entries, openingPresets: {}, ordering: content.ordering, readme: null, styles: {}, assets: {} });
   return { kind, recordId, entryId, content, built, document };

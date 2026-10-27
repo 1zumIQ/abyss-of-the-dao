@@ -15,11 +15,11 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState, type FocusEven
 import type {
   EditorTextPosition,
   WorkshopAuthoringAssetsReadModelV1,
-  WorkshopAuthoringEntryReadModelV1,
+  WorkshopAuthoringEntryReadModelV2,
   WorkshopAuthoringMode,
 } from '@daoyuan/editor/authoring/domain';
 import { withDefaultCharacterNameKey, withEntryRecursionDisabled } from '@daoyuan/editor/domain/entry-mutations';
-import { WORKSHOP_IMAGE_NAME_MAX_LENGTH, type DraftEntryV1 } from '@daoyuan/domain/mod-content';
+import { WORKSHOP_IMAGE_NAME_MAX_LENGTH, type DraftEntryV3 } from '@daoyuan/domain/mod-content';
 import { ENTRY_RECURSION_ACTIVATION_FINDING_CODE } from '@daoyuan/rules/entry';
 import { LoadingIcon } from '@daoyuan/ui/loading-icon';
 import { HelpHint } from '@daoyuan/ui/help-hint';
@@ -28,14 +28,24 @@ import { Notice } from '@daoyuan/ui/notice';
 import { convertEntry, deleteEntry, getEntry, updateEntry } from '../../api/entries';
 import { presentDraftSaveMessage } from '../../failures';
 import { ConfirmDialog } from '@daoyuan/workshop-client/shell/ConfirmDialog';
-import { useAutosave, useDraftCoordinator, useDraftSection } from '../../state';
+import {
+  useAutosave,
+  useDraftCoordinator,
+  useDraftScriptEditingEnabled,
+  useDraftSection,
+} from '../../state';
 import { useDraftWebMcpSectionPort } from '../../webmcp/DraftWebMcpProvider';
 import { workshopDraftWebMcpValueSchemas } from '../../webmcp/draft-tool-contracts';
 import { useAuthoringFieldIssues } from '../AuthoringIssues';
 import { localEntryIssues } from '@daoyuan/editor/ui/local-validation';
 import { entryFieldIdForPointer, focusEditorElement, focusTextPosition } from '../navigation';
 import { CharacterDependencyNotice } from './CharacterDependencyNotice';
-import { RegexFields, WorldbookFields, type WorldbookFieldsHandle } from './EntryFields';
+import {
+  RegexFields,
+  ScriptFields,
+  WorldbookFields,
+  type WorldbookFieldsHandle,
+} from './EntryFields';
 import { EntryImagesEditor } from './EntryImagesEditor';
 import { getEntryTypeCopy } from './EntryOrderGroup';
 
@@ -44,7 +54,7 @@ export interface EntryEditorProps {
   closeAllRecursionPending?: boolean;
   editable: boolean;
   focusPointer: string | null;
-  initial: WorkshopAuthoringEntryReadModelV1;
+  initial: WorkshopAuthoringEntryReadModelV2;
   onCloseAllRecursion?: () => void | Promise<void>;
   onDeleted?: (entryId: string) => void;
   onEntryCollectionMutationPendingChange?: (pending: boolean) => void;
@@ -56,10 +66,16 @@ export interface EntryEditorProps {
   variant?: WorkshopAuthoringMode;
 }
 
+function entryLabelOf(entry: DraftEntryV3): string {
+  if (entry.type === 'regex') return entry.content.scriptName;
+  if (entry.type === 'script') return entry.content.name;
+  return entry.content.displayName;
+}
+
 export const EntryEditor = memo(function EntryEditor({
   assets,
   closeAllRecursionPending = false,
-  editable,
+  editable: sectionEditable,
   focusPointer,
   initial,
   onCloseAllRecursion,
@@ -72,19 +88,23 @@ export const EntryEditor = memo(function EntryEditor({
   const { locale } = useLocale();
   const translateCopy = useTranslations(messages);
   const coordinator = useDraftCoordinator();
+  const scriptEditingEnabled = useDraftScriptEditingEnabled();
+  // Script entries stay visible but read-only while script editing is closed.
+  const scriptLocked = initial.entry.type === 'script' && !scriptEditingEnabled;
+  const editable = sectionEditable && !scriptLocked;
   const adapter = useMemo(() => ({
     load: async () => {
       const loaded = await getEntry(initial.draftId, initial.entryId);
       return { revision: loaded.revision, value: loaded.entry };
     },
-    save: (entry: DraftEntryV1, expectedRevision: number) => updateEntry({
+    save: (entry: DraftEntryV3, expectedRevision: number) => updateEntry({
       draftId: initial.draftId,
       entryId: initial.entryId,
       expectedRevision,
       entry,
     }),
   }), [initial.draftId, initial.entryId]);
-  const controller = useDraftSection<DraftEntryV1>(`entry:${initial.entryId}`, {
+  const controller = useDraftSection<DraftEntryV3>(`entry:${initial.entryId}`, {
     revision: initial.revision,
     value: initial.entry,
   }, adapter);
@@ -94,16 +114,14 @@ export const EntryEditor = memo(function EntryEditor({
     target: {
       kind: 'entry',
       identity: initial.entryId,
-      label: initial.entry.type === 'regex'
-        ? initial.entry.content.scriptName
-        : initial.entry.content.displayName,
+      label: entryLabelOf(initial.entry),
     },
     valueSchema: workshopDraftWebMcpValueSchemas.entry,
     editable,
     onTargetRemoved: () => onDeleted?.(initial.entryId),
   });
   const entry = controller.snapshot.value;
-  const entryLabel = entry.type === 'regex' ? entry.content.scriptName : entry.content.displayName;
+  const entryLabel = entryLabelOf(entry);
   const [pending, setPending] = useState<'delete' | 'convert' | null>(null);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [jsonOpen, setJsonOpen] = useState(false);
@@ -256,6 +274,9 @@ export const EntryEditor = memo(function EntryEditor({
             {entry.type === 'regex' ? (
               <p className="c-entries-editor__note">{translateCopy("entryeditor.regexEntriesCannotBeConvertedToOtherTypes")}</p>
             ) : null}
+            {entry.type === 'script' ? (
+              <p className="c-entries-editor__note">{translateCopy("entryeditor.scriptEntriesCannotBeConvertedToOtherTypes")}</p>
+            ) : null}
             <Button
               ref={deleteButtonRef}
               type="button"
@@ -328,7 +349,20 @@ export const EntryEditor = memo(function EntryEditor({
         <CharacterDependencyNotice draftId={initial.draftId} />
       ) : null}
 
-      {entry.type === 'regex' ? (
+      {scriptLocked && sectionEditable ? (
+        <Notice role="status" tone="info">{translateCopy("entryeditor.scriptEditingUnavailable")}</Notice>
+      ) : null}
+
+      {entry.type === 'script' ? (
+        <ScriptFields
+          idPrefix={`${idPrefix}-script`}
+          content={entry.content}
+          disabled={!editable}
+          focusTargetId={focusTargetId}
+          textPosition={textPosition}
+          onChange={(content) => controller.update({ type: 'script', content })}
+        />
+      ) : entry.type === 'regex' ? (
         <RegexFields
           idPrefix={idPrefix}
           content={entry.content}

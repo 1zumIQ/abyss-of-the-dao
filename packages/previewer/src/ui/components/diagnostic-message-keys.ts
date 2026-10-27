@@ -167,6 +167,10 @@ const localPreviewDiagnosticMessageKeys = {
     title: "regex_identifier_conflict",
     description: "global_or_preset_regex_uses_the_same_identifier_as_character_card_rege",
   },
+  TAVERN_CHARACTER_SCRIPTS_DISABLED: {
+    title: "character_scripts_are_turned_off",
+    description: "enabled_scripts_run_only_after_you_turn_on_character_scripts_in_tavern_helper",
+  },
   TAVERN_COMPONENT_SELECTION_INVALID: {
     title: "saved_component_selection_is_invalid",
     description: "back_up_the_current_tavern_data_first_restore_the_character_including_",

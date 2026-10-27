@@ -1,3 +1,4 @@
+import { isDymodArchivePayloadPath } from '@daoyuan/domain/dymod/archive-profile';
 import {
   workshopDymodCharacterEntrySchemaV1,
   workshopDymodWorldbookEntitySchemaV1,
@@ -5,6 +6,7 @@ import {
 
 import {
   regexEntrySchemaV1,
+  scriptEntrySchemaV1,
   type WorldbookEntryV1,
 } from '@daoyuan/domain/mod-content/entries';
 import {
@@ -44,8 +46,8 @@ type ManifestSemanticValidationResult =
   | Readonly<{ success: true; manifest: DymodManifestWire }>
   | Readonly<{ success: false; findings: readonly ValidationFindingV1[] }>;
 
-const archiveEntryPath = /^(?:worldbooks|characters|regex)\/entry_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.json$/;
-const allowedArchivePath = /^(?:(?:worldbooks|characters|regex)\/entry_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.json|README\.md|assets\/[a-z][a-z0-9_-]*\.css)$/;
+// Manifest v1/v2 schemas never admit `scripts/` paths; v3 adds them.
+const archiveEntryPath = /^(?:worldbooks|characters|regex|scripts)\/entry_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.json$/;
 
 function normalizeIssuePath(path: readonly PropertyKey[]): (string | number)[] {
   return path.map((segment) => typeof segment === 'symbol' ? String(segment) : segment);
@@ -205,6 +207,7 @@ export function validateManifestSemanticsV1(
 
   const worldbookEntryIds: string[] = [];
   const regexEntryIds: string[] = [];
+  const scriptEntryIds: string[] = [];
   const worldbookNumericIds = new Set<number>();
   const regexUuids = new Set<string>();
   const blobsById = new Map(payload.blobs.map((blob) => [blob.blobId, blob]));
@@ -231,6 +234,29 @@ export function validateManifestSemanticsV1(
         ['payload', 'entries', entryId],
         'Indexed entry document is missing',
       );
+      continue;
+    }
+
+    if (index.type === 'script') {
+      scriptEntryIds.push(entryId);
+      const parsedScript = scriptEntrySchemaV1.safeParse(rawDocument);
+      if (!parsedScript.success) {
+        for (const issue of parsedScript.error.issues) {
+          addIssue(
+            'entry_content_invalid',
+            ['entries', entryId, ...normalizeIssuePath(issue.path)],
+            issue.message,
+          );
+        }
+        continue;
+      }
+      if (index.defaultEnabled !== parsedScript.data.enabled) {
+        addIssue(
+          'entry_default_mismatch',
+          ['payload', 'entries', entryId, 'defaultEnabled'],
+          'Script defaultEnabled must be derived from enabled',
+        );
+      }
       continue;
     }
 
@@ -332,12 +358,20 @@ export function validateManifestSemanticsV1(
       'regexOrder must be a complete, duplicate-free permutation',
     );
   }
+  const scriptOrder = 'scriptOrder' in payload.ordering ? payload.ordering.scriptOrder : [];
+  if (!sameMembers(scriptOrder, scriptEntryIds)) {
+    addIssue(
+      'ordering_invalid',
+      ['payload', 'ordering', 'scriptOrder'],
+      'scriptOrder must be a complete, duplicate-free permutation',
+    );
+  }
 
   const filePaths = payload.files.map((file) => file.path);
   const sortedFilePaths = [...filePaths].sort();
   if (
     hasDuplicates(filePaths)
-    || filePaths.some((path) => !allowedArchivePath.test(path))
+    || filePaths.some((path) => !isDymodArchivePayloadPath(path))
     || filePaths.some((path, index) => path !== sortedFilePaths[index])
   ) {
     addIssue(

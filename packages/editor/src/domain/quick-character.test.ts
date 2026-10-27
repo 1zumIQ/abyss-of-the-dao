@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from '@daoyuan/domain/tavern/character-regex-contract';
-import { authoringDraftDataSchemaV2 } from '@daoyuan/domain/mod-content/draft';
+import { authoringDraftDataSchemaV3 } from '@daoyuan/domain/mod-content/draft';
 
 import {
   QUICK_CHARACTER_NAME_MAX_LENGTH,
@@ -20,7 +20,7 @@ const identities = {
 describe('quick character draft', () => {
   it('creates one ordinary character with its name key and pinned compatible dependency', () => {
     const draft = createQuickCharacterDraft('白雪', '3.2.0', identities);
-    expect(authoringDraftDataSchemaV2.safeParse(draft).success).toBe(true);
+    expect(authoringDraftDataSchemaV3.safeParse(draft).success).toBe(true);
     expect(draft.displayName).toBe(quickCharacterTitle('白雪'));
     expect(draft.version).toBe('1.0.0');
     expect(Object.keys(draft.entries)).toEqual([entryId]);

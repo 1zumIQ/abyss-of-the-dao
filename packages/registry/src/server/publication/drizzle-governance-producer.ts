@@ -17,10 +17,10 @@ import {
 } from '@daoyuan/domain/dymod/media-types';
 import {
   projectRegistryWithdrawnPackageV1,
-  registryAvailablePackageReleaseSchemaV2,
-  registryAvailablePackageSchemaV3,
-  type RegistryAvailablePackageReleaseV2,
-  type RegistryAvailablePackageV3,
+  registryAvailablePackageReleaseSchemaV5,
+  registryAvailablePackageSchemaV5,
+  type RegistryAvailablePackageReleaseV5,
+  type RegistryAvailablePackageV5,
 } from '@daoyuan/domain/registry/snapshot';
 import {
   registryReleasePublishedPackageSchemaV2,
@@ -112,7 +112,7 @@ function projectCurrentRelease(
   frozen: Extract<RegistrySnapshotPublicationSourceReadData, {
     kind: 'release_published';
   }>,
-): RegistryAvailablePackageReleaseV2 {
+): RegistryAvailablePackageReleaseV5 {
   const source = frozen.release;
   const tags = workshopPackageTagsSchema.safeParse(row.tags);
   if (
@@ -138,7 +138,7 @@ function projectCurrentRelease(
   ) {
     fail('data_integrity', 'Registry release authority diverged from frozen history');
   }
-  const current = registryAvailablePackageReleaseSchemaV2.parse(source);
+  const current = registryAvailablePackageReleaseSchemaV5.parse(source);
   if (row.yankedAt === null) return current;
   if (row.yankedAt.getTime() !== row.availabilityUpdatedAt.getTime()) {
     fail('data_integrity', 'Registry release availability time is invalid');
@@ -501,9 +501,9 @@ export function createDrizzleRegistryAvailabilityAuthorityPersistence(
     if (base.releases.length === 0 || base.availabilityRevision <= 0) {
       fail('data_integrity', 'Registry package mutation authority is incomplete');
     }
-    let available: RegistryAvailablePackageV3;
+    let available: RegistryAvailablePackageV5;
     try {
-      available = registryAvailablePackageSchemaV3.parse({
+      available = registryAvailablePackageSchemaV5.parse({
         packageId: base.package.packageId,
         type: base.package.type,
         availability: 'available',

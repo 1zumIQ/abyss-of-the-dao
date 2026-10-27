@@ -66,6 +66,9 @@ catalog:
   '@vercel/speed-insights': ^2.0.0
   '@vinext/cloudflare': 1.2.0
   '@zip.js/zip.js': 2.8.31
+  # Exact: the Tavern Helper script syntax rule's accepted grammar follows this
+  # parser version; upgrading it requires a new validation ruleset version.
+  acorn: 8.17.0
   aws4fetch: 1.0.20
   badge-maker: ^6.0.0
   cac: ^6.7.14

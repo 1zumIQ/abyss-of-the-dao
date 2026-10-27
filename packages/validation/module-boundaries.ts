@@ -25,6 +25,7 @@ export default {
     'validation.resolution.server': [
       'card-data.manifests',
       'database.workshop.schema',
+      'domain.dymod',
       'domain.resolution',
       'schema.text',
       'workshop-governance.identity.server',

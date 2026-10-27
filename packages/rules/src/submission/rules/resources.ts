@@ -9,13 +9,13 @@ import type {
   ValidationRuleFindingV1,
 } from '@daoyuan/rules/findings';
 import type {
-  ValidationSnapshotDataV2,
+  ValidationSnapshotDataV3,
 } from '@daoyuan/domain/submission/validation-snapshot';
 
 import { assetLocator, packageLocator, ruleFinding } from '../findings';
 import { analyzeSnapshotResourceReferences } from '../resource-analysis';
 
-export const resourceReferencesRule = defineRule<ValidationSnapshotDataV2, ValidationRuleFindingV1>({
+export const resourceReferencesRule = defineRule<ValidationSnapshotDataV3, ValidationRuleFindingV1>({
   ruleId: 'resources.references',
   ruleVersion: '1',
   target: 'resources',
@@ -50,7 +50,7 @@ export const resourceReferencesRule = defineRule<ValidationSnapshotDataV2, Valid
   },
 });
 
-export const unusedAssetsRule = defineRule<ValidationSnapshotDataV2, ValidationRuleFindingV1>({
+export const unusedAssetsRule = defineRule<ValidationSnapshotDataV3, ValidationRuleFindingV1>({
   ruleId: 'resources.unused-assets',
   ruleVersion: '1',
   target: 'resources',

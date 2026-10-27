@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { decodeFrozenBytes } from '@daoyuan/schema/versioned-envelope-testing';
 
 import {
   ResolverRequestSchemaVersion,
@@ -14,11 +15,11 @@ import {
   resolverResponseDataSchemaV1,
   selectableCardComponentIdSchemaV1,
   trustedCatalogSnapshotCodec,
-  trustedCatalogSnapshotDataSchemaV1,
+  trustedCatalogSnapshotDataSchemaV2,
   type ResolverRequestDataV1,
   type ResolvedResponseDataV1,
   type ResolverResponseDataV1,
-  type TrustedCatalogSnapshotDataV1,
+  type TrustedCatalogSnapshotDataV2,
 } from './contracts';
 
 const publisherId = `pub_v1_${'a'.repeat(32)}`;
@@ -51,7 +52,7 @@ function createRequest(): ResolverRequestDataV1 {
   };
 }
 
-function createCatalog(): TrustedCatalogSnapshotDataV1 {
+function createCatalog(): TrustedCatalogSnapshotDataV2 {
   return {
     cardManifests: [{
       coreVersion: '5.2.0',
@@ -222,14 +223,37 @@ describe('resolver request contract', () => {
   });
 });
 
+/** Frozen bytes of the shipped v1 trusted catalog writer. */
+const frozenTrustedCatalogV1 = `{"schemaVersion":1,"data":{"cardManifests":[{"coreVersion":"5.2.0","cardManifestHash":"sha256:${'c'.repeat(64)}","components":[{"id":"daoyuan.core","required":true,"dependencies":{},"conflicts":{},"entries":[]}]}],"packages":[{"availability":"available","id":"mod:pub_v1_${'a'.repeat(32)}.snow","type":"mod","releases":[{"availability":"yanked","version":"1.0.0","artifactSha256":"${'b'.repeat(64)}","blobIds":[],"dependencies":{"daoyuan.core":"^5.2.0"},"conflicts":{},"entries":[{"entryId":"entry_01890d57-02d8-7cc1-98a1-123456789abc","kind":"regex","defaultEnabled":true}]}]}]}}`;
+
 describe('trusted catalog contract', () => {
+  it('decodes frozen v1 catalog bytes as current data without reinterpretation', () => {
+    const decoded = decodeFrozenBytes(trustedCatalogSnapshotCodec, frozenTrustedCatalogV1);
+    expect(decoded.schemaVersion).toBe(2);
+    expect(decoded.data).toEqual(JSON.parse(frozenTrustedCatalogV1).data);
+
+    const scriptInV1 = frozenTrustedCatalogV1.replace('"kind":"regex"', '"kind":"script"');
+    expect(trustedCatalogSnapshotCodec.safeDecode(JSON.parse(scriptInV1)).success).toBe(false);
+  });
+
+  it('writes v2 catalogs that carry script release entries', () => {
+    const catalog = createCatalog();
+    const release = catalog.packages[0]?.releases[0];
+    if (!release) throw new Error('Expected release fixture');
+    release.entries.push({ entryId: 'entry_01890d57-02d8-7cc1-98a1-123456789abd', kind: 'script', defaultEnabled: true });
+    expect(trustedCatalogSnapshotCodec.encode(catalog)).toEqual({ schemaVersion: 2, data: catalog });
+    expect(trustedCatalogSnapshotCodec.decodeJson(
+      trustedCatalogSnapshotCodec.encodeJson(catalog),
+    )).toEqual({ schemaVersion: 2, data: catalog });
+  });
+
   it('round-trips the frozen catalog and preserves yanked release evidence', () => {
     const catalog = createCatalog();
     expect(trustedCatalogSnapshotCodec.decodeJson(
       trustedCatalogSnapshotCodec.encodeJson(catalog),
-    )).toEqual({ schemaVersion: 1, data: catalog });
+    )).toEqual({ schemaVersion: 2, data: catalog });
     expect(trustedCatalogSnapshotCodec.safeDecode({
-      schemaVersion: 2,
+      schemaVersion: 3,
       data: catalog,
     }).success).toBe(false);
     expect(trustedCatalogSnapshotCodec.safeDecode({
@@ -239,7 +263,7 @@ describe('trusted catalog contract', () => {
 
     const currentPackage = catalog.packages[0];
     if (!currentPackage) throw new Error('Expected package fixture');
-    expect(trustedCatalogSnapshotDataSchemaV1.safeParse({
+    expect(trustedCatalogSnapshotDataSchemaV2.safeParse({
       ...catalog,
       packages: [{
         ...currentPackage,
@@ -255,7 +279,7 @@ describe('trusted catalog contract', () => {
     const catalog = createCatalog();
     const currentPackage = catalog.packages[0];
     if (!currentPackage) throw new Error('Expected package fixture');
-    expect(trustedCatalogSnapshotDataSchemaV1.safeParse({
+    expect(trustedCatalogSnapshotDataSchemaV2.safeParse({
       ...catalog,
       packages: [{
         availability: 'unavailable',
@@ -265,7 +289,7 @@ describe('trusted catalog contract', () => {
         releases: [],
       }],
     }).success).toBe(false);
-    expect(trustedCatalogSnapshotDataSchemaV1.safeParse({
+    expect(trustedCatalogSnapshotDataSchemaV2.safeParse({
       ...catalog,
       packages: [{
         availability: 'unavailable',

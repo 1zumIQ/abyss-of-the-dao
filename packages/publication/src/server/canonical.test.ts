@@ -4,10 +4,10 @@ import {
   DYMOD_ARCHIVE_BUILD_PROFILE_V1,
 } from '@daoyuan/domain/dymod/build-profile';
 import {
-  DYMOD_CONTENT_COMPILER_PROFILE_V1,
+  DYMOD_CONTENT_COMPILER_PROFILE_V3,
 } from '@daoyuan/domain/dymod/content-compiler-profile';
 import {
-  frozenPublicationPlanDataSchemaV1,
+  frozenPublicationPlanDataSchemaV3,
   publicationBuildPlanCodec,
   publicationFailureCodec,
 } from '@daoyuan/publication/domain';
@@ -34,7 +34,7 @@ const hash = 'a'.repeat(64);
 
 function configuredPlanEnvelope() {
   const catalog = trustedCatalogSnapshotCodec.encode({ cardManifests: [], packages: [] });
-  return publicationBuildPlanCodec.encode(frozenPublicationPlanDataSchemaV1.parse({
+  return publicationBuildPlanCodec.encode(frozenPublicationPlanDataSchemaV3.parse({
     configuration: 'configured',
     plannedReleaseId: ids.release,
     sourceLineage: {
@@ -57,7 +57,7 @@ function configuredPlanEnvelope() {
     trustDomain: 'preview',
     keyId: 'workshop-preview-canonical-test',
     buildProfile: {
-      contentCompiler: DYMOD_CONTENT_COMPILER_PROFILE_V1,
+      contentCompiler: DYMOD_CONTENT_COMPILER_PROFILE_V3,
       archive: DYMOD_ARCHIVE_BUILD_PROFILE_V1,
     },
     publicStoreIdentity: 'workshop-preview-blob-public',

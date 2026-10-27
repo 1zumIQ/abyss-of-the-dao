@@ -2,9 +2,12 @@ import { describe, expect, it } from 'vitest';
 import {
   decodeWorkshopTavernSnapshotBytes,
   encodeWorkshopTavernSnapshotBytesV3,
-  encodeWorkshopTavernSnapshotBytesV5,
+  encodeWorkshopTavernSnapshotBytesV6,
+  normalizeWorkshopTavernSnapshot,
 } from '@daoyuan/domain/tavern';
+import { observeTavernHelperScriptTreesV1 } from '@daoyuan/domain/tavern/helper-script';
 
+import { decodeLocalSnapshotBytes } from './local-snapshot';
 import {
   createLocalSnapshotFromVerifiedWorkshopTavern,
   createLocalSnapshotFromWorkshopTavern,
@@ -138,6 +141,7 @@ describe('Workshop Tavern local snapshot projection', () => {
       utf8Bytes: bytes.byteLength,
       worldbookEntries: 1,
       regexEntries: 1,
+      scriptEntries: 0,
       localEntries: 2,
     });
   });
@@ -156,9 +160,11 @@ describe('Workshop Tavern local snapshot projection', () => {
     expect(local.projection.worldbooks).toHaveLength(3_500);
     expect(local.projection.worldbooks[3_499]?.locator?.sourceId).toBe(3_499);
     expect(local.resourceUsage).toEqual({
-      utf8Bytes: encodeWorkshopTavernSnapshotBytesV5(input).byteLength,
+      // The current encoding of the normalized snapshot.
+      utf8Bytes: encodeWorkshopTavernSnapshotBytesV6(normalizeWorkshopTavernSnapshot(input)).byteLength,
       worldbookEntries: 3_500,
       regexEntries: 1,
+      scriptEntries: 0,
       localEntries: 3_501,
     });
   });
@@ -366,5 +372,111 @@ describe('Workshop Tavern local snapshot projection', () => {
       ...snapshot(),
       characterId: 'private-character-id',
     })).toThrow();
+  });
+});
+
+describe('Tavern Helper scripts in local snapshots', () => {
+  const statusId = '7c0e4a9b-3d2f-4e1a-8b6c-5d4e3f2a1b0c';
+  const toolId = '7c0e4a9b-3d2f-4e1a-8b6c-5d4e3f2a1b0d';
+  /** One stored collection: Helper defaults, coercion, a folder and an unknown field. */
+  const storedCollection = [
+    {
+      type: 'script',
+      id: statusId,
+      name: 'Status panel',
+      enabled: true,
+      content: 'globalThis.status = 1;',
+      button: { buttons: [{ name: 7, visible: true }] },
+      data: { round: 3 },
+      unknown_future_field: true,
+    },
+    {
+      type: 'folder',
+      id: 'folder-tools',
+      name: 'Tools',
+      scripts: [{ type: 'script', id: 'nested-tool', name: 'Nested tool' }],
+    },
+    { type: 'script', id: toolId, name: 'Disabled tool', data: 'not an object' },
+  ];
+
+  function cardFile(tavernHelper: unknown) {
+    return new TextEncoder().encode(JSON.stringify({
+      data: {
+        name: '桃幽',
+        character_book: { entries: [] },
+        extensions: { regex_scripts: [], tavern_helper: tavernHelper },
+      },
+    }));
+  }
+
+  /** What Tavern Runtime captures from the same stored collection. */
+  function capturedScripts() {
+    const trees = observeTavernHelperScriptTreesV1(storedCollection);
+    if (trees === null) throw new TypeError('Expected a readable fixture collection');
+    return trees.flatMap((item, index) => (item.kind === 'script'
+      ? [{ sourceId: `script-source_${index}`, managed: null, script: item.script }]
+      : []));
+  }
+
+  function tavernCapture(characterEnabled: boolean) {
+    const base = snapshot();
+    return createLocalSnapshotFromWorkshopTavern({
+      ...base,
+      scripts: capturedScripts(),
+      coverage: { ...base.coverage, characterScripts: true, scriptExecution: true },
+      environment: { ...base.environment, scriptExecution: { characterEnabled } },
+    });
+  }
+
+  it('projects one stored collection identically from a card file and a Tavern capture', () => {
+    const file = decodeLocalSnapshotBytes(cardFile({ scripts: storedCollection, variables: {} }));
+    const tavern = tavernCapture(true);
+    const withoutHostGate = (local: typeof file) => local.projection.scripts.map(
+      ({ effectiveEnabled: _effectiveEnabled, ...script }) => script,
+    );
+
+    expect(withoutHostGate(file)).toEqual(withoutHostGate(tavern));
+    expect(file.projection.scripts.map(({ locator, enabled, contentIdentity }) => ({
+      locator,
+      enabled,
+      button: contentIdentity.value.button,
+      data: contentIdentity.value.data,
+    }))).toEqual([{
+      locator: { sourceId: statusId, sourceName: 'Status panel' },
+      enabled: true,
+      button: { enabled: true, buttons: [{ name: '7', visible: true }] },
+      data: { round: 3 },
+    }, {
+      locator: { sourceId: toolId, sourceName: 'Disabled tool' },
+      enabled: false,
+      button: { enabled: true, buttons: [] },
+      data: {},
+    }]);
+    expect(file.coverage.characterScripts).toBe(true);
+    // A card file proves no Helper switch, and no Ledger names its scripts.
+    expect(file.projection.scripts.map(({ effectiveEnabled }) => effectiveEnabled))
+      .toEqual([null, false]);
+    expect(file.tavern).toBeNull();
+    expect(tavern.tavern?.scriptSources.map(({ managed }) => managed)).toEqual([null, null]);
+  });
+
+  it('reads an entry-list settings field and keeps an unreadable one unknown', () => {
+    const entryList = decodeLocalSnapshotBytes(cardFile([['scripts', storedCollection]]));
+    expect(entryList.projection.scripts.map(({ locator }) => locator.sourceId))
+      .toEqual([statusId, toolId]);
+
+    // Helper loads a collection with an unreadable item as empty.
+    const unreadable = decodeLocalSnapshotBytes(cardFile({
+      scripts: [...storedCollection, { id: 'missing-type' }],
+    }));
+    expect(unreadable.projection.scripts).toEqual([]);
+    expect(unreadable.coverage.characterScripts).toBe(false);
+  });
+
+  it('separates an enabled script from one Helper actually runs', () => {
+    expect(tavernCapture(true).projection.scripts.map(({ effectiveEnabled }) => effectiveEnabled))
+      .toEqual([true, false]);
+    expect(tavernCapture(false).projection.scripts.map(({ effectiveEnabled }) => effectiveEnabled))
+      .toEqual([false, false]);
   });
 });

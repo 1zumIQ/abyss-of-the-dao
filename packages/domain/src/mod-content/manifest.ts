@@ -1,6 +1,9 @@
 import semver from 'semver';
 import { z } from 'zod';
-import { workshopDymodManifestPayloadSchemaV2 } from '@daoyuan/domain/dymod/contracts';
+import {
+  workshopDymodManifestPayloadSchemaV2,
+  workshopDymodManifestPayloadSchemaV3,
+} from '@daoyuan/domain/dymod/contracts';
 
 import {
   assetIdSchema,
@@ -11,7 +14,7 @@ import {
   sha256Schema,
 } from './primitives';
 
-export const DymodManifestSchemaVersion = 2 as const;
+export const DymodManifestSchemaVersion = 3 as const;
 
 export const publisherIdSchema = z.string().regex(/^pub_v[1-9]\d*_[0-9a-f]{32}$/);
 
@@ -79,10 +82,21 @@ const regexEntryPathSchemaV1 = z.string().regex(
   /^regex\/entry_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.json$/,
 );
 
+/** Shipped Manifest v1/v2 and PackageRelease v1-v3 entry document paths. */
 export const entryDocumentPathSchemaV1 = z.union([
   worldbookEntryPathSchemaV1,
   characterEntryPathSchemaV1,
   regexEntryPathSchemaV1,
+]);
+
+/** Manifest v3 adds one canonical JSON document per script entry. */
+export const entryDocumentPathSchemaV3 = z.union([
+  worldbookEntryPathSchemaV1,
+  characterEntryPathSchemaV1,
+  regexEntryPathSchemaV1,
+  z.string().regex(
+    /^scripts\/entry_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.json$/,
+  ),
 ]);
 
 const entryPathSchemas = {
@@ -180,5 +194,10 @@ export const dymodManifestSchemaV2 = z.strictObject({ schemaVersion: z.literal(2
 export type DymodManifestV2 = z.infer<typeof dymodManifestSchemaV2>;
 export type ManifestPayloadV2 = z.infer<typeof manifestPayloadSchemaV2>;
 
-export const dymodManifestWireSchema = z.union([dymodManifestSchemaV1, dymodManifestSchemaV2]);
+export const manifestPayloadSchemaV3 = workshopDymodManifestPayloadSchemaV3;
+export const dymodManifestSchemaV3 = z.strictObject({ schemaVersion: z.literal(3), payload: manifestPayloadSchemaV3, signature: dymodSignatureSchemaV1 });
+export type DymodManifestV3 = z.infer<typeof dymodManifestSchemaV3>;
+export type ManifestPayloadV3 = z.infer<typeof manifestPayloadSchemaV3>;
+
+export const dymodManifestWireSchema = z.union([dymodManifestSchemaV1, dymodManifestSchemaV2, dymodManifestSchemaV3]);
 export type DymodManifestWire = z.infer<typeof dymodManifestWireSchema>;

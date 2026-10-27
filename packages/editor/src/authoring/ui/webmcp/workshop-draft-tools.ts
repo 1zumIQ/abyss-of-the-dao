@@ -104,6 +104,8 @@ export interface CreateWorkshopDraftToolsOptions {
   getStructuralAnchor?: () => string | null;
   invalidateCurrentBinding: (token: string) => void;
   mutationToolsEnabled: boolean;
+  /** Script-specific actions are advertised only when true. */
+  scriptEditingEnabled?: boolean;
   applyReleaseCommand: (result: DraftReleaseCommandResult) => void;
   api?: Partial<WorkshopDraftToolApi>;
 }
@@ -125,6 +127,7 @@ export function createWorkshopDraftTools(
       ?? (() => options.getCurrentBinding()?.sectionId ?? null),
     invalidateCurrentBinding: options.invalidateCurrentBinding,
     mutationToolsEnabled: options.mutationToolsEnabled,
+    scriptEditingEnabled: options.scriptEditingEnabled ?? false,
     applyReleaseCommand: options.applyReleaseCommand,
   };
 

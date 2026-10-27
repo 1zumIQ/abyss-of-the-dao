@@ -56,7 +56,7 @@ describe('Workshop authoring section size limits', () => {
     const draft = {
       ...createBlankAuthoringDraft('预设集'),
       openingPresets: { [entryId]: content },
-      ordering: { worldbookOrder: [], regexOrder: [], styleOrder: [], openingPresetOrder: [entryId] },
+      ordering: { worldbookOrder: [], regexOrder: [], styleOrder: [], openingPresetOrder: [entryId], scriptOrder: [] },
     };
     expect(() => requireWorkshopAuthoringChangedSliceSizes(draft, [{ kind: 'opening_presets', itemKey: '' }])).not.toThrow();
     const directory = buildOpeningDirectory([{
@@ -153,6 +153,6 @@ it('rejects an oversized inline preset collection at the authoritative slice wri
     const id = `entry_01890d57-02d8-7cc1-98a1-${index.toString(16).padStart(12, '0')}`;
     return [id, { displayName: `预设${index}`, scope: 'partial' as const, values: { opening: { kind: 'fixed' as const, text: '界'.repeat(16_000) } } }];
   }));
-  const draft = { ...createBlankAuthoringDraft('预设集'), openingPresets, ordering: { worldbookOrder: [], regexOrder: [], styleOrder: [], openingPresetOrder: Object.keys(openingPresets) } };
+  const draft = { ...createBlankAuthoringDraft('预设集'), openingPresets, ordering: { worldbookOrder: [], regexOrder: [], styleOrder: [], openingPresetOrder: Object.keys(openingPresets), scriptOrder: [] } };
   expect(() => requireWorkshopAuthoringChangedSliceSizes(draft, [{ kind: 'opening_presets', itemKey: '' }])).toThrow(expect.objectContaining({ code: 'AUTHORING_SECTION_TOO_LARGE' }));
 });

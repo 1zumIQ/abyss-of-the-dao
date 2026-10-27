@@ -123,7 +123,7 @@ function createRelease(input: Readonly<{
       },
     },
     openingPresets: {},
-    ordering: { worldbookOrder: [entryId], regexOrder: [], styleOrder: [], openingPresetOrder: [] },
+    ordering: { worldbookOrder: [entryId], regexOrder: [], styleOrder: [], openingPresetOrder: [], scriptOrder: [] },
     readme: `# ${input.slug}\n`,
     styles: {},
     assets: {},

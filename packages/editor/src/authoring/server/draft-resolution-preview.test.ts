@@ -3,8 +3,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { createBlankAuthoringDraft } from '@daoyuan/editor/domain/blank-draft';
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import {
-  trustedCatalogSnapshotDataSchemaV1,
-  type TrustedCatalogSnapshotDataV1,
+  trustedCatalogSnapshotDataSchemaV2,
+  type TrustedCatalogSnapshotDataV2,
 } from '@daoyuan/domain/resolution';
 
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
@@ -17,7 +17,7 @@ import {
 
 type TrustedCatalogLoader = (
   transaction: WorkshopDatabaseTransaction,
-) => Promise<TrustedCatalogSnapshotDataV1>;
+) => Promise<TrustedCatalogSnapshotDataV2>;
 
 const mocks = vi.hoisted(() => ({
   readCurrentDraftSource: vi.fn(),
@@ -81,8 +81,8 @@ function source(
   };
 }
 
-function catalog(): TrustedCatalogSnapshotDataV1 {
-  return trustedCatalogSnapshotDataSchemaV1.parse({
+function catalog(): TrustedCatalogSnapshotDataV2 {
+  return trustedCatalogSnapshotDataSchemaV2.parse({
     cardManifests: [{
       coreVersion: '5.2.0',
       cardManifestHash: `sha256:${'b'.repeat(64)}`,
@@ -259,7 +259,7 @@ describe('Workshop Draft resolution preview', () => {
   });
 
   it('still reports conflicts while the author version is invalid', async () => {
-    const conflictCatalog = trustedCatalogSnapshotDataSchemaV1.parse({
+    const conflictCatalog = trustedCatalogSnapshotDataSchemaV2.parse({
       ...catalog(),
       packages: [{
         availability: 'available',
@@ -300,7 +300,7 @@ describe('Workshop Draft resolution preview', () => {
   });
 
   it('still reports dependency cycles while the author version is invalid', async () => {
-    const cycleCatalog = trustedCatalogSnapshotDataSchemaV1.parse({
+    const cycleCatalog = trustedCatalogSnapshotDataSchemaV2.parse({
       ...catalog(),
       packages: [{
         availability: 'available',

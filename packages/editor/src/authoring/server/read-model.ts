@@ -7,8 +7,8 @@ import type {
   WorkshopAuthoringEditorBasicV1,
   WorkshopAuthoringEditorReadModelV1,
   WorkshopAuthoringEditorRelationsV1,
-  WorkshopAuthoringEntryListV1,
-  WorkshopAuthoringEntryReadModelV1,
+  WorkshopAuthoringEntryListV2,
+  WorkshopAuthoringEntryReadModelV2,
   WorkshopAuthoringReadmeReadModelV1,
   WorkshopAuthoringOpeningPresetsReadModelV1,
   WorkshopAuthoringStyleListV1,
@@ -92,12 +92,12 @@ type EditorPageContent = {
   basic: Readonly<{
     basic: WorkshopAuthoringEditorBasicV1;
     assets: WorkshopAuthoringAssetsReadModelV1;
-    entry: WorkshopAuthoringEntryReadModelV1 | null;
+    entry: WorkshopAuthoringEntryReadModelV2 | null;
   }> & EditorLeafContext;
   relations: Readonly<{ relations: WorkshopAuthoringEditorRelationsV1 }> & EditorLeafContext;
   entries: Readonly<{
-    entryList: WorkshopAuthoringEntryListV1;
-    selectedEntry: WorkshopAuthoringEntryReadModelV1 | null;
+    entryList: WorkshopAuthoringEntryListV2;
+    selectedEntry: WorkshopAuthoringEntryReadModelV2 | null;
     assets: WorkshopAuthoringAssetsReadModelV1;
   }> & EditorLeafContext;
   readme: Readonly<{

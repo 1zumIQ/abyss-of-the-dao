@@ -15,6 +15,7 @@ import {
   WORKSHOP_TAVERN_READ_LIMITS,
   decodeWorkshopTavernSnapshotBytes,
   encodeWorkshopTavernSnapshotBytesV5,
+  encodeWorkshopTavernSnapshotBytesV6,
   formatWorkshopManagedEntryMarkerV1,
   parseWorkshopManagedEntryMarkerV1,
   projectWorkshopTavernRegexObservableV1,
@@ -26,8 +27,10 @@ import {
   workshopTavernObservedWorldbookEntrySchemaV2,
   workshopTavernRegexSchemaV2,
   workshopTavernSnapshotSchemaV3,
+  workshopTavernSnapshotSchemaV4,
   workshopTavernWorldbookEntrySchemaV2,
   type WorkshopTavernSnapshotV3,
+  type WorkshopTavernSnapshotV4,
 } from './contracts';
 
 function regex() {
@@ -211,6 +214,31 @@ describe('Tavern observation capacity', () => {
     expect(() => encodeWorkshopTavernSnapshotBytesV5(input)).toThrowError(
       /combined record budget/,
     );
+  });
+
+  it('counts character scripts in the combined record budget of the v6 writer', () => {
+    const base = snapshot();
+    const input: WorkshopTavernSnapshotV4 = {
+      ...base,
+      regexes: Array.from({ length: 8_192 }, (_, index) => ({
+        sourceId: `source_${index.toString().padStart(8, '0')}`, managed: null, regex: regex(),
+      })),
+      scripts: Array.from({ length: 8_192 }, (_, index) => ({
+        sourceId: `script_${index.toString().padStart(8, '0')}`,
+        managed: null,
+        script: {
+          id: `script-${index}`, name: '', enabled: false, content: 'x'.repeat(16), info: '',
+          button: { enabled: true, buttons: [] }, data: {}, export_with: { data: true, button: true },
+        },
+      })),
+      coverage: { ...base.coverage, characterScripts: true, scriptExecution: false },
+      environment: { ...base.environment, scriptExecution: null },
+    };
+    expect(decodeWorkshopTavernSnapshotBytes(encodeWorkshopTavernSnapshotBytesV6(input)).scripts)
+      .toHaveLength(8_192);
+    input.externalRegexes = [{ scope: 'preset', regex: regex() }];
+    expect(workshopTavernSnapshotSchemaV4.safeParse(input).success).toBe(false);
+    expect(() => encodeWorkshopTavernSnapshotBytesV6(input)).toThrowError(/combined record budget/);
   });
 
   it('transfers a canonical v5 snapshot above the historical 16 MiB limit', () => {

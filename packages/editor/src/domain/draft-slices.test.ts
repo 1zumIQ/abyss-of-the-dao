@@ -1,9 +1,10 @@
+import { isWorkshopEntityEntry } from '@daoyuan/domain/mod-content';
 import { describe, expect, it } from 'vitest';
 import { decodeFrozenBytes } from '@daoyuan/schema/versioned-envelope-testing';
 import { createBlankAuthoringDraft } from './blank-draft';
 import { createDraftEntry } from './entry-mutations';
 
-import { authoringDraftDataSchemaV2, type AuthoringDraftDataV2 } from '@daoyuan/domain/mod-content/draft';
+import { authoringDraftDataSchemaV3, type AuthoringDraftDataV3 } from '@daoyuan/domain/mod-content/draft';
 import { applyAuthoringDraftSlices, authoringDraftSliceCodec, parseAuthoringDraftSlice } from '@daoyuan/domain/mod-content/draft-slices';
 
 describe('authoring draft slice compatibility', () => {
@@ -13,7 +14,7 @@ describe('authoring draft slice compatibility', () => {
     const frozenV1BasicSliceEnvelope = '{"schemaVersion":1,"data":{"present":true,"value":{"version":"1.0.0","displayName":"示例包名","summary":"示例简介","tags":[]}}}';
     const basic = decodeFrozenBytes(authoringDraftSliceCodec, frozenV1BasicSliceEnvelope);
     expect(basic).toEqual({
-      schemaVersion: 2,
+      schemaVersion: 3,
       data: { present: true, value: { version: '1.0.0', displayName: '示例包名', summary: '示例简介', tags: [] } },
     });
     expect(parseAuthoringDraftSlice({ kind: 'basic', itemKey: '' }, basic.data)).toEqual({
@@ -25,7 +26,7 @@ describe('authoring draft slice compatibility', () => {
 
     const frozenV1OrderingSliceEnvelope = '{"schemaVersion":1,"data":{"present":true,"value":{"worldbookOrder":[],"regexOrder":[],"styleOrder":[]}}}';
     const ordering = decodeFrozenBytes(authoringDraftSliceCodec, frozenV1OrderingSliceEnvelope);
-    expect(parseAuthoringDraftSlice({ kind: 'ordering', itemKey: '' }, ordering.data)).toEqual({
+    expect(parseAuthoringDraftSlice({ kind: 'ordering', itemKey: '' }, ordering.data, 1)).toEqual({
       kind: 'ordering',
       itemKey: '',
       present: true,
@@ -47,7 +48,7 @@ describe('authoring Draft slice overlays', () => {
     const second = createDraftEntry(first.draft,
       { type: 'worldbook', label: 'Delete' }, { entryId: () => deletedId, regexId: () => '' });
     const preset = { displayName: '山中人', scope: 'partial' as const, values: { protagonist: { identity: '来自山林' } } };
-    const base: AuthoringDraftDataV2 = {
+    const base: AuthoringDraftDataV3 = {
       ...second.draft,
       styles: { 'assets/existing.css': 'before', 'assets/obsolete.css': 'remove' },
       openingPresets: { [oldPresetId]: preset },
@@ -59,7 +60,7 @@ describe('authoring Draft slice overlays', () => {
     };
     const before = structuredClone(base);
     const firstEntry = base.entries[firstId]!;
-    if (firstEntry.type === 'regex') throw new Error('Expected a worldbook fixture');
+    if (!isWorkshopEntityEntry(firstEntry)) throw new Error('Expected a worldbook fixture');
     const updatedEntry = { ...firstEntry, content: { ...firstEntry.content, displayName: 'Updated' } };
     const addedEntry = { ...firstEntry, content: { ...firstEntry.content, displayName: 'Added', worldbook: { ...firstEntry.content.worldbook, id: 2 } } };
     const assets = {
@@ -70,7 +71,7 @@ describe('authoring Draft slice overlays', () => {
     };
     const ordering = {
       worldbookOrder: [addedId, firstId], regexOrder: [],
-      styleOrder: ['assets/new.css', 'assets/existing.css'],
+      styleOrder: ['assets/new.css', 'assets/existing.css'], scriptOrder: [],
     };
     const orderingSlice = parseAuthoringDraftSlice({ kind: 'ordering', itemKey: '' }, { present: true, value: ordering });
     const presetSlice = parseAuthoringDraftSlice({ kind: 'opening_presets', itemKey: '' }, {
@@ -94,7 +95,7 @@ describe('authoring Draft slice overlays', () => {
       ...(orderingFirst ? [orderingSlice, presetSlice] : [presetSlice, orderingSlice]),
     ]);
 
-    expect(authoringDraftDataSchemaV2.parse(result)).toEqual({
+    expect(authoringDraftDataSchemaV3.parse(result)).toEqual({
       ...base,
       version: '1.1.0', displayName: 'After', summary: 'Changed', tags: ['story'],
       dependencies: { 'daoyuan.core': '^1.0.0' }, conflicts: { 'daoyuan.legacy': '*' },

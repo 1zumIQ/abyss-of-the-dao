@@ -1,4 +1,7 @@
-import { createEnvelopeSchema } from '@daoyuan/schema/versioned-envelope';
+import {
+  createEnvelopeSchema,
+  createVersionedEnvelopeCodec,
+} from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
 import type { ReviewDiffDataV1 } from '@daoyuan/domain/content-diff';
@@ -6,6 +9,7 @@ import {
   WORKSHOP_REVIEW_DIFF_VISIBLE_LIMITS,
   projectReviewDiffDataTransport,
   reviewDiffDataTransportSchemaV1,
+  reviewDiffDataTransportSchemaV2,
 } from '@daoyuan/review/domain';
 
 import {
@@ -17,23 +21,40 @@ import {
 export const WORKSHOP_AUTHORING_DIFF_VISIBLE_LIMITS =
   WORKSHOP_REVIEW_DIFF_VISIBLE_LIMITS;
 
-export const workshopAuthoringDraftDiffTransportSchemaV1 = z.object({
+const workshopAuthoringDraftDiffTransportSchemaV1 = z.object({
   draftId: workshopDraftIdSchema,
   revision: z.number().int().nonnegative().safe(),
   diff: reviewDiffDataTransportSchemaV1,
 });
 
-export const workshopAuthoringDraftDiffTransportResponseSchemaV1 =
-  createEnvelopeSchema(
-    WorkshopAuthoringCommandSchemaVersion,
-    workshopAuthoringDraftDiffTransportSchemaV1,
-  );
+/** V2 carries the script-capable bounded diff; V1 responses stay readable. */
+export const workshopAuthoringDraftDiffTransportSchemaV2 = workshopAuthoringDraftDiffTransportSchemaV1.extend({
+  diff: reviewDiffDataTransportSchemaV2,
+});
+
+export const workshopAuthoringDraftDiffTransportResponseSchemaV2 = createEnvelopeSchema(
+  2,
+  workshopAuthoringDraftDiffTransportSchemaV2,
+);
+
+export const workshopAuthoringDraftDiffTransportCodec = createVersionedEnvelopeCodec({
+  schemaVersion: 2,
+  dataSchema: workshopAuthoringDraftDiffTransportSchemaV2,
+  persistedSchema: z.union([
+    createEnvelopeSchema(
+      WorkshopAuthoringCommandSchemaVersion,
+      workshopAuthoringDraftDiffTransportSchemaV1,
+    ),
+    workshopAuthoringDraftDiffTransportResponseSchemaV2,
+  ]),
+  migrate: (response) => response.data,
+});
 
 /** The bounded diff projector validates the full diff; the transport schema bounds the result. */
 export function projectWorkshopAuthoringDraftDiffTransport(
   model: WorkshopAuthoringDraftDiffReadModelV1,
-): WorkshopAuthoringDraftDiffTransportV1 {
-  return workshopAuthoringDraftDiffTransportSchemaV1.parse({
+): WorkshopAuthoringDraftDiffTransportV2 {
+  return workshopAuthoringDraftDiffTransportSchemaV2.parse({
     draftId: model.draftId,
     revision: model.revision,
     diff: projectReviewDiffDataTransport(model.diff),
@@ -47,6 +68,6 @@ export type WorkshopAuthoringDraftDiffReadModelV1 = {
   baseReleaseId: string | null;
   diff: ReviewDiffDataV1;
 };
-export type WorkshopAuthoringDraftDiffTransportV1 = z.infer<
-  typeof workshopAuthoringDraftDiffTransportSchemaV1
+export type WorkshopAuthoringDraftDiffTransportV2 = z.infer<
+  typeof workshopAuthoringDraftDiffTransportSchemaV2
 >;

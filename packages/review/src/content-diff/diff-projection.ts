@@ -15,10 +15,13 @@ import {
   normalizedTextSchema,
   modPackageSchemaV1,
   semverRangeSchema,
+  WORKSHOP_ENTRY_KINDS,
+  workshopEntryOrderGroup,
+  workshopReleaseInventoryEntryIds,
 } from '@daoyuan/domain/mod-content';
 import {
-  submissionContentDataSchemaV2,
-  type SubmissionContentDataV2,
+  submissionContentDataSchemaV3,
+  type SubmissionContentDataV3,
 } from '@daoyuan/domain/submission/content';
 
 const reviewDiffRelationProjectionSchemaV1 = z.strictObject({
@@ -30,9 +33,9 @@ const reviewDiffRelationProjectionSchemaV1 = z.strictObject({
 
 const reviewDiffEntryProjectionSchemaV1 = z.strictObject({
   entryId: entryIdSchema,
-  type: z.enum(['worldbook', 'character', 'regex']),
+  type: z.enum(WORKSHOP_ENTRY_KINDS),
   content: z.json(),
-  orderGroup: z.enum(['worldbook', 'regex']),
+  orderGroup: z.enum(['worldbook', 'regex', 'script']),
   order: z.number().int().nonnegative().safe(),
 });
 
@@ -54,12 +57,12 @@ export const reviewDiffProjectionSchemaV1 = z.strictObject({
     z.strictObject({
       ...dlcPackageSchemaV1.shape,
       summary: labelSchema,
-      tags: submissionContentDataSchemaV2.shape.tags,
+      tags: submissionContentDataSchemaV3.shape.tags,
     }),
     z.strictObject({
       ...modPackageSchemaV1.shape,
       summary: labelSchema,
-      tags: submissionContentDataSchemaV2.shape.tags,
+      tags: submissionContentDataSchemaV3.shape.tags,
     }),
   ]),
   relations: z.array(reviewDiffRelationProjectionSchemaV1),
@@ -100,6 +103,7 @@ export type ReviewDiffContentSource = Readonly<{
   ordering: Readonly<{
     worldbookOrder: readonly string[];
     regexOrder: readonly string[];
+    scriptOrder: readonly string[];
     styleOrder: readonly string[];
     openingPresetOrder: readonly string[];
   }>;
@@ -112,16 +116,12 @@ export type ReviewDiffContentSource = Readonly<{
 export function projectContentForReviewDiff(
   content: ReviewDiffContentSource,
 ): Omit<ReviewDiffProjectionV1, 'package'> {
-  const regexIds = new Set(content.ordering.regexOrder);
   return {
     relations: [
       ...projectRelations(content.dependencies, 'dependency'),
       ...projectRelations(content.conflicts, 'conflict'),
     ],
-    entries: [
-      ...content.ordering.worldbookOrder,
-      ...content.ordering.regexOrder,
-    ].map((entryId, order) => {
+    entries: workshopReleaseInventoryEntryIds(content.ordering).map((entryId, order) => {
       const entry = content.entries[entryId];
       if (!entry) {
         throw new TypeError(`Content ordering references missing entry ${entryId}`);
@@ -130,7 +130,7 @@ export function projectContentForReviewDiff(
         entryId,
         type: entry.type,
         content: entry.content,
-        orderGroup: regexIds.has(entryId) ? 'regex' : 'worldbook',
+        orderGroup: workshopEntryOrderGroup(entry.type),
         order,
       };
     }),
@@ -161,7 +161,7 @@ export function projectContentForReviewDiff(
  * projection sorts newly created collections and never changes source data.
  */
 export function projectSubmissionForReviewDiff(
-  submission: SubmissionContentDataV2,
+  submission: SubmissionContentDataV3,
 ): ReviewDiffProjectionV1 {
   return {
     package: {

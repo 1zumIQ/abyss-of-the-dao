@@ -5,6 +5,12 @@
  * each caller owns its requests, freshness and confirmation.
  */
 import { WORKSHOP_TAVERN_READ_LIMITS } from '@daoyuan/domain/tavern';
+import {
+  observeTavernHelperScriptTreesV1,
+  omitTavernHelperScriptRuntimeStateV1,
+  readTavernHelperCharacterScriptCollectionV1,
+  type TavernHelperScriptTreeObservationV1,
+} from '@daoyuan/domain/tavern/helper-script';
 import { z } from 'zod';
 
 import { controlEntryKindOf } from '../domain/durable-state';
@@ -355,6 +361,107 @@ export function readCharacterRegexesFromPayload(input: unknown): readonly unknow
     throw new WorkshopTavernHostError('character-response-invalid', 'SillyTavern character persistence was not confirmed');
   }
   return scopedRegexes;
+}
+
+/**
+ * Tavern Helper keeps a character's scripts in the card's own extension field
+ * `data.extensions.tavern_helper` (`setting_field`, JS-Slash-Runner
+ * `src/type/settings.ts` at cee1fb45), next to its character variables.
+ */
+const TAVERN_HELPER_CHARACTER_FIELD = 'tavern_helper';
+
+function characterExtensions(input: unknown): Readonly<Record<string, unknown>> | undefined {
+  if (!isRecord(input)) {
+    throw new WorkshopTavernHostError('character-response-invalid', 'SillyTavern character data is unavailable');
+  }
+  const body = isRecord(input.data) ? input.data : input;
+  return isRecord(body.extensions) ? body.extensions : undefined;
+}
+
+function characterScriptSettings(input: unknown): unknown {
+  return characterExtensions(input)?.[TAVERN_HELPER_CHARACTER_FIELD];
+}
+
+/** The raw script collection Helper loads for a character, or a schema failure. */
+export function readCharacterScriptTrees(input: unknown): readonly unknown[] {
+  const scripts = readTavernHelperCharacterScriptCollectionV1(characterExtensions(input));
+  if (scripts === null) {
+    throw new WorkshopTavernHostError('schema-invalid', 'Tavern Helper character scripts are incompatible');
+  }
+  return scripts;
+}
+
+/**
+ * `/api/characters/merge-attributes` deep-merges objects and replaces arrays,
+ * so a `{ scripts }` write keeps Helper's other character settings only when
+ * the stored field is absent or an object. An entry-list field would be
+ * replaced, so it is refused before any request.
+ */
+export function assertCharacterScriptTreesWritable(input: unknown): void {
+  const settings = characterScriptSettings(input);
+  if (
+    settings !== undefined
+    && (!isRecord(settings) || (settings.scripts !== undefined && !Array.isArray(settings.scripts)))
+  ) {
+    throw new WorkshopTavernHostError('target-scripts-not-writable', 'Tavern Helper character scripts cannot be written exactly');
+  }
+}
+
+/** Every item Helper can load, or a schema failure for a collection it would drop. */
+export function observeCharacterScriptTrees(
+  raw: readonly unknown[],
+): readonly TavernHelperScriptTreeObservationV1[] {
+  const observed = observeTavernHelperScriptTreesV1(raw);
+  if (observed === null) {
+    throw new WorkshopTavernHostError('schema-invalid', 'Tavern Helper character scripts are incompatible');
+  }
+  return observed;
+}
+
+/**
+ * Whether two reads of one collection describe the same scripts once each
+ * is loaded as Helper loads it, ignoring the state running scripts rewrite
+ * and Helper persists asynchronously.
+ */
+export function sameCharacterScriptsIgnoringRuntimeState(
+  left: readonly unknown[],
+  right: readonly unknown[],
+): boolean {
+  const project = (raw: readonly unknown[]) => observeCharacterScriptTrees(raw).map((item) => (
+    item.kind === 'script'
+      ? { kind: item.kind, script: omitTavernHelperScriptRuntimeStateV1(item.script) }
+      : item
+  ));
+  return sameHostValue(project(left), project(right));
+}
+
+/**
+ * IDs of Helper's global and preset scripts, folders and folder members.
+ * Helper rewrites a character script whose ID collides with one of them
+ * (`src/panel/script/use_resolve_id_conflict.ts`), so new character script
+ * IDs must avoid them.
+ */
+export function readTavernHelperScopeScriptIds(
+  getScriptTrees: (...args: unknown[]) => unknown,
+  sourceWindow: Window,
+): readonly string[] {
+  const ids: string[] = [];
+  for (const type of ['global', 'preset'] as const) {
+    const trees: unknown = getScriptTrees.call(sourceWindow, { type });
+    if (!Array.isArray(trees)) {
+      throw new WorkshopTavernHostError('schema-invalid', 'Tavern Helper scripts are incompatible');
+    }
+    for (const tree of trees) {
+      if (!isRecord(tree)) continue;
+      ids.push(String(tree.id));
+      if (Array.isArray(tree.scripts)) {
+        for (const nested of tree.scripts) {
+          if (isRecord(nested)) ids.push(String(nested.id));
+        }
+      }
+    }
+  }
+  return Object.freeze(ids);
 }
 
 export async function readPersistedCharacter(

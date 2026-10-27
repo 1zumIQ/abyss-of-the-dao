@@ -9,7 +9,7 @@ import {
   DYMOD_ARCHIVE_BUILD_PROFILE_V1,
 } from '@daoyuan/domain/dymod/build-profile';
 import {
-  DYMOD_CONTENT_COMPILER_PROFILE_V1,
+  DYMOD_CONTENT_COMPILER_PROFILE_V3,
 } from '@daoyuan/domain/dymod/content-compiler-profile';
 import {
   createDymodTestBuild,
@@ -22,11 +22,11 @@ import {
 } from '@daoyuan/domain/mod-content/testing/fixtures';
 import {
   trustedCatalogSnapshotCodec,
-  trustedCatalogSnapshotDataSchemaV1,
+  trustedCatalogSnapshotDataSchemaV2,
 } from '@daoyuan/domain/resolution';
 import {
   submissionContentCodec,
-  submissionContentDataSchemaV2,
+  submissionContentDataSchemaV3,
 } from '@daoyuan/domain/submission/content';
 
 import {
@@ -57,7 +57,7 @@ export function verifiedPublicationArtifactTestBuildPlan(data: FrozenPublication
 }
 
 function verifiedSubmissionContent(
-  data: ReturnType<typeof submissionContentDataSchemaV2.parse>,
+  data: ReturnType<typeof submissionContentDataSchemaV3.parse>,
 ) {
   const envelope = submissionContentCodec.encode(data);
   return Object.freeze({
@@ -70,7 +70,7 @@ function verifiedSubmissionContent(
 
 export function createPublicationArtifactTestFixture() {
   const dymod = createDymodTestBuild();
-  const content = submissionContentDataSchemaV2.parse({
+  const content = submissionContentDataSchemaV3.parse({
     package: dymod.packageIdentity,
     summary: 'Snow package',
     tags: ['story'],
@@ -92,6 +92,7 @@ export function createPublicationArtifactTestFixture() {
       regexOrder: [],
       styleOrder: [],
       openingPresetOrder: [],
+      scriptOrder: [],
     },
     readme: null,
     styles: {},
@@ -123,7 +124,7 @@ export function createPublicationArtifactTestFixture() {
     trustDomain: 'preview',
     keyId: dymodTestSigningKeyId,
     buildProfile: {
-      contentCompiler: DYMOD_CONTENT_COMPILER_PROFILE_V1,
+      contentCompiler: DYMOD_CONTENT_COMPILER_PROFILE_V3,
       archive: DYMOD_ARCHIVE_BUILD_PROFILE_V1,
     },
     publicStoreIdentity: 'workshop-preview-blob-public',
@@ -137,7 +138,7 @@ export function createPublicationArtifactTestFixture() {
   return {
     buildPlan: verifiedPublicationArtifactTestBuildPlan(buildPlan),
     submissionContent: verifiedSubmissionContent(content),
-    trustedCatalog: trustedCatalogSnapshotDataSchemaV1.parse(catalog),
+    trustedCatalog: trustedCatalogSnapshotDataSchemaV2.parse(catalog),
     assets: [],
     verificationContext: dymod.options.verificationContext,
     manifestSigner: dymod.options.manifestSigner,

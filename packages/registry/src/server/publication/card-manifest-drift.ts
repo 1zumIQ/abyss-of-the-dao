@@ -10,13 +10,14 @@ import type {
   RegistryCardManifestV1,
   RegistryIndex,
 } from '@daoyuan/domain/registry/snapshot';
+import { registryReleaseRuntimeEntryCount } from '@daoyuan/domain/registry/snapshot';
 import {
   resolvePrePublicationCandidate,
   trustedCardManifestSchemaV1,
-  trustedCatalogSnapshotDataSchemaV1,
+  trustedCatalogSnapshotDataSchemaV2,
   type PrePublicationPackageCandidateV1,
   type TrustedCardManifestV1,
-  type TrustedPackageV1,
+  type TrustedPackageV2,
 } from '@daoyuan/domain/resolution';
 
 type RegistryCardManifestDriftFailureReason =
@@ -84,13 +85,13 @@ async function projectTrustedCardManifest(
   });
 }
 
-function projectTrustedPackages(index: RegistryIndex): readonly TrustedPackageV1[] {
-  return index.packages.map((pkg): TrustedPackageV1 => {
+function projectTrustedPackages(index: RegistryIndex): readonly TrustedPackageV2[] {
+  return index.packages.map((pkg): TrustedPackageV2 => {
     const type = pkg.availability === 'available'
       ? pkg.type
       : packageType(pkg.packageId);
     const releases = pkg.availability === 'available'
-      ? pkg.releases.filter(release => release.counts.worldbookEntries + release.counts.characterEntries + release.counts.regexEntries > 0)
+      ? pkg.releases.filter(release => registryReleaseRuntimeEntryCount(release.counts) > 0)
       : pkg.releases.filter(release => Object.keys(release.dependencies).length > 0);
     return {
       availability: 'available',
@@ -110,8 +111,8 @@ function projectTrustedPackages(index: RegistryIndex): readonly TrustedPackageV1
 }
 
 function releaseCandidate(
-  pkg: TrustedPackageV1,
-  release: TrustedPackageV1['releases'][number],
+  pkg: TrustedPackageV2,
+  release: TrustedPackageV2['releases'][number],
 ): PrePublicationPackageCandidateV1 {
   return {
     id: pkg.id,
@@ -139,14 +140,14 @@ export async function recomputeRegistryCardManifestDriftV1(
   targetManifests: readonly RegistryCardManifestV1[],
   currentIndex: RegistryIndex,
 ): Promise<RegistryCardManifestDriftProofV1> {
-  let catalog: ReturnType<typeof trustedCatalogSnapshotDataSchemaV1.parse>;
+  let catalog: ReturnType<typeof trustedCatalogSnapshotDataSchemaV2.parse>;
   try {
     const cardManifests = await Promise.all(
       [...targetManifests]
         .sort((left, right) => semver.compare(left.coreVersion, right.coreVersion))
         .map(projectTrustedCardManifest),
     );
-    catalog = trustedCatalogSnapshotDataSchemaV1.parse({
+    catalog = trustedCatalogSnapshotDataSchemaV2.parse({
       cardManifests,
       packages: projectTrustedPackages(currentIndex),
     });

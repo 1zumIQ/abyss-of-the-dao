@@ -4,7 +4,7 @@ import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
 import type {
-  ReviewSubmissionEntryRawTransportV1,
+  ReviewSubmissionEntryRawTransportV2,
 } from '@daoyuan/review/domain';
 
 import { EntryView } from './EntryView';
@@ -75,10 +75,10 @@ function worldbookEntity(
 }
 
 function entryOf(
-  type: ReviewSubmissionEntryRawTransportV1['type'],
+  type: ReviewSubmissionEntryRawTransportV2['type'],
   content: unknown,
-): ReviewSubmissionEntryRawTransportV1 {
-  return { entryId, type, content } as ReviewSubmissionEntryRawTransportV1;
+): ReviewSubmissionEntryRawTransportV2 {
+  return { entryId, type, content } as ReviewSubmissionEntryRawTransportV2;
 }
 
 describe('EntryView', () => {
@@ -167,6 +167,33 @@ describe('EntryView', () => {
     expect(screen.getByText(/Unlimited ~ 8/u)).toBeInTheDocument();
     expect(screen.getByText(regex.findRegex)).toBeInTheDocument();
     expect(view.container.querySelector('script')).toBeNull();
+  });
+
+  it('renders a script entry as inert code, buttons and data', () => {
+    const code = 'globalThis.__reviewScriptRan = true;\n// </script><img src=x onerror=alert(1)>';
+    const view = render(
+      <EntryView
+        entry={entryOf('script', {
+          name: 'Round counter',
+          enabled: true,
+          content: code,
+          info: '',
+          button: { enabled: false, buttons: [{ name: 'Reset', visible: false }] },
+          data: { rounds: 3 },
+          export_with: { data: false, button: true },
+        })}
+        submissionId={submissionId}
+      />,
+    );
+
+    expect(screen.getByRole('heading', { name: 'Round counter' })).toBeInTheDocument();
+    expect(screen.getByText('Enable')).toBeInTheDocument();
+    expect(screen.getByText(/globalThis\.__reviewScriptRan/u, { selector: '.c-pub-content__source code' }).textContent)
+      .toBe(code);
+    expect(screen.getByText('Reset · Hidden')).toBeInTheDocument();
+    expect(screen.getByText(/"rounds": 3/u, { selector: '.c-pub-content__source code' })).toBeInTheDocument();
+    expect(view.container.querySelector('script, iframe, img')).toBeNull();
+    expect((globalThis as { __reviewScriptRan?: boolean }).__reviewScriptRan).toBeUndefined();
   });
 
   it('falls back to a visible raw JSON view when the content does not match the schema', () => {

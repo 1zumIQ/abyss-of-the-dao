@@ -12,7 +12,11 @@ import {
 } from '@daoyuan/domain/modal-asset';
 import { ModalEntryLayout } from '@daoyuan/modal/entry';
 
-import { regexEntrySchemaV1 } from '@daoyuan/domain/mod-content';
+import {
+  regexEntrySchemaV1,
+  scriptEntrySchemaV1,
+  type ScriptEntryV1,
+} from '@daoyuan/domain/mod-content';
 import type {
   ConsumerReleaseEntryDetailPageV1,
 } from '@daoyuan/registry/domain/release-document-presentation';
@@ -24,6 +28,7 @@ import {
 } from '@daoyuan/registry/domain/presentation';
 import { openingModeLabel } from '@daoyuan/registry/domain/opening-preset-fields';
 import { OpeningPresetDetails } from '@daoyuan/registry/ui/OpeningPresetValues';
+import { ScriptEntryDetails } from '@daoyuan/registry/ui/ScriptEntryDetails';
 import { Badge } from '@daoyuan/ui/badge';
 
 import { ConsumerReleaseTextFragment } from './ConsumerReleaseTextFragment';
@@ -39,6 +44,16 @@ type ConsumerReleaseEntrySourcePageV1 = Extract<
   Readonly<{ presentation: 'source' }>
 >;
 
+/** Complete single-page source JSON, or undefined when the source is paginated or malformed. */
+function parseCompleteSource(detail: ConsumerReleaseEntrySourcePageV1): unknown {
+  if (detail.page.offset !== 0 || detail.page.nextOffset !== null) return undefined;
+  try {
+    return JSON.parse(detail.page.source);
+  } catch {
+    return undefined;
+  }
+}
+
 /**
  * Parse structured entry details only when the first page contains complete JSON. Pagination or parsing failures
  * fall back to the source view.
@@ -47,14 +62,16 @@ function parseRegexDetail(
   detail: ConsumerReleaseEntrySourcePageV1,
 ): RegexEntry | null {
   if (detail.kind !== 'regex') return null;
-  if (detail.page.offset !== 0 || detail.page.nextOffset !== null) return null;
-  let raw: unknown;
-  try {
-    raw = JSON.parse(detail.page.source);
-  } catch {
-    return null;
-  }
-  const result = regexEntrySchemaV1.safeParse(raw);
+  const result = regexEntrySchemaV1.safeParse(parseCompleteSource(detail));
+  return result.success ? result.data : null;
+}
+
+/** Script details are parsed as data only; oversized or malformed sources stay paginated text. */
+function parseScriptDetail(
+  detail: ConsumerReleaseEntrySourcePageV1,
+): ScriptEntryV1 | null {
+  if (detail.kind !== 'script') return null;
+  const result = scriptEntrySchemaV1.safeParse(parseCompleteSource(detail));
   return result.success ? result.data : null;
 }
 
@@ -267,8 +284,9 @@ interface EntryModalProps {
 }
 
 /**
- * Entry previews render projected character/worldbook ModalAssets through shared media and Markdown. Regex uses
- * structured source summaries; oversized entries fall back to paginated source.
+ * Entry previews render projected character/worldbook ModalAssets through shared media and Markdown. Regex and
+ * Tavern Helper scripts use structured source summaries (script code stays inert text); oversized entries fall back
+ * to paginated source.
  */
 export function EntryModal({
   detail,
@@ -283,6 +301,9 @@ export function EntryModal({
   const { locale } = useLocale();
   const parsedRegex = useMemo(() => (
     detail.presentation === 'source' ? parseRegexDetail(detail) : null
+  ), [detail]);
+  const parsedScript = useMemo(() => (
+    detail.presentation === 'source' ? parseScriptDetail(detail) : null
   ), [detail]);
 
   if (detail.presentation === 'opening-preset') {
@@ -326,6 +347,41 @@ export function EntryModal({
           <WorkshopEntrySummaryMeta entity={data.document} />
         )}
       />
+    );
+  }
+
+  if (parsedScript !== null) {
+    const script = parsedScript;
+    return (
+      <ModalEntryLayout
+        ariaLabel={script.name}
+        resetKey={detail.entryId}
+        onRequestClose={onClose}
+        dialogClassName="c-workshop-modal"
+        summaryClassName="c-workshop-modal__summary"
+        summary={(
+          <EntryModalSummaryHead
+            kindLabel={entryKindLabelsForLocale(locale).script}
+            title={script.name}
+          >
+            <div className="c-pub-entry-modal__badges">
+              <Badge variant={script.enabled ? 'secondary' : 'outline'}>
+                {script.enabled ? t("enabled_by_default") : t("disabled_by_default")}
+              </Badge>
+            </div>
+          </EntryModalSummaryHead>
+        )}
+      >
+        <ScriptEntryDetails
+          fragmentIdPrefix={`workshop-modal-${detail.entryId}-`}
+          script={script}
+        >
+          <div className="c-facts__row">
+            <dt>{t("entry_id")}</dt>
+            <dd><code>{detail.entryId}</code></dd>
+          </div>
+        </ScriptEntryDetails>
+      </ModalEntryLayout>
     );
   }
 

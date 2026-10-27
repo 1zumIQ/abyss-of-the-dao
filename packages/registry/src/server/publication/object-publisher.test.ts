@@ -11,7 +11,7 @@ import {
   RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
   decodeRegistryIndexWire,
   registryIndexWireSchemaV1,
-  type RegistryAvailablePackageV3,
+  type RegistryAvailablePackageV5,
   encodeRegistryCanonicalJson,
   verifyRegistryCanonicalWireBytes,
   type VerifiedRegistryCanonicalWireBytes,
@@ -115,7 +115,7 @@ const releaseDocument = {
 
 type ReleaseFixture = Readonly<{
   verifiedDocument: VerifiedRegistryCanonicalWireBytes<ReleaseDocumentWireV1>;
-  indexPackage: RegistryAvailablePackageV3;
+  indexPackage: RegistryAvailablePackageV5;
 }>;
 
 async function createReleaseFixture(): Promise<ReleaseFixture> {
@@ -372,7 +372,7 @@ describe('Registry immutable canonical object publisher', () => {
     });
     expect(verified).toMatchObject({
       sourceSchemaVersion: 1,
-      current: { schemaVersion: 3, openingDirectory: null },
+      current: { schemaVersion: 5, openingDirectory: null },
     });
     expect(bodyBytes(harness.put.mock.calls[0][0])).toEqual(canonical.bytes);
   });
@@ -393,7 +393,7 @@ describe('Registry immutable canonical object publisher', () => {
     })).resolves.toMatchObject({ disposition: 'created' });
 
     expect(verified.sourceSchemaVersion).toBe(2);
-    expect(verified.current.schemaVersion).toBe(3);
+    expect(verified.current.schemaVersion).toBe(5);
     expect(bodyBytes(harness.put.mock.calls[0][0])).toEqual(frozenBytes);
   });
 
@@ -602,7 +602,7 @@ describe('Registry immutable canonical object publisher', () => {
         ...release,
         summary: 'Different authenticated summary',
       })),
-    } as RegistryAvailablePackageV3;
+    } as RegistryAvailablePackageV5;
 
     await expect(publishReleaseDocumentObjectV1({
       store: harness.store,

@@ -5,7 +5,7 @@ import useSWRImmutable from 'swr/immutable';
 import type { WorkshopDataError } from '@daoyuan/workshop-client/data';
 import type {
   ReviewSubmissionSectionQueryV2,
-  ReviewSubmissionSectionTransportV2,
+  ReviewSubmissionSectionTransportV3,
 } from '@daoyuan/review/domain';
 
 import { getReviewSubmissionSection } from './client';
@@ -20,7 +20,7 @@ export type ReviewListSectionKind =
   | 'validation';
 
 export type ReviewListSectionPage<K extends ReviewListSectionKind> = Extract<
-  ReviewSubmissionSectionTransportV2,
+  ReviewSubmissionSectionTransportV3,
   { kind: K }
 >;
 

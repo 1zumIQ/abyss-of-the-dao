@@ -6,15 +6,17 @@ import { z } from 'zod';
 
 import {
   authoringDraftDataSchemaV1,
-  authoringDraftDataSchemaV2,
+  authoringDraftDataSchemaV3,
   authoringDraftOpeningPresetsSliceValueSchemaV2,
   draftEntrySchemaV1,
+  draftEntrySchemaV3,
   draftStylePathSchemaV1,
-  type AuthoringDraftDataV2,
+  type AuthoringDraftDataV3,
 } from './draft';
 import { entryIdSchema, normalizedTextSchema } from './primitives';
 
-const AuthoringDraftSliceSchemaVersion = 2 as const;
+export const AuthoringDraftSliceSchemaVersion = 3 as const;
+export type AuthoringDraftSlicePersistedSchemaVersion = 1 | 2 | 3;
 
 const fixedDraftSliceKindSchema = z.enum([
   'basic',
@@ -58,7 +60,11 @@ const authoringDraftSliceEnvelopeSchemaV1 = createEnvelopeSchema(
 export const authoringDraftSliceCodec = createVersionedEnvelopeCodec({
   schemaVersion: AuthoringDraftSliceSchemaVersion,
   dataSchema: authoringDraftSliceDataSchemaV1,
-  persistedSchema: z.union([authoringDraftSliceEnvelopeSchemaV1, createEnvelopeSchema(2, authoringDraftSliceDataSchemaV1)]),
+  persistedSchema: z.union([
+    authoringDraftSliceEnvelopeSchemaV1,
+    createEnvelopeSchema(2, authoringDraftSliceDataSchemaV1),
+    createEnvelopeSchema(3, authoringDraftSliceDataSchemaV1),
+  ]),
   migrate: (persisted) => persisted.data,
 });
 
@@ -67,20 +73,30 @@ export type AuthoringDraftSliceDataV1 = z.infer<
 >;
 
 const basicDraftSliceValueSchemaV1 = z.strictObject({
-  version: authoringDraftDataSchemaV2.shape.version,
-  displayName: authoringDraftDataSchemaV2.shape.displayName,
-  summary: authoringDraftDataSchemaV2.shape.summary,
-  tags: authoringDraftDataSchemaV2.shape.tags,
+  version: authoringDraftDataSchemaV3.shape.version,
+  displayName: authoringDraftDataSchemaV3.shape.displayName,
+  summary: authoringDraftDataSchemaV3.shape.summary,
+  tags: authoringDraftDataSchemaV3.shape.tags,
 });
 
 const relationsDraftSliceValueSchemaV1 = z.strictObject({
-  dependencies: authoringDraftDataSchemaV2.shape.dependencies,
-  conflicts: authoringDraftDataSchemaV2.shape.conflicts,
+  dependencies: authoringDraftDataSchemaV3.shape.dependencies,
+  conflicts: authoringDraftDataSchemaV3.shape.conflicts,
 });
 
+/** Slice v3 ordering adds script order; opening preset order keeps its own slice. */
+const orderingDraftSliceValueSchemaV3 = authoringDraftDataSchemaV3.shape.ordering
+  .omit({ openingPresetOrder: true });
+
+/**
+ * Parses one slice value with the schema of the slice envelope version that
+ * stored it. Shipped v1/v2 entry and ordering slices keep their historical
+ * value schemas; only v3 slices can hold script entries and script order.
+ */
 export function parseAuthoringDraftSlice(
   address: AuthoringDraftSliceAddressV2,
   data: AuthoringDraftSliceDataV1,
+  schemaVersion: AuthoringDraftSlicePersistedSchemaVersion = AuthoringDraftSliceSchemaVersion,
 ) {
   if (!data.present) {
     if (address.kind === 'entry') {
@@ -120,14 +136,16 @@ export function parseAuthoringDraftSlice(
         kind: 'readme',
         itemKey: '',
         present: true,
-        value: authoringDraftDataSchemaV2.shape.readme.parse(data.value),
+        value: authoringDraftDataSchemaV3.shape.readme.parse(data.value),
       });
     case 'ordering':
       return Object.freeze({
         kind: 'ordering',
         itemKey: '',
         present: true,
-        value: authoringDraftDataSchemaV1.shape.ordering.parse(data.value),
+        value: schemaVersion === 3
+          ? orderingDraftSliceValueSchemaV3.parse(data.value)
+          : authoringDraftDataSchemaV1.shape.ordering.parse(data.value),
       });
     case 'opening_presets':
       return Object.freeze({ kind: 'opening_presets', itemKey: '', present: true, value: authoringDraftOpeningPresetsSliceValueSchemaV2.parse(data.value) });
@@ -136,14 +154,16 @@ export function parseAuthoringDraftSlice(
         kind: 'assets',
         itemKey: '',
         present: true,
-        value: authoringDraftDataSchemaV2.shape.assets.parse(data.value),
+        value: authoringDraftDataSchemaV3.shape.assets.parse(data.value),
       });
     case 'entry':
       return Object.freeze({
         kind: 'entry',
         itemKey: address.itemKey,
         present: true,
-        value: draftEntrySchemaV1.parse(data.value),
+        value: schemaVersion === 3
+          ? draftEntrySchemaV3.parse(data.value)
+          : draftEntrySchemaV1.parse(data.value),
       });
     case 'style':
       return Object.freeze({
@@ -160,7 +180,7 @@ export type ParsedAuthoringDraftSliceV1 = ReturnType<
 >;
 
 export function readAuthoringDraftSlice(
-  draft: AuthoringDraftDataV2,
+  draft: AuthoringDraftDataV3,
   address: AuthoringDraftSliceAddressV2,
 ): AuthoringDraftSliceDataV1 {
   switch (address.kind) {
@@ -185,7 +205,15 @@ export function readAuthoringDraftSlice(
     case 'readme':
       return { present: true, value: draft.readme };
     case 'ordering':
-      return { present: true, value: { worldbookOrder: draft.ordering.worldbookOrder, regexOrder: draft.ordering.regexOrder, styleOrder: draft.ordering.styleOrder } };
+      return {
+        present: true,
+        value: {
+          worldbookOrder: draft.ordering.worldbookOrder,
+          regexOrder: draft.ordering.regexOrder,
+          styleOrder: draft.ordering.styleOrder,
+          scriptOrder: draft.ordering.scriptOrder,
+        },
+      };
     case 'opening_presets':
       return { present: true, value: { openingPresets: draft.openingPresets, openingPresetOrder: draft.ordering.openingPresetOrder } };
     case 'assets':
@@ -206,17 +234,17 @@ export function readAuthoringDraftSlice(
 }
 
 export function applyAuthoringDraftSlice(
-  draft: AuthoringDraftDataV2,
+  draft: AuthoringDraftDataV3,
   slice: ParsedAuthoringDraftSliceV1,
-): AuthoringDraftDataV2 {
+): AuthoringDraftDataV3 {
   return applyAuthoringDraftSlices(draft, [slice]);
 }
 
 /** Applies a persisted overlay without copying growing collections per item. */
 export function applyAuthoringDraftSlices(
-  draft: AuthoringDraftDataV2,
+  draft: AuthoringDraftDataV3,
   slices: readonly ParsedAuthoringDraftSliceV1[],
-): AuthoringDraftDataV2 {
+): AuthoringDraftDataV3 {
   if (slices.length === 0) return draft;
   const result = {
     ...draft,

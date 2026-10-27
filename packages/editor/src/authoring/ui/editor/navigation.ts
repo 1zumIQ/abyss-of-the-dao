@@ -1,7 +1,7 @@
 import {
   type EditorTextPosition,
 } from '@daoyuan/editor/authoring/domain';
-import type { DraftEntryV1 } from '@daoyuan/domain/mod-content';
+import type { DraftEntryV1, DraftEntryV3 } from '@daoyuan/domain/mod-content';
 
 function decodePointer(pointer: string): readonly string[] {
   if (pointer === '') return [];
@@ -69,6 +69,29 @@ const regexFieldSuffix = {
   trimStrings: 'trim',
 } as const;
 
+const scriptFieldSuffix = {
+  name: 'name',
+  enabled: 'enabled',
+  content: 'code',
+  info: 'info',
+  data: 'data',
+} as const;
+
+/** Field IDs of script entries; nested button and export fields map to their controls. */
+function scriptFieldId(prefix: string, path: readonly string[]): string | null {
+  if (path[0] === 'button') {
+    if (path[1] === 'enabled') return `${prefix}-buttons-enabled`;
+    if (path[1] === 'buttons' && /^\d+$/u.test(path[2] ?? '')) {
+      return `${prefix}-button-${path[2]}-${path[3] === 'visible' ? 'visible' : 'name'}`;
+    }
+    return `${prefix}-buttons`;
+  }
+  if (path[0] === 'export_with') {
+    return path[1] === 'button' ? `${prefix}-export-button` : `${prefix}-export-data`;
+  }
+  return mappedFieldId(prefix, path[0], scriptFieldSuffix);
+}
+
 function mappedFieldId(
   prefix: string,
   key: string | undefined,
@@ -130,13 +153,14 @@ export function assetRegionIdForPointer(pointer: string | null): string | null {
 }
 
 export function entryFieldIdForPointer(
-  entry: DraftEntryV1,
+  entry: DraftEntryV3,
   idPrefix: string,
   pointer: string | null,
 ): string | null {
   if (!pointer) return null;
   const path = decodePointer(pointer);
   const contentPath = path[0] === 'content' ? path.slice(1) : path;
+  if (entry.type === 'script') return scriptFieldId(`${idPrefix}-script`, contentPath);
   if (entry.type === 'regex') {
     if (contentPath[0] === 'placement' && contentPath[1]) {
       const index = Number(contentPath[1]);

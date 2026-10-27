@@ -115,7 +115,7 @@ beforeEach(async () => {
       conflicts: {},
       entries: {},
       openingPresets: {},
-      ordering: { worldbookOrder: [], regexOrder: [], styleOrder: [], openingPresetOrder: [] },
+      ordering: { worldbookOrder: [], regexOrder: [], styleOrder: [], openingPresetOrder: [], scriptOrder: [] },
       readme: null,
       styles: {},
       assets: {},

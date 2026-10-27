@@ -19,8 +19,15 @@ import {
 } from './content-text';
 import {
   regexEntrySchemaV1 as workshopDymodRegexEntrySchemaV1,
+  scriptEntrySchemaV1 as workshopDymodScriptEntrySchemaV1,
   worldbookEntrySchemaV1 as workshopDymodWorldbookEntrySchemaV1,
 } from './content-schemas';
+import {
+  workshopEntryDefaultEnabled,
+  workshopEntryOrderingKey,
+  type WorkshopEntryDefaultSource,
+  type WorkshopEntryKind,
+} from './entry-kinds';
 import {
   workshopDymodEntityDisplayNameSchemaV1,
   workshopDymodEntryIdSchemaV1,
@@ -30,7 +37,11 @@ import {
 } from './identity-contracts';
 
 export { workshopDymodDisplayLabelSchemaV1 } from './text-contracts';
-export { workshopDymodRegexEntrySchemaV1, workshopDymodWorldbookEntrySchemaV1 };
+export {
+  workshopDymodRegexEntrySchemaV1,
+  workshopDymodScriptEntrySchemaV1,
+  workshopDymodWorldbookEntrySchemaV1,
+};
 
 export const workshopDymodAssetIdSchemaV1 = z.string().regex(
   /^asset_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u,
@@ -135,28 +146,55 @@ const entryPathByType = Object.freeze({
   regex: z.string().regex(
     /^regex\/entry_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.json$/u,
   ),
+  script: z.string().regex(
+    /^scripts\/entry_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.json$/u,
+  ),
 });
+const readmePathSchema = z.literal('README.md');
+const stylePathSchema = z.string().regex(/^assets\/[a-z][a-z0-9_-]*\.css$/u);
+/** Shipped Manifest v1/v2 archive paths; scripts first appear in Manifest v3. */
 const archivePathSchema = z.union([
   entryPathByType.worldbook,
   entryPathByType.character,
   entryPathByType.regex,
-  z.literal('README.md'),
-  z.string().regex(/^assets\/[a-z][a-z0-9_-]*\.css$/u),
+  readmePathSchema,
+  stylePathSchema,
 ]);
+const archivePathSchemaV3 = z.union([
+  entryPathByType.worldbook,
+  entryPathByType.character,
+  entryPathByType.regex,
+  entryPathByType.script,
+  readmePathSchema,
+  stylePathSchema,
+]);
+const manifestWorldbookEntrySchema = z.strictObject({
+  type: z.literal('worldbook'),
+  path: entryPathByType.worldbook,
+  defaultEnabled: z.boolean(),
+});
+const manifestCharacterEntrySchema = z.strictObject({
+  type: z.literal('character'),
+  path: entryPathByType.character,
+  defaultEnabled: z.boolean(),
+});
+const manifestRegexEntrySchema = z.strictObject({
+  type: z.literal('regex'),
+  path: entryPathByType.regex,
+  defaultEnabled: z.boolean(),
+});
 const manifestEntrySchema = z.discriminatedUnion('type', [
+  manifestWorldbookEntrySchema,
+  manifestCharacterEntrySchema,
+  manifestRegexEntrySchema,
+]);
+const manifestEntrySchemaV3 = z.discriminatedUnion('type', [
+  manifestWorldbookEntrySchema,
+  manifestCharacterEntrySchema,
+  manifestRegexEntrySchema,
   z.strictObject({
-    type: z.literal('worldbook'),
-    path: entryPathByType.worldbook,
-    defaultEnabled: z.boolean(),
-  }),
-  z.strictObject({
-    type: z.literal('character'),
-    path: entryPathByType.character,
-    defaultEnabled: z.boolean(),
-  }),
-  z.strictObject({
-    type: z.literal('regex'),
-    path: entryPathByType.regex,
+    type: z.literal('script'),
+    path: entryPathByType.script,
     defaultEnabled: z.boolean(),
   }),
 ]);
@@ -165,6 +203,7 @@ const manifestFileSchema = z.strictObject({
   sha256: sha256Schema,
   byteLength: z.number().int().nonnegative().safe(),
 });
+const manifestFileSchemaV3 = manifestFileSchema.extend({ path: archivePathSchemaV3 });
 const manifestAssetSchema = z.strictObject({
   label: displayLabelSchema,
   path: z.string().max(240).regex(
@@ -248,34 +287,53 @@ export const workshopDymodProtectedSignatureSchemaV1 = z.strictObject({
   payload: workshopDymodManifestPayloadSchemaV1,
 });
 
-const releaseEntrySchema = z.discriminatedUnion('type', [
-  z.strictObject({
-    type: z.literal('worldbook'),
-    defaultEnabled: z.boolean(),
-    content: workshopDymodWorldbookEntitySchemaV1,
-  }),
-  z.strictObject({
-    type: z.literal('character'),
-    defaultEnabled: z.boolean(),
-    content: workshopDymodCharacterEntrySchemaV1,
-  }),
-  z.strictObject({
-    type: z.literal('regex'),
-    defaultEnabled: z.boolean(),
-    content: workshopDymodRegexEntrySchemaV1,
-  }),
-]).superRefine((entry, context) => {
-  const enabled = entry.type === 'regex'
-    ? !entry.content.disabled
-    : entry.content.worldbook.enabled;
-  if (entry.defaultEnabled !== enabled) {
+const releaseWorldbookEntrySchema = z.strictObject({
+  type: z.literal('worldbook'),
+  defaultEnabled: z.boolean(),
+  content: workshopDymodWorldbookEntitySchemaV1,
+});
+const releaseCharacterEntrySchema = z.strictObject({
+  type: z.literal('character'),
+  defaultEnabled: z.boolean(),
+  content: workshopDymodCharacterEntrySchemaV1,
+});
+const releaseRegexEntrySchema = z.strictObject({
+  type: z.literal('regex'),
+  defaultEnabled: z.boolean(),
+  content: workshopDymodRegexEntrySchemaV1,
+});
+
+/** The release-level default always restates the native switch in the signed body. */
+function refineReleaseEntryDefault(
+  entry: WorkshopEntryDefaultSource & Readonly<{ defaultEnabled: boolean }>,
+  context: z.RefinementCtx,
+): void {
+  if (entry.defaultEnabled !== workshopEntryDefaultEnabled(entry)) {
     context.addIssue({
       code: 'custom',
       path: ['defaultEnabled'],
       message: 'Release entry default does not match content',
     });
   }
-});
+}
+
+/** Shipped ReleaseDocument v1/v2 entry union; it never contains scripts. */
+const releaseEntrySchema = z.discriminatedUnion('type', [
+  releaseWorldbookEntrySchema,
+  releaseCharacterEntrySchema,
+  releaseRegexEntrySchema,
+]).superRefine(refineReleaseEntryDefault);
+
+const releaseEntrySchemaV3 = z.discriminatedUnion('type', [
+  releaseWorldbookEntrySchema,
+  releaseCharacterEntrySchema,
+  releaseRegexEntrySchema,
+  z.strictObject({
+    type: z.literal('script'),
+    defaultEnabled: z.boolean(),
+    content: workshopDymodScriptEntrySchemaV1,
+  }),
+]).superRefine(refineReleaseEntryDefault);
 
 const releaseAssetSchema = z.strictObject({
   label: labelSchema.max(256),
@@ -340,7 +398,11 @@ const workshopReleaseDocumentBaseSchemaV1 = z.strictObject({
     ),
 });
 
-type ReleaseDocumentRefinementInput = Omit<z.infer<typeof workshopReleaseDocumentBaseSchemaV1>, 'schemaVersion'> & { openingPresets?: Record<string, unknown>; ordering: z.infer<typeof workshopReleaseDocumentBaseSchemaV1>['ordering'] & { openingPresetOrder?: string[] } };
+type ReleaseDocumentRefinementInput = Omit<z.infer<typeof workshopReleaseDocumentBaseSchemaV1>, 'schemaVersion' | 'entries' | 'ordering'> & {
+  entries: Readonly<Record<string, Readonly<{ type: WorkshopEntryKind }>>>;
+  openingPresets?: Record<string, unknown>;
+  ordering: z.infer<typeof workshopReleaseDocumentBaseSchemaV1>['ordering'] & { openingPresetOrder?: string[]; scriptOrder?: string[] };
+};
 function validateReleaseDocumentRefinementInput(document: ReleaseDocumentRefinementInput, context: z.RefinementCtx): void {
   if (Object.keys(document.dependencies).length === 0 && Object.keys(document.entries).length > 0) {
     context.addIssue({
@@ -378,14 +440,16 @@ function validateReleaseDocumentRefinementInput(document: ReleaseDocumentRefinem
       });
     }
   }
-  const worldbookIds: string[] = [];
-  const regexIds: string[] = [];
+  const entryIds = { worldbookOrder: [] as string[], regexOrder: [] as string[], scriptOrder: [] as string[] };
   for (const [entryId, entry] of Object.entries(document.entries)) {
-    (entry.type === 'regex' ? regexIds : worldbookIds).push(entryId);
+    entryIds[workshopEntryOrderingKey(entry.type)].push(entryId);
   }
+  // Shipped v1/v2 documents carry no script order and no script entries.
+  const scriptOrder = document.ordering.scriptOrder;
   for (const [path, actual, expected] of [
-    ['worldbookOrder', document.ordering.worldbookOrder, worldbookIds],
-    ['regexOrder', document.ordering.regexOrder, regexIds],
+    ['worldbookOrder', document.ordering.worldbookOrder, entryIds.worldbookOrder],
+    ['regexOrder', document.ordering.regexOrder, entryIds.regexOrder],
+    ['scriptOrder', scriptOrder ?? [], scriptOrder === undefined ? [] : entryIds.scriptOrder],
     ['styleOrder', document.ordering.styleOrder, Object.keys(document.styles)],
   ] as const) {
     if (
@@ -433,8 +497,20 @@ function validateOpeningContent(value: { entries: Record<string, unknown>; depen
   if (order.length !== presets.length || new Set(order).size !== order.length || order.some((id) => !Object.hasOwn(value.openingPresets, id))) context.addIssue({ code: 'custom', path: ['ordering', 'openingPresetOrder'], message: 'Opening preset ordering must be an exact permutation' });
 }
 export const workshopDymodManifestSchemaV2 = z.strictObject({ schemaVersion: z.literal(2), payload: workshopDymodManifestPayloadSchemaV2, signature: workshopDymodManifestSchemaV1.shape.signature });
-export const workshopDymodManifestWireSchema = z.union([workshopDymodManifestSchemaV1, workshopDymodManifestSchemaV2]);
+
+/** Manifest v3 adds script entries, their archive documents and their order. */
+export const workshopDymodManifestPayloadSchemaV3 = z.strictObject({
+  ...workshopDymodManifestPayloadSchemaV2.shape,
+  entries: z.record(workshopDymodEntryIdSchemaV1, manifestEntrySchemaV3),
+  files: z.array(manifestFileSchemaV3),
+  ordering: workshopDymodManifestPayloadSchemaV2.shape.ordering.extend({
+    scriptOrder: z.array(workshopDymodEntryIdSchemaV1),
+  }),
+}).superRefine(validateManifestRelations).superRefine(validateOpeningContent);
+export const workshopDymodManifestSchemaV3 = z.strictObject({ schemaVersion: z.literal(3), payload: workshopDymodManifestPayloadSchemaV3, signature: workshopDymodManifestSchemaV1.shape.signature });
+export const workshopDymodManifestWireSchema = z.union([workshopDymodManifestSchemaV1, workshopDymodManifestSchemaV2, workshopDymodManifestSchemaV3]);
 export const workshopDymodProtectedSignatureSchemaV2 = z.strictObject({ ...workshopDymodProtectedSignatureSchemaV1.shape, schemaVersion: z.literal(2), payload: workshopDymodManifestPayloadSchemaV2 });
+export const workshopDymodProtectedSignatureSchemaV3 = z.strictObject({ ...workshopDymodProtectedSignatureSchemaV1.shape, schemaVersion: z.literal(3), payload: workshopDymodManifestPayloadSchemaV3 });
 export const workshopReleaseDocumentSchemaV2 = z.strictObject({
   ...workshopReleaseDocumentBaseSchemaV1.shape,
   schemaVersion: z.literal(2),
@@ -442,11 +518,22 @@ export const workshopReleaseDocumentSchemaV2 = z.strictObject({
   openingPresets: openingPresetContentMapSchema,
   ordering: workshopReleaseDocumentBaseSchemaV1.shape.ordering.extend({ openingPresetOrder: z.array(workshopDymodEntryIdSchemaV1) }),
 }).superRefine(validateReleaseDocumentRefinementInput).superRefine(validateOpeningContent);
-export const workshopReleaseDocumentPersistedSchema = z.union([workshopReleaseDocumentSchemaV1, workshopReleaseDocumentSchemaV2]);
+
+/** ReleaseDocument v3 adds script entries and their order beside Manifest v3. */
+export const workshopReleaseDocumentSchemaV3 = z.strictObject({
+  ...workshopReleaseDocumentSchemaV2.shape,
+  schemaVersion: z.literal(3),
+  entries: z.record(workshopDymodEntryIdSchemaV1, releaseEntrySchemaV3).refine((entries) => Object.keys(entries).length <= 4_096),
+  ordering: workshopReleaseDocumentSchemaV2.shape.ordering.extend({ scriptOrder: z.array(workshopDymodEntryIdSchemaV1) }),
+}).superRefine(validateReleaseDocumentRefinementInput).superRefine(validateOpeningContent);
+export const workshopReleaseDocumentPersistedSchema = z.union([workshopReleaseDocumentSchemaV1, workshopReleaseDocumentSchemaV2, workshopReleaseDocumentSchemaV3]);
 export type WorkshopDymodManifestWire = z.infer<typeof workshopDymodManifestWireSchema>;
-export type WorkshopReleaseDocumentV2 = z.infer<typeof workshopReleaseDocumentSchemaV2>;
-export function normalizeWorkshopReleaseDocument(document: z.infer<typeof workshopReleaseDocumentPersistedSchema>): WorkshopReleaseDocumentV2 {
-  return document.schemaVersion === 2 ? document : { ...document, schemaVersion: 2, openingPresets: {}, ordering: { ...document.ordering, openingPresetOrder: [] } };
+export type WorkshopReleaseDocumentV3 = z.infer<typeof workshopReleaseDocumentSchemaV3>;
+/** Call only after the raw ReleaseDocument bytes and their hash were verified. */
+export function normalizeWorkshopReleaseDocument(document: z.infer<typeof workshopReleaseDocumentPersistedSchema>): WorkshopReleaseDocumentV3 {
+  if (document.schemaVersion === 3) return document;
+  const ordering = { ...document.ordering, openingPresetOrder: document.schemaVersion === 2 ? document.ordering.openingPresetOrder : [], scriptOrder: [] };
+  return { ...document, schemaVersion: 3, openingPresets: document.schemaVersion === 2 ? document.openingPresets : {}, ordering };
 }
 
 
@@ -487,15 +574,19 @@ export type WorkshopDymodWorldbookEntityV1 = z.infer<
 export type WorkshopDymodRegexEntryV1 = z.infer<
   typeof workshopDymodRegexEntrySchemaV1
 >;
-export type WorkshopReleaseDocument = WorkshopReleaseDocumentV2;
+export type WorkshopDymodScriptEntryV1 = z.infer<
+  typeof workshopDymodScriptEntrySchemaV1
+>;
+export type WorkshopReleaseDocument = WorkshopReleaseDocumentV3;
 export type WorkshopDymodPublicKeyRegistryEnvelopeV1 = z.infer<
   typeof workshopDymodPublicKeyRegistryEnvelopeSchemaV1
 >;
 
 export function workshopDymodEntrySchema(
-  type: 'worldbook' | 'character' | 'regex',
+  type: WorkshopEntryKind,
 ): z.ZodType<unknown> {
   if (type === 'worldbook') return workshopDymodWorldbookEntitySchemaV1;
   if (type === 'character') return workshopDymodCharacterEntrySchemaV1;
+  if (type === 'script') return workshopDymodScriptEntrySchemaV1;
   return workshopDymodRegexEntrySchemaV1;
 }

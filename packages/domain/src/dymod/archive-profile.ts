@@ -47,7 +47,16 @@ const DOS_EPOCH_TIME = 0;
 const DOS_EPOCH_DATE = 0x0021;
 
 const manifestPath = 'manifest.json';
-const allowedPayloadPath = /^(?:(?:worldbooks|characters|regex)\/entry_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.json|README\.md|assets\/[a-z][a-z0-9_-]*\.css)$/;
+const allowedPayloadPath = /^(?:(?:worldbooks|characters|regex|scripts)\/entry_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.json|README\.md|assets\/[a-z][a-z0-9_-]*\.css)$/;
+
+/**
+ * The single archive payload path rule. `scripts/` documents exist only in
+ * Manifest v3; the v1/v2 manifest schemas reject them before any inventory
+ * check, and readers without this rule reject the archive outright.
+ */
+export function isDymodArchivePayloadPath(path: string): boolean {
+  return allowedPayloadPath.test(path);
+}
 
 const utf8Decoder = new TextDecoder('utf-8', { fatal: true });
 const utf8Encoder = new TextEncoder();
@@ -282,7 +291,7 @@ export function inspectDymodRawZipProfile(bytes: Uint8Array): DymodRawZipProfile
       throw pathError(`Archive entry path must be 1-${limits.maxEntryPathBytes} UTF-8 bytes`);
     }
     const path = decodeCanonicalPath(pathBytes);
-    const allowed = index === 0 ? path === manifestPath : allowedPayloadPath.test(path);
+    const allowed = index === 0 ? path === manifestPath : isDymodArchivePayloadPath(path);
     if (!allowed || (index > 0 && path === manifestPath)) {
       throw pathError(`Unsupported archive path: ${path}`);
     }

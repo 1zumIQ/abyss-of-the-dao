@@ -31,14 +31,22 @@ export interface DraftEditorShellProps {
   editor: WorkshopAuthoringEditorReadModelV1;
   children: ReactNode;
   authoringMode?: WorkshopAuthoringMode;
+  /** Environment availability of script entrypoints, resolved by Workshop. */
+  scriptEditingEnabled?: boolean;
 }
 
-export function DraftEditorShell({ children, editor, authoringMode = 'full' }: DraftEditorShellProps) {
+export function DraftEditorShell({
+  children,
+  editor,
+  authoringMode = 'full',
+  scriptEditingEnabled = false,
+}: DraftEditorShellProps) {
   return (
     <DraftEditorProvider
       draftId={editor.draft.draftId}
       editor={editor}
       revision={editor.draft.revision}
+      scriptEditingEnabled={scriptEditingEnabled}
     >
       <DraftEditorShellContent authoringMode={authoringMode}>{children}</DraftEditorShellContent>
     </DraftEditorProvider>

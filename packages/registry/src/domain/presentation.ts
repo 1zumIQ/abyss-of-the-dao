@@ -9,7 +9,7 @@ import {
 
 import {
   packageListQueryCodec,
-  type PublicReleaseEntryV1,
+  type PublicReleaseEntryV2,
 } from './contracts';
 import {
   workshopPublisherPagePath,
@@ -105,7 +105,8 @@ export function entryKindLabelsForLocale(locale: Locale = DEFAULT_LOCALE) {
     worldbook: translate(registryPresentationMessages, locale, 'worldbook'),
     character: translate(registryPresentationMessages, locale, 'character'),
     regex: translate(registryPresentationMessages, locale, 'regex'),
-  } satisfies Record<PublicReleaseEntryV1['kind'], string>;
+    script: translate(registryPresentationMessages, locale, 'script'),
+  } satisfies Record<PublicReleaseEntryV2['kind'], string>;
 }
 
 /** Worldbook insertion-position labels for extensions.position 0–7. */

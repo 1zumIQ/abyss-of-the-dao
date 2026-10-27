@@ -21,6 +21,7 @@ describe('blank Workshop authoring draft', () => {
         regexOrder: [],
         styleOrder: [],
         openingPresetOrder: [],
+        scriptOrder: [],
       },
       readme: null,
       styles: {},

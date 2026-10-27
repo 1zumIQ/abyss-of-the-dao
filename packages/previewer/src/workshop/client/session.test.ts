@@ -105,6 +105,7 @@ function projectionWithComponentSelectionReset(
   const actual = Object.freeze({
     coverage: LOCAL_FILE_SNAPSHOT_COVERAGE_V1,
     regexExecution: null,
+    scriptExecution: null,
     cardContext: 'exact' as const,
     coreVersion: '5.3.0',
     cardManifestHash: `sha256:${'e'.repeat(64)}`,

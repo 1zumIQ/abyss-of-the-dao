@@ -22,6 +22,7 @@ import { compareBinaryText } from '@daoyuan/domain/resolution/graph';
 import {
   submissionContentDataSchemaV1,
   submissionContentDataSchemaV2,
+  submissionContentDataSchemaV3,
 } from '@daoyuan/domain/submission/content';
 import {
   readAuthoringDraftProjections,
@@ -284,6 +285,13 @@ const dashboardSubmissionProjectionSchema = z.discriminatedUnion('schemaVersion'
     data: z.object({
       package: submissionContentDataSchemaV2.shape.package,
       assets: submissionContentDataSchemaV2.shape.assets,
+    }),
+  }),
+  z.object({
+    schemaVersion: z.literal(3),
+    data: z.object({
+      package: submissionContentDataSchemaV3.shape.package,
+      assets: submissionContentDataSchemaV3.shape.assets,
     }),
   }),
 ]);

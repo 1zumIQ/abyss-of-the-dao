@@ -56,7 +56,7 @@ const release: ConsumerExactReleaseV1 = {
   tags: ['character', 'gameplay'],
   publishedAt: '2026-07-20T00:00:00.000000Z',
   availability: 'available',
-  contentCounts: { openingPresets: 0, worldbook: 1, character: 0, regex: 0, styles: 1, assets: 1 },
+  contentCounts: { openingPresets: 0, worldbook: 1, character: 0, regex: 0, script: 0, styles: 1, assets: 1 },
   relationCounts: { dependencies: 1, conflicts: 0 },
   relations: {
     dependencies: [{ targetId: 'daoyuan.core', range: '>=5.2.0 <6.0.0' }],
@@ -160,7 +160,7 @@ describe('ReleaseView', () => {
       actions={<button type="button">安装此版本</button>}
       back={{fallbackHref: '/workshop' as Route, label: "Back to directory"}}
       downloadCount={null} history={history} isLatest
-      release={{...release, contentCounts: {worldbook: 0, character: 0, regex: 0, styles: 0, assets: 0, openingPresets: 2}, relationCounts: {dependencies: 0, conflicts: 0}}}
+      release={{...release, contentCounts: {worldbook: 0, character: 0, regex: 0, script: 0, styles: 0, assets: 0, openingPresets: 2}, relationCounts: {dependencies: 0, conflicts: 0}}}
     />);
     await act(async () => {
       await vi.dynamicImportSettled();

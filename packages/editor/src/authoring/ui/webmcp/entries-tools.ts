@@ -28,56 +28,92 @@ import {
 } from './draft-tool-runtime';
 import { readEntries } from './inspect-current-tools';
 
-const createEntryActionSchema = z.discriminatedUnion('type', [
-  z.strictObject({
-    action: z.literal('create'),
-    expectedRevision: expectedDraftRevisionSchema,
-    type: z.enum(['worldbook', 'character']),
-    label: worldbookEntityDisplayNameSchemaV1,
-  }),
-  z.strictObject({
-    action: z.literal('create'),
-    expectedRevision: expectedDraftRevisionSchema,
-    type: z.literal('regex'),
-    label: entryLabelSchema,
-  }),
-]);
+const createActionShape = {
+  action: z.literal('create'),
+  expectedRevision: expectedDraftRevisionSchema,
+} as const;
+const createEntityActionSchema = z.strictObject({
+  ...createActionShape,
+  type: z.enum(['worldbook', 'character']),
+  label: worldbookEntityDisplayNameSchemaV1,
+});
+const createRegexActionSchema = z.strictObject({
+  ...createActionShape,
+  type: z.literal('regex'),
+  label: entryLabelSchema,
+});
+const createScriptActionSchema = z.strictObject({
+  ...createActionShape,
+  type: z.literal('script').describe("Tavern Helper script entry. Its code is stored as text and never run by the editor."),
+  label: entryLabelSchema,
+});
 
-const manageEntriesInputSchema = z.union([
-  createEntryActionSchema,
-  z.strictObject({
-    action: z.literal('import'),
-    expectedRevision: expectedDraftRevisionSchema,
-    mode: tavernJsonImportModeSchemaV1.describe(
-      "append adds entries; replace removes all existing draft entries before importing new entries.",
-    ),
-    tavernJson: z.string().describe("Complete Tavern worldbook or Regex JSON text to import."),
-  }),
-  z.strictObject({
-    action: z.literal('convert'),
-    expectedRevision: expectedDraftRevisionSchema,
-    entryId: entryIdSchema.describe("ID of the entry to convert, available from inspect_draft (view=entries)."),
-    targetType: z.enum(['worldbook', 'character'])
-      .describe("Target entry type. Conversion is supported between worldbook and character entries only."),
-  }),
-  z.strictObject({
-    action: z.literal('reorder'),
-    expectedRevision: expectedDraftRevisionSchema,
-    worldbookOrder: z.array(entryIdSchema)
-      .describe("All worldbook and character entryIds in the desired order, each exactly once."),
-    regexOrder: z.array(entryIdSchema)
-      .describe("All regex entryIds in the desired order, each exactly once."),
-  }),
-  z.strictObject({
-    action: z.literal('delete'),
-    expectedRevision: expectedDraftRevisionSchema,
-    entryId: entryIdSchema.describe("ID of the entry to delete, available from inspect_draft (view=entries)."),
-  }),
-]);
+const importActionSchema = z.strictObject({
+  action: z.literal('import'),
+  expectedRevision: expectedDraftRevisionSchema,
+  mode: tavernJsonImportModeSchemaV1.describe(
+    "append adds entries; replace removes all existing draft entries before importing new entries.",
+  ),
+  tavernJson: z.string().describe("Complete Tavern worldbook or Regex JSON text to import."),
+});
+const importWithScriptsActionSchema = importActionSchema.extend({
+  tavernJson: z.string().describe("Complete Tavern worldbook or Regex JSON text, or one Tavern Helper script object, to import."),
+});
+
+const convertActionSchema = z.strictObject({
+  action: z.literal('convert'),
+  expectedRevision: expectedDraftRevisionSchema,
+  entryId: entryIdSchema.describe("ID of the entry to convert, available from inspect_draft (view=entries)."),
+  targetType: z.enum(['worldbook', 'character'])
+    .describe("Target entry type. Conversion is supported between worldbook and character entries only."),
+});
+
+const reorderActionSchema = z.strictObject({
+  action: z.literal('reorder'),
+  expectedRevision: expectedDraftRevisionSchema,
+  worldbookOrder: z.array(entryIdSchema)
+    .describe("All worldbook and character entryIds in the desired order, each exactly once."),
+  regexOrder: z.array(entryIdSchema)
+    .describe("All regex entryIds in the desired order, each exactly once."),
+});
+const reorderWithScriptsActionSchema = reorderActionSchema.extend({
+  scriptOrder: z.array(entryIdSchema)
+    .describe("All script entryIds in the desired order, each exactly once. This order does not set execution order."),
+});
+
+const deleteActionSchema = z.strictObject({
+  action: z.literal('delete'),
+  expectedRevision: expectedDraftRevisionSchema,
+  entryId: entryIdSchema.describe("ID of the entry to delete, available from inspect_draft (view=entries)."),
+});
+
+/** Script-specific actions exist only while the Editor offers script editing. */
+function manageEntriesInputSchema(scriptEditingEnabled: boolean) {
+  return scriptEditingEnabled
+    ? z.union([
+      createEntityActionSchema,
+      createRegexActionSchema,
+      createScriptActionSchema,
+      importWithScriptsActionSchema,
+      convertActionSchema,
+      reorderWithScriptsActionSchema,
+      deleteActionSchema,
+    ])
+    : z.union([
+      createEntityActionSchema,
+      createRegexActionSchema,
+      importActionSchema,
+      convertActionSchema,
+      reorderActionSchema,
+      deleteActionSchema,
+    ]);
+}
+
+type ManageEntriesInput = z.infer<ReturnType<typeof manageEntriesInputSchema>>;
 
 async function manageEntries(
   runtime: DraftToolRuntime,
-  input: z.infer<typeof manageEntriesInputSchema>,
+  input: ManageEntriesInput,
   signal: AbortSignal,
 ) {
   throwIfAborted(signal);
@@ -111,6 +147,7 @@ async function manageEntries(
           type: entry.type,
           localId: entry.localId,
         })),
+        scriptEditingEnabled: runtime.scriptEditingEnabled,
       });
       if (!preview.canImport) {
         throw new WorkshopWebMcpError(
@@ -170,6 +207,12 @@ async function manageEntries(
       };
     }
     case 'reorder': {
+      // Without script editing, scripts keep their current order.
+      const scriptOrder = 'scriptOrder' in input
+        ? input.scriptOrder
+        : (await readEntries(runtime, signal)).entries
+          .filter((entry) => entry.type === 'script')
+          .map((entry) => entry.entryId);
       const result = await structural(
         runtime,
         'reorder_draft_entries',
@@ -179,6 +222,7 @@ async function manageEntries(
           expectedRevision,
           worldbookOrder: input.worldbookOrder,
           regexOrder: input.regexOrder,
+          scriptOrder,
         }),
         ['entries'],
       );
@@ -219,8 +263,10 @@ export function createEntriesTool(runtime: DraftToolRuntime): WebMcpTool | null 
   return createWebMcpTool({
     name: 'daoyuan.workshop.manage_entries',
     title: "Manage draft entries",
-    description: "Create, import, convert, reorder, or delete draft entries. Read read_authoring_guide before creating content. Replacement imports replace all entries; deletion removes selected entries and their content. Saves unsaved edits before execution.",
-    inputSchema: manageEntriesInputSchema,
+    description: runtime.scriptEditingEnabled
+      ? "Create, import, convert, reorder, or delete draft entries, including Tavern Helper script entries. Read read_authoring_guide before creating content. Replacement imports replace all entries; deletion removes selected entries and their content. Saves unsaved edits before execution."
+      : "Create, import, convert, reorder, or delete draft entries. Read read_authoring_guide before creating content. Replacement imports replace all entries; deletion removes selected entries and their content. Saves unsaved edits before execution.",
+    inputSchema: manageEntriesInputSchema(runtime.scriptEditingEnabled),
     annotations: mutationToolAnnotations(),
     execute: (input, invocation) => safely(
       "The draft entry action could not be completed.",

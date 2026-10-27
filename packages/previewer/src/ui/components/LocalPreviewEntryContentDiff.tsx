@@ -67,6 +67,12 @@ const contentFieldLabelKeys = {
   "regex.maxDepth": "field_regex_maxDepth",
   "regex.markdownOnly": "field_regex_markdownOnly",
   "regex.promptOnly": "field_regex_promptOnly",
+  "script.name": "field_script_name",
+  "script.content": "field_script_content",
+  "script.info": "field_script_info",
+  "script.button": "field_script_button",
+  "script.data": "field_script_data",
+  "script.export_with": "field_script_export_with",
 } as const satisfies Record<LocalPreviewInteractionEntryContentDetailV1['fields'][number]['fieldId'], keyof typeof localPreviewExplorerMessages.en>;
 
 type DetailState =

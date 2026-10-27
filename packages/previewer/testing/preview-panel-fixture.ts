@@ -129,6 +129,8 @@ export const previewDetails: WorkshopPreviewContextValue['localDetails'] = {
         title: entry.label,
         kind: entry.kind,
         enabled: { installed: true, next: true, default: true },
+        notRunning: false,
+        replacesLocalContent: false,
         editable: false,
         canResetSwitchDefault: false,
         content: {

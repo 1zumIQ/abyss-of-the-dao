@@ -1656,6 +1656,71 @@ describe('Workshop Tavern iframe bridge', () => {
     channel.port2.close();
   });
 
+  it('sends only a script-bearing plan in frame Envelope v2', async () => {
+    const harness = createWindowHarness();
+    const actions = ['prepare_scriptless_0123456789', 'prepare_scripts_0123456789'];
+    const { bridge, disconnect, channel } = createBridgeHarness(harness, {
+      createActionId: () => actions.shift()!,
+    });
+    const versions: Array<[string, unknown]> = [];
+    channel.port2.addEventListener('message', (event) => {
+      const decoded = workshopTavernFrameMessageCodec.decode(event.data);
+      versions.push([decoded.data.type, (event.data as { schemaVersion: unknown }).schemaVersion]);
+      if (decoded.data.type === 'handshake') {
+        channel.port2.postMessage(ready(decoded.data.actionId));
+        return;
+      }
+      if (decoded.data.type !== 'prepare-apply') return;
+      channel.port2.postMessage(workshopTavernHostMessageCodec.encode({
+        source: WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
+        channelId,
+        sessionNonce,
+        type: 'prepared',
+        actionId: decoded.data.actionId,
+        snapshotId: decoded.data.plan.snapshotId,
+        previewId: `preview_${versions.length}_0123456789`,
+        planHash: 'd'.repeat(64),
+      }));
+    });
+    channel.port2.start();
+    harness.dispatch('message', {
+      source: harness.parent,
+      origin: 'https://tavern.example',
+      ports: [channel.port1],
+      data: ready(),
+    } as unknown as MessageEvent<unknown>);
+    await waitForBridgeStatus(bridge, 'ready');
+
+    const scriptless = plan();
+    const target = scriptless.target.packages[0]!;
+    const withScript = {
+      ...scriptless,
+      target: {
+        ...scriptless.target,
+        packages: [{
+          ...target,
+          entries: [...target.entries, {
+            entryId: 'entry_018f0000-0000-7000-8000-000000000201',
+            kind: 'script' as const,
+            enabled: true,
+            body: { mode: 'restore-signed' as const },
+          }],
+        }],
+      },
+    };
+    await bridge.prepareApply(scriptless, registrySnapshot(), []);
+    await bridge.prepareApply(withScript, registrySnapshot(), []);
+
+    // A Scripts host released before script support keeps every other message.
+    expect(versions).toEqual([
+      ['handshake', 1],
+      ['prepare-apply', 1],
+      ['prepare-apply', 2],
+    ]);
+    disconnect();
+    channel.port2.close();
+  });
+
   it('invalidates the port and pending capability on pagehide', async () => {
     const harness = createWindowHarness();
     const { bridge, disconnect, channel } = createBridgeHarness(harness);

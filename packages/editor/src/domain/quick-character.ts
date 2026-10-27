@@ -1,6 +1,6 @@
 import { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from '@daoyuan/domain/tavern/character-regex-contract';
 
-import { authoringDraftDataSchemaV2, type AuthoringDraftDataV2 } from '@daoyuan/domain/mod-content/draft';
+import { authoringDraftDataSchemaV3, type AuthoringDraftDataV3 } from '@daoyuan/domain/mod-content/draft';
 import { packageVersionSchema } from '@daoyuan/domain/mod-content/manifest';
 
 import { createBlankAuthoringDraft } from './blank-draft';
@@ -14,7 +14,7 @@ export function createQuickCharacterDraft(
   name: string,
   latestVersion: string,
   identities: DraftEntryIdentityFactory,
-): AuthoringDraftDataV2 {
+): AuthoringDraftDataV3 {
   const characterName = quickCharacterNameSchema.parse(name);
   const version = packageVersionSchema.parse(latestVersion);
   const { draft, entryId } = createDraftEntry(
@@ -25,7 +25,7 @@ export function createQuickCharacterDraft(
   const entry = draft.entries[entryId]!;
   if (entry.type !== 'character') throw new Error('Expected a character draft entry');
   const worldbook = entry.content.worldbook;
-  return authoringDraftDataSchemaV2.parse({
+  return authoringDraftDataSchemaV3.parse({
     ...draft,
     dependencies: {
       [QUICK_CHARACTER_POOL_COMPONENT_ID]: `^${version}`,

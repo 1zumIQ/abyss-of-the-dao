@@ -420,7 +420,7 @@ describe('Drizzle Registry current-history adoption', () => {
       request_status: 'succeeded',
       request_kind: 'snapshot_renewal',
       attempt_count: 1,
-      source_schema: 3,
+      source_schema: 4,
       allocated_generation: '7',
       object_id: ids.object,
       object_status: 'verified',

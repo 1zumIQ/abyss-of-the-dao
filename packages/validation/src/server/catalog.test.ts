@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
 import type {
-  TrustedCatalogSnapshotDataV1,
-  TrustedPackageV1,
+  TrustedCatalogSnapshotDataV2,
+  TrustedPackageV2,
 } from '@daoyuan/domain/resolution';
 import { WorkshopValidationError } from '@daoyuan/validation/domain';
 
@@ -12,12 +12,12 @@ import { sha256CanonicalJson } from './canonical';
 const publisherId = `pub_v1_${'a'.repeat(32)}`;
 
 function catalogFixture(
-  packages: readonly TrustedPackageV1[] = [],
-): TrustedCatalogSnapshotDataV1 {
+  packages: readonly TrustedPackageV2[] = [],
+): TrustedCatalogSnapshotDataV2 {
   return { cardManifests: [], packages: [...packages] };
 }
 
-function packageFixture(slug: string, version: string): TrustedPackageV1 {
+function packageFixture(slug: string, version: string): TrustedPackageV2 {
   return {
     availability: 'available',
     id: `mod:${publisherId}.${slug}`,

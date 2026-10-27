@@ -5,6 +5,16 @@ import {
   imageNameSchema,
 } from '@daoyuan/content/images';
 import { worldbookEntrySchemaV1 } from '@daoyuan/domain/dymod/content-schemas';
+export {
+  WORKSHOP_ENTRY_KINDS,
+  isWorkshopEntityEntry,
+  workshopEntryDefaultEnabled,
+  workshopEntryOrderGroup,
+  workshopEntryOrderingKey,
+  workshopReleaseInventoryEntryIds,
+  type WorkshopEntryKind,
+  type WorkshopEntryOrderingKey,
+} from '@daoyuan/domain/dymod/entry-kinds';
 import { z } from 'zod';
 import { assetIdSchema } from './primitives';
 import { workshopDymodEntityDisplayNameSchemaV1 as worldbookEntityDisplayNameSchemaV1 } from '@daoyuan/domain/dymod/identity-contracts';
@@ -14,9 +24,16 @@ export {
   worldbookEntrySchemaV1,
   regexPlacementSchemaV1,
   regexEntrySchemaV1,
+  scriptButtonSchemaV1,
+  scriptEntrySchemaV1,
+  workshopScriptDataSchemaV1,
+  WORKSHOP_SCRIPT_DATA_MAX_DEPTH,
   type WorldbookTriggerV1,
   type WorldbookEntryV1,
   type RegexEntryV1,
+  type ScriptEntryV1,
+  type WorkshopScriptDataV1,
+  type WorkshopScriptJsonValueV1,
 } from '@daoyuan/domain/dymod/content-schemas';
 
 const addDuplicateIssues = <Item extends string | number>(

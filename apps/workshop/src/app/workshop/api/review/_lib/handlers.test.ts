@@ -237,7 +237,7 @@ describe('Workshop review HTTP handlers', () => {
       { schemaVersion: 1, data: { packageType: 'mod', cursor: null, limit: 1 } },
     );
     expect(sectionResponse.status).toBe(200);
-    expect(await sectionResponse.json()).toEqual({ schemaVersion: 2, data: section });
+    expect(await sectionResponse.json()).toEqual({ schemaVersion: 3, data: section });
   });
   it('serves the complete opening-preset section through the existing protected no-store route', async () => {
     const entryId = 'entry_01890d57-02d8-7cc1-98a1-123456789af1';
@@ -249,7 +249,7 @@ describe('Workshop review HTTP handlers', () => {
     );
     expect(response.status).toBe(200);
     expect(response.headers.get('cache-control')).toContain('no-store');
-    expect(await response.json()).toEqual({ schemaVersion: 2, data: section });
+    expect(await response.json()).toEqual({ schemaVersion: 3, data: section });
     expect(mocks.getSubmissionSection.mock.calls[0]?.at(-1)).toEqual({ kind: 'opening-preset', entryId });
   });
 
@@ -283,7 +283,7 @@ describe('Workshop review HTTP handlers', () => {
     expect(await readme.text()).toBe('# Snow');
     expect(readme.headers.get('content-security-policy')).toContain("default-src 'none'");
     expect(await entry.json()).toEqual({
-      schemaVersion: 1,
+      schemaVersion: 2,
       data: { entryId: ids.entryId, type: 'worldbook', content: { name: 'Snow' } },
     });
     expect(head.status).toBe(200);
@@ -338,7 +338,7 @@ describe('Workshop review request transaction boundaries', () => {
     );
 
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ schemaVersion: 1, data: diff });
+    expect(await response.json()).toEqual({ schemaVersion: 2, data: diff });
     expect(mocks.getDiff).toHaveBeenCalledWith(actor, transaction, ids.submissionId);
   });
 
