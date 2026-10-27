@@ -65,6 +65,10 @@ import {
   type WorkshopContentRuntime,
   type WorkshopCharacters,
 } from './content';
+import {
+  connectCharacterPoolPreparation,
+  type CharacterPoolPreparation,
+} from './character-pool-preparation';
 import { notifyWorkshopEntryIndexStateChanged } from './entry-index-state';
 import {
   DaoyuanWorkshopApiError,
@@ -185,6 +189,7 @@ type HostState = {
   contentRefreshPending: boolean;
   contentWorldbookNames: readonly string[] | null;
   stopCharacterRefresh: (() => void) | null;
+  characterPoolPreparation: CharacterPoolPreparation | null;
   disposed: boolean;
 };
 
@@ -841,6 +846,8 @@ function stopContentRuntimeRefresh(state: HostState): void {
     // Publishing must still fail closed if a stale bridge cannot unsubscribe.
   }
   state.stopCharacterRefresh = null;
+  state.characterPoolPreparation?.stop();
+  state.characterPoolPreparation = null;
 }
 
 function clearContentRuntimeSnapshot(state: HostState): void {
@@ -902,6 +909,19 @@ function activateBridge(state: HostState, bridge: unknown): void {
     );
     return;
   }
+  try {
+    state.characterPoolPreparation = connectCharacterPoolPreparation(
+      bridge,
+      (seed) => selectCharacters(
+        state,
+        () => state.contentRuntime.characters.randLegacy(seed),
+      ),
+      (error) => reportWorkshopTavernFailure('character pool preparation', error),
+    );
+  } catch (error) {
+    // Generations keep the unprepared behavior; content remains available.
+    reportWorkshopTavernFailure('character pool preparation', error);
+  }
   refreshContentRuntimeInBackground(state);
 }
 
@@ -959,6 +979,22 @@ function refreshContentRuntimeInBackground(state: HostState): void {
   void refreshContentRuntime(state).catch((error: unknown) => {
     reportWorkshopTavernFailure('content runtime refresh', error);
   });
+}
+
+/** Runs a selection against the current available content snapshot. */
+async function selectCharacters<T>(
+  state: HostState,
+  select: () => Promise<T>,
+): Promise<T | null> {
+  for (;;) {
+    if (state.disposed) return null;
+    const attempt = state.contentRuntimeAttempt;
+    const result = await attempt.completion;
+    if (attempt !== state.contentRuntimeAttempt) continue;
+    if (result.status !== 'available') return null;
+    const selected = await select();
+    if (attempt === state.contentRuntimeAttempt) return selected;
+  }
 }
 
 async function awaitCurrentContentRuntimeResult(
@@ -1840,20 +1876,12 @@ function createRuntime(
     }
     throw new DaoyuanWorkshopApiError('WORKSHOP_API_STALE');
   }
-  async function selectCharacters<T>(select: () => Promise<T>): Promise<T | null> {
-    for (;;) {
-      if (state.disposed) return null;
-      const attempt = state.contentRuntimeAttempt;
-      const result = await attempt.completion;
-      if (attempt !== state.contentRuntimeAttempt) continue;
-      if (result.status !== 'available') return null;
-      const selected = await select();
-      if (attempt === state.contentRuntimeAttempt) return selected;
-    }
-  }
   const characters: WorkshopCharacters = Object.freeze({
-    rand: (seed) => selectCharacters(() => contentRuntime.characters.rand(seed)),
-    randLegacy: (seed) => selectCharacters(() => contentRuntime.characters.randLegacy(seed)),
+    rand: (seed) => selectCharacters(state, () => contentRuntime.characters.rand(seed)),
+    // A prepared generation keeps the names its World Info scan already saw,
+    // even when the turn or the content snapshot changes before replacement.
+    randLegacy: async (seed) => state.characterPoolPreparation?.retained(seed)
+      ?? selectCharacters(state, () => contentRuntime.characters.randLegacy(seed)),
   });
   const publicApi = createDaoyuanWorkshopPublicApi({
     open,
@@ -1882,6 +1910,7 @@ function createRuntime(
     contentRefreshPending: false,
     contentWorldbookNames: null,
     stopCharacterRefresh: null,
+    characterPoolPreparation: null,
     disposed: false,
   };
   const revokeOnPageHide = (): void => {
