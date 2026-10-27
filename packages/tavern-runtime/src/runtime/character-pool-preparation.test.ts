@@ -8,6 +8,8 @@ import {
 
 const SELECTION = Object.freeze(['甲', '乙', '丙', '丁', '戊', '己', '庚', '辛'] as const);
 
+type GenerationStart = (type: string, dryRun: boolean, generating: boolean) => Promise<void>;
+
 function generatedRegex(
   coreVersion: string,
   slotIndex: number,
@@ -34,7 +36,7 @@ function generationHost(
   },
 ) {
   const listeners = {
-    start: undefined as ((type: string, dryRun: boolean) => Promise<void>) | undefined,
+    start: undefined as GenerationStart | undefined,
     end: undefined as (() => void) | undefined,
     chat: undefined as (() => void) | undefined,
   };
@@ -49,7 +51,7 @@ function generationHost(
     setCharacterPoolScanInput(text: string | null) {
       host.scanInput = text;
     },
-    onGenerationStart(listener: (type: string, dryRun: boolean) => Promise<void>) {
+    onGenerationStart(listener: GenerationStart) {
       listeners.start = listener;
       return subscription('start');
     },
@@ -80,10 +82,12 @@ function connect(
 }
 
 describe('effective character-pool slots', () => {
-  it('recognizes only enabled World Info Regex with the generated replacement', () => {
+  it('recognizes only enabled prompt World Info Regex with the generated replacement', () => {
     expect(effectiveCharacterPoolSlots([
       generatedRegex('5.3.0', 6),
       generatedRegex('5.3.0', 1),
+      generatedRegex('5.3.0', 0, { promptOnly: false }),
+      generatedRegex('5.3.0', 7, { promptOnly: undefined }),
       generatedRegex('5.3.0', 2, { disabled: true }),
       generatedRegex('5.3.0', 3, { placement: [2] }),
       generatedRegex('5.3.0', 4, { replaceString: '{{random::甲::乙}}' }),
@@ -118,7 +122,7 @@ describe('character-pool generation preparation', () => {
     const select = vi.fn(async () => SELECTION);
     const preparation = connect(host, select);
 
-    await listeners.start?.('normal', false);
+    await listeners.start?.('normal', false, false);
 
     expect(select).toHaveBeenCalledWith({ coreVersion: '5.4.2', chatId: 'chat-1', turn: 8 });
     expect(host.scanInput).toBe('甲\n戊');
@@ -138,8 +142,8 @@ describe('character-pool generation preparation', () => {
       return SELECTION;
     });
 
-    await listeners.start?.('swipe', false);
-    await listeners.start?.('normal', false);
+    await listeners.start?.('swipe', false, false);
+    await listeners.start?.('normal', false, false);
 
     expect(turns).toEqual([9, 8]);
   });
@@ -164,7 +168,7 @@ describe('character-pool generation preparation', () => {
     const select = vi.fn(async () => SELECTION);
     const preparation = connect(host, select);
 
-    await listeners.start?.('normal', dryRun);
+    await listeners.start?.('normal', dryRun, false);
 
     expect(select).not.toHaveBeenCalled();
     expect(host.scanInput).toBeNull();
@@ -176,7 +180,7 @@ describe('character-pool generation preparation', () => {
     const { host, listeners } = generationHost();
     const preparation = connect(host, async () => null);
 
-    await listeners.start?.('normal', false);
+    await listeners.start?.('normal', false, false);
 
     expect(host.scanInput).toBeNull();
     expect(preparation.retained({ coreVersion: '5.4.2', chatId: 'chat-1', turn: 4 }))
@@ -186,9 +190,39 @@ describe('character-pool generation preparation', () => {
   it('keeps the preparation through a dry run started inside the request', async () => {
     const { host, listeners } = generationHost();
     const preparation = connect(host);
-    await listeners.start?.('normal', false);
+    await listeners.start?.('normal', false, false);
 
-    await listeners.start?.('normal', true);
+    await listeners.start?.('normal', true, true);
+
+    expect(host.scanInput).toBe('甲\n戊');
+    expect(preparation.retained({ coreVersion: '5.4.2', chatId: 'chat-1', turn: 5 }))
+      .toBe(SELECTION);
+  });
+
+  it('discards what a request that exited during preflight left at the next dry run', async () => {
+    const { host, listeners } = generationHost();
+    const preparation = connect(host);
+    // Offline or failed-ping exits end neither the generation nor its preparation.
+    await listeners.start?.('normal', false, false);
+
+    await listeners.start?.('normal', true, false);
+
+    expect(host.scanInput).toBeNull();
+    expect(preparation.retained({ coreVersion: '5.4.2', chatId: 'chat-1', turn: 5 }))
+      .toBeUndefined();
+  });
+
+  it('lets a dry run outside a request pass a start that is still selecting', async () => {
+    const { host, listeners } = generationHost();
+    let finish: (selection: readonly string[]) => void = () => undefined;
+    const preparation = connect(host, () => new Promise((resolve) => {
+      finish = resolve;
+    }));
+
+    const starting = listeners.start?.('normal', false, false);
+    await listeners.start?.('normal', true, false);
+    finish(SELECTION);
+    await starting;
 
     expect(host.scanInput).toBe('甲\n戊');
     expect(preparation.retained({ coreVersion: '5.4.2', chatId: 'chat-1', turn: 5 }))
@@ -203,14 +237,14 @@ describe('character-pool generation preparation', () => {
         async () => SELECTION,
       );
       const preparation = connect(host, select);
-      await listeners.start?.('normal', false);
+      await listeners.start?.('normal', false, false);
       expect(host.scanInput).not.toBeNull();
 
       if (event === 'end') listeners.end?.();
       if (event === 'chat') listeners.chat?.();
       if (event === 'next generation') {
         select.mockResolvedValueOnce(null);
-        await listeners.start?.('normal', false);
+        await listeners.start?.('normal', false, false);
       }
       if (event === 'stop') preparation.stop();
 
@@ -230,7 +264,7 @@ describe('character-pool generation preparation', () => {
       finish = resolve;
     }));
 
-    const starting = listeners.start?.('normal', false);
+    const starting = listeners.start?.('normal', false, false);
     listeners.end?.();
     finish(SELECTION);
     await starting;
@@ -249,7 +283,7 @@ describe('character-pool generation preparation', () => {
     const report = vi.fn();
     const preparation = connect(host, undefined, report);
 
-    await expect(listeners.start?.('normal', false)).resolves.toBeUndefined();
+    await expect(listeners.start?.('normal', false, false)).resolves.toBeUndefined();
 
     expect(report).toHaveBeenCalledWith(failure);
     expect(host.scanInput).toBeNull();
