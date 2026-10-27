@@ -35,6 +35,10 @@ import {
   type WorkshopRuntimeEntity,
 } from './content';
 import { WORKSHOP_ENTRY_INDEX_STATE_EVENT } from '@daoyuan/domain/entry-index';
+import {
+  WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
+  workshopCharacterPoolReplaceString,
+} from '@daoyuan/domain/tavern/character-regex-contract';
 import { installWorkshopTavernHost } from './host';
 import * as sentryReporter from './sentry-reporter';
 import { reportWorkshopTavernFailure } from './console-diagnostics';
@@ -125,6 +129,7 @@ function installBridge(
   getCurrentCharacterId: () => unknown = () => 'character.png',
   captureChatChanged: (listener: () => void) => void = () => undefined,
   captureWorldbookChanged?: (listener: (name: unknown) => void) => void,
+  generationCapabilities: Readonly<Record<string, unknown>> = {},
 ): void {
   const noArgs = () => undefined;
   Object.assign(window as unknown as Record<string, unknown>, {
@@ -160,6 +165,7 @@ function installBridge(
           return { stop: () => captureWorldbookChanged(() => undefined) };
         },
       } : {}),
+      ...generationCapabilities,
     },
   });
 }
@@ -236,8 +242,10 @@ async function expectPromisePending(promise: Promise<unknown>): Promise<void> {
 async function findInstalledLegacySeed(
   characters: DaoyuanWorkshopRuntime['characters'],
   displayName: string,
+  acceptTurn: (turn: number) => boolean = () => true,
 ) {
   for (let turn = 0; turn < 512; turn += 1) {
+    if (!acceptTurn(turn)) continue;
     const seed = { coreVersion: '5.3.0', chatId: 'host-refresh', turn };
     if ((await characters.randLegacy(seed))?.includes(displayName)) {
       return seed;
@@ -1733,6 +1741,69 @@ describe('Workshop Tavern parent host', () => {
     saved('Primary');
     await expect(runtime.characters.randLegacy(installedSeed)).resolves.toBeNull();
     expect(reader).toHaveBeenCalledTimes(3);
+  });
+
+  it('replaces a prepared generation with the names its World Info scan saw', async () => {
+    const character = runtimeCharacter('预备角色', 'prepared');
+    let content = runtimeContent([character]);
+    vi.spyOn(workshopController, 'readWorkshopTavernRuntimeContent')
+      .mockImplementation(async () => content);
+    let saved: (name: unknown) => void = () => undefined;
+    let startGeneration: (type: string, dryRun: boolean) => Promise<void> = async () => undefined;
+    let endGeneration: () => void = () => undefined;
+    let lastMessageId = 0;
+    let scanInput: string | null = null;
+    installBridge(undefined, undefined, undefined, (listener) => { saved = listener; }, {
+      onGenerationStart: (listener: (type: string, dryRun: boolean) => Promise<void>) => {
+        startGeneration = listener;
+        return { stop: () => undefined };
+      },
+      onGenerationEnd: (listener: () => void) => {
+        endGeneration = listener;
+        return { stop: () => undefined };
+      },
+      readCharacterPoolGeneration: () => ({
+        chatId: 'host-refresh',
+        lastMessageId,
+        regexExecutionAllowed: true,
+        regexes: WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members.map((_, slotIndex) => ({
+          replaceString: workshopCharacterPoolReplaceString('5.3.0', slotIndex),
+          placement: [5],
+          disabled: false,
+        })),
+      }),
+      setCharacterPoolScanInput: (text: string | null) => {
+        scanInput = text;
+      },
+    });
+    const runtime = installWorkshopTavernHost(registration('release-1'));
+    // A normal generation seeds with twice the last message index.
+    const generationSeed = await findInstalledLegacySeed(
+      runtime.characters,
+      character.displayName,
+      (turn) => turn % 2 === 0,
+    );
+    lastMessageId = generationSeed.turn / 2;
+    const scanned = await runtime.characters.randLegacy(generationSeed);
+
+    await startGeneration('normal', false);
+    expect(scanInput).toBe(scanned!.join('\n'));
+
+    // The Regex reads a later lastMessageId after a refresh removed the character.
+    const replacementSeed = { ...generationSeed, turn: generationSeed.turn + 1 };
+    content = runtimeContent([]);
+    saved('Managed');
+    await expect(runtime.characters.randLegacy(replacementSeed)).resolves.toEqual(scanned);
+
+    endGeneration();
+    expect(scanInput).toBeNull();
+    expect(await runtime.characters.randLegacy(replacementSeed))
+      .not.toContain(character.displayName);
+
+    await startGeneration('normal', false);
+    expect(scanInput).not.toBeNull();
+    runtime.uninstall();
+    expect(scanInput).toBeNull();
   });
 
   it('publishes newly applied characters without waiting for a chat change or modal close', async () => {

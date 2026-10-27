@@ -35,6 +35,11 @@ const MUTATION_CONFLICT_OWNER = 'daoyuan-workshop-tavern-owner';
 
 const CHARACTER_EDITOR_JSON_SELECTOR = '#character_json_data';
 
+const CHARACTER_POOL_SCAN_PROMPT_KEY = 'daoyuan-workshop-character-pool-scan';
+// SillyTavern extension_prompt_types.NONE: World Info scans the prompt, but
+// it is never placed in the model request.
+const EXTENSION_PROMPT_NONE = -1;
+
 const worldbookWriteOptionsSchema = z.strictObject({
   render: z.enum(['debounced', 'immediate']).optional(),
 });
@@ -66,14 +71,16 @@ type TavernEventSubscription = Readonly<{
   stop(): void;
 }>;
 
+type TavernEventListener = (...args: unknown[]) => unknown;
+
 type TavernEventOn = (
   event: string,
-  listener: (...args: unknown[]) => void,
+  listener: TavernEventListener,
 ) => unknown;
 
 type TavernEventRemoveListener = (
   event: string,
-  listener: (...args: unknown[]) => void,
+  listener: TavernEventListener,
 ) => unknown;
 
 type TavernSettingsWriter = () => Promise<void>;
@@ -293,7 +300,7 @@ function subscribeTavernEvent(
   eventOn: TavernEventOn,
   eventRemoveListener: TavernEventRemoveListener,
   event: string,
-  listener: (...args: unknown[]) => void,
+  listener: TavernEventListener,
 ): TavernEventSubscription {
   eventOn.call(sourceWindow, event, listener);
   let stopped = false;
@@ -524,6 +531,64 @@ function captureWorkshopRegexExecution(
     characterAllowed: characterAllowedRegex.includes(avatar),
     activePreset: capturedPreset,
   });
+}
+
+/**
+ * The generation-start facts the character-pool preparation needs, or null
+ * when no single character owns the Regex scope (group chats).
+ */
+function readCharacterPoolGeneration(sourceWindow: Window): Readonly<{
+  chatId: unknown;
+  lastMessageId: number;
+  regexExecutionAllowed: boolean;
+  regexes: readonly unknown[];
+}> | null {
+  const context = getSillyTavernContext(sourceWindow);
+  if (context.characterId === undefined || context.characterId === null) {
+    return null;
+  }
+  const getCurrentChatId = context.getCurrentChatId;
+  const chat = context.chat;
+  if (typeof getCurrentChatId !== 'function' || !Array.isArray(chat)) {
+    throw new TypeError('SillyTavern chat state is unavailable');
+  }
+  const chatId: unknown = getCurrentChatId.call(context);
+  const { regexes } = getCurrentCharacterRegexState(sourceWindow);
+  const execution = captureWorkshopRegexExecution(sourceWindow);
+  return Object.freeze({
+    chatId,
+    lastMessageId: chat.length - 1,
+    regexExecutionAllowed: execution.extensionEnabled && execution.characterAllowed,
+    regexes: Object.freeze(cloneHostValue(sourceWindow, regexes)),
+  });
+}
+
+/** Sets or removes the one extension prompt this feature owns. */
+function setCharacterPoolScanInput(sourceWindow: Window, text: unknown): void {
+  const context = getSillyTavernContext(sourceWindow);
+  if (text === null) {
+    const prompts = context.extensionPrompts;
+    if (!isRecord(prompts)) {
+      throw new TypeError('SillyTavern extension prompts are unavailable');
+    }
+    Reflect.deleteProperty(prompts, CHARACTER_POOL_SCAN_PROMPT_KEY);
+    return;
+  }
+  if (typeof text !== 'string' || text.length === 0) {
+    throw new TypeError('Workshop character-pool scan input must be text');
+  }
+  const setExtensionPrompt = context.setExtensionPrompt;
+  if (typeof setExtensionPrompt !== 'function') {
+    throw new TypeError('SillyTavern extension prompts are unavailable');
+  }
+  setExtensionPrompt.call(
+    context,
+    CHARACTER_POOL_SCAN_PROMPT_KEY,
+    text,
+    EXTENSION_PROMPT_NONE,
+    0,
+    true,
+  );
 }
 
 function readWorkshopGlobalRegexes(sourceWindow: Window): readonly unknown[] {
@@ -1241,5 +1306,46 @@ export function createWorkshopTavernOwnerBridge(
       listener as (...args: unknown[]) => void,
     );
   };
+  bridge.onGenerationStart = (listener: unknown): TavernEventSubscription => {
+    if (typeof listener !== 'function') {
+      throw new TypeError('Workshop generation listener must be a function');
+    }
+    const prepare = listener as (type: string, dryRun: boolean) => unknown;
+    // The host awaits each listener's promise before it scans World Info.
+    return subscribeTavernEvent(
+      sourceWindow,
+      eventOn,
+      eventRemoveListener,
+      'GENERATION_AFTER_COMMANDS',
+      (type, _options, dryRun) => prepare(
+        typeof type === 'string' ? type : 'normal',
+        dryRun === true,
+      ),
+    );
+  };
+  bridge.onGenerationEnd = (listener: unknown): TavernEventSubscription => {
+    if (typeof listener !== 'function') {
+      throw new TypeError('Workshop generation listener must be a function');
+    }
+    const clear = listener as () => void;
+    const subscriptions = ['generation_ended', 'generation_stopped'].map(
+      (event) => subscribeTavernEvent(
+        sourceWindow,
+        eventOn,
+        eventRemoveListener,
+        event,
+        () => clear(),
+      ),
+    );
+    return Object.freeze({
+      stop: () => subscriptions.forEach((subscription) => subscription.stop()),
+    });
+  };
+  bridge.readCharacterPoolGeneration = () => (
+    readCharacterPoolGeneration(sourceWindow)
+  );
+  bridge.setCharacterPoolScanInput = (text: unknown) => (
+    setCharacterPoolScanInput(sourceWindow, text)
+  );
   return Object.freeze(bridge);
 }
