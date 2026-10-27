@@ -70,6 +70,7 @@ const frozenRelease = {
     worldbookEntries: 1,
     characterEntries: 0,
     regexEntries: 0,
+    scriptEntries: 0,
     styles: 0,
     assets: 0,
   },

@@ -23,7 +23,7 @@ import {
   blobCleanupWorkflowRunCodec,
   packageReleaseAuthoringSnapshotCodec,
   packageReleaseCodec,
-  packageReleasePrivateDataSchemaV3,
+  packageReleasePrivateDataSchemaV4,
   publicationAttemptCodec,
   publicationAttemptSupersededFailureV1,
   publicationBuildCodec,
@@ -32,6 +32,7 @@ import {
   publicationBuildEnvelopeSchemaV2,
   packageReleaseEnvelopeSchemaV2,
   PUBLICATION_BUILD_PROFILE_V2,
+  PUBLICATION_BUILD_PROFILE_V3,
   publicationExecutionLeaseCodec,
   publicationFailureCodec,
   publicationObjectLedgerSchema,
@@ -279,7 +280,7 @@ function releaseFixture(): PackageReleasePrivateData {
         },
       },
     },
-    ordering: { worldbookOrder: [entryId], regexOrder: [], styleOrder: [], openingPresetOrder: [] },
+    ordering: { worldbookOrder: [entryId], regexOrder: [], styleOrder: [], openingPresetOrder: [], scriptOrder: [] },
     readme: `![Snow](${assetPath})\n`,
     styles: {},
     assets: {
@@ -298,7 +299,7 @@ function releaseFixture(): PackageReleasePrivateData {
     },
   });
   const manifest = {
-    schemaVersion: 2 as const,
+    schemaVersion: 3 as const,
     payload: {
       openingPresets: {},
       package: packageIdentity,
@@ -311,7 +312,7 @@ function releaseFixture(): PackageReleasePrivateData {
           defaultEnabled: true,
         },
       },
-      ordering: { worldbookOrder: [entryId], regexOrder: [], styleOrder: [], openingPresetOrder: [] },
+      ordering: { worldbookOrder: [entryId], regexOrder: [], styleOrder: [], openingPresetOrder: [], scriptOrder: [] },
       files: [
         { path: 'README.md', sha256: 'e'.repeat(64), byteLength: 100 },
         { path: archivePath, sha256: hashes.entry, byteLength: 512 },
@@ -449,7 +450,7 @@ describe('publication build plan v1', () => {
         approvalCatalog: { ...plan.approvalCatalog, schemaVersion: 2 },
       },
     }).success).toBe(false);
-    expect(publicationBuildPlanCodec.safeDecode({ schemaVersion: 3, data: plan }).success)
+    expect(publicationBuildPlanCodec.safeDecode({ schemaVersion: 4, data: plan }).success)
       .toBe(false);
   });
 });
@@ -994,12 +995,12 @@ describe('PackageRelease closure', () => {
 
   it('rejects manifest relation drift and duplicate blob identity', () => {
     const release = releaseFixture();
-    expect(packageReleasePrivateDataSchemaV3.safeParse(release).success).toBe(true);
-    expect(packageReleasePrivateDataSchemaV3.safeParse({
+    expect(packageReleasePrivateDataSchemaV4.safeParse(release).success).toBe(true);
+    expect(packageReleasePrivateDataSchemaV4.safeParse({
       ...release,
       relations: [],
     }).success).toBe(false);
-    expect(packageReleasePrivateDataSchemaV3.safeParse({
+    expect(packageReleasePrivateDataSchemaV4.safeParse({
       ...release,
       assets: [...release.assets, release.assets[0]],
     }).success).toBe(false);
@@ -1011,7 +1012,7 @@ describe('PackageRelease closure', () => {
     const asset = snapshot.data.content.data.assets[assetId];
     if (asset?.source.kind !== 'inherited_release') throw new Error('Invalid test fixture');
     asset.source.releaseId = ids.targetPackageRecord;
-    expect(packageReleasePrivateDataSchemaV3.safeParse({
+    expect(packageReleasePrivateDataSchemaV4.safeParse({
       ...release,
       authoringSnapshot: snapshot,
     }).success).toBe(false);
@@ -1022,11 +1023,11 @@ describe('PackageRelease closure', () => {
     const asset = release.assets[0];
     expect(asset).toBeDefined();
 
-    expect(packageReleasePrivateDataSchemaV3.safeParse({
+    expect(packageReleasePrivateDataSchemaV4.safeParse({
       ...release,
       assets: [{ ...asset, blurDataURL: 'data:image/webp;base64,AAAB' }],
     }).success).toBe(false);
-    expect(packageReleasePrivateDataSchemaV3.safeParse({
+    expect(packageReleasePrivateDataSchemaV4.safeParse({
       ...release,
       artifact: { ...release.artifact, sha256: 'f'.repeat(64) },
     }).success).toBe(false);
@@ -1098,9 +1099,21 @@ describe('publication compiler profile lineage', () => {
   it('preserves historical selectors and rejects new nested versions under shipped envelopes', () => {
     const historical = publicationBuildPlanEnvelopeSchemaV1.parse({ schemaVersion: 1, data: configuredPlan() });
     expect(publicationBuildPlanCodec.decode(historical).data.buildProfile).toEqual(historical.data.buildProfile);
-    const current = publicationBuildPlanCodec.encode({ ...configuredPlan(), buildProfile: PUBLICATION_BUILD_PROFILE_V2 });
-    expect(current.schemaVersion).toBe(2);
-    expect(publicationBuildPlanEnvelopeSchemaV1.safeParse({ ...current, schemaVersion: 1 }).success).toBe(false);
+    const shippedProfile = publicationBuildPlanCodec.encode({ ...configuredPlan(), buildProfile: PUBLICATION_BUILD_PROFILE_V2 });
+    expect(publicationBuildPlanEnvelopeSchemaV1.safeParse({ ...shippedProfile, schemaVersion: 1 }).success).toBe(false);
+    expect(publicationBuildPlanCodec.safeDecode({ ...shippedProfile, schemaVersion: 2 }).success).toBe(true);
+    const current = publicationBuildPlanCodec.encode({
+      ...configuredPlan(),
+      buildProfile: PUBLICATION_BUILD_PROFILE_V3,
+      approvalCatalog: { schemaVersion: 2, data: { cardManifests: [], packages: [] } },
+    });
+    expect(current.schemaVersion).toBe(3);
+    expect(publicationBuildPlanCodec.safeDecode({ ...current, schemaVersion: 2 }).success).toBe(false);
+    expect(publicationBuildPlanCodec.safeDecode({
+      ...current,
+      schemaVersion: 2,
+      data: { ...current.data, buildProfile: PUBLICATION_BUILD_PROFILE_V2 },
+    }).success).toBe(false);
     const release = releaseFixture();
     expect(publicationBuildEnvelopeSchemaV2.safeParse({ ...release.build, schemaVersion: 2 }).success).toBe(false);
     expect(packageReleaseEnvelopeSchemaV2.safeParse({ schemaVersion: 2, data: release }).success).toBe(false);
@@ -1113,32 +1126,32 @@ describe('opening preset immutable publication closure', () => {
     const release = releaseFixture();
     const manifest = release.build.data.signedManifest.manifest;
     const content = release.authoringSnapshot.data.content;
-    if (manifest.schemaVersion !== 2 || content.schemaVersion !== 2) throw new Error('Expected current fixture');
+    if (manifest.schemaVersion !== 3 || content.schemaVersion !== 3) throw new Error('Expected current fixture');
     const presetId = 'entry_01890d57-02d8-7cc1-98a1-123456789a13';
     const presets = { [presetId]: { displayName: '起步', scope: 'partial' as const, values: { protagonist: { identity: '山中人' } } } };
     manifest.payload.openingPresets = presets;
     manifest.payload.ordering.openingPresetOrder = [presetId];
     content.data.openingPresets = presets;
     content.data.ordering.openingPresetOrder = [presetId];
-    expect(packageReleaseCodec.safeDecode({ schemaVersion: 3, data: release }).success).toBe(true);
+    expect(packageReleaseCodec.safeDecode({ schemaVersion: 4, data: release }).success).toBe(true);
     manifest.payload.openingPresets = { [presetId]: { ...presets[presetId], displayName: '变更' } };
-    expect(packageReleaseCodec.safeDecode({ schemaVersion: 3, data: release }).success).toBe(false);
+    expect(packageReleaseCodec.safeDecode({ schemaVersion: 4, data: release }).success).toBe(false);
   });
 
   it('keeps signed V1 manifests unchanged while reading historical release envelopes', () => {
     const release = releaseFixture();
     const manifest = release.build.data.signedManifest.manifest;
     const source = release.authoringSnapshot.data.content;
-    if (manifest.schemaVersion !== 2 || source.schemaVersion !== 2) throw new Error('Expected current fixture');
+    if (manifest.schemaVersion !== 3 || source.schemaVersion !== 3) throw new Error('Expected current fixture');
     const { openingPresets: ignored, ordering, ...payload } = manifest.payload;
-    const { openingPresetOrder: ignoredOrder, ...oldOrdering } = ordering;
+    const { openingPresetOrder: ignoredOrder, scriptOrder: ignoredScriptOrder, ...oldOrdering } = ordering;
     const { openingPresets: ignoredContent, ordering: contentOrdering, ...sourceData } = source.data;
-    const { openingPresetOrder: ignoredContentOrder, ...oldContentOrdering } = contentOrdering;
-    void ignored; void ignoredOrder; void ignoredContent; void ignoredContentOrder;
+    const { openingPresetOrder: ignoredContentOrder, scriptOrder: ignoredContentScriptOrder, ...oldContentOrdering } = contentOrdering;
+    void ignored; void ignoredOrder; void ignoredScriptOrder; void ignoredContent; void ignoredContentOrder; void ignoredContentScriptOrder;
     const oldManifest = { ...manifest, schemaVersion: 1, payload: { ...payload, ordering: oldOrdering } };
     const oldRelease = { ...release, build: { schemaVersion: 1, data: { ...release.build.data, buildPlan: { ...release.build.data.buildPlan, schemaVersion: 1 }, signedManifest: { ...release.build.data.signedManifest, manifest: oldManifest } } }, authoringSnapshot: { schemaVersion: 1, data: { ...release.authoringSnapshot.data, content: { schemaVersion: 1, data: { ...sourceData, ordering: oldContentOrdering } } } } };
     const normalized = packageReleaseCodec.decode({ schemaVersion: 1, data: oldRelease });
-    expect(normalized.schemaVersion).toBe(3);
+    expect(normalized.schemaVersion).toBe(4);
     expect(normalized.data.build.data.signedManifest.manifest).toEqual(oldManifest);
   });
 });
@@ -1321,9 +1334,10 @@ describe('frozen publication cleanup bytes', () => {
 });
 
 describe('frozen publication build plan bytes', () => {
-  it('migrates shipped frozen v1 plan bytes to the v2 reader with the v1 compiler profile', () => {
+  it('migrates shipped frozen v1 plan bytes to the v3 reader with the v1 compiler profile', () => {
     const decoded = decodeFrozenBytes(publicationBuildPlanCodec, frozenPlanV1);
-    expect(decoded.schemaVersion).toBe(2);
+    expect(decoded.schemaVersion).toBe(3);
+    expect(decoded.data.approvalCatalog.schemaVersion).toBe(1);
     expect(decoded.data.buildProfile.contentCompiler).toEqual({
       schemaVersion: 1,
       profile: 'workshop-dymod-content-v1',
@@ -1332,9 +1346,10 @@ describe('frozen publication build plan bytes', () => {
     expect(decoded.data.publicStoreIdentity).toBe('workshop-preview-blob-public');
   });
 
-  it('reads current frozen v2 plan bytes without reinterpreting them', () => {
+  it('reads frozen v2 plan bytes without reinterpreting their profile or catalog', () => {
     const decoded = decodeFrozenBytes(publicationBuildPlanCodec, frozenPlanV2);
-    expect(decoded.schemaVersion).toBe(2);
+    expect(decoded.schemaVersion).toBe(3);
+    expect(decoded.data.approvalCatalog.schemaVersion).toBe(1);
     expect(decoded.data.buildProfile.contentCompiler).toEqual({
       schemaVersion: 2,
       profile: 'workshop-dymod-content-v2',
@@ -1343,15 +1358,15 @@ describe('frozen publication build plan bytes', () => {
 });
 
 describe('frozen publication build bytes', () => {
-  it('migrates shipped frozen v1 and v2 build bytes to the v3 reader and preserves the embedded plan', () => {
+  it('migrates shipped frozen v1 and v2 build bytes to the v4 reader and preserves the embedded plan', () => {
     const v1 = decodeFrozenBytes(publicationBuildCodec, frozenBuildV1);
-    expect(v1.schemaVersion).toBe(3);
+    expect(v1.schemaVersion).toBe(4);
     expect(v1.data.buildPlan.schemaVersion).toBe(1);
     expect(v1.data.signedManifest.manifest.schemaVersion).toBe(1);
     expect(v1.data.signedManifest.manifest.payload.package.id).toBe(packageId);
 
     const v2 = decodeFrozenBytes(publicationBuildCodec, frozenBuildV2);
-    expect(v2.schemaVersion).toBe(3);
+    expect(v2.schemaVersion).toBe(4);
     expect(v2.data.buildPlan.schemaVersion).toBe(1);
     expect(v2.data.signedManifest.manifest.schemaVersion).toBe(2);
     const v2Manifest = v2.data.signedManifest.manifest;
@@ -1360,21 +1375,36 @@ describe('frozen publication build bytes', () => {
       .toEqual({ displayName: '起步', scope: 'partial', values: { protagonist: { identity: '山中人' } } });
   });
 
-  it('reads current frozen v3 build bytes without reinterpreting them', () => {
+  it('reads frozen v3 build bytes without reinterpreting them', () => {
     const v3 = decodeFrozenBytes(publicationBuildCodec, frozenBuildV3);
-    expect(v3.schemaVersion).toBe(3);
+    expect(v3.schemaVersion).toBe(4);
     expect(v3.data.buildPlan.schemaVersion).toBe(2);
     expect(v3.data.buildPlan.data.buildProfile.contentCompiler).toEqual({
       schemaVersion: 2,
       profile: 'workshop-dymod-content-v2',
     });
   });
+
+  it('never admits a script-capable plan or manifest inside a shipped v3 build', () => {
+    const currentPlan = frozenBuildV3.replace(
+      `"buildPlan":${frozenPlanV2}`,
+      `"buildPlan":${frozenPlanV2.replace('"schemaVersion":2,"data"', '"schemaVersion":3,"data"').replace('"schemaVersion":2,"profile":"workshop-dymod-content-v2"', '"schemaVersion":3,"profile":"workshop-dymod-content-v3"')}`,
+    );
+    expect(currentPlan).not.toBe(frozenBuildV3);
+    expect(publicationBuildCodec.safeDecode(JSON.parse(currentPlan)).success).toBe(false);
+    const currentManifest = frozenBuildV3.replace(
+      '"schemaVersion":2,"payload"',
+      '"schemaVersion":3,"payload"',
+    ).replace('"openingPresetOrder":["', '"scriptOrder":[],"openingPresetOrder":["');
+    expect(publicationBuildCodec.safeDecode(JSON.parse(currentManifest)).success).toBe(false);
+    expect(publicationBuildCodec.safeDecode(JSON.parse(currentManifest.replace('{"schemaVersion":3,"data"', '{"schemaVersion":4,"data"').replace(`"buildPlan":${frozenPlanV2}`, `"buildPlan":${frozenPlanV2.replace('"schemaVersion":2,"data"', '"schemaVersion":3,"data"')}`))).success).toBe(true);
+  });
 });
 
 describe('frozen PackageRelease bytes', () => {
-  it('migrates shipped frozen v1 release bytes to the v3 reader and preserves the v1 nested envelopes', () => {
+  it('migrates shipped frozen v1 release bytes to the v4 reader and preserves the v1 nested envelopes', () => {
     const decoded = decodeFrozenBytes(packageReleaseCodec, frozenReleaseV1);
-    expect(decoded.schemaVersion).toBe(3);
+    expect(decoded.schemaVersion).toBe(4);
     expect(decoded.data.build.schemaVersion).toBe(1);
     expect(decoded.data.build.data.signedManifest.manifest.schemaVersion).toBe(1);
     expect(decoded.data.authoringSnapshot.schemaVersion).toBe(1);
@@ -1392,7 +1422,7 @@ describe('frozen PackageRelease bytes', () => {
 
   it('reads frozen v2 release bytes with the opening-preset lineage intact', () => {
     const decoded = decodeFrozenBytes(packageReleaseCodec, frozenReleaseV2);
-    expect(decoded.schemaVersion).toBe(3);
+    expect(decoded.schemaVersion).toBe(4);
     expect(decoded.data.build.schemaVersion).toBe(2);
     expect(decoded.data.build.data.signedManifest.manifest.schemaVersion).toBe(2);
     const content = decoded.data.authoringSnapshot.data.content;
@@ -1400,9 +1430,9 @@ describe('frozen PackageRelease bytes', () => {
     expect(content.data.ordering.openingPresetOrder).toEqual([frozenPresetId]);
   });
 
-  it('reads current frozen v3 release bytes without reinterpreting them', () => {
+  it('reads frozen v3 release bytes without reinterpreting them', () => {
     const decoded = decodeFrozenBytes(packageReleaseCodec, frozenReleaseV3);
-    expect(decoded.schemaVersion).toBe(3);
+    expect(decoded.schemaVersion).toBe(4);
     expect(decoded.data.build.schemaVersion).toBe(3);
     expect(decoded.data.build.data.buildPlan.schemaVersion).toBe(2);
     const content = decoded.data.authoringSnapshot.data.content;

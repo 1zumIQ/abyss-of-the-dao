@@ -8,6 +8,7 @@ import {
   normalizedTextSchema,
   packageIdentitySchemaV1,
   semverRangeSchema,
+  WORKSHOP_ENTRY_KINDS,
 } from '@daoyuan/domain/mod-content';
 import {
   reviewDiffDataSchemaV1,
@@ -150,55 +151,63 @@ const reviewRelationDiffTransportSchemaV1 = z.object({
   afterRange: reviewDiffBoundedSemverRangeSchema.nullable(),
 });
 
-const reviewEntryDiffTransportSchemaV1 = z.discriminatedUnion('kind', [
-  z.object({
-    kind: z.literal('added'),
-    entryId: entryIdSchema,
-    afterType: z.enum(['worldbook', 'character', 'regex']),
-    afterIndex: z.number().int().nonnegative().safe(),
-  }),
-  z.object({
-    kind: z.literal('removed'),
-    entryId: entryIdSchema,
-    beforeType: z.enum(['worldbook', 'character', 'regex']),
-    beforeIndex: z.number().int().nonnegative().safe(),
-  }),
-  z.object({
-    kind: z.literal('changed'),
-    entryId: entryIdSchema,
-    beforeType: z.enum(['worldbook', 'character', 'regex']),
-    afterType: z.enum(['worldbook', 'character', 'regex']),
-    beforeIndex: z.number().int().nonnegative().safe(),
-    afterIndex: z.number().int().nonnegative().safe(),
-    moved: z.boolean(),
-    fieldChangeCount: z.number().int().nonnegative().safe(),
-    fieldChanges: z.array(reviewEntryFieldChangeTransportSchemaV1)
-      .max(WORKSHOP_REVIEW_DIFF_VISIBLE_LIMITS.entryFieldChanges),
-    fieldChangesTruncated: z.boolean(),
-  }).superRefine((change, context) => {
-    if (change.fieldChangeCount < change.fieldChanges.length) {
-      context.addIssue({
-        code: 'custom',
-        path: ['fieldChangeCount'],
-        message: 'Entry field change count cannot be smaller than its visible projection',
-      });
-    }
-    if (change.fieldChangesTruncated !== (change.fieldChangeCount > change.fieldChanges.length)) {
-      context.addIssue({
-        code: 'custom',
-        path: ['fieldChangesTruncated'],
-        message: 'Entry field change truncation must match its visible projection',
-      });
-    }
-    if (!change.moved && change.fieldChangeCount === 0) {
-      context.addIssue({
-        code: 'custom',
-        path: ['fieldChangeCount'],
-        message: 'Changed entries must contain a field change or a move',
-      });
-    }
-  }),
-]);
+/** Shipped v1 entry kinds; v2 adds Tavern Helper script entries. */
+const reviewDiffEntryKindsV1 = ['worldbook', 'character', 'regex'] as const;
+
+function reviewEntryDiffTransportSchema<Kind extends string>(
+  kinds: readonly [Kind, ...Kind[]],
+) {
+  const kindSchema = z.enum(kinds);
+  return z.discriminatedUnion('kind', [
+    z.object({
+      kind: z.literal('added'),
+      entryId: entryIdSchema,
+      afterType: kindSchema,
+      afterIndex: z.number().int().nonnegative().safe(),
+    }),
+    z.object({
+      kind: z.literal('removed'),
+      entryId: entryIdSchema,
+      beforeType: kindSchema,
+      beforeIndex: z.number().int().nonnegative().safe(),
+    }),
+    z.object({
+      kind: z.literal('changed'),
+      entryId: entryIdSchema,
+      beforeType: kindSchema,
+      afterType: kindSchema,
+      beforeIndex: z.number().int().nonnegative().safe(),
+      afterIndex: z.number().int().nonnegative().safe(),
+      moved: z.boolean(),
+      fieldChangeCount: z.number().int().nonnegative().safe(),
+      fieldChanges: z.array(reviewEntryFieldChangeTransportSchemaV1)
+        .max(WORKSHOP_REVIEW_DIFF_VISIBLE_LIMITS.entryFieldChanges),
+      fieldChangesTruncated: z.boolean(),
+    }).superRefine((change, context) => {
+      if (change.fieldChangeCount < change.fieldChanges.length) {
+        context.addIssue({
+          code: 'custom',
+          path: ['fieldChangeCount'],
+          message: 'Entry field change count cannot be smaller than its visible projection',
+        });
+      }
+      if (change.fieldChangesTruncated !== (change.fieldChangeCount > change.fieldChanges.length)) {
+        context.addIssue({
+          code: 'custom',
+          path: ['fieldChangesTruncated'],
+          message: 'Entry field change truncation must match its visible projection',
+        });
+      }
+      if (!change.moved && change.fieldChangeCount === 0) {
+        context.addIssue({
+          code: 'custom',
+          path: ['fieldChangeCount'],
+          message: 'Changed entries must contain a field change or a move',
+        });
+      }
+    }),
+  ]);
+}
 
 const reviewDiffAssetTransportSchemaV1 = z.object({
   assetId: assetIdSchema,
@@ -343,25 +352,37 @@ const reviewDiffSectionsTransportSchemaV1 = z.object({
   styleChanges: reviewDiffSectionTransportSchemaV1,
 });
 
-/** Browser-safe diff metadata. Full before/after bodies remain server-only. */
-export const reviewDiffDataTransportSchemaV1 = z.object({
-  isInitialRelease: z.boolean(),
-  baselinePackage: reviewPackageIdentityTransportSchemaV1.nullable(),
-  currentPackage: reviewPackageIdentityTransportSchemaV1,
-  packageChanges: z.array(reviewBoundedValueChangeSchemaV1)
-    .max(WORKSHOP_REVIEW_DIFF_VISIBLE_LIMITS.packageChanges),
-  relationChanges: z.array(reviewRelationDiffTransportSchemaV1)
-    .max(WORKSHOP_REVIEW_DIFF_VISIBLE_LIMITS.relationChanges),
-  entryChanges: z.array(reviewEntryDiffTransportSchemaV1)
-    .max(WORKSHOP_REVIEW_DIFF_VISIBLE_LIMITS.entryChanges),
-  assetChanges: z.array(reviewAssetDiffTransportSchemaV1)
-    .max(WORKSHOP_REVIEW_DIFF_VISIBLE_LIMITS.assetChanges),
-  readmeChange: reviewTextFileDiffTransportSchemaV1.nullable(),
-  styleChanges: z.array(reviewTextFileDiffTransportSchemaV1)
-    .max(WORKSHOP_REVIEW_DIFF_VISIBLE_LIMITS.styleChanges),
-  summary: reviewDiffSummarySchemaV1,
-  sections: reviewDiffSectionsTransportSchemaV1,
-}).superRefine((diff, context) => {
+function reviewDiffDataTransportShape<Kind extends string>(
+  kinds: readonly [Kind, ...Kind[]],
+) {
+  return z.object({
+    isInitialRelease: z.boolean(),
+    baselinePackage: reviewPackageIdentityTransportSchemaV1.nullable(),
+    currentPackage: reviewPackageIdentityTransportSchemaV1,
+    packageChanges: z.array(reviewBoundedValueChangeSchemaV1)
+      .max(WORKSHOP_REVIEW_DIFF_VISIBLE_LIMITS.packageChanges),
+    relationChanges: z.array(reviewRelationDiffTransportSchemaV1)
+      .max(WORKSHOP_REVIEW_DIFF_VISIBLE_LIMITS.relationChanges),
+    entryChanges: z.array(reviewEntryDiffTransportSchema(kinds))
+      .max(WORKSHOP_REVIEW_DIFF_VISIBLE_LIMITS.entryChanges),
+    assetChanges: z.array(reviewAssetDiffTransportSchemaV1)
+      .max(WORKSHOP_REVIEW_DIFF_VISIBLE_LIMITS.assetChanges),
+    readmeChange: reviewTextFileDiffTransportSchemaV1.nullable(),
+    styleChanges: z.array(reviewTextFileDiffTransportSchemaV1)
+      .max(WORKSHOP_REVIEW_DIFF_VISIBLE_LIMITS.styleChanges),
+    summary: reviewDiffSummarySchemaV1,
+    sections: reviewDiffSectionsTransportSchemaV1,
+  });
+}
+
+type ReviewDiffDataTransportShape = z.infer<
+  ReturnType<typeof reviewDiffDataTransportShape<typeof WORKSHOP_ENTRY_KINDS[number]>>
+>;
+
+function refineReviewDiffDataTransport(
+  diff: ReviewDiffDataTransportShape,
+  context: z.RefinementCtx,
+): void {
   const sectionCollections = {
     packageChanges: diff.packageChanges,
     relationChanges: diff.relationChanges,
@@ -486,7 +507,14 @@ export const reviewDiffDataTransportSchemaV1 = z.object({
       message: 'Initial release state must be derived from the immutable baseline',
     });
   }
-});
+}
+
+/** Browser-safe diff metadata. Full before/after bodies remain server-only. */
+export const reviewDiffDataTransportSchemaV1 = reviewDiffDataTransportShape(reviewDiffEntryKindsV1)
+  .superRefine(refineReviewDiffDataTransport);
+/** V2 admits script entries; shipped V1 readers reject them as an unknown kind. */
+export const reviewDiffDataTransportSchemaV2 = reviewDiffDataTransportShape(WORKSHOP_ENTRY_KINDS)
+  .superRefine(refineReviewDiffDataTransport);
 
 type ReviewBoundedValueChangeV1 = z.infer<
   typeof reviewBoundedValueChangeSchemaV1
@@ -710,7 +738,7 @@ function projectTextFileChange(change: ReviewTextFileDiffV1) {
 
 export function projectReviewDiffDataTransport(
   raw: ReviewDiffDataV1,
-): ReviewDiffDataTransportV1 {
+): ReviewDiffDataTransportV2 {
   const diff = reviewDiffDataSchemaV1.parse(raw);
   const valueBudget: ValueProjectionBudget = { visibleCount: 0 };
   const valueChangeTotal = diff.packageChanges.length
@@ -761,7 +789,7 @@ export function projectReviewDiffDataTransport(
     },
   );
 
-  return reviewDiffDataTransportSchemaV1.parse({
+  return reviewDiffDataTransportSchemaV2.parse({
     isInitialRelease: diff.isInitialRelease,
     baselinePackage: diff.baselinePackage,
     currentPackage: diff.currentPackage,
@@ -786,4 +814,7 @@ export function projectReviewDiffDataTransport(
 
 export type ReviewDiffDataTransportV1 = z.infer<
   typeof reviewDiffDataTransportSchemaV1
+>;
+export type ReviewDiffDataTransportV2 = z.infer<
+  typeof reviewDiffDataTransportSchemaV2
 >;

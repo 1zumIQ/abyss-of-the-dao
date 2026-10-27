@@ -2,14 +2,15 @@ import 'server-only';
 
 import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
 
+import type { WorkshopEntryKind } from '@daoyuan/domain/dymod/entry-kinds';
 import {
-  trustedPackageSchemaV1,
-  type TrustedPackageReleaseV1,
-  type TrustedPackageV1,
+  trustedPackageSchemaV2,
+  type TrustedPackageReleaseV2,
+  type TrustedPackageV2,
 } from '@daoyuan/domain/resolution/contracts';
 
 export interface WorkshopTrustedPackageCatalogReadPort<Transaction> {
-  loadTrustedPackages(transaction: Transaction): Promise<readonly TrustedPackageV1[]>;
+  loadTrustedPackages(transaction: Transaction): Promise<readonly TrustedPackageV2[]>;
 }
 
 export type WorkshopCatalogPackageRecord = Readonly<{
@@ -36,7 +37,7 @@ export type WorkshopCatalogReleaseRecord = Readonly<{
   }>[];
   entries: readonly Readonly<{
     entryId: string;
-    kind: 'worldbook' | 'character' | 'regex';
+    kind: WorkshopEntryKind;
     defaultEnabled: boolean;
   }>[];
 }>;
@@ -50,7 +51,7 @@ export class WorkshopTrustedPackageCatalogIntegrityError extends Error {
   }
 }
 
-function projectRelease(release: WorkshopCatalogReleaseRecord): TrustedPackageReleaseV1 {
+function projectRelease(release: WorkshopCatalogReleaseRecord): TrustedPackageReleaseV2 {
   const dependencies: Record<string, string> = {};
   const conflicts: Record<string, string> = {};
   for (const relation of release.relations) {
@@ -80,7 +81,7 @@ function projectRelease(release: WorkshopCatalogReleaseRecord): TrustedPackageRe
 export function projectTrustedPackage(input: Readonly<{
   packageRecord: WorkshopCatalogPackageRecord;
   releases: readonly WorkshopCatalogReleaseRecord[];
-}>): TrustedPackageV1 | null {
+}>): TrustedPackageV2 | null {
   const { packageRecord, releases } = input;
   const sortedReleases = [...releases].sort((left, right) => (
     left.publishedAt.getTime() - right.publishedAt.getTime()
@@ -108,7 +109,7 @@ export function projectTrustedPackage(input: Readonly<{
   // Opening-only releases are published data, not resolver installation candidates.
   if (hasPublishedMarker && projectedReleases.length === 0) return null;
   if (packageRecord.deletedAt !== null) {
-    return trustedPackageSchemaV1.parse({
+    return trustedPackageSchemaV2.parse({
       availability: 'unavailable',
       id: packageRecord.packageId,
       type: packageRecord.type,
@@ -117,7 +118,7 @@ export function projectTrustedPackage(input: Readonly<{
     });
   }
   if (!hasPublishedMarker) {
-    return trustedPackageSchemaV1.parse({
+    return trustedPackageSchemaV2.parse({
       availability: 'unavailable',
       id: packageRecord.packageId,
       type: packageRecord.type,
@@ -125,7 +126,7 @@ export function projectTrustedPackage(input: Readonly<{
       releases: [],
     });
   }
-  return trustedPackageSchemaV1.parse({
+  return trustedPackageSchemaV2.parse({
     availability: 'available',
     id: packageRecord.packageId,
     type: packageRecord.type,

@@ -9,10 +9,11 @@ import {
   type AgentKnowledgeSearchPageInput,
 } from '@daoyuan/publishing/agent-knowledge/contracts';
 import {
-  workshopAuthoringEntrySummarySchemaV1,
+  workshopAuthoringEntrySummarySchemaV2,
   type WorkshopAuthoringEditorReadModelV1,
 } from '@daoyuan/editor/authoring/domain/editor-read-model';
 import { draftStylePathSchemaV1 } from '@daoyuan/domain/mod-content/draft';
+import { workshopReleaseInventoryEntryIds } from '@daoyuan/domain/mod-content/entries';
 import {
   entryIdSchema,
 } from '@daoyuan/domain/mod-content/primitives';
@@ -77,14 +78,15 @@ export const expectedDraftRevisionSchema = nonnegativeSafeIntegerSchema.describe
 export const emptyInputSchema = z.strictObject({});
 
 export const entryCollectionSchema = z.strictObject({
-  entries: z.array(workshopAuthoringEntrySummarySchemaV1),
+  entries: z.array(workshopAuthoringEntrySummarySchemaV2),
   worldbookOrder: z.array(entryIdSchema),
   regexOrder: z.array(entryIdSchema),
+  scriptOrder: z.array(entryIdSchema),
 });
 
 export function orderedEntries(value: z.infer<typeof entryCollectionSchema>) {
   const byId = new Map(value.entries.map((entry) => [entry.entryId, entry]));
-  const orderedIds = [...value.worldbookOrder, ...value.regexOrder];
+  const orderedIds = workshopReleaseInventoryEntryIds(value);
   const ordered = orderedIds.flatMap((entryId) => {
     const entry = byId.get(entryId);
     return entry ? [entry] : [];
@@ -140,6 +142,8 @@ export interface DraftToolRuntime {
   getStructuralAnchor: () => string | null;
   invalidateCurrentBinding: (token: string) => void;
   mutationToolsEnabled: boolean;
+  /** Editor availability of script creation, import and editing actions. */
+  scriptEditingEnabled: boolean;
   applyReleaseCommand: (result: DraftReleaseCommandResult) => void;
 }
 

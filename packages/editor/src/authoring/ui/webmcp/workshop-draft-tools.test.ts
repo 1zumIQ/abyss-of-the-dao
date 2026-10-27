@@ -1122,12 +1122,14 @@ describe('createWorkshopDraftTools', () => {
         expectedRevision: 3,
         worldbookOrder: ['entry_01890f00-0000-7000-8000-000000000003'],
         regexOrder: [],
+        // Without script editing, the current (empty) script order is kept.
+        scriptOrder: [],
       },
     },
   ] as const)(
     'maps manage_entries $action to its existing command and entries reload',
     async ({ action, input, apiName, apiResult, expectedInput }) => {
-      const entries = { entries: [], worldbookOrder: [], regexOrder: [] };
+      const entries = { entries: [], worldbookOrder: [], regexOrder: [], scriptOrder: [] };
       const { coordinator, load } = coordinatorWithMountedSection(
         'entries',
         entries,
@@ -1152,7 +1154,7 @@ describe('createWorkshopDraftTools', () => {
   it.each(['append', 'replace'] as const)(
     'maps Tavern JSON %s import and only invalidates a selected entry for replace',
     async (mode) => {
-      const entries = { entries: [], worldbookOrder: [], regexOrder: [] };
+      const entries = { entries: [], worldbookOrder: [], regexOrder: [], scriptOrder: [] };
       const { coordinator, load } = coordinatorWithMountedSection(
         'entries',
         entries,
@@ -1405,11 +1407,11 @@ describe('createWorkshopDraftTools', () => {
     }, entryAdapter);
     const listLoad = vi.fn(async () => ({
       revision: 4,
-      value: { entries: [], worldbookOrder: [], regexOrder: [] },
+      value: { entries: [], worldbookOrder: [], regexOrder: [], scriptOrder: [] },
     }));
     coordinator.register('entries', {
       revision: 3,
-      value: { entries: [], worldbookOrder: [], regexOrder: [] },
+      value: { entries: [], worldbookOrder: [], regexOrder: [], scriptOrder: [] },
     }, {
       load: listLoad,
       save: async (_value, revision) => ({ revision, changed: false }),
@@ -1476,6 +1478,110 @@ describe('createWorkshopDraftTools', () => {
       ok: false,
       error: { code: 'CURRENT_SECTION_CHANGED' },
     });
+  });
+});
+
+const webMcpScriptId = 'entry_01890f00-0000-7000-8000-000000000020';
+const webMcpRegexId = 'entry_01890f00-0000-7000-8000-000000000021';
+
+function scriptToolsHarness(scriptEditingEnabled?: boolean) {
+  const coordinator = new DraftMutationCoordinator({ draftId: editor().draft.draftId, revision: 3 });
+  const collection = {
+    entries: [
+      {
+        entryId: webMcpRegexId,
+        type: 'regex' as const,
+        localId: '550e8400-e29b-41d4-a716-446655440000',
+        label: 'Tidy',
+        order: 0,
+      },
+      { entryId: webMcpScriptId, type: 'script' as const, localId: null, label: 'Round counter', order: 0 },
+    ],
+    worldbookOrder: [],
+    regexOrder: [webMcpRegexId],
+    scriptOrder: [webMcpScriptId],
+  };
+  const server = { revision: 3 };
+  coordinator.register('entries', { revision: 3, value: collection }, {
+    load: async () => ({ revision: server.revision, value: collection }),
+    save: async (_value, revision) => ({ revision, changed: false }),
+  });
+  const bump = async ({ expectedRevision }: Readonly<{ expectedRevision: number }>) => {
+    server.revision = expectedRevision + 1;
+    return { revision: server.revision, changed: true };
+  };
+  const api = {
+    createEntry: vi.fn(async (input: Readonly<{ expectedRevision: number }>) => ({
+      ...await bump(input),
+      entryId: webMcpScriptId,
+    })),
+    importEntries: vi.fn(bump),
+    reorderEntries: vi.fn(bump),
+  };
+  const tools = createWorkshopDraftTools({
+    coordinator,
+    editor: editor(),
+    currentBinding: null,
+    getCurrentBinding: () => null,
+    getStructuralAnchor: () => 'entries',
+    invalidateCurrentBinding: vi.fn(),
+    mutationToolsEnabled: true,
+    ...(scriptEditingEnabled === undefined ? {} : { scriptEditingEnabled }),
+    applyReleaseCommand: vi.fn(),
+    api: api as unknown as Partial<WorkshopDraftToolApi>,
+  });
+  return { api, manage: tool(tools, 'daoyuan.workshop.manage_entries') };
+}
+
+const nativeScriptJson = JSON.stringify({
+  type: 'script', name: 'Status bar', content: 'export const ready = true;',
+});
+
+describe('script entry WebMCP availability', () => {
+  it.each([undefined, false])('hides script actions while script editing is unavailable (%s)', async (enabled) => {
+    const { api, manage } = scriptToolsHarness(enabled);
+    const contract = JSON.stringify(manage.inputSchema);
+    expect(contract).not.toContain('"script"');
+    expect(contract).not.toContain('scriptOrder');
+    expect(manage.description).not.toContain('script');
+
+    await expect(manage.execute({
+      action: 'create', expectedRevision: 3, type: 'script', label: 'Round counter',
+    }, invocation())).rejects.toThrow();
+    expect(api.createEntry).not.toHaveBeenCalled();
+
+    await expect(manage.execute({
+      action: 'import', expectedRevision: 3, mode: 'append', tavernJson: nativeScriptJson,
+    }, invocation())).resolves.toMatchObject({ ok: false, error: { code: 'INVALID_TAVERN_IMPORT' } });
+    expect(api.importEntries).not.toHaveBeenCalled();
+
+    // Reordering other entries keeps the scripts where the author left them.
+    await expect(manage.execute({
+      action: 'reorder', expectedRevision: 3, worldbookOrder: [], regexOrder: [webMcpRegexId],
+    }, invocation())).resolves.toMatchObject({ ok: true });
+    expect(api.reorderEntries).toHaveBeenCalledWith(expect.objectContaining({
+      regexOrder: [webMcpRegexId],
+      scriptOrder: [webMcpScriptId],
+    }));
+  });
+
+  it('offers script creation, import and ordering while script editing is available', async () => {
+    const { api, manage } = scriptToolsHarness(true);
+    const contract = JSON.stringify(manage.inputSchema);
+    expect(contract).toContain('"script"');
+    expect(contract).toContain('scriptOrder');
+
+    await expect(manage.execute({
+      action: 'create', expectedRevision: 3, type: 'script', label: 'Round counter',
+    }, invocation())).resolves.toMatchObject({ ok: true, data: { entryId: webMcpScriptId } });
+    expect(api.createEntry).toHaveBeenCalledWith(expect.objectContaining({ type: 'script', label: 'Round counter' }));
+
+    await expect(manage.execute({
+      action: 'import', expectedRevision: 4, mode: 'append', tavernJson: nativeScriptJson,
+    }, invocation())).resolves.toMatchObject({ ok: true, data: { importedCount: 1 } });
+    expect(api.importEntries).toHaveBeenCalledWith(expect.objectContaining({
+      entries: [expect.objectContaining({ type: 'script', content: expect.objectContaining({ name: 'Status bar' }) })],
+    }));
   });
 });
 

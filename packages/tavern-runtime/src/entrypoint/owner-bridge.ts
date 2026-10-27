@@ -6,6 +6,7 @@ import { WorkshopBootstrapError } from './bootstrap-error';
 import type { WorkshopTavernCharacterRefresh } from './character-refresh';
 import {
   readScopeFreshness,
+  readTavernHelperScriptCollectionApi,
   createWorkshopReadBridge,
   createWorkshopReadScope,
 } from './capture-read-scope';
@@ -28,6 +29,10 @@ import {
   readPersistedCharacter,
   readPersistedTavernSettings,
   projectPersistedAdditionalBindings,
+  assertCharacterScriptTreesWritable,
+  observeCharacterScriptTrees,
+  readCharacterScriptTrees,
+  sameCharacterScriptsIgnoringRuntimeState,
 } from './owner-host';
 
 const MUTATION_CONFLICT_CODE = 'DAOYUAN_WORKSHOP_MUTATION_CONFLICT';
@@ -105,6 +110,16 @@ type CharacterRegexMutation = Readonly<{
     fields: Readonly<Record<string, unknown>>;
   }>[];
   managedOrderIds: readonly string[];
+}>;
+
+type CharacterScriptMutation = Readonly<{
+  target: CharacterRegexTarget;
+  expectedRawTrees: readonly unknown[];
+  removals: readonly string[];
+  updates: readonly (
+    | Readonly<{ id: string; mode: 'enabled'; enabled: boolean }>
+    | Readonly<{ id: string; mode: 'replace'; existing: boolean; fields: Readonly<Record<string, unknown>> }>
+  )[];
 }>;
 
 type WorldbookEnabledChange = Readonly<{
@@ -259,6 +274,251 @@ function parseCharacterRegexMutation(input: unknown): CharacterRegexMutation {
     updates,
     managedOrderIds,
   };
+}
+
+function parseCharacterScriptMutation(input: unknown): CharacterScriptMutation {
+  if (
+    !isRecord(input)
+    || !isRecord(input.target)
+    || (
+      typeof input.target.sessionIndex !== 'string'
+      && typeof input.target.sessionIndex !== 'number'
+    )
+    || typeof input.target.avatar !== 'string'
+    || input.target.avatar.length === 0
+    || !Array.isArray(input.expectedRawTrees)
+    || !Array.isArray(input.removals)
+    || input.removals.some((id) => typeof id !== 'string' || id.length === 0)
+    || !Array.isArray(input.updates)
+  ) {
+    throw new TypeError('Workshop character script mutation is invalid');
+  }
+  const updates = input.updates.map((update): CharacterScriptMutation['updates'][number] => {
+    if (!isRecord(update) || typeof update.id !== 'string' || update.id.length === 0) {
+      throw new TypeError('Workshop character script mutation is invalid');
+    }
+    if (update.mode === 'enabled' && typeof update.enabled === 'boolean') {
+      return { id: update.id, mode: 'enabled', enabled: update.enabled };
+    }
+    if (
+      update.mode === 'replace'
+      && typeof update.existing === 'boolean'
+      && isRecord(update.fields)
+      && update.fields.type === 'script'
+      && update.fields.id === update.id
+    ) {
+      return { id: update.id, mode: 'replace', existing: update.existing, fields: update.fields };
+    }
+    throw new TypeError('Workshop character script mutation is invalid');
+  });
+  const ids = [...input.removals as string[], ...updates.map(({ id }) => id)];
+  if (new Set(ids).size !== ids.length) {
+    throw new TypeError('Workshop character script mutation is invalid');
+  }
+  return {
+    target: {
+      sessionIndex: input.target.sessionIndex as string | number,
+      avatar: input.target.avatar,
+    },
+    expectedRawTrees: input.expectedRawTrees,
+    removals: input.removals as string[],
+    updates,
+  };
+}
+
+/** Every ID a collection holds: top-level items and folder members. */
+function characterScriptIdCounts(trees: readonly unknown[]): ReadonlyMap<string, number> {
+  const counts = new Map<string, number>();
+  for (const item of observeCharacterScriptTrees(trees)) {
+    const ids = item.kind === 'script' ? [item.script.id] : [item.id, ...item.scriptIds];
+    for (const id of ids) counts.set(id, (counts.get(id) ?? 0) + 1);
+  }
+  return counts;
+}
+
+/**
+ * Applies removals and updates by host ID to the stored collection. Every
+ * other item, folders included, keeps its position and stored value; new
+ * scripts are appended. A targeted ID must name exactly one top-level script.
+ */
+function applyCharacterScriptMutation(
+  stored: readonly unknown[],
+  mutation: CharacterScriptMutation,
+): unknown[] {
+  const counts = characterScriptIdCounts(stored);
+  const topLevelScriptIndex = (id: string): number => {
+    const indexes = stored.flatMap((item, index) => (
+      isRecord(item) && item.type === 'script' && String(item.id) === id ? [index] : []
+    ));
+    if (indexes.length !== 1 || counts.get(id) !== 1) {
+      throwMutationConflict('Workshop character script target changed');
+    }
+    return indexes[0]!;
+  };
+  const replacements = new Map<number, unknown>();
+  const removed = new Set<number>();
+  const appended: unknown[] = [];
+  for (const id of mutation.removals) removed.add(topLevelScriptIndex(id));
+  for (const update of mutation.updates) {
+    if (update.mode === 'replace' && !update.existing) {
+      if (counts.has(update.id)) {
+        throwMutationConflict('Workshop character script target changed');
+      }
+      appended.push(update.fields);
+      continue;
+    }
+    const index = topLevelScriptIndex(update.id);
+    replacements.set(index, update.mode === 'enabled'
+      ? { ...(stored[index] as Record<string, unknown>), enabled: update.enabled }
+      : update.fields);
+  }
+  return [
+    ...stored.flatMap((item, index) => (
+      removed.has(index) ? [] : [replacements.has(index) ? replacements.get(index) : item]
+    )),
+    ...appended,
+  ];
+}
+
+/**
+ * The only writer of the current character's Tavern Helper scripts. Helper's
+ * `replaceScriptTrees` sets its in-memory store synchronously and saves it
+ * later through `writeExtensionField`, whose failure it only logs
+ * (`src/function/script.ts`, `src/store/settings/character.ts`,
+ * `src/util/tavern.ts` at cee1fb45). So the collection is persisted with
+ * SillyTavern's character persistence first, read back, loaded into
+ * SillyTavern's character memory, and only then handed to Helper, which is
+ * when Helper starts, restarts or stops script iframes for it.
+ */
+async function mutateWorkshopCharacterScripts(
+  sourceWindow: Window,
+  input: unknown,
+  getOneCharacter: WorkshopTavernCharacterRefresh,
+  scriptApi: NonNullable<ReturnType<typeof readTavernHelperScriptCollectionApi>>,
+): Promise<void> {
+  let submitted = false;
+  try {
+    const mutation = parseCharacterScriptMutation(input);
+    const initialState = getCurrentCharacterRegexState(sourceWindow);
+    if (
+      !Object.is(initialState.characterId, mutation.target.sessionIndex)
+      || initialState.avatar !== mutation.target.avatar
+    ) {
+      throwMutationConflict('Workshop character script mutation is incompatible');
+    }
+    const persistedBefore = await readPersistedCharacter(
+      sourceWindow,
+      initialState.context,
+      mutation.target.avatar,
+    );
+    assertCharacterScriptTreesWritable(persistedBefore);
+    const stored = readCharacterScriptTrees(persistedBefore);
+    // Running scripts may have saved their own data, buttons or info since the
+    // capture; any other change means the reviewed collection is stale.
+    if (!sameCharacterScriptsIgnoringRuntimeState(stored, mutation.expectedRawTrees)) {
+      throwMutationConflict('Workshop character script target changed');
+    }
+    const writeState = getCurrentCharacterRegexState(sourceWindow);
+    if (
+      !Object.is(writeState.characterId, mutation.target.sessionIndex)
+      || writeState.avatar !== mutation.target.avatar
+    ) {
+      throwMutationConflict('Workshop character script mutation is incompatible');
+    }
+    // A Helper save still in flight would later overwrite this write with the
+    // collection it loaded, so the loaded card must equal persistence exactly.
+    if (!sameHostValue(readCharacterScriptTrees(writeState.character), stored)) {
+      throwMutationConflict('Tavern Helper character scripts have unsaved changes');
+    }
+    const target = toPersistedJsonValue(
+      applyCharacterScriptMutation(stored, mutation),
+      'Tavern Helper character scripts are incompatible',
+    );
+    if (!Array.isArray(target)) {
+      throw new WorkshopTavernHostError('schema-invalid', 'Tavern Helper character scripts are incompatible');
+    }
+    observeCharacterScriptTrees(target);
+    await postTavern(
+      sourceWindow,
+      writeState.context,
+      '/api/characters/merge-attributes',
+      {
+        avatar: mutation.target.avatar,
+        data: { extensions: { tavern_helper: { scripts: target } } },
+      },
+      undefined,
+      () => { submitted = true; },
+    );
+    const persisted = readCharacterScriptTrees(await readPersistedCharacter(
+      sourceWindow,
+      writeState.context,
+      mutation.target.avatar,
+    ));
+    if (!sameHostValue(persisted, target)) {
+      throw new WorkshopTavernHostError('readback-mismatch', 'SillyTavern character persistence was not confirmed');
+    }
+    // Helper's next save writes SillyTavern's loaded card, so it must hold the
+    // confirmed collection before Helper's store does.
+    await getOneCharacter(mutation.target.avatar);
+    const loaded = getCurrentCharacterRegexState(sourceWindow);
+    if (
+      !Object.is(loaded.characterId, mutation.target.sessionIndex)
+      || loaded.avatar !== mutation.target.avatar
+      || !sameHostValue(readCharacterScriptTrees(loaded.character), target)
+    ) {
+      throw new WorkshopTavernHostError(
+        'character-scripts-unsynchronized',
+        'SillyTavern did not load the confirmed character scripts',
+      );
+    }
+    // The check above and this activation run in one task, so the store
+    // that receives the collection belongs to the confirmed character.
+    scriptApi.replaceScriptTrees.call(
+      sourceWindow,
+      cloneHostValue(sourceWindow, target),
+      { type: 'character' },
+    );
+    const active: unknown = scriptApi.getScriptTrees.call(sourceWindow, { type: 'character' });
+    if (
+      !Array.isArray(active)
+      || !sameHostValue(observeCharacterScriptTrees(active), observeCharacterScriptTrees(target))
+    ) {
+      throw new WorkshopTavernHostError(
+        'character-scripts-unsynchronized',
+        'Tavern Helper did not load the confirmed character scripts',
+      );
+    }
+  } catch (error) {
+    if (submitted || (isRecord(error) && error.code === MUTATION_CONFLICT_CODE
+      && error.owner === MUTATION_CONFLICT_OWNER)) throw error;
+    throwMutationNotSubmitted(error);
+  }
+}
+
+/**
+ * Tavern Helper's character master switch: the avatar list
+ * `script.enabled.characters` in its extension settings
+ * (`src/type/settings.ts`, `src/store/scripts.ts` at cee1fb45). It is read,
+ * never changed.
+ */
+function captureWorkshopScriptExecution(sourceWindow: Window): Readonly<{
+  characterEnabled: boolean;
+}> {
+  const { context, avatar } = getCurrentCharacterRegexState(sourceWindow);
+  const helperSettings = getExtensionSettings(context).tavern_helper;
+  if (helperSettings === undefined) return Object.freeze({ characterEnabled: false });
+  if (!isRecord(helperSettings)) {
+    throw new TypeError('Tavern Helper settings are unavailable');
+  }
+  const script = helperSettings.script;
+  const enabled = isRecord(script) ? script.enabled : undefined;
+  const characters = isRecord(enabled) ? enabled.characters : undefined;
+  if (script === undefined || enabled === undefined || characters === undefined) {
+    return Object.freeze({ characterEnabled: false });
+  }
+  return Object.freeze({
+    characterEnabled: z.array(z.string()).parse(characters).includes(avatar),
+  });
 }
 
 function parseWorldbookEnabledChanges(
@@ -1195,6 +1455,15 @@ export function createWorkshopTavernOwnerBridge(
   bridge.mutateWorkshopCharacterRegexes = (input: unknown) => (
     mutateWorkshopCharacterRegexes(sourceWindow, input, getOneCharacter)
   );
+  const scriptApi = readTavernHelperScriptCollectionApi(sourceWindow);
+  if (scriptApi !== null) {
+    bridge.captureWorkshopScriptExecution = () => (
+      captureWorkshopScriptExecution(sourceWindow)
+    );
+    bridge.mutateWorkshopCharacterScripts = (input: unknown) => (
+      mutateWorkshopCharacterScripts(sourceWindow, input, getOneCharacter, scriptApi)
+    );
+  }
   bridge.setWorkshopWorldbookEntriesEnabled = (
     name: unknown,
     changes: unknown,

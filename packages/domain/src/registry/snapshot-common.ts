@@ -56,8 +56,8 @@ export {
   registryTrustDomainSchema,
 } from '@daoyuan/domain/registry/authority';
 
-export const RegistryIndexSchemaVersion = 4 as const;
-export const ReleaseDocumentSchemaVersion = 2 as const;
+export const RegistryIndexSchemaVersion = 5 as const;
+export const ReleaseDocumentSchemaVersion = 3 as const;
 
 /**
  * One preview's release and entry closure. Both derive from the Tavern host

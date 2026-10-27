@@ -47,7 +47,7 @@ async function createCompiledFixture() {
     summary: 'Compiled character creator installation regression', tags: ['utility'],
     dependencies: {[mvuId]: supportedMvuRange}, conflicts: {[creatorId]: '*'},
     entries: {[dymodTestEntryId]: {type: 'regex', content: regex}}, openingPresets: {},
-    ordering: {worldbookOrder: [], regexOrder: [dymodTestEntryId], styleOrder: [], openingPresetOrder: []},
+    ordering: {worldbookOrder: [], regexOrder: [dymodTestEntryId], styleOrder: [], openingPresetOrder: [], scriptOrder: []},
     readme: null, styles: {}, assets: {},
   }).data;
   const trustedCatalog = await createPublishedWorkshopTrustedCatalogLoader({loadTrustedPackages: async () => []})(null);
@@ -56,7 +56,7 @@ async function createCompiledFixture() {
   const built = await buildDymodArchive(compiled, options);
   const verified = await readDymodArchive(built.artifactBytes, {...options, expectedArtifactSha256: built.artifactSha256});
   const documentIdentity = await identifyReleaseDocument({
-    schemaVersion: 2, package: content.package, summary: content.summary, tags: content.tags,
+    schemaVersion: 3, package: content.package, summary: content.summary, tags: content.tags,
     artifact: {sha256: built.artifactSha256, byteLength: built.artifactBytes.byteLength, mediaType: 'application/vnd.daoyuan.dymod+zip'},
     dependencies: content.dependencies, conflicts: content.conflicts, entries: compiled.entries, openingPresets: {},
     ordering: content.ordering, readme: null, styles: {}, assets: {},

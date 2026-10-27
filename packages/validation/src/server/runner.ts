@@ -26,7 +26,7 @@ import {
   type ValidationRuleFindingV1,
 } from '@daoyuan/rules/findings';
 import {
-  type ValidationSnapshotDataV2,
+  type ValidationSnapshotDataV3,
 } from '@daoyuan/domain/submission/validation-snapshot';
 
 import { deepFreeze } from './deep-freeze';
@@ -122,9 +122,9 @@ async function evaluateWithRuleDeadline<Value>(
 type RunValidationRulesetInput = Readonly<{
   validationRunId: string;
   snapshotId: string;
-  snapshot: ValidationSnapshotDataV2;
+  snapshot: ValidationSnapshotDataV3;
   snapshotHash: string;
-  registry: Ruleset<ValidationSnapshotDataV2, ValidationRuleFindingV1>;
+  registry: Ruleset<ValidationSnapshotDataV3, ValidationRuleFindingV1>;
 }>;
 
 function compareRuleFindings(
@@ -144,7 +144,7 @@ function compareRuleFindings(
 
 function reportBase(
   input: RunValidationRulesetInput,
-  snapshot: ValidationSnapshotDataV2,
+  snapshot: ValidationSnapshotDataV3,
 ) {
   return {
     validationRunId: input.validationRunId,
@@ -160,7 +160,7 @@ function reportBase(
 
 function failedReport(
   input: RunValidationRulesetInput,
-  snapshot: ValidationSnapshotDataV2,
+  snapshot: ValidationSnapshotDataV3,
   failure: Readonly<{
     code:
       | 'runner_input_invalid'

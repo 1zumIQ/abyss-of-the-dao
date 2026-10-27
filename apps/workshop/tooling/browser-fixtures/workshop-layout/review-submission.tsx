@@ -5,8 +5,8 @@ import { SWRConfig, unstable_serialize } from 'swr';
 import { Badge } from '@daoyuan/ui/badge';
 import { reviewDataKeys } from '@daoyuan/review/ui/data/keys';
 import type {
-  ReviewSubmissionDetailTransportV3,
-  ReviewSubmissionSectionTransportV2,
+  ReviewSubmissionDetailTransportV4,
+  ReviewSubmissionSectionTransportV3,
 } from '@daoyuan/review/domain';
 import { messages } from '@daoyuan/review/ui/data/messages';
 import { SubmissionData } from '@daoyuan/review/ui/data/SubmissionData';
@@ -254,7 +254,7 @@ const feedbackStylePath = 'assets/theme.css';
 const feedbackRelationId = 'dlc:daoyuan.core';
 const feedbackReadme = '## Feedback README\n\nThe submitted content remains available after following review feedback.';
 
-const feedbackDetail: ReviewSubmissionDetailTransportV3 = {
+const feedbackDetail: ReviewSubmissionDetailTransportV4 = {
   submission: {
     ...submission,
     owner: { kind: 'community', publisherId: diff.currentPackage.publisherId },
@@ -337,7 +337,7 @@ const feedbackSections = [
     }],
     total: 1, nextOffset: null,
   },
-] satisfies ReviewSubmissionSectionTransportV2[];
+] satisfies ReviewSubmissionSectionTransportV3[];
 
 const feedbackCache = {
   [unstable_serialize(reviewDataKeys.submission(submissionId))]: feedbackDetail,

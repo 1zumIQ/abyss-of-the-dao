@@ -86,7 +86,8 @@ function release(
   return common;
 }
 
-function indexFixture() {
+/** Historical V2 wire; tests derive changed wires from it before decoding. */
+function indexWireFixture() {
   const directoryPackages = Array.from({ length: 31 }, (_, index) => {
     const packageId = index === 0
       ? featuredPackageId
@@ -116,7 +117,7 @@ function indexFixture() {
       releases,
     };
   });
-  return decodeRegistryIndexWire({
+  return {
     schemaVersion: 2,
     openingDirectory: {pathname: `workshop-static/registry/v1/opening-directories/${'a'.repeat(64)}.json`, sha256: 'a'.repeat(64), byteLength: 65},
     cardManifests: [],
@@ -124,8 +125,8 @@ function indexFixture() {
       ...directoryPackages,
       {
         packageId: allYankedPackageId,
-        type: 'mod',
-        availability: 'available',
+        type: 'mod' as const,
+        availability: 'available' as const,
         publisher: {
           publisherId,
           currentDisplayName: 'Historical Publisher',
@@ -135,7 +136,7 @@ function indexFixture() {
       },
       {
         packageId: withdrawnPackageId,
-        availability: 'withdrawn',
+        availability: 'withdrawn' as const,
         releases: [{
           version: '1.0.0',
           artifact: { sha256: sha('c') },
@@ -144,7 +145,11 @@ function indexFixture() {
         }],
       },
     ].sort((left, right) => left.packageId < right.packageId ? -1 : 1),
-  });
+  };
+}
+
+function indexFixture() {
+  return decodeRegistryIndexWire(indexWireFixture());
 }
 
 const directoryQuery = (cursor: string | null = null) => packageListQueryCodec.encode({
@@ -170,7 +175,7 @@ function collectKeys(input: unknown, keys = new Set<string>()): Set<string> {
 
 describe('consumer Registry Index projections', () => {
   it('projects an authenticated content-base thumbnail into the public directory', async () => {
-    const base = indexFixture();
+    const base = indexWireFixture();
     const pathname =
       `packages/${recordId(1)}/releases/4.0.0/assets/${sha('c')}.webp`;
     const index = decodeRegistryIndexWire({
@@ -258,7 +263,7 @@ describe('consumer Registry Index projections', () => {
   });
 
   it('filters by one exact tag on the latest available release', async () => {
-    const base = indexFixture();
+    const base = indexWireFixture();
     const index = decodeRegistryIndexWire({
       ...base,
       packages: base.packages.map((pkg) => (
@@ -316,7 +321,7 @@ describe('consumer Registry Index projections', () => {
   });
 
   it('keeps packages with withdrawn dependencies public without breaking target search', async () => {
-    const base = indexFixture();
+    const base = indexWireFixture();
     const blockedPackageId = 'dlc:daoyuan.blocked_by_withdrawn';
     const blockedRecordId = recordId(50);
     const blockedRelease = release(blockedRecordId, '1.0.0');
@@ -444,6 +449,23 @@ describe('consumer Registry Index projections', () => {
     }).data;
     expect(decodedWithOptionalFields).toEqual(packagePage);
 
+    // Producers before script presentation omitted the count and never
+    // projected a script release, so a missing count still means zero.
+    expect(exactPage.release.contentCounts.script).toBe(0);
+    const { script: _script, ...countsWithoutScript } = exactPage.release.contentCounts;
+    expect(consumerExactReleasePageCodec.decode({
+      schemaVersion: 1,
+      data: {
+        ...exactPage,
+        release: { ...exactPage.release, contentCounts: countsWithoutScript },
+      },
+    }).data).toEqual(exactPage);
+    const scriptCounts = { ...exactPage.release.contentCounts, script: 2 };
+    expect(consumerExactReleasePageCodec.decode(consumerExactReleasePageCodec.encode({
+      ...exactPage,
+      release: { ...exactPage.release, contentCounts: scriptCounts },
+    })).data.release.contentCounts).toEqual(scriptCounts);
+
     expect(() => consumerDirectoryPageCodec.decode({
       schemaVersion: 2,
       data: {
@@ -478,7 +500,7 @@ describe('consumer Registry Index projections', () => {
   });
 
   it('fills target pages past unavailable paths without losing cursor order', async () => {
-    const base = indexFixture();
+    const base = indexWireFixture();
     const noCoreRelease = release(recordId(100), '1.0.0');
     const index = decodeRegistryIndexWire({
       ...base,

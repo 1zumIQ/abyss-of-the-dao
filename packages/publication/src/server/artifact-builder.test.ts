@@ -3,13 +3,19 @@ import { describe, expect, it, vi } from 'vitest';
 import { WORKSHOP_COVER_ASSET_PATH } from '@daoyuan/domain/assets';
 import { DYMOD_MAX_README_BYTES } from '@daoyuan/domain/dymod/build-profile';
 import { dymodTestSigningKeyId } from '@daoyuan/rules/testing/dymod-archive-fixtures';
-import { trustedCatalogSnapshotDataSchemaV1 } from '@daoyuan/domain/resolution';
-import { submissionContentCodec, submissionContentDataSchemaV1 } from '@daoyuan/domain/submission/content';
+import { trustedCatalogSnapshotDataSchemaV2 } from '@daoyuan/domain/resolution';
+import {
+  submissionContentCodec,
+  submissionContentDataSchemaV1,
+  submissionContentDataSchemaV2,
+} from '@daoyuan/domain/submission/content';
 import {
   publicationBuildPlanCodec,
   publicationBuildPlanEnvelopeSchemaV1,
   publicationBuildCodec,
+  PUBLICATION_BUILD_PROFILE_V1,
   PUBLICATION_BUILD_PROFILE_V2,
+  PUBLICATION_BUILD_PROFILE_V3,
 } from '@daoyuan/publication/domain';
 import type {
   WorkshopBlobPlatformPort,
@@ -96,18 +102,29 @@ function prewritePlanningRead(
   };
 }
 
+/** Plan v1 froze compiler profile v1 and catalog v1 over SubmissionContent v1 or v2. */
 function legacyFixture(version: 1 | 2) {
   const input = fixture();
   const { openingPresets, ordering, ...source } = input.submissionContent.data;
-  const { openingPresetOrder, ...historicalOrdering } = ordering;
-  void openingPresets; void openingPresetOrder;
+  const { openingPresetOrder, scriptOrder, ...historicalOrdering } = ordering;
+  void scriptOrder;
   const envelope = version === 1
     ? { schemaVersion: 1 as const, data: submissionContentDataSchemaV1.parse({ ...source, ordering: historicalOrdering }) }
-    : input.submissionContent.envelope;
+    : {
+        schemaVersion: 2 as const,
+        data: submissionContentDataSchemaV2.parse({ ...source, openingPresets, ordering: { ...historicalOrdering, openingPresetOrder } }),
+      };
   const contentHash = hash(envelope);
+  const approvalCatalog = { schemaVersion: 1 as const, data: input.trustedCatalog };
   const planEnvelope = publicationBuildPlanEnvelopeSchemaV1.parse({
     schemaVersion: 1,
-    data: { ...input.buildPlan.data, sourceLineage: { ...input.buildPlan.data.sourceLineage, contentHash } },
+    data: {
+      ...input.buildPlan.data,
+      buildProfile: PUBLICATION_BUILD_PROFILE_V1,
+      approvalCatalog,
+      approvalCatalogHash: hash(approvalCatalog),
+      sourceLineage: { ...input.buildPlan.data.sourceLineage, contentHash },
+    },
   });
   return {
     ...input,
@@ -161,18 +178,29 @@ describe('publication artifact builder', () => {
 
   it('lets an already sealed v2 manifest override historical v1 source selection', async () => {
     const input = legacyFixture(1);
-    const current = fixture();
-    const builtV2 = await buildPublicationArtifact(current);
+    const builtV2 = await buildPublicationArtifact(legacyFixture(2));
+    expect(builtV2.manifest.schemaVersion).toBe(2);
     const replay = await buildPublicationArtifact({ ...input, sealedBuild: sealedBuildFixture(input, builtV2) });
     expect(replay.artifactBytes).toEqual(builtV2.artifactBytes);
   });
 
-  it('writes v2 from a new profile even when the frozen source envelope is v1', async () => {
+  it('never replays a current manifest under a frozen v1 compiler profile', async () => {
     const input = legacyFixture(1);
-    const buildPlan = verifiedBuildPlan({ ...input.buildPlan.data, buildProfile: PUBLICATION_BUILD_PROFILE_V2 });
+    const current = await buildPublicationArtifact(fixture());
+    expect(current.manifest.schemaVersion).toBe(3);
+    await expect(buildPublicationArtifact({ ...input, sealedBuild: sealedBuildFixture(input, current) }))
+      .rejects.toThrow();
+  });
+
+  it.each([
+    [PUBLICATION_BUILD_PROFILE_V2, 2],
+    [PUBLICATION_BUILD_PROFILE_V3, 3],
+  ] as const)('writes the single manifest version of a later profile over a v1 source envelope', async (buildProfile, manifestVersion) => {
+    const input = legacyFixture(1);
+    const buildPlan = verifiedBuildPlan({ ...input.buildPlan.data, buildProfile });
     const built = await buildPublicationArtifact({ ...input, buildPlan });
-    expect(built.manifest.schemaVersion).toBe(2);
-    expect(buildPlan.envelope.schemaVersion).toBe(2);
+    expect(built.manifest.schemaVersion).toBe(manifestVersion);
+    expect(buildPlan.envelope.schemaVersion).toBe(3);
   });
 
   it('rejects sealed artifact identity drift before accessing a signer', async () => {
@@ -458,7 +486,7 @@ describe('publication artifact builder', () => {
     const input = fixture();
     const [manifest, ...remainingManifests] = input.trustedCatalog.cardManifests;
     expect(manifest).toBeDefined();
-    const driftedCatalog = trustedCatalogSnapshotDataSchemaV1.parse({
+    const driftedCatalog = trustedCatalogSnapshotDataSchemaV2.parse({
       ...input.trustedCatalog,
       cardManifests: [{
         ...manifest!,

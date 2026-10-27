@@ -8,6 +8,7 @@ import {
 import {
   createEnvelopeSchema,
   createCurrentVersionedEnvelopeCodec,
+  createVersionedEnvelopeCodec,
 } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
@@ -26,7 +27,7 @@ import {
 } from '@daoyuan/domain/mod-content';
 
 export const ResolverRequestSchemaVersion = 1 as const;
-const TrustedCatalogSnapshotSchemaVersion = 1 as const;
+const TrustedCatalogSnapshotSchemaVersion = 2 as const;
 export const ResolverResponseSchemaVersion = 1 as const;
 export const ResolverVersion = 1 as const;
 
@@ -232,6 +233,11 @@ const packageEntryDefinitionSchemaV1 = z.object({
   defaultEnabled: z.boolean(),
 });
 
+/** Catalog v2 package releases may contain Tavern Helper script entries. */
+const packageEntryDefinitionSchemaV2 = packageEntryDefinitionSchemaV1.extend({
+  kind: z.enum(['worldbook', 'character', 'regex', 'script']),
+});
+
 const trustedCardComponentSchemaV1 = z.object({
   id: cardComponentIdSchemaV1,
   required: z.boolean(),
@@ -305,6 +311,17 @@ const trustedPackageReleaseAvailabilitySchemaV1 = z.enum([
 ]);
 
 const trustedPackageReleaseSchemaV1 = trustedPackageReleaseBaseSchemaV1.extend({
+  availability: trustedPackageReleaseAvailabilitySchemaV1,
+});
+
+export const trustedPackageReleaseBaseSchemaV2 = trustedPackageReleaseBaseSchemaV1.extend({
+  entries: z.array(packageEntryDefinitionSchemaV2)
+    .superRefine((entries, context) => {
+      unique(entries, ({ entryId }) => entryId, context, 'Release entry IDs must be unique');
+    }),
+});
+
+const trustedPackageReleaseSchemaV2 = trustedPackageReleaseBaseSchemaV2.extend({
   availability: trustedPackageReleaseAvailabilitySchemaV1,
 });
 
@@ -394,9 +411,14 @@ const unavailableTrustedPackageSchemaV1 = createUnavailableTrustedPackageSchema(
   trustedPackageReleaseSchemaV1,
 );
 
-export const trustedPackageSchemaV1 = z.discriminatedUnion('availability', [
+const trustedPackageSchemaV1 = z.discriminatedUnion('availability', [
   availableTrustedPackageSchemaV1,
   unavailableTrustedPackageSchemaV1,
+]);
+
+export const trustedPackageSchemaV2 = z.discriminatedUnion('availability', [
+  createAvailableTrustedPackageSchema(trustedPackageReleaseSchemaV2),
+  createUnavailableTrustedPackageSchema(trustedPackageReleaseSchemaV2),
 ]);
 
 function createTrustedCatalogSnapshotDataSchema<
@@ -414,18 +436,41 @@ function createTrustedCatalogSnapshotDataSchema<
   });
 }
 
-export const trustedCatalogSnapshotDataSchemaV1 = createTrustedCatalogSnapshotDataSchema(
+const trustedCatalogSnapshotDataSchemaV1 = createTrustedCatalogSnapshotDataSchema(
   trustedPackageSchemaV1,
 );
 
+/** Shipped catalog envelope frozen inside v1/v2 ValidationSnapshots and v1/v2 BuildPlans. */
 export const trustedCatalogSnapshotEnvelopeSchemaV1 = createEnvelopeSchema(
-  TrustedCatalogSnapshotSchemaVersion,
+  1,
   trustedCatalogSnapshotDataSchemaV1,
 );
 
-export const trustedCatalogSnapshotCodec = createCurrentVersionedEnvelopeCodec({
+/** Catalog v2 admits script release entries; its other members are unchanged. */
+export const trustedCatalogSnapshotDataSchemaV2 = createTrustedCatalogSnapshotDataSchema(
+  trustedPackageSchemaV2,
+);
+
+const trustedCatalogSnapshotEnvelopeSchemaV2 = createEnvelopeSchema(
+  TrustedCatalogSnapshotSchemaVersion,
+  trustedCatalogSnapshotDataSchemaV2,
+);
+
+/**
+ * Frozen snapshots and plans keep the exact catalog envelope they hashed.
+ * Readers decode either shipped version; every v1 catalog is a valid v2
+ * catalog, so its data needs no migration.
+ */
+export const trustedCatalogSnapshotEnvelopeSchema = z.union([
+  trustedCatalogSnapshotEnvelopeSchemaV1,
+  trustedCatalogSnapshotEnvelopeSchemaV2,
+]);
+
+export const trustedCatalogSnapshotCodec = createVersionedEnvelopeCodec({
   schemaVersion: TrustedCatalogSnapshotSchemaVersion,
-  dataSchema: trustedCatalogSnapshotDataSchemaV1,
+  dataSchema: trustedCatalogSnapshotDataSchemaV2,
+  persistedSchema: trustedCatalogSnapshotEnvelopeSchema,
+  migrate: (persisted) => persisted.data,
 });
 
 export const resolverIssueCodeSchemaV1 = z.enum([
@@ -677,10 +722,10 @@ export const resolverResponseCodec = createCurrentVersionedEnvelopeCodec({
 });
 
 export type ResolverRequestDataV1 = z.infer<typeof resolverRequestDataSchemaV1>;
-export type TrustedCatalogSnapshotDataV1 = z.infer<typeof trustedCatalogSnapshotDataSchemaV1>;
+export type TrustedCatalogSnapshotDataV2 = z.infer<typeof trustedCatalogSnapshotDataSchemaV2>;
 export type TrustedCardManifestV1 = z.infer<typeof trustedCardManifestSchemaV1>;
-export type TrustedPackageV1 = z.infer<typeof trustedPackageSchemaV1>;
-export type TrustedPackageReleaseV1 = z.infer<typeof trustedPackageReleaseSchemaV1>;
+export type TrustedPackageV2 = z.infer<typeof trustedPackageSchemaV2>;
+export type TrustedPackageReleaseV2 = z.infer<typeof trustedPackageReleaseSchemaV2>;
 export type ResolverIssueV1 = z.infer<typeof resolverIssueSchemaV1>;
 export type SelectedNodeRefV1 = z.infer<typeof selectedNodeRefSchemaV1>;
 export type ResolverResponseDataV1 = z.infer<typeof resolverResponseDataSchemaV1>;

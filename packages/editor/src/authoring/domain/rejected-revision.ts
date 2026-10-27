@@ -1,11 +1,11 @@
 import {
-  authoringDraftDataSchemaV2,
-  type AuthoringDraftDataV2,
+  authoringDraftDataSchemaV3,
+  type AuthoringDraftDataV3,
   type DraftAssetSourceV1,
 } from '@daoyuan/domain/mod-content';
 import {
   submissionContentCodec,
-  type SubmissionContentDataV2,
+  type SubmissionContentDataV3,
 } from '@daoyuan/domain/submission/content';
 import {
   type ValidationAssetSourceV1,
@@ -40,8 +40,8 @@ function projectAssetSource(
  * unknown version or additive field fails closed before any Draft is emitted.
  */
 export function projectSubmissionContentDataToAuthoringDraft(
-  submission: SubmissionContentDataV2,
-): AuthoringDraftDataV2 {
+  submission: SubmissionContentDataV3,
+): AuthoringDraftDataV3 {
   const candidate = {
     version: submission.package.version,
     displayName: submission.package.displayName,
@@ -56,6 +56,7 @@ export function projectSubmissionContentDataToAuthoringDraft(
       regexOrder: [...submission.ordering.regexOrder],
       styleOrder: [...submission.ordering.styleOrder],
       openingPresetOrder: [...submission.ordering.openingPresetOrder],
+      scriptOrder: [...submission.ordering.scriptOrder],
     },
     readme: submission.readme,
     styles: { ...submission.styles },
@@ -72,12 +73,12 @@ export function projectSubmissionContentDataToAuthoringDraft(
     ),
   };
 
-  return authoringDraftDataSchemaV2.parse(candidate);
+  return authoringDraftDataSchemaV3.parse(candidate);
 }
 
 export function projectSubmissionContentToAuthoringDraft(
   submissionEnvelope: unknown,
-): AuthoringDraftDataV2 {
+): AuthoringDraftDataV3 {
   return projectSubmissionContentDataToAuthoringDraft(
     submissionContentCodec.decode(submissionEnvelope).data,
   );

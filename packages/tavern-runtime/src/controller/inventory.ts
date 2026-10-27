@@ -1,14 +1,17 @@
 import {
   parseWorkshopManagedEntryMarkerV1,
   type WorkshopTavernObservedRegexV1,
-  type WorkshopTavernSnapshotV3,
+  type WorkshopTavernSnapshotV4,
   type WorkshopTavernOwnershipEvidence,
 } from '@daoyuan/domain/tavern';
+
+import type { WorkshopTavernObservedScriptV1 } from '@daoyuan/domain/tavern/helper-script';
 
 import type {
   CapturedWorkshopTavernState,
   WorkshopTavernAdapter,
   WorkshopTavernCharacterRegexCapture,
+  WorkshopTavernCharacterScriptCapture,
   WorkshopTavernOwnershipScan,
 } from '../adapters';
 import {
@@ -53,12 +56,19 @@ type RegexSource = Readonly<{
   regexId: string;
 }>;
 
-export type Source = WorldbookSource | RegexSource;
+type ScriptSource = Readonly<{
+  kind: 'script';
+  scriptId: string;
+}>;
+
+export type Source = WorldbookSource | RegexSource | ScriptSource;
 
 export type CaptureRecord = Readonly<{
   state: CapturedWorkshopTavernState;
   characterRegexCapture: WorkshopTavernCharacterRegexCapture;
-  snapshot: WorkshopTavernSnapshotV3;
+  /** Null when the host cannot read and install Tavern Helper scripts. */
+  characterScriptCapture: WorkshopTavernCharacterScriptCapture | null;
+  snapshot: WorkshopTavernSnapshotV4;
   snapshotBytes: Uint8Array;
   characterId: string;
   installationId: string;
@@ -71,7 +81,7 @@ export type CaptureRecord = Readonly<{
 
 function observedWorldbookEntry(
   entry: WorkshopTavernHostWorldbookEntry,
-): WorkshopTavernSnapshotV3['worldbookEntries'][number]['entry'] {
+): WorkshopTavernSnapshotV4['worldbookEntries'][number]['entry'] {
   const observed = { ...entry };
   delete observed.extra;
   return observed;
@@ -88,11 +98,11 @@ export function inspectManagedWorldbook(
   state: WorkshopTavernOwnershipScan,
 ): Readonly<{
   managed: ManagedWorldbook | null;
-  diagnostics: WorkshopTavernSnapshotV3['diagnostics'];
+  diagnostics: WorkshopTavernSnapshotV4['diagnostics'];
   ownershipBlocked: boolean;
   writeBlocked: boolean;
 }> {
-  const diagnostics: Array<WorkshopTavernSnapshotV3['diagnostics'][number]> = [];
+  const diagnostics: Array<WorkshopTavernSnapshotV4['diagnostics'][number]> = [];
   const ownershipCandidates: ManagedWorldbook[] = [];
   let ownershipBlocked = false;
   const candidateEvidence: WorkshopTavernOwnershipEvidence['candidates'] = [];
@@ -258,17 +268,80 @@ export function inventoryMaps(ledger: WorkshopTavernInstallationLedger) {
   // Derive from the final logical inventory so duplicate-entry handling stays
   // identical to the ownership checks. A null locator records an ambiguous ID.
   const regexesById = new Map<string, LocatedInventoryEntry | null>();
+  const scriptsById = new Map<string, LocatedInventoryEntry | null>();
   for (const entry of entries.values()) {
-    if (entry.kind !== 'regex') continue;
-    regexesById.set(entry.regexId, regexesById.has(entry.regexId) ? null : entry);
+    if (entry.kind === 'regex') {
+      regexesById.set(entry.regexId, regexesById.has(entry.regexId) ? null : entry);
+    } else if (entry.kind === 'script') {
+      scriptsById.set(entry.scriptId, scriptsById.has(entry.scriptId) ? null : entry);
+    }
   }
-  return { releases, entries, regexesById, duplicate };
+  return { releases, entries, regexesById, scriptsById, duplicate };
+}
+
+/** The captured top-level scripts, which are the only scripts Workshop installs. */
+export function capturedTopLevelScripts(
+  state: CapturedWorkshopTavernState,
+): readonly WorkshopTavernObservedScriptV1[] {
+  return state.scriptTrees.flatMap((item) => item.kind === 'script' ? [item.script] : []);
+}
+
+/** How often each ID occurs anywhere in the captured character collection. */
+export function capturedScriptIdCounts(
+  state: CapturedWorkshopTavernState,
+): ReadonlyMap<string, number> {
+  const counts = new Map<string, number>();
+  for (const item of state.scriptTrees) {
+    const ids = item.kind === 'script' ? [item.script.id] : [item.id, ...item.scriptIds];
+    for (const id of ids) counts.set(id, (counts.get(id) ?? 0) + 1);
+  }
+  return counts;
+}
+
+/**
+ * The Ledger's recorded script ID is the only ownership evidence: Helper
+ * drops unknown fields, so a script carries no marker, and its name, code or
+ * an imported ID prove nothing. The ID must also be unambiguous in the whole
+ * collection, folders included, to locate one top-level script.
+ */
+export function managedIdentityForScript(
+  script: WorkshopTavernObservedScriptV1,
+  index: ReturnType<typeof inventoryMaps>,
+  idCounts: ReadonlyMap<string, number>,
+): (PlanEntryIdentity & Readonly<{ kind: 'script'; scriptId: string }>) | null {
+  const inventory = index.scriptsById.get(script.id);
+  if (inventory?.kind !== 'script' || idCounts.get(script.id) !== 1) return null;
+  return {
+    packageId: inventory.packageId,
+    version: inventory.version,
+    artifactSha256: inventory.artifactSha256,
+    entryId: inventory.entryId,
+    kind: 'script',
+    scriptId: script.id,
+  };
+}
+
+/**
+ * Whether every recorded script is absent or one top-level script. A recorded
+ * ID that also occurs elsewhere, or only inside a folder, is not a locator and
+ * cannot be recovered automatically.
+ */
+function recordedScriptsAreLocatable(
+  state: CapturedWorkshopTavernState,
+  index: ReturnType<typeof inventoryMaps>,
+): boolean {
+  const counts = capturedScriptIdCounts(state);
+  const topLevel = new Set(capturedTopLevelScripts(state).map(({ id }) => id));
+  return [...index.scriptsById.keys()].every((scriptId) => {
+    const count = counts.get(scriptId) ?? 0;
+    return count === 0 || (count === 1 && topLevel.has(scriptId));
+  });
 }
 
 export function managedIdentityForWorldbookEntry(
   entry: WorkshopTavernHostWorldbookEntry,
   index: ReturnType<typeof inventoryMaps>,
-): PlanEntryIdentity | null {
+): (PlanEntryIdentity & Readonly<{ kind: 'worldbook' | 'character' }>) | null {
   const metadata = inspectWorkshopTavernEntryIdentity(entry);
   if (metadata.status === 'invalid') return null;
   if (metadata.status === 'valid') {
@@ -291,7 +364,7 @@ export function managedIdentityForWorldbookEntry(
   if (
     !release
     || !inventory
-    || inventory.kind === 'regex'
+    || (inventory.kind !== 'worldbook' && inventory.kind !== 'character')
     || marker.version !== release.version
     || marker.artifactSha256Prefix !== release.artifactSha256.slice(0, 16)
   ) {
@@ -309,7 +382,7 @@ export function managedIdentityForWorldbookEntry(
 export function managedIdentityForRegex(
   regex: WorkshopTavernObservedRegexV1,
   index: ReturnType<typeof inventoryMaps>,
-): (PlanEntryIdentity & Readonly<{ regexId: string }>) | null {
+): (PlanEntryIdentity & Readonly<{ kind: 'regex'; regexId: string }>) | null {
   const inventory = index.regexesById.get(regex.id);
   if (inventory?.kind !== 'regex') return null;
   const marker = parseWorkshopManagedEntryMarkerV1(regex.scriptName);
@@ -334,7 +407,9 @@ function validateWorldbookInventory(
 ): boolean {
   const { entries, duplicate } = inventory;
   if (duplicate) return false;
-  const expected = [...entries.values()].filter(({ kind }) => kind !== 'regex');
+  const expected = [...entries.values()].filter(({ kind }) => (
+    kind === 'worldbook' || kind === 'character'
+  ));
   const observed = new Set<string>();
   for (const entry of worldbook.entries) {
     if (isControlEntry(entry)) continue;
@@ -378,8 +453,30 @@ export function validateExistingInventory(
     if (observed.has(key)) return false;
     observed.add(key);
   }
-  return observed.size === expected.length
-    && expected.every(({ packageId, entryId }) => observed.has(entryKey(packageId, entryId)));
+  if (
+    observed.size !== expected.length
+    || !expected.every(({ packageId, entryId }) => observed.has(entryKey(packageId, entryId)))
+  ) return false;
+  return validateScriptInventory(state, inventory, 'exact');
+}
+
+/**
+ * Exact: every recorded script is one top-level script. Recoverable: a
+ * recorded script may be absent, for example after Helper rewrote a
+ * conflicting ID, and restoring it never adopts the replacement.
+ */
+function validateScriptInventory(
+  state: CapturedWorkshopTavernState,
+  index: ReturnType<typeof inventoryMaps>,
+  mode: 'exact' | 'recoverable',
+): boolean {
+  if (index.scriptsById.size === 0) return true;
+  // Unknown script coverage cannot prove anything about a recorded script.
+  if (!state.coverage.characterScripts) return false;
+  if (!recordedScriptsAreLocatable(state, index)) return false;
+  if (mode === 'recoverable') return true;
+  const topLevel = new Set(capturedTopLevelScripts(state).map(({ id }) => id));
+  return [...index.scriptsById.keys()].every((scriptId) => topLevel.has(scriptId));
 }
 
 /**
@@ -417,7 +514,7 @@ export function validateRecoverableInventory(
     const marker = parseWorkshopManagedEntryMarkerV1(entry.name);
     if (!marker || !claim(marker.packageId, marker.entryId)) return false;
     const inventory = entries.get(entryKey(marker.packageId, marker.entryId));
-    if (inventory?.kind === 'regex') return false;
+    if (inventory !== undefined && inventory.kind !== 'worldbook' && inventory.kind !== 'character') return false;
   }
   for (const regex of state.regexes) {
     const marker = parseWorkshopManagedEntryMarkerV1(regex.scriptName);
@@ -426,7 +523,7 @@ export function validateRecoverableInventory(
     const inventory = entries.get(entryKey(marker.packageId, marker.entryId));
     if (inventory !== undefined && inventory.kind !== 'regex') return false;
   }
-  return true;
+  return validateScriptInventory(state, index, 'recoverable');
 }
 
 export class WorkshopTavernRuntimeEntitiesInvalidError extends Error {
@@ -493,7 +590,7 @@ async function readRuntimeContent(
     if (
       release === undefined
       || inventory === undefined
-      || inventory.kind === 'regex'
+      || (inventory.kind !== 'worldbook' && inventory.kind !== 'character')
       || inventory.kind !== identity.kind
       || inventory.displayName === null
       || inventory.images === null
@@ -543,9 +640,9 @@ export function createSnapshotProjection(
   snapshotId: string,
   sources: Map<string, Source>,
   createOpaqueId: () => string,
-  diagnostics: WorkshopTavernSnapshotV3['diagnostics'],
-): WorkshopTavernSnapshotV3 {
-  const worldbookEntries: WorkshopTavernSnapshotV3['worldbookEntries'][number][] = [];
+  diagnostics: WorkshopTavernSnapshotV4['diagnostics'],
+): WorkshopTavernSnapshotV4 {
+  const worldbookEntries: WorkshopTavernSnapshotV4['worldbookEntries'][number][] = [];
   const primary = state.bindings.primary
     ? findWorldbook(state, state.bindings.primary)
     : undefined;
@@ -600,6 +697,18 @@ export function createSnapshotProjection(
     };
   });
 
+  const scriptIdCounts = capturedScriptIdCounts(state);
+  const scripts = capturedTopLevelScripts(state).map((script) => ({
+    sourceId: appendSource(sources, createOpaqueId, {
+      kind: 'script',
+      scriptId: script.id,
+    }),
+    managed: inventory
+      ? managedIdentityForScript(script, inventory, scriptIdCounts)
+      : null,
+    script,
+  }));
+
   return {
     snapshotId,
     cardName: state.cardName,
@@ -609,6 +718,7 @@ export function createSnapshotProjection(
     componentSelection: managed?.componentSelection ?? null,
     worldbookEntries,
     regexes,
+    scripts,
     externalRegexes: [...state.externalRegexes],
     coverage: state.coverage,
     environment: state.environment,

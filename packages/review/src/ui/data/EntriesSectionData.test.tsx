@@ -3,7 +3,7 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
-import type { ReviewEntrySummaryTransportV1 } from '@daoyuan/review/domain';
+import type { ReviewEntrySummaryTransportV3 } from '@daoyuan/review/domain';
 
 import { EntriesSectionData } from './EntriesSectionData';
 
@@ -16,8 +16,8 @@ vi.mock('./use-review-section-page', () => ({
 }));
 
 function entry(
-  overrides: Partial<ReviewEntrySummaryTransportV1>,
-): ReviewEntrySummaryTransportV1 {
+  overrides: Partial<ReviewEntrySummaryTransportV3>,
+): ReviewEntrySummaryTransportV3 {
   return {
     entryId: 'entry_a',
     type: 'worldbook',

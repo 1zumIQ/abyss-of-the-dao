@@ -4,16 +4,18 @@ import {
   isWorkshopTavernEntryInventoryExactV1,
   isWorkshopTavernPlanReleaseExactV1,
   projectWorkshopTavernRegexObservableV1,
-  workshopTavernApplyPlanSchemaV1,
+  workshopTavernApplyPlanSchemaV2,
   workshopTavernPlanReleaseKeyV1,
   workshopTavernReleaseCoordinateKeyV1,
   type WorkshopTavernCardRegexStateV1,
   type WorkshopTavernPlanReleaseV1,
-  type WorkshopTavernPlanSourcePackageV1,
-  type WorkshopTavernPlanTargetPackageV1,
+  type WorkshopTavernPlanSourcePackageV2,
+  type WorkshopTavernPlanTargetPackageV2,
   type WorkshopTavernReleaseIdentityV1,
 } from '@daoyuan/domain/tavern';
 import { canonicalJsonEquals } from '@daoyuan/schema/canonical-json';
+import { workshopReleaseInventoryEntryIds } from '@daoyuan/domain/dymod/entry-kinds';
+import type { ReleaseDocument } from '@daoyuan/domain/registry/release-document';
 import {
   workshopReleaseDocumentPersistedSchema,
 } from '@daoyuan/domain/dymod/contracts';
@@ -28,6 +30,7 @@ import type {
   HydratedReleaseDocumentV1,
 } from '@daoyuan/previewer/domain/release-document-closure';
 import {
+  installedEntrySourceKindV1,
   isWorkshopTavernLedgerPackageInventoryExactV1,
   isWorkshopTavernRecognizedInventoryCoveredByLedgerV1,
   type InstalledPackageRecognitionV1,
@@ -252,6 +255,12 @@ function exactRecognizedRelease(
   return candidates[0] ?? null;
 }
 
+/** Revalidates a hydrated document against the signed release contract. */
+function parseApplyReleaseDocument(document: ReleaseDocument): ReleaseDocument {
+  workshopReleaseDocumentPersistedSchema.parse(document);
+  return document;
+}
+
 /**
  * Whether the ledger lists the signed release completely and in order, which
  * current content needs before it can stand for that release. The host checks
@@ -261,16 +270,13 @@ function exactRecognizedRelease(
  */
 function installedReleaseInventoryMatchesDocument(
   installed: TavernInstalledPackage,
-  document: ReturnType<typeof workshopReleaseDocumentPersistedSchema.parse>,
+  document: ReleaseDocument,
 ): boolean {
   const signed: Readonly<{
     entryId: string;
     kind: TavernInstalledPackage['entries'][number]['kind'];
   }>[] = [];
-  for (const entryId of [
-    ...document.ordering.worldbookOrder,
-    ...document.ordering.regexOrder,
-  ]) {
+  for (const entryId of workshopReleaseInventoryEntryIds(document.ordering)) {
     const definition = document.entries[entryId];
     if (definition === undefined) return false;
     signed.push({ entryId, kind: definition.type });
@@ -287,15 +293,16 @@ function installedReleaseInventoryMatchesDocument(
  */
 function installedReleaseMetadataIsReusable(
   installed: TavernInstalledPackage,
-  document: ReturnType<typeof workshopReleaseDocumentPersistedSchema.parse>,
+  document: ReleaseDocument,
 ): boolean {
   return installed.entries.every((entry) => {
     const definition = document.entries[entry.entryId];
     if (definition === undefined || entry.kind !== definition.type) return false;
-    if (definition.type === 'regex') {
+    // Only Worldbook and character entries record entity metadata.
+    if (definition.type === 'regex' || definition.type === 'script') {
       return true;
     }
-    return entry.kind !== 'regex'
+    return (entry.kind === 'worldbook' || entry.kind === 'character')
       && entry.displayName === definition.content.displayName
       && canonicalJsonEquals(entry.images, definition.content.images);
   });
@@ -906,14 +913,13 @@ function sourceEntryEnabled(
   input: WorkshopTavernApplySourceInputV1,
   recognition: InstalledPackageReleaseRecognitionV1,
   entryId: string,
-  kind: WorkshopTavernPlanSourcePackageV1['entries'][number]['kind'],
+  kind: WorkshopTavernPlanSourcePackageV2['entries'][number]['kind'],
 ): boolean {
   const claim = recognition.entries.find((entry) => entry.entryId === entryId);
   const source = claim?.sources[0];
-  const expectedSourceKind = kind === 'regex' ? 'regex' : 'worldbook';
   if (
     claim?.sources.length !== 1
-    || source?.kind !== expectedSourceKind
+    || source?.kind !== installedEntrySourceKindV1(kind)
   ) {
     return packageRejection(
       'source-entry-ambiguous',
@@ -932,7 +938,9 @@ function sourceEntryEnabled(
   }
   const projection = source.kind === 'regex'
     ? input.snapshot.projection.regexes[source.sourceIndex]
-    : input.snapshot.projection.worldbooks[source.sourceIndex];
+    : source.kind === 'script'
+      ? input.snapshot.projection.scripts[source.sourceIndex]
+      : input.snapshot.projection.worldbooks[source.sourceIndex];
   if (typeof projection?.enabled !== 'boolean') {
     return packageRejection(
       'source-entry-switch-unavailable',
@@ -947,7 +955,7 @@ function sourceEntryEnabled(
 function createSourcePackages(
   input: WorkshopTavernApplySourceInputV1,
   evidenceKeys: Set<string>,
-): readonly WorkshopTavernPlanSourcePackageV1[] {
+): readonly WorkshopTavernPlanSourcePackageV2[] {
   const installation = input.snapshot.tavern?.installation;
   const installedByPackageId = installedPackageLookup(input.snapshot);
 
@@ -979,7 +987,7 @@ function createSourcePackages(
           // Kinds as physical sources: a character entry lives in a worldbook.
           expected: installed.entries.map(({ entryId, kind }) => ({
             entryId,
-            kind: kind === 'regex' ? 'regex' : 'worldbook',
+            kind: installedEntrySourceKindV1(kind),
           })),
           observed: input.recognition.releases
             .filter(({ packageId }) => packageId === installed.packageId)
@@ -1006,7 +1014,7 @@ function createSourcePackages(
   }
 
   const documents = hydratedReleaseLookup(input.evidenceClosure);
-  const packages: WorkshopTavernPlanSourcePackageV1[] = [];
+  const packages: WorkshopTavernPlanSourcePackageV2[] = [];
   let observations: LocalPreviewTavernObservationsV1 | undefined;
 
   for (const recognized of input.recognition.releases) {
@@ -1029,7 +1037,7 @@ function createSourcePackages(
     let release: WorkshopTavernPlanReleaseV1;
     let inventory: readonly Readonly<{
       entryId: string;
-      kind: WorkshopTavernPlanSourcePackageV1['entries'][number]['kind'];
+      kind: WorkshopTavernPlanSourcePackageV2['entries'][number]['kind'];
     }>[];
     if (exactInstalled !== undefined) {
       release = {
@@ -1109,16 +1117,12 @@ function createSourcePackages(
         documents,
         recognized,
       );
-      const document = workshopReleaseDocumentPersistedSchema.parse(
-        signed.hydrated.document,
-      );
+      const document = parseApplyReleaseDocument(signed.hydrated.document);
       const recognizedEntryIds = new Set(
         recognized.entries.map(({ entryId }) => entryId),
       );
-      const orderedEntryIds = [
-        ...document.ordering.worldbookOrder,
-        ...document.ordering.regexOrder,
-      ].filter((entryId) => recognizedEntryIds.has(entryId));
+      const orderedEntryIds = workshopReleaseInventoryEntryIds(document.ordering)
+        .filter((entryId) => recognizedEntryIds.has(entryId));
       const observed = observations ??= localPreviewTavernObservationsV1(
         input.snapshot,
       );
@@ -1128,6 +1132,15 @@ function createSourcePackages(
           return packageRejection(
             'unmanaged-source-entry-unsigned',
             'Workshop Tavern unmanaged source entry is unsigned',
+            recognized.packageId,
+            entryId,
+          );
+        }
+        // A script carries no marker; only a captured Ledger can claim one.
+        if (definition.type === 'script') {
+          return packageRejection(
+            'unmanaged-source-entry-not-signed',
+            'Workshop Tavern unmanaged source cannot claim a script',
             recognized.packageId,
             entryId,
           );
@@ -1234,7 +1247,7 @@ function createTargetPackage(
   packageContent: LocalPreviewPackageContentStateV1 | undefined,
   installedRegexIds: ReadonlyMap<string, CurrentRegexId>,
   evidenceKeys: Set<string>,
-): WorkshopTavernPlanTargetPackageV1 {
+): WorkshopTavernPlanTargetPackageV2 {
   if (
     proposed.version === null
     || proposed.artifactSha256 === null
@@ -1275,9 +1288,7 @@ function createTargetPackage(
       ]),
     );
   }
-  const document = workshopReleaseDocumentPersistedSchema.parse(
-    hydrated.document,
-  );
+  const document = parseApplyReleaseDocument(hydrated.document);
   const release: WorkshopTavernPlanReleaseV1 = {
     packageId: proposed.id,
     version: proposed.version,
@@ -1325,10 +1336,20 @@ function createTargetPackage(
   const enabledByEntryId = new Map(proposed.entries.map((entry) => (
     [entry.entryId, entry.enabled] as const
   )));
-  const orderedEntryIds = [
-    ...document.ordering.worldbookOrder,
-    ...document.ordering.regexOrder,
-  ];
+  const orderedEntryIds = workshopReleaseInventoryEntryIds(document.ordering);
+  // Only a host that captured and can write Helper's character collection
+  // installs scripts; an older Scripts host never receives such a plan.
+  const unsupportedScript = input.snapshot.coverage.characterScripts
+    ? undefined
+    : orderedEntryIds.find((entryId) => document.entries[entryId]?.type === 'script');
+  if (unsupportedScript !== undefined) {
+    return packageRejection(
+      'target-scripts-unsupported',
+      'Workshop Tavern host cannot install Tavern Helper scripts',
+      proposed.id,
+      unsupportedScript,
+    );
+  }
   const physicalInventoryIsExact = physicalEntryIds.size === orderedEntryIds.length
     && orderedEntryIds.every((entryId) => physicalEntryIds.has(entryId));
   // The host decides recoverability at capture (validateRecoverableInventory
@@ -1389,7 +1410,7 @@ function createTargetPackage(
     }
   }
 
-  const entries: WorkshopTavernPlanTargetPackageV1['entries'][number][] = [];
+  const entries: WorkshopTavernPlanTargetPackageV2['entries'][number][] = [];
   for (const entryId of orderedEntryIds) {
     const definition = document.entries[entryId];
     const enabled = enabledByEntryId.get(entryId);
@@ -1516,10 +1537,10 @@ function createTargetPackage(
 
 function removalTargetPackages(
   input: TavernRemovalPlanInput,
-  sourcePackages: readonly WorkshopTavernPlanSourcePackageV1[],
+  sourcePackages: readonly WorkshopTavernPlanSourcePackageV2[],
   installedRegexIds: ReadonlyMap<string, CurrentRegexId>,
   evidenceKeys: Set<string>,
-): readonly WorkshopTavernPlanTargetPackageV1[] {
+): readonly WorkshopTavernPlanTargetPackageV2[] {
   const installed = input.snapshot.tavern?.installation?.packages ?? [];
   const installedById = new Map(installed.map((pkg) => (
     [pkg.packageId, pkg] as const
@@ -1538,7 +1559,7 @@ function removalTargetPackages(
   }
   const sourceByPackageId = new Map<
     string,
-    WorkshopTavernPlanSourcePackageV1[]
+    WorkshopTavernPlanSourcePackageV2[]
   >();
   for (const source of sourcePackages) {
     const candidates = sourceByPackageId.get(source.release.packageId) ?? [];
@@ -1770,7 +1791,7 @@ export function createWorkshopTavernApplyPlanDraft(
   }
 
   const plan = withPlanFailureReason('plan-contract-invalid', () => (
-    workshopTavernApplyPlanSchemaV1.parse({
+    workshopTavernApplyPlanSchemaV2.parse({
       kind: 'source-target',
       snapshotId: input.snapshotId,
       registry: {

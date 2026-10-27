@@ -12,7 +12,7 @@ import {
 import { entryKindLabelsForLocale } from '@daoyuan/registry/domain/presentation';
 import { ConsumerReleaseInventoryPager } from './ConsumerReleaseInventoryPager';
 
-const ENTRY_GROUP_ORDER = ['worldbook', 'character', 'regex'] as const;
+const ENTRY_GROUP_ORDER = ['worldbook', 'character', 'regex', 'script'] as const;
 
 export function EntriesSection({
   onDetailShow,

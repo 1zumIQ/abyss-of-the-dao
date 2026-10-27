@@ -9,7 +9,7 @@ import {
   dymodProtectedSignatureSchemaV1,
   dymodSignatureValueSchema,
   type DymodManifestV1,
-  type DymodManifestV2,
+  type DymodManifestV3,
 } from './manifest-wire';
 import { dymodManifestCodec, migrateVerifiedDymodManifest } from './manifest-codec';
 
@@ -59,9 +59,9 @@ function createManifest(): DymodManifestV1 {
   };
 }
 
-function createCurrentManifest(): DymodManifestV2 {
+function createCurrentManifest(): DymodManifestV3 {
   const historical = createManifest();
-  return { ...historical, schemaVersion: 2, payload: { ...historical.payload, openingPresets: {}, ordering: { ...historical.payload.ordering, openingPresetOrder: [] } } };
+  return { ...historical, schemaVersion: 3, payload: { ...historical.payload, openingPresets: {}, ordering: { ...historical.payload.ordering, openingPresetOrder: [], scriptOrder: [] } } };
 }
 
 function protectedSignatureOf(manifest: DymodManifestV1) {
@@ -150,7 +150,7 @@ describe('dymod manifest codec', () => {
     expect(dymodManifestSchemaV1.safeParse({ ...manifest, unknown: true }).success).toBe(false);
     expect(dymodManifestCodec.safeDecodeWire({
       ...manifest,
-      schemaVersion: 3,
+      schemaVersion: 4,
     }).success).toBe(false);
   });
 

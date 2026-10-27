@@ -7,13 +7,13 @@ import type {
   ValidationRuleFindingV1,
 } from '@daoyuan/rules/findings';
 import type {
-  ValidationSnapshotDataV2,
+  ValidationSnapshotDataV3,
 } from '@daoyuan/domain/submission/validation-snapshot';
 
 import { packageLocator, ruleFinding } from '../findings';
 
 export const characterInjectionDependencyRule = defineRule<
-  ValidationSnapshotDataV2,
+  ValidationSnapshotDataV3,
   ValidationRuleFindingV1
 >({
   ruleId: 'character.injection-dependency',

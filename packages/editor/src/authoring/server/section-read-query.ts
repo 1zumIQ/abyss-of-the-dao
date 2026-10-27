@@ -10,8 +10,8 @@ import {
   workshopAuthoringAssetsReadModelSchemaV1,
   workshopAuthoringEditorBasicSchemaV1,
   workshopAuthoringEditorRelationsSchemaV1,
-  workshopAuthoringEntryListSchemaV1,
-  workshopAuthoringEntryReadModelSchemaV1,
+  workshopAuthoringEntryListSchemaV2,
+  workshopAuthoringEntryReadModelSchemaV2,
   workshopAuthoringReadmeReadModelSchemaV1,
   workshopAuthoringStyleListSchemaV1,
   workshopAuthoringStyleReadModelSchemaV1,
@@ -25,7 +25,7 @@ import {
 } from '@daoyuan/editor/domain/section-size';
 import {
   draftStylePathSchemaV1,
-  type AuthoringDraftDataV2,
+  type AuthoringDraftDataV3,
 } from '@daoyuan/domain/mod-content/draft';
 import { entryIdSchema } from '@daoyuan/domain/mod-content/primitives';
 import type {
@@ -73,7 +73,7 @@ function requireTextBytes(section: string, value: string, limit: number): number
 
 export function projectAuthoringEditorBasic(
   context: LoadedAuthoringDraftContext,
-  basic: Pick<AuthoringDraftDataV2, 'version' | 'displayName' | 'summary' | 'tags'>,
+  basic: Pick<AuthoringDraftDataV3, 'version' | 'displayName' | 'summary' | 'tags'>,
 ) {
   requireSectionBytes('basic information', basic, WORKSHOP_EDITOR_BASIC_MAX_BYTES);
   return boundedAuthoringResponse(
@@ -89,7 +89,7 @@ export function projectAuthoringEditorBasic(
 
 export function projectAuthoringEditorRelations(
   context: LoadedAuthoringDraftContext,
-  relations: Pick<AuthoringDraftDataV2, 'dependencies' | 'conflicts'>,
+  relations: Pick<AuthoringDraftDataV3, 'dependencies' | 'conflicts'>,
 ) {
   requireSectionBytes('relations', relations, WORKSHOP_EDITOR_RELATIONS_MAX_BYTES);
   return boundedAuthoringResponse(
@@ -108,7 +108,7 @@ export function projectAuthoringEntryList(
 ) {
   return boundedAuthoringResponse(
     'entry list',
-    workshopAuthoringEntryListSchemaV1.parse({
+    workshopAuthoringEntryListSchemaV2.parse({
       draftId: context.row.draftId,
       revision: context.row.revision,
       entries,
@@ -125,7 +125,7 @@ export function projectAuthoringEntry(
   requireSectionBytes('entry', entry, WORKSHOP_EDITOR_ENTRY_MAX_BYTES);
   return boundedAuthoringResponse(
     'entry',
-    workshopAuthoringEntryReadModelSchemaV1.parse({
+    workshopAuthoringEntryReadModelSchemaV2.parse({
       draftId: context.row.draftId,
       revision: context.row.revision,
       entryId,
@@ -196,7 +196,7 @@ export function projectAuthoringStyle(
 async function loadAssetDescriptors(
   transaction: WorkshopDatabaseTransaction,
   context: LoadedAuthoringDraftContext,
-  draftAssets: AuthoringDraftDataV2['assets'],
+  draftAssets: AuthoringDraftDataV3['assets'],
 ): Promise<readonly WorkshopAuthoringAssetDescriptorV1[]> {
   const { row } = context;
   const assets = Object.entries(draftAssets);
@@ -375,7 +375,7 @@ async function loadAssetDescriptors(
 export async function projectAuthoringAssets(
   transaction: WorkshopDatabaseTransaction,
   context: LoadedAuthoringDraftContext,
-  assets: AuthoringDraftDataV2['assets'],
+  assets: AuthoringDraftDataV3['assets'],
 ) {
   return boundedAuthoringResponse(
     'assets',

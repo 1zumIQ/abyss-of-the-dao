@@ -91,7 +91,7 @@ describe('Workshop Tavern durable state', () => {
     );
 
     expect(entry.extra?.[WORKSHOP_TAVERN_EXTRA_KEY]).toMatchObject({
-      schemaVersion: 2,
+      schemaVersion: 3,
       data: ledger,
     });
     expect(entry.extra?.[WORKSHOP_TAVERN_COMPONENT_SELECTION_EXTRA_KEY])
@@ -265,11 +265,11 @@ describe('Workshop Tavern durable state', () => {
     })).toBeNull();
   });
 
-  it('writes ledger v2, reads shipped v1, and excludes old Scripts writers', () => {
+  it('writes ledger v3, reads shipped v1/v2, and excludes old Scripts writers', () => {
     const ledger = exactLedger();
     const current = createWorkshopTavernControlEntry('ledger', 11, ledger);
     expect(current.extra?.[WORKSHOP_TAVERN_EXTRA_KEY]).toMatchObject({
-      schemaVersion: 2,
+      schemaVersion: 3,
       data: ledger,
     });
     expect(decodeWorkshopTavernLedgerEntry(current)).toEqual(ledger);
@@ -280,20 +280,84 @@ describe('Workshop Tavern durable state', () => {
       planHash: ledger.planHash,
       packages: ledger.packages,
     });
-    expect(decodeWorkshopTavernLedgerEntry(ledgerEntryWithEnvelope({
-      schemaVersion: 1,
-      data: ledger,
-    }))).toEqual(ledger);
-    const shippedReader = createCurrentVersionedEnvelopeCodec({
-      schemaVersion: 1,
-      dataSchema: workshopTavernInstallationLedgerDataSchemaV1,
-    });
-    expect(shippedReader.safeDecode(current.extra?.[WORKSHOP_TAVERN_EXTRA_KEY]).success)
-      .toBe(false);
+    for (const schemaVersion of [1, 2]) {
+      expect(decodeWorkshopTavernLedgerEntry(ledgerEntryWithEnvelope({
+        schemaVersion,
+        data: ledger,
+      }))).toEqual(ledger);
+    }
+    for (const schemaVersion of [1, 2]) {
+      const shippedReader = createCurrentVersionedEnvelopeCodec({
+        schemaVersion,
+        dataSchema: workshopTavernInstallationLedgerDataSchemaV1,
+      });
+      expect(shippedReader.safeDecode(current.extra?.[WORKSHOP_TAVERN_EXTRA_KEY]).success)
+        .toBe(false);
+    }
     expect(decodeWorkshopTavernLedgerEntry(ledgerEntryWithEnvelope({
       schemaVersion: 99,
       data: ledger,
     }))).toBeNull();
+  });
+
+  it('records managed script IDs only in ledger v3', () => {
+    const base = exactLedger();
+    const ledger = {
+      ...base,
+      packages: [{
+        ...base.packages[0]!,
+        entries: [
+          ...base.packages[0]!.entries,
+          {
+            entryId: 'status-script',
+            kind: 'script' as const,
+            scriptId: '0b9cf35f-0a1e-4bb4-9e2d-1f6d1c2c7f4a',
+          },
+        ],
+      }],
+    };
+    const entry = createWorkshopTavernControlEntry('ledger', 11, ledger);
+    expect(entry.extra?.[WORKSHOP_TAVERN_EXTRA_KEY]).toMatchObject({ schemaVersion: 3 });
+    expect(decodeWorkshopTavernLedgerEntry(entry)).toEqual(ledger);
+    // A script inventory entry under an older envelope is not a shipped shape.
+    expect(decodeWorkshopTavernLedgerEntry(ledgerEntryWithEnvelope({
+      schemaVersion: 2,
+      data: ledger,
+    }))).toBeNull();
+  });
+
+  it('reads frozen shipped v2 ledger bytes with image metadata', () => {
+    // Frozen envelope of the released ledger v2 writer (image metadata rollout).
+    const frozenShippedLedgerV2Envelope = {
+      schemaVersion: 2,
+      data: {
+        kind: 'installation-ledger',
+        installationId,
+        revision: 3,
+        registry: { trustDomain: 'production', generation: '42', indexSha256: sha256 },
+        planHash: sha256,
+        packages: [{
+          packageId: 'mod:publisher.example',
+          displayName: '雪境奇谭',
+          installationOwnership: 'automatic',
+          version: '1.2.0',
+          artifactSha256: sha256,
+          releaseDocumentSha256: sha256,
+          entries: [
+            {
+              entryId: 'character-entry',
+              kind: 'character',
+              displayName: '林雪',
+              images: [{ url: imageUrl, theme: 'default', tags: ['portrait'], comment: '默认立绘' }],
+            },
+            { entryId: 'lore-entry', kind: 'worldbook', displayName: '雪境', images: [] },
+            { entryId: 'regex-entry', kind: 'regex', regexId: '5f0c6a8e-3b7d-4c2a-9e1f-7a6b5c4d3e2f' },
+          ],
+        }],
+      },
+    } as const;
+    expect(decodeWorkshopTavernLedgerEntry(ledgerEntryWithEnvelope(frozenShippedLedgerV2Envelope)))
+      .toEqual(frozenShippedLedgerV2Envelope.data);
   });
 
   it('reads frozen shipped v1 ledger and component selection bytes', () => {

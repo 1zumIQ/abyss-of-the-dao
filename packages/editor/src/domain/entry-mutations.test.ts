@@ -7,7 +7,7 @@ import {
   convertDraftEntry,
   convertDraftEntryCommandSchemaV1,
   createDraftEntry,
-  createDraftEntryCommandSchemaV1,
+  createDraftEntryCommandSchema,
   deleteDraftEntries,
   disableDraftEntryRecursion,
   disableEntryRecursionCommandSchemaV1,
@@ -33,11 +33,11 @@ function identities(entryIds: readonly string[]): DraftEntryIdentityFactory {
 
 describe('Draft entry mutation contracts', () => {
   it('uses versioned browser commands without platform identities', () => {
-    expect(createDraftEntryCommandSchemaV1.safeParse({
+    expect(createDraftEntryCommandSchema.safeParse({
       schemaVersion: 1,
       data: { draftId, expectedRevision: 0, type: 'worldbook', label: '雪境' },
     }).success).toBe(true);
-    expect(createDraftEntryCommandSchemaV1.parse({
+    expect(createDraftEntryCommandSchema.parse({
       schemaVersion: 1,
       data: {
         draftId,
@@ -50,11 +50,20 @@ describe('Draft entry mutation contracts', () => {
       schemaVersion: 1,
       data: { draftId, expectedRevision: 0, type: 'worldbook', label: '雪境' },
     });
-    expect(createDraftEntryCommandSchemaV1.safeParse({
+    // V1 keeps its meaning and cannot name a script; V2 adds script entries.
+    expect(createDraftEntryCommandSchema.safeParse({
+      schemaVersion: 1,
+      data: { draftId, expectedRevision: 0, type: 'script', label: '状态栏' },
+    }).success).toBe(false);
+    expect(createDraftEntryCommandSchema.safeParse({
       schemaVersion: 2,
+      data: { draftId, expectedRevision: 0, type: 'script', label: '状态栏' },
+    }).success).toBe(true);
+    expect(createDraftEntryCommandSchema.safeParse({
+      schemaVersion: 3,
       data: { draftId, expectedRevision: 0, type: 'worldbook', label: '雪境' },
     }).success).toBe(false);
-    expect(createDraftEntryCommandSchemaV1.safeParse({
+    expect(createDraftEntryCommandSchema.safeParse({
       schemaVersion: 1,
       data: {
         draftId,
@@ -63,7 +72,7 @@ describe('Draft entry mutation contracts', () => {
         label: 'c'.repeat(IMAGE_NAME_MAX_LENGTH + 1),
       },
     }).success).toBe(false);
-    expect(createDraftEntryCommandSchemaV1.safeParse({
+    expect(createDraftEntryCommandSchema.safeParse({
       schemaVersion: 1,
       data: {
         draftId,
@@ -72,7 +81,7 @@ describe('Draft entry mutation contracts', () => {
         label: 'r'.repeat(WORKSHOP_ENTRY_TEXT_MAX_LENGTH),
       },
     }).success).toBe(true);
-    expect(createDraftEntryCommandSchemaV1.safeParse({
+    expect(createDraftEntryCommandSchema.safeParse({
       schemaVersion: 1,
       data: {
         draftId,

@@ -12,9 +12,14 @@ import {
   sha256Schema,
 } from '@daoyuan/domain/mod-content';
 
-import { submissionContentEnvelopeSchemaV1, submissionContentEnvelopeSchemaV2, submissionContentCodec } from './content';
+import {
+  submissionContentCodec,
+  submissionContentEnvelopeSchemaV1,
+  submissionContentEnvelopeSchemaV2,
+  submissionContentEnvelopeSchemaV3,
+} from './content';
 
-const PackageReleaseAuthoringSnapshotSchemaVersion = 2 as const;
+const PackageReleaseAuthoringSnapshotSchemaVersion = 3 as const;
 
 /**
  * Versioned, immutable validated authoring source consumed by Publication and
@@ -32,7 +37,8 @@ const packageReleaseAuthoringSnapshotDataSchemaV1Base = z.object({
   content: submissionContentEnvelopeSchemaV1,
 });
 const packageReleaseAuthoringSnapshotDataSchemaV2Base = z.object({ ...packageReleaseAuthoringSnapshotDataSchemaV1Base.shape, content: submissionContentEnvelopeSchemaV2 });
-function refinePackageReleaseAuthoringSnapshotDataSchemaV1(snapshot: z.infer<typeof packageReleaseAuthoringSnapshotDataSchemaV1Base> | z.infer<typeof packageReleaseAuthoringSnapshotDataSchemaV2Base>, context: z.RefinementCtx): void {
+const packageReleaseAuthoringSnapshotDataSchemaV3Base = z.object({ ...packageReleaseAuthoringSnapshotDataSchemaV1Base.shape, content: submissionContentEnvelopeSchemaV3 });
+function refinePackageReleaseAuthoringSnapshotDataSchemaV1(snapshot: z.infer<typeof packageReleaseAuthoringSnapshotDataSchemaV1Base> | z.infer<typeof packageReleaseAuthoringSnapshotDataSchemaV2Base> | z.infer<typeof packageReleaseAuthoringSnapshotDataSchemaV3Base>, context: z.RefinementCtx): void {
   if (
     snapshot.content.data.package.id !== snapshot.packageId
     || snapshot.content.data.package.version !== snapshot.version
@@ -67,7 +73,8 @@ function refinePackageReleaseAuthoringSnapshotDataSchemaV1(snapshot: z.infer<typ
   }
 }
 const packageReleaseAuthoringSnapshotDataSchemaV1 = packageReleaseAuthoringSnapshotDataSchemaV1Base.superRefine(refinePackageReleaseAuthoringSnapshotDataSchemaV1);
-export const packageReleaseAuthoringSnapshotDataSchemaV2 = packageReleaseAuthoringSnapshotDataSchemaV2Base.superRefine(refinePackageReleaseAuthoringSnapshotDataSchemaV1);
+const packageReleaseAuthoringSnapshotDataSchemaV2 = packageReleaseAuthoringSnapshotDataSchemaV2Base.superRefine(refinePackageReleaseAuthoringSnapshotDataSchemaV1);
+export const packageReleaseAuthoringSnapshotDataSchemaV3 = packageReleaseAuthoringSnapshotDataSchemaV3Base.superRefine(refinePackageReleaseAuthoringSnapshotDataSchemaV1);
 
 export const packageReleaseAuthoringSnapshotEnvelopeSchemaV1 = createEnvelopeSchema(
   1,
@@ -76,11 +83,17 @@ export const packageReleaseAuthoringSnapshotEnvelopeSchemaV1 = createEnvelopeSch
 
 export const packageReleaseAuthoringSnapshotEnvelopeSchemaV2 = createEnvelopeSchema(2, packageReleaseAuthoringSnapshotDataSchemaV2);
 
+export const packageReleaseAuthoringSnapshotEnvelopeSchemaV3 = createEnvelopeSchema(3, packageReleaseAuthoringSnapshotDataSchemaV3);
+
 export const packageReleaseAuthoringSnapshotCodec = createVersionedEnvelopeCodec({
   schemaVersion: PackageReleaseAuthoringSnapshotSchemaVersion,
-  dataSchema: packageReleaseAuthoringSnapshotDataSchemaV2,
-  persistedSchema: z.union([packageReleaseAuthoringSnapshotEnvelopeSchemaV1, packageReleaseAuthoringSnapshotEnvelopeSchemaV2]),
+  dataSchema: packageReleaseAuthoringSnapshotDataSchemaV3,
+  persistedSchema: z.union([
+    packageReleaseAuthoringSnapshotEnvelopeSchemaV1,
+    packageReleaseAuthoringSnapshotEnvelopeSchemaV2,
+    packageReleaseAuthoringSnapshotEnvelopeSchemaV3,
+  ]),
   migrate: (persisted) => ({ ...persisted.data, content: submissionContentCodec.decode(persisted.data.content) }),
 });
 
-export type PackageReleaseAuthoringSnapshotDataV2 = z.infer<typeof packageReleaseAuthoringSnapshotDataSchemaV2>;
+export type PackageReleaseAuthoringSnapshotDataV3 = z.infer<typeof packageReleaseAuthoringSnapshotDataSchemaV3>;

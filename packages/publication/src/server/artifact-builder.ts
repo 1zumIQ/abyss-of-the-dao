@@ -22,12 +22,12 @@ import {
 } from '@daoyuan/domain/dymod/manifest-wire';
 import {
   trustedCatalogSnapshotCodec,
-  trustedCatalogSnapshotDataSchemaV1,
-  type TrustedCatalogSnapshotDataV1,
+  trustedCatalogSnapshotDataSchemaV2,
+  type TrustedCatalogSnapshotDataV2,
 } from '@daoyuan/domain/resolution';
 import {
   submissionContentCodec,
-  type SubmissionContentDataV2,
+  type SubmissionContentDataV3,
 } from '@daoyuan/domain/submission/content';
 
 import {
@@ -64,8 +64,8 @@ type PlannedPublicationAsset = z.infer<
 type BuildPublicationArtifactInput = Readonly<{
   buildPlan: VerifiedPublicationEnvelope<FrozenPublicationPlan>;
   sealedBuild?: VerifiedPublicationEnvelope<PublicationBuildData>;
-  submissionContent: VerifiedSizedPublicationEnvelope<SubmissionContentDataV2>;
-  trustedCatalog: TrustedCatalogSnapshotDataV1;
+  submissionContent: VerifiedSizedPublicationEnvelope<SubmissionContentDataV3>;
+  trustedCatalog: TrustedCatalogSnapshotDataV2;
   assets: readonly PlannedPublicationAsset[];
   verificationContext: DymodArchiveVerificationContextV1;
   manifestSigner: DymodManifestSigner;
@@ -95,7 +95,7 @@ function sameHash(left: string, right: string): boolean {
 }
 
 function matchesSourceMetadata(
-  content: SubmissionContentDataV2,
+  content: SubmissionContentDataV3,
   assetId: string,
   metadata: NormalizedPrivateImageMetadataV1,
 ): boolean {
@@ -106,8 +106,8 @@ function matchesSourceMetadata(
 
 function requireFrozenInputs(input: BuildPublicationArtifactInput): Readonly<{
   buildPlan: FrozenPublicationPlan;
-  submissionContent: SubmissionContentDataV2;
-  trustedCatalog: TrustedCatalogSnapshotDataV1;
+  submissionContent: SubmissionContentDataV3;
+  trustedCatalog: TrustedCatalogSnapshotDataV2;
   assets: readonly PlannedPublicationAsset[];
   verificationContext: DymodArchiveVerificationContextV1;
 }> {
@@ -128,7 +128,7 @@ function requireFrozenInputs(input: BuildPublicationArtifactInput): Readonly<{
     const submissionContent = submissionContentCodec.decode(
       input.submissionContent.envelope,
     ).data;
-    const trustedCatalog = trustedCatalogSnapshotDataSchemaV1.parse(input.trustedCatalog);
+    const trustedCatalog = trustedCatalogSnapshotDataSchemaV2.parse(input.trustedCatalog);
     const verificationContext = decodeDymodArchiveVerificationContext(
       input.verificationContext,
     );
@@ -209,13 +209,13 @@ export async function buildPublicationArtifact(
   }
   const compilerInput = { submissionContent: frozen.submissionContent, verifiedPublicBlobs };
   const profile = frozen.buildPlan.buildProfile.contentCompiler;
-  const sourceVersion = z.object({ schemaVersion: z.union([z.literal(1), z.literal(2)]) })
-    .parse(input.submissionContent.envelope).schemaVersion;
+  // Profile v1 followed its frozen source envelope; later profiles have one output.
+  const manifestVersion = profile.schemaVersion === 1
+    ? z.object({ schemaVersion: z.union([z.literal(1), z.literal(2)]) })
+      .parse(input.submissionContent.envelope).schemaVersion
+    : profile.schemaVersion;
   const compiled = sealed === undefined
-    ? compileDymodContent(compilerInput, {
-        profile,
-        manifestVersion: profile.schemaVersion === 1 ? sourceVersion : 2,
-      })
+    ? compileDymodContent(compilerInput, { profile, manifestVersion })
     : requireSignedCompiledDymodContent(compilerInput, profile, sealed.signedManifest.manifest);
   const verificationOptions = {
     expectedSigningKeyId: frozen.buildPlan.keyId,

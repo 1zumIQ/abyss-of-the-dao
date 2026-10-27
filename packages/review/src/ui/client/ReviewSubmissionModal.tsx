@@ -17,17 +17,20 @@ import { useMemo, type ReactNode } from 'react';
 
 import {
   regexEntrySchemaV1,
+  scriptEntrySchemaV1,
   worldbookEntitySchemaV1,
   type RegexEntryV1,
+  type ScriptEntryV1,
   type WorldbookEntityV1,
 } from '@daoyuan/domain/mod-content';
 import { OPENING_MODE_LABELS } from '@daoyuan/registry/domain/opening-preset-fields';
 import type {
-  ReviewSubmissionEntryRawTransportV1,
-  ReviewSubmissionSectionTransportV2,
+  ReviewSubmissionEntryRawTransportV2,
+  ReviewSubmissionSectionTransportV3,
 } from '@daoyuan/review/domain';
 import { OpeningPresetDetails } from '@daoyuan/registry/ui/OpeningPresetValues';
 import { SafeMarkdown } from '@daoyuan/registry/ui/SafeMarkdown';
+import { ScriptEntryDetails } from '@daoyuan/registry/ui/ScriptEntryDetails';
 import { ConsumerReleaseTextFragment } from '@daoyuan/registry/ui/client/release/ConsumerReleaseTextFragment';
 import {
   renderWorkshopModalImage,
@@ -42,11 +45,11 @@ import {
 import '@daoyuan/registry/ui/workshop-modal.css';
 
 type OpeningPresetSection = Extract<
-  ReviewSubmissionSectionTransportV2,
+  ReviewSubmissionSectionTransportV3,
   { kind: 'opening-preset' }
 >;
 type ReviewStyleSection = Extract<
-  ReviewSubmissionSectionTransportV2,
+  ReviewSubmissionSectionTransportV3,
   { kind: 'style' }
 >;
 
@@ -55,7 +58,7 @@ export type ReviewSubmissionModalDetail =
   | Readonly<{
       kind: 'entry';
       entryId: string;
-      raw: ReviewSubmissionEntryRawTransportV1;
+      raw: ReviewSubmissionEntryRawTransportV2;
     }>
   | Readonly<{
       kind: 'opening-preset';
@@ -89,16 +92,22 @@ function reviewAssetPreviewUrl(submissionId: string, assetId: string): string {
   return `/workshop/api/review/submissions/${submissionId}/assets/${assetId}/preview`;
 }
 
-function parseRegex(raw: ReviewSubmissionEntryRawTransportV1): RegexEntryV1 | null {
+function parseScript(raw: ReviewSubmissionEntryRawTransportV2): ScriptEntryV1 | null {
+  if (raw.type !== 'script') return null;
+  const result = scriptEntrySchemaV1.safeParse(raw.content);
+  return result.success ? result.data : null;
+}
+
+function parseRegex(raw: ReviewSubmissionEntryRawTransportV2): RegexEntryV1 | null {
   if (raw.type !== 'regex') return null;
   const result = regexEntrySchemaV1.safeParse(raw.content);
   return result.success ? result.data : null;
 }
 
 function parseEntity(
-  raw: ReviewSubmissionEntryRawTransportV1,
+  raw: ReviewSubmissionEntryRawTransportV2,
 ): WorldbookEntityV1 | null {
-  if (raw.type === 'regex') return null;
+  if (raw.type === 'regex' || raw.type === 'script') return null;
   const result = worldbookEntitySchemaV1.safeParse(raw.content);
   return result.success ? result.data : null;
 }
@@ -246,7 +255,7 @@ function EntryModalBody({
   submissionId,
 }: Readonly<{
   entity: WorldbookEntityV1;
-  raw: ReviewSubmissionEntryRawTransportV1;
+  raw: ReviewSubmissionEntryRawTransportV2;
   submissionId: string;
 }>) {
   const translateCopy = useTranslations(messages);
@@ -293,6 +302,7 @@ export function ReviewSubmissionModal({
     return {
       entity: parseEntity(detail.raw),
       regex: parseRegex(detail.raw),
+      script: parseScript(detail.raw),
     };
   }, [detail]);
 
@@ -487,6 +497,38 @@ export function ReviewSubmissionModal({
         )}
       >
         <RegexModalContent regex={regex} />
+      </ModalEntryLayout>
+    );
+  }
+
+  if (parsed?.script) {
+    const script = parsed.script;
+    return (
+      <ModalEntryLayout
+        ariaLabel={script.name}
+        dialogClassName="c-workshop-modal"
+        onRequestClose={onClose}
+        resetKey={`review-modal:entry:${raw.entryId}`}
+        summaryClassName="c-workshop-modal__summary"
+        summary={(
+          <ModalSummaryHead badge={translateCopy("reviewsubmissionmodal.tavernHelperScript")} title={script.name}>
+            <div className="c-pub-entry-modal__badges">
+              <Badge variant={script.enabled ? 'secondary' : 'destructive'}>
+                {script.enabled ? translateCopy("entrysummarybadges.enable") : translateCopy("entrysummarybadges.disable")}
+              </Badge>
+            </div>
+          </ModalSummaryHead>
+        )}
+      >
+        <ScriptEntryDetails fragmentIdPrefix={`review-modal-${raw.entryId}-`} script={script} />
+        <div>
+          <a
+            href={`/workshop/api/review/submissions/${submissionId}/entries/${raw.entryId}`}
+            rel="noopener"
+            target="_blank"
+          >
+            {translateCopy("entrymodalbody.openCompleteEntryJson")}</a>
+        </div>
       </ModalEntryLayout>
     );
   }

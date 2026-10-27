@@ -6,7 +6,7 @@ import { messages } from './messages';
 import { ConsumerReleaseEntryButton } from '@daoyuan/registry/ui/client/release/ConsumerReleaseEntryButton';
 import { ConsumerReleaseInventoryPager } from '@daoyuan/registry/ui/client/release/ConsumerReleaseInventoryPager';
 
-import type { ReviewEntrySummaryTransportV1 } from '@daoyuan/review/domain';
+import type { ReviewEntrySummaryTransportV3 } from '@daoyuan/review/domain';
 import { Badge } from '@daoyuan/ui/badge';
 import { reviewEntryTypeLabels } from '@daoyuan/review/ui/display/EntryView';
 import {
@@ -18,13 +18,13 @@ import {
 
 import { useReviewSectionPage } from './use-review-section-page';
 
-const ENTRY_GROUP_ORDER = ['worldbook', 'character', 'regex'] as const;
+const ENTRY_GROUP_ORDER = ['worldbook', 'character', 'regex', 'script'] as const;
 
 function EntryRow({
   entry,
   onOpen,
 }: Readonly<{
-  entry: ReviewEntrySummaryTransportV1;
+  entry: ReviewEntrySummaryTransportV3;
   onOpen(entryId: string): void;
 }>) {
   const translateCopy = useTranslations(messages);

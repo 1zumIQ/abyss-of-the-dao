@@ -16,16 +16,21 @@
 >
 > Agent tools, complete report presentation/delivery and storage/cleanup
 > responsibilities clarified on 2026-10-26.
+>
+> Decoupled from package-script support on 2026-10-26: Submission admits no
+> analysis attempt and human decisions do not wait for analysis.
 
-Script Review and native package-script support remain unimplemented. This
-revision records target boundaries and requirements only. It does not implement
-analysis, add a workspace, configure an SDK/runtime or establish deployment evidence.
+Script Review remains unimplemented and is delivered separately from native
+package-script support, which does not depend on it. This revision records target
+boundaries and requirements only. It does not implement analysis, add a
+workspace, configure an SDK/runtime or establish deployment evidence.
 
 ## Purpose and scope
 
-Add automated analysis of package scripts before the existing human review.
-The analysis provides evidence and recommendations; the human reviewer retains
-the final approval or rejection decision.
+Add automated analysis of package scripts as advisory evidence for the existing
+human review. The analysis provides evidence and recommendations; the human
+reviewer retains the final approval or rejection decision and does not wait for
+analysis to make it.
 
 Focus on code security and explicit publishing rules: remote code loading,
 sensitive data access and transmission, undisclosed data modification, hidden
@@ -58,8 +63,9 @@ where analysis prechecks need deterministic content policy. Domain and Rules do
 not depend on Script Review. Rules retains publishing validation authority;
 Rule Engine does not run the long analysis or determine model-based approval.
 Script Review does not depend on Publication, and Publication does not depend on
-Script Review. Editor owns frozen Submission/analysis admission; Review composes
-the human decision and approved Publication start. Explicit participant operations
+Script Review. Editor owns frozen Submission admission without admitting analysis;
+Script Review admits its own attempts for committed frozen submissions. Review
+composes the human decision and approved Publication start. Explicit participant operations
 share one Database transaction without cyclic imports. App configured
 entrypoints bind these operations and do not retain an analysis orchestrator.
 
@@ -67,8 +73,8 @@ entrypoints bind these operations and do not retain an analysis orchestrator.
 | --- | --- |
 | Script Review | Complete analysis contracts, stage dependencies, evidence coverage, failure/bypass semantics, runtime, attempt/report persistence and retained report evidence, recovery and browser-safe report presentation/tests. |
 | Domain / Rules | Content and protocol definitions / deterministic content and artifact judgments. |
-| Editor | Frozen-submission acquisition and atomic submission/analysis admission, followed by recoverable post-commit dispatch through Script Review operations. |
-| Review | Review queries/UI/repositories, access orchestration, decision timing/audit and atomic decision/Publication creation. |
+| Editor | Frozen Submission admission only; no analysis admission, dispatch or dependency on Script Review. |
+| Review | Review queries/UI/repositories, access orchestration, decision audit and atomic decision/Publication creation; analysis state never blocks a decision. |
 | Workshop Governance / Database | Shared identity/access policy / one schema, append-only migrations and transaction mechanisms used by the capability repositories. |
 | Workshop App | Page/route adapters, configured Workflow/Agent/Sandbox entrypoints, provider credentials/binding and deployment; no business repository or orchestrator. |
 | Publication | Complete release lifecycle, execution, repositories and status presentation for approved frozen content; no analysis lifecycle or human decision. |
@@ -78,13 +84,13 @@ entrypoints bind these operations and do not retain an analysis orchestrator.
 
 | Concern | Behavior |
 | --- | --- |
-| Trigger | A frozen Submission containing script entries, after existing Validation and before normal human review. Draft autosave and packages without script entries do not trigger analysis or model calls. |
+| Trigger | A committed frozen Submission containing script entries, alongside normal human review. Draft autosave and packages without script entries do not trigger analysis or model calls. |
 | Orchestration | Script Review owns one `ThinkWorkflow` analysis core for prechecks, deterministic stage dependencies, failure handling and final settlement. The App supplies configured runtime/provider bindings; Script Review owns storage operations and repositories. The Agent does not choose which required stages to attempt. |
 | Tool execution | Original-source JS-X-Ray scanning and optional webcrack run in parallel in a Cloudflare Sandbox. JS-X-Ray scanning of derived code waits for webcrack output. |
 | Classification | The Workflow calls Clef directly through its Workers AI binding inside a `step.do()`. It supplies categories, review priorities and scores for the Agent bypass decision. |
 | Agent | Use `Think` in a Cloudflare Durable Object with an API supplied by the operator. The first version inspects prepared materials using file/search tools, trusted project-provided skills and configured SDK context tools; the Workflow invokes `step.prompt()` for structured review content unless bypassed. Unavailable source or runtime is reported as incomplete analysis. |
 | Agent bypass | One configurable threshold in `[0, 1]`, initially `1`, requires a strictly greater bypass score, so no script-bearing submission skips the Agent. Subsequent threshold changes require recorded scores and review outcomes. |
-| Decision timing | While analysis is `pending` or `running`, reviewers may inspect the submission and progress but cannot approve or reject. Both actions become available at `completed` or `failed`. |
+| Decision timing | Analysis is advisory. Reviewers may approve or reject in any analysis state, including none; the decision records the analysis state it showed. |
 | High-risk model findings | Advisory evidence. An authorized human reviewer may still approve. |
 | Analysis failure | Show the incomplete checks and failure stage. Human review and approval may continue; record the analysis state at the time of the decision. |
 | Existing validation | Deterministic publishing checks retain their existing authority. This feature adds no model-score approval gate. |
@@ -97,8 +103,9 @@ boundary, not package imports or implementation tasks.
 ```mermaid
 flowchart TD
     V[Existing Validation] --> S[Frozen Submission]
+    S --> H[Existing human review]
     S --> P{Contains script entries?}
-    P -->|No| H[Existing human review]
+    P -->|No| Z[No analysis]
     P -->|Yes| W[ThinkWorkflow: prechecks]
     W --> X[Sandbox: JS-X-Ray on original source]
     W --> B[Sandbox: webcrack when useful]
@@ -111,7 +118,7 @@ flowchart TD
     G -->|No: always in the first version| A[Durable Object: Think review]
     G -->|Yes: record threshold bypass| R[Workflow: save report and settle analysis]
     A --> R
-    R --> H
+    R -.->|Advisory evidence| H
     H -->|Approved| U[Publication of approved frozen content]
     H -->|Rejected| N[No publication]
 ```
@@ -206,10 +213,9 @@ through App bindings. The existing dispatch/recovery behavior moves with this
 complete capability instead of remaining App orchestration; it does not become a
 second job framework or a Publication attempt.
 
-For a script-bearing submission, its `pending` analysis record and submission
-promotion are committed atomically by Editor through explicit Script Review
-admission operations in the same Database transaction. Editor requests
-dispatch only after that commit; Script Review recovery retains the committed
+For a committed script-bearing submission, Script Review admits its `pending`
+analysis record in its own transaction, outside Submission admission, and
+dispatches only after that commit; Script Review recovery retains the committed
 identity when dispatch is interrupted.
 The analysis dispatch branch calls the attempt's Agent to start the Workflow with
 `runWorkflow()`, preserving stable attempt/workflow identities for redelivery.
@@ -353,14 +359,12 @@ analysis status (`pending`, `running`, `completed`, `failed`) is sufficient;
 Agent bypass when eligible, not that the code is proven safe.
 Completion of an Agent turn alone does not complete the analysis; the Workflow
 settles it from the outcomes of all applicable stages. Failures may be retried
-through the existing job mechanisms. A retry before the human decision follows
-the same `pending`/`running` decision restriction.
+through the existing job mechanisms.
 
 Keep the WorkItem in its existing `awaiting_review` state during analysis.
-Enforce the decision-timing rule at the shared server-side review decision
-owner and reflect it in the existing UI. It applies to direct API requests,
-self-review and review by another authorized person. No early-decision bypass is added;
-submissions without scripts keep their existing review behavior.
+Analysis state does not restrict approve or reject for direct API requests,
+self-review or review by another authorized person; submissions without scripts
+keep their existing review behavior.
 
 High-risk model findings and failed analysis do not remove the reviewer's
 approval authority. Review records the report reference and available analysis

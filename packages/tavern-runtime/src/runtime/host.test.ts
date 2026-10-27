@@ -14,7 +14,7 @@ import {
   workshopTavernConnectionRequestCodec,
   workshopTavernFrameMessageCodec,
   workshopTavernHostMessageCodec,
-  type WorkshopTavernFailureEvidenceV1,
+  type WorkshopTavernFailureEvidenceV2,
   type WorkshopTavernFrameMessage,
   type WorkshopTavernHostMessage,
 } from '@daoyuan/domain/tavern';
@@ -322,7 +322,7 @@ function externalAuthCapability(frameWindow: Window) {
   return capability;
 }
 
-const partialFailureEvidence: WorkshopTavernFailureEvidenceV1 = {
+const partialFailureEvidence: WorkshopTavernFailureEvidenceV2 = {
   persistence: {
     status: 'recorded',
     completion: 'partial-confirmed',
@@ -597,7 +597,7 @@ describe('Workshop Tavern parent host', () => {
             }
           : { ...base, type: 'capture-snapshot' };
       childPort.postMessage({
-        schemaVersion: invalidInput === 'future version' ? 2 : 1,
+        schemaVersion: invalidInput === 'future version' ? 3 : 1,
         data,
       });
 

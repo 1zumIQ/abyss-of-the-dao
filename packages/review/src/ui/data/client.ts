@@ -1,17 +1,17 @@
 'use client';
 import {
   reviewQueueTransportResponseSchemaV1,
-  reviewDiffDataTransportResponseSchemaV1,
+  reviewDiffDataTransportCodec,
   reviewSubmissionDetailTransportCodec,
-  reviewSubmissionEntryRawTransportResponseSchemaV1,
+  reviewSubmissionEntryRawTransportCodec,
   reviewSubmissionSectionTransportCodec,
   type ListReviewQueueQueryV1,
   type ReviewQueueTransportV1,
-  type ReviewDiffDataTransportV1,
-  type ReviewSubmissionDetailTransportV3,
-  type ReviewSubmissionEntryRawTransportV1,
+  type ReviewDiffDataTransportV2,
+  type ReviewSubmissionDetailTransportV4,
+  type ReviewSubmissionEntryRawTransportV2,
   type ReviewSubmissionSectionQueryV2,
-  type ReviewSubmissionSectionTransportV2,
+  type ReviewSubmissionSectionTransportV3,
 } from '@daoyuan/review/domain';
 import {
   requestWorkshopData,
@@ -48,7 +48,7 @@ export async function getReviewQueue(
 export async function getReviewSubmission(
   submissionId: string,
   options: Readonly<{ includeInitialSections?: boolean }> = {},
-): Promise<ReviewSubmissionDetailTransportV3> {
+): Promise<ReviewSubmissionDetailTransportV4> {
   const pathname = reviewSubmissionApiPath(submissionId);
   if (options.includeInitialSections) {
     try {
@@ -70,17 +70,17 @@ export async function getReviewSubmission(
 
 export async function getReviewSubmissionDiff(
   submissionId: string,
-): Promise<ReviewDiffDataTransportV1> {
+): Promise<ReviewDiffDataTransportV2> {
   return (await requestWorkshopData(
     reviewSubmissionDiffApiPath(submissionId),
-    reviewDiffDataTransportResponseSchemaV1,
+    reviewDiffDataTransportCodec.decodedSchema,
   )).data;
 }
 
 export async function getReviewSubmissionSection(
   submissionId: string,
   section: ReviewSubmissionSectionQueryV2,
-): Promise<ReviewSubmissionSectionTransportV2> {
+): Promise<ReviewSubmissionSectionTransportV3> {
   return (await requestWorkshopData(
     reviewSubmissionSectionApiPath(submissionId, section),
     reviewSubmissionSectionTransportCodec.decodedSchema,
@@ -90,10 +90,10 @@ export async function getReviewSubmissionSection(
 export async function getReviewSubmissionEntry(
   submissionId: string,
   entryId: string,
-): Promise<ReviewSubmissionEntryRawTransportV1> {
+): Promise<ReviewSubmissionEntryRawTransportV2> {
   return (await requestWorkshopData(
     reviewSubmissionEntryApiPath(submissionId, entryId),
-    reviewSubmissionEntryRawTransportResponseSchemaV1,
+    reviewSubmissionEntryRawTransportCodec.decodedSchema,
   )).data;
 }
 

@@ -183,6 +183,7 @@ function removedActualPackageProjection(packageId: string) {
   const actual = deepFreezeLocalPreviewValue<LocalPreviewActualStateV1>({
     coverage: LOCAL_FILE_SNAPSHOT_COVERAGE_V1,
     regexExecution: null,
+    scriptExecution: null,
     cardContext: 'exact',
     coreVersion: null,
     cardManifestHash: null,

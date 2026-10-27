@@ -7,8 +7,8 @@ import {
 } from '@daoyuan/domain/assets';
 import { WORKSHOP_PACKAGE_TITLE_MAX_LENGTH } from '@daoyuan/domain/mod-content';
 import { DYMOD_MAX_ENTRY_DOCUMENT_BYTES } from '@daoyuan/domain/dymod/build-profile';
-import { dymodManifestPayloadSourceSchemaV2 } from '@daoyuan/domain/dymod/manifest-wire';
-import type { TrustedCatalogSnapshotDataV1 } from '@daoyuan/domain/resolution';
+import { dymodManifestPayloadSourceSchemaV3 } from '@daoyuan/domain/dymod/manifest-wire';
+import type { TrustedCatalogSnapshotDataV2 } from '@daoyuan/domain/resolution';
 
 import { DymodArchiveError, inspectDymodRawZipProfile } from '@daoyuan/domain/dymod/archive';
 
@@ -21,6 +21,16 @@ import {
 import {
   createDymodTestWorldbook,
 } from '@daoyuan/domain/mod-content/testing/fixtures';
+
+/** Manifest v1/v2 entry indexes predate scripts. */
+function scriptlessEntries<Entry extends Readonly<{ type: string }>>(
+  entries: Readonly<Record<string, Entry>>,
+): Record<string, Exclude<Entry, { type: 'script' }>> {
+  return Object.fromEntries(Object.entries(entries).map(([entryId, entry]) => {
+    if (entry.type === 'script') throw new Error('Historical manifests cannot contain scripts');
+    return [entryId, entry as Exclude<Entry, { type: 'script' }>];
+  }));
+}
 
 describe('deterministic Dymod archive builder', () => {
   it('reconstructs a sealed archive with its original signature and exact bytes', async () => {
@@ -40,12 +50,12 @@ describe('deterministic Dymod archive builder', () => {
 
   it('reconstructs the historical V1 golden ZIP from the pre-upgrade implementation', async () => {
     const fixture = createDymodTestBuild({ assetCount: 2 });
-    const { openingPresets, ordering, ...source } = dymodManifestPayloadSourceSchemaV2.parse(fixture.input.manifestPayloadSource);
-    const { openingPresetOrder, ...historicalOrdering } = ordering;
-    void openingPresets; void openingPresetOrder;
+    const { openingPresets, ordering, entries, ...source } = dymodManifestPayloadSourceSchemaV3.parse(fixture.input.manifestPayloadSource);
+    const { openingPresetOrder, scriptOrder, ...historicalOrdering } = ordering;
+    void openingPresets; void openingPresetOrder; void scriptOrder;
     const historical = await buildDymodArchive({
       manifestVersion: 1,
-      manifestPayloadSource: { ...source, ordering: historicalOrdering },
+      manifestPayloadSource: { ...source, entries: scriptlessEntries(entries), ordering: historicalOrdering },
       files: fixture.input.files,
     }, fixture.options);
     const replayed = await rebuildSignedDymodArchive({
@@ -61,6 +71,30 @@ describe('deterministic Dymod archive builder', () => {
     expect(replayed.artifactSha256).toBe('3ed0aee9c8063f66e119b56164282a62d627f92fe273edb5a2d032b40db45950');
     expect(replayed.artifactBytes).toEqual(historical.artifactBytes);
     expect(replayed.manifest.schemaVersion).toBe(1);
+  });
+
+  it('reconstructs the historical V2 golden ZIP from the pre-script implementation', async () => {
+    const fixture = createDymodTestBuild({ assetCount: 2 });
+    const { ordering, entries, ...source } = dymodManifestPayloadSourceSchemaV3.parse(fixture.input.manifestPayloadSource);
+    const { scriptOrder, ...historicalOrdering } = ordering;
+    void scriptOrder;
+    const historical = await buildDymodArchive({
+      manifestVersion: 2,
+      manifestPayloadSource: { ...source, entries: scriptlessEntries(entries), ordering: historicalOrdering },
+      files: fixture.input.files,
+    }, fixture.options);
+    const replayed = await rebuildSignedDymodArchive({
+      manifest: historical.manifest,
+      files: fixture.input.files,
+    }, {
+      expectedSigningKeyId: fixture.options.expectedSigningKeyId,
+      signatureVerifier: fixture.options.signatureVerifier,
+      verificationContext: fixture.options.verificationContext,
+    });
+    // Frozen golden of the V2 writer before script entries existed.
+    expect(replayed.artifactSha256).toBe('38549d4c84d8ce3fdf63d4c4ac9590343d4489c5a68fbb22b46a0572a7ac9e00');
+    expect(replayed.artifactBytes).toEqual(historical.artifactBytes);
+    expect(replayed.manifest.schemaVersion).toBe(2);
   });
 
   it('produces a byte-identical golden artifact from equivalent insertion order', async () => {
@@ -81,8 +115,9 @@ describe('deterministic Dymod archive builder', () => {
 
     expect(second.artifactBytes).toEqual(first.artifactBytes);
     expect(second.artifactSha256).toBe(first.artifactSha256);
+    expect(first.manifest.schemaVersion).toBe(3);
     expect(first.artifactSha256).toBe(
-      '38549d4c84d8ce3fdf63d4c4ac9590343d4489c5a68fbb22b46a0572a7ac9e00',
+      '3172e31a10ca74d7e58f2d23f7ee789c96608c6c6a9c2c4dd34ad1f7c6fd5856',
     );
     expect(inspectDymodRawZipProfile(first.artifactBytes).entries.map(({ path }) => path)).toEqual([
       'manifest.json',
@@ -148,7 +183,7 @@ describe('deterministic Dymod archive builder', () => {
         keyId: fixture.options.manifestSigner.keyId,
         async sign(input) {
           const signed = await fixture.options.manifestSigner.sign(input);
-          if (signed.schemaVersion !== 2) throw new Error('Expected current manifest');
+          if (signed.schemaVersion !== 3) throw new Error('Expected current manifest');
           return {
             ...signed,
             payload: {
@@ -337,7 +372,7 @@ describe('deterministic Dymod archive builder', () => {
   it('resolves components present in only a subset of trusted core versions', async () => {
     const fixture = createDymodTestBuild();
     const sign = vi.fn(fixture.options.manifestSigner.sign);
-    const cardManifests: TrustedCatalogSnapshotDataV1['cardManifests'] = [{
+    const cardManifests: TrustedCatalogSnapshotDataV2['cardManifests'] = [{
       coreVersion: '5.2.0',
       cardManifestHash: `sha256:${'c'.repeat(64)}`,
       components: [{

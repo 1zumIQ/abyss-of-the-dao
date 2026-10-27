@@ -19,6 +19,8 @@ import {
   packageTitleSchema,
   sha256Schema,
   assetPathSchemaV1,
+  WORKSHOP_ENTRY_KINDS,
+  workshopEntryOrderGroup,
   dlcPackageSchemaV1,
   modPackageSchemaV1,
   packageVersionSchema,
@@ -54,9 +56,9 @@ import { registryReleaseAvailabilitySchemaV1 } from '@daoyuan/domain/registry/sn
 export const WorkshopRegistryProtocolSchemaVersion = 1 as const;
 export const WorkshopRegistryPackageListResponseSchemaVersion = 1 as const;
 const WorkshopRegistryReleaseHistoryResponseSchemaVersion = 1 as const;
-const WorkshopRegistryExactReleaseResponseSchemaVersion = 2 as const;
-const WorkshopRegistryPackageDetailResponseSchemaVersion = 2 as const;
-const WorkshopRegistryReleaseEntriesResponseSchemaVersion = 2 as const;
+const WorkshopRegistryExactReleaseResponseSchemaVersion = 3 as const;
+const WorkshopRegistryPackageDetailResponseSchemaVersion = 3 as const;
+const WorkshopRegistryReleaseEntriesResponseSchemaVersion = 3 as const;
 const WorkshopRegistryReleaseRelationsResponseSchemaVersion = 1 as const;
 export const MAX_PACKAGE_LIST_PAGE_SIZE = 100;
 export const DEFAULT_PACKAGE_LIST_PAGE_SIZE = 30;
@@ -382,31 +384,66 @@ export const publicReleaseEntrySchemaV1 = z.object({
   defaultEnabled: z.boolean(),
 });
 
+/** Release entries v3 adds Tavern Helper script entries after Regex entries. */
+export const publicReleaseEntrySchemaV2 = publicReleaseEntrySchemaV1.extend({
+  kind: z.enum(WORKSHOP_ENTRY_KINDS),
+});
+
+type PublicReleaseEntryOrderGroup = ReturnType<typeof workshopEntryOrderGroup>;
+const PUBLIC_RELEASE_ENTRY_GROUPS: readonly PublicReleaseEntryOrderGroup[] = [
+  'worldbook',
+  'regex',
+  'script',
+];
+
+/**
+ * Release inventory order: Worldbook/Character, then Regex, then script
+ * entries, each group contiguous from ordinal 0. Shipped v1/v2 entries never
+ * contain scripts, so the same check keeps their original meaning.
+ */
+function addPublicReleaseEntryOrderIssues(
+  entries: readonly Readonly<{ entryId: string; kind: PublicReleaseEntryV2['kind']; ordinal: number }>[],
+  context: z.RefinementCtx,
+  message: string,
+): void {
+  addDuplicateIssues(
+    entries,
+    ({ entryId }) => entryId,
+    context,
+    'Public release entry IDs must be unique',
+  );
+  const nextOrdinal: Record<PublicReleaseEntryOrderGroup, number> = { worldbook: 0, regex: 0, script: 0 };
+  let currentGroup = 0;
+  entries.forEach((entry, index) => {
+    const group = workshopEntryOrderGroup(entry.kind);
+    const groupIndex = PUBLIC_RELEASE_ENTRY_GROUPS.indexOf(group);
+    if (groupIndex < currentGroup || entry.ordinal !== nextOrdinal[group]) {
+      context.addIssue({
+        code: 'custom',
+        path: [index, 'ordinal'],
+        message,
+      });
+    }
+    currentGroup = groupIndex;
+    nextOrdinal[group] += 1;
+  });
+}
+
 const publicReleaseEntriesSchemaV2 = z.array(publicReleaseEntrySchemaV1)
   .max(DYMOD_MAX_ARCHIVE_ENTRIES - 1)
-  .superRefine((entries, context) => {
-    addDuplicateIssues(
-      entries,
-      ({ entryId }) => entryId,
-      context,
-      'Public release entry IDs must be unique',
-    );
-    const nextOrdinal = { worldbook: 0, regex: 0 };
-    let currentGroup = 0;
-    entries.forEach((entry, index) => {
-      const group = entry.kind === 'regex' ? 'regex' : 'worldbook';
-      const groupIndex = group === 'worldbook' ? 0 : 1;
-      if (groupIndex < currentGroup || entry.ordinal !== nextOrdinal[group]) {
-        context.addIssue({
-          code: 'custom',
-          path: [index, 'ordinal'],
-          message: 'Release entries must use contiguous worldbook then regex order',
-        });
-      }
-      currentGroup = groupIndex;
-      nextOrdinal[group] += 1;
-    });
-  });
+  .superRefine((entries, context) => addPublicReleaseEntryOrderIssues(
+    entries,
+    context,
+    'Release entries must use contiguous worldbook then regex order',
+  ));
+
+const publicReleaseEntriesSchemaV3 = z.array(publicReleaseEntrySchemaV2)
+  .max(DYMOD_MAX_ARCHIVE_ENTRIES - 1)
+  .superRefine((entries, context) => addPublicReleaseEntryOrderIssues(
+    entries,
+    context,
+    'Release entries must use contiguous worldbook, regex, then script order',
+  ));
 
 const publicReleaseEntriesSchemaV1 = publicReleaseEntriesSchemaV2.min(1);
 
@@ -514,6 +551,21 @@ const publicReleaseContentCountsSchemaV2 = z.object({
   }
 });
 
+/** Content counts v3 add the script entry count to the legal archive bound. */
+const publicReleaseContentCountsSchemaV3 = z.object({
+  ...publicReleaseContentCountsSchemaV1.shape,
+  openingPresets: z.number().int().nonnegative().safe(),
+  script: z.number().int().nonnegative().max(DYMOD_MAX_ARCHIVE_ENTRIES - 1).safe(),
+}).superRefine((counts, context) => {
+  const entryCount = counts.worldbook + counts.character + counts.regex + counts.script;
+  if (entryCount + counts.openingPresets < 1 || entryCount > DYMOD_MAX_ARCHIVE_ENTRIES - 1) {
+    context.addIssue({
+      code: 'custom',
+      message: 'Public release entry counts must describe one legal archive',
+    });
+  }
+});
+
 const publicReleaseRelationCountsSchemaV2 = publicReleaseRelationCountsSchemaV1
   .safeExtend({ dependencies: z.number().int().nonnegative().safe() });
 
@@ -555,9 +607,15 @@ export const publicReleaseOverviewSchemaV2 = publicReleaseOverviewSchemaV1.safeE
   relationCounts: publicReleaseRelationCountsSchemaV2,
 });
 
+/** Overview v3 counts script entries; v1/v2 releases never contained scripts. */
+export const publicReleaseOverviewSchemaV3 = publicReleaseOverviewSchemaV2.safeExtend({
+  contentCounts: publicReleaseContentCountsSchemaV3,
+});
+
 const publicExactReleaseDetailSchemaV1 = publicReleaseOverviewSchemaV1;
+const publicExactReleaseDetailSchemaV2 = publicReleaseOverviewSchemaV2;
 /** @alias An exact release detail shares the release overview shape. */
-export const publicExactReleaseDetailSchemaV2 = publicReleaseOverviewSchemaV2;
+export const publicExactReleaseDetailSchemaV3 = publicReleaseOverviewSchemaV3;
 
 const exactReleaseDetailResponseEnvelopeSchemaV1 = createEnvelopeSchema(
   1,
@@ -565,8 +623,13 @@ const exactReleaseDetailResponseEnvelopeSchemaV1 = createEnvelopeSchema(
 );
 
 const exactReleaseDetailResponseEnvelopeSchemaV2 = createEnvelopeSchema(
-  WorkshopRegistryExactReleaseResponseSchemaVersion,
+  2,
   publicExactReleaseDetailSchemaV2,
+);
+
+const exactReleaseDetailResponseEnvelopeSchemaV3 = createEnvelopeSchema(
+  WorkshopRegistryExactReleaseResponseSchemaVersion,
+  publicExactReleaseDetailSchemaV3,
 );
 
 function migratePublicReleaseOverviewV1(
@@ -578,16 +641,33 @@ function migratePublicReleaseOverviewV1(
   };
 }
 
+function migratePublicReleaseOverviewV2(
+  release: PublicReleaseOverviewV2,
+): PublicReleaseOverviewV3 {
+  return {
+    ...release,
+    contentCounts: { ...release.contentCounts, script: 0 },
+  };
+}
+
 export const exactReleaseDetailResponseCodec = createVersionedEnvelopeCodec({
   schemaVersion: WorkshopRegistryExactReleaseResponseSchemaVersion,
-  dataSchema: publicExactReleaseDetailSchemaV2,
+  dataSchema: publicExactReleaseDetailSchemaV3,
   persistedSchema: z.discriminatedUnion('schemaVersion', [
     exactReleaseDetailResponseEnvelopeSchemaV1,
     exactReleaseDetailResponseEnvelopeSchemaV2,
+    exactReleaseDetailResponseEnvelopeSchemaV3,
   ]),
-  migrate: (envelope) => envelope.schemaVersion === 1
-    ? migratePublicReleaseOverviewV1(envelope.data)
-    : envelope.data,
+  migrate: (envelope) => {
+    switch (envelope.schemaVersion) {
+      case 1:
+        return migratePublicReleaseOverviewV2(migratePublicReleaseOverviewV1(envelope.data));
+      case 2:
+        return migratePublicReleaseOverviewV2(envelope.data);
+      default:
+        return envelope.data;
+    }
+  },
 });
 
 const publicReleasePartitionIdentityShapeV1 = {
@@ -648,20 +728,30 @@ const releaseEntriesResponseEnvelopeSchemaV1 = createEnvelopeSchema(
   publicReleaseEntriesProjectionSchemaV1,
 );
 
-export const publicReleaseEntriesProjectionSchemaV2 = publicReleaseEntriesProjectionSchemaV1
+const publicReleaseEntriesProjectionSchemaV2 = publicReleaseEntriesProjectionSchemaV1
   .safeExtend({ entries: publicReleaseEntriesSchemaV2 });
 
+export const publicReleaseEntriesProjectionSchemaV3 = publicReleaseEntriesProjectionSchemaV1
+  .extend({ entries: publicReleaseEntriesSchemaV3 });
+
 const releaseEntriesResponseEnvelopeSchemaV2 = createEnvelopeSchema(
-  WorkshopRegistryReleaseEntriesResponseSchemaVersion,
+  2,
   publicReleaseEntriesProjectionSchemaV2,
 );
 
+const releaseEntriesResponseEnvelopeSchemaV3 = createEnvelopeSchema(
+  WorkshopRegistryReleaseEntriesResponseSchemaVersion,
+  publicReleaseEntriesProjectionSchemaV3,
+);
+
+/** v1/v2 entries are a script-free subset of v3, so they keep their meaning unchanged. */
 export const releaseEntriesResponseCodec = createVersionedEnvelopeCodec({
   schemaVersion: WorkshopRegistryReleaseEntriesResponseSchemaVersion,
-  dataSchema: publicReleaseEntriesProjectionSchemaV2,
+  dataSchema: publicReleaseEntriesProjectionSchemaV3,
   persistedSchema: z.discriminatedUnion('schemaVersion', [
     releaseEntriesResponseEnvelopeSchemaV1,
     releaseEntriesResponseEnvelopeSchemaV2,
+    releaseEntriesResponseEnvelopeSchemaV3,
   ]),
   migrate: (envelope) => envelope.data,
 });
@@ -766,8 +856,12 @@ const publicPackageDetailSchemaV1 = z.object({
   }
 });
 
-export const publicPackageDetailSchemaV2 = publicPackageDetailSchemaV1.safeExtend({
+const publicPackageDetailSchemaV2 = publicPackageDetailSchemaV1.safeExtend({
   latestRelease: publicReleaseOverviewSchemaV2.nullable(),
+});
+
+export const publicPackageDetailSchemaV3 = publicPackageDetailSchemaV1.safeExtend({
+  latestRelease: publicReleaseOverviewSchemaV3.nullable(),
 });
 
 const packageDetailResponseEnvelopeSchemaV1 = createEnvelopeSchema(
@@ -776,25 +870,45 @@ const packageDetailResponseEnvelopeSchemaV1 = createEnvelopeSchema(
 );
 
 const packageDetailResponseEnvelopeSchemaV2 = createEnvelopeSchema(
-  WorkshopRegistryPackageDetailResponseSchemaVersion,
+  2,
   publicPackageDetailSchemaV2,
+);
+
+const packageDetailResponseEnvelopeSchemaV3 = createEnvelopeSchema(
+  WorkshopRegistryPackageDetailResponseSchemaVersion,
+  publicPackageDetailSchemaV3,
 );
 
 export const packageDetailResponseCodec = createVersionedEnvelopeCodec({
   schemaVersion: WorkshopRegistryPackageDetailResponseSchemaVersion,
-  dataSchema: publicPackageDetailSchemaV2,
+  dataSchema: publicPackageDetailSchemaV3,
   persistedSchema: z.discriminatedUnion('schemaVersion', [
     packageDetailResponseEnvelopeSchemaV1,
     packageDetailResponseEnvelopeSchemaV2,
+    packageDetailResponseEnvelopeSchemaV3,
   ]),
-  migrate: (envelope) => envelope.schemaVersion === 1
-    ? {
-        ...envelope.data,
-        latestRelease: envelope.data.latestRelease === null
-          ? null
-          : migratePublicReleaseOverviewV1(envelope.data.latestRelease),
+  migrate: (envelope) => {
+    switch (envelope.schemaVersion) {
+      case 1: {
+        const { latestRelease } = envelope.data;
+        return {
+          ...envelope.data,
+          latestRelease: latestRelease === null
+            ? null
+            : migratePublicReleaseOverviewV2(migratePublicReleaseOverviewV1(latestRelease)),
+        };
       }
-    : envelope.data,
+      case 2: {
+        const { latestRelease } = envelope.data;
+        return {
+          ...envelope.data,
+          latestRelease: latestRelease === null ? null : migratePublicReleaseOverviewV2(latestRelease),
+        };
+      }
+      default:
+        return envelope.data;
+    }
+  },
 });
 
 export const publicPublisherDetailSchemaV1 = z.object({
@@ -980,15 +1094,17 @@ export type PackageListResponseDataV1 = z.infer<typeof packageListResponseDataSc
 export type PublicThumbnailV1 = z.infer<typeof publicThumbnailSchemaV1>;
 export type PublicReleaseHistoryV1 = z.infer<typeof publicReleaseHistorySchemaV1>;
 export type PublicReleaseEntryV1 = z.infer<typeof publicReleaseEntrySchemaV1>;
+export type PublicReleaseEntryV2 = z.infer<typeof publicReleaseEntrySchemaV2>;
 type PublicReleaseOverviewV1 = z.infer<typeof publicReleaseOverviewSchemaV1>;
 export type PublicReleaseOverviewV2 = z.infer<typeof publicReleaseOverviewSchemaV2>;
-export type PublicExactReleaseDetailV2 = z.infer<typeof publicExactReleaseDetailSchemaV2>;
+export type PublicReleaseOverviewV3 = z.infer<typeof publicReleaseOverviewSchemaV3>;
+export type PublicExactReleaseDetailV3 = z.infer<typeof publicExactReleaseDetailSchemaV3>;
 export type PublicReleaseReadmeV1 = z.infer<typeof publicReleaseReadmeSchemaV1>;
 export type PublicReleaseReadmeSourceV1 = z.infer<
   typeof publicReleaseReadmeSourceSchemaV1
 >;
-export type PublicReleaseEntriesV2 = z.infer<
-  typeof publicReleaseEntriesProjectionSchemaV2
+export type PublicReleaseEntriesV3 = z.infer<
+  typeof publicReleaseEntriesProjectionSchemaV3
 >;
 export type PublicReleaseAssetsV1 = z.infer<
   typeof publicReleaseAssetsProjectionSchemaV1
@@ -996,6 +1112,6 @@ export type PublicReleaseAssetsV1 = z.infer<
 export type PublicReleaseRelationsV1 = z.infer<
   typeof publicReleaseRelationsProjectionSchemaV1
 >;
-export type PublicPackageDetailV2 = z.infer<typeof publicPackageDetailSchemaV2>;
+export type PublicPackageDetailV3 = z.infer<typeof publicPackageDetailSchemaV3>;
 export type PublicPublisherDetailV1 = z.infer<typeof publicPublisherDetailSchemaV1>;
 export type RegistryTargetV1 = z.infer<typeof registryTargetSchemaV1>;

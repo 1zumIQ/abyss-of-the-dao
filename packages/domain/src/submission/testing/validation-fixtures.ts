@@ -1,22 +1,22 @@
 import { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from '@daoyuan/domain/tavern/character-regex-contract';
 import {
   authoringDraftCodec,
-  authoringDraftDataSchemaV2,
-  type AuthoringDraftDataV2,
+  authoringDraftDataSchemaV3,
+  type AuthoringDraftDataV3,
 } from '@daoyuan/domain/mod-content';
 import {
   trustedCatalogSnapshotCodec,
-  trustedCatalogSnapshotDataSchemaV1,
-  type TrustedCatalogSnapshotDataV1,
+  trustedCatalogSnapshotDataSchemaV2,
+  type TrustedCatalogSnapshotDataV2,
 } from '@daoyuan/domain/resolution';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils.js';
 
 import {
-  validationSnapshotDataSchemaV2,
+  validationSnapshotDataSchemaV3,
   type ValidationAssetSourceV1,
-  type ValidationSnapshotDataV2,
+  type ValidationSnapshotDataV3,
 } from '../validation-snapshot';
 
 /** The identity hash persisted envelopes use: SHA-256 of canonical JSON. */
@@ -85,8 +85,8 @@ function validWorldbook() {
   };
 }
 
-export function createValidValidationDraft(): AuthoringDraftDataV2 {
-  return authoringDraftDataSchemaV2.parse({
+export function createValidValidationDraft(): AuthoringDraftDataV3 {
+  return authoringDraftDataSchemaV3.parse({
     version: '1.0.0',
     displayName: 'Snow',
     summary: 'A small Workshop test package.',
@@ -108,6 +108,7 @@ export function createValidValidationDraft(): AuthoringDraftDataV2 {
       openingPresetOrder: [],
       worldbookOrder: [validationTestIds.entryId],
       regexOrder: [],
+      scriptOrder: [],
       styleOrder: [],
     },
     readme: null,
@@ -116,8 +117,8 @@ export function createValidValidationDraft(): AuthoringDraftDataV2 {
   });
 }
 
-export function createValidTrustedCatalog(): TrustedCatalogSnapshotDataV1 {
-  return trustedCatalogSnapshotDataSchemaV1.parse({
+export function createValidTrustedCatalog(): TrustedCatalogSnapshotDataV2 {
+  return trustedCatalogSnapshotDataSchemaV2.parse({
     cardManifests: [{
       coreVersion: '5.2.0',
       cardManifestHash: `sha256:${'c'.repeat(64)}`,
@@ -165,17 +166,17 @@ export function privateAssetSource(
 }
 
 export function createValidValidationSnapshot(options: Readonly<{
-  draft?: AuthoringDraftDataV2;
-  catalog?: TrustedCatalogSnapshotDataV1;
+  draft?: AuthoringDraftDataV3;
+  catalog?: TrustedCatalogSnapshotDataV2;
   assetSources?: Readonly<Record<string, ValidationAssetSourceV1>>;
-  baseRelease?: ValidationSnapshotDataV2['baseRelease'];
-}> = {}): ValidationSnapshotDataV2 {
-  const draft = authoringDraftDataSchemaV2.parse(options.draft ?? createValidValidationDraft());
+  baseRelease?: ValidationSnapshotDataV3['baseRelease'];
+}> = {}): ValidationSnapshotDataV3 {
+  const draft = authoringDraftDataSchemaV3.parse(options.draft ?? createValidValidationDraft());
   const draftEnvelope = authoringDraftCodec.encode(draft);
   const trustedCatalog = trustedCatalogSnapshotCodec.encode(
     options.catalog ?? createValidTrustedCatalog(),
   );
-  return validationSnapshotDataSchemaV2.parse({
+  return validationSnapshotDataSchemaV3.parse({
     packageRecordId: validationTestIds.packageRecordId,
     packageId: validationTestIds.packageId,
     packageType: 'mod',
@@ -209,7 +210,7 @@ export function createValidValidationDraftWithAssets(
   references: string,
 ) {
   const draft = createValidValidationDraft();
-  return authoringDraftDataSchemaV2.parse({
+  return authoringDraftDataSchemaV3.parse({
     ...draft,
     styles: { 'assets/theme.css': references },
     ordering: { ...draft.ordering, styleOrder: ['assets/theme.css'] },

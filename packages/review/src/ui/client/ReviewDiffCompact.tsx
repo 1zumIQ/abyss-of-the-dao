@@ -18,7 +18,7 @@ import { resolveRovingFocusIndex } from '@daoyuan/workshop-client/shell/roving-f
 
 import './ReviewDiffCompact.css';
 
-type EntryType = 'worldbook' | 'character' | 'regex';
+type EntryType = 'worldbook' | 'character' | 'regex' | 'script';
 type AuthorVisibleScalar = string | number | boolean | null;
 type AuthorVisibleValueChange =
   | Readonly<{

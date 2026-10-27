@@ -1,6 +1,6 @@
 import 'server-only';
 
-import type { TrustedPackageV1 } from '@daoyuan/domain/resolution';
+import type { TrustedPackageV2 } from '@daoyuan/domain/resolution';
 import {
   createPublishedWorkshopTrustedCatalogLoader,
 } from '@daoyuan/validation/resolution/server/published-catalog';
@@ -12,7 +12,7 @@ import {
 
 type WorkshopTrustedPackageCatalogLoader<Transaction> = (
   transaction: Transaction,
-) => Promise<readonly TrustedPackageV1[]>;
+) => Promise<readonly TrustedPackageV2[]>;
 
 /**
  * Composes reviewed, Git-owned CardManifests with the transaction-local release

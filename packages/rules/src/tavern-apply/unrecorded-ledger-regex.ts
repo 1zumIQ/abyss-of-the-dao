@@ -18,7 +18,7 @@ export type WorkshopTavernSignedRegexEvidenceV1 = Readonly<{
   /** The signed entry with the Ledger entry's ID, if the release has one. */
   entry:
     | Readonly<{ kind: 'regex'; content: WorkshopDymodRegexEntryV1 }>
-    | Readonly<{ kind: 'worldbook' | 'character' }>
+    | Readonly<{ kind: 'worldbook' | 'character' | 'script' }>
     | undefined;
 }>;
 

@@ -13,9 +13,9 @@ export { verifyWorkshopEd25519Signature as verifyEd25519Signature } from '@daoyu
 
 import {
   workshopTavernArtifactTransferSchemaV1,
-  type WorkshopTavernApplyPlanV1,
-  type WorkshopTavernPlanSourcePackageV1,
-  type WorkshopTavernPlanTargetPackageV1,
+  type WorkshopTavernApplyPlanV2,
+  type WorkshopTavernPlanSourcePackageV2,
+  type WorkshopTavernPlanTargetPackageV2,
   type WorkshopTavernArtifactIdentityV1,
   type WorkshopTavernRegistryIdentityV1,
   type WorkshopTavernRegistrySnapshotTransferV1,
@@ -35,6 +35,7 @@ import {
   type WorkshopDymodVerificationStage,
 } from './errors';
 import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
+import { workshopReleaseInventoryEntryIds } from '@daoyuan/domain/dymod/entry-kinds';
 import {
   inspectDymodRawZipProfile,
   type DymodRawZipEntry,
@@ -53,8 +54,8 @@ export { REGISTRY_INDEX_MAX_RELEASES };
 type WorkshopDymodReleaseEntry = WorkshopReleaseDocument['entries'][string];
 type WorkshopDymodReleaseEntryKind = WorkshopDymodReleaseEntry['type'];
 export type WorkshopTavernVerifiedPlanSelection = Readonly<{
-  source: WorkshopTavernPlanSourcePackageV1 | null;
-  target: WorkshopTavernPlanTargetPackageV1 | null;
+  source: WorkshopTavernPlanSourcePackageV2 | null;
+  target: WorkshopTavernPlanTargetPackageV2 | null;
 }>;
 
 export type WorkshopDymodVerifiedReleaseEntry = {
@@ -96,7 +97,7 @@ export type WorkshopDymodVerifiedTransport = Readonly<{
 
 export type WorkshopDymodTransportVerifier = Readonly<{
   verify(input: Readonly<{
-    plan: WorkshopTavernApplyPlanV1;
+    plan: WorkshopTavernApplyPlanV2;
     registrySnapshot: WorkshopTavernRegistrySnapshotTransferV1;
     artifacts: readonly z.infer<
       typeof workshopTavernArtifactTransferSchemaV1
@@ -163,8 +164,9 @@ const registryIndexSelectedMembershipProjectionSchema = z.strictObject({
 const registryIndexSelectedMembershipWireSchema = z.union([
   registryIndexSelectedMembershipProjectionSchema,
   registryIndexSelectedMembershipProjectionSchema.extend({ schemaVersion: z.union([z.literal(2), z.literal(3)]), openingDirectory: z.unknown() }),
+  // Index v5 keeps the v4 compact release layout and adds a script count.
   registryIndexSelectedMembershipProjectionSchema.extend({
-    schemaVersion: z.literal(4),
+    schemaVersion: z.union([z.literal(4), z.literal(5)]),
     openingDirectory: z.unknown(),
     packages: z.array(registryIndexPackageSchema.extend({
       availability: z.enum(['available', 'withdrawn']).optional(),
@@ -312,7 +314,7 @@ export function decodeRegistryPackages(
       if (pkg.availability === 'withdrawn') {
         return Object.freeze({ version: historical.data.version, membership: null });
       }
-      const parsed = (index.schemaVersion === 4
+      const parsed = (index.schemaVersion === 4 || index.schemaVersion === 5
         ? registryIndexCompactReleaseSchema
         : registryIndexAvailableReleaseSchema).safeParse(input);
       if (!parsed.success) return failRegistry(parsed.error);
@@ -356,7 +358,7 @@ export function indexMemberships(
 
 export function createVerifiedRegistrySnapshot(
   descriptor: RegistryDescriptor,
-  evidence: WorkshopTavernApplyPlanV1['evidence'],
+  evidence: WorkshopTavernApplyPlanV2['evidence'],
   memberships: ReadonlyMap<string, RegistryReleaseMembership>,
 ): VerifiedRegistrySnapshot {
   const selected = evidence.map((release) => (
@@ -378,7 +380,7 @@ export function createVerifiedRegistrySnapshot(
 }
 
 export function createPlanSelections(
-  plan: WorkshopTavernApplyPlanV1,
+  plan: WorkshopTavernApplyPlanV2,
 ): ReadonlyMap<string, WorkshopTavernVerifiedPlanSelection> {
   const source = new Map(plan.source.packages.map((pkg) => [
     releaseKey(pkg.release), pkg,
@@ -544,10 +546,7 @@ export function decodeArchiveContents(
 export function createVerifiedReleaseEntries(
   document: WorkshopReleaseDocument,
 ): readonly WorkshopDymodVerifiedReleaseEntry[] {
-  return Object.freeze([
-    ...document.ordering.worldbookOrder,
-    ...document.ordering.regexOrder,
-  ].map((entryId) => {
+  return Object.freeze(workshopReleaseInventoryEntryIds(document.ordering).map((entryId) => {
     const entry = document.entries[entryId]!;
     return Object.freeze({
       entryId,

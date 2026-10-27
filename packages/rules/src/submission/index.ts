@@ -6,7 +6,7 @@ import type {
   ValidationRuleFindingV1,
 } from '@daoyuan/rules/findings';
 import type {
-  ValidationSnapshotDataV2,
+  ValidationSnapshotDataV3,
 } from '@daoyuan/domain/submission/validation-snapshot';
 
 import {
@@ -16,6 +16,7 @@ import {
   packageIdentitySemverRule,
   relationsGraphRule,
   resourceReferencesRule,
+  scriptCodeRule,
   submissionSchemaRule,
   tavernInstallabilityRule,
   unusedAssetsRule,
@@ -24,7 +25,7 @@ import { ACTIVE_WORKSHOP_VALIDATION_RULESET_VERSION } from './ruleset-version';
 
 /** Code review and deployment own activation of the author validation ruleset. */
 export const activeWorkshopValidationRuleset = defineRuleset<
-  ValidationSnapshotDataV2,
+  ValidationSnapshotDataV3,
   ValidationRuleFindingV1
 >({
   rulesetVersion: ACTIVE_WORKSHOP_VALIDATION_RULESET_VERSION,
@@ -33,6 +34,7 @@ export const activeWorkshopValidationRuleset = defineRuleset<
     { definition: characterNameRule, severity: 'error' },
     { definition: characterInjectionDependencyRule, severity: 'error' },
     { definition: tavernInstallabilityRule, severity: 'error' },
+    { definition: scriptCodeRule, severity: 'error' },
     { definition: packageIdentitySemverRule, severity: 'error' },
     { definition: relationsGraphRule, severity: 'error' },
     { definition: resourceReferencesRule, severity: 'error' },

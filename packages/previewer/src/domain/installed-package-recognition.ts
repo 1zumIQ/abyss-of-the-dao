@@ -31,8 +31,12 @@ type InstalledPackageReleaseRecognitionDiagnostic = Readonly<{
   effect: 'blocking' | 'no-verdict';
 }>;
 
+/**
+ * Where an installed entry was observed. Worldbook and Regex entries carry a
+ * marker; a script carries none, so only a captured Ledger records one.
+ */
 export type InstalledPackageMarkerSourceV1 = Readonly<{
-  kind: 'worldbook' | 'regex';
+  kind: 'worldbook' | 'regex' | 'script';
   sourceIndex: number;
 }>;
 
@@ -180,14 +184,16 @@ function readManagedObservation(
 ): MarkerObservation | null {
   const worldbookSource = kind === 'worldbook' ? snapshot.tavern?.worldbookSources[sourceIndex] : undefined;
   const regexSource = kind === 'regex' ? snapshot.tavern?.regexSources[sourceIndex] : undefined;
-  const source = worldbookSource ?? regexSource;
+  const scriptSource = kind === 'script' ? snapshot.tavern?.scriptSources[sourceIndex] : undefined;
+  const source = worldbookSource ?? regexSource ?? scriptSource;
   if (source?.managed === undefined || source.managed === null) return null;
   const managed = source.managed;
 
   const diagnosticCodes: InstalledPackageReleaseRecognitionDiagnosticCode[] = [];
   if (kind === 'worldbook'
-    ? worldbookSource?.source !== 'managed-additional' || managed.kind === 'regex'
-    : managed.kind !== 'regex') {
+    ? worldbookSource?.source !== 'managed-additional'
+      || (managed.kind !== 'worldbook' && managed.kind !== 'character')
+    : managed.kind !== kind) {
     diagnosticCodes.push('PACKAGE_RELEASE_ENTRY_SOURCE_CONTRADICTION');
   }
   const installedPackages = snapshot.tavern?.installation?.packages.filter(
@@ -207,7 +213,10 @@ function readManagedObservation(
     } else if (entries[0]!.kind !== managed.kind
       || (kind === 'regex' && (entries[0]!.kind !== 'regex'
         || entries[0]!.regexId !== regexSource?.managed?.regexId
-        || entries[0]!.regexId !== snapshot.projection.regexes[sourceIndex]?.locator?.sourceId))) {
+        || entries[0]!.regexId !== snapshot.projection.regexes[sourceIndex]?.locator?.sourceId))
+      || (kind === 'script' && (entries[0]!.kind !== 'script'
+        || entries[0]!.scriptId !== scriptSource?.managed?.scriptId
+        || entries[0]!.scriptId !== snapshot.projection.scripts[sourceIndex]?.locator.sourceId))) {
       diagnosticCodes.push('PACKAGE_RELEASE_ENTRY_SOURCE_CONTRADICTION');
     }
   }
@@ -266,6 +275,11 @@ function collectMarkerObservations(snapshot: LocalSnapshotV1): readonly MarkerOb
     rawEntries.regexes,
     'scriptName',
   );
+  // Name, code or an imported ID never prove a script; the Ledger alone does.
+  for (const { sourceIndex } of snapshot.projection.scripts) {
+    const managed = readManagedObservation(snapshot, 'script', sourceIndex);
+    if (managed !== null) observations.push(managed);
+  }
   return Object.freeze(observations);
 }
 
@@ -281,12 +295,21 @@ function createRegistryReleaseKey(packageId: string, version: string): string {
   return `${packageId}\u0000${version}`;
 }
 
+const sourceKindOrder = { worldbook: 0, regex: 1, script: 2 } as const;
+
 function compareSources(
   left: InstalledPackageMarkerSourceV1,
   right: InstalledPackageMarkerSourceV1,
 ): number {
-  if (left.kind !== right.kind) return left.kind === 'worldbook' ? -1 : 1;
-  return left.sourceIndex - right.sourceIndex;
+  return sourceKindOrder[left.kind] - sourceKindOrder[right.kind]
+    || left.sourceIndex - right.sourceIndex;
+}
+
+/** The source kind an installed entry of this kind is observed in. */
+export function installedEntrySourceKindV1(
+  kind: 'worldbook' | 'character' | 'regex' | 'script',
+): InstalledPackageMarkerSourceV1['kind'] {
+  return kind === 'character' ? 'worldbook' : kind;
 }
 
 function compareGroups(
@@ -481,12 +504,16 @@ function isRecognizedReleaseCoveredByLedgerPackage(
       entry === undefined
       || claim.sources.length !== 1
       || source === undefined
-      || source.kind !== (entry.kind === 'regex' ? 'regex' : 'worldbook')
+      || source.kind !== installedEntrySourceKindV1(entry.kind)
     ) {
       return false;
     }
     if (source.kind === 'worldbook') {
       return snapshot.projection.worldbooks[source.sourceIndex] !== undefined;
+    }
+    if (source.kind === 'script') {
+      return entry.kind === 'script'
+        && snapshot.projection.scripts[source.sourceIndex]?.locator.sourceId === entry.scriptId;
     }
     const projection = snapshot.projection.regexes[source.sourceIndex];
     return entry.kind === 'regex'

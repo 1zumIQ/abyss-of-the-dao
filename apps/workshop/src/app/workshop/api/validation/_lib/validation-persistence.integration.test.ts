@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import {
   authoringDraftCodec,
-  authoringDraftDataSchemaV2,
+  authoringDraftDataSchemaV3,
 } from '@daoyuan/domain/mod-content';
 import {
   createDrizzleWorkshopImagePreviewPersistence,
@@ -135,7 +135,7 @@ function encodeQuotaFillerDraft(targetPayloadBytes: number) {
     { length: 16 },
     (_, index) => `assets/quota${index}.css`,
   );
-  const baseDraft = authoringDraftDataSchemaV2.parse({
+  const baseDraft = authoringDraftDataSchemaV3.parse({
     ...createValidValidationDraft(),
     displayName: 'Quota filler',
     summary: 'Consumes the remaining unpublished-content quota in this fixture.',
@@ -145,6 +145,7 @@ function encodeQuotaFillerDraft(targetPayloadBytes: number) {
       worldbookOrder: [],
       regexOrder: [],
       styleOrder: stylePaths,
+      scriptOrder: [],
     },
     styles: Object.fromEntries(stylePaths.map((path) => [path, ''])),
   });
@@ -164,7 +165,7 @@ function encodeQuotaFillerDraft(targetPayloadBytes: number) {
     remainingBytes -= byteLength;
     return [path, 'x'.repeat(byteLength)];
   }));
-  const draft = authoringDraftDataSchemaV2.parse({ ...baseDraft, styles });
+  const draft = authoringDraftDataSchemaV3.parse({ ...baseDraft, styles });
   const envelope = authoringDraftCodec.encode(draft);
   const encoded = sha256CanonicalJson(envelope);
   const payloadBytes = new TextEncoder().encode(encoded.canonicalJson).byteLength;
@@ -1432,7 +1433,7 @@ describe('Drizzle Workshop validation persistence', () => {
         catalogHash: string;
       };
     };
-    envelope.data.trustedCatalog.schemaVersion = 2;
+    envelope.data.trustedCatalog.schemaVersion = 3;
     envelope.data.catalogHash = sha256CanonicalJson(
       envelope.data.trustedCatalog,
     ).sha256;
@@ -2036,7 +2037,7 @@ describe('Drizzle Workshop validation persistence', () => {
     });
     const usedAssetKey = `asset_${usedAssetId}`;
     const unusedAssetKey = `asset_${unusedAssetId}`;
-    const draft = authoringDraftDataSchemaV2.parse({
+    const draft = authoringDraftDataSchemaV3.parse({
       ...createValidValidationDraft(),
       readme: '![Snow](assets/snow.webp)',
       assets: {

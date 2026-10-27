@@ -128,7 +128,7 @@ async function seedUploadDraft(input: Readonly<{
   const envelope = authoringDraftCodec.encode({
     version: '1.0.0', displayName: input.displayName, summary: '', tags: [],
     dependencies: {}, conflicts: {}, entries: {}, openingPresets: {},
-    ordering: { worldbookOrder: [], regexOrder: [], styleOrder: [], openingPresetOrder: [] },
+    ordering: { worldbookOrder: [], regexOrder: [], styleOrder: [], openingPresetOrder: [], scriptOrder: [] },
     readme: null, styles: {}, assets: {},
   });
   const identity = canonicalJsonIdentity(envelope);

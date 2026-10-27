@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { drizzle } from 'drizzle-orm/pglite';
 import { eq, sql } from 'drizzle-orm';
 import {
+  PUBLICATION_BUILD_PROFILE_V1,
   publicationBuildPlanEnvelopeSchemaV1,
   publicationBuildEnvelopeSchemaV1,
   publicationBuildEnvelopeSchemaV2,
@@ -1460,18 +1461,26 @@ describe('Drizzle Publication persistence', () => {
   it.each([1, 2] as const)('resumes a historical sealed Manifest v%s after the private upload fails', async (version) => {
     // Model the persisted history before this repair, including v2 output under
     // the original v1 profile. The matching ZIP bytes have independent golden coverage.
-    const { openingPresets: _presets, ordering, ...legacyContent } = submissionEnvelope.data;
-    const { openingPresetOrder: _order, ...legacyOrdering } = ordering;
-    void _presets;
-    void _order;
+    const { openingPresets, ordering, entries, ...scriptlessContent } = submissionEnvelope.data;
+    const { openingPresetOrder, scriptOrder: _scriptOrder, ...legacyOrdering } = ordering;
+    void _scriptOrder;
+    // Historical content predates script entries.
+    const legacyContent = {
+      ...scriptlessContent,
+      entries: Object.fromEntries(Object.entries(entries).filter(([, entry]) => entry.type !== 'script')),
+    };
     const content = version === 1
       ? submissionContentEnvelopeSchemaV1.parse({ schemaVersion: 1, data: { ...legacyContent, ordering: legacyOrdering } })
-      : submissionEnvelope;
+      : { ...submissionEnvelope, schemaVersion: 2 as const, data: { ...legacyContent, openingPresets, ordering: { ...legacyOrdering, openingPresetOrder } } };
     const historicalContentHash = canonicalHash(content);
     const plan = {
       ...buildPlanEnvelope,
       schemaVersion: 1 as const,
-      data: { ...buildPlanEnvelope.data, sourceLineage: { ...sourceLineage, contentHash: historicalContentHash } },
+      data: {
+        ...buildPlanEnvelope.data,
+        buildProfile: PUBLICATION_BUILD_PROFILE_V1,
+        sourceLineage: { ...sourceLineage, contentHash: historicalContentHash },
+      },
     };
     publicationBuildPlanEnvelopeSchemaV1.parse(plan);
     await withReplicaFixtureWrites(testDatabase.database, async () => {

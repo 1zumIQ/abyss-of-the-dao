@@ -30,6 +30,7 @@ export function entryKindLabel(
   if (kind === 'worldbook') return t("worldbook");
   if (kind === 'character') return t("character");
   if (kind === 'regex') return t("regex");
+  if (kind === 'script') return t("script");
   return t("unknown_entry");
 }
 
@@ -88,7 +89,12 @@ export function entryFacts(entry: LocalPreviewInteractionEntryV1, t: MessageTran
       value: enabledLabel(originalDefault, t),
     });
   }
-  if (entry.content.installedStatus === 'missing' && entry.content.nextStatus === 'exact') {
+  if (entry.replacesLocalContent) {
+    facts.push({
+      label: t("content"),
+      value: t("local_changes_are_replaced_by_the_selected_version"),
+    });
+  } else if (entry.content.installedStatus === 'missing' && entry.content.nextStatus === 'exact') {
     facts.push({
       label: t("content"),
       value: t("local_entry_missing_save_to_restore"),
@@ -104,6 +110,14 @@ export function entryFacts(entry: LocalPreviewInteractionEntryV1, t: MessageTran
     facts.push({
       label: t("content"),
       value: contentStatusLabel(entry.content.nextStatus, t),
+    });
+  }
+
+  // Helper's character switch is the user's; an enabled script waits for it.
+  if (entry.notRunning) {
+    facts.push({
+      label: t("running"),
+      value: t("enabled_but_not_running_character_scripts_are_off"),
     });
   }
 

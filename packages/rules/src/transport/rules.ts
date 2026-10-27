@@ -2,9 +2,9 @@ import { defineRule, defineRuleset } from '@daoyuan/rule-engine/engine';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 
 import {
-  type WorkshopTavernApplyPlanV1,
-  type WorkshopTavernPlanSourcePackageV1,
-  type WorkshopTavernPlanTargetPackageV1,
+  type WorkshopTavernApplyPlanV2,
+  type WorkshopTavernPlanSourcePackageV2,
+  type WorkshopTavernPlanTargetPackageV2,
   type WorkshopTavernRegistrySnapshotTransferV1,
   type WorkshopTavernArtifactTransferV1,
 } from '@daoyuan/domain/tavern';
@@ -14,10 +14,12 @@ import {
   WORKSHOP_DYMOD_SIGNATURE_CONTEXT,
   workshopDymodProtectedSignatureSchemaV1,
   workshopDymodProtectedSignatureSchemaV2,
+  workshopDymodProtectedSignatureSchemaV3,
   type WorkshopDymodManifestWire,
   type WorkshopDymodPublicKeyRegistryEnvelopeV1,
   type WorkshopReleaseDocument,
 } from '@daoyuan/domain/dymod/contracts';
+import { workshopReleaseInventoryEntryIds } from '@daoyuan/domain/dymod/entry-kinds';
 import { isSafeWorkshopMarkdownExternalLink } from '@daoyuan/domain/dymod/markdown-link-policy';
 import { workshopDymodPackageReleaseRootAssetIds } from '@daoyuan/domain/dymod/release-root-policy';
 import {
@@ -51,7 +53,7 @@ const rejected: readonly TransportFinding[] = Object.freeze([
 type RegistryDescriptorInput = Readonly<{
   descriptor: RegistryDescriptor;
   registry: WorkshopDymodPublicKeyRegistryEnvelopeV1;
-  plan: WorkshopTavernApplyPlanV1;
+  plan: WorkshopTavernApplyPlanV2;
   transfer: WorkshopTavernRegistrySnapshotTransferV1;
   observedAtEpochMilliseconds: number;
 }>;
@@ -139,7 +141,7 @@ export const registryIndexRuleset = defineRuleset({
 const registryMembershipRule = defineRule<Readonly<{
   packages: readonly RegistryIndexPackage[];
   memberships: ReadonlyMap<string, RegistryReleaseMembership>;
-  evidence: WorkshopTavernApplyPlanV1['evidence'];
+  evidence: WorkshopTavernApplyPlanV2['evidence'];
 }>, TransportFinding>({
   ruleId: 'installation.registry.index-membership',
   ruleVersion: '1',
@@ -175,7 +177,7 @@ export const registryMembershipRuleset = defineRuleset({
 type ArtifactTransfer = WorkshopTavernArtifactTransferV1;
 
 const transferSelectionRule = defineRule<Readonly<{
-  plan: WorkshopTavernApplyPlanV1;
+  plan: WorkshopTavernApplyPlanV2;
   selections: ReadonlyMap<string, WorkshopTavernVerifiedPlanSelection>;
   memberships: ReadonlyMap<string, RegistryReleaseMembership>;
   artifacts: readonly ArtifactTransfer[];
@@ -274,7 +276,11 @@ const manifestSignatureRule = defineRule<Readonly<{
   async evaluate({ manifest, registry }) {
     const trusted = registry.data.keys[manifest.signature.keyId];
     if (!trusted) return rejected;
-    const protectedValue = (manifest.schemaVersion === 1 ? workshopDymodProtectedSignatureSchemaV1 : workshopDymodProtectedSignatureSchemaV2).parse({
+    const protectedValue = ({
+      1: workshopDymodProtectedSignatureSchemaV1,
+      2: workshopDymodProtectedSignatureSchemaV2,
+      3: workshopDymodProtectedSignatureSchemaV3,
+    } as const)[manifest.schemaVersion].parse({
       context: WORKSHOP_DYMOD_SIGNATURE_CONTEXT,
       schemaVersion: manifest.schemaVersion,
       algorithm: manifest.signature.algorithm,
@@ -406,8 +412,12 @@ const releaseContentRule = defineRule<SignedContentsInput, TransportFinding>({
     if (
       !sameJson(document.dependencies, manifest.payload.dependencies)
       || !sameJson(document.conflicts, manifest.payload.conflicts)
-      || !sameJson(document.ordering, { ...manifest.payload.ordering, openingPresetOrder: manifest.schemaVersion === 2 ? manifest.payload.ordering.openingPresetOrder : [] })
-      || !sameJson(document.openingPresets, manifest.schemaVersion === 2 ? manifest.payload.openingPresets : {})
+      || !sameJson(document.ordering, {
+        ...manifest.payload.ordering,
+        openingPresetOrder: manifest.schemaVersion === 1 ? [] : manifest.payload.ordering.openingPresetOrder,
+        scriptOrder: manifest.schemaVersion === 3 ? manifest.payload.ordering.scriptOrder : [],
+      })
+      || !sameJson(document.openingPresets, manifest.schemaVersion === 1 ? {} : manifest.payload.openingPresets)
       || Object.keys(document.entries).length
         !== Object.keys(manifest.payload.entries).length
     ) {
@@ -430,6 +440,8 @@ const releaseContentRule = defineRule<SignedContentsInput, TransportFinding>({
       ) {
         return rejected;
       }
+      // Native script IDs are host locators, never part of the signed body.
+      if (releaseEntry.type === 'script') continue;
       if (releaseEntry.type === 'regex') {
         if (regexIds.has(releaseEntry.content.id)) return rejected;
         regexIds.add(releaseEntry.content.id);
@@ -559,7 +571,8 @@ const resourceReferencesRule = defineRule<SignedContentsInput, TransportFinding>
       return true;
     };
     for (const entry of Object.values(document.entries)) {
-      if (entry.type === 'regex') continue;
+      // Regex and script bodies reference no package resources.
+      if (entry.type === 'regex' || entry.type === 'script') continue;
       for (const image of entry.content.images) {
         const assetId = assetIdByUrl.get(image.url);
         if (!assetId) return rejected;
@@ -610,17 +623,14 @@ const planInventoryRule = defineRule<Readonly<{
   ruleVersion: '1',
   target: 'Ordered source and target entry inventory',
   evaluate({ selection, document }) {
-    const orderedEntryIds = [
-      ...document.ordering.worldbookOrder,
-      ...document.ordering.regexOrder,
-    ];
+    const orderedEntryIds = workshopReleaseInventoryEntryIds(document.ordering);
     if (
       new Set(orderedEntryIds).size !== orderedEntryIds.length
       || orderedEntryIds.length !== Object.keys(document.entries).length
       || orderedEntryIds.some((entryId) => document.entries[entryId] === undefined)
     ) return rejected;
     const matchesPlanInventory = (
-      planned: WorkshopTavernPlanSourcePackageV1 | WorkshopTavernPlanTargetPackageV1,
+      planned: WorkshopTavernPlanSourcePackageV2 | WorkshopTavernPlanTargetPackageV2,
       exact: boolean,
     ) => {
       const selectedEntryIds = new Set(planned.entries.map(({ entryId }) => entryId));

@@ -5,10 +5,10 @@ import {
   WORKSHOP_TAVERN_HANDSHAKE_TIMEOUT_MS,
   WORKSHOP_TAVERN_OPERATION_TIMEOUT_MS,
   WORKSHOP_TAVERN_STARTUP_TIMEOUT_MS,
+  encodeWorkshopTavernFrameMessage,
   workshopTavernConnectionRequestCodec,
-  workshopTavernFrameMessageCodec,
   workshopTavernHostMessageCodec,
-  type WorkshopTavernApplyPlanV1,
+  type WorkshopTavernApplyPlanV2,
   type WorkshopTavernApplyPhaseV1,
   type WorkshopTavernArtifactTransferV1,
   type WorkshopTavernRegistrySnapshotTransferV1,
@@ -79,7 +79,7 @@ export type WorkshopTavernBridgeClient = Readonly<{
   subscribe(listener: () => void): () => void;
   captureSnapshot(): Promise<WorkshopTavernCapturedSnapshotV1>;
   prepareApply(
-    plan: WorkshopTavernApplyPlanV1,
+    plan: WorkshopTavernApplyPlanV2,
     registrySnapshot: WorkshopTavernRegistrySnapshotTransferV1,
     artifacts: readonly WorkshopTavernArtifactTransferV1[],
   ): Promise<WorkshopTavernPreparedApplyV1>;
@@ -166,7 +166,7 @@ type DeferredSessionInvalidation = Readonly<{
 }>;
 
 type ActionDelivery = Readonly<{
-  message: ReturnType<typeof workshopTavernFrameMessageCodec.encode>;
+  message: ReturnType<typeof encodeWorkshopTavernFrameMessage>;
   transfer?: Transferable[];
 }>;
 
@@ -507,7 +507,7 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
       sessionNonce: active.sessionNonce,
     });
     try {
-      active.port.postMessage(workshopTavernFrameMessageCodec.encode({
+      active.port.postMessage(encodeWorkshopTavernFrameMessage({
         source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
         channelId: active.channelId,
         sessionNonce: active.sessionNonce,
@@ -908,7 +908,7 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
     });
     port.start();
     try {
-      port.postMessage(workshopTavernFrameMessageCodec.encode({
+      port.postMessage(encodeWorkshopTavernFrameMessage({
         source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
         channelId: ready.channelId,
         sessionNonce: ready.sessionNonce,
@@ -959,7 +959,7 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
     }
     try {
       options.targetWindow.parent.postMessage(
-        workshopTavernFrameMessageCodec.encode({
+        encodeWorkshopTavernFrameMessage({
           source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
           channelId: control.channelId,
           sessionNonce: control.sessionNonce,
@@ -1055,7 +1055,7 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
           reject,
         }),
         (actionId, active) => ({
-          message: workshopTavernFrameMessageCodec.encode({
+          message: encodeWorkshopTavernFrameMessage({
             source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
             channelId: active.channelId,
             sessionNonce: active.sessionNonce,
@@ -1066,7 +1066,7 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
       );
     },
     prepareApply(
-      plan: WorkshopTavernApplyPlanV1,
+      plan: WorkshopTavernApplyPlanV2,
       registrySnapshot: WorkshopTavernRegistrySnapshotTransferV1,
       artifacts: readonly WorkshopTavernArtifactTransferV1[],
     ): Promise<WorkshopTavernPreparedApplyV1> {
@@ -1084,7 +1084,7 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
             indexBytes: Uint8Array.from(registrySnapshot.indexBytes),
           };
           return {
-            message: workshopTavernFrameMessageCodec.encode({
+            message: encodeWorkshopTavernFrameMessage({
               source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
               channelId: active.channelId,
               sessionNonce: active.sessionNonce,
@@ -1123,7 +1123,7 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
           ...(onState ? { onState } : {}),
         }),
         (actionId, active) => ({
-          message: workshopTavernFrameMessageCodec.encode({
+          message: encodeWorkshopTavernFrameMessage({
             source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
             channelId: active.channelId,
             sessionNonce: active.sessionNonce,
@@ -1144,7 +1144,7 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
           reject,
         }),
         (actionId, active) => ({
-          message: workshopTavernFrameMessageCodec.encode({
+          message: encodeWorkshopTavernFrameMessage({
             source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
             channelId: active.channelId,
             sessionNonce: active.sessionNonce,

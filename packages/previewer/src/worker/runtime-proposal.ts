@@ -1,3 +1,4 @@
+import { registryReleaseRuntimeEntryCount } from '@daoyuan/domain/registry/snapshot';
 import type { LocalPreviewActualStateV1 } from '@daoyuan/previewer/domain/actual-state';
 import type { LocalCardManifestBindingV1 } from '@daoyuan/previewer/domain/card-manifest-binding';
 import type { InstalledPackageRecognitionV1 } from '@daoyuan/previewer/domain/installed-package-recognition';
@@ -157,7 +158,7 @@ export function executeWorkshopPreviewPackageIntent(
   if (pkg.availability === 'available' && (request.intent.operation === 'add-unlocked' || request.intent.operation === 'pin')) {
     const requestedVersion = request.intent.operation === 'pin' ? request.intent.version : null;
     const candidates = pkg.releases.filter(release => release.availability === 'available' && (requestedVersion === null || release.version === requestedVersion));
-    if (candidates.length > 0 && candidates.every(release => release.counts.worldbookEntries + release.counts.characterEntries + release.counts.regexEntries === 0)) throw new PresetOnlyPackageSelectionError();
+    if (candidates.length > 0 && candidates.every(release => registryReleaseRuntimeEntryCount(release.counts) === 0)) throw new PresetOnlyPackageSelectionError();
   }
   const packageType = request.packageId.startsWith('dlc:') ? 'dlc' : 'mod';
   if (

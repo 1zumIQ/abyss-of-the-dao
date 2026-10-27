@@ -286,11 +286,13 @@ describe('Workshop RegistrySnapshot protocol v1', () => {
   it('keeps V2 bytes intact while V3 carries a Discord avatar', async () => {
     const normalized = decodeRegistryIndexWire(index);
     const openingDirectory = { pathname: `workshop-static/registry/v1/opening-directories/${sha('a')}.json`, sha256: sha('a'), byteLength: 128 };
-    const historical = registryIndexWireSchemaV2.parse({ ...normalized, schemaVersion: 2, openingDirectory });
+    const historical = registryIndexWireSchemaV2.parse({ ...normalized, schemaVersion: 2, openingDirectory, packages: normalized.packages.map(pkg => pkg.availability === 'withdrawn' ? pkg : {
+      ...pkg, releases: pkg.releases.map(({ counts: { scriptEntries: _scriptEntries, ...counts }, ...release }) => ({ ...release, counts })),
+    }) });
     const identity = await identifyRegistryIndex(historical);
     const verified = await verifyRegistryIndexCanonicalBytes(identity.bytes);
     expect(verified.sourceSchemaVersion).toBe(2);
-    expect(verified.current.schemaVersion).toBe(3);
+    expect(verified.current.schemaVersion).toBe(5);
     expect(verified.identity.bytes).toEqual(identity.bytes);
     const current = { ...historical, schemaVersion: 3, packages: historical.packages.map(pkg => pkg.availability === 'available' && pkg.type === 'mod' ? {
       ...pkg, publisher: { ...pkg.publisher, currentAvatarUrl: 'https://cdn.discordapp.com/avatars/123/abcdef.webp?size=128' },
@@ -299,7 +301,9 @@ describe('Workshop RegistrySnapshot protocol v1', () => {
     const currentIdentity = await identifyRegistryIndex(current);
     const verifiedCurrent = await verifyRegistryIndexCanonicalBytes(currentIdentity.bytes);
     expect(verifiedCurrent.sourceSchemaVersion).toBe(3);
-    expect(verifiedCurrent.current).toEqual(current);
+    expect(verifiedCurrent.current).toEqual({ ...current, schemaVersion: 5, packages: current.packages.map(pkg => pkg.availability === 'withdrawn' ? pkg : {
+      ...pkg, releases: pkg.releases.map(release => ({ ...release, counts: { ...release.counts, scriptEntries: 0 } })),
+    }) });
     expect(verifiedCurrent.identity.bytes).toEqual(currentIdentity.bytes);
     expect(() => registryIndexWireSchemaV2.parse({ ...current, schemaVersion: 2 })).toThrow();
     const bad = structuredClone(current);
@@ -314,14 +318,14 @@ describe('Workshop RegistrySnapshot protocol v1', () => {
     const releaseDocumentWire = decodeReleaseDocumentWire(releaseDocument);
 
     expect(migrateRegistrySnapshotDescriptorWireToCurrent(descriptorWire)).toEqual(descriptor);
-    expect(indexWire).toMatchObject({ schemaVersion: 3, openingDirectory: null });
-    expect(indexWire.packages[0].releases[0]).toMatchObject({counts: {openingPresets: 0}});
-    expect(indexWire.schemaVersion).toBe(3);
+    expect(indexWire).toMatchObject({ schemaVersion: 5, openingDirectory: null });
+    expect(indexWire.packages[0].releases[0]).toMatchObject({counts: {openingPresets: 0, scriptEntries: 0}});
+    expect(indexWire.schemaVersion).toBe(5);
     expect(indexWire.packages[0].releases[0].artifact).not.toHaveProperty('pathname');
-    expect(releaseDocumentWire).toEqual({...releaseDocument, schemaVersion: 2, openingPresets: {}, ordering: {...releaseDocument.ordering, openingPresetOrder: []}});
+    expect(releaseDocumentWire).toEqual({...releaseDocument, schemaVersion: 3, openingPresets: {}, ordering: {...releaseDocument.ordering, openingPresetOrder: [], scriptOrder: []}});
     expect(() => decodeReleaseDocumentWire({
       ...releaseDocument,
-      schemaVersion: 3,
+      schemaVersion: 4,
     })).toThrow(UnsupportedRegistryWireSchemaVersionError);
   });
 
@@ -355,7 +359,7 @@ describe('Workshop RegistrySnapshot protocol v1', () => {
 
     expect(verified).toMatchObject({
       sourceSchemaVersion: 1,
-      current: { schemaVersion: 3, openingDirectory: null },
+      current: { schemaVersion: 5, openingDirectory: null },
       identity: {
         canonicalJson: encoded.canonicalJson,
         byteLength: encoded.byteLength,
@@ -820,7 +824,7 @@ describe('Workshop RegistrySnapshot protocol v1', () => {
   it.each([
     ['snapshot descriptor', decodeRegistrySnapshotDescriptorWire, descriptor, 2],
     ['Registry Index', decodeRegistryIndexWire, index, 99],
-    ['ReleaseDocument', decodeReleaseDocumentWire, releaseDocument, 3],
+    ['ReleaseDocument', decodeReleaseDocumentWire, releaseDocument, 4],
   ] as const)(
     'fails closed for an unknown future %s schema',
     (_name, decode, value, futureVersion) => {

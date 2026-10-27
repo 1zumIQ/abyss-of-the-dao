@@ -8,10 +8,14 @@ import {
   workshopTavernPlanReleaseKeyV1,
   workshopTavernReleaseCoordinateKeyV1,
   workshopTavernWorldbookEntrySchemaV2,
-  type WorkshopTavernApplyPlanV1,
+  type WorkshopTavernApplyPlanV2,
   type WorkshopTavernPlanReleaseV1,
   type WorkshopTavernObservedRegexV1,
 } from '@daoyuan/domain/tavern';
+import {
+  projectScriptEntryToObservedTavernHelperScriptV1,
+  type WorkshopTavernObservedScriptV1,
+} from '@daoyuan/domain/tavern/helper-script';
 import { canonicalJsonEquals } from '@daoyuan/schema/canonical-json';
 import type { ImageV2 } from '@daoyuan/content/images';
 import {
@@ -49,14 +53,19 @@ import {
   type PlanEntryIdentity,
   type ResolvedWorldbookEntry,
   type ResolvedRegexEntry,
+  type ResolvedScriptEntry,
   type MaterializedSourceRegexEntry,
+  type MaterializedSourceScriptEntry,
   type MaterializedApplySource,
   type MaterializedApplyTarget,
 } from './support';
 import {
+  capturedScriptIdCounts,
+  capturedTopLevelScripts,
   findWorldbook,
   managedIdentityForWorldbookEntry,
   managedIdentityForRegex,
+  managedIdentityForScript,
   type CaptureRecord,
 } from './inventory';
 
@@ -76,7 +85,7 @@ function assertWritableWorldbookTarget(
 
 export function assertPlanClosure(
   prepared: CaptureRecord,
-  plan: WorkshopTavernApplyPlanV1,
+  plan: WorkshopTavernApplyPlanV2,
 ): void {
   if (plan.snapshotId !== prepared.snapshot.snapshotId || prepared.blocked) {
     throw new TypeError('Plan is stale or local ownership is ambiguous');
@@ -87,8 +96,16 @@ export function assertPlanClosure(
 function indexManagedSourceEntries(capture: CaptureRecord) {
   const worldbooks = new Map<string, WorkshopTavernHostWorldbookEntry | null>();
   const regexes = new Map<string, WorkshopTavernObservedRegexV1 | null>();
+  const scripts = new Map<string, WorkshopTavernObservedScriptV1 | null>();
   const { managedWorldbook: managed, inventory } = capture;
   if (managed && inventory) {
+    const scriptIdCounts = capturedScriptIdCounts(capture.state);
+    for (const script of capturedTopLevelScripts(capture.state)) {
+      const identity = managedIdentityForScript(script, inventory, scriptIdCounts);
+      if (!identity) continue;
+      const key = entryKey(identity.packageId, identity.entryId);
+      scripts.set(key, scripts.has(key) ? null : script);
+    }
     const worldbook = findWorldbook(capture.state, managed.name);
     for (const entry of worldbook?.entries ?? []) {
       if (isControlEntry(entry)) continue;
@@ -104,7 +121,7 @@ function indexManagedSourceEntries(capture: CaptureRecord) {
       regexes.set(key, regexes.has(key) ? null : regex);
     }
   }
-  return { worldbooks, regexes };
+  return { worldbooks, regexes, scripts };
 }
 
 /**
@@ -118,9 +135,37 @@ function exactReusableEntityMetadata(
   entry: WorkshopTavernInstallationLedger['packages'][number]['entries'][number],
 ): entry is Extract<typeof entry, { kind: 'worldbook' | 'character' }>
     & Readonly<{ displayName: string; images: readonly ImageV2[] }> {
-  return entry.kind !== 'regex'
+  return (entry.kind === 'worldbook' || entry.kind === 'character')
     && entry.displayName !== null
     && entry.images !== null;
+}
+
+/**
+ * A new or restored script reuses the ID the Ledger last recorded for its
+ * entry only while nothing occupies it, Helper's global and preset scripts
+ * included: Helper rewrites a character ID that collides with them.
+ */
+function allocateManagedScriptId(
+  recordedScriptId: string | null,
+  occupiedIds: Set<string>,
+  createScriptId: () => string,
+): string {
+  if (recordedScriptId !== null && !occupiedIds.has(recordedScriptId)) {
+    occupiedIds.add(recordedScriptId);
+    return recordedScriptId;
+  }
+  for (let attempt = 0; attempt < 32; attempt += 1) {
+    const candidate = createScriptId();
+    if (!occupiedIds.has(candidate)) {
+      occupiedIds.add(candidate);
+      return candidate;
+    }
+  }
+  return targetMaterializationFailure(
+    'character-scripts',
+    'script-id-allocation-exhausted',
+    'Managed script identity allocation is exhausted',
+  );
 }
 
 function allocateManagedRegexId(
@@ -189,7 +234,7 @@ type VerifiedEvidence = Readonly<{
 }>;
 
 export function verifiedEvidenceLookup(
-  plan: WorkshopTavernApplyPlanV1,
+  plan: WorkshopTavernApplyPlanV2,
   verification: WorkshopDymodVerifiedTransport,
 ): ReadonlyMap<string, VerifiedEvidence> {
   if (!canonicalJsonEquals(plan.registry, verification.registry.identity)) {
@@ -253,7 +298,7 @@ export function verifiedEvidenceLookup(
 }
 
 function componentSelectionIdentity(
-  selection: WorkshopTavernApplyPlanV1['source']['componentSelection'],
+  selection: WorkshopTavernApplyPlanV2['source']['componentSelection'],
 ) {
   return selection === null
     ? null
@@ -267,7 +312,7 @@ function planIdentity(
   release: WorkshopTavernPlanReleaseV1,
   entry: Readonly<{
     entryId: string;
-    kind: 'worldbook' | 'character' | 'regex';
+    kind: PlanEntryIdentity['kind'];
   }>,
 ): PlanEntryIdentity {
   return {
@@ -281,7 +326,7 @@ function planIdentity(
 
 export function materializeApplySource(
   capture: CaptureRecord,
-  plan: WorkshopTavernApplyPlanV1,
+  plan: WorkshopTavernApplyPlanV2,
   evidence: ReadonlyMap<string, VerifiedEvidence>,
 ): MaterializedApplySource {
   if (!canonicalJsonEquals(
@@ -309,8 +354,10 @@ export function materializeApplySource(
   const packages: MaterializedApplySource['packages'][number][] = [];
   const worldbookEntries: ResolvedWorldbookEntry[] = [];
   const regexes: MaterializedSourceRegexEntry[] = [];
+  const scripts: MaterializedSourceScriptEntry[] = [];
   const claimedWorldbookEntries = new Set<string>();
   const claimedRegexIds = new Set<string>();
+  const claimedScriptIds = new Set<string>();
 
   for (const pkg of plan.source.packages) {
     const selectedReleaseKey = workshopTavernPlanReleaseKeyV1(pkg.release);
@@ -330,6 +377,28 @@ export function materializeApplySource(
       }
       for (const entry of pkg.entries) {
         const identity = planIdentity(pkg.release, entry);
+        if (entry.kind === 'script') {
+          // Only the Ledger proves a script; an absent or ambiguous one is not
+          // in the source, and a changed switch means the plan is stale.
+          const script = managedEntries.scripts.get(
+            entryKey(pkg.release.packageId, entry.entryId),
+          ) ?? null;
+          if (
+            script === null
+            || script.enabled !== entry.enabled
+            || claimedScriptIds.has(script.id)
+          ) {
+            targetMaterializationFailure(
+              'character-scripts',
+              'source-script-ledger-mismatch',
+              'Plan source script does not match the captured ledger',
+              { packageId: pkg.release.packageId, entryId: entry.entryId },
+            );
+          }
+          claimedScriptIds.add(script.id);
+          scripts.push({ identity: { ...identity, kind: 'script' }, script });
+          continue;
+        }
         if (entry.kind === 'regex') {
           const recorded = managedEntries.regexes.get(
             entryKey(pkg.release.packageId, entry.entryId),
@@ -435,6 +504,15 @@ export function materializeApplySource(
     ][number]['entries'][number][] = [];
     for (const entry of pkg.entries) {
       const signed = materialEntries.get(entry.entryId);
+      // A script carries no marker, so only a Ledger can place one in the source.
+      if (signed?.kind === 'script' || entry.kind === 'script') {
+        targetMaterializationFailure(
+          'character-scripts',
+          'source-script-ledger-mismatch',
+          'Plan source script has no captured ledger',
+          { packageId: pkg.release.packageId, entryId: entry.entryId },
+        );
+      }
       if (signed?.kind !== entry.kind) {
         targetMaterializationFailure(
           entry.kind === 'regex' ? 'regexes' : 'worldbook',
@@ -554,20 +632,31 @@ export function materializeApplySource(
       }
     }
   }
+  if ([...managedEntries.scripts.values()].some((script) => (
+    script !== null && !claimedScriptIds.has(script.id)
+  ))) {
+    targetMaterializationFailure(
+      'character-scripts',
+      'source-script-uncovered',
+      'Plan source does not cover every managed script',
+    );
+  }
 
   return Object.freeze({
     packages,
     worldbookEntries: Object.freeze(worldbookEntries),
     regexes: Object.freeze(regexes),
+    scripts: Object.freeze(scripts),
   });
 }
 
 export function materializeApplyTarget(
   capture: CaptureRecord,
-  plan: WorkshopTavernApplyPlanV1,
+  plan: WorkshopTavernApplyPlanV2,
   source: MaterializedApplySource,
   evidence: ReadonlyMap<string, VerifiedEvidence>,
   createRegexId: () => string,
+  createScriptId: () => string,
 ): MaterializedApplyTarget {
   const sourcePackages = new Map(source.packages.map((pkg) => (
     [workshopTavernPlanReleaseKeyV1({
@@ -588,6 +677,13 @@ export function materializeApplyTarget(
     : undefined;
   const usedUids = new Set(existingWorldbook?.entries.map(({ uid }) => uid) ?? []);
   const occupiedRegexIds = new Set(capture.state.regexes.map(({ id }) => id));
+  const sourceScripts = new Map(source.scripts.map((entry) => (
+    [entryKey(entry.identity.packageId, entry.identity.entryId), entry] as const
+  )));
+  const occupiedScriptIds = new Set([
+    ...capturedScriptIdCounts(capture.state).keys(),
+    ...(capture.characterScriptCapture?.hostScriptIds ?? []),
+  ]);
   const ledgerPackages = new Map(
     capture.managedWorldbook?.ledger.packages.map((pkg) => [pkg.packageId, pkg])
       ?? [],
@@ -595,6 +691,7 @@ export function materializeApplyTarget(
   const packages: MaterializedApplyTarget['packages'][number][] = [];
   const worldbookEntries: ResolvedWorldbookEntry[] = [];
   const regexes: ResolvedRegexEntry[] = [];
+  const scripts: ResolvedScriptEntry[] = [];
 
   for (const pkg of plan.target.packages) {
     const releaseKey = workshopTavernPlanReleaseKeyV1(pkg.release);
@@ -666,6 +763,72 @@ export function materializeApplyTarget(
             artifactSha256Prefix: pkg.release.artifactSha256.slice(0, 16),
             entryId: entry.entryId,
           });
+
+      if (entry.kind === 'script') {
+        if (capture.characterScriptCapture === null) {
+          targetMaterializationFailure(
+            'character-scripts',
+            'target-scripts-not-writable',
+            'Tavern Helper scripts cannot be installed by this host',
+            { packageId: pkg.release.packageId, entryId: entry.entryId },
+          );
+        }
+        // The same logical entry keeps its current host ID across versions.
+        const current = sourceScripts.get(sourceKey)?.script ?? null;
+        if (
+          entry.body.mode === 'preserve-current'
+          && (current === null || sourceInventoryEntry?.kind !== 'script')
+        ) {
+          targetMaterializationFailure(
+            'character-scripts',
+            'preserved-script-unavailable',
+            'Preserved target script is unavailable from source',
+            { packageId: pkg.release.packageId, entryId: entry.entryId },
+          );
+        }
+        if (signed !== undefined && signed.kind !== 'script') {
+          throw new TypeError('Verified target script has the wrong kind');
+        }
+        let target: WorkshopTavernObservedScriptV1;
+        if (entry.body.mode === 'preserve-current') {
+          // Same release: the current code, buttons and data stay as they are.
+          target = { ...current!, enabled: entry.enabled };
+        } else if (signed?.kind === 'script') {
+          const recorded = capture.inventory?.entries.get(sourceKey);
+          const scriptId = current?.id ?? allocateManagedScriptId(
+            recorded?.kind === 'script' ? recorded.scriptId : null,
+            occupiedScriptIds,
+            createScriptId,
+          );
+          // Upgrade, downgrade and restore replace the whole body, data included.
+          target = projectScriptEntryToObservedTavernHelperScriptV1(
+            signed.content,
+            scriptId,
+            entry.enabled,
+          );
+        } else {
+          target = targetMaterializationFailure(
+            'character-scripts',
+            'signed-script-body-unavailable',
+            'Signed target script body is unavailable',
+            { packageId: pkg.release.packageId, entryId: entry.entryId },
+          );
+        }
+        scripts.push({
+          identity: { ...identity, kind: 'script' },
+          expected: current,
+          script: target,
+          mutation: entry.body.mode === 'restore-signed'
+            ? 'content'
+            : current?.enabled !== target.enabled ? 'enabled' : 'none',
+        });
+        inventory.push({
+          entryId: entry.entryId,
+          kind: 'script',
+          scriptId: target.id,
+        });
+        continue;
+      }
 
       if (entry.kind === 'regex') {
         const current = sourceRegexes.get(sourceKey)?.regex ?? null;
@@ -918,6 +1081,7 @@ export function materializeApplyTarget(
     packages,
     worldbookEntries: Object.freeze(worldbookEntries),
     regexes: Object.freeze(regexes),
+    scripts: Object.freeze(scripts),
   });
 }
 

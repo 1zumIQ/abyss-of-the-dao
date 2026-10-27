@@ -1,7 +1,10 @@
 import { z } from 'zod';
 
 import { workshopAuthoringBasicValueSchemaV1 } from '@daoyuan/editor/domain/basic-value';
-import { draftEntrySchemaV1 } from '@daoyuan/domain/mod-content/draft';
+import {
+  draftEntrySchemaV1,
+  draftScriptEntrySchemaV1,
+} from '@daoyuan/domain/mod-content/draft';
 import {
   labelSchema,
   normalizedTextSchema,
@@ -12,11 +15,25 @@ const relationsValueSchema = z.strictObject({
   conflicts: z.record(labelSchema, normalizedTextSchema),
 });
 
+/**
+ * WebMCP advertises each value as JSON Schema. Script `data` is described as a
+ * JSON object here; the Draft entry schema enforces its full rules on save.
+ */
+const webMcpDraftEntrySchema = z.discriminatedUnion('type', [
+  ...draftEntrySchemaV1.options,
+  z.strictObject({
+    type: z.literal('script'),
+    content: draftScriptEntrySchemaV1.extend({
+      data: z.record(z.string(), z.json()),
+    }),
+  }),
+]);
+
 export const workshopDraftWebMcpValueSchemas = {
   basic: workshopAuthoringBasicValueSchemaV1,
   relations: relationsValueSchema,
   readme: normalizedTextSchema,
-  entry: draftEntrySchemaV1,
+  entry: webMcpDraftEntrySchema,
   style: normalizedTextSchema,
 } as const;
 

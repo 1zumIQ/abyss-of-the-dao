@@ -13,11 +13,11 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import type {
-  ReviewSubmissionDetailTransportV3,
+  ReviewSubmissionDetailTransportV4,
 } from '@daoyuan/review/domain';
 
 export interface IndexNavProps {
-  summary: ReviewSubmissionDetailTransportV3['contentSummary'];
+  summary: ReviewSubmissionDetailTransportV4['contentSummary'];
   validationCount: number;
   diffCount: number;
 }

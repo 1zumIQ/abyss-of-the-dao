@@ -97,12 +97,12 @@ export const workshopPackageReleaseRelationTargetKind = pgEnum(
 
 export const workshopPackageReleaseEntryKind = pgEnum(
   'workshop_package_release_entry_kind',
-  ['worldbook', 'character', 'regex'],
+  ['worldbook', 'character', 'regex', 'script'],
 );
 
 export const workshopPackageReleaseEntryOrderGroup = pgEnum(
   'workshop_package_release_entry_order_group',
-  ['worldbook', 'regex'],
+  ['worldbook', 'regex', 'script'],
 );
 
 export const workshopBlobCleanupStatus = pgEnum(

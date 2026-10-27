@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { OPENING_PARAGRAPH_MAX_LENGTH, OPENING_PRESET_MAX_BYTES, openingPresetContentSchema } from '@daoyuan/domain/opening/contracts';
 
 import { WORKSHOP_COVER_ASSET_PATH } from '@daoyuan/domain/assets';
-import { authoringDraftDataSchemaV2 } from '@daoyuan/domain/mod-content';
+import { authoringDraftDataSchemaV3 } from '@daoyuan/domain/mod-content';
 
 import { analyzeSnapshotResourceReferences } from './resource-analysis';
 import {
@@ -11,6 +11,7 @@ import {
   packageIdentitySemverRule,
   relationsGraphRule,
   resourceReferencesRule,
+  scriptCodeRule,
   submissionSchemaRule,
   tavernInstallabilityRule,
   unusedAssetsRule,
@@ -124,11 +125,51 @@ describe('active Workshop validation rules', () => {
     ]);
   });
 
+  it('locates script module loads at their entry code range without flagging look-alike text', async () => {
+    const draft = createValidValidationDraft();
+    const scriptEntryId = 'entry_01890d57-02d8-7cc1-98a1-123456789ad1';
+    const scriptDraft = authoringDraftDataSchemaV3.parse({
+      ...draft,
+      entries: {
+        ...draft.entries,
+        [scriptEntryId]: {
+          type: 'script',
+          content: {
+            name: 'Round counter',
+            enabled: false,
+            content: [
+              'const note = "import x from \'y\'";',
+              'const api = { import: () => 1 };',
+              'export * from "./elsewhere.js";',
+            ].join('\n'),
+            info: '',
+            button: { enabled: true, buttons: [] },
+            data: {},
+            export_with: { data: true, button: true },
+          },
+        },
+      },
+      ordering: { ...draft.ordering, scriptOrder: [scriptEntryId] },
+    });
+    expect(await scriptCodeRule.evaluate(createValidValidationSnapshot({ draft: scriptDraft }))).toEqual([
+      expect.objectContaining({
+        code: 'script_reexport_unsupported',
+        locator: {
+          area: 'entries',
+          target: { kind: 'entry', entryId: scriptEntryId },
+          pointer: '/content/content',
+          textRange: { start: { line: 3, column: 1 }, end: { line: 3, column: 32 } },
+        },
+      }),
+    ]);
+    expect(await scriptCodeRule.evaluate(createValidValidationSnapshot({ draft }))).toEqual([]);
+  });
+
   it('accepts supported Tavern behavior and locates target bounds', async () => {
     const draft = createValidValidationDraft();
     const entry = draft.entries[validationTestIds.entryId];
     if (entry?.type !== 'worldbook') throw new Error('Expected fixture entry');
-    const groupedDraft = authoringDraftDataSchemaV2.parse({
+    const groupedDraft = authoringDraftDataSchemaV3.parse({
       ...draft,
       entries: {
         ...draft.entries,
@@ -157,7 +198,7 @@ describe('active Workshop validation rules', () => {
     )).toEqual([]);
 
     const regexEntryId = 'entry_01890d57-02d8-7cc1-98a1-123456789ac1';
-    const incompatibleDraft = authoringDraftDataSchemaV2.parse({
+    const incompatibleDraft = authoringDraftDataSchemaV3.parse({
       ...groupedDraft,
       entries: {
         ...groupedDraft.entries,
@@ -289,7 +330,7 @@ describe('active Workshop validation rules', () => {
     if (entry?.type !== 'worldbook') throw new Error('Expected fixture entry');
     const worldbookId = 'entry_01890d57-02d8-7cc1-98a1-123456789ac1';
     const snapshot = createValidValidationSnapshot({
-      draft: authoringDraftDataSchemaV2.parse({
+      draft: authoringDraftDataSchemaV3.parse({
         ...draft,
         readme: '[Docs](https://example.com?q=safe)\n',
         entries: {
@@ -478,7 +519,7 @@ describe('active Workshop validation rules', () => {
     );
     const ids = Object.keys(draft.assets);
     const duplicateHash = 'e'.repeat(64);
-    const duplicatedDraft = authoringDraftDataSchemaV2.parse({
+    const duplicatedDraft = authoringDraftDataSchemaV3.parse({
       ...draft,
       assets: Object.fromEntries(Object.entries(draft.assets).map(([id, asset], index) => [id, {
         ...asset,
@@ -509,7 +550,7 @@ describe('opening preset submission rules', () => {
   it('accepts a pure data submission without inventing dependency or runtime entries', async () => {
     const base = createValidValidationDraft();
     const presetId = 'entry_01890d57-02d8-7cc1-98a1-123456789ad1';
-    const draft = { ...base, dependencies: {}, entries: {}, openingPresets: { [presetId]: { displayName: '山中起步', scope: 'partial' as const, values: { protagonist: { identity: '山中人' } } } }, ordering: { worldbookOrder: [], regexOrder: [], styleOrder: [], openingPresetOrder: [presetId] } };
+    const draft = { ...base, dependencies: {}, entries: {}, openingPresets: { [presetId]: { displayName: '山中起步', scope: 'partial' as const, values: { protagonist: { identity: '山中人' } } } }, ordering: { worldbookOrder: [], regexOrder: [], styleOrder: [], openingPresetOrder: [presetId], scriptOrder: [] } };
     const snapshot = createValidValidationSnapshot({ draft });
     expect(await relationsGraphRule.evaluate(snapshot)).toEqual([]);
     expect(await submissionSchemaRule.evaluate(snapshot)).toEqual([]);
