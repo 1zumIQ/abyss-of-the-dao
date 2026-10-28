@@ -34,7 +34,7 @@ type StoredState = Extract<
 
 function createSettingsFixture(
   consumerPolicyId: ConsumerPolicyId,
-  options: { reportingAvailable?: boolean; authenticated?: boolean; clearStorageFails?: boolean; startDisconnected?: boolean; expired?: boolean; inline?: boolean; nativeRecovery?: boolean; cookieRelay?: boolean; expiredAttempt?: boolean } = {},
+  options: { reportingAvailable?: boolean; authenticated?: boolean; clearStorageFails?: boolean; startDisconnected?: boolean; expired?: boolean; inline?: boolean; nativeRecovery?: boolean; cookieRelay?: boolean; expiredAttempt?: boolean; navigationBlocked?: boolean } = {},
 ) {
   let authenticated = options.authenticated ?? false;
   let clearStorageFails = options.clearStorageFails ?? false;
@@ -151,7 +151,7 @@ function createSettingsFixture(
       prefersRedirect: () => false,
       createRequestId: () => 'r'.repeat(32),
       submitLoginForm: unexpected,
-      submitAuthAttempt: (href) => { navigatedUrls.push(href); return true; },
+      submitAuthAttempt: (href) => { navigatedUrls.push(href); return !options.navigationBlocked; },
       popupSource: () => null,
       closePopup: unexpected,
       isPopupClosed: () => false,
@@ -261,6 +261,25 @@ describe('Workshop account settings consumer authorization', () => {
 
     expect(await screen.findByText('道友')).toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('offers the browser continuation a Settings login failure requests', async () => {
+    const fixture = createSettingsFixture(WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID, {
+      startDisconnected: true, navigationBlocked: true,
+    });
+    await screen.findByRole('button', { name: "Sign in with Discord" });
+    fireEvent.click(screen.getByRole('checkbox', { name: /I have read and agree to/u }));
+    fireEvent.click(screen.getByRole('button', { name: "Sign in with Discord" }));
+    fireEvent.click(await screen.findByRole('button', { name: "Continue Discord sign-in" }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(/popup was blocked/);
+
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'View Account error' })); });
+    const recovery = screen.getByRole('link', { name: "Continue using Workshop in the browser" });
+    expect(recovery).toHaveAttribute('href', '/workshop');
+    expect(recovery).toHaveAttribute('target', '_blank');
+    expect(recovery).toHaveAttribute('rel', 'noopener noreferrer');
+    fireEvent.click(recovery);
+    expect(fixture.recoveryPaths).toEqual(['/workshop']);
   });
 
   it.each([false, true])('connects through the same Cookie-free login and shared state (inline: %s)', async (inline) => {
