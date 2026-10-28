@@ -332,7 +332,8 @@ it('refreshes a terminal succeeded claim and skips a terminated claim', async ()
   expect(fetch).toHaveBeenCalledOnce();
 });
 
-it('falls back to the full consumer refresh when a scoped refresh fails', async () => {
+it('reports a failed scoped refresh and falls back to the full consumer refresh', async () => {
+  const consoleWarn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
   const fetch = vi.fn<FetchHandler>()
     .mockResolvedValueOnce(new Response(null, { status: 503 }))
     .mockResolvedValueOnce(new Response(null, { status: 204 }));
@@ -360,9 +361,17 @@ it('falls back to the full consumer refresh when a scoped refresh fails', async 
     (call) => call.name === 'refresh workshop consumer pages',
   );
   expect(refreshCall?.attempts).toBe(1);
+  expect(consoleWarn).toHaveBeenCalledOnce();
+  expect(JSON.parse(String(consoleWarn.mock.calls[0]?.[0]))).toMatchObject({
+    level: 'warning',
+    boundary: 'maintenance',
+    operation: 'refresh_scoped_consumer_cache',
+    error: { reason: 'response_rejected', providerStatus: 503 },
+  });
 });
 
 it('retries the consumer refresh after both scoped and fallback refreshes fail', async () => {
+  const consoleWarn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
   const fetch = vi.fn<FetchHandler>()
     .mockRejectedValueOnce(new Error('scoped consumer cache failure'))
     .mockRejectedValueOnce(new Error('full consumer cache failure'))
@@ -391,10 +400,12 @@ it('retries the consumer refresh after both scoped and fallback refreshes fail',
   );
   expect(refreshCall?.attempts).toBe(2);
   expect(refreshCall?.delays).toEqual([1_000]);
+  expect(consoleWarn).toHaveBeenCalledOnce();
 });
 
 it('does not record publication failure when consumer refresh retries exhaust', async () => {
   const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  const consoleWarn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
   const { events, environment } = recordWorkflowSentryEvents();
   const fetch = vi.fn<FetchHandler>(() => new Response(null, { status: 503 }));
   installVinextFetchHandlerStub(fetch);
@@ -418,6 +429,7 @@ it('does not record publication failure when consumer refresh retries exhaust', 
   );
   expect(refreshCall?.attempts).toBe(4);
   expect(refreshCall?.delays).toEqual([1_000, 1_000, 1_000]);
+  expect(consoleWarn).toHaveBeenCalledTimes(4);
   expect(service.recordExecutionFailure).not.toHaveBeenCalled();
   expect(registryService.recordExecutionFailure).not.toHaveBeenCalled();
   expect(consoleError).toHaveBeenCalled();

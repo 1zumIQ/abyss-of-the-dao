@@ -305,7 +305,8 @@ Publication commits before its durable `refresh workshop consumer pages` step.
 Metadata consumers acknowledge only after the requested refresh completes. The
 App's authenticated internal maintenance GET returns 204 after backing-store and
 edge invalidation acknowledgement. If a scoped request is rejected, its caller
-immediately performs one existing headerless full refresh; only a failed fallback
+reports a `refresh_scoped_consumer_cache` warning and immediately performs one
+existing headerless full refresh; only a failed fallback
 continues through the existing Workflow/Queue retry boundaries. No additional
 retry owner is introduced.
 

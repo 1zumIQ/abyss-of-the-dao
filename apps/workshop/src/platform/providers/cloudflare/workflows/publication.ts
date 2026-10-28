@@ -168,12 +168,13 @@ class WorkshopReleasePublicationWorkflowBase extends WorkflowEntrypoint<
             { retries: RETRIES },
             async (context) => {
               try {
-                const input = publicationWorkflowInputCodec.decode(event.payload).data;
+                const { releasePublicationId, attemptId } = publicationWorkflowInputCodec
+                  .decode(event.payload).data;
                 await refreshWorkshopConsumerPages(
                   request => this.ctx.exports.default.fetch(request),
                   this.env,
                   registryRequestId === undefined
-                    ? { kind: 'publication', ...input }
+                    ? { kind: 'publication', releasePublicationId, attemptId }
                     : { kind: 'requests', requestIds: [registryRequestId] },
                 );
                 return null;

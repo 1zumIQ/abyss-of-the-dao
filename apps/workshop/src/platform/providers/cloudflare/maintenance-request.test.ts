@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { REGISTRY_CONSUMER_CACHE_REFRESH_HEADER, registryConsumerCacheRefreshCodec } from '@daoyuan/registry/domain/consumer-cache-invalidation';
+import { installWorkshopFailureReporter } from '@daoyuan/workshop-observability/server/reporter';
 
 import {
   projectWorkshopCloudflareMaintenanceRequestFailure,
@@ -84,7 +85,9 @@ describe('Workshop Cloudflare internal maintenance requests', () => {
     expect(dispatch).toHaveBeenCalledOnce();
   });
 
-  it('falls back to the headerless full refresh when a scoped refresh fails', async () => {
+  it('reports a failed scoped refresh and falls back to the headerless full refresh', async () => {
+    const reporter = vi.fn();
+    installWorkshopFailureReporter(reporter);
     const dispatch = vi.fn(async (request: Request): Promise<Response> => {
       if (request.headers.has(REGISTRY_CONSUMER_CACHE_REFRESH_HEADER)) {
         return new Response(null, { status: 503 });
@@ -102,6 +105,16 @@ describe('Workshop Cloudflare internal maintenance requests', () => {
     expect(
       dispatch.mock.calls[1]?.[0].headers.get(REGISTRY_CONSUMER_CACHE_REFRESH_HEADER),
     ).toBeNull();
+    expect(reporter).toHaveBeenCalledExactlyOnceWith(
+      expect.any(Error),
+      expect.objectContaining({
+        level: 'warning',
+        operation: 'refresh_scoped_consumer_cache',
+        errorProjection: expect.objectContaining({ reason: 'response_rejected', providerStatus: 503 }),
+      }),
+      undefined,
+    );
+    installWorkshopFailureReporter(() => undefined);
   });
 
   it('requires the exact successful consumer-cache response', async () => {

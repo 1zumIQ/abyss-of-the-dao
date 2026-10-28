@@ -102,11 +102,19 @@ function service(
   current: RegistryIndex | null = index,
 ) {
   const readCurrentIndex = vi.fn(async () => current);
+  let reading = false;
   const resolve = createRegistryConsumerCacheInvalidationService({
     environment: 'production', trustDomain: 'production',
     runTransaction: async execute => execute(undefined),
     registryPersistence: {
-      readRequest: async (_transaction, requestId) => requests.find(row => row.requestId === requestId) ?? null,
+      // Like one pg transaction client, reject a query issued while another is in flight.
+      readRequest: async (_transaction, requestId) => {
+        if (reading) throw new Error('Overlapping transaction query');
+        reading = true;
+        await Promise.resolve();
+        reading = false;
+        return requests.find(row => row.requestId === requestId) ?? null;
+      },
       readRequestByIdempotencyKey: async (_transaction, input) => requests.find(row => (
         row.environment === input.environment && row.idempotencyKey === input.idempotencyKey
       )) ?? null,

@@ -6,8 +6,14 @@ import type { RegistryPublicCacheScope } from './public-cache-policy';
 /** Optional additive GET header: older receivers safely perform their existing full refresh. */
 export const REGISTRY_CONSUMER_CACHE_REFRESH_HEADER = 'X-DaoYuan-Registry-Cache-Refresh';
 
+/** Bounds one header; a scheduled initial drain's committed requests must fit. */
+export const REGISTRY_CONSUMER_CACHE_REFRESH_MAX_REQUESTS = 5;
+
 const registryConsumerCacheRefreshTargetSchema = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('requests'), requestIds: z.array(z.uuidv7()).min(1).max(5) }),
+  z.object({
+    kind: z.literal('requests'),
+    requestIds: z.array(z.uuidv7()).min(1).max(REGISTRY_CONSUMER_CACHE_REFRESH_MAX_REQUESTS),
+  }),
   z.object({ kind: z.literal('publication'), releasePublicationId: z.uuidv7(), attemptId: z.uuidv7() }),
 ]);
 
