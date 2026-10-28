@@ -80,25 +80,29 @@ describe('published Registry final CDN responses', () => {
     const handler = kind === 'directory'
       ? createWorkshopOpeningDirectoryHttpHandler({ environment: production, authorize, loadDirectory: async () => '{"published":true}' })
       : (request: Request) => entryHandler(request, params);
+    const expectedTags = (await handler(new Request(`https://workshop.example${path}`))).headers.get('cache-tag');
     for (const method of ['GET', 'HEAD'] as const) {
       const response = await runCdnRoute(new Request(`https://workshop.example${path}`, { method }), {
         middleware: { config, proxy: createWorkshopAccessProxy({ environment: production, readAccess: authorize }) }, dynamic, handler,
       });
       expect(response.status).toBe(200);
       expect(response.headers.get('cloudflare-cdn-cache-control') ?? response.headers.get('cdn-cache-control')).toMatch(/(?:s-maxage|max-age)=31536000(?:,|$)/u);
-      expect(response.headers.get('cache-tag')).toBe(encodeCloudflareCacheTag('workshop-registry-public:v1:production'));
+      expect(response.headers.get('cache-tag')).toBe(expectedTags);
+      expect(response.headers.get('cache-tag')?.split(',')).toContain(encodeCloudflareCacheTag('workshop-registry-public:v1:production'));
       expect(response.headers.get('set-cookie')).toBeNull();
       if (method === 'HEAD') expect(await response.text()).toBe('');
     }
     expect(authorize).not.toHaveBeenCalled();
   });
   it.each(cases)('preserves long-lived policy and tag for anonymous %s', async (path, handler) => {
+    const expectedTags = (await handler(new Request(`https://workshop.example${path}`))).headers.get('cache-tag');
     for (const method of ['GET', 'HEAD'] as const) {
       const response = await read(path, handler, method);
       expect(response.status).toBe(200);
       expect(response.headers.get('cache-control')).toBe('public, max-age=0, must-revalidate');
       expect(response.headers.get('cloudflare-cdn-cache-control') ?? response.headers.get('cdn-cache-control')).toMatch(/(?:s-maxage|max-age)=31536000(?:,|$)/u);
-      expect(response.headers.get('cache-tag')).toBe(encodeCloudflareCacheTag('workshop-registry-public:v1:preview'));
+      expect(response.headers.get('cache-tag')).toBe(expectedTags);
+      expect(response.headers.get('cache-tag')?.split(',')).toContain(encodeCloudflareCacheTag('workshop-registry-public:v1:preview'));
       if (method === 'HEAD') expect(await response.text()).toBe('');
     }
   });
@@ -190,7 +194,6 @@ describe('published Registry final CDN responses', () => {
   });
 });
 
-
 it.each(['api', 'page'])('awaits %s tag purge before maintenance succeeds, then retries safely', async (rejectedCache) => {
   const queryPaths = ['/workshop/api/registry/packages?query=one', '/workshop/api/registry/packages?query=two'];
   const cached = new Map<string, string[]>();
@@ -205,7 +208,7 @@ it.each(['api', 'page'])('awaits %s tag purge before maintenance succeeds, then 
   }
   cached.set('production', ['workshop-registry-public:v1:production']);
   const apiTag = cached.get(queryPaths[0])![0];
-  const pageTag = encodeCloudflareCacheTag('_N_T_/workshop/[locale]/(site)/(consumer)/layout');
+  const pageTag = encodeCloudflareCacheTag('_N_T_/workshop/[locale]/(site)/(consumer)/page');
   let rejectApi = true;
   const context = { waitUntil() {} };
   installResponseStorePurge(async ({ tags = [] }) => {
@@ -216,7 +219,7 @@ it.each(['api', 'page'])('awaits %s tag purge before maintenance succeeds, then 
   const secret = 'cHJldmlldy1jb25zdW1lci1jYWNoZS1yZWZyZXNoLXNlY3JldA';
   const maintenance = createWorkshopConsumerCacheRefreshHandler({
     environment: { ...environment, DAOYUAN_WORKSHOP_PREVIEW_MAINTENANCE_SECRET: secret },
-    refreshConsumerPages: revalidateWorkshopConsumerCache,
+    refreshConsumerPages: () => revalidateWorkshopConsumerCache(),
   });
   const failures: Error[] = [];
   const refresh = () => runCdnRoute(new Request('https://workshop.example/workshop/api/internal/maintenance/consumer-cache', {

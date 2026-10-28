@@ -82,6 +82,8 @@ type RegistryMaintenanceInitialDrainSummaryV1 = Readonly<{
   succeededCount: number;
   recoveredCount: number;
   hasMore: boolean;
+  /** Durable identities retained for precise refresh, including recovered commits. */
+  requestIds: readonly string[];
   /** Includes recovered content commits, but excludes descriptor-only renewal. */
   hasContentChanges: boolean;
 }>;
@@ -351,6 +353,7 @@ async function drainInitialQueue(
     succeededCount: 0,
     recoveredCount: 0,
     hasMore: false,
+    requestIds: [] as string[],
     hasContentChanges: false,
   };
   for (
@@ -364,6 +367,7 @@ async function drainInitialQueue(
       break;
     }
     if (result.status !== 'succeeded') queueFailure(result);
+    summary.requestIds.push(result.requestId);
     summary.succeededCount += 1;
     if (result.recovery === 'recovered') summary.recoveredCount += 1;
     summary.hasContentChanges ||= result.kind !== 'snapshot_renewal';

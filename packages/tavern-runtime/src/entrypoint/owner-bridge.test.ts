@@ -2723,3 +2723,110 @@ describe('Workshop Tavern owner bridge character scripts', () => {
     });
   });
 });
+
+describe('Workshop character-pool generation bridge', () => {
+  it('awaits generation-start listeners and forwards end and stop events', async () => {
+    const listeners = new Map<string, (...args: unknown[]) => unknown>();
+    const source = withRequiredOwnerCapabilities(ownerSource({
+      eventOn: (event: string, listener: (...args: unknown[]) => unknown) => listeners.set(event, listener),
+      eventRemoveListener: (event: string) => listeners.delete(event),
+      SillyTavern: { getContext: () => ({ getRequestHeaders: () => ({}) }) },
+    }));
+    const bridge = createWorkshopTavernOwnerBridge(source);
+    const started: unknown[][] = [];
+    let finishPreparation: () => void = () => undefined;
+    const start = (
+      bridge.onGenerationStart as (
+        listener: (type: string, dryRun: boolean, generating: boolean) => Promise<void>,
+      ) => { stop(): void }
+    )((type, dryRun, generating) => {
+      started.push([type, dryRun, generating]);
+      return new Promise((resolve) => {
+        finishPreparation = resolve;
+      });
+    });
+    let ended = 0;
+    const end = (bridge.onGenerationEnd as (listener: () => void) => { stop(): void })(() => {
+      ended += 1;
+    });
+
+    let hostResumed = false;
+    const hostWait = Promise.resolve(
+      listeners.get('GENERATION_AFTER_COMMANDS')?.('normal', {}, false),
+    ).then(() => {
+      hostResumed = true;
+    });
+    expect(started).toEqual([['normal', false, false]]);
+    await Promise.resolve();
+    expect(hostResumed).toBe(false);
+    finishPreparation();
+    await hostWait;
+    expect(hostResumed).toBe(true);
+    // The host marks the body once a request passes its preflight checks.
+    document.body.dataset.generating = 'true';
+    void listeners.get('GENERATION_AFTER_COMMANDS')?.('swipe', {}, true);
+    delete document.body.dataset.generating;
+    expect(started).toEqual([['normal', false, false], ['swipe', true, true]]);
+
+    listeners.get('generation_ended')?.(3);
+    listeners.get('generation_stopped')?.();
+    expect(ended).toBe(2);
+    start.stop();
+    end.stop();
+    expect([...listeners.keys()]).toEqual([]);
+  });
+
+  it('reads the current character Regex scope and owns one scan-only prompt', () => {
+    const regexScripts = [{ id: 'pool', replaceString: 'template', placement: [5] }];
+    const extensionPrompts: Record<string, unknown> = { other: { value: 'kept' } };
+    const setExtensionPrompt = vi.fn((key: string, value: string) => {
+      extensionPrompts[key] = { value };
+    });
+    let characterId: number | undefined = 2;
+    const context = {
+      get characterId() {
+        return characterId;
+      },
+      characters: {
+        2: { avatar: 'card.png', data: { extensions: { regex_scripts: regexScripts } } },
+      },
+      chat: [{ mes: 'greeting' }, { mes: 'reply' }],
+      getCurrentChatId: () => 'card - chat',
+      extensionSettings: {
+        disabledExtensions: [],
+        character_allowed_regex: ['card.png'],
+      },
+      extensionPrompts,
+      setExtensionPrompt,
+      getRequestHeaders: () => ({}),
+    };
+    const bridge = createWorkshopTavernOwnerBridge(withRequiredOwnerCapabilities(ownerSource({
+      SillyTavern: { getContext: () => context },
+    })));
+    const read = bridge.readCharacterPoolGeneration as () => Readonly<{ regexes: unknown }> | null;
+    const setScanInput = bridge.setCharacterPoolScanInput as (text: string | null) => void;
+
+    const generation = read();
+    expect(generation).toEqual({
+      chatId: 'card - chat',
+      lastMessageId: 1,
+      regexExecutionAllowed: true,
+      regexes: regexScripts,
+    });
+    expect(generation?.regexes).not.toBe(regexScripts);
+    characterId = undefined;
+    expect(read()).toBeNull();
+
+    setScanInput('甲\n乙');
+    expect(setExtensionPrompt).toHaveBeenCalledWith(
+      'daoyuan-workshop-character-pool-scan',
+      '甲\n乙',
+      -1,
+      0,
+      true,
+    );
+    setScanInput(null);
+    expect(extensionPrompts).toEqual({ other: { value: 'kept' } });
+    expect(() => setScanInput('')).toThrow('scan input');
+  });
+});
