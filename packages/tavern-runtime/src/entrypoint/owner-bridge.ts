@@ -1,6 +1,7 @@
+import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { z } from 'zod';
 
-import { WorkshopTavernHostError } from '../shared/diagnostics';
+import { HOST_READ_TIMEOUT_MS, WorkshopTavernHostError } from '../shared/diagnostics';
 import { postTavern } from '../shared/persistence-http';
 import { WorkshopBootstrapError } from './bootstrap-error';
 import type { WorkshopTavernCharacterRefresh } from './character-refresh';
@@ -645,6 +646,60 @@ async function withDurableWorldbookConfirmation<T>(
   }
 }
 
+/**
+ * The one fresh read before a replacement. Like the adapter's snapshot read it
+ * replaces, the wait is bounded but the read is never cancelled: a mutation's
+ * reads take no signal. Nothing has been submitted when it expires, so the
+ * failure is `host-operation-timeout` before submission.
+ */
+async function readWorldbookBeforeWrite(
+  store: PersistedWorldbookStore,
+  worldbookName: string,
+): Promise<WorkshopWorldbookState> {
+  const startedAt = performance.now();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      readWorkshopWorldbookState(store, worldbookName),
+      new Promise<never>((_resolve, reject) => {
+        timer = setTimeout(() => {
+          reject(Object.assign(new WorkshopTavernHostError(
+            'host-operation-timeout',
+            `SillyTavern readWorkshopWorldbookSnapshot timed out after ${HOST_READ_TIMEOUT_MS} ms`,
+          ), {
+            hostOperation: 'readWorkshopWorldbookSnapshot',
+            worldbookName,
+            timeoutMs: HOST_READ_TIMEOUT_MS,
+            elapsedMs: Math.round(performance.now() - startedAt),
+          }));
+        }, HOST_READ_TIMEOUT_MS);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** The target's raw must be the one the caller captured, unknown fields included. */
+function matchesExpectedWorldbookRaw(
+  raw: unknown,
+  expected: string | Readonly<Record<string, unknown>>,
+): boolean {
+  if (typeof expected !== 'string') return sameHostValue(raw, expected);
+  try {
+    return requireCanonicalJson(raw) === expected;
+  } catch {
+    // A raw book that is not canonical JSON cannot be the one that was captured.
+    return false;
+  }
+}
+
+/**
+ * `expectedRaw` is `null` when the target must not exist yet, or the raw book
+ * the replacement is based on: its canonical JSON (the capture's
+ * `rawFingerprint`), or the raw object itself from an earlier release's
+ * adapter. This is the only read before the write, and it is fresh.
+ */
 function durableWorldbookWriter(
   sourceWindow: Window,
   eventOn: TavernEventOn,
@@ -669,7 +724,7 @@ function durableWorldbookWriter(
     if (!Array.isArray(targetEntries)) {
       throw new TypeError('Workshop Worldbook entries are invalid');
     }
-    if (expectedRaw !== null && !isRecord(expectedRaw)) {
+    if (expectedRaw !== null && typeof expectedRaw !== 'string' && !isRecord(expectedRaw)) {
       throw new TypeError('Workshop Worldbook precondition is invalid');
     }
     const parsedOptions = worldbookWriteOptionsSchema.parse(options);
@@ -693,13 +748,10 @@ function durableWorldbookWriter(
       },
       async (beginCommit) => {
         // The last pre-write check reloads the index: a target that became
-        // ambiguous after the adapter snapshot must not be written.
+        // ambiguous after the capture must not be written.
         let state: WorkshopWorldbookState;
         try {
-          state = await readWorkshopWorldbookState(
-            store,
-            worldbookName,
-          );
+          state = await readWorldbookBeforeWrite(store, worldbookName);
         } catch (cause) {
           throwMutationNotSubmitted(cause);
         }
@@ -709,7 +761,7 @@ function durableWorldbookWriter(
             expectedRaw !== null
             && (
               state.status !== 'present'
-              || !sameHostValue(state.raw, expectedRaw)
+              || !matchesExpectedWorldbookRaw(state.raw, expectedRaw)
             )
           )
         ) {

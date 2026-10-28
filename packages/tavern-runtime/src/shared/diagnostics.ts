@@ -5,6 +5,8 @@ import {
 import { z } from 'zod';
 
 type FailureReason = NonNullable<WorkshopTavernFailureDiagnostic['reason']>;
+/** How long a caller waits for one host read before it reports `host-operation-timeout`. */
+export const HOST_READ_TIMEOUT_MS = 30_000;
 const hostFailureCode = 'DAOYUAN_WORKSHOP_HOST_FAILURE';
 const hostFailureOwner = 'daoyuan-workshop-tavern-owner';
 export const workshopTavernMutationNotSubmittedSchema = z.object({
