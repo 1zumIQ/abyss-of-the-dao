@@ -82,8 +82,8 @@ export function ReviewWorkspace({
           </WorkshopSideDrawerDescription>
         </WorkshopOverlayHeader>
         <WorkshopOverlayBody className="c-review-workspace__body">
-          {decision}
           {checks}
+          {decision}
         </WorkshopOverlayBody>
       </WorkshopSideDrawerContent>
     </WorkshopSideDrawer>
