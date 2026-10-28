@@ -165,9 +165,12 @@ export function createRegistryConsumerCacheInvalidationService<Transaction>(
             idempotencyKey: releaseRequestIdempotencyKey(target),
           })];
         }
-        return Promise.all([...new Set(target.requestIds)].map(requestId => (
-          options.registryPersistence.readRequest(transaction, requestId)
-        )));
+        // One transaction owns one database client; read its requests in order.
+        const reads: Array<RegistryPublicationRequestRead | null> = [];
+        for (const requestId of new Set(target.requestIds)) {
+          reads.push(await options.registryPersistence.readRequest(transaction, requestId));
+        }
+        return reads;
       });
       const completed: RegistryPublicationRequestRead[] = [];
       for (const request of requests) {

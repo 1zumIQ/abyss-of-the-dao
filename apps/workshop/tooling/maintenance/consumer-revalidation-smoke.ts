@@ -197,17 +197,22 @@ async function establishCacheHits(
   fetchImplementation: typeof fetch,
   wait: (milliseconds: number) => Promise<void>,
 ): Promise<Readonly<Record<WorkshopRepresentation, LocatedWorkshopConsumerCacheProbe>>> {
+  // Each representation keeps its own baseline colo; later probes compare to it.
+  const baselines: Partial<Record<WorkshopRepresentation, LocatedWorkshopConsumerCacheProbe>> = {};
   for (let attempt = 0; attempt < MAX_WARM_PROBES; attempt += 1) {
     if (attempt > 0) await wait(PROBE_INTERVAL_MS);
-    const [html, rsc] = await Promise.all([
-      probePublicWorkshop(urls.html, fetchImplementation),
-      probePublicWorkshop(urls.rsc, fetchImplementation),
-    ]);
-    if (html.cacheStatus === 'HIT' && rsc.cacheStatus === 'HIT' && html.colo === rsc.colo) {
-      return { html, rsc };
-    }
+    await Promise.all(representations.filter(representation => !baselines[representation]).map(
+      async (representation) => {
+        const probe = await probePublicWorkshop(urls[representation], fetchImplementation);
+        if (probe.cacheStatus === 'HIT') baselines[representation] = probe;
+      },
+    ));
+    if (baselines.html && baselines.rsc) return { html: baselines.html, rsc: baselines.rsc };
   }
-  throw smokeFailure('could not establish HTML and RSC cache HITs in one colo before Queue publication');
+  const unwarmed = representations.filter(representation => !baselines[representation]);
+  throw smokeFailure(unwarmed.map(representation => (
+    `${representation.toUpperCase()} could not establish a cache HIT before Queue publication`
+  )).join('; '));
 }
 
 function publicProbe(
@@ -221,8 +226,9 @@ function publicProbe(
 
 /**
  * Proves the deployed Queue -> Registry consumer -> cache-tag purge path by
- * warming public HTML and full-navigation RSC in one colo, then observing both
- * cache generations move from HIT to cold and back to HIT after one publication.
+ * warming public HTML and full-navigation RSC, then observing both cache
+ * generations move from HIT to cold and back to HIT in their baseline colos
+ * after one publication.
  * Queue acceptance alone is deliberately insufficient.
  */
 export async function runWorkshopConsumerRevalidationSmoke(

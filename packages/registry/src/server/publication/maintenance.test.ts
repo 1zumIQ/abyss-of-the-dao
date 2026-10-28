@@ -19,6 +19,9 @@ import {
 import {
   registrySnapshotPublicationSourceCodec,
 } from '@daoyuan/registry/domain';
+import {
+  REGISTRY_CONSUMER_CACHE_REFRESH_MAX_REQUESTS,
+} from '@daoyuan/registry/domain/consumer-cache-invalidation';
 
 import { composeRegistryBootstrapBaseV1 } from './index-composer';
 import {
@@ -840,6 +843,10 @@ describe('Workshop Registry maintenance', () => {
       },
       action: { kind: 'none', reason: 'backlog_remaining' },
     });
+    // The consumer refreshes exactly these committed identities in one header.
+    expect(WORKSHOP_REGISTRY_MAINTENANCE_MAX_INITIAL_DRAINS).toBeLessThanOrEqual(
+      REGISTRY_CONSUMER_CACHE_REFRESH_MAX_REQUESTS,
+    );
     expect(port.prepareMaintenanceRequest).not.toHaveBeenCalled();
     expect(events.filter((event) => event === 'drain')).toHaveLength(
       WORKSHOP_REGISTRY_MAINTENANCE_MAX_INITIAL_DRAINS,
