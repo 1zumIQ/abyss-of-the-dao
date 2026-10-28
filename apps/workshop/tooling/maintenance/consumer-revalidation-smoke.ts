@@ -1,6 +1,10 @@
 import { resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
+
+import type { RegistryMetadataQueueMessageDataV1 } from '@daoyuan/registry/domain';
+import { z } from 'zod';
 
 import {
   workshopDeploymentTargetSchema,
@@ -61,14 +65,27 @@ type WorkshopRepresentationRevalidationResult = Readonly<{
   refill: WorkshopConsumerCacheProbe;
 }>;
 
+type WorkshopControlRetentionResult = Readonly<{
+  url: string;
+  colo: string;
+  baseline: WorkshopConsumerCacheProbe;
+  retained: WorkshopConsumerCacheProbe;
+}>;
+
 export type WorkshopConsumerRevalidationSmokeResult = Readonly<Record<
   WorkshopRepresentation,
   WorkshopRepresentationRevalidationResult
->>;
+> & {
+  control?: Readonly<Record<WorkshopRepresentation, WorkshopControlRetentionResult>>;
+}>;
 
 type WorkshopConsumerRevalidationSmokeInput = Readonly<{
   publicSiteOrigin: string;
   publish: () => Promise<void>;
+  /** Public page the trigger must invalidate; defaults to the directory. */
+  pathname?: string;
+  /** Public page the trigger must leave cached, proving the refresh was scoped. */
+  controlPathname?: string;
   fetchImplementation?: typeof fetch;
   wait?: (milliseconds: number) => Promise<void>;
 }>;
@@ -77,6 +94,8 @@ type LocatedWorkshopConsumerCacheProbe = WorkshopConsumerCacheProbe & Readonly<{
   colo: string;
 }>;
 
+type WorkshopProbeTarget = Readonly<{ label: string; url: URL }>;
+
 function smokeFailure(reason: string, cause?: unknown): Error {
   return new Error(
     `Workshop consumer revalidation smoke ${reason}`,
@@ -84,7 +103,11 @@ function smokeFailure(reason: string, cause?: unknown): Error {
   );
 }
 
-function publicWorkshopUrl(publicSiteOrigin: string, representation: WorkshopRepresentation): URL {
+function publicWorkshopUrl(
+  publicSiteOrigin: string,
+  pathname: string,
+  representation: WorkshopRepresentation,
+): URL {
   let origin: URL;
   try {
     origin = new URL(publicSiteOrigin);
@@ -99,9 +122,27 @@ function publicWorkshopUrl(publicSiteOrigin: string, representation: WorkshopRep
   ) {
     throw smokeFailure('has an invalid public site origin');
   }
-  const url = new URL(PUBLIC_WORKSHOP_PATH, origin);
+  const url = new URL(pathname, origin);
+  if (
+    url.origin !== origin.origin
+    || url.pathname !== pathname
+    || (pathname !== PUBLIC_WORKSHOP_PATH && !pathname.startsWith(`${PUBLIC_WORKSHOP_PATH}/`))
+  ) {
+    throw smokeFailure(`has an invalid public Workshop page path: ${pathname}`);
+  }
   if (representation === 'rsc') url.search = '?_rsc';
   return url;
+}
+
+function probeTargets(
+  publicSiteOrigin: string,
+  pathname: string,
+  labelPrefix: string,
+): Readonly<Record<WorkshopRepresentation, WorkshopProbeTarget>> {
+  return Object.freeze({
+    html: { label: `${labelPrefix}HTML`, url: publicWorkshopUrl(publicSiteOrigin, pathname, 'html') },
+    rsc: { label: `${labelPrefix}RSC`, url: publicWorkshopUrl(publicSiteOrigin, pathname, 'rsc') },
+  });
 }
 
 async function rejectProbe(response: Response, reason: string): Promise<never> {
@@ -193,25 +234,22 @@ async function defaultWait(milliseconds: number): Promise<void> {
 }
 
 async function establishCacheHits(
-  urls: Readonly<Record<WorkshopRepresentation, URL>>,
+  targets: readonly WorkshopProbeTarget[],
   fetchImplementation: typeof fetch,
   wait: (milliseconds: number) => Promise<void>,
-): Promise<Readonly<Record<WorkshopRepresentation, LocatedWorkshopConsumerCacheProbe>>> {
-  // Each representation keeps its own baseline colo; later probes compare to it.
-  const baselines: Partial<Record<WorkshopRepresentation, LocatedWorkshopConsumerCacheProbe>> = {};
+): Promise<ReadonlyMap<WorkshopProbeTarget, LocatedWorkshopConsumerCacheProbe>> {
+  // Each target keeps its own baseline colo; later probes compare to it.
+  const baselines = new Map<WorkshopProbeTarget, LocatedWorkshopConsumerCacheProbe>();
   for (let attempt = 0; attempt < MAX_WARM_PROBES; attempt += 1) {
     if (attempt > 0) await wait(PROBE_INTERVAL_MS);
-    await Promise.all(representations.filter(representation => !baselines[representation]).map(
-      async (representation) => {
-        const probe = await probePublicWorkshop(urls[representation], fetchImplementation);
-        if (probe.cacheStatus === 'HIT') baselines[representation] = probe;
-      },
-    ));
-    if (baselines.html && baselines.rsc) return { html: baselines.html, rsc: baselines.rsc };
+    await Promise.all(targets.filter(target => !baselines.has(target)).map(async (target) => {
+      const probe = await probePublicWorkshop(target.url, fetchImplementation);
+      if (probe.cacheStatus === 'HIT') baselines.set(target, probe);
+    }));
+    if (baselines.size === targets.length) return baselines;
   }
-  const unwarmed = representations.filter(representation => !baselines[representation]);
-  throw smokeFailure(unwarmed.map(representation => (
-    `${representation.toUpperCase()} could not establish a cache HIT before Queue publication`
+  throw smokeFailure(targets.filter(target => !baselines.has(target)).map(target => (
+    `${target.label} could not establish a cache HIT before Queue publication`
   )).join('; '));
 }
 
@@ -228,19 +266,29 @@ function publicProbe(
  * Proves the deployed Queue -> Registry consumer -> cache-tag purge path by
  * warming public HTML and full-navigation RSC, then observing both cache
  * generations move from HIT to cold and back to HIT in their baseline colos
- * after one publication.
+ * after one publication. An optional control page must stay cached after that
+ * invalidation, proving the refresh was scoped rather than a full purge.
  * Queue acceptance alone is deliberately insufficient.
  */
 export async function runWorkshopConsumerRevalidationSmoke(
   input: WorkshopConsumerRevalidationSmokeInput,
 ): Promise<WorkshopConsumerRevalidationSmokeResult> {
-  const urls = {
-    html: publicWorkshopUrl(input.publicSiteOrigin, 'html'),
-    rsc: publicWorkshopUrl(input.publicSiteOrigin, 'rsc'),
-  };
+  const pathname = input.pathname ?? PUBLIC_WORKSHOP_PATH;
+  const watched = probeTargets(input.publicSiteOrigin, pathname, '');
+  const control = input.controlPathname === undefined
+    ? null
+    : probeTargets(input.publicSiteOrigin, input.controlPathname, 'Control ');
+  if (control && input.controlPathname === pathname) {
+    throw smokeFailure('requires a control page different from the invalidated page');
+  }
   const fetchImplementation = input.fetchImplementation ?? fetch;
   const wait = input.wait ?? defaultWait;
-  const baselines = await establishCacheHits(urls, fetchImplementation, wait);
+  const baselines = await establishCacheHits(
+    [...Object.values(watched), ...(control ? Object.values(control) : [])],
+    fetchImplementation,
+    wait,
+  );
+  const baseline = (target: WorkshopProbeTarget) => baselines.get(target)!;
 
   try {
     await input.publish();
@@ -250,34 +298,69 @@ export async function runWorkshopConsumerRevalidationSmoke(
 
   const invalidations: Partial<Record<WorkshopRepresentation, LocatedWorkshopConsumerCacheProbe>> = {};
   const results: Partial<Record<WorkshopRepresentation, WorkshopRepresentationRevalidationResult>> = {};
+  const retained: Partial<Record<WorkshopRepresentation, LocatedWorkshopConsumerCacheProbe>> = {};
+  // Control HITs count only after a probe round that began once the purge was observed.
+  let purgeObserved = false;
   for (let attempt = 0; attempt < MAX_REVALIDATION_PROBES; attempt += 1) {
     if (attempt > 0) await wait(PROBE_INTERVAL_MS);
-    await Promise.all(representations.filter(representation => !results[representation]).map(
-      async (representation) => {
-        const probe = await probePublicWorkshop(urls[representation], fetchImplementation);
-        const baseline = baselines[representation];
-        if (probe.colo !== baseline.colo) return;
+    const roundAfterPurge = purgeObserved;
+    await Promise.all([
+      ...representations.filter(representation => !results[representation]).map(
+        async (representation) => {
+          const target = watched[representation];
+          const probe = await probePublicWorkshop(target.url, fetchImplementation);
+          if (probe.colo !== baseline(target).colo) return;
 
-        const invalidation = invalidations[representation];
-        if (!invalidation) {
-          if (invalidationStatuses.has(probe.cacheStatus)) invalidations[representation] = probe;
-          return;
+          const invalidation = invalidations[representation];
+          if (!invalidation) {
+            if (invalidationStatuses.has(probe.cacheStatus)) invalidations[representation] = probe;
+            return;
+          }
+          if (probe.cacheStatus !== 'HIT') return;
+
+          results[representation] = Object.freeze({
+            url: target.url.href,
+            colo: baseline(target).colo,
+            baseline: publicProbe(baseline(target)),
+            invalidation: publicProbe(invalidation),
+            refill: publicProbe(probe),
+          });
+        },
+      ),
+      ...(control ? representations.map(async (representation) => {
+        const target = control[representation];
+        const probe = await probePublicWorkshop(target.url, fetchImplementation);
+        if (probe.colo !== baseline(target).colo) return;
+        if (invalidationStatuses.has(probe.cacheStatus)) {
+          throw smokeFailure(`${target.label} was invalidated; the refresh was not scoped`);
         }
-        if (probe.cacheStatus !== 'HIT') return;
-
-        results[representation] = Object.freeze({
-          url: urls[representation].href,
-          colo: baseline.colo,
-          baseline: publicProbe(baseline),
-          invalidation: publicProbe(invalidation),
-          refill: publicProbe(probe),
-        });
-      },
-    ));
-    if (results.html && results.rsc) return Object.freeze({ html: results.html, rsc: results.rsc });
+        if (roundAfterPurge && probe.cacheStatus === 'HIT') retained[representation] = probe;
+      }) : []),
+    ]);
+    purgeObserved ||= Object.keys(invalidations).length > 0;
+    if (!results.html || !results.rsc) continue;
+    if (!control) return Object.freeze({ html: results.html, rsc: results.rsc });
+    if (retained.html && retained.rsc) {
+      const controlResult = (representation: WorkshopRepresentation) => Object.freeze({
+        url: control[representation].url.href,
+        colo: baseline(control[representation]).colo,
+        baseline: publicProbe(baseline(control[representation])),
+        retained: publicProbe(retained[representation]!),
+      });
+      return Object.freeze({
+        html: results.html,
+        rsc: results.rsc,
+        control: Object.freeze({ html: controlResult('html'), rsc: controlResult('rsc') }),
+      });
+    }
   }
 
   const unfinished = representations.filter(representation => !results[representation]);
+  if (unfinished.length === 0 && control) {
+    throw smokeFailure(representations.filter(representation => !retained[representation]).map(representation => (
+      `${control[representation].label} had no same-colo cache HIT after the invalidation`
+    )).join('; '));
+  }
   throw smokeFailure(unfinished.map(representation => (
     `${representation.toUpperCase()} ${invalidations[representation]
       ? 'did not observe a refilled cache HIT'
@@ -285,15 +368,61 @@ export async function runWorkshopConsumerRevalidationSmoke(
   )).join('; '));
 }
 
-function parseTarget(arguments_: readonly unknown[]): WorkshopDeploymentTarget {
-  if (arguments_.length !== 1) {
-    throw smokeFailure('requires exactly one target: preview or production');
+const USAGE = 'requires a target (preview or production), optionally with '
+  + '--request <committed Registry request ID> --page <invalidated page> --control <retained page>';
+
+type WorkshopRevalidationSmokeCommand = Readonly<{
+  target: WorkshopDeploymentTarget;
+  message: RegistryMetadataQueueMessageDataV1;
+  pathname?: string;
+  controlPathname?: string;
+}>;
+
+function parseSmokeArguments(arguments_: readonly string[]) {
+  try {
+    return parseArgs({
+      args: [...arguments_],
+      allowPositionals: true,
+      strict: true,
+      options: {
+        request: { type: 'string' },
+        page: { type: 'string' },
+        control: { type: 'string' },
+      },
+    });
+  } catch (error) {
+    throw smokeFailure(USAGE, error);
   }
-  const target = workshopDeploymentTargetSchema.safeParse(arguments_[0]);
-  if (!target.success) {
-    throw smokeFailure('requires exactly one target: preview or production');
+}
+
+/**
+ * Without options, one forced reconciliation proves the full refresh path. A
+ * scoped run wakes the consumer for one already committed Registry request; it
+ * drains an empty FIFO and refreshes only that request's dependencies.
+ */
+export function parseWorkshopRevalidationSmokeCommand(
+  arguments_: readonly string[],
+): WorkshopRevalidationSmokeCommand {
+  const parsed = parseSmokeArguments(arguments_);
+  const target = workshopDeploymentTargetSchema.safeParse(parsed.positionals[0]);
+  if (parsed.positionals.length !== 1 || !target.success) throw smokeFailure(USAGE);
+  const { request, page, control } = parsed.values;
+  if (request === undefined && page === undefined && control === undefined) {
+    return Object.freeze<WorkshopRevalidationSmokeCommand>({
+      target: target.data,
+      message: { kind: 'card_manifest_reconciliation' },
+    });
   }
-  return target.data;
+  const requestId = z.uuidv7().safeParse(request);
+  if (!requestId.success || page === undefined || control === undefined) {
+    throw smokeFailure(USAGE);
+  }
+  return Object.freeze<WorkshopRevalidationSmokeCommand>({
+    target: target.data,
+    message: { kind: 'request_committed', requestId: requestId.data },
+    pathname: page,
+    controlPathname: control,
+  });
 }
 
 function formatResult(
@@ -310,29 +439,44 @@ function formatResult(
   ]);
 }
 
+function formatControl(result: WorkshopControlRetentionResult): readonly string[] {
+  return Object.freeze([
+    `Control URL: ${result.url}`,
+    `Control colo: ${result.colo}`,
+    `Control cache: ${result.baseline.cacheStatus} -> ${result.retained.cacheStatus} (retained)`,
+    `Control CF-Ray evidence: ${result.baseline.ray}, ${result.retained.ray}`,
+  ]);
+}
+
 const projectRoot = resolve(import.meta.dirname, '../..');
 
 async function main(): Promise<void> {
-  const target = parseTarget(process.argv.slice(2));
+  const command = parseWorkshopRevalidationSmokeCommand(process.argv.slice(2));
   const deploymentInput = await readCloudflareDeploymentInput(
     projectRoot,
-    target,
+    command.target,
     process.env,
   );
   const hook = await prepareWorkshopRegistryDeploymentHook({
     accountId: deploymentInput.accountId,
     apiToken: deploymentInput.apiToken,
-    target,
+    target: command.target,
+    message: command.message,
   });
   const results = await runWorkshopConsumerRevalidationSmoke({
     publicSiteOrigin: deploymentInput.runtimeVariables.PUBLIC_SITE_ORIGIN ?? '',
     publish: hook.publish,
+    pathname: command.pathname,
+    controlPathname: command.controlPathname,
   });
   for (const representation of representations) {
     console.log(`Representation: ${representation.toUpperCase()}`);
-    for (const line of formatResult(target, results[representation])) console.log(line);
+    for (const line of formatResult(command.target, results[representation])) console.log(line);
+    if (results.control) {
+      for (const line of formatControl(results.control[representation])) console.log(line);
+    }
   }
-  console.log('Queue trigger: card_manifest_reconciliation (shared by HTML and RSC)');
+  console.log(`Queue trigger: ${command.message.kind} (shared by HTML and RSC)`);
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

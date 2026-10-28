@@ -353,14 +353,38 @@ earlier delivery committed before losing its refresh acknowledgement. First
 deliveries still scope successful drains to the actual committed request; an
 empty first delivery can resolve its named, already-completed request.
 
-The HTML/RSC operational smoke warms both representations in the same POP,
-publishes one forced reconciliation message, and observes each representation's
-`HIT -> MISS|EXPIRED -> HIT` transition after that shared trigger. A second
-publication is unnecessary to prove the same invalidation reaches both caches.
-Acceptance requires the Response Store's `X-Vinext-Cache` status on every probe;
-an outer `CF-Cache-Status` transition alone cannot establish that this path ran.
-Authorization for a production smoke is still a production-operation decision;
-local adapter tests do not establish a live Cloudflare HIT or purge.
+The HTML/RSC operational smoke warms both representations, each in its own
+baseline POP, publishes one forced reconciliation message, and observes each
+representation's `HIT -> MISS|EXPIRED -> HIT` transition after that shared
+trigger. A second publication is unnecessary to prove the same invalidation
+reaches both caches. Acceptance requires the Response Store's `X-Vinext-Cache`
+status on every probe; an outer `CF-Cache-Status` transition alone cannot
+establish that this path ran. Authorization for a production smoke is still a
+production-operation decision; local adapter tests do not establish a live
+Cloudflare HIT or purge.
+
+The forced reconciliation proves only the full route-pattern refresh. Scoped
+page invalidation depends on concrete localized pathname tags that the installed
+framework derives from the locale proxy's rewrite, and a purge whose tags match
+no stored entry still reports success. Its scoped mode is therefore the only
+live evidence for that path:
+
+```sh
+pnpm workshop:smoke:revalidation:preview --request <request-id> --page <invalidated page> --control <retained page>
+```
+
+`<request-id>` is a succeeded `workshop_registry_publication_requests` row in
+the same environment whose effect covers the invalidated page, such as the
+`release_published` request for that package. The control page must lie outside
+that effect, for example another publisher's page. The smoke sends the existing
+`request_committed` wake-up; an empty FIFO makes the consumer refresh exactly
+that request's scope. Both pages are warmed in HTML and RSC; the invalidated
+page must show `HIT -> MISS|EXPIRED -> HIT`, and the control page must keep a
+same-POP HIT after that purge. A full or fallback refresh invalidates the
+control page and fails the smoke rather than passing. Pending FIFO work makes
+the consumer refresh a different request, which also fails rather than passes.
+Run the scoped mode on Preview before relying on a change to page scope, tags,
+the locale proxy, or the installed vinext, adapter or Response Store versions.
 
 ## Ownership and matching
 
@@ -390,7 +414,7 @@ that changed while leaving independent cached responses available.
 | Publication completion and recovery | [`orchestration.ts`](../../packages/publication/src/workflow/orchestration.ts), [Cloudflare Workflow entry](../../apps/workshop/src/platform/providers/cloudflare/workflows/publication.ts) |
 | Metadata drain/maintenance and acknowledgement | [`registry-metadata-consumer.ts`](../../apps/workshop/src/platform/providers/cloudflare/registry-metadata-consumer.ts), [`maintenance.ts`](../../packages/registry/src/server/publication/maintenance.ts) |
 | Authenticated refresh transport | [`maintenance-request.ts`](../../apps/workshop/src/platform/providers/cloudflare/maintenance-request.ts), [maintenance handler](../../apps/workshop/src/app/workshop/api/internal/maintenance/consumer-cache/_lib/handler.ts) |
-| Shared-trigger HTML/RSC verification | [`consumer-revalidation-smoke.ts`](../../apps/workshop/tooling/maintenance/consumer-revalidation-smoke.ts) |
+| Full and scoped HTML/RSC verification | [`consumer-revalidation-smoke.ts`](../../apps/workshop/tooling/maintenance/consumer-revalidation-smoke.ts) |
 
 Existing adapter/lifecycle tests retain the failure cases for backing-store/edge
 purge acknowledgement, post-commit refresh failure, empty redelivery and recovered
