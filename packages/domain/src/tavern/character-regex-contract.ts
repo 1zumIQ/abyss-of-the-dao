@@ -54,3 +54,17 @@ export const WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT = Object.freeze({
     }),
   ] as const),
 } as const);
+
+/**
+ * Reviewed `replaceString` of a generated character-pool Regex. Installed
+ * Regex carry these exact bytes; the Tavern runtime recognizes its enabled
+ * slots by them, so changing the template changes both producer and reader.
+ */
+export function workshopCharacterPoolReplaceString(
+  coreVersion: string,
+  slotIndex: number,
+): string {
+  return '<%= (await window.parent.__DaoyuanWorkshopRuntime__.characters.randLegacy({ '
+    + `coreVersion: '${coreVersion}', chatId, turn: lastMessageId `
+    + `}))?.[${slotIndex}] ?? '' %>`;
+}
