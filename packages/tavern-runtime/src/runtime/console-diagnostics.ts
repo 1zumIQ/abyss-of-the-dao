@@ -8,6 +8,7 @@ export type WorkshopTavernFailureOperation =
   | 'character change handling'
   | 'character change validation'
   | 'character pinning'
+  | 'character pool preparation'
   | 'content runtime lifecycle subscription'
   | 'content runtime refresh'
   | 'controller construction'

@@ -18,7 +18,11 @@ describe('authenticated entry preview HTTP', () => {
     })(new Request(`https://daoyuan.example${pathname}`, { method, headers: { Cookie: 'untrusted=ignored' } }), params);
     expect(response.status).toBe(200);
     expect(response.headers.get('cache-control')).toBe('public, max-age=0, must-revalidate');
-    expect(response.headers.get('cache-tag')).toBe(encodeCloudflareCacheTag('workshop-registry-public:v1:production'));
+    expect(response.headers.get('cache-tag')?.split(',')).toEqual([
+      'workshop-registry-public:v1:production',
+      `workshop-registry-public:v1:production:package:${params.packageId}`,
+      `workshop-registry-public:v1:production:release-availability:${params.packageId}:${params.version}`,
+    ].map(encodeCloudflareCacheTag));
     expect(response.headers.get('set-cookie')).toBeNull();
     expect(authorize).not.toHaveBeenCalled();
     if (method === 'HEAD') expect(await response.text()).toBe('');
@@ -40,6 +44,7 @@ describe('authenticated entry preview HTTP', () => {
     const response = await createWorkshopEntryPreviewHttpHandler({ environment, authorize, loadEntry })(new Request(`https://daoyuan.example${pathname}`, { method }), params);
     expect(response.status).toBe(200);
     expect(response.headers.get('cache-control')).toBe('private, no-store');
+    expect(response.headers.get('cache-tag')).toBeNull();
     expect(response.headers.get('set-cookie')).toBeNull();
     expect(authorize).toHaveBeenCalledWith(expect.any(Request), { method, canonicalPath: pathname }, environment);
     expect(loadEntry).toHaveBeenCalledWith(params);
