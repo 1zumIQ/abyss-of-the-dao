@@ -58,7 +58,11 @@ function streamedBody(text: string, signal?: AbortSignal) {
   return {
     response: {
       ok: true,
-      headers: new Headers({ 'content-length': String(bytes.byteLength), 'content-encoding': 'gzip' }),
+      headers: new Headers({
+        'content-length': String(bytes.byteLength),
+        'content-encoding': 'gzip',
+        'x-response-time': '812.4ms',
+      }),
       body,
       json: async (): Promise<unknown> => { throw new Error('a streamed body is read incrementally'); },
     },
@@ -1260,6 +1264,7 @@ describe('Workshop Tavern session reads', () => {
             responseMs: 1_000,
             declaredBytes: expect.any(Number),
             encoding: 'gzip',
+            serverMs: 812,
             receivedBytes: 150,
             lastChunkMs: 5_000,
           }]),
