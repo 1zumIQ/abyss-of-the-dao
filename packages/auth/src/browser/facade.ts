@@ -2,6 +2,7 @@ import type { AuthMessageKey } from './messages';
 import {
   AUTH_POPUP_MESSAGE_TYPE,
   DAOYUAN_WIKI_LEGAL_VERSION,
+  DPOP_ACCESS_TOKEN_TTL_SECONDS,
   decodeAuthResultMessage,
   decodeBoundDpopAttempt,
   encodeDpopTokenExchangeError,
@@ -54,6 +55,15 @@ const EMBED_AUTH_RESULT_CLOSE_GRACE_MS = 8 * 1_000;
 const EMBED_AUTH_RESULT_POLL_INITIAL_DELAY_MS = 500;
 const EMBED_AUTH_RESULT_POLL_MAX_DELAY_MS = 2_000;
 const EXTERNAL_AUTH_ATTEMPT_MAX_TTL_MS = 6 * 60 * 1_000;
+const DPOP_ACCESS_TOKEN_TTL_MS = DPOP_ACCESS_TOKEN_TTL_SECONDS * 1_000;
+/**
+ * A device clock may run behind the server's. A freshly issued server
+ * timestamp may lie up to this much beyond its protocol lifetime on the
+ * client clock; local timers still end within that lifetime after receipt.
+ * A timestamp already past on the client clock stays rejected, and the
+ * server remains authoritative for every credential.
+ */
+const CLIENT_CLOCK_SKEW_TOLERANCE_MS = 5 * 60 * 1_000;
 const AUTH_PREFLIGHT_TIMEOUT_MS = 10 * 1_000;
 
 type UnauthenticatedReason = Extract<
@@ -251,8 +261,8 @@ function validFutureDeadline(
   const deadline = Date.parse(value);
   return Number.isFinite(deadline)
     && deadline > now
-    && deadline <= now + maxTtlMs
-    ? deadline
+    && deadline <= now + maxTtlMs + CLIENT_CLOCK_SKEW_TOLERANCE_MS
+    ? Math.min(deadline, now + maxTtlMs)
     : null;
 }
 
@@ -1219,7 +1229,7 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
         const grantNowSeconds = Math.floor(this.#ports.clock.now() / 1_000);
         if (
           grantMetadata === null
-          || grantMetadata.issuedAt > grantNowSeconds + 1
+          || grantMetadata.issuedAt > grantNowSeconds + CLIENT_CLOCK_SKEW_TOLERANCE_MS / 1_000
           || grantMetadata.expiresAt <= grantNowSeconds
           || grantMetadata.jkt !== binding.jkt
           || !grantMetadata.consumerPolicyIds.includes(consumerPolicyId)
@@ -2419,7 +2429,7 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
           exchanged.value.consumerPolicyId !== consumerPolicyId
           || !Number.isFinite(expiresAt)
           || expiresAt <= now
-          || expiresAt > now + 301_000
+          || expiresAt > now + DPOP_ACCESS_TOKEN_TTL_MS + CLIENT_CLOCK_SKEW_TOLERANCE_MS
         ) {
           return {
             kind: 'response',
@@ -2428,7 +2438,7 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
         }
         const credential = Object.freeze({
           accessToken: exchanged.value.accessToken,
-          expiresAt,
+          expiresAt: Math.min(expiresAt, now + DPOP_ACCESS_TOKEN_TTL_MS),
           generation,
           key,
         }) satisfies DpopAccessCredential;
