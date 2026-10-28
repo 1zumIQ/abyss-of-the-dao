@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { REGISTRY_CONSUMER_CACHE_REFRESH_HEADER, registryConsumerCacheRefreshCodec } from '@daoyuan/registry/domain/consumer-cache-invalidation';
 import { installWorkshopFailureReporter } from '@daoyuan/workshop-observability/server/reporter';
 
@@ -30,6 +30,8 @@ function environment(
 }
 
 describe('Workshop Cloudflare internal maintenance requests', () => {
+  afterEach(() => installWorkshopFailureReporter(() => undefined));
+
   it.each([
     ['preview', previewSecret],
     ['production', productionSecret],
@@ -114,7 +116,6 @@ describe('Workshop Cloudflare internal maintenance requests', () => {
       }),
       undefined,
     );
-    installWorkshopFailureReporter(() => undefined);
   });
 
   it('requires the exact successful consumer-cache response', async () => {
