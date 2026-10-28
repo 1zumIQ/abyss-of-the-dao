@@ -18,10 +18,11 @@ export const WORKSHOP_ENTRY_KINDS = Object.freeze([
 export type WorkshopEntryKind = typeof WORKSHOP_ENTRY_KINDS[number];
 
 /**
- * Contract facts per kind. A fact never changes for a shipped kind; a changed
- * fact is a new entry-content version. `installable` says whether the Tavern
- * host installs the kind: only installable kinds appear in apply plans,
- * Installation Ledgers and Previewer installation state.
+ * Contract facts per kind. Shipped facts are immutable across entry-content
+ * versions in this global table: changing one would alter how older tags are
+ * read and requires an explicit per-version fact design. `installable` says
+ * whether the Tavern host installs the kind: only installable kinds appear in
+ * apply plans, Installation Ledgers and Previewer installation state.
  */
 export const WORKSHOP_ENTRY_KIND_FACTS = Object.freeze({
   worldbook: Object.freeze({

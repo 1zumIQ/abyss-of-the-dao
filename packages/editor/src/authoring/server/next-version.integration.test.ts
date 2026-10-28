@@ -41,6 +41,7 @@ import { updateWorkshopDraftBasic } from './section-mutations';
 import { createWorkshopNextVersionDraft } from './package-mutations';
 import { workshopCreationCommandHash } from './creation-command';
 import { readMaterializedAuthoringDraft } from '@daoyuan/editor/drafts/drizzle-draft-slices';
+import { dymodTestContentVersion } from '@daoyuan/domain/mod-content/testing/fixtures';
 
 const ids = {
   owner: '019b1022-8a8e-7a86-96e8-3d458ac38001',
@@ -166,7 +167,7 @@ function createRelease(
   replaceString = 'snowfall',
 ): SeededRelease {
   const content = submissionContentCodec.encode({
-    contentVersion: 2,
+    contentVersion: dymodTestContentVersion,
     openingPresets: {},
     package: {
       type: 'mod',

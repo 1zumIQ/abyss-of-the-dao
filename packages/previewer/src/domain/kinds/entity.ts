@@ -85,7 +85,6 @@ export function entityPreviewerKind(
   return {
     source: worldbookSource,
     body: (entry) => entry.content.worldbook,
-    title: (body) => body.comment,
     controlled: controlledWorldbookContent,
     tavern: {
       observable: projectWorkshopDymodWorldbookObservableV2,

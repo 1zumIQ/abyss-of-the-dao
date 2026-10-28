@@ -48,7 +48,7 @@ function contentStatusLabel(
 }
 
 /**
- * Prefer the original PackageRelease entry title projected from worldbook comment or regex scriptName. Otherwise
+ * Prefer the original PackageRelease entry's Workshop label (workshopEntryLabel). Otherwise
  * derive a title from the suffix after .<kind>. in entryId, then fall back to the full ID.
  */
 export function entryTitle(entry: LocalPreviewInteractionEntryV1): string {

@@ -11,10 +11,15 @@ import {
   entryIdSchema,
 } from '@daoyuan/domain/mod-content/primitives';
 import {
+  CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
+  workshopEntryKindsAt,
+} from '@daoyuan/domain/entry-content';
+import {
   WORKSHOP_ENTRY_ORDERING_KEYS,
   workshopEntryOrderingKey,
   type WorkshopEntryOrderingKey,
 } from '@daoyuan/domain/entry-content/facts';
+import { editorEntryKind } from '@daoyuan/editor/domain/kinds';
 import { workshopDymodEntityDisplayNameSchemaV1 } from '@daoyuan/domain/dymod/identity-contracts';
 
 import {
@@ -73,18 +78,31 @@ const convertActionSchema = z.strictObject({
     .describe("Target entry type. Conversion is supported between worldbook and character entries only."),
 });
 
-const reorderActionSchema = z.strictObject({
-  action: z.literal('reorder'),
-  expectedRevision: expectedDraftRevisionSchema,
-  worldbookOrder: z.array(entryIdSchema)
-    .describe("All worldbook and character entryIds in the desired order, each exactly once."),
-  regexOrder: z.array(entryIdSchema)
-    .describe("All regex entryIds in the desired order, each exactly once."),
-});
-const reorderWithScriptsActionSchema = reorderActionSchema.extend({
-  scriptOrder: z.array(entryIdSchema)
-    .describe("All script entryIds in the desired order, each exactly once. This order does not set execution order."),
-});
+type ReorderAction = Readonly<{
+  action: 'reorder';
+  expectedRevision: z.infer<typeof expectedDraftRevisionSchema>;
+}> & Partial<Record<WorkshopEntryOrderingKey, string[]>>;
+
+/**
+ * One complete ordering per ordering key of the current entry kinds, described
+ * by the kinds it holds. An ordering whose kinds all need script editing is
+ * offered only with it.
+ */
+function reorderActionSchema(scriptEditingEnabled: boolean): z.ZodType<ReorderAction> {
+  const kinds = workshopEntryKindsAt(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION);
+  const orderings = WORKSHOP_ENTRY_ORDERING_KEYS.flatMap((key) => {
+    const held = kinds.filter((kind) => workshopEntryOrderingKey(kind) === key);
+    if (!scriptEditingEnabled && held.every((kind) => editorEntryKind(kind).requiresScriptEditing)) return [];
+    const notes = held.flatMap((kind) => editorEntryKind(kind).reorderNote ?? []);
+    const description = [`All ${held.join(' and ')} entryIds in the desired order, each exactly once.`, ...notes];
+    return [[key, z.array(entryIdSchema).describe(description.join(' '))] as const];
+  });
+  return z.strictObject({
+    action: z.literal('reorder'),
+    expectedRevision: expectedDraftRevisionSchema,
+    ...Object.fromEntries(orderings),
+  }) as z.ZodType<ReorderAction>;
+}
 
 const deleteActionSchema = z.strictObject({
   action: z.literal('delete'),
@@ -101,7 +119,7 @@ function manageEntriesInputSchema(scriptEditingEnabled: boolean) {
       createScriptActionSchema,
       importWithScriptsActionSchema,
       convertActionSchema,
-      reorderWithScriptsActionSchema,
+      reorderActionSchema(true),
       deleteActionSchema,
     ])
     : z.union([
@@ -109,7 +127,7 @@ function manageEntriesInputSchema(scriptEditingEnabled: boolean) {
       createRegexActionSchema,
       importActionSchema,
       convertActionSchema,
-      reorderActionSchema,
+      reorderActionSchema(false),
       deleteActionSchema,
     ]);
 }

@@ -6,6 +6,7 @@ import {
 } from '@daoyuan/domain/mod-content';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { describe, expect, it } from 'vitest';
+import { dymodTestContentVersion } from '@daoyuan/domain/mod-content/testing/fixtures';
 
 import {
   AuthoringDraftSliceIntegrityError,
@@ -16,7 +17,7 @@ import {
 import { encodeAuthoringDraftForStorage } from './draft-storage';
 
 const baseDraft: AuthoringDraftData = {
-  contentVersion: 2,
+  contentVersion: dymodTestContentVersion,
   version: '1.0.0',
   displayName: 'Snow',
   summary: 'before',

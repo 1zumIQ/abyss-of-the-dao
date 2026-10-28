@@ -1,4 +1,3 @@
-import { translate, DEFAULT_LOCALE } from '@daoyuan/i18n/core';
 import { useTranslations } from '@daoyuan/i18n/react';
 import { ModalEntryLayout } from '@daoyuan/modal/entry';
 
@@ -12,6 +11,7 @@ import { Badge } from '@daoyuan/ui/badge';
 import { messages as modalMessages } from '../client/messages';
 import { messages as detailMessages } from '../display/messages';
 import type { ReviewEntryKind, ReviewEntryModalProps } from './behavior';
+import { reviewEntryKindLabel } from './labels';
 import { ModalSummaryHead } from './modal-summary-head';
 
 function ScriptEntryContent({
@@ -77,7 +77,7 @@ function parseScript(content: unknown): ScriptEntryV1 | null {
 }
 
 export const scriptReviewKind: ReviewEntryKind = {
-  label: translate(detailMessages, DEFAULT_LOCALE, "entrytypelabels.tavernHelperScript"),
+  label: reviewEntryKindLabel('script'),
   detail(entry) {
     const script = parseScript(entry.content);
     return script === null ? null : <ScriptEntryContent entryId={entry.entryId} script={script} />;

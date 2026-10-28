@@ -9,6 +9,7 @@ import {
   createWorkshopPGliteTestDatabase,
   type WorkshopPGliteTestDatabase,
 } from '@daoyuan/database/testing/workshop/pglite';
+import { dymodTestContentVersion } from '@daoyuan/domain/mod-content/testing/fixtures';
 
 import { loadAuthoringDraftContext } from './draft-read-context';
 
@@ -72,7 +73,7 @@ async function insertDraftWorkflow(
     ) values ($1, $2, 'draft', $3, $4)
   `, [workItemId, packageRecordId, baseReleaseId, ids.owner]);
   const encoded = encodeAuthoringDraftForStorage(authoringDraftDataSchema.parse({
-    contentVersion: 2,
+    contentVersion: dymodTestContentVersion,
     openingPresets: {},
     version: '2.0.0',
     displayName: 'Snow',

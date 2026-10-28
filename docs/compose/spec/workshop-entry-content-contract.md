@@ -96,7 +96,7 @@ Other restated facts and near-duplicate projections:
 
 | Fact or projection | Restated in |
 | --- | --- |
-| Entry label (Worldbook `displayName`, Regex `scriptName`, script `name`) | Editor `EntryEditor.entryLabelOf`, Review server `transport.ts` entries section, Registry `release-document-presentation.releaseEntryLabel`, Previewer `package-release-content` (which uses the Worldbook `comment` instead; this divergence needs a decision). |
+| Entry label (Worldbook `displayName`, Regex `scriptName`, script `name`) | Editor `EntryEditor.entryLabelOf`, Review server `transport.ts` entries section, Registry `release-document-presentation.releaseEntryLabel`, Previewer `package-release-content` (now `workshopEntryLabel` too: the user chose `displayName` over the Tavern `comment` on 2026-10-27, so the Previewer kind table has no title function). |
 | Archive path prefix per kind | Domain `dymod/contracts` (`entryPathByType`), Domain `mod-content/manifest` (path regexes), Publication `release.ts` (prefix map), Database archive-path constraint. |
 | Kind → order group, group rank | Domain `dymod/entry-kinds`, Publication `packageReleaseEntryGroupRank`, Registry `PUBLIC_RELEASE_ENTRY_GROUPS` and two `nextOrdinal` maps, Database order-shape constraint. |
 | Legacy normalizer "no scripts" (`scriptOrder: []`, zero script count) | At least nine sites: Draft, Submission, Manifest/RD (`dymod/contracts` and `registry/release-document`), Index, publication source, PackageRelease, Registry HTTP, Editor read projection. |
@@ -134,9 +134,11 @@ contain:
 - the set of order groups.
 
 EC v1 is the shipped baseline vocabulary (Worldbook, Character, Regex). EC v2
-adds script. A new kind, a field change in one kind's content or a change to a
-fact is a new EC version; no other lineage changes. Kind identifiers match
-`^[a-z][a-z0-9]{0,31}$` and are never renamed or reused.
+adds script. A new kind or a field change in one kind's content is a new EC
+version; no other lineage changes. Shipped-kind facts are immutable in the
+current in-band-tag model: changing one would alter how older tags are read and
+requires an explicit per-version fact design, not merely another EC tag. Kind
+identifiers match `^[a-z][a-z0-9]{0,31}$` and are never renamed or reused.
 
 Files, as implemented: one directory per package entry. `kinds/index.ts` holds
 the live vocabulary and each kind's frozen facts (`introducedIn`, ordering key,
@@ -205,8 +207,9 @@ it uses, beside a canonical collection fragment that EC owns:
   `normalizeWorkshopEntryOrdering`. Shipped carrier versions that predate the tag
   imply EC 1; that one function replaces the legacy "no scripts" normalizers
   listed in §2.
-- An unknown tag fails closed with a finite reason (`entry-content-unsupported`)
-  before any interpretation or mutation.
+- An unknown tag fails closed before any interpretation or mutation. The owning
+  carrier reports it through its validation or error boundary without
+  interpreting the unsupported tag.
 
 Frozen-schema rule, made explicit: a frozen carrier version may refer to a nested
 lineage openly only through an in-band version tag of a lineage that is frozen per
@@ -248,10 +251,10 @@ Every per-kind branch site falls into one of two kinds of change:
 | Capability | Kind directory (area) and accessor, as implemented | Table holds |
 | --- | --- | --- |
 | Rules | `rules/src/entry/kinds` (`rules.entry.kinds`), `rulesEntryKind`; `tavern-projection/kinds` (`rules.tavern-projection.kinds`), `rulesTavernProjection`; `tavern-apply/kinds` (`rules.tavern-apply.kinds`), `rulesTavernApplyKind` | Released-content parse, Tavern projections, signed-document checks, name/code/recursion findings, character-injection requirement; installability preparation and findings; marker sources |
-| Editor | `editor/src/domain/kinds` (`editor.domain.kinds`), `editorEntryKind`; `authoring/ui/editor/entries/kinds` (`editor.authoring.ui.editor.entries.kinds`), `editorEntryForm` | Script-editing availability, label limit, new-entry template, Tavern JSON import adapters, summaries, derived fields, WebMCP script fragment, Quick Character guard; client type label, placeholder, header action, form, dependency notice, field IDs |
-| Review | `review/src/ui/kinds` (`review.ui.kinds`), `reviewEntryKind` | Label, entry detail, entry modal (null falls back to raw JSON) |
+| Editor | `editor/src/domain/kinds` (`editor.domain.kinds`), `editorEntryKind`; `authoring/ui/editor/entries/kinds` (`editor.authoring.ui.editor.entries.kinds`), `editorEntryForm` | Script-editing availability, label limit, new-entry template, Tavern JSON import adapters, summaries, derived fields, WebMCP script fragment and reorder note, Quick Character guard; client type label, placeholder, header action, form, dependency notice, field IDs |
+| Review | `review/src/ui/kinds` (`review.ui.kinds`), `reviewEntryKind`; `labels.ts` (`review.ui.kinds.labels`, browser-safe), `reviewEntryKindLabel` | Label (shared with the server locators), entry detail, entry modal (null falls back to raw JSON) |
 | Registry | `registry/src/ui/client/release/kinds` (`registry.ui.client.release.kinds`), `registryEntryKind` | Source modal, modal asset layout |
-| Previewer | `previewer/src/domain/kinds` (`previewer.domain.kinds`), `previewerEntryKind` | Body, title, controlled fields, Tavern observable, normalization, switch field, detail fields, signed marker, Ledger metadata reuse, installed source |
+| Previewer | `previewer/src/domain/kinds` (`previewer.domain.kinds`), `previewerEntryKind` | Body, controlled fields, Tavern observable, normalization, switch field, detail fields, signed marker, Ledger metadata reuse, installed source; titles come from EC `workshopEntryLabel` |
 | Tavern Runtime | `tavern-runtime/src/controller/kinds` (`tavern-runtime.controller.kinds`), `tavernRuntimeEntryKind`, keyed by the host-ABI plan kind | Failure scope, Ledger and marker source materialization, target materialization |
 | Domain submission | `domain/src/submission/kinds` (`domain.submission.kinds`), `submissionReleasedEntry` | Draft → submitted form |
 | Domain `tavern` (host ABI) | `tavern/worldbook.ts`, `tavern/regex.ts`, `tavern/helper-script.ts`, `tavern/host-primitives.ts` | Per-kind host schemas composed by the host lineages |
@@ -343,7 +346,7 @@ Registrations:
 | Registry Index | v4 when every available release is EC 1; frozen-plan replay tries v3, v2, v4, v5 exactly | Same | Replaced the `countsScripts` writer and `withoutZeroScriptCounts`. |
 | `.dymod` Manifest and ReleaseDocument | v2 when the release is EC 1 | Same, through the Index and installation | Scriptless releases stay installable on earlier runtimes. Profile v3 emits Manifest v2 (`dymodManifestPayloadSourceDownlevelV2`) or v3; `releaseDocumentDownlevelV2`. |
 | Installation Ledger | v2 when the inventory has no script | An earlier Scripts runtime after rollback | Scripts rollback stays safe for scriptless installations. |
-| Host messages | not registered | — | Decided in M2: snapshot v6 and host messages v9 are always written; pages cached before the Scripts release fail on v9 until reloaded. |
+| Host messages and snapshot | not registered | — | Snapshot v6 and host messages v9 are always written. A down-level would not help: a host that reads character scripts (every current Tavern Helper) needs snapshot v6 even when none are installed, because v5 reads that coverage as unknown, and a page that reads only host messages v8 reads only snapshot v5. Pages loaded before step 2 reload instead (§7); `tavern/contracts.test.ts` pins both. |
 
 Same-deployment carriers write the current tag (§3.2); independent readers get
 the lowest tag through these registrations.
@@ -401,12 +404,13 @@ pre-refactor and the post-refactor trees and run
   through authoring, Validation, Review, Publication and Registry.
 - **D2, field change:** an optional field added to the script body.
 
-| Measure | Target after refactor | Pre-refactor (M0, f21bef889) | Measured after refactor (M5) | After the installable-kind change |
-| --- | --- | --- | --- | --- |
-| Production files outside the EC owner, Database and registered kind-behavior areas | **0** | D1: 20 compile-forced (+ 33 required but not forced); D2: 0; script feature: 229 production files in total | D1: **16** compile-forced, **31** full; D2: **1** — missed | D1: **2** compile-forced, **8** full; D2: **0** — met for D2, missed for D1 |
-| Existing EC files modified | ≤ 1 (the reader range); the rest are new files | — (3 EC-equivalent files for D1, 1 for D2) | D1: **5**; D2: **3** — missed | D1: **5**; D2: **3** — missed (layout unchanged) |
-| Carrier lineage versions added | 0 | D1: 25 required (3 widened in place by the compile-forced edit); scripts: 26 (rows 1–26 of §2) | D1: **0**; D2: **0** — met (D1 full adds an optional `note` to the shipped Registry consumer count v1, as `script` did) | D1: **0**; D2: **0** — met (same in-place consumer count) |
-| Database migrations | D1: one (enum values); D2: none | D1: one plus version gates | D1: **one** (enum values, order-shape and archive-path CHECKs); D2: **none** — met | D1: **one**; D2: **none** — met |
+| Measure | Target after refactor | Pre-refactor (M0, f21bef889) | Measured after refactor (M5) | After the installable-kind change | After the follow-ups |
+| --- | --- | --- | --- | --- | --- |
+| Production files outside the EC owner, Database and registered kind-behavior areas | **0** | D1: 20 compile-forced (+ 33 required but not forced); D2: 0; script feature: 229 production files in total | D1: **16** compile-forced, **31** full; D2: **1** — missed | D1: **2** compile-forced, **8** full; D2: **0** — met for D2, missed for D1 | D1: **2** compile-forced, **6** full, all copy or the frozen consumer counts; D2: **0** — accepted |
+| Existing EC files modified | ≤ 1 (the reader range); the rest are new files | — (3 EC-equivalent files for D1, 1 for D2) | D1: **5**; D2: **3** — missed | D1: **5**; D2: **3** — missed (layout unchanged) | D1: **5**; D2: **3** — accepted trade-off |
+| Carrier lineage versions added | 0 | D1: 25 required (3 widened in place by the compile-forced edit); scripts: 26 (rows 1–26 of §2) | D1: **0**; D2: **0** — met (D1 full adds an optional `note` to the shipped Registry consumer count v1, as `script` did) | D1: **0**; D2: **0** — met (same in-place consumer count) | D1: **0**; D2: **0** — met |
+| Database migrations | D1: one (enum values); D2: none | D1: one plus version gates | D1: **one** (enum values, order-shape and archive-path CHECKs); D2: **none** — met | D1: **one**; D2: **none** — met | D1: **one**; D2: **none** — met |
+| Test and fixture files changed | as few as the behavior needs | D1: 2 tests, 1 tooling (closed literal types hid the rest) | D1: **57 + 8** compile-forced, **62 + 9** full; D2: **27 + 7** | same | D1: **57 + 8** compile-forced, **62 + 9** full; D2: **9 + 1** |
 
 First measured on local, unpushed branches from a snapshot of the then-uncommitted
 refactor (`scratch/entry-content-post` 7157ccd56): D1 non-installable `note`
@@ -420,15 +424,23 @@ Measured again after the installable-kind change (§3.4) on a new snapshot
 `installable: false`: D1 `scratch/dummy-kind-post-2` compile-forced 728a8e3a9
 with 24 production files (5 EC, 5 Database, 12 in behavior areas of which 6 new
 `note` modules, 2 other) and full b326d6831 with 30 (5, 5, 12, 8); D2
-`scratch/dummy-kind-post-2-d2` f9f0df73a with 3 (3 EC, 0 other). Every commit
-passed the repository pre-commit hook.
+`scratch/dummy-kind-post-2-d2` f9f0df73a with 3 (3 EC, 0 other). Measured a
+third time after the follow-ups (derived WebMCP orderings and Review labels, the
+test version helper) on `scratch/entry-content-post-3` f5b10bfb3: D1
+`scratch/dummy-kind-post-3` compile-forced 2d47578eb with 25 production files
+(5 EC, 5 Database, 13 in behavior areas including Review `labels.ts`, 2 other:
+Registry `domain/translations.ts` and Review display messages, both copy) and
+full 4f0053969 with 29 (5, 5, 13, 6); D2 `scratch/dummy-kind-post-3-d2`
+764938244 with 3 (3 EC, 0 other). Every commit passed the repository pre-commit
+hook.
 
 Why the targets were first missed, and what the installable-kind change fixed:
 
-- **EC layout (still open).** EC is one directory per package entry, not one
-  file per kind and version (§3.1), so a kind modifies `kinds`, `kind-content`,
-  `draft-content`, `facts` (label, local ID and default switch branch per kind)
-  and the version map.
+- **EC layout (accepted trade-off).** EC is one directory per package entry, not
+  one file per kind and version (§3.1), so a kind modifies `kinds`,
+  `kind-content`, `draft-content`, `facts` (label, local ID and default switch
+  branch per kind) and the version map. All five are in the owner, and splitting
+  them per kind would add modules without removing an edit, so they stay.
 - **No owner for installable kinds (fixed).** Plan v2 entry kinds followed the
   EC tag, and Previewer treated every ReleaseDocument entry as installable, so a
   non-installable kind reached seven Previewer, Tavern Runtime and Rules
@@ -438,17 +450,28 @@ Why the targets were first missed, and what the installable-kind change fixed:
   lists, archive-path regexes, the Editor SQL `CASE`, the version-keyed Editor
   import candidates, the Registry materialized counts and entry groups, the
   `.dymod` entry document map and the closed Review and Tavern Runtime kind
-  unions are now derived (§5.2). Left, with reasons: copy keyed by kind
-  (Registry presentation labels and messages, Review locator labels and display
-  messages, Editor workspace messages, the WebMCP reorder description), which a
-  new kind must write anyway; and the shipped Registry consumer page counts v1
-  with their presentation (`ReleaseView`), whose literal shape is frozen.
+  unions are now derived (§5.2), and so are the Editor WebMCP reorder orderings
+  (the current kinds' ordering keys, described from their kinds, with
+  `requiresScriptEditing` and `reorderNote` from the Editor kind table) and the
+  Review server locator labels (`review/src/ui/kinds/labels.ts`, a browser-safe
+  member of the Review kind table that the client kinds share); both keep their
+  bytes. Left as accepted trade-offs: per-kind interface text (Registry
+  presentation labels and messages, Review display messages, Editor workspace
+  messages), which a new kind must write anyway; and the shipped Registry
+  consumer page counts v1 with their presentation (`ReleaseView`), whose shape
+  is frozen and widened only additively.
 - **Pinned versions (fixed).** The bounded and full content diffs were pinned to
   EC 2 where current was meant.
-- **Test churn (open).** Current models carry the current tag as a literal and
-  current orderings and counts require every current key, so a new EC version
-  touched 62 test and 9 fixture files for D1 (57 and 8 compile-forced) and 27
-  and 7 for D2 (pre-refactor: 3).
+- **Test churn (version literals fixed; kind keys open).** Current models carry
+  the current tag, and current orderings and counts require every current key.
+  Fixtures that only need the current version now use `dymodTestContentVersion`
+  (`@daoyuan/domain/mod-content/testing/fixtures`); tests of version behavior
+  keep their literal versions, so they still fail when the version changes. A
+  version-only change (D2) now touches 9 test files, all version tests, and 1
+  fixture (Review `server/test-fixtures.ts`, outside test paths, which cannot
+  import test support), down from 27 and 7. A new kind (D1) still touches 57
+  test and 8 fixture files (62 and 9 full): 56 of them spell the new kind's
+  ordering or count keys, which a version helper cannot remove.
 
 Not reached: D1 Validation end to end, because the `archive.submission-closure`
 defect then counted every non-Regex entry as Worldbook. It was fixed afterwards
@@ -473,7 +496,7 @@ counts as gates. All five rules are blocking since M5a.
    reaching their own targets); Rules `rules.entry.kinds`,
    `rules.tavern-projection.kinds`, `rules.tavern-apply.kinds`; Editor
    `editor.domain.kinds`, `editor.authoring.ui.editor.entries.kinds`; Review
-   `review.ui.kinds`; Registry `registry.ui.client.release.kinds`; Previewer
+   `review.ui.kinds`, `review.ui.kinds.labels`; Registry `registry.ui.client.release.kinds`; Previewer
    `previewer.domain.kinds`; Tavern Runtime `tavern-runtime.controller.kinds`.
    `validate:module-boundaries` reports any other importer
    (`disallowed-entry-edge`), which covers every frozen contract module.
@@ -485,17 +508,24 @@ counts as gates. All five rules are blocking since M5a.
    types outside EC and `entry-kind-behavior` members. Calibration (deviation
    from "a union of at least two EC kind literals"): a discriminant or key type
    matches only when its string-literal members are exactly the live
-   `WorkshopEntryKind` (nullability ignored), and spelled object or type literals
-   are not kind-keyed types. This removes structural false positives (card-manifest
+   `WorkshopEntryKind` (nullability ignored) and EC declares it, by origin and
+   never by spelling. The origin is the type's alias, the property it is read
+   from (for every member of an object union), or the declaration of the name
+   holding it, following imports, aliases, type-parameter constraints,
+   destructuring and unannotated `const` initializers. Spelled object or type
+   literals are not kind-keyed types. Each comparison is also checked against
+   the reference's declared type, so every link of an if/else chain is reported,
+   not only the first. This removes structural false positives (card-manifest
    kinds, Tavern resource classes, frozen-version subsets, i18n catalogs and count
-   shapes), at a cost: in an if/else chain only the first link is checked,
-   because later links see a narrowed subset; a union restating all but one live
-   kind (for example a host-ABI union after a new kind is added) is invisible to
-   the rule; and closed restatements of ordering keys, counts, archive paths, JSX
-   option lists and SQL are not types over the kind vocabulary at all. Host-ABI
-   unions equal to the live set (Ledger and plan kinds) still match, so their
-   narrowing lives in the Tavern Runtime and Previewer kind tables. The report
-   command and the report mode used in M0 were removed; lint is the gate.
+   shapes) and host-ABI unions that list the same kinds (Ledger and plan kinds,
+   declared in Domain `tavern`, and Tavern Runtime's `TavernRuntimeKind`), at a
+   cost: a union restated outside EC, or a carrier field declared outside EC even
+   when its schema comes from EC, is invisible to the rule; and closed
+   restatements of ordering keys, counts, archive paths, JSX option lists and SQL
+   are not types over the kind vocabulary at all. The Tavern Runtime and
+   Previewer kind tables keep their Ledger and plan narrowing; the rule no longer
+   requires it there. The report command and the report mode used in M0 were
+   removed; lint is the gate.
 3. **Exhaustiveness (typecheck).** All ten behavior tables use `satisfies` over a
    type keyed by the kinds they support; a new kind fails typecheck in each table.
 4. **Storage agreement (schema check).** The PGlite test
@@ -529,7 +559,8 @@ groups from its kind table; the in-process materialized Registry counts from
 `workshopEntryContentSchemaAt`; the Editor Tavern JSON import candidates per
 EC version from the kinds of that version. What remains is copy (i18n catalogs,
 Review locator labels, WebMCP descriptions) and frozen shipped shapes (Registry
-consumer page counts v1). The dummy-kind measurement (§5.1) lists each file it
+consumer page counts v1, widened additively in place, which the post-launch ADR
+allows; see the [script spec](./workshop-package-scripts.md#contract-compatibility)). The dummy-kind measurement (§5.1) lists each file it
 had to touch.
 
 Behavior fix found by the rule: Registry `modal-entry` used to reject only Regex
@@ -562,7 +593,7 @@ shapes. Shipped readers and their fixtures are untouched.
 | 27–28 | Snapshot v6, host messages v9 | Shapes unchanged; per-kind host schemas moved to `tavern/worldbook.ts`, `tavern/regex.ts`, `tavern/host-primitives.ts` (`helper-script.ts` is the script module). | none (host messages not registered) | M2, M4 |
 | 29 | Ledger v3 | Shape unchanged. | v2 | M2 |
 | — | Database | Migration `20261026221638` unchanged: version numbers and enum values stay. Adds the storage agreement test. | — | M3a |
-| — | Ruleset | No new ruleset unless a judgment changes; moving rules into tables is byte-neutral. The `archive.submission-closure` fix keeps rule v2 and ruleset `2026-10-26.v1` because it changes judgment only for script-bearing input, which only the undeployed `2026-10-26.v1` can receive, while every scriptless output stays identical, and [only shipped semantics cannot reuse a version](../../decisions/2026-08-30-workshop-post-launch-compatibility.md#1-shipped-shapes-become-the-compatibility-baseline). | — | M4, closure fix |
+| — | Ruleset | No new ruleset unless a judgment changes; moving rules into tables is byte-neutral. The `archive.submission-closure` fix changes judgment for script-bearing input (scriptless output stays identical), so it is rule v3 in ruleset `2026-10-27.v1`, as the opening-preset size fix became `submission.schema` v3 in `2026-09-07.v1` over the undeployed `2026-09-06.v1`. [Only shipped semantics are frozen](../../decisions/2026-08-30-workshop-post-launch-compatibility.md#1-shipped-shapes-become-the-compatibility-baseline), but [ruleset versions follow semantic changes](./workshop-rule-engine.md#adapters-and-safety) and completed runs are reused per snapshot and ruleset version, so the undeployed `2026-10-26.v1` is not reused. | — | M4, closure fix |
 
 Under Option B the same table applies to the next version of each carrier, and
 Database gains a migration widening the eight version gates.
@@ -580,8 +611,8 @@ Script deployment under Option A (replaces steps 2 and 4 of the
 | --- | --- | --- | --- |
 | 1 | Apply migration `20261026221638`. | Unaffected. | Unaffected. |
 | 2 | Deploy Workshop: reads EC v1–v2 and every shipped version; writes tagged carriers; emits Manifest/RD v2, Index v4 and frame v1 while content is EC 1. Hold approval of script-bearing submissions only. | Installs every release published so far, including new scriptless ones. | Reject new HTTP versions until reloaded (unchanged). |
-| 3 | Release Scripts (Preview, then Production): reads Index v1–v5 with per-release isolation, Manifest/RD v1–v3, frame v1–v2, Ledger v1–v3; writes Ledger v2 unless the inventory has a script, snapshot v6 and host messages v9. | Rollback to it is safe for scriptless installations. | Fail on host messages v9 until reloaded (v8 is not registered). |
-| 4 | Resume script-bearing approvals and enable `workshop-editor-scripts`; the `archive.submission-closure` defect that blocked them is fixed in the ruleset step 2 deploys (see [readiness](./workshop-package-scripts.md#readiness)). The first script release makes the Index v5. | Fails on the whole Index until reloaded: inherent, because its v4 reader cannot isolate a release. | — |
+| 3 | Release Scripts (Preview, then Production): reads Index v1–v5 with per-release isolation, Manifest/RD v1–v3, frame v1–v2, Ledger v1–v3; writes Ledger v2 unless the inventory has a script, snapshot v6 and host messages v9. | Rollback to it is safe for scriptless installations. | Fail the Tavern connection until reloaded: host messages v9 and snapshot v6 have no down-level (§3.6). |
+| 4 | Resume script-bearing approvals and enable `workshop-editor-scripts`; the `archive.submission-closure` defect that blocked them is fixed by rule v3 in ruleset `2026-10-27.v1`, which step 2 deploys (see [readiness](./workshop-package-scripts.md#readiness)). The first script release makes the Index v5. | Fails on the whole Index until reloaded: inherent, because its v4 reader cannot isolate a release. | — |
 
 Rollback: Workshop below step 2 still cannot read tagged carriers written since
 step 2 (roll forward, unchanged). Scripts rollback leaves script installations

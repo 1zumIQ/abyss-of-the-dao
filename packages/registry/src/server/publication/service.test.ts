@@ -58,6 +58,7 @@ import type {
   WorkshopBlobStorePort,
   WorkshopRegistryCurrentPointerStorePort,
 } from '@daoyuan/blob/workshop';
+import { dymodTestContentVersion } from '@daoyuan/domain/mod-content/testing/fixtures';
 
 import { createEd25519RegistrySnapshotDescriptorSignerV1 } from './signer';
 import { projectReleaseThumbnail } from './release-projection';
@@ -289,7 +290,7 @@ function privateMetadata(bytes: Uint8Array, etag: string): WorkshopBlobMetadata<
 
 function finalizationFixture(): PublicationFinalizationRead {
   const content = {
-    contentVersion: 2 as const,
+    contentVersion: dymodTestContentVersion,
     package: {
       type: 'mod' as const,
       id: packageId,

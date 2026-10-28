@@ -31,6 +31,8 @@ type EditorEntryImport = Readonly<{
 export type EditorEntryKind<Kind extends WorkshopEntryKind> = Readonly<{
   /** Entries of this kind are created and edited only while script editing is open. */
   requiresScriptEditing: boolean;
+  /** Agent-facing note added to the WebMCP description of this kind's ordering. */
+  reorderNote?: string;
   /** Maximum length of the name the author gives a new entry. */
   labelMaxLength: number;
   /** The new-entry template. */

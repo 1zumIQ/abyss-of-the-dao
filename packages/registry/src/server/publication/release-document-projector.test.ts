@@ -1,4 +1,4 @@
-import { createDymodTestWorldbook } from '@daoyuan/domain/mod-content/testing/fixtures';
+import { createDymodTestWorldbook, dymodTestContentVersion } from '@daoyuan/domain/mod-content/testing/fixtures';
 
 import {
   DYMOD_ARTIFACT_MEDIA_TYPE,
@@ -164,7 +164,7 @@ function contentFixture(): PublicationFinalizationRead['submissionContent']['dat
     ids.privateObjectB,
   );
   return {
-    contentVersion: 2,
+    contentVersion: dymodTestContentVersion,
     package: {
       type: 'mod',
       id: packageId,

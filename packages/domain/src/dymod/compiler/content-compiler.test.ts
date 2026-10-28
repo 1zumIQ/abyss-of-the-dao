@@ -1,4 +1,4 @@
-import { createDymodTestWorldbook } from '@daoyuan/domain/mod-content/testing/fixtures';
+import { createDymodTestWorldbook, dymodTestContentVersion } from '@daoyuan/domain/mod-content/testing/fixtures';
 
 import { createHash } from 'node:crypto';
 
@@ -743,7 +743,7 @@ describe('dymod content compiler', () => {
 
   it('emits Manifest v2 for entry-content 1 and replays a recorded version exactly', () => {
     const input = createInput(submissionContentDataSchema.parse({
-      ...createContent(), contentVersion: 2, openingPresets: {},
+      ...createContent(), contentVersion: dymodTestContentVersion, openingPresets: {},
       ordering: { ...createContent().ordering, openingPresetOrder: [], scriptOrder: [] },
     }));
     const lowered = compileDymodContent(input);
@@ -773,7 +773,7 @@ describe('dymod content compiler', () => {
     };
     const scripted = submissionContentDataSchema.parse({
       ...content,
-      contentVersion: 2,
+      contentVersion: dymodTestContentVersion,
       openingPresets: {},
       entries: { ...content.entries, [scriptEntryId]: { type: 'script', content: script } },
       ordering: { ...content.ordering, openingPresetOrder: [], scriptOrder: [scriptEntryId] },

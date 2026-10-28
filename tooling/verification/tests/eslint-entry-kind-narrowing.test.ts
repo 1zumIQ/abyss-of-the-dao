@@ -23,20 +23,23 @@ const files: Record<string, string> = {
     "export const WORKSHOP_ENTRY_KINDS = ['worldbook', 'character', 'regex', 'script'] as const;",
     'export type WorkshopEntryKind = typeof WORKSHOP_ENTRY_KINDS[number];',
   ].join('\n'),
+  'packages/domain/src/entry-content/index.ts': [
+    'export type WorkshopEntry =',
+    "  | { type: 'worldbook'; name: string }",
+    "  | { type: 'character'; name: string }",
+    "  | { type: 'regex'; pattern: string }",
+    "  | { type: 'script'; code: string };",
+  ].join('\n'),
   'packages/domain/src/entry-content/facts/index.ts': [
     "import type { WorkshopEntryKind } from '../kinds/index';",
     "export const isScript = (kind: WorkshopEntryKind): boolean => kind === 'script';",
   ].join('\n'),
   'packages/registry/src/domain/entries.ts': [
     "import type { WorkshopEntryKind } from '../../../domain/src/entry-content/kinds/index';",
-    'export type Entry =',
-    "  | { type: 'worldbook'; name: string }",
-    "  | { type: 'character'; name: string }",
-    "  | { type: 'regex'; pattern: string }",
-    "  | { type: 'script'; code: string };",
+    "import type { WorkshopEntry as Entry } from '../../../domain/src/entry-content/index';",
     'export function label(entry: Entry): string {',
     "  if (entry.type === 'script') return entry.code;",
-    '  // A chain is reported once: later comparisons narrow a subset of the kinds.',
+    '  // Every link of a chain is reported, though it sees a narrowed subset.',
     "  return entry.type === 'regex' ? entry.pattern : entry.name;",
     '}',
     "export const isText = (entry: Entry): boolean => 'regex' !== entry.type;",
@@ -56,6 +59,17 @@ const files: Record<string, string> = {
     'export type Counts = { [Kind in WorkshopEntryKind]: number };',
     'export const sameKind = (left: Entry, right: Entry): boolean => left.type === right.type;',
     'export const optionalKind = (kind: WorkshopEntryKind | null): boolean => kind === null;',
+    'export function order({ type }: Entry): number {',
+    "  if (type === 'worldbook') return 0;",
+    "  else if (type === 'character') return 1;",
+    "  else if (type === 'regex') return 2;",
+    '  return 3;',
+    '}',
+    'export function size(kind: WorkshopEntryKind): number {',
+    "  if (kind === 'script') return 0;",
+    '  const narrowed = kind;',
+    "  return narrowed === 'regex' ? 1 : 2;",
+    '}',
   ].join('\n'),
   'packages/registry/src/domain/vocabularies.ts': [
     "type HelperNode = { type: 'script'; id: string } | { type: 'folder'; children: HelperNode[] };",
@@ -84,6 +98,38 @@ const files: Record<string, string> = {
     '// Catalogs that only spell kind names are no kind-keyed types.',
     "export type Paths = { worldbook: string; regex: string };",
     "export const directories = { worldbook: 'worldbooks', character: 'characters', regex: 'regex', script: 'scripts' };",
+  ].join('\n'),
+  // Host-ABI unions that list the same kinds: declared outside the owner.
+  'packages/domain/src/tavern/contracts.ts': [
+    'export type LedgerEntry =',
+    "  | { kind: 'worldbook'; uid: number }",
+    "  | { kind: 'character'; uid: number }",
+    "  | { kind: 'regex'; id: string }",
+    "  | { kind: 'script'; id: string };",
+    "export type PlanKind = LedgerEntry['kind'];",
+  ].join('\n'),
+  'packages/tavern-runtime/src/controller/plan.ts': [
+    "import type { LedgerEntry, PlanKind } from '../../../domain/src/tavern/contracts';",
+    'export function ledgerId(entry: LedgerEntry): string | number {',
+    "  if (entry.kind === 'script') return entry.id;",
+    "  else if (entry.kind === 'regex') return entry.id;",
+    '  return entry.uid;',
+    '}',
+    'export function rank(kind: PlanKind): number {',
+    '  switch (kind) {',
+    "    case 'script': return 1;",
+    '    default: return 0;',
+    '  }',
+    '}',
+    "export type ScriptLedgerEntry = Extract<LedgerEntry, { kind: 'script' }>;",
+    'export type PlanLabels = Record<PlanKind, string>;',
+    'export type PlanCounts = { [Kind in PlanKind]: number };',
+  ].join('\n'),
+  'packages/previewer/src/worker/ledger.ts': [
+    "import type { LedgerEntry } from '../../../domain/src/tavern/contracts';",
+    "export const isLedgerScript = ({ kind }: LedgerEntry): boolean => kind === 'script';",
+    "type RestatedKind = 'worldbook' | 'character' | 'regex' | 'script';",
+    "export const isRestatedScript = (kind: RestatedKind): boolean => kind === 'script';",
   ].join('\n'),
   'packages/previewer/src/domain/behavior.ts': [
     "import type { WorkshopEntryKind } from '../../../domain/src/entry-content/kinds/index';",
@@ -141,21 +187,32 @@ describe('entry-kind-narrowing', () => {
   it('reports narrowing and kind-keyed types over the live entry-kind vocabulary', () => {
     expect(results['packages/registry/src/domain/entries.ts']?.map(({ line, messageId }) => [line, messageId]))
       .toEqual([
+        [4, 'narrowing'],
+        [6, 'narrowing'],
         [8, 'narrowing'],
+        [11, 'narrowing'],
         [12, 'narrowing'],
-        [15, 'narrowing'],
-        [16, 'narrowing'],
-        [22, 'narrowing'],
-        [23, 'narrowing'],
-        [24, 'narrowing'],
-        [25, 'kindKeyed'],
-        [26, 'kindKeyed'],
+        [18, 'narrowing'],
+        [19, 'narrowing'],
+        [20, 'narrowing'],
+        [21, 'kindKeyed'],
+        [22, 'kindKeyed'],
+        [26, 'narrowing'],
+        [27, 'narrowing'],
+        [28, 'narrowing'],
+        [32, 'narrowing'],
+        [34, 'narrowing'],
       ]);
     expect(results['packages/registry/src/domain/entries.ts']?.[0]?.message).toContain(kinds);
   });
 
   it('ignores other vocabularies, frozen subsets and spelled catalogs', () => {
     expect(results['packages/registry/src/domain/vocabularies.ts']).toEqual([]);
+  });
+
+  it('decides by origin: host-ABI and restated unions of the same kinds never match', () => {
+    expect(results['packages/tavern-runtime/src/controller/plan.ts']).toEqual([]);
+    expect(results['packages/previewer/src/worker/ledger.ts']).toEqual([]);
   });
 
   it('leaves the entry-content owner and kind-behavior areas alone', () => {

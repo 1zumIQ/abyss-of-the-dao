@@ -60,6 +60,8 @@ import {
   type SubmissionRejectionReadModelV1,
 } from '@daoyuan/review/domain';
 
+import { reviewEntryKindLabel } from '../ui/kinds/labels';
+
 const AUTHOR_REJECTION_CAS_DOMAIN = 'daoyuan.workshop.author-rejection-cas.v1\0';
 const REVIEW_MUTATION_CAS_DOMAIN = 'daoyuan.workshop.review-mutation-cas.v1\0';
 
@@ -243,16 +245,10 @@ function locatorOptions(detail: Pick<ReviewSubmissionDetailReadModelV2, 'content
     .sort(([left], [right]) => left.localeCompare(right, 'en'));
   const conflicts = Object.entries(content.conflicts)
     .sort(([left], [right]) => left.localeCompare(right, 'en'));
-  const typeLabels = {
-    worldbook: 'Worldbook',
-    character: 'Character',
-    regex: 'Regex script',
-    script: 'Tavern Helper script',
-  } as const;
   return {
     entries: orderedEntryIds.slice(0, limit).flatMap((entryId) => {
       const entry = content.entries[entryId];
-      return entry ? [{ id: entryId, label: `${typeLabels[entry.type]} · ${entryId}` }] : [];
+      return entry ? [{ id: entryId, label: `${reviewEntryKindLabel(entry.type)} · ${entryId}` }] : [];
     }),
     assets: assets.slice(0, limit).map(([assetId, asset]) => ({
       id: assetId,

@@ -1,4 +1,4 @@
-import { createDymodTestWorldbook } from '@daoyuan/domain/mod-content/testing/fixtures';
+import { createDymodTestWorldbook, dymodTestContentVersion } from '@daoyuan/domain/mod-content/testing/fixtures';
 
 import { describe, expect, it } from 'vitest';
 import { decodeFrozenBytes } from '@daoyuan/schema/versioned-envelope-testing';
@@ -264,7 +264,7 @@ function releaseFixture(): PackageReleasePrivateData {
     blurDataURL: 'data:image/webp;base64,AAAA',
   };
   const content = submissionContentCodec.encode({
-    contentVersion: 2,
+    contentVersion: dymodTestContentVersion,
     openingPresets: {},
     package: packageIdentity,
     summary: 'A snow package',
@@ -372,7 +372,7 @@ function releaseFixture(): PackageReleasePrivateData {
     content,
   });
   return {
-    contentVersion: 2,
+    contentVersion: dymodTestContentVersion,
     releaseId: ids.release,
     releasePublicationId: ids.releasePublication,
     sourceLineage,

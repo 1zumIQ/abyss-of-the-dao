@@ -20,7 +20,7 @@ import { createEd25519RegistrySnapshotDescriptorSignerV1 } from '@daoyuan/regist
 import { createPublishedWorkshopTrustedCatalogLoader } from '@daoyuan/validation/resolution/server';
 import { submissionContentCodec, type SubmissionContentData } from '@daoyuan/domain/submission/content';
 import { createDymodTestBuild, dymodTestPublicKeyValue, dymodTestSigningKeyId } from '@daoyuan/rules/testing/dymod-archive-fixtures';
-import { createDymodTestWorldbook } from '@daoyuan/domain/mod-content/testing/fixtures';
+import { createDymodTestWorldbook, dymodTestContentVersion } from '@daoyuan/domain/mod-content/testing/fixtures';
 
 const [outputPath] = process.argv.slice(2);
 if (!outputPath) throw new Error('Usage: script-install-fixture.ts <output JSON>');
@@ -84,7 +84,7 @@ function content(release: typeof releases[number]): SubmissionContentData {
     package: { type: 'mod', id: `mod:${publisherId}.${release.name}`, name: `${publisherId}.${release.name}`, version: release.version, displayName: `Script acceptance ${release.name}`, publisherId },
     summary: 'Disposable native script installation acceptance', tags: ['utility'],
     dependencies: { 'daoyuan.worldbook.core.mvu': OPENING_CORE_VERSIONS.join(' || ') }, conflicts: {},
-    contentVersion: 2, entries, openingPresets: {}, ordering, readme: null, styles: {}, assets: {},
+    contentVersion: dymodTestContentVersion, entries, openingPresets: {}, ordering, readme: null, styles: {}, assets: {},
   }).data;
 }
 
