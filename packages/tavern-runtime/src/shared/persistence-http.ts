@@ -17,13 +17,88 @@ function persistenceFailure(
   });
 }
 
+/**
+ * What one response body has done so far, for timeout diagnostics. Times are
+ * `performance.now()` readings and sizes are counts: it carries framing facts,
+ * never body content. `postTavernJson` keeps updating the same object while
+ * the body downloads and parses, so a holder can read it while the request is
+ * still unsettled.
+ */
+export type TavernBodyProgress = {
+  /** `content-length`; the encoded size when SillyTavern compresses the body. */
+  declaredBytes?: number;
+  /** The `content-encoding` token, or `other` for a value that is not a plain token list. */
+  encoding?: string;
+  /** Decoded bytes delivered so far. Absent when the body is not read as a stream. */
+  receivedBytes?: number;
+  lastChunkAt?: number;
+  /** The body finished downloading, which is when parsing starts. */
+  downloadedAt?: number;
+  parsedAt?: number;
+};
+
+/** Called once the response headers arrive, with the progress object that stays live. */
+export type TavernResponseObserver = (progress: TavernBodyProgress) => void;
+
+function readFramingHeaders(response: Record<string, unknown>): TavernBodyProgress {
+  const headers = response.headers;
+  const get = isRecord(headers) ? headers.get : undefined;
+  if (typeof get !== 'function') return {};
+  try {
+    const length: unknown = get.call(headers, 'content-length');
+    const encoding: unknown = get.call(headers, 'content-encoding');
+    const token = typeof encoding === 'string' ? encoding.trim().toLowerCase() : '';
+    return {
+      ...(typeof length === 'string' && /^\d{1,15}$/u.test(length) ? { declaredBytes: Number(length) } : {}),
+      ...(token === '' ? {} : { encoding: /^[a-z0-9, -]{1,32}$/u.test(token) ? token : 'other' }),
+    };
+  } catch {
+    return {};
+  }
+}
+
+/**
+ * Reads the body chunk by chunk, so a stalled download shows how many bytes
+ * arrived, then parses it. A response without a body stream keeps the single
+ * `json()` call, which cannot separate the two.
+ */
+async function readBodyJson(
+  response: Record<string, unknown>,
+  progress: TavernBodyProgress,
+): Promise<unknown> {
+  const stream = response.body;
+  const getReader = isRecord(stream) ? stream.getReader : undefined;
+  if (typeof getReader !== 'function') {
+    return (response.json as () => Promise<unknown>).call(response);
+  }
+  const reader = getReader.call(stream) as {
+    read(): Promise<{ done: boolean; value?: unknown }>;
+  };
+  const decoder = new TextDecoder();
+  const parts: string[] = [];
+  progress.receivedBytes = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    if (!ArrayBuffer.isView(value)) throw new TypeError('SillyTavern response body chunk is not binary');
+    progress.receivedBytes += value.byteLength;
+    progress.lastChunkAt = performance.now();
+    parts.push(decoder.decode(value, { stream: true }));
+  }
+  parts.push(decoder.decode());
+  progress.downloadedAt = performance.now();
+  const parsed = JSON.parse(parts.join('')) as unknown;
+  progress.parsedAt = performance.now();
+  return parsed;
+}
+
 export async function postTavernJson(
   sourceWindow: Window,
   context: Record<string, unknown>,
   pathname: string,
   body: Readonly<Record<string, unknown>>,
   signal?: AbortSignal,
-  onResponse?: () => void,
+  onResponse?: TavernResponseObserver,
 ): Promise<unknown> {
   const startedAt = performance.now();
   const response = await postTavern(
@@ -33,13 +108,14 @@ export async function postTavernJson(
     body,
     signal,
   );
+  const progress = readFramingHeaders(response);
   // Separates waiting for SillyTavern from reading and parsing its body.
-  onResponse?.();
+  onResponse?.(progress);
   if (typeof response.json !== 'function') {
     throw persistenceFailure('host-response-invalid', 'SillyTavern persistence was not confirmed', pathname, startedAt);
   }
   try {
-    return await response.json.call(response);
+    return await readBodyJson(response, progress);
   } catch (cause) {
     // Cancelling a read also interrupts its body; that is not a malformed response.
     if (signal?.aborted === true) {
