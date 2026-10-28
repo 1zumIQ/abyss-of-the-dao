@@ -14,8 +14,10 @@ import type { RegistryConsumerCacheRefreshTarget } from '@daoyuan/registry/domai
 import type {
   RegistryMaintenanceExecutionV1,
 } from '@daoyuan/registry/server/publication/maintenance';
-import type {
-  RegistryMetadataQueueDrainResult,
+import {
+  RegistryMetadataQueueBlockedError,
+  type RegistryMetadataQueueBlockedResult,
+  type RegistryMetadataQueueDrainResult,
 } from '@daoyuan/registry/server/publication/metadata-queue';
 
 import {
@@ -50,6 +52,24 @@ function queueMessage(body: unknown, attempts = 1): WorkshopCloudflareQueueMessa
       options?: Readonly<{ delaySeconds?: number }>,
     ) => void>(),
   };
+}
+
+function releaseBlockage(
+  leaseExpiresAt: string,
+): RegistryMetadataQueueBlockedResult {
+  return {
+    status: 'blocked',
+    requestId: actionRequestId,
+    kind: 'release_published',
+    reason: 'release_workflow',
+    leaseExpiresAt,
+  };
+}
+
+function blockedMaintenance(blocked: RegistryMetadataQueueBlockedResult): Error {
+  return new Error('REGISTRY_MAINTENANCE_QUEUE_BLOCKED', {
+    cause: new RegistryMetadataQueueBlockedError(blocked),
+  });
 }
 
 function batch(
@@ -394,6 +414,57 @@ describe('Workshop Registry metadata Queue consumer', () => {
 
     expect(message.retry).toHaveBeenCalledExactlyOnceWith({ delaySeconds: 6 });
     expect(message.ack).not.toHaveBeenCalled();
+  });
+
+  it('waits for a live release Workflow lease before retrying scheduled maintenance', async () => {
+    const message = queueMessage(registryMetadataQueueMessageCodec.encode({
+      kind: 'scheduled_reconciliation',
+    }));
+    const fixture = dependencies();
+    fixture.maintenance.runScheduledMaintenance.mockRejectedValue(
+      blockedMaintenance(releaseBlockage('2026-08-27T00:09:30.000Z')),
+    );
+
+    await routeWorkshopRegistryMetadataQueueBatch(
+      batch(message),
+      { DAOYUAN_ENVIRONMENT: 'preview' },
+      fixture.values,
+    );
+
+    expect(message.retry).toHaveBeenCalledExactlyOnceWith({ delaySeconds: 570 });
+    expect(message.ack).not.toHaveBeenCalled();
+    expect(mocks.report).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['continuation', 'consume_registry_metadata_drain'],
+    ['scheduled_reconciliation', 'consume_registry_metadata_maintenance'],
+  ] as const)('reports an expired release Workflow lease without polling it: %s', async (kind, operation) => {
+    const message = queueMessage(registryMetadataQueueMessageCodec.encode({ kind }), 3);
+    const fixture = dependencies();
+    const blocked = releaseBlockage('2026-08-26T23:58:00.000Z');
+    fixture.drainer.drainNextMetadataRequest.mockResolvedValue(blocked);
+    fixture.maintenance.runScheduledMaintenance.mockRejectedValue(
+      blockedMaintenance(blocked),
+    );
+
+    await routeWorkshopRegistryMetadataQueueBatch(
+      batch(message),
+      { DAOYUAN_ENVIRONMENT: 'preview' },
+      fixture.values,
+    );
+
+    expect(message.retry).toHaveBeenCalledExactlyOnceWith({ delaySeconds: 60 });
+    expect(message.ack).not.toHaveBeenCalled();
+    expect(mocks.report).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ blocked }),
+      expect.objectContaining({
+        operation,
+        attempt: 3,
+        workItemId: actionRequestId,
+        retryable: true,
+      }),
+    );
   });
 
   it('refreshes a recovered metadata commit even when changed is false', async () => {
