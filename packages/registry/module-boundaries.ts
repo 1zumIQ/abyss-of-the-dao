@@ -32,8 +32,22 @@ export default {
       importPath: '@daoyuan/registry/testing/modal-asset-fixture',
     },
   ],
+  privateAreas: [
+    // Per-kind release entry modal renderers.
+    { id: 'registry.ui.client.release.kinds', sourceRoot: `${root}/ui/client/release/kinds`, runtimeKind: 'client' },
+  ],
   allowedEdges: {
     'registry.messages': ['i18n.core'],
+    'registry.ui.client.release.kinds': [
+      'i18n.core',
+      'i18n.react',
+      'modal.entry',
+      'modal.portrait-controls',
+      'registry.domain',
+      'registry.messages',
+      'registry.ui',
+      'ui.badge',
+    ],
     'registry.action-slots': ['registry.domain'],
     'registry.client': [
       'domain.dymod',
@@ -52,7 +66,6 @@ export default {
       'modal.portrait-controls',
       'domain.dymod',
       'domain.entry-index',
-      'domain.mod-content',
       'domain.modal-asset',
       'domain.opening',
       'i18n.core',
@@ -63,6 +76,7 @@ export default {
       'registry.domain',
       'registry.messages',
       'registry.ui',
+      'registry.ui.client.release.kinds',
       'registry.ui.client.session',
       'shared-auth.contracts',
       'ui.app-entrance',
@@ -92,6 +106,8 @@ export default {
     'registry.domain': [
       'domain.assets',
       'domain.dymod',
+      'domain.entry-content',
+      'domain.entry-content.facts',
       'domain.entry-index',
       'domain.mod-content',
       'domain.modal-asset',
@@ -131,6 +147,8 @@ export default {
       'domain.dymod',
       'domain.dymod.compiler',
       'domain.dymod.signing',
+      'domain.entry-content',
+      'domain.entry-content.facts',
       'domain.mod-content',
       'domain.modal-asset',
       'domain.opening',
@@ -152,6 +170,9 @@ export default {
       'shared-auth.session-config',
       'shared-auth.session-server',
     ],
+  },
+  entryFamilies: {
+    'entry-kind-behavior': ['registry.ui.client.release.kinds'],
   },
   srcTopLevelRoots: [root],
   strictSourceRoots: [root],

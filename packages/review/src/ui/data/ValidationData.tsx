@@ -4,7 +4,7 @@ import { messages } from './messages';
 
 
 import type {
-  ReviewSubmissionDetailTransportV4,
+  ReviewSubmissionDetailTransport,
 } from '@daoyuan/review/domain';
 import { Badge } from '@daoyuan/ui/badge';
 import { LocatorLink } from '@daoyuan/review/ui/display/LocatorLink';
@@ -27,7 +27,7 @@ export function ValidationData({
 }: Readonly<{
   onOpenRelations?(targetId: string): void;
   submissionId: string;
-  validation: ReviewSubmissionDetailTransportV4['validation'];
+  validation: ReviewSubmissionDetailTransport['validation'];
 }>) {
   const translateCopy = useTranslations(messages);
   const { locale } = useLocale();

@@ -18,6 +18,7 @@ function availablePackage(): TrustedCatalogSnapshotDataV2['packages'][number] {
     id: knownPackageId,
     type: 'dlc',
     releases: [{
+      contentVersion: 1,
       availability: 'available',
       version: '1.0.0',
       artifactSha256: 'b'.repeat(64),

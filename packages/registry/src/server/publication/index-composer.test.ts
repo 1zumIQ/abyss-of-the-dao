@@ -58,6 +58,8 @@ function release(
     summary: 'A deterministic Registry Index composer fixture',
     tags: ['story'] as ['story'],
     publishedAt: '2026-07-20T00:00:00.000Z',
+    // A counted script makes the release entry-content 2.
+    contentVersion: options.scriptEntries ? 2 : 1,
     counts: {
       openingPresets: 0,
       dependencies: 1,
@@ -298,7 +300,8 @@ describe('Registry Index publication composer v1', () => {
       reason: 'composed-index-invalid',
       cause: {
         name: 'AggregateError',
-        errors: Array.from({ length: 3 }, () => expect.objectContaining({ name: 'RegistryCanonicalWireBytesVerificationError', reason: expect.any(String) })),
+        // V3, V2, then each registered compact version.
+        errors: Array.from({ length: 4 }, () => expect.objectContaining({ name: 'RegistryCanonicalWireBytesVerificationError', reason: expect.any(String) })),
       },
     });
   });
@@ -830,7 +833,7 @@ describe('Registry Index publication composer v1', () => {
     const historical = encodeRegistryCanonicalJson(registryIndexWireSchemaV1, {
       schemaVersion: 1,
       cardManifests: [],
-      packages: [{...modPackage({}), releases: modPackage({}).releases.map(({counts: {openingPresets: _openingPresets, scriptEntries: _scriptEntries, ...counts}, ...release}) => ({...release, counts}))}],
+      packages: [{...modPackage({}), releases: modPackage({}).releases.map(({contentVersion: _contentVersion, counts: {openingPresets: _openingPresets, scriptEntries: _scriptEntries, ...counts}, ...release}) => ({...release, counts}))}],
     });
     const previous = await verifyRegistryIndexCanonicalBytes(historical.bytes);
     const result = await composeMutation(
@@ -877,7 +880,7 @@ describe('Registry Index publication composer v1', () => {
     const v52 = await loadPublishedCardManifest('5.2.0');
     const bootstrap = await composeRegistryBootstrapBaseV1({
       cardManifests: [v52],
-      packages: [{...modPackage({}), releases: modPackage({}).releases.map(({counts: {openingPresets: _openingPresets, scriptEntries: _scriptEntries, ...counts}, ...release}) => ({...release, counts}))}],
+      packages: [{...modPackage({}), releases: modPackage({}).releases.map(({contentVersion: _contentVersion, counts: {openingPresets: _openingPresets, scriptEntries: _scriptEntries, ...counts}, ...release}) => ({...release, counts}))}],
     });
     await expect(composeMutation(bootstrap, {
       kind: 'package_withdrawn',

@@ -8,7 +8,7 @@ import { Button } from '@daoyuan/ui/button';
 
 import type {
   ReviewDecisionTransportV2,
-  ReviewSubmissionSectionTransportV3,
+  ReviewSubmissionSectionTransport,
 } from '@daoyuan/review/domain';
 import {
   ReviewSectionLink,
@@ -22,7 +22,7 @@ import { ReviewSection, type ReviewSectionVariant } from './ReviewSection';
 export interface DecisionResultProps {
   decision: ReviewDecisionTransportV2;
   feedback?: Extract<
-    ReviewSubmissionSectionTransportV3,
+    ReviewSubmissionSectionTransport,
     { kind: 'feedback' }
   > | null;
   submissionId: string;

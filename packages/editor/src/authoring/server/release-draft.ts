@@ -1,7 +1,7 @@
 import 'server-only';
 
 import { projectSubmissionContentToAuthoringDraft } from '@daoyuan/editor/authoring/domain';
-import type { AuthoringDraftDataV3 } from '@daoyuan/domain/mod-content';
+import type { AuthoringDraftData } from '@daoyuan/domain/mod-content';
 import { packageReleaseAuthoringSnapshotCodec } from '@daoyuan/publication/domain';
 import { canonicalJsonSha256 } from '@daoyuan/schema/canonical-json-identity';
 
@@ -49,7 +49,7 @@ export function projectPackageReleaseSnapshotToDraft(input: Readonly<{
   release: AuthoringPackageReleaseRow;
   snapshot: AuthoringPackageReleaseSnapshotRow;
   assets: readonly AuthoringPackageReleaseAssetRow[];
-}>): AuthoringDraftDataV3 | null {
+}>): AuthoringDraftData | null {
   const {
     packageRecordId,
     packageId,

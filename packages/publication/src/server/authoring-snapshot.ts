@@ -2,12 +2,12 @@ import 'server-only';
 
 import {
   authoringDraftCodec,
-  authoringDraftDataSchemaV3,
+  authoringDraftDataSchema,
 } from '@daoyuan/domain/mod-content';
 import {
   projectAuthoringDraftToSubmissionContent,
   submissionContentCodec,
-  type SubmissionContentDataV3,
+  type SubmissionContentData,
 } from '@daoyuan/domain/submission/content';
 import type { NormalizedPrivateImageMetadataV1 } from '@daoyuan/domain/assets';
 
@@ -35,7 +35,7 @@ export function createPackageReleaseAuthoringSnapshot(input: Readonly<{
   releaseId: string;
   sourceLineage: PublicationSourceLineageV1;
   environment: 'preview' | 'production';
-  submissionContent: SubmissionContentDataV3;
+  submissionContent: SubmissionContentData;
   releaseAssets: Readonly<Record<string, NormalizedPrivateImageMetadataV1>>;
 }>): PackageReleaseAuthoringSnapshotDataV3 {
   const {
@@ -54,22 +54,17 @@ export function createPackageReleaseAuthoringSnapshot(input: Readonly<{
   ) {
     throw new PublicationAuthoringSnapshotError();
   }
-  const draft = authoringDraftDataSchemaV3.parse({
+  const draft = authoringDraftDataSchema.parse({
     version: submissionContent.package.version,
     displayName: submissionContent.package.displayName,
     summary: submissionContent.summary,
     tags: [...submissionContent.tags],
     dependencies: { ...submissionContent.dependencies },
     conflicts: { ...submissionContent.conflicts },
+    contentVersion: submissionContent.contentVersion,
     entries: { ...submissionContent.entries },
     openingPresets: submissionContent.openingPresets,
-    ordering: {
-      worldbookOrder: [...submissionContent.ordering.worldbookOrder],
-      regexOrder: [...submissionContent.ordering.regexOrder],
-      styleOrder: [...submissionContent.ordering.styleOrder],
-      openingPresetOrder: [...submissionContent.ordering.openingPresetOrder],
-      scriptOrder: [...submissionContent.ordering.scriptOrder],
-    },
+    ordering: Object.fromEntries(Object.entries(submissionContent.ordering).map(([key, order]) => [key, [...order]])),
     readme: submissionContent.readme,
     styles: { ...submissionContent.styles },
     assets: Object.fromEntries(Object.entries(submissionContent.assets).map(

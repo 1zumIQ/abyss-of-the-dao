@@ -332,9 +332,10 @@ describe('frozen review transport envelopes', () => {
     });
   });
 
-  it('admits script entry summaries only in section v3 and detail v4', () => {
+  it('admits script entry summaries only at entry-content 2 in section v3 and detail v4', () => {
     const scriptSection = {
       kind: 'entries',
+      contentVersion: 2,
       items: [{
         entryId: sectionEntryId, type: 'script', label: 'Round counter', position: 0, enabled: false,
       }],
@@ -349,14 +350,23 @@ describe('frozen review transport envelopes', () => {
         schemaVersion, data: scriptSection,
       }).success).toBe(false);
     }
+    for (const contentVersion of [1, 3]) {
+      expect(reviewSubmissionSectionTransportCodec.safeDecode({
+        schemaVersion: 3, data: { ...scriptSection, contentVersion },
+      }).success).toBe(false);
+    }
     const detail = decodeFrozenBytes(reviewSubmissionDetailTransportCodec, frozenReviewDetailV2);
     const scriptEntrySection = {
-      kind: 'entry', entryId: sectionEntryId, type: 'script', preview: '{}', sourceByteLength: 2, truncated: false,
+      kind: 'entry', contentVersion: 2, entryId: sectionEntryId, type: 'script', preview: '{}', sourceByteLength: 2,
+      truncated: false,
     };
     expect(reviewSubmissionSectionTransportCodec.safeDecode({ schemaVersion: 3, data: scriptEntrySection }).success)
       .toBe(true);
     expect(reviewSubmissionSectionTransportCodec.safeDecode({ schemaVersion: 2, data: scriptEntrySection }).success)
       .toBe(false);
+    expect(reviewSubmissionSectionTransportCodec.safeDecode({
+      schemaVersion: 3, data: { ...scriptEntrySection, contentVersion: 1 },
+    }).success).toBe(false);
     expect(reviewSubmissionDetailTransportCodec.decode({ ...detail, schemaVersion: 3 }).data).toEqual(detail.data);
   });
 
@@ -389,28 +399,36 @@ describe('role-only review decision transport', () => {
 const frozenReviewDiffV1 = `{"schemaVersion":1,"data":{"isInitialRelease":false,"baselinePackage":{"type":"mod","id":"mod:pub_v1_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.snow","name":"pub_v1_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.snow","version":"1.0.0","displayName":"Snow","publisherId":"pub_v1_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},"currentPackage":{"type":"mod","id":"mod:pub_v1_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.snow","name":"pub_v1_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.snow","version":"1.1.0","displayName":"Snow","publisherId":"pub_v1_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},"packageChanges":[{"kind":"changed","pointer":"/summary","before":"Old","after":"New"}],"relationChanges":[],"entryChanges":[{"kind":"changed","entryId":"entry_01890d57-02d8-7cc1-98a1-123456789ac3","beforeType":"regex","afterType":"regex","beforeIndex":0,"afterIndex":0,"moved":false,"fieldChangeCount":1,"fieldChanges":[{"kind":"changed","pointer":"/content/findRegex"}],"fieldChangesTruncated":false}],"assetChanges":[],"readmeChange":null,"styleChanges":[],"summary":{"packageFieldChanges":1,"relationChanges":0,"entryChanges":1,"assetChanges":0,"textFileChanges":0},"sections":{"packageChanges":{"totalCount":1,"visibleCount":1,"truncated":false},"relationChanges":{"totalCount":0,"visibleCount":0,"truncated":false},"entryChanges":{"totalCount":1,"visibleCount":1,"truncated":false},"entryFieldChanges":{"totalCount":1,"visibleCount":1,"truncated":false},"valueChanges":{"totalCount":1,"visibleCount":1,"truncated":false},"assetChanges":{"totalCount":0,"visibleCount":0,"truncated":false},"styleChanges":{"totalCount":0,"visibleCount":0,"truncated":false}}}}`;
 
 describe('frozen review diff and raw entry envelopes', () => {
-  it('reads frozen v1 diff bytes unchanged and admits script kinds only in v2', () => {
+  it('reads frozen v1 diff bytes as entry-content 1 and admits script kinds only at entry-content 2', () => {
     const decoded = decodeFrozenBytes(reviewDiffDataTransportCodec, frozenReviewDiffV1);
     expect(decoded.schemaVersion).toBe(2);
+    expect(decoded.data.contentVersion).toBe(1);
     expect(decoded.data.entryChanges[0]).toMatchObject({ beforeType: 'regex', afterType: 'regex' });
     const scriptDiff = {
       ...decoded.data,
+      contentVersion: 2,
       entryChanges: [{ ...decoded.data.entryChanges[0], beforeType: 'script', afterType: 'script' }],
     };
     expect(reviewDiffDataTransportCodec.decode({ schemaVersion: 2, data: scriptDiff }).data).toEqual(scriptDiff);
+    expect(reviewDiffDataTransportCodec.safeDecode({
+      schemaVersion: 2, data: { ...scriptDiff, contentVersion: 1 },
+    }).success).toBe(false);
     expect(reviewDiffDataTransportCodec.safeDecode({ schemaVersion: 1, data: scriptDiff }).success).toBe(false);
     expect(reviewDiffDataTransportCodec.safeDecode({ schemaVersion: 3, data: decoded.data }).success).toBe(false);
   });
 
-  it('reads frozen v1 raw entry bytes and admits script entries only in v2', () => {
+  it('reads frozen v1 raw entry bytes as entry-content 1 and admits script entries only at entry-content 2', () => {
     const frozenRawV1 = `{"schemaVersion":1,"data":{"entryId":"${sectionEntryId}","type":"worldbook","content":{"unvalidated":true}}}`;
     const decoded = decodeFrozenBytes(reviewSubmissionEntryRawTransportCodec, frozenRawV1);
     expect(decoded).toEqual({
       schemaVersion: 2,
-      data: { entryId: sectionEntryId, type: 'worldbook', content: { unvalidated: true } },
+      data: { contentVersion: 1, entryId: sectionEntryId, type: 'worldbook', content: { unvalidated: true } },
     });
-    const script = { entryId: sectionEntryId, type: 'script', content: { name: 'Round counter' } };
+    const script = { contentVersion: 2, entryId: sectionEntryId, type: 'script', content: { name: 'Round counter' } };
     expect(reviewSubmissionEntryRawTransportCodec.decode({ schemaVersion: 2, data: script }).data).toEqual(script);
+    expect(reviewSubmissionEntryRawTransportCodec.safeDecode({
+      schemaVersion: 2, data: { ...script, contentVersion: 1 },
+    }).success).toBe(false);
     expect(reviewSubmissionEntryRawTransportCodec.safeDecode({ schemaVersion: 1, data: script }).success).toBe(false);
   });
 });

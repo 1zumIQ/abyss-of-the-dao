@@ -104,6 +104,8 @@ function projectTrustedPackages(index: RegistryIndex): readonly TrustedPackageV2
         blobIds: [],
         dependencies: release.dependencies,
         conflicts: release.conflicts,
+        // An empty placeholder inventory is entry-content 1.
+        contentVersion: 1,
         entries: [],
       })),
     };

@@ -18,7 +18,7 @@ import type {
   WorkshopReviewErrorCode,
 } from '@daoyuan/review/domain';
 import type {
-  SubmissionContentDataV3,
+  SubmissionContentData,
 } from '@daoyuan/domain/submission/content';
 import type {
   ValidationExecutionReportDataV1,
@@ -48,8 +48,8 @@ export type ReviewSubmissionRead = Readonly<{
   queueItem: ReviewQueueItemV1;
   baseReleaseId: string | null;
   workflowStatus: string;
-  contentEnvelope: Readonly<{ schemaVersion: 3; data: SubmissionContentDataV3 }>;
-  content: SubmissionContentDataV3;
+  contentEnvelope: Readonly<{ schemaVersion: 3; data: SubmissionContentData }>;
+  content: SubmissionContentData;
   validationSnapshot: ValidationSnapshotDataV3;
   validationReportEnvelope: Readonly<{
     schemaVersion: 1;

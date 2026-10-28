@@ -27,7 +27,7 @@ import {
 } from '@daoyuan/domain/resolution';
 import {
   submissionContentCodec,
-  type SubmissionContentDataV3,
+  type SubmissionContentData,
 } from '@daoyuan/domain/submission/content';
 
 import {
@@ -64,7 +64,7 @@ type PlannedPublicationAsset = z.infer<
 type BuildPublicationArtifactInput = Readonly<{
   buildPlan: VerifiedPublicationEnvelope<FrozenPublicationPlan>;
   sealedBuild?: VerifiedPublicationEnvelope<PublicationBuildData>;
-  submissionContent: VerifiedSizedPublicationEnvelope<SubmissionContentDataV3>;
+  submissionContent: VerifiedSizedPublicationEnvelope<SubmissionContentData>;
   trustedCatalog: TrustedCatalogSnapshotDataV2;
   assets: readonly PlannedPublicationAsset[];
   verificationContext: DymodArchiveVerificationContextV1;
@@ -95,7 +95,7 @@ function sameHash(left: string, right: string): boolean {
 }
 
 function matchesSourceMetadata(
-  content: SubmissionContentDataV3,
+  content: SubmissionContentData,
   assetId: string,
   metadata: NormalizedPrivateImageMetadataV1,
 ): boolean {
@@ -106,7 +106,7 @@ function matchesSourceMetadata(
 
 function requireFrozenInputs(input: BuildPublicationArtifactInput): Readonly<{
   buildPlan: FrozenPublicationPlan;
-  submissionContent: SubmissionContentDataV3;
+  submissionContent: SubmissionContentData;
   trustedCatalog: TrustedCatalogSnapshotDataV2;
   assets: readonly PlannedPublicationAsset[];
   verificationContext: DymodArchiveVerificationContextV1;
@@ -209,11 +209,12 @@ export async function buildPublicationArtifact(
   }
   const compilerInput = { submissionContent: frozen.submissionContent, verifiedPublicBlobs };
   const profile = frozen.buildPlan.buildProfile.contentCompiler;
-  // Profile v1 followed its frozen source envelope; later profiles have one output.
+  // Profile v1 followed its frozen source envelope and profile v2 has one
+  // output; profile v3 emits its lowest representable Manifest.
   const manifestVersion = profile.schemaVersion === 1
     ? z.object({ schemaVersion: z.union([z.literal(1), z.literal(2)]) })
       .parse(input.submissionContent.envelope).schemaVersion
-    : profile.schemaVersion;
+    : profile.schemaVersion === 2 ? 2 : undefined;
   const compiled = sealed === undefined
     ? compileDymodContent(compilerInput, { profile, manifestVersion })
     : requireSignedCompiledDymodContent(compilerInput, profile, sealed.signedManifest.manifest);

@@ -32,7 +32,7 @@ import type {
   RegistryCardManifestV1,
   RegistryIndex,
 } from '@daoyuan/domain/registry/snapshot';
-import { registryReleaseRuntimeEntryCount } from '@daoyuan/domain/registry/snapshot';
+import { isRegistryReleaseContentSupported, registryReleaseRuntimeEntryCount } from '@daoyuan/domain/registry/snapshot';
 
 import {
   asLocalPreviewSolverFailureError,
@@ -217,8 +217,11 @@ function createPackageCatalogNode(
       packageRecord: null,
     });
   }
+  // A release of an entry-content version this reader does not know is listed
+  // but never resolved, so only that release needs a newer runtime.
   const releases = pkg.releases
     .filter((release): release is AvailableRelease => release.availability === 'available'
+      && isRegistryReleaseContentSupported(release)
       && registryReleaseRuntimeEntryCount(release.counts) > 0)
     .sort((left, right) => semver.compare(left.version, right.version));
   return Object.freeze({

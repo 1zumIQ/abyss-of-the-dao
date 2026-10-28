@@ -5,8 +5,8 @@ import {
   WORKSHOP_TAVERN_HANDSHAKE_TIMEOUT_MS,
   WORKSHOP_TAVERN_OPERATION_TIMEOUT_MS,
   WORKSHOP_TAVERN_STARTUP_TIMEOUT_MS,
-  encodeWorkshopTavernFrameMessage,
   workshopTavernConnectionRequestCodec,
+  workshopTavernFrameMessageCodec,
   workshopTavernHostMessageCodec,
   type WorkshopTavernApplyPlanV2,
   type WorkshopTavernApplyPhaseV1,
@@ -166,7 +166,7 @@ type DeferredSessionInvalidation = Readonly<{
 }>;
 
 type ActionDelivery = Readonly<{
-  message: ReturnType<typeof encodeWorkshopTavernFrameMessage>;
+  message: ReturnType<typeof workshopTavernFrameMessageCodec.encode>;
   transfer?: Transferable[];
 }>;
 
@@ -507,7 +507,7 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
       sessionNonce: active.sessionNonce,
     });
     try {
-      active.port.postMessage(encodeWorkshopTavernFrameMessage({
+      active.port.postMessage(workshopTavernFrameMessageCodec.encode({
         source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
         channelId: active.channelId,
         sessionNonce: active.sessionNonce,
@@ -908,7 +908,7 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
     });
     port.start();
     try {
-      port.postMessage(encodeWorkshopTavernFrameMessage({
+      port.postMessage(workshopTavernFrameMessageCodec.encode({
         source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
         channelId: ready.channelId,
         sessionNonce: ready.sessionNonce,
@@ -959,7 +959,7 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
     }
     try {
       options.targetWindow.parent.postMessage(
-        encodeWorkshopTavernFrameMessage({
+        workshopTavernFrameMessageCodec.encode({
           source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
           channelId: control.channelId,
           sessionNonce: control.sessionNonce,
@@ -1055,7 +1055,7 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
           reject,
         }),
         (actionId, active) => ({
-          message: encodeWorkshopTavernFrameMessage({
+          message: workshopTavernFrameMessageCodec.encode({
             source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
             channelId: active.channelId,
             sessionNonce: active.sessionNonce,
@@ -1084,7 +1084,7 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
             indexBytes: Uint8Array.from(registrySnapshot.indexBytes),
           };
           return {
-            message: encodeWorkshopTavernFrameMessage({
+            message: workshopTavernFrameMessageCodec.encode({
               source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
               channelId: active.channelId,
               sessionNonce: active.sessionNonce,
@@ -1123,7 +1123,7 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
           ...(onState ? { onState } : {}),
         }),
         (actionId, active) => ({
-          message: encodeWorkshopTavernFrameMessage({
+          message: workshopTavernFrameMessageCodec.encode({
             source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
             channelId: active.channelId,
             sessionNonce: active.sessionNonce,
@@ -1144,7 +1144,7 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
           reject,
         }),
         (actionId, active) => ({
-          message: encodeWorkshopTavernFrameMessage({
+          message: workshopTavernFrameMessageCodec.encode({
             source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
             channelId: active.channelId,
             sessionNonce: active.sessionNonce,

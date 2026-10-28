@@ -7,12 +7,12 @@ import {
   reviewSubmissionSectionTransportCodec,
   type ListReviewQueueQueryV1,
   type ReviewQueueTransportV1,
-  type ReviewDiffDataTransportV2,
-  type ReviewSubmissionDetailTransportV4,
-  type ReviewSubmissionEntryRawTransportV2,
+  type ReviewSubmissionDetailTransport,
+  type ReviewSubmissionEntryRawTransport,
   type ReviewSubmissionSectionQueryV2,
-  type ReviewSubmissionSectionTransportV3,
+  type ReviewSubmissionSectionTransport,
 } from '@daoyuan/review/domain';
+import type { ReviewDiffDataTransport } from '@daoyuan/domain/content-diff';
 import {
   requestWorkshopData,
   WorkshopDataError,
@@ -48,7 +48,7 @@ export async function getReviewQueue(
 export async function getReviewSubmission(
   submissionId: string,
   options: Readonly<{ includeInitialSections?: boolean }> = {},
-): Promise<ReviewSubmissionDetailTransportV4> {
+): Promise<ReviewSubmissionDetailTransport> {
   const pathname = reviewSubmissionApiPath(submissionId);
   if (options.includeInitialSections) {
     try {
@@ -70,7 +70,7 @@ export async function getReviewSubmission(
 
 export async function getReviewSubmissionDiff(
   submissionId: string,
-): Promise<ReviewDiffDataTransportV2> {
+): Promise<ReviewDiffDataTransport> {
   return (await requestWorkshopData(
     reviewSubmissionDiffApiPath(submissionId),
     reviewDiffDataTransportCodec.decodedSchema,
@@ -80,7 +80,7 @@ export async function getReviewSubmissionDiff(
 export async function getReviewSubmissionSection(
   submissionId: string,
   section: ReviewSubmissionSectionQueryV2,
-): Promise<ReviewSubmissionSectionTransportV3> {
+): Promise<ReviewSubmissionSectionTransport> {
   return (await requestWorkshopData(
     reviewSubmissionSectionApiPath(submissionId, section),
     reviewSubmissionSectionTransportCodec.decodedSchema,
@@ -90,7 +90,7 @@ export async function getReviewSubmissionSection(
 export async function getReviewSubmissionEntry(
   submissionId: string,
   entryId: string,
-): Promise<ReviewSubmissionEntryRawTransportV2> {
+): Promise<ReviewSubmissionEntryRawTransport> {
   return (await requestWorkshopData(
     reviewSubmissionEntryApiPath(submissionId, entryId),
     reviewSubmissionEntryRawTransportCodec.decodedSchema,

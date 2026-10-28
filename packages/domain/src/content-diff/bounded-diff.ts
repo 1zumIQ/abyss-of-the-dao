@@ -8,8 +8,15 @@ import {
   normalizedTextSchema,
   packageIdentitySchemaV1,
   semverRangeSchema,
-  WORKSHOP_ENTRY_KINDS,
 } from '@daoyuan/domain/mod-content';
+import {
+  byWorkshopEntryContentVersion,
+  CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
+  workshopEntryKindSchemaAt,
+  type WorkshopEntryContentVersion,
+  type WorkshopEntryKindAt,
+} from '@daoyuan/domain/entry-content';
+
 import {
   reviewDiffDataSchemaV1,
   reviewDiffSummarySchemaV1,
@@ -19,7 +26,7 @@ import {
   type ReviewJsonValueChangeV1,
   type ReviewRelationDiffV1,
   type ReviewTextFileDiffV1,
-} from '@daoyuan/domain/content-diff';
+} from './diff';
 
 export const WORKSHOP_REVIEW_DIFF_VISIBLE_LIMITS = Object.freeze({
   packageChanges: 32,
@@ -151,13 +158,9 @@ const reviewRelationDiffTransportSchemaV1 = z.object({
   afterRange: reviewDiffBoundedSemverRangeSchema.nullable(),
 });
 
-/** Shipped v1 entry kinds; v2 adds Tavern Helper script entries. */
-const reviewDiffEntryKindsV1 = ['worldbook', 'character', 'regex'] as const;
-
 function reviewEntryDiffTransportSchema<Kind extends string>(
-  kinds: readonly [Kind, ...Kind[]],
+  kindSchema: z.ZodType<Kind>,
 ) {
-  const kindSchema = z.enum(kinds);
   return z.discriminatedUnion('kind', [
     z.object({
       kind: z.literal('added'),
@@ -353,7 +356,7 @@ const reviewDiffSectionsTransportSchemaV1 = z.object({
 });
 
 function reviewDiffDataTransportShape<Kind extends string>(
-  kinds: readonly [Kind, ...Kind[]],
+  kindSchema: z.ZodType<Kind>,
 ) {
   return z.object({
     isInitialRelease: z.boolean(),
@@ -363,7 +366,7 @@ function reviewDiffDataTransportShape<Kind extends string>(
       .max(WORKSHOP_REVIEW_DIFF_VISIBLE_LIMITS.packageChanges),
     relationChanges: z.array(reviewRelationDiffTransportSchemaV1)
       .max(WORKSHOP_REVIEW_DIFF_VISIBLE_LIMITS.relationChanges),
-    entryChanges: z.array(reviewEntryDiffTransportSchema(kinds))
+    entryChanges: z.array(reviewEntryDiffTransportSchema(kindSchema))
       .max(WORKSHOP_REVIEW_DIFF_VISIBLE_LIMITS.entryChanges),
     assetChanges: z.array(reviewAssetDiffTransportSchemaV1)
       .max(WORKSHOP_REVIEW_DIFF_VISIBLE_LIMITS.assetChanges),
@@ -376,7 +379,7 @@ function reviewDiffDataTransportShape<Kind extends string>(
 }
 
 type ReviewDiffDataTransportShape = z.infer<
-  ReturnType<typeof reviewDiffDataTransportShape<typeof WORKSHOP_ENTRY_KINDS[number]>>
+  ReturnType<typeof reviewDiffDataTransportShape<WorkshopEntryKindAt<WorkshopEntryContentVersion>>>
 >;
 
 function refineReviewDiffDataTransport(
@@ -509,12 +512,22 @@ function refineReviewDiffDataTransport(
   }
 }
 
-/** Browser-safe diff metadata. Full before/after bodies remain server-only. */
-export const reviewDiffDataTransportSchemaV1 = reviewDiffDataTransportShape(reviewDiffEntryKindsV1)
+/**
+ * Browser-safe diff metadata. Full before/after bodies remain server-only.
+ * Shipped V1 names entry-content 1 kinds. The Review and Authoring diff
+ * transports each own only the envelope around it.
+ */
+export const reviewDiffDataTransportSchemaV1 = reviewDiffDataTransportShape(workshopEntryKindSchemaAt(1))
   .superRefine(refineReviewDiffDataTransport);
-/** V2 admits script entries; shipped V1 readers reject them as an unknown kind. */
-export const reviewDiffDataTransportSchemaV2 = reviewDiffDataTransportShape(WORKSHOP_ENTRY_KINDS)
-  .superRefine(refineReviewDiffDataTransport);
+/**
+ * V2 names its entry-content version (`contentVersion`) and the kinds of that
+ * version; a reader rejects a version it does not know.
+ */
+export const reviewDiffDataTransportSchemaV2 = byWorkshopEntryContentVersion(
+  (version: WorkshopEntryContentVersion) => reviewDiffDataTransportShape(workshopEntryKindSchemaAt(version))
+    .extend({ contentVersion: z.literal(version) })
+    .superRefine(refineReviewDiffDataTransport),
+);
 
 type ReviewBoundedValueChangeV1 = z.infer<
   typeof reviewBoundedValueChangeSchemaV1
@@ -738,7 +751,7 @@ function projectTextFileChange(change: ReviewTextFileDiffV1) {
 
 export function projectReviewDiffDataTransport(
   raw: ReviewDiffDataV1,
-): ReviewDiffDataTransportV2 {
+): ReviewDiffDataTransport {
   const diff = reviewDiffDataSchemaV1.parse(raw);
   const valueBudget: ValueProjectionBudget = { visibleCount: 0 };
   const valueChangeTotal = diff.packageChanges.length
@@ -790,6 +803,7 @@ export function projectReviewDiffDataTransport(
   );
 
   return reviewDiffDataTransportSchemaV2.parse({
+    contentVersion: CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
     isInitialRelease: diff.isInitialRelease,
     baselinePackage: diff.baselinePackage,
     currentPackage: diff.currentPackage,
@@ -815,6 +829,6 @@ export function projectReviewDiffDataTransport(
 export type ReviewDiffDataTransportV1 = z.infer<
   typeof reviewDiffDataTransportSchemaV1
 >;
-export type ReviewDiffDataTransportV2 = z.infer<
+export type ReviewDiffDataTransport = z.infer<
   typeof reviewDiffDataTransportSchemaV2
 >;

@@ -126,6 +126,7 @@ async function seedUploadDraft(input: Readonly<{
   slug: string;
 }>): Promise<void> {
   const envelope = authoringDraftCodec.encode({
+    contentVersion: 2,
     version: '1.0.0', displayName: input.displayName, summary: '', tags: [],
     dependencies: {}, conflicts: {}, entries: {}, openingPresets: {},
     ordering: { worldbookOrder: [], regexOrder: [], styleOrder: [], openingPresetOrder: [], scriptOrder: [] },

@@ -70,16 +70,32 @@ export const workshopTavernCharacterBindingCodec =
     dataSchema: characterBindingSchemaV1,
   });
 
+const workshopTavernInstallationLedgerEnvelopeSchemaV2 = createEnvelopeSchema(
+  2,
+  workshopTavernInstallationLedgerDataSchemaV1,
+);
+
+/**
+ * Writes Ledger v2 down-level whenever it represents the inventory exactly,
+ * so a Scripts runtime released before script support still manages a
+ * scriptless installation after a rollback. Only an inventory recording a
+ * script needs v3, which that runtime rejects instead of misreading.
+ */
 export const workshopTavernInstallationLedgerCodec =
   createVersionedEnvelopeCodec({
     schemaVersion: 3,
     dataSchema: workshopTavernInstallationLedgerDataSchemaV2,
     persistedSchema: z.discriminatedUnion('schemaVersion', [
       createEnvelopeSchema(1, workshopTavernInstallationLedgerDataSchemaV1),
-      createEnvelopeSchema(2, workshopTavernInstallationLedgerDataSchemaV1),
+      workshopTavernInstallationLedgerEnvelopeSchemaV2,
       createEnvelopeSchema(3, workshopTavernInstallationLedgerDataSchemaV2),
     ]),
     migrate: (persisted) => persisted.data,
+    downlevel: [{
+      schemaVersion: 2,
+      envelopeSchema: workshopTavernInstallationLedgerEnvelopeSchemaV2,
+      lower: (data) => data,
+    }],
   });
 
 const componentSelectionCodec =

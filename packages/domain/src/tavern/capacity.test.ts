@@ -4,10 +4,7 @@ import {
   WORKSHOP_CONTENT_LIMITS,
   WORKSHOP_CONTENT_NAME_MAX_LENGTH,
 } from '@daoyuan/domain/dymod/content-text';
-import {
-  regexEntrySchemaV1,
-  worldbookEntrySchemaV1,
-} from '@daoyuan/domain/dymod/content-schemas';
+import { regexEntrySchemaV1, worldbookEntrySchemaV1 } from '@daoyuan/domain/entry-content/kind-content';
 import {
   WORKSHOP_TAVERN_HOST_MESSAGE_SCHEMA_VERSION,
   WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,

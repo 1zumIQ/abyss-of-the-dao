@@ -88,6 +88,7 @@ describe('pre-publication package resolution', () => {
       id: dependencyId,
       type: 'dlc',
       releases: [{
+        contentVersion: 1,
         availability: 'available',
         version: '1.2.0',
         artifactSha256: 'b'.repeat(64),
@@ -141,6 +142,7 @@ describe('pre-publication package resolution', () => {
       id: candidateId,
       type: 'mod',
       releases: [{
+        contentVersion: 1,
         availability: 'yanked',
         version: '2.0.0',
         artifactSha256: 'a'.repeat(64),
@@ -171,6 +173,7 @@ describe('pre-publication package resolution', () => {
       id: dependencyId,
       type: 'dlc',
       releases: [{
+        contentVersion: 1,
         availability: 'yanked',
         version: '1.2.0',
         artifactSha256: 'b'.repeat(64),
@@ -203,6 +206,7 @@ describe('pre-publication package resolution', () => {
       id: dependencyId,
       type: 'dlc',
       releases: [{
+        contentVersion: 1,
         availability: 'available',
         version: '1.0.0',
         artifactSha256: 'b'.repeat(64),

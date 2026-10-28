@@ -1,5 +1,4 @@
 'use client';
-import { DEFAULT_LOCALE, translate, type Locale } from '@daoyuan/i18n/core';
 import { useTranslations, useLocale } from '@daoyuan/i18n/react';
 import { messages } from './messages';
 import { Badge } from '@daoyuan/ui/badge';
@@ -9,22 +8,15 @@ import { Field, FieldLabel } from '@daoyuan/ui/field';
 import { ArrowDown, ArrowUp, GripVertical } from 'lucide-react';
 import { useCallback, useMemo } from 'react';
 
-import type { WorkshopAuthoringEntryListV2 } from '@daoyuan/editor/authoring/domain';
-import type { DraftEntryV3 } from '@daoyuan/domain/mod-content';
+import type { WorkshopAuthoringEntryList } from '@daoyuan/editor/authoring/domain';
 
 import { AccessibleSortableItem, AccessibleSortableList } from '@daoyuan/editor/ui/components/sortable-list';
 import { useDraftSectionSnapshot } from '../../state';
 import { localEntryIssues } from '@daoyuan/editor/ui/local-validation';
+import type { WorkshopDraftEntry } from '@daoyuan/domain/entry-content';
+import { entryTypeLabel } from './kinds';
 
-export type EntryListItem = WorkshopAuthoringEntryListV2['entries'][number];
-export function getEntryTypeCopy(locale: Locale = DEFAULT_LOCALE): Readonly<Record<DraftEntryV3['type'], string>> {
-  return {
-    worldbook: translate(messages, locale, "entryworkspace.worldbook"),
-    character: translate(messages, locale, "entryworkspace.character"),
-    regex: 'Regex',
-    script: translate(messages, locale, "entryworkspace.script"),
-  };
-}
+export type EntryListItem = WorkshopAuthoringEntryList['entries'][number];
 
 export function entrySelectionControlId(entryId: string): string {
   return `entry-select-${encodeURIComponent(entryId)}`;
@@ -71,7 +63,7 @@ export function EntryOrderGroup({
   const getEntrySortLabel = useCallback((entryId: string) => {
     const index = entryPositions.get(entryId);
     const entry = index === undefined ? undefined : allEntries[index];
-    return entry ? `${getEntryTypeCopy(locale)[entry.type]} ${entry.label}` : translateCopy("entryordergroup.entry");
+    return entry ? `${entryTypeLabel(entry.type, locale)} ${entry.label}` : translateCopy("entryordergroup.entry");
   }, [allEntries, entryPositions, locale, translateCopy]);
   const titleId = `${contextId}-title`;
   const reorderDisabled = disabled || orderingDisabled;
@@ -162,7 +154,7 @@ export function EntryOrderGroup({
 
 function SelectedEntryIssueCount({ entryId, issueCount }: Readonly<{ entryId: string; issueCount: number }>) {
   const { locale } = useLocale();
-  const entry = useDraftSectionSnapshot<DraftEntryV3>(`entry:${entryId}`)?.value;
+  const entry = useDraftSectionSnapshot<WorkshopDraftEntry>(`entry:${entryId}`)?.value;
   const localIssueCount = useMemo(() => entry ? localEntryIssues(entry, locale).length : 0, [entry, locale]);
   return <EntryIssueCount count={issueCount + localIssueCount} />;
 }
@@ -181,7 +173,7 @@ function EntrySummary({ entry, issueCount, selected }: Readonly<{
   return (
     <>
       <span className="c-entries-item__meta">
-        <Badge variant="outline" className="c-entries-item__type">{getEntryTypeCopy(locale)[entry.type]}</Badge>
+        <Badge variant="outline" className="c-entries-item__type">{entryTypeLabel(entry.type, locale)}</Badge>
         {selected ? <SelectedEntryIssueCount entryId={entry.entryId} issueCount={issueCount} /> : <EntryIssueCount count={issueCount} />}
       </span>
       <strong className="c-entries-item__label" title={entry.label}>{entry.label}</strong>

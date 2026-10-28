@@ -2,7 +2,7 @@ import 'server-only';
 
 import type { DraftAssetV1 } from '@daoyuan/domain/mod-content';
 import type {
-  SubmissionContentDataV3,
+  SubmissionContentData,
 } from '@daoyuan/domain/submission/content';
 import type {
   ValidationAssetSourceV1,
@@ -62,7 +62,7 @@ type ValidationReleaseAuthoringSnapshot = Readonly<{
   environment: 'preview' | 'production';
   content: Readonly<{
     schemaVersion: 3;
-    data: SubmissionContentDataV3;
+    data: SubmissionContentData;
   }>;
 }>;
 
@@ -77,7 +77,7 @@ export interface ValidationReleaseAuthoringSnapshotDecoder {
 function sameReleasedAsset(
   assetId: string,
   release: ValidationBaseReleaseRow,
-  snapshotAsset: SubmissionContentDataV3['assets'][string],
+  snapshotAsset: SubmissionContentData['assets'][string],
   row: ValidationBaseReleaseAssetRow,
 ): boolean {
   const source = snapshotAsset.source;

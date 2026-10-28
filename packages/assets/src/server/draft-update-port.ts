@@ -2,7 +2,7 @@ import 'server-only';
 
 import type {
   AuthoringDraftSliceAddressV2,
-  ReadonlyAuthoringDraftDataV3,
+  ReadonlyAuthoringDraftData,
 } from '@daoyuan/domain/mod-content';
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
@@ -19,11 +19,11 @@ type WorkshopImageDraftUpdateRecord = Readonly<{
 type WorkshopImageLockedDraft = Readonly<{
   packageRecordId: string;
   packageType: 'dlc' | 'mod';
-  draft: ReadonlyAuthoringDraftDataV3;
+  draft: ReadonlyAuthoringDraftData;
 }>;
 
 type WorkshopImageDraftUpdateProposal<Result> = Readonly<{
-  draft: ReadonlyAuthoringDraftDataV3;
+  draft: ReadonlyAuthoringDraftData;
   changedSlices: readonly AuthoringDraftSliceAddressV2[];
   identityDelta: Readonly<{
     createdEntryIds: readonly string[];

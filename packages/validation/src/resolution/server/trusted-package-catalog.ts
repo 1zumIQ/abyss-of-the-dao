@@ -2,12 +2,19 @@ import 'server-only';
 
 import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
 
-import type { WorkshopEntryKind } from '@daoyuan/domain/dymod/entry-kinds';
+import {
+  lowestWorkshopEntryContentVersion,
+  type WorkshopEntryContentVersion,
+  type WorkshopEntryKindAt,
+} from '@daoyuan/domain/entry-content';
 import {
   trustedPackageSchemaV2,
   type TrustedPackageReleaseV2,
   type TrustedPackageV2,
 } from '@daoyuan/domain/resolution/contracts';
+
+/** Kinds of every readable entry-content version. */
+type WorkshopEntryKind = WorkshopEntryKindAt<WorkshopEntryContentVersion>;
 
 export interface WorkshopTrustedPackageCatalogReadPort<Transaction> {
   loadTrustedPackages(transaction: Transaction): Promise<readonly TrustedPackageV2[]>;
@@ -69,6 +76,9 @@ function projectRelease(release: WorkshopCatalogReleaseRecord): TrustedPackageRe
     blobIds: [...release.blobIds].sort(compareUtf16CodeUnits),
     dependencies,
     conflicts,
+    // The release's own canonical tag keeps catalog identity independent of
+    // the reader's entry-content version.
+    contentVersion: lowestWorkshopEntryContentVersion(release.entries.map(({ kind }) => ({ type: kind }))),
     entries: release.entries.map(({ entryId, kind, defaultEnabled }) => ({
       entryId,
       kind,

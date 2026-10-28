@@ -1,6 +1,7 @@
 import 'server-only';
 
-import { workshopEntryOrderGroup } from '@daoyuan/domain/mod-content';
+import { CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION } from '@daoyuan/domain/entry-content';
+import { workshopEntryOrderGroup } from '@daoyuan/domain/entry-content/facts';
 import {
   cardComponentIdSchemaV1,
 } from '@daoyuan/domain/resolution';
@@ -8,9 +9,9 @@ import {
   packageReleaseAuthoringSnapshotCodec,
   packageReleaseEntryOrdinal,
   packageReleaseEntrySortKey,
-  packageReleasePrivateDataSchemaV4,
+  packageReleasePrivateDataSchema,
   type PackageReleasePrivateData,
-  type PackageReleaseEntryV4,
+  type PackageReleaseEntry,
   type PackageReleaseRelationV1,
 } from '@daoyuan/publication/domain';
 
@@ -73,7 +74,7 @@ function projectRelations(
 
 function projectEntries(
   read: PublicationFinalizationRead,
-): readonly PackageReleaseEntryV4[] {
+): readonly PackageReleaseEntry[] {
   const manifest = read.build.data.signedManifest.manifest;
   const files = new Map(manifest.payload.files.map((file) => [file.path, file]));
   const entries = Object.entries(manifest.payload.entries).map(([entryId, entry]) => {
@@ -92,7 +93,7 @@ function projectEntries(
       defaultEnabled: entry.defaultEnabled,
       contentHash: file.sha256,
       byteLength: file.byteLength,
-    } satisfies PackageReleaseEntryV4;
+    } satisfies PackageReleaseEntry;
   });
   entries.sort((left, right) => {
     const leftKey = packageReleaseEntrySortKey(left);
@@ -169,7 +170,8 @@ export function projectPackageRelease(
       };
     });
 
-    return packageReleasePrivateDataSchemaV4.parse({
+    return packageReleasePrivateDataSchema.parse({
+      contentVersion: CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
       releaseId: plan.plannedReleaseId,
       releasePublicationId: lineage.releasePublicationId,
       sourceLineage: lineage,

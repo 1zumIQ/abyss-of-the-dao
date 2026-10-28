@@ -19,7 +19,13 @@ import {
   type WorkshopDymodPublicKeyRegistryEnvelopeV1,
   type WorkshopReleaseDocument,
 } from '@daoyuan/domain/dymod/contracts';
-import { workshopReleaseInventoryEntryIds } from '@daoyuan/domain/dymod/entry-kinds';
+import { normalizeWorkshopEntryOrdering } from '@daoyuan/domain/entry-content';
+import {
+  isWorkshopEntityEntry,
+  isWorkshopInstallableEntry,
+  workshopEntryLocalId,
+  workshopReleaseInventoryEntryIds,
+} from '@daoyuan/domain/entry-content/facts';
 import { isSafeWorkshopMarkdownExternalLink } from '@daoyuan/domain/dymod/markdown-link-policy';
 import { workshopDymodPackageReleaseRootAssetIds } from '@daoyuan/domain/dymod/release-root-policy';
 import {
@@ -412,19 +418,18 @@ const releaseContentRule = defineRule<SignedContentsInput, TransportFinding>({
     if (
       !sameJson(document.dependencies, manifest.payload.dependencies)
       || !sameJson(document.conflicts, manifest.payload.conflicts)
-      || !sameJson(document.ordering, {
+      || !sameJson(document.ordering, normalizeWorkshopEntryOrdering({
         ...manifest.payload.ordering,
         openingPresetOrder: manifest.schemaVersion === 1 ? [] : manifest.payload.ordering.openingPresetOrder,
-        scriptOrder: manifest.schemaVersion === 3 ? manifest.payload.ordering.scriptOrder : [],
-      })
+      }))
       || !sameJson(document.openingPresets, manifest.schemaVersion === 1 ? {} : manifest.payload.openingPresets)
       || Object.keys(document.entries).length
         !== Object.keys(manifest.payload.entries).length
     ) {
       return rejected;
     }
-    const worldbookIds = new Set<number>();
-    const regexIds = new Set<string>();
+    // Worldbook numeric IDs and Regex UUIDs never compare equal across kinds.
+    const localIds = new Set<number | string>();
     for (const [entryId, releaseEntry] of Object.entries(document.entries)) {
       const manifestEntry = manifest.payload.entries[entryId];
       const content = entryDocuments.get(entryId);
@@ -441,15 +446,10 @@ const releaseContentRule = defineRule<SignedContentsInput, TransportFinding>({
         return rejected;
       }
       // Native script IDs are host locators, never part of the signed body.
-      if (releaseEntry.type === 'script') continue;
-      if (releaseEntry.type === 'regex') {
-        if (regexIds.has(releaseEntry.content.id)) return rejected;
-        regexIds.add(releaseEntry.content.id);
-      } else {
-        const worldbook = releaseEntry.content.worldbook;
-        if (worldbookIds.has(worldbook.id)) return rejected;
-        worldbookIds.add(worldbook.id);
-      }
+      const localId = workshopEntryLocalId(releaseEntry);
+      if (localId === null) continue;
+      if (localIds.has(localId)) return rejected;
+      localIds.add(localId);
     }
     if (entryDocuments.size !== Object.keys(manifest.payload.entries).length) {
       return rejected;
@@ -572,7 +572,7 @@ const resourceReferencesRule = defineRule<SignedContentsInput, TransportFinding>
     };
     for (const entry of Object.values(document.entries)) {
       // Regex and script bodies reference no package resources.
-      if (entry.type === 'regex' || entry.type === 'script') continue;
+      if (!isWorkshopEntityEntry(entry)) continue;
       for (const image of entry.content.images) {
         const assetId = assetIdByUrl.get(image.url);
         if (!assetId) return rejected;
@@ -623,19 +623,26 @@ const planInventoryRule = defineRule<Readonly<{
   ruleVersion: '1',
   target: 'Ordered source and target entry inventory',
   evaluate({ selection, document }) {
-    const orderedEntryIds = workshopReleaseInventoryEntryIds(document.ordering);
+    const signedEntryIds = workshopReleaseInventoryEntryIds(document.ordering);
     if (
-      new Set(orderedEntryIds).size !== orderedEntryIds.length
-      || orderedEntryIds.length !== Object.keys(document.entries).length
-      || orderedEntryIds.some((entryId) => document.entries[entryId] === undefined)
+      new Set(signedEntryIds).size !== signedEntryIds.length
+      || signedEntryIds.length !== Object.keys(document.entries).length
+      || signedEntryIds.some((entryId) => document.entries[entryId] === undefined)
     ) return rejected;
+    // A plan names exactly the entries the host installs.
+    const orderedEntryIds = signedEntryIds.filter((entryId) => {
+      const entry = document.entries[entryId];
+      return entry !== undefined && isWorkshopInstallableEntry(entry);
+    });
     const matchesPlanInventory = (
       planned: WorkshopTavernPlanSourcePackageV2 | WorkshopTavernPlanTargetPackageV2,
       exact: boolean,
     ) => {
       const selectedEntryIds = new Set(planned.entries.map(({ entryId }) => entryId));
       if (
-        selectedEntryIds.size !== planned.entries.length
+        // A plan package names the entry-content version its release was signed with.
+        planned.contentVersion !== document.contentVersion
+        || selectedEntryIds.size !== planned.entries.length
         || (exact && planned.entries.length !== orderedEntryIds.length)
       ) return false;
       const expectedEntryIds = orderedEntryIds.filter((entryId) => (

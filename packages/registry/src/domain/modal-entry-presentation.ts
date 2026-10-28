@@ -8,6 +8,7 @@ import {
   type ReleaseDocument,
 } from '@daoyuan/domain/registry/release-document';
 import { registryContentBaseUrlSchema } from '@daoyuan/domain/registry/snapshot';
+import { isWorkshopEntityEntry } from '@daoyuan/domain/entry-content/facts';
 
 class WorkshopModalEntryPresentationError extends Error {
   constructor(options?: ErrorOptions) {
@@ -42,7 +43,7 @@ export function projectWorkshopModalAsset(
 ): WorkshopModalAssetEnvelopeV4 {
   const entry = document.entries[entryId];
   // Only Worldbook and Character entities have a shared ModalAsset.
-  if (!entry || entry.type === 'regex' || entry.type === 'script') {
+  if (!entry || !isWorkshopEntityEntry(entry)) {
     throw new WorkshopModalEntryPresentationError();
   }
   const dimensionsByUrl = new Map(

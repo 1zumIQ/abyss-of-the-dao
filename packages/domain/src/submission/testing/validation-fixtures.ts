@@ -1,8 +1,8 @@
 import { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from '@daoyuan/domain/tavern/character-regex-contract';
 import {
   authoringDraftCodec,
-  authoringDraftDataSchemaV3,
-  type AuthoringDraftDataV3,
+  authoringDraftDataSchema,
+  type AuthoringDraftData,
 } from '@daoyuan/domain/mod-content';
 import {
   trustedCatalogSnapshotCodec,
@@ -85,8 +85,9 @@ function validWorldbook() {
   };
 }
 
-export function createValidValidationDraft(): AuthoringDraftDataV3 {
-  return authoringDraftDataSchemaV3.parse({
+export function createValidValidationDraft(): AuthoringDraftData {
+  return authoringDraftDataSchema.parse({
+    contentVersion: 2,
     version: '1.0.0',
     displayName: 'Snow',
     summary: 'A small Workshop test package.',
@@ -166,12 +167,12 @@ export function privateAssetSource(
 }
 
 export function createValidValidationSnapshot(options: Readonly<{
-  draft?: AuthoringDraftDataV3;
+  draft?: AuthoringDraftData;
   catalog?: TrustedCatalogSnapshotDataV2;
   assetSources?: Readonly<Record<string, ValidationAssetSourceV1>>;
   baseRelease?: ValidationSnapshotDataV3['baseRelease'];
 }> = {}): ValidationSnapshotDataV3 {
-  const draft = authoringDraftDataSchemaV3.parse(options.draft ?? createValidValidationDraft());
+  const draft = authoringDraftDataSchema.parse(options.draft ?? createValidValidationDraft());
   const draftEnvelope = authoringDraftCodec.encode(draft);
   const trustedCatalog = trustedCatalogSnapshotCodec.encode(
     options.catalog ?? createValidTrustedCatalog(),
@@ -210,7 +211,7 @@ export function createValidValidationDraftWithAssets(
   references: string,
 ) {
   const draft = createValidValidationDraft();
-  return authoringDraftDataSchemaV3.parse({
+  return authoringDraftDataSchema.parse({
     ...draft,
     styles: { 'assets/theme.css': references },
     ordering: { ...draft.ordering, styleOrder: ['assets/theme.css'] },

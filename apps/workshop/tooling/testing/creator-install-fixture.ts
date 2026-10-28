@@ -7,13 +7,13 @@ import { OPENING_CORE_VERSIONS } from '@daoyuan/content/versioning/cards';
 import { computeCardManifestHash } from '@daoyuan/domain/card-manifest';
 import { loadPublishedCardManifest } from '@daoyuan/card-data/manifests';
 import { initSync, solve_json as solveJson } from '@daoyuan/previewer/resolver-wasm';
-import { regexEntrySchemaV1 } from '@daoyuan/domain/mod-content';
+import { regexEntrySchemaV1 } from '@daoyuan/domain/entry-content/kind-content';
 import { buildDymodArchive } from '@daoyuan/rules/dymod-archive';
 import { compileDymodContent } from '@daoyuan/domain/dymod/compiler';
 import { createLocalPreviewResolverV1 } from '@daoyuan/previewer/domain/resolver/adapter';
 import { createJsonLocalPreviewSolverKernelV1 } from '@daoyuan/previewer/domain/resolver/kernel';
 import { identifyOpeningDirectory, openingDirectoryLocator } from '@daoyuan/domain/registry/opening-directory';
-import { identifyReleaseDocument } from '@daoyuan/domain/registry/release-document';
+import { encodeReleaseDocumentWireAt, identifyReleaseDocument, type ReleaseDocument } from '@daoyuan/domain/registry/release-document';
 import { identifyRegistryIndex, registryIndexWireSchemaV3, verifyRegistryIndexCanonicalBytes } from '@daoyuan/domain/registry/snapshot';
 import { createEd25519RegistrySnapshotDescriptorSignerV1 } from '@daoyuan/registry/server/publication/signer';
 import { createPublishedWorkshopTrustedCatalogLoader } from '@daoyuan/validation/resolution/server';
@@ -35,14 +35,15 @@ const packages = await Promise.all(['creator', 'regular'].map(async kind => {
   const content = submissionContentCodec.encode({
     package: identity, summary: 'Disposable native installation acceptance', tags: ['utility'],
     dependencies: { 'daoyuan.worldbook.core.mvu': OPENING_CORE_VERSIONS.join(' || ') }, conflicts: kind === 'creator' ? { [creatorId]: '*' } : {},
-    entries: { [entryId]: kind === 'creator' ? { type: 'regex', content: regex } : { type: 'worldbook', content: { displayName: 'Retained ordinary content', worldbook: createDymodTestWorldbook(), images: [] } } },
+    contentVersion: 2, entries: { [entryId]: kind === 'creator' ? { type: 'regex', content: regex } : { type: 'worldbook', content: { displayName: 'Retained ordinary content', worldbook: createDymodTestWorldbook(), images: [] } } },
     openingPresets: {}, ordering: { worldbookOrder: kind === 'regular' ? [entryId] : [], regexOrder: kind === 'creator' ? [entryId] : [], styleOrder: [], openingPresetOrder: [], scriptOrder: [] }, readme: null, styles: {}, assets: {},
   }).data;
   const compiled = compileDymodContent({ submissionContent: content, verifiedPublicBlobs: [] });
   const built = await buildDymodArchive(compiled, { ...fixture.options, verificationContext: { ...fixture.options.verificationContext, expectedPackage: content.package, packageRecordId: recordId, trustedCatalog } });
-  const document = await identifyReleaseDocument({ schemaVersion: 3, package: content.package, summary: content.summary, tags: content.tags,
+  // The ReleaseDocument follows the signed Manifest's version, as the projector does.
+  const document = await identifyReleaseDocument(encodeReleaseDocumentWireAt(compiled.manifestVersion, { schemaVersion: 3, contentVersion: 1, package: content.package, summary: content.summary, tags: content.tags,
     artifact: { sha256: built.artifactSha256, byteLength: built.artifactBytes.byteLength, mediaType: 'application/vnd.daoyuan.dymod+zip' }, dependencies: content.dependencies, conflicts: content.conflicts,
-    entries: compiled.entries, openingPresets: {}, ordering: content.ordering, readme: null, styles: {}, assets: {} });
+    entries: compiled.entries as ReleaseDocument['entries'], openingPresets: {}, ordering: content.ordering, readme: null, styles: {}, assets: {} }));
   return { kind, recordId, entryId, content, built, document };
 }));
 const directory = await identifyOpeningDirectory({ schemaVersion: 1, data: { sources: [], presets: [], atoms: {} } });

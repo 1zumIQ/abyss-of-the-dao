@@ -17,7 +17,7 @@ import { transitionDisposablePrivateImageToPendingDelete } from '@daoyuan/assets
 import {
   packageVersionSchema,
   type AuthoringDraftSliceAddressV2,
-  type ReadonlyAuthoringDraftDataV3,
+  type ReadonlyAuthoringDraftData,
 } from '@daoyuan/domain/mod-content';
 import { encodeAuthoringDraftForStorage } from '@daoyuan/editor/drafts/draft-storage';
 import { scheduleAssetGcCleanup, schedulePublicationCleanup } from '@daoyuan/database/workshop/cleanup-outbox';
@@ -80,8 +80,8 @@ const failure = (code: PersistenceFailure['code'], cause?: unknown): Persistence
 });
 
 function assetMutationChangedSlices(
-  current: ReadonlyAuthoringDraftDataV3,
-  proposed: ReadonlyAuthoringDraftDataV3,
+  current: ReadonlyAuthoringDraftData,
+  proposed: ReadonlyAuthoringDraftData,
 ): readonly AuthoringDraftSliceAddressV2[] {
   const addresses: AuthoringDraftSliceAddressV2[] = [
     { kind: 'assets', itemKey: '' },

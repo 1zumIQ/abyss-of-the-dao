@@ -41,6 +41,7 @@ const release = registryAvailablePackageReleaseSchemaV5.parse({
   summary: 'A frozen Registry publication source',
   tags: ['story'],
   publishedAt: '2026-07-20T00:00:00.000Z',
+  contentVersion: 1,
   counts: {
     openingPresets: 0,
     dependencies: 1,
@@ -78,7 +79,8 @@ const availablePackage = registryAvailablePackageSchemaV5.parse({
 
 /** Source v2/v3 release projections predate script counts. */
 const { scriptEntries: _scriptEntries, ...historicalCounts } = release.counts;
-const historicalRelease = { ...release, counts: historicalCounts };
+const { contentVersion: _contentVersion, ...untaggedRelease } = release;
+const historicalRelease = { ...untaggedRelease, counts: historicalCounts };
 
 const withdrawnPackage = registryWithdrawnPackageSchemaV2.parse({
   packageId,

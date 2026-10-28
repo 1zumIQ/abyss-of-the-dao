@@ -50,9 +50,9 @@ describe('deterministic Dymod archive builder', () => {
 
   it('reconstructs the historical V1 golden ZIP from the pre-upgrade implementation', async () => {
     const fixture = createDymodTestBuild({ assetCount: 2 });
-    const { openingPresets, ordering, entries, ...source } = dymodManifestPayloadSourceSchemaV3.parse(fixture.input.manifestPayloadSource);
+    const { contentVersion, openingPresets, ordering, entries, ...source } = dymodManifestPayloadSourceSchemaV3.parse(fixture.input.manifestPayloadSource);
     const { openingPresetOrder, scriptOrder, ...historicalOrdering } = ordering;
-    void openingPresets; void openingPresetOrder; void scriptOrder;
+    void contentVersion; void openingPresets; void openingPresetOrder; void scriptOrder;
     const historical = await buildDymodArchive({
       manifestVersion: 1,
       manifestPayloadSource: { ...source, entries: scriptlessEntries(entries), ordering: historicalOrdering },
@@ -75,9 +75,9 @@ describe('deterministic Dymod archive builder', () => {
 
   it('reconstructs the historical V2 golden ZIP from the pre-script implementation', async () => {
     const fixture = createDymodTestBuild({ assetCount: 2 });
-    const { ordering, entries, ...source } = dymodManifestPayloadSourceSchemaV3.parse(fixture.input.manifestPayloadSource);
+    const { contentVersion, ordering, entries, ...source } = dymodManifestPayloadSourceSchemaV3.parse(fixture.input.manifestPayloadSource);
     const { scriptOrder, ...historicalOrdering } = ordering;
-    void scriptOrder;
+    void contentVersion; void scriptOrder;
     const historical = await buildDymodArchive({
       manifestVersion: 2,
       manifestPayloadSource: { ...source, entries: scriptlessEntries(entries), ordering: historicalOrdering },
@@ -117,7 +117,7 @@ describe('deterministic Dymod archive builder', () => {
     expect(second.artifactSha256).toBe(first.artifactSha256);
     expect(first.manifest.schemaVersion).toBe(3);
     expect(first.artifactSha256).toBe(
-      '3172e31a10ca74d7e58f2d23f7ee789c96608c6c6a9c2c4dd34ad1f7c6fd5856',
+      '0651bad2ee27c1c02ee44843ef7820bc05896da5c57d23178f776dff9f5ddd05',
     );
     expect(inspectDymodRawZipProfile(first.artifactBytes).entries.map(({ path }) => path)).toEqual([
       'manifest.json',
@@ -440,6 +440,7 @@ describe('deterministic Dymod archive builder', () => {
             type: 'dlc',
             reason: 'soft_deleted',
             releases: [{
+              contentVersion: 1,
               availability: 'available',
               version: '1.0.0',
               artifactSha256: 'b'.repeat(64),

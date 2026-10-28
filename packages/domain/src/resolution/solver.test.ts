@@ -85,6 +85,7 @@ function release(
     blobIds: [],
     dependencies,
     conflicts: {},
+    contentVersion: 1,
     entries: [],
     ...options,
   };

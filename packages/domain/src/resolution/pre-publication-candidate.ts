@@ -1,6 +1,7 @@
 import semver from 'semver';
 import { z } from 'zod';
 
+import { lowestWorkshopEntryContentVersion } from '@daoyuan/domain/entry-content';
 import { hasExplicitPrereleaseComparator } from '@daoyuan/domain/mod-content';
 
 import {
@@ -13,7 +14,8 @@ import {
   resolverRequestDataSchemaV1,
   resolverIssueSchemaV1,
   trustedCatalogSnapshotDataSchemaV2,
-  trustedPackageReleaseBaseSchemaV2,
+  trustedPackageEntryDefinitionsSchema,
+  trustedPackageReleaseBaseSchemaV1,
   type ResolvedResponseDataV1,
   type TrustedCardManifestV1,
   type TrustedCatalogSnapshotDataV2,
@@ -50,10 +52,10 @@ const unique = <Value>(
 export const prePublicationPackageCandidateSchemaV1 = z.strictObject({
   id: packageIdSchemaV1,
   type: packageTypeSchemaV1,
-  version: trustedPackageReleaseBaseSchemaV2.shape.version,
-  dependencies: trustedPackageReleaseBaseSchemaV2.shape.dependencies,
-  conflicts: trustedPackageReleaseBaseSchemaV2.shape.conflicts,
-  entries: trustedPackageReleaseBaseSchemaV2.shape.entries,
+  version: trustedPackageReleaseBaseSchemaV1.shape.version,
+  dependencies: trustedPackageReleaseBaseSchemaV1.shape.dependencies,
+  conflicts: trustedPackageReleaseBaseSchemaV1.shape.conflicts,
+  entries: trustedPackageEntryDefinitionsSchema,
 }).superRefine((candidate, context) => {
   if (!candidate.id.startsWith(`${candidate.type}:`)) {
     context.addIssue({
@@ -189,7 +191,7 @@ export const prePublicationCandidateResolutionAttemptSchemaV1 = z.discriminatedU
 
 export const prePublicationCandidateResolutionSchemaV1 = z.strictObject({
   resolvable: z.boolean(),
-  compatibleCoreVersions: z.array(trustedPackageReleaseBaseSchemaV2.shape.version),
+  compatibleCoreVersions: z.array(trustedPackageReleaseBaseSchemaV1.shape.version),
   attempts: z.array(prePublicationCandidateResolutionAttemptSchemaV1).min(1),
 });
 
@@ -220,6 +222,7 @@ function catalogWithCandidate(
           blobIds: [],
           dependencies: candidate.dependencies,
           conflicts: candidate.conflicts,
+          contentVersion: lowestWorkshopEntryContentVersion(candidate.entries.map(({ kind }) => ({ type: kind }))),
           entries: candidate.entries,
         }],
       },

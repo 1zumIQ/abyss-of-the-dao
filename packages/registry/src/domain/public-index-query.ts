@@ -7,6 +7,12 @@ import semver from 'semver';
 import { z } from 'zod';
 import { compareSearchRank } from '@daoyuan/search/ranking';
 import { createSubstringSearchProvider } from '@daoyuan/search/substring';
+import {
+  CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
+  workshopEntryKindShapeAt,
+  workshopEntryKindsAt,
+} from '@daoyuan/domain/entry-content';
+import { registryEntryCountKey } from '@daoyuan/domain/registry/release-document';
 
 import {
   packageVersionSchema,
@@ -70,12 +76,11 @@ import type {
   RegistryIndex,
 } from '@daoyuan/domain/registry/snapshot';
 
+const materializedCountSchema = z.number().int().nonnegative().safe();
+
 /** In-process query result; never serialized, so it states every current count. */
 const materializedReleaseContentCountsSchemaV1 = z.strictObject({
-  worldbook: z.number().int().nonnegative().safe(),
-  character: z.number().int().nonnegative().safe(),
-  regex: z.number().int().nonnegative().safe(),
-  script: z.number().int().nonnegative().safe(),
+  ...workshopEntryKindShapeAt(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION, materializedCountSchema),
   openingPresets: z.number().int().nonnegative().safe().optional().default(0),
   styles: z.number().int().nonnegative().safe(),
   assets: z.number().int().nonnegative().safe(),
@@ -754,10 +759,8 @@ function exactRelease(
     tags: release.tags,
     publishedAt: release.publishedAt,
     contentCounts: {
-      worldbook: release.counts.worldbookEntries,
-      character: release.counts.characterEntries,
-      regex: release.counts.regexEntries,
-      script: release.counts.scriptEntries,
+      ...Object.fromEntries(workshopEntryKindsAt(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION)
+        .map((kind) => [kind, release.counts[registryEntryCountKey(kind)]])),
       openingPresets: release.counts.openingPresets,
       styles: release.counts.styles,
       assets: release.counts.assets,

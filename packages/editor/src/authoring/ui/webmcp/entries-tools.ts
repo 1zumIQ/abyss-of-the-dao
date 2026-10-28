@@ -10,7 +10,12 @@ import {
   entryLabelSchema,
   entryIdSchema,
 } from '@daoyuan/domain/mod-content/primitives';
-import { worldbookEntityDisplayNameSchemaV1 } from '@daoyuan/domain/mod-content';
+import {
+  WORKSHOP_ENTRY_ORDERING_KEYS,
+  workshopEntryOrderingKey,
+  type WorkshopEntryOrderingKey,
+} from '@daoyuan/domain/entry-content/facts';
+import { workshopDymodEntityDisplayNameSchemaV1 } from '@daoyuan/domain/dymod/identity-contracts';
 
 import {
   currentBindingFor,
@@ -35,7 +40,7 @@ const createActionShape = {
 const createEntityActionSchema = z.strictObject({
   ...createActionShape,
   type: z.enum(['worldbook', 'character']),
-  label: worldbookEntityDisplayNameSchemaV1,
+  label: workshopDymodEntityDisplayNameSchemaV1,
 });
 const createRegexActionSchema = z.strictObject({
   ...createActionShape,
@@ -207,12 +212,18 @@ async function manageEntries(
       };
     }
     case 'reorder': {
-      // Without script editing, scripts keep their current order.
-      const scriptOrder = 'scriptOrder' in input
-        ? input.scriptOrder
-        : (await readEntries(runtime, signal)).entries
-          .filter((entry) => entry.type === 'script')
-          .map((entry) => entry.entryId);
+      // Orderings the input omits (scripts without script editing) keep
+      // their current order.
+      const given: Partial<Record<WorkshopEntryOrderingKey, readonly string[]>> = input;
+      const current = WORKSHOP_ENTRY_ORDERING_KEYS.every((key) => given[key] !== undefined)
+        ? []
+        : (await readEntries(runtime, signal)).entries;
+      const ordering = Object.fromEntries(WORKSHOP_ENTRY_ORDERING_KEYS.map((key) => [
+        key,
+        given[key] ?? current
+          .filter((entry) => workshopEntryOrderingKey(entry.type) === key)
+          .map((entry) => entry.entryId),
+      ])) as Record<WorkshopEntryOrderingKey, readonly string[]>;
       const result = await structural(
         runtime,
         'reorder_draft_entries',
@@ -220,9 +231,7 @@ async function manageEntries(
         (expectedRevision) => runtime.api.reorderEntries({
           draftId: runtime.draftId,
           expectedRevision,
-          worldbookOrder: input.worldbookOrder,
-          regexOrder: input.regexOrder,
-          scriptOrder,
+          ...ordering,
         }),
         ['entries'],
       );

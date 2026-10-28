@@ -56,15 +56,17 @@ describe('inline opening preset publication', () => {
     expect(compiled.files).toEqual([]);
     expect(compiled.entries).toEqual({});
     const result = await buildDymodArchive(compiled, fixture.options);
-    expect(result.manifest.schemaVersion).toBe(3);
-    expect(workshopDymodManifestSchemaV3.parse(result.manifest).payload.openingPresets).toEqual(content.openingPresets);
+    // A preset-only package is entry-content 1, which Manifest v2 represents.
+    expect(result.manifest.schemaVersion).toBe(2);
+    expect(workshopDymodManifestSchemaV2.parse(result.manifest).payload.openingPresets).toEqual(content.openingPresets);
     expect(workshopDymodManifestSchemaV1.safeParse(result.manifest).success).toBe(false);
-    expect(workshopDymodManifestSchemaV2.safeParse(result.manifest).success).toBe(false);
+    expect(workshopDymodManifestSchemaV3.safeParse(result.manifest).success).toBe(false);
     const verified = await readDymodArchive(result.artifactBytes, fixture.options);
     expect(verified.manifest).toEqual(result.manifest);
-    expect(() => fixture.options.signatureVerifier.verify({ ...result.manifest, payload: { ...result.manifest.payload, openingPresets: { [entryId]: { ...preset, displayName: '篡改' } } } })).toThrow();
+    const tampered: unknown = { ...result.manifest, payload: { ...result.manifest.payload, openingPresets: { [entryId]: { ...preset, displayName: '篡改' } } } };
+    expect(() => fixture.options.signatureVerifier.verify(tampered as typeof result.manifest)).toThrow();
     const artifact = { sha256: result.artifactSha256, byteLength: result.artifactBytes.byteLength, mediaType: 'application/vnd.daoyuan.dymod+zip' };
-    expect(workshopReleaseDocumentSchemaV3.safeParse({ schemaVersion: 3, package: content.package, summary: content.summary, tags: [], artifact, dependencies: {}, conflicts: {}, entries: {}, openingPresets: content.openingPresets, ordering: content.ordering, readme: null, styles: {}, assets: {} }).success).toBe(true);
+    expect(workshopReleaseDocumentSchemaV3.safeParse({ schemaVersion: 3, contentVersion: 2, package: content.package, summary: content.summary, tags: [], artifact, dependencies: {}, conflicts: {}, entries: {}, openingPresets: content.openingPresets, ordering: content.ordering, readme: null, styles: {}, assets: {} }).success).toBe(true);
     expect(() => requireSignedCompiledDymodContent({ submissionContent: { ...content, openingPresets: { [entryId]: { ...preset, displayName: '未签内容' } } }, verifiedPublicBlobs: [] }, DYMOD_CONTENT_COMPILER_PROFILE_V1, result.manifest)).toThrow();
   });
 
@@ -99,9 +101,9 @@ describe('inline opening preset publication', () => {
 
   it('verifies V1 protected bytes with their original version and rejects a retagged root', () => {
     const { input } = createDymodTestBuild();
-    const { openingPresets: ignored, ordering, entries, ...payload } = input.manifestPayloadSource;
+    const { contentVersion: ignoredTag, openingPresets: ignored, ordering, entries, ...payload } = input.manifestPayloadSource;
     const { openingPresetOrder: ignoredOrder, scriptOrder: ignoredScriptOrder, ...oldOrdering } = ordering;
-    void ignored; void ignoredOrder; void ignoredScriptOrder;
+    void ignoredTag; void ignored; void ignoredOrder; void ignoredScriptOrder;
     const v1Entries = Object.fromEntries(Object.entries(entries).map(([entryId, entry]) => {
       if (entry.type === 'script') throw new Error('Historical V1 manifests cannot contain scripts');
       return [entryId, entry];

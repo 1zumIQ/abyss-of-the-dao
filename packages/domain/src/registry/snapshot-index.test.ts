@@ -4,7 +4,9 @@ import { describe, expect, it } from 'vitest';
 import {
   decodeRegistryIndexWire,
   encodeRegistryIndexWire,
+  encodeRegistryIndexWireAt,
   identifyRegistryIndex,
+  isRegistryReleaseContentSupported,
   registryIndexWireSchemaV3,
   registryIndexWireSchemaV4,
 } from './snapshot-index';
@@ -51,6 +53,48 @@ const frozenIndexV3 = {
   }],
 };
 
+// Frozen V3 shape with a yanked opening-only release and omitted zero counts.
+const scriptlessFrozenIndexV3 = {
+  schemaVersion: 3,
+  cardManifests: [],
+  openingDirectory: frozenIndexV3.openingDirectory,
+  packages: [{
+    packageId: 'mod:pub_v1_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.reader',
+    type: 'mod', availability: 'available',
+    publisher: {
+      publisherId: 'pub_v1_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+      currentDisplayName: 'Reader fixture', currentAvatarUrl: null,
+    },
+    releases: [{
+      version: '1.1.0', availability: 'yanked', displayName: 'Reader fixture',
+      summary: 'Opening-only release', tags: ['story'], publishedAt: '2026-09-14T00:00:00.000Z',
+      counts: { dependencies: 0, conflicts: 0, worldbookEntries: 0, characterEntries: 0, regexEntries: 0, styles: 0, assets: 0, openingPresets: 2 },
+      dependencies: {}, conflicts: {},
+      artifact: { sha256: 'f'.repeat(64), byteLength: 256, mediaType: 'application/vnd.daoyuan.dymod+zip' },
+      releaseDocument: {
+        pathname: 'packages/018f0000-0000-7000-8000-000000000002/releases/1.1.0/release-document.json',
+        sha256: '1'.repeat(64), byteLength: 200, mediaType: 'application/json',
+      },
+      thumbnail: null,
+    }, {
+      version: '1.0.0', availability: 'available', displayName: 'Reader fixture',
+      summary: 'Frozen release', tags: [], publishedAt: '2026-09-13T00:00:00.000Z',
+      counts: { dependencies: 1, conflicts: 0, worldbookEntries: 1, characterEntries: 0, regexEntries: 2, styles: 0, assets: 1, openingPresets: 0 },
+      dependencies: { 'daoyuan.core': '>=5.2.0 <6.0.0' }, conflicts: {},
+      artifact: { sha256: 'b'.repeat(64), byteLength: 512, mediaType: 'application/vnd.daoyuan.dymod+zip' },
+      releaseDocument: {
+        pathname: 'packages/018f0000-0000-7000-8000-000000000002/releases/1.0.0/release-document.json',
+        sha256: 'c'.repeat(64), byteLength: 256, mediaType: 'application/json',
+      },
+      thumbnail: {
+        pathname: `packages/018f0000-0000-7000-8000-000000000002/releases/1.0.0/assets/${'d'.repeat(64)}.webp`,
+        sha256: 'd'.repeat(64), byteLength: 128, mediaType: 'image/webp',
+        width: 32, height: 32, blurDataURL: 'data:image/webp;base64,AAAA',
+      },
+    }],
+  }, frozenIndexV3.packages[1]],
+};
+
 describe('Registry Index compact wire', () => {
   it('retains frozen V3 identity and reconstructs its full catalog from the compact wire', async () => {
     const historical = await identifyRegistryIndex(frozenIndexV3);
@@ -66,21 +110,57 @@ describe('Registry Index compact wire', () => {
     expect(registryIndexWireSchemaV3.safeParse(compact).success).toBe(false);
   });
 
-  it('writes V5 only when a release counts scripts, keeping scriptless bytes readable as V4', () => {
+  it('emits down-level V4 unless a release is a later entry-content version, which only V5 represents', () => {
     const index = decodeRegistryIndexWire(frozenIndexV3);
     const scriptless = encodeRegistryIndexWire(index);
     expect(scriptless.schemaVersion).toBe(4);
     // Scripts runtimes released before script support read the frozen V4 shape.
     expect(registryIndexWireSchemaV4.safeParse(scriptless).success).toBe(true);
+    expect(encodeRegistryIndexWireAt(5, index)).toEqual({ ...scriptless, schemaVersion: 5 });
 
     const pkg = index.packages[0];
     if (pkg.availability !== 'available') throw new Error('Expected available fixture');
+    pkg.releases[0].contentVersion = 2;
     pkg.releases[0].counts.scriptEntries = 2;
     const scripted = encodeRegistryIndexWire(index);
     expect(scripted.schemaVersion).toBe(5);
+    expect(JSON.stringify(scripted)).toContain('"contentVersion":2');
     expect(JSON.stringify(scripted)).toContain('"scriptEntries":2');
     expect(registryIndexWireSchemaV4.safeParse({ ...scripted, schemaVersion: 4 }).success).toBe(false);
     expect(decodeRegistryIndexWire(scripted)).toEqual(index);
+    expect(() => encodeRegistryIndexWireAt(4, index)).toThrow(TypeError);
+  });
+
+  it('isolates a release of an unknown entry-content version and checks known tags', () => {
+    const index = decodeRegistryIndexWire(frozenIndexV3);
+    const pkg = index.packages[0];
+    if (pkg.availability !== 'available') throw new Error('Expected available fixture');
+    pkg.releases[0].contentVersion = 9;
+    pkg.releases[0].counts = { ...pkg.releases[0].counts, widgetEntries: 1 };
+    const wire = encodeRegistryIndexWire(index);
+    expect(wire.schemaVersion).toBe(5);
+    const decoded = decodeRegistryIndexWire(wire);
+    const [future, ...rest] = decoded.packages[0]!.availability === 'available' ? decoded.packages[0]!.releases : [];
+    expect(future).toMatchObject({ contentVersion: 9, counts: { widgetEntries: 1 } });
+    expect(isRegistryReleaseContentSupported(future!)).toBe(false);
+    expect(rest.every(isRegistryReleaseContentSupported)).toBe(true);
+
+    const compact = JSON.parse(JSON.stringify(wire)) as { packages: { releases: { contentVersion?: number; counts: Record<string, number> }[] }[] };
+    compact.packages[0]!.releases[0]!.contentVersion = 1;
+    expect(() => decodeRegistryIndexWire(compact)).toThrow();
+    compact.packages[0]!.releases[0]!.contentVersion = undefined;
+    expect(() => decodeRegistryIndexWire(JSON.parse(JSON.stringify(compact)))).toThrow();
+    delete compact.packages[0]!.releases[0]!.counts.widgetEntries;
+    compact.packages[0]!.releases[0]!.counts.scriptEntries = 1;
+    expect(() => decodeRegistryIndexWire(JSON.parse(JSON.stringify(compact)))).toThrow();
+  });
+
+  it('writes the exact bytes of the shipped V4 writer for a scriptless Index', () => {
+    // Golden canonical bytes from the shipped compact V4 writer at bd3063dbe, before Index V5.
+    const shippedV4 = '{"cardManifests":[],"openingDirectory":{"byteLength":128,"sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},"packages":[{"packageId":"mod:pub_v1_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.reader","packageRecordId":"018f0000-0000-7000-8000-000000000002","publisher":{"currentDisplayName":"Reader fixture"},"releases":[{"artifact":{"byteLength":256,"sha256":"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"},"availability":"yanked","counts":{"openingPresets":2},"displayName":"Reader fixture","publishedAt":"2026-09-14T00:00:00.000Z","releaseDocument":{"byteLength":200,"sha256":"1111111111111111111111111111111111111111111111111111111111111111"},"summary":"Opening-only release","tags":["story"],"version":"1.1.0"},{"artifact":{"byteLength":512,"sha256":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"},"counts":{"assets":1,"regexEntries":2,"worldbookEntries":1},"dependencies":{"daoyuan.core":">=5.2.0 <6.0.0"},"displayName":"Reader fixture","publishedAt":"2026-09-13T00:00:00.000Z","releaseDocument":{"byteLength":256,"sha256":"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"},"summary":"Frozen release","thumbnail":{"blurDataURL":"data:image/webp;base64,AAAA","byteLength":128,"height":32,"sha256":"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd","width":32},"version":"1.0.0"}]},{"availability":"withdrawn","packageId":"mod:pub_v1_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.withdrawn","releases":[{"artifact":{"sha256":"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"},"conflicts":{"daoyuan.core":"<5.0.0"},"version":"1.0.0"}]}],"schemaVersion":4}';
+    const index = decodeRegistryIndexWire(scriptlessFrozenIndexV3);
+    expect(requireCanonicalJson(encodeRegistryIndexWire(index))).toBe(shippedV4);
+    expect(requireCanonicalJson(encodeRegistryIndexWireAt(4, index))).toBe(shippedV4);
   });
 
   it('preserves yanked and pure opening releases without inventing runtime dependencies', () => {

@@ -10,8 +10,11 @@ import {
   normalizedTextSchema,
   packageIdentitySchemaV1,
   semverRangeSchema,
-  WORKSHOP_ENTRY_KINDS,
 } from '@daoyuan/domain/mod-content';
+import {
+  CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
+  workshopEntryKindSchemaAt,
+} from '@daoyuan/domain/entry-content';
 
 const jsonPointerSchema = z.string().regex(/^(?:\/(?:[^~/]|~0|~1)*)*$/u);
 
@@ -111,7 +114,7 @@ const reviewRelationDiffSchemaV1 = z.strictObject({
  * buttons and settings are JSON values at their own pointers, and `data`
  * reports each changed member, so a replaced `data` is always visible.
  */
-const entryKindSchema = z.enum(WORKSHOP_ENTRY_KINDS);
+const entryKindSchema = workshopEntryKindSchemaAt(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION);
 
 const projectedEntrySchemaV1 = z.strictObject({
   entryId: entryIdSchema,

@@ -4,11 +4,12 @@ import { WORKSHOP_TAVERN_PROTOCOL_LIMITS } from '@daoyuan/domain/tavern';
 import { runRulesetSync } from '@daoyuan/rule-engine/engine';
 import { describe, expect, it } from 'vitest';
 
-import type { DraftEntryV1, DraftEntryV3 } from '@daoyuan/domain/mod-content/draft';
+import type { DraftEntryV1 } from '@daoyuan/domain/mod-content/draft';
 import {
   editorEntryRuleset,
   tavernJsonImportEntryRuleset,
 } from './index';
+import type { WorkshopDraftEntry } from '@daoyuan/domain/entry-content';
 
 function regexEntry(): Extract<DraftEntryV1, { type: 'regex' }> {
   return {
@@ -127,7 +128,7 @@ describe('authoring entry rulesets', () => {
   });
 
   it('blocks invalid script code in the editor and warns on import with located ranges', () => {
-    const script = (content: string): Extract<DraftEntryV3, { type: 'script' }> => ({
+    const script = (content: string): Extract<WorkshopDraftEntry, { type: 'script' }> => ({
       type: 'script',
       content: {
         name: 'Round counter',

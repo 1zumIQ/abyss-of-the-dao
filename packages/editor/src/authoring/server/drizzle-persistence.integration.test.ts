@@ -1,4 +1,4 @@
-import { isWorkshopEntityEntry } from '@daoyuan/domain/mod-content';
+import { isWorkshopEntityEntry } from '@daoyuan/domain/entry-content/facts';
 import {
   DYMOD_ARTIFACT_MEDIA_TYPE,
   DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE,
@@ -867,6 +867,7 @@ async function seedRegistryReservation(fixture: RegistryReservationFixture) {
     summary: 'Authoring cleanup fixture.',
     tags: ['story'] as ['story'],
     publishedAt: '2026-07-19T00:00:00.000Z',
+    contentVersion: 1,
     counts: {
       openingPresets: 0,
       dependencies: 1,
@@ -1476,6 +1477,7 @@ describe('Drizzle Workshop authoring persistence', () => {
       data: {
         draftId,
         expectedRevision: 6,
+        contentVersion: 2,
         mode: 'append',
         entries: [...preview.entries],
       },
@@ -1573,7 +1575,7 @@ describe('Drizzle Workshop authoring persistence', () => {
     for (const [expectedRevision, label] of [[0, 'Round counter'], [1, 'Status bar']] as const) {
       await inTransaction((transaction) => createWorkshopDraftEntry(actor, transaction, {
         schemaVersion: 2,
-        data: { draftId, expectedRevision, type: 'script', label },
+        data: { draftId, expectedRevision, contentVersion: 2, type: 'script', label },
       }, sectionMutationOptions));
     }
     const created = await readDraft();
@@ -1602,13 +1604,14 @@ describe('Drizzle Workshop authoring persistence', () => {
     };
     await expect(inTransaction((transaction) => updateWorkshopDraftEntry(actor, transaction, {
       schemaVersion: 2,
-      data: { draftId, entryId, expectedRevision: 2, entry: edited },
+      data: { draftId, entryId, expectedRevision: 2, contentVersion: 2, entry: edited },
     }))).resolves.toMatchObject({ revision: 3, changed: true });
     await inTransaction((transaction) => reorderWorkshopDraftEntries(actor, transaction, {
       schemaVersion: 2,
       data: {
         draftId,
         expectedRevision: 3,
+        contentVersion: 2,
         worldbookOrder: [],
         regexOrder: [],
         scriptOrder: [otherEntryId, entryId],
@@ -1619,13 +1622,14 @@ describe('Drizzle Workshop authoring persistence', () => {
     expect(list).toEqual({
       draftId,
       revision: 4,
+      contentVersion: 2,
       entries: [
         { entryId: otherEntryId, type: 'script', label: 'Status bar', order: 0, localId: null },
         { entryId, type: 'script', label: 'Round counter', order: 1, localId: null },
       ],
     });
     await expect(inTransaction((transaction) => readAuthoringEntry(transaction, actor, { draftId, entryId })))
-      .resolves.toEqual({ draftId, revision: 4, entryId, entry: edited });
+      .resolves.toEqual({ draftId, revision: 4, contentVersion: 2, entryId, entry: edited });
 
     const emptyCodeBytes = workshopAuthoringCanonicalDocumentByteLength({
       ...edited,
@@ -1641,7 +1645,7 @@ describe('Drizzle Workshop authoring persistence', () => {
     expect(workshopAuthoringCanonicalDocumentByteLength(exact)).toBe(WORKSHOP_AUTHORING_ENTRY_SOURCE_MAX_BYTES);
     await expect(inTransaction((transaction) => updateWorkshopDraftEntry(actor, transaction, {
       schemaVersion: 2,
-      data: { draftId, entryId, expectedRevision: 4, entry: exact },
+      data: { draftId, entryId, expectedRevision: 4, contentVersion: 2, entry: exact },
     }))).resolves.toMatchObject({ revision: 5, changed: true });
     await expect(inTransaction((transaction) => updateWorkshopDraftEntry(actor, transaction, {
       schemaVersion: 2,
@@ -1649,6 +1653,7 @@ describe('Drizzle Workshop authoring persistence', () => {
         draftId,
         entryId,
         expectedRevision: 5,
+        contentVersion: 2,
         entry: { ...exact, content: { ...exact.content, data: { rounds: 10 } } },
       },
     }))).rejects.toMatchObject({ code: 'AUTHORING_SECTION_TOO_LARGE' });

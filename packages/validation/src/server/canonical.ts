@@ -10,7 +10,7 @@ import {
   MAX_SUBMISSION_REVIEW_QUEUE_SUMMARY_BYTES,
   submissionContentCodec,
   submissionReviewQueueSummaryCodec,
-  type SubmissionContentDataV3,
+  type SubmissionContentData,
 } from '@daoyuan/domain/submission/content';
 import {
   ValidationSnapshotSchemaVersion,
@@ -323,7 +323,7 @@ export function decodeValidationExecutionReport(
   return finishOwnedReportEnvelope(validationExecutionReportCodec.persistedSchema.parse(persisted));
 }
 
-export function encodeSubmissionContent(content: SubmissionContentDataV3) {
+export function encodeSubmissionContent(content: SubmissionContentData) {
   const envelope = deepFreeze(submissionContentCodec.encode(content));
   const encoded = sha256CanonicalJson(envelope);
   return Object.freeze({
@@ -335,7 +335,7 @@ export function encodeSubmissionContent(content: SubmissionContentDataV3) {
 }
 
 export function encodeSubmissionReviewQueueSummary(
-  content: SubmissionContentDataV3,
+  content: SubmissionContentData,
 ) {
   const envelope = deepFreeze(submissionReviewQueueSummaryCodec.encode({
     packageId: content.package.id,

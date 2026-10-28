@@ -12,29 +12,22 @@ import { Input } from '@daoyuan/ui/input';
 import { Textarea } from '@daoyuan/ui/textarea';
 
 import type { WorkshopAuthoringAssetsReadModelV1 } from '@daoyuan/editor/authoring/domain';
-import {
-  WORKSHOP_IMAGE_COMMENT_MAX_LENGTH,
-  WORKSHOP_IMAGE_NAME_MAX_LENGTH,
-  type DraftEntryV1,
-} from '@daoyuan/domain/mod-content';
+import { IMAGE_COMMENT_MAX_LENGTH, IMAGE_NAME_MAX_LENGTH } from '@daoyuan/content/images';
 import { HelpHint } from '@daoyuan/ui/help-hint';
 
 import { draftAssetPreviewPath } from '../../api/asset-preview';
 import { EntryImagePicker } from './EntryImagePicker';
 import { StringChips } from '@daoyuan/editor/ui/components/keyword-chips';
+import type { EditorEntityImages } from './kinds/behavior';
 
-type EntityContent = Extract<
-  DraftEntryV1,
-  { type: 'worldbook' }
->['content'];
-type DraftSourceImage = EntityContent['images'][number];
+type DraftSourceImage = EditorEntityImages[number];
 
 interface EntryImagesEditorProps {
   assets: WorkshopAuthoringAssetsReadModelV1['assets'];
   disabled: boolean;
   idPrefix: string;
-  images: EntityContent['images'];
-  onChange: (images: EntityContent['images']) => void;
+  images: EditorEntityImages;
+  onChange: (images: EditorEntityImages) => void;
   onDirectUploadChange: () => Promise<void>;
   onQuickUpload: (
     file: File,
@@ -239,7 +232,7 @@ export function EntryImagesEditor({
                 <Input
                   id={`${idPrefix}-image-${currentPage}-theme`}
                   value={image.theme}
-                  maxLength={WORKSHOP_IMAGE_NAME_MAX_LENGTH}
+                  maxLength={IMAGE_NAME_MAX_LENGTH}
                   disabled={disabled}
                   placeholder={translateCopy("entryimageseditor.forExampleDefaultNight")}
                   onChange={(event) => updateImage(currentPage, {
@@ -257,7 +250,7 @@ export function EntryImagesEditor({
                   disabled={disabled}
                   itemLabel={translateCopy("entryimageseditor.tags")}
                   countLabel={translateCopy("tags2")}
-                  maxLength={WORKSHOP_IMAGE_NAME_MAX_LENGTH}
+                  maxLength={IMAGE_NAME_MAX_LENGTH}
                   placeholder={translateCopy("entryimageseditor.pressEnterToAddATag")}
                   onChange={(tags) => updateImage(currentPage, { ...image, tags: [...tags] })}
                 />
@@ -268,7 +261,7 @@ export function EntryImagesEditor({
                 <Textarea
                   id={`${idPrefix}-image-${currentPage}-comment`}
                   value={image.comment ?? ''}
-                  maxLength={WORKSHOP_IMAGE_COMMENT_MAX_LENGTH}
+                  maxLength={IMAGE_COMMENT_MAX_LENGTH}
                   disabled={disabled}
                   placeholder={translateCopy("entryimageseditor.describeTheImageSPurposeOrSetting")}
                   onChange={(event) => updateImage(

@@ -27,6 +27,8 @@ export default {
   ],
   allowedEdges: {
     'publication.domain': [
+      'domain.entry-content',
+      'domain.entry-content.facts',
       'domain.mod-content',
       'domain.submission',
       'domain.dymod',
@@ -54,6 +56,8 @@ export default {
       'domain.dymod.archive',
       'domain.dymod.compiler',
       'domain.dymod.signing',
+      'domain.entry-content',
+      'domain.entry-content.facts',
       'domain.mod-content',
       'domain.resolution',
       'domain.submission',
@@ -71,6 +75,8 @@ export default {
   entryFamilies: {
     'schema-entry-family': ['publication.domain'],
   },
+  // Script Review stays a sibling: Publication never depends on it.
+  forbiddenImports: { workspace: ['@daoyuan/script-review'] },
   srcTopLevelRoots: [root],
   strictSourceRoots: [root],
 } satisfies WorkspaceBoundaries;

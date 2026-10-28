@@ -12,6 +12,7 @@ import {
 } from '@daoyuan/editor/authoring/ui/editor/basic/BasicInformationForm';
 
 import { QuickCharacterWorkspace } from '@daoyuan/editor/authoring/ui/editor/QuickCharacterWorkspace';
+import { quickCharacterEntry } from '@daoyuan/editor/domain/kinds';
 import '@daoyuan/editor/authoring/ui/editor/entries/entries.css';
 import '@daoyuan/editor/authoring/ui/editor/basic/basic.css';
 
@@ -39,7 +40,7 @@ export default async function DraftBasicPage({ params, searchParams }: {
   if (!bundle) notFound();
   if (bundle.authoringMode === 'single_character') {
     const entry = bundle.entry;
-    if (!entry || entry.entry.type !== 'character') notFound();
+    if (!entry || !quickCharacterEntry(entry.entry)) notFound();
     return <QuickCharacterWorkspace {...assertWorkshopBrowserJsonSize({
       initial: bundle.basic,
       entry,

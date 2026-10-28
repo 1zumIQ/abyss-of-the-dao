@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
-import { workshopEntryDefaultEnabled } from '@daoyuan/domain/mod-content';
+import { workshopEntryDefaultEnabled } from '@daoyuan/domain/entry-content/facts';
 import {
   PUBLICATION_BUILD_PROFILE_V1,
 } from '@daoyuan/publication/domain';
@@ -733,6 +733,7 @@ describe('Workshop review decision operation', () => {
           blobIds: [],
           dependencies: content.dependencies,
           conflicts: content.conflicts,
+          contentVersion: 1,
           entries: Object.entries(content.entries).map(([entryId, entry]) => ({
             entryId,
             kind: entry.type,

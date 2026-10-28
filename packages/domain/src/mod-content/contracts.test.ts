@@ -6,13 +6,9 @@ import {
   IMAGE_NAME_MAX_LENGTH,
 } from '@daoyuan/content/images';
 
-import {
-  authoringDraftCodec,
-  authoringDraftDataSchemaV3,
-  draftSourceImageSchemaV1,
-  type AuthoringDraftDataV3,
-} from './draft';
-import { worldbookEntrySchemaV1, type WorldbookEntryV1 } from './entries';
+import { authoringDraftCodec, authoringDraftDataSchema, type AuthoringDraftData } from './draft';
+import { draftSourceImageSchemaV1 } from '@daoyuan/domain/entry-content/draft-content';
+import { worldbookEntrySchemaV1, type WorldbookEntryV1 } from '@daoyuan/domain/entry-content/kind-content';
 import {
   dymodManifestSchemaV1,
   type DymodManifestV1,
@@ -34,8 +30,9 @@ function createWorldbookEntry(): WorldbookEntryV1 {
   };
 }
 
-function createDraft(): AuthoringDraftDataV3 {
+function createDraft(): AuthoringDraftData {
   return {
+    contentVersion: 2,
     version: '',
     displayName: '',
     summary: '',
@@ -120,7 +117,7 @@ describe('authoring draft codec', () => {
   });
 
   it('strips same-version additions and rejects unknown future versions', () => {
-    expect(authoringDraftDataSchemaV3.parse({
+    expect(authoringDraftDataSchema.parse({
       ...createDraft(),
       arbitrary: true,
     })).toEqual(createDraft());
@@ -142,7 +139,7 @@ describe('authoring draft codec', () => {
   });
 
   it('rejects unknown fields throughout nested draft objects', () => {
-    expect(authoringDraftDataSchemaV3.safeParse({
+    expect(authoringDraftDataSchema.safeParse({
       ...createDraft(),
       ordering: {
         ...createDraft().ordering,
@@ -151,7 +148,7 @@ describe('authoring draft codec', () => {
     }).success).toBe(false);
 
     const worldbook = createWorldbookEntry();
-    expect(authoringDraftDataSchemaV3.safeParse({
+    expect(authoringDraftDataSchema.safeParse({
       ...createDraft(),
       entries: {
         [entryId]: {
@@ -173,7 +170,7 @@ describe('authoring draft codec', () => {
 
     const assetId = 'asset_01890d57-02d8-7cc1-98a1-123456789abc';
     const blobId = `sha256:${'d'.repeat(64)}`;
-    expect(authoringDraftDataSchemaV3.safeParse({
+    expect(authoringDraftDataSchema.safeParse({
       ...createDraft(),
       assets: {
         [assetId]: {
@@ -219,7 +216,7 @@ describe('authoring draft codec', () => {
         },
       },
     };
-    expect(authoringDraftDataSchemaV3.safeParse(draft).success).toBe(true);
+    expect(authoringDraftDataSchema.safeParse(draft).success).toBe(true);
     // The release gate stays strict for the same unfinished numeric fields.
     expect(worldbookEntrySchemaV1.safeParse(draft.entries[entryId].content.worldbook).success)
       .toBe(false);
@@ -264,7 +261,7 @@ describe('authoring draft codec', () => {
       throw new TypeError('Expected an entity entry fixture');
     }
     boundaryEntry.content.displayName = '名'.repeat(IMAGE_NAME_MAX_LENGTH);
-    expect(authoringDraftDataSchemaV3.safeParse(boundary).success).toBe(true);
+    expect(authoringDraftDataSchema.safeParse(boundary).success).toBe(true);
 
     for (const displayName of [
       '名'.repeat(IMAGE_NAME_MAX_LENGTH + 1),
@@ -277,7 +274,7 @@ describe('authoring draft codec', () => {
         throw new TypeError('Expected an entity entry fixture');
       }
       invalidEntry.content.displayName = displayName;
-      expect(authoringDraftDataSchemaV3.safeParse(invalid).success).toBe(false);
+      expect(authoringDraftDataSchema.safeParse(invalid).success).toBe(false);
     }
   });
 
@@ -301,22 +298,22 @@ describe('authoring draft codec', () => {
       },
       additiveDataField: true,
     };
-    const parsed = authoringDraftDataSchemaV3.parse(boundary);
+    const parsed = authoringDraftDataSchema.parse(boundary);
     expect(parsed).not.toHaveProperty('additiveDataField');
     expect(parsed).toMatchObject({
       displayName: boundary.displayName,
       summary: boundary.summary,
       entries: boundary.entries,
     });
-    expect(authoringDraftDataSchemaV3.safeParse({
+    expect(authoringDraftDataSchema.safeParse({
       ...boundary,
       displayName: 't'.repeat(WORKSHOP_PACKAGE_TITLE_MAX_LENGTH + 1),
     }).success).toBe(false);
-    expect(authoringDraftDataSchemaV3.safeParse({
+    expect(authoringDraftDataSchema.safeParse({
       ...boundary,
       summary: 's'.repeat(WORKSHOP_PACKAGE_SUMMARY_MAX_LENGTH + 1),
     }).success).toBe(false);
-    expect(authoringDraftDataSchemaV3.safeParse({
+    expect(authoringDraftDataSchema.safeParse({
       ...boundary,
       entries: {
         [entryId]: {
@@ -334,11 +331,11 @@ describe('authoring draft codec', () => {
   });
 
   it('requires exact content ordering and resolvable stable references', () => {
-    expect(authoringDraftDataSchemaV3.safeParse({
+    expect(authoringDraftDataSchema.safeParse({
       ...createDraft(),
       ordering: { ...createDraft().ordering, worldbookOrder: [] },
     }).success).toBe(false);
-    expect(authoringDraftDataSchemaV3.safeParse({
+    expect(authoringDraftDataSchema.safeParse({
       ...createDraft(),
       ordering: { ...createDraft().ordering, worldbookOrder: [entryId, entryId] },
     }).success).toBe(false);
@@ -351,7 +348,7 @@ describe('authoring draft codec', () => {
       blobId,
       source: { kind: 'draft_private' as const, privateObjectId: runId, blobId },
     };
-    expect(authoringDraftDataSchemaV3.safeParse({
+    expect(authoringDraftDataSchema.safeParse({
       ...createDraft(),
       assets: {
         [assetId]: asset,

@@ -4,10 +4,7 @@ import {
   workshopContentNameSchema,
   workshopContentTextSchema,
 } from '@daoyuan/domain/dymod/content-text';
-import {
-  workshopScriptDataSchemaV1,
-  type ScriptEntryV1,
-} from '@daoyuan/domain/dymod/content-schemas';
+import { workshopScriptDataSchemaV1, type ScriptEntryV1 } from '@daoyuan/domain/entry-content/kind-content';
 
 /**
  * Native Tavern Helper (JS-Slash-Runner) Script fields, verified against

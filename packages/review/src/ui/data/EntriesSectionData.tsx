@@ -6,9 +6,8 @@ import { messages } from './messages';
 import { ConsumerReleaseEntryButton } from '@daoyuan/registry/ui/client/release/ConsumerReleaseEntryButton';
 import { ConsumerReleaseInventoryPager } from '@daoyuan/registry/ui/client/release/ConsumerReleaseInventoryPager';
 
-import type { ReviewEntrySummaryTransportV3 } from '@daoyuan/review/domain';
+import type { ReviewEntrySummaryTransport } from '@daoyuan/review/domain';
 import { Badge } from '@daoyuan/ui/badge';
-import { reviewEntryTypeLabels } from '@daoyuan/review/ui/display/EntryView';
 import {
   ReviewEmptyNote,
   ReviewErrorNote,
@@ -16,15 +15,14 @@ import {
   ReviewSkeleton,
 } from '@daoyuan/review/ui/display/ReviewSection';
 
+import { REVIEW_ENTRY_GROUP_ORDER, reviewEntryKind } from '../kinds';
 import { useReviewSectionPage } from './use-review-section-page';
-
-const ENTRY_GROUP_ORDER = ['worldbook', 'character', 'regex', 'script'] as const;
 
 function EntryRow({
   entry,
   onOpen,
 }: Readonly<{
-  entry: ReviewEntrySummaryTransportV3;
+  entry: ReviewEntrySummaryTransport;
   onOpen(entryId: string): void;
 }>) {
   const translateCopy = useTranslations(messages);
@@ -72,7 +70,7 @@ export function EntriesSectionData({
           <ReviewEmptyNote note={translateCopy("reviewentriessectiondata.thisSubmissionHasNoEntries")} />
         ) : (
           <div className="c-pub-entry-groups">
-            {ENTRY_GROUP_ORDER.map((type) => {
+            {REVIEW_ENTRY_GROUP_ORDER.map((type) => {
               const groupItems = items.filter((entry) => entry.type === type);
               if (groupItems.length === 0) return null;
               return (
@@ -83,7 +81,7 @@ export function EntriesSectionData({
                 >
                   <div className="c-pub-entry-group__head">
                     <h3 id={`review-entries-${type}-title`}>
-                      {reviewEntryTypeLabels[type]}
+                      {reviewEntryKind(type).label}
                     </h3>
                     <span className="c-pub-entry-group__count">
                       {groupItems.length} {translateCopy("reviewentriessectiondata.items")}</span>

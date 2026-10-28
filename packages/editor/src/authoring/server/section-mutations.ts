@@ -45,7 +45,7 @@ import {
   requireWorkshopAuthoringReadmeSize,
   requireWorkshopAuthoringStyleSize,
 } from '@daoyuan/editor/domain/section-size';
-import type { ReadonlyAuthoringDraftDataV3 } from '@daoyuan/domain/mod-content';
+import type { ReadonlyAuthoringDraftData } from '@daoyuan/domain/mod-content';
 import type { AuthoringDraftSliceAddressV2 } from '@daoyuan/domain/mod-content/draft-slices';
 import {
   requireWorkshopCapability,
@@ -123,7 +123,7 @@ async function saveDraftChange(
   transaction: WorkshopDatabaseTransaction,
   target: Readonly<{ draftId: string; expectedRevision: number }>,
   options: WorkshopSectionMutationOptions,
-  reduce: (currentDraft: ReadonlyAuthoringDraftDataV3) => DraftSectionChange,
+  reduce: (currentDraft: ReadonlyAuthoringDraftData) => DraftSectionChange,
 ): Promise<SavedAuthoringDraft> {
   return (await mutate(transaction, {
     actor,

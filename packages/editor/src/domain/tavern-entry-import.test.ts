@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { authoringDraftDataSchemaV3 } from '@daoyuan/domain/mod-content';
+import { authoringDraftDataSchema } from '@daoyuan/domain/mod-content';
 
 import { createBlankAuthoringDraft } from './blank-draft';
 import {
@@ -54,7 +54,7 @@ function currentDraft() {
     { type: 'regex', label: 'Existing regex' },
     identities([existingRegexEntryId], [existingRegexId]),
   );
-  return authoringDraftDataSchemaV3.parse({
+  return authoringDraftDataSchema.parse({
     ...regex.draft,
     readme: '# Keep me',
     styles: { 'assets/winter.css': '.snow {}' },
@@ -158,7 +158,7 @@ describe('Tavern entry import mutation', () => {
       },
       identities([importedEntryA]),
     );
-    expect(authoringDraftDataSchemaV3.safeParse(imported.draft).success).toBe(true);
+    expect(authoringDraftDataSchema.safeParse(imported.draft).success).toBe(true);
 
     const created = createDraftEntry(
       imported.draft,
@@ -166,7 +166,7 @@ describe('Tavern entry import mutation', () => {
       identities([importedEntryB]),
     );
 
-    expect(authoringDraftDataSchemaV3.safeParse(created.draft).success).toBe(true);
+    expect(authoringDraftDataSchema.safeParse(created.draft).success).toBe(true);
     expect(created.draft.entries[importedEntryA]).toEqual(imported.draft.entries[importedEntryA]);
     expect(created.draft.entries[importedEntryB]).toMatchObject({
       content: { worldbook: { id: 1 } },
@@ -201,7 +201,7 @@ describe('Tavern entry import mutation', () => {
         worldbook: { comment: '人物详情: 楚瑶 ' },
       },
     });
-    expect(authoringDraftDataSchemaV3.safeParse(imported.draft).success).toBe(true);
+    expect(authoringDraftDataSchema.safeParse(imported.draft).success).toBe(true);
   });
 
   it('replaces only entries and ordering while resolving duplicate Regex IDs', () => {

@@ -29,6 +29,7 @@ import {
 } from '../domain';
 
 import {
+  nextFreeUid,
   targetMaterializationFailure,
   type MaterializedApplySource,
   type MaterializedApplyTarget,
@@ -42,7 +43,6 @@ import {
   managedIdentityForScript,
   type CaptureRecord,
 } from './inventory';
-import { nextFreeUid } from './plan-materialization';
 
 export type PreparedPlan = Readonly<{
   previewId: string;

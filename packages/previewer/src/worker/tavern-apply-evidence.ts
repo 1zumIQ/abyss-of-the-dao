@@ -7,6 +7,7 @@ import { canonicalJsonEquals } from '@daoyuan/schema/canonical-json';
 
 import type { InstalledPackageRecognitionV1 } from '@daoyuan/previewer/domain/installed-package-recognition';
 import type { LocalSnapshotV1 } from '@daoyuan/previewer/domain/local-snapshot';
+import { ledgerRegexEntry, signedRegexBody } from '../domain/kinds';
 import type { HydratedReleaseDocumentClosureV1 } from '@daoyuan/previewer/domain/release-document-closure';
 import {
   WORKSHOP_TAVERN_APPLY_EVIDENCE_ENTRY_LIMIT,
@@ -146,7 +147,7 @@ function signedRegexDefinition(
   const definition = closure?.releases.find((release) => (
     release.packageId === packageId && release.version === version
   ))?.document.entries[entryId];
-  return definition?.type === 'regex' ? definition.content : null;
+  return signedRegexBody(definition);
 }
 
 /** The captured character Regex at one position, as the stand-in rule observes it. */
@@ -227,7 +228,7 @@ export function workshopTavernRegexIdentityEvidence(
   const ledgerEntry = ledgerPackage?.entries.find(
     ({ entryId }) => entryId === check.entryId,
   );
-  const recordedRegexId = ledgerEntry?.kind === 'regex' ? ledgerEntry.regexId : null;
+  const recordedRegexId = ledgerRegexEntry(ledgerEntry)?.regexId ?? null;
   const signedDefinition = signedRegexDefinition(
     input.evidenceClosure,
     check.release.packageId,

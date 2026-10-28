@@ -1,16 +1,13 @@
 import 'server-only';
 
 import { defineRule } from '@daoyuan/rule-engine/engine';
-import {
-  hasExplicitPrereleaseComparator,
-  packageVersionSchema,
-  semverRangeSchema,
-  workshopEntryDefaultEnabled,
-} from '@daoyuan/domain/mod-content';
+import { hasExplicitPrereleaseComparator, packageVersionSchema, semverRangeSchema } from '@daoyuan/domain/mod-content';
+import { workshopEntryDefaultEnabled } from '@daoyuan/domain/entry-content/facts';
 import {
   compareBinaryText,
   prePublicationPackageCandidateSchemaV1,
   resolvePrePublicationCandidate,
+  trustedCatalogSnapshotCodec,
 } from '@daoyuan/domain/resolution';
 import type {
   ValidationRuleFindingV1,
@@ -127,7 +124,7 @@ export const relationsGraphRule = defineRule<ValidationSnapshotDataV3, Validatio
 
     if (!resolvePrePublicationCandidate(
       candidate.data,
-      snapshot.trustedCatalog.data,
+      trustedCatalogSnapshotCodec.decode(snapshot.trustedCatalog).data,
     ).resolvable) {
       findings.push(ruleFinding(
         'dependency_graph_unresolvable',

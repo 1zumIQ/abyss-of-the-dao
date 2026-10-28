@@ -7,22 +7,18 @@ import { FeedbackHint } from '@daoyuan/ui/feedback';
 
 import { Badge } from '@daoyuan/ui/badge';
 import { Button } from '@daoyuan/ui/button';
-import { Field, FieldLabel } from '@daoyuan/ui/field';
-import { Input } from '@daoyuan/ui/input';
-import { BookOpen } from 'lucide-react';
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type FocusEvent } from 'react';
 
 import type {
   EditorTextPosition,
   WorkshopAuthoringAssetsReadModelV1,
-  WorkshopAuthoringEntryReadModelV2,
+  WorkshopAuthoringEntryReadModel,
   WorkshopAuthoringMode,
 } from '@daoyuan/editor/authoring/domain';
-import { withDefaultCharacterNameKey, withEntryRecursionDisabled } from '@daoyuan/editor/domain/entry-mutations';
-import { WORKSHOP_IMAGE_NAME_MAX_LENGTH, type DraftEntryV3 } from '@daoyuan/domain/mod-content';
+import { withEntryRecursionDisabled } from '@daoyuan/editor/domain/entry-mutations';
+import { editorEntryKind } from '@daoyuan/editor/domain/kinds';
+import { workshopEntryLabel } from '@daoyuan/domain/entry-content/facts';
 import { ENTRY_RECURSION_ACTIVATION_FINDING_CODE } from '@daoyuan/rules/entry';
-import { LoadingIcon } from '@daoyuan/ui/loading-icon';
-import { HelpHint } from '@daoyuan/ui/help-hint';
 import { Notice } from '@daoyuan/ui/notice';
 
 import { convertEntry, deleteEntry, getEntry, updateEntry } from '../../api/entries';
@@ -38,23 +34,18 @@ import { useDraftWebMcpSectionPort } from '../../webmcp/DraftWebMcpProvider';
 import { workshopDraftWebMcpValueSchemas } from '../../webmcp/draft-tool-contracts';
 import { useAuthoringFieldIssues } from '../AuthoringIssues';
 import { localEntryIssues } from '@daoyuan/editor/ui/local-validation';
-import { entryFieldIdForPointer, focusEditorElement, focusTextPosition } from '../navigation';
+import { entryContentPathForPointer, focusEditorElement, focusTextPosition } from '../navigation';
 import { CharacterDependencyNotice } from './CharacterDependencyNotice';
-import {
-  RegexFields,
-  ScriptFields,
-  WorldbookFields,
-  type WorldbookFieldsHandle,
-} from './EntryFields';
-import { EntryImagesEditor } from './EntryImagesEditor';
-import { getEntryTypeCopy } from './EntryOrderGroup';
+import type { WorldbookFieldsHandle } from './kinds/EntryFields';
+import { editorEntryForm, entryTypeLabel } from './kinds';
+import type { WorkshopDraftEntry } from '@daoyuan/domain/entry-content';
 
 export interface EntryEditorProps {
   assets: WorkshopAuthoringAssetsReadModelV1['assets'];
   closeAllRecursionPending?: boolean;
   editable: boolean;
   focusPointer: string | null;
-  initial: WorkshopAuthoringEntryReadModelV2;
+  initial: WorkshopAuthoringEntryReadModel;
   onCloseAllRecursion?: () => void | Promise<void>;
   onDeleted?: (entryId: string) => void;
   onEntryCollectionMutationPendingChange?: (pending: boolean) => void;
@@ -64,12 +55,6 @@ export interface EntryEditorProps {
   ) => Promise<string>;
   textPosition: EditorTextPosition | null;
   variant?: WorkshopAuthoringMode;
-}
-
-function entryLabelOf(entry: DraftEntryV3): string {
-  if (entry.type === 'regex') return entry.content.scriptName;
-  if (entry.type === 'script') return entry.content.name;
-  return entry.content.displayName;
 }
 
 export const EntryEditor = memo(function EntryEditor({
@@ -90,21 +75,21 @@ export const EntryEditor = memo(function EntryEditor({
   const coordinator = useDraftCoordinator();
   const scriptEditingEnabled = useDraftScriptEditingEnabled();
   // Script entries stay visible but read-only while script editing is closed.
-  const scriptLocked = initial.entry.type === 'script' && !scriptEditingEnabled;
+  const scriptLocked = editorEntryKind(initial.entry.type).requiresScriptEditing && !scriptEditingEnabled;
   const editable = sectionEditable && !scriptLocked;
   const adapter = useMemo(() => ({
     load: async () => {
       const loaded = await getEntry(initial.draftId, initial.entryId);
       return { revision: loaded.revision, value: loaded.entry };
     },
-    save: (entry: DraftEntryV3, expectedRevision: number) => updateEntry({
+    save: (entry: WorkshopDraftEntry, expectedRevision: number) => updateEntry({
       draftId: initial.draftId,
       entryId: initial.entryId,
       expectedRevision,
       entry,
     }),
   }), [initial.draftId, initial.entryId]);
-  const controller = useDraftSection<DraftEntryV3>(`entry:${initial.entryId}`, {
+  const controller = useDraftSection<WorkshopDraftEntry>(`entry:${initial.entryId}`, {
     revision: initial.revision,
     value: initial.entry,
   }, adapter);
@@ -114,14 +99,15 @@ export const EntryEditor = memo(function EntryEditor({
     target: {
       kind: 'entry',
       identity: initial.entryId,
-      label: entryLabelOf(initial.entry),
+      label: workshopEntryLabel(initial.entry),
     },
     valueSchema: workshopDraftWebMcpValueSchemas.entry,
     editable,
     onTargetRemoved: () => onDeleted?.(initial.entryId),
   });
   const entry = controller.snapshot.value;
-  const entryLabel = entryLabelOf(entry);
+  const entryLabel = workshopEntryLabel(entry);
+  const Form = editorEntryForm(entry.type);
   const [pending, setPending] = useState<'delete' | 'convert' | null>(null);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [jsonOpen, setJsonOpen] = useState(false);
@@ -130,7 +116,10 @@ export const EntryEditor = memo(function EntryEditor({
   const worldbookFieldsRef = useRef<WorldbookFieldsHandle>(null);
   const [touchedFieldIds, setTouchedFieldIds] = useState<ReadonlySet<string>>(new Set());
   const idPrefix = `entry-${initial.entryId}`;
-  const focusTargetId = entryFieldIdForPointer(entry, idPrefix, focusPointer);
+  const fieldIdForPointer = (pointer: string | null) => (
+    pointer ? Form.fieldId(entry, idPrefix, entryContentPathForPointer(pointer)) : null
+  );
+  const focusTargetId = fieldIdForPointer(focusPointer);
   const authoritativeIssues = useAuthoringFieldIssues({
     area: 'entries',
     entryId: initial.entryId,
@@ -143,7 +132,7 @@ export const EntryEditor = memo(function EntryEditor({
   const localIssues = rawLocalIssues
     .map((issue) => ({
       ...issue,
-      fieldId: entryFieldIdForPointer(entry, idPrefix, issue.pointer),
+      fieldId: fieldIdForPointer(issue.pointer),
     }))
     .filter((issue) => (
       issue.fieldId && (issue.severity === 'warning' || touchedFieldIds.has(issue.fieldId))
@@ -238,45 +227,13 @@ export const EntryEditor = memo(function EntryEditor({
               <h3 id="entry-editor-title" tabIndex={-1} title={entryLabel}>
                 {entryLabel}
               </h3>
-              <Badge variant="outline">{getEntryTypeCopy(locale)[entry.type]}</Badge>
+              <Badge variant="outline">{entryTypeLabel(entry.type, locale)}</Badge>
             </div>
             <p className="c-entries-editor__id">{translateCopy("entryeditor.entryId")}<code className="c-mono">{initial.entryId}</code></p>
           </div>
           <div className="c-entries-editor__actions">
             <FeedbackHint label={translateCopy("entryeditor.entrySave")} message={presentDraftSaveMessage(controller.snapshot.message, locale)} />
-            {entry.type === 'worldbook' ? (
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                disabled={!editable || pending !== null}
-                onClick={() => void convert('character').catch(() => undefined)}
-              >
-                {pending === 'convert' ? translateCopy("entryeditor.converting") : translateCopy("entryeditor.convertToCharacter")}
-              </Button>
-            ) : null}
-            {entry.type === 'character' ? (
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                disabled={!editable || pending !== null}
-                onClick={() => void convert('worldbook').catch(() => undefined)}
-              >
-                {pending === 'convert' ? (
-                  <LoadingIcon data-icon="inline-start" />
-                ) : (
-                  <BookOpen aria-hidden="true" data-icon="inline-start" />
-                )}
-                {pending === 'convert' ? translateCopy("converting2") : translateCopy("entryeditor.convertToWorldbook")}
-              </Button>
-            ) : null}
-            {entry.type === 'regex' ? (
-              <p className="c-entries-editor__note">{translateCopy("entryeditor.regexEntriesCannotBeConvertedToOtherTypes")}</p>
-            ) : null}
-            {entry.type === 'script' ? (
-              <p className="c-entries-editor__note">{translateCopy("entryeditor.scriptEntriesCannotBeConvertedToOtherTypes")}</p>
-            ) : null}
+            <Form.Action editable={editable} pending={pending} convert={convert} />
             <Button
               ref={deleteButtonRef}
               type="button"
@@ -317,7 +274,7 @@ export const EntryEditor = memo(function EntryEditor({
         >
           <ul className="c-entries-issues">
             {authoritativeIssues.map((issue) => {
-              const fieldId = entryFieldIdForPointer(entry, idPrefix, issue.pointer);
+              const fieldId = fieldIdForPointer(issue.pointer);
               return (
                 <li key={`authoritative:${issue.pointer}:${issue.message}`}>
                   <button className="c-entries-issues__link" type="button" onClick={() => focusEntryField(fieldId)}>{issue.message}</button>
@@ -345,7 +302,7 @@ export const EntryEditor = memo(function EntryEditor({
         </Notice>
       ) : null}
 
-      {variant === 'full' && editable && entry.type === 'character' && entry.content.worldbook.enabled ? (
+      {variant === 'full' && editable && Form.showsDependencyNotice?.(entry) === true ? (
         <CharacterDependencyNotice draftId={initial.draftId} />
       ) : null}
 
@@ -353,80 +310,20 @@ export const EntryEditor = memo(function EntryEditor({
         <Notice role="status" tone="info">{translateCopy("entryeditor.scriptEditingUnavailable")}</Notice>
       ) : null}
 
-      {entry.type === 'script' ? (
-        <ScriptFields
-          idPrefix={`${idPrefix}-script`}
-          content={entry.content}
-          disabled={!editable}
-          focusTargetId={focusTargetId}
-          textPosition={textPosition}
-          onChange={(content) => controller.update({ type: 'script', content })}
-        />
-      ) : entry.type === 'regex' ? (
-        <RegexFields
-          idPrefix={idPrefix}
-          content={entry.content}
-          disabled={!editable}
-          focusTargetId={focusTargetId}
-          textPosition={textPosition}
-          onChange={(content) => controller.update({ type: 'regex', content })}
-        />
-      ) : (
-        <div className="c-entries-entity">
-          <Field>
-            <div className="c-entries-field-label-row">
-              <FieldLabel htmlFor={`${idPrefix}-display-name`}>
-                {entry.type === 'character' ? translateCopy("entryeditor.characterName") : translateCopy("entryeditor.worldbookName")}
-              </FieldLabel>
-              {entry.type === 'character' ? (
-                <HelpHint label={translateCopy("entryeditor.characterName")} size="compact">
-                  {translateCopy("entryeditor.enterTheCharacterNameDirectlyWithoutColonsOrOr")}</HelpHint>
-              ) : null}
-            </div>
-            <Input
-              id={`${idPrefix}-display-name`}
-              value={entry.content.displayName}
-              maxLength={WORKSHOP_IMAGE_NAME_MAX_LENGTH}
-              disabled={!editable}
-              onBlur={() => {
-                if (!editable) return;
-                const next = withDefaultCharacterNameKey(entry);
-                if (next !== entry) controller.update(next);
-              }}
-              onChange={(event) => controller.update({ ...entry, content: { ...entry.content, displayName: event.currentTarget.value } })}
-            />
-          </Field>
-          <EntryImagesEditor
-            assets={assets}
-            disabled={!editable}
-            idPrefix={idPrefix}
-            images={entry.content.images}
-            onQuickUpload={onUploadImage}
-            onChange={(images) => controller.update({
-              ...entry,
-              content: { ...entry.content, images: [...images] },
-            })}
-            onDirectUploadChange={controller.flush}
-          />
-          <section aria-labelledby={`entry-${initial.entryId}-worldbook`}>
-            <div className="c-entries-subheading">
-              <div className="c-entries-field-label-row">
-                <h4 id={`entry-${initial.entryId}-worldbook`}>{variant === 'single_character' ? translateCopy("entryeditor.characterSettings") : translateCopy("entryeditor.worldbookContent")}</h4>
-                <HelpHint label={variant === 'single_character' ? translateCopy("entryeditor.characterSettings") : translateCopy("entryeditor.worldbookContent")} size="compact">{variant === 'single_character' ? translateCopy("entryeditor.describeTheCharacterSIdentityPersonalityHistoryAndOther") : translateCopy("entryeditor.thisContentMatchesKeywordsAndIsInjectedIntoConversations")}</HelpHint>
-              </div>
-            </div>
-            <WorldbookFields
-              ref={worldbookFieldsRef}
-              variant={variant}
-              assets={assets}
-              idPrefix={`${idPrefix}-worldbook`}
-              content={entry.content.worldbook}
-              disabled={!editable}
-              onChange={(worldbook) => controller.update({ ...entry, content: { ...entry.content, worldbook } })}
-            />
-          </section>
-        </div>
-      )}
+      <Form.Fields
+        entry={entry}
+        update={controller.update}
+        flush={controller.flush}
+        editable={editable}
+        idPrefix={idPrefix}
+        entryId={initial.entryId}
+        variant={variant}
+        focusTargetId={focusTargetId}
+        textPosition={textPosition}
+        assets={assets}
+        onUploadImage={onUploadImage}
+        worldbookFieldsRef={worldbookFieldsRef}
+      />
 
       {variant === 'full' ? (
         <details className="c-ed-disclosure c-ed-disclosure--boxed c-entries-json" onToggle={(event) => setJsonOpen(event.currentTarget.open)}>

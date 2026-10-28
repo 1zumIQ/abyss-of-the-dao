@@ -4,18 +4,21 @@ import { inArray, sql, type SQL } from 'drizzle-orm';
 import { z } from 'zod';
 
 import {
-  authoringDraftDataSchemaV3,
-  draftRegexEntrySchemaV1,
-  draftScriptEntrySchemaV1,
+  authoringDraftDataSchema,
   draftStylePathSchemaV1,
-  draftWorldbookEntitySchemaV1,
-  type AuthoringDraftDataV3,
-  type DraftEntryV3,
+  type AuthoringDraftData,
 } from '@daoyuan/domain/mod-content/draft';
 import {
+  CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
+  normalizeWorkshopEntryOrdering,
+  workshopEntryKindsAt,
+  type WorkshopDraftEntry,
+} from '@daoyuan/domain/entry-content';
+import {
+  WORKSHOP_ENTRY_ORDERING_KEYS,
   workshopEntryOrderingKey,
   workshopReleaseInventoryEntryIds,
-} from '@daoyuan/domain/mod-content/entries';
+} from '@daoyuan/domain/entry-content/facts';
 import {
   authoringDraftSliceAddressSchemaV2,
   parseAuthoringDraftSlice,
@@ -24,6 +27,7 @@ import {
   type ParsedAuthoringDraftSliceV1,
 } from '@daoyuan/domain/mod-content/draft-slices';
 import { entryIdSchema, sha256Schema } from '@daoyuan/domain/mod-content/primitives';
+import { editorEntryKind } from '@daoyuan/editor/domain/kinds';
 import { workshopAuthoringDrafts as drafts, workshopAuthoringDraftSlices as slices } from '@daoyuan/database/workshop/schema';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 
@@ -40,15 +44,15 @@ export type AuthoringDraftReadSelection = Readonly<{
   stylePath?: string | null;
 }>;
 
-type AuthoringDraftReadBasic = Pick<AuthoringDraftDataV3, 'version' | 'displayName' | 'summary' | 'tags'>;
-type AuthoringDraftReadRelations = Pick<AuthoringDraftDataV3, 'dependencies' | 'conflicts'>;
+type AuthoringDraftReadBasic = Pick<AuthoringDraftData, 'version' | 'displayName' | 'summary' | 'tags'>;
+type AuthoringDraftReadRelations = Pick<AuthoringDraftData, 'dependencies' | 'conflicts'>;
 type AuthoringDraftReadOpeningPresets = Readonly<{
-  openingPresets: AuthoringDraftDataV3['openingPresets'];
-  openingPresetOrder: AuthoringDraftDataV3['ordering']['openingPresetOrder'];
+  openingPresets: AuthoringDraftData['openingPresets'];
+  openingPresetOrder: AuthoringDraftData['ordering']['openingPresetOrder'];
 }>;
 type AuthoringDraftReadEntryList = readonly Readonly<{
   entryId: string;
-  type: DraftEntryV3['type'];
+  type: WorkshopDraftEntry['type'];
   localId: number | string | null;
   label: string;
   order: number;
@@ -73,12 +77,12 @@ export type AuthoringDraftReadProjection = Readonly<{
   basic?: AuthoringDraftReadBasic;
   relations?: AuthoringDraftReadRelations;
   readme?: string | null;
-  assets?: AuthoringDraftDataV3['assets'];
+  assets?: AuthoringDraftData['assets'];
   openingPresets?: AuthoringDraftReadOpeningPresets;
   summary?: AuthoringDraftReadSummary;
   entryList?: AuthoringDraftReadEntryList;
   styleList?: AuthoringDraftReadStyleList;
-  entry?: Readonly<{ entryId: string; entry: DraftEntryV3 }> | null;
+  entry?: Readonly<{ entryId: string; entry: WorkshopDraftEntry }> | null;
   style?: Readonly<{ path: string; content: string }> | null;
 }>;
 
@@ -99,7 +103,7 @@ const sectionSourceSchema = z.object({
   slice: persistedSliceSchema.nullable(),
 });
 const summarySchema = z.object({
-  displayName: authoringDraftDataSchemaV3.shape.displayName,
+  displayName: authoringDraftDataSchema.shape.displayName,
   dependencyCount: integerSchema,
   conflictCount: integerSchema,
   entryCount: integerSchema,
@@ -115,24 +119,28 @@ const collectionItemSchema = z.object({
   value: z.unknown(),
 });
 const collectionSchema = z.object({ baseType: z.literal('object'), items: z.array(collectionItemSchema) });
-const entrySummarySchema = z.discriminatedUnion('type', [
-  z.object({
-    type: z.enum(['worldbook', 'character']),
-    localId: draftWorldbookEntitySchemaV1.shape.worldbook.shape.id,
-    label: draftWorldbookEntitySchemaV1.shape.displayName,
-  }),
-  z.object({
-    type: z.literal('regex'),
-    localId: draftRegexEntrySchemaV1.shape.id,
-    label: draftRegexEntrySchemaV1.shape.scriptName,
-  }),
-  // A native script ID is a host locator, so scripts have no local identity.
-  z.object({
-    type: z.literal('script'),
-    localId: z.null(),
-    label: draftScriptEntrySchemaV1.shape.name,
-  }),
-]);
+// The SQL projection derives each entry's summary; the Editor's kind table
+// owns the local ID and label paths and schemas.
+const entrySummaries = workshopEntryKindsAt(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION)
+  .map((kind) => [kind, editorEntryKind(kind).summary] as const);
+const entrySummaryMembers = entrySummaries.map(([kind, { localId, label }]) => z.object({
+  type: z.literal(kind),
+  localId,
+  label,
+}));
+
+/** `case <type> when <kind> then <value at the kind's path> … end`; a missing path is JSON null. */
+function entrySummaryValue(path: (summary: typeof entrySummaries[number][1]) => readonly string[] | null): SQL {
+  const branches = entrySummaries.map(([kind, summary]) => {
+    const valuePath = path(summary);
+    return sql`when ${kind} then ${valuePath === null ? sql`'null'::jsonb` : sql`item_value #> ${`{${valuePath.join(',')}}`}`}`;
+  });
+  return sql`case item_value ->> 'type' ${sql.join(branches, sql` `)} end`;
+}
+const entrySummarySchema = z.discriminatedUnion(
+  'type',
+  entrySummaryMembers as [typeof entrySummaryMembers[number], ...typeof entrySummaryMembers],
+);
 const styleSummarySchema = z.object({ type: z.literal('string'), byteLength: integerSchema });
 
 function baseValue(kind: AuthoringDraftSliceAddressV2['kind'], itemKey: SQL | string = ''): SQL {
@@ -140,10 +148,15 @@ function baseValue(kind: AuthoringDraftSliceAddressV2['kind'], itemKey: SQL | st
   switch (kind) {
     case 'basic': return sql`jsonb_build_object('version', ${data} -> 'version', 'displayName', ${data} -> 'displayName', 'summary', ${data} -> 'summary', 'tags', ${data} -> 'tags')`;
     case 'relations': return sql`jsonb_build_object('dependencies', ${data} -> 'dependencies', 'conflicts', ${data} -> 'conflicts')`;
-    case 'ordering': return sql`jsonb_build_object('worldbookOrder', ${data} #> '{ordering,worldbookOrder}', 'regexOrder', ${data} #> '{ordering,regexOrder}', 'styleOrder', ${data} #> '{ordering,styleOrder}')
-      || case when ${drafts.contentEnvelope} -> 'schemaVersion' = '3'::jsonb then jsonb_build_object('scriptOrder', ${data} #> '{ordering,scriptOrder}') else '{}'::jsonb end`;
+    // A Draft v3 base tags its entries and entry orderings once; its sections
+    // carry that tag like a v3 slice.
+    case 'ordering': return sql`case when ${drafts.contentEnvelope} -> 'schemaVersion' = '3'::jsonb
+      then ((${data} -> 'ordering') - 'openingPresetOrder') || jsonb_build_object('contentVersion', ${data} -> 'contentVersion')
+      else jsonb_build_object('worldbookOrder', ${data} #> '{ordering,worldbookOrder}', 'regexOrder', ${data} #> '{ordering,regexOrder}', 'styleOrder', ${data} #> '{ordering,styleOrder}') end`;
     case 'opening_presets': return sql`case when ${drafts.contentEnvelope} -> 'schemaVersion' = '1'::jsonb then jsonb_build_object('openingPresets', '{}'::jsonb, 'openingPresetOrder', '[]'::jsonb) else jsonb_build_object('openingPresets', ${data} -> 'openingPresets', 'openingPresetOrder', ${data} #> '{ordering,openingPresetOrder}') end`;
-    case 'entry': return sql`(${data} -> 'entries') -> (${itemKey})`;
+    case 'entry': return sql`case when ${drafts.contentEnvelope} -> 'schemaVersion' = '3'::jsonb
+      then ((${data} -> 'entries') -> (${itemKey})) || jsonb_build_object('contentVersion', ${data} -> 'contentVersion')
+      else (${data} -> 'entries') -> (${itemKey}) end`;
     case 'style': return sql`(${data} -> 'styles') -> (${itemKey})`;
     default: return sql`${data} -> ${kind}::text`;
   }
@@ -196,10 +209,8 @@ function collectionProjection(kind: 'entry' | 'style'): SQL {
   const basePath = kind === 'entry' ? '{data,entries}' : '{data,styles}';
   const value = kind === 'entry'
     ? sql`jsonb_build_object('type', item_value -> 'type',
-        'localId', case item_value ->> 'type' when 'regex' then item_value #> '{content,id}'
-          when 'script' then 'null'::jsonb else item_value #> '{content,worldbook,id}' end,
-        'label', case item_value ->> 'type' when 'regex' then item_value #> '{content,scriptName}'
-          when 'script' then item_value #> '{content,name}' else item_value #> '{content,displayName}' end)`
+        'localId', ${entrySummaryValue(({ localIdPath }) => localIdPath)},
+        'label', ${entrySummaryValue(({ labelPath }) => labelPath)})`
     : sql`jsonb_build_object('type', jsonb_typeof(item_value), 'byteLength', case when jsonb_typeof(item_value) = 'string' then octet_length(item_value #>> '{}') end)`;
   return sql`jsonb_build_object('baseType', jsonb_typeof(${drafts.contentEnvelope} #> ${basePath}),
     'items', (select coalesce(jsonb_agg(jsonb_build_object('itemKey', item_key, 'present', present,
@@ -250,7 +261,8 @@ function decodeSection(
       contentHash: source.slice.valueHash, payloadBytes: source.slice.valueBytes,
     });
   }
-  // Draft v1/v2 bases hold the same entry and ordering shapes as v1/v2 slices.
+  // Draft v1/v2 bases hold the same entry and ordering shapes as v1/v2 slices,
+  // and tagged v3 base sections the shapes of v3 slices.
   return parseAuthoringDraftSlice(source.address, source.basePresent
     ? { present: true, value: source.baseValue }
     : { present: false }, baseVersion);
@@ -329,15 +341,11 @@ export async function readAuthoringDraftProjections(
       }
     }
     if (selection.summary) result.summary = summarySchema.parse(raw.summary);
-    let ordering: AuthoringDraftDataV3['ordering'] | undefined;
+    let ordering: AuthoringDraftData['ordering'] | undefined;
     if (needsOrdering) {
       const section = decodeSection(raw.ordering, row.revision, baseVersion);
       if (section.kind !== 'ordering') throw new TypeError('Expected the selected Draft ordering');
-      ordering = {
-        scriptOrder: [],
-        ...section.value,
-        openingPresetOrder: [],
-      };
+      ordering = normalizeWorkshopEntryOrdering({ ...section.value, openingPresetOrder: [] });
     }
     if (selection.entryList) {
       const entries = new Map(collectionItems(raw.entryList, row.revision).map((item) => [
@@ -345,19 +353,18 @@ export async function readAuthoringDraftProjections(
       ]));
       const order = workshopReleaseInventoryEntryIds(ordering!);
       requireExactOrder(order, entries);
-      const orderingKeyById = new Map(([
-        'worldbookOrder', 'regexOrder', 'scriptOrder',
-      ] as const).flatMap((key) => ordering![key].map((entryId) => [entryId, key] as const)));
-      const localIds = { regex: new Set<string | number>(), worldbook: new Set<string | number>() };
+      const orderingKeyById = new Map(WORKSHOP_ENTRY_ORDERING_KEYS
+        .flatMap((key) => ordering![key].map((entryId) => [entryId, key] as const)));
+      // Worldbook numeric IDs and Regex UUIDs never compare equal across kinds.
+      const localIds = new Set<string | number>();
       result.entryList = order.map((entryId, index) => {
         const entry = entries.get(entryId)!;
         if (workshopEntryOrderingKey(entry.type) !== orderingKeyById.get(entryId)) {
           throw new AuthoringDraftSliceIntegrityError('PROJECTION_ENTRY_TYPE_MISMATCH');
         }
         if (entry.localId !== null) {
-          const ids = entry.type === 'regex' ? localIds.regex : localIds.worldbook;
-          if (ids.has(entry.localId)) throw new AuthoringDraftSliceIntegrityError('PROJECTION_ENTRY_IDENTITY_DUPLICATE');
-          ids.add(entry.localId);
+          if (localIds.has(entry.localId)) throw new AuthoringDraftSliceIntegrityError('PROJECTION_ENTRY_IDENTITY_DUPLICATE');
+          localIds.add(entry.localId);
         }
         return { entryId, ...entry, label: Array.from(entry.label).slice(0, 120).join(''), order: index };
       });

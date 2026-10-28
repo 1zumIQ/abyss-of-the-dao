@@ -9,10 +9,9 @@ import {
   CONSUMER_RELEASE_ENTRY_PAGE_ITEMS,
   type ConsumerReleaseEntryPageV1,
 } from '@daoyuan/registry/domain/release-document-presentation';
-import { entryKindLabelsForLocale } from '@daoyuan/registry/domain/presentation';
+import { entryKindLabelForLocale } from '@daoyuan/registry/domain/presentation';
 import { ConsumerReleaseInventoryPager } from './ConsumerReleaseInventoryPager';
-
-const ENTRY_GROUP_ORDER = ['worldbook', 'character', 'regex', 'script'] as const;
+import { REGISTRY_ENTRY_GROUP_ORDER } from './kinds';
 
 export function EntriesSection({
   onDetailShow,
@@ -31,7 +30,7 @@ export function EntriesSection({
 }>) {
   const t = useTranslations(registryMessages);
   const { locale } = useLocale();
-  const groups = ENTRY_GROUP_ORDER
+  const groups = REGISTRY_ENTRY_GROUP_ORDER
     .map((kind) => ({
       kind,
       items: page.items.filter((entry) => entry.kind === kind),
@@ -57,7 +56,7 @@ export function EntriesSection({
           >
             <div className="c-pub-entry-group__head">
               <h3 id={`${regionId}-entries-${group.kind}-title`}>
-                {entryKindLabelsForLocale(locale)[group.kind]}
+                {entryKindLabelForLocale(group.kind, locale)}
               </h3>
               <span className="c-pub-entry-group__count">
                 {group.items.length} {t("items")}</span>

@@ -4,11 +4,14 @@ import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import semver from 'semver';
 import { z } from 'zod';
 
+import { workshopEntryKindsAt } from '@daoyuan/domain/entry-content';
 import { packageVersionSchema } from '@daoyuan/domain/mod-content';
 import {
   encodeRegistryIndexWire,
+  encodeRegistryIndexWireAt,
   registryCardManifestSchemaV1,
   identifyRegistryIndex,
+  isRegistryEntryCountKey,
   registryIndexWireSchemaV1,
   registryPackageSchemaV5,
   registryPackageSchemaV3,
@@ -507,18 +510,24 @@ async function verifyComposedIndex(
 }
 
 /**
- * Index v1-v4 releases have no script count. A frozen plan composed before
- * scripts existed committed bytes without one; scripted releases keep theirs
- * and cannot match any historical identity.
+ * Index v1-v3 releases are entry-content 1 and are not down-level
+ * registrations, so their frozen-plan candidates drop the tag and the zero
+ * counts of later kinds here; a later tag or a counted later kind is kept and
+ * cannot match any historical identity. Compact v4/v5 candidates use the
+ * registered Index projections instead.
  */
-function withoutZeroScriptCounts(index: RegistryIndex) {
+function asEntryContentV1Index(index: RegistryIndex) {
+  const historicalCounts = new Set(workshopEntryKindsAt(1).map((kind) => `${kind}Entries`));
   return {
     ...index,
     packages: index.packages.map(pkg => pkg.availability === 'withdrawn' ? pkg : {
       ...pkg,
-      releases: pkg.releases.map(({ counts: { scriptEntries, ...counts }, ...release }) => ({
+      releases: pkg.releases.map(({ contentVersion, counts, ...release }) => ({
         ...release,
-        counts: scriptEntries === 0 ? counts : { ...counts, scriptEntries },
+        ...(contentVersion === 1 ? {} : { contentVersion }),
+        counts: Object.fromEntries(Object.entries(counts).filter(([key, count]) => (
+          count !== 0 || !isRegistryEntryCountKey(key) || historicalCounts.has(key)
+        ))) as typeof counts,
       })),
     }),
   };
@@ -599,7 +608,7 @@ export async function composeRegistryIndexPublicationV1(
     : requirePreviousIndex(input.base);
   const target = overlayMutation(previous, source);
   const sourceVersion = z.object({ schemaVersion: z.number() }).parse(input.sourceEnvelope).schemaVersion;
-  const scriptlessTarget = withoutZeroScriptCounts(target);
+  const scriptlessTarget = asEntryContentV1Index(target);
   if (input.frozenIndexIdentity && sourceVersion === 1
     && target.packages.every(pkg => pkg.availability === 'withdrawn' || pkg.releases.every(release => release.counts.openingPresets === 0))) {
     const historical = registryIndexWireSchemaV1.safeParse({
@@ -631,11 +640,14 @@ export async function composeRegistryIndexPublicationV1(
     const historical = { ...scriptlessTarget, openingDirectory: current.openingDirectory };
     // Try historical bytes before constructing compact wires: a compact
     // representation must not become a new prerequisite for recovering an
-    // older frozen plan. The compact writer still emits V4 for a scriptless
-    // Index, so it also reproduces plans frozen before Index V5.
+    // older frozen plan. Compact plans replay each registered version
+    // exactly, never re-choosing: v4 also reproduces plans frozen before V5.
     const candidates: (() => unknown)[] = [() => ({ ...historical, schemaVersion: 3 })];
     if (sourceVersion <= 2) candidates.push(() => ({ ...historical, schemaVersion: 2 }));
-    candidates.push(() => encodeRegistryIndexWire(current));
+    candidates.push(
+      () => encodeRegistryIndexWireAt(4, current),
+      () => encodeRegistryIndexWireAt(RegistryIndexSchemaVersion, current),
+    );
     const causes: unknown[] = [];
     for (const candidate of candidates) {
       try {

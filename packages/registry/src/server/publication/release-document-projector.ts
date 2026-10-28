@@ -19,13 +19,14 @@ import {
   ReleaseDocumentSchemaVersion,
 } from '@daoyuan/domain/registry/snapshot';
 import {
-  releaseDocumentWireSchemaV3,
-  releaseDocumentWireSchemaV2,
+  encodeReleaseDocumentWireAt,
   releaseDocumentWireSchemaV1,
+  type ReleaseDocument,
   type ReleaseDocumentPersistedWire,
 } from '@daoyuan/domain/registry/release-document';
 import { cardComponentIdSchemaV1 } from '@daoyuan/domain/resolution';
-import type { SubmissionContentDataV3 } from '@daoyuan/domain/submission/content';
+import { lowerWorkshopEntryOrdering } from '@daoyuan/domain/entry-content';
+import type { SubmissionContentData } from '@daoyuan/domain/submission/content';
 
 export type RegistryReleaseDocumentPublicationPort = Readonly<{
   decodeBuild(input: unknown, expectedHash: string): PublicationBuildData;
@@ -33,7 +34,7 @@ export type RegistryReleaseDocumentPublicationPort = Readonly<{
     sha256: string;
     payloadBytes: number;
   }>;
-  parseSubmissionContentEnvelope(input: unknown): SubmissionContentDataV3;
+  parseSubmissionContentEnvelope(input: unknown): SubmissionContentData;
   parseObjectLedger(input: unknown): PublicationObjectLedger;
   privateStoreIdentityForEnvironment(
     environment: 'preview' | 'production',
@@ -270,25 +271,28 @@ export function projectReleaseDocumentWireV1(
       },
       dependencies: content.dependencies,
       conflicts: content.conflicts,
-      entries: compiled.entries,
+      // Compiled bodies pair each kind with its published body; the encoder validates them.
+      entries: compiled.entries as ReleaseDocument['entries'],
       openingPresets: content.openingPresets,
       ordering: content.ordering,
       readme: compiled.readme,
       styles: compiled.styles,
       assets,
     };
-    const manifestVersion = frozen.build.data.signedManifest.manifest.schemaVersion;
-    if (manifestVersion === 3) return releaseDocumentWireSchemaV3.parse(document);
-    // Preserve the immutable document identity of an already signed V1/V2 build.
-    const {scriptOrder, ...scriptlessOrdering} = document.ordering;
-    if (scriptOrder.length > 0) return fail();
-    if (manifestVersion === 1) {
-      const {openingPresets, ordering: currentOrdering, ...historical} = document;
-      if (Object.keys(openingPresets).length > 0 || currentOrdering.openingPresetOrder.length > 0) return fail();
-      const ordering = {worldbookOrder: currentOrdering.worldbookOrder, regexOrder: currentOrdering.regexOrder, styleOrder: currentOrdering.styleOrder};
-      return releaseDocumentWireSchemaV1.parse({...historical, schemaVersion: 1, ordering});
+    // The document follows the signed Manifest's version and entry-content
+    // tag, so it never re-chooses an already signed build's identity.
+    const { manifest } = frozen.build.data.signedManifest;
+    if (manifest.schemaVersion !== 1) {
+      return encodeReleaseDocumentWireAt(manifest.schemaVersion, {
+        ...document,
+        contentVersion: manifest.schemaVersion === 3 ? manifest.payload.contentVersion : 1,
+      });
     }
-    return releaseDocumentWireSchemaV2.parse({...document, schemaVersion: 2, ordering: scriptlessOrdering});
+    const {openingPresets, ordering: currentOrdering, ...historical} = document;
+    if (lowerWorkshopEntryOrdering(currentOrdering, 1) === null) return fail();
+    if (Object.keys(openingPresets).length > 0 || currentOrdering.openingPresetOrder.length > 0) return fail();
+    const ordering = {worldbookOrder: currentOrdering.worldbookOrder, regexOrder: currentOrdering.regexOrder, styleOrder: currentOrdering.styleOrder};
+    return releaseDocumentWireSchemaV1.parse({...historical, schemaVersion: 1, ordering});
   } catch (error) {
     if (error instanceof RegistryReleaseDocumentProjectionError) throw error;
     throw new RegistryReleaseDocumentProjectionError({ cause: error });
