@@ -1412,6 +1412,46 @@ describe('Workshop Tavern ownership discovery from the host cache', () => {
     expect(tavern.count('worldinfo', otherName)).toBe(1);
   });
 
+  it('reads each large candidate once in a durable scope, whichever consumers need its body', async () => {
+    const tavern = createTavern();
+    const lore = Object.fromEntries(Array.from({ length: 300 }, (_, index) => [
+      `lore-${index}`, persistedWorldbookEntry({ uid: 10 + index, content: 'x'.repeat(1_000) }),
+    ]));
+    // Six candidates, so discovery spans two bounded batches: the current
+    // installation, bound to this character, and five other characters' books.
+    addBook(tavern, currentName, installationBook(currentInstallation, 'character.png', lore));
+    tavern.state.additional.push(currentName);
+    tavern.memory.additional.push(currentName);
+    const others = Array.from({ length: 5 }, (_, index) => workshopTavernWorldbookName(
+      `123e4567-e89b-42d3-a456-42661417500${index}`,
+    ));
+    others.forEach((name, index) => addBook(
+      tavern, name, installationBook(`123e4567-e89b-42d3-a456-42661417500${index}`, `other-${index}.png`, lore),
+    ));
+
+    const reader = tavern.adapter.createReadScope();
+    const discovered = await reader.scanOwnership();
+    const [managed, repeated] = await Promise.all([
+      reader.readWorldbook(currentName),
+      reader.readWorldbook(currentName),
+    ]);
+    reader.close();
+
+    expect(inspectManagedWorldbook(discovered)).toMatchObject({
+      managed: { name: currentName, bound: true },
+      diagnostics: [],
+      ownershipBlocked: false,
+    });
+    // Discovery keeps only control entries; the content read of the same book shares its request.
+    expect(discovered.ownershipWorldbooks.every(({ controls }) => controls.length === 2)).toBe(true);
+    expect(managed.entries).toHaveLength(302);
+    expect(repeated).toEqual(managed);
+    for (const name of [currentName, ...others]) expect(tavern.count('worldinfo', name)).toBe(1);
+    expect(tavern.count('worldinfo')).toBe(6);
+    expect(tavern.count('settings')).toBe(1);
+    expect(tavern.count('characters')).toBe(1);
+  });
+
   it('fills a cold host cache once and reuses it for later session scopes', async () => {
     const tavern = createTavern();
     addBook(tavern, otherName, installationBook(otherInstallation, 'other.png'), null);
