@@ -97,7 +97,12 @@ export function DiagnosticsDisclosure({ report, children }: Readonly<{ report: s
 
   return (
     <details className="c-diagnostics">
-      <summary className="c-diagnostics__summary">
+      {/* Keep a drawer's swipe gesture from capturing this native disclosure. */}
+      <summary
+        className="c-diagnostics__summary"
+        onPointerDown={(event) => { event.stopPropagation(); }}
+        onTouchStart={(event) => { event.stopPropagation(); }}
+      >
         <ChevronDown className="c-diagnostics__chevron" aria-hidden="true" />
         {t('diagnostics')}
       </summary>
