@@ -3,7 +3,12 @@ import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import { messages } from './messages';
 
 
-import { getAuthMessage, isBrowserAuthLoginPending, type AuthMessageKey } from '@daoyuan/auth/browser';
+import {
+  getAuthMessage,
+  isBrowserAuthLoginPending,
+  type AuthMessageKey,
+  type AuthTerminalPresentation,
+} from '@daoyuan/auth/browser';
 import {
   getDaoyuanWikiLegalDocument,
   DAOYUAN_WIKI_LEGAL_VERSION,
@@ -22,10 +27,13 @@ import {
   useState,
 } from 'react';
 
+import { WorkshopBrowserContinuationLink } from './LoginAction';
 import {
   normalizeWorkshopReturnTo,
   useWorkshopBrowserAuth,
 } from './useWorkshopBrowserAuth';
+
+type AccountError = Pick<AuthTerminalPresentation, 'messageKey' | 'actions'>;
 
 export type WorkshopAccountSettingsDialogProps = Readonly<{
   open: boolean;
@@ -51,7 +59,9 @@ export function WorkshopAccountSettingsDialog({
   const translateCopy = useTranslations(messages);
   const { locale } = useLocale();
   const { facade, snapshot } = useWorkshopBrowserAuth();
-  const [error, setError] = useState<AuthMessageKey | undefined>(initialErrorKey);
+  const [error, setError] = useState<AccountError | undefined>(
+    initialErrorKey === undefined ? undefined : { messageKey: initialErrorKey, actions: [] },
+  );
   const [logoutPending, setLogoutPending] = useState(false);
   const [logoutFailed, setLogoutFailed] = useState(false);
   const safeReturnTo = normalizeWorkshopReturnTo(returnTo);
@@ -85,10 +95,10 @@ export function WorkshopAccountSettingsDialog({
           completeConsumer();
           return;
         case 'failure':
-          setError(result.presentation.messageKey);
+          setError(result.presentation);
           return;
         case 'user-cancelled':
-          setError(result.presentation.messageKey);
+          setError(result.presentation);
           return;
         case 'redirected':
           return;
@@ -115,7 +125,7 @@ export function WorkshopAccountSettingsDialog({
         return;
       }
       if (result.kind === 'failure') {
-        setError(result.presentation.messageKey);
+        setError(result.presentation);
       }
     });
     return () => {
@@ -145,7 +155,7 @@ export function WorkshopAccountSettingsDialog({
     const result = await facade.logout();
     setLogoutFailed(result.kind === 'failure');
     if (result.kind === 'failure') {
-      setError(result.presentation.messageKey);
+      setError(result.presentation);
     }
     setLogoutPending(false);
   }
@@ -181,7 +191,10 @@ export function WorkshopAccountSettingsDialog({
         ? translateCopy("workshopaccountsettingsdialog.signInWithDiscordAgainToDownloadAndApply")
         : translateCopy("workshopaccountsettingsdialog.signInWithDiscordToDownloadAndApplyWorkshop")}
       privacyDescription={translateCopy("workshopaccountsettingsdialog.whenYouPublishAWorkYourDiscordNameAnd")}
-      error={error ? getAuthMessage(error, locale) : undefined}
+      error={error ? getAuthMessage(error.messageKey, locale) : undefined}
+      errorAction={error?.actions.includes('open-top-level-workshop')
+        ? <WorkshopBrowserContinuationLink returnTo={safeReturnTo} />
+        : undefined}
       notice={snapshot.flow.noticeKey ? getAuthMessage(snapshot.flow.noticeKey, locale) : undefined}
       loginPending={isBrowserAuthLoginPending(snapshot.flow)}
       loginContinuation={snapshot.flow.continuation ? {
