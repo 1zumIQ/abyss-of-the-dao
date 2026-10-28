@@ -5,6 +5,7 @@ import { decodeFrozenBytes } from '@daoyuan/schema/versioned-envelope-testing';
 import { authoringDraftDataSchema } from '@daoyuan/domain/mod-content';
 
 import { createDraftEntry } from '@daoyuan/editor/domain/entry-mutations';
+import { dymodTestContentVersion } from '@daoyuan/domain/mod-content/testing/fixtures';
 import {
   workshopAuthoringAssetsReadModelSchemaV1,
   workshopAuthoringEditorBasicSchemaV1,
@@ -27,7 +28,7 @@ const validationRunId = '01890d57-02d8-7cc1-98a1-123456789ac1';
 const timestamp = '2030-01-01T00:00:00.000Z';
 
 const emptyDraft = authoringDraftDataSchema.parse({
-  contentVersion: 2,
+  contentVersion: dymodTestContentVersion,
   openingPresets: {},
   version: '1.0.0',
   displayName: 'Snow',
@@ -120,12 +121,12 @@ const transportRoots = [
   [
     'entry list',
     workshopAuthoringEntryListSchemaV2,
-    { draftId, revision: 7, contentVersion: 2, entries: [] },
+    { draftId, revision: 7, contentVersion: dymodTestContentVersion, entries: [] },
   ],
   [
     'entry detail',
     workshopAuthoringEntryReadModelSchemaV2,
-    { draftId, revision: 7, contentVersion: 2, entryId, entry },
+    { draftId, revision: 7, contentVersion: dymodTestContentVersion, entryId, entry },
   ],
   [
     'README',
@@ -212,10 +213,10 @@ describe('Workshop authoring entry HTTP lineage', () => {
     const list = {
       draftId,
       revision: 4,
-      contentVersion: 2,
+      contentVersion: dymodTestContentVersion,
       entries: [{ entryId, label: 'Round counter', order: 0, type: 'script', localId: null }],
     };
-    const read = { draftId, revision: 4, contentVersion: 2, entryId, entry: { type: 'script', content: script } };
+    const read = { draftId, revision: 4, contentVersion: dymodTestContentVersion, entryId, entry: { type: 'script', content: script } };
     expect(workshopAuthoringEntryListCodec.decode({ schemaVersion: 2, data: list }).data).toEqual(list);
     expect(workshopAuthoringEntryReadModelCodec.decode({ schemaVersion: 2, data: read }).data).toEqual(read);
     for (const schemaVersion of [1, 3]) {

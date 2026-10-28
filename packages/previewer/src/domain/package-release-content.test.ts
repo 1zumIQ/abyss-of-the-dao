@@ -1,5 +1,6 @@
 import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
 import { WORKSHOP_CONTENT_NAME_MAX_LENGTH } from '@daoyuan/domain/dymod/content-text';
+import { WORKSHOP_DYMOD_ENTITY_DISPLAY_NAME_MAX_LENGTH } from '@daoyuan/domain/dymod/identity-contracts';
 
 import { describe, expect, it } from 'vitest';
 import {
@@ -128,8 +129,8 @@ function releaseDocument(titles: Readonly<{
         type: 'worldbook',
         defaultEnabled: true,
         content: {
-          displayName: 'Worldbook metadata stays outside the card entry',
-          worldbook: worldbookSource({ comment: titles.worldbook ?? 'Release title' }),
+          displayName: titles.worldbook ?? 'Worldbook release label',
+          worldbook: worldbookSource({ comment: 'Release title' }),
           images: [],
         },
       },
@@ -137,7 +138,7 @@ function releaseDocument(titles: Readonly<{
         type: 'character',
         defaultEnabled: true,
         content: {
-          displayName: 'Character metadata stays outside the card entry',
+          displayName: 'Character release label',
           worldbook: worldbookSource({
             id: 13,
             comment: 'Character release title',
@@ -521,7 +522,7 @@ describe('local PackageRelease controlled content', () => {
     expect(inventory.entries).toEqual([
       expect.objectContaining({
         entryId: WORLDBOOK_ENTRY_ID,
-        title: 'Release title',
+        title: 'Worldbook release label',
         actualContentStatus: 'exact',
         actualEnabled: false,
         defaultEnabled: true,
@@ -530,6 +531,7 @@ describe('local PackageRelease controlled content', () => {
       expect.objectContaining({
         entryId: CHARACTER_ENTRY_ID,
         kind: 'character',
+        title: 'Character release label',
         actualContentStatus: 'modified-package-content',
       }),
       expect.objectContaining({
@@ -553,7 +555,7 @@ describe('local PackageRelease controlled content', () => {
   });
 
   it('preserves boundary-sized release titles through inventory and interaction projections', () => {
-    const worldbookTitle = ` ${'界'.repeat(WORKSHOP_CONTENT_NAME_MAX_LENGTH - 2)} `;
+    const worldbookTitle = '界'.repeat(WORKSHOP_DYMOD_ENTITY_DISPLAY_NAME_MAX_LENGTH);
     const regexTitle = `${'界'.repeat(WORKSHOP_CONTENT_NAME_MAX_LENGTH - 2)}🌌`;
     const release = hydratedRelease(releaseDocument({
       worldbook: worldbookTitle,

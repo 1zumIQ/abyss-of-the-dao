@@ -63,7 +63,7 @@ script-specific bound is the syntax rule's nesting depth: the JavaScript parser
 recurses per bracket level, so deeper code is reported as
 `script_nesting_exceeded` at its location instead of depending on the
 validator's stack size. It is a parser-capacity bound, not a host limit, and it
-is part of the validation ruleset (`2026-10-26.v1`).
+is part of the validation ruleset (`2026-10-27.v1`).
 
 ## Retained limits
 

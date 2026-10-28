@@ -67,6 +67,7 @@ import { readAuthoringEntry, readAuthoringEntryList } from './section-read-query
 import { persistDraftAssetMutation } from './drizzle-persistence';
 import { applyDraftUpdate, persistWorkshopDraftMutation } from './drizzle-draft-write';
 import { encodeAuthoringDraftForStorage } from '@daoyuan/editor/drafts/draft-storage';
+import { dymodTestContentVersion } from '@daoyuan/domain/mod-content/testing/fixtures';
 import { persistWorkshopPackageDraft } from './drizzle-package-create';
 import { workshopCreationCommandHash } from './creation-command';
 import type {
@@ -1611,7 +1612,7 @@ describe('Drizzle Workshop authoring persistence', () => {
       data: {
         draftId,
         expectedRevision: 3,
-        contentVersion: 2,
+        contentVersion: dymodTestContentVersion,
         worldbookOrder: [],
         regexOrder: [],
         scriptOrder: [otherEntryId, entryId],
@@ -1622,14 +1623,14 @@ describe('Drizzle Workshop authoring persistence', () => {
     expect(list).toEqual({
       draftId,
       revision: 4,
-      contentVersion: 2,
+      contentVersion: dymodTestContentVersion,
       entries: [
         { entryId: otherEntryId, type: 'script', label: 'Status bar', order: 0, localId: null },
         { entryId, type: 'script', label: 'Round counter', order: 1, localId: null },
       ],
     });
     await expect(inTransaction((transaction) => readAuthoringEntry(transaction, actor, { draftId, entryId })))
-      .resolves.toEqual({ draftId, revision: 4, contentVersion: 2, entryId, entry: edited });
+      .resolves.toEqual({ draftId, revision: 4, contentVersion: dymodTestContentVersion, entryId, entry: edited });
 
     const emptyCodeBytes = workshopAuthoringCanonicalDocumentByteLength({
       ...edited,

@@ -10,6 +10,7 @@ import {
   WORKSHOP_PACKAGE_SUMMARY_MAX_LENGTH,
   WORKSHOP_PACKAGE_TITLE_MAX_LENGTH,
 } from '@daoyuan/domain/mod-content';
+import { dymodTestContentVersion } from '@daoyuan/domain/mod-content/testing/fixtures';
 
 import {
   MAX_REGISTRY_TARGET_CORE_PATH_STEPS,
@@ -111,7 +112,7 @@ const exactRelease: PublicReleaseOverviewV2 = {
 };
 
 const exactReleaseDetail: PublicExactReleaseDetail = {
-  contentVersion: 2,
+  contentVersion: dymodTestContentVersion,
   packageId: exactRelease.packageId,
   type: exactRelease.type,
   version: exactRelease.version,
@@ -224,7 +225,7 @@ describe('Workshop registry public contracts', () => {
       data: {
         packageId: 'dlc:daoyuan.winter',
         version: '2.0.0',
-        contentVersion: 2,
+        contentVersion: dymodTestContentVersion,
         entries: [releaseEntry],
       },
     });
@@ -250,7 +251,7 @@ describe('Workshop registry public contracts', () => {
       '{"schemaVersion":2,"data":{"packageId":"dlc:daoyuan.winter","version":"2.0.0","entries":[]}}',
     )).toEqual({
       schemaVersion: 3,
-      data: { packageId: 'dlc:daoyuan.winter', version: '2.0.0', contentVersion: 2, entries: [] },
+      data: { packageId: 'dlc:daoyuan.winter', version: '2.0.0', contentVersion: dymodTestContentVersion, entries: [] },
     });
 
     expect(decodeFrozenBytes(
@@ -304,7 +305,7 @@ describe('Workshop registry public contracts', () => {
     };
     const currentPresetRelease = {
       ...presetRelease,
-      contentVersion: 2 as const,
+      contentVersion: dymodTestContentVersion,
       contentCounts: { ...presetRelease.contentCounts, script: 0 },
     };
     expect(exactReleaseDetailResponseCodec.decode({ schemaVersion: 2, data: presetRelease }))
@@ -355,7 +356,7 @@ describe('Workshop registry public contracts', () => {
   });
 
   it('retains nonempty v1 entry inventories while allowing empty v2 inventories', () => {
-    const current = releaseEntriesResponseCodec.encode({ contentVersion: 2, packageId, version: '1.2.0', entries: [] });
+    const current = releaseEntriesResponseCodec.encode({ contentVersion: dymodTestContentVersion, packageId, version: '1.2.0', entries: [] });
     expect(current.schemaVersion).toBe(3);
     expect(releaseEntriesResponseCodec.decode(current)).toEqual(current);
     expect(releaseEntriesResponseCodec.decode({ ...current, schemaVersion: 2 })).toEqual(current);
@@ -393,7 +394,7 @@ describe('Workshop registry public contracts', () => {
     const data = {
       packageId,
       version: '1.2.0',
-      contentVersion: 2 as const,
+      contentVersion: dymodTestContentVersion,
       entries: [releaseEntry, regexEntry, ...scriptEntries],
     };
     expect(releaseEntriesResponseCodec.encode(data)).toEqual({ schemaVersion: 3, data });

@@ -19,7 +19,7 @@ import {
   CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
   installableWorkshopEntryKindSchemaAt,
 } from '@daoyuan/domain/entry-content';
-import { workshopInstallableEntries, type WorkshopInstallableEntry } from '@daoyuan/domain/entry-content/facts';
+import { workshopEntryLabel, workshopInstallableEntries, type WorkshopInstallableEntry } from '@daoyuan/domain/entry-content/facts';
 import type { ReleaseDocumentEntry as SignedReleaseEntry } from '@daoyuan/domain/registry/release-document';
 
 import { deepFreezeLocalPreviewValue } from './actual-state';
@@ -118,6 +118,8 @@ type PackageEntryContentSnapshotV1 =
 type LocalPreviewPackageContentEntryStateV1 = Readonly<{
   entryId: string;
   kind: ReleaseDocumentEntry['type'];
+  /** The release entry's Workshop label. */
+  title: string;
   defaultEnabled: boolean;
   originalSource: PackageEntrySourceV1;
   originalContent: LocalPreviewPackageControlledContentV1;
@@ -164,7 +166,7 @@ const packageContentInventoryEntrySchemaV1 = z.object({
   detailId: entryIdSchema,
   entryId: entryIdSchema,
   kind: installableWorkshopEntryKindSchemaAt(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION),
-  /** Entry display title: worldbook or character comment, regex scriptName or script name; may be empty. */
+  /** Entry display title: the release entry's Workshop label (workshopEntryLabel); may be empty. */
   title: workshopContentNameSchema,
   actualContentStatus: z.enum(localPreviewPackageContentStatuses),
   proposedContentStatus: z.enum(localPreviewPackageContentStatuses),
@@ -533,6 +535,7 @@ function createEntryState(
     return Object.freeze({
       entryId,
       kind: definition.type,
+      title: workshopEntryLabel(definition),
       defaultEnabled: definition.defaultEnabled,
       originalSource: source,
       originalContent: original,
@@ -562,6 +565,7 @@ function createEntryState(
   return Object.freeze({
     entryId,
     kind: definition.type,
+    title: workshopEntryLabel(definition),
     defaultEnabled: definition.defaultEnabled,
     originalSource: source,
     originalContent: original,
@@ -1158,12 +1162,6 @@ function changedFromActual(
   );
 }
 
-function inventoryEntryTitle(
-  entry: LocalPreviewPackageContentEntryStateV1,
-): string {
-  return previewerEntryKind(entry.kind).title(entry.originalSource);
-}
-
 function projectInventoryEntry(
   entry: LocalPreviewPackageContentEntryStateV1,
 ): LocalPreviewPackageContentInventoryV1['entries'][number] {
@@ -1171,7 +1169,7 @@ function projectInventoryEntry(
     detailId: entry.entryId,
     entryId: entry.entryId,
     kind: entry.kind,
-    title: inventoryEntryTitle(entry),
+    title: entry.title,
     actualContentStatus: entry.actual.contentStatus,
     proposedContentStatus: entry.proposed.contentStatus,
     contentChangedFromActual: changedFromActual(entry),
@@ -1186,7 +1184,7 @@ function projectInventoryEntry(
 /**
  * Bounded, privacy-safe inventory. It intentionally excludes raw records,
  * local source indexes, and content values; only the entry display label
- * (comment/scriptName) is surfaced for presentation.
+ * (the release entry's Workshop label) is surfaced for presentation.
  */
 export function projectLocalPreviewPackageContentInventoryV1(
   state: LocalPreviewPackageContentStateV1,
@@ -1294,7 +1292,7 @@ function projectFieldPreview(
  * Projects only one explicitly selected entry. Controlled values are rendered
  * as bounded canonical-JSON previews; locators, switches, and the full local
  * record cannot enter this cross-Worker envelope. Only the entry display title
- * (comment/scriptName) is surfaced, via the shared inventory projection.
+ * (the release entry's Workshop label) is surfaced, via the shared inventory projection.
  */
 export function projectLocalPreviewPackageContentEntryDetailV1(
   state: LocalPreviewPackageContentStateV1,

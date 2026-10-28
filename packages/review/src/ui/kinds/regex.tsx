@@ -11,6 +11,7 @@ import { Badge } from '@daoyuan/ui/badge';
 import { messages as modalMessages } from '../client/messages';
 import { messages as detailMessages } from '../display/messages';
 import type { ReviewEntryKind, ReviewEntryModalProps } from './behavior';
+import { reviewEntryKindLabel } from './labels';
 import { ModalSummaryHead } from './modal-summary-head';
 
 function formatDepthRange(
@@ -169,7 +170,7 @@ function parseRegex(content: unknown): RegexEntryV1 | null {
 }
 
 export const regexReviewKind: ReviewEntryKind = {
-  label: translate(detailMessages, DEFAULT_LOCALE, "entrytypelabels.regexScript"),
+  label: reviewEntryKindLabel('regex'),
   detail(entry) {
     const regex = parseRegex(entry.content);
     return regex === null ? null : <RegexEntryContent regex={regex} />;

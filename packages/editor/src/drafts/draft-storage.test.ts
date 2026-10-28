@@ -7,6 +7,7 @@ import {
 } from './draft-storage';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { createHash } from 'node:crypto';
+import { dymodTestContentVersion } from '@daoyuan/domain/mod-content/testing/fixtures';
 
 const draft = {
   version: '',
@@ -15,7 +16,7 @@ const draft = {
   tags: ['story'],
   dependencies: { 'daoyuan.core': '^5.2.0' },
   conflicts: {},
-  contentVersion: 2,
+  contentVersion: dymodTestContentVersion,
   entries: {},
   openingPresets: {},
   ordering: { worldbookOrder: [], regexOrder: [], styleOrder: [], openingPresetOrder: [], scriptOrder: [] },
@@ -41,7 +42,7 @@ describe('authoring draft storage encoding', () => {
       readme: null,
       ordering: { scriptOrder: [], styleOrder: [], regexOrder: [], worldbookOrder: [], openingPresetOrder: [] },
       entries: {},
-      contentVersion: 2,
+      contentVersion: dymodTestContentVersion,
       openingPresets: {},
       conflicts: {},
       dependencies: { 'daoyuan.core': '^5.2.0' },

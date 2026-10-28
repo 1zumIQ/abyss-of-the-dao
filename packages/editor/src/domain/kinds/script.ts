@@ -7,6 +7,7 @@ import type { EditorEntryKind } from './behavior';
 
 export const scriptEditorKind: EditorEntryKind<'script'> = {
   requiresScriptEditing: true,
+  reorderNote: "This order does not set execution order.",
   labelMaxLength: WORKSHOP_ENTRY_TEXT_MAX_LENGTH,
   /** Native Tavern Helper defaults for a new script (`src/type/scripts.ts`). */
   create: ({ label }) => ({

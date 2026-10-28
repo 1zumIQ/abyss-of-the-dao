@@ -9,6 +9,7 @@ import {
 import { authoringDraftCodec, authoringDraftDataSchema, type AuthoringDraftData } from './draft';
 import { draftSourceImageSchemaV1 } from '@daoyuan/domain/entry-content/draft-content';
 import { worldbookEntrySchemaV1, type WorldbookEntryV1 } from '@daoyuan/domain/entry-content/kind-content';
+import { dymodTestContentVersion } from '@daoyuan/domain/mod-content/testing/fixtures';
 import {
   dymodManifestSchemaV1,
   type DymodManifestV1,
@@ -32,7 +33,7 @@ function createWorldbookEntry(): WorldbookEntryV1 {
 
 function createDraft(): AuthoringDraftData {
   return {
-    contentVersion: 2,
+    contentVersion: dymodTestContentVersion,
     version: '',
     displayName: '',
     summary: '',

@@ -1,5 +1,12 @@
 import type { WorkshopDymodWorldbookEntryV1 } from '@daoyuan/domain/dymod/contracts';
+import { CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION } from '@daoyuan/domain/entry-content';
 import type { PackageIdentityV1 } from '../manifest';
+
+/**
+ * The current entry-content version, for fixtures that build current models
+ * without testing versions. Tests of version behavior spell their versions.
+ */
+export const dymodTestContentVersion = CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION;
 
 /** A valid published MOD identity for tests. */
 export function createDymodTestPackage(): PackageIdentityV1 {

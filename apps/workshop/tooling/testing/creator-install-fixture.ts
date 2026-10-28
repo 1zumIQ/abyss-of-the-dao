@@ -19,7 +19,7 @@ import { createEd25519RegistrySnapshotDescriptorSignerV1 } from '@daoyuan/regist
 import { createPublishedWorkshopTrustedCatalogLoader } from '@daoyuan/validation/resolution/server';
 import { submissionContentCodec } from '@daoyuan/domain/submission/content';
 import { createDymodTestBuild, dymodTestPackageRecordId, dymodTestPublicKeyValue, dymodTestSigningKeyId } from '@daoyuan/rules/testing/dymod-archive-fixtures';
-import { createDymodTestWorldbook } from '@daoyuan/domain/mod-content/testing/fixtures';
+import { createDymodTestWorldbook, dymodTestContentVersion } from '@daoyuan/domain/mod-content/testing/fixtures';
 
 const [regexPath, outputPath] = process.argv.slice(2);
 if (!regexPath || !outputPath) throw new Error('Usage: creator-install-fixture.ts <compiled Regex JSON> <output JSON>');
@@ -35,7 +35,7 @@ const packages = await Promise.all(['creator', 'regular'].map(async kind => {
   const content = submissionContentCodec.encode({
     package: identity, summary: 'Disposable native installation acceptance', tags: ['utility'],
     dependencies: { 'daoyuan.worldbook.core.mvu': OPENING_CORE_VERSIONS.join(' || ') }, conflicts: kind === 'creator' ? { [creatorId]: '*' } : {},
-    contentVersion: 2, entries: { [entryId]: kind === 'creator' ? { type: 'regex', content: regex } : { type: 'worldbook', content: { displayName: 'Retained ordinary content', worldbook: createDymodTestWorldbook(), images: [] } } },
+    contentVersion: dymodTestContentVersion, entries: { [entryId]: kind === 'creator' ? { type: 'regex', content: regex } : { type: 'worldbook', content: { displayName: 'Retained ordinary content', worldbook: createDymodTestWorldbook(), images: [] } } },
     openingPresets: {}, ordering: { worldbookOrder: kind === 'regular' ? [entryId] : [], regexOrder: kind === 'creator' ? [entryId] : [], styleOrder: [], openingPresetOrder: [], scriptOrder: [] }, readme: null, styles: {}, assets: {},
   }).data;
   const compiled = compileDymodContent({ submissionContent: content, verifiedPublicBlobs: [] });

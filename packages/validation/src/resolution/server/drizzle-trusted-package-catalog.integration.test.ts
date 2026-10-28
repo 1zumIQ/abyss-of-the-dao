@@ -1,4 +1,4 @@
-import { createDymodTestWorldbook } from '@daoyuan/domain/mod-content/testing/fixtures';
+import { createDymodTestWorldbook, dymodTestContentVersion } from '@daoyuan/domain/mod-content/testing/fixtures';
 
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
@@ -111,7 +111,7 @@ function createRelease(input: Readonly<{
   };
   const dependencies = { 'daoyuan.core': '^5.2.0' };
   const content = submissionContentCodec.encode({
-    contentVersion: 2,
+    contentVersion: dymodTestContentVersion,
     package: packageIdentity,
     summary: `A ${input.slug} package`,
     tags: ['utility'],
@@ -243,7 +243,7 @@ function createRelease(input: Readonly<{
     content,
   });
   return packageReleaseCodec.encode({
-    contentVersion: 2,
+    contentVersion: dymodTestContentVersion,
     releaseId,
     releasePublicationId,
     sourceLineage,

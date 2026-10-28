@@ -31,7 +31,7 @@ function sameExactMembers(actual: readonly string[], expected: readonly string[]
 
 export const archiveClosureRule = defineRule<ValidationSnapshotDataV3, ValidationRuleFindingV1>({
   ruleId: 'archive.submission-closure',
-  ruleVersion: '2',
+  ruleVersion: '3',
   target: 'archive',
   evaluate(snapshot) {
     const findings: ValidationRuleFindingV1[] = [];

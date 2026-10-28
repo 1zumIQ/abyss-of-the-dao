@@ -1,5 +1,5 @@
 import { isWorkshopEntityEntry } from '@daoyuan/domain/entry-content/facts';
-import { createDymodTestWorldbook } from '@daoyuan/domain/mod-content/testing/fixtures';
+import { createDymodTestWorldbook, dymodTestContentVersion } from '@daoyuan/domain/mod-content/testing/fixtures';
 
 import { createHash } from 'node:crypto';
 
@@ -153,7 +153,7 @@ const reviewQueueSummaryEnvelope = {
 
 function createValidationFixtureDraft() {
   return authoringDraftDataSchema.parse({
-    contentVersion: 2,
+    contentVersion: dymodTestContentVersion,
     openingPresets: {},
     version: '1.0.0',
     displayName: 'Snow',
@@ -796,7 +796,7 @@ describe('Workshop authoring private read models', () => {
     }).envelope, 1);
     const ordering = { kind: 'ordering', itemKey: '' } as const;
     await insertActiveDraftSliceEnvelope(ordering, encodeAuthoringDraftSliceForStorage(ordering, {
-      present: true, value: { contentVersion: 2, worldbookOrder: [], regexOrder: [], styleOrder: [], scriptOrder: [] },
+      present: true, value: { contentVersion: dymodTestContentVersion, worldbookOrder: [], regexOrder: [], styleOrder: [], scriptOrder: [] },
     }).envelope);
     const entryAddress = { kind: 'entry', itemKey: entryId } as const;
     await insertActiveDraftSliceEnvelope(entryAddress, encodeAuthoringDraftSliceForStorage(entryAddress, { present: false }).envelope);

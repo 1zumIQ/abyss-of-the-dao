@@ -113,8 +113,6 @@ export type PreviewerEntrySource = Readonly<{
 export type PreviewerEntryKind<Kind extends WorkshopInstallableEntryKind> = Readonly<{
   source: PreviewerEntrySource;
   body(entry: PreviewerReleaseEntry<Kind>): PreviewerEntryBody<Kind>;
-  /** Display title; Worldbook and character entries show their comment. */
-  title(body: PreviewerEntryBody<Kind>): string;
   controlled(body: PreviewerEntryBody<Kind>): PreviewerControlledValue<Kind>;
   /**
    * The signed identity and content as a Tavern capture compares them. A kind

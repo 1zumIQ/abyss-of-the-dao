@@ -66,8 +66,10 @@ Tavern parent runtime is a surviving live capability, not serializable JSON. Fro
 Workshop entry content (Worldbook, Character, Regex and script entries) has one
 frozen, versioned owner, the entry-content contract (EC) in
 `@daoyuan/domain/entry-content`. EC reader range: versions 1–2 (1 is the shipped
-vocabulary, 2 adds `script`). A new kind, a field change in one kind or a changed
-kind fact is a new EC version; no carrier lineage changes for it. See the
+vocabulary, 2 adds `script`). A new kind or a field change in one kind is a new
+EC version; no carrier lineage changes for it. Shipped-kind facts are immutable
+in this in-band-tag model: changing one would alter how older tags are read and
+requires an explicit per-version fact design. See the
 [entry-content specification](../compose/spec/workshop-entry-content-contract.md).
 
 **Open nested reference.** A frozen schema never reads a live list. Its one

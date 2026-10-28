@@ -12,6 +12,7 @@ import {
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils.js';
+import { CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION } from '@daoyuan/domain/entry-content';
 
 import {
   validationSnapshotDataSchemaV3,
@@ -88,7 +89,7 @@ function validWorldbook() {
 
 export function createValidValidationDraft(): AuthoringDraftData {
   return authoringDraftDataSchema.parse({
-    contentVersion: 2,
+    contentVersion: CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
     version: '1.0.0',
     displayName: 'Snow',
     summary: 'A small Workshop test package.',
