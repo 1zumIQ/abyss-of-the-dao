@@ -8,13 +8,13 @@ import { EntryWorkspace } from '@daoyuan/editor/authoring/ui/editor/entries/Entr
 
 import { createFixtureAppRouter } from '@daoyuan/config/testing/fixture-app-router';
 
-import { createEntryLayoutReadModels } from './read-models';
+import { createEntryLayoutReadModels, type EntryLayoutFixtureMode } from './read-models';
 
 import '@daoyuan/editor/authoring/ui/editor/editor.css';
 import '@daoyuan/editor/authoring/ui/editor/entries/entries.css';
 import './fixture.css';
 
-declare const __ENTRY_LAYOUT_FIXTURE_MODE__: 'worldbook' | 'long-regex';
+declare const __ENTRY_LAYOUT_FIXTURE_MODE__: EntryLayoutFixtureMode;
 const { draftId, models, initialList, editor } = createEntryLayoutReadModels(__ENTRY_LAYOUT_FIXTURE_MODE__);
 const initialEntry = new URLSearchParams(window.location.search).has('list') ? null : models[0]!;
 const router = createFixtureAppRouter('entry-layout-fixture');
@@ -26,7 +26,7 @@ createRoot(document.getElementById('root')!).render(
         <div className="c-workshop-shell">
           <header className="c-workshop-header fixture-header" aria-label="Workshop navigation">Workshop</header>
           <main className="c-workshop-main">
-            <DraftEditorShell editor={editor}>
+            <DraftEditorShell editor={editor} scriptEditingEnabled={__ENTRY_LAYOUT_FIXTURE_MODE__ === 'script'}>
               <EntryWorkspace
                 assets={{ draftId, revision: 1, assets: [] }}
                 editable

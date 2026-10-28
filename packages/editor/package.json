@@ -37,6 +37,7 @@
     "./authoring/ui/dashboard/dashboard.css": "./src/authoring/ui/dashboard/dashboard.css",
     "./authoring/ui/editor/DraftEditorShell": "./src/authoring/ui/editor/DraftEditorShell.tsx",
     "./authoring/ui/editor/QuickCharacterWorkspace": "./src/authoring/ui/editor/QuickCharacterWorkspace.tsx",
+    "./authoring/ui/editor/assets/asset-files": "./src/authoring/ui/editor/assets/asset-files.ts",
     "./authoring/ui/editor/assets/AssetStylesWorkspace": "./src/authoring/ui/editor/assets/AssetStylesWorkspace.tsx",
     "./authoring/ui/editor/assets/assets.css": "./src/authoring/ui/editor/assets/assets.css",
     "./authoring/ui/editor/basic/BasicInformationForm": "./src/authoring/ui/editor/basic/BasicInformationForm.tsx",

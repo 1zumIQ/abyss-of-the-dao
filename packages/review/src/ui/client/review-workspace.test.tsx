@@ -36,6 +36,9 @@ describe('ReviewWorkspace', () => {
     );
     expect(within(dialog).getByText('Decision controls')).toBeInTheDocument();
     expect(within(dialog).getByText('Dependency checks')).toBeInTheDocument();
+    expect(within(dialog).getByText('Dependency checks').compareDocumentPosition(
+      within(dialog).getByText('Decision controls'),
+    ) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: 'Close review workspace' }));
     await waitFor(() => {
