@@ -1,4 +1,18 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { REGISTRY_CONSUMER_CACHE_REFRESH_HEADER, registryConsumerCacheRefreshCodec } from '@daoyuan/registry/domain/consumer-cache-invalidation';
+
+const routeMocks = vi.hoisted(() => ({
+  getWorkshopPublicationRegistryRuntime: vi.fn(),
+  resolveConsumerCacheInvalidation: vi.fn(),
+  revalidateWorkshopConsumerCache: vi.fn(),
+}));
+
+vi.mock('@/platform/publication/registry-publication-runtime', () => ({
+  getWorkshopPublicationRegistryRuntime: routeMocks.getWorkshopPublicationRegistryRuntime,
+}));
+vi.mock('@/platform/registry/consumer-cache', () => ({
+  revalidateWorkshopConsumerCache: routeMocks.revalidateWorkshopConsumerCache,
+}));
 
 import * as consumerCacheRoute from '../route';
 import { createWorkshopConsumerCacheRefreshHandler } from './handler';
@@ -30,6 +44,22 @@ function request(options: Readonly<{
 }
 
 describe('Workshop consumer cache refresh handler', () => {
+  beforeEach(() => {
+    routeMocks.getWorkshopPublicationRegistryRuntime.mockReset();
+    routeMocks.resolveConsumerCacheInvalidation.mockReset();
+    routeMocks.revalidateWorkshopConsumerCache.mockReset();
+    routeMocks.getWorkshopPublicationRegistryRuntime.mockReturnValue({
+      cacheInvalidationService: {
+        resolveConsumerCacheInvalidation: routeMocks.resolveConsumerCacheInvalidation,
+      },
+    });
+    routeMocks.revalidateWorkshopConsumerCache.mockResolvedValue(undefined);
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
   it('exports only a dynamic Node GET entrypoint', () => {
     expect(consumerCacheRoute.runtime).toBe('nodejs');
     expect(consumerCacheRoute.dynamic).toBe('force-dynamic');
@@ -81,6 +111,72 @@ describe('Workshop consumer cache refresh handler', () => {
     const response = await handler(request());
 
     expect(response.status).toBe(404);
+    expect(refreshConsumerPages).not.toHaveBeenCalled();
+  });
+
+  it('passes the decoded durable target to the refresh owner', async () => {
+    const target = { kind: 'requests' as const, requestIds: ['01a17966-175a-723b-a7a4-45951df351da'] };
+    const incoming = request();
+    incoming.headers.set(REGISTRY_CONSUMER_CACHE_REFRESH_HEADER, registryConsumerCacheRefreshCodec.encodeJson(target));
+    const refreshConsumerPages = vi.fn();
+    const handler = createWorkshopConsumerCacheRefreshHandler({ environment: previewEnvironment(), refreshConsumerPages });
+    expect((await handler(incoming)).status).toBe(204);
+    expect(refreshConsumerPages).toHaveBeenCalledWith(target);
+  });
+
+  it('resolves a scoped target through the exported route before acknowledging refresh', async () => {
+    vi.stubEnv('DAOYUAN_ENVIRONMENT', 'preview');
+    vi.stubEnv('DAOYUAN_WORKSHOP_ZONE_ENABLED', 'true');
+    vi.stubEnv('DAOYUAN_WORKSHOP_PREVIEW_MAINTENANCE_SECRET', previewSecret);
+    const target = {
+      kind: 'requests' as const,
+      requestIds: ['01a17966-175a-723b-a7a4-45951df351da'],
+    };
+    const plan = {
+      kind: 'scoped' as const,
+      pagePaths: ['/workshop'],
+      apiScopes: [{ kind: 'directory' as const }],
+    };
+    const failure = new Error('scoped cache purge failed');
+    routeMocks.resolveConsumerCacheInvalidation.mockResolvedValue(plan);
+    routeMocks.revalidateWorkshopConsumerCache.mockRejectedValueOnce(failure);
+    const incoming = request();
+    incoming.headers.set(
+      REGISTRY_CONSUMER_CACHE_REFRESH_HEADER,
+      registryConsumerCacheRefreshCodec.encodeJson(target),
+    );
+
+    await expect(consumerCacheRoute.GET(incoming)).rejects.toBe(failure);
+
+    expect(routeMocks.getWorkshopPublicationRegistryRuntime).toHaveBeenCalledOnce();
+    expect(routeMocks.resolveConsumerCacheInvalidation).toHaveBeenCalledExactlyOnceWith(target);
+    expect(routeMocks.revalidateWorkshopConsumerCache).toHaveBeenCalledExactlyOnceWith(plan);
+  });
+
+  it('keeps the exported headerless route on the existing full refresh', async () => {
+    vi.stubEnv('DAOYUAN_ENVIRONMENT', 'preview');
+    vi.stubEnv('DAOYUAN_WORKSHOP_ZONE_ENABLED', 'true');
+    vi.stubEnv('DAOYUAN_WORKSHOP_PREVIEW_MAINTENANCE_SECRET', previewSecret);
+
+    const response = await consumerCacheRoute.GET(request());
+
+    expect(response.status).toBe(204);
+    expect(routeMocks.getWorkshopPublicationRegistryRuntime).not.toHaveBeenCalled();
+    expect(routeMocks.resolveConsumerCacheInvalidation).not.toHaveBeenCalled();
+    expect(routeMocks.revalidateWorkshopConsumerCache).toHaveBeenCalledExactlyOnceWith();
+  });
+
+  it.each([
+    '{broken',
+    JSON.stringify({ schemaVersion: 2, data: { kind: 'requests', requestIds: ['01a17966-175a-723b-a7a4-45951df351da'] } }),
+    JSON.stringify({ schemaVersion: 1, data: { kind: 'requests', requestIds: [] } }),
+    JSON.stringify({ schemaVersion: 1, data: { kind: 'publication', releasePublicationId: 'not-an-id' } }),
+  ])('rejects malformed explicit scope before touching caches', async (header) => {
+    const incoming = request();
+    incoming.headers.set(REGISTRY_CONSUMER_CACHE_REFRESH_HEADER, header);
+    const refreshConsumerPages = vi.fn();
+    const handler = createWorkshopConsumerCacheRefreshHandler({ environment: previewEnvironment(), refreshConsumerPages });
+    expect((await handler(incoming)).status).toBe(400);
     expect(refreshConsumerPages).not.toHaveBeenCalled();
   });
 

@@ -86,6 +86,50 @@ describe('Workshop hidden locale routing', () => {
     expect(gate.readAccess).not.toHaveBeenCalled();
   });
 
+  it.each([
+    [
+      '/workshop/packages/mod%3Apub_v1_0123456789abcdef0123456789abcdef.example',
+      'GET', {},
+      '/workshop/en/packages/mod%3Apub_v1_0123456789abcdef0123456789abcdef.example',
+    ],
+    [
+      '/workshop/packages/mod:pub_v1_0123456789abcdef0123456789abcdef.example',
+      'HEAD', { Cookie: 'daoyuan.locale=zh' },
+      '/workshop/zh/packages/mod%3Apub_v1_0123456789abcdef0123456789abcdef.example',
+    ],
+    [
+      '/workshop/packages/mod%3apub_v1_0123456789abcdef0123456789abcdef.example',
+      'GET', { Accept: 'text/x-component', RSC: '1' },
+      '/workshop/en/packages/mod%3Apub_v1_0123456789abcdef0123456789abcdef.example',
+    ],
+    [
+      '/workshop/packages/mod:pub_v1_0123456789abcdef0123456789abcdef.example/releases/%31.2.3',
+      'GET', {},
+      '/workshop/en/packages/mod%3Apub_v1_0123456789abcdef0123456789abcdef.example/releases/1.2.3',
+    ],
+    [
+      '/workshop/publishers/%70ub_v1_0123456789abcdef0123456789abcdef',
+      'GET', {},
+      '/workshop/en/publishers/pub_v1_0123456789abcdef0123456789abcdef',
+    ],
+  ] as const)('rewrites public consumer route spelling %s to one canonical cache pathname', async (
+    pathname,
+    method,
+    extraHeaders,
+    expected,
+  ) => {
+    const gate = localizedProxy({ kind: 'unauthenticated' });
+    const response = await gate.proxy(workshopRequest(pathname, {
+      method,
+      headers: { 'Accept-Language': 'en', ...extraHeaders },
+    }));
+
+    expect(getRewrittenUrl(response)).toBe(`https://daoyuan.example${expected}`);
+    expect(response.headers.get('location')).toBeNull();
+    expect(response.headers.get('vary')).toBe('Cookie, Accept-Language');
+    expect(gate.readAccess).not.toHaveBeenCalled();
+  });
+
   it('does not save an anonymous default without a language header', async () => {
     const gate = localizedProxy({ kind: 'unauthenticated' });
     const response = await gate.proxy(workshopRequest('/workshop'));

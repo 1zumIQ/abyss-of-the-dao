@@ -45,7 +45,10 @@ export function createWorkshopEntryPreviewHttpHandler(dependencies: Readonly<{
       if (!entry) return empty(404);
       // Only current, available public Registry/ReleaseDocument bytes reach this
       // projection. Draft/review content and artifact download grants are separate.
-      const responseHeaders = publishedPublicRead ? publicRegistryReadHeaders(environment) : headers();
+      const responseHeaders = publishedPublicRead ? publicRegistryReadHeaders(environment, [
+        { kind: 'package', packageId: identity.packageId },
+        { kind: 'release-availability', packageId: identity.packageId, version: identity.version },
+      ]) : headers();
       return request.method === 'HEAD'
         ? new Response(null, { headers: responseHeaders })
         : workshopBrowserJsonResponse(workshopModalAssetCodecV4.persistedSchema, entry.asset, { headers: responseHeaders });
