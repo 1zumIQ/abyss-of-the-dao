@@ -5,6 +5,7 @@ import {
   type RegistryMetadataQueueMessageDataV1,
   type RegistryMetadataQueueMessageV1,
 } from '@daoyuan/registry/domain';
+import type { RegistryConsumerCacheRefreshTarget } from '@daoyuan/registry/domain/consumer-cache-invalidation';
 import type {
   WorkshopRegistryMaintenanceService,
 } from '@daoyuan/registry/server/publication/maintenance';
@@ -64,7 +65,7 @@ type RegistryMetadataQueueSender = (
 type RegistryMetadataConsumerDependencies = Readonly<{
   getDrainer: () => WorkshopRegistryMetadataQueueDrainer;
   getMaintenanceService: () => WorkshopRegistryMaintenanceService;
-  refreshConsumerPages: () => void | Promise<void>;
+  refreshConsumerPages: (target?: RegistryConsumerCacheRefreshTarget) => void | Promise<void>;
   sendQueueMessage: RegistryMetadataQueueSender;
   now?: () => number;
 }>;
@@ -111,21 +112,40 @@ async function handoffContinuation(
 
 async function refreshConsumerPages(
   dependencies: RegistryMetadataConsumerDependencies,
+  target?: RegistryConsumerCacheRefreshTarget,
 ): Promise<void> {
   await runConsumerOperation(
     'consume_registry_metadata_refresh',
-    async () => dependencies.refreshConsumerPages(),
+    async () => dependencies.refreshConsumerPages(target),
   );
+}
+
+function drainRefreshTarget(
+  message: WorkshopCloudflareQueueMessage,
+  envelope: RegistryMetadataQueueMessageV1,
+  drainedRequestId?: string,
+): RegistryConsumerCacheRefreshTarget | undefined {
+  // Queue messages only wake the strict FIFO drainer; no message kind records
+  // which request an earlier delivery committed. A redelivery therefore cannot
+  // prove that the earlier refresh succeeded or reconstruct its narrow scope.
+  if (message.attempts > 1) return undefined;
+  if (drainedRequestId !== undefined) {
+    return { kind: 'requests', requestIds: [drainedRequestId] };
+  }
+  return envelope.data.kind === 'request_committed'
+    ? { kind: 'requests', requestIds: [envelope.data.requestId] }
+    : undefined;
 }
 
 async function handleDrainResult(
   message: WorkshopCloudflareQueueMessage,
+  envelope: RegistryMetadataQueueMessageV1,
   result: RegistryMetadataQueueDrainResult,
   dependencies: RegistryMetadataConsumerDependencies,
 ): Promise<void> {
   switch (result.status) {
     case 'empty':
-      await refreshConsumerPages(dependencies);
+      await refreshConsumerPages(dependencies, drainRefreshTarget(message, envelope));
       message.ack();
       return;
     case 'blocked':
@@ -160,7 +180,7 @@ async function handleDrainResult(
       message.ack();
       return;
     case 'succeeded':
-      await refreshConsumerPages(dependencies);
+      await refreshConsumerPages(dependencies, drainRefreshTarget(message, envelope, result.requestId));
       if (result.hasMore) {
         await handoffContinuation(
           message,
@@ -195,7 +215,14 @@ async function handleMaintenanceMessage(
     || execution.initialDrain.hasContentChanges
     || message.attempts > 1
   ) {
-    await refreshConsumerPages(dependencies);
+    await refreshConsumerPages(
+      dependencies,
+      envelope.data.kind === 'scheduled_reconciliation'
+        && message.attempts === 1
+        && execution.initialDrain.requestIds.length > 0
+        ? { kind: 'requests', requestIds: [...execution.initialDrain.requestIds] }
+        : undefined,
+    );
   }
   if (execution.initialDrain.hasMore) {
     await handoffContinuation(
@@ -231,6 +258,7 @@ async function consumeMessage(
     );
     await handleDrainResult(
       message,
+      envelope,
       drainResult,
       dependencies,
     );

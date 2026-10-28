@@ -35,6 +35,19 @@ describe('Workshop provider leaf contracts', () => {
       'Cache-Tag': encodeCloudflareCacheTag('registry'),
       'Cloudflare-CDN-Cache-Control': 'public, max-age=60',
     });
+    expect(createWorkshopProviderCacheHeaders(
+      'public, max-age=60',
+      ['registry', 'registry:package:mod:author.content'],
+    )).toEqual({
+      'Cache-Tag': [
+        encodeCloudflareCacheTag('registry'),
+        encodeCloudflareCacheTag('registry:package:mod:author.content'),
+      ].join(','),
+      'Cloudflare-CDN-Cache-Control': 'public, max-age=60',
+    });
+    expect(createWorkshopProviderCacheHeaders('no-store')).toEqual({
+      'Cloudflare-CDN-Cache-Control': 'no-store',
+    });
   });
 
   it('reads only the neutral deployment identity', () => {

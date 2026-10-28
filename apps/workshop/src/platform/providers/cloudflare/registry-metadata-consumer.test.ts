@@ -10,6 +10,7 @@ vi.mock('@daoyuan/workshop-observability/server/reporter', () => ({
 }));
 
 import { registryMetadataQueueMessageCodec } from '@daoyuan/registry/domain';
+import type { RegistryConsumerCacheRefreshTarget } from '@daoyuan/registry/domain/consumer-cache-invalidation';
 import type {
   RegistryMaintenanceExecutionV1,
 } from '@daoyuan/registry/server/publication/maintenance';
@@ -29,6 +30,10 @@ import type {
 } from './queue-consumer';
 
 const requestId = '019b1022-8a8e-7a86-96e8-3d458ac39d01';
+const nextRequestId = '019b1022-8a8e-7a86-96e8-3d458ac39d02';
+const thirdRequestId = '019b1022-8a8e-7a86-96e8-3d458ac39d03';
+const fourthRequestId = '019b1022-8a8e-7a86-96e8-3d458ac39d04';
+const actionRequestId = '019b1022-8a8e-7a86-96e8-3d458ac39d05';
 const previewQueue = 'daoyuan-workshop-preview-registry-metadata';
 
 function queueMessage(body: unknown, attempts = 1): WorkshopCloudflareQueueMessage & {
@@ -65,13 +70,13 @@ function dependencies() {
     runCardManifestReconciliation: vi.fn<
       () => Promise<RegistryMaintenanceExecutionV1>
     >(async () => ({
-      initialDrain: { succeededCount: 0, recoveredCount: 0, hasMore: false, hasContentChanges: false },
+      initialDrain: { succeededCount: 0, recoveredCount: 0, hasMore: false, hasContentChanges: false, requestIds: [] },
       action: { kind: 'none' as const, reason: 'current' as const },
     })),
     runScheduledMaintenance: vi.fn<
       () => Promise<RegistryMaintenanceExecutionV1>
     >(async () => ({
-      initialDrain: { succeededCount: 0, recoveredCount: 0, hasMore: false, hasContentChanges: false },
+      initialDrain: { succeededCount: 0, recoveredCount: 0, hasMore: false, hasContentChanges: false, requestIds: [] },
       action: { kind: 'none' as const, reason: 'descriptor_fresh' as const },
     })),
   };
@@ -82,7 +87,7 @@ function dependencies() {
     values: {
       getDrainer: vi.fn(() => drainer),
       getMaintenanceService: vi.fn(() => maintenance),
-      refreshConsumerPages: vi.fn(async () => { cachedPages.clear(); }),
+      refreshConsumerPages: vi.fn(async (_target?: RegistryConsumerCacheRefreshTarget) => { cachedPages.clear(); }),
       sendQueueMessage: vi.fn(async () => undefined),
       now: () => Date.parse('2026-08-27T00:00:00.000Z'),
     },
@@ -105,7 +110,7 @@ describe('Workshop Registry metadata Queue consumer', () => {
     const fixture = dependencies();
     fixture.maintenance.runScheduledMaintenance.mockResolvedValue({
       initialDrain: {
-        succeededCount: 0, recoveredCount: 0, hasMore: false, hasContentChanges: false,
+        succeededCount: 0, recoveredCount: 0, hasMore: false, hasContentChanges: false, requestIds: [],
       },
       action,
     });
@@ -126,7 +131,8 @@ describe('Workshop Registry metadata Queue consumer', () => {
     const fixture = dependencies();
     fixture.maintenance.runScheduledMaintenance.mockResolvedValue({
       initialDrain: {
-        succeededCount: 1, recoveredCount: 1, hasMore: false, hasContentChanges: false,
+        succeededCount: 1, recoveredCount: 1, hasMore: false,
+        hasContentChanges: false, requestIds: [requestId],
       },
       action: { kind: 'none', reason: 'descriptor_fresh' },
     });
@@ -148,7 +154,7 @@ describe('Workshop Registry metadata Queue consumer', () => {
     const fixture = dependencies();
     fixture.maintenance.runScheduledMaintenance.mockResolvedValueOnce({
       initialDrain: {
-        succeededCount: 1, recoveredCount: 0, hasMore: false, hasContentChanges: true,
+        succeededCount: 1, recoveredCount: 0, hasMore: false, hasContentChanges: true, requestIds: [requestId],
       },
       action: { kind: 'none', reason: 'descriptor_fresh' },
     });
@@ -212,6 +218,9 @@ describe('Workshop Registry metadata Queue consumer', () => {
     );
 
     expect(fixture.cachedPages.has('/workshop')).toBe(false);
+    expect(fixture.values.refreshConsumerPages).toHaveBeenCalledExactlyOnceWith(
+      undefined,
+    );
     expect(message.ack).toHaveBeenCalledOnce();
   });
 
@@ -255,6 +264,7 @@ describe('Workshop Registry metadata Queue consumer', () => {
 
     expect(fixture.drainer.drainNextMetadataRequest).toHaveBeenCalledOnce();
     expect(fixture.values.refreshConsumerPages).toHaveBeenCalledOnce();
+    expect(fixture.values.refreshConsumerPages).toHaveBeenCalledWith({ kind: 'requests', requestIds: [requestId] });
     expect(fixture.values.sendQueueMessage).toHaveBeenCalledExactlyOnceWith({
       kind: 'continuation',
     });
@@ -262,7 +272,36 @@ describe('Workshop Registry metadata Queue consumer', () => {
     expect(message.retry).not.toHaveBeenCalled();
   });
 
-  it('refreshes Consumer Pages again before acknowledging a redelivered request', async () => {
+  it('uses the named scope when a first-delivery request wake-up finds the FIFO empty', async () => {
+    const message = queueMessage(registryMetadataQueueMessageCodec.encode({
+      kind: 'request_committed',
+      requestId,
+    }));
+    const fixture = dependencies();
+
+    await routeWorkshopRegistryMetadataQueueBatch(
+      batch(message), { DAOYUAN_ENVIRONMENT: 'preview' }, fixture.values,
+    );
+
+    expect(fixture.values.refreshConsumerPages).toHaveBeenCalledExactlyOnceWith({
+      kind: 'requests', requestIds: [requestId],
+    });
+    expect(message.ack).toHaveBeenCalledOnce();
+    expect(message.retry).not.toHaveBeenCalled();
+  });
+
+  it.each<RegistryMetadataQueueDrainResult>([
+    {
+      status: 'succeeded',
+      requestId,
+      kind: 'publisher_profile_changed',
+      generation: '3',
+      changed: true,
+      recovery: 'committed',
+      hasMore: false,
+    },
+    { status: 'empty' },
+  ])('uses a full refresh when redelivery finds $status after an earlier drained request', async (redeliveryDrain) => {
     const body = registryMetadataQueueMessageCodec.encode({
       kind: 'request_committed',
       requestId,
@@ -284,14 +323,14 @@ describe('Workshop Registry metadata Queue consumer', () => {
     fixture.drainer.drainNextMetadataRequest
       .mockResolvedValueOnce({
         status: 'succeeded',
-        requestId,
+        requestId: nextRequestId,
         kind: 'package_withdrawn',
         generation: '2',
         changed: true,
         recovery: 'committed',
-        hasMore: false,
+        hasMore: true,
       })
-      .mockResolvedValueOnce({ status: 'empty' });
+      .mockResolvedValueOnce(redeliveryDrain);
     fixture.values.refreshConsumerPages
       .mockRejectedValueOnce(maintenanceFailure)
       .mockResolvedValueOnce(undefined);
@@ -309,6 +348,10 @@ describe('Workshop Registry metadata Queue consumer', () => {
 
     expect(fixture.drainer.drainNextMetadataRequest).toHaveBeenCalledTimes(2);
     expect(fixture.values.refreshConsumerPages).toHaveBeenCalledTimes(2);
+    expect(fixture.values.refreshConsumerPages).toHaveBeenNthCalledWith(1, {
+      kind: 'requests', requestIds: [nextRequestId],
+    });
+    expect(fixture.values.refreshConsumerPages).toHaveBeenNthCalledWith(2, undefined);
     expect(firstDelivery.retry).toHaveBeenCalledExactlyOnceWith({
       delaySeconds: 60,
     });
@@ -351,6 +394,67 @@ describe('Workshop Registry metadata Queue consumer', () => {
 
     expect(message.retry).toHaveBeenCalledExactlyOnceWith({ delaySeconds: 6 });
     expect(message.ack).not.toHaveBeenCalled();
+  });
+
+  it('refreshes a recovered metadata commit even when changed is false', async () => {
+    const message = queueMessage(registryMetadataQueueMessageCodec.encode({ kind: 'continuation' }));
+    const fixture = dependencies();
+    fixture.drainer.drainNextMetadataRequest.mockResolvedValue({
+      status: 'succeeded', requestId, kind: 'publisher_profile_changed',
+      generation: '2', changed: false, recovery: 'recovered', hasMore: false,
+    });
+
+    await routeWorkshopRegistryMetadataQueueBatch(
+      batch(message), { DAOYUAN_ENVIRONMENT: 'preview' }, fixture.values,
+    );
+
+    expect(fixture.values.refreshConsumerPages).toHaveBeenCalledExactlyOnceWith({ kind: 'requests', requestIds: [requestId] });
+    expect(message.ack).toHaveBeenCalledOnce();
+  });
+
+  it('scopes scheduled maintenance to content drains without treating descriptor renewal as content', async () => {
+    const message = queueMessage(registryMetadataQueueMessageCodec.encode({ kind: 'scheduled_reconciliation' }));
+    const fixture = dependencies();
+    fixture.maintenance.runScheduledMaintenance.mockResolvedValue({
+      initialDrain: {
+        succeededCount: 4, recoveredCount: 1, hasMore: false,
+        hasContentChanges: true,
+        requestIds: [requestId, nextRequestId, thirdRequestId, fourthRequestId],
+      },
+      action: {
+        kind: 'snapshot_renewal', requestId: actionRequestId,
+        generation: '5', recovery: 'committed',
+      },
+    });
+
+    await routeWorkshopRegistryMetadataQueueBatch(
+      batch(message), { DAOYUAN_ENVIRONMENT: 'preview' }, fixture.values,
+    );
+
+    expect(fixture.values.refreshConsumerPages).toHaveBeenCalledExactlyOnceWith({
+      kind: 'requests',
+      requestIds: [requestId, nextRequestId, thirdRequestId, fourthRequestId],
+    });
+    expect(message.ack).toHaveBeenCalledOnce();
+  });
+
+  it('uses a full recovery refresh when scheduled redelivery no longer knows earlier committed requests', async () => {
+    const message = queueMessage(registryMetadataQueueMessageCodec.encode({ kind: 'scheduled_reconciliation' }), 2);
+    const fixture = dependencies();
+    fixture.maintenance.runScheduledMaintenance.mockResolvedValue({
+      initialDrain: {
+        succeededCount: 1, recoveredCount: 0, hasMore: false,
+        hasContentChanges: true, requestIds: [nextRequestId],
+      },
+      action: { kind: 'none', reason: 'descriptor_fresh' },
+    });
+
+    await routeWorkshopRegistryMetadataQueueBatch(
+      batch(message), { DAOYUAN_ENVIRONMENT: 'preview' }, fixture.values,
+    );
+
+    expect(fixture.values.refreshConsumerPages).toHaveBeenCalledExactlyOnceWith(undefined);
+    expect(message.ack).toHaveBeenCalledOnce();
   });
 
   it('acknowledges a terminal ledger failure after reporting its lineage', async () => {
@@ -397,7 +501,7 @@ describe('Workshop Registry metadata Queue consumer', () => {
     }));
     const fixture = dependencies();
     fixture.maintenance.runCardManifestReconciliation.mockResolvedValue({
-      initialDrain: { succeededCount: 0, recoveredCount: 0, hasMore: false, hasContentChanges: false },
+      initialDrain: { succeededCount: 0, recoveredCount: 0, hasMore: false, hasContentChanges: false, requestIds: [] },
       action: {
         kind: 'card_manifests_changed',
         requestId,
@@ -429,7 +533,7 @@ describe('Workshop Registry metadata Queue consumer', () => {
     const fixture = dependencies();
     fixture.maintenance.runCardManifestReconciliation
       .mockResolvedValueOnce({
-        initialDrain: { succeededCount: 0, recoveredCount: 0, hasMore: false, hasContentChanges: false },
+        initialDrain: { succeededCount: 0, recoveredCount: 0, hasMore: false, hasContentChanges: false, requestIds: [] },
         action: {
           kind: 'card_manifests_changed',
           requestId,
@@ -438,7 +542,7 @@ describe('Workshop Registry metadata Queue consumer', () => {
         },
       })
       .mockResolvedValueOnce({
-        initialDrain: { succeededCount: 0, recoveredCount: 0, hasMore: false, hasContentChanges: false },
+        initialDrain: { succeededCount: 0, recoveredCount: 0, hasMore: false, hasContentChanges: false, requestIds: [] },
         action: { kind: 'none', reason: 'current' },
       });
     fixture.values.refreshConsumerPages
@@ -474,7 +578,11 @@ describe('Workshop Registry metadata Queue consumer', () => {
     }));
     const fixture = dependencies();
     fixture.maintenance.runScheduledMaintenance.mockResolvedValue({
-      initialDrain: { succeededCount: 4, recoveredCount: 1, hasMore: true, hasContentChanges: true },
+      initialDrain: {
+        succeededCount: 4, recoveredCount: 1, hasMore: true,
+        hasContentChanges: true,
+        requestIds: [requestId, nextRequestId, thirdRequestId, fourthRequestId],
+      },
       action: { kind: 'none', reason: 'backlog_remaining' },
     });
     fixture.values.sendQueueMessage.mockImplementationOnce(async () => {
