@@ -377,7 +377,7 @@ function describePhase(timing: ReadTiming): string {
  * Body framing and timing for one request, as offsets from its start, so a
  * download that stopped (bytes behind `content-length`, the last chunk long
  * ago) differs from a body that never began and from a slow parse. Counts and
- * times only: two framing headers, no content.
+ * times only: three framing headers, no content.
  */
 function describeBody(timing: ReadTiming): Readonly<Record<string, number | string>> {
   const body = timing.body;
@@ -386,6 +386,7 @@ function describeBody(timing: ReadTiming): Readonly<Record<string, number | stri
   return {
     ...(body.declaredBytes === undefined ? {} : { declaredBytes: body.declaredBytes }),
     ...(body.encoding === undefined ? {} : { encoding: body.encoding }),
+    ...(body.serverMs === undefined ? {} : { serverMs: body.serverMs }),
     ...(body.receivedBytes === undefined ? {} : { receivedBytes: body.receivedBytes }),
     ...(body.lastChunkAt === undefined ? {} : { lastChunkMs: since(body.lastChunkAt) }),
     ...(body.downloadedAt === undefined ? {} : { downloadedMs: since(body.downloadedAt) }),

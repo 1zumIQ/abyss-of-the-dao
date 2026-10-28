@@ -29,6 +29,11 @@ export type TavernBodyProgress = {
   declaredBytes?: number;
   /** The `content-encoding` token, or `other` for a value that is not a plain token list. */
   encoding?: string;
+  /**
+   * SillyTavern's `X-Response-Time`: how long its handler ran before the
+   * response began, which separates server work from waiting before and after it.
+   */
+  serverMs?: number;
   /** Decoded bytes delivered so far. Absent when the body is not read as a stream. */
   receivedBytes?: number;
   lastChunkAt?: number;
@@ -47,10 +52,13 @@ function readFramingHeaders(response: Record<string, unknown>): TavernBodyProgre
   try {
     const length: unknown = get.call(headers, 'content-length');
     const encoding: unknown = get.call(headers, 'content-encoding');
+    const serverTime: unknown = get.call(headers, 'x-response-time');
     const token = typeof encoding === 'string' ? encoding.trim().toLowerCase() : '';
+    const serverMs = typeof serverTime === 'string' ? /^(\d{1,9}(?:\.\d{1,6})?)ms$/u.exec(serverTime.trim()) : null;
     return {
       ...(typeof length === 'string' && /^\d{1,15}$/u.test(length) ? { declaredBytes: Number(length) } : {}),
       ...(token === '' ? {} : { encoding: /^[a-z0-9, -]{1,32}$/u.test(token) ? token : 'other' }),
+      ...(serverMs === null ? {} : { serverMs: Math.round(Number(serverMs[1])) }),
     };
   } catch {
     return {};

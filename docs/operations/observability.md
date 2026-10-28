@@ -325,8 +325,8 @@ time. A host read or write that fails before its deadline keeps its original err
 and gains the same host method, `hostPhase: settled-with-error`, deadline and
 elapsed time, plus the owned bridge requests (`reads`: endpoint and phase
 `awaiting-response`, `downloading-body`, `reading-body`, `settled` or `failed`) that a
-timeout already records. A streamed body also reports its declared size and
-encoding, the bytes received and the times its last chunk arrived, its download
+timeout already records. A streamed body also reports its declared size,
+encoding, SillyTavern's `X-Response-Time` (`serverMs`), the bytes received and the times its last chunk arrived, its download
 finished and its parse finished; a timeout adds `timerLagMs`, how late its timer
 fired, which separates a blocked page from a stalled host. The Workshop page's
 host-read rows keep their earlier shape and report a streamed body as `reading-body`;

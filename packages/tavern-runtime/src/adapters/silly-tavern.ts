@@ -94,6 +94,7 @@ const readEvidenceSchema = z.strictObject({
     responseMs: z.number().int().nonnegative().optional(),
     declaredBytes: z.number().int().nonnegative().optional(),
     encoding: z.string().max(32).optional(),
+    serverMs: z.number().int().nonnegative().optional(),
     receivedBytes: z.number().int().nonnegative().optional(),
     lastChunkMs: z.number().int().nonnegative().optional(),
     downloadedMs: z.number().int().nonnegative().optional(),
