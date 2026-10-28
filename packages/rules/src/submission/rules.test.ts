@@ -5,6 +5,7 @@ import { OPENING_PARAGRAPH_MAX_LENGTH, OPENING_PRESET_MAX_BYTES, openingPresetCo
 import { WORKSHOP_COVER_ASSET_PATH } from '@daoyuan/domain/assets';
 import { authoringDraftDataSchema } from '@daoyuan/domain/mod-content';
 
+import { packageLocator } from './findings';
 import { analyzeSnapshotResourceReferences } from './resource-analysis';
 import {
   archiveClosureRule,
@@ -18,6 +19,7 @@ import {
 } from './rules';
 import {
   createValidationAssetSourcesForDraft as assetSourcesForDraft,
+  createValidScriptValidationDraft,
   createValidTrustedCatalog,
   createValidValidationDraft,
   createValidValidationDraftWithAssets as draftWithAssets,
@@ -543,6 +545,97 @@ describe('active Workshop validation rules', () => {
     expect(await archiveClosureRule.evaluate(snapshot)).toEqual([
       expect.objectContaining({ code: 'asset_blob_duplicate' }),
     ]);
+  });
+});
+
+describe('archive submission closure', () => {
+  const { entryId, scriptEntryId } = validationTestIds;
+  const finding = (code: string, message: string, pointer: string) => ({
+    code,
+    message,
+    locator: packageLocator(pointer),
+    relatedLocators: [],
+  });
+  const worldbookOrderIncomplete = finding(
+    'worldbook_order_incomplete',
+    'Worldbook order must be a complete duplicate-free entry permutation',
+    '/ordering/worldbookOrder',
+  );
+  const scriptOrderIncomplete = finding(
+    'script_order_incomplete',
+    'Script order must be a complete duplicate-free entry permutation',
+    '/ordering/scriptOrder',
+  );
+
+  it.each([
+    ['mixed', createValidScriptValidationDraft],
+    ['script-only', () => {
+      const draft = createValidScriptValidationDraft();
+      delete draft.entries[entryId];
+      return { ...draft, ordering: { ...draft.ordering, worldbookOrder: [] } };
+    }],
+  ])('closes the scripts of a %s Draft against their own order', async (_, createDraft) => {
+    expect(await archiveClosureRule.evaluate(createValidValidationSnapshot({ draft: createDraft() })))
+      .toEqual([]);
+  });
+
+  it.each([
+    ['missing', []],
+    ['duplicated', [scriptEntryId, scriptEntryId]],
+    ['foreign', [scriptEntryId, entryId]],
+  ])('reports a %s script order in the script group only', async (_, scriptOrder) => {
+    const snapshot = createValidValidationSnapshot({ draft: createValidScriptValidationDraft() });
+    snapshot.draft.data.ordering.scriptOrder = scriptOrder;
+
+    expect(await archiveClosureRule.evaluate(snapshot)).toEqual([scriptOrderIncomplete]);
+  });
+
+  it('reports each incomplete order group of a script-bearing Draft in signed order', async () => {
+    const snapshot = createValidValidationSnapshot({ draft: createValidScriptValidationDraft() });
+    snapshot.draft.data.ordering.worldbookOrder = [entryId, scriptEntryId];
+    snapshot.draft.data.ordering.scriptOrder = [];
+
+    expect(await archiveClosureRule.evaluate(snapshot)).toEqual([
+      worldbookOrderIncomplete,
+      scriptOrderIncomplete,
+    ]);
+  });
+
+  // Exact scriptless output of `archive.submission-closure@2` before script order closure.
+  it.each([
+    ['the valid fixture', () => createValidValidationSnapshot(), []],
+    ['a Worldbook entry missing from its order', () => {
+      const snapshot = createValidValidationSnapshot();
+      snapshot.draft.data.ordering.worldbookOrder = [];
+      return snapshot;
+    }, [worldbookOrderIncomplete]],
+    ['every incomplete order and an empty archive', () => {
+      const draft = draftWithAssets([], '.hero { color: white; }');
+      const snapshot = createValidValidationSnapshot({ draft });
+      snapshot.draft.data.entries = {};
+      snapshot.draft.data.styles = {};
+      snapshot.draft.data.ordering.regexOrder = [entryId];
+      return snapshot;
+    }, [
+      worldbookOrderIncomplete,
+      finding(
+        'regex_order_incomplete',
+        'Regex order must be a complete duplicate-free entry permutation',
+        '/ordering/regexOrder',
+      ),
+      finding(
+        'style_order_incomplete',
+        'Style order must be a complete duplicate-free file permutation',
+        '/ordering/styleOrder',
+      ),
+      finding(
+        'archive_empty',
+        'A submission archive must contain runtime content or an opening preset',
+        '/entries',
+      ),
+    ]],
+  ])('keeps the scriptless findings for %s', async (_, createSnapshot, expected) => {
+    expect(await archiveClosureRule.evaluate(createSnapshot())).toEqual(expected);
   });
 });
 

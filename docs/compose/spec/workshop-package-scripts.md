@@ -404,7 +404,7 @@ scripts.
 | Authoring Draft diff HTTP | Editor `authoring/domain/draft-diff` | v2; reads v1. |
 | Review diff, sections, detail and raw entry HTTP | Review `domain/transport` | Diff v2, sections v3, detail v4, raw entry v2; each reads its shipped versions. |
 | Registry exact release, package detail and release entries HTTP | Registry `domain/contracts` | v3 with `contentCounts.script` and `script` release entries after Regex; reads v1/v2 with a zero script count. |
-| Validation ruleset | Rules `ruleset-version` | `2026-10-26.v1` adds `script.code`; earlier runs become `ruleset_changed`. |
+| Validation ruleset | Rules `ruleset-version` | `2026-10-26.v1` adds `script.code` and closes script entries against `scriptOrder`; earlier runs become `ruleset_changed`. |
 
 Server-internal and same-build projections were widened in place: the Domain
 content diff, the in-process materialized Index query, the browser ReleaseDocument
@@ -651,16 +651,26 @@ authoring entrypoints only. Verified by M4 (2026-10-27):
   Index v5 and `script` release rows; Editor, Review, Registry and Previewer
   suites cover authoring, diff, presentation and planning.
 
-Known open defect (found 2026-10-27, not fixed): the active validation ruleset
-`2026-10-26.v1` runs Rules `archive.submission-closure` v2, which counts script
-entries as Worldbook entries (Worldbook order group, archive path
-`regex/<id>.json`). Every Draft with a script therefore gets
-`worldbook_order_incomplete`, so script-bearing Submissions cannot pass
-validation and no script-bearing approval is possible until it is fixed. The
-behavior is unchanged since `f21bef889`; the entry-content refactor kept the rule
-byte-identical (its sites carry an inline lint exemption naming the defect). The
-fix changes a judgment, so it needs a new rule version and ruleset. It must land
-before step 4 of the deployment order.
+Validation closure defect (found and fixed 2026-10-27): since `f21bef889` the
+active validation ruleset `2026-10-26.v1` ran Rules `archive.submission-closure`
+v2 with script entries counted as Worldbook entries (Worldbook order group,
+archive path `regex/<id>.json`), so every Draft with a script got
+`worldbook_order_incomplete` and no script-bearing Submission could pass
+validation. The rule now closes each entry ordering of the Draft's entry-content
+version against the entries of its kinds and reports under that ordering's order
+group (`script_order_incomplete` at `/ordering/scriptOrder` for scripts), with
+archive paths from the entry-content facts; the inline lint exemptions on its
+sites are removed. Evidence: Rules tests pass mixed and script-only Drafts,
+report a missing, duplicated or foreign `scriptOrder` as `script_order_incomplete`
+alone, and keep the exact findings of the scriptless fixtures; a temporary
+randomized differential against the previous rule matched on all 2,000 scriptless
+snapshots; the Validation runner passes a script-bearing Draft through the
+complete active ruleset to a submission candidate; `pnpm check:static` and
+`pnpm test` passed. Rule and ruleset versions are
+unchanged ([reason](./workshop-entry-content-contract.md#6-lineage-by-lineage-migration-option-a)),
+so step 2 must deploy a Workshop that contains the fix: deploying an earlier
+script commit would ship the defect under `2026-10-26.v1` and then require new
+versions.
 
 Not verified, with reason: no deployment, CDN release or Flagship change was
 made (outside this work's authority); the Workshop author-to-install journey is
