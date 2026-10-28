@@ -231,7 +231,7 @@ describe('Registry consumer cache invalidation dependencies', () => {
     expect(await service([request(publication())], null).resolveConsumerCacheInvalidation(target)).toEqual({ kind: 'all' });
   });
 
-  it('propagates storage and verification failures so refresh is retried', async () => {
+  it('propagates storage and verification failures to the refresh caller', async () => {
     const failure = new Error('Index read failed');
     const resolver = service([request(publication())]);
     resolver.readCurrentIndex.mockRejectedValueOnce(failure);

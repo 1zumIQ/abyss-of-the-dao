@@ -152,7 +152,7 @@ async function dispatchRequest(
   }
 }
 
-export async function refreshWorkshopConsumerPages(
+async function performConsumerCacheRefresh(
   dispatch: WorkshopMaintenanceRequestDispatch,
   environment: WorkshopCloudflareMaintenanceRequestEnvironment,
   target?: RegistryConsumerCacheRefreshTarget,
@@ -167,5 +167,19 @@ export async function refreshWorkshopConsumerPages(
   }
   if (!accepted) {
     await rejectResponse(response);
+  }
+}
+
+/** Scoped invalidation is an optimization; retry without a target to retain full-refresh correctness. */
+export async function refreshWorkshopConsumerPages(
+  dispatch: WorkshopMaintenanceRequestDispatch,
+  environment: WorkshopCloudflareMaintenanceRequestEnvironment,
+  target?: RegistryConsumerCacheRefreshTarget,
+): Promise<void> {
+  try {
+    await performConsumerCacheRefresh(dispatch, environment, target);
+  } catch (error) {
+    if (target === undefined) throw error;
+    await performConsumerCacheRefresh(dispatch, environment);
   }
 }
