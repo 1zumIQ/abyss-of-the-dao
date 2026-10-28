@@ -97,7 +97,7 @@ describe('Workshop consumer revalidation smoke', () => {
       rsc: {
         url: `${PUBLIC_URL}?_rsc`,
         colo: 'SJC',
-        baseline: { cacheStatus: 'HIT', ray: 'b2-SJC' },
+        baseline: { cacheStatus: 'HIT', ray: 'b1-SJC' },
         invalidation: { cacheStatus: 'EXPIRED', ray: 'b3-SJC' },
         refill: { cacheStatus: 'HIT', ray: 'b4-SJC' },
       },
@@ -164,29 +164,27 @@ describe('Workshop consumer revalidation smoke', () => {
     expect(publish).not.toHaveBeenCalled();
   });
 
-  it('establishes a common baseline colo and ignores later cold responses from another colo', async () => {
+  it('keeps each representation on its own baseline colo and ignores cold responses elsewhere', async () => {
     const result = await runWorkshopConsumerRevalidationSmoke({
       publicSiteOrigin: PUBLIC_ORIGIN,
       publish: async () => undefined,
       fetchImplementation: representationFetch({
         html: [
-          cacheResponse('HIT', 'a1-SJC'), cacheResponse('HIT', 'a2-SJC'),
-          cacheResponse('MISS', 'a3-LAX'), cacheResponse('HIT', 'a4-SJC'),
-          cacheResponse('MISS', 'a5-SJC'), cacheResponse('HIT', 'a6-SJC'),
+          cacheResponse('HIT', 'a1-SJC'), cacheResponse('MISS', 'a2-LAX'),
+          cacheResponse('MISS', 'a3-SJC'), cacheResponse('HIT', 'a4-SJC'),
         ],
         rsc: [
-          rscResponse('HIT', 'b1-LAX'), rscResponse('HIT', 'b2-SJC'),
-          rscResponse('MISS', 'b3-SJC'), rscResponse('HIT', 'b4-SJC'),
+          rscResponse('HIT', 'b1-LAX'), rscResponse('MISS', 'b2-SJC'),
+          rscResponse('EXPIRED', 'b3-LAX'), rscResponse('HIT', 'b4-LAX'),
         ],
       }),
       wait: async () => undefined,
     });
 
     expect(result.html.colo).toBe('SJC');
-    expect(result.rsc.colo).toBe('SJC');
-    expect(result.html.baseline.ray).toBe('a2-SJC');
-    expect(result.html.invalidation.ray).toBe('a5-SJC');
-    expect(result.rsc.invalidation.ray).toBe('b3-SJC');
+    expect(result.rsc.colo).toBe('LAX');
+    expect(result.html.invalidation.ray).toBe('a3-SJC');
+    expect(result.rsc.invalidation.ray).toBe('b3-LAX');
   });
 
   it.each(['html', 'rsc'] as const)(
@@ -221,17 +219,17 @@ describe('Workshop consumer revalidation smoke', () => {
     })).rejects.toThrow('RSC did not observe a refilled cache HIT');
   });
 
-  it('does not publish when the representations never share a baseline colo', async () => {
+  it('does not publish until both representations are warm', async () => {
     const publish = vi.fn(async () => undefined);
     await expect(runWorkshopConsumerRevalidationSmoke({
       publicSiteOrigin: PUBLIC_ORIGIN,
       publish,
       fetchImplementation: representationFetch({
         html: () => cacheResponse('HIT', 'a1-SJC'),
-        rsc: () => rscResponse('HIT', 'b1-LAX'),
+        rsc: () => rscResponse('MISS', 'b1-SJC'),
       }),
       wait: async () => undefined,
-    })).rejects.toThrow('could not establish HTML and RSC cache HITs in one colo');
+    })).rejects.toThrow('RSC could not establish a cache HIT before Queue publication');
     expect(publish).not.toHaveBeenCalled();
   });
 

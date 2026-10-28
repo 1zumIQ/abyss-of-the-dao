@@ -14,6 +14,7 @@ import {
   sanitizedWorkshopErrorSchema,
   type SanitizedWorkshopError,
 } from '@daoyuan/workshop-observability/failure';
+import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 
 const INTERNAL_MAINTENANCE_ORIGIN = 'https://workshop.internal';
 const CONSUMER_CACHE_PATH = (
@@ -180,6 +181,16 @@ export async function refreshWorkshopConsumerPages(
     await performConsumerCacheRefresh(dispatch, environment, target);
   } catch (error) {
     if (target === undefined) throw error;
+    // Report the recovered failure so a broken scoped path cannot silently
+    // turn every refresh into a full purge.
+    reportWorkshopFailure(error, {
+      level: 'warning',
+      boundary: 'maintenance',
+      subsystem: 'registry',
+      operation: 'refresh_scoped_consumer_cache',
+      retryable: true,
+      errorProjection: projectWorkshopCloudflareMaintenanceRequestFailure(error),
+    });
     await performConsumerCacheRefresh(dispatch, environment);
   }
 }

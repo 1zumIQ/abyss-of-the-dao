@@ -43,7 +43,6 @@ export function createWorkshopConsumerCacheRefreshHandler(
     if (encoded === null) {
       await dependencies.refreshConsumerPages();
     } else {
-      if (encoded.length > 4096) return emptyResponse(400);
       const target = registryConsumerCacheRefreshCodec.safeDecodeJson(encoded);
       if (!target.success) return emptyResponse(400);
       await dependencies.refreshConsumerPages(target.data.data);
