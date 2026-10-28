@@ -32,12 +32,12 @@ import {
 
 import {
   diagnoseTavernHostFailure,
+  HOST_READ_TIMEOUT_MS,
   WorkshopTavernHostError,
   workshopTavernMutationNotSubmittedSchema,
 } from '../shared/diagnostics';
 
 const OWNERSHIP_READ_CONCURRENCY = 4;
-const HOST_READ_TIMEOUT_MS = 30_000;
 const HOST_MUTATION_CONFLICT_CODE = 'DAOYUAN_WORKSHOP_MUTATION_CONFLICT';
 const HOST_MUTATION_CONFLICT_OWNER = 'daoyuan-workshop-tavern-owner';
 const CHARACTER_REGEX_PLACEMENTS = new Set([1, 2, 3, 5, 6]);
@@ -138,6 +138,7 @@ export type WorkshopTavernOwnershipScan = Readonly<{
 export type WorkshopTavernWorldbookProjection = Readonly<{
   name: string;
   entries: readonly WorkshopTavernHostWorldbookEntry[];
+  /** Canonical JSON of the whole raw book, including fields Workshop does not model. */
   rawFingerprint: string;
 }>;
 type CharacterRegexTarget = Readonly<{
@@ -644,29 +645,18 @@ function sameObservedRegex(
   return requireCanonicalJson(left) === requireCanonicalJson(right);
 }
 
-function sameWorldbookProjection(
-  left: WorkshopTavernWorldbookProjection,
-  right: WorkshopTavernWorldbookProjection,
-): boolean {
-  return left.name === right.name
-    && left.rawFingerprint === right.rawFingerprint
-    && requireCanonicalJson(left.entries) === requireCanonicalJson(right.entries);
-}
-
 function normalizeWorldbookSnapshot(
   name: string,
   input: unknown,
 ): Readonly<{
   projection: WorkshopTavernWorldbookProjection | null;
-  raw: unknown | null;
 }> {
   const snapshot = worldbookSnapshotSchema.parse(input);
   if (snapshot.status === 'absent') {
-    return Object.freeze({ projection: null, raw: null });
+    return Object.freeze({ projection: null });
   }
   const rawFingerprint = requireCanonicalJson(snapshot.raw);
   return Object.freeze({
-    raw: snapshot.raw,
     projection: Object.freeze({
       name,
       entries: Object.freeze(snapshot.entries.map((entry) => (
@@ -1499,35 +1489,18 @@ export function createSillyTavernWorkshopAdapter(
       entries: readonly WorkshopTavernHostWorldbookEntry[],
     ): Promise<void> {
       const parsedName = worldbookNameSchema.parse(name);
-      const snapshot = await withDiagnostic(
-        { stage: 'apply-write', field: 'worldbook-entry' },
-        async () => normalizeWorldbookSnapshot(
-          parsedName,
-          await withDeadline('readWorkshopWorldbookSnapshot', () => host.readWorkshopWorldbookSnapshot(parsedName), parsedName),
-        ),
-        'not-submitted',
-      );
-      if (expected === null) {
-        if (snapshot.projection !== null) {
-          throw new WorkshopTavernMutationConflictError();
-        }
-      } else {
-        if (
-          snapshot.projection === null
-          ||
-          expected.name !== parsedName
-          || !sameWorldbookProjection(snapshot.projection, expected)
-        ) {
-          throw new WorkshopTavernMutationConflictError();
-        }
+      if (expected !== null && expected.name !== parsedName) {
+        throw new WorkshopTavernMutationConflictError();
       }
+      // The owner makes the one fresh read of the target, immediately before
+      // writing, and compares its raw with the capture this write is based on.
       await withDiagnostic(
         { stage: 'apply-write', field: 'worldbook-entry' },
         () => withMutationConflict(() => host.createOrReplaceWorldbook(
           parsedName,
           entries.map(toHostWorldbookEntry),
           { render: 'debounced' },
-          snapshot.raw,
+          expected?.rawFingerprint ?? null,
         )),
       );
     },

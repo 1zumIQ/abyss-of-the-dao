@@ -3504,16 +3504,9 @@ describe('Workshop Tavern controller', () => {
     const prepared = await prepare(harness, selectedPlan, mutation === 'replace' ? undefined : []);
     const original = new Error('Worldbook network disconnected');
     const write = vi.fn();
-    let reads = 0;
     const owner = createSillyTavernWorkshopAdapter(createWorkshopTavernOwnerBridge({
       document,
-      fetch: async () => {
-        reads += 1;
-        if (mutation === 'replace' && reads === 1) {
-          return { ok: true, json: async () => ({ world_names: [] }) };
-        }
-        throw original;
-      },
+      fetch: async () => { throw original; },
       getCurrentCharacterId() {}, getCurrentCharacterName() {}, getCharWorldbookNames() {},
       setCurrentCharLorebooks() {}, eventOn() {}, eventRemoveListener() {},
       createOrReplaceWorldbook: write, builtin: { saveSettings() {} },
