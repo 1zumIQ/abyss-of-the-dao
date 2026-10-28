@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     "./static-chunk-closure": "./performance/static-chunk-closure.ts",
+    "./client-syntax-baseline": "./compatibility/client-syntax-baseline.ts",
     "./android-modal/display-analysis": "./android-modal/display-analysis.ts",
     "./module-boundaries/config": "./module-boundaries/config.ts",
     "./module-boundaries/entry-selection": "./module-boundaries/entry-selection.ts",
@@ -23,11 +24,12 @@
     "test:unit": "vitest run --config vitest.config.ts --exclude tests/native-lint.smoke.test.ts",
     "test:smoke:native-lint": "vitest run --config vitest.config.ts tests/native-lint.smoke.test.ts",
     "typecheck": "tsrs -p tsconfig.json --noEmit",
-    "lint": "node ../../tooling/verification/lint.mjs run-optional-vercel.ts android-modal change-surface code-health error-causes module-boundaries performance tests eslint.config.mjs lint.mjs oxlint-boundaries.mjs oxlint-compat.mjs vitest.config.ts --max-warnings=0"
+    "lint": "node ../../tooling/verification/lint.mjs run-optional-vercel.ts android-modal change-surface compatibility code-health error-causes module-boundaries performance tests eslint.config.mjs lint.mjs oxlint-boundaries.mjs oxlint-compat.mjs vitest.config.ts --max-warnings=0"
   },
   "devDependencies": {
     "@daoyuan/config": "workspace:*",
     "@types/node": "catalog:",
+    "acorn": "catalog:",
     "eslint": "catalog:",
     "resolve.exports": "catalog:",
     "tsx": "catalog:",
