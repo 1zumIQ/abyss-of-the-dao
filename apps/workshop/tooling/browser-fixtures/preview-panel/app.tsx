@@ -7,7 +7,7 @@ import { SWRConfig } from 'swr';
 
 import { Button } from '@daoyuan/ui/button';
 import { MobileShell, type MobileShellLinkComponentProps } from '@daoyuan/ui/mobile-shell';
-import { ToastProvider } from '@daoyuan/ui/toast';
+import { ToastProvider, useToast } from '@daoyuan/ui/toast';
 import {
   PreviewPanelContent,
   type PreviewPanelContentProps,
@@ -81,6 +81,19 @@ function Link({ href, ...props }: MobileShellLinkComponentProps) {
 const router = createFixtureAppRouter('preview-panel-fixture');
 
 const EmptyAction = () => null;
+
+function ShowToastAction() {
+  const { showToast } = useToast();
+  return (
+    <Button
+      type="button"
+      onClick={() => showToast({ message: 'Preview notification', persistent: true })}
+    >
+      Show preview notification
+    </Button>
+  );
+}
+
 const registryActions = {
   slots: {
     DirectoryPackageAction: EmptyAction,
@@ -142,6 +155,7 @@ function App() {
                 version={release.version}
               />
             </ConsumerRegistryActionsContext.Provider>}
+            <ShowToastAction />
             <PreviewPanelContent expanded={expanded} onExpandedChange={setExpanded} preview={preview} />
           </main>
         </MobileShell>
