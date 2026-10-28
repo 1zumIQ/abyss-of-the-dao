@@ -22,6 +22,7 @@ import {
   type ReactNode,
 } from 'react';
 
+import { reportWorkshopAuthFailure } from './auth-failure-reporting';
 import { resolveEmbedMode } from './use-embed-mode';
 
 export function normalizeWorkshopReturnTo(value: string): string {
@@ -67,6 +68,7 @@ function createWorkshopBrowserAuthFacade(): BrowserAuthFacade {
     surface: 'workshop-top-level',
     adoptGrantedStorageAccessOnStart: false,
     sessionFallbackPath: '/workshop/api/auth/session',
+    onFailure: reportWorkshopAuthFailure,
   });
 }
 
