@@ -32,7 +32,10 @@ import {
   type RegistryMaintenancePreparedRequestV1,
   type WorkshopRegistryMaintenancePublicationPort,
 } from './maintenance';
-import type { RegistryMetadataQueueDrainResult } from './metadata-queue';
+import {
+  RegistryMetadataQueueBlockedError,
+  type RegistryMetadataQueueDrainResult,
+} from './metadata-queue';
 import { createEd25519RegistrySnapshotDescriptorSignerV1 } from './signer';
 
 const IDS = Object.freeze({
@@ -852,6 +855,42 @@ describe('Workshop Registry maintenance', () => {
       WORKSHOP_REGISTRY_MAINTENANCE_MAX_INITIAL_DRAINS,
     );
     expect(events).not.toContain('renew');
+  });
+
+  it('names the blocking head and stops before reading the base when the drain is blocked', async () => {
+    const v51 = await loadPublishedCardManifest('5.1.0');
+    const index = await composeRegistryBootstrapBaseV1({
+      cardManifests: [v51],
+      packages: [],
+    });
+    const blocked = Object.freeze({
+      status: 'blocked',
+      requestId: IDS.request,
+      kind: 'release_published',
+      reason: 'release_workflow',
+      leaseExpiresAt: '2026-07-21T03:14:05.006Z',
+    } as const);
+    const port = createPort({
+      base: await currentBase(index.verifiedIndex),
+      drainResults: [
+        succeeded('card_manifests_changed', 'committed', true),
+        blocked,
+      ],
+    });
+
+    const failure = await createWorkshopRegistryMaintenanceService({
+      publication: port,
+      loadCardManifests: async () => [v51],
+      now: () => NOW,
+    }).runScheduledMaintenance().catch((error: unknown) => error);
+
+    expect(failure).toMatchObject({ code: 'REGISTRY_MAINTENANCE_QUEUE_BLOCKED' });
+    expect((failure as Error).cause).toBeInstanceOf(
+      RegistryMetadataQueueBlockedError,
+    );
+    expect((failure as Error).cause).toMatchObject({ blocked });
+    expect(port.readMaintenanceBase).not.toHaveBeenCalled();
+    expect(port.prepareMaintenanceRequest).not.toHaveBeenCalled();
   });
 
   it('treats response-loss recovery as a completed drain before checking drift', async () => {
