@@ -156,6 +156,8 @@ describe('Tavern persistence diagnostics', () => {
       ['an invalid length', { 'content-length': '12 bytes' }, {}],
       ['an unrecognised encoding', { 'content-encoding': 'x'.repeat(40) }, { encoding: 'other' }],
       ['a combined encoding', { 'content-encoding': 'Deflate, GZIP' }, { encoding: 'deflate, gzip' }],
+      ['a server response time', { 'x-response-time': '1352.678ms' }, { serverMs: 1353 }],
+      ['an unrecognised server response time', { 'x-response-time': 'a while' }, {}],
     ] as const)('keeps only plain framing values from %s', async (_label, headers, expected) => {
       let progress: TavernBodyProgress | undefined;
       await post(
