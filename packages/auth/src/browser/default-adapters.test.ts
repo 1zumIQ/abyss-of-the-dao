@@ -232,6 +232,23 @@ describe('default session HTTP adapter', () => {
     }
   });
 
+  it('records only the pathname of a rejected fallback read', async () => {
+    const rejection = new TypeError('Failed to fetch');
+    vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(new Response(null, { status: 404 }))
+      .mockRejectedValueOnce(rejection);
+
+    const result = await createDefaultBrowserAuthPorts({
+      sessionFallbackPath: '/workshop/api/auth/session?token=secret#fragment',
+    }).http.readSession();
+
+    expect(result).toMatchObject({
+      kind: 'failure',
+      failure: { diagnostics: { error: rejection, request: { endpoint: '/workshop/session' } } },
+    });
+    expect(JSON.stringify(result)).not.toContain('secret');
+  });
+
   it('keeps the default endpoint when it succeeds', async () => {
     const fetchMock = vi.spyOn(globalThis, 'fetch')
       .mockResolvedValueOnce(jsonResponse(authenticatedSession));
