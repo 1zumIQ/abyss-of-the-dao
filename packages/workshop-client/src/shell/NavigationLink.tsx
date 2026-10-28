@@ -3,15 +3,18 @@ import { useTranslations } from '@daoyuan/i18n/react';
 import { messages } from './messages';
 
 
-import { IntentPrefetchLink } from '@daoyuan/ui/intent-prefetch-link';
+import {
+  IntentPrefetchLink,
+  type IntentPrefetchLinkProps,
+} from '@daoyuan/ui/intent-prefetch-link';
 import Link from 'next/link';
-import { createContext, useContext, useTransition, type ReactNode, type ComponentPropsWithoutRef } from 'react';
+import { createContext, useContext, useTransition, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import type { Route } from 'next';
 import { LoadingIcon } from '@daoyuan/ui/loading-icon';
 
-type NavigationLinkProps = Omit<
-  ComponentPropsWithoutRef<typeof IntentPrefetchLink>,
+type NavigationLinkProps<RouteType extends string = string> = Omit<
+  IntentPrefetchLinkProps<RouteType>,
   'prefetchMode'
 >;
 
@@ -44,14 +47,16 @@ const PROTECTED_WORKSHOP_ROUTE_PREFIXES = [
   '/workshop/review',
 ] as const;
 
-function routePathname(href: NavigationLinkProps['href']): string {
+function routePathname<RouteType extends string>(
+  href: NavigationLinkProps<RouteType>['href'],
+): string {
   return typeof href === 'string'
     ? href.split(/[?#]/u, 1)[0] ?? ''
     : href.pathname ?? '';
 }
 
-function isProtectedWorkshopRoute(
-  href: NavigationLinkProps['href'],
+function isProtectedWorkshopRoute<RouteType extends string>(
+  href: NavigationLinkProps<RouteType>['href'],
 ): boolean {
   const pathname = routePathname(href);
   return PROTECTED_WORKSHOP_ROUTE_PREFIXES.some(
@@ -63,13 +68,13 @@ function isProtectedWorkshopRoute(
  * Keeps high-value public navigation on intent prefetch while protected
  * destinations wait for an explicit navigation before loading their route.
  */
-export function NavigationLink({
+export function NavigationLink<RouteType extends string = string>({
   href,
   onNavigate,
   ...props
-}: NavigationLinkProps) {
+}: NavigationLinkProps<RouteType>) {
   const navigate = useContext(NavigationContext);
-  const handleNavigate: NavigationLinkProps['onNavigate'] = (event) => {
+  const handleNavigate: NavigationLinkProps<RouteType>['onNavigate'] = (event) => {
     let cancelled = false;
     onNavigate?.({ preventDefault: () => { cancelled = true; event.preventDefault(); } });
     if (cancelled || !navigate || typeof href !== 'string' || !MAIN_DESTINATIONS.has(href)) return;
@@ -82,7 +87,7 @@ export function NavigationLink({
   }
 
   return (
-    <IntentPrefetchLink
+    <IntentPrefetchLink<RouteType>
       {...props}
       {...navigationProps}
       href={href}
