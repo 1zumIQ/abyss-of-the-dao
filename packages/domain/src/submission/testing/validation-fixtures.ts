@@ -31,7 +31,8 @@ export const validationTestIds = Object.freeze({
   snapshotId: '01890d57-02d8-7cc1-98a1-123456789ab4',
   validationRunId: '01890d57-02d8-7cc1-98a1-123456789ab5',
   entryId: 'entry_01890d57-02d8-7cc1-98a1-123456789ab6',
-  assetId: 'asset_01890d57-02d8-7cc1-98a1-123456789ab7',
+  scriptEntryId: 'entry_01890d57-02d8-7cc1-98a1-123456789ab9',
+  assetId:'asset_01890d57-02d8-7cc1-98a1-123456789ab7',
   privateObjectId: '01890d57-02d8-7cc1-98a1-123456789ab8',
   packageId: `mod:pub_v1_${'a'.repeat(32)}.snow`,
 });
@@ -115,6 +116,30 @@ export function createValidValidationDraft(): AuthoringDraftData {
     readme: null,
     styles: {},
     assets: {},
+  });
+}
+
+/** The valid Draft plus one enabled script entry in its own order. */
+export function createValidScriptValidationDraft(): AuthoringDraftData {
+  const draft = createValidValidationDraft();
+  return authoringDraftDataSchema.parse({
+    ...draft,
+    entries: {
+      ...draft.entries,
+      [validationTestIds.scriptEntryId]: {
+        type: 'script',
+        content: {
+          name: 'Round counter',
+          enabled: true,
+          content: 'let rounds = 0;\neventOn("message_sent", () => { rounds += 1; });',
+          info: '',
+          button: { enabled: true, buttons: [] },
+          data: {},
+          export_with: { data: true, button: true },
+        },
+      },
+    },
+    ordering: { ...draft.ordering, scriptOrder: [validationTestIds.scriptEntryId] },
   });
 }
 

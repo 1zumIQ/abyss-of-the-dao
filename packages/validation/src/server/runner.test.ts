@@ -19,6 +19,7 @@ import { encodeValidationSnapshot } from './canonical';
 import { runValidationRuleset } from './runner';
 import { encodeValidatedSnapshotSubmissionCandidate } from './submission-projection';
 import {
+  createValidScriptValidationDraft,
   createValidValidationDraft,
   createValidValidationSnapshot,
   validationTestIds,
@@ -83,6 +84,25 @@ describe('validation ruleset runner', () => {
       rulesetVersion: activeWorkshopValidationRuleset.rulesetVersion,
       summary: { errorCount: 0, gate: 'passed' },
     });
+  });
+
+  it('passes a script-bearing Draft through the complete active ruleset to a submission candidate', async () => {
+    const input = runInput(
+      activeWorkshopValidationRuleset,
+      createValidValidationSnapshot({ draft: createValidScriptValidationDraft() }),
+    );
+    const report = await runValidationRuleset(input);
+
+    expect(report).toMatchObject({
+      status: 'completed',
+      findings: [],
+      summary: { errorCount: 0, gate: 'passed' },
+    });
+    expect(encodeValidatedSnapshotSubmissionCandidate({
+      ...input,
+      rulesetVersion: activeWorkshopValidationRuleset.rulesetVersion,
+      report,
+    })).toMatchObject({ success: true });
   });
 
   it('blocks an enabled character without its direct injection dependency', async () => {
