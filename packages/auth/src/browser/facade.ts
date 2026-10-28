@@ -1860,6 +1860,9 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
         : 'wiki-top-level',
     };
     const flow = this.#beginFlow(meta, 'waiting-result');
+    flow.setDeadline(this.#ports.clock.now() + AUTH_PREFLIGHT_TIMEOUT_MS, {
+      kind: 'retryable', stage: 'session-confirmation', reason: 'deadline-exceeded',
+    });
     void this.#finishAuthResult(flow, meta, result);
   }
 
