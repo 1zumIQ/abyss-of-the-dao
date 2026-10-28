@@ -568,6 +568,8 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
 
 // Repository assertions share one source snapshot. Rule-engine fixtures still
 // build their own small graphs in module-boundaries.test.ts.
+// The synchronous build competes with every package suite in CI, so it gets a
+// longer budget than its local runtime suggests.
 let graph: ImportGraph;
 beforeAll(() => {
   graph = buildImportGraph({
@@ -575,7 +577,7 @@ beforeAll(() => {
     tsconfigPath: 'tsconfig.json',
     sourceRoots: moduleBoundaryProductionSourceRoots,
   });
-}, 30_000);
+}, 120_000);
 
 describe('shared Search and Modal ownership', () => {
   it('keeps all Search imports independent of content, data, and App implementations', () => {
