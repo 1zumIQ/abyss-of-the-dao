@@ -320,6 +320,29 @@ test('approved review keeps exactly three ordered cards in the aside', async ({ 
   await expectNoPageScroll(page);
 });
 
+test('review failure diagnostics stay open without moving the close button', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.route('**/workshop/api/review/submissions/*/decisions', (route) => route.fulfill({
+    status: 503,
+    json: { schemaVersion: 1, data: { code: 'SERVICE_UNAVAILABLE', message: 'Unavailable' } },
+  }));
+  await open(page, 1280, '/review-submission');
+  await page.getByRole('button', { name: 'Review workspace', exact: true }).click();
+  const drawer = page.getByRole('dialog', { name: 'Review workspace', exact: true });
+  await drawer.getByRole('button', { name: 'Approve and publish', exact: true }).click();
+  const confirmation = page.getByRole('dialog', { name: 'Approve and start publication?', exact: true });
+  await confirmation.getByRole('button', { name: 'Confirm approval and publication', exact: true }).click();
+  const diagnostics = drawer.getByText('Diagnostics', { exact: true });
+  await expect(diagnostics).toBeVisible();
+  const close = drawer.getByRole('button', { name: 'Close review workspace', exact: true });
+  const before = await box(close);
+  await diagnostics.click();
+  await expect(drawer.getByRole('button', { name: 'Copy diagnostics' })).toBeVisible();
+  const after = await box(close);
+  expect(Math.abs(after.x - before.x)).toBeLessThan(1);
+  expect(Math.abs(after.y - before.y)).toBeLessThan(1);
+});
+
 for (const width of [320, 390]) {
   test(`review workspace and content stay within a ${width}px mobile viewport`, async ({ page }) => {
     await open(page, width, '/review-submission');
