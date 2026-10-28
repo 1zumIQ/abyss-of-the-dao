@@ -1,0 +1,231 @@
+import {
+  WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
+  workshopCharacterPoolReplaceString,
+} from '@daoyuan/domain/tavern/character-regex-contract';
+import { z } from 'zod';
+
+import type { RuntimeCharacterSeed, WorkshopCharacters } from './content';
+
+/**
+ * Generated character-pool Regex replace placeholders after World Info has
+ * been scanned, so the names they insert cannot activate entries by
+ * themselves. Before each generation's scan, this selects once, supplies the
+ * effective slots' names as scan-only input, and keeps that selection for the
+ * Regex calls of the same generation.
+ */
+
+type LegacySelection = NonNullable<
+  Awaited<ReturnType<WorkshopCharacters['randLegacy']>>
+>;
+
+type Subscription = Readonly<{ stop(): void }>;
+
+type CharacterPoolGenerationBridge = Readonly<{
+  onChatChanged(listener: () => void): Subscription;
+  onGenerationStart(
+    listener: (type: string, dryRun: boolean, generating: boolean) => Promise<void>,
+  ): Subscription;
+  onGenerationEnd(listener: () => void): Subscription;
+  readCharacterPoolGeneration(): unknown;
+  setCharacterPoolScanInput(text: string | null): void;
+}>;
+
+export type CharacterPoolPreparation = Readonly<{
+  /** The selection prepared for this generation, when the seed belongs to it. */
+  retained(seed: unknown): LegacySelection | undefined;
+  stop(): void;
+}>;
+
+// SillyTavern regex_placement.WORLD_INFO.
+const WORLD_INFO_PLACEMENT = 5;
+
+// These rewrite the last message, which the next appending generation also
+// sees as its last message; separate seeds keep that turn from repeating names.
+const REWRITING_GENERATION_TYPES = new Set(['regenerate', 'swipe', 'continue']);
+
+const generationStateSchema = z.object({
+  chatId: z.string().min(1),
+  lastMessageId: z.number().int(),
+  regexExecutionAllowed: z.boolean(),
+  regexes: z.array(z.unknown()),
+}).nullable();
+
+const tavernRegexSchema = z.object({
+  replaceString: z.string(),
+  disabled: z.boolean().optional(),
+  promptOnly: z.boolean().optional(),
+  placement: z.array(z.number()),
+});
+
+const slotByReplaceString = new Map(
+  WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.coreVersions.flatMap((coreVersion) => (
+    WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members.map((_, slotIndex) => [
+      workshopCharacterPoolReplaceString(coreVersion, slotIndex),
+      { coreVersion, slotIndex },
+    ] as const)
+  )),
+);
+
+/**
+ * Finds the enabled World Info Regex carrying the generated Workshop
+ * replacement. The host formats World Info as prompt text, so only Regex
+ * that alter the prompt run there. Component switches, manual Regex switches
+ * and the legacy implementation all show up here; an edited body is not
+ * recognized.
+ */
+export function effectiveCharacterPoolSlots(
+  regexes: readonly unknown[],
+): Readonly<{ coreVersion: string; slotIndexes: readonly number[] }> | null {
+  const coreVersions = new Set<string>();
+  const slotIndexes = new Set<number>();
+  for (const value of regexes) {
+    const regex = tavernRegexSchema.safeParse(value);
+    if (
+      !regex.success
+      || regex.data.disabled === true
+      || regex.data.promptOnly !== true
+      || !regex.data.placement.includes(WORLD_INFO_PLACEMENT)
+    ) {
+      continue;
+    }
+    const slot = slotByReplaceString.get(regex.data.replaceString);
+    if (slot === undefined) continue;
+    coreVersions.add(slot.coreVersion);
+    slotIndexes.add(slot.slotIndex);
+  }
+  const [coreVersion] = coreVersions;
+  if (coreVersions.size !== 1 || coreVersion === undefined) return null;
+  return Object.freeze({
+    coreVersion,
+    slotIndexes: Object.freeze([...slotIndexes].sort((left, right) => left - right)),
+  });
+}
+
+function generationBridge(bridge: unknown): CharacterPoolGenerationBridge | null {
+  if (typeof bridge !== 'object' || bridge === null) return null;
+  const candidate = bridge as Partial<Record<keyof CharacterPoolGenerationBridge, unknown>>;
+  return typeof candidate.onChatChanged === 'function'
+    && typeof candidate.onGenerationStart === 'function'
+    && typeof candidate.onGenerationEnd === 'function'
+    && typeof candidate.readCharacterPoolGeneration === 'function'
+    && typeof candidate.setCharacterPoolScanInput === 'function'
+    ? bridge as CharacterPoolGenerationBridge
+    : null;
+}
+
+/**
+ * Subscribes the preparation to a lifecycle bridge. Older bridges without the
+ * generation capabilities return null and keep the unprepared behavior.
+ */
+export function connectCharacterPoolPreparation(
+  bridge: unknown,
+  select: (seed: RuntimeCharacterSeed) => Promise<LegacySelection | null>,
+  report: (error: unknown) => void,
+): CharacterPoolPreparation | null {
+  const host = generationBridge(bridge);
+  if (host === null) return null;
+  let retained: Readonly<{
+    chatId: string;
+    coreVersion: string;
+    selection: LegacySelection;
+  }> | null = null;
+  // Every start and clear supersedes a preparation that is still selecting.
+  let epoch = 0;
+  let stopped = false;
+
+  const discard = (): void => {
+    retained = null;
+    host.setCharacterPoolScanInput(null);
+  };
+  const reset = (): void => {
+    epoch += 1;
+    discard();
+  };
+  const clear = (): void => {
+    try {
+      reset();
+    } catch (error) {
+      report(error);
+    }
+  };
+  const start = async (type: string, dryRun: boolean, generating: boolean): Promise<void> => {
+    if (stopped) return;
+    try {
+      if (dryRun) {
+        // Dry runs (token counts, previews) send nothing and Prompt Template
+        // does not evaluate them; one inside a live request keeps its
+        // preparation. A request that exits during preflight never ends, so a
+        // dry run outside one discards what it left, without superseding a
+        // start that is still selecting.
+        if (!generating) discard();
+        return;
+      }
+      // A failed request may never end, so each generation starts clean.
+      reset();
+      const current = epoch;
+      const state = generationStateSchema.parse(host.readCharacterPoolGeneration());
+      if (state === null || !state.regexExecutionAllowed) return;
+      const slots = effectiveCharacterPoolSlots(state.regexes);
+      if (slots === null) return;
+      const selection = await select({
+        coreVersion: slots.coreVersion,
+        chatId: state.chatId,
+        turn: state.lastMessageId * 2 + (REWRITING_GENERATION_TYPES.has(type) ? 1 : 0),
+      });
+      if (selection === null || current !== epoch) return;
+      retained = Object.freeze({
+        chatId: state.chatId,
+        coreVersion: slots.coreVersion,
+        selection,
+      });
+      host.setCharacterPoolScanInput(
+        slots.slotIndexes.map((slotIndex) => selection[slotIndex]).join('\n'),
+      );
+    } catch (error) {
+      // The scan input is written last, so a failure leaves none behind.
+      retained = null;
+      report(error);
+    }
+  };
+
+  const subscriptions: Subscription[] = [];
+  try {
+    subscriptions.push(
+      host.onGenerationStart(start),
+      host.onGenerationEnd(clear),
+      host.onChatChanged(clear),
+    );
+  } catch (error) {
+    subscriptions.forEach((subscription) => subscription.stop());
+    throw error;
+  }
+
+  return Object.freeze({
+    retained(seed: unknown): LegacySelection | undefined {
+      if (retained === null || typeof seed !== 'object' || seed === null) {
+        return undefined;
+      }
+      const { chatId, coreVersion } = seed as Partial<RuntimeCharacterSeed>;
+      return chatId === retained.chatId && coreVersion === retained.coreVersion
+        ? retained.selection
+        : undefined;
+    },
+    stop(): void {
+      if (stopped) return;
+      stopped = true;
+      epoch += 1;
+      retained = null;
+      // A replaced bridge may already be gone; the next one clears the key at start.
+      for (const release of [
+        ...subscriptions.map((subscription) => () => subscription.stop()),
+        () => host.setCharacterPoolScanInput(null),
+      ]) {
+        try {
+          release();
+        } catch {
+          // Keep releasing the remaining host resources.
+        }
+      }
+    },
+  });
+}

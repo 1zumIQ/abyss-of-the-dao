@@ -9,6 +9,7 @@ import {
   projectWorkshopDymodWorldbookObservableV1,
 } from '@daoyuan/rules/tavern-projection';
 import { workshopDymodRegexEntrySchemaV1 } from '@daoyuan/domain/dymod/contracts';
+import { workshopCharacterPoolReplaceString } from '@daoyuan/domain/tavern/character-regex-contract';
 import {
   workshopTavernRegexSchemaV1,
   workshopTavernObservableHashPayloadV1,
@@ -192,15 +193,6 @@ function hasCompleteUniqueCharacterMatching(
     return false;
   };
   return pools.every((_, slotIndex) => assign(slotIndex, new Set()));
-}
-
-function workshopCharacterPoolReplaceString(
-  coreVersion: string,
-  slotIndex: number,
-): string {
-  return '<%= (await window.parent.__DaoyuanWorkshopRuntime__.characters.randLegacy({ '
-    + `coreVersion: '${coreVersion}', chatId, turn: lastMessageId `
-    + `}))?.[${slotIndex}] ?? '' %>`;
 }
 
 export function buildWorkshopCharacterPoolArtifacts(
