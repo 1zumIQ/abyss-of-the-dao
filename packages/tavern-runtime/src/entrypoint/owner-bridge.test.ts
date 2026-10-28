@@ -1,7 +1,9 @@
+import { runInNewContext } from 'node:vm';
+
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { diagnoseTavernHostFailure } from '../shared/diagnostics';
-import { createSillyTavernWorkshopAdapter } from '../adapters';
+import { createSillyTavernWorkshopAdapter, WorkshopTavernMutationConflictError } from '../adapters';
 import { WorkshopBootstrapError } from './bootstrap-error';
 import { createWorkshopTavernOwnerBridge } from './owner-bridge';
 import { persistedWorldbookEntry } from './__fixtures__/worldbook-entry';
@@ -1558,18 +1560,20 @@ describe('Workshop Tavern lifecycle bridge', () => {
   });
 
   it.each([
-    { scenario: 'replacement', exists: true, race: null, written: true },
-    { scenario: 'creation', exists: false, race: null, written: true },
-    { scenario: 'replacement whose content changes after its snapshot', exists: true, race: 'content', written: false },
-    { scenario: 'replacement whose name becomes ambiguous after its snapshot', exists: true, race: 'duplicate', written: false },
-  ] as const)('rechecks only the pre-write index for a managed Worldbook $scenario', async ({
-    exists, race, written,
+    { scenario: 'replacement', exists: true, race: null, written: true, foreign: false, reads: { settings: 1, worldbook: 2 } },
+    { scenario: 'replacement of a book parsed in another realm', exists: true, race: null, written: true, foreign: true, reads: { settings: 1, worldbook: 2 } },
+    { scenario: 'creation', exists: false, race: null, written: true, foreign: false, reads: { settings: 1, worldbook: 1 } },
+    { scenario: 'replacement whose content changes after preflight', exists: true, race: 'content', written: false, foreign: false, reads: { settings: 1, worldbook: 1 } },
+    { scenario: 'replacement whose unmodelled field changes after preflight', exists: true, race: 'unknown-field', written: false, foreign: false, reads: { settings: 1, worldbook: 1 } },
+    { scenario: 'replacement whose name becomes ambiguous after preflight', exists: true, race: 'duplicate', written: false, foreign: false, reads: { settings: 1, worldbook: 0 } },
+    { scenario: 'replacement whose book disappears after preflight', exists: true, race: 'absent', written: false, foreign: false, reads: { settings: 1, worldbook: 0 } },
+  ] as const)('reads a managed Worldbook once before writing it: $scenario', async ({
+    exists, race, written, foreign, reads,
   }) => {
     const before = { entries: { 1: persistedWorldbookEntry({ content: 'before' }) }, hostOnly: { keep: true } };
     const target = { entries: { 1: persistedWorldbookEntry({ content: 'target' }) } };
     let names = ['Managed'];
     let persisted: unknown = target;
-    let raceAfterSnapshot: typeof race = null;
     const requests: string[] = [];
     const listeners = new Map<string, (...args: unknown[]) => void>();
     const write = vi.fn(async (name: string) => {
@@ -1583,12 +1587,10 @@ describe('Workshop Tavern lifecycle bridge', () => {
       fetch: vi.fn(async (pathname: string) => {
         requests.push(pathname);
         const body = pathname === '/api/settings/get' ? persistedTavernSettings(names) : persisted;
-        if (pathname === '/api/worldinfo/get' && raceAfterSnapshot !== null) {
-          if (raceAfterSnapshot === 'content') persisted = { ...before, hostOnly: { keep: false } };
-          else names = ['Managed', 'Managed'];
-          raceAfterSnapshot = null;
-        }
-        return { ok: true, json: async () => body };
+        return {
+          ok: true,
+          json: async () => (foreign ? runInNewContext(`(${JSON.stringify(body)})`) as unknown : body),
+        };
       }),
       SillyTavern: { getContext: () => ({}) },
     }), { eventRemoveListener: vi.fn((event: string) => listeners.delete(event)) })));
@@ -1596,18 +1598,46 @@ describe('Workshop Tavern lifecycle bridge', () => {
     persisted = before;
     const expected = exists ? await adapter.readWorldbook('Managed') : null;
     if (!exists) names = [];
-    // The owner's last pre-write check must still see changes after the adapter snapshot.
-    raceAfterSnapshot = race;
+    // A change after preflight must still be seen by the owner's one read.
+    if (race === 'content') persisted = { ...before, hostOnly: { keep: true }, entries: { 1: persistedWorldbookEntry({ content: 'changed' }) } };
+    if (race === 'unknown-field') persisted = { ...before, hostOnly: { keep: false } };
+    if (race === 'duplicate') names = ['Managed', 'Managed'];
+    if (race === 'absent') names = [];
     requests.length = 0;
 
     const outcome = adapter.replaceWorldbook('Managed', expected, entries);
     if (written) await expect(outcome).resolves.toBeUndefined();
-    else await expect(outcome).rejects.toThrow(race === 'content' ? 'target changed' : 'host data is incompatible');
+    else if (race === 'duplicate') await expect(outcome).rejects.toMatchObject({ submission: 'not-submitted' });
+    else await expect(outcome).rejects.toThrow(WorkshopTavernMutationConflictError);
     expect(write).toHaveBeenCalledTimes(written ? 1 : 0);
-    // The adapter snapshot and the owner's last check each read the index;
-    // durable confirmation rereads only the saved content.
-    expect(requests.filter((pathname) => pathname === '/api/settings/get')).toHaveLength(2);
+    // Index and content are each read once before the write; durable
+    // confirmation then rereads only the saved content.
+    expect(requests.filter((pathname) => pathname === '/api/settings/get')).toHaveLength(reads.settings);
+    expect(requests.filter((pathname) => pathname === '/api/worldinfo/get')).toHaveLength(reads.worldbook);
     if (written) expect(requests.at(-1)).toBe('/api/worldinfo/get');
+  });
+
+  it('bounds the one pre-write read and reports its expiry as not submitted', async () => {
+    vi.useFakeTimers();
+    try {
+      const write = vi.fn();
+      const adapter = createSillyTavernWorkshopAdapter(createWorkshopTavernOwnerBridge(withRequiredOwnerCapabilities(ownerSource({
+        createOrReplaceWorldbook: write,
+        fetch: vi.fn(() => new Promise<never>(() => undefined)),
+        SillyTavern: { getContext: () => ({}) },
+      }))));
+      const outcome = adapter.replaceWorldbook('Managed', null, []).catch((error: unknown) => error);
+      await vi.advanceTimersByTimeAsync(30_000);
+
+      expect(await outcome).toMatchObject({
+        submission: 'not-submitted',
+        diagnostic: { stage: 'apply-write', field: 'worldbook-entry', reason: 'host-operation-timeout' },
+        cause: { cause: { hostOperation: 'readWorkshopWorldbookSnapshot', worldbookName: 'Managed', timeoutMs: 30_000 } },
+      });
+      expect(write).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it.each(['replace', 'enabled'].flatMap(mutation => ['http', 'network', 'json'].map(failure => ({ mutation, failure }))))(
@@ -1615,16 +1645,10 @@ describe('Workshop Tavern lifecycle bridge', () => {
       const original = new Error(`Original ${failure} failure`);
       const write = vi.fn();
       const saveWorldInfo = vi.fn();
-      let reads = 0;
       const source = withRequiredOwnerCapabilities(ownerSource({
         createOrReplaceWorldbook: write,
         fetch: vi.fn(async () => {
-          reads += 1;
-          // Replacement first reads the adapter snapshot, then rechecks CAS in
-          // the owner. Fail the owner check, before its actual write starts.
-          if (mutation === 'replace' && reads === 1) {
-            return { ok: true, json: async () => persistedTavernSettings([]) };
-          }
+          // The owner's single pre-write read fails, before its actual write starts.
           if (failure === 'network') throw original;
           return failure === 'http'
             ? { ok: false, status: 503 }

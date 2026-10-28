@@ -591,7 +591,7 @@ describe('SillyTavern Workshop adapter', () => {
         },
       })],
       { render: 'debounced' },
-      expect.any(Object),
+      expect.any(String),
     );
     const writtenEntries = replaceWorldbook.mock.calls[0]?.[1];
     expect(writtenEntries?.[0]?.extra).not.toHaveProperty('anotherExtension');
@@ -632,7 +632,7 @@ describe('SillyTavern Workshop adapter', () => {
       'Current',
       [expect.objectContaining(hiddenFields)],
       { render: 'debounced' },
-      expect.any(Object),
+      expect.any(String),
     );
   });
 
@@ -1014,33 +1014,41 @@ describe('SillyTavern Workshop adapter', () => {
     expect(mutate).toHaveBeenCalledOnce();
   });
 
-  it('carries exact managed Worldbook and binding preconditions to the owner', async () => {
-    let rawWorldbook: unknown = {
+  it('carries the captured Worldbook identity and binding preconditions to the owner', async () => {
+    const rawWorldbook = {
       entries: { 0: { uid: 0, hostOnly: { preserve: true } } },
       hostOnly: { preserve: true },
     };
+    const readSnapshot = vi.fn(() => ({
+      status: 'present',
+      raw: rawWorldbook,
+      entries: [rawWorldbookEntry()],
+    }));
     const replace = vi.fn(() => undefined);
     const rebind = vi.fn(() => undefined);
     const host = {
       ...createHost({ Current: [rawWorldbookEntry()] }),
-      readWorkshopWorldbookSnapshot: () => ({
-        status: 'present',
-        raw: rawWorldbook,
-        entries: [rawWorldbookEntry()],
-      }),
+      readWorkshopWorldbookSnapshot: readSnapshot,
       createOrReplaceWorldbook: replace,
       rebindWorkshopCharacterWorldbooks: rebind,
     };
     const adapter = createSillyTavernWorkshopAdapter(host);
     const expected = await adapter.readWorldbook('Current');
+    // The fingerprint is the whole raw book, so unmodelled fields are part of it.
+    expect(JSON.parse(expected.rawFingerprint)).toEqual(rawWorldbook);
+    readSnapshot.mockClear();
 
     await adapter.replaceWorldbook('Current', expected, expected.entries);
+    // The owner makes the one fresh read; the adapter reads nothing itself.
     expect(replace).toHaveBeenCalledWith(
       'Current',
       expect.any(Array),
       { render: 'debounced' },
-      rawWorldbook,
+      expected.rawFingerprint,
     );
+    await adapter.replaceWorldbook('Created', null, []);
+    expect(replace).toHaveBeenLastCalledWith('Created', [], { render: 'debounced' }, null);
+    expect(readSnapshot).not.toHaveBeenCalled();
 
     const expectedBindings = { primary: 'Current', additional: [] };
     const targetBindings = {
@@ -1058,36 +1066,29 @@ describe('SillyTavern Workshop adapter', () => {
       targetBindings,
     );
 
-    rawWorldbook = {
-      entries: { 0: { uid: 0, hostOnly: { changed: true } } },
-      hostOnly: { changed: true },
-    };
+    // A capture of another book is not a precondition for this one.
     replace.mockClear();
     await expect(adapter.replaceWorldbook(
-      'Current',
+      'Other',
       expected,
       expected.entries,
     )).rejects.toBeInstanceOf(WorkshopTavernMutationConflictError);
     expect(replace).not.toHaveBeenCalled();
   });
 
-  it.each(['request', 'projection'] as const)('keeps replacement %s failures before submission', async (failure) => {
-    const original = new Error('Worldbook snapshot unavailable');
-    const write = vi.fn();
+  it.each([
+    ['not submitted', { code: 'DAOYUAN_WORKSHOP_MUTATION_NOT_SUBMITTED', owner: 'daoyuan-workshop-tavern-owner' }, { submission: 'not-submitted' }],
+    ['a changed target', { code: 'DAOYUAN_WORKSHOP_MUTATION_CONFLICT', owner: 'daoyuan-workshop-tavern-owner' }, 'conflict'],
+    ['an unclassified failure', {}, { submission: 'unknown' }],
+  ] as const)('classifies an owner replacement failure as %s', async (_label, marker, expected) => {
+    const failure = Object.assign(new TypeError('owner failure'), marker);
     const adapter = createSillyTavernWorkshopAdapter({
       ...createHost({}),
-      readWorkshopWorldbookSnapshot: () => {
-        if (failure === 'request') throw original;
-        return { status: 'present', raw: {}, entries: [{ uid: 'invalid' }] };
-      },
-      createOrReplaceWorldbook: write,
+      createOrReplaceWorldbook: () => { throw failure; },
     });
-    const error: unknown = await adapter.replaceWorldbook('Current', null, [])
-      .catch((cause: unknown) => cause);
-    expect(error).toMatchObject({ submission: 'not-submitted' });
-    if (failure === 'request') expect(error).toMatchObject({ cause: original });
-    else expect(error).toMatchObject({ diagnostic: { reason: 'schema-invalid' }, cause: expect.any(WorkshopTavernAdapterError) });
-    expect(write).not.toHaveBeenCalled();
+    const error: unknown = await adapter.replaceWorldbook('Current', null, []).catch((cause: unknown) => cause);
+    if (expected === 'conflict') expect(error).toBeInstanceOf(WorkshopTavernMutationConflictError);
+    else expect(error).toMatchObject({ diagnostic: { stage: 'apply-write', field: 'worldbook-entry' }, ...expected });
   });
 
   it('derives Worldbook projection and raw state from one host snapshot', async () => {
