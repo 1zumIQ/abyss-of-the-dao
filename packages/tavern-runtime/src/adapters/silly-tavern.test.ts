@@ -1208,6 +1208,7 @@ describe('SillyTavern Workshop adapter', () => {
         runtime: false,
         extensions: false,
         regexExecution: true,
+        scriptExecution: false,
       },
       environment: {
         runtime: null,
@@ -1217,6 +1218,7 @@ describe('SillyTavern Workshop adapter', () => {
           characterAllowed: false,
           activePreset: { apiId: 'textgenerationwebui', name: 'Current preset', allowed: true },
         },
+        scriptExecution: null,
       },
     });
   });
@@ -1234,11 +1236,13 @@ describe('SillyTavern Workshop adapter', () => {
         runtime: false,
         extensions: false,
         regexExecution: false,
+        scriptExecution: false,
       },
       environment: {
         runtime: null,
         extensions: [],
         regexExecution: null,
+        scriptExecution: null,
       },
     });
   });

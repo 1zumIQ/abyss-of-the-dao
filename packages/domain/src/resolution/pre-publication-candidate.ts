@@ -1,6 +1,7 @@
 import semver from 'semver';
 import { z } from 'zod';
 
+import { lowestWorkshopEntryContentVersion } from '@daoyuan/domain/entry-content';
 import { hasExplicitPrereleaseComparator } from '@daoyuan/domain/mod-content';
 
 import {
@@ -12,11 +13,12 @@ import {
   cardCoreVersionSchemaV1,
   resolverRequestDataSchemaV1,
   resolverIssueSchemaV1,
-  trustedCatalogSnapshotDataSchemaV1,
+  trustedCatalogSnapshotDataSchemaV2,
+  trustedPackageEntryDefinitionsSchema,
   trustedPackageReleaseBaseSchemaV1,
   type ResolvedResponseDataV1,
   type TrustedCardManifestV1,
-  type TrustedCatalogSnapshotDataV1,
+  type TrustedCatalogSnapshotDataV2,
 } from './contracts';
 import {
   analyzeSelectedDependencyGraph,
@@ -53,7 +55,7 @@ export const prePublicationPackageCandidateSchemaV1 = z.strictObject({
   version: trustedPackageReleaseBaseSchemaV1.shape.version,
   dependencies: trustedPackageReleaseBaseSchemaV1.shape.dependencies,
   conflicts: trustedPackageReleaseBaseSchemaV1.shape.conflicts,
-  entries: trustedPackageReleaseBaseSchemaV1.shape.entries,
+  entries: trustedPackageEntryDefinitionsSchema,
 }).superRefine((candidate, context) => {
   if (!candidate.id.startsWith(`${candidate.type}:`)) {
     context.addIssue({
@@ -203,9 +205,9 @@ export type PrePublicationCandidateResolutionV1 = z.infer<
 
 function catalogWithCandidate(
   candidate: PrePublicationPackageCandidateV1,
-  snapshot: TrustedCatalogSnapshotDataV1,
-): TrustedCatalogSnapshotDataV1 {
-  return trustedCatalogSnapshotDataSchemaV1.parse({
+  snapshot: TrustedCatalogSnapshotDataV2,
+): TrustedCatalogSnapshotDataV2 {
+  return trustedCatalogSnapshotDataSchemaV2.parse({
     cardManifests: snapshot.cardManifests,
     packages: [
       ...snapshot.packages.filter(({ id }) => id !== candidate.id),
@@ -220,6 +222,7 @@ function catalogWithCandidate(
           blobIds: [],
           dependencies: candidate.dependencies,
           conflicts: candidate.conflicts,
+          contentVersion: lowestWorkshopEntryContentVersion(candidate.entries.map(({ kind }) => ({ type: kind }))),
           entries: candidate.entries,
         }],
       },
@@ -229,7 +232,7 @@ function catalogWithCandidate(
 
 function selectedGraphNodes(
   candidate: PrePublicationPackageCandidateV1,
-  catalog: TrustedCatalogSnapshotDataV1,
+  catalog: TrustedCatalogSnapshotDataV2,
   manifest: TrustedCardManifestV1,
   response: ResolvedResponseDataV1,
 ): readonly SelectedResolutionNode[] {
@@ -290,7 +293,7 @@ function safeDeclaration(
 
 function resolvedAttempt(
   candidate: PrePublicationPackageCandidateV1,
-  catalog: TrustedCatalogSnapshotDataV1,
+  catalog: TrustedCatalogSnapshotDataV2,
   manifest: TrustedCardManifestV1,
   response: ResolvedResponseDataV1,
 ): PrePublicationCandidateResolutionAttemptV1 {
@@ -327,7 +330,7 @@ function resolvedAttempt(
  */
 export function resolvePrePublicationCandidate(
   candidateValue: PrePublicationPackageCandidateV1,
-  snapshot: TrustedCatalogSnapshotDataV1,
+  snapshot: TrustedCatalogSnapshotDataV2,
 ): PrePublicationCandidateResolutionV1 {
   const candidate = prePublicationPackageCandidateSchemaV1.parse(candidateValue);
   const catalog = catalogWithCandidate(candidate, snapshot);

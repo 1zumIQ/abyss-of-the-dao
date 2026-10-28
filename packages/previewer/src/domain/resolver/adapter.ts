@@ -27,11 +27,12 @@ import {
   type SelectedResolutionNode,
 } from '@daoyuan/domain/resolution/graph';
 import type {
-  RegistryAvailablePackageReleaseV2,
-  RegistryAvailablePackageV3,
+  RegistryAvailablePackageReleaseV5,
+  RegistryAvailablePackageV5,
   RegistryCardManifestV1,
   RegistryIndex,
 } from '@daoyuan/domain/registry/snapshot';
+import { isRegistryReleaseContentSupported, registryReleaseRuntimeEntryCount } from '@daoyuan/domain/registry/snapshot';
 
 import {
   asLocalPreviewSolverFailureError,
@@ -54,7 +55,7 @@ const DEFAULT_MAX_SOLVER_ITERATIONS = 2_000_000;
 const DEFAULT_MAX_DURATION_MS = 5_000;
 
 type AvailableRelease = Extract<
-  RegistryAvailablePackageReleaseV2,
+  RegistryAvailablePackageReleaseV5,
   { availability: 'available' }
 >;
 
@@ -70,7 +71,7 @@ type CatalogNode = Readonly<{
   nodeId: string;
   kind: 'component' | 'dlc' | 'mod' | 'unknown-package';
   versions: readonly CatalogVersion[];
-  packageRecord: RegistryAvailablePackageV3 | null;
+  packageRecord: RegistryAvailablePackageV5 | null;
 }>;
 
 type CompiledManifest = Readonly<{
@@ -216,9 +217,12 @@ function createPackageCatalogNode(
       packageRecord: null,
     });
   }
+  // A release of an entry-content version this reader does not know is listed
+  // but never resolved, so only that release needs a newer runtime.
   const releases = pkg.releases
     .filter((release): release is AvailableRelease => release.availability === 'available'
-      && release.counts.worldbookEntries + release.counts.characterEntries + release.counts.regexEntries > 0)
+      && isRegistryReleaseContentSupported(release)
+      && registryReleaseRuntimeEntryCount(release.counts) > 0)
     .sort((left, right) => semver.compare(left.version, right.version));
   return Object.freeze({
     nodeId: pkg.packageId,

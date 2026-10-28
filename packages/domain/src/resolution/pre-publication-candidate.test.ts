@@ -4,15 +4,15 @@ import {
   prePublicationPackageCandidateSchemaV1,
   resolvePrePublicationCandidate,
 } from './pre-publication-candidate';
-import type { TrustedCatalogSnapshotDataV1 } from './contracts';
+import type { TrustedCatalogSnapshotDataV2 } from './contracts';
 
 const publisherId = `pub_v1_${'a'.repeat(32)}`;
 const candidateId = `mod:${publisherId}.candidate` as const;
 const dependencyId = 'dlc:daoyuan.foundation' as const;
 
 function catalog(
-  packages: TrustedCatalogSnapshotDataV1['packages'] = [],
-): TrustedCatalogSnapshotDataV1 {
+  packages: TrustedCatalogSnapshotDataV2['packages'] = [],
+): TrustedCatalogSnapshotDataV2 {
   return {
     cardManifests: [{
       coreVersion: '5.2.0',
@@ -88,6 +88,7 @@ describe('pre-publication package resolution', () => {
       id: dependencyId,
       type: 'dlc',
       releases: [{
+        contentVersion: 1,
         availability: 'available',
         version: '1.2.0',
         artifactSha256: 'b'.repeat(64),
@@ -141,6 +142,7 @@ describe('pre-publication package resolution', () => {
       id: candidateId,
       type: 'mod',
       releases: [{
+        contentVersion: 1,
         availability: 'yanked',
         version: '2.0.0',
         artifactSha256: 'a'.repeat(64),
@@ -171,6 +173,7 @@ describe('pre-publication package resolution', () => {
       id: dependencyId,
       type: 'dlc',
       releases: [{
+        contentVersion: 1,
         availability: 'yanked',
         version: '1.2.0',
         artifactSha256: 'b'.repeat(64),
@@ -203,6 +206,7 @@ describe('pre-publication package resolution', () => {
       id: dependencyId,
       type: 'dlc',
       releases: [{
+        contentVersion: 1,
         availability: 'available',
         version: '1.0.0',
         artifactSha256: 'b'.repeat(64),

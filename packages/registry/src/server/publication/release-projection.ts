@@ -13,14 +13,14 @@ import {
   encodeRegistryCanonicalJson,
   verifyRegistryCanonicalWireBytes,
   type VerifiedRegistryCanonicalWireBytes,
-  registryAvailablePackageReleaseSchemaV2,
-  registryAvailablePackageSchemaV3,
-  type RegistryAvailablePackageV3,
+  registryAvailablePackageReleaseSchemaV5,
+  registryAvailablePackageSchemaV5,
+  type RegistryAvailablePackageV5,
   type RegistryIndex,
 } from '@daoyuan/domain/registry/snapshot';
 import {
   registrySnapshotPublicationSourceCodec,
-  type RegistryReleasePublishedMutationV3,
+  type RegistryReleasePublishedMutationV4,
   type RegistrySnapshotPublicationSourceReadData,
 } from '@daoyuan/registry/domain';
 import { compareBinaryText } from '@daoyuan/domain/resolution';
@@ -41,7 +41,7 @@ import { exactCanonical } from './verified-current';
 
 export type ReleasePublicationProjection = Readonly<{
   finalization: PublicationFinalizationRead;
-  source: RegistryReleasePublishedMutationV3;
+  source: RegistryReleasePublishedMutationV4;
   sourceEnvelope: unknown;
   verifiedDocument: VerifiedRegistryCanonicalWireBytes<
     ReleaseDocumentPersistedWire
@@ -58,7 +58,7 @@ type LockedReleasePublicationProjectionFacts = Readonly<{
 
 export function projectReleaseThumbnail(
   assets: ReleaseDocumentPersistedWire['assets'],
-): RegistryReleasePublishedMutationV3['release']['thumbnail'] {
+): RegistryReleasePublishedMutationV4['release']['thumbnail'] {
   const candidates = Object.entries(assets);
   const selected = candidates.find(([, asset]) => asset.path === WORKSHOP_COVER_ASSET_PATH)
     ?? candidates.sort(([left], [right]) => compareBinaryText(left, right))[0];
@@ -91,14 +91,14 @@ export function requireReleaseVisibleInIndex(
   }>,
 ): void {
   const source = request.source;
-  const pkg = index.packages.find((candidate): candidate is RegistryAvailablePackageV3 => (
+  const pkg = index.packages.find((candidate): candidate is RegistryAvailablePackageV5 => (
     candidate.availability === 'available'
     && candidate.packageId === source.package.packageId
   ));
   const release = pkg?.releases.find(({ version }) => (
     version === source.release.version
   ));
-  const expectedRelease = registryAvailablePackageReleaseSchemaV2.parse(
+  const expectedRelease = registryAvailablePackageReleaseSchemaV5.parse(
     source.release,
   );
   if (
@@ -132,6 +132,7 @@ export function composeReleasePublicationProjection(
     packageRecordId: lineage.packageRecordId,
     version: lineage.version,
   });
+  const current = decodeReleaseDocumentWire(document);
   const release = {
     version: document.package.version,
     availability: 'available' as const,
@@ -139,7 +140,9 @@ export function composeReleasePublicationProjection(
     summary: document.summary,
     tags: document.tags,
     publishedAt: frozenPublishedAt,
-    counts: releaseDocumentCounts(decodeReleaseDocumentWire(document)),
+    // The Index restates the signed ReleaseDocument's entry-content tag.
+    contentVersion: current.contentVersion,
+    counts: releaseDocumentCounts(current),
     dependencies: document.dependencies,
     conflicts: document.conflicts,
     thumbnail: projectReleaseThumbnail(document.assets),
@@ -155,7 +158,7 @@ export function composeReleasePublicationProjection(
       mediaType: document.artifact.mediaType,
     },
   };
-  const targetPackage = registryAvailablePackageSchemaV3.parse({
+  const targetPackage = registryAvailablePackageSchemaV5.parse({
     packageId: packageProjection.packageId,
     type: packageProjection.type,
     availability: 'available',
@@ -186,7 +189,7 @@ export function composeReleasePublicationProjection(
   });
   return Object.freeze({
     finalization,
-    source: source.data as RegistryReleasePublishedMutationV3,
+    source: source.data as RegistryReleasePublishedMutationV4,
     sourceEnvelope: source,
     verifiedDocument,
   });

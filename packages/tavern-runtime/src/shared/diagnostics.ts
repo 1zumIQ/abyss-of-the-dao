@@ -1,5 +1,5 @@
 import {
-  workshopTavernFailureDiagnosticSchemaV3,
+  workshopTavernFailureDiagnosticSchemaV4,
   type WorkshopTavernFailureDiagnostic,
 } from '@daoyuan/domain/tavern';
 import { z } from 'zod';
@@ -14,8 +14,8 @@ export const workshopTavernMutationNotSubmittedSchema = z.object({
 const hostFailureSchema = z.object({
   code: z.literal(hostFailureCode),
   owner: z.literal(hostFailureOwner),
-  reason: workshopTavernFailureDiagnosticSchemaV3.shape.reason.unwrap(),
-  providerStatus: workshopTavernFailureDiagnosticSchemaV3.shape.providerStatus,
+  reason: workshopTavernFailureDiagnosticSchemaV4.shape.reason.unwrap(),
+  providerStatus: workshopTavernFailureDiagnosticSchemaV4.shape.providerStatus,
 });
 
 /** Local typed cause. Only the fixed reason/status crosses the host boundary. */

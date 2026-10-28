@@ -13,6 +13,24 @@ import { createDrizzleRegistryPublicationPersistence, registryPublicationFailure
 import { createDrizzleWorkshopReviewAssetPersistence } from '@daoyuan/review/server/drizzle-asset-persistence';
 import { createDrizzleWorkshopReviewReadPersistence } from '@daoyuan/review/server/drizzle-read-persistence';
 import { submissionContentCodec } from '@daoyuan/domain/submission/content';
+import { loadPublishedCardManifest } from '@daoyuan/card-data/manifests';
+import { asServerOwnedPathname } from '@daoyuan/blob/workshop';
+import { trustedCatalogSnapshotCodec } from '@daoyuan/domain/resolution';
+import {
+  decodeReleaseDocumentWire,
+  identifyReleaseDocument,
+  releaseDocumentCounts,
+} from '@daoyuan/domain/registry/release-document';
+import { verifyReleaseDocumentBytesAgainstIndexReleaseV1 } from '@daoyuan/domain/registry/snapshot';
+import {
+  DymodArchiveVerificationContextSchemaVersion,
+  readDymodArchive,
+} from '@daoyuan/rules/dymod-archive';
+import {
+  composeRegistryBootstrapBaseV1,
+  composeRegistryIndexPublicationV1,
+  projectReleaseDocumentWireV1,
+} from '@daoyuan/registry/server/publication';
 import { withReplicaFixtureWrites } from '@daoyuan/database/testing/workshop/pglite';
 import {
   completeCleanupItemRowsRead,
@@ -31,6 +49,7 @@ import {
   createDrizzleWorkshopPublicationPersistence,
   projectPackageRelease,
   PUBLICATION_CLEANUP_INCOMPLETE_FAILURE,
+  workshopRegistryPublicationBusinessPort,
 } from '@daoyuan/publication/server';
 import {
   projectWorkshopPublicationError,
@@ -49,6 +68,10 @@ import {
   testDatabase,
   seedPublicationAsset,
   createStepService,
+  createObservableStepService,
+  entryId,
+  regexEntryId,
+  scriptEntryIds,
   ids,
   initialPublicationAddress,
   publishPreparedAssets,
@@ -128,6 +151,7 @@ function registryReleaseSource() {
     summary: 'A publication integration fixture.',
     tags: draft.tags,
     publishedAt: '2026-07-19T01:00:00.000Z',
+    contentVersion: 1,
     counts: {
       openingPresets: 0,
       dependencies: 1,
@@ -135,6 +159,7 @@ function registryReleaseSource() {
       worldbookEntries: 1,
       characterEntries: 0,
       regexEntries: 0,
+      scriptEntries: 0,
       styles: 0,
       assets: 0,
     },
@@ -365,6 +390,175 @@ afterEach(async () => {
 });
 
 describe('Workshop publication composition', () => {
+  it('publishes worldbook, Regex and script entries to a verified artifact, ReleaseDocument, Index and release rows', async () => {
+    const { services, blobPlatform, signatureVerifier, signingKeyId } = createObservableStepService();
+    const persistence = createDrizzleWorkshopPublicationPersistence();
+    const workflowRunId = 'publication-integration-run-scripts';
+    const fence = { ...initialPublicationAddress(workflowRunId), generation: 1 };
+    await expect(services.registerAndClaimAttempt({
+      releasePublicationId: ids.publication,
+      attemptId: ids.initialAttempt,
+      workflowRunId,
+    })).resolves.toEqual({ status: 'acquired', generation: 1 });
+    await services.buildAndPublishArtifact(fence);
+    await publishPreparedAssets(services, fence);
+    const finalization = await inTransaction(async (transaction) => unwrapPublicationPersistenceResult(
+      await persistence.readFinalization(transaction, fence),
+    ));
+
+    // The exact stored .dymod bytes pass the hostile reader and signature check.
+    const stored = await blobPlatform.privateStore.get(asServerOwnedPathname(finalization.artifact.pathname));
+    if (!stored) throw new Error('Expected the published artifact bytes');
+    const artifactBytes = new Uint8Array(await new Response(stored.stream).arrayBuffer());
+    const plan = finalization.build.data.buildPlan.data;
+    const archive = await readDymodArchive(artifactBytes, {
+      signatureVerifier,
+      expectedSigningKeyId: signingKeyId,
+      expectedArtifactSha256: finalization.artifact.object.sha256,
+      verificationContext: {
+        schemaVersion: DymodArchiveVerificationContextSchemaVersion,
+        expectedPackage: finalization.submissionContent.data.package,
+        packageRecordId: ids.packageRecord,
+        publicBlobOrigin: plan.publicOrigin,
+        trustedCatalog: trustedCatalogSnapshotCodec.decode(plan.approvalCatalog).data,
+      },
+    });
+    expect(archive.manifest.schemaVersion).toBe(3);
+    expect(archive.manifest.payload.ordering).toMatchObject({
+      worldbookOrder: [entryId],
+      regexOrder: [regexEntryId],
+      scriptOrder: [scriptEntryIds[1], scriptEntryIds[0]],
+    });
+    const scriptFiles = archive.files.filter(({ path }) => path.startsWith('scripts/'));
+    expect(scriptFiles.map(({ path }) => path).sort()).toEqual(
+      scriptEntryIds.map((id) => `scripts/${id}.json`).sort(),
+    );
+    const roundCounterFile = scriptFiles.find(({ path }) => path === `scripts/${scriptEntryIds[0]}.json`);
+    expect(JSON.parse(new TextDecoder().decode(roundCounterFile?.bytes))).toEqual(
+      draft.entries[scriptEntryIds[0]]?.content,
+    );
+
+    // Finalization materializes one release row per runtime entry, scripts included.
+    await inTransaction(async (transaction) => {
+      const lock = unwrapPublicationPersistenceResult(
+        await persistence.lockFinalization(transaction, fence, finalization),
+      );
+      unwrapPublicationPersistenceResult(await persistence.finalizeReleasePostCas(
+        transaction,
+        { fence, release: projectPackageRelease(finalization, lock.publishedAt) },
+        async () => null,
+      ));
+    });
+    const rows = await testDatabase.database.query<{
+      entry_id: string;
+      kind: string;
+      order_group: string;
+      ordinal: number;
+      archive_path: string;
+      default_enabled: boolean;
+    }>(`
+      select entry_id, kind, order_group, ordinal, archive_path, default_enabled
+      from workshop_package_release_entries
+      where release_id = $1
+      order by order_group, ordinal
+    `, [ids.plannedRelease]);
+    // Enum order: worldbook, regex, then script groups.
+    expect(rows.rows).toEqual([
+      {
+        entry_id: ids.entry, kind: 'worldbook', order_group: 'worldbook', ordinal: 0,
+        archive_path: `worldbooks/${entryId}.json`, default_enabled: true,
+      },
+      {
+        entry_id: ids.regexEntry, kind: 'regex', order_group: 'regex', ordinal: 0,
+        archive_path: `regex/${regexEntryId}.json`, default_enabled: true,
+      },
+      {
+        entry_id: ids.secondScriptEntry, kind: 'script', order_group: 'script', ordinal: 0,
+        archive_path: `scripts/${scriptEntryIds[1]}.json`, default_enabled: false,
+      },
+      {
+        entry_id: ids.scriptEntry, kind: 'script', order_group: 'script', ordinal: 1,
+        archive_path: `scripts/${scriptEntryIds[0]}.json`, default_enabled: true,
+      },
+    ]);
+
+    // The real ReleaseDocument projector and Index composer carry the scripts.
+    const document = projectReleaseDocumentWireV1(finalization, workshopRegistryPublicationBusinessPort);
+    expect(document.schemaVersion).toBe(3);
+    const documentIdentity = await identifyReleaseDocument(document);
+    const counts = releaseDocumentCounts(decodeReleaseDocumentWire(document));
+    expect(counts).toMatchObject({ worldbookEntries: 1, characterEntries: 0, regexEntries: 1, scriptEntries: 2 });
+    const publisher = { publisherId, currentDisplayName: 'Publisher', currentAvatarUrl: null } as const;
+    const release = {
+      version: document.package.version,
+      availability: 'available',
+      displayName: document.package.displayName,
+      summary: document.summary,
+      tags: document.tags,
+      publishedAt: '2026-07-19T01:00:00.000Z',
+      contentVersion: 2,
+      counts,
+      dependencies: document.dependencies,
+      conflicts: document.conflicts,
+      thumbnail: null,
+      releaseDocument: {
+        pathname: `packages/${ids.packageRecord}/releases/${document.package.version}/release-document.json`,
+        sha256: documentIdentity.sha256,
+        byteLength: documentIdentity.byteLength,
+        mediaType: 'application/json',
+      },
+      artifact: document.artifact,
+    } as const;
+    const composed = await composeRegistryIndexPublicationV1({
+      base: await composeRegistryBootstrapBaseV1({
+        cardManifests: [await loadPublishedCardManifest('5.2.0')],
+        packages: [],
+      }),
+      sourceEnvelope: registrySnapshotPublicationSourceCodec.encode({
+        kind: 'release_published',
+        releasePublicationId: ids.publication,
+        plannedReleaseId: ids.plannedRelease,
+        package: { packageRecordId: ids.packageRecord, packageId, type: 'mod', publisher },
+        release,
+        targetPackage: { packageId, type: 'mod', availability: 'available', publisher, releases: [release] },
+        publisherAuthority: {
+          type: 'mod',
+          publisher: {
+            publisherId,
+            publicProjectionRevision: 0,
+            publicProjectionChangedAt: '2026-07-19T00:00:00.000Z',
+          },
+        },
+      }),
+      expectedReleaseExecutionIdentity: {
+        releasePublicationId: ids.publication,
+        plannedReleaseId: ids.plannedRelease,
+        packageRecordId: ids.packageRecord,
+        version: document.package.version,
+      },
+    });
+    if (composed.kind === 'snapshot_renewal') throw new Error('Expected a release Index');
+    const indexWire = JSON.parse(new TextDecoder().decode(composed.verifiedIndex.identity.bytes)) as {
+      schemaVersion: number;
+    };
+    expect(indexWire.schemaVersion).toBe(5);
+    const indexPackage = composed.verifiedIndex.current.packages.find((candidate) => (
+      candidate.packageId === packageId
+    ));
+    expect(indexPackage?.availability).toBe('available');
+    const verified = await verifyReleaseDocumentBytesAgainstIndexReleaseV1(
+      indexPackage,
+      document.package.version,
+      documentIdentity.bytes,
+    );
+    expect(verified.wire.ordering.scriptOrder).toEqual([scriptEntryIds[1], scriptEntryIds[0]]);
+    expect(verified.wire.entries[scriptEntryIds[0]]).toMatchObject({
+      type: 'script',
+      defaultEnabled: true,
+      content: { name: 'Round counter' },
+    });
+  });
+
   it('cleans a failed 100-image first publication through its package-deletion handoff', async () => {
     const record = withMaximumAssetInventory(
       await captureZeroImageSealRecord('publication-integration-cleanup-handoff'),

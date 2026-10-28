@@ -8,6 +8,7 @@ import {
 import {
   createEnvelopeSchema,
   createCurrentVersionedEnvelopeCodec,
+  createVersionedEnvelopeCodec,
 } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
@@ -24,9 +25,15 @@ import {
   packageVersionSchema,
   semverRangeSchema,
 } from '@daoyuan/domain/mod-content';
+import {
+  byWorkshopEntryContentVersion,
+  CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
+  workshopEntryKindSchemaAt,
+  type WorkshopEntryContentVersion,
+} from '@daoyuan/domain/entry-content';
 
 export const ResolverRequestSchemaVersion = 1 as const;
-const TrustedCatalogSnapshotSchemaVersion = 1 as const;
+const TrustedCatalogSnapshotSchemaVersion = 2 as const;
 export const ResolverResponseSchemaVersion = 1 as const;
 export const ResolverVersion = 1 as const;
 
@@ -226,11 +233,16 @@ const builtinEntryDefinitionSchemaV1 = z.object({
   defaultEnabled: z.boolean(),
 });
 
-const packageEntryDefinitionSchemaV1 = z.object({
-  entryId: entryIdSchema,
-  kind: managedEntryKindSchemaV1,
-  defaultEnabled: z.boolean(),
-});
+/** Release entry definitions whose kinds belong to one entry-content version. */
+function packageEntryDefinitionsSchemaAt(version: WorkshopEntryContentVersion) {
+  return z.array(z.object({
+    entryId: entryIdSchema,
+    kind: workshopEntryKindSchemaAt(version),
+    defaultEnabled: z.boolean(),
+  })).superRefine((entries, context) => {
+    unique(entries, ({ entryId }) => entryId, context, 'Release entry IDs must be unique');
+  });
+}
 
 const trustedCardComponentSchemaV1 = z.object({
   id: cardComponentIdSchemaV1,
@@ -293,10 +305,7 @@ export const trustedPackageReleaseBaseSchemaV1 = z.object({
     'A release must declare at least one dependency',
   ),
   conflicts: relationMapSchemaV1,
-  entries: z.array(packageEntryDefinitionSchemaV1)
-    .superRefine((entries, context) => {
-      unique(entries, ({ entryId }) => entryId, context, 'Release entry IDs must be unique');
-    }),
+  entries: packageEntryDefinitionsSchemaAt(1),
 });
 
 const trustedPackageReleaseAvailabilitySchemaV1 = z.enum([
@@ -307,6 +316,21 @@ const trustedPackageReleaseAvailabilitySchemaV1 = z.enum([
 const trustedPackageReleaseSchemaV1 = trustedPackageReleaseBaseSchemaV1.extend({
   availability: trustedPackageReleaseAvailabilitySchemaV1,
 });
+
+/** Release entries of the current entry-content version. */
+export const trustedPackageEntryDefinitionsSchema = packageEntryDefinitionsSchemaAt(
+  CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
+);
+
+/**
+ * Catalog v2 releases tag the entry-content version their entry kinds belong
+ * to; v1 releases are entry-content 1.
+ */
+const trustedPackageReleaseSchemaV2 = byWorkshopEntryContentVersion((version) => trustedPackageReleaseBaseSchemaV1.extend({
+  contentVersion: z.literal(version),
+  entries: packageEntryDefinitionsSchemaAt(version),
+  availability: trustedPackageReleaseAvailabilitySchemaV1,
+}));
 
 const validatePackageType = (
   value: { id: string; type: z.infer<typeof packageTypeSchemaV1> },
@@ -394,9 +418,14 @@ const unavailableTrustedPackageSchemaV1 = createUnavailableTrustedPackageSchema(
   trustedPackageReleaseSchemaV1,
 );
 
-export const trustedPackageSchemaV1 = z.discriminatedUnion('availability', [
+const trustedPackageSchemaV1 = z.discriminatedUnion('availability', [
   availableTrustedPackageSchemaV1,
   unavailableTrustedPackageSchemaV1,
+]);
+
+export const trustedPackageSchemaV2 = z.discriminatedUnion('availability', [
+  createAvailableTrustedPackageSchema(trustedPackageReleaseSchemaV2),
+  createUnavailableTrustedPackageSchema(trustedPackageReleaseSchemaV2),
 ]);
 
 function createTrustedCatalogSnapshotDataSchema<
@@ -414,18 +443,54 @@ function createTrustedCatalogSnapshotDataSchema<
   });
 }
 
-export const trustedCatalogSnapshotDataSchemaV1 = createTrustedCatalogSnapshotDataSchema(
+const trustedCatalogSnapshotDataSchemaV1 = createTrustedCatalogSnapshotDataSchema(
   trustedPackageSchemaV1,
 );
 
+/** Shipped catalog envelope frozen inside v1/v2 ValidationSnapshots and v1/v2 BuildPlans. */
 export const trustedCatalogSnapshotEnvelopeSchemaV1 = createEnvelopeSchema(
-  TrustedCatalogSnapshotSchemaVersion,
+  1,
   trustedCatalogSnapshotDataSchemaV1,
 );
 
-export const trustedCatalogSnapshotCodec = createCurrentVersionedEnvelopeCodec({
+/** Catalog v2 tags each release; its other members are unchanged. */
+export const trustedCatalogSnapshotDataSchemaV2 = createTrustedCatalogSnapshotDataSchema(
+  trustedPackageSchemaV2,
+);
+
+const trustedCatalogSnapshotEnvelopeSchemaV2 = createEnvelopeSchema(
+  TrustedCatalogSnapshotSchemaVersion,
+  trustedCatalogSnapshotDataSchemaV2,
+);
+
+/**
+ * Frozen snapshots and plans keep the exact catalog envelope they hashed.
+ * Readers decode either version; v1 releases read as entry-content 1.
+ */
+export const trustedCatalogSnapshotEnvelopeSchema = z.union([
+  trustedCatalogSnapshotEnvelopeSchemaV1,
+  trustedCatalogSnapshotEnvelopeSchemaV2,
+]);
+
+function migrateTrustedCatalogSnapshotV1(
+  data: z.infer<typeof trustedCatalogSnapshotDataSchemaV1>,
+): TrustedCatalogSnapshotDataV2 {
+  return {
+    ...data,
+    packages: data.packages.map((pkg) => ({
+      ...pkg,
+      releases: pkg.releases.map((release) => ({ ...release, contentVersion: 1 as const })),
+    })),
+  };
+}
+
+export const trustedCatalogSnapshotCodec = createVersionedEnvelopeCodec({
   schemaVersion: TrustedCatalogSnapshotSchemaVersion,
-  dataSchema: trustedCatalogSnapshotDataSchemaV1,
+  dataSchema: trustedCatalogSnapshotDataSchemaV2,
+  persistedSchema: trustedCatalogSnapshotEnvelopeSchema,
+  migrate: (persisted) => persisted.schemaVersion === 1
+    ? migrateTrustedCatalogSnapshotV1(persisted.data)
+    : persisted.data,
 });
 
 export const resolverIssueCodeSchemaV1 = z.enum([
@@ -677,10 +742,10 @@ export const resolverResponseCodec = createCurrentVersionedEnvelopeCodec({
 });
 
 export type ResolverRequestDataV1 = z.infer<typeof resolverRequestDataSchemaV1>;
-export type TrustedCatalogSnapshotDataV1 = z.infer<typeof trustedCatalogSnapshotDataSchemaV1>;
+export type TrustedCatalogSnapshotDataV2 = z.infer<typeof trustedCatalogSnapshotDataSchemaV2>;
 export type TrustedCardManifestV1 = z.infer<typeof trustedCardManifestSchemaV1>;
-export type TrustedPackageV1 = z.infer<typeof trustedPackageSchemaV1>;
-export type TrustedPackageReleaseV1 = z.infer<typeof trustedPackageReleaseSchemaV1>;
+export type TrustedPackageV2 = z.infer<typeof trustedPackageSchemaV2>;
+export type TrustedPackageReleaseV2 = z.infer<typeof trustedPackageReleaseSchemaV2>;
 export type ResolverIssueV1 = z.infer<typeof resolverIssueSchemaV1>;
 export type SelectedNodeRefV1 = z.infer<typeof selectedNodeRefSchemaV1>;
 export type ResolverResponseDataV1 = z.infer<typeof resolverResponseDataSchemaV1>;

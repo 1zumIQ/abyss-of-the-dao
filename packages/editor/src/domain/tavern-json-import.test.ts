@@ -1,14 +1,14 @@
 import { WORKSHOP_TAVERN_PROTOCOL_LIMITS } from '@daoyuan/domain/tavern';
 import { describe, expect, it } from 'vitest';
 
+import { WORKSHOP_ENTRY_TEXT_MAX_LENGTH } from '@daoyuan/domain/mod-content';
 import {
-  WORKSHOP_ENTRY_TEXT_MAX_LENGTH,
   WORKSHOP_IMAGE_NAME_MAX_LENGTH,
   worldbookEntityDisplayNameSchemaV1,
-} from '@daoyuan/domain/mod-content';
+} from '@daoyuan/domain/entry-content/kind-content';
 
+import { deriveTavernWorldbookImportDisplayName } from '@daoyuan/editor/domain/kinds';
 import {
-  deriveTavernWorldbookImportDisplayName,
   parseTavernJsonImport,
   WORKSHOP_TAVERN_JSON_IMPORT_MAX_BYTES,
   WORKSHOP_TAVERN_JSON_IMPORT_MAX_ISSUE_SAMPLES_PER_SEVERITY,
@@ -54,7 +54,7 @@ describe('parseTavernJsonImport', () => {
     });
 
     expect(preview.format).toBe('worldbook');
-    expect(preview.counts).toEqual({ total: 1, worldbook: 1, regex: 0 });
+    expect(preview.counts).toEqual({ total: 1, worldbook: 1, regex: 0, script: 0 });
     expect(preview.canImport).toBe(true);
     expect(preview.entries).toEqual([
       expect.objectContaining({
@@ -248,7 +248,7 @@ describe('parseTavernJsonImport', () => {
     });
 
     expect(bulk.format).toBe('regex-batch');
-    expect(bulk.counts).toEqual({ total: 2, worldbook: 0, regex: 2 });
+    expect(bulk.counts).toEqual({ total: 2, worldbook: 0, regex: 2, script: 0 });
     expect(bulk.entries[0]).toEqual(expect.objectContaining({
       content: expect.objectContaining({ placement: [3] }),
     }));
@@ -512,5 +512,127 @@ describe('parseTavernJsonImport', () => {
       code: 'resource-limit',
     }));
     expect(preview.issues.every(({ path }) => path.length <= 300)).toBe(true);
+  });
+});
+
+describe('parseTavernJsonImport Tavern Helper scripts', () => {
+  const scriptOptions = { mode: 'append', existingEntries: [], scriptEditingEnabled: true } as const;
+  const nativeScript = {
+    type: 'script',
+    enabled: true,
+    name: 'Round counter',
+    id: '5d0c2f8e-3c34-4b8e-9d55-6c9b3b7c1a10',
+    content: 'const rounds = 0;\r\nexport { rounds };',
+    info: 'Counts rounds.',
+    button: { enabled: true, buttons: [{ name: 'Reset', visible: true }] },
+    data: { rounds: 0, nested: { list: [1, 'two'] } },
+    export_with: { data: true, button: false },
+  };
+
+  it('imports one native script, drops its host ID and reports every normalization', () => {
+    const preview = parseTavernJsonImport(JSON.stringify({
+      ...nativeScript,
+      folderId: 'host-folder',
+      button: { ...nativeScript.button, hidden: true, buttons: [{ name: 'Reset', visible: true, color: 'red' }] },
+      export_with: { ...nativeScript.export_with, extra: true },
+    }), scriptOptions);
+
+    expect(preview).toMatchObject({
+      format: 'script-single',
+      canImport: true,
+      counts: { total: 1, worldbook: 0, regex: 0, script: 1 },
+    });
+    expect(preview.entries).toEqual([{
+      type: 'script',
+      content: {
+        name: 'Round counter',
+        enabled: true,
+        content: 'const rounds = 0;\nexport { rounds };',
+        info: 'Counts rounds.',
+        button: { enabled: true, buttons: [{ name: 'Reset', visible: true }] },
+        data: { rounds: 0, nested: { list: [1, 'two'] } },
+        export_with: { data: true, button: false },
+      },
+    }]);
+    expect(JSON.stringify(preview.entries)).not.toContain(nativeScript.id);
+    expect(preview.issues).toEqual(expect.arrayContaining([
+      expect.objectContaining({ severity: 'warning', code: 'text-normalized', path: '/content' }),
+      expect.objectContaining({ severity: 'warning', code: 'unsupported-field', path: '/folderId' }),
+      expect.objectContaining({ severity: 'warning', code: 'unsupported-field', path: '/button/hidden' }),
+      expect.objectContaining({ severity: 'warning', code: 'unsupported-field', path: '/button/buttons/0/color' }),
+      expect.objectContaining({ severity: 'warning', code: 'unsupported-field', path: '/export_with/extra' }),
+    ]));
+    expect(preview.issues.some(({ path }) => path === '/id')).toBe(false);
+  });
+
+  it('imports LF code without a normalization warning', () => {
+    const preview = parseTavernJsonImport(JSON.stringify({
+      ...nativeScript,
+      content: 'export const rounds = 0;',
+    }), scriptOptions);
+    expect(preview.canImport).toBe(true);
+    expect(preview.issues).toEqual([]);
+  });
+
+  it('rejects folders, invalid fields and code that is not NFC', () => {
+    const folder = parseTavernJsonImport(JSON.stringify({
+      type: 'folder', name: 'Tools', scripts: [nativeScript],
+    }), scriptOptions);
+    expect(folder.canImport).toBe(false);
+    expect(folder.entries).toEqual([]);
+    expect(folder.issues).toEqual([expect.objectContaining({
+      severity: 'error', code: 'unsupported-root', path: '/type',
+    })]);
+
+    const invalid = parseTavernJsonImport(JSON.stringify({
+      ...nativeScript,
+      button: { enabled: true, buttons: [{ name: 'Reset', visible: 'yes' }] },
+    }), scriptOptions);
+    expect(invalid.canImport).toBe(false);
+    expect(invalid.issues).toEqual([expect.objectContaining({
+      severity: 'error', code: 'field-invalid', path: '/button/buttons/0/visible',
+    })]);
+
+    const invalidData = parseTavernJsonImport(
+      JSON.stringify({ ...nativeScript, data: [1, 2] }),
+      scriptOptions,
+    );
+    expect(invalidData.issues).toEqual([expect.objectContaining({ code: 'field-invalid', path: '/data' })]);
+
+    const decomposed = parseTavernJsonImport(JSON.stringify({
+      ...nativeScript,
+      content: 'const label = "Cafe\u0301";',
+    }), scriptOptions);
+    expect(decomposed.canImport).toBe(false);
+    expect(decomposed.entries).toEqual([]);
+    expect(decomposed.issues).toContainEqual(expect.objectContaining({
+      severity: 'error', code: 'field-invalid', path: '/content',
+    }));
+  });
+
+  it('keeps script syntax and module findings as import warnings', () => {
+    const preview = parseTavernJsonImport(JSON.stringify({
+      ...nativeScript,
+      content: 'import lodash from "lodash";\nconst broken = ;',
+    }), scriptOptions);
+    expect(preview.canImport).toBe(true);
+    expect(preview.issues).toEqual(expect.arrayContaining([
+      expect.objectContaining({ severity: 'warning', path: '/content' }),
+    ]));
+    expect(preview.issues.every(({ severity }) => severity === 'warning')).toBe(true);
+  });
+
+  it('treats script JSON as unsupported while script editing is unavailable', () => {
+    for (const options of [
+      { mode: 'append', existingEntries: [] } as const,
+      { ...scriptOptions, scriptEditingEnabled: false },
+    ]) {
+      const preview = parseTavernJsonImport(JSON.stringify(nativeScript), options);
+      expect(preview.canImport).toBe(false);
+      expect(preview.entries).toEqual([]);
+      expect(preview.issues).toEqual([expect.objectContaining({
+        severity: 'error', code: 'unsupported-root', path: '',
+      })]);
+    }
   });
 });

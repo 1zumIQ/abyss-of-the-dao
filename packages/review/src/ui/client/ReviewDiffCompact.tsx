@@ -18,7 +18,8 @@ import { resolveRovingFocusIndex } from '@daoyuan/workshop-client/shell/roving-f
 
 import './ReviewDiffCompact.css';
 
-type EntryType = 'worldbook' | 'character' | 'regex';
+// Shown verbatim; the transport owns the entry-kind vocabulary.
+type EntryType = string;
 type AuthorVisibleScalar = string | number | boolean | null;
 type AuthorVisibleValueChange =
   | Readonly<{

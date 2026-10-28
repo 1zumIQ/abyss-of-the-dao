@@ -8,6 +8,12 @@ import {
   cardManifestDataSchemaV1,
 } from '@daoyuan/domain/card-manifest';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import {
+  lowerDownlevelExactly,
+  lowestRepresentableDownlevel,
+  type DownlevelReadBack,
+  type DownlevelVersion,
+} from '@daoyuan/schema/versioned-envelope';
 import semver from 'semver';
 import { z } from 'zod';
 
@@ -25,6 +31,16 @@ import {
   packageTitleSchema,
 } from '@daoyuan/domain/mod-content';
 import { compareBinaryText } from '@daoyuan/domain/resolution/graph';
+import {
+  CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
+  WORKSHOP_ENTRY_CONTENT_VERSIONS,
+  installableWorkshopEntryKindsAt,
+  workshopEntryKindsAt,
+  type WorkshopEntryContentVersion,
+  type WorkshopEntryKindAt,
+} from '@daoyuan/domain/entry-content';
+
+type CurrentEntryKind = WorkshopEntryKindAt<typeof CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION>;
 
 import {
   REGISTRY_INDEX_MAX_CANONICAL_BYTES,
@@ -129,6 +145,39 @@ const registryAvailableModPackageSchemaV1 = z.strictObject({
   }
 });
 
+/** `<kind>Entries` count keys; Index v5 admits keys of kinds a reader may not know. */
+const registryEntryCountKeyPattern = /^[a-z][a-z0-9]{0,31}Entries$/u;
+export function isRegistryEntryCountKey(key: string): boolean {
+  return registryEntryCountKeyPattern.test(key);
+}
+const registryCountSchema = z.number().int().nonnegative().safe();
+
+/** Every `<kind>Entries` count, including kinds this reader does not know. */
+function registryReleaseEntryCount(counts: Readonly<Record<string, number>>): number {
+  return Object.entries(counts)
+    .filter(([key]) => registryEntryCountKeyPattern.test(key))
+    .reduce((total, [, count]) => total + count, 0);
+}
+
+const runtimeEntryCountKeys = installableWorkshopEntryKindsAt(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION)
+  .map((kind) => `${kind}Entries`);
+
+/**
+ * Installable entries make a release an installation and resolver candidate;
+ * opening presets and entries the host does not install alone do not.
+ */
+export function registryReleaseRuntimeEntryCount(counts: Readonly<Record<string, number>>): number {
+  return runtimeEntryCountKeys.reduce((total, key) => total + (counts[key] ?? 0), 0);
+}
+
+/**
+ * A release whose entry-content version this reader knows. A release under a
+ * later version stays listed but is never installed or resolved here.
+ */
+export function isRegistryReleaseContentSupported(release: Readonly<{ contentVersion: number }>): boolean {
+  return (WORKSHOP_ENTRY_CONTENT_VERSIONS as readonly number[]).includes(release.contentVersion);
+}
+
 function addAvailablePackageIssues(
   value: Readonly<{
     packageId: string;
@@ -155,12 +204,12 @@ function addAvailablePackageIssues(
       });
     }
     const openingPresets = 'openingPresets' in release.counts ? Number(release.counts.openingPresets) : 0;
-    const runtimeCount = release.counts.worldbookEntries + release.counts.characterEntries + release.counts.regexEntries;
+    const entryCount = registryReleaseEntryCount(release.counts);
     addRegistryRelationIssues({
       packageId: value.packageId,
       dependencies: release.dependencies,
       conflicts: release.conflicts,
-    }, context, ['releases', index], !current || runtimeCount > 0);
+    }, context, ['releases', index], !current || entryCount > 0);
     if (
       release.counts.dependencies !== Object.keys(release.dependencies).length
       || release.counts.conflicts !== Object.keys(release.conflicts).length
@@ -171,13 +220,7 @@ function addAvailablePackageIssues(
         message: 'Release relation counts must match the complete relation maps',
       });
     }
-    if (
-      release.counts.worldbookEntries
-        + release.counts.characterEntries
-        + release.counts.regexEntries
-        + openingPresets
-      < 1
-    ) {
+    if (entryCount + openingPresets < 1) {
       context.addIssue({
         code: 'custom',
         path: ['releases', index, 'counts'],
@@ -315,6 +358,71 @@ export const registryIndexWireSchemaV3 = createRegistryLosslessCanonicalWireSche
 export type RegistryAvailablePackageV3 = z.infer<typeof registryAvailablePackageSchemaV3>;
 export type RegistryPackageV3 = z.infer<typeof registryPackageSchemaV3>;
 type RegistryIndexWireV3 = z.infer<typeof registryIndexWireSchemaV3>;
+
+/**
+ * Current release counts: one `<kind>Entries` count per current kind, and the
+ * counts of kinds of a later entry-content version this reader does not know.
+ */
+const registryReleaseCountsSchemaV5 = registryAvailablePackageReleaseSchemaV2.options[0].shape.counts.extend(
+  Object.fromEntries(workshopEntryKindsAt(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION)
+    .map((kind) => [`${kind}Entries`, registryCountSchema])) as Record<`${CurrentEntryKind}Entries`, typeof registryCountSchema>,
+).catchall(registryCountSchema).superRefine((counts, context) => {
+  for (const key of Object.keys(counts)) {
+    if (!(key in registryAvailablePackageReleaseSchemaV2.options[0].shape.counts.shape) && !registryEntryCountKeyPattern.test(key)) {
+      context.addIssue({ code: 'custom', path: [key], message: 'Release counts must name an entry kind' });
+    }
+  }
+});
+/** The current release adds its entry-content version (1 before Index v5). */
+const registryReleaseContentShapeV5 = {
+  contentVersion: z.number().int().positive().safe(),
+  counts: registryReleaseCountsSchemaV5,
+};
+export const registryAvailablePackageReleaseSchemaV5 = z.union([
+  registryAvailableReleaseSchemaV1.extend(registryReleaseContentShapeV5),
+  registryYankedReleaseSchemaV1.extend(registryReleaseContentShapeV5),
+]);
+const availablePackageShapeV5 = { ...availablePackageShapeV1, releases: z.array(registryAvailablePackageReleaseSchemaV5).min(1).max(REGISTRY_INDEX_MAX_RELEASES_PER_PACKAGE) };
+export const registryAvailablePackageSchemaV5 = z.union([
+  z.strictObject({ ...availablePackageShapeV5, packageId: dlcPackageSchemaV1.shape.id, type: z.literal('dlc'), publisher: z.null() })
+    .superRefine((value, ctx) => addAvailablePackageIssues(value, ctx, true)),
+  z.strictObject({ ...availablePackageShapeV5, packageId: modPackageSchemaV1.shape.id, type: z.literal('mod'), publisher: registryPublisherSummarySchemaV2 })
+    .superRefine((value, ctx) => {
+      addAvailablePackageIssues(value, ctx, true);
+      if (!value.packageId.startsWith(`mod:${value.publisher.publisherId}.`)) ctx.addIssue({code: 'custom', path: ['publisher', 'publisherId'], message: 'MOD publisher must match its public package ID'});
+    }),
+]);
+export const registryPackageSchemaV5 = z.union([registryAvailablePackageSchemaV5, registryWithdrawnPackageSchemaV2]);
+/** Expanded in-memory form of the current compact Index v5. */
+const registryIndexCurrentObjectSchema = z.strictObject({
+  ...registryIndexObjectSchemaV3.shape,
+  schemaVersion: z.literal(RegistryIndexSchemaVersion),
+  packages: z.array(registryPackageSchemaV5).max(REGISTRY_INDEX_MAX_PACKAGES),
+}).superRefine(addRegistryIndexIssues);
+export type RegistryAvailablePackageReleaseV5 = z.infer<typeof registryAvailablePackageReleaseSchemaV5>;
+export type RegistryAvailablePackageV5 = z.infer<typeof registryAvailablePackageSchemaV5>;
+export type RegistryPackageV5 = z.infer<typeof registryPackageSchemaV5>;
+type RegistryIndexCurrentObject = z.infer<typeof registryIndexCurrentObjectSchema>;
+
+/** Zero counts of the current kinds a release does not count. */
+function currentEntryCounts(counts: Readonly<Record<string, number>>) {
+  return Object.fromEntries(workshopEntryKindsAt(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION)
+    .map((kind) => [`${kind}Entries`, counts[`${kind}Entries`] ?? 0])) as Record<`${CurrentEntryKind}Entries`, number>;
+}
+
+/** Historical releases are entry-content 1; they gain the current kinds' zero counts. */
+export function normalizeRegistryReleaseV2<Release extends Readonly<{ counts: Readonly<Record<string, number>> }>>(
+  release: Release,
+) {
+  return { ...release, contentVersion: 1, counts: { ...release.counts, ...currentEntryCounts(release.counts) } };
+}
+
+export function normalizeRegistryPackageV3(pkg: RegistryPackageV3): RegistryPackageV5 {
+  return pkg.availability === 'withdrawn' ? pkg : {
+    ...pkg,
+    releases: pkg.releases.map(normalizeRegistryReleaseV2),
+  };
+}
 export const registryIndexWireSchemaV2 = createRegistryLosslessCanonicalWireSchema(
   registryIndexObjectSchemaV2, {maxCanonicalByteLength: REGISTRY_INDEX_MAX_CANONICAL_BYTES},
 );
@@ -337,7 +445,7 @@ const registryIndexObjectSchemaV1 = z.strictObject({
 function addRegistryIndexIssues(
   index: Readonly<{
     cardManifests: readonly z.infer<typeof registryCardManifestSchemaV1>[];
-    packages: readonly (RegistryPackageV1 | RegistryPackageV3)[];
+    packages: readonly (RegistryPackageV1 | RegistryPackageV3 | RegistryPackageV5)[];
   }>,
   context: z.RefinementCtx,
 ): void {
@@ -493,7 +601,7 @@ const registryPackageSchemaV4 = z.union([
   }),
 ]);
 const registryIndexCompactSchemaV4 = z.strictObject({
-  schemaVersion: z.literal(RegistryIndexSchemaVersion),
+  schemaVersion: z.literal(4),
   cardManifests: z.array(registryCardManifestSchemaV4).max(REGISTRY_INDEX_MAX_CARD_MANIFESTS),
   packages: z.array(registryPackageSchemaV4).max(REGISTRY_INDEX_MAX_PACKAGES),
   openingDirectory: z.strictObject({
@@ -502,7 +610,9 @@ const registryIndexCompactSchemaV4 = z.strictObject({
   }),
 });
 
-function expandRegistryIndexV4(index: z.infer<typeof registryIndexCompactSchemaV4>) {
+function expandRegistryIndexV4(index: Omit<z.infer<typeof registryIndexCompactSchemaV4>, 'packages'> & {
+  packages: z.infer<typeof registryIndexCompactSchemaV4>['packages'] | z.infer<typeof registryIndexCompactSchemaV5>['packages'];
+}) {
   return {
     schemaVersion: 3 as const,
     cardManifests: index.cardManifests.map(expandRegistryCardManifest),
@@ -576,6 +686,80 @@ export const registryIndexWireSchemaV4 = createRegistryLosslessCanonicalWireSche
 );
 type RegistryIndexWireV4 = z.infer<typeof registryIndexWireSchemaV4>;
 
+/**
+ * Compact v5 counts: zero counts omitted, one `<kind>Entries` key per counted
+ * kind of the release's entry-content version.
+ */
+const registryReleaseCountsCompactSchemaV5 = z.record(z.string(), registryCountSchema.positive());
+const registryReleaseCompactSchemaV5 = registryReleaseSchemaV4.extend({
+  // Omitted for entry-content 1; a later tag is kept even when unknown here.
+  contentVersion: z.number().int().min(2).safe().optional(),
+  counts: registryReleaseCountsCompactSchemaV5,
+}).superRefine((release, context) => {
+  const contentVersion = release.contentVersion ?? 1;
+  const kinds = isRegistryReleaseContentSupported({ contentVersion })
+    ? new Set<string>(workshopEntryKindsAt(contentVersion as WorkshopEntryContentVersion).map((kind) => `${kind}Entries`))
+    : null;
+  for (const key of Object.keys(release.counts)) {
+    const known = key in registryReleaseCountsSchemaV4.shape;
+    if (registryEntryCountKeyPattern.test(key) ? kinds !== null && !kinds.has(key) : !known) {
+      context.addIssue({ code: 'custom', path: ['counts', key], message: 'Release counts must name a kind of its entry-content version' });
+    }
+  }
+});
+const registryPackageCompactSchemaV5 = z.union([
+  registryPackageSchemaV4.options[0].extend({
+    releases: z.array(registryReleaseCompactSchemaV5).min(1).max(REGISTRY_INDEX_MAX_RELEASES_PER_PACKAGE),
+  }),
+  registryPackageSchemaV4.options[1].extend({
+    releases: z.array(registryReleaseCompactSchemaV5).min(1).max(REGISTRY_INDEX_MAX_RELEASES_PER_PACKAGE),
+  }),
+  registryPackageSchemaV4.options[2],
+]);
+/**
+ * Index v5 keeps the v4 compact layout and adds each release's entry-content
+ * version with counts keyed by that version's kinds.
+ */
+const registryIndexCompactSchemaV5 = registryIndexCompactSchemaV4.extend({
+  schemaVersion: z.literal(RegistryIndexSchemaVersion),
+  packages: z.array(registryPackageCompactSchemaV5).max(REGISTRY_INDEX_MAX_PACKAGES),
+});
+
+function expandRegistryIndexV5(index: z.infer<typeof registryIndexCompactSchemaV5>): RegistryIndexCurrentObject {
+  const expanded = expandRegistryIndexV4({ ...index, schemaVersion: 4 });
+  return {
+    ...expanded,
+    schemaVersion: RegistryIndexSchemaVersion,
+    packages: expanded.packages.map((pkg, packageIndex) => {
+      const compact = index.packages[packageIndex]!;
+      if (pkg.availability === 'withdrawn' || compact.availability === 'withdrawn') return pkg;
+      return {
+        ...pkg,
+        releases: pkg.releases.map((release, releaseIndex) => {
+          const { contentVersion, counts } = compact.releases[releaseIndex]!;
+          const entryCounts = Object.entries(counts).filter(([key]) => registryEntryCountKeyPattern.test(key));
+          return {
+            ...release,
+            contentVersion: contentVersion ?? 1,
+            counts: { ...release.counts, ...currentEntryCounts({}), ...Object.fromEntries(entryCounts) },
+          };
+        }),
+      };
+    }),
+  } as RegistryIndexCurrentObject;
+}
+
+const registryIndexObjectSchemaV5 = registryIndexCompactSchemaV5.superRefine((index, context) => {
+  const expanded = registryIndexCurrentObjectSchema.safeParse(expandRegistryIndexV5(index));
+  if (!expanded.success) {
+    context.addIssue({ code: 'custom', message: 'Compact Registry Index must describe a valid Registry catalog' });
+  }
+});
+export const registryIndexWireSchemaV5 = createRegistryLosslessCanonicalWireSchema(
+  registryIndexObjectSchemaV5, { maxCanonicalByteLength: REGISTRY_INDEX_MAX_CANONICAL_BYTES },
+);
+type RegistryIndexWireV5 = z.infer<typeof registryIndexWireSchemaV5>;
+
 function compactRegistryRelations(release: { dependencies: Record<string, string>; conflicts: Record<string, string> }) {
   return {
     ...(Object.keys(release.dependencies).length > 0 ? { dependencies: release.dependencies } : {}),
@@ -583,11 +767,18 @@ function compactRegistryRelations(release: { dependencies: Record<string, string
   };
 }
 
-/** New publications emit only V4; historical identities are never re-encoded. */
-export function encodeRegistryIndexWire(index: RegistryIndex): RegistryIndexWireV4 {
+/**
+ * The compact v4/v5 layout. Zero counts are omitted; v5 keeps a release's
+ * entry-content version unless it is 1. Strict v4 rejects a later version's
+ * counts, and reads every release as entry-content 1.
+ */
+function compactRegistryIndexWire<const SchemaVersion extends 4 | typeof RegistryIndexSchemaVersion>(
+  index: RegistryIndex,
+  schemaVersion: SchemaVersion,
+) {
   if (index.openingDirectory === null) throw new TypeError('A new Registry Index requires an opening directory');
   return {
-    schemaVersion: RegistryIndexSchemaVersion,
+    schemaVersion,
     cardManifests: index.cardManifests.map(compactRegistryCardManifest),
     openingDirectory: { sha256: index.openingDirectory.sha256, byteLength: index.openingDirectory.byteLength },
     packages: index.packages.map((pkg) => {
@@ -611,6 +802,7 @@ export function encodeRegistryIndexWire(index: RegistryIndex): RegistryIndexWire
           return {
             version: release.version,
             ...(release.availability === 'yanked' ? { availability: 'yanked' as const } : {}),
+            ...(schemaVersion !== 4 && release.contentVersion !== 1 ? { contentVersion: release.contentVersion } : {}),
             displayName: release.displayName,
             summary: release.summary,
             publishedAt: release.publishedAt,
@@ -634,6 +826,70 @@ export function encodeRegistryIndexWire(index: RegistryIndex): RegistryIndexWire
   };
 }
 
+
+function readBackRegistryIndex(wire: unknown): ReturnType<DownlevelReadBack> {
+  try {
+    return { success: true, data: decodeRegistryIndexWire(wire) };
+  } catch {
+    return { success: false };
+  }
+}
+
+/**
+ * Down-level Index v4: the shipped compact layout, which Scripts runtimes
+ * released before script support read, including metadata-only publications.
+ * It represents an Index exactly while every release is entry-content 1.
+ */
+const registryIndexDownlevelV4: DownlevelVersion<RegistryIndex, 4, RegistryIndexWireV4> = {
+  schemaVersion: 4,
+  schema: registryIndexWireSchemaV4,
+  lower: (index) => compactRegistryIndexWire(index, 4),
+};
+
+/**
+ * The compact layout restores locators and defaults on read, so an exact
+ * representation must read back to what the current v5 wire reads back as.
+ */
+function encodeCurrentRegistryIndexWire(index: RegistryIndex) {
+  const wire = compactRegistryIndexWire(index, RegistryIndexSchemaVersion);
+  return { wire, reference: readBackRegistryIndex(wire) };
+}
+
+/**
+ * New publications emit the lowest registered version that represents the
+ * Index exactly: v4 while every release is entry-content 1, otherwise v5.
+ * An Index the current wire cannot read back is returned as is for the
+ * canonical verifier to reject. Historical identities are never re-encoded.
+ */
+export function encodeRegistryIndexWire(index: RegistryIndex): RegistryIndexWireV4 | RegistryIndexWireV5 {
+  const current = encodeCurrentRegistryIndexWire(index);
+  if (!current.reference.success) return current.wire;
+  const lowered = lowestRepresentableDownlevel(
+    [registryIndexDownlevelV4],
+    index,
+    readBackRegistryIndex,
+    current.reference.data,
+  );
+  return lowered.success ? lowered.data : current.wire;
+}
+
+/**
+ * Encodes at exactly one registered version for sealed replay, never
+ * re-choosing; v4 must still represent the Index exactly.
+ */
+export function encodeRegistryIndexWireAt(
+  schemaVersion: 4 | typeof RegistryIndexSchemaVersion,
+  index: RegistryIndex,
+): RegistryIndexWireV4 | RegistryIndexWireV5 {
+  const current = encodeCurrentRegistryIndexWire(index);
+  if (schemaVersion === RegistryIndexSchemaVersion) return current.wire;
+  const lowered = current.reference.success
+    ? lowerDownlevelExactly(registryIndexDownlevelV4, index, readBackRegistryIndex, current.reference.data)
+    : { success: false as const };
+  if (!lowered.success) throw new TypeError('Registry Index v4 cannot represent this Index exactly');
+  return lowered.data;
+}
+
 // Select the shipped version inside one lossless canonical boundary. Trying
 // each wrapped schema would canonicalize the entire Index for every version.
 const registryIndexPersistedWireSchema = createRegistryLosslessCanonicalWireSchema(
@@ -642,6 +898,7 @@ const registryIndexPersistedWireSchema = createRegistryLosslessCanonicalWireSche
     registryIndexObjectSchemaV2,
     registryIndexObjectSchemaV3,
     registryIndexObjectSchemaV4,
+    registryIndexObjectSchemaV5,
   ]),
   { maxCanonicalByteLength: REGISTRY_INDEX_MAX_CANONICAL_BYTES },
 );
@@ -655,15 +912,15 @@ export type RegistryAvailablePackageV1 = z.infer<
 >;
 export type RegistryPackageV1 = z.infer<typeof registryPackageSchemaV1>;
 type RegistryIndexWireV1 = z.infer<typeof registryIndexWireSchemaV1>;
-export type RegistryIndexWireSchemaVersion = 1 | 2 | 3 | 4;
-export type RegistryIndex = Omit<RegistryIndexWireV3, 'openingDirectory'> & { openingDirectory: RegistryIndexWireV3['openingDirectory'] | null };
+export type RegistryIndexWireSchemaVersion = 1 | 2 | 3 | 4 | 5;
+export type RegistryIndex = Omit<RegistryIndexCurrentObject, 'openingDirectory'> & { openingDirectory: RegistryIndexCurrentObject['openingDirectory'] | null };
 type DecodedRegistryIndex = Readonly<{
   sourceSchemaVersion: RegistryIndexWireSchemaVersion;
   current: RegistryIndex;
 }>;
 
 export function projectRegistryWithdrawnPackageV1(
-  pkg: RegistryAvailablePackageV1 | RegistryAvailablePackageV3,
+  pkg: RegistryAvailablePackageV1 | RegistryAvailablePackageV3 | RegistryAvailablePackageV5,
 ): Extract<RegistryPackageV2, { availability: 'withdrawn' }> {
   return {
     packageId: pkg.packageId,
@@ -679,10 +936,13 @@ export function projectRegistryWithdrawnPackageV1(
 
 export function decodeRegistryAvailablePackage(
   input: unknown,
-): RegistryAvailablePackageV3 {
-  const current = registryAvailablePackageSchemaV3.safeParse(input);
+): RegistryAvailablePackageV5 {
+  const current = registryAvailablePackageSchemaV5.safeParse(input);
   if (current.success) return current.data;
-  return normalizeRegistryPackageV1(registryAvailablePackageSchemaV1.parse(input)) as RegistryAvailablePackageV2;
+  const v3 = registryAvailablePackageSchemaV3.safeParse(input);
+  return normalizeRegistryPackageV3(v3.success
+    ? v3.data
+    : normalizeRegistryPackageV1(registryAvailablePackageSchemaV1.parse(input)) as RegistryAvailablePackageV2) as RegistryAvailablePackageV5;
 }
 
 function requireRegistryIndexSchemaVersion(input: unknown): number {
@@ -693,13 +953,14 @@ function requireRegistryIndexSchemaVersion(input: unknown): number {
   return probe.schemaVersion;
 }
 
-function decodeRegistryIndexPersistedWire(input: unknown): RegistryIndexWireV1 | RegistryIndexWireV2 | RegistryIndexWireV3 | RegistryIndexWireV4 {
+function decodeRegistryIndexPersistedWire(input: unknown): RegistryIndexWireV1 | RegistryIndexWireV2 | RegistryIndexWireV3 | RegistryIndexWireV4 | RegistryIndexWireV5 {
   const parsed = registryIndexPersistedWireSchema.safeParse(input);
   if (parsed.success) return parsed.data;
 
   const schemaVersion = requireRegistryIndexSchemaVersion(input);
   if (
-    schemaVersion !== 1 && schemaVersion !== 2 && schemaVersion !== 3 && schemaVersion !== RegistryIndexSchemaVersion
+    schemaVersion !== 1 && schemaVersion !== 2 && schemaVersion !== 3 && schemaVersion !== 4
+    && schemaVersion !== RegistryIndexSchemaVersion
   ) {
     throw new UnsupportedRegistryWireSchemaVersionError(
       'registry-index',
@@ -713,11 +974,19 @@ export function decodeRegistryIndexVersionedWire(
   input: unknown,
 ): DecodedRegistryIndex {
   const persisted = decodeRegistryIndexPersistedWire(input);
+  if (persisted.schemaVersion === RegistryIndexSchemaVersion) {
+    return Object.freeze({ sourceSchemaVersion: persisted.schemaVersion, current: expandRegistryIndexV5(persisted) });
+  }
+  const historical = persisted.schemaVersion === 4 ? expandRegistryIndexV4(persisted)
+    : persisted.schemaVersion === 1 ? { ...persisted, schemaVersion: 3 as const, packages: persisted.packages.map(normalizeRegistryPackageV1), openingDirectory: null }
+      : { ...persisted, schemaVersion: 3 as const };
   return Object.freeze({
     sourceSchemaVersion: persisted.schemaVersion,
-    current: persisted.schemaVersion === 4 ? expandRegistryIndexV4(persisted)
-      : persisted.schemaVersion === 1 ? { ...persisted, schemaVersion: 3 as const, packages: persisted.packages.map(normalizeRegistryPackageV1), openingDirectory: null }
-        : { ...persisted, schemaVersion: 3 as const },
+    current: {
+      ...historical,
+      schemaVersion: RegistryIndexSchemaVersion,
+      packages: historical.packages.map((pkg) => normalizeRegistryPackageV3(pkg as RegistryPackageV3)),
+    },
   });
 }
 

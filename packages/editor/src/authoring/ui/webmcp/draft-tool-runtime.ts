@@ -9,13 +9,15 @@ import {
   type AgentKnowledgeSearchPageInput,
 } from '@daoyuan/publishing/agent-knowledge/contracts';
 import {
-  workshopAuthoringEntrySummarySchemaV1,
+  workshopAuthoringEntrySummarySchema,
   type WorkshopAuthoringEditorReadModelV1,
 } from '@daoyuan/editor/authoring/domain/editor-read-model';
 import { draftStylePathSchemaV1 } from '@daoyuan/domain/mod-content/draft';
 import {
-  entryIdSchema,
-} from '@daoyuan/domain/mod-content/primitives';
+  CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
+  workshopEntryOrderingShapeAt,
+} from '@daoyuan/domain/entry-content';
+import { workshopReleaseInventoryEntryIds } from '@daoyuan/domain/entry-content/facts';
 import { WorkshopDataError } from '@daoyuan/workshop-client/data';
 
 import type { getAssets, getStyle, getStyleList } from '../api/assets';
@@ -77,14 +79,13 @@ export const expectedDraftRevisionSchema = nonnegativeSafeIntegerSchema.describe
 export const emptyInputSchema = z.strictObject({});
 
 export const entryCollectionSchema = z.strictObject({
-  entries: z.array(workshopAuthoringEntrySummarySchemaV1),
-  worldbookOrder: z.array(entryIdSchema),
-  regexOrder: z.array(entryIdSchema),
+  entries: z.array(workshopAuthoringEntrySummarySchema),
+  ...workshopEntryOrderingShapeAt(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION),
 });
 
 export function orderedEntries(value: z.infer<typeof entryCollectionSchema>) {
   const byId = new Map(value.entries.map((entry) => [entry.entryId, entry]));
-  const orderedIds = [...value.worldbookOrder, ...value.regexOrder];
+  const orderedIds = workshopReleaseInventoryEntryIds(value);
   const ordered = orderedIds.flatMap((entryId) => {
     const entry = byId.get(entryId);
     return entry ? [entry] : [];
@@ -140,6 +141,8 @@ export interface DraftToolRuntime {
   getStructuralAnchor: () => string | null;
   invalidateCurrentBinding: (token: string) => void;
   mutationToolsEnabled: boolean;
+  /** Editor availability of script creation, import and editing actions. */
+  scriptEditingEnabled: boolean;
   applyReleaseCommand: (result: DraftReleaseCommandResult) => void;
 }
 

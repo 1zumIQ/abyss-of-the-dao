@@ -94,6 +94,7 @@ const registryRelease = {
   summary: 'Snow package',
   tags: ['story'] as ['story'],
   publishedAt: '2026-07-19T00:00:00.000Z',
+  contentVersion: 1,
   counts: {
     openingPresets: 0,
     dependencies: 1,
@@ -101,6 +102,7 @@ const registryRelease = {
     worldbookEntries: 1,
     characterEntries: 0,
     regexEntries: 0,
+    scriptEntries: 0,
     styles: 0,
     assets: 0,
   },

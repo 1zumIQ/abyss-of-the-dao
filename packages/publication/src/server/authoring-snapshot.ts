@@ -2,18 +2,18 @@ import 'server-only';
 
 import {
   authoringDraftCodec,
-  authoringDraftDataSchemaV2,
+  authoringDraftDataSchema,
 } from '@daoyuan/domain/mod-content';
 import {
   projectAuthoringDraftToSubmissionContent,
   submissionContentCodec,
-  type SubmissionContentDataV2,
+  type SubmissionContentData,
 } from '@daoyuan/domain/submission/content';
 import type { NormalizedPrivateImageMetadataV1 } from '@daoyuan/domain/assets';
 
 import {
-  packageReleaseAuthoringSnapshotDataSchemaV2,
-  type PackageReleaseAuthoringSnapshotDataV2,
+  packageReleaseAuthoringSnapshotDataSchemaV3,
+  type PackageReleaseAuthoringSnapshotDataV3,
   type PublicationSourceLineageV1,
 } from '@daoyuan/publication/domain';
 
@@ -35,9 +35,9 @@ export function createPackageReleaseAuthoringSnapshot(input: Readonly<{
   releaseId: string;
   sourceLineage: PublicationSourceLineageV1;
   environment: 'preview' | 'production';
-  submissionContent: SubmissionContentDataV2;
+  submissionContent: SubmissionContentData;
   releaseAssets: Readonly<Record<string, NormalizedPrivateImageMetadataV1>>;
-}>): PackageReleaseAuthoringSnapshotDataV2 {
+}>): PackageReleaseAuthoringSnapshotDataV3 {
   const {
     releaseId,
     sourceLineage,
@@ -54,21 +54,17 @@ export function createPackageReleaseAuthoringSnapshot(input: Readonly<{
   ) {
     throw new PublicationAuthoringSnapshotError();
   }
-  const draft = authoringDraftDataSchemaV2.parse({
+  const draft = authoringDraftDataSchema.parse({
     version: submissionContent.package.version,
     displayName: submissionContent.package.displayName,
     summary: submissionContent.summary,
     tags: [...submissionContent.tags],
     dependencies: { ...submissionContent.dependencies },
     conflicts: { ...submissionContent.conflicts },
+    contentVersion: submissionContent.contentVersion,
     entries: { ...submissionContent.entries },
     openingPresets: submissionContent.openingPresets,
-    ordering: {
-      worldbookOrder: [...submissionContent.ordering.worldbookOrder],
-      regexOrder: [...submissionContent.ordering.regexOrder],
-      styleOrder: [...submissionContent.ordering.styleOrder],
-      openingPresetOrder: [...submissionContent.ordering.openingPresetOrder],
-    },
+    ordering: Object.fromEntries(Object.entries(submissionContent.ordering).map(([key, order]) => [key, [...order]])),
     readme: submissionContent.readme,
     styles: { ...submissionContent.styles },
     assets: Object.fromEntries(Object.entries(submissionContent.assets).map(
@@ -113,7 +109,7 @@ export function createPackageReleaseAuthoringSnapshot(input: Readonly<{
   if (!projectedContent.success) {
     throw new PublicationAuthoringSnapshotError();
   }
-  return packageReleaseAuthoringSnapshotDataSchemaV2.parse({
+  return packageReleaseAuthoringSnapshotDataSchemaV3.parse({
     releaseId,
     packageRecordId: sourceLineage.packageRecordId,
     packageId: sourceLineage.packageId,

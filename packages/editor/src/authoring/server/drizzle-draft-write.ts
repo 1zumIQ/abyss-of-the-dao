@@ -16,8 +16,8 @@ import {
   type AuthoringDraftSliceAddressV2,
 } from '@daoyuan/domain/mod-content/draft-slices';
 import type {
-  AuthoringDraftDataV2,
-  ReadonlyAuthoringDraftDataV2,
+  AuthoringDraftData,
+  ReadonlyAuthoringDraftData,
 } from '@daoyuan/domain/mod-content/draft';
 import {
   encodeAuthoringDraftSliceForStorage,
@@ -101,7 +101,7 @@ type LockedEditableDraft = Readonly<{
   authoringMode: WorkshopAuthoringMode;
   revision: number;
   updatedAt: Date;
-  draft: ReadonlyAuthoringDraftDataV2;
+  draft: ReadonlyAuthoringDraftData;
   contentHash: string;
   payloadBytes: number;
   allocationContentBytes: number;
@@ -119,14 +119,14 @@ type DraftProposalContext = Readonly<{
 type DraftAfterWriteContext = Readonly<{
   transaction: WorkshopDatabaseTransaction;
   lockedDraft: LockedEditableDraft;
-  proposedDraft: ReadonlyAuthoringDraftDataV2;
+  proposedDraft: ReadonlyAuthoringDraftData;
   savedDraft: SavedAuthoringDraft;
 }>;
 
 type Awaitable<Value> = Value | Promise<Value>;
 
 type DraftUpdateProposal<Result> = Readonly<{
-  draft: ReadonlyAuthoringDraftDataV2;
+  draft: ReadonlyAuthoringDraftData;
   changedSlices: readonly AuthoringDraftSliceAddressV2[];
   identityDelta: AuthoringDraftIdentityDelta;
   result: Result;
@@ -208,8 +208,8 @@ function changedRecordIds(
 }
 
 function requireExactIdentityDelta(
-  current: ReadonlyAuthoringDraftDataV2,
-  proposed: ReadonlyAuthoringDraftDataV2,
+  current: ReadonlyAuthoringDraftData,
+  proposed: ReadonlyAuthoringDraftData,
   declared: AuthoringDraftIdentityDelta,
 ): ExactIdentityDelta {
   const entries = changedRecordIds(current.entries, proposed.entries);
@@ -268,7 +268,7 @@ function requireChangedSlices(
 }
 
 function encodeChangedSlices(
-  proposedDraft: AuthoringDraftDataV2,
+  proposedDraft: AuthoringDraftData,
   changedSlices: readonly AuthoringDraftSliceAddressV2[],
 ): readonly AuthoringDraftSliceWrite[] {
   return Object.freeze(changedSlices.map((address) => Object.freeze({
@@ -285,7 +285,7 @@ type VerifiedEditableDraft = Readonly<{
     workItemId: string;
     packageRecordId: string;
   }>;
-  draft: ReadonlyAuthoringDraftDataV2;
+  draft: ReadonlyAuthoringDraftData;
 }>;
 
 async function readEditableDraft(
@@ -566,7 +566,7 @@ async function lockEditableDraft(
 
 type PreparedDraftUpdate<Result> = Readonly<{
   proposal: DraftUpdateProposal<Result>;
-  proposedDraft: AuthoringDraftDataV2;
+  proposedDraft: AuthoringDraftData;
   encodedDraft: EncodedAuthoringDraft;
   sliceWrites: readonly AuthoringDraftSliceWrite[];
   identityDelta: ExactIdentityDelta;

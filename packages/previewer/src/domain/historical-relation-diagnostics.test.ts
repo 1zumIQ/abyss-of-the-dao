@@ -105,6 +105,7 @@ function proposalState(
   const actual: LocalPreviewActualStateV1 = {
     coverage: LOCAL_FILE_SNAPSHOT_COVERAGE_V1,
     regexExecution: null,
+    scriptExecution: null,
     cardContext,
     coreVersion: cardContext === 'exact' ? '5.2.0' : null,
     cardManifestHash: cardContext === 'exact' ? `sha256:${'f'.repeat(64)}` : null,

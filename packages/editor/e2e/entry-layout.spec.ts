@@ -368,7 +368,7 @@ test.describe('long regex expressions', () => {
         schemaVersion: number;
         data: { entry: { type: string; content: { findRegex: string; replaceString: string } } };
       };
-      expect(body.schemaVersion).toBe(1);
+      expect(body.schemaVersion).toBe(2);
       expect(body.data.entry.type).toBe('regex');
       expect(body.data.entry.content.findRegex).toBe(`${regexFixtureExpression}${editedRegexSuffix}`);
       expect(body.data.entry.content.replaceString).toBe(regexFixtureReplacement);

@@ -7,9 +7,11 @@ import {
   REGISTRY_PREVIEW_MAX_RELEASES,
   RELEASE_DOCUMENT_MAX_ENTRIES,
   encodeRegistryCanonicalJson,
+  encodeRegistryIndexWire,
   registryAvailablePackageReleaseSchemaV1,
   registryAvailablePackageSchemaV1,
   registryIndexWireSchemaV1,
+  registryIndexWireSchemaV5,
   registryWithdrawnPackageSchemaV1,
   type RegistryAvailablePackageReleaseV1,
   type RegistryAvailablePackageV1,
@@ -18,6 +20,7 @@ import {
 } from '@daoyuan/domain/registry/snapshot';
 import {
   releaseDocumentWireSchemaV1,
+  releaseDocumentWireSchemaV3,
   type ReleaseDocumentWireV1,
 } from '@daoyuan/domain/registry/release-document';
 import {
@@ -271,7 +274,12 @@ async function createIndex(
     cardManifests: [],
     packages,
   } as const;
-  const encoded = encodeRegistryCanonicalJson(registryIndexWireSchemaV1, indexInput);
+  return pinIndexBytes(encodeRegistryCanonicalJson(registryIndexWireSchemaV1, indexInput));
+}
+
+async function pinIndexBytes(
+  encoded: Readonly<{ bytes: Uint8Array; byteLength: number }>,
+): Promise<VerifiedPinnedRegistryIndexV1> {
   const indexSha256 = await sha256(encoded.bytes);
   return verifyRegistryIndexBytesAgainstDescriptorV1({
     schemaVersion: 1,
@@ -490,6 +498,86 @@ describe('exact ReleaseDocument closure hydration', () => {
       selections: [{ packageId: fixture.alpha.packageId, version: '9.9.9' }],
       documents: [],
     })).rejects.toMatchObject({ reason: 'selection-not-in-snapshot' });
+  });
+
+  it('hydrates an authenticated script-bearing document with its script entry', async () => {
+    const packageId = 'dlc:daoyuan.scripted';
+    const version = '1.0.0';
+    const scriptEntryId = entryId(1);
+    const documentInput = {
+      schemaVersion: 3,
+      contentVersion: 2,
+      package: { type: 'dlc', id: packageId, name: 'daoyuan.scripted', version, displayName: 'Scripted fixture' },
+      summary: 'A script closure fixture',
+      tags: ['story'],
+      artifact: { sha256: hexadecimalIdentity(40), byteLength: 1_024, mediaType: artifactMediaType },
+      dependencies,
+      conflicts: {},
+      entries: {
+        [scriptEntryId]: {
+          type: 'script',
+          defaultEnabled: true,
+          content: {
+            name: 'Round counter', enabled: true, content: 'void 0;', info: '',
+            button: { enabled: true, buttons: [] }, data: {}, export_with: { data: true, button: true },
+          },
+        },
+      },
+      openingPresets: {},
+      ordering: { worldbookOrder: [], regexOrder: [], styleOrder: [], openingPresetOrder: [], scriptOrder: [scriptEntryId] },
+      readme: '',
+      styles: {},
+      assets: {},
+    };
+    const document = encodeRegistryCanonicalJson(releaseDocumentWireSchemaV3, documentInput);
+    const index = await pinIndexBytes(encodeRegistryCanonicalJson(registryIndexWireSchemaV5, encodeRegistryIndexWire({
+      schemaVersion: 5,
+      cardManifests: [],
+      openingDirectory: {
+        pathname: `workshop-static/registry/v1/opening-directories/${'a'.repeat(64)}.json`,
+        sha256: 'a'.repeat(64),
+        byteLength: 65,
+      },
+      packages: [{
+        packageId,
+        type: 'dlc',
+        availability: 'available',
+        publisher: null,
+        releases: [{
+          version,
+          availability: 'available',
+          displayName: 'Scripted fixture',
+          summary: 'A script closure fixture',
+          tags: ['story'],
+          contentVersion: 2,
+          publishedAt: '2026-10-26T00:00:00.000Z',
+          counts: {
+            dependencies: 1, conflicts: 0, worldbookEntries: 0, characterEntries: 0,
+            regexEntries: 0, scriptEntries: 1, styles: 0, assets: 0, openingPresets: 0,
+          },
+          dependencies,
+          conflicts: {},
+          thumbnail: null,
+          artifact: documentInput.artifact,
+          releaseDocument: {
+            pathname: `packages/${recordId(40)}/releases/${version}/release-document.json`,
+            sha256: await sha256(document.bytes),
+            byteLength: document.byteLength,
+            mediaType: releaseDocumentMediaType,
+          },
+        }],
+      }],
+    })));
+
+    const closure = await hydrateExactReleaseDocumentClosureV1({
+      index,
+      selections: [{ packageId, version }],
+      documents: [{ packageId, version, bytes: document.bytes }],
+    });
+    expect(closure).toMatchObject({ status: 'complete', usage: { entries: 1 } });
+    expect(closure.releases[0]?.document.entries[scriptEntryId]).toEqual(
+      documentInput.entries[scriptEntryId],
+    );
   });
 
   it('wraps hostile identity and linkage failures without leaking wire facts', async () => {

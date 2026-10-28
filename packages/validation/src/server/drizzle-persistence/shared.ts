@@ -2,13 +2,13 @@ import 'server-only';
 
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { compareBinaryText } from '@daoyuan/domain/resolution';
-import type { AuthoringDraftDataV2, authoringDraftCodec } from '@daoyuan/domain/mod-content';
+import type { AuthoringDraftData, authoringDraftCodec } from '@daoyuan/domain/mod-content';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {
   submissionContentCodec,
 } from '@daoyuan/domain/submission/content';
 import {
-  type ValidationSnapshotDataV2,
+  type ValidationSnapshotDataV3,
 } from '@daoyuan/domain/submission/validation-snapshot';
 import {
   type WorkshopValidationErrorCode,
@@ -50,7 +50,7 @@ export type ValidationDraftReader = (
   draft: ValidationDraftStorageRow,
 ) => Promise<Readonly<{
   envelope: ReturnType<typeof authoringDraftCodec.encode>;
-  data: AuthoringDraftDataV2;
+  data: AuthoringDraftData;
 }>>;
 
 export type DrizzleWorkshopValidationPersistenceOptions = Readonly<{
@@ -124,7 +124,7 @@ type ValidationSnapshotPersistenceRow = Readonly<{
 
 export function decodeSnapshotRow(
   row: ValidationSnapshotPersistenceRow,
-): ValidationSnapshotDataV2 {
+): ValidationSnapshotDataV3 {
   return decodeValidationSnapshotWithLineage(row.contentEnvelope, {
     snapshotHash: row.snapshotHash,
     payloadBytes: row.payloadBytes,

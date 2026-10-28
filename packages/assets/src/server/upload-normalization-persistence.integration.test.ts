@@ -30,6 +30,7 @@ import {
   createWorkshopPGliteTestDatabase,
   type WorkshopPGliteTestDatabase,
 } from '@daoyuan/database/testing/workshop/pglite';
+import { dymodTestContentVersion } from '@daoyuan/domain/mod-content/testing/fixtures';
 
 import {
   createDrizzleWorkshopImageNormalizationPersistence,
@@ -126,9 +127,10 @@ async function seedUploadDraft(input: Readonly<{
   slug: string;
 }>): Promise<void> {
   const envelope = authoringDraftCodec.encode({
+    contentVersion: dymodTestContentVersion,
     version: '1.0.0', displayName: input.displayName, summary: '', tags: [],
     dependencies: {}, conflicts: {}, entries: {}, openingPresets: {},
-    ordering: { worldbookOrder: [], regexOrder: [], styleOrder: [], openingPresetOrder: [] },
+    ordering: { worldbookOrder: [], regexOrder: [], styleOrder: [], openingPresetOrder: [], scriptOrder: [] },
     readme: null, styles: {}, assets: {},
   });
   const identity = canonicalJsonIdentity(envelope);

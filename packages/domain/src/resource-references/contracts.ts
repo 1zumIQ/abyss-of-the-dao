@@ -1,6 +1,6 @@
 import 'server-only';
+import type { WorkshopDraftEntry } from '@daoyuan/domain/entry-content';
 
-import type { DraftEntryV1 } from '@daoyuan/domain/mod-content';
 
 type ResourceReferenceRewriteErrorCode =
   | 'MARKDOWN_PARSE_FAILED'
@@ -54,7 +54,7 @@ export interface RewrittenResourceReferences {
 }
 
 export interface DraftResourceReferenceSources {
-  readonly entries: Readonly<Record<string, DraftEntryV1>>;
+  readonly entries: Readonly<Record<string, WorkshopDraftEntry>>;
   readonly readme: string | null;
   readonly styles: Readonly<Record<string, string>>;
   readonly styleOrder: readonly string[];

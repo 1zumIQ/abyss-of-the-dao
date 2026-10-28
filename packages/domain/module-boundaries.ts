@@ -39,11 +39,17 @@ export default {
       importPath: '@daoyuan/domain/card-manifest/testing/v52-partial-manifest',
     },
   ],
+  privateAreas: [
+    // Per-kind Draft-to-submission normalization.
+    { id: 'domain.submission.kinds', sourceRoot: 'packages/domain/src/submission/kinds', runtimeKind: 'browser-safe' },
+  ],
   allowedEdges: {
     'domain.dymod': [
       'domain.registry-limits',
       'schema.canonical-json',
       'schema.versioned-envelope',
+      'domain.entry-content',
+      'domain.entry-content.facts',
       'domain.mod-content',
       'content.images',
       'domain.opening',
@@ -56,6 +62,8 @@ export default {
       'domain.card-manifest',
       'domain.crypto',
       'domain.dymod',
+      'domain.entry-content',
+      'domain.entry-content.facts',
       'domain.mod-content',
       'domain.opening',
       'domain.resolution',
@@ -66,20 +74,44 @@ export default {
       'schema.canonical-json',
     ],
     'domain.assets': ['domain.mod-content', 'domain.dymod'],
-    'domain.content-diff': ['domain.mod-content'],
-    'domain.mod-content': ['content.images', 'domain.dymod', 'domain.opening', 'schema.text', 'schema.versioned-envelope'],
-    'domain.resolution': ['domain.mod-content', 'content.versioning', 'domain.card-manifest', 'domain.tavern'],
-    'domain.resource-references': ['domain.dymod', 'domain.mod-content'],
+    'domain.content-diff': ['domain.entry-content', 'domain.mod-content'],
+    'domain.entry-content': ['domain.mod-content'],
+    'domain.entry-content.draft-content': ['content.images', 'domain.mod-content'],
+    'domain.entry-content.kind-content': [
+      'content.images',
+      'domain.dymod',
+      'domain.mod-content',
+      'schema.canonical-json',
+      'schema.text',
+    ],
+    'domain.mod-content': [
+      'domain.dymod',
+      'domain.entry-content',
+      'domain.entry-content.facts',
+      'domain.opening',
+      'schema.text',
+      'schema.versioned-envelope',
+    ],
+    'domain.resolution': ['domain.entry-content', 'domain.mod-content', 'content.versioning', 'domain.card-manifest', 'domain.tavern'],
+    'domain.resource-references': [
+      'domain.dymod',
+      'domain.entry-content',
+      'domain.entry-content.facts',
+      'domain.mod-content',
+    ],
     'domain.submission': [
       'domain.assets',
       'domain.dymod',
+      'domain.entry-content',
       'domain.mod-content',
       'domain.opening',
       'domain.resolution',
+      'domain.submission.kinds',
       'domain.tavern',
       'schema.canonical-json',
       'schema.versioned-envelope',
     ],
+    'domain.submission.kinds': ['domain.entry-content'],
     'domain.card-manifest': ['domain.tavern', 'content.versioning'],
     'domain.entry-index': ['domain.dymod', 'schema.versioned-envelope'],
     'domain.modal-asset': ['content.images', 'content.modal.asset', 'domain.dymod', 'schema.versioned-envelope'],
@@ -89,6 +121,7 @@ export default {
       'content.images',
       'content.versioning',
       'domain.dymod',
+      'domain.entry-content',
       'domain.registry',
       'schema.canonical-json',
       'schema.versioned-envelope',
@@ -97,17 +130,44 @@ export default {
     'domain.dymod.compiler': [
       'domain.assets',
       'domain.dymod',
+      'domain.entry-content',
+      'domain.entry-content.facts',
       'domain.mod-content',
       'domain.resolution',
       'domain.resource-references',
       'domain.submission',
       'schema.canonical-json',
+      'schema.versioned-envelope',
     ],
     'domain.dymod.signing': ['domain.dymod', 'schema.canonical-json'],
   },
   entryFamilies: {
     'schema-entry-family': ['domain.assets', 'domain.content-diff', 'domain.resolution', 'domain.card-manifest'],
+    // The entry-content owner reaches its own vocabulary and per-kind bodies.
+    'entry-kind-behavior': [
+      'domain.entry-content',
+      'domain.entry-content.draft-content',
+      'domain.entry-content.facts',
+      'domain.submission.kinds',
+    ],
+    'entry-kind-host-abi': ['domain.tavern'],
   },
+  entryFamilyTargets: {
+    // The live kind vocabulary and the per-kind bodies are reached only by
+    // per-kind behavior; every other area, frozen contract modules included,
+    // reaches kinds through the versioned entry-content and facts entries.
+    // Each workspace registers its own behavior areas as members.
+    'entry-kind-behavior': [
+      'domain.entry-content.draft-content',
+      'domain.entry-content.kind-content',
+      'domain.entry-content.kinds',
+    ],
+    // Tavern host-ABI areas compose versioned per-kind bodies, never the live list.
+    'entry-kind-host-abi': ['domain.entry-content.kind-content'],
+  },
+  exclusiveEntryFamilies: ['entry-kind-behavior', 'entry-kind-host-abi'],
+  // Script Review stays a sibling: per-kind behavior never depends on it.
+  forbiddenImports: { families: { 'entry-kind-behavior': ['@daoyuan/script-review'] } },
   srcTopLevelRoots: ['packages/domain/src'],
   strictSourceRoots: ['packages/domain/src'],
 } satisfies WorkspaceBoundaries;

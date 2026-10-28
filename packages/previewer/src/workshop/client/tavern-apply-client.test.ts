@@ -28,6 +28,7 @@ function removalDraft(): WorkshopTavernApplyPlanDraftV1 {
               artifactSha256: 'b'.repeat(64),
               releaseDocumentSha256: 'c'.repeat(64),
             },
+            contentVersion: 1,
             entries: [{
               entryId: 'entry_018f0000-0000-7000-8000-000000000001',
               kind: 'regex',

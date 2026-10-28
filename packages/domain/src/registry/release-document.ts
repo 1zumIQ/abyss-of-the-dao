@@ -1,7 +1,7 @@
 import { OPENING_PRESETS_PER_PACKAGE, openingPresetContentSchema } from '@daoyuan/domain/opening/contracts';
 import {
-  workshopDymodCharacterEntrySchemaV1,
-  workshopDymodWorldbookEntitySchemaV1,
+  workshopReleaseDocumentEntrySchemaAt,
+  workshopReleaseDocumentEntrySchemaV1,
 } from '@daoyuan/domain/dymod/contracts';
 import {
   createRegistryLosslessCanonicalWireSchema,
@@ -31,8 +31,18 @@ import {
   packageIdentitySchemaV1,
 } from '@daoyuan/domain/mod-content';
 import {
-  regexEntrySchemaV1,
-} from '@daoyuan/domain/mod-content';
+  byWorkshopEntryContentVersion,
+  CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
+  lowerWorkshopEntryOrdering,
+  normalizeWorkshopEntryOrdering,
+  workshopEntryKindsAt,
+  workshopEntryOrderingKeysAt,
+  workshopEntryOrderingShapeAt,
+  type WorkshopEntryContentVersion,
+  type WorkshopEntryKindAt,
+} from '@daoyuan/domain/entry-content';
+import { workshopEntryOrderingKey } from '@daoyuan/domain/entry-content/facts';
+import { lowerDownlevelExactly, type DownlevelVersion } from '@daoyuan/schema/versioned-envelope';
 import { draftStylePathSchemaV1 } from '@daoyuan/domain/mod-content';
 
 import {
@@ -52,47 +62,8 @@ import {
   type RegistryCanonicalIdentity,
 } from './snapshot-codec';
 
-const releaseDocumentEntrySchema = z.discriminatedUnion('type', [
-  z.strictObject({
-    type: z.literal('worldbook'),
-    defaultEnabled: z.boolean(),
-    content: workshopDymodWorldbookEntitySchemaV1,
-  }).superRefine((entry, context) => {
-    if (entry.defaultEnabled !== entry.content.worldbook.enabled) {
-      context.addIssue({
-        code: 'custom',
-        path: ['defaultEnabled'],
-        message: 'Worldbook default must match its normalized release body',
-      });
-    }
-  }),
-  z.strictObject({
-    type: z.literal('character'),
-    defaultEnabled: z.boolean(),
-    content: workshopDymodCharacterEntrySchemaV1,
-  }).superRefine((entry, context) => {
-    if (entry.defaultEnabled !== entry.content.worldbook.enabled) {
-      context.addIssue({
-        code: 'custom',
-        path: ['defaultEnabled'],
-        message: 'Character default must match its normalized Worldbook body',
-      });
-    }
-  }),
-  z.strictObject({
-    type: z.literal('regex'),
-    defaultEnabled: z.boolean(),
-    content: regexEntrySchemaV1,
-  }).superRefine((entry, context) => {
-    if (entry.defaultEnabled === entry.content.disabled) {
-      context.addIssue({
-        code: 'custom',
-        path: ['defaultEnabled'],
-        message: 'Regex default must be the inverse of its disabled release body',
-      });
-    }
-  }),
-]);
+/** Kinds of every readable entry-content version. */
+type WorkshopEntryKind = WorkshopEntryKindAt<WorkshopEntryContentVersion>;
 
 const releaseDocumentAssetBaseSchema = z.strictObject({
   label: normalizedTextSchema
@@ -134,7 +105,7 @@ const releaseDocumentObjectBaseShape = {
   artifact: registryArtifactIdentitySchemaV1,
   dependencies: registryRelationMapSchemaV1,
   conflicts: registryRelationMapSchemaV1,
-  entries: z.record(entryIdSchema, releaseDocumentEntrySchema)
+  entries: z.record(entryIdSchema, workshopReleaseDocumentEntrySchemaV1)
     .refine(
       (entries) => Object.keys(entries).length > 0,
       'ReleaseDocument must contain at least one entry',
@@ -153,16 +124,13 @@ const releaseDocumentObjectBaseShape = {
 } as const;
 
 function addReleaseDocumentIssues(
+  version: WorkshopEntryContentVersion,
   document: Readonly<{
     package: z.infer<typeof packageIdentitySchemaV1>;
     dependencies: Readonly<Record<string, string>>;
     conflicts: Readonly<Record<string, string>>;
-    entries: Readonly<Record<string, z.infer<typeof releaseDocumentEntrySchema>>>;
-    ordering: Readonly<{
-      worldbookOrder: readonly string[];
-      regexOrder: readonly string[];
-      styleOrder: readonly string[];
-    }>;
+    entries: Readonly<Record<string, Readonly<{ type: WorkshopEntryKind }>>>;
+    ordering: Readonly<{ styleOrder: readonly string[] } & Partial<Record<string, readonly string[]>>>;
     styles: Readonly<Record<string, string>>;
     assets: Readonly<Record<string, Readonly<{
       path: string;
@@ -178,23 +146,17 @@ function addReleaseDocumentIssues(
     conflicts: document.conflicts,
   }, context, [], !current || Object.keys(document.entries).length > 0);
 
-  const worldbookEntryIds: string[] = [];
-  const regexEntryIds: string[] = [];
-  for (const [entryId, entry] of Object.entries(document.entries)) {
-    (entry.type === 'regex' ? regexEntryIds : worldbookEntryIds).push(entryId);
+  // Each entry ordering of the document's entry-content version.
+  for (const key of workshopEntryOrderingKeysAt(version)) {
+    addExactPermutationIssues(
+      document.ordering[key] ?? [],
+      Object.entries(document.entries)
+        .filter(([, entry]) => workshopEntryOrderingKey(entry.type) === key)
+        .map(([entryId]) => entryId),
+      ['ordering', key],
+      context,
+    );
   }
-  addExactPermutationIssues(
-    document.ordering.worldbookOrder,
-    worldbookEntryIds,
-    ['ordering', 'worldbookOrder'],
-    context,
-  );
-  addExactPermutationIssues(
-    document.ordering.regexOrder,
-    regexEntryIds,
-    ['ordering', 'regexOrder'],
-    context,
-  );
   addExactPermutationIssues(
     document.ordering.styleOrder,
     Object.keys(document.styles),
@@ -256,7 +218,7 @@ const releaseDocumentObjectSchemaV1 = z.strictObject({
   schemaVersion: z.literal(1),
   assets: z.record(assetIdSchema, releaseDocumentAssetSchemaV1),
 }).superRefine((document, context) => {
-  addReleaseDocumentIssues(document, context);
+  addReleaseDocumentIssues(1, document, context);
 });
 
 export const releaseDocumentWireSchemaV1 =
@@ -267,32 +229,85 @@ export const releaseDocumentWireSchemaV1 =
 
 const releaseDocumentObjectSchemaV2 = z.strictObject({
   ...releaseDocumentObjectBaseShape,
-  schemaVersion: z.literal(ReleaseDocumentSchemaVersion),
-  entries: z.record(entryIdSchema, releaseDocumentEntrySchema).refine(entries => Object.keys(entries).length <= RELEASE_DOCUMENT_MAX_ENTRIES),
+  schemaVersion: z.literal(2),
+  entries: z.record(entryIdSchema, workshopReleaseDocumentEntrySchemaV1).refine(entries => Object.keys(entries).length <= RELEASE_DOCUMENT_MAX_ENTRIES),
   openingPresets: z.record(entryIdSchema, openingPresetContentSchema).refine(presets => Object.keys(presets).length <= OPENING_PRESETS_PER_PACKAGE, 'Too many opening presets in one release'),
   ordering: releaseDocumentObjectBaseShape.ordering.extend({ openingPresetOrder: z.array(entryIdSchema) }),
   assets: z.record(assetIdSchema, releaseDocumentAssetSchemaV1),
 }).superRefine((document, context) => {
-  addReleaseDocumentIssues(document, context, true);
-  if (Object.keys(document.entries).length + Object.keys(document.openingPresets).length === 0) {
-    context.addIssue({ code: 'custom', path: ['entries'], message: 'ReleaseDocument must contain runtime entries or opening presets' });
-  }
-  addExactPermutationIssues(document.ordering.openingPresetOrder, Object.keys(document.openingPresets), ['ordering', 'openingPresetOrder'], context);
+  addReleaseDocumentIssues(1, document, context, true);
+  addRuntimeOrPresetIssues(document, context);
 });
 export const releaseDocumentWireSchemaV2 = createRegistryLosslessCanonicalWireSchema(
   releaseDocumentObjectSchemaV2, { maxCanonicalByteLength: RELEASE_DOCUMENT_MAX_CANONICAL_BYTES },
 );
+
+function addRuntimeOrPresetIssues(
+  document: Readonly<{
+    entries: Readonly<Record<string, unknown>>;
+    openingPresets: Readonly<Record<string, unknown>>;
+    ordering: Readonly<{ openingPresetOrder: readonly string[] }>;
+  }>,
+  context: z.RefinementCtx,
+): void {
+  if (Object.keys(document.entries).length + Object.keys(document.openingPresets).length === 0) {
+    context.addIssue({ code: 'custom', path: ['entries'], message: 'ReleaseDocument must contain runtime entries or opening presets' });
+  }
+  addExactPermutationIssues(document.ordering.openingPresetOrder, Object.keys(document.openingPresets), ['ordering', 'openingPresetOrder'], context);
+}
+
+/**
+ * ReleaseDocument v3 at one entry-content version, beside Manifest v3: the
+ * tag decides its entry kinds and orderings.
+ */
+function releaseDocumentObjectSchemaAt<V extends WorkshopEntryContentVersion>(version: V) {
+  return z.strictObject({
+    ...releaseDocumentObjectBaseShape,
+    schemaVersion: z.literal(ReleaseDocumentSchemaVersion),
+    contentVersion: z.literal(version),
+    entries: z.record(entryIdSchema, workshopReleaseDocumentEntrySchemaAt(version))
+      .refine(entries => Object.keys(entries).length <= RELEASE_DOCUMENT_MAX_ENTRIES),
+    openingPresets: z.record(entryIdSchema, openingPresetContentSchema).refine(presets => Object.keys(presets).length <= OPENING_PRESETS_PER_PACKAGE, 'Too many opening presets in one release'),
+    // Typed over every version, so the refinements accept each member.
+    ordering: z.strictObject({
+      ...workshopEntryOrderingShapeAt<WorkshopEntryContentVersion>(version),
+      styleOrder: z.array(draftStylePathSchemaV1),
+      openingPresetOrder: z.array(entryIdSchema),
+    }),
+    assets: z.record(assetIdSchema, releaseDocumentAssetSchemaV1),
+  }).superRefine((document, context) => {
+    addReleaseDocumentIssues(version, document, context, true);
+    addRuntimeOrPresetIssues(document, context);
+  });
+}
+export const releaseDocumentWireSchemaV3 = createRegistryLosslessCanonicalWireSchema(
+  byWorkshopEntryContentVersion(releaseDocumentObjectSchemaAt),
+  { maxCanonicalByteLength: RELEASE_DOCUMENT_MAX_CANONICAL_BYTES },
+);
+const releaseDocumentCurrentObjectSchema = releaseDocumentObjectSchemaAt(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION);
 type ReleaseDocumentWireV2 = z.infer<typeof releaseDocumentWireSchemaV2>;
-export type ReleaseDocumentPersistedWire = ReleaseDocumentWireV1 | ReleaseDocumentWireV2;
+type ReleaseDocumentWireV3 = z.infer<typeof releaseDocumentWireSchemaV3>;
+export type ReleaseDocumentPersistedWire = ReleaseDocumentWireV1 | ReleaseDocumentWireV2 | ReleaseDocumentWireV3;
 
-export const releaseDocumentPersistedWireSchema = z.union([releaseDocumentWireSchemaV1, releaseDocumentWireSchemaV2]);
+export const releaseDocumentPersistedWireSchema = z.union([
+  releaseDocumentWireSchemaV1,
+  releaseDocumentWireSchemaV2,
+  releaseDocumentWireSchemaV3,
+]);
 
-export type ReleaseDocumentEntryV1 = z.infer<typeof releaseDocumentEntrySchema>;
+/** Entries representable by the shipped v1/v2 contracts; they never include scripts. */
+export type ReleaseDocumentEntryV1 = z.infer<typeof workshopReleaseDocumentEntrySchemaV1>;
 type ReleaseDocumentAssetV1 = z.infer<typeof releaseDocumentAssetSchemaV1>;
 export type ReleaseDocumentWireV1 = z.infer<typeof releaseDocumentWireSchemaV1>;
 type ReleaseDocumentAsset = ReleaseDocumentAssetV1;
-export type ReleaseDocument = ReleaseDocumentWireV2;
-export type ReleaseDocumentWireSchemaVersion = 1 | 2;
+/**
+ * A verified ReleaseDocument read as current: every entry ordering present,
+ * the signed entry-content tag kept (shipped v1/v2 are entry-content 1).
+ */
+export type ReleaseDocument = Omit<z.infer<typeof releaseDocumentCurrentObjectSchema>, 'contentVersion'>
+  & Readonly<{ contentVersion: WorkshopEntryContentVersion }>;
+export type ReleaseDocumentEntry = ReleaseDocument['entries'][string];
+export type ReleaseDocumentWireSchemaVersion = 1 | 2 | 3;
 
 export { WORKSHOP_COVER_ASSET_PATH };
 
@@ -303,7 +318,7 @@ export function releaseDocumentAssetEntries(
   return Object.entries(assets);
 }
 
-function decodePersistedReleaseDocument(input: unknown): ReleaseDocumentWireV1 | ReleaseDocumentWireV2 {
+function decodePersistedReleaseDocument(input: unknown): ReleaseDocumentPersistedWire {
   const parsed = releaseDocumentPersistedWireSchema.safeParse(input);
   if (parsed.success) return parsed.data;
   const schemaVersion = z.object({
@@ -312,6 +327,7 @@ function decodePersistedReleaseDocument(input: unknown): ReleaseDocumentWireV1 |
   if (
     schemaVersion.success
     && schemaVersion.data.schemaVersion !== 1
+    && schemaVersion.data.schemaVersion !== 2
     && schemaVersion.data.schemaVersion !== ReleaseDocumentSchemaVersion
   ) {
     throw new UnsupportedRegistryWireSchemaVersionError(
@@ -331,8 +347,70 @@ export function decodeReleaseDocumentVersionedWire(
   const document = decodePersistedReleaseDocument(input);
   return Object.freeze({
     sourceSchemaVersion: document.schemaVersion,
-    current: document.schemaVersion === 1 ? { ...document, schemaVersion: 2 as const, openingPresets: {}, ordering: { ...document.ordering, openingPresetOrder: [] } } : document,
+    current: normalizeReleaseDocument(document),
   });
+}
+
+/**
+ * Historical documents gain empty preset collections and every current entry
+ * ordering. Call only after the original bytes passed their canonical, hash
+ * and length checks.
+ */
+function normalizeReleaseDocument(document: ReleaseDocumentPersistedWire): ReleaseDocument {
+  if (document.schemaVersion === 3) {
+    return { ...document, ordering: normalizeWorkshopEntryOrdering(document.ordering) } as ReleaseDocument;
+  }
+  return {
+    ...document,
+    schemaVersion: 3,
+    contentVersion: 1,
+    openingPresets: document.schemaVersion === 2 ? document.openingPresets : {},
+    ordering: normalizeWorkshopEntryOrdering({
+      ...document.ordering,
+      openingPresetOrder: document.schemaVersion === 2 ? document.ordering.openingPresetOrder : [],
+    }),
+  };
+}
+
+function readBackReleaseDocument(wire: unknown) {
+  try {
+    return { success: true as const, data: decodeReleaseDocumentWire(wire) };
+  } catch {
+    return { success: false as const };
+  }
+}
+
+/**
+ * Down-level ReleaseDocument v2, beside Manifest v2: what Scripts runtimes
+ * released before script support read. It represents entry-content 1 exactly.
+ */
+const releaseDocumentDownlevelV2: DownlevelVersion<ReleaseDocument, 2, ReleaseDocumentWireV2> = {
+  schemaVersion: 2,
+  schema: releaseDocumentWireSchemaV2,
+  lower: ({ contentVersion: ignoredContentVersion, ordering, ...document }) => {
+    void ignoredContentVersion;
+    return { ...document, schemaVersion: 2, ordering: lowerWorkshopEntryOrdering(ordering, 1) };
+  },
+};
+
+/**
+ * Encodes at the version of the signed Manifest it accompanies, never
+ * re-choosing: v3 under the document's tag, or v2 when it represents the
+ * document exactly.
+ */
+export function encodeReleaseDocumentWireAt(
+  schemaVersion: 2 | 3,
+  document: ReleaseDocument,
+): ReleaseDocumentWireV2 | ReleaseDocumentWireV3 {
+  if (schemaVersion === 3) {
+    return releaseDocumentWireSchemaV3.parse({
+      ...document,
+      ordering: lowerWorkshopEntryOrdering(document.ordering, document.contentVersion),
+    });
+  }
+  const lowered = lowerDownlevelExactly(releaseDocumentDownlevelV2, document, readBackReleaseDocument);
+  if (!lowered.success) throw new TypeError('ReleaseDocument v2 cannot represent this document exactly');
+  return lowered.data;
 }
 
 export function decodeReleaseDocumentWire(input: unknown): ReleaseDocument {
@@ -345,21 +423,19 @@ export function identifyReleaseDocument(
   return identifyRegistryCanonicalJson(releaseDocumentPersistedWireSchema, input);
 }
 
+/** Index count key of one entry kind. */
+export function registryEntryCountKey<Kind extends WorkshopEntryKind>(kind: Kind): `${Kind}Entries` {
+  return `${kind}Entries`;
+}
+
 export function releaseDocumentCounts(document: ReleaseDocument) {
-  let worldbookEntries = 0;
-  let characterEntries = 0;
-  let regexEntries = 0;
-  for (const entry of Object.values(document.entries)) {
-    if (entry.type === 'worldbook') worldbookEntries += 1;
-    else if (entry.type === 'character') characterEntries += 1;
-    else regexEntries += 1;
-  }
+  const entries = Object.fromEntries(workshopEntryKindsAt(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION)
+    .map((kind) => [registryEntryCountKey(kind), 0])) as Record<`${WorkshopEntryKind}Entries`, number>;
+  for (const entry of Object.values(document.entries)) entries[registryEntryCountKey(entry.type)] += 1;
   return {
     dependencies: Object.keys(document.dependencies).length,
     conflicts: Object.keys(document.conflicts).length,
-    worldbookEntries,
-    characterEntries,
-    regexEntries,
+    ...entries,
     openingPresets: Object.keys(document.openingPresets).length,
     styles: Object.keys(document.styles).length,
     assets: Object.keys(document.assets).length,

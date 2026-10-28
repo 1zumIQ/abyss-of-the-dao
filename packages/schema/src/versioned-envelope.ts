@@ -47,18 +47,187 @@ export function createUnversionedLegacySchema<Schema extends z.ZodType>(schema: 
   }).pipe(schema);
 }
 
+/**
+ * A shipped version below current that its writer still emits while that
+ * version represents the value exactly. A lineage registers one only while a
+ * supported reader that cannot read the current version can still receive its
+ * bytes. `lower` is a pure projection of the validated current value into the
+ * version's wire input; no content predicate chooses the version.
+ */
+export type DownlevelVersion<Current, Version extends number = number, Wire = unknown> = Readonly<{
+  schemaVersion: Version;
+  /** The version's frozen wire schema. */
+  schema: z.ZodType<Wire>;
+  lower(current: Current): unknown;
+}>;
+
+/** The lineage's own reader, from wire to the current value it reads back as. */
+export type DownlevelReadBack = (wire: unknown) =>
+  | Readonly<{ success: true; data: unknown }>
+  | Readonly<{ success: false }>;
+
+export type DownlevelWireResult<Wire> =
+  | Readonly<{ success: true; data: Wire }>
+  | Readonly<{ success: false }>;
+
+function isDeepEqualValue(left: unknown, right: unknown): boolean {
+  if (Object.is(left, right)) return true;
+  if (
+    typeof left !== 'object' || left === null
+    || typeof right !== 'object' || right === null
+    || Object.getPrototypeOf(left) !== Object.getPrototypeOf(right)
+  ) {
+    return false;
+  }
+  if (ArrayBuffer.isView(left) || left instanceof ArrayBuffer) {
+    const leftBytes = left instanceof ArrayBuffer
+      ? new Uint8Array(left)
+      : new Uint8Array(left.buffer, left.byteOffset, left.byteLength);
+    const rightBytes = right instanceof ArrayBuffer
+      ? new Uint8Array(right)
+      : ArrayBuffer.isView(right)
+        ? new Uint8Array(right.buffer, right.byteOffset, right.byteLength)
+        : null;
+    return rightBytes !== null
+      && leftBytes.byteLength === rightBytes.byteLength
+      && leftBytes.every((byte, index) => byte === rightBytes[index]);
+  }
+  if (Array.isArray(left)) {
+    return Array.isArray(right)
+      && left.length === right.length
+      && left.every((item, index) => isDeepEqualValue(item, right[index]));
+  }
+  const prototype = Object.getPrototypeOf(left) as unknown;
+  if (prototype !== Object.prototype && prototype !== null) return false;
+  const leftKeys = Object.keys(left);
+  const rightRecord = right as Record<string, unknown>;
+  return leftKeys.length === Object.keys(right).length
+    && leftKeys.every((key) => (
+      Object.prototype.hasOwnProperty.call(right, key)
+      && isDeepEqualValue((left as Record<string, unknown>)[key], rightRecord[key])
+    ));
+}
+
+/**
+ * Projects a current value into one registered version. The result is that
+ * version's validated wire only when its frozen schema admits the projection
+ * and the lineage reader reads it back deep-equal to `reference` (by default
+ * the value itself), so an approximation never replaces the current version.
+ */
+export function lowerDownlevelExactly<Current, Wire>(
+  version: DownlevelVersion<Current, number, Wire>,
+  current: Current,
+  readBack: DownlevelReadBack,
+  reference: unknown = current,
+): DownlevelWireResult<Wire> {
+  const lowered = version.schema.safeParse(version.lower(current));
+  if (!lowered.success) return { success: false };
+  const read = readBack(lowered.data);
+  return read.success && isDeepEqualValue(read.data, reference)
+    ? { success: true, data: lowered.data }
+    : { success: false };
+}
+
+/**
+ * Down-level emission: the wire of the lowest registered version that
+ * represents the value exactly. Failure means only the current version does.
+ */
+export function lowestRepresentableDownlevel<Current, Wire>(
+  downlevel: readonly DownlevelVersion<Current, number, Wire>[],
+  current: Current,
+  readBack: DownlevelReadBack,
+  reference: unknown = current,
+): DownlevelWireResult<Wire> {
+  for (const version of downlevel) {
+    const lowered = lowerDownlevelExactly(version, current, readBack, reference);
+    if (lowered.success) return lowered;
+  }
+  return { success: false };
+}
+
+/** Registered versions must be distinct, ascending and below current. */
+function assertDownlevelVersions(
+  currentVersion: number,
+  downlevel: readonly Readonly<{ schemaVersion: number }>[],
+): void {
+  downlevel.forEach(({ schemaVersion }, index) => {
+    if (
+      !Number.isSafeInteger(schemaVersion)
+      || schemaVersion < 1
+      || schemaVersion >= currentVersion
+      || (index > 0 && schemaVersion <= downlevel[index - 1].schemaVersion)
+    ) {
+      throw new TypeError('Down-level versions must ascend below the current version');
+    }
+  });
+}
+
+/**
+ * A down-level registration on an Envelope codec: the version's Envelope
+ * schema and a pure projection of validated current data into its `data`.
+ */
+export type VersionedEnvelopeDownlevel<
+  CurrentData,
+  Version extends number = number,
+  EnvelopeSchema extends z.ZodType<SchemaEnvelope<number, unknown>> = z.ZodType<
+    SchemaEnvelope<Version, unknown>
+  >,
+> = Readonly<{
+  schemaVersion: Version;
+  envelopeSchema: EnvelopeSchema;
+  lower(current: CurrentData): unknown;
+}>;
+
+// Without registrations the parameter is its constraint, whose version is the
+// unregistered `number`.
+type DownlevelVersionOf<Downlevel extends readonly VersionedEnvelopeDownlevel<never>[]> =
+  number extends Downlevel[number]['schemaVersion'] ? never : Downlevel[number]['schemaVersion'];
+type DownlevelEnvelope<Downlevel extends readonly VersionedEnvelopeDownlevel<never>[]> =
+  number extends Downlevel[number]['schemaVersion']
+    ? never
+    : z.output<Downlevel[number]['envelopeSchema']>;
+
 function createCodecOperations<
   const Version extends number,
   CurrentData,
   PersistedSchema extends z.ZodType,
   DecodedSchema extends z.ZodType<SchemaEnvelope<Version, CurrentData>>,
+  const Downlevel extends readonly VersionedEnvelopeDownlevel<CurrentData>[] =
+    readonly VersionedEnvelopeDownlevel<CurrentData>[],
 >(options: Readonly<{
   schemaVersion: Version;
   currentSchema: ReturnType<typeof createEnvelopeSchema<Version, z.ZodType<CurrentData>>>;
   persistedSchema: PersistedSchema;
   decodedSchema: DecodedSchema;
+  downlevel?: Downlevel;
 }>) {
   const { currentSchema, persistedSchema, decodedSchema } = options;
+  type Encoded = SchemaEnvelope<Version, CurrentData> | DownlevelEnvelope<Downlevel>;
+  const downlevel = (options.downlevel ?? []).map((registration) => ({
+    schemaVersion: registration.schemaVersion,
+    schema: registration.envelopeSchema,
+    lower: (current: CurrentData) => ({
+      schemaVersion: registration.schemaVersion,
+      data: registration.lower(current),
+    }),
+  }));
+  assertDownlevelVersions(options.schemaVersion, downlevel);
+  const readBack: DownlevelReadBack = (wire) => {
+    const decoded = decodedSchema.safeParse(wire);
+    return decoded.success ? { success: true, data: decoded.data.data } : { success: false };
+  };
+  const encodeCurrent = (data: CurrentData): SchemaEnvelope<Version, CurrentData> => (
+    currentSchema.parse({ schemaVersion: options.schemaVersion, data })
+  );
+  /**
+   * The lowest registered version whose projection validates and reads back
+   * through this codec's own decoder to the validated data; current otherwise.
+   */
+  const encode = (data: CurrentData): Encoded => {
+    const current = encodeCurrent(data);
+    const lowered = lowestRepresentableDownlevel(downlevel, current.data, readBack);
+    return lowered.success ? lowered.data as Encoded : current;
+  };
 
   return Object.freeze({
     codecKind: VERSIONED_ENVELOPE_CODEC_KIND,
@@ -72,8 +241,24 @@ function createCodecOperations<
     safeDecode(value: unknown): z.ZodSafeParseResult<SchemaEnvelope<Version, CurrentData>> {
       return decodedSchema.safeParse(value);
     },
-    encode(data: CurrentData): SchemaEnvelope<Version, CurrentData> {
-      return currentSchema.parse({ schemaVersion: options.schemaVersion, data });
+    encode,
+    /**
+     * Encodes at exactly one registered version or the current one, never
+     * re-choosing, so sealed replay reproduces a recorded identity. A
+     * down-level version must still represent the data exactly.
+     */
+    encodeAt(schemaVersion: Version | DownlevelVersionOf<Downlevel>, data: CurrentData): Encoded {
+      const current = encodeCurrent(data);
+      if (schemaVersion === options.schemaVersion) return current;
+      const registration = downlevel.find((candidate) => candidate.schemaVersion === schemaVersion);
+      if (registration === undefined) {
+        throw new TypeError(`Envelope v${schemaVersion} is not a registered down-level version`);
+      }
+      const lowered = lowerDownlevelExactly(registration, current.data, readBack);
+      if (!lowered.success) {
+        throw new TypeError(`Envelope v${schemaVersion} cannot represent this value exactly`);
+      }
+      return lowered.data as Encoded;
     },
     decodeJson(raw: string): SchemaEnvelope<Version, CurrentData> {
       return decodedSchema.parse(JSON.parse(raw) as unknown);
@@ -113,20 +298,30 @@ function createCodecOperations<
       }
     },
     encodeJson(data: CurrentData): string {
-      return JSON.stringify(currentSchema.parse({ schemaVersion: options.schemaVersion, data }));
+      return JSON.stringify(encode(data));
     },
   });
 }
 
+/**
+ * Writers emit the current version unless `downlevel` registers shipped
+ * versions, ascending, that an independently surviving reader still needs:
+ * then `encode` emits the lowest one that represents the data exactly.
+ */
 export function createVersionedEnvelopeCodec<
   const Version extends number,
   CurrentData,
   Persisted,
+  // Defaults to its constraint: an empty-tuple default would be fixed before
+  // `lower` is contextually typed, and explicit type arguments may omit it.
+  const Downlevel extends readonly VersionedEnvelopeDownlevel<CurrentData>[] =
+    readonly VersionedEnvelopeDownlevel<CurrentData>[],
 >(options: Readonly<{
   schemaVersion: Version;
   dataSchema: z.ZodType<CurrentData>;
   persistedSchema: z.ZodType<Persisted>;
   migrate: (persisted: Persisted) => CurrentData;
+  downlevel?: Downlevel;
 }>) {
   const currentSchema = createEnvelopeSchema(options.schemaVersion, options.dataSchema);
   const decodedSchema = options.persistedSchema.transform(
@@ -150,6 +345,7 @@ export function createVersionedEnvelopeCodec<
     currentSchema,
     persistedSchema: options.persistedSchema,
     decodedSchema,
+    downlevel: options.downlevel,
   });
 }
 

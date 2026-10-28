@@ -26,11 +26,11 @@ import {
   type PackageListQueryV1,
   type PackageListResponseDataV1,
   type PublisherPackageListQueryV1,
-  type PublicExactReleaseDetailV2,
-  type PublicPackageDetailV2,
+  type PublicExactReleaseDetail,
+  type PublicPackageDetail,
   type PublicPublisherDetailV1,
   type PublicReleaseAssetsV1,
-  type PublicReleaseEntriesV2,
+  type PublicReleaseEntries,
   type PublicReleaseHistoryV1,
   type PublicReleaseReadmeSourceV1,
   type PublicReleaseReadmeV1,
@@ -78,12 +78,12 @@ type PublisherInput = z.infer<typeof publisherParametersSchema>;
 
 export type WorkshopRegistryRouteService = Readonly<{
   listPackages: (query: PackageListQueryV1) => Promise<PackageListResponseDataV1>;
-  getLatestPackage: (input: PackageInput) => Promise<PublicPackageDetailV2>;
+  getLatestPackage: (input: PackageInput) => Promise<PublicPackageDetail>;
   getReleaseHistory: (input: PackageInput) => Promise<PublicReleaseHistoryV1>;
-  getExactRelease: (input: ReleaseInput) => Promise<PublicExactReleaseDetailV2>;
+  getExactRelease: (input: ReleaseInput) => Promise<PublicExactReleaseDetail>;
   getReleaseReadme: (input: ReleaseInput) => Promise<PublicReleaseReadmeV1>;
   getReleaseReadmeSource: (input: ReleaseInput) => Promise<PublicReleaseReadmeSourceV1>;
-  getReleaseEntries: (input: ReleaseInput) => Promise<PublicReleaseEntriesV2>;
+  getReleaseEntries: (input: ReleaseInput) => Promise<PublicReleaseEntries>;
   getReleaseAssets: (input: ReleaseInput) => Promise<PublicReleaseAssetsV1>;
   getReleaseRelations: (input: ReleaseInput) => Promise<PublicReleaseRelationsV1>;
   getPublisher: (input: PublisherInput) => Promise<PublicPublisherDetailV1>;
@@ -100,7 +100,7 @@ type Dependencies = Readonly<{
 }>;
 
 function exactReleaseMatchesRequest(
-  release: PublicExactReleaseDetailV2,
+  release: PublicExactReleaseDetail,
   input: ReleaseInput,
 ): boolean {
   return release.packageId === input.packageId
@@ -124,7 +124,7 @@ function releasePartitionMatchesRequest(
 }
 
 function latestPackageMatchesRequest(
-  detail: PublicPackageDetailV2,
+  detail: PublicPackageDetail,
   input: PackageInput,
 ): boolean {
   return detail.packageId === input.packageId

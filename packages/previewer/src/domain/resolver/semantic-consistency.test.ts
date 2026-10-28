@@ -4,6 +4,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 
 import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
 import {
+  encodeRegistryIndexWire,
   verifyRegistryIndexCanonicalBytes,
   type RegistryIndex,
 } from '@daoyuan/domain/registry/snapshot';
@@ -30,7 +31,7 @@ beforeAll(() => {
 /** Only presentation/locator fields are invented; every solver fact comes from the shared vector. */
 async function registryIndex(vector: SolverSemanticVector) {
   const index: RegistryIndex = {
-    schemaVersion: 3,
+    schemaVersion: 5,
     openingDirectory: {
       pathname: `workshop-static/registry/v1/opening-directories/${'f'.repeat(64)}.json`,
       sha256: 'f'.repeat(64), byteLength: 1,
@@ -57,12 +58,14 @@ async function registryIndex(vector: SolverSemanticVector) {
         releases: pkg.releases.map(release => ({
           version: release.version, availability: release.availability,
           displayName: pkg.id, summary: 'Solver semantic fixture', tags: [], publishedAt: '2026-10-25T00:00:00.000Z',
+          contentVersion: release.contentVersion,
           counts: {
             dependencies: Object.keys(release.dependencies).length,
             conflicts: Object.keys(release.conflicts).length,
             worldbookEntries: release.entries.filter(entry => entry.kind === 'worldbook').length,
             characterEntries: release.entries.filter(entry => entry.kind === 'character').length,
             regexEntries: release.entries.filter(entry => entry.kind === 'regex').length,
+            scriptEntries: release.entries.filter(entry => entry.kind === 'script').length,
             styles: 0, assets: 0, openingPresets: 0,
           },
           dependencies: release.dependencies, conflicts: release.conflicts,
@@ -76,7 +79,7 @@ async function registryIndex(vector: SolverSemanticVector) {
       };
     }),
   };
-  return verifyRegistryIndexCanonicalBytes(new TextEncoder().encode(requireCanonicalJson(index)));
+  return verifyRegistryIndexCanonicalBytes(new TextEncoder().encode(requireCanonicalJson(encodeRegistryIndexWire(index))));
 }
 
 function previewRequest({ request, catalog }: SolverSemanticVector) {

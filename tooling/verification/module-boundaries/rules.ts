@@ -9,6 +9,7 @@ import type { ImportGraph, ImportGraphNode } from './graph';
 import { projectRelativePath } from './graph';
 import {
   buildImportPolicy,
+  checkForbiddenImport,
   checkImportPolicy,
   normalizeProjectPath,
   type ImportPolicyRuleId,
@@ -26,6 +27,7 @@ export type BoundaryRuleId =
   | 'missing-public-entry'
   | 'deep-import'
   | 'disallowed-entry-edge'
+  | 'forbidden-import'
   | 'unused-entry-edge'
   | 'unused-public-entry'
   | 'owned-source-imports-unowned'
@@ -56,6 +58,7 @@ export type SourceArea = {
 
 const cliRuleByVerdict: Record<ImportPolicyRuleId, BoundaryRuleId> = {
   'disallowed-entry-edge': 'disallowed-entry-edge',
+  'forbidden-import': 'forbidden-import',
   'deep-import': 'deep-import',
   'private-area-import': 'private-area-import',
   'owned-source-imports-unowned': 'owned-source-imports-unowned',
@@ -306,6 +309,11 @@ function findStrictArchitectureIssues(
     if (sourceArea) issues.push(...validateAreaRuntime(graph, node, sourceArea));
 
     for (const edge of node.imports) {
+      const forbidden = checkForbiddenImport(policy, sourcePath, edge.specifier);
+      if (!forbidden.allowed) {
+        issues.push({ rule: 'forbidden-import', from: sourcePath, to: edge.specifier, message: forbidden.detail });
+        continue;
+      }
       if (!edge.to) continue;
       const targetPath = projectRelativePath(graph, edge.to);
       const targetArea = findArea(targetPath, areas);
@@ -525,12 +533,35 @@ function validateConfig(graph: ImportGraph, config: ModuleBoundaryConfig): Bound
     }
   }
   const knownAreas = new Set([...config.publicEntries, ...config.privateAreas].map((area) => area.id));
+  // Targets of an exclusive family are reachable only through families that are exclusive too.
+  const exclusiveTargets = new Map(config.allowedEntryFamilies
+    .filter((family) => family.exclusive)
+    .flatMap((family) => family.targetIds.map((targetId) => [targetId, family.id] as const)));
   const relationOwners = new Map<string, string>();
   for (const edge of config.allowedEntryEdges) {
     if (!knownAreas.has(edge.from) || !knownAreas.has(edge.to)) {
       issues.push({ rule: 'invalid-boundary-config', message: `Unknown allowed edge ${edge.from} -> ${edge.to}.` });
     }
+    const exclusiveFamily = exclusiveTargets.get(edge.to);
+    if (exclusiveFamily) {
+      issues.push({
+        rule: 'invalid-boundary-config',
+        message: `Allowed edge ${edge.from} -> ${edge.to} bypasses exclusive entry family ${exclusiveFamily}; register ${edge.from} as a member instead.`,
+      });
+    }
     relationOwners.set(`${edge.from}\0${edge.to}`, 'explicit edge');
+  }
+  for (const family of config.allowedEntryFamilies) {
+    if (family.exclusive) continue;
+    for (const targetId of new Set(family.targetIds)) {
+      const exclusiveFamily = exclusiveTargets.get(targetId);
+      if (exclusiveFamily) {
+        issues.push({
+          rule: 'invalid-boundary-config',
+          message: `Allowed entry family ${family.id} grants ${targetId}, which only exclusive entry family ${exclusiveFamily} may grant.`,
+        });
+      }
+    }
   }
   for (const family of config.allowedEntryFamilies) {
     for (const sourceId of duplicates(family.sourceIds)) {

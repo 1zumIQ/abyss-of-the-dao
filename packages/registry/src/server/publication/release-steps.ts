@@ -8,7 +8,7 @@ import type {
   WorkshopRegistryPublicationWorkflowStepService,
 } from '@daoyuan/publication/domain';
 import type {
-  RegistryAvailablePackageV3,
+  RegistryAvailablePackageV5,
   VerifiedRegistryIndex,
 } from '@daoyuan/domain/registry/snapshot';
 import type { ServerOwnedBlobPathname } from '@daoyuan/blob/workshop';
@@ -392,7 +392,7 @@ export function createRegistryReleasePublicationSteps<Transaction>(
     }
 
     const indexPackage = composition.verifiedIndex.current.packages.find(
-      (pkg): pkg is RegistryAvailablePackageV3 => (
+      (pkg): pkg is RegistryAvailablePackageV5 => (
         pkg.availability === 'available'
         && pkg.packageId === projection.source.package.packageId
       ),

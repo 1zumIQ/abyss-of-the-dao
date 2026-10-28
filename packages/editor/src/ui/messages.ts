@@ -23,7 +23,14 @@ export const messages = defineMessages({
     "humanentryissue.maximumDepthMustExceedMinimumDepthAndStayWithin": "Maximum depth must exceed minimum depth and stay within the valid range.",
     "humanentryissue.enterAValidValueForThisField": "Enter a valid value for this field.",
     "humanentryissue.theValueIsOutsideThisFieldSValidRange": "The value is outside this field's valid range.",
-    "humanentryissue.theInputDoesNotMeetThisFieldSPublication": "The input does not meet this field's publication format."
+    "humanentryissue.theInputDoesNotMeetThisFieldSPublication": "The input does not meet this field's publication format.",
+    "humanentryissue.scriptDataMustBeAJsonObject": "Script data must be a JSON object with finite numbers and well-formed text.",
+    "scriptcodefinding.syntaxInvalid": "Line {value1}, column {value2}: the code is not valid JavaScript for Tavern Helper. {value3}",
+    "scriptcodefinding.nestingExceeded": "Line {value1}, column {value2}: the code nests too deeply for the syntax check. {value3}",
+    "scriptcodefinding.inlineEndTag": "Line {value1}, column {value2}: </script would end Tavern Helper's script early. Write it as <\\/script.",
+    "scriptcodefinding.staticImport": "Line {value1}, column {value2}: import declarations are not supported. Bundle dependencies into the script.",
+    "scriptcodefinding.reexport": "Line {value1}, column {value2}: re-exports from another module are not supported. Bundle dependencies into the script.",
+    "scriptcodefinding.dynamicImport": "Line {value1}, column {value2}: import() is not supported. Bundle dependencies into the script."
   },
   "zh": {
     "accessiblesortablelist.pickedUp": "已拾取 {value1}。",
@@ -46,6 +53,13 @@ export const messages = defineMessages({
     "humanentryissue.maximumDepthMustExceedMinimumDepthAndStayWithin": "最大深度必须大于最小深度，并处于有效范围。",
     "humanentryissue.enterAValidValueForThisField": "请输入此字段要求的有效值。",
     "humanentryissue.theValueIsOutsideThisFieldSValidRange": "输入值超出此字段的有效范围。",
-    "humanentryissue.theInputDoesNotMeetThisFieldSPublication": "当前输入不符合此字段的发布格式。"
+    "humanentryissue.theInputDoesNotMeetThisFieldSPublication": "当前输入不符合此字段的发布格式。",
+    "humanentryissue.scriptDataMustBeAJsonObject": "脚本数据必须是 JSON 对象，数字须为有限值，文本须有效。",
+    "scriptcodefinding.syntaxInvalid": "第 {value1} 行第 {value2} 列：代码不是 Tavern Helper 可运行的 JavaScript。{value3}",
+    "scriptcodefinding.nestingExceeded": "第 {value1} 行第 {value2} 列：代码嵌套过深，语法检查无法分析。{value3}",
+    "scriptcodefinding.inlineEndTag": "第 {value1} 行第 {value2} 列：</script 会提前结束 Tavern Helper 的脚本，请写成 <\\/script。",
+    "scriptcodefinding.staticImport": "第 {value1} 行第 {value2} 列：不支持 import 声明，请把依赖打包进脚本。",
+    "scriptcodefinding.reexport": "第 {value1} 行第 {value2} 列：不支持从其他模块重新导出，请把依赖打包进脚本。",
+    "scriptcodefinding.dynamicImport": "第 {value1} 行第 {value2} 列：不支持 import()，请把依赖打包进脚本。"
   },
 });

@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { workshopExactReleasePagePath, workshopPackagePagePath } from '@daoyuan/domain/entry-index';
 import {
   projectRegistryWithdrawnPackageV1,
-  type RegistryAvailablePackageV3,
+  type RegistryAvailablePackageV5,
   type RegistryIndex,
 } from '@daoyuan/domain/registry/snapshot';
 import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
@@ -23,7 +23,7 @@ const RELEASE = '018f0000-0000-7000-8000-000000000005';
 const SECOND_REQUEST = '018f0000-0000-7000-8000-000000000006';
 const CHANGED_AT = '2026-10-26T18:00:00.000Z';
 
-function modPackage(slug: string, publisherId = PUBLISHER): RegistryAvailablePackageV3 {
+function modPackage(slug: string, publisherId = PUBLISHER): RegistryAvailablePackageV5 {
   return {
     packageId: `mod:${publisherId}.${slug}`,
     type: 'mod',
@@ -36,9 +36,10 @@ function modPackage(slug: string, publisherId = PUBLISHER): RegistryAvailablePac
       summary: 'Cache invalidation fixture',
       tags: ['story'],
       publishedAt: CHANGED_AT,
+      contentVersion: 1,
       counts: {
         dependencies: 0, conflicts: 0, worldbookEntries: 0, characterEntries: 0,
-        regexEntries: 0, styles: 0, assets: 0, openingPresets: 0,
+        regexEntries: 0, scriptEntries: 0, styles: 0, assets: 0, openingPresets: 0,
       },
       dependencies: {},
       conflicts: {},
@@ -57,7 +58,7 @@ const sibling = modPackage('sibling');
 const withdrawnSibling = projectRegistryWithdrawnPackageV1(modPackage('withdrawn_sibling'));
 const unrelated = modPackage('unrelated', OTHER_PUBLISHER);
 const index: RegistryIndex = {
-  schemaVersion: 3,
+  schemaVersion: 5,
   packages: [own, sibling, withdrawnSibling, unrelated],
   cardManifests: [],
   openingDirectory: null,

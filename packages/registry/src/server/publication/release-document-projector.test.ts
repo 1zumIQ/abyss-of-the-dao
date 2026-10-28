@@ -1,4 +1,4 @@
-import { createDymodTestWorldbook } from '@daoyuan/domain/mod-content/testing/fixtures';
+import { createDymodTestWorldbook, dymodTestContentVersion } from '@daoyuan/domain/mod-content/testing/fixtures';
 
 import {
   DYMOD_ARTIFACT_MEDIA_TYPE,
@@ -9,7 +9,7 @@ import { createHash } from 'node:crypto';
 
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import {
-  workshopTavernApplyPlanSchemaV1,
+  workshopTavernApplyPlanSchemaV2,
 } from '@daoyuan/domain/tavern';
 import {
   createWorkshopDymodTransportVerifier,
@@ -164,6 +164,7 @@ function contentFixture(): PublicationFinalizationRead['submissionContent']['dat
     ids.privateObjectB,
   );
   return {
+    contentVersion: dymodTestContentVersion,
     package: {
       type: 'mod',
       id: packageId,
@@ -228,6 +229,7 @@ function contentFixture(): PublicationFinalizationRead['submissionContent']['dat
       worldbookOrder: [worldbookEntryId, characterEntryId],
       regexOrder: [regexEntryId],
       styleOrder: ['assets/theme.css'],
+      scriptOrder: [],
     },
     readme: '# Snow Pack\n\n![Snow](./assets/snow.webp)',
     styles: {
@@ -343,7 +345,9 @@ function verifiedArtifactLedger(): PublicationFinalizationRead['artifact'] {
 }
 
 const content = contentFixture();
-const submissionEnvelope = Object.freeze({ schemaVersion: 2, data: content });
+/** The frozen submission is a shipped v2 envelope; readers normalize it to current data. */
+const { scriptOrder: _scriptOrder, ...v2Ordering } = content.ordering;
+const submissionEnvelope = Object.freeze({ schemaVersion: 2, data: { ...content, ordering: v2Ordering } });
 const submissionIdentity = canonicalIdentity(submissionEnvelope);
 const approvalCatalog = Object.freeze({
   schemaVersion: 1,
@@ -686,7 +690,7 @@ async function signedProjectionFixture() {
       body: { mode: 'restore-signed' as const },
     });
   }
-  const tavernPlan = workshopTavernApplyPlanSchemaV1.parse({
+  const tavernPlan = workshopTavernApplyPlanSchemaV2.parse({
     kind: 'source-target',
     snapshotId: 'snapshot_projected_release_0001',
     registry: {
@@ -715,6 +719,8 @@ async function signedProjectionFixture() {
           releaseDocumentSha256: release.releaseDocumentSha256,
         },
         installationOwnership: 'manual',
+        // ReleaseDocument v1-v2 imply entry-content 1.
+        contentVersion: 'contentVersion' in projected ? projected.contentVersion : 1,
         entries: packageEntries,
       }],
       cardRegexes: [],
@@ -895,7 +901,7 @@ describe('ReleaseDocument publication projector', () => {
           content: content.entries[regexEntryId]!.content,
         },
       },
-      ordering: content.ordering,
+      ordering: v2Ordering,
       readme: `# Snow Pack\n\n![Snow](${snowUrl})\n`,
       styles: {
         'assets/theme.css': `.snow { background: url("${nightUrl}"); }\n`,

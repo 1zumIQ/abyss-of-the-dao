@@ -3,8 +3,8 @@ import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
 import { createHash } from 'node:crypto';
 
 import {
-  workshopTavernApplyPlanSchemaV1,
-  type WorkshopTavernApplyPlanV1,
+  workshopTavernApplyPlanSchemaV2,
+  type WorkshopTavernApplyPlanV2,
   type WorkshopTavernArtifactTransferV1,
 } from '@daoyuan/domain/tavern';
 import {
@@ -98,7 +98,7 @@ function transportVerifier(
 }
 
 type VerifierFixture = Readonly<{
-  plan: WorkshopTavernApplyPlanV1;
+  plan: WorkshopTavernApplyPlanV2;
   registrySnapshot: Readonly<{
     descriptorBytes: Uint8Array;
     indexBytes: Uint8Array;
@@ -269,12 +269,24 @@ async function bindRegistryIndexBytes(
   });
 }
 
+const scriptEntryId = 'entry_01890d57-02d8-7cc1-98a1-123456789abf';
+const scriptContent = {
+  name: 'Round counter',
+  enabled: true,
+  content: "eventOn('message_received', () => {});",
+  info: '',
+  button: { enabled: true, buttons: [] },
+  data: {},
+  export_with: { data: true, button: true },
+};
+
 async function createVerifierFixture(
   assetCount = 0,
   kind: 'worldbook' | 'character' | 'regex' = 'worldbook',
   assetUsage: 'content' | 'entry-markdown' | 'package-cover' = 'content',
   includeSecondEntry = false,
   characterDisplayName = 'Snow Character',
+  includeScriptEntry = false,
 ): Promise<VerifierFixture> {
   const source = createDymodTestBuild({ assetCount });
   const sourceAssets = Object.fromEntries(Object.entries(
@@ -359,6 +371,7 @@ async function createVerifierFixture(
     images: [],
   };
   const secondEntryPath = `worldbooks/${secondEntryId}.json` as const;
+  const scriptEntryPath = `scripts/${scriptEntryId}.json` as const;
   const buildInput = {
     manifestPayloadSource: {
       ...source.input.manifestPayloadSource,
@@ -376,6 +389,13 @@ async function createVerifierFixture(
             defaultEnabled: true,
           },
         } : {}),
+        ...(includeScriptEntry ? {
+          [scriptEntryId]: {
+            type: 'script' as const,
+            path: scriptEntryPath,
+            defaultEnabled: scriptContent.enabled,
+          },
+        } : {}),
       },
       ordering: {
         ...source.input.manifestPayloadSource.ordering,
@@ -384,6 +404,7 @@ async function createVerifierFixture(
           ...(includeSecondEntry ? [secondEntryId] : []),
         ],
         regexOrder: releaseEntry.type === 'regex' ? [dymodTestEntryId] : [],
+        scriptOrder: includeScriptEntry ? [scriptEntryId] : [],
       },
     },
     files: [
@@ -396,6 +417,7 @@ async function createVerifierFixture(
         path: secondEntryPath,
         bytes: canonicalBytes(secondEntityContent),
       }] : []),
+      ...(includeScriptEntry ? [{ path: scriptEntryPath, bytes: canonicalBytes(scriptContent) }] : []),
     ],
   };
   const built = await buildDymodArchive(buildInput, source.options);
@@ -425,7 +447,8 @@ async function createVerifierFixture(
   }));
   const readmeFile = buildInput.files.find(({ path }) => path === 'README.md');
   const releaseDocument: WorkshopReleaseDocument = {
-    schemaVersion: 2,
+    schemaVersion: 3,
+    contentVersion: buildInput.manifestPayloadSource.contentVersion,
     openingPresets: buildInput.manifestPayloadSource.openingPresets,
     package: source.packageIdentity,
     summary: 'Snow',
@@ -440,6 +463,13 @@ async function createVerifierFixture(
           type: 'worldbook' as const,
           defaultEnabled: true,
           content: secondEntityContent,
+        },
+      } : {}),
+      ...(includeScriptEntry ? {
+        [scriptEntryId]: {
+          type: 'script' as const,
+          defaultEnabled: scriptContent.enabled,
+          content: scriptContent,
         },
       } : {}),
     },
@@ -461,7 +491,7 @@ async function createVerifierFixture(
     releaseDocument,
     releaseDocumentBytes,
   );
-  const plan = workshopTavernApplyPlanSchemaV1.parse({
+  const plan = workshopTavernApplyPlanSchemaV2.parse({
     kind: 'source-target',
     snapshotId: 'snapshot_fixture_0001',
     registry: registryAuthority.identity,
@@ -486,6 +516,7 @@ async function createVerifierFixture(
           releaseDocumentSha256: release.releaseDocumentSha256,
         },
         installationOwnership: 'manual',
+        contentVersion: releaseDocument.contentVersion,
         entries: [{
           entryId: dymodTestEntryId,
           kind: releaseEntry.type,
@@ -495,6 +526,11 @@ async function createVerifierFixture(
           entryId: secondEntryId,
           kind: 'worldbook' as const,
           enabled: true,
+          body: { mode: 'restore-signed' as const },
+        }] : []), ...(includeScriptEntry ? [{
+          entryId: scriptEntryId,
+          kind: 'script' as const,
+          enabled: scriptContent.enabled,
           body: { mode: 'restore-signed' as const },
         }] : [])],
       }],
@@ -744,12 +780,13 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
 
   it('independently verifies signed evidence for a source-only Regex', async () => {
     const selected = regexFixture.plan.target.packages[0]!;
-    const plan = workshopTavernApplyPlanSchemaV1.parse({
+    const plan = workshopTavernApplyPlanSchemaV2.parse({
       ...regexFixture.plan,
       source: {
         ...regexFixture.plan.source,
         packages: [{
           release: selected.release,
+          contentVersion: selected.contentVersion,
           entries: selected.entries.map(({ body: _body, ...entry }) => entry),
         }],
       },
@@ -776,12 +813,13 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
 
   it('verifies a partial source inventory against the complete signed release', async () => {
     const selected = orderedFixture.plan.target.packages[0]!;
-    const plan = workshopTavernApplyPlanSchemaV1.parse({
+    const plan = workshopTavernApplyPlanSchemaV2.parse({
       ...orderedFixture.plan,
       source: {
         ...orderedFixture.plan.source,
         packages: [{
           release: selected.release,
+          contentVersion: selected.contentVersion,
           entries: selected.entries.slice(0, 1).map(({
             body: _body,
             ...entry
@@ -809,6 +847,7 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
     const plan = structuredClone(fixture.plan);
     plan.source.packages = plan.target.packages.map((pkg) => ({
       release: pkg.release,
+      contentVersion: pkg.contentVersion,
       entries: pkg.entries.map(({ body: _body, ...entry }) => entry),
     }));
     plan.target.packages[0]!.entries[0]!.body.mode = 'preserve-current';
@@ -843,13 +882,14 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
 
   it('verifies source-only Registry authority while rejecting extra material', async () => {
     const selected = fixture.plan.target.packages[0]!;
-    const removalPlan = workshopTavernApplyPlanSchemaV1.parse({
+    const removalPlan = workshopTavernApplyPlanSchemaV2.parse({
       ...fixture.plan,
       evidence: [],
       source: {
         ...fixture.plan.source,
         packages: [{
           release: selected.release,
+          contentVersion: selected.contentVersion,
           entries: selected.entries.map(({ body: _body, ...entry }) => entry),
         }],
       },
@@ -875,6 +915,52 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
       code: 'WORKSHOP_DYMOD_VERIFICATION_FAILED',
       stage: 'artifacts',
     });
+  });
+
+  it('returns signed script material for a plan V2 that names the script entry', async () => {
+    const scripted = await createVerifierFixture(0, 'worldbook', 'content', false, 'Snow Character', true);
+    expect(scripted.releaseDocument.entries[scriptEntryId]?.type).toBe('script');
+    const { materials } = await transportVerifier().verify({
+      plan: scripted.plan,
+      registrySnapshot: scripted.registrySnapshot,
+      artifacts: [scripted.transfer],
+    });
+    expect(materials[0]?.entries.map(({ entryId, kind }) => ({ entryId, kind }))).toEqual([
+      { entryId: dymodTestEntryId, kind: 'worldbook' },
+      { entryId: scriptEntryId, kind: 'script' },
+    ]);
+    expect(materials[0]?.entries[1]).toEqual({
+      entryId: scriptEntryId,
+      kind: 'script',
+      defaultEnabled: scriptContent.enabled,
+      content: scriptContent,
+    });
+    // A target that leaves the script out is never the complete signed
+    // release, so verification stops before any apply.
+    const scriptless = structuredClone(scripted.plan);
+    scriptless.target.packages[0]!.entries = scriptless.target.packages[0]!.entries
+      .filter(({ kind }) => kind !== 'script');
+    await expect(transportVerifier().verify({
+      plan: scriptless,
+      registrySnapshot: scripted.registrySnapshot,
+      artifacts: [scripted.transfer],
+    })).rejects.toMatchObject({ code: 'WORKSHOP_DYMOD_VERIFICATION_FAILED' });
+  });
+
+  it('requires each plan package to name its signed entry-content version', async () => {
+    // The fixture's entries exist at both versions, so only the tag differs.
+    const retagged = structuredClone(fixture.plan);
+    retagged.target.packages[0]!.contentVersion = fixture.releaseDocument.contentVersion === 1 ? 2 : 1;
+    await expect(transportVerifier().verify({
+      plan: retagged,
+      registrySnapshot: fixture.registrySnapshot,
+      artifacts: [fixture.transfer],
+    })).rejects.toMatchObject({ code: 'WORKSHOP_DYMOD_VERIFICATION_FAILED', stage: 'artifacts' });
+    await expect(transportVerifier().verify({
+      plan: fixture.plan,
+      registrySnapshot: fixture.registrySnapshot,
+      artifacts: [fixture.transfer],
+    })).resolves.toMatchObject({ materials: [{}] });
   });
 
   it.each([2, 4])('verifies selected Release membership in signed Registry Index v%s bytes', async (version) => {
@@ -906,6 +992,7 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
     const preservePlan = structuredClone(fixture.plan);
     preservePlan.source.packages = preservePlan.target.packages.map((pkg) => ({
       release: pkg.release,
+      contentVersion: pkg.contentVersion,
       entries: pkg.entries.map(({ body: _body, ...entry }) => entry),
     }));
     preservePlan.target.packages[0]!.entries[0]!.body.mode = 'preserve-current';
@@ -1125,7 +1212,7 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
     };
     const future = await withReleaseDocument(fixture, {
       ...fixture.releaseDocument,
-      schemaVersion: 3,
+      schemaVersion: 4,
     });
     const verifier = transportVerifier();
 
@@ -1304,7 +1391,7 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
       const exact = getFixture();
       const releaseDocument = structuredClone(exact.releaseDocument);
       const entry = releaseDocument.entries[dymodTestEntryId];
-      if (entry?.type === 'regex' || entry?.content.images[0] === undefined) {
+      if (entry?.type === 'regex' || entry?.type === 'script' || entry?.content.images[0] === undefined) {
         throw new TypeError('Expected entity image fixture');
       }
       entry.content.images[0].url = 'https://evil.example/outside.webp';

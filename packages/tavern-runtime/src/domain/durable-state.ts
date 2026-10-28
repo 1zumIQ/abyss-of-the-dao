@@ -1,10 +1,11 @@
 import {
   WORKSHOP_TAVERN_PROTOCOL_LIMITS,
   workshopTavernCapturedComponentSelectionSchemaV1,
-  workshopTavernCapturedInstallationSummarySchemaV1,
+  workshopTavernCapturedInstallationSummarySchemaV2,
   workshopTavernInstallationSummarySchemaV1,
+  workshopTavernInstallationSummarySchemaV2,
   workshopTavernWorldbookEntrySchemaV2,
-  type WorkshopTavernCapturedInstallationSummaryV1,
+  type WorkshopTavernCapturedInstallationSummaryV2,
   type WorkshopTavernCapturedComponentSelectionV1,
   type WorkshopTavernObservedWorldbookEntryV2,
 } from '@daoyuan/domain/tavern';
@@ -53,21 +54,48 @@ export const workshopTavernInstallationLedgerDataSchemaV1 = z.strictObject({
   packages: workshopTavernInstallationSummarySchemaV1.shape.packages,
 });
 
+/**
+ * Ledger V3 data: a package inventory may record the host ID of each managed
+ * Tavern Helper script. Native scripts drop unknown fields, so this record is
+ * the script's only ownership evidence. Ledger V1/V2 data stays unchanged.
+ */
+const workshopTavernInstallationLedgerDataSchemaV2 =
+  workshopTavernInstallationLedgerDataSchemaV1.extend({
+    packages: workshopTavernInstallationSummarySchemaV2.shape.packages,
+  });
+
 export const workshopTavernCharacterBindingCodec =
   createCurrentVersionedEnvelopeCodec({
     schemaVersion: 1,
     dataSchema: characterBindingSchemaV1,
   });
 
+const workshopTavernInstallationLedgerEnvelopeSchemaV2 = createEnvelopeSchema(
+  2,
+  workshopTavernInstallationLedgerDataSchemaV1,
+);
+
+/**
+ * Writes Ledger v2 down-level whenever it represents the inventory exactly,
+ * so a Scripts runtime released before script support still manages a
+ * scriptless installation after a rollback. Only an inventory recording a
+ * script needs v3, which that runtime rejects instead of misreading.
+ */
 export const workshopTavernInstallationLedgerCodec =
   createVersionedEnvelopeCodec({
-    schemaVersion: 2,
-    dataSchema: workshopTavernInstallationLedgerDataSchemaV1,
+    schemaVersion: 3,
+    dataSchema: workshopTavernInstallationLedgerDataSchemaV2,
     persistedSchema: z.discriminatedUnion('schemaVersion', [
       createEnvelopeSchema(1, workshopTavernInstallationLedgerDataSchemaV1),
-      createEnvelopeSchema(2, workshopTavernInstallationLedgerDataSchemaV1),
+      workshopTavernInstallationLedgerEnvelopeSchemaV2,
+      createEnvelopeSchema(3, workshopTavernInstallationLedgerDataSchemaV2),
     ]),
     migrate: (persisted) => persisted.data,
+    downlevel: [{
+      schemaVersion: 2,
+      envelopeSchema: workshopTavernInstallationLedgerEnvelopeSchemaV2,
+      lower: (data) => data,
+    }],
   });
 
 const componentSelectionCodec =
@@ -90,7 +118,7 @@ export type WorkshopTavernCharacterBindingV1 = z.infer<
   typeof characterBindingSchemaV1
 >;
 export type WorkshopTavernInstallationLedger =
-  z.infer<typeof workshopTavernInstallationLedgerDataSchemaV1>;
+  z.infer<typeof workshopTavernInstallationLedgerDataSchemaV2>;
 export type WorkshopTavernComponentSelection =
   WorkshopTavernCapturedComponentSelectionV1;
 
@@ -142,7 +170,7 @@ export function createWorkshopTavernControlEntry(
       characterBindingSchemaV1.parse(data),
     )
     : workshopTavernInstallationLedgerCodec.encode(
-      workshopTavernInstallationLedgerDataSchemaV1.parse(data),
+      workshopTavernInstallationLedgerDataSchemaV2.parse(data),
     );
   const entry = workshopTavernWorldbookEntrySchemaV2.parse({
     uid: z.number().int().nonnegative().safe().parse(uid),
@@ -196,7 +224,7 @@ export function createWorkshopTavernControlEntry(
     if (kind !== 'ledger') {
       throw new TypeError('Only the ledger control can carry component selection');
     }
-    const ledger = workshopTavernInstallationLedgerDataSchemaV1.parse(data);
+    const ledger = workshopTavernInstallationLedgerDataSchemaV2.parse(data);
     const selection = workshopTavernCapturedComponentSelectionSchemaV1.parse(
       componentSelection,
     );
@@ -313,8 +341,8 @@ export function inspectWorkshopTavernComponentSelectionEntry(
 
 export function toWorkshopTavernInstallationSummary(
   ledger: WorkshopTavernInstallationLedger,
-): WorkshopTavernCapturedInstallationSummaryV1 {
-  return workshopTavernCapturedInstallationSummarySchemaV1.parse({
+): WorkshopTavernCapturedInstallationSummaryV2 {
+  return workshopTavernCapturedInstallationSummarySchemaV2.parse({
     installationId: ledger.installationId,
     revision: ledger.revision,
     registry: ledger.registry,

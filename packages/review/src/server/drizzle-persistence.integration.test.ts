@@ -12,12 +12,12 @@ import { createWorkshopWorkflowDispatchService, type WorkshopWorkflowDispatchSer
 import { reviewFeedbackSchemaV1 } from '@daoyuan/review/domain/feedback';
 import { reviewDecisionReadModelSchemaV1 } from '@daoyuan/review/domain';
 import { trustedCatalogSnapshotCodec } from '@daoyuan/domain/resolution';
-import { PUBLICATION_BUILD_PROFILE_V2 } from '@daoyuan/publication/domain';
+import { PUBLICATION_BUILD_PROFILE_V3 } from '@daoyuan/publication/domain';
 import {
   projectValidationSnapshotToSubmissionContent,
 } from '@daoyuan/domain/submission/content';
 import {
-  validationSnapshotDataSchemaV2,
+  validationSnapshotDataSchemaV3,
 } from '@daoyuan/domain/submission/validation-snapshot';
 import {
   encodeSubmissionContent,
@@ -133,7 +133,7 @@ const reviewer: WorkshopActor = {
   roles: ['moderator'],
 };
 
-const snapshot = validationSnapshotDataSchemaV2.parse({
+const snapshot = validationSnapshotDataSchemaV3.parse({
   ...createValidValidationSnapshot(),
   packageRecordId: ids.packageRecord,
   packageId,
@@ -182,7 +182,7 @@ const approvalPublicationPlan = createWorkshopApprovalPublicationPlanFactory({
   activeKeyId: 'workshop-preview-review-integration-v1',
   publicStoreIdentity: previewPublicStoreIdentity,
   publicOrigin: previewPublicOrigin,
-  buildProfile: PUBLICATION_BUILD_PROFILE_V2,
+  buildProfile: PUBLICATION_BUILD_PROFILE_V3,
 });
 
 let testDatabase: WorkshopPGliteTestDatabase;
@@ -435,7 +435,7 @@ async function seedInheritedReleaseAssetWithAdditiveBuildPlan() {
     byteLength: 4_096,
     blurDataURL: 'data:image/webp;base64,AAAA',
   };
-  const inheritedSnapshot = validationSnapshotDataSchemaV2.parse({
+  const inheritedSnapshot = validationSnapshotDataSchemaV3.parse({
     ...snapshot,
     sourceDraftHash,
     baseRelease: {
@@ -706,7 +706,7 @@ async function seedDraftPrivateAsset(options: {
     byteLength: 4_096,
     blurDataURL: 'data:image/webp;base64,AAAA',
   };
-  const privateSnapshot = validationSnapshotDataSchemaV2.parse({
+  const privateSnapshot = validationSnapshotDataSchemaV3.parse({
     ...snapshot,
     draftId: snapshotDraftId,
     sourceDraftHash,
@@ -1258,10 +1258,10 @@ describe('Drizzle Workshop review persistence', () => {
     `, [ids.publication]);
     expect(publication.rows).toEqual([{
       planned_release_id: ids.plannedRelease,
-      schema_version: 2,
-      compiler_profile: 'workshop-dymod-content-v2',
+      schema_version: 3,
+      compiler_profile: 'workshop-dymod-content-v3',
       configuration: 'configured',
-      approval_catalog_schema_version: 1,
+      approval_catalog_schema_version: 2,
       approval_card_manifest_hash: snapshot.trustedCatalog.data.cardManifests[0]
         ?.cardManifestHash,
       base_release_id: null,

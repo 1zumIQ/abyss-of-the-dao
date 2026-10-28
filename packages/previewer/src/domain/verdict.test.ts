@@ -30,12 +30,15 @@ const COMPLETE_COVERAGE = Object.freeze({
   runtime: true,
   extensions: true,
   regexExecution: true,
+  characterScripts: true,
+  scriptExecution: true,
 });
 
 function actual(overrides: Partial<LocalPreviewActualStateV1> = {}): LocalPreviewActualStateV1 {
   return deepFreezeLocalPreviewValue({
     coverage: LOCAL_FILE_SNAPSHOT_COVERAGE_V1,
     regexExecution: null,
+    scriptExecution: null,
     cardContext: 'exact',
     coreVersion: '5.2.0',
     cardManifestHash: `sha256:${'a'.repeat(64)}`,

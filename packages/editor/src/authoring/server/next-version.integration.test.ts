@@ -1,3 +1,4 @@
+import { isWorkshopEntityEntry } from '@daoyuan/domain/entry-content/facts';
 import { createHash } from 'node:crypto';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -15,7 +16,7 @@ import {
 } from '@daoyuan/publication/domain';
 import {
   submissionContentCodec,
-  type SubmissionContentDataV1,
+  type SubmissionContentData,
 } from '@daoyuan/domain/submission/content';
 import {
   activeWorkshopValidationRuleset,
@@ -40,6 +41,7 @@ import { updateWorkshopDraftBasic } from './section-mutations';
 import { createWorkshopNextVersionDraft } from './package-mutations';
 import { workshopCreationCommandHash } from './creation-command';
 import { readMaterializedAuthoringDraft } from '@daoyuan/editor/drafts/drizzle-draft-slices';
+import { dymodTestContentVersion } from '@daoyuan/domain/mod-content/testing/fixtures';
 
 const ids = {
   owner: '019b1022-8a8e-7a86-96e8-3d458ac38001',
@@ -139,7 +141,7 @@ function sha256(value: unknown): string {
 
 function createRegexContent(
   replaceString = 'snowfall',
-): Extract<SubmissionContentDataV1['entries'][string], { type: 'regex' }>['content'] {
+): Extract<SubmissionContentData['entries'][string], { type: 'regex' }>['content'] {
   return {
     id: '123e4567-e89b-42d3-a456-426614174000',
     scriptName: 'Normalize snow',
@@ -165,6 +167,7 @@ function createRelease(
   replaceString = 'snowfall',
 ): SeededRelease {
   const content = submissionContentCodec.encode({
+    contentVersion: dymodTestContentVersion,
     openingPresets: {},
     package: {
       type: 'mod',
@@ -189,6 +192,7 @@ function createRelease(
       worldbookOrder: [],
       regexOrder: [entryId],
       styleOrder: includeAsset ? ['assets/theme.css'] : [],
+      scriptOrder: [],
     },
     readme: includeAsset ? '![Snow](./assets/snow.webp)\n' : null,
     styles: includeAsset
@@ -672,7 +676,7 @@ describe('Workshop next-version Draft persistence', () => {
         sourcePath: 'assets/snow.webp',
         entryContents: Object.fromEntries(
           Object.entries(loaded.draft.entries).flatMap(([entryId, entry]) => (
-            entry.type === 'regex' ? [] : [[entryId, entry.content.worldbook.content]]
+            isWorkshopEntityEntry(entry) ? [[entryId, entry.content.worldbook.content]] : []
           )),
         ),
         readme: '![Snow](./assets/renamed.webp)\n',

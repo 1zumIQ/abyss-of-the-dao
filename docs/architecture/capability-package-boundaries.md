@@ -172,8 +172,9 @@ import consumers to orchestrate them; use concrete injected operations at genuin
 cross-capability seams to preserve an acyclic graph.
 
 Script Review and Publication are sibling capabilities composed by Workshop.
-Script Review analyzes frozen script-bearing Submissions before the human
-decision; Publication executes releases already approved by that decision.
+Script Review analyzes committed frozen script-bearing Submissions as advisory
+evidence for the human decision; Publication executes releases already approved
+by that decision.
 Script Review uses Domain content models and necessary Rules policies without
 depending on Publication, and Publication does not depend on Script Review.
 Analysis attempts and publication attempts have separate identities and lifecycles.
@@ -182,15 +183,16 @@ Script Review assembles trusted reference material from Tavern Helper documentat
 source code and project-authored documents for its review skills. Those references
 retain their existing code/contract owners and do not redefine Domain/Rules policy.
 
-Editor owns the transaction admitting a frozen Submission and its analysis attempt,
-and invokes Script Review's admission and dispatch/recovery operations. Script Review
-owns attempt/report persistence. Review owns the human decision/audit transaction
-and invokes Publication admission atomically through the shared transaction. Apps
-bind provider resources and register dispatch entrypoints; they do not implement
-these admission policies or recovery flows. Pending/running analysis prevents both approve and
-reject; completed/failed analysis restores human decision authority. Scriptless
-submissions do not start analysis or model calls. A decision records its exact
-analysis attempt/report and submission/hash identity. Later analysis retries do
+Script entry support does not depend on Script Review. Editor owns the
+transaction admitting a frozen Submission and admits no analysis attempt. Script
+Review, delivered separately, owns its own attempt admission, dispatch/recovery
+and attempt/report persistence for committed submissions. Review owns the human
+decision/audit transaction and invokes Publication admission atomically through
+the shared transaction. Apps bind provider resources and register dispatch
+entrypoints; they do not implement these admission policies or recovery flows.
+Analysis state never blocks approve or reject. Scriptless submissions do not
+start analysis or model calls. A decision records its submission/hash identity
+and any analysis attempt/report it showed. Later analysis retries do
 not rewrite that evidence or start publication, and publication retries do not
 rerun analysis. Derived analysis views never replace frozen or published source.
 
@@ -204,7 +206,9 @@ workspaces. Additional persisted analysis artifacts need a concrete use and an
 explicit lifecycle; failure to save optional extras cannot block the formal report
 or human review.
 
-Script entry support is also unimplemented. Its model/protocol/construction
+Script entry support is implemented (milestones M1 to M4: content contracts,
+authoring through Registry presentation, preview and installation, and end-to-end
+readiness) and awaits its deployment sequence. Its model/protocol/construction
 responsibilities belong to Domain; deterministic content and installability
 policies to Rules; editing/import interaction to Editor; local selection/planning
 to Previewer; host capture, writes and durable confirmation to Tavern Runtime;
@@ -541,6 +545,33 @@ independent task-cache invalidation.
 - An additional package requires a cohesive responsibility and evidence of a useful
   dependency or independent-change boundary. Unrelated invalidations inform that
   decision; directory size or a single consumer count does not decide it.
+
+### Entry-kind behavior
+
+Workshop entry kinds have one content owner and no central behavior registry.
+The [entry-content contract](../compose/spec/workshop-entry-content-contract.md)
+in `@daoyuan/domain/entry-content` owns the kind vocabulary, each kind's content
+schemas and its contract facts (order group, archive directory, label, local ID,
+default switch, installable). Projection code reads facts through `/facts` and
+never branches on a kind.
+
+What a capability does differently per kind lives in that capability: one plain
+table per capability, checked with `satisfies` against a type keyed by the kinds
+it supports, with each kind's implementation in its own module of one kind
+directory (Rules entry, Tavern projection and Tavern apply; Editor domain and
+client forms; Review; Registry; Previewer; Tavern Runtime; Domain submission).
+Each workspace registers its kind directories in its own `module-boundaries.ts`
+as members of Domain's `entry-kind-behavior` family, the only areas that may
+import the live vocabulary (`/kinds`) and per-kind content (`/kind-content`,
+`/draft-content`); Domain `tavern` is the `entry-kind-host-abi` member that
+composes per-kind host schemas. Both families are exclusive: no explicit edge may
+grant their targets, and kind narrowing outside them fails lint. No
+cross-capability registry object, runtime registration or table of tables
+exists, and no capability imports another capability's table.
+
+Script Review stays a sibling: EC and every `entry-kind-behavior` member, Review
+and Publication are forbidden to import `@daoyuan/script-review`, and script
+entry support does not depend on it.
 
 ## Shared rule ownership
 

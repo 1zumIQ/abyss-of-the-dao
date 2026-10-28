@@ -880,6 +880,9 @@ describe('Workshop Tavern capture read scope', () => {
         runtime: false,
         extensions: false,
         regexExecution: presetApiAvailable,
+        // This host has no Tavern Helper script collection API.
+        characterScripts: false,
+        scriptExecution: false,
       });
       expect(snapshot.environment).toEqual({
         runtime: null,
@@ -887,6 +890,7 @@ describe('Workshop Tavern capture read scope', () => {
         regexExecution: presetApiAvailable
           ? { extensionEnabled: true, characterAllowed: true, activePreset: null }
           : null,
+        scriptExecution: null,
       });
       // A preview reads the session's bindings, names and raw Regexes from memory.
       expect(tavern.count('settings')).toBe(0);

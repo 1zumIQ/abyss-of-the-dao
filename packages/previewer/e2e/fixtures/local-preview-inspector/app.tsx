@@ -33,6 +33,8 @@ const node: LocalPreviewInteractionNodeV1 = {
     title: `条目 ${index + 1}`,
     kind: 'character',
     enabled: { installed: true, next: true, default: true },
+    notRunning: false,
+    replacesLocalContent: false,
     editable: true,
     canResetSwitchDefault: false,
     content: {

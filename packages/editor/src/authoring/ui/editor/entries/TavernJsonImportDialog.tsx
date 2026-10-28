@@ -14,11 +14,12 @@ import { useRef, useState, type ChangeEvent } from 'react';
 import {
   parseTavernJsonImport,
   WORKSHOP_TAVERN_JSON_IMPORT_MAX_BYTES,
-  type TavernJsonImportEntryCandidateV1,
+  type TavernJsonImportEntryCandidateV2,
   type TavernJsonImportExistingEntry,
   type TavernJsonImportModeV1,
   type TavernJsonImportPreview,
 } from '@daoyuan/editor/domain/tavern-json-import';
+import { editorEntryKind } from '@daoyuan/editor/domain/kinds';
 import {
   WorkshopModal,
   WorkshopModalClose,
@@ -42,11 +43,13 @@ type FailureMessage = Readonly<{ error: unknown; fallbackKey: keyof typeof messa
 
 export type TavernJsonImportCommitInput = Readonly<{
   mode: TavernJsonImportModeV1;
-  entries: readonly TavernJsonImportEntryCandidateV1[];
+  entries: readonly TavernJsonImportEntryCandidateV2[];
 }>;
 
 export interface TavernJsonImportDialogProps {
   existingEntries: readonly TavernJsonImportExistingEntry[];
+  /** The Editor's script availability; script import exists only while it is on. */
+  scriptEditingEnabled?: boolean;
   importing: boolean;
   open: boolean;
   onImport: (input: TavernJsonImportCommitInput) => Promise<void>;
@@ -60,6 +63,7 @@ type TavernJsonImportSessionProps = Omit<
 
 function TavernJsonImportSession({
   existingEntries,
+  scriptEditingEnabled = false,
   importing,
   onImport,
 }: TavernJsonImportSessionProps) {
@@ -69,6 +73,7 @@ function TavernJsonImportSession({
   worldbook: translateCopy("formatCopy.completeWorldbook"),
   'regex-single': translateCopy("formatCopy.singleRegex"),
   'regex-batch': translateCopy("formatCopy.multipleRegexRules"),
+  'script-single': translateCopy("formatCopy.singleScript"),
 } as const;
   const [mode, setMode] = useState<TavernJsonImportModeV1>('append');
   const [source, setSource] = useState('');
@@ -129,7 +134,10 @@ function TavernJsonImportSession({
   function createPreview(): void {
     if (readingFile) return;
     setSubmitError(null);
-    setPreviewState({ source, preview: parseTavernJsonImport(source, { mode, existingEntries }) });
+    setPreviewState({
+      source,
+      preview: parseTavernJsonImport(source, { mode, existingEntries, scriptEditingEnabled }),
+    });
   }
 
   async function submitImport(): Promise<void> {
@@ -162,7 +170,9 @@ function TavernJsonImportSession({
       <WorkshopOverlayHeader>
         <WorkshopModalTitle>{translateCopy("entryworkspace.importTavernJson")}</WorkshopModalTitle>
         <WorkshopModalDescription>
-          {translateCopy("tavernjsonimportsession.importWorldbookOrRegexFilesExportedFromSillytavern")}</WorkshopModalDescription>
+          {scriptEditingEnabled
+            ? translateCopy("tavernjsonimportsession.importWorldbookRegexOrOneScript")
+            : translateCopy("tavernjsonimportsession.importWorldbookOrRegexFilesExportedFromSillytavern")}</WorkshopModalDescription>
       </WorkshopOverlayHeader>
 
       <WorkshopOverlayBody className="c-entries-import__body">
@@ -182,7 +192,9 @@ function TavernJsonImportSession({
                   <NativeSelectOption value="replace">{translateCopy("tavernjsonimportsession.replaceExistingEntries")}</NativeSelectOption>
                 </NativeSelect>
                 <FieldDescription>
-                  {translateCopy("tavernjsonimportsession.replacementDeletesExistingWorldbookCharacterAndRegexEntriesOther")}</FieldDescription>
+                  {existingEntries.some(({ type }) => editorEntryKind(type).requiresScriptEditing)
+                    ? translateCopy("tavernjsonimportsession.replacementDeletesExistingEntriesIncludingScripts")
+                    : translateCopy("tavernjsonimportsession.replacementDeletesExistingWorldbookCharacterAndRegexEntriesOther")}</FieldDescription>
               </Field>
             ) : null}
 
@@ -238,7 +250,13 @@ function TavernJsonImportSession({
               </div>
               <div>
                 <dt>{translateCopy("tavernjsonimportsession.type")}</dt>
-                <dd>{translateCopy("tavernjsonimportsession.typeCounts", { value1: String(preview.counts.worldbook), value2: String(preview.counts.regex) })}</dd>
+                <dd>{preview.counts.script > 0 || scriptEditingEnabled
+                  ? translateCopy("tavernjsonimportsession.typeCountsWithScripts", {
+                    value1: String(preview.counts.worldbook),
+                    value2: String(preview.counts.regex),
+                    value3: String(preview.counts.script),
+                  })
+                  : translateCopy("tavernjsonimportsession.typeCounts", { value1: String(preview.counts.worldbook), value2: String(preview.counts.regex) })}</dd>
               </div>
             </dl>
 
@@ -346,6 +364,7 @@ function TavernJsonImportSession({
 
 export function TavernJsonImportDialog({
   existingEntries,
+  scriptEditingEnabled = false,
   importing,
   open,
   onImport,
@@ -361,6 +380,7 @@ export function TavernJsonImportDialog({
       {open ? (
         <TavernJsonImportSession
           existingEntries={existingEntries}
+          scriptEditingEnabled={scriptEditingEnabled}
           importing={importing}
           onImport={onImport}
         />

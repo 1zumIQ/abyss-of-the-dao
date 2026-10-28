@@ -5,7 +5,11 @@ import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
 import { workshopTavernCapturedInstallationSummarySchemaV1 } from '@daoyuan/domain/tavern';
 import { createDymodTestWorldbook } from '@daoyuan/domain/mod-content/testing/fixtures';
 import { encodeRegistryCanonicalJson } from '@daoyuan/domain/registry/snapshot';
-import { releaseDocumentWireSchemaV2 } from '@daoyuan/domain/registry/release-document';
+import {
+  decodeReleaseDocumentWire,
+  releaseDocumentWireSchemaV2,
+  type ReleaseDocument,
+} from '@daoyuan/domain/registry/release-document';
 
 import type { LocalCardManifestBindingV1 } from './card-manifest-binding';
 import type { InstalledPackageRecognitionV1 } from './installed-package-recognition';
@@ -25,6 +29,11 @@ import {
   undoLocalPreviewProposalActionV1,
 } from './proposal';
 
+/** Hydrated closures hold normalized current documents. */
+function hydratedDocument(wire: unknown): ReleaseDocument {
+  return decodeReleaseDocumentWire(wire);
+}
+
 const PACKAGE_ID = 'dlc:daoyuan.preview_fixture';
 const DEPENDENCY_PACKAGE_ID = 'dlc:daoyuan.preview_dependency';
 const ENTRY_ID = 'entry_01890d57-02d8-7cc1-98a1-123456789abc';
@@ -38,6 +47,8 @@ const COMPLETE_COVERAGE = Object.freeze({
   runtime: true,
   extensions: true,
   regexExecution: true,
+  characterScripts: true,
+  scriptExecution: true,
 });
 function snapshot(): LocalSnapshotV1 {
   return Object.freeze({
@@ -47,6 +58,7 @@ function snapshot(): LocalSnapshotV1 {
       runtime: null,
       extensions: [],
       regexExecution: null,
+      scriptExecution: null,
     }),
     externalRegexes: Object.freeze([]),
     raw: Object.freeze({ data: Object.freeze({}) }),
@@ -67,6 +79,7 @@ function snapshot(): LocalSnapshotV1 {
         effectiveEnabled: null,
         diagnostics: Object.freeze([]),
       })]),
+      scripts: Object.freeze([]),
     }),
     resourceUsage: Object.freeze({
       utf8Bytes: 1,
@@ -100,6 +113,7 @@ function tavernSnapshot(
         characterAllowed: true,
         activePreset: null,
       }),
+      scriptExecution: null,
     }),
     projection: Object.freeze({
       ...snapshot().projection,
@@ -114,6 +128,7 @@ function tavernSnapshot(
       diagnostics: Object.freeze([]),
       worldbookSources: Object.freeze([]),
       regexSources: Object.freeze([]),
+      scriptSources: Object.freeze([]),
     }),
   }) as LocalSnapshotV1;
 }
@@ -332,7 +347,7 @@ describe('local preview actual state', () => {
         registryIndexIdentity: { sha256: HASH, byteLength: 1 },
         releases: [{
           packageId: PACKAGE_ID, version: '1.0.0', availability: 'available',
-          document, canonicalByteLength: encoded.byteLength, canonicalBytes: encoded.bytes,
+          document: hydratedDocument(document), canonicalByteLength: encoded.byteLength, canonicalBytes: encoded.bytes,
         }],
         withdrawn: [],
         usage: { releases: 1, releaseDocumentBytes: encoded.bytes.byteLength, entries: 2 },
@@ -1237,6 +1252,7 @@ describe('local preview actual state', () => {
         })]),
         worldbookSources: Object.freeze([]),
         regexSources: Object.freeze([]),
+        scriptSources: Object.freeze([]),
       }),
     }) as LocalSnapshotV1;
 
@@ -1268,6 +1284,7 @@ describe('local preview actual state', () => {
         })]),
         worldbookSources: Object.freeze([]),
         regexSources: Object.freeze([]),
+        scriptSources: Object.freeze([]),
       }),
     }) as LocalSnapshotV1;
 
@@ -1601,10 +1618,13 @@ describe('local preview actual state', () => {
         coverage: Object.freeze({
           ...baseline.coverage,
           regexExecution: false,
+          characterScripts: false,
+          scriptExecution: false,
         }),
         environment: Object.freeze({
           ...baseline.environment,
           regexExecution: null,
+          scriptExecution: null,
         }),
         projection: Object.freeze({
           ...baseline.projection,
@@ -1628,5 +1648,86 @@ describe('local preview actual state', () => {
     expect(actual.diagnostics).not.toContainEqual(expect.objectContaining({
       code: 'TAVERN_CHARACTER_REGEX_NOT_ALLOWED',
     }));
+  });
+});
+
+describe('local preview actual state for Tavern Helper scripts', () => {
+  function scriptActual(characterEnabled: boolean) {
+    const baseline = tavernSnapshot(null);
+    const script = {
+      id: '7c0e4a9b-3d2f-4e1a-8b6c-5d4e3f2a1b0c',
+      name: 'Status panel',
+      enabled: true,
+      content: 'globalThis.status = 1;',
+      info: '',
+      button: { enabled: true, buttons: [] },
+      data: {},
+      export_with: { data: true, button: true },
+    };
+    const snapshotWithScript: LocalSnapshotV1 = {
+      ...baseline,
+      environment: { ...baseline.environment, scriptExecution: { characterEnabled } },
+      projection: {
+        ...baseline.projection,
+        scripts: [{
+          kind: 'script',
+          sourceIndex: 0,
+          locator: { sourceId: script.id, sourceName: script.name },
+          enabled: true,
+          effectiveEnabled: characterEnabled,
+          contentIdentity: { kind: 'source-record', value: script },
+        }],
+      },
+    };
+    const scriptRecognition: InstalledPackageRecognitionV1 = {
+      ...recognition(),
+      releases: recognition().releases.map((release) => ({
+        ...release,
+        entries: [{ entryId: ENTRY_ID, sources: [{ kind: 'script', sourceIndex: 0 }] }],
+      })),
+    };
+    const scriptClosure = {
+      ...closure(),
+      releases: closure().releases.map((release) => ({
+        ...release,
+        document: {
+          ...release.document,
+          entries: { [ENTRY_ID]: { type: 'script', defaultEnabled: true, content: script } },
+        },
+      })),
+    } as unknown as HydratedReleaseDocumentClosureV1;
+    return createLocalPreviewActualStateV1({
+      snapshot: snapshotWithScript,
+      binding: exactBinding(),
+      recognition: scriptRecognition,
+      closure: scriptClosure,
+    });
+  }
+
+  it('keeps an enabled script installed while Helper\'s character switch is off', () => {
+    const actual = scriptActual(false);
+    expect(actual.scriptExecution).toEqual({ characterEnabled: false });
+    expect(actual.packages[0]?.entries).toEqual([expect.objectContaining({
+      entryId: ENTRY_ID,
+      kind: 'script',
+      enabled: true,
+      effectiveEnabled: false,
+      defaultEnabled: true,
+      diagnostics: [],
+    })]);
+    expect(actual.diagnostics).toContainEqual({
+      code: 'TAVERN_CHARACTER_SCRIPTS_DISABLED',
+      effect: 'warning',
+    });
+    // The proposal keeps the user's switch; only the running state is gated.
+    const proposal = createLocalPreviewProposalStateV1(actual);
+    expect(proposal.packages[0]?.entries[0]).toMatchObject({ enabled: true, effectiveEnabled: false });
+  });
+
+  it('reports a running script when the character switch is on', () => {
+    const actual = scriptActual(true);
+    expect(actual.packages[0]?.entries[0]).toMatchObject({ enabled: true, effectiveEnabled: true });
+    expect(actual.diagnostics.map(({ code }) => code))
+      .not.toContain('TAVERN_CHARACTER_SCRIPTS_DISABLED');
   });
 });
