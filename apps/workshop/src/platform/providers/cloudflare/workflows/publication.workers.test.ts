@@ -418,12 +418,10 @@ it('does not record publication failure when consumer refresh retries exhaust', 
   )).rejects.toThrow();
 
   expect(registryService.commitRegistrySnapshot).toHaveBeenCalledOnce();
-  expect(fetch.mock.calls.some(([request]) => (
+  // Each attempt dispatches the scoped refresh, then its full fallback.
+  expect(fetch.mock.calls.map(([request]) => (
     request.headers.has(REGISTRY_CONSUMER_CACHE_REFRESH_HEADER)
-  ))).toBe(true);
-  expect(fetch.mock.calls.some(([request]) => (
-    !request.headers.has(REGISTRY_CONSUMER_CACHE_REFRESH_HEADER)
-  ))).toBe(true);
+  ))).toEqual([true, false, true, false, true, false, true, false]);
   const refreshCall = harness.calls.find(
     (call) => call.name === 'refresh workshop consumer pages',
   );

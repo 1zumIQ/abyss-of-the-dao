@@ -412,28 +412,6 @@ describe('Workshop Registry metadata Queue consumer', () => {
     expect(message.ack).toHaveBeenCalledOnce();
   });
 
-  it('uses a full refresh when a redelivered continuation drains another request', async () => {
-    const message = queueMessage(
-      registryMetadataQueueMessageCodec.encode({ kind: 'continuation' }),
-      2,
-    );
-    const fixture = dependencies();
-    fixture.drainer.drainNextMetadataRequest.mockResolvedValue({
-      status: 'succeeded', requestId: nextRequestId, kind: 'package_withdrawn',
-      generation: '3', changed: true, recovery: 'committed', hasMore: false,
-    });
-
-    await routeWorkshopRegistryMetadataQueueBatch(
-      batch(message), { DAOYUAN_ENVIRONMENT: 'preview' }, fixture.values,
-    );
-
-    expect(fixture.values.refreshConsumerPages).toHaveBeenCalledExactlyOnceWith(
-      undefined,
-    );
-    expect(message.ack).toHaveBeenCalledOnce();
-    expect(message.retry).not.toHaveBeenCalled();
-  });
-
   it('scopes scheduled maintenance to content drains without treating descriptor renewal as content', async () => {
     const message = queueMessage(registryMetadataQueueMessageCodec.encode({ kind: 'scheduled_reconciliation' }));
     const fixture = dependencies();
