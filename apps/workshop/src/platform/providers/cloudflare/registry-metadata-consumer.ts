@@ -9,9 +9,11 @@ import type { RegistryConsumerCacheRefreshTarget } from '@daoyuan/registry/domai
 import type {
   WorkshopRegistryMaintenanceService,
 } from '@daoyuan/registry/server/publication/maintenance';
-import type {
-  RegistryMetadataQueueDrainResult,
-  WorkshopRegistryMetadataQueueDrainer,
+import {
+  RegistryMetadataQueueBlockedError,
+  type RegistryMetadataQueueBlockedResult,
+  type RegistryMetadataQueueDrainResult,
+  type WorkshopRegistryMetadataQueueDrainer,
 } from '@daoyuan/registry/server/publication/metadata-queue';
 import type { SanitizedWorkshopError } from '@daoyuan/workshop-observability/failure';
 import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
@@ -89,13 +91,43 @@ function reportConsumerFailure(
   });
 }
 
-function blockedRetrySeconds(
-  result: Extract<RegistryMetadataQueueDrainResult, { status: 'blocked' }>,
+function retryBlockedQueue(
+  message: WorkshopCloudflareQueueMessage,
+  blocked: RegistryMetadataQueueBlockedResult,
+  operation: RegistryMetadataConsumerOperation,
   now: number,
-): number {
-  return result.leaseExpiresAt === null
-    ? INFRASTRUCTURE_RETRY_SECONDS
-    : retryWorkshopQueueUntil(result.leaseExpiresAt, now);
+): void {
+  if (blocked.leaseExpiresAt === null) {
+    message.retry({ delaySeconds: INFRASTRUCTURE_RETRY_SECONDS });
+    return;
+  }
+  if (
+    blocked.reason === 'release_workflow'
+    && Date.parse(blocked.leaseExpiresAt) <= now
+  ) {
+    // Only Workflow recovery releases a stalled release head; polling its
+    // expired lease would spend the message's Queue retries within seconds.
+    reportConsumerFailure(
+      new RegistryMetadataQueueBlockedError(blocked),
+      operation,
+      message,
+      blocked.requestId,
+    );
+    message.retry({ delaySeconds: INFRASTRUCTURE_RETRY_SECONDS });
+    return;
+  }
+  message.retry({
+    delaySeconds: retryWorkshopQueueUntil(blocked.leaseExpiresAt, now),
+  });
+}
+
+function maintenanceQueueBlockage(
+  error: unknown,
+): RegistryMetadataQueueBlockedResult | null {
+  return error instanceof Error
+    && error.cause instanceof RegistryMetadataQueueBlockedError
+    ? error.cause.blocked
+    : null;
 }
 
 async function handoffContinuation(
@@ -149,12 +181,12 @@ async function handleDrainResult(
       message.ack();
       return;
     case 'blocked':
-      message.retry({
-        delaySeconds: blockedRetrySeconds(
-          result,
-          dependencies.now?.() ?? Date.now(),
-        ),
-      });
+      retryBlockedQueue(
+        message,
+        result,
+        'consume_registry_metadata_drain',
+        dependencies.now?.() ?? Date.now(),
+      );
       return;
     case 'reconciliation_required':
       reportConsumerFailure(
@@ -269,6 +301,16 @@ async function consumeMessage(
     const cause = operationError?.cause ?? error;
     const operation = operationError?.operation
       ?? 'consume_registry_metadata_decode';
+    const blocked = maintenanceQueueBlockage(cause);
+    if (blocked !== null) {
+      retryBlockedQueue(
+        message,
+        blocked,
+        operation,
+        dependencies.now?.() ?? Date.now(),
+      );
+      return;
+    }
     reportConsumerFailure(
       cause,
       operation,

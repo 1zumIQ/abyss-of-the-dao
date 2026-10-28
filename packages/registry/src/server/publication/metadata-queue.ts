@@ -39,6 +39,27 @@ export type RegistryMetadataQueueDrainResult =
       }>;
     }>;
 
+export type RegistryMetadataQueueBlockedResult = Extract<
+  RegistryMetadataQueueDrainResult,
+  { status: 'blocked' }
+>;
+
+/** Names the serialized-queue head that blocked a multi-step drain. */
+export class RegistryMetadataQueueBlockedError extends Error {
+  constructor(
+    readonly blocked: RegistryMetadataQueueBlockedResult,
+    options?: ErrorOptions,
+  ) {
+    super(
+      `Registry metadata queue is blocked by ${blocked.kind} request `
+      + `${blocked.requestId} (${blocked.reason}, lease `
+      + `${blocked.leaseExpiresAt ?? 'none'})`,
+      options,
+    );
+    this.name = 'RegistryMetadataQueueBlockedError';
+  }
+}
+
 /**
  * The owner-aligned consumer for public Registry metadata mutations. Release
  * requests remain owned by their Workflow because its core and Registry
