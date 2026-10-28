@@ -92,7 +92,7 @@ export function ConsumerPublisherPage({ initialProjection, publisherId }: Consum
       failureId={pinned.failureId} onRetry={pinned.retry} unavailable={pinned.unavailable} /> : <>
       <RegistryStatus failureCategory={pinned.failureCategory} failureId={pinned.failureId}
         interactive={pinned.interactive} onRetry={pinned.retry} status={pinned.status} />
-      <ConsumerPackageDirectory status={<DirectoryEntrySearchStatus search={entrySearch} />} items={visibleItems} layout="gallery" sort={sort}
+      <ConsumerPackageDirectory status={<DirectoryEntrySearchStatus search={entrySearch} />} items={visibleItems} sort={sort}
         onSortChange={setSort}
         emptyPending={collection.loading || collection.failed || collection.unavailable || entrySearch.loading || entrySearch.remaining > 0 || entrySearch.failed > 0}
         collectionLoading={collection.loading}

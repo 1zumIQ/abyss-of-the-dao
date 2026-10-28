@@ -15,7 +15,7 @@ import { DirectorySortControl } from './DirectorySortControl';
 import { DirectoryOrderReveal } from './DirectoryOrderReveal';
 import { useDirectoryOrderPending, useDirectorySortedItems } from './use-directory-sort';
 import { usePackageDownloadCounts } from '../use-package-download-counts';
-import { VirtualizedPackageGrid } from './VirtualizedPackageGrid';
+import { VirtualizedPackageMasonry } from './VirtualizedPackageMasonry';
 
 interface ConsumerPackageDirectoryProps<
   Item extends PublicPackageListItemV1 = PublicPackageListItemV1,
@@ -33,7 +33,6 @@ interface ConsumerPackageDirectoryProps<
  * random sorting reveals the partial collection.
  */
   collectionFailed?: boolean;
-  layout?: 'list' | 'gallery';
   title: string;
   titleId: string;
   hasActiveFilters?: boolean;
@@ -52,13 +51,12 @@ interface ConsumerPackageDirectoryProps<
 
 /**
  * The consumer directory owns composition: the same items determine batched download counts, sorting, empty
- * state, and static or virtual lists.
+ * state, and the virtual masonry gallery.
  */
 export function ConsumerPackageDirectory<
   Item extends PublicPackageListItemV1 = PublicPackageListItemV1,
 >({
   items,
-  layout = 'list',
   sort,
   onSortChange,
   collectionLoading = false,
@@ -117,10 +115,9 @@ export function ConsumerPackageDirectory<
         ? (collectionPending ? t("preparing_the_full_directory_you_can_browse_with_another_sort_order") : t("loading_download_counts"))
         : undefined}
     >
-      <VirtualizedPackageGrid
+      <VirtualizedPackageMasonry
         downloadCounts={downloadCounts}
         items={sortedItems}
-        layout={layout}
         renderAction={renderAction}
         renderStatus={renderStatus}
         showPublisher={showPublisher}
@@ -158,7 +155,7 @@ export function ConsumerPackageDirectory<
 
   return (
     <section className="l-stack" aria-labelledby={titleId}>
-      <div className={`c-pub-list-head c-app-entrance__controls${layout === 'gallery' ? ' c-pub-list-head--gallery' : ''}`}>
+      <div className="c-pub-list-head c-pub-list-head--gallery c-app-entrance__controls">
         {headingActions}
         <h2 className="sr-only" id={titleId} tabIndex={-1}>{title}</h2>
         <DirectorySortControl {...sortControlProps} />
