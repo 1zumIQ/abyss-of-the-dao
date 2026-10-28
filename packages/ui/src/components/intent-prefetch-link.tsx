@@ -1,6 +1,6 @@
 'use client';
 
-import Link from 'next/link';
+import Link, { type LinkProps } from 'next/link';
 import {
   useCallback,
   useRef,
@@ -11,9 +11,11 @@ import {
   type TouchEvent,
 } from 'react';
 
-export type IntentLinkProps = ComponentPropsWithoutRef<typeof Link> & {
-  onIntent: () => void;
-};
+export type IntentLinkProps<RouteType extends string = string> =
+  Omit<ComponentPropsWithoutRef<typeof Link>, 'href'> & {
+    href: LinkProps<RouteType>['href'];
+    onIntent: () => void;
+  };
 
 /**
  * Reports mouse, keyboard, and touch intent on a Link while preserving the
@@ -21,7 +23,7 @@ export type IntentLinkProps = ComponentPropsWithoutRef<typeof Link> & {
  * focus events the browser synthesizes after `touchend`, so one tap cannot
  * leave a persistent navigation link in an active intent state.
  */
-export function IntentLink({
+export function IntentLink<RouteType extends string = string>({
   onIntent,
   onBlur,
   onFocus,
@@ -29,7 +31,7 @@ export function IntentLink({
   onMouseLeave,
   onTouchStart,
   ...props
-}: IntentLinkProps) {
+}: IntentLinkProps<RouteType>) {
   const suppressCompatibilityMouseIntentRef = useRef(false);
 
   return (
@@ -64,12 +66,17 @@ export function IntentLink({
   );
 }
 
-type IntentPrefetchLinkProps = Omit<IntentLinkProps, 'onIntent' | 'prefetch'> & {
+export type IntentPrefetchLinkProps<RouteType extends string = string> = Omit<
+  IntentLinkProps<RouteType>,
+  'onIntent' | 'prefetch'
+> & {
   onIntentPrefetch?: () => void;
   prefetchMode?: 'auto' | 'full';
 };
 
-function intentTargetKey(href: IntentLinkProps['href']): string {
+function intentTargetKey<RouteType extends string>(
+  href: IntentLinkProps<RouteType>['href'],
+): string {
   return typeof href === 'string' ? `string:${href}` : `object:${JSON.stringify(href)}`;
 }
 
@@ -82,12 +89,12 @@ function intentTargetKey(href: IntentLinkProps['href']): string {
  * future eligibility without canceling a request Next already started, so a
  * subsequent click can still reuse the completed prefetch.
  */
-export function IntentPrefetchLink({
+export function IntentPrefetchLink<RouteType extends string = string>({
   href,
   ...props
-}: IntentPrefetchLinkProps) {
+}: IntentPrefetchLinkProps<RouteType>) {
   return (
-    <IntentPrefetchTargetLink
+    <IntentPrefetchTargetLink<RouteType>
       key={intentTargetKey(href)}
       {...props}
       href={href}
@@ -95,7 +102,7 @@ export function IntentPrefetchLink({
   );
 }
 
-function IntentPrefetchTargetLink({
+function IntentPrefetchTargetLink<RouteType extends string = string>({
   href,
   onBlur,
   onIntentPrefetch,
@@ -104,7 +111,7 @@ function IntentPrefetchTargetLink({
   onTouchEnd,
   prefetchMode = 'auto',
   ...props
-}: IntentPrefetchLinkProps) {
+}: IntentPrefetchLinkProps<RouteType>) {
   const prefetchEnabledRef = useRef(false);
   const [prefetchEnabled, setPrefetchEnabled] = useState(false);
   const enablePrefetch = useCallback(() => {
@@ -119,7 +126,7 @@ function IntentPrefetchTargetLink({
   }, []);
 
   return (
-    <IntentLink
+    <IntentLink<RouteType>
       {...props}
       href={href}
       prefetch={prefetchEnabled
