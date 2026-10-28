@@ -17,7 +17,7 @@ export async function revalidateWorkshopConsumerCache(
     revalidatePath('/workshop/[locale]/(site)/(consumer)', 'page');
     revalidatePath('/workshop/[locale]/(site)/(consumer)/packages', 'layout');
     revalidatePath('/workshop/[locale]/(site)/(consumer)/publishers', 'layout');
-    await purgeWorkshopCdnTags(workshopRegistryPublicCacheTag(environment));
+    await purgeWorkshopCdnTags([workshopRegistryPublicCacheTag(environment)]);
     return;
   }
   // Every stored page representation carries its localized pathname tag.

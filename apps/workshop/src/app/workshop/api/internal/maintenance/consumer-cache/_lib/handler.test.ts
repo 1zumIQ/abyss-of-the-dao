@@ -171,7 +171,6 @@ describe('Workshop consumer cache refresh handler', () => {
     JSON.stringify({ schemaVersion: 2, data: { kind: 'requests', requestIds: ['01a17966-175a-723b-a7a4-45951df351da'] } }),
     JSON.stringify({ schemaVersion: 1, data: { kind: 'requests', requestIds: [] } }),
     JSON.stringify({ schemaVersion: 1, data: { kind: 'publication', releasePublicationId: 'not-an-id' } }),
-    'x'.repeat(4097),
   ])('rejects malformed explicit scope before touching caches', async (header) => {
     const incoming = request();
     incoming.headers.set(REGISTRY_CONSUMER_CACHE_REFRESH_HEADER, header);

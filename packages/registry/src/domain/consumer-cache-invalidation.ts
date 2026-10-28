@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { createEnvelopeSchema, createVersionedEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
+import { createSingleVersionEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
 
 import type { RegistryPublicCacheScope } from './public-cache-policy';
 
@@ -17,13 +17,9 @@ const registryConsumerCacheRefreshTargetSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('publication'), releasePublicationId: z.uuidv7(), attemptId: z.uuidv7() }),
 ]);
 
-const registryConsumerCacheRefreshEnvelopeSchema = createEnvelopeSchema(1, registryConsumerCacheRefreshTargetSchema);
-
-export const registryConsumerCacheRefreshCodec = createVersionedEnvelopeCodec({
+export const registryConsumerCacheRefreshCodec = createSingleVersionEnvelopeCodec({
   schemaVersion: 1,
   dataSchema: registryConsumerCacheRefreshTargetSchema,
-  persistedSchema: registryConsumerCacheRefreshEnvelopeSchema,
-  migrate: persisted => persisted.data,
 });
 
 export type RegistryConsumerCacheRefreshTarget = z.infer<typeof registryConsumerCacheRefreshTargetSchema>;

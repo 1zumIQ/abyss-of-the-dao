@@ -10,6 +10,9 @@ import {
   WORKSHOP_API_NO_STORE_HEADERS,
 } from '@/app/workshop/api/_lib/http';
 import {
+  getWorkshopPublicationRegistryRuntime,
+} from '@/platform/publication/registry-publication-runtime';
+import {
   revalidateWorkshopConsumerCache,
 } from '@/platform/registry/consumer-cache';
 
@@ -56,7 +59,6 @@ export const workshopConsumerCacheRefreshHandler = (
     environment: process.env,
     refreshConsumerPages: async (target) => {
       if (target === undefined) return revalidateWorkshopConsumerCache();
-      const { getWorkshopPublicationRegistryRuntime } = await import('@/platform/publication/registry-publication-runtime');
       const plan = await getWorkshopPublicationRegistryRuntime()
         .cacheInvalidationService.resolveConsumerCacheInvalidation(target);
       await revalidateWorkshopConsumerCache(plan);
