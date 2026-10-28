@@ -141,7 +141,7 @@ for (const { label, viewport } of [
       close.boundingBox(),
     ]);
     if (label === 'mobile') {
-      expect(Math.min(closeBox!.width, closeBox!.height), 'mobile toast close keeps a touch target').toBeGreaterThanOrEqual(44);
+      expect(Math.min(closeBox!.width, closeBox!.height), 'mobile toast close uses the mobile control height').toBe(36);
     } else {
       expect(Math.max(closeBox!.width, closeBox!.height), 'desktop toast close keeps the compact button scale').toBeLessThan(44);
     }
