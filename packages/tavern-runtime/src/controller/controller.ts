@@ -590,6 +590,39 @@ export class WorkshopTavernController {
     };
   }
 
+  /**
+   * The capture that decides an apply's outcome. It runs only after every
+   * write returned confirmed, so a read that fails says nothing about the saved
+   * state. While the session is current it gets one more read through the same
+   * capture path, never another write: the second capture either verifies the
+   * target, finds drift, or fails again and leaves the apply written but
+   * unverified. The first failure is reported, so a stalled host stays visible.
+   */
+  async #captureFinal(
+    installationHint: string,
+    actionEpoch: number,
+    actionId: string,
+    writes: readonly ApplyWriteRecord[],
+  ): Promise<CaptureRecord> {
+    try {
+      return await this.#captureCurrent(installationHint);
+    } catch (cause) {
+      if (!this.#isActionCurrent(actionEpoch)) throw cause;
+      reportWorkshopTavernFailure('final capture', cause, actionId, {
+        diagnostic: safeFailureDiagnostic(
+          cause,
+          { stage: 'apply-final-verification', field: 'snapshot' },
+          false,
+        ),
+        partial: true,
+        persistence: applyPersistenceEvidence(writes, true),
+        verification: applyVerificationEvidence(cause, true, true),
+        recovery: 'readback-retried',
+      });
+      return await this.#captureCurrent(installationHint);
+    }
+  }
+
   async #captureSnapshot(
     message: Extract<WorkshopTavernFrameMessage, {
       type: 'capture-snapshot';
@@ -1002,8 +1035,11 @@ export class WorkshopTavernController {
       finalVerificationReached = true;
       let finalCapture: CaptureRecord;
       try {
-        finalCapture = await this.#captureCurrent(
+        finalCapture = await this.#captureFinal(
           prepared.capture.installationId,
+          actionEpoch,
+          message.actionId,
+          writes,
         );
       } catch (cause) {
         finalCaptureFailed = true;

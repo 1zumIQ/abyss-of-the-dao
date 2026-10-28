@@ -121,9 +121,12 @@ Tavern controller reports, correlated by `workshop.action_id`, state whether the
 Installation Ledger was read, absent or never obtained; each apply write's
 outcome (`confirmed`, `not-submitted`, `conflict-not-applied` or `unknown` after
 a lost response) with the overall completion; and the final verification status
-with its readback slot. Regex identity rejections in target materialization
-carry the Ledger and compared Regex IDs, and the workload snapshot always lists
-the failed entry and those IDs by scope. Host reads that fail before their
+with its readback slot. A final capture that fails after every write was
+confirmed is reported at once as operation `final capture` and read once more;
+a second failure is reported as the `prepared apply` failure. Regex identity
+rejections in target materialization carry the Ledger and compared Regex IDs,
+and the workload snapshot always lists the failed entry and those IDs by scope.
+Host reads that fail before their
 deadline name the operation, elapsed time and the owned request phases, as
 timeouts do. Host message v8 carries these facts to the Workshop page as the
 failure's evidence, so its notice, copied report and Sentry
