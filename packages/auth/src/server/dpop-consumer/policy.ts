@@ -3,6 +3,7 @@ import 'server-only';
 import {
   WIKI_APPLAUSE_CONSUMER_POLICY_ID,
   WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
+  DPOP_ACCESS_TOKEN_TTL_SECONDS,
   DPOP_GRANT_TTL_SECONDS,
   consumerPolicyIdSchema,
   type ConsumerPolicyId,
@@ -10,8 +11,7 @@ import {
 import { z } from 'zod';
 
 export const DPOP_CONSUMER_POLICY_SCHEMA_VERSION = 1 as const;
-export { DPOP_GRANT_TTL_SECONDS };
-export const DPOP_ACCESS_TOKEN_TTL_SECONDS = 5 * 60;
+export { DPOP_ACCESS_TOKEN_TTL_SECONDS, DPOP_GRANT_TTL_SECONDS };
 export const DPOP_PROOF_MAX_AGE_SECONDS = 60;
 export const DPOP_PROOF_CLOCK_SKEW_SECONDS = 5;
 export const DPOP_PROOF_REPLAY_TTL_SECONDS =
