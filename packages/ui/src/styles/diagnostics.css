@@ -234,7 +234,7 @@
 @media (max-width: 40rem) {
   .c-diagnostics__summary,
   .c-diagnostics-copy {
-    min-block-size: var(--touch-target-min-size);
+    min-block-size: var(--control-block-size-mobile);
   }
 
   .c-diagnostics-upload__switch {
