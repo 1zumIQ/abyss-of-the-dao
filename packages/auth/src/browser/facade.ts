@@ -1695,16 +1695,15 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
       if (!flow.isActive()) return;
       let embedSessionReady = completion.embedSessionReady ?? false;
       if (result.surface === 'embed' && storageAccess?.granted && !embedSessionReady) {
-        if (
-          !attempt
-          || attempt.kind !== 'popup'
-          || !(await this.#adoptPrimarySession({
-            requireFreshResponse: true,
-            signal: flow.signal,
-          })).sessionReady
-        ) {
+        const adoption = attempt?.kind === 'popup'
+          ? await this.#adoptPrimarySession({
+              requireFreshResponse: true,
+              signal: flow.signal,
+            })
+          : undefined;
+        if (!adoption?.sessionReady) {
           if (flow.isActive()) {
-            this.#failSessionConfirmation(flow, {
+            this.#failSessionConfirmation(flow, adoption?.failure ?? {
               kind: 'terminal',
               stage: 'credential-establishment',
               reason: 'invalid-credential',
@@ -1731,12 +1730,9 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
         );
         if (!flow.isActive()) return;
         if (bootstrapped.kind === 'failure') {
-          // Preserve the legacy embed bootstrap behavior and user-facing copy.
-          this.#failSessionConfirmation(flow, {
-            kind: 'terminal',
-            stage: 'session-confirmation',
-            reason: 'cookie-missing',
-          });
+          // Cookie guidance needs Cookie evidence; the session read after a
+          // successful bootstrap supplies it, a failed bootstrap does not.
+          this.#failSessionConfirmation(flow, bootstrapped.failure);
           return;
         }
       }
@@ -1784,6 +1780,8 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
       && attempt.flow === flow
       && attempt.navigationStarted
     ) {
+      // The flow stays open for manual recovery, so report its cause now.
+      this.#notifyFailure(failure);
       this.#showSessionContinuation(
         attempt,
         presentAuthFailure(failure, {
