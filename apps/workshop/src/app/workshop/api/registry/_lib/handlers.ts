@@ -46,6 +46,7 @@ import {
 } from '@daoyuan/workshop-client/server/browser-json';
 
 import { publicRegistryReadHeaders } from '@/platform/registry/public-cache-policy';
+import type { RegistryPublicCacheScope } from '@daoyuan/registry/domain/public-cache-policy';
 
 import {
   projectWorkshopRegistryHttpError,
@@ -139,9 +140,9 @@ function latestPackageMatchesRequest(
     );
 }
 
-function rawReadmeHeaders(byteLength: number, environment: WorkshopEnvironment): Headers {
+function rawReadmeHeaders(byteLength: number, environment: WorkshopEnvironment, packageId: string): Headers {
   return new Headers({
-    ...publicRegistryReadHeaders(environment),
+    ...publicRegistryReadHeaders(environment, [{ kind: 'package', packageId }]),
     'Content-Disposition': 'inline; filename="README.md"',
     'Content-Length': String(byteLength),
     'Content-Security-Policy': "default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; sandbox",
@@ -194,9 +195,12 @@ export function createWorkshopRegistryHttpHandlers(
     }
   }
 
-  function json<Data>(encoded: EncodedWorkshopBrowserJson<Readonly<{ data: Data }>>): Response {
+  function json<Data>(
+    encoded: EncodedWorkshopBrowserJson<Readonly<{ data: Data }>>,
+    scopes: readonly RegistryPublicCacheScope[],
+  ): Response {
     return workshopEncodedBrowserJsonResponse(encoded, {
-      headers: publicRegistryReadHeaders(dependencies.environment),
+      headers: publicRegistryReadHeaders(dependencies.environment, scopes),
     });
   }
 
@@ -219,7 +223,7 @@ export function createWorkshopRegistryHttpHandlers(
       packageListResponseEnvelopeSchemaV1,
       WorkshopRegistryPackageListResponseSchemaVersion,
       await dependencies.getRequestService().listPackages(query),
-    )));
+    ), [{ kind: 'directory' }]));
   }
 
   async function getLatestPackage(
@@ -228,15 +232,25 @@ export function createWorkshopRegistryHttpHandlers(
   ): Promise<Response> {
     const input = await readRequest(request, params, packageParametersSchema);
     if (input instanceof Response) return input;
-    return respond(request, 'get_latest_package', async () => json(encode(
-      packageDetailResponseCodec.currentSchema,
-      packageDetailResponseCodec.schemaVersion,
-      await dependencies.getRequestService().getLatestPackage(input),
-      {
-        matches: (data) => latestPackageMatchesRequest(data, input),
-        mismatch: 'Registry package detail does not match the request',
-      },
-    )));
+    return respond(request, 'get_latest_package', async () => {
+      const encoded = encode(
+        packageDetailResponseCodec.currentSchema,
+        packageDetailResponseCodec.schemaVersion,
+        await dependencies.getRequestService().getLatestPackage(input),
+        {
+          matches: (data) => latestPackageMatchesRequest(data, input),
+          mismatch: 'Registry package detail does not match the request',
+        },
+      );
+      const scopes: RegistryPublicCacheScope[] = [
+        { kind: 'package', packageId: input.packageId },
+        { kind: 'package-summary', packageId: input.packageId },
+      ];
+      if (encoded.value.data.publisher !== null) {
+        scopes.push({ kind: 'publisher-profile', publisherId: encoded.value.data.publisher.publisherId });
+      }
+      return json(encoded, scopes);
+    });
   }
 
   async function getReleaseHistory(
@@ -253,7 +267,10 @@ export function createWorkshopRegistryHttpHandlers(
         matches: (data) => data.packageId === input.packageId,
         mismatch: 'Registry release history does not match the request',
       },
-    )));
+    ), [
+      { kind: 'package', packageId: input.packageId },
+      { kind: 'package-history', packageId: input.packageId },
+    ]));
   }
 
   async function getExactRelease(
@@ -270,7 +287,10 @@ export function createWorkshopRegistryHttpHandlers(
         matches: (data) => exactReleaseMatchesRequest(data, input),
         mismatch: 'Registry release detail does not match the request',
       },
-    )));
+    ), [
+      { kind: 'package', packageId: input.packageId },
+      { kind: 'release-availability', packageId: input.packageId, version: input.version },
+    ]));
   }
 
   async function getReleaseReadme(
@@ -288,7 +308,7 @@ export function createWorkshopRegistryHttpHandlers(
           && data.rawUrl === registryReleaseReadmeRawApiPath(input.packageId, input.version),
         mismatch: 'Registry README preview does not match the request',
       },
-    )));
+    ), [{ kind: 'package', packageId: input.packageId }]));
   }
 
   async function getReleaseReadmeRaw(
@@ -304,7 +324,7 @@ export function createWorkshopRegistryHttpHandlers(
       }
       if (source.readme === null) return workshopRegistryHttpError('NOT_FOUND');
       const byteLength = Buffer.byteLength(source.readme, 'utf8');
-      return new Response(source.readme, { headers: rawReadmeHeaders(byteLength, dependencies.environment) });
+      return new Response(source.readme, { headers: rawReadmeHeaders(byteLength, dependencies.environment, input.packageId) });
     });
   }
 
@@ -322,7 +342,7 @@ export function createWorkshopRegistryHttpHandlers(
         matches: (data) => releasePartitionMatchesRequest(data, input),
         mismatch: 'Registry release entries do not match the request',
       },
-    )));
+    ), [{ kind: 'package', packageId: input.packageId }]));
   }
 
   async function getReleaseAssets(
@@ -339,7 +359,7 @@ export function createWorkshopRegistryHttpHandlers(
         matches: (data) => releasePartitionMatchesRequest(data, input),
         mismatch: 'Registry release assets do not match the request',
       },
-    )));
+    ), [{ kind: 'package', packageId: input.packageId }]));
   }
 
   async function getReleaseRelations(
@@ -360,7 +380,10 @@ export function createWorkshopRegistryHttpHandlers(
         ),
         mismatch: 'Registry release relations do not match the request',
       },
-    )));
+    ), [
+      { kind: 'package', packageId: input.packageId },
+      { kind: 'release-availability', packageId: input.packageId, version: input.version },
+    ]));
   }
 
   async function getPublisher(
@@ -377,7 +400,7 @@ export function createWorkshopRegistryHttpHandlers(
         matches: (data) => data.publisherId === input.publisherId,
         mismatch: 'Registry publisher detail does not match the request',
       },
-    )));
+    ), [{ kind: 'publisher-profile', publisherId: input.publisherId }]));
   }
 
   async function listPublisherPackages(
@@ -398,7 +421,10 @@ export function createWorkshopRegistryHttpHandlers(
         )),
         mismatch: 'Registry publisher package list escaped its scope',
       },
-    )));
+    ), [
+      { kind: 'publisher-profile', publisherId: input.publisherId },
+      { kind: 'publisher-packages', publisherId: input.publisherId },
+    ]));
   }
 
   async function listTargets(request: Request): Promise<Response> {
@@ -408,7 +434,7 @@ export function createWorkshopRegistryHttpHandlers(
       registryTargetsResponseEnvelopeSchemaV1,
       WorkshopRegistryProtocolSchemaVersion,
       await dependencies.getRequestService().listTargets(query),
-    )));
+    ), [{ kind: 'targets' }]));
   }
 
   return Object.freeze({

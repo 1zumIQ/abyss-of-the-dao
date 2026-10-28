@@ -16,7 +16,7 @@ const mocks = vi.hoisted(() => ({
   drainRegistryMetadata: vi.fn(async () => ({ status: 'empty' as const })),
   maintainRegistry: async () => ({
     initialDrain: {
-      succeededCount: 0, recoveredCount: 0, hasMore: false, hasContentChanges: false,
+      succeededCount: 0, recoveredCount: 0, hasMore: false, hasContentChanges: false, requestIds: [],
     },
     action: { kind: 'none', reason: 'descriptor_fresh' },
   }),
@@ -108,7 +108,7 @@ function cacheRefreshFixture() {
       } }),
     ] as const),
     ['/workshop/api/registry/packages', new Response('packages', {
-      headers: publicRegistryReadHeaders(environment),
+      headers: publicRegistryReadHeaders(environment, [{ kind: 'directory' }]),
     })],
     ['/unrelated', new Response('unrelated', { headers: { 'Cache-Tag': encodeCloudflareCacheTag('other-content') } })],
   ]);
@@ -128,7 +128,7 @@ function cacheRefreshFixture() {
   });
   const maintenance = createWorkshopConsumerCacheRefreshHandler({
     environment,
-    refreshConsumerPages: revalidateWorkshopConsumerCache,
+    refreshConsumerPages: () => revalidateWorkshopConsumerCache(),
   });
   installVinextFetchHandlerStub(async (request, _environment, context) => {
     expect(ack).not.toHaveBeenCalled();

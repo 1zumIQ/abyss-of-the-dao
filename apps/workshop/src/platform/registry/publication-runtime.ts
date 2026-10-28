@@ -28,11 +28,13 @@ import {
 } from '@daoyuan/registry/server/publication/maintenance';
 import type { WorkshopRegistryPublicationBusinessPort } from '@daoyuan/registry/server/publication/publication-context';
 import { createWorkshopRegistryPublicationService } from '@daoyuan/registry/server/publication/service';
+import type { WorkshopRegistryConsumerCacheInvalidationService } from '@daoyuan/registry/server/publication/consumer-cache-invalidation';
 
 export type WorkshopRegistryPublicationRuntime = Readonly<{
   stepService: WorkshopRegistryPublicationWorkflowStepService;
   metadataQueueDrainer: WorkshopRegistryMetadataQueueDrainer;
   maintenanceService: WorkshopRegistryMaintenanceService;
+  cacheInvalidationService: WorkshopRegistryConsumerCacheInvalidationService;
 }>;
 
 /**
@@ -86,5 +88,6 @@ export function createWorkshopRegistryPublicationRuntime(
     stepService: service,
     metadataQueueDrainer: service,
     maintenanceService,
+    cacheInvalidationService: service,
   });
 }

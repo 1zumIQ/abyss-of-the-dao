@@ -1,6 +1,12 @@
 import 'server-only';
 
 import {
+  REGISTRY_CONSUMER_CACHE_REFRESH_HEADER,
+  registryConsumerCacheRefreshCodec,
+  type RegistryConsumerCacheRefreshTarget,
+} from '@daoyuan/registry/domain/consumer-cache-invalidation';
+
+import {
   workshopMaintenanceExecutionEnvironmentSchema,
   workshopMaintenanceSecretSchema,
 } from '@/platform/maintenance';
@@ -8,6 +14,7 @@ import {
   sanitizedWorkshopErrorSchema,
   type SanitizedWorkshopError,
 } from '@daoyuan/workshop-observability/failure';
+import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 
 const INTERNAL_MAINTENANCE_ORIGIN = 'https://workshop.internal';
 const CONSUMER_CACHE_PATH = (
@@ -88,6 +95,7 @@ function fail(
 
 function createRequest(
   environment: WorkshopCloudflareMaintenanceRequestEnvironment,
+  target?: RegistryConsumerCacheRefreshTarget,
 ): Request {
   const parsedEnvironment = workshopMaintenanceExecutionEnvironmentSchema.safeParse(
     environment.DAOYUAN_ENVIRONMENT,
@@ -112,6 +120,9 @@ function createRequest(
       headers: {
         Accept: '*/*',
         Authorization: `Bearer ${secret.data}`,
+        ...(target === undefined ? {} : {
+          [REGISTRY_CONSUMER_CACHE_REFRESH_HEADER]: registryConsumerCacheRefreshCodec.encodeJson(target),
+        }),
       },
       redirect: 'manual',
     });
@@ -142,11 +153,12 @@ async function dispatchRequest(
   }
 }
 
-export async function refreshWorkshopConsumerPages(
+async function performConsumerCacheRefresh(
   dispatch: WorkshopMaintenanceRequestDispatch,
   environment: WorkshopCloudflareMaintenanceRequestEnvironment,
+  target?: RegistryConsumerCacheRefreshTarget,
 ): Promise<void> {
-  const request = createRequest(environment);
+  const request = createRequest(environment, target);
   const response = await dispatchRequest(dispatch, request);
   let accepted: boolean;
   try {
@@ -156,5 +168,29 @@ export async function refreshWorkshopConsumerPages(
   }
   if (!accepted) {
     await rejectResponse(response);
+  }
+}
+
+/** Scoped invalidation is an optimization; retry without a target to retain full-refresh correctness. */
+export async function refreshWorkshopConsumerPages(
+  dispatch: WorkshopMaintenanceRequestDispatch,
+  environment: WorkshopCloudflareMaintenanceRequestEnvironment,
+  target?: RegistryConsumerCacheRefreshTarget,
+): Promise<void> {
+  try {
+    await performConsumerCacheRefresh(dispatch, environment, target);
+  } catch (error) {
+    if (target === undefined) throw error;
+    // Report the recovered failure so a broken scoped path cannot silently
+    // turn every refresh into a full purge.
+    reportWorkshopFailure(error, {
+      level: 'warning',
+      boundary: 'maintenance',
+      subsystem: 'registry',
+      operation: 'refresh_scoped_consumer_cache',
+      retryable: true,
+      errorProjection: projectWorkshopCloudflareMaintenanceRequestFailure(error),
+    });
+    await performConsumerCacheRefresh(dispatch, environment);
   }
 }

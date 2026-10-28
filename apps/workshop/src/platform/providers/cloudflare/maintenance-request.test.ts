@@ -1,4 +1,6 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { REGISTRY_CONSUMER_CACHE_REFRESH_HEADER, registryConsumerCacheRefreshCodec } from '@daoyuan/registry/domain/consumer-cache-invalidation';
+import { installWorkshopFailureReporter } from '@daoyuan/workshop-observability/server/reporter';
 
 import {
   projectWorkshopCloudflareMaintenanceRequestFailure,
@@ -7,6 +9,10 @@ import {
 
 const previewSecret = 'cHJldmlldy1pbnRlcm5hbC1tYWludGVuYW5jZS1zZWNyZXQ';
 const productionSecret = 'cHJvZHVjdGlvbi1pbnRlcm5hbC1jcm9uLXNlY3JldA';
+const requestTarget = {
+  kind: 'requests' as const,
+  requestIds: ['01a17966-175a-723b-a7a4-45951df351da'],
+};
 
 function environment(
   target: 'development' | 'preview' | 'production',
@@ -24,6 +30,8 @@ function environment(
 }
 
 describe('Workshop Cloudflare internal maintenance requests', () => {
+  afterEach(() => installWorkshopFailureReporter(() => undefined));
+
   it.each([
     ['preview', previewSecret],
     ['production', productionSecret],
@@ -62,6 +70,52 @@ describe('Workshop Cloudflare internal maintenance requests', () => {
       code: 'WORKSHOP_CLOUDFLARE_MAINTENANCE_REQUEST_FAILED',
     });
     expect(dispatch).not.toHaveBeenCalled();
+  });
+
+  it('adds a versioned target without changing the existing authenticated GET transport', async () => {
+    const dispatch = vi.fn(async (request: Request) => {
+      expect(request.method).toBe('GET');
+      expect(new URL(request.url).search).toBe('');
+      const header = request.headers.get(REGISTRY_CONSUMER_CACHE_REFRESH_HEADER);
+      expect(registryConsumerCacheRefreshCodec.decodeJson(header!).data).toEqual(requestTarget);
+      // A previous receiver ignores this additive header and retains its full refresh.
+      return new Response(null, { status: 204 });
+    });
+    await expect(
+      refreshWorkshopConsumerPages(dispatch, environment('production'), requestTarget),
+    ).resolves.toBeUndefined();
+    expect(dispatch).toHaveBeenCalledOnce();
+  });
+
+  it('reports a failed scoped refresh and falls back to the headerless full refresh', async () => {
+    const reporter = vi.fn();
+    installWorkshopFailureReporter(reporter);
+    const dispatch = vi.fn(async (request: Request): Promise<Response> => {
+      if (request.headers.has(REGISTRY_CONSUMER_CACHE_REFRESH_HEADER)) {
+        return new Response(null, { status: 503 });
+      }
+      return new Response(null, { status: 204 });
+    });
+
+    await expect(
+      refreshWorkshopConsumerPages(dispatch, environment('preview'), requestTarget),
+    ).resolves.toBeUndefined();
+    expect(dispatch).toHaveBeenCalledTimes(2);
+    expect(
+      dispatch.mock.calls[0]?.[0].headers.get(REGISTRY_CONSUMER_CACHE_REFRESH_HEADER),
+    ).not.toBeNull();
+    expect(
+      dispatch.mock.calls[1]?.[0].headers.get(REGISTRY_CONSUMER_CACHE_REFRESH_HEADER),
+    ).toBeNull();
+    expect(reporter).toHaveBeenCalledExactlyOnceWith(
+      expect.any(Error),
+      expect.objectContaining({
+        level: 'warning',
+        operation: 'refresh_scoped_consumer_cache',
+        errorProjection: expect.objectContaining({ reason: 'response_rejected', providerStatus: 503 }),
+      }),
+      undefined,
+    );
   });
 
   it('requires the exact successful consumer-cache response', async () => {
