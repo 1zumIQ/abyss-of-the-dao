@@ -4,7 +4,6 @@ import { useTranslations, useLocale } from '@daoyuan/i18n/react';
 import { messages } from '../messages';
 
 
-import { Button } from '@daoyuan/ui/button';
 import { Checkbox } from '@daoyuan/ui/checkbox';
 import { Field, FieldLabel } from '@daoyuan/ui/field';
 import { InputFeedback } from '@daoyuan/ui/feedback';
@@ -40,7 +39,6 @@ import { HelpHint } from '@daoyuan/ui/help-hint';
 
 import { WORKSHOP_ENTRY_TEXT_MAX_LENGTH } from '@daoyuan/domain/mod-content';
 import { workshopScriptDataSchemaV1, type WorldbookTriggerV1 } from '@daoyuan/domain/entry-content/kind-content';
-import { ArrowDown, ArrowUp, Trash2 } from 'lucide-react';
 
 import {
   TextCodeEditor,
@@ -62,6 +60,8 @@ import type {
   DraftScriptEntryV1,
   DraftWorldbookEntityV1,
 } from '@daoyuan/domain/entry-content/draft-content';
+import { ScriptButtons } from './ScriptButtons';
+import { ScriptFileUpload } from './ScriptFileUpload';
 
 
 type WorldbookDraft = DraftWorldbookEntityV1['worldbook'];
@@ -1120,12 +1120,31 @@ function ScriptDataField({ disabled, id, onChange, value }: Readonly<{
     setText(formatScriptData(value));
     setInvalid(false);
   }, [value]);
+  const acceptText = (next: string): ScriptDraft['data'] | null => {
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(next);
+    } catch {
+      setInvalid(true);
+      return null;
+    }
+    const data = workshopScriptDataSchemaV1.safeParse(parsed);
+    setInvalid(!data.success);
+    if (!data.success) return null;
+    emitted.current = data.data;
+    onChange(data.data);
+    return data.data;
+  };
   const errorId = `${id}-error`;
   return (
-    <Field>
+    <Field className="c-entries-fields__code">
       <div className="c-entries-field-label-row">
         <FieldLabel id={`${id}-label`}>{translateCopy("scriptfields.data")}</FieldLabel>
         <HelpHint label={translateCopy("scriptfields.data")} size="compact">{translateCopy("scriptfields.dataHint")}</HelpHint>
+        <ScriptFileUpload id={`${id}-upload`} kind="json" disabled={disabled} onImport={(next) => {
+          const data = acceptText(next);
+          if (data) setText(formatScriptData(data));
+        }} />
       </div>
       <InputFeedback label={translateCopy("scriptfields.data")} message={invalid ? translateCopy("scriptfields.dataInvalid") : null} descriptionId={errorId}>
         <TextCodeEditor
@@ -1140,18 +1159,7 @@ function ScriptDataField({ disabled, id, onChange, value }: Readonly<{
           aria-describedby={invalid ? errorId : undefined}
           onChange={(next) => {
             setText(next);
-            let parsed: unknown;
-            try {
-              parsed = JSON.parse(next);
-            } catch {
-              setInvalid(true);
-              return;
-            }
-            const data = workshopScriptDataSchemaV1.safeParse(parsed);
-            setInvalid(!data.success);
-            if (!data.success) return;
-            emitted.current = data.data;
-            onChange(data.data);
+            acceptText(next);
           }}
         />
       </InputFeedback>
@@ -1185,19 +1193,6 @@ export function ScriptFields({
       codeEditorRef.current?.focusAt(textPosition);
     }
   }, [focusTargetId, idPrefix, textPosition]);
-  const buttons = content.button.buttons;
-  const setButtons = (next: ScriptDraft['button']['buttons']) => onChange({
-    ...content,
-    button: { ...content.button, buttons: next },
-  });
-  const moveButton = (index: number, offset: -1 | 1) => {
-    const target = index + offset;
-    if (target < 0 || target >= buttons.length) return;
-    const next = [...buttons];
-    [next[index], next[target]] = [next[target]!, next[index]!];
-    setButtons(next);
-  };
-
   return (
     <div className="c-entries-fields">
       <p className="c-entries-hint" role="note">{translateCopy("scriptfields.codeIsText")}</p>
@@ -1206,10 +1201,11 @@ export function ScriptFields({
         <Input id={`${idPrefix}-name`} value={content.name} maxLength={WORKSHOP_ENTRY_TEXT_MAX_LENGTH} disabled={disabled} onChange={(event) => onChange({ ...content, name: event.currentTarget.value })} />
       </Field>
       <BooleanField name={`${idPrefix}-enabled`} label={translateCopy("scriptfields.enabledByDefault")} checked={content.enabled} disabled={disabled} onChange={(enabled) => onChange({ ...content, enabled })} />
-      <Field>
+      <Field className="c-entries-fields__code">
         <div className="c-entries-field-label-row">
           <FieldLabel id={`${idPrefix}-code-label`}>{translateCopy("scriptfields.code")}</FieldLabel>
           <HelpHint label={translateCopy("scriptfields.code")} size="compact">{translateCopy("scriptfields.codeHint")}</HelpHint>
+          <ScriptFileUpload id={`${idPrefix}-code-upload`} kind="javascript" disabled={disabled} onImport={(code) => onChange({ ...content, content: code })} />
         </div>
         <TextCodeEditor
           ref={codeEditorRef}
@@ -1253,47 +1249,7 @@ export function ScriptFields({
         )}
       </Field>
       <fieldset className="c-entries-fields" id={`${idPrefix}-buttons`} aria-label={translateCopy("scriptfields.buttons")}>
-        <BooleanField
-          name={`${idPrefix}-buttons-enabled`}
-          label={translateCopy("scriptfields.showButtons")}
-          checked={content.button.enabled}
-          disabled={disabled}
-          onChange={(enabled) => onChange({ ...content, button: { ...content.button, enabled } })}
-        />
-        {buttons.length === 0 ? <p className="c-entries-hint">{translateCopy("scriptfields.noButtons")}</p> : (
-          <ol className="c-entries-fields">
-            {buttons.map((button, index) => {
-              const position = String(index + 1);
-              return (
-                <li key={index} className="c-entries-fields__grid c-entries-fields__grid--compact">
-                  <Input
-                    id={`${idPrefix}-button-${index}-name`}
-                    aria-label={translateCopy("scriptfields.buttonName", { value1: position })}
-                    value={button.name}
-                    maxLength={WORKSHOP_ENTRY_TEXT_MAX_LENGTH}
-                    disabled={disabled}
-                    onChange={(event) => setButtons(buttons.map((item, itemIndex) => (
-                      itemIndex === index ? { ...item, name: event.currentTarget.value } : item
-                    )))}
-                  />
-                  <Checkbox
-                    id={`${idPrefix}-button-${index}-visible`}
-                    aria-label={translateCopy("scriptfields.buttonVisible", { value1: position })}
-                    checked={button.visible}
-                    disabled={disabled}
-                    onCheckedChange={(visible) => setButtons(buttons.map((item, itemIndex) => (
-                      itemIndex === index ? { ...item, visible: visible === true } : item
-                    )))}
-                  />
-                  <Button type="button" size="icon-xs" variant="ghost" aria-label={translateCopy("scriptfields.moveButtonUp", { value1: position })} disabled={disabled || index === 0} onClick={() => moveButton(index, -1)}><ArrowUp aria-hidden="true" /></Button>
-                  <Button type="button" size="icon-xs" variant="ghost" aria-label={translateCopy("scriptfields.moveButtonDown", { value1: position })} disabled={disabled || index === buttons.length - 1} onClick={() => moveButton(index, 1)}><ArrowDown aria-hidden="true" /></Button>
-                  <Button type="button" size="icon-xs" variant="ghost" aria-label={translateCopy("scriptfields.removeButton", { value1: position })} disabled={disabled} onClick={() => setButtons(buttons.filter((_, itemIndex) => itemIndex !== index))}><Trash2 aria-hidden="true" /></Button>
-                </li>
-              );
-            })}
-          </ol>
-        )}
-        <Button type="button" size="sm" variant="outline" disabled={disabled} onClick={() => setButtons([...buttons, { name: '', visible: true }])}>{translateCopy("scriptfields.addButton")}</Button>
+        <ScriptButtons content={content} disabled={disabled} idPrefix={`${idPrefix}-button`} onChange={onChange} />
       </fieldset>
       <ScriptDataField
         id={`${idPrefix}-data`}
