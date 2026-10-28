@@ -5,7 +5,6 @@ export interface PackageGridProps<
   Item extends PublicPackageListItemV1 = PublicPackageListItemV1,
 > {
   items: readonly Item[];
-  layout?: 'list' | 'gallery';
   downloadCounts: ReadonlyMap<string, number> | null;
   showPublisher?: boolean;
   renderAction?: (item: Item) => ReactNode;
