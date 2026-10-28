@@ -3,20 +3,23 @@ import { describe, expect, it } from 'vitest';
 import { OPENING_PARAGRAPH_MAX_LENGTH, OPENING_PRESET_MAX_BYTES, openingPresetContentSchema } from '@daoyuan/domain/opening/contracts';
 
 import { WORKSHOP_COVER_ASSET_PATH } from '@daoyuan/domain/assets';
-import { authoringDraftDataSchemaV2 } from '@daoyuan/domain/mod-content';
+import { authoringDraftDataSchema } from '@daoyuan/domain/mod-content';
 
+import { packageLocator } from './findings';
 import { analyzeSnapshotResourceReferences } from './resource-analysis';
 import {
   archiveClosureRule,
   packageIdentitySemverRule,
   relationsGraphRule,
   resourceReferencesRule,
+  scriptCodeRule,
   submissionSchemaRule,
   tavernInstallabilityRule,
   unusedAssetsRule,
 } from './rules';
 import {
   createValidationAssetSourcesForDraft as assetSourcesForDraft,
+  createValidScriptValidationDraft,
   createValidTrustedCatalog,
   createValidValidationDraft,
   createValidValidationDraftWithAssets as draftWithAssets,
@@ -124,11 +127,51 @@ describe('active Workshop validation rules', () => {
     ]);
   });
 
+  it('locates script module loads at their entry code range without flagging look-alike text', async () => {
+    const draft = createValidValidationDraft();
+    const scriptEntryId = 'entry_01890d57-02d8-7cc1-98a1-123456789ad1';
+    const scriptDraft = authoringDraftDataSchema.parse({
+      ...draft,
+      entries: {
+        ...draft.entries,
+        [scriptEntryId]: {
+          type: 'script',
+          content: {
+            name: 'Round counter',
+            enabled: false,
+            content: [
+              'const note = "import x from \'y\'";',
+              'const api = { import: () => 1 };',
+              'export * from "./elsewhere.js";',
+            ].join('\n'),
+            info: '',
+            button: { enabled: true, buttons: [] },
+            data: {},
+            export_with: { data: true, button: true },
+          },
+        },
+      },
+      ordering: { ...draft.ordering, scriptOrder: [scriptEntryId] },
+    });
+    expect(await scriptCodeRule.evaluate(createValidValidationSnapshot({ draft: scriptDraft }))).toEqual([
+      expect.objectContaining({
+        code: 'script_reexport_unsupported',
+        locator: {
+          area: 'entries',
+          target: { kind: 'entry', entryId: scriptEntryId },
+          pointer: '/content/content',
+          textRange: { start: { line: 3, column: 1 }, end: { line: 3, column: 32 } },
+        },
+      }),
+    ]);
+    expect(await scriptCodeRule.evaluate(createValidValidationSnapshot({ draft }))).toEqual([]);
+  });
+
   it('accepts supported Tavern behavior and locates target bounds', async () => {
     const draft = createValidValidationDraft();
     const entry = draft.entries[validationTestIds.entryId];
     if (entry?.type !== 'worldbook') throw new Error('Expected fixture entry');
-    const groupedDraft = authoringDraftDataSchemaV2.parse({
+    const groupedDraft = authoringDraftDataSchema.parse({
       ...draft,
       entries: {
         ...draft.entries,
@@ -157,7 +200,7 @@ describe('active Workshop validation rules', () => {
     )).toEqual([]);
 
     const regexEntryId = 'entry_01890d57-02d8-7cc1-98a1-123456789ac1';
-    const incompatibleDraft = authoringDraftDataSchemaV2.parse({
+    const incompatibleDraft = authoringDraftDataSchema.parse({
       ...groupedDraft,
       entries: {
         ...groupedDraft.entries,
@@ -263,6 +306,7 @@ describe('active Workshop validation rules', () => {
           id: orphanId,
           type: 'dlc',
           releases: [{
+            contentVersion: 1,
             availability: 'available',
             version: '1.0.0',
             artifactSha256: 'a'.repeat(64),
@@ -289,7 +333,7 @@ describe('active Workshop validation rules', () => {
     if (entry?.type !== 'worldbook') throw new Error('Expected fixture entry');
     const worldbookId = 'entry_01890d57-02d8-7cc1-98a1-123456789ac1';
     const snapshot = createValidValidationSnapshot({
-      draft: authoringDraftDataSchemaV2.parse({
+      draft: authoringDraftDataSchema.parse({
         ...draft,
         readme: '[Docs](https://example.com?q=safe)\n',
         entries: {
@@ -478,7 +522,7 @@ describe('active Workshop validation rules', () => {
     );
     const ids = Object.keys(draft.assets);
     const duplicateHash = 'e'.repeat(64);
-    const duplicatedDraft = authoringDraftDataSchemaV2.parse({
+    const duplicatedDraft = authoringDraftDataSchema.parse({
       ...draft,
       assets: Object.fromEntries(Object.entries(draft.assets).map(([id, asset], index) => [id, {
         ...asset,
@@ -504,12 +548,103 @@ describe('active Workshop validation rules', () => {
   });
 });
 
+describe('archive submission closure', () => {
+  const { entryId, scriptEntryId } = validationTestIds;
+  const finding = (code: string, message: string, pointer: string) => ({
+    code,
+    message,
+    locator: packageLocator(pointer),
+    relatedLocators: [],
+  });
+  const worldbookOrderIncomplete = finding(
+    'worldbook_order_incomplete',
+    'Worldbook order must be a complete duplicate-free entry permutation',
+    '/ordering/worldbookOrder',
+  );
+  const scriptOrderIncomplete = finding(
+    'script_order_incomplete',
+    'Script order must be a complete duplicate-free entry permutation',
+    '/ordering/scriptOrder',
+  );
+
+  it.each([
+    ['mixed', createValidScriptValidationDraft],
+    ['script-only', () => {
+      const draft = createValidScriptValidationDraft();
+      delete draft.entries[entryId];
+      return { ...draft, ordering: { ...draft.ordering, worldbookOrder: [] } };
+    }],
+  ])('closes the scripts of a %s Draft against their own order', async (_, createDraft) => {
+    expect(await archiveClosureRule.evaluate(createValidValidationSnapshot({ draft: createDraft() })))
+      .toEqual([]);
+  });
+
+  it.each([
+    ['missing', []],
+    ['duplicated', [scriptEntryId, scriptEntryId]],
+    ['foreign', [scriptEntryId, entryId]],
+  ])('reports a %s script order in the script group only', async (_, scriptOrder) => {
+    const snapshot = createValidValidationSnapshot({ draft: createValidScriptValidationDraft() });
+    snapshot.draft.data.ordering.scriptOrder = scriptOrder;
+
+    expect(await archiveClosureRule.evaluate(snapshot)).toEqual([scriptOrderIncomplete]);
+  });
+
+  it('reports each incomplete order group of a script-bearing Draft in signed order', async () => {
+    const snapshot = createValidValidationSnapshot({ draft: createValidScriptValidationDraft() });
+    snapshot.draft.data.ordering.worldbookOrder = [entryId, scriptEntryId];
+    snapshot.draft.data.ordering.scriptOrder = [];
+
+    expect(await archiveClosureRule.evaluate(snapshot)).toEqual([
+      worldbookOrderIncomplete,
+      scriptOrderIncomplete,
+    ]);
+  });
+
+  // Exact scriptless output of `archive.submission-closure@2` before script order closure.
+  it.each([
+    ['the valid fixture', () => createValidValidationSnapshot(), []],
+    ['a Worldbook entry missing from its order', () => {
+      const snapshot = createValidValidationSnapshot();
+      snapshot.draft.data.ordering.worldbookOrder = [];
+      return snapshot;
+    }, [worldbookOrderIncomplete]],
+    ['every incomplete order and an empty archive', () => {
+      const draft = draftWithAssets([], '.hero { color: white; }');
+      const snapshot = createValidValidationSnapshot({ draft });
+      snapshot.draft.data.entries = {};
+      snapshot.draft.data.styles = {};
+      snapshot.draft.data.ordering.regexOrder = [entryId];
+      return snapshot;
+    }, [
+      worldbookOrderIncomplete,
+      finding(
+        'regex_order_incomplete',
+        'Regex order must be a complete duplicate-free entry permutation',
+        '/ordering/regexOrder',
+      ),
+      finding(
+        'style_order_incomplete',
+        'Style order must be a complete duplicate-free file permutation',
+        '/ordering/styleOrder',
+      ),
+      finding(
+        'archive_empty',
+        'A submission archive must contain runtime content or an opening preset',
+        '/entries',
+      ),
+    ]],
+  ])('keeps the scriptless findings for %s', async (_, createSnapshot, expected) => {
+    expect(await archiveClosureRule.evaluate(createSnapshot())).toEqual(expected);
+  });
+});
+
 
 describe('opening preset submission rules', () => {
   it('accepts a pure data submission without inventing dependency or runtime entries', async () => {
     const base = createValidValidationDraft();
     const presetId = 'entry_01890d57-02d8-7cc1-98a1-123456789ad1';
-    const draft = { ...base, dependencies: {}, entries: {}, openingPresets: { [presetId]: { displayName: '山中起步', scope: 'partial' as const, values: { protagonist: { identity: '山中人' } } } }, ordering: { worldbookOrder: [], regexOrder: [], styleOrder: [], openingPresetOrder: [presetId] } };
+    const draft = { ...base, dependencies: {}, entries: {}, openingPresets: { [presetId]: { displayName: '山中起步', scope: 'partial' as const, values: { protagonist: { identity: '山中人' } } } }, ordering: { worldbookOrder: [], regexOrder: [], styleOrder: [], openingPresetOrder: [presetId], scriptOrder: [] } };
     const snapshot = createValidValidationSnapshot({ draft });
     expect(await relationsGraphRule.evaluate(snapshot)).toEqual([]);
     expect(await submissionSchemaRule.evaluate(snapshot)).toEqual([]);

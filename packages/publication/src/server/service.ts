@@ -10,7 +10,7 @@ import type { NormalizedPrivateImageMetadataV1 } from '@daoyuan/domain/assets';
 import {
   PUBLICATION_ASSET_CONTENT_TYPE,
   publicationBuildCodec,
-  publicationBuildDataSchemaV3,
+  publicationBuildDataSchemaV4,
   publicationExecutionFenceSchemaV1,
   publicationWorkflowArtifactResultSchema,
   publicationWorkflowAssetResultSchema,
@@ -378,7 +378,7 @@ export function createWorkshopPublicationStepService<Transaction>(
             return { ok: false, code: 'data_integrity' } as const;
           }
           const build = existing?.build ?? encodePublicationBuildWithVerifiedPlan(
-            publicationBuildDataSchemaV3.parse({
+            publicationBuildDataSchemaV4.parse({
               buildId: generateId(),
               releasePublicationId: plan.sourceLineage.releasePublicationId,
               buildPlan: read.buildPlan.envelope,

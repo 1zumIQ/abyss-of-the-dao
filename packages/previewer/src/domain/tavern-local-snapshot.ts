@@ -1,11 +1,11 @@
 import {
-  encodeWorkshopTavernSnapshotBytesV5,
+  encodeWorkshopTavernSnapshotBytesV6,
   normalizeWorkshopTavernSnapshot,
   projectWorkshopTavernRegexObservableV2,
   projectWorkshopTavernWorldbookObservableV2,
   type WorkshopTavernObservedRegexV1,
   type WorkshopTavernObservedWorldbookEntryV2,
-  type WorkshopTavernSnapshotV2,
+  type WorkshopTavernSnapshotV4,
 } from '@daoyuan/domain/tavern';
 
 import type { LocalJsonObject } from './bounded-json';
@@ -16,7 +16,10 @@ import type {
   LocalSnapshotV1,
   LocalWorldbookProjectionV1,
 } from './local-snapshot';
-import { resolveLocalRegexEffectiveEnabledV1 } from './local-snapshot';
+import {
+  projectLocalCharacterScriptsV1,
+  resolveLocalRegexEffectiveEnabledV1,
+} from './local-snapshot';
 import {
   projectWorkshopTavernObservableToCompatibilityContentV1,
 } from './tavern-content-compatibility';
@@ -93,7 +96,7 @@ function projectWorldbook(
 function projectRegex(
   regex: WorkshopTavernObservedRegexV1,
   sourceIndex: number,
-  execution: WorkshopTavernSnapshotV2['environment']['regexExecution'],
+  execution: WorkshopTavernSnapshotV4['environment']['regexExecution'],
 ): LocalRegexProjectionV1 {
   return Object.freeze({
     kind: 'regex',
@@ -125,7 +128,7 @@ export function createLocalSnapshotFromWorkshopTavern(
   input: unknown,
 ): LocalSnapshotV1 {
   const snapshot = normalizeWorkshopTavernSnapshot(input);
-  const bytes = encodeWorkshopTavernSnapshotBytesV5(snapshot);
+  const bytes = encodeWorkshopTavernSnapshotBytesV6(snapshot);
   return createLocalSnapshotFromVerifiedWorkshopTavern(snapshot, bytes.byteLength);
 }
 
@@ -135,25 +138,39 @@ export function createLocalSnapshotFromWorkshopTavern(
  * clone on the memory-sensitive Tavern ingress path.
  */
 export function createLocalSnapshotFromVerifiedWorkshopTavern(
-  snapshot: WorkshopTavernSnapshotV2,
+  snapshot: WorkshopTavernSnapshotV4,
   transferredBytes: number,
 ): LocalSnapshotV1 {
   const localEntries = snapshot.worldbookEntries.length
     + snapshot.regexes.length
-    + snapshot.externalRegexes.length;
+    + snapshot.externalRegexes.length
+    + snapshot.scripts.length;
   const worldbookRecords = snapshot.worldbookEntries.map(({ entry }) => (
     toCompatibilityWorldbookRecord(entry)
   ));
   const regexRecords = snapshot.regexes.map(({ regex }) => (
     toCompatibilityRegexRecord(regex)
   ));
+  // The captured top-level scripts in Helper's native shape, which a card
+  // file of the same character carries in the same extension field.
+  const scriptRecords = snapshot.scripts.map(({ script }) => ({ type: 'script', ...script }));
   const raw = freezeTree({
     data: {
       name: snapshot.cardName,
       character_book: { entries: worldbookRecords },
-      extensions: { regex_scripts: regexRecords },
+      extensions: {
+        regex_scripts: regexRecords,
+        tavern_helper: { scripts: scriptRecords },
+      },
     },
   }) as LocalJsonObject;
+  const scripts = projectLocalCharacterScriptsV1(
+    scriptRecords,
+    snapshot.environment.scriptExecution,
+  );
+  if (scripts === null) {
+    throw new TypeError('Captured Tavern Helper scripts are not a native collection');
+  }
   const projection: LocalCardProjectionV1 = Object.freeze({
     cardName: snapshot.cardName,
     worldbooks: Object.freeze(snapshot.worldbookEntries.map(
@@ -166,6 +183,7 @@ export function createLocalSnapshotFromVerifiedWorkshopTavern(
         snapshot.environment.regexExecution,
       ),
     )),
+    scripts,
   });
   const externalRegexes = Object.freeze(snapshot.externalRegexes.map(
     ({ scope, regex }): LocalExternalRegexV1 => {
@@ -189,6 +207,7 @@ export function createLocalSnapshotFromVerifiedWorkshopTavern(
       utf8Bytes: transferredBytes,
       worldbookEntries: snapshot.worldbookEntries.length,
       regexEntries: snapshot.regexes.length + snapshot.externalRegexes.length,
+      scriptEntries: snapshot.scripts.length,
       localEntries,
     }),
     tavern: Object.freeze({
@@ -208,6 +227,9 @@ export function createLocalSnapshotFromVerifiedWorkshopTavern(
         })
       ))),
       regexSources: Object.freeze(snapshot.regexes.map(({ sourceId, managed }) => (
+        Object.freeze({ sourceId, managed: managed === null ? null : freezeTree(managed) })
+      ))),
+      scriptSources: Object.freeze(snapshot.scripts.map(({ sourceId, managed }) => (
         Object.freeze({ sourceId, managed: managed === null ? null : freezeTree(managed) })
       ))),
     }),

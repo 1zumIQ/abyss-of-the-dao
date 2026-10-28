@@ -28,7 +28,7 @@ export const release = {
   tags: ['character', 'gameplay'],
   publishedAt: '2026-10-18T00:00:00.000000Z',
   availability: 'available',
-  contentCounts: { openingPresets: 0, worldbook: 0, character: entries.length, regex: 0, styles: 0, assets: 0 },
+  contentCounts: { openingPresets: 0, worldbook: 0, character: entries.length, regex: 0, script: 0, styles: 0, assets: 0 },
   relationCounts: { dependencies: dependencies.length, conflicts: conflicts.length },
   relations: { dependencies, conflicts, totalCount: dependencies.length + conflicts.length, truncated: false },
   artifact: { sha256: 'a'.repeat(64), byteLength: 2_048, mediaType: DYMOD_ARTIFACT_MEDIA_TYPE },

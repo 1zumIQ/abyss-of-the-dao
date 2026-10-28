@@ -82,6 +82,15 @@ function hasIntrinsicPrototype(
   return isPlainObjectPrototype(Object.getPrototypeOf(prototype));
 }
 
+/**
+ * Whether an object is a plain JSON object: a null or intrinsic `Object`
+ * prototype from any realm, so values cloned across a frame boundary qualify
+ * while class instances and custom serialization hooks do not.
+ */
+export function isPlainJsonObject(input: object): boolean {
+  return hasIntrinsicPrototype(input, 'Object');
+}
+
 function assertStrictJsonArray(input: readonly unknown[], traversal: JsonTraversal): void {
   if (!hasIntrinsicPrototype(input, 'Array')) {
     rejectNonJsonInput('array subclasses are not JSON values');

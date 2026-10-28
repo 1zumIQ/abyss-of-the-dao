@@ -42,7 +42,6 @@ import {
   verifyRegistryIndexBytesAgainstDescriptorV1,
   encodeRegistryCanonicalJson,
   identifyRegistryIndex,
-  type RegistryIndex,
 } from '@daoyuan/domain/registry/snapshot';
 import {
   releaseDocumentWireSchemaV1,
@@ -823,7 +822,7 @@ async function createSignedFixture(
             },
           })),
         }
-  )) satisfies RegistryIndex['packages'];
+  ));
   const emptyDirectory = await identifyOpeningDirectory({schemaVersion: 1, data: {sources: [], presets: [], atoms: {}}});
   const index = {
     schemaVersion: 3,
@@ -861,7 +860,8 @@ async function createSignedFixture(
         }] : []
       : [cardManifest],
     packages,
-  } satisfies RegistryIndex;
+  };
+  // A shipped V3 wire; identification validates it under its original schema.
   const indexIdentity = await identifyRegistryIndex(index);
   const keyPair = await globalThis.crypto.subtle.generateKey(
     { name: 'Ed25519' },
@@ -3851,6 +3851,7 @@ describe('Workshop preview Worker runtime', () => {
           version: '1.0.1',
           artifactSha256: upgradedArtifactSha256,
         }),
+        contentVersion: 1,
         entries: [expect.objectContaining({ entryId, kind: 'regex' })],
       }]);
       expect(applyPlan.plan.target.packages.map(({ release }) => release.version))
@@ -3980,6 +3981,7 @@ describe('Workshop preview Worker runtime', () => {
     expect(applyPlan.plan.target.packages).toEqual([]);
     expect(applyPlan.plan.source.packages).toEqual([{
       release: expect.objectContaining({ packageId, version }),
+      contentVersion: 1,
       entries: [expect.objectContaining({ entryId, kind: 'regex' })],
     }]);
     expect(applyPlan.plan.evidence).toEqual([

@@ -6,6 +6,7 @@ import {
   createSingleVersionEnvelopeCodec,
   createUnversionedLegacySchema,
   createVersionedEnvelopeCodec,
+  lowestRepresentableDownlevel,
   type SchemaEnvelope,
 } from '@daoyuan/schema/versioned-envelope';
 
@@ -168,3 +169,125 @@ describe('versioned envelope codec', () => {
     })).success).toBe(false);
   });
 });
+
+// Down-level fixture lineage: v1 holds a name, v2 adds tags, v3 adds an optional note.
+const downlevelDataSchemaV1 = z.strictObject({ name: z.string() });
+const downlevelDataSchemaV2 = z.strictObject({ name: z.string(), tags: z.array(z.string()) });
+const downlevelDataSchemaV3 = downlevelDataSchemaV2.extend({ note: z.string().optional() });
+const downlevelEnvelopeSchemaV1 = createEnvelopeSchema(1, downlevelDataSchemaV1);
+const downlevelEnvelopeSchemaV2 = createEnvelopeSchema(2, downlevelDataSchemaV2);
+const downlevelCodec = createVersionedEnvelopeCodec({
+  schemaVersion: 3,
+  dataSchema: downlevelDataSchemaV3,
+  persistedSchema: z.discriminatedUnion('schemaVersion', [
+    downlevelEnvelopeSchemaV1,
+    downlevelEnvelopeSchemaV2,
+    createEnvelopeSchema(3, downlevelDataSchemaV3),
+  ]),
+  migrate: (persisted): z.output<typeof downlevelDataSchemaV3> => persisted.schemaVersion === 1
+    ? { ...persisted.data, tags: [] }
+    : persisted.data,
+  downlevel: [
+    { schemaVersion: 1, envelopeSchema: downlevelEnvelopeSchemaV1, lower: ({ name }) => ({ name }) },
+    { schemaVersion: 2, envelopeSchema: downlevelEnvelopeSchemaV2, lower: (data) => data },
+  ],
+});
+
+describe('versioned envelope down-level emission', () => {
+  it('emits the lowest registered version that represents the data exactly', () => {
+    expect(downlevelCodec.encode({ name: '道源', tags: [] })).toEqual({
+      schemaVersion: 1,
+      data: { name: '道源' },
+    });
+    expect(downlevelCodec.encodeJson({ name: '道源', tags: [] }))
+      .toBe('{"schemaVersion":1,"data":{"name":"道源"}}');
+    // V1 validates without the tags but reads back without them: an approximation.
+    expect(downlevelCodec.encode({ name: '道源', tags: ['a'] })).toEqual({
+      schemaVersion: 2,
+      data: { name: '道源', tags: ['a'] },
+    });
+    // Strict v2 rejects the note, and v1 cannot read it back.
+    expect(downlevelCodec.encode({ name: '道源', tags: [], note: 'n' })).toEqual({
+      schemaVersion: 3,
+      data: { name: '道源', tags: [], note: 'n' },
+    });
+    expect(() => downlevelCodec.encode({ name: 1, tags: [] } as never)).toThrow(z.ZodError);
+    expectTypeOf<ReturnType<typeof downlevelCodec.encode>['schemaVersion']>()
+      .toEqualTypeOf<1 | 2 | 3>();
+    expectTypeOf<ReturnType<typeof codec.encode>>()
+      .toEqualTypeOf<SchemaEnvelope<2, { name: string; enabled: boolean }>>();
+  });
+
+  it('every emitted version reads back to the data it was given', () => {
+    for (const data of [
+      { name: 'a', tags: [] },
+      { name: 'b', tags: ['x', 'y'] },
+      { name: 'c', tags: ['x'], note: '' },
+    ]) {
+      expect(downlevelCodec.decode(downlevelCodec.encode(data)).data).toEqual(data);
+    }
+  });
+
+  it('encodes at an exact registered version without re-choosing', () => {
+    const data = { name: '道源', tags: [] };
+    expect(downlevelCodec.encodeAt(2, data)).toEqual({ schemaVersion: 2, data });
+    expect(downlevelCodec.encodeAt(3, data)).toEqual({ schemaVersion: 3, data });
+    expect(downlevelCodec.encodeAt(1, data)).toEqual(downlevelCodec.encode(data));
+    expect(() => downlevelCodec.encodeAt(1, { name: '道源', tags: ['a'] })).toThrow(TypeError);
+    expect(() => downlevelCodec.encodeAt(4 as never, data)).toThrow(TypeError);
+  });
+
+  it('compares typed bytes by content after the read-back', () => {
+    const bytesSchema = z.custom<Uint8Array>((value) => value instanceof Uint8Array);
+    const envelopeSchemaV1 = createEnvelopeSchema(1, z.strictObject({ bytes: bytesSchema }));
+    const bytesCodec = createVersionedEnvelopeCodec({
+      schemaVersion: 2,
+      dataSchema: z.strictObject({ bytes: bytesSchema }),
+      persistedSchema: z.discriminatedUnion('schemaVersion', [
+        envelopeSchemaV1,
+        createEnvelopeSchema(2, z.strictObject({ bytes: bytesSchema })),
+      ]),
+      // A lossy historical reader: v1 bytes lose their first byte.
+      migrate: (persisted) => persisted.schemaVersion === 1
+        ? { bytes: persisted.data.bytes.subarray(1) }
+        : persisted.data,
+      downlevel: [{ schemaVersion: 1, envelopeSchema: envelopeSchemaV1, lower: (data) => data }],
+    });
+    expect(bytesCodec.encode({ bytes: new Uint8Array([1, 2]) }).schemaVersion).toBe(2);
+    expect(bytesCodec.encode({ bytes: new Uint8Array() }).schemaVersion).toBe(1);
+  });
+
+  it('rejects registrations that do not ascend below the current version', () => {
+    for (const downlevel of [
+      [{ schemaVersion: 3, envelopeSchema: downlevelEnvelopeSchemaV1, lower: () => ({}) }],
+      [
+        { schemaVersion: 2, envelopeSchema: downlevelEnvelopeSchemaV2, lower: () => ({}) },
+        { schemaVersion: 1, envelopeSchema: downlevelEnvelopeSchemaV1, lower: () => ({}) },
+      ],
+    ]) {
+      expect(() => createVersionedEnvelopeCodec({
+        schemaVersion: 3,
+        dataSchema: downlevelDataSchemaV3,
+        persistedSchema: createEnvelopeSchema(3, downlevelDataSchemaV3),
+        migrate: (persisted) => persisted.data,
+        downlevel: downlevel as never,
+      })).toThrow(TypeError);
+    }
+  });
+
+  it('selects root-versioned wires against a caller-defined reference', () => {
+    const wireSchemaV1 = z.strictObject({ schemaVersion: z.literal(1), name: z.string() });
+    const readBack = (wire: unknown) => {
+      const parsed = wireSchemaV1.safeParse(wire);
+      return parsed.success
+        ? { success: true as const, data: { name: parsed.data.name.trim() } }
+        : { success: false as const };
+    };
+    const downlevel = [{ schemaVersion: 1, schema: wireSchemaV1, lower: (value: { name: string }) => ({ schemaVersion: 1, ...value }) }];
+    expect(lowestRepresentableDownlevel(downlevel, { name: 'a ' }, readBack)).toEqual({ success: false });
+    // The current wire itself normalizes, so the reference is what it reads back as.
+    expect(lowestRepresentableDownlevel(downlevel, { name: 'a ' }, readBack, { name: 'a' }))
+      .toEqual({ success: true, data: { schemaVersion: 1, name: 'a ' } });
+  });
+});
+

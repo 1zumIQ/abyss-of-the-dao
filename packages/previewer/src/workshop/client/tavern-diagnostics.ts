@@ -1,9 +1,9 @@
 'use client';
 
 import {
-  workshopTavernFailureDiagnosticSchemaV3,
-  workshopTavernFailureEvidenceSchemaV1,
-  type WorkshopTavernFailureEvidenceV1,
+  workshopTavernFailureDiagnosticSchemaV4,
+  workshopTavernFailureEvidenceSchemaV2,
+  type WorkshopTavernFailureEvidenceV2,
 } from '@daoyuan/domain/tavern';
 
 import {
@@ -126,7 +126,7 @@ export class WorkshopTavernClientRuntimeError extends Error {
 /** One projection feeds both copyable details and the existing remote reporter. */
 export function describeWorkshopTavernClientFailure(error: unknown): WorkshopFailureDetailsData {
   if (error instanceof WorkshopTavernBridgeActionError) {
-    const parsed = workshopTavernFailureDiagnosticSchemaV3.safeParse(error.diagnostic);
+    const parsed = workshopTavernFailureDiagnosticSchemaV4.safeParse(error.diagnostic);
     return {
       code: error.controllerCode,
       actionId: error.actionId,
@@ -297,7 +297,7 @@ function omitted(section: Readonly<{ issueCount: number }>): string {
 function formatWorkshopTavernHostEvidence(input: unknown): string {
   if (input === undefined) return '';
   if (input === null) return 'Tavern evidence: unavailable (sent by an older Tavern runtime, or no result arrived)';
-  const parsed = workshopTavernFailureEvidenceSchemaV1.safeParse(input);
+  const parsed = workshopTavernFailureEvidenceSchemaV2.safeParse(input);
   if (!parsed.success) return 'Tavern evidence: unavailable';
   const { ledger, persistence, verification, hostRead } = parsed.data;
   const lines: string[] = [];
@@ -349,7 +349,7 @@ export type WorkshopLocalPreviewFailureDetails = WorkshopFailureDetailsData & Re
   evidence?: WorkshopTavernApplyPlanFailureEvidenceV1;
   evidenceOmission?: WorkshopTavernApplyEvidenceOmissionV1;
   /** The Tavern runtime's failure evidence; null when the host could not send it. */
-  hostEvidence?: WorkshopTavernFailureEvidenceV1 | null;
+  hostEvidence?: WorkshopTavernFailureEvidenceV2 | null;
 }>;
 
 /** One copied report: audited labels first, then the comparison evidence. */

@@ -6,7 +6,7 @@ import {
   WorkshopRegistryError,
   registryReleaseReadmeRawApiPath,
   type PackageListResponseDataV1,
-  type PublicExactReleaseDetailV2,
+  type PublicExactReleaseDetail,
   type RegistryTargetsQueryV1,
   type RegistryTargetsResponseDataV1,
 } from '@daoyuan/registry/domain';
@@ -110,7 +110,7 @@ describe('Workshop Registry HTTP handlers', () => {
 
     expect(responses.map(({ status }) => status)).toEqual([200, 200, 200, 200, 200, 200]);
     await expect(responses[0].json()).resolves.toEqual({
-      schemaVersion: 2,
+      schemaVersion: 3,
       data: latestPackage(),
     });
     await expect(responses[1].json()).resolves.toEqual({
@@ -118,7 +118,7 @@ describe('Workshop Registry HTTP handlers', () => {
       data: releaseHistory(),
     });
     await expect(responses[2].json()).resolves.toEqual({
-      schemaVersion: 2,
+      schemaVersion: 3,
       data: exactRelease(),
     });
     await expect(responses[3].json()).resolves.toEqual({
@@ -190,11 +190,11 @@ describe('Workshop Registry HTTP handlers', () => {
 
     expect([latest.status, exact.status, relations.status]).toEqual([200, 200, 200]);
     await expect(latest.json()).resolves.toMatchObject({
-      schemaVersion: 2,
+      schemaVersion: 3,
       data: { latestRelease: null },
     });
     await expect(exact.json()).resolves.toEqual({
-      schemaVersion: 2,
+      schemaVersion: 3,
       data: yankedRelease,
     });
     await expect(relations.json()).resolves.toEqual({
@@ -213,7 +213,7 @@ describe('Workshop Registry HTTP handlers', () => {
     )}/releases/${version}`;
     const sections = [
       [handlers.getReleaseReadme, `${base}/readme`, 1, releaseReadme()],
-      [handlers.getReleaseEntries, `${base}/entries`, 2, releaseEntries()],
+      [handlers.getReleaseEntries, `${base}/entries`, 3, releaseEntries()],
       [handlers.getReleaseAssets, `${base}/assets`, 1, releaseAssets()],
       [handlers.getReleaseRelations, `${base}/relations`, 1, releaseRelations()],
     ] as const;
@@ -321,7 +321,7 @@ describe('Workshop Registry HTTP handlers', () => {
         getExactRelease: async () => ({
           schemaVersion: 2,
           data: exactRelease(),
-        } as unknown as PublicExactReleaseDetailV2),
+        } as unknown as PublicExactReleaseDetail),
       }),
     });
     const crossIdentityHandlers = createWorkshopRegistryHttpHandlers({

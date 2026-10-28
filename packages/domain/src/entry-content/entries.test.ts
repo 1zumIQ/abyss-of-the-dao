@@ -1,4 +1,4 @@
-import { createDymodTestWorldbook } from './testing/fixtures';
+import { createDymodTestWorldbook } from '@daoyuan/domain/mod-content/testing/fixtures';
 
 import { describe, expect, it } from 'vitest';
 import {
@@ -13,7 +13,7 @@ import {
   worldbookEntrySchemaV1,
   type RegexEntryV1,
   type WorldbookEntryV1,
-} from './entries';
+} from '@daoyuan/domain/entry-content/kind-content';
 import {
   assetIdSchema,
   assetLabelSchema,
@@ -31,7 +31,7 @@ import {
   WORKSHOP_DISPLAY_LABEL_MAX_LENGTH,
   WORKSHOP_PACKAGE_SUMMARY_MAX_LENGTH,
   WORKSHOP_PACKAGE_TITLE_MAX_LENGTH,
-} from './primitives';
+} from '@daoyuan/domain/mod-content/primitives';
 
 const assetId = 'asset_01890d57-02d8-7cc1-98a1-123456789abc';
 const entryId = 'entry_01890d57-02d8-7cc1-98a1-123456789abc';

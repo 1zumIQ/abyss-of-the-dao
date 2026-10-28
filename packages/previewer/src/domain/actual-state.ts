@@ -1,12 +1,13 @@
 import {
   type WorkshopTavernRegexExecutionV1,
   type WorkshopTavernOwnershipEvidence,
-  type WorkshopTavernSnapshotCoverageV1,
+  type WorkshopTavernScriptExecutionV1,
+  type WorkshopTavernSnapshotCoverageV2,
 } from '@daoyuan/domain/tavern';
 import type { ManagedEntryDefinitionV1 } from '@daoyuan/domain/card-manifest';
+import { workshopInstallableEntries, type WorkshopInstallableEntryKind } from '@daoyuan/domain/entry-content/facts';
 import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
 
-import type { ReleaseDocumentEntryV1 } from '@daoyuan/domain/registry/release-document';
 
 import type {
   LocalCardManifestBindingDiagnostic,
@@ -16,6 +17,7 @@ import type {
   LocalRegexImplementationGroupBindingV1,
 } from './card-manifest-binding';
 import {
+  installedEntrySourceKindV1,
   installedPackageReleaseRecognitionDiagnosticCodes,
   installedPackageReleaseRecognitionDiagnosticEffects,
   isWorkshopTavernLedgerPackageInventoryExactV1,
@@ -23,12 +25,14 @@ import {
   type InstalledPackageRecognitionV1,
   type InstalledPackageReleaseRecognitionDiagnosticCode,
   type InstalledPackageReleaseRecognitionStatus,
+  type InstalledPackageMarkerSourceV1,
   type InstalledPackageReleaseRecognitionV1,
 } from './installed-package-recognition';
 import {
-  resolveLocalRegexEffectiveEnabledV1,
+  resolveLocalEntryEffectiveEnabledV1,
   type LocalSnapshotV1,
 } from './local-snapshot';
+import { previewerEntrySource } from './kinds';
 import type {
   HydratedReleaseDocumentClosureV1,
   HydratedReleaseDocumentV1,
@@ -69,6 +73,7 @@ export const localPreviewActualDiagnosticCodes = [
   'TAVERN_REGEX_EXTENSION_DISABLED',
   'TAVERN_CHARACTER_REGEX_NOT_ALLOWED',
   'TAVERN_EXTERNAL_REGEX_ID_CONFLICT',
+  'TAVERN_CHARACTER_SCRIPTS_DISABLED',
 ] as const;
 
 export type LocalPreviewActualDiagnosticCode =
@@ -106,6 +111,7 @@ export type LocalPreviewActualDiagnosticV1 = Readonly<{
 
 export type LocalPreviewManagedEntryKindV1 =
   | ManagedEntryDefinitionV1['kind']
+  | WorkshopInstallableEntryKind
   | 'unknown';
 
 export type LocalPreviewActualEntryV1 = Readonly<{
@@ -185,9 +191,11 @@ export type LocalPreviewActualPackageV1 = Readonly<{
 }>;
 
 export type LocalPreviewActualStateV1 = Readonly<{
-  coverage: WorkshopTavernSnapshotCoverageV1;
+  coverage: WorkshopTavernSnapshotCoverageV2;
   /** Captured host execution gates; null for ordinary imported card files. */
   regexExecution: WorkshopTavernRegexExecutionV1 | null;
+  /** Helper's character master switch; null for imported card files. */
+  scriptExecution: WorkshopTavernScriptExecutionV1 | null;
   cardContext: 'exact' | 'unsupported-card';
   coreVersion: string | null;
   cardManifestHash: string | null;
@@ -236,6 +244,7 @@ export const localPreviewActualDiagnosticEffectsV1 = {
   TAVERN_REGEX_EXTENSION_DISABLED: 'warning',
   TAVERN_CHARACTER_REGEX_NOT_ALLOWED: 'warning',
   TAVERN_EXTERNAL_REGEX_ID_CONFLICT: 'warning',
+  TAVERN_CHARACTER_SCRIPTS_DISABLED: 'warning',
 } as const satisfies Readonly<Record<
   LocalPreviewActualDiagnosticCode,
   LocalPreviewActualDiagnosticEffect
@@ -327,13 +336,7 @@ function effectiveEntryEnabled(
   kind: LocalPreviewManagedEntryKindV1,
   enabled: boolean | null,
 ): boolean | null {
-  return kind === 'regex'
-    ? resolveLocalRegexEffectiveEnabledV1(
-        enabled,
-        'character',
-        snapshot.environment.regexExecution,
-      )
-    : enabled;
+  return resolveLocalEntryEffectiveEnabledV1(kind, enabled, snapshot.environment);
 }
 
 export type LocalPreviewRuntimeStatusV1 =
@@ -574,34 +577,23 @@ function hasWithdrawnSourceInventoryDrift(
 
 function localSourceActivation(
   snapshot: LocalSnapshotV1,
-  source: Readonly<{ kind: 'worldbook' | 'regex'; sourceIndex: number }>,
+  source: InstalledPackageMarkerSourceV1,
 ): Readonly<{
   enabled: boolean | null;
   effectiveEnabled: boolean | null;
 }> {
-  const projections = source.kind === 'worldbook'
-    ? snapshot.projection.worldbooks
-    : snapshot.projection.regexes;
-  const projection = projections.find(
+  const projection = previewerEntrySource(source.kind).projections(snapshot).find(
     ({ sourceIndex }) => sourceIndex === source.sourceIndex,
   );
   const enabled = projection?.enabled ?? null;
   return Object.freeze({
     enabled,
-    effectiveEnabled: source.kind === 'regex'
-      ? resolveLocalRegexEffectiveEnabledV1(
-          enabled,
-          'character',
-          snapshot.environment.regexExecution,
-        )
-      : enabled,
+    effectiveEnabled: resolveLocalEntryEffectiveEnabledV1(
+      source.kind,
+      enabled,
+      snapshot.environment,
+    ),
   });
-}
-
-function expectedMarkerKind(
-  kind: ReleaseDocumentEntryV1['type'],
-): 'worldbook' | 'regex' {
-  return kind === 'regex' ? 'regex' : 'worldbook';
 }
 
 function verifiedPackageEntries(
@@ -617,7 +609,7 @@ function verifiedPackageEntries(
     [entry.entryId, entry] as const
   )));
   const diagnosticCodes: LocalPreviewActualDiagnosticCode[] = [];
-  const entries = Object.freeze(Object.entries(hydrated.document.entries)
+  const entries = Object.freeze(workshopInstallableEntries(hydrated.document.entries)
     .sort(([left], [right]) => compareUtf16CodeUnits(left, right))
     .map(([entryId, definition]): LocalPreviewActualEntryV1 => {
       const claim = claims.get(entryId);
@@ -631,7 +623,7 @@ function verifiedPackageEntries(
         }
       } else if (
         claim.sources.length !== 1
-        || claim.sources[0]?.kind !== expectedMarkerKind(definition.type)
+        || claim.sources[0]?.kind !== installedEntrySourceKindV1(definition.type)
       ) {
         entryDiagnostics.push('PACKAGE_RELEASE_ENTRY_KIND_MISMATCH');
       } else {
@@ -934,6 +926,14 @@ function tavernEnvironmentDiagnostics(
     names.push(locator.sourceName);
     characterNamesById.set(locator.sourceId, names);
   }
+  // Helper starts no character script while the character's switch is off.
+  if (
+    snapshot.environment.scriptExecution?.characterEnabled === false
+    && snapshot.projection.scripts.some(({ enabled }) => enabled)
+  ) {
+    diagnostics.push(diagnostic('TAVERN_CHARACTER_SCRIPTS_DISABLED'));
+  }
+
   for (const { effectiveEnabled, scope, regex } of snapshot.externalRegexes) {
     const characterNames = characterNamesById.get(regex.id);
     if (
@@ -984,6 +984,7 @@ export function createLocalPreviewActualStateV1(input: Readonly<{
   const result: LocalPreviewActualStateV1 = {
     coverage: input.snapshot.coverage,
     regexExecution: input.snapshot.environment.regexExecution,
+    scriptExecution: input.snapshot.environment.scriptExecution,
     cardContext: input.binding.status,
     coreVersion: input.binding.coreVersion,
     cardManifestHash: input.binding.cardManifestHash,

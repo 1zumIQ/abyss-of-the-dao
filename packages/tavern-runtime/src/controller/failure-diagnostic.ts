@@ -1,8 +1,8 @@
 import {
   WORKSHOP_TAVERN_FAILURE_EVIDENCE_ITEM_LIMIT,
-  boundWorkshopTavernFailureEvidenceV1,
+  boundWorkshopTavernFailureEvidenceV2,
   type WorkshopTavernFailureDiagnostic,
-  type WorkshopTavernFailureEvidenceV1,
+  type WorkshopTavernFailureEvidenceV2,
   type WorkshopTavernHostMessage,
 } from '@daoyuan/domain/tavern';
 
@@ -43,6 +43,7 @@ const readbackSlotFields = {
   bindings: 'worldbook-bindings',
   'managed-worldbook': 'worldbook',
   'workshop-regexes': 'regexes',
+  'workshop-scripts': 'character-scripts',
   'card-regexes': 'character-regex',
   'primary-worldbooks': 'primary-worldbooks',
   blocked: 'snapshot-blocked',
@@ -100,6 +101,7 @@ export function safeFailureDiagnostic(
 /** The host write one apply step submits. */
 export type ApplyWriteTarget =
   | 'character-regexes'
+  | 'character-scripts'
   | 'primary-worldbook'
   | 'managed-worldbook'
   | 'character-binding';
@@ -236,9 +238,9 @@ export function wireFailureEvidence(input: Readonly<{
   ledger?: ReturnType<typeof capturedLedgerEvidence>;
   persistence?: ReturnType<typeof applyPersistenceEvidence>;
   verification?: ReturnType<typeof applyVerificationEvidence>;
-}>): WorkshopTavernFailureEvidenceV1 {
+}>): WorkshopTavernFailureEvidenceV2 {
   const { persistence, verification } = input;
-  return boundWorkshopTavernFailureEvidenceV1({
+  return boundWorkshopTavernFailureEvidenceV2({
     ledger: input.ledger,
     persistence: persistence === undefined
       ? undefined

@@ -46,6 +46,11 @@ export type ImportPolicyConfig = {
     sourceIds: readonly string[];
     targetIds: readonly string[];
   }[];
+  forbiddenImports?: readonly {
+    sourceRoot: string;
+    packageName: string;
+    declaredBy: string;
+  }[];
 };
 
 export type ImportPolicyContext = {
@@ -58,6 +63,7 @@ export type ImportPolicyContext = {
 
 export type ImportPolicyRuleId =
   | 'disallowed-entry-edge'
+  | 'forbidden-import'
   | 'deep-import'
   | 'private-area-import'
   | 'owned-source-imports-unowned'
@@ -79,6 +85,11 @@ export type ImportPolicy = {
     targetIds: ReadonlySet<string>;
   }[];
   testSupportEntries: ReadonlyMap<string, { entryFile: string }>;
+  forbiddenImports: readonly {
+    sourceRoot: string;
+    packageName: string;
+    declaredBy: string;
+  }[];
 };
 
 export function buildImportPolicy(config: ImportPolicyConfig): ImportPolicy {
@@ -113,7 +124,29 @@ export function buildImportPolicy(config: ImportPolicyConfig): ImportPolicy {
         entryFile: normalizeProjectPath(entry.entryFile),
       }]),
     ),
+    forbiddenImports: (config.forbiddenImports ?? []).map((forbidden) => ({
+      ...forbidden,
+      sourceRoot: normalizeProjectPath(forbidden.sourceRoot),
+    })),
   };
+}
+
+/**
+ * A forbidden import is denied before resolution, so it holds for packages
+ * that do not exist yet and cannot be granted by any registration.
+ */
+export function checkForbiddenImport(
+  policy: ImportPolicy,
+  sourcePath: string,
+  specifier: string,
+): ImportPolicyVerdict {
+  const forbidden = policy.forbiddenImports.find(({ sourceRoot, packageName }) => (
+    (sourcePath === sourceRoot || sourcePath.startsWith(`${sourceRoot}/`))
+    && (specifier === packageName || specifier.startsWith(`${packageName}/`))
+  ));
+  return forbidden
+    ? denied('forbidden-import', `${forbidden.packageName} must never be imported here (forbidden by ${forbidden.declaredBy}).`)
+    : { allowed: true };
 }
 
 export function checkImportPolicy(
@@ -255,7 +288,7 @@ function denied(rule: ImportPolicyRuleId, detail: string): ImportPolicyVerdict {
   return { allowed: false, rule, detail };
 }
 
-function findArea(file: string, areas: readonly PolicyArea[]): PolicyArea | undefined {
+export function findArea(file: string, areas: readonly PolicyArea[]): PolicyArea | undefined {
   return areas.find((area) => file === area.sourceRoot || file.startsWith(`${area.sourceRoot}/`));
 }
 

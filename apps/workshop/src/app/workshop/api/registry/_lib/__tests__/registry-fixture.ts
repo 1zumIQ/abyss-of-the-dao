@@ -3,7 +3,8 @@ import { DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE } from '@daoyuan/domain/dymod/media
 import {
   registryReleaseReadmeRawApiPath,
 } from '@daoyuan/registry/domain';
-import type { PackageListResponseDataV1, PublicExactReleaseDetailV2, PublicPackageDetailV2, PublicPublisherDetailV1, PublicReleaseHistoryV1 } from '@daoyuan/registry/domain';
+import type { PackageListResponseDataV1, PublicExactReleaseDetail, PublicPackageDetail, PublicPublisherDetailV1, PublicReleaseHistoryV1 } from '@daoyuan/registry/domain';
+import { dymodTestContentVersion } from '@daoyuan/domain/mod-content/testing/fixtures';
 import type { WorkshopRegistryRouteService } from '../handlers';
 
 export const environment = Object.freeze({ DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true' });
@@ -40,8 +41,9 @@ const modReleaseSummary = Object.freeze({
   publishedAt: '2026-07-18T02:00:00.000Z',
 });
 
-export function exactRelease(): PublicExactReleaseDetailV2 {
+export function exactRelease(): PublicExactReleaseDetail {
   return {
+    contentVersion: dymodTestContentVersion,
     packageId,
     type: 'dlc',
     version,
@@ -54,6 +56,7 @@ export function exactRelease(): PublicExactReleaseDetailV2 {
       worldbook: 1,
       character: 0,
       regex: 0,
+      script: 0,
       assets: 0,
     },
     relationCounts: {
@@ -84,7 +87,7 @@ export function listData(): PackageListResponseDataV1 {
   };
 }
 
-export function latestPackage(): PublicPackageDetailV2 {
+export function latestPackage(): PublicPackageDetail {
   return {
     packageId,
     type: 'dlc',
@@ -116,6 +119,7 @@ export function releaseEntries() {
   return {
     packageId,
     version,
+    contentVersion: dymodTestContentVersion,
     entries: [{
       entryId: 'entry_01890d57-02d8-7cc1-98a1-123456789abc',
       kind: 'worldbook' as const,

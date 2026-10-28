@@ -1,6 +1,10 @@
 import semver from 'semver';
 import { z } from 'zod';
-import { workshopDymodManifestPayloadSchemaV2 } from '@daoyuan/domain/dymod/contracts';
+import {
+  workshopDymodManifestEntrySchemaV1,
+  workshopDymodManifestPayloadSchemaV2,
+  workshopDymodManifestPayloadSchemaV3,
+} from '@daoyuan/domain/dymod/contracts';
 
 import {
   assetIdSchema,
@@ -11,7 +15,7 @@ import {
   sha256Schema,
 } from './primitives';
 
-export const DymodManifestSchemaVersion = 2 as const;
+export const DymodManifestSchemaVersion = 3 as const;
 
 export const publisherIdSchema = z.string().regex(/^pub_v[1-9]\d*_[0-9a-f]{32}$/);
 
@@ -69,46 +73,6 @@ export const packageIdentitySchemaV1 = z.discriminatedUnion('type', [
   modPackageSchemaV1,
 ]);
 
-const worldbookEntryPathSchemaV1 = z.string().regex(
-  /^worldbooks\/entry_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.json$/,
-);
-const characterEntryPathSchemaV1 = z.string().regex(
-  /^characters\/entry_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.json$/,
-);
-const regexEntryPathSchemaV1 = z.string().regex(
-  /^regex\/entry_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.json$/,
-);
-
-export const entryDocumentPathSchemaV1 = z.union([
-  worldbookEntryPathSchemaV1,
-  characterEntryPathSchemaV1,
-  regexEntryPathSchemaV1,
-]);
-
-const entryPathSchemas = {
-  worldbook: worldbookEntryPathSchemaV1,
-  character: characterEntryPathSchemaV1,
-  regex: regexEntryPathSchemaV1,
-} as const;
-
-const entryIndexSchemaV1 = z.discriminatedUnion('type', [
-  z.strictObject({
-    type: z.literal('worldbook'),
-    path: entryPathSchemas.worldbook,
-    defaultEnabled: z.boolean(),
-  }),
-  z.strictObject({
-    type: z.literal('character'),
-    path: entryPathSchemas.character,
-    defaultEnabled: z.boolean(),
-  }),
-  z.strictObject({
-    type: z.literal('regex'),
-    path: entryPathSchemas.regex,
-    defaultEnabled: z.boolean(),
-  }),
-]);
-
 const fileIndexSchemaV1 = z.strictObject({
   path: z.string().min(1),
   sha256: sha256Schema,
@@ -153,7 +117,7 @@ export const manifestPayloadSchemaV1 = z.strictObject({
   dependencies: z.record(z.string().min(1), semverRangeSchema)
     .refine((value) => Object.keys(value).length > 0, 'At least one dependency is required'),
   conflicts: z.record(z.string().min(1), semverRangeSchema),
-  entries: z.record(entryIdSchema, entryIndexSchemaV1)
+  entries: z.record(entryIdSchema, workshopDymodManifestEntrySchemaV1)
     .refine((value) => Object.keys(value).length > 0, 'At least one entry is required'),
   ordering: z.strictObject({
     worldbookOrder: z.array(entryIdSchema),
@@ -180,5 +144,10 @@ export const dymodManifestSchemaV2 = z.strictObject({ schemaVersion: z.literal(2
 export type DymodManifestV2 = z.infer<typeof dymodManifestSchemaV2>;
 export type ManifestPayloadV2 = z.infer<typeof manifestPayloadSchemaV2>;
 
-export const dymodManifestWireSchema = z.union([dymodManifestSchemaV1, dymodManifestSchemaV2]);
+export const manifestPayloadSchemaV3 = workshopDymodManifestPayloadSchemaV3;
+export const dymodManifestSchemaV3 = z.strictObject({ schemaVersion: z.literal(3), payload: manifestPayloadSchemaV3, signature: dymodSignatureSchemaV1 });
+export type DymodManifestV3 = z.infer<typeof dymodManifestSchemaV3>;
+export type ManifestPayloadV3 = z.infer<typeof manifestPayloadSchemaV3>;
+
+export const dymodManifestWireSchema = z.union([dymodManifestSchemaV1, dymodManifestSchemaV2, dymodManifestSchemaV3]);
 export type DymodManifestWire = z.infer<typeof dymodManifestWireSchema>;

@@ -1,0 +1,343 @@
+import { readFile, realpath, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { build } from 'esbuild';
+import { test, expect as baseExpect, type Page } from '@playwright/test';
+import { z } from 'zod';
+import type { WorkshopTavernSnapshotV4 } from '@daoyuan/domain/tavern';
+import type { ScriptInstallTarget } from '../src/entrypoint/__fixtures__/install-scripts-native';
+
+// Each native step settles within seconds; a stuck step must fail fast with its trace.
+const expect = baseExpect.configure({ timeout: 15_000 });
+// The delivery process supplies files; this suite verifies the isolated instance before any native write.
+const fixtureSchema = z.object({
+  kind: z.literal('daoyuan-opening-isolated-tavern'),
+  root: z.string(), runtime: z.string(), data: z.string(),
+  url: z.literal('http://127.0.0.1:18765'), instanceId: z.uuid(),
+});
+const inputSchema = z.object({
+  entryIds: z.object({ panel: z.string(), tracker: z.string(), worldbook: z.string(), regex: z.string(), mixedScript: z.string() }),
+  releases: z.array(z.object({ key: z.string(), entries: z.array(z.object({ entryId: z.string(), content: z.unknown() })) })),
+});
+let fixture: z.infer<typeof fixtureSchema>;
+let inputs: unknown;
+let input: z.infer<typeof inputSchema>;
+let javascript: string;
+const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const object = z.record(z.string(), z.json());
+type ApplyResult = { terminal: { type: string; partial?: boolean; code?: string }; snapshot: WorkshopTavernSnapshotV4 | null };
+type Harness = { capture(): Promise<WorkshopTavernSnapshotV4>; apply(target: ScriptInstallTarget): Promise<ApplyResult> };
+type TestWindow = Window & {
+  ScriptInstallHarness: { createScriptInstallHarness(sourceWindow: () => Window, input: unknown): Harness };
+  __scriptInstallHarness: Harness;
+  __daoyuanScriptStarts?: { id: string; release: string; at: number }[];
+};
+
+test.beforeAll(async () => {
+  const manifestPath = process.env.OPENING_TAVERN_FIXTURE;
+  const inputsPath = process.env.SCRIPT_INSTALL_FIXTURE;
+  if (!manifestPath || !inputsPath) throw new Error('Set OPENING_TAVERN_FIXTURE and SCRIPT_INSTALL_FIXTURE to local fixture JSON paths.');
+  fixture = fixtureSchema.parse(JSON.parse(await readFile(manifestPath, 'utf8')));
+  const fixtureRoot = await realpath(fixture.root);
+  if (!path.basename(fixtureRoot).startsWith('daoyuan-opening-tavern-')
+    || path.resolve(fixture.runtime) !== path.join(fixture.root, 'runtime')
+    || path.resolve(fixture.data) !== path.join(fixture.root, 'data')) {
+    throw new Error('Expected an isolated opening fixture.');
+  }
+  inputs = JSON.parse(await readFile(inputsPath, 'utf8'));
+  input = inputSchema.parse(inputs);
+  const bundle = await build({ absWorkingDir: packageRoot, entryPoints: [path.join(packageRoot, 'src/entrypoint/__fixtures__/install-scripts-native.ts')], bundle: true, write: false, platform: 'browser', format: 'iife', globalName: 'ScriptInstallHarness', target: 'es2022' });
+  javascript = bundle.outputFiles[0]!.text;
+});
+
+async function post(page: Page, endpoint: string, body: unknown) {
+  const token = z.object({ token: z.string() }).parse(await (await page.request.get(`${fixture.url}/csrf-token`)).json()).token;
+  const response = await page.request.post(`${fixture.url}${endpoint}`, { headers: { 'X-CSRF-Token': token }, data: body });
+  expect(response.ok(), `${endpoint}: ${response.status()}`).toBe(true);
+  return response.json() as Promise<unknown>;
+}
+
+function nativeScript(id: string, name: string, extra: Record<string, unknown> = {}) {
+  return { type: 'script', enabled: true, name, id, content: `console.info(${JSON.stringify(name)});`, info: '',
+    button: { enabled: true, buttons: [] }, data: {}, export_with: { data: true, button: true }, ...extra };
+}
+
+async function importCard(page: Page, name: string, tavernHelper: Record<string, unknown> | null) {
+  const card = { spec: 'chara_card_v2', spec_version: '2.0', name, description: '', personality: '', scenario: '', first_mes: `Hello from ${name}`, mes_example: '',
+    data: { name, description: '', personality: '', scenario: '', first_mes: `Hello from ${name}`, mes_example: '', creator_notes: '', system_prompt: '',
+      post_history_instructions: '', alternate_greetings: [], tags: [], creator: 'DaoYuan acceptance', character_version: '1',
+      extensions: { talkativeness: '0.5', fav: false, world: '', depth_prompt: { prompt: '', depth: 4, role: 'system' }, ...(tavernHelper ? { tavern_helper: tavernHelper } : {}) } } };
+  const token = z.object({ token: z.string() }).parse(await (await page.request.get(`${fixture.url}/csrf-token`)).json()).token;
+  const imported = await page.request.post(`${fixture.url}/api/characters/import`, { headers: { 'X-CSRF-Token': token }, multipart: { file_type: 'json', avatar: { name: 'script-install.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(card)) } } });
+  expect(imported.ok()).toBe(true);
+  const fileName = z.object({ file_name: z.string() }).parse(await imported.json()).file_name;
+  return fileName.endsWith('.png') ? fileName : `${fileName}.png`;
+}
+
+async function stored(page: Page, avatar: string) {
+  const card = object.parse(await post(page, '/api/characters/get', { avatar_url: avatar }));
+  return object.parse(object.parse(object.parse(card.data).extensions).tavern_helper);
+}
+
+const storedScripts = async (page: Page, avatar: string) => z.array(object).parse((await stored(page, avatar)).scripts);
+
+/** Script IDs whose Helper iframe currently exists, i.e. that Helper is running. */
+async function running(page: Page) {
+  return page.evaluate(() => Array.from(document.querySelectorAll('iframe'))
+    .filter(frame => frame.id.startsWith('TH-script--')).map(frame => frame.id.split('--').at(-1)!).sort());
+}
+
+async function selectCharacter(page: Page, avatar: string) {
+  await page.evaluate(async avatar => {
+    const context = Reflect.get(window, 'SillyTavern').getContext();
+    await context.selectCharacterById(context.characters.findIndex((character: { avatar: string }) => character.avatar === avatar));
+  }, avatar);
+}
+
+const realmId = '0b6c1d2e-3f4a-4b5c-8d6e-7f8091a2b3c4';
+async function connect(page: Page) {
+  await page.waitForFunction(id => Array.from(document.querySelectorAll('iframe')).some(frame => {
+    try { return frame.id.endsWith(`--${id}`) && typeof Reflect.get(frame.contentWindow!, 'getScriptTrees') === 'function'; } catch { return false; }
+  }), realmId, { timeout: 30_000 });
+  if (!await page.evaluate(() => 'ScriptInstallHarness' in window)) await page.addScriptTag({ content: javascript });
+  await page.evaluate(({ inputs, realmId }) => {
+    const realm = () => {
+      const frame = Array.from(document.querySelectorAll('iframe')).find(candidate => candidate.id.endsWith(`--${realmId}`));
+      if (!frame?.contentWindow) throw new Error('Native JS-Slash-Runner script realm unavailable');
+      return frame.contentWindow;
+    };
+    const target = window as unknown as TestWindow;
+    target.__scriptInstallHarness = target.ScriptInstallHarness.createScriptInstallHarness(realm, inputs);
+  }, { inputs, realmId });
+}
+
+/**
+ * Waits until SillyTavern's loaded card and the stored card agree, twice in a
+ * row. The owner refuses a write while Helper's own save is in flight by design.
+ */
+async function settled(page: Page) {
+  const synchronized = () => page.evaluate(async () => {
+    const context = Reflect.get(window, 'SillyTavern').getContext();
+    const loaded = context.characters[context.characterId];
+    const response = await fetch('/api/characters/get', { method: 'POST', headers: context.getRequestHeaders(),
+      body: JSON.stringify({ avatar_url: loaded.avatar }) });
+    const card = await response.json() as { data: { extensions: { tavern_helper?: { scripts?: unknown } } } };
+    return Reflect.get(window, '_').isEqual(card.data.extensions.tavern_helper?.scripts, loaded.data.extensions.tavern_helper?.scripts);
+  });
+  await expect.poll(synchronized).toBe(true);
+  await page.waitForTimeout(500);
+  await expect.poll(synchronized).toBe(true);
+}
+
+const capture = (page: Page) => page.evaluate(() => (window as unknown as TestWindow).__scriptInstallHarness.capture());
+async function apply(page: Page, target: ScriptInstallTarget) {
+  await settled(page);
+  return page.evaluate(target => (window as unknown as TestWindow).__scriptInstallHarness.apply(target), target);
+}
+const starts = (page: Page) => page.evaluate(() => (window as unknown as TestWindow).__daoyuanScriptStarts ?? []);
+/**
+ * Absolute response end of the latest `merge-attributes` write, from Resource
+ * Timing of the page and its same-origin frames (the owner bridge fetches
+ * through its script realm).
+ */
+const lastMergeResponseEnd = (page: Page) => page.evaluate(() => {
+  const realms = [window, ...Array.from(document.querySelectorAll('iframe'), frame => frame.contentWindow)];
+  const ends = realms.flatMap(realm => {
+    try {
+      return (realm!.performance.getEntriesByType('resource') as PerformanceResourceTiming[])
+        .filter(entry => entry.name.endsWith('/api/characters/merge-attributes'))
+        .map(entry => realm!.performance.timeOrigin + entry.responseEnd);
+    } catch { return []; }
+  });
+  return ends.length === 0 ? null : Math.max(...ends);
+});
+
+const expectApplied = (result: ApplyResult) => {
+  expect(result.terminal, JSON.stringify(result.terminal)).toMatchObject({ type: 'result', partial: false });
+};
+
+function signed(key: string, entryId: string) {
+  return object.parse(input.releases.find(item => item.key === key)!.entries.find(item => item.entryId === entryId)!.content);
+}
+/** Helper's own runtime state (`data`, `info`, buttons) may change after start; everything else is the signed body. */
+function withoutRuntimeState({ data: _data, info: _info, button, ...script }: Record<string, unknown>) {
+  return { ...script, buttonEnabled: object.parse(button).enabled };
+}
+const expectSignedBody = (actual: Record<string, unknown> | undefined, key: string, entryId: string, id: string, enabled: boolean) => {
+  expect(actual && withoutRuntimeState(actual)).toEqual(withoutRuntimeState({ type: 'script', id, ...signed(key, entryId), enabled }));
+};
+
+test('native Tavern Helper installs, switches, upgrades, restores and removes package scripts', async ({ page }, info) => {
+  test.setTimeout(300_000);
+  expect(await (await page.request.get(`${fixture.url}/opening-e2e/identity.json`)).json()).toEqual({ kind: fixture.kind, instanceId: fixture.instanceId });
+  const { panel, tracker, worldbook, regex, mixedScript } = input.entryIds;
+  const unrelatedId = '5f0b3c1d-2e4a-4b6c-8d0e-1f2a3b4c5d61';
+  const foldedId = '5f0b3c1d-2e4a-4b6c-8d0e-1f2a3b4c5d62';
+  // A field this Helper build does not know, stored on the card before Helper loads it.
+  const unrelated = nativeScript(unrelatedId, 'Player notes', { data: { notes: ['keep'] }, future_field: { keep: true } });
+  const folder = { type: 'folder', enabled: true, name: 'Tools', id: '5f0b3c1d-2e4a-4b6c-8d0e-1f2a3b4c5d63', icon: 'fa-solid fa-folder', color: '#e18a24',
+    scripts: [nativeScript(foldedId, 'Folded tool')] };
+  const stamp = Date.now();
+  const main = await importCard(page, `Script install ${stamp}`, { scripts: [unrelated, folder], variables: { affection: 3 } });
+  const other = await importCard(page, `Script switch ${stamp}`, null);
+  const switchedOff = await importCard(page, `Script switch off ${stamp}`, { scripts: [nativeScript('5f0b3c1d-2e4a-4b6c-8d0e-1f2a3b4c5d64', 'Declined')] });
+  expect((await storedScripts(page, main))[0]).toEqual(unrelated);
+
+  await page.goto(fixture.url);
+  await page.waitForFunction(avatars => {
+    const context = Reflect.get(window, 'SillyTavern')?.getContext?.();
+    return avatars.every(avatar => context?.characters.some((character: { avatar: string }) => character.avatar === avatar)) && Reflect.get(window, 'TavernHelper');
+  }, [main, other, switchedOff], { timeout: 30_000 });
+  // The Scripts runtime runs inside a Helper script realm; a global script supplies one independent of the character switch.
+  // Global scripts persist in the fixture's settings; earlier runs leave only these two names.
+  await page.evaluate(realm => {
+    const helper = Reflect.get(window, 'TavernHelper');
+    helper.replaceScriptTrees([...helper.getScriptTrees({ type: 'global' }).filter((tree: { name: string }) => (
+      tree.name !== realm.name && tree.name !== 'Imported global')), realm], { type: 'global' });
+  }, nativeScript(realmId, 'Workshop realm', { content: '' }));
+  // Like the creator acceptance, the user has allowed this card's scoped Regex. Otherwise the
+  // first Regex write opens SillyTavern's embedded-Regex confirmation, and the apply waits for it.
+  await page.evaluate(async avatar => {
+    const context = Reflect.get(window, 'SillyTavern').getContext();
+    const regex: { allowScopedScripts(character: unknown): void } = await import(new URL('/scripts/extensions/regex/engine.js', location.href).href);
+    regex.allowScopedScripts(context.characters.find((character: { avatar: string }) => character.avatar === avatar));
+  }, main);
+  await selectCharacter(page, main);
+  const permission = page.getByRole('heading', { name: /^角色卡 '.+' 中包含酒馆助手可用的嵌入式脚本$/u });
+  await expect(permission).toBeVisible();
+  await page.getByRole('dialog').filter({ has: permission }).getByRole('button', { name: '确认', exact: true }).click();
+  await expect(permission).not.toBeVisible();
+  await connect(page);
+  await expect.poll(() => running(page)).toEqual([foldedId, realmId, unrelatedId].sort());
+
+  const initial = await capture(page);
+  expect(initial.coverage).toMatchObject({ characterScripts: true, scriptExecution: true });
+  expect(initial.environment.scriptExecution).toEqual({ characterEnabled: true });
+  expect(initial.scripts.map(item => [item.script.id, item.managed])).toEqual([[unrelatedId, null]]);
+
+  // First installation: a script-only runtime package and a mixed package together.
+  const installed = await apply(page, [
+    { release: 'scripts@1.0.0', entries: [{ entryId: panel, enabled: true, body: 'restore-signed' }, { entryId: tracker, enabled: false, body: 'restore-signed' }] },
+    { release: 'mixed@1.0.0', entries: [worldbook, regex, mixedScript].map(entryId => ({ entryId, enabled: true, body: 'restore-signed' as const })) },
+  ]);
+  expectApplied(installed);
+  const installWrite = await lastMergeResponseEnd(page);
+  expect(installWrite).not.toBeNull();
+  const ids = Object.fromEntries(installed.snapshot!.scripts.filter(item => item.managed).map(item => [item.managed!.entryId, item.script.id]));
+  expect(Object.keys(ids).sort()).toEqual([panel, tracker, mixedScript].sort());
+  expect(Object.values(ids)).not.toContain(unrelatedId);
+  const afterInstall = await storedScripts(page, main);
+  expect(afterInstall.slice(0, 2).map(item => item.id)).toEqual([unrelatedId, folder.id]);
+  expect(afterInstall[1]).toEqual(folder);
+  expectSignedBody(afterInstall.find(item => item.id === ids[panel]), 'scripts@1.0.0', panel, ids[panel]!, true);
+  expectSignedBody(afterInstall.find(item => item.id === ids[tracker]), 'scripts@1.0.0', tracker, ids[tracker]!, false);
+  expectSignedBody(afterInstall.find(item => item.id === ids[mixedScript]), 'mixed@1.0.0', mixedScript, ids[mixedScript]!, true);
+  // Helper runs the enabled scripts, and only after their durable write.
+  await expect.poll(() => running(page)).toEqual([foldedId, realmId, unrelatedId, ids[panel]!, ids[mixedScript]!].sort());
+  const firstStarts = (await starts(page)).filter(item => item.id === ids[panel] || item.id === ids[mixedScript]);
+  expect(firstStarts.map(item => item.id).sort()).toEqual([ids[panel]!, ids[mixedScript]!].sort());
+  for (const start of firstStarts) expect(start.at).toBeGreaterThan(installWrite!);
+  // Startup changes to `data` and buttons persist through Helper and remain local changes of the managed entry.
+  await expect.poll(async () => (await storedScripts(page, main)).find(item => item.id === ids[panel])?.data)
+    .toEqual({ ...object.parse(signed('scripts@1.0.0', panel).data), startup: { release: '1.0.0' } });
+  expect((await storedScripts(page, main)).find(item => item.id === ids[panel])?.button).toEqual({ enabled: true, buttons: [{ name: 'Started 1.0.0', visible: true }] });
+  const helperSaved = await storedScripts(page, main);
+  // Helper's own save re-serializes its store, dropping fields its schema does not know.
+  expect(helperSaved[0]).toEqual(Object.fromEntries(Object.entries(unrelated).filter(([key]) => key !== 'future_field')));
+  expect((await stored(page, main)).variables).toEqual({ affection: 3 });
+  const local = await capture(page);
+  expect(local.scripts.find(item => item.managed?.entryId === panel)?.script.data).toMatchObject({ startup: { release: '1.0.0' } });
+
+  // Same-release switch: preserve-current keeps code, buttons and local data.
+  const switched = await apply(page, [
+    { release: 'scripts@1.0.0', entries: [{ entryId: panel, enabled: false, body: 'preserve-current' }, { entryId: tracker, enabled: true, body: 'preserve-current' }] },
+    { release: 'mixed@1.0.0', entries: [worldbook, regex, mixedScript].map(entryId => ({ entryId, enabled: true, body: 'preserve-current' as const })) },
+  ]);
+  expectApplied(switched);
+  const afterSwitch = (await storedScripts(page, main)).find(item => item.id === ids[panel]);
+  expect(afterSwitch).toMatchObject({ enabled: false, data: { startup: { release: '1.0.0' } }, button: { buttons: [{ name: 'Started 1.0.0', visible: true }] } });
+  await expect.poll(() => running(page)).toEqual([foldedId, realmId, unrelatedId, ids[tracker]!, ids[mixedScript]!].sort());
+
+  // Upgrade, downgrade and explicit restore replace code, buttons and data under the same host IDs.
+  for (const [key, release] of [['scripts@1.1.0', '1.1.0'], ['scripts@1.0.0', '1.0.0']] as const) {
+    const changed = await apply(page, [
+      { release: key, entries: [{ entryId: panel, enabled: true, body: 'restore-signed' }, { entryId: tracker, enabled: true, body: 'restore-signed' }] },
+      { release: 'mixed@1.0.0', entries: [worldbook, regex, mixedScript].map(entryId => ({ entryId, enabled: true, body: 'preserve-current' as const })) },
+    ]);
+    expectApplied(changed);
+    const write = await lastMergeResponseEnd(page);
+    const scripts = await storedScripts(page, main);
+    expectSignedBody(scripts.find(item => item.id === ids[panel]), key, panel, ids[panel]!, true);
+    expectSignedBody(scripts.find(item => item.id === ids[tracker]), key, tracker, ids[tracker]!, true);
+    await expect.poll(async () => (await starts(page)).filter(item => item.id === ids[panel] && item.release === release && item.at > write!).length).toBe(1);
+    await expect.poll(async () => (await storedScripts(page, main)).find(item => item.id === ids[panel])?.data)
+      .toEqual({ ...object.parse(signed(key, panel).data), startup: { release } });
+  }
+  await page.evaluate(id => {
+    const helper = Reflect.get(window, 'TavernHelper');
+    helper.updateScriptTreesWith((trees: { id: string; content: string }[]) => trees.map(tree => tree.id === id ? { ...tree, content: 'console.info("edited");' } : tree), { type: 'character' });
+  }, ids[panel]!);
+  await expect.poll(async () => (await storedScripts(page, main)).find(item => item.id === ids[panel])?.content).toBe('console.info("edited");');
+  expect((await capture(page)).scripts.find(item => item.managed?.entryId === panel)?.script.content).toBe('console.info("edited");');
+  const restored = await apply(page, [
+    { release: 'scripts@1.0.0', entries: [{ entryId: panel, enabled: true, body: 'restore-signed' }, { entryId: tracker, enabled: true, body: 'preserve-current' }] },
+    { release: 'mixed@1.0.0', entries: [worldbook, regex, mixedScript].map(entryId => ({ entryId, enabled: true, body: 'preserve-current' as const })) },
+  ]);
+  expectApplied(restored);
+  expectSignedBody((await storedScripts(page, main)).find(item => item.id === ids[panel]), 'scripts@1.0.0', panel, ids[panel]!, true);
+
+  // Helper rewrites a character script ID that a global script now uses when the character loads again.
+  await page.evaluate(conflict => {
+    const helper = Reflect.get(window, 'TavernHelper');
+    helper.replaceScriptTrees([...helper.getScriptTrees({ type: 'global' }), conflict], { type: 'global' });
+  }, nativeScript(ids[mixedScript]!, 'Imported global', { enabled: false }));
+  await selectCharacter(page, other);
+  await selectCharacter(page, main);
+  await expect.poll(async () => (await storedScripts(page, main)).some(item => item.id === ids[mixedScript])).toBe(false);
+  const rewritten = (await storedScripts(page, main)).find(item => item.name === 'Mixed helper');
+  expect(rewritten?.id).toEqual(expect.any(String));
+  await connect(page);
+  const drifted = await capture(page);
+  expect(drifted.diagnostics).toContainEqual(expect.objectContaining({ code: 'installation-recovery-required' }));
+  expect(drifted.scripts.find(item => item.script.id === rewritten!.id)?.managed).toBeNull();
+  const recovered = await apply(page, [
+    { release: 'scripts@1.0.0', entries: [{ entryId: panel, enabled: true, body: 'preserve-current' }, { entryId: tracker, enabled: true, body: 'preserve-current' }] },
+    { release: 'mixed@1.0.0', entries: [worldbook, regex, mixedScript].map(entryId => ({ entryId, enabled: true, body: 'restore-signed' as const })) },
+  ]);
+  expectApplied(recovered);
+  const afterRecovery = await storedScripts(page, main);
+  expect(afterRecovery.find(item => item.id === rewritten!.id)).toEqual(rewritten);
+  const recoveredId = recovered.snapshot!.scripts.find(item => item.managed?.entryId === mixedScript)!.script.id;
+  expect([ids[mixedScript], rewritten!.id]).not.toContain(recoveredId);
+  expectSignedBody(afterRecovery.find(item => item.id === recoveredId), 'mixed@1.0.0', mixedScript, recoveredId, true);
+
+  // Uninstall removes only Ledger-owned scripts; unrelated scripts, the folder and the rewritten copy stay.
+  const removed = await apply(page, []);
+  expectApplied(removed);
+  const afterRemoval = await storedScripts(page, main);
+  expect(afterRemoval.map(item => item.id)).toEqual([unrelatedId, folder.id, rewritten!.id]);
+  expect(afterRemoval[1]).toEqual(folder);
+  await expect.poll(() => running(page)).toEqual([foldedId, realmId, unrelatedId, rewritten!.id].sort());
+
+  // A character whose scripts the user declined: installed and enabled, but Helper does not run it.
+  await selectCharacter(page, switchedOff);
+  const declined = page.getByRole('heading', { name: /^角色卡 '.+' 中包含酒馆助手可用的嵌入式脚本$/u });
+  await expect(declined).toBeVisible();
+  await page.getByRole('dialog').filter({ has: declined }).getByRole('button', { name: '取消', exact: true }).click();
+  await connect(page);
+  const off = await capture(page);
+  expect(off.environment.scriptExecution).toEqual({ characterEnabled: false });
+  // A target names the release's whole inventory, as the Previewer does.
+  const offInstalled = await apply(page, [{ release: 'scripts@1.0.0', entries: [{ entryId: panel, enabled: true, body: 'restore-signed' }, { entryId: tracker, enabled: false, body: 'restore-signed' }] }]);
+  expectApplied(offInstalled);
+  const offId = offInstalled.snapshot!.scripts.find(item => item.managed?.entryId === panel)!.script.id;
+  expectSignedBody((await storedScripts(page, switchedOff)).find(item => item.id === offId), 'scripts@1.0.0', panel, offId, true);
+  await page.waitForTimeout(2000);
+  expect(await running(page)).not.toContain(offId);
+
+  const evidencePath = info.outputPath('native-script-install.json');
+  await writeFile(evidencePath, JSON.stringify({ main, ids, installed, switched, restored, drifted, recovered, removed, offInstalled, starts: await starts(page) }, null, 2));
+  await info.attach('native-script-install.json', { path: evidencePath, contentType: 'application/json' });
+  await page.reload();
+  expect((await storedScripts(page, main)).map(item => item.id)).toEqual([unrelatedId, folder.id, rewritten!.id]);
+});

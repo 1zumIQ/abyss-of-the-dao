@@ -20,6 +20,9 @@ Lengths count UTF-16 code units, matching Zod string bounds.
 | Image comments | 4,096 | `IMAGE_COMMENT_MAX_LENGTH` |
 | Opening names / single-line fields / paragraphs / opening text | 256 / 2,048 / 32,768 / 65,536 | `OPENING_*_MAX_LENGTH` |
 | One opening preset | 256 KiB | `OPENING_PRESET_MAX_BYTES` |
+| Tavern Helper script code (`content`) and `info` | 4,194,304, inside the 1 MiB canonical authoring entry budget | `WORKSHOP_CONTENT_LIMITS.text`; `WORKSHOP_AUTHORING_ENTRY_SOURCE_MAX_BYTES` |
+| Tavern Helper script code bracket nesting checked by the syntax rule | 256 levels | `WORKSHOP_SCRIPT_CODE_MAX_NESTING` (Rules `entry/script-code`) |
+| Tavern Helper script `data` structural depth | 32 | `WORKSHOP_SCRIPT_DATA_MAX_DEPTH` |
 
 Editor `maxLength`, Tavern JSON import, drafts, validation, publication, signed DYM verification, Registry/ReleaseDocument readers, the Character Creator and Tavern read/write contracts reuse these owners instead of repeating numbers.
 
@@ -52,6 +55,15 @@ reuse the same DYM entity schema in Workshop, derived once from the image-name
 capacity. Database-backed package and asset labels keep their own hard bounds.
 No new field registry, schema version, or normalization of historical bytes is
 introduced.
+
+Script entries reuse the existing entry text and authoring entry budgets; the
+whole canonical script body, including `data`, counts toward the 1 MiB entry
+section limit. Besides the `data` depth that bounds JSON recursion, the only
+script-specific bound is the syntax rule's nesting depth: the JavaScript parser
+recurses per bracket level, so deeper code is reported as
+`script_nesting_exceeded` at its location instead of depending on the
+validator's stack size. It is a parser-capacity bound, not a host limit, and it
+is part of the validation ruleset (`2026-10-27.v1`).
 
 ## Retained limits
 

@@ -1,25 +1,19 @@
 'use client';
 
-import { DEFAULT_LOCALE, translate, type MessageParameters } from '@daoyuan/i18n/core';
-
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import { registryMessages } from '@daoyuan/registry/messages';
-
-import { useMemo } from 'react';
 
 import {
   type WorkshopModalAssetDataV4,
 } from '@daoyuan/domain/modal-asset';
 import { ModalEntryLayout } from '@daoyuan/modal/entry';
 
-import { regexEntrySchemaV1 } from '@daoyuan/domain/mod-content';
 import type {
   ConsumerReleaseEntryDetailPageV1,
 } from '@daoyuan/registry/domain/release-document-presentation';
 import {
-  entryKindLabelsForLocale,
+  entryKindLabelForLocale,
   formatBytes,
-  regexPlacementLabelsForLocale,
   worldbookPositionLabelsForLocale,
 } from '@daoyuan/registry/domain/presentation';
 import { openingModeLabel } from '@daoyuan/registry/domain/opening-preset-fields';
@@ -28,44 +22,9 @@ import { Badge } from '@daoyuan/ui/badge';
 
 import { ConsumerReleaseTextFragment } from './ConsumerReleaseTextFragment';
 import { WorkshopEntryModalContent } from '../WorkshopEntryModalContent';
-
-type MessageTranslator = (key: keyof typeof registryMessages.en, params?: MessageParameters) => string;
-const englishTranslation: MessageTranslator = (key, params) => translate(registryMessages, DEFAULT_LOCALE, key, params);
+import { EntryDetailSettings, EntryModalSummaryHead, registryEntryKind } from './kinds';
 
 type WorkshopEntryDocument = WorkshopModalAssetDataV4['document'];
-type RegexEntry = ReturnType<typeof regexEntrySchemaV1.parse>;
-type ConsumerReleaseEntrySourcePageV1 = Extract<
-  ConsumerReleaseEntryDetailPageV1,
-  Readonly<{ presentation: 'source' }>
->;
-
-/**
- * Parse structured entry details only when the first page contains complete JSON. Pagination or parsing failures
- * fall back to the source view.
- */
-function parseRegexDetail(
-  detail: ConsumerReleaseEntrySourcePageV1,
-): RegexEntry | null {
-  if (detail.kind !== 'regex') return null;
-  if (detail.page.offset !== 0 || detail.page.nextOffset !== null) return null;
-  let raw: unknown;
-  try {
-    raw = JSON.parse(detail.page.source);
-  } catch {
-    return null;
-  }
-  const result = regexEntrySchemaV1.safeParse(raw);
-  return result.success ? result.data : null;
-}
-
-function formatDepthRange(
-  minDepth: RegexEntry['minDepth'],
-  maxDepth: RegexEntry['maxDepth'], t: MessageTranslator = englishTranslation
-): string {
-  const min = minDepth === null || minDepth < 0 ? t("unlimited") : String(minDepth);
-  const max = maxDepth === null ? t("unlimited") : String(maxDepth);
-  return `${min} ~ ${max}`;
-}
 
 function KeywordRow({
   keywords,
@@ -83,46 +42,6 @@ function KeywordRow({
         </span>
       </dd>
     </div>
-  );
-}
-
-function EntryDetailSettings({
-  children,
-  entryId,
-}: Readonly<{
-  children: React.ReactNode;
-  entryId: string;
-}>) {
-  const t = useTranslations(registryMessages);
-  return (
-    <details className="c-pub-entry-detail__settings">
-      <summary>{t("detailed_settings")}</summary>
-      <dl className="c-facts">
-        <div className="c-facts__row">
-          <dt>{t("entry_id")}</dt>
-          <dd><code>{entryId}</code></dd>
-        </div>
-        {children}
-      </dl>
-    </details>
-  );
-}
-
-function EntryModalSummaryHead({
-  children,
-  kindLabel,
-  title,
-}: Readonly<{
-  children?: React.ReactNode;
-  kindLabel: string;
-  title: string;
-}>) {
-  return (
-    <header className="c-workshop-modal__header">
-      <span className="c-workshop-modal__badge">{kindLabel}</span>
-      <h1 className="c-workshop-modal__title">{title}</h1>
-      {children}
-    </header>
   );
 }
 
@@ -216,45 +135,6 @@ function WorkshopEntrySettings({
   );
 }
 
-function RegexEntryModalContent({
-  detail,
-  regex,
-}: Readonly<{
-  detail: ConsumerReleaseEntryDetailPageV1;
-  regex: RegexEntry;
-}>) {
-  const t = useTranslations(registryMessages);
-  const { locale } = useLocale();
-  return (
-    <div className="c-pub-entry-detail">
-      <div className="c-pub-entry-detail__field">
-        <h2>{t("find_regex")}</h2>
-        <pre className="c-pub-content__source"><code>{regex.findRegex}</code></pre>
-      </div>
-      {regex.replaceString.length > 0 ? (
-        <div className="c-pub-entry-detail__field">
-          <h2>{t("replace_with")}</h2>
-          <pre className="c-pub-content__source"><code>{regex.replaceString}</code></pre>
-        </div>
-      ) : null}
-      <EntryDetailSettings entryId={detail.entryId}>
-        <div className="c-facts__row">
-          <dt>{t("applies_to")}</dt>
-          <dd>
-            {regex.placement
-              .map((placement) => regexPlacementLabelsForLocale(locale)[placement] ?? String(placement))
-              .join('、')}
-          </dd>
-        </div>
-        <div className="c-facts__row">
-          <dt>{t("depth_range")}</dt>
-          <dd>{formatDepthRange(regex.minDepth, regex.maxDepth, t)}</dd>
-        </div>
-      </EntryDetailSettings>
-    </div>
-  );
-}
-
 interface EntryModalProps {
   detail: ConsumerReleaseEntryDetailPageV1;
   detailOffsetCount: number;
@@ -267,8 +147,9 @@ interface EntryModalProps {
 }
 
 /**
- * Entry previews render projected character/worldbook ModalAssets through shared media and Markdown. Regex uses
- * structured source summaries; oversized entries fall back to paginated source.
+ * Entry previews render projected character/worldbook ModalAssets through shared media and Markdown. Regex and
+ * Tavern Helper scripts use structured source summaries (script code stays inert text); oversized entries fall back
+ * to paginated source.
  */
 export function EntryModal({
   detail,
@@ -281,9 +162,6 @@ export function EntryModal({
 }: EntryModalProps) {
   const t = useTranslations(registryMessages);
   const { locale } = useLocale();
-  const parsedRegex = useMemo(() => (
-    detail.presentation === 'source' ? parseRegexDetail(detail) : null
-  ), [detail]);
 
   if (detail.presentation === 'opening-preset') {
     const { preset } = detail;
@@ -329,66 +207,34 @@ export function EntryModal({
     );
   }
 
-  if (parsedRegex === null) {
-    const fallbackTitle = entryLabel ?? detail.entryId;
-    return (
-      <ModalEntryLayout
-        ariaLabel={fallbackTitle}
-        resetKey={detail.entryId}
-        onRequestClose={onClose}
-        dialogClassName="c-workshop-modal"
-        summaryClassName="c-workshop-modal__summary"
-        summary={(
-          <EntryModalSummaryHead
-            kindLabel={entryKindLabelsForLocale(locale)[detail.kind]}
-            title={fallbackTitle}
-          />
-        )}
-      >
-        <ConsumerReleaseTextFragment
-          caption={t("entry_source_value", { value1: formatBytes(detail.page.totalByteLength, locale) })}
-          nextOffset={detail.page.nextOffset}
-          pending={pending}
-          previousAvailable={detailOffsetCount > 1}
-          source={detail.page.source}
-          onPrevious={onPrevious}
-          onNext={onNext}
-        />
-      </ModalEntryLayout>
-    );
-  }
+  const sourceModal = registryEntryKind(detail.kind).sourceModal({ detail, onClose });
+  if (sourceModal !== null) return sourceModal;
 
-  const regex = parsedRegex;
+  // Paginated or malformed sources stay paginated text.
+  const fallbackTitle = entryLabel ?? detail.entryId;
   return (
     <ModalEntryLayout
-      ariaLabel={regex.scriptName}
+      ariaLabel={fallbackTitle}
       resetKey={detail.entryId}
       onRequestClose={onClose}
       dialogClassName="c-workshop-modal"
       summaryClassName="c-workshop-modal__summary"
       summary={(
         <EntryModalSummaryHead
-          kindLabel={entryKindLabelsForLocale(locale).regex}
-          title={regex.scriptName}
-        >
-          <div className="c-pub-entry-modal__badges">
-            <Badge variant={regex.disabled ? 'outline' : 'secondary'}>
-              {regex.disabled ? t("deactivate") : t("enable")}
-            </Badge>
-            {regex.runOnEdit ? (
-              <Badge variant="outline">{t("run_on_edit")}</Badge>
-            ) : null}
-            {regex.markdownOnly ? (
-              <Badge variant="outline">{t("markdown_only")}</Badge>
-            ) : null}
-            {regex.promptOnly ? (
-              <Badge variant="outline">{t("prompt_only")}</Badge>
-            ) : null}
-          </div>
-        </EntryModalSummaryHead>
+          kindLabel={entryKindLabelForLocale(detail.kind, locale)}
+          title={fallbackTitle}
+        />
       )}
     >
-      <RegexEntryModalContent detail={detail} regex={regex} />
+      <ConsumerReleaseTextFragment
+        caption={t("entry_source_value", { value1: formatBytes(detail.page.totalByteLength, locale) })}
+        nextOffset={detail.page.nextOffset}
+        pending={pending}
+        previousAvailable={detailOffsetCount > 1}
+        source={detail.page.source}
+        onPrevious={onPrevious}
+        onNext={onNext}
+      />
     </ModalEntryLayout>
   );
 }

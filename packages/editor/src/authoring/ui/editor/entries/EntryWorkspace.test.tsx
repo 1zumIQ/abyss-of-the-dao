@@ -13,8 +13,8 @@ import {
   createDraftEntry,
 } from '@daoyuan/editor/domain/entry-mutations';
 import {
-  type WorkshopAuthoringEntryListV1,
-  type WorkshopAuthoringEntryReadModelV1,
+  type WorkshopAuthoringEntryList,
+  type WorkshopAuthoringEntryReadModel,
   type WorkshopAuthoringEditorRelationsV1,
   type WorkshopAuthoringEditorReadModelV1,
 } from '@daoyuan/editor/authoring/domain';
@@ -80,8 +80,8 @@ vi.mock('../../api/image-upload', () => ({
 vi.mock('../AuthoringIssues', () => ({
   useAuthoringFieldIssues: () => api.authoringIssues,
 }));
-vi.mock('./EntryFields', async (importOriginal) => ({
-  ...await importOriginal<typeof import('./EntryFields')>(),
+vi.mock('./kinds/EntryFields', async (importOriginal) => ({
+  ...await importOriginal<typeof import('./kinds/EntryFields')>(),
   RegexFields: () => <div data-testid="regex-fields" />,
 }));
 
@@ -112,7 +112,7 @@ async function waitForWithFakeTimers(assertion: () => void): Promise<void> {
   await act(() => vi.waitFor(assertion));
 }
 
-const initialEntries: WorkshopAuthoringEntryListV1['entries'] = [
+const initialEntries: WorkshopAuthoringEntryList['entries'] = [
   { entryId: entryA, type: 'worldbook', localId: 0, label: 'A', order: 0 },
   { entryId: entryB, type: 'character', localId: 1, label: 'B', order: 1 },
   { entryId: entryC, type: 'worldbook', localId: 2, label: 'C', order: 2 },
@@ -122,16 +122,16 @@ const initialEntries: WorkshopAuthoringEntryListV1['entries'] = [
 
 function entryList(
   revision = 1,
-  entries: WorkshopAuthoringEntryListV1['entries'] = initialEntries,
-): WorkshopAuthoringEntryListV1 {
-  return { draftId, revision, entries };
+  entries: WorkshopAuthoringEntryList['entries'] = initialEntries,
+): WorkshopAuthoringEntryList {
+  return { draftId, revision, contentVersion: 2, entries };
 }
 
 function entryReadModel(
   entryId: string,
   label: string,
   revision: number,
-): WorkshopAuthoringEntryReadModelV1 {
+): WorkshopAuthoringEntryReadModel {
   const created = createDraftEntry(
     createBlankAuthoringDraft('Entry workspace test'),
     { type: 'worldbook', label },
@@ -141,15 +141,15 @@ function entryReadModel(
     },
   );
   const entry = created.draft.entries[entryId];
-  if (!entry) throw new TypeError('Expected an entry fixture');
-  return { draftId, revision, entryId, entry };
+  if (!entry || entry.type === 'script') throw new TypeError('Expected an entry fixture');
+  return { draftId, revision, contentVersion: 2, entryId, entry };
 }
 
 function characterEntryReadModel(
   entryId: string,
   label: string,
   revision: number,
-): WorkshopAuthoringEntryReadModelV1 {
+): WorkshopAuthoringEntryReadModel {
   const created = createDraftEntry(
     createBlankAuthoringDraft('Character workspace test'),
     { type: 'character', label },
@@ -159,13 +159,15 @@ function characterEntryReadModel(
     },
   );
   const entry = created.draft.entries[entryId];
-  if (!entry) throw new TypeError('Expected a character entry fixture');
-  return { draftId, revision, entryId, entry };
+  if (!entry || entry.type === 'script') throw new TypeError('Expected a character entry fixture');
+  return { draftId, revision, contentVersion: 2, entryId, entry };
 }
 
-function entryWithImages(): WorkshopAuthoringEntryReadModelV1 {
+function entryWithImages(): WorkshopAuthoringEntryReadModel {
   const model = entryReadModel(entryA, 'A', 1);
-  if (model.entry.type === 'regex') throw new TypeError('Expected an entity entry fixture');
+  if (model.entry.type === 'regex' || model.entry.type === 'script') {
+    throw new TypeError('Expected an entity entry fixture');
+  }
   return {
     ...model,
     entry: {
@@ -235,14 +237,20 @@ function CoordinatorProbe() {
 function renderWorkspace(options: Readonly<{
   editable?: boolean;
   editor?: WorkshopAuthoringEditorReadModelV1;
-  initialEntry?: WorkshopAuthoringEntryReadModelV1 | null;
-  initialList?: WorkshopAuthoringEntryListV1;
+  initialEntry?: WorkshopAuthoringEntryReadModel | null;
+  initialList?: WorkshopAuthoringEntryList;
   onNavigate?: (event: React.MouseEvent<HTMLAnchorElement>) => void;
+  scriptEditingEnabled?: boolean;
 }> = {}) {
   const initialList = options.initialList ?? entryList();
   return render(
     <SWRConfig value={{ provider: () => new Map(), shouldRetryOnError: false }}>
-      <DraftEditorProvider draftId={draftId} revision={initialList.revision} editor={options.editor}>
+      <DraftEditorProvider
+        draftId={draftId}
+        revision={initialList.revision}
+        editor={options.editor}
+        scriptEditingEnabled={options.scriptEditingEnabled}
+      >
         <EntryWorkspace
           assets={{ draftId, revision: initialList.revision, assets: [] }}
           editable={options.editable ?? true}
@@ -983,6 +991,7 @@ describe('EntryWorkspace ordering coordination', () => {
       expectedRevision: 1,
       worldbookOrder: [entryB, entryA, entryC],
       regexOrder: [regexA, regexB],
+      scriptOrder: [],
     }));
     await waitFor(() => expect(onNavigate).toHaveBeenCalledTimes(1));
     expect(screen.getByTestId('coordinator')).toHaveAttribute('data-state', 'clean');
@@ -1007,6 +1016,7 @@ describe('EntryWorkspace ordering coordination', () => {
       expectedRevision: 1,
       worldbookOrder: [entryB, entryC, entryA],
       regexOrder: [regexB, regexA],
+      scriptOrder: [],
     });
   });
 
@@ -1068,6 +1078,7 @@ describe('EntryWorkspace ordering coordination', () => {
       expectedRevision: 1,
       worldbookOrder: [entryB, entryA, entryC],
       regexOrder: [regexA, regexB],
+      scriptOrder: [],
     });
     await waitFor(() => expect(api.getEntryList).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(api.getEntry).toHaveBeenCalledWith(draftId, newEntryId));
@@ -1119,6 +1130,7 @@ describe('EntryWorkspace ordering coordination', () => {
       expectedRevision: 1,
       worldbookOrder: [entryB, entryA, entryC],
       regexOrder: [regexA, regexB],
+      scriptOrder: [],
     });
     await waitFor(() => expect(api.getEntryList).toHaveBeenCalledOnce());
     await waitFor(() => expect(screen.queryByRole('article', { name: 'A' }))
@@ -1261,6 +1273,7 @@ describe('EntryWorkspace ordering coordination', () => {
       expectedRevision: 1,
       worldbookOrder: [entryB, entryA, entryC],
       regexOrder: [regexA, regexB],
+      scriptOrder: [],
     });
     await waitFor(() => expect(api.getEntryList).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(screen.queryByText("Delete entry?")).not.toBeInTheDocument());
@@ -1431,5 +1444,113 @@ describe('EntryEditor single character', () => {
     expect(screen.getByRole('textbox', { name: "Primary keywords" })).toBeDisabled();
     expect(screen.getByRole('textbox', { name: "Injected content" })).toHaveAttribute('aria-readonly', 'true');
     expect(screen.getByRole('button', { name: "Add entry image" })).toBeDisabled();
+  });
+});
+
+describe('EntryWorkspace Tavern Helper scripts', () => {
+  const scriptId = 'entry_019f7920-0000-7000-8000-000000000008';
+  const scriptSummary = {
+    entryId: scriptId, type: 'script', localId: null, label: 'Round counter', order: 0,
+  } as const;
+  const scriptList = (revision = 1) => entryList(revision, [...initialEntries, scriptSummary]);
+  function scriptReadModel(revision = 1): WorkshopAuthoringEntryReadModel {
+    return {
+      draftId,
+      revision,
+      contentVersion: 2,
+      entryId: scriptId,
+      entry: {
+        type: 'script',
+        content: {
+          name: 'Round counter',
+          enabled: false,
+          content: 'export const rounds = 0;',
+          info: '',
+          button: { enabled: true, buttons: [] },
+          data: { rounds: 0 },
+          export_with: { data: true, button: true },
+        },
+      },
+    };
+  }
+
+  it('offers script creation and import only while script editing is available', () => {
+    const { unmount } = renderWorkspace();
+    expect(within(screen.getByRole('combobox', { name: 'New entry type' }))
+      .queryByRole('option', { name: 'Script' })).not.toBeInTheDocument();
+    unmount();
+
+    renderWorkspace({ scriptEditingEnabled: true });
+    expect(within(screen.getByRole('combobox', { name: 'New entry type' }))
+      .getByRole('option', { name: 'Script' })).toBeInTheDocument();
+  });
+
+  it('creates a script through the entry command', async () => {
+    api.createEntry.mockResolvedValue({ revision: 2, changed: true, entryId: scriptId });
+    api.getEntryList.mockResolvedValue(scriptList(2));
+    api.getEntry.mockResolvedValue(scriptReadModel(2));
+    renderWorkspace({ scriptEditingEnabled: true });
+
+    fireEvent.change(screen.getByRole('combobox', { name: 'New entry type' }), { target: { value: 'script' } });
+    fireEvent.change(screen.getByRole('textbox', { name: 'New entry name' }), {
+      target: { value: 'Round counter' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Create' }));
+
+    await waitFor(() => expect(api.createEntry).toHaveBeenCalledWith({
+      draftId, expectedRevision: 1, type: 'script', label: 'Round counter',
+    }));
+    await waitFor(() => expect(api.getEntry).toHaveBeenCalledWith(draftId, scriptId));
+  });
+
+  it('edits script fields as text and saves the complete script body', async () => {
+    const user = userEvent.setup();
+    renderWorkspace({
+      scriptEditingEnabled: true, initialList: scriptList(), initialEntry: scriptReadModel(),
+    });
+
+    expect(screen.getByText(/never runs it/u)).toBeInTheDocument();
+    const name = screen.getByRole('textbox', { name: 'Script name' });
+    await user.clear(name);
+    await user.type(name, 'Rounds');
+    await user.click(screen.getByRole('button', { name: 'Add button' }));
+    await user.type(screen.getByRole('textbox', { name: 'Button 1 name' }), 'Reset');
+    await user.click(screen.getByRole('button', { name: 'Save changes now' }));
+
+    await waitFor(() => expect(api.updateEntry).toHaveBeenCalledWith(expect.objectContaining({
+      draftId,
+      entryId: scriptId,
+      entry: {
+        type: 'script',
+        content: expect.objectContaining({
+          name: 'Rounds',
+          content: 'export const rounds = 0;',
+          button: { enabled: true, buttons: [{ name: 'Reset', visible: true }] },
+          data: { rounds: 0 },
+        }),
+      },
+    })));
+  });
+
+  it('keeps existing scripts read-only and their order locked while script editing is unavailable', () => {
+    const secondScript = {
+      ...scriptSummary,
+      entryId: 'entry_019f7920-0000-7000-8000-00000000000a',
+      label: 'Status bar',
+      order: 1,
+    };
+    renderWorkspace({
+      initialList: entryList(1, [...initialEntries, scriptSummary, secondScript]),
+      initialEntry: scriptReadModel(),
+    });
+
+    expect(screen.getByText('Script editing is not available right now. This script is read-only.'))
+      .toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'Script name' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Add button' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Move Round counter down' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Move Status bar up' })).toBeDisabled();
+    expect(api.updateEntry).not.toHaveBeenCalled();
+    expect(api.reorderEntries).not.toHaveBeenCalled();
   });
 });

@@ -5,11 +5,11 @@ import {
   DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE,
   MAX_PUBLIC_RELEASE_RELATION_PREVIEW_ITEMS,
   packageListResponseDataSchemaV1,
-  publicExactReleaseDetailSchemaV2,
-  publicPackageDetailSchemaV2,
+  publicExactReleaseDetailSchema,
+  publicPackageDetailSchema,
   publicPublisherDetailSchemaV1,
   publicReleaseAssetsProjectionSchemaV1,
-  publicReleaseEntriesProjectionSchemaV2,
+  publicReleaseEntriesProjectionSchema,
   publicReleaseHistorySchemaV1,
   publicReleaseReadmeSchemaV1,
   publicReleaseReadmeSourceSchemaV1,
@@ -19,11 +19,11 @@ import {
   type PackageListQueryV1,
   type PackageListResponseDataV1,
   type PublisherPackageListQueryV1,
-  type PublicExactReleaseDetailV2,
-  type PublicPackageDetailV2,
+  type PublicExactReleaseDetail,
+  type PublicPackageDetail,
   type PublicPublisherDetailV1,
   type PublicReleaseAssetsV1,
-  type PublicReleaseEntriesV2,
+  type PublicReleaseEntries,
   type PublicReleaseHistoryV1,
   type PublicReleaseReadmeSourceV1,
   type PublicReleaseReadmeV1,
@@ -32,11 +32,14 @@ import {
   type RegistryTargetsResponseDataV1,
 } from '@daoyuan/registry/domain';
 import {
+  registryEntryCountKey,
   releaseDocumentAssetEntries,
   type ReleaseDocument,
 } from '@daoyuan/domain/registry/release-document';
 import { createPublicReleaseReadmePreview } from '@daoyuan/registry/domain/readme-preview';
 import { compareBinaryText } from '@daoyuan/domain/resolution/graph';
+import { CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION, workshopEntryKindsAt } from '@daoyuan/domain/entry-content';
+import { WORKSHOP_ENTRY_ORDERING_KEYS } from '@daoyuan/domain/entry-content/facts';
 
 import { createMaterializedRegistryQuery } from './query';
 import {
@@ -52,14 +55,14 @@ type PublisherInput = Readonly<{ publisherId: string }>;
 
 type MaterializedRegistryPublicReader = Readonly<{
   listPackages: (query: PackageListQueryV1) => Promise<PackageListResponseDataV1>;
-  getLatestPackage: (input: PackageInput) => Promise<PublicPackageDetailV2>;
+  getLatestPackage: (input: PackageInput) => Promise<PublicPackageDetail>;
   getReleaseHistory: (input: PackageInput) => Promise<PublicReleaseHistoryV1>;
-  getExactRelease: (input: ReleaseInput) => Promise<PublicExactReleaseDetailV2>;
+  getExactRelease: (input: ReleaseInput) => Promise<PublicExactReleaseDetail>;
   getReleaseReadme: (input: ReleaseInput) => Promise<PublicReleaseReadmeV1>;
   getReleaseReadmeSource: (
     input: ReleaseInput,
   ) => Promise<PublicReleaseReadmeSourceV1>;
-  getReleaseEntries: (input: ReleaseInput) => Promise<PublicReleaseEntriesV2>;
+  getReleaseEntries: (input: ReleaseInput) => Promise<PublicReleaseEntries>;
   getReleaseAssets: (input: ReleaseInput) => Promise<PublicReleaseAssetsV1>;
   getReleaseRelations: (input: ReleaseInput) => Promise<PublicReleaseRelationsV1>;
   getPublisher: (input: PublisherInput) => Promise<PublicPublisherDetailV1>;
@@ -98,10 +101,8 @@ function orderedReleaseEntries(document: ReleaseDocument) {
       defaultEnabled: entry.defaultEnabled,
     };
   };
-  return [
-    ...document.ordering.worldbookOrder.map(project),
-    ...document.ordering.regexOrder.map(project),
-  ];
+  // Ordinals restart in each signed ordering, in signed inventory order.
+  return WORKSHOP_ENTRY_ORDERING_KEYS.flatMap((key) => document.ordering[key].map(project));
 }
 
 function orderedReleaseAssets(
@@ -126,9 +127,9 @@ function orderedReleaseAssets(
 
 function projectOverview(
   verified: VerifiedMaterializedReleaseDocumentV1,
-): PublicExactReleaseDetailV2 {
+): PublicExactReleaseDetail {
   const { workshopPackage, release, document } = verified;
-  return publicExactReleaseDetailSchemaV2.parse({
+  return publicExactReleaseDetailSchema.parse({
     packageId: workshopPackage.packageId,
     type: workshopPackage.type,
     version: release.version,
@@ -136,10 +137,10 @@ function projectOverview(
     displayName: release.displayName,
     summary: release.summary,
     tags: release.tags,
+    contentVersion: CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
     contentCounts: {
-      worldbook: release.counts.worldbookEntries,
-      character: release.counts.characterEntries,
-      regex: release.counts.regexEntries,
+      ...Object.fromEntries(workshopEntryKindsAt(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION)
+        .map((kind) => [kind, release.counts[registryEntryCountKey(kind)]])),
       assets: release.counts.assets,
       openingPresets: release.counts.openingPresets,
     },
@@ -193,10 +194,11 @@ function projectReadmeSource(
 
 function projectEntries(
   verified: VerifiedMaterializedReleaseDocumentV1,
-): PublicReleaseEntriesV2 {
-  return publicReleaseEntriesProjectionSchemaV2.parse({
+): PublicReleaseEntries {
+  return publicReleaseEntriesProjectionSchema.parse({
     packageId: verified.workshopPackage.packageId,
     version: verified.release.version,
+    contentVersion: CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
     entries: orderedReleaseEntries(verified.document),
   });
 }
@@ -284,7 +286,7 @@ export function createMaterializedRegistryPublicReader(
       const query = createMaterializedRegistryQuery(snapshot);
       const detail = query.getPackage(input.packageId);
       if (detail.latestRelease === null) {
-        return publicPackageDetailSchemaV2.parse({
+        return publicPackageDetailSchema.parse({
           packageId: detail.packageId,
           type: detail.type,
           publisher: detail.publisher,
@@ -297,7 +299,7 @@ export function createMaterializedRegistryPublicReader(
         detail.latestRelease.version,
         options.fetchReleaseDocumentBytes,
       );
-      return publicPackageDetailSchemaV2.parse({
+      return publicPackageDetailSchema.parse({
         packageId: detail.packageId,
         type: detail.type,
         publisher: detail.publisher,

@@ -6,7 +6,7 @@ import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { OPENING_CORE_VERSIONS, formatCardCoreVersionLabel } from '@daoyuan/content/versioning/cards';
 import { catalogDataCardSourcePath } from '@daoyuan/data/paths';
-import { regexEntrySchemaV1 } from '@daoyuan/domain/dymod/content-schemas';
+import { regexEntrySchemaV1 } from '@daoyuan/domain/entry-content/kind-content';
 
 const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..');
 const object = z.record(z.string(), z.json());

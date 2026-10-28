@@ -183,6 +183,7 @@ function removedActualPackageProjection(packageId: string) {
   const actual = deepFreezeLocalPreviewValue<LocalPreviewActualStateV1>({
     coverage: LOCAL_FILE_SNAPSHOT_COVERAGE_V1,
     regexExecution: null,
+    scriptExecution: null,
     cardContext: 'exact',
     coreVersion: null,
     cardManifestHash: null,
@@ -676,6 +677,7 @@ function tavernArtifactApplyDraft(releaseCount = 2) {
               releaseDocumentSha256: release.releaseDocumentSha256,
             },
             installationOwnership: 'automatic' as const,
+            contentVersion: 1 as const,
             entries: [{
               entryId: `entry-${index}`,
               kind: 'regex' as const,

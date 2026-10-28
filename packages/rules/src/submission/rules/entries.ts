@@ -5,19 +5,20 @@ import { scopeRule } from '@daoyuan/rule-engine/engine';
 import {
   authoringTavernInstallabilityBinding,
   characterNameRule as authoringCharacterNameRule,
+  scriptCodeRule as authoringScriptCodeRule,
   type AuthoringEntryFinding,
 } from '@daoyuan/rules/entry';
 import {
   jsonPointerFromPath,
 } from '@daoyuan/rules/findings/locators';
 import {
-  type ValidationSnapshotDataV2,
+  type ValidationSnapshotDataV3,
 } from '@daoyuan/domain/submission/validation-snapshot';
 
 import { entryLocator, ruleFinding } from '../findings';
 
 const snapshotEntryScope = {
-  select: (snapshot: ValidationSnapshotDataV2) => (
+  select: (snapshot: ValidationSnapshotDataV3) => (
     Object.entries(snapshot.draft.data.entries).map(([entryId, entry]) => ({
       input: entry,
       scope: entryId,
@@ -27,6 +28,7 @@ const snapshotEntryScope = {
     finding.code,
     finding.message,
     entryLocator(entryId, jsonPointerFromPath(finding.path)),
+    finding.textRange === undefined ? {} : { textRange: finding.textRange },
   ),
 };
 
@@ -37,5 +39,10 @@ export const characterNameRule = scopeRule(
 
 export const tavernInstallabilityRule = scopeRule(
   authoringTavernInstallabilityBinding,
+  snapshotEntryScope,
+);
+
+export const scriptCodeRule = scopeRule(
+  authoringScriptCodeRule,
   snapshotEntryScope,
 );

@@ -142,7 +142,7 @@ describe('materialized Registry SSR reader', () => {
       [chain.indexUrl, { cache: 'force-cache' }],
     ]);
     expect(snapshot.descriptor).toEqual(chain.descriptor);
-    expect(snapshot.index).toEqual({ ...emptyIndex, schemaVersion: 3, openingDirectory: null });
+    expect(snapshot.index).toEqual({ ...emptyIndex, schemaVersion: 5, openingDirectory: null });
     expect(Object.isFrozen(snapshot)).toBe(true);
     expect(Object.isFrozen(snapshot.descriptor)).toBe(true);
     expect(Object.isFrozen(snapshot.descriptor.signature)).toBe(true);

@@ -3,11 +3,11 @@ import { OPENING_PRESET_MAX_BYTES } from '@daoyuan/domain/opening/contracts';
 
 import type {
   AuthoringDraftSliceAddressV2,
-  DraftEntryV1,
-  ReadonlyAuthoringDraftDataV2,
+  ReadonlyAuthoringDraftData,
 } from '@daoyuan/domain/mod-content';
 
 import { WorkshopAuthoringError } from './contracts';
+import type { WorkshopDraftEntry } from '@daoyuan/domain/entry-content';
 
 const utf8Encoder = new TextEncoder();
 
@@ -55,7 +55,7 @@ export function requireWorkshopAuthoringStyleSize(content: string): number {
   );
 }
 
-export function requireWorkshopAuthoringEntrySize(entry: DraftEntryV1): number {
+export function requireWorkshopAuthoringEntrySize(entry: WorkshopDraftEntry): number {
   return requireSectionSize(
     'entry',
     workshopAuthoringCanonicalDocumentByteLength(entry),
@@ -70,7 +70,7 @@ export function requireWorkshopAuthoringEntrySize(entry: DraftEntryV1): number {
  * invariant is the authoritative write guard for server-generated mutations as well.
  */
 export function requireWorkshopAuthoringDraftSectionSizes(
-  draft: ReadonlyAuthoringDraftDataV2,
+  draft: ReadonlyAuthoringDraftData,
 ): void {
   requireWorkshopAuthoringOpeningPresetsSize({ openingPresets: draft.openingPresets, openingPresetOrder: draft.ordering.openingPresetOrder });
   requireWorkshopAuthoringReadmeSize(draft.readme);
@@ -79,7 +79,7 @@ export function requireWorkshopAuthoringDraftSectionSizes(
 }
 
 export function requireWorkshopAuthoringChangedSliceSizes(
-  draft: ReadonlyAuthoringDraftDataV2,
+  draft: ReadonlyAuthoringDraftData,
   changedSlices: readonly AuthoringDraftSliceAddressV2[],
 ): void {
   for (const address of changedSlices) {
@@ -104,7 +104,7 @@ export function requireWorkshopAuthoringChangedSliceSizes(
 }
 
 export function requireWorkshopAuthoringOpeningPresetsSize(value: Readonly<{
-  openingPresets: ReadonlyAuthoringDraftDataV2['openingPresets'];
+  openingPresets: ReadonlyAuthoringDraftData['openingPresets'];
   openingPresetOrder: readonly string[];
 }>): number {
   return requireSectionSize('opening presets', workshopAuthoringCanonicalDocumentByteLength(value), WORKSHOP_AUTHORING_OPENING_PRESETS_SOURCE_MAX_BYTES);

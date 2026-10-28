@@ -62,6 +62,8 @@ export interface DraftWebMcpProviderProps extends PropsWithChildren {
   editor?: WorkshopAuthoringEditorReadModelV1;
   api?: Partial<WorkshopDraftToolApi>;
   applyReleaseCommand?: (result: DraftReleaseCommandResult) => void;
+  /** Exposes script-specific actions only while script editing is available. */
+  scriptEditingEnabled?: boolean;
 }
 
 export function DraftWebMcpProvider({
@@ -70,6 +72,7 @@ export function DraftWebMcpProvider({
   coordinator,
   editor,
   applyReleaseCommand = ignoreReleaseCommand,
+  scriptEditingEnabled = false,
 }: DraftWebMcpProviderProps) {
   const bindingSequence = useRef(0);
   const bindingRef = useRef<CurrentDraftSectionBinding | null>(null);
@@ -131,6 +134,7 @@ export function DraftWebMcpProvider({
         getStructuralAnchor,
         invalidateCurrentBinding,
         mutationToolsEnabled,
+        scriptEditingEnabled,
         applyReleaseCommand,
         api,
       });
@@ -148,6 +152,7 @@ export function DraftWebMcpProvider({
     getStructuralAnchor,
     invalidateCurrentBinding,
     mutationToolsEnabled,
+    scriptEditingEnabled,
     applyReleaseCommand,
   ]);
 

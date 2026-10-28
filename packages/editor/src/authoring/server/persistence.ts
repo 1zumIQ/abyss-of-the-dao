@@ -13,7 +13,7 @@ import {
 import {
   type DeletedUnpublishedPackage,
 } from '@daoyuan/editor/authoring/domain/contracts';
-import type { ReadonlyAuthoringDraftDataV2 } from '@daoyuan/domain/mod-content/draft';
+import type { ReadonlyAuthoringDraftData } from '@daoyuan/domain/mod-content/draft';
 import type { AuthoringDraftSliceAddressV2 } from '@daoyuan/domain/mod-content/draft-slices';
 import type { EncodedAuthoringDraft } from '@daoyuan/editor/drafts/draft-storage';
 import type { WorkshopAuthoringMode } from '@daoyuan/editor/authoring/domain';
@@ -101,7 +101,7 @@ export type AuthoringDraftIdentityDelta = Readonly<{
 }>;
 
 export type AuthoringDraftMutation<Result> = Readonly<{
-  draft: ReadonlyAuthoringDraftDataV2;
+  draft: ReadonlyAuthoringDraftData;
   changedSlices: readonly AuthoringDraftSliceAddressV2[];
   identityDelta: AuthoringDraftIdentityDelta;
   result: Result;
@@ -113,7 +113,7 @@ export type MutateAuthoringDraftRecord<Result> = Readonly<{
   expectedRevision: number;
   /** Pure computation on a verified Draft; locked identity and quota are rechecked before writing. */
   reduce: (
-    currentDraft: ReadonlyAuthoringDraftDataV2,
+    currentDraft: ReadonlyAuthoringDraftData,
   ) => AuthoringDraftMutation<Result>;
 }>;
 

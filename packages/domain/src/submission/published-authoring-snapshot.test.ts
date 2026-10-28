@@ -30,13 +30,14 @@ const frozenAuthoringSnapshotV1 = `{"schemaVersion":1,"data":{${snapshotFieldsJs
 const frozenAuthoringSnapshotV2 = `{"schemaVersion":2,"data":{${snapshotFieldsJson},"content":{"schemaVersion":2,"data":${submissionContentV2DataJson}}}}`;
 
 describe('package release authoring snapshot persistence codec', () => {
-  it('migrates frozen v1 snapshot bytes and normalizes the inner content to v2', () => {
+  it('migrates frozen v1 snapshot bytes and normalizes the inner content to v3', () => {
     const decoded = decodeFrozenBytes(packageReleaseAuthoringSnapshotCodec, frozenAuthoringSnapshotV1);
 
-    expect(decoded.schemaVersion).toBe(2);
-    // The v1 → v2 migration re-reads the persisted v1 content through the
-    // SubmissionContent codec, normalizing the additive preset collection.
-    expect(decoded.data.content.schemaVersion).toBe(2);
+    expect(decoded.schemaVersion).toBe(3);
+    // The migration re-reads the persisted v1 content through the
+    // SubmissionContent codec, normalizing the additive collections.
+    expect(decoded.data.content.schemaVersion).toBe(3);
+    expect(decoded.data.content.data.ordering.scriptOrder).toEqual([]);
     expect(decoded.data.content.data.openingPresets).toEqual({});
     expect(decoded.data.content.data.ordering.openingPresetOrder).toEqual([]);
     // Pre-existing release identity and content survive unchanged.
@@ -48,11 +49,12 @@ describe('package release authoring snapshot persistence codec', () => {
     expect(decoded.data.content.data.ordering.regexOrder).toEqual([entryId]);
   });
 
-  it('reads frozen v2 snapshot bytes without reinterpreting them', () => {
+  it('migrates frozen v2 snapshot bytes with v3 inner content', () => {
     const decoded = decodeFrozenBytes(packageReleaseAuthoringSnapshotCodec, frozenAuthoringSnapshotV2);
 
-    expect(decoded.schemaVersion).toBe(2);
-    expect(decoded.data.content.schemaVersion).toBe(2);
+    expect(decoded.schemaVersion).toBe(3);
+    expect(decoded.data.content.schemaVersion).toBe(3);
+    expect(decoded.data.content.data.ordering.scriptOrder).toEqual([]);
     expect(decoded.data.content.data.openingPresets).toEqual({});
     expect(decoded.data.environment).toBe('production');
   });
@@ -60,7 +62,7 @@ describe('package release authoring snapshot persistence codec', () => {
   it('fails closed on a future snapshot envelope version', () => {
     expect(packageReleaseAuthoringSnapshotCodec.safeDecode({
       ...decodeFrozenBytes(packageReleaseAuthoringSnapshotCodec, frozenAuthoringSnapshotV2),
-      schemaVersion: 3,
+      schemaVersion: 4,
     }).success).toBe(false);
   });
 });

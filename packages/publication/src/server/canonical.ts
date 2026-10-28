@@ -15,7 +15,7 @@ export {
 } from '@daoyuan/schema/canonical-json-identity';
 
 const publicationBuildPlanIdentityWireSchema = z.object({
-  schemaVersion: z.union([z.literal(1), z.literal(2)]),
+  schemaVersion: z.union([z.literal(1), z.literal(2), z.literal(3)]),
   data: z.object({
     approvalCatalog: z.unknown(),
     approvalCatalogHash: z.string(),
@@ -24,7 +24,7 @@ const publicationBuildPlanIdentityWireSchema = z.object({
 });
 
 const publicationBuildIdentityWireSchema = z.object({
-  schemaVersion: z.union([z.literal(1), z.literal(2), z.literal(3)]),
+  schemaVersion: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4)]),
   data: z.object({
     buildPlan: z.unknown(),
     buildPlanHash: z.string(),

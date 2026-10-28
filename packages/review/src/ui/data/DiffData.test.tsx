@@ -5,10 +5,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { SWRConfig } from 'swr';
 
 import { WorkshopDataError } from '@daoyuan/workshop-client/data';
-import type {
-  ReviewDiffDataTransportV1,
-  ReviewDiffMetadataTransportV1,
-} from '@daoyuan/review/domain';
+import type { ReviewDiffDataTransport } from '@daoyuan/domain/content-diff';
+import type { ReviewDiffMetadataTransportV1 } from '@daoyuan/review/domain';
 
 import { DiffData } from './DiffData';
 
@@ -39,8 +37,9 @@ const metadata: ReviewDiffMetadataTransportV1 = {
   currentPackage,
   summary,
 };
-const diff: ReviewDiffDataTransportV1 = {
+const diff: ReviewDiffDataTransport = {
   ...metadata,
+  contentVersion: 2,
   packageChanges: [{
     kind: 'added',
     pointer: '/displayName',

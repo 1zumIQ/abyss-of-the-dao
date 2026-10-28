@@ -2,18 +2,18 @@ import 'server-only';
 
 import {
   authoringDraftCodec,
-  authoringDraftDataSchemaV2,
-  type AuthoringDraftDataV2,
+  authoringDraftDataSchema,
+  type AuthoringDraftData,
 } from '@daoyuan/domain/mod-content';
 import {
   trustedCatalogSnapshotCodec,
-  trustedCatalogSnapshotDataSchemaV1,
-  type TrustedCatalogSnapshotDataV1,
+  trustedCatalogSnapshotDataSchemaV2,
+  type TrustedCatalogSnapshotDataV2,
 } from '@daoyuan/domain/resolution';
 import {
-  validationSnapshotDataSchemaV2,
+  validationSnapshotDataSchemaV3,
   type ValidationAssetSourceV1,
-  type ValidationSnapshotDataV2,
+  type ValidationSnapshotDataV3,
 } from '@daoyuan/domain/submission/validation-snapshot';
 import { sha256CanonicalJson } from '@daoyuan/validation/server';
 
@@ -78,8 +78,9 @@ export function validWorldbook() {
   };
 }
 
-export function createReviewTestDraft(): AuthoringDraftDataV2 {
-  return authoringDraftDataSchemaV2.parse({
+export function createReviewTestDraft(): AuthoringDraftData {
+  return authoringDraftDataSchema.parse({
+    contentVersion: 2,
     version: '1.0.0',
     displayName: 'Snow',
     summary: 'A small Workshop test package.',
@@ -102,6 +103,7 @@ export function createReviewTestDraft(): AuthoringDraftDataV2 {
       worldbookOrder: [reviewTestIds.entryId],
       regexOrder: [],
       styleOrder: [],
+      scriptOrder: [],
     },
     readme: null,
     styles: {},
@@ -109,8 +111,8 @@ export function createReviewTestDraft(): AuthoringDraftDataV2 {
   });
 }
 
-export function createReviewTestCatalog(): TrustedCatalogSnapshotDataV1 {
-  return trustedCatalogSnapshotDataSchemaV1.parse({
+export function createReviewTestCatalog(): TrustedCatalogSnapshotDataV2 {
+  return trustedCatalogSnapshotDataSchemaV2.parse({
     cardManifests: [{
       coreVersion: '5.2.0',
       cardManifestHash: `sha256:${'c'.repeat(64)}`,
@@ -148,20 +150,20 @@ export function reviewPrivateAssetSource(options: Readonly<{
 }
 
 export function createReviewTestSnapshot(options: Readonly<{
-  draft?: AuthoringDraftDataV2;
-  catalog?: TrustedCatalogSnapshotDataV1;
+  draft?: AuthoringDraftData;
+  catalog?: TrustedCatalogSnapshotDataV2;
   assetSources?: Readonly<Record<string, ValidationAssetSourceV1>>;
-  baseRelease?: ValidationSnapshotDataV2['baseRelease'];
+  baseRelease?: ValidationSnapshotDataV3['baseRelease'];
 }> = {}): Readonly<
-  Omit<ValidationSnapshotDataV2, 'trustedCatalog'>
+  Omit<ValidationSnapshotDataV3, 'trustedCatalog'>
   & { trustedCatalog: ReturnType<typeof trustedCatalogSnapshotCodec.encode> }
 > {
-  const draft = authoringDraftDataSchemaV2.parse(options.draft ?? createReviewTestDraft());
+  const draft = authoringDraftDataSchema.parse(options.draft ?? createReviewTestDraft());
   const draftEnvelope = authoringDraftCodec.encode(draft);
   const trustedCatalog = trustedCatalogSnapshotCodec.encode(
     options.catalog ?? createReviewTestCatalog(),
   );
-  const snapshot = validationSnapshotDataSchemaV2.parse({
+  const snapshot = validationSnapshotDataSchemaV3.parse({
     packageRecordId: reviewTestIds.packageRecordId,
     packageId: reviewTestIds.packageId,
     packageType: 'mod',

@@ -29,6 +29,7 @@ function draftWithAsset() {
       worldbookOrder: [],
       regexOrder: [],
       styleOrder: ['assets/theme.css'],
+      scriptOrder: [],
     },
     assets: {
       [assetId]: {

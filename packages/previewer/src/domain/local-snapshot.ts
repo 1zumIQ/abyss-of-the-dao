@@ -1,15 +1,21 @@
 import {
   type WorkshopTavernEnvironmentV1,
   type WorkshopTavernExternalRegexV1,
-  type WorkshopTavernCapturedInstallationSummaryV1,
+  type WorkshopTavernCapturedInstallationSummaryV2,
   type WorkshopTavernCapturedComponentSelectionV1,
   type WorkshopTavernObservableEntryV2,
   type WorkshopTavernObservedRegexV1,
   type WorkshopTavernRegexExecutionV1,
+  type WorkshopTavernScriptExecutionV1,
   type WorkshopTavernSnapshotV1,
-  type WorkshopTavernSnapshotV3,
-  type WorkshopTavernSnapshotCoverageV1,
+  type WorkshopTavernSnapshotV4,
+  type WorkshopTavernSnapshotCoverageV2,
 } from '@daoyuan/domain/tavern';
+import {
+  observeTavernHelperScriptTreesV1,
+  readTavernHelperCharacterScriptCollectionV1,
+  type WorkshopTavernObservedScriptV1,
+} from '@daoyuan/domain/tavern/helper-script';
 import { z } from 'zod';
 
 import {
@@ -104,10 +110,34 @@ export type LocalRegexProjectionV1 = Readonly<{
   diagnostics: readonly LocalEntryDiagnostic[];
 }>;
 
+/**
+ * One top-level character script as Tavern Helper loads it. A card file and a
+ * Tavern capture of the same collection project identical values, because
+ * both read it through the same native observation; a script carries no
+ * marker, so only a captured Ledger can make it a managed entry.
+ */
+export type LocalScriptProjectionV1 = Readonly<{
+  kind: 'script';
+  /** Position among the character's top-level scripts. */
+  sourceIndex: number;
+  locator: Readonly<{
+    sourceId: string;
+    sourceName: string;
+  }>;
+  enabled: boolean;
+  /** The script switch combined with Helper's character master switch. */
+  effectiveEnabled: boolean | null;
+  contentIdentity: Readonly<{
+    kind: 'source-record';
+    value: WorkshopTavernObservedScriptV1;
+  }>;
+}>;
+
 export type LocalCardProjectionV1 = Readonly<{
   cardName: string;
   worldbooks: readonly LocalWorldbookProjectionV1[];
   regexes: readonly LocalRegexProjectionV1[];
+  scripts: readonly LocalScriptProjectionV1[];
 }>;
 
 type LocalSnapshotResourceUsageV1 =
@@ -117,6 +147,7 @@ type LocalSnapshotResourceUsageV1 =
   & Readonly<{
     worldbookEntries: number;
     regexEntries: number;
+    scriptEntries: number;
     localEntries: number;
   }>;
 
@@ -125,7 +156,15 @@ type LocalSnapshotEnvironmentV1 = Readonly<{
   extensions: readonly WorkshopTavernEnvironmentV1['extensions'][number][];
   /** Null when the source cannot prove the current Tavern execution gates. */
   regexExecution: WorkshopTavernRegexExecutionV1 | null;
+  /** Null when the source cannot prove Helper's character master switch. */
+  scriptExecution: WorkshopTavernScriptExecutionV1 | null;
 }>;
+
+/** The host gates that decide whether an enabled entry actually runs. */
+export type LocalExecutionGatesV1 = Pick<
+  LocalSnapshotEnvironmentV1,
+  'regexExecution' | 'scriptExecution'
+>;
 
 export type LocalExternalRegexV1 = Readonly<{
   scope: WorkshopTavernExternalRegexV1['scope'];
@@ -149,9 +188,37 @@ export function resolveLocalRegexEffectiveEnabledV1(
   return execution.activePreset?.allowed ?? false;
 }
 
+/**
+ * Whether an enabled character script runs: Helper starts character scripts
+ * only while the character's master switch is on.
+ */
+export function resolveLocalScriptEffectiveEnabledV1(
+  enabled: boolean | null,
+  execution: WorkshopTavernScriptExecutionV1 | null,
+): boolean | null {
+  if (enabled === false) return false;
+  if (enabled === null || execution === null) return null;
+  return execution.characterEnabled;
+}
+
+/** Resolves an entry switch against the host gate of the entry's kind. */
+export function resolveLocalEntryEffectiveEnabledV1(
+  kind: string,
+  enabled: boolean | null,
+  execution: LocalExecutionGatesV1,
+): boolean | null {
+  if (kind === 'regex') {
+    return resolveLocalRegexEffectiveEnabledV1(enabled, 'character', execution.regexExecution);
+  }
+  if (kind === 'script') {
+    return resolveLocalScriptEffectiveEnabledV1(enabled, execution.scriptExecution);
+  }
+  return enabled;
+}
+
 export type LocalSnapshotV1 = Readonly<{
   format: 'sillytavern-character-card-json' | 'workshop-tavern-snapshot';
-  coverage: WorkshopTavernSnapshotCoverageV1;
+  coverage: WorkshopTavernSnapshotCoverageV2;
   environment: LocalSnapshotEnvironmentV1;
   externalRegexes: readonly LocalExternalRegexV1[];
   raw: LocalJsonObject;
@@ -159,9 +226,9 @@ export type LocalSnapshotV1 = Readonly<{
   resourceUsage: LocalSnapshotResourceUsageV1;
   tavern: Readonly<{
     snapshotId: string;
-    installation: WorkshopTavernCapturedInstallationSummaryV1 | null;
+    installation: WorkshopTavernCapturedInstallationSummaryV2 | null;
     componentSelection: WorkshopTavernCapturedComponentSelectionV1 | null;
-    diagnostics: readonly WorkshopTavernSnapshotV3['diagnostics'][number][];
+    diagnostics: readonly WorkshopTavernSnapshotV4['diagnostics'][number][];
     worldbookSources: readonly Readonly<{
       sourceId: string;
       source: 'primary' | 'managed-additional';
@@ -171,11 +238,16 @@ export type LocalSnapshotV1 = Readonly<{
       sourceId: string;
       managed?: WorkshopTavernSnapshotV1['regexes'][number]['managed'];
     }>[];
+    scriptSources: readonly Readonly<{
+      sourceId: string;
+      managed: WorkshopTavernSnapshotV4['scripts'][number]['managed'];
+    }>[];
   }> | null;
 }>;
 
+/** A card file holds its whole script collection unless Helper could not read it. */
 export const LOCAL_FILE_SNAPSHOT_COVERAGE_V1 =
-  Object.freeze<WorkshopTavernSnapshotCoverageV1>({
+  Object.freeze<WorkshopTavernSnapshotCoverageV2>({
     primaryWorldbook: true,
     managedWorldbooks: false,
     characterRegexes: true,
@@ -184,10 +256,12 @@ export const LOCAL_FILE_SNAPSHOT_COVERAGE_V1 =
     runtime: false,
     extensions: false,
     regexExecution: false,
+    characterScripts: true,
+    scriptExecution: false,
   });
 
 export function isLocalSnapshotCoverageComplete(
-  coverage: WorkshopTavernSnapshotCoverageV1,
+  coverage: WorkshopTavernSnapshotCoverageV2,
 ): boolean {
   return coverage.primaryWorldbook
     && coverage.managedWorldbooks
@@ -308,14 +382,43 @@ function projectRegexEntry(
   });
 }
 
+/**
+ * The top-level scripts of a character's Tavern Helper collection, observed
+ * as Helper loads them. Null when Helper could not read the collection.
+ */
+export function projectLocalCharacterScriptsV1(
+  rawTrees: unknown,
+  execution: WorkshopTavernScriptExecutionV1 | null,
+): readonly LocalScriptProjectionV1[] | null {
+  const trees = observeTavernHelperScriptTreesV1(rawTrees);
+  if (trees === null) return null;
+  return Object.freeze(trees
+    .flatMap((item) => (item.kind === 'script' ? [item.script] : []))
+    .map((script, sourceIndex): LocalScriptProjectionV1 => Object.freeze({
+      kind: 'script',
+      sourceIndex,
+      locator: Object.freeze({ sourceId: script.id, sourceName: script.name }),
+      enabled: script.enabled,
+      effectiveEnabled: resolveLocalScriptEffectiveEnabledV1(script.enabled, execution),
+      contentIdentity: Object.freeze({ kind: 'source-record', value: script }),
+    })));
+}
+
+function readCardScriptTrees(value: unknown): unknown {
+  if (!isRecord(value) || !isRecord(value.data)) return [];
+  return readTavernHelperCharacterScriptCollectionV1(value.data.extensions);
+}
+
 function createSnapshot(document: BoundedLocalJsonDocument): LocalSnapshotV1 {
   const counts = countVisibleEntries(document.value);
-  const localEntries = counts.worldbookEntries + counts.regexEntries;
+  const scripts = projectLocalCharacterScriptsV1(readCardScriptTrees(document.value), null);
+  const scriptEntries = scripts?.length ?? 0;
+  const localEntries = counts.worldbookEntries + counts.regexEntries + scriptEntries;
   const entryLimit = LOCAL_SNAPSHOT_RESOURCE_LIMITS_V1.localEntries;
   if (localEntries > entryLimit) {
     throw new LocalSnapshotDecodeError(
       'LOCAL_SNAPSHOT_ENTRY_LIMIT_EXCEEDED',
-      'Local snapshot exceeds the combined Worldbook and Regex entry limit',
+      'Local snapshot exceeds the combined Worldbook, Regex and script entry limit',
       {
         resourceViolation: {
           resource: 'local-entries',
@@ -346,20 +449,25 @@ function createSnapshot(document: BoundedLocalJsonDocument): LocalSnapshotV1 {
     cardName: result.data.data.name,
     worldbooks,
     regexes,
+    scripts: scripts ?? Object.freeze([]),
   });
   const resourceUsage: LocalSnapshotResourceUsageV1 = Object.freeze({
     ...document.resourceUsage,
     ...counts,
+    scriptEntries,
     localEntries,
   });
 
   return Object.freeze({
     format: 'sillytavern-character-card-json',
-    coverage: LOCAL_FILE_SNAPSHOT_COVERAGE_V1,
+    coverage: scripts === null
+      ? Object.freeze({ ...LOCAL_FILE_SNAPSHOT_COVERAGE_V1, characterScripts: false })
+      : LOCAL_FILE_SNAPSHOT_COVERAGE_V1,
     environment: Object.freeze({
       runtime: null,
       extensions: [],
       regexExecution: null,
+      scriptExecution: null,
     }),
     externalRegexes: [],
     raw: freezeJsonTree(document.value),

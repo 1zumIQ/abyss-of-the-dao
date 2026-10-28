@@ -1,0 +1,401 @@
+import { runInNewContext } from 'node:vm';
+import { vi } from 'vitest';
+import { z } from 'zod';
+
+/**
+ * A SillyTavern page running Tavern Helper, reduced to the character-script
+ * contracts read from the sources at JS-Slash-Runner cee1fb45 and the local
+ * SillyTavern checkout. It grants nothing the host lacks:
+ *
+ * - Helper parses a character's `data.extensions.tavern_helper` with its own
+ *   schemas when the character loads (`src/store/settings/character.ts`,
+ *   `src/type/scripts.ts`, `src/type/settings.ts`); an unreadable item empties
+ *   the collection.
+ * - `replaceScriptTrees` parses and sets the store synchronously and returns
+ *   nothing to await (`src/function/script.ts`). Helper's deep watcher then
+ *   saves later through `writeExtensionField`, which skips an equal value,
+ *   writes SillyTavern's loaded card to `/api/characters/edit` and only logs
+ *   a failure (`src/util/tavern.ts`).
+ * - Script variable and button APIs rewrite a running script's store object
+ *   (`src/function/variables.ts`, `src/function/script.ts`).
+ * - Helper runs enabled scripts only while the character's avatar is listed
+ *   in `script.enabled.characters`, ordered by ID
+ *   (`src/store/scripts.ts`, `src/store/iframe_runtimes/script.ts`).
+ * - Loading a character rewrites a script ID that collides with a global or
+ *   preset script (`src/panel/script/use_resolve_id_conflict.ts`).
+ * - `/api/characters/merge-attributes` deep-merges objects and replaces
+ *   arrays; `getOneCharacter` reloads one card without events
+ *   (SillyTavern `src/endpoints/characters.js`, `src/util.js`,
+ *   `public/script.js`).
+ * - The owner bridge is bound to a Helper script iframe, while the controller
+ *   runs in the SillyTavern page: the iframe's `structuredClone` returns
+ *   objects of the iframe realm.
+ */
+let generatedScriptIds = 0;
+const generatedScriptId = () => `00000000-0000-4000-8000-${String(++generatedScriptIds).padStart(12, '0')}`;
+
+const HelperScriptButton = z.object({ name: z.coerce.string(), visible: z.boolean() });
+const HelperScriptExportWith = z.object({
+  data: z.boolean().prefault(true).catch(true),
+  button: z.boolean().prefault(true).catch(true),
+}).prefault({});
+const HelperScript = z.object({
+  type: z.literal('script').default('script'),
+  enabled: z.boolean().default(false),
+  name: z.coerce.string().default(''),
+  id: z.coerce.string().default(generatedScriptId),
+  content: z.coerce.string().default(''),
+  info: z.coerce.string().default(''),
+  button: z.object({
+    enabled: z.boolean().default(true),
+    buttons: z.array(HelperScriptButton).default([]),
+  }).prefault({}),
+  data: z.record(z.string(), z.any()).default({}).catch({}),
+  export_with: HelperScriptExportWith,
+});
+const HelperScriptFolder = z.object({
+  type: z.literal('folder').default('folder'),
+  enabled: z.boolean().default(false),
+  name: z.coerce.string().default(''),
+  id: z.coerce.string().default(generatedScriptId),
+  icon: z.string().default('fa-solid fa-folder'),
+  color: z.string().default('#e18a24'),
+  scripts: z.array(HelperScript).default([]),
+});
+const HelperScriptTree = z.discriminatedUnion('type', [HelperScript, HelperScriptFolder]);
+const HelperCharacterSettings = z.object({
+  scripts: z.array(HelperScriptTree).default([]).catch([]),
+  variables: z.record(z.string(), z.any()).default({}).catch({}),
+}).prefault({});
+
+type HelperScriptTree = z.infer<typeof HelperScriptTree>;
+type HelperCharacterSettings = z.infer<typeof HelperCharacterSettings>;
+type CharacterCard = { name: string; avatar: string; data: { extensions: Record<string, unknown> } };
+
+function clone<Value>(value: Value): Value {
+  return structuredClone(value);
+}
+
+const scriptRealm = runInNewContext('({ Object, Array })') as Readonly<{ Object: ObjectConstructor; Array: ArrayConstructor }>;
+/** `structuredClone` of a script iframe: the copy's objects and arrays belong to that realm. */
+function cloneIntoScriptRealm<Value>(value: Value): Value {
+  if (Array.isArray(value)) {
+    const copy = new scriptRealm.Array();
+    for (const item of value) copy.push(cloneIntoScriptRealm(item));
+    return copy as Value;
+  }
+  if (typeof value !== 'object' || value === null) return value;
+  const copy = new scriptRealm.Object() as Record<string, unknown>;
+  for (const [key, item] of Object.entries(value)) copy[key] = cloneIntoScriptRealm(item);
+  return copy as Value;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/** SillyTavern's `deepMerge` (`src/util.js`): objects merge, arrays are replaced. */
+function sillyTavernDeepMerge(target: unknown, source: unknown): unknown {
+  const output: Record<string, unknown> = Object.assign({}, target);
+  if (isRecord(target) && isRecord(source)) {
+    for (const key of Object.keys(source)) {
+      output[key] = isRecord(source[key]) && key in target
+        ? sillyTavernDeepMerge(target[key], source[key])
+        : source[key];
+    }
+  }
+  return output;
+}
+
+function sameJson(left: unknown, right: unknown): boolean {
+  return JSON.stringify(left) === JSON.stringify(right);
+}
+
+/** Lodash `isEqual` for JSON values: key order is irrelevant. */
+function sameValue(left: unknown, right: unknown): boolean {
+  if (Array.isArray(left) || Array.isArray(right)) {
+    return Array.isArray(left) && Array.isArray(right) && left.length === right.length
+      && left.every((value, index) => sameValue(value, right[index]));
+  }
+  if (isRecord(left) && isRecord(right)) {
+    const keys = Object.keys(left);
+    return keys.length === Object.keys(right).length
+      && keys.every((key) => Object.hasOwn(right, key) && sameValue(left[key], right[key]));
+  }
+  return Object.is(left, right);
+}
+
+function readSettings(card: CharacterCard): HelperCharacterSettings {
+  const raw = card.data.extensions.tavern_helper;
+  const parsed = HelperCharacterSettings.safeParse(
+    raw === undefined ? {} : Array.isArray(raw) ? Object.fromEntries(raw) : raw,
+  );
+  return parsed.success ? parsed.data : HelperCharacterSettings.parse({});
+}
+
+export type TavernHelperHostFixtureOptions = Readonly<{
+  avatar?: string;
+  /** The stored `tavern_helper` extension field, exactly as persisted. */
+  tavernHelper?: unknown;
+  globalScripts?: readonly unknown[];
+  presetScripts?: readonly unknown[];
+  /** Whether the avatar is in Helper's character master-switch list. */
+  characterScriptsEnabled?: boolean;
+}>;
+
+export function createTavernHelperHostFixture(options: TavernHelperHostFixtureOptions = {}) {
+  const avatar = options.avatar ?? 'character-avatar.png';
+  const initialCard: CharacterCard = {
+    name: 'Character',
+    avatar,
+    data: {
+      extensions: {
+        world: '',
+        ...(options.tavernHelper === undefined ? {} : { tavern_helper: clone(options.tavernHelper) }),
+      },
+    },
+  };
+  /** The character file on the SillyTavern server. */
+  const stored = new Map<string, CharacterCard>([[avatar, clone(initialCard)]]);
+  /** SillyTavern's loaded `characters` list and current index. */
+  const characters: CharacterCard[] = [clone(initialCard)];
+  const characterId = 0;
+  const extensionSettings: Record<string, unknown> = {
+    tavern_helper: {
+      script: {
+        enabled: {
+          global: true,
+          presets: [],
+          characters: options.characterScriptsEnabled === false ? [] : [avatar],
+        },
+      },
+    },
+  };
+  const globalTrees = (options.globalScripts ?? []).map((tree) => HelperScriptTree.parse(tree));
+  const presetTrees = (options.presetScripts ?? []).map((tree) => HelperScriptTree.parse(tree));
+  let settings = readSettings(characters[characterId]!);
+  const pendingSaves = new Set<Promise<void>>();
+  const requests: string[] = [];
+  const consoleErrors: unknown[] = [];
+  const merges: unknown[] = [];
+
+  let releaseHeldSaves: (() => void) | null = null;
+  let heldSaves: Promise<void> | null = null;
+  const server = {
+    /** Set to make the next merge respond 500, or answer 200 without storing. */
+    nextMerge: 'store' as 'store' | 'http-error' | 'ignore',
+    /** Runs after a merge is stored, before its response returns. */
+    afterMerge: null as (() => void) | null,
+    /** Set to fail Helper's own next `/api/characters/edit` save. */
+    nextEdit: 'store' as 'store' | 'http-error',
+    read: (characterAvatar = avatar) => clone(stored.get(characterAvatar)!),
+  };
+
+  /** Helper's deep settings watcher: a save scheduled after the current task. */
+  function scheduleHelperSave(): void {
+    const save = (async () => {
+      await Promise.resolve();
+      const value = clone(settings);
+      const card = characters[characterId]!;
+      if (sameValue(card.data.extensions.tavern_helper, value)) return;
+      card.data.extensions.tavern_helper = value;
+      requests.push('/api/characters/edit');
+      // The loaded card already holds the value while the request is in flight.
+      if (heldSaves !== null) await heldSaves;
+      if (server.nextEdit === 'http-error') {
+        server.nextEdit = 'store';
+        consoleErrors.push('Failed to save extension field');
+        return;
+      }
+      // `/api/characters/edit` stores the posted extensions of the loaded card.
+      stored.set(card.avatar, {
+        ...stored.get(card.avatar)!,
+        data: { ...stored.get(card.avatar)!.data, extensions: clone(card.data.extensions) },
+      });
+    })();
+    pendingSaves.add(save);
+    void save.finally(() => pendingSaves.delete(save));
+  }
+
+  function characterStore(): HelperScriptTree[] {
+    return settings.scripts;
+  }
+
+  function findRunningScript(id: string) {
+    for (const tree of characterStore()) {
+      if (tree.type === 'script' && tree.id === id) return tree;
+      if (tree.type === 'folder') {
+        const nested = tree.scripts.find((script) => script.id === id);
+        if (nested !== undefined) return nested;
+      }
+    }
+    return undefined;
+  }
+
+  function scopeTrees(type: unknown): HelperScriptTree[] {
+    if (type === 'character') return characterStore();
+    if (type === 'global') return globalTrees;
+    if (type === 'preset') return presetTrees;
+    throw new TypeError('Unknown script scope');
+  }
+
+  const getOneCharacter = vi.fn(async (characterAvatar: string) => {
+    requests.push('/api/characters/get');
+    const index = characters.findIndex((card) => card.avatar === characterAvatar);
+    characters[index] = clone(stored.get(characterAvatar)!);
+  });
+
+  const context = {
+    get characterId() { return characterId; },
+    characters,
+    extensionSettings,
+    getRequestHeaders: () => ({}),
+    getOneCharacter,
+    selectCharacterById: vi.fn(async () => undefined),
+    reloadCurrentChat: vi.fn(async () => undefined),
+    getPresetManager: () => null,
+  };
+
+  const fetch = vi.fn(async (pathname: string, request: RequestInit) => {
+    requests.push(pathname);
+    if (typeof request.body !== 'string') throw new TypeError('SillyTavern requests carry JSON text');
+    const body = JSON.parse(request.body) as Record<string, unknown>;
+    if (pathname === '/api/characters/get') {
+      const card = stored.get(String(body.avatar_url));
+      return card === undefined
+        ? { ok: false, status: 404 }
+        : { ok: true, status: 200, json: async () => clone(card) };
+    }
+    if (pathname === '/api/characters/merge-attributes') {
+      merges.push(clone(body));
+      const outcome = server.nextMerge;
+      server.nextMerge = 'store';
+      if (outcome === 'http-error') return { ok: false, status: 500 };
+      if (outcome === 'store') {
+        const card = stored.get(String(body.avatar))!;
+        stored.set(String(body.avatar), sillyTavernDeepMerge(card, body) as CharacterCard);
+      }
+      server.afterMerge?.();
+      return { ok: true, status: 200 };
+    }
+    throw new TypeError(`Unexpected SillyTavern request ${pathname}`);
+  });
+
+  const window = {
+    document,
+    fetch,
+    SillyTavern: { getContext: () => context },
+    getScriptTrees: (option: Readonly<{ type: unknown }>) => clone(scopeTrees(option.type)),
+    replaceScriptTrees: (trees: readonly unknown[], option: Readonly<{ type: unknown }>) => {
+      const parsed = trees.map((tree) => HelperScriptTree.parse(tree));
+      if (option.type !== 'character') throw new TypeError('Fixture writes only character scripts');
+      settings = { ...settings, scripts: parsed };
+      scheduleHelperSave();
+    },
+    // Unrelated owner capabilities the bridge requires to construct.
+    eventOn: vi.fn(),
+    eventRemoveListener: vi.fn(),
+    getCurrentCharacterId: () => avatar,
+    getCurrentCharacterName: () => 'Character',
+    getCharWorldbookNames: () => ({ primary: null, additional: [] }),
+    setCurrentCharLorebooks: vi.fn(),
+    createOrReplaceWorldbook: vi.fn(),
+    builtin: { saveSettings: vi.fn(async () => undefined) },
+    structuredClone: cloneIntoScriptRealm,
+  } as unknown as Window;
+
+  const helper = {
+    /** Helper's in-memory character collection. */
+    characterTrees: () => clone(characterStore()),
+    /** IDs and code of the character scripts Helper is running, by ID. */
+    runningScripts: () => {
+      const enabledCharacters = (extensionSettings.tavern_helper as {
+        script: { enabled: { characters: string[] } };
+      }).script.enabled.characters;
+      if (!enabledCharacters.includes(characters[characterId]!.avatar)) return [];
+      return characterStore()
+        .filter((tree) => tree.enabled)
+        .flatMap((tree) => tree.type === 'script' ? [tree] : tree.scripts.filter((script) => script.enabled))
+        .map(({ id, content }) => ({ id, content }))
+        .sort((left, right) => (left.id < right.id ? -1 : left.id > right.id ? 1 : 0));
+    },
+    /** A running script's own variable API: `replaceVariables(..., { type: 'script' })`. */
+    replaceScriptData: (id: string, data: Record<string, unknown>) => {
+      const script = findRunningScript(id);
+      if (script === undefined) return;
+      script.data = data;
+      scheduleHelperSave();
+    },
+    /** A running script's `replaceScriptButtons`. */
+    replaceScriptButtons: (id: string, buttons: readonly { name: string; visible: boolean }[]) => {
+      const script = findRunningScript(id);
+      if (script === undefined || sameJson(script.button.buttons, buttons)) return;
+      script.button.buttons = clone([...buttons]);
+      scheduleHelperSave();
+    },
+    /** The user toggling a script in Helper's panel. */
+    setEnabled: (id: string, enabled: boolean) => {
+      const script = findRunningScript(id);
+      if (script === undefined) return;
+      script.enabled = enabled;
+      scheduleHelperSave();
+    },
+    /**
+     * Returning to this character: Helper reloads its settings from the loaded
+     * card and rewrites IDs that collide with global or preset scripts.
+     */
+    reloadCharacter: () => {
+      settings = readSettings(characters[characterId]!);
+      const others = new Set([...globalTrees, ...presetTrees].flatMap((tree) => (
+        tree.type === 'script' ? [tree.id] : [tree.id, ...tree.scripts.map(({ id }) => id)]
+      )));
+      let changed = false;
+      for (const tree of settings.scripts) {
+        for (const item of tree.type === 'script' ? [tree] : [tree, ...tree.scripts]) {
+          if (others.has(item.id)) {
+            item.id = generatedScriptId();
+            changed = true;
+          }
+        }
+      }
+      if (changed) scheduleHelperSave();
+    },
+    /** The user importing a global script, which Helper keeps as given. */
+    addGlobalScript: (tree: unknown) => {
+      globalTrees.push(HelperScriptTree.parse(tree));
+    },
+    setCharacterScriptsEnabled: (enabled: boolean) => {
+      (extensionSettings.tavern_helper as {
+        script: { enabled: { characters: string[] } };
+      }).script.enabled.characters = enabled ? [avatar] : [];
+    },
+    /** Keeps Helper's saves in flight until the returned function runs. */
+    holdSaves: () => {
+      heldSaves = new Promise<void>((resolve) => {
+        releaseHeldSaves = resolve;
+      });
+      return () => {
+        heldSaves = null;
+        releaseHeldSaves?.();
+      };
+    },
+    /** Waits for every save Helper scheduled to settle. */
+    settle: async () => {
+      while (pendingSaves.size > 0) await Promise.all([...pendingSaves]);
+    },
+  };
+
+  return {
+    avatar,
+    window,
+    context,
+    server,
+    helper,
+    requests,
+    merges,
+    consoleErrors,
+    loadedCard: () => clone(characters[characterId]!),
+  };
+}
+
+export type TavernHelperHostFixture = ReturnType<typeof createTavernHelperHostFixture>;

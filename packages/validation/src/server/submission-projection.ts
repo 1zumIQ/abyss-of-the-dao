@@ -2,8 +2,8 @@ import 'server-only';
 
 import {
   projectValidationSnapshotToSubmissionContent,
-  submissionContentDataSchemaV2,
-  type SubmissionContentDataV2,
+  submissionContentDataSchema,
+  type SubmissionContentData,
   type SubmissionProjectionIssue,
 } from '@daoyuan/domain/submission/content';
 import {
@@ -15,7 +15,7 @@ import {
   type ValidationRuleFindingV1,
 } from '@daoyuan/rules/findings';
 import {
-  type ValidationSnapshotDataV2,
+  type ValidationSnapshotDataV3,
 } from '@daoyuan/domain/submission/validation-snapshot';
 import { compareBinaryText } from '@daoyuan/domain/resolution';
 
@@ -25,7 +25,7 @@ import {
 import { analyzeSnapshotResourceReferences } from '@daoyuan/rules/submission/resource-analysis';
 
 type ValidatedSubmissionContentProjection =
-  | Readonly<{ success: true; data: SubmissionContentDataV2 }>
+  | Readonly<{ success: true; data: SubmissionContentData }>
   | Readonly<{
     success: false;
     schemaIssues: readonly SubmissionProjectionIssue[];
@@ -38,7 +38,7 @@ type ValidatedSubmissionContentProjection =
  * included asset remains frozen for review and publication.
  */
 export function projectValidatedSnapshotToSubmissionContent(
-  snapshot: ValidationSnapshotDataV2,
+  snapshot: ValidationSnapshotDataV3,
 ): ValidatedSubmissionContentProjection {
   const projection = projectValidationSnapshotToSubmissionContent(snapshot);
   const resources = analyzeSnapshotResourceReferences(snapshot);
@@ -54,14 +54,14 @@ export function projectValidatedSnapshotToSubmissionContent(
     .filter(([assetId]) => resources.referencedAssetIds.has(assetId)));
   return Object.freeze({
     success: true,
-    data: submissionContentDataSchemaV2.parse({ ...projection.data, assets }),
+    data: submissionContentDataSchema.parse({ ...projection.data, assets }),
   });
 }
 
 type EncodedValidatedSubmissionCandidate =
   | Readonly<{
       success: true;
-      data: SubmissionContentDataV2;
+      data: SubmissionContentData;
       envelope: ReturnType<typeof encodeSubmissionContent>['envelope'];
       canonicalJson: string;
       contentHash: string;
@@ -90,7 +90,7 @@ export function encodeValidatedSnapshotSubmissionCandidate(input: Readonly<{
   snapshotId: string;
   snapshotHash: string;
   rulesetVersion: string;
-  snapshot: ValidationSnapshotDataV2;
+  snapshot: ValidationSnapshotDataV3;
   report: ValidationExecutionReportDataV1;
 }>): EncodedValidatedSubmissionCandidate {
   const parsedReport = validationExecutionReportDataSchemaV1.safeParse(input.report);

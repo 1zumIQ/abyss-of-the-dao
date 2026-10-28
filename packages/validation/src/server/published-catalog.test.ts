@@ -5,7 +5,7 @@ import {
   publishedCardCoreVersions,
 } from '@daoyuan/card-data/manifests';
 
-import type { TrustedPackageV1 } from '@daoyuan/domain/resolution';
+import type { TrustedPackageV2 } from '@daoyuan/domain/resolution';
 
 import { createPublishedWorkshopValidationCatalogPort } from './published-catalog';
 
@@ -14,12 +14,13 @@ const publisherId = `pub_v1_${'a'.repeat(32)}`;
 function packageFixture(
   slug: string,
   versions: readonly string[],
-): TrustedPackageV1 {
+): TrustedPackageV2 {
   return {
     availability: 'available',
     id: `mod:${publisherId}.${slug}`,
     type: 'mod',
     releases: versions.map((version) => ({
+      contentVersion: 1,
       availability: 'available',
       version,
       artifactSha256: 'b'.repeat(64),

@@ -7,7 +7,7 @@ import { z } from 'zod';
 import { openingDirectoryBridgeMessageSchemaV1, type OpeningDirectoryBridgeMessageV1 } from '@daoyuan/domain/opening/bridge';
 import { authSessionResponseCodec } from '@daoyuan/auth/contracts';
 import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
-import { regexEntrySchemaV1 } from '@daoyuan/domain/dymod/content-schemas';
+import { regexEntrySchemaV1 } from '@daoyuan/domain/entry-content/kind-content';
 import { loadFixtureManifest, type FixtureManifest } from './fixture';
 
 const workshop = 'http://127.0.0.1:18766';

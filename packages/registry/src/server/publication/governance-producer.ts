@@ -3,11 +3,11 @@ import 'server-only';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 
 import type {
-  RegistryAvailablePackageReleaseV2,
+  RegistryAvailablePackageReleaseV5,
 } from '@daoyuan/domain/registry/snapshot';
 import {
   registrySnapshotPublicationSourceCodec,
-  type RegistryPackageRestoredMutationV3,
+  type RegistryPackageRestoredMutationV4,
   type RegistryPackageWithdrawnMutationV2,
   type RegistryPublisherProfileChangedMutationV2,
   type RegistryReleasePublishedPackageV2,
@@ -26,7 +26,7 @@ import { canonicalJsonSha256 } from '@daoyuan/schema/canonical-json-identity';
 
 export type RegistryPackageAvailabilityTarget = Readonly<{
   sourceChangedAt: string;
-  source: RegistryPackageWithdrawnMutationV2 | RegistryPackageRestoredMutationV3;
+  source: RegistryPackageWithdrawnMutationV2 | RegistryPackageRestoredMutationV4;
 }>;
 
 export type RegistryReleaseAvailabilityTarget = Readonly<{
@@ -42,7 +42,7 @@ export type RegistryPublisherProfileTarget = Readonly<{
 
 export type RegistryReleasePackageAuthorityBase = Readonly<{
   package: RegistryReleasePublishedPackageV2;
-  releases: readonly RegistryAvailablePackageReleaseV2[];
+  releases: readonly RegistryAvailablePackageReleaseV5[];
   availability: 'available' | 'withdrawn';
   availabilityRevision: number;
   availabilityUpdatedAt: string;
