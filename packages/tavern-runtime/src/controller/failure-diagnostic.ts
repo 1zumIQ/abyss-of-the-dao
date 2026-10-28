@@ -202,6 +202,27 @@ function hostOperationFailure(error: unknown): Readonly<Record<string, unknown>>
 }
 
 /**
+ * The wire's request rows are strict and predate the body fields and the
+ * `downloading-body` phase: a row with more keys would replace the whole
+ * section with an `omitted` marker. They carry endpoint, phase and the two
+ * timings, with a streamed body reported as `reading-body`. The full rows stay
+ * on the error, which reaches the Scripts-side report.
+ */
+function wireRequests(requests: unknown): unknown {
+  if (!Array.isArray(requests)) return requests ?? null;
+  return requests.map((request: unknown) => {
+    if (typeof request !== 'object' || request === null) return request;
+    const { endpoint, phase, elapsedMs, responseMs } = request as Record<string, unknown>;
+    return {
+      endpoint,
+      phase: phase === 'downloading-body' ? 'reading-body' : phase,
+      elapsedMs,
+      ...(responseMs === undefined ? {} : { responseMs }),
+    };
+  });
+}
+
+/**
  * The host read behind a failure, from the timing the adapter attached:
  * whether it timed out or settled with an error, and the owned bridge
  * requests it was waiting for. Undefined when no read names itself.
@@ -216,7 +237,7 @@ function hostReadEvidence(error: unknown): unknown {
     operation: failure.hostOperation,
     elapsedMs: failure.elapsedMs,
     deadlineMs: timedOut ? failure.timeoutMs : failure.deadlineMs,
-    requests: reads?.requests ?? null,
+    requests: wireRequests(reads?.requests),
     omittedRequestCount: reads?.omittedCount ?? 0,
   };
 }

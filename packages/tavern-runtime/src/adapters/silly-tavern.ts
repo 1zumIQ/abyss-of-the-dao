@@ -76,13 +76,28 @@ const characterScriptCaptureSchema = z.object({
   hostScriptIds: z.array(z.string())
     .max(WORKSHOP_TAVERN_READ_LIMITS.entries * 2),
 });
-/** Bounded owner-bridge request timing attached to a read timeout. */
+/**
+ * Bounded owner-bridge request timing attached to a read timeout. Times are
+ * offsets from the request's start. A streamed body is `downloading-body`
+ * until its last byte arrives, with the bytes and times that separate a
+ * stalled download from a slow parse; `reading-body` is a response whose body
+ * cannot be split. A bridge from an earlier release reports `reading-body`
+ * and none of the body fields.
+ */
 const readEvidenceSchema = z.strictObject({
   requests: z.array(z.strictObject({
     endpoint: z.enum(['settings', 'character', 'worldbook']),
-    phase: z.enum(['awaiting-response', 'reading-body', 'settled', 'failed']),
+    phase: z.enum([
+      'awaiting-response', 'reading-body', 'downloading-body', 'settled', 'failed',
+    ]),
     elapsedMs: z.number().int().nonnegative(),
     responseMs: z.number().int().nonnegative().optional(),
+    declaredBytes: z.number().int().nonnegative().optional(),
+    encoding: z.string().max(32).optional(),
+    receivedBytes: z.number().int().nonnegative().optional(),
+    lastChunkMs: z.number().int().nonnegative().optional(),
+    downloadedMs: z.number().int().nonnegative().optional(),
+    parsedMs: z.number().int().nonnegative().optional(),
   })).max(16),
   omittedCount: z.number().int().nonnegative(),
 });
@@ -861,6 +876,7 @@ async function withDeadline<Value>(
       new Promise<never>((_resolve, reject) => {
         timer = setTimeout(
           () => {
+            const elapsedMs = Math.round(performance.now() - startedAt);
             const timeout = Object.assign(new WorkshopTavernHostError(
               'host-operation-timeout',
               `SillyTavern ${hostOperation} timed out after ${HOST_READ_TIMEOUT_MS} ms`,
@@ -868,7 +884,10 @@ async function withDeadline<Value>(
               hostOperation,
               ...(worldbookName === undefined ? {} : { worldbookName }),
               timeoutMs: HOST_READ_TIMEOUT_MS,
-              elapsedMs: Math.round(performance.now() - startedAt),
+              elapsedMs,
+              // A blocked main thread delays this timer. Small lateness means the
+              // page was responsive at the deadline, so the stall is elsewhere.
+              timerLagMs: Math.max(0, elapsedMs - HOST_READ_TIMEOUT_MS),
               ...describeOwnedReads(describeReads),
             });
             reject(timeout);
