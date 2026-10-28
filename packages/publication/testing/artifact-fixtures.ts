@@ -19,6 +19,7 @@ import {
 } from '@daoyuan/rules/testing/dymod-archive-fixtures';
 import {
   createDymodTestWorldbook,
+  dymodTestContentVersion,
 } from '@daoyuan/domain/mod-content/testing/fixtures';
 import {
   trustedCatalogSnapshotCodec,
@@ -71,7 +72,7 @@ function verifiedSubmissionContent(
 export function createPublicationArtifactTestFixture() {
   const dymod = createDymodTestBuild();
   const content = submissionContentDataSchema.parse({
-    contentVersion: 2,
+    contentVersion: dymodTestContentVersion,
     package: dymod.packageIdentity,
     summary: 'Snow package',
     tags: ['story'],

@@ -81,7 +81,6 @@ export const regexPreviewerKind: PreviewerEntryKind<'regex'> = {
     ),
   },
   body: (entry) => entry.content,
-  title: (body) => body.scriptName,
   controlled: controlledRegexContent,
   tavern: {
     observable: projectWorkshopDymodRegexObservableV2,

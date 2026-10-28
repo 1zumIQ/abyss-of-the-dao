@@ -404,12 +404,24 @@ scripts.
 | Authoring Draft diff HTTP | Editor `authoring/domain/draft-diff` | v2; reads v1. |
 | Review diff, sections, detail and raw entry HTTP | Review `domain/transport` | Diff v2, sections v3, detail v4, raw entry v2; each reads its shipped versions. |
 | Registry exact release, package detail and release entries HTTP | Registry `domain/contracts` | v3 with `contentCounts.script` and `script` release entries after Regex; reads v1/v2 with a zero script count. |
-| Validation ruleset | Rules `ruleset-version` | `2026-10-26.v1` adds `script.code` and closes script entries against `scriptOrder`; earlier runs become `ruleset_changed`. |
+| Validation ruleset | Rules `ruleset-version` | `2026-10-27.v1` adds `script.code` and closes script entries against `scriptOrder` (`archive.submission-closure` v3); earlier runs become `ruleset_changed`. `2026-10-26.v1`, without that closure, was never deployed and is not reused. |
 
 Server-internal and same-build projections were widened in place: the Domain
-content diff, the in-process materialized Index query, the browser ReleaseDocument
-presentation and the consumer package/exact-release page counts (an absent
-`script` count reads as zero, because earlier producers rejected script releases).
+content diff, the in-process materialized Index query and the browser
+ReleaseDocument presentation.
+
+The shipped consumer package/exact-release page v1 also gained an optional
+`script` count in place, as `openingPresets` did after launch (443358ca5). The
+[post-launch ADR](../../decisions/2026-08-30-workshop-post-launch-compatibility.md)
+requires a new version only for a breaking change, and this one is additive
+both ways: the v1 reader has always ignored unknown fields, so pages from
+`bd3063dbe` accept the new bytes, and an absent count reads as zero as a fact,
+not a guess, because producers before it reject Index v5 and so never project a
+script release. The page is a transient HTTP projection held only in memory,
+so nothing stores or hashes its bytes. One stale-page effect is accepted until
+reload: a page loaded before step 2 and open after step 4 shows a script
+release's counts without its scripts, and labels a release of only opening
+presets and scripts as preset-only.
 
 Shipped readers reject the new versions instead of dropping scripts; the
 [deployment order](#deployment-order-and-rollback) keeps every supported peer
@@ -574,7 +586,7 @@ for the Scripts release.
    4: scriptless releases stay installable on Scripts runtimes before this
    feature, and metadata publications (withdraw, yank, restore, publisher
    profile, card manifests) continue. Workshop pages loaded earlier reject the
-   new HTTP versions until reloaded, and the validation ruleset `2026-10-26.v1`
+   new HTTP versions until reloaded, and the validation ruleset `2026-10-27.v1`
    marks earlier runs `ruleset_changed`, so authors re-run validation before
    submitting.
 3. Release Scripts, Preview (`release:script:preview`) and then Production
@@ -583,7 +595,10 @@ for the Scripts release.
    v1–v3, frame v1–v2 and Ledger v1–v3. It checks each plan package's tag
    against its signed ReleaseDocument, writes Ledger v2 unless the inventory
    records a script (then v3), snapshot v6 and host messages v9. Workshop pages
-   loaded before step 2 fail the connection on v9 until reloaded.
+   loaded before step 2 and still open fail the Tavern connection until
+   reloaded. Neither version has a down-level: a host that reads character
+   scripts, as every current Tavern Helper allows, needs snapshot v6 even when
+   none are installed, and such pages already reject step 2's HTTP versions.
 4. Resume script-bearing approvals and add the boolean `workshop-editor-scripts`
    key, default false, to `daoyuan-workshop-preview` and
    `daoyuan-workshop-production`, enabling it where wanted. A missing key already
@@ -656,21 +671,22 @@ active validation ruleset `2026-10-26.v1` ran Rules `archive.submission-closure`
 v2 with script entries counted as Worldbook entries (Worldbook order group,
 archive path `regex/<id>.json`), so every Draft with a script got
 `worldbook_order_incomplete` and no script-bearing Submission could pass
-validation. The rule now closes each entry ordering of the Draft's entry-content
-version against the entries of its kinds and reports under that ordering's order
-group (`script_order_incomplete` at `/ordering/scriptOrder` for scripts), with
-archive paths from the entry-content facts; the inline lint exemptions on its
-sites are removed. Evidence: Rules tests pass mixed and script-only Drafts,
-report a missing, duplicated or foreign `scriptOrder` as `script_order_incomplete`
-alone, and keep the exact findings of the scriptless fixtures; a temporary
-randomized differential against the previous rule matched on all 2,000 scriptless
+validation. The rule, now v3 in the new ruleset `2026-10-27.v1`, closes each
+entry ordering of the Draft's entry-content version against the entries of its
+kinds and reports under that ordering's order group (`script_order_incomplete`
+at `/ordering/scriptOrder` for scripts), with archive paths from the
+entry-content facts; the inline lint exemptions on its sites are removed.
+Evidence: Rules tests pass mixed and script-only Drafts, report a missing,
+duplicated or foreign `scriptOrder` as `script_order_incomplete` alone, and keep
+the exact findings of the scriptless fixtures; a temporary randomized
+differential against the previous rule matched on all 2,000 scriptless
 snapshots; the Validation runner passes a script-bearing Draft through the
 complete active ruleset to a submission candidate; `pnpm check:static` and
-`pnpm test` passed. Rule and ruleset versions are
-unchanged ([reason](./workshop-entry-content-contract.md#6-lineage-by-lineage-migration-option-a)),
-so step 2 must deploy a Workshop that contains the fix: deploying an earlier
-script commit would ship the defect under `2026-10-26.v1` and then require new
-versions.
+`pnpm test` passed. Both versions are new because the judgment changed
+([reason](./workshop-entry-content-contract.md#6-lineage-by-lineage-migration-option-a)):
+`2026-10-26.v1` and its rule v2 judgment of scripts remain only in the commits
+before the fix and are never reused, so a ruleset ID always names one judgment
+and step 2 has no ruleset precondition.
 
 Not verified, with reason: no deployment, CDN release or Flagship change was
 made (outside this work's authority); the Workshop author-to-install journey is

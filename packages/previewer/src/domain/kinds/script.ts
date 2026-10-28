@@ -66,7 +66,6 @@ export const scriptPreviewerKind: PreviewerEntryKind<'script'> = {
     ),
   },
   body: (entry) => entry.content,
-  title: (body) => body.name,
   controlled: (body) => pickFields(body, scriptControlledKeys),
   /**
    * A local script record read the way Tavern Helper loads it, so a card file

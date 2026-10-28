@@ -327,6 +327,17 @@ describe('Workshop Tavern protocol codecs', () => {
     const v6Bytes = encodeWorkshopTavernSnapshotBytesV6(withoutScriptCoverage);
     expect(JSON.parse(new TextDecoder().decode(v6Bytes)).schemaVersion).toBe(6);
     expect(decodeWorkshopTavernSnapshotBytes(v6Bytes)).toEqual(withoutScriptCoverage);
+    // A host that reads character scripts needs v6 even with none installed:
+    // v5 reads its coverage as unknown. Current Helper always offers the
+    // collection, so snapshot v6 (and host message v9) have no down-level.
+    const withScriptCoverage = {
+      ...withoutScriptCoverage,
+      coverage: { ...withoutScriptCoverage.coverage, characterScripts: true, scriptExecution: true },
+      environment: { ...withoutScriptCoverage.environment, scriptExecution: { characterEnabled: true } },
+    };
+    expect(decodeWorkshopTavernSnapshotBytes(encodeWorkshopTavernSnapshotBytesV6(withScriptCoverage)))
+      .toEqual(withScriptCoverage);
+    expect(decodeWorkshopTavernSnapshotBytes(v5Bytes)).not.toEqual(withScriptCoverage);
     // The shipped v5 reader cannot see script coverage, so v6 data never reads as v5.
     expect(() => decodeWorkshopTavernSnapshotBytes(new TextEncoder().encode(
       JSON.stringify({ schemaVersion: 5, data: withoutScriptCoverage }),
@@ -348,6 +359,8 @@ describe('Workshop Tavern protocol codecs', () => {
       actionId: 'connect_0123456789',
       theme: 'light' as const,
     };
+    // Not down-level: pages that read only v8 also reject the v6 snapshots
+    // the host sends (see the snapshot test), so they reload either way.
     const current = workshopTavernHostMessageCodec.encode(data);
 
     expect(WORKSHOP_TAVERN_HOST_MESSAGE_SCHEMA_VERSION).toBe(9);

@@ -70,12 +70,16 @@ installations.
    lineage's own reader. One mechanism in `@daoyuan/schema/versioned-envelope`
    replaces the frame and Index one-offs and also registers Manifest and
    ReleaseDocument v2 and Ledger v2. Sealed replay never re-chooses.
-6. **A validator that cannot regress**, built on existing tooling: entry
+6. **A blocking validator for registered entry-kind surfaces**, built on
+   existing tooling: entry
    relations in the module-boundary graph (only registered kind-behavior areas
    may import the live vocabulary or per-kind entries; each workspace registers
    its own areas), a type-aware lint rule confining kind narrowing to those areas,
    typecheck exhaustiveness of behavior tables, a Database schema test that its
-   kind constraints equal EC facts, and a forbidden edge to Script Review.
+   kind constraints equal EC facts, and a forbidden edge to Script Review. The
+   lint rule does not claim to detect an independently restated union or a carrier
+   field declared outside EC; those remain explicit review gaps in the
+   specification.
 7. **Target change surface.** Simulating a dummy kind touches zero production
    files outside EC, Database and registered kind-behavior areas, modifies at most
    one existing EC file and adds no carrier lineage version. Pre- and

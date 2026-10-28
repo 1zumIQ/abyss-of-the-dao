@@ -22,6 +22,7 @@ import { encodeReleaseDocumentWireAt, identifyReleaseDocument, type ReleaseDocum
 import { createPublishedWorkshopTrustedCatalogLoader } from '@daoyuan/validation/resolution/server';
 import { submissionContentCodec } from '@daoyuan/domain/submission/content';
 import { createDymodTestBuild, dymodTestEntryId, dymodTestPackageRecordId } from '@daoyuan/rules/testing/dymod-archive-fixtures';
+import { dymodTestContentVersion } from '@daoyuan/domain/mod-content/testing/fixtures';
 
 const execFileAsync = promisify(execFile);
 const workshopRoot = fileURLToPath(new URL('../../', import.meta.url));
@@ -46,7 +47,7 @@ async function createCompiledFixture() {
     package: fixture.packageIdentity,
     summary: 'Compiled character creator installation regression', tags: ['utility'],
     dependencies: {[mvuId]: supportedMvuRange}, conflicts: {[creatorId]: '*'},
-    contentVersion: 2, entries: {[dymodTestEntryId]: {type: 'regex', content: regex}}, openingPresets: {},
+    contentVersion: dymodTestContentVersion, entries: {[dymodTestEntryId]: {type: 'regex', content: regex}}, openingPresets: {},
     ordering: {worldbookOrder: [], regexOrder: [dymodTestEntryId], styleOrder: [], openingPresetOrder: [], scriptOrder: []},
     readme: null, styles: {}, assets: {},
   }).data;

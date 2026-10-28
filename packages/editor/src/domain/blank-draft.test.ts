@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { dymodTestContentVersion } from '@daoyuan/domain/mod-content/testing/fixtures';
 
 import {
   createBlankAuthoringDraft,
@@ -14,7 +15,7 @@ describe('blank Workshop authoring draft', () => {
       tags: [],
       dependencies: {},
       conflicts: {},
-      contentVersion: 2,
+      contentVersion: dymodTestContentVersion,
       entries: {},
       openingPresets: {},
       ordering: {

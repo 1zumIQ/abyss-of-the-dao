@@ -25,6 +25,8 @@ export default {
   privateAreas: [
     // Per-kind entry labels, detail views and modals.
     { id: 'review.ui.kinds', sourceRoot: `${root}/src/ui/kinds`, runtimeKind: 'client' },
+    // Per-kind entry labels, also used by server locators.
+    { id: 'review.ui.kinds.labels', sourceRoot: `${root}/src/ui/kinds/labels.ts`, runtimeKind: 'browser-safe' },
     { id: 'review.ui.client-messages', sourceRoot: `${root}/src/ui/client/messages.ts`, runtimeKind: 'browser-safe' },
     { id: 'review.ui.display-messages', sourceRoot: `${root}/src/ui/display/messages.ts`, runtimeKind: 'browser-safe' },
   ],
@@ -95,6 +97,7 @@ export default {
       'publication.server',
       'review.content-diff',
       'review.domain',
+      'review.ui.kinds.labels',
       'rules.findings',
       'rules.submission',
       'schema.canonical-json',
@@ -155,10 +158,12 @@ export default {
       'review.domain',
       'review.ui.client-messages',
       'review.ui.display-messages',
+      'review.ui.kinds.labels',
       'ui.badge',
     ],
     'review.ui.client-messages': ['i18n.core'],
     'review.ui.display-messages': ['i18n.core'],
+    'review.ui.kinds.labels': ['i18n.core', 'review.ui.display-messages'],
     'review.ui.routes': [
       'publication.domain',
       'review.domain',
@@ -167,7 +172,7 @@ export default {
     ],
   },
   entryFamilies: {
-    'entry-kind-behavior': ['review.ui.kinds'],
+    'entry-kind-behavior': ['review.ui.kinds', 'review.ui.kinds.labels'],
   },
   // Script Review stays a sibling: human Review never depends on it.
   forbiddenImports: { workspace: ['@daoyuan/script-review'] },

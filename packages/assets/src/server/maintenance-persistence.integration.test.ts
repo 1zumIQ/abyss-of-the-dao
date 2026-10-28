@@ -29,6 +29,7 @@ import {
   createWorkshopPGliteTestDatabase,
   type WorkshopPGliteTestDatabase,
 } from '@daoyuan/database/testing/workshop/pglite';
+import { dymodTestContentVersion } from '@daoyuan/domain/mod-content/testing/fixtures';
 
 import { createDrizzleWorkshopImageAttachmentPersistence } from './drizzle-attachment-persistence';
 import { createDrizzleWorkshopImageMaintenancePersistence } from './drizzle-maintenance-persistence';
@@ -107,7 +108,7 @@ beforeEach(async () => {
       createdByProfileId: profileId,
     });
     const contentEnvelope = authoringDraftCodec.encode({
-      contentVersion: 2,
+      contentVersion: dymodTestContentVersion,
       version: '1.0.0',
       displayName: 'Snow',
       summary: '',

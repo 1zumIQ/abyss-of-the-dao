@@ -17,6 +17,7 @@ import {
   type RegistryIndex,
   registrySnapshotDescriptorWireSchemaV1,
 } from '@daoyuan/domain/registry/snapshot';
+import { dymodTestContentVersion } from '@daoyuan/domain/mod-content/testing/fixtures';
 
 import {
   createMaterializedRegistryPublicReader,
@@ -342,7 +343,7 @@ describe('materialized Registry public reader', () => {
       relationCounts: { dependencies: 0, conflicts: 0 },
     });
     await expect(registry.getReleaseEntries({ packageId, version: '1.0.0' })).resolves.toEqual({
-      packageId, version: '1.0.0', contentVersion: 2, entries: [],
+      packageId, version: '1.0.0', contentVersion: dymodTestContentVersion, entries: [],
     });
   });
 
@@ -406,7 +407,7 @@ describe('materialized Registry public reader', () => {
     await expect(registry.getReleaseEntries({ packageId, version: '1.0.0' })).resolves.toEqual({
       packageId,
       version: '1.0.0',
-      contentVersion: 2,
+      contentVersion: dymodTestContentVersion,
       entries: [
         { entryId, kind: 'regex', ordinal: 0, defaultEnabled: true },
         { entryId: scriptEntryId, kind: 'script', ordinal: 0, defaultEnabled: false },

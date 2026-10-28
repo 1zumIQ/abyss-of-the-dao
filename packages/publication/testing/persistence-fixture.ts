@@ -1,4 +1,4 @@
-import { createDymodTestWorldbook } from '@daoyuan/domain/mod-content/testing/fixtures';
+import { createDymodTestWorldbook, dymodTestContentVersion } from '@daoyuan/domain/mod-content/testing/fixtures';
 import { createHash, generateKeyPairSync } from 'node:crypto';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { expect } from 'vitest';
@@ -118,7 +118,7 @@ function worldbook() {
 }
 
 const draft = authoringDraftDataSchema.parse({
-  contentVersion: 2,
+  contentVersion: dymodTestContentVersion,
   openingPresets: {},
   version: '1.0.0',
   displayName: 'Snow',
