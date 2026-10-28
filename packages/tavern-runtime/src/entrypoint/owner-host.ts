@@ -15,7 +15,7 @@ import { z } from 'zod';
 
 import { controlEntryKindOf } from '../domain/durable-state';
 import { WorkshopTavernHostError } from '../shared/diagnostics';
-import { postTavernJson } from '../shared/persistence-http';
+import { postTavernJson, type TavernResponseObserver } from '../shared/persistence-http';
 
 const WORLD_BOOK_SECONDARY_LOGIC = [
   'and_any',
@@ -62,7 +62,7 @@ const persistedCharacterBindingsSchema = z.object({
 
 export type PersistedWorldbookStore = Readonly<{
   listNames(signal?: AbortSignal): Promise<readonly string[]>;
-  read(worldbookName: string, signal?: AbortSignal, onResponse?: () => void): Promise<unknown>;
+  read(worldbookName: string, signal?: AbortSignal, onResponse?: TavernResponseObserver): Promise<unknown>;
 }>;
 
 export type PersistedSettingsReader = (signal?: AbortSignal) => Promise<unknown>;
@@ -206,7 +206,7 @@ export function createPersistedWorldbookStore(
 ): PersistedWorldbookStore {
   return Object.freeze({
     listNames: async (signal?: AbortSignal) => decodePersistedWorldbookNames(await readSettings(signal)),
-    read: (worldbookName: string, signal?: AbortSignal, onResponse?: () => void) => postTavernJson(
+    read: (worldbookName: string, signal?: AbortSignal, onResponse?: TavernResponseObserver) => postTavernJson(
       sourceWindow,
       getSillyTavernContext(sourceWindow),
       '/api/worldinfo/get',
@@ -469,7 +469,7 @@ export async function readPersistedCharacter(
   context: SillyTavernContext,
   avatar: string,
   signal?: AbortSignal,
-  onResponse?: () => void,
+  onResponse?: TavernResponseObserver,
 ): Promise<unknown> {
   return postTavernJson(
     sourceWindow,
@@ -493,7 +493,7 @@ function decodePersistedWorldbookNames(input: unknown): readonly string[] {
 export async function readPersistedTavernSettings(
   sourceWindow: Window,
   signal?: AbortSignal,
-  onResponse?: () => void,
+  onResponse?: TavernResponseObserver,
 ): Promise<unknown> {
   return postTavernJson(
     sourceWindow,

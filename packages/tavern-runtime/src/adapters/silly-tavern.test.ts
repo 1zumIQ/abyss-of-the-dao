@@ -417,6 +417,29 @@ describe('SillyTavern Workshop adapter', () => {
     }
   });
 
+  it('reports how late the deadline timer fired, to tell a blocked page from a slow host', async () => {
+    vi.useFakeTimers();
+    try {
+      const adapter = createSillyTavernWorkshopAdapter({
+        ...createHost({ 'DaoYuan Workshop · unreadable': [] }),
+        getWorldbook: () => new Promise<never>(() => undefined),
+      });
+      const outcome = adapter.scanOwnership().catch((error: unknown) => error);
+      await vi.advanceTimersByTimeAsync(29_000);
+      // The page was busy: the timer is due at 30 000 ms but runs 250 ms later.
+      const now = performance.now.bind(performance);
+      const clock = vi.spyOn(performance, 'now').mockImplementation(() => now() + 250);
+      await vi.advanceTimersByTimeAsync(1_000);
+      clock.mockRestore();
+
+      expect(await outcome).toMatchObject({
+        cause: { hostOperation: 'getWorldbook', elapsedMs: 30_250, timerLagMs: 250 },
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('names the host operation and timing of a read that fails before its deadline', async () => {
     const original = new TypeError('Worldbook request failed');
     const adapter = createSillyTavernWorkshopAdapter({

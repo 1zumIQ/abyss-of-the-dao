@@ -1,7 +1,34 @@
 // @vitest-environment node
 
 import { describe, expect, it } from 'vitest';
-import { postTavernJson } from './persistence-http';
+import { postTavernJson, type TavernBodyProgress } from './persistence-http';
+
+const encoder = new TextEncoder();
+
+/** A response whose body the test feeds chunk by chunk, like a download in flight. */
+function streamedResponse(headers: Record<string, string> = {}, signal?: AbortSignal) {
+  let controller!: ReadableStreamDefaultController<Uint8Array>;
+  const body = new ReadableStream<Uint8Array>({
+    start: (started) => {
+      controller = started;
+      signal?.addEventListener('abort', () => started.error(signal.reason), { once: true });
+    },
+  });
+  const response = {
+    ok: true,
+    headers: new Headers(headers),
+    body,
+    json: async (): Promise<unknown> => { throw new Error('a streamed body is read incrementally'); },
+  };
+  return {
+    response,
+    push: (bytes: Uint8Array | string) => controller.enqueue(typeof bytes === 'string' ? encoder.encode(bytes) : bytes),
+    end: () => controller.close(),
+    fail: (reason: unknown) => controller.error(reason),
+  };
+}
+
+const tick = () => new Promise<void>((resolve) => { setTimeout(resolve, 0); });
 
 describe('Tavern persistence diagnostics', () => {
   it.each([
@@ -29,5 +56,113 @@ describe('Tavern persistence diagnostics', () => {
     await expect(postTavernJson(
       source, { getRequestHeaders: () => ({}) }, '/api/settings/get', {}, cancellation.signal,
     )).rejects.toMatchObject({ reason: 'host-request-failed', message: 'SillyTavern request was cancelled' });
+  });
+
+  describe('response body progress', () => {
+    const post = (
+      response: unknown,
+      onResponse?: (progress: TavernBodyProgress) => void,
+      signal?: AbortSignal,
+    ) => postTavernJson(
+      { fetch: async (): Promise<unknown> => response } as unknown as Window,
+      { getRequestHeaders: () => ({}) },
+      '/api/worldinfo/get',
+      {},
+      signal,
+      onResponse,
+    );
+
+    it('shows the bytes that arrived while a download has not ended', async () => {
+      const download = streamedResponse({ 'content-length': '40', 'content-encoding': 'gzip' });
+      let progress: TavernBodyProgress | undefined;
+      const read = post(download.response, (observed) => { progress = observed; });
+      await tick();
+      // Headers have arrived and no byte has: a stall before the first chunk.
+      expect(progress).toEqual({ declaredBytes: 40, encoding: 'gzip', receivedBytes: 0 });
+
+      download.push('{"entries":');
+      await tick();
+      expect(progress).toMatchObject({ receivedBytes: 11, lastChunkAt: expect.any(Number) });
+      expect(progress).not.toHaveProperty('downloadedAt');
+
+      download.push('{}}');
+      download.end();
+      await expect(read).resolves.toEqual({ entries: {} });
+      expect(progress).toMatchObject({
+        receivedBytes: 14,
+        downloadedAt: expect.any(Number),
+        parsedAt: expect.any(Number),
+      });
+      expect(progress!.parsedAt).toBeGreaterThanOrEqual(progress!.downloadedAt!);
+    });
+
+    it('decodes text that a chunk boundary splits inside a character', async () => {
+      const download = streamedResponse();
+      const read = post(download.response);
+      const bytes = encoder.encode('{"name":"道缘"}');
+      download.push(bytes.slice(0, 10));
+      download.push(bytes.slice(10));
+      download.end();
+      await expect(read).resolves.toEqual({ name: '道缘' });
+    });
+
+    it('reports a download that completed but is not JSON as invalid JSON after its download ended', async () => {
+      const download = streamedResponse();
+      let progress: TavernBodyProgress | undefined;
+      const read = post(download.response, (observed) => { progress = observed; });
+      download.push('<html>');
+      download.end();
+      await expect(read).rejects.toMatchObject({ reason: 'host-json-invalid' });
+      expect(progress).toMatchObject({ receivedBytes: 6, downloadedAt: expect.any(Number) });
+      expect(progress).not.toHaveProperty('parsedAt');
+    });
+
+    it('reports a body that breaks mid-download as invalid JSON, with the bytes that arrived', async () => {
+      const download = streamedResponse();
+      let progress: TavernBodyProgress | undefined;
+      const read = post(download.response, (observed) => { progress = observed; });
+      download.push('{"a":');
+      await tick();
+      download.fail(new TypeError('network error'));
+      await expect(read).rejects.toMatchObject({ reason: 'host-json-invalid' });
+      expect(progress).toMatchObject({ receivedBytes: 5 });
+      expect(progress).not.toHaveProperty('downloadedAt');
+    });
+
+    it('reports a cancelled download as a cancelled request', async () => {
+      const cancellation = new AbortController();
+      const download = streamedResponse({}, cancellation.signal);
+      const read = post(download.response, undefined, cancellation.signal);
+      download.push('{"a":');
+      await tick();
+      cancellation.abort(new Error('wait expired'));
+      await expect(read).rejects.toMatchObject({
+        reason: 'host-request-failed',
+        message: 'SillyTavern request was cancelled',
+      });
+    });
+
+    it('keeps reading a response without a body stream through json()', async () => {
+      let progress: TavernBodyProgress | undefined;
+      await expect(post(
+        { ok: true, headers: new Headers({ 'content-length': '2' }), json: async (): Promise<unknown> => ({}) },
+        (observed) => { progress = observed; },
+      )).resolves.toEqual({});
+      // The body cannot be split, so nothing claims bytes were counted.
+      expect(progress).toEqual({ declaredBytes: 2 });
+    });
+
+    it.each([
+      ['an invalid length', { 'content-length': '12 bytes' }, {}],
+      ['an unrecognised encoding', { 'content-encoding': 'x'.repeat(40) }, { encoding: 'other' }],
+      ['a combined encoding', { 'content-encoding': 'Deflate, GZIP' }, { encoding: 'deflate, gzip' }],
+    ] as const)('keeps only plain framing values from %s', async (_label, headers, expected) => {
+      let progress: TavernBodyProgress | undefined;
+      await post(
+        { ok: true, headers: new Headers(headers), json: async (): Promise<unknown> => ({}) },
+        (observed) => { progress = observed; },
+      );
+      expect(progress).toEqual(expected);
+    });
   });
 });
