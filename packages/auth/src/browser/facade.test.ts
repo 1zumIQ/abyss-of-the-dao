@@ -841,6 +841,85 @@ describe('browser Auth facade characterization', () => {
     expect(harness.bootstrapEmbedSession).toHaveBeenCalledOnce();
   });
 
+  it.each([
+    { reason: 'network', status: undefined, noticeKey: 'network' },
+    { reason: 'server-unavailable', status: 503, noticeKey: 'serviceUnavailable' },
+  ] as const)('keeps a $reason bootstrap failure and reports it once before manual recovery', async ({
+    reason, status, noticeKey,
+  }) => {
+    const harness = createHarness();
+    const failure = {
+      kind: 'retryable',
+      stage: 'session-confirmation',
+      reason,
+      diagnostics: { error: new Error(reason), ...(status === undefined ? {} : { status }), failureId: 'f'.repeat(32) },
+    } satisfies AuthAdapterFailure;
+    harness.bootstrapEmbedSession.mockResolvedValueOnce({ kind: 'failure', failure });
+    const onFailure = vi.fn();
+    const { facade, results } = startFacade(harness, 'wiki-iframe', true, onFailure);
+    facade.startLogin('prompt');
+    await flushMicrotasks();
+    harness.emitWindowMessage({ origin: 'https://wiki.example', source: harness.popup, data: encodeAuthResultMessage({
+      type: AUTH_POPUP_MESSAGE_TYPE, requestId: 'r'.repeat(32), ok: true, surface: 'embed', grant: 'embed-grant',
+    }) });
+    await flushMicrotasks();
+
+    expect(results).toEqual([]);
+    expect(facade.getSnapshot().flow).toMatchObject({ continuation: 'confirm-session', noticeKey });
+    expect(onFailure).toHaveBeenCalledExactlyOnceWith(failure);
+
+    facade.continueLogin();
+    await flushMicrotasks();
+    expect(results[0]).toMatchObject({ kind: 'authenticated', context: { transport: 'embed-cookie' } });
+    expect(harness.bootstrapEmbedSession).toHaveBeenCalledOnce();
+    expect(onFailure).toHaveBeenCalledOnce();
+  });
+
+  it('keeps Cookie guidance for a bootstrapped session the browser did not keep', async () => {
+    const harness = createHarness();
+    harness.readSession.mockResolvedValue(success(UNAUTHENTICATED_SESSION));
+    const { facade, results } = startFacade(harness, 'wiki-iframe');
+    facade.startLogin('prompt');
+    await flushMicrotasks();
+    harness.emitWindowMessage({ origin: 'https://wiki.example', source: harness.popup, data: encodeAuthResultMessage({
+      type: AUTH_POPUP_MESSAGE_TYPE, requestId: 'r'.repeat(32), ok: true, surface: 'embed', grant: 'embed-grant',
+    }) });
+    await flushMicrotasks();
+    expect(results).toEqual([]);
+    expect(facade.getSnapshot().flow).toMatchObject({
+      continuation: 'confirm-session', noticeKey: 'browserSessionStorageFailed',
+    });
+  });
+
+  it('keeps a granted adoption 503 and survives a throwing reporter', async () => {
+    const harness = createHarness();
+    const failure = {
+      kind: 'retryable',
+      stage: 'session-confirmation',
+      reason: 'server-unavailable',
+      diagnostics: { error: new Error('503'), status: 503 },
+    } satisfies AuthAdapterFailure;
+    harness.storageAccessRequest.mockResolvedValue({ attempted: true, granted: true });
+    harness.synchronizeEmbedFallback.mockResolvedValueOnce({ kind: 'failure', failure });
+    const onFailure = vi.fn(() => {
+      throw new Error('reporter failed');
+    });
+    const { facade, results } = startFacade(harness, 'wiki-iframe', true, onFailure);
+    facade.startLogin('prompt');
+    await flushMicrotasks();
+    harness.emitWindowMessage({ origin: 'https://wiki.example', source: harness.popup, data: encodeAuthResultMessage({
+      type: AUTH_POPUP_MESSAGE_TYPE, requestId: 'r'.repeat(32), ok: true, surface: 'embed', grant: 'embed-grant',
+    }) });
+    await flushMicrotasks();
+
+    expect(results).toEqual([]);
+    expect(facade.getSnapshot().flow).toMatchObject({
+      continuation: 'confirm-session', noticeKey: 'serviceUnavailable',
+    });
+    expect(onFailure).toHaveBeenCalledExactlyOnceWith(failure);
+    expect(harness.bootstrapEmbedSession).not.toHaveBeenCalled();
+  });
+
   it('keeps failed manual confirmation bounded by the original login deadline', async () => {
     const harness = createHarness();
     harness.readSession.mockResolvedValue(success(UNAUTHENTICATED_SESSION));
