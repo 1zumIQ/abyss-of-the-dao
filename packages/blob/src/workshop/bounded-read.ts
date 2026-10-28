@@ -31,14 +31,18 @@ function assertMaximumSize(maximumSizeInBytes: number): void {
   }
 }
 
-/** Buffers a Blob only after enforcing both declared and streamed byte limits. */
+/**
+ * Buffers a Blob only after enforcing both declared and streamed byte limits.
+ * Cancellation is provider cleanup: it is started eagerly but never awaited,
+ * so a stalled cancel algorithm cannot delay the caller's limit failure.
+ */
 export async function readWorkshopBlobWithinLimit(
   blob: WorkshopBlobRead,
   maximumSizeInBytes: number,
 ): Promise<Buffer> {
   assertMaximumSize(maximumSizeInBytes);
   if (blob.metadata.size > maximumSizeInBytes) {
-    await blob.stream.cancel();
+    void blob.stream.cancel().catch(() => undefined);
     throw new WorkshopBlobReadLimitError(maximumSizeInBytes, blob.metadata.size, 0);
   }
 
@@ -51,7 +55,7 @@ export async function readWorkshopBlobWithinLimit(
       if (done) break;
       byteLength += value.byteLength;
       if (byteLength > maximumSizeInBytes) {
-        await reader.cancel();
+        void reader.cancel().catch(() => undefined);
         throw new WorkshopBlobReadLimitError(maximumSizeInBytes, blob.metadata.size, byteLength);
       }
       chunks.push(Buffer.from(value));
