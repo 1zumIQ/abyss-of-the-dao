@@ -130,6 +130,15 @@ export function WorkshopAccountSettingsDialog({
 
   useEffect(() => cancelOwnLogin, [cancelOwnLogin, consumerPolicyId, open, safeReturnTo]);
 
+  // A session established outside this dialog's login supersedes its old error.
+  const sessionKey = snapshot.session?.sessionKey;
+  const shownSessionKey = useRef(sessionKey);
+  useEffect(() => {
+    if (sessionKey === shownSessionKey.current) return;
+    shownSessionKey.current = sessionKey;
+    if (sessionKey !== undefined) setError(undefined);
+  }, [sessionKey]);
+
   async function logout(): Promise<void> {
     setLogoutPending(true);
     setError(undefined);
