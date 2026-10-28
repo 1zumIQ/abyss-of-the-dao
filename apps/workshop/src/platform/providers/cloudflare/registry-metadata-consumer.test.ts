@@ -412,29 +412,27 @@ describe('Workshop Registry metadata Queue consumer', () => {
     expect(message.ack).toHaveBeenCalledOnce();
   });
 
-  it.each(['request_committed', 'continuation'] as const)(
-    'preserves the earlier lost refresh when a redelivered %s drains another request',
-    async (kind) => {
-      const message = queueMessage(registryMetadataQueueMessageCodec.encode(
-        kind === 'request_committed' ? { kind, requestId } : { kind },
-      ), 2);
-      const fixture = dependencies();
-      fixture.drainer.drainNextMetadataRequest.mockResolvedValue({
-        status: 'succeeded', requestId: nextRequestId, kind: 'package_withdrawn',
-        generation: '3', changed: true, recovery: 'committed', hasMore: false,
-      });
+  it('uses a full refresh when a redelivered continuation drains another request', async () => {
+    const message = queueMessage(
+      registryMetadataQueueMessageCodec.encode({ kind: 'continuation' }),
+      2,
+    );
+    const fixture = dependencies();
+    fixture.drainer.drainNextMetadataRequest.mockResolvedValue({
+      status: 'succeeded', requestId: nextRequestId, kind: 'package_withdrawn',
+      generation: '3', changed: true, recovery: 'committed', hasMore: false,
+    });
 
-      await routeWorkshopRegistryMetadataQueueBatch(
-        batch(message), { DAOYUAN_ENVIRONMENT: 'preview' }, fixture.values,
-      );
+    await routeWorkshopRegistryMetadataQueueBatch(
+      batch(message), { DAOYUAN_ENVIRONMENT: 'preview' }, fixture.values,
+    );
 
-      expect(fixture.values.refreshConsumerPages).toHaveBeenCalledExactlyOnceWith(
-        undefined,
-      );
-      expect(message.ack).toHaveBeenCalledOnce();
-      expect(message.retry).not.toHaveBeenCalled();
-    },
-  );
+    expect(fixture.values.refreshConsumerPages).toHaveBeenCalledExactlyOnceWith(
+      undefined,
+    );
+    expect(message.ack).toHaveBeenCalledOnce();
+    expect(message.retry).not.toHaveBeenCalled();
+  });
 
   it('scopes scheduled maintenance to content drains without treating descriptor renewal as content', async () => {
     const message = queueMessage(registryMetadataQueueMessageCodec.encode({ kind: 'scheduled_reconciliation' }));

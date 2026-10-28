@@ -304,7 +304,8 @@ through tags, so pagination and query differences cannot leave stale siblings.
 Publication commits before its durable `refresh workshop consumer pages` step.
 Metadata consumers acknowledge only after the requested refresh completes. The
 App's authenticated internal maintenance GET returns 204 after backing-store and
-edge invalidation acknowledgement; rejected purge, dispatch or response handling
+edge invalidation acknowledgement. If a scoped request is rejected, its caller
+immediately performs one existing headerless full refresh; only a failed fallback
 continues through the existing Workflow/Queue retry boundaries. No additional
 retry owner is introduced.
 
@@ -315,8 +316,8 @@ The existing bearer authorization runs before scope resolution. Missing header
 retains the shipped full-refresh behavior. Older receivers can ignore the
 additive header and perform their existing full refresh; new receivers can read
 old unscoped callers and durable Workflow executions. Unknown/invalid header
-versions or malformed identities return 400 through the existing retry boundary
-rather than being interpreted as an arbitrary scope.
+versions or malformed identities return 400 rather than being interpreted as an
+arbitrary scope, and standard callers then use the full fallback.
 
 All new public API responses retain the unscoped tag alongside narrower tags, so
 legacy full refresh remains effective. Worker response-store data is scoped to

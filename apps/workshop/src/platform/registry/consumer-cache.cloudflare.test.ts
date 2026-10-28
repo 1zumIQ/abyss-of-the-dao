@@ -56,7 +56,7 @@ it('purges both page locales and public API variants in the same Worker cache sc
   expect([...cache.keys()]).toEqual(['production-api', 'immutable-rd', 'configuration-shell']);
 });
 
-it('purges canonical page aliases and API dependencies while retaining unrelated entries', async () => {
+it('purges canonical page aliases and only the API dependencies at each visibility boundary', async () => {
   const cache = new Map<string, string[]>();
   const packagePath = '/workshop/packages/mod%3Apub_one.example';
   const historicalPath = `${packagePath}/releases/1.0.0`;
@@ -135,16 +135,37 @@ it('purges canonical page aliases and API dependencies while retaining unrelated
     }
     return { backingStoreUpdated: true, edgePurgeAccepted: true };
   });
+  const refresh = (plan: Parameters<typeof revalidateWorkshopConsumerCache>[0]) => (
+    runWithExecutionContext({ waitUntil() {} }, () => revalidateWorkshopConsumerCache(plan))
+  );
+  const pageKeys = () => [...cache.keys()].filter(key => key.startsWith('page:')).sort();
+  const apiKeys = () => [...cache.keys()].filter(key => !key.startsWith('page:')).sort();
 
-  await runWithExecutionContext({ waitUntil() {} }, () => revalidateWorkshopConsumerCache({
+  await refresh({
     kind: 'scoped',
     pagePaths: ['/workshop', packagePath, historicalPath, publisherPath],
     apiScopes: [{ kind: 'directory' }, { kind: 'targets' }, { kind: 'package-summary', packageId }, { kind: 'package-history', packageId }],
-  }));
+  });
 
-  expect([...cache.keys()].filter(key => key.startsWith('page:'))).toEqual(retainedPageKeys);
-  expect([...cache.keys()].filter(key => !key.startsWith('page:'))).toEqual(['existing-exact-release', 'existing-readme', 'unrelated-package']);
+  expect(apiKeys()).toEqual(['existing-exact-release', 'existing-readme', 'unrelated-package']);
   expect(purgeCount).toBe(1);
+
+  await refresh({
+    kind: 'scoped',
+    pagePaths: [],
+    apiScopes: [{ kind: 'release-availability', packageId, version: '1.0.0' }],
+  });
+  expect(apiKeys()).toEqual(['existing-readme', 'unrelated-package']);
+  expect(purgeCount).toBe(2);
+
+  await refresh({
+    kind: 'scoped',
+    pagePaths: [],
+    apiScopes: [{ kind: 'package', packageId }],
+  });
+  expect(pageKeys()).toEqual([...retainedPageKeys].sort());
+  expect(apiKeys()).toEqual(['unrelated-package']);
+  expect(purgeCount).toBe(3);
 });
 
 it('rejects a failed scoped page/API batch so its caller can retry the whole refresh', async () => {

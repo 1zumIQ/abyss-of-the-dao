@@ -8,6 +8,10 @@ import {
 
 const previewSecret = 'cHJldmlldy1pbnRlcm5hbC1tYWludGVuYW5jZS1zZWNyZXQ';
 const productionSecret = 'cHJvZHVjdGlvbi1pbnRlcm5hbC1jcm9uLXNlY3JldA';
+const requestTarget = {
+  kind: 'requests' as const,
+  requestIds: ['01a17966-175a-723b-a7a4-45951df351da'],
+};
 
 function environment(
   target: 'development' | 'preview' | 'production',
@@ -66,17 +70,38 @@ describe('Workshop Cloudflare internal maintenance requests', () => {
   });
 
   it('adds a versioned target without changing the existing authenticated GET transport', async () => {
-    const target = { kind: 'requests' as const, requestIds: ['01a17966-175a-723b-a7a4-45951df351da'] };
     const dispatch = vi.fn(async (request: Request) => {
       expect(request.method).toBe('GET');
       expect(new URL(request.url).search).toBe('');
       const header = request.headers.get(REGISTRY_CONSUMER_CACHE_REFRESH_HEADER);
-      expect(registryConsumerCacheRefreshCodec.decodeJson(header!).data).toEqual(target);
+      expect(registryConsumerCacheRefreshCodec.decodeJson(header!).data).toEqual(requestTarget);
       // A previous receiver ignores this additive header and retains its full refresh.
       return new Response(null, { status: 204 });
     });
-    await expect(refreshWorkshopConsumerPages(dispatch, environment('production'), target)).resolves.toBeUndefined();
+    await expect(
+      refreshWorkshopConsumerPages(dispatch, environment('production'), requestTarget),
+    ).resolves.toBeUndefined();
     expect(dispatch).toHaveBeenCalledOnce();
+  });
+
+  it('falls back to the headerless full refresh when a scoped refresh fails', async () => {
+    const dispatch = vi.fn(async (request: Request): Promise<Response> => {
+      if (request.headers.has(REGISTRY_CONSUMER_CACHE_REFRESH_HEADER)) {
+        return new Response(null, { status: 503 });
+      }
+      return new Response(null, { status: 204 });
+    });
+
+    await expect(
+      refreshWorkshopConsumerPages(dispatch, environment('preview'), requestTarget),
+    ).resolves.toBeUndefined();
+    expect(dispatch).toHaveBeenCalledTimes(2);
+    expect(
+      dispatch.mock.calls[0]?.[0].headers.get(REGISTRY_CONSUMER_CACHE_REFRESH_HEADER),
+    ).not.toBeNull();
+    expect(
+      dispatch.mock.calls[1]?.[0].headers.get(REGISTRY_CONSUMER_CACHE_REFRESH_HEADER),
+    ).toBeNull();
   });
 
   it('requires the exact successful consumer-cache response', async () => {
