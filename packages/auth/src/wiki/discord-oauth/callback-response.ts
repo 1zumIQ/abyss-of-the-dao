@@ -266,7 +266,7 @@ export function createOAuthCallbackPages(noStoreHeaders: NoStoreHeaders) {
     };
     return renderCallbackPage(noStoreHeaders, {
       title: 'failed',
-      description: 'expiredState',
+      description: 'unverifiedState',
       succeeded: false,
       showReturnAction: true,
     }, recoveryScript(encodeAuthResultMessage(message), config.authOrigin));

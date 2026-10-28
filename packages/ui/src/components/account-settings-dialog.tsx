@@ -106,6 +106,8 @@ type AccountSettingsDialogCommonProps = Readonly<{
   legalDocument: LegalDocumentLink;
   legalVersion: string;
   error?: string;
+  /** A recovery control the error's presentation offers on this surface. */
+  errorAction?: ReactNode;
   notice?: string;
   loginPending?: boolean;
   loginContinuation?: Readonly<{ label: ReactNode; onContinue(): void }>;
@@ -315,6 +317,7 @@ export function AccountSettingsDialog({
   legalDocument,
   legalVersion,
   error,
+  errorAction,
   notice,
   loginPending = false,
   loginContinuation,
@@ -446,6 +449,7 @@ export function AccountSettingsDialog({
               )}
               <FeedbackStatus label={t('account')} message={error || notice} tone={error ? 'error' : 'info'}>
                 {error && notice ? <p>{notice}</p> : null}
+                {error ? errorAction : null}
                 {logoutFailed && !isConnected ? (
                   <button
                     type="button"
