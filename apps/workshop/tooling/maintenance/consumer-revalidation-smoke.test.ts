@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import {
+  parseWorkshopRevalidationSmokeCommand,
   runWorkshopConsumerRevalidationSmoke,
 } from './consumer-revalidation-smoke';
 
@@ -47,6 +48,39 @@ function representationFetch(responses: Readonly<Record<
     const response = typeof sequence === 'function' ? sequence() : sequence[indices[representation]++];
     if (!response) throw new Error(`Unexpected ${representation} public probe`);
     return response;
+  });
+}
+
+const PACKAGE_PATH = '/workshop/packages/mod:pub_v1_0123456789abcdef0123456789abcdef.example';
+const CONTROL_PATH = '/workshop/publishers/pub_v1_fedcba9876543210fedcba9876543210';
+const REQUEST_ID = '018f2000-0000-7000-8000-000000000001';
+
+/** Serves each page and representation its own status sequence; the last status repeats. */
+function pageFetch(statuses: Readonly<Record<string, readonly string[]>>, colo = 'SJC') {
+  const indices = new Map<string, number>();
+  return vi.fn<typeof fetch>(async (input) => {
+    const url = new URL(String(input));
+    const representation = url.searchParams.has('_rsc') ? 'rsc' : 'html';
+    const key = `${url.pathname} ${representation}`;
+    const sequence = statuses[key];
+    if (!sequence) throw new Error(`Unexpected public probe ${key}`);
+    const index = indices.get(key) ?? 0;
+    indices.set(key, index + 1);
+    const status = sequence[Math.min(index, sequence.length - 1)]!;
+    // Hex Ray IDs: c… for the control page, a… for the invalidated page; b/e mark RSC/HTML.
+    const ray = `${url.pathname === CONTROL_PATH ? 'c' : 'a'}${representation === 'rsc' ? 'b' : 'e'}${index}-${colo}`;
+    return representation === 'html' ? cacheResponse(status, ray) : rscResponse(status, ray);
+  });
+}
+
+function scopedRun(fetchImplementation: typeof fetch, publish = vi.fn(async () => undefined)) {
+  return runWorkshopConsumerRevalidationSmoke({
+    publicSiteOrigin: PUBLIC_ORIGIN,
+    publish,
+    pathname: PACKAGE_PATH,
+    controlPathname: CONTROL_PATH,
+    fetchImplementation,
+    wait: async () => undefined,
   });
 }
 
@@ -253,6 +287,79 @@ describe('Workshop consumer revalidation smoke', () => {
     expect(publish).not.toHaveBeenCalled();
   });
 
+  it('proves a scoped refresh invalidates its page while the control page stays cached', async () => {
+    const fetchImplementation = pageFetch({
+      [`${PACKAGE_PATH} html`]: ['HIT', 'MISS', 'HIT'],
+      [`${PACKAGE_PATH} rsc`]: ['HIT', 'HIT', 'EXPIRED', 'HIT'],
+      [`${CONTROL_PATH} html`]: ['HIT'],
+      [`${CONTROL_PATH} rsc`]: ['HIT'],
+    });
+
+    const result = await scopedRun(fetchImplementation);
+
+    expect(result.html).toMatchObject({
+      url: `${PUBLIC_ORIGIN}${PACKAGE_PATH}`,
+      invalidation: { cacheStatus: 'MISS' },
+      refill: { cacheStatus: 'HIT' },
+    });
+    expect(result.rsc.invalidation.cacheStatus).toBe('EXPIRED');
+    expect(result.control).toMatchObject({
+      html: { url: `${PUBLIC_ORIGIN}${CONTROL_PATH}`, baseline: { cacheStatus: 'HIT' }, retained: { cacheStatus: 'HIT' } },
+      rsc: { url: `${PUBLIC_ORIGIN}${CONTROL_PATH}?_rsc`, retained: { cacheStatus: 'HIT' } },
+    });
+    // Retained control evidence comes from the last round, after the purge was observed.
+    expect(result.control?.html.retained.ray).toBe('ce3-SJC');
+    expect(result.control?.rsc.retained.ray).toBe('cb3-SJC');
+  });
+
+  it('fails when the control page is invalidated, so a full refresh cannot pass as scoped', async () => {
+    await expect(scopedRun(pageFetch({
+      [`${PACKAGE_PATH} html`]: ['HIT', 'MISS', 'HIT'],
+      [`${PACKAGE_PATH} rsc`]: ['HIT', 'MISS', 'HIT'],
+      [`${CONTROL_PATH} html`]: ['HIT', 'HIT', 'MISS', 'HIT'],
+      [`${CONTROL_PATH} rsc`]: ['HIT'],
+    }))).rejects.toThrow('Control HTML was invalidated; the refresh was not scoped');
+  });
+
+  it('requires same-colo control evidence after the invalidation', async () => {
+    const watched = pageFetch({
+      [`${PACKAGE_PATH} html`]: ['HIT', 'MISS', 'HIT'],
+      [`${PACKAGE_PATH} rsc`]: ['HIT', 'MISS', 'HIT'],
+    });
+    let controlProbes = 0;
+    const fetchImplementation = vi.fn<typeof fetch>(async (input, init) => {
+      const url = new URL(String(input));
+      if (url.pathname !== CONTROL_PATH) return watched(input, init);
+      const isRsc = url.searchParams.has('_rsc');
+      // Only the warm probes reach the baseline colo; later rounds land elsewhere.
+      const colo = controlProbes++ < 2 ? 'SJC' : 'LAX';
+      return isRsc ? rscResponse('HIT', `c${controlProbes}-${colo}`) : cacheResponse('HIT', `c${controlProbes}-${colo}`);
+    });
+
+    await expect(scopedRun(fetchImplementation)).rejects.toThrow(
+      'Control HTML had no same-colo cache HIT after the invalidation; Control RSC had no same-colo cache HIT after the invalidation',
+    );
+  });
+
+  it.each([
+    ['https://other.example/workshop/packages/x', CONTROL_PATH],
+    ['/wiki', CONTROL_PATH],
+    [PACKAGE_PATH, PACKAGE_PATH],
+  ])('rejects page %s with control %s before probing or publishing', async (pathname, controlPathname) => {
+    const fetchImplementation = vi.fn<typeof fetch>();
+    const publish = vi.fn(async () => undefined);
+    await expect(runWorkshopConsumerRevalidationSmoke({
+      publicSiteOrigin: PUBLIC_ORIGIN,
+      publish,
+      pathname,
+      controlPathname,
+      fetchImplementation,
+      wait: async () => undefined,
+    })).rejects.toThrow('Workshop consumer revalidation smoke');
+    expect(fetchImplementation).not.toHaveBeenCalled();
+    expect(publish).not.toHaveBeenCalled();
+  });
+
   it('reports a rejected Queue publication after warming both representations', async () => {
     const publish = vi.fn(async () => { throw new Error('Queue unavailable'); });
     await expect(runWorkshopConsumerRevalidationSmoke({
@@ -262,5 +369,37 @@ describe('Workshop consumer revalidation smoke', () => {
       wait: async () => undefined,
     })).rejects.toThrow('could not publish the Queue trigger');
     expect(publish).toHaveBeenCalledOnce();
+  });
+});
+
+describe('Workshop consumer revalidation smoke command', () => {
+  it('keeps the forced full reconciliation as the default trigger', () => {
+    expect(parseWorkshopRevalidationSmokeCommand(['preview'])).toEqual({
+      target: 'preview',
+      message: { kind: 'card_manifest_reconciliation' },
+    });
+  });
+
+  it('wakes the consumer for one committed request in scoped mode', () => {
+    expect(parseWorkshopRevalidationSmokeCommand([
+      'production', '--request', REQUEST_ID, '--page', PACKAGE_PATH, '--control', CONTROL_PATH,
+    ])).toEqual({
+      target: 'production',
+      message: { kind: 'request_committed', requestId: REQUEST_ID },
+      pathname: PACKAGE_PATH,
+      controlPathname: CONTROL_PATH,
+    });
+  });
+
+  it.each([
+    [[]],
+    [['staging']],
+    [['preview', 'production']],
+    [['preview', '--request', REQUEST_ID, '--page', PACKAGE_PATH]],
+    [['preview', '--page', PACKAGE_PATH, '--control', CONTROL_PATH]],
+    [['preview', '--request', 'not-a-uuid', '--page', PACKAGE_PATH, '--control', CONTROL_PATH]],
+    [['preview', '--unknown', 'value']],
+  ])('rejects incomplete or invalid arguments %j', (arguments_) => {
+    expect(() => parseWorkshopRevalidationSmokeCommand(arguments_)).toThrow('requires a target');
   });
 });
