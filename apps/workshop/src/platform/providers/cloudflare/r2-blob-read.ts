@@ -125,16 +125,35 @@ function monitorBody(
   }
   const reader = source.getReader();
   let bytes = 0;
+  let settled = false;
   let timeout: ReturnType<typeof setTimeout> | undefined;
+  let abort: (() => void) | undefined;
+  // Every terminal path releases the body deadline and the caller's signal.
+  const settle = () => {
+    settled = true;
+    if (timeout !== undefined) clearTimeout(timeout);
+    if (signal && abort) signal.removeEventListener('abort', abort);
+  };
+  // Cancellation is provider cleanup, not part of the caller's body deadline:
+  // a stalled cancel algorithm must not hold the failed read open.
+  const cancelSource = (reason: unknown) => {
+    void reader.cancel(reason).catch(() => undefined);
+  };
   return new ReadableStream<Uint8Array>({
     start(controller) {
       const fail = (error: Error) => {
+        if (settled) return;
+        settle();
         controller.error(error);
-        void reader.cancel(error);
+        cancelSource(error);
       };
-      if (signal?.aborted) fail(abortError(signal));
-      else if (signal) {
-        signal.addEventListener('abort', () => fail(abortError(signal)), { once: true });
+      if (signal?.aborted) {
+        fail(abortError(signal));
+        return;
+      }
+      if (signal) {
+        abort = () => fail(abortError(signal));
+        signal.addEventListener('abort', abort, { once: true });
       }
       if (bodyTimeoutMs !== undefined) {
         timeout = timeoutHandle(
@@ -149,7 +168,9 @@ function monitorBody(
     async pull(controller) {
       try {
         const next = await reader.read();
+        if (settled) return;
         if (next.done) {
+          settle();
           if (bytes !== expectedBytes) {
             controller.error(Object.assign(new WorkshopBlobProtocolError('provider'), {
               declaredSizeInBytes: expectedBytes,
@@ -158,7 +179,6 @@ function monitorBody(
           } else {
             controller.close();
           }
-          if (timeout !== undefined) clearTimeout(timeout);
           reader.releaseLock();
           return;
         }
@@ -168,18 +188,21 @@ function monitorBody(
             declaredSizeInBytes: expectedBytes,
             bytesRead: bytes,
           });
+          settle();
           controller.error(error);
-          await reader.cancel(error);
+          cancelSource(error);
           return;
         }
         controller.enqueue(next.value);
       } catch (error) {
+        if (settled) return;
+        settle();
         controller.error(error);
       }
     },
-    async cancel(reason) {
-      if (timeout !== undefined) clearTimeout(timeout);
-      await reader.cancel(reason);
+    cancel(reason) {
+      settle();
+      cancelSource(reason);
     },
   });
 }
