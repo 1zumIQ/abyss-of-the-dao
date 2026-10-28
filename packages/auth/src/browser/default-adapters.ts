@@ -124,8 +124,8 @@ function classifyDecodedFailure(
 }
 
 /**
- * Fetches a constant same-origin Auth path. A rejection keeps the original
- * error with the endpoint, time to rejection and whether `pagehide` fired
+ * Fetches a same-origin Auth path. A rejection keeps the original error with
+ * the endpoint (pathname only), time to rejection and whether `pagehide` fired
  * while pending, which separates document teardown from transport loss.
  */
 async function fetchAuthEndpoint(
@@ -137,8 +137,10 @@ async function fetchAuthEndpoint(
   if (observed.status === 'fulfilled') return { kind: 'response', response: observed.value };
   const error = observed.reason;
   if (init.signal?.aborted) throw error;
-  // Sentry's server-side scrubbing replaces values that contain "auth".
-  const request = { endpoint: path.replace('/api/auth/', '/'), ...observed.lifetime };
+  // A configured fallback path may carry a query or fragment. Sentry's
+  // server-side scrubbing replaces values that contain "auth".
+  const endpoint = path.split(/[?#]/, 1)[0]!.replace('/api/auth/', '/');
+  const request = { endpoint, ...observed.lifetime };
   return { kind: 'failure', failure: { kind: 'retryable', stage, reason: 'network', diagnostics: { error, request } } };
 }
 
