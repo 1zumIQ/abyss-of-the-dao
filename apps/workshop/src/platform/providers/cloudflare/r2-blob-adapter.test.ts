@@ -129,6 +129,65 @@ describe('Workshop R2 Blob adapter', () => {
     }
   });
 
+  it('settles consumer cancellation without waiting for a stalled R2 body cancel', async () => {
+    vi.useFakeTimers();
+    try {
+      const pathname = 'packages/fixture/object.json' as ServerOwnedBlobPathname;
+      const sourceCancel = vi.fn(() => new Promise<void>(() => undefined));
+      const platform = createWorkshopR2BlobPlatform(config, {
+        public: bucket({
+          get: async () => ({
+            ...object(pathname),
+            body: new ReadableStream<Uint8Array>({ cancel: sourceCancel }),
+          }),
+        }),
+        private: bucket(),
+      });
+      const read = await platform.publicStore.get(pathname, { bodyTimeoutMs: 100 });
+
+      await read!.stream.cancel('consumer done');
+      expect(sourceCancel).toHaveBeenCalledWith('consumer done');
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('releases the body deadline and caller signal when an R2 body overflows', async () => {
+    vi.useFakeTimers();
+    try {
+      const pathname = 'packages/fixture/object.json' as ServerOwnedBlobPathname;
+      const { signal } = new AbortController();
+      const added = vi.spyOn(signal, 'addEventListener');
+      const removed = vi.spyOn(signal, 'removeEventListener');
+      const platform = createWorkshopR2BlobPlatform(config, {
+        public: bucket({
+          get: async () => ({
+            ...object(pathname),
+            body: new ReadableStream<Uint8Array>({
+              start(controller) { controller.enqueue(new Uint8Array(5)); },
+              cancel: () => new Promise<void>(() => undefined),
+            }),
+          }),
+        }),
+        private: bucket(),
+      });
+      const read = await platform.publicStore.get(pathname, { bodyTimeoutMs: 100, signal });
+
+      await expect(new Response(read!.stream).arrayBuffer()).rejects.toMatchObject({
+        code: 'WORKSHOP_BLOB_PROTOCOL_INVALID',
+        declaredSizeInBytes: 4,
+        bytesRead: 5,
+      });
+      expect(vi.getTimerCount()).toBe(0);
+      expect(added).toHaveBeenCalled();
+      expect(removed.mock.calls.map(([, listener]) => listener))
+        .toEqual(added.mock.calls.map(([, listener]) => listener));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('creates immutable public objects with provider-neutral metadata', async () => {
     const put = vi.fn(async (key: string) => object(key));
     const publicBucket = bucket({ put });

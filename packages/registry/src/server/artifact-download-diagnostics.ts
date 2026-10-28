@@ -2,9 +2,28 @@ import 'server-only';
 
 import { z } from 'zod';
 
-import { ArtifactRedisTimeoutError } from './artifact-redis-deadline';
+import { readFailureErrorChain } from '@daoyuan/monitoring/failure-phase';
 
 type DownloadPhase = 'limiter' | 'file-check' | 'signing' | 'counting';
+
+// Owner deadline codes; the Registry read mapping keeps them in the cause chain.
+const TIMEOUT_CODES: ReadonlySet<unknown> = new Set([
+  'WORKSHOP_ARTIFACT_REDIS_TIMEOUT',
+  'WORKSHOP_REGISTRY_OBJECT_TIMEOUT',
+  'WORKSHOP_BLOB_OPERATION_TIMEOUT',
+  'WORKSHOP_BLOB_BODY_TIMEOUT',
+]);
+
+function isOwnedTimeout(cause: unknown): boolean {
+  try {
+    return readFailureErrorChain(cause).some((error) => (
+      TIMEOUT_CODES.has(Object.getOwnPropertyDescriptor(error, 'code')?.value)
+    ));
+  } catch {
+    // A hostile proxy must not replace the step failure.
+    return false;
+  }
+}
 
 /** The response uses the safe projection; telemetry retains diagnostics and cause. */
 export class ArtifactDownloadStepError extends Error {
@@ -21,7 +40,7 @@ export class ArtifactDownloadStepError extends Error {
     this.projection = Object.freeze({
       kind: 'ArtifactDownloadStepError',
       phase,
-      classification: cause instanceof ArtifactRedisTimeoutError
+      classification: isOwnedTimeout(cause)
         ? 'timeout'
         : cause instanceof z.ZodError ? 'invalid-data' : 'operation-failed',
       durationMs,
