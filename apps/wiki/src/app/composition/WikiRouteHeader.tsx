@@ -94,7 +94,7 @@ export function WikiRouteHeader({ version, section, children }: WikiRouteHeaderP
         <TopbarMenu label={mainNavigationItems.find((item) => item.section === section)?.label ?? 'WIKI'}>
           <nav aria-label={t('wikiNavigation')}>
             {mainNavigationItems.map((item) => (
-              <WikiMainNavigationLink key={item.section} href={item.href as Route}
+              <WikiMainNavigationLink key={item.section} href={item.href}
                 aria-current={section === item.section ? 'page' : undefined}>
                 <item.icon aria-hidden="true" />{item.label}
               </WikiMainNavigationLink>

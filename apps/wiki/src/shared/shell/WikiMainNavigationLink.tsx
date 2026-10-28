@@ -1,16 +1,18 @@
 'use client';
 
 import { cn } from '@daoyuan/ui/cn';
-import { IntentPrefetchLink } from '@daoyuan/ui/intent-prefetch-link';
+import {
+  IntentPrefetchLink,
+  type IntentPrefetchLinkProps,
+} from '@daoyuan/ui/intent-prefetch-link';
 import { useLinkStatus } from 'next/link';
 import {
   useEffect,
   useState,
-  type ComponentPropsWithoutRef,
 } from 'react';
 
-type WikiMainNavigationLinkProps = Omit<
-  ComponentPropsWithoutRef<typeof IntentPrefetchLink>,
+type WikiMainNavigationLinkProps<RouteType extends string = string> = Omit<
+  IntentPrefetchLinkProps<RouteType>,
   'aria-busy' | 'prefetch' | 'prefetchMode'
 >;
 
@@ -34,15 +36,15 @@ function PendingMarker({
   );
 }
 
-export function WikiMainNavigationLink({
+export function WikiMainNavigationLink<RouteType extends string = string>({
   children,
   className,
   ...props
-}: WikiMainNavigationLinkProps) {
+}: WikiMainNavigationLinkProps<RouteType>) {
   const [pending, setPending] = useState(false);
 
   return (
-    <IntentPrefetchLink
+    <IntentPrefetchLink<RouteType>
       {...props}
       aria-busy={pending ? 'true' : undefined}
       className={cn('c-wiki-main-navigation-link', className)}
