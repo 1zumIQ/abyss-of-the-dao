@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client';
 import type { PublicPackageListItemV1 } from '@daoyuan/registry/domain/contracts';
 import type { PublicDirectorySort } from '@daoyuan/registry/domain/directory-sort';
 import { ConsumerPackageDirectory } from '@daoyuan/registry/ui/client/directory/ConsumerPackageDirectory';
+import { DirectorySortControl } from '@daoyuan/registry/ui/client/directory/DirectorySortControl';
 
 import { beginSample, installDownloadCountsStub, recordDirectoryCommit } from './instrumentation';
 
@@ -64,6 +65,9 @@ function App() {
 
   return (
     <>
+      <div className="fixture-mobile-sort">
+        <DirectorySortControl sort={sort} onSortChange={changeSort} mobile />
+      </div>
       <div className="fixture-controls">
         <button type="button" onClick={() => changeSort('latest')}>sort-latest</button>
         <button type="button" onClick={() => changeSort('random')}>sort-random</button>
@@ -77,7 +81,6 @@ function App() {
           items={items}
           sort={sort}
           onSortChange={changeSort}
-          layout={fixtureParams.get('layout') === 'list' ? 'list' : 'gallery'}
           title="Directory content"
           titleId="fixture-directory-title"
         />

@@ -20,42 +20,17 @@
   font-weight: 600;
 }
 
-/* Public package grid. */
-.c-pub-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-3);
-}
-
-/* Virtual window-scrolling grid with rows positioned inside a spacer. */
-.c-pub-virtual-grid__spacer {
-  position: relative;
-  width: 100%;
-  min-height: 0;
-}
-
-.c-pub-virtual-grid__row {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 100%;
-  transform: translateY(var(--virtual-row-start));
-  will-change: transform;
-}
-
-.c-pub-virtual-grid__row-grid {
-  display: grid;
-  grid-template-columns: repeat(var(--virtual-grid-columns), minmax(0, 1fr));
-  gap: var(--space-3);
-}
-
 .c-pub-card {
+  container: package-card / inline-size;
   position: relative;
   display: flex;
   min-width: 0;
+  flex-direction: column;
   overflow: hidden;
+  padding: 0;
   border: 0.0625rem solid var(--line);
-  border-radius: var(--radius-lg);
+  border-color: transparent;
+  border-radius: 0.875rem;
   background: var(--panel);
   transition: var(--content-card-transition);
 }
@@ -81,17 +56,20 @@
   }
 }
 
-/* Cover media takes roughly one-third of the card width and fills its crop. */
+/* Cover media fills its gallery crop. */
 .c-pub-card__media {
   position: relative;
-  width: clamp(7.75rem, 36%, 11.5rem);
+  width: 100%;
+  aspect-ratio: var(--package-media-ratio, 2 / 3);
   flex: 0 0 auto;
   overflow: hidden;
+  border-radius: 0;
   background: var(--panel-raised);
 }
 
 .c-pub-card__media img {
   object-fit: cover;
+  object-position: center;
   transition: transform 300ms ease;
 }
 
@@ -113,8 +91,9 @@
 .c-pub-card__type {
   position: absolute;
   z-index: 1;
-  inset-block-end: var(--space-2);
-  inset-inline-start: var(--space-2);
+  inset-block-start: 0.5rem;
+  inset-inline-start: 0.5rem;
+  display: flex;
   max-inline-size: calc(100% - var(--space-4));
   pointer-events: none;
 }
@@ -144,27 +123,27 @@
 .c-pub-card__body {
   display: flex;
   min-width: 0;
-  padding: var(--space-3);
+  padding: 0.6875rem 0.75rem 0.8125rem;
   flex: 1;
   flex-direction: column;
-  gap: var(--space-1);
+  gap: 0.375rem;
 }
 
 .c-pub-card__header {
   display: flex;
   min-width: 0;
-  align-items: flex-start;
+  align-items: baseline;
   gap: var(--space-2);
 }
 
-/* Titles wrap to at most two lines; version stays at the upper-right outside truncation. */
+/* Gallery titles wrap to at most two lines. */
 .c-pub-card__title {
   display: -webkit-box;
   min-width: 0;
   margin: 0;
   overflow: hidden;
   flex: 1;
-  font-size: var(--text-md);
+  font-size: 0.875rem;
   font-weight: 600;
   line-height: 1.4;
   -webkit-box-orient: vertical;
@@ -178,18 +157,8 @@
   content: "";
 }
 
-.c-pub-card__version {
-  flex: 0 0 auto;
-  color: var(--text-faint);
-  font-size: var(--text-xs);
-  font-variant-numeric: tabular-nums;
-  font-weight: 400;
-  white-space: nowrap;
-}
-
 .c-pub-card__summary {
   display: -webkit-box;
-  min-block-size: 3.1em;
   overflow: hidden;
   margin: 0;
   color: var(--text-muted);
@@ -252,7 +221,7 @@
 .c-pub-card__actions {
   position: relative;
   z-index: 1;
-  padding-top: var(--space-1);
+  padding-top: 0.25rem;
 }
 
 .c-pub-card-action,
@@ -1839,7 +1808,7 @@ a.c-pub-byline:hover strong {
 
   .c-pub-filter-sheet__option {
     display: flex;
-    min-block-size: var(--touch-target-min-size);
+    min-block-size: var(--control-block-size-mobile);
     align-items: center;
     justify-content: space-between;
     padding-inline: var(--space-4);
@@ -1906,7 +1875,6 @@ a.c-pub-byline:hover strong {
 }
 
 @media (min-width: 40rem) {
-  .c-pub-grid,
   .c-pub-loading__grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
