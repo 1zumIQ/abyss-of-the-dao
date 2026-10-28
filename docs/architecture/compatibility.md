@@ -37,7 +37,10 @@ Safari iOS availability does not establish a particular WKWebView host's permiss
 
 **Baselines:** Scripts declares Chrome/Edge 111+, Firefox 111+, Safari 16.4+.
 Wiki/Workshop's [Tailwind v4 dependency][tailwind-compat] requires Chrome 111+,
-Firefox 128+, Safari 16.4+. Feature-specific requirements above remain additional;
+Firefox 128+, Safari 16.4+. Wiki/Workshop client builds fail when emitted
+JavaScript needs syntax newer than ES2022, the newest syntax all three parse;
+older browsers, such as Safari 16.3 with RegExp lookbehind, are unsupported.
+Feature-specific requirements above remain additional;
 no fully accepted whole-site browser minimum is recorded.
 
 ## Host and context capabilities

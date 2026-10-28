@@ -4222,6 +4222,9 @@ importers:
       '@vue/compiler-sfc':
         specifier: 'catalog:'
         version: 3.5.42
+      acorn:
+        specifier: 'catalog:'
+        version: 8.17.0
       eslint:
         specifier: 'catalog:'
         version: 9.39.5(jiti@2.7.0)
