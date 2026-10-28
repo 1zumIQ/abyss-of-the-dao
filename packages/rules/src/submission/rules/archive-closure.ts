@@ -1,6 +1,12 @@
 import 'server-only';
 
 import { defineRule } from '@daoyuan/rule-engine/engine';
+import { workshopEntryKindsAt } from '@daoyuan/domain/entry-content';
+import {
+  workshopEntryArchivePath,
+  workshopEntryOrderGroup,
+  workshopEntryOrderingKey,
+} from '@daoyuan/domain/entry-content/facts';
 import { compareBinaryText } from '@daoyuan/domain/resolution';
 import type {
   ValidationRuleFindingV1,
@@ -23,10 +29,6 @@ function sameExactMembers(actual: readonly string[], expected: readonly string[]
     && actual.every((value) => expectedSet.has(value));
 }
 
-// Known defect, reported separately and kept byte-identical until its own
-// fix: v2 counts script entries as Worldbook entries and gives them `regex/`
-// archive paths, so every Draft with a script fails `worldbook_order_incomplete`.
-// Its kind narrowing is explicitly exempt from the kind-behavior lint rule.
 export const archiveClosureRule = defineRule<ValidationSnapshotDataV3, ValidationRuleFindingV1>({
   ruleId: 'archive.submission-closure',
   ruleVersion: '2',
@@ -34,28 +36,23 @@ export const archiveClosureRule = defineRule<ValidationSnapshotDataV3, Validatio
   evaluate(snapshot) {
     const findings: ValidationRuleFindingV1[] = [];
     const { data: draft } = snapshot.draft;
-    const worldbookEntryIds = Object.entries(draft.entries)
-      // eslint-disable-next-line daoyuan-boundaries/entry-kind-narrowing -- Known archive.submission-closure defect, see the note above the rule.
-      .filter(([, entry]) => entry.type !== 'regex')
-      .map(([entryId]) => entryId);
-    const regexEntryIds = Object.entries(draft.entries)
-      // eslint-disable-next-line daoyuan-boundaries/entry-kind-narrowing -- Known archive.submission-closure defect, see the note above the rule.
-      .filter(([, entry]) => entry.type === 'regex')
-      .map(([entryId]) => entryId);
-
-    if (!sameExactMembers(draft.ordering.worldbookOrder, worldbookEntryIds)) {
-      findings.push(ruleFinding(
-        'worldbook_order_incomplete',
-        'Worldbook order must be a complete duplicate-free entry permutation',
-        packageLocator('/ordering/worldbookOrder'),
-      ));
+    // Each entry ordering of the Draft's version closes over the entries of
+    // its kinds and reports under its release order group.
+    const orderings = new Map(workshopEntryKindsAt(draft.contentVersion).map((kind) => [
+      workshopEntryOrderingKey(kind),
+      { group: workshopEntryOrderGroup(kind), entryIds: [] as string[] },
+    ]));
+    for (const [entryId, entry] of Object.entries(draft.entries)) {
+      orderings.get(workshopEntryOrderingKey(entry.type))?.entryIds.push(entryId);
     }
-    if (!sameExactMembers(draft.ordering.regexOrder, regexEntryIds)) {
-      findings.push(ruleFinding(
-        'regex_order_incomplete',
-        'Regex order must be a complete duplicate-free entry permutation',
-        packageLocator('/ordering/regexOrder'),
-      ));
+    for (const [key, { group, entryIds }] of orderings) {
+      if (!sameExactMembers(draft.ordering[key], entryIds)) {
+        findings.push(ruleFinding(
+          `${group}_order_incomplete`,
+          `${group.charAt(0).toUpperCase()}${group.slice(1)} order must be a complete duplicate-free entry permutation`,
+          packageLocator(`/ordering/${key}`),
+        ));
+      }
     }
     if (!sameExactMembers(draft.ordering.styleOrder, Object.keys(draft.styles))) {
       findings.push(ruleFinding(
@@ -66,10 +63,7 @@ export const archiveClosureRule = defineRule<ValidationSnapshotDataV3, Validatio
     }
 
     const archivePaths = [
-      ...Object.entries(draft.entries).map(([entryId, entry]) => (
-        // eslint-disable-next-line daoyuan-boundaries/entry-kind-narrowing -- Known archive.submission-closure defect, see the note above the rule.
-        `${entry.type === 'worldbook' ? 'worldbooks' : entry.type === 'character' ? 'characters' : 'regex'}/${entryId}.json`
-      )),
+      ...Object.entries(draft.entries).map(([entryId, entry]) => workshopEntryArchivePath(entry.type, entryId)),
       ...(draft.readme === null ? [] : ['README.md']),
       ...Object.keys(draft.styles),
     ];

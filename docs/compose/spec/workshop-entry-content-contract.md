@@ -450,10 +450,11 @@ Why the targets were first missed, and what the installable-kind change fixed:
   touched 62 test and 9 fixture files for D1 (57 and 8 compile-forced) and 27
   and 7 for D2 (pre-refactor: 3).
 
-Not reached: D1 Validation end to end, because the known
-`archive.submission-closure` defect ([script readiness](./workshop-package-scripts.md#readiness))
-counts every non-Regex entry as Worldbook. Method, file lists and slot runs are
-recorded in the M5 notes.
+Not reached: D1 Validation end to end, because the `archive.submission-closure`
+defect then counted every non-Regex entry as Worldbook. It was fixed afterwards
+([script readiness](./workshop-package-scripts.md#readiness)): the rule closes
+each ordering from EC facts, so a kind with its own order group needs no change
+there. Method, file lists and slot runs are recorded in the M5 notes.
 
 ### 5.2 Validator
 
@@ -561,7 +562,7 @@ shapes. Shipped readers and their fixtures are untouched.
 | 27–28 | Snapshot v6, host messages v9 | Shapes unchanged; per-kind host schemas moved to `tavern/worldbook.ts`, `tavern/regex.ts`, `tavern/host-primitives.ts` (`helper-script.ts` is the script module). | none (host messages not registered) | M2, M4 |
 | 29 | Ledger v3 | Shape unchanged. | v2 | M2 |
 | — | Database | Migration `20261026221638` unchanged: version numbers and enum values stay. Adds the storage agreement test. | — | M3a |
-| — | Ruleset | No new ruleset unless a judgment changes; moving rules into tables is byte-neutral. | — | M4 |
+| — | Ruleset | No new ruleset unless a judgment changes; moving rules into tables is byte-neutral. The `archive.submission-closure` fix keeps rule v2 and ruleset `2026-10-26.v1` because it changes judgment only for script-bearing input, which only the undeployed `2026-10-26.v1` can receive, while every scriptless output stays identical, and [only shipped semantics cannot reuse a version](../../decisions/2026-08-30-workshop-post-launch-compatibility.md#1-shipped-shapes-become-the-compatibility-baseline). | — | M4, closure fix |
 
 Under Option B the same table applies to the next version of each carrier, and
 Database gains a migration widening the eight version gates.
@@ -580,7 +581,7 @@ Script deployment under Option A (replaces steps 2 and 4 of the
 | 1 | Apply migration `20261026221638`. | Unaffected. | Unaffected. |
 | 2 | Deploy Workshop: reads EC v1–v2 and every shipped version; writes tagged carriers; emits Manifest/RD v2, Index v4 and frame v1 while content is EC 1. Hold approval of script-bearing submissions only. | Installs every release published so far, including new scriptless ones. | Reject new HTTP versions until reloaded (unchanged). |
 | 3 | Release Scripts (Preview, then Production): reads Index v1–v5 with per-release isolation, Manifest/RD v1–v3, frame v1–v2, Ledger v1–v3; writes Ledger v2 unless the inventory has a script, snapshot v6 and host messages v9. | Rollback to it is safe for scriptless installations. | Fail on host messages v9 until reloaded (v8 is not registered). |
-| 4 | Fix the `archive.submission-closure` defect (a new ruleset; see [readiness](./workshop-package-scripts.md#readiness)), then resume script-bearing approvals and enable `workshop-editor-scripts`. The first script release makes the Index v5. | Fails on the whole Index until reloaded: inherent, because its v4 reader cannot isolate a release. | — |
+| 4 | Resume script-bearing approvals and enable `workshop-editor-scripts`; the `archive.submission-closure` defect that blocked them is fixed in the ruleset step 2 deploys (see [readiness](./workshop-package-scripts.md#readiness)). The first script release makes the Index v5. | Fails on the whole Index until reloaded: inherent, because its v4 reader cannot isolate a release. | — |
 
 Rollback: Workshop below step 2 still cannot read tagged carriers written since
 step 2 (roll forward, unchanged). Scripts rollback leaves script installations
