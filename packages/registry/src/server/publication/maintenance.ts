@@ -28,10 +28,11 @@ import {
   registrySnapshotPublicationSourceCodec,
 } from '@daoyuan/registry/domain';
 
-import type {
-  RegistryMetadataQueueDrainResult,
-  RegistryMetadataPublicationRequestKind,
-  WorkshopRegistryMetadataQueueDrainer,
+import {
+  RegistryMetadataQueueBlockedError,
+  type RegistryMetadataQueueDrainResult,
+  type RegistryMetadataPublicationRequestKind,
+  type WorkshopRegistryMetadataQueueDrainer,
 } from './metadata-queue';
 import {
   RegistryCardManifestDriftError,
@@ -332,6 +333,7 @@ function queueFailure(result: RegistryMetadataQueueDrainResult): never {
   if (result.status === 'blocked') {
     throw new WorkshopRegistryMaintenanceError(
       'REGISTRY_MAINTENANCE_QUEUE_BLOCKED',
+      { cause: new RegistryMetadataQueueBlockedError(result) },
     );
   }
   if (result.status === 'reconciliation_required') {
