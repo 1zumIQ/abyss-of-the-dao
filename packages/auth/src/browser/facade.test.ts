@@ -1020,6 +1020,57 @@ describe('browser Auth facade characterization', () => {
     });
   });
 
+  it('bounds a stalled restored redirect confirmation and ignores its late result', async () => {
+    const harness = createHarness();
+    harness.setStoredResult({
+      type: AUTH_POPUP_MESSAGE_TYPE,
+      requestId: 'r'.repeat(32),
+      ok: true,
+      surface: 'settings',
+    });
+    const read = deferred<AuthHttpResult<AuthSessionResponse>>();
+    let readSignal: AbortSignal | undefined;
+    harness.readSession.mockImplementationOnce((signal) => {
+      readSignal = signal;
+      return read.promise;
+    });
+    const { facade, results } = startFacade(harness);
+    await vi.advanceTimersByTimeAsync(0);
+    await flushMicrotasks();
+    expect(facade.getSnapshot().flow.phase).toBe('verifying-session');
+
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(results).toMatchObject([{
+      kind: 'failure',
+      failure: { kind: 'retryable', stage: 'session-confirmation', reason: 'deadline-exceeded' },
+    }]);
+    expect(readSignal?.aborted).toBe(true);
+    expect(facade.getSnapshot().flow.phase).toBe('failed');
+
+    read.resolve(success(AUTHENTICATED_SESSION));
+    await flushMicrotasks();
+    expect(results).toHaveLength(1);
+    expect(facade.getSnapshot().flow.phase).toBe('failed');
+  });
+
+  it('confirms a restored redirect that completes within its bound', async () => {
+    const harness = createHarness();
+    harness.setStoredResult({
+      type: AUTH_POPUP_MESSAGE_TYPE,
+      requestId: 'r'.repeat(32),
+      ok: true,
+      surface: 'settings',
+    });
+    const read = deferred<AuthHttpResult<AuthSessionResponse>>();
+    harness.readSession.mockImplementationOnce(() => read.promise);
+    const { results } = startFacade(harness);
+    await vi.advanceTimersByTimeAsync(9_000);
+    read.resolve(success(AUTHENTICATED_SESSION));
+    await flushMicrotasks();
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(results).toMatchObject([{ kind: 'authenticated', intent: 'settings' }]);
+  });
+
   it('confirms Workshop iframe login from its actual session without a popup handle', async () => {
     const harness = createHarness();
     const { facade, results } = startFacade(harness, 'workshop-tavern-iframe');
