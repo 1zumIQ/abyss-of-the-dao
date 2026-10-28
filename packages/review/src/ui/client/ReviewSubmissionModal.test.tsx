@@ -4,7 +4,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 import type {
-  ReviewSubmissionEntryRawTransportV1,
+  ReviewSubmissionEntryRawTransport,
 } from '@daoyuan/review/domain';
 
 import {
@@ -13,7 +13,8 @@ import {
 } from './ReviewSubmissionModal';
 
 // Complete Worldbook entity with required fields, matching the entries.test.ts fixture shape.
-const worldbookRaw: ReviewSubmissionEntryRawTransportV1 = {
+const worldbookRaw: ReviewSubmissionEntryRawTransport = {
+  contentVersion: 2,
   entryId: 'entry_worldbook_1',
   type: 'worldbook',
   content: {
@@ -68,7 +69,8 @@ const worldbookRaw: ReviewSubmissionEntryRawTransportV1 = {
   },
 };
 
-const regexRaw: ReviewSubmissionEntryRawTransportV1 = {
+const regexRaw: ReviewSubmissionEntryRawTransport = {
+  contentVersion: 2,
   entryId: 'entry_regex_1',
   type: 'regex',
   content: {
@@ -88,7 +90,23 @@ const regexRaw: ReviewSubmissionEntryRawTransportV1 = {
   },
 };
 
-const invalidRaw: ReviewSubmissionEntryRawTransportV1 = {
+const scriptRaw: ReviewSubmissionEntryRawTransport = {
+  contentVersion: 2,
+  entryId: 'entry_script_1',
+  type: 'script',
+  content: {
+    name: '回合计数',
+    enabled: false,
+    content: 'export const rounds = 0;',
+    info: '',
+    button: { enabled: true, buttons: [{ name: '重置', visible: true }] },
+    data: {},
+    export_with: { data: true, button: true },
+  },
+};
+
+const invalidRaw: ReviewSubmissionEntryRawTransport = {
+  contentVersion: 2,
   entryId: 'entry_invalid_1',
   type: 'worldbook',
   content: { unexpected: 'shape' },
@@ -141,6 +159,33 @@ describe('ReviewSubmissionModal', () => {
     expect(screen.getByRole('dialog', { name: '修饰脚本' })).toBeInTheDocument();
     expect(screen.getByText("Find Regex")).toBeInTheDocument();
     expect(screen.getByText('/a/g')).toBeInTheDocument();
+  });
+
+  it('renders a script entry as an inert structured modal', () => {
+    const view = render(
+      <ReviewSubmissionModal
+        assetPreviewById={new Map()}
+        detail={{
+          kind: 'entry',
+          entryId: scriptRaw.entryId,
+          raw: scriptRaw,
+        } satisfies ReviewSubmissionModalDetail}
+        failed={false}
+        onClose={() => {}}
+        onRetry={() => {}}
+        submissionId="01890d57-02d8-7cc1-98a1-123456789a01"
+        title="entry_script_1"
+      />,
+    );
+
+    expect(screen.getByRole('dialog', { name: '回合计数' })).toBeInTheDocument();
+    expect(screen.getByText('Tavern Helper script')).toBeInTheDocument();
+    expect(screen.getByText('Disable')).toBeInTheDocument();
+    expect(screen.getByText('export const rounds = 0;').tagName).toBe('CODE');
+    expect(screen.getByText('重置')).toBeInTheDocument();
+    expect(view.container.ownerDocument.querySelector('iframe, script')).toBeNull();
+    expect(screen.getByRole('link', { name: 'Open complete entry JSON' }))
+      .toHaveAttribute('href', expect.stringContaining('/entries/entry_script_1'));
   });
 
   it('falls back to the read-only entry view when the content does not match the schema', () => {

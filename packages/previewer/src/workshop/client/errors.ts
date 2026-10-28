@@ -2,7 +2,7 @@
 
 import type {
   WorkshopTavernFailureDiagnostic,
-  WorkshopTavernFailureEvidenceV1,
+  WorkshopTavernFailureEvidenceV2,
   WorkshopTavernHostMessage,
 } from '@daoyuan/domain/tavern';
 
@@ -185,7 +185,7 @@ export class WorkshopTavernBridgeActionError extends Error {
      * The Tavern runtime's host v8 failure evidence. Null when it is
      * unavailable: a v1-v7 host, or no terminal arrived from the host.
      */
-    readonly evidence: WorkshopTavernFailureEvidenceV1 | null = null,
+    readonly evidence: WorkshopTavernFailureEvidenceV2 | null = null,
     options?: ErrorOptions,
   ) {
     super('Workshop Tavern controller action failed', options);
@@ -200,7 +200,7 @@ export class WorkshopTavernBridgeActionError extends Error {
  */
 export function workshopTavernApplyCompletion(
   error: WorkshopTavernBridgeActionError,
-): Extract<NonNullable<WorkshopTavernFailureEvidenceV1['persistence']>, { status: 'recorded' }> | null {
+): Extract<NonNullable<WorkshopTavernFailureEvidenceV2['persistence']>, { status: 'recorded' }> | null {
   const persistence = error.evidence?.persistence;
   if (persistence?.status !== 'recorded') return null;
   const wrote = persistence.completion !== 'not-submitted';

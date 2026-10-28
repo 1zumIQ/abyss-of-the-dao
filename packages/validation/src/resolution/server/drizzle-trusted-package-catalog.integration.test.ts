@@ -1,4 +1,4 @@
-import { createDymodTestWorldbook } from '@daoyuan/domain/mod-content/testing/fixtures';
+import { createDymodTestWorldbook, dymodTestContentVersion } from '@daoyuan/domain/mod-content/testing/fixtures';
 
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
@@ -111,6 +111,7 @@ function createRelease(input: Readonly<{
   };
   const dependencies = { 'daoyuan.core': '^5.2.0' };
   const content = submissionContentCodec.encode({
+    contentVersion: dymodTestContentVersion,
     package: packageIdentity,
     summary: `A ${input.slug} package`,
     tags: ['utility'],
@@ -123,7 +124,7 @@ function createRelease(input: Readonly<{
       },
     },
     openingPresets: {},
-    ordering: { worldbookOrder: [entryId], regexOrder: [], styleOrder: [], openingPresetOrder: [] },
+    ordering: { worldbookOrder: [entryId], regexOrder: [], styleOrder: [], openingPresetOrder: [], scriptOrder: [] },
     readme: `# ${input.slug}\n`,
     styles: {},
     assets: {},
@@ -242,6 +243,7 @@ function createRelease(input: Readonly<{
     content,
   });
   return packageReleaseCodec.encode({
+    contentVersion: dymodTestContentVersion,
     releaseId,
     releasePublicationId,
     sourceLineage,
@@ -540,6 +542,7 @@ describe('Drizzle trusted Workshop package catalog', () => {
           blobIds: [],
           dependencies: { 'daoyuan.core': '^5.2.0' },
           conflicts: {},
+          contentVersion: 1,
           entries: [{
             entryId: availableRelease.entries[0]?.entryId,
             kind: 'worldbook',
@@ -559,6 +562,7 @@ describe('Drizzle trusted Workshop package catalog', () => {
           blobIds: [],
           dependencies: { 'daoyuan.core': '^5.2.0' },
           conflicts: {},
+          contentVersion: 1,
           entries: [{
             entryId: deletedRelease.entries[0]?.entryId,
             kind: 'worldbook',

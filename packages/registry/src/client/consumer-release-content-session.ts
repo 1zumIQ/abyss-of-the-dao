@@ -9,7 +9,8 @@ import {
   RELEASE_DOCUMENT_MAX_ENTRIES,
   RegistryClientProfileLimitExceededError,
   verifyReleaseDocumentBytesAgainstIndexReleaseV1,
-  type RegistryAvailablePackageV3,
+  type RegistryAvailablePackageV5,
+  registryReleaseRuntimeEntryCount,
 } from '@daoyuan/domain/registry/snapshot';
 import {
   releaseDocumentMatchesEntryQuery,
@@ -85,7 +86,7 @@ const releaseContentViewSchemaV1 = z.discriminatedUnion('kind', [
 ]);
 
 type CachedReleaseDocument = Readonly<{
-  workshopPackage: RegistryAvailablePackageV3;
+  workshopPackage: RegistryAvailablePackageV5;
   version: string;
   document: Awaited<
     ReturnType<typeof verifyReleaseDocumentBytesAgainstIndexReleaseV1>
@@ -311,8 +312,7 @@ implements WorkshopConsumerReleaseContentSessionPort {
           packageId,
           version,
           documentBytes: release.releaseDocument.byteLength,
-          entryCount: release.counts.worldbookEntries + release.counts.characterEntries
-            + release.counts.regexEntries,
+          entryCount: registryReleaseRuntimeEntryCount(release.counts),
           worldbookEntryCount: release.counts.worldbookEntries,
           characterEntryCount: release.counts.characterEntries,
           regexEntryCount: release.counts.regexEntries,

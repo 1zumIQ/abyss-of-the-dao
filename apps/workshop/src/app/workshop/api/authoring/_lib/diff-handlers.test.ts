@@ -3,8 +3,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   WORKSHOP_AUTHORING_DIFF_VISIBLE_LIMITS,
   projectWorkshopAuthoringDraftDiffTransport,
-  workshopAuthoringDraftDiffTransportSchemaV1,
-  workshopAuthoringDraftDiffTransportResponseSchemaV1,
+  workshopAuthoringDraftDiffTransportCodec,
+  workshopAuthoringDraftDiffTransportSchemaV2,
+  workshopAuthoringDraftDiffTransportResponseSchemaV2,
 } from '@daoyuan/editor/authoring/domain/draft-diff';
 import {
   WorkshopAuthoringDraftDiffError,
@@ -118,7 +119,7 @@ describe('Workshop authoring Draft diff HTTP handler', () => {
     expect(response.status).toBe(200);
     expect(response.headers.get('cache-control')).toBe('private, no-store');
     await expect(response.json()).resolves.toEqual({
-      schemaVersion: 1,
+      schemaVersion: 2,
       data: projectWorkshopAuthoringDraftDiffTransport(readModel),
     });
     expect(requestIdentity.withReadOnlyActor).toHaveBeenCalledWith(
@@ -169,7 +170,7 @@ describe('Workshop authoring Draft diff HTTP handler', () => {
     const serialized = JSON.stringify(body);
 
     expect(body).toMatchObject({
-      schemaVersion: 1,
+      schemaVersion: 2,
       data: {
         diff: {
           assetChanges: [{ contentChanged: true }],
@@ -462,8 +463,8 @@ describe('Workshop authoring Draft diff HTTP handler', () => {
 
     const safe = projectWorkshopAuthoringDraftDiffTransport(internal);
     const encoded = encodeWorkshopBrowserJson(
-      workshopAuthoringDraftDiffTransportResponseSchemaV1,
-      { schemaVersion: 1, data: safe },
+      workshopAuthoringDraftDiffTransportResponseSchemaV2,
+      { schemaVersion: 2, data: safe },
     );
     const flattenedPointers = safe.diff.entryChanges.flatMap((change) => (
       change.kind === 'changed' ? change.fieldChanges.map((field) => field.pointer) : []
@@ -589,8 +590,8 @@ describe('Workshop authoring Draft diff HTTP handler', () => {
 
     const safe = projectWorkshopAuthoringDraftDiffTransport(internal);
     const encoded = encodeWorkshopBrowserJson(
-      workshopAuthoringDraftDiffTransportResponseSchemaV1,
-      { schemaVersion: 1, data: safe },
+      workshopAuthoringDraftDiffTransportResponseSchemaV2,
+      { schemaVersion: 2, data: safe },
     );
 
     expect(safe.diff.summary).toEqual(internal.diff.summary);
@@ -637,7 +638,7 @@ describe('Workshop authoring Draft diff HTTP handler', () => {
       fieldChanges,
       fieldChangesTruncated: false,
     }));
-    const entryBypass = workshopAuthoringDraftDiffTransportSchemaV1.safeParse({
+    const entryBypass = workshopAuthoringDraftDiffTransportSchemaV2.safeParse({
       ...safe,
       diff: {
         ...safe.diff,
@@ -684,7 +685,7 @@ describe('Workshop authoring Draft diff HTTP handler', () => {
         metadataChangesTruncated: false,
       };
     });
-    const valueBypass = workshopAuthoringDraftDiffTransportSchemaV1.safeParse({
+    const valueBypass = workshopAuthoringDraftDiffTransportSchemaV2.safeParse({
       ...safe,
       diff: {
         ...safe.diff,
@@ -714,7 +715,7 @@ describe('Workshop authoring Draft diff HTTP handler', () => {
       fieldChangeCount: 1,
       fieldChanges: fieldChanges.slice(0, 1),
     };
-    const inflatedEntryTotal = workshopAuthoringDraftDiffTransportSchemaV1.safeParse({
+    const inflatedEntryTotal = workshopAuthoringDraftDiffTransportSchemaV2.safeParse({
       ...safe,
       diff: {
         ...safe.diff,
@@ -734,7 +735,7 @@ describe('Workshop authoring Draft diff HTTP handler', () => {
       metadataChangeCount: 1,
       metadataChanges: metadataChanges.slice(0, 1),
     };
-    const inflatedValueTotal = workshopAuthoringDraftDiffTransportSchemaV1.safeParse({
+    const inflatedValueTotal = workshopAuthoringDraftDiffTransportSchemaV2.safeParse({
       ...safe,
       diff: {
         ...safe.diff,
@@ -753,18 +754,24 @@ describe('Workshop authoring Draft diff HTTP handler', () => {
   it('strips current additions and rejects future transport versions', () => {
     const safe = projectWorkshopAuthoringDraftDiffTransport(readModel);
 
-    expect(workshopAuthoringDraftDiffTransportResponseSchemaV1.parse({
-      schemaVersion: 1,
+    expect(workshopAuthoringDraftDiffTransportResponseSchemaV2.parse({
+      schemaVersion: 2,
       responseAddition: true,
       data: {
         ...safe,
         baseReleaseId: '01890d57-02d8-7cc1-98a1-123456789ac0',
       },
-    })).toEqual({ schemaVersion: 1, data: safe });
-    expect(workshopAuthoringDraftDiffTransportResponseSchemaV1.safeParse({
-      schemaVersion: 2,
+    })).toEqual({ schemaVersion: 2, data: safe });
+    expect(workshopAuthoringDraftDiffTransportResponseSchemaV2.safeParse({
+      schemaVersion: 3,
       data: safe,
     }).success).toBe(false);
+    // Cached v1 responses stay readable: script-free diffs read as entry-content 1.
+    const { contentVersion: _current, ...shippedDiff } = safe.diff;
+    expect(workshopAuthoringDraftDiffTransportCodec.decode({ schemaVersion: 1, data: { ...safe, diff: shippedDiff } }))
+      .toEqual({ schemaVersion: 2, data: { ...safe, diff: { ...shippedDiff, contentVersion: 1 } } });
+    expect(workshopAuthoringDraftDiffTransportCodec.safeDecode({ schemaVersion: 3, data: safe }).success)
+      .toBe(false);
   });
 
   it('fails closed before path/auth work and hides missing, unauthorized, and unauthenticated Drafts', async () => {

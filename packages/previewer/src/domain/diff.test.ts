@@ -22,6 +22,7 @@ function actual(): LocalPreviewActualStateV1 {
   return deepFreezeLocalPreviewValue({
     coverage: LOCAL_FILE_SNAPSHOT_COVERAGE_V1,
     regexExecution: null,
+    scriptExecution: null,
     cardContext: 'exact',
     coreVersion: '5.2.0',
     cardManifestHash: `sha256:${'f'.repeat(64)}`,

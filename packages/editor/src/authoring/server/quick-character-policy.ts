@@ -2,11 +2,13 @@ import 'server-only';
 
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { WORKSHOP_COVER_ASSET_PATH } from '@daoyuan/domain/assets/contracts';
-import type { ReadonlyAuthoringDraftDataV2 } from '@daoyuan/domain/mod-content/draft';
+import type { ReadonlyAuthoringDraftData } from '@daoyuan/domain/mod-content/draft';
+import { quickCharacterEntry } from '@daoyuan/editor/domain/kinds';
 
-function fixedCharacterFields(draft: ReadonlyAuthoringDraftDataV2) {
-  const [entryId, entry] = Object.entries(draft.entries)[0]!;
-  if (entry.type !== 'character') return null;
+function fixedCharacterFields(draft: ReadonlyAuthoringDraftData) {
+  const [entryId, firstEntry] = Object.entries(draft.entries)[0]!;
+  const entry = quickCharacterEntry(firstEntry);
+  if (!entry) return null;
   return {
     ...draft,
     version: '',
@@ -29,8 +31,8 @@ function fixedCharacterFields(draft: ReadonlyAuthoringDraftDataV2) {
 
 /** All write paths share the same fixed fields while normal image upload remains available. */
 export function permitsQuickCharacterUpdate(
-  current: ReadonlyAuthoringDraftDataV2,
-  proposed: ReadonlyAuthoringDraftDataV2,
+  current: ReadonlyAuthoringDraftData,
+  proposed: ReadonlyAuthoringDraftData,
 ): boolean {
   if (Object.keys(current.entries).length !== 1 || Object.keys(proposed.entries).length !== 1) return false;
   if (Object.values(proposed.assets).some(({ path }) => path === WORKSHOP_COVER_ASSET_PATH)) return false;

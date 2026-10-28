@@ -3,17 +3,18 @@ import 'server-only';
 import {
   prePublicationPackageCandidateSchemaV1,
   resolvePrePublicationCandidate,
-  type TrustedCatalogSnapshotDataV1,
+  type TrustedCatalogSnapshotDataV2,
 } from '@daoyuan/domain/resolution';
-import type { SubmissionContentDataV1 } from '@daoyuan/domain/submission/content';
+import { workshopEntryDefaultEnabled } from '@daoyuan/domain/entry-content/facts';
+import type { SubmissionContentData } from '@daoyuan/domain/submission/content';
 
 import type {
   FrozenWorkshopValidationCatalog,
 } from '@daoyuan/validation/server';
 
 export function resolveSubmissionPublicationCandidate(
-  content: SubmissionContentDataV1,
-  catalog: TrustedCatalogSnapshotDataV1,
+  content: SubmissionContentData,
+  catalog: TrustedCatalogSnapshotDataV2,
 ) {
   const candidate = prePublicationPackageCandidateSchemaV1.parse({
     id: content.package.id,
@@ -24,9 +25,7 @@ export function resolveSubmissionPublicationCandidate(
     entries: Object.entries(content.entries).map(([entryId, entry]) => ({
       entryId,
       kind: entry.type,
-        defaultEnabled: entry.type === 'regex'
-          ? !entry.content.disabled
-          : entry.content.worldbook.enabled,
+      defaultEnabled: workshopEntryDefaultEnabled(entry),
     })),
   });
   return resolvePrePublicationCandidate(candidate, catalog);
@@ -38,7 +37,7 @@ export function resolveSubmissionPublicationCandidate(
  * M9 against the transaction-local current catalog.
  */
 export function isSubmissionCurrentlyPublishable(
-  content: SubmissionContentDataV1,
+  content: SubmissionContentData,
   catalog: FrozenWorkshopValidationCatalog,
 ): boolean {
   try {

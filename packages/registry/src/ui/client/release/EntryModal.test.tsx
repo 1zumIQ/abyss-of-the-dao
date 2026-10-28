@@ -125,7 +125,7 @@ function modalDetail(
 
 function sourceDetail(
   source: string,
-  kind: 'worldbook' | 'character' | 'regex' = 'worldbook',
+  kind: 'worldbook' | 'character' | 'regex' | 'script' = 'worldbook',
 ): ConsumerReleaseEntryDetailPageV1 {
   return {
     presentation: 'source',
@@ -235,6 +235,52 @@ describe('EntryModal', () => {
     fireEvent.click(screen.getByText("Detailed settings"));
     expect(screen.getByText(/User input/)).toBeVisible();
     expect(screen.getByText('0 ~ 9')).toBeVisible();
+  });
+
+  it('shows script code, notes and data as inert text without running them', async () => {
+    const globalProbe = globalThis as { __scriptRan?: boolean };
+    const code = 'globalThis.__scriptRan = true;\nconsole.log("</script><img src=x onerror=alert(1)>");';
+    const scriptSource = JSON.stringify({
+      name: 'Round counter',
+      enabled: false,
+      content: code,
+      info: '## Usage\n\nPress **Reset**.\n\n![tracker](https://example.com/t.webp)\n\n<b>raw</b>',
+      button: { enabled: true, buttons: [{ name: 'Reset', visible: true }, { name: 'Debug', visible: false }] },
+      data: { rounds: 3 },
+      export_with: { data: true, button: false },
+    });
+    const { container } = renderModal(sourceDetail(scriptSource, 'script'));
+
+    const dialog = screen.getByRole('dialog', { name: 'Round counter' });
+    expect(within(dialog).getByText('Tavern Helper script')).toBeInTheDocument();
+    expect(within(dialog).getByText('Disabled by default')).toBeInTheDocument();
+    expect(within(dialog).getByText(/Workshop never runs it/u)).toBeInTheDocument();
+    expect(await within(dialog).findByRole('heading', { name: 'Usage' })).toBeInTheDocument();
+    expect(within(dialog).queryByRole('img', { name: 'tracker' })).not.toBeInTheDocument();
+    expect(container.ownerDocument.querySelector('b')).toBeNull();
+    const codeBlock = within(dialog).getByText(/globalThis\.__scriptRan = true;/u);
+    expect(codeBlock.tagName).toBe('CODE');
+    expect(codeBlock.textContent).toBe(code);
+    expect(container.ownerDocument.querySelector('script, iframe, img[src="x"]')).toBeNull();
+    expect(globalProbe.__scriptRan).toBeUndefined();
+    expect(within(dialog).getByText('Reset', { selector: 'li' })).toBeInTheDocument();
+    expect(within(dialog).getByText('Debug · Hidden')).toBeInTheDocument();
+    expect(within(dialog).getByText(/"rounds": 3/u)).toBeInTheDocument();
+
+    fireEvent.click(within(dialog).getByText('Detailed settings'));
+    expect(within(dialog).getByText(entryId)).toBeVisible();
+    expect(within(dialog).getByText('Include buttons in Tavern Helper exports').nextSibling)
+      .toHaveTextContent('Off');
+  });
+
+  it('keeps an oversized script on the paged source view', () => {
+    const detail = sourceDetail(JSON.stringify({ name: 'Large script' }), 'script');
+    if (detail.presentation !== 'source') throw new TypeError('Expected source');
+    renderModal({ ...detail, page: { ...detail.page, nextOffset: 1_024 } }, { entryLabel: 'Large script' });
+
+    const dialog = screen.getByRole('dialog', { name: 'Large script' });
+    expect(within(dialog).getByText(/Entry source/u)).toBeInTheDocument();
+    expect(within(dialog).getByText('Tavern Helper script')).toBeInTheDocument();
   });
 
   it('falls back to the paged source view for oversized entries', () => {

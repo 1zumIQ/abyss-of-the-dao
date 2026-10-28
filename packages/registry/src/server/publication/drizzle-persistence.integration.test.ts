@@ -81,6 +81,7 @@ function releasePublishedSource(input: Readonly<{
     summary: 'An exact Registry publication persistence fixture.',
     tags: ['utility'] as ['utility'],
     publishedAt,
+    contentVersion: 1,
     counts: {
       openingPresets: 0,
       dependencies: Object.keys(dependencies).length,
@@ -88,6 +89,7 @@ function releasePublishedSource(input: Readonly<{
       worldbookEntries: 1,
       characterEntries: 0,
       regexEntries: 0,
+      scriptEntries: 0,
       styles: 0,
       assets: 0,
     },

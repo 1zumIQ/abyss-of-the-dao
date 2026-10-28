@@ -29,7 +29,7 @@ Ordinary same-stack trusted TypeScript objects need no Envelope. Static authorin
 {"schemaVersion":2,"data":{"field":"value"}}
 ```
 
-Root fields are transport metadata; business fields belong to `data`. Versions are positive integers, incremented for breaking shape or semantics. One encoder emits only current bytes; business code never handwrites Envelopes. Ordinary Zod objects strip unknown fields rather than requiring exact keys or `.strict()`; dynamic-record constraints and cryptographic invariants are exceptions. Optional same-version additions require defaults/normalization; existing field semantics cannot be repurposed.
+Root fields are transport metadata; business fields belong to `data`. Versions are positive integers, incremented for breaking shape or semantics. One encoder emits current bytes, or a registered down-level version that round-trips exactly ([§2.4](#24-entry-content-tag-and-down-level-emission)); business code never handwrites Envelopes. Ordinary Zod objects strip unknown fields rather than requiring exact keys or `.strict()`; dynamic-record constraints and cryptographic invariants are exceptions. Optional same-version additions require defaults/normalization; existing field semantics cannot be repurposed.
 
 ### 2.1 Classify lifecycle before compatibility
 
@@ -61,9 +61,69 @@ Registry descriptor, Index, and ReleaseDocument are independent strict lineages.
 
 Tavern parent runtime is a surviving live capability, not serializable JSON. Frozen `.lifecycle` ABI v1 has owner `daoyuan-workshop`, immutable registration, and `getState(): active|disposing|disposed`; registration validates releaseId/channel/canonical origin and optional local buildId. Functions/references/load Promise gain no Envelope or storage. Recognize historical APIs from `de677d9b4`, `0d1729767`, and `07b10966d` without invoking getters, disposal, or migration; require full-page recovery. Only matching active current release/channel/origin/buildId may re-register. Pending mutation disposal, orphan bridges, and rejected load remain blocking. This does not remove any historical JSON reader. See [runtime upgrade](../compose/spec/workshop-tavern-runtime-upgrade.md).
 
+### 2.4 Entry-content tag and down-level emission
+
+Workshop entry content (Worldbook, Character, Regex and script entries) has one
+frozen, versioned owner, the entry-content contract (EC) in
+`@daoyuan/domain/entry-content`. EC reader range: versions 1–2 (1 is the shipped
+vocabulary, 2 adds `script`). A new kind or a field change in one kind is a new
+EC version; no carrier lineage changes for it. Shipped-kind facts are immutable
+in this in-band-tag model: changing one would alter how older tags are read and
+requires an explicit per-version fact design. See the
+[entry-content specification](../compose/spec/workshop-entry-content-contract.md).
+
+**Open nested reference.** A frozen schema never reads a live list. Its one
+permitted open reference is the in-band EC tag (`contentVersion`): a carrier
+version admits every EC version in the reader range through
+`byWorkshopEntryContentVersion`, and each tagged member is validated by that EC
+version's frozen schemas, kinds and ordering keys. Historical bytes keep their
+meaning because every tag is read by its own frozen version; what grows is the set
+of tags a newer reader accepts. An unknown tag fails closed before interpretation.
+Shipped carrier versions that predate the tag imply EC 1, and
+`normalizeWorkshopEntryOrdering` gives them the current ordering keys (empty for
+kinds their version could not contain). Nested envelopes without such a tag keep
+pinning versions.
+
+Orderings stay in each carrier's `ordering` as flattened `<group>Order` keys
+(`worldbookOrder`, `regexOrder`, `scriptOrder`); the keys a document may contain
+are fixed by its tag. Tag values: same-deployment carriers (Draft, slices,
+Submission, snapshots, builds, releases, HTTP served to Workshop pages) write the
+writer's current EC version; lineages with independent readers (frame/plan, Index,
+Manifest, ReleaseDocument, Ledger) reach the lowest representable version through
+down-level emission; the trusted catalog tags each release with the lowest version
+of its entries, so catalog hashes do not move with the reader; a verified
+ReleaseDocument keeps its signed tag after normalization.
+
+**Down-level emission.** Writers emit the current version by default. The one
+registered exception: a lineage whose bytes reach a supported reader that cannot
+read the current version (an independently released Scripts runtime, Tavern
+durable state read after a rollback) registers shipped versions on its codec
+(`createVersionedEnvelopeCodec({ downlevel: [{ schemaVersion, envelopeSchema,
+lower }] })`). `encode`/`encodeJson` emit the lowest registered version whose pure
+`lower(data)` validates and decodes back through the lineage's own reader
+deep-equal to the value; otherwise the next, and current always represents.
+`encodeAt(version, data)` encodes exactly, and `lowerDownlevelExactly` /
+`lowestRepresentableDownlevel` serve wires that are not Envelopes. No content
+predicate chooses a version. Hashed or signed bytes carry their version and sealed
+replay never re-chooses: it reproduces the recorded version with the same `lower`
+projection. Raising a floor follows reader retirement.
+
+| Lineage | Registered floor | Reader that justifies it |
+| --- | --- | --- |
+| Frame command / apply plan | v1 when every package is EC 1 | Scripts runtimes released before script support |
+| Registry Index | compact v4 when every available release is EC 1 (frozen-plan replay tries v3, v2, v4, v5 exactly) | Same |
+| `.dymod` Manifest and ReleaseDocument | v2 when the release is EC 1 (the content compiler profile v3 records it) | Same, through the Index and installation |
+| Package Installation Ledger | v2 when the inventory has no script | An earlier Scripts runtime after a rollback |
+
+Host messages and the host snapshot register nothing: snapshot v6 and host
+messages v9 are always written, so pages cached before the Scripts release fail
+the connection on v9 until reloaded. These registrations replace the earlier
+one-off writers (frame v2 chosen when a plan names a script, Index v5 chosen when
+a release counts scripts).
+
 ## 3. Registered wire lineages
 
-Writers emit the listed current version. Reader ranges include current plus the listed historical versions. Future/invalid versions fail closed unless an explicit cache-miss policy applies. Owning codecs and frozen fixtures are authoritative for exact fields; this inventory records lifecycle obligations, not a second schema implementation.
+Writers emit the listed current version, or a down-level version registered in [§2.4](#24-entry-content-tag-and-down-level-emission). Reader ranges include current plus the listed historical versions. Future/invalid versions fail closed unless an explicit cache-miss policy applies. Owning codecs and frozen fixtures are authoritative for exact fields; this inventory records lifecycle obligations, not a second schema implementation.
 
 ### Wiki, Catalog, Scripts, and browser state
 
@@ -130,36 +190,38 @@ Database preflight/catalog CLI observations now emit v2 reports with nullable Ne
 
 | Boundary | Writer | Historical policy and owner |
 | --- | --- | --- |
-| Signed `.dymod` | new plans strict signed root v2 | Read v1/v2; retain original verified wire/signature, verify archive closure before normalizing. `dymod/domain/codec`, shared transport verifier |
-| Authoring Draft | Envelope v2, presets/map/order | Read v1/v2 after original base canonical hash/length; v1 gains empty preset collection. Immutable Neon base remains unchanged. content/domain/draft and draft-storage |
-| Draft slices | v2 | Read v1/v2, verify slice hash/length/revision. v1 forbids opening_presets address; all-v1 aggregate uses historical bytes, any v2 slice uses v2 aggregate identity. Full Draft final validation |
-| Authoring read projections | no new storage/HTTP shape | Read known base/slice v1/v2 in read-only transaction; validate selected fields and relevant complete slices, tombstone never falls back. Lists read identity/name/order/length without unseen-body or aggregate hashing. Full materialization/submission/diff/review/artifact keeps full checks. [Selective reads](../compose/spec/workshop-hot-path-performance.md#dashboard-and-section-selective-reads) |
+| Signed `.dymod` | strict signed root v3 tagged with `contentVersion`, entries as EC references (`script` at `scripts/<entryId>.json`); down-level v2 when the release is EC 1 ([§2.4](#24-entry-content-tag-and-down-level-emission)) | Read v1/v2/v3; retain original verified wire/signature, verify archive closure before normalizing. v1/v2 imply EC 1 and never admit scripts. `dymod/domain/codec`, shared transport verifier |
+| Authoring Draft | Envelope v3, presets/scripts/map/order | Read v1/v2/v3 after original base canonical hash/length; v1 gains empty preset collection and v1/v2 gain empty `scriptOrder`; v1/v2 never admit scripts. Immutable Neon base remains unchanged. content/domain/draft and draft-storage |
+| Draft slices | v3 | Read v1/v2/v3, verify slice hash/length/revision. v1 forbids opening_presets address; ordering values parse with their wire version. The newest persisted base/slice version selects the historical aggregate identity; the current v3 identity is also accepted because a current writer seals v3 over older rows. Full Draft final validation |
+| Authoring read projections | no new storage shape | Read known base/slice v1/v2/v3 in read-only transaction; script entries project their name and `scriptOrder` position; validate selected fields and relevant complete slices, tombstone never falls back. Lists read identity/name/order/length without unseen-body or aggregate hashing. Full materialization/submission/diff/review/artifact keeps full checks. [Selective reads](../compose/spec/workshop-hot-path-performance.md#dashboard-and-section-selective-reads) |
+| Authoring entry HTTP | entry list/read v2, entry commands v2, Draft diff v2 | The strict entry-kind unions gained `script`, so each moved to v2. Readers decode v1 unchanged (it never contained scripts); v1 commands keep their meaning and cannot carry scripts or `scriptOrder`; an absent `scriptOrder` in a v1 reorder leaves scripts unchanged. Cached pages and rolling deploys need the v1 readers. `editor/authoring/domain`, `editor/domain/entry-mutations` |
 | Validation Report UI metadata | immutable terminal ValidationRun v1 | SQL projection validates owning fields, source version/run/snapshot/Submission/count/gate/failure lineage. No second report or findings-body claim; canSubmit is UI only. Execution/submission/replay keeps full hash/schema |
-| ValidationSnapshot | v2 with Draft v2 | Read v1/v2, verify original identity then normalize nested Draft. validation/domain/contracts |
-| SubmissionContent | v2 | Read v1/v2; v1 gets empty presets after historical validation. Never overwrite immutable content/hash |
-| ReleaseAuthoringSnapshot | v2 | Read v1/v2 through SubmissionContent codec; preserve original publication/diff lineage |
-| BuildPlan/compiler profile | Plan v2, `workshop-dymod-content-v2` profile v2, ZIP v1 | Read Plan/profile v1/v2 with original verified identity; profile v1 produced both Manifest v1/v2, so profile alone cannot choose replay |
-| PublicationBuild | Envelope v3 | Read v1/v2/v3 and original nested Plan v1/v2/Manifest v1/v2; preserve sealed identity, signature and inventory |
-| PackageRelease | Envelope v3 | Read v1/v2/v3 without rewriting nested Build/AuthoringSnapshot; historical preset comparison treats missing collection as empty |
+| ValidationSnapshot | v3 with Draft v3 and trusted catalog v2 | Read v1/v2/v3, verify original identity then normalize nested Draft and catalog; catalog v1 never contains scripts. Shipped v1/v2 envelopes reject catalog v2 and scripts. `domain/submission/validation-snapshot`, `domain/resolution/contracts` |
+| SubmissionContent | v3 | Read v1/v2/v3; v1 gets empty presets and v1/v2 empty `scriptOrder` after historical validation. Never overwrite immutable content/hash |
+| ReleaseAuthoringSnapshot | v3 | Read v1/v2/v3 through SubmissionContent codec; preserve original publication/diff lineage |
+| BuildPlan/compiler profile | Plan v3, `workshop-dymod-content-v3` profile v3, ZIP v1 | Read Plan/profile v1/v2/v3 with original verified identity; profile v1 produced both Manifest v1/v2, so profile alone cannot choose replay; profiles v2/v3 produce Manifest v2/v3. Shipped Plan v1/v2 envelopes reject profile v3 |
+| PublicationBuild | Envelope v4 | Read v1–v4 and original nested Plan v1–v3/Manifest v1–v3; preserve sealed identity, signature and inventory |
+| PackageRelease | Envelope v4 | Read v1–v4 without rewriting nested Build/AuthoringSnapshot; historical preset comparison treats missing collection as empty |
 | Submission queue summary | v1 | Initial old-row NULL→deterministic v1 is explicit one-time backfill; source hash/lineage unchanged; future versions require codec |
 | CardManifest administration response | shipped v1 | Retain v1; administration/domain/contracts |
 | Signed RegistrySnapshot descriptor | strict signed v1 | Raw canonical/signature/freshness owner stays shared; Workshop composes trust root and publication. Future versions verify old identity first |
-| Registry Index | strict canonical v4 | Read v1–v4 after original hash/length/canonical identity; v1 openingDirectory is null. Descriptor/history/old plans/pages/independent Scripts require old readers; Scripts reader before Workshop writer. [Index v4](./workshop-registry-index-v4.md) |
+| Registry Index | strict canonical v5: compact v4 shape plus per-release `contentVersion` (omitted when 1) and `<kind>Entries` counts of that version, omitted when zero; down-level compact v4 while every available release is EC 1 ([§2.4](#24-entry-content-tag-and-down-level-emission)) | Read v1–v5 after original hash/length/canonical identity; v1 openingDirectory is null and older releases are EC 1 with zero counts for later kinds. A v5 reader isolates a release whose tag it does not know instead of failing the Index. Descriptor/history/old plans/pages/independent Scripts require old readers; Scripts runtimes before script support keep verifying v4 until the first script-bearing publication. [Index v4](./workshop-registry-index-v4.md) |
 | OpeningDirectory/protected HTTP | v1; 8 MiB canonical cap | Immutable content-addressed locator, Index/history/independent creator mean not current-only. Every API read checks descriptor freshness and closure; old null locator yields incompatible |
 | OpeningDirectory bridge/HTTP error | independent v1 lineages | Exact origin/source/nonce/requestId; finite error codes, no invalid/future input enters Draft; cached iframe/old Regex remain reachable |
 | Registry metadata Queue wake-up | shipped v1 | Correlation/reconciliation/continuation only; ledger owns durable FIFO/failure. Retain still-deliverable queued v1 |
 | Registry consumer-cache refresh header | optional GET `X-DaoYuan-Registry-Cache-Refresh` Envelope v1 | Missing header retains full mutable-Registry refresh; old receivers ignore the additive header and use their existing full refresh. New receivers reject malformed/unknown explicit versions with 400 through the existing retry boundary. Header identifies persisted requests or publication/attempt identity; their stored source and Workflow/Queue lineages remain unchanged. [Scope contract](./workshop-cache-invalidation.md#refresh-failure-and-mixed-version-behavior) |
-| ReleaseDocument | strict v2 for new signed v2 builds | Read v1/v2 after raw hash/length; v1 gets empty presets/order before Index crosscheck. Sealed v1 build replays original v1 projection |
+| ReleaseDocument | strict v3 tagged with `contentVersion` (EC published forms, restated `defaultEnabled`) for Manifest v3 builds; down-level v2 for EC 1 releases | Read v1/v2/v3 after raw hash/length; v1/v2 imply EC 1, v1 gets empty presets/order and orderings normalize to the current keys before Index crosscheck; the model keeps its signed tag. Sealed v1/v2 builds replay their original projection |
 | CardManifest | shipped strict v1 | Retain exact historical core versions/hashes; catalogVersion is series note, not exact identity. 5.4.0 and 5.4.2 both map to v54 through registration |
-| RegistryPublicationSource | v3 with public avatar | Read v1/v2/v3 after original database source hash; old counts gain zero presets, old avatar stays null. Frozen sourceEnvelope/sourceHash never overwritten |
-| Exact release/package detail/release entries HTTP | v2 | Read v1/v2; historical positive-dependency/nonempty runtime constraints stay for v1; normalize missing preset count to 0. Cached pages/clients/rolling deploys retain v1 |
-| Other Registry/page projections | each shipped v1 | Retain package list/history/relations/README/assets/directory/publisher and consumer projections |
-| Browser ReleaseDocument presentation | no Envelope; owning Zod schemas validate preset summaries/detail branch | Same-build page-memory UI, no HTTP/Worker/RSC/store; no writer or reader has serialized it since the shipped baseline `e69328810bc0`, so the former test-only v1 codecs are removed. Old page keeps its own modules. Underlying RD v1/v2 lifecycle remains independent; explicit collection disambiguates overlapping IDs |
+| RegistryPublicationSource | v4 with script counts | Read v1–v4 after original database source hash; old counts gain zero presets and scripts, old avatar stays null. Frozen sourceEnvelope/sourceHash never overwritten |
+| Exact release/package detail/release entries HTTP | v3 | Read v1/v2/v3; historical positive-dependency/nonempty runtime constraints stay for v1; normalize missing preset count to 0 and, for v1/v2, missing script count to 0. v3 adds `contentCounts.script` and `script` release entries ordered after Regex; v1/v2 never contain scripts. Cached pages/clients/rolling deploys retain v1/v2 |
+| Other Registry/page projections | each shipped v1 | Retain package list/history/relations/README/assets/directory/publisher and consumer projections. Consumer package/exact-release counts gained an optional `script` count read as 0 when absent, like `openingPresets`: producers before it rejected script releases |
+| Browser ReleaseDocument presentation | no Envelope; owning Zod schemas validate preset summaries/detail branch | Same-build page-memory UI, no HTTP/Worker/RSC/store; no writer or reader has serialized it since the shipped baseline `e69328810bc0`, so the former test-only v1 codecs are removed. Old page keeps its own modules. Script entries are listed after Regex and detailed as inert source text. Underlying RD v1/v2 lifecycle remains independent; explicit collection disambiguates overlapping IDs |
 | Authoring/moderation/governance/audit | each shipped v1 | HTTP/durable audit/database/rolling deployment require readers; owning authoring/moderation modules |
 | Opening-presets authoring | GET/save result v1; independent PUT/command v2 | Full presets/order/expectedRevision. Existing section mutation merges against current Draft preserving presets; v1 PUT rejects; CAS emits DRAFT_REVISION_CONFLICT |
 | Review decision response | v2 with role-only reviewer identity | Read shipped frozen v1 and current v2; discard historical display labels after validating their role binding. UI derives English/Chinese labels from the role. Database decisions and request commands stay unchanged |
-| Review detail | v3 with role-only decision reviewer | Read shipped frozen v1/v2 and current v3; remove historical decision display labels and normalize v1 openingPresetCount to 0. Cached pages/HTTP/rolling deploys require old readers |
-| Review sections | v2 | Read v1/v2; old section branches remain. Queue/section/request commands unchanged |
+| Review detail | v4 with script-capable bundled sections | Read shipped frozen v1/v2, v3 and current v4; remove historical decision display labels and normalize v1 openingPresetCount to 0. v4 differs from v3 only by admitting script entry sections. Cached pages/HTTP/rolling deploys require old readers |
+| Review sections | v3 | Read v1/v2/v3; old section branches remain; only v3 entry summaries and entry sections admit `script`. Queue/section/request commands unchanged |
+| Review diff and raw entry | v2 each | The bounded diff and raw entry responses admit `script` entry kinds; read v1 unchanged (it never contained scripts). The full content diff stays a per-request server value |
 | Other review/validation/publication | each shipped v1 | WorkItem remains draft/awaiting_review/rejected/approved/published; review action approve/reject; Report v1 uses rulesetVersion. Does not override separately registered changed lineages |
 | Asset image protocol | shipped v1 | Three-minute same-origin bounded source admission; plan-owned canonical allocation and short ready owner. No Raw/grant/callback historical development formats |
 | Other publication persistence | archive context/failure/cleanup v1; publish/failure-record result v2 | Read old publish/failure-record v1 to resume old Workflow; other shipped v1 readers remain. BlobCleanup item rows have no blur column, so cleanup v1 image descriptors make `blurDataURL` optional and keep every other image identity check; no image item could decode before this reader expansion |
@@ -178,11 +240,11 @@ Review detail optional `initialSections` is emitted only when a new client expli
 
 | Boundary | Writer | Reader/lifecycle policy |
 | --- | --- | --- |
-| Frame commands/source-target apply plan | shipped Envelope v1 | Strict plan, signed evidence, current attempt identity; preserve v1 |
+| Frame commands/source-target apply plan | Envelope v2 (plan v2), down-level v1 ([§2.4](#24-entry-content-tag-and-down-level-emission)) | Strict plan, signed evidence, current attempt identity. Plan v2 packages carry their release's `contentVersion` (checked by Rules against the verified ReleaseDocument tag) and entry kinds of that version. The codec writes frame v1 exactly when every package is EC 1, so a Scripts host released before script support keeps working for everything it can install and rejects a script plan at the message port before preparing it. Scripts reads v1 and v2; preserve v1 |
 | Tavern connection discovery | independent initial Envelope v1 | Portless `request-connection` carries only frame source/type; exact active iframe/source/origin validation, no persistence or business authority. Workshop sends once after listening; new Scripts retains a stable offer, old Scripts ignores the request, and new Scripts preserves unsolicited discovery for old pages. Cached pages and independent CDN releases require retaining this reader once shipped; business host/frame lineages are unchanged |
-| Host messages | Envelope v8 | Read v1–v8; v6 diagnostic reason/status/stage expansion cannot be inserted into strict v5, and v7 concrete materialization/readback/session reasons, readback-slot fields and optional public packageId/entryId cannot be inserted into strict v6. v8 adds a required, nullable failure `evidence` (Ledger, write completion, final verification, failed host read); v1–v7 failures decode with `evidence: null` (unavailable), while a v8 writer always sends an object, possibly empty. Workshop reader first, Scripts release second; a page still on v1–v7 fails the connection on v8 until reloaded. Rollback retains v8 |
-| Host snapshot | Envelope v5 | Read raw v1 and Envelope v2–v5; preserve original canonical identity, normalize old Worldbook defaults without inventing diagnostics. 64 MiB/16,384 observation capacity does not expand write quotas |
-| Package Installation Ledger | v2 | Read shipped v1/v2; no writes on read, next explicit apply migrates in-place; old Scripts rejects v2 |
+| Host messages | Envelope v9 | Read v1–v9; v6 diagnostic reason/status/stage expansion cannot be inserted into strict v5, and v7 concrete materialization/readback/session reasons, readback-slot fields and optional public packageId/entryId cannot be inserted into strict v6. v8 adds a required, nullable failure `evidence` (Ledger, write completion, final verification, failed host read); v1–v7 failures decode with `evidence: null` (unavailable), while a v8 writer always sends an object, possibly empty. v9 adds the `character-scripts` field, write target and readback slot and seven script failure reasons that strict v8 cannot hold. Workshop reader first, Scripts release second; a page still on v1–v8 fails the connection on v9 until reloaded. Rollback retains v9 |
+| Host snapshot | Envelope v6 | Read raw v1 and Envelope v2–v6; preserve original canonical identity, normalize old Worldbook defaults without inventing diagnostics. v6 (data V4) adds captured top-level Tavern Helper scripts, Ledger script identities, `characterScripts`/`scriptExecution` coverage and the character script switch; v1–v5 decode with no scripts and both coverages false (unknown, not empty). 64 MiB/16,384 observation capacity does not expand write quotas |
+| Package Installation Ledger | v3, down-level v2 while the inventory has no script ([§2.4](#24-entry-content-tag-and-down-level-emission)) | Read shipped v1/v2/v3; v3 inventories may record `{ kind: 'script', scriptId }`, the only ownership evidence for a native script. No writes on read, next explicit apply migrates in-place; old Scripts rejects v3, so a Scripts rollback leaves script installations frozen and scriptless installations working |
 | CardComponent selection sidecar | independent strict v1 | Same ledger transaction installationId/revision/planHash; missing key bootstraps, empty selection valid. Canonical sort/dedupe after bounds/ID validation. Actual switches and current component identity determine reconciliation |
 | Entry extra identity | extra.daoyuanWorkshopEntry v1 | Full package/version/artifact hash/entry/kind; absent metadata permits shipped five-part name reader, invalid/future/conflicting metadata never falls back |
 | Opening single/collection exports | two independent Envelope v1 | Only shareable configuration; legacy importer reads original unversioned single/array/saved collection/daoyuanCharacterPresets. Invalid/future Envelope never falls back or rewrites legacy keys |

@@ -1,6 +1,7 @@
 import { messages } from './messages';
 import { translate, DEFAULT_LOCALE, type Locale } from '@daoyuan/i18n/core';
 import type { ValidationFindingV1, ValidationLocatorV1 } from '@daoyuan/rules/findings';
+import { presentScriptCodeFinding } from '@daoyuan/editor/ui/script-code-finding';
 
 import {
   editorSectionForLocator,
@@ -41,7 +42,15 @@ export function locatorLinkLabel(locator: ValidationLocatorV1, locale: Locale = 
  * reports that were persisted before this UI existed.
  */
 export function validationFindingMessage(finding: ValidationFindingV1, locale: Locale = DEFAULT_LOCALE): string {
-  if (finding.code !== 'submission_schema_invalid') return finding.message;
+  if (finding.code !== 'submission_schema_invalid') {
+    return presentScriptCodeFinding({
+      code: finding.code,
+      message: finding.message,
+      ...('textRange' in finding.locator && finding.locator.textRange
+        ? { textRange: finding.locator.textRange }
+        : {}),
+    }, locale) ?? finding.message;
+  }
 
   const [field] = pointerSegments(locatorPointer(finding.locator));
   if (finding.locator.area === 'package') {

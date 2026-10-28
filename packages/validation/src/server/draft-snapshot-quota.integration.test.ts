@@ -193,6 +193,7 @@ describe('editable Draft validation snapshot quotas', () => {
       type: 'mod',
       availability: 'available',
       releases: [{
+        contentVersion: 1,
         version: '1.0.0',
         availability: 'available',
         artifactSha256: 'a'.repeat(64),

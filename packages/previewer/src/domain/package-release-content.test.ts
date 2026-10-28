@@ -1,5 +1,6 @@
 import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
 import { WORKSHOP_CONTENT_NAME_MAX_LENGTH } from '@daoyuan/domain/dymod/content-text';
+import { WORKSHOP_DYMOD_ENTITY_DISPLAY_NAME_MAX_LENGTH } from '@daoyuan/domain/dymod/identity-contracts';
 
 import { describe, expect, it } from 'vitest';
 import {
@@ -128,8 +129,8 @@ function releaseDocument(titles: Readonly<{
         type: 'worldbook',
         defaultEnabled: true,
         content: {
-          displayName: 'Worldbook metadata stays outside the card entry',
-          worldbook: worldbookSource({ comment: titles.worldbook ?? 'Release title' }),
+          displayName: titles.worldbook ?? 'Worldbook release label',
+          worldbook: worldbookSource({ comment: 'Release title' }),
           images: [],
         },
       },
@@ -137,7 +138,7 @@ function releaseDocument(titles: Readonly<{
         type: 'character',
         defaultEnabled: true,
         content: {
-          displayName: 'Character metadata stays outside the card entry',
+          displayName: 'Character release label',
           worldbook: worldbookSource({
             id: 13,
             comment: 'Character release title',
@@ -521,7 +522,7 @@ describe('local PackageRelease controlled content', () => {
     expect(inventory.entries).toEqual([
       expect.objectContaining({
         entryId: WORLDBOOK_ENTRY_ID,
-        title: 'Release title',
+        title: 'Worldbook release label',
         actualContentStatus: 'exact',
         actualEnabled: false,
         defaultEnabled: true,
@@ -530,6 +531,7 @@ describe('local PackageRelease controlled content', () => {
       expect.objectContaining({
         entryId: CHARACTER_ENTRY_ID,
         kind: 'character',
+        title: 'Character release label',
         actualContentStatus: 'modified-package-content',
       }),
       expect.objectContaining({
@@ -553,7 +555,7 @@ describe('local PackageRelease controlled content', () => {
   });
 
   it('preserves boundary-sized release titles through inventory and interaction projections', () => {
-    const worldbookTitle = ` ${'界'.repeat(WORKSHOP_CONTENT_NAME_MAX_LENGTH - 2)} `;
+    const worldbookTitle = '界'.repeat(WORKSHOP_DYMOD_ENTITY_DISPLAY_NAME_MAX_LENGTH);
     const regexTitle = `${'界'.repeat(WORKSHOP_CONTENT_NAME_MAX_LENGTH - 2)}🌌`;
     const release = hydratedRelease(releaseDocument({
       worldbook: worldbookTitle,
@@ -578,6 +580,7 @@ describe('local PackageRelease controlled content', () => {
     const proposal = createLocalPreviewProposalStateV1({
       coverage: LOCAL_FILE_SNAPSHOT_COVERAGE_V1,
       regexExecution: null,
+      scriptExecution: null,
       cardContext: 'unsupported-card',
       coreVersion: null,
       cardManifestHash: null,
@@ -915,5 +918,170 @@ describe('local PackageRelease controlled content', () => {
       }),
       'RELEASE_IDENTITY_MISMATCH',
     );
+  });
+});
+
+describe('local PackageRelease script content', () => {
+  const SCRIPT_ENTRY_ID = 'entry_018f0000-0000-7000-8000-000000000004';
+  const SCRIPT_HOST_ID = '7c0e4a9b-3d2f-4e1a-8b6c-5d4e3f2a1b0c';
+  const signedScript = {
+    name: 'Status panel',
+    enabled: true,
+    content: 'globalThis.status = 1;',
+    info: 'Shows the round',
+    button: { enabled: true, buttons: [{ name: 'Refresh', visible: true }] },
+    data: { round: 1 },
+    export_with: { data: true, button: true },
+  };
+
+  function scriptRelease(): HydratedReleaseDocumentV1 {
+    return hydratedRelease(decodeReleaseDocumentWire({
+      schemaVersion: 3,
+      contentVersion: 2,
+      package: {
+        type: 'dlc',
+        id: PACKAGE_ID,
+        name: 'daoyuan.content_fixture',
+        version: VERSION,
+        displayName: 'Content fixture',
+      },
+      summary: 'Content comparison fixture',
+      tags: ['story'],
+      artifact: { sha256: HASH, byteLength: 1_024, mediaType: DYMOD_ARTIFACT_MEDIA_TYPE },
+      dependencies: { 'daoyuan.core': '>=5.2.0 <6.0.0' },
+      conflicts: {},
+      entries: {
+        [SCRIPT_ENTRY_ID]: { type: 'script', defaultEnabled: true, content: signedScript },
+      },
+      openingPresets: {},
+      ordering: {
+        worldbookOrder: [],
+        regexOrder: [],
+        styleOrder: [],
+        openingPresetOrder: [],
+        scriptOrder: [SCRIPT_ENTRY_ID],
+      },
+      readme: null,
+      styles: {},
+      assets: {},
+    }));
+  }
+
+  /** A Tavern capture whose installed script a running iframe has changed. */
+  function scriptState(localScript: Readonly<Record<string, unknown>>) {
+    const local = createLocalSnapshotFromWorkshopTavern({
+      snapshotId: 'snapshot_0123456789',
+      cardName: 'Fixture card',
+      installation: null,
+      componentSelection: null,
+      diagnostics: [],
+      worldbookEntries: [],
+      regexes: [],
+      externalRegexes: [],
+      scripts: [{
+        sourceId: 'script-source_0123456789',
+        managed: null,
+        script: { id: SCRIPT_HOST_ID, ...signedScript, ...localScript },
+      }],
+      coverage: {
+        primaryWorldbook: true,
+        managedWorldbooks: true,
+        characterRegexes: true,
+        globalRegexes: true,
+        presetRegexes: true,
+        runtime: true,
+        extensions: true,
+        regexExecution: true,
+        characterScripts: true,
+        scriptExecution: true,
+      },
+      environment: {
+        runtime: { sillyTavernVersion: '1.18.0', tavernHelperVersion: '4.8.19' },
+        regexExecution: { extensionEnabled: true, characterAllowed: true, activePreset: null },
+        scriptExecution: { characterEnabled: true },
+        extensions: [],
+      },
+    });
+    return createLocalPreviewPackageContentStateV1({
+      snapshot: local,
+      recognition: {
+        ...recognition(),
+        entries: [{ entryId: SCRIPT_ENTRY_ID, sources: [{ kind: 'script', sourceIndex: 0 }] }],
+      },
+      release: scriptRelease(),
+    });
+  }
+
+  it('matches an installed script exactly, whatever its host ID and switch', () => {
+    const state = scriptState({ enabled: false });
+    expect(projectLocalPreviewPackageContentInventoryV1(state).entries).toEqual([
+      expect.objectContaining({
+        kind: 'script',
+        title: 'Status panel',
+        actualContentStatus: 'exact',
+        actualEnabled: false,
+        defaultEnabled: true,
+        diagnostics: [],
+      }),
+    ]);
+    expect(projectLocalPreviewPackageBodyIntentV1(state).entries).toEqual([
+      { entryId: SCRIPT_ENTRY_ID, kind: 'script', body: { mode: 'preserve-current' } },
+    ]);
+  });
+
+  it('shows local script variables and buttons whole, and restores the signed values', () => {
+    const state = scriptState({
+      data: { round: 9, notes: ['kept locally'] },
+      button: { enabled: true, buttons: [{ name: 'Started', visible: false }] },
+    });
+    const [entry] = projectLocalPreviewPackageContentInventoryV1(state).entries;
+    expect(entry).toMatchObject({
+      actualContentStatus: 'modified-package-content',
+      proposedContentStatus: 'modified-package-content',
+      contentChangedFromActual: false,
+      diagnostics: [{ code: 'PACKAGE_RELEASE_ENTRY_CONTENT_MODIFIED', effect: 'warning' }],
+    });
+    const detail = projectLocalPreviewPackageContentEntryDetailV1(state, SCRIPT_ENTRY_ID);
+    expect(detail.fields.map(({ fieldId }) => fieldId)).toEqual([
+      'script.name',
+      'script.content',
+      'script.info',
+      'script.button',
+      'script.data',
+      'script.export_with',
+    ]);
+    // Keys the release lacks stay visible: restoring the release removes them.
+    expect(detail.fields.find(({ fieldId }) => fieldId === 'script.data')).toMatchObject({
+      actual: { status: 'value', preview: '{"notes":["kept locally"],"round":9}' },
+      original: { status: 'value', preview: '{"round":1}' },
+      actualChangedFromOriginal: true,
+    });
+    expect(detail.fields.find(({ fieldId }) => fieldId === 'script.content'))
+      .toMatchObject({ actualChangedFromOriginal: false });
+
+    const restored = restoreEntryOriginal(state, SCRIPT_ENTRY_ID);
+    expect(projectLocalPreviewPackageContentInventoryV1(restored).entries[0]).toMatchObject({
+      proposedContentStatus: 'exact',
+      contentChangedFromActual: true,
+    });
+    expect(projectLocalPreviewPackageBodyIntentV1(restored).entries).toEqual([
+      { entryId: SCRIPT_ENTRY_ID, kind: 'script', body: { mode: 'restore-signed' } },
+    ]);
+    expect(projectLocalPreviewPackageContentEntryDetailV1(restored, SCRIPT_ENTRY_ID).fields
+      .find(({ fieldId }) => fieldId === 'script.data'))
+      .toMatchObject({
+        proposed: { status: 'value', preview: '{"round":1}' },
+        proposedChangedFromActual: true,
+      });
+  });
+
+  it('keeps a reset switch in the script record', () => {
+    const state = resetSwitchDefault(scriptState({ enabled: false }), SCRIPT_ENTRY_ID);
+    expect(projectLocalPreviewPackageContentInventoryV1(state).entries[0]).toMatchObject({
+      actualEnabled: false,
+      proposedEnabled: true,
+      switchChangedFromActual: true,
+      proposedContentStatus: 'exact',
+    });
   });
 });

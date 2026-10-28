@@ -968,7 +968,8 @@ it('reads opening details from the verified cached release without confusing run
     [sharedId]: { displayName: '狐族开局', scope: 'partial', values: { protagonist: { race: '狐族' } } },
   };
   document.ordering.openingPresetOrder = [sharedId];
-  const identity = await identifyReleaseDocument(document);
+  // The read model carries every current ordering, so it identifies as a current-version document.
+  const identity = await identifyReleaseDocument({ ...document, contentVersion: 2 });
   const pinned = handleWithReleaseLocator(fixture, identity.sha256, identity.byteLength);
   const handle = { ...pinned, index: { ...pinned.index, packages: pinned.index.packages.map((pkg) => (
     pkg.availability === 'withdrawn' ? pkg : { ...pkg, releases: pkg.releases.map((item) => ({ ...item, counts: { ...item.counts, openingPresets: 1 } })) }

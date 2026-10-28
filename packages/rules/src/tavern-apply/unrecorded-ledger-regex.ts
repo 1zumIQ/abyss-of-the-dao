@@ -10,6 +10,7 @@ import {
   matchesWorkshopTavernSignedMarkerRegexV1,
   type WorkshopTavernSignedMarkerPackageV1,
 } from './marker-source';
+import { signedRegexEntry, type SignedNonRegexEntry } from './kinds/regex';
 
 /** The signed release material a stand-in Regex must match. */
 export type WorkshopTavernSignedRegexEvidenceV1 = Readonly<{
@@ -18,7 +19,7 @@ export type WorkshopTavernSignedRegexEvidenceV1 = Readonly<{
   /** The signed entry with the Ledger entry's ID, if the release has one. */
   entry:
     | Readonly<{ kind: 'regex'; content: WorkshopDymodRegexEntryV1 }>
-    | Readonly<{ kind: 'worldbook' | 'character' }>
+    | SignedNonRegexEntry
     | undefined;
 }>;
 
@@ -77,7 +78,8 @@ export function resolveWorkshopTavernUnrecordedLedgerRegexV1(
   if (!isWorkshopTavernPlanReleaseExactV1(signed.release, input.release)) {
     return rejected('signed-release-mismatch');
   }
-  if (signed.entry?.kind !== 'regex') return rejected('signed-regex-unavailable');
+  const signedRegex = signedRegexEntry(signed.entry);
+  if (signedRegex === undefined) return rejected('signed-regex-unavailable');
   const marker = formatWorkshopTavernSignedEntryMarkerV1(
     input.release,
     signed.package,
@@ -90,7 +92,7 @@ export function resolveWorkshopTavernUnrecordedLedgerRegexV1(
   if (matches.length > 1) return rejected('marker-regex-ambiguous');
   const candidate = matches[0]!;
   if (input.ledgerRegexIds.has(candidate.id)) return rejected('marker-regex-owned');
-  return matchesWorkshopTavernSignedMarkerRegexV1(candidate, marker, signed.entry.content)
+  return matchesWorkshopTavernSignedMarkerRegexV1(candidate, marker, signedRegex.content)
     ? Object.freeze({ status: 'stand-in', regex: candidate })
     : rejected('marker-regex-not-signed');
 }

@@ -1,3 +1,4 @@
+import { workshopInstallableEntries } from '@daoyuan/domain/entry-content/facts';
 import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
 
 import {
@@ -13,6 +14,7 @@ import {
   localPreviewProposalVisibleStateEqualV1,
   rebaseLocalPreviewExactReleaseV1,
   type HydratedReleaseDocumentClosureV1,
+  type LocalExecutionGatesV1,
   type LocalPreviewActualStateV1,
   type LocalPreviewDiffV1,
   type LocalPreviewPackageContentInventoryV1,
@@ -203,7 +205,7 @@ function proposedPackageForPin(
   registryIndex: VerifiedPinnedRegistryIndexV1,
   closure: HydratedReleaseDocumentClosureV1 | null,
   actualPackageIds: ReadonlySet<string>,
-  regexExecution: LocalPreviewActualStateV1['regexExecution'],
+  execution: LocalExecutionGatesV1,
 ): LocalPreviewProposedPackageV1 {
   const registryPackage = registryIndex.current.packages.find(
     (candidate) => candidate.packageId === packageId,
@@ -234,13 +236,13 @@ function proposedPackageForPin(
         packageType: packageType(packageId),
         version,
         artifactSha256,
-        entries: Object.entries(hydrated.document.entries).map(([entryId, entry]) => ({
+        entries: workshopInstallableEntries(hydrated.document.entries).map(([entryId, entry]) => ({
           entryId,
           kind: entry.type,
           defaultEnabled: entry.defaultEnabled,
         })),
       },
-      regexExecution,
+      execution,
     );
     return Object.freeze({
       ...migrated,
@@ -298,7 +300,7 @@ function createDirectProposalState(
         input.registryIndex,
         input.closure,
         actualPackageIds,
-        input.actual?.regexExecution ?? null,
+        input.actual ?? { regexExecution: null, scriptExecution: null },
       ));
       hardPins.set(packageId, intent.version);
       hardExclusions.delete(packageId);

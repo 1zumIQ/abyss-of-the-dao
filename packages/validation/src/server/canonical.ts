@@ -10,14 +10,13 @@ import {
   MAX_SUBMISSION_REVIEW_QUEUE_SUMMARY_BYTES,
   submissionContentCodec,
   submissionReviewQueueSummaryCodec,
-  type SubmissionContentDataV2,
+  type SubmissionContentData,
 } from '@daoyuan/domain/submission/content';
 import {
   ValidationSnapshotSchemaVersion,
   validationSnapshotCodec,
   validationSnapshotDataSchemaV1Base,
-  validationSnapshotEnvelopeSchemaV2,
-  type ValidationSnapshotDataV2,
+  type ValidationSnapshotDataV3,
 } from '@daoyuan/domain/submission/validation-snapshot';
 import {
   validationExecutionReportCodec,
@@ -68,14 +67,14 @@ function equalHash(actual: string, expected: string): boolean {
 }
 
 type EncodedValidationSnapshot = Readonly<{
-  envelope: typeof validationSnapshotEnvelopeSchemaV2['_output'];
+  envelope: typeof validationSnapshotCodec.currentSchema['_output'];
   canonicalJson: string;
   snapshotHash: string;
   payloadBytes: number;
 }>;
 
 function assertValidationSnapshotCatalogIdentity(
-  envelope: typeof validationSnapshotEnvelopeSchemaV2['_output'],
+  envelope: typeof validationSnapshotCodec.currentSchema['_output'],
 ): void {
   const catalogHash = sha256CanonicalJson(envelope.data.trustedCatalog).sha256;
   if (!equalHash(catalogHash, envelope.data.catalogHash)) {
@@ -84,9 +83,9 @@ function assertValidationSnapshotCatalogIdentity(
 }
 
 export function encodeValidationSnapshot(
-  snapshot: ValidationSnapshotDataV2,
+  snapshot: ValidationSnapshotDataV3,
 ): EncodedValidationSnapshot {
-  const envelope = validationSnapshotEnvelopeSchemaV2.parse({
+  const envelope = validationSnapshotCodec.currentSchema.parse({
     schemaVersion: ValidationSnapshotSchemaVersion,
     data: snapshot,
   });
@@ -324,7 +323,7 @@ export function decodeValidationExecutionReport(
   return finishOwnedReportEnvelope(validationExecutionReportCodec.persistedSchema.parse(persisted));
 }
 
-export function encodeSubmissionContent(content: SubmissionContentDataV2) {
+export function encodeSubmissionContent(content: SubmissionContentData) {
   const envelope = deepFreeze(submissionContentCodec.encode(content));
   const encoded = sha256CanonicalJson(envelope);
   return Object.freeze({
@@ -336,7 +335,7 @@ export function encodeSubmissionContent(content: SubmissionContentDataV2) {
 }
 
 export function encodeSubmissionReviewQueueSummary(
-  content: SubmissionContentDataV2,
+  content: SubmissionContentData,
 ) {
   const envelope = deepFreeze(submissionReviewQueueSummaryCodec.encode({
     packageId: content.package.id,

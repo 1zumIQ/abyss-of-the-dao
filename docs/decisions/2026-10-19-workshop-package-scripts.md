@@ -1,6 +1,9 @@
 # ADR: Add native character scripts as Workshop entries
 
-> Status: Proposed; product choices agreed on 2026-10-19, implementation pending.
+> Status: Proposed; product choices agreed on 2026-10-19. Implemented, not yet
+> deployed: milestones M1 and M2 delivered on 2026-10-26, M3 (preview and
+> installation) and M4 (end-to-end verification and readiness) on 2026-10-27;
+> see the specification's readiness and deployment order.
 >
 > Date: 2026-10-19.
 >
@@ -20,10 +23,16 @@
 >
 > Target ownership aligned on 2026-10-25 with the
 > [capability-package decision](./2026-10-24-capability-packages-and-domain-consolidation.md).
+>
+> Revised on 2026-10-26: package-script support no longer depends on Script
+> Review, and native contracts were rechecked against local JS-Slash-Runner
+> `cee1fb4503679efeaba0def4d42d19eaf87bd29c`.
 
-Native package-script support and Script Review remain unimplemented. This
-documentation revision defines boundaries and requirements; it does not implement
-either feature or create a workspace, SDK configuration, runtime or deployment.
+Native package-script support is delivered through the specification's
+[implementation milestones](../compose/spec/workshop-package-scripts.md#implementation-milestones).
+Script Review is a separate, independently delivered capability and remains
+unimplemented; this revision creates no Script Review workspace, SDK
+configuration, runtime or deployment.
 
 ## Context
 
@@ -100,22 +109,26 @@ migration policy.
    [schema evolution](../architecture/schema-evolution.md). Script-bearing
    publication and installation require supporting readers; older peers must
    reject unsupported operations before mutation rather than silently drop scripts.
-9. Script Review owns advisory analysis and attempt/report persistence for each
-   frozen script-bearing submission. Editor atomically admits the frozen Submission
-   and analysis attempt, then invokes dispatch/recovery after commit. Review owns human
-   decisions and their audit/publication-admission transaction. Workshop supplies
-   configured runtime resources and routes. Packages without
-   script entries skip analysis. `ThinkWorkflow` owns prechecks, deterministic stage
+9. Package-script support does not depend on Script Review. Editor admits the
+   frozen Submission without an analysis attempt, human reviewers may approve or
+   reject without waiting for analysis, and no package-script capability depends
+   on `@daoyuan/script-review`. Review owns human decisions and their
+   audit/publication-admission transaction. Script Review is an independent,
+   separately delivered capability that may later add advisory evidence: it owns
+   analysis and attempt/report persistence for committed frozen script-bearing
+   submissions, admitting and dispatching its own attempts outside the Submission
+   transaction. Workshop supplies configured runtime resources and routes.
+   Packages without script entries skip analysis. `ThinkWorkflow` owns prechecks, deterministic stage
    dependencies and final analysis settlement, with a `Think` Agent in a
    Cloudflare Durable Object. Run original-source JS-X-Ray scanning
    and optional webcrack in parallel in the Sandbox; scan derived code after
    webcrack produces it. Call Clef directly from a Workflow step through its
-   Workers AI binding. While analysis is pending/running, reviewers can inspect
-   it but must wait to approve or reject. Completed or failed analysis restores
-   both actions; model risk never decides approval. Tool or Clef failures retain
+   Workers AI binding. Analysis state never blocks a human decision, and model
+   risk never decides approval. Tool or Clef failures retain
    partial evidence, prevent Agent bypass and still attempt the remaining stages
-   when their source and runtimes are available. The decision records the
-   specific analysis attempt/report and state, which later retries cannot rewrite.
+   when their source and runtimes are available. A decision made while analysis
+   evidence is shown records that specific attempt/report and state, which later
+   retries cannot rewrite.
 10. The analysis Workflow may skip Agent review using one configurable threshold:
     `bypassScore = 1 - max(riskProbabilities)` across all scripts and configured
     security/publishing-risk questions. Bypass requires complete pre-Agent
@@ -128,8 +141,8 @@ migration policy.
     The [security review spec](../compose/spec/workshop-script-security-review.md)
     owns the detailed processing, threshold and failure rules.
 11. The Think Agent and review workspace are scoped to one analysis attempt.
-    Editor's post-commit dispatch invokes Script Review through the configured
-    Agent's `runWorkflow()` so the SDK supplies its context. Use `step.prompt()`
+    Script Review's dispatch starts the Workflow through the configured Agent's
+    `runWorkflow()` so the SDK supplies its context. Use `step.prompt()`
     and the Agent review-content Zod schema for durable Agent submission, result
     delivery and validation. The first Agent version uses `ls`, `read`, `find`
     and `grep`, SDK skill activation/resource reading, configured context tools
@@ -167,26 +180,26 @@ migration policy.
 | --- | --- |
 | `@daoyuan/domain` | Script entry and frozen-content models, versioned signed/host contracts, deterministic transformations and compilation/archive primitives. |
 | `@daoyuan/rules` | Deterministic content, self-contained-code, compatibility and artifact-verification policies. |
-| `@daoyuan/editor` | Complete authoring UI/state, editing/import, queries/mutations/repositories, frozen Submission and analysis-attempt admission, and post-commit dispatch/recovery invocation. |
+| `@daoyuan/editor` | Complete authoring UI/state, editing/import, queries/mutations/repositories and frozen Submission admission. |
 | `@daoyuan/previewer` | Configuration selection, source comparison and preview state without executing submitted scripts. |
 | `@daoyuan/tavern-runtime` | Character targeting, managed identity, installation, persistence confirmation and recovery; native Tavern Helper owns script execution. |
-| `@daoyuan/script-review` | Complete analysis attempt lifecycle, tool/model/Workflow execution core, attempt/report persistence, evidence views, bypass policy and browser-safe report presentation. No human approval or publication authority. |
+| `@daoyuan/script-review` | Separately delivered; no package-script owner depends on it. Complete analysis attempt lifecycle, admission and dispatch/recovery, tool/model/Workflow execution core, attempt/report persistence, evidence views, bypass policy and browser-safe report presentation. No human approval or publication authority. |
 | `@daoyuan/publication` | Release lifecycle and execution for human-approved frozen content, using Domain construction and Rules verification. |
-| `@daoyuan/review` | Human review UI/state, reads and repositories, decision timing, and atomic decision/audit/Publication admission using the exact frozen submission and analysis evidence. |
+| `@daoyuan/review` | Human review UI/state, reads and repositories, and atomic decision/audit/Publication admission using the exact frozen submission, plus any advisory analysis evidence shown once Script Review is delivered. |
 | `@daoyuan/validation` | Validation runtime admission, runner and report lifecycle, composing deterministic Rules rather than owning script analysis. |
 | `@daoyuan/database` | One shared schema/migration lineage and transaction primitives; capability repositories participate in the same required transaction. |
 | Workshop App | Pages/routes, configured database/R2/Cloudflare entrypoints and credentials, provider binding and final delivery composition. |
 
 Script Review and Publication are sibling capabilities with no dependency on
 each other. Script Review uses Domain's content models and Rules where a precheck
-needs deterministic content policy. Editor admits analysis before human review;
-Review admits Publication after approval. Editor records Script Review's `pending`
-attempt and the frozen Submission in one transaction through their owning
-operations; dispatch follows commit. Review records the human decision, its
-specific analysis evidence and any approved Publication atomically. Shared
-database primitives preserve these transactions; package extraction never splits
-a commit into independent operations. Analysis completion or later retries cannot
-create Publication or rewrite an earlier decision.
+needs deterministic content policy. Editor admits the frozen Submission without
+analysis; Review admits Publication after approval. Script Review admits its
+`pending` attempt for an already committed frozen Submission in its own
+transaction; dispatch follows that commit. Review records the human decision, any
+analysis evidence shown and any approved Publication atomically. Shared database
+primitives preserve these transactions; package extraction never splits a commit
+into independent operations. Analysis completion or later retries cannot create
+Publication or rewrite an earlier decision.
 
 The [capability-package specification](../architecture/capability-package-boundaries.md)
 owns the complete target dependency constraints. App source and configured
@@ -202,7 +215,7 @@ providers do not become dependencies of these capability packages.
 | Preserve or merge `data` across versions | Introduces field-specific state and migration behavior. Complete replacement follows the current release-restoration model, at the cost of resetting local script values. |
 | Native folder import | Adds batch/folder semantics that are not needed for the agreed individual-script workflow. |
 | Workshop execution scheduler or sandbox | Duplicates native execution ownership and materially expands the feature. Scripts coordinate their own initialization when needed. |
-| Human decisions while analysis is still running | Makes the normal review evidence depend on timing. Waiting for completion or bounded failure keeps one decision path; analysis failure still permits human approval. |
+| Admit analysis inside Submission and wait for it before a decision | Makes package-script support depend on a separately delivered capability and its runtime availability. Advisory analysis attaches to committed submissions instead; the human decision and deterministic validation keep their authority. |
 | PiHarness or a separate Workflow-to-Agent adapter | ThinkWorkflow already supplies the durable handoff and schema-validated report needed here. A second harness or custom completion protocol adds maintenance without a current requirement. |
 
 The consequences are intentional: authors must prebundle code; an upgrade or
@@ -229,8 +242,9 @@ their authority.
 
 - Script entries participate in the existing content, review and installation
   contracts, preserving authored values, managed ownership and historical readers.
-- One analysis capability supplies attributable evidence without replacing
-  deterministic validation or the human decision.
+- When delivered, one independent analysis capability supplies attributable
+  advisory evidence without replacing deterministic validation or the human
+  decision, and without gating package-script support.
 - Publication operates only on human-approved frozen content; analysis and release
   attempts retain separate identities and lifecycles.
 - Runtime ownership stays explicit: analysis tools run in the Sandbox, model

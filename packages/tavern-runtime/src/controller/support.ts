@@ -1,9 +1,10 @@
 import { digestWorkshopSha256 } from '@daoyuan/domain/crypto';
 import type {
-  WorkshopTavernApplyPlanV1,
+  WorkshopTavernApplyPlanV2,
   WorkshopTavernFailureDiagnostic,
   WorkshopTavernObservedRegexV1,
 } from '@daoyuan/domain/tavern';
+import type { WorkshopTavernObservedScriptV1 } from '@daoyuan/domain/tavern/helper-script';
 import { canonicalJsonEquals, requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 
 import {
@@ -20,7 +21,8 @@ export type PlanEntryIdentity = Readonly<{
   version: string;
   artifactSha256: string;
   entryId: string;
-  kind: 'worldbook' | 'character' | 'regex';
+  /** A kind the plan installs, as the host ABI names it. */
+  kind: WorkshopTavernApplyPlanV2['source']['packages'][number]['entries'][number]['kind'];
 }>;
 
 export type ResolvedWorldbookEntry = Readonly<{
@@ -41,10 +43,28 @@ export type MaterializedSourceRegexEntry = Readonly<{
   regex: WorkshopTavernObservedRegexV1;
 }>;
 
+/** A managed top-level script located by its Ledger script ID. */
+export type MaterializedSourceScriptEntry = Readonly<{
+  identity: PlanEntryIdentity & Readonly<{ kind: 'script' }>;
+  script: WorkshopTavernObservedScriptV1;
+}>;
+
+/**
+ * `enabled` changes only the switch of the stored script, keeping its
+ * current body and runtime state; `content` writes the signed body.
+ */
+export type ResolvedScriptEntry = Readonly<{
+  identity: PlanEntryIdentity & Readonly<{ kind: 'script' }>;
+  expected: WorkshopTavernObservedScriptV1 | null;
+  script: WorkshopTavernObservedScriptV1;
+  mutation: 'none' | 'enabled' | 'content';
+}>;
+
 export type MaterializedApplySource = Readonly<{
   packages: WorkshopTavernInstallationLedger['packages'];
   worldbookEntries: readonly ResolvedWorldbookEntry[];
   regexes: readonly MaterializedSourceRegexEntry[];
+  scripts: readonly MaterializedSourceScriptEntry[];
 }>;
 
 export type MaterializedApplyTarget = Readonly<{
@@ -52,6 +72,7 @@ export type MaterializedApplyTarget = Readonly<{
   packages: WorkshopTavernInstallationLedger['packages'];
   worldbookEntries: readonly ResolvedWorldbookEntry[];
   regexes: readonly ResolvedRegexEntry[];
+  scripts: readonly ResolvedScriptEntry[];
 }>;
 
 export type FailureField = NonNullable<
@@ -134,7 +155,7 @@ export class WorkshopTavernTargetMaterializationError extends TypeError {
   constructor(
     readonly field: Extract<
       FailureField,
-      'plan' | 'regexes' | 'worldbook' | 'worldbook-bindings'
+      'plan' | 'regexes' | 'worldbook' | 'worldbook-bindings' | 'character-scripts'
     >,
     readonly reason: FailureReason,
     message: string,
@@ -207,7 +228,7 @@ export function entryKey(
 }
 
 function applyHashPayload(
-  plan: WorkshopTavernApplyPlanV1,
+  plan: WorkshopTavernApplyPlanV2,
   target: MaterializedApplyTarget,
 ) {
   return {
@@ -217,16 +238,31 @@ function applyHashPayload(
       packages: target.packages,
       worldbookEntries: target.worldbookEntries,
       regexes: target.regexes.map(({ expected: _expected, ...entry }) => entry),
+      scripts: target.scripts.map(({ expected: _expected, ...entry }) => entry),
     },
   };
 }
 
 export async function applyHash(
-  plan: WorkshopTavernApplyPlanV1,
+  plan: WorkshopTavernApplyPlanV2,
   target: MaterializedApplyTarget,
 ): Promise<string> {
   return domainHash(
     SOURCE_TARGET_APPLY_HASH_DOMAIN,
     applyHashPayload(plan, target),
+  );
+}
+
+export function nextFreeUid(used: Set<number>): number {
+  for (let uid = 0; uid <= 1_000_000; uid += 1) {
+    if (!used.has(uid)) {
+      used.add(uid);
+      return uid;
+    }
+  }
+  return targetMaterializationFailure(
+    'worldbook',
+    'worldbook-uid-exhausted',
+    'Managed Worldbook has no available entry UID',
   );
 }

@@ -73,3 +73,39 @@ failure are stored in a fresh `/tmp/daoyuan-creator-install-playwright-*`
 directory. Set `INSTALL_E2E_OUTPUT` to choose an explicit evidence directory.
 This suite does not establish Production publication, a TauriTavern device
 result, or acceptance of the Workshop author/configuration UI.
+
+## Native script installation
+
+`install-scripts.spec.ts` drives the same production owners against Tavern
+Helper's own script store and iframes, using signed script packages instead of
+the creator. It needs only the isolated Tavern. Generate its short-lived signed
+input from `apps/workshop`:
+
+```sh
+NODE_OPTIONS=--conditions=react-server ./node_modules/.bin/tsx \
+  tooling/testing/script-install-fixture.ts /tmp/daoyuan-script-install-fixture.json
+```
+
+The CLI builds a script-only runtime package (two releases) and a mixed
+Worldbook, Regex and script package with the production compiler and archive
+builder, and signs an Index v5 descriptor with a fresh test key. From the
+repository root, with the isolated Tavern running:
+
+```sh
+OPENING_TAVERN_FIXTURE=/absolute/path/to/fixture.json \
+SCRIPT_INSTALL_FIXTURE=/tmp/daoyuan-script-install-fixture.json \
+  pnpm --filter @daoyuan/tavern-runtime test:e2e:install install-scripts --max-failures=1
+```
+
+It imports fresh cards with an unrelated script (carrying a field Helper does
+not know) and a folder, adds a global script as the runtime realm, and accepts
+or declines Helper's character-script prompt. It covers first installation of
+both packages, durable storage before Helper starts an iframe, startup `data` and
+button changes kept as local state, same-release `preserve-current`, upgrade,
+downgrade, explicit restore, Helper's ID rewrite on a character switch with
+recovery that neither adopts nor deletes the rewritten copy, uninstall, and an
+installed but not running script while the character switch is off. Like the
+creator suite it allows the card's scoped Regex first; otherwise SillyTavern's
+embedded-Regex prompt opens during the first Regex write and the apply waits
+for the user. Evidence is attached as `native-script-install.json`. Global
+scripts persist in the fixture's settings, so use a fresh Tavern per run.

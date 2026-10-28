@@ -2,7 +2,7 @@ import 'server-only';
 
 import { and, eq, isNull } from 'drizzle-orm';
 
-import type { AuthoringDraftDataV2 } from '@daoyuan/domain/mod-content';
+import type { AuthoringDraftData } from '@daoyuan/domain/mod-content';
 import {
   readMaterializedAuthoringDraft,
 } from '@daoyuan/editor/drafts/drizzle-draft-slices';
@@ -25,7 +25,7 @@ export type CurrentDraftSource = Readonly<{
   packageType: 'dlc' | 'mod';
   ownerProfileId: string | null;
   baseReleaseId: string | null;
-  draft: AuthoringDraftDataV2;
+  draft: AuthoringDraftData;
 }>;
 
 export class CurrentDraftSourceIntegrityError extends Error {

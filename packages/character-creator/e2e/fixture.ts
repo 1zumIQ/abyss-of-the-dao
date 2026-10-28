@@ -3,7 +3,7 @@ import path from 'node:path';
 import { z } from 'zod';
 import { OPENING_CORE_VERSIONS } from '@daoyuan/content/versioning/cards';
 import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
-import { regexEntrySchemaV1 } from '@daoyuan/domain/dymod/content-schemas';
+import { regexEntrySchemaV1 } from '@daoyuan/domain/entry-content/kind-content';
 
 // Scripts produces this disposable fixture through its CLI. Browser acceptance
 // consumes its JSON and selected artifact bytes, without loading delivery or build code.

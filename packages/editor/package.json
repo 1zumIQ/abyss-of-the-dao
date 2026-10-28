@@ -28,6 +28,7 @@
     "./authoring/server/section-mutations": "./src/authoring/server/section-mutations.ts",
     "./authoring/server/section-read-query": "./src/authoring/server/section-read-query.ts",
     "./authoring/ui/components/PromptDialog": "./src/authoring/ui/components/PromptDialog.tsx",
+    "./authoring/ui/components/markdown-view/AuthoringMarkdownPreview": "./src/authoring/ui/components/markdown-view/AuthoringMarkdownPreview.tsx",
     "./authoring/ui/create/CharacterCreateForm": "./src/authoring/ui/create/CharacterCreateForm.tsx",
     "./authoring/ui/create/PackageCreateForm": "./src/authoring/ui/create/PackageCreateForm.tsx",
     "./authoring/ui/create/create.css": "./src/authoring/ui/create/create.css",
@@ -41,6 +42,7 @@
     "./authoring/ui/editor/basic/BasicInformationForm": "./src/authoring/ui/editor/basic/BasicInformationForm.tsx",
     "./authoring/ui/editor/basic/basic.css": "./src/authoring/ui/editor/basic/basic.css",
     "./authoring/ui/editor/editor.css": "./src/authoring/ui/editor/editor.css",
+    "./authoring/ui/editor/entries/EntryImagesEditor": "./src/authoring/ui/editor/entries/EntryImagesEditor.tsx",
     "./authoring/ui/editor/entries/EntryWorkspace": "./src/authoring/ui/editor/entries/EntryWorkspace.tsx",
     "./authoring/ui/editor/entries/entries.css": "./src/authoring/ui/editor/entries/entries.css",
     "./authoring/ui/editor/opening-presets/OpeningPresetsWorkspace": "./src/authoring/ui/editor/opening-presets/OpeningPresetsWorkspace.tsx",
@@ -58,6 +60,7 @@
     "./domain/blank-draft": "./src/domain/blank-draft.ts",
     "./domain/contracts": "./src/domain/contracts.ts",
     "./domain/entry-mutations": "./src/domain/entry-mutations.ts",
+    "./domain/kinds": "./src/domain/kinds/index.ts",
     "./domain/quick-character": "./src/domain/quick-character.ts",
     "./domain/quick-character-contracts": "./src/domain/quick-character-contracts.ts",
     "./domain/section-mutations": "./src/domain/section-mutations.ts",
@@ -71,6 +74,7 @@
     "./ui/components/keyword-chips": "./src/ui/components/keyword-chips/KeywordChips.tsx",
     "./ui/components/sortable-list": "./src/ui/components/sortable-list/index.ts",
     "./ui/local-validation": "./src/ui/local-validation.ts",
+    "./ui/script-code-finding": "./src/ui/script-code-finding.ts",
     "./ui/messages": "./src/ui/messages.ts"
   },
   "scripts": {

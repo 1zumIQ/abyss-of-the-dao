@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   WORKSHOP_REVIEW_DIFF_VISIBLE_LIMITS,
   projectReviewDiffDataTransport,
-  reviewDiffDataTransportSchemaV1,
+  reviewDiffDataTransportSchemaV2,
 } from './bounded-diff';
 
 const publisherId = `pub_v1_${'a'.repeat(32)}`;
@@ -69,7 +69,8 @@ describe('bounded review diff transport', () => {
       },
     });
 
-    expect(reviewDiffDataTransportSchemaV1.parse(transport)).toEqual(transport);
+    expect(reviewDiffDataTransportSchemaV2.parse(transport)).toEqual(transport);
+    expect(transport.contentVersion).toBe(2);
     expect(transport.packageChanges).toEqual([{
       kind: 'changed',
       pointer: '/displayName',

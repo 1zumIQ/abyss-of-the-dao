@@ -8,7 +8,7 @@ import {
 } from '@daoyuan/validation/domain';
 import {
   type ValidationAssetSourceV1,
-  type ValidationSnapshotDataV2,
+  type ValidationSnapshotDataV3,
 } from '@daoyuan/domain/submission/validation-snapshot';
 import {
   workshopAuthoringDrafts,
@@ -528,7 +528,7 @@ export function createDrizzleWorkshopValidationPersistence(
         return failure('SOURCE_BINDING_INVALID', undefined, cause);
       }
 
-      let baseRelease: ValidationSnapshotDataV2['baseRelease'] = null;
+      let baseRelease: ValidationSnapshotDataV3['baseRelease'] = null;
       let inheritedAssetSources: Readonly<Record<string, ValidationAssetSourceV1>> = {};
       if (workflow.baseReleaseId !== null) {
         const inherited = await loadInheritedReleaseValidationProjection(
@@ -772,7 +772,7 @@ export function createDrizzleWorkshopValidationPersistence(
         run.snapshotId,
       ));
       if (!snapshotRow) return failure('VALIDATION_INFRASTRUCTURE_FAILED');
-      let snapshot: ValidationSnapshotDataV2;
+      let snapshot: ValidationSnapshotDataV3;
       try {
         snapshot = decodeValidationSnapshotWithLineage(
           snapshotRow.contentEnvelope,
@@ -999,7 +999,7 @@ export function createDrizzleWorkshopValidationPersistence(
       ));
       if (!snapshotRow) return failure('VALIDATION_INFRASTRUCTURE_FAILED');
 
-      let snapshot: ValidationSnapshotDataV2;
+      let snapshot: ValidationSnapshotDataV3;
       try {
         snapshot = decodeSnapshotRow(snapshotRow);
       } catch (cause) {

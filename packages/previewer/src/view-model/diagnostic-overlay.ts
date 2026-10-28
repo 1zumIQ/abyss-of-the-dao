@@ -165,6 +165,7 @@ export const localPreviewDiagnosticCategoriesV1 = {
   TAVERN_REGEX_EXTENSION_DISABLED: 'environment',
   TAVERN_CHARACTER_REGEX_NOT_ALLOWED: 'environment',
   TAVERN_EXTERNAL_REGEX_ID_CONFLICT: 'environment',
+  TAVERN_CHARACTER_SCRIPTS_DISABLED: 'environment',
   TAVERN_COMPONENT_SELECTION_INVALID: 'environment',
   DEPENDENCY_UNSATISFIABLE: 'relation',
   DEPENDENCY_CONFLICT: 'relation',

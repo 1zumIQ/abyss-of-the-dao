@@ -70,6 +70,7 @@
     "./ui/ReleaseHistory": "./src/ui/ReleaseHistory.tsx",
     "./ui/SafeMarkdown": "./src/ui/SafeMarkdown.tsx",
     "./ui/SafeReadme": "./src/ui/SafeReadme.tsx",
+    "./ui/ScriptEntryDetails": "./src/ui/ScriptEntryDetails.tsx",
     "./ui/client/ConsumerExactReleasePage": "./src/ui/client/ConsumerExactReleasePage.tsx",
     "./ui/client/ConsumerMissingContent": "./src/ui/client/ConsumerMissingContent.tsx",
     "./ui/client/ConsumerNotFoundRecovery": "./src/ui/client/ConsumerNotFoundRecovery.tsx",

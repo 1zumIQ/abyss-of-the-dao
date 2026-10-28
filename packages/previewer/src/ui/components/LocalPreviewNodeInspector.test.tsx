@@ -43,6 +43,8 @@ function node(): LocalPreviewInteractionNodeV1 {
       title: null,
       kind: 'character',
       enabled: { installed: false, next: false, default: true },
+      notRunning: false,
+      replacesLocalContent: false,
       editable: true,
       canResetSwitchDefault: true,
       content: {

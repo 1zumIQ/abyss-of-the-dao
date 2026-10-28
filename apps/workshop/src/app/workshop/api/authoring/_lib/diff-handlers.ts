@@ -2,7 +2,7 @@ import 'server-only';
 
 import {
   projectWorkshopAuthoringDraftDiffTransport,
-  workshopAuthoringDraftDiffTransportSchemaV1,
+  workshopAuthoringDraftDiffTransportCodec,
 } from '@daoyuan/editor/authoring/domain';
 import {
   readDraftDiff,
@@ -11,7 +11,7 @@ import {
 import { workshopReadOnlyRequestIdentity } from '@/app/workshop/_lib/read-only-request-identity';
 
 import {
-  workshopAuthoringDataResponse,
+  workshopAuthoringEnvelopeResponse,
   workshopAuthoringHttpFailure,
 } from './http';
 import {
@@ -32,8 +32,8 @@ export function createWorkshopAuthoringDiffHttpHandlers(
         operation: 'get_draft_diff',
         parametersOperation: 'read_draft_diff_parameters',
         read: readDraftDiff,
-        respond: result => workshopAuthoringDataResponse(
-          workshopAuthoringDraftDiffTransportSchemaV1,
+        respond: result => workshopAuthoringEnvelopeResponse(
+          workshopAuthoringDraftDiffTransportCodec,
           projectWorkshopAuthoringDraftDiffTransport(result),
         ),
         mapError: caught => (

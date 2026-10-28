@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
+import { workshopEntryDefaultEnabled } from '@daoyuan/domain/entry-content/facts';
 import {
   PUBLICATION_BUILD_PROFILE_V1,
 } from '@daoyuan/publication/domain';
@@ -11,11 +12,10 @@ import {
 import {
   ResolverVersion,
   trustedCatalogSnapshotCodec,
-  trustedCatalogSnapshotDataSchemaV1,
+  trustedCatalogSnapshotDataSchemaV2,
 } from '@daoyuan/domain/resolution';
 import {
   projectValidationSnapshotToSubmissionContent,
-  submissionContentCodec,
 } from '@daoyuan/domain/submission/content';
 import {
   encodeSubmissionContent,
@@ -104,7 +104,7 @@ function submissionRead(options: Readonly<{
   const packageId = packageType === 'mod'
     ? content.package.id
     : 'dlc:daoyuan.snow';
-  const packageContent = packageType === 'mod'
+  const packageContent = (packageType === 'mod'
     ? content
     : {
         ...content,
@@ -115,7 +115,7 @@ function submissionRead(options: Readonly<{
           version: content.package.version,
           displayName: content.package.displayName,
         },
-      };
+      });
   return {
     queueItem: {
       submissionId: ids.submission,
@@ -138,7 +138,7 @@ function submissionRead(options: Readonly<{
     },
     baseReleaseId: options.baseReleaseId ?? null,
     workflowStatus: options.decision ? options.decision.outcome : 'awaiting_review',
-    contentEnvelope: submissionContentCodec.encode(packageContent),
+    contentEnvelope: { schemaVersion: 3, data: packageContent },
     content: packageContent,
     validationSnapshot: snapshot,
     validationReportEnvelope: {
@@ -290,7 +290,7 @@ describe('Workshop review operations authorization', () => {
       ...base.content, readme: '# Submission', styles: { 'assets/theme.css': '' },
       ordering: { ...base.content.ordering, styleOrder: ['assets/theme.css'] },
     };
-    const submission = { ...base, content: bundledContent, contentEnvelope: submissionContentCodec.encode(bundledContent) };
+    const submission = { ...base, content: bundledContent, contentEnvelope: { schemaVersion: 3 as const, data: bundledContent } };
     let submissionReads = 0;
     const review = service(persistenceMock({
       readSubmission: async () => {
@@ -511,7 +511,7 @@ describe('Workshop review decision operation', () => {
   });
 
   it('shows frozen resolution evidence and reports current fact drift without invalidating it', async () => {
-    const currentCatalogData = trustedCatalogSnapshotDataSchemaV1.parse({
+    const currentCatalogData = trustedCatalogSnapshotDataSchemaV2.parse({
       ...createValidTrustedCatalog(),
       cardManifests: createValidTrustedCatalog().cardManifests.map((manifest) => ({
         ...manifest,
@@ -556,7 +556,7 @@ describe('Workshop review decision operation', () => {
       value: approvedDecision(target),
     }));
     const validationCatalog = createValidTrustedCatalog();
-    const currentCatalog = trustedCatalogSnapshotDataSchemaV1.parse({
+    const currentCatalog = trustedCatalogSnapshotDataSchemaV2.parse({
       ...validationCatalog,
       cardManifests: validationCatalog.cardManifests.map((manifest) => ({
         ...manifest,
@@ -720,7 +720,7 @@ describe('Workshop review decision operation', () => {
   });
 
   it('blocks approval when the exact version has entered the current catalog', async () => {
-    const current = trustedCatalogSnapshotDataSchemaV1.parse({
+    const current = trustedCatalogSnapshotDataSchemaV2.parse({
       ...createValidTrustedCatalog(),
       packages: [{
         availability: 'available',
@@ -733,10 +733,11 @@ describe('Workshop review decision operation', () => {
           blobIds: [],
           dependencies: content.dependencies,
           conflicts: content.conflicts,
+          contentVersion: 1,
           entries: Object.entries(content.entries).map(([entryId, entry]) => ({
             entryId,
             kind: entry.type,
-            defaultEnabled: entry.type === 'regex' ? true : entry.content.worldbook.enabled,
+            defaultEnabled: workshopEntryDefaultEnabled(entry),
           })),
         }],
       }],

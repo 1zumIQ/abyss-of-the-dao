@@ -1,3 +1,4 @@
+import { isWorkshopEntityEntry } from '@daoyuan/domain/entry-content/facts';
 import {
   DYMOD_ARTIFACT_MEDIA_TYPE,
   DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE,
@@ -22,6 +23,7 @@ import {
 } from '@daoyuan/editor/domain/blank-draft';
 import {
   parseTavernJsonImport,
+  type TavernJsonImportExistingEntry,
 } from '@daoyuan/editor/domain/tavern-json-import';
 import {
   type CreatedPackageDraft,
@@ -61,9 +63,11 @@ import {
   renameWorkshopDraftAsset,
 } from './asset-mutations';
 import { canReadCurrentDraft, readCurrentDraftSource } from './current-draft-source';
+import { readAuthoringEntry, readAuthoringEntryList } from './section-read-query';
 import { persistDraftAssetMutation } from './drizzle-persistence';
 import { applyDraftUpdate, persistWorkshopDraftMutation } from './drizzle-draft-write';
 import { encodeAuthoringDraftForStorage } from '@daoyuan/editor/drafts/draft-storage';
+import { dymodTestContentVersion } from '@daoyuan/domain/mod-content/testing/fixtures';
 import { persistWorkshopPackageDraft } from './drizzle-package-create';
 import { workshopCreationCommandHash } from './creation-command';
 import type {
@@ -452,7 +456,7 @@ async function createDraftWithSharedAsset() {
       const entries = { ...currentDraft.entries };
       for (const currentEntryId of [entryId, otherEntryId]) {
         const entry = entries[currentEntryId];
-        if (!entry || entry.type === 'regex') throw new Error('Expected an entity entry');
+        if (!entry || !isWorkshopEntityEntry(entry)) throw new Error('Expected an entity entry');
         entries[currentEntryId] = {
           ...entry,
           content: {
@@ -864,6 +868,7 @@ async function seedRegistryReservation(fixture: RegistryReservationFixture) {
     summary: 'Authoring cleanup fixture.',
     tags: ['story'] as ['story'],
     publishedAt: '2026-07-19T00:00:00.000Z',
+    contentVersion: 1,
     counts: {
       openingPresets: 0,
       dependencies: 1,
@@ -871,6 +876,7 @@ async function seedRegistryReservation(fixture: RegistryReservationFixture) {
       worldbookEntries: 1,
       characterEntries: 0,
       regexEntries: 0,
+      scriptEntries: 0,
       styles: 0,
       assets: 0,
     },
@@ -1461,17 +1467,18 @@ describe('Drizzle Workshop authoring persistence', () => {
       },
     }), {
       mode: 'append',
-      existingEntries: Object.values(beforeImport.draft.entries).map((entry) => ({
-        type: entry.type,
-        localId: entry.type === 'regex' ? entry.content.id : entry.content.worldbook.id,
-      })),
+      existingEntries: Object.values(beforeImport.draft.entries).flatMap((entry): TavernJsonImportExistingEntry[] => {
+        if (entry.type === 'regex') return [{ type: entry.type, localId: entry.content.id }];
+        return isWorkshopEntityEntry(entry) ? [{ type: entry.type, localId: entry.content.worldbook.id }] : [];
+      }),
     });
     if (!preview.canImport) throw new Error('Expected valid Tavern import fixture');
     await inTransaction((transaction) => importWorkshopDraftEntries(actor, transaction, {
-      schemaVersion: 1,
+      schemaVersion: 2,
       data: {
         draftId,
         expectedRevision: 6,
+        contentVersion: 2,
         mode: 'append',
         entries: [...preview.entries],
       },
@@ -1562,6 +1569,96 @@ describe('Drizzle Workshop authoring persistence', () => {
     expect(workshopAuthoringCanonicalDocumentByteLength(
       afterRejectedGrowth.draft.entries[entryId],
     )).toBe(WORKSHOP_AUTHORING_ENTRY_SOURCE_MAX_BYTES);
+  });
+
+  it('creates, edits, reorders and reads script entries within the entry budget', async () => {
+    await createInitialDraft();
+    for (const [expectedRevision, label] of [[0, 'Round counter'], [1, 'Status bar']] as const) {
+      await inTransaction((transaction) => createWorkshopDraftEntry(actor, transaction, {
+        schemaVersion: 2,
+        data: { draftId, expectedRevision, contentVersion: 2, type: 'script', label },
+      }, sectionMutationOptions));
+    }
+    const created = await readDraft();
+    expect(created.draft.ordering.scriptOrder).toEqual([entryId, otherEntryId]);
+    const script = created.draft.entries[entryId];
+    if (script?.type !== 'script') throw new Error('Expected a script entry');
+    expect(script.content).toEqual({
+      name: 'Round counter',
+      enabled: false,
+      content: '',
+      info: '',
+      button: { enabled: true, buttons: [] },
+      data: {},
+      export_with: { data: true, button: true },
+    });
+
+    const edited = {
+      type: 'script' as const,
+      content: {
+        ...script.content,
+        enabled: true,
+        content: 'export const rounds = 0;',
+        button: { enabled: true, buttons: [{ name: 'Reset', visible: true }] },
+        data: { rounds: 0 },
+      },
+    };
+    await expect(inTransaction((transaction) => updateWorkshopDraftEntry(actor, transaction, {
+      schemaVersion: 2,
+      data: { draftId, entryId, expectedRevision: 2, contentVersion: 2, entry: edited },
+    }))).resolves.toMatchObject({ revision: 3, changed: true });
+    await inTransaction((transaction) => reorderWorkshopDraftEntries(actor, transaction, {
+      schemaVersion: 2,
+      data: {
+        draftId,
+        expectedRevision: 3,
+        contentVersion: dymodTestContentVersion,
+        worldbookOrder: [],
+        regexOrder: [],
+        scriptOrder: [otherEntryId, entryId],
+      },
+    }));
+
+    const list = await inTransaction((transaction) => readAuthoringEntryList(transaction, actor, draftId));
+    expect(list).toEqual({
+      draftId,
+      revision: 4,
+      contentVersion: dymodTestContentVersion,
+      entries: [
+        { entryId: otherEntryId, type: 'script', label: 'Status bar', order: 0, localId: null },
+        { entryId, type: 'script', label: 'Round counter', order: 1, localId: null },
+      ],
+    });
+    await expect(inTransaction((transaction) => readAuthoringEntry(transaction, actor, { draftId, entryId })))
+      .resolves.toEqual({ draftId, revision: 4, contentVersion: dymodTestContentVersion, entryId, entry: edited });
+
+    const emptyCodeBytes = workshopAuthoringCanonicalDocumentByteLength({
+      ...edited,
+      content: { ...edited.content, content: '' },
+    });
+    const exact = {
+      ...edited,
+      content: {
+        ...edited.content,
+        content: 'x'.repeat(WORKSHOP_AUTHORING_ENTRY_SOURCE_MAX_BYTES - emptyCodeBytes),
+      },
+    };
+    expect(workshopAuthoringCanonicalDocumentByteLength(exact)).toBe(WORKSHOP_AUTHORING_ENTRY_SOURCE_MAX_BYTES);
+    await expect(inTransaction((transaction) => updateWorkshopDraftEntry(actor, transaction, {
+      schemaVersion: 2,
+      data: { draftId, entryId, expectedRevision: 4, contentVersion: 2, entry: exact },
+    }))).resolves.toMatchObject({ revision: 5, changed: true });
+    await expect(inTransaction((transaction) => updateWorkshopDraftEntry(actor, transaction, {
+      schemaVersion: 2,
+      data: {
+        draftId,
+        entryId,
+        expectedRevision: 5,
+        contentVersion: 2,
+        entry: { ...exact, content: { ...exact.content, data: { rounds: 10 } } },
+      },
+    }))).rejects.toMatchObject({ code: 'AUTHORING_SECTION_TOO_LARGE' });
+    expect((await readDraft()).revision).toBe(5);
   });
 
   it('rejects oversized full saves and asset rewrites without changing the Draft', async () => {
@@ -1820,7 +1917,7 @@ describe('Drizzle Workshop authoring persistence', () => {
     )).resolves.toMatchObject({
       rows: [entryId, regexEntryId].sort().map((itemKey) => ({
         item_key: itemKey,
-        value_envelope: { schemaVersion: 2, data: { present: false } },
+        value_envelope: { schemaVersion: 3, data: { present: false } },
       })),
     });
   });

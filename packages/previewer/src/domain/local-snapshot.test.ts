@@ -64,6 +64,8 @@ describe('V1 local snapshot adapter', () => {
       runtime: false,
       extensions: false,
       regexExecution: true,
+      characterScripts: true,
+      scriptExecution: true,
     };
     expect(isLocalSnapshotCoverageComplete(coverage)).toBe(true);
     for (const facet of [

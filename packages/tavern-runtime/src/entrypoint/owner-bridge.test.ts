@@ -5,6 +5,7 @@ import { createSillyTavernWorkshopAdapter } from '../adapters';
 import { WorkshopBootstrapError } from './bootstrap-error';
 import { createWorkshopTavernOwnerBridge } from './owner-bridge';
 import { persistedWorldbookEntry } from './__fixtures__/worldbook-entry';
+import { createTavernHelperHostFixture } from './__fixtures__/tavern-helper-host';
 
 function withRequiredOwnerCapabilities(
   source: Window,
@@ -2570,6 +2571,156 @@ describe('Workshop Tavern lifecycle bridge', () => {
     expect(write).toHaveBeenCalledOnce();
     expect(worldbookReadCount).toBe(2);
     expect(eventRemoveListener).toHaveBeenCalledOnce();
+  });
+});
+
+describe('Workshop Tavern owner bridge character scripts', () => {
+  const scriptId = '9a0c3d5e-7f1b-4d2a-8c3e-5f7a9b1c3d5e';
+  const stored = {
+    type: 'script',
+    enabled: true,
+    name: 'Player notes',
+    id: scriptId,
+    content: 'console.info("notes");',
+    info: '',
+    button: { enabled: true, buttons: [] },
+    data: { notes: [] },
+    export_with: { data: true, button: true },
+  };
+
+  function scriptBridge(options: Parameters<typeof createTavernHelperHostFixture>[0] = {}) {
+    const host = createTavernHelperHostFixture({ tavernHelper: { scripts: [stored] }, ...options });
+    const adapter = createSillyTavernWorkshopAdapter(createWorkshopTavernOwnerBridge(host.window));
+    return { host, adapter };
+  }
+
+  async function flushHelperSaveStart(): Promise<void> {
+    await Promise.resolve();
+    await Promise.resolve();
+  }
+
+  it('offers script capabilities only with Helper\'s collection API', () => {
+    const { host } = scriptBridge();
+    const source = host.window as unknown as Record<string, unknown>;
+    const withoutApi = { ...source } as Record<string, unknown>;
+    delete withoutApi.replaceScriptTrees;
+    const bridge = createWorkshopTavernOwnerBridge(withoutApi as unknown as Window);
+    expect(bridge).not.toHaveProperty('captureWorkshopCharacterScripts');
+    expect(bridge).not.toHaveProperty('mutateWorkshopCharacterScripts');
+    expect(bridge).not.toHaveProperty('captureWorkshopScriptExecution');
+    expect(createWorkshopTavernOwnerBridge(host.window)).toHaveProperty('mutateWorkshopCharacterScripts');
+  });
+
+  it('captures the persisted collection and the IDs Helper reserves elsewhere', async () => {
+    const { adapter } = scriptBridge({
+      globalScripts: [{ ...stored, id: 'global-script' }],
+      presetScripts: [{
+        type: 'folder', id: 'preset-folder', name: 'Preset tools',
+        scripts: [{ ...stored, id: 'preset-script' }],
+      }],
+    });
+    await expect(adapter.captureCharacterScripts()).resolves.toMatchObject({
+      target: { sessionIndex: 0, avatar: 'character-avatar.png' },
+      rawTrees: [stored],
+      trees: [{ kind: 'script', script: { id: scriptId, data: { notes: [] } } }],
+      hostScriptIds: ['global-script', 'preset-folder', 'preset-script'],
+    });
+  });
+
+  it('tolerates a running script\'s unsaved state but not an unsaved switch', async () => {
+    const { host, adapter } = scriptBridge();
+    const release = host.helper.holdSaves();
+    host.helper.replaceScriptData(scriptId, { notes: ['typed'] });
+    await flushHelperSaveStart();
+    // Persistence is the captured value while Helper's save is in flight.
+    await expect(adapter.captureCharacterScripts()).resolves.toMatchObject({
+      rawTrees: [stored],
+    });
+
+    host.helper.setEnabled(scriptId, false);
+    await flushHelperSaveStart();
+    await expect(adapter.captureCharacterScripts()).rejects.toMatchObject({
+      diagnostic: { field: 'character-scripts', reason: 'character-scripts-unsynchronized' },
+    });
+
+    release();
+    await host.helper.settle();
+    await expect(adapter.captureCharacterScripts()).resolves.toMatchObject({
+      rawTrees: [{ ...stored, enabled: false, data: { notes: ['typed'] } }],
+    });
+  });
+
+  it('refuses a collection Helper would load as empty', async () => {
+    const { adapter } = scriptBridge({ tavernHelper: { scripts: [{ ...stored, type: undefined }] } });
+    await expect(adapter.captureCharacterScripts()).rejects.toMatchObject({
+      diagnostic: { field: 'character-scripts', reason: 'schema-invalid' },
+    });
+  });
+
+  it('merges a switch change into the stored script, keeping its saved state', async () => {
+    const { host, adapter } = scriptBridge({
+      tavernHelper: { scripts: [{ ...stored, data: { notes: ['saved'] } }], variables: { mood: 'calm' } },
+    });
+    const capture = await adapter.captureCharacterScripts();
+    if (capture === null) throw new TypeError('Expected script capture');
+
+    await adapter.mutateCharacterScripts({
+      target: capture.target,
+      expectedRawTrees: capture.rawTrees,
+      removals: [],
+      updates: [{ kind: 'enabled', id: scriptId, enabled: false }],
+    });
+
+    expect(host.server.read().data.extensions.tavern_helper).toEqual({
+      scripts: [{ ...stored, enabled: false, data: { notes: ['saved'] } }],
+      variables: { mood: 'calm' },
+    });
+    expect(host.helper.runningScripts()).toEqual([]);
+    expect(host.requests).toEqual([
+      '/api/characters/get',
+      '/api/characters/get',
+      '/api/characters/merge-attributes',
+      '/api/characters/get',
+      '/api/characters/get',
+    ]);
+  });
+
+  it('refuses an entry-list settings field before any request', async () => {
+    const { host, adapter } = scriptBridge({
+      tavernHelper: [['scripts', [stored]], ['variables', {}]],
+    });
+    const capture = await adapter.captureCharacterScripts();
+    if (capture === null) throw new TypeError('Expected script capture');
+
+    const failure = await adapter.mutateCharacterScripts({
+      target: capture.target,
+      expectedRawTrees: capture.rawTrees,
+      removals: [scriptId],
+      updates: [],
+    }).catch((error: unknown) => error);
+
+    expect(failure).toMatchObject({
+      submission: 'not-submitted',
+      diagnostic: { field: 'character-scripts', reason: 'target-scripts-not-writable' },
+    });
+    expect(host.merges).toEqual([]);
+  });
+
+  it('reads Helper\'s character switch, or nothing without Helper settings', async () => {
+    const enabled = scriptBridge();
+    await expect(enabled.adapter.readEnvironment()).resolves.toMatchObject({
+      environment: { scriptExecution: { characterEnabled: true } },
+      coverage: { scriptExecution: true },
+    });
+    const disabled = scriptBridge({ characterScriptsEnabled: false });
+    await expect(disabled.adapter.readEnvironment()).resolves.toMatchObject({
+      environment: { scriptExecution: { characterEnabled: false } },
+    });
+    delete disabled.host.context.extensionSettings.tavern_helper;
+    await expect(disabled.adapter.readEnvironment()).resolves.toMatchObject({
+      environment: { scriptExecution: { characterEnabled: false } },
+      coverage: { scriptExecution: true },
+    });
   });
 });
 
