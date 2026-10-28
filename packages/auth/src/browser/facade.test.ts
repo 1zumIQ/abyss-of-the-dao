@@ -2761,6 +2761,126 @@ describe('browser Auth facade characterization', () => {
     expect(harness.pollDpopAttempt).not.toHaveBeenCalled();
   });
 
+  describe('client clock skew', () => {
+    function startSkewedLogin(slowMs: number, consumerPolicyId?: typeof WIKI_APPLAUSE_CONSUMER_POLICY_ID) {
+      const harness = createHarness();
+      harness.setExternalBridge({ bridgeId: 'b'.repeat(32), parent: {}, targetOrigin: 'tauri://localhost' });
+      if (consumerPolicyId) {
+        harness.readSession.mockResolvedValue(success(UNAUTHENTICATED_SESSION));
+        harness.probeEmbedCookie.mockResolvedValue({ kind: 'failure', failure: {
+          kind: 'capability-unavailable', reason: 'cookie-roundtrip-missed',
+        } });
+      } else {
+        harness.readSession.mockResolvedValueOnce(success(UNAUTHENTICATED_SESSION));
+      }
+      vi.spyOn(harness.ports.clock, 'now').mockImplementation(() => Date.now() - slowMs);
+      const started = startFacade(harness, 'wiki-iframe');
+      started.facade.startLogin('prompt', { returnTo: '/embed/applause', consumerPolicyId });
+      return { harness, ...started };
+    }
+
+    async function settleLogin() {
+      await flushMicrotasks();
+      await vi.advanceTimersByTimeAsync(500);
+      await flushMicrotasks();
+    }
+
+    it.each([0, 61_000, 5 * 60 * 1_000])('accepts a fresh external attempt on a clock %i ms slow', async (slowMs) => {
+      const { harness, results } = startSkewedLogin(slowMs);
+      await settleLogin();
+      expect(harness.openExternal).toHaveBeenCalledOnce();
+      expect(results[0]).toMatchObject({ kind: 'authenticated' });
+    });
+
+    it('rejects an external attempt deadline beyond the skew bound', async () => {
+      const { harness, results } = startSkewedLogin(7 * 60 * 1_000);
+      await settleLogin();
+      expect(harness.openExternal).not.toHaveBeenCalled();
+      expect(results[0]).toMatchObject({
+        kind: 'failure', failure: { stage: 'attempt-create', reason: 'unauthorized' },
+      });
+    });
+
+    it('keeps the local attempt window within the protocol maximum on a slow clock', async () => {
+      const harness = createHarness();
+      harness.pollExternalAttempt.mockResolvedValue(success({ status: 'pending' }));
+      harness.setExternalBridge({ bridgeId: 'b'.repeat(32), parent: {}, targetOrigin: 'tauri://localhost' });
+      harness.readSession.mockResolvedValueOnce(success(UNAUTHENTICATED_SESSION));
+      vi.spyOn(harness.ports.clock, 'now').mockImplementation(() => Date.now() - 4 * 60 * 1_000);
+      const { facade, results } = startFacade(harness, 'wiki-iframe');
+      facade.startLogin('prompt', { returnTo: '/embed/applause' });
+      await settleLogin();
+      expect(harness.openExternal).toHaveBeenCalledOnce();
+      await vi.advanceTimersByTimeAsync(6 * 60 * 1_000);
+      expect(results).toMatchObject([{
+        kind: 'failure', failure: { stage: 'result-poll', reason: 'deadline-exceeded' },
+      }]);
+    });
+
+    it.each([0, 2_000, 4 * 60 * 1_000])('establishes and uses a DPoP grant on a clock %i ms slow', async (slowMs) => {
+      const { harness, facade, results } = startSkewedLogin(slowMs, WIKI_APPLAUSE_CONSUMER_POLICY_ID);
+      await settleLogin();
+      expect(results).toMatchObject([{ kind: 'authorized' }]);
+      expect(harness.writeDpopCredential).toHaveBeenCalledOnce();
+      const response = await facade.fetchConsumer(
+        WIKI_APPLAUSE_CONSUMER_POLICY_ID,
+        '/api/v1/characters/applause/quota?characterId=52',
+      );
+      expect(response.status).toBe(204);
+      expect(harness.dpopRequest).toHaveBeenCalledOnce();
+    });
+
+    it('rejects a DPoP grant issued beyond the skew bound', async () => {
+      const harness = createHarness();
+      harness.setExternalBridge({ bridgeId: 'b'.repeat(32), parent: {}, targetOrigin: 'tauri://localhost' });
+      harness.readSession.mockResolvedValue(success(UNAUTHENTICATED_SESSION));
+      harness.probeEmbedCookie.mockResolvedValue({ kind: 'failure', failure: {
+        kind: 'capability-unavailable', reason: 'cookie-roundtrip-missed',
+      } });
+      harness.pollDpopAttempt.mockImplementationOnce(async (attempt) => success({
+        status: 'succeeded',
+        attempt,
+        grant: dpopGrant(undefined, undefined, Math.floor(Date.now() / 1_000) + 6 * 60),
+      }));
+      const { facade, results } = startFacade(harness, 'wiki-iframe');
+      facade.startLogin('prompt', { consumerPolicyId: WIKI_APPLAUSE_CONSUMER_POLICY_ID });
+      await settleLogin();
+      expect(results[0]).toMatchObject({
+        kind: 'failure', failure: { stage: 'credential-establishment', reason: 'invalid-credential' },
+      });
+      expect(harness.writeDpopCredential).not.toHaveBeenCalled();
+    });
+
+    it('rejects an access token expiring beyond the skew bound', async () => {
+      const { harness, facade } = startSkewedLogin(0, WIKI_APPLAUSE_CONSUMER_POLICY_ID);
+      await settleLogin();
+      harness.exchangeDpopToken.mockImplementationOnce(async (request) => success({
+        consumerPolicyId: request.consumerPolicyId,
+        tokenType: 'DPoP',
+        accessToken: 'access.header.signature',
+        expiresAt: new Date(Date.now() + 11 * 60 * 1_000).toISOString(),
+      }));
+      const response = await facade.fetchConsumer(
+        WIKI_APPLAUSE_CONSUMER_POLICY_ID,
+        '/api/v1/characters/applause/quota?characterId=52',
+      );
+      expect(response.status).toBe(503);
+      expect(harness.dpopRequest).not.toHaveBeenCalled();
+    });
+
+    it('does not cache an access token past its lifetime on a slow clock', async () => {
+      const { harness, facade } = startSkewedLogin(2 * 60 * 1_000, WIKI_APPLAUSE_CONSUMER_POLICY_ID);
+      await settleLogin();
+      const path = '/api/v1/characters/applause/quota?characterId=52';
+      await facade.fetchConsumer(WIKI_APPLAUSE_CONSUMER_POLICY_ID, path);
+      await facade.fetchConsumer(WIKI_APPLAUSE_CONSUMER_POLICY_ID, path);
+      expect(harness.exchangeDpopToken).toHaveBeenCalledOnce();
+      vi.setSystemTime(Date.now() + 5 * 60 * 1_000 + 1_000);
+      await facade.fetchConsumer(WIKI_APPLAUSE_CONSUMER_POLICY_ID, path);
+      expect(harness.exchangeDpopToken).toHaveBeenCalledTimes(2);
+    });
+  });
+
   it('ignores a late DPoP create result from a replaced generation', async () => {
     const harness = createHarness();
     harness.setExternalBridge({
