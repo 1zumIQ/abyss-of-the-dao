@@ -1,6 +1,6 @@
 import { createServer } from 'node:http';
 
-import { createEntryLayoutReadModels } from './read-models';
+import { createEntryLayoutReadModels, type EntryLayoutFixtureMode } from './read-models';
 
 import {
   compileFixtureStyles,
@@ -9,7 +9,7 @@ import {
 } from '@daoyuan/config/testing/browser-fixture';
 
 export async function startEntryLayoutFixture(
-  mode: 'worldbook' | 'long-regex' = 'worldbook',
+  mode: EntryLayoutFixtureMode = 'worldbook',
 ): Promise<StaticReactSpa> {
   const directory = new URL('.', import.meta.url);
   const compiledStyles = await compileFixtureStyles(new URL('../styles.css', directory));
