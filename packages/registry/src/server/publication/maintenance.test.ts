@@ -19,6 +19,9 @@ import {
 import {
   registrySnapshotPublicationSourceCodec,
 } from '@daoyuan/registry/domain';
+import {
+  REGISTRY_CONSUMER_CACHE_REFRESH_MAX_REQUESTS,
+} from '@daoyuan/registry/domain/consumer-cache-invalidation';
 
 import { composeRegistryBootstrapBaseV1 } from './index-composer';
 import {
@@ -343,8 +346,30 @@ describe('Workshop Registry maintenance', () => {
     }).runScheduledMaintenance();
 
     expect(execution).toMatchObject({
-      initialDrain: { hasContentChanges: content },
+      initialDrain: { hasContentChanges: content, requestIds: [IDS.request] },
       action: { kind: 'none', reason: 'descriptor_fresh' },
+    });
+  });
+
+  it('retains every completed drain identity for a combined refresh after maintenance', async () => {
+    const v51 = await loadPublishedCardManifest('5.1.0');
+    const base = await composeRegistryBootstrapBaseV1({ cardManifests: [v51], packages: [] });
+    const secondRequest = '018f2000-0000-7000-8000-000000000003';
+    const port = createPort({
+      base: await currentBase(base.verifiedIndex, NOW),
+      drainResults: [
+        succeeded('card_manifests_changed', 'committed', true),
+        { ...succeeded('snapshot_renewal', 'recovered'), requestId: secondRequest },
+      ],
+    });
+    const execution = await createWorkshopRegistryMaintenanceService({
+      publication: port,
+      loadCardManifests: async () => [v51],
+      now: () => NOW,
+    }).runScheduledMaintenance();
+    expect(execution.initialDrain).toEqual({
+      succeededCount: 2, recoveredCount: 1, hasMore: false, hasContentChanges: true,
+      requestIds: [IDS.request, secondRequest],
     });
   });
 
@@ -818,6 +843,10 @@ describe('Workshop Registry maintenance', () => {
       },
       action: { kind: 'none', reason: 'backlog_remaining' },
     });
+    // The consumer refreshes exactly these committed identities in one header.
+    expect(WORKSHOP_REGISTRY_MAINTENANCE_MAX_INITIAL_DRAINS).toBeLessThanOrEqual(
+      REGISTRY_CONSUMER_CACHE_REFRESH_MAX_REQUESTS,
+    );
     expect(port.prepareMaintenanceRequest).not.toHaveBeenCalled();
     expect(events.filter((event) => event === 'drain')).toHaveLength(
       WORKSHOP_REGISTRY_MAINTENANCE_MAX_INITIAL_DRAINS,

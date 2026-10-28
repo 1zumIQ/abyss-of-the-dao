@@ -4,6 +4,22 @@ import { NextRequest, NextResponse } from 'next/server';
 
 import { createWorkshopAccessProxy } from '@/platform/access/proxy';
 
+const PUBLIC_CONSUMER_CACHE_PAGE = /^\/workshop\/(?:packages\/[^/]+(?:\/releases\/[^/]+)?|publishers\/[^/]+)\/?$/u;
+
+/** Give dynamic-segment aliases the same localized page invalidation tag. */
+function canonicalConsumerPageRewrite(rewrite: string): string | null {
+  try {
+    const url = new URL(rewrite);
+    url.pathname = url.pathname.split('/').map(segment => (
+      encodeURIComponent(decodeURIComponent(segment))
+    )).join('/');
+    const route = publicPathname(url.pathname, '/workshop');
+    return PUBLIC_CONSUMER_CACHE_PAGE.test(route) ? url.toString() : null;
+  } catch {
+    return null;
+  }
+}
+
 function isWorkshopPage(pathname: string): boolean {
   return (pathname === '/workshop' || pathname.startsWith('/workshop/'))
     && pathname !== '/workshop/api'
@@ -25,6 +41,13 @@ export function createWorkshopLocaleProxy(accessProxy = createWorkshopAccessProx
 
     const destination = rewrite && !internalAlias ? new NextRequest(new URL(rewrite), request) : request;
     const localized = localeMiddleware(destination, '/workshop');
+    const localizedRewrite = localized.headers.get('x-middleware-rewrite');
+    const canonicalRewrite = localizedRewrite === null
+      ? null
+      : canonicalConsumerPageRewrite(localizedRewrite);
+    if (canonicalRewrite !== null) {
+      localized.headers.set('x-middleware-rewrite', canonicalRewrite);
+    }
     for (const [name, value] of access.headers) {
       if (name === 'vary') localized.headers.append(name, value);
       else if (name !== 'x-middleware-next' && name !== 'x-middleware-rewrite') localized.headers.set(name, value);

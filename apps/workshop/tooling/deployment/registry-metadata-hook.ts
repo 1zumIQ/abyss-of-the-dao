@@ -1,6 +1,9 @@
 import { z } from 'zod';
 
-import { registryMetadataQueueMessageCodec } from '@daoyuan/registry/domain';
+import {
+  registryMetadataQueueMessageCodec,
+  type RegistryMetadataQueueMessageDataV1,
+} from '@daoyuan/registry/domain';
 import {
   pushWorkshopCloudflareQueueMessage,
   resolveWorkshopCloudflareQueueId,
@@ -31,6 +34,8 @@ export async function prepareWorkshopRegistryDeploymentHook(
     accountId: string;
     apiToken: string | null | undefined;
     target: WorkshopDeploymentTarget;
+    /** Defaults to the forced reconciliation that follows an active deploy. */
+    message?: RegistryMetadataQueueMessageDataV1;
   }>,
   fetchImplementation: typeof fetch = fetch,
 ): Promise<WorkshopRegistryDeploymentHook> {
@@ -43,9 +48,9 @@ export async function prepareWorkshopRegistryDeploymentHook(
     workshopRegistryMetadataQueueNames[input.target],
     fetchImplementation,
   );
-  const message = registryMetadataQueueMessageCodec.encode({
-    kind: 'card_manifest_reconciliation',
-  });
+  const message = registryMetadataQueueMessageCodec.encode(
+    input.message ?? { kind: 'card_manifest_reconciliation' },
+  );
   return Object.freeze({
     publish: () => pushWorkshopCloudflareQueueMessage(
       configuration,
