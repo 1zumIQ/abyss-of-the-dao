@@ -536,7 +536,8 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
   }
 
   async requireSession(): Promise<BrowserAuthSessionResult> {
-    if (this.#session) return { kind: 'authenticated', session: this.#session };
+    const session = this.#session;
+    if (session && this.#hasValidCookieSession()) return { kind: 'authenticated', session };
     return this.#publicSessionResult(await this.#loadSession());
   }
 
@@ -2015,9 +2016,14 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
       result,
     ): Promise<SessionLoadOutcome> => {
       if (generation !== this.#sessionRequestGeneration) {
-        return !requireFreshResponse && this.#session
-          ? { kind: 'authenticated', session: this.#session }
-          : { kind: 'superseded' };
+        if (!requireFreshResponse) {
+          return this.#session
+            ? { kind: 'authenticated', session: this.#session }
+            : { kind: 'superseded' };
+        }
+        return this.#supersededConfirmation(
+          result.kind === 'success' && result.value.authenticated ? result.value : undefined,
+        );
       }
       if (result.kind === 'failure') {
         this.#notifyFailure(result.failure);
@@ -2025,7 +2031,11 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
         return result;
       }
       if (result.value.authenticated) {
-        if (!await this.#applySession(result.value, generation)) return { kind: 'superseded' };
+        if (!await this.#applySession(result.value, generation)) {
+          return requireFreshResponse
+            ? this.#supersededConfirmation(result.value)
+            : { kind: 'superseded' };
+        }
         return { kind: 'authenticated', session: result.value };
       }
       if (!await this.#applySession(result.value, generation)) return { kind: 'superseded' };
@@ -2041,6 +2051,20 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
     });
     if (!requireFreshResponse) this.#loadPromise = request;
     return request;
+  }
+
+  /**
+   * A newer read replaced a fresh confirmation. Accept it only when that read
+   * settled on the same session, so another account or session still fails.
+   */
+  async #supersededConfirmation(
+    confirmed: AuthenticatedSession | undefined,
+  ): Promise<SessionLoadOutcome> {
+    if (!confirmed) return { kind: 'superseded' };
+    await this.#loadPromise?.catch(() => undefined);
+    return this.#session?.sessionKey === confirmed.sessionKey
+      ? { kind: 'authenticated', session: this.#session }
+      : { kind: 'superseded' };
   }
 
   #reloadSession(

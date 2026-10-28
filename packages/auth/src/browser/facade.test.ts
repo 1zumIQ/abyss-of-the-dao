@@ -1428,6 +1428,52 @@ describe('browser Auth facade characterization', () => {
     expect(facade.getSnapshot().status).toBe('unauthenticated');
   });
 
+  it.each([
+    { refreshed: AUTHENTICATED_SESSION, expected: { kind: 'authenticated' } },
+    { refreshed: REPLACEMENT_SESSION, expected: { kind: 'failure', failure: { reason: 'session-superseded' } } },
+  ])('keeps relay login only when a concurrent refresh confirms the same session ($refreshed.sessionKey)', async ({
+    refreshed, expected,
+  }) => {
+    const harness = createHarness();
+    const confirmation = deferred<AuthHttpResult<AuthSessionResponse>>();
+    harness.readSession.mockResolvedValueOnce(success(UNAUTHENTICATED_SESSION));
+    harness.setExternalBridge({ bridgeId: 'b'.repeat(32), parent: {}, targetOrigin: 'tauri://localhost' });
+    const { facade, results } = startFacade(harness, 'wiki-iframe');
+    harness.readSession
+      .mockReturnValueOnce(confirmation.promise)
+      .mockResolvedValueOnce(success(refreshed));
+
+    facade.startLogin('prompt', { returnTo: '/embed/applause' });
+    await flushMicrotasks();
+    await vi.advanceTimersByTimeAsync(500);
+    await flushMicrotasks();
+    expect(facade.getSnapshot().flow.phase).toBe('verifying-session');
+    harness.emitSessionBroadcast();
+    await flushMicrotasks();
+    confirmation.resolve(success(AUTHENTICATED_SESSION));
+    await flushMicrotasks();
+
+    expect(results).toMatchObject([expected]);
+    expect(facade.getSnapshot().session?.sessionKey).toBe(refreshed.sessionKey);
+  });
+
+  it('reloads a cached session that has passed its expiry before requiring it', async () => {
+    const harness = createHarness();
+    harness.readSession.mockResolvedValueOnce(success({
+      ...AUTHENTICATED_SESSION,
+      expiresAt: new Date(Date.now() + 60_000).toISOString(),
+    })).mockResolvedValueOnce(success(UNAUTHENTICATED_SESSION));
+    const { facade } = startFacade(harness);
+    await expect(facade.requireSession()).resolves.toMatchObject({ kind: 'authenticated' });
+    await expect(facade.requireSession()).resolves.toMatchObject({ kind: 'authenticated' });
+    expect(harness.readSession).toHaveBeenCalledOnce();
+
+    vi.setSystemTime(Date.now() + 61_000);
+    await expect(facade.requireSession()).resolves.toMatchObject({ kind: 'unauthenticated' });
+    expect(harness.readSession).toHaveBeenCalledTimes(2);
+    expect(facade.getSnapshot().session).toBeUndefined();
+  });
+
   it('uses the verified external relay after the Workshop Cookie preflight without reserving a popup', async () => {
     const harness = createHarness();
     const bridge = {
