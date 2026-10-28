@@ -95,6 +95,26 @@ for (const viewport of [
   });
 }
 
+test('desktop toasts sit above the collapsed preview and leave its actions reachable', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto(`${fixture.origin}/?expanded=false`);
+  await scrollToPageEnd(page);
+  await page.getByRole('button', { name: 'Show preview notification', exact: true }).click();
+
+  const preview = page.getByRole('region', { name: 'Preview', exact: true });
+  const notifications = page.getByRole('region', { name: 'Notifications', exact: true });
+  const options = { name: 'Preview notification', exact: true, includeHidden: true } as const;
+  const toast = notifications.getByRole('dialog', options).or(notifications.getByRole('alertdialog', options));
+  await expect(toast).toBeVisible();
+  await expect.poll(async () => {
+    const [previewBox, toastBox] = await Promise.all([preview.boundingBox(), toast.boundingBox()]);
+    if (!previewBox || !toastBox) return null;
+    return previewBox.y - toastBox.y - toastBox.height;
+  }).toBeGreaterThanOrEqual(12);
+  await page.getByRole('button', { name: 'Expand preview', exact: true }).click({ trial: true });
+});
+
 // The fixture button mirrors a padded image control. The real gallery thumb fills its button and its
 // image is natively draggable, so this gesture is only reachable there through padded variants.
 test.describe('touch preview', () => {
