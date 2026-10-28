@@ -14,7 +14,7 @@ type Props<Item extends PublicPackageListItemV1> = Pick<PackageGridProps<Item>,
 function MasonryPackageCardContent<Item extends PublicPackageListItemV1>({
   item, downloadCount, showPublisher, renderAction, renderStatus,
 }: Props<Item>) {
-  return <PackageCard item={item} layout="gallery" downloadCount={downloadCount}
+  return <PackageCard item={item} downloadCount={downloadCount}
     showPublisher={showPublisher} action={renderAction?.(item)} status={renderStatus?.(item)} />;
 }
 

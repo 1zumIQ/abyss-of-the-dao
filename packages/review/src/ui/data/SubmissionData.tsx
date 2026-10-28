@@ -112,7 +112,7 @@ export function SubmissionData({
   const workspaceTargetId = workspaceState.submissionId === submissionId
     ? workspaceState.targetId
     : 'review-section-decision';
-  const openWorkspace = useCallback((targetId = 'review-section-decision') => {
+  const openWorkspace = useCallback((targetId = 'review-section-relations') => {
     contentNavigationRef.current = null;
     const activeElement = document.activeElement;
     workspaceReturnFocusRef.current = activeElement instanceof HTMLElement

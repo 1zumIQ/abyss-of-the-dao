@@ -39,6 +39,153 @@ async function openWorkspace(page: Page, listOnly = false) {
   await page.evaluate(() => document.fonts.ready);
 }
 
+test.describe('script entries', () => {
+  let scriptFixture: StaticReactSpa;
+  test.beforeAll(async () => { scriptFixture = await startEntryLayoutFixture('script'); });
+  test.afterAll(async () => { await scriptFixture.close(); });
+  test.beforeEach(async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto(`${scriptFixture.origin}/workshop/drafts/layout/entries`);
+    await expect(page.getByLabel('Script name', { exact: true })).toHaveValue('互动面板');
+  });
+
+  test('source editors and button controls stay within their layout rows', async ({ page }) => {
+    for (const label of ['Code', 'Script data (JSON)']) {
+      const editor = page.getByLabel(label, { exact: true });
+      await expect(editor).toBeVisible();
+      const editorBox = await editor.boundingBox();
+      const fieldBox = await editor.locator('xpath=ancestor::*[@role="group"][1]').boundingBox();
+      const headingBox = await page.getByText(label, { exact: true }).boundingBox();
+      const uploadBox = await page.getByRole('button', {
+        name: `Upload ${label === 'Code' ? 'JavaScript' : 'JSON'} file`,
+        exact: true,
+      }).boundingBox();
+      expect(editorBox).not.toBeNull();
+      expect(fieldBox).not.toBeNull();
+      expect(headingBox).not.toBeNull();
+      expect(uploadBox).not.toBeNull();
+      expect(editorBox!.y).toBeGreaterThanOrEqual(fieldBox!.y);
+      expect(editorBox!.y + editorBox!.height).toBeLessThanOrEqual(fieldBox!.y + fieldBox!.height + 1);
+      expect(Math.abs(uploadBox!.y + uploadBox!.height / 2 - headingBox!.y - headingBox!.height / 2)).toBeLessThan(4);
+    }
+    const firstButton = page.getByLabel('Button 1 name', { exact: true });
+    const nameBox = await firstButton.boundingBox();
+    const dragBox = await page.getByRole('button', { name: 'Drag to reorder button 1', exact: true }).boundingBox();
+    const visibleBox = await page.getByRole('checkbox', { name: 'Button 1 visible', exact: true }).boundingBox();
+    const removeBox = await page.getByRole('button', { name: 'Remove button 1', exact: true }).boundingBox();
+    expect(nameBox).not.toBeNull();
+    expect(dragBox).not.toBeNull();
+    expect(visibleBox).not.toBeNull();
+    expect(removeBox).not.toBeNull();
+    const centerY = (box: Readonly<{ y: number; height: number }>) => box.y + box.height / 2;
+    expect(Math.abs(centerY(nameBox!) - centerY(dragBox!))).toBeLessThan(4);
+    expect(Math.abs(centerY(nameBox!) - centerY(visibleBox!))).toBeLessThan(4);
+    expect(Math.abs(centerY(nameBox!) - centerY(removeBox!))).toBeLessThan(4);
+    const showButtonsBox = await page.getByText('Show buttons', { exact: true }).boundingBox();
+    const showButtonsToggleBox = await page.getByRole('checkbox', { name: 'Show buttons', exact: true }).boundingBox();
+    const addButtonBox = await page.getByRole('button', { name: 'Add button', exact: true }).boundingBox();
+    expect(showButtonsBox).not.toBeNull();
+    expect(showButtonsToggleBox).not.toBeNull();
+    expect(addButtonBox).not.toBeNull();
+    expect(Math.abs(centerY(showButtonsBox!) - centerY(showButtonsToggleBox!))).toBeLessThan(4);
+    expect(Math.abs(centerY(showButtonsBox!) - centerY(addButtonBox!))).toBeLessThan(4);
+  });
+
+  test('mobile script controls use compact shared heights', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const viewControl = page.getByRole('group', { name: 'Author notes view', exact: true });
+    const viewControlBox = await viewControl.boundingBox();
+    const sourceViewBox = await viewControl.getByRole('button', { name: 'Source', exact: true }).boundingBox();
+    const mobileAddButtonBox = await page.getByRole('button', { name: 'Add button', exact: true }).boundingBox();
+    expect(viewControlBox).not.toBeNull();
+    expect(sourceViewBox).not.toBeNull();
+    expect(mobileAddButtonBox).not.toBeNull();
+    expect(viewControlBox!.height).toBe(36);
+    expect(sourceViewBox!.height).toBe(28);
+    expect(mobileAddButtonBox!.height).toBe(36);
+    const readonlySummaryBox = await page.locator('details')
+      .filter({ hasText: 'View entry data (read-only)' })
+      .locator('summary')
+      .boundingBox();
+    expect(readonlySummaryBox).not.toBeNull();
+    expect(readonlySummaryBox!.height).toBeGreaterThanOrEqual(36);
+    expect(readonlySummaryBox!.height).toBeLessThan(40);
+    await expect(page.getByRole('button', { name: 'Drag to reorder button 1', exact: true })).toBeVisible();
+    await expect(page.getByRole('checkbox', { name: 'Button 1 visible', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Remove button 1', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Add button', exact: true })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  });
+
+  test('button handles support drag reordering', async ({ page }) => {
+    await expect(page.getByRole('button', { name: 'Drag to reorder button 1' })).toBeEnabled();
+    const dragHandle = page.getByRole('button', { name: 'Drag to reorder button 1' });
+    const dragTarget = page.getByLabel('Button 2 name');
+    await dragHandle.scrollIntoViewIfNeeded();
+    const sourceBox = await dragHandle.boundingBox();
+    const targetBox = await dragTarget.boundingBox();
+    if (!sourceBox || !targetBox) throw new Error('Button sort geometry is unavailable');
+    await page.mouse.move(sourceBox.x + sourceBox.width / 2, sourceBox.y + sourceBox.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(sourceBox.x + sourceBox.width / 2, sourceBox.y + sourceBox.height / 2 + 10, { steps: 4 });
+    await page.mouse.move(targetBox.x + targetBox.width / 2, targetBox.y + targetBox.height / 2, { steps: 12 });
+    await page.mouse.up();
+    await expect(page.getByLabel('Button 1 name')).toHaveValue('Open character sheet');
+    await expect(page.getByLabel('Button 2 name')).toHaveValue('Roll initiative');
+  });
+
+  test('button handles support keyboard reordering', async ({ page }) => {
+    const handle = page.getByRole('button', { name: 'Drag to reorder button 1' });
+    await handle.scrollIntoViewIfNeeded();
+    await handle.focus();
+    await expect(handle).toBeFocused();
+    await handle.press('Space');
+    const announcement = page.locator('[role="status"]').filter({ hasText: 'Button 1 name' });
+    await expect(announcement).toContainText('moved to the position');
+    await page.keyboard.press('ArrowDown');
+    await expect(announcement).toContainText('position of Button 2 name');
+    await page.keyboard.press('Space');
+    await expect(announcement).toContainText('dropped at the position of Button 2 name');
+    await expect(page.getByLabel('Button 1 name')).toHaveValue('Open character sheet');
+    await expect(page.getByLabel('Button 2 name')).toHaveValue('Roll initiative');
+  });
+
+  test('source files replace valid text and preserve existing content on invalid files', async ({ page }) => {
+    await page.getByRole('button', { name: 'Upload JavaScript file', exact: true }).click();
+    await expect(page.getByRole('dialog', { name: 'Upload JavaScript', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Drop a JavaScript file here', exact: true })).toBeVisible();
+    await page.getByLabel('Select JavaScript file').setInputFiles({
+      name: 'panel.js', mimeType: 'text/javascript', buffer: Buffer.from('eventOn(tavern_events.MESSAGE_SENT, () => setVariables({ count: 2 }));'),
+    });
+    await expect(page.getByLabel('Code', { exact: true })).toContainText('setVariables');
+    await expect(page.getByRole('dialog')).toBeHidden();
+    await page.getByRole('button', { name: 'Upload JSON file', exact: true }).click();
+    await page.getByLabel('Select JSON file').setInputFiles({
+      name: 'data.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ count: 2, theme: 'dawn' })),
+    });
+    await expect(page.getByLabel('Script data (JSON)', { exact: true })).toContainText('dawn');
+    await page.getByText('View entry data (read-only)', { exact: true }).click();
+    const entryData = page.locator('details').filter({ hasText: 'View entry data (read-only)' });
+    await expect(entryData).toContainText('"theme": "dawn"');
+    await page.getByText('View entry data (read-only)', { exact: true }).click();
+
+    await page.getByRole('button', { name: 'Upload JSON file', exact: true }).click();
+    await page.getByLabel('Select JSON file').setInputFiles({
+      name: 'invalid.json', mimeType: 'application/json', buffer: Buffer.from('[]'),
+    });
+    await expect(page.getByText('Enter a JSON object. Invalid JSON is not saved.')).toBeVisible();
+    await expect(page.getByLabel('Script data (JSON)', { exact: true })).toContainText('dawn');
+    await page.getByText('View entry data (read-only)', { exact: true }).click();
+    await expect(entryData).toContainText('"theme": "dawn"');
+    await page.getByText('View entry data (read-only)', { exact: true }).click();
+
+    await page.getByRole('button', { name: 'Upload JavaScript file', exact: true }).click();
+    await page.getByLabel('Select JavaScript file').setInputFiles({ name: 'empty.js', mimeType: 'text/javascript', buffer: Buffer.alloc(0) });
+    await expect(page.getByRole('alert').filter({ hasText: 'empty or exceeds' })).toBeVisible();
+    await expect(page.getByLabel('Code', { exact: true })).toContainText('setVariables');
+  });
+});
+
 function entryButton(page: Page, number: number) {
   return page.getByRole('region', { name: "Worldbook and character order", exact: true })
     .getByRole('button', { name: `Worldbook 条目 ${number}`, exact: true });
@@ -384,6 +531,9 @@ test('narrow screens can reach the final entry and return from its detail to the
   const finishRead = await interceptEntryReads(page);
   const last = entryButton(page, 36);
   await last.scrollIntoViewIfNeeded();
+  const lastBox = await last.boundingBox();
+  expect(lastBox).not.toBeNull();
+  expect(lastBox!.height).toBe(36);
   await expectFullyReachable(last);
   await page.screenshot({ path: test.info().outputPath('mobile-list-end.png') });
   await last.click();

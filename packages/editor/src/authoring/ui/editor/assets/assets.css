@@ -485,8 +485,12 @@
   }
 }
 
-/* Below 40rem, sorting controls retain large touch targets and the image library uses two columns. */
+/* Below 40rem, controls keep their component scale and the image library uses two columns. */
 @media (max-width: 40rem) {
+  .c-assets-style-item {
+    min-height: var(--control-block-size-mobile);
+  }
+
   .c-assets-gallery {
     --assets-gallery-columns: 2;
     column-gap: var(--space-2);

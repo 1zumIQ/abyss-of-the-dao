@@ -830,6 +830,10 @@
     padding-block-end: var(--space-12);
   }
 
+  .c-review-details > summary {
+    min-height: var(--control-block-size-mobile);
+  }
+
   .c-review-workspace__trigger--dock {
     inline-size: var(--control-block-size-mobile);
     block-size: var(--control-block-size-mobile);
