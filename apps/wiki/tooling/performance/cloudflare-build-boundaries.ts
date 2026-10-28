@@ -1,6 +1,7 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { findClientSyntaxViolations } from '@daoyuan/verification/client-syntax-baseline';
 import { buildImportGraph } from '@daoyuan/verification/module-boundaries/graph';
 import {
   clientChunksForRoutes,
@@ -24,6 +25,10 @@ export function wikiCloudflareBuildBoundaries(): Plugin {
     generateBundle(_options, bundle) {
       if (this.environment.name !== 'client') return;
       const chunks = Object.values(bundle).filter(output => output.type === 'chunk');
+      const syntaxViolations = findClientSyntaxViolations(chunks);
+      if (syntaxViolations.length > 0) {
+        throw new Error(`Wiki client JS exceeds the browser syntax baseline:\n${syntaxViolations.join('\n')}`);
+      }
       const graph = buildImportGraph({
         projectRoot: path.resolve(appRoot, '../..'),
         tsconfigPath: path.join(appRoot, 'tsconfig.json'),
