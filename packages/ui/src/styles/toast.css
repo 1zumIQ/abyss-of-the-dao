@@ -219,11 +219,11 @@
     min-block-size: var(--control-block-size-mobile);
   }
 
-  /* The touch target reaches into the content padding, so the icon keeps its
-     desktop position and a one-line toast keeps its height. */
+  /* The compact close control sits inside the content padding, keeping a
+     one-line toast at the shared mobile control height. */
   .c-toaster__close {
-    min-inline-size: var(--touch-target-min-size);
-    min-block-size: var(--touch-target-min-size);
+    min-inline-size: var(--control-block-size-mobile);
+    min-block-size: var(--control-block-size-mobile);
     margin: -0.75rem -0.75rem -0.75rem 0;
   }
 }

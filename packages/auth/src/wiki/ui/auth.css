@@ -278,6 +278,11 @@
 }
 
 @media (max-width: 45rem) {
+  .c-auth-button {
+    min-height: var(--control-block-size-mobile);
+    padding-block: var(--space-1);
+  }
+
   .c-auth-dialog__content--prompt {
     width: min(calc(100vw - 2rem), 22rem);
     max-height: min(calc(100dvh - 2rem), 36rem);

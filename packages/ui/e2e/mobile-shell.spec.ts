@@ -49,6 +49,18 @@ async function menuOverflow(page: Page) {
 }
 
 test.describe('mobile menu height', () => {
+  test('topbar actions and menu rows use the shared control height', async ({ page }) => {
+    await openFixture(page);
+    const topbarAction = await page.getByRole('button', { name: 'Open filters and settings', exact: true }).boundingBox();
+    expect(topbarAction).not.toBeNull();
+    expect(topbarAction!.height).toBe(36);
+
+    const { menu } = await openAdministrationMenu(page);
+    const menuItem = await menu.getByRole('menuitem', { name: 'Review queue', exact: true }).boundingBox();
+    expect(menuItem).not.toBeNull();
+    expect(menuItem!.height).toBe(36);
+  });
+
   for (const viewport of [
     { width: 360, height: 623 },
     { width: 360, height: 640 },
@@ -67,7 +79,7 @@ test.describe('mobile menu height', () => {
   }
 
   test('scrolls above the tab bar only when enlarged text exceeds the space', async ({ page }) => {
-    await page.setViewportSize({ width: 360, height: 640 });
+    await page.setViewportSize({ width: 360, height: 480 });
     await openFixture(page, '?root=20');
     const { menu, tabs } = await openAdministrationMenu(page);
 
