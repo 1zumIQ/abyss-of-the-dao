@@ -91,7 +91,7 @@ describe('Workshop Tavern durable state', () => {
     );
 
     expect(entry.extra?.[WORKSHOP_TAVERN_EXTRA_KEY]).toMatchObject({
-      schemaVersion: 3,
+      schemaVersion: 2,
       data: ledger,
     });
     expect(entry.extra?.[WORKSHOP_TAVERN_COMPONENT_SELECTION_EXTRA_KEY])
@@ -265,11 +265,11 @@ describe('Workshop Tavern durable state', () => {
     })).toBeNull();
   });
 
-  it('writes ledger v3, reads shipped v1/v2, and excludes old Scripts writers', () => {
+  it('writes a scriptless ledger as shipped v2 and reads v1/v2/v3', () => {
     const ledger = exactLedger();
     const current = createWorkshopTavernControlEntry('ledger', 11, ledger);
     expect(current.extra?.[WORKSHOP_TAVERN_EXTRA_KEY]).toMatchObject({
-      schemaVersion: 3,
+      schemaVersion: 2,
       data: ledger,
     });
     expect(decodeWorkshopTavernLedgerEntry(current)).toEqual(ledger);
@@ -280,24 +280,59 @@ describe('Workshop Tavern durable state', () => {
       planHash: ledger.planHash,
       packages: ledger.packages,
     });
-    for (const schemaVersion of [1, 2]) {
+    for (const schemaVersion of [1, 2, 3]) {
       expect(decodeWorkshopTavernLedgerEntry(ledgerEntryWithEnvelope({
         schemaVersion,
         data: ledger,
       }))).toEqual(ledger);
     }
-    for (const schemaVersion of [1, 2]) {
-      const shippedReader = createCurrentVersionedEnvelopeCodec({
-        schemaVersion,
-        dataSchema: workshopTavernInstallationLedgerDataSchemaV1,
-      });
-      expect(shippedReader.safeDecode(current.extra?.[WORKSHOP_TAVERN_EXTRA_KEY]).success)
-        .toBe(false);
-    }
+    // A Scripts runtime released before script support reads it after a rollback.
+    const shippedReader = createCurrentVersionedEnvelopeCodec({
+      schemaVersion: 2,
+      dataSchema: workshopTavernInstallationLedgerDataSchemaV1,
+    });
+    expect(shippedReader.decode(current.extra?.[WORKSHOP_TAVERN_EXTRA_KEY]).data).toEqual(ledger);
     expect(decodeWorkshopTavernLedgerEntry(ledgerEntryWithEnvelope({
       schemaVersion: 99,
       data: ledger,
     }))).toBeNull();
+  });
+
+  it('writes the exact bytes of the shipped v2 Ledger writer for a scriptless inventory', () => {
+    // Golden bytes from the shipped Ledger v2 writer at bd3063dbe, before script support.
+    const shippedV2ControlEntry = '{"uid":7,"name":"DaoYuan Workshop · Installation Ledger","enabled":false,"strategy":{"type":"selective","keys":[],"keysSecondary":{"logic":"and_any","keys":[]},"scanDepth":"same_as_global"},"position":{"type":"at_depth","role":"system","depth":4,"order":100},"content":"","probability":0,"recursion":{"preventIncoming":true,"preventOutgoing":true,"delayUntil":null},"effect":{"sticky":null,"cooldown":null,"delay":null},"outletName":"","group":"","groupOverride":false,"groupWeight":100,"useGroupScoring":"same_as_global","matchWholeWords":null,"caseSensitive":null,"automationId":"","matchPersonaDescription":false,"matchCharacterDescription":false,"matchCharacterPersonality":false,"matchCharacterDepthPrompt":false,"matchScenario":false,"matchCreatorNotes":false,"triggers":[],"ignoreBudget":false,"extra":{"daoyuanWorkshop":{"schemaVersion":2,"data":{"kind":"installation-ledger","installationId":"01234567-89ab-4cde-8f01-23456789abcd","revision":3,"registry":{"trustDomain":"production","generation":"12","indexSha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},"planHash":"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee","packages":[{"packageId":"mod:publisher.example","displayName":"道源示例","installationOwnership":"automatic","version":"1.0.0","artifactSha256":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","releaseDocumentSha256":"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc","entries":[{"entryId":"worldbook-entry","displayName":"欧阳灵","images":[],"kind":"worldbook"},{"entryId":"character-entry","displayName":"角色","images":[],"kind":"character"},{"entryId":"regex-entry","kind":"regex","regexId":"11111111-2222-4333-8444-555555555555"}]}]}},"daoyuanWorkshopComponentSelection":{"schemaVersion":1,"data":{"kind":"component-selection","installationId":"01234567-89ab-4cde-8f01-23456789abcd","revision":3,"planHash":"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee","coreVersion":"5.3.0","cardManifestHash":"sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd","selectedComponentIds":["daoyuan.a"]}}}}';
+    const ledger = {
+      kind: 'installation-ledger' as const,
+      installationId: '01234567-89ab-4cde-8f01-23456789abcd',
+      revision: 3,
+      registry: { trustDomain: 'production' as const, generation: '12', indexSha256: 'a'.repeat(64) },
+      planHash: 'e'.repeat(64),
+      packages: [{
+        packageId: 'mod:publisher.example',
+        displayName: '道源示例',
+        installationOwnership: 'automatic' as const,
+        version: '1.0.0',
+        artifactSha256: 'b'.repeat(64),
+        releaseDocumentSha256: 'c'.repeat(64),
+        entries: [
+          { entryId: 'worldbook-entry', kind: 'worldbook' as const, displayName: '欧阳灵', images: [] },
+          { entryId: 'character-entry', kind: 'character' as const, displayName: '角色', images: [] },
+          { entryId: 'regex-entry', kind: 'regex' as const, regexId: '11111111-2222-4333-8444-555555555555' },
+        ],
+      }],
+    };
+    const selection = workshopTavernCapturedComponentSelectionSchemaV1.parse({
+      kind: 'component-selection',
+      installationId: ledger.installationId,
+      revision: ledger.revision,
+      planHash: ledger.planHash,
+      coreVersion: '5.3.0',
+      cardManifestHash: `sha256:${'d'.repeat(64)}`,
+      selectedComponentIds: ['daoyuan.a'],
+    });
+
+    expect(JSON.stringify(createWorkshopTavernControlEntry('ledger', 7, ledger, selection)))
+      .toBe(shippedV2ControlEntry);
   });
 
   it('records managed script IDs only in ledger v3', () => {
@@ -319,6 +354,14 @@ describe('Workshop Tavern durable state', () => {
     const entry = createWorkshopTavernControlEntry('ledger', 11, ledger);
     expect(entry.extra?.[WORKSHOP_TAVERN_EXTRA_KEY]).toMatchObject({ schemaVersion: 3 });
     expect(decodeWorkshopTavernLedgerEntry(entry)).toEqual(ledger);
+    // Shipped v2 cannot hold the script, so an earlier runtime rejects the Ledger.
+    for (const schemaVersion of [1, 2]) {
+      const shippedReader = createCurrentVersionedEnvelopeCodec({
+        schemaVersion,
+        dataSchema: workshopTavernInstallationLedgerDataSchemaV1,
+      });
+      expect(shippedReader.safeDecode(entry.extra?.[WORKSHOP_TAVERN_EXTRA_KEY]).success).toBe(false);
+    }
     // A script inventory entry under an older envelope is not a shipped shape.
     expect(decodeWorkshopTavernLedgerEntry(ledgerEntryWithEnvelope({
       schemaVersion: 2,

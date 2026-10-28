@@ -23,6 +23,10 @@ function sameExactMembers(actual: readonly string[], expected: readonly string[]
     && actual.every((value) => expectedSet.has(value));
 }
 
+// Known defect, reported separately and kept byte-identical until its own
+// fix: v2 counts script entries as Worldbook entries and gives them `regex/`
+// archive paths, so every Draft with a script fails `worldbook_order_incomplete`.
+// Its kind narrowing is explicitly exempt from the kind-behavior lint rule.
 export const archiveClosureRule = defineRule<ValidationSnapshotDataV3, ValidationRuleFindingV1>({
   ruleId: 'archive.submission-closure',
   ruleVersion: '2',
@@ -31,9 +35,11 @@ export const archiveClosureRule = defineRule<ValidationSnapshotDataV3, Validatio
     const findings: ValidationRuleFindingV1[] = [];
     const { data: draft } = snapshot.draft;
     const worldbookEntryIds = Object.entries(draft.entries)
+      // eslint-disable-next-line daoyuan-boundaries/entry-kind-narrowing -- Known archive.submission-closure defect, see the note above the rule.
       .filter(([, entry]) => entry.type !== 'regex')
       .map(([entryId]) => entryId);
     const regexEntryIds = Object.entries(draft.entries)
+      // eslint-disable-next-line daoyuan-boundaries/entry-kind-narrowing -- Known archive.submission-closure defect, see the note above the rule.
       .filter(([, entry]) => entry.type === 'regex')
       .map(([entryId]) => entryId);
 
@@ -61,6 +67,7 @@ export const archiveClosureRule = defineRule<ValidationSnapshotDataV3, Validatio
 
     const archivePaths = [
       ...Object.entries(draft.entries).map(([entryId, entry]) => (
+        // eslint-disable-next-line daoyuan-boundaries/entry-kind-narrowing -- Known archive.submission-closure defect, see the note above the rule.
         `${entry.type === 'worldbook' ? 'worldbooks' : entry.type === 'character' ? 'characters' : 'regex'}/${entryId}.json`
       )),
       ...(draft.readme === null ? [] : ['README.md']),

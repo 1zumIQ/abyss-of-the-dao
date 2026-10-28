@@ -8,11 +8,17 @@ import { loadPublishedCardManifest } from '@daoyuan/card-data/manifests';
 import { buildDymodArchive } from '@daoyuan/rules/dymod-archive';
 import { compileDymodContent } from '@daoyuan/domain/dymod/compiler';
 import { identifyOpeningDirectory, openingDirectoryLocator } from '@daoyuan/domain/registry/opening-directory';
-import { decodeReleaseDocumentWire, identifyReleaseDocument, releaseDocumentCounts } from '@daoyuan/domain/registry/release-document';
+import {
+  decodeReleaseDocumentWire,
+  encodeReleaseDocumentWireAt,
+  identifyReleaseDocument,
+  releaseDocumentCounts,
+  type ReleaseDocument,
+} from '@daoyuan/domain/registry/release-document';
 import { encodeRegistryIndexWire, identifyRegistryIndex, type RegistryIndex } from '@daoyuan/domain/registry/snapshot';
 import { createEd25519RegistrySnapshotDescriptorSignerV1 } from '@daoyuan/registry/server/publication/signer';
 import { createPublishedWorkshopTrustedCatalogLoader } from '@daoyuan/validation/resolution/server';
-import { submissionContentCodec, type SubmissionContentDataV3 } from '@daoyuan/domain/submission/content';
+import { submissionContentCodec, type SubmissionContentData } from '@daoyuan/domain/submission/content';
 import { createDymodTestBuild, dymodTestPublicKeyValue, dymodTestSigningKeyId } from '@daoyuan/rules/testing/dymod-archive-fixtures';
 import { createDymodTestWorldbook } from '@daoyuan/domain/mod-content/testing/fixtures';
 
@@ -53,9 +59,9 @@ const releases = [
   { key: 'mixed@1.0.0', name: 'mixed', recordId: '01890d57-02d8-7cc1-98a1-1234567890c2', version: '1.0.0' },
 ] as const;
 
-function content(release: typeof releases[number]): SubmissionContentDataV3 {
+function content(release: typeof releases[number]): SubmissionContentData {
   const ordering = { worldbookOrder: [] as string[], regexOrder: [] as string[], styleOrder: [], openingPresetOrder: [], scriptOrder: [] as string[] };
-  const entries: SubmissionContentDataV3['entries'] = {};
+  const entries: SubmissionContentData['entries'] = {};
   if (release.name === 'script_only') {
     const columns = release.version === '1.0.0' ? 1 : 2;
     entries[entryIds.panel] = { type: 'script', content: script('Status panel', release.version, true, columns) };
@@ -78,7 +84,7 @@ function content(release: typeof releases[number]): SubmissionContentDataV3 {
     package: { type: 'mod', id: `mod:${publisherId}.${release.name}`, name: `${publisherId}.${release.name}`, version: release.version, displayName: `Script acceptance ${release.name}`, publisherId },
     summary: 'Disposable native script installation acceptance', tags: ['utility'],
     dependencies: { 'daoyuan.worldbook.core.mvu': OPENING_CORE_VERSIONS.join(' || ') }, conflicts: {},
-    entries, openingPresets: {}, ordering, readme: null, styles: {}, assets: {},
+    contentVersion: 2, entries, openingPresets: {}, ordering, readme: null, styles: {}, assets: {},
   }).data;
 }
 
@@ -89,11 +95,14 @@ const built = await Promise.all(releases.map(async release => {
   const submission = content(release);
   const compiled = compileDymodContent({ submissionContent: submission, verifiedPublicBlobs: [] });
   const archive = await buildDymodArchive(compiled, { ...fixture.options, verificationContext: { ...fixture.options.verificationContext, expectedPackage: submission.package, packageRecordId: release.recordId, trustedCatalog } });
-  const document = await identifyReleaseDocument({ schemaVersion: 3, package: submission.package, summary: submission.summary, tags: submission.tags,
+  // The ReleaseDocument follows the signed Manifest's version and entry-content tag, as the projector does.
+  const document = await identifyReleaseDocument(encodeReleaseDocumentWireAt(compiled.manifestVersion, {
+    schemaVersion: 3, contentVersion: compiled.manifestVersion === 3 ? compiled.manifestPayloadSource.contentVersion : 1,
+    package: submission.package, summary: submission.summary, tags: submission.tags,
     artifact: { sha256: archive.artifactSha256, byteLength: archive.artifactBytes.byteLength, mediaType: 'application/vnd.daoyuan.dymod+zip' },
-    dependencies: submission.dependencies, conflicts: submission.conflicts, entries: compiled.entries, openingPresets: {},
-    ordering: submission.ordering, readme: null, styles: {}, assets: {} });
-  return { release, submission, archive, document };
+    dependencies: submission.dependencies, conflicts: submission.conflicts, entries: compiled.entries as ReleaseDocument['entries'], openingPresets: {},
+    ordering: submission.ordering, readme: null, styles: {}, assets: {} }));
+  return { release, submission, archive, document, current: decodeReleaseDocumentWire(JSON.parse(new TextDecoder().decode(document.bytes))) };
 }));
 const directory = await identifyOpeningDirectory({ schemaVersion: 1, data: { sources: [], presets: [], atoms: {} } });
 const now = Date.now();
@@ -105,10 +114,10 @@ const index: RegistryIndex = {
     return {
       packageId: first.submission.package.id, type: 'mod' as const, availability: 'available' as const,
       publisher: { publisherId, currentDisplayName: 'Local acceptance', currentAvatarUrl: null },
-      releases: members.map(({ release, submission, archive, document }) => ({
+      releases: members.map(({ release, submission, archive, document, current }) => ({
         version: release.version, availability: 'available' as const, displayName: submission.package.displayName,
         summary: submission.summary, tags: submission.tags, publishedAt: new Date(now - 1000).toISOString(),
-        counts: releaseDocumentCounts(decodeReleaseDocumentWire(JSON.parse(new TextDecoder().decode(document.bytes)))),
+        contentVersion: current.contentVersion, counts: releaseDocumentCounts(current),
         dependencies: submission.dependencies, conflicts: submission.conflicts, thumbnail: null,
         artifact: { sha256: archive.artifactSha256, byteLength: archive.artifactBytes.byteLength, mediaType: 'application/vnd.daoyuan.dymod+zip' as const },
         releaseDocument: { pathname: `packages/${release.recordId}/releases/${release.version}/release-document.json`, sha256: document.sha256, byteLength: document.byteLength, mediaType: 'application/json' as const },

@@ -10,7 +10,7 @@ import {
   type RenamedDraftAsset,
 } from '@daoyuan/editor/domain/asset-mutations';
 import { WorkshopAuthoringError } from '@daoyuan/editor/domain/contracts';
-import { isWorkshopEntityEntry } from '@daoyuan/domain/mod-content';
+import { isWorkshopEntityEntry } from '@daoyuan/domain/entry-content/facts';
 import { ResourceReferenceRewriteError } from '@daoyuan/domain/resource-references/contracts';
 import {
   rewriteDraftResourceReferences,

@@ -1,7 +1,7 @@
 /** Test-only protocol client for script packages. Mutation, verification and CAS stay with the production owners. */
 import { z } from 'zod';
 import {
-  decodeWorkshopTavernSnapshotBytes, encodeWorkshopTavernFrameMessage, WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
+  decodeWorkshopTavernSnapshotBytes, WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
   workshopTavernApplyPlanSchemaV2, workshopTavernFrameMessageCodec, workshopTavernFrameMessageDataSchemaV2,
   workshopTavernReleaseIdentitySchemaV1,
   type WorkshopTavernHostMessage, type WorkshopTavernSnapshotV4,
@@ -39,6 +39,14 @@ export function createScriptInstallHarness(sourceWindow: () => Window, input: un
     if (!found) throw new Error(`Unknown fixture release ${key}`);
     return found;
   };
+  // Like the Previewer, a plan package names its signed ReleaseDocument's
+  // entry-content version; ReleaseDocument v1-v2 imply 1.
+  const signedContentVersion = (packageId: string, version: string) => {
+    const found = fixture.releases.find(item => item.release.packageId === packageId && item.release.version === version);
+    if (!found) throw new Error(`Unknown fixture release ${packageId}@${version}`);
+    const document = JSON.parse(new TextDecoder().decode(Uint8Array.from(found.releaseDocumentBytes))) as { contentVersion?: number };
+    return document.contentVersion ?? 1;
+  };
   // Like the Workshop page, every action reaches the controller through the frame codec.
   const controller = new WorkshopTavernController({
     adapter: createSillyTavernWorkshopAdapter(createWorkshopTavernOwnerBridge(sourceWindow())),
@@ -48,7 +56,7 @@ export function createScriptInstallHarness(sourceWindow: () => Window, input: un
   let action = 0;
   const send = async (message: Record<string, unknown>) => {
     const events: WorkshopTavernHostMessage[] = [];
-    const data = workshopTavernFrameMessageCodec.decode(encodeWorkshopTavernFrameMessage(workshopTavernFrameMessageDataSchemaV2.parse({
+    const data = workshopTavernFrameMessageCodec.decode(workshopTavernFrameMessageCodec.encode(workshopTavernFrameMessageDataSchemaV2.parse({
       source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE, channelId: 'script_acceptance_channel', sessionNonce: 'script_acceptance_session',
       actionId: `script_action_${++action}`, ...message,
     }))).data;
@@ -90,6 +98,7 @@ export function createScriptInstallHarness(sourceWindow: () => Window, input: un
             });
             return entries.length === 0 ? [] : [{
               release: { packageId: pkg.packageId, version: pkg.version, artifactSha256: pkg.artifactSha256, releaseDocumentSha256: pkg.releaseDocumentSha256 },
+              contentVersion: signedContentVersion(pkg.packageId, pkg.version),
               entries,
             }];
           }),
@@ -99,6 +108,7 @@ export function createScriptInstallHarness(sourceWindow: () => Window, input: un
           packages: selected.map(item => ({
             release: { packageId: item.fixture.release.packageId, version: item.fixture.release.version, artifactSha256: item.fixture.release.artifact.sha256, releaseDocumentSha256: item.fixture.release.releaseDocumentSha256 },
             installationOwnership: 'manual',
+            contentVersion: signedContentVersion(item.fixture.release.packageId, item.fixture.release.version),
             entries: item.entries.map(entry => ({
               entryId: entry.entryId, kind: item.fixture.entries.find(candidate => candidate.entryId === entry.entryId)!.kind,
               enabled: entry.enabled, body: { mode: entry.body },

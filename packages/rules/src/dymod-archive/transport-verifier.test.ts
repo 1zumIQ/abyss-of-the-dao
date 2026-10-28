@@ -3,7 +3,6 @@ import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
 import { createHash } from 'node:crypto';
 
 import {
-  workshopTavernApplyPlanSchemaV1,
   workshopTavernApplyPlanSchemaV2,
   type WorkshopTavernApplyPlanV2,
   type WorkshopTavernArtifactTransferV1,
@@ -449,6 +448,7 @@ async function createVerifierFixture(
   const readmeFile = buildInput.files.find(({ path }) => path === 'README.md');
   const releaseDocument: WorkshopReleaseDocument = {
     schemaVersion: 3,
+    contentVersion: buildInput.manifestPayloadSource.contentVersion,
     openingPresets: buildInput.manifestPayloadSource.openingPresets,
     package: source.packageIdentity,
     summary: 'Snow',
@@ -516,6 +516,7 @@ async function createVerifierFixture(
           releaseDocumentSha256: release.releaseDocumentSha256,
         },
         installationOwnership: 'manual',
+        contentVersion: releaseDocument.contentVersion,
         entries: [{
           entryId: dymodTestEntryId,
           kind: releaseEntry.type,
@@ -779,12 +780,13 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
 
   it('independently verifies signed evidence for a source-only Regex', async () => {
     const selected = regexFixture.plan.target.packages[0]!;
-    const plan = workshopTavernApplyPlanSchemaV1.parse({
+    const plan = workshopTavernApplyPlanSchemaV2.parse({
       ...regexFixture.plan,
       source: {
         ...regexFixture.plan.source,
         packages: [{
           release: selected.release,
+          contentVersion: selected.contentVersion,
           entries: selected.entries.map(({ body: _body, ...entry }) => entry),
         }],
       },
@@ -811,12 +813,13 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
 
   it('verifies a partial source inventory against the complete signed release', async () => {
     const selected = orderedFixture.plan.target.packages[0]!;
-    const plan = workshopTavernApplyPlanSchemaV1.parse({
+    const plan = workshopTavernApplyPlanSchemaV2.parse({
       ...orderedFixture.plan,
       source: {
         ...orderedFixture.plan.source,
         packages: [{
           release: selected.release,
+          contentVersion: selected.contentVersion,
           entries: selected.entries.slice(0, 1).map(({
             body: _body,
             ...entry
@@ -844,6 +847,7 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
     const plan = structuredClone(fixture.plan);
     plan.source.packages = plan.target.packages.map((pkg) => ({
       release: pkg.release,
+      contentVersion: pkg.contentVersion,
       entries: pkg.entries.map(({ body: _body, ...entry }) => entry),
     }));
     plan.target.packages[0]!.entries[0]!.body.mode = 'preserve-current';
@@ -878,13 +882,14 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
 
   it('verifies source-only Registry authority while rejecting extra material', async () => {
     const selected = fixture.plan.target.packages[0]!;
-    const removalPlan = workshopTavernApplyPlanSchemaV1.parse({
+    const removalPlan = workshopTavernApplyPlanSchemaV2.parse({
       ...fixture.plan,
       evidence: [],
       source: {
         ...fixture.plan.source,
         packages: [{
           release: selected.release,
+          contentVersion: selected.contentVersion,
           entries: selected.entries.map(({ body: _body, ...entry }) => entry),
         }],
       },
@@ -930,17 +935,32 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
       defaultEnabled: scriptContent.enabled,
       content: scriptContent,
     });
-    // A plan V1 cannot name the script, so its target inventory is never the
-    // complete signed release and verification stops before any apply.
+    // A target that leaves the script out is never the complete signed
+    // release, so verification stops before any apply.
     const scriptless = structuredClone(scripted.plan);
     scriptless.target.packages[0]!.entries = scriptless.target.packages[0]!.entries
       .filter(({ kind }) => kind !== 'script');
-    expect(workshopTavernApplyPlanSchemaV1.safeParse(scriptless).success).toBe(true);
     await expect(transportVerifier().verify({
       plan: scriptless,
       registrySnapshot: scripted.registrySnapshot,
       artifacts: [scripted.transfer],
     })).rejects.toMatchObject({ code: 'WORKSHOP_DYMOD_VERIFICATION_FAILED' });
+  });
+
+  it('requires each plan package to name its signed entry-content version', async () => {
+    // The fixture's entries exist at both versions, so only the tag differs.
+    const retagged = structuredClone(fixture.plan);
+    retagged.target.packages[0]!.contentVersion = fixture.releaseDocument.contentVersion === 1 ? 2 : 1;
+    await expect(transportVerifier().verify({
+      plan: retagged,
+      registrySnapshot: fixture.registrySnapshot,
+      artifacts: [fixture.transfer],
+    })).rejects.toMatchObject({ code: 'WORKSHOP_DYMOD_VERIFICATION_FAILED', stage: 'artifacts' });
+    await expect(transportVerifier().verify({
+      plan: fixture.plan,
+      registrySnapshot: fixture.registrySnapshot,
+      artifacts: [fixture.transfer],
+    })).resolves.toMatchObject({ materials: [{}] });
   });
 
   it.each([2, 4])('verifies selected Release membership in signed Registry Index v%s bytes', async (version) => {
@@ -972,6 +992,7 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
     const preservePlan = structuredClone(fixture.plan);
     preservePlan.source.packages = preservePlan.target.packages.map((pkg) => ({
       release: pkg.release,
+      contentVersion: pkg.contentVersion,
       entries: pkg.entries.map(({ body: _body, ...entry }) => entry),
     }));
     preservePlan.target.packages[0]!.entries[0]!.body.mode = 'preserve-current';

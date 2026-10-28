@@ -3,7 +3,10 @@ import vue from 'eslint-plugin-vue';
 import tseslint from 'typescript-eslint';
 
 import { errorCausePlugin } from '@daoyuan/verification/error-causes/eslint-plugin';
-import { createModuleBoundaryPlugin } from '@daoyuan/verification/module-boundaries/eslint-plugin';
+import {
+  createModuleBoundaryPlugin,
+  seesEntryKindVocabulary,
+} from '@daoyuan/verification/module-boundaries/eslint-plugin';
 import { createProjectModuleResolver } from '@daoyuan/verification/module-boundaries/resolver';
 import { loadScopedModuleBoundaryConfig } from '@daoyuan/verification/module-boundaries/workspaces';
 import { errorCauseParser } from './error-causes/parser.mjs';
@@ -12,6 +15,11 @@ const projectRoot = fileURLToPath(new URL('../../', import.meta.url));
 // A workspace lint sees its own registrations and those of its direct
 // workspace dependencies, the same closure as its Turbo `^boundaries` inputs.
 const boundaryScope = await loadScopedModuleBoundaryConfig(process.cwd(), projectRoot);
+const boundaryPlugin = createModuleBoundaryPlugin({
+  projectRoot,
+  config: boundaryScope.config,
+  resolver: createProjectModuleResolver(projectRoot, 'tsconfig.json', boundaryScope.workspaceDirs),
+});
 const typeCheckedFiles = [
   'apps/*/src/**/*.{ts,tsx,mts,cts}',
   'apps/*/tooling/**/*.{ts,tsx,mts,cts}',
@@ -107,6 +115,26 @@ export default [
     files: ['**/*.test.{ts,tsx,mts,cts}', '**/*.spec.{ts,tsx,mts,cts}', 'e2e/**/*.{ts,tsx,mts,cts}', 'playwright.config.ts'],
     languageOptions: { parserOptions: { projectService: false, project: null } },
   },
+  // Per-kind narrowing belongs to the entry-content owner and registered
+  // kind-behavior areas. The rule reads types, so the production source of a
+  // workspace that sees the kind vocabulary is parsed with type information.
+  ...(seesEntryKindVocabulary(boundaryScope.config) ? [{
+    files: ['apps/*/src/**/*.{ts,tsx,mts,cts}', 'packages/*/src/**/*.{ts,tsx,mts,cts}'],
+    ignores: [
+      '**/*.d.ts',
+      '**/*.{test,spec,bench}.*',
+      '**/__tests__/**',
+      '**/__fixtures__/**',
+      '**/testing/**',
+      '**/e2e/**',
+    ],
+    languageOptions: {
+      parser: tseslint.parser,
+      parserOptions: { projectService: true, tsconfigRootDir: projectRoot },
+    },
+    plugins: { 'daoyuan-boundaries': boundaryPlugin },
+    rules: { 'daoyuan-boundaries/entry-kind-narrowing': 'error' },
+  }] : []),
   ...vue.configs['flat/recommended'].map((config) => ({ ...config, files: vueFiles })),
   {
     files: vueFiles,
@@ -115,11 +143,7 @@ export default [
     },
     plugins: {
       '@typescript-eslint': tseslint.plugin,
-      'daoyuan-boundaries': createModuleBoundaryPlugin({
-        projectRoot,
-        config: boundaryScope.config,
-        resolver: createProjectModuleResolver(projectRoot, 'tsconfig.json', boundaryScope.workspaceDirs),
-      }),
+      'daoyuan-boundaries': boundaryPlugin,
     },
     rules: {
       ...tseslint.plugin.configs.recommended.rules,

@@ -4,7 +4,7 @@ import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
 import type {
-  ReviewSubmissionEntryRawTransportV2,
+  ReviewSubmissionEntryRawTransport,
 } from '@daoyuan/review/domain';
 
 import { EntryView } from './EntryView';
@@ -75,10 +75,10 @@ function worldbookEntity(
 }
 
 function entryOf(
-  type: ReviewSubmissionEntryRawTransportV2['type'],
+  type: ReviewSubmissionEntryRawTransport['type'],
   content: unknown,
-): ReviewSubmissionEntryRawTransportV2 {
-  return { entryId, type, content } as ReviewSubmissionEntryRawTransportV2;
+): ReviewSubmissionEntryRawTransport {
+  return { entryId, type, content } as ReviewSubmissionEntryRawTransport;
 }
 
 describe('EntryView', () => {

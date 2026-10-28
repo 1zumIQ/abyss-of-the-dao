@@ -23,7 +23,7 @@ import {
   blobCleanupWorkflowRunCodec,
   packageReleaseAuthoringSnapshotCodec,
   packageReleaseCodec,
-  packageReleasePrivateDataSchemaV4,
+  packageReleasePrivateDataSchema,
   publicationAttemptCodec,
   publicationAttemptSupersededFailureV1,
   publicationBuildCodec,
@@ -264,6 +264,7 @@ function releaseFixture(): PackageReleasePrivateData {
     blurDataURL: 'data:image/webp;base64,AAAA',
   };
   const content = submissionContentCodec.encode({
+    contentVersion: 2,
     openingPresets: {},
     package: packageIdentity,
     summary: 'A snow package',
@@ -301,6 +302,7 @@ function releaseFixture(): PackageReleasePrivateData {
   const manifest = {
     schemaVersion: 3 as const,
     payload: {
+      contentVersion: 2 as const,
       openingPresets: {},
       package: packageIdentity,
       dependencies: { 'daoyuan.core': '^5.2.0' },
@@ -370,6 +372,7 @@ function releaseFixture(): PackageReleasePrivateData {
     content,
   });
   return {
+    contentVersion: 2,
     releaseId: ids.release,
     releasePublicationId: ids.releasePublication,
     sourceLineage,
@@ -995,12 +998,12 @@ describe('PackageRelease closure', () => {
 
   it('rejects manifest relation drift and duplicate blob identity', () => {
     const release = releaseFixture();
-    expect(packageReleasePrivateDataSchemaV4.safeParse(release).success).toBe(true);
-    expect(packageReleasePrivateDataSchemaV4.safeParse({
+    expect(packageReleasePrivateDataSchema.safeParse(release).success).toBe(true);
+    expect(packageReleasePrivateDataSchema.safeParse({
       ...release,
       relations: [],
     }).success).toBe(false);
-    expect(packageReleasePrivateDataSchemaV4.safeParse({
+    expect(packageReleasePrivateDataSchema.safeParse({
       ...release,
       assets: [...release.assets, release.assets[0]],
     }).success).toBe(false);
@@ -1012,7 +1015,7 @@ describe('PackageRelease closure', () => {
     const asset = snapshot.data.content.data.assets[assetId];
     if (asset?.source.kind !== 'inherited_release') throw new Error('Invalid test fixture');
     asset.source.releaseId = ids.targetPackageRecord;
-    expect(packageReleasePrivateDataSchemaV4.safeParse({
+    expect(packageReleasePrivateDataSchema.safeParse({
       ...release,
       authoringSnapshot: snapshot,
     }).success).toBe(false);
@@ -1023,11 +1026,11 @@ describe('PackageRelease closure', () => {
     const asset = release.assets[0];
     expect(asset).toBeDefined();
 
-    expect(packageReleasePrivateDataSchemaV4.safeParse({
+    expect(packageReleasePrivateDataSchema.safeParse({
       ...release,
       assets: [{ ...asset, blurDataURL: 'data:image/webp;base64,AAAB' }],
     }).success).toBe(false);
-    expect(packageReleasePrivateDataSchemaV4.safeParse({
+    expect(packageReleasePrivateDataSchema.safeParse({
       ...release,
       artifact: { ...release.artifact, sha256: 'f'.repeat(64) },
     }).success).toBe(false);
@@ -1143,13 +1146,14 @@ describe('opening preset immutable publication closure', () => {
     const manifest = release.build.data.signedManifest.manifest;
     const source = release.authoringSnapshot.data.content;
     if (manifest.schemaVersion !== 3 || source.schemaVersion !== 3) throw new Error('Expected current fixture');
-    const { openingPresets: ignored, ordering, ...payload } = manifest.payload;
+    const { contentVersion: ignoredTag, openingPresets: ignored, ordering, ...payload } = manifest.payload;
     const { openingPresetOrder: ignoredOrder, scriptOrder: ignoredScriptOrder, ...oldOrdering } = ordering;
-    const { openingPresets: ignoredContent, ordering: contentOrdering, ...sourceData } = source.data;
+    const { contentVersion: ignoredContentTag, openingPresets: ignoredContent, ordering: contentOrdering, ...sourceData } = source.data;
     const { openingPresetOrder: ignoredContentOrder, scriptOrder: ignoredContentScriptOrder, ...oldContentOrdering } = contentOrdering;
-    void ignored; void ignoredOrder; void ignoredScriptOrder; void ignoredContent; void ignoredContentOrder; void ignoredContentScriptOrder;
+    const { contentVersion: ignoredReleaseTag, ...releaseData } = release;
+    void ignoredTag; void ignored; void ignoredOrder; void ignoredScriptOrder; void ignoredContentTag; void ignoredContent; void ignoredContentOrder; void ignoredContentScriptOrder; void ignoredReleaseTag;
     const oldManifest = { ...manifest, schemaVersion: 1, payload: { ...payload, ordering: oldOrdering } };
-    const oldRelease = { ...release, build: { schemaVersion: 1, data: { ...release.build.data, buildPlan: { ...release.build.data.buildPlan, schemaVersion: 1 }, signedManifest: { ...release.build.data.signedManifest, manifest: oldManifest } } }, authoringSnapshot: { schemaVersion: 1, data: { ...release.authoringSnapshot.data, content: { schemaVersion: 1, data: { ...sourceData, ordering: oldContentOrdering } } } } };
+    const oldRelease = { ...releaseData, build: { schemaVersion: 1, data: { ...release.build.data, buildPlan: { ...release.build.data.buildPlan, schemaVersion: 1 }, signedManifest: { ...release.build.data.signedManifest, manifest: oldManifest } } }, authoringSnapshot: { schemaVersion: 1, data: { ...release.authoringSnapshot.data, content: { schemaVersion: 1, data: { ...sourceData, ordering: oldContentOrdering } } } } };
     const normalized = packageReleaseCodec.decode({ schemaVersion: 1, data: oldRelease });
     expect(normalized.schemaVersion).toBe(4);
     expect(normalized.data.build.data.signedManifest.manifest).toEqual(oldManifest);
@@ -1393,8 +1397,8 @@ describe('frozen publication build bytes', () => {
     expect(currentPlan).not.toBe(frozenBuildV3);
     expect(publicationBuildCodec.safeDecode(JSON.parse(currentPlan)).success).toBe(false);
     const currentManifest = frozenBuildV3.replace(
-      '"schemaVersion":2,"payload"',
-      '"schemaVersion":3,"payload"',
+      '"schemaVersion":2,"payload":{',
+      '"schemaVersion":3,"payload":{"contentVersion":2,',
     ).replace('"openingPresetOrder":["', '"scriptOrder":[],"openingPresetOrder":["');
     expect(publicationBuildCodec.safeDecode(JSON.parse(currentManifest)).success).toBe(false);
     expect(publicationBuildCodec.safeDecode(JSON.parse(currentManifest.replace('{"schemaVersion":3,"data"', '{"schemaVersion":4,"data"').replace(`"buildPlan":${frozenPlanV2}`, `"buildPlan":${frozenPlanV2.replace('"schemaVersion":2,"data"', '"schemaVersion":3,"data"')}`))).success).toBe(true);

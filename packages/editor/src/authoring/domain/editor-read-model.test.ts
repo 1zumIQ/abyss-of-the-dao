@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { decodeFrozenBytes } from '@daoyuan/schema/versioned-envelope-testing';
 
-import { authoringDraftDataSchemaV3 } from '@daoyuan/domain/mod-content';
+import { authoringDraftDataSchema } from '@daoyuan/domain/mod-content';
 
 import { createDraftEntry } from '@daoyuan/editor/domain/entry-mutations';
 import {
@@ -26,7 +26,8 @@ const entryId = 'entry_01890d57-02d8-7cc1-98a1-123456789ac0';
 const validationRunId = '01890d57-02d8-7cc1-98a1-123456789ac1';
 const timestamp = '2030-01-01T00:00:00.000Z';
 
-const emptyDraft = authoringDraftDataSchemaV3.parse({
+const emptyDraft = authoringDraftDataSchema.parse({
+  contentVersion: 2,
   openingPresets: {},
   version: '1.0.0',
   displayName: 'Snow',
@@ -119,12 +120,12 @@ const transportRoots = [
   [
     'entry list',
     workshopAuthoringEntryListSchemaV2,
-    { draftId, revision: 7, entries: [] },
+    { draftId, revision: 7, contentVersion: 2, entries: [] },
   ],
   [
     'entry detail',
     workshopAuthoringEntryReadModelSchemaV2,
-    { draftId, revision: 7, entryId, entry },
+    { draftId, revision: 7, contentVersion: 2, entryId, entry },
   ],
   [
     'README',
@@ -188,13 +189,14 @@ describe('Workshop authoring entry HTTP lineage', () => {
     export_with: { data: true, button: true },
   };
 
-  it('reads shipped v1 entry responses unchanged as v2', () => {
+  it('reads shipped v1 entry responses unchanged as entry-content 1', () => {
     const list = decodeFrozenBytes(workshopAuthoringEntryListCodec, frozenListV1);
     expect(list).toEqual({
       schemaVersion: 2,
       data: {
         draftId,
         revision: 3,
+        contentVersion: 1,
         entries: [{
           entryId, label: 'Tidy', order: 0, type: 'regex', localId: 'f47ac10b-58cc-4372-a567-0e02b2c3d479',
         }],
@@ -202,21 +204,31 @@ describe('Workshop authoring entry HTTP lineage', () => {
     });
     const read = decodeFrozenBytes(workshopAuthoringEntryReadModelCodec, frozenReadV1);
     expect(read.schemaVersion).toBe(2);
+    expect(read.data.contentVersion).toBe(1);
     expect(read.data.entry).toMatchObject({ type: 'regex', content: { scriptName: 'Tidy', findRegex: '/\\s+/g' } });
   });
 
-  it('admits script entries only in v2 and rejects future versions', () => {
+  it('admits script entries only in v2 at entry-content 2 and rejects future versions', () => {
     const list = {
       draftId,
       revision: 4,
+      contentVersion: 2,
       entries: [{ entryId, label: 'Round counter', order: 0, type: 'script', localId: null }],
     };
-    const read = { draftId, revision: 4, entryId, entry: { type: 'script', content: script } };
+    const read = { draftId, revision: 4, contentVersion: 2, entryId, entry: { type: 'script', content: script } };
     expect(workshopAuthoringEntryListCodec.decode({ schemaVersion: 2, data: list }).data).toEqual(list);
     expect(workshopAuthoringEntryReadModelCodec.decode({ schemaVersion: 2, data: read }).data).toEqual(read);
     for (const schemaVersion of [1, 3]) {
       expect(workshopAuthoringEntryListCodec.safeDecode({ schemaVersion, data: list }).success).toBe(false);
       expect(workshopAuthoringEntryReadModelCodec.safeDecode({ schemaVersion, data: read }).success).toBe(false);
+    }
+    for (const contentVersion of [1, 3]) {
+      expect(workshopAuthoringEntryListCodec.safeDecode({
+        schemaVersion: 2, data: { ...list, contentVersion },
+      }).success).toBe(false);
+      expect(workshopAuthoringEntryReadModelCodec.safeDecode({
+        schemaVersion: 2, data: { ...read, contentVersion },
+      }).success).toBe(false);
     }
     expect(workshopAuthoringEntryListCodec.safeDecode({
       schemaVersion: 2,

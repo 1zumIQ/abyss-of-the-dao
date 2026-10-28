@@ -5,7 +5,7 @@ import {
   WorkshopRegistryError,
   registryReleaseReadmeRawApiPath,
   type PackageListResponseDataV1,
-  type PublicExactReleaseDetailV3,
+  type PublicExactReleaseDetail,
   type RegistryTargetsQueryV1,
   type RegistryTargetsResponseDataV1,
 } from '@daoyuan/registry/domain';
@@ -320,7 +320,7 @@ describe('Workshop Registry HTTP handlers', () => {
         getExactRelease: async () => ({
           schemaVersion: 2,
           data: exactRelease(),
-        } as unknown as PublicExactReleaseDetailV3),
+        } as unknown as PublicExactReleaseDetail),
       }),
     });
     const crossIdentityHandlers = createWorkshopRegistryHttpHandlers({

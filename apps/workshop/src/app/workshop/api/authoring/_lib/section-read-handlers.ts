@@ -7,8 +7,8 @@ import {
   workshopAuthoringEditorRelationsSchemaV1,
   workshopAuthoringEntryListCodec,
   workshopAuthoringEntryReadModelCodec,
-  type WorkshopAuthoringEntryListV2,
-  type WorkshopAuthoringEntryReadModelV2,
+  type WorkshopAuthoringEntryList,
+  type WorkshopAuthoringEntryReadModel,
   workshopAuthoringReadmeReadModelSchemaV1,
   workshopAuthoringOpeningPresetsReadModelSchemaV1,
   workshopAuthoringStyleListSchemaV1,
@@ -123,7 +123,7 @@ export const workshopAuthoringSectionReadHandlers = Object.freeze({
     params,
     {
       parametersSchema: draftParametersSchema,
-      respond: (result: WorkshopAuthoringEntryListV2) => workshopAuthoringEnvelopeResponse(
+      respond: (result: WorkshopAuthoringEntryList) => workshopAuthoringEnvelopeResponse(
         workshopAuthoringEntryListCodec,
         result,
       ),
@@ -140,7 +140,7 @@ export const workshopAuthoringSectionReadHandlers = Object.freeze({
     params,
     {
       parametersSchema: entryParametersSchema,
-      respond: (result: WorkshopAuthoringEntryReadModelV2) => workshopAuthoringEnvelopeResponse(
+      respond: (result: WorkshopAuthoringEntryReadModel) => workshopAuthoringEnvelopeResponse(
         workshopAuthoringEntryReadModelCodec,
         result,
       ),

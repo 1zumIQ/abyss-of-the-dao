@@ -61,7 +61,7 @@ function createManifest(): DymodManifestV1 {
 
 function createCurrentManifest(): DymodManifestV3 {
   const historical = createManifest();
-  return { ...historical, schemaVersion: 3, payload: { ...historical.payload, openingPresets: {}, ordering: { ...historical.payload.ordering, openingPresetOrder: [], scriptOrder: [] } } };
+  return { ...historical, schemaVersion: 3, payload: { ...historical.payload, contentVersion: 2, openingPresets: {}, ordering: { ...historical.payload.ordering, openingPresetOrder: [], scriptOrder: [] } } };
 }
 
 function protectedSignatureOf(manifest: DymodManifestV1) {

@@ -318,15 +318,17 @@ describe('Workshop section-mutation HTTP handlers', () => {
     expect(mutation).not.toHaveBeenCalled();
   });
 
-  it('accepts script commands only in entry command v2, with no Editor availability gate', async () => {
+  it('accepts script commands only in entry command v2 at entry-content 2, with no Editor availability gate', async () => {
     const created = await handlers().createEntry(
-      requestWith('POST', '/entries', { expectedRevision: 3, type: 'script', label: 'Round counter' }, {}, 2),
+      requestWith('POST', '/entries', {
+        expectedRevision: 3, contentVersion: 2, type: 'script', label: 'Round counter',
+      }, {}, 2),
       parameters(),
     );
     expect(created.status).toBe(201);
     expect(operations.createEntry).toHaveBeenCalledExactlyOnceWith(actor, transaction, {
       schemaVersion: 2,
-      data: { expectedRevision: 3, type: 'script', label: 'Round counter', draftId },
+      data: { expectedRevision: 3, contentVersion: 2, type: 'script', label: 'Round counter', draftId },
     });
 
     const preview = parseTavernJsonImport(JSON.stringify({
@@ -334,13 +336,15 @@ describe('Workshop section-mutation HTTP handlers', () => {
     }), { mode: 'append', existingEntries: [], scriptEditingEnabled: true });
     expect(preview.canImport).toBe(true);
     const imported = await handlers().importEntries(
-      requestWith('POST', '/entries/import', { expectedRevision: 3, mode: 'append', entries: preview.entries }, {}, 2),
+      requestWith('POST', '/entries/import', {
+        expectedRevision: 3, contentVersion: 2, mode: 'append', entries: preview.entries,
+      }, {}, 2),
       parameters(),
     );
     expect(imported.status).toBe(200);
     expect(operations.importEntries).toHaveBeenCalledExactlyOnceWith(actor, transaction, {
       schemaVersion: 2,
-      data: { expectedRevision: 3, mode: 'append', entries: preview.entries, draftId },
+      data: { expectedRevision: 3, contentVersion: 2, mode: 'append', entries: preview.entries, draftId },
     });
 
     operations.createEntry.mockClear();
@@ -353,7 +357,13 @@ describe('Workshop section-mutation HTTP handlers', () => {
       requestWith('POST', '/entries/import', { expectedRevision: 3, mode: 'append', entries: preview.entries }),
       parameters(),
     );
-    expect([legacyCreate.status, legacyImport.status]).toEqual([400, 400]);
+    const scriptAtContentVersion1 = await handlers().createEntry(
+      requestWith('POST', '/entries', {
+        expectedRevision: 3, contentVersion: 1, type: 'script', label: 'Round counter',
+      }, {}, 2),
+      parameters(),
+    );
+    expect([legacyCreate.status, legacyImport.status, scriptAtContentVersion1.status]).toEqual([400, 400, 400]);
     expect(operations.createEntry).not.toHaveBeenCalled();
     expect(operations.importEntries).not.toHaveBeenCalled();
   });

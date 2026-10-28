@@ -13,8 +13,8 @@ import {
   createDraftEntry,
 } from '@daoyuan/editor/domain/entry-mutations';
 import {
-  type WorkshopAuthoringEntryListV2,
-  type WorkshopAuthoringEntryReadModelV2,
+  type WorkshopAuthoringEntryList,
+  type WorkshopAuthoringEntryReadModel,
   type WorkshopAuthoringEditorRelationsV1,
   type WorkshopAuthoringEditorReadModelV1,
 } from '@daoyuan/editor/authoring/domain';
@@ -80,8 +80,8 @@ vi.mock('../../api/image-upload', () => ({
 vi.mock('../AuthoringIssues', () => ({
   useAuthoringFieldIssues: () => api.authoringIssues,
 }));
-vi.mock('./EntryFields', async (importOriginal) => ({
-  ...await importOriginal<typeof import('./EntryFields')>(),
+vi.mock('./kinds/EntryFields', async (importOriginal) => ({
+  ...await importOriginal<typeof import('./kinds/EntryFields')>(),
   RegexFields: () => <div data-testid="regex-fields" />,
 }));
 
@@ -112,7 +112,7 @@ async function waitForWithFakeTimers(assertion: () => void): Promise<void> {
   await act(() => vi.waitFor(assertion));
 }
 
-const initialEntries: WorkshopAuthoringEntryListV2['entries'] = [
+const initialEntries: WorkshopAuthoringEntryList['entries'] = [
   { entryId: entryA, type: 'worldbook', localId: 0, label: 'A', order: 0 },
   { entryId: entryB, type: 'character', localId: 1, label: 'B', order: 1 },
   { entryId: entryC, type: 'worldbook', localId: 2, label: 'C', order: 2 },
@@ -122,16 +122,16 @@ const initialEntries: WorkshopAuthoringEntryListV2['entries'] = [
 
 function entryList(
   revision = 1,
-  entries: WorkshopAuthoringEntryListV2['entries'] = initialEntries,
-): WorkshopAuthoringEntryListV2 {
-  return { draftId, revision, entries };
+  entries: WorkshopAuthoringEntryList['entries'] = initialEntries,
+): WorkshopAuthoringEntryList {
+  return { draftId, revision, contentVersion: 2, entries };
 }
 
 function entryReadModel(
   entryId: string,
   label: string,
   revision: number,
-): WorkshopAuthoringEntryReadModelV2 {
+): WorkshopAuthoringEntryReadModel {
   const created = createDraftEntry(
     createBlankAuthoringDraft('Entry workspace test'),
     { type: 'worldbook', label },
@@ -142,14 +142,14 @@ function entryReadModel(
   );
   const entry = created.draft.entries[entryId];
   if (!entry || entry.type === 'script') throw new TypeError('Expected an entry fixture');
-  return { draftId, revision, entryId, entry };
+  return { draftId, revision, contentVersion: 2, entryId, entry };
 }
 
 function characterEntryReadModel(
   entryId: string,
   label: string,
   revision: number,
-): WorkshopAuthoringEntryReadModelV2 {
+): WorkshopAuthoringEntryReadModel {
   const created = createDraftEntry(
     createBlankAuthoringDraft('Character workspace test'),
     { type: 'character', label },
@@ -160,10 +160,10 @@ function characterEntryReadModel(
   );
   const entry = created.draft.entries[entryId];
   if (!entry || entry.type === 'script') throw new TypeError('Expected a character entry fixture');
-  return { draftId, revision, entryId, entry };
+  return { draftId, revision, contentVersion: 2, entryId, entry };
 }
 
-function entryWithImages(): WorkshopAuthoringEntryReadModelV2 {
+function entryWithImages(): WorkshopAuthoringEntryReadModel {
   const model = entryReadModel(entryA, 'A', 1);
   if (model.entry.type === 'regex' || model.entry.type === 'script') {
     throw new TypeError('Expected an entity entry fixture');
@@ -237,8 +237,8 @@ function CoordinatorProbe() {
 function renderWorkspace(options: Readonly<{
   editable?: boolean;
   editor?: WorkshopAuthoringEditorReadModelV1;
-  initialEntry?: WorkshopAuthoringEntryReadModelV2 | null;
-  initialList?: WorkshopAuthoringEntryListV2;
+  initialEntry?: WorkshopAuthoringEntryReadModel | null;
+  initialList?: WorkshopAuthoringEntryList;
   onNavigate?: (event: React.MouseEvent<HTMLAnchorElement>) => void;
   scriptEditingEnabled?: boolean;
 }> = {}) {
@@ -1453,10 +1453,11 @@ describe('EntryWorkspace Tavern Helper scripts', () => {
     entryId: scriptId, type: 'script', localId: null, label: 'Round counter', order: 0,
   } as const;
   const scriptList = (revision = 1) => entryList(revision, [...initialEntries, scriptSummary]);
-  function scriptReadModel(revision = 1): WorkshopAuthoringEntryReadModelV2 {
+  function scriptReadModel(revision = 1): WorkshopAuthoringEntryReadModel {
     return {
       draftId,
       revision,
+      contentVersion: 2,
       entryId: scriptId,
       entry: {
         type: 'script',

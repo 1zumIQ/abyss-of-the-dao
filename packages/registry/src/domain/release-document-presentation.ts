@@ -8,12 +8,18 @@ import { z } from 'zod';
 import {
   draftStylePathSchemaV1,
   entryIdSchema,
-  isWorkshopEntityEntry,
   labelSchema,
   normalizedTextSchema,
   packageVersionSchema,
-  workshopEntryOrderGroup,
 } from '@daoyuan/domain/mod-content';
+import {
+  WORKSHOP_ENTRY_ORDERING_KEYS,
+  WORKSHOP_ENTRY_ORDER_GROUPS,
+  isWorkshopEntityEntry,
+  workshopEntryLabel,
+  workshopEntryOrderGroup,
+  type WorkshopEntryOrderGroup,
+} from '@daoyuan/domain/entry-content/facts';
 import { packageIdSchemaV1 } from '@daoyuan/domain/resolution/contracts';
 import { compareBinaryText } from '@daoyuan/domain/resolution/graph';
 import {
@@ -24,9 +30,9 @@ import { projectWorkshopModalAsset } from './modal-entry-presentation';
 import {
   MAX_PUBLIC_RELEASE_ASSET_ITEMS,
   publicReleaseAssetSchemaV1,
-  publicReleaseEntrySchemaV2,
+  publicReleaseEntrySchema,
   publicReleaseReadmeSchemaV1,
-  type PublicReleaseEntryV2,
+  type PublicReleaseEntry,
 } from './contracts';
 import {
   releaseDocumentAssetEntries,
@@ -60,13 +66,10 @@ export function releaseDocumentMatchesEntryQuery(document: ReleaseDocumentWire, 
   if (!needle) return false;
   const matches = (value: string) => value.toLowerCase().includes(needle);
   for (const entry of Object.values(document.entries)) {
-    if (entry.type === 'regex') {
-      if (matches(entry.content.scriptName)) return true;
-    } else if (entry.type === 'script') {
-      if (matches(entry.content.name)) return true;
-    } else {
-      const { displayName, worldbook } = entry.content;
-      if ([displayName, worldbook.comment, ...worldbook.keys, ...worldbook.secondary_keys].some(matches)) return true;
+    if (matches(workshopEntryLabel(entry))) return true;
+    if (isWorkshopEntityEntry(entry)) {
+      const { worldbook } = entry.content;
+      if ([worldbook.comment, ...worldbook.keys, ...worldbook.secondary_keys].some(matches)) return true;
     }
   }
   const matchesText = (value: unknown): boolean => {
@@ -86,20 +89,17 @@ export function releaseDocumentMatchesEntryQuery(document: ReleaseDocumentWire, 
 
 const utf8Encoder = new TextEncoder();
 
-type ReleaseEntryOrderGroup = ReturnType<typeof workshopEntryOrderGroup>;
-/** Release inventory groups in signed order: Worldbook/Character, Regex, scripts. */
-const RELEASE_ENTRY_GROUPS: readonly ReleaseEntryOrderGroup[] = ['worldbook', 'regex', 'script'];
-
-function releaseEntryGroupIndex(kind: PublicReleaseEntryV2['kind']): number {
-  return RELEASE_ENTRY_GROUPS.indexOf(workshopEntryOrderGroup(kind));
+/** The kind's release inventory group in signed order: Worldbook/Character, Regex, scripts. */
+function releaseEntryGroupIndex(kind: PublicReleaseEntry['kind']): number {
+  return WORKSHOP_ENTRY_ORDER_GROUPS.indexOf(workshopEntryOrderGroup(kind));
 }
 
 function addReleaseEntryPreviewIssues(
-  entries: readonly PublicReleaseEntryV2[],
+  entries: readonly PublicReleaseEntry[],
   context: z.RefinementCtx,
 ): void {
   const entryIds = new Set<string>();
-  const nextOrdinal: Record<ReleaseEntryOrderGroup, number> = { worldbook: 0, regex: 0, script: 0 };
+  const nextOrdinal = new Map<WorkshopEntryOrderGroup, number>();
   let currentGroup = 0;
   entries.forEach((entry, index) => {
     if (entryIds.has(entry.entryId)) {
@@ -112,7 +112,8 @@ function addReleaseEntryPreviewIssues(
     entryIds.add(entry.entryId);
     const group = workshopEntryOrderGroup(entry.kind);
     const groupIndex = releaseEntryGroupIndex(entry.kind);
-    if (groupIndex < currentGroup || entry.ordinal !== nextOrdinal[group]) {
+    const ordinal = nextOrdinal.get(group) ?? 0;
+    if (groupIndex < currentGroup || entry.ordinal !== ordinal) {
       context.addIssue({
         code: 'custom',
         path: [index, 'ordinal'],
@@ -120,7 +121,7 @@ function addReleaseEntryPreviewIssues(
       });
     }
     currentGroup = groupIndex;
-    nextOrdinal[group] += 1;
+    nextOrdinal.set(group, ordinal + 1);
   });
 }
 
@@ -159,25 +160,19 @@ function addBoundedProjectionIssues(
  * Consumer entry projections include the display name extracted from verified content so inventory lists show
  * meaningful titles. Published Index bytes remain unchanged.
  */
-const consumerReleaseEntryItemSchemaV1 = publicReleaseEntrySchemaV2.extend({
+const consumerReleaseEntryItemSchemaV1 = publicReleaseEntrySchema.extend({
   label: workshopEntryLabelSchema,
 });
-
-function releaseEntryLabel(entry: ReleaseDocumentWire['entries'][string]): string {
-  if (entry.type === 'regex') return entry.content.scriptName;
-  if (entry.type === 'script') return entry.content.name;
-  return entry.content.displayName;
-}
 
 /** Attach display names to consumer entry pages; each entry exists in the verified document. */
 function withEntryLabels(
   document: ReleaseDocumentWire,
-  items: readonly PublicReleaseEntryV2[],
+  items: readonly PublicReleaseEntry[],
 ): z.infer<typeof consumerReleaseEntryItemSchemaV1>[] {
   return items.map((item) => {
     const entry = document.entries[item.entryId];
     if (!entry) throw new ReleaseDocumentPresentationError();
-    return { ...item, label: releaseEntryLabel(entry) };
+    return { ...item, label: workshopEntryLabel(entry) };
   });
 }
 
@@ -395,7 +390,7 @@ const consumerTextPageSchemaV1 = z.object({
 });
 
 function addConsumerEntryPageIssues(
-  items: readonly PublicReleaseEntryV2[],
+  items: readonly PublicReleaseEntry[],
   context: z.RefinementCtx,
 ): void {
   const entryIds = new Set<string>();
@@ -547,7 +542,7 @@ const consumerReleaseEntryModalPageSchemaV1 = z.object({
 const consumerReleaseEntrySourcePageSchemaV1 = z.object({
   ...consumerReleaseEntryDetailCommonShapeV1,
   presentation: z.literal('source'),
-  kind: publicReleaseEntrySchemaV2.shape.kind,
+  kind: publicReleaseEntrySchema.shape.kind,
   page: consumerTextPageSchemaV1,
 });
 
@@ -619,9 +614,9 @@ function projectReleaseAssetUrls(
     .map(([, { pathname }]) => resolveImmutableContentUrl(contentBaseUrl, pathname));
 }
 
-/** Ordinals restart in each signed order group: Worldbook, Regex, then scripts. */
-function projectAllReleaseEntries(document: ReleaseDocumentWire): PublicReleaseEntryV2[] {
-  const project = (entryId: string, ordinal: number): PublicReleaseEntryV2 => {
+/** Ordinals restart in each signed ordering, in signed inventory order. */
+function projectAllReleaseEntries(document: ReleaseDocumentWire): PublicReleaseEntry[] {
+  const project = (entryId: string, ordinal: number): PublicReleaseEntry => {
     const selected = document.entries[entryId];
     if (!selected) throw new ReleaseDocumentPresentationError();
     return {
@@ -631,11 +626,7 @@ function projectAllReleaseEntries(document: ReleaseDocumentWire): PublicReleaseE
       defaultEnabled: selected.defaultEnabled,
     };
   };
-  return [
-    ...document.ordering.worldbookOrder.map(project),
-    ...document.ordering.regexOrder.map(project),
-    ...document.ordering.scriptOrder.map(project),
-  ];
+  return WORKSHOP_ENTRY_ORDERING_KEYS.flatMap((key) => document.ordering[key].map(project));
 }
 
 function projectReleaseEntries(

@@ -87,7 +87,12 @@ const validationSnapshotDataSchemaV3Base = z.object({
   draft: authoringDraftEnvelopeSchemaV3,
   trustedCatalog: trustedCatalogSnapshotEnvelopeSchema,
 });
-function refineValidationSnapshotDataSchemaV1(snapshot: z.infer<typeof validationSnapshotDataSchemaV1Base> | z.infer<typeof validationSnapshotDataSchemaV2Base> | z.infer<typeof validationSnapshotDataSchemaV3Base>, context: z.RefinementCtx): void {
+/** The current snapshot holds the current Draft its v1–v3 Draft decodes to. */
+const validationSnapshotDataSchemaBase = z.object({
+  ...validationSnapshotDataSchemaV3Base.shape,
+  draft: authoringDraftCodec.currentSchema,
+});
+function refineValidationSnapshotDataSchemaV1(snapshot: z.infer<typeof validationSnapshotDataSchemaV1Base> | z.infer<typeof validationSnapshotDataSchemaV2Base> | z.infer<typeof validationSnapshotDataSchemaV3Base> | z.infer<typeof validationSnapshotDataSchemaBase>, context: z.RefinementCtx): void {
   if (!snapshot.packageId.startsWith(`${snapshot.packageType}:`)) {
     context.addIssue({
       code: 'custom',
@@ -163,7 +168,8 @@ function refineValidationSnapshotDataSchemaV1(snapshot: z.infer<typeof validatio
 }
 const validationSnapshotDataSchemaV1 = validationSnapshotDataSchemaV1Base.superRefine(refineValidationSnapshotDataSchemaV1);
 const validationSnapshotDataSchemaV2 = validationSnapshotDataSchemaV2Base.superRefine(refineValidationSnapshotDataSchemaV1);
-export const validationSnapshotDataSchemaV3 = validationSnapshotDataSchemaV3Base.superRefine(refineValidationSnapshotDataSchemaV1);
+const validationSnapshotDataSchemaV3Persisted = validationSnapshotDataSchemaV3Base.superRefine(refineValidationSnapshotDataSchemaV1);
+export const validationSnapshotDataSchemaV3 = validationSnapshotDataSchemaBase.superRefine(refineValidationSnapshotDataSchemaV1);
 
 const validationSnapshotEnvelopeSchemaV1 = createEnvelopeSchema(
   1,
@@ -172,7 +178,7 @@ const validationSnapshotEnvelopeSchemaV1 = createEnvelopeSchema(
 
 const validationSnapshotEnvelopeSchemaV2 = createEnvelopeSchema(2, validationSnapshotDataSchemaV2);
 
-const validationSnapshotEnvelopeSchemaV3 = createEnvelopeSchema(3, validationSnapshotDataSchemaV3);
+const validationSnapshotEnvelopeSchemaV3 = createEnvelopeSchema(3, validationSnapshotDataSchemaV3Persisted);
 
 export const validationSnapshotCodec = createVersionedEnvelopeCodec({
   schemaVersion: ValidationSnapshotSchemaVersion,

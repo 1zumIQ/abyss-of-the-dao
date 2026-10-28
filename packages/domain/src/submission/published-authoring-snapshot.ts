@@ -38,7 +38,9 @@ const packageReleaseAuthoringSnapshotDataSchemaV1Base = z.object({
 });
 const packageReleaseAuthoringSnapshotDataSchemaV2Base = z.object({ ...packageReleaseAuthoringSnapshotDataSchemaV1Base.shape, content: submissionContentEnvelopeSchemaV2 });
 const packageReleaseAuthoringSnapshotDataSchemaV3Base = z.object({ ...packageReleaseAuthoringSnapshotDataSchemaV1Base.shape, content: submissionContentEnvelopeSchemaV3 });
-function refinePackageReleaseAuthoringSnapshotDataSchemaV1(snapshot: z.infer<typeof packageReleaseAuthoringSnapshotDataSchemaV1Base> | z.infer<typeof packageReleaseAuthoringSnapshotDataSchemaV2Base> | z.infer<typeof packageReleaseAuthoringSnapshotDataSchemaV3Base>, context: z.RefinementCtx): void {
+/** The current snapshot holds the current content its v1–v3 content decodes to. */
+const packageReleaseAuthoringSnapshotDataSchemaBase = z.object({ ...packageReleaseAuthoringSnapshotDataSchemaV1Base.shape, content: submissionContentCodec.currentSchema });
+function refinePackageReleaseAuthoringSnapshotDataSchemaV1(snapshot: z.infer<typeof packageReleaseAuthoringSnapshotDataSchemaV1Base> | z.infer<typeof packageReleaseAuthoringSnapshotDataSchemaV2Base> | z.infer<typeof packageReleaseAuthoringSnapshotDataSchemaV3Base> | z.infer<typeof packageReleaseAuthoringSnapshotDataSchemaBase>, context: z.RefinementCtx): void {
   if (
     snapshot.content.data.package.id !== snapshot.packageId
     || snapshot.content.data.package.version !== snapshot.version
@@ -74,7 +76,8 @@ function refinePackageReleaseAuthoringSnapshotDataSchemaV1(snapshot: z.infer<typ
 }
 const packageReleaseAuthoringSnapshotDataSchemaV1 = packageReleaseAuthoringSnapshotDataSchemaV1Base.superRefine(refinePackageReleaseAuthoringSnapshotDataSchemaV1);
 const packageReleaseAuthoringSnapshotDataSchemaV2 = packageReleaseAuthoringSnapshotDataSchemaV2Base.superRefine(refinePackageReleaseAuthoringSnapshotDataSchemaV1);
-export const packageReleaseAuthoringSnapshotDataSchemaV3 = packageReleaseAuthoringSnapshotDataSchemaV3Base.superRefine(refinePackageReleaseAuthoringSnapshotDataSchemaV1);
+const packageReleaseAuthoringSnapshotDataSchemaV3Persisted = packageReleaseAuthoringSnapshotDataSchemaV3Base.superRefine(refinePackageReleaseAuthoringSnapshotDataSchemaV1);
+export const packageReleaseAuthoringSnapshotDataSchemaV3 = packageReleaseAuthoringSnapshotDataSchemaBase.superRefine(refinePackageReleaseAuthoringSnapshotDataSchemaV1);
 
 export const packageReleaseAuthoringSnapshotEnvelopeSchemaV1 = createEnvelopeSchema(
   1,
@@ -83,7 +86,7 @@ export const packageReleaseAuthoringSnapshotEnvelopeSchemaV1 = createEnvelopeSch
 
 export const packageReleaseAuthoringSnapshotEnvelopeSchemaV2 = createEnvelopeSchema(2, packageReleaseAuthoringSnapshotDataSchemaV2);
 
-export const packageReleaseAuthoringSnapshotEnvelopeSchemaV3 = createEnvelopeSchema(3, packageReleaseAuthoringSnapshotDataSchemaV3);
+export const packageReleaseAuthoringSnapshotEnvelopeSchemaV3 = createEnvelopeSchema(3, packageReleaseAuthoringSnapshotDataSchemaV3Persisted);
 
 export const packageReleaseAuthoringSnapshotCodec = createVersionedEnvelopeCodec({
   schemaVersion: PackageReleaseAuthoringSnapshotSchemaVersion,

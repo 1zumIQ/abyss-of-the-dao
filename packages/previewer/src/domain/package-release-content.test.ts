@@ -935,6 +935,7 @@ describe('local PackageRelease script content', () => {
   function scriptRelease(): HydratedReleaseDocumentV1 {
     return hydratedRelease(decodeReleaseDocumentWire({
       schemaVersion: 3,
+      contentVersion: 2,
       package: {
         type: 'dlc',
         id: PACKAGE_ID,

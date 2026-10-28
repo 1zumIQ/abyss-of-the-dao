@@ -33,6 +33,7 @@ import {
   entryKey,
   type PlanEntryIdentity,
 } from './support';
+import { ledgerRegexEntry, ledgerScriptEntry, ledgerWorldbookEntry } from './kinds';
 
 type ManagedWorldbook = Readonly<{
   name: string;
@@ -270,10 +271,12 @@ export function inventoryMaps(ledger: WorkshopTavernInstallationLedger) {
   const regexesById = new Map<string, LocatedInventoryEntry | null>();
   const scriptsById = new Map<string, LocatedInventoryEntry | null>();
   for (const entry of entries.values()) {
-    if (entry.kind === 'regex') {
-      regexesById.set(entry.regexId, regexesById.has(entry.regexId) ? null : entry);
-    } else if (entry.kind === 'script') {
-      scriptsById.set(entry.scriptId, scriptsById.has(entry.scriptId) ? null : entry);
+    const regex = ledgerRegexEntry(entry);
+    const script = ledgerScriptEntry(entry);
+    if (regex) {
+      regexesById.set(regex.regexId, regexesById.has(regex.regexId) ? null : entry);
+    } else if (script) {
+      scriptsById.set(script.scriptId, scriptsById.has(script.scriptId) ? null : entry);
     }
   }
   return { releases, entries, regexesById, scriptsById, duplicate };
@@ -309,8 +312,8 @@ export function managedIdentityForScript(
   index: ReturnType<typeof inventoryMaps>,
   idCounts: ReadonlyMap<string, number>,
 ): (PlanEntryIdentity & Readonly<{ kind: 'script'; scriptId: string }>) | null {
-  const inventory = index.scriptsById.get(script.id);
-  if (inventory?.kind !== 'script' || idCounts.get(script.id) !== 1) return null;
+  const inventory = ledgerScriptEntry(index.scriptsById.get(script.id));
+  if (!inventory || idCounts.get(script.id) !== 1) return null;
   return {
     packageId: inventory.packageId,
     version: inventory.version,
@@ -360,11 +363,10 @@ export function managedIdentityForWorldbookEntry(
   if (!marker) return null;
   const { releases, entries } = index;
   const release = releases.get(marker.packageId);
-  const inventory = entries.get(entryKey(marker.packageId, marker.entryId));
+  const inventory = ledgerWorldbookEntry(entries.get(entryKey(marker.packageId, marker.entryId)));
   if (
     !release
     || !inventory
-    || (inventory.kind !== 'worldbook' && inventory.kind !== 'character')
     || marker.version !== release.version
     || marker.artifactSha256Prefix !== release.artifactSha256.slice(0, 16)
   ) {
@@ -383,8 +385,8 @@ export function managedIdentityForRegex(
   regex: WorkshopTavernObservedRegexV1,
   index: ReturnType<typeof inventoryMaps>,
 ): (PlanEntryIdentity & Readonly<{ kind: 'regex'; regexId: string }>) | null {
-  const inventory = index.regexesById.get(regex.id);
-  if (inventory?.kind !== 'regex') return null;
+  const inventory = ledgerRegexEntry(index.regexesById.get(regex.id));
+  if (!inventory) return null;
   const marker = parseWorkshopManagedEntryMarkerV1(regex.scriptName);
   // A readable label may replace the old marker. An explicit contradictory
   // marker is still conflicting evidence, never a reason to reassign ownership.
@@ -407,9 +409,7 @@ function validateWorldbookInventory(
 ): boolean {
   const { entries, duplicate } = inventory;
   if (duplicate) return false;
-  const expected = [...entries.values()].filter(({ kind }) => (
-    kind === 'worldbook' || kind === 'character'
-  ));
+  const expected = [...entries.values()].filter((entry) => ledgerWorldbookEntry(entry) !== null);
   const observed = new Set<string>();
   for (const entry of worldbook.entries) {
     if (isControlEntry(entry)) continue;
@@ -438,7 +438,10 @@ export function validateExistingInventory(
   const worldbook = findWorldbook(state, managed.name);
   if (!worldbook || !validateWorldbookInventory(worldbook, inventory)) return false;
   const { entries } = inventory;
-  const expected = [...entries.values()].filter((entry) => entry.kind === 'regex');
+  const expected = [...entries.values()].flatMap((entry) => {
+    const regex = ledgerRegexEntry(entry);
+    return regex ? [regex] : [];
+  });
   const expectedIds = new Set(expected.map((entry) => entry.regexId));
   const observed = new Set<string>();
   for (const regex of state.regexes) {
@@ -514,14 +517,14 @@ export function validateRecoverableInventory(
     const marker = parseWorkshopManagedEntryMarkerV1(entry.name);
     if (!marker || !claim(marker.packageId, marker.entryId)) return false;
     const inventory = entries.get(entryKey(marker.packageId, marker.entryId));
-    if (inventory !== undefined && inventory.kind !== 'worldbook' && inventory.kind !== 'character') return false;
+    if (inventory !== undefined && !ledgerWorldbookEntry(inventory)) return false;
   }
   for (const regex of state.regexes) {
     const marker = parseWorkshopManagedEntryMarkerV1(regex.scriptName);
     if (!marker) continue;
     if (!claim(marker.packageId, marker.entryId)) return false;
     const inventory = entries.get(entryKey(marker.packageId, marker.entryId));
-    if (inventory !== undefined && inventory.kind !== 'regex') return false;
+    if (inventory !== undefined && !ledgerRegexEntry(inventory)) return false;
   }
   return validateScriptInventory(state, index, 'recoverable');
 }
@@ -586,11 +589,10 @@ async function readRuntimeContent(
     const identity = managedIdentityForWorldbookEntry(entry, inventoryIndex);
     if (!identity) continue;
     const release = releases.get(identity.packageId);
-    const inventory = entries.get(entryKey(identity.packageId, identity.entryId));
+    const inventory = ledgerWorldbookEntry(entries.get(entryKey(identity.packageId, identity.entryId)));
     if (
       release === undefined
-      || inventory === undefined
-      || (inventory.kind !== 'worldbook' && inventory.kind !== 'character')
+      || inventory === null
       || inventory.kind !== identity.kind
       || inventory.displayName === null
       || inventory.images === null

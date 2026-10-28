@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 
 import {
   authoringDraftSliceCodec,
-  type AuthoringDraftDataV3,
+  type AuthoringDraftData,
 } from '@daoyuan/domain/mod-content';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { describe, expect, it } from 'vitest';
@@ -15,7 +15,8 @@ import {
 } from './draft-slice-storage';
 import { encodeAuthoringDraftForStorage } from './draft-storage';
 
-const baseDraft: AuthoringDraftDataV3 = {
+const baseDraft: AuthoringDraftData = {
+  contentVersion: 2,
   version: '1.0.0',
   displayName: 'Snow',
   summary: 'before',
@@ -210,9 +211,9 @@ describe('authoring Draft slice storage', () => {
 
 describe('historical V1 slice materialization', () => {
   it('verifies the old materialized bytes and preserves presets after a new write', () => {
-    const { openingPresets: ignored, ordering, ...legacyData } = baseDraft;
+    const { contentVersion: ignoredTag, openingPresets: ignored, ordering, ...legacyData } = baseDraft;
     const { openingPresetOrder: ignoredOrder, scriptOrder: ignoredScripts, ...legacyOrdering } = ordering;
-    void ignored; void ignoredOrder; void ignoredScripts;
+    void ignoredTag; void ignored; void ignoredOrder; void ignoredScripts;
     const base = { schemaVersion: 1, data: { ...legacyData, ordering: legacyOrdering } };
     const after = { schemaVersion: 1, data: { ...base.data, summary: 'historical update' } };
     const valueEnvelope = { schemaVersion: 1, data: { present: true, value: { version: baseDraft.version, displayName: baseDraft.displayName, summary: after.data.summary, tags: baseDraft.tags } } };
@@ -226,8 +227,9 @@ describe('historical V1 slice materialization', () => {
   });
 
   it('uses current aggregate bytes when a current slice updates a historical base', () => {
-    const { openingPresets: ignored, ordering, ...legacyData } = baseDraft;
+    const { contentVersion: ignoredTag, openingPresets: ignored, ordering, ...legacyData } = baseDraft;
     const { openingPresetOrder: ignoredOrder, scriptOrder: ignoredScripts, ...legacyOrdering } = ordering;
+    void ignoredTag;
     void ignored;
     void ignoredOrder;
     void ignoredScripts;

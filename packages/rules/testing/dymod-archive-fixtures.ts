@@ -139,6 +139,7 @@ export function createDymodTestBuild(
     dependencies: { 'daoyuan.core': '^5.2.0' },
     conflicts: {},
     openingPresets: {},
+    contentVersion: 2,
     entries: {
       [dymodTestEntryId]: {
         type: 'worldbook',

@@ -40,8 +40,15 @@ export default {
       importPath: '@daoyuan/previewer/testing/preview-panel-fixture',
     },
   ],
+  privateAreas: [
+    // Per-kind content normalization, local switch, detail fields and installed recognition.
+    { id: 'previewer.domain.kinds', sourceRoot: 'packages/previewer/src/domain/kinds', runtimeKind: 'browser-safe' },
+  ],
   allowedEdges: {
     'previewer.domain': [
+      'domain.entry-content',
+      'domain.entry-content.facts',
+      'previewer.domain.kinds',
       'previewer.domain.resolver',
       'domain.registry',
       'domain.mod-content',
@@ -52,6 +59,14 @@ export default {
       'rules.tavern-apply',
       'domain.resolution',
       'domain.card-manifest',
+    ],
+    'previewer.domain.kinds': [
+      'domain.registry',
+      'domain.tavern',
+      'previewer.domain',
+      'rules.tavern-apply',
+      'rules.tavern-projection',
+      'schema.canonical-json',
     ],
     'previewer.domain.resolver': ['domain.registry', 'domain.resolution', 'domain.tavern', 'previewer.domain', 'previewer.resolver-profile'],
     'previewer.ui': ['i18n.core'],
@@ -68,9 +83,12 @@ export default {
     ],
     'previewer.worker': [
       'domain.dymod',
+      'domain.entry-content',
+      'domain.entry-content.facts',
       'domain.registry',
       'domain.tavern',
       'previewer.domain',
+      'previewer.domain.kinds',
       'previewer.domain.resolver',
       'previewer.resolver-wasm',
       'previewer.view-model',
@@ -80,7 +98,7 @@ export default {
       'schema.text',
       'schema.versioned-envelope',
     ],
-    'previewer.view-model': ['domain.dymod', 'previewer.domain'],
+    'previewer.view-model': ['domain.dymod', 'domain.entry-content.facts', 'previewer.domain'],
     'previewer.workshop.panel': [
       'i18n.core',
       'i18n.react',
@@ -143,6 +161,7 @@ export default {
     ],
   },
   entryFamilies: {
+    'entry-kind-behavior': ['previewer.domain.kinds'],
     'schema-entry-family': [
       'previewer.resolver-wasm',
       'previewer.domain',

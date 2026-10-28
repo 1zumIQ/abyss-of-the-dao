@@ -2,6 +2,7 @@ import 'server-only';
 
 import { isSafeWorkshopMarkdownExternalLink } from '@daoyuan/domain/dymod/markdown-link-policy';
 import { workshopDymodPackageReleaseRootAssetIds } from '@daoyuan/domain/dymod/release-root-policy';
+import { isWorkshopEntityEntry } from '@daoyuan/domain/entry-content/facts';
 
 import {
   ResourcePathError,
@@ -188,7 +189,7 @@ export function analyzeSnapshotResourceReferences(
 
   for (const [entryId, entry] of Object.entries(snapshot.draft.data.entries)) {
     // Regex and script bodies reference no package images or Markdown resources.
-    if (entry.type === 'regex' || entry.type === 'script') continue;
+    if (!isWorkshopEntityEntry(entry)) continue;
     entry.content.images.forEach(({ assetId }, index) => {
       if (assetId === null) return;
       referencedAssetIds.add(assetId);

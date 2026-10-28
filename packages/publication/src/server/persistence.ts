@@ -2,7 +2,7 @@ import 'server-only';
 
 import type { NormalizedPrivateImageMetadataV1 } from '@daoyuan/domain/assets';
 import type { TrustedCatalogSnapshotDataV2 } from '@daoyuan/domain/resolution';
-import type { SubmissionContentDataV3 } from '@daoyuan/domain/submission/content';
+import type { SubmissionContentData } from '@daoyuan/domain/submission/content';
 import type { ServerOwnedBlobPathname } from '@daoyuan/blob/workshop';
 
 import type {
@@ -122,7 +122,7 @@ export type VerifiedSizedPublicationEnvelope<Data> = Readonly<
 
 type PublicationFrozenInputsRead = Readonly<{
   buildPlan: VerifiedPublicationEnvelope<FrozenPublicationPlan>;
-  submissionContent: VerifiedSizedPublicationEnvelope<SubmissionContentDataV3>;
+  submissionContent: VerifiedSizedPublicationEnvelope<SubmissionContentData>;
   trustedCatalog: TrustedCatalogSnapshotDataV2;
 }>;
 
@@ -177,7 +177,7 @@ export type PublicationBuildState = SealedPublicationBuildResult | null;
 
 export type PublicationFinalizationRead = Readonly<{
   build: VerifiedPublicationEnvelope<PublicationBuildData>;
-  submissionContent: VerifiedSizedPublicationEnvelope<SubmissionContentDataV3>;
+  submissionContent: VerifiedSizedPublicationEnvelope<SubmissionContentData>;
   artifact: VerifiedPublicationObjectLedger & Readonly<{
     object: Extract<PublicationObjectDescriptor, { kind: 'artifact' }> & Readonly<{
       sha256: string;

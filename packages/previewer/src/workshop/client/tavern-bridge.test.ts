@@ -8,7 +8,7 @@ import {
   workshopTavernConnectionRequestCodec,
   workshopTavernFrameMessageCodec,
   workshopTavernHostMessageCodec,
-  type WorkshopTavernApplyPlanV1,
+  type WorkshopTavernApplyPlanV2,
   type WorkshopTavernArtifactTransferV1,
   type WorkshopTavernRegistrySnapshotTransferV1,
 } from '@daoyuan/domain/tavern';
@@ -242,7 +242,7 @@ function snapshot(actionId: string) {
 const artifactSha256 = 'a'.repeat(64);
 const releaseDocumentSha256 = 'b'.repeat(64);
 
-function plan(): WorkshopTavernApplyPlanV1 {
+function plan(): WorkshopTavernApplyPlanV2 {
   const release = {
     packageId: 'mod:publisher.example',
     version: '1.0.0',
@@ -282,6 +282,7 @@ function plan(): WorkshopTavernApplyPlanV1 {
           releaseDocumentSha256: release.releaseDocumentSha256,
         },
         installationOwnership: 'manual',
+        contentVersion: 1,
         entries: [{
           entryId: 'entry_worldbook_test',
           kind: 'worldbook',
@@ -1699,6 +1700,7 @@ describe('Workshop Tavern iframe bridge', () => {
         ...scriptless.target,
         packages: [{
           ...target,
+          contentVersion: 2 as const,
           entries: [...target.entries, {
             entryId: 'entry_018f0000-0000-7000-8000-000000000201',
             kind: 'script' as const,

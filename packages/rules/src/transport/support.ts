@@ -35,7 +35,11 @@ import {
   type WorkshopDymodVerificationStage,
 } from './errors';
 import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
-import { workshopReleaseInventoryEntryIds } from '@daoyuan/domain/dymod/entry-kinds';
+import {
+  isWorkshopInstallableEntry,
+  workshopReleaseInventoryEntryIds,
+  type WorkshopInstallableEntry,
+} from '@daoyuan/domain/entry-content/facts';
 import {
   inspectDymodRawZipProfile,
   type DymodRawZipEntry,
@@ -51,24 +55,23 @@ import {
 const decoder = new TextDecoder('utf-8', { fatal: true });
 export { REGISTRY_INDEX_MAX_RELEASES };
 
-type WorkshopDymodReleaseEntry = WorkshopReleaseDocument['entries'][string];
-type WorkshopDymodReleaseEntryKind = WorkshopDymodReleaseEntry['type'];
+// Verified material feeds installation, so it holds only the entries the host installs.
+type WorkshopDymodReleaseEntry = WorkshopInstallableEntry<WorkshopReleaseDocument['entries'][string]>;
 export type WorkshopTavernVerifiedPlanSelection = Readonly<{
   source: WorkshopTavernPlanSourcePackageV2 | null;
   target: WorkshopTavernPlanTargetPackageV2 | null;
 }>;
 
-export type WorkshopDymodVerifiedReleaseEntry = {
-  [Kind in WorkshopDymodReleaseEntryKind]: Readonly<{
-    entryId: string;
-    kind: Kind;
-    defaultEnabled: boolean;
-    content: Extract<
-      WorkshopDymodReleaseEntry,
-      { type: Kind }
-    >['content'];
-  }>
-}[WorkshopDymodReleaseEntryKind];
+type VerifiedReleaseEntry<Entry extends WorkshopDymodReleaseEntry> = Entry extends unknown
+  ? Readonly<{
+      entryId: string;
+      kind: Entry['type'];
+      defaultEnabled: boolean;
+      content: Entry['content'];
+    }>
+  : never;
+
+export type WorkshopDymodVerifiedReleaseEntry = VerifiedReleaseEntry<WorkshopDymodReleaseEntry>;
 
 export type WorkshopDymodVerifiedRegistryRelease = Readonly<{
   packageId: string;
@@ -543,16 +546,19 @@ export function decodeArchiveContents(
   return Object.freeze({ entryDocuments, textDocuments });
 }
 
+/** The signed entries the Tavern host installs, in signed inventory order. */
 export function createVerifiedReleaseEntries(
   document: WorkshopReleaseDocument,
 ): readonly WorkshopDymodVerifiedReleaseEntry[] {
-  return Object.freeze(workshopReleaseInventoryEntryIds(document.ordering).map((entryId) => {
+  return Object.freeze(workshopReleaseInventoryEntryIds(document.ordering).flatMap((entryId) => {
     const entry = document.entries[entryId]!;
-    return Object.freeze({
-      entryId,
-      kind: entry.type,
-      defaultEnabled: entry.defaultEnabled,
-      content: entry.content,
-    }) as WorkshopDymodVerifiedReleaseEntry;
+    return isWorkshopInstallableEntry(entry)
+      ? [Object.freeze({
+          entryId,
+          kind: entry.type,
+          defaultEnabled: entry.defaultEnabled,
+          content: entry.content,
+        }) as WorkshopDymodVerifiedReleaseEntry]
+      : [];
   }));
 }

@@ -1,5 +1,9 @@
 import { z } from 'zod';
 import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
+import {
+  CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
+  installableWorkshopEntryKindSchemaAt,
+} from '@daoyuan/domain/entry-content';
 
 import {
   entryIdSchema,
@@ -152,9 +156,10 @@ export type LocalPreviewProposalStateV1 = LocalPreviewProposalSnapshotV1 & Reado
   undoStack: readonly LocalPreviewProposalUndoFrameV1[];
 }>;
 
+// A proposal installs a release, so it names only the entries the host installs.
 const exactReleaseEntrySchemaV1 = z.strictObject({
   entryId: entryIdSchema,
-  kind: z.enum(['worldbook', 'character', 'regex', 'script']),
+  kind: installableWorkshopEntryKindSchemaAt(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION),
   defaultEnabled: z.boolean(),
 });
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { createQuickCharacterDraft } from '@daoyuan/editor/domain/quick-character';
-import type { AuthoringDraftDataV3 } from '@daoyuan/domain/mod-content/draft';
+import type { AuthoringDraftData } from '@daoyuan/domain/mod-content/draft';
 
 import { permitsQuickCharacterUpdate } from './quick-character-policy';
 
@@ -20,7 +20,7 @@ function draft() {
     entryId: () => entryId, regexId: () => { throw new Error('No regex identity needed'); },
   });
 }
-function character(value: AuthoringDraftDataV3) {
+function character(value: AuthoringDraftData) {
   const entry = value.entries[entryId]!;
   if (entry.type !== 'character') throw new Error('Expected character');
   return entry.content;
@@ -43,7 +43,7 @@ describe('quick character write policy', () => {
     expect(permitsQuickCharacterUpdate(proposed, referenced)).toBe(true);
   });
 
-  it.each<[string, (value: AuthoringDraftDataV3) => void]>([
+  it.each<[string, (value: AuthoringDraftData) => void]>([
     ['Tavern activation', (value) => { character(value).worldbook.constant = true; }],
     ['Tavern position', (value) => { character(value).worldbook.extensions.position = 0; }],
     ['recursion', (value) => { character(value).worldbook.extensions.prevent_recursion = false; }],

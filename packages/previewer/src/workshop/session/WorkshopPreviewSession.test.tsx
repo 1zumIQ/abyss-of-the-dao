@@ -677,6 +677,7 @@ function tavernArtifactApplyDraft(releaseCount = 2) {
               releaseDocumentSha256: release.releaseDocumentSha256,
             },
             installationOwnership: 'automatic' as const,
+            contentVersion: 1 as const,
             entries: [{
               entryId: `entry-${index}`,
               kind: 'regex' as const,

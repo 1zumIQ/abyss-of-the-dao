@@ -4,15 +4,11 @@ import { runRulesetSync } from '@daoyuan/rule-engine/engine';
 
 import {
   WorkshopBoundedJsonError,
-  WORKSHOP_IMAGE_NAME_MAX_LENGTH,
   WORKSHOP_LOCAL_JSON_RESOURCE_LIMITS,
   decodeWorkshopBoundedJsonText,
-  draftRegexEntrySchemaV1,
-  draftScriptEntrySchemaV1,
-  draftWorldbookEntrySchemaV1,
   workshopJsonDiagnosticPathSegment,
-  type DraftEntryV3,
 } from '@daoyuan/domain/mod-content';
+import { WORKSHOP_DYMOD_ENTITY_DISPLAY_NAME_MAX_LENGTH } from '@daoyuan/domain/dymod/identity-contracts';
 import {
   TAVERN_HELPER_SCRIPT_EXPORT_FIELDS_V1,
   parseTavernHelperScriptExportV1,
@@ -22,6 +18,14 @@ import { tavernJsonImportEntryRuleset } from '@daoyuan/rules/entry';
 import {
   requireWorkshopAuthoringEntrySize,
 } from './section-size';
+import type { WorkshopDraftEntry } from '@daoyuan/domain/entry-content';
+import {
+  deriveTavernWorldbookImportDisplayName,
+  editorEntryKind,
+  regexImportCandidateSchemaV1,
+  scriptImportCandidateSchemaV1,
+  worldbookImportCandidateSchemaV1,
+} from '@daoyuan/editor/domain/kinds';
 
 export const WORKSHOP_TAVERN_JSON_IMPORT_MAX_BYTES =
   WORKSHOP_LOCAL_JSON_RESOURCE_LIMITS.utf8Bytes;
@@ -36,59 +40,20 @@ export const WORKSHOP_TAVERN_JSON_IMPORT_MAX_ISSUE_SAMPLES_PER_SEVERITY = 100;
 export const tavernJsonImportModeSchemaV1 = z.enum(['append', 'replace']);
 export type TavernJsonImportModeV1 = z.infer<typeof tavernJsonImportModeSchemaV1>;
 
-const importedWorldbookContentSchemaV1 = z.strictObject({
-  worldbook: draftWorldbookEntrySchemaV1.omit({ id: true }),
-});
-const importedRegexContentSchemaV1 = draftRegexEntrySchemaV1.omit({ id: true });
-
 export const tavernJsonImportEntryCandidateSchemaV1 = z.discriminatedUnion('type', [
-  z.strictObject({
-    type: z.literal('worldbook'),
-    sourceId: draftWorldbookEntrySchemaV1.shape.id,
-    content: importedWorldbookContentSchemaV1,
-  }),
-  z.strictObject({
-    type: z.literal('regex'),
-    sourceId: draftRegexEntrySchemaV1.shape.id.nullable(),
-    content: importedRegexContentSchemaV1,
-  }),
+  worldbookImportCandidateSchemaV1,
+  regexImportCandidateSchemaV1,
 ]);
 
-/**
- * V2 adds one native Tavern Helper script. Its host ID is not part of the
- * candidate: it is a locator, never a Workshop identity or ownership proof.
- */
-export const tavernJsonImportEntryCandidateSchemaV2 = z.discriminatedUnion('type', [
+/** V2 adds one native Tavern Helper script. */
+const tavernJsonImportEntryCandidateSchemaV2 = z.discriminatedUnion('type', [
   ...tavernJsonImportEntryCandidateSchemaV1.options,
-  z.strictObject({
-    type: z.literal('script'),
-    content: draftScriptEntrySchemaV1,
-  }),
+  scriptImportCandidateSchemaV1,
 ]);
 
 export type TavernJsonImportEntryCandidateV2 = z.infer<
   typeof tavernJsonImportEntryCandidateSchemaV2
 >;
-
-/**
- * Tavern uses the Worldbook memo as its visible label, while Workshop keeps
- * that memo verbatim and projects a separate Draft display name. Keep this
- * derivation beside the import candidate contract so preview and mutation
- * cannot disagree about which candidate produces a valid Draft entry.
- */
-export function deriveTavernWorldbookImportDisplayName(comment: string): string {
-  const name = comment.trim();
-  if (name.length <= WORKSHOP_IMAGE_NAME_MAX_LENGTH) return name;
-  // Long memos, including extension-managed metadata, stay verbatim in the
-  // Worldbook comment; only the separate display name keeps a whole-code-point
-  // prefix that fits the entity name capacity.
-  let prefix = '';
-  for (const character of name) {
-    if (prefix.length + character.length > WORKSHOP_IMAGE_NAME_MAX_LENGTH) break;
-    prefix += character;
-  }
-  return prefix.trimEnd();
-}
 
 type TavernJsonImportFormat = 'worldbook' | 'regex-single' | 'regex-batch' | 'script-single';
 type TavernJsonImportIssueCode =
@@ -116,7 +81,7 @@ type TavernJsonImportIssue = Readonly<{
 }>;
 
 export type TavernJsonImportExistingEntry = Readonly<{
-  type: DraftEntryV3['type'];
+  type: WorkshopDraftEntry['type'];
   localId: string | number | null;
 }>;
 
@@ -262,7 +227,6 @@ const REGEX_FIELDS = new Set([
 ]);
 
 const REGEX_PLACEMENTS = new Set([1, 2, 3, 5, 6]);
-const FALLBACK_REGEX_ID = '00000000-0000-4000-8000-000000000000';
 const utf8Encoder = new TextEncoder();
 type LocatedCandidate = Readonly<{
   path: string;
@@ -460,29 +424,8 @@ function appendWorldbookUnsupportedFields(
   }
 }
 
-function importedDraftEntry(candidate: TavernJsonImportEntryCandidateV2): DraftEntryV3 {
-  if (candidate.type === 'script') return candidate;
-  return candidate.type === 'worldbook'
-    ? {
-      type: 'worldbook',
-      content: {
-        displayName: deriveTavernWorldbookImportDisplayName(
-          candidate.content.worldbook.comment,
-        ),
-        images: [],
-        worldbook: {
-          id: candidate.sourceId,
-          ...candidate.content.worldbook,
-        },
-      },
-    }
-    : {
-      type: 'regex',
-      content: {
-        id: candidate.sourceId ?? FALLBACK_REGEX_ID,
-        ...candidate.content,
-      },
-    };
+function importedDraftEntry(candidate: TavernJsonImportEntryCandidateV2): WorkshopDraftEntry {
+  return editorEntryKind(candidate.type).importedEntry!(candidate);
 }
 
 function appendCandidateIssues(
@@ -510,99 +453,19 @@ function appendCandidateIssues(
   return parsed.data;
 }
 
-const WORLD_ENTRY_SOURCE_FIELDS: Readonly<Record<string, string>> = {
-  id: 'uid',
-  keys: 'key',
-  secondary_keys: 'keysecondary',
-  comment: 'comment',
-  content: 'content',
-  constant: 'constant',
-  selective: 'selective',
-  insertion_order: 'order',
-  enabled: 'disable',
-  position: 'position',
-};
-
-const WORLD_EXTENSION_SOURCE_FIELDS: Readonly<Record<string, string>> = {
-  position: 'position',
-  exclude_recursion: 'excludeRecursion',
-  display_index: 'displayIndex',
-  probability: 'probability',
-  useProbability: 'useProbability',
-  depth: 'depth',
-  selectiveLogic: 'selectiveLogic',
-  outlet_name: 'outletName',
-  group: 'group',
-  group_override: 'groupOverride',
-  group_weight: 'groupWeight',
-  prevent_recursion: 'preventRecursion',
-  delay_until_recursion: 'delayUntilRecursion',
-  scan_depth: 'scanDepth',
-  match_whole_words: 'matchWholeWords',
-  use_group_scoring: 'useGroupScoring',
-  case_sensitive: 'caseSensitive',
-  automation_id: 'automationId',
-  role: 'role',
-  vectorized: 'vectorized',
-  sticky: 'sticky',
-  cooldown: 'cooldown',
-  delay: 'delay',
-  match_persona_description: 'matchPersonaDescription',
-  match_character_description: 'matchCharacterDescription',
-  match_character_personality: 'matchCharacterPersonality',
-  match_character_depth_prompt: 'matchCharacterDepthPrompt',
-  match_scenario: 'matchScenario',
-  match_creator_notes: 'matchCreatorNotes',
-  triggers: 'triggers',
-  ignore_budget: 'ignoreBudget',
-};
-
-function worldbookPublishIssuePath(basePath: string, rawPath: readonly PropertyKey[]): string {
-  const path = rawPath.map((segment) => typeof segment === 'symbol' ? String(segment) : segment);
-  if (path[0] === 'displayName') return pointer(basePath, 'comment', ...path.slice(1));
-  if (path[0] !== 'worldbook') return pointer(basePath, ...path);
-  if (path[1] === 'extensions' && typeof path[2] === 'string') {
-    return pointer(
-      basePath,
-      WORLD_EXTENSION_SOURCE_FIELDS[path[2]] ?? path[2],
-      ...path.slice(3),
-    );
-  }
-  if (typeof path[1] === 'string') {
-    return pointer(
-      basePath,
-      WORLD_ENTRY_SOURCE_FIELDS[path[1]] ?? path[1],
-      ...path.slice(2),
-    );
-  }
-  return basePath;
-}
-
 function appendEntryPublishIssues(
   candidate: TavernJsonImportEntryCandidateV2,
   basePath: string,
   issues: TavernJsonImportIssueCollector,
 ): void {
-  const entry = importedDraftEntry(candidate);
-  if (entry.type === 'worldbook') {
-    // Tavern's legacy 1 means the same enabled recursion behavior as true.
-    // Keep the candidate itself intact; only adapt the strict publication check.
-    const extensions = entry.content.worldbook.extensions;
-    entry.content.worldbook.extensions = {
-      ...extensions,
-      delay_until_recursion: extensions.delay_until_recursion === 1
-        ? true
-        : extensions.delay_until_recursion,
-    };
-  }
+  const kind = editorEntryKind(candidate.type);
+  const imported = kind.importedEntry!(candidate);
+  const entry = kind.importPublicationEntry?.(imported) ?? imported;
   const result = runRulesetSync(tavernJsonImportEntryRuleset, entry);
   const reportedSchemaPaths = new Set<string>();
   for (const ruleResult of result.results) {
     for (const finding of ruleResult.findings) {
-      const contentPath = finding.path.slice(1);
-      const path = entry.type === 'worldbook'
-        ? worldbookPublishIssuePath(basePath, contentPath)
-        : zodIssuePath(basePath, contentPath);
+      const path = pointer(basePath, ...kind.importSourcePath!(finding.path.slice(1)));
       if (finding.schemaIssue) {
         if (reportedSchemaPaths.has(path)) continue;
         reportedSchemaPaths.add(path);
@@ -710,7 +573,7 @@ function parseWorldbookEntry(
       'warning',
       'compatibility-conversion',
       pointer(basePath, 'comment'),
-      `Workshop entry names keep the first ${WORKSHOP_IMAGE_NAME_MAX_LENGTH} characters of long Tavern memos; the original memo is preserved.`,
+      `Workshop entry names keep the first ${WORKSHOP_DYMOD_ENTITY_DISPLAY_NAME_MAX_LENGTH} characters of long Tavern memos; the original memo is preserved.`,
     ));
   } else if (displayName !== comment) {
     issues.add(issue(
@@ -1072,12 +935,11 @@ function appendIdentityIssues(
   const existingWorldbookIds = new Set<number>();
   const existingRegexIds = new Set<string>();
   if (options.mode === 'append') {
-    for (const entry of options.existingEntries) {
-      if (entry.type === 'regex' && typeof entry.localId === 'string') {
-        existingRegexIds.add(entry.localId);
-      } else if (entry.type !== 'regex' && typeof entry.localId === 'number') {
-        existingWorldbookIds.add(entry.localId);
-      }
+    // Local IDs are disjoint by type: Worldbook UIDs are numbers, Regex IDs
+    // are UUID strings and scripts have none.
+    for (const { localId } of options.existingEntries) {
+      if (typeof localId === 'string') existingRegexIds.add(localId);
+      else if (typeof localId === 'number') existingWorldbookIds.add(localId);
     }
   }
   const sourceWorldbookIds = new Set<number>();

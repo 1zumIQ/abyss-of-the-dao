@@ -1,4 +1,4 @@
-import type { WorldbookEntryV1 } from '../entries';
+import type { WorkshopDymodWorldbookEntryV1 } from '@daoyuan/domain/dymod/contracts';
 import type { PackageIdentityV1 } from '../manifest';
 
 /** A valid published MOD identity for tests. */
@@ -15,7 +15,7 @@ export function createDymodTestPackage(): PackageIdentityV1 {
   };
 }
 
-export function createDymodTestWorldbook(): WorldbookEntryV1 {
+export function createDymodTestWorldbook(): WorkshopDymodWorldbookEntryV1 {
   return {
     id: 7,
     keys: [],

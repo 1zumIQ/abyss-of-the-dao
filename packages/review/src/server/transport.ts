@@ -2,13 +2,18 @@ import 'server-only';
 
 import { createHash, timingSafeEqual } from 'node:crypto';
 
+import { publisherIdFromModPackageId, publisherIdSchema } from '@daoyuan/domain/mod-content';
 import {
-  publisherIdFromModPackageId,
-  publisherIdSchema,
+  isWorkshopEntityEntry,
   workshopEntryDefaultEnabled,
+  workshopEntryLabel,
   workshopReleaseInventoryEntryIds,
-} from '@daoyuan/domain/mod-content';
-import type { ReviewDiffDataV1 } from '@daoyuan/domain/content-diff';
+} from '@daoyuan/domain/entry-content/facts';
+import {
+  projectReviewDiffDataTransport,
+  type ReviewDiffDataTransport,
+  type ReviewDiffDataV1,
+} from '@daoyuan/domain/content-diff';
 import { ResolverVersion } from '@daoyuan/domain/resolution';
 import {
   hasWorkshopReviewCapability,
@@ -17,7 +22,6 @@ import {
 import {
   reviewDecisionReadModelSchemaV1,
   reviewDecisionTransportSchemaV2,
-  projectReviewDiffDataTransport,
   reviewDiffMetadataTransportSchemaV1,
   reviewQueueItemSchemaV1,
   reviewQueueItemTransportSchemaV1,
@@ -38,18 +42,17 @@ import {
   authorRejectionRevisionCasTokenSchemaV1,
   type ReviewDecisionReadModelV1,
   type ReviewDecisionTransportV2,
-  type ReviewDiffDataTransportV2,
   type ReviewDiffMetadataTransportV1,
   type ReviewQueueItemTransportV1,
   type ReviewQueueItemV1,
   type ReviewQueueReadModelV1,
   type ReviewQueueTransportV1,
   type ReviewSubmissionDetailReadModelV2,
-  type ReviewSubmissionDetailTransportV4,
+  type ReviewSubmissionDetailTransport,
   type ReviewResolutionSummaryTransportV1,
   type ReviewSubmissionSectionQueryV2,
-  type ReviewSubmissionSectionTransportV3,
-  type ReviewEntrySummaryTransportV3,
+  type ReviewSubmissionSectionTransport,
+  type ReviewEntrySummaryTransport,
   type ReviewSubmissionOwnerTransportV1,
   type AuthorRejectedRevisionTransportV1,
   type AuthorSubmissionRejectionTransportV1,
@@ -200,7 +203,7 @@ function projectReviewDiffMetadataTransport(
 
 export function projectReviewDiffTransport(
   diff: ReviewDiffDataV1,
-): ReviewDiffDataTransportV2 {
+): ReviewDiffDataTransport {
   return projectReviewDiffDataTransport(diff);
 }
 
@@ -279,9 +282,9 @@ function locatorOptions(detail: Pick<ReviewSubmissionDetailReadModelV2, 'content
 export function projectReviewSubmissionDetailTransport(
   detail: Omit<ReviewSubmissionDetailReadModelV2, 'diff'> & Readonly<{
     diff: Parameters<typeof projectReviewDiffMetadataTransport>[0];
-    initialSections?: ReviewSubmissionSectionTransportV3[];
+    initialSections?: ReviewSubmissionSectionTransport[];
   }>,
-): ReviewSubmissionDetailTransportV4 {
+): ReviewSubmissionDetailTransport {
   const content = detail.content.data;
   const projected = reviewSubmissionDetailTransportSchemaV4.parse({
     submission: projectReviewQueueItemTransport(detail.submission),
@@ -386,7 +389,7 @@ export function projectReviewSubmissionSectionTransport(
     'content' | 'validationReport' | 'decision'
   >,
   rawQuery: ReviewSubmissionSectionQueryV2,
-): ReviewSubmissionSectionTransportV3 {
+): ReviewSubmissionSectionTransport {
   const query = reviewSubmissionSectionQuerySchemaV2.parse(rawQuery);
   const content = detail.content.data;
   let projected: unknown;
@@ -429,35 +432,34 @@ export function projectReviewSubmissionSectionTransport(
     }
     case 'entries': {
       const ids = workshopReleaseInventoryEntryIds(content.ordering);
-      const items = ids.flatMap((entryId, position): ReviewEntrySummaryTransportV3[] => {
+      const items = ids.flatMap((entryId, position): ReviewEntrySummaryTransport[] => {
         const entry = content.entries[entryId];
         if (!entry) return [];
-        if (entry.type === 'regex' || entry.type === 'script') {
-          return [{
-            entryId,
-            type: entry.type,
-            label: entry.type === 'regex' ? entry.content.scriptName : entry.content.name,
-            position,
-            enabled: workshopEntryDefaultEnabled(entry),
-            excludeRecursion: null,
-            preventRecursion: null,
-            recursionWarning: false,
-          }];
+        const summary = {
+          entryId,
+          type: entry.type,
+          label: workshopEntryLabel(entry),
+          position,
+          enabled: workshopEntryDefaultEnabled(entry),
+        };
+        // Recursion flags exist only on Worldbook entity bodies.
+        if (!isWorkshopEntityEntry(entry)) {
+          return [{ ...summary, excludeRecursion: null, preventRecursion: null, recursionWarning: false }];
         }
         const excludeRecursion = entry.content.worldbook.extensions.exclude_recursion === true;
         const preventRecursion = entry.content.worldbook.extensions.prevent_recursion === true;
         return [{
-          entryId,
-          type: entry.type,
-          label: entry.content.displayName,
-          position,
-          enabled: entry.content.worldbook.enabled,
+          ...summary,
           excludeRecursion,
           preventRecursion,
           recursionWarning: !(excludeRecursion && preventRecursion),
         }];
       });
-      projected = { kind: query.kind, ...paginate(items, query.offset) };
+      projected = {
+        kind: query.kind,
+        contentVersion: content.contentVersion,
+        ...paginate(items, query.offset),
+      };
       break;
     }
     case 'entry': {
@@ -467,6 +469,7 @@ export function projectReviewSubmissionSectionTransport(
       }
       projected = {
         kind: query.kind,
+        contentVersion: content.contentVersion,
         entryId: query.entryId,
         type: entry.type,
         ...projectReviewSourcePreview(JSON.stringify(entry.content)),

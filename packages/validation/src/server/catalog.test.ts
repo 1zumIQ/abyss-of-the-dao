@@ -23,6 +23,7 @@ function packageFixture(slug: string, version: string): TrustedPackageV2 {
     id: `mod:${publisherId}.${slug}`,
     type: 'mod',
     releases: [{
+      contentVersion: 1,
       availability: 'available',
       version,
       artifactSha256: 'b'.repeat(64),

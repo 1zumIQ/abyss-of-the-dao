@@ -1,7 +1,7 @@
 'use client';
 import {
   workshopAuthoringDraftDiffTransportCodec,
-  type WorkshopAuthoringDraftDiffTransportV2,
+  type WorkshopAuthoringDraftDiffTransport,
 } from '@daoyuan/editor/authoring/domain/draft-diff';
 import {
   workshopAuthorSubmitDraftTransportResponseSchemaV1,
@@ -20,7 +20,7 @@ import {
 
 export function getDraftDiff(
   draftId: string,
-): Promise<WorkshopAuthoringDraftDiffTransportV2> {
+): Promise<WorkshopAuthoringDraftDiffTransport> {
   return requestVersionedData(
     draftPath(draftId, '/diff'),
     workshopAuthoringDraftDiffTransportCodec.decodedSchema.transform(({ data }) => data),

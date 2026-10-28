@@ -1,4 +1,4 @@
-import { isWorkshopEntityEntry } from '@daoyuan/domain/mod-content';
+import { isWorkshopEntityEntry } from '@daoyuan/domain/entry-content/facts';
 import { createHash } from 'node:crypto';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -16,7 +16,7 @@ import {
 } from '@daoyuan/publication/domain';
 import {
   submissionContentCodec,
-  type SubmissionContentDataV3,
+  type SubmissionContentData,
 } from '@daoyuan/domain/submission/content';
 import {
   activeWorkshopValidationRuleset,
@@ -140,7 +140,7 @@ function sha256(value: unknown): string {
 
 function createRegexContent(
   replaceString = 'snowfall',
-): Extract<SubmissionContentDataV3['entries'][string], { type: 'regex' }>['content'] {
+): Extract<SubmissionContentData['entries'][string], { type: 'regex' }>['content'] {
   return {
     id: '123e4567-e89b-42d3-a456-426614174000',
     scriptName: 'Normalize snow',
@@ -166,6 +166,7 @@ function createRelease(
   replaceString = 'snowfall',
 ): SeededRelease {
   const content = submissionContentCodec.encode({
+    contentVersion: 2,
     openingPresets: {},
     package: {
       type: 'mod',

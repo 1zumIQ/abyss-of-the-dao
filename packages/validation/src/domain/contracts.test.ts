@@ -75,8 +75,8 @@ describe('validation snapshot persistence codec', () => {
 
   it('never admits a script-capable draft or catalog inside a shipped v2 snapshot', () => {
     const scriptDraft = frozenValidationSnapshotV2.replace(
-      '"draft":{"schemaVersion":2,',
-      '"draft":{"schemaVersion":3,',
+      '"draft":{"schemaVersion":2,"data":{',
+      '"draft":{"schemaVersion":3,"data":{"contentVersion":2,',
     ).replace('"openingPresetOrder":[]}', '"openingPresetOrder":[],"scriptOrder":[]}');
     expect(scriptDraft).not.toBe(frozenValidationSnapshotV2);
     expect(validationSnapshotCodec.safeDecode(JSON.parse(scriptDraft)).success).toBe(false);

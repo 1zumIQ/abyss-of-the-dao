@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
-import { WORKSHOP_CONTENT_NAME_MAX_LENGTH } from './content-text';
+import { WORKSHOP_CONTENT_NAME_MAX_LENGTH } from '@daoyuan/domain/dymod/content-text';
 import {
   regexEntrySchemaV1,
   worldbookEntrySchemaV1,
   worldbookExtensionsSchemaV1,
-} from './content-schemas';
+} from './index';
 
 const regex = {
   id: '550e8400-e29b-41d4-a716-446655440000',

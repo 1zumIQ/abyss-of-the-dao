@@ -5,13 +5,19 @@ import {
 import { z } from 'zod';
 
 import {
+  byWorkshopEntryContentVersion,
+  workshopEntryOrderingShapeAt,
+  workshopTaggedEntryUnion,
+  type WorkshopEntryContentVersion,
+} from '@daoyuan/domain/entry-content';
+
+import {
+  authoringDraftDataSchema,
   authoringDraftDataSchemaV1,
-  authoringDraftDataSchemaV3,
   authoringDraftOpeningPresetsSliceValueSchemaV2,
   draftEntrySchemaV1,
-  draftEntrySchemaV3,
   draftStylePathSchemaV1,
-  type AuthoringDraftDataV3,
+  type AuthoringDraftData,
 } from './draft';
 import { entryIdSchema, normalizedTextSchema } from './primitives';
 
@@ -73,25 +79,59 @@ export type AuthoringDraftSliceDataV1 = z.infer<
 >;
 
 const basicDraftSliceValueSchemaV1 = z.strictObject({
-  version: authoringDraftDataSchemaV3.shape.version,
-  displayName: authoringDraftDataSchemaV3.shape.displayName,
-  summary: authoringDraftDataSchemaV3.shape.summary,
-  tags: authoringDraftDataSchemaV3.shape.tags,
+  version: authoringDraftDataSchema.shape.version,
+  displayName: authoringDraftDataSchema.shape.displayName,
+  summary: authoringDraftDataSchema.shape.summary,
+  tags: authoringDraftDataSchema.shape.tags,
 });
 
 const relationsDraftSliceValueSchemaV1 = z.strictObject({
-  dependencies: authoringDraftDataSchemaV3.shape.dependencies,
-  conflicts: authoringDraftDataSchemaV3.shape.conflicts,
+  dependencies: authoringDraftDataSchema.shape.dependencies,
+  conflicts: authoringDraftDataSchema.shape.conflicts,
 });
 
-/** Slice v3 ordering adds script order; opening preset order keeps its own slice. */
-const orderingDraftSliceValueSchemaV3 = authoringDraftDataSchemaV3.shape.ordering
-  .omit({ openingPresetOrder: true });
+/**
+ * Slice v3 entry and ordering values carry their own entry-content tag; the
+ * opening preset order keeps its own slice.
+ */
+const entryDraftSliceValueSchemaV3 = workshopTaggedEntryUnion('draft');
+const orderingDraftSliceValueSchemaV3 = byWorkshopEntryContentVersion((version) => z.strictObject({
+  contentVersion: z.literal(version),
+  ...workshopEntryOrderingShapeAt(version),
+  styleOrder: z.array(draftStylePathSchemaV1),
+}));
 
 /**
- * Parses one slice value with the schema of the slice envelope version that
- * stored it. Shipped v1/v2 entry and ordering slices keep their historical
- * value schemas; only v3 slices can hold script entries and script order.
+ * Untagged shipped v1/v2 entry and ordering values are entry-content 1. Tagged
+ * v3 values are read by their own tag, so a slice envelope version never
+ * selects entry content.
+ */
+function parseEntrySliceValue(value: unknown, schemaVersion: AuthoringDraftSlicePersistedSchemaVersion) {
+  if (schemaVersion !== 3) {
+    return { contentVersion: 1 as WorkshopEntryContentVersion, value: draftEntrySchemaV1.parse(value) };
+  }
+  const { contentVersion, ...entry } = entryDraftSliceValueSchemaV3.parse(value);
+  return { contentVersion, value: entry };
+}
+
+function parseOrderingSliceValue(value: unknown, schemaVersion: AuthoringDraftSlicePersistedSchemaVersion) {
+  if (schemaVersion !== 3) {
+    return {
+      contentVersion: 1 as WorkshopEntryContentVersion,
+      value: authoringDraftDataSchemaV1.shape.ordering.parse(value) as OrderingSliceValue,
+    };
+  }
+  const { contentVersion, ...ordering } = orderingDraftSliceValueSchemaV3.parse(value);
+  return { contentVersion, value: ordering as OrderingSliceValue };
+}
+
+/** Entry orderings of the slice's tag and the style order. */
+type OrderingSliceValue = Readonly<Partial<Omit<AuthoringDraftData['ordering'], 'openingPresetOrder'>>
+  & Pick<AuthoringDraftData['ordering'], 'styleOrder'>>;
+
+/**
+ * Parses one slice value. Entry and ordering slices keep the entry-content
+ * version they were read with, so a re-encoded slice keeps its tag.
  */
 export function parseAuthoringDraftSlice(
   address: AuthoringDraftSliceAddressV2,
@@ -136,16 +176,14 @@ export function parseAuthoringDraftSlice(
         kind: 'readme',
         itemKey: '',
         present: true,
-        value: authoringDraftDataSchemaV3.shape.readme.parse(data.value),
+        value: authoringDraftDataSchema.shape.readme.parse(data.value),
       });
     case 'ordering':
       return Object.freeze({
         kind: 'ordering',
         itemKey: '',
         present: true,
-        value: schemaVersion === 3
-          ? orderingDraftSliceValueSchemaV3.parse(data.value)
-          : authoringDraftDataSchemaV1.shape.ordering.parse(data.value),
+        ...parseOrderingSliceValue(data.value, schemaVersion),
       });
     case 'opening_presets':
       return Object.freeze({ kind: 'opening_presets', itemKey: '', present: true, value: authoringDraftOpeningPresetsSliceValueSchemaV2.parse(data.value) });
@@ -154,16 +192,14 @@ export function parseAuthoringDraftSlice(
         kind: 'assets',
         itemKey: '',
         present: true,
-        value: authoringDraftDataSchemaV3.shape.assets.parse(data.value),
+        value: authoringDraftDataSchema.shape.assets.parse(data.value),
       });
     case 'entry':
       return Object.freeze({
         kind: 'entry',
         itemKey: address.itemKey,
         present: true,
-        value: schemaVersion === 3
-          ? draftEntrySchemaV3.parse(data.value)
-          : draftEntrySchemaV1.parse(data.value),
+        ...parseEntrySliceValue(data.value, schemaVersion),
       });
     case 'style':
       return Object.freeze({
@@ -179,8 +215,17 @@ export type ParsedAuthoringDraftSliceV1 = ReturnType<
   typeof parseAuthoringDraftSlice
 >;
 
+/** The slice data that stores a parsed slice, with its entry-content tag. */
+export function authoringDraftSliceData(slice: ParsedAuthoringDraftSliceV1): AuthoringDraftSliceDataV1 {
+  if (!slice.present) return Object.freeze({ present: false });
+  return Object.freeze({
+    present: true,
+    value: 'contentVersion' in slice ? { contentVersion: slice.contentVersion, ...slice.value } : slice.value,
+  });
+}
+
 export function readAuthoringDraftSlice(
-  draft: AuthoringDraftDataV3,
+  draft: AuthoringDraftData,
   address: AuthoringDraftSliceAddressV2,
 ): AuthoringDraftSliceDataV1 {
   switch (address.kind) {
@@ -204,16 +249,11 @@ export function readAuthoringDraftSlice(
       };
     case 'readme':
       return { present: true, value: draft.readme };
-    case 'ordering':
-      return {
-        present: true,
-        value: {
-          worldbookOrder: draft.ordering.worldbookOrder,
-          regexOrder: draft.ordering.regexOrder,
-          styleOrder: draft.ordering.styleOrder,
-          scriptOrder: draft.ordering.scriptOrder,
-        },
-      };
+    case 'ordering': {
+      const { openingPresetOrder: ignoredOpeningPresetOrder, ...ordering } = draft.ordering;
+      void ignoredOpeningPresetOrder;
+      return { present: true, value: { contentVersion: draft.contentVersion, ...ordering } };
+    }
     case 'opening_presets':
       return { present: true, value: { openingPresets: draft.openingPresets, openingPresetOrder: draft.ordering.openingPresetOrder } };
     case 'assets':
@@ -222,7 +262,7 @@ export function readAuthoringDraftSlice(
       const value = draft.entries[address.itemKey];
       return value === undefined
         ? { present: false }
-        : { present: true, value };
+        : { present: true, value: { contentVersion: draft.contentVersion, ...value } };
     }
     case 'style': {
       const value = draft.styles[address.itemKey];
@@ -234,17 +274,17 @@ export function readAuthoringDraftSlice(
 }
 
 export function applyAuthoringDraftSlice(
-  draft: AuthoringDraftDataV3,
+  draft: AuthoringDraftData,
   slice: ParsedAuthoringDraftSliceV1,
-): AuthoringDraftDataV3 {
+): AuthoringDraftData {
   return applyAuthoringDraftSlices(draft, [slice]);
 }
 
 /** Applies a persisted overlay without copying growing collections per item. */
 export function applyAuthoringDraftSlices(
-  draft: AuthoringDraftDataV3,
+  draft: AuthoringDraftData,
   slices: readonly ParsedAuthoringDraftSliceV1[],
-): AuthoringDraftDataV3 {
+): AuthoringDraftData {
   if (slices.length === 0) return draft;
   const result = {
     ...draft,

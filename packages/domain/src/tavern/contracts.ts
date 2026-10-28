@@ -11,22 +11,50 @@ import { imageSchemaV2 } from '@daoyuan/content/images';
 import { EMBED_THEMES } from '@daoyuan/modal/embed/protocol/theme';
 import { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from './character-regex-contract';
 import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
-import {
-  WORKSHOP_CONTENT_LIMITS,
-  workshopContentKeywordsSchema,
-  workshopContentNameSchema,
-  workshopContentTextSchema,
-} from '@daoyuan/domain/dymod/content-text';
+import { workshopContentNameSchema } from '@daoyuan/domain/dymod/content-text';
 import {
   workshopDymodEntityDisplayNameSchemaV1,
   workshopDymodPackageDisplayNameSchemaV1,
 } from '@daoyuan/domain/dymod/identity-contracts';
 import {
-  REGISTRY_INDEX_MAX_CANONICAL_BYTES,
-  REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES,
-} from '@daoyuan/domain/registry/authority';
+  byWorkshopEntryContentVersion,
+  installableWorkshopEntryKindSchemaAt,
+  workshopEntryKindSchemaAt,
+  type WorkshopEntryContentVersion,
+} from '@daoyuan/domain/entry-content';
 import { workshopTavernObservedScriptSchemaV1 } from './helper-script';
+import {
+  WORKSHOP_TAVERN_PROTOCOL_LIMITS,
+  boundedIdentifierSchema,
+  lowercaseUuidV4Schema,
+  nonNegativeSafeIntegerSchema,
+  positiveSafeIntegerSchema,
+} from './host-primitives';
+import {
+  migrateWorkshopTavernObservedWorldbookEntryV1,
+  workshopTavernObservedWorldbookEntrySchemaV1,
+  workshopTavernObservedWorldbookEntrySchemaV2,
+  workshopTavernWorldbookEntrySchemaV1,
+  workshopTavernWorldbookEntrySchemaV2,
+} from './worldbook';
+import {
+  workshopTavernObservedRegexSchemaV1,
+  workshopTavernRegexSchemaV1,
+  workshopTavernRegexSchemaV2,
+} from './regex';
 
+export { WORKSHOP_TAVERN_PROTOCOL_LIMITS } from './host-primitives';
+export {
+  workshopTavernObservedWorldbookEntrySchemaV1,
+  workshopTavernObservedWorldbookEntrySchemaV2,
+  workshopTavernWorldbookEntrySchemaV1,
+  workshopTavernWorldbookEntrySchemaV2,
+} from './worldbook';
+export {
+  workshopTavernObservedRegexSchemaV1,
+  workshopTavernRegexSchemaV1,
+  workshopTavernRegexSchemaV2,
+} from './regex';
 export { WORKSHOP_TAVERN_READ_LIMITS } from './read-limits';
 export { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from './character-regex-contract';
 
@@ -48,31 +76,6 @@ export const WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE =
 export const WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE =
   'daoyuan-workshop-tavern-host' as const;
 
-/**
- * One installation's release and entry closure, shared by the Tavern host and
- * the Workshop browser preview. `packages` bounds the installed set, an apply
- * plan's source/target, the selected components, and the plan evidence alike;
- * `entries` bounds one plan's logical entry closure. The preview derives its
- * client profile from these two values instead of carrying its own numbers, so
- * a previewable closure is always appliable. Raising either only widens what a
- * reader admits. Closure counts and per-field capacities come from the shared
- * content limits, so Tavern installability and writes use exactly the
- * constraints authoring validation, observations and the runtime index use.
- */
-export const WORKSHOP_TAVERN_PROTOCOL_LIMITS = Object.freeze({
-  artifactAggregateBytes: 128 * 1_024 * 1_024,
-  registryDescriptorBytes: REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES,
-  registryIndexBytes: REGISTRY_INDEX_MAX_CANONICAL_BYTES,
-  diagnostics: 256,
-  entries: WORKSHOP_CONTENT_LIMITS.entries,
-  identifier: 256,
-  keywords: WORKSHOP_CONTENT_LIMITS.keywords,
-  keyword: WORKSHOP_CONTENT_LIMITS.keyword,
-  name: WORKSHOP_CONTENT_LIMITS.name,
-  packages: WORKSHOP_CONTENT_LIMITS.packages,
-  snapshotBytes: 16 * 1_024 * 1_024,
-  text: WORKSHOP_CONTENT_LIMITS.text,
-} as const);
 
 export const WORKSHOP_TAVERN_OPERATION_TIMEOUT_MS = 60_000;
 // Document/bridge startup is independent of the bounded handshake round trip.
@@ -103,31 +106,11 @@ export const workshopTavernConnectionRequestCodec = createCurrentVersionedEnvelo
   }),
 });
 
-const lowercaseUuidV4Schema = z.uuidv4().refine(
-  (value) => value === value.toLowerCase(),
-  'Expected a lowercase UUIDv4',
-);
 const lowercaseSha256Schema = z.string().regex(/^[0-9a-f]{64}$/u);
-const boundedIdentifierSchema = z.string()
-  .min(1)
-  .max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.identifier)
-  .refine(
-    (value) => value === value.trim() && !/[\p{Cc}\p{Cs}]/u.test(value),
-    'Expected a trimmed identifier without control characters',
-  );
 const cardComponentIdSchema = boundedIdentifierSchema.regex(
   /^daoyuan\.[^\s:]+$/u,
 );
 const sourceContentHashSchema = z.string().regex(/^sha256:[0-9a-f]{64}$/u);
-const positiveSafeIntegerSchema = z.number().int().positive().safe();
-const nonNegativeSafeIntegerSchema = z.number().int().nonnegative().safe();
-const nullablePositiveSafeIntegerSchema = positiveSafeIntegerSchema.nullable();
-const finiteSafeNumberSchema = z.number().finite()
-  .min(Number.MIN_SAFE_INTEGER)
-  .max(Number.MAX_SAFE_INTEGER);
-const positiveFiniteSafeNumberSchema = finiteSafeNumberSchema.positive();
-const nullablePositiveFiniteSafeNumberSchema =
-  positiveFiniteSafeNumberSchema.nullable();
 const registryGenerationSchema = z.string().regex(/^[1-9][0-9]*$/u);
 const transferableBytesSchema = z.custom<Uint8Array>(
   (value) => value instanceof Uint8Array
@@ -283,215 +266,6 @@ export function formatWorkshopManagedEntryMarkerV1(
     + `[${marker.entryId}]`;
 }
 
-const workshopTavernWorldbookTriggersSchema = z.array(z.enum([
-  'normal',
-  'continue',
-  'impersonate',
-  'swipe',
-  'regenerate',
-  'quiet',
-])).max(6).refine((values) => new Set(values).size === values.length);
-
-export const workshopTavernWorldbookEntrySchemaV1 = z.strictObject({
-  uid: nonNegativeSafeIntegerSchema,
-  name: workshopContentNameSchema,
-  enabled: z.boolean(),
-  strategy: z.strictObject({
-    type: z.enum(['constant', 'selective', 'vectorized']),
-    keys: workshopContentKeywordsSchema,
-    keysSecondary: z.strictObject({
-      logic: z.enum(['and_any', 'and_all', 'not_all', 'not_any']),
-      keys: workshopContentKeywordsSchema,
-    }),
-    scanDepth: z.union([
-      z.literal('same_as_global'),
-      nonNegativeSafeIntegerSchema,
-    ]),
-  }),
-  position: z.strictObject({
-    type: z.enum([
-      'before_character_definition',
-      'after_character_definition',
-      'before_example_messages',
-      'after_example_messages',
-      'before_author_note',
-      'after_author_note',
-      'at_depth',
-      'outlet',
-    ]),
-    role: z.enum(['system', 'assistant', 'user']),
-    depth: nonNegativeSafeIntegerSchema,
-    order: z.number().int().safe(),
-  }),
-  content: workshopContentTextSchema,
-  probability: z.number().int().min(0).max(100),
-  recursion: z.strictObject({
-    preventIncoming: z.boolean(),
-    preventOutgoing: z.boolean(),
-    delayUntil: nullablePositiveSafeIntegerSchema,
-  }),
-  effect: z.strictObject({
-    sticky: nullablePositiveSafeIntegerSchema,
-    cooldown: nullablePositiveSafeIntegerSchema,
-    delay: nullablePositiveSafeIntegerSchema,
-  }),
-});
-
-/**
- * Current normalized Worldbook contract. V1 is a shipped compatibility
- * baseline and intentionally remains unchanged; V2 adds behavior that the
- * JS-Slash-Runner writer already persists even though its public TypeScript
- * WorldbookEntry contract does not declare these fields.
- */
-export const workshopTavernWorldbookEntrySchemaV2 =
-  workshopTavernWorldbookEntrySchemaV1.extend({
-    outletName: workshopContentTextSchema,
-    group: workshopContentTextSchema,
-    groupOverride: z.boolean(),
-    groupWeight: positiveSafeIntegerSchema,
-    useGroupScoring: z.union([
-      z.literal('same_as_global'),
-      z.boolean(),
-    ]),
-    matchWholeWords: z.boolean().nullable(),
-    caseSensitive: z.boolean().nullable(),
-    automationId: workshopContentTextSchema,
-    matchPersonaDescription: z.boolean(),
-    matchCharacterDescription: z.boolean(),
-    matchCharacterPersonality: z.boolean(),
-    matchCharacterDepthPrompt: z.boolean(),
-    matchScenario: z.boolean(),
-    matchCreatorNotes: z.boolean(),
-    triggers: workshopTavernWorldbookTriggersSchema,
-    ignoreBudget: z.boolean(),
-  });
-
-/**
- * Bounded read model for values already accepted by the Tavern runtime. The
- * current read capacity also accepts historical observations without changing
- * their values or the strict package/write contracts above.
- */
-export const workshopTavernObservedWorldbookEntrySchemaV1 =
-  workshopTavernWorldbookEntrySchemaV1.extend({
-    content: workshopContentTextSchema,
-    strategy: workshopTavernWorldbookEntrySchemaV1.shape.strategy.extend({
-      keys: workshopContentKeywordsSchema,
-      keysSecondary: workshopTavernWorldbookEntrySchemaV1.shape.strategy.shape.keysSecondary.extend({
-        keys: workshopContentKeywordsSchema,
-      }),
-      scanDepth: z.union([
-        z.literal('same_as_global'),
-        finiteSafeNumberSchema,
-      ]),
-    }),
-    position: workshopTavernWorldbookEntrySchemaV1.shape.position.extend({
-      depth: finiteSafeNumberSchema,
-      order: finiteSafeNumberSchema,
-    }),
-    probability: finiteSafeNumberSchema,
-    recursion: workshopTavernWorldbookEntrySchemaV1.shape.recursion.extend({
-      delayUntil: nullablePositiveFiniteSafeNumberSchema,
-    }),
-    effect: workshopTavernWorldbookEntrySchemaV1.shape.effect.extend({
-      sticky: nullablePositiveFiniteSafeNumberSchema,
-      cooldown: nullablePositiveFiniteSafeNumberSchema,
-      delay: nullablePositiveFiniteSafeNumberSchema,
-    }),
-  });
-
-export const workshopTavernObservedWorldbookEntrySchemaV2 =
-  workshopTavernObservedWorldbookEntrySchemaV1.extend({
-    outletName: workshopContentTextSchema,
-    group: workshopContentTextSchema,
-    groupOverride: z.boolean(),
-    groupWeight: finiteSafeNumberSchema,
-    useGroupScoring: z.union([
-      z.literal('same_as_global'),
-      z.boolean(),
-    ]),
-    matchWholeWords: z.boolean().nullable(),
-    caseSensitive: z.boolean().nullable(),
-    automationId: workshopContentTextSchema,
-    matchPersonaDescription: z.boolean(),
-    matchCharacterDescription: z.boolean(),
-    matchCharacterPersonality: z.boolean(),
-    matchCharacterDepthPrompt: z.boolean(),
-    matchScenario: z.boolean(),
-    matchCreatorNotes: z.boolean(),
-    triggers: workshopTavernWorldbookTriggersSchema,
-    ignoreBudget: z.boolean(),
-  });
-
-function migrateWorkshopTavernObservedWorldbookEntryV1(
-  input: z.infer<typeof workshopTavernObservedWorldbookEntrySchemaV1>,
-): z.infer<typeof workshopTavernObservedWorldbookEntrySchemaV2> {
-  const entry = workshopTavernObservedWorldbookEntrySchemaV1.parse(input);
-  return workshopTavernObservedWorldbookEntrySchemaV2.parse({
-    ...entry,
-    outletName: '',
-    group: '',
-    groupOverride: false,
-    groupWeight: 100,
-    // The shipped V1 writer omitted this hidden field, so JS-Slash-Runner
-    // persisted its actual null/default value rather than an explicit false.
-    useGroupScoring: 'same_as_global',
-    matchWholeWords: null,
-    caseSensitive: null,
-    automationId: '',
-    matchPersonaDescription: false,
-    matchCharacterDescription: false,
-    matchCharacterPersonality: false,
-    matchCharacterDepthPrompt: false,
-    matchScenario: false,
-    matchCreatorNotes: false,
-    triggers: [],
-    ignoreBudget: false,
-  });
-}
-
-export const workshopTavernRegexSchemaV1 = z.strictObject({
-  id: lowercaseUuidV4Schema,
-  scriptName: workshopContentNameSchema,
-  enabled: z.boolean(),
-  findRegex: workshopContentTextSchema,
-  replaceString: workshopContentTextSchema,
-  trimStrings: workshopContentKeywordsSchema,
-  source: z.strictObject({
-    userInput: z.boolean(),
-    aiOutput: z.boolean(),
-    slashCommand: z.boolean(),
-    worldInfo: z.boolean(),
-    reasoning: z.boolean(),
-  }),
-  destination: z.strictObject({
-    display: z.boolean(),
-    prompt: z.boolean(),
-  }),
-  runOnEdit: z.boolean(),
-  minDepth: z.number().int().safe().nullable(),
-  maxDepth: z.number().int().safe().nullable(),
-});
-
-/** Current Regex write contract; the shipped V1 shape remains unchanged. */
-export const workshopTavernRegexSchemaV2 =
-  workshopTavernRegexSchemaV1.extend({
-    substituteRegex: z.number().int().min(0).max(2),
-  });
-
-/**
- * Character snapshots observe host-compatible identities and numeric behavior.
- * NaN is intentionally rejected here and normalized at the SillyTavern owner.
- */
-export const workshopTavernObservedRegexSchemaV1 =
-  workshopTavernRegexSchemaV1.extend({
-    id: boundedIdentifierSchema,
-    findRegex: workshopContentTextSchema,
-    replaceString: workshopContentTextSchema,
-    trimStrings: workshopContentKeywordsSchema,
-    substituteRegex: z.number().int().min(0).max(2).default(0),
-    minDepth: finiteSafeNumberSchema.nullable(),
-    maxDepth: finiteSafeNumberSchema.nullable(),
-  });
 
 export const WORKSHOP_TAVERN_OBSERVABLE_HASH_DOMAIN_V1 =
   'daoyuan.workshop.tavern-observable.v1' as const;
@@ -1329,7 +1103,7 @@ export const workshopTavernPlanReleaseSchemaV1 = z.strictObject({
 
 const workshopTavernPlanSourceEntrySchemaV1 = z.strictObject({
   entryId: boundedIdentifierSchema,
-  kind: z.enum(['worldbook', 'character', 'regex']),
+  kind: workshopEntryKindSchemaAt(1),
   enabled: z.boolean(),
 });
 
@@ -1354,32 +1128,34 @@ export const workshopTavernPlanTargetPackageSchemaV1 = z.strictObject({
 });
 
 /**
- * Plan V2 entries may name Tavern Helper scripts. A shipped V1 reader would
- * reject the kind, so the plan carrying one is a separate version.
+ * Plan V2 packages name the entry-content version of their release
+ * (`contentVersion`) and the installable entry kinds of that version; entries
+ * the host does not install never appear in a plan. The host checks the tag
+ * against the signed ReleaseDocument. V1 packages imply entry-content 1.
  */
-const workshopTavernPlanSourceEntrySchemaV2 =
-  workshopTavernPlanSourceEntrySchemaV1.extend({
-    kind: z.enum(['worldbook', 'character', 'regex', 'script']),
-  });
+function workshopTavernPlanSourceEntrySchemaAt(version: WorkshopEntryContentVersion) {
+  return workshopTavernPlanSourceEntrySchemaV1.extend({ kind: installableWorkshopEntryKindSchemaAt(version) });
+}
 
-const workshopTavernPlanTargetEntrySchemaV2 =
-  workshopTavernPlanSourceEntrySchemaV2.extend({
-    body: workshopTavernPlanEntryBodySchemaV1,
-  });
-
-export const workshopTavernPlanSourcePackageSchemaV2 =
-  workshopTavernPlanSourcePackageSchemaV1.extend({
-    entries: z.array(workshopTavernPlanSourceEntrySchemaV2)
+export const workshopTavernPlanSourcePackageSchemaV2 = byWorkshopEntryContentVersion(
+  (version: WorkshopEntryContentVersion) => workshopTavernPlanSourcePackageSchemaV1.extend({
+    contentVersion: z.literal(version),
+    entries: z.array(workshopTavernPlanSourceEntrySchemaAt(version))
       .min(1)
       .max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries),
-  });
+  }),
+);
 
-export const workshopTavernPlanTargetPackageSchemaV2 =
-  workshopTavernPlanTargetPackageSchemaV1.extend({
-    entries: z.array(workshopTavernPlanTargetEntrySchemaV2)
+export const workshopTavernPlanTargetPackageSchemaV2 = byWorkshopEntryContentVersion(
+  (version: WorkshopEntryContentVersion) => workshopTavernPlanTargetPackageSchemaV1.extend({
+    contentVersion: z.literal(version),
+    entries: z.array(workshopTavernPlanSourceEntrySchemaAt(version).extend({
+      body: workshopTavernPlanEntryBodySchemaV1,
+    }))
       .min(1)
       .max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries),
-  });
+  }),
+);
 
 /**
  * Apply rules shared by the Workshop planner and the Scripts host. The host
@@ -1388,7 +1164,7 @@ export const workshopTavernPlanTargetPackageSchemaV2 =
  */
 type WorkshopTavernEntryInventoryIdentityV1 = Readonly<{
   entryId: string;
-  kind: z.infer<typeof workshopTavernPlanSourceEntrySchemaV2>['kind'];
+  kind: WorkshopTavernPlanSourcePackageV2['entries'][number]['kind'];
 }>;
 
 /** One Registry release coordinate: a package version, not its exact bytes. */
@@ -1747,8 +1523,13 @@ const workshopTavernSourceTargetApplyPlanFieldsV1 = {
 
 type WorkshopTavernSourceTargetApplyPlanShapeV2 = Readonly<{
   evidence: readonly z.infer<typeof workshopTavernReleaseIdentitySchemaV1>[];
-  source: z.infer<typeof workshopTavernApplySourceSchemaV2>;
-  target: z.infer<typeof workshopTavernApplyTargetSchemaV2>;
+  // V1 packages carry no tag; the rules read only release and entries.
+  source: Omit<z.infer<typeof workshopTavernApplySourceSchemaV2>, 'packages'> & Readonly<{
+    packages: readonly Omit<WorkshopTavernPlanSourcePackageV2, 'contentVersion'>[];
+  }>;
+  target: Omit<z.infer<typeof workshopTavernApplyTargetSchemaV2>, 'packages'> & Readonly<{
+    packages: readonly Omit<WorkshopTavernPlanTargetPackageV2, 'contentVersion'>[];
+  }>;
 }>;
 
 /** One set of source-target rules for every plan version. */
@@ -1912,15 +1693,6 @@ export const workshopTavernApplyPlanSchemaV1 =
 
 export const workshopTavernApplyPlanSchemaV2 =
   workshopTavernSourceTargetApplyPlanSchemaV2;
-
-/** Whether a plan names a script entry, which only plan V2 can express. */
-export function workshopTavernApplyPlanNamesScriptsV2(
-  plan: Pick<WorkshopTavernApplyPlanV2, 'source' | 'target'>,
-): boolean {
-  return [...plan.source.packages, ...plan.target.packages].some(({ entries }) => (
-    entries.some(({ kind }) => kind === 'script')
-  ));
-}
 
 export const workshopTavernArtifactTransferSchemaV1 = z.strictObject({
   release: workshopTavernReleaseIdentitySchemaV1,
@@ -2530,9 +2302,60 @@ const workshopTavernFrameMessageEnvelopeSchemaV2 = createEnvelopeSchema(
   workshopTavernFrameMessageDataSchemaV2,
 );
 
+type WorkshopTavernApplyPlanPackages<Source, Target> = Readonly<{
+  source: Readonly<{ packages: readonly Source[] }>;
+  target: Readonly<{ packages: readonly Target[] }>;
+}>;
+
+function mapWorkshopTavernApplyPlanPackages<
+  Plan extends WorkshopTavernApplyPlanPackages<object, object>,
+  Source extends object,
+  Target extends object,
+>(
+  plan: Plan,
+  source: (pkg: Plan['source']['packages'][number]) => Source,
+  target: (pkg: Plan['target']['packages'][number]) => Target,
+) {
+  return {
+    ...plan,
+    source: { ...plan.source, packages: plan.source.packages.map(source) },
+    target: { ...plan.target, packages: plan.target.packages.map(target) },
+  };
+}
+
+/** Frame v1 plan packages imply entry-content 1. */
+function migrateWorkshopTavernFrameMessageV1(message: WorkshopTavernFrameMessageV1): WorkshopTavernFrameMessageV2 {
+  if (message.type !== 'prepare-apply') return message;
+  return {
+    ...message,
+    plan: mapWorkshopTavernApplyPlanPackages(
+      message.plan,
+      (pkg) => ({ ...pkg, contentVersion: 1 as const }),
+      (pkg) => ({ ...pkg, contentVersion: 1 as const }),
+    ),
+  };
+}
+
 /**
- * Scripts reads frame Envelope v1 and v2. V1 data is a subset of V2, so it
- * decodes unchanged.
+ * Drops the package tags. The result is a frame v1 message exactly when every
+ * package is entry-content 1; otherwise frame v1 rejects or misreads it, and
+ * the codec keeps v2.
+ */
+function lowerWorkshopTavernFrameMessageV1(message: WorkshopTavernFrameMessageV2): unknown {
+  if (message.type !== 'prepare-apply') return message;
+  const untag = <Package extends Readonly<{ contentVersion: WorkshopEntryContentVersion }>>(
+    { contentVersion: _contentVersion, ...pkg }: Package,
+  ) => pkg;
+  return { ...message, plan: mapWorkshopTavernApplyPlanPackages(message.plan, untag, untag) };
+}
+
+/**
+ * Scripts reads frame Envelope v1 and v2; v1 plan packages read as
+ * entry-content 1. Workshop writes v1 down-level whenever it represents the
+ * message exactly (every plan package is entry-content 1), so a Scripts host
+ * released before script support keeps working for everything it can install;
+ * a plan naming a later entry-content version needs v2, and that host rejects
+ * it at the message port before preparing it.
  */
 export const workshopTavernFrameMessageCodec = createVersionedEnvelopeCodec({
   schemaVersion: 2,
@@ -2541,26 +2364,15 @@ export const workshopTavernFrameMessageCodec = createVersionedEnvelopeCodec({
     workshopTavernFrameMessageEnvelopeSchemaV1,
     workshopTavernFrameMessageEnvelopeSchemaV2,
   ]),
-  migrate: (persisted) => persisted.data,
+  migrate: (persisted) => (persisted.schemaVersion === 1
+    ? migrateWorkshopTavernFrameMessageV1(persisted.data)
+    : persisted.data),
+  downlevel: [{
+    schemaVersion: WORKSHOP_TAVERN_FRAME_MESSAGE_SCHEMA_VERSION,
+    envelopeSchema: workshopTavernFrameMessageEnvelopeSchemaV1,
+    lower: lowerWorkshopTavernFrameMessageV1,
+  }],
 });
-
-/**
- * The Workshop frame writer. Only a plan that names a script entry needs
- * Envelope v2; every other message keeps the shipped v1 bytes, so a Scripts
- * host released before script support keeps working for everything it can
- * install and rejects a script plan before preparing it.
- */
-export function encodeWorkshopTavernFrameMessage(
-  data: WorkshopTavernFrameMessage,
-): z.infer<typeof workshopTavernFrameMessageEnvelopeSchemaV1>
-  | z.infer<typeof workshopTavernFrameMessageEnvelopeSchemaV2> {
-  return data.type === 'prepare-apply' && workshopTavernApplyPlanNamesScriptsV2(data.plan)
-    ? workshopTavernFrameMessageEnvelopeSchemaV2.parse({ schemaVersion: 2, data })
-    : workshopTavernFrameMessageEnvelopeSchemaV1.parse({
-        schemaVersion: WORKSHOP_TAVERN_FRAME_MESSAGE_SCHEMA_VERSION,
-        data,
-      });
-}
 
 const workshopTavernHostMessageEnvelopeSchemaV1 = createEnvelopeSchema(
   WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION,

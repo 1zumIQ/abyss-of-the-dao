@@ -1,21 +1,15 @@
-import type { DraftEntryV3 } from './draft';
+import type { WorkshopDraftEntry } from '@daoyuan/domain/entry-content';
+import { workshopEntryLocalId } from '@daoyuan/domain/entry-content/facts';
 
 type DraftEntryPlatformIdentity = Readonly<{
-  type: DraftEntryV3['type'];
+  type: WorkshopDraftEntry['type'];
   /** Script entries have no platform-owned local ID; the native ID is a host locator. */
   localId: number | string | null;
 }>;
 
 /** Projects the fields whose values are owned by the Workshop platform. */
 export function projectDraftEntryPlatformIdentity(
-  entry: DraftEntryV3,
+  entry: WorkshopDraftEntry,
 ): DraftEntryPlatformIdentity {
-  if (entry.type === 'script') return { type: entry.type, localId: null };
-  if (entry.type === 'regex') {
-    return { type: entry.type, localId: entry.content.id };
-  }
-  return {
-    type: entry.type,
-    localId: entry.content.worldbook.id,
-  };
+  return { type: entry.type, localId: workshopEntryLocalId(entry) };
 }

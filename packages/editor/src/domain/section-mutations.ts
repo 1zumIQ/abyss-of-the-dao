@@ -6,7 +6,7 @@ import {
   authoringDraftOpeningPresetsSliceValueSchemaV2,
   labelSchema,
   normalizedTextSchema,
-  type ReadonlyAuthoringDraftDataV3,
+  type ReadonlyAuthoringDraftData,
 } from '@daoyuan/domain/mod-content';
 
 import {
@@ -135,12 +135,12 @@ export type DeleteDraftStyleCommandV1 = z.infer<typeof deleteDraftStyleCommandSc
 export type ReorderDraftStylesCommandV1 = z.infer<typeof reorderDraftStylesCommandSchemaV1>;
 
 export function updateDraftBasic(
-  current: ReadonlyAuthoringDraftDataV3,
+  current: ReadonlyAuthoringDraftData,
   basic: Pick<
-    ReadonlyAuthoringDraftDataV3,
+    ReadonlyAuthoringDraftData,
     'version' | 'displayName' | 'summary' | 'tags'
   >,
-): ReadonlyAuthoringDraftDataV3 {
+): ReadonlyAuthoringDraftData {
   return {
     ...current,
     version: basic.version,
@@ -151,12 +151,12 @@ export function updateDraftBasic(
 }
 
 export function updateDraftRelations(
-  current: ReadonlyAuthoringDraftDataV3,
+  current: ReadonlyAuthoringDraftData,
   relations: Readonly<{
     dependencies: Readonly<Record<string, string>>;
     conflicts: Readonly<Record<string, string>>;
   }>,
-): ReadonlyAuthoringDraftDataV3 {
+): ReadonlyAuthoringDraftData {
   return {
     ...current,
     dependencies: { ...relations.dependencies },
@@ -165,17 +165,17 @@ export function updateDraftRelations(
 }
 
 export function updateDraftReadme(
-  current: ReadonlyAuthoringDraftDataV3,
+  current: ReadonlyAuthoringDraftData,
   readme: string | null,
-): ReadonlyAuthoringDraftDataV3 {
+): ReadonlyAuthoringDraftData {
   return { ...current, readme };
 }
 
 export function createDraftStyle(
-  current: ReadonlyAuthoringDraftDataV3,
+  current: ReadonlyAuthoringDraftData,
   path: string,
   content: string,
-): ReadonlyAuthoringDraftDataV3 {
+): ReadonlyAuthoringDraftData {
   if (path in current.styles) {
     throw new WorkshopAuthoringError(
       'STYLE_PATH_CONFLICT',
@@ -193,10 +193,10 @@ export function createDraftStyle(
 }
 
 export function updateDraftStyle(
-  current: ReadonlyAuthoringDraftDataV3,
+  current: ReadonlyAuthoringDraftData,
   path: string,
   content: string,
-): ReadonlyAuthoringDraftDataV3 {
+): ReadonlyAuthoringDraftData {
   if (!(path in current.styles)) {
     throw new WorkshopAuthoringError('STYLE_NOT_FOUND', 'The Draft style does not exist');
   }
@@ -207,9 +207,9 @@ export function updateDraftStyle(
 }
 
 export function deleteDraftStyle(
-  current: ReadonlyAuthoringDraftDataV3,
+  current: ReadonlyAuthoringDraftData,
   path: string,
-): ReadonlyAuthoringDraftDataV3 {
+): ReadonlyAuthoringDraftData {
   if (!(path in current.styles)) {
     throw new WorkshopAuthoringError('STYLE_NOT_FOUND', 'The Draft style does not exist');
   }
@@ -236,9 +236,9 @@ function isExactOrdering(
 }
 
 export function reorderDraftStyles(
-  current: ReadonlyAuthoringDraftDataV3,
+  current: ReadonlyAuthoringDraftData,
   styleOrder: readonly string[],
-): ReadonlyAuthoringDraftDataV3 {
+): ReadonlyAuthoringDraftData {
   if (!isExactOrdering(styleOrder, Object.keys(current.styles))) {
     throw new WorkshopAuthoringError(
       'STYLE_ORDER_INVALID',
@@ -259,9 +259,9 @@ export const updateDraftOpeningPresetsBodySchemaV2 = createEnvelopeSchema(2, upd
 export const updateDraftOpeningPresetsCommandSchemaV2 = createEnvelopeSchema(2, updateDraftOpeningPresetsDataSchemaV2.safeExtend({ draftId: workshopDraftIdSchema }));
 export type UpdateDraftOpeningPresetsCommandV2 = z.infer<typeof updateDraftOpeningPresetsCommandSchemaV2>;
 export function updateDraftOpeningPresets(
-  draft: ReadonlyAuthoringDraftDataV3,
+  draft: ReadonlyAuthoringDraftData,
   value: z.infer<typeof updateDraftOpeningPresetsDataSchemaV2>,
-): ReadonlyAuthoringDraftDataV3 {
+): ReadonlyAuthoringDraftData {
   return {
     ...draft,
     openingPresets: value.openingPresets,

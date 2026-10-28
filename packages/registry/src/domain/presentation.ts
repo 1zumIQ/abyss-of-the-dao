@@ -9,7 +9,7 @@ import {
 
 import {
   packageListQueryCodec,
-  type PublicReleaseEntryV2,
+  type PublicReleaseEntry,
 } from './contracts';
 import {
   workshopPublisherPagePath,
@@ -100,13 +100,9 @@ export function publisherInitial(displayName: string): string {
   return Array.from(displayName.trim())[0]?.toLocaleUpperCase('en-US') ?? "A";
 }
 
-export function entryKindLabelsForLocale(locale: Locale = DEFAULT_LOCALE) {
-  return {
-    worldbook: translate(registryPresentationMessages, locale, 'worldbook'),
-    character: translate(registryPresentationMessages, locale, 'character'),
-    regex: translate(registryPresentationMessages, locale, 'regex'),
-    script: translate(registryPresentationMessages, locale, 'script'),
-  } satisfies Record<PublicReleaseEntryV2['kind'], string>;
+/** Entry kind labels are keyed by the kind itself. */
+export function entryKindLabelForLocale(kind: PublicReleaseEntry['kind'], locale: Locale = DEFAULT_LOCALE): string {
+  return translate(registryPresentationMessages, locale, kind);
 }
 
 /** Worldbook insertion-position labels for extensions.position 0–7. */

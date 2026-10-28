@@ -5,15 +5,15 @@ import {
   resolvePrePublicationCandidate,
   type TrustedCatalogSnapshotDataV2,
 } from '@daoyuan/domain/resolution';
-import { workshopEntryDefaultEnabled } from '@daoyuan/domain/mod-content';
-import type { SubmissionContentDataV3 } from '@daoyuan/domain/submission/content';
+import { workshopEntryDefaultEnabled } from '@daoyuan/domain/entry-content/facts';
+import type { SubmissionContentData } from '@daoyuan/domain/submission/content';
 
 import type {
   FrozenWorkshopValidationCatalog,
 } from '@daoyuan/validation/server';
 
 export function resolveSubmissionPublicationCandidate(
-  content: SubmissionContentDataV3,
+  content: SubmissionContentData,
   catalog: TrustedCatalogSnapshotDataV2,
 ) {
   const candidate = prePublicationPackageCandidateSchemaV1.parse({
@@ -37,7 +37,7 @@ export function resolveSubmissionPublicationCandidate(
  * M9 against the transaction-local current catalog.
  */
 export function isSubmissionCurrentlyPublishable(
-  content: SubmissionContentDataV3,
+  content: SubmissionContentData,
   catalog: FrozenWorkshopValidationCatalog,
 ): boolean {
   try {

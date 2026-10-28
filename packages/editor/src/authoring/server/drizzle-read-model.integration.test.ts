@@ -1,4 +1,4 @@
-import { isWorkshopEntityEntry } from '@daoyuan/domain/mod-content';
+import { isWorkshopEntityEntry } from '@daoyuan/domain/entry-content/facts';
 import { createDymodTestWorldbook } from '@daoyuan/domain/mod-content/testing/fixtures';
 
 import { createHash } from 'node:crypto';
@@ -6,8 +6,8 @@ import { createHash } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import {
-  authoringDraftDataSchemaV3,
-  type AuthoringDraftDataV3,
+  authoringDraftDataSchema,
+  type AuthoringDraftData,
 } from '@daoyuan/domain/mod-content';
 import { WORKSHOP_COVER_ASSET_PATH } from '@daoyuan/domain/assets';
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
@@ -152,7 +152,8 @@ const reviewQueueSummaryEnvelope = {
 } as const;
 
 function createValidationFixtureDraft() {
-  return authoringDraftDataSchemaV3.parse({
+  return authoringDraftDataSchema.parse({
+    contentVersion: 2,
     openingPresets: {},
     version: '1.0.0',
     displayName: 'Snow',
@@ -314,9 +315,9 @@ function privateDraftAsset(
 }
 
 async function replaceActiveDraftAssets(
-  assets: AuthoringDraftDataV3['assets'],
+  assets: AuthoringDraftData['assets'],
 ): Promise<void> {
-  const encoded = encodeAuthoringDraftForStorage(authoringDraftDataSchemaV3.parse({
+  const encoded = encodeAuthoringDraftForStorage(authoringDraftDataSchema.parse({
     ...createValidationFixtureDraft(),
     displayName: 'Active',
     assets,
@@ -364,7 +365,7 @@ async function insertActiveDraftSliceEnvelope(
 async function submitActiveWorkflowWithCover(): Promise<void> {
   const coverSha256 = '9'.repeat(64);
   const coverBlobId = `sha256:${coverSha256}` as const;
-  const submittedDraft = encodeAuthoringDraftForStorage(authoringDraftDataSchemaV3.parse({
+  const submittedDraft = encodeAuthoringDraftForStorage(authoringDraftDataSchema.parse({
     ...createValidationFixtureDraft(),
     displayName: 'Submitted Snow',
     assets: {
@@ -795,7 +796,7 @@ describe('Workshop authoring private read models', () => {
     }).envelope, 1);
     const ordering = { kind: 'ordering', itemKey: '' } as const;
     await insertActiveDraftSliceEnvelope(ordering, encodeAuthoringDraftSliceForStorage(ordering, {
-      present: true, value: { worldbookOrder: [], regexOrder: [], styleOrder: [], scriptOrder: [] },
+      present: true, value: { contentVersion: 2, worldbookOrder: [], regexOrder: [], styleOrder: [], scriptOrder: [] },
     }).envelope);
     const entryAddress = { kind: 'entry', itemKey: entryId } as const;
     await insertActiveDraftSliceEnvelope(entryAddress, encodeAuthoringDraftSliceForStorage(entryAddress, { present: false }).envelope);
@@ -1177,7 +1178,7 @@ describe('Workshop authoring private read models', () => {
       locator: { area: 'package' as const, target: { kind: 'package' as const } },
       relatedLocators: [],
     };
-    const draft = authoringDraftDataSchemaV3.parse({
+    const draft = authoringDraftDataSchema.parse({
       ...createValidationFixtureDraft(),
       entries: {
         [entryId]: createValidationFixtureDraft().entries[entryId],
@@ -1909,7 +1910,7 @@ describe('Workshop authoring private read models', () => {
   });
 
   it('bounds the final serialized section response after JSON escaping', async () => {
-    const escapedDraft = authoringDraftDataSchemaV3.parse({
+    const escapedDraft = authoringDraftDataSchema.parse({
       ...createValidationFixtureDraft(),
       entries: {},
       ordering: { openingPresetOrder: [], worldbookOrder: [], regexOrder: [], styleOrder: [], scriptOrder: [] },

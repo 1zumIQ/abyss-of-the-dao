@@ -4,7 +4,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 import type {
-  ReviewSubmissionEntryRawTransportV2,
+  ReviewSubmissionEntryRawTransport,
 } from '@daoyuan/review/domain';
 
 import {
@@ -13,7 +13,8 @@ import {
 } from './ReviewSubmissionModal';
 
 // Complete Worldbook entity with required fields, matching the entries.test.ts fixture shape.
-const worldbookRaw: ReviewSubmissionEntryRawTransportV2 = {
+const worldbookRaw: ReviewSubmissionEntryRawTransport = {
+  contentVersion: 2,
   entryId: 'entry_worldbook_1',
   type: 'worldbook',
   content: {
@@ -68,7 +69,8 @@ const worldbookRaw: ReviewSubmissionEntryRawTransportV2 = {
   },
 };
 
-const regexRaw: ReviewSubmissionEntryRawTransportV2 = {
+const regexRaw: ReviewSubmissionEntryRawTransport = {
+  contentVersion: 2,
   entryId: 'entry_regex_1',
   type: 'regex',
   content: {
@@ -88,7 +90,8 @@ const regexRaw: ReviewSubmissionEntryRawTransportV2 = {
   },
 };
 
-const scriptRaw: ReviewSubmissionEntryRawTransportV2 = {
+const scriptRaw: ReviewSubmissionEntryRawTransport = {
+  contentVersion: 2,
   entryId: 'entry_script_1',
   type: 'script',
   content: {
@@ -102,7 +105,8 @@ const scriptRaw: ReviewSubmissionEntryRawTransportV2 = {
   },
 };
 
-const invalidRaw: ReviewSubmissionEntryRawTransportV2 = {
+const invalidRaw: ReviewSubmissionEntryRawTransport = {
+  contentVersion: 2,
   entryId: 'entry_invalid_1',
   type: 'worldbook',
   content: { unexpected: 'shape' },

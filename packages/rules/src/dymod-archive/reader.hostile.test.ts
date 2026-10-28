@@ -493,9 +493,9 @@ describe('historical V1 archive reachability', () => {
     const fixture = createDymodTestBuild();
     const built = await buildDymodArchive(fixture.input, fixture.options);
     if (built.manifest.schemaVersion !== 3) throw new Error('Expected the current manifest writer');
-    const { openingPresets: ignored, ordering, ...payload } = built.manifest.payload;
+    const { contentVersion: ignoredTag, openingPresets: ignored, ordering, ...payload } = built.manifest.payload;
     const { openingPresetOrder: ignoredOrder, scriptOrder: ignoredScriptOrder, ...oldOrdering } = ordering;
-    void ignored; void ignoredOrder; void ignoredScriptOrder;
+    void ignoredTag; void ignored; void ignoredOrder; void ignoredScriptOrder;
     const entries = Object.fromEntries(Object.entries(payload.entries).map(([entryId, entry]) => {
       if (entry.type === 'script') throw new Error('Historical V1 archives cannot contain scripts');
       return [entryId, entry];

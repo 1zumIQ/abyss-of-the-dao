@@ -132,6 +132,7 @@ export function composeReleasePublicationProjection(
     packageRecordId: lineage.packageRecordId,
     version: lineage.version,
   });
+  const current = decodeReleaseDocumentWire(document);
   const release = {
     version: document.package.version,
     availability: 'available' as const,
@@ -139,7 +140,9 @@ export function composeReleasePublicationProjection(
     summary: document.summary,
     tags: document.tags,
     publishedAt: frozenPublishedAt,
-    counts: releaseDocumentCounts(decodeReleaseDocumentWire(document)),
+    // The Index restates the signed ReleaseDocument's entry-content tag.
+    contentVersion: current.contentVersion,
+    counts: releaseDocumentCounts(current),
     dependencies: document.dependencies,
     conflicts: document.conflicts,
     thumbnail: projectReleaseThumbnail(document.assets),

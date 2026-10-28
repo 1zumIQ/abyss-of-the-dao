@@ -1,17 +1,12 @@
 import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
 import { workshopContentNameSchema } from '@daoyuan/domain/dymod/content-text';
-import {
-  projectWorkshopDymodRegexObservableV2,
-  projectWorkshopDymodWorldbookObservableV2,
-} from '@daoyuan/rules/tavern-projection';
 import type {
   WorkshopTavernObservableEntryV2,
   WorkshopTavernObservedRegexV1,
   WorkshopTavernObservedWorldbookEntryV2,
   WorkshopTavernPlanReleaseV1,
 } from '@daoyuan/domain/tavern';
-import { observeTavernHelperScriptTreesV1 } from '@daoyuan/domain/tavern/helper-script';
 import {
   resolveWorkshopTavernUnrecordedLedgerRegexV1,
   type WorkshopTavernSignedRegexEvidenceV1,
@@ -19,17 +14,13 @@ import {
 } from '@daoyuan/rules/tavern-apply';
 import { z } from 'zod';
 
+import { entryIdSchema, packageIdSchemaV1, packageVersionSchema } from '@daoyuan/domain/mod-content';
 import {
-  entryIdSchema,
-  packageIdSchemaV1,
-  packageVersionSchema,
-  regexEntrySchemaV1,
-  worldbookEntrySchemaV1,
-  type RegexEntryV1,
-  type ScriptEntryV1,
-  type WorldbookEntryV1,
-} from '@daoyuan/domain/mod-content';
-import type { ReleaseDocumentEntryV3 } from '@daoyuan/domain/registry/release-document';
+  CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
+  installableWorkshopEntryKindSchemaAt,
+} from '@daoyuan/domain/entry-content';
+import { workshopInstallableEntries, type WorkshopInstallableEntry } from '@daoyuan/domain/entry-content/facts';
+import type { ReleaseDocumentEntry as SignedReleaseEntry } from '@daoyuan/domain/registry/release-document';
 
 import { deepFreezeLocalPreviewValue } from './actual-state';
 import {
@@ -46,75 +37,26 @@ import type { HydratedReleaseDocumentV1 } from './release-document-closure';
 import {
   projectWorkshopTavernObservableToCompatibilityContentV1,
 } from './tavern-content-compatibility';
+import {
+  ledgerRegexEntry,
+  previewerEntryKind,
+  previewerEntrySource,
+  projectControlledFields,
+  signedRegexEvidenceEntry,
+  type PreviewerContentField,
+  type PreviewerControlledValue,
+  type PreviewerEntryBody,
+} from './kinds';
 
-const worldbookControlledKeys = [
-  'keys',
-  'secondary_keys',
-  'content',
-  'constant',
-  'selective',
-  'insertion_order',
-  'position',
-  'use_regex',
-  'extensions',
-] as const satisfies readonly (keyof WorldbookEntryV1)[];
+// Package content is installation content: only entries the host installs.
+type ReleaseDocumentEntry = WorkshopInstallableEntry<SignedReleaseEntry>;
 
-const regexControlledKeys = [
-  'runOnEdit',
-  'findRegex',
-  'trimStrings',
-  'replaceString',
-  'placement',
-  'substituteRegex',
-  'minDepth',
-  'maxDepth',
-  'markdownOnly',
-  'promptOnly',
-] as const satisfies readonly (keyof RegexEntryV1)[];
+type LocalPreviewPackageControlledContentV1 = Readonly<{
+  kind: ReleaseDocumentEntry['type'];
+  value: PreviewerControlledValue<ReleaseDocumentEntry['type']>;
+}>;
 
-/**
- * Every authored script field is release content. A script has no marker, so
- * unlike a worldbook comment or Regex scriptName its name is content too.
- */
-const scriptControlledKeys = [
-  'name',
-  'content',
-  'info',
-  'button',
-  'data',
-  'export_with',
-] as const satisfies readonly (keyof ScriptEntryV1)[];
-
-type LocalPreviewWorldbookControlledContentV1 = Pick<
-  WorldbookEntryV1,
-  typeof worldbookControlledKeys[number]
->;
-
-type LocalPreviewRegexControlledContentV1 = Pick<
-  RegexEntryV1,
-  typeof regexControlledKeys[number]
->;
-
-type LocalPreviewScriptControlledContentV1 = Pick<
-  ScriptEntryV1,
-  typeof scriptControlledKeys[number]
->;
-
-type LocalPreviewPackageControlledContentV1 =
-  | Readonly<{
-    kind: 'worldbook' | 'character';
-    value: LocalPreviewWorldbookControlledContentV1;
-  }>
-  | Readonly<{
-    kind: 'regex';
-    value: LocalPreviewRegexControlledContentV1;
-  }>
-  | Readonly<{
-    kind: 'script';
-    value: LocalPreviewScriptControlledContentV1;
-  }>;
-
-type PackageEntrySourceV1 = WorldbookEntryV1 | RegexEntryV1 | ScriptEntryV1;
+type PackageEntrySourceV1 = PreviewerEntryBody<ReleaseDocumentEntry['type']>;
 
 const localPreviewPackageBodyModesV1 = [
   'preserve-current',
@@ -175,7 +117,7 @@ type PackageEntryContentSnapshotV1 =
  */
 type LocalPreviewPackageContentEntryStateV1 = Readonly<{
   entryId: string;
-  kind: ReleaseDocumentEntryV3['type'];
+  kind: ReleaseDocumentEntry['type'];
   defaultEnabled: boolean;
   originalSource: PackageEntrySourceV1;
   originalContent: LocalPreviewPackageControlledContentV1;
@@ -208,7 +150,7 @@ type LocalPreviewPackageBodyIntentProjectionV1 = Readonly<{
   version: string;
   entries: readonly Readonly<{
     entryId: string;
-    kind: ReleaseDocumentEntryV3['type'];
+    kind: ReleaseDocumentEntry['type'];
     body: Readonly<{ mode: LocalPreviewPackageBodyModeV1 }>;
   }>[];
 }>;
@@ -221,7 +163,7 @@ const packageContentDiagnosticSchemaV1 = z.object({
 const packageContentInventoryEntrySchemaV1 = z.object({
   detailId: entryIdSchema,
   entryId: entryIdSchema,
-  kind: z.enum(['worldbook', 'character', 'regex', 'script']),
+  kind: installableWorkshopEntryKindSchemaAt(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION),
   /** Entry display title: worldbook or character comment, regex scriptName or script name; may be empty. */
   title: workshopContentNameSchema,
   actualContentStatus: z.enum(localPreviewPackageContentStatuses),
@@ -282,9 +224,6 @@ const localPreviewPackageContentFieldIds = [
   'script.data',
   'script.export_with',
 ] as const;
-
-type LocalPreviewPackageContentFieldIdV1 =
-  typeof localPreviewPackageContentFieldIds[number];
 
 export const LOCAL_PREVIEW_PACKAGE_CONTENT_DETAIL_LIMITS_V1 = Object.freeze({
   fields: 10,
@@ -451,141 +390,14 @@ function isLocalJsonObject(value: unknown): value is LocalJsonObject {
   return isRecord(value);
 }
 
-function pickFields<
-  Value extends Readonly<Record<string, unknown>>,
-  const Keys extends readonly (keyof Value)[],
->(value: Value, keys: Keys): Pick<Value, Keys[number]> {
-  return Object.fromEntries(keys.map((key) => [key, value[key]])) as Pick<
-    Value,
-    Keys[number]
-  >;
-}
-
-function controlledWorldbookContent(
-  entry: WorldbookEntryV1,
-): LocalPreviewWorldbookControlledContentV1 {
-  return pickFields(entry, worldbookControlledKeys);
-}
-
-function controlledRegexContent(
-  entry: RegexEntryV1,
-): LocalPreviewRegexControlledContentV1 {
-  return pickFields(entry, regexControlledKeys);
-}
-
-function originalSource(
-  entry: ReleaseDocumentEntryV3,
-): PackageEntrySourceV1 {
-  return entry.type === 'regex' || entry.type === 'script'
-    ? entry.content
-    : entry.content.worldbook;
-}
-
-function controlledContent(
-  kind: ReleaseDocumentEntryV3['type'],
-  source: PackageEntrySourceV1,
-): LocalPreviewPackageControlledContentV1 {
-  if (kind === 'script') {
-    return Object.freeze({
-      kind,
-      value: pickFields(source as ScriptEntryV1, scriptControlledKeys),
-    });
-  }
-  return kind === 'regex'
-    ? Object.freeze({
-        kind,
-        value: controlledRegexContent(source as RegexEntryV1),
-      })
-    : Object.freeze({
-        kind,
-        value: controlledWorldbookContent(source as WorldbookEntryV1),
-      });
-}
-
-/**
- * A local script record read the way Tavern Helper loads it, so a card file
- * and a Tavern capture of the same script normalize identically.
- */
-function normalizeScriptContent(
-  raw: LocalJsonObject,
-): LocalPreviewPackageControlledContentV1 | null {
-  const observed = observeTavernHelperScriptTreesV1([{ ...raw, type: 'script' }]);
-  const item = observed?.[0];
-  return item?.kind === 'script'
-    ? Object.freeze({ kind: 'script', value: pickFields(item.script, scriptControlledKeys) })
-    : null;
-}
-
-function tavernObservableContent(
-  kind: Exclude<ReleaseDocumentEntryV3['type'], 'script'>,
-  source: WorldbookEntryV1 | RegexEntryV1,
-): WorkshopTavernObservableEntryV2 {
-  return kind === 'regex'
-    ? projectWorkshopDymodRegexObservableV2(source)
-    : projectWorkshopDymodWorldbookObservableV2(source);
-}
-
-function controlledTavernContent(
-  kind: Exclude<ReleaseDocumentEntryV3['type'], 'script'>,
-  source: WorldbookEntryV1 | RegexEntryV1,
-  observable: WorkshopTavernObservableEntryV2,
-): LocalPreviewPackageControlledContentV1 {
-  const compatibility = projectWorkshopTavernObservableToCompatibilityContentV1(
-    observable,
-  );
-  if (kind === 'regex') {
-    const parsed = regexEntrySchemaV1.parse({
-      ...(source as RegexEntryV1),
-      ...compatibility,
-    });
-    return Object.freeze({ kind, value: controlledRegexContent(parsed) });
-  }
-  const parsed = worldbookEntrySchemaV1.parse({
-    ...(source as WorldbookEntryV1),
-    ...compatibility,
-  });
-  return Object.freeze({ kind, value: controlledWorldbookContent(parsed) });
-}
-
-/** Selects only release-controlled fields, recursively dropping local extras. */
-function projectControlledFields(raw: unknown, blueprint: unknown): unknown {
-  if (!isRecord(blueprint)) return raw;
-  if (!isRecord(raw)) return raw;
-  return Object.fromEntries(Object.keys(blueprint).map((key) => [
-    key,
-    projectControlledFields(raw[key], blueprint[key]),
-  ]));
-}
-
 function normalizeControlledContent(
-  kind: ReleaseDocumentEntryV3['type'],
+  kind: ReleaseDocumentEntry['type'],
   raw: LocalJsonObject,
   source: PackageEntrySourceV1,
   original: LocalPreviewPackageControlledContentV1,
 ): LocalPreviewPackageControlledContentV1 | null {
-  // Script fields are compared whole: local `data` keys the release lacks are
-  // replaced on restore, so they must stay visible.
-  if (kind === 'script') return normalizeScriptContent(raw);
-  const projected = projectControlledFields(raw, original.value);
-  if (!isRecord(projected)) return null;
-
-  if (kind === 'regex') {
-    const parsed = regexEntrySchemaV1.safeParse({
-      ...(source as RegexEntryV1),
-      ...projected,
-    });
-    return parsed.success
-      ? Object.freeze({ kind, value: controlledRegexContent(parsed.data) })
-      : null;
-  }
-
-  const parsed = worldbookEntrySchemaV1.safeParse({
-    ...(source as WorldbookEntryV1),
-    ...projected,
-  });
-  return parsed.success
-    ? Object.freeze({ kind, value: controlledWorldbookContent(parsed.data) })
-    : null;
+  const value = previewerEntryKind(kind).normalize(raw, source, original.value);
+  return value === null ? null : Object.freeze({ kind, value });
 }
 
 function contentEqual(
@@ -660,27 +472,17 @@ function readSourceArrays(snapshot: LocalSnapshotV1): Readonly<{
 function sourceProjection(
   snapshot: LocalSnapshotV1,
   source: InstalledPackageMarkerSourceV1,
-): LocalSnapshotV1['projection']['worldbooks'][number]
-  | LocalSnapshotV1['projection']['regexes'][number]
-  | LocalSnapshotV1['projection']['scripts'][number]
-  | undefined {
-  const projections: readonly (
-    | LocalSnapshotV1['projection']['worldbooks'][number]
-    | LocalSnapshotV1['projection']['regexes'][number]
-    | LocalSnapshotV1['projection']['scripts'][number]
-  )[] = source.kind === 'worldbook'
-    ? snapshot.projection.worldbooks
-    : source.kind === 'regex'
-      ? snapshot.projection.regexes
-      : snapshot.projection.scripts;
-  return projections.find(({ sourceIndex }) => sourceIndex === source.sourceIndex);
+) {
+  return previewerEntrySource(source.kind).projections(snapshot).find(
+    ({ sourceIndex }) => sourceIndex === source.sourceIndex,
+  );
 }
 
 function locateSource(
   snapshot: LocalSnapshotV1,
   claims: ReadonlyMap<string, InstalledPackageReleaseRecognitionV1['entries'][number]>,
   entryId: string,
-  kind: ReleaseDocumentEntryV3['type'],
+  kind: ReleaseDocumentEntry['type'],
 ): Readonly<{
   source: InstalledPackageMarkerSourceV1;
   raw: LocalJsonObject;
@@ -690,52 +492,34 @@ function locateSource(
   const claim = claims.get(entryId);
   const source = claim?.sources.length === 1 ? claim.sources[0] : undefined;
   if (!source || source.kind !== installedEntrySourceKindV1(kind)) return null;
-  if (source.kind === 'script') {
-    // A script record is the script as Helper loaded it, in both snapshot formats.
-    const projection = snapshot.projection.scripts.find(
-      ({ sourceIndex }) => sourceIndex === source.sourceIndex,
-    );
-    if (projection === undefined) return null;
-    return Object.freeze({
-      source,
-      raw: Object.freeze({ type: 'script', ...projection.contentIdentity.value }) as LocalJsonObject,
-      enabled: projection.enabled,
-      contentIdentity: projection.contentIdentity,
-    });
-  }
-  const arrays = readSourceArrays(snapshot);
-  const raw = (source.kind === 'worldbook' ? arrays.worldbooks : arrays.regexes)[
-    source.sourceIndex
-  ];
-  if (!isLocalJsonObject(raw)) return null;
-  const projection = sourceProjection(snapshot, source);
-  return Object.freeze({
-    source,
-    raw,
-    enabled: projection?.enabled ?? null,
-    contentIdentity: projection?.contentIdentity ?? null,
-  });
+  const located = previewerEntrySource(source.kind).locate(
+    snapshot,
+    source.sourceIndex,
+    () => readSourceArrays(snapshot),
+  );
+  return located === null ? null : Object.freeze({ source, ...located });
 }
 
 function createEntryState(
   snapshot: LocalSnapshotV1,
   claims: ReadonlyMap<string, InstalledPackageReleaseRecognitionV1['entries'][number]>,
   entryId: string,
-  definition: ReleaseDocumentEntryV3,
+  definition: ReleaseDocumentEntry,
 ): LocalPreviewPackageContentEntryStateV1 {
-  const source = originalSource(definition);
-  // A script is compared as Helper loads it in both formats.
-  const originalIdentity = snapshot.format === 'workshop-tavern-snapshot'
-    && definition.type !== 'script'
-    ? tavernObservableContent(definition.type, source as WorldbookEntryV1 | RegexEntryV1)
-    : null;
-  const original = originalIdentity === null || definition.type === 'script'
-    ? controlledContent(definition.type, source)
-    : controlledTavernContent(
-        definition.type,
-        source as WorldbookEntryV1 | RegexEntryV1,
-        originalIdentity,
-      );
+  const kind = previewerEntryKind(definition.type);
+  const source = kind.body(definition);
+  // A kind without a Tavern identity is compared as the host loads it in both formats.
+  const tavern = snapshot.format === 'workshop-tavern-snapshot' ? kind.tavern : undefined;
+  const originalIdentity = tavern === undefined ? null : tavern.observable(source);
+  const original: LocalPreviewPackageControlledContentV1 = Object.freeze({
+    kind: definition.type,
+    value: tavern === undefined || originalIdentity === null
+      ? kind.controlled(source)
+      : kind.controlled(tavern.parse({
+          ...source,
+          ...projectWorkshopTavernObservableToCompatibilityContentV1(originalIdentity),
+        })),
+  });
   const located = locateSource(snapshot, claims, entryId, definition.type);
   if (located === null) {
     const unavailable = Object.freeze({
@@ -860,9 +644,7 @@ function unrecordedLedgerRegexContext(
   return {
     observedRegexes: observedTavernRegexes(snapshot),
     ledgerRegexIds: new Set(snapshot.tavern?.installation?.packages.flatMap(
-      ({ entries }) => entries.flatMap((entry) => (
-        entry.kind === 'regex' ? [entry.regexId] : []
-      )),
+      ({ entries }) => entries.flatMap((entry) => ledgerRegexEntry(entry)?.regexId ?? []),
     )),
   };
 }
@@ -918,10 +700,10 @@ function splitLedgerRegexes(
   const recordedRegexIds = new Map<string, string>();
   for (const claim of recognition.entries) {
     const source = claim.sources.length === 1 ? claim.sources[0] : undefined;
-    const recorded = installed.entries.find(
+    const recorded = ledgerRegexEntry(installed.entries.find(
       ({ entryId }) => entryId === claim.entryId,
-    );
-    if (source?.kind !== 'regex' || recorded?.kind !== 'regex') continue;
+    ));
+    if (source?.kind !== 'regex' || !recorded) continue;
     if (
       sourceProjection(snapshot, source)?.locator
       && resolveUnrecordedLedgerRegex(
@@ -976,11 +758,7 @@ export function resolveLocalPreviewUnrecordedLedgerRegexesV1(
       {
         release: signed.release,
         package: signed.document.package,
-        entry: definition === undefined
-          ? undefined
-          : definition.type === 'regex'
-            ? { kind: 'regex', content: definition.content }
-            : { kind: definition.type },
+        entry: definition === undefined ? undefined : signedRegexEvidenceEntry(definition),
       },
     ));
   }
@@ -1023,7 +801,7 @@ export function createLocalPreviewPackageContentStateV1(input: Readonly<{
     input.snapshot,
     input.recognition,
   );
-  const entries = Object.entries(document.entries)
+  const entries = workshopInstallableEntries(document.entries)
     .sort(([left], [right]) => compareUtf16CodeUnits(left, right))
     .map(([entryId, definition]) => createEntryState(
       input.snapshot,
@@ -1124,8 +902,8 @@ function restoreEntryOriginal(
   entry: LocalPreviewPackageContentEntryStateV1,
 ): LocalPreviewPackageContentEntryStateV1 {
   if (entry.proposed.raw === null) fail('ENTRY_UNAVAILABLE');
-  // A restored script takes every release field whole, `data` included.
-  const merged = entry.kind === 'script'
+  // A kind compared whole takes every release field whole, script `data` included.
+  const merged = previewerEntryKind(entry.kind).wholeFields
     ? { ...entry.proposed.raw, ...entry.originalContent.value } as LocalJsonValue
     : mergeControlledFields(
         entry.proposed.raw,
@@ -1140,13 +918,20 @@ function restoreEntryOriginal(
   );
 }
 
+function withRawEntrySwitch(
+  kind: ReleaseDocumentEntry['type'],
+  raw: LocalJsonObject,
+  enabled: boolean,
+): LocalJsonObject {
+  const { key, inverted } = previewerEntryKind(kind).switchField;
+  return { ...raw, [key]: inverted ? !enabled : enabled };
+}
+
 function resetEntrySwitchDefault(
   entry: LocalPreviewPackageContentEntryStateV1,
 ): LocalPreviewPackageContentEntryStateV1 {
   if (entry.proposed.raw === null) fail('ENTRY_UNAVAILABLE');
-  const raw: LocalJsonObject = entry.kind === 'regex'
-    ? { ...entry.proposed.raw, disabled: !entry.defaultEnabled }
-    : { ...entry.proposed.raw, enabled: entry.defaultEnabled };
+  const raw = withRawEntrySwitch(entry.kind, entry.proposed.raw, entry.defaultEnabled);
   return updateProposedRaw(entry, raw, entry.defaultEnabled);
 }
 
@@ -1158,15 +943,11 @@ function synchronizeEntrySwitch(
     return entry;
   }
   if (enabled === null) {
-    const rawSwitch = entry.kind === 'regex'
-      ? entry.proposed.raw.disabled
-      : entry.proposed.raw.enabled;
+    const rawSwitch = entry.proposed.raw[previewerEntryKind(entry.kind).switchField.key];
     if (typeof rawSwitch === 'boolean') fail('SWITCH_IDENTITY_MISMATCH');
     return entry;
   }
-  const raw: LocalJsonObject = entry.kind === 'regex'
-    ? { ...entry.proposed.raw, disabled: !enabled }
-    : { ...entry.proposed.raw, enabled };
+  const raw = withRawEntrySwitch(entry.kind, entry.proposed.raw, enabled);
   return updateProposedRaw(entry, raw, enabled);
 }
 
@@ -1226,13 +1007,14 @@ export function applyLocalPreviewPackageContentOperationV1(
 }
 
 function rawEntryEnabled(
-  kind: ReleaseDocumentEntryV3['type'],
+  kind: ReleaseDocumentEntry['type'],
   raw: LocalJsonObject,
 ): boolean | null {
-  const value = kind === 'regex' ? raw.disabled : raw.enabled;
+  const { key, inverted } = previewerEntryKind(kind).switchField;
+  const value = raw[key];
   return typeof value !== 'boolean'
     ? null
-    : kind === 'regex'
+    : inverted
       ? !value
       : value;
 }
@@ -1379,10 +1161,7 @@ function changedFromActual(
 function inventoryEntryTitle(
   entry: LocalPreviewPackageContentEntryStateV1,
 ): string {
-  if (entry.kind === 'script') return (entry.originalSource as ScriptEntryV1).name;
-  return entry.kind === 'regex'
-    ? (entry.originalSource as RegexEntryV1).scriptName
-    : (entry.originalSource as WorldbookEntryV1).comment;
+  return previewerEntryKind(entry.kind).title(entry.originalSource);
 }
 
 function projectInventoryEntry(
@@ -1442,81 +1221,13 @@ export function hasLocalPreviewPackageWorkspaceChangesV1(
   }) => contentChangedFromActual || switchChangedFromActual);
 }
 
-type ContentFieldDescriptor = Readonly<{
-  key:
-    | typeof worldbookControlledKeys[number]
-    | typeof regexControlledKeys[number]
-    | typeof scriptControlledKeys[number];
-  fieldId: LocalPreviewPackageContentFieldIdV1;
-  label: string;
-}>;
-
-const worldbookFieldLabels = Object.freeze({
-  keys: "Trigger keywords",
-  secondary_keys: "Secondary keywords",
-  content: "Content",
-  constant: "Constant",
-  selective: "Selective matching",
-  insertion_order: "Insertion order",
-  position: "Insertion position",
-  use_regex: "Regex matching",
-  extensions: "Advanced settings",
-} satisfies Readonly<Record<typeof worldbookControlledKeys[number], string>>);
-
-const regexFieldLabels = Object.freeze({
-  runOnEdit: "Run on edit",
-  findRegex: "Match pattern",
-  trimStrings: "Trim text",
-  replaceString: "Replacement content",
-  placement: "Placement",
-  substituteRegex: "Substitution mode",
-  minDepth: "Minimum depth",
-  maxDepth: "Maximum depth",
-  markdownOnly: "Markdown only",
-  promptOnly: "Prompt only",
-} satisfies Readonly<Record<typeof regexControlledKeys[number], string>>);
-
-const scriptFieldLabels = Object.freeze({
-  name: "Name",
-  content: "Script code",
-  info: "Description",
-  button: "Buttons",
-  data: "Script variables",
-  export_with: "Export options",
-} satisfies Readonly<Record<typeof scriptControlledKeys[number], string>>);
-
-function contentFieldDescriptors(
-  kind: ReleaseDocumentEntryV3['type'],
-): readonly ContentFieldDescriptor[] {
-  if (kind === 'script') {
-    return scriptControlledKeys.map((key) => Object.freeze({
-      key,
-      fieldId: `script.${key}` as LocalPreviewPackageContentFieldIdV1,
-      label: scriptFieldLabels[key],
-    }));
-  }
-  if (kind === 'regex') {
-    return regexControlledKeys.map((key) => Object.freeze({
-      key,
-      fieldId: `regex.${key}` as LocalPreviewPackageContentFieldIdV1,
-      label: regexFieldLabels[key],
-    }));
-  }
-  const prefix = kind === 'character' ? 'character.worldbook' : 'worldbook';
-  return worldbookControlledKeys.map((key) => Object.freeze({
-    key,
-    fieldId: `${prefix}.${key}` as LocalPreviewPackageContentFieldIdV1,
-    label: worldbookFieldLabels[key],
-  }));
-}
-
 type DetailFieldSource =
   | Readonly<{ status: 'value'; value: LocalJsonValue }>
   | Readonly<{ status: 'missing' | 'unavailable' }>;
 
 function projectDetailFieldSource(
   raw: LocalJsonObject | null,
-  key: ContentFieldDescriptor['key'],
+  key: PreviewerContentField['key'],
   blueprint: unknown,
 ): DetailFieldSource {
   if (raw === null) return Object.freeze({ status: 'unavailable' });
@@ -1594,7 +1305,8 @@ export function projectLocalPreviewPackageContentEntryDetailV1(
   let remainingBytes =
     LOCAL_PREVIEW_PACKAGE_CONTENT_DETAIL_LIMITS_V1.totalPreviewUtf8Bytes;
   let previewUtf8Bytes = 0;
-  const fields = contentFieldDescriptors(entry.kind).map((descriptor) => {
+  const kind = previewerEntryKind(entry.kind);
+  const fields = kind.fields.map((descriptor) => {
     const originalValues = entry.originalContent.value as unknown as Readonly<
       Record<string, LocalJsonValue>
     >;
@@ -1604,8 +1316,8 @@ export function projectLocalPreviewPackageContentEntryDetailV1(
       status: 'value',
       value: originalValue as LocalJsonValue,
     });
-    // Script values are shown whole so replaced `data` keys stay visible.
-    const blueprint = entry.kind === 'script' ? null : originalValue;
+    // Whole values stay visible, such as replaced script `data` keys.
+    const blueprint = kind.wholeFields ? null : originalValue;
     const actualSource = projectDetailFieldSource(
       entry.actual.raw,
       descriptor.key,

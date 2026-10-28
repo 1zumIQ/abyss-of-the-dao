@@ -3,11 +3,11 @@ import { translate, DEFAULT_LOCALE, type Locale } from '@daoyuan/i18n/core';
 import { runRulesetSync } from '@daoyuan/rule-engine/engine';
 import type { z } from 'zod';
 
-import type { DraftEntryV3 } from '@daoyuan/domain/mod-content';
 import { editorEntryRuleset } from '@daoyuan/rules/entry';
 import { jsonPointerFromPath } from '@daoyuan/rules/findings/locators';
 
 import { presentScriptCodeFinding } from './script-code-finding';
+import type { WorkshopDraftEntry } from '@daoyuan/domain/entry-content';
 
 export type LocalEntryIssue = Readonly<{
   pointer: string;
@@ -17,16 +17,16 @@ export type LocalEntryIssue = Readonly<{
   textPosition?: Readonly<{ line: number; column: number }>;
 }>;
 
+/** Issue paths are relative to the entry body; only a script body has top-level `name` and `data`. */
 function humanEntryIssue(
-  entry: DraftEntryV3,
   issue: z.core.$ZodIssue,
   locale: Locale = DEFAULT_LOCALE,
 ): string {
   const field = String(issue.path.at(-1) ?? 'field');
-  if (field === 'scriptName' || (entry.type === 'script' && field === 'name' && issue.path.length === 1)) {
+  if (field === 'scriptName' || (field === 'name' && issue.path.length === 1)) {
     return translate(messages, locale, "humanentryissue.theScriptNameMustNotBeEmptyOrHave");
   }
-  if (entry.type === 'script' && issue.path[0] === 'data') {
+  if (issue.path[0] === 'data') {
     return translate(messages, locale, "humanentryissue.scriptDataMustBeAJsonObject");
   }
   if (field === 'findRegex') return translate(messages, locale, "humanentryissue.theMatchExpressionMustNotBeEmpty");
@@ -56,12 +56,12 @@ function draftValueAtPath(value: unknown, path: readonly PropertyKey[]): unknown
 }
 
 /** Draft numeric fields may temporarily contain strings, while this validator uses the strict publication schema. Filter type errors for string draft values to avoid false positives. Full submission validation still enforces real format and range errors. */
-function isDraftTransientTypeIssue(entry: DraftEntryV3, issue: z.core.$ZodIssue): boolean {
+function isDraftTransientTypeIssue(entry: WorkshopDraftEntry, issue: z.core.$ZodIssue): boolean {
   if (issue.code !== 'invalid_type' && issue.code !== 'invalid_union') return false;
   return typeof draftValueAtPath(entry.content, issue.path) === 'string';
 }
 
-export function localEntryIssues(entry: DraftEntryV3, locale: Locale = DEFAULT_LOCALE): readonly LocalEntryIssue[] {
+export function localEntryIssues(entry: WorkshopDraftEntry, locale: Locale = DEFAULT_LOCALE): readonly LocalEntryIssue[] {
   const result = runRulesetSync(editorEntryRuleset, entry);
   const seen = new Set<string>();
   return result.results.flatMap((ruleResult) => ruleResult.findings.flatMap((finding) => {
@@ -71,7 +71,7 @@ export function localEntryIssues(entry: DraftEntryV3, locale: Locale = DEFAULT_L
     const normalized: LocalEntryIssue = {
       pointer: jsonPointerFromPath(finding.path),
       message: finding.schemaIssue
-        ? humanEntryIssue(entry, finding.schemaIssue, locale)
+        ? humanEntryIssue(finding.schemaIssue, locale)
         : presentScriptCodeFinding(finding, locale) ?? finding.message,
       code: finding.code,
       severity: ruleResult.severity,

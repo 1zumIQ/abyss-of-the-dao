@@ -26,7 +26,7 @@ import {
 } from '@daoyuan/domain/resolution';
 import {
   submissionContentCodec,
-  submissionContentDataSchemaV3,
+  submissionContentDataSchema,
 } from '@daoyuan/domain/submission/content';
 
 import {
@@ -57,7 +57,7 @@ export function verifiedPublicationArtifactTestBuildPlan(data: FrozenPublication
 }
 
 function verifiedSubmissionContent(
-  data: ReturnType<typeof submissionContentDataSchemaV3.parse>,
+  data: ReturnType<typeof submissionContentDataSchema.parse>,
 ) {
   const envelope = submissionContentCodec.encode(data);
   return Object.freeze({
@@ -70,7 +70,8 @@ function verifiedSubmissionContent(
 
 export function createPublicationArtifactTestFixture() {
   const dymod = createDymodTestBuild();
-  const content = submissionContentDataSchemaV3.parse({
+  const content = submissionContentDataSchema.parse({
+    contentVersion: 2,
     package: dymod.packageIdentity,
     summary: 'Snow package',
     tags: ['story'],

@@ -15,13 +15,16 @@ import {
   normalizedTextSchema,
   modPackageSchemaV1,
   semverRangeSchema,
-  WORKSHOP_ENTRY_KINDS,
-  workshopEntryOrderGroup,
-  workshopReleaseInventoryEntryIds,
 } from '@daoyuan/domain/mod-content';
 import {
-  submissionContentDataSchemaV3,
-  type SubmissionContentDataV3,
+  CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
+  workshopEntryKindSchemaAt,
+  workshopEntryOrderGroupSchemaAt,
+} from '@daoyuan/domain/entry-content';
+import { workshopEntryOrderGroup, workshopReleaseInventoryEntryIds } from '@daoyuan/domain/entry-content/facts';
+import {
+  submissionContentDataSchema,
+  type SubmissionContentData,
 } from '@daoyuan/domain/submission/content';
 
 const reviewDiffRelationProjectionSchemaV1 = z.strictObject({
@@ -33,9 +36,9 @@ const reviewDiffRelationProjectionSchemaV1 = z.strictObject({
 
 const reviewDiffEntryProjectionSchemaV1 = z.strictObject({
   entryId: entryIdSchema,
-  type: z.enum(WORKSHOP_ENTRY_KINDS),
+  type: workshopEntryKindSchemaAt(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION),
   content: z.json(),
-  orderGroup: z.enum(['worldbook', 'regex', 'script']),
+  orderGroup: workshopEntryOrderGroupSchemaAt(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION),
   order: z.number().int().nonnegative().safe(),
 });
 
@@ -57,12 +60,12 @@ export const reviewDiffProjectionSchemaV1 = z.strictObject({
     z.strictObject({
       ...dlcPackageSchemaV1.shape,
       summary: labelSchema,
-      tags: submissionContentDataSchemaV3.shape.tags,
+      tags: submissionContentDataSchema.shape.tags,
     }),
     z.strictObject({
       ...modPackageSchemaV1.shape,
       summary: labelSchema,
-      tags: submissionContentDataSchemaV3.shape.tags,
+      tags: submissionContentDataSchema.shape.tags,
     }),
   ]),
   relations: z.array(reviewDiffRelationProjectionSchemaV1),
@@ -161,7 +164,7 @@ export function projectContentForReviewDiff(
  * projection sorts newly created collections and never changes source data.
  */
 export function projectSubmissionForReviewDiff(
-  submission: SubmissionContentDataV3,
+  submission: SubmissionContentData,
 ): ReviewDiffProjectionV1 {
   return {
     package: {

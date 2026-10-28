@@ -7,13 +7,14 @@ import {
   WorkshopReviewError,
   type ListReviewQueueQueryV1,
   type ReviewQueueTransportV1,
-  type ReviewSubmissionDetailTransportV4,
-  type ReviewSubmissionEntryRawTransportV2,
+  type ReviewSubmissionDetailTransport,
+  type ReviewSubmissionEntryRawTransport,
   type ReviewSubmissionSectionQueryV2,
-  type ReviewSubmissionSectionTransportV3,
+  type ReviewSubmissionSectionTransport,
   type SubmissionRejectionReadModelV1,
 } from '@daoyuan/review/domain';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
+import { trustedCatalogSnapshotCodec } from '@daoyuan/domain/resolution/contracts';
 import {
   ACTIVE_WORKSHOP_VALIDATION_RULESET_VERSION,
 } from '@daoyuan/rules/submission/ruleset-version';
@@ -63,13 +64,13 @@ type WorkshopReviewReadOperations<Transaction> = Readonly<{
     transaction: Transaction,
     submissionId: unknown,
     queryOptions?: Readonly<{ includeInitialSections: boolean }>,
-  ) => Promise<ReviewSubmissionDetailTransportV4>;
+  ) => Promise<ReviewSubmissionDetailTransport>;
   getSubmissionSection: (
     actor: WorkshopActor,
     transaction: Transaction,
     submissionId: unknown,
     query: ReviewSubmissionSectionQueryV2,
-  ) => Promise<ReviewSubmissionSectionTransportV3>;
+  ) => Promise<ReviewSubmissionSectionTransport>;
   getSubmissionReadme: (
     actor: WorkshopActor,
     transaction: Transaction,
@@ -80,7 +81,7 @@ type WorkshopReviewReadOperations<Transaction> = Readonly<{
     transaction: Transaction,
     submissionId: unknown,
     entryId: string,
-  ) => Promise<ReviewSubmissionEntryRawTransportV2>;
+  ) => Promise<ReviewSubmissionEntryRawTransport>;
   getSubmissionStyle: (
     actor: WorkshopActor,
     transaction: Transaction,
@@ -176,7 +177,7 @@ export function createWorkshopReviewReadOperations<Transaction>(
       try {
         resolutionEvidence = resolveSubmissionPublicationCandidate(
           submission.content,
-          submission.validationSnapshot.trustedCatalog.data,
+          trustedCatalogSnapshotCodec.decode(submission.validationSnapshot.trustedCatalog).data,
         );
       } catch (cause) {
         throw reviewFailure('REVIEW_DATA_INTEGRITY_FAILED', undefined, { cause });
@@ -228,15 +229,13 @@ export function createWorkshopReviewReadOperations<Transaction>(
     },
 
     async getSubmissionEntry(actor, transaction, submissionId, entryId) {
-      const entry = (await readVisibleSubmission(
-        actor,
-        transaction,
-        submissionId,
-      )).content.entries[entryId];
+      const { content } = await readVisibleSubmission(actor, transaction, submissionId);
+      const entry = content.entries[entryId];
       if (!entry) {
         throw new WorkshopReviewError('SUBMISSION_NOT_FOUND', 'Review entry not found');
       }
       return reviewSubmissionEntryRawTransportSchemaV2.parse({
+        contentVersion: content.contentVersion,
         entryId,
         type: entry.type,
         content: entry.content,

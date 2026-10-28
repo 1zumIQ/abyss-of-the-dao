@@ -22,10 +22,17 @@ export default {
       `${root}/src/ui/routes`,
     ],
   },
+  privateAreas: [
+    // Per-kind entry labels, detail views and modals.
+    { id: 'review.ui.kinds', sourceRoot: `${root}/src/ui/kinds`, runtimeKind: 'client' },
+    { id: 'review.ui.client-messages', sourceRoot: `${root}/src/ui/client/messages.ts`, runtimeKind: 'browser-safe' },
+    { id: 'review.ui.display-messages', sourceRoot: `${root}/src/ui/display/messages.ts`, runtimeKind: 'browser-safe' },
+  ],
   allowedEdges: {
     'review.domain': [
       'domain.content-diff',
       'domain.dymod',
+      'domain.entry-content',
       'domain.mod-content',
       'domain.opening',
       'domain.resolution',
@@ -37,12 +44,13 @@ export default {
       'workshop-governance.identity.domain',
     ],
     'review.ui': [
-      'domain.mod-content',
       'i18n.core',
       'i18n.react',
       'publication.domain',
       'registry.ui',
       'review.domain',
+      'review.ui.display-messages',
+      'review.ui.kinds',
       'review.ui.routes',
       'rules.findings',
       'ui.badge',
@@ -55,6 +63,7 @@ export default {
       'workshop-governance.administration.ui',
     ],
     'review.ui.data': [
+      'domain.content-diff',
       'i18n.core',
       'i18n.react',
       'publication.domain',
@@ -63,6 +72,7 @@ export default {
       'review.domain',
       'review.ui',
       'review.ui.client',
+      'review.ui.kinds',
       'review.ui.routes',
       'ui.badge',
       'ui.button',
@@ -77,6 +87,7 @@ export default {
       'database.workshop.schema',
       'domain.assets',
       'domain.content-diff',
+      'domain.entry-content.facts',
       'domain.mod-content',
       'domain.resolution',
       'domain.submission',
@@ -96,6 +107,8 @@ export default {
     'review.content-diff': [
       'database.workshop.schema',
       'domain.content-diff',
+      'domain.entry-content',
+      'domain.entry-content.facts',
       'domain.mod-content',
       'domain.opening',
       'domain.submission',
@@ -106,8 +119,6 @@ export default {
     ],
     'review.ui.client': [
       'modal.entry',
-      'modal.frame',
-      'modal.portrait-controls',
       'domain.mod-content',
       'i18n.core',
       'i18n.react',
@@ -117,7 +128,9 @@ export default {
       'registry.ui.client',
       'review.domain',
       'review.ui',
+      'review.ui.client-messages',
       'review.ui.data',
+      'review.ui.kinds',
       'rules.findings',
       'ui.badge',
       'ui.button',
@@ -131,6 +144,21 @@ export default {
       'workshop-client.navigation',
       'workshop-client.shell',
     ],
+    'review.ui.kinds': [
+      'i18n.core',
+      'i18n.react',
+      'modal.entry',
+      'modal.frame',
+      'modal.portrait-controls',
+      'registry.ui',
+      'registry.ui.client',
+      'review.domain',
+      'review.ui.client-messages',
+      'review.ui.display-messages',
+      'ui.badge',
+    ],
+    'review.ui.client-messages': ['i18n.core'],
+    'review.ui.display-messages': ['i18n.core'],
     'review.ui.routes': [
       'publication.domain',
       'review.domain',
@@ -138,6 +166,11 @@ export default {
       'workshop-client.navigation',
     ],
   },
+  entryFamilies: {
+    'entry-kind-behavior': ['review.ui.kinds'],
+  },
+  // Script Review stays a sibling: human Review never depends on it.
+  forbiddenImports: { workspace: ['@daoyuan/script-review'] },
   srcTopLevelRoots: [`${root}/src`],
   strictSourceRoots: [`${root}/src`],
 } satisfies WorkspaceBoundaries;

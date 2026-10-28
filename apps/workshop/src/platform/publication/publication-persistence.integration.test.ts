@@ -151,6 +151,7 @@ function registryReleaseSource() {
     summary: 'A publication integration fixture.',
     tags: draft.tags,
     publishedAt: '2026-07-19T01:00:00.000Z',
+    contentVersion: 1,
     counts: {
       openingPresets: 0,
       dependencies: 1,
@@ -495,6 +496,7 @@ describe('Workshop publication composition', () => {
       summary: document.summary,
       tags: document.tags,
       publishedAt: '2026-07-19T01:00:00.000Z',
+      contentVersion: 2,
       counts,
       dependencies: document.dependencies,
       conflicts: document.conflicts,

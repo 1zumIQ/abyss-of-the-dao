@@ -234,7 +234,8 @@ export async function runValidationRuleset(
           completedRuleCount,
           findingCount,
           entryCount: entries.length,
-          regexCount: entries.filter(entry => entry.type === 'regex').length,
+          // A valid Draft orders every Regex entry exactly once.
+          regexCount: draft.ordering.regexOrder.length,
           styleCount: Object.keys(draft.styles).length,
           assetCount: Object.keys(snapshot.assetSources).length,
           assetBytes: Object.values(snapshot.assetSources).reduce((total, asset) => total + asset.byteLength, 0),

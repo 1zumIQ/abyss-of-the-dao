@@ -9,7 +9,7 @@ import { createHash } from 'node:crypto';
 
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import {
-  workshopTavernApplyPlanSchemaV1,
+  workshopTavernApplyPlanSchemaV2,
 } from '@daoyuan/domain/tavern';
 import {
   createWorkshopDymodTransportVerifier,
@@ -164,6 +164,7 @@ function contentFixture(): PublicationFinalizationRead['submissionContent']['dat
     ids.privateObjectB,
   );
   return {
+    contentVersion: 2,
     package: {
       type: 'mod',
       id: packageId,
@@ -689,7 +690,7 @@ async function signedProjectionFixture() {
       body: { mode: 'restore-signed' as const },
     });
   }
-  const tavernPlan = workshopTavernApplyPlanSchemaV1.parse({
+  const tavernPlan = workshopTavernApplyPlanSchemaV2.parse({
     kind: 'source-target',
     snapshotId: 'snapshot_projected_release_0001',
     registry: {
@@ -718,6 +719,8 @@ async function signedProjectionFixture() {
           releaseDocumentSha256: release.releaseDocumentSha256,
         },
         installationOwnership: 'manual',
+        // ReleaseDocument v1-v2 imply entry-content 1.
+        contentVersion: 'contentVersion' in projected ? projected.contentVersion : 1,
         entries: packageEntries,
       }],
       cardRegexes: [],

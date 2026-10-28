@@ -9,10 +9,9 @@ import { describe, expect, it } from 'vitest';
 import {
   WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
   WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
-  encodeWorkshopTavernFrameMessage,
   formatWorkshopManagedEntryMarkerV1,
   projectWorkshopTavernRegexObservableV1,
-  workshopTavernApplyPlanNamesScriptsV2,
+  workshopTavernFrameMessageCodec,
   type WorkshopTavernCapturedInstallationSummaryV1,
   type WorkshopTavernInstallationSummaryV1,
   type WorkshopTavernRegexV1,
@@ -177,6 +176,7 @@ function entityReleaseFixture(kind: 'worldbook' | 'character', withScript = fals
   }];
   const document = releaseDocumentWireSchemaV3.parse({
     schemaVersion: 3,
+    contentVersion: 2,
     openingPresets: {},
     package: {
       type: 'dlc',
@@ -282,6 +282,7 @@ function entityReleaseFixture(kind: 'worldbook' | 'character', withScript = fals
       summary: 'Character name transfer fixture',
       tags: ['character'],
       publishedAt: '2026-08-17T00:00:00.000Z',
+      contentVersion: withScript ? 2 : 1,
       counts: {
         openingPresets: 0,
         dependencies: 1,
@@ -335,6 +336,7 @@ function bodyReleaseFixture() {
   };
   const document = releaseDocumentWireSchemaV3.parse({
     schemaVersion: 3,
+    contentVersion: 2,
     openingPresets: {},
     package: {
       type: 'dlc',
@@ -407,6 +409,7 @@ function bodyReleaseFixture() {
       summary: 'Preserve and restore body fixture',
       tags: ['gameplay'],
       publishedAt: '2026-08-24T00:00:00.000Z',
+      contentVersion: 1,
       counts: {
         openingPresets: 0,
         dependencies: 1,
@@ -2207,6 +2210,8 @@ describe('Workshop Tavern built-in Regex replacement plan', () => {
         version: BODY_VERSION,
         artifactSha256: BODY_ARTIFACT_HASH,
       }),
+      // The signed fixture ReleaseDocument's tag.
+      contentVersion: 2,
       entries: [{
         entryId: BODY_REGEX_ENTRY_ID,
         kind: 'regex',
@@ -2292,6 +2297,7 @@ describe('Workshop Tavern built-in Regex replacement plan', () => {
         packageId: BODY_PACKAGE_ID,
         version: BODY_VERSION,
       }),
+      contentVersion: 2,
       entries: [{
         entryId: BODY_WORLDBOOK_ENTRY_ID,
         kind: 'worldbook',
@@ -3754,9 +3760,9 @@ describe('Workshop Tavern apply plan with Tavern Helper scripts', () => {
       body: { mode: 'restore-signed' },
     }]);
     expect(result.releaseDocuments).toHaveLength(1);
-    // Only a plan naming a script needs the frame version older hosts reject.
-    expect(workshopTavernApplyPlanNamesScriptsV2(result.plan)).toBe(true);
-    expect(encodeWorkshopTavernFrameMessage({
+    // Frame v1 cannot represent a plan naming a script, so it needs the
+    // version older hosts reject.
+    expect(workshopTavernFrameMessageCodec.encode({
       source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
       channelId: 'channel_0123456789',
       sessionNonce: 'session_0123456789',

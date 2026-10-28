@@ -546,6 +546,33 @@ independent task-cache invalidation.
   dependency or independent-change boundary. Unrelated invalidations inform that
   decision; directory size or a single consumer count does not decide it.
 
+### Entry-kind behavior
+
+Workshop entry kinds have one content owner and no central behavior registry.
+The [entry-content contract](../compose/spec/workshop-entry-content-contract.md)
+in `@daoyuan/domain/entry-content` owns the kind vocabulary, each kind's content
+schemas and its contract facts (order group, archive directory, label, local ID,
+default switch). Projection code reads facts through `/facts` and never branches
+on a kind.
+
+What a capability does differently per kind lives in that capability: one plain
+table per capability, checked with `satisfies` against a type keyed by the kinds
+it supports, with each kind's implementation in its own module of one kind
+directory (Rules entry, Tavern projection and Tavern apply; Editor domain and
+client forms; Review; Registry; Previewer; Tavern Runtime; Domain submission).
+Each workspace registers its kind directories in its own `module-boundaries.ts`
+as members of Domain's `entry-kind-behavior` family, the only areas that may
+import the live vocabulary (`/kinds`) and per-kind content (`/kind-content`,
+`/draft-content`); Domain `tavern` is the `entry-kind-host-abi` member that
+composes per-kind host schemas. Both families are exclusive: no explicit edge may
+grant their targets, and kind narrowing outside them fails lint. No
+cross-capability registry object, runtime registration or table of tables
+exists, and no capability imports another capability's table.
+
+Script Review stays a sibling: EC and every `entry-kind-behavior` member, Review
+and Publication are forbidden to import `@daoyuan/script-review`, and script
+entry support does not depend on it.
+
 ## Shared rule ownership
 
 Rules is the shared authority for base-card, Mod/DLC and Tavern interoperability

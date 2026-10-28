@@ -33,7 +33,7 @@ when maintaining game content.
 
 ## Data and production compatibility
 
-- Before changing persisted or cross-process JSON/API contracts, read `docs/architecture/schema-evolution.md` and classify producer/storage/consumer lifecycles. Decode boundary data from `unknown` with Zod; writers emit only the current version.
+- Before changing persisted or cross-process JSON/API contracts, read `docs/architecture/schema-evolution.md` and classify producer/storage/consumer lifecycles. Decode boundary data from `unknown` with Zod. Writers emit the current version, or the lowest down-level version registered on the lineage's codec whose bytes round-trip exactly through that lineage's own reader; no content predicate chooses a version. Sealed replay never re-chooses: hashed or signed bytes keep their recorded version.
 - Workshop is released. Production schemas, migrations, public/persisted artifacts, browser/Tavern durable values, cross-realm messages, HTTP contracts, and independently deployed Workshop/Scripts boundaries are shipped history.
 - Keep shipped SQL and migration metadata immutable; append forward migrations through the existing system. Never rebaseline Production lineage, reuse a shipped schema version for changed semantics, or remove readers merely because repository producers changed.
 - Retain, verify, and normalize historical versions at the owning boundary while their bytes can reach supported readers through storage (including Neon and R2/Registry history), immutable artifacts, signed `.dymod` or ReleaseDocument artifacts, browser/Tavern storage, cached clients, rolling deployments, or independent releases.

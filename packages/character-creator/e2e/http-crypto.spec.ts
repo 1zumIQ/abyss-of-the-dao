@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { formatCardCoreVersionLabel } from '@daoyuan/content/versioning/cards';
-import { regexEntrySchemaV1 } from '@daoyuan/domain/dymod/content-schemas';
+import { regexEntrySchemaV1 } from '@daoyuan/domain/entry-content/kind-content';
 import { readFile } from 'node:fs/promises';
 import { createServer, type Server } from 'node:http';
 import path from 'node:path';
