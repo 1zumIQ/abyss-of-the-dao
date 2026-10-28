@@ -61,6 +61,17 @@ async function callback(
   }), config, dependencies);
 }
 
+function popupState(now?: Date) {
+  return createOAuthState({
+    legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
+    verifier: 'v'.repeat(48),
+    surface: 'embed',
+    mode: 'popup',
+    returnTo: '/',
+    requestId: 'p'.repeat(32),
+  }, config, now);
+}
+
 function successfulDiscord() {
   return vi.spyOn(globalThis, 'fetch')
     .mockResolvedValueOnce(Response.json({ access_token: 'private-discord-token', token_type: 'Bearer', scope: 'identify' }))
@@ -157,6 +168,44 @@ describe('OAuth completion', () => {
     expect(result.sessionToken).toBeUndefined();
     expect(result.response.status).toBe(400);
     expect(reportFailure).toHaveBeenCalledWith(expect.objectContaining({ stage: 'embed-grant', requestId: 'p'.repeat(32) }), expect.any(Error));
+  });
+
+  it.each([
+    ['a fresh state without its Cookie', async () => {
+      const fresh = await popupState();
+      return { state: fresh.value.state, token: undefined };
+    }],
+    ['an expired state', async () => {
+      const expired = await popupState(new Date(Date.now() - 11 * 60 * 1_000));
+      return { state: expired.value.state, token: expired.token };
+    }],
+    ['a state Cookie bound to another state', async () => {
+      const requested = await popupState();
+      const other = await popupState();
+      return { state: requested.value.state, token: other.token };
+    }],
+  ])('describes %s as unverified without asserting expiry', async (_case, prepare) => {
+    const discord = vi.spyOn(globalThis, 'fetch');
+    const { state, token } = await prepare();
+    const url = new URL(config.callbackUrl);
+    url.searchParams.set('state', state);
+    url.searchParams.set('code', 'private-code');
+    const result = await completeDiscordOAuthCallback(new Request(url, token === undefined ? {} : {
+      headers: { Cookie: `${oauthStateCookieName(config, state)}=${token}` },
+    }), config, dependencies);
+
+    const page = await result.response.text();
+    expect(result.response.status).toBe(400);
+    expect(page).toContain('This sign-in could not be verified.');
+    expect(page).toContain('无法验证本次登录。');
+    expect(page).not.toContain('Sign-in has expired');
+    for (const secret of [state, 'private-code', ...(token === undefined ? [] : [token])]) {
+      expect(page).not.toContain(secret);
+    }
+    expect(result.sessionToken).toBeUndefined();
+    expect(discord).not.toHaveBeenCalled();
+    expect(embed.storeOneTimeGrant).not.toHaveBeenCalled();
+    expect(reportFailure).not.toHaveBeenCalled();
   });
 
   it('recovers a callback without valid state without touching relays or cookies', async () => {
