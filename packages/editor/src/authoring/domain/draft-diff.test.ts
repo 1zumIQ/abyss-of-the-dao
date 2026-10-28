@@ -20,12 +20,14 @@ describe('Workshop authoring draft diff HTTP lineage', () => {
     expect(workshopAuthoringDraftDiffTransportResponseSchemaV2.parse(decoded)).toEqual(decoded);
   });
 
-  it('admits script entry changes only in v2', () => {
+  it('admits script entry changes only in v2 at entry-content 2', () => {
     const { data } = decodeFrozenBytes(workshopAuthoringDraftDiffTransportCodec, frozenDraftDiffV1);
+    expect(data.diff.contentVersion).toBe(1);
     const scripted = {
       ...data,
       diff: {
         ...data.diff,
+        contentVersion: 2,
         entryChanges: data.diff.entryChanges.map((change) => (
           change.kind === 'changed' ? { ...change, beforeType: 'script', afterType: 'script' } : change
         )),
@@ -33,6 +35,9 @@ describe('Workshop authoring draft diff HTTP lineage', () => {
     };
     expect(workshopAuthoringDraftDiffTransportCodec.decode({ schemaVersion: 2, data: scripted }).data)
       .toEqual(scripted);
+    expect(workshopAuthoringDraftDiffTransportCodec.safeDecode({
+      schemaVersion: 2, data: { ...scripted, diff: { ...scripted.diff, contentVersion: 1 } },
+    }).success).toBe(false);
     expect(workshopAuthoringDraftDiffTransportCodec.safeDecode({ schemaVersion: 1, data: scripted }).success)
       .toBe(false);
     expect(workshopAuthoringDraftDiffTransportCodec.safeDecode({ schemaVersion: 3, data }).success).toBe(false);

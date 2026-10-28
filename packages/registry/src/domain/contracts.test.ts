@@ -19,7 +19,7 @@ import {
   packageDetailResponseCodec,
   packageListQueryCodec,
   packageListResponseEnvelopeSchemaV1,
-  publicExactReleaseDetailSchemaV3,
+  publicExactReleaseDetailSchema,
   publicPackageListItemSchemaV1,
   publicReleaseAssetSchemaV1,
   publicReleaseHistorySchemaV1,
@@ -33,7 +33,7 @@ import {
   releaseHistoryResponseCodec,
   releaseRelationsResponseCodec,
   workshopRegistryErrorCodeSchema,
-  type PublicExactReleaseDetailV3,
+  type PublicExactReleaseDetail,
   type PublicPackageListItemV1,
   type PublicPublisherSummaryV1,
   type PublicReleaseOverviewV2,
@@ -110,7 +110,8 @@ const exactRelease: PublicReleaseOverviewV2 = {
   publishedAt: latestRelease.publishedAt,
 };
 
-const exactReleaseDetail: PublicExactReleaseDetailV3 = {
+const exactReleaseDetail: PublicExactReleaseDetail = {
+  contentVersion: 2,
   packageId: exactRelease.packageId,
   type: exactRelease.type,
   version: exactRelease.version,
@@ -223,6 +224,7 @@ describe('Workshop registry public contracts', () => {
       data: {
         packageId: 'dlc:daoyuan.winter',
         version: '2.0.0',
+        contentVersion: 2,
         entries: [releaseEntry],
       },
     });
@@ -248,7 +250,7 @@ describe('Workshop registry public contracts', () => {
       '{"schemaVersion":2,"data":{"packageId":"dlc:daoyuan.winter","version":"2.0.0","entries":[]}}',
     )).toEqual({
       schemaVersion: 3,
-      data: { packageId: 'dlc:daoyuan.winter', version: '2.0.0', entries: [] },
+      data: { packageId: 'dlc:daoyuan.winter', version: '2.0.0', contentVersion: 2, entries: [] },
     });
 
     expect(decodeFrozenBytes(
@@ -302,6 +304,7 @@ describe('Workshop registry public contracts', () => {
     };
     const currentPresetRelease = {
       ...presetRelease,
+      contentVersion: 2 as const,
       contentCounts: { ...presetRelease.contentCounts, script: 0 },
     };
     expect(exactReleaseDetailResponseCodec.decode({ schemaVersion: 2, data: presetRelease }))
@@ -352,7 +355,7 @@ describe('Workshop registry public contracts', () => {
   });
 
   it('retains nonempty v1 entry inventories while allowing empty v2 inventories', () => {
-    const current = releaseEntriesResponseCodec.encode({ packageId, version: '1.2.0', entries: [] });
+    const current = releaseEntriesResponseCodec.encode({ contentVersion: 2, packageId, version: '1.2.0', entries: [] });
     expect(current.schemaVersion).toBe(3);
     expect(releaseEntriesResponseCodec.decode(current)).toEqual(current);
     expect(releaseEntriesResponseCodec.decode({ ...current, schemaVersion: 2 })).toEqual(current);
@@ -390,6 +393,7 @@ describe('Workshop registry public contracts', () => {
     const data = {
       packageId,
       version: '1.2.0',
+      contentVersion: 2 as const,
       entries: [releaseEntry, regexEntry, ...scriptEntries],
     };
     expect(releaseEntriesResponseCodec.encode(data)).toEqual({ schemaVersion: 3, data });
@@ -782,8 +786,8 @@ describe('Workshop registry public contracts', () => {
       availability: 'yanked' as const,
       artifact: { ...exactReleaseDetail.artifact, downloadUrl: null },
     };
-    expect(publicExactReleaseDetailSchemaV3.parse(yanked)).toEqual(yanked);
-    expect(publicExactReleaseDetailSchemaV3.safeParse({
+    expect(publicExactReleaseDetailSchema.parse(yanked)).toEqual(yanked);
+    expect(publicExactReleaseDetailSchema.safeParse({
       ...yanked,
       artifact: exactReleaseDetail.artifact,
     }).success).toBe(false);

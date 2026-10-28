@@ -21,7 +21,7 @@ import {
 } from '@daoyuan/publication/domain';
 import {
   submissionContentCodec,
-  type SubmissionContentDataV3,
+  type SubmissionContentData,
 } from '@daoyuan/domain/submission/content';
 import {
   validationAssetSourceSchemaV1,
@@ -108,7 +108,7 @@ function currentMetadata(
 }
 
 type FrozenSubmissionContent = Readonly<{
-  data: SubmissionContentDataV3;
+  data: SubmissionContentData;
   envelope: unknown;
   hash: string;
   payloadBytes: number;

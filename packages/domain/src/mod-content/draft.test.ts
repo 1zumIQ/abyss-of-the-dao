@@ -76,6 +76,25 @@ describe('authoring draft aggregate persistence codec', () => {
     }).success).toBe(false);
   });
 
+  it('reads every entry-content tag of a v3 Draft as the current version', () => {
+    const v2 = JSON.parse(frozenAuthoringDraftV2) as { data: Readonly<{ ordering: object }> };
+    const taggedV1 = { schemaVersion: 3, data: { ...v2.data, contentVersion: 1 } };
+    const decoded = authoringDraftCodec.decode(taggedV1);
+
+    expect(decoded.data.contentVersion).toBe(2);
+    expect(decoded.data.ordering.scriptOrder).toEqual([]);
+    expect(authoringDraftCodec.encode(decoded.data).data.contentVersion).toBe(2);
+
+    const scriptInV1 = JSON.parse(JSON.stringify(taggedV1).replace('"entries":{', `"entries":{"${scriptEntryId}":${scriptEntryJson},`)) as typeof taggedV1;
+    expect(authoringDraftCodec.safeDecode(scriptInV1).success).toBe(false);
+    expect(authoringDraftCodec.safeDecode({
+      schemaVersion: 3,
+      data: { ...taggedV1.data, ordering: { ...taggedV1.data.ordering, scriptOrder: [] } },
+    }).success).toBe(false);
+    expect(authoringDraftCodec.safeDecode({ schemaVersion: 3, data: { ...taggedV1.data, contentVersion: 3 } }).success)
+      .toBe(false);
+  });
+
   it('fails closed on a future draft envelope version', () => {
     expect(authoringDraftCodec.safeDecode({
       ...decodeFrozenBytes(authoringDraftCodec, frozenAuthoringDraftV2),

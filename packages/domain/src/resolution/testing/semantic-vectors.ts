@@ -39,6 +39,7 @@ function release(
     version, availability, dependencies, conflicts,
     artifactSha256: HASH,
     blobIds: [],
+    contentVersion: 1,
     entries: [{ entryId: 'entry_018f0000-0000-7000-8000-000000000001', kind: 'worldbook', defaultEnabled: true }],
   };
 }

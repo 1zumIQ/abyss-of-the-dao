@@ -2,8 +2,8 @@ import 'server-only';
 
 import {
   authoringDraftCodec,
-  authoringDraftDataSchemaV3,
-  type AuthoringDraftDataV3,
+  authoringDraftDataSchema,
+  type AuthoringDraftData,
 } from '@daoyuan/domain/mod-content';
 import {
   trustedCatalogSnapshotCodec,
@@ -78,8 +78,9 @@ export function validWorldbook() {
   };
 }
 
-export function createReviewTestDraft(): AuthoringDraftDataV3 {
-  return authoringDraftDataSchemaV3.parse({
+export function createReviewTestDraft(): AuthoringDraftData {
+  return authoringDraftDataSchema.parse({
+    contentVersion: 2,
     version: '1.0.0',
     displayName: 'Snow',
     summary: 'A small Workshop test package.',
@@ -149,7 +150,7 @@ export function reviewPrivateAssetSource(options: Readonly<{
 }
 
 export function createReviewTestSnapshot(options: Readonly<{
-  draft?: AuthoringDraftDataV3;
+  draft?: AuthoringDraftData;
   catalog?: TrustedCatalogSnapshotDataV2;
   assetSources?: Readonly<Record<string, ValidationAssetSourceV1>>;
   baseRelease?: ValidationSnapshotDataV3['baseRelease'];
@@ -157,7 +158,7 @@ export function createReviewTestSnapshot(options: Readonly<{
   Omit<ValidationSnapshotDataV3, 'trustedCatalog'>
   & { trustedCatalog: ReturnType<typeof trustedCatalogSnapshotCodec.encode> }
 > {
-  const draft = authoringDraftDataSchemaV3.parse(options.draft ?? createReviewTestDraft());
+  const draft = authoringDraftDataSchema.parse(options.draft ?? createReviewTestDraft());
   const draftEnvelope = authoringDraftCodec.encode(draft);
   const trustedCatalog = trustedCatalogSnapshotCodec.encode(
     options.catalog ?? createReviewTestCatalog(),

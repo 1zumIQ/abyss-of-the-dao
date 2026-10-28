@@ -85,6 +85,19 @@ describe('submission content persistence codec', () => {
     expect(submissionContentCodec.safeDecode({ schemaVersion: 3, data: unlabelled }).success).toBe(false);
   });
 
+  it('reads every entry-content tag of v3 content as the current version', () => {
+    const v2 = JSON.parse(frozenSubmissionContentV2) as { data: Record<string, unknown> };
+    const taggedV1 = { schemaVersion: 3, data: { ...v2.data, contentVersion: 1 } };
+    const decoded = submissionContentCodec.decode(taggedV1);
+
+    expect(decoded.data.contentVersion).toBe(2);
+    expect(decoded.data.ordering.scriptOrder).toEqual([]);
+    const scriptInV1 = JSON.parse(JSON.stringify(taggedV1).replace('"entries":{', `"entries":{"${scriptEntryId}":${scriptEntryJson},`)) as typeof taggedV1;
+    expect(submissionContentCodec.safeDecode(scriptInV1).success).toBe(false);
+    expect(submissionContentCodec.safeDecode({ schemaVersion: 3, data: { ...taggedV1.data, contentVersion: 3 } }).success)
+      .toBe(false);
+  });
+
   it('fails closed on a future content envelope version', () => {
     expect(submissionContentCodec.safeDecode({
       ...decodeFrozenBytes(submissionContentCodec, frozenSubmissionContentV2),

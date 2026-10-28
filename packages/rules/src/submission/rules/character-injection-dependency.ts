@@ -10,6 +10,7 @@ import type {
   ValidationSnapshotDataV3,
 } from '@daoyuan/domain/submission/validation-snapshot';
 
+import { rulesEntryKind } from '../../entry/kinds';
 import { packageLocator, ruleFinding } from '../findings';
 
 export const characterInjectionDependencyRule = defineRule<
@@ -21,10 +22,10 @@ export const characterInjectionDependencyRule = defineRule<
   target: 'relations',
   evaluate(snapshot) {
     const { entries, dependencies } = snapshot.draft.data;
-    const hasEnabledCharacter = Object.values(entries).some((entry) => (
-      entry.type === 'character' && entry.content.worldbook.enabled === true
+    const requiresInjection = Object.values(entries).some((entry) => (
+      rulesEntryKind(entry.type).requiresCharacterInjection?.(entry) === true
     ));
-    if (!hasEnabledCharacter || Object.hasOwn(
+    if (!requiresInjection || Object.hasOwn(
       dependencies,
       WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.componentIds.workshop,
     )) {

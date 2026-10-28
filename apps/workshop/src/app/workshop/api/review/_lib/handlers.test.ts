@@ -256,6 +256,7 @@ describe('Workshop review HTTP handlers', () => {
   it('reauthorizes raw source GET and HEAD with private sandbox headers', async () => {
     mocks.getSubmissionReadme.mockResolvedValue('# Snow');
     mocks.getSubmissionEntry.mockResolvedValue({
+      contentVersion: 2,
       entryId: ids.entryId,
       type: 'worldbook',
       content: { name: 'Snow' },
@@ -284,7 +285,7 @@ describe('Workshop review HTTP handlers', () => {
     expect(readme.headers.get('content-security-policy')).toContain("default-src 'none'");
     expect(await entry.json()).toEqual({
       schemaVersion: 2,
-      data: { entryId: ids.entryId, type: 'worldbook', content: { name: 'Snow' } },
+      data: { contentVersion: 2, entryId: ids.entryId, type: 'worldbook', content: { name: 'Snow' } },
     });
     expect(head.status).toBe(200);
     expect(await head.text()).toBe('');
@@ -297,6 +298,7 @@ describe('Workshop review request transaction boundaries', () => {
   it('projects the browser-safe diff through the DB-only read operation', async () => {
     const packageName = `${publisherId}.snow`;
     const diff = {
+      contentVersion: 2 as const,
       isInitialRelease: true,
       baselinePackage: null,
       currentPackage: {

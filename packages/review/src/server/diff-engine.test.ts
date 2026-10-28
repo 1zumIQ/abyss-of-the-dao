@@ -1,18 +1,16 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  authoringDraftDataSchemaV3,
-  type AuthoringDraftDataV3,
+  authoringDraftDataSchema,
+  type AuthoringDraftData,
 } from '@daoyuan/domain/mod-content';
-import {
-  reviewSubmissionDetailReadModelSchemaV2,
-  projectReviewDiffDataTransport,
-} from '@daoyuan/review/domain';
+import { projectReviewDiffDataTransport } from '@daoyuan/domain/content-diff';
+import { reviewSubmissionDetailReadModelSchemaV2 } from '@daoyuan/review/domain';
 import {
   projectValidationSnapshotToSubmissionContent,
   submissionContentCodec,
-  submissionContentDataSchemaV3,
-  type SubmissionContentDataV3,
+  submissionContentDataSchema,
+  type SubmissionContentData,
 } from '@daoyuan/domain/submission/content';
 import {
   createReviewTestDraft,
@@ -33,7 +31,7 @@ const secondAssetHash = 'e'.repeat(64);
 function withReviewContent(options: Readonly<{
   version?: string;
   summary?: string;
-  tags?: AuthoringDraftDataV3['tags'];
+  tags?: AuthoringDraftData['tags'];
   readme?: string | null;
   style?: string;
   styleOrder?: readonly string[];
@@ -45,7 +43,7 @@ function withReviewContent(options: Readonly<{
   assetLabel?: string;
   dependencies?: Readonly<Record<string, string>>;
   conflicts?: Readonly<Record<string, string>>;
-}> = {}): SubmissionContentDataV3 {
+}> = {}): SubmissionContentData {
   const base = createReviewTestDraft();
   const firstEntry = base.entries[reviewTestIds.entryId];
   if (firstEntry?.type !== 'worldbook') throw new TypeError('Expected Worldbook fixture');
@@ -66,7 +64,7 @@ function withReviewContent(options: Readonly<{
   const assetHash = options.assetHash ?? 'd'.repeat(64);
   const assetBlobId = `sha256:${assetHash}`;
   const styleOrder = [...(options.styleOrder ?? ['assets/theme.css'])];
-  const draft = authoringDraftDataSchemaV3.parse({
+  const draft = authoringDraftDataSchema.parse({
     ...base,
     version: options.version ?? '1.0.0',
     summary: options.summary ?? base.summary,
@@ -114,7 +112,7 @@ function withReviewContent(options: Readonly<{
       styleOrder,
       scriptOrder: [],
     },
-  } satisfies AuthoringDraftDataV3);
+  } satisfies AuthoringDraftData);
   const projection = projectValidationSnapshotToSubmissionContent(
     createReviewTestSnapshot({
       draft,
@@ -418,12 +416,12 @@ describe('Workshop deterministic review diff', () => {
       styleOrder: ['assets/theme.css'],
     });
     const secondStyle = 'assets/empty.css';
-    const baseline = submissionContentDataSchemaV3.parse({
+    const baseline = submissionContentDataSchema.parse({
       ...base,
       styles: { ...base.styles, [secondStyle]: '' },
       ordering: { ...base.ordering, styleOrder: ['assets/theme.css', secondStyle] },
     });
-    const current = submissionContentDataSchemaV3.parse({
+    const current = submissionContentDataSchema.parse({
       ...baseline,
       readme: '',
       ordering: { ...baseline.ordering, styleOrder: [secondStyle, 'assets/theme.css'] },
@@ -450,7 +448,7 @@ describe('Workshop deterministic review diff', () => {
 
   it('accepts an ownerless DLC in the shared queue detail model', () => {
     const source = withReviewContent();
-    const content = submissionContentDataSchemaV3.parse({
+    const content = submissionContentDataSchema.parse({
       ...source,
       package: {
         type: 'dlc',

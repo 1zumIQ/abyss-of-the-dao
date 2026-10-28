@@ -5,6 +5,7 @@ import {
   type WorkshopTavernSnapshotCoverageV2,
 } from '@daoyuan/domain/tavern';
 import type { ManagedEntryDefinitionV1 } from '@daoyuan/domain/card-manifest';
+import { workshopInstallableEntries, type WorkshopInstallableEntryKind } from '@daoyuan/domain/entry-content/facts';
 import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
 
 
@@ -31,6 +32,7 @@ import {
   resolveLocalEntryEffectiveEnabledV1,
   type LocalSnapshotV1,
 } from './local-snapshot';
+import { previewerEntrySource } from './kinds';
 import type {
   HydratedReleaseDocumentClosureV1,
   HydratedReleaseDocumentV1,
@@ -109,7 +111,7 @@ export type LocalPreviewActualDiagnosticV1 = Readonly<{
 
 export type LocalPreviewManagedEntryKindV1 =
   | ManagedEntryDefinitionV1['kind']
-  | 'script'
+  | WorkshopInstallableEntryKind
   | 'unknown';
 
 export type LocalPreviewActualEntryV1 = Readonly<{
@@ -580,13 +582,7 @@ function localSourceActivation(
   enabled: boolean | null;
   effectiveEnabled: boolean | null;
 }> {
-  const projections: readonly Readonly<{ sourceIndex: number; enabled: boolean | null }>[] =
-    source.kind === 'worldbook'
-      ? snapshot.projection.worldbooks
-      : source.kind === 'regex'
-        ? snapshot.projection.regexes
-        : snapshot.projection.scripts;
-  const projection = projections.find(
+  const projection = previewerEntrySource(source.kind).projections(snapshot).find(
     ({ sourceIndex }) => sourceIndex === source.sourceIndex,
   );
   const enabled = projection?.enabled ?? null;
@@ -613,7 +609,7 @@ function verifiedPackageEntries(
     [entry.entryId, entry] as const
   )));
   const diagnosticCodes: LocalPreviewActualDiagnosticCode[] = [];
-  const entries = Object.freeze(Object.entries(hydrated.document.entries)
+  const entries = Object.freeze(workshopInstallableEntries(hydrated.document.entries)
     .sort(([left], [right]) => compareUtf16CodeUnits(left, right))
     .map(([entryId, definition]): LocalPreviewActualEntryV1 => {
       const claim = claims.get(entryId);

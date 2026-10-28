@@ -88,6 +88,7 @@ function createCatalog(): TrustedCatalogSnapshotDataV2 {
       id: packageId,
       type: 'mod',
       releases: [{
+        contentVersion: 1,
         availability: 'available',
         version: '1.0.0',
         artifactSha256,
@@ -227,21 +228,37 @@ describe('resolver request contract', () => {
 const frozenTrustedCatalogV1 = `{"schemaVersion":1,"data":{"cardManifests":[{"coreVersion":"5.2.0","cardManifestHash":"sha256:${'c'.repeat(64)}","components":[{"id":"daoyuan.core","required":true,"dependencies":{},"conflicts":{},"entries":[]}]}],"packages":[{"availability":"available","id":"mod:pub_v1_${'a'.repeat(32)}.snow","type":"mod","releases":[{"availability":"yanked","version":"1.0.0","artifactSha256":"${'b'.repeat(64)}","blobIds":[],"dependencies":{"daoyuan.core":"^5.2.0"},"conflicts":{},"entries":[{"entryId":"entry_01890d57-02d8-7cc1-98a1-123456789abc","kind":"regex","defaultEnabled":true}]}]}]}}`;
 
 describe('trusted catalog contract', () => {
-  it('decodes frozen v1 catalog bytes as current data without reinterpretation', () => {
+  it('decodes frozen v1 catalog bytes as entry-content 1 releases', () => {
     const decoded = decodeFrozenBytes(trustedCatalogSnapshotCodec, frozenTrustedCatalogV1);
     expect(decoded.schemaVersion).toBe(2);
-    expect(decoded.data).toEqual(JSON.parse(frozenTrustedCatalogV1).data);
+    const { data } = JSON.parse(frozenTrustedCatalogV1) as { data: TrustedCatalogSnapshotDataV2 };
+    expect(decoded.data).toEqual({
+      ...data,
+      packages: data.packages.map((pkg) => ({
+        ...pkg,
+        releases: pkg.releases.map((release) => ({ ...release, contentVersion: 1 })),
+      })),
+    });
 
     const scriptInV1 = frozenTrustedCatalogV1.replace('"kind":"regex"', '"kind":"script"');
     expect(trustedCatalogSnapshotCodec.safeDecode(JSON.parse(scriptInV1)).success).toBe(false);
   });
 
-  it('writes v2 catalogs that carry script release entries', () => {
+  it('writes v2 catalogs whose release tags admit their entry kinds', () => {
     const catalog = createCatalog();
     const release = catalog.packages[0]?.releases[0];
     if (!release) throw new Error('Expected release fixture');
     release.entries.push({ entryId: 'entry_01890d57-02d8-7cc1-98a1-123456789abd', kind: 'script', defaultEnabled: true });
+    expect(trustedCatalogSnapshotDataSchemaV2.safeParse(catalog).success).toBe(false);
+    release.contentVersion = 2;
     expect(trustedCatalogSnapshotCodec.encode(catalog)).toEqual({ schemaVersion: 2, data: catalog });
+    expect(trustedCatalogSnapshotDataSchemaV2.safeParse({
+      ...catalog,
+      packages: catalog.packages.map((pkg) => ({
+        ...pkg,
+        releases: pkg.releases.map((item) => ({ ...item, contentVersion: 3 })),
+      })),
+    }).success).toBe(false);
     expect(trustedCatalogSnapshotCodec.decodeJson(
       trustedCatalogSnapshotCodec.encodeJson(catalog),
     )).toEqual({ schemaVersion: 2, data: catalog });

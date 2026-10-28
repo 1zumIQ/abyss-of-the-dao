@@ -3,6 +3,7 @@ import 'server-only';
 import { createHash } from 'node:crypto';
 
 import { isSafeWorkshopMarkdownExternalLink } from '@daoyuan/domain/dymod/markdown-link-policy';
+import { isWorkshopEntityEntry } from '@daoyuan/domain/entry-content/facts';
 import {
   buildWorkshopDymodReleaseAssetPathnameV1,
   parseWorkshopDymodReleaseAssetPathnameV1,
@@ -34,7 +35,7 @@ import {
   getDymodEntryByteLimit,
 } from '@daoyuan/domain/dymod/build-profile';
 import {
-  dymodEntryDocumentSchemasV1,
+  dymodEntryDocumentSchema,
   type DymodEntryDocumentV1,
   type DymodEntryDocumentsV1,
 } from '@daoyuan/domain/dymod/manifest-wire';
@@ -281,7 +282,7 @@ function assertResourceClosure(
   try {
     for (const [entryId, index] of Object.entries(manifest.payload.entries)) {
       // Regex and script bodies are signed verbatim and reference no package resources.
-      if (index.type === 'regex' || index.type === 'script') continue;
+      if (!isWorkshopEntityEntry(index)) continue;
       const document = entryDocuments[entryId];
       if (document === undefined || !('images' in document)) {
         throw new DymodArchiveError(
@@ -525,7 +526,7 @@ export function assertDymodArchiveClosure(
       entryDocuments[indexedEntry.entryId] = decodeCanonicalEntryJson(
         declared.path,
         bytes,
-        dymodEntryDocumentSchemasV1[indexedEntry.index.type],
+        dymodEntryDocumentSchema(indexedEntry.index.type),
       );
     } else {
       textFiles.set(declared.path, assertTextContent(declared.path, bytes));

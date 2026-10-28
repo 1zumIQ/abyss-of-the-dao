@@ -1,8 +1,8 @@
 import { runInNewContext } from 'node:vm';
 import { describe, expect, it } from 'vitest';
 
-import { draftScriptEntrySchemaV1 } from '@daoyuan/domain/mod-content';
-import { scriptEntrySchemaV1 } from '@daoyuan/domain/dymod/content-schemas';
+import { draftScriptEntrySchemaV1 } from '@daoyuan/domain/entry-content/draft-content';
+import { scriptEntrySchemaV1 } from '@daoyuan/domain/entry-content/kind-content';
 
 import {
   observeTavernHelperScriptTreesV1,

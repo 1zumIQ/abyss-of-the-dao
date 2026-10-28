@@ -1,14 +1,9 @@
-import { isDymodArchivePayloadPath } from '@daoyuan/domain/dymod/archive-profile';
+import { isDymodArchiveEntryDocumentPath, isDymodArchivePayloadPath } from '@daoyuan/domain/dymod/archive-profile';
+import { normalizeWorkshopEntryOrdering } from '@daoyuan/domain/entry-content';
 import {
-  workshopDymodCharacterEntrySchemaV1,
-  workshopDymodWorldbookEntitySchemaV1,
-} from '@daoyuan/domain/dymod/contracts';
-
-import {
-  regexEntrySchemaV1,
-  scriptEntrySchemaV1,
-  type WorldbookEntryV1,
-} from '@daoyuan/domain/mod-content/entries';
+  WORKSHOP_ENTRY_ORDERING_KEYS,
+  workshopEntryOrderingKey,
+} from '@daoyuan/domain/entry-content/facts';
 import {
   dymodManifestWireSchema,
   type DymodManifestWire,
@@ -23,6 +18,8 @@ import {
   type ValidationFindingV1,
   type ValidationLocatorV1,
 } from '@daoyuan/rules/findings';
+
+import { rulesEntryKind } from '../entry/kinds';
 
 type ManifestSemanticIssueCode =
   | 'asset_blob_mismatch'
@@ -46,8 +43,6 @@ type ManifestSemanticValidationResult =
   | Readonly<{ success: true; manifest: DymodManifestWire }>
   | Readonly<{ success: false; findings: readonly ValidationFindingV1[] }>;
 
-// Manifest v1/v2 schemas never admit `scripts/` paths; v3 adds them.
-const archiveEntryPath = /^(?:worldbooks|characters|regex|scripts)\/entry_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.json$/;
 
 function normalizeIssuePath(path: readonly PropertyKey[]): (string | number)[] {
   return path.map((segment) => typeof segment === 'symbol' ? String(segment) : segment);
@@ -205,11 +200,9 @@ export function validateManifestSemanticsV1(
     }
   }
 
-  const worldbookEntryIds: string[] = [];
-  const regexEntryIds: string[] = [];
-  const scriptEntryIds: string[] = [];
-  const worldbookNumericIds = new Set<number>();
-  const regexUuids = new Set<string>();
+  const entryIdsByOrdering = new Map(WORKSHOP_ENTRY_ORDERING_KEYS.map((key) => [key, [] as string[]]));
+  // Worldbook numeric IDs and Regex UUIDs never compare equal across kinds.
+  const localIds = new Set<number | string>();
   const blobsById = new Map(payload.blobs.map((blob) => [blob.blobId, blob]));
   const assetIdByUrl = new Map(Object.entries(payload.assets).flatMap(
     ([assetId, asset]) => {
@@ -237,67 +230,11 @@ export function validateManifestSemanticsV1(
       continue;
     }
 
-    if (index.type === 'script') {
-      scriptEntryIds.push(entryId);
-      const parsedScript = scriptEntrySchemaV1.safeParse(rawDocument);
-      if (!parsedScript.success) {
-        for (const issue of parsedScript.error.issues) {
-          addIssue(
-            'entry_content_invalid',
-            ['entries', entryId, ...normalizeIssuePath(issue.path)],
-            issue.message,
-          );
-        }
-        continue;
-      }
-      if (index.defaultEnabled !== parsedScript.data.enabled) {
-        addIssue(
-          'entry_default_mismatch',
-          ['payload', 'entries', entryId, 'defaultEnabled'],
-          'Script defaultEnabled must be derived from enabled',
-        );
-      }
-      continue;
-    }
-
-    if (index.type === 'regex') {
-      regexEntryIds.push(entryId);
-      const parsedEntry = regexEntrySchemaV1.safeParse(rawDocument);
-      if (!parsedEntry.success) {
-        for (const issue of parsedEntry.error.issues) {
-          addIssue(
-            'entry_content_invalid',
-            ['entries', entryId, ...normalizeIssuePath(issue.path)],
-            issue.message,
-          );
-        }
-        continue;
-      }
-      if (regexUuids.has(parsedEntry.data.id)) {
-        addIssue(
-          'entry_id_duplicate',
-          ['entries', entryId, 'id'],
-          'Regex UUIDs must be unique within a release',
-        );
-      }
-      regexUuids.add(parsedEntry.data.id);
-      if (index.defaultEnabled !== !parsedEntry.data.disabled) {
-        addIssue(
-          'entry_default_mismatch',
-          ['payload', 'entries', entryId, 'defaultEnabled'],
-          'Regex defaultEnabled must be derived from disabled',
-        );
-      }
-      continue;
-    }
-
-    worldbookEntryIds.push(entryId);
-    const entrySchema = index.type === 'character'
-      ? workshopDymodCharacterEntrySchemaV1
-      : workshopDymodWorldbookEntitySchemaV1;
-    const parsedEntity = entrySchema.safeParse(rawDocument);
-    if (!parsedEntity.success) {
-      for (const issue of parsedEntity.error.issues) {
+    const kind = rulesEntryKind(index.type);
+    entryIdsByOrdering.get(workshopEntryOrderingKey(index.type))?.push(entryId);
+    const document = kind.signedDocument.parse(rawDocument);
+    if (!document.success) {
+      for (const issue of document.issues) {
         addIssue(
           'entry_content_invalid',
           ['entries', entryId, ...normalizeIssuePath(issue.path)],
@@ -306,9 +243,8 @@ export function validateManifestSemanticsV1(
       }
       continue;
     }
-    const worldbook: WorldbookEntryV1 = parsedEntity.data.worldbook;
-    for (const [imageIndex, image] of parsedEntity.data.images.entries()) {
-      if (!assetIdByUrl.has(image.url)) {
+    for (const [imageIndex, imageUrl] of document.imageUrls.entries()) {
+      if (!assetIdByUrl.has(imageUrl)) {
         addIssue(
           'asset_reference_missing',
           ['entries', entryId, 'images', imageIndex, 'url'],
@@ -316,22 +252,23 @@ export function validateManifestSemanticsV1(
         );
       }
     }
-    if (worldbookNumericIds.has(worldbook.id)) {
-      addIssue(
-        'entry_id_duplicate',
-        ['entries', entryId, 'worldbook', 'id'],
-        'Worldbook numeric IDs must be unique across Worldbook and Character entries',
-      );
+    if (document.localId !== null && kind.signedDocument.localIdIssue !== null) {
+      if (localIds.has(document.localId)) {
+        addIssue(
+          'entry_id_duplicate',
+          ['entries', entryId, ...kind.signedDocument.localIdIssue.path],
+          kind.signedDocument.localIdIssue.message,
+        );
+      }
+      localIds.add(document.localId);
     }
-    worldbookNumericIds.add(worldbook.id);
-    if (index.defaultEnabled !== worldbook.enabled) {
+    if (index.defaultEnabled !== document.defaultEnabled) {
       addIssue(
         'entry_default_mismatch',
         ['payload', 'entries', entryId, 'defaultEnabled'],
-        'Worldbook defaultEnabled must be derived from enabled',
+        kind.signedDocument.defaultEnabledMessage,
       );
     }
-
   }
 
   for (const entryId of Object.keys(entryDocuments)) {
@@ -344,27 +281,15 @@ export function validateManifestSemanticsV1(
     }
   }
 
-  if (!sameMembers(payload.ordering.worldbookOrder, worldbookEntryIds)) {
-    addIssue(
-      'ordering_invalid',
-      ['payload', 'ordering', 'worldbookOrder'],
-      'worldbookOrder must be a complete, duplicate-free permutation',
-    );
-  }
-  if (!sameMembers(payload.ordering.regexOrder, regexEntryIds)) {
-    addIssue(
-      'ordering_invalid',
-      ['payload', 'ordering', 'regexOrder'],
-      'regexOrder must be a complete, duplicate-free permutation',
-    );
-  }
-  const scriptOrder = 'scriptOrder' in payload.ordering ? payload.ordering.scriptOrder : [];
-  if (!sameMembers(scriptOrder, scriptEntryIds)) {
-    addIssue(
-      'ordering_invalid',
-      ['payload', 'ordering', 'scriptOrder'],
-      'scriptOrder must be a complete, duplicate-free permutation',
-    );
+  const ordering = normalizeWorkshopEntryOrdering(payload.ordering);
+  for (const [key, entryIds] of entryIdsByOrdering) {
+    if (!sameMembers(ordering[key], entryIds)) {
+      addIssue(
+        'ordering_invalid',
+        ['payload', 'ordering', key],
+        `${key} must be a complete, duplicate-free permutation`,
+      );
+    }
   }
 
   const filePaths = payload.files.map((file) => file.path);
@@ -382,7 +307,8 @@ export function validateManifestSemanticsV1(
   }
 
   const indexedEntryPaths = Object.values(payload.entries).map((entry) => entry.path);
-  const archivedEntryPaths = filePaths.filter((path) => archiveEntryPath.test(path));
+  // Manifest v1/v2 schemas never admit `scripts/` paths; v3 adds them.
+  const archivedEntryPaths = filePaths.filter(isDymodArchiveEntryDocumentPath);
   if (!sameMembers(archivedEntryPaths, indexedEntryPaths)) {
     addIssue(
       'file_inventory_invalid',

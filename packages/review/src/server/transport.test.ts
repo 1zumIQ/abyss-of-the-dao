@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { authoringDraftDataSchemaV3 } from '@daoyuan/domain/mod-content';
+import { authoringDraftDataSchema } from '@daoyuan/domain/mod-content';
 import {
   reviewSubmissionDetailReadModelSchemaV2,
   reviewSubmissionDetailTransportCodec,
@@ -219,7 +219,7 @@ describe('Workshop review server transport', () => {
   });
 
   it('keeps frozen bodies and lineage hashes out of the initial overview', () => {
-    const detail = reviewDetail(authoringDraftDataSchemaV3.parse({
+    const detail = reviewDetail(authoringDraftDataSchema.parse({
       ...createReviewTestDraft(),
       readme: 'Private body marker',
     }));
@@ -239,7 +239,7 @@ describe('Workshop review server transport', () => {
     const regexEntryId = 'entry_01890d57-02d8-7cc1-98a1-123456789ab9';
     const scriptEntryId = 'entry_01890d57-02d8-7cc1-98a1-123456789aba';
     const base = createReviewTestDraft();
-    const detail = reviewDetail(authoringDraftDataSchemaV3.parse({
+    const detail = reviewDetail(authoringDraftDataSchema.parse({
       ...base,
       entries: {
         ...base.entries,
@@ -322,7 +322,7 @@ describe('Workshop review server transport', () => {
   it('projects one asset metadata page without Blob or storage identities', () => {
     const source = reviewPrivateAssetSource();
     if (source.kind !== 'draft_private') throw new TypeError('Expected private source');
-    const detail = reviewDetail(authoringDraftDataSchemaV3.parse({
+    const detail = reviewDetail(authoringDraftDataSchema.parse({
       ...createReviewTestDraft(),
       assets: {
         [reviewTestIds.assetId]: {

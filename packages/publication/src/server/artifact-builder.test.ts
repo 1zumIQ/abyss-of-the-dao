@@ -184,18 +184,20 @@ describe('publication artifact builder', () => {
     expect(replay.artifactBytes).toEqual(builtV2.artifactBytes);
   });
 
-  it('never replays a current manifest under a frozen v1 compiler profile', async () => {
+  it('compiles entry-content 1 identically under every profile that emits Manifest v2', async () => {
     const input = legacyFixture(1);
     const current = await buildPublicationArtifact(fixture());
-    expect(current.manifest.schemaVersion).toBe(3);
-    await expect(buildPublicationArtifact({ ...input, sealedBuild: sealedBuildFixture(input, current) }))
-      .rejects.toThrow();
+    // Profile v3 emits Manifest v2 for entry-content 1, as profile v1 did.
+    expect(current.manifest.schemaVersion).toBe(2);
+    const replayed = await buildPublicationArtifact({ ...input, sealedBuild: sealedBuildFixture(input, current) });
+    expect(replayed.manifest).toEqual(current.manifest);
+    expect(replayed.artifactSha256).toBe(current.artifactSha256);
   });
 
   it.each([
     [PUBLICATION_BUILD_PROFILE_V2, 2],
-    [PUBLICATION_BUILD_PROFILE_V3, 3],
-  ] as const)('writes the single manifest version of a later profile over a v1 source envelope', async (buildProfile, manifestVersion) => {
+    [PUBLICATION_BUILD_PROFILE_V3, 2],
+  ] as const)('writes the lowest manifest version of a later profile over a v1 source envelope', async (buildProfile, manifestVersion) => {
     const input = legacyFixture(1);
     const buildPlan = verifiedBuildPlan({ ...input.buildPlan.data, buildProfile });
     const built = await buildPublicationArtifact({ ...input, buildPlan });

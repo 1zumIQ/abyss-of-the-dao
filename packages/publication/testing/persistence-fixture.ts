@@ -4,7 +4,7 @@ import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { expect } from 'vitest';
 import { getDownloadUrl } from '@vercel/blob';
 import sharp from 'sharp';
-import { authoringDraftCodec, authoringDraftDataSchemaV3 } from '@daoyuan/domain/mod-content';
+import { authoringDraftCodec, authoringDraftDataSchema } from '@daoyuan/domain/mod-content';
 import { createEd25519DymodManifestSigner, createEd25519DymodManifestVerifier } from '@daoyuan/domain/dymod/signing';
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/workshop-governance/identity/server';
@@ -13,7 +13,10 @@ import {
   frozenPublicationPlanDataSchemaV3,
   publicationBuildPlanCodec,
 } from '@daoyuan/publication/domain';
-import { trustedCatalogSnapshotDataSchemaV2 } from '@daoyuan/domain/resolution';
+import {
+  trustedCatalogSnapshotDataSchemaV2,
+  trustedCatalogSnapshotEnvelopeSchemaV1,
+} from '@daoyuan/domain/resolution';
 import {
   projectValidationSnapshotToSubmissionContent,
   submissionContentCodec,
@@ -114,7 +117,8 @@ function worldbook() {
   };
 }
 
-const draft = authoringDraftDataSchemaV3.parse({
+const draft = authoringDraftDataSchema.parse({
+  contentVersion: 2,
   openingPresets: {},
   version: '1.0.0',
   displayName: 'Snow',
@@ -374,7 +378,7 @@ async function publicationAssetFacts() {
     byteLength: metadata.byteLength,
     blurDataURL: metadata.blurDataURL,
   };
-  const assetDraft = authoringDraftDataSchemaV3.parse({
+  const assetDraft = authoringDraftDataSchema.parse({
     ...draft,
     readme: '![Snow](./assets/snow.webp)',
     assets: {
@@ -462,13 +466,14 @@ async function publicationAssetFacts() {
 }
 
 function packageRelationPublicationFacts() {
-  const relationDraft = authoringDraftDataSchemaV3.parse({
+  const relationDraft = authoringDraftDataSchema.parse({
     ...draft,
     dependencies: { [relationTargetPackageId]: '^1.0.0' },
   });
   const relationDraftEnvelope = authoringDraftCodec.encode(relationDraft);
+  // Frozen v1 catalogs: their releases predate entry-content tags.
   const withTarget = (cardManifestHash: string) => (
-    trustedCatalogSnapshotDataSchemaV2.parse({
+    trustedCatalogSnapshotEnvelopeSchemaV1.shape.data.parse({
       ...catalog(cardManifestHash),
       packages: [{
         availability: 'available',

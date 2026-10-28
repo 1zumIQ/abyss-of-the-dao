@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { OPENING_PARAGRAPH_MAX_LENGTH, OPENING_PRESET_MAX_BYTES, openingPresetContentSchema } from '@daoyuan/domain/opening/contracts';
 
 import { WORKSHOP_COVER_ASSET_PATH } from '@daoyuan/domain/assets';
-import { authoringDraftDataSchemaV3 } from '@daoyuan/domain/mod-content';
+import { authoringDraftDataSchema } from '@daoyuan/domain/mod-content';
 
 import { analyzeSnapshotResourceReferences } from './resource-analysis';
 import {
@@ -128,7 +128,7 @@ describe('active Workshop validation rules', () => {
   it('locates script module loads at their entry code range without flagging look-alike text', async () => {
     const draft = createValidValidationDraft();
     const scriptEntryId = 'entry_01890d57-02d8-7cc1-98a1-123456789ad1';
-    const scriptDraft = authoringDraftDataSchemaV3.parse({
+    const scriptDraft = authoringDraftDataSchema.parse({
       ...draft,
       entries: {
         ...draft.entries,
@@ -169,7 +169,7 @@ describe('active Workshop validation rules', () => {
     const draft = createValidValidationDraft();
     const entry = draft.entries[validationTestIds.entryId];
     if (entry?.type !== 'worldbook') throw new Error('Expected fixture entry');
-    const groupedDraft = authoringDraftDataSchemaV3.parse({
+    const groupedDraft = authoringDraftDataSchema.parse({
       ...draft,
       entries: {
         ...draft.entries,
@@ -198,7 +198,7 @@ describe('active Workshop validation rules', () => {
     )).toEqual([]);
 
     const regexEntryId = 'entry_01890d57-02d8-7cc1-98a1-123456789ac1';
-    const incompatibleDraft = authoringDraftDataSchemaV3.parse({
+    const incompatibleDraft = authoringDraftDataSchema.parse({
       ...groupedDraft,
       entries: {
         ...groupedDraft.entries,
@@ -304,6 +304,7 @@ describe('active Workshop validation rules', () => {
           id: orphanId,
           type: 'dlc',
           releases: [{
+            contentVersion: 1,
             availability: 'available',
             version: '1.0.0',
             artifactSha256: 'a'.repeat(64),
@@ -330,7 +331,7 @@ describe('active Workshop validation rules', () => {
     if (entry?.type !== 'worldbook') throw new Error('Expected fixture entry');
     const worldbookId = 'entry_01890d57-02d8-7cc1-98a1-123456789ac1';
     const snapshot = createValidValidationSnapshot({
-      draft: authoringDraftDataSchemaV3.parse({
+      draft: authoringDraftDataSchema.parse({
         ...draft,
         readme: '[Docs](https://example.com?q=safe)\n',
         entries: {
@@ -519,7 +520,7 @@ describe('active Workshop validation rules', () => {
     );
     const ids = Object.keys(draft.assets);
     const duplicateHash = 'e'.repeat(64);
-    const duplicatedDraft = authoringDraftDataSchemaV3.parse({
+    const duplicatedDraft = authoringDraftDataSchema.parse({
       ...draft,
       assets: Object.fromEntries(Object.entries(draft.assets).map(([id, asset], index) => [id, {
         ...asset,

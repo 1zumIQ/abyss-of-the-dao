@@ -289,6 +289,7 @@ function privateMetadata(bytes: Uint8Array, etag: string): WorkshopBlobMetadata<
 
 function finalizationFixture(): PublicationFinalizationRead {
   const content = {
+    contentVersion: 2 as const,
     package: {
       type: 'mod' as const,
       id: packageId,
@@ -1161,9 +1162,9 @@ function createHarness(options: Readonly<{
       if (request?.source.kind !== 'release_published') throw new Error('missing release request');
       const source = request.source;
       // Source v2 release projections predate script counts.
-      const historicalRelease = (release: typeof source.release) => {
+      const historicalRelease = ({ contentVersion, ...release }: typeof source.release) => {
         const { scriptEntries, ...counts } = release.counts;
-        if (scriptEntries !== 0) throw new Error('V2 fixture cannot contain script entries');
+        if (contentVersion !== 1 || scriptEntries !== 0) throw new Error('V2 fixture cannot contain script entries');
         return { ...release, counts };
       };
       const sourceEnvelope = { schemaVersion: 2, data: {
@@ -1176,10 +1177,10 @@ function createHarness(options: Readonly<{
     restoreV1RequestSource: () => {
       if (request?.source.kind !== 'release_published') throw new Error('missing release request');
       const source = request.source;
-      const historicalRelease = (release: typeof source.release) => {
+      const historicalRelease = ({ contentVersion, ...release }: typeof source.release) => {
         const { openingPresets, scriptEntries, ...counts } = release.counts;
         if (openingPresets !== 0) throw new Error('V1 fixture cannot contain opening presets');
-        if (scriptEntries !== 0) throw new Error('V1 fixture cannot contain script entries');
+        if (contentVersion !== 1 || scriptEntries !== 0) throw new Error('V1 fixture cannot contain script entries');
         return { ...release, counts };
       };
       // Model bytes frozen by the previous deployment. The real persistence

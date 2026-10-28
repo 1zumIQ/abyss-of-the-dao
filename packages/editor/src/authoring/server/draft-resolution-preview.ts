@@ -11,7 +11,8 @@ import {
   type WorkshopDraftResolutionPreviewV1,
   type WorkshopDraftResolutionPreviewVersionV1,
 } from '@daoyuan/editor/authoring/domain';
-import { packageVersionSchema, workshopEntryDefaultEnabled } from '@daoyuan/domain/mod-content';
+import { packageVersionSchema } from '@daoyuan/domain/mod-content';
+import { workshopEntryDefaultEnabled } from '@daoyuan/domain/entry-content/facts';
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import {
   prePublicationPackageCandidateSchemaV1,

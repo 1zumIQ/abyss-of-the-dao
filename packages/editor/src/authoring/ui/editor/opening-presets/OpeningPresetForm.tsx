@@ -2,6 +2,7 @@
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import { messages } from './messages';
 import {
+  OPENING_PRESET_DISPLAY_NAME_MAX_LENGTH,
   OPENING_TEXT_MAX_LENGTH,
   type Opening,
   type OpeningPresetContent,
@@ -14,7 +15,6 @@ import { NativeSelect, NativeSelectOption } from '@daoyuan/ui/native-select';
 import { Textarea } from '@daoyuan/ui/textarea';
 import { useEffect } from 'react';
 
-import { WORKSHOP_IMAGE_NAME_MAX_LENGTH } from '@daoyuan/domain/mod-content';
 import { HelpHint } from '@daoyuan/ui/help-hint';
 
 import { focusEditorElement } from '../navigation';
@@ -112,7 +112,7 @@ export function OpeningPresetForm({ entryId, value, disabled, onChange, focusPoi
       </header>
       <Field>
         <FieldLabel htmlFor={`${idPrefix}-title`}>{translateCopy("presetName")}</FieldLabel>
-        <Input id={`${idPrefix}-title`} value={value.displayName} disabled={disabled} maxLength={WORKSHOP_IMAGE_NAME_MAX_LENGTH} onChange={(event) => onChange({ ...value, displayName: event.currentTarget.value })} />
+        <Input id={`${idPrefix}-title`} value={value.displayName} disabled={disabled} maxLength={OPENING_PRESET_DISPLAY_NAME_MAX_LENGTH} onChange={(event) => onChange({ ...value, displayName: event.currentTarget.value })} />
       </Field>
       {value.scope === 'complete' ? (
         <Field>

@@ -107,6 +107,7 @@ beforeEach(async () => {
       createdByProfileId: profileId,
     });
     const contentEnvelope = authoringDraftCodec.encode({
+      contentVersion: 2,
       version: '1.0.0',
       displayName: 'Snow',
       summary: '',

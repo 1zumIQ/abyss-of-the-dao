@@ -8,13 +8,15 @@ import {
   applyAuthoringDraftSlices,
   authoringDraftSliceAddressSchemaV2,
   authoringDraftSliceCodec,
+  authoringDraftSliceData,
   parseAuthoringDraftSlice,
   type AuthoringDraftSliceAddressV2,
-  type AuthoringDraftDataV3,
+  type AuthoringDraftData,
   type AuthoringDraftSliceDataV1,
   type AuthoringDraftSlicePersistedSchemaVersion,
   type ParsedAuthoringDraftSliceV1,
 } from '@daoyuan/domain/mod-content';
+import { lowerWorkshopEntryOrdering } from '@daoyuan/domain/entry-content';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 
 import {
@@ -85,20 +87,12 @@ function addressIdentity(
   return `${address.kind}\0${address.itemKey}`;
 }
 
-function parsedSliceData(
-  slice: ParsedAuthoringDraftSliceV1,
-): AuthoringDraftSliceDataV1 {
-  return slice.present
-    ? Object.freeze({ present: true, value: slice.value })
-    : Object.freeze({ present: false });
-}
-
 export function encodeAuthoringDraftSliceForStorage(
   address: AuthoringDraftSliceAddressV2,
   rawData: AuthoringDraftSliceDataV1,
 ): EncodedAuthoringDraftSlice {
   const slice = parseAuthoringDraftSlice(address, rawData);
-  const envelope = authoringDraftSliceCodec.encode(parsedSliceData(slice));
+  const envelope = authoringDraftSliceCodec.encode(authoringDraftSliceData(slice));
   const canonicalJson = requireCanonicalJson(envelope);
   const bytes = Buffer.from(canonicalJson, 'utf8');
   return Object.freeze({
@@ -158,12 +152,14 @@ function matchesRow(identity: MaterializedIdentity, row: MaterializedAuthoringDr
 
 /** Re-encodes current data as the shipped Draft version that wrote its materialized hash. */
 function legacyMaterializedEnvelope(
-  data: AuthoringDraftDataV3,
+  data: AuthoringDraftData,
   schemaVersion: 1 | 2,
 ): unknown {
-  const { openingPresets, ordering, ...v1Data } = data;
-  const { scriptOrder: ignoredScriptOrder, openingPresetOrder, ...v1Ordering } = ordering;
-  void ignoredScriptOrder;
+  const { contentVersion: ignoredContentVersion, openingPresets, ordering, ...v1Data } = data;
+  void ignoredContentVersion;
+  // Shipped Drafts are entry-content 1; a later ordering that is not empty
+  // fails their strict ordering below.
+  const { openingPresetOrder, ...v1Ordering } = lowerWorkshopEntryOrdering(ordering, 1) ?? ordering;
   if (schemaVersion === 2) {
     return authoringDraftEnvelopeSchemaV2.parse({
       schemaVersion: 2,

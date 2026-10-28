@@ -3,7 +3,6 @@
 import type { ReactNode } from 'react';
 
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
-import type { ScriptEntryV1 } from '@daoyuan/domain/dymod/content-schemas';
 import { formatBytes } from '@daoyuan/registry/domain/presentation';
 import { registryMessages } from '@daoyuan/registry/messages';
 
@@ -20,7 +19,8 @@ export type ScriptEntryDetailsValue = Readonly<{
     enabled: boolean;
     buttons: readonly Readonly<{ name: string; visible: boolean }>[];
   }>;
-  data: ScriptEntryV1['data'];
+  /** Shown as formatted JSON. */
+  data: Readonly<Record<string, unknown>>;
   export_with: Readonly<{ data: boolean; button: boolean }>;
 }>;
 

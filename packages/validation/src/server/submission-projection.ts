@@ -2,8 +2,8 @@ import 'server-only';
 
 import {
   projectValidationSnapshotToSubmissionContent,
-  submissionContentDataSchemaV3,
-  type SubmissionContentDataV3,
+  submissionContentDataSchema,
+  type SubmissionContentData,
   type SubmissionProjectionIssue,
 } from '@daoyuan/domain/submission/content';
 import {
@@ -25,7 +25,7 @@ import {
 import { analyzeSnapshotResourceReferences } from '@daoyuan/rules/submission/resource-analysis';
 
 type ValidatedSubmissionContentProjection =
-  | Readonly<{ success: true; data: SubmissionContentDataV3 }>
+  | Readonly<{ success: true; data: SubmissionContentData }>
   | Readonly<{
     success: false;
     schemaIssues: readonly SubmissionProjectionIssue[];
@@ -54,14 +54,14 @@ export function projectValidatedSnapshotToSubmissionContent(
     .filter(([assetId]) => resources.referencedAssetIds.has(assetId)));
   return Object.freeze({
     success: true,
-    data: submissionContentDataSchemaV3.parse({ ...projection.data, assets }),
+    data: submissionContentDataSchema.parse({ ...projection.data, assets }),
   });
 }
 
 type EncodedValidatedSubmissionCandidate =
   | Readonly<{
       success: true;
-      data: SubmissionContentDataV3;
+      data: SubmissionContentData;
       envelope: ReturnType<typeof encodeSubmissionContent>['envelope'];
       canonicalJson: string;
       contentHash: string;

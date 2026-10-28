@@ -20,6 +20,7 @@ function packageFixture(
     id: `mod:${publisherId}.${slug}`,
     type: 'mod',
     releases: versions.map((version) => ({
+      contentVersion: 1,
       availability: 'available',
       version,
       artifactSha256: 'b'.repeat(64),

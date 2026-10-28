@@ -4,11 +4,11 @@ import { createHash } from 'node:crypto';
 
 import {
   AuthoringDraftSchemaVersion,
-  authoringDraftDataSchemaV3,
-  authoringDraftEnvelopeSchemaV3,
+  authoringDraftDataSchema,
   authoringDraftCodec,
-  type AuthoringDraftDataV3,
+  type AuthoringDraftData,
 } from '@daoyuan/domain/mod-content';
+import { CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION } from '@daoyuan/domain/entry-content';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 
 export type EncodedAuthoringDraft = Readonly<{
@@ -22,7 +22,7 @@ export type DecodedAuthoringDraft = Readonly<{
   schemaVersion: typeof AuthoringDraftSchemaVersion;
   persistedSchemaVersion: 1 | 2 | 3;
   envelope: ReturnType<typeof authoringDraftCodec.encode>;
-  data: AuthoringDraftDataV3;
+  data: AuthoringDraftData;
 }>;
 
 type PersistedAuthoringDraftIntegrity = Readonly<{
@@ -63,13 +63,17 @@ export function decodeAuthoringDraftFromStorage(
     throw new AuthoringDraftIntegrityError('PAYLOAD_BYTES_MISMATCH');
   }
 
-  const wireVersion = typeof value === 'object' && value !== null && 'schemaVersion' in value
-    ? value.schemaVersion
+  const wire = typeof value === 'object' && value !== null
+    ? value as Readonly<{ schemaVersion?: unknown; data?: unknown }>
+    : undefined;
+  const wireVersion = wire?.schemaVersion;
+  const contentVersion = typeof wire?.data === 'object' && wire.data !== null && 'contentVersion' in wire.data
+    ? wire.data.contentVersion
     : undefined;
   // The current envelope already validates the current data. Going through the
   // migration codec would parse the whole Draft again after that same schema.
-  const decoded = wireVersion === AuthoringDraftSchemaVersion
-    ? authoringDraftEnvelopeSchemaV3.parse(value)
+  const decoded = wireVersion === AuthoringDraftSchemaVersion && contentVersion === CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION
+    ? authoringDraftCodec.currentSchema.parse(value)
     : authoringDraftCodec.decode(value);
   // Decoding succeeded, so the wire version is one of the persisted versions.
   const persistedSchemaVersion = wireVersion === 3 ? 3 : wireVersion === 2 ? 2 : 1;
@@ -83,12 +87,12 @@ export function decodeAuthoringDraftFromStorage(
 
 export function parseAuthoringDraftForStorage(
   value: unknown,
-): AuthoringDraftDataV3 {
-  return authoringDraftDataSchemaV3.parse(value);
+): AuthoringDraftData {
+  return authoringDraftDataSchema.parse(value);
 }
 
 export function encodeValidatedAuthoringDraftForStorage(
-  data: AuthoringDraftDataV3,
+  data: AuthoringDraftData,
 ): EncodedAuthoringDraft {
   const envelope: ReturnType<typeof authoringDraftCodec.encode> = Object.freeze({
     schemaVersion: AuthoringDraftSchemaVersion,

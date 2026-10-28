@@ -1,14 +1,14 @@
 import { WORKSHOP_TAVERN_PROTOCOL_LIMITS } from '@daoyuan/domain/tavern';
 import { describe, expect, it } from 'vitest';
 
+import { WORKSHOP_ENTRY_TEXT_MAX_LENGTH } from '@daoyuan/domain/mod-content';
 import {
-  WORKSHOP_ENTRY_TEXT_MAX_LENGTH,
   WORKSHOP_IMAGE_NAME_MAX_LENGTH,
   worldbookEntityDisplayNameSchemaV1,
-} from '@daoyuan/domain/mod-content';
+} from '@daoyuan/domain/entry-content/kind-content';
 
+import { deriveTavernWorldbookImportDisplayName } from '@daoyuan/editor/domain/kinds';
 import {
-  deriveTavernWorldbookImportDisplayName,
   parseTavernJsonImport,
   WORKSHOP_TAVERN_JSON_IMPORT_MAX_BYTES,
   WORKSHOP_TAVERN_JSON_IMPORT_MAX_ISSUE_SAMPLES_PER_SEVERITY,

@@ -6,15 +6,15 @@ import { messages } from './messages';
 import { PackageTypeBadge } from '@daoyuan/registry/ui/PackageTypeBadge';
 import { PackageTags } from '@daoyuan/registry/ui/PackageTags';
 import { Badge } from '@daoyuan/ui/badge';
-import type { ReviewSubmissionDetailTransportV4 } from '@daoyuan/review/domain';
+import type { ReviewSubmissionDetailTransport } from '@daoyuan/review/domain';
 import { formatWorkshopDate } from './format';
 import { ExpandableIdentifier } from './ExpandableIdentifier';
 
 export interface HeroProps {
-  submission: ReviewSubmissionDetailTransportV4['submission'];
+  submission: ReviewSubmissionDetailTransport['submission'];
   summary?: string;
-  tags?: ReviewSubmissionDetailTransportV4['tags'];
-  decision: ReviewSubmissionDetailTransportV4['decision'];
+  tags?: ReviewSubmissionDetailTransport['tags'];
+  decision: ReviewSubmissionDetailTransport['decision'];
 }
 
 /** Review submission hero matches the release-page c-pub-hero structure. review-package and review-version anchors support validation deep links. */

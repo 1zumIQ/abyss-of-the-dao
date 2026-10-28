@@ -63,6 +63,7 @@ const frozenRelease = {
   summary: 'A frozen release used to rebuild Registry authority.',
   tags: ['utility'] as ['utility'],
   publishedAt,
+  contentVersion: 1,
   counts: {
     openingPresets: 0,
     dependencies: 1,

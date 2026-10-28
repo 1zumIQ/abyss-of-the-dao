@@ -6,8 +6,8 @@ import {
 } from '@daoyuan/editor/domain/entry-mutations';
 import {
   type WorkshopAuthoringEditorReadModelV1,
-  type WorkshopAuthoringEntryListV2,
-  type WorkshopAuthoringEntryReadModelV2,
+  type WorkshopAuthoringEntryList,
+  type WorkshopAuthoringEntryReadModel,
 } from '@daoyuan/editor/authoring/domain';
 
 export type EntryLayoutFixtureMode = 'worldbook' | 'long-regex';
@@ -25,7 +25,7 @@ export const LONG_REGEX_REPLACEMENT = String.raw`$1\n地点：玲月灵`;
 function createRegexEntryReadModel(
   draftId: string,
   entryId: string,
-): WorkshopAuthoringEntryReadModelV2 {
+): WorkshopAuthoringEntryReadModel {
   const created = createDraftEntry(
     createBlankAuthoringDraft('条目布局检查'),
     { type: 'regex', label: LONG_REGEX_SCRIPT_NAME },
@@ -36,6 +36,7 @@ function createRegexEntryReadModel(
   return {
     draftId,
     revision: 1,
+    contentVersion: 2,
     entryId,
     entry: {
       ...entry,
@@ -55,9 +56,10 @@ export function createEntryLayoutReadModels(mode: EntryLayoutFixtureMode = 'worl
     const entryId = 'entry_019f7920-0000-7000-8000-000000000002';
     const model = createRegexEntryReadModel(draftId, entryId);
     if (model.entry.type !== 'regex') throw new Error('Expected a regex entry');
-    const initialList: WorkshopAuthoringEntryListV2 = {
+    const initialList: WorkshopAuthoringEntryList = {
       draftId,
       revision: 1,
+      contentVersion: 2,
       entries: [{
         entryId,
         type: 'regex',
@@ -95,7 +97,7 @@ export function createEntryLayoutReadModels(mode: EntryLayoutFixtureMode = 'worl
     };
     return { draftId, models: [model], initialList, editor };
   }
-  const models = Array.from({ length: 36 }, (_, index): WorkshopAuthoringEntryReadModelV2 => {
+  const models = Array.from({ length: 36 }, (_, index): WorkshopAuthoringEntryReadModel => {
     const entryId = `entry_019f7920-0000-7000-8000-${String(index + 2).padStart(12, '0')}`;
     const label = `条目 ${index + 1}`;
     const created = createDraftEntry(
@@ -108,6 +110,7 @@ export function createEntryLayoutReadModels(mode: EntryLayoutFixtureMode = 'worl
     return {
       draftId,
       revision: 1,
+      contentVersion: 2,
       entryId,
       entry: {
         ...entry,
@@ -121,9 +124,10 @@ export function createEntryLayoutReadModels(mode: EntryLayoutFixtureMode = 'worl
       },
     };
   });
-  const initialList: WorkshopAuthoringEntryListV2 = {
+  const initialList: WorkshopAuthoringEntryList = {
     draftId,
     revision: 1,
+    contentVersion: 2,
     entries: models.map((model, index) => ({
       entryId: model.entryId,
       type: 'worldbook',

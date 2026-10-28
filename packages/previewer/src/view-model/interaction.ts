@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { workshopContentNameSchema } from '@daoyuan/domain/dymod/content-text';
+import { workshopEntryLabel } from '@daoyuan/domain/entry-content/facts';
 
 import {
   localPreviewPackageContentEntryDetailSchemaV1,
@@ -295,11 +296,7 @@ function nodeEntries(
     const proposed = proposedEntries.get(entryId);
     const content = contentByEntryId.get(entryId);
     const releaseEntry = release?.document.entries[entryId];
-    const releaseTitle = releaseEntry?.type === 'regex'
-      ? releaseEntry.content.scriptName
-      : releaseEntry?.type === 'script'
-        ? releaseEntry.content.name
-        : releaseEntry?.content.displayName;
+    const releaseTitle = releaseEntry === undefined ? undefined : workshopEntryLabel(releaseEntry);
     const missing = node.kind === 'package'
       && actual?.enabled === null
       && actual.bindingStatus === 'recognized'

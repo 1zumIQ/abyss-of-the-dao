@@ -58,6 +58,7 @@ async function registryIndex(vector: SolverSemanticVector) {
         releases: pkg.releases.map(release => ({
           version: release.version, availability: release.availability,
           displayName: pkg.id, summary: 'Solver semantic fixture', tags: [], publishedAt: '2026-10-25T00:00:00.000Z',
+          contentVersion: release.contentVersion,
           counts: {
             dependencies: Object.keys(release.dependencies).length,
             conflicts: Object.keys(release.conflicts).length,

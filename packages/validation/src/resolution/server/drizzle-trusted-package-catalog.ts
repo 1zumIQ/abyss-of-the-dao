@@ -2,7 +2,7 @@ import 'server-only';
 
 import { asc, eq } from 'drizzle-orm';
 
-import { workshopEntryOrderGroup } from '@daoyuan/domain/dymod/entry-kinds';
+import { workshopEntryOrderGroup } from '@daoyuan/domain/entry-content/facts';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/workshop-governance/identity/server';
 import {
   workshopPackageReleaseAssetLineage,

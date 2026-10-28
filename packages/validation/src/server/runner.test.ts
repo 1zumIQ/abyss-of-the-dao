@@ -11,10 +11,7 @@ import {
 import {
   type ValidationSnapshotDataV3,
 } from '@daoyuan/domain/submission/validation-snapshot';
-import {
-  isWorkshopEntityEntry,
-  type DraftEntryV3,
-} from '@daoyuan/domain/mod-content';
+import { isWorkshopEntityEntry } from '@daoyuan/domain/entry-content/facts';
 
 import { assetLocator, packageLocator } from '@daoyuan/rules/submission/findings';
 import { activeWorkshopValidationRuleset } from '@daoyuan/rules/submission';
@@ -26,6 +23,7 @@ import {
   createValidValidationSnapshot,
   validationTestIds,
 } from '@daoyuan/domain/submission/testing/validation-fixtures';
+import type { WorkshopDraftEntry } from '@daoyuan/domain/entry-content';
 
 function runInput(
   registry = activeWorkshopValidationRuleset,
@@ -338,7 +336,7 @@ describe('validation ruleset runner', () => {
   it('applies one deadline to all scoped entries and never renews a partial rule', async () => {
     vi.useFakeTimers();
     try {
-      const entryRule = defineRule<DraftEntryV3, ValidationRuleFindingV1>({
+      const entryRule = defineRule<WorkshopDraftEntry, ValidationRuleFindingV1>({
         ruleId: 'test.scoped-deadline',
         ruleVersion: '1',
         target: 'entries',
@@ -380,7 +378,7 @@ describe('validation ruleset runner', () => {
   });
 
   it('renews a successfully completed scoped rule once for all entries', async () => {
-    const entryRule = defineRule<DraftEntryV3, ValidationRuleFindingV1>({
+    const entryRule = defineRule<WorkshopDraftEntry, ValidationRuleFindingV1>({
       ruleId: 'test.scoped-completion',
       ruleVersion: '1',
       target: 'entries',

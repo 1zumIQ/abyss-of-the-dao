@@ -10,7 +10,7 @@ import { loadPublishedCardManifest } from '@daoyuan/card-data/manifests';
 import { initSync, solve_json as solveJson } from '@daoyuan/previewer/resolver-wasm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import { regexEntrySchemaV1 } from '@daoyuan/domain/mod-content';
+import { regexEntrySchemaV1 } from '@daoyuan/domain/entry-content/kind-content';
 import { DYMOD_MAX_ARTIFACT_BYTES, DYMOD_MAX_ENTRY_DOCUMENT_BYTES } from '@daoyuan/domain/dymod/build-profile';
 import { buildDymodArchive, readDymodArchive } from '@daoyuan/rules/dymod-archive';
 import { compileDymodContent } from '@daoyuan/domain/dymod/compiler';
@@ -18,7 +18,7 @@ import { createLocalPreviewResolverV1 } from '@daoyuan/previewer/domain/resolver
 import { createJsonLocalPreviewSolverKernelV1 } from '@daoyuan/previewer/domain/resolver/kernel';
 import { encodeRegistryCanonicalJson, registryIndexWireSchemaV2, verifyRegistryIndexCanonicalBytes } from '@daoyuan/domain/registry/snapshot';
 import { identifyOpeningDirectory, openingDirectoryLocator } from '@daoyuan/domain/registry/opening-directory';
-import { identifyReleaseDocument } from '@daoyuan/domain/registry/release-document';
+import { encodeReleaseDocumentWireAt, identifyReleaseDocument, type ReleaseDocument } from '@daoyuan/domain/registry/release-document';
 import { createPublishedWorkshopTrustedCatalogLoader } from '@daoyuan/validation/resolution/server';
 import { submissionContentCodec } from '@daoyuan/domain/submission/content';
 import { createDymodTestBuild, dymodTestEntryId, dymodTestPackageRecordId } from '@daoyuan/rules/testing/dymod-archive-fixtures';
@@ -46,7 +46,7 @@ async function createCompiledFixture() {
     package: fixture.packageIdentity,
     summary: 'Compiled character creator installation regression', tags: ['utility'],
     dependencies: {[mvuId]: supportedMvuRange}, conflicts: {[creatorId]: '*'},
-    entries: {[dymodTestEntryId]: {type: 'regex', content: regex}}, openingPresets: {},
+    contentVersion: 2, entries: {[dymodTestEntryId]: {type: 'regex', content: regex}}, openingPresets: {},
     ordering: {worldbookOrder: [], regexOrder: [dymodTestEntryId], styleOrder: [], openingPresetOrder: [], scriptOrder: []},
     readme: null, styles: {}, assets: {},
   }).data;
@@ -55,12 +55,13 @@ async function createCompiledFixture() {
   const compiled = compileDymodContent({submissionContent: content, verifiedPublicBlobs: []});
   const built = await buildDymodArchive(compiled, options);
   const verified = await readDymodArchive(built.artifactBytes, {...options, expectedArtifactSha256: built.artifactSha256});
-  const documentIdentity = await identifyReleaseDocument({
-    schemaVersion: 3, package: content.package, summary: content.summary, tags: content.tags,
+  // The ReleaseDocument follows the signed Manifest's version, as the projector does.
+  const documentIdentity = await identifyReleaseDocument(encodeReleaseDocumentWireAt(compiled.manifestVersion, {
+    schemaVersion: 3, contentVersion: 1, package: content.package, summary: content.summary, tags: content.tags,
     artifact: {sha256: built.artifactSha256, byteLength: built.artifactBytes.byteLength, mediaType: 'application/vnd.daoyuan.dymod+zip'},
-    dependencies: content.dependencies, conflicts: content.conflicts, entries: compiled.entries, openingPresets: {},
+    dependencies: content.dependencies, conflicts: content.conflicts, entries: compiled.entries as ReleaseDocument['entries'], openingPresets: {},
     ordering: content.ordering, readme: null, styles: {}, assets: {},
-  });
+  }));
   return {regex, content, built, verified, documentIdentity};
 }
 

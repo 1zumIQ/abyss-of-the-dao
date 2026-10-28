@@ -1,3 +1,4 @@
+import { workshopInstallableEntries } from '@daoyuan/domain/entry-content/facts';
 import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
 
 import {
@@ -235,7 +236,7 @@ function proposedPackageForPin(
         packageType: packageType(packageId),
         version,
         artifactSha256,
-        entries: Object.entries(hydrated.document.entries).map(([entryId, entry]) => ({
+        entries: workshopInstallableEntries(hydrated.document.entries).map(([entryId, entry]) => ({
           entryId,
           kind: entry.type,
           defaultEnabled: entry.defaultEnabled,

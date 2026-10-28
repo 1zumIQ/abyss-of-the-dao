@@ -760,6 +760,19 @@ describe('module boundary verification', () => {
       ],
       allowedEntryEdges: [],
     },
+    {
+      name: 'explicit edge to an exclusive family target',
+      allowedEntryFamilies: [{ id: 'family', sourceIds: ['catalog.a'], targetIds: ['catalog.b'], exclusive: true as const }],
+      allowedEntryEdges: [{ from: 'catalog.c', to: 'catalog.b' }],
+    },
+    {
+      name: 'open family granting an exclusive family target',
+      allowedEntryFamilies: [
+        { id: 'family', sourceIds: ['catalog.a'], targetIds: ['catalog.b'], exclusive: true as const },
+        { id: 'open', sourceIds: ['catalog.c'], targetIds: ['catalog.b'] },
+      ],
+      allowedEntryEdges: [],
+    },
   ])('rejects $name', ({ allowedEntryFamilies, allowedEntryEdges }) => {
     const config: ModuleBoundaryConfig = {
       ...emptyConfig,
@@ -778,6 +791,31 @@ describe('module boundary verification', () => {
     }, (projectRoot) => {
       expect(evaluateModuleBoundaries(buildGraph(projectRoot), config).issues)
         .toContainEqual(expect.objectContaining({ rule: 'invalid-boundary-config' }));
+    });
+  });
+
+  it('rejects a forbidden import even before its package resolves', () => {
+    const config: ModuleBoundaryConfig = {
+      ...emptyConfig,
+      publicEntries: [publicEntry('catalog.a', 'a'), publicEntry('catalog.b', 'b')],
+      forbiddenImports: [{
+        sourceRoot: 'src/modules/catalog/a',
+        packageName: '@acme/sibling',
+        declaredBy: 'catalog-readers member catalog.a',
+      }],
+    };
+    usingProject({
+      'src/app/page.ts': "import '@/modules/catalog/a';\nimport '@/modules/catalog/b';\n",
+      'src/modules/catalog/a/index.ts': "import type { Report } from '@acme/sibling/report';\nexport const a: Report | null = null;\n",
+      'src/modules/catalog/b/index.ts': "import type { Report } from '@acme/sibling/report';\nexport const b: Report | null = null;\n",
+    }, (projectRoot) => {
+      expect(evaluateModuleBoundaries(buildGraph(projectRoot), config).issues
+        .filter(({ rule }) => rule === 'forbidden-import')).toEqual([{
+        rule: 'forbidden-import',
+        from: 'src/modules/catalog/a/index.ts',
+        to: '@acme/sibling/report',
+        message: '@acme/sibling must never be imported here (forbidden by catalog-readers member catalog.a).',
+      }]);
     });
   });
 

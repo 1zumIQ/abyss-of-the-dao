@@ -21,7 +21,8 @@ export type PlanEntryIdentity = Readonly<{
   version: string;
   artifactSha256: string;
   entryId: string;
-  kind: 'worldbook' | 'character' | 'regex' | 'script';
+  /** A kind the plan installs, as the host ABI names it. */
+  kind: WorkshopTavernApplyPlanV2['source']['packages'][number]['entries'][number]['kind'];
 }>;
 
 export type ResolvedWorldbookEntry = Readonly<{
@@ -249,5 +250,19 @@ export async function applyHash(
   return domainHash(
     SOURCE_TARGET_APPLY_HASH_DOMAIN,
     applyHashPayload(plan, target),
+  );
+}
+
+export function nextFreeUid(used: Set<number>): number {
+  for (let uid = 0; uid <= 1_000_000; uid += 1) {
+    if (!used.has(uid)) {
+      used.add(uid);
+      return uid;
+    }
+  }
+  return targetMaterializationFailure(
+    'worldbook',
+    'worldbook-uid-exhausted',
+    'Managed Worldbook has no available entry UID',
   );
 }

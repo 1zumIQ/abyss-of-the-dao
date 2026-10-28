@@ -50,6 +50,16 @@ export type AllowedEntryFamily = {
   id: string;
   sourceIds: readonly string[];
   targetIds: readonly string[];
+  /** Only members reach the targets: no explicit edge or other family may grant them. */
+  exclusive?: true;
+};
+
+/** A package that no source under `sourceRoot` may import, even through a registered edge. */
+export type ForbiddenImport = {
+  sourceRoot: string;
+  packageName: string;
+  /** The workspace or family that forbids it, for the report. */
+  declaredBy: string;
 };
 
 export type TestSupportEntryDefinition = {
@@ -72,6 +82,7 @@ export type ModuleBoundaryConfig = {
   testSupportEntries: readonly TestSupportEntryDefinition[];
   allowedEntryEdges: readonly AllowedEntryEdge[];
   allowedEntryFamilies: readonly AllowedEntryFamily[];
+  forbiddenImports?: readonly ForbiddenImport[];
 };
 
 /**

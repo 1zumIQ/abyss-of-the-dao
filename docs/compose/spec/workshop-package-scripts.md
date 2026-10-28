@@ -536,35 +536,63 @@ branch); the [readiness](#readiness) section summarizes what it establishes:
   navigation suites, database checks, `pnpm build` and the Cloudflare preview
   suite), `pnpm test:e2e:capabilities` and `pnpm test:e2e:workshop-composition`.
 
+Entry-content (Option A) re-verification evidence (2026-10-27, uncommitted
+working tree on the same branch), after the unshipped script versions took the
+[entry-content tag](./workshop-entry-content-contract.md#6-lineage-by-lineage-migration-option-a):
+
+- Native acceptance (`pnpm --filter @daoyuan/tavern-runtime test:e2e:install`)
+  passes 5/5 against a disposable SillyTavern 1.19.0 with Tavern Helper
+  `cee1fb45`, and again 5/5 with `0af42106` (`cee1fb45` plus a bundle, an
+  upload feature and editor settings): in each run the creator suite on all
+  four opening versions, its frame v1 read through the frame codec, and the
+  script suite with plan packages tagged 2 against ReleaseDocument v3.
+- Readers archived from the pre-feature commit `bd3063dbe` accept the current
+  writers' scriptless bytes: frame v1, a compact Index v4, ReleaseDocument v2
+  and Manifest v2 (including end-to-end transport verification of the decoded
+  frame's plan, signed descriptor, Index and artifacts) and Ledger v2. They
+  reject frame v2, Index v5, ReleaseDocument v3, Manifest v3 and Ledger v3. The
+  earlier frame, Ledger and Index writers produce the same bytes (the Index
+  after canonical JSON) as the current ones, which read them as entry-content 1.
+- Repository checks pass serially through the verification slot after each
+  milestone: `pnpm check:static` (100/100 tasks) and `pnpm test` (50/50).
+
 ## Deployment order and rollback
 
-Each environment follows one sequence, Preview before Production:
+Each environment follows one sequence, Preview before Production. It is the
+[entry-content Option A order](./workshop-entry-content-contract.md#7-deployment-and-version-skew):
+unshipped script versions carry an entry-content tag and are written down-level
+whenever their content is entry-content 1, so only script-bearing releases wait
+for the Scripts release.
 
 1. Apply the forward migration `20261026221638_contract_tavern_helper_scripts`.
    Workshop code before this feature runs unchanged against it.
-2. Deploy Workshop. It reads host messages v1–v9 and snapshots v1–v6 from
-   either Scripts runtime and sends frame v1 for every plan without a script.
-   Hold human approval of new releases until step 4: every new build is
-   Manifest v3 and ReleaseDocument v3, which Scripts runtimes before this
-   feature reject, so their users could not install such a release (nothing is
-   mutated). Metadata publications (withdraw, yank, restore, publisher profile,
-   card manifests) may continue, because a scriptless Index stays v4. Workshop
-   pages loaded earlier reject the new HTTP versions until reloaded, and the
-   validation ruleset `2026-10-26.v1` marks earlier runs `ruleset_changed`, so
-   authors re-run validation before submitting.
+2. Deploy Workshop. It reads entry-content v1–v2 and every shipped version,
+   writes tagged carriers, and while content is entry-content 1 emits Manifest
+   v2, ReleaseDocument v2, a compact Index v4, frame v1 and plan packages tagged
+   1. It reads host messages v1–v9 and snapshots v1–v6 from either Scripts
+   runtime. Hold human approval of script-bearing submissions only, until step
+   4: scriptless releases stay installable on Scripts runtimes before this
+   feature, and metadata publications (withdraw, yank, restore, publisher
+   profile, card manifests) continue. Workshop pages loaded earlier reject the
+   new HTTP versions until reloaded, and the validation ruleset `2026-10-26.v1`
+   marks earlier runs `ruleset_changed`, so authors re-run validation before
+   submitting.
 3. Release Scripts, Preview (`release:script:preview`) and then Production
-   (`release:script:prod`). The new runtime reads Index v1–v5, ReleaseDocument
-   v1–v3, Manifest v1–v3, frame v1–v2 and Ledger v1–v3, and writes host messages
-   v9, snapshot v6 and Ledger v3. Workshop pages loaded before step 2 fail the
-   connection on v9 until reloaded.
-4. Resume approvals. The first script-bearing release makes the Index v5;
-   Tavern pages still running an older Scripts runtime then fail closed on every
-   installation until reloaded.
-5. Add the boolean `workshop-editor-scripts` key, default false, to
-   `daoyuan-workshop-preview` and `daoyuan-workshop-production`, and enable it
-   where wanted. A missing key already evaluates false, and the key gates only
-   Editor entrypoints; the authoring HTTP API accepts script commands earlier,
-   which is why step 2 holds approvals rather than relying on the flag.
+   (`release:script:prod`). The new runtime reads Index v1–v5 with per-release
+   isolation of unknown entry-content versions, Manifest and ReleaseDocument
+   v1–v3, frame v1–v2 and Ledger v1–v3. It checks each plan package's tag
+   against its signed ReleaseDocument, writes Ledger v2 unless the inventory
+   records a script (then v3), snapshot v6 and host messages v9. Workshop pages
+   loaded before step 2 fail the connection on v9 until reloaded.
+4. Resume script-bearing approvals and add the boolean `workshop-editor-scripts`
+   key, default false, to `daoyuan-workshop-preview` and
+   `daoyuan-workshop-production`, enabling it where wanted. A missing key already
+   evaluates false, and the key gates only Editor entrypoints; the authoring HTTP
+   API accepts script commands earlier, which is why step 2 holds script-bearing
+   approvals rather than relying on the flag. The first script-bearing release
+   makes the Index v5; Tavern pages still running a Scripts runtime from before
+   step 3 then fail closed on every installation until reloaded, because their
+   v4 reader cannot isolate one release.
 
 Rollback constraints:
 
@@ -575,10 +603,11 @@ Rollback constraints:
   written since step 2 unreadable to it (fail closed, never rewritten), and
   after step 4 its Registry readers reject Index v5. Roll forward instead once
   authoring has resumed.
-- Do not roll Scripts back after installations: the new runtime writes Ledger v3
-  on every apply, which an earlier runtime reports as ownership-ambiguous and
-  refuses to change. No content is deleted, but managed packages stay frozen
-  until the new runtime returns.
+- Rolling Scripts back is safe for scriptless installations: the new runtime
+  writes Ledger v2 for them, which the earlier runtime reads. An installation
+  that records a script has Ledger v3, which the earlier runtime reports as
+  ownership-ambiguous and refuses to change; no content is deleted, but such
+  managed packages stay frozen until the new runtime returns.
 - Cached Workshop pages and Tavern pages recover by reloading; no state needs
   repair.
 
@@ -587,7 +616,9 @@ Rollback constraints:
 Implemented: every behavior in this specification, behind the Editor flag for
 authoring entrypoints only. Verified by M4 (2026-10-27):
 
-- Real host. A disposable SillyTavern 1.19.0 with Tavern Helper `cee1fb45`
+- Real host (re-run on 2026-10-27 after the entry-content reshape, passing with
+  Helper `cee1fb45` and again with `0af42106`). A disposable SillyTavern 1.19.0
+  with Tavern Helper `cee1fb45`
   (`packages/tavern-runtime/e2e/install-scripts.spec.ts`, via the production
   controller, verifier, adapter and owner bridge bound to a Helper script iframe)
   installs a script-only and a mixed Worldbook/Regex/script package; Helper
@@ -606,24 +637,37 @@ authoring entrypoints only. Verified by M4 (2026-10-27):
   has one realm-independent owner (`@daoyuan/schema/canonical-json`), and the
   host fixture clones into a separate realm. The creator acceptance, whose cards
   carry Helper scripts, passes again on all four opening versions.
-- Cross-version with real code: readers archived from the pre-feature commit
-  accept the current scriptless frame v1, compact Index v4 and their own Ledger
-  v2, and reject frame v2, Index v5, ReleaseDocument v3 (with or without
-  scripts), host messages v9, snapshot v6 and Ledger v3; current readers accept
-  the earlier frame, host-message and Ledger writers' bytes. Historical
-  Draft/Submission/Manifest/ReleaseDocument/Index bytes keep their literal-byte
-  tests.
+- Cross-version with real code (re-run on 2026-10-27 after the entry-content
+  reshape): readers archived from the pre-feature commit accept the current
+  scriptless frame v1, compact Index v4, ReleaseDocument v2, Manifest v2 and
+  Ledger v2, so scriptless releases published after step 2 install on earlier
+  Scripts runtimes; they reject frame v2, Index v5, ReleaseDocument v3,
+  Manifest v3, host messages v9, snapshot v6 and Ledger v3. Current readers
+  accept the earlier frame, host-message, Ledger and Index writers' bytes.
+  Historical Draft/Submission/Manifest/ReleaseDocument/Index bytes keep their
+  literal-byte tests.
 - Cross-capability: the App publication test publishes a mixed package through
   Validation, Review and Publication to a verified `.dymod`, ReleaseDocument v3,
   Index v5 and `script` release rows; Editor, Review, Registry and Previewer
   suites cover authoring, diff, presentation and planning.
 
+Known open defect (found 2026-10-27, not fixed): the active validation ruleset
+`2026-10-26.v1` runs Rules `archive.submission-closure` v2, which counts script
+entries as Worldbook entries (Worldbook order group, archive path
+`regex/<id>.json`). Every Draft with a script therefore gets
+`worldbook_order_incomplete`, so script-bearing Submissions cannot pass
+validation and no script-bearing approval is possible until it is fixed. The
+behavior is unchanged since `175475880`; the entry-content refactor kept the rule
+byte-identical (its sites carry an inline lint exemption naming the defect). The
+fix changes a judgment, so it needs a new rule version and ruleset. It must land
+before step 4 of the deployment order.
+
 Not verified, with reason: no deployment, CDN release or Flagship change was
 made (outside this work's authority); the Workshop author-to-install journey is
 covered by capability suites and the native controller suite, not by one browser
 journey through a deployed Workshop page; TauriTavern was not run; the Ledger-v3
-refusal of an earlier runtime is established by its decoder and code reading,
-not by driving that runtime.
+refusal of an earlier runtime, and its use of Ledger v2 after a rollback, are
+established by its decoder and code reading, not by driving that runtime.
 
 ## Goals and evidence limits
 

@@ -16,8 +16,12 @@ import {
   packageVersionSchema,
   publisherIdSchema,
   semverRangeSchema,
-  WORKSHOP_ENTRY_KINDS,
 } from '@daoyuan/domain/mod-content';
+import {
+  byWorkshopEntryContentVersion,
+  workshopEntryKindSchemaAt,
+  type WorkshopEntryContentVersion,
+} from '@daoyuan/domain/entry-content';
 import {
   reviewFeedbackSchemaV1,
 } from './feedback';
@@ -27,7 +31,11 @@ import {
 import {
   workshopPackageTagsSchema,
 } from '@daoyuan/domain/dymod/package-tags';
-import { reviewDiffSummarySchemaV1 } from '@daoyuan/domain/content-diff';
+import {
+  reviewDiffDataTransportSchemaV1,
+  reviewDiffDataTransportSchemaV2,
+  reviewDiffSummarySchemaV1,
+} from '@daoyuan/domain/content-diff';
 import { workshopRoleSchema } from '@daoyuan/workshop-governance/identity/domain';
 import {
   releasePublicationIdSchema,
@@ -43,10 +51,6 @@ import {
   validationFindingSummarySchemaV1,
 } from '@daoyuan/validation/domain';
 
-import {
-  reviewDiffDataTransportSchemaV1,
-  reviewDiffDataTransportSchemaV2,
-} from './bounded-diff';
 import {
   MAX_REVIEW_FEEDBACK_ITEMS,
   MAX_REVIEW_NOTE_CHARS,
@@ -350,7 +354,8 @@ export const reviewDiffDataTransportCodec = createVersionedEnvelopeCodec({
   schemaVersion: 2,
   dataSchema: reviewDiffDataTransportSchemaV2,
   persistedSchema: z.union([reviewDiffDataTransportResponseSchemaV1, reviewDiffDataTransportResponseSchemaV2]),
-  migrate: (response) => response.data,
+  // Shipped versions imply entry-content 1.
+  migrate: (response) => (response.schemaVersion === 1 ? { ...response.data, contentVersion: 1 as const } : response.data),
 });
 
 export const reviewSubmissionDetailTransportSchemaV1 = z.object({
@@ -408,11 +413,9 @@ const reviewPaginationShapeV1 = {
   nextOffset: z.number().int().nonnegative().safe().nullable(),
 } as const;
 
-const reviewEntryKindsV1 = ['worldbook', 'character', 'regex'] as const;
-
 const reviewEntrySummaryTransportSchemaV1 = z.object({
   entryId: entryIdSchema,
-  type: z.enum(reviewEntryKindsV1),
+  type: workshopEntryKindSchemaAt(1),
   label: labelSchema,
   position: z.number().int().nonnegative().safe(),
   enabled: z.boolean().default(true),
@@ -421,13 +424,12 @@ const reviewEntrySummaryTransportSchemaV1 = z.object({
   recursionWarning: z.boolean().default(false),
 });
 
-/** V3 entry pages admit script entries, labelled by their native name. */
-const reviewEntrySummaryTransportSchemaV3 = reviewEntrySummaryTransportSchemaV1.extend({
-  type: z.enum(WORKSHOP_ENTRY_KINDS),
-});
+function reviewEntrySummaryTransportSchemaAt(version: WorkshopEntryContentVersion) {
+  return reviewEntrySummaryTransportSchemaV1.extend({ type: workshopEntryKindSchemaAt(version) });
+}
 
-export type ReviewEntrySummaryTransportV3 = z.infer<
-  typeof reviewEntrySummaryTransportSchemaV3
+export type ReviewEntrySummaryTransport = z.infer<
+  ReturnType<typeof reviewEntrySummaryTransportSchemaAt>
 >;
 export type ReviewRelationsSummaryTransportV1 = z.infer<
   typeof reviewRelationsSummaryTransportSchemaV1
@@ -454,21 +456,24 @@ const reviewSubmissionSectionQuerySchemaV1 = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('style'), path: draftStylePathSchemaV1 }),
 ]);
 
-function reviewEntrySectionTransportSchema<Kind extends string>(
-  kinds: readonly [Kind, ...Kind[]],
-) {
+function reviewEntrySectionTransportShape<Kind extends string>(kindSchema: z.ZodType<Kind>) {
   return z.object({
     kind: z.literal('entry'),
     entryId: entryIdSchema,
-    type: z.enum(kinds),
+    type: kindSchema,
     preview: boundedReviewSourcePreviewSchemaV1,
     sourceByteLength: z.number().int().positive().safe(),
     truncated: z.boolean(),
-  }).superRefine(({ preview, sourceByteLength, truncated }, context) => {
-    validateReviewPreviewLength(preview, sourceByteLength, truncated, context);
   });
 }
-const reviewEntrySectionTransportSchemaV1 = reviewEntrySectionTransportSchema(reviewEntryKindsV1);
+function refineReviewEntrySection(
+  { preview, sourceByteLength, truncated }: Readonly<{ preview: string; sourceByteLength: number; truncated: boolean }>,
+  context: z.RefinementCtx,
+) {
+  validateReviewPreviewLength(preview, sourceByteLength, truncated, context);
+}
+const reviewEntrySectionTransportSchemaV1 = reviewEntrySectionTransportShape(workshopEntryKindSchemaAt(1))
+  .superRefine(refineReviewEntrySection);
 
 const reviewReadmeSectionTransportSchemaV1 = z.object({
   kind: z.literal('readme'),
@@ -555,6 +560,13 @@ export const reviewSubmissionSectionTransportSchemaV2 = z.discriminatedUnion('ki
   z.object({ kind: z.literal('opening-preset'), entryId: entryIdSchema, preset: openingPresetContentSchema }),
 ]);
 const reviewSubmissionSectionTransportResponseSchemaV2 = createEnvelopeSchema(2, reviewSubmissionSectionTransportSchemaV2);
+type ReviewSubmissionSectionTransportV2 = z.infer<typeof reviewSubmissionSectionTransportSchemaV2>;
+/** Shipped entry sections imply entry-content 1. */
+function tagShippedReviewSection(section: ReviewSubmissionSectionTransportV2) {
+  return section.kind === 'entries' || section.kind === 'entry'
+    ? { ...section, contentVersion: 1 as const }
+    : section;
+}
 // Shipped V2 sections are frozen; V3 replaces only its entry list and entry.
 const [
   packageSectionV2,
@@ -570,7 +582,10 @@ const [
   openingPresetsSectionV2,
   openingPresetSectionV2,
 ] = reviewSubmissionSectionTransportSchemaV2.options;
-/** V3 entry list and entry sections admit script entries. */
+/**
+ * V3 entry list and entry sections name their entry-content version
+ * (`contentVersion`) and the kinds of that version.
+ */
 export const reviewSubmissionSectionTransportSchemaV3 = z.discriminatedUnion('kind', [
   packageSectionV2,
   relationsSectionV2,
@@ -582,13 +597,18 @@ export const reviewSubmissionSectionTransportSchemaV3 = z.discriminatedUnion('ki
   feedbackSectionV2,
   openingPresetsSectionV2,
   openingPresetSectionV2,
-  z.object({
+  byWorkshopEntryContentVersion((version: WorkshopEntryContentVersion) => z.object({
     kind: z.literal('entries'),
-    items: z.array(reviewEntrySummaryTransportSchemaV3)
+    contentVersion: z.literal(version),
+    items: z.array(reviewEntrySummaryTransportSchemaAt(version))
       .max(WORKSHOP_REVIEW_SECTION_PAGE_SIZE),
     ...reviewPaginationShapeV1,
-  }),
-  reviewEntrySectionTransportSchema(WORKSHOP_ENTRY_KINDS),
+  })),
+  byWorkshopEntryContentVersion((version: WorkshopEntryContentVersion) => (
+    reviewEntrySectionTransportShape(workshopEntryKindSchemaAt(version))
+      .extend({ contentVersion: z.literal(version) })
+      .superRefine(refineReviewEntrySection)
+  )),
 ]);
 export const reviewSubmissionSectionTransportResponseSchemaV3 = createEnvelopeSchema(3, reviewSubmissionSectionTransportSchemaV3);
 export const reviewSubmissionSectionTransportCodec = createVersionedEnvelopeCodec({
@@ -599,10 +619,10 @@ export const reviewSubmissionSectionTransportCodec = createVersionedEnvelopeCode
     reviewSubmissionSectionTransportResponseSchemaV2,
     reviewSubmissionSectionTransportResponseSchemaV3,
   ]),
-  migrate: (response) => response.data,
+  migrate: (response) => (response.schemaVersion === 3 ? response.data : tagShippedReviewSection(response.data)),
 });
 export type ReviewSubmissionSectionQueryV2 = z.infer<typeof reviewSubmissionSectionQuerySchemaV2>;
-export type ReviewSubmissionSectionTransportV3 = z.infer<typeof reviewSubmissionSectionTransportSchemaV3>;
+export type ReviewSubmissionSectionTransport = z.infer<typeof reviewSubmissionSectionTransportSchemaV3>;
 
 const reviewSubmissionDetailTransportSchemaV2 = reviewSubmissionDetailTransportSchemaV1.extend({
   contentSummary: reviewSubmissionContentSummaryTransportSchemaV2,
@@ -654,15 +674,20 @@ export const reviewSubmissionDetailTransportCodec = createVersionedEnvelopeCodec
       : response.data;
     return {
       ...data,
+      initialSections: response.schemaVersion === 1
+        ? undefined
+        : response.schemaVersion === 4
+          ? response.data.initialSections
+          : response.data.initialSections?.map((section) => tagShippedReviewSection(section)),
       decision: data.decision === null ? null : normalizeReviewDecision(data.decision),
     };
   },
 });
-export type ReviewSubmissionDetailTransportV4 = z.infer<typeof reviewSubmissionDetailTransportSchemaV4>;
+export type ReviewSubmissionDetailTransport = z.infer<typeof reviewSubmissionDetailTransportSchemaV4>;
 
 const reviewSubmissionEntryRawTransportSchemaV1 = z.object({
   entryId: entryIdSchema,
-  type: z.enum(reviewEntryKindsV1),
+  type: workshopEntryKindSchemaAt(1),
   content: z.json(),
 });
 
@@ -671,10 +696,16 @@ const reviewSubmissionEntryRawTransportResponseSchemaV1 = createEnvelopeSchema(
   reviewSubmissionEntryRawTransportSchemaV1,
 );
 
-/** V2 raw entries admit script bodies, returned as inert JSON text. */
-export const reviewSubmissionEntryRawTransportSchemaV2 = reviewSubmissionEntryRawTransportSchemaV1.extend({
-  type: z.enum(WORKSHOP_ENTRY_KINDS),
-});
+/**
+ * V2 raw entries name their entry-content version and its kinds; bodies are
+ * returned as inert JSON text.
+ */
+export const reviewSubmissionEntryRawTransportSchemaV2 = byWorkshopEntryContentVersion(
+  (version: WorkshopEntryContentVersion) => reviewSubmissionEntryRawTransportSchemaV1.extend({
+    contentVersion: z.literal(version),
+    type: workshopEntryKindSchemaAt(version),
+  }),
+);
 export const reviewSubmissionEntryRawTransportResponseSchemaV2 = createEnvelopeSchema(
   2,
   reviewSubmissionEntryRawTransportSchemaV2,
@@ -686,10 +717,10 @@ export const reviewSubmissionEntryRawTransportCodec = createVersionedEnvelopeCod
     reviewSubmissionEntryRawTransportResponseSchemaV1,
     reviewSubmissionEntryRawTransportResponseSchemaV2,
   ]),
-  migrate: (response) => response.data,
+  migrate: (response) => (response.schemaVersion === 1 ? { ...response.data, contentVersion: 1 as const } : response.data),
 });
 
-export type ReviewSubmissionEntryRawTransportV2 = z.infer<
+export type ReviewSubmissionEntryRawTransport = z.infer<
   typeof reviewSubmissionEntryRawTransportSchemaV2
 >;
 

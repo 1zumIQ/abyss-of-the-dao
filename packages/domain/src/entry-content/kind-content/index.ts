@@ -5,7 +5,16 @@ import {
   workshopEntryTextSchema as displayTextSchema,
   workshopEntryLabelSchema as displayLabelSchema,
   workshopNormalizedTextSchema as normalizedTextSchema,
-} from './content-text';
+} from '@daoyuan/domain/dymod/content-text';
+import { workshopDymodEntityDisplayNameSchemaV1 } from '@daoyuan/domain/dymod/identity-contracts';
+import { assetIdSchema } from '@daoyuan/domain/mod-content/primitives';
+import {
+  IMAGE_COMMENT_MAX_LENGTH,
+  IMAGE_NAME_MAX_LENGTH,
+  imageCommentSchema,
+  imageNameSchema,
+  imageSchemaV2,
+} from '@daoyuan/content/images';
 
 const addDuplicateIssues = <Item extends string | number>(
   items: readonly Item[],
@@ -228,6 +237,40 @@ export const scriptEntrySchemaV1 = z.strictObject({
   }),
 });
 
+const sourceImageSchemaV1 = z.strictObject({
+  assetId: assetIdSchema,
+  theme: imageNameSchema,
+  tags: z.array(imageNameSchema).superRefine(addDuplicateIssues),
+  comment: imageCommentSchema.optional(),
+});
+
+export { workshopDymodEntityDisplayNameSchemaV1 as worldbookEntityDisplayNameSchemaV1 };
+export {
+  IMAGE_COMMENT_MAX_LENGTH as WORKSHOP_IMAGE_COMMENT_MAX_LENGTH,
+  IMAGE_NAME_MAX_LENGTH as WORKSHOP_IMAGE_NAME_MAX_LENGTH,
+};
+
+/** Released Worldbook entity body; Character entries share it. */
+export const worldbookEntitySchemaV1 = z.strictObject({
+  displayName: workshopDymodEntityDisplayNameSchemaV1,
+  worldbook: worldbookEntrySchemaV1,
+  images: z.array(sourceImageSchemaV1),
+});
+
+/** @alias Character entries share the worldbook entity shape. */
+export const characterEntrySchemaV1 = worldbookEntitySchemaV1;
+
+/**
+ * Published Worldbook entity body, as signed in `.dymod` entry documents and
+ * restated by ReleaseDocuments: images carry their published URL.
+ */
+export const publishedWorldbookEntitySchemaV1 = z.strictObject({
+  displayName: workshopDymodEntityDisplayNameSchemaV1,
+  worldbook: worldbookEntrySchemaV1,
+  images: z.array(imageSchemaV2),
+});
+
+export type WorldbookEntityV1 = z.infer<typeof worldbookEntitySchemaV1>;
 export type TimedEffectV1 = z.infer<typeof timedEffectSchemaV1>;
 export type WorldbookTriggerV1 = z.infer<typeof worldbookTriggerSchemaV1>;
 export type WorldbookExtensionsV1 = z.infer<typeof worldbookExtensionsSchemaV1>;

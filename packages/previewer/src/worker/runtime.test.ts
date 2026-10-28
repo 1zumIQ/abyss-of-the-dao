@@ -3851,6 +3851,7 @@ describe('Workshop preview Worker runtime', () => {
           version: '1.0.1',
           artifactSha256: upgradedArtifactSha256,
         }),
+        contentVersion: 1,
         entries: [expect.objectContaining({ entryId, kind: 'regex' })],
       }]);
       expect(applyPlan.plan.target.packages.map(({ release }) => release.version))
@@ -3980,6 +3981,7 @@ describe('Workshop preview Worker runtime', () => {
     expect(applyPlan.plan.target.packages).toEqual([]);
     expect(applyPlan.plan.source.packages).toEqual([{
       release: expect.objectContaining({ packageId, version }),
+      contentVersion: 1,
       entries: [expect.objectContaining({ entryId, kind: 'regex' })],
     }]);
     expect(applyPlan.plan.evidence).toEqual([

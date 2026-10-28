@@ -766,9 +766,10 @@ describe('Workshop authoring Draft diff HTTP handler', () => {
       schemaVersion: 3,
       data: safe,
     }).success).toBe(false);
-    // Cached v1 responses stay readable: script-free diffs keep their meaning.
-    expect(workshopAuthoringDraftDiffTransportCodec.decode({ schemaVersion: 1, data: safe }))
-      .toEqual({ schemaVersion: 2, data: safe });
+    // Cached v1 responses stay readable: script-free diffs read as entry-content 1.
+    const { contentVersion: _current, ...shippedDiff } = safe.diff;
+    expect(workshopAuthoringDraftDiffTransportCodec.decode({ schemaVersion: 1, data: { ...safe, diff: shippedDiff } }))
+      .toEqual({ schemaVersion: 2, data: { ...safe, diff: { ...shippedDiff, contentVersion: 1 } } });
     expect(workshopAuthoringDraftDiffTransportCodec.safeDecode({ schemaVersion: 3, data: safe }).success)
       .toBe(false);
   });

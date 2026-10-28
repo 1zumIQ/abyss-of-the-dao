@@ -14,6 +14,7 @@ describe('blank Workshop authoring draft', () => {
       tags: [],
       dependencies: {},
       conflicts: {},
+      contentVersion: 2,
       entries: {},
       openingPresets: {},
       ordering: {

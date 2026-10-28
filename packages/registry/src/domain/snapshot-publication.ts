@@ -26,7 +26,6 @@ import {
   registryAvailablePackageSchemaV2,
   registryAvailablePackageSchemaV3,
   registryAvailablePackageSchemaV5,
-  type RegistryAvailablePackageReleaseV2,
   type RegistryAvailablePackageV5,
   type RegistryPackageV3,
   type RegistryPackageV5,
@@ -34,6 +33,7 @@ import {
   registryWithdrawnPackageSchemaV2,
   normalizeRegistryPackageV1,
   normalizeRegistryPackageV3,
+  normalizeRegistryReleaseV2,
   registryAvailablePackageSchemaV1,
   registryCardManifestSchemaV1,
   registryWithdrawnPackageSchemaV1,
@@ -414,7 +414,7 @@ const registrySnapshotPublicationSourceDataSchemaV3Base = z.discriminatedUnion('
 const registrySnapshotPublicationSourceEnvelopeSchemaV3 = z.unknown()
   .superRefine(addRegistrySnapshotPublicationSourceBudgetIssue)
   .pipe(createEnvelopeSchema(3, registrySnapshotPublicationSourceDataSchemaV3Base));
-/** Source v4 freezes Index v5 package projections, whose counts include scripts. */
+/** Source v4 freezes Index v5 package projections: each release is tagged and counted by kind. */
 const registryReleasePublishedMutationSchemaV4 = z.object({
   ...registryReleasePublishedMutationSchemaV3.shape,
   release: registryAvailablePackageReleaseSchemaV5,
@@ -446,13 +446,9 @@ export type RegistryPublisherProfileChangedMutationV2 = z.infer<typeof registryP
 export type RegistrySnapshotPublicationSourceDataV4 = z.infer<typeof registrySnapshotPublicationSourceDataSchemaV4>;
 export type RegistrySnapshotPublicationSourceEnvelopeV4 = z.infer<typeof registrySnapshotPublicationSourceEnvelopeSchemaV4>;
 
-function withScriptCount(release: RegistryAvailablePackageReleaseV2) {
-  return { ...release, counts: { ...release.counts, scriptEntries: 0 } };
-}
-
 /**
- * Historical sources describe no scripts. Their frozen bytes keep their own
- * source hash; only the decoded projection gains zero script counts.
+ * Historical sources are entry-content 1. Their frozen bytes keep their own
+ * source hash; only the decoded projection gains the tag and zero counts.
  */
 function migrateRegistrySnapshotPublicationSourceV3(
   source: z.infer<typeof registrySnapshotPublicationSourceDataSchemaV3Base>,
@@ -460,7 +456,7 @@ function migrateRegistrySnapshotPublicationSourceV3(
   if (source.kind === 'release_published') {
     return {
       ...source,
-      release: withScriptCount(source.release),
+      release: normalizeRegistryReleaseV2(source.release),
       targetPackage: normalizeRegistryPackageV3(source.targetPackage) as RegistryAvailablePackageV5,
     };
   }

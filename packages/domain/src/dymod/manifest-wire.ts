@@ -1,10 +1,14 @@
+import { workshopDymodManifestPayloadSourceSchemaV3 } from '@daoyuan/domain/dymod/contracts';
 import {
-  workshopDymodCharacterEntrySchemaV1,
-  workshopDymodRegexEntrySchemaV1,
-  workshopDymodScriptEntrySchemaV1,
-  workshopDymodWorldbookEntitySchemaV1,
-} from '@daoyuan/domain/dymod/contracts';
+  CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
+  lowerWorkshopEntryOrdering,
+  normalizeWorkshopEntryOrdering,
+  workshopEntryContentSchemaAt,
+  workshopEntryKindsAt,
+  type WorkshopEntryKindAt,
+} from '@daoyuan/domain/entry-content';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import type { DownlevelReadBack, DownlevelVersion } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
 import {
@@ -81,7 +85,7 @@ export const dymodManifestWireSchema = z.union([dymodManifestSchemaV1, dymodMani
 export const dymodManifestPayloadSchemaV2 = withDymodCryptographicJsonPrecondition(manifestPayloadSchemaV2);
 export const dymodManifestPayloadSourceSchemaV2 = withDymodCryptographicJsonPrecondition(z.strictObject({ ...manifestPayloadSchemaV2.shape, files: z.never().optional() }).omit({ files: true }));
 export const dymodManifestPayloadSchemaV3 = withDymodCryptographicJsonPrecondition(manifestPayloadSchemaV3);
-export const dymodManifestPayloadSourceSchemaV3 = withDymodCryptographicJsonPrecondition(z.strictObject({ ...manifestPayloadSchemaV3.shape, files: z.never().optional() }).omit({ files: true }));
+export const dymodManifestPayloadSourceSchemaV3 = withDymodCryptographicJsonPrecondition(workshopDymodManifestPayloadSourceSchemaV3);
 
 export const dymodManifestPayloadSchemaV1 = withDymodCryptographicJsonPrecondition(
   manifestPayloadSchemaV1,
@@ -91,16 +95,24 @@ export const dymodManifestPayloadSourceSchemaV1 = withDymodCryptographicJsonPrec
   manifestPayloadSchemaV1.omit({ files: true }),
 );
 
-export const dymodEntryDocumentSchemasV1 = Object.freeze({
-  worldbook: withDymodCryptographicJsonPrecondition(
-    workshopDymodWorldbookEntitySchemaV1,
-  ),
-  character: withDymodCryptographicJsonPrecondition(
-    workshopDymodCharacterEntrySchemaV1,
-  ),
-  regex: withDymodCryptographicJsonPrecondition(workshopDymodRegexEntrySchemaV1),
-  script: withDymodCryptographicJsonPrecondition(workshopDymodScriptEntrySchemaV1),
-});
+type CurrentEntryKind = WorkshopEntryKindAt<typeof CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION>;
+export type DymodEntryDocumentV1 = z.output<ReturnType<
+  typeof workshopEntryContentSchemaAt<typeof CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION, 'published', CurrentEntryKind>
+>>;
+
+const entryDocumentSchemas = new Map(
+  workshopEntryKindsAt(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION).map((kind) => [
+    kind,
+    withDymodCryptographicJsonPrecondition<DymodEntryDocumentV1>(
+      workshopEntryContentSchemaAt(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION, 'published', kind),
+    ),
+  ] as const),
+);
+
+/** The signed entry document of one kind: its current published body. */
+export function dymodEntryDocumentSchema(kind: CurrentEntryKind) {
+  return entryDocumentSchemas.get(kind)!;
+}
 
 /**
  * The exact JCS value protected by the Ed25519 signature. Keeping this value
@@ -131,9 +143,6 @@ export type DymodManifestWire = z.infer<typeof dymodManifestWireSchema>;
 export type DymodManifestPayloadSourceV1 = z.infer<
   typeof dymodManifestPayloadSourceSchemaV1
 >;
-export type DymodEntryDocumentV1 = z.infer<
-  typeof dymodEntryDocumentSchemasV1[keyof typeof dymodEntryDocumentSchemasV1]
->;
 export type DymodEntryDocumentsV1 = Readonly<Record<string, DymodEntryDocumentV1>>;
 export type { DymodManifestV1 };
 
@@ -143,3 +152,36 @@ export type DymodManifestPayloadSourceV2 = z.infer<typeof dymodManifestPayloadSo
 export type DymodManifestPayloadSourceV3 = z.infer<typeof dymodManifestPayloadSourceSchemaV3>;
 export { manifestPayloadSchemaV2, manifestPayloadSchemaV3 };
 export type { DymodManifestV2, DymodManifestV3 };
+
+/**
+ * The Manifest payload a source reads as: the signed entry-content tag (v1/v2
+ * are entry-content 1) and every current entry ordering.
+ */
+export function readDymodManifestPayloadSource(
+  source: DymodManifestPayloadSourceV2 | DymodManifestPayloadSourceV3,
+) {
+  return {
+    ...source,
+    contentVersion: 'contentVersion' in source ? source.contentVersion : 1,
+    ordering: normalizeWorkshopEntryOrdering(source.ordering),
+  };
+}
+
+/** The compiler's down-level check reads a v2 or v3 payload source back. */
+export const readBackDymodManifestPayloadSource: DownlevelReadBack = (wire) => {
+  const parsed = z.union([dymodManifestPayloadSourceSchemaV3, dymodManifestPayloadSourceSchemaV2]).safeParse(wire);
+  return parsed.success ? { success: true, data: readDymodManifestPayloadSource(parsed.data) } : { success: false };
+};
+
+/**
+ * Down-level Manifest v2: the signed payload Scripts runtimes released before
+ * script support verify. It represents exactly the entry-content 1 payloads.
+ */
+export const dymodManifestPayloadSourceDownlevelV2: DownlevelVersion<DymodManifestPayloadSourceV3, 2, DymodManifestPayloadSourceV2> = {
+  schemaVersion: 2,
+  schema: dymodManifestPayloadSourceSchemaV2,
+  lower: ({ contentVersion: ignoredContentVersion, ordering, ...payload }) => {
+    void ignoredContentVersion;
+    return { ...payload, ordering: lowerWorkshopEntryOrdering(ordering, 1) };
+  },
+};

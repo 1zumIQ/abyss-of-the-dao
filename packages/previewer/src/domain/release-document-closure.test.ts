@@ -506,6 +506,7 @@ describe('exact ReleaseDocument closure hydration', () => {
     const scriptEntryId = entryId(1);
     const documentInput = {
       schemaVersion: 3,
+      contentVersion: 2,
       package: { type: 'dlc', id: packageId, name: 'daoyuan.scripted', version, displayName: 'Scripted fixture' },
       summary: 'A script closure fixture',
       tags: ['story'],
@@ -548,6 +549,7 @@ describe('exact ReleaseDocument closure hydration', () => {
           displayName: 'Scripted fixture',
           summary: 'A script closure fixture',
           tags: ['story'],
+          contentVersion: 2,
           publishedAt: '2026-10-26T00:00:00.000Z',
           counts: {
             dependencies: 1, conflicts: 0, worldbookEntries: 0, characterEntries: 0,

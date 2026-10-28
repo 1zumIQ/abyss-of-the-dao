@@ -38,8 +38,10 @@ import { describe, expect, it } from 'vitest';
 
 import {
   decodeReleaseDocumentWire,
+  encodeReleaseDocumentWireAt,
   identifyReleaseDocument,
   releaseDocumentWireSchemaV1,
+  type ReleaseDocument,
 } from '@daoyuan/domain/registry/release-document';
 
 const sha = (character: string) => character.repeat(64);
@@ -287,7 +289,7 @@ describe('Workshop RegistrySnapshot protocol v1', () => {
     const normalized = decodeRegistryIndexWire(index);
     const openingDirectory = { pathname: `workshop-static/registry/v1/opening-directories/${sha('a')}.json`, sha256: sha('a'), byteLength: 128 };
     const historical = registryIndexWireSchemaV2.parse({ ...normalized, schemaVersion: 2, openingDirectory, packages: normalized.packages.map(pkg => pkg.availability === 'withdrawn' ? pkg : {
-      ...pkg, releases: pkg.releases.map(({ counts: { scriptEntries: _scriptEntries, ...counts }, ...release }) => ({ ...release, counts })),
+      ...pkg, releases: pkg.releases.map(({ contentVersion: _contentVersion, counts: { scriptEntries: _scriptEntries, ...counts }, ...release }) => ({ ...release, counts })),
     }) });
     const identity = await identifyRegistryIndex(historical);
     const verified = await verifyRegistryIndexCanonicalBytes(identity.bytes);
@@ -302,7 +304,7 @@ describe('Workshop RegistrySnapshot protocol v1', () => {
     const verifiedCurrent = await verifyRegistryIndexCanonicalBytes(currentIdentity.bytes);
     expect(verifiedCurrent.sourceSchemaVersion).toBe(3);
     expect(verifiedCurrent.current).toEqual({ ...current, schemaVersion: 5, packages: current.packages.map(pkg => pkg.availability === 'withdrawn' ? pkg : {
-      ...pkg, releases: pkg.releases.map(release => ({ ...release, counts: { ...release.counts, scriptEntries: 0 } })),
+      ...pkg, releases: pkg.releases.map(release => ({ ...release, contentVersion: 1, counts: { ...release.counts, scriptEntries: 0 } })),
     }) });
     expect(verifiedCurrent.identity.bytes).toEqual(currentIdentity.bytes);
     expect(() => registryIndexWireSchemaV2.parse({ ...current, schemaVersion: 2 })).toThrow();
@@ -319,14 +321,45 @@ describe('Workshop RegistrySnapshot protocol v1', () => {
 
     expect(migrateRegistrySnapshotDescriptorWireToCurrent(descriptorWire)).toEqual(descriptor);
     expect(indexWire).toMatchObject({ schemaVersion: 5, openingDirectory: null });
-    expect(indexWire.packages[0].releases[0]).toMatchObject({counts: {openingPresets: 0, scriptEntries: 0}});
+    expect(indexWire.packages[0].releases[0]).toMatchObject({contentVersion: 1, counts: {openingPresets: 0, scriptEntries: 0}});
     expect(indexWire.schemaVersion).toBe(5);
     expect(indexWire.packages[0].releases[0].artifact).not.toHaveProperty('pathname');
-    expect(releaseDocumentWire).toEqual({...releaseDocument, schemaVersion: 3, openingPresets: {}, ordering: {...releaseDocument.ordering, openingPresetOrder: [], scriptOrder: []}});
+    expect(releaseDocumentWire).toEqual({...releaseDocument, schemaVersion: 3, contentVersion: 1, openingPresets: {}, ordering: {...releaseDocument.ordering, openingPresetOrder: [], scriptOrder: []}});
     expect(() => decodeReleaseDocumentWire({
       ...releaseDocument,
       schemaVersion: 4,
     })).toThrow(UnsupportedRegistryWireSchemaVersionError);
+  });
+
+  it('reads ReleaseDocument v3 by its entry-content tag and down-levels entry-content 1 to v2', () => {
+    const current = decodeReleaseDocumentWire(releaseDocument);
+    expect(current.contentVersion).toBe(1);
+    const v2 = encodeReleaseDocumentWireAt(2, current);
+    expect(v2).toMatchObject({ schemaVersion: 2 });
+    expect(v2.ordering).not.toHaveProperty('scriptOrder');
+    expect(decodeReleaseDocumentWire(v2)).toEqual(current);
+    const v3 = encodeReleaseDocumentWireAt(3, current);
+    expect(v3).toMatchObject({ schemaVersion: 3, contentVersion: 1 });
+    expect(decodeReleaseDocumentWire(v3)).toEqual(current);
+
+    const script: ReleaseDocument['entries'][string] = {
+      type: 'script', defaultEnabled: true,
+      content: {
+        name: 'Counter', enabled: true, content: 'export {}', info: '',
+        button: { enabled: true, buttons: [] }, data: {}, export_with: { data: true, button: true },
+      },
+    };
+    const scriptId = assetId.replace('asset_', 'entry_');
+    const scripted: ReleaseDocument = {
+      ...current,
+      contentVersion: 2,
+      entries: { ...current.entries, [scriptId]: script },
+      ordering: { ...current.ordering, scriptOrder: [scriptId] },
+    };
+    expect(() => encodeReleaseDocumentWireAt(2, scripted)).toThrow(TypeError);
+    expect(decodeReleaseDocumentWire(encodeReleaseDocumentWireAt(3, scripted))).toEqual(scripted);
+    expect(() => decodeReleaseDocumentWire({ ...encodeReleaseDocumentWireAt(3, scripted), contentVersion: 1 })).toThrow();
+    expect(() => decodeReleaseDocumentWire({ ...encodeReleaseDocumentWireAt(3, scripted), contentVersion: 3 })).toThrow();
   });
 
   it('rejects an invalid SemVer asset pathname without escaping safe decoding', () => {

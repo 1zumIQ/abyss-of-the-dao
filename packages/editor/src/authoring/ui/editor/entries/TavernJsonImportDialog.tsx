@@ -19,6 +19,7 @@ import {
   type TavernJsonImportModeV1,
   type TavernJsonImportPreview,
 } from '@daoyuan/editor/domain/tavern-json-import';
+import { editorEntryKind } from '@daoyuan/editor/domain/kinds';
 import {
   WorkshopModal,
   WorkshopModalClose,
@@ -191,7 +192,7 @@ function TavernJsonImportSession({
                   <NativeSelectOption value="replace">{translateCopy("tavernjsonimportsession.replaceExistingEntries")}</NativeSelectOption>
                 </NativeSelect>
                 <FieldDescription>
-                  {existingEntries.some(({ type }) => type === 'script')
+                  {existingEntries.some(({ type }) => editorEntryKind(type).requiresScriptEditing)
                     ? translateCopy("tavernjsonimportsession.replacementDeletesExistingEntriesIncludingScripts")
                     : translateCopy("tavernjsonimportsession.replacementDeletesExistingWorldbookCharacterAndRegexEntriesOther")}</FieldDescription>
               </Field>

@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { decodeFrozenBytes } from '@daoyuan/schema/versioned-envelope-testing';
+import {
+  WORKSHOP_ENTRY_CONTENT_VERSIONS,
+  installableWorkshopEntryKindsAt,
+} from '@daoyuan/domain/entry-content';
 
 import {
   WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
@@ -30,9 +34,9 @@ import {
   projectWorkshopTavernWorldbookObservableV2,
   boundWorkshopTavernFailureEvidenceV2,
   workshopTavernConnectionRequestCodec,
-  encodeWorkshopTavernFrameMessage,
   workshopTavernFrameMessageCodec,
   workshopTavernFrameMessageDataSchemaV1,
+  workshopTavernFrameMessageDataSchemaV2,
   workshopTavernHostMessageCodec,
   workshopTavernApplyPlanSchemaV1,
   workshopTavernApplyPlanSchemaV2,
@@ -47,7 +51,9 @@ import {
   workshopTavernObservedWorldbookEntrySchemaV2,
   workshopTavernPlanReleaseKeyV1,
   workshopTavernPlanSourcePackageSchemaV1,
+  workshopTavernPlanSourcePackageSchemaV2,
   workshopTavernPlanTargetPackageSchemaV1,
+  workshopTavernPlanTargetPackageSchemaV2,
   workshopTavernRegistrySnapshotTransferSchemaV1,
   workshopTavernRegexSchemaV1,
   workshopTavernReleaseCoordinateKeyV1,
@@ -207,7 +213,7 @@ describe('Workshop Tavern protocol codecs', () => {
   });
 
   it('round-trips current declarative messages', () => {
-    const encoded = encodeWorkshopTavernFrameMessage({
+    const encoded = workshopTavernFrameMessageCodec.encode({
       source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
       channelId,
       sessionNonce,
@@ -425,7 +431,7 @@ describe('Workshop Tavern protocol codecs', () => {
       generation: 1,
       terminalActionId: 'action_0123456789',
     });
-    const encoded = encodeWorkshopTavernFrameMessage({
+    const encoded = workshopTavernFrameMessageCodec.encode({
       source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
       channelId,
       sessionNonce,
@@ -541,13 +547,13 @@ describe('Workshop Tavern protocol codecs', () => {
       registrySnapshot,
     )).toEqual(registrySnapshot);
 
-    const encoded = encodeWorkshopTavernFrameMessage({
+    const encoded = workshopTavernFrameMessageCodec.encode({
       source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
       channelId,
       sessionNonce,
       type: 'prepare-apply',
       actionId: 'action_0123456789',
-      plan: workshopTavernApplyPlanSchemaV1.parse(emptySourceTargetPlan),
+      plan: workshopTavernApplyPlanSchemaV2.parse(emptySourceTargetPlan),
       registrySnapshot,
       artifacts: [],
     });
@@ -608,6 +614,7 @@ describe('Workshop Tavern protocol codecs', () => {
         packages: [{
           release,
           installationOwnership: 'manual',
+          contentVersion: 2,
           entries: [
             { entryId: 'regex-entry', kind: 'regex', enabled: true, body: { mode: 'restore-signed' } },
             { entryId: 'script-entry', kind: 'script', enabled: false, body: { mode: 'restore-signed' } },
@@ -617,6 +624,11 @@ describe('Workshop Tavern protocol codecs', () => {
     } as const;
     const plan = workshopTavernApplyPlanSchemaV2.parse(scriptPlan);
     expect(workshopTavernApplyPlanSchemaV1.safeParse(scriptPlan).success).toBe(false);
+    // A package's kinds are those of its entry-content version.
+    expect(workshopTavernApplyPlanSchemaV2.safeParse({
+      ...scriptPlan,
+      target: { ...scriptPlan.target, packages: [{ ...scriptPlan.target.packages[0], contentVersion: 1 }] },
+    }).success).toBe(false);
 
     const shippedFrameReader = workshopTavernFrameMessageDataSchemaV1;
     const message = {
@@ -631,8 +643,9 @@ describe('Workshop Tavern protocol codecs', () => {
       },
       artifacts: [],
     };
-    const scriptFrame = encodeWorkshopTavernFrameMessage({ ...message, plan });
+    const scriptFrame = workshopTavernFrameMessageCodec.encode({ ...message, plan });
     expect(scriptFrame.schemaVersion).toBe(2);
+    expect(() => workshopTavernFrameMessageCodec.encodeAt(1, { ...message, plan })).toThrow(TypeError);
     expect(workshopTavernFrameMessageCodec.decode(scriptFrame).data).toEqual({ ...message, plan });
     // A host released before script support reads only Envelope v1 and rejects this one.
     expect(scriptFrame.schemaVersion).not.toBe(1);
@@ -642,12 +655,117 @@ describe('Workshop Tavern protocol codecs', () => {
       ...scriptPlan,
       target: {
         ...scriptPlan.target,
-        packages: [{ ...scriptPlan.target.packages[0], entries: [scriptPlan.target.packages[0].entries[0]] }],
+        packages: [{
+          ...scriptPlan.target.packages[0],
+          contentVersion: 1,
+          entries: [scriptPlan.target.packages[0].entries[0]],
+        }],
       },
     });
-    const scriptlessFrame = encodeWorkshopTavernFrameMessage({ ...message, plan: scriptlessPlan });
+    const scriptlessFrame = workshopTavernFrameMessageCodec.encode({ ...message, plan: scriptlessPlan });
     expect(scriptlessFrame.schemaVersion).toBe(1);
-    expect(shippedFrameReader.parse(scriptlessFrame.data)).toEqual({ ...message, plan: scriptlessPlan });
+    const { contentVersion: _contentVersion, ...shippedPackage } = scriptlessPlan.target.packages[0]!;
+    expect(shippedFrameReader.parse(scriptlessFrame.data)).toEqual({
+      ...message,
+      plan: { ...scriptlessPlan, target: { ...scriptlessPlan.target, packages: [shippedPackage] } },
+    });
+    expect(workshopTavernFrameMessageCodec.decode(scriptlessFrame).data).toEqual({ ...message, plan: scriptlessPlan });
+    // The tag, not the kinds present, decides: a package tagged 2 keeps frame v2.
+    const taggedPlan = workshopTavernApplyPlanSchemaV2.parse({
+      ...scriptlessPlan,
+      target: { ...scriptlessPlan.target, packages: [{ ...scriptlessPlan.target.packages[0], contentVersion: 2 }] },
+    });
+    expect(workshopTavernFrameMessageCodec.encode({ ...message, plan: taggedPlan }).schemaVersion).toBe(2);
+  });
+
+  it('writes the shipped frame v1 bytes for every message v1 represents', () => {
+    // Golden messages from the shipped frame v1 writer at bd3063dbe, before
+    // script support. Typed bytes are written as {"$bytes":[...]}.
+    const shippedFrames = [
+      '{"schemaVersion":1,"data":{"source":"daoyuan-workshop-tavern-frame","channelId":"channel_0123456789","sessionNonce":"session_0123456789","type":"handshake","actionId":"connect_0123456789","capabilities":{"pageOwnedChrome":true}}}',
+      '{"schemaVersion":1,"data":{"source":"daoyuan-workshop-tavern-frame","channelId":"channel_0123456789","sessionNonce":"session_0123456789","type":"capture-snapshot","actionId":"action_0123456789"}}',
+      '{"schemaVersion":1,"data":{"source":"daoyuan-workshop-tavern-frame","channelId":"channel_0123456789","sessionNonce":"session_0123456789","type":"apply-prepared","actionId":"action_0123456789","previewId":"preview_0123456789"}}',
+      '{"schemaVersion":1,"data":{"source":"daoyuan-workshop-tavern-frame","channelId":"channel_0123456789","sessionNonce":"session_0123456789","type":"terminal-ack","actionId":"action_0123456789"}}',
+      '{"schemaVersion":1,"data":{"source":"daoyuan-workshop-tavern-frame","channelId":"channel_0123456789","sessionNonce":"session_0123456789","type":"cancel","actionId":"action_0123456789"}}',
+      '{"schemaVersion":1,"data":{"source":"daoyuan-workshop-tavern-frame","channelId":"channel_0123456789","sessionNonce":"session_0123456789","type":"dismiss-modal","actionId":"connect_0123456789"}}',
+      '{"schemaVersion":1,"data":{"source":"daoyuan-workshop-tavern-frame","channelId":"channel_0123456789","sessionNonce":"session_0123456789","type":"prepare-apply","actionId":"action_0123456789","plan":{"kind":"source-target","snapshotId":"snapshot_0123456789","registry":{"trustDomain":"preview","generation":"1","indexSha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},"evidence":[{"packageId":"mod:publisher.example","version":"1.0.0","artifact":{"sha256":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","byteLength":10,"mediaType":"application/vnd.daoyuan.dymod+zip"},"releaseDocumentSha256":"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"}],"source":{"componentSelection":null,"packages":[{"release":{"packageId":"mod:publisher.example","version":"1.0.0","artifactSha256":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","releaseDocumentSha256":"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"},"entries":[{"entryId":"worldbook-entry","kind":"worldbook","enabled":true},{"entryId":"regex-entry","kind":"regex","enabled":false}]}],"cardRegexes":[],"primaryWorldbooks":[{"sourceId":"primary_0123456789","enabled":true}]},"target":{"componentSelection":{"coreVersion":"5.3.0","cardManifestHash":"sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd","selectedComponentIds":["daoyuan.a","daoyuan.b"]},"packages":[{"release":{"packageId":"mod:publisher.example","version":"1.0.0","artifactSha256":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","releaseDocumentSha256":"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"},"installationOwnership":"manual","entries":[{"entryId":"worldbook-entry","kind":"worldbook","enabled":true,"body":{"mode":"preserve-current"}},{"entryId":"character-entry","kind":"character","enabled":true,"body":{"mode":"restore-signed"}},{"entryId":"regex-entry","kind":"regex","enabled":true,"body":{"mode":"restore-signed"}}]}],"cardRegexes":[],"primaryWorldbooks":[{"sourceId":"primary_0123456789","enabled":false}]}},"registrySnapshot":{"descriptorBytes":{"$bytes":[1,2]},"indexBytes":{"$bytes":[3]}},"artifacts":[{"release":{"packageId":"mod:publisher.example","version":"1.0.0","artifact":{"sha256":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","byteLength":10,"mediaType":"application/vnd.daoyuan.dymod+zip"},"releaseDocumentSha256":"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"},"releaseDocumentBytes":{"$bytes":[4]},"artifactBytes":{"$bytes":[5,6]}}]}}',
+    ];
+    const frameJson = (value: unknown) => JSON.stringify(value, (_key, item: unknown) => (
+      item instanceof Uint8Array ? { $bytes: [...item] } : item
+    ));
+    const base = { source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE, channelId, sessionNonce };
+    const release = {
+      packageId: 'mod:publisher.example',
+      version: '1.0.0',
+      artifactSha256: 'b'.repeat(64),
+      releaseDocumentSha256: 'c'.repeat(64),
+    };
+    const evidence = {
+      packageId: release.packageId,
+      version: release.version,
+      artifact: { sha256: release.artifactSha256, byteLength: 10, mediaType: 'application/vnd.daoyuan.dymod+zip' },
+      releaseDocumentSha256: release.releaseDocumentSha256,
+    };
+    const messages = [
+      { ...base, type: 'handshake', actionId: 'connect_0123456789', capabilities: { pageOwnedChrome: true } },
+      { ...base, type: 'capture-snapshot', actionId: 'action_0123456789' },
+      { ...base, type: 'apply-prepared', actionId: 'action_0123456789', previewId: 'preview_0123456789' },
+      { ...base, type: 'terminal-ack', actionId: 'action_0123456789' },
+      { ...base, type: 'cancel', actionId: 'action_0123456789' },
+      { ...base, type: 'dismiss-modal', actionId: 'connect_0123456789' },
+      {
+        ...base,
+        type: 'prepare-apply',
+        actionId: 'action_0123456789',
+        plan: {
+          ...emptySourceTargetPlan,
+          evidence: [evidence],
+          source: {
+            componentSelection: null,
+            packages: [{
+              release,
+              contentVersion: 1,
+              entries: [
+                { entryId: 'worldbook-entry', kind: 'worldbook', enabled: true },
+                { entryId: 'regex-entry', kind: 'regex', enabled: false },
+              ],
+            }],
+            cardRegexes: [],
+            primaryWorldbooks: [{ sourceId: 'primary_0123456789', enabled: true }],
+          },
+          target: {
+            componentSelection: {
+              coreVersion: '5.3.0',
+              cardManifestHash: `sha256:${'d'.repeat(64)}`,
+              selectedComponentIds: ['daoyuan.b', 'daoyuan.a', 'daoyuan.b'],
+            },
+            packages: [{
+              release,
+              installationOwnership: 'manual',
+              contentVersion: 1,
+              entries: [
+                { entryId: 'worldbook-entry', kind: 'worldbook', enabled: true, body: { mode: 'preserve-current' } },
+                { entryId: 'character-entry', kind: 'character', enabled: true, body: { mode: 'restore-signed' } },
+                { entryId: 'regex-entry', kind: 'regex', enabled: true, body: { mode: 'restore-signed' } },
+              ],
+            }],
+            cardRegexes: [],
+            primaryWorldbooks: [{ sourceId: 'primary_0123456789', enabled: false }],
+          },
+        },
+        registrySnapshot: { descriptorBytes: new Uint8Array([1, 2]), indexBytes: new Uint8Array([3]) },
+        artifacts: [{ release: evidence, releaseDocumentBytes: new Uint8Array([4]), artifactBytes: new Uint8Array([5, 6]) }],
+      },
+    ].map((message) => workshopTavernFrameMessageDataSchemaV2.parse(message));
+
+    expect(messages.map((message) => frameJson(workshopTavernFrameMessageCodec.encode(message))))
+      .toEqual(shippedFrames);
+    expect(messages.map((message) => frameJson(workshopTavernFrameMessageCodec.encodeAt(1, message))))
+      .toEqual(shippedFrames);
+    for (const message of messages) {
+      expect(workshopTavernFrameMessageCodec.decode(workshopTavernFrameMessageCodec.encode(message)).data)
+        .toEqual(message);
+    }
   });
 
   it('rejects every pre-rebaseline envelope instead of migrating it', () => {
@@ -690,7 +808,7 @@ describe('Workshop Tavern protocol codecs', () => {
         actionId: 'action_0123456789',
       },
     }).success).toBe(false);
-    const currentFrame = encodeWorkshopTavernFrameMessage({
+    const currentFrame = workshopTavernFrameMessageCodec.encode({
       source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
       channelId,
       sessionNonce,
@@ -731,7 +849,7 @@ describe('Workshop Tavern protocol codecs', () => {
 
   it('binds page-owned modal lifecycle messages to the current attempt', () => {
     const attemptId = 'connect_0123456789';
-    const handshake = encodeWorkshopTavernFrameMessage({
+    const handshake = workshopTavernFrameMessageCodec.encode({
       source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
       channelId,
       sessionNonce,
@@ -739,7 +857,7 @@ describe('Workshop Tavern protocol codecs', () => {
       actionId: attemptId,
       capabilities: { pageOwnedChrome: true },
     });
-    const dismiss = encodeWorkshopTavernFrameMessage({
+    const dismiss = workshopTavernFrameMessageCodec.encode({
       source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
       channelId,
       sessionNonce,
@@ -1795,5 +1913,24 @@ describe('Workshop Tavern shared apply rules', () => {
       [worldbook],
       [...inventory, { ...worldbook, kind: 'character' }],
     )).toBe(false);
+  });
+});
+
+describe('Workshop Tavern plan entry kinds', () => {
+  it('names only the installable kinds of each entry-content version in plan v2', () => {
+    for (const schema of [workshopTavernPlanSourcePackageSchemaV2, workshopTavernPlanTargetPackageSchemaV2]) {
+      for (const member of schema.options) {
+        const version = member.shape.contentVersion.value;
+        expect(member.shape.entries.element.shape.kind.options).toEqual(installableWorkshopEntryKindsAt(version));
+      }
+      expect(schema.options.map((member) => member.shape.contentVersion.value))
+        .toEqual(WORKSHOP_ENTRY_CONTENT_VERSIONS);
+    }
+  });
+
+  it('keeps the frozen plan v1 kinds', () => {
+    for (const schema of [workshopTavernPlanSourcePackageSchemaV1, workshopTavernPlanTargetPackageSchemaV1]) {
+      expect(schema.shape.entries.element.shape.kind.options).toEqual(['worldbook', 'character', 'regex']);
+    }
   });
 });

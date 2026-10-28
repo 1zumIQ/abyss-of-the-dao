@@ -2,7 +2,7 @@ import 'server-only';
 
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { compareBinaryText } from '@daoyuan/domain/resolution';
-import type { AuthoringDraftDataV3, authoringDraftCodec } from '@daoyuan/domain/mod-content';
+import type { AuthoringDraftData, authoringDraftCodec } from '@daoyuan/domain/mod-content';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {
   submissionContentCodec,
@@ -50,7 +50,7 @@ export type ValidationDraftReader = (
   draft: ValidationDraftStorageRow,
 ) => Promise<Readonly<{
   envelope: ReturnType<typeof authoringDraftCodec.encode>;
-  data: AuthoringDraftDataV3;
+  data: AuthoringDraftData;
 }>>;
 
 export type DrizzleWorkshopValidationPersistenceOptions = Readonly<{

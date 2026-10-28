@@ -9,10 +9,8 @@ import { ResourceReferenceRewriteError } from './contracts';
 import { rewriteCssResourceReferences } from './css';
 import { rewriteMarkdownResourceReferences } from './markdown';
 
-import {
-  isWorkshopEntityEntry,
-  WORKSHOP_PACKAGE_MARKDOWN_VIRTUAL_PATH,
-} from '@daoyuan/domain/mod-content';
+import { WORKSHOP_PACKAGE_MARKDOWN_VIRTUAL_PATH } from '@daoyuan/domain/mod-content';
+import { isWorkshopEntityEntry } from '@daoyuan/domain/entry-content/facts';
 
 function assertExactStyleOrder(
   styles: Readonly<Record<string, string>>,

@@ -1,7 +1,7 @@
 'use client';
 import { translate, DEFAULT_LOCALE, type Locale } from '@daoyuan/i18n/core';
 import { useTranslations, useLocale } from '@daoyuan/i18n/react';
-import { messages } from './messages';
+import { messages } from '../messages';
 
 
 import { Button } from '@daoyuan/ui/button';
@@ -38,13 +38,8 @@ import type {
 } from '@daoyuan/editor/authoring/domain';
 import { HelpHint } from '@daoyuan/ui/help-hint';
 
-import {
-  WORKSHOP_ENTRY_TEXT_MAX_LENGTH,
-  workshopScriptDataSchemaV1,
-  type DraftEntryV1,
-  type DraftEntryV3,
-  type WorldbookTriggerV1,
-} from '@daoyuan/domain/mod-content';
+import { WORKSHOP_ENTRY_TEXT_MAX_LENGTH } from '@daoyuan/domain/mod-content';
+import { workshopScriptDataSchemaV1, type WorldbookTriggerV1 } from '@daoyuan/domain/entry-content/kind-content';
 import { ArrowDown, ArrowUp, Trash2 } from 'lucide-react';
 
 import {
@@ -62,15 +57,17 @@ import {
   type WorldbookAdvancedFieldKey,
 } from './advanced-field-metadata';
 import { KeywordChips } from '@daoyuan/editor/ui/components/keyword-chips';
+import type {
+  DraftRegexEntryV1,
+  DraftScriptEntryV1,
+  DraftWorldbookEntityV1,
+} from '@daoyuan/domain/entry-content/draft-content';
 
 
-type WorldbookDraft = Extract<
-  DraftEntryV1,
-  { type: 'worldbook' }
->['content']['worldbook'];
+type WorldbookDraft = DraftWorldbookEntityV1['worldbook'];
 type WorldbookExtensionsDraft = WorldbookDraft['extensions'];
-type RegexDraft = Extract<DraftEntryV1, { type: 'regex' }>['content'];
-type ScriptDraft = Extract<DraftEntryV3, { type: 'script' }>['content'];
+type RegexDraft = DraftRegexEntryV1;
+type ScriptDraft = DraftScriptEntryV1;
 
 function EntryMarkdownPreviewLoading() {
   const translateCopy = useTranslations(messages);
@@ -82,7 +79,7 @@ function EntryMarkdownPreviewLoading() {
 }
 
 const AuthoringMarkdownPreview = dynamic(
-  () => import('../../components/markdown-view/AuthoringMarkdownPreview')
+  () => import('@daoyuan/editor/authoring/ui/components/markdown-view/AuthoringMarkdownPreview')
     .then((module) => module.AuthoringMarkdownPreview),
   {
     ssr: false,

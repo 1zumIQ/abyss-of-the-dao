@@ -147,7 +147,8 @@ function fixture(availability: 'available' | 'yanked' = 'available') {
     publisher: null,
     releases: [commonRelease],
   });
-  return { document, workshopPackage };
+  // Spread into derived documents, which then carry later kinds and orderings.
+  return { document: { ...document, contentVersion: 2 as const }, workshopPackage };
 }
 
 function collectKeys(input: unknown, keys = new Set<string>()): Set<string> {

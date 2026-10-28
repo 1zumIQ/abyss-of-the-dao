@@ -50,15 +50,31 @@ describe('Draft entry mutation contracts', () => {
       schemaVersion: 1,
       data: { draftId, expectedRevision: 0, type: 'worldbook', label: '雪境' },
     });
-    // V1 keeps its meaning and cannot name a script; V2 adds script entries.
+    // V1 keeps its meaning and cannot name a script; V2 names a script at entry-content 2.
     expect(createDraftEntryCommandSchema.safeParse({
       schemaVersion: 1,
       data: { draftId, expectedRevision: 0, type: 'script', label: '状态栏' },
     }).success).toBe(false);
     expect(createDraftEntryCommandSchema.safeParse({
       schemaVersion: 2,
-      data: { draftId, expectedRevision: 0, type: 'script', label: '状态栏' },
+      data: { draftId, expectedRevision: 0, contentVersion: 2, type: 'script', label: '状态栏' },
     }).success).toBe(true);
+    for (const contentVersion of [undefined, 1, 3]) {
+      expect(createDraftEntryCommandSchema.safeParse({
+        schemaVersion: 2,
+        data: { draftId, expectedRevision: 0, contentVersion, type: 'script', label: '状态栏' },
+      }).success).toBe(false);
+    }
+    expect(createDraftEntryCommandSchema.safeParse({
+      schemaVersion: 2,
+      data: {
+        draftId,
+        expectedRevision: 0,
+        contentVersion: 2,
+        type: 'character',
+        label: 'c'.repeat(IMAGE_NAME_MAX_LENGTH + 1),
+      },
+    }).success).toBe(false);
     expect(createDraftEntryCommandSchema.safeParse({
       schemaVersion: 3,
       data: { draftId, expectedRevision: 0, type: 'worldbook', label: '雪境' },
