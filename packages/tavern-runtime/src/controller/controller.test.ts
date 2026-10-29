@@ -2863,6 +2863,61 @@ describe('Workshop Tavern controller', () => {
     expect(managedLedger(harness.adapter).packages.map((pkg) => pkg.packageId)).toEqual([packageId]);
   });
 
+  it('rejects restoring an installed entry the user moved into their own Worldbook', async () => {
+    const harness = createHarness();
+    const initialSnapshot = await capture(harness);
+    await apply(harness, plan(initialSnapshot.snapshotId), 'action_apply_moved_entry_install_01');
+    const managedBook = harness.adapter.state.worldbooks[0]!;
+    const installed = managedBook.entries.find((candidate) => (
+      inspectWorkshopTavernEntryIdentity(candidate).status === 'valid'
+    ))!;
+    // SillyTavern's entry move keeps every field and removes the original.
+    const moved = { ...clone(installed), uid: 900 };
+    harness.adapter.state = {
+      ...harness.adapter.state,
+      bindings: { ...harness.adapter.state.bindings, primary: 'User Primary' },
+      worldbooks: [
+        { ...managedBook, entries: managedBook.entries.filter((candidate) => candidate !== installed) },
+        ...harness.adapter.state.worldbooks.slice(1),
+        { name: 'User Primary', entries: [moved] },
+      ],
+    };
+    const before = clone(harness.adapter.state);
+    const snapshot = await capture(harness);
+    const restorePlan = plan(snapshot.snapshotId);
+    harness.adapter.calls.length = 0;
+    await harness.send({
+      ...frameBase(),
+      type: 'prepare-apply',
+      actionId: 'action_prepare_moved_entry_01',
+      plan: restorePlan,
+      registrySnapshot: registrySnapshotTransfer(),
+      artifacts: [artifactTransfer(restorePlan)],
+    });
+
+    // Restoring it would leave two active copies, so nothing is prepared or written.
+    expect(harness.emitted.at(-1)).toMatchObject({
+      type: 'failure',
+      code: 'verification-failed',
+      partial: false,
+      diagnostic: {
+        stage: 'target-materialization',
+        field: 'worldbook',
+        reason: 'source-marker-worldbook-uncovered',
+        packageId,
+        entryId,
+      },
+    });
+    expect(harness.adapter.calls).toEqual([]);
+    expect(harness.adapter.state).toEqual(before);
+
+    // Removing the package creates no copy, so the moved entry stays the user's.
+    const removed = await capture(harness);
+    await apply(harness, removalPlan(removed.snapshotId, [packageId]), 'action_apply_moved_entry_remove_01');
+    expect(harness.adapter.state.worldbooks.find(({ name }) => name === 'User Primary')?.entries)
+      .toEqual([moved]);
+  });
+
   it('names the package entry of an unclaimed marker outside the managed Worldbook', async () => {
     const adapter = new FakeAdapter();
     // A marker the shared reader accepts but no signed release writes (lowercase namespace).
