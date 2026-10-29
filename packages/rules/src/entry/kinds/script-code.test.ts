@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   WORKSHOP_SCRIPT_CODE_MAX_NESTING,
   analyzeTavernHelperScriptCode,
+  tavernHelperScriptModule,
 } from './script-code';
 
 const codes = (content: string) => analyzeTavernHelperScriptCode(content).map(({ code }) => code);
@@ -80,6 +81,15 @@ describe('Tavern Helper script code analysis', () => {
     })]);
     // Without a closing fence the host runs the content itself.
     expect(codes('```js\nconst ok = 1;')).toEqual(['script_syntax_invalid']);
+  });
+
+  it('exposes the module text the host runs with its offset in the content', () => {
+    const content = "\n```javascript\nconst ok = 1;\nimport x from 'y';\n```\n";
+    expect(tavernHelperScriptModule(content)).toEqual({
+      code: "const ok = 1;\nimport x from 'y';",
+      offset: content.indexOf('const'),
+    });
+    expect(tavernHelperScriptModule('```js\nconst ok = 1;')).toEqual({ code: '```js\nconst ok = 1;', offset: 0 });
   });
 
   it('reports text that would end the inline module script early', () => {

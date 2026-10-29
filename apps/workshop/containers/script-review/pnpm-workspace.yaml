@@ -1,0 +1,5 @@
+# Installs only the Script Review Sandbox runner's pinned analysis tools. This
+# directory is not a monorepo workspace package.
+allowBuilds:
+  # webcrack's string-array decoder loads isolated-vm's bundled prebuilt binary.
+  isolated-vm: false

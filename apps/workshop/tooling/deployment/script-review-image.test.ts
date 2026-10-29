@@ -1,0 +1,55 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+
+import { describe, expect, it } from 'vitest';
+
+import { SCRIPT_REVIEW_TOOLS } from '@daoyuan/script-review/workflow/sandbox';
+
+const projectRoot = resolve(import.meta.dirname, '../..');
+const monorepoRoot = resolve(projectRoot, '../..');
+const image = resolve(projectRoot, 'containers/script-review');
+const read = (path: string) => readFileSync(path, 'utf8');
+const imageManifest = JSON.parse(read(resolve(image, 'package.json'))) as { dependencies: Record<string, string> };
+const imageLock = read(resolve(image, 'pnpm-lock.yaml'));
+const workspace = read(resolve(monorepoRoot, 'pnpm-workspace.yaml'));
+const PACKAGES = Object.freeze({ 'js-x-ray': '@nodesecure/js-x-ray', webcrack: 'webcrack' });
+
+/** A YAML key as pnpm writes it: scoped names are quoted. */
+function yamlKey(name: string): string {
+  return (name.startsWith('@') ? `'${name}'` : name).replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
+}
+
+function catalogVersion(name: string): string | undefined {
+  return new RegExp(`^ {2}${yamlKey(name)}: (\\S+)$`, 'mu').exec(workspace)?.[1];
+}
+
+function lockedVersion(name: string): string | undefined {
+  return new RegExp(`^ {6}${yamlKey(name)}:\\n {8}specifier: \\S+\\n {8}version: ([^(\\s]+)`, 'mu')
+    .exec(imageLock)?.[1];
+}
+
+describe('Script Review Sandbox image', () => {
+  it('runs the exact runner Script Review tests', () => {
+    expect(
+      read(resolve(image, 'runner.ts')),
+      'Copy packages/script-review/src/sandbox/runner.ts to apps/workshop/containers/script-review/runner.ts',
+    ).toBe(read(resolve(monorepoRoot, 'packages/script-review/src/sandbox/runner.ts')));
+  });
+
+  it('pins the tool versions every report records, as the tests run them', () => {
+    for (const { name, version } of SCRIPT_REVIEW_TOOLS) {
+      const packageName = PACKAGES[name];
+      expect(imageManifest.dependencies[packageName], packageName).toBe(version);
+      expect(lockedVersion(packageName), packageName).toBe(version);
+      expect(catalogVersion(packageName), packageName).toBe(version);
+    }
+    expect(imageManifest.dependencies.acorn).toBe(catalogVersion('acorn'));
+  });
+
+  it('runs the Node release the repository develops and tests on', () => {
+    const { devEngines } = JSON.parse(read(resolve(monorepoRoot, 'package.json'))) as {
+      devEngines: { runtime: { version: string } };
+    };
+    expect(read(resolve(image, 'Dockerfile'))).toContain(`FROM node:${devEngines.runtime.version}-bookworm-slim@sha256:`);
+  });
+});

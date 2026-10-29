@@ -9,8 +9,10 @@ import { worldbookRulesKind } from './worldbook';
 export type { AuthoringEntryFinding, RulesEntryKind } from './behavior';
 export { ENTRY_RECURSION_ACTIVATION_FINDING_CODE } from './entity';
 export {
+  tavernHelperScriptModule,
   WORKSHOP_SCRIPT_CODE_MAX_NESTING,
   type ScriptCodeFindingCode,
+  type TavernHelperScriptModule,
 } from './script-code';
 
 type RulesEntryKinds = { readonly [Kind in WorkshopEntryKind]: RulesEntryKind<Kind> };

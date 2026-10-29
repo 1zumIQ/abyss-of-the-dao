@@ -12,17 +12,21 @@
     "./server/report-storage": "./src/server/report-storage.ts",
     "./server/workflow-dispatch-persistence": "./src/server/workflow-dispatch-persistence.ts",
     "./workflow/analysis": "./src/workflow/analysis.ts",
-    "./workflow/stages": "./src/workflow/stages.ts"
+    "./workflow/sandbox": "./src/workflow/sandbox.ts",
+    "./workflow/stages": "./src/workflow/stages.ts",
+    "./workflow/tool-stages": "./src/workflow/tool-stages.ts",
+    "./testing/script-fixtures": "./testing/script-fixtures.ts"
   },
   "scripts": {
     "typecheck": "tsrs -p tsconfig.json --noEmit && tsrs -p tsconfig.test.json --noEmit",
-    "lint": "node ../../tooling/verification/lint.mjs src vitest.config.ts --max-warnings=0",
+    "lint": "node ../../tooling/verification/lint.mjs src testing vitest.config.ts --max-warnings=0",
     "test:unit": "vitest run --config vitest.config.ts"
   },
   "dependencies": {
     "@daoyuan/blob": "workspace:*",
     "@daoyuan/database": "workspace:*",
     "@daoyuan/domain": "workspace:*",
+    "@daoyuan/rules": "workspace:*",
     "@daoyuan/schema": "workspace:*",
     "@daoyuan/workflow-dispatch": "workspace:*",
     "@daoyuan/workshop-observability": "workspace:*",
@@ -33,10 +37,13 @@
   },
   "devDependencies": {
     "@daoyuan/config": "workspace:*",
+    "@nodesecure/js-x-ray": "catalog:",
     "@types/node": "catalog:",
+    "acorn": "catalog:",
     "eslint": "catalog:",
     "tsrs": "catalog:",
     "typescript": "catalog:",
-    "vitest": "catalog:"
+    "vitest": "catalog:",
+    "webcrack": "catalog:"
   }
 }

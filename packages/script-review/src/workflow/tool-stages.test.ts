@@ -1,0 +1,336 @@
+import { describe, expect, it, vi } from 'vitest';
+
+import type { ScriptReviewScriptSource } from '@daoyuan/script-review/server/persistence';
+
+import {
+  SCRIPT_REVIEW_TOOLS,
+  scriptReviewRunnerOutputCodec,
+  type ScriptReviewRunnerJob,
+  type ScriptReviewRunnerOutput,
+  type ScriptReviewRunnerSpan,
+  type ScriptReviewSandboxResult,
+  type ScriptReviewScanResult,
+} from './sandbox';
+import type { ScriptReviewStageInput } from './stages';
+import { createScriptReviewToolStages } from './tool-stages';
+
+const scriptA = 'entry_019b1022-8a8e-7a86-96e8-3d458ac32001';
+const scriptB = 'entry_019b1022-8a8e-7a86-96e8-3d458ac32002';
+const input: ScriptReviewStageInput = {
+  attemptId: '019b1022-8a8e-7a86-96e8-3d458ac32101',
+  submissionId: '019b1022-8a8e-7a86-96e8-3d458ac32102',
+  snapshotHash: 'b'.repeat(64),
+  scriptEntryIds: [scriptA, scriptB],
+};
+const scripts: readonly ScriptReviewScriptSource[] = [
+  { entryId: scriptA, content: 'eval(input);' },
+  { entryId: scriptB, content: 'render();' },
+];
+
+type Scan = ScriptReviewScanResult;
+const [jsXRay, webcrack] = SCRIPT_REVIEW_TOOLS;
+
+function exited(output: ScriptReviewRunnerOutput): ScriptReviewSandboxResult {
+  return { kind: 'exited', exitCode: 0, stdout: scriptReviewRunnerOutputCodec.encodeJson(output) };
+}
+
+function scan(warnings: Scan['warnings'] = [], indicators: Scan['indicators'] = []): Scan {
+  return { ok: true, operation: 'scan', version: jsXRay.version, warnings, indicators };
+}
+
+function span(line: number, startColumn: number, endColumn: number): ScriptReviewRunnerSpan {
+  return { start: { line, column: startColumn }, end: { line, column: endColumn } };
+}
+
+const evalWarning: Scan['warnings'][number] = {
+  kind: 'unsafe-stmt',
+  value: 'eval',
+  severity: 'Warning',
+  spans: [span(1, 0, 11)],
+};
+
+function harness(options: Readonly<{
+  run?: (job: ScriptReviewRunnerJob, timeoutMs: number) => Promise<ScriptReviewSandboxResult>;
+  read?: () => Promise<unknown>;
+  now?: () => number;
+}> = {}) {
+  const views = new Map<string, string>();
+  const sandbox = {
+    run: vi.fn(options.run ?? (async (job: ScriptReviewRunnerJob) => exited(job.operation === 'scan'
+      ? scan()
+      : { ok: true, operation: 'deobfuscate', version: webcrack.version, code: null, modules: [] }))),
+    release: vi.fn(async () => undefined),
+  };
+  const derivedViews = {
+    clear: vi.fn(async () => views.clear()),
+    write: vi.fn(async (view: { entryId: string; derivedViewId: string }, code: string) => {
+      views.set(`${view.entryId}/${view.derivedViewId}`, code);
+    }),
+    read: vi.fn(async (view: { entryId: string; derivedViewId: string }) => (
+      views.get(`${view.entryId}/${view.derivedViewId}`) ?? null
+    )),
+  };
+  const openSandbox = vi.fn(() => sandbox);
+  const stages = createScriptReviewToolStages<string>({
+    persistence: {
+      readSubmissionScripts: vi.fn(async () => (options.read
+        ? await options.read()
+        : { ok: true, value: scripts }) as never),
+    },
+    runTransaction: (operation) => operation('transaction'),
+    openSandbox,
+    derivedViews,
+    ...(options.now === undefined ? {} : { now: options.now }),
+  });
+  return { stages, sandbox, openSandbox, derivedViews, views };
+}
+
+describe('Script Review tool stages', () => {
+  it('scans every script in one released container per stage run', async () => {
+    const { stages, sandbox, openSandbox } = harness({
+      run: async (job) => exited(job.code === 'eval(input);' ? scan([evalWarning]) : scan()),
+    });
+
+    await expect(stages.originalScan(input)).resolves.toMatchObject({
+      outcome: 'succeeded',
+      output: { comments: [{ entryId: scriptA, title: 'Dynamic code evaluation', riskLevel: 'medium' }] },
+    });
+    expect(openSandbox).toHaveBeenCalledExactlyOnceWith(input, 'original_scan');
+    expect(sandbox.run.mock.calls.map(([job, timeoutMs]) => [job, timeoutMs])).toEqual([
+      [{ operation: 'scan', code: 'eval(input);' }, 120_000],
+      [{ operation: 'scan', code: 'render();' }, 120_000],
+    ]);
+    expect(sandbox.release).toHaveBeenCalledOnce();
+  });
+
+  it('reports unavailable or mismatched source as a final failure without a Sandbox', async () => {
+    for (const read of [
+      async () => ({ ok: false, code: 'snapshot_mismatch' }),
+      async () => ({ ok: true, value: [scripts[0]] }),
+    ]) {
+      const { stages, openSandbox } = harness({ read });
+      await expect(stages.originalScan(input)).resolves.toEqual({
+        outcome: 'failed',
+        failure: {
+          code: 'SCRIPT_REVIEW_SOURCE_UNAVAILABLE',
+          retryable: false,
+          safeMessage: 'The submitted script source could not be verified',
+        },
+      });
+      expect(openSandbox).not.toHaveBeenCalled();
+    }
+  });
+
+  it.each([
+    ['unavailable Sandbox', { kind: 'unavailable' }, 'SCRIPT_REVIEW_SANDBOX_UNAVAILABLE', true],
+    ['timeout', { kind: 'timed_out' }, 'SCRIPT_REVIEW_JS_X_RAY_TIMEOUT', false],
+    ['crashed runner', { kind: 'exited', exitCode: 137, stdout: '' }, 'SCRIPT_REVIEW_JS_X_RAY_FAILED', false],
+    ['unreadable source', exited({ ok: false, reason: 'parse_failed' }), 'SCRIPT_REVIEW_JS_X_RAY_PARSE_FAILED', false],
+    ['tool error', exited({ ok: false, reason: 'tool_failed' }), 'SCRIPT_REVIEW_JS_X_RAY_FAILED', false],
+    ['unexpected tool version', exited({ ...scan(), version: `${jsXRay.version}-other` }), 'SCRIPT_REVIEW_TOOL_VERSION_MISMATCH', true],
+  ] as const)('reports a %s as incomplete analysis, never as no findings', async (_case, result, code, retryable) => {
+    const { stages, sandbox } = harness({ run: async () => result as ScriptReviewSandboxResult });
+
+    await expect(stages.originalScan(input)).resolves.toMatchObject({
+      outcome: 'failed',
+      failure: { code, retryable },
+    });
+    // The first script's failure fails the stage; the container is still released.
+    expect(sandbox.run).toHaveBeenCalledOnce();
+    expect(sandbox.release).toHaveBeenCalledOnce();
+  });
+
+  it('names the script a tool failed on', async () => {
+    const { stages } = harness({ run: async () => exited({ ok: false, reason: 'parse_failed' }) });
+
+    await expect(stages.originalScan(input)).resolves.toMatchObject({
+      failure: { safeMessage: `JS-X-Ray could not parse the original source of script ${scriptA}` },
+    });
+  });
+
+  it.each([
+    ['an unreadable result', '{"ok":true}'],
+    ['a result of another protocol version', '{"schemaVersion":2,"data":{"ok":false,"reason":"tool_failed"}}'],
+    ['a runner that rejected the job', '{"schemaVersion":1,"data":{"ok":false,"reason":"job_rejected"}}'],
+  ])('throws %s so the core retries, still releasing the container', async (_case, stdout) => {
+    const { stages, sandbox } = harness({ run: async () => ({ kind: 'exited', exitCode: 0, stdout }) });
+
+    await expect(stages.originalScan(input)).rejects.toThrow();
+    expect(sandbox.release).toHaveBeenCalledOnce();
+  });
+
+  it('gives each job at most the time left in its stage run', async () => {
+    let clock = 0;
+    const { stages, sandbox } = harness({
+      now: () => clock,
+      run: async () => {
+        clock += 11 * 60_000;
+        return exited(scan());
+      },
+    });
+
+    await expect(stages.originalScan(input)).resolves.toMatchObject({ outcome: 'succeeded' });
+    expect(sandbox.run.mock.calls.map(([, timeoutMs]) => timeoutMs)).toEqual([120_000, 60_000]);
+  });
+
+  it('ends the stage as a visible timeout before the core step times out', async () => {
+    let clock = 0;
+    const { stages, sandbox } = harness({
+      now: () => clock,
+      run: async () => {
+        clock += 12 * 60_000;
+        return exited(scan());
+      },
+    });
+
+    await expect(stages.originalScan(input)).resolves.toMatchObject({
+      outcome: 'failed',
+      failure: { code: 'SCRIPT_REVIEW_SANDBOX_STAGE_TIMEOUT', retryable: false },
+    });
+    expect(sandbox.run).toHaveBeenCalledOnce();
+    expect(sandbox.release).toHaveBeenCalledOnce();
+  });
+
+  it('fails a scan whose findings alone exceed the report comment limit', async () => {
+    const warnings = Array.from({ length: 201 }, (_, index) => ({ ...evalWarning, value: `eval${index}` }));
+    const { stages } = harness({ run: async () => exited(scan(warnings)) });
+
+    await expect(stages.originalScan(input)).resolves.toMatchObject({
+      outcome: 'failed',
+      failure: { code: 'SCRIPT_REVIEW_ORIGINAL_SCAN_TOO_MANY_FINDINGS', retryable: false },
+    });
+  });
+
+  describe('deobfuscation', () => {
+    const deobfuscated = (code: string | null, modules: string[] = []): ScriptReviewSandboxResult => exited({
+      ok: true,
+      operation: 'deobfuscate',
+      version: webcrack.version,
+      code,
+      modules,
+    });
+
+    it('stores useful webcrack output as derived views and returns only their IDs', async () => {
+      const { stages, derivedViews, views } = harness({
+        run: async (job) => job.code === 'eval(input);' ? deobfuscated('eval(input)', ['a()', 'b()']) : deobfuscated(null),
+      });
+
+      await expect(stages.deobfuscate(input)).resolves.toEqual({
+        outcome: 'succeeded',
+        output: {
+          derivedViews: [
+            { entryId: scriptA, derivedViewId: 'webcrack' },
+            { entryId: scriptA, derivedViewId: 'webcrack.module-1' },
+            { entryId: scriptA, derivedViewId: 'webcrack.module-2' },
+          ],
+        },
+      });
+      expect(derivedViews.clear).toHaveBeenCalledOnce();
+      expect([...views]).toEqual([
+        [`${scriptA}/webcrack`, 'eval(input)'],
+        [`${scriptA}/webcrack.module-1`, 'a()'],
+        [`${scriptA}/webcrack.module-2`, 'b()'],
+      ]);
+    });
+
+    it('is not applicable when webcrack changes no script', async () => {
+      const { stages } = harness({ run: async () => deobfuscated(null) });
+
+      await expect(stages.deobfuscate(input)).resolves.toEqual({
+        outcome: 'not_applicable',
+        detail: 'webcrack output has the same syntax as the original source',
+      });
+    });
+
+    it('keeps no partial views when any script fails', async () => {
+      const { stages, sandbox, views } = harness({
+        run: async (job) => job.code === 'eval(input);'
+          ? deobfuscated('eval(input)')
+          : exited({ ok: false, reason: 'output_too_large' }),
+      });
+
+      await expect(stages.deobfuscate(input)).resolves.toMatchObject({
+        outcome: 'failed',
+        failure: { code: 'SCRIPT_REVIEW_WEBCRACK_OUTPUT_TOO_LARGE', retryable: false },
+      });
+      expect(views.size).toBe(0);
+      expect(sandbox.release).toHaveBeenCalledOnce();
+    });
+
+    it('keeps no partial views when a later job throws', async () => {
+      const transport = new Error('Durable Object reset');
+      const { stages, sandbox, views } = harness({
+        run: async (job) => {
+          if (job.code === 'eval(input);') return deobfuscated('eval(input)');
+          throw transport;
+        },
+      });
+
+      await expect(stages.deobfuscate(input)).rejects.toBe(transport);
+      expect(views.size).toBe(0);
+      expect(sandbox.release).toHaveBeenCalledOnce();
+    });
+
+    it('refuses more unpacked modules than it covers', async () => {
+      const { stages, views } = harness({
+        run: async () => deobfuscated('bundle()', Array.from({ length: 64 }, (_, index) => `m${index}()`)),
+      });
+
+      await expect(stages.deobfuscate(input)).resolves.toMatchObject({
+        failure: { code: 'SCRIPT_REVIEW_WEBCRACK_TOO_MANY_VIEWS' },
+      });
+      expect(views.size).toBe(0);
+    });
+  });
+
+  describe('derived scan', () => {
+    const views = [
+      { entryId: scriptA, derivedViewId: 'webcrack' },
+      { entryId: scriptA, derivedViewId: 'webcrack.module-1' },
+    ];
+    const fetchIndicator: Scan['indicators'][number] = {
+      kind: 'url',
+      value: 'https://example.top/a',
+      spans: [span(1, 6, 29)],
+    };
+
+    it('reports only findings the original view lacks, once per script', async () => {
+      const { stages, derivedViews, sandbox } = harness({
+        run: async (job) => exited(job.code === 'eval(input);'
+          ? scan([evalWarning])
+          : scan([evalWarning], [fetchIndicator])),
+      });
+      await derivedViews.write(views[0]!, 'fetch("https://example.top/a"); eval(input);');
+      await derivedViews.write(views[1]!, 'fetch("https://example.top/a");');
+
+      const result = await stages.derivedScan({ ...input, derivedViews: views });
+      expect(result).toMatchObject({
+        outcome: 'succeeded',
+        output: {
+          comments: [{
+            title: 'Network address',
+            view: { kind: 'derived', derivedViewId: 'webcrack' },
+            location: { startLine: 1, startColumn: 7, endLine: 1, endColumn: 30 },
+            snippet: '"https://example.top/a"',
+            explanation: expect.stringContaining('Only the webcrack output shows it.'),
+          }],
+        },
+      });
+      // The original is rescanned as the baseline; scripts without views are not.
+      expect(sandbox.run.mock.calls.map(([job]) => job.code)).toEqual([
+        'eval(input);',
+        'fetch("https://example.top/a"); eval(input);',
+        'fetch("https://example.top/a");',
+      ]);
+    });
+
+    it('reports a derived view missing from the review workspace as a retryable failure', async () => {
+      const { stages } = harness();
+
+      await expect(stages.derivedScan({ ...input, derivedViews: views })).resolves.toMatchObject({
+        outcome: 'failed',
+        failure: { code: 'SCRIPT_REVIEW_DERIVED_VIEW_MISSING', retryable: true },
+      });
+    });
+  });
+});
