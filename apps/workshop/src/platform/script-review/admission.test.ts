@@ -3,7 +3,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
   defer: vi.fn(),
   dispatch: vi.fn(),
-  readSubmissionContainsScripts: vi.fn(),
+  readSubmissionScriptEntryIds: vi.fn(),
   admitInitialAttempt: vi.fn(),
   report: vi.fn(),
 }));
@@ -28,7 +28,7 @@ vi.mock('@/platform/workflow-dispatch/runtime', () => ({
 
 vi.mock('@daoyuan/script-review/server/drizzle-persistence', () => ({
   createDrizzleScriptReviewAttemptPersistence: () => ({
-    readSubmissionContainsScripts: mocks.readSubmissionContainsScripts,
+    readSubmissionScriptEntryIds: mocks.readSubmissionScriptEntryIds,
     admitInitialAttempt: mocks.admitInitialAttempt,
   }),
 }));
@@ -51,7 +51,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   deferredTask = undefined;
   mocks.defer.mockImplementation((task: () => Promise<void>) => { deferredTask = task; });
-  mocks.readSubmissionContainsScripts.mockResolvedValue({ ok: true, value: true });
+  mocks.readSubmissionScriptEntryIds.mockResolvedValue({ ok: true, value: ['script'] });
   mocks.admitInitialAttempt.mockResolvedValue({
     ok: true,
     value: { changed: true, attempt: { attemptId, status: 'pending' } },
@@ -69,7 +69,7 @@ it('admits and dispatches a committed script submission after the response', asy
 });
 
 it('reports each failed phase with its known outcome instead of throwing', async () => {
-  mocks.readSubmissionContainsScripts.mockResolvedValueOnce({ ok: false, code: 'data_integrity' });
+  mocks.readSubmissionScriptEntryIds.mockResolvedValueOnce({ ok: false, code: 'data_integrity' });
   deferWorkshopScriptReviewAdmission(submission, {});
   await deferredTask?.();
   expect(mocks.dispatch).not.toHaveBeenCalled();

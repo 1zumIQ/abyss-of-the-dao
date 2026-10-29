@@ -52,6 +52,11 @@ function admissionWith(dispatch: (attemptId: string) => Promise<unknown>) {
   return createScriptReviewAdmission({ persistence, runTransaction: inTransaction, dispatch });
 }
 
+const scriptEntryIds = () => inTransaction((transaction) => persistence.readSubmissionScriptEntryIds(
+  transaction,
+  { submissionId: ids.submission, expectedSnapshotHash: snapshotHash },
+));
+
 async function attemptRows() {
   const { rows } = await testDatabase.database.query<{ attempt_id: string; status: string }>(`
     select attempt_id, status from workshop_script_review_attempts where submission_id = $1
@@ -140,12 +145,14 @@ describe('Script Review admission of committed submissions', () => {
     });
     expect(dispatch).toHaveBeenCalledExactlyOnceWith(attempt!.attemptId);
     expect(rowsAtDispatch).toEqual([{ attempt_id: attempt!.attemptId, status: 'pending' }]);
+    await expect(scriptEntryIds()).resolves.toEqual({ ok: true, value: [expect.any(String)] });
   });
 
   it('admits nothing and dispatches nothing for a scriptless submission', async () => {
     await seedSubmission(createValidValidationDraft());
     const dispatch = vi.fn(async () => undefined);
 
+    await expect(scriptEntryIds()).resolves.toEqual({ ok: true, value: [] });
     await expect(admissionWith(dispatch)(submission)).resolves.toBeNull();
     expect(dispatch).not.toHaveBeenCalled();
     await expect(attemptRows()).resolves.toEqual([]);
@@ -160,18 +167,11 @@ describe('Script Review admission of committed submissions', () => {
     await expect(admit(submission)).resolves.toMatchObject({ attemptId: first!.attemptId });
     expect(dispatch).toHaveBeenCalledTimes(2);
 
-    await inTransaction((transaction) => persistence.settleAttempt(transaction, {
+    await inTransaction((transaction) => persistence.startAttempt(transaction, {
       attemptId: first!.attemptId,
-      status: 'failed',
-      failure: {
-        code: 'SCRIPT_REVIEW_DISPATCH_FAILED',
-        stage: 'dispatch',
-        retryable: true,
-        safeMessage: 'Script Review analysis could not start',
-      },
-      report: null,
+      workflowRunId: 'script-review-run',
     }));
-    await expect(admit(submission)).resolves.toMatchObject({ status: 'failed' });
+    await expect(admit(submission)).resolves.toMatchObject({ status: 'running' });
     expect(dispatch).toHaveBeenCalledTimes(2);
   });
 

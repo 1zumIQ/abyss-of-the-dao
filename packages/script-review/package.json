@@ -10,7 +10,9 @@
     "./server/drizzle-persistence": "./src/server/drizzle-persistence.ts",
     "./server/persistence": "./src/server/persistence.ts",
     "./server/report-storage": "./src/server/report-storage.ts",
-    "./server/workflow-dispatch-persistence": "./src/server/workflow-dispatch-persistence.ts"
+    "./server/workflow-dispatch-persistence": "./src/server/workflow-dispatch-persistence.ts",
+    "./workflow/analysis": "./src/workflow/analysis.ts",
+    "./workflow/stages": "./src/workflow/stages.ts"
   },
   "scripts": {
     "typecheck": "tsrs -p tsconfig.json --noEmit && tsrs -p tsconfig.test.json --noEmit",
@@ -23,6 +25,7 @@
     "@daoyuan/domain": "workspace:*",
     "@daoyuan/schema": "workspace:*",
     "@daoyuan/workflow-dispatch": "workspace:*",
+    "@daoyuan/workshop-observability": "workspace:*",
     "drizzle-orm": "catalog:",
     "server-only": "catalog:",
     "uuid": "catalog:",

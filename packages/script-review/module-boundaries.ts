@@ -5,11 +5,12 @@ const root = 'packages/script-review/src';
 export default {
   packageEntries: {
     // Attempt and report contracts stay browser-safe for report presentation;
-    // attempt persistence and private report storage run on the server.
+    // attempt persistence, private report storage and the analysis Workflow
+    // core run on the server.
     runtimeKind: (key) => key.startsWith('./domain') ? 'browser-safe' : 'server',
     toId: 'capability-directory',
     grouping: 'directory',
-    areaRoots: [`${root}/domain`, `${root}/server`],
+    areaRoots: [`${root}/domain`, `${root}/server`, `${root}/workflow`],
   },
   allowedEdges: {
     'script-review.domain': ['domain.mod-content'],
@@ -22,6 +23,11 @@ export default {
       'domain.submission',
       'script-review.domain',
       'workflow-dispatch',
+    ],
+    'script-review.workflow': [
+      'script-review.domain',
+      'script-review.server',
+      'workshop-observability.server',
     ],
   },
   entryFamilies: {

@@ -64,6 +64,8 @@ declare module 'cloudflare:workers' {
     IMAGES: ImagesBinding;
     WORKSHOP_VALIDATION_WORKFLOW: Workflow;
     WORKSHOP_PUBLICATION_WORKFLOW: Workflow;
+    // worker-configuration.d.ts types the Agent namespace for the Workers build.
+    WORKSHOP_SCRIPT_REVIEW_AGENT: unknown;
     WORKSHOP_ACCESS_FLAGS?: {
       getBooleanDetails(
         flagKey: string,

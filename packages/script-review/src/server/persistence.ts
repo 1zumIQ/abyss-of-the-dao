@@ -54,30 +54,35 @@ export type AdmitScriptReviewAttemptResult = Readonly<{
   attempt: ScriptReviewAttempt;
 }>;
 
-export type SettleScriptReviewAttemptRecord =
+/** The analysis Workflow run that owns an attempt once it starts it. */
+export type ScriptReviewAnalysisRun = Readonly<{
+  attemptId: string;
+  workflowRunId: string;
+}>;
+
+export type SettleScriptReviewAttemptRecord = ScriptReviewAnalysisRun & (
   | Readonly<{
-      attemptId: string;
       status: 'completed';
       report: ScriptReviewReportDescriptor;
     }>
   | Readonly<{
-      attemptId: string;
       status: 'failed';
       failure: ScriptReviewFailureDataV1;
       /** Present when partial evidence was saved; absent when the report itself failed. */
       report: ScriptReviewReportDescriptor | null;
-    }>;
+    }>
+);
 
 /**
- * Attempt repositories run inside the caller's transaction. Admission and
- * settlement replays with the same facts succeed without changes.
+ * Attempt repositories run inside the caller's transaction. Admission, start
+ * and settlement replays with the same facts succeed without changes.
  */
 export type ScriptReviewAttemptPersistence<Transaction> = Readonly<{
-  /** Whether the verified frozen content of the submitted snapshot has script entries. */
-  readSubmissionContainsScripts: (
+  /** Sorted script entry IDs of the verified frozen content of the submitted snapshot. */
+  readSubmissionScriptEntryIds: (
     transaction: Transaction,
     snapshot: Pick<AdmitScriptReviewAttemptRecord, 'submissionId' | 'expectedSnapshotHash'>,
-  ) => Promise<ScriptReviewPersistenceResult<boolean>>;
+  ) => Promise<ScriptReviewPersistenceResult<readonly string[]>>;
   admitInitialAttempt: (
     transaction: Transaction,
     record: AdmitScriptReviewAttemptRecord,
@@ -87,9 +92,13 @@ export type ScriptReviewAttemptPersistence<Transaction> = Readonly<{
     transaction: Transaction,
     record: AdmitScriptReviewAttemptRecord,
   ) => Promise<ScriptReviewPersistenceResult<AdmitScriptReviewAttemptResult>>;
+  /**
+   * Starts a pending attempt for one Workflow run and records that run unless
+   * dispatch acknowledged it already; only the same run replays or settles it.
+   */
   startAttempt: (
     transaction: Transaction,
-    attemptId: string,
+    run: ScriptReviewAnalysisRun,
   ) => Promise<ScriptReviewPersistenceResult<ScriptReviewAttempt>>;
   settleAttempt: (
     transaction: Transaction,

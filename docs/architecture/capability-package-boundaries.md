@@ -9,10 +9,11 @@ records the decision and its rationale.
 
 **Script Review is partly implemented.** `@daoyuan/script-review` holds its
 attempt and report contracts, attempt repositories, private report storage,
-attempt admission and Workflow dispatch persistence; Workshop admits attempts
-after each committed script-bearing submission. The analysis runtime, report
-presentation and decision binding remain target ownership only, so no analysis
-Workflow starts and dispatch fails each admitted attempt.
+attempt admission, Workflow dispatch persistence and the analysis Workflow
+core; Workshop admits attempts after each committed script-bearing submission
+and configures the Agent and Workflow that run them. The analysis stage
+runtimes, report presentation and decision binding remain target ownership
+only, so each started attempt settles `failed` with its incomplete checks.
 
 ## Package boundaries
 
@@ -629,13 +630,14 @@ Publication execution are server capabilities and do not enter unrelated browser
 or read-only paths. Font/image loading and response/cache provider binding remain
 explicit inputs; packages do not infer deployment origins or read App secrets.
 
-Script Review's future analysis execution and tool/model integrations belong to
-its explicit server/runtime entries. Models, findings and report UI do not import
-Workflow, Agent or Sandbox execution. Long analysis stays outside deterministic
-Rules checks and Validation's runner; model calls do not expand that
-runner's per-binding budget. Workshop
-binds SDK resources, credentials and configured entrypoints; it does not retain
-a second analysis orchestrator. No analysis runtime is implemented by this document.
+Script Review's analysis execution and tool/model integrations belong to its
+explicit server/runtime entries; its SDK-free Workflow core (`/workflow/*`)
+sequences the stages behind interfaces those runtimes implement. Models,
+findings and report UI do not import Workflow, Agent or Sandbox execution. Long
+analysis stays outside deterministic Rules checks and Validation's runner; model
+calls do not expand that runner's per-binding budget. Workshop binds SDK
+resources, credentials and configured entrypoints; it does not retain a second
+analysis orchestrator. No stage runtime is implemented yet.
 
 Complete import closures define runtime boundaries. Root barrels must not combine
 unrelated capabilities or server/client implementations. A read/status operation

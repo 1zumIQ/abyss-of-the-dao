@@ -1,0 +1,522 @@
+import 'server-only';
+
+import type { z } from 'zod';
+
+import {
+  SCRIPT_REVIEW_CONFIGURATION_ID,
+  scriptReviewAnalysisStageSchema,
+  scriptReviewStageFailureSchema,
+  scriptReviewWorkflowInputCodec,
+  type ScriptReviewAnalysisStage,
+} from '@daoyuan/script-review/domain/attempt';
+import {
+  scriptReviewOverallReviewSchema,
+  scriptReviewPreAgentAnalysisComplete,
+  scriptReviewReportDataSchemaV1,
+  scriptReviewStageDetailSchema,
+  type ScriptReviewClassification,
+  type ScriptReviewComment,
+  type ScriptReviewReportDataV1,
+} from '@daoyuan/script-review/domain/report';
+import type {
+  ScriptReviewAnalysisRun,
+  ScriptReviewAttemptPersistence,
+  ScriptReviewPersistenceFailureCode,
+  ScriptReviewPersistenceResult,
+  ScriptReviewReportDescriptor,
+  SettleScriptReviewAttemptRecord,
+} from '@daoyuan/script-review/server/persistence';
+import {
+  ScriptReviewReportIntegrityError,
+  ScriptReviewReportTooLargeError,
+  writeScriptReviewReport,
+  type ScriptReviewReportStore,
+} from '@daoyuan/script-review/server/report-storage';
+import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
+
+import {
+  buildScriptReviewClassification,
+  scriptReviewDerivedViewsValid,
+  scriptReviewStageCommentsValid,
+  selectScriptReviewFailure,
+  type ScriptReviewStageRecord,
+} from './settlement';
+import type {
+  ScriptReviewAgentStep,
+  ScriptReviewDerivedView,
+  ScriptReviewOptionalStageResult,
+  ScriptReviewStageFailure,
+  ScriptReviewStageInput,
+  ScriptReviewStageResult,
+  ScriptReviewStages,
+} from './stages';
+
+/** A duration the Workflows runtime accepts. */
+type ScriptReviewDuration = `${number} ${'second' | 'minute'}${'s' | ''}`;
+
+export type ScriptReviewStepPolicy = Readonly<{
+  retries: Readonly<{ limit: number; delay: ScriptReviewDuration; backoff: 'exponential' }>;
+  timeout: ScriptReviewDuration;
+}>;
+
+/** The durable step surface the core sequences; the App adapts its Workflow step to it. */
+export type ScriptReviewWorkflowStep = Readonly<{
+  do<Result>(name: string, policy: ScriptReviewStepPolicy, callback: () => Promise<Result>): Promise<Result>;
+  prompt<Schema extends z.ZodObject>(
+    name: string,
+    options: Readonly<{ prompt: string; output: Schema; timeout: ScriptReviewDuration }>,
+  ): Promise<z.infer<Schema>>;
+}>;
+
+export type ScriptReviewAnalysisOutcome = Readonly<{
+  attemptId: string;
+  /** `rejected`: the attempt is another run's or already settled, so this run changed nothing. */
+  status: 'completed' | 'failed' | 'rejected';
+}>;
+
+/** Every step is bounded, so unavailable analysis settles failed instead of waiting indefinitely. */
+const POLICIES = {
+  // Short database transactions that should outlast a brief outage.
+  persistence: { retries: { limit: 5, delay: '10 seconds', backoff: 'exponential' }, timeout: '1 minute' },
+  stage: { retries: { limit: 2, delay: '30 seconds', backoff: 'exponential' }, timeout: '15 minutes' },
+  report: { retries: { limit: 3, delay: '10 seconds', backoff: 'exponential' }, timeout: '2 minutes' },
+} as const satisfies Record<string, ScriptReviewStepPolicy>;
+const AGENT_PROMPT_TIMEOUT = '30 minutes' satisfies ScriptReviewDuration;
+
+const STAGE_LABELS = {
+  precheck: 'precheck',
+  original_scan: 'original source scan',
+  deobfuscation: 'deobfuscation',
+  derived_scan: 'derived source scan',
+  classification: 'risk classification',
+  agent_review: 'Agent review',
+} as const satisfies Record<ScriptReviewAnalysisStage, string>;
+
+function failure(code: string, retryable: boolean, safeMessage: string): ScriptReviewStageFailure {
+  return { code, retryable, safeMessage };
+}
+
+const FAILURES = {
+  configurationUnsupported: failure(
+    'SCRIPT_REVIEW_CONFIGURATION_UNSUPPORTED',
+    false,
+    'The analysis runtime does not support this review configuration',
+  ),
+  sourceUnavailable: failure(
+    'SCRIPT_REVIEW_SOURCE_UNAVAILABLE',
+    false,
+    'The submitted script source could not be verified',
+  ),
+  noScripts: failure('SCRIPT_REVIEW_NO_SCRIPTS', false, 'The submission contains no script entries'),
+  reportInvalid: failure('SCRIPT_REVIEW_REPORT_INVALID', false, 'The analysis report could not be assembled'),
+  reportTooLarge: failure('SCRIPT_REVIEW_REPORT_TOO_LARGE', false, 'The analysis report exceeds its size limit'),
+  reportUnverified: failure(
+    'SCRIPT_REVIEW_REPORT_UNVERIFIED',
+    false,
+    'The stored analysis report could not be verified',
+  ),
+  reportWriteFailed: failure('SCRIPT_REVIEW_REPORT_WRITE_FAILED', true, 'The analysis report could not be saved'),
+} as const;
+
+function stageError(stage: ScriptReviewAnalysisStage): ScriptReviewStageFailure {
+  return failure(
+    `SCRIPT_REVIEW_${stage.toUpperCase()}_FAILED`,
+    true,
+    `The ${STAGE_LABELS[stage]} could not be completed`,
+  );
+}
+
+function stageOutputInvalid(stage: ScriptReviewAnalysisStage): ScriptReviewStageFailure {
+  return failure(
+    `SCRIPT_REVIEW_${stage.toUpperCase()}_OUTPUT_INVALID`,
+    false,
+    `The ${STAGE_LABELS[stage]} returned invalid results`,
+  );
+}
+
+type FailedStage = Readonly<{ outcome: 'failed'; failure: ScriptReviewStageFailure }>;
+type StageAttempt<Output> = ScriptReviewOptionalStageResult<Output> | FailedStage;
+type Persisted<Value> =
+  | Readonly<{ ok: true; value: Value }>
+  | Readonly<{ ok: false; code: ScriptReviewPersistenceFailureCode }>;
+type SavedReport =
+  | Readonly<{ report: ScriptReviewReportDescriptor; failure: null }>
+  | Readonly<{ report: null; failure: ScriptReviewStageFailure }>;
+
+type Analysis = Readonly<{
+  stages: Readonly<Record<ScriptReviewAnalysisStage, ScriptReviewStageRecord>>;
+  classification: ScriptReviewClassification | null;
+  agent: ScriptReviewReportDataV1['agent'];
+  overallReview: string | null;
+  comments: readonly ScriptReviewComment[];
+}>;
+
+/** Workflow step output is serialized, so a persistence cause stays in this invocation. */
+function withoutCause<Value>(result: ScriptReviewPersistenceResult<Value>): Persisted<Value> {
+  return result.ok ? result : { ok: false, code: result.code };
+}
+
+/** A stage result as recorded, or `null` when the stage broke its output contract. */
+function acceptStageResult<Output, Accepted>(
+  result: ScriptReviewOptionalStageResult<Output>,
+  accept: (output: Output) => Accepted | null,
+): StageAttempt<Accepted> | null {
+  if (result.outcome === 'failed') {
+    return scriptReviewStageFailureSchema.safeParse(result.failure).success ? result : null;
+  }
+  if (result.detail !== undefined && !scriptReviewStageDetailSchema.safeParse(result.detail).success) {
+    return null;
+  }
+  if (result.outcome === 'not_applicable') return result;
+  const output = accept(result.output);
+  return output === null ? null : { ...result, output };
+}
+
+function recordOf(result: StageAttempt<unknown>): ScriptReviewStageRecord {
+  if (result.outcome === 'failed') return result;
+  return result.detail === undefined
+    ? { outcome: result.outcome }
+    : { outcome: result.outcome, detail: result.detail };
+}
+
+function reportStages(stages: Analysis['stages']): ScriptReviewReportDataV1['stages'] {
+  return Object.fromEntries(scriptReviewAnalysisStageSchema.options.map((stage) => {
+    const record = stages[stage];
+    return [stage, record.outcome === 'failed'
+      ? { outcome: 'failed', detail: record.failure.safeMessage }
+      : record];
+  })) as ScriptReviewReportDataV1['stages'];
+}
+
+/** After a failed precheck no later stage runs; the report shows each as not attempted. */
+function precheckFailed(precheck: ScriptReviewStageRecord): Analysis {
+  const notAttempted = { outcome: 'not_attempted', detail: 'Not attempted because the precheck failed' } as const;
+  return {
+    stages: {
+      precheck,
+      original_scan: notAttempted,
+      deobfuscation: notAttempted,
+      // The derived scan applies only to webcrack output.
+      derived_scan: { outcome: 'not_applicable' },
+      classification: notAttempted,
+      agent_review: notAttempted,
+    },
+    classification: null,
+    agent: { kind: 'not_run', reason: 'The precheck failed' },
+    overallReview: null,
+    comments: [],
+  };
+}
+
+/**
+ * The analysis Workflow core: it starts the attempt for this run, runs every
+ * applicable stage in dependency order (original scan in parallel with
+ * webcrack, its derived scan after it, then classification, the bypass rule
+ * and the Agent), saves the formal report and settles the attempt from all
+ * stage outcomes. Only a failed precheck stops later stages; any other failure
+ * leaves the stages that do not depend on it running. Only the core decides
+ * which stages run.
+ */
+export function createScriptReviewAnalysis<Transaction>(options: Readonly<{
+  /** Tool, model and reference versions of the configured stages, recorded in every report. */
+  configuration: Pick<ScriptReviewReportDataV1['configuration'], 'tools' | 'models' | 'references'>;
+  persistence: ScriptReviewAttemptPersistence<Transaction>;
+  runTransaction: <Result>(
+    operation: (transaction: Transaction) => Promise<Result>,
+  ) => Promise<Result>;
+  reportStore: ScriptReviewReportStore;
+  stages: ScriptReviewStages;
+}>): (
+  run: Readonly<{ payload: unknown; workflowRunId: string }>,
+  step: ScriptReviewWorkflowStep,
+) => Promise<ScriptReviewAnalysisOutcome> {
+  const { persistence, runTransaction, stages } = options;
+
+  return async (run, step) => {
+    const input = scriptReviewWorkflowInputCodec.safeDecode(run.payload);
+    if (!input.success) {
+      throw new Error('Script Review analysis Workflow input is invalid', { cause: input.error });
+    }
+    const analysisRun: ScriptReviewAnalysisRun = Object.freeze({
+      attemptId: input.data.data.attemptId,
+      workflowRunId: run.workflowRunId,
+    });
+
+    function failureContext(phase: string, extra: Readonly<{ code?: string; level?: 'warning' }> = {}) {
+      return {
+        level: extra.level ?? 'error',
+        boundary: 'workflow',
+        subsystem: 'script_review',
+        operation: 'run_script_review_analysis',
+        actionId: analysisRun.attemptId,
+        executionId: analysisRun.workflowRunId,
+        errorProjection: {
+          kind: 'ScriptReviewAnalysisError',
+          phase,
+          ...(extra.code === undefined ? {} : { code: extra.code }),
+        },
+      } as const;
+    }
+
+    function persist<Value>(
+      name: string,
+      operation: (transaction: Transaction) => Promise<ScriptReviewPersistenceResult<Value>>,
+    ): Promise<Persisted<Value>> {
+      return step.do(name, POLICIES.persistence, async () => withoutCause(await runTransaction(operation)));
+    }
+
+    const started = await persist('start analysis', (transaction) => (
+      persistence.startAttempt(transaction, analysisRun)
+    ));
+    if (!started.ok) {
+      // A replayed or competing run must not analyse or settle an attempt it does not own.
+      reportWorkshopFailure(
+        new Error('Script Review analysis attempt was not started'),
+        failureContext('start', { code: started.code, level: 'warning' }),
+      );
+      return Object.freeze({ attemptId: analysisRun.attemptId, status: 'rejected' });
+    }
+    const attempt = started.value;
+
+    function reportFailure(
+      error: unknown,
+      phase: string,
+      extra?: Readonly<{ code?: string; level?: 'warning' }>,
+    ): void {
+      reportWorkshopFailure(error, { ...failureContext(phase, extra), workItemId: attempt.submissionId });
+    }
+
+    /**
+     * Runs one stage to its final outcome, mapping accepted output; `accept`
+     * returns `null` for invalid output. It never rejects, so the remaining
+     * stages still run and the attempt always reaches settlement.
+     */
+    async function attemptStage<Output, Accepted = Output>(
+      stage: ScriptReviewAnalysisStage,
+      runStage: () => Promise<ScriptReviewOptionalStageResult<Output>>,
+      accept: (output: Output) => Accepted | null,
+    ): Promise<StageAttempt<Accepted>> {
+      let result: ScriptReviewOptionalStageResult<Output>;
+      try {
+        result = await runStage();
+      } catch (error) {
+        reportFailure(error, stage);
+        return { outcome: 'failed', failure: stageError(stage) };
+      }
+      let accepted: StageAttempt<Accepted> | null = null;
+      try {
+        accepted = acceptStageResult(result, accept);
+      } catch {
+        // A check that throws on malformed output rejects that output too.
+      }
+      if (accepted === null) {
+        reportFailure(new Error('Script Review stage output is invalid'), stage);
+        return { outcome: 'failed', failure: stageOutputInvalid(stage) };
+      }
+      return accepted;
+    }
+
+    async function precheckAttempt(): Promise<ScriptReviewStageResult<readonly string[]>> {
+      if (attempt.reviewConfigurationId !== SCRIPT_REVIEW_CONFIGURATION_ID) {
+        return { outcome: 'failed', failure: FAILURES.configurationUnsupported };
+      }
+      const scripts = await runTransaction((transaction) => persistence.readSubmissionScriptEntryIds(
+        transaction,
+        { submissionId: attempt.submissionId, expectedSnapshotHash: attempt.snapshotHash },
+      ));
+      if (!scripts.ok) {
+        reportFailure(scripts.cause ?? new Error('Script Review script entries were not readable'), 'precheck', {
+          code: scripts.code,
+        });
+        return { outcome: 'failed', failure: FAILURES.sourceUnavailable };
+      }
+      return scripts.value.length === 0
+        ? { outcome: 'failed', failure: FAILURES.noScripts }
+        : { outcome: 'succeeded', output: scripts.value };
+    }
+
+    async function deobfuscateAndScan(stageInput: ScriptReviewStageInput) {
+      const { scriptEntryIds } = stageInput;
+      const deobfuscation = await attemptStage(
+        'deobfuscation',
+        () => step.do('deobfuscate source', POLICIES.stage, () => stages.deobfuscate(stageInput)),
+        (output) => scriptReviewDerivedViewsValid(output.derivedViews, scriptEntryIds) ? output : null,
+      );
+      if (deobfuscation.outcome !== 'succeeded') {
+        // The derived scan applies only to webcrack output.
+        const derivedScan: StageAttempt<never> = { outcome: 'not_applicable' };
+        return { deobfuscation, derivedScan, derivedViews: [] };
+      }
+      const { derivedViews } = deobfuscation.output;
+      const derivedScan = await attemptStage(
+        'derived_scan',
+        () => step.do('scan derived source', POLICIES.stage, () => stages.derivedScan({ ...stageInput, derivedViews })),
+        (output) => scriptReviewStageCommentsValid('derived_scan', output.comments, { scriptEntryIds, derivedViews })
+          ? output
+          : null,
+      );
+      return { deobfuscation, derivedScan, derivedViews };
+    }
+
+    async function analyse(): Promise<Analysis> {
+      const precheck = await attemptStage(
+        'precheck',
+        () => step.do('precheck', POLICIES.persistence, precheckAttempt),
+        (scriptEntryIds) => scriptEntryIds,
+      );
+      if (precheck.outcome !== 'succeeded') return precheckFailed(recordOf(precheck));
+      const scriptEntryIds = precheck.output;
+      const stageInput: ScriptReviewStageInput = Object.freeze({
+        attemptId: attempt.attemptId,
+        submissionId: attempt.submissionId,
+        snapshotHash: attempt.snapshotHash,
+        scriptEntryIds,
+      });
+
+      // Both branches settle independently; neither one's failure cancels the other.
+      const [original, derived] = await Promise.all([
+        attemptStage(
+          'original_scan',
+          () => step.do('scan original source', POLICIES.stage, () => stages.originalScan(stageInput)),
+          (output) => scriptReviewStageCommentsValid('original_scan', output.comments, {
+            scriptEntryIds,
+            derivedViews: [],
+          }) ? output : null,
+        ),
+        deobfuscateAndScan(stageInput),
+      ]);
+      const derivedViews: readonly ScriptReviewDerivedView[] = derived.derivedViews;
+      const evidence = {
+        comments: [
+          ...(original.outcome === 'succeeded' ? original.output.comments : []),
+          ...(derived.derivedScan.outcome === 'succeeded' ? derived.derivedScan.output.comments : []),
+        ],
+        derivedViews,
+      };
+
+      const classified = await attemptStage(
+        'classification',
+        () => step.do('classify risk', POLICIES.stage, () => stages.classify({ ...stageInput, evidence })),
+        (output) => buildScriptReviewClassification(output, scriptEntryIds),
+      );
+      const classification = classified.outcome === 'succeeded' ? classified.output : null;
+      const preAgent = {
+        precheck: recordOf(precheck),
+        original_scan: recordOf(original),
+        deobfuscation: recordOf(derived.deobfuscation),
+        derived_scan: recordOf(derived.derivedScan),
+        classification: recordOf(classified),
+      };
+
+      // The comparison is strict, so a threshold of `1` never bypasses the Agent.
+      const threshold = attempt.agentBypassThreshold;
+      if (
+        classification !== null
+        && scriptReviewPreAgentAnalysisComplete(preAgent)
+        && classification.bypassScore > threshold
+      ) {
+        return {
+          stages: { ...preAgent, agent_review: { outcome: 'not_applicable' } },
+          classification,
+          agent: {
+            kind: 'bypassed',
+            bypassScore: classification.bypassScore,
+            threshold,
+            reason: `The bypass score ${classification.bypassScore} exceeds the threshold ${threshold}`,
+          },
+          overallReview: null,
+          comments: evidence.comments,
+        };
+      }
+
+      const agentStep: ScriptReviewAgentStep = {
+        do: (name, callback) => step.do(`review with agent: ${name}`, POLICIES.stage, callback),
+        prompt: (name, prompt) => step.prompt(`review with agent: ${name}`, {
+          ...prompt,
+          timeout: AGENT_PROMPT_TIMEOUT,
+        }),
+      };
+      const review = await attemptStage(
+        'agent_review',
+        () => stages.reviewWithAgent({ ...stageInput, evidence, classification }, agentStep),
+        (output) => scriptReviewOverallReviewSchema.safeParse(output.overallReview).success
+          && scriptReviewStageCommentsValid('agent_review', output.comments, { scriptEntryIds, derivedViews })
+          ? output
+          : null,
+      );
+      const agentReview = review.outcome === 'succeeded' ? review.output : null;
+      return {
+        stages: { ...preAgent, agent_review: recordOf(review) },
+        classification,
+        agent: agentReview !== null
+          ? { kind: 'ran' }
+          : { kind: 'not_run', reason: review.outcome === 'failed' ? review.failure.safeMessage : 'Agent review did not run' },
+        overallReview: agentReview?.overallReview ?? null,
+        comments: [...evidence.comments, ...(agentReview?.comments ?? [])],
+      };
+    }
+
+    async function saveReport(analysis: Analysis): Promise<SavedReport> {
+      const parsed = scriptReviewReportDataSchemaV1.safeParse({
+        attemptId: attempt.attemptId,
+        submissionId: attempt.submissionId,
+        snapshotHash: attempt.snapshotHash,
+        stages: reportStages(analysis.stages),
+        configuration: {
+          reviewConfigurationId: attempt.reviewConfigurationId,
+          agentBypassThreshold: attempt.agentBypassThreshold,
+          ...options.configuration,
+        },
+        classification: analysis.classification,
+        agent: analysis.agent,
+        overallReview: analysis.overallReview,
+        comments: analysis.comments,
+      });
+      if (!parsed.success) {
+        reportFailure(parsed.error, 'report', { code: FAILURES.reportInvalid.code });
+        return { report: null, failure: FAILURES.reportInvalid };
+      }
+      try {
+        return await step.do('save report', POLICIES.report, async (): Promise<SavedReport> => {
+          try {
+            const descriptor = await writeScriptReviewReport(options.reportStore, {
+              packageRecordId: attempt.packageRecordId,
+              report: parsed.data,
+            });
+            return { report: descriptor, failure: null };
+          } catch (error) {
+            // Retrying cannot shrink an oversized report or change bytes stored at its path.
+            const final = error instanceof ScriptReviewReportTooLargeError
+              ? FAILURES.reportTooLarge
+              : error instanceof ScriptReviewReportIntegrityError ? FAILURES.reportUnverified : null;
+            if (final === null) throw error;
+            reportFailure(error, 'report', { code: final.code });
+            return { report: null, failure: final };
+          }
+        });
+      } catch (error) {
+        reportFailure(error, 'report', { code: FAILURES.reportWriteFailed.code });
+        return { report: null, failure: FAILURES.reportWriteFailed };
+      }
+    }
+
+    const analysis = await analyse();
+    const saved = await saveReport(analysis);
+    const settledFailure = selectScriptReviewFailure(analysis.stages, saved.failure);
+    const settlement: SettleScriptReviewAttemptRecord = settledFailure === null
+      // A missing report is itself a failure, so a complete analysis always has one.
+      ? { ...analysisRun, status: 'completed', report: saved.report! }
+      : { ...analysisRun, status: 'failed', failure: settledFailure, report: saved.report };
+    const settled = await persist('settle analysis', (transaction) => (
+      persistence.settleAttempt(transaction, settlement)
+    ));
+    if (!settled.ok) {
+      reportFailure(new Error('Script Review analysis attempt was not settled'), 'settle', {
+        code: settled.code,
+        level: 'warning',
+      });
+      return Object.freeze({ attemptId: attempt.attemptId, status: 'rejected' });
+    }
+    return Object.freeze({ attemptId: attempt.attemptId, status: settlement.status });
+  };
+}

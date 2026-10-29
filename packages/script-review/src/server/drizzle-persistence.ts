@@ -3,7 +3,7 @@ import 'server-only';
 import { asc, eq } from 'drizzle-orm';
 
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
-import { hasWorkshopScriptEntry } from '@daoyuan/domain/entry-content/facts';
+import { workshopScriptEntryIds } from '@daoyuan/domain/entry-content/facts';
 import { submissionContentCodec } from '@daoyuan/domain/submission/content';
 import {
   workshopScriptReviewAttempts,
@@ -19,6 +19,7 @@ import {
 import type {
   AdmitScriptReviewAttemptRecord,
   AdmitScriptReviewAttemptResult,
+  ScriptReviewAnalysisRun,
   ScriptReviewAttempt,
   ScriptReviewAttemptPersistence,
   ScriptReviewPersistenceFailureCode,
@@ -128,10 +129,10 @@ async function lockSubmittedSnapshot(
   return Object.freeze({ ok: true, value: lineage.packageRecordId });
 }
 
-async function readSubmissionContainsScripts(
+async function readSubmissionScriptEntryIds(
   transaction: WorkshopDatabaseTransaction,
   snapshot: Pick<AdmitScriptReviewAttemptRecord, 'submissionId' | 'expectedSnapshotHash'>,
-): Result<boolean> {
+): Result<readonly string[]> {
   const [lineage] = await transaction.select({
     snapshotHash: workshopSubmissionLineage.snapshotHash,
     contentEnvelope: workshopSubmissionLineage.contentEnvelope,
@@ -146,7 +147,7 @@ async function readSubmissionContainsScripts(
     if (identity.sha256 !== lineage.contentHash || identity.payloadBytes !== lineage.payloadBytes) {
       throw new Error('Frozen submission content does not match its recorded identity');
     }
-    return hasWorkshopScriptEntry(submissionContentCodec.decode(lineage.contentEnvelope).data.entries);
+    return workshopScriptEntryIds(submissionContentCodec.decode(lineage.contentEnvelope).data.entries);
   });
 }
 
@@ -212,15 +213,22 @@ async function admitRetryAttempt(
 
 async function startAttempt(
   transaction: WorkshopDatabaseTransaction,
-  attemptId: string,
+  run: ScriptReviewAnalysisRun,
 ): Result<ScriptReviewAttempt> {
-  const row = await lockAttempt(transaction, attemptId);
+  const row = await lockAttempt(transaction, run.attemptId);
   if (!row) return failure('not_found');
-  if (row.status === 'running') return decode(() => projectAttempt(row));
-  if (row.status !== 'pending') return failure('state_conflict');
+  if (row.status === 'running') {
+    return row.workflowRunId === run.workflowRunId
+      ? decode(() => projectAttempt(row))
+      : failure('state_conflict');
+  }
+  // The Workflow may start before dispatch acknowledges it; either records the same run.
+  if (row.status !== 'pending' || (row.workflowRunId ?? run.workflowRunId) !== run.workflowRunId) {
+    return failure('state_conflict');
+  }
   const [started] = await transaction.update(workshopScriptReviewAttempts)
-    .set({ status: 'running' })
-    .where(eq(workshopScriptReviewAttempts.attemptId, attemptId))
+    .set({ status: 'running', workflowRunId: run.workflowRunId })
+    .where(eq(workshopScriptReviewAttempts.attemptId, run.attemptId))
     .returning();
   return decode(() => projectAttempt(started!));
 }
@@ -231,6 +239,8 @@ async function settleAttempt(
 ): Result<ScriptReviewAttempt> {
   const row = await lockAttempt(transaction, record.attemptId);
   if (!row) return failure('not_found');
+  // Only the Workflow run that owns the attempt settles it.
+  if (row.workflowRunId !== record.workflowRunId) return failure('state_conflict');
   const failureEnvelope = record.status === 'failed'
     ? scriptReviewFailureCodec.encode(record.failure)
     : null;
@@ -276,7 +286,7 @@ async function listSubmissionAttempts(
 export function createDrizzleScriptReviewAttemptPersistence():
 ScriptReviewAttemptPersistence<WorkshopDatabaseTransaction> {
   return Object.freeze({
-    readSubmissionContainsScripts,
+    readSubmissionScriptEntryIds,
     admitInitialAttempt,
     admitRetryAttempt,
     startAttempt,

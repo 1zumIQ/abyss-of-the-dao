@@ -31,9 +31,12 @@ const shortTextSchema = z.string().min(1).max(500);
 const revisionSchema = z.string().min(1).max(128);
 const probabilitySchema = z.number().min(0).max(1);
 
+/** A stage's own note on its recorded outcome. */
+export const scriptReviewStageDetailSchema = shortTextSchema;
+
 const stageOutcomeSchemaV1 = z.object({
   outcome: z.enum(['succeeded', 'failed', 'not_applicable', 'not_attempted']),
-  detail: shortTextSchema.optional(),
+  detail: scriptReviewStageDetailSchema.optional(),
 });
 
 const configurationSchemaV1 = z.object({
@@ -53,7 +56,20 @@ const configurationSchemaV1 = z.object({
   })).max(4),
 });
 
-const classificationSchemaV1 = z.object({
+/**
+ * The strongest classified risk across every script. A reduce, unlike a
+ * spread, stays within engine argument limits for the largest classification.
+ */
+export function scriptReviewStrongestRisk(
+  scripts: readonly Readonly<{ risks: readonly Readonly<{ probability: number }>[] }>[],
+): number {
+  return scripts.reduce((strongest, { risks }) => risks.reduce(
+    (scriptStrongest, { probability }) => Math.max(scriptStrongest, probability),
+    strongest,
+  ), Number.NEGATIVE_INFINITY);
+}
+
+export const scriptReviewClassificationSchema = z.object({
   questionSetId: scriptReviewConfigurationIdSchema,
   scripts: z.array(z.object({
     entryId: entryIdSchema,
@@ -65,10 +81,7 @@ const classificationSchemaV1 = z.object({
   /** `1 - max(riskProbabilities)` across every script: a routing score, not a safety probability. */
   bypassScore: probabilitySchema,
 }).superRefine(({ scripts, bypassScore }, context) => {
-  const strongestRisk = Math.max(
-    ...scripts.flatMap(({ risks }) => risks.map(({ probability }) => probability)),
-  );
-  if (Math.abs(bypassScore - (1 - strongestRisk)) > BYPASS_SCORE_TOLERANCE) {
+  if (Math.abs(bypassScore - (1 - scriptReviewStrongestRisk(scripts))) > BYPASS_SCORE_TOLERANCE) {
     context.addIssue({
       code: 'custom',
       path: ['bypassScore'],
@@ -100,7 +113,10 @@ const sourceLocationSchemaV1 = z.object({
   { message: 'A source location cannot end before it starts' },
 );
 
-const commentSchemaV1 = z.object({
+/** Names one webcrack output view of a script, distinct from its original source. */
+export const scriptReviewDerivedViewIdSchema = z.string().regex(/^[a-z0-9][a-z0-9._-]{0,63}$/u);
+
+export const scriptReviewCommentSchema = z.object({
   title: z.string().min(1).max(200),
   riskLevel: z.enum(['high', 'medium', 'low']),
   entryId: entryIdSchema,
@@ -108,7 +124,7 @@ const commentSchemaV1 = z.object({
     z.object({ kind: z.literal('original') }),
     z.object({
       kind: z.literal('derived'),
-      derivedViewId: z.string().regex(/^[a-z0-9][a-z0-9._-]{0,63}$/u),
+      derivedViewId: scriptReviewDerivedViewIdSchema,
     }),
   ]),
   location: sourceLocationSchemaV1,
@@ -122,10 +138,24 @@ const commentSchemaV1 = z.object({
   evidence: z.enum(['demonstrated', 'hypothesis']),
 });
 
-type StageOutcomes = Record<ScriptReviewAnalysisStage, z.infer<typeof stageOutcomeSchemaV1>>;
+/** The Agent's overall review: the scripts' purposes, behavior, effects and conclusions. */
+export const scriptReviewOverallReviewSchema = z.string().min(1).max(20_000);
 
-function incomplete({ outcome }: StageOutcomes[ScriptReviewAnalysisStage]): boolean {
+type StageOutcome = Readonly<{ outcome: z.infer<typeof stageOutcomeSchemaV1>['outcome'] }>;
+
+function incomplete({ outcome }: StageOutcome): boolean {
   return outcome === 'failed' || outcome === 'not_attempted';
+}
+
+/**
+ * Whether every applicable stage before the Agent succeeded, which a bypass
+ * requires; webcrack skipped as not useful still counts as complete.
+ */
+export function scriptReviewPreAgentAnalysisComplete(
+  stages: Readonly<Record<Exclude<ScriptReviewAnalysisStage, 'agent_review'>, StageOutcome>>,
+): boolean {
+  return scriptReviewAnalysisStageSchema.options
+    .every((stage) => stage === 'agent_review' || !incomplete(stages[stage]));
 }
 
 /**
@@ -139,10 +169,10 @@ export const scriptReviewReportDataSchemaV1 = z.object({
   snapshotHash: sha256Schema,
   stages: z.record(scriptReviewAnalysisStageSchema, stageOutcomeSchemaV1),
   configuration: configurationSchemaV1,
-  classification: classificationSchemaV1.nullable(),
+  classification: scriptReviewClassificationSchema.nullable(),
   agent: agentOutcomeSchemaV1,
-  overallReview: z.string().min(1).max(20_000).nullable(),
-  comments: z.array(commentSchemaV1).max(SCRIPT_REVIEW_REPORT_MAX_COMMENTS),
+  overallReview: scriptReviewOverallReviewSchema.nullable(),
+  comments: z.array(scriptReviewCommentSchema).max(SCRIPT_REVIEW_REPORT_MAX_COMMENTS),
 }).superRefine((report, context) => {
   const issue = (path: string, message: string) => {
     context.addIssue({ code: 'custom', path: [path], message });
@@ -168,10 +198,8 @@ export const scriptReviewReportDataSchemaV1 = z.object({
       : incomplete(stages.agent_review);
   if (!agentStageMatches) issue('agent', 'Agent outcome must match the recorded agent_review stage');
   if (agent.kind === 'bypassed') {
-    const preAgentComplete = scriptReviewAnalysisStageSchema.options
-      .every((stage) => stage === 'agent_review' || !incomplete(stages[stage]));
     if (
-      !preAgentComplete
+      !scriptReviewPreAgentAnalysisComplete(stages)
       || report.classification === null
       || agent.bypassScore !== report.classification.bypassScore
       || agent.threshold !== report.configuration.agentBypassThreshold
@@ -194,6 +222,8 @@ export const scriptReviewReportCodec = createSingleVersionEnvelopeCodec({
 });
 
 export type ScriptReviewReportDataV1 = z.infer<typeof scriptReviewReportDataSchemaV1>;
+export type ScriptReviewClassification = z.infer<typeof scriptReviewClassificationSchema>;
+export type ScriptReviewComment = z.infer<typeof scriptReviewCommentSchema>;
 
 /** `completed` means every applicable stage finished, not that the scripts are proven safe. */
 export function scriptReviewReportIsComplete(report: ScriptReviewReportDataV1): boolean {
