@@ -1,7 +1,11 @@
 import { decodeFrozenBytes } from '@daoyuan/schema/versioned-envelope-testing';
 import { describe, expect, it } from 'vitest';
 
-import { scriptReviewFailureCodec, type ScriptReviewAnalysisStage } from './attempt';
+import {
+  scriptReviewFailureCodec,
+  scriptReviewWorkflowInputCodec,
+  type ScriptReviewAnalysisStage,
+} from './attempt';
 import {
   SCRIPT_REVIEW_SNIPPET_MAX_BYTES,
   scriptReviewReportCodec,
@@ -16,6 +20,7 @@ const snapshotHash = 'a'.repeat(64);
 
 // Literal v1 bytes: decoding them proves shipped reports stay readable.
 const frozenFailureV1 = '{"schemaVersion":1,"data":{"code":"SCRIPT_REVIEW_SANDBOX_UNAVAILABLE","stage":"original_scan","retryable":true,"safeMessage":"The analysis sandbox was unavailable"}}';
+const frozenWorkflowInputV1 = `{"schemaVersion":1,"data":{"attemptId":"${attemptId}"}}`;
 const frozenReportV1 = `{"schemaVersion":1,"data":{"agent":{"kind":"ran"},"attemptId":"${attemptId}","classification":{"bypassScore":0.25,"questionSetId":"clef-risk-v1","scripts":[{"entryId":"${entryId}","risks":[{"probability":0.75,"questionId":"remote_code"}]}]},"comments":[{"entryId":"${entryId}","evidence":"demonstrated","explanation":"Loads and evaluates a remote module at startup.","location":{"endColumn":40,"endLine":3,"startColumn":1,"startLine":3},"riskLevel":"high","snippet":"import('https://example.test/x.js')","source":"agent","title":"Remote code loading","view":{"kind":"original"}}],"configuration":{"agentBypassThreshold":1,"models":[{"id":"@cf/cloudflare/clef","role":"classification"}],"references":[{"name":"tavern-helper","revision":"3.4.1"}],"reviewConfigurationId":"script-review-v1","tools":[{"name":"js-x-ray","version":"9.0.0"}]},"overallReview":"The script loads remote code.","snapshotHash":"${snapshotHash}","stages":{"agent_review":{"outcome":"succeeded"},"classification":{"outcome":"succeeded"},"deobfuscation":{"outcome":"not_applicable"},"derived_scan":{"outcome":"not_applicable"},"original_scan":{"outcome":"succeeded"},"precheck":{"outcome":"succeeded"}},"submissionId":"${submissionId}"}}`;
 
 type Outcome = ScriptReviewReportDataV1['stages'][ScriptReviewAnalysisStage]['outcome'];
@@ -66,6 +71,26 @@ describe('Script Review failure codec', () => {
     expect(scriptReviewFailureCodec.decode({ schemaVersion: 1, data: { ...data, extra: true } }).data)
       .toEqual(data);
     expect(scriptReviewFailureCodec.safeDecode({ schemaVersion: 2, data }).success).toBe(false);
+  });
+});
+
+describe('Script Review Workflow input codec', () => {
+  it('decodes frozen v1 input bytes', () => {
+    expect(decodeFrozenBytes(scriptReviewWorkflowInputCodec, frozenWorkflowInputV1).data)
+      .toEqual({ attemptId });
+  });
+
+  it('strips unknown fields and fails closed on another version or attempt identity', () => {
+    const { data } = decodeFrozenBytes(scriptReviewWorkflowInputCodec, frozenWorkflowInputV1);
+    expect(scriptReviewWorkflowInputCodec.decode({
+      schemaVersion: 1,
+      data: { ...data, __agentName: attemptId },
+    }).data).toEqual(data);
+    expect(scriptReviewWorkflowInputCodec.safeDecode({ schemaVersion: 2, data }).success).toBe(false);
+    expect(scriptReviewWorkflowInputCodec.safeDecode({
+      schemaVersion: 1,
+      data: { attemptId: '019b1022-8a8e-4a86-96e8-3d458ac37f01' },
+    }).success).toBe(false);
   });
 });
 

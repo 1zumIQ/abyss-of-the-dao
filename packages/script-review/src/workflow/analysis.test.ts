@@ -1,0 +1,438 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import type { ScriptReviewComment, ScriptReviewReportDataV1 } from '@daoyuan/script-review/domain/report';
+import type {
+  ScriptReviewAttempt,
+  ScriptReviewAttemptPersistence,
+  SettleScriptReviewAttemptRecord,
+} from '@daoyuan/script-review/server/persistence';
+
+import { createScriptReviewAnalysis, type ScriptReviewWorkflowStep } from './analysis';
+import {
+  createUnconfiguredScriptReviewStages,
+  type ScriptReviewStageInput,
+  type ScriptReviewStages,
+} from './stages';
+
+const mocks = vi.hoisted(() => ({
+  write: vi.fn(),
+  report: vi.fn(),
+}));
+
+vi.mock(import('@daoyuan/script-review/server/report-storage'), async (importOriginal) => ({
+  ...await importOriginal(),
+  writeScriptReviewReport: mocks.write,
+}));
+
+vi.mock('@daoyuan/workshop-observability/server/reporter', () => ({
+  reportWorkshopFailure: mocks.report,
+}));
+
+const attemptId = '019b1022-8a8e-7a86-96e8-3d458ac32101';
+const submissionId = '019b1022-8a8e-7a86-96e8-3d458ac32102';
+const packageRecordId = '019b1022-8a8e-7a86-96e8-3d458ac32103';
+const scriptA = 'entry_019b1022-8a8e-7a86-96e8-3d458ac32001';
+const scriptB = 'entry_019b1022-8a8e-7a86-96e8-3d458ac32002';
+const workflowRunId = 'script-review-run';
+const payload = { schemaVersion: 1, data: { attemptId } };
+const descriptor = Object.freeze({
+  pathname: `packages/${packageRecordId}/submissions/${submissionId}/script-review/${attemptId}/report.json`,
+  sha256: 'c'.repeat(64),
+  byteLength: 512,
+  etag: '"report"',
+});
+const derivedView = { kind: 'derived', derivedViewId: 'webcrack.main' } as const;
+
+function comment(source: ScriptReviewComment['source'], view: ScriptReviewComment['view']): ScriptReviewComment {
+  return {
+    title: `${source} ${view.kind} finding`,
+    riskLevel: 'medium',
+    entryId: scriptA,
+    view,
+    location: { startLine: 1, startColumn: 1, endLine: 1, endColumn: 12 },
+    snippet: 'fetch(url)',
+    explanation: 'Sends a request to an author-configured address.',
+    source,
+    evidence: 'demonstrated',
+  };
+}
+
+/** Every stage succeeds; Clef reports the given strongest risk for each script. */
+function succeedingStages(risk = 0): ScriptReviewStages {
+  return {
+    originalScan: vi.fn(async () => ({
+      outcome: 'succeeded' as const,
+      output: { comments: [comment('js-x-ray', { kind: 'original' })] },
+    })),
+    deobfuscate: vi.fn(async () => ({
+      outcome: 'succeeded' as const,
+      output: { derivedViews: [{ entryId: scriptA, derivedViewId: 'webcrack.main' }] },
+    })),
+    derivedScan: vi.fn(async () => ({
+      outcome: 'succeeded' as const,
+      output: { comments: [comment('js-x-ray', derivedView)] },
+    })),
+    classify: vi.fn(async ({ scriptEntryIds }: ScriptReviewStageInput) => ({
+      outcome: 'succeeded' as const,
+      output: {
+        questionSetId: 'clef-risk-v1',
+        scripts: scriptEntryIds.map((entryId) => ({
+          entryId,
+          risks: [{ questionId: 'remote_code', probability: risk }],
+        })),
+      },
+    })),
+    reviewWithAgent: vi.fn(async () => ({
+      outcome: 'succeeded' as const,
+      output: {
+        overallReview: 'The script reads chat variables and posts them to the configured server.',
+        comments: [comment('agent', derivedView)],
+      },
+    })),
+  };
+}
+
+function harness(options: Readonly<{
+  stages?: Partial<ScriptReviewStages>;
+  scripts?: readonly string[];
+  threshold?: number;
+}> = {}) {
+  const attempt: ScriptReviewAttempt = {
+    attemptId,
+    submissionId,
+    packageRecordId,
+    snapshotHash: 'b'.repeat(64),
+    reason: 'initial',
+    status: 'running',
+    reviewConfigurationId: 'script-review-v1',
+    agentBypassThreshold: options.threshold ?? 1,
+    report: null,
+    failure: null,
+    createdAt: '2026-10-29T00:00:00.000Z',
+    startedAt: '2026-10-29T00:00:01.000Z',
+    settledAt: null,
+  };
+  const persistence = {
+    readSubmissionScriptEntryIds: vi.fn(async () => ({ ok: true as const, value: options.scripts ?? [scriptA, scriptB] })),
+    admitInitialAttempt: vi.fn(),
+    admitRetryAttempt: vi.fn(),
+    startAttempt: vi.fn(async () => ({ ok: true as const, value: attempt })),
+    settleAttempt: vi.fn(async (_transaction: string, record: SettleScriptReviewAttemptRecord) => ({
+      ok: true as const,
+      value: { ...attempt, status: record.status },
+    })),
+    readAttempt: vi.fn(),
+    listSubmissionAttempts: vi.fn(),
+  } satisfies ScriptReviewAttemptPersistence<string>;
+  const stages = { ...createUnconfiguredScriptReviewStages(), ...options.stages };
+  const steps: string[] = [];
+  const step: ScriptReviewWorkflowStep = {
+    async do(name, policy, callback) {
+      steps.push(name);
+      for (let tries = 1; ; tries += 1) {
+        try {
+          return await callback();
+        } catch (error) {
+          if (tries > policy.retries.limit) throw error;
+        }
+      }
+    },
+    prompt: vi.fn(async () => {
+      throw new Error('This test runs no prompt');
+    }),
+  };
+  const analyse = createScriptReviewAnalysis({
+    configuration: { tools: [], models: [], references: [] },
+    persistence,
+    runTransaction: (operation) => operation('transaction'),
+    reportStore: { get: vi.fn(), head: vi.fn(), put: vi.fn() },
+    stages,
+  });
+  return {
+    persistence,
+    stages,
+    steps,
+    run: (input: unknown = payload) => analyse({ payload: input, workflowRunId }, step),
+    settlement: () => persistence.settleAttempt.mock.calls.at(-1)?.[1],
+    report: (): ScriptReviewReportDataV1 => mocks.write.mock.calls.at(-1)?.[1].report,
+  };
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  mocks.write.mockResolvedValue(descriptor);
+});
+
+describe('Script Review analysis core', () => {
+  it('records every stage and settles failed while the stage runtimes are unconfigured', async () => {
+    const analysis = harness();
+    await expect(analysis.run()).resolves.toEqual({ attemptId, status: 'failed' });
+
+    expect(analysis.persistence.startAttempt).toHaveBeenCalledWith('transaction', { attemptId, workflowRunId });
+    expect(analysis.steps).toEqual([
+      'start analysis',
+      'precheck',
+      'scan original source',
+      'deobfuscate source',
+      'classify risk',
+      'save report',
+      'settle analysis',
+    ]);
+    expect(analysis.report()).toMatchObject({
+      attemptId,
+      submissionId,
+      stages: {
+        precheck: { outcome: 'succeeded' },
+        original_scan: { outcome: 'failed', detail: 'This analysis stage is not available yet' },
+        deobfuscation: { outcome: 'failed' },
+        derived_scan: { outcome: 'not_applicable' },
+        classification: { outcome: 'failed' },
+        agent_review: { outcome: 'failed' },
+      },
+      classification: null,
+      agent: { kind: 'not_run', reason: 'This analysis stage is not available yet' },
+      overallReview: null,
+      comments: [],
+    });
+    expect(analysis.settlement()).toEqual({
+      attemptId,
+      workflowRunId,
+      status: 'failed',
+      failure: {
+        code: 'SCRIPT_REVIEW_STAGE_UNCONFIGURED',
+        stage: 'original_scan',
+        retryable: true,
+        safeMessage: 'This analysis stage is not available yet',
+      },
+      report: descriptor,
+    });
+    expect(mocks.report).not.toHaveBeenCalled();
+  });
+
+  it('runs every stage and the Agent at threshold 1, even for a score of 1', async () => {
+    const analysis = harness({ stages: succeedingStages(0) });
+    await expect(analysis.run()).resolves.toEqual({ attemptId, status: 'completed' });
+
+    expect(analysis.stages.reviewWithAgent).toHaveBeenCalledOnce();
+    expect(analysis.report()).toMatchObject({
+      classification: { bypassScore: 1 },
+      agent: { kind: 'ran' },
+      overallReview: expect.any(String),
+    });
+    expect(analysis.report().comments.map(({ source, view }) => [source, view.kind])).toEqual([
+      ['js-x-ray', 'original'],
+      ['js-x-ray', 'derived'],
+      ['agent', 'derived'],
+    ]);
+    expect(analysis.settlement()).toEqual({ attemptId, workflowRunId, status: 'completed', report: descriptor });
+  });
+
+  it('records a bypass instead of the Agent only above a lowered threshold', async () => {
+    const analysis = harness({ stages: succeedingStages(0.75), threshold: 0.2 });
+    await expect(analysis.run()).resolves.toEqual({ attemptId, status: 'completed' });
+
+    expect(analysis.stages.reviewWithAgent).not.toHaveBeenCalled();
+    expect(analysis.report()).toMatchObject({
+      stages: { agent_review: { outcome: 'not_applicable' } },
+      agent: { kind: 'bypassed', bypassScore: 0.25, threshold: 0.2 },
+      overallReview: null,
+    });
+  });
+
+  it('keeps analysing after a failed stage, which also prevents a bypass', async () => {
+    const stages = succeedingStages(0);
+    const originalScan = vi.fn(async () => {
+      throw new Error('Sandbox unavailable');
+    });
+    const analysis = harness({ stages: { ...stages, originalScan }, threshold: 0.2 });
+    await expect(analysis.run()).resolves.toEqual({ attemptId, status: 'failed' });
+
+    expect(originalScan).toHaveBeenCalledTimes(3);
+    expect(stages.classify).toHaveBeenCalledOnce();
+    expect(stages.reviewWithAgent).toHaveBeenCalledOnce();
+    expect(analysis.report()).toMatchObject({
+      stages: { original_scan: { outcome: 'failed' }, agent_review: { outcome: 'succeeded' } },
+      agent: { kind: 'ran' },
+    });
+    expect(analysis.settlement()).toMatchObject({
+      status: 'failed',
+      failure: { code: 'SCRIPT_REVIEW_ORIGINAL_SCAN_FAILED', stage: 'original_scan', retryable: true },
+      report: descriptor,
+    });
+    expect(mocks.report).toHaveBeenCalledWith(expect.any(Error), expect.objectContaining({
+      boundary: 'workflow',
+      subsystem: 'script_review',
+      operation: 'run_script_review_analysis',
+      actionId: attemptId,
+      executionId: workflowRunId,
+      workItemId: submissionId,
+      errorProjection: { kind: 'ScriptReviewAnalysisError', phase: 'original_scan' },
+    }));
+  });
+
+  it('completes without a derived scan when webcrack is not useful', async () => {
+    const stages = succeedingStages(0);
+    const analysis = harness({
+      stages: {
+        ...stages,
+        deobfuscate: vi.fn(async () => ({ outcome: 'not_applicable' as const })),
+        reviewWithAgent: vi.fn(async () => ({
+          outcome: 'succeeded' as const,
+          output: {
+            overallReview: 'The script only formats chat output.',
+            comments: [comment('agent', { kind: 'original' })],
+          },
+        })),
+      },
+    });
+    await expect(analysis.run()).resolves.toEqual({ attemptId, status: 'completed' });
+
+    expect(stages.derivedScan).not.toHaveBeenCalled();
+    expect(analysis.report().stages).toMatchObject({
+      deobfuscation: { outcome: 'not_applicable' },
+      derived_scan: { outcome: 'not_applicable' },
+    });
+  });
+
+  it('fails the Agent stage when it cites a view no stage produced', async () => {
+    const stages = succeedingStages(0);
+    const analysis = harness({
+      stages: { ...stages, deobfuscate: vi.fn(async () => ({ outcome: 'not_applicable' as const })) },
+    });
+    await expect(analysis.run()).resolves.toEqual({ attemptId, status: 'failed' });
+
+    expect(analysis.settlement()).toMatchObject({
+      failure: { code: 'SCRIPT_REVIEW_AGENT_REVIEW_OUTPUT_INVALID', stage: 'agent_review', retryable: false },
+    });
+  });
+
+  it('settles even when a stage breaks its output contract', async () => {
+    const stages = succeedingStages(0);
+    const analysis = harness({
+      stages: {
+        ...stages,
+        originalScan: vi.fn(async () => ({ outcome: 'succeeded', output: {} }) as never),
+        deobfuscate: vi.fn(async () => ({
+          outcome: 'failed' as const,
+          failure: { code: 'WEBCRACK_CRASHED', retryable: true, safeMessage: 'webcrack crashed' },
+        })),
+      },
+    });
+    await expect(analysis.run()).resolves.toEqual({ attemptId, status: 'failed' });
+
+    expect(analysis.report().stages).toMatchObject({
+      original_scan: { outcome: 'failed', detail: 'The original source scan returned invalid results' },
+      deobfuscation: { outcome: 'failed', detail: 'The deobfuscation returned invalid results' },
+    });
+    expect(analysis.settlement()).toMatchObject({
+      failure: { code: 'SCRIPT_REVIEW_ORIGINAL_SCAN_OUTPUT_INVALID', stage: 'original_scan', retryable: false },
+    });
+  });
+
+  it('starts the original scan and webcrack together', async () => {
+    const started: string[] = [];
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    const stages = succeedingStages(0);
+    const analysis = harness({
+      stages: {
+        ...stages,
+        originalScan: async (input) => {
+          started.push('original');
+          await gate;
+          return stages.originalScan(input);
+        },
+        deobfuscate: async (input) => {
+          started.push('webcrack');
+          release();
+          return stages.deobfuscate(input);
+        },
+      },
+    });
+    await expect(analysis.run()).resolves.toMatchObject({ status: 'completed' });
+    expect(started).toEqual(['original', 'webcrack']);
+  });
+
+  it('attempts no later stage after a failed precheck', async () => {
+    const stages = succeedingStages(0);
+    const analysis = harness({ stages, scripts: [] });
+    await expect(analysis.run()).resolves.toEqual({ attemptId, status: 'failed' });
+
+    for (const stage of Object.values(stages)) expect(stage).not.toHaveBeenCalled();
+    expect(analysis.report()).toMatchObject({
+      stages: {
+        precheck: { outcome: 'failed' },
+        original_scan: { outcome: 'not_attempted' },
+        derived_scan: { outcome: 'not_applicable' },
+        agent_review: { outcome: 'not_attempted' },
+      },
+      agent: { kind: 'not_run' },
+    });
+    expect(analysis.settlement()).toMatchObject({
+      failure: { code: 'SCRIPT_REVIEW_NO_SCRIPTS', stage: 'precheck', retryable: false },
+    });
+  });
+
+  it('fails a stage whose output does not cover the analysed scripts', async () => {
+    const stages = succeedingStages(0);
+    const analysis = harness({
+      stages: {
+        ...stages,
+        classify: vi.fn(async () => ({
+          outcome: 'succeeded' as const,
+          output: {
+            questionSetId: 'clef-risk-v1',
+            scripts: [{ entryId: scriptA, risks: [{ questionId: 'remote_code', probability: 0 }] }],
+          },
+        })),
+      },
+    });
+    await expect(analysis.run()).resolves.toEqual({ attemptId, status: 'failed' });
+
+    expect(stages.reviewWithAgent).toHaveBeenCalledWith(
+      expect.objectContaining({ classification: null }),
+      expect.anything(),
+    );
+    expect(analysis.settlement()).toMatchObject({
+      failure: { code: 'SCRIPT_REVIEW_CLASSIFICATION_OUTPUT_INVALID', stage: 'classification' },
+    });
+  });
+
+  it('neither analyses nor settles an attempt it could not start', async () => {
+    const stages = succeedingStages(0);
+    const analysis = harness({ stages });
+    analysis.persistence.startAttempt.mockResolvedValueOnce({ ok: false, code: 'state_conflict' } as never);
+    await expect(analysis.run()).resolves.toEqual({ attemptId, status: 'rejected' });
+
+    expect(stages.originalScan).not.toHaveBeenCalled();
+    expect(mocks.write).not.toHaveBeenCalled();
+    expect(analysis.persistence.settleAttempt).not.toHaveBeenCalled();
+  });
+
+  it('settles failed without a report when the report cannot be saved', async () => {
+    mocks.write.mockRejectedValue(new Error('R2 unavailable'));
+    const analysis = harness({ stages: succeedingStages(0) });
+    await expect(analysis.run()).resolves.toEqual({ attemptId, status: 'failed' });
+
+    expect(mocks.write).toHaveBeenCalledTimes(4);
+    expect(analysis.settlement()).toEqual({
+      attemptId,
+      workflowRunId,
+      status: 'failed',
+      failure: {
+        code: 'SCRIPT_REVIEW_REPORT_WRITE_FAILED',
+        stage: 'report',
+        retryable: true,
+        safeMessage: 'The analysis report could not be saved',
+      },
+      report: null,
+    });
+  });
+
+  it('refuses a malformed durable input', async () => {
+    const analysis = harness();
+    await expect(analysis.run({ schemaVersion: 1, data: {} }))
+      .rejects.toThrow('Script Review analysis Workflow input is invalid');
+    expect(analysis.steps).toEqual([]);
+  });
+});

@@ -71,8 +71,10 @@ export default {
         'apps/workshop/src/platform/providers/cloudflare/publication-workflow-status.ts',
         'apps/workshop/src/platform/providers/cloudflare/registry-fetch.ts',
         'apps/workshop/src/platform/providers/cloudflare/runtime-environment.ts',
+        'apps/workshop/src/platform/providers/cloudflare/script-review-agent.ts',
         'apps/workshop/src/platform/providers/cloudflare/workflow-dispatch-provider.ts',
         'apps/workshop/src/platform/providers/cloudflare/workflows/publication.ts',
+        'apps/workshop/src/platform/providers/cloudflare/workflows/script-review.ts',
         'apps/workshop/src/platform/providers/cloudflare/workflows/validation.ts',
       ],
     },
@@ -143,6 +145,7 @@ export default {
       id: 'workshop.script-review',
       entryFile: 'apps/workshop/src/platform/script-review/admission.ts',
       runtimeKind: 'server',
+      additionalEntryFiles: ['apps/workshop/src/platform/script-review/analysis.ts'],
     },
     {
       id: 'workshop.workflow-dispatch.runtime',

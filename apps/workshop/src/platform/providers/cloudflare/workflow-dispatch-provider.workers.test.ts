@@ -10,6 +10,10 @@ import {
 
 import { workshopWorkflowDispatchProvider } from './workflow-dispatch-provider';
 
+const mocks = vi.hoisted(() => ({ getAgentByName: vi.fn() }));
+
+vi.mock('agents', () => ({ getAgentByName: mocks.getAgentByName }));
+
 const validationRunId = '019b1022-8a8e-7a86-96e8-3d458ac37103';
 const dispatchId = '019b1022-8a8e-7a86-96e8-3d458ac37105';
 const releasePublicationId = '019b1022-8a8e-7a86-96e8-3d458ac37101';
@@ -91,17 +95,23 @@ it('surfaces the create failure when no instance exists', async () => {
   expect(restart).not.toHaveBeenCalled();
 });
 
-it('starts no Workflow for a Script Review attempt before its runtime is configured', async () => {
+it('starts a Script Review attempt through its own Agent, never a bare Workflow binding', async () => {
   const validation = binding({});
   const publication = binding({});
   bind('WORKSHOP_VALIDATION_WORKFLOW', validation.workflow);
   bind('WORKSHOP_PUBLICATION_WORKFLOW', publication.workflow);
+  const namespace = { name: 'script review agents' };
+  Object.assign(env, { WORKSHOP_SCRIPT_REVIEW_AGENT: namespace });
+  const startAnalysis = vi.fn(async (_attemptId: string, workflowRunId: string) => workflowRunId);
+  mocks.getAgentByName.mockResolvedValueOnce({ startAnalysis });
 
   await expect(workshopWorkflowDispatchProvider.start({
     kind: 'script_review',
     submissionId: '019b1022-8a8e-7a86-96e8-3d458ac37106',
     attemptId,
-  })).rejects.toThrow('Script Review analysis runtime is not configured');
+  })).resolves.toEqual({ workflowRunId: `script-review-${attemptId}` });
+  expect(mocks.getAgentByName).toHaveBeenCalledExactlyOnceWith(namespace, attemptId);
+  expect(startAnalysis).toHaveBeenCalledExactlyOnceWith(attemptId, `script-review-${attemptId}`);
   expect(validation.workflow.create).not.toHaveBeenCalled();
   expect(publication.workflow.create).not.toHaveBeenCalled();
 });

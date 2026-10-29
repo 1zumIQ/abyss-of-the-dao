@@ -60,8 +60,9 @@ const admit = (overrides: Partial<AdmitScriptReviewAttemptRecord> = {}) =>
   inTransaction((transaction) => persistence.admitInitialAttempt(transaction, admission(overrides)));
 const retry = (overrides: Partial<AdmitScriptReviewAttemptRecord>) =>
   inTransaction((transaction) => persistence.admitRetryAttempt(transaction, admission(overrides)));
-const start = (attemptId = ids.initialAttempt) =>
-  inTransaction((transaction) => persistence.startAttempt(transaction, attemptId));
+const run = Object.freeze({ attemptId: ids.initialAttempt, workflowRunId: 'script-review-run' });
+const start = (workflowRunId: string = run.workflowRunId) =>
+  inTransaction((transaction) => persistence.startAttempt(transaction, { ...run, workflowRunId }));
 const settle = (record: SettleScriptReviewAttemptRecord) =>
   inTransaction((transaction) => persistence.settleAttempt(transaction, record));
 
@@ -84,7 +85,7 @@ const dispatchFailure = Object.freeze({
 async function completeInitial(): Promise<void> {
   await admit();
   await start();
-  await settle({ attemptId: ids.initialAttempt, status: 'completed', report: reportFor(ids.initialAttempt) });
+  await settle({ ...run, status: 'completed', report: reportFor(ids.initialAttempt) });
 }
 
 // Seeds only the submission lineage the attempts bind to.
@@ -175,7 +176,8 @@ describe('Script Review attempt admission', () => {
     await expect(retry({ attemptId: ids.retryAttempt }))
       .resolves.toMatchObject({ ok: false, code: 'state_conflict' });
 
-    await settle({ attemptId: ids.initialAttempt, status: 'failed', failure: dispatchFailure, report: null });
+    await start();
+    await settle({ ...run, status: 'failed', failure: dispatchFailure, report: null });
     const reconfigured = { attemptId: ids.retryAttempt, reviewConfigurationId: 'script-review-v2' };
     await expect(retry(reconfigured)).resolves.toMatchObject({
       ok: true,
@@ -210,14 +212,14 @@ describe('Script Review attempt settlement', () => {
     await expect(start()).resolves.toMatchObject({ ok: true, value: { status: 'running' } });
 
     const report = reportFor(ids.initialAttempt);
-    const completed = await settle({ attemptId: ids.initialAttempt, status: 'completed', report });
+    const completed = await settle({ ...run, status: 'completed', report });
     expect(completed).toMatchObject({ ok: true, value: { status: 'completed', report } });
     expect(completed.ok && completed.value.settledAt).not.toBeNull();
 
-    await expect(settle({ attemptId: ids.initialAttempt, status: 'completed', report }))
+    await expect(settle({ ...run, status: 'completed', report }))
       .resolves.toMatchObject({ ok: true, value: { status: 'completed' } });
     await expect(settle({
-      attemptId: ids.initialAttempt,
+      ...run,
       status: 'completed',
       report: { ...report, etag: '"other"' },
     })).resolves.toMatchObject({ ok: false, code: 'state_conflict' });
@@ -225,18 +227,34 @@ describe('Script Review attempt settlement', () => {
 
   it('requires a running attempt before completion', async () => {
     await admit();
+    // Acknowledged by dispatch, so the run owns the attempt, but not started.
+    await withReplicaFixtureWrites(testDatabase.database, () => testDatabase.database.query(`
+      update workshop_script_review_attempts set workflow_run_id = $2 where attempt_id = $1
+    `, [ids.initialAttempt, run.workflowRunId]));
     await expect(settle({
-      attemptId: ids.initialAttempt,
+      ...run,
       status: 'completed',
       report: reportFor(ids.initialAttempt),
     })).resolves.toMatchObject({ ok: false, code: 'state_conflict' });
+  });
+
+  it('lets only the Workflow run that started an attempt replay or settle it', async () => {
+    await admit();
+    await expect(start('other-run')).resolves.toMatchObject({ ok: true, value: { status: 'running' } });
+    await expect(start()).resolves.toMatchObject({ ok: false, code: 'state_conflict' });
+    await expect(settle({ ...run, status: 'failed', failure: dispatchFailure, report: null }))
+      .resolves.toMatchObject({ ok: false, code: 'state_conflict' });
+    const report = reportFor(ids.initialAttempt);
+    await expect(settle({ ...run, workflowRunId: 'other-run', status: 'completed', report }))
+      .resolves.toMatchObject({ ok: true, value: { status: 'completed' } });
+    await expect(start('other-run')).resolves.toMatchObject({ ok: false, code: 'state_conflict' });
   });
 
   it('records partial evidence with a failure', async () => {
     await admit();
     await start();
     await expect(settle({
-      attemptId: ids.initialAttempt,
+      ...run,
       status: 'failed',
       failure: { ...dispatchFailure, code: 'SCRIPT_REVIEW_AGENT_TIMEOUT', stage: 'agent_review' },
       report: reportFor(ids.initialAttempt),
@@ -252,7 +270,8 @@ describe('Script Review attempt settlement', () => {
 
   it('reports a tampered failure envelope as a data integrity failure', async () => {
     await admit();
-    await settle({ attemptId: ids.initialAttempt, status: 'failed', failure: dispatchFailure, report: null });
+    await start();
+    await settle({ ...run, status: 'failed', failure: dispatchFailure, report: null });
     await withReplicaFixtureWrites(testDatabase.database, () => testDatabase.database.query(`
       update workshop_script_review_attempts
       set failure_envelope = jsonb_set(failure_envelope, '{data,retryable}', 'false')
@@ -329,6 +348,7 @@ describe('Script Review Workflow dispatch', () => {
     });
     await expect(claim()).resolves.toBeNull();
     await expect(fail(claimed)).resolves.toBe(false);
+    await expect(start('other-run')).resolves.toMatchObject({ ok: false, code: 'state_conflict' });
     await expect(start()).resolves.toMatchObject({ ok: true, value: { status: 'running' } });
   });
 
@@ -346,16 +366,23 @@ describe('Script Review Workflow dispatch', () => {
       });
     await expect(dispatchRow()).resolves.toMatchObject({ dispatch_lease_token: null });
     await expect(acknowledge(claimed)).resolves.toEqual({ status: 'lost' });
+    // No Workflow run owns an attempt that failed to dispatch.
+    await expect(settle({ ...run, status: 'failed', failure: dispatchFailure, report: null }))
+      .resolves.toMatchObject({ ok: false, code: 'state_conflict' });
     await expect(retry({ attemptId: ids.retryAttempt }))
       .resolves.toMatchObject({ ok: true, value: { changed: true } });
   });
 
-  it('releases a live lease when the Workflow starts first', async () => {
+  it('records the run and releases a live lease when the Workflow starts first', async () => {
     await admit();
     const claimed = (await claim())!;
     await expect(start()).resolves.toMatchObject({ ok: true, value: { status: 'running' } });
-    await expect(dispatchRow()).resolves.toMatchObject({ dispatch_lease_token: null });
+    await expect(dispatchRow()).resolves.toMatchObject({
+      workflow_run_id: run.workflowRunId,
+      dispatch_lease_token: null,
+    });
     await expect(acknowledge(claimed)).resolves.toEqual({ status: 'lost' });
+    await expect(fail(claimed)).resolves.toBe(false);
   });
 
   it('rejects dispatch facts that bypass the lease protocol', async () => {
