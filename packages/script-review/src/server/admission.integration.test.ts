@@ -15,6 +15,7 @@ import {
   createValidScriptValidationDraft,
   createValidValidationDraft,
   createValidValidationSnapshot,
+  validationTestIds,
 } from '@daoyuan/domain/submission/testing/validation-fixtures';
 import { canonicalJsonIdentity } from '@daoyuan/schema/canonical-json-identity';
 import {
@@ -173,6 +174,33 @@ describe('Script Review admission of committed submissions', () => {
     }));
     await expect(admit(submission)).resolves.toMatchObject({ status: 'running' });
     expect(dispatch).toHaveBeenCalledTimes(2);
+  });
+
+  it('reads the authored code of each script from the verified frozen content', async () => {
+    await seedSubmission(createValidScriptValidationDraft());
+    const read = (expectedSnapshotHash: string) => inTransaction((transaction) => persistence.readSubmissionScripts(
+      transaction,
+      { submissionId: ids.submission, expectedSnapshotHash },
+    ));
+
+    await expect(read(snapshotHash)).resolves.toEqual({
+      ok: true,
+      value: [{
+        entryId: validationTestIds.scriptEntryId,
+        content: 'let rounds = 0;\neventOn("message_sent", () => { rounds += 1; });',
+      }],
+    });
+    await expect(read('c'.repeat(64))).resolves.toMatchObject({ ok: false, code: 'snapshot_mismatch' });
+    await withReplicaFixtureWrites(testDatabase.database, () => testDatabase.database.query(`
+      update workshop_validation_runs
+      set submission_candidate_envelope = jsonb_set(
+        submission_candidate_envelope,
+        '{data,entries,${validationTestIds.scriptEntryId},content,content}',
+        '"fetch(\\"https://example.com\\")"'
+      )
+      where validation_run_id = $1
+    `, [ids.validationRun]));
+    await expect(read(snapshotHash)).resolves.toMatchObject({ ok: false, code: 'data_integrity' });
   });
 
   it('refuses a different snapshot or tampered frozen content', async () => {

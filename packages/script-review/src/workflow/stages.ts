@@ -2,14 +2,27 @@ import 'server-only';
 
 import type { z } from 'zod';
 
-import type { ScriptReviewFailureDataV1 } from '@daoyuan/script-review/domain/attempt';
+import type {
+  ScriptReviewAnalysisStage,
+  ScriptReviewFailureDataV1,
+} from '@daoyuan/script-review/domain/attempt';
 import type {
   ScriptReviewClassification,
   ScriptReviewComment,
 } from '@daoyuan/script-review/domain/report';
 
+/** The Sandbox tool stages, which an administrator may bypass for a later attempt. */
+export type ScriptReviewToolStage = Extract<ScriptReviewAnalysisStage, 'original_scan' | 'deobfuscation' | 'derived_scan'>;
+
 /** A stage's own failure; the analysis core records which stage it was. */
 export type ScriptReviewStageFailure = Omit<ScriptReviewFailureDataV1, 'stage'>;
+
+/** The frozen script source could not be verified, by the precheck or a stage reading it again. */
+export const SCRIPT_REVIEW_SOURCE_UNAVAILABLE: ScriptReviewStageFailure = Object.freeze({
+  code: 'SCRIPT_REVIEW_SOURCE_UNAVAILABLE',
+  retryable: false,
+  safeMessage: 'The submitted script source could not be verified',
+});
 
 /**
  * What a stage returns. A returned failure is final; a thrown error is retried

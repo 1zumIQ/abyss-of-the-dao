@@ -4,6 +4,6 @@
     "lib": ["ES2022", "DOM"],
     "tsBuildInfoFile": "../../node_modules/.tmp/script-review-tsconfig.tsbuildinfo"
   },
-  "include": ["src"],
+  "include": ["src", "testing"],
   "exclude": ["src/**/*.test.ts"]
 }

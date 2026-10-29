@@ -9,15 +9,22 @@ import type {
 import {
   WorkshopScriptReviewWorkflow,
 } from '@/platform/providers/cloudflare/workflows/script-review';
+import type { createWorkshopScriptReviewAnalysis } from '@/platform/script-review/analysis';
+
+type ScriptReviewRuntime = Parameters<typeof createWorkshopScriptReviewAnalysis>[0];
 
 const mocks = vi.hoisted(() => ({
   analyse: vi.fn(),
+  runtime: vi.fn(),
   register: vi.fn(),
   report: vi.fn(),
 }));
 
 vi.mock('@/platform/script-review/analysis', () => ({
-  createWorkshopScriptReviewAnalysis: () => mocks.analyse,
+  createWorkshopScriptReviewAnalysis: (runtime: unknown) => {
+    mocks.runtime(runtime);
+    return mocks.analyse;
+  },
 }));
 vi.mock('@/platform/providers/cloudflare/observability', () => ({
   registerWorkshopObservability: mocks.register,
@@ -45,8 +52,8 @@ function createStep() {
   };
 }
 
-function createWorkflow() {
-  return new WorkshopScriptReviewWorkflow({} as never, {} as never);
+function createWorkflow(env: unknown = {}) {
+  return new WorkshopScriptReviewWorkflow({} as never, env as never);
 }
 
 beforeEach(() => {
@@ -95,4 +102,35 @@ it('reports a run that ends with its attempt unsettled and rethrows it', async (
     executionId: event.instanceId,
     actionId: attemptId,
   });
+});
+
+it('runs each stage in its own Sandbox and keeps derived views in the attempt Agent', async () => {
+  const sandbox = { run: vi.fn(async () => ({ kind: 'timed_out' })), release: vi.fn(async () => undefined) };
+  const namespace = { getByName: vi.fn(() => sandbox) };
+  const agent = {
+    clearDerivedViews: vi.fn(async () => undefined),
+    writeDerivedView: vi.fn(async () => undefined),
+    readDerivedView: vi.fn(async () => 'deobfuscated()'),
+  };
+  const workflow = createWorkflow({ WORKSHOP_SCRIPT_REVIEW_SANDBOX: namespace });
+  // The SDK supplies the attempt's Agent stub once the Agent started the run.
+  Object.defineProperty(workflow, 'agent', { value: agent });
+  mocks.analyse.mockResolvedValue({ attemptId, status: 'failed' });
+
+  await workflow.run(event, createStep() as unknown as ThinkWorkflowStep);
+  const runtime = mocks.runtime.mock.calls[0]![0] as ScriptReviewRuntime;
+  const input = { attemptId, submissionId: attemptId, snapshotHash: 'b'.repeat(64), scriptEntryIds: [] };
+  const opened = runtime.openSandbox(input, 'deobfuscation');
+  await expect(opened.run({ operation: 'deobfuscate', code: 'x' }, 1_000)).resolves.toEqual({ kind: 'timed_out' });
+  await opened.release();
+  expect(namespace.getByName).toHaveBeenCalledExactlyOnceWith(`${attemptId}/deobfuscation`);
+  expect(sandbox.release).toHaveBeenCalledOnce();
+
+  const view = { entryId: 'entry_019b1022-8a8e-7a86-96e8-3d458ac32001', derivedViewId: 'webcrack' };
+  await runtime.derivedViews.clear();
+  await runtime.derivedViews.write(view, 'deobfuscated()');
+  await expect(runtime.derivedViews.read(view)).resolves.toBe('deobfuscated()');
+  expect(agent.clearDerivedViews).toHaveBeenCalledOnce();
+  expect(agent.writeDerivedView).toHaveBeenCalledExactlyOnceWith(view, 'deobfuscated()');
+  expect(agent.readDerivedView).toHaveBeenCalledExactlyOnceWith(view);
 });

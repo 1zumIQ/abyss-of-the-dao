@@ -16,6 +16,9 @@ export type ScriptReviewPersistenceResult<Value> =
   | Readonly<{ ok: true; value: Value }>
   | Readonly<{ ok: false; code: ScriptReviewPersistenceFailureCode; cause?: unknown }>;
 
+/** One script entry's authored code, exactly as the frozen submission stores it. */
+export type ScriptReviewScriptSource = Readonly<{ entryId: string; content: string }>;
+
 /** Exact private R2 object holding one attempt's formal report body. */
 export type ScriptReviewReportDescriptor = Readonly<{
   pathname: string;
@@ -83,6 +86,11 @@ export type ScriptReviewAttemptPersistence<Transaction> = Readonly<{
     transaction: Transaction,
     snapshot: Pick<AdmitScriptReviewAttemptRecord, 'submissionId' | 'expectedSnapshotHash'>,
   ) => Promise<ScriptReviewPersistenceResult<readonly string[]>>;
+  /** The authored code of every script entry of that verified content, sorted by entry ID. */
+  readSubmissionScripts: (
+    transaction: Transaction,
+    snapshot: Pick<AdmitScriptReviewAttemptRecord, 'submissionId' | 'expectedSnapshotHash'>,
+  ) => Promise<ScriptReviewPersistenceResult<readonly ScriptReviewScriptSource[]>>;
   admitInitialAttempt: (
     transaction: Transaction,
     record: AdmitScriptReviewAttemptRecord,

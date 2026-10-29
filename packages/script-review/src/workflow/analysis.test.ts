@@ -12,6 +12,7 @@ import {
   createUnconfiguredScriptReviewStages,
   type ScriptReviewStageInput,
   type ScriptReviewStages,
+  type ScriptReviewToolStage,
 } from './stages';
 
 const mocks = vi.hoisted(() => ({
@@ -96,6 +97,7 @@ function harness(options: Readonly<{
   stages?: Partial<ScriptReviewStages>;
   scripts?: readonly string[];
   threshold?: number;
+  bypassed?: readonly ScriptReviewToolStage[];
 }> = {}) {
   const attempt: ScriptReviewAttempt = {
     attemptId,
@@ -114,6 +116,7 @@ function harness(options: Readonly<{
   };
   const persistence = {
     readSubmissionScriptEntryIds: vi.fn(async () => ({ ok: true as const, value: options.scripts ?? [scriptA, scriptB] })),
+    readSubmissionScripts: vi.fn(),
     admitInitialAttempt: vi.fn(),
     admitRetryAttempt: vi.fn(),
     startAttempt: vi.fn(async () => ({ ok: true as const, value: attempt })),
@@ -147,6 +150,7 @@ function harness(options: Readonly<{
     runTransaction: (operation) => operation('transaction'),
     reportStore: { get: vi.fn(), head: vi.fn(), put: vi.fn() },
     stages,
+    ...(options.bypassed === undefined ? {} : { bypassedStages: () => new Set(options.bypassed) }),
   });
   return {
     persistence,
@@ -225,6 +229,51 @@ describe('Script Review analysis core', () => {
       ['agent', 'derived'],
     ]);
     expect(analysis.settlement()).toEqual({ attemptId, workflowRunId, status: 'completed', report: descriptor });
+  });
+
+  it('skips tool stages an administrator bypassed and settles the attempt failed', async () => {
+    const stages = {
+      ...succeedingStages(0.75),
+      // Without derived views, the Agent cites the original source only.
+      reviewWithAgent: vi.fn(async () => ({
+        outcome: 'succeeded' as const,
+        output: { overallReview: 'The script evaluates input.', comments: [comment('agent', { kind: 'original' })] },
+      })),
+    };
+    const analysis = harness({ stages, threshold: 0.2, bypassed: ['deobfuscation'] });
+    await expect(analysis.run()).resolves.toEqual({ attemptId, status: 'failed' });
+
+    expect(analysis.stages.deobfuscate).not.toHaveBeenCalled();
+    expect(analysis.stages.derivedScan).not.toHaveBeenCalled();
+    // A bypassed stage is incomplete analysis: the Agent still runs, never a threshold bypass.
+    expect(analysis.stages.reviewWithAgent).toHaveBeenCalledOnce();
+    expect(analysis.report()).toMatchObject({
+      stages: {
+        original_scan: { outcome: 'succeeded' },
+        deobfuscation: { outcome: 'not_attempted', detail: 'Bypassed by an administrator' },
+        derived_scan: { outcome: 'not_applicable' },
+        agent_review: { outcome: 'succeeded' },
+      },
+      agent: { kind: 'ran' },
+    });
+    expect(analysis.settlement()).toMatchObject({
+      status: 'failed',
+      failure: {
+        code: 'SCRIPT_REVIEW_STAGE_BYPASSED',
+        stage: 'deobfuscation',
+        retryable: true,
+        safeMessage: 'Bypassed by an administrator',
+      },
+      report: descriptor,
+    });
+
+    const derivedBypass = harness({ stages: succeedingStages(0), bypassed: ['derived_scan'] });
+    await expect(derivedBypass.run()).resolves.toEqual({ attemptId, status: 'failed' });
+    expect(derivedBypass.stages.derivedScan).not.toHaveBeenCalled();
+    expect(derivedBypass.report().stages.derived_scan).toEqual({
+      outcome: 'not_attempted',
+      detail: 'Bypassed by an administrator',
+    });
   });
 
   it('records a bypass instead of the Agent only above a lowered threshold', async () => {

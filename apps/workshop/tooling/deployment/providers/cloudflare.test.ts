@@ -197,6 +197,21 @@ async function writeBrowserBuildFixture(
   }
 }
 
+/** The Script Review Sandbox container as the Vite build writes it, rebased to dist/server. */
+function sandboxContainer(workerName: string) {
+  return {
+    name: `${workerName}-script-review-sandbox`,
+    class_name: 'WorkshopScriptReviewSandbox',
+    scheduling_policy: 'durable_object',
+    images: {
+      'script-review': {
+        dockerfile: '../../containers/script-review/Dockerfile',
+        build_context: '../../containers/script-review',
+      },
+    },
+  };
+}
+
 async function writeDevelopmentArtifactFixture(
   projectRoot: string,
   remoteImages: boolean,
@@ -207,6 +222,8 @@ async function writeDevelopmentArtifactFixture(
 ): Promise<void> {
   await mkdir(join(projectRoot, 'dist/client'), { recursive: true });
   await mkdir(join(projectRoot, 'dist/server'), { recursive: true });
+  await mkdir(join(projectRoot, 'containers/script-review'), { recursive: true });
+  await writeFile(join(projectRoot, 'containers/script-review/Dockerfile'), 'FROM scratch\n');
   await writeFile(join(projectRoot, 'dist/server/index.js'), 'export default {};\n');
   await writeFile(join(projectRoot, 'dist/server/wrangler.json'), JSON.stringify({
     name: 'daoyuan-workshop-local',
@@ -214,6 +231,7 @@ async function writeDevelopmentArtifactFixture(
     main: 'index.js',
     assets: { directory: '../client' },
     images: { binding: 'IMAGES', remote: remoteImages },
+    containers: [sandboxContainer('daoyuan-workshop-local')],
     ...(options.queues === undefined ? {} : { queues: options.queues }),
     vars: {
       DAOYUAN_ENVIRONMENT: 'development',
@@ -239,6 +257,7 @@ describe('Cloudflare Workshop deployment input', () => {
       await writeFile(join(projectRoot, 'dist/server/wrangler.json'), JSON.stringify({
         name: 'daoyuan-workshop-preview', keep_vars: true, main: 'index.js',
         assets: { directory: '../client' }, images: { binding: 'IMAGES' }, queues,
+        containers: [sandboxContainer('daoyuan-workshop-preview')],
         vars: { DAOYUAN_ENVIRONMENT: 'preview', DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true' },
         flagship: [{ binding: 'WORKSHOP_ACCESS_FLAGS', app_id: resolveCloudflareFlagshipAppId('preview', {}) }],
       }));
@@ -309,6 +328,7 @@ describe('Cloudflare Workshop deployment input', () => {
       const configPath = join(projectRoot, 'dist/server/wrangler.json');
       const config = JSON.parse(await readFile(configPath, 'utf8'));
       config.name = 'daoyuan-workshop';
+      config.containers = [sandboxContainer('daoyuan-workshop')];
       config.vars.DAOYUAN_ENVIRONMENT = 'production';
       config.queues = { producers: [], consumers: [] };
       await writeFile(join(projectRoot, 'wrangler.jsonc'), JSON.stringify({
@@ -405,6 +425,30 @@ describe('Cloudflare Workshop deployment input', () => {
       expect(recordRelease).toHaveBeenCalledOnce();
     },
   );
+
+  it('requires each environment\'s own Script Review Sandbox container and image sources', async () => {
+    const projectRoot = await mkdtemp(join(tmpdir(), 'workshop-sandbox-artifact-'));
+    try {
+      await writeDevelopmentArtifactFixture(projectRoot, true);
+      await expect(assertCloudflareDevelopmentArtifact(projectRoot))
+        .resolves.toMatchObject({ containers: [sandboxContainer('daoyuan-workshop-local')] });
+
+      const configPath = join(projectRoot, 'dist/server/wrangler.json');
+      const config = JSON.parse(await readFile(configPath, 'utf8'));
+      // Containers are not inherited, so another environment's application is a missing one.
+      for (const containers of [undefined, [sandboxContainer('daoyuan-workshop-preview')]]) {
+        await writeFile(configPath, JSON.stringify({ ...config, containers }));
+        await expect(assertCloudflareDevelopmentArtifact(projectRoot))
+          .rejects.toThrow('lacks its Script Review Sandbox container');
+      }
+      await writeFile(configPath, JSON.stringify(config));
+      await rm(join(projectRoot, 'containers/script-review/Dockerfile'));
+      await expect(assertCloudflareDevelopmentArtifact(projectRoot))
+        .rejects.toThrow('artifact files are unavailable');
+    } finally {
+      await rm(projectRoot, { recursive: true, force: true });
+    }
+  });
 
   it('requires high-fidelity Images for the development artifact', async () => {
     const projectRoot = await mkdtemp(join(tmpdir(), 'workshop-development-artifact-'));
@@ -707,6 +751,32 @@ describe('Cloudflare Workshop deployment input', () => {
     expect(config.assets).toMatchObject({
       directory: '/workspace/apps/workshop/dist/client',
     });
+  });
+
+  it('materializes container image sources at absolute paths', () => {
+    const config = materializeCloudflareDeploymentConfig(
+      '/workspace/apps/workshop',
+      {
+        name: 'daoyuan-workshop',
+        keep_vars: true,
+        main: 'index.js',
+        assets: { directory: '../client' },
+        images: { binding: 'IMAGES' },
+        containers: [sandboxContainer('daoyuan-workshop')],
+        vars: {},
+      },
+      parseCloudflareDeploymentInput('production', deploymentEnvironment('production')),
+    );
+
+    expect(config.containers).toEqual([{
+      ...sandboxContainer('daoyuan-workshop'),
+      images: {
+        'script-review': {
+          dockerfile: '/workspace/apps/workshop/containers/script-review/Dockerfile',
+          build_context: '/workspace/apps/workshop/containers/script-review',
+        },
+      },
+    }]);
   });
 
   it('rejects cross-account R2 credentials and mismatched runtime identity', () => {
