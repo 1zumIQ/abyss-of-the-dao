@@ -916,6 +916,7 @@ function activateBridge(state: HostState, bridge: unknown): void {
         state,
         () => state.contentRuntime.characters.randLegacy(seed),
       ),
+      (names) => state.contentRuntime.scanTerms(names),
       (error) => reportWorkshopTavernFailure('character pool preparation', error),
     );
   } catch (error) {
@@ -956,6 +957,7 @@ async function refreshContentRuntime(state: HostState): Promise<void> {
       content.entities,
       state.registration.workshopOrigin,
       content.enabledBuiltinEntryUids,
+      content.builtinPrimaryKeys,
     );
     state.contentWorldbookNames = content.worldbookNames;
     settleContentRuntimeAttempt(

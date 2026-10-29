@@ -31,8 +31,10 @@
   },
   "devDependencies": {
     "@daoyuan/config": "workspace:*",
+    "@types/ejs": "catalog:",
     "@types/node": "catalog:",
     "@types/semver": "catalog:",
+    "ejs": "catalog:",
     "eslint": "catalog:",
     "tsx": "catalog:",
     "tsrs": "catalog:",

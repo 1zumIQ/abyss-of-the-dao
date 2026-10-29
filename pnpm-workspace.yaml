@@ -48,6 +48,7 @@ catalog:
   '@vitejs/plugin-rsc': 0.5.38
   '@xyflow/react': ^12.11.2
   '@types/cli-progress': ^3.11.6
+  '@types/ejs': ^3.1.5
   '@types/mdast': ^4.0.4
   '@types/node': ^22.10.2
   '@types/jsdom': 30.0.0
@@ -80,6 +81,9 @@ catalog:
   dotenv: ^17.4.2
   drizzle-kit: ^0.31.10
   drizzle-orm: ^0.45.2
+  # Exact: the EJS 3.1 engine that SillyTavern Prompt Template embeds; tests render
+  # generated Regex replacements with it.
+  ejs: 3.1.10
   elkjs: ^0.12.0
   esbuild: ^0.28.2
   fast-check: ^4.9.0

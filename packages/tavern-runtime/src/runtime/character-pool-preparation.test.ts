@@ -1,5 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
-import { workshopCharacterPoolReplaceString } from '@daoyuan/domain/tavern/character-regex-contract';
+import {
+  workshopCharacterPoolReplaceString,
+  workshopCharacterPoolSupersededReplaceStrings,
+} from '@daoyuan/domain/tavern/character-regex-contract';
 
 import {
   connectCharacterPoolPreparation,
@@ -71,10 +74,12 @@ function connect(
   host: unknown,
   select: (seed: unknown) => Promise<readonly string[] | null> = async () => SELECTION,
   report: (error: unknown) => void = () => undefined,
+  scanTerms: (names: readonly string[]) => readonly string[] = (names) => names,
 ) {
   const preparation = connectCharacterPoolPreparation(
     host,
     select as Parameters<typeof connectCharacterPoolPreparation>[1],
+    scanTerms,
     report,
   );
   if (preparation === null) throw new TypeError('Expected a preparation');
@@ -98,6 +103,17 @@ describe('effective character-pool slots', () => {
     ])).toEqual({ coreVersion: '5.3.0', slotIndexes: [1, 6] });
   });
 
+  it('recognizes cards that installed an earlier replacement', () => {
+    const [superseded] = workshopCharacterPoolSupersededReplaceStrings('5.4.2', 3);
+    expect(superseded).toBeDefined();
+    expect(superseded).not.toBe(workshopCharacterPoolReplaceString('5.4.2', 3));
+
+    expect(effectiveCharacterPoolSlots([
+      generatedRegex('5.4.2', 1),
+      generatedRegex('5.4.2', 3, { replaceString: superseded }),
+    ])).toEqual({ coreVersion: '5.4.2', slotIndexes: [1, 3] });
+  });
+
   it('prepares nothing without slots or with more than one core version', () => {
     expect(effectiveCharacterPoolSlots([])).toBeNull();
     expect(effectiveCharacterPoolSlots([
@@ -114,7 +130,7 @@ describe('character-pool generation preparation', () => {
   it('keeps an older lifecycle bridge unprepared', () => {
     const { host } = generationHost();
     const { onGenerationEnd: _omitted, ...olderBridge } = host;
-    expect(connectCharacterPoolPreparation(olderBridge, vi.fn(), vi.fn())).toBeNull();
+    expect(connectCharacterPoolPreparation(olderBridge, vi.fn(), vi.fn(), vi.fn())).toBeNull();
   });
 
   it('scans the effective names and reuses the same selection for the generation', async () => {
@@ -132,6 +148,19 @@ describe('character-pool generation preparation', () => {
       .toBeUndefined();
     expect(preparation.retained({ coreVersion: '5.3.0', chatId: 'chat-1', turn: 4 }))
       .toBeUndefined();
+  });
+
+  it('scans the terms that activate the selected entries, not only their names', async () => {
+    const { host, listeners } = generationHost();
+    const scanTerms = vi.fn((names: readonly string[]) => (
+      names.flatMap((name) => [name, `${name}的关键词`])
+    ));
+    connect(host, undefined, undefined, scanTerms);
+
+    await listeners.start?.('normal', false, false);
+
+    expect(scanTerms).toHaveBeenCalledWith(['甲', '戊']);
+    expect(host.scanInput).toBe('甲\n甲的关键词\n戊\n戊的关键词');
   });
 
   it('seeds rewrites of the last message apart from the next appended turn', async () => {

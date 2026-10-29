@@ -4,7 +4,7 @@ import {
   isWorkshopTavernEntryInventoryExactV1,
   isWorkshopTavernPlanReleaseExactV1,
   projectWorkshopTavernRegexObservableV1,
-  workshopTavernApplyPlanSchemaV2,
+  workshopTavernApplyPlanSchemaV3,
   workshopTavernPlanReleaseKeyV1,
   workshopTavernReleaseCoordinateKeyV1,
   type WorkshopTavernCardRegexStateV1,
@@ -592,7 +592,17 @@ function builtinRegexImplementationChanges(
       if (targetObservable.kind !== 'regex') {
         throw new TypeError('Workshop Tavern Regex target projection is invalid');
       }
-      if (!replacingImplementation && member.enabled === targetEntry.enabled) {
+      // Every apply that keeps the Workshop implementation upgrades a member
+      // still carrying an earlier reviewed generated body to the Manifest's
+      // current one. User edits and the Legacy implementation keep their bytes.
+      const upgrading = !replacingImplementation
+        && !targetUsesSource
+        && member.contentMatch === 'superseded';
+      if (
+        !replacingImplementation
+        && !upgrading
+        && member.enabled === targetEntry.enabled
+      ) {
         return [];
       }
       return [{
@@ -609,11 +619,20 @@ function builtinRegexImplementationChanges(
         },
         target: {
           enabled: targetEntry.enabled,
-          content: replacingImplementation
+          content: replacingImplementation || upgrading
             ? targetObservable.content
             : member.currentContent,
         },
-        implementation,
+        implementation: upgrading
+          ? {
+              sourceComponentId: targetComponent.id as CardRegexImplementation[
+                'sourceComponentId'
+              ],
+              targetComponentId: targetComponent.id as CardRegexImplementation[
+                'targetComponentId'
+              ],
+            }
+          : implementation,
       }];
     });
     changes.push(...members);
@@ -1841,7 +1860,7 @@ export function createWorkshopTavernApplyPlanDraft(
   }
 
   const plan = withPlanFailureReason('plan-contract-invalid', () => (
-    workshopTavernApplyPlanSchemaV2.parse({
+    workshopTavernApplyPlanSchemaV3.parse({
       kind: 'source-target',
       snapshotId: input.snapshotId,
       registry: {
