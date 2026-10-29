@@ -1,6 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { ScriptReviewComment, ScriptReviewReportDataV1 } from '@daoyuan/script-review/domain/report';
+import {
+  scriptReviewAgentRouting,
+  type ScriptReviewComment,
+  type ScriptReviewReportDataV1,
+} from '@daoyuan/script-review/domain/report';
 import type {
   ScriptReviewAttempt,
   ScriptReviewAttemptPersistence,
@@ -58,7 +62,7 @@ function comment(source: ScriptReviewComment['source'], view: ScriptReviewCommen
   };
 }
 
-/** Every stage succeeds; Clef reports the given strongest risk for each script. */
+/** Every stage succeeds; the classifier reports the given strongest risk for each script. */
 function succeedingStages(risk = 0): ScriptReviewStages {
   return {
     originalScan: vi.fn(async () => ({
@@ -76,7 +80,7 @@ function succeedingStages(risk = 0): ScriptReviewStages {
     classify: vi.fn(async ({ scriptEntryIds }: ScriptReviewStageInput) => ({
       outcome: 'succeeded' as const,
       output: {
-        questionSetId: 'clef-risk-v1',
+        questionSetId: 'script-review-risk-v1',
         scripts: scriptEntryIds.map((entryId) => ({
           entryId,
           risks: [{ questionId: 'remote_code', probability: risk }],
@@ -229,6 +233,48 @@ describe('Script Review analysis core', () => {
       ['agent', 'derived'],
     ]);
     expect(analysis.settlement()).toEqual({ attemptId, workflowRunId, status: 'completed', report: descriptor });
+    // The attempt's report records the score and threshold the routing used, and why the Agent ran.
+    expect(scriptReviewAgentRouting(analysis.report())).toEqual({
+      kind: 'score_within_threshold',
+      bypassScore: 1,
+      threshold: 1,
+    });
+  });
+
+  it('reviews unclassified input with the Agent when the classifier could not attempt it', async () => {
+    const tooLarge = `Script ${scriptB} is too large for the risk classifier`;
+    const classify = vi.fn(async () => ({
+      outcome: 'not_attempted' as const,
+      detail: tooLarge,
+      failure: { code: 'SCRIPT_REVIEW_CLASSIFICATION_INPUT_TOO_LARGE', retryable: false, safeMessage: tooLarge },
+    }));
+    const analysis = harness({ stages: { ...succeedingStages(0), classify }, threshold: 0 });
+    await expect(analysis.run()).resolves.toEqual({ attemptId, status: 'failed' });
+
+    expect(analysis.stages.reviewWithAgent).toHaveBeenCalledWith(
+      expect.objectContaining({ classification: null }),
+      expect.anything(),
+    );
+    expect(analysis.report()).toMatchObject({
+      stages: { classification: { outcome: 'not_attempted', detail: tooLarge }, agent_review: { outcome: 'succeeded' } },
+      classification: null,
+      agent: { kind: 'ran' },
+    });
+    expect(scriptReviewAgentRouting(analysis.report())).toEqual({ kind: 'unclassified', threshold: 0 });
+    expect(analysis.settlement()).toMatchObject({
+      status: 'failed',
+      failure: { code: 'SCRIPT_REVIEW_CLASSIFICATION_INPUT_TOO_LARGE', stage: 'classification', retryable: false },
+      report: descriptor,
+    });
+
+    // A skip without a valid detail and failure breaks the stage's output contract.
+    const malformed = harness({
+      stages: { ...succeedingStages(0), classify: vi.fn(async () => ({ outcome: 'not_attempted', detail: '' }) as never) },
+    });
+    await malformed.run();
+    expect(malformed.settlement()).toMatchObject({
+      failure: { code: 'SCRIPT_REVIEW_CLASSIFICATION_OUTPUT_INVALID', stage: 'classification', retryable: false },
+    });
   });
 
   it('skips tool stages an administrator bypassed and settles the attempt failed', async () => {
@@ -285,6 +331,12 @@ describe('Script Review analysis core', () => {
       stages: { agent_review: { outcome: 'not_applicable' } },
       agent: { kind: 'bypassed', bypassScore: 0.25, threshold: 0.2 },
       overallReview: null,
+    });
+    expect(scriptReviewAgentRouting(analysis.report())).toEqual({
+      kind: 'bypassed',
+      bypassScore: 0.25,
+      threshold: 0.2,
+      reason: 'The bypass score 0.25 exceeds the threshold 0.2',
     });
   });
 
@@ -430,7 +482,7 @@ describe('Script Review analysis core', () => {
         classify: vi.fn(async () => ({
           outcome: 'succeeded' as const,
           output: {
-            questionSetId: 'clef-risk-v1',
+            questionSetId: 'script-review-risk-v1',
             scripts: [{ entryId: scriptA, risks: [{ questionId: 'remote_code', probability: 0 }] }],
           },
         })),

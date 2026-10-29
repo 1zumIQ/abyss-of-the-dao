@@ -79,7 +79,7 @@ export function scriptReviewStageCommentsValid(
 }
 
 /**
- * The report's classification section, or `null` unless Clef covered every
+ * The report's classification section, or `null` unless the classifier covered every
  * analysed script exactly once with valid probabilities.
  */
 export function buildScriptReviewClassification(

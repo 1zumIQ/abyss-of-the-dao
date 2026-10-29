@@ -134,3 +134,36 @@ it('runs each stage in its own Sandbox and keeps derived views in the attempt Ag
   expect(agent.writeDerivedView).toHaveBeenCalledExactlyOnceWith(view, 'deobfuscated()');
   expect(agent.readDerivedView).toHaveBeenCalledExactlyOnceWith(view);
 });
+
+it('classifies through the environment\'s own AI Gateway, and only with the AI binding', async () => {
+  const body = { model: 'gpt-6-luna', answers: [] };
+  const ai = { run: vi.fn(async () => body) };
+  mocks.analyse.mockResolvedValue({ attemptId, status: 'failed' });
+  const call = {
+    model: 'openai/decisions',
+    request: { input: [{ role: 'user', content: [] }], questions: [] },
+    metadata: { attemptId, entryId: 'entry_019b1022-8a8e-7a86-96e8-3d458ac32001', questionSetId: 'script-review-risk-v1' },
+    timeoutMs: 60_000,
+  } as unknown as Parameters<ScriptReviewRuntime['classifier']['decide']>[0];
+
+  for (const [environment, gateway] of [
+    ['preview', 'daoyuan-workshop-preview-script-review'],
+    ['production', 'daoyuan-workshop-script-review'],
+  ] as const) {
+    ai.run.mockClear();
+    mocks.runtime.mockClear();
+    await createWorkflow({ AI: ai, DAOYUAN_ENVIRONMENT: environment })
+      .run(event, createStep() as unknown as ThinkWorkflowStep);
+    const runtime = mocks.runtime.mock.calls[0]![0] as ScriptReviewRuntime;
+    await expect(runtime.classifier.decide(call)).resolves.toEqual({ kind: 'answered', body });
+    expect(ai.run).toHaveBeenCalledExactlyOnceWith('openai/decisions', call.request, {
+      gateway: { id: gateway, metadata: call.metadata, requestTimeoutMs: 60_000, skipCache: true },
+    });
+  }
+
+  mocks.runtime.mockClear();
+  await createWorkflow({ DAOYUAN_ENVIRONMENT: 'development' })
+    .run(event, createStep() as unknown as ThinkWorkflowStep);
+  const local = mocks.runtime.mock.calls[0]![0] as ScriptReviewRuntime;
+  await expect(local.classifier.decide(call)).resolves.toEqual({ kind: 'unavailable' });
+});

@@ -300,16 +300,17 @@ Capability extraction status:
   private report storage, attempt admission and its half of Workflow dispatch
   persistence (`/server/*`), and the analysis Workflow core with its stage
   interfaces, the JS-X-Ray and webcrack stages and their Sandbox runner
-  protocol (`/workflow/*`). Its private `src/sandbox` runner is the Node program
-  the Sandbox image runs, and `/testing/script-fixtures` is the script corpus
-  that unit tests share. Workshop binds admission after each committed
-  submission and composes the analysis in `platform/script-review`, and
-  configures the attempt Agent, analysis Workflow and Sandbox Durable Object in
-  `platform/providers/cloudflare`; `apps/workshop/containers/script-review`
-  builds the Sandbox image from a copy of the runner. The classification and
-  Agent review stages, report presentation and decision binding are not
-  implemented yet: each started attempt settles `failed` with its incomplete
-  checks.
+  protocol, and the classification stage and its Decisions contract
+  (`/workflow/*`). Its private `src/sandbox` runner is the Node program the
+  Sandbox image runs, and `/testing/script-fixtures` is the script corpus that
+  unit tests share. Workshop binds admission after each committed submission
+  and composes the analysis in `platform/script-review`, and configures the
+  attempt Agent, analysis Workflow, Sandbox Durable Object and the classifier's
+  AI binding and gateway in `platform/providers/cloudflare`;
+  `apps/workshop/containers/script-review` builds the Sandbox image from a copy
+  of the runner. The Agent review stage, report presentation and decision
+  binding are not implemented yet: each started attempt settles `failed` with
+  its incomplete checks.
 - Editor is complete. `@daoyuan/editor` owns, besides the draft change model and
   reusable editor components, the authoring read models and contracts
   (`/authoring/domain`), the authoring queries, commands, Submission admission

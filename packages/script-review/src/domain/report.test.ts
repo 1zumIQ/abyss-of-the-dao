@@ -8,6 +8,7 @@ import {
 } from './attempt';
 import {
   SCRIPT_REVIEW_SNIPPET_MAX_BYTES,
+  scriptReviewAgentRouting,
   scriptReviewReportCodec,
   scriptReviewReportIsComplete,
   type ScriptReviewReportDataV1,
@@ -180,5 +181,47 @@ describe('Script Review report codec', () => {
     const [comment] = report.comments;
     const snippet = '道'.repeat(Math.floor(SCRIPT_REVIEW_SNIPPET_MAX_BYTES / 3) + 1);
     expect(accepts({ ...report, comments: [{ ...comment, snippet }] })).toBe(false);
+  });
+
+  it('keeps classifications apart from findings, which only tools and the Agent report', () => {
+    const report = completedReport();
+    const [comment] = report.comments;
+    expect(accepts({ ...report, comments: [{ ...comment, source: 'classifier' }] })).toBe(false);
+  });
+});
+
+describe('Script Review Agent routing', () => {
+  it('keeps a bypass and its recorded reason', () => {
+    expect(scriptReviewAgentRouting(bypassedReport())).toEqual({
+      kind: 'bypassed',
+      bypassScore: 0.25,
+      threshold: 0.2,
+      reason: 'Low classified risk',
+    });
+  });
+
+  it('explains an Agent run from the recorded classification, stages and threshold', () => {
+    const report = completedReport();
+    expect(scriptReviewAgentRouting(report)).toEqual({ kind: 'score_within_threshold', bypassScore: 0.25, threshold: 1 });
+    expect(scriptReviewAgentRouting({ ...report, stages: withStages(report, { original_scan: 'failed' }) })).toEqual({
+      kind: 'pre_agent_incomplete',
+      bypassScore: 0.25,
+      threshold: 1,
+    });
+    expect(scriptReviewAgentRouting({
+      ...report,
+      stages: withStages(report, { classification: 'not_attempted' }),
+      classification: null,
+    })).toEqual({ kind: 'unclassified', threshold: 1 });
+  });
+
+  it('reports no routing after a failed precheck', () => {
+    const report = completedReport();
+    expect(scriptReviewAgentRouting({
+      ...report,
+      stages: withStages(report, { precheck: 'failed', agent_review: 'not_attempted' }),
+      classification: null,
+      agent: { kind: 'not_run', reason: 'The precheck failed' },
+    })).toBeNull();
   });
 });
