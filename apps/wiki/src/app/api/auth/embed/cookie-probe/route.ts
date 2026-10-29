@@ -7,11 +7,11 @@ import { NextRequest, NextResponse } from 'next/server';
 
 import {
   authError,
-  authCookieName,
-  clearAuthCookies,
+  clearEmbedProbeCookie,
   defineAuthRoute,
+  embedProbeCookieName,
   readAuthSessionRuntimeConfig,
-  setAuthCookie,
+  setEmbedProbeCookie,
 } from '@/platform/auth/server';
 
 export const runtime = 'nodejs';
@@ -36,11 +36,13 @@ export const POST = defineAuthRoute<NextRequest>({
     stage(parsed.operation === 'issue' ? 'issue_probe' : 'confirm_probe');
     const result = probeEmbedCookie(
       parsed,
-      request.cookies.get(authCookieName(config, 'embed-probe'))?.value,
+      parsed.operation === 'confirm'
+        ? request.cookies.get(embedProbeCookieName(config, parsed.challenge))?.value
+        : undefined,
     );
     const response = NextResponse.json(encodeEmbedCookieProbeResponse(result));
-    if (result.operation === 'issued') setAuthCookie(response, config, 'embed-probe', result.challenge);
-    else clearAuthCookies(response, config, 'embed-probe');
+    if (result.operation === 'issued') setEmbedProbeCookie(response, config, result.challenge);
+    else if (parsed.operation === 'confirm') clearEmbedProbeCookie(response, config, parsed.challenge);
     return response;
   },
 });

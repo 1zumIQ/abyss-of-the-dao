@@ -1,10 +1,12 @@
 import 'server-only';
 
 export {
-  authCookieName,
   clearAuthCookies,
+  clearEmbedProbeCookie,
   clearOAuthStateCookie,
+  embedProbeCookieName,
   setAuthCookie,
+  setEmbedProbeCookie,
   setOAuthStateCookie,
 } from './cookies';
 export {
