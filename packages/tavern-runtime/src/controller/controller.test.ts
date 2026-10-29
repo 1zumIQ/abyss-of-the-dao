@@ -3624,10 +3624,10 @@ describe('Workshop Tavern controller', () => {
       fetch: async () => { throw original; },
       getCurrentCharacterId() {}, getCurrentCharacterName() {}, getCharWorldbookNames() {},
       setCurrentCharLorebooks() {}, eventOn() {}, eventRemoveListener() {},
-      createOrReplaceWorldbook: write, builtin: { saveSettings() {} },
+      createOrReplaceWorldbook: write,
       SillyTavern: { getContext: () => ({
         getRequestHeaders: () => ({}), getOneCharacter() {}, selectCharacterById() {},
-        reloadCurrentChat() {}, saveWorldInfo: write, reloadWorldInfoEditor() {},
+        reloadCurrentChat() {}, saveSettingsDebounced() {}, saveWorldInfo: write, reloadWorldInfoEditor() {},
       }) },
     } as unknown as Window));
     adapter.replaceWorldbook = (...args) => owner.replaceWorldbook(...args);

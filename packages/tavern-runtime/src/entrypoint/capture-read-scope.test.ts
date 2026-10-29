@@ -151,6 +151,7 @@ function createTavern(fixtureOptions: Readonly<{
     getOneCharacter: async () => undefined,
     selectCharacterById: async () => undefined,
     reloadCurrentChat: async () => undefined,
+    saveSettingsDebounced: () => undefined,
   };
   const editor = document.createElement('input');
   editor.id = 'character_json_data';
@@ -202,7 +203,6 @@ function createTavern(fixtureOptions: Readonly<{
     }),
     createOrReplaceWorldbook: async (name: string) => { writes.push(name); },
     setCurrentCharLorebooks: () => { writes.push('bindings'); },
-    builtin: { saveSettings: async () => undefined },
     SillyTavern: { getContext: () => memory },
   } as unknown as Window;
   const bridge = createWorkshopTavernOwnerBridge(source);
