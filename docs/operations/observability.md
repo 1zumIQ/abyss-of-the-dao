@@ -324,8 +324,13 @@ Tavern host timeouts retain the host method, configured timeout and measured ela
 time. A host read or write that fails before its deadline keeps its original error
 and gains the same host method, `hostPhase: settled-with-error`, deadline and
 elapsed time, plus the owned bridge requests (`reads`: endpoint and phase
-`awaiting-response`, `reading-body`, `settled` or `failed`) that a timeout already
-records. Controller reports name the Installation Ledger as `read` (with
+`awaiting-response`, `downloading-body`, `reading-body`, `settled` or `failed`) that a
+timeout already records. A streamed body also reports its declared size,
+encoding, SillyTavern's `X-Response-Time` (`serverMs`), the bytes received and the times its last chunk arrived, its download
+finished and its parse finished; a timeout adds `timerLagMs`, how late its timer
+fired, which separates a blocked page from a stalled host. The Workshop page's
+host-read rows keep their earlier shape and report a streamed body as `reading-body`;
+the full rows reach the Scripts-side report. Controller reports name the Installation Ledger as `read` (with
 installation ID, revision and counts), `no-installation` or `not-read`, so a
 Ledger that was never obtained is not reported as an empty installation. Apply
 reports list each write with `confirmed`, `not-submitted`,
