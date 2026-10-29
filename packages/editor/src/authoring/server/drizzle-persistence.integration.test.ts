@@ -1648,6 +1648,9 @@ describe('Drizzle Workshop authoring persistence', () => {
       schemaVersion: 2,
       data: { draftId, entryId, expectedRevision: 4, contentVersion: 2, entry: exact },
     }))).resolves.toMatchObject({ revision: 5, changed: true });
+    // The largest admitted entry still fits one editor read (the browser JSON response ceiling).
+    await expect(inTransaction((transaction) => readAuthoringEntry(transaction, actor, { draftId, entryId })))
+      .resolves.toMatchObject({ revision: 5, entryId, entry: { type: 'script' } });
     await expect(inTransaction((transaction) => updateWorkshopDraftEntry(actor, transaction, {
       schemaVersion: 2,
       data: {

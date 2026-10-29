@@ -11,8 +11,17 @@ import type { WorkshopDraftEntry } from '@daoyuan/domain/entry-content';
 
 const utf8Encoder = new TextEncoder();
 
-/** Source representation budgets owned by Workshop Authoring. */
-export const WORKSHOP_AUTHORING_ENTRY_SOURCE_MAX_BYTES = 1024 * 1024;
+/**
+ * Source representation budgets owned by Workshop Authoring.
+ *
+ * The entry budget is the writer gate for script capacity (#313): the archive,
+ * ReleaseDocument and installation readers already admit more
+ * (`WORKSHOP_DYMOD_LIMITS.entryDocumentBytes`), but an entry must also be read
+ * back by the editor through one browser JSON response, which is capped at
+ * 3,500,000 bytes (`MAX_WORKSHOP_BROWSER_JSON_RESPONSE_BYTES`). Raise it only
+ * after the Scripts release that reads larger archives is live.
+ */
+export const WORKSHOP_AUTHORING_ENTRY_SOURCE_MAX_BYTES = 3 * 1024 * 1024;
 export const WORKSHOP_AUTHORING_README_SOURCE_MAX_BYTES = 2 * 1024 * 1024;
 export const WORKSHOP_AUTHORING_STYLE_SOURCE_MAX_BYTES = 512 * 1024;
 export const WORKSHOP_AUTHORING_OPENING_PRESETS_SOURCE_MAX_BYTES = 2 * 1024 * 1024;
