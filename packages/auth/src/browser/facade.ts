@@ -274,11 +274,13 @@ function exactAuthAttemptStartUrl(
   try {
     const url = new URL(value);
     const entries = Object.entries(parameters);
+    // Count pairs by iteration: URLSearchParams.size needs Chrome/Edge 113+.
+    // With one pair per expected key, no key is duplicated or unexpected.
     return url.origin === origin
       && url.username === ''
       && url.password === ''
       && url.pathname === '/api/auth/discord/start'
-      && url.searchParams.size === entries.length
+      && [...url.searchParams.keys()].length === entries.length
       && entries.every(([key, expected]) => url.searchParams.get(key) === expected)
       && url.hash === '';
   } catch {
