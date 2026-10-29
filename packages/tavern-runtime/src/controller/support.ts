@@ -125,6 +125,18 @@ type RegexIdentityEvidence = Readonly<{
   differingFields?: readonly string[];
 }>;
 
+/**
+ * Console/Sentry-only: where an unclaimed marked Worldbook entry was and
+ * what marked it, never its name or content.
+ */
+type WorldbookMarkerEvidence = Readonly<{
+  kind: 'worldbook-marker';
+  worldbook: 'managed' | 'other';
+  marker: 'identity' | 'invalid-identity' | 'name';
+}>;
+
+type FailureEvidence = RegexIdentityEvidence | WorldbookMarkerEvidence;
+
 /** Every captured Regex carrying one of the IDs, bounded with an omitted count. */
 export function observedRegexEvidence(
   regexes: readonly WorkshopTavernObservedRegexV1[],
@@ -161,7 +173,7 @@ export class WorkshopTavernTargetMaterializationError extends TypeError {
     message: string,
     options?: ErrorOptions & Readonly<{
       subject?: FailureSubject;
-      evidence?: RegexIdentityEvidence;
+      evidence?: FailureEvidence;
     }>,
   ) {
     super(message, options);
@@ -171,7 +183,7 @@ export class WorkshopTavernTargetMaterializationError extends TypeError {
   }
 
   readonly subject: FailureSubject | undefined;
-  readonly evidence: RegexIdentityEvidence | undefined;
+  readonly evidence: FailureEvidence | undefined;
 }
 
 export function targetMaterializationFailure(
@@ -179,7 +191,7 @@ export function targetMaterializationFailure(
   reason: FailureReason,
   message: string,
   subject?: FailureSubject,
-  evidence?: RegexIdentityEvidence,
+  evidence?: FailureEvidence,
 ): never {
   throw new WorkshopTavernTargetMaterializationError(
     field,
@@ -198,7 +210,7 @@ export function targetMaterializationFailure(
 export function failureEvidenceRegexIds(error: unknown): readonly string[] {
   if (!(error instanceof WorkshopTavernTargetMaterializationError)) return [];
   const evidence = error.evidence;
-  if (evidence === undefined) return [];
+  if (evidence?.kind !== 'regex-identity') return [];
   return [...new Set([
     evidence.recordedRegexId,
     evidence.comparedRegexId,

@@ -22,6 +22,7 @@ import {
   cloneHostValue,
   getCurrentCharacterRegexState,
   sameHostValue,
+  samePersistedHostValue,
   parseCharacterWorldbookBindings,
   createPersistedWorldbookStore,
   readWorkshopWorldbookState,
@@ -1166,7 +1167,7 @@ async function mutateWorkshopCharacterRegexes(
     if (
       !Object.is(characterId, mutation.target.sessionIndex)
       || avatar !== mutation.target.avatar
-      || !sameHostValue(regexes, mutation.expectedRawRegexes)
+      || !samePersistedHostValue(regexes, mutation.expectedRawRegexes)
     ) {
       throwMutationConflict('Workshop character Regex mutation is incompatible');
     }
@@ -1191,7 +1192,7 @@ async function mutateWorkshopCharacterRegexes(
         matches.length !== 1
         || matches[0]!.id !== removal.id
         || matches[0]!.scriptName !== removal.scriptName
-        || !sameHostValue(matches[0], removal.expected)
+        || !samePersistedHostValue(matches[0], removal.expected)
       ) {
         throwMutationConflict('Workshop character Regex mutation is incompatible');
       }
@@ -1221,7 +1222,7 @@ async function mutateWorkshopCharacterRegexes(
         existing === undefined
         || existing.id !== update.id
         || existing.scriptName !== update.expectedScriptName
-        || !sameHostValue(existing, update.expected)
+        || !samePersistedHostValue(existing, update.expected)
       ) {
         throwMutationConflict('Workshop character Regex mutation is incompatible');
       }
@@ -1296,7 +1297,7 @@ async function mutateWorkshopCharacterRegexes(
     if (
       !Object.is(writeState.characterId, mutation.target.sessionIndex)
       || writeState.avatar !== mutation.target.avatar
-      || !sameHostValue(writeState.regexes, mutation.expectedRawRegexes)
+      || !samePersistedHostValue(writeState.regexes, mutation.expectedRawRegexes)
     ) {
       throwMutationConflict('Workshop character Regex mutation is incompatible');
     }
