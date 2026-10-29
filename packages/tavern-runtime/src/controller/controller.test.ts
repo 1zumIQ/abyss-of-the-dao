@@ -61,6 +61,7 @@ import {
   createWorkshopTavernControlEntry,
   decodeWorkshopTavernLedgerEntry,
   inspectWorkshopTavernComponentSelectionEntry,
+  inspectWorkshopTavernEntryIdentity,
   workshopTavernInstallationLedgerCodec,
   type WorkshopTavernHostWorldbookEntry,
 } from '../domain';
@@ -2836,6 +2837,66 @@ describe('Workshop Tavern controller', () => {
         reason: 'source-marker-worldbook-uncovered',
       },
     });
+  });
+
+  it('applies while a copy of an installed entry sits in the user\'s own Worldbook', async () => {
+    const harness = createHarness();
+    const initialSnapshot = await capture(harness);
+    await apply(harness, plan(initialSnapshot.snapshotId), 'action_apply_copied_entry_install_01');
+    const managedBook = harness.adapter.state.worldbooks[0]!;
+    const installed = managedBook.entries.find((candidate) => (
+      inspectWorkshopTavernEntryIdentity(candidate).status === 'valid'
+    ))!;
+    // SillyTavern's entry copy keeps every field, the identity metadata included.
+    const copy = { ...clone(installed), uid: 900 };
+    harness.adapter.state = {
+      ...harness.adapter.state,
+      bindings: { ...harness.adapter.state.bindings, primary: 'User Primary' },
+      worldbooks: [...harness.adapter.state.worldbooks, { name: 'User Primary', entries: [copy] }],
+    };
+    const snapshot = await capture(harness);
+
+    await apply(harness, removalPlan(snapshot.snapshotId, []), 'action_apply_copied_entry_preserve_01');
+
+    expect(harness.adapter.state.worldbooks.find(({ name }) => name === 'User Primary')?.entries)
+      .toEqual([copy]);
+    expect(managedLedger(harness.adapter).packages.map((pkg) => pkg.packageId)).toEqual([packageId]);
+  });
+
+  it('names the package entry of an unclaimed marker outside the managed Worldbook', async () => {
+    const adapter = new FakeAdapter();
+    // A marker the shared reader accepts but no signed release writes (lowercase namespace).
+    const marker = `[mod][Example][1.0.0][${packageId}#0123456789abcdef][entry_copied]`;
+    adapter.state = {
+      ...adapter.state,
+      bindings: { primary: 'User Primary', additional: [] },
+      worldbooks: [{ name: 'User Primary', entries: [{ ...entry(), uid: 41, name: marker }] }],
+    };
+    const harness = createHarness(adapter);
+    const snapshot = await capture(harness);
+    const selectedPlan = plan(snapshot.snapshotId);
+    await harness.send({
+      ...frameBase(),
+      type: 'prepare-apply',
+      actionId: 'action_prepare_unclaimed_marker_01',
+      plan: selectedPlan,
+      registrySnapshot: registrySnapshotTransfer(),
+      artifacts: [artifactTransfer(selectedPlan)],
+    });
+
+    expect(harness.emitted.at(-1)).toMatchObject({
+      type: 'failure',
+      code: 'verification-failed',
+      partial: false,
+      diagnostic: {
+        stage: 'target-materialization',
+        field: 'worldbook',
+        reason: 'source-marker-worldbook-uncovered',
+        packageId,
+        entryId: 'entry_copied',
+      },
+    });
+    expect(adapter.calls).toEqual([]);
   });
 
   it('writes verified Registry and release authority during a preserve apply', async () => {

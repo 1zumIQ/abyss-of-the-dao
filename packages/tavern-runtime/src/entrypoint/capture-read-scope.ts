@@ -20,6 +20,7 @@ import {
   cloneHostValue,
   getCurrentCharacterRegexState,
   sameHostValue,
+  samePersistedHostValue,
   parseCharacterWorldbookBindings,
   createPersistedWorldbookStore,
   readWorkshopWorldbookState,
@@ -567,8 +568,11 @@ async function captureWorkshopCharacterRegexes(
   });
   // Reading persisted Regexes does not require the character editor to be mounted
   // or its unrelated chat/metadata fields to match the latest character record.
-  if (!sameHostValue(final.regexes, persistedRegexes)) {
-    throw new TypeError('SillyTavern character Regex state was not synchronized');
+  if (!samePersistedHostValue(final.regexes, persistedRegexes)) {
+    throw new WorkshopTavernHostError(
+      'character-regexes-unsynchronized',
+      'SillyTavern character Regexes are not synchronized with persistence',
+    );
   }
   return Object.freeze({
     target,
