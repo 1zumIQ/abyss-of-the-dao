@@ -1,5 +1,5 @@
 import {
-  workshopTavernApplyPlanSchemaV2,
+  workshopTavernApplyPlanSchemaV3,
   workshopTavernReleaseIdentitySchemaV1,
 } from '@daoyuan/domain/tavern';
 import {
@@ -86,7 +86,7 @@ const workshopTavernApplyPlanWorkerResponseBaseSchemaV1 = z.strictObject({
 
 export const workshopTavernApplyPlanWorkerResponseSchemaV1 =
   workshopTavernApplyPlanWorkerResponseBaseSchemaV1.extend({
-    plan: workshopTavernApplyPlanSchemaV2,
+    plan: workshopTavernApplyPlanSchemaV3,
     releaseDocuments: releaseDocumentTransfersSchemaV1,
   });
 

@@ -1,10 +1,10 @@
 'use client';
 
 import {
-  workshopTavernApplyPlanSchemaV2,
+  workshopTavernApplyPlanSchemaV3,
   workshopTavernRegistrySnapshotTransferSchemaV1,
   workshopTavernReleaseIdentitySchemaV1,
-  type WorkshopTavernApplyPlanV2,
+  type WorkshopTavernApplyPlanV3,
   type WorkshopTavernRegistrySnapshotTransferV1,
   type WorkshopTavernReleaseIdentityV1,
 } from '@daoyuan/domain/tavern';
@@ -22,7 +22,7 @@ type WorkshopTavernArtifactDownloadInputV1 = Readonly<{
 }>;
 
 type WorkshopTavernApplyPreparationV1 = Readonly<{
-  plan: WorkshopTavernApplyPlanV2;
+  plan: WorkshopTavernApplyPlanV3;
   registrySnapshot: WorkshopTavernRegistrySnapshotTransferV1;
   downloads: readonly WorkshopTavernArtifactDownloadInputV1[];
 }>;
@@ -44,7 +44,7 @@ export function createWorkshopTavernApplyPreparation(
   if (response.type !== 'apply-plan') {
     throw new TypeError('Workshop Tavern apply plan is unavailable');
   }
-  const plan = workshopTavernApplyPlanSchemaV2.parse(response.plan);
+  const plan = workshopTavernApplyPlanSchemaV3.parse(response.plan);
 
   const documents = new Map(response.releaseDocuments.map((document) => [
     releaseKey(document.release.packageId, document.release.version),

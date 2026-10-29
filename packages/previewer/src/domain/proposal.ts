@@ -580,6 +580,7 @@ function proposedEntryFromActual(
   owner: 'component' | 'package',
 ): LocalPreviewProposedEntryV1 {
   const editable = entry.enabled !== null && (entry.bindingStatus === 'exact'
+    || entry.bindingStatus === 'outdated'
     || entry.bindingStatus === 'modified'
     || entry.bindingStatus === 'recognized'
     || (owner === 'component' && entry.bindingStatus === 'unverified'));
