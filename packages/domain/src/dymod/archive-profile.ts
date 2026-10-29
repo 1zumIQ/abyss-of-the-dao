@@ -1,5 +1,5 @@
 import {
-  DYMOD_ARCHIVE_BUILD_PROFILE_V1,
+  DYMOD_ARCHIVE_BUILD_PROFILE_V2,
   getDymodEntryByteLimit,
 } from '@daoyuan/domain/dymod/build-profile';
 import { workshopDymodEntryDocumentPathSchemaAt } from '@daoyuan/domain/dymod/contracts';
@@ -165,7 +165,7 @@ function assertCanonicalMetadata(fields: Readonly<{
   compressedSize: number;
   uncompressedSize: number;
 }>): void {
-  const profile = DYMOD_ARCHIVE_BUILD_PROFILE_V1;
+  const profile = DYMOD_ARCHIVE_BUILD_PROFILE_V2;
   if (
     fields.versionNeeded !== profile.versionNeededToExtract
     || fields.flags !== UTF8_FLAG
@@ -184,7 +184,7 @@ function assertCanonicalMetadata(fields: Readonly<{
  * metadata gaps that its public API intentionally accepts (ZIP64 and extras).
  */
 export function inspectDymodRawZipProfile(bytes: Uint8Array): DymodRawZipProfile {
-  const { limits } = DYMOD_ARCHIVE_BUILD_PROFILE_V1;
+  const { limits } = DYMOD_ARCHIVE_BUILD_PROFILE_V2;
   if (bytes.byteLength === 0) {
     throw new DymodArchiveError('ARTIFACT_EMPTY', 'Dymod artifact cannot be empty');
   }
@@ -272,12 +272,12 @@ export function inspectDymodRawZipProfile(bytes: Uint8Array): DymodRawZipProfile
       'Central directory metadata',
     );
     if (
-      versionMadeBy !== DYMOD_ARCHIVE_BUILD_PROFILE_V1.versionMadeBy
+      versionMadeBy !== DYMOD_ARCHIVE_BUILD_PROFILE_V2.versionMadeBy
       || extraLength !== 0
       || entryCommentLength !== 0
       || diskNumberStart !== 0
-      || internalFileAttributes !== DYMOD_ARCHIVE_BUILD_PROFILE_V1.internalFileAttributes
-      || externalFileAttributes !== DYMOD_ARCHIVE_BUILD_PROFILE_V1.externalFileAttributes
+      || internalFileAttributes !== DYMOD_ARCHIVE_BUILD_PROFILE_V2.internalFileAttributes
+      || externalFileAttributes !== DYMOD_ARCHIVE_BUILD_PROFILE_V2.externalFileAttributes
       || localHeaderOffset === 0xffffffff
     ) {
       throw metadataError('Archive entry metadata is not canonical');

@@ -287,7 +287,11 @@ async function createVerifierFixture(
   includeSecondEntry = false,
   characterDisplayName = 'Snow Character',
   includeScriptEntry = false,
+  scriptPaddingBytes = 0,
 ): Promise<VerifierFixture> {
+  const script = scriptPaddingBytes === 0
+    ? scriptContent
+    : { ...scriptContent, content: `${scriptContent.content}\n// ${'x'.repeat(scriptPaddingBytes)}` };
   const source = createDymodTestBuild({ assetCount });
   const sourceAssets = Object.fromEntries(Object.entries(
     source.input.manifestPayloadSource.assets,
@@ -393,7 +397,7 @@ async function createVerifierFixture(
           [scriptEntryId]: {
             type: 'script' as const,
             path: scriptEntryPath,
-            defaultEnabled: scriptContent.enabled,
+            defaultEnabled: script.enabled,
           },
         } : {}),
       },
@@ -417,7 +421,7 @@ async function createVerifierFixture(
         path: secondEntryPath,
         bytes: canonicalBytes(secondEntityContent),
       }] : []),
-      ...(includeScriptEntry ? [{ path: scriptEntryPath, bytes: canonicalBytes(scriptContent) }] : []),
+      ...(includeScriptEntry ? [{ path: scriptEntryPath, bytes: canonicalBytes(script) }] : []),
     ],
   };
   const built = await buildDymodArchive(buildInput, source.options);
@@ -468,8 +472,8 @@ async function createVerifierFixture(
       ...(includeScriptEntry ? {
         [scriptEntryId]: {
           type: 'script' as const,
-          defaultEnabled: scriptContent.enabled,
-          content: scriptContent,
+          defaultEnabled: script.enabled,
+          content: script,
         },
       } : {}),
     },
@@ -530,7 +534,7 @@ async function createVerifierFixture(
         }] : []), ...(includeScriptEntry ? [{
           entryId: scriptEntryId,
           kind: 'script' as const,
-          enabled: scriptContent.enabled,
+          enabled: script.enabled,
           body: { mode: 'restore-signed' as const },
         }] : [])],
       }],
@@ -945,6 +949,23 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
       registrySnapshot: scripted.registrySnapshot,
       artifacts: [scripted.transfer],
     })).rejects.toMatchObject({ code: 'WORKSHOP_DYMOD_VERIFICATION_FAILED' });
+  });
+
+  it('verifies and returns a script above the shipped 1 MiB entry limit for installation', async () => {
+    // The shipped limits were 1 MiB per entry and 16 MiB per artifact.
+    const paddingBytes = 3 * 1024 * 1024;
+    const large = await createVerifierFixture(0, 'worldbook', 'content', false, 'Snow Character', true, paddingBytes);
+    expect(large.transfer.artifactBytes.byteLength).toBeGreaterThan(paddingBytes);
+    expect(large.releaseDocument.entries[scriptEntryId]?.type).toBe('script');
+    const { materials } = await transportVerifier().verify({
+      plan: large.plan,
+      registrySnapshot: large.registrySnapshot,
+      artifacts: [large.transfer],
+    });
+    const script = materials[0]?.entries.find(({ entryId }) => entryId === scriptEntryId);
+    expect(script).toMatchObject({ kind: 'script', content: { name: scriptContent.name } });
+    expect(script?.kind === 'script' ? script.content.content.length : 0)
+      .toBe(scriptContent.content.length + '\n// '.length + paddingBytes);
   });
 
   it('requires each plan package to name its signed entry-content version', async () => {

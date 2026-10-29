@@ -16,7 +16,7 @@ One monotonic server revision owns all sections. Every mutation expectedRevision
 
 Browser lazily reads shell/basic, relations, entry summaries/detail/order, image/CSS summaries/detail/order, README, and version/submission. Never expose complete Draft through HTTP/RSC/cache; full materializer remains server content owner. DraftMutationCoordinator owns dirty/saving/reconciling/conflict/FIFO and global revision, not SWR. Section bootstrap cannot bind old snapshot to newer shell revision; no automatic conflict retry.
 
-Ordinary commands ≤64 KiB; entry body ≤1 MiB, README ≤2 MiB, CSS ≤512 KiB plus envelope. All browser JSON and combined component RSC props cap at 3,500,000 UTF-8 bytes, including whole Envelope; parse owning transport/strip additions, serialize once, check exact sent string. Crypto uses exact canonical bytes. Each author mutable-Draft payload ≤8 MiB, private canonical/reserved image ownership ≤128 MiB; server aggregates ledger facts, not browser totals/object-list guessed usage. Inherited public assets excluded.
+Ordinary commands ≤64 KiB; entry body ≤3 MiB (1 MiB before the [script capacity budgets](../compose/spec/workshop-content-capacities.md#script-package-and-installation-budgets); it must still fit one browser JSON read), README ≤2 MiB, CSS ≤512 KiB plus envelope. All browser JSON and combined component RSC props cap at 3,500,000 UTF-8 bytes, including whole Envelope; parse owning transport/strip additions, serialize once, check exact sent string. Crypto uses exact canonical bytes. Each author mutable-Draft payload ≤8 MiB, private canonical/reserved image ownership ≤128 MiB; server aggregates ledger facts, not browser totals/object-list guessed usage. Inherited public assets excluded.
 
 ## Content and workflow
 

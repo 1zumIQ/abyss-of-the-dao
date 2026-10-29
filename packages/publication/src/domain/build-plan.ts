@@ -10,6 +10,8 @@ import {
 } from '@daoyuan/domain/mod-content';
 import {
   DYMOD_ARCHIVE_BUILD_PROFILE_V1,
+  DYMOD_ARCHIVE_WRITER_PROFILE,
+  dymodArchiveBuildProfileSchema,
   dymodArchiveBuildProfileSchemaV1,
 } from '@daoyuan/domain/dymod/build-profile';
 import {
@@ -59,13 +61,19 @@ export const PUBLICATION_BUILD_PROFILE_V2 = Object.freeze({
   archive: DYMOD_ARCHIVE_BUILD_PROFILE_V1,
 });
 
-/** Plan v3 can freeze the script-capable content compiler profile v3. */
+/**
+ * Plan v3 can freeze the script-capable content compiler profile v3 and, with
+ * the larger script capacities, archive profile v2. Like the compiler profile
+ * it admits every archive profile, so a plan frozen with v1 limits stays
+ * decodable; new approvals freeze the archive writer profile.
+ */
 const publicationBuildProfileSchemaV3 = publicationBuildProfileSchemaV1.extend({
   contentCompiler: dymodContentCompilerProfileSchema,
+  archive: dymodArchiveBuildProfileSchema,
 });
 export const PUBLICATION_BUILD_PROFILE_V3 = Object.freeze({
   contentCompiler: DYMOD_CONTENT_COMPILER_PROFILE_V3,
-  archive: DYMOD_ARCHIVE_BUILD_PROFILE_V1,
+  archive: DYMOD_ARCHIVE_WRITER_PROFILE,
 });
 
 export const publicationSourceLineageSchemaV1 = z.strictObject({
