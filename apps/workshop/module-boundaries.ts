@@ -140,6 +140,11 @@ export default {
       ],
     },
     {
+      id: 'workshop.script-review',
+      entryFile: 'apps/workshop/src/platform/script-review/admission.ts',
+      runtimeKind: 'server',
+    },
+    {
       id: 'workshop.workflow-dispatch.runtime',
       entryFile: 'apps/workshop/src/platform/workflow-dispatch/runtime.ts',
       runtimeKind: 'server',

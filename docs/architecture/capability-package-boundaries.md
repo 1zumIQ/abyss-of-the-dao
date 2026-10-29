@@ -8,9 +8,11 @@ workspace inventory; the [capability-package ADR](../decisions/2026-10-24-capabi
 records the decision and its rationale.
 
 **Script Review is partly implemented.** `@daoyuan/script-review` holds its
-attempt and report contracts, attempt repositories and private report storage.
-Admission, dispatch, the analysis runtime, report presentation and Workshop
-configuration remain target ownership only; nothing admits or runs analysis yet.
+attempt and report contracts, attempt repositories, private report storage,
+attempt admission and Workflow dispatch persistence; Workshop admits attempts
+after each committed script-bearing submission. The analysis runtime, report
+presentation and decision binding remain target ownership only, so no analysis
+Workflow starts and dispatch fails each admitted attempt.
 
 ## Package boundaries
 
@@ -185,7 +187,8 @@ source code and project-authored documents for its review skills. Those referenc
 retain their existing code/contract owners and do not redefine Domain/Rules policy.
 
 Script entry support does not depend on Script Review. Editor owns the
-transaction admitting a frozen Submission and admits no analysis attempt. Script
+transaction admitting a frozen Submission, currently committed by Validation's
+submission promotion, and admits no analysis attempt. Script
 Review, delivered separately, owns its own attempt admission, dispatch/recovery
 and attempt/report persistence for committed submissions. Review owns the human
 decision/audit transaction and invokes Publication admission atomically through
@@ -282,7 +285,7 @@ requiring those literal directory names.
 | App | Package-owned implementation | App-owned features and delivery |
 | --- | --- | --- |
 | Wiki | Content/Data, Search, Modal, Auth, Applause, Sharing, Publishing, Notifications, Wiki Observability and supporting foundations. | Complete dedicated browsing, preference, page-data and navigation features with their tests; page/API/proxy entrypoints, registered Auth issuer and Cookie transport, environment/origin/font/image/cache configuration, Actor registration and Wiki asset projection/materialization. |
-| Workshop | Editor, Previewer, Validation, Review, Publication, Registry, Assets, Governance, Workshop Client, Database and shared packages; future Script Review. | Page/API/embed/proxy entrypoints, environment/provider/signer instances, configured Worker/Workflow/Cron/Queue/Actor/Agent registration, router integration and deployment. |
+| Workshop | Editor, Previewer, Validation, Review, Publication, Registry, Assets, Governance, Workshop Client, Database and shared packages; Script Review (partly implemented). | Page/API/embed/proxy entrypoints, environment/provider/signer instances, configured Worker/Workflow/Cron/Queue/Actor/Agent registration, router integration and deployment. |
 | Scripts | Character Creator, Tavern Runtime, Terms Widget and Applause Widget with their complete lifecycle and tests. | Configured startup/module/asset URLs, final artifact assembly, fixture delivery, release metadata and explicit CDN publication. |
 | Check IP | IP Badge. | Configured request endpoint, provider selection, deployment and WAF operator commands. |
 
@@ -570,9 +573,9 @@ grant their targets, and kind narrowing outside them fails lint. No
 cross-capability registry object, runtime registration or table of tables
 exists, and no capability imports another capability's table.
 
-Script Review stays a sibling: EC and every `entry-kind-behavior` member, Review
-and Publication are forbidden to import `@daoyuan/script-review`, and script
-entry support does not depend on it.
+Script Review stays a sibling: EC and every `entry-kind-behavior` member, Editor,
+Validation, Review and Publication are forbidden to import `@daoyuan/script-review`,
+and script entry support does not depend on it.
 
 ## Shared rule ownership
 

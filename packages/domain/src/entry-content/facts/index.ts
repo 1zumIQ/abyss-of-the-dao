@@ -100,6 +100,13 @@ export function isWorkshopEntityEntry<Entry extends Readonly<{ type: WorkshopEnt
   return entry.type === 'worldbook' || entry.type === 'character';
 }
 
+/** Whether any entry is a script, the sole trigger of Script Review analysis. */
+export function hasWorkshopScriptEntry(
+  entries: Readonly<Record<string, Readonly<{ type: WorkshopEntryKind }>>>,
+): boolean {
+  return Object.values(entries).some((entry) => entry.type === 'script');
+}
+
 /** The members of an entry union that the Tavern host installs. */
 export type WorkshopInstallableEntry<Entry extends Readonly<{ type: WorkshopEntryKind }>> =
   Extract<Entry, Readonly<{ type: WorkshopInstallableEntryKind }>>;

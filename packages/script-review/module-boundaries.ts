@@ -18,7 +18,10 @@ export default {
       'blob.workshop.server',
       'database.workshop.contract',
       'database.workshop.schema',
+      'domain.entry-content.facts',
+      'domain.submission',
       'script-review.domain',
+      'workflow-dispatch',
     ],
   },
   entryFamilies: {
