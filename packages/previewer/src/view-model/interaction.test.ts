@@ -729,6 +729,45 @@ describe('local preview interaction projection', () => {
     });
   });
 
+  it('shows an earlier reviewed Workshop body as outdated content the apply makes current', () => {
+    const verified = actualWithVerifiedAlternative();
+    const workshop = verified.availableComponents[1]!;
+    const outdatedActual: LocalPreviewActualStateV1 = {
+      ...verified,
+      components: [{
+        ...workshop,
+        implementation: {
+          ...workshop.implementation!,
+          observation: { kind: 'reviewed', componentId: WORKSHOP_COMPONENT_ID },
+        },
+        entries: [{ ...workshop.entries[0]!, bindingStatus: 'outdated' }],
+        diagnostics: [],
+      }],
+    };
+    const projection = createLocalPreviewInteractionProjectionV1({
+      state: createLocalPreviewProposalStateV1(outdatedActual),
+      graph: componentGraph(WORKSHOP_COMPONENT_ID, {
+        actual: 'disabled',
+        proposed: 'disabled',
+      }),
+      packageContent: new Map(),
+      readOnly: false,
+    });
+
+    expect(projection.nodes[0]).toMatchObject({
+      contentStatus: 'outdated',
+      entries: [{
+        editable: true,
+        content: {
+          installedStatus: 'outdated',
+          nextStatus: 'exact',
+          changedFromInstalled: true,
+          canRestoreOriginal: false,
+        },
+      }],
+    });
+  });
+
   it('marks an enabled script Helper is not running and local changes a version replaces', () => {
     const baseline = actual();
     const scriptActual: LocalPreviewActualStateV1 = {

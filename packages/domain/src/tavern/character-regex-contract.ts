@@ -111,3 +111,29 @@ export function workshopCharacterPoolSupersededReplaceStrings(
       + `}))?.[${slotIndex}] ?? '' %>`,
   ];
 }
+
+/**
+ * The current reviewed form of an installed generated character-pool Regex
+ * whose replacement is one of the slot's superseded templates, or null when it
+ * is not. Only the Workshop-owned fields change: the replacement becomes the
+ * current template of the same core version and the expression the reviewed
+ * global one; every other field keeps its installed value. Callers upgrade
+ * only a body that equals a superseded reviewed form exactly, never one a
+ * user edited.
+ */
+export function upgradeWorkshopCharacterPoolSupersededRegex<
+  Content extends Readonly<{ findRegex: string; replaceString: string }>,
+>(slotIndex: number, content: Content): Content | null {
+  const slot = slotPlaceholder(slotIndex);
+  const coreVersion = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.coreVersions.find(
+    (candidate) => workshopCharacterPoolSupersededReplaceStrings(candidate, slotIndex)
+      .includes(content.replaceString),
+  );
+  return coreVersion === undefined
+    ? null
+    : {
+        ...content,
+        findRegex: workshopCharacterPoolFindRegex(slot),
+        replaceString: workshopCharacterPoolReplaceString(coreVersion, slotIndex),
+      };
+}

@@ -63,3 +63,27 @@ describe('script entry presentation', () => {
     }]);
   });
 });
+
+describe('built-in entry content presentation', () => {
+  it('names an earlier reviewed body that the apply makes current in both locales', () => {
+    const outdated = scriptEntry({
+      kind: 'regex',
+      content: {
+        installedStatus: 'outdated',
+        nextStatus: 'exact',
+        changedFromInstalled: true,
+        detailAvailable: false,
+        canRestoreOriginal: false,
+      },
+    });
+
+    expect(entryFacts(outdated)).toContainEqual({
+      label: 'Content',
+      value: 'Earlier original version → Matches original',
+    });
+    expect(entryFacts(outdated, chinese)).toContainEqual({
+      label: chinese('content'),
+      value: '较早的原版 → 与原版一致',
+    });
+  });
+});

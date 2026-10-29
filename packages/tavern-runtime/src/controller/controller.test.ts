@@ -11,6 +11,8 @@ import {
   WORKSHOP_TAVERN_PROTOCOL_LIMITS,
   WORKSHOP_TAVERN_READ_LIMITS,
   workshopTavernApplyPlanSchemaV2,
+  workshopTavernApplyPlanSchemaV3,
+  workshopTavernFrameMessageCodec,
   workshopTavernHostMessageDataSchemaV5,
   type WorkshopTavernApplyPlanV2,
   type WorkshopTavernCardRegexStateV1,
@@ -22,6 +24,12 @@ import {
   type WorkshopTavernObservedRegexV1,
   type WorkshopTavernRegistrySnapshotTransferV1,
 } from '@daoyuan/domain/tavern';
+import {
+  upgradeWorkshopCharacterPoolSupersededRegex,
+  workshopCharacterPoolFindRegex,
+  workshopCharacterPoolReplaceString,
+  workshopCharacterPoolSupersededReplaceStrings,
+} from '@daoyuan/domain/tavern/character-regex-contract';
 import {
   WorkshopDymodVerificationError,
   WorkshopDymodCryptoError,
@@ -5368,6 +5376,77 @@ describe('Workshop Tavern controller', () => {
       .toEqual(Array.from({ length: 8 }, (_, index) => `legacy-${index}`));
     expect(adapter.state.regexes.map(({ enabled }) => enabled))
       .toEqual(workshopRegexes.map(({ enabled }) => enabled));
+  });
+
+  it('upgrades outdated reviewed Workshop bodies in place and verifies them in the final readback', async () => {
+    const adapter = new FakeAdapter();
+    const outdatedRegexes = Array.from({ length: 8 }, (_, index) => builtinRegex(
+      index,
+      workshopCharacterPoolSupersededReplaceStrings('5.2.0', index)[0]!,
+      index % 2 === 0,
+    ));
+    const unrelated = builtinRegex(9, 'unrelated');
+    adapter.state = { ...adapter.state, regexes: [...outdatedRegexes, unrelated] };
+    const harness = createHarness(adapter);
+    const snapshot = await capture(harness);
+    const changes = outdatedRegexes.map((regex, index) => {
+      const source = {
+        sourceId: snapshot.regexes.find(
+          ({ regex: candidate }) => candidate.id === regex.id,
+        )!.sourceId,
+        entryId: WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members[index].generatedEntryId,
+        componentId: WORKSHOP_TAVERN_CHARACTER_REGEX_COMPONENT_IDS.workshop,
+        sourceIdentity: { id: regex.id, scriptName: regex.scriptName },
+        enabled: regex.enabled,
+        content: regexContent(regex),
+      };
+      return {
+        source,
+        target: {
+          ...source,
+          content: upgradeWorkshopCharacterPoolSupersededRegex(index, source.content)!,
+        },
+      };
+    });
+    const base = plan(snapshot.snapshotId, { installed: false });
+    const upgradePlan = workshopTavernApplyPlanSchemaV3.parse({
+      ...base,
+      source: { ...base.source, cardRegexes: changes.map(({ source }) => source) },
+      target: { ...base.target, cardRegexes: changes.map(({ target }) => target) },
+    });
+    // Scripts receives the upgrade as frame v3 through its own decoder.
+    const frame = workshopTavernFrameMessageCodec.encode({
+      ...frameBase(),
+      type: 'prepare-apply',
+      actionId: 'action_prepare_upgrade_01',
+      plan: upgradePlan,
+      registrySnapshot: registrySnapshotTransfer(),
+      artifacts: [],
+    });
+    expect(frame.schemaVersion).toBe(3);
+    await harness.send(workshopTavernFrameMessageCodec.decode(frame).data);
+    const prepared = harness.emitted.at(-1);
+    if (prepared?.type !== 'prepared') throw new TypeError('Expected prepared upgrade');
+
+    await harness.send({
+      ...frameBase(),
+      type: 'apply-prepared',
+      actionId: 'action_apply_upgrade_01',
+      previewId: prepared.previewId,
+    });
+
+    expect(harness.emitted.at(-1)?.type).toBe('result');
+    expect(adapter.calls.filter((call) => call === 'regex')).toHaveLength(1);
+    expect(adapter.state.regexes).toEqual([
+      ...outdatedRegexes.map((regex, index) => ({
+        ...regex,
+        findRegex: workshopCharacterPoolFindRegex(
+          WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members[index].slot,
+        ),
+        replaceString: workshopCharacterPoolReplaceString('5.2.0', index),
+      })),
+      unrelated,
+    ]);
   });
 
   it('rejects built-in content drift before the first mutation', async () => {
