@@ -132,6 +132,7 @@ const generatedWranglerConfigSchema = z.looseObject({
     binding: z.string(),
     app_id: z.string().optional(),
   })).optional(),
+  ai: z.looseObject({ binding: z.string() }).optional(),
   vars: z.record(z.string(), z.unknown()),
   env: z.never().optional(),
 });
@@ -601,6 +602,7 @@ export async function assertCloudflareDeploymentArtifact(
   }
   await assertCloudflareDeploymentQueues(projectRoot, config, target);
   assertScriptReviewSandbox(config);
+  assertScriptReviewClassifier(config);
   await assertCloudflareArtifactFiles(projectRoot, config);
   return config;
 }
@@ -634,6 +636,17 @@ function assertScriptReviewSandbox(config: GeneratedWranglerConfig): void {
   const sandbox = config.containers?.find(({ class_name }) => class_name === SCRIPT_REVIEW_SANDBOX_CLASS);
   if (sandbox?.name !== `${config.name}-script-review-sandbox` || sandbox.images === undefined) {
     throw new Error('Generated Cloudflare Workshop configuration lacks its Script Review Sandbox container');
+  }
+}
+
+/**
+ * Wrangler never inherits the AI binding either, so each deployed environment
+ * must declare its own; otherwise every attempt's classification is
+ * unavailable. Local development opts in.
+ */
+function assertScriptReviewClassifier(config: GeneratedWranglerConfig): void {
+  if (config.ai?.binding !== 'AI') {
+    throw new Error('Generated Cloudflare Workshop configuration lacks its Script Review classifier binding');
   }
 }
 

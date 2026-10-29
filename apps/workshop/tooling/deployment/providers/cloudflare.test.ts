@@ -258,6 +258,7 @@ describe('Cloudflare Workshop deployment input', () => {
         name: 'daoyuan-workshop-preview', keep_vars: true, main: 'index.js',
         assets: { directory: '../client' }, images: { binding: 'IMAGES' }, queues,
         containers: [sandboxContainer('daoyuan-workshop-preview')],
+        ai: { binding: 'AI' },
         vars: { DAOYUAN_ENVIRONMENT: 'preview', DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true' },
         flagship: [{ binding: 'WORKSHOP_ACCESS_FLAGS', app_id: resolveCloudflareFlagshipAppId('preview', {}) }],
       }));
@@ -321,19 +322,46 @@ describe('Cloudflare Workshop deployment input', () => {
     expect(environment.DAOYUAN_WORKSHOP_PRODUCTION_FLAGSHIP_APP_ID).toBe(PRODUCTION_FLAGSHIP_APP_ID);
   });
 
+  /** A Production artifact as the build writes it, valid unless a test changes it. */
+  async function writeProductionArtifactFixture(projectRoot: string) {
+    await writeDevelopmentArtifactFixture(projectRoot, true);
+    const configPath = join(projectRoot, 'dist/server/wrangler.json');
+    const config = JSON.parse(await readFile(configPath, 'utf8'));
+    config.name = 'daoyuan-workshop';
+    config.containers = [sandboxContainer('daoyuan-workshop')];
+    config.ai = { binding: 'AI' };
+    config.vars.DAOYUAN_ENVIRONMENT = 'production';
+    config.queues = { producers: [], consumers: [] };
+    config.flagship = [{ binding: 'WORKSHOP_ACCESS_FLAGS', app_id: PRODUCTION_FLAGSHIP_APP_ID }];
+    await writeFile(join(projectRoot, 'wrangler.jsonc'), JSON.stringify({
+      env: { preview: { queues: config.queues }, production: { queues: config.queues } },
+    }));
+    await writeFile(configPath, JSON.stringify(config));
+    return { configPath, config };
+  }
+
+  it('requires each deployed environment\'s own AI binding for Script Review classification', async () => {
+    const projectRoot = await mkdtemp(join(tmpdir(), 'workshop-classifier-artifact-'));
+    try {
+      const { configPath, config } = await writeProductionArtifactFixture(projectRoot);
+      await expect(assertCloudflareDeploymentArtifact(projectRoot, 'production', PRODUCTION_FLAGSHIP_APP_ID))
+        .resolves.toMatchObject({ ai: { binding: 'AI' } });
+
+      // The AI binding is not inherited from the local configuration.
+      for (const ai of [undefined, { binding: 'WORKSHOP_AI' }]) {
+        await writeFile(configPath, JSON.stringify({ ...config, ai }));
+        await expect(assertCloudflareDeploymentArtifact(projectRoot, 'production', PRODUCTION_FLAGSHIP_APP_ID))
+          .rejects.toThrow('lacks its Script Review classifier binding');
+      }
+    } finally {
+      await rm(projectRoot, { recursive: true, force: true });
+    }
+  });
+
   it('rejects missing or cross-environment Flagship artifacts before publication', async () => {
     const projectRoot = await mkdtemp(join(tmpdir(), 'workshop-flagship-artifact-'));
     try {
-      await writeDevelopmentArtifactFixture(projectRoot, true);
-      const configPath = join(projectRoot, 'dist/server/wrangler.json');
-      const config = JSON.parse(await readFile(configPath, 'utf8'));
-      config.name = 'daoyuan-workshop';
-      config.containers = [sandboxContainer('daoyuan-workshop')];
-      config.vars.DAOYUAN_ENVIRONMENT = 'production';
-      config.queues = { producers: [], consumers: [] };
-      await writeFile(join(projectRoot, 'wrangler.jsonc'), JSON.stringify({
-        env: { preview: { queues: config.queues }, production: { queues: config.queues } },
-      }));
+      const { configPath, config } = await writeProductionArtifactFixture(projectRoot);
       for (const appId of [undefined, resolveCloudflareFlagshipAppId('preview', {})]) {
         config.flagship = [{ binding: 'WORKSHOP_ACCESS_FLAGS', app_id: appId }];
         await writeFile(configPath, JSON.stringify(config));
@@ -829,6 +857,8 @@ describe('Cloudflare Workshop deployment input', () => {
         ...process.env,
         DAOYUAN_DEV_PORT_OFFSET: '',
         DAOYUAN_WORKSHOP_DYMOD_TRUSTED_PUBLIC_KEY_REGISTRY: 'inherited',
+        DAOYUAN_WORKSHOP_SCRIPT_REVIEW_AI: 'true',
+        DAOYUAN_WORKSHOP_SCRIPT_REVIEW_CONTAINERS: 'false',
         VERCEL_ENV: 'production',
       });
 
@@ -847,6 +877,9 @@ describe('Cloudflare Workshop deployment input', () => {
       });
       expect(environment.CRON_SECRET).toBe('');
       expect(environment.VERCEL_ENV).toBe('');
+      // Only the Script Review opt-ins that are on reach the Vite config.
+      expect(environment.DAOYUAN_WORKSHOP_SCRIPT_REVIEW_AI).toBe('true');
+      expect(environment.DAOYUAN_WORKSHOP_SCRIPT_REVIEW_CONTAINERS).toBe('');
       expect(environment[WORKSHOP_LOCAL_HYPERDRIVE_CONNECTION_VARIABLE]).toBe(
         'postgresql://user:password@example-pooler.neon.tech/database?sslmode=require',
       );

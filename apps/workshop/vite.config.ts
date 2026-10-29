@@ -319,6 +319,10 @@ export default defineConfig(({ command }) => ({
           ...(process.env.DAOYUAN_WORKSHOP_SCRIPT_REVIEW_CONTAINERS === 'true'
             ? { dev: { ...config.dev, enable_containers: true } }
             : {}),
+          // Script Review classification is a billed remote AI Gateway call, so development opts in.
+          ...(process.env.DAOYUAN_WORKSHOP_SCRIPT_REVIEW_AI === 'true'
+            ? { ai: { binding: 'AI', remote: true } }
+            : {}),
         };
       },
       // Fixed per-zone inspector port so simultaneous zone dev servers

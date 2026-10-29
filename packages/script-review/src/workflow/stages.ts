@@ -17,6 +17,14 @@ export type ScriptReviewToolStage = Extract<ScriptReviewAnalysisStage, 'original
 /** A stage's own failure; the analysis core records which stage it was. */
 export type ScriptReviewStageFailure = Omit<ScriptReviewFailureDataV1, 'stage'>;
 
+/** A failure a stage returns, which is final. */
+export type ScriptReviewStageFailed = Readonly<{ outcome: 'failed'; failure: ScriptReviewStageFailure }>;
+
+/** A returned stage failure, whose code gains the `SCRIPT_REVIEW_` prefix every failure carries. */
+export function scriptReviewStageFailed(code: string, retryable: boolean, safeMessage: string): ScriptReviewStageFailed {
+  return { outcome: 'failed', failure: { code: `SCRIPT_REVIEW_${code}`, retryable, safeMessage } };
+}
+
 /** The frozen script source could not be verified, by the precheck or a stage reading it again. */
 export const SCRIPT_REVIEW_SOURCE_UNAVAILABLE: ScriptReviewStageFailure = Object.freeze({
   code: 'SCRIPT_REVIEW_SOURCE_UNAVAILABLE',
@@ -25,17 +33,34 @@ export const SCRIPT_REVIEW_SOURCE_UNAVAILABLE: ScriptReviewStageFailure = Object
 });
 
 /**
+ * A stage run's own budget, which ends before the core's 15-minute step
+ * timeout so a slow runtime settles as a visible timeout.
+ */
+export const SCRIPT_REVIEW_STAGE_BUDGET_MS = 12 * 60_000;
+
+/**
  * What a stage returns. A returned failure is final; a thrown error is retried
  * by the core's bounded policy and then recorded as the stage's failure.
  */
 export type ScriptReviewStageResult<Output> =
   | Readonly<{ outcome: 'succeeded'; output: Output; detail?: string }>
-  | Readonly<{ outcome: 'failed'; failure: ScriptReviewStageFailure }>;
+  | ScriptReviewStageFailed;
 
 /** Only webcrack may be skipped as not useful for the submitted scripts. */
 export type ScriptReviewOptionalStageResult<Output> =
   | ScriptReviewStageResult<Output>
   | Readonly<{ outcome: 'not_applicable'; detail?: string }>;
+
+/**
+ * A stage that could not be attempted, with the failure that keeps the
+ * analysis incomplete: an administrator's tool-stage bypass, or input too
+ * large for the classifier.
+ */
+export type ScriptReviewNotAttempted = Readonly<{
+  outcome: 'not_attempted';
+  detail: string;
+  failure: ScriptReviewStageFailure;
+}>;
 
 export type ScriptReviewStageInput = Readonly<{
   attemptId: string;
@@ -57,7 +82,7 @@ export type ScriptReviewEvidence = Readonly<{
   derivedViews: readonly ScriptReviewDerivedView[];
 }>;
 
-/** Clef probabilities per script; the core derives the bypass score from them. */
+/** Classifier risk probabilities per script; the core derives the bypass score from them. */
 export type ScriptReviewClassificationOutput = Omit<ScriptReviewClassification, 'bypassScore'>;
 
 export type ScriptReviewAgentReview = Readonly<{
@@ -92,9 +117,10 @@ export type ScriptReviewStages = Readonly<{
   derivedScan(
     input: ScriptReviewStageInput & ScriptReviewDeobfuscationOutput,
   ): Promise<ScriptReviewStageResult<ScriptReviewScanOutput>>;
+  /** Input too large for the classifier is not attempted, so the Agent reviews it unclassified. */
   classify(
     input: ScriptReviewStageInput & Readonly<{ evidence: ScriptReviewEvidence }>,
-  ): Promise<ScriptReviewStageResult<ScriptReviewClassificationOutput>>;
+  ): Promise<ScriptReviewStageResult<ScriptReviewClassificationOutput> | ScriptReviewNotAttempted>;
   reviewWithAgent(
     input: ScriptReviewStageInput & Readonly<{
       evidence: ScriptReviewEvidence;
