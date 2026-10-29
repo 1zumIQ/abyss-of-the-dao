@@ -9,7 +9,10 @@ import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import { z } from 'zod';
 import { imageSchemaV2 } from '@daoyuan/content/images';
 import { EMBED_THEMES } from '@daoyuan/modal/embed/protocol/theme';
-import { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from './character-regex-contract';
+import {
+  WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
+  upgradeWorkshopCharacterPoolSupersededRegex,
+} from './character-regex-contract';
 import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
 import { workshopContentNameSchema } from '@daoyuan/domain/dymod/content-text';
 import {
@@ -1283,10 +1286,33 @@ function addDuplicateCardRegexIdentityIssues(
   }
 }
 
+/**
+ * Whether one Workshop carrier member only trades a superseded generated
+ * replacement for the current reviewed form of the same slot and core version,
+ * keeping every field the Workshop does not own.
+ */
+function isWorkshopTavernCardRegexReviewedUpgradeV1(
+  initial: z.infer<typeof workshopTavernCardRegexStateSchemaV1>,
+  desired: z.infer<typeof workshopTavernCardRegexStateSchemaV1>,
+): boolean {
+  const slotIndex = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members.findIndex(
+    ({ generatedEntryId }) => generatedEntryId === initial.entryId,
+  );
+  const upgraded = slotIndex < 0
+    ? null
+    : upgradeWorkshopCharacterPoolSupersededRegex(slotIndex, initial.content);
+  return initial.componentId === WORKSHOP_TAVERN_CHARACTER_REGEX_COMPONENT_IDS.workshop
+    && desired.componentId === initial.componentId
+    && desired.entryId === initial.entryId
+    && upgraded !== null
+    && canonicalizeJson(upgraded) === canonicalizeJson(desired.content);
+}
+
 function addCardRegexTransitionIssues(
   source: readonly z.infer<typeof workshopTavernCardRegexStateSchemaV1>[],
   target: readonly z.infer<typeof workshopTavernCardRegexStateSchemaV1>[],
   context: z.RefinementCtx,
+  reviewedUpgrades: boolean,
 ): void {
   addDuplicateCardRegexIdentityIssues(source, context, 'source');
   addDuplicateCardRegexIdentityIssues(target, context, 'target');
@@ -1336,11 +1362,18 @@ function addCardRegexTransitionIssues(
       continue;
     }
     if (initial.componentId === desired.componentId) {
-      context.addIssue({
-        code: 'custom',
-        path: ['target', 'cardRegexes', index, 'componentId'],
-        message: 'Card Regex implementation transition must change component',
-      });
+      if (
+        !reviewedUpgrades
+        || !isWorkshopTavernCardRegexReviewedUpgradeV1(initial, desired)
+      ) {
+        context.addIssue({
+          code: 'custom',
+          path: ['target', 'cardRegexes', index, 'componentId'],
+          message: reviewedUpgrades
+            ? 'Card Regex transition must change component or be a reviewed upgrade'
+            : 'Card Regex implementation transition must change component',
+        });
+      }
       continue;
     }
     implementationTransitions.push({ source: initial, target: desired });
@@ -1532,10 +1565,14 @@ type WorkshopTavernSourceTargetApplyPlanShapeV2 = Readonly<{
   }>;
 }>;
 
-/** One set of source-target rules for every plan version. */
+/**
+ * One set of source-target rules for every plan version. Only plan V3 admits a
+ * reviewed character-pool upgrade that keeps the Workshop implementation.
+ */
 function addSourceTargetApplyPlanIssues(
   plan: WorkshopTavernSourceTargetApplyPlanShapeV2,
   context: z.RefinementCtx,
+  reviewedUpgrades: boolean,
 ): void {
   if (exceedsArtifactAggregateBudget(
     plan.evidence.map(({ artifact }) => artifact.byteLength),
@@ -1552,6 +1589,7 @@ function addSourceTargetApplyPlanIssues(
     plan.source.cardRegexes,
     plan.target.cardRegexes,
     context,
+    reviewedUpgrades,
   );
   addPrimaryWorldbookTransitionIssues(
     plan.source.primaryWorldbooks,
@@ -1679,20 +1717,43 @@ function addSourceTargetApplyPlanIssues(
 
 const workshopTavernSourceTargetApplyPlanSchemaV1 = z.strictObject(
   workshopTavernSourceTargetApplyPlanFieldsV1,
-).superRefine(addSourceTargetApplyPlanIssues);
+).superRefine((plan, context) => (
+  addSourceTargetApplyPlanIssues(plan, context, false)
+));
 
-/** Plan V2 is plan V1 whose package inventories may name script entries. */
-const workshopTavernSourceTargetApplyPlanSchemaV2 = z.strictObject({
+const workshopTavernSourceTargetApplyPlanFieldsV2 = {
   ...workshopTavernSourceTargetApplyPlanFieldsV1,
   source: workshopTavernApplySourceSchemaV2,
   target: workshopTavernApplyTargetSchemaV2,
-}).superRefine(addSourceTargetApplyPlanIssues);
+} as const;
+
+/** Plan V2 is plan V1 whose package inventories may name script entries. */
+const workshopTavernSourceTargetApplyPlanSchemaV2 = z.strictObject(
+  workshopTavernSourceTargetApplyPlanFieldsV2,
+).superRefine((plan, context) => (
+  addSourceTargetApplyPlanIssues(plan, context, false)
+));
+
+/**
+ * Plan V3 is plan V2 that may also upgrade a Workshop character-pool carrier
+ * member in place: its exact superseded generated body becomes the current
+ * reviewed form while the implementation stays Workshop. Plan V2 requires every
+ * content change to switch the implementation.
+ */
+const workshopTavernSourceTargetApplyPlanSchemaV3 = z.strictObject(
+  workshopTavernSourceTargetApplyPlanFieldsV2,
+).superRefine((plan, context) => (
+  addSourceTargetApplyPlanIssues(plan, context, true)
+));
 
 export const workshopTavernApplyPlanSchemaV1 =
   workshopTavernSourceTargetApplyPlanSchemaV1;
 
 export const workshopTavernApplyPlanSchemaV2 =
   workshopTavernSourceTargetApplyPlanSchemaV2;
+
+export const workshopTavernApplyPlanSchemaV3 =
+  workshopTavernSourceTargetApplyPlanSchemaV3;
 
 export const workshopTavernArtifactTransferSchemaV1 = z.strictObject({
   release: workshopTavernReleaseIdentitySchemaV1,
@@ -1788,6 +1849,17 @@ export const workshopTavernFrameMessageDataSchemaV2 = z.discriminatedUnion(
     ...workshopTavernFrameOtherMessageSchemasV1,
     workshopTavernFramePrepareApplyMessageSchemaV1.extend({
       plan: workshopTavernApplyPlanSchemaV2,
+    }),
+  ],
+);
+
+/** Frame V3 differs from V2 only by preparing a plan V3. */
+export const workshopTavernFrameMessageDataSchemaV3 = z.discriminatedUnion(
+  'type',
+  [
+    ...workshopTavernFrameOtherMessageSchemasV1,
+    workshopTavernFramePrepareApplyMessageSchemaV1.extend({
+      plan: workshopTavernApplyPlanSchemaV3,
     }),
   ],
 );
@@ -2303,6 +2375,10 @@ const workshopTavernFrameMessageEnvelopeSchemaV2 = createEnvelopeSchema(
   2,
   workshopTavernFrameMessageDataSchemaV2,
 );
+const workshopTavernFrameMessageEnvelopeSchemaV3 = createEnvelopeSchema(
+  3,
+  workshopTavernFrameMessageDataSchemaV3,
+);
 
 type WorkshopTavernApplyPlanPackages<Source, Target> = Readonly<{
   source: Readonly<{ packages: readonly Source[] }>;
@@ -2326,7 +2402,7 @@ function mapWorkshopTavernApplyPlanPackages<
 }
 
 /** Frame v1 plan packages imply entry-content 1. */
-function migrateWorkshopTavernFrameMessageV1(message: WorkshopTavernFrameMessageV1): WorkshopTavernFrameMessageV2 {
+function migrateWorkshopTavernFrameMessageV1(message: WorkshopTavernFrameMessageV1): WorkshopTavernFrameMessageV3 {
   if (message.type !== 'prepare-apply') return message;
   return {
     ...message,
@@ -2340,10 +2416,10 @@ function migrateWorkshopTavernFrameMessageV1(message: WorkshopTavernFrameMessage
 
 /**
  * Drops the package tags. The result is a frame v1 message exactly when every
- * package is entry-content 1; otherwise frame v1 rejects or misreads it, and
- * the codec keeps v2.
+ * package is entry-content 1 and the plan upgrades no Card Regex in place;
+ * otherwise frame v1 rejects or misreads it, and the codec tries v2.
  */
-function lowerWorkshopTavernFrameMessageV1(message: WorkshopTavernFrameMessageV2): unknown {
+function lowerWorkshopTavernFrameMessageV1(message: WorkshopTavernFrameMessageV3): unknown {
   if (message.type !== 'prepare-apply') return message;
   const untag = <Package extends Readonly<{ contentVersion: WorkshopEntryContentVersion }>>(
     { contentVersion: _contentVersion, ...pkg }: Package,
@@ -2352,19 +2428,21 @@ function lowerWorkshopTavernFrameMessageV1(message: WorkshopTavernFrameMessageV2
 }
 
 /**
- * Scripts reads frame Envelope v1 and v2; v1 plan packages read as
- * entry-content 1. Workshop writes v1 down-level whenever it represents the
- * message exactly (every plan package is entry-content 1), so a Scripts host
- * released before script support keeps working for everything it can install;
- * a plan naming a later entry-content version needs v2, and that host rejects
- * it at the message port before preparing it.
+ * Scripts reads frame Envelope v1, v2 and v3; v1 plan packages read as
+ * entry-content 1. Workshop writes the lowest version that represents the
+ * message exactly, so an earlier Scripts host keeps working for everything it
+ * can apply: v1 while every plan package is entry-content 1, v2 for a later
+ * entry-content version, and v3 only for a plan that upgrades a superseded
+ * Workshop character-pool body in place. A host released before a version
+ * rejects that message at the message port before preparing it.
  */
 export const workshopTavernFrameMessageCodec = createVersionedEnvelopeCodec({
-  schemaVersion: 2,
-  dataSchema: workshopTavernFrameMessageDataSchemaV2,
+  schemaVersion: 3,
+  dataSchema: workshopTavernFrameMessageDataSchemaV3,
   persistedSchema: z.discriminatedUnion('schemaVersion', [
     workshopTavernFrameMessageEnvelopeSchemaV1,
     workshopTavernFrameMessageEnvelopeSchemaV2,
+    workshopTavernFrameMessageEnvelopeSchemaV3,
   ]),
   migrate: (persisted) => (persisted.schemaVersion === 1
     ? migrateWorkshopTavernFrameMessageV1(persisted.data)
@@ -2373,6 +2451,11 @@ export const workshopTavernFrameMessageCodec = createVersionedEnvelopeCodec({
     schemaVersion: WORKSHOP_TAVERN_FRAME_MESSAGE_SCHEMA_VERSION,
     envelopeSchema: workshopTavernFrameMessageEnvelopeSchemaV1,
     lower: lowerWorkshopTavernFrameMessageV1,
+  }, {
+    // Plan V3 has plan V2's shape; frame v2 reads it unless it upgrades a body.
+    schemaVersion: 2,
+    envelopeSchema: workshopTavernFrameMessageEnvelopeSchemaV2,
+    lower: (message: WorkshopTavernFrameMessageV3): unknown => message,
   }],
 });
 
@@ -2526,6 +2609,9 @@ export type WorkshopTavernApplyPlanV1 = WorkshopTavernSourceTargetApplyPlanV1;
 export type WorkshopTavernApplyPlanV2 = z.infer<
   typeof workshopTavernSourceTargetApplyPlanSchemaV2
 >;
+export type WorkshopTavernApplyPlanV3 = z.infer<
+  typeof workshopTavernSourceTargetApplyPlanSchemaV3
+>;
 export type WorkshopTavernArtifactTransferV1 = z.infer<
   typeof workshopTavernArtifactTransferSchemaV1
 >;
@@ -2535,7 +2621,10 @@ export type WorkshopTavernFrameMessageV1 = z.infer<
 export type WorkshopTavernFrameMessageV2 = z.infer<
   typeof workshopTavernFrameMessageDataSchemaV2
 >;
-export type WorkshopTavernFrameMessage = WorkshopTavernFrameMessageV2;
+export type WorkshopTavernFrameMessageV3 = z.infer<
+  typeof workshopTavernFrameMessageDataSchemaV3
+>;
+export type WorkshopTavernFrameMessage = WorkshopTavernFrameMessageV3;
 export type WorkshopTavernFailureDiagnostic = z.infer<
   typeof workshopTavernFailureDiagnosticSchemaV4
 >;

@@ -7,6 +7,11 @@ import {
   workshopTavernObservableHashPayloadV1,
 } from '@daoyuan/domain/tavern';
 import {
+  workshopCharacterPoolFindRegex,
+  workshopCharacterPoolReplaceString,
+  workshopCharacterPoolSupersededReplaceStrings,
+} from '@daoyuan/domain/tavern/character-regex-contract';
+import {
   canonicalizeJson,
 } from '@daoyuan/schema/canonical-json';
 import {
@@ -339,6 +344,10 @@ async function bindImplementationGroup(
   mode:
     | 'source'
     | 'generated'
+    | 'superseded-generated'
+    | 'outdated'
+    | 'outdated-edited'
+    | 'outdated-upgraded'
     | 'mixed'
     | 'custom'
     | 'custom-generated'
@@ -367,13 +376,23 @@ async function bindImplementationGroup(
       tavernRegex,
     };
   }));
+  // The current reviewed generated form, as the Manifest build writes it.
+  const reviewedGenerated = mode === 'outdated'
+    || mode === 'outdated-edited'
+    || mode === 'outdated-upgraded';
   const generatedEntries = sourceEntries.map((source, index) => ({
     entryId: reviewed.members[index]!.generatedEntryId,
     kind: 'regex' as const,
     provenance: 'build-generated' as const,
     defaultEnabled: false,
     derivedFromEntryId: source.entryId,
-    tavernRegex: poolRegex(index, `workshop-${index}`),
+    tavernRegex: reviewedGenerated
+      ? {
+          ...source.tavernRegex,
+          findRegex: workshopCharacterPoolFindRegex(reviewed.members[index]!.slot),
+          replaceString: workshopCharacterPoolReplaceString('5.2.0', index),
+        }
+      : poolRegex(index, `workshop-${index}`),
   }));
   let manifest: CardManifestDataV1 = {
     coreVersion: '5.2.0',
@@ -496,8 +515,18 @@ async function bindImplementationGroup(
     managed: null,
     regex: mode === 'source'
       ? source.tavernRegex
-      : mode === 'generated'
+      : mode === 'generated' || mode === 'outdated-upgraded'
         ? generatedEntries[index]!.tavernRegex
+        : mode === 'superseded-generated' || mode === 'outdated' || mode === 'outdated-edited'
+          ? {
+            ...source.tavernRegex,
+            // A user edit elsewhere keeps the earlier replacement.
+            ...(mode === 'outdated-edited' && index === 0 ? { trimStrings: ['edited'] } : {}),
+            replaceString: workshopCharacterPoolSupersededReplaceStrings(
+              manifest.coreVersion,
+              index,
+            )[0]!,
+          }
         : mode === 'custom-generated'
           ? index === 0
             ? { ...generatedEntries[index]!.tavernRegex, replaceString: 'custom-0' }
@@ -679,6 +708,76 @@ describe('V1 exact local CardManifest binding', () => {
       expect(result.entries.every(({ status }) => status === 'exact')).toBe(true);
     },
   );
+
+  it('keeps recognizing a Workshop implementation installed before its replacement was revised', async () => {
+    const result = await bindImplementationGroup('superseded-generated');
+
+    expect(result.regexImplementationGroups).toMatchObject([{
+      observation: {
+        kind: 'reviewed',
+        componentId: 'daoyuan.regex.workshop_character_injection',
+      },
+      members: Array.from({ length: 8 }, () => ({ contentMatch: 'generated' })),
+    }]);
+    expect(result.entries).toHaveLength(8);
+    expect(result.entries.every(({ status, implementation }) => (
+      status === 'exact' && implementation?.role === 'generated'
+    ))).toBe(true);
+  });
+
+  it('classifies an earlier reviewed Workshop body as outdated, not modified', async () => {
+    const result = await bindImplementationGroup('outdated');
+
+    expect(result.regexImplementationGroups).toMatchObject([{
+      observation: {
+        kind: 'reviewed',
+        componentId: 'daoyuan.regex.workshop_character_injection',
+      },
+      members: Array.from({ length: 8 }, () => ({ contentMatch: 'superseded' })),
+    }]);
+    expect(result.entries).toHaveLength(8);
+    expect(result.entries.every(({ status, implementation, diagnostics }) => (
+      status === 'outdated'
+      && implementation?.role === 'generated'
+      && diagnostics.length === 0
+    ))).toBe(true);
+  });
+
+  it('classifies an upgraded Workshop body as the current reviewed form', async () => {
+    const result = await bindImplementationGroup('outdated-upgraded');
+
+    expect(result.regexImplementationGroups).toMatchObject([{
+      observation: {
+        kind: 'reviewed',
+        componentId: 'daoyuan.regex.workshop_character_injection',
+      },
+      members: Array.from({ length: 8 }, () => ({ contentMatch: 'generated' })),
+    }]);
+    expect(result.entries.every(({ status }) => status === 'exact')).toBe(true);
+  });
+
+  it('keeps a user edit next to the earlier replacement modified', async () => {
+    const result = await bindImplementationGroup('outdated-edited');
+
+    expect(result.regexImplementationGroups).toMatchObject([{
+      observation: {
+        kind: 'custom',
+        componentId: 'daoyuan.regex.workshop_character_injection',
+      },
+    }]);
+    expect(result.regexImplementationGroups[0]!.members.map(({ contentMatch }) => (
+      contentMatch
+    ))).toEqual(['modified', ...Array.from({ length: 7 }, () => 'superseded')]);
+    const editedEntryId = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members[0].generatedEntryId;
+    const edited = result.entries.find(({ entryId }) => entryId === editedEntryId);
+    expect(edited).toMatchObject({
+      status: 'modified',
+      diagnostics: [{ code: 'CARD_MANIFEST_ENTRY_CONTENT_MODIFIED' }],
+    });
+    expect(result.entries.filter(({ entryId }) => entryId !== editedEntryId)
+      .map(({ status }) => status))
+      .toEqual(Array.from({ length: 7 }, () => 'outdated'));
+  });
 
   it.each([
     ['custom', 7, 1, 'daoyuan.regex.legacy_character_injection'],

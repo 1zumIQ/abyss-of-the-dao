@@ -39,6 +39,8 @@ const interactionContentStatusSchema = z.enum([
   'pending-verification',
   'missing',
   'exact',
+  /** An earlier reviewed body that the next apply upgrades to the current one. */
+  'outdated',
   'modified',
   'unverified',
   'unverified-withdrawn',
@@ -209,6 +211,7 @@ function componentContentStatus(
 ): LocalPreviewInteractionEntryV1['content']['installedStatus'] {
   if (!entry) return 'not-applicable';
   if (entry.bindingStatus === 'exact') return 'exact';
+  if (entry.bindingStatus === 'outdated') return 'outdated';
   if (entry.bindingStatus === 'modified') return 'modified';
   return 'unverified';
 }
@@ -218,7 +221,9 @@ function componentNextContentStatus(
   proposedEntry: LocalPreviewProposedEntryV1 | undefined,
 ): LocalPreviewInteractionEntryV1['content']['nextStatus'] {
   if (!proposedEntry) return 'not-applicable';
-  return installedStatus === 'not-applicable' ? 'exact' : installedStatus;
+  return installedStatus === 'not-applicable' || installedStatus === 'outdated'
+    ? 'exact'
+    : installedStatus;
 }
 
 function packageFallbackContentStatus(
@@ -375,6 +380,7 @@ function nodeContentStatus(
   if (statuses.includes('missing')) return 'missing';
   if (statuses.includes('pending-verification')) return 'pending-verification';
   if (statuses.includes('modified')) return 'modified';
+  if (statuses.includes('outdated')) return 'outdated';
   if (statuses.includes('exact')) return 'exact';
   return 'not-applicable';
 }

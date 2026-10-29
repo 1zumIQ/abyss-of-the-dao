@@ -41,6 +41,7 @@ import {
   workshopTavernHostMessageCodec,
   workshopTavernApplyPlanSchemaV1,
   workshopTavernApplyPlanSchemaV2,
+  workshopTavernApplyPlanSchemaV3,
   workshopTavernArtifactTransfersSchemaV1,
   workshopTavernCapturedInstallationSummarySchemaV1,
   workshopTavernCapturedComponentSelectionSchemaV1,
@@ -64,6 +65,11 @@ import {
   type WorkshopTavernWorldbookEntryV1,
   type WorkshopTavernRegexV1,
 } from './contracts';
+import {
+  workshopCharacterPoolFindRegex,
+  workshopCharacterPoolReplaceString,
+  workshopCharacterPoolSupersededReplaceStrings,
+} from './character-regex-contract';
 
 const channelId = 'channel_0123456789';
 const sessionNonce = 'session_0123456789';
@@ -826,7 +832,7 @@ describe('Workshop Tavern protocol codecs', () => {
     expect(workshopTavernFrameMessageCodec.safeDecode(legacyV1Frame).success)
       .toBe(false);
     expect(workshopTavernFrameMessageCodec.safeDecode({
-      schemaVersion: 3,
+      schemaVersion: 4,
       data: {
         source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
         channelId,
@@ -1377,6 +1383,114 @@ describe('Workshop Tavern protocol codecs', () => {
         }],
       },
     }).success).toBe(false);
+  });
+
+  it('upgrades a superseded Workshop character-pool body in place only in plan V3 and frame v3', () => {
+    const [coreVersion, otherCoreVersion] = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.coreVersions;
+    const slotIndex = 2;
+    const member = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members[slotIndex];
+    // The earlier generated body: the card's own expression and the unguarded Runtime read.
+    const installed = {
+      ...baseRegexContent,
+      trimStrings: [] as string[],
+      findRegex: `/\\[${member.slot}\\]/`,
+      replaceString: workshopCharacterPoolSupersededReplaceStrings(coreVersion, slotIndex)[0]!,
+    };
+    const current = {
+      ...installed,
+      findRegex: workshopCharacterPoolFindRegex(member.slot),
+      replaceString: workshopCharacterPoolReplaceString(coreVersion, slotIndex),
+    };
+    const state = {
+      sourceId: 'source_00000002',
+      entryId: member.generatedEntryId as string,
+      componentId: WORKSHOP_TAVERN_CHARACTER_REGEX_COMPONENT_IDS.workshop as string,
+      sourceIdentity: {
+        id: '123e4567-e89b-42d3-a456-426614174002',
+        scriptName: 'Random pool 2',
+      },
+      enabled: true,
+      content: installed,
+    };
+    const upgradePlan = (
+      target: Partial<typeof state> = {},
+      source: Partial<typeof state> = {},
+    ) => ({
+      ...emptySourceTargetPlan,
+      source: {
+        ...emptySourceTargetPlan.source,
+        cardRegexes: [{ ...state, ...source }],
+      },
+      target: {
+        ...emptySourceTargetPlan.target,
+        cardRegexes: [{ ...state, ...source, content: current, ...target }],
+      },
+    });
+
+    expect(workshopTavernApplyPlanSchemaV3.safeParse(upgradePlan()).success).toBe(true);
+    expect(workshopTavernApplyPlanSchemaV3.safeParse(upgradePlan({ enabled: false })).success)
+      .toBe(true);
+    // Shipped plan versions require every content change to switch the implementation.
+    expect(workshopTavernApplyPlanSchemaV2.safeParse(upgradePlan()).success).toBe(false);
+    expect(workshopTavernApplyPlanSchemaV1.safeParse(upgradePlan()).success).toBe(false);
+    for (const forged of [
+      { content: { ...current, trimStrings: ['edited'] } },
+      { content: { ...current, findRegex: installed.findRegex } },
+      {
+        content: {
+          ...current,
+          replaceString: workshopCharacterPoolReplaceString(otherCoreVersion, slotIndex),
+        },
+      },
+      {
+        content: {
+          ...current,
+          replaceString: workshopCharacterPoolReplaceString(coreVersion, slotIndex + 1),
+        },
+      },
+      { entryId: member.sourceEntryId },
+      { componentId: WORKSHOP_TAVERN_CHARACTER_REGEX_COMPONENT_IDS.legacy },
+    ]) {
+      expect(workshopTavernApplyPlanSchemaV3.safeParse(upgradePlan(forged)).success).toBe(false);
+    }
+    // An edited body, a current body and the Legacy carrier have nothing to upgrade.
+    for (const source of [
+      { content: { ...installed, replaceString: 'edited' } },
+      { content: current },
+      {
+        entryId: member.sourceEntryId,
+        componentId: WORKSHOP_TAVERN_CHARACTER_REGEX_COMPONENT_IDS.legacy,
+      },
+    ]) {
+      expect(workshopTavernApplyPlanSchemaV3.safeParse(upgradePlan({}, source)).success)
+        .toBe(false);
+    }
+
+    const message = {
+      source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
+      channelId,
+      sessionNonce,
+      type: 'prepare-apply' as const,
+      actionId: 'action_0123456789',
+      registrySnapshot: {
+        descriptorBytes: new Uint8Array([1]),
+        indexBytes: new Uint8Array([2]),
+      },
+      artifacts: [],
+    };
+    const plan = workshopTavernApplyPlanSchemaV3.parse(upgradePlan());
+    const frame = workshopTavernFrameMessageCodec.encode({ ...message, plan });
+    expect(frame.schemaVersion).toBe(3);
+    expect(() => workshopTavernFrameMessageCodec.encodeAt(2, { ...message, plan }))
+      .toThrow(TypeError);
+    // A host that reads only frame v1 and v2 rejects it at the message port.
+    expect(workshopTavernFrameMessageDataSchemaV2.safeParse(frame.data).success).toBe(false);
+    expect(workshopTavernFrameMessageCodec.decode(frame).data).toEqual({ ...message, plan });
+    // A plan without an in-place upgrade keeps the earlier frame versions.
+    expect(workshopTavernFrameMessageCodec.encode({
+      ...message,
+      plan: workshopTavernApplyPlanSchemaV3.parse(emptySourceTargetPlan),
+    }).schemaVersion).toBe(1);
   });
 
   it('carries one complete source and target with bounded body intent', () => {

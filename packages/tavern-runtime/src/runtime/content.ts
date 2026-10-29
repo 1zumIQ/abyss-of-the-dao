@@ -66,7 +66,14 @@ export type WorkshopContentRuntime = Readonly<{
     entities: readonly WorkshopRuntimeEntity[],
     workshopOrigin: string,
     enabledBuiltinEntryUids: readonly number[],
+    builtinPrimaryKeys?: ReadonlyMap<number, readonly string[]>,
   ): WorkshopContentSnapshot;
+  /**
+   * What World Info must see to activate the entries of selected candidates:
+   * each name, followed by an authored primary key of its entry when the name
+   * is not one of them (the pool says 侯小妹, the entry's key is 候小妹).
+   */
+  scanTerms(names: readonly string[]): readonly string[];
   clear(): void;
 }>;
 
@@ -183,6 +190,44 @@ function candidateSlots(
     )),
     ...installed,
   ])));
+}
+
+// A key written as /pattern/flags is matched, not read; no text stands for it.
+const REGEX_KEY = /^\/.+\/[a-z]*$/u;
+
+/**
+ * A name that is one of its entry's primary keys already activates it.
+ * Otherwise the entry's first text key stands in for the name. Further keys
+ * often name a sect, place or item (噬魂 is keyed 噬魂长老 and 万魂殿), and
+ * scanning them would activate those entries as well.
+ */
+function activatingKey(name: string, keys: readonly string[]): readonly string[] {
+  const literal = keys
+    .map((key) => key.trim())
+    .filter((key) => key !== '' && !REGEX_KEY.test(key));
+  return literal.length === 0 || literal.includes(name) ? [] : [literal[0]!];
+}
+
+function keysByDisplayName(
+  runtimeEntities: readonly WorkshopRuntimeEntity[],
+  enabledBuiltinEntryUids: readonly number[],
+  builtinPrimaryKeys: ReadonlyMap<number, readonly string[]>,
+): ReadonlyMap<string, readonly string[]> {
+  const keys = new Map<string, string[]>();
+  const add = (displayName: string, entryKeys: readonly string[]): void => {
+    const name = imageNameSchema.safeParse(displayName);
+    if (!name.success) return;
+    const known = keys.get(name.data) ?? [];
+    keys.set(name.data, [...known, ...activatingKey(name.data, entryKeys)]);
+  };
+  for (const uid of enabledBuiltinEntryUids) {
+    const character = getApplauseCharacterById(uid);
+    if (character) add(character.name, builtinPrimaryKeys.get(uid) ?? []);
+  }
+  for (const entity of runtimeEntities) {
+    if (entity.kind === 'character') add(entity.displayName, entity.primaryKeys);
+  }
+  return keys;
 }
 
 async function digest(value: string): Promise<Uint8Array> {
@@ -329,6 +374,7 @@ function imageSnapshot(
 export function createWorkshopContentRuntime(): WorkshopContentRuntime {
   let installed: readonly string[] = Object.freeze([]);
   let enabledBuiltins: ReadonlySet<string> = new Set();
+  let authoredKeys: ReadonlyMap<string, readonly string[]> = new Map();
   const slotsByCore = new Map<string, readonly (readonly string[])[]>();
   let entryRevision = 0;
   let entryCache: Readonly<{
@@ -417,8 +463,10 @@ export function createWorkshopContentRuntime(): WorkshopContentRuntime {
   const replaceCandidates = (
     nextInstalled: readonly string[],
     nextBuiltinUids: readonly number[],
+    nextAuthoredKeys: ReadonlyMap<string, readonly string[]>,
   ): void => {
     installed = nextInstalled;
+    authoredKeys = nextAuthoredKeys;
     enabledBuiltins = new Set(nextBuiltinUids.flatMap((uid) => {
       const character = getApplauseCharacterById(uid);
       return character ? [character.name] : [];
@@ -430,16 +478,27 @@ export function createWorkshopContentRuntime(): WorkshopContentRuntime {
 
   return Object.freeze({
     characters,
+    scanTerms(names: readonly string[]): readonly string[] {
+      return Object.freeze([...new Set(names.flatMap((name) => [
+        name,
+        ...(authoredKeys.get(name) ?? []),
+      ]))]);
+    },
     replaceContent(
       runtimeEntities: readonly WorkshopRuntimeEntity[],
       workshopOrigin: string,
       nextBuiltinUids: readonly number[],
+      nextBuiltinKeys: ReadonlyMap<number, readonly string[]> = new Map(),
     ): WorkshopContentSnapshot {
       replaceCandidates(normalizedDisplayNames(
         runtimeEntities
           .filter(({ kind }) => kind === 'character')
           .map(({ displayName }) => displayName),
-      ), nextBuiltinUids);
+      ), nextBuiltinUids, keysByDisplayName(
+        runtimeEntities,
+        nextBuiltinUids,
+        nextBuiltinKeys,
+      ));
       const projectionSignature = canonicalizeJson({
         workshopOrigin,
         entities: runtimeEntities,
@@ -478,7 +537,7 @@ export function createWorkshopContentRuntime(): WorkshopContentRuntime {
       return value;
     },
     clear(): void {
-      replaceCandidates([], []);
+      replaceCandidates([], [], new Map());
     },
   });
 }

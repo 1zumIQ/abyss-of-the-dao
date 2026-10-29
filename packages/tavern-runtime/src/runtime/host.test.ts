@@ -6,6 +6,7 @@ import {
   decodeExternalAuthHostCapability,
   encodeExternalAuthOpenRequest,
 } from '@daoyuan/auth/contracts';
+import { getApplauseCharacterById } from '@daoyuan/content/character/registry';
 import { getHostThemeObserver } from '@daoyuan/modal/embed/protocol/host-theme';
 import {
   WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
@@ -71,7 +72,12 @@ async function flushSentryDelivery(): Promise<void> {
 
 const enabledBuiltinEntryUids = Array.from({ length: 400 }, (_, uid) => uid);
 function runtimeContent(entities: readonly WorkshopRuntimeEntity[]) {
-  return { entities, enabledBuiltinEntryUids, worldbookNames: ['Primary', 'Managed'] };
+  return {
+    entities,
+    enabledBuiltinEntryUids,
+    builtinPrimaryKeys: new Map<number, readonly string[]>(),
+    worldbookNames: ['Primary', 'Managed'],
+  };
 }
 
 const modalId = 'daoyuan-workshop-modal';
@@ -605,7 +611,7 @@ describe('Workshop Tavern parent host', () => {
             }
           : { ...base, type: 'capture-snapshot' };
       childPort.postMessage({
-        schemaVersion: invalidInput === 'future version' ? 3 : 1,
+        schemaVersion: invalidInput === 'future version' ? 4 : 1,
         data,
       });
 
@@ -1805,6 +1811,63 @@ describe('Workshop Tavern parent host', () => {
     expect(scanInput).not.toBeNull();
     runtime.uninstall();
     expect(scanInput).toBeNull();
+  });
+
+  it('scans the keys its installed and builtin entries authored for the selected names', async () => {
+    const keyOf = (name: string) => `${name}之键`;
+    const character = {
+      ...runtimeCharacter('键名角色', 'authored-keys'),
+      primaryKeys: ['另一个称呼'],
+    };
+    const content = {
+      ...runtimeContent([character]),
+      builtinPrimaryKeys: new Map(enabledBuiltinEntryUids.flatMap((uid) => {
+        const builtin = getApplauseCharacterById(uid);
+        return builtin ? [[uid, [keyOf(builtin.name)]] as const] : [];
+      })),
+    };
+    vi.spyOn(workshopController, 'readWorkshopTavernRuntimeContent')
+      .mockImplementation(async () => content);
+    let startGeneration: (type: string, dryRun: boolean) => Promise<void> = async () => undefined;
+    let scanInput: string | null = null;
+    let lastMessageId = 0;
+    installBridge(undefined, undefined, undefined, undefined, {
+      onGenerationStart: (listener: (type: string, dryRun: boolean) => Promise<void>) => {
+        startGeneration = listener;
+        return { stop: () => undefined };
+      },
+      onGenerationEnd: () => ({ stop: () => undefined }),
+      readCharacterPoolGeneration: () => ({
+        chatId: 'host-refresh',
+        lastMessageId,
+        regexExecutionAllowed: true,
+        regexes: WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members.map((_, slotIndex) => ({
+          replaceString: workshopCharacterPoolReplaceString('5.3.0', slotIndex),
+          placement: [5],
+          promptOnly: true,
+          disabled: false,
+        })),
+      }),
+      setCharacterPoolScanInput: (text: string | null) => {
+        scanInput = text;
+      },
+    });
+    const runtime = installWorkshopTavernHost(registration('release-1'));
+    // A normal generation seeds with twice the last message index.
+    const seed = await findInstalledLegacySeed(
+      runtime.characters,
+      character.displayName,
+      (turn) => turn % 2 === 0,
+    );
+    lastMessageId = seed.turn / 2;
+    const selected = await runtime.characters.randLegacy(seed);
+
+    await startGeneration('normal', false);
+
+    const expected = selected!.flatMap((name) => (
+      name === character.displayName ? [name, '另一个称呼'] : [name, keyOf(name)]
+    ));
+    expect(scanInput).toBe(expected.join('\n'));
   });
 
   it('publishes newly applied characters without waiting for a chat change or modal close', async () => {
