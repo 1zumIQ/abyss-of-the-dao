@@ -24,7 +24,8 @@ import type {
 export type ScriptReviewStageRecord =
   | Readonly<{ outcome: 'succeeded' | 'not_applicable'; detail?: string }>
   | Readonly<{ outcome: 'failed'; failure: ScriptReviewStageFailure }>
-  | Readonly<{ outcome: 'not_attempted'; detail: string }>;
+  /** An administrator's bypass carries the failure that keeps the analysis incomplete. */
+  | Readonly<{ outcome: 'not_attempted'; detail: string; failure?: ScriptReviewStageFailure }>;
 
 type CommentStage = Extract<ScriptReviewAnalysisStage, 'original_scan' | 'derived_scan' | 'agent_review'>;
 
@@ -109,7 +110,8 @@ export function selectScriptReviewFailure(
 ): ScriptReviewFailureDataV1 | null {
   const failures: ScriptReviewFailureDataV1[] = scriptReviewAnalysisStageSchema.options.flatMap((stage) => {
     const record = stages[stage];
-    return record.outcome === 'failed' ? [{ ...record.failure, stage }] : [];
+    const failure = record.outcome === 'failed' || record.outcome === 'not_attempted' ? record.failure : undefined;
+    return failure === undefined ? [] : [{ ...failure, stage }];
   });
   if (reportFailure !== null) failures.unshift({ ...reportFailure, stage: 'report' });
   const [primary] = failures;

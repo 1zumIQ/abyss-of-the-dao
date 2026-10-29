@@ -103,6 +103,18 @@ const sourceWranglerQueueSchema = z.looseObject({
   }),
 });
 
+const SCRIPT_REVIEW_SANDBOX_CLASS = 'WorkshopScriptReviewSandbox';
+
+/** Containers whose images Wrangler builds from Dockerfiles beside the App. */
+const generatedContainersSchema = z.array(z.looseObject({
+  name: z.string(),
+  class_name: z.string().optional(),
+  images: z.record(z.string(), z.looseObject({
+    dockerfile: z.string(),
+    build_context: z.string().optional(),
+  })).optional(),
+}));
+
 const generatedWranglerConfigSchema = z.looseObject({
   name: z.string(),
   keep_vars: z.literal(true),
@@ -115,6 +127,7 @@ const generatedWranglerConfigSchema = z.looseObject({
     remote: z.boolean().optional(),
   }),
   queues: generatedQueuesSchema.optional(),
+  containers: generatedContainersSchema.optional(),
   flagship: z.array(z.looseObject({
     binding: z.string(),
     app_id: z.string().optional(),
@@ -292,6 +305,19 @@ export function materializeCloudflareDeploymentConfig(
       ...generatedConfig.assets,
       directory: resolve(serverRoot, generatedConfig.assets.directory),
     },
+    // The materialized config is written elsewhere, so image paths must not stay relative.
+    ...(generatedConfig.containers === undefined ? {} : {
+      containers: generatedConfig.containers.map((container) => ({
+        ...container,
+        ...(container.images === undefined ? {} : {
+          images: Object.fromEntries(Object.entries(container.images).map(([name, image]) => [name, {
+            ...image,
+            dockerfile: resolve(serverRoot, image.dockerfile),
+            ...(image.build_context === undefined ? {} : { build_context: resolve(serverRoot, image.build_context) }),
+          }])),
+        }),
+      })),
+    }),
     vars: {
       ...generatedConfig.vars,
       ...input.runtimeVariables,
@@ -574,6 +600,7 @@ export async function assertCloudflareDeploymentArtifact(
     throw new Error('Generated Cloudflare Workshop configuration targets another selection');
   }
   await assertCloudflareDeploymentQueues(projectRoot, config, target);
+  assertScriptReviewSandbox(config);
   await assertCloudflareArtifactFiles(projectRoot, config);
   return config;
 }
@@ -594,8 +621,20 @@ export async function assertCloudflareDevelopmentArtifact(
       'Generated Cloudflare Workshop development configuration is invalid',
     );
   }
+  assertScriptReviewSandbox(config);
   await assertCloudflareArtifactFiles(projectRoot, config);
   return config;
+}
+
+/**
+ * Wrangler never inherits containers, so each environment must declare its
+ * own Script Review Sandbox application; otherwise analysis loses its tools.
+ */
+function assertScriptReviewSandbox(config: GeneratedWranglerConfig): void {
+  const sandbox = config.containers?.find(({ class_name }) => class_name === SCRIPT_REVIEW_SANDBOX_CLASS);
+  if (sandbox?.name !== `${config.name}-script-review-sandbox` || sandbox.images === undefined) {
+    throw new Error('Generated Cloudflare Workshop configuration lacks its Script Review Sandbox container');
+  }
 }
 
 async function readCloudflareArtifactConfig(
@@ -637,10 +676,18 @@ async function assertCloudflareArtifactFiles(
     config.assets.directory,
     'assets',
   );
+  // Container images build from App sources, outside the build output.
+  const imagePaths = (config.containers ?? []).flatMap(({ images }) => Object.values(images ?? {}).flatMap((image) => [
+    assertArtifactPath(serverRoot, projectRoot, image.dockerfile, 'container Dockerfile'),
+    ...(image.build_context === undefined
+      ? []
+      : [assertArtifactPath(serverRoot, projectRoot, image.build_context, 'container build context')]),
+  ]));
   try {
     await Promise.all([
       access(mainPath, constants.R_OK),
       access(assetsPath, constants.R_OK),
+      ...imagePaths.map((path) => access(path, constants.R_OK)),
     ]);
   } catch (error) {
     throw new Error(
