@@ -11,7 +11,7 @@ import {
 } from '@zip.js/zip.js';
 
 import {
-  DYMOD_ARCHIVE_BUILD_PROFILE_V1,
+  DYMOD_ARCHIVE_BUILD_PROFILE_V2,
 } from '@daoyuan/domain/dymod/build-profile';
 import {
   dymodKeyIdSchema,
@@ -96,7 +96,7 @@ function assertExpectedArtifactHash(actual: string, expected: string | undefined
 }
 
 function assertZipJsMetadata(entry: Entry, raw: DymodRawZipEntry): void {
-  const profile = DYMOD_ARCHIVE_BUILD_PROFILE_V1;
+  const profile = DYMOD_ARCHIVE_BUILD_PROFILE_V2;
   if (
     entry.directory
     || entry.filename !== raw.path
@@ -155,8 +155,8 @@ async function extractStoredEntry(
     bytes.byteLength !== raw.byteLength
     || local === undefined
     || local.rawExtraField.byteLength !== 0
-    || local.version !== DYMOD_ARCHIVE_BUILD_PROFILE_V1.versionNeededToExtract
-    || local.compressionMethod !== DYMOD_ARCHIVE_BUILD_PROFILE_V1.compressionMethod
+    || local.version !== DYMOD_ARCHIVE_BUILD_PROFILE_V2.versionNeededToExtract
+    || local.compressionMethod !== DYMOD_ARCHIVE_BUILD_PROFILE_V2.compressionMethod
     || local.encrypted
     || local.bitFlag.dataDescriptor
     || !local.bitFlag.languageEncodingFlag
@@ -232,7 +232,7 @@ export async function readDymodArchive(
   options: ReadDymodArchiveOptions,
 ): Promise<VerifiedDymodArchive> {
   options.signal?.throwIfAborted();
-  const { limits } = DYMOD_ARCHIVE_BUILD_PROFILE_V1;
+  const { limits } = DYMOD_ARCHIVE_BUILD_PROFILE_V2;
   if (artifact.byteLength === 0) {
     throw new DymodArchiveError('ARTIFACT_EMPTY', 'Dymod artifact cannot be empty');
   }

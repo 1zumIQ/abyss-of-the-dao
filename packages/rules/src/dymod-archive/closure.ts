@@ -31,7 +31,7 @@ import {
   inspectMarkdownResourceReferences,
 } from '@daoyuan/domain/resource-references';
 import {
-  DYMOD_ARCHIVE_BUILD_PROFILE_V1,
+  DYMOD_ARCHIVE_BUILD_PROFILE_V2,
   getDymodEntryByteLimit,
 } from '@daoyuan/domain/dymod/build-profile';
 import {
@@ -438,7 +438,7 @@ export function assertDymodArchiveClosure(
     });
   }
 
-  const { limits } = DYMOD_ARCHIVE_BUILD_PROFILE_V1;
+  const { limits } = DYMOD_ARCHIVE_BUILD_PROFILE_V2;
   const declaredFiles = manifest.payload.files;
   if (declaredFiles.length + 1 > limits.maxArchiveEntries) {
     throw new DymodArchiveError(

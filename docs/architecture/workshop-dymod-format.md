@@ -35,15 +35,21 @@ Use one deterministic STORE profile: canonical NFC POSIX paths, stable ordering,
 
 | Limit | Maximum |
 | --- | ---: |
-| Artifact immutable bytes | 16 MiB |
+| Artifact immutable bytes | 20 MiB |
 | ZIP records including manifest | 512 |
 | Raw UTF-8 entry path | 240 bytes |
 | Manifest | 2 MiB |
-| Single Worldbook/Character/Regex JSON | 1 MiB |
+| Single Worldbook/Character/Regex/script JSON | 8 MiB |
 | README | 2 MiB |
 | Single CSS | 512 KiB |
-| Actual payload.files bytes total | 8 MiB |
-| All extracted bytes including manifest | 10 MiB |
+| Actual payload.files bytes total | 16 MiB |
+| All extracted bytes including manifest | 18 MiB |
+
+These are archive profile v2, which every reader enforces. Profile v1 shipped 16 MiB / 1 MiB /
+8 MiB / 10 MiB and stays frozen in persisted Publication plans and builds. The content compiler
+enforces, and new plans freeze, the archive writer profile, which moves from v1 to v2 only after
+the Scripts reader is released; see the
+[capacity budgets](../compose/spec/workshop-content-capacities.md#script-package-and-installation-budgets).
 
 Pin one immutable artifact, optionally verify expected hash first, and enumerate strict central/local metadata/count/path/profile before body. Manifest raw bytes must exactly equal historical strict JCS output (no BOM/whitespace/reordering). Choose original version, reconstruct original protected message, resolve exact embedded trustDomain/key and canonical Base64URL, verify signature, then bounded CRC/length/hash/body/order/asset/relation closure. Return no partial trusted result. Only then normalize historical data into current model; never verify migrated signature or overwrite artifact. Unknown future versions/exotic/accessor/symbol/custom array/own __proto__/duplicate keys/lone surrogates fail closed.
 

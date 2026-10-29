@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { decodeFrozenBytes } from '@daoyuan/schema/versioned-envelope-testing';
+import { WORKSHOP_DYMOD_LIMITS } from '@daoyuan/domain/dymod/contracts';
 import {
   WORKSHOP_ENTRY_CONTENT_VERSIONS,
   installableWorkshopEntryKindsAt,
@@ -497,58 +498,71 @@ describe('Workshop Tavern protocol codecs', () => {
     }).success).toBe(false);
   });
 
-  it('rejects declared and transferred artifact closures over 128 MiB', () => {
-    const artifactBytes = new Uint8Array(16 * 1_024 * 1_024);
-    const hashCharacters = '123456789abcdef012';
-    const release = (index: number) => ({
+  it('admits declared and transferred artifact closures up to the aggregate budget', () => {
+    const MiB = 1_024 * 1_024;
+    const aggregate = WORKSHOP_TAVERN_PROTOCOL_LIMITS.artifactAggregateBytes;
+    const largest = WORKSHOP_DYMOD_LIMITS.artifactBytes;
+    // The installation holds eight maximal artifacts, as it did at 16 MiB / 128 MiB.
+    expect(aggregate).toBe(8 * largest);
+    const release = (index: number, byteLength: number) => ({
       packageId: `mod:publisher.example-${index}`,
       version: '1.0.0',
       artifact: {
-        sha256: hashCharacters[index]!.repeat(64),
-        byteLength: artifactBytes.byteLength,
+        sha256: (index + 1).toString(16).padStart(64, '0'),
+        byteLength,
         mediaType: 'application/vnd.daoyuan.dymod+zip' as const,
       },
-      releaseDocumentSha256: hashCharacters[index + 9]!.repeat(64),
+      releaseDocumentSha256: (index + 4_096).toString(16).padStart(64, '0'),
     });
-    const releases = Array.from({ length: 9 }, (_, index) => release(index));
-    const transferable = {
-      release: release(0),
-      releaseDocumentBytes: new Uint8Array([1]),
-      artifactBytes,
+    // Validation reads sizes only, so one buffer per distinct length is enough.
+    const buffers = new Map<number, Uint8Array>();
+    const bytesOf = (byteLength: number) => {
+      const cached = buffers.get(byteLength);
+      if (cached) return cached;
+      const created = new Uint8Array(byteLength);
+      buffers.set(byteLength, created);
+      return created;
     };
-    expect(workshopTavernArtifactTransfersSchemaV1.safeParse([transferable]).success).toBe(true);
-    expect(workshopTavernArtifactTransfersSchemaV1.safeParse([
-      { ...transferable, artifactBytes: new ArrayBuffer(4) },
-    ]).success).toBe(false);
-    const sourcePackages = releases.map((selected, index) => ({
-      release: {
-        packageId: selected.packageId,
-        version: selected.version,
-        artifactSha256: selected.artifact.sha256,
-        releaseDocumentSha256: selected.releaseDocumentSha256,
-      },
-      entries: [{
-        entryId: `entry-${index}`,
-        kind: 'regex' as const,
-        enabled: true,
-      }],
-    }));
+    const admits = (sizes: readonly number[]) => {
+      const releases = sizes.map((size, index) => release(index, size));
+      const plan = workshopTavernApplyPlanSchemaV1.safeParse({
+        ...emptySourceTargetPlan,
+        evidence: releases,
+        source: {
+          ...emptySourceTargetPlan.source,
+          packages: releases.map((selected, index) => ({
+            release: {
+              packageId: selected.packageId,
+              version: selected.version,
+              artifactSha256: selected.artifact.sha256,
+              releaseDocumentSha256: selected.releaseDocumentSha256,
+            },
+            entries: [{ entryId: `entry-${index}`, kind: 'regex' as const, enabled: true }],
+          })),
+        },
+      }).success;
+      const transfers = workshopTavernArtifactTransfersSchemaV1.safeParse(
+        releases.map((selected) => ({
+          release: selected,
+          releaseDocumentBytes: new Uint8Array([1]),
+          artifactBytes: bytesOf(selected.artifact.byteLength),
+        })),
+      ).success;
+      return { plan, transfers };
+    };
+    const closure = (count: number, size: number) => Array.from({ length: count }, () => size);
 
-    expect(workshopTavernApplyPlanSchemaV1.safeParse({
-      ...emptySourceTargetPlan,
-      evidence: releases,
-      source: {
-        ...emptySourceTargetPlan.source,
-        packages: sourcePackages,
-      },
-    }).success).toBe(false);
-    expect(workshopTavernArtifactTransfersSchemaV1.safeParse(
-      releases.map((selected) => ({
-        release: selected,
-        releaseDocumentBytes: new Uint8Array([1]),
-        artifactBytes,
-      })),
-    ).success).toBe(false);
+    // The shipped 128 MiB budget (eight 16 MiB artifacts) is still admitted.
+    expect(admits(closure(8, 16 * MiB))).toEqual({ plan: true, transfers: true });
+    // The former rejection point, nine 16 MiB artifacts, is inside the new budget.
+    expect(admits(closure(9, 16 * MiB))).toEqual({ plan: true, transfers: true });
+    // A closure of several maximal packages reaches the budget exactly.
+    expect(admits(closure(8, largest))).toEqual({ plan: true, transfers: true });
+    // One byte or one more package over the budget is rejected, declared and transferred.
+    expect(admits([...closure(8, largest), 1])).toEqual({ plan: false, transfers: false });
+    expect(admits(closure(9, largest))).toEqual({ plan: false, transfers: false });
+    // A single artifact above the whole budget is not transferable.
+    expect(admits([aggregate + 1])).toEqual({ plan: false, transfers: false });
   });
 
   it('requires bounded canonical RegistrySnapshot byte transfers for apply', () => {
