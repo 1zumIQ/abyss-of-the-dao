@@ -102,6 +102,8 @@
     "test:e2e:navigation": "playwright test --config tooling/browser-tests/composition/playwright.config.ts preview-panel.spec.ts"
   },
   "dependencies": {
+    "@cloudflare/computer": "catalog:",
+    "@cloudflare/think": "catalog:",
     "@daoyuan/assets": "workspace:*",
     "@daoyuan/auth": "workspace:*",
     "@daoyuan/blob": "workspace:*",
@@ -137,6 +139,8 @@
     "@upstash/redis": "catalog:",
     "@vercel/blob": "catalog:",
     "@vinext/cloudflare": "catalog:",
+    "agents": "catalog:",
+    "ai": "catalog:",
     "drizzle-orm": "catalog:",
     "elkjs": "catalog:",
     "image-size": "catalog:",

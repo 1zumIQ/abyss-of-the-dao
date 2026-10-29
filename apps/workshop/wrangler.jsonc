@@ -34,13 +34,16 @@
   "exports": {
     "default": { "type": "worker", "cache": { "enabled": false } },
     "ResponseStoreBinding": { "type": "worker", "cache": { "enabled": true } },
-    "CacheMetadata": { "type": "durable-object", "storage": "sqlite" }
+    "CacheMetadata": { "type": "durable-object", "storage": "sqlite" },
+    // One Script Review Agent per analysis attempt starts that attempt's Workflow.
+    "WorkshopScriptReviewAgent": { "type": "durable-object", "storage": "sqlite" }
   },
   "durable_objects": {
     "bindings": [
       { "name": "CACHE_METADATA", "class_name": "CacheMetadata" },
       { "name": "SharedFeedActor", "class_name": "SharedFeedActor", "script_name": "daoyuan-wiki-preview" },
-      { "name": "NotificationActor", "class_name": "NotificationActor", "script_name": "daoyuan-wiki-preview" }
+      { "name": "NotificationActor", "class_name": "NotificationActor", "script_name": "daoyuan-wiki-preview" },
+      { "name": "WORKSHOP_SCRIPT_REVIEW_AGENT", "class_name": "WorkshopScriptReviewAgent" }
     ]
   },
   "version_metadata": { "binding": "CF_VERSION_METADATA" },
@@ -80,6 +83,11 @@
       "binding": "WORKSHOP_PUBLICATION_WORKFLOW",
       "name": "daoyuan-workshop-local-publication",
       "class_name": "WorkshopReleasePublicationWorkflow"
+    },
+    {
+      "binding": "WORKSHOP_SCRIPT_REVIEW_WORKFLOW",
+      "name": "daoyuan-workshop-local-script-review",
+      "class_name": "WorkshopScriptReviewWorkflow"
     }
   ],
   "vars": {
@@ -104,7 +112,8 @@
         "bindings": [
           { "name": "CACHE_METADATA", "class_name": "CacheMetadata" },
           { "name": "SharedFeedActor", "class_name": "SharedFeedActor", "script_name": "daoyuan-wiki" },
-          { "name": "NotificationActor", "class_name": "NotificationActor", "script_name": "daoyuan-wiki" }
+          { "name": "NotificationActor", "class_name": "NotificationActor", "script_name": "daoyuan-wiki" },
+          { "name": "WORKSHOP_SCRIPT_REVIEW_AGENT", "class_name": "WorkshopScriptReviewAgent" }
         ]
       },
       "workers_dev": false,
@@ -206,6 +215,11 @@
           "binding": "WORKSHOP_PUBLICATION_WORKFLOW",
           "name": "daoyuan-workshop-publication",
           "class_name": "WorkshopReleasePublicationWorkflow"
+        },
+        {
+          "binding": "WORKSHOP_SCRIPT_REVIEW_WORKFLOW",
+          "name": "daoyuan-workshop-script-review",
+          "class_name": "WorkshopScriptReviewWorkflow"
         }
       ],
       "triggers": {
@@ -233,7 +247,8 @@
         "bindings": [
           { "name": "CACHE_METADATA", "class_name": "CacheMetadata" },
           { "name": "SharedFeedActor", "class_name": "SharedFeedActor", "script_name": "daoyuan-wiki-preview" },
-          { "name": "NotificationActor", "class_name": "NotificationActor", "script_name": "daoyuan-wiki-preview" }
+          { "name": "NotificationActor", "class_name": "NotificationActor", "script_name": "daoyuan-wiki-preview" },
+          { "name": "WORKSHOP_SCRIPT_REVIEW_AGENT", "class_name": "WorkshopScriptReviewAgent" }
         ]
       },
       "workers_dev": false,
@@ -339,6 +354,11 @@
           "binding": "WORKSHOP_PUBLICATION_WORKFLOW",
           "name": "daoyuan-workshop-preview-publication",
           "class_name": "WorkshopReleasePublicationWorkflow"
+        },
+        {
+          "binding": "WORKSHOP_SCRIPT_REVIEW_WORKFLOW",
+          "name": "daoyuan-workshop-preview-script-review",
+          "class_name": "WorkshopScriptReviewWorkflow"
         }
       ],
       "triggers": {
