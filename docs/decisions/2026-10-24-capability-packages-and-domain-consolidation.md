@@ -16,8 +16,9 @@
 > Implementation status: See [project structure](../architecture/project-structure.md)
 > for the current inventory. Target names do not establish feature delivery.
 >
-> Script Review status: Not implemented. This decision defines its target
-> ownership only; it does not implement the capability or create its workspace.
+> Script Review status: Partly implemented. Its workspace holds attempt and
+> report contracts and persistence; admission, runtime and presentation remain
+> target ownership defined by this decision.
 >
 > Specification: [Capability package boundaries](../architecture/capability-package-boundaries.md).
 >
@@ -210,7 +211,8 @@ A single SQL transaction remains a single commit across participating package
 operations; moving files does not authorize replacing fencing with memory checks
 or splitting atomic admission into independently committed service calls.
 
-Script Review is an independent target capability, not an implemented package.
+Script Review is an independent capability whose package currently holds only
+its attempt and report contracts and persistence.
 It owns analysis inputs, attempt/status and report contracts, source/derived-view
 provenance, scanning/deobfuscation/classification/Agent coordination, bypass and
 partial-failure policies, and the analysis execution core. It uses Domain's frozen
@@ -229,7 +231,8 @@ models, deterministic policies, editing, preview and native installation retain
 their Domain, Rules, Editor, Previewer and Tavern Runtime owners. The
 [Script support specification](../compose/spec/workshop-package-scripts.md) and
 [Script Review specification](../compose/spec/workshop-script-security-review.md)
-define the target behavior; both features remain unimplemented and are outside
+define the target behavior. Script support is implemented; Script Review holds
+only its attempt and report persistence, and its remaining behavior is outside
 this documentation change's implementation scope.
 
 Formal reports and displayed snippets are permanent private business data in R2;
