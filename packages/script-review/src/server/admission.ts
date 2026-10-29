@@ -2,6 +2,11 @@ import 'server-only';
 
 import { v7 as uuidV7 } from 'uuid';
 
+import {
+  SCRIPT_REVIEW_AGENT_BYPASS_THRESHOLD,
+  SCRIPT_REVIEW_CONFIGURATION_ID,
+} from '@daoyuan/script-review/domain/attempt';
+
 import type {
   ScriptReviewAttempt,
   ScriptReviewAttemptPersistence,
@@ -45,14 +50,14 @@ export function createScriptReviewAdmission<Transaction>(options: Readonly<{
       attemptId: uuidV7(),
       submissionId: submission.submissionId,
       expectedSnapshotHash: submission.snapshotHash,
-      // The first-version review configuration that every new attempt records.
-      reviewConfigurationId: 'script-review-v1',
-      agentBypassThreshold: 1,
+      reviewConfigurationId: SCRIPT_REVIEW_CONFIGURATION_ID,
+      agentBypassThreshold: SCRIPT_REVIEW_AGENT_BYPASS_THRESHOLD,
     });
     const attempt = await options.runTransaction(async (transaction) => {
-      if (!admissionValue(await options.persistence.readSubmissionContainsScripts(transaction, record))) {
-        return null;
-      }
+      const scripts = admissionValue(
+        await options.persistence.readSubmissionScriptEntryIds(transaction, record),
+      );
+      if (scripts.length === 0) return null;
       return admissionValue(await options.persistence.admitInitialAttempt(transaction, record)).attempt;
     });
     if (attempt?.status === 'pending') await options.dispatch(attempt.attemptId);

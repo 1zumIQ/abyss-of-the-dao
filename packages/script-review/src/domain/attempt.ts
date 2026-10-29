@@ -2,9 +2,15 @@ import { createSingleVersionEnvelopeCodec } from '@daoyuan/schema/versioned-enve
 import { z } from 'zod';
 
 const ScriptReviewFailureSchemaVersion = 1 as const;
+const ScriptReviewWorkflowInputSchemaVersion = 1 as const;
 
 export type ScriptReviewAttemptStatus = 'pending' | 'running' | 'completed' | 'failed';
 export type ScriptReviewAttemptReason = 'initial' | 'retry';
+
+/** The first-version review configuration: every new attempt records it, and analysis runs only it. */
+export const SCRIPT_REVIEW_CONFIGURATION_ID = 'script-review-v1';
+/** No classified score exceeds `1`, so every first-version attempt runs the Agent. */
+export const SCRIPT_REVIEW_AGENT_BYPASS_THRESHOLD = 1;
 
 /** Identifies the review/model/question configuration fixed at admission. */
 export const scriptReviewConfigurationIdSchema = z.string()
@@ -42,6 +48,15 @@ const scriptReviewFailureDataSchemaV1 = z.object({
 export const scriptReviewFailureCodec = createSingleVersionEnvelopeCodec({
   schemaVersion: ScriptReviewFailureSchemaVersion,
   dataSchema: scriptReviewFailureDataSchemaV1,
+});
+
+/** A failure an analysis stage reports about itself; settlement records its stage. */
+export const scriptReviewStageFailureSchema = scriptReviewFailureDataSchemaV1.omit({ stage: true });
+
+/** Durable analysis Workflow input; every other fact is read from the attempt it names. */
+export const scriptReviewWorkflowInputCodec = createSingleVersionEnvelopeCodec({
+  schemaVersion: ScriptReviewWorkflowInputSchemaVersion,
+  dataSchema: z.object({ attemptId: z.uuidv7() }),
 });
 
 export type ScriptReviewAnalysisStage = z.infer<typeof scriptReviewAnalysisStageSchema>;

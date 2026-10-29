@@ -59,6 +59,8 @@ vi.mock('#workshop/provider/production-access', () => vi.importActual<Record<str
 
 import worker, {
   WorkshopReleasePublicationWorkflow,
+  WorkshopScriptReviewAgent,
+  WorkshopScriptReviewWorkflow,
   WorkshopValidationWorkflow,
 } from '@/app/cloudflare-worker';
 import { registryMetadataQueueMessageCodec } from '@daoyuan/registry/domain';
@@ -70,6 +72,8 @@ import { publicRegistryReadHeaders } from '@/platform/registry/public-cache-poli
 import { createWorkshopConsumerCacheRefreshHandler } from '@/app/workshop/api/internal/maintenance/consumer-cache/_lib/handler';
 import { WorkshopReleasePublicationWorkflow as PublicationWorkflowClass } from '@/platform/providers/cloudflare/workflows/publication';
 import { WorkshopValidationWorkflow as ValidationWorkflowClass } from '@/platform/providers/cloudflare/workflows/validation';
+import { WorkshopScriptReviewWorkflow as ScriptReviewWorkflowClass } from '@/platform/providers/cloudflare/workflows/script-review';
+import { WorkshopScriptReviewAgent as ScriptReviewAgentClass } from '@/platform/providers/cloudflare/script-review-agent';
 import { installVinextFetchHandlerStub, resetVinextFetchHandlerStub } from '../../tooling/testing/vinext-fetch-handler-stub';
 
 const { config } = await vi.importActual<{ config: { matcher: readonly string[] } }>(
@@ -180,9 +184,11 @@ function cacheRefreshFixture() {
   return { cachedResponses, responses, failures, ack, retry, dispatch, deliver };
 }
 
-it('re-exports both Workflow entrypoint classes and worker handlers', () => {
+it('re-exports the Workflow and Agent entrypoint classes and worker handlers', () => {
   expect(WorkshopReleasePublicationWorkflow).toBe(PublicationWorkflowClass);
   expect(WorkshopValidationWorkflow).toBe(ValidationWorkflowClass);
+  expect(WorkshopScriptReviewWorkflow).toBe(ScriptReviewWorkflowClass);
+  expect(WorkshopScriptReviewAgent).toBe(ScriptReviewAgentClass);
   expect(typeof worker.fetch).toBe('function');
   expect(typeof worker.scheduled).toBe('function');
   expect(typeof worker.queue).toBe('function');

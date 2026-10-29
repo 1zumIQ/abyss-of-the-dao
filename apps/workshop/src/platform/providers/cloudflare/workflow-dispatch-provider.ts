@@ -1,6 +1,7 @@
 import 'server-only';
 
 import { env } from 'cloudflare:workers';
+import { getAgentByName } from 'agents';
 
 import {
   publicationWorkflowInputCodec,
@@ -57,9 +58,13 @@ export const workshopWorkflowDispatchProvider:
 WorkshopWorkflowDispatchProvider = Object.freeze({
   async start(work: WorkshopWorkflowDispatchWork) {
     if (work.kind === 'script_review') {
-      // The analysis Workflow starts through its attempt's Agent once that
-      // runtime is configured; until then the dispatcher fails the attempt.
-      throw new Error('Script Review analysis runtime is not configured');
+      // The attempt's Agent starts its Workflow so `ThinkWorkflow` has the
+      // Agent context; a stable run ID makes a redelivered start find it.
+      const workflowRunId = cloudflareWorkflowInstanceId('script-review', work.attemptId);
+      const agent = await getAgentByName(env.WORKSHOP_SCRIPT_REVIEW_AGENT, work.attemptId);
+      return Object.freeze({
+        workflowRunId: await agent.startAnalysis(work.attemptId, workflowRunId),
+      });
     }
     if (work.kind === 'validation') {
       const validationRunId = validationRunIdSchema.parse(work.validationRunId);
