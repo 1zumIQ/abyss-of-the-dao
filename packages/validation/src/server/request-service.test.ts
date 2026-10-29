@@ -15,14 +15,15 @@ import { installWorkshopFailureReporter } from '@daoyuan/workshop-observability/
 
 import { createWorkshopValidationRequestService as createRequestService } from './request-service';
 
-/** Request services under test publish cleanup rows only where a case observes them. */
+/** Request services under test hand off committed work only where a case observes it. */
 function createWorkshopValidationRequestService<Transaction>(
   identity: Parameters<typeof createRequestService<Transaction>>[0],
   operations: Parameters<typeof createRequestService<Transaction>>[1],
   dispatcher: Parameters<typeof createRequestService<Transaction>>[2],
   deferCleanupOutbox: Parameters<typeof createRequestService<Transaction>>[3] = () => undefined,
+  afterSubmitted: Parameters<typeof createRequestService<Transaction>>[4] = () => undefined,
 ) {
-  return createRequestService(identity, operations, dispatcher, deferCleanupOutbox);
+  return createRequestService(identity, operations, dispatcher, deferCleanupOutbox, afterSubmitted);
 }
 import type { WorkshopValidationRequestOperations } from './service';
 
@@ -390,7 +391,37 @@ describe('Workshop validation request service submit outcomes', () => {
     );
   });
 
+  it('hands fresh and replayed committed submissions to after-submit work', async () => {
+    const { submission } = submittedOutcome as Extract<SubmitDraftOutcomeV1, { outcome: 'submitted' }>;
+    const replayed = { ...submission, changed: false };
+    const afterSubmitted = vi.fn();
+    const service = createWorkshopValidationRequestService(
+      requestIdentity(),
+      serviceWith({
+        promoteValidatedSubmission: vi.fn<
+          WorkshopValidationRequestOperations<typeof transaction>['promoteValidatedSubmission']
+        >()
+          .mockResolvedValueOnce(submittedMutation)
+          .mockResolvedValueOnce({
+            outcome: { ...submittedOutcome, submission: replayed },
+            cleanupOutboxIds: [],
+          }),
+      }),
+      { enqueueValidationRun: vi.fn() },
+      undefined,
+      afterSubmitted,
+    );
+
+    await service.submitDraft(request, command, environment);
+    await service.submitDraft(request, command, environment);
+    expect(afterSubmitted.mock.calls).toEqual([
+      [submission, environment],
+      [replayed, environment],
+    ]);
+  });
+
   it('turns a reusable blocked-run signal into the complete persisted run fact', async () => {
+    const afterSubmitted = vi.fn();
     const service = createWorkshopValidationRequestService(
       requestIdentity(),
       serviceWith({
@@ -404,12 +435,15 @@ describe('Workshop validation request service submit outcomes', () => {
         }),
       }),
       { enqueueValidationRun: vi.fn() },
+      undefined,
+      afterSubmitted,
     );
 
     await expect(service.submitDraft(request, command, environment)).resolves.toEqual({
       outcome: 'validation_blocked',
       report: blockedRun.report,
     });
+    expect(afterSubmitted).not.toHaveBeenCalled();
   });
 
   it.each([

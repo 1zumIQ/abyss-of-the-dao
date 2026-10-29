@@ -1,7 +1,8 @@
 # Workshop script security review
 
 > Status: Draft; basic design agreed on 2026-10-19. Attempt and report
-> persistence implemented on 2026-10-28; the remainder is pending.
+> persistence, attempt admission and dispatch implemented on 2026-10-28; the
+> remainder is pending.
 >
 > Decision timing and failure handling clarified on 2026-10-20.
 >
@@ -23,13 +24,20 @@
 >
 > Attempt and report persistence implemented on 2026-10-28
 > ([#342](https://github.com/1zumIQ/abyss-of-the-dao/issues/342)).
+>
+> Attempt admission and dispatch implemented on 2026-10-28
+> ([#343](https://github.com/1zumIQ/abyss-of-the-dao/issues/343)).
 
 Script Review is delivered separately from native package-script support, which
 does not depend on it. `@daoyuan/script-review` holds the attempt and formal
-report contracts, the `workshop_script_review_attempts` repositories and private
-R2 report storage. Admission, dispatch, the analysis runtime, report presentation
-and the decision binding remain requirements only: nothing admits or runs
-analysis, configures an SDK/runtime or establishes deployment evidence yet.
+report contracts, the `workshop_script_review_attempts` repositories, private
+R2 report storage, attempt admission and its Workflow dispatch persistence.
+Workshop admits an attempt after each committed script-bearing submission and
+dispatches it through the shared Workflow dispatch. The analysis runtime, report
+presentation and the decision binding remain requirements only: no analysis
+Workflow starts, so dispatch settles each admitted attempt `failed` at its
+`dispatch` stage, and nothing configures an SDK/runtime or establishes
+deployment evidence yet.
 Deleting a package before its first publish removes its attempt rows with the
 Submission; deleting their private report objects is tracked by
 [#350](https://github.com/1zumIQ/abyss-of-the-dao/issues/350) and must land
@@ -73,7 +81,8 @@ where analysis prechecks need deterministic content policy. Domain and Rules do
 not depend on Script Review. Rules retains publishing validation authority;
 Rule Engine does not run the long analysis or determine model-based approval.
 Script Review does not depend on Publication, and Publication does not depend on
-Script Review. Editor owns frozen Submission admission without admitting analysis;
+Script Review. Editor owns frozen Submission admission, whose commit currently
+runs in Validation's submission promotion, without admitting analysis;
 Script Review admits its own attempts for committed frozen submissions. Review
 composes the human decision and approved Publication start. Explicit participant operations
 share one Database transaction without cyclic imports. App configured
@@ -83,7 +92,7 @@ entrypoints bind these operations and do not retain an analysis orchestrator.
 | --- | --- |
 | Script Review | Complete analysis contracts, stage dependencies, evidence coverage, failure/bypass semantics, runtime, attempt/report persistence and retained report evidence, recovery and browser-safe report presentation/tests. |
 | Domain / Rules | Content and protocol definitions / deterministic content and artifact judgments. |
-| Editor | Frozen Submission admission only; no analysis admission, dispatch or dependency on Script Review. |
+| Editor | Frozen Submission admission only, committed today by Validation's submission promotion; neither admits or dispatches analysis or depends on Script Review. |
 | Review | Review queries/UI/repositories, access orchestration, decision audit and atomic decision/Publication creation; analysis state never blocks a decision. |
 | Workshop Governance / Database | Shared identity/access policy / one schema, append-only migrations and transaction mechanisms used by the capability repositories. |
 | Workshop App | Page/route adapters, configured Workflow/Agent/Sandbox entrypoints, provider credentials/binding and deployment; no business repository or orchestrator. |
@@ -227,6 +236,37 @@ For a committed script-bearing submission, Script Review admits its `pending`
 analysis record in its own transaction, outside Submission admission, and
 dispatches only after that commit; Script Review recovery retains the committed
 identity when dispatch is interrupted.
+
+The Validation request service that commits a frozen Submission hands each
+committed or replayed `submitted` outcome to an App-configured after-submit
+callback, which Workshop binds to Script Review admission after the response.
+Editor and Validation do not import Script Review; their boundary registries
+forbid it. Admission verifies the frozen content against its recorded hash and
+admits nothing for content without script entries, so scriptless submissions and
+Draft autosave create no attempt and make no model call. The first-version
+review configuration is `script-review-v1` with an `agentBypassThreshold` of
+`1`. Admission is idempotent per submission: a replay returns the existing
+initial attempt and redispatches it only while it is still `pending`.
+
+Dispatch reuses the shared Workflow dispatch lease: Script Review claims a
+`pending` attempt for a bounded lease, acknowledges the started Workflow run by
+recording its identity once, or settles the attempt `failed` at its `dispatch`
+stage when the start fails. Besides the existing start and settlement
+transitions, the database guard permits a pending attempt only a fresh lease
+after any earlier lease expired and the acknowledgement of its live lease; a
+registered run is permanent. Known limits until later recovery work:
+
+- A request lost after the Submission commit and before admission leaves the
+  submission without analysis until a submit replay admits it; there is no
+  scanner, and analysis remains advisory.
+- A request lost after admission, or after a dispatch claim and before its
+  start settles, leaves the attempt `pending` until a submit replay redispatches
+  it once any lease has expired.
+- A failed dispatch is not retried automatically; a later attempt requires an
+  explicit retry admission. Attempts that failed before the analysis runtime
+  existed are therefore not reanalyzed by its deployment alone.
+- An acknowledged attempt whose Workflow never starts stays `pending` until
+  execution recovery exists.
 The analysis dispatch branch calls the attempt's Agent to start the Workflow with
 `runWorkflow()`, preserving stable attempt/workflow identities for redelivery.
 This SDK entry point supplies the Agent context required by `ThinkWorkflow`;
