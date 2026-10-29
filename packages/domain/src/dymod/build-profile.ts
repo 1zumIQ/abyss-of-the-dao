@@ -184,7 +184,7 @@ export const DYMOD_ARCHIVE_BUILD_PROFILE_V2: DymodArchiveBuildProfileV2 = Object
  * it only in the writer step of the script capacity rollout, after the Scripts
  * release that reads it (`docs/compose/spec/workshop-content-capacities.md`).
  */
-export const DYMOD_ARCHIVE_WRITER_PROFILE: DymodArchiveBuildProfile = DYMOD_ARCHIVE_BUILD_PROFILE_V1;
+export const DYMOD_ARCHIVE_WRITER_PROFILE: DymodArchiveBuildProfile = DYMOD_ARCHIVE_BUILD_PROFILE_V2;
 
 export function createDymodZipEpochLocalDate(): Date {
   return new Date(1980, 0, 1, 0, 0, 0, 0);

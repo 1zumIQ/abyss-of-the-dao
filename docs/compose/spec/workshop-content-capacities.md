@@ -20,7 +20,7 @@ Lengths count UTF-16 code units, matching Zod string bounds.
 | Image comments | 4,096 | `IMAGE_COMMENT_MAX_LENGTH` |
 | Opening names / single-line fields / paragraphs / opening text | 256 / 2,048 / 32,768 / 65,536 | `OPENING_*_MAX_LENGTH` |
 | One opening preset | 256 KiB | `OPENING_PRESET_MAX_BYTES` |
-| Tavern Helper script code (`content`) and `info` | 4,194,304, inside the canonical entry budget (1 MiB until the [writer step](#script-capacity-rollout), then 3 MiB) | `WORKSHOP_CONTENT_LIMITS.text`; `WORKSHOP_AUTHORING_ENTRY_SOURCE_MAX_BYTES` |
+| Tavern Helper script code (`content`) and `info` | 4,194,304, inside the 3 MiB canonical authoring entry budget (1 MiB before the [writer step](#script-capacity-rollout)) | `WORKSHOP_CONTENT_LIMITS.text`; `WORKSHOP_AUTHORING_ENTRY_SOURCE_MAX_BYTES` |
 | Tavern Helper script code bracket nesting checked by the syntax rule | 256 levels | `WORKSHOP_SCRIPT_CODE_MAX_NESTING` (Rules `entry/script-code`) |
 | Tavern Helper script `data` structural depth | 32 | `WORKSHOP_SCRIPT_DATA_MAX_DEPTH` |
 
