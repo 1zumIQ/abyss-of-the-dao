@@ -43,13 +43,7 @@ import {
   type DymodContentCompilerProfile,
   type DymodContentCompilerProfileV3,
 } from '@daoyuan/domain/dymod/content-compiler-profile';
-import {
-  DYMOD_MAX_ARCHIVE_ENTRIES,
-  DYMOD_MAX_CSS_FILE_BYTES,
-  DYMOD_MAX_ENTRY_DOCUMENT_BYTES,
-  DYMOD_MAX_PAYLOAD_FILE_BYTES,
-  DYMOD_MAX_README_BYTES,
-} from '@daoyuan/domain/dymod/build-profile';
+import { DYMOD_ARCHIVE_WRITER_PROFILE } from '@daoyuan/domain/dymod/build-profile';
 import {
   dymodManifestPayloadSourceDownlevelV2,
   dymodManifestPayloadSourceSchemaV1,
@@ -412,23 +406,25 @@ function normalizedTextBytes(value: string): Uint8Array {
   }
 }
 
+/** The writer gate: output stays inside the profile new plans freeze. */
 function assertFileLimits(files: readonly CompiledDymodContentFile[]): void {
-  if (files.length + 1 > DYMOD_MAX_ARCHIVE_ENTRIES) {
+  const { limits } = DYMOD_ARCHIVE_WRITER_PROFILE;
+  if (files.length + 1 > limits.maxArchiveEntries) {
     throw new DymodContentCompilerError('CONTENT_LIMIT_EXCEEDED');
   }
   let totalBytes = 0;
   for (const file of files) {
     const limit = file.path === README_PATH
-      ? DYMOD_MAX_README_BYTES
+      ? limits.maxReadmeBytes
       : file.path.endsWith('.css')
-        ? DYMOD_MAX_CSS_FILE_BYTES
-        : DYMOD_MAX_ENTRY_DOCUMENT_BYTES;
+        ? limits.maxCssFileBytes
+        : limits.maxEntryDocumentBytes;
     if (file.bytes.byteLength > limit) {
       throw new DymodContentCompilerError('CONTENT_LIMIT_EXCEEDED');
     }
     totalBytes += file.bytes.byteLength;
   }
-  if (totalBytes > DYMOD_MAX_PAYLOAD_FILE_BYTES) {
+  if (totalBytes > limits.maxPayloadFileBytes) {
     throw new DymodContentCompilerError('CONTENT_LIMIT_EXCEEDED');
   }
 }
