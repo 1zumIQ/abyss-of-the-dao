@@ -4,6 +4,10 @@ import { describe, expect, it } from 'vitest';
 
 import { catalogDataPath } from '@daoyuan/data/paths';
 import {
+  WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
+  workshopCharacterPoolFindRegex,
+} from '@daoyuan/domain/tavern/character-regex-contract';
+import {
   CARD_MANIFEST_CORE_VERSIONS,
   type CardManifestCoreVersion,
 } from '@daoyuan/card-data/manifests';
@@ -329,9 +333,14 @@ describe('reviewed built-in entry registry', () => {
         ) throw new Error(`Expected source Regex ${generated.derivedFromEntryId}`);
         const { replaceString: sourceReplaceString, ...sourceBehavior } =
           sourceEntry.tavernRegex;
+        const reviewed = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members.find(
+          ({ generatedEntryId }) => generatedEntryId === generated.entryId,
+        );
         expect(sourceReplaceString).toMatch(/^\{\{random::?/u);
+        // Only the replacement and the reviewed global find expression differ.
         expect(generated.tavernRegex).toEqual({
           ...sourceBehavior,
+          findRegex: workshopCharacterPoolFindRegex(reviewed!.slot),
           replaceString: expect.any(String),
         });
       });

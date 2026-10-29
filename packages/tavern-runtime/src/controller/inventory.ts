@@ -539,6 +539,8 @@ export class WorkshopTavernRuntimeEntitiesInvalidError extends Error {
 export type WorkshopTavernRuntimeContent = Readonly<{
   entities: readonly WorkshopRuntimeEntity[];
   enabledBuiltinEntryUids: readonly number[];
+  /** Authored primary keys of the enabled built-in entries, by entry UID. */
+  builtinPrimaryKeys: ReadonlyMap<number, readonly string[]>;
   worldbookNames: readonly string[];
 }>;
 
@@ -566,13 +568,19 @@ async function readRuntimeContent(
   const primary = scan.bindings.primary === null
     ? null
     : await reader.readWorldbook(scan.bindings.primary);
-  const enabledBuiltinEntryUids = primary?.entries
-    .filter((entry) => entry.enabled).map((entry) => entry.uid) ?? [];
+  const enabledBuiltinEntries = primary?.entries.filter((entry) => entry.enabled) ?? [];
+  const enabledBuiltinEntryUids = enabledBuiltinEntries.map((entry) => entry.uid);
+  const builtinPrimaryKeys = new Map(enabledBuiltinEntries.map((entry) => [
+    entry.uid,
+    Object.freeze([...entry.strategy.keys]),
+  ]));
   const worldbookNames = [
     ...(primary === null ? [] : [primary.name]),
     ...(managed === null ? [] : [managed.name]),
   ];
-  if (!managed) return { entities: [], enabledBuiltinEntryUids, worldbookNames };
+  if (!managed) {
+    return { entities: [], enabledBuiltinEntryUids, builtinPrimaryKeys, worldbookNames };
+  }
   if (!managed.bound) {
     throw new WorkshopTavernRuntimeEntitiesInvalidError();
   }
@@ -620,7 +628,10 @@ async function readRuntimeContent(
                 : 0
   ));
   return {
-    entities: Object.freeze(entities), enabledBuiltinEntryUids, worldbookNames,
+    entities: Object.freeze(entities),
+    enabledBuiltinEntryUids,
+    builtinPrimaryKeys,
+    worldbookNames,
   };
 }
 

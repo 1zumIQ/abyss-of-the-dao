@@ -60,7 +60,7 @@ const EXPECTED_PUBLICATIONS = {
     aliases: [],
     componentCount: 15,
     entryCount: 332,
-    cardManifestHash: 'sha256:16a82a1de1a282ecba6df189e45a6330a864552648437157803b2148cf4a170c',
+    cardManifestHash: 'sha256:3c8d1de3b18790106e95f7a2f1172891531ab3bfa62a84d2c925f5e35a1f0509',
     sourceContentHash: 'sha256:0122ff47543ad0ce9cfb9c098a269a286399a287811f9543266462edb04b7066',
   },
   '5.3.0': {
@@ -69,7 +69,7 @@ const EXPECTED_PUBLICATIONS = {
     aliases: ['《道渊》v5.31'],
     componentCount: 15,
     entryCount: 345,
-    cardManifestHash: 'sha256:8bf6edb0c68d41ec5aec0754d585d68eed2f43fd6f57e7fcfaa88d78a45f5b0c',
+    cardManifestHash: 'sha256:abb49558c32e1e885e1ee5547e0de2415bca7d7b972e95bde41b47a67f71cae3',
     sourceContentHash: 'sha256:b05ca8ec958705010c1534e82bd42b9c691e717385795584e0e734fc915f2968',
   },
   '5.4.0': {
@@ -78,7 +78,7 @@ const EXPECTED_PUBLICATIONS = {
     aliases: [],
     componentCount: 15,
     entryCount: 385,
-    cardManifestHash: 'sha256:177b2ae637d8d02c0ec785e1fc932cafef4df196e5e6af87da4ccdfb30ca95c5',
+    cardManifestHash: 'sha256:101dc6d511677908c80ec6882bf4d4bd8aecf5026ac055eab7622d15445ee96b',
     sourceContentHash: 'sha256:836c139a96528a1f35c622d1462cc4534bce05e2c73f4b1a91bc35a5b32f9b0d',
   },
   '5.4.2': {
@@ -87,7 +87,7 @@ const EXPECTED_PUBLICATIONS = {
     aliases: [],
     componentCount: 15,
     entryCount: 385,
-    cardManifestHash: 'sha256:02def0e52682ecef4da64e829dbff085836a19fe665cfa382f37456c89d7ab35',
+    cardManifestHash: 'sha256:0cba2b5b051e3cd5616b8fdcbac3c089298e102604f821aad0871e01506e8f97',
     sourceContentHash: 'sha256:09cd4f80e75a6c2bd9ae45fba8df8cf8e5b0395528a09aa752798e866194d1fd',
   },
 } as const satisfies Partial<Record<CardManifestCoreVersion, Readonly<{
@@ -99,6 +99,18 @@ const EXPECTED_PUBLICATIONS = {
   cardManifestHash: `sha256:${string}`;
   sourceContentHash: `sha256:${string}`;
 }>>>;
+
+// Shipped hashes before the character-pool Regex correction. Signed Indexes
+// embed these bytes; reverting only that correction must reproduce them.
+const PRE_CHARACTER_POOL_FIX_HASHES: Partial<Record<
+  CardManifestCoreVersion,
+  `sha256:${string}`
+>> = {
+  '5.2.0': 'sha256:8c68b5d4e1163545ba9268e65904330d427122453c44cd473d68dce315c1f8bb',
+  '5.3.0': 'sha256:b43c55c768ac28a80967990dcaf9c77b508c6427a20b34aa8887ba7a4ab3fdc3',
+  '5.4.0': 'sha256:46b3bb14751e3d55e1d5d12179ea4740dddb2e021936ba2ab1c5d8d357ee3063',
+  '5.4.2': 'sha256:6ac1f3d47302fd04dbfb115d4a5366d93219520dcc0127d3d3b73c7a6c845fe3',
+};
 
 type PromptTemplateWindow = Readonly<{
   parent: Readonly<{
@@ -201,8 +213,9 @@ describe('published built-in CardManifests', () => {
       const snapshot = await loadPublishedCardManifestSnapshot(coreVersion);
       const historical = structuredClone(cardManifestCodec.encode(snapshot.manifest));
       const fixture = PRE_CLASSIFICATION_FIX[coreVersion];
-      // Correction: generated character-pool replacements fall back to their
-      // placeholder when the Runtime cannot supply a name.
+      // Corrections: generated character-pool Regex fall back to their
+      // placeholder when the Runtime cannot supply a name, and replace every
+      // placeholder of an entry through their own global find expression.
       for (const entry of historical.data.entries) {
         if (entry.provenance !== 'build-generated') continue;
         const slotIndex = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members.findIndex(
@@ -212,9 +225,25 @@ describe('published built-in CardManifests', () => {
           coreVersion,
           slotIndex,
         );
-        if (superseded === undefined) throw new Error(`Unknown slot for ${entry.entryId}`);
+        const source = historical.data.entries.find(
+          ({ entryId }) => entryId === entry.derivedFromEntryId,
+        );
+        if (
+          superseded === undefined
+          || source?.kind !== 'regex'
+          || source.provenance !== 'source-backed'
+          || source.tavernRegex === undefined
+        ) {
+          throw new Error(`Unknown slot for ${entry.entryId}`);
+        }
+        entry.tavernRegex.findRegex = source.tavernRegex.findRegex;
         entry.tavernRegex.replaceString = superseded;
       }
+      const beforeCharacterPoolFix = cardManifestCodec.decode(structuredClone(historical));
+      expect(beforeCharacterPoolFix).toEqual(historical);
+      expect(await computeCardManifestHash(beforeCharacterPoolFix)).toBe(
+        PRE_CHARACTER_POOL_FIX_HASHES[coreVersion] ?? snapshot.cardManifestHash,
+      );
       const movedEntryIds = new Set<string>(fixture.members.map(([entryId]) => entryId));
       for (const component of historical.data.components) {
         component.memberEntryIds = component.memberEntryIds.filter(

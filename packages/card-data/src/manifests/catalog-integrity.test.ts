@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
+  workshopCharacterPoolFindRegex,
 } from '@daoyuan/domain/tavern/character-regex-contract';
 
 import {
@@ -184,6 +185,41 @@ describe('CardManifest frozen-catalog integrity', () => {
         .toThrow(CardManifestCatalogIntegrityError);
     },
   );
+
+  it('lets a generated character Regex differ from its source only by replacement and its reviewed find expression', () => {
+    const relation = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members[0];
+    const decodeWithFindRegex = (findRegex: string) => {
+      const manifest = reviewedV52Manifest();
+      const generated = manifest.entries.find(
+        ({ entryId }) => entryId === relation.generatedEntryId,
+      );
+      if (generated?.provenance !== 'build-generated') {
+        throw new Error('Missing reviewed generated test entry');
+      }
+      generated.tavernRegex.findRegex = findRegex;
+      return cardManifestCodec.safeDecode({ schemaVersion: 1, data: manifest });
+    };
+    const source = reviewedV52Manifest().entries.find(
+      ({ entryId }) => entryId === relation.sourceEntryId,
+    );
+    if (
+      source?.kind !== 'regex'
+      || source.provenance !== 'source-backed'
+      || !source.tavernRegex
+    ) {
+      throw new Error('Missing reviewed source test entry');
+    }
+
+    expect(decodeWithFindRegex(workshopCharacterPoolFindRegex(relation.slot)).success)
+      .toBe(true);
+    // Manifests published before the correction keep the source expression.
+    expect(decodeWithFindRegex(source.tavernRegex.findRegex).success).toBe(true);
+    expect(decodeWithFindRegex(`${workshopCharacterPoolFindRegex(relation.slot)}i`).success)
+      .toBe(false);
+    expect(decodeWithFindRegex(
+      workshopCharacterPoolFindRegex(WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members[1].slot),
+    ).success).toBe(false);
+  });
 
   it('fails closed on package edges unless the frozen inventory supplies them', () => {
     const manifest = manifestWithComponentRelations('daoyuan.聚宝乾坤', {
