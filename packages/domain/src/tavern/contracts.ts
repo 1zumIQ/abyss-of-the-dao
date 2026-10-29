@@ -1945,7 +1945,8 @@ export const workshopTavernFailureDiagnosticSchemaV3 = z.strictObject({
 
 /**
  * Host v9 names the current character's Tavern Helper script collection, its
- * materialization rejections and the host-synchronization failures around it.
+ * materialization rejections and the host-synchronization failures around it,
+ * including a character Regex collection that differs from the saved card.
  */
 export const workshopTavernFailureDiagnosticSchemaV4 = z.strictObject({
   ...workshopTavernFailureDiagnosticSchemaV3.shape,
@@ -1956,6 +1957,7 @@ export const workshopTavernFailureDiagnosticSchemaV4 = z.strictObject({
   reason: z.enum([
     ...workshopTavernFailureDiagnosticSchemaV3.shape.reason.unwrap().options,
     'character-scripts-unsynchronized',
+    'character-regexes-unsynchronized',
     'target-scripts-not-writable',
     'script-id-allocation-exhausted',
     'source-script-ledger-mismatch',

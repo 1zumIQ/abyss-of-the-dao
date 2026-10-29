@@ -6,7 +6,11 @@ import { postTavernJson, type TavernBodyProgress } from './persistence-http';
 const encoder = new TextEncoder();
 
 /** A response whose body the test feeds chunk by chunk, like a download in flight. */
-function streamedResponse(headers: Record<string, string> = {}, signal?: AbortSignal) {
+function streamedResponse(
+  headers: Record<string, string> = {},
+  signal?: AbortSignal,
+  meta: Readonly<{ status?: number; redirected?: boolean }> = {},
+) {
   let controller!: ReadableStreamDefaultController<Uint8Array>;
   const body = new ReadableStream<Uint8Array>({
     start: (started) => {
@@ -16,6 +20,8 @@ function streamedResponse(headers: Record<string, string> = {}, signal?: AbortSi
   });
   const response = {
     ok: true,
+    status: meta.status ?? 200,
+    redirected: meta.redirected ?? false,
     headers: new Headers(headers),
     body,
     json: async (): Promise<unknown> => { throw new Error('a streamed body is read incrementally'); },
@@ -45,6 +51,8 @@ describe('Tavern persistence diagnostics', () => {
       request: { method: 'POST', pathname: '/api/settings/get', elapsedMs: expect.any(Number) },
     });
     if (reason === 'host-http-error') expect(error).toMatchObject({ providerStatus: 403 });
+    // A parser message can quote the body, so it is never kept as the cause.
+    if (reason === 'host-json-invalid') expect((error as Error).cause).toBeUndefined();
   });
 
   it('reports a cancelled body read as a cancelled request rather than invalid JSON', async () => {
@@ -117,16 +125,61 @@ describe('Tavern persistence diagnostics', () => {
       expect(progress).not.toHaveProperty('parsedAt');
     });
 
-    it('reports a body that breaks mid-download as invalid JSON, with the bytes that arrived', async () => {
-      const download = streamedResponse();
+    it('reports a body that breaks mid-download as an interrupted request, with the bytes that arrived', async () => {
+      const download = streamedResponse({ 'content-length': '90' });
       let progress: TavernBodyProgress | undefined;
       const read = post(download.response, (observed) => { progress = observed; });
       download.push('{"a":');
       await tick();
       download.fail(new TypeError('network error'));
-      await expect(read).rejects.toMatchObject({ reason: 'host-json-invalid' });
+      await expect(read).rejects.toMatchObject({
+        reason: 'host-request-failed',
+        message: 'SillyTavern response body was interrupted',
+        request: { response: { status: 200, declaredBytes: 90, receivedBytes: 5 } },
+      });
       expect(progress).toMatchObject({ receivedBytes: 5 });
       expect(progress).not.toHaveProperty('downloadedAt');
+    });
+
+    it.each([
+      ['an empty body', '', { 'content-type': 'application/json; charset=utf-8' }, {},
+        { contentType: 'application/json', receivedBytes: 0, chars: 0, first: 'none', last: 'none' }],
+      ['a page reached through a redirect', '<!DOCTYPE html><title>Sign in</title>\n', { 'content-type': 'text/html' },
+        { redirected: true }, { contentType: 'text/html', redirected: true, first: 'angle', last: 'angle' }],
+      ['a body that ends inside a value', ' {"data":{"name":"private', { 'content-type': 'application/json' }, {},
+        { first: 'brace', last: 'letter' }],
+      ['bytes that are not text', new Uint8Array([0x1f, 0x8b, 0x08, 0x00]), {}, {},
+        { receivedBytes: 4, first: 'binary' }],
+    ] as const)('keeps only the shape of %s that is not JSON', async (_label, bytes, headers, meta, facts) => {
+      const download = streamedResponse(headers, undefined, meta);
+      const read = post(download.response);
+      if (bytes.length > 0) download.push(bytes);
+      download.end();
+      const error: unknown = await read.catch((cause: unknown) => cause);
+      expect(error).toMatchObject({ reason: 'host-json-invalid', request: { response: { status: 200, ...facts } } });
+      expect((error as Error).cause).toBeUndefined();
+      expect(JSON.stringify(error)).not.toMatch(/Sign in|private|DOCTYPE/u);
+    });
+
+    it('reads a null body, such as a 204 response, as empty text', async () => {
+      await expect(post({ ok: true, status: 204, headers: new Headers(), body: null, json: async () => ({}) }))
+        .rejects.toMatchObject({
+          reason: 'host-json-invalid',
+          request: { response: { status: 204, chars: 0, first: 'none' } },
+        });
+    });
+
+    it('accepts a body that starts with a byte order mark, as response.json() does', async () => {
+      const download = streamedResponse();
+      const read = post(download.response);
+      download.push(new Uint8Array([0xef, 0xbb, 0xbf, ...encoder.encode('{"a":1}')]));
+      download.end();
+      await expect(read).resolves.toEqual({ a: 1 });
+    });
+
+    it('reports a json() body that fails to download as an interrupted request', async () => {
+      await expect(post({ ok: true, status: 200, json: async () => { throw new TypeError('network error'); } }))
+        .rejects.toMatchObject({ reason: 'host-request-failed', message: 'SillyTavern response body was interrupted' });
     });
 
     it('reports a cancelled download as a cancelled request', async () => {

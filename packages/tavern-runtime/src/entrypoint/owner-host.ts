@@ -183,6 +183,23 @@ export function sameHostValue(left: unknown, right: unknown): boolean {
     ));
 }
 
+/**
+ * Whether two host values are equal once SillyTavern persists them as JSON,
+ * which stores a non-finite number as null and drops a key whose value is
+ * undefined. In-memory character data can hold such values: the Regex editor
+ * keeps an empty depth field as `parseInt('')`, NaN, while the saved card
+ * holds null.
+ */
+export function samePersistedHostValue(left: unknown, right: unknown): boolean {
+  let persisted: readonly [unknown, unknown];
+  try {
+    persisted = [JSON.parse(JSON.stringify(left)) as unknown, JSON.parse(JSON.stringify(right)) as unknown];
+  } catch {
+    return false;
+  }
+  return sameHostValue(persisted[0], persisted[1]);
+}
+
 export function parseCharacterWorldbookBindings(
   input: unknown,
 ): CharacterWorldbookBindings {

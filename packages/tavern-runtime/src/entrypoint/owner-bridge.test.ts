@@ -901,7 +901,7 @@ describe('Workshop Tavern lifecycle bridge', () => {
       bridge.captureWorkshopCharacterRegexes as () => Promise<{
         rawRegexes: readonly unknown[];
       }>
-    )()).rejects.toThrow('Regex state was not synchronized');
+    )()).rejects.toMatchObject({ reason: 'character-regexes-unsynchronized' });
     await expect((
       bridge.getCharWorldbookNames as (target: string) => Promise<unknown>
     )('current')).rejects.toThrow('bindings are not synchronized');
@@ -1145,7 +1145,10 @@ describe('Workshop Tavern lifecycle bridge', () => {
     });
     await expect(mutationResult).rejects.toThrow(expectedError);
     if (failure === 'malformed-readback') {
-      await expect(mutationResult).rejects.toMatchObject({ reason: 'host-json-invalid', cause: { message: 'Malformed character JSON' } });
+      // The parser's message can quote the saved card, so it is not kept as the cause.
+      const error: unknown = await mutationResult.catch((cause: unknown) => cause);
+      expect(error).toMatchObject({ reason: 'host-json-invalid' });
+      expect((error as Error).cause).toBeUndefined();
     }
     if (failure === 'before-write' || failure === 'headers') {
       await expect(mutationResult).rejects.toMatchObject({
@@ -1200,13 +1203,21 @@ describe('Workshop Tavern lifecycle bridge', () => {
     }
   });
 
-  it('reads and mutates the current raw character Regex collection without losing host data', async () => {
+  it.each([
+    ['as SillyTavern saved it', null],
+    // SillyTavern's Regex editor keeps an empty depth field as parseInt(''), NaN, and saves it as null.
+    ['while the Regex editor holds an empty depth as NaN', Number.NaN],
+  ])('reads and mutates the current raw character Regex collection without losing host data, %s', async (
+    _label,
+    emptyDepth,
+  ) => {
     const rawRegexes = [
       {
         id: 'local-regex',
         scriptName: 'Local Regex',
         substituteRegex: 2,
-        minDepth: null,
+        minDepth: emptyDepth,
+        maxDepth: emptyDepth,
         unknown: { nested: ['preserve-me'] },
       },
       {
@@ -1313,7 +1324,8 @@ describe('Workshop Tavern lifecycle bridge', () => {
       }>
     )();
     const observed = capture.rawRegexes;
-    expect(observed).toEqual(rawRegexes);
+    const savedRegexes = JSON.parse(JSON.stringify(rawRegexes)) as typeof rawRegexes;
+    expect(observed).toEqual(savedRegexes);
     expect(observed).not.toBe(rawRegexes);
     expect(observed[0]?.unknown).not.toBe(rawRegexes[0]?.unknown);
 
@@ -1360,7 +1372,7 @@ describe('Workshop Tavern lifecycle bridge', () => {
 
     expect(writeExtensionField).not.toHaveBeenCalled();
     expect(persistedRegexes).toEqual([
-      rawRegexes[0],
+      savedRegexes[0],
       {
         ...rawRegexes[1],
         disabled: false,
