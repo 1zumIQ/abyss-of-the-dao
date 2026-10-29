@@ -121,6 +121,7 @@
     "@daoyuan/review": "workspace:*",
     "@daoyuan/rules": "workspace:*",
     "@daoyuan/schema": "workspace:*",
+    "@daoyuan/script-review": "workspace:*",
     "@daoyuan/ui": "workspace:*",
     "@daoyuan/validation": "workspace:*",
     "@daoyuan/workflow-dispatch": "workspace:*",

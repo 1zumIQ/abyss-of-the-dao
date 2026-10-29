@@ -1541,6 +1541,10 @@ describe('Workshop review decision submission', () => {
       persistence: {
         ...createDrizzleValidationWorkflowDispatchPersistence(),
         ...createDrizzlePublicationWorkflowDispatchPersistence(),
+        // Review never dispatches Script Review attempts and cannot import their persistence.
+        claimScriptReview: async () => null,
+        acknowledgeScriptReview: async () => ({ status: 'lost' as const }),
+        failScriptReview: async () => false,
       },
       provider: {
         async start(work) {

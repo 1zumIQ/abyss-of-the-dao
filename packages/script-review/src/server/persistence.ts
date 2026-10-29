@@ -73,6 +73,11 @@ export type SettleScriptReviewAttemptRecord =
  * settlement replays with the same facts succeed without changes.
  */
 export type ScriptReviewAttemptPersistence<Transaction> = Readonly<{
+  /** Whether the verified frozen content of the submitted snapshot has script entries. */
+  readSubmissionContainsScripts: (
+    transaction: Transaction,
+    snapshot: Pick<AdmitScriptReviewAttemptRecord, 'submissionId' | 'expectedSnapshotHash'>,
+  ) => Promise<ScriptReviewPersistenceResult<boolean>>;
   admitInitialAttempt: (
     transaction: Transaction,
     record: AdmitScriptReviewAttemptRecord,

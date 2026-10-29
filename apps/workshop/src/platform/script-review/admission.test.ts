@@ -1,0 +1,96 @@
+import { beforeEach, expect, it, vi } from 'vitest';
+
+const mocks = vi.hoisted(() => ({
+  defer: vi.fn(),
+  dispatch: vi.fn(),
+  readSubmissionContainsScripts: vi.fn(),
+  admitInitialAttempt: vi.fn(),
+  report: vi.fn(),
+}));
+
+vi.mock('#workshop/provider/request-lifecycle', () => ({
+  deferWorkshopTask: mocks.defer,
+}));
+
+vi.mock('@/platform/database', () => ({
+  withWorkshopDb: async (operation: (database: {
+    transaction: <Result>(
+      callback: (transaction: object) => Promise<Result>,
+    ) => Promise<Result>;
+  }) => Promise<unknown>) => operation({
+    transaction: callback => callback({}),
+  }),
+}));
+
+vi.mock('@/platform/workflow-dispatch/runtime', () => ({
+  getWorkshopWorkflowDispatchService: () => ({ dispatch: mocks.dispatch }),
+}));
+
+vi.mock('@daoyuan/script-review/server/drizzle-persistence', () => ({
+  createDrizzleScriptReviewAttemptPersistence: () => ({
+    readSubmissionContainsScripts: mocks.readSubmissionContainsScripts,
+    admitInitialAttempt: mocks.admitInitialAttempt,
+  }),
+}));
+
+vi.mock('@daoyuan/workshop-observability/server/reporter', () => ({
+  reportWorkshopFailure: mocks.report,
+}));
+
+import { deferWorkshopScriptReviewAdmission } from './admission';
+
+const submission = Object.freeze({
+  submissionId: '019b1022-8a8e-7a86-96e8-3d458ac32101',
+  snapshotHash: 'a'.repeat(64),
+});
+const attemptId = '019b1022-8a8e-7a86-96e8-3d458ac32102';
+
+let deferredTask: (() => Promise<void>) | undefined;
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  deferredTask = undefined;
+  mocks.defer.mockImplementation((task: () => Promise<void>) => { deferredTask = task; });
+  mocks.readSubmissionContainsScripts.mockResolvedValue({ ok: true, value: true });
+  mocks.admitInitialAttempt.mockResolvedValue({
+    ok: true,
+    value: { changed: true, attempt: { attemptId, status: 'pending' } },
+  });
+});
+
+it('admits and dispatches a committed script submission after the response', async () => {
+  deferWorkshopScriptReviewAdmission(submission, {});
+  expect(mocks.admitInitialAttempt).not.toHaveBeenCalled();
+
+  await deferredTask?.();
+  expect(mocks.admitInitialAttempt).toHaveBeenCalledOnce();
+  expect(mocks.dispatch).toHaveBeenCalledWith({ kind: 'script_review', attemptId });
+  expect(mocks.report).not.toHaveBeenCalled();
+});
+
+it('reports each failed phase with its known outcome instead of throwing', async () => {
+  mocks.readSubmissionContainsScripts.mockResolvedValueOnce({ ok: false, code: 'data_integrity' });
+  deferWorkshopScriptReviewAdmission(submission, {});
+  await deferredTask?.();
+  expect(mocks.dispatch).not.toHaveBeenCalled();
+
+  mocks.dispatch.mockRejectedValueOnce(new Error('Dispatch claim unavailable'));
+  deferWorkshopScriptReviewAdmission(submission, {});
+  await deferredTask?.();
+
+  mocks.defer.mockImplementation(() => {
+    throw new Error('Request lifetime unavailable');
+  });
+  expect(() => deferWorkshopScriptReviewAdmission(submission, {})).not.toThrow();
+
+  expect(mocks.report.mock.calls.map(([, context]) => [context.outcome, context.errorProjection]))
+    .toEqual([
+      ['not_submitted', { kind: 'ScriptReviewAdmissionError', code: 'data_integrity', phase: 'admission' }],
+      ['committed', { kind: 'UnknownFailure', phase: 'dispatch' }],
+      ['not_submitted', { kind: 'UnknownFailure', phase: 'handoff' }],
+    ]);
+  expect(mocks.report).toHaveBeenCalledWith(expect.any(Error), expect.objectContaining({
+    subsystem: 'script_review',
+    workItemId: submission.submissionId,
+  }));
+});

@@ -5,6 +5,7 @@ import {
   WorkshopValidationError,
   type SubmitDraftCommandV1,
   type SubmitDraftOutcomeV1,
+  type SubmittedVersionV1,
   type ValidateDraftCommandV1,
   type ValidationRunReadModelV1,
 } from '@daoyuan/validation/domain';
@@ -41,6 +42,14 @@ export function createWorkshopValidationRequestService<Transaction>(
   /** Publishes a committed cleanup outbox row without waiting for reconciliation. */
   deferCleanupOutbox: (
     outboxId: string,
+    environment?: Readonly<Record<string, string | undefined>>,
+  ) => void,
+  /**
+   * Hands every committed or replayed submission to App-configured follow-up
+   * work, such as Script Review admission. It never throws.
+   */
+  afterSubmitted: (
+    submission: SubmittedVersionV1,
     environment?: Readonly<Record<string, string | undefined>>,
   ) => void,
 ): WorkshopValidationRequestService {
@@ -94,6 +103,9 @@ export function createWorkshopValidationRequestService<Transaction>(
     );
     for (const outboxId of mutation.cleanupOutboxIds) {
       deferCleanupOutbox(outboxId, environment ?? process.env);
+    }
+    if (mutation.outcome.outcome === 'submitted') {
+      afterSubmitted(mutation.outcome.submission, environment ?? process.env);
     }
     return mutation.outcome;
   }

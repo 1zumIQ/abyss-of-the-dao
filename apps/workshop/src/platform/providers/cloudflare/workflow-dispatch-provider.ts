@@ -56,6 +56,11 @@ async function startInstance(
 export const workshopWorkflowDispatchProvider:
 WorkshopWorkflowDispatchProvider = Object.freeze({
   async start(work: WorkshopWorkflowDispatchWork) {
+    if (work.kind === 'script_review') {
+      // The analysis Workflow starts through its attempt's Agent once that
+      // runtime is configured; until then the dispatcher fails the attempt.
+      throw new Error('Script Review analysis runtime is not configured');
+    }
     if (work.kind === 'validation') {
       const validationRunId = validationRunIdSchema.parse(work.validationRunId);
       return startInstance(

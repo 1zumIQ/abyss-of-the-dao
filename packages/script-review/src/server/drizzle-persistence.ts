@@ -3,12 +3,14 @@ import 'server-only';
 import { asc, eq } from 'drizzle-orm';
 
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
+import { hasWorkshopScriptEntry } from '@daoyuan/domain/entry-content/facts';
+import { submissionContentCodec } from '@daoyuan/domain/submission/content';
 import {
   workshopScriptReviewAttempts,
   workshopSubmissionLineage,
   workshopSubmissions,
 } from '@daoyuan/database/workshop/schema';
-import { canonicalJsonSha256 } from '@daoyuan/schema/canonical-json-identity';
+import { canonicalJsonIdentity, canonicalJsonSha256 } from '@daoyuan/schema/canonical-json-identity';
 import {
   scriptReviewFailureCodec,
   type ScriptReviewAttemptReason,
@@ -124,6 +126,28 @@ async function lockSubmittedSnapshot(
   if (!lineage) return failure('data_integrity');
   if (lineage.snapshotHash !== record.expectedSnapshotHash) return failure('snapshot_mismatch');
   return Object.freeze({ ok: true, value: lineage.packageRecordId });
+}
+
+async function readSubmissionContainsScripts(
+  transaction: WorkshopDatabaseTransaction,
+  snapshot: Pick<AdmitScriptReviewAttemptRecord, 'submissionId' | 'expectedSnapshotHash'>,
+): Result<boolean> {
+  const [lineage] = await transaction.select({
+    snapshotHash: workshopSubmissionLineage.snapshotHash,
+    contentEnvelope: workshopSubmissionLineage.contentEnvelope,
+    contentHash: workshopSubmissionLineage.contentHash,
+    payloadBytes: workshopSubmissionLineage.payloadBytes,
+  }).from(workshopSubmissionLineage)
+    .where(eq(workshopSubmissionLineage.submissionId, snapshot.submissionId));
+  if (!lineage) return failure('not_found');
+  if (lineage.snapshotHash !== snapshot.expectedSnapshotHash) return failure('snapshot_mismatch');
+  return decode(() => {
+    const identity = canonicalJsonIdentity(lineage.contentEnvelope);
+    if (identity.sha256 !== lineage.contentHash || identity.payloadBytes !== lineage.payloadBytes) {
+      throw new Error('Frozen submission content does not match its recorded identity');
+    }
+    return hasWorkshopScriptEntry(submissionContentCodec.decode(lineage.contentEnvelope).data.entries);
+  });
 }
 
 async function insertAttempt(
@@ -252,6 +276,7 @@ async function listSubmissionAttempts(
 export function createDrizzleScriptReviewAttemptPersistence():
 ScriptReviewAttemptPersistence<WorkshopDatabaseTransaction> {
   return Object.freeze({
+    readSubmissionContainsScripts,
     admitInitialAttempt,
     admitRetryAttempt,
     startAttempt,
