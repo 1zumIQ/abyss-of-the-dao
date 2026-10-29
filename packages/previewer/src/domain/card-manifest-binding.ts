@@ -7,6 +7,9 @@ import {
   type WorkshopTavernSnapshotCoverageV1,
 } from '@daoyuan/domain/tavern';
 import {
+  workshopCharacterPoolSupersededReplaceStrings,
+} from '@daoyuan/domain/tavern/character-regex-contract';
+import {
   projectWorkshopDymodRegexObservableV2,
 } from '@daoyuan/rules/tavern-projection';
 import {
@@ -481,9 +484,9 @@ function regexObservableContent(
 }
 
 function manifestRegexObservableContent(
-  definition:
-    | SourceBackedReplacementRegexDefinitionV1
-    | BuildGeneratedRegexDefinitionV1,
+  definition: Readonly<{
+    tavernRegex: BuildGeneratedRegexDefinitionV1['tavernRegex'];
+  }>,
 ): LocalRegexObservableContentV1 {
   const observable = projectWorkshopTavernRegexObservableV1(
     definition.tavernRegex,
@@ -588,8 +591,9 @@ function bindRegexImplementationGroups(input: Readonly<{
     source: SourceBackedReplacementRegexDefinitionV1;
     generated: BuildGeneratedRegexDefinitionV1;
     sourceBinding: LocalManagedEntryBindingV1;
+    slotIndex: number;
   }>> = [];
-  for (const relation of reviewed.members) {
+  for (const [slotIndex, relation] of reviewed.members.entries()) {
     const source = definitions.get(relation.sourceEntryId);
     const generated = definitions.get(relation.generatedEntryId);
     const sourceBinding = bindings.get(relation.sourceEntryId);
@@ -603,7 +607,7 @@ function bindRegexImplementationGroups(input: Readonly<{
     ) {
       continue;
     }
-    pairs.push({ source, generated, sourceBinding });
+    pairs.push({ source, generated, sourceBinding, slotIndex });
   }
 
   const reviewedSourceEntryIds = reviewed.members.map(({ sourceEntryId }) => (
@@ -637,12 +641,24 @@ function bindRegexImplementationGroups(input: Readonly<{
       ? null
       : regexObservableContent(located.contentIdentity);
     const sourceContent = manifestRegexObservableContent(pair.source);
-    const generatedContent = manifestRegexObservableContent(pair.generated);
+    // Cards that installed the implementation before its replacement was
+    // revised carry the source Regex with that earlier replacement.
+    const generatedContents = [
+      manifestRegexObservableContent(pair.generated),
+      ...workshopCharacterPoolSupersededReplaceStrings(
+        input.manifest.coreVersion,
+        pair.slotIndex,
+      ).map((replaceString) => manifestRegexObservableContent({
+        tavernRegex: { ...pair.source.tavernRegex, replaceString },
+      })),
+    ];
     const contentMatch = currentContent === null
       ? 'unavailable' as const
       : observableContentEqual(currentContent, sourceContent)
         ? 'source' as const
-        : observableContentEqual(currentContent, generatedContent)
+        : generatedContents.some((content) => (
+          observableContentEqual(currentContent, content)
+        ))
           ? 'generated' as const
           : 'modified' as const;
     return Object.freeze({

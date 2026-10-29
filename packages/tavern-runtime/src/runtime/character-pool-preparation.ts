@@ -1,6 +1,7 @@
 import {
   WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
   workshopCharacterPoolReplaceString,
+  workshopCharacterPoolSupersededReplaceStrings,
 } from '@daoyuan/domain/tavern/character-regex-contract';
 import { z } from 'zod';
 
@@ -57,12 +58,13 @@ const tavernRegexSchema = z.object({
   placement: z.array(z.number()),
 });
 
+// Cards that installed an earlier template keep its bytes, so those count too.
 const slotByReplaceString = new Map(
   WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.coreVersions.flatMap((coreVersion) => (
-    WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members.map((_, slotIndex) => [
+    WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members.flatMap((_, slotIndex) => [
       workshopCharacterPoolReplaceString(coreVersion, slotIndex),
-      { coreVersion, slotIndex },
-    ] as const)
+      ...workshopCharacterPoolSupersededReplaceStrings(coreVersion, slotIndex),
+    ].map((replaceString) => [replaceString, { coreVersion, slotIndex }] as const))
   )),
 );
 

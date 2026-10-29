@@ -55,16 +55,46 @@ export const WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT = Object.freeze({
   ] as const),
 } as const);
 
+function slotPlaceholder(slotIndex: number): string {
+  const member = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members[slotIndex];
+  if (member === undefined) {
+    throw new RangeError(`Unknown character-pool slot index: ${slotIndex}`);
+  }
+  return member.slot;
+}
+
 /**
  * Reviewed `replaceString` of a generated character-pool Regex. Installed
  * Regex carry these exact bytes; the Tavern runtime recognizes its enabled
  * slots by them, so changing the template changes both producer and reader.
+ *
+ * Prompt Template evaluates this on every generation, including when the
+ * Workshop Scripts are disabled, still loading or failed to start, and the
+ * Runtime global is therefore absent. Any step that cannot supply a name then
+ * leaves the slot's own placeholder in the prompt, which is what an inactive
+ * Regex would have left, instead of throwing or inserting nothing.
  */
 export function workshopCharacterPoolReplaceString(
   coreVersion: string,
   slotIndex: number,
 ): string {
-  return '<%= (await window.parent.__DaoyuanWorkshopRuntime__.characters.randLegacy({ '
+  return '<%= (await window.parent.__DaoyuanWorkshopRuntime__?.characters?.randLegacy?.({ '
     + `coreVersion: '${coreVersion}', chatId, turn: lastMessageId `
-    + `}))?.[${slotIndex}] ?? '' %>`;
+    + `}))?.[${slotIndex}] ?? '[${slotPlaceholder(slotIndex)}]' %>`;
+}
+
+/**
+ * `replaceString` values generated before the Runtime-absent fallback. Cards
+ * that installed the Workshop implementation then still carry them, so
+ * readers recognize these bytes as the same reviewed implementation.
+ */
+export function workshopCharacterPoolSupersededReplaceStrings(
+  coreVersion: string,
+  slotIndex: number,
+): readonly string[] {
+  return [
+    '<%= (await window.parent.__DaoyuanWorkshopRuntime__.characters.randLegacy({ '
+      + `coreVersion: '${coreVersion}', chatId, turn: lastMessageId `
+      + `}))?.[${slotIndex}] ?? '' %>`,
+  ];
 }
