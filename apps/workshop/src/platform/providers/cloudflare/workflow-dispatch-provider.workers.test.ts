@@ -90,3 +90,18 @@ it('surfaces the create failure when no instance exists', async () => {
   })).rejects.toBe(failure);
   expect(restart).not.toHaveBeenCalled();
 });
+
+it('starts no Workflow for a Script Review attempt before its runtime is configured', async () => {
+  const validation = binding({});
+  const publication = binding({});
+  bind('WORKSHOP_VALIDATION_WORKFLOW', validation.workflow);
+  bind('WORKSHOP_PUBLICATION_WORKFLOW', publication.workflow);
+
+  await expect(workshopWorkflowDispatchProvider.start({
+    kind: 'script_review',
+    submissionId: '019b1022-8a8e-7a86-96e8-3d458ac37106',
+    attemptId,
+  })).rejects.toThrow('Script Review analysis runtime is not configured');
+  expect(validation.workflow.create).not.toHaveBeenCalled();
+  expect(publication.workflow.create).not.toHaveBeenCalled();
+});

@@ -6,9 +6,11 @@
   "exports": {
     "./domain/attempt": "./src/domain/attempt.ts",
     "./domain/report": "./src/domain/report.ts",
+    "./server/admission": "./src/server/admission.ts",
     "./server/drizzle-persistence": "./src/server/drizzle-persistence.ts",
     "./server/persistence": "./src/server/persistence.ts",
-    "./server/report-storage": "./src/server/report-storage.ts"
+    "./server/report-storage": "./src/server/report-storage.ts",
+    "./server/workflow-dispatch-persistence": "./src/server/workflow-dispatch-persistence.ts"
   },
   "scripts": {
     "typecheck": "tsrs -p tsconfig.json --noEmit && tsrs -p tsconfig.test.json --noEmit",
@@ -20,8 +22,10 @@
     "@daoyuan/database": "workspace:*",
     "@daoyuan/domain": "workspace:*",
     "@daoyuan/schema": "workspace:*",
+    "@daoyuan/workflow-dispatch": "workspace:*",
     "drizzle-orm": "catalog:",
     "server-only": "catalog:",
+    "uuid": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {
