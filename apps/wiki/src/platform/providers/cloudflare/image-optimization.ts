@@ -45,6 +45,18 @@ type ImageTransformer = Readonly<{
   }>;
 }>;
 
+type SourceFailureTelemetry = {
+  sourceFetchDurationMs?: number;
+  sourceFirstByteDurationMs?: number;
+  sourceBodyBytes?: number;
+  sourceContentLength?: number | null;
+  sourceContentEncoding?: string | null;
+  sourceContentType?: string | null;
+  sourceCacheStatus?: string | null;
+  sourceAge?: number | null;
+  sourceColo?: string | null;
+};
+
 export type WikiImageOptimizationEnvironment = Readonly<{
   DAOYUAN_ASSET_ORIGIN?: string;
   IMAGES: Readonly<{
@@ -134,17 +146,60 @@ function upstreamImageRequest(assetOrigin: string, assetPath: string, signal: Ab
   });
 }
 
+function elapsedDuration(startedAt: number): number {
+  return Math.max(0, Math.round(performance.now() - startedAt));
+}
+
+function boundedHeaderValue(value: string | null, maxLength: number): string | null {
+  const normalized = value?.trim();
+  return normalized && normalized.length <= maxLength ? normalized : null;
+}
+
+function headerInteger(value: string | null): number | null {
+  const normalized = value?.trim();
+  if (!normalized || !/^\d+$/u.test(normalized)) return null;
+  const parsed = Number(normalized);
+  return Number.isSafeInteger(parsed) ? parsed : null;
+}
+
+function sourceResponseTelemetry(
+  source: Response,
+  sourceType: string | undefined,
+): SourceFailureTelemetry {
+  return {
+    sourceContentLength: headerInteger(source.headers.get('Content-Length')),
+    sourceContentEncoding: boundedHeaderValue(source.headers.get('Content-Encoding'), 64)?.toLowerCase() ?? null,
+    sourceContentType: sourceType || null,
+    sourceCacheStatus: boundedHeaderValue(source.headers.get('CF-Cache-Status'), 32)?.toUpperCase() ?? null,
+    sourceAge: headerInteger(source.headers.get('Age')),
+    sourceColo: source.headers.get('CF-Ray')?.match(/-([A-Z]{3})$/u)?.[1] ?? null,
+  };
+}
+
 /**
  * Reads the complete source before it reaches Images. The binding otherwise pipes the live
  * source stream into its upload, so a stalled or dropped source connection surfaces only as a
  * late transform failure (9504 download timeout or a lost connection).
  */
-async function readImageSource(source: Response): Promise<Uint8Array<ArrayBuffer>> {
+async function readImageSource(
+  source: Response,
+  body: ReadableStream<Uint8Array>,
+  telemetry: SourceFailureTelemetry,
+): Promise<Uint8Array<ArrayBuffer>> {
   if (contentLengthExceedsLimit(source.headers.get('Content-Length'), MAX_SOURCE_BYTES)) {
-    await source.body?.cancel();
+    await body.cancel();
     throw new Error(`Image source exceeds ${MAX_SOURCE_BYTES} bytes`);
   }
-  const bytes = await readBoundedRequestBody(source, MAX_SOURCE_BYTES);
+  const bodyStartedAt = performance.now();
+  telemetry.sourceBodyBytes = 0;
+  const observedBody = body.pipeThrough(new TransformStream<Uint8Array, Uint8Array>({
+    transform(chunk, controller) {
+      telemetry.sourceFirstByteDurationMs ??= elapsedDuration(bodyStartedAt);
+      telemetry.sourceBodyBytes = (telemetry.sourceBodyBytes ?? 0) + chunk.byteLength;
+      controller.enqueue(chunk);
+    },
+  }));
+  const bytes = await readBoundedRequestBody({ body: observedBody }, MAX_SOURCE_BYTES);
   if (bytes === 'too-large') throw new Error(`Image source exceeds ${MAX_SOURCE_BYTES} bytes`);
   if (bytes === null) throw new Error('Image source is empty');
   return bytes;
@@ -181,6 +236,7 @@ function logImageFailure(
     providerStatus?: number;
     rejection?: ImageResponseRejection;
     contentType?: string | null;
+    source?: Readonly<SourceFailureTelemetry>;
     error?: unknown;
   }>,
 ): string | undefined {
@@ -197,6 +253,7 @@ function logImageFailure(
       ...(facts.rejection === undefined ? {} : { rejection: facts.rejection }),
       ...(facts.contentType === undefined ? {} : { contentType: facts.contentType }),
       ...(Number.isSafeInteger(code) ? { providerCode: code } : {}),
+      ...(facts.source ?? {}),
       ...(facts.error === undefined ? {} : {
         ...readRuntimeFailureFacts(facts.error),
         ...readFailurePhase(facts.error),
@@ -231,19 +288,23 @@ export async function handleWikiImageOptimization(
   }
 
   let stage: ImageFailureStage = 'source';
+  const sourceTelemetry: SourceFailureTelemetry = {};
   const sourceDeadline = new AbortController();
   const sourceTimer = setTimeout(() => {
     sourceDeadline.abort(new DOMException(`Image source exceeded ${SOURCE_DEADLINE_MS} ms`, 'TimeoutError'));
   }, SOURCE_DEADLINE_MS);
   try {
     // The platform traces the source subrequest; its rejection is the source stage.
+    const sourceFetchStartedAt = performance.now();
     const source = await runFailurePhase('wiki.image.source_fetch', () => (
       fetch(upstreamImageRequest(assetOrigin, imageRequest.assetPath, sourceDeadline.signal))
     ));
+    const sourceFetchDurationMs = elapsedDuration(sourceFetchStartedAt);
     const sourceType = source.headers.get('Content-Type')?.split(';', 1)[0]?.trim();
-    if (source.status !== 200 || !source.body || !sourceType?.startsWith('image/')) {
+    const sourceBody = source.body;
+    if (source.status !== 200 || !sourceBody || !sourceType?.startsWith('image/')) {
       // Discarding the rejected body cannot replace the rejection itself.
-      await source.body?.cancel().catch(() => undefined);
+      await sourceBody?.cancel().catch(() => undefined);
       // A missing source is an expected 404, not an image pipeline failure.
       if (source.status === 404) return errorResponse(404, 'Image source unavailable');
       const failureId = logImageFailure('source_response', imageRequest, {
@@ -254,7 +315,12 @@ export async function handleWikiImageOptimization(
       return errorResponse(502, 'Image source unavailable', undefined, failureId);
     }
 
-    const sourceBytes = await runFailurePhase('wiki.image.source_body', () => readImageSource(source));
+    Object.assign(sourceTelemetry, sourceResponseTelemetry(source, sourceType), {
+      sourceFetchDurationMs,
+    });
+    const sourceBytes = await runFailurePhase('wiki.image.source_body', () => (
+      readImageSource(source, sourceBody, sourceTelemetry)
+    ));
     clearTimeout(sourceTimer);
     stage = 'transform';
     const transformed = await runFailurePhase('wiki.image.transform', () => environment.IMAGES
@@ -279,7 +345,10 @@ export async function handleWikiImageOptimization(
     }
     return optimizedImageResponse(response);
   } catch (error) {
-    const failureId = logImageFailure(stage, imageRequest, { error });
+    const failureId = logImageFailure(stage, imageRequest, {
+      ...(stage === 'source' ? { source: sourceTelemetry } : {}),
+      error,
+    });
     return errorResponse(
       502,
       stage === 'source' ? 'Image source unavailable' : 'Image transformation failed',
