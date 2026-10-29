@@ -57,7 +57,7 @@ when maintaining game content.
 
 ## Commits, issues and pull requests
 
-Task branches use the `codex/` prefix. Use Conventional Commits:
+Use descriptive task branch names. Use Conventional Commits:
 `<type>(scope): <summary>`. The type must be `feat`,
 `fix`, `docs`, `style`, `refactor`, `test`, `chore`, `perf`, `ci`, `build` or
 `revert`. Write a short English imperative summary of at most 50 characters;

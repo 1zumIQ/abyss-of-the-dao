@@ -113,8 +113,8 @@ pnpm dev:check-ip                 # Check IP only
 
 Reuse matching listeners before startup; `X-Daoyuan-Zone` identifies zone/port
 ownership. `dev:vercel` uses each app's linked Project and `vercel dev`. See the
-[remote development runbook](./docs/operations/codex-cloud-development.md) for
-Codex Cloud/Dot tooling and Preview configuration.
+[remote development runbook](./docs/operations/cloud-development.md) for
+cloud container tooling and Preview configuration.
 
 Workshop and Scripts fail closed unless their flags are exactly `true`. Wiki
 also needs valid upstream origins to register local/historical rewrites. App
