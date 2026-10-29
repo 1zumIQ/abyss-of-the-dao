@@ -759,7 +759,10 @@ The Wiki's unexpected server failures are single JSON console records
 runtime facts including the `exception`, and failure phase. Notification records
 add `accountKey` (the InboxActor ID, equal to `$workers.durableObjectId` of that
 inbox's invocations) and `notificationId`; image records add `assetPath` and
-`width`. Notification, notification socket and image 5xx responses carry the
+`width`. Source transport failures also add bounded fetch-to-header and
+first-byte durations beside the existing phase duration, bytes read, and safe
+response content/cache metadata. Notification,
+notification socket and image 5xx responses carry the
 record's `failureId` in `X-DaoYuan-Failure-Id`, the header Auth already uses.
 Applause 503 responses carry none, because repeated identical records are
 limited to one per 30 seconds; the next record states the skipped count in
