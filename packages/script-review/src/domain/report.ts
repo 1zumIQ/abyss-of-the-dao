@@ -1,0 +1,201 @@
+import { entryIdSchema, sha256Schema } from '@daoyuan/domain/mod-content/primitives';
+import { createSingleVersionEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
+import { z } from 'zod';
+
+import {
+  agentBypassThresholdSchema,
+  scriptReviewAnalysisStageSchema,
+  scriptReviewConfigurationIdSchema,
+  type ScriptReviewAnalysisStage,
+} from './attempt';
+
+const ScriptReviewReportSchemaVersion = 1 as const;
+
+/** Upper bound for one stored report body; reports beyond it are incomplete analysis. */
+export const SCRIPT_REVIEW_REPORT_MAX_BYTES = 2 * 1024 * 1024;
+export const SCRIPT_REVIEW_SNIPPET_MAX_BYTES = 4 * 1024;
+const SCRIPT_REVIEW_REPORT_MAX_COMMENTS = 200;
+// Matches the Registry ReleaseDocument entry ceiling, so every script can be classified.
+const SCRIPT_REVIEW_MAX_CLASSIFIED_SCRIPTS = 4_096;
+const BYPASS_SCORE_TOLERANCE = 1e-9;
+// Only webcrack and its derived scan may be skipped as not useful; the Agent
+// stage is not applicable exactly when a recorded bypass skipped it.
+const OPTIONAL_STAGES: ReadonlySet<ScriptReviewAnalysisStage> = new Set<ScriptReviewAnalysisStage>([
+  'deobfuscation',
+  'derived_scan',
+  'agent_review',
+]);
+
+const utf8 = new TextEncoder();
+const shortTextSchema = z.string().min(1).max(500);
+const revisionSchema = z.string().min(1).max(128);
+const probabilitySchema = z.number().min(0).max(1);
+
+const stageOutcomeSchemaV1 = z.object({
+  outcome: z.enum(['succeeded', 'failed', 'not_applicable', 'not_attempted']),
+  detail: shortTextSchema.optional(),
+});
+
+const configurationSchemaV1 = z.object({
+  reviewConfigurationId: scriptReviewConfigurationIdSchema,
+  agentBypassThreshold: agentBypassThresholdSchema,
+  tools: z.array(z.object({
+    name: z.enum(['js-x-ray', 'webcrack']),
+    version: revisionSchema,
+  })).max(8),
+  models: z.array(z.object({
+    role: z.enum(['classification', 'agent']),
+    id: z.string().min(1).max(200),
+  })).max(4),
+  references: z.array(z.object({
+    name: z.enum(['tavern-helper', 'project-documents']),
+    revision: revisionSchema,
+  })).max(4),
+});
+
+const classificationSchemaV1 = z.object({
+  questionSetId: scriptReviewConfigurationIdSchema,
+  scripts: z.array(z.object({
+    entryId: entryIdSchema,
+    risks: z.array(z.object({
+      questionId: z.string().min(1).max(64),
+      probability: probabilitySchema,
+    })).min(1).max(32),
+  })).min(1).max(SCRIPT_REVIEW_MAX_CLASSIFIED_SCRIPTS),
+  /** `1 - max(riskProbabilities)` across every script: a routing score, not a safety probability. */
+  bypassScore: probabilitySchema,
+}).superRefine(({ scripts, bypassScore }, context) => {
+  const strongestRisk = Math.max(
+    ...scripts.flatMap(({ risks }) => risks.map(({ probability }) => probability)),
+  );
+  if (Math.abs(bypassScore - (1 - strongestRisk)) > BYPASS_SCORE_TOLERANCE) {
+    context.addIssue({
+      code: 'custom',
+      path: ['bypassScore'],
+      message: 'Bypass score must be derived from the strongest classified risk',
+    });
+  }
+});
+
+const agentOutcomeSchemaV1 = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('ran') }),
+  /** Records the classified score and effective threshold the routing decision used. */
+  z.object({
+    kind: z.literal('bypassed'),
+    bypassScore: probabilitySchema,
+    threshold: agentBypassThresholdSchema,
+    reason: shortTextSchema,
+  }),
+  z.object({ kind: z.literal('not_run'), reason: shortTextSchema }),
+]);
+
+const sourceLocationSchemaV1 = z.object({
+  startLine: z.number().int().positive(),
+  startColumn: z.number().int().positive(),
+  endLine: z.number().int().positive(),
+  endColumn: z.number().int().positive(),
+}).refine(
+  ({ startLine, startColumn, endLine, endColumn }) =>
+    endLine > startLine || (endLine === startLine && endColumn >= startColumn),
+  { message: 'A source location cannot end before it starts' },
+);
+
+const commentSchemaV1 = z.object({
+  title: z.string().min(1).max(200),
+  riskLevel: z.enum(['high', 'medium', 'low']),
+  entryId: entryIdSchema,
+  view: z.discriminatedUnion('kind', [
+    z.object({ kind: z.literal('original') }),
+    z.object({
+      kind: z.literal('derived'),
+      derivedViewId: z.string().regex(/^[a-z0-9][a-z0-9._-]{0,63}$/u),
+    }),
+  ]),
+  location: sourceLocationSchemaV1,
+  /** Stored with the report so the comment stays readable after derived files expire. */
+  snippet: z.string().min(1).refine(
+    (snippet) => utf8.encode(snippet).byteLength <= SCRIPT_REVIEW_SNIPPET_MAX_BYTES,
+    { message: 'Snippet exceeds its stored byte limit' },
+  ),
+  explanation: z.string().min(1).max(4_000),
+  source: z.enum(['js-x-ray', 'agent']),
+  evidence: z.enum(['demonstrated', 'hypothesis']),
+});
+
+type StageOutcomes = Record<ScriptReviewAnalysisStage, z.infer<typeof stageOutcomeSchemaV1>>;
+
+function incomplete({ outcome }: StageOutcomes[ScriptReviewAnalysisStage]): boolean {
+  return outcome === 'failed' || outcome === 'not_attempted';
+}
+
+/**
+ * One formal report per analysis attempt, bound to the submitted bytes it
+ * reviewed. Every required stage is recorded; a bypass is recorded, never
+ * shown as Agent review.
+ */
+export const scriptReviewReportDataSchemaV1 = z.object({
+  attemptId: z.uuidv7(),
+  submissionId: z.uuidv7(),
+  snapshotHash: sha256Schema,
+  stages: z.record(scriptReviewAnalysisStageSchema, stageOutcomeSchemaV1),
+  configuration: configurationSchemaV1,
+  classification: classificationSchemaV1.nullable(),
+  agent: agentOutcomeSchemaV1,
+  overallReview: z.string().min(1).max(20_000).nullable(),
+  comments: z.array(commentSchemaV1).max(SCRIPT_REVIEW_REPORT_MAX_COMMENTS),
+}).superRefine((report, context) => {
+  const issue = (path: string, message: string) => {
+    context.addIssue({ code: 'custom', path: [path], message });
+  };
+  const { stages, agent } = report;
+  for (const stage of scriptReviewAnalysisStageSchema.options) {
+    if (stages[stage].outcome === 'not_applicable' && !OPTIONAL_STAGES.has(stage)) {
+      issue('stages', `The ${stage} stage always applies`);
+    }
+  }
+  if ((stages.deobfuscation.outcome === 'succeeded') === (
+    stages.derived_scan.outcome === 'not_applicable'
+  )) {
+    issue('stages', 'The derived scan applies exactly when deobfuscation produced output');
+  }
+  if ((stages.classification.outcome === 'succeeded') !== (report.classification !== null)) {
+    issue('classification', 'Classifications are present exactly when classification succeeded');
+  }
+  const agentStageMatches = agent.kind === 'ran'
+    ? stages.agent_review.outcome === 'succeeded'
+    : agent.kind === 'bypassed'
+      ? stages.agent_review.outcome === 'not_applicable'
+      : incomplete(stages.agent_review);
+  if (!agentStageMatches) issue('agent', 'Agent outcome must match the recorded agent_review stage');
+  if (agent.kind === 'bypassed') {
+    const preAgentComplete = scriptReviewAnalysisStageSchema.options
+      .every((stage) => stage === 'agent_review' || !incomplete(stages[stage]));
+    if (
+      !preAgentComplete
+      || report.classification === null
+      || agent.bypassScore !== report.classification.bypassScore
+      || agent.threshold !== report.configuration.agentBypassThreshold
+      || !(agent.bypassScore > agent.threshold)
+    ) {
+      issue('agent', 'A bypass requires complete pre-Agent analysis and a score above the threshold');
+    }
+  }
+  if ((agent.kind === 'ran') !== (report.overallReview !== null)) {
+    issue('overallReview', 'Only a completed Agent review supplies the overall review');
+  }
+  if (agent.kind !== 'ran' && report.comments.some(({ source }) => source === 'agent')) {
+    issue('comments', 'Agent comments require a completed Agent review');
+  }
+});
+
+export const scriptReviewReportCodec = createSingleVersionEnvelopeCodec({
+  schemaVersion: ScriptReviewReportSchemaVersion,
+  dataSchema: scriptReviewReportDataSchemaV1,
+});
+
+export type ScriptReviewReportDataV1 = z.infer<typeof scriptReviewReportDataSchemaV1>;
+
+/** `completed` means every applicable stage finished, not that the scripts are proven safe. */
+export function scriptReviewReportIsComplete(report: ScriptReviewReportDataV1): boolean {
+  return !Object.values(report.stages).some(incomplete);
+}
