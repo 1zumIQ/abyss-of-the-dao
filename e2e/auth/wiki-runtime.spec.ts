@@ -54,7 +54,7 @@ test('serves the Wiki login contract from the selected framework runtime', async
   });
 
   const cookie = cookieProbe.headers()['set-cookie'] ?? '';
-  expect(cookie).toMatch(/^__Host-daoyuan-embed-cookie-probe=/u);
+  expect(cookie).toMatch(/^__Host-daoyuan-embed-cookie-probe-[A-Za-z0-9_-]{16}=/u);
   expect(cookie).toMatch(/(?:^|;\s*)Path=\/(?:;|$)/iu);
   expect(cookie).toMatch(/(?:^|;\s*)Max-Age=60(?:;|$)/iu);
   expect(cookie).toMatch(/(?:^|;\s*)Secure(?:;|$)/iu);
