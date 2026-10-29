@@ -6,6 +6,7 @@ import {
   buildRegistryReleaseDocumentBlobPathname,
   buildReleaseArtifactBlobPathname,
   buildReleaseImageBlobPathname,
+  buildScriptReviewReportBlobPathname,
   isAuthenticPrivateImageBlobPathname,
   parsePrivateImageBlobPathname,
 } from './pathnames';
@@ -31,6 +32,21 @@ describe('Workshop Blob pathname policy', () => {
     })).toBe(
       `packages/${packageRecordId}/drafts/${draftId}/assets/${privateObjectId}/${sha256}.webp`,
     );
+  });
+
+  it('builds one private Script Review report path per attempt', () => {
+    expect(buildScriptReviewReportBlobPathname({
+      packageRecordId,
+      submissionId: draftId,
+      attemptId: privateObjectId,
+    })).toBe(
+      `packages/${packageRecordId}/submissions/${draftId}/script-review/${privateObjectId}/report.json`,
+    );
+    expect(() => buildScriptReviewReportBlobPathname({
+      packageRecordId,
+      submissionId: '../escape',
+      attemptId: privateObjectId,
+    })).toThrow();
   });
 
   it('builds the exact immutable public release paths', () => {

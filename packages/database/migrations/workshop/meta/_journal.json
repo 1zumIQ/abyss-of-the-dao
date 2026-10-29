@@ -120,6 +120,13 @@
       "when": 1793052998999,
       "tag": "20261026221638_contract_tavern_helper_scripts",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1793248843300,
+      "tag": "20261029044043_expand_script_review_attempts",
+      "breakpoints": true
     }
   ]
 }

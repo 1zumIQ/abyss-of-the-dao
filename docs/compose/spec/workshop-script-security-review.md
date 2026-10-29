@@ -1,6 +1,7 @@
 # Workshop script security review
 
-> Status: Draft; basic design agreed on 2026-10-19. Implementation pending.
+> Status: Draft; basic design agreed on 2026-10-19. Attempt and report
+> persistence implemented on 2026-10-28; the remainder is pending.
 >
 > Decision timing and failure handling clarified on 2026-10-20.
 >
@@ -19,11 +20,20 @@
 >
 > Decoupled from package-script support on 2026-10-26: Submission admits no
 > analysis attempt and human decisions do not wait for analysis.
+>
+> Attempt and report persistence implemented on 2026-10-28
+> ([#342](https://github.com/1zumIQ/abyss-of-the-dao/issues/342)).
 
-Script Review remains unimplemented and is delivered separately from native
-package-script support, which does not depend on it. This revision records target
-boundaries and requirements only. It does not implement analysis, add a
-workspace, configure an SDK/runtime or establish deployment evidence.
+Script Review is delivered separately from native package-script support, which
+does not depend on it. `@daoyuan/script-review` holds the attempt and formal
+report contracts, the `workshop_script_review_attempts` repositories and private
+R2 report storage. Admission, dispatch, the analysis runtime, report presentation
+and the decision binding remain requirements only: nothing admits or runs
+analysis, configures an SDK/runtime or establishes deployment evidence yet.
+Deleting a package before its first publish removes its attempt rows with the
+Submission; deleting their private report objects is tracked by
+[#350](https://github.com/1zumIQ/abyss-of-the-dao/issues/350) and must land
+before Production analysis is enabled.
 
 ## Purpose and scope
 
