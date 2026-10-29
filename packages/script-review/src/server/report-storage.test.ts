@@ -174,7 +174,7 @@ describe('Script Review report storage', () => {
       report: {
         ...report,
         stages: { ...report.stages, classification: { outcome: 'succeeded' } },
-        classification: { questionSetId: 'clef-risk-v1', scripts, bypassScore: 0.5 },
+        classification: { questionSetId: 'script-review-risk-v1', scripts, bypassScore: 0.5 },
       },
     })).rejects.toBeInstanceOf(ScriptReviewReportTooLargeError);
     expect(objects.size).toBe(0);

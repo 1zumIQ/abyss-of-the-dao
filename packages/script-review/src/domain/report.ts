@@ -225,6 +225,35 @@ export type ScriptReviewReportDataV1 = z.infer<typeof scriptReviewReportDataSche
 export type ScriptReviewClassification = z.infer<typeof scriptReviewClassificationSchema>;
 export type ScriptReviewComment = z.infer<typeof scriptReviewCommentSchema>;
 
+/**
+ * Why the analysis routed to the Agent or bypassed it, from the recorded facts
+ * alone. A bypass keeps its recorded reason; the Agent runs when no
+ * classification exists, an earlier stage is incomplete, or the bypass score
+ * does not exceed the threshold, in that order. `null` when the precheck
+ * failed, so no routing took place.
+ */
+export type ScriptReviewAgentRouting =
+  | Readonly<{ kind: 'bypassed'; bypassScore: number; threshold: number; reason: string }>
+  | Readonly<{ kind: 'unclassified'; threshold: number }>
+  | Readonly<{ kind: 'pre_agent_incomplete' | 'score_within_threshold'; bypassScore: number; threshold: number }>;
+
+export function scriptReviewAgentRouting(
+  report: Pick<ScriptReviewReportDataV1, 'stages' | 'configuration' | 'classification' | 'agent'>,
+): ScriptReviewAgentRouting | null {
+  const { stages, agent, classification } = report;
+  const threshold = report.configuration.agentBypassThreshold;
+  if (agent.kind === 'bypassed') {
+    return { kind: 'bypassed', bypassScore: agent.bypassScore, threshold: agent.threshold, reason: agent.reason };
+  }
+  if (stages.precheck.outcome !== 'succeeded') return null;
+  if (classification === null) return { kind: 'unclassified', threshold };
+  return {
+    kind: scriptReviewPreAgentAnalysisComplete(stages) ? 'score_within_threshold' : 'pre_agent_incomplete',
+    bypassScore: classification.bypassScore,
+    threshold,
+  };
+}
+
 /** `completed` means every applicable stage finished, not that the scripts are proven safe. */
 export function scriptReviewReportIsComplete(report: ScriptReviewReportDataV1): boolean {
   return !Object.values(report.stages).some(incomplete);
