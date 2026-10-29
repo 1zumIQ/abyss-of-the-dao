@@ -55,6 +55,21 @@ export function requireCardManifestAdministrationAccess(
   );
 }
 
+/** Script Review's Agent settings are shown only to current active administrators with a primary session. */
+export function requireScriptReviewAdministrationAccess(
+  request: Request,
+  requestIdentity: WorkshopActorReader,
+  environment: WorkshopEnvironment = process.env,
+): Promise<void> {
+  return requireAdministrationCapability(
+    request,
+    requestIdentity,
+    environment,
+    'manage_script_review',
+    'Script Review administration permission is required',
+  );
+}
+
 /** Notifications are managed by current active administrators with a primary session. */
 export function requireNotificationAdministrationAccess(
   request: Request,

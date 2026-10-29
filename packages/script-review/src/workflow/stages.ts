@@ -2,6 +2,7 @@ import 'server-only';
 
 import type { z } from 'zod';
 
+import type { ScriptReviewAgentSettings } from '@daoyuan/script-review/domain/agent-settings';
 import type {
   ScriptReviewAnalysisStage,
   ScriptReviewFailureDataV1,
@@ -9,6 +10,7 @@ import type {
 import type {
   ScriptReviewClassification,
   ScriptReviewComment,
+  ScriptReviewReportDataV1,
 } from '@daoyuan/script-review/domain/report';
 
 /** The Sandbox tool stages, which an administrator may bypass for a later attempt. */
@@ -91,15 +93,29 @@ export type ScriptReviewAgentReview = Readonly<{
 }>;
 
 /**
+ * The Agent's settings as the analysis snapshots them when it starts, so the
+ * whole attempt uses one configuration; operator changes apply to later
+ * attempts. An unavailable Agent fails its stage when the Agent would run.
+ */
+export type ScriptReviewAgentConfiguration =
+  | Readonly<{
+      kind: 'configured';
+      settings: ScriptReviewAgentSettings;
+      /** The trusted reference revisions the report records beside the Agent model. */
+      references: readonly ScriptReviewReportDataV1['configuration']['references'][number][];
+    }>
+  | Readonly<{ kind: 'unavailable'; failure: ScriptReviewStageFailure }>;
+
+/**
  * Durable steps for the Agent stage, which runs in the Workflow rather than in
  * one step so it can wait on `step.prompt()`. The core bounds their retries
- * and the prompt timeout.
+ * and caps the prompt timeout the stage asks for.
  */
 export type ScriptReviewAgentStep = Readonly<{
   do<Result>(name: string, callback: () => Promise<Result>): Promise<Result>;
   prompt<Schema extends z.ZodObject>(
     name: string,
-    options: Readonly<{ prompt: string; output: Schema }>,
+    options: Readonly<{ prompt: string; output: Schema; timeoutMinutes: number }>,
   ): Promise<z.infer<Schema>>;
 }>;
 
@@ -121,10 +137,13 @@ export type ScriptReviewStages = Readonly<{
   classify(
     input: ScriptReviewStageInput & Readonly<{ evidence: ScriptReviewEvidence }>,
   ): Promise<ScriptReviewStageResult<ScriptReviewClassificationOutput> | ScriptReviewNotAttempted>;
+  /** Snapshots the Agent's settings once per attempt, after the precheck. */
+  configureAgent(input: ScriptReviewStageInput): Promise<ScriptReviewAgentConfiguration>;
   reviewWithAgent(
     input: ScriptReviewStageInput & Readonly<{
       evidence: ScriptReviewEvidence;
       classification: ScriptReviewClassification | null;
+      settings: ScriptReviewAgentSettings;
     }>,
     step: ScriptReviewAgentStep,
   ): Promise<ScriptReviewStageResult<ScriptReviewAgentReview>>;
@@ -150,6 +169,7 @@ export function createUnconfiguredScriptReviewStages(): ScriptReviewStages {
     deobfuscate: unconfigured,
     derivedScan: unconfigured,
     classify: unconfigured,
+    configureAgent: async () => ({ kind: 'unavailable', failure: UNCONFIGURED.failure }) as const,
     reviewWithAgent: unconfigured,
   });
 }

@@ -31,6 +31,8 @@ describe('Workshop package authorization policy', () => {
     expect(hasWorkshopCapability(actor(['moderator']), 'manage_notifications')).toBe(false);
     expect(hasWorkshopCapability(actor(), 'manage_notifications')).toBe(false);
     expect(hasWorkshopCapability(actor(['admin'], 'banned'), 'manage_notifications')).toBe(false);
+    expect(hasWorkshopCapability(actor(['admin']), 'manage_script_review')).toBe(true);
+    expect(hasWorkshopCapability(actor(['moderator']), 'manage_script_review')).toBe(false);
   });
   it('keeps MOD edit and submit mutations owner-bound', () => {
     expect(hasWorkshopPackageMutationCapability(
