@@ -3,10 +3,17 @@ import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
 import { createHash } from 'node:crypto';
 
 import {
+  WORKSHOP_TAVERN_CHARACTER_REGEX_COMPONENT_IDS,
+  WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
   workshopTavernApplyPlanSchemaV2,
+  workshopTavernApplyPlanSchemaV3,
   type WorkshopTavernApplyPlanV2,
   type WorkshopTavernArtifactTransferV1,
 } from '@daoyuan/domain/tavern';
+import {
+  upgradeWorkshopCharacterPoolSupersededRegex,
+  workshopCharacterPoolSupersededReplaceStrings,
+} from '@daoyuan/domain/tavern/character-regex-contract';
 import {
   createWorkshopDymodTransportVerifier,
 } from '@daoyuan/rules/transport/verifier';
@@ -878,6 +885,53 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
       registrySnapshot: fixture.registrySnapshot,
       artifacts: [],
     })).resolves.toMatchObject({ materials: [] });
+  });
+
+  it('verifies a plan V3 that upgrades an outdated Workshop character-pool body in place', async () => {
+    const content = {
+      findRegex: '/\\[RANDOM_NPC\\]/',
+      replaceString: workshopCharacterPoolSupersededReplaceStrings('5.2.0', 0)[0]!,
+      trimStrings: [],
+      source: {
+        userInput: true,
+        aiOutput: true,
+        slashCommand: false,
+        worldInfo: true,
+        reasoning: false,
+      },
+      destination: { display: false, prompt: true },
+      runOnEdit: false,
+      minDepth: null,
+      maxDepth: null,
+    };
+    const cardRegex = {
+      sourceId: 'card_regex_000001',
+      entryId: WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members[0].generatedEntryId,
+      componentId: WORKSHOP_TAVERN_CHARACTER_REGEX_COMPONENT_IDS.workshop,
+      sourceIdentity: {
+        id: '123e4567-e89b-42d3-a456-426614174000',
+        scriptName: 'Random pool',
+      },
+      enabled: true,
+      content,
+    };
+    const plan = workshopTavernApplyPlanSchemaV3.parse({
+      ...fixture.plan,
+      source: { ...fixture.plan.source, cardRegexes: [cardRegex] },
+      target: {
+        ...fixture.plan.target,
+        cardRegexes: [{
+          ...cardRegex,
+          content: upgradeWorkshopCharacterPoolSupersededRegex(0, content),
+        }],
+      },
+    });
+
+    await expect(transportVerifier().verify({
+      plan,
+      registrySnapshot: fixture.registrySnapshot,
+      artifacts: [fixture.transfer],
+    })).resolves.toMatchObject({ materials: [{}] });
   });
 
   it('verifies source-only Registry authority while rejecting extra material', async () => {
