@@ -36,14 +36,17 @@
     "ResponseStoreBinding": { "type": "worker", "cache": { "enabled": true } },
     "CacheMetadata": { "type": "durable-object", "storage": "sqlite" },
     // One Script Review Agent per analysis attempt starts that attempt's Workflow.
-    "WorkshopScriptReviewAgent": { "type": "durable-object", "storage": "sqlite" }
+    "WorkshopScriptReviewAgent": { "type": "durable-object", "storage": "sqlite" },
+    // One Sandbox container per Script Review stage run runs JS-X-Ray and webcrack.
+    "WorkshopScriptReviewSandbox": { "type": "durable-object", "storage": "sqlite" }
   },
   "durable_objects": {
     "bindings": [
       { "name": "CACHE_METADATA", "class_name": "CacheMetadata" },
       { "name": "SharedFeedActor", "class_name": "SharedFeedActor", "script_name": "daoyuan-wiki-preview" },
       { "name": "NotificationActor", "class_name": "NotificationActor", "script_name": "daoyuan-wiki-preview" },
-      { "name": "WORKSHOP_SCRIPT_REVIEW_AGENT", "class_name": "WorkshopScriptReviewAgent" }
+      { "name": "WORKSHOP_SCRIPT_REVIEW_AGENT", "class_name": "WorkshopScriptReviewAgent" },
+      { "name": "WORKSHOP_SCRIPT_REVIEW_SANDBOX", "class_name": "WorkshopScriptReviewSandbox" }
     ]
   },
   "version_metadata": { "binding": "CF_VERSION_METADATA" },
@@ -73,6 +76,23 @@
       "remote": true
     }
   ],
+  // Containers are not inherited: each environment names its own Sandbox image
+  // application. Local development needs Docker for them, so it opts in with
+  // DAOYUAN_WORKSHOP_SCRIPT_REVIEW_CONTAINERS=true (vite.config.ts).
+  "containers": [
+    {
+      "name": "daoyuan-workshop-local-script-review-sandbox",
+      "class_name": "WorkshopScriptReviewSandbox",
+      "scheduling_policy": "durable_object",
+      "images": {
+        "script-review": {
+          "dockerfile": "./containers/script-review/Dockerfile",
+          "build_context": "./containers/script-review"
+        }
+      }
+    }
+  ],
+  "dev": { "enable_containers": false },
   "workflows": [
     {
       "binding": "WORKSHOP_VALIDATION_WORKFLOW",
@@ -113,7 +133,8 @@
           { "name": "CACHE_METADATA", "class_name": "CacheMetadata" },
           { "name": "SharedFeedActor", "class_name": "SharedFeedActor", "script_name": "daoyuan-wiki" },
           { "name": "NotificationActor", "class_name": "NotificationActor", "script_name": "daoyuan-wiki" },
-          { "name": "WORKSHOP_SCRIPT_REVIEW_AGENT", "class_name": "WorkshopScriptReviewAgent" }
+          { "name": "WORKSHOP_SCRIPT_REVIEW_AGENT", "class_name": "WorkshopScriptReviewAgent" },
+          { "name": "WORKSHOP_SCRIPT_REVIEW_SANDBOX", "class_name": "WorkshopScriptReviewSandbox" }
         ]
       },
       "workers_dev": false,
@@ -205,6 +226,19 @@
       // Injected from DAOYUAN_WORKSHOP_PRODUCTION_FLAGSHIP_APP_ID by the build.
       // Never fall back to the Preview application.
       "flagship": [],
+      "containers": [
+        {
+          "name": "daoyuan-workshop-script-review-sandbox",
+          "class_name": "WorkshopScriptReviewSandbox",
+          "scheduling_policy": "durable_object",
+          "images": {
+            "script-review": {
+              "dockerfile": "./containers/script-review/Dockerfile",
+              "build_context": "./containers/script-review"
+            }
+          }
+        }
+      ],
       "workflows": [
         {
           "binding": "WORKSHOP_VALIDATION_WORKFLOW",
@@ -248,7 +282,8 @@
           { "name": "CACHE_METADATA", "class_name": "CacheMetadata" },
           { "name": "SharedFeedActor", "class_name": "SharedFeedActor", "script_name": "daoyuan-wiki-preview" },
           { "name": "NotificationActor", "class_name": "NotificationActor", "script_name": "daoyuan-wiki-preview" },
-          { "name": "WORKSHOP_SCRIPT_REVIEW_AGENT", "class_name": "WorkshopScriptReviewAgent" }
+          { "name": "WORKSHOP_SCRIPT_REVIEW_AGENT", "class_name": "WorkshopScriptReviewAgent" },
+          { "name": "WORKSHOP_SCRIPT_REVIEW_SANDBOX", "class_name": "WorkshopScriptReviewSandbox" }
         ]
       },
       "workers_dev": false,
@@ -342,6 +377,19 @@
           "binding": "WORKSHOP_ACCESS_FLAGS",
           "app_id": "8e5d3f69-8436-4373-8fe5-d87c714ee576",
           "remote": true
+        }
+      ],
+      "containers": [
+        {
+          "name": "daoyuan-workshop-preview-script-review-sandbox",
+          "class_name": "WorkshopScriptReviewSandbox",
+          "scheduling_policy": "durable_object",
+          "images": {
+            "script-review": {
+              "dockerfile": "./containers/script-review/Dockerfile",
+              "build_context": "./containers/script-review"
+            }
+          }
         }
       ],
       "workflows": [

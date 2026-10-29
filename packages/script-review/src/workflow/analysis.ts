@@ -20,6 +20,7 @@ import {
 } from '@daoyuan/script-review/domain/report';
 import type {
   ScriptReviewAnalysisRun,
+  ScriptReviewAttempt,
   ScriptReviewAttemptPersistence,
   ScriptReviewPersistenceFailureCode,
   ScriptReviewPersistenceResult,
@@ -41,14 +42,16 @@ import {
   selectScriptReviewFailure,
   type ScriptReviewStageRecord,
 } from './settlement';
-import type {
-  ScriptReviewAgentStep,
-  ScriptReviewDerivedView,
-  ScriptReviewOptionalStageResult,
-  ScriptReviewStageFailure,
-  ScriptReviewStageInput,
-  ScriptReviewStageResult,
-  ScriptReviewStages,
+import {
+  SCRIPT_REVIEW_SOURCE_UNAVAILABLE,
+  type ScriptReviewAgentStep,
+  type ScriptReviewDerivedView,
+  type ScriptReviewOptionalStageResult,
+  type ScriptReviewStageFailure,
+  type ScriptReviewStageInput,
+  type ScriptReviewStageResult,
+  type ScriptReviewStages,
+  type ScriptReviewToolStage,
 } from './stages';
 
 /** A duration the Workflows runtime accepts. */
@@ -102,11 +105,7 @@ const FAILURES = {
     false,
     'The analysis runtime does not support this review configuration',
   ),
-  sourceUnavailable: failure(
-    'SCRIPT_REVIEW_SOURCE_UNAVAILABLE',
-    false,
-    'The submitted script source could not be verified',
-  ),
+  sourceUnavailable: SCRIPT_REVIEW_SOURCE_UNAVAILABLE,
   noScripts: failure('SCRIPT_REVIEW_NO_SCRIPTS', false, 'The submission contains no script entries'),
   reportInvalid: failure('SCRIPT_REVIEW_REPORT_INVALID', false, 'The analysis report could not be assembled'),
   reportTooLarge: failure('SCRIPT_REVIEW_REPORT_TOO_LARGE', false, 'The analysis report exceeds its size limit'),
@@ -135,7 +134,15 @@ function stageOutputInvalid(stage: ScriptReviewAnalysisStage): ScriptReviewStage
 }
 
 type FailedStage = Readonly<{ outcome: 'failed'; failure: ScriptReviewStageFailure }>;
-type StageAttempt<Output> = ScriptReviewOptionalStageResult<Output> | FailedStage;
+/** A tool stage an administrator chose to skip: not attempted, and never complete analysis. */
+type BypassedStage = Readonly<{ outcome: 'not_attempted'; detail: string; failure: ScriptReviewStageFailure }>;
+type StageAttempt<Output> = ScriptReviewOptionalStageResult<Output> | FailedStage | BypassedStage;
+
+const BYPASSED: BypassedStage = Object.freeze({
+  outcome: 'not_attempted',
+  detail: 'Bypassed by an administrator',
+  failure: failure('SCRIPT_REVIEW_STAGE_BYPASSED', true, 'Bypassed by an administrator'),
+});
 type Persisted<Value> =
   | Readonly<{ ok: true; value: Value }>
   | Readonly<{ ok: false; code: ScriptReviewPersistenceFailureCode }>;
@@ -173,7 +180,7 @@ function acceptStageResult<Output, Accepted>(
 }
 
 function recordOf(result: StageAttempt<unknown>): ScriptReviewStageRecord {
-  if (result.outcome === 'failed') return result;
+  if (result.outcome === 'failed' || result.outcome === 'not_attempted') return result;
   return result.detail === undefined
     ? { outcome: result.outcome }
     : { outcome: result.outcome, detail: result.detail };
@@ -184,7 +191,7 @@ function reportStages(stages: Analysis['stages']): ScriptReviewReportDataV1['sta
     const record = stages[stage];
     return [stage, record.outcome === 'failed'
       ? { outcome: 'failed', detail: record.failure.safeMessage }
-      : record];
+      : record.outcome === 'not_attempted' ? { outcome: 'not_attempted', detail: record.detail } : record];
   })) as ScriptReviewReportDataV1['stages'];
 }
 
@@ -226,6 +233,12 @@ export function createScriptReviewAnalysis<Transaction>(options: Readonly<{
   ) => Promise<Result>;
   reportStore: ScriptReviewReportStore;
   stages: ScriptReviewStages;
+  /**
+   * Tool stages an administrator chose to skip for this attempt. They are
+   * recorded as not attempted, so the attempt settles failed and the Agent
+   * still reviews the remaining evidence; nothing supplies them yet.
+   */
+  bypassedStages?: (attempt: ScriptReviewAttempt) => ReadonlySet<ScriptReviewToolStage>;
 }>): (
   run: Readonly<{ payload: unknown; workflowRunId: string }>,
   step: ScriptReviewWorkflowStep,
@@ -335,9 +348,12 @@ export function createScriptReviewAnalysis<Transaction>(options: Readonly<{
         : { outcome: 'succeeded', output: scripts.value };
     }
 
-    async function deobfuscateAndScan(stageInput: ScriptReviewStageInput) {
+    async function deobfuscateAndScan(
+      stageInput: ScriptReviewStageInput,
+      bypassed: ReadonlySet<ScriptReviewToolStage>,
+    ) {
       const { scriptEntryIds } = stageInput;
-      const deobfuscation = await attemptStage(
+      const deobfuscation = bypassed.has('deobfuscation') ? BYPASSED : await attemptStage(
         'deobfuscation',
         () => step.do('deobfuscate source', POLICIES.stage, () => stages.deobfuscate(stageInput)),
         (output) => scriptReviewDerivedViewsValid(output.derivedViews, scriptEntryIds) ? output : null,
@@ -348,7 +364,7 @@ export function createScriptReviewAnalysis<Transaction>(options: Readonly<{
         return { deobfuscation, derivedScan, derivedViews: [] };
       }
       const { derivedViews } = deobfuscation.output;
-      const derivedScan = await attemptStage(
+      const derivedScan = bypassed.has('derived_scan') ? BYPASSED : await attemptStage(
         'derived_scan',
         () => step.do('scan derived source', POLICIES.stage, () => stages.derivedScan({ ...stageInput, derivedViews })),
         (output) => scriptReviewStageCommentsValid('derived_scan', output.comments, { scriptEntryIds, derivedViews })
@@ -373,9 +389,10 @@ export function createScriptReviewAnalysis<Transaction>(options: Readonly<{
         scriptEntryIds,
       });
 
+      const bypassed = options.bypassedStages?.(attempt) ?? new Set<ScriptReviewToolStage>();
       // Both branches settle independently; neither one's failure cancels the other.
       const [original, derived] = await Promise.all([
-        attemptStage(
+        bypassed.has('original_scan') ? BYPASSED : attemptStage(
           'original_scan',
           () => step.do('scan original source', POLICIES.stage, () => stages.originalScan(stageInput)),
           (output) => scriptReviewStageCommentsValid('original_scan', output.comments, {
@@ -383,7 +400,7 @@ export function createScriptReviewAnalysis<Transaction>(options: Readonly<{
             derivedViews: [],
           }) ? output : null,
         ),
-        deobfuscateAndScan(stageInput),
+        deobfuscateAndScan(stageInput, bypassed),
       ]);
       const derivedViews: readonly ScriptReviewDerivedView[] = derived.derivedViews;
       const evidence = {

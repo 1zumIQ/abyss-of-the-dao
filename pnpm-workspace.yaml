@@ -25,6 +25,9 @@ catalog:
   '@neondatabase/serverless': ^1.1.0
   '@noble/curves': 2.4.0
   '@noble/hashes': 2.4.0
+  # Exact, like webcrack: Script Review reports record these tool versions, and
+  # its Sandbox image (apps/workshop/containers/script-review) pins the same.
+  '@nodesecure/js-x-ray': 16.2.0
   canonicalize: ^2.1.0
   '@orama/orama': 3.1.18
   '@orama/stopwords': 3.1.18
@@ -159,6 +162,7 @@ catalog:
   vitest: ^5.0.5
   vue: 3.5.42
   vue-tsc: 3.3.11
+  webcrack: 2.16.0
   wrangler: 4.149.0
   yaml: ^2.9.1
   uuid: ^14.0.1
@@ -203,6 +207,9 @@ allowBuilds:
   # Pulled in by the Agents SDK's email support; its install script only prints.
   core-js-pure: false
   esbuild: true
+  # webcrack's string-array decoder loads isolated-vm's bundled Node 22/24
+  # prebuilt binary at runtime; never compile it from source.
+  isolated-vm: false
   msw: false
   sharp: true
   unrs-resolver: true

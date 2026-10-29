@@ -72,6 +72,7 @@ export default {
         'apps/workshop/src/platform/providers/cloudflare/registry-fetch.ts',
         'apps/workshop/src/platform/providers/cloudflare/runtime-environment.ts',
         'apps/workshop/src/platform/providers/cloudflare/script-review-agent.ts',
+        'apps/workshop/src/platform/providers/cloudflare/script-review-sandbox.ts',
         'apps/workshop/src/platform/providers/cloudflare/workflow-dispatch-provider.ts',
         'apps/workshop/src/platform/providers/cloudflare/workflows/publication.ts',
         'apps/workshop/src/platform/providers/cloudflare/workflows/script-review.ts',
