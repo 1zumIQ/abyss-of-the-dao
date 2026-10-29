@@ -46,6 +46,7 @@ function withRequiredOwnerCapabilities(
                 getOneCharacter: defaultGetOneCharacter,
                 selectCharacterById: defaultSelectCharacterById,
                 reloadCurrentChat: defaultReloadCurrentChat,
+                saveSettingsDebounced: vi.fn(),
                 ...(typeof context === 'object' && context !== null
                   ? context
                   : {}),
@@ -252,6 +253,21 @@ describe('Workshop Tavern lifecycle bridge', () => {
       reason: 'host-api-missing',
       capability: 'selectCharacterById',
     });
+    expect(bridgeConstructionFailure({
+      ...source,
+      document,
+      SillyTavern: {
+        getContext: () => ({
+          getRequestHeaders: () => ({}),
+          getOneCharacter: vi.fn(),
+          selectCharacterById: vi.fn(),
+          reloadCurrentChat: vi.fn(),
+        }),
+      },
+    } as unknown as Window)).toMatchObject({
+      reason: 'host-api-missing',
+      capability: 'saveSettingsDebounced',
+    });
   });
 
   /** Helper's eventOn over one in-memory SillyTavern event source. */
@@ -301,12 +317,14 @@ describe('Workshop Tavern lifecycle bridge', () => {
     const setCurrentCharLorebooks = vi.fn((bindings: unknown) => {
       pendingAdditional = (bindings as { additional: string[] }).additional;
     });
-    // Native saveSettings emits settings_updated only after a successful save.
-    const saveSettings = vi.fn(async () => {
+    // SillyTavern's debounced save emits settings_updated only after a successful save.
+    const saveSettingsDebounced = vi.fn(() => {
       if (!persistSettings) return;
       persistedAdditional = pendingAdditional;
       emit('settings_updated');
     });
+    // Helper's immediate save would submit the same settings a second time.
+    const saveSettings = vi.fn(async () => undefined);
     let persistedSettingsOverride: string | null = null;
     const fetch = vi.fn(async () => ({
       ok: true,
@@ -334,16 +352,10 @@ describe('Workshop Tavern lifecycle bridge', () => {
       eventRemoveListener,
       builtin: { saveSettings },
       SillyTavern: {
-        getContext: () => ({ getRequestHeaders: () => ({}) }),
+        getContext: () => ({ getRequestHeaders: () => ({}), saveSettingsDebounced }),
       },
     });
 
-    expect(() => createWorkshopTavernOwnerBridge(
-      withRequiredOwnerCapabilities({
-        ...(source as unknown as Record<string, unknown>),
-        builtin: {},
-      } as unknown as Window),
-    )).toThrow('builtin.saveSettings');
     const bridge = createWorkshopTavernOwnerBridge(
       withRequiredOwnerCapabilities(source),
     );
@@ -371,7 +383,7 @@ describe('Workshop Tavern lifecycle bridge', () => {
     expect(setCurrentCharLorebooks).toHaveBeenCalledWith(
       { additional: targetBindings.additional },
     );
-    expect(saveSettings).toHaveBeenCalledOnce();
+    expect(saveSettingsDebounced).toHaveBeenCalledOnce();
     persistSettings = false;
     persistedAdditional = currentBindings.additional;
     vi.useFakeTimers();
@@ -388,7 +400,7 @@ describe('Workshop Tavern lifecycle bridge', () => {
     // A decodable readback that lacks the target is not a settings structure error.
     expect(diagnoseTavernHostFailure(unsaved)).toEqual({ reason: 'readback-mismatch' });
     expect(setCurrentCharLorebooks).toHaveBeenCalledTimes(2);
-    expect(saveSettings).toHaveBeenCalledTimes(2);
+    expect(saveSettingsDebounced).toHaveBeenCalledTimes(2);
     persistSettings = true;
     persistedSettingsOverride = JSON.stringify({ world_info_settings: {} });
     const malformed = await rebind(
@@ -419,7 +431,7 @@ describe('Workshop Tavern lifecycle bridge', () => {
       targetBindings,
     )).rejects.toThrow('persistence was not confirmed');
     expect(setCurrentCharLorebooks).toHaveBeenCalledTimes(2);
-    expect(saveSettings).toHaveBeenCalledTimes(2);
+    expect(saveSettingsDebounced).toHaveBeenCalledTimes(2);
     persistedSettingsOverride = JSON.stringify({
       world_info_settings: {
         world_info: {
@@ -456,11 +468,11 @@ describe('Workshop Tavern lifecycle bridge', () => {
       'binding target changed',
     );
     expect(setCurrentCharLorebooks).toHaveBeenCalledTimes(2);
+    expect(saveSettings).not.toHaveBeenCalled();
   });
 
   it.each([
-    // Settings still loading, or a response-length override, defer the save to its debounce.
-    ['native saveSettings defers the save', 'deferred'],
+    ['the debounced save runs a second later', 'deferred'],
     ['an earlier save without the change completes first', 'stale-save'],
   ] as const)('confirms bindings once SillyTavern saves them although %s', async (_label, host) => {
     vi.useFakeTimers();
@@ -474,8 +486,9 @@ describe('Workshop Tavern lifecycle bridge', () => {
         persistedAdditional = pendingAdditional;
         emit('settings_updated');
       }, 1_000);
-      // Native saveSettings returns at once in these states and saves on its debounce.
-      const saveSettings = vi.fn(async () => {
+      // The debounced save runs later; so does native saveSettings while settings
+      // load or a response-length override is active.
+      const saveSettingsDebounced = vi.fn(() => {
         if (host === 'stale-save') emit('settings_updated');
         persistLater();
       });
@@ -488,8 +501,7 @@ describe('Workshop Tavern lifecycle bridge', () => {
         setCurrentCharLorebooks: vi.fn((bindings: unknown) => {
           pendingAdditional = (bindings as { additional: string[] }).additional;
         }),
-        builtin: { saveSettings },
-        SillyTavern: { getContext: () => ({ getRequestHeaders: () => ({}) }) },
+        SillyTavern: { getContext: () => ({ getRequestHeaders: () => ({}), saveSettingsDebounced }) },
       });
       const rebind = createWorkshopTavernOwnerBridge(withRequiredOwnerCapabilities(source))
         .rebindWorkshopCharacterWorldbooks as (...args: unknown[]) => Promise<void>;
@@ -530,15 +542,14 @@ describe('Workshop Tavern lifecycle bridge', () => {
       resolveSettings = resolve;
     });
     const setCurrentCharLorebooks = vi.fn();
-    const saveSettings = vi.fn(async () => undefined);
+    const saveSettingsDebounced = vi.fn();
     const source = ownerSource({
       fetch: vi.fn(() => settings),
       getCurrentCharacterId: vi.fn(() => currentCharacterId),
       getCharWorldbookNames: vi.fn(() => observedBindings),
       setCurrentCharLorebooks,
-      builtin: { saveSettings },
       SillyTavern: {
-        getContext: () => ({ getRequestHeaders: () => ({}) }),
+        getContext: () => ({ getRequestHeaders: () => ({}), saveSettingsDebounced }),
       },
     });
     const bridge = createWorkshopTavernOwnerBridge(
@@ -587,7 +598,7 @@ describe('Workshop Tavern lifecycle bridge', () => {
 
     await outcome;
     expect(setCurrentCharLorebooks).not.toHaveBeenCalled();
-    expect(saveSettings).not.toHaveBeenCalled();
+    expect(saveSettingsDebounced).not.toHaveBeenCalled();
   });
 
   it('captures native Regex execution gates and the active preset source', () => {
