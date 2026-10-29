@@ -27,6 +27,11 @@
 > Revised on 2026-10-26: package-script support no longer depends on Script
 > Review, and native contracts were rechecked against local JS-Slash-Runner
 > `cee1fb4503679efeaba0def4d42d19eaf87bd29c`.
+>
+> Revised on 2026-10-29: Script Review classifies with OpenAI Decisions
+> (`gpt-6-luna`) through Cloudflare AI Gateway on the Workflow's Workers AI
+> binding instead of Clef; input too large for it is reviewed by the Agent
+> unclassified.
 
 Native package-script support is delivered through the specification's
 [implementation milestones](../compose/spec/workshop-package-scripts.md#implementation-milestones).
@@ -122,9 +127,10 @@ migration policy.
    dependencies and final analysis settlement, with a `Think` Agent in a
    Cloudflare Durable Object. Run original-source JS-X-Ray scanning
    and optional webcrack in parallel in the Sandbox; scan derived code after
-   webcrack produces it. Call Clef directly from a Workflow step through its
-   Workers AI binding. Analysis state never blocks a human decision, and model
-   risk never decides approval. Tool or Clef failures retain
+   webcrack produces it. Classify from a Workflow step with OpenAI Decisions
+   (`gpt-6-luna`) through AI Gateway on its Workers AI binding. Analysis state
+   never blocks a human decision, and model risk never decides approval. Tool
+   or classification failures retain
    partial evidence, prevent Agent bypass and still attempt the remaining stages
    when their source and runtimes are available. A decision made while analysis
    evidence is shown records that specific attempt/report and state, which later
@@ -230,8 +236,9 @@ actual owners. Additional guards or recovery mechanisms require a demonstrated
 failure in the real integration, rather than being added preemptively.
 
 Server-side analysis tools run in a Sandbox with recorded versions and outbound
-network access disabled. Clef calls use the Workflow's Workers AI binding;
-Agent execution and its model calls stay in the Durable Object. The Workflow
+network access disabled. Classifier calls use the Workflow's Workers AI binding
+and the environment's AI Gateway; Agent execution and its model calls stay in
+the Durable Object. The Workflow
 retains deterministic orchestration and the bypass decision; an Agent turn
 completing does not by itself complete the analysis. This does not change
 Tavern's native runtime. Tool failures and model findings remain visible evidence
