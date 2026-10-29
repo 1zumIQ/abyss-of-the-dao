@@ -14,7 +14,7 @@ const ScriptReviewReportSchemaVersion = 1 as const;
 /** Upper bound for one stored report body; reports beyond it are incomplete analysis. */
 export const SCRIPT_REVIEW_REPORT_MAX_BYTES = 2 * 1024 * 1024;
 export const SCRIPT_REVIEW_SNIPPET_MAX_BYTES = 4 * 1024;
-const SCRIPT_REVIEW_REPORT_MAX_COMMENTS = 200;
+export const SCRIPT_REVIEW_REPORT_MAX_COMMENTS = 200;
 // Matches the Registry ReleaseDocument entry ceiling, so every script can be classified.
 const SCRIPT_REVIEW_MAX_CLASSIFIED_SCRIPTS = 4_096;
 const BYPASS_SCORE_TOLERANCE = 1e-9;

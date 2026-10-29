@@ -315,6 +315,10 @@ export default defineConfig(({ command }) => ({
                 remote: true,
               }] }
             : {}),
+          // The Script Review Sandbox needs Docker locally, so development opts in.
+          ...(process.env.DAOYUAN_WORKSHOP_SCRIPT_REVIEW_CONTAINERS === 'true'
+            ? { dev: { ...config.dev, enable_containers: true } }
+            : {}),
         };
       },
       // Fixed per-zone inspector port so simultaneous zone dev servers
