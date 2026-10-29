@@ -72,6 +72,7 @@ const requiredOwnerContextFunctions = [
   'getRequestHeaders',
   'selectCharacterById',
   'reloadCurrentChat',
+  'saveSettingsDebounced',
 ] as const;
 
 type TavernEventSubscription = Readonly<{
@@ -90,7 +91,6 @@ type TavernEventRemoveListener = (
   listener: TavernEventListener,
 ) => unknown;
 
-type TavernSettingsWriter = () => Promise<void>;
 
 type RegexExecutionCapture = Readonly<{
   extensionEnabled: boolean;
@@ -1452,14 +1452,14 @@ async function setWorkshopWorldbookEntriesEnabled(
 
 /**
  * Confirms that SillyTavern persisted the additional bindings an operation
- * changed in memory. Native saveSettings resolves without saving while
- * settings are still loading or a response-length override is active (it
- * reschedules its debounced save instead) and after a request it caught as
- * failed, so its promise is not completion. A successful save emits
- * `settings_updated`; each one after the operation began is checked against
- * the persisted settings, because a save whose payload predates the change
- * emits it too. Without a matching save before the deadline the readback
- * stays a mismatch.
+ * changed in memory. Nothing awaitable reports that: a debounced save returns
+ * nothing, and native saveSettings resolves without saving while settings are
+ * still loading or a response-length override is active (it reschedules its
+ * debounced save instead) and after a request it caught as failed. A
+ * successful save emits `settings_updated`; each one after the operation
+ * began is checked against the persisted settings, because a save whose
+ * payload predates the change emits it too. Without a matching save before
+ * the deadline the readback stays a mismatch.
  */
 async function confirmPersistedAdditionalBindings(
   sourceWindow: Window,
@@ -1510,6 +1510,17 @@ async function confirmPersistedAdditionalBindings(
   }
 }
 
+/**
+ * Changes only the current character's additional bindings and persists them
+ * with one settings save. Tavern Helper's setCurrentCharLorebooks (4.9-4.11)
+ * writes `world_info.charLore` in memory and always schedules SillyTavern's
+ * saveSettingsDebounced together with saveCharacterDebounced. Scheduling the
+ * same debounced save again through the public context resets that one timer,
+ * so the change has a save whatever the setter does, without the second,
+ * immediate settings POST a direct saveSettings would add. The character
+ * save cannot be avoided: neither host exposes cancelDebounce,
+ * saveCharacterDebounced or a settings-only charLore setter.
+ */
 async function rebindWorkshopCharacterWorldbooks(
   sourceWindow: Window,
   eventOn: TavernEventOn,
@@ -1517,7 +1528,6 @@ async function rebindWorkshopCharacterWorldbooks(
   expectedCharacterId: unknown,
   expectedBindingsInput: unknown,
   targetBindingsInput: unknown,
-  saveSettings: TavernSettingsWriter,
 ): Promise<void> {
   if (typeof expectedCharacterId !== 'string') {
     throw new TypeError('Workshop character binding target is invalid');
@@ -1576,7 +1586,8 @@ async function rebindWorkshopCharacterWorldbooks(
       await setCurrentCharLorebooks.call(sourceWindow, {
         additional: targetBindings.additional,
       });
-      await saveSettings();
+      const context = getSillyTavernContext(sourceWindow);
+      (context.saveSettingsDebounced as () => unknown).call(context);
     },
   );
 }
@@ -1615,11 +1626,6 @@ export function createWorkshopTavernOwnerBridge(
   const createOrReplaceWorldbook = createOrReplaceWorldbookCandidate as (
     ...args: unknown[]
   ) => unknown;
-  const builtin = source.builtin;
-  if (!isRecord(builtin) || typeof builtin.saveSettings !== 'function') {
-    throwMissingHostApi('JS-Slash-Runner', 'builtin.saveSettings');
-  }
-  const saveSettings = builtin.saveSettings.bind(builtin) as TavernSettingsWriter;
   const persistedWorldbooks = createPersistedWorldbookStore(sourceWindow);
   Object.assign(bridge, createWorkshopReadBridge(sourceWindow, persistedWorldbooks));
   // In-flight host Worldbook loads, shared because they cannot be aborted.
@@ -1677,7 +1683,6 @@ export function createWorkshopTavernOwnerBridge(
     expectedCharacterId,
     expectedBindings,
     targetBindings,
-    saveSettings,
   );
   bridge.onChatChanged = (listener: unknown): TavernEventSubscription => {
     if (typeof listener !== 'function') {
