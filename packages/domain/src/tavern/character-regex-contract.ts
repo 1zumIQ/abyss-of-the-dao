@@ -84,6 +84,19 @@ export function workshopCharacterPoolReplaceString(
 }
 
 /**
+ * Reviewed `findRegex` of a generated character-pool Regex: its placeholder as
+ * a global expression with the opening slash SillyTavern needs to read the
+ * flag. The cards' source expressions are non-global, so only the first of
+ * several placeholders in an entry was replaced, and one is missing its
+ * opening slash, which makes SillyTavern read `/g` as literal text. Generated
+ * Regex are Workshop-owned, so they carry the corrected expression; source
+ * Regex stay as the card authored them.
+ */
+export function workshopCharacterPoolFindRegex(slot: string): string {
+  return `/\\[${slot}\\]/g`;
+}
+
+/**
  * `replaceString` values generated before the Runtime-absent fallback. Cards
  * that installed the Workshop implementation then still carry them, so
  * readers recognize these bytes as the same reviewed implementation.

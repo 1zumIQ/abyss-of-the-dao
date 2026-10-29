@@ -11,8 +11,9 @@ import type { RuntimeCharacterSeed, WorkshopCharacters } from './content';
  * Generated character-pool Regex replace placeholders after World Info has
  * been scanned, so the names they insert cannot activate entries by
  * themselves. Before each generation's scan, this selects once, supplies the
- * effective slots' names as scan-only input, and keeps that selection for the
- * Regex calls of the same generation.
+ * effective slots' names, plus an authored key for an entry not keyed by its
+ * name, as scan-only input, and keeps that selection for the Regex calls of
+ * the same generation.
  */
 
 type LegacySelection = NonNullable<
@@ -122,6 +123,7 @@ function generationBridge(bridge: unknown): CharacterPoolGenerationBridge | null
 export function connectCharacterPoolPreparation(
   bridge: unknown,
   select: (seed: RuntimeCharacterSeed) => Promise<LegacySelection | null>,
+  scanTerms: (names: readonly string[]) => readonly string[],
   report: (error: unknown) => void,
 ): CharacterPoolPreparation | null {
   const host = generationBridge(bridge);
@@ -181,7 +183,7 @@ export function connectCharacterPoolPreparation(
         selection,
       });
       host.setCharacterPoolScanInput(
-        slots.slotIndexes.map((slotIndex) => selection[slotIndex]).join('\n'),
+        scanTerms(slots.slotIndexes.map((slotIndex) => selection[slotIndex])).join('\n'),
       );
     } catch (error) {
       // The scan input is written last, so a failure leaves none behind.

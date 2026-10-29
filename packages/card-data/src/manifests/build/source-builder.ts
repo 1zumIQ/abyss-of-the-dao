@@ -9,7 +9,10 @@ import {
   projectWorkshopDymodWorldbookObservableV1,
 } from '@daoyuan/rules/tavern-projection';
 import { workshopDymodRegexEntrySchemaV1 } from '@daoyuan/domain/dymod/contracts';
-import { workshopCharacterPoolReplaceString } from '@daoyuan/domain/tavern/character-regex-contract';
+import {
+  workshopCharacterPoolFindRegex,
+  workshopCharacterPoolReplaceString,
+} from '@daoyuan/domain/tavern/character-regex-contract';
 import {
   workshopTavernRegexSchemaV1,
   workshopTavernObservableHashPayloadV1,
@@ -266,6 +269,7 @@ export function buildWorkshopCharacterPoolArtifacts(
         derivedFromEntryId: sourceEntryId,
         tavernRegex: {
           ...tavernRegex,
+          findRegex: workshopCharacterPoolFindRegex(placeholder),
           replaceString: workshopCharacterPoolReplaceString(coreVersion, slotIndex),
         },
       });

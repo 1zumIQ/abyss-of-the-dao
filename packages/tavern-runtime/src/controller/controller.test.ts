@@ -3128,9 +3128,12 @@ describe('Workshop Tavern controller', () => {
         { name: 'Other', entries: [{ ...builtin, strategy: { ...builtin.strategy, keys: ['无关角色'] } }] },
       ],
     };
-    expect(await readWorkshopTavernRuntimeContent(adapter)).toMatchObject({
+    const primaryOnly = await readWorkshopTavernRuntimeContent(adapter);
+    expect(primaryOnly).toMatchObject({
       entities: [], enabledBuiltinEntryUids: [42], worldbookNames: ['Primary'],
     });
+    // The authored keys stay available when they differ from the title.
+    expect(primaryOnly.builtinPrimaryKeys.get(42)).toEqual(['自定义关键词']);
 
     const harness = createHarness(adapter);
     const initial = await capture(harness);
