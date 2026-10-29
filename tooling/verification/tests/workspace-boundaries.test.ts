@@ -69,6 +69,16 @@ describe('workspace boundary registries', async () => {
       expect(lintDependencies).toContain(`${name}#boundaries`);
     }
   });
+
+  it.each(['packages/editor', 'packages/validation', 'packages/review', 'packages/publication'])(
+    'forbids %s to import Script Review',
+    (dir) => {
+      const forbiddenRoots = (full.forbiddenImports ?? [])
+        .filter(({ packageName }) => packageName === '@daoyuan/script-review')
+        .map(({ sourceRoot }) => sourceRoot);
+      expect(forbiddenRoots.some((root) => root === dir || root.startsWith(`${dir}/`))).toBe(true);
+    },
+  );
 });
 
 describe('workspace boundary ownership', () => {

@@ -225,6 +225,8 @@ export default {
   entryFamilies: {
     'entry-kind-behavior': ['editor.authoring.ui.editor.entries.kinds', 'editor.domain.kinds'],
   },
+  // Script entry authoring never depends on Script Review analysis.
+  forbiddenImports: { workspace: ['@daoyuan/script-review'] },
   srcTopLevelRoots: ['packages/editor/src'],
   strictSourceRoots: ['packages/editor/src'],
 } satisfies WorkspaceBoundaries;

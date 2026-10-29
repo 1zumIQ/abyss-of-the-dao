@@ -5,6 +5,7 @@ import {
   doublePrecision,
   foreignKey,
   index,
+  integer,
   jsonb,
   pgTable,
   text,
@@ -28,7 +29,9 @@ import { workshopSubmissions } from './validation';
 /**
  * Advisory Script Review analysis of one committed frozen Submission. Each
  * retry is a new row; a settled row and its private R2 report descriptor are
- * immutable history. The Script Review capability owns the repositories.
+ * immutable history. A pending row also carries its Workflow dispatch lease
+ * and the run it acknowledged. The Script Review capability owns the
+ * repositories.
  */
 export const workshopScriptReviewAttempts = pgTable('workshop_script_review_attempts', {
   attemptId: uuid('attempt_id').primaryKey(),
@@ -45,6 +48,10 @@ export const workshopScriptReviewAttempts = pgTable('workshop_script_review_atte
   reportEtag: text('report_etag'),
   failureEnvelope: jsonb('failure_envelope').$type<unknown>(),
   failureHash: text('failure_hash'),
+  workflowRunId: text('workflow_run_id'),
+  dispatchAttemptCount: integer('dispatch_attempt_count').notNull().default(0),
+  dispatchLeaseToken: uuid('dispatch_lease_token'),
+  dispatchLeaseExpiresAt: timestamp('dispatch_lease_expires_at', { withTimezone: true, mode: 'date' }),
   createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' })
     .notNull()
     .defaultNow(),
@@ -109,6 +116,18 @@ export const workshopScriptReviewAttempts = pgTable('workshop_script_review_atte
     ) is true`,
   ),
   check(
+    'workshop_script_review_attempts_dispatch_shape',
+    sql`(${table.dispatchAttemptCount} >= 0
+      and (${table.dispatchLeaseToken} is null) = (${table.dispatchLeaseExpiresAt} is null)
+      and (${table.dispatchLeaseToken} is null or ${uuidV7Check(table.dispatchLeaseToken)})
+      and (${table.workflowRunId} is null or (
+        char_length(${table.workflowRunId}) between 1 and 512
+        and ${table.workflowRunId} = btrim(${table.workflowRunId})
+      ))
+      and (${table.dispatchLeaseToken} is null
+        or (${table.status} = 'pending' and ${table.workflowRunId} is null))) is true`,
+  ),
+  check(
     'workshop_script_review_attempts_timestamps',
     sql`(${table.updatedAt} >= ${table.createdAt}
       and (${table.startedAt} is null or ${table.startedAt} >= ${table.createdAt})
@@ -118,6 +137,9 @@ export const workshopScriptReviewAttempts = pgTable('workshop_script_review_atte
   uniqueIndex('workshop_script_review_attempts_initial_unique')
     .on(table.submissionId)
     .where(sql`${table.reason} = 'initial'`),
+  uniqueIndex('workshop_script_review_attempts_workflow_run_unique')
+    .on(table.workflowRunId)
+    .where(sql`${table.workflowRunId} is not null`),
   uniqueIndex('workshop_script_review_attempts_active_unique')
     .on(table.submissionId)
     .where(sql`${table.status} in ('pending', 'running')`),

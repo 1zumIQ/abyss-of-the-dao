@@ -54,6 +54,7 @@ const workshopFailureSubsystemSchema = z.enum([
   'publication',
   'registry',
   'review',
+  'script_review',
   'session',
   'validation',
 ]);

@@ -56,9 +56,28 @@ export interface WorkshopWorkflowDispatchPublicationPersistence<Transaction> {
   ): Promise<boolean>;
 }
 
+/** Lease, acknowledgement and start-failure writes of Script Review attempts; Script Review implements it. */
+export interface WorkshopWorkflowDispatchScriptReviewPersistence<Transaction> {
+  claimScriptReview(
+    transaction: Transaction,
+    attemptId: string,
+  ): Promise<WorkshopWorkflowDispatchClaim | null>;
+  acknowledgeScriptReview(
+    transaction: Transaction,
+    claim: WorkshopWorkflowDispatchClaim,
+    workflowRunId: string,
+  ): Promise<WorkshopWorkflowDispatchAcknowledgement>;
+  failScriptReview(
+    transaction: Transaction,
+    claim: WorkshopWorkflowDispatchClaim,
+    failure: WorkshopWorkflowDispatchFailure,
+  ): Promise<boolean>;
+}
+
 export type WorkshopWorkflowDispatchPersistence<Transaction> =
   & WorkshopWorkflowDispatchValidationPersistence<Transaction>
-  & WorkshopWorkflowDispatchPublicationPersistence<Transaction>;
+  & WorkshopWorkflowDispatchPublicationPersistence<Transaction>
+  & WorkshopWorkflowDispatchScriptReviewPersistence<Transaction>;
 
 /** The persisted dispatch failure envelope and its identity hash. */
 export function encodeWorkshopWorkflowDispatchFailure(failure: WorkshopWorkflowDispatchFailure) {
