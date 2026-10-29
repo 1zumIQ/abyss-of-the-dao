@@ -10,11 +10,12 @@ records the decision and its rationale.
 **Script Review is partly implemented.** `@daoyuan/script-review` holds its
 attempt and report contracts, attempt repositories, private report storage,
 attempt admission, Workflow dispatch persistence, the analysis Workflow core
-and its JS-X-Ray, webcrack and classification stages; Workshop admits attempts
-after each committed script-bearing submission and configures the Agent,
-Workflow, Sandbox and AI Gateway binding that run them. Agent review, report
-presentation and decision binding remain target ownership only, so each started
-attempt settles `failed` with its incomplete checks.
+and its JS-X-Ray, webcrack, classification and Agent review stages, with the
+Agent's settings policy, review skill and bundled project documents; Workshop
+admits attempts after each committed script-bearing submission and configures
+the Agent, Workflow, Sandbox, settings object, AI Gateway binding and provider
+secrets that run them. Report presentation and decision binding remain target
+ownership only.
 
 ## Package boundaries
 
@@ -186,7 +187,9 @@ Analysis attempts and publication attempts have separate identities and lifecycl
 
 Script Review assembles trusted reference material from Tavern Helper documentation,
 source code and project-authored documents for its review skills. Those references
-retain their existing code/contract owners and do not redefine Domain/Rules policy.
+retain their existing code/contract owners and do not redefine Domain/Rules policy:
+the bundled project documents are a generated copy of named sections that a test
+keeps identical to the owning documents.
 
 Script entry support does not depend on Script Review. Editor owns the
 transaction admitting a frozen Submission, currently committed by Validation's

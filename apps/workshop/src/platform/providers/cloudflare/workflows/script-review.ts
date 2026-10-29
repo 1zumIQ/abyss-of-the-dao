@@ -11,6 +11,7 @@ import { registerWorkshopObservability } from '@/platform/providers/cloudflare/o
 import { createWorkshopScriptReviewAnalysis } from '@/platform/script-review/analysis';
 
 import type { WorkshopScriptReviewAgent } from '../script-review-agent';
+import { createWorkshopScriptReviewAgentRuntime } from '../script-review-agent-runtime';
 import { createWorkshopScriptReviewClassifier } from '../script-review-classifier';
 import { openWorkshopScriptReviewSandbox } from '../script-review-sandbox';
 
@@ -52,6 +53,8 @@ export class WorkshopScriptReviewWorkflow extends ThinkWorkflow<WorkshopScriptRe
         ),
         derivedViews: derivedViewStore(this.agent),
         classifier: createWorkshopScriptReviewClassifier(this.env),
+        agent: createWorkshopScriptReviewAgentRuntime(this.env, this.agent),
+        releaseAgent: () => this.agent.releaseReview(),
       })(
         { payload: event.payload, workflowRunId: event.instanceId },
         analysisStep(step),

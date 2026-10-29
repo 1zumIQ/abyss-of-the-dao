@@ -2,8 +2,8 @@
 
 > Status: Draft; basic design agreed on 2026-10-19. Attempt and report
 > persistence, attempt admission and dispatch implemented on 2026-10-28, and the
-> analysis Workflow core, settlement, Sandbox tool stages and classification on
-> 2026-10-29; Agent review, report presentation and decision binding are
+> analysis Workflow core, settlement, Sandbox tool stages, classification and
+> Agent review on 2026-10-29; report presentation and decision binding are
 > pending.
 >
 > Decision timing and failure handling clarified on 2026-10-20.
@@ -43,6 +43,13 @@
 > the classifier changed from Clef to OpenAI Decisions (`gpt-6-luna`) through
 > Cloudflare AI Gateway, and its question set, size bound and routing record
 > were agreed.
+>
+> Agent review implemented on 2026-10-29
+> ([#347](https://github.com/1zumIQ/abyss-of-the-dao/issues/347)). The same day
+> the operator-edited provider settings, their secrets, the pinned Tavern Helper
+> snapshot, location resolution and Agent release were agreed, and the Tavern
+> Helper reference wording was corrected: the JS-Slash-Runner checkout is not
+> committed.
 
 Script Review is delivered separately from native package-script support, which
 does not depend on it. `@daoyuan/script-review` holds the attempt and formal
@@ -54,10 +61,12 @@ dispatch to the attempt's Agent, which starts the analysis Workflow. The core
 runs and settles every started attempt. Its [Sandbox tool stages](#sandbox-tool-stages)
 run JS-X-Ray and webcrack in a per-stage-run Cloudflare Sandbox container, and
 its [classification stage](#classification-stage) asks `gpt-6-luna` the fixed
-risk questions through each environment's AI Gateway. The Agent model is not
-configured yet: that stage fails as not yet available, so every attempt settles
-`failed` (at `agent_review` when the earlier stages complete) with a report of
-its tool findings, classifications and incomplete checks.
+risk questions through each environment's AI Gateway, and its
+[Agent review stage](#agent-review-stage) runs one Think review turn with the
+provider and model operators configure. Until an environment has Agent settings,
+credentials and its Tavern Helper snapshot, that stage fails retryably, so every
+attempt there settles `failed` with a report of its tool findings,
+classifications and incomplete checks.
 Report presentation and the decision binding remain requirements only, and no
 deployment evidence of the analysis runtime exists yet.
 Deleting a package before its first publish removes its attempt rows with the
@@ -300,9 +309,11 @@ registered run is permanent. Known limits until later recovery work:
 - A Workflow run that fails before its start step, or exhausts the bounded
   retries of its start or settle step, leaves the attempt `pending` or
   `running`; there is no execution recovery scan or retry admission route yet.
-- Each attempt's Agent keeps its Workflow tracking record and the derived
-  views in its review workspace; releasing Agent state arrives with the Agent
-  review stage.
+- Once its attempt is settled, the attempt's Agent destroys its storage:
+  review materials, references, conversation and settings. A failed release is
+  reported and leaves that state in place; an Agents SDK completion callback
+  after the release may recreate an empty object holding only its Workflow
+  tracking record.
 
 The analysis dispatch branch calls the attempt's Agent to start the Workflow with
 `runWorkflow()`, preserving stable attempt/workflow identities for redelivery.
@@ -324,7 +335,8 @@ attempt repositories, private report store and stage implementations
    dispatch already acknowledged it, and only that run starts or settles it, so
    a competing or replayed run returns without analysing or settling.
 2. Prechecks the attempt's review configuration and the verified frozen script
-   entries; after a failed precheck it attempts no later stage.
+   entries; after a failed precheck it attempts no later stage. Otherwise it
+   snapshots the Agent's settings for the whole attempt.
 3. Runs the original-source scan in parallel with webcrack, and the
    derived-source scan only on webcrack's output.
 4. Runs classification once both branches settled. The classifier's probabilities count
@@ -413,16 +425,48 @@ owns the AI binding, the gateway choice and its deployment.
 | Local development | There is no AI binding unless `DAOYUAN_WORKSHOP_SCRIPT_REVIEW_AI=true`, so classification fails as `SCRIPT_REVIEW_CLASSIFIER_UNAVAILABLE` (retryable) and the Agent still runs. Opting in classifies through the local gateway, a remote call billed to the account. |
 | Evidence | On 2026-10-29 the shared fixtures went through AI Gateway's REST `/ai/run` with this question set. The strongest risk was 0.05 for the clean script, and 1 for `hidden_behavior` (obfuscated-benign), `remote_code` (remote code loading), `data_exfiltration` (data exfiltration) and both `reviewer_manipulation` and `data_exfiltration` (prompt injection); calls took 0.7–4.5 s for about 1.3–2.5 thousand input tokens. The Worker binding path and the named gateways await Preview evidence. |
 
+### Agent review stage
+
+The Agent review stage (`@daoyuan/script-review/workflow/agent-stage`) receives
+one App port, the Agent runtime: the operator-edited settings object, this
+Worker's provider credentials, the private Tavern Helper snapshot and the
+attempt's Agent. Script Review owns the settings policy
+(`@daoyuan/script-review/domain/agent-settings`), the review skill, the bundled
+project documents, the materials layout, the tool allow-list, the answer schema
+and location resolution (`@daoyuan/script-review/workflow/agent-review`);
+Workshop owns the settings Durable Object, the model providers, the Agent's Think
+hooks, the upload command and the read-only administration route.
+
+| Concern | Behavior |
+| --- | --- |
+| Settings | The singleton `WorkshopScriptReviewSettings` object holds `providers` rows (`provider`, `access`, `base_url`, `api_key_secret`, `gateway`) and one `agent` row (`provider`, `model`, `effort`, `max_steps` default 120 within 1–200, `prompt_timeout_minutes` default 10 within 1–30). Access is `openai-compatible` (chat completions at an https base URL), `openai-responses`, `anthropic` or `ai-gateway` (a catalog or Workers AI model through the environment's Script Review gateway, or the row's own gateway). Operators edit rows only through Cloudflare's Durable Object data studio or API; Workshop offers administrators only `GET /workshop/api/admin/script-review/agent-settings`, which shows the decoded settings and whether the key is set, never a key. Every read is validated: no `agent` row is `SCRIPT_REVIEW_AGENT_UNCONFIGURED`, any invalid column `SCRIPT_REVIEW_AGENT_SETTINGS_INVALID` naming the columns, both retryable. |
+| Credentials | A direct provider's key lives in the Worker secret its row names, which must start with `SCRIPT_REVIEW_AGENT_KEY_`, so a row cannot send any other binding to its endpoint. AI Gateway access uses the `AI` binding and the gateway's Unified Billing. A missing secret or binding is `SCRIPT_REVIEW_AGENT_UNCONFIGURED`. |
+| Snapshot | A `snapshot agent settings` step after the precheck fixes the settings and the reference revisions for the whole attempt, so retries and replays use them and later changes apply to later attempts. The core records the model as `<access>:<provider>/<model>@<effort>` beside the classifier, and the `tavern-helper` and `project-documents` revisions; base URLs and keys are never recorded. A threshold bypass records no Agent model. |
+| Materials | `review with agent: prepare workspace` reads the verified frozen review subject and writes, under `/workspace/review/`: `INDEX.md` (project-written; it names only entry IDs and paths), each script's authored content byte for byte (`scripts/<entryId>/source.txt`) and fields (`entry.json`: name, description, buttons, initial data, enabled state), the package summary and README, the tool findings and, when classification ran, its probabilities labelled as routing hints. Derived views stay where deobfuscation wrote them. It copies the pinned Tavern Helper snapshot's resources beside its projected `SKILL.md` in `/workspace/.agents/skills/tavern-helper/`, so file tools search them, and stores the settings for the review turn. |
+| References | The bundled `script-review` skill carries the review procedure and, as resources, the script-review sections of the [package script specification](./workshop-package-scripts.md), a generated copy a test keeps identical to its source; its revision is the SHA-256 of both. The `tavern-helper` skill is the uploaded snapshot (`src/`, `@types/`, `SKILL.md`, then `MANIFEST.json`) under `script-review/references/<commit>/` in the private bucket. A missing manifest, or one of another revision, is `SCRIPT_REVIEW_AGENT_REFERENCES_UNAVAILABLE` (retryable); a resource missing while the workspace is prepared fails that step. |
+| Tools | Each turn offers only `read`, `ls`, `find`, `grep`, `activate_skill`, `read_skill_resource` and Think's context loading and search tools, plus the SDK's final-answer tool; the instructions are a read-only context block. `write`, `edit`, `delete`, `exec`, `set_context`, skill scripts, fetching and any other tool are neither offered nor run: a call the model emits anyway is blocked. Nothing in the materials reaches the instructions, the prompt or the tool selection. |
+| Turn | One `step.prompt()` per attempt covers every analysed script, with the configured steps and timeout; the core caps the wait at 30 minutes. The prompt names only the attempt and `INDEX.md`. The model is built for each turn from the stored settings, with the effort as provider options. |
+| Answer | A per-run Zod schema: an overview, one summary for every analysed script exactly once, and at most 50 comments (fewer when the tool findings leave less of the report's 200) with the report comment's title, risk level, location and evidence rules, the script, the view (`original` or a derived view ID) and an explanation of at most 2,000 characters. Think validates it again when the Workflow resumes, unknown keys are dropped, and the overall review is the overview followed by each script's summary within its 20,000-character limit; a submission whose summaries cannot fit fails as `SCRIPT_REVIEW_AGENT_TOO_MANY_SCRIPTS` (not retryable). |
+| Locations | `review with agent: resolve locations` rereads the verified source and the listed derived views and resolves each comment's location (`\n`-counted lines, 1-based UTF-16 columns, exclusive end) in the real text. A location outside the text, splitting a character, naming only whitespace or citing a view the script does not have fails the stage as `SCRIPT_REVIEW_AGENT_LOCATION_INVALID` (retryable); nothing is dropped or clamped. Snippets are the resolved text, shortened to 4 KiB with a note. Comments are `agent` comments in the report. |
+| Failure | A turn past its timeout is `SCRIPT_REVIEW_AGENT_TIMEOUT` (retryable). A provider error, a turn without a final answer or an answer failing its schema throws and settles as `SCRIPT_REVIEW_AGENT_REVIEW_FAILED` (retryable). Unverifiable source is `SCRIPT_REVIEW_SOURCE_UNAVAILABLE`. A finished turn is only the stage's input: the Workflow still settles from every stage outcome. |
+| Release | After the report is saved and the attempt settled, a `release agent` step has the Agent schedule its own destruction on its alarm, so the call returns before the object aborts; a failed release is reported and never changes the outcome. |
+| Local development | Without `DAOYUAN_WORKSHOP_SCRIPT_REVIEW_AI=true` there is no `AI` binding for AI Gateway access, and direct providers need their key secret in the local environment; otherwise the stage is unconfigured. |
+| Evidence | Unit tests drive the stage with scripted answers over the shared fixtures, including the prompt-injection fixture. No live provider run is recorded yet. |
+
 ### Tavern Helper and project references
 
 The first version provides a project-maintained reference directory containing:
 
-- Tavern Helper documentation, type declarations and typical usage examples.
+- Tavern Helper type declarations (`@types/`). The pinned checkout carries no
+  separate documentation or usage examples, so the first version adds none.
 - The Tavern Helper source tree, so the Agent can trace API implementation,
   runtime behavior and persistence instead of relying only on declarations or
-  a few preselected excerpts. Reuse the checked-in
-  [JS-Slash-Runner source](../../../third-party/JS-Slash-Runner/src/) and
-  [declarations](../../../third-party/JS-Slash-Runner/@types/).
+  a few preselected excerpts. The `src/` and `@types/` trees of one pinned
+  [JS-Slash-Runner](https://github.com/N0VI028/JS-Slash-Runner) commit are
+  uploaded to each deployment's private bucket from the local
+  [third-party checkout](../../development/third-party.md#script-reviews-tavern-helper-snapshot),
+  which is not committed (revised on 2026-10-29: the earlier wording called it
+  checked in). The upstream license is PolyForm Noncommercial 1.0.0.
 - Project-authored documentation relevant to script support and review,
   including publishing requirements, installation contracts, API behavior notes
   and review guidance.
@@ -455,7 +499,7 @@ selection; a fixed
 | `read` | Read submitted source, evidence, Helper implementation and reference documentation, including the ranges needed for a comment. |
 | `grep` | Search prepared materials for related behavior, calls and evidence. |
 | `activate_skill`, `read_skill_resource` | Load trusted review instructions and their bundled reference resources through the SDK's skill support. |
-| Configured SDK context tools | Load, search and manage the Agent's own context using the SDK's existing facilities. |
+| Configured SDK context tools | Load, search and manage the Agent's own context using the SDK's existing facilities. The first version configures only a read-only instructions block. |
 | SDK-managed final-answer tool | Return the structured overall review and inline comments through `step.prompt()`. |
 
 Submitted source and evidence remain read-only; activating a trusted skill or
@@ -466,7 +510,9 @@ or access database/R2 credentials. JS-X-Ray, webcrack and classification remain
 Workflow-controlled stages. Reuse SDK skill loading, tool selection and
 structured-result delivery rather than introducing a tool framework or custom
 report-upload tool. Preserve Think's structured-turn tool choice so the
-final-answer tool remains available.
+final-answer tool remains available. Think's own `write`, `edit` and `delete`
+workspace tools are left out of every turn, and a call to any tool outside the
+allow-list is blocked ([Agent review stage](#agent-review-stage)).
 
 The Agent returns review prose and comments identifying the script, original or
 derived view, and location. The Workflow validates the result with the owning
@@ -619,6 +665,7 @@ no detection-rate, latency, cost, deployment or live-host claim.
 - [Cloudflare Agents and Workflows](https://developers.cloudflare.com/agents/runtime/execution/run-workflows/)
 - [Think Workflow integration](https://developers.cloudflare.com/agents/harnesses/think/workflows/)
 - [Think tools and per-turn selection](https://developers.cloudflare.com/agents/harnesses/think/tools/)
+- [Agents SDK model providers](https://developers.cloudflare.com/agents/models/)
 - [Agent Skills](https://developers.cloudflare.com/agents/runtime/execution/agent-skills/)
 - [Cloudflare Agents tracing](https://developers.cloudflare.com/agents/runtime/operations/observability/tracing/)
 - [Workflow bindings](https://developers.cloudflare.com/workflows/get-started/guide/)
@@ -633,6 +680,8 @@ Sandbox, Workflow and Think boundaries were checked on 2026-10-21. Think tool an
 result delivery, Cloudflare-native tracing and R2 lifecycle references were
 checked on 2026-10-26. The Decisions request and answer shapes were checked
 live through AI Gateway's REST `/ai/run` on 2026-10-29 (see the
-[classification stage](#classification-stage)). These dates record the design
+[classification stage](#classification-stage)). Think 0.22.0's tool assembly,
+skill seeding and structured-turn handling were read in the installed SDK on
+2026-10-29 for the [Agent review stage](#agent-review-stage). These dates record the design
 evidence, not implementation or runtime verification of the Script Review
 capability.
