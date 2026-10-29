@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { workshopScriptEntryIds } from '@daoyuan/domain/entry-content/facts';
+import { workshopScriptEntryIds, workshopScriptEntrySources } from '@daoyuan/domain/entry-content/facts';
 import { WORKSHOP_ENTRY_KINDS } from '@daoyuan/domain/entry-content/kinds';
 
 describe('script entry IDs', () => {
@@ -15,5 +15,18 @@ describe('script entry IDs', () => {
       alpha: { type: 'script' },
       beta: { type: 'worldbook' },
     })).toEqual(['alpha', 'zeta']);
+  });
+});
+
+describe('script entry sources', () => {
+  it('pairs each script entry, sorted, with its authored code', () => {
+    expect(workshopScriptEntrySources({
+      zeta: { type: 'script', content: { content: 'render();' } },
+      alpha: { type: 'script', content: { content: '' } },
+      beta: { type: 'worldbook' },
+    })).toEqual([
+      { entryId: 'alpha', content: '' },
+      { entryId: 'zeta', content: 'render();' },
+    ]);
   });
 });

@@ -113,6 +113,18 @@ export function workshopScriptEntryIds(
     .sort());
 }
 
+type ScriptSourceEntry = Readonly<{ type: 'script'; content: Readonly<{ content: string }> }>;
+
+/** Each script entry's authored code, sorted by entry ID, as Script Review analyses it. */
+export function workshopScriptEntrySources(
+  entries: Readonly<Record<string, Readonly<{ type: Exclude<WorkshopEntryKind, 'script'> }> | ScriptSourceEntry>>,
+): readonly Readonly<{ entryId: string; content: string }>[] {
+  return Object.freeze(workshopScriptEntryIds(entries).map((entryId) => {
+    const entry = entries[entryId] as ScriptSourceEntry;
+    return Object.freeze({ entryId, content: entry.content.content });
+  }));
+}
+
 /** The members of an entry union that the Tavern host installs. */
 export type WorkshopInstallableEntry<Entry extends Readonly<{ type: WorkshopEntryKind }>> =
   Extract<Entry, Readonly<{ type: WorkshopInstallableEntryKind }>>;

@@ -11,9 +11,11 @@ import { rulesEntryKind, type AuthoringEntryFinding } from './kinds';
 
 export {
   ENTRY_RECURSION_ACTIVATION_FINDING_CODE,
+  tavernHelperScriptModule,
   WORKSHOP_SCRIPT_CODE_MAX_NESTING,
   type AuthoringEntryFinding,
   type ScriptCodeFindingCode,
+  type TavernHelperScriptModule,
 } from './kinds';
 
 /** Authoring policy only; shipped schemas continue accepting historical names. */

@@ -5,11 +5,13 @@ import type { AgentWorkflowEvent } from 'agents/workflows';
 
 import { scriptReviewWorkflowInputCodec } from '@daoyuan/script-review/domain/attempt';
 import type { ScriptReviewWorkflowStep } from '@daoyuan/script-review/workflow/analysis';
+import type { ScriptReviewDerivedViewStore } from '@daoyuan/script-review/workflow/sandbox';
 import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server';
 import { registerWorkshopObservability } from '@/platform/providers/cloudflare/observability';
 import { createWorkshopScriptReviewAnalysis } from '@/platform/script-review/analysis';
 
 import type { WorkshopScriptReviewAgent } from '../script-review-agent';
+import { openWorkshopScriptReviewSandbox } from '../script-review-sandbox';
 
 /**
  * Analysis step results are plain data, so the core's step drops only the
@@ -19,6 +21,15 @@ function analysisStep(step: ThinkWorkflowStep): ScriptReviewWorkflowStep {
   return Object.freeze({
     do: step.do.bind(step) as ScriptReviewWorkflowStep['do'],
     prompt: (name, options) => step.prompt(name, options),
+  });
+}
+
+/** The attempt Agent's review workspace, which holds the derived views. */
+function derivedViewStore(agent: DurableObjectStub<WorkshopScriptReviewAgent>): ScriptReviewDerivedViewStore {
+  return Object.freeze({
+    clear: () => agent.clearDerivedViews(),
+    write: (view, code) => agent.writeDerivedView(view, code),
+    read: (view) => agent.readDerivedView(view),
   });
 }
 
@@ -32,7 +43,14 @@ export class WorkshopScriptReviewWorkflow extends ThinkWorkflow<WorkshopScriptRe
   override async run(event: AgentWorkflowEvent<unknown>, step: ThinkWorkflowStep) {
     registerWorkshopObservability();
     try {
-      return await createWorkshopScriptReviewAnalysis()(
+      return await createWorkshopScriptReviewAnalysis({
+        openSandbox: (input, stage) => openWorkshopScriptReviewSandbox(
+          this.env.WORKSHOP_SCRIPT_REVIEW_SANDBOX,
+          input,
+          stage,
+        ),
+        derivedViews: derivedViewStore(this.agent),
+      })(
         { payload: event.payload, workflowRunId: event.instanceId },
         analysisStep(step),
       );

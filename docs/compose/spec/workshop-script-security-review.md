@@ -2,8 +2,9 @@
 
 > Status: Draft; basic design agreed on 2026-10-19. Attempt and report
 > persistence, attempt admission and dispatch implemented on 2026-10-28, and the
-> analysis Workflow core and settlement on 2026-10-29; the analysis stages,
-> report presentation and decision binding are pending.
+> analysis Workflow core, settlement and Sandbox tool stages on 2026-10-29;
+> classification, Agent review, report presentation and decision binding are
+> pending.
 >
 > Decision timing and failure handling clarified on 2026-10-20.
 >
@@ -31,6 +32,11 @@
 >
 > Analysis Workflow core and settlement implemented on 2026-10-29
 > ([#344](https://github.com/1zumIQ/abyss-of-the-dao/issues/344)).
+>
+> Sandbox JS-X-Ray and webcrack stages implemented on 2026-10-29
+> ([#345](https://github.com/1zumIQ/abyss-of-the-dao/issues/345)); their
+> finding policy, failure semantics and the administrator retry/bypass seam
+> were agreed the same day.
 
 Script Review is delivered separately from native package-script support, which
 does not depend on it. `@daoyuan/script-review` holds the attempt and formal
@@ -39,12 +45,13 @@ R2 report storage, attempt admission, its Workflow dispatch persistence and the
 analysis Workflow core. Workshop admits an attempt after each committed
 script-bearing submission and dispatches it through the shared Workflow
 dispatch to the attempt's Agent, which starts the analysis Workflow. The core
-runs and settles every started attempt, but no stage runtime (Sandbox tools,
-Clef or the Agent model) is configured yet: each stage fails as not yet
-available, so every attempt settles `failed` at `original_scan` with a report
-of its incomplete checks. Report presentation and the decision binding remain
-requirements only, and no deployment evidence of the analysis runtime exists
-yet.
+runs and settles every started attempt. Its [Sandbox tool stages](#sandbox-tool-stages)
+run JS-X-Ray and webcrack in a per-stage-run Cloudflare Sandbox container, but
+Clef and the Agent model are not configured yet: those stages fail as not yet
+available, so every attempt settles `failed` (at `classification` when the tool
+stages complete) with a report of its tool findings and incomplete checks.
+Report presentation and the decision binding remain requirements only, and no
+deployment evidence of the analysis runtime exists yet.
 Deleting a package before its first publish removes its attempt rows with the
 Submission; deleting their private report objects is tracked by
 [#350](https://github.com/1zumIQ/abyss-of-the-dao/issues/350) and must land
@@ -277,8 +284,9 @@ registered run is permanent. Known limits until later recovery work:
 - A Workflow run that fails before its start step, or exhausts the bounded
   retries of its start or settle step, leaves the attempt `pending` or
   `running`; there is no execution recovery scan or retry admission route yet.
-- Each attempt's Agent keeps its Workflow tracking record; releasing Agent
-  state arrives with the Agent review stage.
+- Each attempt's Agent keeps its Workflow tracking record and the derived
+  views in its review workspace; releasing Agent state arrives with the Agent
+  review stage.
 
 The analysis dispatch branch calls the attempt's Agent to start the Workflow with
 `runWorkflow()`, preserving stable attempt/workflow identities for redelivery.
@@ -331,6 +339,43 @@ longer analysis has a separate lifetime and budget. The review workspace is an
 execution view of the attempt's frozen source, derived views, tool/classifier
 evidence, author description and trusted Tavern Helper/project references. It is
 not a second source of truth.
+
+### Sandbox tool stages
+
+The tool stages (`@daoyuan/script-review/workflow/tool-stages`) receive two App
+ports: a Sandbox per stage run and the attempt's derived-view store. Script
+Review owns the stages, the runner (`src/sandbox/runner.ts`), the finding policy
+and the shared fixture corpus; Workshop owns the Sandbox Durable Object, the
+image build and its deployment.
+
+| Concern | Behavior |
+| --- | --- |
+| Runtime | `WorkshopScriptReviewSandbox`, a SQLite Durable Object with a `durable_object`-scheduled Container in each environment (Wrangler never inherits containers), addressed as `<attemptId>/<stage>`. It starts the image on its first job as a `standard-1` instance with internet access disabled, runs one runner process per job with the job on standard input and the result on standard output, and keeps no files between jobs. Under this scheduling policy a process keeps root's capabilities whatever its user, so isolation rests on the container itself and its disabled internet access. The stage destroys the container once its results are captured, or after it failed; a 5-minute inactivity timeout stops one whose release never ran, and a failed release is reported rather than failing the stage. |
+| Image | `apps/workshop/containers/script-review`: Node 24.15.0 (the repository's runtime) pinned by digest, the tools pinned by the image's own package manifest and lockfile, and a copy of the runner. A Workshop test fails when the copy, the catalog, the image pins or `SCRIPT_REVIEW_TOOLS` drift apart. `wrangler deploy` (Workers Builds for Preview and Production) builds and pushes the image; `wrangler versions upload` does not update it. |
+| Versions | Reports record `SCRIPT_REVIEW_TOOLS` (`js-x-ray` 16.2.0, `webcrack` 2.16.0). Every runner result names the version it loaded; any other version fails the stage as `SCRIPT_REVIEW_TOOL_VERSION_MISMATCH` (retryable), never as findings from an unrecorded tool. |
+| Source | Each stage reads the verified frozen source itself and covers exactly the scripts the precheck verified. It scans the module text Tavern Helper runs, which Rules' `tavernHelperScriptModule` takes from a whole-content Markdown fence. Locations refer to the authored content as the publishing syntax rule reports them: `\n`-counted 1-based lines, 1-based UTF-16 columns and an exclusive end. |
+| Findings | Every default JS-X-Ray warning at aggressive sensitivity, with Critical, Warning and Information as `high`, `medium` and `low`, plus a `low` comment for each collected URL, IP address or module literal. A literal is reported once: through a warning at the same span where one exists, and an IP inside a reported URL folds into it. One comment per kind and value per view, and one for all encoded literals of a view, shows the first occurrence with the count. Snippets are the located text, shortened to 1 KiB with a marker; findings about a whole view anchor at its first code line. Comments are `demonstrated` evidence from `js-x-ray`. A stage whose comments alone exceed the report's 200 fails as `SCRIPT_REVIEW_<STAGE>_TOO_MANY_FINDINGS`. |
+| Deobfuscation | webcrack runs on each module text, decoding string arrays with `isolated-vm` inside the container. It is not applicable when its output has the same syntax tree as the original (acorn 8.17.0, ignoring positions and raw spellings) and unpacked nothing; skipping it then is not a failure. Otherwise its output is view `webcrack` and each unpacked module (at most 63) is `webcrack.module-<n>`. Derived code goes only to the attempt Agent's review workspace at `/workspace/review/derived/<entryId>/<derivedViewId>.js`; step output carries view IDs. Each run first clears earlier views and clears them again when it fails or throws, so no partial views remain; later stages read only the views a successful outcome lists. More than 8 Mi UTF-16 units of output for one script fails as `SCRIPT_REVIEW_WEBCRACK_OUTPUT_TOO_LARGE`. No deobfuscated artifact is written to R2. |
+| Derived scan | Rescans each original as its baseline and reports only kinds and values that neither the original view nor an earlier derived view of the same script showed. |
+| Failure | Any script's tool failure fails the stage as incomplete analysis and names the script. Final and not retryable: `SOURCE_UNAVAILABLE`, `JS_X_RAY_PARSE_FAILED`, `JS_X_RAY_FAILED`, `JS_X_RAY_TIMEOUT`, `WEBCRACK_FAILED`, `WEBCRACK_TIMEOUT`, `WEBCRACK_OUTPUT_TOO_LARGE`, `WEBCRACK_TOO_MANY_VIEWS`, `SANDBOX_STAGE_TIMEOUT`. Final and retryable: `SANDBOX_UNAVAILABLE`, `TOOL_VERSION_MISMATCH`, `DERIVED_VIEW_MISSING`. Database, container start, transport and runner-protocol errors throw, so the core's bounded step retries apply. The job and result are Envelopes of a current-only protocol ([schema evolution](../../architecture/schema-evolution.md#3-registered-wire-lineages)): a runner answers a job of another version with `job_rejected`, and the stage throws on that answer or on any result of another version, as when a retried step reaches a container an earlier Worker version started. All codes carry the `SCRIPT_REVIEW_` prefix. |
+| Budgets | Each JS-X-Ray job has 2 minutes and each webcrack job 5; a stage run has 12, inside the core's 15-minute step timeout. A job's deadline starts once its runner process starts, so a container start does not count against it, and a job past its deadline is killed. |
+| Local development | `dev.enable_containers` is off, so `pnpm dev` needs no Docker and the tool stages fail as `SCRIPT_REVIEW_SANDBOX_UNAVAILABLE`. `DAOYUAN_WORKSHOP_SCRIPT_REVIEW_CONTAINERS=true`, with Docker running, builds the image and runs the tools locally. |
+| Fixtures | `@daoyuan/script-review/testing/script-fixtures` holds clean, obfuscated-benign, remote-code-loading, data-exfiltration and prompt-injection scripts with the tool findings each produces and the intent later stages must recognise. Tests run the real runner over them in `pnpm check`. |
+
+JS-X-Ray recognizes neither browser storage or cookie exfiltration nor script
+element injection; its collected addresses are the only tool evidence for them,
+and classification and the Agent review must interpret it. Comments in source
+are not code, so the tools neither follow nor report instructions written there.
+
+Administrators may later retry or bypass a failed tool stage; their routes and
+UI belong to the review integration and rollout slices. A retry admits a new
+attempt with reason `retry` once every earlier attempt failed. A bypass will
+admit a new attempt that names tool stages to skip: the core's `bypassedStages`
+option records each as `not_attempted` "Bypassed by an administrator" with the
+retryable failure `SCRIPT_REVIEW_STAGE_BYPASSED`, so the attempt settles
+`failed`, the Agent still reviews the remaining evidence and a threshold bypass
+stays impossible. Bypassing deobfuscation leaves the derived scan not
+applicable.
 
 ### Tavern Helper and project references
 
@@ -401,7 +446,7 @@ comments or turn an incomplete result into a complete report.
 The Sandbox image contains the analysis tools at recorded versions. Clef calls
 originate directly in the Workflow; Agent model calls originate in its Durable
 Object. Workshop configures credentials and bindings for those runtimes. The
-Sandbox receives submitted material through controlled file operations and has outbound
+Sandbox receives submitted material through each job's standard input and has outbound
 network access disabled. It receives neither publication credentials nor
 production Tavern data. Sharing an analysis image does not authorize sharing
 private submission files between unrelated attempts.

@@ -46,10 +46,13 @@ class ScriptNestingExceeded extends Error {
   }
 }
 
-type HostModuleSource = Readonly<{ code: string; offset: number }>;
+export type TavernHelperScriptModule = Readonly<{ code: string; offset: number }>;
 
-/** The exact module text the host embeds, with its offset in `content`. */
-function hostModuleSource(content: string): HostModuleSource {
+/**
+ * The exact module text the host embeds, with its offset in `content`. Script
+ * analysis examines this text, as the host runs it, never the fence around it.
+ */
+export function tavernHelperScriptModule(content: string): TavernHelperScriptModule {
   const fenced = HOST_CODE_FENCE.exec(content);
   if (!fenced) return { code: content, offset: 0 };
   // Only whitespace precedes the opening fence, and the captured code starts
@@ -187,7 +190,7 @@ function moduleLoads(program: Node): readonly ModuleLoad[] {
 export function analyzeTavernHelperScriptCode(
   content: string,
 ): readonly ScriptCodeFinding[] {
-  const source = hostModuleSource(content);
+  const source = tavernHelperScriptModule(content);
   const range = (start: number, end: number) => textRange(
     content,
     source.offset + start,
