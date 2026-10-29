@@ -518,6 +518,43 @@ describe('Workshop Tavern lifecycle bridge', () => {
     }
   });
 
+  it('stops confirming bindings at the deadline although saves keep arriving', async () => {
+    vi.useFakeTimers();
+    // Saves keep landing without the bindings, as when another writer replaces
+    // them, and every settings read outlasts the next save.
+    const { eventOn, eventRemoveListener, emit } = tavernEvents();
+    const saves = setInterval(() => emit('settings_updated'), 1_000);
+    try {
+      const currentBindings = { primary: 'Primary', additional: ['Existing'] };
+      const source = ownerSource({
+        fetch: vi.fn(() => new Promise((resolve) => {
+          setTimeout(() => resolve(persistedSettingsResponse(currentBindings.additional)), 2_000);
+        })),
+        eventOn,
+        eventRemoveListener,
+        getCurrentCharacterId: vi.fn(() => 'character.png'),
+        getCharWorldbookNames: vi.fn(() => currentBindings),
+        setCurrentCharLorebooks: vi.fn(),
+        SillyTavern: { getContext: () => ({ getRequestHeaders: () => ({}), saveSettingsDebounced: vi.fn() }) },
+      });
+      const rebind = createWorkshopTavernOwnerBridge(withRequiredOwnerCapabilities(source))
+        .rebindWorkshopCharacterWorldbooks as (...args: unknown[]) => Promise<void>;
+      let settled = false;
+      const outcome = rebind('character.png', currentBindings, {
+        primary: 'Primary',
+        additional: ['Existing', 'Managed'],
+      }).catch((error: unknown) => error).finally(() => { settled = true; });
+
+      await vi.advanceTimersByTimeAsync(HOST_READ_TIMEOUT_MS + 10_000);
+      expect(settled).toBe(true);
+      expect(diagnoseTavernHostFailure(await outcome)).toEqual({ reason: 'readback-mismatch' });
+      expect(eventRemoveListener).toHaveBeenCalledWith('settings_updated', expect.any(Function));
+    } finally {
+      clearInterval(saves);
+      vi.useRealTimers();
+    }
+  });
+
   it.each([
     'current character',
     'current bindings',
