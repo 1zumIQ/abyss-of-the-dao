@@ -5,10 +5,7 @@ import {
   SCRIPT_REVIEW_REPORT_MAX_COMMENTS,
   type ScriptReviewComment,
 } from '@daoyuan/script-review/domain/report';
-import type {
-  ScriptReviewAttemptPersistence,
-  ScriptReviewScriptSource,
-} from '@daoyuan/script-review/server/persistence';
+import type { ScriptReviewScriptSource } from '@daoyuan/script-review/server/persistence';
 
 import {
   SCRIPT_REVIEW_TOOLS,
@@ -18,11 +15,14 @@ import {
   type ScriptReviewRunnerOutput,
   type ScriptReviewSandbox,
 } from './sandbox';
+import { readScriptReviewStageSources, type ScriptReviewSourceReader } from './script-sources';
 import {
   SCRIPT_REVIEW_SOURCE_UNAVAILABLE,
+  SCRIPT_REVIEW_STAGE_BUDGET_MS,
+  scriptReviewStageFailed as failed,
   type ScriptReviewDerivedView,
   type ScriptReviewOptionalStageResult,
-  type ScriptReviewStageFailure,
+  type ScriptReviewStageFailed as Failed,
   type ScriptReviewStageInput,
   type ScriptReviewStageResult,
   type ScriptReviewStages,
@@ -38,27 +38,19 @@ import {
 const MAIN_VIEW_ID = 'webcrack';
 /** More modules fail the stage instead of going unscanned, since the derived scan covers every view in one stage run. */
 const MAX_MODULE_VIEWS = 63;
-/**
- * Per-job deadlines inside one stage run, which itself ends before the core's
- * 15-minute step timeout so a slow tool settles as a visible timeout.
- */
-const BUDGETS = Object.freeze({ scanMs: 2 * 60_000, deobfuscateMs: 5 * 60_000, stageMs: 12 * 60_000 });
+/** Per-job deadlines inside one stage run's budget. */
+const BUDGETS = Object.freeze({ scanMs: 2 * 60_000, deobfuscateMs: 5 * 60_000 });
 
 type Tool = (typeof SCRIPT_REVIEW_TOOLS)[number]['name'];
 type JobOutput<Operation extends ScriptReviewRunnerOperation> = Extract<
   ScriptReviewRunnerOutput,
   { ok: true; operation: Operation }
 >;
-type Failed = Readonly<{ outcome: 'failed'; failure: ScriptReviewStageFailure }>;
 type JobResult<Operation extends ScriptReviewRunnerOperation> =
   | Readonly<{ outcome: 'succeeded'; output: JobOutput<Operation> }>
   | Failed;
 /** The script and view a job analyses, which a tool failure names. */
 type Subject = Readonly<{ entryId: string; view: string }>;
-
-function failed(code: string, retryable: boolean, safeMessage: string): Failed {
-  return { outcome: 'failed', failure: { code: `SCRIPT_REVIEW_${code}`, retryable, safeMessage } };
-}
 
 const TOOLS = Object.freeze({
   scan: { tool: 'js-x-ray', code: 'JS_X_RAY', label: 'JS-X-Ray', budgetMs: BUDGETS.scanMs },
@@ -68,7 +60,6 @@ const TOOL_VERSIONS: ReadonlyMap<string, string> = new Map(SCRIPT_REVIEW_TOOLS.m
 
 /** Stage-level failures; per-script tool failures name the script. */
 const FAILURES = {
-  sourceUnavailable: { outcome: 'failed', failure: SCRIPT_REVIEW_SOURCE_UNAVAILABLE } satisfies Failed,
   sandboxUnavailable: failed('SANDBOX_UNAVAILABLE', true, 'The analysis Sandbox is not available'),
   versionMismatch: failed('TOOL_VERSION_MISMATCH', true, 'The analysis Sandbox runs unexpected tool versions'),
   stageTimeout: failed('SANDBOX_STAGE_TIMEOUT', false, 'The analysis tools ran out of time for this submission'),
@@ -113,9 +104,7 @@ function webcrackViewId(index: number): string {
  * failed. Source is always read from the verified frozen Submission;
  * derived code lives only in the attempt's review workspace.
  */
-export function createScriptReviewToolStages<Transaction>(options: Readonly<{
-  persistence: Pick<ScriptReviewAttemptPersistence<Transaction>, 'readSubmissionScripts'>;
-  runTransaction: <Result>(operation: (transaction: Transaction) => Promise<Result>) => Promise<Result>;
+export function createScriptReviewToolStages<Transaction>(options: ScriptReviewSourceReader<Transaction> & Readonly<{
   openSandbox: (input: ScriptReviewStageInput, stage: ScriptReviewToolStage) => ScriptReviewSandbox;
   derivedViews: ScriptReviewDerivedViewStore;
   now?: () => number;
@@ -137,19 +126,11 @@ export function createScriptReviewToolStages<Transaction>(options: Readonly<{
       ) => Promise<JobResult<Operation>>,
     ) => Promise<Output>,
   ): Promise<Output | Failed> {
-    const read = await options.runTransaction((transaction) => options.persistence.readSubmissionScripts(
-      transaction,
-      { submissionId: input.submissionId, expectedSnapshotHash: input.snapshotHash },
-    ));
-    if (!read.ok) return FAILURES.sourceUnavailable;
-    const scripts = read.value;
-    if (scripts.length !== input.scriptEntryIds.length
-      || scripts.some(({ entryId }, index) => entryId !== input.scriptEntryIds[index])) {
-      return FAILURES.sourceUnavailable;
-    }
+    const scripts = await readScriptReviewStageSources(options, input);
+    if (scripts === null) return { outcome: 'failed', failure: SCRIPT_REVIEW_SOURCE_UNAVAILABLE };
 
     const sandbox = options.openSandbox(input, stage);
-    const deadline = now() + BUDGETS.stageMs;
+    const deadline = now() + SCRIPT_REVIEW_STAGE_BUDGET_MS;
     try {
       return await body(scripts, async (job, subject) => {
         const remaining = deadline - now();

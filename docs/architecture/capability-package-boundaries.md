@@ -10,11 +10,11 @@ records the decision and its rationale.
 **Script Review is partly implemented.** `@daoyuan/script-review` holds its
 attempt and report contracts, attempt repositories, private report storage,
 attempt admission, Workflow dispatch persistence, the analysis Workflow core
-and its JS-X-Ray and webcrack stages; Workshop admits attempts after each
-committed script-bearing submission and configures the Agent, Workflow and
-Sandbox that run them. Classification, Agent review, report presentation and
-decision binding remain target ownership only, so each started attempt settles
-`failed` with its incomplete checks.
+and its JS-X-Ray, webcrack and classification stages; Workshop admits attempts
+after each committed script-bearing submission and configures the Agent,
+Workflow, Sandbox and AI Gateway binding that run them. Agent review, report
+presentation and decision binding remain target ownership only, so each started
+attempt settles `failed` with its incomplete checks.
 
 ## Package boundaries
 
@@ -639,8 +639,10 @@ analysis stays outside deterministic Rules checks and Validation's runner; model
 calls do not expand that runner's per-binding budget. Workshop binds SDK
 resources, credentials and configured entrypoints; it does not retain a second
 analysis orchestrator. The JS-X-Ray and webcrack stages
-(`/workflow/tool-stages`) run in Workshop's Sandbox Durable Object; the
-classification and Agent review stages are not implemented yet.
+(`/workflow/tool-stages`) run in Workshop's Sandbox Durable Object, and the
+classification stage (`/workflow/classification-stage`, with its Decisions
+contract in `/workflow/classifier`) calls the classifier through Workshop's AI
+binding and AI Gateway; the Agent review stage is not implemented yet.
 
 Complete import closures define runtime boundaries. Root barrels must not combine
 unrelated capabilities or server/client implementations. A read/status operation

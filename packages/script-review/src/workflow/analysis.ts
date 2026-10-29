@@ -46,7 +46,9 @@ import {
   SCRIPT_REVIEW_SOURCE_UNAVAILABLE,
   type ScriptReviewAgentStep,
   type ScriptReviewDerivedView,
+  type ScriptReviewNotAttempted,
   type ScriptReviewOptionalStageResult,
+  type ScriptReviewStageFailed,
   type ScriptReviewStageFailure,
   type ScriptReviewStageInput,
   type ScriptReviewStageResult,
@@ -133,12 +135,11 @@ function stageOutputInvalid(stage: ScriptReviewAnalysisStage): ScriptReviewStage
   );
 }
 
-type FailedStage = Readonly<{ outcome: 'failed'; failure: ScriptReviewStageFailure }>;
-/** A tool stage an administrator chose to skip: not attempted, and never complete analysis. */
-type BypassedStage = Readonly<{ outcome: 'not_attempted'; detail: string; failure: ScriptReviewStageFailure }>;
-type StageAttempt<Output> = ScriptReviewOptionalStageResult<Output> | FailedStage | BypassedStage;
+type StageResult<Output> = ScriptReviewOptionalStageResult<Output> | ScriptReviewNotAttempted;
+type StageAttempt<Output> = StageResult<Output> | ScriptReviewStageFailed;
 
-const BYPASSED: BypassedStage = Object.freeze({
+/** A tool stage an administrator chose to skip: not attempted, and never complete analysis. */
+const BYPASSED: ScriptReviewNotAttempted = Object.freeze({
   outcome: 'not_attempted',
   detail: 'Bypassed by an administrator',
   failure: failure('SCRIPT_REVIEW_STAGE_BYPASSED', true, 'Bypassed by an administrator'),
@@ -165,11 +166,17 @@ function withoutCause<Value>(result: ScriptReviewPersistenceResult<Value>): Pers
 
 /** A stage result as recorded, or `null` when the stage broke its output contract. */
 function acceptStageResult<Output, Accepted>(
-  result: ScriptReviewOptionalStageResult<Output>,
+  result: StageResult<Output>,
   accept: (output: Output) => Accepted | null,
 ): StageAttempt<Accepted> | null {
   if (result.outcome === 'failed') {
     return scriptReviewStageFailureSchema.safeParse(result.failure).success ? result : null;
+  }
+  if (result.outcome === 'not_attempted') {
+    return scriptReviewStageDetailSchema.safeParse(result.detail).success
+      && scriptReviewStageFailureSchema.safeParse(result.failure).success
+      ? result
+      : null;
   }
   if (result.detail !== undefined && !scriptReviewStageDetailSchema.safeParse(result.detail).success) {
     return null;
@@ -306,10 +313,10 @@ export function createScriptReviewAnalysis<Transaction>(options: Readonly<{
      */
     async function attemptStage<Output, Accepted = Output>(
       stage: ScriptReviewAnalysisStage,
-      runStage: () => Promise<ScriptReviewOptionalStageResult<Output>>,
+      runStage: () => Promise<StageResult<Output>>,
       accept: (output: Output) => Accepted | null,
     ): Promise<StageAttempt<Accepted>> {
-      let result: ScriptReviewOptionalStageResult<Output>;
+      let result: StageResult<Output>;
       try {
         result = await runStage();
       } catch (error) {
