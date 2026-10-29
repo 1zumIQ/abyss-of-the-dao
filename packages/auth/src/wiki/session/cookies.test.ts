@@ -2,11 +2,13 @@ import { describe, expect, it } from 'vitest';
 import { NextResponse } from 'next/server';
 import type { AuthSessionRuntimeConfig } from '@daoyuan/auth/wiki/config';
 import {
-  authCookieName,
   clearAuthCookies,
+  clearEmbedProbeCookie,
   clearOAuthStateCookie,
   EMBED_COOKIE_PROBE_TTL_SECONDS,
+  embedProbeCookieName,
   setAuthCookie,
+  setEmbedProbeCookie,
   setOAuthStateCookie,
 } from './cookies';
 import { AUTH_SESSION_TTL_SECONDS } from './session';
@@ -121,9 +123,10 @@ describe('authentication cookies', () => {
     const response = new NextResponse();
     const challenge = 'a'.repeat(43);
 
-    setAuthCookie(response, runtime, 'embed-probe', challenge);
+    setEmbedProbeCookie(response, runtime, challenge);
 
-    expect(response.cookies.get(authCookieName(runtime, 'embed-probe'))).toMatchObject({
+    expect(embedProbeCookieName(runtime, challenge)).toBe(`__Host-daoyuan-embed-cookie-probe-${'a'.repeat(16)}`);
+    expect(response.cookies.get(embedProbeCookieName(runtime, challenge))).toMatchObject({
       value: challenge,
       httpOnly: true,
       secure: true,
@@ -135,8 +138,8 @@ describe('authentication cookies', () => {
     expect(response.cookies.get(runtime.primaryCookieName)).toBeUndefined();
     expect(response.cookies.get(runtime.embedCookieName)).toBeUndefined();
 
-    clearAuthCookies(response, runtime, 'embed-probe');
-    expect(response.cookies.get(authCookieName(runtime, 'embed-probe'))).toMatchObject({
+    clearEmbedProbeCookie(response, runtime, challenge);
+    expect(response.cookies.get(embedProbeCookieName(runtime, challenge))).toMatchObject({
       value: '',
       httpOnly: true,
       secure: true,
@@ -144,6 +147,24 @@ describe('authentication cookies', () => {
       partitioned: true,
       path: '/',
       maxAge: 0,
+    });
+  });
+
+  it('gives each probe challenge its own Cookie', () => {
+    const runtime = config(true);
+    const response = new NextResponse();
+    const first = 'a'.repeat(43);
+    const second = 'b'.repeat(43);
+
+    setEmbedProbeCookie(response, runtime, first);
+    setEmbedProbeCookie(response, runtime, second);
+    clearEmbedProbeCookie(response, runtime, first);
+
+    expect(embedProbeCookieName(runtime, first)).not.toBe(embedProbeCookieName(runtime, second));
+    expect(response.cookies.get(embedProbeCookieName(runtime, first))).toMatchObject({ value: '', maxAge: 0 });
+    expect(response.cookies.get(embedProbeCookieName(runtime, second))).toMatchObject({
+      value: second,
+      maxAge: EMBED_COOKIE_PROBE_TTL_SECONDS,
     });
   });
 });
