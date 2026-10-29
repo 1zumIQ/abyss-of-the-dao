@@ -46,7 +46,7 @@ const allSucceeded = {
 describe('Script Review classification', () => {
   it('derives the bypass score from the strongest risk across every script', () => {
     expect(buildScriptReviewClassification({
-      questionSetId: 'clef-risk-v1',
+      questionSetId: 'script-review-risk-v1',
       scripts: [
         { entryId: scriptB, risks: [{ questionId: 'remote_code', probability: 0.1 }] },
         { entryId: scriptA, risks: [{ questionId: 'remote_code', probability: 0.75 }] },
@@ -58,12 +58,12 @@ describe('Script Review classification', () => {
     const risks = [{ questionId: 'remote_code', probability: 0 }];
     for (const classified of [[scriptA], [scriptA, scriptA], [scriptA, scriptB, 'entry_other']]) {
       expect(buildScriptReviewClassification({
-        questionSetId: 'clef-risk-v1',
+        questionSetId: 'script-review-risk-v1',
         scripts: classified.map((entryId) => ({ entryId, risks })),
       }, scripts)).toBeNull();
     }
     expect(buildScriptReviewClassification({
-      questionSetId: 'clef-risk-v1',
+      questionSetId: 'script-review-risk-v1',
       scripts: scripts.map((entryId) => ({ entryId, risks: [{ questionId: 'remote_code', probability: 2 }] })),
     }, scripts)).toBeNull();
   });

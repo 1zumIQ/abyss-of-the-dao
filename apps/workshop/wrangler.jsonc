@@ -110,6 +110,8 @@
       "class_name": "WorkshopScriptReviewWorkflow"
     }
   ],
+  // Local development has no AI binding: classification calls a billed remote
+  // gateway, so it opts in with DAOYUAN_WORKSHOP_SCRIPT_REVIEW_AI=true (vite.config.ts).
   "vars": {
     "DAOYUAN_ENVIRONMENT": "development",
     "DAOYUAN_WORKSHOP_ZONE_ENABLED": "true"
@@ -239,6 +241,9 @@
           }
         }
       ],
+      // Script Review classification goes through this environment's AI
+      // Gateway (script-review-classifier.ts); not inherited.
+      "ai": { "binding": "AI" },
       "workflows": [
         {
           "binding": "WORKSHOP_VALIDATION_WORKFLOW",
@@ -392,6 +397,7 @@
           }
         }
       ],
+      "ai": { "binding": "AI" },
       "workflows": [
         {
           "binding": "WORKSHOP_VALIDATION_WORKFLOW",

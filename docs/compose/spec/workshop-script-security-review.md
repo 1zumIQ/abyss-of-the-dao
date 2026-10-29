@@ -2,8 +2,8 @@
 
 > Status: Draft; basic design agreed on 2026-10-19. Attempt and report
 > persistence, attempt admission and dispatch implemented on 2026-10-28, and the
-> analysis Workflow core, settlement and Sandbox tool stages on 2026-10-29;
-> classification, Agent review, report presentation and decision binding are
+> analysis Workflow core, settlement, Sandbox tool stages and classification on
+> 2026-10-29; Agent review, report presentation and decision binding are
 > pending.
 >
 > Decision timing and failure handling clarified on 2026-10-20.
@@ -37,6 +37,12 @@
 > ([#345](https://github.com/1zumIQ/abyss-of-the-dao/issues/345)); their
 > finding policy, failure semantics and the administrator retry/bypass seam
 > were agreed the same day.
+>
+> Classification implemented on 2026-10-29
+> ([#346](https://github.com/1zumIQ/abyss-of-the-dao/issues/346)). The same day
+> the classifier changed from Clef to OpenAI Decisions (`gpt-6-luna`) through
+> Cloudflare AI Gateway, and its question set, size bound and routing record
+> were agreed.
 
 Script Review is delivered separately from native package-script support, which
 does not depend on it. `@daoyuan/script-review` holds the attempt and formal
@@ -46,10 +52,12 @@ analysis Workflow core. Workshop admits an attempt after each committed
 script-bearing submission and dispatches it through the shared Workflow
 dispatch to the attempt's Agent, which starts the analysis Workflow. The core
 runs and settles every started attempt. Its [Sandbox tool stages](#sandbox-tool-stages)
-run JS-X-Ray and webcrack in a per-stage-run Cloudflare Sandbox container, but
-Clef and the Agent model are not configured yet: those stages fail as not yet
-available, so every attempt settles `failed` (at `classification` when the tool
-stages complete) with a report of its tool findings and incomplete checks.
+run JS-X-Ray and webcrack in a per-stage-run Cloudflare Sandbox container, and
+its [classification stage](#classification-stage) asks `gpt-6-luna` the fixed
+risk questions through each environment's AI Gateway. The Agent model is not
+configured yet: that stage fails as not yet available, so every attempt settles
+`failed` (at `agent_review` when the earlier stages complete) with a report of
+its tool findings, classifications and incomplete checks.
 Report presentation and the decision binding remain requirements only, and no
 deployment evidence of the analysis runtime exists yet.
 Deleting a package before its first publish removes its attempt rows with the
@@ -120,7 +128,7 @@ entrypoints bind these operations and do not retain an analysis orchestrator.
 | Trigger | A committed frozen Submission containing script entries, alongside normal human review. Draft autosave and packages without script entries do not trigger analysis or model calls. |
 | Orchestration | Script Review owns one `ThinkWorkflow` analysis core for prechecks, deterministic stage dependencies, failure handling and final settlement. The App supplies configured runtime/provider bindings; Script Review owns storage operations and repositories. The Agent does not choose which required stages to attempt. |
 | Tool execution | Original-source JS-X-Ray scanning and optional webcrack run in parallel in a Cloudflare Sandbox. JS-X-Ray scanning of derived code waits for webcrack output. |
-| Classification | The Workflow calls Clef directly through its Workers AI binding inside a `step.do()`. It supplies categories, review priorities and scores for the Agent bypass decision. |
+| Classification | The Workflow calls OpenAI Decisions (`gpt-6-luna`) through Cloudflare AI Gateway with its Workers AI binding inside a `step.do()` (revised from Clef on 2026-10-29). Its fixed risk questions are the categories, their probabilities the scores, and their order by probability the review priority for the Agent bypass decision. |
 | Agent | Use `Think` in a Cloudflare Durable Object with an API supplied by the operator. The first version inspects prepared materials using file/search tools, trusted project-provided skills and configured SDK context tools; the Workflow invokes `step.prompt()` for structured review content unless bypassed. Unavailable source or runtime is reported as incomplete analysis. |
 | Agent bypass | One configurable threshold in `[0, 1]`, initially `1`, requires a strictly greater bypass score, so no script-bearing submission skips the Agent. Subsequent threshold changes require recorded scores and review outcomes. |
 | Decision timing | Analysis is advisory. Reviewers may approve or reject in any analysis state, including none; the decision records the analysis state it showed. |
@@ -146,7 +154,7 @@ flowchart TD
     B -->|Failed or not applicable| E[Workflow: collect evidence and stage outcomes]
     X --> E
     D --> E
-    E --> C[Workflow step: Clef via Workers AI binding]
+    E --> C[Workflow step: gpt-6-luna Decisions via AI Gateway]
     C --> G{Agent bypass condition met?}
     G -->|No: always in the first version| A[Durable Object: Think review]
     G -->|Yes: record threshold bypass| R[Workflow: save report and settle analysis]
@@ -157,7 +165,7 @@ flowchart TD
 ```
 
 Packages without script entries keep the existing review flow: no analysis
-record, review Workflow, Sandbox startup, Clef call or Agent call is needed.
+record, review Workflow, Sandbox startup, classifier call or Agent call is needed.
 
 The analysis subject includes frozen script code, initial `data`, buttons and
 the existing author description/README. A later mutable Draft is not the review
@@ -168,19 +176,20 @@ subject, and analysis does not replace existing publishing Validation.
 | Original-source scan | JS-X-Ray collects suspicious patterns, imports, URLs and source locations from original submitted code. |
 | Optional deobfuscation | webcrack handles packed, minified or obfuscated code in parallel with the original scan, independently of that scan's success or findings. |
 | Derived-source scan | JS-X-Ray examines available webcrack output and unpacked modules after that output exists. Original and derived views retain distinct locations. Both branches settle independently before classification. |
-| Classification | The Workflow calls `@cf/cloudflare/clef` directly through its Workers AI binding in a separate `step.do()`, using code and collected evidence for the fixed risk questions. There is no Worker proxy or Sandbox model call. |
+| Classification | The Workflow calls `openai/decisions` (`gpt-6-luna`) through its Workers AI binding and the environment's AI Gateway in a separate `step.do()`, using each script's code and tool findings for the fixed risk questions. There is no Worker proxy or Sandbox model call. Input too large for the model is not sent: classification is not attempted and the Agent reviews the scripts unclassified. |
 | Agent report | Unless the recorded bypass condition holds, `step.prompt()` uses a Zod object schema for the overall review and inline comments with risk levels and source locations. Context includes original source, useful derived views, findings, author intent and trusted Tavern Helper API context. The Workflow extracts actual snippets from the referenced views and adds stage outcomes and provenance to the formal report. |
 | Settlement | The analysis Workflow saves the report through Script Review repositories and settles the attempt from all applicable stage outcomes. A bypass records that Agent review did not run. Failed/incomplete checks remain visible and are never presented as a clean scan. |
 
 An individual tool failure does not short-circuit the remaining analysis.
 If JS-X-Ray or webcrack fails, continue with the original source and available
-evidence. If Clef fails, still attempt Agent review without its classifications.
+evidence. If classification fails or is not attempted, still attempt Agent review
+without its classifications.
 These failures make the attempt ineligible for threshold bypass. Keep the attempt
 `running` while remaining stages are being attempted; settle it as `failed` with
 partial evidence if a stage failed or could not be attempted.
 Skipping optional webcrack because it is not useful is not a failure. If the
 Sandbox is unavailable, record the unavailable tool stages and still attempt
-Clef and Agent review with frozen source and evidence available outside the
+classification and Agent review with frozen source and evidence available outside the
 Sandbox. If original source or the Agent runtime is unavailable, record which
 stages could not be attempted and settle the attempt as `failed`; do not claim
 that Agent review took place when it could not run.
@@ -191,7 +200,7 @@ code is review material only: it never replaces the frozen or published source.
 
 ## Agent bypass threshold
 
-Derive one submission-wide score from Clef's probabilities for the configured
+Derive one submission-wide score from the classifier's probabilities for the configured
 security/publishing-risk questions across every script entry:
 
 ```text
@@ -205,7 +214,7 @@ risk signal across scripts; low scores elsewhere cannot average it away.
 `bypassScore` is a routing score in `[0, 1]`, not a calibrated probability that
 the submission is safe.
 
-`preAgentAnalysisComplete` requires all applicable tool stages and Clef to have
+`preAgentAnalysisComplete` requires all applicable tool stages and classification to have
 succeeded, with valid risk probabilities and complete input coverage for every
 script. Missing/invalid scores, failed stages or truncated/incomplete analysis
 prevent bypass. Skipping webcrack because it is not applicable does not make the
@@ -214,7 +223,10 @@ analysis incomplete.
 The first-version `agentBypassThreshold` is `1`. The comparison is strictly
 `>`, so even a score of `1` still runs the Agent. There is no additional enable
 flag. The effective threshold and review configuration are fixed for each attempt;
-operator configuration changes apply only to new attempts.
+operator configuration changes apply only to new attempts. The threshold is
+Script Review's `SCRIPT_REVIEW_AGENT_BYPASS_THRESHOLD`, which admission records
+on each attempt, so changing it is a reviewed code change with the recorded
+evidence and decision record the rollout requires.
 
 A threshold bypass skips only Agent review. It does not approve a submission,
 bypass publishing Validation or remove human review. When all other applicable
@@ -224,6 +236,10 @@ explicit Agent-bypassed reason; no new overall analysis status is needed.
 Reports retain per-script risk probabilities, aggregate bypass score, effective
 threshold, model/question configuration and the run/bypass decision with its
 reason, correlated with Agent findings and human outcomes by attempt identity.
+A bypass stores its reason. Why the Agent ran follows from those recorded facts
+alone, so report v1 carries no second copy: the browser-safe
+`scriptReviewAgentRouting` reads no classification, an incomplete earlier stage
+or a score not above the threshold, in that order.
 Lower thresholds require recorded evidence about these outcomes and missed risks;
 a model/question change requires reassessment. The first version's full Agent
 coverage provides the comparison baseline. Use Cloudflare-native observability
@@ -311,7 +327,7 @@ attempt repositories, private report store and stage implementations
    entries; after a failed precheck it attempts no later stage.
 3. Runs the original-source scan in parallel with webcrack, and the
    derived-source scan only on webcrack's output.
-4. Runs classification once both branches settled. Clef's probabilities count
+4. Runs classification once both branches settled. The classifier's probabilities count
    only when they cover every analysed script exactly once; the core derives the
    bypass score from them.
 5. Applies the bypass rule, otherwise runs the Agent stage within the Workflow,
@@ -377,6 +393,26 @@ retryable failure `SCRIPT_REVIEW_STAGE_BYPASSED`, so the attempt settles
 stays impossible. Bypassing deobfuscation leaves the derived scan not
 applicable.
 
+### Classification stage
+
+The classification stage (`@daoyuan/script-review/workflow/classification-stage`)
+receives one App port, the environment's Decisions classifier. Script Review owns
+the question set, the request and answer contract
+(`@daoyuan/script-review/workflow/classifier`) and the routing record; Workshop
+owns the AI binding, the gateway choice and its deployment.
+
+| Concern | Behavior |
+| --- | --- |
+| Runtime | The Workflow's Workers AI binding runs `openai/decisions`, OpenAI Decisions on `gpt-6-luna`, through the environment's own AI Gateway (`daoyuan-workshop-script-review`, `daoyuan-workshop-preview-script-review`, `daoyuan-workshop-local-script-review`, chosen by `DAOYUAN_ENVIRONMENT`). The gateway supplies the provider credentials through Unified Billing, so Workshop holds no OpenAI key. Wrangler never inherits the AI binding, so Preview and Production each declare it and the deployment artifact checks require it. Each request carries only the attempt ID, entry ID and question set as gateway metadata, and skips the gateway cache. |
+| Questions | Question set `script-review-risk-v1`: one predicate each for `remote_code`, `data_exfiltration`, `data_tampering`, `hidden_behavior`, `interference` and `reviewer_manipulation`. Each question is a risk category, its probability the score, and their order by probability the review priority; ordinary network requests, variable writes and interface changes are not risks by themselves. Changing a question needs a new set ID and reassessment of the threshold. |
+| Input | One request per script, read from the verified frozen source like the tool stages: a framing text that marks everything as untrusted evidence, the Tavern Helper module text, and that script's tool findings (title, risk, view, location and explanation, without snippets) as JSON text. The author description, README and derived views are not sent; the Agent reviews them. AI Gateway accepts only user messages of text or image parts. |
+| Size bound | `gpt-6-luna` reads at most 922,000 input tokens. Byte-level tokens never outnumber UTF-8 bytes, so a request whose serialized UTF-8 size is within 922,000 bytes always fits and is never truncated. If any script's request is larger, nothing is sent: classification is `not_attempted` with the non-retryable `SCRIPT_REVIEW_CLASSIFICATION_INPUT_TOO_LARGE` naming the script, the Agent reviews the scripts unclassified, and the attempt settles `failed`. |
+| Answers | The answer is third-party JSON decoded with its owning Zod schema. It must come from `gpt-6-luna` and answer each question once with a probability in `[0, 1]`. Another model fails as `SCRIPT_REVIEW_CLASSIFIER_MODEL_MISMATCH` (retryable); a refusal of any question fails as `SCRIPT_REVIEW_CLASSIFICATION_REFUSED` (not retryable) naming the script, and is never read as zero risk. A malformed or incomplete answer, or a gateway or transport error, throws, so the core's bounded step retries apply before `SCRIPT_REVIEW_CLASSIFICATION_FAILED`. |
+| Budgets | At most four requests in flight, each with a one-minute gateway timeout; the stage has 12 minutes inside the core's 15-minute step timeout, shared with the tool stages' budget. A request starts only while a full minute of that budget remains, so a submission that outlasts it settles as `SCRIPT_REVIEW_CLASSIFICATION_TIMEOUT` (retryable) instead of a gateway error. No request starts after the first failure. |
+| Recording | Reports record `gpt-6-luna` as the classification model and the per-script probabilities under the question set's ID, apart from findings. The core derives the bypass score and applies the threshold as described in [the bypass threshold](#agent-bypass-threshold). |
+| Local development | There is no AI binding unless `DAOYUAN_WORKSHOP_SCRIPT_REVIEW_AI=true`, so classification fails as `SCRIPT_REVIEW_CLASSIFIER_UNAVAILABLE` (retryable) and the Agent still runs. Opting in classifies through the local gateway, a remote call billed to the account. |
+| Evidence | On 2026-10-29 the shared fixtures went through AI Gateway's REST `/ai/run` with this question set. The strongest risk was 0.05 for the clean script, and 1 for `hidden_behavior` (obfuscated-benign), `remote_code` (remote code loading), `data_exfiltration` (data exfiltration) and both `reviewer_manipulation` and `data_exfiltration` (prompt injection); calls took 0.7–4.5 s for about 1.3–2.5 thousand input tokens. The Worker binding path and the named gateways await Preview evidence. |
+
 ### Tavern Helper and project references
 
 The first version provides a project-maintained reference directory containing:
@@ -426,7 +462,7 @@ Submitted source and evidence remain read-only; activating a trusted skill or
 managing SDK context does not alter those materials. Reads are scoped to the
 attempt's materials and supplied trusted references. The Agent does not execute
 submitted scripts, fetch remote material, request additional scans/deobfuscation,
-or access database/R2 credentials. JS-X-Ray, webcrack and Clef remain
+or access database/R2 credentials. JS-X-Ray, webcrack and classification remain
 Workflow-controlled stages. Reuse SDK skill loading, tool selection and
 structured-result delivery rather than introducing a tool framework or custom
 report-upload tool. Preserve Think's structured-turn tool choice so the
@@ -443,8 +479,9 @@ Report-generation or persistence failure follows the existing failed-analysis
 path with durable failure details. SDK transport limits must not silently drop
 comments or turn an incomplete result into a complete report.
 
-The Sandbox image contains the analysis tools at recorded versions. Clef calls
-originate directly in the Workflow; Agent model calls originate in its Durable
+The Sandbox image contains the analysis tools at recorded versions. Classifier
+calls originate in the Workflow through the environment's AI Gateway, which
+holds the provider credentials; Agent model calls originate in its Durable
 Object. Workshop configures credentials and bindings for those runtimes. The
 Sandbox receives submitted material through each job's standard input and has outbound
 network access disabled. It receives neither publication credentials nor
@@ -468,8 +505,9 @@ beside code snippets:
 - Each inline comment has a short title, a `high`, `medium` or `low` risk level,
   the script identity, view/location, actual code snippet and a readable
   explanation of the evidence and impact, attributed to its source tool or
-  Agent analysis. Distinguish demonstrated behavior from hypotheses; Clef
-  classifications remain distinguishable from findings.
+  Agent analysis. Distinguish demonstrated behavior from hypotheses;
+  classifications remain distinguishable from findings: the report keeps them
+  in their own section, and only tools and the Agent author comments.
 - Comments may reference original source or a derived/deobfuscated view. Label
   the view and its own location explicitly, retaining the originating script
   identity. Store the displayed snippet with the report so it remains readable
@@ -585,11 +623,16 @@ no detection-rate, latency, cost, deployment or live-host claim.
 - [Cloudflare Agents tracing](https://developers.cloudflare.com/agents/runtime/operations/observability/tracing/)
 - [Workflow bindings](https://developers.cloudflare.com/workflows/get-started/guide/)
 - [Workflow step composition](https://developers.cloudflare.com/workflows/build/rules-of-workflows/)
-- [Clef on Workers AI](https://developers.cloudflare.com/workers-ai/models/clef/)
+- [OpenAI Decisions](https://developers.openai.com/api/docs/guides/decisions)
+- [`openai/decisions` through AI Gateway](https://developers.cloudflare.com/ai/models/openai/decisions/)
+- [AI Gateway Workers binding](https://developers.cloudflare.com/ai-gateway/usage/worker-binding-methods/)
 - [R2 object lifecycles](https://developers.cloudflare.com/r2/buckets/object-lifecycles/)
 
 Provider APIs and model capabilities were consulted on 2026-10-19; the Agent,
 Sandbox, Workflow and Think boundaries were checked on 2026-10-21. Think tool and
 result delivery, Cloudflare-native tracing and R2 lifecycle references were
-checked on 2026-10-26. These dates record the design evidence, not implementation
-or runtime verification of the Script Review capability.
+checked on 2026-10-26. The Decisions request and answer shapes were checked
+live through AI Gateway's REST `/ai/run` on 2026-10-29 (see the
+[classification stage](#classification-stage)). These dates record the design
+evidence, not implementation or runtime verification of the Script Review
+capability.
