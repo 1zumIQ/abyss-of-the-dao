@@ -1496,7 +1496,8 @@ async function confirmPersistedAdditionalBindings(
         clearTimeout(timer);
         wake = undefined;
       }
-      const expired = saves === checked;
+      // Saves that keep arriving past the deadline get one last read, not more.
+      const expired = saves === checked || performance.now() >= deadline;
       checked = saves;
       const persisted = await readPersistedAdditionalBindings(sourceWindow, characterId);
       if (sameHostValue(persisted, target)) return;
