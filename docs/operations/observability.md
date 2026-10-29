@@ -712,7 +712,7 @@ The `workshop.failure` identity fields are not interchangeable:
 | `failureId` | Application report identity; also `X-Workshop-Failure-Id` and the Sentry `workshop.failure_id` tag |
 | `requestId` | Cloudflare Ray ID of the HTTP request only |
 | `executionId` | Provider execution: the Workflow instance ID |
-| `workItemId` | Durable application work item: publication/registry request, validation run or administered notification |
+| `workItemId` | Durable application work item: publication/registry request, validation run, administered notification or the submission a Script Review attempt analyses |
 | `attempt` | 1-based Workflow step attempt or Queue delivery attempt |
 | `outcome` | Known state effect of the reported operation: `not_submitted`, `committed`, `partial` or `unknown`; absent when the owner does not classify it |
 
@@ -742,10 +742,12 @@ error), because only the classified failure survives the durable step boundary.
 The workflow-level `run_publication_workflow` record for a classified terminal
 outcome is therefore a warning; unclassified runtime failures remain errors.
 Workflows hands `run()` a serialized copy of a step's final error, so identity
-deduplication cannot recognize it there. Both Workflow entrypoints therefore also
-write the run-level record of a failure with the same name and message as an
-already-reported terminal step failure as a warning; a later, distinct failure
-remains an error. A
+deduplication cannot recognize it there. The Validation and Publication Workflow
+entrypoints therefore also write the run-level record of a failure with the same
+name and message as an already-reported terminal step failure as a warning; a
+later, distinct failure remains an error. The Script Review analysis Workflow
+settles every stage failure itself, so its run-level record is reserved for a
+run that ends with its attempt unsettled. A
 `fail_<phase>` error remains when later failure recording reconciles the run to
 success (for example an ambiguous Registry pointer result): the dependency did
 fail, and the run's successful outcome shows the recovery.

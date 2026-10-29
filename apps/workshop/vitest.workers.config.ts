@@ -19,6 +19,9 @@ const cloudflareWorkersStub = fileURLToPath(
 const cloudflareWorkflowsStub = fileURLToPath(
   new URL('./tooling/testing/cloudflare-workflows-stub.ts', import.meta.url),
 );
+const cloudflareAgentsStub = fileURLToPath(
+  new URL('./tooling/testing/cloudflare-agents-stub.ts', import.meta.url),
+);
 const workshopSource = fileURLToPath(new URL('./src', import.meta.url));
 
 // The Workflow entrypoints reach their step services through their App
@@ -60,7 +63,7 @@ function workflowStepServiceDoublesPlugin(): Plugin {
 export default defineDaoyuanVitestConfig({
   // Miniflare can bind Workflows, but its WorkflowEntrypoint constructor
   // rejects synthetic ExecutionContext values. Exercise the real entrypoint
-  // classes in Node with only the two Cloudflare base modules replaced; the
+  // classes in Node with only the Cloudflare and Agents base modules replaced; the
   // hand-driven WorkflowStep still proves step names, retry limits/delays,
   // and fatal error mapping without sleeping.
   plugins: [workflowStepServiceDoublesPlugin()],
@@ -78,6 +81,11 @@ export default defineDaoyuanVitestConfig({
       {
         find: /^cloudflare:workflows$/u,
         replacement: cloudflareWorkflowsStub,
+      },
+      {
+        // The Script Review Agent and Workflow bases need Durable Objects.
+        find: /^(?:agents|@cloudflare\/think(?:\/workflows)?)$/u,
+        replacement: cloudflareAgentsStub,
       },
       {
         // The vinext fetch handler resolves a virtual build-time module that
