@@ -133,7 +133,7 @@ const OAUTH_START_UNAVAILABLE_PAGE = 'sha256:c318796b41698e69b154d8ee46d1aeb08fe
 const CLEARED = Object.freeze({
   primary: '__Host-daoyuan-session=; Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Max-Age=0; Secure; HttpOnly; SameSite=none',
   embed: '__Host-daoyuan-embed-session=; Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Max-Age=0; Secure; HttpOnly; SameSite=none; Partitioned',
-  probe: '__Host-daoyuan-embed-cookie-probe=; Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Max-Age=0; Secure; HttpOnly; SameSite=none; Partitioned',
+  probe: '__Host-daoyuan-embed-cookie-probe-cccccccccccccccc=; Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Max-Age=0; Secure; HttpOnly; SameSite=none; Partitioned',
 });
 
 function json(status: number, data: unknown, schemaVersion = 2, headers: Readonly<Record<string, string>> = {}): Envelope {

@@ -1419,40 +1419,130 @@ describe('browser Auth facade characterization', () => {
     expect(harness.createDpopAttempt).not.toHaveBeenCalled();
   });
 
-  it.each([false, true])('rejects an external start URL outside the exact request binding (bridge: %s)', async (external) => {
-    const changes = [
-      (url: URL) => { url.hostname = 'other.example'; },
-      (url: URL) => { url.username = 'user'; },
-      (url: URL) => { url.hash = 'fragment'; },
-      (url: URL) => { url.pathname = '/api/auth/discord/callback'; },
-      (url: URL) => { url.searchParams.set('mode', 'dpop'); },
-      (url: URL) => { url.searchParams.set('surface', 'settings'); },
-      (url: URL) => { url.searchParams.set('attemptId', 'b'.repeat(32)); },
-      (url: URL) => { url.searchParams.set('returnTo', '/workshop/dashboard'); },
-      (url: URL) => { url.searchParams.append('attemptId', 'a'.repeat(32)); },
-      (url: URL) => { url.searchParams.set('extra', 'value'); },
-    ];
-    for (const change of changes) {
-      const url = new URL(WORKSHOP_EXTERNAL_AUTH_START_URL);
-      change(url);
+  describe.each([false, true])('exact start URL binding (URLSearchParams.size missing: %s)', (sizeMissing) => {
+    beforeEach(() => {
+      // Chrome/Edge before 113 have no URLSearchParams.size.
+      if (sizeMissing) {
+        vi.spyOn(URLSearchParams.prototype, 'size', 'get').mockReturnValue(undefined as unknown as number);
+      }
+    });
+
+    const bridge = { bridgeId: 'b'.repeat(32), parent: {}, targetOrigin: 'tauri://localhost' };
+
+    async function startExternalLogin(external: boolean, startUrl: string) {
       const harness = createHarness();
-      if (external) harness.setExternalBridge({ bridgeId: 'b'.repeat(32), parent: {}, targetOrigin: 'tauri://localhost' });
+      if (external) harness.setExternalBridge(bridge);
       harness.readSession.mockResolvedValue(success(UNAUTHENTICATED_SESSION));
       harness.createExternalAttempt.mockResolvedValue(success({
         attemptId: 'a'.repeat(32), pollSecret: 's'.repeat(43),
         expiresAt: new Date(Date.now() + AUTH_ATTEMPT_TIMEOUT_MS).toISOString(),
-        startUrl: url.href,
+        startUrl,
       }));
       const { facade, results } = startFacade(harness, 'workshop-tavern-iframe');
       facade.startLogin('settings', { returnTo: '/workshop/drafts/active' });
       await flushMicrotasks();
       facade.continueLogin();
-      expect(results[0]).toMatchObject({ kind: 'failure', failure: { stage: 'attempt-create' } });
-      expect(harness.openExternal).not.toHaveBeenCalled();
-      expect(harness.submitAuthAttempt).not.toHaveBeenCalled();
-      expect(harness.submitLoginForm).not.toHaveBeenCalled();
-      facade.stop();
+      return { facade, harness, results };
     }
+
+    async function startDpopLogin(change: (url: URL) => void = () => {}) {
+      const harness = createHarness();
+      harness.readSession.mockResolvedValue(success(UNAUTHENTICATED_SESSION));
+      harness.probeEmbedCookie.mockResolvedValue({
+        kind: 'failure',
+        failure: { kind: 'capability-unavailable', reason: 'cookie-roundtrip-missed' },
+      });
+      harness.createDpopAttempt.mockImplementation(async (attempt) => {
+        const url = new URL(`https://wiki.example/api/auth/discord/start?mode=dpop&attemptId=${attempt.data.attemptId}`);
+        change(url);
+        return success({
+          attempt, pollSecret: 'p'.repeat(43),
+          expiresAt: new Date(Date.now() + AUTH_ATTEMPT_TIMEOUT_MS).toISOString(),
+          startUrl: url.href,
+        });
+      });
+      const { facade, results } = startFacade(harness, 'wiki-iframe');
+      facade.startLogin('prompt', { consumerPolicyId: WIKI_APPLAUSE_CONSUMER_POLICY_ID });
+      await flushMicrotasks();
+      facade.continueLogin();
+      return { facade, harness, results };
+    }
+
+    it.each([false, true])('continues an exact external start URL (bridge: %s)', async (external) => {
+      const { harness, results } = await startExternalLogin(external, WORKSHOP_EXTERNAL_AUTH_START_URL);
+
+      expect(results).toEqual([]);
+      if (external) expect(harness.openExternal).toHaveBeenCalledWith(bridge, WORKSHOP_EXTERNAL_AUTH_START_URL);
+      else expect(harness.submitAuthAttempt).toHaveBeenCalledWith(WORKSHOP_EXTERNAL_AUTH_START_URL);
+    });
+
+    it.each([false, true])('rejects an external start URL outside the exact request binding (bridge: %s)', async (external) => {
+      const changes = [
+        (url: URL) => { url.hostname = 'other.example'; },
+        (url: URL) => { url.username = 'user'; },
+        (url: URL) => { url.password = 'secret'; },
+        (url: URL) => { url.hash = 'fragment'; },
+        (url: URL) => { url.pathname = '/api/auth/discord/callback'; },
+        (url: URL) => { url.searchParams.set('mode', 'dpop'); },
+        (url: URL) => { url.searchParams.set('surface', 'settings'); },
+        (url: URL) => { url.searchParams.set('attemptId', 'b'.repeat(32)); },
+        (url: URL) => { url.searchParams.set('returnTo', '/workshop/dashboard'); },
+        (url: URL) => { url.searchParams.delete('returnTo'); },
+        (url: URL) => { url.searchParams.append('attemptId', 'a'.repeat(32)); },
+        (url: URL) => { url.searchParams.append('mode', 'external'); },
+        (url: URL) => { url.searchParams.append('surface', 'embed'); },
+        (url: URL) => { url.searchParams.append('returnTo', '/workshop/drafts/active'); },
+        (url: URL) => { url.searchParams.set('extra', 'value'); },
+      ];
+      for (const change of changes) {
+        const url = new URL(WORKSHOP_EXTERNAL_AUTH_START_URL);
+        change(url);
+        const { facade, harness, results } = await startExternalLogin(external, url.href);
+        expect(results[0]).toMatchObject({
+          kind: 'failure',
+          failure: { stage: 'attempt-create', reason: 'unauthorized' },
+        });
+        expect(harness.openExternal).not.toHaveBeenCalled();
+        expect(harness.submitAuthAttempt).not.toHaveBeenCalled();
+        expect(harness.submitLoginForm).not.toHaveBeenCalled();
+        facade.stop();
+      }
+    });
+
+    it('continues an exact DPoP start URL', async () => {
+      const { harness, results } = await startDpopLogin();
+
+      expect(results).toEqual([]);
+      expect(harness.submitAuthAttempt).toHaveBeenCalledWith(
+        `https://wiki.example/api/auth/discord/start?mode=dpop&attemptId=${'r'.repeat(32)}`,
+      );
+    });
+
+    it('rejects a DPoP start URL outside the exact request binding', async () => {
+      const changes = [
+        (url: URL) => { url.hostname = 'other.example'; },
+        (url: URL) => { url.username = 'user'; },
+        (url: URL) => { url.password = 'secret'; },
+        (url: URL) => { url.hash = 'fragment'; },
+        (url: URL) => { url.pathname = '/api/auth/discord/callback'; },
+        (url: URL) => { url.searchParams.set('mode', 'external'); },
+        (url: URL) => { url.searchParams.set('attemptId', 'b'.repeat(32)); },
+        (url: URL) => { url.searchParams.delete('mode'); },
+        (url: URL) => { url.searchParams.append('attemptId', 'r'.repeat(32)); },
+        (url: URL) => { url.searchParams.append('mode', 'dpop'); },
+        (url: URL) => { url.searchParams.set('surface', 'embed'); },
+      ];
+      for (const change of changes) {
+        const { facade, harness, results } = await startDpopLogin(change);
+        expect(results[0]).toMatchObject({
+          kind: 'failure',
+          failure: { stage: 'attempt-create', reason: 'invalid-credential' },
+        });
+        expect(harness.submitAuthAttempt).not.toHaveBeenCalled();
+        expect(harness.pollDpopAttempt).not.toHaveBeenCalled();
+        facade.stop();
+      }
+    });
   });
 
   it.each(['cancel', 'replace', 'deadline'] as const)('does not navigate a prepared Workshop relay after %s', async (ending) => {
