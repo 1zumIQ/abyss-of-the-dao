@@ -8,7 +8,7 @@ import {
   workshopTavernConnectionRequestCodec,
   workshopTavernFrameMessageCodec,
   workshopTavernHostMessageCodec,
-  type WorkshopTavernApplyPlanV2,
+  type WorkshopTavernApplyPlanV3,
   type WorkshopTavernApplyPhaseV1,
   type WorkshopTavernArtifactTransferV1,
   type WorkshopTavernRegistrySnapshotTransferV1,
@@ -79,7 +79,7 @@ export type WorkshopTavernBridgeClient = Readonly<{
   subscribe(listener: () => void): () => void;
   captureSnapshot(): Promise<WorkshopTavernCapturedSnapshotV1>;
   prepareApply(
-    plan: WorkshopTavernApplyPlanV2,
+    plan: WorkshopTavernApplyPlanV3,
     registrySnapshot: WorkshopTavernRegistrySnapshotTransferV1,
     artifacts: readonly WorkshopTavernArtifactTransferV1[],
   ): Promise<WorkshopTavernPreparedApplyV1>;
@@ -1066,7 +1066,7 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
       );
     },
     prepareApply(
-      plan: WorkshopTavernApplyPlanV2,
+      plan: WorkshopTavernApplyPlanV3,
       registrySnapshot: WorkshopTavernRegistrySnapshotTransferV1,
       artifacts: readonly WorkshopTavernArtifactTransferV1[],
     ): Promise<WorkshopTavernPreparedApplyV1> {
