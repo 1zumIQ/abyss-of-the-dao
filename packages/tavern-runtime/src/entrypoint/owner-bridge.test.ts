@@ -2,7 +2,7 @@ import { runInNewContext } from 'node:vm';
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { diagnoseTavernHostFailure } from '../shared/diagnostics';
+import { HOST_READ_TIMEOUT_MS, diagnoseTavernHostFailure } from '../shared/diagnostics';
 import { createSillyTavernWorkshopAdapter, WorkshopTavernMutationConflictError } from '../adapters';
 import { WorkshopBootstrapError } from './bootstrap-error';
 import { createWorkshopTavernOwnerBridge } from './owner-bridge';
@@ -254,10 +254,40 @@ describe('Workshop Tavern lifecycle bridge', () => {
     });
   });
 
+  /** Helper's eventOn over one in-memory SillyTavern event source. */
+  function tavernEvents() {
+    const listeners = new Map<string, Set<(...args: unknown[]) => unknown>>();
+    return {
+      eventOn: vi.fn((event: string, listener: (...args: unknown[]) => unknown) => {
+        const registered = listeners.get(event) ?? new Set();
+        registered.add(listener);
+        listeners.set(event, registered);
+      }),
+      eventRemoveListener: vi.fn((event: string, listener: (...args: unknown[]) => unknown) => {
+        listeners.get(event)?.delete(listener);
+      }),
+      emit: (event: string) => {
+        for (const listener of [...listeners.get(event) ?? []]) listener();
+      },
+    };
+  }
+
+  /** The settings document SillyTavern returns, holding one charLore record. */
+  function persistedSettingsResponse(extraBooks: readonly string[]) {
+    return {
+      ok: true,
+      json: async () => ({
+        settings: JSON.stringify({
+          world_info_settings: { world_info: { charLore: [{ name: 'character', extraBooks }] } },
+        }),
+        world_names: [],
+      }),
+    };
+  }
+
   it('exposes narrow lifecycle operations with durable binding confirmation', async () => {
     const listener = vi.fn();
-    const eventOn = vi.fn();
-    const eventRemoveListener = vi.fn();
+    const { eventOn, eventRemoveListener, emit } = tavernEvents();
     const getCurrentCharacterId = vi.fn(() => 'character.png');
     const currentBindings = { primary: 'Primary', additional: ['Existing'] };
     const targetBindings = {
@@ -271,8 +301,11 @@ describe('Workshop Tavern lifecycle bridge', () => {
     const setCurrentCharLorebooks = vi.fn((bindings: unknown) => {
       pendingAdditional = (bindings as { additional: string[] }).additional;
     });
+    // Native saveSettings emits settings_updated only after a successful save.
     const saveSettings = vi.fn(async () => {
-      if (persistSettings) persistedAdditional = pendingAdditional;
+      if (!persistSettings) return;
+      persistedAdditional = pendingAdditional;
+      emit('settings_updated');
     });
     let persistedSettingsOverride: string | null = null;
     const fetch = vi.fn(async () => ({
@@ -341,16 +374,22 @@ describe('Workshop Tavern lifecycle bridge', () => {
     expect(saveSettings).toHaveBeenCalledOnce();
     persistSettings = false;
     persistedAdditional = currentBindings.additional;
-    const unsaved = await rebind(
-      'character.png',
-      currentBindings,
-      targetBindings,
-    ).catch((error: unknown) => error);
+    vi.useFakeTimers();
+    let unsaved: unknown;
+    try {
+      const outcome = rebind('character.png', currentBindings, targetBindings)
+        .catch((error: unknown) => error);
+      await vi.advanceTimersByTimeAsync(HOST_READ_TIMEOUT_MS);
+      unsaved = await outcome;
+    } finally {
+      vi.useRealTimers();
+    }
     expect(unsaved).toMatchObject({ message: 'SillyTavern settings persistence was not confirmed' });
     // A decodable readback that lacks the target is not a settings structure error.
     expect(diagnoseTavernHostFailure(unsaved)).toEqual({ reason: 'readback-mismatch' });
     expect(setCurrentCharLorebooks).toHaveBeenCalledTimes(2);
     expect(saveSettings).toHaveBeenCalledTimes(2);
+    persistSettings = true;
     persistedSettingsOverride = JSON.stringify({ world_info_settings: {} });
     const malformed = await rebind(
       'character.png',
@@ -417,6 +456,54 @@ describe('Workshop Tavern lifecycle bridge', () => {
       'binding target changed',
     );
     expect(setCurrentCharLorebooks).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    // Settings still loading, or a response-length override, defer the save to its debounce.
+    ['native saveSettings defers the save', 'deferred'],
+    ['an earlier save without the change completes first', 'stale-save'],
+  ] as const)('confirms bindings once SillyTavern saves them although %s', async (_label, host) => {
+    vi.useFakeTimers();
+    try {
+      const { eventOn, eventRemoveListener, emit } = tavernEvents();
+      const currentBindings = { primary: 'Primary', additional: ['Existing'] };
+      const targetBindings = { primary: 'Primary', additional: ['Existing', 'Managed'] };
+      let pendingAdditional = currentBindings.additional;
+      let persistedAdditional = currentBindings.additional;
+      const persistLater = () => setTimeout(() => {
+        persistedAdditional = pendingAdditional;
+        emit('settings_updated');
+      }, 1_000);
+      // Native saveSettings returns at once in these states and saves on its debounce.
+      const saveSettings = vi.fn(async () => {
+        if (host === 'stale-save') emit('settings_updated');
+        persistLater();
+      });
+      const source = ownerSource({
+        fetch: vi.fn(async () => persistedSettingsResponse(persistedAdditional)),
+        eventOn,
+        eventRemoveListener,
+        getCurrentCharacterId: vi.fn(() => 'character.png'),
+        getCharWorldbookNames: vi.fn(() => currentBindings),
+        setCurrentCharLorebooks: vi.fn((bindings: unknown) => {
+          pendingAdditional = (bindings as { additional: string[] }).additional;
+        }),
+        builtin: { saveSettings },
+        SillyTavern: { getContext: () => ({ getRequestHeaders: () => ({}) }) },
+      });
+      const rebind = createWorkshopTavernOwnerBridge(withRequiredOwnerCapabilities(source))
+        .rebindWorkshopCharacterWorldbooks as (...args: unknown[]) => Promise<void>;
+      let settled = false;
+      const outcome = rebind('character.png', currentBindings, targetBindings)
+        .finally(() => { settled = true; });
+      await vi.advanceTimersByTimeAsync(500);
+      expect(settled).toBe(false);
+      await vi.advanceTimersByTimeAsync(500);
+      await expect(outcome).resolves.toBeUndefined();
+      expect(eventRemoveListener).toHaveBeenCalledWith('settings_updated', expect.any(Function));
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it.each([
