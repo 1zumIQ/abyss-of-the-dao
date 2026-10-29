@@ -7,6 +7,9 @@ import {
   workshopTavernObservableHashPayloadV1,
 } from '@daoyuan/domain/tavern';
 import {
+  workshopCharacterPoolSupersededReplaceStrings,
+} from '@daoyuan/domain/tavern/character-regex-contract';
+import {
   canonicalizeJson,
 } from '@daoyuan/schema/canonical-json';
 import {
@@ -339,6 +342,7 @@ async function bindImplementationGroup(
   mode:
     | 'source'
     | 'generated'
+    | 'superseded-generated'
     | 'mixed'
     | 'custom'
     | 'custom-generated'
@@ -498,6 +502,14 @@ async function bindImplementationGroup(
       ? source.tavernRegex
       : mode === 'generated'
         ? generatedEntries[index]!.tavernRegex
+        : mode === 'superseded-generated'
+          ? {
+            ...source.tavernRegex,
+            replaceString: workshopCharacterPoolSupersededReplaceStrings(
+              manifest.coreVersion,
+              index,
+            )[0]!,
+          }
         : mode === 'custom-generated'
           ? index === 0
             ? { ...generatedEntries[index]!.tavernRegex, replaceString: 'custom-0' }
@@ -679,6 +691,22 @@ describe('V1 exact local CardManifest binding', () => {
       expect(result.entries.every(({ status }) => status === 'exact')).toBe(true);
     },
   );
+
+  it('keeps recognizing a Workshop implementation installed before its replacement was revised', async () => {
+    const result = await bindImplementationGroup('superseded-generated');
+
+    expect(result.regexImplementationGroups).toMatchObject([{
+      observation: {
+        kind: 'reviewed',
+        componentId: 'daoyuan.regex.workshop_character_injection',
+      },
+      members: Array.from({ length: 8 }, () => ({ contentMatch: 'generated' })),
+    }]);
+    expect(result.entries).toHaveLength(8);
+    expect(result.entries.every(({ status, implementation }) => (
+      status === 'exact' && implementation?.role === 'generated'
+    ))).toBe(true);
+  });
 
   it.each([
     ['custom', 7, 1, 'daoyuan.regex.legacy_character_injection'],
