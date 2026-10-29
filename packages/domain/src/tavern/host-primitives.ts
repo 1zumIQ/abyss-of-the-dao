@@ -15,9 +15,12 @@ import {
  * reader admits. Closure counts and per-field capacities come from the shared
  * content limits, so Tavern installability and writes use exactly the
  * constraints authoring validation, observations and the runtime index use.
+ * `artifactAggregateBytes` keeps eight maximal artifacts (`WORKSHOP_DYMOD_LIMITS`)
+ * and is released to Scripts before a writer can produce them; see the script
+ * capacity budgets in `docs/compose/spec/workshop-content-capacities.md`.
  */
 export const WORKSHOP_TAVERN_PROTOCOL_LIMITS = Object.freeze({
-  artifactAggregateBytes: 128 * 1_024 * 1_024,
+  artifactAggregateBytes: 160 * 1_024 * 1_024,
   registryDescriptorBytes: REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES,
   registryIndexBytes: REGISTRY_INDEX_MAX_CANONICAL_BYTES,
   diagnostics: 256,

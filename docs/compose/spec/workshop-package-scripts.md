@@ -609,6 +609,12 @@ for the Scripts release.
    step 3 then fail closed on every installation until reloaded, because their
    v4 reader cannot isolate one release.
 
+The larger entry, package and installation budgets for scripts follow their own
+[reader-then-writer order](./workshop-content-capacities.md#script-capacity-rollout);
+the Scripts release in step 3 must be built from a commit that contains the reader
+step before any package above the shipped 1 MiB entry or 16 MiB artifact limits is
+published.
+
 Rollback constraints:
 
 - The migration is forward-only: PostgreSQL cannot drop the added `script` enum

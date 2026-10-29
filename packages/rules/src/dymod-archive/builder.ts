@@ -10,7 +10,7 @@ import {
   writeDymodArchiveContainer,
 } from '@daoyuan/domain/dymod/archive';
 import {
-  DYMOD_ARCHIVE_BUILD_PROFILE_V1,
+  DYMOD_ARCHIVE_BUILD_PROFILE_V2,
   getDymodEntryByteLimit,
 } from '@daoyuan/domain/dymod/build-profile';
 import {
@@ -73,7 +73,7 @@ export type BuiltDymodArchive = VerifiedDymodArchive & Readonly<{
 function snapshotFiles(
   files: readonly DymodArchiveContentFile[],
 ): readonly DymodArchiveContentFile[] {
-  const { limits } = DYMOD_ARCHIVE_BUILD_PROFILE_V1;
+  const { limits } = DYMOD_ARCHIVE_BUILD_PROFILE_V2;
   if (files.length + 1 > limits.maxArchiveEntries) {
     throw new DymodArchiveError(
       'ARCHIVE_ENTRY_LIMIT_EXCEEDED',
@@ -143,7 +143,7 @@ function encodeAndAssertArchiveSize(
   files: readonly DymodArchiveContentFile[],
 ): Uint8Array {
   const manifestBytes = utf8Encoder.encode(requireCanonicalJson(dymodManifestCodec.decodeWire(manifest)));
-  const { limits } = DYMOD_ARCHIVE_BUILD_PROFILE_V1;
+  const { limits } = DYMOD_ARCHIVE_BUILD_PROFILE_V2;
   const payloadBytes = files.reduce((sum, file) => sum + file.bytes.byteLength, 0);
   if (
     manifestBytes.byteLength > limits.maxManifestBytes

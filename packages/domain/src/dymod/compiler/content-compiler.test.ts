@@ -11,6 +11,8 @@ import {
   WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE,
   WORKSHOP_RELEASE_MAX_IMAGE_COUNT,
 } from '@daoyuan/domain/assets';
+import { DYMOD_ARCHIVE_WRITER_PROFILE } from '@daoyuan/domain/dymod/build-profile';
+import { WORKSHOP_CONTENT_LIMITS } from '@daoyuan/domain/dymod/content-text';
 import {
   DYMOD_CONTENT_COMPILER_PROFILE_V2,
   DYMOD_CONTENT_COMPILER_PROFILE_V3,
@@ -711,6 +713,48 @@ describe('dymod content compiler', () => {
       ...content,
       styles: { 'assets/theme.css': '.snow{color:white}\n'.repeat(30_000) },
     }))).toThrow(expect.objectContaining({ code: 'CONTENT_LIMIT_EXCEEDED' }));
+  });
+
+  it('fills the payload of the archive writer profile and rejects one byte more', () => {
+    // Readers admit profile v2; new output stays inside the profile new plans freeze.
+    const { maxEntryDocumentBytes, maxPayloadFileBytes } = DYMOD_ARCHIVE_WRITER_PROFILE.limits;
+    const documentRoom = Math.min(maxEntryDocumentBytes, WORKSHOP_CONTENT_LIMITS.text) - 4_096;
+    const ids = Array.from(
+      { length: Math.ceil(maxPayloadFileBytes / documentRoom) + 1 },
+      (_, index) => `entry_01890d57-02d8-7cc1-98a1-${(0xa000 + index).toString(16).padStart(12, '0')}`,
+    );
+    const content = createContent();
+    const regex = content.entries[regexEntryId];
+    if (regex?.type !== 'regex') throw new Error('Expected Regex fixture');
+    const padded = (paddings: readonly number[]) => createInput({
+      ...content,
+      entries: {
+        ...content.entries,
+        ...Object.fromEntries(ids.map((id, index) => [id, {
+          type: 'regex' as const,
+          content: {
+            ...regex.content,
+            id: `123e4567-e89b-42d3-a456-${(0xa000 + index).toString(16).padStart(12, '0')}`,
+            replaceString: 'x'.repeat(paddings[index] ?? 0),
+          },
+        }])),
+      },
+      ordering: { ...content.ordering, regexOrder: [...content.ordering.regexOrder, ...ids] },
+    });
+    const payloadBytes = (input: CompileDymodContentInput) => compileDymodContent(input).files
+      .reduce((sum, file) => sum + file.bytes.byteLength, 0);
+
+    let remaining = maxPayloadFileBytes - payloadBytes(padded([]));
+    const paddings = ids.map(() => {
+      const padding = Math.min(remaining, documentRoom);
+      remaining -= padding;
+      return padding;
+    });
+    expect(remaining).toBe(0);
+    expect(payloadBytes(padded(paddings))).toBe(maxPayloadFileBytes);
+    const oneMore = [...paddings.slice(0, -1), paddings.at(-1)! + 1];
+    expect(() => compileDymodContent(padded(oneMore)))
+      .toThrow(expect.objectContaining({ code: 'CONTENT_LIMIT_EXCEEDED' }));
   });
 
   it.each([

@@ -70,15 +70,22 @@ export const workshopDymodImageNormalizerVersionSchemaV1 = z.literal(
   WORKSHOP_DYMOD_IMAGE_NORMALIZER_VERSION,
 );
 
+/**
+ * Current archive hard bounds, the single owner of what every reader of a signed
+ * `.dymod` admits. The shipped archive profile v1 froze 16 MiB / 1 MiB / 8 MiB /
+ * 10 MiB; `build-profile.ts` keeps those literals, records these as profile v2
+ * and names the profile writers enforce (`DYMOD_ARCHIVE_WRITER_PROFILE`). See the
+ * capacity budgets in `docs/compose/spec/workshop-content-capacities.md`.
+ */
 export const WORKSHOP_DYMOD_LIMITS = Object.freeze({
-  artifactBytes: 16 * 1024 * 1024,
+  artifactBytes: 20 * 1024 * 1024,
   archiveEntries: 512,
   manifestBytes: 2 * 1024 * 1024,
-  entryDocumentBytes: 1024 * 1024,
+  entryDocumentBytes: 8 * 1024 * 1024,
   readmeBytes: 2 * 1024 * 1024,
   cssBytes: 512 * 1024,
-  payloadBytes: 8 * 1024 * 1024,
-  totalUncompressedBytes: 10 * 1024 * 1024,
+  payloadBytes: 16 * 1024 * 1024,
+  totalUncompressedBytes: 18 * 1024 * 1024,
   pathBytes: 240,
   trustedPublicKeys: 32,
   releaseDocumentBytes: RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
