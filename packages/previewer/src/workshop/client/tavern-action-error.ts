@@ -9,6 +9,7 @@ import {
 import {
   WorkshopTavernBridgeActionError,
   WorkshopTavernSessionTerminatedError,
+  isWorkshopTavernFinalReadbackDrift,
   workshopTavernApplyCompletion,
 } from './errors';
 
@@ -26,6 +27,7 @@ const tavernActionMessages = defineMessages({
     'unfinished': 'the operation did not finish. Retry; reopen Workshop if the session refreshed.',
     'finalVerificationUnconfirmed': 'Content was written, but final verification could not confirm that local state matches the installation target; read the current character again to verify the result.',
     'finalVerificationUnfinished': 'Content was written, but final verification did not finish; read the current character again to verify the result.',
+    'finalVerificationDrifted': 'Content was written, but the saved state differs from the installation target. Tavern now holds a partial change; read the current character again and preview it before applying.',
     'preflightUnfinished': 'Apply preflight did not finish. Tavern content was not modified. Read the current character again and retry.',
     'runtimeVerificationFailed': 'The current Tavern runtime could not complete security verification. Nothing was applied; retry, and include diagnostics in feedback if it still fails.',
     'partialChange': ' Local state may have changed partially.',
@@ -165,6 +167,7 @@ const tavernActionMessages = defineMessages({
     'unfinished': '操作未完成，请重试；若会话已刷新，请重新打开 Workshop。',
     'finalVerificationUnconfirmed': '内容已写入，但最终核对未能确认本地状态与安装目标一致；请重新读取当前角色确认结果。',
     'finalVerificationUnfinished': '内容已写入，但最终核对未能完成；请重新读取当前角色确认结果。',
+    'finalVerificationDrifted': '内容已写入，但已保存的状态与安装目标不一致。酒馆现处于部分修改状态；请重新读取当前角色并预览后再应用。',
     'preflightUnfinished': '应用前检查未完成，本次尚未修改酒馆内容。请重新读取当前角色后再试。',
     'runtimeVerificationFailed': '当前 Tavern 运行环境未能完成安全校验，本次尚未应用；请重试，若仍失败，请提供诊断信息反馈问题。',
     'partialChange': ' 本地状态可能已部分改变。',
@@ -378,14 +381,16 @@ export function presentWorkshopTavernActionError(
     error.controllerCode === 'partial-apply'
     && error.diagnostic?.stage === 'apply-final-verification'
   ) {
-    // A mismatch or an unclassified reason does not prove a later local change;
-    // unreadable readback and session invalidation never reached a comparison.
-    const outcome = error.diagnostic.reason === undefined
-      || error.diagnostic.reason === 'unexpected-error'
-      || error.diagnostic.reason === 'readback-mismatch'
-      || error.diagnostic.reason === 'readback-uncomparable'
-      ? text('finalVerificationUnconfirmed')
-      : text('finalVerificationUnfinished');
+    // A mismatch proves the saved state is not the target, but not that a later
+    // local change caused it; unreadable readback and session invalidation
+    // never reached a comparison.
+    const outcome = isWorkshopTavernFinalReadbackDrift(error)
+      ? text('finalVerificationDrifted')
+      : error.diagnostic.reason === undefined
+        || error.diagnostic.reason === 'unexpected-error'
+        || error.diagnostic.reason === 'readback-uncomparable'
+        ? text('finalVerificationUnconfirmed')
+        : text('finalVerificationUnfinished');
     return failed(outcome) + formatDiagnostic(error.diagnostic, text);
   }
   const completion = formatApplyCompletion(error, text);
