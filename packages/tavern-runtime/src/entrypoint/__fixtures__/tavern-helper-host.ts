@@ -253,6 +253,7 @@ export function createTavernHelperHostFixture(options: TavernHelperHostFixtureOp
     getOneCharacter,
     selectCharacterById: vi.fn(async () => undefined),
     reloadCurrentChat: vi.fn(async () => undefined),
+    saveSettingsDebounced: vi.fn(),
     getPresetManager: () => null,
   };
 
@@ -300,7 +301,6 @@ export function createTavernHelperHostFixture(options: TavernHelperHostFixtureOp
     getCharWorldbookNames: () => ({ primary: null, additional: [] }),
     setCurrentCharLorebooks: vi.fn(),
     createOrReplaceWorldbook: vi.fn(),
-    builtin: { saveSettings: vi.fn(async () => undefined) },
     structuredClone: cloneIntoScriptRealm,
   } as unknown as Window;
 

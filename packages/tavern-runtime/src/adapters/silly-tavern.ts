@@ -32,12 +32,12 @@ import {
 
 import {
   diagnoseTavernHostFailure,
+  HOST_READ_TIMEOUT_MS,
   WorkshopTavernHostError,
   workshopTavernMutationNotSubmittedSchema,
 } from '../shared/diagnostics';
 
 const OWNERSHIP_READ_CONCURRENCY = 4;
-const HOST_READ_TIMEOUT_MS = 30_000;
 const HOST_MUTATION_CONFLICT_CODE = 'DAOYUAN_WORKSHOP_MUTATION_CONFLICT';
 const HOST_MUTATION_CONFLICT_OWNER = 'daoyuan-workshop-tavern-owner';
 const CHARACTER_REGEX_PLACEMENTS = new Set([1, 2, 3, 5, 6]);
@@ -76,13 +76,29 @@ const characterScriptCaptureSchema = z.object({
   hostScriptIds: z.array(z.string())
     .max(WORKSHOP_TAVERN_READ_LIMITS.entries * 2),
 });
-/** Bounded owner-bridge request timing attached to a read timeout. */
+/**
+ * Bounded owner-bridge request timing attached to a read timeout. Times are
+ * offsets from the request's start. A streamed body is `downloading-body`
+ * until its last byte arrives, with the bytes and times that separate a
+ * stalled download from a slow parse; `reading-body` is a response whose body
+ * cannot be split. A bridge from an earlier release reports `reading-body`
+ * and none of the body fields.
+ */
 const readEvidenceSchema = z.strictObject({
   requests: z.array(z.strictObject({
     endpoint: z.enum(['settings', 'character', 'worldbook']),
-    phase: z.enum(['awaiting-response', 'reading-body', 'settled', 'failed']),
+    phase: z.enum([
+      'awaiting-response', 'reading-body', 'downloading-body', 'settled', 'failed',
+    ]),
     elapsedMs: z.number().int().nonnegative(),
     responseMs: z.number().int().nonnegative().optional(),
+    declaredBytes: z.number().int().nonnegative().optional(),
+    encoding: z.string().max(32).optional(),
+    serverMs: z.number().int().nonnegative().optional(),
+    receivedBytes: z.number().int().nonnegative().optional(),
+    lastChunkMs: z.number().int().nonnegative().optional(),
+    downloadedMs: z.number().int().nonnegative().optional(),
+    parsedMs: z.number().int().nonnegative().optional(),
   })).max(16),
   omittedCount: z.number().int().nonnegative(),
 });
@@ -123,6 +139,7 @@ export type WorkshopTavernOwnershipScan = Readonly<{
 export type WorkshopTavernWorldbookProjection = Readonly<{
   name: string;
   entries: readonly WorkshopTavernHostWorldbookEntry[];
+  /** Canonical JSON of the whole raw book, including fields Workshop does not model. */
   rawFingerprint: string;
 }>;
 type CharacterRegexTarget = Readonly<{
@@ -629,29 +646,18 @@ function sameObservedRegex(
   return requireCanonicalJson(left) === requireCanonicalJson(right);
 }
 
-function sameWorldbookProjection(
-  left: WorkshopTavernWorldbookProjection,
-  right: WorkshopTavernWorldbookProjection,
-): boolean {
-  return left.name === right.name
-    && left.rawFingerprint === right.rawFingerprint
-    && requireCanonicalJson(left.entries) === requireCanonicalJson(right.entries);
-}
-
 function normalizeWorldbookSnapshot(
   name: string,
   input: unknown,
 ): Readonly<{
   projection: WorkshopTavernWorldbookProjection | null;
-  raw: unknown | null;
 }> {
   const snapshot = worldbookSnapshotSchema.parse(input);
   if (snapshot.status === 'absent') {
-    return Object.freeze({ projection: null, raw: null });
+    return Object.freeze({ projection: null });
   }
   const rawFingerprint = requireCanonicalJson(snapshot.raw);
   return Object.freeze({
-    raw: snapshot.raw,
     projection: Object.freeze({
       name,
       entries: Object.freeze(snapshot.entries.map((entry) => (
@@ -861,6 +867,7 @@ async function withDeadline<Value>(
       new Promise<never>((_resolve, reject) => {
         timer = setTimeout(
           () => {
+            const elapsedMs = Math.round(performance.now() - startedAt);
             const timeout = Object.assign(new WorkshopTavernHostError(
               'host-operation-timeout',
               `SillyTavern ${hostOperation} timed out after ${HOST_READ_TIMEOUT_MS} ms`,
@@ -868,7 +875,10 @@ async function withDeadline<Value>(
               hostOperation,
               ...(worldbookName === undefined ? {} : { worldbookName }),
               timeoutMs: HOST_READ_TIMEOUT_MS,
-              elapsedMs: Math.round(performance.now() - startedAt),
+              elapsedMs,
+              // A blocked main thread delays this timer. Small lateness means the
+              // page was responsive at the deadline, so the stall is elsewhere.
+              timerLagMs: Math.max(0, elapsedMs - HOST_READ_TIMEOUT_MS),
               ...describeOwnedReads(describeReads),
             });
             reject(timeout);
@@ -1480,35 +1490,18 @@ export function createSillyTavernWorkshopAdapter(
       entries: readonly WorkshopTavernHostWorldbookEntry[],
     ): Promise<void> {
       const parsedName = worldbookNameSchema.parse(name);
-      const snapshot = await withDiagnostic(
-        { stage: 'apply-write', field: 'worldbook-entry' },
-        async () => normalizeWorldbookSnapshot(
-          parsedName,
-          await withDeadline('readWorkshopWorldbookSnapshot', () => host.readWorkshopWorldbookSnapshot(parsedName), parsedName),
-        ),
-        'not-submitted',
-      );
-      if (expected === null) {
-        if (snapshot.projection !== null) {
-          throw new WorkshopTavernMutationConflictError();
-        }
-      } else {
-        if (
-          snapshot.projection === null
-          ||
-          expected.name !== parsedName
-          || !sameWorldbookProjection(snapshot.projection, expected)
-        ) {
-          throw new WorkshopTavernMutationConflictError();
-        }
+      if (expected !== null && expected.name !== parsedName) {
+        throw new WorkshopTavernMutationConflictError();
       }
+      // The owner makes the one fresh read of the target, immediately before
+      // writing, and compares its raw with the capture this write is based on.
       await withDiagnostic(
         { stage: 'apply-write', field: 'worldbook-entry' },
         () => withMutationConflict(() => host.createOrReplaceWorldbook(
           parsedName,
           entries.map(toHostWorldbookEntry),
           { render: 'debounced' },
-          snapshot.raw,
+          expected?.rawFingerprint ?? null,
         )),
       );
     },

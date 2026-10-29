@@ -1,7 +1,9 @@
+import { runInNewContext } from 'node:vm';
+
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { diagnoseTavernHostFailure } from '../shared/diagnostics';
-import { createSillyTavernWorkshopAdapter } from '../adapters';
+import { HOST_READ_TIMEOUT_MS, diagnoseTavernHostFailure } from '../shared/diagnostics';
+import { createSillyTavernWorkshopAdapter, WorkshopTavernMutationConflictError } from '../adapters';
 import { WorkshopBootstrapError } from './bootstrap-error';
 import { createWorkshopTavernOwnerBridge } from './owner-bridge';
 import { persistedWorldbookEntry } from './__fixtures__/worldbook-entry';
@@ -44,6 +46,7 @@ function withRequiredOwnerCapabilities(
                 getOneCharacter: defaultGetOneCharacter,
                 selectCharacterById: defaultSelectCharacterById,
                 reloadCurrentChat: defaultReloadCurrentChat,
+                saveSettingsDebounced: vi.fn(),
                 ...(typeof context === 'object' && context !== null
                   ? context
                   : {}),
@@ -250,12 +253,57 @@ describe('Workshop Tavern lifecycle bridge', () => {
       reason: 'host-api-missing',
       capability: 'selectCharacterById',
     });
+    expect(bridgeConstructionFailure({
+      ...source,
+      document,
+      SillyTavern: {
+        getContext: () => ({
+          getRequestHeaders: () => ({}),
+          getOneCharacter: vi.fn(),
+          selectCharacterById: vi.fn(),
+          reloadCurrentChat: vi.fn(),
+        }),
+      },
+    } as unknown as Window)).toMatchObject({
+      reason: 'host-api-missing',
+      capability: 'saveSettingsDebounced',
+    });
   });
+
+  /** Helper's eventOn over one in-memory SillyTavern event source. */
+  function tavernEvents() {
+    const listeners = new Map<string, Set<(...args: unknown[]) => unknown>>();
+    return {
+      eventOn: vi.fn((event: string, listener: (...args: unknown[]) => unknown) => {
+        const registered = listeners.get(event) ?? new Set();
+        registered.add(listener);
+        listeners.set(event, registered);
+      }),
+      eventRemoveListener: vi.fn((event: string, listener: (...args: unknown[]) => unknown) => {
+        listeners.get(event)?.delete(listener);
+      }),
+      emit: (event: string) => {
+        for (const listener of [...listeners.get(event) ?? []]) listener();
+      },
+    };
+  }
+
+  /** The settings document SillyTavern returns, holding one charLore record. */
+  function persistedSettingsResponse(extraBooks: readonly string[]) {
+    return {
+      ok: true,
+      json: async () => ({
+        settings: JSON.stringify({
+          world_info_settings: { world_info: { charLore: [{ name: 'character', extraBooks }] } },
+        }),
+        world_names: [],
+      }),
+    };
+  }
 
   it('exposes narrow lifecycle operations with durable binding confirmation', async () => {
     const listener = vi.fn();
-    const eventOn = vi.fn();
-    const eventRemoveListener = vi.fn();
+    const { eventOn, eventRemoveListener, emit } = tavernEvents();
     const getCurrentCharacterId = vi.fn(() => 'character.png');
     const currentBindings = { primary: 'Primary', additional: ['Existing'] };
     const targetBindings = {
@@ -269,9 +317,14 @@ describe('Workshop Tavern lifecycle bridge', () => {
     const setCurrentCharLorebooks = vi.fn((bindings: unknown) => {
       pendingAdditional = (bindings as { additional: string[] }).additional;
     });
-    const saveSettings = vi.fn(async () => {
-      if (persistSettings) persistedAdditional = pendingAdditional;
+    // SillyTavern's debounced save emits settings_updated only after a successful save.
+    const saveSettingsDebounced = vi.fn(() => {
+      if (!persistSettings) return;
+      persistedAdditional = pendingAdditional;
+      emit('settings_updated');
     });
+    // Helper's immediate save would submit the same settings a second time.
+    const saveSettings = vi.fn(async () => undefined);
     let persistedSettingsOverride: string | null = null;
     const fetch = vi.fn(async () => ({
       ok: true,
@@ -299,16 +352,10 @@ describe('Workshop Tavern lifecycle bridge', () => {
       eventRemoveListener,
       builtin: { saveSettings },
       SillyTavern: {
-        getContext: () => ({ getRequestHeaders: () => ({}) }),
+        getContext: () => ({ getRequestHeaders: () => ({}), saveSettingsDebounced }),
       },
     });
 
-    expect(() => createWorkshopTavernOwnerBridge(
-      withRequiredOwnerCapabilities({
-        ...(source as unknown as Record<string, unknown>),
-        builtin: {},
-      } as unknown as Window),
-    )).toThrow('builtin.saveSettings');
     const bridge = createWorkshopTavernOwnerBridge(
       withRequiredOwnerCapabilities(source),
     );
@@ -336,19 +383,25 @@ describe('Workshop Tavern lifecycle bridge', () => {
     expect(setCurrentCharLorebooks).toHaveBeenCalledWith(
       { additional: targetBindings.additional },
     );
-    expect(saveSettings).toHaveBeenCalledOnce();
+    expect(saveSettingsDebounced).toHaveBeenCalledOnce();
     persistSettings = false;
     persistedAdditional = currentBindings.additional;
-    const unsaved = await rebind(
-      'character.png',
-      currentBindings,
-      targetBindings,
-    ).catch((error: unknown) => error);
+    vi.useFakeTimers();
+    let unsaved: unknown;
+    try {
+      const outcome = rebind('character.png', currentBindings, targetBindings)
+        .catch((error: unknown) => error);
+      await vi.advanceTimersByTimeAsync(HOST_READ_TIMEOUT_MS);
+      unsaved = await outcome;
+    } finally {
+      vi.useRealTimers();
+    }
     expect(unsaved).toMatchObject({ message: 'SillyTavern settings persistence was not confirmed' });
     // A decodable readback that lacks the target is not a settings structure error.
     expect(diagnoseTavernHostFailure(unsaved)).toEqual({ reason: 'readback-mismatch' });
     expect(setCurrentCharLorebooks).toHaveBeenCalledTimes(2);
-    expect(saveSettings).toHaveBeenCalledTimes(2);
+    expect(saveSettingsDebounced).toHaveBeenCalledTimes(2);
+    persistSettings = true;
     persistedSettingsOverride = JSON.stringify({ world_info_settings: {} });
     const malformed = await rebind(
       'character.png',
@@ -378,7 +431,7 @@ describe('Workshop Tavern lifecycle bridge', () => {
       targetBindings,
     )).rejects.toThrow('persistence was not confirmed');
     expect(setCurrentCharLorebooks).toHaveBeenCalledTimes(2);
-    expect(saveSettings).toHaveBeenCalledTimes(2);
+    expect(saveSettingsDebounced).toHaveBeenCalledTimes(2);
     persistedSettingsOverride = JSON.stringify({
       world_info_settings: {
         world_info: {
@@ -415,6 +468,91 @@ describe('Workshop Tavern lifecycle bridge', () => {
       'binding target changed',
     );
     expect(setCurrentCharLorebooks).toHaveBeenCalledTimes(2);
+    expect(saveSettings).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['the debounced save runs a second later', 'deferred'],
+    ['an earlier save without the change completes first', 'stale-save'],
+  ] as const)('confirms bindings once SillyTavern saves them although %s', async (_label, host) => {
+    vi.useFakeTimers();
+    try {
+      const { eventOn, eventRemoveListener, emit } = tavernEvents();
+      const currentBindings = { primary: 'Primary', additional: ['Existing'] };
+      const targetBindings = { primary: 'Primary', additional: ['Existing', 'Managed'] };
+      let pendingAdditional = currentBindings.additional;
+      let persistedAdditional = currentBindings.additional;
+      const persistLater = () => setTimeout(() => {
+        persistedAdditional = pendingAdditional;
+        emit('settings_updated');
+      }, 1_000);
+      // The debounced save runs later; so does native saveSettings while settings
+      // load or a response-length override is active.
+      const saveSettingsDebounced = vi.fn(() => {
+        if (host === 'stale-save') emit('settings_updated');
+        persistLater();
+      });
+      const source = ownerSource({
+        fetch: vi.fn(async () => persistedSettingsResponse(persistedAdditional)),
+        eventOn,
+        eventRemoveListener,
+        getCurrentCharacterId: vi.fn(() => 'character.png'),
+        getCharWorldbookNames: vi.fn(() => currentBindings),
+        setCurrentCharLorebooks: vi.fn((bindings: unknown) => {
+          pendingAdditional = (bindings as { additional: string[] }).additional;
+        }),
+        SillyTavern: { getContext: () => ({ getRequestHeaders: () => ({}), saveSettingsDebounced }) },
+      });
+      const rebind = createWorkshopTavernOwnerBridge(withRequiredOwnerCapabilities(source))
+        .rebindWorkshopCharacterWorldbooks as (...args: unknown[]) => Promise<void>;
+      let settled = false;
+      const outcome = rebind('character.png', currentBindings, targetBindings)
+        .finally(() => { settled = true; });
+      await vi.advanceTimersByTimeAsync(500);
+      expect(settled).toBe(false);
+      await vi.advanceTimersByTimeAsync(500);
+      await expect(outcome).resolves.toBeUndefined();
+      expect(eventRemoveListener).toHaveBeenCalledWith('settings_updated', expect.any(Function));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('stops confirming bindings at the deadline although saves keep arriving', async () => {
+    vi.useFakeTimers();
+    // Saves keep landing without the bindings, as when another writer replaces
+    // them, and every settings read outlasts the next save.
+    const { eventOn, eventRemoveListener, emit } = tavernEvents();
+    const saves = setInterval(() => emit('settings_updated'), 1_000);
+    try {
+      const currentBindings = { primary: 'Primary', additional: ['Existing'] };
+      const source = ownerSource({
+        fetch: vi.fn(() => new Promise((resolve) => {
+          setTimeout(() => resolve(persistedSettingsResponse(currentBindings.additional)), 2_000);
+        })),
+        eventOn,
+        eventRemoveListener,
+        getCurrentCharacterId: vi.fn(() => 'character.png'),
+        getCharWorldbookNames: vi.fn(() => currentBindings),
+        setCurrentCharLorebooks: vi.fn(),
+        SillyTavern: { getContext: () => ({ getRequestHeaders: () => ({}), saveSettingsDebounced: vi.fn() }) },
+      });
+      const rebind = createWorkshopTavernOwnerBridge(withRequiredOwnerCapabilities(source))
+        .rebindWorkshopCharacterWorldbooks as (...args: unknown[]) => Promise<void>;
+      let settled = false;
+      const outcome = rebind('character.png', currentBindings, {
+        primary: 'Primary',
+        additional: ['Existing', 'Managed'],
+      }).catch((error: unknown) => error).finally(() => { settled = true; });
+
+      await vi.advanceTimersByTimeAsync(HOST_READ_TIMEOUT_MS + 10_000);
+      expect(settled).toBe(true);
+      expect(diagnoseTavernHostFailure(await outcome)).toEqual({ reason: 'readback-mismatch' });
+      expect(eventRemoveListener).toHaveBeenCalledWith('settings_updated', expect.any(Function));
+    } finally {
+      clearInterval(saves);
+      vi.useRealTimers();
+    }
   });
 
   it.each([
@@ -441,15 +579,14 @@ describe('Workshop Tavern lifecycle bridge', () => {
       resolveSettings = resolve;
     });
     const setCurrentCharLorebooks = vi.fn();
-    const saveSettings = vi.fn(async () => undefined);
+    const saveSettingsDebounced = vi.fn();
     const source = ownerSource({
       fetch: vi.fn(() => settings),
       getCurrentCharacterId: vi.fn(() => currentCharacterId),
       getCharWorldbookNames: vi.fn(() => observedBindings),
       setCurrentCharLorebooks,
-      builtin: { saveSettings },
       SillyTavern: {
-        getContext: () => ({ getRequestHeaders: () => ({}) }),
+        getContext: () => ({ getRequestHeaders: () => ({}), saveSettingsDebounced }),
       },
     });
     const bridge = createWorkshopTavernOwnerBridge(
@@ -498,7 +635,7 @@ describe('Workshop Tavern lifecycle bridge', () => {
 
     await outcome;
     expect(setCurrentCharLorebooks).not.toHaveBeenCalled();
-    expect(saveSettings).not.toHaveBeenCalled();
+    expect(saveSettingsDebounced).not.toHaveBeenCalled();
   });
 
   it('captures native Regex execution gates and the active preset source', () => {
@@ -899,7 +1036,7 @@ describe('Workshop Tavern lifecycle bridge', () => {
       bridge.captureWorkshopCharacterRegexes as () => Promise<{
         rawRegexes: readonly unknown[];
       }>
-    )()).rejects.toThrow('Regex state was not synchronized');
+    )()).rejects.toMatchObject({ reason: 'character-regexes-unsynchronized' });
     await expect((
       bridge.getCharWorldbookNames as (target: string) => Promise<unknown>
     )('current')).rejects.toThrow('bindings are not synchronized');
@@ -1143,7 +1280,10 @@ describe('Workshop Tavern lifecycle bridge', () => {
     });
     await expect(mutationResult).rejects.toThrow(expectedError);
     if (failure === 'malformed-readback') {
-      await expect(mutationResult).rejects.toMatchObject({ reason: 'host-json-invalid', cause: { message: 'Malformed character JSON' } });
+      // The parser's message can quote the saved card, so it is not kept as the cause.
+      const error: unknown = await mutationResult.catch((cause: unknown) => cause);
+      expect(error).toMatchObject({ reason: 'host-json-invalid' });
+      expect((error as Error).cause).toBeUndefined();
     }
     if (failure === 'before-write' || failure === 'headers') {
       await expect(mutationResult).rejects.toMatchObject({
@@ -1198,13 +1338,21 @@ describe('Workshop Tavern lifecycle bridge', () => {
     }
   });
 
-  it('reads and mutates the current raw character Regex collection without losing host data', async () => {
+  it.each([
+    ['as SillyTavern saved it', null],
+    // SillyTavern's Regex editor keeps an empty depth field as parseInt(''), NaN, and saves it as null.
+    ['while the Regex editor holds an empty depth as NaN', Number.NaN],
+  ])('reads and mutates the current raw character Regex collection without losing host data, %s', async (
+    _label,
+    emptyDepth,
+  ) => {
     const rawRegexes = [
       {
         id: 'local-regex',
         scriptName: 'Local Regex',
         substituteRegex: 2,
-        minDepth: null,
+        minDepth: emptyDepth,
+        maxDepth: emptyDepth,
         unknown: { nested: ['preserve-me'] },
       },
       {
@@ -1311,7 +1459,8 @@ describe('Workshop Tavern lifecycle bridge', () => {
       }>
     )();
     const observed = capture.rawRegexes;
-    expect(observed).toEqual(rawRegexes);
+    const savedRegexes = JSON.parse(JSON.stringify(rawRegexes)) as typeof rawRegexes;
+    expect(observed).toEqual(savedRegexes);
     expect(observed).not.toBe(rawRegexes);
     expect(observed[0]?.unknown).not.toBe(rawRegexes[0]?.unknown);
 
@@ -1358,7 +1507,7 @@ describe('Workshop Tavern lifecycle bridge', () => {
 
     expect(writeExtensionField).not.toHaveBeenCalled();
     expect(persistedRegexes).toEqual([
-      rawRegexes[0],
+      savedRegexes[0],
       {
         ...rawRegexes[1],
         disabled: false,
@@ -1558,18 +1707,20 @@ describe('Workshop Tavern lifecycle bridge', () => {
   });
 
   it.each([
-    { scenario: 'replacement', exists: true, race: null, written: true },
-    { scenario: 'creation', exists: false, race: null, written: true },
-    { scenario: 'replacement whose content changes after its snapshot', exists: true, race: 'content', written: false },
-    { scenario: 'replacement whose name becomes ambiguous after its snapshot', exists: true, race: 'duplicate', written: false },
-  ] as const)('rechecks only the pre-write index for a managed Worldbook $scenario', async ({
-    exists, race, written,
+    { scenario: 'replacement', exists: true, race: null, written: true, foreign: false, reads: { settings: 1, worldbook: 2 } },
+    { scenario: 'replacement of a book parsed in another realm', exists: true, race: null, written: true, foreign: true, reads: { settings: 1, worldbook: 2 } },
+    { scenario: 'creation', exists: false, race: null, written: true, foreign: false, reads: { settings: 1, worldbook: 1 } },
+    { scenario: 'replacement whose content changes after preflight', exists: true, race: 'content', written: false, foreign: false, reads: { settings: 1, worldbook: 1 } },
+    { scenario: 'replacement whose unmodelled field changes after preflight', exists: true, race: 'unknown-field', written: false, foreign: false, reads: { settings: 1, worldbook: 1 } },
+    { scenario: 'replacement whose name becomes ambiguous after preflight', exists: true, race: 'duplicate', written: false, foreign: false, reads: { settings: 1, worldbook: 0 } },
+    { scenario: 'replacement whose book disappears after preflight', exists: true, race: 'absent', written: false, foreign: false, reads: { settings: 1, worldbook: 0 } },
+  ] as const)('reads a managed Worldbook once before writing it: $scenario', async ({
+    exists, race, written, foreign, reads,
   }) => {
     const before = { entries: { 1: persistedWorldbookEntry({ content: 'before' }) }, hostOnly: { keep: true } };
     const target = { entries: { 1: persistedWorldbookEntry({ content: 'target' }) } };
     let names = ['Managed'];
     let persisted: unknown = target;
-    let raceAfterSnapshot: typeof race = null;
     const requests: string[] = [];
     const listeners = new Map<string, (...args: unknown[]) => void>();
     const write = vi.fn(async (name: string) => {
@@ -1583,12 +1734,10 @@ describe('Workshop Tavern lifecycle bridge', () => {
       fetch: vi.fn(async (pathname: string) => {
         requests.push(pathname);
         const body = pathname === '/api/settings/get' ? persistedTavernSettings(names) : persisted;
-        if (pathname === '/api/worldinfo/get' && raceAfterSnapshot !== null) {
-          if (raceAfterSnapshot === 'content') persisted = { ...before, hostOnly: { keep: false } };
-          else names = ['Managed', 'Managed'];
-          raceAfterSnapshot = null;
-        }
-        return { ok: true, json: async () => body };
+        return {
+          ok: true,
+          json: async () => (foreign ? runInNewContext(`(${JSON.stringify(body)})`) as unknown : body),
+        };
       }),
       SillyTavern: { getContext: () => ({}) },
     }), { eventRemoveListener: vi.fn((event: string) => listeners.delete(event)) })));
@@ -1596,18 +1745,46 @@ describe('Workshop Tavern lifecycle bridge', () => {
     persisted = before;
     const expected = exists ? await adapter.readWorldbook('Managed') : null;
     if (!exists) names = [];
-    // The owner's last pre-write check must still see changes after the adapter snapshot.
-    raceAfterSnapshot = race;
+    // A change after preflight must still be seen by the owner's one read.
+    if (race === 'content') persisted = { ...before, hostOnly: { keep: true }, entries: { 1: persistedWorldbookEntry({ content: 'changed' }) } };
+    if (race === 'unknown-field') persisted = { ...before, hostOnly: { keep: false } };
+    if (race === 'duplicate') names = ['Managed', 'Managed'];
+    if (race === 'absent') names = [];
     requests.length = 0;
 
     const outcome = adapter.replaceWorldbook('Managed', expected, entries);
     if (written) await expect(outcome).resolves.toBeUndefined();
-    else await expect(outcome).rejects.toThrow(race === 'content' ? 'target changed' : 'host data is incompatible');
+    else if (race === 'duplicate') await expect(outcome).rejects.toMatchObject({ submission: 'not-submitted' });
+    else await expect(outcome).rejects.toThrow(WorkshopTavernMutationConflictError);
     expect(write).toHaveBeenCalledTimes(written ? 1 : 0);
-    // The adapter snapshot and the owner's last check each read the index;
-    // durable confirmation rereads only the saved content.
-    expect(requests.filter((pathname) => pathname === '/api/settings/get')).toHaveLength(2);
+    // Index and content are each read once before the write; durable
+    // confirmation then rereads only the saved content.
+    expect(requests.filter((pathname) => pathname === '/api/settings/get')).toHaveLength(reads.settings);
+    expect(requests.filter((pathname) => pathname === '/api/worldinfo/get')).toHaveLength(reads.worldbook);
     if (written) expect(requests.at(-1)).toBe('/api/worldinfo/get');
+  });
+
+  it('bounds the one pre-write read and reports its expiry as not submitted', async () => {
+    vi.useFakeTimers();
+    try {
+      const write = vi.fn();
+      const adapter = createSillyTavernWorkshopAdapter(createWorkshopTavernOwnerBridge(withRequiredOwnerCapabilities(ownerSource({
+        createOrReplaceWorldbook: write,
+        fetch: vi.fn(() => new Promise<never>(() => undefined)),
+        SillyTavern: { getContext: () => ({}) },
+      }))));
+      const outcome = adapter.replaceWorldbook('Managed', null, []).catch((error: unknown) => error);
+      await vi.advanceTimersByTimeAsync(30_000);
+
+      expect(await outcome).toMatchObject({
+        submission: 'not-submitted',
+        diagnostic: { stage: 'apply-write', field: 'worldbook-entry', reason: 'host-operation-timeout' },
+        cause: { cause: { hostOperation: 'readWorkshopWorldbookSnapshot', worldbookName: 'Managed', timeoutMs: 30_000 } },
+      });
+      expect(write).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it.each(['replace', 'enabled'].flatMap(mutation => ['http', 'network', 'json'].map(failure => ({ mutation, failure }))))(
@@ -1615,16 +1792,10 @@ describe('Workshop Tavern lifecycle bridge', () => {
       const original = new Error(`Original ${failure} failure`);
       const write = vi.fn();
       const saveWorldInfo = vi.fn();
-      let reads = 0;
       const source = withRequiredOwnerCapabilities(ownerSource({
         createOrReplaceWorldbook: write,
         fetch: vi.fn(async () => {
-          reads += 1;
-          // Replacement first reads the adapter snapshot, then rechecks CAS in
-          // the owner. Fail the owner check, before its actual write starts.
-          if (mutation === 'replace' && reads === 1) {
-            return { ok: true, json: async () => persistedTavernSettings([]) };
-          }
+          // The owner's single pre-write read fails, before its actual write starts.
           if (failure === 'network') throw original;
           return failure === 'http'
             ? { ok: false, status: 503 }

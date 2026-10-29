@@ -61,6 +61,7 @@ import {
   createWorkshopTavernControlEntry,
   decodeWorkshopTavernLedgerEntry,
   inspectWorkshopTavernComponentSelectionEntry,
+  inspectWorkshopTavernEntryIdentity,
   workshopTavernInstallationLedgerCodec,
   type WorkshopTavernHostWorldbookEntry,
 } from '../domain';
@@ -456,6 +457,7 @@ class FakeAdapter implements WorkshopTavernAdapter {
   failGlobalRegex = false;
   failEnvironment = false;
   scanError: unknown = null;
+  scanCount = 0;
   beforeOwnershipScan: (() => void) | null = null;
   beforeRegexMutation: (() => void) | null = null;
   beforeWorldbookSwitch: (() => void) | null = null;
@@ -467,6 +469,7 @@ class FakeAdapter implements WorkshopTavernAdapter {
   }
 
   async scanOwnership(): Promise<WorkshopTavernOwnershipScan> {
+    this.scanCount += 1;
     this.beforeOwnershipScan?.();
     if (this.scanError !== null) throw this.scanError;
     return clone({
@@ -1351,6 +1354,58 @@ function tamperBeforeFinalCapture(
       tamper();
     };
   };
+}
+
+/** The final capture fails with `failure` every time it is read. */
+function failFinalCapture(adapter: FakeAdapter, failure: unknown): void {
+  tamperBeforeFinalCapture(adapter, () => { adapter.scanError = failure; });
+}
+
+/**
+ * The final capture fails once with `failure`. `beforeRecovery` runs just
+ * before the recovery readback, which then reads the adapter's state again.
+ */
+function failFinalCaptureOnce(
+  adapter: FakeAdapter,
+  failure: unknown,
+  beforeRecovery: () => void = () => undefined,
+): void {
+  tamperBeforeFinalCapture(adapter, () => {
+    adapter.scanError = failure;
+    adapter.beforeOwnershipScan = () => {
+      adapter.beforeOwnershipScan = null;
+      adapter.scanError = null;
+      beforeRecovery();
+    };
+  });
+}
+
+/**
+ * Holds the recovery readback in flight until `release` resolves. Call it right
+ * before an apply whose final capture fails once: the apply scans for its
+ * preflight, its final capture, then its recovery.
+ */
+function holdRecoveryReadback(adapter: FakeAdapter) {
+  const started = deferred<void>();
+  const release = deferred<void>();
+  const scanOwnership = adapter.scanOwnership.bind(adapter);
+  const recoveryScan = adapter.scanCount + 3;
+  adapter.scanOwnership = async () => {
+    if (adapter.scanCount + 1 === recoveryScan) {
+      started.resolve();
+      await release.promise;
+    }
+    return scanOwnership();
+  };
+  return { started: started.promise, release: release.resolve };
+}
+
+function finalCaptureTimeout() {
+  return new WorkshopTavernAdapterError({
+    stage: 'content-projection',
+    field: 'worldbook-entry',
+    reason: 'host-operation-timeout',
+  });
 }
 
 describe('Workshop Tavern controller', () => {
@@ -2784,6 +2839,121 @@ describe('Workshop Tavern controller', () => {
     });
   });
 
+  it('applies while a copy of an installed entry sits in the user\'s own Worldbook', async () => {
+    const harness = createHarness();
+    const initialSnapshot = await capture(harness);
+    await apply(harness, plan(initialSnapshot.snapshotId), 'action_apply_copied_entry_install_01');
+    const managedBook = harness.adapter.state.worldbooks[0]!;
+    const installed = managedBook.entries.find((candidate) => (
+      inspectWorkshopTavernEntryIdentity(candidate).status === 'valid'
+    ))!;
+    // SillyTavern's entry copy keeps every field, the identity metadata included.
+    const copy = { ...clone(installed), uid: 900 };
+    harness.adapter.state = {
+      ...harness.adapter.state,
+      bindings: { ...harness.adapter.state.bindings, primary: 'User Primary' },
+      worldbooks: [...harness.adapter.state.worldbooks, { name: 'User Primary', entries: [copy] }],
+    };
+    const snapshot = await capture(harness);
+
+    await apply(harness, removalPlan(snapshot.snapshotId, []), 'action_apply_copied_entry_preserve_01');
+
+    expect(harness.adapter.state.worldbooks.find(({ name }) => name === 'User Primary')?.entries)
+      .toEqual([copy]);
+    expect(managedLedger(harness.adapter).packages.map((pkg) => pkg.packageId)).toEqual([packageId]);
+  });
+
+  it('rejects restoring an installed entry the user moved into their own Worldbook', async () => {
+    const harness = createHarness();
+    const initialSnapshot = await capture(harness);
+    await apply(harness, plan(initialSnapshot.snapshotId), 'action_apply_moved_entry_install_01');
+    const managedBook = harness.adapter.state.worldbooks[0]!;
+    const installed = managedBook.entries.find((candidate) => (
+      inspectWorkshopTavernEntryIdentity(candidate).status === 'valid'
+    ))!;
+    // SillyTavern's entry move keeps every field and removes the original.
+    const moved = { ...clone(installed), uid: 900 };
+    harness.adapter.state = {
+      ...harness.adapter.state,
+      bindings: { ...harness.adapter.state.bindings, primary: 'User Primary' },
+      worldbooks: [
+        { ...managedBook, entries: managedBook.entries.filter((candidate) => candidate !== installed) },
+        ...harness.adapter.state.worldbooks.slice(1),
+        { name: 'User Primary', entries: [moved] },
+      ],
+    };
+    const before = clone(harness.adapter.state);
+    const snapshot = await capture(harness);
+    const restorePlan = plan(snapshot.snapshotId);
+    harness.adapter.calls.length = 0;
+    await harness.send({
+      ...frameBase(),
+      type: 'prepare-apply',
+      actionId: 'action_prepare_moved_entry_01',
+      plan: restorePlan,
+      registrySnapshot: registrySnapshotTransfer(),
+      artifacts: [artifactTransfer(restorePlan)],
+    });
+
+    // Restoring it would leave two active copies, so nothing is prepared or written.
+    expect(harness.emitted.at(-1)).toMatchObject({
+      type: 'failure',
+      code: 'verification-failed',
+      partial: false,
+      diagnostic: {
+        stage: 'target-materialization',
+        field: 'worldbook',
+        reason: 'source-marker-worldbook-uncovered',
+        packageId,
+        entryId,
+      },
+    });
+    expect(harness.adapter.calls).toEqual([]);
+    expect(harness.adapter.state).toEqual(before);
+
+    // Removing the package creates no copy, so the moved entry stays the user's.
+    const removed = await capture(harness);
+    await apply(harness, removalPlan(removed.snapshotId, [packageId]), 'action_apply_moved_entry_remove_01');
+    expect(harness.adapter.state.worldbooks.find(({ name }) => name === 'User Primary')?.entries)
+      .toEqual([moved]);
+  });
+
+  it('names the package entry of an unclaimed marker outside the managed Worldbook', async () => {
+    const adapter = new FakeAdapter();
+    // A marker the shared reader accepts but no signed release writes (lowercase namespace).
+    const marker = `[mod][Example][1.0.0][${packageId}#0123456789abcdef][entry_copied]`;
+    adapter.state = {
+      ...adapter.state,
+      bindings: { primary: 'User Primary', additional: [] },
+      worldbooks: [{ name: 'User Primary', entries: [{ ...entry(), uid: 41, name: marker }] }],
+    };
+    const harness = createHarness(adapter);
+    const snapshot = await capture(harness);
+    const selectedPlan = plan(snapshot.snapshotId);
+    await harness.send({
+      ...frameBase(),
+      type: 'prepare-apply',
+      actionId: 'action_prepare_unclaimed_marker_01',
+      plan: selectedPlan,
+      registrySnapshot: registrySnapshotTransfer(),
+      artifacts: [artifactTransfer(selectedPlan)],
+    });
+
+    expect(harness.emitted.at(-1)).toMatchObject({
+      type: 'failure',
+      code: 'verification-failed',
+      partial: false,
+      diagnostic: {
+        stage: 'target-materialization',
+        field: 'worldbook',
+        reason: 'source-marker-worldbook-uncovered',
+        packageId,
+        entryId: 'entry_copied',
+      },
+    });
+    expect(adapter.calls).toEqual([]);
+  });
+
   it('writes verified Registry and release authority during a preserve apply', async () => {
     const harness = createHarness();
     const initialSnapshot = await capture(harness);
@@ -3504,22 +3674,15 @@ describe('Workshop Tavern controller', () => {
     const prepared = await prepare(harness, selectedPlan, mutation === 'replace' ? undefined : []);
     const original = new Error('Worldbook network disconnected');
     const write = vi.fn();
-    let reads = 0;
     const owner = createSillyTavernWorkshopAdapter(createWorkshopTavernOwnerBridge({
       document,
-      fetch: async () => {
-        reads += 1;
-        if (mutation === 'replace' && reads === 1) {
-          return { ok: true, json: async () => ({ world_names: [] }) };
-        }
-        throw original;
-      },
+      fetch: async () => { throw original; },
       getCurrentCharacterId() {}, getCurrentCharacterName() {}, getCharWorldbookNames() {},
       setCurrentCharLorebooks() {}, eventOn() {}, eventRemoveListener() {},
-      createOrReplaceWorldbook: write, builtin: { saveSettings() {} },
+      createOrReplaceWorldbook: write,
       SillyTavern: { getContext: () => ({
         getRequestHeaders: () => ({}), getOneCharacter() {}, selectCharacterById() {},
-        reloadCurrentChat() {}, saveWorldInfo: write, reloadWorldInfoEditor() {},
+        reloadCurrentChat() {}, saveSettingsDebounced() {}, saveWorldInfo: write, reloadWorldInfoEditor() {},
       }) },
     } as unknown as Window));
     adapter.replaceWorldbook = (...args) => owner.replaceWorldbook(...args);
@@ -4945,55 +5108,270 @@ describe('Workshop Tavern controller', () => {
   );
 
 
-  it('keeps the final capture cause while distinguishing a failed read from target drift', async () => {
-    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    const report = vi.spyOn(sentryReporter, 'reportWorkshopTavernErrorToSentry').mockImplementation(() => undefined);
-    const adapter = new FakeAdapter();
-    const harness = createHarness(adapter);
-    const snapshot = await capture(harness);
-    const prepared = await prepare(harness, plan(snapshot.snapshotId));
-    const readFailure = new WorkshopTavernAdapterError({
-      stage: 'content-projection',
-      field: 'worldbook-entry',
-      reason: 'host-operation-timeout',
-    });
-    tamperBeforeFinalCapture(adapter, () => { throw readFailure; });
+  describe('final capture recovery', () => {
+    const managedWrites = [
+      `worldbook:DaoYuan Workshop · ${installationId}`,
+      'rebind',
+    ];
 
-    await harness.send({
-      ...frameBase(),
-      type: 'apply-prepared',
-      actionId: 'action_apply_final_capture_failure_01',
-      previewId: prepared.previewId,
-    });
+    async function prepareApply(adapter = new FakeAdapter()) {
+      const harness = createHarness(adapter);
+      const snapshot = await capture(harness);
+      const prepared = await prepare(harness, plan(snapshot.snapshotId));
+      const applyMessage = (actionId: string) => ({
+        ...frameBase(),
+        type: 'apply-prepared',
+        actionId,
+        previewId: prepared.previewId,
+      }) as const;
+      return { adapter, harness, snapshot, applyMessage };
+    }
 
-    expect(harness.emitted.at(-1)).toMatchObject({
-      type: 'failure',
-      code: 'partial-apply',
-      partial: true,
-      diagnostic: {
-        stage: 'apply-final-verification',
-        field: 'worldbook-entry',
-        reason: 'host-operation-timeout',
-      },
-    });
-    expect(consoleError).toHaveBeenCalledWith(
-      expect.stringContaining('action_apply_final_capture_failure_01'),
-      expect.objectContaining({
-        cause: readFailure,
-      }),
-    );
-    expect(report).toHaveBeenCalledWith(
-      'prepared apply',
-      expect.objectContaining({ cause: readFailure }),
-      'action_apply_final_capture_failure_01',
-      expect.objectContaining({
+    afterEach(() => { vi.restoreAllMocks(); });
+
+    it('returns the result when one recovery readback verifies the target', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      const report = vi.spyOn(sentryReporter, 'reportWorkshopTavernErrorToSentry').mockImplementation(() => undefined);
+      const { adapter, harness, applyMessage } = await prepareApply();
+      const scansBefore = adapter.scanCount;
+      failFinalCaptureOnce(adapter, finalCaptureTimeout());
+      const actionId = 'action_apply_final_recovered_01';
+
+      await harness.send(applyMessage(actionId));
+
+      const outcome = harness.emitted.at(-1);
+      expect(outcome).toMatchObject({ type: 'result', actionId, partial: false });
+      if (outcome?.type !== 'result') throw new TypeError('Expected the recovered apply result');
+      expect(decodeWorkshopTavernSnapshotBytes(outcome.snapshotBytes).installation)
+        .toMatchObject({ installationId });
+      // Preflight, the failed final capture and one recovery readback; no write repeats.
+      expect(adapter.scanCount - scansBefore).toBe(3);
+      expect(adapter.calls).toEqual(managedWrites);
+      expect(harness.onApplySucceeded).toHaveBeenCalledOnce();
+      // The stall that needed recovery stays visible to Console and Sentry.
+      expect(report).toHaveBeenCalledWith('final capture', expect.any(WorkshopTavernAdapterError), actionId, expect.objectContaining({
         diagnostic: { stage: 'apply-final-verification', field: 'worldbook-entry', reason: 'host-operation-timeout' },
+        persistence: expect.objectContaining({ completion: 'confirmed' }),
+      }));
+
+      await harness.send(applyMessage(actionId));
+      expect(harness.emitted.at(-1)).toMatchObject({ type: 'result', snapshotId: outcome.snapshotId });
+      expect(adapter.scanCount - scansBefore).toBe(3);
+      expect(adapter.calls).toEqual(managedWrites);
+      expect(harness.onApplySucceeded).toHaveBeenCalledOnce();
+    });
+
+    it('reports drift found by the recovery readback and writes nothing to repair it', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      vi.spyOn(sentryReporter, 'reportWorkshopTavernErrorToSentry').mockImplementation(() => undefined);
+      const { adapter, harness, applyMessage } = await prepareApply();
+      const managedName = `DaoYuan Workshop · ${installationId}`;
+      let driftedState: typeof adapter.state | undefined;
+      failFinalCaptureOnce(adapter, finalCaptureTimeout(), () => {
+        adapter.state = {
+          ...adapter.state,
+          worldbooks: adapter.state.worldbooks.map((worldbook) => (
+            worldbook.name === managedName
+              ? {
+                  ...worldbook,
+                  entries: worldbook.entries.map((candidate) => (
+                    candidate.name.startsWith('[MOD]')
+                      ? { ...candidate, content: 'concurrent local edit' }
+                      : candidate
+                  )),
+                }
+              : worldbook
+          )),
+        };
+        driftedState = clone(adapter.state);
+      });
+
+      await harness.send(applyMessage('action_apply_final_recovery_drift_01'));
+
+      expect(harness.emitted.at(-1)).toMatchObject({
+        type: 'failure',
+        code: 'partial-apply',
         partial: true,
-        coverage: snapshot.coverage,
-      }),
-    );
-    report.mockRestore();
-    consoleError.mockRestore();
+        diagnostic: {
+          stage: 'apply-final-verification',
+          field: 'worldbook',
+          reason: 'readback-mismatch',
+        },
+        evidence: {
+          persistence: { completion: 'confirmed', confirmedWriteCount: 2 },
+          verification: { status: 'mismatch', slot: 'managed-worldbook' },
+        },
+      });
+      expect(adapter.state).toEqual(driftedState);
+      expect(adapter.calls).toEqual(managedWrites);
+      expect(harness.onApplySucceeded).not.toHaveBeenCalled();
+    });
+
+    it('keeps the writes confirmed but unverified when the recovery readback fails too', async () => {
+      const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      const report = vi.spyOn(sentryReporter, 'reportWorkshopTavernErrorToSentry').mockImplementation(() => undefined);
+      const { adapter, harness, snapshot, applyMessage } = await prepareApply();
+      const readFailure = finalCaptureTimeout();
+      const scansBefore = adapter.scanCount;
+      failFinalCapture(adapter, readFailure);
+      const actionId = 'action_apply_final_capture_failure_01';
+
+      await harness.send(applyMessage(actionId));
+
+      const failure = {
+        type: 'failure',
+        code: 'partial-apply',
+        partial: true,
+        diagnostic: {
+          stage: 'apply-final-verification',
+          field: 'worldbook-entry',
+          reason: 'host-operation-timeout',
+        },
+        evidence: {
+          persistence: { completion: 'confirmed', confirmedWriteCount: 2 },
+          verification: { status: 'unreadable', slot: null },
+        },
+      };
+      expect(harness.emitted.at(-1)).toMatchObject(failure);
+      // Preflight, the failed final capture and exactly one recovery readback.
+      expect(adapter.scanCount - scansBefore).toBe(3);
+      expect(adapter.calls).toEqual(managedWrites);
+      expect(harness.onApplySucceeded).not.toHaveBeenCalled();
+      expect(consoleError).toHaveBeenCalledWith(
+        expect.stringContaining(actionId),
+        expect.objectContaining({ cause: readFailure }),
+      );
+      expect(report).toHaveBeenCalledWith(
+        'prepared apply',
+        expect.objectContaining({ cause: readFailure }),
+        actionId,
+        expect.objectContaining({
+          diagnostic: { stage: 'apply-final-verification', field: 'worldbook-entry', reason: 'host-operation-timeout' },
+          partial: true,
+          coverage: snapshot.coverage,
+        }),
+      );
+
+      // The stored failure replays without another read or write.
+      await harness.send(applyMessage(actionId));
+      expect(harness.emitted.at(-1)).toMatchObject(failure);
+      expect(adapter.scanCount - scansBefore).toBe(3);
+      expect(adapter.calls).toEqual(managedWrites);
+
+      // Reading again later, as the page asks, sees the committed installation.
+      adapter.scanError = null;
+      expect(await capture(harness)).toMatchObject({ installation: { installationId } });
+      expect(adapter.calls).toEqual(managedWrites);
+    });
+
+    it('does not start a recovery readback after the session closed', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      vi.spyOn(sentryReporter, 'reportWorkshopTavernErrorToSentry').mockImplementation(() => undefined);
+      const { adapter, harness, applyMessage } = await prepareApply();
+      const scansBefore = adapter.scanCount;
+      // The final capture fails as the session closes, and would keep failing.
+      tamperBeforeFinalCapture(adapter, () => {
+        harness.controller.invalidate();
+        adapter.scanError = finalCaptureTimeout();
+      });
+
+      await harness.send(applyMessage('action_apply_final_closed_before_recovery_01'));
+
+      expect(harness.emitted.at(-1)).toMatchObject({
+        type: 'failure',
+        code: 'partial-apply',
+        partial: true,
+        diagnostic: { stage: 'apply-final-verification', reason: 'host-operation-timeout' },
+      });
+      expect(adapter.scanCount - scansBefore).toBe(2);
+      expect(adapter.calls).toEqual(managedWrites);
+    });
+
+    it('does not report success when the session closes during the recovery readback', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      vi.spyOn(sentryReporter, 'reportWorkshopTavernErrorToSentry').mockImplementation(() => undefined);
+      const { adapter, harness, applyMessage } = await prepareApply();
+      failFinalCaptureOnce(adapter, finalCaptureTimeout());
+      const recovery = holdRecoveryReadback(adapter);
+      const actionId = 'action_apply_final_closed_during_recovery_01';
+
+      const pendingApply = harness.send(applyMessage(actionId));
+      await recovery.started;
+      harness.controller.invalidate();
+      recovery.release();
+      await pendingApply;
+
+      // The target may well have been saved, but this session can no longer say so.
+      expect(harness.emitted.find((event) => event.type === 'result')).toBeUndefined();
+      expect(harness.emitted.at(-1)).toMatchObject({
+        type: 'failure',
+        actionId,
+        code: 'partial-apply',
+        partial: true,
+        diagnostic: { stage: 'apply-final-verification', field: 'snapshot', reason: 'session-closed' },
+        evidence: { verification: { status: 'session-invalidated' } },
+      });
+      expect(adapter.calls).toEqual(managedWrites);
+      expect(harness.onApplySucceeded).not.toHaveBeenCalled();
+    });
+
+    it('refuses cancellation while the recovery readback runs, then finishes the apply', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      vi.spyOn(sentryReporter, 'reportWorkshopTavernErrorToSentry').mockImplementation(() => undefined);
+      const { adapter, harness, applyMessage } = await prepareApply();
+      failFinalCaptureOnce(adapter, finalCaptureTimeout());
+      const recovery = holdRecoveryReadback(adapter);
+      const actionId = 'action_apply_final_cancel_during_recovery_01';
+
+      const pendingApply = harness.send(applyMessage(actionId));
+      await recovery.started;
+      await harness.send({ ...frameBase(), type: 'cancel', actionId: 'action_cancel_recovery_01' });
+      expect(harness.emitted.at(-1)).toMatchObject({
+        type: 'failure',
+        actionId: 'action_cancel_recovery_01',
+        code: 'busy',
+      });
+      recovery.release();
+      await pendingApply;
+
+      expect(harness.emitted.at(-1)).toMatchObject({ type: 'result', actionId, partial: false });
+      expect(adapter.calls).toEqual(managedWrites);
+    });
+
+    it('does not read back after a write whose completion is unknown', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      vi.spyOn(sentryReporter, 'reportWorkshopTavernErrorToSentry').mockImplementation(() => undefined);
+      const { adapter, harness, applyMessage } = await prepareApply();
+      const scansBefore = adapter.scanCount;
+      // The owner's durable confirmation timed out: the file may or may not hold the target.
+      adapter.beforeWorldbookReplacement = () => {
+        adapter.beforeWorldbookReplacement = null;
+        throw new WorkshopTavernAdapterError({
+          stage: 'apply-write',
+          field: 'worldbook',
+          reason: 'host-operation-timeout',
+        });
+      };
+
+      await harness.send(applyMessage('action_apply_unknown_completion_01'));
+
+      expect(harness.emitted.at(-1)).toMatchObject({
+        type: 'failure',
+        code: 'partial-apply',
+        partial: true,
+        evidence: {
+          persistence: {
+            completion: 'unknown',
+            writes: [{ target: 'managed-worldbook', outcome: 'unknown' }],
+          },
+          verification: { status: 'not-reached' },
+        },
+      });
+      // Only the preflight read ran: nothing was verified, recovered or rewritten.
+      expect(adapter.scanCount - scansBefore).toBe(1);
+      expect(adapter.calls).toEqual([managedWrites[0]]);
+      expect(harness.onApplySucceeded).not.toHaveBeenCalled();
+    });
   });
 
   it.each(['session-closed', 'character-changed'] as const)('labels a %s invalidation during final verification without changing recovery', async (invalidation) => {

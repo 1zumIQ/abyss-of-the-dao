@@ -15,6 +15,7 @@ export type WorkshopTavernFailureOperation =
   | 'controller result delivery'
   | 'controller result validation'
   | 'connection deadline'
+  | 'final capture'
   | 'frame loading'
   | 'frame startup'
   | 'frame message decoding'

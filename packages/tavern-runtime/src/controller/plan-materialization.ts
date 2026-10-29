@@ -344,19 +344,51 @@ export function materializeApplySource(
       'Plan source does not cover every Workshop marker Regex',
     );
   }
+  // Identity metadata proves an installed entry only in the managed Worldbook,
+  // the only place a Ledger or marker source can claim one. SillyTavern's
+  // entry copy and move keep every field, so a user's copy of an installed
+  // entry in their own Worldbook carries the metadata as well; no plan can
+  // claim it, Workshop never writes it, and it stays the user's content. A
+  // marker name elsewhere is still a source the plan must account for.
+  // The exception is an entry the target creates in the managed Worldbook
+  // because the source has none there, as after a move: installing it next to
+  // the user's copy would leave two active copies.
+  const sourceWorldbookKeys = new Set(worldbookEntries.map(({ identity }) => (
+    entryKey(identity.packageId, identity.entryId)
+  )));
+  const createdWorldbookKeys = new Set(plan.target.packages.flatMap((pkg) => pkg.entries
+    .filter(({ kind }) => kind === 'worldbook' || kind === 'character')
+    .map(({ entryId }) => entryKey(pkg.release.packageId, entryId))
+    .filter((key) => !sourceWorldbookKeys.has(key))));
+  const managedName = capture.managedWorldbook?.name;
   for (const worldbook of capture.state.worldbooks) {
+    const inManagedWorldbook = worldbook.name === managedName;
     for (const entry of worldbook.entries) {
+      if (claimedWorldbookEntries.has(`${worldbook.name}\u0000${entry.uid}`)) continue;
+      const metadata = inspectWorkshopTavernEntryIdentity(entry);
+      const marker = parseWorkshopManagedEntryMarkerV1(entry.name);
+      const createdByTarget = metadata.status === 'valid'
+        && createdWorldbookKeys.has(entryKey(metadata.identity.packageId, metadata.identity.entryId));
       if (
-        (inspectWorkshopTavernEntryIdentity(entry).status !== 'missing'
-          || parseWorkshopManagedEntryMarkerV1(entry.name) !== null)
-        && !claimedWorldbookEntries.has(`${worldbook.name}\u0000${entry.uid}`)
-      ) {
-        targetMaterializationFailure(
-          'worldbook',
-          'source-marker-worldbook-uncovered',
-          'Plan source does not cover every Workshop marker Worldbook entry',
-        );
-      }
+        marker === null
+        && (metadata.status === 'missing' || (!inManagedWorldbook && !createdByTarget))
+      ) continue;
+      const subject = metadata.status === 'valid'
+        ? { packageId: metadata.identity.packageId, entryId: metadata.identity.entryId }
+        : metadata.status === 'missing' && marker !== null
+          ? { packageId: marker.packageId, entryId: marker.entryId }
+          : undefined;
+      targetMaterializationFailure(
+        'worldbook',
+        'source-marker-worldbook-uncovered',
+        'Plan source does not cover every Workshop marker Worldbook entry',
+        subject,
+        {
+          kind: 'worldbook-marker',
+          worldbook: inManagedWorldbook ? 'managed' : 'other',
+          marker: metadata.status === 'missing' ? 'name' : metadata.status === 'valid' ? 'identity' : 'invalid-identity',
+        },
+      );
     }
   }
   if ([...managedEntries.scripts.values()].some((script) => (

@@ -6,6 +6,7 @@
  * docs/compose/spec/workshop-tavern-capture-read-scope.md.
  */
 import { WorkshopTavernHostError } from '../shared/diagnostics';
+import type { TavernBodyProgress, TavernResponseObserver } from '../shared/persistence-http';
 import {
   sessionWorldbookNamesSchema,
   type PersistedWorldbookStore,
@@ -19,6 +20,7 @@ import {
   cloneHostValue,
   getCurrentCharacterRegexState,
   sameHostValue,
+  samePersistedHostValue,
   parseCharacterWorldbookBindings,
   createPersistedWorldbookStore,
   readWorkshopWorldbookState,
@@ -40,7 +42,7 @@ type PersistedCharacterReader = (
   context: SillyTavernContext,
   avatar: string,
   signal?: AbortSignal,
-  onResponse?: () => void,
+  onResponse?: TavernResponseObserver,
 ) => Promise<unknown>;
 
 /**
@@ -55,6 +57,8 @@ type ReadTiming = {
   readonly endpoint: ReadEndpoint;
   readonly startedAt: number;
   respondedAt?: number;
+  /** Live body progress, once the response headers arrived. */
+  body?: TavernBodyProgress;
   settledAt?: number;
   failed?: boolean;
 };
@@ -358,6 +362,40 @@ export function createWorkshopReadBridge(
 }
 
 /**
+ * Where a request is. A body read as a stream is `downloading-body` until its
+ * last byte arrives. Parsing is synchronous, so no timer can observe it in
+ * flight; `downloadedMs` and `parsedMs` give its duration afterwards. A
+ * response without a body stream cannot separate the two and stays
+ * `reading-body`.
+ */
+function describePhase(timing: ReadTiming): string {
+  if (timing.settledAt !== undefined) return timing.failed === true ? 'failed' : 'settled';
+  if (timing.respondedAt === undefined) return 'awaiting-response';
+  return timing.body?.receivedBytes === undefined ? 'reading-body' : 'downloading-body';
+}
+
+/**
+ * Body framing and timing for one request, as offsets from its start, so a
+ * download that stopped (bytes behind `content-length`, the last chunk long
+ * ago) differs from a body that never began and from a slow parse. Counts and
+ * times only: three framing headers, no content.
+ */
+function describeBody(timing: ReadTiming): Readonly<Record<string, number | string>> {
+  const body = timing.body;
+  if (body === undefined) return {};
+  const since = (at: number) => Math.round(at - timing.startedAt);
+  return {
+    ...(body.declaredBytes === undefined ? {} : { declaredBytes: body.declaredBytes }),
+    ...(body.encoding === undefined ? {} : { encoding: body.encoding }),
+    ...(body.serverMs === undefined ? {} : { serverMs: body.serverMs }),
+    ...(body.receivedBytes === undefined ? {} : { receivedBytes: body.receivedBytes }),
+    ...(body.lastChunkAt === undefined ? {} : { lastChunkMs: since(body.lastChunkAt) }),
+    ...(body.downloadedAt === undefined ? {} : { downloadedMs: since(body.downloadedAt) }),
+    ...(body.parsedAt === undefined ? {} : { parsedMs: since(body.parsedAt) }),
+  };
+}
+
+/**
  * Each capture owns these requests; mutations never receive this store. A
  * failed request stays failed for the scope, while a request abandoned by all
  * of its consumers is restarted for a later consumer. `close` ends the scope
@@ -370,14 +408,17 @@ export function createWorkshopReadScope(
 ) {
   const reads = new Map<string, SharedRead<unknown>>();
   let closed = false;
-  // Bounded request timing for timeout diagnostics; no names, bodies or headers.
+  // Bounded request timing for timeout diagnostics; no names, bodies or request headers.
   const timings: ReadTiming[] = [];
   let untrackedCount = 0;
-  const track = <T>(endpoint: ReadEndpoint, read: (onResponse: () => void) => Promise<T>): Promise<T> => {
+  const track = <T>(endpoint: ReadEndpoint, read: (onResponse: TavernResponseObserver) => Promise<T>): Promise<T> => {
     const timing: ReadTiming = { endpoint, startedAt: performance.now() };
     if (timings.length < MAX_TRACKED_READS) timings.push(timing);
     else untrackedCount += 1;
-    const response = read(() => { timing.respondedAt ??= performance.now(); });
+    const response = read((body) => {
+      timing.respondedAt ??= performance.now();
+      timing.body = body;
+    });
     response.then(
       () => { timing.settledAt = performance.now(); },
       () => { timing.settledAt = performance.now(); timing.failed = true; },
@@ -480,13 +521,12 @@ export function createWorkshopReadScope(
       return Object.freeze({
         requests: Object.freeze(ordered.slice(0, MAX_DESCRIBED_READS).map((timing) => Object.freeze({
           endpoint: timing.endpoint,
-          phase: timing.settledAt !== undefined
-            ? timing.failed === true ? 'failed' : 'settled'
-            : timing.respondedAt === undefined ? 'awaiting-response' : 'reading-body',
+          phase: describePhase(timing),
           elapsedMs: Math.round((timing.settledAt ?? now) - timing.startedAt),
           ...(timing.respondedAt === undefined
             ? {}
             : { responseMs: Math.round(timing.respondedAt - timing.startedAt) }),
+          ...describeBody(timing),
         }))),
         omittedCount: Math.max(0, ordered.length - MAX_DESCRIBED_READS) + untrackedCount,
       });
@@ -528,8 +568,11 @@ async function captureWorkshopCharacterRegexes(
   });
   // Reading persisted Regexes does not require the character editor to be mounted
   // or its unrelated chat/metadata fields to match the latest character record.
-  if (!sameHostValue(final.regexes, persistedRegexes)) {
-    throw new TypeError('SillyTavern character Regex state was not synchronized');
+  if (!samePersistedHostValue(final.regexes, persistedRegexes)) {
+    throw new WorkshopTavernHostError(
+      'character-regexes-unsynchronized',
+      'SillyTavern character Regexes are not synchronized with persistence',
+    );
   }
   return Object.freeze({
     target,
