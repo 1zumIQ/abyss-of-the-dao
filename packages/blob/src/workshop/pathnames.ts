@@ -35,9 +35,16 @@ const releaseImagePathInputSchema = releasePathInputSchema.extend({
   sha256: sha256Schema,
 });
 
+const scriptReviewReportPathInputSchema = z.strictObject({
+  packageRecordId: storageIdentitySchema,
+  submissionId: storageIdentitySchema,
+  attemptId: storageIdentitySchema,
+});
+
 type PrivateImagePathInput = z.input<typeof privateImagePathInputSchema>;
 type ReleasePathInput = z.input<typeof releasePathInputSchema>;
 type ReleaseImagePathInput = z.input<typeof releaseImagePathInputSchema>;
+type ScriptReviewReportPathInput = z.input<typeof scriptReviewReportPathInputSchema>;
 
 export function asServerOwnedPathname(pathname: string): ServerOwnedBlobPathname {
   return pathname as ServerOwnedBlobPathname;
@@ -127,6 +134,16 @@ export function buildReleaseImageBlobPathname(
   const { packageRecordId, version, sha256 } = releaseImagePathInputSchema.parse(input);
   return asServerOwnedPathname(
     buildWorkshopDymodReleaseAssetPathnameV1({ packageRecordId, version, sha256 }),
+  );
+}
+
+/** Private formal report of one Script Review attempt; each retry writes its own object. */
+export function buildScriptReviewReportBlobPathname(
+  input: ScriptReviewReportPathInput,
+): ServerOwnedBlobPathname {
+  const { packageRecordId, submissionId, attemptId } = scriptReviewReportPathInputSchema.parse(input);
+  return asServerOwnedPathname(
+    `packages/${packageRecordId}/submissions/${submissionId}/script-review/${attemptId}/report.json`,
   );
 }
 

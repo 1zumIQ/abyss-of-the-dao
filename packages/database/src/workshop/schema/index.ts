@@ -11,6 +11,7 @@ export * from './publication';
 export * from './quota';
 export * from './registry';
 export * from './review';
+export * from './script-review';
 export * from './validation';
 export * from './validation-limits';
 export * from './workflow-dispatch-lease';

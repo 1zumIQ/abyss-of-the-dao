@@ -1,0 +1,262 @@
+import 'server-only';
+
+import { asc, eq } from 'drizzle-orm';
+
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
+import {
+  workshopScriptReviewAttempts,
+  workshopSubmissionLineage,
+  workshopSubmissions,
+} from '@daoyuan/database/workshop/schema';
+import { canonicalJsonSha256 } from '@daoyuan/schema/canonical-json-identity';
+import {
+  scriptReviewFailureCodec,
+  type ScriptReviewAttemptReason,
+} from '@daoyuan/script-review/domain/attempt';
+
+import type {
+  AdmitScriptReviewAttemptRecord,
+  AdmitScriptReviewAttemptResult,
+  ScriptReviewAttempt,
+  ScriptReviewAttemptPersistence,
+  ScriptReviewPersistenceFailureCode,
+  ScriptReviewPersistenceResult,
+  SettleScriptReviewAttemptRecord,
+} from './persistence';
+
+type AttemptRow = typeof workshopScriptReviewAttempts.$inferSelect;
+type Result<Value> = Promise<ScriptReviewPersistenceResult<Value>>;
+
+function failure<Value>(
+  code: ScriptReviewPersistenceFailureCode,
+  cause?: unknown,
+): ScriptReviewPersistenceResult<Value> {
+  return Object.freeze({ ok: false, code, ...(cause === undefined ? {} : { cause }) });
+}
+
+/** Projects stored rows, reporting undecodable or tampered rows as data integrity failures. */
+function decode<Value>(build: () => Value): ScriptReviewPersistenceResult<Value> {
+  try {
+    return Object.freeze({ ok: true, value: build() });
+  } catch (cause) {
+    return failure('data_integrity', cause);
+  }
+}
+
+function iso(value: Date | null): string | null {
+  return value === null ? null : value.toISOString();
+}
+
+function projectAttempt(row: AttemptRow): ScriptReviewAttempt {
+  let failureData: ScriptReviewAttempt['failure'] = null;
+  if (row.failureEnvelope !== null) {
+    if (canonicalJsonSha256(row.failureEnvelope) !== row.failureHash) {
+      throw new Error('Script Review failure envelope does not match its recorded hash');
+    }
+    failureData = Object.freeze(scriptReviewFailureCodec.decode(row.failureEnvelope).data);
+  }
+  return Object.freeze({
+    attemptId: row.attemptId,
+    submissionId: row.submissionId,
+    packageRecordId: row.packageRecordId,
+    snapshotHash: row.snapshotHash,
+    reason: row.reason,
+    status: row.status,
+    reviewConfigurationId: row.reviewConfigurationId,
+    agentBypassThreshold: row.agentBypassThreshold,
+    report: row.reportPathname === null ? null : Object.freeze({
+      pathname: row.reportPathname,
+      sha256: row.reportSha256!,
+      byteLength: row.reportByteLength!,
+      etag: row.reportEtag!,
+    }),
+    failure: failureData,
+    createdAt: row.createdAt.toISOString(),
+    startedAt: iso(row.startedAt),
+    settledAt: iso(row.settledAt),
+  });
+}
+
+function admitted(row: AttemptRow, changed: boolean): ScriptReviewPersistenceResult<AdmitScriptReviewAttemptResult> {
+  return decode(() => Object.freeze({ changed, attempt: projectAttempt(row) }));
+}
+
+function sameConfiguration(row: AttemptRow, record: AdmitScriptReviewAttemptRecord): boolean {
+  return row.reviewConfigurationId === record.reviewConfigurationId
+    && row.agentBypassThreshold === record.agentBypassThreshold;
+}
+
+async function lockAttempt(
+  transaction: WorkshopDatabaseTransaction,
+  attemptId: string,
+): Promise<AttemptRow | undefined> {
+  const [row] = await transaction.select().from(workshopScriptReviewAttempts)
+    .where(eq(workshopScriptReviewAttempts.attemptId, attemptId))
+    .for('update');
+  return row;
+}
+
+function submissionAttempts(transaction: WorkshopDatabaseTransaction, submissionId: string) {
+  return transaction.select().from(workshopScriptReviewAttempts)
+    .where(eq(workshopScriptReviewAttempts.submissionId, submissionId))
+    .orderBy(asc(workshopScriptReviewAttempts.createdAt), asc(workshopScriptReviewAttempts.attemptId));
+}
+
+/**
+ * Serializes admissions per submission (submission before attempts, per the
+ * Workshop lock order) and proves the expected submitted snapshot.
+ */
+async function lockSubmittedSnapshot(
+  transaction: WorkshopDatabaseTransaction,
+  record: AdmitScriptReviewAttemptRecord,
+): Result<string> {
+  const [submission] = await transaction.select({
+    submissionId: workshopSubmissions.submissionId,
+  }).from(workshopSubmissions)
+    .where(eq(workshopSubmissions.submissionId, record.submissionId))
+    .for('no key update');
+  if (!submission) return failure('not_found');
+  const [lineage] = await transaction.select({
+    packageRecordId: workshopSubmissionLineage.packageRecordId,
+    snapshotHash: workshopSubmissionLineage.snapshotHash,
+  }).from(workshopSubmissionLineage)
+    .where(eq(workshopSubmissionLineage.submissionId, record.submissionId));
+  if (!lineage) return failure('data_integrity');
+  if (lineage.snapshotHash !== record.expectedSnapshotHash) return failure('snapshot_mismatch');
+  return Object.freeze({ ok: true, value: lineage.packageRecordId });
+}
+
+async function insertAttempt(
+  transaction: WorkshopDatabaseTransaction,
+  record: AdmitScriptReviewAttemptRecord,
+  packageRecordId: string,
+  reason: ScriptReviewAttemptReason,
+): Result<AdmitScriptReviewAttemptResult> {
+  const [inserted] = await transaction.insert(workshopScriptReviewAttempts).values({
+    attemptId: record.attemptId,
+    submissionId: record.submissionId,
+    packageRecordId,
+    snapshotHash: record.expectedSnapshotHash,
+    reason,
+    status: 'pending',
+    reviewConfigurationId: record.reviewConfigurationId,
+    agentBypassThreshold: record.agentBypassThreshold,
+  }).returning();
+  if (!inserted) throw new Error('Script Review attempt admission returned no row');
+  return admitted(inserted, true);
+}
+
+async function admitInitialAttempt(
+  transaction: WorkshopDatabaseTransaction,
+  record: AdmitScriptReviewAttemptRecord,
+): Result<AdmitScriptReviewAttemptResult> {
+  const locked = await lockSubmittedSnapshot(transaction, record);
+  if (!locked.ok) return locked;
+  const byId = await lockAttempt(transaction, record.attemptId);
+  if (byId && (byId.submissionId !== record.submissionId || byId.reason !== 'initial')) {
+    return failure('state_conflict');
+  }
+  // One initial analysis per committed submission, whichever identity admitted it first.
+  const [initial] = (await submissionAttempts(transaction, record.submissionId).for('update'))
+    .filter(({ reason }) => reason === 'initial');
+  if (initial) {
+    return sameConfiguration(initial, record) ? admitted(initial, false) : failure('state_conflict');
+  }
+  return insertAttempt(transaction, record, locked.value, 'initial');
+}
+
+async function admitRetryAttempt(
+  transaction: WorkshopDatabaseTransaction,
+  record: AdmitScriptReviewAttemptRecord,
+): Result<AdmitScriptReviewAttemptResult> {
+  const locked = await lockSubmittedSnapshot(transaction, record);
+  if (!locked.ok) return locked;
+  const byId = await lockAttempt(transaction, record.attemptId);
+  if (byId) {
+    return byId.submissionId === record.submissionId
+      && byId.reason === 'retry'
+      && sameConfiguration(byId, record)
+      ? admitted(byId, false)
+      : failure('state_conflict');
+  }
+  const attempts = await submissionAttempts(transaction, record.submissionId).for('update');
+  if (attempts.length === 0 || attempts.some(({ status }) => status !== 'failed')) {
+    return failure('state_conflict');
+  }
+  return insertAttempt(transaction, record, locked.value, 'retry');
+}
+
+async function startAttempt(
+  transaction: WorkshopDatabaseTransaction,
+  attemptId: string,
+): Result<ScriptReviewAttempt> {
+  const row = await lockAttempt(transaction, attemptId);
+  if (!row) return failure('not_found');
+  if (row.status === 'running') return decode(() => projectAttempt(row));
+  if (row.status !== 'pending') return failure('state_conflict');
+  const [started] = await transaction.update(workshopScriptReviewAttempts)
+    .set({ status: 'running' })
+    .where(eq(workshopScriptReviewAttempts.attemptId, attemptId))
+    .returning();
+  return decode(() => projectAttempt(started!));
+}
+
+async function settleAttempt(
+  transaction: WorkshopDatabaseTransaction,
+  record: SettleScriptReviewAttemptRecord,
+): Result<ScriptReviewAttempt> {
+  const row = await lockAttempt(transaction, record.attemptId);
+  if (!row) return failure('not_found');
+  const failureEnvelope = record.status === 'failed'
+    ? scriptReviewFailureCodec.encode(record.failure)
+    : null;
+  const settlement = {
+    status: record.status,
+    reportPathname: record.report?.pathname ?? null,
+    reportSha256: record.report?.sha256 ?? null,
+    reportByteLength: record.report?.byteLength ?? null,
+    reportEtag: record.report?.etag ?? null,
+    failureHash: failureEnvelope === null ? null : canonicalJsonSha256(failureEnvelope),
+  } as const;
+  if (row.status === 'completed' || row.status === 'failed') {
+    // A redelivered settlement may replay exactly; settled history is never rewritten.
+    const replay = Object.entries(settlement)
+      .every(([column, value]) => row[column as keyof typeof settlement] === value);
+    return replay ? decode(() => projectAttempt(row)) : failure('state_conflict');
+  }
+  if (record.status === 'completed' && row.status !== 'running') return failure('state_conflict');
+  const [settled] = await transaction.update(workshopScriptReviewAttempts)
+    .set({ ...settlement, failureEnvelope })
+    .where(eq(workshopScriptReviewAttempts.attemptId, record.attemptId))
+    .returning();
+  return decode(() => projectAttempt(settled!));
+}
+
+async function readAttempt(
+  transaction: WorkshopDatabaseTransaction,
+  attemptId: string,
+): Result<ScriptReviewAttempt> {
+  const [row] = await transaction.select().from(workshopScriptReviewAttempts)
+    .where(eq(workshopScriptReviewAttempts.attemptId, attemptId));
+  return row ? decode(() => projectAttempt(row)) : failure('not_found');
+}
+
+async function listSubmissionAttempts(
+  transaction: WorkshopDatabaseTransaction,
+  submissionId: string,
+): Result<readonly ScriptReviewAttempt[]> {
+  const rows = await submissionAttempts(transaction, submissionId);
+  return decode(() => Object.freeze(rows.map(projectAttempt)));
+}
+
+export function createDrizzleScriptReviewAttemptPersistence():
+ScriptReviewAttemptPersistence<WorkshopDatabaseTransaction> {
+  return Object.freeze({
+    admitInitialAttempt,
+    admitRetryAttempt,
+    startAttempt,
+    settleAttempt,
+    readAttempt,
+    listSubmissionAttempts,
+  });
+}
