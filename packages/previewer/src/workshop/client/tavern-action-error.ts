@@ -9,6 +9,7 @@ import {
 import {
   WorkshopTavernBridgeActionError,
   WorkshopTavernSessionTerminatedError,
+  isWorkshopTavernFinalReadbackDrift,
   workshopTavernApplyCompletion,
 } from './errors';
 
@@ -26,6 +27,7 @@ const tavernActionMessages = defineMessages({
     'unfinished': 'the operation did not finish. Retry; reopen Workshop if the session refreshed.',
     'finalVerificationUnconfirmed': 'Content was written, but final verification could not confirm that local state matches the installation target; read the current character again to verify the result.',
     'finalVerificationUnfinished': 'Content was written, but final verification did not finish; read the current character again to verify the result.',
+    'finalVerificationDrifted': 'Content was written, but the saved state differs from the installation target. Tavern now holds a partial change; read the current character again and preview it before applying.',
     'preflightUnfinished': 'Apply preflight did not finish. Tavern content was not modified. Read the current character again and retry.',
     'runtimeVerificationFailed': 'The current Tavern runtime could not complete security verification. Nothing was applied; retry, and include diagnostics in feedback if it still fails.',
     'partialChange': ' Local state may have changed partially.',
@@ -101,6 +103,7 @@ const tavernActionMessages = defineMessages({
     'reason.character-bindings-invalid': 'Invalid character binding record format',
     'reason.character-bindings-unsynchronized': 'Character bindings have not synchronized with saved results',
     'reason.character-scripts-unsynchronized': 'Tavern Helper has character script changes that are not saved yet',
+    'reason.character-regexes-unsynchronized': 'Character Regexes on this Tavern page differ from the saved character; save the character or reload Tavern, then read it again',
     'reason.target-scripts-not-writable': 'This character\'s Tavern Helper scripts cannot be written exactly',
     'reason.script-id-allocation-exhausted': 'No free script ID could be allocated',
     'reason.source-script-ledger-mismatch': 'A Workshop script differs from the installation record',
@@ -129,7 +132,7 @@ const tavernActionMessages = defineMessages({
     'reason.source-marker-worldbook-mismatch': 'A marked Workshop worldbook entry differs from its signed release',
     'reason.source-marker-kind-mismatch': 'A marked Workshop entry has the wrong kind',
     'reason.source-marker-regex-uncovered': 'A marked Workshop Regex is outside the apply plan',
-    'reason.source-marker-worldbook-uncovered': 'A marked Workshop worldbook entry is outside the apply plan',
+    'reason.source-marker-worldbook-uncovered': 'A worldbook entry carries a Workshop marker but is not part of this installation; delete it, move it back into the Workshop worldbook, or rename it if its name holds the marker, then read the current character again',
     'reason.preserved-regex-unavailable': 'A Regex to keep is missing from the current character',
     'reason.preserved-worldbook-unavailable': 'A worldbook entry to keep is missing from the current character',
     'reason.preserved-regex-ledger-mismatch': 'A Regex to keep is not the one in the installation record',
@@ -164,6 +167,7 @@ const tavernActionMessages = defineMessages({
     'unfinished': '操作未完成，请重试；若会话已刷新，请重新打开 Workshop。',
     'finalVerificationUnconfirmed': '内容已写入，但最终核对未能确认本地状态与安装目标一致；请重新读取当前角色确认结果。',
     'finalVerificationUnfinished': '内容已写入，但最终核对未能完成；请重新读取当前角色确认结果。',
+    'finalVerificationDrifted': '内容已写入，但已保存的状态与安装目标不一致。酒馆现处于部分修改状态；请重新读取当前角色并预览后再应用。',
     'preflightUnfinished': '应用前检查未完成，本次尚未修改酒馆内容。请重新读取当前角色后再试。',
     'runtimeVerificationFailed': '当前 Tavern 运行环境未能完成安全校验，本次尚未应用；请重试，若仍失败，请提供诊断信息反馈问题。',
     'partialChange': ' 本地状态可能已部分改变。',
@@ -239,6 +243,7 @@ const tavernActionMessages = defineMessages({
     'reason.character-bindings-invalid': '角色绑定记录格式异常',
     'reason.character-bindings-unsynchronized': '角色绑定尚未与保存结果同步',
     'reason.character-scripts-unsynchronized': 'Tavern Helper 中有尚未保存的角色脚本修改',
+    'reason.character-regexes-unsynchronized': '当前酒馆页面中的角色 Regex 与已保存的角色不一致；请保存角色或刷新酒馆后重新读取',
     'reason.target-scripts-not-writable': '无法准确写入当前角色的 Tavern Helper 脚本',
     'reason.script-id-allocation-exhausted': '无法分配可用的脚本 ID',
     'reason.source-script-ledger-mismatch': '某个工坊脚本与安装记录不一致',
@@ -267,7 +272,7 @@ const tavernActionMessages = defineMessages({
     'reason.source-marker-worldbook-mismatch': '某个带标记的工坊世界书词条与签名发布不一致',
     'reason.source-marker-kind-mismatch': '某个带标记的工坊条目类型不符',
     'reason.source-marker-regex-uncovered': '某个带标记的工坊 Regex 不在应用计划中',
-    'reason.source-marker-worldbook-uncovered': '某个带标记的工坊世界书词条不在应用计划中',
+    'reason.source-marker-worldbook-uncovered': '某个世界书词条带有工坊标记，但不属于本次安装；请删除该词条、将其移回工坊世界书，或在名称带有标记时将其重命名，然后重新读取当前角色',
     'reason.preserved-regex-unavailable': '当前角色中缺少要保留的 Regex',
     'reason.preserved-worldbook-unavailable': '当前角色中缺少要保留的世界书词条',
     'reason.preserved-regex-ledger-mismatch': '要保留的 Regex 不是安装记录中的那一个',
@@ -376,14 +381,16 @@ export function presentWorkshopTavernActionError(
     error.controllerCode === 'partial-apply'
     && error.diagnostic?.stage === 'apply-final-verification'
   ) {
-    // A mismatch or an unclassified reason does not prove a later local change;
-    // unreadable readback and session invalidation never reached a comparison.
-    const outcome = error.diagnostic.reason === undefined
-      || error.diagnostic.reason === 'unexpected-error'
-      || error.diagnostic.reason === 'readback-mismatch'
-      || error.diagnostic.reason === 'readback-uncomparable'
-      ? text('finalVerificationUnconfirmed')
-      : text('finalVerificationUnfinished');
+    // A mismatch proves the saved state is not the target, but not that a later
+    // local change caused it; unreadable readback and session invalidation
+    // never reached a comparison.
+    const outcome = isWorkshopTavernFinalReadbackDrift(error)
+      ? text('finalVerificationDrifted')
+      : error.diagnostic.reason === undefined
+        || error.diagnostic.reason === 'unexpected-error'
+        || error.diagnostic.reason === 'readback-uncomparable'
+        ? text('finalVerificationUnconfirmed')
+        : text('finalVerificationUnfinished');
     return failed(outcome) + formatDiagnostic(error.diagnostic, text);
   }
   const completion = formatApplyCompletion(error, text);

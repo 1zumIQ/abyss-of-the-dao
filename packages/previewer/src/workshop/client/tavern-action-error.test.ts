@@ -124,7 +124,10 @@ describe('Tavern action failure presentation', () => {
         stage: 'apply-final-verification', field: 'primary-worldbooks', reason,
       }))
     );
-    expect(present('readback-mismatch')).toContain('could not confirm that local state matches');
+    // The readback proved the saved state differs, so nothing calls it written but unverified.
+    expect(present('readback-mismatch')).toContain('saved state differs from the installation target');
+    expect(present('readback-mismatch')).toMatch(/partial change/i);
+    expect(present('readback-mismatch')).not.toMatch(/could not confirm|subsequent|later local change/i);
     expect(present('readback-mismatch')).toContain('Character main worldbook entries');
     expect(present('readback-mismatch')).toContain('differs from the installation target');
     expect(present('readback-unreadable')).toContain('final verification did not finish');
@@ -175,6 +178,21 @@ describe('Tavern action failure presentation', () => {
     ['apply', new WorkshopTavernBridgeActionError('partial-apply', true, {
       stage: 'apply-final-verification', field: 'worldbook', reason: 'readback-unreadable',
     }), 'written-unverified', /written, but final verification did not finish/i],
+    ['apply', new WorkshopTavernBridgeActionError('partial-apply', true, {
+      stage: 'apply-final-verification', field: 'worldbook', reason: 'readback-mismatch',
+    }, undefined, {
+      persistence: {
+        status: 'recorded',
+        completion: 'confirmed',
+        confirmedWriteCount: 2,
+        writes: [
+          { target: 'character-regexes', outcome: 'confirmed', elapsedMs: 3 },
+          { target: 'managed-worldbook', outcome: 'confirmed', elapsedMs: 3 },
+        ],
+        omittedWriteCount: 0,
+      },
+      verification: { status: 'mismatch', slot: 'managed-worldbook' },
+    }), 'partially-written', /saved state differs from the installation target/i],
     ['apply', new WorkshopTavernBridgeTransportError('apply', 'not-delivered'), 'not-modified', /did not finish/i],
   ] as const)('keeps the %s guidance and copied outcome %#', (action, error, outcome, guidance) => {
     expect(workshopTavernStateOutcome(error)).toBe(outcome);

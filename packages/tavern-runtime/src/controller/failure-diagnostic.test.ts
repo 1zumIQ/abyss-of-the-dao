@@ -30,4 +30,38 @@ describe('wire failure evidence', () => {
     expect(applyPersistenceEvidence(writes, false).completion).toBe('partial-confirmed');
     expect(applyPersistenceEvidence(writes, true).completion).toBe('confirmed');
   });
+
+  it('reports a streamed Worldbook body to the page as the reading phase it already decodes', () => {
+    const error = Object.assign(new Error('timed out'), {
+      hostOperation: 'getWorldbook',
+      timeoutMs: 30_000,
+      elapsedMs: 30_005,
+      reads: {
+        requests: [{
+          endpoint: 'worldbook',
+          phase: 'downloading-body',
+          elapsedMs: 30_005,
+          responseMs: 6_526,
+          declaredBytes: 5_000_000,
+          encoding: 'gzip',
+          receivedBytes: 1_200_000,
+          lastChunkMs: 9_000,
+        }, { endpoint: 'settings', phase: 'settled', elapsedMs: 120, parsedMs: 120, downloadedMs: 100 }],
+        omittedCount: 0,
+      },
+    });
+
+    // The wire rows are strict, so extra body fields would drop the whole section.
+    expect(wireFailureEvidence({ error }).hostRead).toEqual({
+      status: 'timed-out',
+      operation: 'getWorldbook',
+      elapsedMs: 30_005,
+      deadlineMs: 30_000,
+      requests: [
+        { endpoint: 'worldbook', phase: 'reading-body', elapsedMs: 30_005, responseMs: 6_526 },
+        { endpoint: 'settings', phase: 'settled', elapsedMs: 120 },
+      ],
+      omittedRequestCount: 0,
+    });
+  });
 });

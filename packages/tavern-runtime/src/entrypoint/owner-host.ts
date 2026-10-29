@@ -15,7 +15,7 @@ import { z } from 'zod';
 
 import { controlEntryKindOf } from '../domain/durable-state';
 import { WorkshopTavernHostError } from '../shared/diagnostics';
-import { postTavernJson } from '../shared/persistence-http';
+import { postTavernJson, type TavernResponseObserver } from '../shared/persistence-http';
 
 const WORLD_BOOK_SECONDARY_LOGIC = [
   'and_any',
@@ -62,7 +62,7 @@ const persistedCharacterBindingsSchema = z.object({
 
 export type PersistedWorldbookStore = Readonly<{
   listNames(signal?: AbortSignal): Promise<readonly string[]>;
-  read(worldbookName: string, signal?: AbortSignal, onResponse?: () => void): Promise<unknown>;
+  read(worldbookName: string, signal?: AbortSignal, onResponse?: TavernResponseObserver): Promise<unknown>;
 }>;
 
 export type PersistedSettingsReader = (signal?: AbortSignal) => Promise<unknown>;
@@ -183,6 +183,23 @@ export function sameHostValue(left: unknown, right: unknown): boolean {
     ));
 }
 
+/**
+ * Whether two host values are equal once SillyTavern persists them as JSON,
+ * which stores a non-finite number as null and drops a key whose value is
+ * undefined. In-memory character data can hold such values: the Regex editor
+ * keeps an empty depth field as `parseInt('')`, NaN, while the saved card
+ * holds null.
+ */
+export function samePersistedHostValue(left: unknown, right: unknown): boolean {
+  let persisted: readonly [unknown, unknown];
+  try {
+    persisted = [JSON.parse(JSON.stringify(left)) as unknown, JSON.parse(JSON.stringify(right)) as unknown];
+  } catch {
+    return false;
+  }
+  return sameHostValue(persisted[0], persisted[1]);
+}
+
 export function parseCharacterWorldbookBindings(
   input: unknown,
 ): CharacterWorldbookBindings {
@@ -206,7 +223,7 @@ export function createPersistedWorldbookStore(
 ): PersistedWorldbookStore {
   return Object.freeze({
     listNames: async (signal?: AbortSignal) => decodePersistedWorldbookNames(await readSettings(signal)),
-    read: (worldbookName: string, signal?: AbortSignal, onResponse?: () => void) => postTavernJson(
+    read: (worldbookName: string, signal?: AbortSignal, onResponse?: TavernResponseObserver) => postTavernJson(
       sourceWindow,
       getSillyTavernContext(sourceWindow),
       '/api/worldinfo/get',
@@ -469,7 +486,7 @@ export async function readPersistedCharacter(
   context: SillyTavernContext,
   avatar: string,
   signal?: AbortSignal,
-  onResponse?: () => void,
+  onResponse?: TavernResponseObserver,
 ): Promise<unknown> {
   return postTavernJson(
     sourceWindow,
@@ -493,7 +510,7 @@ function decodePersistedWorldbookNames(input: unknown): readonly string[] {
 export async function readPersistedTavernSettings(
   sourceWindow: Window,
   signal?: AbortSignal,
-  onResponse?: () => void,
+  onResponse?: TavernResponseObserver,
 ): Promise<unknown> {
   return postTavernJson(
     sourceWindow,
