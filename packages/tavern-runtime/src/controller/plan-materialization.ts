@@ -350,6 +350,16 @@ export function materializeApplySource(
   // entry in their own Worldbook carries the metadata as well; no plan can
   // claim it, Workshop never writes it, and it stays the user's content. A
   // marker name elsewhere is still a source the plan must account for.
+  // The exception is an entry the target creates in the managed Worldbook
+  // because the source has none there, as after a move: installing it next to
+  // the user's copy would leave two active copies.
+  const sourceWorldbookKeys = new Set(worldbookEntries.map(({ identity }) => (
+    entryKey(identity.packageId, identity.entryId)
+  )));
+  const createdWorldbookKeys = new Set(plan.target.packages.flatMap((pkg) => pkg.entries
+    .filter(({ kind }) => kind === 'worldbook' || kind === 'character')
+    .map(({ entryId }) => entryKey(pkg.release.packageId, entryId))
+    .filter((key) => !sourceWorldbookKeys.has(key))));
   const managedName = capture.managedWorldbook?.name;
   for (const worldbook of capture.state.worldbooks) {
     const inManagedWorldbook = worldbook.name === managedName;
@@ -357,7 +367,12 @@ export function materializeApplySource(
       if (claimedWorldbookEntries.has(`${worldbook.name}\u0000${entry.uid}`)) continue;
       const metadata = inspectWorkshopTavernEntryIdentity(entry);
       const marker = parseWorkshopManagedEntryMarkerV1(entry.name);
-      if (marker === null && (metadata.status === 'missing' || !inManagedWorldbook)) continue;
+      const createdByTarget = metadata.status === 'valid'
+        && createdWorldbookKeys.has(entryKey(metadata.identity.packageId, metadata.identity.entryId));
+      if (
+        marker === null
+        && (metadata.status === 'missing' || (!inManagedWorldbook && !createdByTarget))
+      ) continue;
       const subject = metadata.status === 'valid'
         ? { packageId: metadata.identity.packageId, entryId: metadata.identity.entryId }
         : metadata.status === 'missing' && marker !== null
