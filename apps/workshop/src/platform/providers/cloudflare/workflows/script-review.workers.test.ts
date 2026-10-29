@@ -167,3 +167,60 @@ it('classifies through the environment\'s own AI Gateway, and only with the AI b
   const local = mocks.runtime.mock.calls[0]![0] as ScriptReviewRuntime;
   await expect(local.classifier.decide(call)).resolves.toEqual({ kind: 'unavailable' });
 });
+
+it('reviews with the operator settings, this Worker\'s credentials and the snapshot, then releases the Agent', async () => {
+  const rows = { agent: null, providers: [] };
+  const settings = { readAgentSettings: vi.fn(async () => rows) };
+  const namespace = { getByName: vi.fn(() => settings) };
+  const manifest = {
+    schemaVersion: 1,
+    data: {
+      skill: 'tavern-helper',
+      revision: 'e71c990607f6c92127151b1f8dad6c79fa03966e',
+      packageVersion: '4.11.3',
+      resources: ['src/index.ts'],
+    },
+  };
+  const bucket = { get: vi.fn(async () => ({ json: async () => manifest })) };
+  const agent = { prepareReview: vi.fn(async () => undefined), releaseReview: vi.fn(async () => undefined) };
+  const workflow = createWorkflow({
+    WORKSHOP_SCRIPT_REVIEW_SETTINGS: namespace,
+    WORKSHOP_PRIVATE_OBJECTS: bucket,
+    SCRIPT_REVIEW_AGENT_KEY_ANTHROPIC: 'sk-ant-test',
+    WORKSHOP_DATABASE_URL: 'postgres://secret',
+  });
+  Object.defineProperty(workflow, 'agent', { value: agent });
+  mocks.analyse.mockResolvedValue({ attemptId, status: 'failed' });
+
+  await workflow.run(event, createStep() as unknown as ThinkWorkflowStep);
+  const runtime = mocks.runtime.mock.calls[0]![0] as ScriptReviewRuntime;
+  await expect(runtime.agent.readSettings()).resolves.toBe(rows);
+  expect(namespace.getByName).toHaveBeenCalledExactlyOnceWith('agent');
+  await expect(runtime.agent.referencesAvailable()).resolves.toBe(true);
+  expect(bucket.get).toHaveBeenCalledExactlyOnceWith(
+    'script-review/references/e71c990607f6c92127151b1f8dad6c79fa03966e/tavern-helper/MANIFEST.json',
+  );
+  // A snapshot of another revision, or none, leaves the references unavailable.
+  manifest.data.revision = 'f'.repeat(40);
+  await expect(runtime.agent.referencesAvailable()).resolves.toBe(false);
+  bucket.get.mockResolvedValueOnce(null as never);
+  await expect(runtime.agent.referencesAvailable()).resolves.toBe(false);
+
+  const provider = { id: 'anthropic', access: 'anthropic', baseUrl: null, gateway: null } as const;
+  await expect(runtime.agent.credentialAvailable({ ...provider, apiKeySecret: 'SCRIPT_REVIEW_AGENT_KEY_ANTHROPIC' }))
+    .resolves.toBe(true);
+  await expect(runtime.agent.credentialAvailable({ ...provider, apiKeySecret: 'SCRIPT_REVIEW_AGENT_KEY_OPENAI' }))
+    .resolves.toBe(false);
+  // Only secrets under the Agent key prefix are ever read.
+  await expect(runtime.agent.credentialAvailable({ ...provider, apiKeySecret: 'WORKSHOP_DATABASE_URL' }))
+    .resolves.toBe(false);
+  // AI Gateway needs the AI binding, which this environment lacks.
+  await expect(runtime.agent.credentialAvailable({ ...provider, access: 'ai-gateway', apiKeySecret: null }))
+    .resolves.toBe(false);
+
+  const input = { settings: {} as never, files: [{ path: 'INDEX.md', content: '# Materials' }] };
+  await runtime.agent.prepare(input);
+  expect(agent.prepareReview).toHaveBeenCalledExactlyOnceWith(input);
+  await runtime.releaseAgent();
+  expect(agent.releaseReview).toHaveBeenCalledOnce();
+});

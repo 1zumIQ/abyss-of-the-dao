@@ -138,8 +138,9 @@ export const scriptReviewCommentSchema = z.object({
   evidence: z.enum(['demonstrated', 'hypothesis']),
 });
 
+export const SCRIPT_REVIEW_OVERALL_REVIEW_MAX_LENGTH = 20_000;
 /** The Agent's overall review: the scripts' purposes, behavior, effects and conclusions. */
-export const scriptReviewOverallReviewSchema = z.string().min(1).max(20_000);
+export const scriptReviewOverallReviewSchema = z.string().min(1).max(SCRIPT_REVIEW_OVERALL_REVIEW_MAX_LENGTH);
 
 type StageOutcome = Readonly<{ outcome: z.infer<typeof stageOutcomeSchemaV1>['outcome'] }>;
 

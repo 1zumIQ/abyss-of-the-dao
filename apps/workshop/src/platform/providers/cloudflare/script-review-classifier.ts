@@ -2,12 +2,7 @@ import 'server-only';
 
 import type { ScriptReviewClassifier } from '@daoyuan/script-review/workflow/classifier';
 
-/** Each environment's own AI Gateway, so its logs, limits and spend stay apart. */
-const SCRIPT_REVIEW_AI_GATEWAYS = Object.freeze({
-  production: 'daoyuan-workshop-script-review',
-  preview: 'daoyuan-workshop-preview-script-review',
-  development: 'daoyuan-workshop-local-script-review',
-} as const satisfies Record<Cloudflare.Env['DAOYUAN_ENVIRONMENT'], string>);
+import { SCRIPT_REVIEW_AI_GATEWAYS } from './script-review-gateway';
 
 /**
  * Script Review's risk classifier through this environment's AI Gateway,

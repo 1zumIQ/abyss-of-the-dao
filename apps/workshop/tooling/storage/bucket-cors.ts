@@ -124,7 +124,8 @@ export function decodeWranglerCorsList(output: string): BucketCorsPolicy {
   return corsPolicySchema.parse({ rules });
 }
 
-function corsCliEnvironment(
+/** A Wrangler process environment holding only the target account's credentials. */
+export function wranglerCliEnvironment(
   values: Readonly<Record<string, string | undefined>>,
 ): NodeJS.ProcessEnv {
   const accountId = z.string().regex(/^[a-f0-9]{32}$/u)
@@ -151,7 +152,7 @@ async function createWranglerDependencies(
     configuration.target,
     process.env,
   );
-  const environment = corsCliEnvironment(values);
+  const environment = wranglerCliEnvironment(values);
 
   return {
     async readPolicy() {

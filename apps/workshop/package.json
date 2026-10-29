@@ -34,6 +34,7 @@
     },
     "#workshop/provider/preview-worker": "./src/platform/providers/client/cloudflare/preview-worker.ts",
     "#workshop/provider/runtime-environment": "./src/platform/providers/cloudflare/runtime-environment.ts",
+    "#workshop/provider/script-review-agent-settings": "./src/platform/providers/cloudflare/script-review-agent-settings.ts",
     "#workshop/provider/publication-workflow-status": "./src/platform/providers/cloudflare/publication-workflow-status.ts",
     "#workshop/provider/request-identity": "./src/platform/providers/cloudflare/request-identity.ts",
     "#workshop/provider/registry-fetch": "./src/platform/providers/cloudflare/registry-fetch.ts",
@@ -93,6 +94,8 @@
     "registry:adopt-current:preview": "NODE_OPTIONS='--conditions=react-server --conditions=workshop-node' tsx tooling/registry/adopt-current-history.ts preview",
     "registry:adopt-current:production": "NODE_OPTIONS='--conditions=react-server --conditions=workshop-node' tsx tooling/registry/adopt-current-history.ts production",
     "sync:artifact:waf": "tsx tooling/firewall/sync-artifact-firewall.ts",
+    "sync:script-review-references:preview": "node --conditions=react-server --import tsx tooling/script-review/upload-tavern-helper-reference.ts preview",
+    "sync:script-review-references:production": "node --conditions=react-server --import tsx tooling/script-review/upload-tavern-helper-reference.ts production",
     "sync:private-cors:preview": "tsx tooling/storage/sync-private-bucket-cors.ts preview",
     "sync:private-cors:production": "tsx tooling/storage/sync-private-bucket-cors.ts production",
     "sync:public-cors:preview": "tsx tooling/storage/sync-public-bucket-cors.ts preview",
@@ -102,6 +105,8 @@
     "test:e2e:navigation": "playwright test --config tooling/browser-tests/composition/playwright.config.ts preview-panel.spec.ts"
   },
   "dependencies": {
+    "@ai-sdk/anthropic": "catalog:",
+    "@ai-sdk/openai": "catalog:",
     "@cloudflare/computer": "catalog:",
     "@cloudflare/think": "catalog:",
     "@daoyuan/assets": "workspace:*",

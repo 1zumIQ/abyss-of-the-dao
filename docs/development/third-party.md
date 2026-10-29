@@ -94,3 +94,16 @@ When adding another repository, update the setup array and this inventory
 together. Keep the documentation outside `third-party/` so the monorepo tracks
 it, and keep generated DaoYuan data in its existing owning packages; see the
 [maintenance guide](../operations/maintenance.md).
+
+### Script Review's Tavern Helper snapshot
+
+Script Review's Agent consults one pinned JS-Slash-Runner commit, which
+`SCRIPT_REVIEW_TAVERN_HELPER` in `@daoyuan/script-review/domain/references` names
+and every report records. The `src/` and `@types/` trees of that commit are
+uploaded to each deployment's private bucket, never committed here; the upstream
+project is licensed PolyForm Noncommercial 1.0.0, so the bucket stays private.
+Check out the pinned commit (`git -C third-party/JS-Slash-Runner checkout <revision>`),
+then run `pnpm --filter @daoyuan/workshop sync:script-review-references:preview`
+to review the plan and add `--apply` once remote writes are authorized; the
+command refuses another commit or local changes. Moving the pin is a code change
+that uploads a new snapshot beside the old one before deploying.

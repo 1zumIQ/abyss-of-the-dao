@@ -147,6 +147,22 @@ export function buildScriptReviewReportBlobPathname(
   );
 }
 
+/**
+ * Private prefix of one pinned Script Review reference snapshot: Agent skill
+ * directories, each `<skill>/SKILL.md` with its resources. Snapshots of other
+ * revisions sit beside it, so a pin change never rewrites a snapshot in use.
+ */
+export function buildScriptReviewReferencePrefix(revision: string): ServerOwnedBlobPathname {
+  return asServerOwnedPathname(`script-review/references/${z.string().regex(/^[0-9a-f]{40}$/u).parse(revision)}/`);
+}
+
+/** Private prefix of one skill directory of a pinned reference snapshot. */
+export function buildScriptReviewReferenceSkillPrefix(revision: string, skill: string): ServerOwnedBlobPathname {
+  return asServerOwnedPathname(
+    `${buildScriptReviewReferencePrefix(revision)}${z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/u).parse(skill)}/`,
+  );
+}
+
 /** Published artifact path required by the immutable release contract. */
 export function buildReleaseArtifactBlobPathname(input: ReleasePathInput): ServerOwnedBlobPathname {
   const { packageRecordId, version } = releasePathInputSchema.parse(input);
