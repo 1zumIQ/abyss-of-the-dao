@@ -16,6 +16,20 @@ const privateSource = [
   '%E6%9E%97%E8%8B%A5%E6%82%A0.image.0123456789.webp',
 ].join('');
 
+const sourceResponseHeaders = {
+  'Content-Type': 'image/webp',
+  'Content-Length': '2048',
+  'Content-Encoding': 'identity',
+} as const;
+
+const commonSourceTelemetry = {
+  sourceFirstByteDurationMs: expect.any(Number),
+  sourceBodyBytes: 2,
+  sourceContentLength: 2048,
+  sourceContentEncoding: 'identity',
+  sourceContentType: 'image/webp',
+};
+
 function imageRequest(options: Readonly<{
   source?: string;
   width?: string;
@@ -176,17 +190,17 @@ describe('Cloudflare Wiki image optimization', () => {
     errors.mockRestore();
   });
 
-  it('fails a stalled source body at its deadline before Images reads it', async () => {
+  it('records a source header stall without body telemetry', async () => {
     vi.useFakeTimers();
     const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const provider = imageEnvironment();
-    // The source sends its headers and part of the body, then stalls until the request is aborted.
-    vi.stubGlobal('fetch', vi.fn(async (request: Request) => new Response(new ReadableStream<Uint8Array>({
-      start(controller) {
-        controller.enqueue(new Uint8Array([0x52, 0x49]));
-        request.signal.addEventListener('abort', () => controller.error(request.signal.reason));
-      },
-    }), { headers: { 'Content-Type': 'image/webp' } })));
+    vi.stubGlobal('fetch', vi.fn((request: Request) => new Promise<Response>((_resolve, reject) => {
+      request.signal.addEventListener(
+        'abort',
+        () => reject(request.signal.reason),
+        { once: true },
+      );
+    })));
 
     const pending = handleWikiImageOptimization(imageRequest({ width: '640' }), provider.environment);
     await vi.advanceTimersByTimeAsync(10_000);
@@ -194,15 +208,113 @@ describe('Cloudflare Wiki image optimization', () => {
 
     expect(response?.status).toBe(502);
     expect(response?.headers.get('Cache-Control')).toBe('no-store');
+    expect(provider.input).not.toHaveBeenCalled();
+    const [record] = errors.mock.calls.map(([line]) => JSON.parse(String(line)) as Record<string, unknown>);
+    expect(record).toMatchObject({
+      event: 'wiki_image_failure',
+      stage: 'source',
+      phase: 'wiki.image.source_fetch',
+      durationMs: 10_000,
+      exception: expect.objectContaining({ name: 'TimeoutError' }),
+    });
+    expect(record).not.toHaveProperty('sourceBodyBytes');
+    expect(record).not.toHaveProperty('sourceContentLength');
+    errors.mockRestore();
+  });
+
+  it('fails a stalled source body at its deadline before Images reads it', async () => {
+    vi.useFakeTimers();
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const provider = imageEnvironment();
+    // The source sends its headers and part of the body, then stalls until the request is aborted.
+    vi.stubGlobal('fetch', vi.fn((request: Request) => new Promise<Response>((resolve) => {
+      const response = new Response(new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(new Uint8Array([0x52, 0x49]));
+          request.signal.addEventListener('abort', () => controller.error(request.signal.reason));
+        },
+      }), {
+        headers: {
+          ...sourceResponseHeaders,
+          'CF-Cache-Status': 'MISS',
+          Age: '37',
+          'CF-Ray': 'a51a7e91fa217d4e-GRU',
+          Authorization: 'Bearer source-secret',
+          'Set-Cookie': 'private=source-secret',
+        },
+      });
+      setTimeout(() => resolve(response), 6_000);
+    })));
+
+    const pending = handleWikiImageOptimization(imageRequest({ width: '640' }), provider.environment);
+    await vi.advanceTimersByTimeAsync(6_000);
+    await vi.advanceTimersByTimeAsync(4_000);
+    const response = await pending;
+
+    expect(response?.status).toBe(502);
+    expect(response?.headers.get('Cache-Control')).toBe('no-store');
     expect(response?.headers.get('Cloudflare-CDN-Cache-Control')).toBe('no-store');
     expect(provider.input).not.toHaveBeenCalled();
-    const records = errors.mock.calls.map(([line]) => JSON.parse(String(line)) as unknown);
-    expect(records).toEqual([expect.objectContaining({
+    const [record] = errors.mock.calls.map(([line]) => JSON.parse(String(line)) as Record<string, unknown>);
+    expect(record).toMatchObject({
       event: 'wiki_image_failure',
       stage: 'source',
       phase: 'wiki.image.source_body',
+      durationMs: 4_000,
+      ...commonSourceTelemetry,
+      sourceFetchDurationMs: 6_000,
+      sourceCacheStatus: 'MISS',
+      sourceAge: 37,
+      sourceColo: 'GRU',
       exception: expect.objectContaining({ name: 'TimeoutError' }),
-    })]);
+    });
+    expect(JSON.stringify(record)).not.toContain('source-secret');
+    errors.mockRestore();
+  });
+
+  it('records partial source body bytes when the stream fails before completion', async () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const provider = imageEnvironment();
+    let pulls = 0;
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(new ReadableStream<Uint8Array>({
+      pull(controller) {
+        if (pulls++ === 0) {
+          controller.enqueue(new Uint8Array([0x52, 0x49]));
+          return;
+        }
+        controller.error(Object.assign(new Error('Network connection lost.'), { retryable: true }));
+      },
+    }), {
+      headers: {
+        ...sourceResponseHeaders,
+        'CF-Cache-Status': 'X'.repeat(33),
+        Age: '99999999999999999999999',
+        'CF-Ray': 'a501b0758faf2a60-IAD',
+      },
+    })));
+
+    const response = await handleWikiImageOptimization(
+      imageRequest({ width: '640' }),
+      provider.environment,
+    );
+
+    expect(response?.status).toBe(502);
+    expect(response?.headers.get('Cache-Control')).toBe('no-store');
+    expect(provider.input).not.toHaveBeenCalled();
+    const [record] = errors.mock.calls.map(([line]) => JSON.parse(String(line)) as Record<string, unknown>);
+    expect(record).toMatchObject({
+      event: 'wiki_image_failure',
+      stage: 'source',
+      phase: 'wiki.image.source_body',
+      durationMs: expect.any(Number),
+      ...commonSourceTelemetry,
+      sourceFetchDurationMs: expect.any(Number),
+      sourceCacheStatus: null,
+      sourceAge: null,
+      sourceColo: 'IAD',
+      retryable: true,
+      exception: expect.objectContaining({ name: 'Error', message: 'Network connection lost.' }),
+    });
     errors.mockRestore();
   });
 
