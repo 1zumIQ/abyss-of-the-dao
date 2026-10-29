@@ -1,6 +1,7 @@
 import { createDymodTestWorldbook, dymodTestContentVersion } from '@daoyuan/domain/mod-content/testing/fixtures';
 
 import { describe, expect, it } from 'vitest';
+import { canonicalJsonSha256 as publicationCanonicalHash } from '@daoyuan/schema/canonical-json-identity';
 import { decodeFrozenBytes } from '@daoyuan/schema/versioned-envelope-testing';
 
 import { WORKSHOP_IMAGE_NORMALIZER_VERSION } from '@daoyuan/domain/assets';
@@ -9,6 +10,8 @@ import {
 } from '@daoyuan/domain/dymod/media-types';
 import {
   DYMOD_ARCHIVE_BUILD_PROFILE_V1,
+  DYMOD_ARCHIVE_BUILD_PROFILE_V2,
+  DYMOD_ARCHIVE_WRITER_PROFILE,
 } from '@daoyuan/domain/dymod/build-profile';
 import {
   DYMOD_CONTENT_COMPILER_PROFILE_V1,
@@ -1358,6 +1361,68 @@ describe('frozen publication build plan bytes', () => {
       schemaVersion: 2,
       profile: 'workshop-dymod-content-v2',
     });
+  });
+});
+
+describe('frozen archive profile limits in publication plans', () => {
+  const shippedLimits = JSON.parse(frozenArchiveProfileJson).limits;
+
+  it('keeps the exact shipped v1 limits when a v1 or v2 plan is read by the v3 reader', () => {
+    for (const bytes of [frozenPlanV1, frozenPlanV2]) {
+      const decoded = decodeFrozenBytes(publicationBuildPlanCodec, bytes);
+      expect(decoded.data.buildProfile.archive).toEqual(JSON.parse(frozenArchiveProfileJson));
+      expect(decoded.data.buildProfile.archive.schemaVersion).toBe(1);
+      expect(decoded.data.buildProfile.archive.limits).toEqual(shippedLimits);
+    }
+    // The shipped constant is the frozen literal, not the current capacity.
+    expect(DYMOD_ARCHIVE_BUILD_PROFILE_V1.limits).toEqual(shippedLimits);
+  });
+
+  it('freezes the archive writer profile in new v3 plans and reads both archive profiles', () => {
+    const v3Plan = (archive: typeof PUBLICATION_BUILD_PROFILE_V3.archive) => publicationBuildPlanCodec.encode({
+      ...configuredPlan(),
+      buildProfile: { ...PUBLICATION_BUILD_PROFILE_V3, archive },
+      approvalCatalog: { schemaVersion: 2, data: { cardManifests: [], packages: [] } },
+    });
+    // New approvals record exactly the limits the content compiler enforced.
+    expect(PUBLICATION_BUILD_PROFILE_V3.archive).toEqual(DYMOD_ARCHIVE_WRITER_PROFILE);
+    for (const archive of [DYMOD_ARCHIVE_BUILD_PROFILE_V1, DYMOD_ARCHIVE_BUILD_PROFILE_V2]) {
+      const encoded = v3Plan(archive);
+      expect(encoded.schemaVersion).toBe(3);
+      expect(publicationBuildPlanCodec.decode(encoded).data.buildProfile.archive).toEqual(archive);
+    }
+    // A shipped plan envelope never admits the larger profile.
+    const current = v3Plan(DYMOD_ARCHIVE_BUILD_PROFILE_V2);
+    expect(publicationBuildPlanCodec.safeDecode({
+      schemaVersion: 2,
+      data: { ...current.data, buildProfile: { ...PUBLICATION_BUILD_PROFILE_V2, archive: DYMOD_ARCHIVE_BUILD_PROFILE_V2 } },
+    }).success).toBe(false);
+    // The profile is part of the plan identity: the larger limits hash differently.
+    expect(publicationCanonicalHash({ ...PUBLICATION_BUILD_PROFILE_V3, archive: DYMOD_ARCHIVE_BUILD_PROFILE_V2 }))
+      .not.toBe(publicationCanonicalHash({ ...PUBLICATION_BUILD_PROFILE_V3, archive: DYMOD_ARCHIVE_BUILD_PROFILE_V1 }));
+  });
+
+  it('rejects an archive profile that mixes versions and limits', () => {
+    const plan = (archive: unknown) => publicationBuildPlanCodec.safeDecode({
+      ...publicationBuildPlanCodec.encode({
+        ...configuredPlan(),
+        buildProfile: PUBLICATION_BUILD_PROFILE_V3,
+        approvalCatalog: { schemaVersion: 2, data: { cardManifests: [], packages: [] } },
+      }),
+      data: {
+        ...configuredPlan(),
+        buildProfile: { ...PUBLICATION_BUILD_PROFILE_V3, archive },
+        approvalCatalog: { schemaVersion: 2, data: { cardManifests: [], packages: [] } },
+      },
+    }).success;
+    expect(plan(DYMOD_ARCHIVE_BUILD_PROFILE_V2)).toBe(true);
+    expect(plan(DYMOD_ARCHIVE_BUILD_PROFILE_V1)).toBe(true);
+    expect(plan({ ...DYMOD_ARCHIVE_BUILD_PROFILE_V1, schemaVersion: 2 })).toBe(false);
+    expect(plan({ ...DYMOD_ARCHIVE_BUILD_PROFILE_V2, schemaVersion: 1 })).toBe(false);
+    expect(plan({
+      ...DYMOD_ARCHIVE_BUILD_PROFILE_V2,
+      limits: { ...DYMOD_ARCHIVE_BUILD_PROFILE_V2.limits, maxEntryDocumentBytes: 1 },
+    })).toBe(false);
   });
 });
 

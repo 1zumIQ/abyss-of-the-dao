@@ -44,7 +44,7 @@ import {
   inspectDymodRawZipProfile,
   type DymodRawZipEntry,
 } from '@daoyuan/domain/dymod/archive-profile';
-import { DYMOD_ARCHIVE_BUILD_PROFILE_V1 } from '@daoyuan/domain/dymod/build-profile';
+import { DYMOD_ARCHIVE_BUILD_PROFILE_V2 } from '@daoyuan/domain/dymod/build-profile';
 import {
   REGISTRY_INDEX_MAX_CARD_MANIFESTS,
   REGISTRY_INDEX_MAX_PACKAGES,
@@ -404,7 +404,7 @@ function assertZipMetadata(
   entry: Entry,
   raw: DymodRawZipEntry,
 ): void {
-  const profile = DYMOD_ARCHIVE_BUILD_PROFILE_V1;
+  const profile = DYMOD_ARCHIVE_BUILD_PROFILE_V2;
   if (
     entry.directory
     || entry.filename !== raw.path
@@ -452,8 +452,8 @@ async function extract(
       bytes.byteLength !== raw.byteLength
       || local === undefined
       || local.rawExtraField.byteLength !== 0
-      || local.version !== DYMOD_ARCHIVE_BUILD_PROFILE_V1.versionNeededToExtract
-      || local.compressionMethod !== DYMOD_ARCHIVE_BUILD_PROFILE_V1.compressionMethod
+      || local.version !== DYMOD_ARCHIVE_BUILD_PROFILE_V2.versionNeededToExtract
+      || local.compressionMethod !== DYMOD_ARCHIVE_BUILD_PROFILE_V2.compressionMethod
       || local.encrypted
       || local.bitFlag.dataDescriptor
       || !local.bitFlag.languageEncodingFlag

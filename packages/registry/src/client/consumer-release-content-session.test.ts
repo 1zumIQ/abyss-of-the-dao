@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { reportWorkshopClientFailure } from '@daoyuan/workshop-observability/browser-reporter';
 
 import {
-  RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
+  REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES,
   decodeRegistryIndexWire,
   type RegistryIndex,
   migrateRegistrySnapshotDescriptorWireToCurrent,
@@ -716,7 +716,8 @@ describe('Workshop consumer ReleaseDocument session', () => {
 
   it('enforces six distinct pending documents and the shared closure byte budget', async () => {
     const fixture = await registryFixture(7);
-    const documentCap = RELEASE_DOCUMENT_MAX_CANONICAL_BYTES;
+    // Five such documents fit the shared closure budget and a sixth cannot.
+    const documentCap = Math.floor(REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES / 5);
     const largeIndex: RegistryIndex = {
       ...fixture.handle.index,
       packages: fixture.handle.index.packages.map((workshopPackage) => (
@@ -808,7 +809,8 @@ describe('Workshop consumer ReleaseDocument session', () => {
   });
 
   it('evicts cached LRU bytes before reserving the shared closure byte budget', async () => {
-    const documentCap = RELEASE_DOCUMENT_MAX_CANONICAL_BYTES;
+    // Five such documents fit the shared closure budget and a sixth cannot.
+    const documentCap = Math.floor(REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES / 5);
     const fixture = await registryFixture(
       6,
       new Set(),

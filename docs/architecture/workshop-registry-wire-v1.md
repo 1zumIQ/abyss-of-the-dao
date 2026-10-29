@@ -37,7 +37,7 @@ Domain owns the shared lossless canonical Registry decoder, including strict JSO
 | Releases/package | 256 |
 | Declared dependencies+conflicts | 100,000 |
 | CardManifests | 64 |
-| RD canonical bytes | 12 MiB |
+| RD canonical bytes | 18 MiB |
 | Proposed release closure | 768 |
 | Verified closure RD bytes | 64 MiB |
 | Closure Worldbook+Character+Regex entries | 10,240 |
