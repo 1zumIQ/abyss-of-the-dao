@@ -3,6 +3,10 @@ import 'server-only';
 import type { z } from 'zod';
 
 import {
+  SCRIPT_REVIEW_AGENT_MAX_PROMPT_TIMEOUT_MINUTES,
+  scriptReviewAgentModelId,
+} from '@daoyuan/script-review/domain/agent-settings';
+import {
   SCRIPT_REVIEW_CONFIGURATION_ID,
   scriptReviewAnalysisStageSchema,
   scriptReviewStageFailureSchema,
@@ -44,6 +48,8 @@ import {
 } from './settlement';
 import {
   SCRIPT_REVIEW_SOURCE_UNAVAILABLE,
+  type ScriptReviewAgentConfiguration,
+  type ScriptReviewAgentReview,
   type ScriptReviewAgentStep,
   type ScriptReviewDerivedView,
   type ScriptReviewNotAttempted,
@@ -86,7 +92,12 @@ const POLICIES = {
   stage: { retries: { limit: 2, delay: '30 seconds', backoff: 'exponential' }, timeout: '15 minutes' },
   report: { retries: { limit: 3, delay: '10 seconds', backoff: 'exponential' }, timeout: '2 minutes' },
 } as const satisfies Record<string, ScriptReviewStepPolicy>;
-const AGENT_PROMPT_TIMEOUT = '30 minutes' satisfies ScriptReviewDuration;
+
+/** The Agent's prompt waits as long as its settings ask, within one to thirty minutes. */
+function agentPromptTimeout(minutes: number): ScriptReviewDuration {
+  const bounded = Math.min(Math.max(Math.trunc(minutes) || 1, 1), SCRIPT_REVIEW_AGENT_MAX_PROMPT_TIMEOUT_MINUTES);
+  return bounded === 1 ? '1 minute' : `${bounded} minutes`;
+}
 
 const STAGE_LABELS = {
   precheck: 'precheck',
@@ -155,9 +166,23 @@ type Analysis = Readonly<{
   stages: Readonly<Record<ScriptReviewAnalysisStage, ScriptReviewStageRecord>>;
   classification: ScriptReviewClassification | null;
   agent: ScriptReviewReportDataV1['agent'];
+  /** The Agent model and references of an attempted Agent review, which the report records. */
+  agentConfiguration: Readonly<{
+    models: readonly ScriptReviewReportDataV1['configuration']['models'][number][];
+    references: readonly ScriptReviewReportDataV1['configuration']['references'][number][];
+  }>;
   overallReview: string | null;
   comments: readonly ScriptReviewComment[];
 }>;
+
+const NO_AGENT_CONFIGURATION = Object.freeze({ models: [], references: [] });
+
+/** A snapshot breaks its contract unless an unavailable Agent names its failure. */
+function agentConfigurationValid(configuration: ScriptReviewAgentConfiguration): boolean {
+  return configuration.kind === 'configured'
+    ? Array.isArray(configuration.references)
+    : scriptReviewStageFailureSchema.safeParse(configuration.failure).success;
+}
 
 /** Workflow step output is serialized, so a persistence cause stays in this invocation. */
 function withoutCause<Value>(result: ScriptReviewPersistenceResult<Value>): Persisted<Value> {
@@ -217,6 +242,7 @@ function precheckFailed(precheck: ScriptReviewStageRecord): Analysis {
     },
     classification: null,
     agent: { kind: 'not_run', reason: 'The precheck failed' },
+    agentConfiguration: NO_AGENT_CONFIGURATION,
     overallReview: null,
     comments: [],
   };
@@ -246,6 +272,11 @@ export function createScriptReviewAnalysis<Transaction>(options: Readonly<{
    * still reviews the remaining evidence; nothing supplies them yet.
    */
   bypassedStages?: (attempt: ScriptReviewAttempt) => ReadonlySet<ScriptReviewToolStage>;
+  /**
+   * Releases the attempt's Agent state once its report and settlement are
+   * persisted. A failed release is reported, never a change to the outcome.
+   */
+  releaseAgent?: () => Promise<void>;
 }>): (
   run: Readonly<{ payload: unknown; workflowRunId: string }>,
   step: ScriptReviewWorkflowStep,
@@ -355,6 +386,26 @@ export function createScriptReviewAnalysis<Transaction>(options: Readonly<{
         : { outcome: 'succeeded', output: scripts.value };
     }
 
+    /**
+     * Snapshots the Agent's settings in one durable step, so retries and
+     * replays review with the configuration this attempt started with.
+     */
+    async function configureAgent(stageInput: ScriptReviewStageInput): Promise<ScriptReviewAgentConfiguration> {
+      try {
+        const configuration = await step.do(
+          'snapshot agent settings',
+          POLICIES.persistence,
+          () => stages.configureAgent(stageInput),
+        );
+        if (agentConfigurationValid(configuration)) return configuration;
+        reportFailure(new Error('Script Review agent configuration is invalid'), 'agent_review');
+        return { kind: 'unavailable', failure: stageOutputInvalid('agent_review') };
+      } catch (error) {
+        reportFailure(error, 'agent_review');
+        return { kind: 'unavailable', failure: stageError('agent_review') };
+      }
+    }
+
     async function deobfuscateAndScan(
       stageInput: ScriptReviewStageInput,
       bypassed: ReadonlySet<ScriptReviewToolStage>,
@@ -396,6 +447,7 @@ export function createScriptReviewAnalysis<Transaction>(options: Readonly<{
         scriptEntryIds,
       });
 
+      const agentConfiguration = await configureAgent(stageInput);
       const bypassed = options.bypassedStages?.(attempt) ?? new Set<ScriptReviewToolStage>();
       // Both branches settle independently; neither one's failure cancels the other.
       const [original, derived] = await Promise.all([
@@ -448,6 +500,7 @@ export function createScriptReviewAnalysis<Transaction>(options: Readonly<{
             threshold,
             reason: `The bypass score ${classification.bypassScore} exceeds the threshold ${threshold}`,
           },
+          agentConfiguration: NO_AGENT_CONFIGURATION,
           overallReview: null,
           comments: evidence.comments,
         };
@@ -455,19 +508,25 @@ export function createScriptReviewAnalysis<Transaction>(options: Readonly<{
 
       const agentStep: ScriptReviewAgentStep = {
         do: (name, callback) => step.do(`review with agent: ${name}`, POLICIES.stage, callback),
-        prompt: (name, prompt) => step.prompt(`review with agent: ${name}`, {
+        prompt: (name, { timeoutMinutes, ...prompt }) => step.prompt(`review with agent: ${name}`, {
           ...prompt,
-          timeout: AGENT_PROMPT_TIMEOUT,
+          timeout: agentPromptTimeout(timeoutMinutes),
         }),
       };
-      const review = await attemptStage(
-        'agent_review',
-        () => stages.reviewWithAgent({ ...stageInput, evidence, classification }, agentStep),
-        (output) => scriptReviewOverallReviewSchema.safeParse(output.overallReview).success
-          && scriptReviewStageCommentsValid('agent_review', output.comments, { scriptEntryIds, derivedViews })
-          ? output
-          : null,
-      );
+      // An unavailable Agent, such as one without settings, fails its stage without running.
+      const review: StageAttempt<ScriptReviewAgentReview> = agentConfiguration.kind === 'unavailable'
+        ? { outcome: 'failed', failure: agentConfiguration.failure }
+        : await attemptStage(
+          'agent_review',
+          () => stages.reviewWithAgent(
+            { ...stageInput, evidence, classification, settings: agentConfiguration.settings },
+            agentStep,
+          ),
+          (output) => scriptReviewOverallReviewSchema.safeParse(output.overallReview).success
+            && scriptReviewStageCommentsValid('agent_review', output.comments, { scriptEntryIds, derivedViews })
+            ? output
+            : null,
+        );
       const agentReview = review.outcome === 'succeeded' ? review.output : null;
       return {
         stages: { ...preAgent, agent_review: recordOf(review) },
@@ -475,6 +534,12 @@ export function createScriptReviewAnalysis<Transaction>(options: Readonly<{
         agent: agentReview !== null
           ? { kind: 'ran' }
           : { kind: 'not_run', reason: review.outcome === 'failed' ? review.failure.safeMessage : 'Agent review did not run' },
+        agentConfiguration: agentConfiguration.kind === 'configured'
+          ? {
+            models: [{ role: 'agent', id: scriptReviewAgentModelId(agentConfiguration.settings) }],
+            references: agentConfiguration.references,
+          }
+          : NO_AGENT_CONFIGURATION,
         overallReview: agentReview?.overallReview ?? null,
         comments: [...evidence.comments, ...(agentReview?.comments ?? [])],
       };
@@ -489,7 +554,9 @@ export function createScriptReviewAnalysis<Transaction>(options: Readonly<{
         configuration: {
           reviewConfigurationId: attempt.reviewConfigurationId,
           agentBypassThreshold: attempt.agentBypassThreshold,
-          ...options.configuration,
+          tools: options.configuration.tools,
+          models: [...options.configuration.models, ...analysis.agentConfiguration.models],
+          references: [...options.configuration.references, ...analysis.agentConfiguration.references],
         },
         classification: analysis.classification,
         agent: analysis.agent,
@@ -540,6 +607,15 @@ export function createScriptReviewAnalysis<Transaction>(options: Readonly<{
         level: 'warning',
       });
       return Object.freeze({ attemptId: attempt.attemptId, status: 'rejected' });
+    }
+    if (options.releaseAgent !== undefined) {
+      const { releaseAgent } = options;
+      try {
+        await step.do('release agent', POLICIES.persistence, releaseAgent);
+      } catch (error) {
+        // The report and settlement are persisted; leftover Agent state only costs storage.
+        reportFailure(error, 'release', { level: 'warning' });
+      }
     }
     return Object.freeze({ attemptId: attempt.attemptId, status: settlement.status });
   };

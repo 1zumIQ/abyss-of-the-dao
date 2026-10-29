@@ -19,6 +19,23 @@ export type ScriptReviewPersistenceResult<Value> =
 /** One script entry's authored code, exactly as the frozen submission stores it. */
 export type ScriptReviewScriptSource = Readonly<{ entryId: string; content: string }>;
 
+/** A script entry as the Agent reviews it: its code and the authored fields that describe it. */
+export type ScriptReviewSubjectScript = ScriptReviewScriptSource & Readonly<{
+  name: string;
+  enabled: boolean;
+  info: string;
+  buttons: Readonly<{ enabled: boolean; buttons: readonly Readonly<{ name: string; visible: boolean }>[] }>;
+  /** The script's initial `data`, a JSON object. */
+  data: Readonly<Record<string, unknown>>;
+}>;
+
+/** The frozen review subject: the author's package description and every script entry. */
+export type ScriptReviewSubject = Readonly<{
+  summary: string;
+  readme: string | null;
+  scripts: readonly ScriptReviewSubjectScript[];
+}>;
+
 /** Exact private R2 object holding one attempt's formal report body. */
 export type ScriptReviewReportDescriptor = Readonly<{
   pathname: string;
@@ -91,6 +108,11 @@ export type ScriptReviewAttemptPersistence<Transaction> = Readonly<{
     transaction: Transaction,
     snapshot: Pick<AdmitScriptReviewAttemptRecord, 'submissionId' | 'expectedSnapshotHash'>,
   ) => Promise<ScriptReviewPersistenceResult<readonly ScriptReviewScriptSource[]>>;
+  /** The package summary, README and script entries of that verified content, scripts sorted by entry ID. */
+  readSubmissionReviewSubject: (
+    transaction: Transaction,
+    snapshot: Pick<AdmitScriptReviewAttemptRecord, 'submissionId' | 'expectedSnapshotHash'>,
+  ) => Promise<ScriptReviewPersistenceResult<ScriptReviewSubject>>;
   admitInitialAttempt: (
     transaction: Transaction,
     record: AdmitScriptReviewAttemptRecord,
