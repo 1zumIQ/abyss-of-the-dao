@@ -203,6 +203,31 @@ describe('Script Review admission of committed submissions', () => {
     await expect(read(snapshotHash)).resolves.toMatchObject({ ok: false, code: 'data_integrity' });
   });
 
+  it('reads the review subject of each script and the package description from the verified frozen content', async () => {
+    await seedSubmission(createValidScriptValidationDraft());
+    const read = (expectedSnapshotHash: string) => inTransaction((transaction) => (
+      persistence.readSubmissionReviewSubject(transaction, { submissionId: ids.submission, expectedSnapshotHash })
+    ));
+
+    await expect(read(snapshotHash)).resolves.toEqual({
+      ok: true,
+      value: {
+        summary: 'A small Workshop test package.',
+        readme: null,
+        scripts: [{
+          entryId: validationTestIds.scriptEntryId,
+          name: 'Round counter',
+          enabled: true,
+          info: '',
+          content: 'let rounds = 0;\neventOn("message_sent", () => { rounds += 1; });',
+          buttons: { enabled: true, buttons: [] },
+          data: {},
+        }],
+      },
+    });
+    await expect(read('c'.repeat(64))).resolves.toMatchObject({ ok: false, code: 'snapshot_mismatch' });
+  });
+
   it('refuses a different snapshot or tampered frozen content', async () => {
     await seedSubmission(createValidScriptValidationDraft());
     const dispatch = vi.fn(async () => undefined);

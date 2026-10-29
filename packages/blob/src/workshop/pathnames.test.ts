@@ -6,6 +6,8 @@ import {
   buildRegistryReleaseDocumentBlobPathname,
   buildReleaseArtifactBlobPathname,
   buildReleaseImageBlobPathname,
+  buildScriptReviewReferencePrefix,
+  buildScriptReviewReferenceSkillPrefix,
   buildScriptReviewReportBlobPathname,
   isAuthenticPrivateImageBlobPathname,
   parsePrivateImageBlobPathname,
@@ -47,6 +49,15 @@ describe('Workshop Blob pathname policy', () => {
       submissionId: '../escape',
       attemptId: privateObjectId,
     })).toThrow();
+  });
+
+  it('builds one private Script Review reference prefix per pinned revision', () => {
+    const revision = 'e71c990607f6c92127151b1f8dad6c79fa03966e';
+    expect(buildScriptReviewReferencePrefix(revision)).toBe(`script-review/references/${revision}/`);
+    expect(() => buildScriptReviewReferencePrefix('../escape')).toThrow();
+    expect(buildScriptReviewReferenceSkillPrefix(revision, 'tavern-helper'))
+      .toBe(`script-review/references/${revision}/tavern-helper/`);
+    expect(() => buildScriptReviewReferenceSkillPrefix(revision, '../escape')).toThrow();
   });
 
   it('builds the exact immutable public release paths', () => {

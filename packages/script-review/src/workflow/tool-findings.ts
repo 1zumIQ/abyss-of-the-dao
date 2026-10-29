@@ -3,6 +3,7 @@ import 'server-only';
 import type { ScriptReviewComment } from '@daoyuan/script-review/domain/report';
 
 import type { ScriptReviewRunnerSpan, ScriptReviewScanResult } from './sandbox';
+import { clipUtf8, lastIndexAtOrBefore, lineStarts } from './source-text';
 
 type RiskLevel = ScriptReviewComment['riskLevel'];
 
@@ -59,38 +60,6 @@ type Finding = Readonly<{
   riskLevel: RiskLevel;
   spans: readonly ScriptReviewRunnerSpan[];
 }>;
-
-/** Start offsets of each line, split by the given terminators. */
-function lineStarts(text: string, terminator: RegExp): readonly number[] {
-  const starts = [0];
-  for (const match of text.matchAll(terminator)) starts.push(match.index + match[0].length);
-  return starts;
-}
-
-function lastIndexAtOrBefore(values: readonly number[], target: number): number {
-  let low = 0;
-  let high = values.length - 1;
-  while (low < high) {
-    const middle = Math.ceil((low + high) / 2);
-    if (values[middle]! <= target) low = middle;
-    else high = middle - 1;
-  }
-  return low;
-}
-
-const utf8 = new TextEncoder();
-
-function clipUtf8(text: string, maxBytes: number): string {
-  if (utf8.encode(text).byteLength <= maxBytes) return text;
-  let clipped = '';
-  let bytes = utf8.encode('…').byteLength;
-  for (const character of text) {
-    bytes += utf8.encode(character).byteLength;
-    if (bytes > maxBytes) break;
-    clipped += character;
-  }
-  return `${clipped}…`;
-}
 
 /**
  * Locates findings of one scanned view in its text: JS-X-Ray's lines follow
