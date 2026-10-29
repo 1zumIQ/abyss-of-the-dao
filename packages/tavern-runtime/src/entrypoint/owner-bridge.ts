@@ -1450,8 +1450,70 @@ async function setWorkshopWorldbookEntriesEnabled(
   }
 }
 
+/**
+ * Confirms that SillyTavern persisted the additional bindings an operation
+ * changed in memory. Native saveSettings resolves without saving while
+ * settings are still loading or a response-length override is active (it
+ * reschedules its debounced save instead) and after a request it caught as
+ * failed, so its promise is not completion. A successful save emits
+ * `settings_updated`; each one after the operation began is checked against
+ * the persisted settings, because a save whose payload predates the change
+ * emits it too. Without a matching save before the deadline the readback
+ * stays a mismatch.
+ */
+async function confirmPersistedAdditionalBindings(
+  sourceWindow: Window,
+  eventOn: TavernEventOn,
+  eventRemoveListener: TavernEventRemoveListener,
+  characterId: string,
+  target: readonly string[],
+  operation: () => Promise<void>,
+): Promise<void> {
+  let saves = 0;
+  let wake: (() => void) | undefined;
+  const subscription = subscribeTavernEvent(
+    sourceWindow,
+    eventOn,
+    eventRemoveListener,
+    'settings_updated',
+    () => {
+      saves += 1;
+      wake?.();
+    },
+  );
+  try {
+    await operation();
+    const deadline = performance.now() + HOST_READ_TIMEOUT_MS;
+    let checked = 0;
+    for (;;) {
+      const remaining = deadline - performance.now();
+      if (saves === checked && remaining > 0) {
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        await new Promise<void>((resolve) => {
+          wake = resolve;
+          timer = setTimeout(resolve, remaining);
+        });
+        clearTimeout(timer);
+        wake = undefined;
+      }
+      const expired = saves === checked;
+      checked = saves;
+      const persisted = await readPersistedAdditionalBindings(sourceWindow, characterId);
+      if (sameHostValue(persisted, target)) return;
+      if (expired) {
+        // The readback decoded, so a mismatch is not malformed settings.
+        throw new WorkshopTavernHostError('readback-mismatch', 'SillyTavern settings persistence was not confirmed');
+      }
+    }
+  } finally {
+    subscription.stop();
+  }
+}
+
 async function rebindWorkshopCharacterWorldbooks(
   sourceWindow: Window,
+  eventOn: TavernEventOn,
+  eventRemoveListener: TavernEventRemoveListener,
   expectedCharacterId: unknown,
   expectedBindingsInput: unknown,
   targetBindingsInput: unknown,
@@ -1504,19 +1566,19 @@ async function rebindWorkshopCharacterWorldbooks(
   ) {
     throwMutationConflict('Workshop character binding target changed');
   }
-  await setCurrentCharLorebooks.call(sourceWindow, {
-    additional: targetBindings.additional,
-  });
-  await saveSettings();
-  const persistedAdditional = await readPersistedAdditionalBindings(
+  await confirmPersistedAdditionalBindings(
     sourceWindow,
+    eventOn,
+    eventRemoveListener,
     expectedCharacterId,
+    targetBindings.additional,
+    async () => {
+      await setCurrentCharLorebooks.call(sourceWindow, {
+        additional: targetBindings.additional,
+      });
+      await saveSettings();
+    },
   );
-  if (!sameHostValue(persistedAdditional, targetBindings.additional)) {
-    // The readback decoded; native saveSettings can defer or swallow a failed
-    // save, so a mismatch is not malformed settings.
-    throw new WorkshopTavernHostError('readback-mismatch', 'SillyTavern settings persistence was not confirmed');
-  }
 }
 
 export function createWorkshopTavernOwnerBridge(
@@ -1610,6 +1672,8 @@ export function createWorkshopTavernOwnerBridge(
     targetBindings: unknown,
   ) => rebindWorkshopCharacterWorldbooks(
     sourceWindow,
+    eventOn,
+    eventRemoveListener,
     expectedCharacterId,
     expectedBindings,
     targetBindings,
