@@ -51,7 +51,6 @@
   "git": {
     "deploymentEnabled": {
       "**": false,
-      "codex/workshop-release-hardening": false,
       "dev": true,
       "main": false
     }
