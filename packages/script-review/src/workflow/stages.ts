@@ -1,0 +1,116 @@
+import 'server-only';
+
+import type { z } from 'zod';
+
+import type { ScriptReviewFailureDataV1 } from '@daoyuan/script-review/domain/attempt';
+import type {
+  ScriptReviewClassification,
+  ScriptReviewComment,
+} from '@daoyuan/script-review/domain/report';
+
+/** A stage's own failure; the analysis core records which stage it was. */
+export type ScriptReviewStageFailure = Omit<ScriptReviewFailureDataV1, 'stage'>;
+
+/**
+ * What a stage returns. A returned failure is final; a thrown error is retried
+ * by the core's bounded policy and then recorded as the stage's failure.
+ */
+export type ScriptReviewStageResult<Output> =
+  | Readonly<{ outcome: 'succeeded'; output: Output; detail?: string }>
+  | Readonly<{ outcome: 'failed'; failure: ScriptReviewStageFailure }>;
+
+/** Only webcrack may be skipped as not useful for the submitted scripts. */
+export type ScriptReviewOptionalStageResult<Output> =
+  | ScriptReviewStageResult<Output>
+  | Readonly<{ outcome: 'not_applicable'; detail?: string }>;
+
+export type ScriptReviewStageInput = Readonly<{
+  attemptId: string;
+  submissionId: string;
+  snapshotHash: string;
+  /** Every stage covers exactly these; source is read from the frozen Submission. */
+  scriptEntryIds: readonly string[];
+}>;
+
+/** One webcrack output view of a script, scanned and cited apart from its original source. */
+export type ScriptReviewDerivedView = Readonly<{ entryId: string; derivedViewId: string }>;
+
+export type ScriptReviewScanOutput = Readonly<{ comments: readonly ScriptReviewComment[] }>;
+export type ScriptReviewDeobfuscationOutput = Readonly<{ derivedViews: readonly ScriptReviewDerivedView[] }>;
+
+/** Tool findings and derived views gathered before classification and the Agent review. */
+export type ScriptReviewEvidence = Readonly<{
+  comments: readonly ScriptReviewComment[];
+  derivedViews: readonly ScriptReviewDerivedView[];
+}>;
+
+/** Clef probabilities per script; the core derives the bypass score from them. */
+export type ScriptReviewClassificationOutput = Omit<ScriptReviewClassification, 'bypassScore'>;
+
+export type ScriptReviewAgentReview = Readonly<{
+  overallReview: string;
+  comments: readonly ScriptReviewComment[];
+}>;
+
+/**
+ * Durable steps for the Agent stage, which runs in the Workflow rather than in
+ * one step so it can wait on `step.prompt()`. The core bounds their retries
+ * and the prompt timeout.
+ */
+export type ScriptReviewAgentStep = Readonly<{
+  do<Result>(name: string, callback: () => Promise<Result>): Promise<Result>;
+  prompt<Schema extends z.ZodObject>(
+    name: string,
+    options: Readonly<{ prompt: string; output: Schema }>,
+  ): Promise<z.infer<Schema>>;
+}>;
+
+/**
+ * The analysis stages, which later runtimes implement. The core alone decides
+ * which run, in dependency order; a stage cannot skip or add another. Every
+ * stage's comments share the formal report's comment and size limits: a report
+ * beyond them settles as a report failure and is never silently truncated.
+ */
+export type ScriptReviewStages = Readonly<{
+  originalScan(input: ScriptReviewStageInput): Promise<ScriptReviewStageResult<ScriptReviewScanOutput>>;
+  deobfuscate(
+    input: ScriptReviewStageInput,
+  ): Promise<ScriptReviewOptionalStageResult<ScriptReviewDeobfuscationOutput>>;
+  derivedScan(
+    input: ScriptReviewStageInput & ScriptReviewDeobfuscationOutput,
+  ): Promise<ScriptReviewStageResult<ScriptReviewScanOutput>>;
+  classify(
+    input: ScriptReviewStageInput & Readonly<{ evidence: ScriptReviewEvidence }>,
+  ): Promise<ScriptReviewStageResult<ScriptReviewClassificationOutput>>;
+  reviewWithAgent(
+    input: ScriptReviewStageInput & Readonly<{
+      evidence: ScriptReviewEvidence;
+      classification: ScriptReviewClassification | null;
+    }>,
+    step: ScriptReviewAgentStep,
+  ): Promise<ScriptReviewStageResult<ScriptReviewAgentReview>>;
+}>;
+
+const UNCONFIGURED = Object.freeze({
+  outcome: 'failed',
+  failure: Object.freeze({
+    code: 'SCRIPT_REVIEW_STAGE_UNCONFIGURED',
+    retryable: true,
+    safeMessage: 'This analysis stage is not available yet',
+  }),
+} as const);
+
+/**
+ * Stages whose runtime is not configured. Each fails visibly, so an attempt
+ * without them settles as incomplete analysis, never as a clean scan.
+ */
+export function createUnconfiguredScriptReviewStages(): ScriptReviewStages {
+  const unconfigured = async () => UNCONFIGURED;
+  return Object.freeze({
+    originalScan: unconfigured,
+    deobfuscate: unconfigured,
+    derivedScan: unconfigured,
+    classify: unconfigured,
+    reviewWithAgent: unconfigured,
+  });
+}

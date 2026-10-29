@@ -298,10 +298,13 @@ Capability extraction status:
 - Script Review is in progress. `@daoyuan/script-review` owns the analysis
   attempt and formal report contracts (`/domain/*`), the attempt repositories,
   private report storage, attempt admission and its half of Workflow dispatch
-  persistence (`/server/*`). Workshop binds admission after each committed
-  submission in `platform/script-review`. The analysis runtime, report
-  presentation and decision binding are not implemented yet: dispatch fails each
-  admitted attempt because no analysis Workflow starts.
+  persistence (`/server/*`), and the analysis Workflow core with its stage
+  interfaces (`/workflow/*`). Workshop binds admission after each committed
+  submission and composes the analysis in `platform/script-review`, and
+  configures the attempt Agent and analysis Workflow in
+  `platform/providers/cloudflare`. The analysis stage runtimes, report
+  presentation and decision binding are not implemented yet: each started
+  attempt settles `failed` with its incomplete checks.
 - Editor is complete. `@daoyuan/editor` owns, besides the draft change model and
   reusable editor components, the authoring read models and contracts
   (`/authoring/domain`), the authoring queries, commands, Submission admission
@@ -380,7 +383,7 @@ Packages may serve a single app under the capability rule above. This table reco
 | ui | Radix/shadcn, cn, semantic tokens, neutral topbar/shell/account settings/legal consent/Markdown/Image/Dialog/Drawer/window virtualizer and full-site preloader primitives; neutral section headings, notices, help hints, loading indicators and refresh actions; the neutral text, Markdown and CSS code editors and Markdown view tabs; business-free host-embedding mechanisms (capability detection, random IDs, parent-window lookup, window-module injection, iframe permissions, embed frame copy/diagnostics) | per-component paths, `/cn`, `/tokens.css`, `/window-virtualizer`, `/stable-random`, `/app-entrance`, `/section-head`, `/notice`, `/help-hint`, `/text-code-editor`, `/text-code-editor/*`, `/markdown-view-tabs`, `/embed/*` |
 | modal | shared detail frame, entry layout, media, portrait controls, mobile cover, focus/scroll/close lifecycle, styles and behavior tests, plus common iframe protocols and lifecycle bridges; no concrete App routes or authorization | `/frame`, `/frame/backdrop-dismiss`, `/entry`, `/media`, `/portrait-controls`, `/vertical-cover`, `/embed/protocol/*`, `/embed/ui/*`, `/styles.css`; protocol imports do not acquire React |
 | i18n | supported `en`/`zh` locales, request negotiation, internal locale paths, translation/interpolation, durable browser preference and React context | `/core`, `/middleware`, `/routing`, `/browser`, `/react` |
-| script-review | advisory script analysis attempt, failure and formal report contracts; server attempt admission, repositories, Workflow dispatch persistence and private report storage | `/domain/*`, `/server/*` |
+| script-review | advisory script analysis attempt, failure and formal report contracts; server attempt admission, repositories, Workflow dispatch persistence and private report storage; analysis Workflow core and stage interfaces | `/domain/*`, `/server/*`, `/workflow/*` |
 | search | query/pinyin, matching/ranking, substring/Orama runtime, search document/manifest formats, index build/restoration, resource integrity, provider cache and fallback; no Content/Data/App dependency | `/provider`, `/ranking`, `/query`, `/query/pinyin`, `/orama`, `/substring`, `/contracts`, `/resource`, `/artifacts-provider`, `/build` (Node-only) |
 | content | game-version authority and card identity, character/lore/fortune/terms models and permanent character identities, image and Wiki Modal asset contracts, content-specific version and entity/index admission semantics | exact capability subpaths, `/character/registry` |
 | applause | Applause contracts and periods/rankings, runtime protocol and codecs, client store, feature UI and rank badge, the Wiki embed client, ranking snapshots and cache, Redis repository, Lua scripts and their generator, the HTTP handlers over a deployment's runtime services, failure log, trusted origins and CDN headers, and the Applause Widget | `/domain/*`, `/protocol`, `/application`, `/client/*`, `/ui`, `/rank-badge`, `/embed`, `/server/*`, `/server/http`, `/widget` |

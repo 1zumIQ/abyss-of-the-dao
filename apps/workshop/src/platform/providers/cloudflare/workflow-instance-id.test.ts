@@ -14,6 +14,8 @@ describe('Cloudflare Workflow instance IDs', () => {
       .toBe(`validation-${businessId}`);
     expect(cloudflareWorkflowInstanceId('publication', businessId))
       .toBe(`publication-${businessId}`);
+    expect(cloudflareWorkflowInstanceId('script-review', businessId))
+      .toBe(`script-review-${businessId}`);
     expect(cloudflareValidationWorkflowInstanceId(
       businessId,
       '019fc38b-be1a-7018-84c3-142030d9be3f',

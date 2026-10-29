@@ -1,8 +1,9 @@
 # Workshop script security review
 
 > Status: Draft; basic design agreed on 2026-10-19. Attempt and report
-> persistence, attempt admission and dispatch implemented on 2026-10-28; the
-> remainder is pending.
+> persistence, attempt admission and dispatch implemented on 2026-10-28, and the
+> analysis Workflow core and settlement on 2026-10-29; the analysis stages,
+> report presentation and decision binding are pending.
 >
 > Decision timing and failure handling clarified on 2026-10-20.
 >
@@ -27,17 +28,23 @@
 >
 > Attempt admission and dispatch implemented on 2026-10-28
 > ([#343](https://github.com/1zumIQ/abyss-of-the-dao/issues/343)).
+>
+> Analysis Workflow core and settlement implemented on 2026-10-29
+> ([#344](https://github.com/1zumIQ/abyss-of-the-dao/issues/344)).
 
 Script Review is delivered separately from native package-script support, which
 does not depend on it. `@daoyuan/script-review` holds the attempt and formal
 report contracts, the `workshop_script_review_attempts` repositories, private
-R2 report storage, attempt admission and its Workflow dispatch persistence.
-Workshop admits an attempt after each committed script-bearing submission and
-dispatches it through the shared Workflow dispatch. The analysis runtime, report
-presentation and the decision binding remain requirements only: no analysis
-Workflow starts, so dispatch settles each admitted attempt `failed` at its
-`dispatch` stage, and nothing configures an SDK/runtime or establishes
-deployment evidence yet.
+R2 report storage, attempt admission, its Workflow dispatch persistence and the
+analysis Workflow core. Workshop admits an attempt after each committed
+script-bearing submission and dispatches it through the shared Workflow
+dispatch to the attempt's Agent, which starts the analysis Workflow. The core
+runs and settles every started attempt, but no stage runtime (Sandbox tools,
+Clef or the Agent model) is configured yet: each stage fails as not yet
+available, so every attempt settles `failed` at `original_scan` with a report
+of its incomplete checks. Report presentation and the decision binding remain
+requirements only, and no deployment evidence of the analysis runtime exists
+yet.
 Deleting a package before its first publish removes its attempt rows with the
 Submission; deleting their private report objects is tracked by
 [#350](https://github.com/1zumIQ/abyss-of-the-dao/issues/350) and must land
@@ -267,6 +274,12 @@ registered run is permanent. Known limits until later recovery work:
   existed are therefore not reanalyzed by its deployment alone.
 - An acknowledged attempt whose Workflow never starts stays `pending` until
   execution recovery exists.
+- A Workflow run that fails before its start step, or exhausts the bounded
+  retries of its start or settle step, leaves the attempt `pending` or
+  `running`; there is no execution recovery scan or retry admission route yet.
+- Each attempt's Agent keeps its Workflow tracking record; releasing Agent
+  state arrives with the Agent review stage.
+
 The analysis dispatch branch calls the attempt's Agent to start the Workflow with
 `runWorkflow()`, preserving stable attempt/workflow identities for redelivery.
 This SDK entry point supplies the Agent context required by `ThinkWorkflow`;
@@ -275,6 +288,35 @@ the Agent does not move stage orchestration or review decisions into the Agent.
 Agent execution recovery remains within the Workflow's bounded analysis attempt.
 Dispatch and execution retries are bounded so unavailable analysis eventually
 becomes `failed` rather than remaining `pending` or `running` indefinitely.
+
+Workshop's dispatch asks the attempt's Agent, a SQLite Durable Object addressed
+by the attempt ID, to start the Workflow run `script-review-<attemptId>`; a
+redelivered start returns the run that an earlier start created. The analysis
+core (`@daoyuan/script-review/workflow/analysis`) receives the Workflow step,
+attempt repositories, private report store and stage implementations
+(`/workflow/stages`) from the App, and in order it:
+
+1. Starts the attempt for its run. The attempt records that run unless
+   dispatch already acknowledged it, and only that run starts or settles it, so
+   a competing or replayed run returns without analysing or settling.
+2. Prechecks the attempt's review configuration and the verified frozen script
+   entries; after a failed precheck it attempts no later stage.
+3. Runs the original-source scan in parallel with webcrack, and the
+   derived-source scan only on webcrack's output.
+4. Runs classification once both branches settled. Clef's probabilities count
+   only when they cover every analysed script exactly once; the core derives the
+   bypass score from them.
+5. Applies the bypass rule, otherwise runs the Agent stage within the Workflow,
+   where it can wait on `step.prompt()`.
+6. Assembles and saves the formal report, then settles the attempt.
+
+Each stage runs in a bounded step. A stage that still throws after its retries,
+or returns output that is invalid or cites scripts, sources or views the stage
+did not examine, is recorded as failed, and the remaining stages still run. A
+failed attempt records the earliest failed stage in dependency order, or the
+report when it could not be assembled or saved, and is retryable only when every
+recorded failure is. A stage without a configured runtime fails with
+`SCRIPT_REVIEW_STAGE_UNCONFIGURED`.
 
 The non-bypassed Agent stage uses `step.prompt()` with its idempotent submission,
 durable completion notification, Workflow wait and Zod result validation. Prompt

@@ -145,6 +145,24 @@ const cloudflareSharedRuntimeEnvironment = fileURLToPath(new URL(
   import.meta.url,
 ));
 
+/**
+ * The Agents SDK imports its optional `just-bash` peer only to run skill
+ * scripts, which Script Review does not enable, so the Worker bundles a module
+ * that refuses them instead of a simulated shell.
+ */
+function unavailableSkillScriptShell(): Plugin {
+  const moduleId = '\0workshop:unavailable-just-bash';
+  const refusal = 'throw new Error("Skill scripts are not enabled in Workshop")';
+  return {
+    name: 'workshop:unavailable-just-bash',
+    enforce: 'pre',
+    resolveId: (source) => source === 'just-bash' ? moduleId : null,
+    load: (id) => id === moduleId
+      ? `export class Bash { constructor() { ${refusal}; } }\nexport function defineCommand() { ${refusal}; }\n`
+      : null,
+  };
+}
+
 function enforceCloudflareBundleBoundaries(): Plugin {
   return {
     name: 'enforce-cloudflare-bundle-boundaries',
@@ -267,6 +285,7 @@ export default defineConfig(({ command }) => ({
     },
   },
   plugins: [
+    unavailableSkillScriptShell(),
     vinextBrowserSentryRelease(),
     workshopDevelopmentBase(),
     inlineRegistryBuildTrustRoot(),

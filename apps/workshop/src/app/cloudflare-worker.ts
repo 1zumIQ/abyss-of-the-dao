@@ -41,6 +41,12 @@ export {
 export {
   WorkshopValidationWorkflow,
 } from '@/platform/providers/cloudflare/workflows/validation';
+export {
+  WorkshopScriptReviewAgent,
+} from '@/platform/providers/cloudflare/script-review-agent';
+export {
+  WorkshopScriptReviewWorkflow,
+} from '@/platform/providers/cloudflare/workflows/script-review';
 
 const workshopCloudflareHandler = {
   fetch(request, workerEnv, context) {
