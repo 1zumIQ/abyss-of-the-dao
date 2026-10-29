@@ -42,6 +42,21 @@ const publicationClaim: WorkshopWorkflowDispatchClaim = Object.freeze({
   deadlineAt: null,
 });
 
+const scriptReviewClaim: WorkshopWorkflowDispatchClaim = Object.freeze({
+  work: Object.freeze({
+    kind: 'script_review' as const,
+    submissionId: '019b1022-8a8e-7a86-96e8-3d458ac37116',
+    attemptId: '019b1022-8a8e-7a86-96e8-3d458ac37117',
+  }),
+  leaseToken: '019b1022-8a8e-7a86-96e8-3d458ac37118',
+  dispatchAttemptCount: 1,
+  expectedWorkflowRunId: null,
+  deadlineAt: null,
+});
+const scriptReviewAttemptId = scriptReviewClaim.work.kind === 'script_review'
+  ? scriptReviewClaim.work.attemptId
+  : '';
+
 function createPersistence(
   overrides: Partial<WorkshopWorkflowDispatchPersistence<TestTransaction>> = {},
 ): WorkshopWorkflowDispatchPersistence<TestTransaction> {
@@ -52,6 +67,9 @@ function createPersistence(
     acknowledgePublication: vi.fn(async () => ({ status: 'acknowledged' as const })),
     failValidation: vi.fn(async () => true),
     failPublication: vi.fn(async () => true),
+    claimScriptReview: vi.fn(async () => null),
+    acknowledgeScriptReview: vi.fn(async () => ({ status: 'acknowledged' as const })),
+    failScriptReview: vi.fn(async () => true),
     ...overrides,
   };
 }
@@ -145,6 +163,74 @@ describe('Workshop explicit Workflow dispatch', () => {
       expect(persistence.failPublication).not.toHaveBeenCalled();
     },
   );
+
+  it('starts and acknowledges a Script Review attempt only through its own persistence', async () => {
+    const persistence = createPersistence({
+      claimScriptReview: vi.fn(async () => scriptReviewClaim),
+    });
+    const provider: WorkshopWorkflowDispatchProvider = {
+      start: vi.fn(async () => ({ workflowRunId: 'workflow:script-review:1' })),
+    };
+    const service = createService(persistence, provider, 'development');
+
+    await expect(service.dispatch({
+      kind: 'script_review',
+      attemptId: scriptReviewAttemptId,
+    })).resolves.toEqual({ claimed: true, acknowledged: true });
+
+    expect(persistence.claimScriptReview).toHaveBeenCalledWith(transaction, scriptReviewAttemptId);
+    expect(provider.start).toHaveBeenCalledWith(scriptReviewClaim.work);
+    expect(persistence.acknowledgeScriptReview).toHaveBeenCalledWith(
+      transaction,
+      scriptReviewClaim,
+      'workflow:script-review:1',
+    );
+    expect(persistence.claimValidation).not.toHaveBeenCalled();
+    expect(persistence.claimPublication).not.toHaveBeenCalled();
+    expect(persistence.acknowledgeValidation).not.toHaveBeenCalled();
+    expect(persistence.acknowledgePublication).not.toHaveBeenCalled();
+  });
+
+  it('fails a Script Review attempt whose provider cannot start', async () => {
+    const report = vi.fn();
+    installWorkshopFailureReporter(report);
+    const cause = new Error('Script Review runtime is not configured');
+    const persistence = createPersistence({
+      claimScriptReview: async () => scriptReviewClaim,
+    });
+    const provider: WorkshopWorkflowDispatchProvider = {
+      start: vi.fn(async () => {
+        throw cause;
+      }),
+    };
+    const service = createService(persistence, provider, 'preview');
+
+    await expect(service.dispatch({
+      kind: 'script_review',
+      attemptId: scriptReviewAttemptId,
+    })).resolves.toEqual({ claimed: true, acknowledged: false });
+
+    expect(persistence.failScriptReview).toHaveBeenCalledWith(
+      transaction,
+      scriptReviewClaim,
+      {
+        code: 'provider_temporarily_unavailable',
+        classification: 'transient_provider',
+        retryable: true,
+      },
+    );
+    expect(persistence.failValidation).not.toHaveBeenCalled();
+    expect(persistence.failPublication).not.toHaveBeenCalled();
+    expect(persistence.acknowledgeScriptReview).not.toHaveBeenCalled();
+    expect(report).toHaveBeenCalledWith(cause, expect.objectContaining({
+      subsystem: 'script_review',
+      actionId: scriptReviewAttemptId,
+      workItemId: scriptReviewClaim.work.kind === 'script_review'
+        ? scriptReviewClaim.work.submissionId
+        : '',
+      outcome: 'unknown',
+    }), undefined);
+  });
 
   it('starts and acknowledges exactly the requested committed validation run', async () => {
     const report = vi.fn();

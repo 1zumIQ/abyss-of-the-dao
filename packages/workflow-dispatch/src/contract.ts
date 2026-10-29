@@ -44,6 +44,11 @@ export type WorkshopWorkflowDispatchWork =
       kind: 'publication';
       releasePublicationId: string;
       attemptId: string;
+    }>
+  | Readonly<{
+      kind: 'script_review';
+      submissionId: string;
+      attemptId: string;
     }>;
 
 export const workshopWorkflowDispatchProviderResultSchema = z.strictObject({
