@@ -19,10 +19,12 @@ export {
 } from './response';
 export { defineAuthRoute } from './route';
 export {
-  authCookieName,
   clearAuthCookies,
+  clearEmbedProbeCookie,
   clearOAuthStateCookie,
+  embedProbeCookieName,
   setAuthCookie,
+  setEmbedProbeCookie,
   setOAuthStateCookie,
   decryptDiscordSessionToken,
   inspectRequestSession,

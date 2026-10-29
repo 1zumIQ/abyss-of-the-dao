@@ -7,7 +7,7 @@ import { NextRequest } from 'next/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
-  authCookieName,
+  embedProbeCookieName,
   readAuthSessionRuntimeConfig,
 } from '@/platform/auth/server';
 import { POST } from './route';
@@ -30,6 +30,43 @@ function browserRequest(body: unknown, cookie?: string): NextRequest {
 async function responseData(response: Response) {
   const payload: unknown = await response.json();
   return decodeEmbedCookieProbeResponse(payload);
+}
+
+/** One browser Cookie partition that stores or deletes each response's Set-Cookie. */
+function cookieJar() {
+  const cookies = new Map<string, string>();
+  return {
+    header: () => [...cookies].map(([name, value]) => `${name}=${value}`).join('; '),
+    apply(response: Response) {
+      for (const line of response.headers.getSetCookie()) {
+        const [pair = '', ...attributes] = line.split(';');
+        const separator = pair.indexOf('=');
+        const name = pair.slice(0, separator);
+        if (attributes.some((attribute) => /^\s*max-age=0$/iu.test(attribute))) cookies.delete(name);
+        else cookies.set(name, pair.slice(separator + 1));
+      }
+    },
+  };
+}
+
+async function issueProbe(jar: ReturnType<typeof cookieJar>, store = true): Promise<string> {
+  const response = await POST(browserRequest(
+    encodeEmbedCookieProbeRequest({ operation: 'issue' }),
+    jar.header(),
+  ));
+  if (store) jar.apply(response);
+  const data = await responseData(response);
+  if (data.operation !== 'issued') throw new Error('Expected an issued probe');
+  return data.challenge;
+}
+
+async function confirmProbe(jar: ReturnType<typeof cookieJar>, challenge: string) {
+  const response = await POST(browserRequest(
+    encodeEmbedCookieProbeRequest({ operation: 'confirm', challenge }),
+    jar.header(),
+  ));
+  jar.apply(response);
+  return responseData(response);
 }
 
 describe('/api/auth/embed/cookie-probe', () => {
@@ -59,8 +96,9 @@ describe('/api/auth/embed/cookie-probe', () => {
       operation: 'issued',
       challenge: expect.stringMatching(/^[A-Za-z0-9_-]{43}$/u),
     });
+    const challenge = data.operation === 'issued' ? data.challenge : '';
     const cookie = response.headers.get('set-cookie');
-    expect(cookie).toContain(`${authCookieName(config, 'embed-probe')}=`);
+    expect(cookie).toContain(`${embedProbeCookieName(config, challenge)}=${challenge};`);
     expect(cookie).toContain('HttpOnly');
     expect(cookie).toContain('Secure');
     expect(cookie).toContain('SameSite=none');
@@ -75,7 +113,7 @@ describe('/api/auth/embed/cookie-probe', () => {
     const challenge = 'a'.repeat(43);
     const response = await POST(browserRequest(
       encodeEmbedCookieProbeRequest({ operation: 'confirm', challenge }),
-      `${authCookieName(config, 'embed-probe')}=${challenge}`,
+      `${embedProbeCookieName(config, challenge)}=${challenge}`,
     ));
 
     expect(await responseData(response)).toEqual({
@@ -83,7 +121,7 @@ describe('/api/auth/embed/cookie-probe', () => {
       cookieRoundTrip: 'available',
     });
     expect(response.headers.get('set-cookie')).toContain(
-      `${authCookieName(config, 'embed-probe')}=`,
+      `${embedProbeCookieName(config, challenge)}=;`,
     );
     expect(response.headers.get('set-cookie')).toContain('Max-Age=0');
     expect(response.headers.get('set-cookie')).toContain('Partitioned');
@@ -94,7 +132,7 @@ describe('/api/auth/embed/cookie-probe', () => {
     const challenge = 'a'.repeat(43);
     const response = await POST(browserRequest(
       encodeEmbedCookieProbeRequest({ operation: 'confirm', challenge }),
-      `${authCookieName(config, 'embed-probe')}=${'b'.repeat(43)}`,
+      `${embedProbeCookieName(config, challenge)}=${'b'.repeat(43)}`,
     ));
 
     expect(await responseData(response)).toEqual({
@@ -102,6 +140,43 @@ describe('/api/auth/embed/cookie-probe', () => {
       cookieRoundTrip: 'unavailable',
     });
     expect(response.headers.get('set-cookie')).toContain('Max-Age=0');
+  });
+
+  it('confirms an isolated probe and leaves no probe Cookie behind', async () => {
+    const jar = cookieJar();
+    const challenge = await issueProbe(jar);
+
+    expect(await confirmProbe(jar, challenge)).toEqual({
+      operation: 'confirmed',
+      cookieRoundTrip: 'available',
+    });
+    expect(jar.header()).toBe('');
+  });
+
+  it('reports a probe whose Cookie the browser did not store as unavailable', async () => {
+    const jar = cookieJar();
+    const challenge = await issueProbe(jar, false);
+
+    expect(await confirmProbe(jar, challenge)).toEqual({
+      operation: 'confirmed',
+      cookieRoundTrip: 'unavailable',
+    });
+  });
+
+  it('keeps overlapping probes in one partition independent', async () => {
+    const jar = cookieJar();
+    const first = await issueProbe(jar);
+    const second = await issueProbe(jar);
+
+    expect(await confirmProbe(jar, first)).toEqual({
+      operation: 'confirmed',
+      cookieRoundTrip: 'available',
+    });
+    expect(await confirmProbe(jar, second)).toEqual({
+      operation: 'confirmed',
+      cookieRoundTrip: 'available',
+    });
+    expect(jar.header()).toBe('');
   });
 
   it.each([
