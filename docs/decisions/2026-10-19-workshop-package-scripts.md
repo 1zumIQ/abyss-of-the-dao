@@ -32,6 +32,13 @@
 > (`gpt-6-luna`) through Cloudflare AI Gateway on the Workflow's Workers AI
 > binding instead of Clef; input too large for it is reviewed by the Agent
 > unclassified.
+>
+> Revised on 2026-10-29: the operator-supplied Agent API is an operator-edited
+> settings Durable Object choosing an OpenAI-compatible, OpenAI Responses,
+> Anthropic or AI Gateway provider, its model, effort and budget, fixed per
+> attempt, with keys in named Worker secrets. The Tavern Helper reference is a
+> pinned snapshot of the uncommitted JS-Slash-Runner checkout in the private
+> bucket.
 
 Native package-script support is delivered through the specification's
 [implementation milestones](../compose/spec/workshop-package-scripts.md#implementation-milestones).

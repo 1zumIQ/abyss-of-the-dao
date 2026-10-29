@@ -121,8 +121,10 @@ export type ScriptReviewDerivedViewStore = Readonly<{
   read(view: ScriptReviewDerivedView): Promise<string | null>;
 }>;
 
+/** The attempt's review materials in the Agent workspace. */
+export const SCRIPT_REVIEW_MATERIALS_ROOT = '/workspace/review';
 /** Review workspace directory of the attempt's derived views. */
-export const SCRIPT_REVIEW_DERIVED_VIEW_ROOT = '/workspace/review/derived';
+export const SCRIPT_REVIEW_DERIVED_VIEW_ROOT = `${SCRIPT_REVIEW_MATERIALS_ROOT}/derived`;
 
 /** Workspace path of one derived view; its IDs never escape the directory. */
 export function scriptReviewDerivedViewPath(view: ScriptReviewDerivedView): string {
