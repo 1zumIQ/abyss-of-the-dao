@@ -4681,7 +4681,7 @@ const manifest: unknown = {
           "id": "50421786-fbde-475d-aa43-6ed546d1bbbc",
           "scriptName": "玄天界低阶随机NPC注入",
           "enabled": true,
-          "findRegex": "\\[RANDOM_NPC\\]",
+          "findRegex": "/\\[RANDOM_NPC\\]/g",
           "replaceString": "<%= (await window.parent.__DaoyuanWorkshopRuntime__?.characters?.randLegacy?.({ coreVersion: '5.2.0', chatId, turn: lastMessageId }))?.[0] ?? '[RANDOM_NPC]' %>",
           "trimStrings": [],
           "source": {
@@ -4745,7 +4745,7 @@ const manifest: unknown = {
           "id": "8de4aaf2-cd8f-4f19-81ad-d793f1a4d1b1",
           "scriptName": "玄天界高阶随机NPC注入",
           "enabled": true,
-          "findRegex": "\\[RANDOM_NPC_HIGH\\]",
+          "findRegex": "/\\[RANDOM_NPC_HIGH\\]/g",
           "replaceString": "<%= (await window.parent.__DaoyuanWorkshopRuntime__?.characters?.randLegacy?.({ coreVersion: '5.2.0', chatId, turn: lastMessageId }))?.[1] ?? '[RANDOM_NPC_HIGH]' %>",
           "trimStrings": [],
           "source": {
@@ -4809,7 +4809,7 @@ const manifest: unknown = {
           "id": "8e7cc4c4-4c14-45ad-bfef-bc47ef61dc98",
           "scriptName": "仙界低阶随机NPC注入",
           "enabled": false,
-          "findRegex": "\\[RANDOM_FAIRY_LOW\\]",
+          "findRegex": "/\\[RANDOM_FAIRY_LOW\\]/g",
           "replaceString": "<%= (await window.parent.__DaoyuanWorkshopRuntime__?.characters?.randLegacy?.({ coreVersion: '5.2.0', chatId, turn: lastMessageId }))?.[2] ?? '[RANDOM_FAIRY_LOW]' %>",
           "trimStrings": [],
           "source": {
@@ -4873,7 +4873,7 @@ const manifest: unknown = {
           "id": "011a1e59-caf6-4edd-83c1-ca651f2789da",
           "scriptName": "仙界高阶随机NPC注入",
           "enabled": false,
-          "findRegex": "\\[RANDOM_FAIRY_HIGH\\]",
+          "findRegex": "/\\[RANDOM_FAIRY_HIGH\\]/g",
           "replaceString": "<%= (await window.parent.__DaoyuanWorkshopRuntime__?.characters?.randLegacy?.({ coreVersion: '5.2.0', chatId, turn: lastMessageId }))?.[3] ?? '[RANDOM_FAIRY_HIGH]' %>",
           "trimStrings": [],
           "source": {
@@ -4937,7 +4937,7 @@ const manifest: unknown = {
           "id": "b451ab2e-dc68-4f61-a4ea-6ffac2fac39b",
           "scriptName": "玄天界绝色榜人物注入1",
           "enabled": true,
-          "findRegex": "\\[RANDOM_BEAUTY\\]",
+          "findRegex": "/\\[RANDOM_BEAUTY\\]/g",
           "replaceString": "<%= (await window.parent.__DaoyuanWorkshopRuntime__?.characters?.randLegacy?.({ coreVersion: '5.2.0', chatId, turn: lastMessageId }))?.[4] ?? '[RANDOM_BEAUTY]' %>",
           "trimStrings": [],
           "source": {
@@ -5001,7 +5001,7 @@ const manifest: unknown = {
           "id": "02a5a645-a664-4107-9cfb-2b5bad52dab9",
           "scriptName": "玄天界绝色榜人物注入2",
           "enabled": true,
-          "findRegex": "\\[RANDOM_JUESE\\]",
+          "findRegex": "/\\[RANDOM_JUESE\\]/g",
           "replaceString": "<%= (await window.parent.__DaoyuanWorkshopRuntime__?.characters?.randLegacy?.({ coreVersion: '5.2.0', chatId, turn: lastMessageId }))?.[5] ?? '[RANDOM_JUESE]' %>",
           "trimStrings": [],
           "source": {
@@ -5065,7 +5065,7 @@ const manifest: unknown = {
           "id": "adacad05-93c7-4cfa-b54e-33d384825a54",
           "scriptName": "仙界绝色榜人物注入1",
           "enabled": false,
-          "findRegex": "\\[RANDOM_XUAN\\]",
+          "findRegex": "/\\[RANDOM_XUAN\\]/g",
           "replaceString": "<%= (await window.parent.__DaoyuanWorkshopRuntime__?.characters?.randLegacy?.({ coreVersion: '5.2.0', chatId, turn: lastMessageId }))?.[6] ?? '[RANDOM_XUAN]' %>",
           "trimStrings": [],
           "source": {
@@ -5129,7 +5129,7 @@ const manifest: unknown = {
           "id": "c4a0fb64-9a1d-414e-b856-d8e09cae7385",
           "scriptName": "仙界绝色榜人物注入2",
           "enabled": false,
-          "findRegex": "\\[RANDOM_XIAN\\]",
+          "findRegex": "/\\[RANDOM_XIAN\\]/g",
           "replaceString": "<%= (await window.parent.__DaoyuanWorkshopRuntime__?.characters?.randLegacy?.({ coreVersion: '5.2.0', chatId, turn: lastMessageId }))?.[7] ?? '[RANDOM_XIAN]' %>",
           "trimStrings": [],
           "source": {

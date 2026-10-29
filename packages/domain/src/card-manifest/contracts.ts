@@ -11,6 +11,10 @@ import {
   cardSourceNameSchema,
 } from '@daoyuan/content/versioning/card-identity';
 import { workshopTavernRegexSchemaV1 } from '@daoyuan/domain/tavern';
+import {
+  WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
+  workshopCharacterPoolFindRegex,
+} from '@daoyuan/domain/tavern/character-regex-contract';
 import semver from 'semver';
 import { z } from 'zod';
 
@@ -448,15 +452,26 @@ function addCardManifestDataIssues(
           message: 'Generated Regex must preserve its source UUID and script name',
         });
       }
+      // A reviewed character-pool slot may also carry its corrected global find
+      // expression; manifests published before the correction keep the source's.
+      const reviewedSlot = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members.find(
+        ({ generatedEntryId }) => generatedEntryId === entry.entryId,
+      )?.slot;
+      const reviewedFindRegex = reviewedSlot === undefined
+        ? undefined
+        : workshopCharacterPoolFindRegex(reviewedSlot);
       const sourceComparable = {
         ...sourceEntry.tavernRegex,
+        findRegex: entry.tavernRegex.findRegex === reviewedFindRegex
+          ? entry.tavernRegex.findRegex
+          : sourceEntry.tavernRegex.findRegex,
         replaceString: entry.tavernRegex.replaceString,
       };
       if (JSON.stringify(sourceComparable) !== JSON.stringify(entry.tavernRegex)) {
         context.addIssue({
           code: 'custom',
           path: ['entries', index, 'tavernRegex'],
-          message: 'Generated Regex may differ from its source only by replacement content',
+          message: 'Generated Regex may differ from its source only by replacement content and its reviewed find expression',
         });
       }
     });
