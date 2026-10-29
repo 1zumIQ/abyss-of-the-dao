@@ -1,0 +1,35 @@
+{
+  "name": "@daoyuan/script-review",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./domain/attempt": "./src/domain/attempt.ts",
+    "./domain/report": "./src/domain/report.ts",
+    "./server/drizzle-persistence": "./src/server/drizzle-persistence.ts",
+    "./server/persistence": "./src/server/persistence.ts",
+    "./server/report-storage": "./src/server/report-storage.ts"
+  },
+  "scripts": {
+    "typecheck": "tsrs -p tsconfig.json --noEmit && tsrs -p tsconfig.test.json --noEmit",
+    "lint": "node ../../tooling/verification/lint.mjs src vitest.config.ts --max-warnings=0",
+    "test:unit": "vitest run --config vitest.config.ts"
+  },
+  "dependencies": {
+    "@daoyuan/blob": "workspace:*",
+    "@daoyuan/database": "workspace:*",
+    "@daoyuan/domain": "workspace:*",
+    "@daoyuan/schema": "workspace:*",
+    "drizzle-orm": "catalog:",
+    "server-only": "catalog:",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@daoyuan/config": "workspace:*",
+    "@types/node": "catalog:",
+    "eslint": "catalog:",
+    "tsrs": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}
