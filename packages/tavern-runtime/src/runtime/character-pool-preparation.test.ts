@@ -1,5 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
-import { workshopCharacterPoolReplaceString } from '@daoyuan/domain/tavern/character-regex-contract';
+import {
+  workshopCharacterPoolReplaceString,
+  workshopCharacterPoolSupersededReplaceStrings,
+} from '@daoyuan/domain/tavern/character-regex-contract';
 
 import {
   connectCharacterPoolPreparation,
@@ -96,6 +99,17 @@ describe('effective character-pool slots', () => {
       }),
       'not a Regex',
     ])).toEqual({ coreVersion: '5.3.0', slotIndexes: [1, 6] });
+  });
+
+  it('recognizes cards that installed an earlier replacement', () => {
+    const [superseded] = workshopCharacterPoolSupersededReplaceStrings('5.4.2', 3);
+    expect(superseded).toBeDefined();
+    expect(superseded).not.toBe(workshopCharacterPoolReplaceString('5.4.2', 3));
+
+    expect(effectiveCharacterPoolSlots([
+      generatedRegex('5.4.2', 1),
+      generatedRegex('5.4.2', 3, { replaceString: superseded }),
+    ])).toEqual({ coreVersion: '5.4.2', slotIndexes: [1, 3] });
   });
 
   it('prepares nothing without slots or with more than one core version', () => {
