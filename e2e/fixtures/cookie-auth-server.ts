@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { createServer as createHttpServer } from 'node:http';
 import { createServer } from 'node:https';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
@@ -100,14 +101,17 @@ function getBrowserBundle(variant: BrowserVariant) {
 
 export async function startCookieAuthFixture(
   withoutOpener = false,
-  options: Readonly<{ consumer?: DpopBrowserScenario; workshopReact?: boolean; cookieAvailable?: boolean }> = {},
+  options: Readonly<{ consumer?: DpopBrowserScenario; workshopReact?: boolean; cookieAvailable?: boolean; httpHost?: boolean }> = {},
 ) {
   const directory = await mkdtemp(path.join(tmpdir(), 'daoyuan-cookie-auth-'));
   const certificatePath = path.join(directory, 'certificate.pem');
   const routePath = path.join(directory, 'routes.cjs');
   let server: ReturnType<typeof createServer> | undefined;
+  let httpHostServer: ReturnType<typeof createHttpServer> | undefined;
   const stop = async () => {
     try {
+      httpHostServer?.closeAllConnections();
+      httpHostServer?.close();
       const listener = server;
       if (listener?.listening) {
         listener.closeAllConnections();
@@ -134,13 +138,8 @@ export async function startCookieAuthFixture(
       void (async () => {
         const url = new URL(incoming.url ?? '/', `https://${incoming.headers.host}`);
         if (url.pathname === '/host') {
-          const framePath = options.consumer === 'workshop'
-            ? '/workshop/__e2e__/dpop?consumer=workshop'
-            : `/embed/applause${options.consumer ? '?consumer=wiki' : ''}`;
           outgoing.setHeader('Content-Type', 'text/html; charset=utf-8');
-          outgoing.end(`<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><title>Cross-site auth host</title>
-            <h1>Cross-site auth host</h1><iframe title="Wiki login" src="${authOrigin}${framePath}" referrerpolicy="no-referrer"
-            ${options.consumer ? '' : 'allow="storage-access"'} sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox${options.consumer ? '' : ' allow-storage-access-by-user-activation'}" style="width:95vw;height:70vh"></iframe>`);
+          outgoing.end(hostPage());
           return;
         }
         if (options.workshopReact && url.pathname === '/workshop/__e2e__/dpop') {
@@ -235,6 +234,31 @@ export async function startCookieAuthFixture(
     if (!address || typeof address === 'string') throw new Error('Missing fixture TCP address');
     const authOrigin = `https://127.0.0.1:${address.port}`;
     const hostOrigin = `https://localhost:${address.port}`;
+    function hostPage(): string {
+      const framePath = options.consumer === 'workshop'
+            ? '/workshop/__e2e__/dpop?consumer=workshop'
+            : `/embed/applause${options.consumer ? '?consumer=wiki' : ''}`;
+      return `<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><title>Cross-site auth host</title>
+            <h1>Cross-site auth host</h1><iframe title="Wiki login" src="${authOrigin}${framePath}" referrerpolicy="no-referrer"
+            ${options.consumer ? '' : 'allow="storage-access"'} sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox${options.consumer ? '' : ' allow-storage-access-by-user-activation'}" style="width:95vw;height:70vh"></iframe>`;
+    }
+    // A loopback name is potentially trustworthy, so only a mapped hostname gives the frame beneath
+    // it a real nonsecure context. The configuration maps this name to the loopback address.
+    let httpHostOrigin: string | undefined;
+    if (options.httpHost) {
+      httpHostServer = createHttpServer((_request, response) => {
+        response.setHeader('Content-Type', 'text/html; charset=utf-8');
+        response.end(hostPage());
+      });
+      const httpListener = httpHostServer;
+      await new Promise<void>((resolve, reject) => {
+        httpListener.once('error', reject);
+        httpListener.listen(0, '127.0.0.1', resolve);
+      });
+      const httpAddress = httpListener.address();
+      if (!httpAddress || typeof httpAddress === 'string') throw new Error('Missing fixture HTTP address');
+      httpHostOrigin = `http://tavern-http.invalid:${httpAddress.port}`;
+    }
     // Only provider HTTP is injected. The production token exchange still checks
     // its response schemas and PKCE verifier, and creates the real encrypted session.
     const providerPath = path.join(directory, 'provider.ts');
@@ -355,7 +379,7 @@ export async function startCookieAuthFixture(
       } }],
     });
     const routes = require(routePath) as AuthRouteBundle;
-    return { authOrigin, hostOrigin, certificatePath, evidence, errors, providerNavigations, providerRequests: routes.providerRequests,
+    return { authOrigin, hostOrigin, httpHostOrigin, certificatePath, evidence, errors, providerNavigations, providerRequests: routes.providerRequests,
       holdNextPreview: () => routes.holdNextPreview(), releasePreview: () => routes.releasePreview(), previewWaiting: () => routes.previewWaiting(), stop };
   } catch (error) {
     await stop();

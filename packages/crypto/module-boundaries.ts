@@ -18,6 +18,7 @@ export default {
   ],
   allowedEdges: {
     'crypto.ed25519': ['crypto.errors', 'crypto.native'],
+    'crypto.ed25519-keys': ['crypto.errors'],
     'crypto.p256': ['crypto.errors', 'crypto.native'],
     'crypto.sha256': ['crypto.errors', 'crypto.native'],
   },
