@@ -25,6 +25,68 @@
         "SOURCE_DATE_EPOCH"
       ]
     },
+    "build:cloudflare:compile": {
+      "dependsOn": [
+        "transit"
+      ],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "!**/.claude/**",
+        "!**/AGENTS.md",
+        "!**/CLAUDE.md",
+        "!**/README.md",
+        "!module-boundaries.ts",
+        "!**/__fixtures__/**",
+        "!**/__tests__/**",
+        "!**/*.test.*",
+        "!**/*.spec.*",
+        "!tests/**",
+        "!vitest*.config.*",
+        "!vitest*setup.*",
+        "!tsconfig.test.json",
+        "!e2e/**",
+        "!tooling/e2e/**",
+        "!tooling/browser-fixtures/**",
+        "!tooling/browser-tests/**",
+        "!tooling/testing/**",
+        "!testing/**",
+        "!playwright*.config.*",
+        "!tsconfig.e2e.json",
+        "$TURBO_ROOT$/tooling/cli/**",
+        "$TURBO_ROOT$/tooling/verification/**",
+        "$TURBO_ROOT$/patches/**",
+        "$TURBO_ROOT$/tsconfig.json",
+        "$TURBO_ROOT$/pnpm-workspace.yaml"
+      ],
+      "env": [
+        "CI",
+        "CLOUDFLARE_ENV",
+        "DAOYUAN_ENVIRONMENT",
+        "DAOYUAN_SENTRY_SOURCE_MAPS",
+        "DAOYUAN_WORKSHOP_DEPLOYMENT_TARGET",
+        "DAOYUAN_WORKSHOP_DYMOD_TRUSTED_PUBLIC_KEY_REGISTRY",
+        "DAOYUAN_WORKSHOP_PLATFORM_PROVIDER",
+        "DAOYUAN_WORKSHOP_PUBLIC_BLOB_ORIGIN",
+        "DAOYUAN_WORKSHOP_PRODUCTION_FLAGSHIP_APP_ID",
+        "DAOYUAN_WORKSHOP_SENTRY_ENABLED",
+        "DAOYUAN_WORKSHOP_ZONE_ENABLED",
+        "NEXT_PUBLIC_DAOYUAN_WORKSHOP_SENTRY_ENABLED",
+        "NEXT_PUBLIC_SENTRY_DSN",
+        "NODE_ENV",
+        "PUBLIC_SITE_ORIGIN",
+        "SENTRY_DSN",
+        "SOURCE_DATE_EPOCH",
+        "DAOYUAN_WORKSHOP_BUILD_TOOLCHAIN",
+        "NODE_OPTIONS"
+      ],
+      "outputs": [
+        "dist/**"
+      ],
+      "passThroughEnv": [
+        "CLOUDFLARE_INCLUDE_PROCESS_ENV",
+        "CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV"
+      ]
+    },
     "test:e2e:cloudflare-preview": {
       "cache": false,
       "dependsOn": [
