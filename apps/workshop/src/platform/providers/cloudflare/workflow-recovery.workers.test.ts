@@ -1,4 +1,4 @@
-import { beforeEach, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   publicationHead: vi.fn(),
@@ -7,7 +7,20 @@ const mocks = vi.hoisted(() => ({
   claimValidation: vi.fn(),
   observeValidation: vi.fn(),
   settleValidation: vi.fn(),
+  scriptReviewRuns: vi.fn(),
+  settleScriptReview: vi.fn(),
+  releaseReview: vi.fn(),
   report: vi.fn(),
+}));
+
+vi.mock('agents', () => ({
+  getAgentByName: async () => ({ releaseReview: mocks.releaseReview }),
+}));
+vi.mock('@daoyuan/script-review/server/execution-recovery', () => ({
+  createScriptReviewExecutionRecovery: () => ({
+    listUnsettledRuns: mocks.scriptReviewRuns,
+    settleAbandonedRun: mocks.settleScriptReview,
+  }),
 }));
 
 vi.mock('@daoyuan/publication/server/expired-workflow-recovery', () => ({
@@ -58,6 +71,7 @@ beforeEach(() => {
   for (const mock of Object.values(mocks)) mock.mockReset();
   mocks.publicationHead.mockResolvedValue(null);
   mocks.validationRuns.mockResolvedValue([]);
+  mocks.scriptReviewRuns.mockResolvedValue([]);
 });
 
 it('restarts the exact errored publication after its durable recovery claim', async () => {
@@ -215,4 +229,65 @@ it('continues to the next validation after a provider status failure', async () 
       executionId: second.workflowRunId,
     }),
   );
+});
+
+describe('Script Review recovery', () => {
+  const run = { attemptId, workflowRunId: `script-review-${attemptId}`, status: 'pending' };
+
+  function scriptReviewEnvironment(status: string | (() => Promise<never>)) {
+    return {
+      ...environment(workflowBinding('running').binding, workflowBinding('running').binding),
+      WORKSHOP_SCRIPT_REVIEW_AGENT: {},
+      WORKSHOP_SCRIPT_REVIEW_WORKFLOW: {
+        get: vi.fn(typeof status === 'string' ? async () => ({ status: async () => ({ status }) }) : status),
+      },
+    } as unknown as CloudflareEnv;
+  }
+
+  it.each(['errored', 'terminated', 'complete'])('fails an attempt whose run is %s, then releases its Agent', async (status) => {
+    mocks.scriptReviewRuns.mockResolvedValue([run]);
+    mocks.settleScriptReview.mockResolvedValue(true);
+
+    await recoverWorkshopExpiredWorkflows(scriptReviewEnvironment(status));
+
+    expect(mocks.settleScriptReview).toHaveBeenCalledExactlyOnceWith(run);
+    expect(mocks.releaseReview).toHaveBeenCalledOnce();
+    expect(mocks.report).toHaveBeenCalledExactlyOnceWith(expect.any(Error), expect.objectContaining({
+      level: 'warning',
+      operation: 'recover_script_review_settled',
+      actionId: attemptId,
+      executionId: run.workflowRunId,
+    }));
+  });
+
+  it.each(['queued', 'running', 'waiting', 'paused'])('leaves an attempt alone while its run is %s', async (status) => {
+    mocks.scriptReviewRuns.mockResolvedValue([run]);
+
+    await recoverWorkshopExpiredWorkflows(scriptReviewEnvironment(status));
+
+    expect(mocks.settleScriptReview).not.toHaveBeenCalled();
+    expect(mocks.report).not.toHaveBeenCalled();
+  });
+
+  it('neither releases nor reports an attempt that settled first', async () => {
+    mocks.scriptReviewRuns.mockResolvedValue([run]);
+    mocks.settleScriptReview.mockResolvedValue(false);
+
+    await recoverWorkshopExpiredWorkflows(scriptReviewEnvironment('errored'));
+
+    expect(mocks.releaseReview).not.toHaveBeenCalled();
+    expect(mocks.report).not.toHaveBeenCalled();
+  });
+
+  it('reports a run ID that is not its attempt\'s, or a status it cannot read, without settling', async () => {
+    mocks.scriptReviewRuns.mockResolvedValue([{ ...run, workflowRunId: 'script-review-other' }, run]);
+
+    await recoverWorkshopExpiredWorkflows(scriptReviewEnvironment(() => Promise.reject(new Error('unavailable'))));
+
+    expect(mocks.settleScriptReview).not.toHaveBeenCalled();
+    expect(mocks.report.mock.calls.map(([, context]) => context.operation)).toEqual([
+      'recover_script_review_run_invalid',
+      'recover_script_review_instance',
+    ]);
+  });
 });
