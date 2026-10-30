@@ -336,12 +336,17 @@ registered run is permanent. Known limits until later recovery work:
 - A submission committed while Script Review was unavailable has no attempt,
   and a retry needs a failed one, so turning the key on analyses only later
   submissions and submit replays.
-- An acknowledged attempt whose Workflow never starts stays `pending` until
-  execution recovery exists.
-- A Workflow run that fails before its start step, or exhausts the bounded
-  retries of its start or settle step, leaves the attempt `pending` or
-  `running`; there is no execution recovery scan yet, and the active attempt
-  blocks an administrator's retry until it settles.
+- A Workflow run that finishes without settling its attempt, by failing before
+  its start step or exhausting the bounded retries of its start or settle step,
+  is ended by the `*/10` recovery Cron. Finding the run errored, terminated or
+  complete, it fails the attempt retryably as
+  `SCRIPT_REVIEW_EXECUTION_ABANDONED` and releases its Agent, so an
+  administrator can retry it. Each pass checks a random batch of 32 unsettled
+  attempts, so runs still active cannot keep a finished one from being reached.
+  Recovery never restarts a run. A report the run
+  saved but could not settle stays unreferenced in private storage.
+- An acknowledged attempt whose Workflow stays queued stays `pending`; recovery
+  acts only on a finished run, and reports a run whose status is unknown.
 - Once its attempt is settled, the attempt's Agent destroys its storage:
   review materials, references, conversation and settings. A failed release is
   reported and leaves that state in place; an Agents SDK completion callback
