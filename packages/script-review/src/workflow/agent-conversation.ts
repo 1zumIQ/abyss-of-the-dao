@@ -57,7 +57,8 @@ function turnFailedInProvider(error: unknown): boolean {
  *   the turn itself rejected, returns to the Agent as a message in the same
  *   conversation, which keeps its work.
  * - A turn the provider failed restarts from a cleared conversation after a
- *   growing delay, since a reply lost mid-stream gets no retry from the AI SDK.
+ *   growing delay. The Agent has already continued a reply lost mid-stream
+ *   itself, so this is what remains when that ran out or the error was another.
  *
  * Any other error, such as a turn that ran out of time, reaches the caller.
  */

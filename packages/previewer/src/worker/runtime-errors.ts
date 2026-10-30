@@ -1,3 +1,4 @@
+import { CryptoOperationError } from '@daoyuan/crypto/errors';
 import {
   isLocalSnapshotDecodeError,
   workshopPreviewFailureStageCodes,
@@ -83,6 +84,9 @@ export function workshopPreviewWorkerActionFailure(
       ...failure,
       ...(failureId ? { failureId } : {}),
       ...(error instanceof Error ? { exception: projectWorkshopWorkerException(error) } : {}),
+      ...(error instanceof CryptoOperationError ? {
+        crypto: { reason: error.reason, algorithm: error.algorithm, operation: error.operation },
+      } : {}),
     };
   } else if (failure.code === 'REGISTRY_INVALID' && error instanceof Error) {
     failure = { ...failure, exception: projectWorkshopWorkerException(error) };

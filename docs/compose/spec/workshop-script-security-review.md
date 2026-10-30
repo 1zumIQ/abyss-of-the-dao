@@ -104,8 +104,12 @@ Submission and hands their report objects to the
 [report cleanup](#report-cleanup) lane. Each environment's
 `workshop-script-review` Flagship key makes Script Review available there:
 Preview turns it on, and Production keeps it off until the
-[deployment order](#deployment-order-and-rollback) enables it. No deployment
-evidence of the analysis runtime exists yet.
+[deployment order](#deployment-order-and-rollback) enables it. Preview has run
+the analysis end to end: attempt `01a18d12-…` (2026-10-30) settled `completed`
+with its stored report matching the recorded hash and size, and every
+applicable stage succeeded. A rejection recorded that attempt and its report as
+the view shown, and deleting another package settled its three report rows
+`deleted` with an empty dead-letter queue. Production has no analysis runtime.
 
 ## Purpose and scope
 
@@ -409,7 +413,8 @@ may be billed.
 | Layer | Covers | Classifier | Agent | Schedule |
 | --- | --- | --- | --- | --- |
 | Request | One request failing before any reply | AI Gateway `retries` on the binding call | AI SDK `maxRetries` on the turn | 3 attempts, about 1 and 2 seconds apart |
-| Model call | Requests still failing, or a reply lost mid-stream | Retries of the `classify risk` step, which asks every script again | Restarts from a cleared conversation | 3 retries, after 30, 60 and 120 seconds |
+| Reply lost mid-stream | A connection lost after a reply began | The `classify risk` step's retries below | The Agent continues its turn from its saved work, without running finished tools again (`classifyChatError` and `chatRecovery`) | 3 continuations, about 1, 2 and 4 seconds apart |
+| Model call | Requests still failing, or continuations used up | Retries of the `classify risk` step, which asks every script again | Restarts from a cleared conversation | 3 retries, after 30, 60 and 120 seconds |
 | Attempt | Everything above exhausted | An administrator's retry of the failed attempt | The same | Manual, a new attempt |
 
 An answer the model gave is not a failed call: a refusal or an unexpected model
@@ -417,6 +422,12 @@ fails the classification stage without a retry, an Agent turn that timed out is
 not run again, and an unusable Agent answer goes through the
 [answer gate](#agent-answer-gate). A malformed classifier response throws, so its
 step retries.
+
+A continuation is recognized from the error's messages, since a relay passes the
+failure on as text, so an unrecognized wording falls to the restart. It keeps the
+turn's tool results and sends its earlier reasoning no further, and a provider
+that rejects that history fails the turn to the restart too. The attempt limit
+also covers Think's recovery from a stalled stream.
 
 ### Agent stream batching
 
@@ -428,6 +439,9 @@ consecutive deltas of one content block, up to 4,096 characters, right after the
 provider. Nothing reads a review's tokens as they arrive. Deltas whose provider
 metadata differs stay apart, because that metadata can carry a reasoning
 signature. Parsing and validating each provider event still happens per token.
+On Preview, a review's Agent alarm used 62.5 seconds of CPU before batching and
+reset the object; the first review after it (`01a18d12-…`, a different
+submission) used 26 seconds.
 
 ### Agent answer gate
 
@@ -802,7 +816,10 @@ step needs its own authorization.
 
 1. Create the report cleanup Queue and its dead-letter queue
    (`daoyuan-workshop[-preview]-script-review-report-cleanup[-dlq]`, 14-day
-   retention) before a Worker that consumes them deploys.
+   retention) before a Worker that consumes them deploys. Pass
+   `--message-retention-period-secs 1209600` to `wrangler queues create` for
+   both, because its default is 4 days; `wrangler queues update` takes the same
+   option for a queue that already exists.
 2. Apply the forward migrations through
    `20261030055407_expand_script_review_report_cleanup` with
    `db:preflight:<environment>`, `db:migrate:<environment>` and
@@ -871,10 +888,11 @@ attempt used by the decision.
 
 The chosen model API contract requires streaming tool calls and ThinkWorkflow's
 structured final-answer call. Tool/image/SDK and model/review configuration
-identities are recorded for reproducibility. The historical runtime selection
-does not establish current SDK/provider compatibility or tested behavior.
-Implementation and runtime verification remain pending; this document establishes
-no detection-rate, latency, cost, deployment or live-host claim.
+identities are recorded for reproducibility. Preview's reviews exercise that
+contract with the runtime versions and provider its settings name, and establish
+nothing for another provider or environment. Production verification remains
+pending; this document establishes no detection-rate, latency, cost or live-host
+claim.
 
 ## Tool references
 
