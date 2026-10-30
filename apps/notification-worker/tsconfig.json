@@ -1,0 +1,10 @@
+{
+  "extends": "@daoyuan/config/tsconfig/base.json",
+  "compilerOptions": {
+    "lib": ["ES2022"],
+    "types": ["node", "@cloudflare/workers-types"],
+    "customConditions": ["workerd"],
+    "tsBuildInfoFile": "../../node_modules/.tmp/notification-worker-tsconfig.tsbuildinfo"
+  },
+  "include": ["src"]
+}

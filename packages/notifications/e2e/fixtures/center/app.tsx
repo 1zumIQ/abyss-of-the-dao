@@ -52,7 +52,7 @@ const client: NotificationsClient = {
   hasMore: false, loading: false, loadingMore: false, error: undefined,
   detailLoading: false, detailError: undefined, authRejected: false,
   loadMore: async () => undefined, refresh: async () => undefined,
-  readLatest: async () => items, vote: async () => undefined,
+  subscribeArrivals: () => () => undefined, canDismiss: () => true, vote: async () => undefined,
   rereadDetail: async () => true, acknowledge: async () => undefined,
   dismiss: async () => undefined, restore: async () => undefined,
 };

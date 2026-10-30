@@ -8,6 +8,7 @@ const monorepoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), 
 
 export const moduleBoundaryProductionSourceRoots = [
   'apps/check-ip/src',
+  'apps/notification-worker/src',
   'packages/ip-badge/src',
   'packages/database/src',
   'packages/database/tooling',

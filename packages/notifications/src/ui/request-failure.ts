@@ -1,5 +1,5 @@
 import { notificationErrorMessage } from './messages';
-import { NotificationRequestError } from './use-notifications';
+import { NotificationRequestError } from './notification-request-error';
 
 /** The message key for a failed request; a lost connection is not "something went wrong". */
 export function notificationFailureMessage(error: unknown) {
