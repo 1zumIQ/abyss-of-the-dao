@@ -37,6 +37,17 @@ valid trunk signature. Neither namespace admits Production artifacts. Turbo
 checks signatures when downloading and falls back to execution for an invalid
 or missing artifact.
 
+Namespace separation protects artifact integrity, not access or availability.
+Both triggers share one bearer token and `TURBO_TEAM` is a plain variable, so a
+branch build can read trunk artifacts or overwrite one with an unsigned object.
+Trunk then rejects that object and rebuilds. Closing this needs a separate
+Worker deployment or token per namespace.
+
+`remoteCache.signature` is repository-wide and Turbo has no per-invocation
+switch for it. A build with remote credentials but no signature key still
+succeeds, but neither uploads nor restores artifacts. That applies to any legacy
+Vercel project with Remote Caching enabled.
+
 The Platform/deployment tooling owner maintains the Worker, bucket, retention
 and build variables. Application delivery remains owned by Workshop's existing
 deployment provider. There is no GitHub or local cache-service integration.
@@ -47,9 +58,10 @@ The existing filtered `typecheck` and `lint` tasks retain their full checks and
 their existing source, configuration, dependency and boundary-registry inputs.
 Successful results persist even when a later upload/deployment fails.
 
-For Preview Workers Builds, the deployment provider runs
-`build:cloudflare:compile` through Turbo instead of directly calling Vinext.
-The task runs the same `vinext build` and caches only raw `dist/**`, including
+For Workers Builds of either target, the deployment provider runs
+`build:cloudflare:compile` through Turbo instead of directly calling Vinext, so
+Preview and Production compile under the same filtered environment. Production
+has no remote cache access. The task runs the same `vinext build` and caches only raw `dist/**`, including
 client/server JavaScript, assets, manifests, `BUILD_ID`, Wrangler configuration
 and the source maps needed by the later Sentry preparation. Vinext does not
 provide a persistent incremental compiler cache here; reuse is of a complete
@@ -62,8 +74,7 @@ the actual Node version/platform/architecture, Node options, and the existing
 Workshop build environment inventory. That inventory includes target,
 Registry trust root, Blob/site origins, Flagship ID and server/browser Sentry
 configuration. A source, dependency, toolchain or browser configuration change
-invalidates the result. Preview and Production inputs differ; Production also
-keeps its original direct-build path.
+invalidates the result. Preview and Production inputs differ.
 
 Build UUID, branch and current commit SHA are not compilation inputs. After
 every cache hit or miss, the provider still validates the Worker/container and
@@ -72,13 +83,16 @@ the **current source commit**, and writes the deployment configuration manifest.
 The cache excludes `.sentry-sourcemaps` and the deployment manifest created by
 that post-processing. Source-map upload, release tracking, Registry handoff,
 container image publication, version upload and deployment stay outside the
-cached task.
+cached task. Those steps never receive the cache credentials. A hit reuses
+`BUILD_ID`, so a browser Sentry release that already exists keeps the commit
+that first compiled it; each deployment still records its own deploy and Worker
+version release.
 
 Missing cache configuration uses the full local execution path. Connection,
 authentication, signature and cache-service failures are Turbo cache misses or
 warnings, not a reason to skip validation or to accept partial output. The
-client's remote request timeout is five seconds; Turbo retains its normal
-retry/upload behavior. Never catch a failed lint/typecheck/compile as a cache
+client's remote request timeout is 30 seconds, because it also bounds the whole
+artifact download; Turbo retains its normal retry/upload behavior. Never catch a failed lint/typecheck/compile as a cache
 failure or publish its partial outputs.
 
 ## Service deployment and retention

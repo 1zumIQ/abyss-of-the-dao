@@ -274,20 +274,55 @@ describe('Cloudflare Workshop deployment input', () => {
       git(['-c', 'user.name=Test', '-c', 'user.email=test@example.com', 'commit', '--quiet', '-m', 'fixture']);
       const commit = git(['rev-parse', 'HEAD']);
       // A hit restores the existing raw dist; neither preparation command needs to compile.
-      await cloudflareDeploymentProvider.build({
+      const commands: { args: readonly string[]; environment?: NodeJS.ProcessEnv }[] = [];
+      const buildContext = {
         projectRoot, monorepoRoot: projectRoot,
         environment: {
           ...environment, NODE_ENV: 'production', WORKERS_CI: '1', DAOYUAN_SENTRY_SOURCE_MAPS: 'true',
           DAOYUAN_ENVIRONMENT: 'preview', DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true',
+          TURBO_API: 'https://cache.test', TURBO_TEAM: 'workshop-preview-test',
+          WORKERS_BUILD_CACHE_TOKEN: 'test-token', TURBO_REMOTE_CACHE_SIGNATURE_KEY: 'a'.repeat(64),
+        } as NodeJS.ProcessEnv,
+        runCommand: async (_command: string, args: readonly string[], options: { environment?: NodeJS.ProcessEnv }) => {
+          commands.push({ args, environment: options.environment });
         },
-        runCommand: async () => undefined,
-      }, 'preview');
+      };
+      const compileCommand = () => {
+        const compile = commands.filter(({ args }) => args.includes('build:cloudflare:compile'));
+        expect(compile).toHaveLength(1);
+        for (const { environment: other } of commands.filter((command) => command !== compile[0])) {
+          expect(other).not.toHaveProperty('WORKERS_BUILD_CACHE_TOKEN');
+          expect(other).not.toHaveProperty('TURBO_REMOTE_CACHE_SIGNATURE_KEY');
+        }
+        return compile[0]!;
+      };
+      await cloudflareDeploymentProvider.build(buildContext, 'preview');
+      const previewCompile = compileCommand();
+      expect(previewCompile.args).toEqual(expect.arrayContaining(['--filter=@daoyuan/workshop', '--cache=local:rw,remote:rw']));
+      expect(previewCompile.environment).toMatchObject({
+        TURBO_TOKEN: 'test-token',
+        DAOYUAN_WORKSHOP_BUILD_TOOLCHAIN: `${process.version}/${process.platform}/${process.arch}`,
+      });
       expect(await readSentryBuildMetadata(projectRoot)).toEqual({
         browserRelease: 'cached-build-id', browserEnabled: false, commit,
       });
       expect(await readFile(join(projectRoot, '.sentry-sourcemaps/client/index.js.map'), 'utf8')).toContain('debugId');
       await expect(readFile(join(projectRoot, 'dist/client/index.js.map'))).rejects.toMatchObject({ code: 'ENOENT' });
       expect(await readFile(join(projectRoot, 'dist/server/index.js.map'), 'utf8')).toContain('debugId');
+
+      // Production shares the filtered compile task without remote access; the Preview fixture then fails validation.
+      commands.length = 0;
+      await expect(cloudflareDeploymentProvider.build({
+        ...buildContext,
+        environment: {
+          ...buildContext.environment,
+          DAOYUAN_ENVIRONMENT: 'production',
+          DAOYUAN_WORKSHOP_PRODUCTION_FLAGSHIP_APP_ID: PRODUCTION_FLAGSHIP_APP_ID,
+        },
+      }, 'production')).rejects.toThrow();
+      const productionCompile = compileCommand();
+      expect(productionCompile.args).toContain('--cache=local:rw');
+      expect(productionCompile.environment).not.toHaveProperty('TURBO_TOKEN');
     } finally {
       await rm(projectRoot, { recursive: true, force: true });
     }
@@ -339,7 +374,7 @@ describe('Cloudflare Workshop deployment input', () => {
       expect(vi.mocked(recordSentryRelease).mock.calls.map(([, version, target, metadata]) => ({ version, target, metadata })))
         .toEqual([
           { version: workerRelease, target: 'preview', metadata: { commit } },
-          { version: browserRelease, target: 'preview', metadata: { commit } },
+          { version: browserRelease, target: 'preview', metadata: { commit, keepExistingCommits: true } },
         ]);
     } finally {
       await rm(projectRoot, { recursive: true, force: true });
