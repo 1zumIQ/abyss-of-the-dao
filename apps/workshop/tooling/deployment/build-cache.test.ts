@@ -13,6 +13,7 @@ it('restores signed outputs remotely, invalidates changed inputs and builds thro
   const directory = await mkdtemp(join(tmpdir(), 'workshop-build-cache-'));
   const artifacts = new Map<string, { body: Buffer; tag: string }>();
   let requests = 0;
+  let downloads = 0;
   let unavailable = false;
   const server = createServer(async (request, response) => {
     requests += 1;
@@ -27,6 +28,7 @@ it('restores signed outputs remotely, invalidates changed inputs and builds thro
       artifacts.set(key, { body: Buffer.concat(chunks), tag: String(request.headers['x-artifact-tag']) });
       response.writeHead(200).end('{}');
     } else if (request.method === 'GET' && artifacts.has(key)) {
+      downloads += 1;
       const artifact = artifacts.get(key)!;
       response.writeHead(200, { 'x-artifact-tag': artifact.tag }).end(artifact.body);
     } else {
@@ -43,6 +45,7 @@ it('restores signed outputs remotely, invalidates changed inputs and builds thro
     DAOYUAN_ENVIRONMENT: 'preview',
     TURBO_API: `http://127.0.0.1:${address.port}`,
     TURBO_TEAM: 'workshop-preview-test',
+    TURBO_CACHE_DIR: join(directory, 'inherited-cache'),
     WORKERS_BUILD_CACHE_TOKEN: 'test-token',
     TURBO_REMOTE_CACHE_SIGNATURE_KEY: 'a'.repeat(64),
     TURBO_TELEMETRY_DISABLED: '1',
@@ -55,6 +58,8 @@ it('restores signed outputs remotely, invalidates changed inputs and builds thro
     await rm(join(directory, 'dist'), { recursive: true, force: true });
     return promisify(execFile)(resolve(import.meta.dirname, '../../../../node_modules/.bin/turbo'), [
       'run', 'build', ...cache.arguments,
+      // CI's persistent cache must not turn a remote-restoration test into a local hit.
+      '--cache-dir', join(directory, '.turbo/cache'),
     ], { cwd: directory, env: cache.environment });
   };
   try {
@@ -73,8 +78,10 @@ it('restores signed outputs remotely, invalidates changed inputs and builds thro
     ].join('\n'));
     await writeFile(join(directory, 'input'), 'first');
     await run();
+    expect(artifacts.size).toBeGreaterThan(0);
     const hit = await run();
     expect(hit.stdout).toContain('cache hit');
+    expect(downloads).toBeGreaterThan(0);
     expect(await readFile(join(directory, 'dist/output'), 'utf8')).toBe('first');
 
     await writeFile(join(directory, 'input'), 'changed');
