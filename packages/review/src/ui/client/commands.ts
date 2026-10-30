@@ -138,15 +138,24 @@ export function buildFeedbackLocator(feedback: FeedbackDraft): ValidationLocator
   return validationLocatorSchemaV1.parse(locator);
 }
 
+/** Commands name the analysis view only when one was shown; pages without one omit the key. */
+function optionalAnalysisViewToken(
+  analysisViewToken: string | null | undefined,
+): Readonly<{ analysisViewToken?: string }> {
+  return typeof analysisViewToken === 'string' ? { analysisViewToken } : {};
+}
+
 export function buildApproveCommand(input: Readonly<{
   mutationToken: string;
   note: string;
+  analysisViewToken?: string | null;
 }>): ReviewDecisionTransportCommandV1 {
   const note = input.note.trim();
   return reviewDecisionTransportCommandSchemaV1.parse({
     schemaVersion: WorkshopReviewProtocolSchemaVersion,
     data: {
       mutationToken: input.mutationToken,
+      ...optionalAnalysisViewToken(input.analysisViewToken),
       action: 'approve',
       note: note === '' ? null : note,
     },
@@ -157,11 +166,13 @@ export function buildRejectCommand(input: Readonly<{
   mutationToken: string;
   reason: string;
   feedback: readonly FeedbackDraft[];
+  analysisViewToken?: string | null;
 }>): ReviewDecisionTransportCommandV1 {
   return reviewDecisionTransportCommandSchemaV1.parse({
     schemaVersion: WorkshopReviewProtocolSchemaVersion,
     data: {
       mutationToken: input.mutationToken,
+      ...optionalAnalysisViewToken(input.analysisViewToken),
       action: 'reject',
       reason: input.reason.trim(),
       feedback: input.feedback.map((item) => ({

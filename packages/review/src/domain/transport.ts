@@ -300,6 +300,12 @@ const reviewValidationEvidenceTransportSchemaV1 = z.object({
 export const reviewSubmissionMutationTokenSchemaV1 = z.string()
   .regex(/^review_cas_v1_[A-Za-z0-9_-]{43}$/u);
 
+/**
+ * Opaque token of the advisory analysis view a reviewer saw. Review only
+ * bounds its shape; the participant bound to decisions interprets it.
+ */
+export const reviewAnalysisViewTokenSchemaV1 = z.string().min(1).max(256).regex(/^[A-Za-z0-9_-]+$/u);
+
 const reviewLocatorOptionSchemaV1 = z.object({
   id: labelSchema,
   label: labelSchema,
@@ -390,11 +396,14 @@ const reviewRelationsSummaryTransportSchemaV1 = z.object({
   conflicts: z.array(reviewRelationTransportSchemaV1).default([]),
 });
 
+// The analysis view token is an additive optional v1 field: pages that
+// predate it omit it, and servers that predate it strip it.
 export const reviewDecisionTransportCommandSchemaV1 = createEnvelopeSchema(
   WorkshopReviewProtocolSchemaVersion,
   z.intersection(
     z.object({
       mutationToken: reviewSubmissionMutationTokenSchemaV1,
+      analysisViewToken: reviewAnalysisViewTokenSchemaV1.optional(),
     }),
     reviewDecisionActionSchemaV1,
   ),
@@ -404,6 +413,7 @@ export const reviewDecisionRequestCommandSchemaV1 = z.intersection(
   z.object({
     submissionId: reviewSubmissionIdSchema,
     mutationToken: reviewSubmissionMutationTokenSchemaV1,
+    analysisViewToken: reviewAnalysisViewTokenSchemaV1.optional(),
   }),
   reviewDecisionActionSchemaV1,
 );

@@ -12,6 +12,7 @@ import {
 
 import type {
   ReviewPersistenceResult,
+  ReviewSubmissionAccessRead,
   ReviewSubmissionRead,
   WorkshopReviewReadPersistence,
 } from './persistence';
@@ -67,14 +68,14 @@ export function allowedReviewPackageTypes(
 
 function canReviewSubmission(
   actor: WorkshopActor,
-  submission: ReviewSubmissionRead,
+  submission: ReviewSubmissionAccessRead,
 ): boolean {
   return canReviewPackageType(actor, submission.queueItem.packageType);
 }
 
 export function requireVisibleReviewAccess(
   actor: WorkshopActor,
-  submission: ReviewSubmissionRead,
+  submission: ReviewSubmissionAccessRead,
 ): void {
   if (!canReviewSubmission(actor, submission)) {
     throw reviewFailure('SUBMISSION_NOT_FOUND');

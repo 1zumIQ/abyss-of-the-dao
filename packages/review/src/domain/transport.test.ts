@@ -5,7 +5,9 @@ import {
   WORKSHOP_REVIEW_README_PREVIEW_MAX_BYTES,
   WORKSHOP_REVIEW_SOURCE_PREVIEW_MAX_BYTES,
   reviewQueueTransportResponseSchemaV1,
+  reviewDecisionRequestCommandSchemaV1,
   reviewDecisionTransportCodec,
+  reviewDecisionTransportCommandSchemaV1,
   reviewSubmissionDetailTransportCodec,
   reviewSubmissionSectionTransportCodec,
   reviewSubmissionSectionTransportSchemaV1,
@@ -392,6 +394,38 @@ describe('role-only review decision transport', () => {
       schemaVersion: 2, data: { reviewer: { role: 'moderator' } },
     });
     expect(reviewDecisionTransportCodec.safeDecode({ ...decoded, schemaVersion: 3 }).success).toBe(false);
+  });
+});
+
+describe('review decision command v1', () => {
+  const mutationToken = `review_cas_v1_${'a'.repeat(43)}`;
+  const frozenApproveV1 = `{"schemaVersion":1,"data":{"mutationToken":"${mutationToken}","action":"approve","note":null}}`;
+  const frozenRejectV1 = `{"schemaVersion":1,"data":{"mutationToken":"${mutationToken}","action":"reject","reason":"Needs changes","feedback":[{"message":"Clarify","locator":{"area":"package","target":{"kind":"package"},"pointer":"/summary"},"relatedLocators":[]}]}}`;
+
+  it('reads shipped command bytes that predate the analysis view token', () => {
+    const approve = decodeFrozenBytes(reviewDecisionTransportCommandSchemaV1, frozenApproveV1);
+    expect(approve.data).toEqual({ mutationToken, action: 'approve', note: null });
+    const reject = decodeFrozenBytes(reviewDecisionTransportCommandSchemaV1, frozenRejectV1);
+    expect(reject.data).not.toHaveProperty('analysisViewToken');
+    expect(reviewDecisionRequestCommandSchemaV1.parse({ submissionId: ids.submission, ...reject.data }))
+      .toMatchObject({ submissionId: ids.submission, action: 'reject', reason: 'Needs changes' });
+  });
+
+  it('carries a well-formed analysis view token and rejects a malformed one', () => {
+    const shown = JSON.parse(frozenApproveV1) as { schemaVersion: 1; data: Record<string, unknown> };
+    const withToken = { ...shown, data: { ...shown.data, analysisViewToken: 'opaque_analysis-view_1' } };
+    expect(reviewDecisionTransportCommandSchemaV1.parse(withToken).data)
+      .toMatchObject({ analysisViewToken: 'opaque_analysis-view_1' });
+    expect(reviewDecisionRequestCommandSchemaV1.parse({ submissionId: ids.submission, ...withToken.data }))
+      .toMatchObject({ analysisViewToken: 'opaque_analysis-view_1' });
+    for (const analysisViewToken of ['', 'has space', 'x'.repeat(257), null, 7]) {
+      const malformed = { ...shown, data: { ...shown.data, analysisViewToken } };
+      expect(reviewDecisionTransportCommandSchemaV1.safeParse(malformed).success).toBe(false);
+      expect(reviewDecisionRequestCommandSchemaV1.safeParse({
+        submissionId: ids.submission,
+        ...malformed.data,
+      }).success).toBe(false);
+    }
   });
 });
 

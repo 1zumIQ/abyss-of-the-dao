@@ -6,6 +6,7 @@ import {
   workshopReviewErrorCodeSchema,
   type WorkshopReviewErrorCode,
 } from '@daoyuan/review/domain';
+import { ReviewDecisionAnalysisRejectedError } from '@daoyuan/review/server/decision-participant';
 import { WorkshopIdentityError } from '@daoyuan/workshop-governance/identity/domain';
 import {
   WORKSHOP_API_NO_STORE_HEADERS,
@@ -188,6 +189,8 @@ export function projectWorkshopReviewHttpError(
     const parsedCode = workshopReviewErrorCodeSchema.safeParse(error.code);
     if (parsedCode.success) code = parsedCode.data;
   }
+  // A decision naming an analysis view its submission never had is a malformed request.
+  else if (error instanceof ReviewDecisionAnalysisRejectedError) code = 'INVALID_REQUEST';
   else if (error instanceof WorkshopIdentityError) {
     code = workshopApiIdentityErrorCode(error.code) ?? code;
   }

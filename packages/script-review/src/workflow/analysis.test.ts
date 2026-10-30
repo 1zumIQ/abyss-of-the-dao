@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 
+import type { ScriptReviewToolStage } from '@daoyuan/script-review/domain/attempt';
 import {
   scriptReviewAgentRouting,
   type ScriptReviewComment,
@@ -18,7 +19,6 @@ import {
   type ScriptReviewAgentConfiguration,
   type ScriptReviewStageInput,
   type ScriptReviewStages,
-  type ScriptReviewToolStage,
 } from './stages';
 
 const mocks = vi.hoisted(() => ({
@@ -124,13 +124,18 @@ function harness(options: Readonly<{
   threshold?: number;
   bypassed?: readonly ScriptReviewToolStage[];
   releaseAgent?: () => Promise<void>;
+  /** Step outputs a replayed run reads back instead of running the step, by step name. */
+  recorded?: Readonly<Record<string, unknown>>;
 }> = {}) {
   const attempt: ScriptReviewAttempt = {
     attemptId,
     submissionId,
     packageRecordId,
     snapshotHash: 'b'.repeat(64),
-    reason: 'initial',
+    // An administrator's retry records the tool stages it bypasses.
+    ...(options.bypassed === undefined
+      ? { reason: 'initial', initiatedByProfileId: null, bypassedToolStages: [] }
+      : { reason: 'retry', initiatedByProfileId: '019b1022-8a8e-7a86-96e8-3d458ac32104', bypassedToolStages: options.bypassed }),
     status: 'running',
     reviewConfigurationId: 'script-review-v1',
     agentBypassThreshold: options.threshold ?? 1,
@@ -159,6 +164,7 @@ function harness(options: Readonly<{
   const step: ScriptReviewWorkflowStep = {
     async do(name, policy, callback) {
       steps.push(name);
+      if (options.recorded !== undefined && Object.hasOwn(options.recorded, name)) return options.recorded[name] as never;
       for (let tries = 1; ; tries += 1) {
         try {
           return await callback();
@@ -177,7 +183,6 @@ function harness(options: Readonly<{
     runTransaction: (operation) => operation('transaction'),
     reportStore: { get: vi.fn(), head: vi.fn(), put: vi.fn() },
     stages,
-    ...(options.bypassed === undefined ? {} : { bypassedStages: () => new Set(options.bypassed) }),
     ...(options.releaseAgent === undefined ? {} : { releaseAgent: options.releaseAgent }),
   });
   return {
@@ -345,6 +350,36 @@ describe('Script Review analysis core', () => {
     expect(derivedBypass.report().stages.derived_scan).toEqual({
       outcome: 'not_attempted',
       detail: 'Bypassed by an administrator',
+    });
+  });
+
+  it('runs every tool stage for a plain retry', async () => {
+    const analysis = harness({ stages: succeedingStages(0), bypassed: [] });
+    await expect(analysis.run()).resolves.toEqual({ attemptId, status: 'completed' });
+    expect(analysis.stages.originalScan).toHaveBeenCalledOnce();
+    expect(analysis.stages.deobfuscate).toHaveBeenCalledOnce();
+    expect(analysis.stages.derivedScan).toHaveBeenCalledOnce();
+  });
+
+  it('bypasses nothing for a retry whose start step was recorded before attempts named bypassed stages', async () => {
+    // A `start analysis` output recorded before attempts carried their
+    // initiator and bypassed tool stages, as a replayed run reads it back.
+    const recordedStart = JSON.parse(`{"ok":true,"value":{
+      "attemptId":"${attemptId}","submissionId":"${submissionId}","packageRecordId":"${packageRecordId}",
+      "snapshotHash":"${'b'.repeat(64)}","reason":"retry","status":"running",
+      "reviewConfigurationId":"script-review-v1","agentBypassThreshold":1,"report":null,"failure":null,
+      "createdAt":"2026-10-29T00:00:00.000Z","startedAt":"2026-10-29T00:00:01.000Z","settledAt":null}}`) as unknown;
+    const analysis = harness({ stages: succeedingStages(0), recorded: { 'start analysis': recordedStart } });
+    await expect(analysis.run()).resolves.toEqual({ attemptId, status: 'completed' });
+
+    expect(analysis.persistence.startAttempt).not.toHaveBeenCalled();
+    expect(analysis.stages.originalScan).toHaveBeenCalledOnce();
+    expect(analysis.stages.deobfuscate).toHaveBeenCalledOnce();
+    expect(analysis.stages.derivedScan).toHaveBeenCalledOnce();
+    expect(analysis.report().stages).toMatchObject({
+      original_scan: { outcome: 'succeeded' },
+      deobfuscation: { outcome: 'succeeded' },
+      derived_scan: { outcome: 'succeeded' },
     });
   });
 

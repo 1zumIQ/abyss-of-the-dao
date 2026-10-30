@@ -74,6 +74,8 @@ const routes: readonly Readonly<{
   { path: 'review/submissions/[submissionId]/entries/[entryId]', load: () => import('../review/submissions/[submissionId]/entries/[entryId]/route'), methods: ['GET', 'HEAD'] },
   { path: 'review/submissions/[submissionId]/readme', load: () => import('../review/submissions/[submissionId]/readme/route'), methods: ['GET', 'HEAD'] },
   { path: 'review/submissions/[submissionId]', load: () => import('../review/submissions/[submissionId]/route'), methods: ['GET'] },
+  { path: 'review/submissions/[submissionId]/script-review/attempts', load: () => import('../review/submissions/[submissionId]/script-review/attempts/route'), methods: ['POST'] },
+  { path: 'review/submissions/[submissionId]/script-review', load: () => import('../review/submissions/[submissionId]/script-review/route'), methods: ['GET'] },
   { path: 'review/submissions/[submissionId]/section', load: () => import('../review/submissions/[submissionId]/section/route'), methods: ['GET'] },
   { path: 'review/submissions/[submissionId]/styles/[...stylePath]', load: () => import('../review/submissions/[submissionId]/styles/[...stylePath]/route'), methods: ['GET', 'HEAD'] },
   { path: 'review/submissions', load: () => import('../review/submissions/route'), methods: ['GET'] },

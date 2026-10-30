@@ -14,6 +14,7 @@ import type { ScriptReviewReportDataV1 } from './report';
 import {
   buildScriptReviewReportView,
   markScriptReviewHiddenCharacters,
+  scriptReviewFailedToolStages,
   type ScriptReviewReportAvailability,
   type ScriptReviewReportBody,
   type ScriptReviewReportView,
@@ -240,5 +241,21 @@ describe('markScriptReviewHiddenCharacters', () => {
     const text = 'if (a) {\n\treturn "中文";\r\n}';
     expect(markScriptReviewHiddenCharacters(text)).toEqual({ segments: [{ text, hidden: false }], flagged: false });
     expect(markScriptReviewHiddenCharacters('')).toEqual({ segments: [{ text: '', hidden: false }], flagged: false });
+  });
+});
+
+describe('scriptReviewFailedToolStages', () => {
+  it('lists the failed tool stages in canonical order', () => {
+    const report = completedScriptReviewReport();
+    expect(scriptReviewFailedToolStages(report)).toEqual([]);
+    expect(scriptReviewFailedToolStages(precheckFailedScriptReviewReport())).toEqual([]);
+    expect(scriptReviewFailedToolStages({
+      stages: {
+        ...report.stages,
+        derived_scan: { outcome: 'failed' },
+        classification: { outcome: 'failed' },
+        original_scan: { outcome: 'failed' },
+      },
+    })).toEqual(['original_scan', 'derived_scan']);
   });
 });
