@@ -434,8 +434,21 @@ describe('persistent DPoP browser credential', () => {
       })).resolves.toEqual({ kind: 'failure', reason: 'storage-unavailable' });
     });
 
+    it('reads every state at the current version, and a fallback key at no lower one', async () => {
+      const factory = new IDBFactory() as unknown as IDBFactory;
+      await install(factory, await credential());
+      const native = await readRecord(factory);
+      await install(factory, await fallbackCredential());
+      const fallback = await readRecord(factory);
+      for (const record of [native, { ...native, credential: null }]) {
+        expect(decodeDpopPersistentState({ ...record, schemaVersion: 3 })?.state).toMatchObject({
+          schemaVersion: 3, credential: record.credential === null ? null : { grant: expect.any(String) },
+        });
+      }
+      expect(decodeDpopPersistentState({ ...fallback, schemaVersion: 2 })).toBeNull();
+    });
+
     it.each([
-      ['version 3 without a credential', (record: Record<string, unknown>) => ({ ...record, credential: null })],
       ['a truncated seed', (record: Record<string, unknown>) => ({
         ...record, credential: { ...(record.credential as object), privateKeySeed: new Uint8Array(31) },
       })],

@@ -12,6 +12,11 @@ import {
 } from '@daoyuan/auth/contracts';
 import { supportsEd25519KeyGeneration } from '@daoyuan/crypto/ed25519-keys';
 import { supportsNativeCrypto } from '@daoyuan/crypto/native';
+import {
+  lowestRepresentableDownlevel,
+  type DownlevelReadBack,
+  type DownlevelVersion,
+} from '@daoyuan/schema/versioned-envelope';
 import { v4 as uuidv4 } from 'uuid';
 import { z } from 'zod';
 
@@ -35,14 +40,30 @@ export const DPOP_DATABASE_NAME = 'daoyuan-auth-dpop';
 export const DPOP_DATABASE_VERSION = 1;
 export const DPOP_STATE_STORE_NAME = 'state';
 export const DPOP_ACTIVE_STATE_KEY = 'active';
-// Version 2 stays the record for every state it can represent, so a build that reads only version 2
-// never sees, and erases, a working credential. Version 3 exists only for a fallback key, which such
-// a build cannot use anyway because it requires native SubtleCrypto.
-const DPOP_NATIVE_STATE_SCHEMA_VERSION = 2 as const;
-const DPOP_FALLBACK_STATE_SCHEMA_VERSION = 3 as const;
+const DPOP_STATE_SCHEMA_VERSION = 3 as const;
 const DPOP_FALLBACK_SEED_BYTES = 32;
 
 const generationSchema = z.string().uuid();
+// A build that reads only version 2 would erase any other record, so version 2 stays registered for
+// every state it can represent. It cannot represent a fallback key, which such a build could not use
+// anyway because it requires native SubtleCrypto.
+const dpopStateDownlevelV2: DownlevelVersion<
+  Pick<AuthDpopPersistentState, 'generation' | 'credential'>,
+  2,
+  Readonly<{ schemaVersion: 2 }>
+> = {
+  schemaVersion: 2,
+  schema: z.strictObject({
+    schemaVersion: z.literal(2),
+    generation: generationSchema,
+    credential: z.strictObject({
+      privateKey: z.custom<CryptoKey>(isSigningPrivateKey),
+      publicJwk: publicP256JwkSchema,
+      grant: z.string(),
+    }).nullable(),
+  }),
+  lower: (state) => ({ schemaVersion: 2, ...state }),
+};
 const dpopGrantHeaderSchema = z.strictObject({
   alg: z.literal('HS256'),
   typ: z.literal(DPOP_GRANT_TYPE),
@@ -171,28 +192,24 @@ export function decodeDpopPersistentState(
     || !generationSchema.safeParse(value.generation).success
   ) return null;
   const generation = value.generation as string;
-  if (value.schemaVersion === DPOP_NATIVE_STATE_SCHEMA_VERSION) {
-    if (value.credential === null) {
-      return {
-        state: Object.freeze({
-          schemaVersion: DPOP_NATIVE_STATE_SCHEMA_VERSION,
-          generation,
-          credential: null,
-        }),
-        publicJwk: null,
-      };
-    }
-    if (
-      !isRecord(value.credential)
-      || !exactKeys(value.credential, ['privateKey', 'publicJwk', 'grant'])
-      || !isSigningPrivateKey(value.credential.privateKey)
-      || typeof value.credential.grant !== 'string'
-    ) return null;
+  const schemaVersion = value.schemaVersion;
+  if (schemaVersion !== dpopStateDownlevelV2.schemaVersion && schemaVersion !== DPOP_STATE_SCHEMA_VERSION) {
+    return null;
+  }
+  if (value.credential === null) {
+    return {
+      state: Object.freeze({ schemaVersion, generation, credential: null }),
+      publicJwk: null,
+    };
+  }
+  if (!isRecord(value.credential) || typeof value.credential.grant !== 'string') return null;
+  if (exactKeys(value.credential, ['privateKey', 'publicJwk', 'grant'])) {
+    if (!isSigningPrivateKey(value.credential.privateKey)) return null;
     const publicJwk = publicP256JwkSchema.safeParse(value.credential.publicJwk);
     if (!publicJwk.success) return null;
     return {
       state: Object.freeze({
-        schemaVersion: DPOP_NATIVE_STATE_SCHEMA_VERSION,
+        schemaVersion,
         generation,
         credential: Object.freeze({
           privateKey: value.credential.privateKey,
@@ -204,17 +221,15 @@ export function decodeDpopPersistentState(
     };
   }
   if (
-    value.schemaVersion !== DPOP_FALLBACK_STATE_SCHEMA_VERSION
-    || !isRecord(value.credential)
+    schemaVersion !== DPOP_STATE_SCHEMA_VERSION
     || !exactKeys(value.credential, ['privateKeySeed', 'publicJwk', 'grant'])
     || !isFallbackSeed(value.credential.privateKeySeed)
-    || typeof value.credential.grant !== 'string'
   ) return null;
   const publicJwk = publicEd25519JwkSchema.safeParse(value.credential.publicJwk);
   if (!publicJwk.success) return null;
   return {
     state: Object.freeze({
-      schemaVersion: DPOP_FALLBACK_STATE_SCHEMA_VERSION,
+      schemaVersion,
       generation,
       credential: Object.freeze({
         privateKeySeed: value.credential.privateKeySeed,
@@ -345,11 +360,21 @@ async function useDatabase<T>(
   }
 }
 
-function anonymousState(): AuthDpopPersistentState {
+const readBackDpopState: DownlevelReadBack = (wire) => {
+  const decoded = decodeDpopPersistentState(wire);
+  if (!decoded) return { success: false };
+  const { generation, credential } = decoded.state;
+  return { success: true, data: { generation, credential } };
+};
+
+function encodeDpopState(
+  credential: AuthDpopPersistentCredential | null,
+): AuthDpopPersistentState {
+  const value = { generation: uuidv4(), credential };
+  const lowered = lowestRepresentableDownlevel([dpopStateDownlevelV2], value, readBackDpopState);
   return Object.freeze({
-    schemaVersion: DPOP_NATIVE_STATE_SCHEMA_VERSION,
-    generation: uuidv4(),
-    credential: null,
+    schemaVersion: lowered.success ? lowered.data.schemaVersion : DPOP_STATE_SCHEMA_VERSION,
+    ...value,
   });
 }
 
@@ -387,7 +412,7 @@ async function repairRecord(
       await done;
       return null;
     }
-    const state = anonymousState();
+    const state = encodeDpopState(null);
     store.put(state, DPOP_ACTIVE_STATE_KEY);
     await done;
     return state;
@@ -449,15 +474,9 @@ async function mutatePersistentState(
       await done;
       return { kind: 'superseded', state: decoded.state };
     }
-    const state = Object.freeze({
-      schemaVersion: mutation.credential !== null && 'privateKeySeed' in mutation.credential
-        ? DPOP_FALLBACK_STATE_SCHEMA_VERSION
-        : DPOP_NATIVE_STATE_SCHEMA_VERSION,
-      generation: uuidv4(),
-      credential: mutation.credential === null
-        ? null
-        : Object.freeze({ ...mutation.credential }),
-    }) satisfies AuthDpopPersistentState;
+    const state = encodeDpopState(mutation.credential === null
+      ? null
+      : Object.freeze({ ...mutation.credential }));
     store.put(state, DPOP_ACTIVE_STATE_KEY);
     await done;
     return { kind: 'committed', state };
