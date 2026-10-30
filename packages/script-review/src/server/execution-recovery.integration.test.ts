@@ -79,6 +79,51 @@ it('lists only attempts with an acknowledged run and no outcome', async () => {
   ]);
 });
 
+it('reaches every unsettled attempt across batches when more than one batch is waiting', async () => {
+  const fixtureId = (kind: number, index: number) => (
+    `019b1022-8a8e-7a86-96e8-3d458ac${kind.toString(16)}${index.toString(16).padStart(4, '0')}`
+  );
+  const attemptIds = Array.from({ length: 33 }, (_, index) => fixtureId(9, index));
+  for (const [index, id] of attemptIds.entries()) {
+    const submission = fixtureId(7, index);
+    await seedScriptReviewSubmission(testDatabase, {
+      ids: {
+        profile: ids.profile,
+        packageRecord: fixtureId(2, index),
+        workItem: fixtureId(3, index),
+        draft: fixtureId(4, index),
+        snapshot: fixtureId(5, index),
+        validationRun: fixtureId(6, index),
+        submission,
+        claimToken: fixtureId(8, index),
+      },
+      snapshotHash: scriptReviewReportFixtureIds.snapshotHash,
+      publisherProfileIds: index === 0 ? [ids.profile] : [],
+    });
+    await inTransaction((transaction) => persistence.admitInitialAttempt(transaction, {
+      attemptId: id,
+      submissionId: submission,
+      expectedSnapshotHash: scriptReviewReportFixtureIds.snapshotHash,
+      reviewConfigurationId: 'script-review-v1',
+      agentBypassThreshold: 1,
+    }));
+    await inTransaction((transaction) => persistence.startAttempt(transaction, {
+      attemptId: id,
+      workflowRunId: `script-review-${id}`,
+    }));
+  }
+
+  // Each batch leaves out one attempt, so twenty batches miss the same one only by a 33^-19 chance.
+  const seen = new Set<string>();
+  for (let batch = 0; batch < 20 && seen.size < attemptIds.length; batch += 1) {
+    const runs = await recovery().listUnsettledRuns();
+    expect(runs).toHaveLength(32);
+    for (const run of runs) seen.add(run.attemptId);
+  }
+
+  expect(seen.size).toBe(attemptIds.length);
+});
+
 it('fails an abandoned pending attempt retryably, then leaves it alone', async () => {
   await admit();
   await acknowledge();
