@@ -85,13 +85,13 @@ export async function seedScriptReviewSubmission(
         submission_candidate_envelope, submission_content_hash, submission_payload_bytes,
         created_by_profile_id, started_at, completed_at
       ) values (
-        $1, $2, 'test-ruleset', 'completed', 'script-review-fixture', now(),
+        $1, $2, 'test-ruleset', 'completed', $9, now(),
         $3, 1, 1, now(), '{"schemaVersion":1,"data":{}}'::jsonb, $4, 0, 0, 0,
         $5::jsonb, $6, $7, $8, now(), now()
       )
     `, [
       ids.validationRun, ids.snapshot, ids.claimToken, 'd'.repeat(64),
-      JSON.stringify(envelope), contentHash, payloadBytes, ids.profile,
+      JSON.stringify(envelope), contentHash, payloadBytes, ids.profile, `script-review-fixture-${ids.validationRun}`,
     ]);
     await database.query(`
       insert into workshop_submissions (

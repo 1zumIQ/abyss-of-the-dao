@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { and, asc, inArray, isNotNull } from 'drizzle-orm';
+import { and, inArray, isNotNull, sql } from 'drizzle-orm';
 
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import { workshopScriptReviewAttempts as attempts } from '@daoyuan/database/workshop/schema';
@@ -28,6 +28,7 @@ export function createScriptReviewExecutionRecovery(options: Readonly<{
 }>) {
   const persistence = createDrizzleScriptReviewAttemptPersistence();
   return Object.freeze({
+    /** A random batch: runs still active stay unsettled, and must not keep finished ones from being checked. */
     listUnsettledRuns: (): Promise<readonly ScriptReviewUnsettledRun[]> => options.runTransaction(async (transaction) => {
       const rows = await transaction.select({
         attemptId: attempts.attemptId,
@@ -36,7 +37,7 @@ export function createScriptReviewExecutionRecovery(options: Readonly<{
       }).from(attempts).where(and(
         inArray(attempts.status, ['pending', 'running']),
         isNotNull(attempts.workflowRunId),
-      )).orderBy(asc(attempts.createdAt), asc(attempts.attemptId)).limit(RECOVERY_BATCH_SIZE);
+      )).orderBy(sql`random()`).limit(RECOVERY_BATCH_SIZE);
       return rows as ScriptReviewUnsettledRun[];
     }),
     /** Whether this call settled the attempt; a run that settled first or left with its package keeps its state. */
