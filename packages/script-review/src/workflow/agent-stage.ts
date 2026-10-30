@@ -14,14 +14,19 @@ import {
 
 import {
   scriptReviewAgentAnswerSchema,
+  scriptReviewAgentLocationProblemLines,
+  scriptReviewAgentLocationProblems,
   scriptReviewAgentMaterials,
   scriptReviewAgentPrompt,
   scriptReviewOverallReview,
   scriptReviewProjectDocumentsRevision,
   scriptReviewSummaryBudget,
   type ScriptReviewAgentAnswer,
+  type ScriptReviewAgentAnswerContext,
   type ScriptReviewAgentFile,
+  type ScriptReviewAgentViewReader,
 } from './agent-review';
+import { runAgentConversation, type AgentAnswerVerdict } from './agent-conversation';
 import type { ScriptReviewDerivedViewStore } from './sandbox';
 import { readScriptReviewSubject, type ScriptReviewSubjectReader } from './script-sources';
 import { clipUtf8, resolveScriptReviewLocation } from './source-text';
@@ -29,8 +34,6 @@ import {
   SCRIPT_REVIEW_SOURCE_UNAVAILABLE,
   scriptReviewStageFailed as failed,
   type ScriptReviewAgentConfiguration,
-  SCRIPT_REVIEW_MODEL_RETRY,
-  scriptReviewModelRetryDelay,
   type ScriptReviewAgentReview,
   type ScriptReviewStageFailed as Failed,
   type ScriptReviewStageResult,
@@ -48,7 +51,11 @@ export type ScriptReviewAgentRuntime = Readonly<{
   /** Whether a complete snapshot of the pinned Tavern Helper revision was uploaded. */
   referencesAvailable(): Promise<boolean>;
   /** Replaces the attempt Agent's review materials and fixes the settings its review turn uses. */
-  prepare(input: Readonly<{ settings: ScriptReviewAgentSettings; files: readonly ScriptReviewAgentFile[] }>): Promise<void>;
+  prepare(input: Readonly<{
+    settings: ScriptReviewAgentSettings;
+    answerContext: ScriptReviewAgentAnswerContext;
+    files: readonly ScriptReviewAgentFile[];
+  }>): Promise<void>;
   /** Clears a failed turn's conversation, keeping the materials and settings. */
   clearTurn(): Promise<void>;
 }>;
@@ -93,24 +100,10 @@ function promptTimedOut(error: unknown): boolean {
 }
 
 /**
- * Whether the provider failed the turn, such as a connection lost mid-reply.
- * The SDK's message is all a turn failure carries. A turn that ended without an
- * answer reached the model and may have spent its whole budget, and an answer
- * that fails its schema has its own error, so neither is run again.
- */
-function turnFailedInProvider(error: unknown): boolean {
-  return error instanceof Error
-    && error.name === 'ThinkPromptError'
-    && !error.message.startsWith('Model ended the turn without calling');
-}
-
-/**
  * The Agent review stage. It snapshots the operator's settings when the
  * analysis starts, writes the attempt's verified review materials into the
- * Agent's workspace, waits on a structured review turn, and resolves every
- * cited location in the real text to extract the snippet the report stores.
- * A turn the provider fails runs again from a clear conversation after a
- * growing delay, since a reply lost mid-stream gets no retry from the AI SDK.
+ * Agent's workspace, holds one gated conversation, and resolves every cited
+ * location in the real text to extract the snippet the report stores.
  * Only the Workflow settles the attempt: a finished turn is just input.
  */
 export function createScriptReviewAgentStage<Transaction>(
@@ -121,34 +114,42 @@ export function createScriptReviewAgentStage<Transaction>(
 ): Pick<ScriptReviewStages, 'configureAgent' | 'reviewWithAgent'> {
   const { runtime } = options;
 
-  /** Comments of an answer with their cited code, or the first one that does not resolve. */
-  async function resolveAnswer(
+  /** Whether the answer passes, with its comments' cited code: problems go back to the Agent, other failures stand. */
+  async function gateAnswer(
     input: Parameters<ScriptReviewStages['reviewWithAgent']>[0],
     answer: ScriptReviewAgentAnswer,
-  ): Promise<ScriptReviewStageResult<ScriptReviewAgentReview>> {
+  ): Promise<AgentAnswerVerdict<ScriptReviewStageResult<ScriptReviewAgentReview>>> {
     const subject = await readScriptReviewSubject(options, input);
-    if (subject === null) return { outcome: 'failed', failure: SCRIPT_REVIEW_SOURCE_UNAVAILABLE };
+    if (subject === null) return { accepted: { outcome: 'failed', failure: SCRIPT_REVIEW_SOURCE_UNAVAILABLE } };
     const originals = new Map(subject.scripts.map(({ entryId, content }) => [entryId, content]));
     const derived = new Map<string, string | null>();
+    for (const { entryId, view } of answer.comments) {
+      if (view.kind !== 'derived') continue;
+      const known = input.evidence.derivedViews.find((candidate) => (
+        candidate.entryId === entryId && candidate.derivedViewId === view.derivedViewId
+      ));
+      if (known === undefined) continue;
+      const key = JSON.stringify([entryId, view.derivedViewId]);
+      if (!derived.has(key)) derived.set(key, await options.derivedViews.read(known));
+      // The review workspace lost the view, which the Agent cannot correct.
+      if (derived.get(key) === null) return { accepted: FAILURES.derivedViewMissing };
+    }
+    const readView: ScriptReviewAgentViewReader = async (entryId, view) => (
+      view.kind === 'original'
+        ? originals.get(entryId)
+        : derived.get(JSON.stringify([entryId, view.derivedViewId]))
+    ) ?? null;
+    const problems = await scriptReviewAgentLocationProblems(answer.comments, readView);
+    const [first] = problems;
+    if (first !== undefined) {
+      return {
+        returned: scriptReviewAgentLocationProblemLines(problems),
+        failure: locationInvalid(first.comment - 1, first.entryId),
+      };
+    }
     const comments: ScriptReviewComment[] = [];
-    for (const [index, comment] of answer.comments.entries()) {
-      let text: string | undefined;
-      if (comment.view.kind === 'original') {
-        text = originals.get(comment.entryId);
-      } else {
-        const { derivedViewId } = comment.view;
-        const view = input.evidence.derivedViews.find((candidate) => (
-          candidate.entryId === comment.entryId && candidate.derivedViewId === derivedViewId
-        ));
-        if (view === undefined) return locationInvalid(index, comment.entryId);
-        const key = JSON.stringify([view.entryId, view.derivedViewId]);
-        if (!derived.has(key)) derived.set(key, await options.derivedViews.read(view));
-        const code = derived.get(key);
-        if (code === null || code === undefined) return FAILURES.derivedViewMissing;
-        text = code;
-      }
-      const cited = text === undefined ? null : resolveScriptReviewLocation(text, comment.location);
-      if (cited === null) return locationInvalid(index, comment.entryId);
+    for (const comment of answer.comments) {
+      const cited = resolveScriptReviewLocation((await readView(comment.entryId, comment.view))!, comment.location)!;
       const snippet = clipUtf8(cited, SCRIPT_REVIEW_SNIPPET_MAX_BYTES);
       comments.push({
         title: comment.title,
@@ -165,13 +166,15 @@ export function createScriptReviewAgentStage<Transaction>(
     // Summaries follow the analysed scripts' order, whatever order the turn gave them in.
     const summaries = new Map(answer.scripts.map(({ entryId, summary }) => [entryId, summary]));
     return {
-      outcome: 'succeeded',
-      output: {
-        overallReview: scriptReviewOverallReview({
-          overview: answer.overview,
-          scripts: input.scriptEntryIds.map((entryId) => ({ entryId, summary: summaries.get(entryId)! })),
-        }),
-        comments,
+      accepted: {
+        outcome: 'succeeded',
+        output: {
+          overallReview: scriptReviewOverallReview({
+            overview: answer.overview,
+            scripts: input.scriptEntryIds.map((entryId) => ({ entryId, summary: summaries.get(entryId)! })),
+          }),
+          comments,
+        },
       },
     };
   }
@@ -199,42 +202,37 @@ export function createScriptReviewAgentStage<Transaction>(
       const summaryMax = scriptReviewSummaryBudget(input.scriptEntryIds);
       if (summaryMax === null) return FAILURES.tooManyScripts;
 
+      const answerContext: ScriptReviewAgentAnswerContext = {
+        scriptEntryIds: input.scriptEntryIds,
+        derivedViews: evidence.derivedViews,
+        toolComments: evidence.comments.length,
+        summaryMax,
+      };
       const prepared = await step.do('prepare workspace', async () => {
         const subject = await readScriptReviewSubject(options, input);
         if (subject === null) return false;
         await runtime.prepare({
           settings,
+          answerContext,
           files: scriptReviewAgentMaterials({ attemptId: input.attemptId, subject, evidence, classification }),
         });
         return true;
       });
       if (!prepared) return { outcome: 'failed', failure: SCRIPT_REVIEW_SOURCE_UNAVAILABLE };
 
-      const prompt = {
-        prompt: scriptReviewAgentPrompt(input.attemptId),
-        output: scriptReviewAgentAnswerSchema({
-          scriptEntryIds: input.scriptEntryIds,
-          derivedViews: evidence.derivedViews,
-          toolComments: evidence.comments.length,
-          summaryMax,
-        }),
-        timeoutMinutes: settings.promptTimeoutMinutes,
-      };
-      let answer: ScriptReviewAgentAnswer;
-      for (let retry = 0; ; retry += 1) {
-        try {
-          // The SDK derives a prompt's idempotency key from its name, so each turn needs its own.
-          answer = await step.prompt(retry === 0 ? 'review' : `review retry ${retry}`, prompt);
-          break;
-        } catch (error) {
-          if (promptTimedOut(error)) return FAILURES.timeout;
-          // Retries used up, a turn without an answer or an answer that fails its schema.
-          if (retry >= SCRIPT_REVIEW_MODEL_RETRY.limit || !turnFailedInProvider(error)) throw error;
-          await step.sleep(`wait for retry ${retry + 1}`, scriptReviewModelRetryDelay(retry));
-          await step.do(`clear turn before retry ${retry + 1}`, () => runtime.clearTurn());
-        }
+      try {
+        return await runAgentConversation(step, {
+          name: 'review',
+          prompt: scriptReviewAgentPrompt(input.attemptId),
+          output: scriptReviewAgentAnswerSchema(answerContext),
+          timeoutMinutes: settings.promptTimeoutMinutes,
+          gate: (answer) => gateAnswer(input, answer),
+          clearConversation: () => runtime.clearTurn(),
+        });
+      } catch (error) {
+        if (promptTimedOut(error)) return FAILURES.timeout;
+        throw error;
       }
-      return step.do('resolve locations', () => resolveAnswer(input, answer));
     },
   });
 }
