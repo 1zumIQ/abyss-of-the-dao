@@ -17,9 +17,17 @@ const notificationFailureReporting: NotificationFailureReporting = {
   }).failureId,
 };
 
-export function WikiNotificationProvider({ children }: { children: ReactNode }) {
+export function WikiNotificationProvider({
+  children,
+  isEmbed,
+}: {
+  children: ReactNode;
+  isEmbed: boolean;
+}) {
   const { session, status, requireSession, expireSession } = useAuth();
-  const scope = session?.sessionKey ?? null;
+  // Embeds have no notification entry: without a scope, shell hooks keep their
+  // context but no account session, sockets or reads start.
+  const scope = isEmbed ? null : session?.sessionKey ?? null;
   return (
     <NotificationProvider
       mobileMediaQuery="(max-width: 45rem)"
