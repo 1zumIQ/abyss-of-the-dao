@@ -11,12 +11,12 @@ import {
   WorkshopOverlayHeader,
   WorkshopSideDrawer,
   WorkshopSideDrawerContent,
-  WorkshopSideDrawerDescription,
   WorkshopSideDrawerTitle,
   WorkshopSideDrawerTrigger,
 } from '@daoyuan/workshop-client/shell/WorkshopOverlay';
 
 export function ReviewWorkspace({
+  analysis = null,
   checks,
   children,
   decision,
@@ -27,6 +27,8 @@ export function ReviewWorkspace({
   returnFocusRef,
   targetId,
 }: Readonly<{
+  /** Opaque advisory analysis, beside the workspace where the viewport leaves room and in its flow otherwise. */
+  analysis?: ReactNode;
   checks: ReactNode;
   children: ReactNode;
   decision: ReactNode;
@@ -77,12 +79,13 @@ export function ReviewWorkspace({
       >
         <WorkshopOverlayHeader>
           <WorkshopSideDrawerTitle>{translateCopy("reviewworkspace.reviewWorkspace")}</WorkshopSideDrawerTitle>
-          <WorkshopSideDrawerDescription>
-            {translateCopy("reviewworkspace.reviewDependenciesPublicationAndDecisionWithoutLeaving")}
-          </WorkshopSideDrawerDescription>
         </WorkshopOverlayHeader>
         <WorkshopOverlayBody className="c-review-workspace__body">
           {checks}
+          {analysis === null ? null : (
+            // Swiping over the cards scrolls and selects code instead of dismissing the drawer.
+            <div className="c-review-workspace__analysis c-scroll-region" data-base-ui-swipe-ignore="">{analysis}</div>
+          )}
           {decision}
         </WorkshopOverlayBody>
       </WorkshopSideDrawerContent>

@@ -1,52 +1,20 @@
 'use client';
 
-import { useId, useMemo, type ReactNode } from 'react';
+import { type ReactNode } from 'react';
 
-import { useLocale, useTranslations } from '@daoyuan/i18n/react';
+import { useTranslations } from '@daoyuan/i18n/react';
 import { SafeMarkdown } from '@daoyuan/registry/ui/SafeMarkdown';
+import { scriptReviewModelName } from '@daoyuan/script-review/domain/agent-settings';
 import type { ScriptReviewFailureDataV1 } from '@daoyuan/script-review/domain/attempt';
 import type { ScriptReviewAgentRouting } from '@daoyuan/script-review/domain/report';
-import type {
-  ScriptReviewReportBody,
-  ScriptReviewStageRow,
-} from '@daoyuan/script-review/domain/report-view';
+import type { ScriptReviewReportBody, ScriptReviewStageRow } from '@daoyuan/script-review/domain/report-view';
+import { Badge } from '@daoyuan/ui/badge';
 
-import { CommentCard, NO_IMAGES } from './CommentCard';
-import { scriptReviewMessages, scriptReviewQuestionLabels } from './messages';
+import { scriptReviewMessages } from './messages';
+import { NO_IMAGES, RecordedText, RISK_BADGES, Section, useScoreFormat } from './ReportParts';
+import { ScriptCodeReview } from './ScriptCodeReview';
 
 type BodyProps = Readonly<{ body: ScriptReviewReportBody }>;
-
-/** Routing scores in `[0, 1]`, never shown as percentages that read as calibrated probabilities. */
-function useScoreFormat(): (score: number) => string {
-  const { locale } = useLocale();
-  return useMemo(() => new Intl.NumberFormat(locale, { maximumFractionDigits: 4 }).format, [locale]);
-}
-
-/** Recorded English text from the analysis, shown verbatim in every locale. */
-function RecordedText({ text }: Readonly<{ text: string }>) {
-  return <span lang="en">{text}</span>;
-}
-
-/** Names a script by its entry ID, after its author-written name when one is supplied. */
-function ScriptIdentity({ entryId, name }: Readonly<{ entryId: string; name: string | null }>) {
-  return (
-    <>
-      {name === null ? null : <><bdi>{name}</bdi>{' '}</>}
-      <code className="c-mono">{entryId}</code>
-    </>
-  );
-}
-
-function Section({ heading, level = 3, children }: Readonly<{ heading: ReactNode; level?: 3 | 4; children: ReactNode }>) {
-  const headingId = useId();
-  const Heading = level === 3 ? 'h3' : 'h4';
-  return (
-    <section aria-labelledby={headingId} className="c-script-review__section">
-      <Heading className={`c-script-review__heading c-script-review__heading--${level}`} id={headingId}>{heading}</Heading>
-      {children}
-    </section>
-  );
-}
 
 export function FailureNotice({ failure }: Readonly<{ failure: ScriptReviewFailureDataV1 }>) {
   const t = useTranslations(scriptReviewMessages);
@@ -73,14 +41,13 @@ function StageOutcome({ row }: Readonly<{ row: ScriptReviewStageRow }>) {
   );
 }
 
-/** Incomplete checks are never a clean result, and a bypass says no Agent reviewed the scripts. */
-function CompletionNotice({ body }: BodyProps) {
+/** Incomplete checks are never a clean result. */
+function IncompleteNotice({ body }: BodyProps) {
   const t = useTranslations(scriptReviewMessages);
-  const bypassed = body.agent.kind === 'bypassed';
+  if (body.complete) return null;
   return (
-    <div className="c-workshop-notice" data-tone={body.complete && !bypassed ? 'neutral' : 'warning'}>
-      <p className="c-workshop-notice__title">{t(body.complete ? 'completion.complete' : 'completion.incomplete')}</p>
-      {bypassed ? <p className="c-workshop-notice__description">{t('completion.agentBypassed')}</p> : null}
+    <div className="c-workshop-notice" data-tone="warning">
+      <p className="c-workshop-notice__title">{t('completion.incomplete')}</p>
       {body.incompleteStages.length === 0 ? null : (
         <div className="c-workshop-notice__description">
           <p>{t('completion.incompleteList')}</p>
@@ -119,151 +86,58 @@ function RoutingExplanation({ routing }: Readonly<{ routing: ScriptReviewAgentRo
         </p>
       );
     case 'bypassed':
-      // The bypass notice states its own recorded score, threshold and reason.
+      // A bypass states its own recorded score, threshold and reason, and never reaches this.
       return null;
   }
 }
 
-/** A bypass is a warning that no Agent read the scripts, never an Agent review. */
+/** A bypass is a warning that no Agent read the scripts, never an Agent review; a review speaks for itself. */
 function AgentOutcome({ body }: BodyProps) {
   const t = useTranslations(scriptReviewMessages);
   const formatScore = useScoreFormat();
   const { agent } = body;
-  switch (agent.kind) {
-    case 'bypassed':
-      return (
-        <div className="c-workshop-notice" data-tone="warning">
-          <p className="c-workshop-notice__title">{t('agent.bypassed')}</p>
-          <p className="c-workshop-notice__description">
-            {t('agent.bypassScore', { score: formatScore(agent.bypassScore), threshold: formatScore(agent.threshold) })}
-          </p>
-          <p className="c-workshop-notice__description">
-            {t('agent.recordedReason')} <RecordedText text={agent.reason} />
-          </p>
-        </div>
-      );
-    case 'not_run':
-      return (
-        <div className="c-workshop-notice" data-tone="warning">
-          <p className="c-workshop-notice__title">{t('agent.notRun')}</p>
-          <p className="c-workshop-notice__description">
-            {t('agent.recordedReason')} <RecordedText text={agent.reason} />
-          </p>
-          <div className="c-workshop-notice__description"><RoutingExplanation routing={body.routing} /></div>
-        </div>
-      );
-    case 'ran':
-      return (
-        <>
-          <p>{t('agent.ran')}</p>
-          <div className="c-script-review__muted"><RoutingExplanation routing={body.routing} /></div>
-          {body.overallReview === null ? null : (
-            <Section heading={t('agent.overallReview')} level={4}>
-              <SafeMarkdown
-                allowedImageUrls={NO_IMAGES}
-                fragmentIdPrefix={`script-review-${body.attemptId}-overall-`}
-                source={body.overallReview}
-              />
-            </Section>
-          )}
-        </>
-      );
-  }
+  if (agent.kind === 'ran') return null;
+  return (
+    <Section heading={t('stage.agent_review')}>
+      <div className="c-workshop-notice" data-tone="warning">
+        {agent.kind === 'bypassed' ? (
+          <>
+            <p className="c-workshop-notice__title">{t('agent.bypassed')}</p>
+            <p className="c-workshop-notice__description">
+              {t('agent.bypassScore', { score: formatScore(agent.bypassScore), threshold: formatScore(agent.threshold) })}
+            </p>
+          </>
+        ) : <p className="c-workshop-notice__title">{t('agent.notRun')}</p>}
+        <p className="c-workshop-notice__description">
+          {t('agent.recordedReason')} <RecordedText text={agent.reason} />
+        </p>
+        {agent.kind === 'not_run' ? <div className="c-workshop-notice__description"><RoutingExplanation routing={body.routing} /></div> : null}
+      </div>
+    </Section>
+  );
 }
 
 /** "No reported findings" appears only when every check finished. */
 function Comments({ body }: BodyProps) {
   const t = useTranslations(scriptReviewMessages);
-  return (
-    <Section heading={t('comments.heading', { count: body.commentCount })}>
-      {body.commentCount === 0 ? (
-        <p>{body.complete ? t('comments.none') : t('comments.noneIncomplete')}</p>
-      ) : body.scripts.map((script) => (
-        <Section heading={<ScriptIdentity entryId={script.entryId} name={script.name} />} key={script.entryId} level={4}>
-          <ol className="c-script-review__comments">
-            {script.comments.map((comment) => (
-              <li key={comment.index}><CommentCard attemptId={body.attemptId} comment={comment} /></li>
-            ))}
-          </ol>
-        </Section>
-      ))}
-    </Section>
-  );
+  if (body.commentCount === 0) return <p>{body.complete ? t('comments.none') : t('comments.noneIncomplete')}</p>;
+  return body.scripts.map((script) => (
+    <ScriptCodeReview attemptId={body.attemptId} key={script.entryId} script={script} />
+  ));
 }
 
-/** Classifier probabilities are routing scores, kept apart from comments. */
-function Classification({ body }: BodyProps) {
+/** How many comments each risk level holds, beside the comments' title. */
+export function CommentRiskTally({ body }: BodyProps) {
   const t = useTranslations(scriptReviewMessages);
-  const formatScore = useScoreFormat();
-  const { classification } = body;
+  if (body.commentCount === 0) return null;
+  const comments = body.scripts.flatMap((script) => script.comments);
   return (
-    <Section heading={t('stage.classification')}>
-      {classification === null ? <p>{t('classification.none')}</p> : (
-        <>
-          <p className="c-script-review__muted">
-            {t('classification.note', {
-              questionSetId: classification.questionSetId,
-              score: formatScore(classification.bypassScore),
-            })}
-          </p>
-          {classification.scripts.map((script) => (
-            <table className="c-script-review__table" key={script.entryId}>
-              <caption><ScriptIdentity entryId={script.entryId} name={script.name} /></caption>
-              <thead>
-                <tr>
-                  <th scope="col">{t('classification.question')}</th>
-                  <th scope="col">{t('classification.score')}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {script.risks.map(({ questionId, probability }) => {
-                  const label = scriptReviewQuestionLabels[questionId];
-                  return (
-                    <tr key={questionId}>
-                      <td>{label === undefined ? <code className="c-mono">{questionId}</code> : t(label)}</td>
-                      <td>{formatScore(probability)}</td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          ))}
-        </>
-      )}
-    </Section>
-  );
-}
-
-function Checks({ body }: BodyProps) {
-  const t = useTranslations(scriptReviewMessages);
-  return (
-    <Section heading={t('checks.heading')}>
-      <table className="c-script-review__table">
-        <thead>
-          <tr>
-            <th scope="col">{t('checks.stage')}</th>
-            <th scope="col">{t('checks.outcome')}</th>
-            <th scope="col">{t('checks.detail')}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {body.stages.map((row) => (
-            <tr key={row.stage}>
-              <td>{t(`stage.${row.stage}`)}</td>
-              <td>{t(`outcome.${row.outcome}`)}</td>
-              <td>{row.detail === null ? null : <RecordedText text={row.detail} />}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      <Section heading={t('limits.heading')} level={4}>
-        <ul className="c-script-review__list">
-          <li>{t('limits.source')}</li>
-          <li>{t('limits.advisory')}</li>
-          <li>{t('limits.snippets')}</li>
-        </ul>
-      </Section>
-    </Section>
+    <div className="c-script-review__tally">
+      {(['high', 'medium', 'low'] as const).map((level) => {
+        const count = comments.filter(({ riskLevel }) => riskLevel === level).length;
+        return count === 0 ? null : <Badge key={level} variant={RISK_BADGES[level]}>{count} {t(`risk.${level}`)}</Badge>;
+      })}
+    </div>
   );
 }
 
@@ -291,20 +165,23 @@ function Details({ body }: BodyProps) {
     <details>
       <summary>{t('details.heading')}</summary>
       <dl className="c-facts">
+        <Fact label={t('panel.attempt')}><code className="c-mono">{body.attemptId}</code></Fact>
         <Fact label={t('details.submission')}><code className="c-mono">{body.submissionId}</code></Fact>
         <Fact label={t('details.snapshot')}><code className="c-mono">{body.snapshotHash}</code></Fact>
         <Fact label={t('details.configuration')}>
           <code className="c-mono">{configuration.reviewConfigurationId}</code>
         </Fact>
+        {body.classification === null ? null : (
+          <Fact label={t('details.questionSet')}><code className="c-mono">{body.classification.questionSetId}</code></Fact>
+        )}
         <Fact label={t('details.threshold')}>{formatScore(configuration.agentBypassThreshold)}</Fact>
         <Fact label={t('details.tools')}>
           {list(configuration.tools.map(({ name, version }) => ({ label: name, value: version })))}
         </Fact>
         <Fact label={t('details.models')}>
-          {list(configuration.models.map(({ role, id }) => ({
-            label: t(role === 'agent' ? 'stage.agent_review' : 'stage.classification'),
-            value: id,
-          })))}
+          <ul>
+            {configuration.models.map(({ role, id }) => <li key={role}><code className="c-mono">{scriptReviewModelName(id)}</code></li>)}
+          </ul>
         </Fact>
         <Fact label={t('details.references')}>
           {list(configuration.references.map(({ name, revision }) => ({ label: name, value: revision })))}
@@ -314,16 +191,23 @@ function Details({ body }: BodyProps) {
   );
 }
 
-/** A saved report: completion, Agent review, comments, classification, checks and provenance. */
-export function ReportBody({ body }: BodyProps) {
+/** The saved report's main card: what is incomplete, the Agent's review, comments in their code and provenance. */
+export function ReportMain({ body }: BodyProps) {
   const t = useTranslations(scriptReviewMessages);
   return (
     <>
-      <CompletionNotice body={body} />
-      <Section heading={t('stage.agent_review')}><AgentOutcome body={body} /></Section>
+      <IncompleteNotice body={body} />
+      <AgentOutcome body={body} />
+      {body.overallReview === null ? null : (
+        <Section heading={t('agent.overallReview')}>
+          <SafeMarkdown
+            allowedImageUrls={NO_IMAGES}
+            fragmentIdPrefix={`script-review-${body.attemptId}-overall-`}
+            source={body.overallReview}
+          />
+        </Section>
+      )}
       <Comments body={body} />
-      <Classification body={body} />
-      <Checks body={body} />
       <Details body={body} />
     </>
   );

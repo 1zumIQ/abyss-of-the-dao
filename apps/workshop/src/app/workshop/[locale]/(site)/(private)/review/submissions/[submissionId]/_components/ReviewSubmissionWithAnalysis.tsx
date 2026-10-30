@@ -1,6 +1,9 @@
 'use client';
 
+import { useCallback } from 'react';
+
 import type { ReviewSubmissionSectionQueryV2 } from '@daoyuan/review/domain';
+import { getReviewSubmissionEntry } from '@daoyuan/review/ui/data/client';
 import { SubmissionData } from '@daoyuan/review/ui/data/SubmissionData';
 import { scriptReviewViewToken } from '@daoyuan/script-review/domain/analysis-view';
 import { ScriptReviewAnalysisSection } from '@daoyuan/script-review/ui/AnalysisSection';
@@ -18,10 +21,17 @@ export function ReviewSubmissionWithAnalysis({
   submissionId: string;
 }>) {
   const analysis = useScriptReviewAnalysis(submissionId);
+  const readScriptSource = useCallback(async (entryId: string) => {
+    const { type, content } = await getReviewSubmissionEntry(submissionId, entryId);
+    const source = type === 'script' && typeof content === 'object' && content !== null && 'content' in content
+      ? content.content
+      : null;
+    return typeof source === 'string' ? source : null;
+  }, [submissionId]);
   return (
     <SubmissionData
       analysis={{
-        section: <ScriptReviewAnalysisSection analysis={analysis} submissionId={submissionId} />,
+        section: <ScriptReviewAnalysisSection analysis={analysis} readScriptSource={readScriptSource} submissionId={submissionId} />,
         viewToken: scriptReviewViewToken(analysis.view),
         refresh: analysis.reload,
       }}
