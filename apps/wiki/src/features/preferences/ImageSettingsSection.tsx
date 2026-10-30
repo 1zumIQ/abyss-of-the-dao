@@ -3,7 +3,7 @@ import { messages } from "./messages";
 import { useTranslations } from '@daoyuan/i18n/react';
 
 import { useUserPreferences } from '@/features/preferences/UserPreferencesProvider';
-import { SettingsToggleRow } from '@daoyuan/ui/account-settings-dialog';
+import { SettingsToggleRow } from '@daoyuan/ui/settings-toggle-row';
 
 const IMAGE_SETTINGS = [
   {

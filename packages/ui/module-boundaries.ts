@@ -39,7 +39,6 @@ export default {
     { id: 'ui.select-control-styles', sourceRoot: 'packages/ui/src/lib/select-control-styles.ts', runtimeKind: 'browser-safe' },
   ],
   allowedEdges: {
-    'ui.account-settings-dialog': ['ui.settings-toggle-row'],
     'ui.markdown-view-tabs': ['i18n.core', 'i18n.react'],
     'ui.text-code-editor': ['i18n.react', 'ui.text-code-editor-messages', 'ui.text-code-editor-styles'],
     'ui.text-code-editor-css': ['ui.text-code-editor'],
@@ -57,7 +56,7 @@ export default {
     'ui.topbar': ['ui.popover', 'ui.cn', 'ui.grid-reflow', 'ui.messages'],
     'ui.search-mode': ['ui.button', 'ui.messages'],
     'ui.diagnostics': ['ui.button'],
-    'ui.error-reporting-settings': ['ui.account-settings-dialog', 'ui.feedback', 'monitoring.error-reporting-preference'],
+    'ui.error-reporting-settings': ['ui.account-settings-dialog', 'ui.feedback', 'ui.settings-toggle-row', 'monitoring.error-reporting-preference'],
     'ui.diagnostics-upload': ['monitoring.error-reporting-preference'],
     'ui.state-panel': ['ui.cn'],
     'ui.route-error': ['ui.app-entrance', 'ui.button', 'ui.diagnostics', 'ui.diagnostics-upload', 'ui.state-panel'],
