@@ -573,6 +573,66 @@
   margin-block-start: var(--space-5);
 }
 
+.c-review-workspace__analysis {
+  margin-block-start: var(--space-5);
+}
+
+.c-review-workspace__analysis:empty {
+  display: none;
+}
+
+/* From desktop width the analysis fills the free space left of the workspace.
+   It stays in the drawer's popup, so it shares the drawer's focus scope and
+   motion, and is placed against the popup past the scrolling body. The popup
+   becoming its positioning context keeps the close button where it was. */
+@media (min-width: 64rem) {
+  .c-side-drawer__content.c-workshop-overlay__surface.c-review-workspace {
+    /* The analysis's side cards take this width too, leaving the code the most. */
+    --workshop-drawer-width: clamp(19rem, 23vw, 24rem);
+
+    position: relative;
+    overflow: visible;
+  }
+
+  .c-review-workspace .c-workshop-overlay__body {
+    padding: var(--space-3);
+  }
+
+  /* The visible overflow no longer clips the header and body to the popup's corners.
+     One compact row, matching the analysis cards' headers beside it. */
+  .c-review-workspace > .c-workshop-overlay__header {
+    min-height: 3rem;
+    padding-block: var(--space-2);
+    padding-inline-end: var(--space-12);
+    border-start-start-radius: inherit;
+    border-start-end-radius: inherit;
+  }
+
+  .c-review-workspace__body {
+    border-end-start-radius: inherit;
+    border-end-end-radius: inherit;
+  }
+
+  .c-review-workspace .c-side-drawer__title.c-workshop-overlay__title {
+    font-size: var(--text-md);
+  }
+
+  .c-review-workspace > .c-drawer__close.c-workshop-overlay__close {
+    top: 0.375rem;
+    right: var(--space-2);
+  }
+
+  .c-review-workspace__analysis {
+    position: absolute;
+    inset-block: 0;
+    inset-inline-end: calc(100% + var(--space-3));
+    inline-size: calc(100vw - var(--workshop-drawer-width) - 3 * var(--space-3));
+    margin: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+}
+
 .c-review-section--flat {
   min-width: 0;
 }
@@ -586,7 +646,8 @@
   padding: var(--space-3) 0 0;
 }
 
-.c-review-section--flat + .c-review-section--flat {
+.c-review-section--flat + .c-review-section--flat,
+.c-review-section--flat + .c-review-workspace__analysis + .c-review-section--flat {
   margin-block-start: var(--space-5);
   padding-block-start: var(--space-5);
   border-block-start: 0.0625rem solid var(--line);

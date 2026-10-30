@@ -60,6 +60,8 @@ export type ScriptReviewCommentView = Omit<ScriptReviewComment, 'title' | 'snipp
   index: number;
   title: ScriptReviewMarkedText;
   snippet: ScriptReviewMarkedText;
+  /** The snippet as stored, which a script's text must match to give it context. */
+  storedSnippet: string;
 }>;
 
 type ScriptReviewScriptComments = Readonly<{
@@ -139,15 +141,203 @@ export function markScriptReviewHiddenCharacters(text: string): ScriptReviewMark
   return { segments, flagged: segments.some(({ hidden }) => hidden) };
 }
 
-const RISK_ORDER = { high: 0, medium: 1, low: 2 } as const satisfies Record<ScriptReviewComment['riskLevel'], number>;
+type ScriptReviewRiskLevel = ScriptReviewComment['riskLevel'];
+
+/** One numbered line of a script's code as the report shows it. */
+export type ScriptReviewCodeLine = Readonly<{
+  /** The line's number in the viewed text. */
+  number: number;
+  text: ScriptReviewMarkedText;
+  /** The strongest risk among the comments citing this line; `null` for surrounding code. */
+  risk: ScriptReviewRiskLevel | null;
+}>;
+
+/** Consecutive lines of code, then the comments anchored under the last of them. */
+export type ScriptReviewCodeSegment = Readonly<{
+  lines: readonly ScriptReviewCodeLine[];
+  comments: readonly ScriptReviewCommentView[];
+}>;
+
+/** A run of consecutive code holding one or more comments. */
+export type ScriptReviewCodeHunk = Readonly<{
+  /** Submitted lines left out since the previous hunk. */
+  skippedBefore: number;
+  /** Whether the lines are the submitted text rather than a comment's stored excerpt. */
+  inContext: boolean;
+  segments: readonly ScriptReviewCodeSegment[];
+}>;
+
+const RISK_ORDER = { high: 0, medium: 1, low: 2 } as const satisfies Record<ScriptReviewRiskLevel, number>;
+
+/** Lines shown on each side of the cited code. */
+const CONTEXT_LINES = 5;
+/** Keeps a very long citation from burying its surroundings. */
+const MAX_SHOWN_LINES = 60;
+/** A minified line stays readable, cut around the cited column. */
+const MAX_LINE_LENGTH = 1_000;
+const CLIP_MARK = '…';
+
+function clipLine(line: string, keepFrom: number): string {
+  if (line.length <= MAX_LINE_LENGTH) return line;
+  let start = Math.max(0, Math.min(keepFrom - 40, line.length - MAX_LINE_LENGTH));
+  let end = start + MAX_LINE_LENGTH;
+  // A cut never splits a character.
+  if (/[\uDC00-\uDFFF]/u.test(line.charAt(start))) start += 1;
+  if (/[\uDC00-\uDFFF]/u.test(line.charAt(end))) end -= 1;
+  return `${start > 0 ? CLIP_MARK : ''}${line.slice(start, end)}${end < line.length ? CLIP_MARK : ''}`;
+}
+
+/** The text a location covers, from `\n`-counted lines and 1-based exclusive-end columns. */
+function citedText(lines: readonly string[], location: ScriptReviewComment['location']): string | null {
+  const { startLine, startColumn, endLine, endColumn } = location;
+  if (lines[startLine - 1] === undefined || lines[endLine - 1] === undefined) return null;
+  if (startLine === endLine) return lines[startLine - 1]!.slice(startColumn - 1, endColumn - 1);
+  return [
+    lines[startLine - 1]!.slice(startColumn - 1),
+    ...lines.slice(startLine, endLine - 1),
+    lines[endLine - 1]!.slice(0, endColumn - 1),
+  ].join('\n');
+}
+
+/**
+ * Whether the text is what the comment was reported against. A stored snippet
+ * is the cited text, possibly shortened with a final ellipsis.
+ */
+function sourceMatchesComment(lines: readonly string[], comment: ScriptReviewCommentView): boolean {
+  const cited = citedText(lines, comment.location);
+  if (cited === null) return false;
+  const stored = comment.storedSnippet;
+  return stored === cited || (stored.endsWith(CLIP_MARK) && cited.startsWith(stored.slice(0, -CLIP_MARK.length)));
+}
+
+type CommentPlacement = Readonly<{
+  comment: ScriptReviewCommentView;
+  /** The last line the comment cites. */
+  lastCited: number;
+}>;
+
+/** Lines of the submitted text the placed comments share; a clipped line's window serves one comment. */
+type CodeRange = {
+  first: number;
+  last: number;
+  placements: CommentPlacement[];
+  /** Set when the comment's own line is cut to a window around its column. */
+  alone: boolean;
+};
+
+function strongestCitingRisk(placements: readonly CommentPlacement[], number: number): ScriptReviewRiskLevel | null {
+  let strongest: ScriptReviewRiskLevel | null = null;
+  for (const { comment, lastCited } of placements) {
+    if (number < comment.location.startLine || number > lastCited) continue;
+    if (strongest === null || RISK_ORDER[comment.riskLevel] < RISK_ORDER[strongest]) strongest = comment.riskLevel;
+  }
+  return strongest;
+}
+
+/** Splits lines after each line that has comments, so the comments sit directly under their code. */
+function segmentsOf(lines: readonly ScriptReviewCodeLine[], placements: readonly CommentPlacement[]): ScriptReviewCodeSegment[] {
+  const segments: ScriptReviewCodeSegment[] = [];
+  let pending: ScriptReviewCodeLine[] = [];
+  const lastNumber = lines.at(-1)!.number;
+  for (const line of lines) {
+    pending.push(line);
+    const comments = placements
+      .filter(({ lastCited }) => Math.min(lastCited, lastNumber) === line.number)
+      .map(({ comment }) => comment);
+    if (comments.length > 0) {
+      segments.push({ lines: pending, comments });
+      pending = [];
+    }
+  }
+  if (pending.length > 0) segments.push({ lines: pending, comments: [] });
+  return segments;
+}
+
+function excerptHunk(comment: ScriptReviewCommentView): ScriptReviewCodeHunk {
+  const excerpt = comment.storedSnippet.endsWith('\n') ? comment.storedSnippet.slice(0, -1) : comment.storedSnippet;
+  const excerptLines = excerpt.split('\n');
+  return {
+    skippedBefore: 0,
+    inContext: false,
+    segments: [{
+      comments: [comment],
+      lines: excerptLines.map((line, index) => ({
+        number: comment.location.startLine + index,
+        text: markScriptReviewHiddenCharacters(line),
+        risk: comment.riskLevel,
+      })),
+    }],
+  };
+}
+
+function rangeHunk(range: CodeRange, sourceLines: readonly string[], previousLast: number): ScriptReviewCodeHunk {
+  const lines = sourceLines.slice(range.first - 1, range.last).map((line, index) => {
+    const number = range.first + index;
+    const text = line.endsWith('\r') ? line.slice(0, -1) : line;
+    const start = range.alone ? range.placements[0]!.comment.location : null;
+    return {
+      number,
+      text: markScriptReviewHiddenCharacters(clipLine(text, start?.startLine === number ? start.startColumn - 1 : 0)),
+      risk: strongestCitingRisk(range.placements, number),
+    };
+  });
+  return {
+    skippedBefore: Math.max(0, range.first - previousLast - 1),
+    inContext: true,
+    segments: segmentsOf(lines, range.placements),
+  };
+}
+
+/**
+ * One view's comments in its code, in line order. With the script's submitted
+ * text, comments whose surroundings touch share a hunk and each sits under the
+ * last line it cites; lines of a very long line are cut around the comment, so
+ * that comment keeps a hunk of its own. Text that does not match a comment's
+ * stored snippet is never shown as its context: that comment's excerpt stands
+ * alone.
+ */
+export function buildScriptReviewCodeHunks(
+  comments: readonly ScriptReviewCommentView[],
+  source: string | null,
+): Readonly<{ hunks: readonly ScriptReviewCodeHunk[]; skippedAfter: number }> {
+  const sourceLines = source?.split('\n') ?? [];
+  const runs: (CodeRange | ScriptReviewCommentView)[] = [];
+  for (const comment of comments) {
+    if (!sourceMatchesComment(sourceLines, comment)) {
+      runs.push(comment);
+      continue;
+    }
+    const { location } = comment;
+    // An end at a line's first column cites nothing on that line.
+    const lastCited = location.endColumn === 1 && location.endLine > location.startLine ? location.endLine - 1 : location.endLine;
+    const first = Math.max(1, location.startLine - CONTEXT_LINES);
+    const last = Math.min(sourceLines.length, lastCited + CONTEXT_LINES, first + MAX_SHOWN_LINES - 1);
+    const alone = sourceLines[location.startLine - 1]!.length > MAX_LINE_LENGTH;
+    const open = runs.at(-1);
+    if (open !== undefined && 'placements' in open && !alone && !open.alone && first <= open.last + 1) {
+      open.last = Math.max(open.last, last);
+      open.placements.push({ comment, lastCited });
+    } else {
+      runs.push({ first, last, alone, placements: [{ comment, lastCited }] });
+    }
+  }
+  let previousLast = 0;
+  const hunks = runs.map((run) => {
+    if (!('placements' in run)) return excerptHunk(run);
+    const hunk = rangeHunk(run, sourceLines, previousLast);
+    previousLast = run.last;
+    return hunk;
+  });
+  return { hunks, skippedAfter: previousLast === 0 ? 0 : Math.max(0, sourceLines.length - previousLast) };
+}
 
 function compareComments(left: ScriptReviewComment, right: ScriptReviewComment): number {
   const leftView = left.view.kind === 'original' ? '' : left.view.derivedViewId;
   const rightView = right.view.kind === 'original' ? '' : right.view.derivedViewId;
-  return RISK_ORDER[left.riskLevel] - RISK_ORDER[right.riskLevel]
-    || compareText(leftView, rightView)
+  return compareText(leftView, rightView)
     || left.location.startLine - right.location.startLine
-    || left.location.startColumn - right.location.startColumn;
+    || left.location.startColumn - right.location.startColumn
+    || RISK_ORDER[left.riskLevel] - RISK_ORDER[right.riskLevel];
 }
 
 function compareText(left: string, right: string): number {
@@ -160,6 +350,21 @@ function stageRows(report: ScriptReviewReportDataV1): readonly ScriptReviewStage
     outcome: report.stages[stage].outcome,
     detail: report.stages[stage].detail ?? null,
   }));
+}
+
+/**
+ * The overall review with each script's heading naming the script. The stored
+ * review heads each summary with its entry ID; a script without a name keeps it.
+ * A name is author-written, so it reaches Markdown on one line, with hidden
+ * characters marked and all punctuation escaped: it can only ever be heading text.
+ */
+function namedOverallReview(overallReview: string, scriptNames: Readonly<Record<string, string>>): string {
+  return overallReview.replace(/^### (\S+)$/gmu, (heading, entryId: string) => {
+    const name = Object.hasOwn(scriptNames, entryId) ? scriptNames[entryId]!.replace(/\s+/gu, ' ').trim() : '';
+    if (name === '') return heading;
+    const shown = markScriptReviewHiddenCharacters(name).segments.map(({ text }) => text).join('');
+    return `### ${shown.replace(/[!-/:-@[-`{-~]/gu, '\\$&')}`;
+  });
 }
 
 function reportBody(
@@ -181,6 +386,7 @@ function reportBody(
       index,
       title: markScriptReviewHiddenCharacters(comment.title),
       snippet: markScriptReviewHiddenCharacters(comment.snippet),
+      storedSnippet: comment.snippet,
     };
     const current = scripts.at(-1);
     if (current?.entryId === comment.entryId) current.comments.push(view);
@@ -196,7 +402,7 @@ function reportBody(
     incompleteStages: stages.filter(({ outcome }) => outcome === 'failed' || outcome === 'not_attempted'),
     agent: report.agent,
     routing: scriptReviewAgentRouting(report),
-    overallReview: report.overallReview,
+    overallReview: report.overallReview === null ? null : namedOverallReview(report.overallReview, scriptNames),
     commentCount: report.comments.length,
     scripts,
     classification: classification === null ? null : {
