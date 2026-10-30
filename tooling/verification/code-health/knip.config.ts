@@ -105,7 +105,7 @@ const config: KnipConfig = {
     },
     'packages/previewer': {
       // Browser entrypoints are bundled from fixture URLs rather than static imports.
-      entry: ['module-boundaries.ts', 'e2e/**/*.spec.ts', 'e2e/**/app.tsx', 'e2e/**/*.css'],
+      entry: ['module-boundaries.ts', 'e2e/**/*.spec.ts', 'e2e/**/app.tsx', 'e2e/**/*.css', 'e2e/fixtures/http-host-crypto/{page,worker}.ts'],
     },
     'packages/notifications': {
       // Browser entrypoints are bundled from fixture URLs rather than static imports.

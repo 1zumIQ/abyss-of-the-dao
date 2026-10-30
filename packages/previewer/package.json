@@ -127,6 +127,7 @@
     "@types/react-dom": "catalog:",
     "@types/semver": "catalog:",
     "@vitejs/plugin-react": "catalog:",
+    "esbuild": "catalog:",
     "eslint": "catalog:",
     "fast-check": "catalog:",
     "jsdom": "catalog:",
