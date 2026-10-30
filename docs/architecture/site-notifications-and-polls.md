@@ -233,7 +233,7 @@ Commit authoritative state -> dispatch to the relevant Actor -> WebSocket change
                                        authenticated HTTP read -> update SWR/UI
 ```
 
-The topbar subscribes to the global `SharedFeedActor` and its own `InboxActor`. While a notification detail is open, subscribe to that `NotificationActor` as well and close the detail subscription on exit. Reuse these existing state owners; do not add a broker, another Worker or per-user copies of global announcements.
+The topbar subscribes to the global `SharedFeedActor` and its own `InboxActor`. While a notification detail is open, subscribe to that `NotificationActor` as well and close the detail subscription on exit. Reuse these existing state owners; do not add a broker, another Worker or per-user copies of global announcements. Embed-only Wiki pages have no topbar entry, so `WikiNotificationProvider` withholds the session scope there: shell hooks keep their context, but no sockets or notification reads start.
 
 | Subscription | Fixed HTTP read scope |
 | --- | --- |

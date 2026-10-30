@@ -37,9 +37,10 @@ vi.mock('next/navigation', () => ({
 }));
 
 vi.mock('next/link', () => ({
-  default: ({ children, href, ...props }: Readonly<{
+  default: ({ children, href, prefetch: _prefetch, ...props }: Readonly<{
     children: ReactNode;
     href: string;
+    prefetch?: boolean | null;
   }>) => <a {...props} href={href}>{children}</a>,
 }));
 
