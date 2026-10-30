@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { nativeSubtleForTest } from '@daoyuan/crypto/testing/native-subtle';
 import { serializeFailure } from '@daoyuan/monitoring/failure-phase';
 
 import {
@@ -30,7 +31,7 @@ function base64Url(bytes: Uint8Array): string {
 }
 
 function sha256Hex(bytes: Uint8Array): Promise<string> {
-  return globalThis.crypto.subtle.digest(
+  return nativeSubtleForTest().digest(
     'SHA-256',
     Uint8Array.from(bytes).buffer,
   ).then((digest) => Buffer.from(digest).toString('hex'));
@@ -63,7 +64,7 @@ async function signedChain(
     'contentBaseUrl' | 'createdAt' | 'expiresAt' | 'trustDomain'
   >> = {},
 ) {
-  const keyPair = await globalThis.crypto.subtle.generateKey(
+  const keyPair = await nativeSubtleForTest().generateKey(
     { name: 'Ed25519' },
     true,
     ['sign', 'verify'],
@@ -71,7 +72,7 @@ async function signedChain(
   if (!('privateKey' in keyPair)) {
     throw new TypeError('Expected Ed25519 key pair');
   }
-  const rawPublicKey = new Uint8Array(await globalThis.crypto.subtle.exportKey(
+  const rawPublicKey = new Uint8Array(await nativeSubtleForTest().exportKey(
     'raw',
     keyPair.publicKey,
   ));
@@ -97,7 +98,7 @@ async function signedChain(
     },
     ...overrides,
   } as const;
-  const signature = new Uint8Array(await globalThis.crypto.subtle.sign(
+  const signature = new Uint8Array(await nativeSubtleForTest().sign(
     { name: 'Ed25519' },
     keyPair.privateKey,
     Uint8Array.from(

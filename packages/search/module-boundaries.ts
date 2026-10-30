@@ -8,7 +8,7 @@ export default {
     'search.orama': ['search.provider', 'search.query', 'search.query-pinyin', 'search.ranking'],
     'search.substring': ['search.provider', 'search.ranking', 'search.query'],
     'search.contracts': ['search.provider', 'search.ranking', 'search.query'],
-    'search.resource': ['search.contracts'],
+    'search.resource': ['crypto.sha256', 'search.contracts'],
     'search.build': ['search.contracts', 'search.resource', 'search.orama'],
     'search.artifacts-provider': ['search.contracts', 'search.resource', 'search.substring', 'search.provider', 'search.orama'],
   },

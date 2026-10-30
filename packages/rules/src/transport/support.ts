@@ -7,9 +7,9 @@ import {
 } from '@zip.js/zip.js';
 import { z } from 'zod';
 
-import { digestWorkshopSha256 } from '@daoyuan/domain/crypto';
+import { digestSha256 } from '@daoyuan/crypto/sha256';
+export { verifyEd25519Signature } from '@daoyuan/crypto/ed25519';
 
-export { verifyWorkshopEd25519Signature as verifyEd25519Signature } from '@daoyuan/domain/crypto';
 
 import {
   workshopTavernArtifactTransferSchemaV1,
@@ -204,7 +204,7 @@ function bytesToHex(bytes: Uint8Array): string {
 }
 
 export async function sha256(bytes: Uint8Array): Promise<string> {
-  return bytesToHex(new Uint8Array(await digestWorkshopSha256(bytes)));
+  return bytesToHex(new Uint8Array(await digestSha256(bytes)));
 }
 
 export function sameJson(left: unknown, right: unknown): boolean {
