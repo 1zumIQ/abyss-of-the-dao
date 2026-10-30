@@ -125,3 +125,38 @@ restoration alone is not evidence of task or compilation reuse. The original
 issue baseline was 0/74 cached checks in 180.852 seconds; its remaining roughly
 45 seconds covered preparation, compilation and validation together, not
 compilation alone.
+
+### Recorded acceptance, 2026-10-30
+
+The final implementation was exercised on the existing other-branch Preview
+version-upload trigger, with source commit
+`f098a0cb02e9097f14cb1ce7b535b6821a7db5ba`. These are Turbo stage timings,
+including cache transfer/restoration, rather than whole Builds timings:
+
+| Run | Lint/typecheck hits | Check time | Compilation hits | Compile task time |
+| --- | ---: | ---: | ---: | ---: |
+| [Pre-change baseline](https://dash.cloudflare.com/b6b67d619b10f984642b2391e7e15d3e/workers/services/view/daoyuan-workshop-preview/production/builds/eab86dac-5c29-407e-83d4-075d2093435c), `a19da5ff3` | 0/74 | 223.329 s | Direct Vinext call | Not measured separately |
+| [Final source/configuration change](https://dash.cloudflare.com/b6b67d619b10f984642b2391e7e15d3e/workers/services/view/daoyuan-workshop-preview/production/builds/4c0793d5-5a43-45eb-8e52-7ec3a13ea1fe), `f098a0cb0` | 66/74 | 146.903 s | 0/1 | 82.730 s |
+| [Same-commit retry](https://dash.cloudflare.com/b6b67d619b10f984642b2391e7e15d3e/workers/services/view/daoyuan-workshop-preview/production/builds/82ce32b4-eec2-4415-8678-a6ffd50eb297), `f098a0cb0` | 74/74 | 1.901 s | 1/1 | 3.479 s |
+
+The retry restored compilation hash `343c1379cf19a387`; its Vinext console
+output is replayed cache output, not a second compilation. Both runs completed
+the prepare command, including fresh artifact validation and source-map
+preparation after compilation restoration. Version upload still performs
+source-map upload and container/version publication independently of Turbo.
+
+Actual task-graph dry runs also verified that application source, dependency
+source, public browser origin, target and Node toolchain changes produce
+different compilation hashes. Changing only the build UUID/commit/branch, or
+adding ignored dependency-cache/task-log files, preserves the compilation hash.
+The deployment integration test restores a raw compilation with old private
+release metadata and verifies that the provider regenerates metadata for the
+current Git commit, preserves the cached `BUILD_ID`, moves browser maps to
+private storage, and retains the required server maps.
+
+Both Preview triggers' configuration was read back with hidden bearer/signature
+secrets, separate namespaces and no standard `TURBO_TOKEN` variable. Production,
+Wiki and Check IP trigger readback found no cache variables. The branch-upload
+acceptance leaves active Preview unchanged. The first active `dev-cf` build
+after this change merges remains the acceptance point for the separately keyed
+trunk namespace; no active Preview deployment was triggered for that test.
