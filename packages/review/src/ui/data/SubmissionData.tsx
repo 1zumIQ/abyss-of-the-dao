@@ -77,8 +77,8 @@ const SECTION_ANCHOR_IDS: Readonly<
 
 /**
  * An advisory analysis section the App composes into the review page. Review
- * renders it after the entries and forwards its opaque view token with a
- * decision, but never interprets either.
+ * renders it in the workspace beside the decision and forwards its opaque view
+ * token with that decision, but never interprets either.
  */
 export type ReviewAnalysisSlot = Readonly<{
   section: ReactNode;
@@ -320,6 +320,7 @@ export function SubmissionData({
   const renderWorkspace = (decisionContent: ReactNode) => {
     return (
       <ReviewWorkspace
+        analysis={analysis?.section}
         checks={reviewChecks}
         decision={decisionContent}
         onOpen={() => { openWorkspace(); }}
@@ -363,7 +364,6 @@ export function SubmissionData({
                 onSelectSection={selectSection}
                 submissionId={submission.submissionId}
               />
-              {analysis?.section}
               {detail.contentSummary.styleCount > 0 ? (
                 <StylesSectionData
                   onSelectSection={selectSection}

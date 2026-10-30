@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import {
   decodeScriptReviewAgentSettings,
   scriptReviewAgentModelId,
+  scriptReviewModelName,
   scriptReviewAgentSettingsView,
   scriptReviewAgentSettingsViewCodec,
   type ScriptReviewAgentSettingsRows,
@@ -137,5 +138,18 @@ describe('Script Review Agent settings', () => {
       expect(scriptReviewAgentSettingsViewCodec.safeDecode({ schemaVersion: 1, data: broken }).success).toBe(false);
     }
     expect(scriptReviewAgentSettingsViewCodec.safeDecode({ schemaVersion: 2, data }).success).toBe(false);
+  });
+});
+
+describe('scriptReviewModelName', () => {
+  it.each([
+    ['openai-compatible:example/review-model@medium', 'review-model'],
+    ['anthropic:anthropic/claude-haiku-5-5@default', 'claude-haiku-5-5'],
+    ['openai-compatible:openrouter/anthropic/claude-haiku-5-5@high', 'claude-haiku-5-5'],
+    ['openai-compatible:example/org/model@v2@high', 'model@v2'],
+    ['@cf/openai/gpt-6-luna', 'gpt-6-luna'],
+    ['gpt-6-luna', 'gpt-6-luna'],
+  ])('reads %s as %s', (id, name) => {
+    expect(scriptReviewModelName(id)).toBe(name);
   });
 });

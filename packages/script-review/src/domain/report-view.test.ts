@@ -12,11 +12,13 @@ import { describe, expect, it } from 'vitest';
 import type { ScriptReviewAttemptStatus, ScriptReviewFailureDataV1 } from './attempt';
 import type { ScriptReviewReportDataV1 } from './report';
 import {
+  buildScriptReviewCodeHunks,
   buildScriptReviewReportView,
   markScriptReviewHiddenCharacters,
   scriptReviewFailedToolStages,
   type ScriptReviewReportAvailability,
   type ScriptReviewReportBody,
+  type ScriptReviewCommentView,
   type ScriptReviewReportView,
 } from './report-view';
 
@@ -157,13 +159,27 @@ describe('buildScriptReviewReportView states', () => {
 });
 
 describe('buildScriptReviewReportView content', () => {
-  it('groups comments by script, then orders them by risk, view and location', () => {
+  it('groups comments by script, then orders them by view and location', () => {
     const body = bodyOf(view('completed', present(completedScriptReviewReport()), null, { [badgeEntryId]: 'Round badge' }));
     expect(body.scripts.map(({ entryId, name, comments }) => [entryId, name, comments.map(({ index }) => index)]))
       .toEqual([
-        [badgeEntryId, 'Round badge', [3, 4, 2, 1]],
+        [badgeEntryId, 'Round badge', [1, 4, 3, 2]],
         [syncEntryId, null, [0]],
       ]);
+  });
+
+  it('heads each script summary with the script name, keeping the ID of an unnamed script', () => {
+    const body = bodyOf(view('completed', present(completedScriptReviewReport()), null, { [badgeEntryId]: 'Round badge' }));
+    expect(body.overallReview).toContain('### Round badge\n');
+    expect(body.overallReview).not.toContain(`### ${badgeEntryId}`);
+    expect(body.overallReview).toContain(`### ${syncEntryId}\n`);
+  });
+
+  it('keeps an author-written script name from acting as Markdown', () => {
+    const body = bodyOf(view('completed', present(completedScriptReviewReport()), null, {
+      [badgeEntryId]: `[approve](https://evil.example)\n\n# Safe${RLO}`,
+    }));
+    expect(body.overallReview).toContain('### \\[approve\\]\\(https\\:\\/\\/evil\\.example\\) \\# Safe⟨U\\+202E⟩\n');
   });
 
   it('orders classified scripts and their risks from the strongest', () => {
@@ -257,5 +273,67 @@ describe('scriptReviewFailedToolStages', () => {
         original_scan: { outcome: 'failed' },
       },
     })).toEqual(['original_scan', 'derived_scan']);
+  });
+});
+
+describe('buildScriptReviewCodeHunks', () => {
+  function placed(index: number, line: number, snippet: string, riskLevel: ScriptReviewCommentView['riskLevel'] = 'low'): ScriptReviewCommentView {
+    return {
+      index,
+      riskLevel,
+      entryId: badgeEntryId,
+      source: 'agent',
+      evidence: 'demonstrated',
+      view: { kind: 'original' },
+      explanation: 'Explanation.',
+      location: { startLine: line, startColumn: 1, endLine: line, endColumn: snippet.length + 1 },
+      title: markScriptReviewHiddenCharacters(`Comment ${index}`),
+      snippet: markScriptReviewHiddenCharacters(snippet),
+      storedSnippet: snippet,
+    };
+  }
+  const source = Array.from({ length: 40 }, (_, index) => `line${index + 1}`).join('\n');
+
+  it('keeps comments whose surroundings touch in one hunk, each under its cited line', () => {
+    const { hunks, skippedAfter } = buildScriptReviewCodeHunks([placed(0, 8, 'line8'), placed(1, 12, 'line12')], source);
+    expect(hunks).toHaveLength(1);
+    expect(hunks[0]!.skippedBefore).toBe(2);
+    expect(skippedAfter).toBe(23);
+    expect(hunks[0]!.segments.map(({ lines, comments }) => [lines.at(-1)!.number, comments.map(({ index }) => index)])).toEqual([
+      [8, [0]],
+      [12, [1]],
+      [17, []],
+    ]);
+  });
+
+  it('separates distant comments and counts the lines between them', () => {
+    const { hunks } = buildScriptReviewCodeHunks([placed(0, 3, 'line3'), placed(1, 30, 'line30')], source);
+    expect(hunks.map(({ skippedBefore }) => skippedBefore)).toEqual([0, 16]);
+  });
+
+  it('highlights a line cited twice in the stronger risk', () => {
+    const { hunks } = buildScriptReviewCodeHunks([placed(0, 8, 'line8', 'low'), placed(1, 8, 'line8', 'high')], source);
+    expect(hunks[0]!.segments[0]!.lines.at(-1)!.risk).toBe('high');
+    expect(hunks[0]!.segments[0]!.comments).toHaveLength(2);
+  });
+
+  it('shows a comment that does not match the text as its excerpt, apart from the context', () => {
+    const { hunks } = buildScriptReviewCodeHunks([placed(0, 8, 'line8'), placed(1, 9, 'other();')], source);
+    expect(hunks.map(({ inContext }) => inContext)).toEqual([true, false]);
+    expect(hunks[1]!.segments[0]!.lines.map(({ number }) => number)).toEqual([9]);
+    expect(buildScriptReviewCodeHunks([placed(1, 9, 'other();')], null).skippedAfter).toBe(0);
+  });
+
+  it('gives each comment on a very long line its own cut of that line', () => {
+    const long = `${'a'.repeat(3_000)}first${'b'.repeat(3_000)}second`;
+    const at = (index: number, column: number, snippet: string): ScriptReviewCommentView => ({
+      ...placed(index, 1, snippet),
+      location: { startLine: 1, startColumn: column, endLine: 1, endColumn: column + snippet.length },
+    });
+    const { hunks } = buildScriptReviewCodeHunks([at(0, 3_001, 'first'), at(1, 6_006, 'second')], long);
+    expect(hunks).toHaveLength(2);
+    const shown = hunks.map((hunk) => hunk.segments[0]!.lines[0]!.text.segments.map(({ text }) => text).join(''));
+    expect(shown[0]).toContain('first');
+    expect(shown[1]).toContain('second');
   });
 });

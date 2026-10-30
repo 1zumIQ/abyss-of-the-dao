@@ -20,7 +20,7 @@ Flagship key is on, configures the Agent, Workflow, Sandbox, settings object,
 AI Gateway binding, provider secrets and report cleanup Queue that run them,
 binds Script Review's decision participant into Review's decision step and its
 report cleanup participant into Editor's unpublished package deletion, and
-mounts the analysis section in Review's submission view.
+mounts the analysis section in Review's submission workspace.
 
 ## Package boundaries
 
@@ -653,8 +653,8 @@ explicit server/runtime entries; its SDK-free Workflow core (`/workflow/*`)
 sequences the stages behind interfaces those runtimes implement. Models,
 findings and report UI do not import Workflow, Agent or Sandbox execution: the
 report panel (`/ui/ReportPanel`, over the `/domain/report-view` view model)
-reaches only Script Review's domain contracts, i18n and Registry's safe
-Markdown, and the analysis section (`/ui/AnalysisSection`, with its data hook
+reaches only Script Review's domain contracts, i18n, shared UI primitives and
+Registry's safe Markdown, and the analysis section (`/ui/AnalysisSection`, with its data hook
 `/ui/data/hooks`) adds only shared UI and Workshop Client helpers, which runtime
 boundary case G13 checks. The review page's analysis view and retry routes
 reach no analysis execution, decision operation or Publication execution
