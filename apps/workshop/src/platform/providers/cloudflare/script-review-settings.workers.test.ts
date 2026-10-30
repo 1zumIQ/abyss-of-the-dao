@@ -15,7 +15,7 @@ function sqliteStorage() {
       sql: {
         exec(query: string, ...bindings: (string | number | null)[]) {
           const statement = database.prepare(query);
-          const rows = /^\s*SELECT/iu.test(query) ? statement.all(...bindings) : (statement.run(...bindings), []);
+          const rows = /^\s*(SELECT|PRAGMA)/iu.test(query) ? statement.all(...bindings) : (statement.run(...bindings), []);
           return { toArray: () => rows.map((row) => ({ ...row })) };
         },
       },
@@ -31,10 +31,18 @@ it('creates its tables with defaults and reads the operator-edited rows undecode
   // Operators insert rows directly, as the Cloudflare data studio does.
   database.exec(`INSERT INTO providers (provider, access, api_key_secret)
     VALUES ('anthropic', 'anthropic', 'SCRIPT_REVIEW_AGENT_KEY_ANTHROPIC')`);
-  database.exec(`INSERT INTO agent (id, provider, model, effort) VALUES (1, 'anthropic', 'claude-opus-5-5', 'high')`);
+  database.exec(`INSERT INTO agent (id, provider, model, effort, sdk_revision)
+    VALUES (1, 'anthropic', 'claude-opus-5-5', 'high', 'ce2ff60fb88551e927fe5f645aef80ef5b0b4aa8')`);
   const rows = await settings.readAgentSettings();
   expect(rows).toEqual({
-    agent: { provider: 'anthropic', model: 'claude-opus-5-5', effort: 'high', max_steps: 120, prompt_timeout_minutes: 10 },
+    agent: {
+      provider: 'anthropic',
+      model: 'claude-opus-5-5',
+      effort: 'high',
+      max_steps: 120,
+      prompt_timeout_minutes: 10,
+      sdk_revision: 'ce2ff60fb88551e927fe5f645aef80ef5b0b4aa8',
+    },
     providers: [{
       provider: 'anthropic',
       access: 'anthropic',

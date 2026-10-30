@@ -71,6 +71,7 @@ const agentSettings = {
   effort: null,
   maxSteps: 120,
   promptTimeoutMinutes: 10,
+  sdkRevision: 'ce2ff60fb88551e927fe5f645aef80ef5b0b4aa8',
 } as const;
 const configuredAgent: ScriptReviewAgentConfiguration = {
   kind: 'configured',

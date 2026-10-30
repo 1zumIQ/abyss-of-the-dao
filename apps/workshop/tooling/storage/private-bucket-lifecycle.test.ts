@@ -78,7 +78,7 @@ describe('Script Review artifacts lifecycle plan', () => {
     ['package storage', expiryRule('expire-packages', { prefix: 'packages/' })],
     ['one package', expiryRule('expire-package', { prefix: 'packages/x' })],
     ['all of Script Review', expiryRule('expire-script-review', { prefix: 'script-review/' })],
-    ['a reference snapshot', expiryRule('expire-reference', { prefix: 'script-review/references/abc' })],
+    ['a review SDK publication', expiryRule('expire-reference', { prefix: 'script-review/references/abc' })],
     ['package storage while disabled', expiryRule('expire-packages', { prefix: 'packages/' }, false)],
     ['the artifacts prefix under another id', expiryRule('artifacts-30d', { prefix: 'script-review/artifacts/' })],
     ['part of the artifacts prefix', expiryRule('evaluations-7d', { prefix: 'script-review/artifacts/evaluations/' })],

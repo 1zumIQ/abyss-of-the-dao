@@ -1,6 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { SCRIPT_REVIEW_TAVERN_HELPER } from '@daoyuan/script-review/domain/references';
 import type { ScriptReviewComment } from '@daoyuan/script-review/domain/report';
 import type { ScriptReviewSubject } from '@daoyuan/script-review/server/persistence';
 import { scriptReviewScriptFixture } from '@daoyuan/script-review/testing/script-fixtures';
@@ -16,8 +15,24 @@ const clean = scriptReviewScriptFixture('clean');
 const injection = scriptReviewScriptFixture('prompt-injection-comments');
 const derivedCode = 'const decoded = atob(payload);\nnew Function(decoded)();\n';
 
+const sdkRevision = 'ce2ff60fb88551e927fe5f645aef80ef5b0b4aa8';
+const helperRevision = 'e71c990607f6c92127151b1f8dad6c79fa03966e';
+const sdkManifest = {
+  revision: sdkRevision,
+  contract: 1,
+  tavernHelper: { revision: helperRevision, packageVersion: '4.11.3' },
+  network: { allow: ['registry.npmjs.org'] },
+  trusted: ['AGENTS.md'],
+};
 const settingsRows = {
-  agent: { provider: 'gateway', model: 'openai/gpt-5.5', effort: 'high', max_steps: 120, prompt_timeout_minutes: 10 },
+  agent: {
+    provider: 'gateway',
+    model: 'openai/gpt-5.5',
+    effort: 'high',
+    max_steps: 120,
+    prompt_timeout_minutes: 10,
+    sdk_revision: sdkRevision,
+  },
   providers: [{ provider: 'gateway', access: 'ai-gateway', base_url: null, api_key_secret: null, gateway: null }],
 };
 const analysedInput = { attemptId, submissionId, snapshotHash: 'b'.repeat(64), scriptEntryIds: [] };
@@ -83,8 +98,8 @@ function harness(options: Readonly<{
   const runtime: ScriptReviewAgentRuntime = {
     readSettings: vi.fn(async () => settingsRows),
     credentialAvailable: vi.fn(async () => true),
-    referencesAvailable: vi.fn(async () => true),
-    prepare: vi.fn(async () => undefined),
+    readSdkManifest: vi.fn(async () => sdkManifest),
+    prepare: vi.fn(async () => true),
     clearTurn: vi.fn(async () => undefined),
     ...options.runtime,
   };
@@ -153,8 +168,8 @@ describe('Script Review Agent stage', () => {
         kind: 'configured',
         settings: { model: 'openai/gpt-5.5', effort: 'high' },
         references: [
-          { name: 'tavern-helper', revision: SCRIPT_REVIEW_TAVERN_HELPER.revision },
-          { name: 'project-documents', revision: expect.stringMatching(/^[0-9a-f]{64}$/u) },
+          { name: 'tavern-helper', revision: helperRevision },
+          { name: 'project-documents', revision: sdkRevision },
         ],
       });
   });
@@ -165,7 +180,7 @@ describe('Script Review Agent stage', () => {
       readSettings: async () => ({ ...settingsRows, agent: { ...settingsRows.agent, max_steps: 0 } }),
     }, 'SCRIPT_REVIEW_AGENT_SETTINGS_INVALID'],
     ['a missing credential', { credentialAvailable: async () => false }, 'SCRIPT_REVIEW_AGENT_UNCONFIGURED'],
-    ['no reference snapshot', { referencesAvailable: async () => false }, 'SCRIPT_REVIEW_AGENT_REFERENCES_UNAVAILABLE'],
+    ['an SDK commit that is not published here', { readSdkManifest: async () => null }, 'SCRIPT_REVIEW_AGENT_REFERENCES_UNAVAILABLE'],
   ];
   it.each(unavailableCases)('reports an unavailable Agent for %s as retryable', async (_case, runtime, code) => {
     const { stage } = harness({ runtime });
@@ -275,6 +290,16 @@ describe('Script Review Agent stage', () => {
       failure: { code: 'SCRIPT_REVIEW_AGENT_TIMEOUT' },
     });
     expect(fake.prompts).toHaveLength(1);
+  });
+
+  it('prompts nothing in an environment without containers, and may be retried', async () => {
+    const { stage } = harness({ runtime: { prepare: vi.fn(async () => false) } });
+    const { step, prompts } = fakeStep(answer());
+    await expect(review(stage, step)).resolves.toMatchObject({
+      outcome: 'failed',
+      failure: { code: 'SCRIPT_REVIEW_SANDBOX_UNAVAILABLE', retryable: true },
+    });
+    expect(prompts).toEqual([]);
   });
 
   it('prompts nothing when the frozen source no longer verifies', async () => {
