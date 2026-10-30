@@ -73,7 +73,9 @@ export default {
     'rules.tavern-projection': ['domain.tavern', 'rule-engine.engine', 'rules.tavern-projection.kinds'],
     'rules.tavern-projection.kinds': ['domain.tavern'],
     'rules.transport': [
-      'domain.crypto',
+      'crypto.ed25519',
+      'crypto.errors',
+      'crypto.sha256',
       'domain.dymod',
       'domain.entry-content',
       'domain.entry-content.facts',

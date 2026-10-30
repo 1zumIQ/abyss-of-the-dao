@@ -1,7 +1,7 @@
-import { webcrypto } from 'node:crypto';
 import { IDBFactory } from 'fake-indexeddb';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
+import { nativeSubtleForTest } from '@daoyuan/crypto/testing/native-subtle';
 import {
   DAOYUAN_WIKI_LEGAL_VERSION,
   DPOP_GRANT_AUDIENCE,
@@ -22,7 +22,6 @@ import {
   decodeDpopPersistentState,
 } from './dpop-persistence';
 
-const crypto = webcrypto as unknown as Crypto;
 
 function encodedJson(value: unknown): string {
   return Buffer.from(JSON.stringify(value), 'utf8').toString('base64url');
@@ -35,7 +34,7 @@ async function thumbprint(publicJwk: JsonWebKey): Promise<string> {
     x: publicJwk.x,
     y: publicJwk.y,
   });
-  const digest = await crypto.subtle.digest(
+  const digest = await nativeSubtleForTest().digest(
     'SHA-256',
     new TextEncoder().encode(canonical),
   );
@@ -83,12 +82,12 @@ function legacyGrant(jkt: string, now = Date.now()): string {
 }
 
 async function credential(now = Date.now()): Promise<AuthDpopPersistentCredential> {
-  const key = await crypto.subtle.generateKey(
+  const key = await nativeSubtleForTest().generateKey(
     { name: 'ECDSA', namedCurve: 'P-256' },
     false,
     ['sign', 'verify'],
   ) as CryptoKeyPair;
-  const exported = await crypto.subtle.exportKey('jwk', key.publicKey);
+  const exported = await nativeSubtleForTest().exportKey('jwk', key.publicKey);
   const publicJwk = {
     crv: exported.crv,
     kty: exported.kty,
@@ -172,7 +171,7 @@ describe('persistent DPoP browser credential', () => {
 
   it('atomically persists a non-exportable key and restores it for signing', async () => {
     const factory = new IDBFactory() as unknown as IDBFactory;
-    const first = createDefaultDpopStoragePort({ indexedDB: factory, crypto });
+    const first = createDefaultDpopStoragePort({ indexedDB: factory });
     const baseline = await first.read();
     expect(baseline.kind).toBe('success');
     if (baseline.kind !== 'success') return;
@@ -184,7 +183,7 @@ describe('persistent DPoP browser credential', () => {
     );
     expect(installed.kind).toBe('committed');
 
-    const rebuilt = createDefaultDpopStoragePort({ indexedDB: factory, crypto });
+    const rebuilt = createDefaultDpopStoragePort({ indexedDB: factory });
     const restored = await rebuilt.read();
     expect(restored.kind).toBe('success');
     if (restored.kind !== 'success' || !restored.state.credential) {
@@ -196,19 +195,19 @@ describe('persistent DPoP browser credential', () => {
     });
     expect(restored.state.generation).not.toBe(baseline.state.generation);
     expect(restored.state.credential.privateKey.extractable).toBe(false);
-    await expect(crypto.subtle.exportKey('jwk', restored.state.credential.privateKey))
+    await expect(nativeSubtleForTest().exportKey('jwk', restored.state.credential.privateKey))
       .rejects.toThrow();
 
     const message = new TextEncoder().encode('restored-key-can-sign');
-    const signature = await crypto.subtle.sign(
+    const signature = await nativeSubtleForTest().sign(
       { name: 'ECDSA', hash: 'SHA-256' },
       restored.state.credential.privateKey,
       message,
     );
-    const publicKey = await crypto.subtle.importKey(
+    const publicKey = await nativeSubtleForTest().importKey(
       'jwk', value.publicJwk, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify'],
     );
-    await expect(crypto.subtle.verify(
+    await expect(nativeSubtleForTest().verify(
       { name: 'ECDSA', hash: 'SHA-256' }, publicKey, signature, message,
     )).resolves.toBe(true);
     expect(Object.keys(await readRaw(factory, DPOP_ACTIVE_STATE_KEY) as object).sort())
@@ -217,7 +216,7 @@ describe('persistent DPoP browser credential', () => {
 
   it('keeps a structurally valid expired grant for typed server reauthentication', async () => {
     const factory = new IDBFactory() as unknown as IDBFactory;
-    const repository = createDefaultDpopStoragePort({ indexedDB: factory, crypto });
+    const repository = createDefaultDpopStoragePort({ indexedDB: factory });
     const baseline = await repository.read();
     expect(baseline.kind).toBe('success');
     if (baseline.kind !== 'success') return;
@@ -233,7 +232,6 @@ describe('persistent DPoP browser credential', () => {
 
     const restored = await createDefaultDpopStoragePort({
       indexedDB: factory,
-      crypto,
     }).read();
     expect(restored).toMatchObject({
       kind: 'success',
@@ -249,7 +247,7 @@ describe('persistent DPoP browser credential', () => {
 
   it('allows only one concurrent generation compare-and-swap winner', async () => {
     const factory = new IDBFactory() as unknown as IDBFactory;
-    const repository = createDefaultDpopStoragePort({ indexedDB: factory, crypto });
+    const repository = createDefaultDpopStoragePort({ indexedDB: factory });
     const baseline = await repository.read();
     expect(baseline.kind).toBe('success');
     if (baseline.kind !== 'success') return;
@@ -275,7 +273,7 @@ describe('persistent DPoP browser credential', () => {
 
   it('repairs only the active record and recreates only its own malformed database', async () => {
     const factory = new IDBFactory() as unknown as IDBFactory;
-    const repository = createDefaultDpopStoragePort({ indexedDB: factory, crypto });
+    const repository = createDefaultDpopStoragePort({ indexedDB: factory });
     await repository.read();
     const previousCredential = await credential();
     const previousGeneration = crypto.randomUUID();
@@ -333,7 +331,6 @@ describe('persistent DPoP browser credential', () => {
 
     const recovered = await createDefaultDpopStoragePort({
       indexedDB: malformedFactory,
-      crypto,
     }).read();
     expect(recovered).toMatchObject({
       kind: 'success',
@@ -345,5 +342,18 @@ describe('persistent DPoP browser credential', () => {
     );
     expect(unrelatedStillExists.objectStoreNames.contains('records')).toBe(true);
     unrelatedStillExists.close();
+  });
+
+  it.each([
+    ['without SubtleCrypto', { randomUUID: () => globalThis.crypto.randomUUID() }],
+    ['without a secure UUID', { subtle: nativeSubtleForTest() }],
+  ])('stays unavailable %s, because the credential model has no fallback', (_label, api) => {
+    const factory = new IDBFactory();
+    vi.stubGlobal('crypto', api);
+    try {
+      expect(createDefaultDpopStoragePort({ indexedDB: factory }).isSupported()).toBe(false);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

@@ -111,6 +111,7 @@
     "@daoyuan/auth": "workspace:*",
     "@daoyuan/blob": "workspace:*",
     "@daoyuan/card-data": "workspace:*",
+    "@daoyuan/crypto": "workspace:*",
     "@daoyuan/database": "workspace:*",
     "@daoyuan/domain": "workspace:*",
     "@daoyuan/i18n": "workspace:*",

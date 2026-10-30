@@ -20,7 +20,7 @@ export default {
     'monitoring.failure-phase': ['monitoring.redaction', 'monitoring.tracing'],
     'monitoring.response-lifecycle': ['monitoring.failure-phase'],
     'monitoring.tracing': ['monitoring.redaction'],
-    'monitoring.sentry': ['monitoring.redaction'],
+    'monitoring.sentry': ['crypto.native', 'monitoring.redaction'],
     'monitoring.sentry-error-data': ['monitoring.redaction', 'monitoring.sentry'],
     'monitoring.cloudflare-sentry': ['monitoring.sentry-error-data', 'monitoring.sentry'],
     'monitoring.browser-sentry': [
