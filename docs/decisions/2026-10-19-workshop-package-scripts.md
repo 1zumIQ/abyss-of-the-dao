@@ -39,6 +39,10 @@
 > attempt, with keys in named Worker secrets. The Tavern Helper reference is a
 > pinned snapshot of the uncommitted JS-Slash-Runner checkout in the private
 > bucket.
+>
+> Revised on 2026-10-30: the Agent's instructions, documents and references come
+> from a [published review SDK](./2026-10-30-script-review-sdk.md), and it runs
+> commands in its own sandbox instead of using skills and read-only tools.
 
 Native package-script support is delivered through the specification's
 [implementation milestones](../compose/spec/workshop-package-scripts.md#implementation-milestones).

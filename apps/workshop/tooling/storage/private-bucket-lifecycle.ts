@@ -11,7 +11,7 @@ const SCRIPT_REVIEW_ARTIFACTS_MAX_AGE_SECONDS = 90 * 86_400;
 
 /**
  * Prefixes no other rule may expire: package storage, which holds formal
- * Script Review reports, the pinned reference snapshots, and the artifacts
+ * Script Review reports, the review SDK publications, and the artifacts
  * prefix this rule owns.
  */
 const RESERVED_PREFIXES = Object.freeze([
@@ -78,7 +78,7 @@ function expiryConflict(prefix: string): string | undefined {
  * Plans exactly one 90-day expiry rule on Script Review's artifacts prefix:
  * appended when absent, replaced in place when it drifted. Refuses buckets
  * where another expiry rule, enabled or not, could delete formal reports or
- * reference snapshots or competes for the artifacts prefix.
+ * review SDK publications or competes for the artifacts prefix.
  */
 export function planScriptReviewArtifactsLifecycle(current: unknown): LifecyclePlan {
   const rules = lifecycleRulesSchema.parse(current);

@@ -39,12 +39,16 @@ export class WorkshopScriptReviewSettings extends DurableObject<CloudflareEnv> {
       max_steps INTEGER NOT NULL DEFAULT ${SCRIPT_REVIEW_AGENT_DEFAULTS.maxSteps},
       prompt_timeout_minutes INTEGER NOT NULL DEFAULT ${SCRIPT_REVIEW_AGENT_DEFAULTS.promptTimeoutMinutes}
     )`);
+    const agentColumns = ctx.storage.sql.exec<{ name: string }>('PRAGMA table_info(agent)').toArray();
+    if (!agentColumns.some(({ name }) => name === 'sdk_revision')) {
+      ctx.storage.sql.exec('ALTER TABLE agent ADD COLUMN sdk_revision TEXT');
+    }
   }
 
   async readAgentSettings(): Promise<{ agent: SettingsRow | null; providers: SettingsRow[] }> {
     const { sql } = this.ctx.storage;
     const [agent] = sql.exec<SettingsRow>(
-      'SELECT provider, model, effort, max_steps, prompt_timeout_minutes FROM agent WHERE id = 1',
+      'SELECT provider, model, effort, max_steps, prompt_timeout_minutes, sdk_revision FROM agent WHERE id = 1',
     ).toArray();
     const providers = sql.exec<SettingsRow>(
       'SELECT provider, access, base_url, api_key_secret, gateway FROM providers',

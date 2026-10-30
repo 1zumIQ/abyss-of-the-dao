@@ -36,11 +36,11 @@ const subject = {
 };
 
 describe('Script Review Agent policy', () => {
-  it('allows only reading, searching, skills and loading or searching context', () => {
-    for (const name of ['read', 'ls', 'find', 'grep', 'activate_skill', 'read_skill_resource', 'search_context']) {
+  it('allows only reading, searching, checking a draft and commands in the sandbox', () => {
+    for (const name of ['read', 'ls', 'find', 'grep', 'check_review_answer', 'run_command']) {
       expect(scriptReviewAgentToolAllowed(name)).toBe(true);
     }
-    for (const name of ['write', 'edit', 'delete', 'exec', 'publish', 'run_skill_script', 'fetch', 'set_context', 'unknown']) {
+    for (const name of ['write', 'edit', 'delete', 'exec', 'publish', 'activate_skill', 'run_skill_script', 'fetch', 'set_context', 'unknown']) {
       expect(scriptReviewAgentToolAllowed(name)).toBe(false);
     }
   });
