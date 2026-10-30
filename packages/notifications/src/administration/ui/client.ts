@@ -31,11 +31,6 @@ export class NotificationAdministrationClientError extends Error implements Noti
     super(code, options);
     this.name = 'NotificationAdministrationClientError';
   }
-
-  /** The write committed, but recipients may not see it until discovery is retried. */
-  get partial(): boolean {
-    return this.code === 'DISCOVERY_UPDATE_FAILED';
-  }
 }
 
 export type NotificationOperation =
@@ -82,11 +77,8 @@ export function createNotificationAdministrationClient(host: Pick<
       }
       const error = notificationErrorCodec.currentSchema.safeParse(raw);
       if (error.success) {
-        const code = error.data.data.code;
-        // A discovery failure follows a committed write, so its outcome is known.
         throw new NotificationAdministrationClientError(
-          code, undefined, failureId, response.status,
-          mutating && response.status >= 500 && code !== 'DISCOVERY_UPDATE_FAILED',
+          error.data.data.code, undefined, failureId, response.status, mutating && response.status >= 500,
         );
       }
       if (!response.ok) {
@@ -123,8 +115,7 @@ export function createNotificationAdministrationClient(host: Pick<
   function failureDetails(error: unknown, operation: NotificationOperation): NotificationAdministrationFailureDetails | null {
     if (!(error instanceof NotificationAdministrationClientError)) return null;
     const details = host.describeFailure(error, operation);
-    if (operation === 'list_notifications' || operation === 'read_notification') return { ...details, outcome: null };
-    return error.partial ? { ...details, outcome: 'partial' } : details;
+    return operation === 'list_notifications' || operation === 'read_notification' ? { ...details, outcome: null } : details;
   }
 
   return Object.freeze({

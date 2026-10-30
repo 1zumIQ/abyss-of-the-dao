@@ -18,6 +18,7 @@
     "e2e/**/*.tsx"
   ],
   "exclude": [
-    "src/server/actors"
+    "src/worker/*.ts",
+    "testing/worker-harness.ts"
   ]
 }

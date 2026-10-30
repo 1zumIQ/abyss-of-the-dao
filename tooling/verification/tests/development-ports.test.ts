@@ -82,6 +82,7 @@ describe('developmentPort', () => {
     expect(developmentPort('workshop', {})).toBe(3001);
     expect(developmentPort('scripts', {})).toBe(3002);
     expect(developmentPort('check-ip', {})).toBe(3003);
+    expect(developmentPort('notifications', {})).toBe(3004);
   });
 
   it('shifts every zone by the configured offset', () => {
@@ -90,6 +91,7 @@ describe('developmentPort', () => {
     expect(developmentPort('workshop', environment)).toBe(4001);
     expect(developmentPort('scripts', environment)).toBe(4002);
     expect(developmentPort('check-ip', environment)).toBe(4003);
+    expect(developmentPort('notifications', environment)).toBe(4004);
   });
 });
 
