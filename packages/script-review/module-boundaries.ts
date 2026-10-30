@@ -4,21 +4,28 @@ const root = 'packages/script-review/src';
 
 export default {
   packageEntries: {
-    // Attempt and report contracts stay browser-safe for report presentation;
-    // attempt persistence, private report storage and the analysis Workflow
-    // core run on the server.
-    runtimeKind: (key) => key.startsWith('./domain') ? 'browser-safe' : 'server',
+    // Attempt and report contracts and the report view model are browser-safe;
+    // the report panel is client code over them; attempt persistence, private
+    // report storage and the analysis Workflow core run on the server.
+    runtimeKind: (key) => key.startsWith('./domain') ? 'browser-safe'
+      : key.startsWith('./ui/') ? 'client'
+        : 'server',
     toId: 'capability-directory',
-    // The script fixture corpus is a test-support entry, which only unit tests may import.
+    // The script and report fixtures are test-support entries, which only unit tests may import.
     skip: (key) => key.startsWith('./testing/'),
     grouping: 'directory',
-    areaRoots: [`${root}/domain`, `${root}/server`, `${root}/workflow`],
+    areaRoots: [`${root}/domain`, `${root}/server`, `${root}/ui`, `${root}/workflow`],
   },
   privateAreas: [
     // The Sandbox image's Node runner, which runs the analysis tools; Workers never import it.
     { id: 'script-review.sandbox', sourceRoot: `${root}/sandbox`, runtimeKind: 'build' },
   ],
   testSupportEntries: [
+    {
+      id: 'script-review.test.report-fixtures',
+      entryFile: 'packages/script-review/testing/report-fixtures.ts',
+      importPath: '@daoyuan/script-review/testing/report-fixtures',
+    },
     {
       id: 'script-review.test.script-fixtures',
       entryFile: 'packages/script-review/testing/script-fixtures.ts',
@@ -37,6 +44,8 @@ export default {
       'script-review.domain',
       'workflow-dispatch',
     ],
+    // Report prose goes through Registry's safe Markdown, as Review's script details do.
+    'script-review.ui': ['i18n.core', 'i18n.react', 'registry.ui', 'script-review.domain'],
     'script-review.workflow': [
       // The Tavern Helper module text that scans examine, as publishing validation reads it.
       'rules.entry',
