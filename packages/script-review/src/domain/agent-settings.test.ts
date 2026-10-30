@@ -12,6 +12,7 @@ import {
 // Literal v1 bytes: decoding them proves shipped administration views stay readable.
 const frozenViewV1 = '{"schemaVersion":1,"data":{"status":"configured","provider":{"id":"anthropic","access":"anthropic","baseUrl":null,"apiKeySecret":"SCRIPT_REVIEW_AGENT_KEY_ANTHROPIC","keyConfigured":true,"gateway":null},"model":"claude-opus-5-5","modelId":"anthropic:anthropic/claude-opus-5-5@high","effort":"high","maxSteps":120,"promptTimeoutMinutes":10}}';
 
+const sdkRevision = 'ce2ff60fb88551e927fe5f645aef80ef5b0b4aa8';
 const anthropic = {
   provider: 'anthropic',
   access: 'anthropic',
@@ -20,7 +21,7 @@ const anthropic = {
   gateway: null,
 };
 const gateway = { provider: 'gateway', access: 'ai-gateway', base_url: null, api_key_secret: null, gateway: null };
-const agent = { provider: 'anthropic', model: 'claude-opus-5-5', effort: 'high', max_steps: 120, prompt_timeout_minutes: 10 };
+const agent = { provider: 'anthropic', model: 'claude-opus-5-5', effort: 'high', max_steps: 120, prompt_timeout_minutes: 10, sdk_revision: sdkRevision };
 
 function rows(overrides: Partial<ScriptReviewAgentSettingsRows> = {}): ScriptReviewAgentSettingsRows {
   return { agent, providers: [anthropic, gateway], ...overrides };
@@ -43,6 +44,7 @@ describe('Script Review Agent settings', () => {
         effort: 'high',
         maxSteps: 120,
         promptTimeoutMinutes: 10,
+        sdkRevision,
       },
     });
     if (decoded.kind !== 'configured') throw new Error('expected settings');
@@ -88,6 +90,8 @@ describe('Script Review Agent settings', () => {
       agent: { ...agent, provider: 'gateway', model: 'gpt-5.5', effort: null },
     }, ['agent.model']],
     ['too many steps', { agent: { ...agent, max_steps: 500 } }, ['agent.max_steps']],
+    ['no SDK commit', { agent: { ...agent, sdk_revision: null } }, ['agent.sdk_revision']],
+    ['an SDK branch name', { agent: { ...agent, sdk_revision: 'main' } }, ['agent.sdk_revision']],
     ['a prompt timeout beyond thirty minutes', { agent: { ...agent, prompt_timeout_minutes: 31 } },
       ['agent.prompt_timeout_minutes']],
     ['a provider row that does not exist', { agent: { ...agent, provider: 'missing' } }, ['agent.provider']],
@@ -99,7 +103,8 @@ describe('Script Review Agent settings', () => {
 
   it('shows administrators whether the key is set, never the key', () => {
     const view = scriptReviewAgentSettingsView(decodeScriptReviewAgentSettings(rows()), () => true);
-    expect(scriptReviewAgentSettingsViewCodec.encode(view)).toEqual(JSON.parse(frozenViewV1));
+    const frozen = JSON.parse(frozenViewV1) as { schemaVersion: number; data: object };
+    expect(scriptReviewAgentSettingsViewCodec.encode(view)).toEqual({ ...frozen, data: { ...frozen.data, sdkRevision } });
     expect(scriptReviewAgentSettingsView({ kind: 'unconfigured' }, () => true)).toEqual({ status: 'unconfigured' });
     expect(scriptReviewAgentSettingsView({ kind: 'invalid', problems: ['agent.model'] }, () => true))
       .toEqual({ status: 'invalid', problems: ['agent.model'] });
@@ -126,6 +131,7 @@ describe('Script Review Agent settings', () => {
       { ...data, provider: providerWithoutFlag },
       { ...data, maxSteps: 0 },
       { ...data, promptTimeoutMinutes: 31 },
+      { ...data, sdkRevision: 'main' },
       { ...data, provider: { ...data.provider, apiKeySecret: 'WORKSHOP_DATABASE_URL' } },
     ]) {
       expect(scriptReviewAgentSettingsViewCodec.safeDecode({ schemaVersion: 1, data: broken }).success).toBe(false);

@@ -1,6 +1,8 @@
 import { createSingleVersionEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
+import { scriptReviewSdkRevisionSchema } from '@daoyuan/script-review/domain/references';
+
 const ScriptReviewAgentSettingsViewSchemaVersion = 1 as const;
 
 /** How the Agent reaches its model: three direct provider APIs or Cloudflare AI Gateway. */
@@ -64,13 +66,14 @@ const providerRowSchema = z.object({
   }
 });
 
-/** The singleton `agent` row: which provider and model review, and their budget. */
+/** The singleton `agent` row: which provider and model review, their budget and the SDK commit they use. */
 const agentRowSchema = z.object({
   provider: slugSchema,
   model: modelSchema,
   effort: effortSchema,
   max_steps: maxStepsSchema,
   prompt_timeout_minutes: promptTimeoutMinutesSchema,
+  sdk_revision: scriptReviewSdkRevisionSchema,
 });
 
 export type ScriptReviewAgentAccess = z.infer<typeof scriptReviewAgentAccessSchema>;
@@ -94,6 +97,8 @@ export type ScriptReviewAgentSettings = Readonly<{
   effort: string | null;
   maxSteps: number;
   promptTimeoutMinutes: number;
+  /** The published review SDK commit the review runs on. */
+  sdkRevision: string;
 }>;
 
 /** The settings tables' rows, undecoded: operators edit them directly, so every read validates them. */
@@ -148,6 +153,7 @@ export function decodeScriptReviewAgentSettings(rows: ScriptReviewAgentSettingsR
       effort,
       maxSteps: agent.data.max_steps,
       promptTimeoutMinutes: agent.data.prompt_timeout_minutes,
+      sdkRevision: agent.data.sdk_revision,
     },
   };
 }
@@ -177,6 +183,8 @@ const settingsViewSchemaV1 = z.discriminatedUnion('status', [
     effort: effortSchema,
     maxSteps: maxStepsSchema,
     promptTimeoutMinutes: promptTimeoutMinutesSchema,
+    /** Absent from views written before settings named an SDK commit. */
+    sdkRevision: scriptReviewSdkRevisionSchema.optional(),
   }),
   z.object({ status: z.literal('unconfigured') }),
   z.object({ status: z.literal('invalid'), problems: z.array(z.string().min(1).max(200)).max(32) }),
@@ -206,5 +214,6 @@ export function scriptReviewAgentSettingsView(
     effort: settings.effort,
     maxSteps: settings.maxSteps,
     promptTimeoutMinutes: settings.promptTimeoutMinutes,
+    sdkRevision: settings.sdkRevision,
   };
 }

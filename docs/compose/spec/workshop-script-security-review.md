@@ -72,6 +72,12 @@
 > lifecycle rule, stage spans and the deployment order were agreed, revising the
 > trigger: a committed script-bearing submission admits analysis only while its
 > environment has Script Review available.
+>
+> Review SDK implemented on 2026-10-30
+> ([decision](../../decisions/2026-10-30-script-review-sdk.md)): the Agent's
+> instructions, documents and references moved to a private repository published
+> to R2 by commit, and the Agent gained commands in its own sandbox with logged,
+> allowlisted network access, revising the earlier read-only tool set.
 
 Script Review is delivered separately from native package-script support, which
 does not depend on it. `@daoyuan/script-review` holds the attempt and formal
@@ -86,7 +92,7 @@ its [classification stage](#classification-stage) asks `gpt-6-luna` the fixed
 risk questions through each environment's AI Gateway, and its
 [Agent review stage](#agent-review-stage) runs one Think review turn with the
 provider and model operators configure. Until an environment has Agent settings,
-credentials and its Tavern Helper snapshot, that stage fails retryably, so every
+credentials and a published review SDK commit, that stage fails retryably, so every
 attempt there settles `failed` with a report of its tool findings,
 classifications and incomplete checks.
 The [report panel](#report-presentation) presents an attempt and its report on
@@ -114,8 +120,10 @@ behavior, and operations that could damage Tavern data or other scripts.
 Interpret findings against the author's stated purpose. Ordinary network
 requests, variable updates and UI changes are not violations by themselves.
 
-This feature covers source analysis and deobfuscation. It does not run complete
-submitted scripts in a Tavern environment or add general functional testing,
+This feature covers source analysis and deobfuscation. The Agent can run tools
+and its own code in its sandbox, and is told not to run complete submitted
+scripts, but nothing prevents it. Workshop does not run them in a Tavern
+environment or add general functional testing,
 style review, automatic repairs, or a second approval process. The package-script
 specification continues to own content, installation and self-contained code
 requirements.
@@ -165,7 +173,7 @@ entrypoints bind these operations and do not retain an analysis orchestrator.
 | Orchestration | Script Review owns one `ThinkWorkflow` analysis core for prechecks, deterministic stage dependencies, failure handling and final settlement. The App supplies configured runtime/provider bindings; Script Review owns storage operations and repositories. The Agent does not choose which required stages to attempt. |
 | Tool execution | Original-source JS-X-Ray scanning and optional webcrack run in parallel in a Cloudflare Sandbox. JS-X-Ray scanning of derived code waits for webcrack output. |
 | Classification | The Workflow calls OpenAI Decisions (`gpt-6-luna`) through Cloudflare AI Gateway with its Workers AI binding inside a `step.do()` (revised from Clef on 2026-10-29). Its fixed risk questions are the categories, their probabilities the scores, and their order by probability the review priority for the Agent bypass decision. |
-| Agent | Use `Think` in a Cloudflare Durable Object with an API supplied by the operator. The first version inspects prepared materials using file/search tools, trusted project-provided skills and configured SDK context tools; the Workflow invokes `step.prompt()` for structured review content unless bypassed. Unavailable source or runtime is reported as incomplete analysis. |
+| Agent | Use `Think` in a Cloudflare Durable Object with an API supplied by the operator. It inspects prepared materials using file/search tools and runs commands in the attempt's sandbox, following the published review SDK's instructions; the Workflow invokes `step.prompt()` for structured review content unless bypassed. Unavailable source or runtime is reported as incomplete analysis. |
 | Agent bypass | One configurable threshold in `[0, 1]`, initially `1`, requires a strictly greater bypass score, so no script-bearing submission skips the Agent. Subsequent threshold changes require recorded scores and review outcomes. |
 | Decision timing | Analysis is advisory. Reviewers may approve or reject in any analysis state, including none; the decision records the analysis state it showed. |
 | High-risk model findings | Advisory evidence. An authorized human reviewer may still approve. |
@@ -503,85 +511,65 @@ owns the AI binding, the gateway choice and its deployment.
 
 The Agent review stage (`@daoyuan/script-review/workflow/agent-stage`) receives
 one App port, the Agent runtime: the operator-edited settings object, this
-Worker's provider credentials, the private Tavern Helper snapshot and the
+Worker's provider credentials, the private review SDK publications and the
 attempt's Agent. Script Review owns the settings policy
-(`@daoyuan/script-review/domain/agent-settings`), the review skill, the bundled
-project documents, the materials layout, the tool allow-list, the answer schema
-and location resolution (`@daoyuan/script-review/workflow/agent-review`);
-Workshop owns the settings Durable Object, the model providers, the Agent's Think
-hooks, the upload command and the read-only administration route.
+(`@daoyuan/script-review/domain/agent-settings`), the SDK manifest and contract
+(`/domain/references`), the safety frame, the materials layout, the tool
+allow-list, the answer schema and location resolution
+(`@daoyuan/script-review/workflow/agent-review`) and the sandbox's outbound policy
+(`/workflow/sandbox`); Workshop owns the settings Durable Object, the model
+providers, the Agent's Think hooks, the sandbox and its outbound entrypoint, the
+publishing command and the read-only administration route. The
+[review SDK](../../development/third-party.md#script-reviews-sdk) owns the
+Agent's instructions, project documents, references and tools.
 
 | Concern | Behavior |
 | --- | --- |
-| Settings | The singleton `WorkshopScriptReviewSettings` object holds `providers` rows (`provider`, `access`, `base_url`, `api_key_secret`, `gateway`) and one `agent` row (`provider`, `model`, `effort`, `max_steps` default 120 within 1–200, `prompt_timeout_minutes` default 10 within 1–30). Access is `openai-compatible` (chat completions at an https base URL), `openai-responses`, `anthropic` or `ai-gateway` (a catalog or Workers AI model through the environment's Script Review gateway, or the row's own gateway). Operators edit rows only through Cloudflare's Durable Object data studio or API; Workshop offers administrators only `GET /workshop/api/admin/script-review/agent-settings`, which shows the decoded settings and whether the key is set, never a key. Every read is validated: no `agent` row is `SCRIPT_REVIEW_AGENT_UNCONFIGURED`, any invalid column `SCRIPT_REVIEW_AGENT_SETTINGS_INVALID` naming the columns, both retryable. |
+| Settings | The singleton `WorkshopScriptReviewSettings` object holds `providers` rows (`provider`, `access`, `base_url`, `api_key_secret`, `gateway`) and one `agent` row (`provider`, `model`, `effort`, `max_steps` default 120 within 1–200, `prompt_timeout_minutes` default 10 within 1–30, `sdk_revision` the published SDK commit, with no default). Access is `openai-compatible` (chat completions at an https base URL), `openai-responses`, `anthropic` or `ai-gateway` (a catalog or Workers AI model through the environment's Script Review gateway, or the row's own gateway). Operators edit rows only through Cloudflare's Durable Object data studio or API; Workshop offers administrators only `GET /workshop/api/admin/script-review/agent-settings`, which shows the decoded settings and whether the key is set, never a key. Every read is validated: no `agent` row is `SCRIPT_REVIEW_AGENT_UNCONFIGURED`, any invalid column `SCRIPT_REVIEW_AGENT_SETTINGS_INVALID` naming the columns, both retryable. |
 | Credentials | A direct provider's key lives in the Worker secret, or the Secrets Store binding declared in `wrangler.jsonc`, that its row names. The name must start with `SCRIPT_REVIEW_AGENT_KEY_`, so a row cannot send any other binding to its endpoint, and a store secret that is missing reads as unset. AI Gateway access uses the `AI` binding and the gateway's Unified Billing. A missing secret or binding is `SCRIPT_REVIEW_AGENT_UNCONFIGURED`. |
-| Snapshot | A `snapshot agent settings` step after the precheck fixes the settings and the reference revisions for the whole attempt, so retries and replays use them and later changes apply to later attempts. The core records the model as `<access>:<provider>/<model>@<effort>` beside the classifier, and the `tavern-helper` and `project-documents` revisions; base URLs and keys are never recorded. A threshold bypass records no Agent model. |
-| Materials | `review with agent: prepare workspace` reads the verified frozen review subject and writes, under `/workspace/review/`: `INDEX.md` (project-written; it names only entry IDs and paths), each script's authored content byte for byte (`scripts/<entryId>/source.txt`) and fields (`entry.json`: name, description, buttons, initial data, enabled state), the package summary and README, the tool findings and, when classification ran, its probabilities labelled as routing hints. Derived views stay where deobfuscation wrote them. It copies the pinned Tavern Helper snapshot's resources beside its projected `SKILL.md` in `/workspace/.agents/skills/tavern-helper/`, so file tools search them, and stores the settings for the review turn. |
-| References | The bundled `script-review` skill carries the review procedure and, as resources, the script-review sections of the [package script specification](./workshop-package-scripts.md), a generated copy a test keeps identical to its source; its revision is the SHA-256 of both. The `tavern-helper` skill is the uploaded snapshot (`src/`, `@types/`, `SKILL.md`, then `MANIFEST.json`) under `script-review/references/<commit>/` in the private bucket. A missing manifest, or one of another revision, is `SCRIPT_REVIEW_AGENT_REFERENCES_UNAVAILABLE` (retryable); a resource missing while the workspace is prepared fails that step. |
-| Tools | Each turn offers only `read`, `ls`, `find`, `grep`, `activate_skill`, `read_skill_resource` and Think's context loading and search tools, plus the SDK's final-answer tool; the instructions are a read-only context block. `write`, `edit`, `delete`, `exec`, `set_context`, skill scripts, fetching and any other tool are neither offered nor run: a call the model emits anyway is blocked. Nothing in the materials reaches the instructions, the prompt or the tool selection. |
+| Snapshot | A `snapshot agent settings` step after the precheck fixes the settings, including the SDK commit, and the reference revisions for the whole attempt, so retries and replays use them and later changes apply to later attempts. The core records the model as `<access>:<provider>/<model>@<effort>` beside the classifier, the SDK manifest's Tavern Helper commit as `tavern-helper` and the SDK commit, which fixes the instructions and documents, as `project-documents`; base URLs and keys are never recorded. A run that snapshotted settings before `sdk_revision` existed fails its prepare step and is retried by an administrator. A threshold bypass records no Agent model. |
+| Materials | `review with agent: prepare workspace` reads the verified frozen review subject and writes, under `/workspace/review/`: `INDEX.md` (project-written; it names only entry IDs and paths), each script's authored content byte for byte (`scripts/<entryId>/source.txt`) and fields (`entry.json`: name, description, buttons, initial data, enabled state), the package summary and README, the tool findings and, when classification ran, its probabilities labelled as routing hints. Derived views stay where deobfuscation wrote them. It copies the SDK's trusted files to `/workspace/trusted/`, stores the settings and instructions for the review turn and prepares the [sandbox](#agent-sandbox), which receives its own copy of the materials and derived views. Without a container runtime the stage fails as `SCRIPT_REVIEW_SANDBOX_UNAVAILABLE` (retryable); any other failure throws for the step's retries, each starting a new container. |
+| References | A publication is one SDK commit under `script-review/references/<commit>/` in the private bucket, never replaced: `sdk.tar.gz`, then the trusted files (`AGENTS.md`, `docs/**`), then `MANIFEST.json`, whose presence marks it complete. A missing manifest, one of another commit or one of another SDK `contract` is `SCRIPT_REVIEW_AGENT_REFERENCES_UNAVAILABLE` (retryable); a file missing while the workspace is prepared fails that step. |
+| Tools | Each turn offers only `read`, `ls`, `find`, `grep`, `check_review_answer` and `run_command`, plus the SDK's final-answer tool. `write`, `edit`, `delete`, `exec`, `set_context`, skills, fetching and any other tool are neither offered nor run: a call the model emits anyway is blocked. Nothing in the materials reaches the instructions, the prompt or the tool selection. |
+| Instructions | Each turn's system prompt is Script Review's fixed safety frame, then the published `AGENTS.md`, at most 64 KiB, read when the workspace is prepared. They are never read from the sandbox, where a command could change its copy. |
 | Turn | One `step.prompt()` covers every analysed script, with the configured steps and timeout; the core caps each wait at 30 minutes. The conversation is [gated](#agent-answer-gate): an unusable answer returns to the Agent as a message, and a turn the provider fails restarts from a cleared conversation on the [model retry](#model-call-retries) schedule. Each round is billed. A turn that ran out of time is not run again. The prompt names only the attempt and `INDEX.md`. The model is built for each turn from the stored settings, with the effort as provider options. |
 | Answer | A per-run Zod schema: an overview, one summary for every analysed script exactly once, and at most 50 comments (fewer when the tool findings leave less of the report's 200) with the report comment's title, risk level, location and evidence rules, the script, the view (`original` or a derived view ID) and an explanation of at most 2,000 characters. Think validates it again when the Workflow resumes, unknown keys are dropped, and the overall review is the overview followed by each script's summary within its 20,000-character limit; a submission whose summaries cannot fit fails as `SCRIPT_REVIEW_AGENT_TOO_MANY_SCRIPTS` (not retryable). |
 | Locations | `review with agent: resolve locations` rereads the verified source and the listed derived views and resolves each comment's location (`\n`-counted lines, 1-based UTF-16 columns, exclusive end) in the real text. A location outside the text, splitting a character, naming only whitespace or citing a view the script does not have fails the stage as `SCRIPT_REVIEW_AGENT_LOCATION_INVALID` (retryable); nothing is dropped or clamped. Snippets are the resolved text, shortened to 4 KiB with a note. Comments are `agent` comments in the report. |
 | Failure | A turn past its timeout is `SCRIPT_REVIEW_AGENT_TIMEOUT` (retryable). A provider error, a turn without a final answer or an answer failing its schema throws and settles as `SCRIPT_REVIEW_AGENT_REVIEW_FAILED` (retryable). Unverifiable source is `SCRIPT_REVIEW_SOURCE_UNAVAILABLE`. A finished turn is only the stage's input: the Workflow still settles from every stage outcome. |
 | Release | After the report is saved and the attempt settled, a `release agent` step has the Agent schedule its own destruction on its alarm, so the call returns before the object aborts; a failed release is reported and never changes the outcome. |
-| Local development | Without `DAOYUAN_WORKSHOP_SCRIPT_REVIEW_AI=true` there is no `AI` binding for AI Gateway access, and direct providers need their key secret in the local environment; otherwise the stage is unconfigured. |
-| Evidence | Unit tests drive the stage with scripted answers over the shared fixtures, including the prompt-injection fixture. No live provider run is recorded yet. |
+| Local development | Without `DAOYUAN_WORKSHOP_SCRIPT_REVIEW_AI=true` there is no `AI` binding for AI Gateway access, and direct providers need their key secret in the local environment; otherwise the stage is unconfigured. Without `DAOYUAN_WORKSHOP_SCRIPT_REVIEW_CONTAINERS=true` and Docker there is no sandbox, so the stage fails as `SCRIPT_REVIEW_SANDBOX_UNAVAILABLE`. |
+| Evidence | Unit tests drive the stage with scripted answers over the shared fixtures, including the prompt-injection fixture. On 2026-10-30 the SDK's setup and tools ran in the built image under Docker, with direct internet access. No live provider run, Cloudflare container run or outbound interception run is recorded yet. |
 
-### Tavern Helper and project references
+### Agent sandbox
 
-The first version provides a project-maintained reference directory containing:
+Each attempt's Agent has one container, `<attemptId>/agent`, on the Sandbox image
+and Durable Object class the tool stages use, for the whole review turn.
 
-- Tavern Helper type declarations (`@types/`). The pinned checkout carries no
-  separate documentation or usage examples, so the first version adds none.
-- The Tavern Helper source tree, so the Agent can trace API implementation,
-  runtime behavior and persistence instead of relying only on declarations or
-  a few preselected excerpts. The `src/` and `@types/` trees of one pinned
-  [JS-Slash-Runner](https://github.com/N0VI028/JS-Slash-Runner) commit are
-  uploaded to each deployment's private bucket from the local
-  [third-party checkout](../../development/third-party.md#script-reviews-tavern-helper-snapshot),
-  which is not committed (revised on 2026-10-29: the earlier wording called it
-  checked in). The upstream license is PolyForm Noncommercial 1.0.0.
-- Project-authored documentation relevant to script support and review,
-  including publishing requirements, installation contracts, API behavior notes
-  and review guidance.
-
-Script Review owns assembling this reference set and the trusted review skill
-that guides its use. The upstream source and project contracts keep their
-existing owners; the skill explains how to consult them rather than defining
-a second copy of Domain/Rules policies. Make the material available for reading
-and search through Think's existing workspace and skill/resource facilities.
-Record the Tavern Helper revision/version and project-document revision used by
-the review configuration. Check behavior notes against the implementation;
-type declarations alone do not establish runtime or persistence behavior. Keep
-these trusted references separate from the submitted source and README.
-
-This is a reference directory, not an executable validation environment. The
-first version does not enable `run_skill_script` or introduce SDK check scripts
-or a test harness. Executable SDK validation may be added later when needed.
+| Concern | Behavior |
+| --- | --- |
+| Contents | The published SDK commit unpacked at `/workspace/sdk`, a copy of the materials and derived views at `/workspace/review`, and the tools `scripts/bootstrap.sh` installs. It holds no credential and no binding: commands see only `PATH`, `HOME`, `CI` and `NODE_EXTRA_CA_CERTS`. |
+| What the Agent can do | Run any `bash` command as an unprivileged user, edit any file and download what the allowlist admits, through `run_command` (at most 16 KiB of command, 5 minutes per command, 32 KiB of output kept). Under this scheduling policy a process keeps root's capabilities whatever its user, so isolation rests on the container itself. |
+| What it cannot reach | The SDK repository and its R2 publication: the copy has no Git remote or credential, and the container no route to R2. The review workspace, which citations are checked against, and its instructions, which the Worker reads from R2. The Workflow's gate never reads the sandbox, so nothing there changes what a report accepts. |
+| Network | Started with internet access disabled, with `interceptAllOutboundHttp` and `interceptOutboundHttps('*')` sending every HTTP and HTTPS request to `WorkshopScriptReviewOutbound`; other protocols and public DNS do not leave. It allows `GET` and `HEAD` to the hosts the published `sdk.json` lists, refuses the rest with a 403, leaves redirects to the container so each hop is checked, and logs every request as `script_review.sandbox_outbound` with the attempt, method, host, path and decision. Query strings are not logged. |
+| Residual risk | The Agent reads private submissions and can be prompt-injected. An allowed host can still receive data in a URL, so a host belongs on the list only when that is acceptable. Code the Agent runs can print anything into its next tool result; the safety frame marks all of it as evidence, and the human reviewer decides. |
+| Lifetime | The `prepare workspace` step starts a new container on each retry. The container stays for the turn, including conversation restarts, stops after 30 idle minutes and is destroyed by the `release agent` step; a failed release is reported. A stopped container tells the Agent so rather than restarting empty, and the review continues with its reading tools. A command past its deadline has its whole process group signalled, so its children do not outlive it. |
+| Cost | One `standard-1` container per attempt for the whole turn, beside the tool stages' containers, and an install from the registry per attempt (44 seconds in the Docker run). Commands count against `prompt_timeout_minutes`, whose default of 10 may need raising. |
 
 ### Agent tools and report delivery
 
-The first-version Agent inspects the materials already prepared by the Workflow
-and uses trusted project-provided review skills, Helper source and project
-references. Use Think's existing skill/context integration and per-turn tool
-selection; a fixed
-`activeTools` list containing only file tools would also disable those SDK tools.
-
 | Tool | Review use |
 | --- | --- |
-| `ls`, `find` | Discover the attempt's original scripts, derived views, analysis results and trusted Helper/project references. |
-| `read` | Read submitted source, evidence, Helper implementation and reference documentation, including the ranges needed for a comment. |
+| `ls`, `find` | Discover the attempt's original scripts, derived views, analysis results and trusted documents. |
+| `read` | Read submitted source, evidence and project documents, including the ranges needed for a comment. |
 | `grep` | Search prepared materials for related behavior, calls and evidence. |
-| `activate_skill`, `read_skill_resource` | Load trusted review instructions and their bundled reference resources through the SDK's skill support. |
-| Configured SDK context tools | Load, search and manage the Agent's own context using the SDK's existing facilities. The first version configures only a read-only instructions block. |
+| `run_command` | Search the runtime references, rerun or vary JS-X-Ray and webcrack, download remote code a script loads and run the Agent's own analysis. |
+| `check_review_answer` | Run the answer gate's checks on a draft. |
 | SDK-managed final-answer tool | Return the structured overall review and inline comments through `step.prompt()`. |
 
-Submitted source and evidence remain read-only; activating a trusted skill or
-managing SDK context does not alter those materials. Reads are scoped to the
-attempt's materials and supplied trusted references. The Agent does not execute
-submitted scripts, fetch remote material, request additional scans/deobfuscation,
-or access database/R2 credentials. JS-X-Ray, webcrack and classification remain
-Workflow-controlled stages. Reuse SDK skill loading, tool selection and
+Submitted source and evidence remain read-only in the review workspace. The
+Agent holds no database or R2 credential. JS-X-Ray, webcrack and classification
+remain Workflow-controlled stages whatever the Agent runs in its sandbox, and
+output it produces there cannot be cited. Reuse SDK tool selection and
 structured-result delivery rather than introducing a tool framework or custom
 report-upload tool. Preserve Think's structured-turn tool choice so the
 final-answer tool remains available. Think's own `write`, `edit` and `delete`
@@ -602,9 +590,10 @@ comments or turn an incomplete result into a complete report.
 The Sandbox image contains the analysis tools at recorded versions. Classifier
 calls originate in the Workflow through the environment's AI Gateway, which
 holds the provider credentials; Agent model calls originate in its Durable
-Object. Workshop configures credentials and bindings for those runtimes. The
-Sandbox receives submitted material through each job's standard input and has outbound
-network access disabled. It receives neither publication credentials nor
+Object. Workshop configures credentials and bindings for those runtimes. A tool
+stage's Sandbox receives submitted material through each job's standard input and
+has outbound network access disabled; the [Agent's sandbox](#agent-sandbox) has
+only its allowlist. Neither receives publication credentials or
 production Tavern data. Sharing an analysis image does not authorize sharing
 private submission files between unrelated attempts.
 
@@ -762,8 +751,8 @@ for report delivery or human review.
 reads the private bucket's lifecycle rules through the Cloudflare API and, with
 `--apply`, writes them back with that one rule added or corrected, keeping every
 other rule as it was, then reads them again to verify. It refuses any other
-expiry rule without a prefix or with one overlapping `packages/`, the reference
-snapshots or the artifacts prefix, so formal reports and references never
+expiry rule without a prefix or with one overlapping `packages/`, the review SDK
+publications or the artifacts prefix, so formal reports and references never
 expire. On 2026-10-29 each private bucket held only Cloudflare's default rule
 aborting incomplete multipart uploads after 7 days.
 
@@ -815,7 +804,7 @@ step needs its own authorization.
    Billing, insert the `providers` and `agent` rows into
    `WorkshopScriptReviewSettings` and set any `SCRIPT_REVIEW_AGENT_KEY_*`
    Worker secret or Secrets Store secret (a store secret also needs its binding
-   in the environment's `secrets_store_secrets`), then run `sync:script-review-references:<environment> --apply`.
+   in the environment's `secrets_store_secrets`), then run `sync:script-review-sdk:<environment> <commit> --apply` and set `sdk_revision` to that commit.
 6. Run `sync:script-review-lifecycle:<environment>`, then again with `--apply`.
 7. Turn the key on (Preview first) and submit a script-bearing package: its
    attempt should settle with a report, and its review page should show it.
@@ -882,7 +871,6 @@ no detection-rate, latency, cost, deployment or live-host claim.
 - [Think Workflow integration](https://developers.cloudflare.com/agents/harnesses/think/workflows/)
 - [Think tools and per-turn selection](https://developers.cloudflare.com/agents/harnesses/think/tools/)
 - [Agents SDK model providers](https://developers.cloudflare.com/agents/models/)
-- [Agent Skills](https://developers.cloudflare.com/agents/runtime/execution/agent-skills/)
 - [Cloudflare Agents tracing](https://developers.cloudflare.com/agents/runtime/operations/observability/tracing/)
 - [Workflow bindings](https://developers.cloudflare.com/workflows/get-started/guide/)
 - [Workflow step composition](https://developers.cloudflare.com/workflows/build/rules-of-workflows/)
@@ -898,6 +886,8 @@ checked on 2026-10-26. The Decisions request and answer shapes were checked
 live through AI Gateway's REST `/ai/run` on 2026-10-29 (see the
 [classification stage](#classification-stage)). Think 0.22.0's tool assembly,
 skill seeding and structured-turn handling were read in the installed SDK on
-2026-10-29 for the [Agent review stage](#agent-review-stage). These dates record the design
+2026-10-29 for the [Agent review stage](#agent-review-stage), and its skill
+registry and per-turn system prompt on 2026-10-30 for the review SDK, along with
+[container outbound interception](https://developers.cloudflare.com/containers/configuration/outbound-traffic/). These dates record the design
 evidence, not implementation or runtime verification of the Script Review
 capability.

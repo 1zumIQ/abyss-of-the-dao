@@ -185,10 +185,11 @@ it('reviews with the operator settings, this Worker\'s credentials and the snaps
   const manifest = {
     schemaVersion: 1,
     data: {
-      skill: 'tavern-helper',
-      revision: 'e71c990607f6c92127151b1f8dad6c79fa03966e',
-      packageVersion: '4.11.3',
-      resources: ['src/index.ts'],
+      revision: 'ce2ff60fb88551e927fe5f645aef80ef5b0b4aa8',
+      contract: 1,
+      tavernHelper: { revision: 'e71c990607f6c92127151b1f8dad6c79fa03966e', packageVersion: '4.11.3' },
+      network: { allow: ['registry.npmjs.org'] },
+      trusted: ['AGENTS.md'],
     },
   };
   const bucket = { get: vi.fn(async () => ({ json: async () => manifest })) };
@@ -206,15 +207,15 @@ it('reviews with the operator settings, this Worker\'s credentials and the snaps
   const runtime = mocks.runtime.mock.calls[0]![0] as ScriptReviewRuntime;
   await expect(runtime.agent.readSettings()).resolves.toBe(rows);
   expect(namespace.getByName).toHaveBeenCalledExactlyOnceWith('agent');
-  await expect(runtime.agent.referencesAvailable()).resolves.toBe(true);
-  expect(bucket.get).toHaveBeenCalledExactlyOnceWith(
-    'script-review/references/e71c990607f6c92127151b1f8dad6c79fa03966e/tavern-helper/MANIFEST.json',
-  );
-  // A snapshot of another revision, or none, leaves the references unavailable.
-  manifest.data.revision = 'f'.repeat(40);
-  await expect(runtime.agent.referencesAvailable()).resolves.toBe(false);
+  const sdkRevision = 'ce2ff60fb88551e927fe5f645aef80ef5b0b4aa8';
+  await expect(runtime.agent.readSdkManifest(sdkRevision)).resolves.toEqual(manifest.data);
+  expect(bucket.get).toHaveBeenCalledExactlyOnceWith(`script-review/references/${sdkRevision}/MANIFEST.json`);
+  // Another commit's manifest, another contract or none leaves the SDK unavailable.
+  await expect(runtime.agent.readSdkManifest('f'.repeat(40))).resolves.toBeNull();
+  manifest.data.contract = 2;
+  await expect(runtime.agent.readSdkManifest(sdkRevision)).resolves.toBeNull();
   bucket.get.mockResolvedValueOnce(null as never);
-  await expect(runtime.agent.referencesAvailable()).resolves.toBe(false);
+  await expect(runtime.agent.readSdkManifest(sdkRevision)).resolves.toBeNull();
 
   const provider = { id: 'anthropic', access: 'anthropic', baseUrl: null, gateway: null } as const;
   await expect(runtime.agent.credentialAvailable({ ...provider, apiKeySecret: 'SCRIPT_REVIEW_AGENT_KEY_ANTHROPIC' }))

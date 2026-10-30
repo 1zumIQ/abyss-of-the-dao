@@ -9,7 +9,6 @@ import {
   buildReleaseArtifactBlobPathname,
   buildReleaseImageBlobPathname,
   buildScriptReviewReferencePrefix,
-  buildScriptReviewReferenceSkillPrefix,
   buildScriptReviewReportBlobPathname,
   isAuthenticPrivateImageBlobPathname,
   parsePrivateImageBlobPathname,
@@ -53,16 +52,13 @@ describe('Workshop Blob pathname policy', () => {
     })).toThrow();
   });
 
-  it('builds one private Script Review reference prefix per pinned revision', () => {
+  it('builds one private prefix per published review SDK commit', () => {
     const revision = 'e71c990607f6c92127151b1f8dad6c79fa03966e';
     expect(buildScriptReviewReferencePrefix(revision)).toBe(`script-review/references/${revision}/`);
     expect(() => buildScriptReviewReferencePrefix('../escape')).toThrow();
-    expect(buildScriptReviewReferenceSkillPrefix(revision, 'tavern-helper'))
-      .toBe(`script-review/references/${revision}/tavern-helper/`);
-    expect(() => buildScriptReviewReferenceSkillPrefix(revision, '../escape')).toThrow();
   });
 
-  it('keeps expiring Script Review artifacts apart from reports and reference snapshots', () => {
+  it('keeps expiring Script Review artifacts apart from reports and review SDK publications', () => {
     const revision = 'e71c990607f6c92127151b1f8dad6c79fa03966e';
     expect(SCRIPT_REVIEW_ARTIFACTS_PREFIX).toBe('script-review/artifacts/');
     expect(SCRIPT_REVIEW_REFERENCES_PREFIX).toBe('script-review/references/');
@@ -70,7 +66,6 @@ describe('Workshop Blob pathname policy', () => {
       buildScriptReviewReportBlobPathname({ packageRecordId, submissionId: draftId, attemptId: privateObjectId }),
       SCRIPT_REVIEW_REFERENCES_PREFIX,
       buildScriptReviewReferencePrefix(revision),
-      buildScriptReviewReferenceSkillPrefix(revision, 'tavern-helper'),
     ]) {
       expect(durable.startsWith(SCRIPT_REVIEW_ARTIFACTS_PREFIX)).toBe(false);
       expect(SCRIPT_REVIEW_ARTIFACTS_PREFIX.startsWith(durable)).toBe(false);
