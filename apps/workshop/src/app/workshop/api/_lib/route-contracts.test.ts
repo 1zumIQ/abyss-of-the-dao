@@ -15,6 +15,8 @@ const routes: readonly Readonly<{
   { path: 'admin/private-objects', load: () => import('../admin/private-objects/route'), methods: ['GET'] },
   { path: 'admin/publication-cleanups/[cleanupBatchId]/reprocess', load: () => import('../admin/publication-cleanups/[cleanupBatchId]/reprocess/route'), methods: ['POST'] },
   { path: 'admin/publication-cleanups', load: () => import('../admin/publication-cleanups/route'), methods: ['GET'] },
+  { path: 'admin/script-review-report-cleanups/[packageRecordId]/reprocess', load: () => import('../admin/script-review-report-cleanups/[packageRecordId]/reprocess/route'), methods: ['POST'] },
+  { path: 'admin/script-review-report-cleanups', load: () => import('../admin/script-review-report-cleanups/route'), methods: ['GET'] },
   { path: 'admin/uploads/[uploadIntentId]/reprocess', load: () => import('../admin/uploads/[uploadIntentId]/reprocess/route'), methods: ['POST'] },
   { path: 'admin/uploads', load: () => import('../admin/uploads/route'), methods: ['GET'] },
   { path: 'assets/private/[privateObjectId]', load: () => import('../assets/private/[privateObjectId]/route'), methods: ['GET'] },

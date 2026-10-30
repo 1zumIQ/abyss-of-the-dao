@@ -23,6 +23,11 @@ contained only the enabled `workshop-production-access` flag; neither contained
 `workshop-editor-scripts`. The [Editor script entry design](../compose/spec/workshop-package-scripts.md#editor-script-entry-availability)
 adds that new key to these existing Apps and does not require creating another
 App. These dated GET observations do not create the flag or change its value.
+Script Review's availability key `workshop-script-review` joins the same Apps in
+its [deployment order](../compose/spec/workshop-script-security-review.md#deployment-order-and-rollback):
+boolean, default false, evaluated without user context, and off when missing or
+unevaluable. It admits analysis and shows the review page's analysis; it is not
+user admission.
 
 ## 1. Environment and provider policy
 

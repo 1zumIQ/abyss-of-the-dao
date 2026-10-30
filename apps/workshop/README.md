@@ -27,7 +27,7 @@ do not invoke it.
 
 Each environment has one Registry metadata Queue. The existing publication
 request ledger owns FIFO, writer leases, failure facts and generation/CAS.
-The two-hour Cron compensates three cleanup Outboxes, observes overdue work and
+The two-hour Cron compensates four cleanup Outboxes, observes overdue work and
 sends one scheduled Registry reconciliation. Old maintenance HTTP routes,
 cross-environment relays and `registry:publish:*` CLI paths are removed.
 

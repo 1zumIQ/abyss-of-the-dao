@@ -437,8 +437,12 @@ Next.js navigation control flow (`redirect()`, `notFound()`, `forbidden()`,
 `unauthorized()` and dynamic-rendering bailouts, recognised by their stable
 `digest`) is not a failure: it leaves the span status unset and records no
 failure phase. An optional third argument sets fixed attributes known before the
-operation starts; currently only `daoyuan.attempt` for Queue deliveries and
-publication step attempts.
+operation starts: `daoyuan.attempt` for Queue deliveries and publication step
+attempts, and for Script Review stage steps the correlation identities its
+failure records also carry, `daoyuan.action_id` (the analysis attempt),
+`daoyuan.execution_id` (its Workflow run) and, once started, `daoyuan.work_item_id`
+(the submission). Attributes never carry request, user, package or provider
+payload values.
 
 `@daoyuan/monitoring/failure-phase` composes tracing with optional failure-phase
 diagnostics: first/deepest phase, bounded elapsed time, safe cause traversal and
@@ -489,6 +493,13 @@ The operation names contain no request, package, draft, Redis key or asset IDs:
   `publication.publish_registry_snapshot`. These wrap actual operation attempts;
   durable waits, retry delays and replayed steps are outside the spans. They call
   `traceOperation` directly without adding a failure-phase enum or classification.
+- Script Review uses `script_review.start`, `.precheck`, `.agent_settings`,
+  `.original_scan`, `.deobfuscation`, `.derived_scan`, `.classification`,
+  `.agent_review` (each Agent `step.do`, not the `step.prompt` wait), `.save_report`,
+  `.settle`, `.discard_report` and `.release_agent`. Each opens inside its
+  Workflow step callback, so a replayed step returning its recorded output opens
+  none. Think's own model and tool spans keep message and tool content capture
+  off, so traces never carry submitted source.
 - Wiki traces its applause read/write operations as `wiki.applause.*` and records
   Redis diagnostics as `wiki.redis.get`, `.getdel`, `.set`, `.hmget`, `.script` and
   `.ping`. EVALSHA and its existing NOSCRIPT fallback remain one logical script

@@ -142,6 +142,8 @@ method rejection contract.
 | `/workshop/api/admin/publishers/[publisherId]/status` | PUT | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Workshop governance |
 | `/workshop/api/admin/roles/[publisherId]` | GET | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Workshop governance |
 | `/workshop/api/admin/roles/[publisherId]/[role]` | PUT, DELETE | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Workshop governance |
+| `/workshop/api/admin/script-review-report-cleanups` | GET | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Script Review cleanup |
+| `/workshop/api/admin/script-review-report-cleanups/[packageRecordId]/reprocess` | POST | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Script Review cleanup |
 | `/workshop/api/admin/script-review/agent-settings` | GET | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Script Review administration |
 | `/workshop/api/admin/uploads` | GET | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Publication / Assets cleanup |
 | `/workshop/api/admin/uploads/[uploadIntentId]/reprocess` | POST | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Publication / Assets cleanup |

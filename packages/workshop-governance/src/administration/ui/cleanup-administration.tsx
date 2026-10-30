@@ -10,6 +10,7 @@ import type { ReactNode } from 'react';
 import type {
   WorkshopPrivateObjectCleanupItemV1,
   WorkshopPublicationCleanupItemV1,
+  WorkshopScriptReviewReportCleanupItemV1,
   WorkshopUploadCleanupItemV1,
 } from '@daoyuan/workshop-governance/administration/domain';
 
@@ -20,7 +21,8 @@ type CleanupItem = Omit<
   WorkshopUploadCleanupItemV1,
   'uploadIntentId'
 > | Omit<WorkshopPrivateObjectCleanupItemV1, 'privateObjectId'>
-  | Omit<WorkshopPublicationCleanupItemV1, 'cleanupBatchId'>;
+  | Omit<WorkshopPublicationCleanupItemV1, 'cleanupBatchId'>
+  | Omit<WorkshopScriptReviewReportCleanupItemV1, 'packageRecordId'>;
 
 
 
@@ -76,6 +78,12 @@ function CleanupRow({
             <dt>{translateCopy("cleanuprow.delayed")}</dt>
             <dd>{formatDelay(item.overdueMilliseconds, locale)}</dd>
           </div>
+          {'pendingReportCount' in item ? (
+            <div className="c-admin-facts__item">
+              <dt>{translateCopy("cleanuprow.pendingReports")}</dt>
+              <dd>{item.pendingReportCount}</dd>
+            </div>
+          ) : null}
           {'attemptCount' in item ? (
             <>
               <div className="c-admin-facts__item">
@@ -280,6 +288,47 @@ export function PublicationCleanupSection({
       )}
       stateLabels={publicationStateLabels}
       title={translateCopy("publicationcleanupsection.publicationAssetCleanup")}
+    />
+  );
+}
+
+export function ScriptReviewReportCleanupSection({
+  actionsDisabled,
+  items,
+  onReadModelChanged,
+  pager,
+}: Readonly<{
+  actionsDisabled?: boolean;
+  items: readonly WorkshopScriptReviewReportCleanupItemV1[];
+  onReadModelChanged?: () => void | Promise<unknown>;
+  pager?: ReactNode;
+}>) {
+  const translateCopy = useTranslations(messages);
+  const scriptReviewReportStateLabels = Object.freeze({
+  pending: translateCopy("scriptreviewreportstatelabels.awaitingDeletion"),
+  deleted: translateCopy("scriptreviewreportstatelabels.deleted"),
+  blocked: translateCopy("scriptreviewreportstatelabels.keptForInvestigation"),
+} satisfies Readonly<Record<string, string>>);
+  // The deleted package has no name left; every issue shares this localized title.
+  const title = translateCopy("scriptreviewreportcleanupsection.analysisReportsOfADeletedPackage");
+  return (
+    <CleanupSection
+      actionsDisabled={actionsDisabled}
+      description={translateCopy("scriptreviewreportcleanupsection.showsOnlyReportsOfDeletedPackagesStalledForOverTwo")}
+      emptyDescription={translateCopy("scriptreviewreportcleanupsection.reportCleanupHasCompletedOrIsWaitingOrRetrying")}
+      items={items.map((item) => ({ ...item, title }))}
+      onReadModelChanged={onReadModelChanged}
+      pager={pager}
+      pathnameFor={(item) => (
+        `/workshop/api/admin/script-review-report-cleanups/${encodeURIComponent(
+          (item as WorkshopScriptReviewReportCleanupItemV1).packageRecordId,
+        )}/reprocess`
+      )}
+      resourceKey={(item) => (
+        (item as WorkshopScriptReviewReportCleanupItemV1).packageRecordId
+      )}
+      stateLabels={scriptReviewReportStateLabels}
+      title={translateCopy("scriptreviewreportcleanupsection.scriptAnalysisReportCleanup")}
     />
   );
 }

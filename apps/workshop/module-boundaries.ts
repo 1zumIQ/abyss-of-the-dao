@@ -151,6 +151,8 @@ export default {
       additionalEntryFiles: [
         'apps/workshop/src/platform/script-review/analysis.ts',
         'apps/workshop/src/platform/script-review/analysis-read.ts',
+        'apps/workshop/src/platform/script-review/package-deletion.ts',
+        'apps/workshop/src/platform/script-review/report-cleanup.ts',
         'apps/workshop/src/platform/script-review/retry.ts',
       ],
     },

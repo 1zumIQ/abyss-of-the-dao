@@ -310,7 +310,10 @@ Application builds and deployments do not publish Scripts CDN assets. Use the
 and the [Workers Builds runtime](./docs/architecture/cloudflare-workers-builds-runtime.md)
 for app-specific build/deploy ownership and target configuration. The
 [character creator runbook](./docs/operations/character-creator-release.md) owns
-creator publication.
+creator publication, and the Script Review
+[deployment order](./docs/compose/spec/workshop-script-security-review.md#deployment-order-and-rollback)
+owns its Queues, migrations, Flagship key, AI Gateways, Agent settings, reference
+snapshot and lifecycle rule.
 
 After the required checks and explicit release authorization, select the
 affected application and target:

@@ -21,6 +21,9 @@ import { canonicalJsonIdentity } from '@daoyuan/schema/canonical-json-identity';
 import type { ScriptReviewReportDataV1 } from '@daoyuan/script-review/domain/report';
 import { scriptReviewReportFixtureIds } from '@daoyuan/script-review/testing/report-fixtures';
 
+import { createDrizzleScriptReviewAttemptPersistence } from '../drizzle-persistence';
+import type { ScriptReviewReportDescriptor } from '../persistence';
+import { createDrizzleScriptReviewReportCleanupParticipant } from '../report-cleanup-participant';
 import type { ScriptReviewReportStore } from '../report-storage';
 
 /** The submission lineage rows one integration test seeds. */
@@ -104,14 +107,81 @@ export async function seedScriptReviewSubmission(
   });
 }
 
+/**
+ * Seeds the report fixture's submission and settles one initial attempt
+ * failed with `report`, as a run that saved its partial report does.
+ */
+export async function seedFailedScriptReviewAttempt(
+  testDatabase: WorkshopPGliteTestDatabase,
+  input: Readonly<{
+    ids: ScriptReviewSubmissionFixtureIds;
+    attemptId: string;
+    report: ScriptReviewReportDescriptor | null;
+  }>,
+): Promise<void> {
+  const { ids, attemptId, report } = input;
+  const { snapshotHash } = scriptReviewReportFixtureIds;
+  const attempts = createDrizzleScriptReviewAttemptPersistence();
+  const run = { attemptId, workflowRunId: 'script-review-run' };
+  await seedScriptReviewSubmission(testDatabase, { ids, snapshotHash, publisherProfileIds: [ids.profile] });
+  await testDatabase.execute((database) => database.transaction((transaction) => (
+    attempts.admitInitialAttempt(transaction, {
+      attemptId,
+      submissionId: ids.submission,
+      expectedSnapshotHash: snapshotHash,
+      reviewConfigurationId: 'script-review-v1',
+      agentBypassThreshold: 1,
+    })
+  )));
+  await testDatabase.execute((database) => database.transaction((transaction) => (
+    attempts.startAttempt(transaction, run)
+  )));
+  await testDatabase.execute((database) => database.transaction((transaction) => (
+    attempts.settleAttempt(transaction, {
+      ...run,
+      status: 'failed',
+      failure: {
+        code: 'SCRIPT_REVIEW_SANDBOX_UNAVAILABLE',
+        stage: 'original_scan',
+        retryable: true,
+        safeMessage: 'The Sandbox was unavailable',
+      },
+      report,
+    })
+  )));
+}
+
+/**
+ * Deletes an unpublished package as authoring does: Script Review's report
+ * cleanup participant, then the cascade, in one transaction. Returns the
+ * participant's outbox IDs.
+ */
+export function deleteScriptReviewPackage(
+  testDatabase: WorkshopPGliteTestDatabase,
+  packageRecordId: string,
+  requestedAt = new Date(),
+): Promise<readonly string[]> {
+  const participant = createDrizzleScriptReviewReportCleanupParticipant();
+  return testDatabase.execute((database) => database.transaction(async (transaction) => {
+    const outboxIds = await participant(transaction, { packageRecordId, requestedAt });
+    await transaction.execute(`delete from workshop_submissions where package_record_id = '${packageRecordId}'`);
+    return outboxIds;
+  }));
+}
+
 type StoredObject = Readonly<{ bytes: Buffer; contentType: string; etag: string }>;
 
 /**
  * A private report store in memory that, like the Blob store, writes each
  * pathname once and checks the declared checksum. `loseWriteResponse` stores
- * the object and then fails, as a lost write response does.
+ * the object and then fails, as a lost write response does; `failDelete`
+ * makes every delete fail and `keepDeleted` acknowledges deletes it ignores.
  */
-export function createMemoryScriptReviewReportStore(options: Readonly<{ loseWriteResponse?: boolean }> = {}) {
+export function createMemoryScriptReviewReportStore(options: Readonly<{
+  loseWriteResponse?: boolean;
+  failDelete?: boolean;
+  keepDeleted?: boolean;
+}> = {}) {
   const objects = new Map<string, StoredObject>();
   const metadata = (pathname: string, object: StoredObject): WorkshopBlobMetadata<'private'> => ({
     pathname,
@@ -146,6 +216,16 @@ export function createMemoryScriptReviewReportStore(options: Readonly<{ loseWrit
         stream: new Blob([new Uint8Array(object.bytes)]).stream(),
         metadata: metadata(pathname, object),
       };
+    },
+    // Like the R2 adapter: a missing object is already deleted and `ifMatch` checks the ETag.
+    async delete(pathname, deleteOptions) {
+      if (options.failDelete) throw new Error('Delete failed');
+      const object = objects.get(pathname);
+      if (!object) return;
+      if (deleteOptions?.ifMatch !== undefined && deleteOptions.ifMatch !== object.etag) {
+        throw new WorkshopBlobPreconditionFailedError();
+      }
+      if (!options.keepDeleted) objects.delete(pathname);
     },
   } satisfies ScriptReviewReportStore;
   return { store, objects };

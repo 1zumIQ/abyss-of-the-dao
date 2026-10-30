@@ -66,7 +66,7 @@ export function createScriptReviewAnalysisReader<Transaction>(options: Readonly<
   >;
   evidence: Pick<ScriptReviewDecisionEvidencePersistence<Transaction>, 'readSubmissionDecisionEvidence'>;
   /** Observes a recorded report that could not be read or verified; the view shows it unavailable. */
-  onReportUnavailable?: (error: unknown) => void;
+  onReportUnavailable?: (error: unknown, attempt: Pick<ScriptReviewAttempt, 'attemptId' | 'submissionId'>) => void;
 }>): ScriptReviewAnalysisReader<Transaction> {
   async function readFacts(
     actor: WorkshopActor,
@@ -113,7 +113,7 @@ export function createScriptReviewAnalysisReader<Transaction>(options: Readonly<
     try {
       return { kind: 'present', report: await readScriptReviewReport(reports, { ...attempt, report }) } as const;
     } catch (error) {
-      options.onReportUnavailable?.(error);
+      options.onReportUnavailable?.(error, { attemptId: attempt.attemptId, submissionId: attempt.submissionId });
       return { kind: 'unavailable' } as const;
     }
   }
