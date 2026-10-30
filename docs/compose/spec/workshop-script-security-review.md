@@ -341,7 +341,9 @@ registered run is permanent. Known limits until later recovery work:
   is ended by the `*/10` recovery Cron. Finding the run errored, terminated or
   complete, it fails the attempt retryably as
   `SCRIPT_REVIEW_EXECUTION_ABANDONED` and releases its Agent, so an
-  administrator can retry it. Recovery never restarts a run. A report the run
+  administrator can retry it. Each pass checks a random batch of 32 unsettled
+  attempts, so runs still active cannot keep a finished one from being reached.
+  Recovery never restarts a run. A report the run
   saved but could not settle stays unreferenced in private storage.
 - An acknowledged attempt whose Workflow stays queued stays `pending`; recovery
   acts only on a finished run, and reports a run whose status is unknown.
