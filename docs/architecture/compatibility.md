@@ -92,6 +92,14 @@ Deliberate exceptions to that owner:
 Monitoring reports `cryptoSubtle` through `hasNativeSubtleCrypto`, so the value describes the
 runtime even when a fallback makes the operation succeed.
 
+A native fault during a Worker action crosses to the page as an explicit `crypto` failure fact, so
+it shows the verification message and keeps its `reason` in reports instead of becoming a generic
+check-engine failure.
+
+[The HTTP host acceptance](../../packages/previewer/e2e/http-host-crypto.spec.ts) runs a real Worker
+in an HTTPS frame beneath an HTTP parent, in local Chromium, with a fixture Registry and no resolver
+run. It is integration evidence, not a Production delivery or real-device receipt.
+
 Runtime pins and exact historical-reader ranges remain with their owners:
 [toolchain][root-package] · [platform runtime][structure] · [schema evolution][schema].
 

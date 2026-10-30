@@ -2221,6 +2221,32 @@ describe('Workshop preview Worker runtime', () => {
     }
   });
 
+  it('keeps a native crypto fault during snapshot import identifiable to the page', async () => {
+    const card = await customRegexCardFixture();
+    const fixture = await createSignedFixture(1, '', false, card.manifest);
+    const snapshotId = 'snapshot_native_digest_fault';
+    const snapshotBytes = await installedPackageTavernSnapshotBytes(card, fixture, snapshotId);
+    const harness = createHarness({ fixture, resolverKernel });
+    await harness.bootstrap();
+    const digest = vi.spyOn(nativeSubtleForTest(), 'digest')
+      .mockRejectedValue(new DOMException('private device error', 'OperationError'));
+    try {
+      const responses = await harness.send({ kind: 'import-tavern-snapshot', snapshotId, snapshotBytes });
+      expect(responses).toContainEqual(expect.objectContaining({
+        kind: 'error',
+        failure: expect.objectContaining({
+          category: 'internal',
+          diagnostic: expect.objectContaining({
+            stage: 'snapshot-import', code: 'TAVERN_SNAPSHOT_IMPORT_FAILED',
+          }),
+          crypto: { reason: 'CRYPTO_OPERATION_FAILED', algorithm: 'SHA-256', operation: 'digest' },
+        }),
+      }));
+    } finally {
+      digest.mockRestore();
+    }
+  });
+
   it('creates a ledger-bound removal plan for an unsupported Tavern card', async () => {
     const card = await customRegexCardFixture();
     const fixture = await createSignedFixture(1, '', false, card.manifest);
