@@ -15,7 +15,7 @@ import {
   cloudflareDeploymentProvider,
   publishCloudflareWorkersBuildArtifact,
 } from './providers/cloudflare';
-import { workersBuildCache } from './build-cache';
+import { withoutBuildCacheCredentials, workersBuildCache } from './build-cache';
 
 const projectRoot = resolve(import.meta.dirname, '../..');
 const monorepoRoot = resolve(projectRoot, '../..');
@@ -57,7 +57,7 @@ async function publish(
 ): Promise<void> {
   const input = parseCloudflareWorkersBuildInput(environment);
   await publishCloudflareWorkersBuildArtifact({
-    environment,
+    environment: withoutBuildCacheCredentials(environment),
     projectRoot,
     monorepoRoot,
     runCommand,

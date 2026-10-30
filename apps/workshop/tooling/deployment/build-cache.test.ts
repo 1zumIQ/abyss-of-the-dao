@@ -77,6 +77,8 @@ it('restores signed outputs remotely, invalidates changed inputs and builds thro
       "writeFileSync('dist/output', readFileSync('input'));",
     ].join('\n'));
     await writeFile(join(directory, 'input'), 'first');
+    // pnpm's first task run may rewrite the lockfile and add workspace state, which this non-Git fixture hashes.
+    await run();
     await run();
     expect(artifacts.size).toBeGreaterThan(0);
     const hit = await run();

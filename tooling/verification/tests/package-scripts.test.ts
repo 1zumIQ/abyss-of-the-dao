@@ -248,6 +248,13 @@ describe('monorepo operational safety', () => {
       .toBe(false);
   });
 
+  it('keeps Workshop cached compilation in step with its build task', () => {
+    const compile = appTurbo.workshop.tasks?.['build:cloudflare:compile'];
+    expect(workshopPackage.scripts?.['build:cloudflare:compile']).toBeDefined();
+    expect(compile?.env).toEqual(expect.arrayContaining([...appTurbo.workshop.tasks!.build!.env!]));
+    expect(compile?.inputs).toEqual(expect.arrayContaining([...turbo.tasks!.build!.inputs!]));
+  });
+
   it('preserves the supported public commands without duplicating their implementations', () => {
     for (const command of [
       'build:data',
