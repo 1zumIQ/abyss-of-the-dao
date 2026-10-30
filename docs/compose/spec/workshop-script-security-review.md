@@ -392,6 +392,23 @@ report when it could not be assembled or saved, and is retryable only when every
 recorded failure is. A stage without a configured runtime fails with
 `SCRIPT_REVIEW_STAGE_UNCONFIGURED`.
 
+### Model call retries
+
+Both model calls, the classifier and the Agent, retry in the same layers, each
+for a failure the layer below cannot recover. Every retry that reaches a model
+may be billed.
+
+| Layer | Covers | Classifier | Agent | Schedule |
+| --- | --- | --- | --- | --- |
+| Request | One request failing before any reply | AI Gateway `retries` on the binding call | AI SDK `maxRetries` on the turn | 3 attempts, about 1 and 2 seconds apart |
+| Model call | Requests still failing, or a reply lost mid-stream | Retries of the `classify risk` step, which asks every script again | Further review turns from a cleared conversation | 3 retries, after 30, 60 and 120 seconds |
+| Attempt | Everything above exhausted | An administrator's retry of the failed attempt | The same | Manual, a new attempt |
+
+An answer the model gave is not a failed call: a refusal or an unexpected model
+fails the classification stage without a retry, and an Agent turn that timed
+out, ended without an answer or gave an invalid answer is not run again. A
+malformed classifier response throws, so its step retries.
+
 The non-bypassed Agent stage uses `step.prompt()` with its idempotent submission,
 durable completion notification, Workflow wait and Zod result validation. Prompt
 timeouts and Agent step budgets are bounded. An invalid or missing structured
@@ -483,7 +500,7 @@ hooks, the upload command and the read-only administration route.
 | Materials | `review with agent: prepare workspace` reads the verified frozen review subject and writes, under `/workspace/review/`: `INDEX.md` (project-written; it names only entry IDs and paths), each script's authored content byte for byte (`scripts/<entryId>/source.txt`) and fields (`entry.json`: name, description, buttons, initial data, enabled state), the package summary and README, the tool findings and, when classification ran, its probabilities labelled as routing hints. Derived views stay where deobfuscation wrote them. It copies the pinned Tavern Helper snapshot's resources beside its projected `SKILL.md` in `/workspace/.agents/skills/tavern-helper/`, so file tools search them, and stores the settings for the review turn. |
 | References | The bundled `script-review` skill carries the review procedure and, as resources, the script-review sections of the [package script specification](./workshop-package-scripts.md), a generated copy a test keeps identical to its source; its revision is the SHA-256 of both. The `tavern-helper` skill is the uploaded snapshot (`src/`, `@types/`, `SKILL.md`, then `MANIFEST.json`) under `script-review/references/<commit>/` in the private bucket. A missing manifest, or one of another revision, is `SCRIPT_REVIEW_AGENT_REFERENCES_UNAVAILABLE` (retryable); a resource missing while the workspace is prepared fails that step. |
 | Tools | Each turn offers only `read`, `ls`, `find`, `grep`, `activate_skill`, `read_skill_resource` and Think's context loading and search tools, plus the SDK's final-answer tool; the instructions are a read-only context block. `write`, `edit`, `delete`, `exec`, `set_context`, skill scripts, fetching and any other tool are neither offered nor run: a call the model emits anyway is blocked. Nothing in the materials reaches the instructions, the prompt or the tool selection. |
-| Turn | One `step.prompt()` per attempt covers every analysed script, with the configured steps and timeout; the core caps the wait at 30 minutes. The prompt names only the attempt and `INDEX.md`. The model is built for each turn from the stored settings, with the effort as provider options. |
+| Turn | One `step.prompt()` covers every analysed script, with the configured steps and timeout; the core caps each wait at 30 minutes. A turn the provider fails, such as a connection lost mid-reply, runs again from a cleared conversation on the [model retry](#model-call-retries) schedule, and each run is billed. A turn that ran out of time, ended without an answer or gave an invalid answer is not run again. The prompt names only the attempt and `INDEX.md`. The model is built for each turn from the stored settings, with the effort as provider options. |
 | Answer | A per-run Zod schema: an overview, one summary for every analysed script exactly once, and at most 50 comments (fewer when the tool findings leave less of the report's 200) with the report comment's title, risk level, location and evidence rules, the script, the view (`original` or a derived view ID) and an explanation of at most 2,000 characters. Think validates it again when the Workflow resumes, unknown keys are dropped, and the overall review is the overview followed by each script's summary within its 20,000-character limit; a submission whose summaries cannot fit fails as `SCRIPT_REVIEW_AGENT_TOO_MANY_SCRIPTS` (not retryable). |
 | Locations | `review with agent: resolve locations` rereads the verified source and the listed derived views and resolves each comment's location (`\n`-counted lines, 1-based UTF-16 columns, exclusive end) in the real text. A location outside the text, splitting a character, naming only whitespace or citing a view the script does not have fails the stage as `SCRIPT_REVIEW_AGENT_LOCATION_INVALID` (retryable); nothing is dropped or clamped. Snippets are the resolved text, shortened to 4 KiB with a note. Comments are `agent` comments in the report. |
 | Failure | A turn past its timeout is `SCRIPT_REVIEW_AGENT_TIMEOUT` (retryable). A provider error, a turn without a final answer or an answer failing its schema throws and settles as `SCRIPT_REVIEW_AGENT_REVIEW_FAILED` (retryable). Unverifiable source is `SCRIPT_REVIEW_SOURCE_UNAVAILABLE`. A finished turn is only the stage's input: the Workflow still settles from every stage outcome. |
@@ -704,6 +721,7 @@ ordinary operational data and temporary execution resources.
 | --- | --- |
 | Formal reports, displayed snippets and review references | Project-owned persistent business data. Store each attempt's formal report and displayed snippets in private R2 without automatic expiry. PostgreSQL retains attempt/status, report identity, exact object key/hash/size and the references used by human decisions. Reports of a package deleted before its first publish go with it through [report cleanup](#report-cleanup). |
 | Routine runtime logs, errors, model and tool-call traces | Use Cloudflare-native observability integrations and platform-managed retention. Do not build a parallel R2 log archive or application-owned log retention/retry system. |
+| Agent trace payloads | The Agent records messages and tool arguments and results on its `chat` and `execute_tool` spans in every environment, so sampled Workers traces hold private submissions under Cloudflare's trace retention. Destroying the Agent does not remove them. |
 | AI Gateway request logs | The classifier's and the Agent's gateway requests carry the submitted source, so each environment's Script Review gateway logs hold private submissions. Workshop does not turn them off; operators own their retention in the gateway settings. |
 | Agent execution state and temporary workspaces | Use the SDK/runtime's existing execution and cleanup facilities; release resources after execution has safely ended and the result or failure has been persisted. Preserve any state still required for completion delivery or recovery. |
 | Extra artifacts such as complete deobfuscated files or dedicated accuracy-evaluation samples | Write to private R2 only for an actual diagnostic or evaluation need, under `script-review/artifacts/` (`SCRIPT_REVIEW_ARTIFACTS_PREFIX`). Its rule `script-review-artifacts-expire-90d` expires objects 90 days after upload; nothing writes the prefix yet. This is not the retention policy for platform logs. |
