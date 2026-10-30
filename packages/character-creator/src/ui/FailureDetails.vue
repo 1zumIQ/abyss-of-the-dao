@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { writeClipboardText } from '@daoyuan/ui/clipboard';
 import { ccText, type CreatorMessageKey } from '../i18n';
 import { ref, useId } from 'vue';
 import { creatorOutcomeMessages, type CreatorFailure } from '../diagnostics';
@@ -7,15 +8,15 @@ const textId = useId();
 const copyState = ref<CreatorMessageKey | null>(null);
 const text = ref<HTMLElement>();
 async function copy() {
-  try {
-    await navigator.clipboard.writeText(props.failure.diagnostic);
+  const result = await writeClipboardText(props.failure.diagnostic, { operation: 'copy-creator-diagnostics' });
+  if (result.ok) {
     copyState.value = 'Diagnostics copied.';
-  } catch {
-    // Copying can be blocked in Tavern message iframes; the text stays selectable.
-    copyState.value = 'Copying is unavailable. Select the text to copy it.';
-    const selection = text.value?.ownerDocument.getSelection();
-    if (text.value && selection) { selection.selectAllChildren(text.value); }
+    return;
   }
+  // Copying can be blocked in Tavern message iframes; the text stays selectable.
+  copyState.value = 'Copying is unavailable. Select the text to copy it.';
+  const selection = text.value?.ownerDocument.getSelection();
+  if (text.value && selection) { selection.selectAllChildren(text.value); }
 }
 </script>
 

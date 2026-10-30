@@ -56,7 +56,7 @@ export default {
     'ui.select': ['ui.select-control-styles'],
     'ui.topbar': ['ui.popover', 'ui.cn', 'ui.grid-reflow', 'ui.messages'],
     'ui.search-mode': ['ui.button', 'ui.messages'],
-    'ui.diagnostics': ['ui.button'],
+    'ui.diagnostics': ['ui.button', 'ui.clipboard'],
     'ui.error-reporting-settings': ['ui.account-settings-dialog', 'ui.feedback', 'ui.settings-toggle-row', 'monitoring.error-reporting-preference'],
     'ui.diagnostics-upload': ['monitoring.error-reporting-preference'],
     'ui.state-panel': ['ui.cn'],

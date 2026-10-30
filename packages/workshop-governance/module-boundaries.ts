@@ -46,6 +46,7 @@ export default {
       'i18n.react',
       'ui.badge',
       'ui.button',
+      'ui.clipboard',
       'ui.field',
       'ui.mobile-shell',
       'ui.native-select',

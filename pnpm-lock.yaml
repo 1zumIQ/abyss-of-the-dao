@@ -3604,6 +3604,9 @@ importers:
       '@daoyuan/schema':
         specifier: workspace:*
         version: link:../schema
+      '@daoyuan/ui':
+        specifier: workspace:*
+        version: link:../ui
       lucide-react:
         specifier: 'catalog:'
         version: 0.492.0(react@19.3.1)
@@ -3626,9 +3629,6 @@ importers:
       '@daoyuan/data':
         specifier: workspace:*
         version: link:../data
-      '@daoyuan/ui':
-        specifier: workspace:*
-        version: link:../ui
       '@testing-library/jest-dom':
         specifier: 'catalog:'
         version: 6.9.1
