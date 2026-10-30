@@ -16,6 +16,7 @@ const zonePorts = {
   workshop: developmentPort('workshop', process.env),
   scripts: developmentPort('scripts', process.env),
   'check-ip': developmentPort('check-ip', process.env),
+  notifications: developmentPort('notifications', process.env),
 } satisfies Record<DevelopmentZone, number>;
 const developmentDirectories = [
   'apps/wiki/.next/dev',
@@ -51,6 +52,8 @@ function developmentEnvironment(
     DAOYUAN_WORKSHOP_PORT: String(zonePorts.workshop),
     DAOYUAN_SCRIPTS_PORT: String(zonePorts.scripts),
     DAOYUAN_CHECK_IP_PORT: String(zonePorts['check-ip']),
+    DAOYUAN_NOTIFICATIONS_PORT: String(zonePorts.notifications),
+    NOTIFICATIONS_ZONE_ORIGIN: developmentOrigin('notifications'),
     DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true',
     WORKSHOP_ZONE_ORIGIN: developmentOrigin('workshop'),
     DAOYUAN_SCRIPTS_ZONE_ENABLED: 'true',

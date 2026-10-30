@@ -3,6 +3,7 @@ const DEVELOPMENT_PORTS = Object.freeze({
   workshop: 3001,
   scripts: 3002,
   'check-ip': 3003,
+  notifications: 3004,
 });
 
 const DEVELOPMENT_INSPECTOR_PORTS = Object.freeze({

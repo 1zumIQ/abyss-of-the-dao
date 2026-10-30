@@ -1,0 +1,27 @@
+{
+  "name": "@daoyuan/notification-worker",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "pnpm dev:cloudflare",
+    "dev:cloudflare": "wrangler dev --env preview --local --ip 127.0.0.1 --port ${DAOYUAN_NOTIFICATIONS_PORT:-3004} --env-file ../wiki/.env.local --var DAOYUAN_ENVIRONMENT:development --var DAOYUAN_AUTH_ORIGIN:${DAOYUAN_AUTH_ORIGIN:-http://127.0.0.1:3000}",
+    "cf:check:preview": "wrangler deploy --dry-run --env preview --outdir dist",
+    "cf:check:production": "wrangler deploy --dry-run --env= --outdir dist",
+    "cf:deploy:preview": "wrangler deploy --env preview",
+    "cf:deploy:production": "wrangler deploy --env=",
+    "typecheck": "tsrs -p tsconfig.json --noEmit",
+    "lint": "node ../../tooling/verification/lint.mjs src --max-warnings=0"
+  },
+  "dependencies": {
+    "@daoyuan/notifications": "workspace:*"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "catalog:",
+    "@daoyuan/config": "workspace:*",
+    "eslint": "catalog:",
+    "tsrs": "catalog:",
+    "typescript": "catalog:",
+    "wrangler": "catalog:"
+  }
+}

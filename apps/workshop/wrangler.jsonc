@@ -42,11 +42,12 @@
     // The singleton Script Review Agent settings, which operators edit in the Cloudflare dashboard.
     "WorkshopScriptReviewSettings": { "type": "durable-object", "storage": "sqlite" }
   },
+  "services": [
+    { "binding": "NOTIFICATION_ADMINISTRATION", "service": "daoyuan-notifications-preview", "entrypoint": "NotificationAdministration" }
+  ],
   "durable_objects": {
     "bindings": [
       { "name": "CACHE_METADATA", "class_name": "CacheMetadata" },
-      { "name": "SharedFeedActor", "class_name": "SharedFeedActor", "script_name": "daoyuan-wiki-preview" },
-      { "name": "NotificationActor", "class_name": "NotificationActor", "script_name": "daoyuan-wiki-preview" },
       { "name": "WORKSHOP_SCRIPT_REVIEW_AGENT", "class_name": "WorkshopScriptReviewAgent" },
       { "name": "WORKSHOP_SCRIPT_REVIEW_SANDBOX", "class_name": "WorkshopScriptReviewSandbox" },
       { "name": "WORKSHOP_SCRIPT_REVIEW_SETTINGS", "class_name": "WorkshopScriptReviewSettings" }
@@ -133,11 +134,12 @@
         "region": "aws:ap-east-1"
       },
       "version_metadata": { "binding": "CF_VERSION_METADATA" },
+      "services": [
+        { "binding": "NOTIFICATION_ADMINISTRATION", "service": "daoyuan-notifications", "entrypoint": "NotificationAdministration" }
+      ],
       "durable_objects": {
         "bindings": [
           { "name": "CACHE_METADATA", "class_name": "CacheMetadata" },
-          { "name": "SharedFeedActor", "class_name": "SharedFeedActor", "script_name": "daoyuan-wiki" },
-          { "name": "NotificationActor", "class_name": "NotificationActor", "script_name": "daoyuan-wiki" },
           { "name": "WORKSHOP_SCRIPT_REVIEW_AGENT", "class_name": "WorkshopScriptReviewAgent" },
           { "name": "WORKSHOP_SCRIPT_REVIEW_SANDBOX", "class_name": "WorkshopScriptReviewSandbox" },
           { "name": "WORKSHOP_SCRIPT_REVIEW_SETTINGS", "class_name": "WorkshopScriptReviewSettings" }
@@ -298,11 +300,12 @@
         "issues": { "enabled": true }
       },
       "version_metadata": { "binding": "CF_VERSION_METADATA" },
+      "services": [
+        { "binding": "NOTIFICATION_ADMINISTRATION", "service": "daoyuan-notifications-preview", "entrypoint": "NotificationAdministration" }
+      ],
       "durable_objects": {
         "bindings": [
           { "name": "CACHE_METADATA", "class_name": "CacheMetadata" },
-          { "name": "SharedFeedActor", "class_name": "SharedFeedActor", "script_name": "daoyuan-wiki-preview" },
-          { "name": "NotificationActor", "class_name": "NotificationActor", "script_name": "daoyuan-wiki-preview" },
           { "name": "WORKSHOP_SCRIPT_REVIEW_AGENT", "class_name": "WorkshopScriptReviewAgent" },
           { "name": "WORKSHOP_SCRIPT_REVIEW_SANDBOX", "class_name": "WorkshopScriptReviewSandbox" },
           { "name": "WORKSHOP_SCRIPT_REVIEW_SETTINGS", "class_name": "WorkshopScriptReviewSettings" }

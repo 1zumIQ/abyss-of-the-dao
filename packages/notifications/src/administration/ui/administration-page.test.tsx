@@ -139,7 +139,7 @@ describe('notification management', () => {
     vi.stubGlobal('fetch', async (path: string, options?: RequestInit) => {
       if (options?.method === 'DELETE') {
         attempts++;
-        if (attempts === 1) return Response.json(notificationErrorCodec.encode({ code: 'DISCOVERY_UPDATE_FAILED' }), { status: 503 });
+        if (attempts === 1) return Response.json(notificationErrorCodec.encode({ code: 'UNAVAILABLE' }), { status: 503 });
         return Response.json(deleteNotificationResultCodec.encode({ id }));
       }
       if (path.includes('?page=')) return list(attempts > 1 ? [] : [summary]);
@@ -149,9 +149,9 @@ describe('notification management', () => {
     fireEvent.click(await screen.findByRole('button', { name: `Delete: ${notification.title}` }));
     const dialog = await screen.findByRole('dialog');
     fireEvent.click(within(dialog).getByRole('button', { name: /^Delete$/ }));
-    expect(await within(dialog).findByRole('alert')).toHaveTextContent(/deleted, but recipients may still see it.*Try again/u);
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(/could not confirm whether this notification was deleted.*Try again/u);
     fireEvent.click(within(dialog).getByText('Diagnostics'));
-    expect(within(dialog).getByText(/Operation：delete_notification/u)).toHaveTextContent('Outcome：partial');
+    expect(within(dialog).getByText(/Operation：delete_notification/u)).toHaveTextContent('Outcome：unconfirmed');
     expect(within(dialog).getByText(notification.title)).toBeVisible();
     fireEvent.click(within(dialog).getByRole('button', { name: /^Delete$/ }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());

@@ -19,11 +19,8 @@ import { Dialog, DialogContent, DialogTitle } from '@daoyuan/ui/dialog';
 import { Markdown } from '@daoyuan/ui/markdown';
 import { useToast } from '@daoyuan/ui/toast';
 
-import {
-  NotificationRequestError,
-  notificationWriteOutcome,
-  type NotificationsClient,
-} from './use-notifications';
+import { NotificationRequestError, notificationWriteOutcome } from './notification-request-error';
+import type { NotificationsClient } from './use-notifications';
 import { formatNotificationFailure, notificationFailureMessage } from './request-failure';
 import { notificationMessages } from './messages';
 
@@ -131,9 +128,10 @@ function NotificationListSkeleton() {
   );
 }
 
-function NotificationListEntry({ item, index, itemButtons, onOpenDetail, onDismiss }: {
+function NotificationListEntry({ item, index, dismissible, itemButtons, onOpenDetail, onDismiss }: {
   item: NotificationSummary;
   index: number;
+  dismissible: boolean;
   itemButtons: RefObject<Map<string, HTMLButtonElement>>;
   onOpenDetail(id: string): void;
   onDismiss(moveFocus: boolean): void;
@@ -181,21 +179,23 @@ function NotificationListEntry({ item, index, itemButtons, onOpenDetail, onDismi
         </span>
         <ChevronRight aria-hidden="true" className="c-notifications__item-chevron" />
       </button>
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon"
-        className="c-notifications__nav c-notifications__dismiss"
-        aria-label={t('dismiss', { title: item.title })}
-        title={activePoll ? t('pollOpen') : undefined}
-        disabled={activePoll}
-        onClick={(event) => {
-          event.stopPropagation();
-          onDismiss(entry.current?.contains(document.activeElement) ?? false);
-        }}
-      >
-        <X aria-hidden="true" />
-      </Button>
+      {dismissible ? (
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          className="c-notifications__nav c-notifications__dismiss"
+          aria-label={t('dismiss', { title: item.title })}
+          title={activePoll ? t('pollOpen') : undefined}
+          disabled={activePoll}
+          onClick={(event) => {
+            event.stopPropagation();
+            onDismiss(entry.current?.contains(document.activeElement) ?? false);
+          }}
+        >
+          <X aria-hidden="true" />
+        </Button>
+      ) : null}
     </li>
   );
 }
@@ -289,6 +289,7 @@ export function NotificationListView({ client, itemButtons, onOpenDetail }: {
               key={item.id}
               item={item}
               index={index}
+              dismissible={client.canDismiss(item.id)}
               itemButtons={itemButtons}
               onOpenDetail={onOpenDetail}
               onDismiss={(moveFocus) => dismiss(item, index, moveFocus)}

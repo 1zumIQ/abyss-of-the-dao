@@ -88,22 +88,10 @@ export default {
       sourceRoot: 'apps/wiki/src/platform/providers/client',
     },
     {
-      id: 'wiki.notifications.provider',
-      entryFile: 'apps/wiki/src/platform/providers/cloudflare/notifications.ts',
-      runtimeKind: 'server',
-      singleFile: true,
-    },
-    {
       id: 'wiki.notifications.actors',
       entryFile: 'apps/wiki/src/platform/providers/cloudflare/notifications/actors.ts',
       runtimeKind: 'server',
       singleFile: true,
-    },
-    {
-      id: 'wiki.notifications',
-      entryFile: 'apps/wiki/src/platform/notifications/consumer.ts',
-      runtimeKind: 'server',
-      additionalEntryFiles: ['apps/wiki/src/platform/notifications/failures.ts'],
     },
     { id: 'platform.monitoring', entryFile: 'apps/wiki/src/platform/monitoring/index.ts', runtimeKind: 'server' },
   ],

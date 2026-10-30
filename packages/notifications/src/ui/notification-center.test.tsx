@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useState, type ComponentProps } from 'react';
 import { Bell } from 'lucide-react';
 
@@ -11,24 +11,15 @@ import { LocaleProvider } from '@daoyuan/i18n/react';
 import { MobileShell, type MobileShellLinkComponentProps } from '@daoyuan/ui/mobile-shell';
 import { ToastProvider } from '@daoyuan/ui/toast';
 
+import type { NotificationDetailResponse } from '@daoyuan/notifications/contracts';
 import {
-  dismissNotificationCommandCodec,
-  dismissNotificationResultCodec,
-  notificationDetailsCodec,
-  notificationErrorCodec,
-  notificationListCodec,
-  notificationUnreadCountCodec,
-  readNotificationCommandCodec,
-  voteNotificationCommandCodec,
-} from '@daoyuan/notifications/contracts';
-import {
+  FakeNotificationServer,
+  fakeReply,
   firstNotificationOptionId as optionA,
-  jsonResponse as json,
   notificationDetailsFixture as details,
-  notificationListFixture as list,
+  notificationIdFixture,
   notificationPollId as pollId,
   secondNotificationOptionId as optionB,
-  TestNotificationSocket as TestSocket,
   themeVoteImageCounts,
   themeVoteNotificationFixture as themeVote,
 } from '../../testing/fixtures';
@@ -38,13 +29,15 @@ import { NotificationBell, NotificationProvider, useNotificationMenuItem } from 
 type NotificationAuth = ComponentProps<typeof NotificationProvider>['auth'];
 
 const pollTwo = '55555555-5555-4555-8555-555555555555';
-
-function snapshot(url: string, item = details()) {
-  if (url.endsWith('/unread-count')) return notificationUnreadCountCodec.encode({ unreadCount: item.unread ? 1 : 0 });
-  return url.includes('?page=') ? notificationListCodec.encode(list(item)) : notificationDetailsCodec.encode(item);
-}
+const CONNECT_DELAY_MS = 3_000;
 
 const auth: NotificationAuth = { loading: false, scope: 'login-a', onRequireLogin: vi.fn(), onSessionExpired: vi.fn() };
+
+let server: FakeNotificationServer;
+
+function plainNotice(overrides: Partial<NotificationDetailResponse> = {}) {
+  return details({ polls: [], closesAt: null, ...overrides });
+}
 
 function Center({ identity = auth, double = false }: { identity?: NotificationAuth; double?: boolean }) {
   return (
@@ -97,23 +90,39 @@ function selectMobileMenuItem(name: string) {
   return item;
 }
 
-async function connectFeeds() {
-  await act(() => {
-    TestSocket.connections.filter((socket) => !socket.closed && !socket.url.pathname.includes('/detail/')).forEach((socket) => socket.open());
-  });
+async function advance(ms: number) {
+  await act(() => vi.advanceTimersByTimeAsync(ms));
+}
+
+/** Lets the sockets a closed center delays open, and their hellos land. */
+async function connectInBackground() {
+  await advance(CONNECT_DELAY_MS);
+  await act(() => server.flush());
 }
 
 async function openDetail(name: RegExp = /Weekly vote/) {
   fireEvent.click(screen.getByRole('button', { name: /Notifications/ }));
   fireEvent.click(await screen.findByRole('button', { name: new RegExp(`^${name.source}`, name.flags) }));
-  await waitFor(() => expect(TestSocket.connections.some((socket) => socket.url.pathname.includes('/detail/'))).toBe(true));
-  await act(() => TestSocket.connections.find((socket) => socket.url.pathname.includes('/detail/'))?.open());
   await screen.findByRole('heading', { name });
 }
 
+const actEnvironment = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
+let previousActEnvironment: boolean | undefined;
+
+beforeAll(async () => {
+  // The lazy surface otherwise spends the first test's short find timeouts loading.
+  await import('./notification-surface');
+});
+
 beforeEach(() => {
-  TestSocket.connections = [];
-  vi.stubGlobal('WebSocket', TestSocket);
+  localStorage.clear();
+  server = new FakeNotificationServer().install();
+  // Socket frames reach the store on their own turn, as they do in a browser,
+  // so React renders them on its normal schedule instead of inside `act`.
+  previousActEnvironment = actEnvironment.IS_REACT_ACT_ENVIRONMENT;
+  actEnvironment.IS_REACT_ACT_ENVIRONMENT = false;
+  // Time keeps its real pace so `find*` queries work; tests jump over delays and deadlines.
+  vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] });
   // Base UI completes mount/exit transitions synchronously without real CSS animations.
   (globalThis as { BASE_UI_ANIMATIONS_DISABLED?: boolean }).BASE_UI_ANIMATIONS_DISABLED = true;
   installSynchronousAnimationFrame();
@@ -123,6 +132,7 @@ afterEach(() => {
   cleanup();
   setClientLocale('en');
   delete (globalThis as { BASE_UI_ANIMATIONS_DISABLED?: boolean }).BASE_UI_ANIMATIONS_DISABLED;
+  actEnvironment.IS_REACT_ACT_ENVIRONMENT = previousActEnvironment;
   vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
@@ -130,29 +140,12 @@ afterEach(() => {
 
 describe('Notification center', () => {
   it('dismisses an unread row immediately, moves focus to its neighbor and restores it as read with Undo', async () => {
-    const target = details({ title: 'Dismissible notice', polls: [], closesAt: null });
-    const neighbor = details({ id: '88888888-8888-4888-8888-888888888888', title: 'Neighbor notice', polls: [], closesAt: null, unread: false });
-    let hidden = false;
-    let unread = true;
-    let finishRestore: () => void = () => { throw new Error('Restore has not started'); };
-    vi.stubGlobal('fetch', vi.fn((url: string, init: RequestInit) => {
-      if (url.endsWith('/dismiss')) {
-        const { dismissed } = dismissNotificationCommandCodec.decodeJson(init.body as string).data;
-        hidden = dismissed;
-        unread = false;
-        if (!dismissed) return new Promise<Response>((resolve) => {
-          finishRestore = () => resolve(json(dismissNotificationResultCodec.encode({ id: target.id, dismissed })));
-        });
-        return Promise.resolve(json(dismissNotificationResultCodec.encode({ id: target.id, dismissed })));
-      }
-      if (url.endsWith('/unread-count')) return Promise.resolve(json(notificationUnreadCountCodec.encode({ unreadCount: Number(unread) })));
-      return Promise.resolve(json(notificationListCodec.encode({
-        page: 0, hasMore: false, dismissedIds: hidden ? [target.id] : [],
-        items: [...(hidden ? [] : list({ ...target, unread }).items), ...list(neighbor).items],
-      })));
-    }));
+    const target = plainNotice({ title: 'Dismissible notice' });
+    const neighbor = plainNotice({ id: '88888888-8888-4888-8888-888888888888', title: 'Neighbor notice' });
+    server.seed(target).seed(neighbor, { readStage: 1 });
+    const restore = server.hold('restore');
     render(<Center />);
-    await connectFeeds();
+    await connectInBackground();
     fireEvent.click(await screen.findByRole('button', { name: 'Notifications, 1 unread' }));
     const dismissButton = await screen.findByRole('button', { name: 'Dismiss notification: Dismissible notice' });
     dismissButton.focus();
@@ -161,11 +154,12 @@ describe('Notification center', () => {
     await screen.findByRole('button', { name: 'Notifications' });
     expect(document.activeElement).toBe(screen.getByRole('button', { name: /^Neighbor notice/ }));
     expect(screen.queryByRole('button', { name: 'Back to notifications' })).toBeNull();
+    await waitFor(() => expect(server.mark(target.id)).toMatchObject({ dismissed: true }));
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
     expect(screen.getByText('Restoring notification…')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
-    await waitFor(() => expect(hidden).toBe(false));
-    await act(async () => { finishRestore(); });
+    await waitFor(() => expect(restore.request).toBeDefined());
+    restore.release();
     expect(await screen.findByText('Notification restored.')).toBeTruthy();
     expect(screen.queryByText('Notification dismissed.')).toBeNull();
     await waitFor(() => expect(screen.getByRole('button', { name: 'Notifications' }).getAttribute('aria-expanded')).toBe('false'));
@@ -176,30 +170,18 @@ describe('Notification center', () => {
   });
 
   it('does not recreate a closed pending Undo toast when restoration fails', async () => {
-    const item = details({ title: 'Restorable notice', polls: [], closesAt: null });
-    let hidden = false;
-    let failRestore: (() => void) | undefined;
-    vi.stubGlobal('fetch', vi.fn((url: string, init: RequestInit) => {
-      if (url.endsWith('/dismiss')) {
-        const { dismissed } = dismissNotificationCommandCodec.decodeJson(init.body as string).data;
-        if (!dismissed) return new Promise<Response>((resolve) => {
-          failRestore = () => resolve(json(notificationErrorCodec.encode({ code: 'UNAVAILABLE' }), 503));
-        });
-        hidden = true;
-        return Promise.resolve(json(dismissNotificationResultCodec.encode({ id: item.id, dismissed })));
-      }
-      if (url.endsWith('/unread-count')) return Promise.resolve(json(notificationUnreadCountCodec.encode({ unreadCount: hidden ? 0 : 1 })));
-      return Promise.resolve(json(notificationListCodec.encode({ ...list(item), dismissedIds: hidden ? [item.id] : [], items: hidden ? [] : list(item).items })));
-    }));
+    server.seed(plainNotice({ title: 'Restorable notice' }));
+    const restore = server.hold('restore');
     render(<Center />);
-    await connectFeeds();
+    await connectInBackground();
     fireEvent.click(await screen.findByRole('button', { name: 'Notifications, 1 unread' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Dismiss notification: Restorable notice' }));
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
-    await waitFor(() => expect(failRestore).toBeDefined());
+    await waitFor(() => expect(restore.request).toBeDefined());
     expect(screen.getByText('Restoring notification…')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Close' }));
-    await act(async () => { failRestore!(); });
+    restore.release(fakeReply.error('UNAVAILABLE'));
+    await act(() => server.flush());
     expect(screen.queryByText('Restoring notification…')).toBeNull();
     expect(screen.queryByText('Notification restored.')).toBeNull();
     expect(screen.queryByText('Could not restore this notification.')).toBeNull();
@@ -207,37 +189,22 @@ describe('Notification center', () => {
   });
 
   it.each([false, true])('localizes an active dismissal and a pending Undo result (failed: %s)', async (failed) => {
-    const item = details({ title: 'Authored notification', polls: [], closesAt: null });
-    let hidden = false;
-    let finishRestore: (() => void) | undefined;
-    vi.stubGlobal('fetch', vi.fn((url: string, init: RequestInit) => {
-      if (url.endsWith('/dismiss')) {
-        const { dismissed } = dismissNotificationCommandCodec.decodeJson(init.body as string).data;
-        if (!dismissed) return new Promise<Response>((resolve) => {
-          finishRestore = () => resolve(failed
-            ? json(notificationErrorCodec.encode({ code: 'UNAVAILABLE' }), 503)
-            : json(dismissNotificationResultCodec.encode({ id: item.id, dismissed })));
-        });
-        hidden = true;
-        return Promise.resolve(json(dismissNotificationResultCodec.encode({ id: item.id, dismissed })));
-      }
-      if (url.endsWith('/unread-count')) return Promise.resolve(json(notificationUnreadCountCodec.encode({ unreadCount: hidden ? 0 : 1 })));
-      return Promise.resolve(json(notificationListCodec.encode({ ...list(item), dismissedIds: hidden ? [item.id] : [], items: hidden ? [] : list(item).items })));
-    }));
+    server.seed(plainNotice({ title: 'Authored notification' }));
+    const restore = server.hold('restore');
     render(<LocaleProvider initialLocale="en"><Center /></LocaleProvider>);
-    await connectFeeds();
+    await connectInBackground();
     fireEvent.click(await screen.findByRole('button', { name: 'Notifications, 1 unread' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Dismiss notification: Authored notification' }));
     await screen.findByText('Notification dismissed.');
     await act(() => setClientLocale('zh'));
     expect(screen.getByText('已隐藏通知。')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: '撤销' }));
-    await waitFor(() => expect(finishRestore).toBeDefined());
+    await waitFor(() => expect(restore.request).toBeDefined());
     expect(screen.getByText('正在恢复通知…')).toBeTruthy();
     await act(() => setClientLocale('en'));
     expect(screen.getByText('Restoring notification…')).toBeTruthy();
-    await act(async () => { finishRestore!(); });
-    // A 503 does not prove the Undo was not saved; the refreshed list decides.
+    restore.release(failed ? fakeReply.error('UNAVAILABLE') : undefined);
+    // A server error does not prove the Undo was not saved; the list decides.
     expect(await screen.findByText(failed ? 'Restoring this notification could not be confirmed. The list now shows whether it was restored.' : 'Notification restored.')).toBeTruthy();
     await act(() => setClientLocale('zh'));
     expect(screen.getByText(failed ? '未能确认是否已恢复此通知。列表现在显示其实际状态。' : '已恢复通知。')).toBeTruthy();
@@ -245,41 +212,32 @@ describe('Notification center', () => {
   });
 
   it('keeps open voting notifications visible until their deadline permits dismissing them', async () => {
-    const item = details({ closesAt: Date.now() + 60_000 });
-    vi.stubGlobal('fetch', vi.fn((url: string) => Promise.resolve(json(snapshot(url, item)))));
+    server.seed(details({ closesAt: Date.now() + 60_000 }));
     render(<Center />);
-    await connectFeeds();
-    // Load the lazy surface on real timers; only the deadline runs on fake time.
     fireEvent.click(screen.getByRole('button', { name: /Notifications/ }));
-    await screen.findByRole('button', { name: /^Dismiss notification:/ });
-    fireEvent.click(screen.getByRole('button', { name: /Notifications/ }));
-    vi.useFakeTimers();
-    fireEvent.click(screen.getByRole('button', { name: /Notifications/ }));
-    await act(() => vi.advanceTimersByTimeAsync(0));
-    const dismiss = screen.getByRole('button', { name: /^Dismiss notification:/ });
+    const dismiss = await screen.findByRole('button', { name: /^Dismiss notification:/ });
     expect(dismiss).toHaveProperty('disabled', true);
     fireEvent.click(dismiss);
     expect(screen.getByRole('button', { name: /^Weekly vote/ })).toBeTruthy();
-    await act(() => vi.advanceTimersByTimeAsync(60_000));
-    expect(dismiss).toHaveProperty('disabled', false);
+    expect(server.requestsOf('dismiss')).toEqual([]);
+    await advance(60_000);
+    await waitFor(() => expect(screen.getByRole('button', { name: /^Dismiss notification:/ })).toHaveProperty('disabled', false));
   });
 
   it('restores a failed dismissal and reports its error without announcing a new arrival', async () => {
-    const item = details({ title: 'Rollback notice', polls: [], closesAt: null });
-    let finishDismiss: (() => void) | undefined;
-    vi.stubGlobal('fetch', vi.fn((url: string) => {
-      if (url.endsWith('/dismiss')) return new Promise<Response>((resolve) => { finishDismiss = () => resolve(json(notificationErrorCodec.encode({ code: 'UNAVAILABLE' }), 503)); });
-      return Promise.resolve(json(snapshot(url, item)));
-    }));
+    const item = plainNotice({ title: 'Rollback notice' });
+    server.seed(item);
+    const dismissal = server.hold('dismiss');
     render(<Center />);
-    await connectFeeds();
+    await connectInBackground();
     fireEvent.click(await screen.findByRole('button', { name: 'Notifications, 1 unread' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Dismiss notification: Rollback notice' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Notifications' }));
-    await waitFor(() => expect(finishDismiss).toBeDefined());
-    await act(() => finishDismiss?.());
+    await waitFor(() => expect(dismissal.request).toBeDefined());
+    dismissal.release(fakeReply.error('UNAVAILABLE'));
     await screen.findByRole('button', { name: 'Notifications, 1 unread' });
     expect((await screen.findAllByText(/Hiding this notification could not be confirmed/)).length).toBeGreaterThan(0);
+    await advance(500);
     expect(screen.queryByRole('button', { name: 'View' })).toBeNull();
     expect(screen.queryByText(item.title)).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Notifications, 1 unread' }));
@@ -287,7 +245,7 @@ describe('Notification center', () => {
   });
 
   it('disables the mobile menu entry while the session resolves, then opens the drawer on first selection', async () => {
-    vi.stubGlobal('fetch', vi.fn((url: string) => Promise.resolve(json(snapshot(url)))));
+    server.seed(details());
     const pending: NotificationAuth = { loading: true, scope: null, onRequireLogin: vi.fn(), onSessionExpired: vi.fn() };
     const mounted = render(<MobileCenter identity={pending} />);
     openMobileMenu();
@@ -303,86 +261,91 @@ describe('Notification center', () => {
     const drawer = await screen.findByRole('dialog');
     expect(within(drawer).getByRole('button', { name: 'Refresh' })).toBeTruthy();
     expect(within(drawer).getByRole('button', { name: 'Close' })).toBeTruthy();
+    expect(await within(drawer).findByRole('button', { name: /^Weekly vote/ })).toBeTruthy();
   });
 
-  it('shares subscriptions across desktop/mobile triggers and reads only a count before opening the list', async () => {
-    const fetcher = vi.fn((url: string) => Promise.resolve(json(snapshot(url))));
-    vi.stubGlobal('fetch', fetcher);
+  it('shares one socket pair across desktop/mobile triggers and reads nothing before the list opens', async () => {
+    server.seed(details());
     render(<Center double />);
-    expect(TestSocket.connections).toHaveLength(2);
-    // The count is read while both subscriptions are still pending.
+    expect(server.sockets).toHaveLength(0);
+    await connectInBackground();
     await waitFor(() => expect(screen.getAllByRole('button', { name: 'Notifications, 1 unread' })).toHaveLength(2));
-    expect(fetcher).toHaveBeenCalledTimes(1);
-    expect(fetcher).toHaveBeenCalledWith('/api/notifications/unread-count', expect.objectContaining({ credentials: 'same-origin', cache: 'no-store' }));
-    await act(() => TestSocket.connections[0].open());
-    expect(fetcher).toHaveBeenCalledTimes(1);
-    await act(() => TestSocket.connections[1].open());
-    await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(2));
-    expect(fetcher.mock.calls.every(([url]) => url === '/api/notifications/unread-count')).toBe(true);
+    expect(server.sockets).toHaveLength(2);
+    expect(server.connected('feed')).toHaveLength(1);
+    expect(server.connected('user')).toHaveLength(1);
+    expect(server.requests).toEqual([]);
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 
-  it('refreshes advisory signals without marking unseen details read, then acknowledges only the displayed stage', async () => {
-    const readStages: number[] = [];
-    const item = details();
-    const fetcher = vi.fn((url: string, init: RequestInit) => {
-      if (url.endsWith('/read')) {
-        const stage = readNotificationCommandCodec.decodeJson(init.body as string).data.stage;
-        readStages.push(stage);
-        return Promise.resolve(json(notificationDetailsCodec.encode({ ...item, currentStage: 2, unread: stage < 2 })));
-      }
-      return Promise.resolve(json(snapshot(url, item)));
-    });
-    vi.stubGlobal('fetch', fetcher);
+  it('connects as soon as the center opens, before the delay', async () => {
+    server.seed(details());
     render(<Center />);
-    await connectFeeds();
+    expect(server.sockets).toHaveLength(0);
+    fireEvent.click(screen.getByRole('button', { name: 'Notifications' }));
+    expect(await screen.findByRole('button', { name: /^Weekly vote/ })).toBeTruthy();
+    expect(server.sockets).toHaveLength(2);
+  });
+
+  it('does not mark unseen changes read, then acknowledges only the displayed stage', async () => {
+    const item = details();
+    server.seed(item);
+    render(<Center />);
+    await connectInBackground();
     await screen.findByRole('button', { name: /1 unread/ });
-    await act(() => TestSocket.connections[0].signal());
-    expect(readStages).toEqual([]);
-    await openDetail();
-    await waitFor(() => expect(readStages[0]).toBe(1));
+    server.publish(details({ title: 'Edited vote', contentRevision: 2 }));
+    await act(() => server.flush());
+    expect(server.requestsOf('read')).toEqual([]);
+    await openDetail(/Edited vote/);
+    await waitFor(() => expect(server.requestsOf('read')).toMatchObject([{ notificationId: item.id, stage: 1 }]));
+    await within(screen.getByRole('dialog')).findByText('Read');
+    await advance(1_000);
+    expect(server.requestsOf('read')).toHaveLength(1);
   });
 
   it('closes account connections and discards late account responses on a login switch', async () => {
-    let finishOld: ((response: Response) => void) | undefined;
-    const fetcher = vi.fn().mockImplementationOnce(() => new Promise<Response>((resolve) => { finishOld = resolve; }))
-      .mockImplementation((url: string) => Promise.resolve(json(snapshot(url, details({ title: 'New account notice' })))));
-    vi.stubGlobal('fetch', fetcher);
+    server.seed(plainNotice({ id: notificationIdFixture(1), title: 'Old account notice' })).seed(plainNotice({ id: notificationIdFixture(2), title: 'Old account notice 2' }));
     const mounted = render(<Center />);
-    await connectFeeds();
-    await waitFor(() => expect(fetcher).toHaveBeenCalled());
-    const oldSockets = [...TestSocket.connections];
+    fireEvent.click(screen.getByRole('button', { name: /Notifications/ }));
+    await screen.findByRole('button', { name: /^Old account notice 2/ });
+    await screen.findByRole('button', { name: 'Notifications, 2 unread' });
+    const oldSockets = [...server.sockets];
+    const late = server.hold('snapshot');
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+    await waitFor(() => expect(late.request).toBeDefined());
+
+    server.reset().seed(plainNotice({ title: 'New account notice' }));
     mounted.rerender(<Center identity={{ ...auth, scope: 'login-b' }} />);
-    expect(oldSockets.every((socket) => socket.closed)).toBe(true);
-    await connectFeeds();
+    expect(oldSockets.every((socket) => !socket.live)).toBe(true);
+    // Neither the old account's count nor its cached badge carries over.
+    await screen.findByRole('button', { name: 'Notifications' });
+    await connectInBackground();
     await screen.findByRole('button', { name: 'Notifications, 1 unread' });
-    await act(() => finishOld?.(json(notificationUnreadCountCodec.encode({ unreadCount: 99 }))));
+
+    late.release();
+    await act(() => server.flush());
     expect(screen.getByRole('button', { name: 'Notifications, 1 unread' })).toBeTruthy();
     fireEvent.click(await screen.findByRole('button', { name: /Notifications/ }));
     await screen.findByRole('button', { name: /^New account notice/ });
+    expect(screen.queryByRole('button', { name: /^Old account notice/ })).toBeNull();
   });
 
-  it('does not lose a changed signal received while the first count snapshot is still in flight', async () => {
-    let finishFirst: ((response: Response) => void) | undefined;
-    const fetcher = vi.fn().mockImplementationOnce(() => new Promise<Response>((resolve) => { finishFirst = resolve; }))
-      .mockImplementation((url: string) => Promise.resolve(json(url.endsWith('/unread-count')
-        ? notificationUnreadCountCodec.encode({ unreadCount: 2 }) : snapshot(url))));
-    vi.stubGlobal('fetch', fetcher);
+  it('does not lose or toast a notice published while the first hello pair is still joining', async () => {
+    server.seed(plainNotice({ id: notificationIdFixture(1), title: 'First notice' }));
+    server.handshakes.user = 'no-hello';
     render(<Center />);
-    await connectFeeds();
-    await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(1));
-    await act(() => TestSocket.connections[0].signal());
+    await connectInBackground();
+    server.publish(plainNotice({ id: notificationIdFixture(2), title: 'Published meanwhile' }));
+    await act(() => server.flush());
+    expect(screen.getByRole('button', { name: 'Notifications' })).toBeTruthy();
+    server.sendHello('user');
     await screen.findByRole('button', { name: 'Notifications, 2 unread' });
-    await act(() => finishFirst?.(json(notificationUnreadCountCodec.encode({ unreadCount: 1 }))));
-    expect(screen.getByRole('button', { name: 'Notifications, 2 unread' })).toBeTruthy();
-    expect(fetcher.mock.calls.every(([url]) => url.endsWith('/unread-count'))).toBe(true);
+    await advance(500);
+    expect(screen.queryByText('Published meanwhile')).toBeNull();
   });
 
   it('invalidates app authority after socket auth rejection and reconnects after a new login', async () => {
     const expired = vi.fn();
-    const fetcher = vi.fn((url: string) => Promise.resolve(json(
-      snapshot(url, details({ title: 'Reauthenticated notice' })),
-    )));
-    vi.stubGlobal('fetch', fetcher);
+    server.seed(plainNotice({ title: 'Reauthenticated notice' }));
     function AuthLifecycle() {
       const [identity, setIdentity] = useState({ loading: false, scope: 'login-a' as string | null });
       return <NotificationProvider auth={{
@@ -395,29 +358,24 @@ describe('Notification center', () => {
       }}><NotificationBell /></NotificationProvider>;
     }
     render(<AuthLifecycle />);
-    const initialSockets = [...TestSocket.connections];
-    await act(() => {
-      initialSockets[0].closed = true;
-      initialSockets[0].onclose?.(new CloseEvent('close', { code: 4401 }));
-    });
+    await connectInBackground();
+    const initialSockets = [...server.sockets];
+    expect(initialSockets).toHaveLength(2);
+    server.closeAll(4401, 'feed');
     await waitFor(() => expect(expired).toHaveBeenCalledTimes(1));
-    expect(initialSockets.every((socket) => socket.closed)).toBe(true);
+    await waitFor(() => expect(initialSockets.every((socket) => !socket.live)).toBe(true));
     fireEvent.click(screen.getByRole('button', { name: 'Notifications' }));
-    await waitFor(() => expect(TestSocket.connections).toHaveLength(4));
-    await connectFeeds();
+    await connectInBackground();
+    expect(server.sockets).toHaveLength(4);
     await screen.findByRole('button', { name: 'Notifications, 1 unread' });
     fireEvent.click(screen.getByRole('button', { name: 'Notifications, 1 unread' }));
     expect(await screen.findByRole('button', { name: /^Reauthenticated notice/ })).toBeTruthy();
-    expect(fetcher.mock.calls.every(([url]) => !url.endsWith('/read'))).toBe(true);
+    expect(server.requestsOf('read')).toEqual([]);
   });
 
-  it('rereads an opaque failed reconnect, expires app authority, and stops further attempts', async () => {
-    let sessionExpired = false;
+  it('asks about an opaque failed reconnect, expires app authority, and stops further attempts', async () => {
     const expired = vi.fn();
-    const fetcher = vi.fn((url: string) => Promise.resolve(json(sessionExpired
-      ? notificationErrorCodec.encode({ code: 'UNAUTHENTICATED' })
-      : snapshot(url), sessionExpired ? 401 : 200)));
-    vi.stubGlobal('fetch', fetcher);
+    server.seed(details());
     function AuthLifecycle() {
       const [identity, setIdentity] = useState({ loading: false, scope: 'login-a' as string | null });
       return <NotificationProvider auth={{
@@ -427,89 +385,58 @@ describe('Notification center', () => {
       }}><NotificationBell /></NotificationProvider>;
     }
     render(<AuthLifecycle />);
-    await connectFeeds();
-    await screen.findByRole('button', { name: /1 unread/ });
-    fireEvent.click(screen.getByRole('button', { name: /1 unread/ }));
+    await connectInBackground();
+    fireEvent.click(await screen.findByRole('button', { name: /1 unread/ }));
     await screen.findByRole('button', { name: /^Weekly vote/ });
-    vi.useFakeTimers();
-    await act(async () => {
-      TestSocket.connections[0].closed = true;
-      TestSocket.connections[0].onclose?.(new CloseEvent('close', { code: 1006 }));
-      await vi.advanceTimersByTimeAsync(1000);
-    });
-    expect(TestSocket.connections).toHaveLength(3);
-    sessionExpired = true;
-    await act(async () => {
-      TestSocket.connections[2].onerror?.();
-      TestSocket.connections[2].closed = true;
-      TestSocket.connections[2].onclose?.(new CloseEvent('close', { code: 1006 }));
-      await vi.advanceTimersByTimeAsync(1_000);
-    });
-    expect(expired).toHaveBeenCalledTimes(1);
+
+    // The session ends: upgrades are refused, and only the ticket request can say why.
+    server.handshakes.feed = 'fail';
+    server.ticketReply = 401;
+    server.closeAll(1006, 'feed');
+    await act(() => server.flush());
+    await advance(2_000);
+    await waitFor(() => expect(expired).toHaveBeenCalledTimes(1));
+    expect(server.ticketRequests).toBe(1);
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(screen.queryByRole('button', { name: /^Weekly vote/ })).toBeNull();
-    expect(TestSocket.connections.every((socket) => socket.closed)).toBe(true);
-    const afterExpiry = TestSocket.connections.length;
-    await act(async () => { await vi.advanceTimersByTimeAsync(60000); });
-    expect(TestSocket.connections).toHaveLength(afterExpiry);
+    await waitFor(() => expect(server.sockets.every((socket) => !socket.live)).toBe(true));
+    const afterExpiry = server.sockets.length;
+    await advance(60_000);
+    expect(server.sockets).toHaveLength(afterExpiry);
   });
 
   it('keeps page input intact on logout and does not acknowledge hidden details', async () => {
-    const readStages: number[] = [];
-    const item = details();
-    vi.stubGlobal('fetch', vi.fn((url: string, init: RequestInit) => {
-      if (url.endsWith('/read')) readStages.push(readNotificationCommandCodec.decodeJson(init.body as string).data.stage);
-      return Promise.resolve(json(snapshot(url, { ...item, unread: !url.endsWith('/read') })));
-    }));
+    server.seed(details());
     vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
     function Page({ identity }: { identity: NotificationAuth }) {
       return <NotificationProvider auth={identity}><label>Unsaved text<input defaultValue="" /></label><NotificationBell /></NotificationProvider>;
     }
     const mounted = render(<Page identity={auth} />);
     fireEvent.change(screen.getByRole('textbox', { name: 'Unsaved text' }), { target: { value: 'Keep my draft' } });
-    await connectFeeds();
     await openDetail();
-    expect(readStages).toEqual([]);
+    await act(() => server.flush());
+    expect(server.requestsOf('read')).toEqual([]);
     mounted.rerender(<Page identity={{ ...auth, scope: null }} />);
     expect((screen.getByRole('textbox', { name: 'Unsaved text' }) as HTMLInputElement).value).toBe('Keep my draft');
     expect(screen.queryByRole('dialog')).toBeNull();
+    expect(server.sockets.every((socket) => !socket.live)).toBe(true);
   });
 
-  it('retains a read item displaced from the homepage and returns focus to it, then the topbar trigger', async () => {
-    const item = details({ title: 'Older unread notice', polls: [], closesAt: null });
-    const summary = list(item).items[0];
-    const notices = Array.from({ length: 21 }, (_, index) => ({
-      ...summary,
-      id: index === 19 ? item.id : `00000000-0000-4000-8000-${String(index).padStart(12, '0')}`,
-      title: index === 19 ? item.title : index === 20 ? 'Already read notice' : `Unread notice ${index + 1}`,
-      publishedAt: index === 19 ? 100 : index === 20 ? 500 : 1_000 - index,
-      unread: index < 20,
-    }));
-    let acknowledged = false;
-    const fetcher = vi.fn((url: string) => {
-      if (url.endsWith('/read')) {
-        acknowledged = true;
-        return Promise.resolve(json(notificationDetailsCodec.encode({ ...item, unread: false })));
-      }
-      if (url.includes('?page=')) {
-        const page = url.endsWith('?page=1') ? 1 : 0;
-        const timeline = acknowledged
-          ? [...notices.slice(0, 19), { ...notices[20], title: 'Refreshed read notice' }, { ...notices[19], unread: false }]
-          : notices;
-        return Promise.resolve(json(notificationListCodec.encode({ page, hasMore: page === 0, items: timeline.slice(page * 20, (page + 1) * 20) })));
-      }
-      return Promise.resolve(json(snapshot(url, acknowledged ? { ...item, unread: false } : item)));
-    });
-    vi.stubGlobal('fetch', fetcher);
+  it('retains a read item in loaded history and returns focus to it, then the topbar trigger', async () => {
+    const now = Date.now();
+    const item = plainNotice({ title: 'Older unread notice' });
+    server.windowSize = 20;
+    for (let index = 0; index < 19; index += 1) {
+      server.seed(plainNotice({ id: notificationIdFixture(index), title: `Unread notice ${index + 1}` }), { publishedAt: now - 1_000 * (index + 1) });
+    }
+    server.seed(item, { publishedAt: now - 100_000 });
+    server.seed(plainNotice({ id: notificationIdFixture(100), title: 'Already read notice' }), { publishedAt: now - 500_000 });
     render(<Center />);
-    await connectFeeds();
     fireEvent.click(screen.getByRole('button', { name: /Notifications/ }));
     const entry = await screen.findByRole('button', { name: /^Older unread notice/ });
     fireEvent.click(screen.getByRole('button', { name: 'Load more' }));
     await screen.findByRole('button', { name: /^Already read notice/ });
     fireEvent.click(entry);
-    await waitFor(() => expect(TestSocket.connections.some((socket) => socket.url.pathname.includes('/detail/'))).toBe(true));
-    await act(() => TestSocket.connections.find((socket) => socket.url.pathname.includes('/detail/'))?.open());
     await screen.findByRole('heading', { name: item.title });
     await within(screen.getByRole('dialog')).findByText('Read');
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Back to notifications' }));
@@ -519,39 +446,46 @@ describe('Notification center', () => {
       return pendingFrames.length;
     });
     fireEvent.click(screen.getByRole('button', { name: 'Back to notifications' }));
-    await screen.findByRole('button', { name: /^Refreshed read notice/ });
+    await screen.findByRole('button', { name: /^Already read notice/ });
     await act(() => pendingFrames.splice(0).forEach((frame) => frame(0)));
     expect(screen.getAllByRole('listitem')).toHaveLength(21);
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: /^Older unread notice/ })));
-    expect(fetcher.mock.calls.filter(([url]) => url.includes('?page=')).map(([url]) => url))
-      .toEqual(['/api/notifications?page=0', '/api/notifications?page=1', '/api/notifications?page=0']);
+    expect(within(screen.getByRole('button', { name: /^Older unread notice/ })).getByText('Read')).toBeTruthy();
+    // Reading a row changes neither the list's loaded pages nor its connections.
+    expect(server.requestsOf('page')).toHaveLength(1);
+    expect(server.requestsOf('snapshot')).toEqual([]);
+    expect(server.sockets).toHaveLength(2);
     fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: /^Notifications/ })));
     expect(screen.queryByRole('dialog')).toBeNull();
-    expect(TestSocket.connections.find((socket) => socket.url.pathname.includes('/detail/'))?.closed).toBe(true);
+    expect(server.sockets.every((socket) => socket.live)).toBe(true);
+  });
+
+  it('shows history rows as read, without a dismiss control or a share of the badge', async () => {
+    const now = Date.now();
+    server.windowSize = 1;
+    server.seed(plainNotice({ id: notificationIdFixture(1), title: 'Newest notice' }), { publishedAt: now - 1_000 });
+    server.seed(plainNotice({ id: notificationIdFixture(2), title: 'Older notice' }), { publishedAt: now - 2_000 });
+    render(<Center />);
+    fireEvent.click(screen.getByRole('button', { name: /Notifications/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Load more' }));
+    const older = await screen.findByRole('button', { name: /^Older notice/ });
+    expect(within(older).getByText('Read')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Dismiss notification: Older notice' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Dismiss notification: Newest notice' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Notifications, 1 unread' })).toBeTruthy();
   });
 
   it('localizes a new arrival without changing its authored title and opens its detail from the toast action', async () => {
-    const fresh = details({ id: '66666666-6666-4666-8666-666666666666', title: 'Fresh announcement' });
-    let unread = 1;
-    vi.stubGlobal('fetch', vi.fn((url: string) => {
-      if (url.endsWith('/unread-count')) return Promise.resolve(json(notificationUnreadCountCodec.encode({ unreadCount: unread })));
-      if (url.includes('?page=')) {
-        return Promise.resolve(json(notificationListCodec.encode({
-          page: 0,
-          hasMore: false,
-          items: [...list(fresh).items, ...list().items],
-        })));
-      }
-      return Promise.resolve(json(notificationDetailsCodec.encode(url.includes(fresh.id) ? fresh : details())));
-    }));
+    const fresh = details({ id: notificationIdFixture(66), title: 'Fresh announcement' });
+    server.seed(details());
     render(<LocaleProvider initialLocale="en"><Center /></LocaleProvider>);
-    await connectFeeds();
+    await connectInBackground();
     await screen.findByRole('button', { name: 'Notifications, 1 unread' });
-    // The baseline count resolves silently: pre-existing unread items are not arrivals.
-    expect(screen.queryByText('Fresh announcement')).toBeNull();
-    unread = 2;
-    await act(() => TestSocket.connections[0].signal());
+    // The baseline resolves silently: pre-existing unread items are not arrivals.
+    await advance(500);
+    expect(screen.queryByText('Weekly vote')).toBeNull();
+    server.publish(fresh);
     await screen.findByText('Fresh announcement');
     expect(screen.getByText('Site-wide · Voting open')).toBeTruthy();
     await act(() => setClientLocale('zh'));
@@ -560,32 +494,20 @@ describe('Notification center', () => {
     expect(screen.getByRole('button', { name: '查看' })).toBeTruthy();
     await act(() => setClientLocale('en'));
     fireEvent.click(screen.getByRole('button', { name: 'View' }));
-    await waitFor(() => expect(TestSocket.connections.some((socket) => socket.url.pathname.endsWith(`/detail/${fresh.id}`))).toBe(true));
-    await act(() => TestSocket.connections.find((socket) => socket.url.pathname.endsWith(`/detail/${fresh.id}`))?.open());
     // The center opened directly on the arrival's detail view.
+    await screen.findByRole('heading', { name: 'Fresh announcement' });
     await screen.findByRole('radio', { name: 'Forest' });
     expect(screen.getByRole('button', { name: 'Back to notifications' })).toBeTruthy();
+    await waitFor(() => expect(server.requestsOf('read')).toMatchObject([{ notificationId: fresh.id }]));
   });
 
   it('keeps excess arrivals in one summary toast', async () => {
-    const arrivals = [1, 2, 3].map((n) => details({ id: `7777777${n}-7777-4777-8777-77777777777${n}`, title: `Arrival ${n}` }));
-    let unread = 1;
-    vi.stubGlobal('fetch', vi.fn((url: string) => {
-      if (url.endsWith('/unread-count')) return Promise.resolve(json(notificationUnreadCountCodec.encode({ unreadCount: unread })));
-      if (url.includes('?page=')) {
-        return Promise.resolve(json(notificationListCodec.encode({
-          page: 0,
-          hasMore: false,
-          items: [...arrivals.flatMap((item) => list(item).items), ...list().items],
-        })));
-      }
-      return Promise.resolve(json(notificationDetailsCodec.encode(details())));
-    }));
+    const arrivals = [1, 2, 3].map((n) => details({ id: notificationIdFixture(70 + n), title: `Arrival ${n}` }));
+    server.seed(details());
     render(<LocaleProvider initialLocale="en"><Center /></LocaleProvider>);
-    await connectFeeds();
+    await connectInBackground();
     await screen.findByRole('button', { name: 'Notifications, 1 unread' });
-    unread = 4;
-    await act(() => TestSocket.connections[0].signal());
+    for (const arrival of arrivals) server.publish(arrival);
     await screen.findByText('Arrival 2');
     expect(screen.getAllByRole('dialog')).toHaveLength(3);
     expect(screen.getAllByRole('button', { name: 'View' })).toHaveLength(2);
@@ -597,44 +519,96 @@ describe('Notification center', () => {
   });
 
   it('toasts each reminder stage once after an earlier stage has been read', async () => {
-    let item = details({ unread: false });
-    vi.stubGlobal('fetch', vi.fn((url: string) => Promise.resolve(json(snapshot(url, item)))));
+    const item = details({ closesAt: Date.now() + CONNECT_DELAY_MS + 2_000 });
     render(<Center />);
-    await connectFeeds();
+    await connectInBackground();
     await screen.findByRole('button', { name: 'Notifications' });
 
-    item = { ...item, unread: true };
-    await act(() => TestSocket.connections[0].signal());
+    server.publish(item);
     await screen.findByText(item.title);
+    await screen.findByRole('button', { name: 'Notifications, 1 unread' });
 
     // Reading the invitation on another client lowers this client's count.
-    item = { ...item, unread: false };
-    await act(() => TestSocket.connections[0].signal());
+    server.writeMark(item.id, 1);
     await screen.findByRole('button', { name: 'Notifications' });
-    item = { ...item, currentStage: 2, unread: true };
-    await act(() => TestSocket.connections[0].signal());
+    await advance(2_000);
     await waitFor(() => expect(screen.getAllByText(item.title)).toHaveLength(2));
+    await screen.findByRole('button', { name: 'Notifications, 1 unread' });
 
     // A count that falls and recovers must not repeat the same stage's toast.
-    item = { ...item, unread: false };
-    await act(() => TestSocket.connections[0].signal());
+    server.writeMark(item.id, 2);
     await screen.findByRole('button', { name: 'Notifications' });
-    item = { ...item, unread: true };
-    await act(() => TestSocket.connections[0].signal());
+    server.reset().seed(item);
+    server.closeAll(1006);
+    await advance(1_500);
     await screen.findByRole('button', { name: 'Notifications, 1 unread' });
     expect(screen.getAllByText(item.title)).toHaveLength(2);
   });
 
-  it('shows the saved choices, not the draft, after a vote whose response was lost', async () => {
-    const item = details();
-    const fetcher = vi.fn((url: string) => {
-      if (url.endsWith('/read')) return Promise.resolve(json(notificationDetailsCodec.encode({ ...item, unread: false })));
-      if (url.endsWith('/vote')) return Promise.reject(new TypeError('Failed to fetch'));
-      return Promise.resolve(json(snapshot(url, item)));
-    });
-    vi.stubGlobal('fetch', fetcher);
+  it('never toasts what was unread at connect or missed while disconnected', async () => {
+    server.seed(plainNotice({ id: notificationIdFixture(1), title: 'Unread at connect' }));
     render(<Center />);
-    await connectFeeds();
+    await connectInBackground();
+    await screen.findByRole('button', { name: 'Notifications, 1 unread' });
+    server.closeAll(1006);
+    await act(() => server.flush());
+    server.seed(plainNotice({ id: notificationIdFixture(2), title: 'Missed while disconnected' }));
+    await advance(1_500);
+    await screen.findByRole('button', { name: 'Notifications, 2 unread' });
+    await advance(500);
+    expect(screen.queryByText('Unread at connect')).toBeNull();
+    expect(screen.queryByText('Missed while disconnected')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'View' })).toBeNull();
+  });
+
+  it('does not toast into an open center', async () => {
+    server.seed(plainNotice({ id: notificationIdFixture(1), title: 'Existing notice' }));
+    render(<Center />);
+    fireEvent.click(screen.getByRole('button', { name: /Notifications/ }));
+    await screen.findByRole('button', { name: /^Existing notice/ });
+    server.publish(plainNotice({ id: notificationIdFixture(2), title: 'Live notice' }));
+    await screen.findByRole('button', { name: /^Live notice/ });
+    await advance(500);
+    expect(screen.queryByRole('button', { name: 'View' })).toBeNull();
+  });
+
+  it('shows the cached badge and an unavailable center when the sockets are blocked', async () => {
+    server.seed(details());
+    const first = render(<Center />);
+    await connectInBackground();
+    await screen.findByRole('button', { name: 'Notifications, 1 unread' });
+    first.unmount();
+
+    server.handshakes.feed = 'fail';
+    server.handshakes.user = 'fail';
+    server.ticketReply = 503;
+    render(<Center />);
+    await screen.findByRole('button', { name: 'Notifications, 1 unread' });
+    fireEvent.click(screen.getByRole('button', { name: 'Notifications, 1 unread' }));
+    const alert = await screen.findByRole('alert');
+    expect(within(alert).getByText('Could not reach notifications. Check your connection and try again.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /^Weekly vote/ })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Notifications, 1 unread' })).toBeTruthy();
+  });
+
+  it('shows a skeleton until both hellos have landed', async () => {
+    server.seed(details());
+    server.handshakes.user = 'no-hello';
+    render(<Center />);
+    fireEvent.click(screen.getByRole('button', { name: /Notifications/ }));
+    await screen.findByRole('status');
+    await act(() => server.flush());
+    expect(screen.getByRole('status')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /^Weekly vote/ })).toBeNull();
+    server.sendHello('user');
+    await screen.findByRole('button', { name: /^Weekly vote/ });
+    expect(screen.queryByRole('status')).toBeNull();
+  });
+
+  it('shows the saved choices, not the draft, after a vote whose response was lost', async () => {
+    server.seed(details());
+    server.onRequest('vote', () => fakeReply.close());
+    render(<Center />);
     await openDetail();
     fireEvent.click(screen.getByRole('radio', { name: 'Forest' }));
     expect(screen.getByRole('radio', { name: 'Forest' })).toHaveProperty('checked', true);
@@ -647,17 +621,11 @@ describe('Notification center', () => {
   });
 
   it('does not claim saved choices when the poll cannot be reread after a lost vote', async () => {
-    const item = details();
+    server.seed(details());
     let offline = false;
-    const fetcher = vi.fn((url: string) => {
-      if (url.endsWith('/read')) return Promise.resolve(json(notificationDetailsCodec.encode({ ...item, unread: false })));
-      if (url.endsWith('/vote')) return Promise.reject(new TypeError('Failed to fetch'));
-      if (offline && url === `/api/notifications/${item.id}`) return Promise.reject(new TypeError('Failed to fetch'));
-      return Promise.resolve(json(snapshot(url, item)));
-    });
-    vi.stubGlobal('fetch', fetcher);
+    server.onRequest('vote', () => fakeReply.close());
+    server.onRequest('detail', () => offline ? fakeReply.error('UNAVAILABLE') : undefined);
     render(<Center />);
-    await connectFeeds();
     await openDetail();
     fireEvent.click(screen.getByRole('radio', { name: 'Forest' }));
     offline = true;
@@ -674,70 +642,41 @@ describe('Notification center', () => {
   });
 
   it('requires a new user submission after stale content and keeps Markdown scripts inert', async () => {
-    let item = details({ body: 'Notification body stays visible\n\n[Unsafe](javascript:alert(1))\n\n<script>Hidden script</script>' });
-    const votes: number[] = [];
-    const fetcher = vi.fn((url: string, init: RequestInit) => {
-      if (url.endsWith('/read')) return Promise.resolve(json(notificationDetailsCodec.encode({ ...item, unread: false })));
-      if (url.endsWith('/vote')) {
-        votes.push(voteNotificationCommandCodec.decodeJson(init.body as string).data.contentRevision);
-        if (votes.length === 1) {
-          item = { ...item, body: `${item.body}\n\nUpdated notification body`, contentRevision: 2, polls: [{ ...item.polls[0], question: 'Choose the updated theme' }] };
-          return Promise.resolve(json(notificationErrorCodec.encode({ code: 'CONTENT_REVISION_CONFLICT' }), 409));
-        }
-        return Promise.resolve(json(notificationDetailsCodec.encode(item)));
-      }
-      return Promise.resolve(json(snapshot(url, item)));
-    });
-    vi.stubGlobal('fetch', fetcher);
+    const item = details({ body: 'Notification body stays visible\n\n[Unsafe](javascript:alert(1))\n\n<script>Hidden script</script>' });
+    server.seed(item);
     render(<Center />);
-    await connectFeeds();
     await openDetail();
     expect(screen.getByText('Notification body stays visible')).toBeTruthy();
     expect(screen.queryByRole('link', { name: 'Unsafe' })).toBeNull();
     expect(screen.queryByText('Hidden script', { ignore: false })).toBeNull();
+    // The content changes without this browser having heard about it yet.
+    server.seed({ ...item, body: `${item.body}\n\nUpdated notification body`, contentRevision: 2, polls: [{ ...item.polls[0], question: 'Choose the updated theme' }] });
     fireEvent.click(screen.getByRole('radio', { name: 'Forest' }));
     fireEvent.click(screen.getByRole('button', { name: 'Submit vote' }));
     expect((await screen.findByRole('alert')).textContent).toMatch(/\S/u);
-    expect(screen.getByRole('region', { name: 'Choose the updated theme' })).toBeTruthy();
+    expect(await screen.findByRole('region', { name: 'Choose the updated theme' })).toBeTruthy();
     expect(screen.getByText('Updated notification body')).toBeTruthy();
-    expect(votes).toEqual([1]);
+    expect(server.requestsOf('vote').map((request) => request.vote.contentRevision)).toEqual([1]);
     fireEvent.click(screen.getByRole('radio', { name: 'Ocean' }));
     fireEvent.click(screen.getByRole('button', { name: 'Submit vote' }));
-    await waitFor(() => expect(votes).toEqual([1, 2]));
+    await waitFor(() => expect(server.requestsOf('vote').map((request) => request.vote.contentRevision)).toEqual([1, 2]));
+    await screen.findByRole('button', { name: 'Update vote' });
   });
 
   it.each(['read', 'vote'] as const)('saves independent single/multiple votes before a delayed %s response resolves', async (firstOperation) => {
-    let item = details();
-    item.polls.push({ ...item.polls[0], id: pollTwo, question: 'Choose places', type: 'multiple' });
-    const ballots: Array<{ pollId: string; selectedOptionIds: string[] }> = [];
-    let finishFirst: (() => void) | undefined;
-    vi.stubGlobal('fetch', vi.fn((url: string, init: RequestInit) => {
-      const operation = url.endsWith('/read') ? 'read' : url.endsWith('/vote') ? 'vote' : null;
-      if (operation === 'read') item = { ...item, unread: false };
-      if (operation === 'vote') {
-        const ballot = voteNotificationCommandCodec.decodeJson(init.body as string).data;
-        ballots.push(ballot);
-        const polls = item.polls.map((poll) => poll.id === ballot.pollId
-          ? { ...poll, selectedOptionIds: ballot.selectedOptionIds } : poll);
-        item = { ...item, polls, participatedPolls: polls.filter((poll) => poll.selectedOptionIds.length > 0).length };
-      }
-      const response = json(snapshot(url, item));
-      if (operation === firstOperation && !finishFirst) {
-        return new Promise<Response>((resolve) => { finishFirst = () => resolve(response); });
-      }
-      return Promise.resolve(response);
-    }));
+    const item = details();
+    server.seed({ ...item, polls: [...item.polls, { ...item.polls[0], id: pollTwo, question: 'Choose places', type: 'multiple' }] });
+    const delayed = server.hold(firstOperation);
     render(<Center />);
-    await connectFeeds();
     await openDetail();
-    if (firstOperation === 'read') await waitFor(() => expect(finishFirst).toBeTypeOf('function'));
+    if (firstOperation === 'read') await waitFor(() => expect(delayed.request).toBeDefined());
     const single = within(screen.getByRole('region', { name: 'Choose a theme' }));
     const multiple = within(screen.getByRole('region', { name: 'Choose places' }));
     fireEvent.click(single.getByRole('radio', { name: 'Forest' }));
     fireEvent.click(single.getByRole('radio', { name: 'Ocean' }));
-    await act(async () => { fireEvent.click(single.getByRole('button', { name: 'Submit vote' })); });
+    fireEvent.click(single.getByRole('button', { name: 'Submit vote' }));
     if (firstOperation === 'vote') {
-      await waitFor(() => expect(finishFirst).toBeTypeOf('function'));
+      await waitFor(() => expect(delayed.request).toBeDefined());
       expect(single.getByRole('button', { name: 'Submitting vote' })).toHaveProperty('disabled', true);
     }
     expect(multiple.getByRole('checkbox', { name: 'Forest' })).toHaveProperty('disabled', false);
@@ -745,10 +684,10 @@ describe('Notification center', () => {
     fireEvent.click(multiple.getByRole('checkbox', { name: 'Forest' }));
     fireEvent.click(multiple.getByRole('checkbox', { name: 'Ocean' }));
     expect(multiple.getByRole('button', { name: 'Submit vote' })).toHaveProperty('disabled', false);
-    await act(async () => { fireEvent.click(multiple.getByRole('button', { name: 'Submit vote' })); });
-    await waitFor(() => expect(ballots).toHaveLength(2));
-    expect(ballots[0]).toMatchObject({ pollId, selectedOptionIds: [optionB] });
-    expect(ballots[1]).toMatchObject({ pollId: pollTwo, selectedOptionIds: [optionA, optionB] });
+    fireEvent.click(multiple.getByRole('button', { name: 'Submit vote' }));
+    await waitFor(() => expect(server.requestsOf('vote')).toHaveLength(2));
+    expect(server.requestsOf('vote')[0].vote).toMatchObject({ pollId, selectedOptionIds: [optionB] });
+    expect(server.requestsOf('vote')[1].vote).toMatchObject({ pollId: pollTwo, selectedOptionIds: [optionA, optionB] });
     for (const question of firstOperation === 'read' ? ['Choose a theme', 'Choose places'] : ['Choose places']) {
       const poll = within(screen.getByRole('region', { name: question }));
       await poll.findByRole('button', { name: 'Update vote' });
@@ -758,14 +697,18 @@ describe('Notification center', () => {
       expect(within(screen.getByRole('region', { name: 'Choose a theme' }))
         .getByRole('button', { name: 'Submitting vote' })).toHaveProperty('disabled', true);
     }
-    await act(() => finishFirst?.());
+    delayed.release();
     await waitFor(() => expect(screen.getAllByRole('button', { name: 'Update vote' })).toHaveLength(2));
     for (const question of ['Choose a theme', 'Choose places']) {
       const poll = within(screen.getByRole('region', { name: question }));
       expect(poll.getByRole('button', { name: 'Update vote' })).toBeTruthy();
       expect(poll.getByText(/Vote submitted/)).toBeTruthy();
-      expect(poll.getAllByText('Rank 1')).toHaveLength(2);
     }
+    // Each poll's own vote moved its own results: Ocean leads one, and both options tie in the other.
+    const singleResults = within(screen.getByRole('region', { name: 'Choose a theme' }));
+    expect(singleResults.getAllByText('Rank 1')).toHaveLength(1);
+    expect(singleResults.getByText('2 votes')).toBeTruthy();
+    expect(within(screen.getByRole('region', { name: 'Choose places' })).getAllByText('Rank 1')).toHaveLength(2);
     expect(screen.getByRole('radio', { name: 'Ocean' })).toHaveProperty('checked', true);
     expect(screen.getByRole('checkbox', { name: 'Forest' })).toHaveProperty('checked', true);
     expect(screen.getByRole('checkbox', { name: 'Ocean' })).toHaveProperty('checked', true);
@@ -773,10 +716,8 @@ describe('Notification center', () => {
   });
 
   it('shows each option’s example images with its choice, without changing the choice name', async () => {
-    const item = themeVote();
-    vi.stubGlobal('fetch', vi.fn((url: string) => Promise.resolve(json(snapshot(url, item)))));
+    server.seed(themeVote());
     render(<Center />);
-    await connectFeeds();
     await openDetail(/Next illustration theme/);
     const poll = screen.getByRole('region', { name: 'Choose the next illustration theme' });
     expect(within(poll).getAllByRole('img')).toHaveLength(themeVoteImageCounts.reduce((total, count) => total + count, 0));
@@ -791,10 +732,8 @@ describe('Notification center', () => {
   });
 
   it('opens a full-size preview from an option image without casting a vote', async () => {
-    const item = themeVote();
-    vi.stubGlobal('fetch', vi.fn((url: string) => Promise.resolve(json(snapshot(url, item)))));
+    server.seed(themeVote());
     render(<Center />);
-    await connectFeeds();
     await openDetail(/Next illustration theme/);
     const poll = screen.getByRole('region', { name: 'Choose the next illustration theme' });
     const trigger = within(poll).getByRole('button', { name: 'Theme 1, image 2' });
@@ -809,10 +748,8 @@ describe('Notification center', () => {
   });
 
   it('navigates the preview gallery with buttons, arrow keys, and horizontal swipes', async () => {
-    const item = themeVote();
-    vi.stubGlobal('fetch', vi.fn((url: string) => Promise.resolve(json(snapshot(url, item)))));
+    server.seed(themeVote());
     render(<Center />);
-    await connectFeeds();
     await openDetail(/Next illustration theme/);
     const poll = screen.getByRole('region', { name: 'Choose the next illustration theme' });
     fireEvent.click(within(poll).getByRole('button', { name: 'Theme 1, image 1' }));
@@ -856,10 +793,8 @@ describe('Notification center', () => {
   });
 
   it('keeps option images visible and enlargeable when voting has ended', async () => {
-    const item = themeVote({ currentStage: 2, closesAt: Date.now() - 60_000 });
-    vi.stubGlobal('fetch', vi.fn((url: string) => Promise.resolve(json(snapshot(url, item)))));
+    server.seed(themeVote({ closesAt: Date.now() - 60_000 }));
     render(<Center />);
-    await connectFeeds();
     await openDetail(/Next illustration theme/);
     const poll = screen.getByRole('region', { name: 'Choose the next illustration theme' });
     expect(within(poll).getByRole('radio', { name: 'Theme 4' })).toHaveProperty('disabled', true);
@@ -870,19 +805,14 @@ describe('Notification center', () => {
   });
 
   it('shows voting progress for read and unread open polls, and omits it once closed', async () => {
-    vi.spyOn(Date, 'now').mockReturnValue(10_000_000);
-    const page = list();
-    const summary = page.items[0];
-    page.items = [
-      { ...summary, title: 'Read vote', unread: false },
-      { ...summary, title: 'Unread vote' },
-      { ...summary, title: 'Closed vote', currentStage: 2 as const, closesAt: Date.now() },
-    ].map((item, index) => ({ ...item, id: `00000000-0000-4000-8000-${String(index).padStart(12, '0')}` }));
-    vi.stubGlobal('fetch', vi.fn((url: string) => Promise.resolve(json(
-      url.includes('?page=') ? notificationListCodec.encode(page) : snapshot(url),
-    ))));
+    const now = 10_000_000;
+    vi.setSystemTime(now);
+    const hour = 3_600_000;
+    server
+      .seed(details({ id: notificationIdFixture(1), title: 'Read vote', closesAt: now + hour }), { publishedAt: now - hour, readStage: 1 })
+      .seed(details({ id: notificationIdFixture(2), title: 'Unread vote', closesAt: now + hour }), { publishedAt: now - hour })
+      .seed(details({ id: notificationIdFixture(3), title: 'Closed vote', closesAt: now }), { publishedAt: now - hour });
     render(<Center />);
-    await connectFeeds();
     fireEvent.click(screen.getByRole('button', { name: /Notifications/ }));
     for (const [title, state] of [['Read vote', 'Read'], ['Unread vote', 'Unread']]) {
       const entry = await screen.findByRole('button', { name: new RegExp(`^${title}.*${state}`) });
@@ -892,18 +822,12 @@ describe('Notification center', () => {
   });
 
   it('loads the next page when the list end scrolls into view and marks an exhausted list', async () => {
-    const homepage = list();
-    const older = { ...homepage.items[0], id: '00000000-0000-4000-8000-000000000002', title: 'Older notice' };
-    let finishPageOne: (() => void) | undefined;
-    const pageOne = new Promise<Response>((resolve) => {
-      finishPageOne = () => resolve(json(notificationListCodec.encode({ page: 1, hasMore: false, items: [older] })));
-    });
-    const fetcher = vi.fn((url: string) => {
-      if (url.endsWith('?page=0')) return Promise.resolve(json(notificationListCodec.encode({ ...homepage, hasMore: true })));
-      if (url.endsWith('?page=1')) return pageOne;
-      return Promise.resolve(json(snapshot(url)));
-    });
-    vi.stubGlobal('fetch', fetcher);
+    const now = Date.now();
+    server.windowSize = 1;
+    server
+      .seed(plainNotice({ id: notificationIdFixture(1), title: 'Newest notice' }), { publishedAt: now - 1_000 })
+      .seed(plainNotice({ id: notificationIdFixture(2), title: 'Older notice' }), { publishedAt: now - 2_000 });
+    const pageOne = server.hold('page');
     const observers: Array<{ callback(entries: Array<{ isIntersecting: boolean }>): void }> = [];
     vi.stubGlobal('IntersectionObserver', class {
       constructor(readonly callback: (entries: Array<{ isIntersecting: boolean }>) => void) { observers.push({ callback }); }
@@ -912,37 +836,27 @@ describe('Notification center', () => {
       disconnect() {}
     });
     render(<Center />);
-    await connectFeeds();
     fireEvent.click(screen.getByRole('button', { name: /Notifications/ }));
     await screen.findByRole('button', { name: 'Load more' });
     // Reaching the footer fetches the next page without a click.
     await act(async () => { observers.at(-1)?.callback([{ isIntersecting: true }]); });
     const loadingButton = await screen.findByRole('button', { name: 'Loading…' });
     expect(loadingButton).toHaveProperty('disabled', true);
-    await act(async () => finishPageOne?.());
+    await waitFor(() => expect(pageOne.request).toBeDefined());
+    pageOne.release();
     await screen.findByRole('button', { name: /^Older notice/ });
     // Both pages are in: the footer becomes the end-of-list note.
     expect(await screen.findByText('No more notifications.')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Load more' })).toBeNull();
-    expect(fetcher.mock.calls.filter(([url]) => url.endsWith('?page=1'))).toHaveLength(1);
+    expect(server.requestsOf('page')).toHaveLength(1);
   });
 
-  it('keeps pagination available when every notification on the first page is dismissed', async () => {
-    const dismissed = list().items[0];
-    const older = { ...dismissed, id: '00000000-0000-4000-8000-000000000002', title: 'Older visible notice', unread: false };
-    vi.stubGlobal('fetch', vi.fn((url: string) => {
-      if (url.endsWith('?page=0')) {
-        return Promise.resolve(json(notificationListCodec.encode({
-          page: 0, hasMore: true, dismissedIds: [dismissed.id], items: [],
-        })));
-      }
-      if (url.endsWith('?page=1')) {
-        return Promise.resolve(json(notificationListCodec.encode({ page: 1, hasMore: false, items: [older] })));
-      }
-      return Promise.resolve(json(notificationUnreadCountCodec.encode({ unreadCount: 0 })));
-    }));
+  it('keeps pagination available when every notification in the window is dismissed', async () => {
+    server.windowSize = 1;
+    server
+      .seed(details(), { dismissed: true, readStage: 1 })
+      .seed(plainNotice({ id: notificationIdFixture(2), title: 'Older visible notice' }), { publishedAt: 1 });
     render(<Center />);
-    await connectFeeds();
     fireEvent.click(screen.getByRole('button', { name: 'Notifications' }));
     const loadMore = await screen.findByRole('button', { name: 'Load more' });
     expect(screen.queryByText('No notifications yet.')).toBeNull();
@@ -954,12 +868,11 @@ describe('Notification center', () => {
   });
 
   it('shows a centered alert with a retry action when the list fails, then recovers', async () => {
-    let available = false;
-    vi.stubGlobal('fetch', vi.fn((url: string) => (!available && url.includes('?page=')
-      ? Promise.reject(new TypeError('Network down'))
-      : Promise.resolve(json(snapshot(url))))));
+    server.seed(details());
+    server.handshakes.feed = 'fail';
+    server.handshakes.user = 'fail';
+    server.ticketReply = 'network-error';
     render(<Center />);
-    await connectFeeds();
     fireEvent.click(screen.getByRole('button', { name: /Notifications/ }));
     const alert = await screen.findByRole('alert');
     expect(within(alert).getByText('Could not reach notifications. Check your connection and try again.')).toBeTruthy();
@@ -969,8 +882,10 @@ describe('Notification center', () => {
     await waitFor(() => expect(writeText).toHaveBeenCalledWith(expect.stringContaining('Stage: transport')));
     expect(writeText.mock.calls[0]?.[0]).toContain('Operation: notifications.read_list');
     const retry = within(alert).getByRole('button', { name: 'Try again' });
-    available = true;
+    server.handshakes.feed = 'accept';
+    server.handshakes.user = 'accept';
     fireEvent.click(retry);
     await screen.findByRole('button', { name: /^Weekly vote/ });
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 });

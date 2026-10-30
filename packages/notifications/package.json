@@ -9,9 +9,8 @@
     "./notification-center.css": "./src/ui/notification-center.css",
     "./administration/server": "./src/administration/server/handlers.ts",
     "./administration/ui": "./src/administration/ui/index.ts",
-    "./server": "./src/server/index.ts",
-    "./server/actors": "./src/server/actors/index.ts",
-    "./testing/notification-owner": "./testing/notification-owner.tsx"
+    "./testing/notification-owner": "./testing/notification-owner.tsx",
+    "./worker": "./src/worker/index.ts"
   },
   "scripts": {
     "typecheck": "tsrs -p tsconfig.json --noEmit && tsrs -p tsconfig.cloudflare.json --noEmit && tsrs -p tsconfig.test.json --noEmit",
@@ -21,13 +20,12 @@
   },
   "dependencies": {
     "@base-ui/react": "catalog:",
-    "@cloudflare/actors": "catalog:",
     "@daoyuan/auth": "workspace:*",
-    "@daoyuan/http": "workspace:*",
     "@daoyuan/i18n": "workspace:*",
     "@daoyuan/monitoring": "workspace:*",
     "@daoyuan/schema": "workspace:*",
     "@daoyuan/ui": "workspace:*",
+    "jose": "catalog:",
     "lucide-react": "catalog:",
     "next": "catalog:",
     "react": "catalog:",
@@ -51,6 +49,8 @@
     "tsrs": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:",
-    "tailwindcss": "catalog:"
+    "tailwindcss": "catalog:",
+    "esbuild": "catalog:",
+    "miniflare": "catalog:"
   }
 }

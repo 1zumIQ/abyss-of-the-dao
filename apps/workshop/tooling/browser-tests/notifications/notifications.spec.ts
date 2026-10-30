@@ -1,5 +1,5 @@
-import { test, expect, type APIRequestContext } from '@playwright/test';
-import { adminNotificationCodec, deleteNotificationCommandCodec, notificationDetailsCodec } from '@daoyuan/notifications/contracts';
+import { test, expect, type APIRequestContext, type Page, type TestInfo } from '@playwright/test';
+import { adminNotificationCodec, deleteNotificationCommandCodec } from '@daoyuan/notifications/contracts';
 
 import { createNotificationTestAccounts } from './accounts';
 
@@ -42,6 +42,27 @@ async function removeCreatedNotification(request: APIRequestContext, id: string)
   expect((await request.get(`${apiPath}/${id}`, { headers })).status()).toBe(404);
 }
 
+/** Opens the notification center on a fresh Workshop page; the socket join can take a few seconds. */
+async function openNotificationCenter(page: Page, testInfo: TestInfo) {
+  const session = page.waitForResponse((response) => new URL(response.url()).pathname === '/api/auth/session');
+  await page.goto('/workshop');
+  expect((await session).ok()).toBe(true);
+  await expect(page.getByRole('button', {
+    name: /^Notifications(?:, \d+ unread)?$/u, includeHidden: true,
+  })).toBeEnabled();
+  if (testInfo.project.name === 'mobile') {
+    await page.getByRole('button', { name: 'Open filters and settings', exact: true }).click();
+    await page.getByRole('menuitem', { name: /^Notifications(?:, \d+ unread)?$/ }).click();
+  } else {
+    await page.getByRole('button', { name: /^Notifications(?:, \d+ unread)?$/ }).click();
+  }
+  // The list has joined its two sockets once it shows neither a skeleton nor a failure.
+  const list = page.getByRole('region', { name: 'Notifications', exact: true });
+  await expect(list).toBeVisible();
+  await expect(list.getByRole('status')).toHaveCount(0);
+  await expect(list.getByRole('alert')).toHaveCount(0);
+}
+
 test('permission is resolved before publishing controls are shown', async ({ page, context }) => {
   await page.goto(managementPath);
   await expect(page.getByRole('button', { name: 'New notification', exact: true })).toHaveCount(0);
@@ -76,13 +97,16 @@ test('admin previews, publishes, edits and deletes through the Wiki origin', asy
   const notificationId = adminNotificationCodec.decode(await created.json()).data.id;
   createdNotificationIds.add(notificationId);
   await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible();
-  const visibleToMember = await context.request.get(`/api/notifications/${notificationId}`, {
-    headers: { Cookie: `${accounts.member.cookie.name}=${accounts.member.cookie.value}` },
-  });
-  expect(visibleToMember.ok()).toBe(true);
-  expect(notificationDetailsCodec.decode(await visibleToMember.json()).data.audience).toBe('global');
 
-  await page.reload();
+  // A site-wide notice reaches another account's notification center.
+  await context.addCookies([accounts.member.cookie]);
+  await openNotificationCenter(page, testInfo);
+  await page.getByRole('button', { name: new RegExp(title) }).click();
+  await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible();
+  await expect(page.getByText('Site-wide', { exact: true })).toBeVisible();
+
+  await context.addCookies([accounts.admin.cookie]);
+  await page.goto(managementPath);
   await page.getByRole('button', { name: `Edit: ${title}`, exact: true }).click();
   await expect(page.getByRole('textbox', { name: 'Body (Markdown)', exact: true })).toHaveText(/Preview heading/);
   await page.getByLabel('Title', { exact: true }).fill(`${title} edited`);
@@ -135,28 +159,16 @@ test('personal poll preview stays inert and its recipient can vote', async ({ pa
   await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible();
 
   // The publishing admin is not the recipient of this private notification.
-  expect((await context.request.get(`/api/notifications/${notificationId}`)).status()).toBe(404);
+  await openNotificationCenter(page, testInfo);
+  await expect(page.getByRole('button', { name: new RegExp(title) })).toHaveCount(0);
+
   await context.addCookies([accounts.member.cookie]);
-  const session = page.waitForResponse((response) => new URL(response.url()).pathname === '/api/auth/session');
-  await page.goto('/workshop');
-  expect((await session).ok()).toBe(true);
-  await expect(page.getByRole('button', {
-    name: /^Notifications(?:, \d+ unread)?$/u, includeHidden: true,
-  })).toBeEnabled();
-  if (testInfo.project.name === 'mobile') {
-    await page.getByRole('button', { name: 'Open filters and settings', exact: true }).click();
-    await page.getByRole('menuitem', { name: /^Notifications(?:, \d+ unread)?$/ }).click();
-  } else {
-    await page.getByRole('button', { name: /^Notifications(?:, \d+ unread)?$/ }).click();
-  }
+  await openNotificationCenter(page, testInfo);
   await page.getByRole('button', { name: new RegExp(title) }).click();
   await page.getByRole('radio', { name: 'First choice', exact: true }).check();
   await page.getByRole('button', { name: 'Submit vote', exact: true }).click();
   await expect(page.getByText('Vote submitted.', { exact: true })).toBeVisible();
-  const details = await context.request.get(`/api/notifications/${notificationId}`);
-  expect(details.ok()).toBe(true);
-  const voted = notificationDetailsCodec.decode(await details.json()).data;
-  expect(voted.polls[0]?.voterCount).toBe(1);
-  expect(voted.polls[0]?.selectedOptionIds).toHaveLength(1);
+  await expect(page.getByText('1 participants', { exact: true })).toBeVisible();
+  await expect(page.getByRole('radio', { name: 'First choice', exact: true })).toBeChecked();
   await page.screenshot({ path: testInfo.outputPath('poll-voted.png'), fullPage: true });
 });

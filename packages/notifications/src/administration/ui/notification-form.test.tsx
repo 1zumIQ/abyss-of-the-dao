@@ -91,7 +91,7 @@ describe('notification authoring', () => {
     vi.stubGlobal('fetch', vi.fn(async (path: string, options?: RequestInit) => {
       const command = JSON.parse(options?.body as string) as unknown;
       requests.push({ path, command });
-      if (requests.length === 1) return Response.json(notificationErrorCodec.encode({ code: 'DISCOVERY_UPDATE_FAILED' }), { status: 503 });
+      if (requests.length === 1) return Response.json(notificationErrorCodec.encode({ code: 'UNAVAILABLE' }), { status: 503 });
       const value = createNotificationCommandCodec.decode(command).data;
       return Response.json(adminNotificationCodec.encode({ ...value, id: value.notificationId, audience: 'personal', publishedAt: 1, contentRevision: 1 }));
     }));
@@ -109,19 +109,19 @@ describe('notification authoring', () => {
     expect(requests[1]).toEqual(requests[0]);
     expect(screen.getByLabelText(/Discord user ID/)).toHaveValue('');
   });
-  it('repairs a partially committed edit using its exact command before replacing the form', async () => {
+  it('retries an unconfirmed edit using its exact command before replacing the form', async () => {
     const requests: unknown[] = [];
     vi.stubGlobal('fetch', vi.fn(async (_path: string, options?: RequestInit) => {
       const command = JSON.parse(options?.body as string) as unknown;
       requests.push(command);
-      if (requests.length === 1) return Response.json(notificationErrorCodec.encode({ code: 'DISCOVERY_UPDATE_FAILED' }), { status: 503 });
+      if (requests.length === 1) return Response.json(notificationErrorCodec.encode({ code: 'UNAVAILABLE' }), { status: 503 });
       const value = editNotificationCommandCodec.decode(command).data;
       return Response.json(adminNotificationCodec.encode({ ...notice, ...value, contentRevision: 3 }));
     }));
     render(<NotificationForm notification={notice} onSaved={() => undefined} onCancel={() => undefined} />);
     fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Corrected title' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
-    await screen.findByRole('button', { name: 'Try again' });
+    expect(await screen.findByRole('alert')).toHaveTextContent(/could not confirm whether your changes were saved/i);
     expect(screen.getByLabelText('Title')).toBeDisabled();
     expect(screen.queryByRole('button', { name: 'Refresh notification' })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
@@ -147,16 +147,6 @@ describe('notification authoring', () => {
     expect(report).toHaveTextContent('Outcome：unconfirmed');
     expect(report).toHaveTextContent('HTTP status: 503');
     expect(screen.getByRole('button', { name: 'Try again' })).toBeEnabled();
-  });
-  it('presents a committed edit whose visibility is pending as partial', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => Response.json(notificationErrorCodec.encode({ code: 'DISCOVERY_UPDATE_FAILED' }), { status: 503 })));
-    render(<NotificationForm notification={notice} onSaved={() => undefined} onCancel={() => undefined} />);
-    fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Corrected title' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
-    const alert = await screen.findByRole('alert');
-    expect(alert).toHaveTextContent(/changes were saved, but recipients may not see them yet/i);
-    fireEvent.click(within(alert).getByText('Diagnostics'));
-    expect(within(alert).getByText(/Outcome：partial/u)).toHaveTextContent('Error code：DISCOVERY_UPDATE_FAILED');
   });
   it('preserves published IDs, structure and an unchanged past cutoff when correcting wording', async () => {
     let submitted: unknown;
