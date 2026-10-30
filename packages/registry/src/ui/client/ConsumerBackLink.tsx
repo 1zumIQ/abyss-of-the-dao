@@ -1,6 +1,6 @@
 'use client';
 
-import Link from 'next/link';
+import { IntentPrefetchLink } from '@daoyuan/ui/intent-prefetch-link';
 import { HeaderLeading } from '@daoyuan/workshop-client/shell/HeaderActions';
 import type { Route } from 'next';
 import { useRouter } from 'next/navigation';
@@ -41,9 +41,9 @@ export function ConsumerBackLink({
     router.back();
   };
   return (
-    <HeaderLeading><Link className="c-pub-back" href={fallbackHref} onClick={onClick}>
+    <HeaderLeading><IntentPrefetchLink className="c-pub-back" href={fallbackHref} onClick={onClick}>
       <span aria-hidden="true" className="c-pub-back__icon">←</span>
       {children}
-    </Link></HeaderLeading>
+    </IntentPrefetchLink></HeaderLeading>
   );
 }
