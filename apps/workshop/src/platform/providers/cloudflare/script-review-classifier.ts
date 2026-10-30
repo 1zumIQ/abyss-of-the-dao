@@ -13,13 +13,14 @@ export function createWorkshopScriptReviewClassifier(
   env: Readonly<Pick<Cloudflare.Env, 'AI' | 'DAOYUAN_ENVIRONMENT'>>,
 ): ScriptReviewClassifier {
   return Object.freeze({
-    async decide({ model, request, metadata, timeoutMs }) {
+    async decide({ model, request, metadata, timeoutMs, retries }) {
       if (env.AI === undefined) return { kind: 'unavailable' };
       const body = await env.AI.run(model, request, {
         gateway: {
           id: SCRIPT_REVIEW_AI_GATEWAYS[env.DAOYUAN_ENVIRONMENT],
           metadata,
           requestTimeoutMs: timeoutMs,
+          retries,
           // Every attempt classifies afresh; a cached answer is not this attempt's evidence.
           skipCache: true,
         },

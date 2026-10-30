@@ -29,6 +29,8 @@ import {
   SCRIPT_REVIEW_SOURCE_UNAVAILABLE,
   scriptReviewStageFailed as failed,
   type ScriptReviewAgentConfiguration,
+  SCRIPT_REVIEW_MODEL_RETRY,
+  scriptReviewModelRetryDelay,
   type ScriptReviewAgentReview,
   type ScriptReviewStageFailed as Failed,
   type ScriptReviewStageResult,
@@ -47,6 +49,8 @@ export type ScriptReviewAgentRuntime = Readonly<{
   referencesAvailable(): Promise<boolean>;
   /** Replaces the attempt Agent's review materials and fixes the settings its review turn uses. */
   prepare(input: Readonly<{ settings: ScriptReviewAgentSettings; files: readonly ScriptReviewAgentFile[] }>): Promise<void>;
+  /** Clears a failed turn's conversation, keeping the materials and settings. */
+  clearTurn(): Promise<void>;
 }>;
 
 const FAILURES = {
@@ -89,10 +93,24 @@ function promptTimedOut(error: unknown): boolean {
 }
 
 /**
+ * Whether the provider failed the turn, such as a connection lost mid-reply.
+ * The SDK's message is all a turn failure carries. A turn that ended without an
+ * answer reached the model and may have spent its whole budget, and an answer
+ * that fails its schema has its own error, so neither is run again.
+ */
+function turnFailedInProvider(error: unknown): boolean {
+  return error instanceof Error
+    && error.name === 'ThinkPromptError'
+    && !error.message.startsWith('Model ended the turn without calling');
+}
+
+/**
  * The Agent review stage. It snapshots the operator's settings when the
  * analysis starts, writes the attempt's verified review materials into the
- * Agent's workspace, waits on one structured review turn, and resolves every
+ * Agent's workspace, waits on a structured review turn, and resolves every
  * cited location in the real text to extract the snippet the report stores.
+ * A turn the provider fails runs again from a clear conversation after a
+ * growing delay, since a reply lost mid-stream gets no retry from the AI SDK.
  * Only the Workflow settles the attempt: a finished turn is just input.
  */
 export function createScriptReviewAgentStage<Transaction>(
@@ -192,22 +210,29 @@ export function createScriptReviewAgentStage<Transaction>(
       });
       if (!prepared) return { outcome: 'failed', failure: SCRIPT_REVIEW_SOURCE_UNAVAILABLE };
 
+      const prompt = {
+        prompt: scriptReviewAgentPrompt(input.attemptId),
+        output: scriptReviewAgentAnswerSchema({
+          scriptEntryIds: input.scriptEntryIds,
+          derivedViews: evidence.derivedViews,
+          toolComments: evidence.comments.length,
+          summaryMax,
+        }),
+        timeoutMinutes: settings.promptTimeoutMinutes,
+      };
       let answer: ScriptReviewAgentAnswer;
-      try {
-        answer = await step.prompt('review', {
-          prompt: scriptReviewAgentPrompt(input.attemptId),
-          output: scriptReviewAgentAnswerSchema({
-            scriptEntryIds: input.scriptEntryIds,
-            derivedViews: evidence.derivedViews,
-            toolComments: evidence.comments.length,
-            summaryMax,
-          }),
-          timeoutMinutes: settings.promptTimeoutMinutes,
-        });
-      } catch (error) {
-        if (promptTimedOut(error)) return FAILURES.timeout;
-        // A provider error, a turn without an answer or an answer that fails its schema.
-        throw error;
+      for (let retry = 0; ; retry += 1) {
+        try {
+          // The SDK derives a prompt's idempotency key from its name, so each turn needs its own.
+          answer = await step.prompt(retry === 0 ? 'review' : `review retry ${retry}`, prompt);
+          break;
+        } catch (error) {
+          if (promptTimedOut(error)) return FAILURES.timeout;
+          // Retries used up, a turn without an answer or an answer that fails its schema.
+          if (retry >= SCRIPT_REVIEW_MODEL_RETRY.limit || !turnFailedInProvider(error)) throw error;
+          await step.sleep(`wait for retry ${retry + 1}`, scriptReviewModelRetryDelay(retry));
+          await step.do(`clear turn before retry ${retry + 1}`, () => runtime.clearTurn());
+        }
       }
       return step.do('resolve locations', () => resolveAnswer(input, answer));
     },
