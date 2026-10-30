@@ -75,11 +75,24 @@ const SECTION_ANCHOR_IDS: Readonly<
   feedback: 'review-section-decision',
 };
 
+/**
+ * An advisory analysis section the App composes into the review page. Review
+ * renders it after the entries and forwards its opaque view token with a
+ * decision, but never interprets either.
+ */
+export type ReviewAnalysisSlot = Readonly<{
+  section: ReactNode;
+  viewToken: string | null;
+  refresh: () => Promise<unknown>;
+}>;
+
 /** Review details pair submitted content with validation, diff and publication cards in the release-page sidebar. Decision and dependency tools stay in the right-side workspace. Initial sections reuse prefetched detail; later pages and modal source load on demand. */
 export function SubmissionData({
+  analysis,
   initialSectionQuery,
   submissionId,
 }: Readonly<{
+  analysis?: ReviewAnalysisSlot;
   initialSectionQuery: ReviewSubmissionSectionQueryV2 | null;
   submissionId: string;
 }>) {
@@ -350,6 +363,7 @@ export function SubmissionData({
                 onSelectSection={selectSection}
                 submissionId={submission.submissionId}
               />
+              {analysis?.section}
               {detail.contentSummary.styleCount > 0 ? (
                 <StylesSectionData
                   onSelectSection={selectSection}
@@ -390,10 +404,12 @@ export function SubmissionData({
       <div className="c-review-detail l-stack l-stack--lg">
         {detail.decision === null ? (
           <ReviewDecisionForm
+            analysisViewToken={analysis?.viewToken ?? null}
             disabled={mutationsDisabled}
             key={`review-decision:${submission.submissionId}`}
             locatorOptions={detail.locatorOptions}
             mutationToken={detail.mutationToken}
+            onDecisionCommitted={analysis?.refresh}
             requestedAction={sectionQuery?.kind === 'feedback' ? 'reject' : undefined}
             submissionId={submission.submissionId}
             targetLabel={translateCopy("reviewsubmissiondata.vSubmission", { value1: String(submission.displayName), value2: String(submission.version), value3: String(submission.packageId), value4: String(submission.submissionId) })}

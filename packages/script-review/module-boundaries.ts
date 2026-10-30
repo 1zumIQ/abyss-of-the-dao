@@ -5,8 +5,9 @@ const root = 'packages/script-review/src';
 export default {
   packageEntries: {
     // Attempt and report contracts and the report view model are browser-safe;
-    // the report panel is client code over them; attempt persistence, private
-    // report storage and the analysis Workflow core run on the server.
+    // the report panel, analysis section and its data hooks are client code
+    // over them; attempt persistence, private report storage and the analysis
+    // Workflow core run on the server.
     runtimeKind: (key) => key.startsWith('./domain') ? 'browser-safe'
       : key.startsWith('./ui/') ? 'client'
         : 'server',
@@ -43,9 +44,25 @@ export default {
       'domain.submission',
       'script-review.domain',
       'workflow-dispatch',
+      // Analysis views and retries are gated by the actor's Script Review capability.
+      'workshop-governance.identity.domain',
+      'workshop-governance.identity.server',
     ],
     // Report prose goes through Registry's safe Markdown, as Review's script details do.
-    'script-review.ui': ['i18n.core', 'i18n.react', 'registry.ui', 'script-review.domain'],
+    // The analysis section loads through the Workshop data plane and sends
+    // retries through its mutation client and high-risk confirmation.
+    'script-review.ui': [
+      'i18n.core',
+      'i18n.react',
+      'registry.ui',
+      'script-review.domain',
+      'ui.button',
+      'ui.checkbox',
+      'ui.loading-icon',
+      'ui.refresh-action-button',
+      'workshop-client.data',
+      'workshop-client.shell',
+    ],
     'script-review.workflow': [
       // The Tavern Helper module text that scans examine, as publishing validation reads it.
       'rules.entry',

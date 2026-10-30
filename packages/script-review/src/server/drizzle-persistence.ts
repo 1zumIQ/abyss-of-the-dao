@@ -12,13 +12,16 @@ import {
 } from '@daoyuan/database/workshop/schema';
 import { canonicalJsonIdentity, canonicalJsonSha256 } from '@daoyuan/schema/canonical-json-identity';
 import {
+  scriptReviewAttemptSettled,
+  scriptReviewBypassedStagesSchema,
   scriptReviewFailureCodec,
-  type ScriptReviewAttemptReason,
+  type ScriptReviewToolStage,
 } from '@daoyuan/script-review/domain/attempt';
 
 import type {
   AdmitScriptReviewAttemptRecord,
   AdmitScriptReviewAttemptResult,
+  AdmitScriptReviewRetryRecord,
   ScriptReviewAnalysisRun,
   ScriptReviewAttempt,
   ScriptReviewAttemptPersistence,
@@ -70,6 +73,8 @@ function projectAttempt(row: AttemptRow): ScriptReviewAttempt {
     status: row.status,
     reviewConfigurationId: row.reviewConfigurationId,
     agentBypassThreshold: row.agentBypassThreshold,
+    initiatedByProfileId: row.initiatedByProfileId,
+    bypassedToolStages: Object.freeze(scriptReviewBypassedStagesSchema.parse(row.bypassedToolStages ?? [])),
     report: row.reportPathname === null ? null : Object.freeze({
       pathname: row.reportPathname,
       sha256: row.reportSha256!,
@@ -199,21 +204,30 @@ function readSubmissionReviewSubject(
   }));
 }
 
+/** How an attempt was started: the initial analysis, or an administrator's retry. */
+type AttemptInitiation =
+  | Readonly<{ reason: 'initial' }>
+  | Readonly<{ reason: 'retry'; initiatedByProfileId: string; bypassedToolStages: readonly ScriptReviewToolStage[] }>;
+
 async function insertAttempt(
   transaction: WorkshopDatabaseTransaction,
   record: AdmitScriptReviewAttemptRecord,
   packageRecordId: string,
-  reason: ScriptReviewAttemptReason,
+  initiation: AttemptInitiation,
 ): Result<AdmitScriptReviewAttemptResult> {
   const [inserted] = await transaction.insert(workshopScriptReviewAttempts).values({
     attemptId: record.attemptId,
     submissionId: record.submissionId,
     packageRecordId,
     snapshotHash: record.expectedSnapshotHash,
-    reason,
+    reason: initiation.reason,
     status: 'pending',
     reviewConfigurationId: record.reviewConfigurationId,
     agentBypassThreshold: record.agentBypassThreshold,
+    ...(initiation.reason === 'retry' ? {
+      initiatedByProfileId: initiation.initiatedByProfileId,
+      bypassedToolStages: [...initiation.bypassedToolStages],
+    } : {}),
   }).returning();
   if (!inserted) throw new Error('Script Review attempt admission returned no row');
   return admitted(inserted, true);
@@ -235,12 +249,19 @@ async function admitInitialAttempt(
   if (initial) {
     return sameConfiguration(initial, record) ? admitted(initial, false) : failure('state_conflict');
   }
-  return insertAttempt(transaction, record, locked.value, 'initial');
+  return insertAttempt(transaction, record, locked.value, { reason: 'initial' });
+}
+
+function sameStages(row: AttemptRow, stages: readonly ScriptReviewToolStage[]): boolean {
+  const recorded = row.bypassedToolStages;
+  return recorded !== null
+    && recorded.length === stages.length
+    && recorded.every((stage, index) => stage === stages[index]);
 }
 
 async function admitRetryAttempt(
   transaction: WorkshopDatabaseTransaction,
-  record: AdmitScriptReviewAttemptRecord,
+  record: AdmitScriptReviewRetryRecord,
 ): Result<AdmitScriptReviewAttemptResult> {
   const locked = await lockSubmittedSnapshot(transaction, record);
   if (!locked.ok) return locked;
@@ -249,14 +270,24 @@ async function admitRetryAttempt(
     return byId.submissionId === record.submissionId
       && byId.reason === 'retry'
       && sameConfiguration(byId, record)
+      && byId.initiatedByProfileId === record.initiatedByProfileId
+      && sameStages(byId, record.bypassedToolStages)
       ? admitted(byId, false)
       : failure('state_conflict');
   }
+  // The administrator retries the failure they saw; any later attempt supersedes it.
   const attempts = await submissionAttempts(transaction, record.submissionId).for('update');
-  if (attempts.length === 0 || attempts.some(({ status }) => status !== 'failed')) {
+  if (
+    attempts.at(-1)?.attemptId !== record.afterAttemptId
+    || attempts.some(({ status }) => status !== 'failed')
+  ) {
     return failure('state_conflict');
   }
-  return insertAttempt(transaction, record, locked.value, 'retry');
+  return insertAttempt(transaction, record, locked.value, {
+    reason: 'retry',
+    initiatedByProfileId: record.initiatedByProfileId,
+    bypassedToolStages: record.bypassedToolStages,
+  });
 }
 
 async function startAttempt(
@@ -300,7 +331,7 @@ async function settleAttempt(
     reportEtag: record.report?.etag ?? null,
     failureHash: failureEnvelope === null ? null : canonicalJsonSha256(failureEnvelope),
   } as const;
-  if (row.status === 'completed' || row.status === 'failed') {
+  if (scriptReviewAttemptSettled(row.status)) {
     // A redelivered settlement may replay exactly; settled history is never rewritten.
     const replay = Object.entries(settlement)
       .every(([column, value]) => row[column as keyof typeof settlement] === value);

@@ -9,10 +9,12 @@ import {
 
 import type { WorkshopWorkflowDispatchClaim } from '@daoyuan/workflow-dispatch/server';
 
+import { seedScriptReviewSubmission } from './__fixtures__/test-fixtures';
 import { createDrizzleScriptReviewAttemptPersistence } from './drizzle-persistence';
 import { createDrizzleScriptReviewWorkflowDispatchPersistence } from './workflow-dispatch-persistence';
 import type {
   AdmitScriptReviewAttemptRecord,
+  AdmitScriptReviewRetryRecord,
   ScriptReviewReportDescriptor,
   SettleScriptReviewAttemptRecord,
 } from './persistence';
@@ -25,6 +27,9 @@ const ids = Object.freeze({
   snapshot: '019b1022-8a8e-7a86-96e8-3d458ac30005',
   validationRun: '019b1022-8a8e-7a86-96e8-3d458ac30006',
   submission: '019b1022-8a8e-7a86-96e8-3d458ac30007',
+  claimToken: '019b1022-8a8e-7a86-96e8-3d458ac3000a',
+  admin: '019b1022-8a8e-7a86-96e8-3d458ac30008',
+  otherAdmin: '019b1022-8a8e-7a86-96e8-3d458ac30009',
   initialAttempt: '019b1022-8a8e-7a86-96e8-3d458ac30101',
   otherAttempt: '019b1022-8a8e-7a86-96e8-3d458ac30102',
   retryAttempt: '019b1022-8a8e-7a86-96e8-3d458ac30103',
@@ -58,8 +63,15 @@ function admission(
 
 const admit = (overrides: Partial<AdmitScriptReviewAttemptRecord> = {}) =>
   inTransaction((transaction) => persistence.admitInitialAttempt(transaction, admission(overrides)));
-const retry = (overrides: Partial<AdmitScriptReviewAttemptRecord>) =>
-  inTransaction((transaction) => persistence.admitRetryAttempt(transaction, admission(overrides)));
+// An administrator's plain retry of the failed initial attempt, unless overridden.
+const retry = (overrides: Partial<AdmitScriptReviewRetryRecord>) =>
+  inTransaction((transaction) => persistence.admitRetryAttempt(transaction, {
+    ...admission(),
+    afterAttemptId: ids.initialAttempt,
+    initiatedByProfileId: ids.admin,
+    bypassedToolStages: [],
+    ...overrides,
+  }));
 const run = Object.freeze({ attemptId: ids.initialAttempt, workflowRunId: 'script-review-run' });
 const start = (workflowRunId: string = run.workflowRunId) =>
   inTransaction((transaction) => persistence.startAttempt(transaction, { ...run, workflowRunId }));
@@ -88,49 +100,16 @@ async function completeInitial(): Promise<void> {
   await settle({ ...run, status: 'completed', report: reportFor(ids.initialAttempt) });
 }
 
-// Seeds only the submission lineage the attempts bind to.
-async function seedSubmission(): Promise<void> {
-  const { database } = testDatabase;
-  await withReplicaFixtureWrites(database, async () => {
-    await database.query(`
-      insert into workshop_validation_snapshots (
-        snapshot_id, package_record_id, work_item_id, draft_id, revision,
-        source_draft_hash, snapshot_hash, content_envelope, payload_bytes,
-        created_by_profile_id
-      ) values ($1, $2, $3, $4, 0, $5, $6, '{"schemaVersion":3,"data":{}}'::jsonb, 32, $7)
-    `, [
-      ids.snapshot, ids.packageRecord, ids.workItem, ids.draft,
-      'a'.repeat(64), snapshotHash, ids.profile,
-    ]);
-    await database.query(`
-      insert into workshop_validation_runs (
-        validation_run_id, snapshot_id, ruleset_version, status,
-        report_envelope, report_hash, created_by_profile_id, completed_at
-      ) values (
-        $1, $2, 'test-ruleset', 'failed', '{"schemaVersion":1,"data":{}}'::jsonb, $3, $4,
-        statement_timestamp()
-      )
-    `, [ids.validationRun, ids.snapshot, 'd'.repeat(64), ids.profile]);
-    await database.query(`
-      insert into workshop_submissions (
-        submission_id, package_record_id, package_id, work_item_id,
-        validation_run_id, content_hash, review_queue_summary_envelope,
-        version, submitted_by_profile_id
-      ) values (
-        $1, $2, 'snow', $3, $4, $5,
-        '{"schemaVersion":1,"data":{"packageId":"snow","packageType":"mod","version":"1.0.0","displayName":"Snow"}}'::jsonb,
-        '1.0.0', $6
-      )
-    `, [
-      ids.submission, ids.packageRecord, ids.workItem, ids.validationRun,
-      'e'.repeat(64), ids.profile,
-    ]);
-  });
+async function failInitial(): Promise<void> {
+  await admit();
+  await start();
+  await settle({ ...run, status: 'failed', failure: dispatchFailure, report: null });
 }
 
 beforeEach(async () => {
   testDatabase = await createWorkshopPGliteTestDatabase();
-  await seedSubmission();
+  // The administrators who start retries, and the submission the attempts bind to.
+  await seedScriptReviewSubmission(testDatabase, { ids, snapshotHash, publisherProfileIds: [ids.admin, ids.otherAdmin] });
 });
 
 afterEach(async () => {
@@ -187,7 +166,7 @@ describe('Script Review attempt admission', () => {
       },
     });
     await expect(retry(reconfigured)).resolves.toMatchObject({ ok: true, value: { changed: false } });
-    await expect(retry({ attemptId: ids.secondRetryAttempt }))
+    await expect(retry({ attemptId: ids.secondRetryAttempt, afterAttemptId: ids.retryAttempt }))
       .resolves.toMatchObject({ ok: false, code: 'state_conflict' });
 
     const attempts = await inTransaction((transaction) =>
@@ -200,6 +179,84 @@ describe('Script Review attempt admission', () => {
     await completeInitial();
     await expect(retry({ attemptId: ids.retryAttempt }))
       .resolves.toMatchObject({ ok: false, code: 'state_conflict' });
+  });
+
+  it('records who started a retry and the tool stages it bypasses', async () => {
+    await expect(admit()).resolves.toMatchObject({
+      ok: true,
+      value: { attempt: { initiatedByProfileId: null, bypassedToolStages: [] } },
+    });
+    await start();
+    await settle({ ...run, status: 'failed', failure: dispatchFailure, report: null });
+
+    const bypass = { attemptId: ids.retryAttempt, bypassedToolStages: ['original_scan', 'derived_scan'] } as const;
+    await expect(retry(bypass)).resolves.toMatchObject({
+      ok: true,
+      value: {
+        changed: true,
+        attempt: { reason: 'retry', initiatedByProfileId: ids.admin, bypassedToolStages: ['original_scan', 'derived_scan'] },
+      },
+    });
+    await expect(inTransaction((transaction) => persistence.readAttempt(transaction, ids.retryAttempt)))
+      .resolves.toMatchObject({
+        ok: true,
+        value: { initiatedByProfileId: ids.admin, bypassedToolStages: ['original_scan', 'derived_scan'] },
+      });
+  });
+
+  it('replays a retry only with the same administrator and bypassed stages', async () => {
+    await failInitial();
+    await retry({ attemptId: ids.retryAttempt, bypassedToolStages: ['deobfuscation'] });
+
+    await expect(retry({ attemptId: ids.retryAttempt, bypassedToolStages: ['deobfuscation'] }))
+      .resolves.toMatchObject({ ok: true, value: { changed: false, attempt: { attemptId: ids.retryAttempt } } });
+    await expect(retry({ attemptId: ids.retryAttempt, bypassedToolStages: [] }))
+      .resolves.toMatchObject({ ok: false, code: 'state_conflict' });
+    await expect(retry({
+      attemptId: ids.retryAttempt,
+      initiatedByProfileId: ids.otherAdmin,
+      bypassedToolStages: ['deobfuscation'],
+    })).resolves.toMatchObject({ ok: false, code: 'state_conflict' });
+    // An initial attempt is never a retry replay.
+    await expect(retry({ attemptId: ids.initialAttempt }))
+      .resolves.toMatchObject({ ok: false, code: 'state_conflict' });
+  });
+
+  it('retries only the latest attempt the administrator saw fail', async () => {
+    await failInitial();
+    await retry({ attemptId: ids.retryAttempt });
+    await inTransaction((transaction) => persistence.startAttempt(transaction, {
+      attemptId: ids.retryAttempt,
+      workflowRunId: 'retry-run',
+    }));
+    await inTransaction((transaction) => persistence.settleAttempt(transaction, {
+      attemptId: ids.retryAttempt,
+      workflowRunId: 'retry-run',
+      status: 'failed',
+      failure: dispatchFailure,
+      report: null,
+    }));
+
+    // The initial failure is no longer the latest, so a page that showed it is stale.
+    await expect(retry({ attemptId: ids.secondRetryAttempt }))
+      .resolves.toMatchObject({ ok: false, code: 'state_conflict' });
+    await expect(retry({ attemptId: ids.secondRetryAttempt, afterAttemptId: ids.retryAttempt }))
+      .resolves.toMatchObject({ ok: true, value: { changed: true } });
+  });
+
+  it('reads a retry admitted before retries recorded their administrator', async () => {
+    await failInitial();
+    await testDatabase.database.query(`
+      insert into workshop_script_review_attempts (
+        attempt_id, submission_id, package_record_id, snapshot_hash, reason,
+        review_configuration_id, agent_bypass_threshold
+      ) values ($1, $2, $3, $4, 'retry', 'script-review-v1', 1)
+    `, [ids.retryAttempt, ids.submission, ids.packageRecord, snapshotHash]);
+    await expect(inTransaction((transaction) => persistence.readAttempt(transaction, ids.retryAttempt)))
+      .resolves.toMatchObject({
+        ok: true,
+        value: { reason: 'retry', initiatedByProfileId: null, bypassedToolStages: [] },
+      });
   });
 });
 
@@ -466,5 +523,46 @@ describe('Script Review attempt database guard', () => {
       update workshop_script_review_attempts set agent_bypass_threshold = 0.5
       where attempt_id = $1
     `, [ids.initialAttempt])).resolves.toContain('identity is immutable');
+  });
+
+  const insertRetry = (initiator: string | null, stages: string | null, attemptId: string = ids.retryAttempt) => rejection(`
+    insert into workshop_script_review_attempts (
+      attempt_id, submission_id, package_record_id, snapshot_hash, reason,
+      review_configuration_id, agent_bypass_threshold, initiated_by_profile_id, bypassed_tool_stages
+    ) values ($1, $2, $3, $4, 'retry', 'script-review-v1', 1, $5, $6::text[])
+  `, [attemptId, ids.submission, ids.packageRecord, snapshotHash, initiator, stages]);
+
+  it('records an initiator and bypassed stages together, and only for retries', async () => {
+    await expect(rejection(`
+      insert into workshop_script_review_attempts (
+        attempt_id, submission_id, package_record_id, snapshot_hash, reason,
+        review_configuration_id, agent_bypass_threshold, initiated_by_profile_id, bypassed_tool_stages
+      ) values ($1, $2, $3, $4, 'initial', 'script-review-v1', 1, $5, '{}')
+    `, [ids.initialAttempt, ids.submission, ids.packageRecord, snapshotHash, ids.admin]))
+      .resolves.toContain('workshop_script_review_attempts_initiation_shape');
+    await failInitial();
+    await expect(insertRetry(ids.admin, null)).resolves.toContain('workshop_script_review_attempts_initiation_shape');
+    await expect(insertRetry(null, '{}')).resolves.toContain('workshop_script_review_attempts_initiation_shape');
+  });
+
+  it('bypasses only distinct tool stages', async () => {
+    await failInitial();
+    await expect(insertRetry(ids.admin, '{original_scan,agent_review}'))
+      .resolves.toContain('workshop_script_review_attempts_bypassed_tool_stages');
+    await expect(insertRetry(ids.admin, '{original_scan,deobfuscation,derived_scan,original_scan}'))
+      .resolves.toContain('bypassed tool stages must be distinct');
+    await expect(insertRetry(ids.admin, '{deobfuscation,deobfuscation}'))
+      .resolves.toContain('bypassed tool stages must be distinct');
+  });
+
+  it('keeps a retry\'s initiator and bypassed stages immutable', async () => {
+    await failInitial();
+    await retry({ attemptId: ids.retryAttempt, bypassedToolStages: ['deobfuscation'] });
+    await expect(rejection(`
+      update workshop_script_review_attempts set bypassed_tool_stages = '{}' where attempt_id = $1
+    `, [ids.retryAttempt])).resolves.toContain('identity is immutable');
+    await expect(rejection(`
+      update workshop_script_review_attempts set initiated_by_profile_id = $2 where attempt_id = $1
+    `, [ids.retryAttempt, ids.otherAdmin])).resolves.toContain('identity is immutable');
   });
 });

@@ -18,9 +18,10 @@
 >
 > Script Review status: Partly implemented. Its workspace holds attempt and
 > report contracts and persistence, attempt admission, dispatch persistence,
-> the analysis Workflow core with its stages, and its report presentation;
-> review integration and decision binding remain target ownership defined by
-> this decision.
+> the analysis Workflow core with its stages, its report presentation, the
+> review page's analysis view, the decision's analysis record and
+> administrator retry; observability, retention and environment rollout remain
+> target ownership defined by this decision.
 > Since 2026-10-26 Submission admission admits no analysis: Script Review
 > admits its own attempts after the Submission commit, and Editor does not
 > invoke it.
@@ -239,8 +240,9 @@ their Domain, Rules, Editor, Previewer and Tavern Runtime owners. The
 [Script Review specification](../compose/spec/workshop-script-security-review.md)
 define the target behavior. Script support is implemented; Script Review holds
 its attempt and report persistence, admission, dispatch persistence, analysis
-Workflow core with its stages and report presentation, and its remaining behavior
-is outside this documentation change's implementation scope.
+Workflow core with its stages, report presentation and review integration, and
+its remaining behavior is outside this documentation change's implementation
+scope.
 
 Formal reports and displayed snippets are permanent private business data in R2;
 PostgreSQL stores attempt state, exact report descriptors and review references

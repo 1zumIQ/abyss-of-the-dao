@@ -213,7 +213,8 @@ Capability extraction status:
   data plane (`/data`), the browser JSON response contract (`/server/browser-json`),
   browser session history and timers, the typed public-page route builder
   (`/navigation`), Workshop auth/embed coordination, the shell frame, header, mobile
-  shell, account/error/confirmation views and Tavern controls (`/shell/*`). The shell
+  shell, account/error/confirmation views, the mutation command state and client
+  request IDs that feature forms share, and Tavern controls (`/shell/*`). The shell
   renders an injected navigation model and search, notification and menu slots; the
   App's `(site)/_components` composition derives the navigation from Workshop's
   routes and binds Registry's directory search and the Notifications center. Feature
@@ -291,7 +292,9 @@ Capability extraction status:
   decision and publication admission and reviewer publication reads
   (`/server/*`), and the queue, submission, decision and publication views with
   their route builders (`/ui/*`). The decision step receives the validation
-  catalog, the publication plan selection and the committed Workflow starter;
+  catalog, the publication plan selection, an advisory analysis participant
+  (`/server/decision-participant`) and the committed Workflow starter, and the
+  submission view offers an analysis slot after its entries;
   publication reads receive Publication's administration reads. Workshop composes
   them in `platform/review` over its database cache namespace and Publication
   bindings.
@@ -304,7 +307,12 @@ Capability extraction status:
   review stage with its review skill, bundled project documents and answer
   schema (`/workflow/*`); the Agent settings policy, the Tavern Helper
   snapshot pin and the report view model are in `/domain/*`, and the client
-  report panel is `/ui/ReportPanel`. Its private `src/sandbox` runner is the Node
+  report panel is `/ui/ReportPanel`. The review page's analysis view
+  (`/domain/analysis-view`, `/server/analysis-read`), the decision's analysis
+  record (`/domain/decision-evidence`, `/server/decision-participant`), the
+  administrator retry (`/domain/transport`, `/server/retry`) and the client
+  analysis section with its data hook (`/ui/AnalysisSection`,
+  `/ui/data/hooks`) integrate it with Review. Its private `src/sandbox` runner is the Node
   program the Sandbox image runs, and `/testing/script-fixtures` and
   `/testing/report-fixtures` are the script corpus and formal reports that unit
   tests share. Workshop binds admission after each committed
@@ -314,7 +322,10 @@ Capability extraction status:
   in `platform/providers/cloudflare`; `apps/workshop/containers/script-review`
   builds the Sandbox image from a copy of the runner, and
   `apps/workshop/tooling/script-review` uploads the Tavern Helper snapshot.
-  No page mounts the report panel yet, and decision binding is not implemented.
+  Workshop binds the decision participant in `platform/review`, the analysis
+  view and retry in `platform/script-review`, serves them under
+  `api/review/submissions/[submissionId]/script-review`, and mounts the section
+  through the review page's `ReviewSubmissionWithAnalysis` wrapper.
 - Editor is complete. `@daoyuan/editor` owns, besides the draft change model and
   reusable editor components, the authoring read models and contracts
   (`/authoring/domain`), the authoring queries, commands, Submission admission
@@ -393,7 +404,7 @@ Packages may serve a single app under the capability rule above. This table reco
 | ui | Radix/shadcn, cn, semantic tokens, neutral topbar/shell/account settings/legal consent/Markdown/Image/Dialog/Drawer/window virtualizer and full-site preloader primitives; neutral section headings, notices, help hints, loading indicators and refresh actions; the neutral text, Markdown and CSS code editors and Markdown view tabs; business-free host-embedding mechanisms (capability detection, random IDs, parent-window lookup, window-module injection, iframe permissions, embed frame copy/diagnostics) | per-component paths, `/cn`, `/tokens.css`, `/window-virtualizer`, `/stable-random`, `/app-entrance`, `/section-head`, `/notice`, `/help-hint`, `/text-code-editor`, `/text-code-editor/*`, `/markdown-view-tabs`, `/embed/*` |
 | modal | shared detail frame, entry layout, media, portrait controls, mobile cover, focus/scroll/close lifecycle, styles and behavior tests, plus common iframe protocols and lifecycle bridges; no concrete App routes or authorization | `/frame`, `/frame/backdrop-dismiss`, `/entry`, `/media`, `/portrait-controls`, `/vertical-cover`, `/embed/protocol/*`, `/embed/ui/*`, `/styles.css`; protocol imports do not acquire React |
 | i18n | supported `en`/`zh` locales, request negotiation, internal locale paths, translation/interpolation, durable browser preference and React context | `/core`, `/middleware`, `/routing`, `/browser`, `/react` |
-| script-review | advisory script analysis attempt, failure and formal report contracts; server attempt admission, repositories, Workflow dispatch persistence and private report storage; analysis Workflow core and stage interfaces; JS-X-Ray, webcrack, classification and Agent review stages, their Sandbox runner protocol and the private Node runner; Agent settings policy and the Tavern Helper snapshot pin; the report view model and client report panel; the shared script fixture corpus and report fixtures | `/domain/*`, `/server/*`, `/workflow/*`, `/ui/ReportPanel`, `/testing/script-fixtures`, `/testing/report-fixtures` |
+| script-review | advisory script analysis attempt, failure and formal report contracts; server attempt admission, repositories, Workflow dispatch persistence and private report storage; analysis Workflow core and stage interfaces; JS-X-Ray, webcrack, classification and Agent review stages, their Sandbox runner protocol and the private Node runner; Agent settings policy and the Tavern Helper snapshot pin; the report view model and client report panel; the review page's analysis view, decision analysis record and administrator retry with the client analysis section and its data hook; the shared script fixture corpus and report fixtures | `/domain/*`, `/server/*`, `/workflow/*`, `/ui/ReportPanel`, `/ui/AnalysisSection`, `/ui/data/hooks`, `/testing/script-fixtures`, `/testing/report-fixtures` |
 | search | query/pinyin, matching/ranking, substring/Orama runtime, search document/manifest formats, index build/restoration, resource integrity, provider cache and fallback; no Content/Data/App dependency | `/provider`, `/ranking`, `/query`, `/query/pinyin`, `/orama`, `/substring`, `/contracts`, `/resource`, `/artifacts-provider`, `/build` (Node-only) |
 | content | game-version authority and card identity, character/lore/fortune/terms models and permanent character identities, image and Wiki Modal asset contracts, content-specific version and entity/index admission semantics | exact capability subpaths, `/character/registry` |
 | applause | Applause contracts and periods/rankings, runtime protocol and codecs, client store, feature UI and rank badge, the Wiki embed client, ranking snapshots and cache, Redis repository, Lua scripts and their generator, the HTTP handlers over a deployment's runtime services, failure log, trusted origins and CDN headers, and the Applause Widget | `/domain/*`, `/protocol`, `/application`, `/client/*`, `/ui`, `/rank-badge`, `/embed`, `/server/*`, `/server/http`, `/widget` |

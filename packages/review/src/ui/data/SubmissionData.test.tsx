@@ -33,6 +33,7 @@ const mocks = vi.hoisted(() => ({
     isLoading: false,
     mutate: vi.fn(),
   },
+  sendMutation: vi.fn(),
 }));
 
 vi.mock('next/link', () => ({
@@ -43,6 +44,10 @@ vi.mock('next/link', () => ({
   ),
 }));
 vi.mock('next/navigation', () => ({ notFound: mocks.notFound }));
+vi.mock('@daoyuan/workshop-client/shell/client-http', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@daoyuan/workshop-client/shell/client-http')>(),
+  sendWorkshopMutation: mocks.sendMutation,
+}));
 vi.mock('@daoyuan/review/ui/display/PublicationStatus', () => ({
   PublicationStatus: ({ children }: { children?: ReactNode }) => <section>publication{children}</section>,
 }));
@@ -160,7 +165,22 @@ beforeEach(() => {
   mocks.publicationState.data = undefined;
   mocks.publicationState.error = undefined;
   mocks.publicationState.isLoading = false;
+  mocks.sendMutation.mockReset();
 });
+
+function analysisSlot() {
+  return {
+    section: <section aria-label="Advisory analysis">analysis panel</section>,
+    viewToken: 'analysis_view_shown',
+    refresh: vi.fn(async () => undefined),
+  };
+}
+
+function approveFromWorkspace() {
+  fireEvent.click(screen.getByRole('button', { name: 'Review workspace' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Approve and publish' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Confirm approval and publication' }));
+}
 
 describe('SubmissionData', () => {
   it('withdraws mismatched publication data and retries only publication status', () => {
@@ -388,6 +408,49 @@ describe('SubmissionData', () => {
       .toHaveAttribute('aria-selected', 'true');
     expect(screen.getByRole('textbox', { name: "Overall rejection reason" }))
       .toBeInTheDocument();
+  });
+
+  it.each([
+    ['before a decision', null],
+    ['after a decision', {
+      outcome: 'rejected',
+      reviewer: { role: 'moderator' },
+      decidedAt: '2026-09-15T12:05:00.000Z',
+      reason: 'Revise the submitted content.',
+      feedbackCount: 0,
+    }],
+  ])('renders the analysis section right after the entries %s', (_name, decision) => {
+    mocks.detailState.data = { ...detail(), decision };
+    render(<SubmissionData analysis={analysisSlot()} initialSectionQuery={null} submissionId={submissionId} />);
+
+    const analysis = screen.getByRole('region', { name: 'Advisory analysis' });
+    expect(screen.getByRole('main')).toHaveTextContent(/readme.*entries.*analysis panel.*styles.*presets/u);
+    expect(within(screen.getByRole('complementary')).queryByText('analysis panel')).not.toBeInTheDocument();
+    expect(analysis).toBeVisible();
+  });
+
+  it('keeps the page and decision command unchanged without an analysis slot', async () => {
+    mocks.sendMutation.mockResolvedValueOnce({ schemaVersion: 2, data: {} });
+    render(<SubmissionData initialSectionQuery={null} submissionId={submissionId} />);
+
+    expect(screen.getByRole('main')).toHaveTextContent(/readme.*entries.*styles.*presets/u);
+    expect(screen.queryByText('analysis panel')).not.toBeInTheDocument();
+    approveFromWorkspace();
+    await waitFor(() => expect(mocks.sendMutation).toHaveBeenCalledOnce());
+    expect(mocks.sendMutation.mock.calls[0]?.[0].body.data).not.toHaveProperty('analysisViewToken');
+  });
+
+  it('decides with the analysis view token and refreshes the analysis after the commit', async () => {
+    mocks.sendMutation.mockResolvedValueOnce({ schemaVersion: 2, data: {} });
+    const analysis = analysisSlot();
+    render(<SubmissionData analysis={analysis} initialSectionQuery={null} submissionId={submissionId} />);
+
+    approveFromWorkspace();
+    await waitFor(() => expect(analysis.refresh).toHaveBeenCalledOnce());
+    expect(mocks.sendMutation.mock.calls[0]?.[0].body.data).toMatchObject({
+      action: 'approve',
+      analysisViewToken: 'analysis_view_shown',
+    });
   });
 
   describe('rejected feedback navigation', () => {

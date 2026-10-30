@@ -25,6 +25,8 @@ const REPORT_CONTENT_TYPE = 'application/json';
 const REPORT_CACHE_CONTROL_MAX_AGE = 31_536_000;
 
 export type ScriptReviewReportStore = Pick<WorkshopBlobStorePort<'private'>, 'get' | 'head' | 'put'>;
+/** Reading needs only `get`, so pages can bind a read-only private store. */
+export type ScriptReviewReportReader = Pick<ScriptReviewReportStore, 'get'>;
 
 type ReportedAttempt = Pick<
   ScriptReviewAttempt,
@@ -67,7 +69,7 @@ function reportPathname(
 }
 
 async function readVerifiedBytes(
-  store: ScriptReviewReportStore,
+  store: ScriptReviewReportReader,
   pathname: ServerOwnedBlobPathname,
   expected: Omit<ScriptReviewReportDescriptor, 'pathname'>,
 ): Promise<Buffer> {
@@ -134,7 +136,7 @@ export async function writeScriptReviewReport(
 
 /** Reads the exact report an attempt recorded, bound to that attempt's submitted bytes. */
 export async function readScriptReviewReport(
-  store: ScriptReviewReportStore,
+  store: ScriptReviewReportReader,
   attempt: ReportedAttempt,
 ): Promise<ScriptReviewReportDataV1> {
   const pathname = reportPathname(attempt.packageRecordId, attempt);
