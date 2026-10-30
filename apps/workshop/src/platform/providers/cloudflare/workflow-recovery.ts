@@ -1,8 +1,11 @@
 import 'server-only';
 
+import { getAgentByName } from 'agents';
+
 import {
   createWorkshopPublicationRecoveryService,
 } from '@daoyuan/publication/server/expired-workflow-recovery';
+import { createScriptReviewExecutionRecovery } from '@daoyuan/script-review/server/execution-recovery';
 import {
   createWorkshopValidationRecoveryService,
 } from '@daoyuan/validation/server/recovery';
@@ -18,10 +21,12 @@ import { workshopValidationBindings } from '@/platform/validation/bindings';
 
 type DeployedEnvironment = 'preview' | 'production';
 
-type RecoveryIdentity = Readonly<{ workItemId?: string; executionId?: string }>;
+type RecoverySubsystem = 'publication' | 'validation' | 'script_review';
+
+type RecoveryIdentity = Readonly<{ workItemId?: string; actionId?: string; executionId?: string }>;
 
 function reportRecoveryIssue(
-  subsystem: 'publication' | 'validation',
+  subsystem: RecoverySubsystem,
   operation: string,
   identity: RecoveryIdentity = {},
 ): void {
@@ -151,7 +156,58 @@ async function recoverValidation(
   }
 }
 
-/** Restarts only expired, failed Workflow executors; business state stays in Neon. */
+/** Fails attempts whose Workflow run finished unsettled, then releases their Agents. */
+async function recoverScriptReview(
+  environment: DeployedEnvironment,
+  workerEnv: CloudflareEnv,
+): Promise<void> {
+  const recovery = createScriptReviewExecutionRecovery({
+    runTransaction: (operation) => withWorkshopDb(
+      (database) => database.transaction(operation),
+      { DAOYUAN_ENVIRONMENT: environment },
+    ),
+  });
+  for (const run of await recovery.listUnsettledRuns()) {
+    const identity = { actionId: run.attemptId, executionId: run.workflowRunId };
+    try {
+      if (run.workflowRunId !== cloudflareWorkflowInstanceId('script-review', run.attemptId)) {
+        reportRecoveryIssue('script_review', 'recover_script_review_run_invalid', { actionId: run.attemptId });
+        continue;
+      }
+      const instance = await workerEnv.WORKSHOP_SCRIPT_REVIEW_WORKFLOW.get(run.workflowRunId);
+      const { status } = await instance.status();
+      if (status === 'unknown') {
+        reportRecoveryIssue('script_review', 'recover_script_review_provider_mismatch', identity);
+        continue;
+      }
+      if (status !== 'errored' && status !== 'terminated' && status !== 'complete') continue;
+      if (!await recovery.settleAbandonedRun(run)) continue;
+      reportWorkshopFailure(new Error('Script Review attempt failed by recovery'), {
+        level: 'warning',
+        boundary: 'scheduled',
+        subsystem: 'script_review',
+        operation: 'recover_script_review_settled',
+        retryable: true,
+        ...identity,
+      });
+      const agent = await getAgentByName(workerEnv.WORKSHOP_SCRIPT_REVIEW_AGENT, run.attemptId);
+      await agent.releaseReview();
+    } catch (error) {
+      reportWorkshopFailure(error, {
+        boundary: 'scheduled',
+        subsystem: 'script_review',
+        operation: 'recover_script_review_instance',
+        retryable: true,
+        ...identity,
+      });
+    }
+  }
+}
+
+/**
+ * Restarts expired, failed publication and validation executors and settles
+ * abandoned Script Review attempts; business state stays in Neon.
+ */
 export async function recoverWorkshopExpiredWorkflows(
   workerEnv: CloudflareEnv,
 ): Promise<void> {
@@ -166,13 +222,16 @@ export async function recoverWorkshopExpiredWorkflows(
     traceOperation('workshop.recovery.validation', () => (
       recoverValidation(environment, workerEnv.WORKSHOP_VALIDATION_WORKFLOW)
     )),
+    traceOperation('workshop.recovery.script_review', () => (
+      recoverScriptReview(environment, workerEnv)
+    )),
   ]);
+  const subsystems: readonly RecoverySubsystem[] = ['publication', 'validation', 'script_review'];
   for (const [index, result] of results.entries()) {
     if (result.status === 'fulfilled') continue;
-    const subsystem = index === 0 ? 'publication' : 'validation';
     reportWorkshopFailure(result.reason, {
       boundary: 'scheduled',
-      subsystem,
+      subsystem: subsystems[index]!,
       operation: 'recover_expired_workflow',
       retryable: true,
     });

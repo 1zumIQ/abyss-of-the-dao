@@ -87,7 +87,12 @@ export async function createScriptReviewAgentModel(
       const options = {
         // The Responses API keeps requests server-side by default; submitted scripts are not to be retained.
         ...(provider.access === 'openai-responses' ? { store: false } : {}),
-        ...(effort === null ? {} : { reasoningEffort: effort }),
+        // The SDK sends a Responses effort only to model IDs it recognizes as
+        // reasoning models, which a relay's own model IDs are not.
+        ...(effort === null ? {} : {
+          reasoningEffort: effort,
+          ...(provider.access === 'openai-responses' ? { forceReasoning: true } : {}),
+        }),
       };
       return {
         model: provider.access === 'openai-compatible' ? openai.chat(model) : openai.responses(model),

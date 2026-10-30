@@ -17,11 +17,15 @@ import { openWorkshopScriptReviewSandbox } from '../script-review-sandbox';
 
 /**
  * Analysis step results are plain data, so the core's step drops only the
- * SDK's compile-time serializability constraint.
+ * SDK's compile-time serializability constraint. The runtime's step is an RPC
+ * stub, whose methods can only be called, never bound.
  */
 function analysisStep(step: ThinkWorkflowStep): ScriptReviewWorkflowStep {
+  const stepDo = (name: string, policy: Parameters<ScriptReviewWorkflowStep['do']>[1], callback: () => Promise<never>) => (
+    step.do(name, policy, callback)
+  );
   return Object.freeze({
-    do: step.do.bind(step) as ScriptReviewWorkflowStep['do'],
+    do: stepDo as ScriptReviewWorkflowStep['do'],
     prompt: (name, options) => step.prompt(name, options),
   });
 }
