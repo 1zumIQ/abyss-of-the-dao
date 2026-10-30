@@ -3391,6 +3391,9 @@ importers:
       '@daoyuan/i18n':
         specifier: workspace:*
         version: link:../i18n
+      '@daoyuan/monitoring':
+        specifier: workspace:*
+        version: link:../monitoring
       '@daoyuan/registry':
         specifier: workspace:*
         version: link:../registry

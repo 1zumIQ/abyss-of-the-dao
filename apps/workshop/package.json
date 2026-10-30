@@ -96,6 +96,8 @@
     "sync:artifact:waf": "tsx tooling/firewall/sync-artifact-firewall.ts",
     "sync:script-review-references:preview": "node --conditions=react-server --import tsx tooling/script-review/upload-tavern-helper-reference.ts preview",
     "sync:script-review-references:production": "node --conditions=react-server --import tsx tooling/script-review/upload-tavern-helper-reference.ts production",
+    "sync:script-review-lifecycle:preview": "node --conditions=react-server --import tsx tooling/storage/sync-script-review-lifecycle.ts preview",
+    "sync:script-review-lifecycle:production": "node --conditions=react-server --import tsx tooling/storage/sync-script-review-lifecycle.ts production",
     "sync:private-cors:preview": "tsx tooling/storage/sync-private-bucket-cors.ts preview",
     "sync:private-cors:production": "tsx tooling/storage/sync-private-bucket-cors.ts production",
     "sync:public-cors:preview": "tsx tooling/storage/sync-public-bucket-cors.ts preview",

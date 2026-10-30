@@ -127,8 +127,8 @@ duration, user traffic or retries. That is not a current estimate for all runtim
 activity. Three-minute browsing/healthz do not access Neon. Checked-in Preview
 and Production Wrangler configuration has two scheduled triggers:
 
-- `10 */2 * * *` combines bounded asset, publication-cleanup and Registry
-  maintenance at even-hour `:10` UTC.
+- `10 */2 * * *` combines bounded asset, publication-cleanup, Script Review
+  report cleanup and Registry maintenance at even-hour `:10` UTC.
 - `*/10 * * * *` checks expired publication and validation Workflows using Neon
   state and recovers eligible failed executors.
 

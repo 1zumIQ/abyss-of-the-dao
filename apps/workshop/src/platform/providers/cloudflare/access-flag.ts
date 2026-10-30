@@ -9,6 +9,13 @@ import { WORKSHOP_ACCESS_FLAG_KEY } from '@daoyuan/workshop-governance/access/se
  */
 export const WORKSHOP_EDITOR_SCRIPTS_FLAG_KEY = 'workshop-editor-scripts';
 
+/**
+ * Script Review availability, beside the access flag in each environment's
+ * Workshop Flagship App. It admits new analysis and shows the review page's
+ * analysis; analysis already admitted still runs and settles.
+ */
+const WORKSHOP_SCRIPT_REVIEW_FLAG_KEY = 'workshop-script-review';
+
 type WorkshopFlagshipBinding = Readonly<{
   getBooleanDetails(
     flagKey: string,
@@ -44,13 +51,28 @@ export async function evaluateWorkshopAccessFlag(
   );
 }
 
-/** An unavailable binding or failed evaluation closes only the script entrypoints. */
-export async function evaluateWorkshopEditorScriptsFlag(
+/** A feature flag that an unavailable binding or failed evaluation turns off. */
+async function evaluateWorkshopFeatureFlag(
   flags: WorkshopFlagshipBinding | undefined,
+  flagKey: string,
 ): Promise<boolean> {
   try {
-    return await evaluateWorkshopBooleanFlag(flags, WORKSHOP_EDITOR_SCRIPTS_FLAG_KEY);
+    return await evaluateWorkshopBooleanFlag(flags, flagKey);
   } catch {
     return false;
   }
+}
+
+/** An unavailable binding or failed evaluation closes only the script entrypoints. */
+export function evaluateWorkshopEditorScriptsFlag(
+  flags: WorkshopFlagshipBinding | undefined,
+): Promise<boolean> {
+  return evaluateWorkshopFeatureFlag(flags, WORKSHOP_EDITOR_SCRIPTS_FLAG_KEY);
+}
+
+/** An unavailable binding or failed evaluation turns Script Review off. */
+export function evaluateWorkshopScriptReviewFlag(
+  flags: WorkshopFlagshipBinding | undefined,
+): Promise<boolean> {
+  return evaluateWorkshopFeatureFlag(flags, WORKSHOP_SCRIPT_REVIEW_FLAG_KEY);
 }

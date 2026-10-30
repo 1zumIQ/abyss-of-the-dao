@@ -10,7 +10,9 @@ import {
 } from './__fixtures__/test-fixtures';
 import type { ScriptReviewReportDescriptor } from './persistence';
 import {
+  deleteScriptReviewReport,
   readScriptReviewReport,
+  ScriptReviewReportDeleteUnconfirmedError,
   ScriptReviewReportIntegrityError,
   ScriptReviewReportTooLargeError,
   writeScriptReviewReport,
@@ -107,5 +109,47 @@ describe('Script Review report storage', () => {
       },
     })).rejects.toBeInstanceOf(ScriptReviewReportTooLargeError);
     expect(objects.size).toBe(0);
+  });
+
+  it('deletes exactly the recorded report object, once', async () => {
+    const { store, objects } = createMemoryScriptReviewReportStore();
+    const report = await writeScriptReviewReport(store, { packageRecordId, report: failedScriptReviewReport() });
+    const input = { packageRecordId, attemptId, submissionId, report } as const;
+
+    await deleteScriptReviewReport(store, input);
+    expect(objects.has(report.pathname)).toBe(false);
+    await expect(deleteScriptReviewReport(store, input)).resolves.toBeUndefined();
+  });
+
+  it('never deletes an object other than the one its attempt recorded', async () => {
+    const { store, objects } = createMemoryScriptReviewReportStore();
+    const report = await writeScriptReviewReport(store, { packageRecordId, report: failedScriptReviewReport() });
+
+    await expect(deleteScriptReviewReport(store, {
+      packageRecordId,
+      attemptId,
+      submissionId,
+      report: { ...report, etag: '"another-object"' },
+    })).rejects.toThrow('was replaced');
+    await expect(deleteScriptReviewReport(store, {
+      packageRecordId,
+      attemptId,
+      submissionId,
+      report: { ...report, byteLength: report.byteLength + 1 },
+    })).rejects.toThrow('was replaced');
+    await expect(deleteScriptReviewReport(store, {
+      packageRecordId: '019b1022-8a8e-7a86-96e8-3d458ac30999',
+      attemptId,
+      submissionId,
+      report,
+    })).rejects.toThrow('not owned by its attempt');
+    expect(objects.has(report.pathname)).toBe(true);
+  });
+
+  it('reports a delete that left the object in place', async () => {
+    const { store } = createMemoryScriptReviewReportStore({ keepDeleted: true });
+    const report = await writeScriptReviewReport(store, { packageRecordId, report: failedScriptReviewReport() });
+    await expect(deleteScriptReviewReport(store, { packageRecordId, attemptId, submissionId, report }))
+      .rejects.toBeInstanceOf(ScriptReviewReportDeleteUnconfirmedError);
   });
 });

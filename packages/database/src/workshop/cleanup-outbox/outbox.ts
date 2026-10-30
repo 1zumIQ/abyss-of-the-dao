@@ -4,6 +4,7 @@ import {
   assetExpiryMessageCodec,
   assetGcMessageCodec,
   publicationCleanupMessageCodec,
+  scriptReviewReportCleanupMessageCodec,
   type WorkshopCleanupOutboxTopic,
 } from './messages';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
@@ -61,6 +62,20 @@ function assertOutboxPayload(row: Readonly<Pick<
         throw new Error('Publication cleanup Outbox identity is inconsistent');
       }
       return;
+    }
+    case 'script_review_report_cleanup': {
+      const message = scriptReviewReportCleanupMessageCodec.decode(row.payload);
+      if (
+        message.data.outboxId !== row.outboxId
+        || message.data.packageRecordId !== row.aggregateId
+      ) {
+        throw new Error('Script Review report cleanup Outbox identity is inconsistent');
+      }
+      return;
+    }
+    default: {
+      const unknownTopic: never = row.topic;
+      throw new Error(`Unknown Workshop cleanup Outbox topic ${String(unknownTopic)}`);
     }
   }
 }
@@ -166,6 +181,28 @@ export function schedulePublicationCleanup(
     outboxId: input.outboxId,
     topic: 'publication_cleanup',
     aggregateId: input.cleanupBatchId,
+    payload,
+    availableAt: input.availableAt,
+  });
+}
+
+/** One wake-up per deleted package; its report ledger rows hold the work. */
+export function scheduleScriptReviewReportCleanup(
+  transaction: WorkshopDatabaseTransaction,
+  input: Readonly<{
+    outboxId: string;
+    packageRecordId: string;
+    availableAt: Date;
+  }>,
+): Promise<WorkshopCleanupOutboxScheduleResult> {
+  const payload = scriptReviewReportCleanupMessageCodec.encode({
+    outboxId: input.outboxId,
+    packageRecordId: input.packageRecordId,
+  });
+  return scheduleOutbox(transaction, {
+    outboxId: input.outboxId,
+    topic: 'script_review_report_cleanup',
+    aggregateId: input.packageRecordId,
     payload,
     availableAt: input.availableAt,
   });
