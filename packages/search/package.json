@@ -8,10 +8,11 @@
     "test:unit": "vitest run --config vitest.config.ts"
   },
   "dependencies": {
+    "@daoyuan/crypto": "workspace:*",
+    "@daoyuan/schema": "workspace:*",
     "@orama/orama": "catalog:",
     "@orama/stopwords": "catalog:",
     "@orama/tokenizers": "catalog:",
-    "@daoyuan/schema": "workspace:*",
     "zod": "catalog:"
   },
   "devDependencies": {

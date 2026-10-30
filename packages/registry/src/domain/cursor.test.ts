@@ -1,6 +1,6 @@
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { decodeFrozenBytes } from '@daoyuan/schema/versioned-envelope-testing';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
   MAX_REGISTRY_CURSOR_CHARS,
@@ -28,7 +28,17 @@ const encodeCanonicalValue = (value: unknown): string => Buffer
   .from(requireCanonicalJson(value), 'utf8')
   .toString('base64url');
 
+afterEach(() => { vi.unstubAllGlobals(); });
+
 describe('Workshop registry opaque cursor', () => {
+  it('keeps query fingerprints and cursors stable without native SubtleCrypto', async () => {
+    const fingerprint = await fingerprintPackageListQuery(query);
+    const cursor = await encodePackageListCursor(position, query);
+    vi.stubGlobal('crypto', { getRandomValues: crypto.getRandomValues.bind(crypto) });
+    await expect(fingerprintPackageListQuery(query)).resolves.toBe(fingerprint);
+    await expect(encodePackageListCursor(position, query)).resolves.toBe(cursor);
+  });
+
   it('roundtrips deterministic V1 JCS with canonical unpadded Base64URL', async () => {
     const first = await encodePackageListCursor(position, query);
     const second = await encodePackageListCursor(position, query);

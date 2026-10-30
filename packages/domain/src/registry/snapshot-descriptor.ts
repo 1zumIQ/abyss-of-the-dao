@@ -1,4 +1,4 @@
-import { verifyWorkshopEd25519Signature } from '@daoyuan/domain/crypto';
+import { verifyEd25519Signature } from '@daoyuan/crypto/ed25519';
 import {
   RegistrySnapshotDescriptorSchemaVersion,
   createRegistrySnapshotProtectedMessageFromUnsignedPayloadV1,
@@ -154,7 +154,7 @@ export async function verifyRegistrySnapshotDescriptorSignaturePrimitiveV1(
     throw new RegistrySnapshotSignatureVerificationError();
   }
 
-  const valid = await verifyWorkshopEd25519Signature({
+  const valid = await verifyEd25519Signature({
     publicKeyBytes: verificationKey.rawPublicKey,
     signatureBytes: signature,
     protectedBytes: createRegistrySnapshotProtectedSignatureBytesV1(descriptor).bytes,

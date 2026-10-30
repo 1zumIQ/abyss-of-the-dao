@@ -1,3 +1,4 @@
+import { digestSha256Hex } from '@daoyuan/crypto/sha256';
 import {
   CATALOG_SEARCH_LIMITS,
   type searchDocumentsCodec,
@@ -40,9 +41,7 @@ function resourceFailure(
 
 /** One digest implementation for resource bytes and canonical search identities. */
 export async function hashSearchResourceBytes(bytes: Uint8Array<ArrayBuffer>): Promise<`sha256:${string}`> {
-  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
-  const hex = [...digest].map((value) => value.toString(16).padStart(2, '0')).join('');
-  return `sha256:${hex}`;
+  return `sha256:${await digestSha256Hex(bytes)}`;
 }
 
 async function readSearchResourceBytes(

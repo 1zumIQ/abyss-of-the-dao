@@ -7,7 +7,8 @@ import { parseRetryAfterMilliseconds } from '@daoyuan/workshop-client/data';
 
 import { settleBeforeAbort } from './settle-before-abort';
 
-import { WorkshopCryptoError, digestWorkshopSha256 } from '@daoyuan/domain/crypto';
+import { CryptoOperationError } from '@daoyuan/crypto/errors';
+import { digestSha256 } from '@daoyuan/crypto/sha256';
 
 import {
   workshopTavernArtifactTransferSchemaV1,
@@ -133,7 +134,7 @@ async function sha256(
 ): Promise<string> {
   return bytesToHex(new Uint8Array(
     await settleArtifactOperation(
-      digestWorkshopSha256(bytes),
+      digestSha256(bytes),
       signal,
     ),
   ));
@@ -487,7 +488,7 @@ export function createWorkshopPrivateArtifactClient(options: Readonly<{
           artifactBytes,
         });
       } catch (error) {
-        const failure = error instanceof WorkshopPrivateArtifactReadError || error instanceof WorkshopCryptoError
+        const failure = error instanceof WorkshopPrivateArtifactReadError || error instanceof CryptoOperationError
           ? error
           : new WorkshopPrivateArtifactReadError('verification-failed', 'verification', { cause: error });
         if (failure instanceof WorkshopPrivateArtifactReadError && release !== undefined) {
@@ -501,7 +502,7 @@ export function createWorkshopPrivateArtifactClient(options: Readonly<{
           };
         }
         if (!rawInput.signal?.aborted && (
-          failure instanceof WorkshopCryptoError || isReportableWorkshopPrivateArtifactFailure(failure)
+          failure instanceof CryptoOperationError || isReportableWorkshopPrivateArtifactFailure(failure)
         )) {
           const failureId = reportWorkshopClientFailure(failure, {
             subsystem: 'session', operation: 'download_artifact',

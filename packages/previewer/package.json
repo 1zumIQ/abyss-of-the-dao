@@ -94,6 +94,7 @@
   },
   "dependencies": {
     "@dagrejs/graphlib": "catalog:",
+    "@daoyuan/crypto": "workspace:*",
     "@daoyuan/domain": "workspace:*",
     "@daoyuan/i18n": "workspace:*",
     "@daoyuan/modal": "workspace:*",

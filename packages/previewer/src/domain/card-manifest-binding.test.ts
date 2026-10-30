@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
+import { nativeSubtleForTest } from '@daoyuan/crypto/testing/native-subtle';
 import {
   WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
   projectWorkshopTavernRegexObservableV1,
@@ -48,7 +49,7 @@ async function observableHash(value: Parameters<
   const bytes = encoder.encode(canonicalizeJson(
     workshopTavernObservableHashPayloadV1(value),
   ));
-  const digest = await globalThis.crypto.subtle.digest('SHA-256', bytes);
+  const digest = await nativeSubtleForTest().digest('SHA-256', bytes);
   return `sha256:${Array.from(new Uint8Array(digest), (byte) => (
     byte.toString(16).padStart(2, '0')
   )).join('')}`;
@@ -874,6 +875,13 @@ describe('V1 exact local CardManifest binding', () => {
   it('rejects reviewed relations owned by non-canonical components', async () => {
     await expect(bindImplementationGroup('source', 'wrong-components'))
       .rejects.toThrow();
+  });
+
+  it('binds matched source entries to the same identities without native SubtleCrypto', async () => {
+    const native = await bind(createCard());
+    vi.stubGlobal('crypto', { getRandomValues: crypto.getRandomValues.bind(crypto) });
+    await expect(bind(createCard())).resolves.toEqual(native);
+    vi.unstubAllGlobals();
   });
 
   it('binds a formal name and hashes complete raw source records with JCS/WebCrypto', async () => {

@@ -1,5 +1,6 @@
 import 'server-only';
 
+import { digestSha256Hex } from '@daoyuan/crypto/sha256';
 import { WEBP } from 'image-size/types/webp';
 import { readWorkshopImageSignature } from '@daoyuan/assets/server/image-normalization-policy';
 
@@ -223,14 +224,8 @@ export async function boundedBytes(
   return result;
 }
 
-export async function sha256(bytes: Uint8Array): Promise<string> {
-  const digest = await crypto.subtle.digest(
-    'SHA-256',
-    Uint8Array.from(bytes).buffer,
-  );
-  return Array.from(new Uint8Array(digest), (byte) => (
-    byte.toString(16).padStart(2, '0')
-  )).join('');
+export function sha256(bytes: Uint8Array): Promise<string> {
+  return digestSha256Hex(bytes);
 }
 
 export function requireRasterInfo(

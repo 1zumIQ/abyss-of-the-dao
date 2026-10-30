@@ -1,4 +1,4 @@
-import { digestWorkshopSha256 } from '@daoyuan/domain/crypto';
+import { digestSha256 } from '@daoyuan/crypto/sha256';
 import { getApplauseCharacterById } from '@daoyuan/content/character/registry';
 import {
   getWorkshopLegacyCharacterPools,
@@ -231,7 +231,7 @@ function keysByDisplayName(
 }
 
 async function digest(value: string): Promise<Uint8Array> {
-  return new Uint8Array(await digestWorkshopSha256(
+  return new Uint8Array(await digestSha256(
     new TextEncoder().encode(value),
   ));
 }

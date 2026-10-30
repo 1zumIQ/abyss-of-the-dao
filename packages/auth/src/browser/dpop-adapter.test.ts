@@ -1,4 +1,4 @@
-import { createHash, webcrypto } from 'node:crypto';
+import { createHash } from 'node:crypto';
 import { decodeJwt, decodeProtectedHeader, importJWK, jwtVerify } from 'jose';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -7,7 +7,6 @@ import { createDefaultDpopConsumerPort } from './dpop-adapter';
 describe('browser DPoP consumer adapter', () => {
   it('keeps the private P-256 key non-exportable and computes the RFC 7638 jkt', async () => {
     const port = createDefaultDpopConsumerPort({
-      crypto: webcrypto as unknown as Crypto,
       fetch: vi.fn(),
       now: () => Date.parse('2026-07-23T08:00:00.000Z'),
     });
@@ -27,7 +26,6 @@ describe('browser DPoP consumer adapter', () => {
 
   it('creates a fresh ES256 proof bound to method, URI and access token', async () => {
     const port = createDefaultDpopConsumerPort({
-      crypto: webcrypto as unknown as Crypto,
       fetch: vi.fn(),
       now: () => Date.parse('2026-07-23T08:00:00.000Z'),
     });
@@ -80,7 +78,6 @@ describe('browser DPoP consumer adapter', () => {
       return Promise.resolve(new Response(null, { status: 204 }));
     });
     const port = createDefaultDpopConsumerPort({
-      crypto: webcrypto as unknown as Crypto,
       fetch: fetchRequest,
       now: Date.now,
     });
@@ -91,8 +88,8 @@ describe('browser DPoP consumer adapter', () => {
   });
 
   it('does not downgrade crypto or signing failures into a successful credential', async () => {
+    vi.stubGlobal('crypto', undefined);
     const unavailable = createDefaultDpopConsumerPort({
-      crypto: undefined,
       fetch: vi.fn(),
       now: Date.now,
     });
@@ -104,5 +101,6 @@ describe('browser DPoP consumer adapter', () => {
         reason: 'verified-host-unsupported',
       },
     });
+    vi.unstubAllGlobals();
   });
 });
