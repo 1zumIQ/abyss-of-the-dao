@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./settings-toggle-row": "./src/components/settings-toggle-row.tsx",
     "./account-settings-dialog": "./src/components/account-settings-dialog.tsx",
     "./account-settings-dialog.css": "./src/styles/account-settings-dialog.css",
     "./app-entrance": "./src/components/app-entrance.tsx",

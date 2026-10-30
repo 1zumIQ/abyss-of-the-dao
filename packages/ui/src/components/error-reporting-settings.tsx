@@ -12,10 +12,10 @@ import { useEffect, useId, useState } from 'react';
 
 import {
   AccountPrivacyDisclosure,
-  SettingsToggleRow,
   type AccountSettingsSection,
 } from '@daoyuan/ui/account-settings-dialog';
 import { FeedbackStatus } from '@daoyuan/ui/feedback';
+import { SettingsToggleRow } from '@daoyuan/ui/settings-toggle-row';
 
 const errorReportingMessages = defineMessages({
   en: {
