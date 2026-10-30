@@ -147,31 +147,24 @@ export function buildScriptReviewReportBlobPathname(
   );
 }
 
-/** Private prefix of every pinned Script Review reference snapshot; snapshots never expire. */
+/** Private prefix of every published review SDK commit; publications never expire. */
 export const SCRIPT_REVIEW_REFERENCES_PREFIX = 'script-review/references/';
 
 /**
  * Private prefix of Script Review's optional diagnostic and evaluation
  * artifacts. A 90-day lifecycle rule expires every object under it, so formal
- * reports and reference snapshots never sit under it.
+ * reports and review SDK publications never sit under it.
  */
 export const SCRIPT_REVIEW_ARTIFACTS_PREFIX = 'script-review/artifacts/';
 
 /**
- * Private prefix of one pinned Script Review reference snapshot: Agent skill
- * directories, each `<skill>/SKILL.md` with its resources. Snapshots of other
- * revisions sit beside it, so a pin change never rewrites a snapshot in use.
+ * Private prefix of one published review SDK commit: its archive, trusted files
+ * and manifest. Other commits sit beside it, so publishing never rewrites one in
+ * use.
  */
 export function buildScriptReviewReferencePrefix(revision: string): ServerOwnedBlobPathname {
   return asServerOwnedPathname(
     `${SCRIPT_REVIEW_REFERENCES_PREFIX}${z.string().regex(/^[0-9a-f]{40}$/u).parse(revision)}/`,
-  );
-}
-
-/** Private prefix of one skill directory of a pinned reference snapshot. */
-export function buildScriptReviewReferenceSkillPrefix(revision: string, skill: string): ServerOwnedBlobPathname {
-  return asServerOwnedPathname(
-    `${buildScriptReviewReferencePrefix(revision)}${z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/u).parse(skill)}/`,
   );
 }
 

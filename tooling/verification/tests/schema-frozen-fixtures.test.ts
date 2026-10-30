@@ -188,7 +188,7 @@ const FIXTURE_FILES: Record<string, string> = {
   'packages/script-review/src/domain/agent-settings.ts': 'script review agent settings administration view v1',
   'packages/script-review/src/domain/analysis-view.ts': 'script review analysis view v1',
   'packages/script-review/src/domain/attempt.ts': 'script review failure and workflow input v1',
-  'packages/script-review/src/domain/references.ts': 'script review reference snapshot manifest v1',
+  'packages/script-review/src/domain/references.ts': 'script review SDK publication manifest v1',
   'packages/script-review/src/domain/report.ts': 'script review report v1',
   'packages/review/src/domain/transport.ts':
     'review decision v1 to v2 English labels; detail v1-v3 to v4; sections v1/v2 to v3; raw entry and diff v1 to v2',
