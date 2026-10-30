@@ -3,8 +3,8 @@
 > Status: Draft; basic design agreed on 2026-10-19. Attempt and report
 > persistence, attempt admission and dispatch implemented on 2026-10-28, and the
 > analysis Workflow core, settlement, Sandbox tool stages, classification,
-> Agent review and report presentation on 2026-10-29; decision binding is
-> pending.
+> Agent review, report presentation, review integration and decision binding
+> on 2026-10-29.
 >
 > Decision timing and failure handling clarified on 2026-10-20.
 >
@@ -56,6 +56,14 @@
 > its states, prose rendering, hidden-character marking and the locale of
 > recorded text were agreed, and its entry wording was corrected: a React view
 > is a client entry over a browser-safe view model.
+>
+> Review integration and decision binding implemented on 2026-10-29
+> ([#349](https://github.com/1zumIQ/abyss-of-the-dao/issues/349)). The same day
+> the view token, the decision's analysis record and its storage in Script
+> Review through a participant port Review defines, the analysis delivery and
+> administrator retry and bypass were agreed, revising "Review records" the
+> analysis in its audit context to Script Review recording it in Review's
+> decision transaction.
 
 Script Review is delivered separately from native package-script support, which
 does not depend on it. `@daoyuan/script-review` holds the attempt and formal
@@ -73,10 +81,11 @@ provider and model operators configure. Until an environment has Agent settings,
 credentials and its Tavern Helper snapshot, that stage fails retryably, so every
 attempt there settles `failed` with a report of its tool findings,
 classifications and incomplete checks.
-The [report panel](#report-presentation) presents an attempt and its report,
-but no page mounts it yet: reading the report for a review and the decision
-binding remain requirements only, and no deployment evidence of the analysis
-runtime exists yet.
+The [report panel](#report-presentation) presents an attempt and its report on
+the review page, each decision records the analysis view its reviewer saw, and
+administrators retry or bypass failed analysis there
+([review integration](#review-integration)); no deployment evidence of the
+analysis runtime exists yet.
 Deleting a package before its first publish removes its attempt rows with the
 Submission; deleting their private report objects is tracked by
 [#350](https://github.com/1zumIQ/abyss-of-the-dao/issues/350) and must land
@@ -129,10 +138,10 @@ entrypoints bind these operations and do not retain an analysis orchestrator.
 
 | Owner | Responsibility |
 | --- | --- |
-| Script Review | Complete analysis contracts, stage dependencies, evidence coverage, failure/bypass semantics, runtime, attempt/report persistence and retained report evidence, recovery and report presentation (a browser-safe view model and its client panel)/tests. |
+| Script Review | Complete analysis contracts, stage dependencies, evidence coverage, failure/bypass semantics, runtime, attempt/report persistence and retained report evidence, recovery, report presentation (a browser-safe view model and its client panel), the review page's analysis view, decision record and administrator retry/tests. |
 | Domain / Rules | Content and protocol definitions / deterministic content and artifact judgments. |
 | Editor | Frozen Submission admission only, committed today by Validation's submission promotion; neither admits or dispatches analysis or depends on Script Review. |
-| Review | Review queries/UI/repositories, access orchestration, decision audit and atomic decision/Publication creation; analysis state never blocks a decision. |
+| Review | Review queries/UI/repositories, access orchestration, decision audit and atomic decision/Publication creation, with a neutral decision participant port and analysis slot; analysis state never blocks a decision. |
 | Workshop Governance / Database | Shared identity/access policy / one schema, append-only migrations and transaction mechanisms used by the capability repositories. |
 | Workshop App | Page/route adapters, configured Workflow/Agent/Sandbox entrypoints, provider credentials/binding and deployment; no business repository or orchestrator. |
 | Publication | Complete release lifecycle, execution, repositories and status presentation for approved frozen content; no analysis lifecycle or human decision. |
@@ -316,7 +325,8 @@ registered run is permanent. Known limits until later recovery work:
   execution recovery exists.
 - A Workflow run that fails before its start step, or exhausts the bounded
   retries of its start or settle step, leaves the attempt `pending` or
-  `running`; there is no execution recovery scan or retry admission route yet.
+  `running`; there is no execution recovery scan yet, and the active attempt
+  blocks an administrator's retry until it settles.
 - Once its attempt is settled, the attempt's Agent destroys its storage:
   review materials, references, conversation and settings. A failed release is
   reported and leaves that state in place; an Agents SDK completion callback
@@ -403,11 +413,11 @@ element injection; its collected addresses are the only tool evidence for them,
 and classification and the Agent review must interpret it. Comments in source
 are not code, so the tools neither follow nor report instructions written there.
 
-Administrators may later retry or bypass a failed tool stage; their routes and
-UI belong to the review integration and rollout slices. A retry admits a new
-attempt with reason `retry` once every earlier attempt failed. A bypass will
-admit a new attempt that names tool stages to skip: the core's `bypassedStages`
-option records each as `not_attempted` "Bypassed by an administrator" with the
+Administrators retry or bypass a failed analysis from the review page
+([review integration](#review-integration)). A retry admits a new attempt with
+reason `retry` once every earlier attempt failed. A bypass is a retry whose
+attempt names tool stages to skip: the core reads them from the attempt and
+records each as `not_attempted` "Bypassed by an administrator" with the
 retryable failure `SCRIPT_REVIEW_STAGE_BYPASSED`, so the attempt settles
 `failed`, the Agent still reviews the remaining evidence and a threshold bypass
 stays impossible. Bypassing deobfuscation leaves the derived scan not
@@ -596,12 +606,14 @@ self-review or review by another authorized person; submissions without scripts
 keep their existing review behavior.
 
 High-risk model findings and failed analysis do not remove the reviewer's
-approval authority. Review records the report reference and available analysis
-state in the decision's audit context in the same Database transaction
-as the decision and any approved Publication creation, using explicit participant
-operations. Retain the specific attempt and report
-shown for that decision, rather than a mutable
-latest-report reference. Later analysis or retries must not rewrite what the
+approval authority. The decision's analysis record names the attempt and
+report view shown and the analysis state at the decision, in the same Database
+transaction as the decision and any approved Publication creation: Script
+Review writes it through a participant operation that Review's decision step
+calls and the App binds (revised on 2026-10-29 from Review recording it in the
+decision's audit context; see [review integration](#review-integration)). It
+retains the specific attempt and report shown for that decision, rather than a
+mutable latest-report reference. Later analysis or retries must not rewrite what the
 reviewer saw or automatically reverse a decision or start publication.
 Existing deterministic validation and publication requirements still apply.
 
@@ -621,9 +633,12 @@ submissions and decisions rather than rewriting their history.
 
 `@daoyuan/script-review/domain/report-view` derives what to show from the
 attempt and its report, and the client entry
-`@daoyuan/script-review/ui/ReportPanel` renders it. Review cannot import Script
-Review, so the App page that shows a submission's review mounts the panel
-beside it.
+`@daoyuan/script-review/ui/ReportPanel` renders it on its own. Review cannot
+import Script Review, so the App page that shows a submission's review mounts
+Script Review's analysis section (`@daoyuan/script-review/ui/AnalysisSection`),
+which renders the same report inside the analysis view
+([review integration](#review-integration)), in the slot Review's submission
+view offers.
 
 | Concern | Behavior |
 | --- | --- |
@@ -635,7 +650,28 @@ beside it.
 | Classification and limits | Per-script probabilities appear in their own section as routing scores, labelled as neither findings nor a probability of safety. Every stage's outcome and recorded detail and a fixed note on analysis limits (source analysis only, advisory scores, shortened snippets) follow; configuration and provenance are collapsed. |
 | Untrusted text | Titles and snippets are escaped text in which control, format (bidirectional, zero-width, tag) and other default-ignorable characters (variation selectors, Hangul fillers), line and paragraph separators and the Braille blank show as visible `⟨U+XXXX⟩` markers, except one emoji presentation selector after an emoji, and a comment containing one is flagged. The overall review and explanations go through Registry's `SafeMarkdown` without images or raw HTML, and local links reach only headings of the same text. |
 | Locales | Stage, outcome, routing, risk, view, evidence and retryability labels are typed English/Chinese messages. Recorded stage details, reasons and failure messages are English text from the analysis, shown verbatim and marked `lang="en"` with the failure code. |
-| Bundle | Runtime boundary case G13 checks that the panel's static import closure reaches no App source, Blob, Database, Publication, Rules, Workflow Dispatch, Registry server code or Script Review server, Workflow, Sandbox or test code, and no Agent, AI SDK, Cloudflare, Node or `server-only` import. |
+| Bundle | Runtime boundary case G13 checks that the static import closures of the panel, the analysis section and its data hook reach no App source, Blob, Database, Publication, Rules, Workflow Dispatch, Registry server code or Script Review server, Workflow, Sandbox or test code, and no Agent, AI SDK, Cloudflare, Node or `server-only` import. |
+
+### Review integration
+
+Review defines two neutral seams and never imports Script Review: an optional
+opaque `analysisViewToken` on its decision request and a decision participant
+port (`@daoyuan/review/server/decision-participant`) that its decision step
+calls after persisting a new decision, in the same transaction. Script Review
+implements the participant, the analysis view and the retry; Workshop binds the
+participant into the decision step, serves the two routes and mounts Script
+Review's analysis section in the slot Review's submission view offers after its
+entries.
+
+| Concern | Behavior |
+| --- | --- |
+| Delivery | `GET /workshop/api/review/submissions/:submissionId/script-review` answers whoever may see the submission's review, through Review's `authorizeSubmissionAccess`, which applies the submission detail's visibility without reading its content. Script Review reads the attempts, the decision record and, only when the latest attempt has a report, the script names in that read transaction, then reads and verifies the report from private storage after it. The response (`@daoyuan/script-review/domain/analysis-view`, single-version v1) is `not_applicable` for a submission without scripts, `unavailable` when its attempt rows cannot be read, or the latest attempt with its report (`none`, `unavailable` or report v1), script names, the decision record and, for an administrator, a retry offer. It never carries profile IDs or report storage descriptors. The section polls every 5 seconds while the latest attempt is `pending` or `running`. |
+| View token | Each delivered view carries `script_review_view_v1_` and a SHA-256 digest over a domain separator, the submission ID and what the view showed: no attempt, unavailable, or an attempt with its status and whether its report was delivered, unavailable or absent. The token is a claim, not a secret or a signature: any reviewer may read it, and it only lets the decision name a view its submission's history could have produced. Review's decision form captures the token of the view on screen when the reviewer prepares the decision, so a later poll does not change what the confirmed decision names. |
+| Decision record | In the decision transaction Script Review lists the submission's attempts and matches the token against every view the history could have shown: no attempt and unavailable at any time; each attempt `pending`, and `running` once it started; and each settled attempt with its final status and report presence. It inserts one immutable `workshop_script_review_decision_evidence` row per decision with the view shown and the latest attempt at the decision. A missing token (a direct API request or an earlier page) records `not_shown`; a token that matches nothing rejects the decision as an invalid request and rolls it back; analysis that advanced since the view never rejects. Unreadable attempt rows record the analysis as `unavailable` (and the view as `unavailable` when a token named one) and the decision proceeds. A submission without scripts records nothing. A replayed decision keeps its original record. The table's guard admits only reachable views and the latest attempt, permits no update, and deletes rows only with their submission. Decisions made before this record existed have none. |
+| After a decision | The analysis section shows the decision's record above the latest analysis. Later attempts and retries add rows to the attempt history only; they never change the record, the decision, its WorkItem or any Publication. |
+| Retry and bypass | Administrators (`manage_script_review`) see a retry offer whenever the latest attempt failed, in any WorkItem state. `POST /workshop/api/review/submissions/:submissionId/script-review/attempts` takes a client request ID, which becomes the new attempt's ID, the failed attempt the administrator saw and the tool stages to skip (none for a plain retry; the section preselects the stages that failed and confirms a bypass). Admission requires that attempt to still be the latest and every attempt failed, records the administrator and the skipped stages on the attempt, and dispatches it after the commit; a replay of the same request returns the same attempt and redrives its dispatch. A request that no longer matches is `SCRIPT_REVIEW_RETRY_CONFLICT` (409). |
+| Compatibility | The decision request's token is an optional field in the same request version: an earlier server ignores it, so a newer page there records nothing, and an earlier page records `not_shown` on a newer server. The database migration lands before a Worker that writes the record. |
+| Bundle | Runtime boundary case G14 checks that both routes reach no analysis Workflow, Sandbox, Agent or model runtime, decision operation or Publication execution (a retry reaches the attempt's Agent only by name, through the shared Workflow dispatch), and the decision route's case forbids Script Review's report storage, analysis view and retry, so a decision commits without private storage IO. |
 
 ## Storage, observability and cleanup
 

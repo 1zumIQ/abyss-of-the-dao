@@ -32,6 +32,10 @@ import {
   encodePublicationBuildPlan,
 } from './canonical';
 import { isSubmissionCurrentlyPublishable } from './current-publication-policy';
+import {
+  ReviewDecisionAnalysisRejectedError,
+  type ReviewDecisionAnalysisParticipant,
+} from './decision-participant';
 import { createDrizzleWorkshopReviewDecisionPersistence } from './drizzle-decision-persistence';
 import { createDrizzleWorkshopReviewReadPersistence } from './drizzle-read-persistence';
 import { resolveReviewFeedbackLocator } from './feedback-locator';
@@ -63,6 +67,8 @@ type CreateWorkshopReviewDecisionOperationOptions<Transaction> = Readonly<{
   decisionPersistence: WorkshopReviewDecisionPersistence<Transaction>;
   catalog: WorkshopValidationCatalogPort<Transaction>;
   approvalPublicationPlan: WorkshopApprovalPublicationPlanFactory;
+  /** Records advisory analysis evidence in a fresh decision's transaction. */
+  analysis?: ReviewDecisionAnalysisParticipant<Transaction>;
   generateId?: WorkshopReviewIdGenerator;
   now?: () => string;
 }>;
@@ -257,6 +263,16 @@ export function createWorkshopReviewDecisionOperation<Transaction>(
         feedback: encodedFeedback,
       }),
     );
+    // Only a fresh decision joins the participant; replays returned above.
+    if (options.analysis && await options.analysis(transaction, {
+      decisionId: decision.decisionId,
+      submissionId: decision.submissionId,
+      packageRecordId: decision.packageRecordId,
+      snapshotHash: decision.snapshotHash,
+      viewToken: requestCommand.analysisViewToken ?? null,
+    }) === 'rejected') {
+      throw new ReviewDecisionAnalysisRejectedError();
+    }
     return Object.freeze({
       value: projectReviewDecisionTransport(decision),
       decision,
@@ -267,11 +283,13 @@ export function createWorkshopReviewDecisionOperation<Transaction>(
 
 /**
  * The Drizzle-backed decision step. The deployment's publication plan
- * selection is read per decision, after an enabled request reaches it.
+ * selection is read per decision, after an enabled request reaches it, and
+ * every fresh decision joins the bound analysis participant.
  */
 export function createDrizzleWorkshopReviewDecisionStep(bindings: Readonly<{
   catalog: WorkshopValidationCatalogPort<WorkshopDatabaseTransaction>;
   readPublicationPlanSelection: () => WorkshopApprovalPublicationPlanSelection;
+  analysis: ReviewDecisionAnalysisParticipant<WorkshopDatabaseTransaction>;
 }>): WorkshopReviewDecisionStep {
   const readPersistence = createDrizzleWorkshopReviewReadPersistence();
   const decisionPersistence = createDrizzleWorkshopReviewDecisionPersistence();
@@ -282,6 +300,7 @@ export function createDrizzleWorkshopReviewDecisionStep(bindings: Readonly<{
     approvalPublicationPlan: createWorkshopApprovalPublicationPlanFactory(
       bindings.readPublicationPlanSelection(),
     ),
+    analysis: bindings.analysis,
   })(actor, transaction, command);
 }
 

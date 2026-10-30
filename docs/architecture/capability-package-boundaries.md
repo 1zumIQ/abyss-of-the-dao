@@ -12,10 +12,12 @@ attempt and report contracts, attempt repositories, private report storage,
 attempt admission, Workflow dispatch persistence, the analysis Workflow core
 and its JS-X-Ray, webcrack, classification and Agent review stages, with the
 Agent's settings policy, review skill and bundled project documents, and its
-report view model and panel; Workshop admits attempts after each committed
-script-bearing submission and configures the Agent, Workflow, Sandbox, settings
-object, AI Gateway binding and provider secrets that run them. Mounting the
-panel in review and decision binding remain target ownership only.
+report view model and panel, the review page's analysis view and section, the
+decision's analysis record and administrator retry; Workshop admits attempts
+after each committed script-bearing submission, configures the Agent,
+Workflow, Sandbox, settings object, AI Gateway binding and provider secrets
+that run them, binds Script Review's decision participant into Review's
+decision step and mounts the analysis section in Review's submission view.
 
 ## Package boundaries
 
@@ -76,7 +78,7 @@ and preserved behavior, not by how little code remains in an App.
 | `@daoyuan/publication` | Complete release lifecycle: models, frozen plans, inventories/ledger, stage ordering, fenced execution, publication repositories and atomic operation predicates, retry/recovery/cleanup, and runtime adapters. Coordinates Domain construction and Rules verification. | Duplicate content rules/builders, shared schema/migration ownership, environment/private-key lookup, configured Workflow/Cron/Queue registration, human Review approval and Registry authority. |
 | `@daoyuan/script-review` (partly implemented) | Complete advisory script analysis: inputs, attempt/report persistence, retained report evidence and provenance, scanning/deobfuscation/classification/Agent coordination, failure policy, execution and report presentation. | Human approve/reject authority, mutable Draft ownership, source rewriting, publication/installation lifecycle, shared schema ownership, platform log retention, credentials and configured review routes/provider registration. |
 | `@daoyuan/registry` | Registry queries, browsing/release presentation, verified consumer session and caches, persistence, private-download policy, current-pointer CAS, index/snapshot/ReleaseDocument publication, signing coordination and metadata reconciliation. | Domain wire definitions, shared Rules verification, Publication lifecycle, configured origins/keys and Queue/HTTP registration. |
-| `@daoyuan/review` | Review reads/views, decision policy, audit evidence and the atomic human-decision/publication-admission transaction, using frozen submission and recorded analysis identity. | Mutable authoring state, advisory analysis, technical release execution, global identity policy and shared schema ownership. |
+| `@daoyuan/review` | Review reads/views, decision policy, audit evidence and the atomic human-decision/publication-admission transaction, using frozen submission identity and offering advisory analysis an opaque view token, a decision participant port and a view slot. | Mutable authoring state, advisory analysis, technical release execution, global identity policy and shared schema ownership. |
 | `@daoyuan/validation` | Authoritative validation execution: fact acquisition, snapshot/report persistence, budgets, run lifecycle and runtime adapters using Rules scenarios. | Deterministic rule definitions, editor state, script-analysis model calls and configured Workflow registration. |
 | `@daoyuan/assets` | Upload/attachment/resource lifecycle, normalization coordination, ownership/quota checks, repositories, storage adapters and asset cleanup/outboxes. | Domain reference parsing, shared image transformation mechanics, Publication object lifecycle, shared schema ownership and credential lookup. |
 | `@daoyuan/workshop-governance` | Workshop identity/profile, access and RBAC, moderation/administration operations, audit, repositories and management views. | Shared Auth issuance/verification mechanisms, other capabilities' resource rules, schema ownership and configured entrypoints. |
@@ -201,7 +203,9 @@ the shared transaction. Apps bind provider resources and register dispatch
 entrypoints; they do not implement these admission policies or recovery flows.
 Analysis state never blocks approve or reject. Scriptless submissions do not
 start analysis or model calls. A decision records its submission/hash identity
-and any analysis attempt/report it showed. Later analysis retries do
+and any analysis attempt/report it showed: Review's decision step calls a
+neutral participant port in its transaction, and Script Review's participant,
+which Workshop binds, records the view the reviewer saw. Later analysis retries do
 not rewrite that evidence or start publication, and publication retries do not
 rerun analysis. Derived analysis views never replace frozen or published source.
 
@@ -458,7 +462,10 @@ generation and validation dependencies do not make its ordinary loaders import
 authoring or installation rulesets.
 
 Script Review's report presentation may use UI, including Registry's shared safe
-Markdown, through its own client entry over a browser-safe view model.
+Markdown and Workshop Client's data and mutation helpers, through its own client
+entries over browser-safe view models. Its server entries use Workshop
+Governance's identity policy for the administrator capability that retries
+analysis.
 Its analysis runtime is separate from report reading and presentation; this does
 not introduce a dependency from Publication to analysis execution.
 
@@ -644,7 +651,11 @@ sequences the stages behind interfaces those runtimes implement. Models,
 findings and report UI do not import Workflow, Agent or Sandbox execution: the
 report panel (`/ui/ReportPanel`, over the `/domain/report-view` view model)
 reaches only Script Review's domain contracts, i18n and Registry's safe
-Markdown, which runtime boundary case G13 checks. Long
+Markdown, and the analysis section (`/ui/AnalysisSection`, with its data hook
+`/ui/data/hooks`) adds only shared UI and Workshop Client helpers, which runtime
+boundary case G13 checks. The review page's analysis view and retry routes
+reach no analysis execution, decision operation or Publication execution
+(case G14), and the decision route reads no private report. Long
 analysis stays outside deterministic Rules checks and Validation's runner; model
 calls do not expand that runner's per-binding budget. Workshop binds SDK
 resources, credentials and configured entrypoints; it does not retain a second

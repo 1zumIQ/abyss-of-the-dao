@@ -28,6 +28,7 @@ import {
 } from './commands';
 import {
   presentWorkshopMutationFailure,
+  refreshWorkshopProjection,
   sendWorkshopMutation,
   workshopMutationFailureDetails,
   WorkshopMutationError,
@@ -44,7 +45,7 @@ import {
   ReviewSection,
   type ReviewSectionVariant,
 } from '@daoyuan/review/ui/display/ReviewSection';
-import { useReviewCommand } from './use-review-command';
+import { useWorkshopCommand } from '@daoyuan/workshop-client/shell/use-workshop-command';
 import { reviewDataInvalidations } from '@daoyuan/review/ui/data/keys';
 
 type ReviewDecisionFormProps = Readonly<{
@@ -52,6 +53,10 @@ type ReviewDecisionFormProps = Readonly<{
   disabled?: boolean;
   submissionId: string;
   mutationToken: string;
+  /** Token of the advisory analysis view on screen, captured when a decision is prepared. */
+  analysisViewToken?: string | null;
+  /** Refreshes advisory projections after a commit; its failure never marks the decision stale. */
+  onDecisionCommitted?: () => Promise<unknown>;
   requestedAction?: 'approve' | 'reject';
   locatorOptions: ReviewLocatorOptions;
   targetLabel: string;
@@ -82,6 +87,8 @@ export function ReviewDecisionForm({
   disabled = false,
   submissionId,
   mutationToken,
+  analysisViewToken = null,
+  onDecisionCommitted,
   requestedAction,
   locatorOptions,
   targetLabel,
@@ -101,12 +108,14 @@ export function ReviewDecisionForm({
   const [prepared, setPrepared] = useState<PreparedReviewDecision | null>(null);
   const [previousRequestedAction, setPreviousRequestedAction] = useState(requestedAction);
   const [activeDecision, setActiveDecision] = useState<'approve' | 'reject'>(requestedAction ?? 'approve');
-  const command = useReviewCommand<'approve' | 'reject'>({
+  const command = useWorkshopCommand<'approve' | 'reject'>({
     disabled,
-    refreshProjections: () => Promise.all(
-      reviewDataInvalidations.decisionChanged(submissionId)
+    refreshProjections: () => Promise.all([
+      ...reviewDataInvalidations.decisionChanged(submissionId)
         .map((key) => mutate(key)),
-    ),
+      // Analysis is advisory: its refresh failing leaves the decision projection current.
+      refreshWorkshopProjection(onDecisionCommitted),
+    ]),
   });
   const { state } = command;
   const decisionTabs = [
@@ -180,6 +189,7 @@ export function ReviewDecisionForm({
         command: buildApproveCommand({
           mutationToken,
           note,
+          analysisViewToken,
         }),
       });
     } catch {
@@ -198,6 +208,7 @@ export function ReviewDecisionForm({
           mutationToken,
           reason,
           feedback,
+          analysisViewToken,
         }),
       });
     } catch (error) {

@@ -140,6 +140,15 @@ const draftEditorLayouts = [
   'apps/workshop/src/app/workshop/[locale]/(site)/(private)/drafts/[draftId]/layout.tsx',
 ] as const;
 
+// Script Review's analysis runtime: the Workflow core, its stages and Sandbox runner, and the App bindings that run them.
+const scriptReviewExecutionFiles = [
+  'apps/workshop/src/platform/providers/cloudflare/script-review-',
+  'apps/workshop/src/platform/providers/cloudflare/workflows/script-review.ts',
+  'apps/workshop/src/platform/script-review/analysis.ts',
+  'packages/script-review/src/sandbox/',
+  'packages/script-review/src/workflow/',
+] as const;
+
 const assetMaintenanceFiles = [
   'packages/assets/src/server/maintenance-operations.ts',
   ...oldFullAssetFiles,
@@ -375,6 +384,11 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
       'packages/review/src/server/asset-preview.ts',
       ...oldReviewOperationalFiles,
       ...validationExecutionFiles,
+      // A decision records the analysis view it saw without reading private reports.
+      ...scriptReviewExecutionFiles,
+      'packages/script-review/src/server/analysis-read.ts',
+      'packages/script-review/src/server/report-storage.ts',
+      'packages/script-review/src/server/retry.ts',
     ],
     forbiddenImports: ['@daoyuan/previewer/resolver-wasm', 'sharp'],
   },
@@ -386,10 +400,14 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
       'packages/review/src/ui/data/SubmissionData.tsx',
       'packages/review/src/ui/data/PublicationData.tsx',
       'apps/workshop/src/app/workshop/[locale]/(site)/(private)/review/error.tsx',
+      'apps/workshop/src/app/workshop/[locale]/(site)/(private)/review/submissions/[submissionId]/_components/ReviewSubmissionWithAnalysis.tsx',
     ],
     forbiddenFiles: [
       'packages/editor/src/authoring/ui/editor/',
       'packages/previewer/src/workshop/',
+      'packages/script-review/src/sandbox/',
+      'packages/script-review/src/server/',
+      'packages/script-review/src/workflow/',
       'packages/review/src/ui/client/index.ts',
       'packages/review/src/ui/data/index.ts',
       'packages/review/src/ui/index.ts',
@@ -567,7 +585,11 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
   {
     group: 'G13',
     boundary: 'Script Review report presentation stays outside analysis execution, storage and credentials',
-    entryFiles: ['packages/script-review/src/ui/ReportPanel.tsx'],
+    entryFiles: [
+      'packages/script-review/src/ui/AnalysisSection.tsx',
+      'packages/script-review/src/ui/ReportPanel.tsx',
+      'packages/script-review/src/ui/data/hooks.ts',
+    ],
     forbiddenFiles: [
       'apps/',
       'packages/blob/',
@@ -592,6 +614,27 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
       'webcrack',
     ],
     forbiddenImportPrefixes: ['node:', '@ai-sdk/', '@cloudflare/', 'agents/', '#workshop/provider/'],
+  },
+  {
+    group: 'G14',
+    boundary: 'Script Review analysis views and retries stay outside analysis execution, decisions and Publication',
+    entryFiles: [
+      'apps/workshop/src/app/workshop/api/review/submissions/[submissionId]/script-review/route.ts',
+      'apps/workshop/src/app/workshop/api/review/submissions/[submissionId]/script-review/attempts/route.ts',
+    ],
+    forbiddenFiles: [
+      ...scriptReviewExecutionFiles,
+      'packages/script-review/testing/',
+      ...publicationExecutionFiles,
+      'packages/review/src/server/approval-publication.ts',
+      'packages/review/src/server/decision-operation.ts',
+      'packages/review/src/server/drizzle-decision-persistence.ts',
+      ...validationExecutionFiles,
+    ],
+    // A retry dispatches through the shared Workflow dispatch, whose provider
+    // reaches the attempt's Agent by name with the `agents` client.
+    forbiddenImports: ['@nodesecure/js-x-ray', 'acorn', 'ai', 'webcrack'],
+    forbiddenImportPrefixes: ['@ai-sdk/', 'agents/'],
   },
 ] as const;
 
