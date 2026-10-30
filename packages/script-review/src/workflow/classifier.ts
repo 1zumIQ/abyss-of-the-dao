@@ -4,6 +4,8 @@ import { z } from 'zod';
 
 import type { ScriptReviewComment } from '@daoyuan/script-review/domain/report';
 
+import type { SCRIPT_REVIEW_MODEL_REQUEST_RETRY } from './stages';
+
 /**
  * The risk classifier: OpenAI Decisions on `gpt-6-luna`, which the Workflow
  * calls through Cloudflare AI Gateway as the Workers AI model
@@ -169,7 +171,8 @@ export type ScriptReviewClassifierResult =
 
 /**
  * The configured Decisions runtime: one request through the environment's AI
- * Gateway. Transport, gateway and provider errors throw.
+ * Gateway, which retries it as the call asks. Transport, gateway and provider
+ * errors that remain throw.
  */
 export type ScriptReviewClassifier = Readonly<{
   decide(call: Readonly<{
@@ -178,5 +181,6 @@ export type ScriptReviewClassifier = Readonly<{
     /** Opaque identities that correlate gateway logs with the attempt, never submitted content. */
     metadata: Readonly<{ attemptId: string; entryId: string; questionSetId: string }>;
     timeoutMs: number;
+    retries: typeof SCRIPT_REVIEW_MODEL_REQUEST_RETRY;
   }>): Promise<ScriptReviewClassifierResult>;
 }>;
