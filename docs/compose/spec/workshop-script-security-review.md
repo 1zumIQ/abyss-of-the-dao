@@ -2,8 +2,8 @@
 
 > Status: Draft; basic design agreed on 2026-10-19. Attempt and report
 > persistence, attempt admission and dispatch implemented on 2026-10-28, and the
-> analysis Workflow core, settlement, Sandbox tool stages, classification and
-> Agent review on 2026-10-29; report presentation and decision binding are
+> analysis Workflow core, settlement, Sandbox tool stages, classification,
+> Agent review and report presentation on 2026-10-29; decision binding is
 > pending.
 >
 > Decision timing and failure handling clarified on 2026-10-20.
@@ -50,6 +50,12 @@
 > snapshot, location resolution and Agent release were agreed, and the Tavern
 > Helper reference wording was corrected: the JS-Slash-Runner checkout is not
 > committed.
+>
+> Report presentation implemented on 2026-10-29
+> ([#348](https://github.com/1zumIQ/abyss-of-the-dao/issues/348)). The same day
+> its states, prose rendering, hidden-character marking and the locale of
+> recorded text were agreed, and its entry wording was corrected: a React view
+> is a client entry over a browser-safe view model.
 
 Script Review is delivered separately from native package-script support, which
 does not depend on it. `@daoyuan/script-review` holds the attempt and formal
@@ -67,8 +73,10 @@ provider and model operators configure. Until an environment has Agent settings,
 credentials and its Tavern Helper snapshot, that stage fails retryably, so every
 attempt there settles `failed` with a report of its tool findings,
 classifications and incomplete checks.
-Report presentation and the decision binding remain requirements only, and no
-deployment evidence of the analysis runtime exists yet.
+The [report panel](#report-presentation) presents an attempt and its report,
+but no page mounts it yet: reading the report for a review and the decision
+binding remain requirements only, and no deployment evidence of the analysis
+runtime exists yet.
 Deleting a package before its first publish removes its attempt rows with the
 Submission; deleting their private report objects is tracked by
 [#350](https://github.com/1zumIQ/abyss-of-the-dao/issues/350) and must land
@@ -121,7 +129,7 @@ entrypoints bind these operations and do not retain an analysis orchestrator.
 
 | Owner | Responsibility |
 | --- | --- |
-| Script Review | Complete analysis contracts, stage dependencies, evidence coverage, failure/bypass semantics, runtime, attempt/report persistence and retained report evidence, recovery and browser-safe report presentation/tests. |
+| Script Review | Complete analysis contracts, stage dependencies, evidence coverage, failure/bypass semantics, runtime, attempt/report persistence and retained report evidence, recovery and report presentation (a browser-safe view model and its client panel)/tests. |
 | Domain / Rules | Content and protocol definitions / deterministic content and artifact judgments. |
 | Editor | Frozen Submission admission only, committed today by Validation's submission promotion; neither admits or dispatches analysis or depends on Script Review. |
 | Review | Review queries/UI/repositories, access orchestration, decision audit and atomic decision/Publication creation; analysis state never blocks a decision. |
@@ -598,14 +606,36 @@ reviewer saw or automatically reverse a decision or start publication.
 Existing deterministic validation and publication requirements still apply.
 
 Script Review owns independently usable report presentation with English/Chinese
-typed messages in a browser-safe entry. It distinguishes no reported findings
-from incomplete checks and excludes Sandbox, Agent and Workflow execution SDKs
-and credentials. Review owns its complete human-review UI, queries, decision
-operations and repositories around that presentation. App pages/routes invoke
-those entries and bind navigation/runtime configuration.
+typed messages: a client entry over a browser-safe view model (revised on
+2026-10-29 from "a browser-safe entry", since a React view is client code). It
+distinguishes no reported findings from incomplete checks and excludes Sandbox,
+Agent and Workflow execution SDKs and credentials. Review owns its complete
+human-review UI, queries, decision operations and repositories around that
+presentation. App pages/routes invoke those entries and bind
+navigation/runtime configuration.
 Persisted reports and changed review boundaries follow
 [schema evolution](../../architecture/schema-evolution.md); preserve existing
 submissions and decisions rather than rewriting their history.
+
+### Report presentation
+
+`@daoyuan/script-review/domain/report-view` derives what to show from the
+attempt and its report, and the client entry
+`@daoyuan/script-review/ui/ReportPanel` renders it. Review cannot import Script
+Review, so the App page that shows a submission's review mounts the panel
+beside it.
+
+| Concern | Behavior |
+| --- | --- |
+| Input | The attempt's ID, status and failure (never its report's storage descriptor), the report as `none`, `unavailable` (recorded but not read or verified) or the decoded report v1, and optional script names by entry ID. The page reads and verifies the report; the panel reads nothing. |
+| States | No attempt recorded; `pending` and `running`, which show no report; `completed`; `failed` with its partial report or without one; and unavailable. A report saved for another attempt, a completed attempt without its report and a failed attempt without its failure are unavailable rather than shown. |
+| Completion | Complete only when the attempt completed and every applicable stage finished, which still does not prove the scripts safe. Incomplete checks are a warning that this is not a clean result, listing each failed or unattempted stage, and a bypass adds that the Agent did not review the scripts. "No reported findings" appears only for a complete review; otherwise the comments say that the checks that ran reported none. |
+| Agent | A ran review shows why the Agent ran (`scriptReviewAgentRouting`) and the overall review. A bypass is a warning that no Agent read the scripts, with its recorded score, threshold and reason, and never shows an overall review. An Agent that did not run shows its recorded reason. |
+| Comments | Grouped by script entry ID, after the script's name when the page supplies it, then ordered by risk, original before derived views and location. Each shows its title, risk level, view, location, stored snippet, source tool or Agent, and demonstrated or hypothesis. |
+| Classification and limits | Per-script probabilities appear in their own section as routing scores, labelled as neither findings nor a probability of safety. Every stage's outcome and recorded detail and a fixed note on analysis limits (source analysis only, advisory scores, shortened snippets) follow; configuration and provenance are collapsed. |
+| Untrusted text | Titles and snippets are escaped text in which control, format (bidirectional, zero-width, tag) and other default-ignorable characters (variation selectors, Hangul fillers), line and paragraph separators and the Braille blank show as visible `⟨U+XXXX⟩` markers, except one emoji presentation selector after an emoji, and a comment containing one is flagged. The overall review and explanations go through Registry's `SafeMarkdown` without images or raw HTML, and local links reach only headings of the same text. |
+| Locales | Stage, outcome, routing, risk, view, evidence and retryability labels are typed English/Chinese messages. Recorded stage details, reasons and failure messages are English text from the analysis, shown verbatim and marked `lang="en"` with the failure code. |
+| Bundle | Runtime boundary case G13 checks that the panel's static import closure reaches no App source, Blob, Database, Publication, Rules, Workflow Dispatch, Registry server code or Script Review server, Workflow, Sandbox or test code, and no Agent, AI SDK, Cloudflare, Node or `server-only` import. |
 
 ## Storage, observability and cleanup
 
