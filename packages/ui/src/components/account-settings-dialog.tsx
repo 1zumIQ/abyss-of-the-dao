@@ -468,5 +468,3 @@ export function AccountSettingsDialog({
     </Dialog>
   );
 }
-
-export { SettingsToggleRow } from '@daoyuan/ui/settings-toggle-row';
