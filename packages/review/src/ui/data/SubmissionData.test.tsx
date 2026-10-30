@@ -419,14 +419,16 @@ describe('SubmissionData', () => {
       reason: 'Revise the submitted content.',
       feedbackCount: 0,
     }],
-  ])('renders the analysis section right after the entries %s', (_name, decision) => {
+  ])('renders the analysis section in the review workspace %s', (_name, decision) => {
     mocks.detailState.data = { ...detail(), decision };
     render(<SubmissionData analysis={analysisSlot()} initialSectionQuery={null} submissionId={submissionId} />);
 
-    const analysis = screen.getByRole('region', { name: 'Advisory analysis' });
-    expect(screen.getByRole('main')).toHaveTextContent(/readme.*entries.*analysis panel.*styles.*presets/u);
-    expect(within(screen.getByRole('complementary')).queryByText('analysis panel')).not.toBeInTheDocument();
-    expect(analysis).toBeVisible();
+    expect(screen.getByRole('main')).toHaveTextContent(/readme.*entries.*styles.*presets/u);
+    expect(screen.queryByText('analysis panel')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Review workspace' }));
+    const workspace = screen.getByRole('dialog', { name: 'Review workspace' });
+    expect(within(workspace).getByRole('region', { name: 'Advisory analysis' })).toBeVisible();
   });
 
   it('keeps the page and decision command unchanged without an analysis slot', async () => {

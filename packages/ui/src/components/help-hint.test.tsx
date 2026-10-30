@@ -34,6 +34,13 @@ describe('HelpHint', () => {
 
   afterAll(() => vi.unstubAllGlobals());
 
+  it('shows a supplied icon instead of the question mark, under the same accessible name', () => {
+    render(<HelpHint icon={<svg data-testid="icon" />} label="Version">{HELP_TEXT}</HelpHint>);
+    const trigger = screen.getByRole('button', { name: 'View help for Version' });
+    expect(trigger).toContainElement(screen.getByTestId('icon'));
+    expect(trigger).not.toHaveTextContent('?');
+  });
+
   it('opens on hover and describes the trigger with the complete help', async () => {
     const trigger = renderHelpHint();
     expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();

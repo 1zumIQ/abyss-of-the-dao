@@ -25,6 +25,10 @@ import type { ScriptReviewAnalysis } from './data/hooks';
 import { formatScriptReviewStageList, scriptReviewIntlLocale } from './format';
 import { scriptReviewMessages, type ScriptReviewMessageKey } from './messages';
 
+vi.mock('@daoyuan/ui/code-block-highlighter', () => ({
+  highlightJavaScriptTokens: () => new Promise(() => undefined),
+}));
+
 const { attemptId, submissionId, laterAttemptId } = scriptReviewReportFixtureIds;
 const recordedAt = '2026-10-29T08:30:00.000Z';
 
@@ -73,7 +77,6 @@ describe.each(['en', 'zh'] as const)('ScriptReviewAnalysisSection in %s', (local
   it('announces the analysis while it loads', () => {
     const { panel, message } = renderSection(locale, {});
     expect(within(panel()).getByRole('status')).toHaveTextContent(message('section.loading'));
-    expect(panel()).toHaveTextContent(message('panel.advisory'));
   });
 
   it('offers a reload when the analysis could not be loaded', async () => {
@@ -94,7 +97,7 @@ describe.each(['en', 'zh'] as const)('ScriptReviewAnalysisSection in %s', (local
     });
     const stale = within(panel()).getByRole('status');
     expect(stale).toHaveTextContent(message('section.stale'));
-    expect(panel()).toHaveTextContent(message('completion.complete'));
+    expect(panel()).not.toHaveTextContent(message('completion.incomplete'));
     await act(async () => {
       fireEvent.click(within(stale).getByRole('button', { name: message('section.reload') }));
     });

@@ -60,6 +60,7 @@
     "@daoyuan/workshop-governance": "workspace:*",
     "@daoyuan/workshop-observability": "workspace:*",
     "drizzle-orm": "catalog:",
+    "lucide-react": "catalog:",
     "react": "catalog:",
     "server-only": "catalog:",
     "swr": "catalog:",

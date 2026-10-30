@@ -55,6 +55,15 @@
   border-radius: var(--radius-full);
 }
 
+.trigger[data-size="compact"][data-icon] > span {
+  border: 0;
+}
+
+.trigger[data-icon] svg {
+  inline-size: 0.875rem;
+  block-size: 0.875rem;
+}
+
 .trigger[data-size="compact"]:hover,
 .trigger[data-size="compact"]:is([data-state="delayed-open"], [data-state="instant-open"]) {
   border-color: transparent;

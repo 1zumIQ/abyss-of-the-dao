@@ -2,7 +2,7 @@
 
 import type { ScriptReviewPresentationInput } from '@daoyuan/script-review/domain/report-view';
 
-import { ScriptReviewAnalysisReport, ScriptReviewPanelFrame } from './Panel';
+import { ScriptReviewAnalysisReport } from './Panel';
 
 /**
  * Presents one submission's script analysis beside the human review: its
@@ -12,9 +12,5 @@ import { ScriptReviewAnalysisReport, ScriptReviewPanelFrame } from './Panel';
  * page supplies the attempt and the report it read and verified.
  */
 export function ScriptReviewReportPanel({ input }: Readonly<{ input: ScriptReviewPresentationInput }>) {
-  return (
-    <ScriptReviewPanelFrame>
-      <ScriptReviewAnalysisReport input={input} />
-    </ScriptReviewPanelFrame>
-  );
+  return <ScriptReviewAnalysisReport input={input} />;
 }
