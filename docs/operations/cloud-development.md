@@ -37,7 +37,7 @@ Runbook for developing and verifying in remote container environments.
 Start dev servers locally in the container:
 
 ```sh
-pnpm dev                         # All Cloudflare zones (ports 3000–3003)
+pnpm dev                         # All Cloudflare zones (ports 3000–3004)
 pnpm dev:wiki                    # Wiki (3000)
 pnpm dev:workshop:cloudflare     # Workshop (3001)
 pnpm dev:scripts                 # Scripts (3002)
