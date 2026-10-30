@@ -564,6 +564,35 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
     ],
     forbiddenImports: ['p-map'],
   },
+  {
+    group: 'G13',
+    boundary: 'Script Review report presentation stays outside analysis execution, storage and credentials',
+    entryFiles: ['packages/script-review/src/ui/ReportPanel.tsx'],
+    forbiddenFiles: [
+      'apps/',
+      'packages/blob/',
+      'packages/database/',
+      'packages/publication/',
+      'packages/registry/src/server/',
+      'packages/rules/',
+      'packages/script-review/src/sandbox/',
+      'packages/script-review/src/server/',
+      'packages/script-review/src/workflow/',
+      'packages/script-review/testing/',
+      'packages/workflow-dispatch/',
+    ],
+    forbiddenImports: [
+      '@nodesecure/js-x-ray',
+      'acorn',
+      'agents',
+      'ai',
+      'cloudflare:workers',
+      'drizzle-orm',
+      'server-only',
+      'webcrack',
+    ],
+    forbiddenImportPrefixes: ['node:', '@ai-sdk/', '@cloudflare/', 'agents/', '#workshop/provider/'],
+  },
 ] as const;
 
 // Repository assertions share one source snapshot. Rule-engine fixtures still
