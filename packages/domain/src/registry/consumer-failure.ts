@@ -1,7 +1,7 @@
-import { WorkshopCryptoError, type WorkshopCryptoFailureReason } from '@daoyuan/domain/crypto';
+import { CryptoOperationError, type CryptoFailureReason } from '@daoyuan/crypto/errors';
 
 export type WorkshopRegistrySnapshotFailureReason =
-  | WorkshopCryptoFailureReason
+  | CryptoFailureReason
   | 'BUILD_TRUST_INVALID'
   | 'DESCRIPTOR_SOURCE_UNAVAILABLE'
   | 'DESCRIPTOR_RESPONSE_INVALID'
@@ -58,7 +58,7 @@ export function asWorkshopRegistrySnapshotUnavailableError(
   return error instanceof WorkshopRegistrySnapshotUnavailableError
     ? error
     : new WorkshopRegistrySnapshotUnavailableError(
-        error instanceof WorkshopCryptoError ? error.reason : fallback,
+        error instanceof CryptoOperationError ? error.reason : fallback,
         { cause: error },
       );
 }

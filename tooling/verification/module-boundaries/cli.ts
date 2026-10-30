@@ -14,6 +14,7 @@ export const moduleBoundaryProductionSourceRoots = [
   'packages/workshop-observability/src',
   'packages/wiki-observability/src',
   'packages/http/src',
+  'packages/crypto/src',
   'packages/modal/src',
   'packages/workshop-client/src',
   'packages/workshop-governance/src',

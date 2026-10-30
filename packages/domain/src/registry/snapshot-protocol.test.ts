@@ -1,3 +1,4 @@
+import { nativeSubtleForTest } from '@daoyuan/crypto/testing/native-subtle';
 import {
   registryIndexWireSchemaV2,
   registryIndexWireSchemaV3,
@@ -205,7 +206,7 @@ function encodeBase64Url(bytes: Uint8Array): string {
 const utf8Encoder = new TextEncoder();
 
 async function sha256Hex(bytes: Uint8Array): Promise<string> {
-  const digest = await globalThis.crypto.subtle.digest(
+  const digest = await nativeSubtleForTest().digest(
     'SHA-256',
     Uint8Array.from(bytes).buffer,
   );
@@ -216,7 +217,7 @@ async function sha256Hex(bytes: Uint8Array): Promise<string> {
 
 async function createSignedDescriptor(descriptorInput: unknown = descriptor) {
   const descriptorWire = decodeRegistrySnapshotDescriptorWire(descriptorInput);
-  const keyPair = await globalThis.crypto.subtle.generateKey(
+  const keyPair = await nativeSubtleForTest().generateKey(
     { name: 'Ed25519' },
     true,
     ['sign', 'verify'],
@@ -225,12 +226,12 @@ async function createSignedDescriptor(descriptorInput: unknown = descriptor) {
   const protectedBytes = createRegistrySnapshotProtectedSignatureBytesV1(
     descriptorWire,
   ).bytes;
-  const signature = new Uint8Array(await globalThis.crypto.subtle.sign(
+  const signature = new Uint8Array(await nativeSubtleForTest().sign(
     { name: 'Ed25519' },
     keyPair.privateKey,
     Uint8Array.from(protectedBytes).buffer,
   ));
-  const rawPublicKey = new Uint8Array(await globalThis.crypto.subtle.exportKey(
+  const rawPublicKey = new Uint8Array(await nativeSubtleForTest().exportKey(
     'raw',
     keyPair.publicKey,
   ));

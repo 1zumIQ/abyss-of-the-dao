@@ -1,3 +1,4 @@
+import { nativeSubtleForTest } from '@daoyuan/crypto/testing/native-subtle';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -43,7 +44,7 @@ function encodeBase64Url(bytes: Uint8Array): string {
 async function createSignedChain(
   overrides: Partial<RegistrySnapshotDescriptorWireV1> = {},
 ) {
-  const keyPair = await globalThis.crypto.subtle.generateKey(
+  const keyPair = await nativeSubtleForTest().generateKey(
     { name: 'Ed25519' },
     true,
     ['sign', 'verify'],
@@ -68,7 +69,7 @@ async function createSignedChain(
     },
     ...overrides,
   } satisfies RegistrySnapshotDescriptorWireV1;
-  const signature = new Uint8Array(await globalThis.crypto.subtle.sign(
+  const signature = new Uint8Array(await nativeSubtleForTest().sign(
     { name: 'Ed25519' },
     keyPair.privateKey,
     Uint8Array.from(
@@ -82,7 +83,7 @@ async function createSignedChain(
       value: encodeBase64Url(signature),
     },
   } satisfies RegistrySnapshotDescriptorWireV1;
-  const rawPublicKey = new Uint8Array(await globalThis.crypto.subtle.exportKey(
+  const rawPublicKey = new Uint8Array(await nativeSubtleForTest().exportKey(
     'raw',
     keyPair.publicKey,
   ));

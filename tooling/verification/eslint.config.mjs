@@ -104,6 +104,17 @@ export default [
     },
   },
   {
+    // @daoyuan/crypto owns native selection and fallback; see docs/architecture/compatibility.md.
+    files: ['apps/**/*.{ts,tsx,mts,cts}', 'packages/**/*.{ts,tsx,mts,cts}', 'tooling/**/*.{ts,tsx,mts,cts}', 'e2e/**/*.{ts,tsx,mts,cts}'],
+    ignores: ['packages/crypto/**', '**/*.d.ts'],
+    rules: {
+      'no-restricted-syntax': ['error', {
+        selector: "MemberExpression[property.name='subtle'], ObjectPattern > Property[key.name='subtle']",
+        message: 'Use @daoyuan/crypto instead of reaching SubtleCrypto directly.',
+      }],
+    },
+  },
+  {
     // The disk-file runner requests types only for positional caught-error causes.
     files: typeCheckedFiles,
     languageOptions: {

@@ -27,6 +27,7 @@
     "test:unit": "vitest run --config vitest.config.ts"
   },
   "dependencies": {
+    "@daoyuan/crypto": "workspace:*",
     "@daoyuan/domain": "workspace:*",
     "@daoyuan/rule-engine": "workspace:*",
     "@daoyuan/schema": "workspace:*",

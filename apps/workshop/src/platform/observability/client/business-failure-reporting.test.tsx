@@ -1,5 +1,6 @@
 /** @vitest-environment jsdom */
 
+import { nativeSubtleForTest } from '@daoyuan/crypto/testing/native-subtle';
 import { presentWorkshopRegistryFailure } from '@daoyuan/registry/ui/client/registry-failure-presentation';
 import {
   assertWorkshopAuthenticatedExactResource,
@@ -75,7 +76,7 @@ afterEach(async () => {
 
 async function artifactInput() {
   const releaseDocumentBytes = new TextEncoder().encode('release-document');
-  const digest = await crypto.subtle.digest('SHA-256', Uint8Array.from(releaseDocumentBytes).buffer);
+  const digest = await nativeSubtleForTest().digest('SHA-256', Uint8Array.from(releaseDocumentBytes).buffer);
   return {
     release: {
       packageId: 'mod:pub_v1_0123456789abcdef0123456789abcdef.business_sdk',

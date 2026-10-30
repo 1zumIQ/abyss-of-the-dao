@@ -29,7 +29,7 @@ export default {
       'ui.embed-iframe-permissions',
       'ui.embed-parent-window',
       'ui.embed-window-module',
-      'domain.crypto',
+      'crypto.sha256',
       'domain.entry-index',
       'domain.tavern',
       'rules.transport',
@@ -49,7 +49,7 @@ export default {
       'tavern-runtime.controller.support',
       'tavern-runtime.domain',
     ],
-    'tavern-runtime.controller.support': ['domain.crypto', 'domain.tavern', 'tavern-runtime.domain'],
+    'tavern-runtime.controller.support': ['crypto.sha256', 'domain.tavern', 'tavern-runtime.domain'],
     'tavern-runtime.domain': ['domain.tavern'],
   },
   entryFamilies: {

@@ -1,4 +1,4 @@
-import { WorkshopCryptoError } from '@daoyuan/domain/crypto';
+import { CryptoOperationError } from '@daoyuan/crypto/errors';
 import { lowestWorkshopEntryContentVersion } from '@daoyuan/domain/entry-content';
 import type { WorkshopEntryKind } from '@daoyuan/domain/entry-content/kinds';
 import {
@@ -5940,7 +5940,7 @@ describe('Workshop Tavern controller', () => {
       const selectedPlan = plan(snapshot.snapshotId);
       harness.verify.mockRejectedValueOnce(new WorkshopDymodCryptoError(
         stage,
-        new WorkshopCryptoError(
+        new CryptoOperationError(
           'CRYPTO_ALGORITHM_UNSUPPORTED', 'Ed25519', 'import-key',
           { cause: new DOMException('private browser detail', 'NotSupportedError') },
         ),

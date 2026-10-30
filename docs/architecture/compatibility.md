@@ -10,7 +10,7 @@ A single version covers both named browsers; `/` separates differing versions.
 
 | Capability / use | Chrome / Edge | Firefox | Safari / iOS | When unavailable |
 | --- | --- | --- | --- | --- |
-| [Ed25519][workshop-crypto] · Registry / `.dymod` verification | 137+ | 129+ | 17+ | Verification blocked; no Ed25519 fallback. |
+| [Ed25519][crypto-ed25519] · Registry / `.dymod` verification | 137+ | 129+ | 17+ | Strict `@noble/curves` verification loads on demand. A fallback load failure or native execution fault stays a visible crypto failure, never an invalid signature. |
 | [`details[name]`][dependency-graph] · graph disclosures | 120+ | 130+ | 17.2+ | Legend and minimap can remain open together. |
 | [`AbortSignal.any()`][consumer-preview] · opening-directory preview | 116+ | 124+ | 17.4+ | Preview request errors; no fallback. |
 | [`AbortSignal.timeout()`][authoring-api] · Authoring / [Term Widget][term-runtime] requests | 103+ [1] | 100+ | 16+ | No alternate timer on the widget path. |
@@ -49,9 +49,9 @@ no fully accepted whole-site browser minimum is recorded.
 | --- | --- |
 | [Workshop host][tavern-spec] | Declared SillyTavern range **≥1.17.0**; bootstrap checks Helper/native APIs. Metadata round trips and prompt isolation are required before writes. Incompatible parent-owned runtimes require a full Tavern-page reload. |
 | [Creator libraries and cards][creator-release] | Helper provides **Vue 3.x ≥3.5** and **Zod v4**. Exact cards: **5.2.0 / 5.3.0 / 5.4.0 / 5.4.2**, original starting world and supported initial single-character chat. |
-| [Creator persistence / HTTP][creator-release] | Pending state must persist in owner-window localStorage before host writes. LAN HTTP hashing has a SHA-256 fallback; Ed25519 and DPoP do not gain that fallback. |
+| [Creator persistence / HTTP][creator-release] | Pending state must persist in owner-window localStorage before host writes. LAN HTTP uses the shared [SHA-256][crypto-sha256] fallback; DPoP does not gain one. |
 | [Iframe login][auth-spec] | Requires appropriate iframe/CSP permissions and bound source/origin. Cookie usability is probed in the actual partition; Storage Access denial can select another permitted auth path. |
-| [DPoP][dpop-spec] | Registered applause/artifact-download consumers only, after an explicit Cookie miss. Requires native P-256 WebCrypto, secure randomness/UUID and durable IndexedDB; no memory credential fallback or full Workshop session. |
+| [DPoP][dpop-spec] | Registered applause/artifact-download consumers only, after an explicit Cookie miss. Requires [native P-256 WebCrypto][crypto-p256], secure randomness/UUID and durable IndexedDB; no memory credential fallback or full Workshop session. |
 | [Tauri external auth][external-auth-host] | Requires ABI **≥1**, `invoke.safeInvoke` and a verified frame-bound bridge. No universal TauriTavern release-version minimum is established. |
 | [Logout][auth-spec] | Clears visible primary/current-partition Cookies. Inaccessible partitions can retain sessions until expiry or explicit logout there; no immediate all-device logout guarantee. |
 | [Local Preview][local-preview] | Requires its Worker/WASM and permitted resources. A graph-layout fallback does not replace the resolver Worker. |
@@ -63,11 +63,43 @@ phone scope is unchanged. Existing suites cover selected Chromium/WebKit flows,
 not Firefox/version-floor acceptance or real Tauri/iOS device certification.
 See [browser configuration][cloudflare-browser-config] and [open device acceptance][native-auth-todo].
 
+## Cryptography ownership
+
+`@daoyuan/crypto` owns reusable operations and their native or fallback selection across browsers,
+Workers and servers. ESLint rejects any other `subtle` access in application, package, tooling and
+E2E source.
+
+| Operation | Native absent or algorithm unsupported | Native execution fault |
+| --- | --- | --- |
+| [SHA-256][crypto-sha256] | `@noble/hashes`, bundled with the operation | `CryptoOperationError`; no fallback |
+| [Ed25519 verification][crypto-ed25519] | `@noble/curves`, loaded on demand and stricter than WebCrypto | `CryptoOperationError`; no fallback |
+| [P-256 key generation, signing and verification][crypto-p256] | `CRYPTO_UNAVAILABLE`; no fallback, because a nonextractable key has no JavaScript equivalent | `CryptoOperationError` |
+
+Deliberate exceptions to that owner:
+
+- **Independent tests.** Test fixtures that sign or digest independently of the code under test, and
+  native fault injection, use the [recorded test boundary][crypto-test-boundary]. The Character
+  Creator HTTP acceptance reads `crypto.subtle` inside the page to prove the capability is absent.
+  Domain's validation fixtures stay browser-safe and synchronous, so they hash with `@noble/hashes`
+  directly.
+- **Server and tooling `node:crypto`.** Synchronous hashes, HMAC, HKDF, Ed25519 signing, timing-safe
+  comparison and random bytes stay on `node:crypto`, including the Node-only Registry fixtures and
+  CPU profiler. They are not SubtleCrypto, have no compatibility selection and cannot reach a
+  browser bundle.
+- **Randomness.** `getRandomValues` and `randomUUID` remain direct. Secure-context limits for
+  `randomUUID` are handled by each caller, and `@daoyuan/crypto/native` only reports them.
+
+Monitoring reports `cryptoSubtle` through `hasNativeSubtleCrypto`, so the value describes the
+runtime even when a fallback makes the operation succeed.
+
 Runtime pins and exact historical-reader ranges remain with their owners:
 [toolchain][root-package] · [platform runtime][structure] · [schema evolution][schema].
 
 [bcd-release]: https://github.com/mdn/browser-compat-data/releases/tag/v8.1.6
-[workshop-crypto]: ../../packages/domain/src/crypto/index.ts
+[crypto-ed25519]: ../../packages/crypto/src/ed25519.ts
+[crypto-sha256]: ../../packages/crypto/src/sha256.ts
+[crypto-p256]: ../../packages/crypto/src/p256.ts
+[crypto-test-boundary]: ../../packages/crypto/testing/native-subtle.ts
 [dependency-graph]: ../../packages/previewer/src/ui/components/dependency-graph/DependencyGraph.tsx
 [consumer-preview]: ../../packages/registry/src/ui/client/WorkshopConsumerPreview.tsx
 [authoring-api]: ../../packages/editor/src/authoring/ui/api
