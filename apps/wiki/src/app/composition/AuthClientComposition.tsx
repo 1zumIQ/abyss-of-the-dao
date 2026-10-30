@@ -173,7 +173,7 @@ export function AuthClientComposition({ children }: { children: ReactNode }) {
       <ApplauseSessionBridge />
       <ApplauseAuthRequiredBridge />
       <ApplauseAuthorizationBridge>
-        <WikiNotificationProvider>{children}</WikiNotificationProvider>
+        <WikiNotificationProvider isEmbed={isEmbed}>{children}</WikiNotificationProvider>
       </ApplauseAuthorizationBridge>
     </AuthProvider>
   );
