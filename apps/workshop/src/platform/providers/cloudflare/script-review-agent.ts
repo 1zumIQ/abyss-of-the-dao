@@ -5,6 +5,7 @@ import { z } from 'zod';
 
 import {
   Think,
+  type ChatErrorClassification,
   type ToolCallContext,
   type ToolCallDecision,
   type TurnConfig,
@@ -38,7 +39,9 @@ import {
   type ScriptReviewSandboxCommandResult,
 } from '@daoyuan/script-review/workflow/sandbox';
 import {
+  SCRIPT_REVIEW_AGENT_TURN_CONTINUATIONS,
   SCRIPT_REVIEW_MODEL_REQUEST_RETRY,
+  scriptReviewAgentReplyLost,
   type ScriptReviewDerivedView,
 } from '@daoyuan/script-review/workflow/stages';
 import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server';
@@ -90,6 +93,13 @@ export class WorkshopScriptReviewAgent extends Think<CloudflareEnv> {
   // Session replay in the Agents dashboard. Traces then hold submitted source, as the spec's retention table records.
   override storeMessages = true;
   override storeTools = true;
+  // Every continuation may be billed, and an exhausted turn still gets the Workflow's restarts.
+  override chatRecovery = { maxAttempts: SCRIPT_REVIEW_AGENT_TURN_CONTINUATIONS };
+
+  /** A reply lost mid-stream continues the turn here, since the AI SDK retries only a request with no reply yet. */
+  override classifyChatError(error: unknown): ChatErrorClassification | void {
+    if (scriptReviewAgentReplyLost(error)) return 'transient';
+  }
 
   async startAnalysis(attemptId: string, workflowRunId: string): Promise<string> {
     try {
@@ -226,7 +236,7 @@ export class WorkshopScriptReviewAgent extends Think<CloudflareEnv> {
       // Only these tools are offered, whatever the materials say; Think adds its final-answer tool.
       activeTools: Object.keys(turn.tools).filter(scriptReviewAgentToolAllowed),
       maxSteps: settings.maxSteps,
-      // Retries beyond the first attempt. A reply lost mid-stream is the Workflow's to retry.
+      // Retries beyond the first attempt. A reply lost mid-stream continues through chatRecovery.
       maxRetries: SCRIPT_REVIEW_MODEL_REQUEST_RETRY.maxAttempts - 1,
       providerOptions,
       // Traces otherwise name the Agent after its minified class, a new name each build.

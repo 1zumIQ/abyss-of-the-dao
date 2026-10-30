@@ -124,6 +124,32 @@ export const SCRIPT_REVIEW_MODEL_REQUEST_RETRY = Object.freeze({
   backoff: 'exponential',
 } as const);
 
+/**
+ * Continuations of one Agent turn after a reply is lost mid-stream, inside the
+ * Agent and keeping the turn's work, before the turn fails to the Workflow's
+ * restart. Think backs off for 1, 2 and 4 seconds.
+ */
+export const SCRIPT_REVIEW_AGENT_TURN_CONTINUATIONS = 3;
+
+const LOST_REPLY_PATTERN = /ECONNRESET|EPIPE|ETIMEDOUT|connection lost|network connection lost|socket connection was closed/iu;
+
+/**
+ * Whether a model reply was lost to its connection. Only the messages say so: a
+ * relay passes the error on as text, a stream error part may be only text, and
+ * the AI SDK hides a broken body behind a generic error whose cause names it.
+ * Anything else, such as a bad key, stays a failed turn.
+ */
+export function scriptReviewAgentReplyLost(error: unknown): boolean {
+  let current = error;
+  for (let depth = 0; depth < 4 && current != null; depth += 1) {
+    if (typeof current === 'string') return LOST_REPLY_PATTERN.test(current);
+    if (!(current instanceof Error)) return false;
+    if (LOST_REPLY_PATTERN.test(current.message)) return true;
+    current = current.cause;
+  }
+  return false;
+}
+
 const MODEL_RETRY_DELAY_SECONDS = 30;
 
 /**
