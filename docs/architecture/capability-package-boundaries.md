@@ -11,11 +11,11 @@ records the decision and its rationale.
 attempt and report contracts, attempt repositories, private report storage,
 attempt admission, Workflow dispatch persistence, the analysis Workflow core
 and its JS-X-Ray, webcrack, classification and Agent review stages, with the
-Agent's settings policy, review skill and bundled project documents; Workshop
-admits attempts after each committed script-bearing submission and configures
-the Agent, Workflow, Sandbox, settings object, AI Gateway binding and provider
-secrets that run them. Report presentation and decision binding remain target
-ownership only.
+Agent's settings policy, review skill and bundled project documents, and its
+report view model and panel; Workshop admits attempts after each committed
+script-bearing submission and configures the Agent, Workflow, Sandbox, settings
+object, AI Gateway binding and provider secrets that run them. Mounting the
+panel in review and decision binding remain target ownership only.
 
 ## Package boundaries
 
@@ -457,7 +457,8 @@ entries without acquiring Content's presentation dependencies. Card Data's
 generation and validation dependencies do not make its ordinary loaders import
 authoring or installation rulesets.
 
-Script Review's report presentation may use UI through its own browser-safe entry.
+Script Review's report presentation may use UI, including Registry's shared safe
+Markdown, through its own client entry over a browser-safe view model.
 Its analysis runtime is separate from report reading and presentation; this does
 not introduce a dependency from Publication to analysis execution.
 
@@ -481,7 +482,10 @@ own the Workshop-entry overlay.
   Redis depends on no business package or App source.
 - Script Review depends on Domain and necessary Rules entries, not application
   source, Publication or Tavern Runtime. Script Review and Publication do not
-  depend on each other; Workshop supplies their distinct runtime bindings.
+  depend on each other; Workshop supplies their distinct runtime bindings. Its
+  report panel alone also uses Registry's safe Markdown UI entry, so Registry
+  changes are within Script Review's change surface; the panel's runtime closure
+  still reaches no Publication code (runtime boundary case G13).
 - Rules depends on Domain and Rule Engine, not Data, Card Data, apps or feature
   packages. Rule Engine depends on neither Domain nor Rules nor other business packages.
 - Search depends on neither Content, Data nor App source. Project version and
@@ -637,7 +641,10 @@ explicit inputs; packages do not infer deployment origins or read App secrets.
 Script Review's analysis execution and tool/model integrations belong to its
 explicit server/runtime entries; its SDK-free Workflow core (`/workflow/*`)
 sequences the stages behind interfaces those runtimes implement. Models,
-findings and report UI do not import Workflow, Agent or Sandbox execution. Long
+findings and report UI do not import Workflow, Agent or Sandbox execution: the
+report panel (`/ui/ReportPanel`, over the `/domain/report-view` view model)
+reaches only Script Review's domain contracts, i18n and Registry's safe
+Markdown, which runtime boundary case G13 checks. Long
 analysis stays outside deterministic Rules checks and Validation's runner; model
 calls do not expand that runner's per-binding budget. Workshop binds SDK
 resources, credentials and configured entrypoints; it does not retain a second
@@ -645,7 +652,8 @@ analysis orchestrator. The JS-X-Ray and webcrack stages
 (`/workflow/tool-stages`) run in Workshop's Sandbox Durable Object, and the
 classification stage (`/workflow/classification-stage`, with its Decisions
 contract in `/workflow/classifier`) calls the classifier through Workshop's AI
-binding and AI Gateway; the Agent review stage is not implemented yet.
+binding and AI Gateway; the Agent review stage (`/workflow/agent-stage`) runs
+one Think turn in the attempt's Agent.
 
 Complete import closures define runtime boundaries. Root barrels must not combine
 unrelated capabilities or server/client implementations. A read/status operation

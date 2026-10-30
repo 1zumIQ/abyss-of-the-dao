@@ -1,8 +1,12 @@
 {
   "extends": "./tsconfig.json",
   "compilerOptions": {
+    "types": [
+      "node",
+      "@testing-library/jest-dom/vitest"
+    ],
     "tsBuildInfoFile": "../../node_modules/.tmp/script-review-tsconfig.test.tsbuildinfo"
   },
-  "include": ["vitest.config.ts", "src/**/*.test.ts"],
+  "include": ["vitest.config.ts", "src/**/*.d.ts", "src/**/*.test.ts", "src/**/*.test.tsx"],
   "exclude": []
 }
