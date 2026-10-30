@@ -55,12 +55,24 @@ it('builds an AI Gateway model only with the AI binding', async () => {
 
 it('reads only key secrets under the Agent prefix, and only when they are set', async () => {
   const direct = settings('anthropic').provider;
-  expect(scriptReviewAgentProviderKey(env, direct)).toBe('sk-test');
-  expect(scriptReviewAgentProviderKey(env, { ...direct, apiKeySecret: 'WORKSHOP_DATABASE_URL' })).toBeNull();
-  expect(scriptReviewAgentProviderKey(env, { ...direct, apiKeySecret: 'SCRIPT_REVIEW_AGENT_KEY_UNSET' })).toBeNull();
+  await expect(scriptReviewAgentProviderKey(env, direct)).resolves.toBe('sk-test');
+  await expect(scriptReviewAgentProviderKey(env, { ...direct, apiKeySecret: 'WORKSHOP_DATABASE_URL' })).resolves.toBeNull();
+  await expect(scriptReviewAgentProviderKey(env, { ...direct, apiKeySecret: 'SCRIPT_REVIEW_AGENT_KEY_UNSET' }))
+    .resolves.toBeNull();
   await expect(createScriptReviewAgentModel(
     env as never,
     settings('anthropic', { provider: { ...direct, apiKeySecret: 'SCRIPT_REVIEW_AGENT_KEY_UNSET' } }),
     metadata,
   )).rejects.toThrow('key secret of provider direct');
+});
+
+it('reads keys from Secrets Store bindings, treating a missing store secret as unset', async () => {
+  const direct = settings('anthropic').provider;
+  const stored = { ...direct, apiKeySecret: 'SCRIPT_REVIEW_AGENT_KEY_STORED' };
+  const storeEnv = (get: () => Promise<string>) => ({ ...env, SCRIPT_REVIEW_AGENT_KEY_STORED: { get } });
+
+  await expect(scriptReviewAgentProviderKey(storeEnv(async () => 'sk-store'), stored)).resolves.toBe('sk-store');
+  await expect(scriptReviewAgentProviderKey(storeEnv(async () => ''), stored)).resolves.toBeNull();
+  await expect(scriptReviewAgentProviderKey(storeEnv(() => Promise.reject(new Error('not found'))), stored))
+    .resolves.toBeNull();
 });

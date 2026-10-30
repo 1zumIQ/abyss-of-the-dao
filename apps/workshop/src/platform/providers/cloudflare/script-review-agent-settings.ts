@@ -18,8 +18,8 @@ import { readScriptReviewAgentSettingsRows } from './script-review-settings';
  */
 export async function readWorkshopScriptReviewAgentSettingsView(): Promise<ScriptReviewAgentSettingsViewV1> {
   const rows = await readScriptReviewAgentSettingsRows(env.WORKSHOP_SCRIPT_REVIEW_SETTINGS);
-  return scriptReviewAgentSettingsView(
-    decodeScriptReviewAgentSettings(rows),
-    (provider) => scriptReviewAgentCredentialAvailable(env, provider),
-  );
+  const result = decodeScriptReviewAgentSettings(rows);
+  const keyConfigured = result.kind === 'configured'
+    && await scriptReviewAgentCredentialAvailable(env, result.settings.provider);
+  return scriptReviewAgentSettingsView(result, () => keyConfigured);
 }
