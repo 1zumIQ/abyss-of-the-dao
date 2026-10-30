@@ -4,7 +4,7 @@ import { useTranslations } from '@daoyuan/i18n/react';
 import { registryMessages } from '@daoyuan/registry/messages';
 
 import { PublisherAvatar } from './PublisherAvatar';
-import Link from 'next/link';
+import { IntentPrefetchLink } from '@daoyuan/ui/intent-prefetch-link';
 
 import {
   publisherPageRoute,
@@ -49,12 +49,12 @@ export function PublisherIdentity({
   );
 
   return linked ? (
-    <Link
+    <IntentPrefetchLink
       className={`c-pub-byline${compactClass}`}
       href={publisherPageRoute(publisher.publisherId)}
     >
       {content}
-    </Link>
+    </IntentPrefetchLink>
   ) : (
     <span className={`c-pub-byline${compactClass}`}>{content}</span>
   );
