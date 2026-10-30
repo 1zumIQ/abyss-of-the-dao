@@ -23,12 +23,22 @@ import {
 
 const mocks = vi.hoisted(() => ({
   write: vi.fn(),
+  discard: vi.fn(),
   report: vi.fn(),
+  spans: [] as { name: string; attributes: unknown }[],
 }));
 
 vi.mock(import('@daoyuan/script-review/server/report-storage'), async (importOriginal) => ({
   ...await importOriginal(),
   writeScriptReviewReport: mocks.write,
+  deleteScriptReviewReport: mocks.discard,
+}));
+
+vi.mock('@daoyuan/monitoring/tracing', () => ({
+  traceOperation: (name: string, operation: () => Promise<unknown>, attributes: unknown) => {
+    mocks.spans.push({ name, attributes });
+    return operation();
+  },
 }));
 
 vi.mock('@daoyuan/workshop-observability/server/reporter', () => ({
@@ -181,7 +191,7 @@ function harness(options: Readonly<{
     configuration: { tools: [], models: [], references: [] },
     persistence,
     runTransaction: (operation) => operation('transaction'),
-    reportStore: { get: vi.fn(), head: vi.fn(), put: vi.fn() },
+    reportStore: { get: vi.fn(), head: vi.fn(), put: vi.fn(), delete: vi.fn() },
     stages,
     ...(options.releaseAgent === undefined ? {} : { releaseAgent: options.releaseAgent }),
   });
@@ -198,7 +208,9 @@ function harness(options: Readonly<{
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.spans.length = 0;
   mocks.write.mockResolvedValue(descriptor);
+  mocks.discard.mockResolvedValue('deleted');
 });
 
 describe('Script Review analysis core', () => {
@@ -720,11 +732,78 @@ describe('Script Review analysis core', () => {
       errorProjection: { kind: 'ScriptReviewAnalysisError', phase: 'release' },
     }));
 
-    // A run that did not settle the attempt leaves its Agent alone.
+    // A run that did not settle another run's attempt leaves its Agent and report alone.
     const rejected = harness({ stages: succeedingStages(0), releaseAgent });
     rejected.persistence.settleAttempt.mockResolvedValueOnce({ ok: false, code: 'state_conflict' } as never);
     releaseAgent.mockClear();
     await expect(rejected.run()).resolves.toEqual({ attemptId, status: 'rejected' });
     expect(releaseAgent).not.toHaveBeenCalled();
+    expect(mocks.discard).not.toHaveBeenCalled();
+  });
+
+  it('discards its report and releases its Agent when the attempt left with its package', async () => {
+    const releaseAgent = vi.fn(async () => undefined);
+    const analysis = harness({ stages: succeedingStages(0), releaseAgent });
+    analysis.persistence.settleAttempt.mockResolvedValueOnce({ ok: false, code: 'not_found' } as never);
+
+    await expect(analysis.run()).resolves.toEqual({ attemptId, status: 'rejected' });
+
+    expect(analysis.steps.slice(-4)).toEqual([
+      'save report',
+      'settle analysis',
+      'discard orphaned report',
+      'release agent',
+    ]);
+    expect(mocks.discard).toHaveBeenCalledWith(expect.anything(), {
+      packageRecordId,
+      attemptId,
+      submissionId,
+      report: descriptor,
+    });
+    expect(releaseAgent).toHaveBeenCalledOnce();
+  });
+
+  it('reports an orphaned report it could not discard and still releases its Agent', async () => {
+    mocks.discard.mockRejectedValue(new Error('R2 unavailable'));
+    const releaseAgent = vi.fn(async () => undefined);
+    const analysis = harness({ stages: succeedingStages(0), releaseAgent });
+    analysis.persistence.settleAttempt.mockResolvedValueOnce({ ok: false, code: 'not_found' } as never);
+
+    await expect(analysis.run()).resolves.toEqual({ attemptId, status: 'rejected' });
+
+    expect(mocks.discard).toHaveBeenCalledTimes(4);
+    expect(mocks.report).toHaveBeenCalledWith(expect.any(Error), expect.objectContaining({
+      level: 'warning',
+      errorProjection: { kind: 'ScriptReviewAnalysisError', phase: 'discard' },
+    }));
+    expect(releaseAgent).toHaveBeenCalledOnce();
+  });
+
+  it('opens one span per executed step, named by stage and correlated by identities', async () => {
+    const analysis = harness({ stages: succeedingStages(0), releaseAgent: vi.fn(async () => undefined) });
+    await analysis.run();
+
+    expect(mocks.spans[0]).toEqual({
+      name: 'script_review.start',
+      attributes: { 'daoyuan.action_id': attemptId, 'daoyuan.execution_id': workflowRunId },
+    });
+    expect(mocks.spans.slice(1)).toEqual(expect.arrayContaining([
+      ...['precheck', 'agent_settings', 'original_scan', 'deobfuscation', 'derived_scan', 'classification',
+        'save_report', 'settle', 'release_agent'].map((stage) => ({
+        name: `script_review.${stage}`,
+        attributes: {
+          'daoyuan.action_id': attemptId,
+          'daoyuan.execution_id': workflowRunId,
+          'daoyuan.work_item_id': submissionId,
+        },
+      })),
+    ]));
+    expect(mocks.spans).toHaveLength(analysis.steps.length);
+
+    // A replayed step returns its recorded output without running, so it opens no span.
+    mocks.spans.length = 0;
+    const replayed = harness({ recorded: { precheck: [scriptA] } });
+    await replayed.run();
+    expect(mocks.spans.map(({ name }) => name)).not.toContain('script_review.precheck');
   });
 });

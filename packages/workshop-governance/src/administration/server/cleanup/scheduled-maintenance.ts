@@ -11,8 +11,10 @@ import type {
 import {
   readOldestOverduePrivateObjectCleanupIssue,
   readOldestOverduePublicationCleanupIssue,
+  readOldestOverdueScriptReviewReportCleanupIssue,
   readOldestOverdueUploadCleanupIssue,
   type WorkshopCleanupAdministrationCollaborators,
+  type WorkshopScriptReviewReportCleanupCollaborators,
 } from './drizzle-persistence';
 import type { WorkshopDatabaseExecutor, WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import type { WorkshopFailureReporter } from '@daoyuan/workshop-observability/server/reporter';
@@ -25,6 +27,7 @@ type WorkshopScheduledMaintenanceResult = Readonly<{
   assetExpiry: PromiseSettledResult<WorkshopCleanupOutboxReconciliationResult>;
   assetGc: PromiseSettledResult<WorkshopCleanupOutboxReconciliationResult>;
   publicationCleanup: PromiseSettledResult<WorkshopCleanupOutboxReconciliationResult>;
+  scriptReviewReportCleanup: PromiseSettledResult<WorkshopCleanupOutboxReconciliationResult>;
   registry: PromiseSettledResult<void>;
 }>;
 
@@ -37,6 +40,7 @@ export function createWorkshopScheduledMaintenance(bindings: Readonly<{
   withDatabase: WorkshopDatabaseExecutor;
   reconcileOutbox: ReturnType<typeof createWorkshopCleanupOutboxReconciler>;
   decodePublicationFailure: WorkshopCleanupAdministrationCollaborators['decodePublicationFailure'];
+  scriptReviewReportReaders: WorkshopScriptReviewReportCleanupCollaborators;
   reportFailure: WorkshopFailureReporter;
 }>) {
   function requireDeployedEnvironment(
@@ -49,7 +53,7 @@ export function createWorkshopScheduledMaintenance(bindings: Readonly<{
   }
 
   async function runBranch<Result>(
-    subsystem: 'assets' | 'publication' | 'registry',
+    subsystem: 'assets' | 'publication' | 'registry' | 'script_review',
     operation: string,
     branch: () => Promise<Result>,
   ): Promise<Result> {
@@ -69,7 +73,7 @@ export function createWorkshopScheduledMaintenance(bindings: Readonly<{
   /** The oldest overdue item a lane reports: its ID, plan time and attempts when tracked. */
   type OverdueCleanupSubject = Readonly<{
     id: string;
-    plannedAt: string | Date;
+    plannedAt: string;
     attemptCount?: number;
   }>;
 
@@ -100,6 +104,16 @@ export function createWorkshopScheduledMaintenance(bindings: Readonly<{
       );
       return item && {
         id: item.cleanupBatchId, plannedAt: item.plannedAt, attemptCount: item.attemptCount,
+      };
+    },
+    script_review_report_cleanup: async (transaction, _environment, now) => {
+      const item = await readOldestOverdueScriptReviewReportCleanupIssue(
+        bindings.scriptReviewReportReaders,
+        transaction,
+        now,
+      );
+      return item && {
+        id: item.packageRecordId, plannedAt: item.plannedAt, attemptCount: item.attemptCount,
       };
     },
   });
@@ -168,10 +182,17 @@ export function createWorkshopScheduledMaintenance(bindings: Readonly<{
     });
     const now = new Date(Math.max(Date.now(), scheduledAt));
 
-    const [assetExpiry, assetGc, publicationCleanup, registryResult] = await Promise.allSettled([
+    const [
+      assetExpiry,
+      assetGc,
+      publicationCleanup,
+      scriptReviewReportCleanup,
+      registryResult,
+    ] = await Promise.allSettled([
       reconcileCleanupLane('asset_expiry', environment, now),
       reconcileCleanupLane('asset_gc', environment, now),
       reconcileCleanupLane('publication_cleanup', environment, now),
+      reconcileCleanupLane('script_review_report_cleanup', environment, now),
       runBranch('registry', 'reconcile_registry_metadata_queue', () => (
         dependencies.sendRegistryReconciliation()
       )),
@@ -181,6 +202,7 @@ export function createWorkshopScheduledMaintenance(bindings: Readonly<{
       assetExpiry,
       assetGc,
       publicationCleanup,
+      scriptReviewReportCleanup,
       registry: registryResult,
     });
   }

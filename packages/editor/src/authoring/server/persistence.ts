@@ -144,6 +144,8 @@ export type PersistedDraftAssetMutation = (
 export type PersistedDeletedUnpublishedPackageMutation = Readonly<{
   response: DeletedUnpublishedPackage;
   cleanupOutboxId: string | null;
+  /** Outboxes the deletion participant scheduled for objects of cascaded rows. */
+  participantOutboxIds: readonly string[];
   gcHandoffs: readonly PrivateImageGcHandoff[];
 }>;
 

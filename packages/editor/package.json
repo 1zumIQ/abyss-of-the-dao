@@ -20,6 +20,7 @@
     "./authoring/server/drizzle-image-preview-persistence": "./src/authoring/server/drizzle-image-preview-persistence.ts",
     "./authoring/server/editor-query": "./src/authoring/server/editor-query.ts",
     "./authoring/server/package-create": "./src/authoring/server/package-create.ts",
+    "./authoring/server/package-deletion-participant": "./src/authoring/server/package-deletion-participant.ts",
     "./authoring/server/package-mutations": "./src/authoring/server/package-mutations.ts",
     "./authoring/server/quick-character-create": "./src/authoring/server/quick-character-create.ts",
     "./authoring/server/read-model": "./src/authoring/server/read-model.ts",

@@ -11,6 +11,7 @@ import { workshopModerationPackageRecordIdSchema } from '@daoyuan/workshop-gover
 import type {
   WorkshopPrivateObjectCleanupCursorV1,
   WorkshopPublicationCleanupCursorV1,
+  WorkshopScriptReviewReportCleanupCursorV1,
   WorkshopUploadCleanupCursorV1,
 } from '@daoyuan/workshop-governance/administration/domain';
 
@@ -44,6 +45,7 @@ type CleanupAdministrationRouteQuery = Readonly<{
   uploadCursor?: WorkshopUploadCleanupCursorV1 | null;
   privateObjectCursor?: WorkshopPrivateObjectCleanupCursorV1 | null;
   publicationCursor?: WorkshopPublicationCleanupCursorV1 | null;
+  scriptReviewReportCursor?: WorkshopScriptReviewReportCleanupCursorV1 | null;
 }>;
 
 function withSearch(pathname: string, values: Readonly<Record<string, string | undefined>>): Route {
@@ -121,5 +123,7 @@ export function cleanupAdministrationRoute(
     privateObjectCursorId: query.privateObjectCursor?.privateObjectId,
     publicationCursorPlannedAt: query.publicationCursor?.plannedAt,
     publicationCursorId: query.publicationCursor?.cleanupBatchId,
+    scriptReviewReportCursorPlannedAt: query.scriptReviewReportCursor?.plannedAt,
+    scriptReviewReportCursorId: query.scriptReviewReportCursor?.packageRecordId,
   });
 }

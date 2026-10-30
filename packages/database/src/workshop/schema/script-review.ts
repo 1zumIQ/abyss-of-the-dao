@@ -19,6 +19,7 @@ import {
   workshopScriptReviewAttemptReason,
   workshopScriptReviewAttemptStatus,
   workshopScriptReviewEvidenceKind,
+  workshopScriptReviewReportCleanupState,
   workshopScriptReviewReportShown,
 } from './enums';
 import { workshopPublisherProfiles } from './profiles';
@@ -242,4 +243,73 @@ export const workshopScriptReviewDecisionEvidence = pgTable('workshop_script_rev
   ),
   uniqueIndex('workshop_script_review_decision_evidence_submission_unique')
     .on(table.submissionId),
+]);
+
+/**
+ * Report objects whose attempts left with an unpublished package's deletion.
+ * The deletion copies each recorded report descriptor here in its own
+ * transaction, before the cascade, and the report cleanup lane deletes exactly
+ * that object. Rows keep no foreign key so they outlive the cascade, and
+ * settled rows are retained evidence. The Script Review capability owns the
+ * repositories.
+ */
+export const workshopScriptReviewReportCleanups = pgTable('workshop_script_review_report_cleanups', {
+  attemptId: uuid('attempt_id').primaryKey(),
+  submissionId: uuid('submission_id').notNull(),
+  packageRecordId: uuid('package_record_id').notNull(),
+  reportPathname: text('report_pathname').notNull(),
+  reportSha256: text('report_sha256').notNull(),
+  reportByteLength: bigint('report_byte_length', { mode: 'number' }).notNull(),
+  reportEtag: text('report_etag').notNull(),
+  state: workshopScriptReviewReportCleanupState('state').notNull().default('pending'),
+  failureCount: integer('failure_count').notNull().default(0),
+  failureCode: text('failure_code'),
+  nextAttemptAt: timestamp('next_attempt_at', { withTimezone: true, mode: 'date' }),
+  settledAt: timestamp('settled_at', { withTimezone: true, mode: 'date' }),
+  createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' })
+    .notNull()
+    .defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true, mode: 'date' })
+    .notNull()
+    .defaultNow(),
+}, (table) => [
+  check('workshop_script_review_report_cleanups_attempt_id_v7', uuidV7Check(table.attemptId)),
+  check('workshop_script_review_report_cleanups_submission_id_v7', uuidV7Check(table.submissionId)),
+  check('workshop_script_review_report_cleanups_package_record_id_v7', uuidV7Check(table.packageRecordId)),
+  check(
+    'workshop_script_review_report_cleanups_report_shape',
+    sql`(${table.reportPathname} = 'packages/' || ${table.packageRecordId}::text
+        || '/submissions/' || ${table.submissionId}::text
+        || '/script-review/' || ${table.attemptId}::text || '/report.json'
+      and ${sha256Check(table.reportSha256)}
+      and ${jsSafePositiveIntegerCheck(table.reportByteLength)}
+      and char_length(${table.reportEtag}) between 1 and 1024) is true`,
+  ),
+  check(
+    'workshop_script_review_report_cleanups_failure_shape',
+    sql`(${table.failureCount} >= 0
+      and (${table.failureCode} is null or ${table.failureCode} ~ '^[A-Z][A-Z0-9_]{0,63}$')) is true`,
+  ),
+  check(
+    'workshop_script_review_report_cleanups_state_shape',
+    sql`((${table.state} = 'pending'
+        and ${table.nextAttemptAt} is not null and ${table.settledAt} is null
+        and (${table.failureCode} is null) = (${table.failureCount} = 0))
+      or (${table.state} = 'deleted'
+        and ${table.nextAttemptAt} is null and ${table.settledAt} is not null
+        and ${table.failureCode} is null)
+      or (${table.state} = 'blocked'
+        and ${table.nextAttemptAt} is null and ${table.settledAt} is not null
+        and ${table.failureCode} is not null)) is true`,
+  ),
+  check(
+    'workshop_script_review_report_cleanups_timestamps',
+    sql`(${table.updatedAt} >= ${table.createdAt}
+      and (${table.settledAt} is null or ${table.settledAt} >= ${table.createdAt})) is true`,
+  ),
+  index('workshop_script_review_report_cleanups_package_idx')
+    .on(table.packageRecordId, table.attemptId),
+  index('workshop_script_review_report_cleanups_pending_idx')
+    .on(table.nextAttemptAt, table.attemptId)
+    .where(sql`${table.state} = 'pending'`),
 ]);

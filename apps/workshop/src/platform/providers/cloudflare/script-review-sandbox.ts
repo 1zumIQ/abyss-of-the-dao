@@ -83,6 +83,7 @@ export function openWorkshopScriptReviewSandbox(
   namespace: DurableObjectNamespace<WorkshopScriptReviewSandbox>,
   input: ScriptReviewStageInput,
   stage: ScriptReviewToolStage,
+  workflowRunId: string,
 ): ScriptReviewSandbox {
   const sandbox = namespace.getByName(`${input.attemptId}/${stage}`);
   return Object.freeze({
@@ -97,6 +98,8 @@ export function openWorkshopScriptReviewSandbox(
           subsystem: 'script_review',
           operation: 'release_script_review_sandbox',
           actionId: input.attemptId,
+          executionId: workflowRunId,
+          workItemId: input.submissionId,
           errorProjection: { kind: 'ScriptReviewSandboxError', phase: stage },
         });
       }

@@ -69,6 +69,7 @@ const requestIdentity: WorkshopRequestIdentity<WorkshopDatabaseTransaction> = {
 const deferCleanupOutbox = vi.fn((outboxId: string) => {
   events.push(`defer:${outboxId}`);
 });
+const packageDeletionParticipant = vi.fn(async () => []);
 
 function handlersFor(
   handlerEnvironment: Readonly<Record<string, string | undefined>> = environment,
@@ -77,6 +78,7 @@ function handlersFor(
     requestIdentity,
     environment: handlerEnvironment,
     deferCleanupOutbox,
+    packageDeletionParticipant,
   });
 }
 
@@ -191,6 +193,13 @@ describe('Workshop authoring HTTP handlers', () => {
     await expect(response.json()).resolves.toEqual({ schemaVersion: 1, data: deleted });
     expect(events).toEqual(['commit', `defer:${outboxId}`]);
     expect(deferCleanupOutbox).toHaveBeenCalledWith(outboxId, environment);
+    // Script Review joins the deletion transaction to hand off its report objects.
+    expect(operations.deleteWorkshopUnpublishedPackage).toHaveBeenCalledWith(
+      actor,
+      transaction,
+      expect.anything(),
+      { participant: packageDeletionParticipant },
+    );
   });
 
   it('rejects unknown package path parameters before opening the mutation', async () => {

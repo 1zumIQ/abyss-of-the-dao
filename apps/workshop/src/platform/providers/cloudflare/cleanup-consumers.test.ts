@@ -4,11 +4,13 @@ import {
   assetExpiryMessageCodec,
   assetGcMessageCodec,
   publicationCleanupMessageCodec,
+  scriptReviewReportCleanupMessageCodec,
 } from '@daoyuan/database/workshop/cleanup-outbox/messages';
 import type {
   WorkshopImageAssetMaintenanceOperations,
 } from '@daoyuan/assets/server/maintenance-operations';
 import type { WorkshopPublicationCleanupService } from '@daoyuan/publication/server';
+import type { ScriptReviewReportCleanupService } from '@daoyuan/script-review/server/report-cleanup';
 import type { WorkshopFailureContext } from '@daoyuan/workshop-observability/failure';
 import { installWorkshopFailureReporter } from '@daoyuan/workshop-observability/server/reporter';
 
@@ -16,6 +18,7 @@ import {
   handleAssetExpiryBatch,
   handleAssetGcBatch,
   handlePublicationCleanupBatch,
+  handleScriptReviewReportCleanupBatch,
   routeWorkshopCleanupQueueBatch,
 } from './cleanup-consumers';
 import {
@@ -32,6 +35,7 @@ const ids = Object.freeze({
   privateObject: '019b1022-8a8e-7a86-96e8-3d458ac31004',
   cleanupBatch: '019b1022-8a8e-7a86-96e8-3d458ac31005',
   otherCleanupBatch: '019b1022-8a8e-7a86-96e8-3d458ac31006',
+  packageRecord: '019b1022-8a8e-7a86-96e8-3d458ac31007',
 });
 
 type QueueDecision =
@@ -485,11 +489,71 @@ describe('Workshop Cloudflare cleanup Queue consumers', () => {
     expect(messages.every(({ decisions }) => decisions.length === 1)).toBe(true);
   });
 
+  it('settles Script Review report cleanup by its ledger result', async () => {
+    const message = () => queueMessage(scriptReviewReportCleanupMessageCodec.encode({
+      outboxId: ids.outbox,
+      packageRecordId: ids.packageRecord,
+    }), 3);
+    const retryAt = new Date(now + 90_000);
+    const results = [
+      { status: 'completed' },
+      { status: 'continue' },
+      { status: 'not_due', retryAt },
+      {
+        status: 'retryable',
+        retryAt,
+        failure: { cause: new Error('R2 unavailable'), code: 'REPORT_DELETE_FAILED', failureCount: 2 },
+      },
+    ] as const;
+    const deliveries = results.map(message);
+    const reports: WorkshopFailureContext[] = [];
+    installWorkshopFailureReporter((_error, context) => reports.push(context));
+    const service: ScriptReviewReportCleanupService = {
+      runCleanup: vi.fn(async () => results[deliveries.findIndex(({ decisions }) => decisions.length === 0)]!),
+    };
+    const send = vi.fn(async (_topic: string, _payload: unknown, _options?: unknown) => undefined);
+
+    for (const delivery of deliveries) {
+      await handleScriptReviewReportCleanupBatch(
+        queueBatch('script-review-report-cleanup', [delivery.message]),
+        () => service,
+        () => now,
+        send,
+      );
+    }
+
+    expect(service.runCleanup).toHaveBeenCalledWith(ids.packageRecord);
+    expect(deliveries.map(({ decisions }) => decisions)).toEqual([
+      [{ kind: 'ack' }],
+      [{ kind: 'ack' }],
+      [{ kind: 'ack' }],
+      [{ kind: 'retry', delaySeconds: 90 }],
+    ]);
+    // Continuation and waiting hand off a fresh copy instead of spending Queue retries.
+    expect(send.mock.calls.map(([, , options]) => options)).toEqual([{}, { delaySeconds: 90 }]);
+    expect(reports).toEqual([expect.objectContaining({
+      level: 'warning',
+      subsystem: 'script_review',
+      operation: 'consume_script_review_report_cleanup',
+      attempt: 3,
+      workItemId: ids.packageRecord,
+      errorProjection: {
+        kind: 'ScriptReviewReportCleanupFailure',
+        code: 'REPORT_DELETE_FAILED',
+        retryable: true,
+        counters: { failureCount: 2 },
+      },
+    })]);
+  });
+
   it('routes only an exact physical source in a deployed environment', async () => {
     const dependencies = {
       getAssetService: () => assetService({}),
       getPublicationService: (): WorkshopPublicationCleanupService => ({
         runCleanupById: async () => ({ status: 'completed' }),
+      }),
+      getScriptReviewReportCleanupService: (): ScriptReviewReportCleanupService => ({
+        runCleanup: async () => ({ status: 'completed' }),
       }),
       now: () => now,
     };
@@ -509,5 +573,15 @@ describe('Workshop Cloudflare cleanup Queue consumers', () => {
       { DAOYUAN_ENVIRONMENT: 'development' },
       dependencies,
     )).rejects.toThrow('Workshop cleanup Queue consumer environment is invalid');
+    await expect(routeWorkshopCleanupQueueBatch(
+      queueBatch('daoyuan-workshop-script-review-report-cleanup', []),
+      { DAOYUAN_ENVIRONMENT: 'production' },
+      dependencies,
+    )).resolves.toBeUndefined();
+    await expect(routeWorkshopCleanupQueueBatch(
+      queueBatch('daoyuan-workshop-preview-script-review-report-cleanup', []),
+      { DAOYUAN_ENVIRONMENT: 'production' },
+      dependencies,
+    )).rejects.toThrow('Workshop cleanup Queue source is invalid');
   });
 });

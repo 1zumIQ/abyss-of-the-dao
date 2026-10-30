@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  SCRIPT_REVIEW_ARTIFACTS_PREFIX,
+  SCRIPT_REVIEW_REFERENCES_PREFIX,
   buildPrivateImageBlobPathname,
   buildRegistryCurrentBlobPathname,
   buildRegistryReleaseDocumentBlobPathname,
@@ -58,6 +60,21 @@ describe('Workshop Blob pathname policy', () => {
     expect(buildScriptReviewReferenceSkillPrefix(revision, 'tavern-helper'))
       .toBe(`script-review/references/${revision}/tavern-helper/`);
     expect(() => buildScriptReviewReferenceSkillPrefix(revision, '../escape')).toThrow();
+  });
+
+  it('keeps expiring Script Review artifacts apart from reports and reference snapshots', () => {
+    const revision = 'e71c990607f6c92127151b1f8dad6c79fa03966e';
+    expect(SCRIPT_REVIEW_ARTIFACTS_PREFIX).toBe('script-review/artifacts/');
+    expect(SCRIPT_REVIEW_REFERENCES_PREFIX).toBe('script-review/references/');
+    for (const durable of [
+      buildScriptReviewReportBlobPathname({ packageRecordId, submissionId: draftId, attemptId: privateObjectId }),
+      SCRIPT_REVIEW_REFERENCES_PREFIX,
+      buildScriptReviewReferencePrefix(revision),
+      buildScriptReviewReferenceSkillPrefix(revision, 'tavern-helper'),
+    ]) {
+      expect(durable.startsWith(SCRIPT_REVIEW_ARTIFACTS_PREFIX)).toBe(false);
+      expect(SCRIPT_REVIEW_ARTIFACTS_PREFIX.startsWith(durable)).toBe(false);
+    }
   });
 
   it('builds the exact immutable public release paths', () => {

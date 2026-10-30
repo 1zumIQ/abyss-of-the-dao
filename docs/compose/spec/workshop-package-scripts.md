@@ -131,7 +131,10 @@ This flag controls Editor entrypoints only. Do not add flag checks to authoring
 HTTP mutations, Domain/Rules, submission validation, Script Review, human Review,
 Publication, Registry, Previewer or Tavern Runtime. Existing content, permissions
 and downstream processing retain their normal behavior when the Editor entry is
-closed; the flag is not a system-wide script enablement switch.
+closed; the flag is not a system-wide script enablement switch. Script Review
+has its own availability key, `workshop-script-review`
+([Script Review rollout](./workshop-script-security-review.md#deployment-order-and-rollback)),
+which this flag neither reads nor implies.
 
 M2 evaluates the key once per Editor request at environment scope, without a user
 context, through the same `WORKSHOP_ACCESS_FLAGS` binding as the access flag; an
