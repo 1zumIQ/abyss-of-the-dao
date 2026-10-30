@@ -1,8 +1,9 @@
+import { execFileSync } from 'node:child_process';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { parseCloudflareDeployedVersion, recordSentryRelease, writeSentryBuildMetadata } from '@daoyuan/cli/sentry';
+import { parseCloudflareDeployedVersion, readSentryBuildMetadata, recordSentryRelease, writeSentryBuildMetadata } from '@daoyuan/cli/sentry';
 import { parse as parseDotenv } from 'dotenv';
 import { parse as parseJsonc } from 'jsonc-parser';
 import { describe, expect, it, vi } from 'vitest';
@@ -25,6 +26,7 @@ import {
   cloudflareBrowserBuildConfigurationSha256,
   cloudflareDirectDeployArguments,
   cloudflareWorkersDeployArguments,
+  cloudflareDeploymentProvider,
   cloudflareRuntimeVariableNames,
   materializeCloudflareDeploymentConfig,
   parseCloudflareDeploymentInput,
@@ -242,6 +244,90 @@ async function writeDevelopmentArtifactFixture(
 }
 
 describe('Cloudflare Workshop deployment input', () => {
+  it('validates cached compilation and records the current commit outside the cached task', async () => {
+    const projectRoot = await mkdtemp(join(tmpdir(), 'workshop-cached-compilation-'));
+    const environment = browserBuildEnvironment();
+    const queues = { producers: [], consumers: [] };
+    try {
+      await writeDevelopmentArtifactFixture(projectRoot, true);
+      await writeBrowserBuildFixture(projectRoot, environment, '/workshop-static/_next/static/workers/0a1b2c3d-fixture.js');
+      await writeFile(join(projectRoot, 'wrangler.jsonc'), JSON.stringify({ env: { preview: { queues }, production: { queues } } }));
+      await writeFile(join(projectRoot, 'dist/server/wrangler.json'), JSON.stringify({
+        name: 'daoyuan-workshop-preview', keep_vars: true, main: 'index.js',
+        assets: { directory: '../client' }, images: { binding: 'IMAGES' }, queues,
+        containers: [sandboxContainer('daoyuan-workshop-preview')], ai: { binding: 'AI' },
+        vars: { DAOYUAN_ENVIRONMENT: 'preview', DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true' },
+        flagship: [{ binding: 'WORKSHOP_ACCESS_FLAGS', app_id: resolveCloudflareFlagshipAppId('preview', {}) }],
+      }));
+      for (const output of ['client', 'server']) {
+        await writeFile(join(projectRoot, `dist/${output}/index.js`), 'export default {};\n//# sourceMappingURL=index.js.map\n');
+        await writeFile(join(projectRoot, `dist/${output}/index.js.map`), JSON.stringify({
+          version: 3, sources: ['source.ts'], sourcesContent: ['export default {};'], names: [], mappings: 'AAAA',
+        }));
+      }
+      await writeFile(join(projectRoot, 'dist/server/BUILD_ID'), 'cached-build-id');
+      await writeSentryBuildMetadata(projectRoot, 'a'.repeat(40), true);
+      await writeFile(join(projectRoot, '.gitignore'), 'dist/\n.sentry-sourcemaps/\ncontainers/\n');
+      const git = (args: string[]) => execFileSync('git', args, { cwd: projectRoot, encoding: 'utf8' }).trim();
+      git(['init', '--quiet']);
+      git(['add', '.gitignore', 'wrangler.jsonc']);
+      git(['-c', 'user.name=Test', '-c', 'user.email=test@example.com', 'commit', '--quiet', '-m', 'fixture']);
+      const commit = git(['rev-parse', 'HEAD']);
+      // A hit restores the existing raw dist; neither preparation command needs to compile.
+      const commands: { args: readonly string[]; environment?: NodeJS.ProcessEnv }[] = [];
+      const buildContext = {
+        projectRoot, monorepoRoot: projectRoot,
+        environment: {
+          ...environment, NODE_ENV: 'production', WORKERS_CI: '1', DAOYUAN_SENTRY_SOURCE_MAPS: 'true',
+          DAOYUAN_ENVIRONMENT: 'preview', DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true',
+          TURBO_API: 'https://cache.test', TURBO_TEAM: 'workshop-preview-test',
+          WORKERS_BUILD_CACHE_TOKEN: 'test-token', TURBO_REMOTE_CACHE_SIGNATURE_KEY: 'a'.repeat(64),
+        } as NodeJS.ProcessEnv,
+        runCommand: async (_command: string, args: readonly string[], options: { environment?: NodeJS.ProcessEnv }) => {
+          commands.push({ args, environment: options.environment });
+        },
+      };
+      const compileCommand = () => {
+        const compile = commands.filter(({ args }) => args.includes('build:cloudflare:compile'));
+        expect(compile).toHaveLength(1);
+        for (const { environment: other } of commands.filter((command) => command !== compile[0])) {
+          expect(other).not.toHaveProperty('WORKERS_BUILD_CACHE_TOKEN');
+          expect(other).not.toHaveProperty('TURBO_REMOTE_CACHE_SIGNATURE_KEY');
+        }
+        return compile[0]!;
+      };
+      await cloudflareDeploymentProvider.build(buildContext, 'preview');
+      const previewCompile = compileCommand();
+      expect(previewCompile.args).toEqual(expect.arrayContaining(['--filter=@daoyuan/workshop', '--cache=local:rw,remote:rw']));
+      expect(previewCompile.environment).toMatchObject({
+        TURBO_TOKEN: 'test-token',
+        DAOYUAN_WORKSHOP_BUILD_TOOLCHAIN: `${process.version}/${process.platform}/${process.arch}`,
+      });
+      expect(await readSentryBuildMetadata(projectRoot)).toEqual({
+        browserRelease: 'cached-build-id', browserEnabled: false, commit,
+      });
+      expect(await readFile(join(projectRoot, '.sentry-sourcemaps/client/index.js.map'), 'utf8')).toContain('debugId');
+      await expect(readFile(join(projectRoot, 'dist/client/index.js.map'))).rejects.toMatchObject({ code: 'ENOENT' });
+      expect(await readFile(join(projectRoot, 'dist/server/index.js.map'), 'utf8')).toContain('debugId');
+
+      // Production shares the filtered compile task without remote access; the Preview fixture then fails validation.
+      commands.length = 0;
+      await expect(cloudflareDeploymentProvider.build({
+        ...buildContext,
+        environment: {
+          ...buildContext.environment,
+          DAOYUAN_ENVIRONMENT: 'production',
+          DAOYUAN_WORKSHOP_PRODUCTION_FLAGSHIP_APP_ID: PRODUCTION_FLAGSHIP_APP_ID,
+        },
+      }, 'production')).rejects.toThrow();
+      const productionCompile = compileCommand();
+      expect(productionCompile.args).toContain('--cache=local:rw');
+      expect(productionCompile.environment).not.toHaveProperty('TURBO_TOKEN');
+    } finally {
+      await rm(projectRoot, { recursive: true, force: true });
+    }
+  });
+
   it('attributes deployed producers from the build without recording an unserved upload', async () => {
     const projectRoot = await mkdtemp(join(tmpdir(), 'workshop-release-attribution-'));
     const environment = browserBuildEnvironment();
@@ -288,7 +374,7 @@ describe('Cloudflare Workshop deployment input', () => {
       expect(vi.mocked(recordSentryRelease).mock.calls.map(([, version, target, metadata]) => ({ version, target, metadata })))
         .toEqual([
           { version: workerRelease, target: 'preview', metadata: { commit } },
-          { version: browserRelease, target: 'preview', metadata: { commit } },
+          { version: browserRelease, target: 'preview', metadata: { commit, keepExistingCommits: true } },
         ]);
     } finally {
       await rm(projectRoot, { recursive: true, force: true });

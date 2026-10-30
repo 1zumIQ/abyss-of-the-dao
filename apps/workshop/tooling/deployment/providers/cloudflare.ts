@@ -54,6 +54,7 @@ import {
   prepareWorkshopRegistryDeploymentHook,
   type WorkshopRegistryDeploymentHook,
 } from '../registry-metadata-hook';
+import { withoutBuildCacheCredentials, workersBuildCache } from '../build-cache';
 
 const generatedQueueProducerSchema = z.looseObject({
   binding: z.string().min(1),
@@ -888,7 +889,11 @@ export async function publishCloudflareWorkersBuildArtifact(
           const version = parseCloudflareDeployedVersion(await readFile(outputPath, 'utf8'));
           await recordSentryRelease(sentryConfiguration, version, target, { commit: build.commit });
           if (build.browserEnabled) {
-            await recordSentryRelease(sentryConfiguration, build.browserRelease, target, { commit: build.commit });
+            // A compilation cache hit reuses BUILD_ID, so the release may already name the commit that compiled it.
+            await recordSentryRelease(sentryConfiguration, build.browserRelease, target, {
+              commit: build.commit,
+              keepExistingCommits: true,
+            });
           }
         } catch (cause) {
           throw new Error('Worker was deployed, but Sentry release tracking failed', { cause });
@@ -905,7 +910,7 @@ export const cloudflareDeploymentProvider: WorkshopDeploymentProvider =
     async build(context, target) {
       const manifest = artifactManifestPath(context.projectRoot);
       await rm(manifest, { force: true });
-      const environment = target === null
+      const isolatedEnvironment = target === null
         ? await localCloudflareBuildEnvironment(
           context.projectRoot,
           context.environment,
@@ -915,6 +920,7 @@ export const cloudflareDeploymentProvider: WorkshopDeploymentProvider =
           context.environment,
           target,
         );
+      const environment = withoutBuildCacheCredentials(isolatedEnvironment);
       if (environment[SENTRY_SOURCE_MAPS_ENV] === 'true') {
         await rm(join(context.projectRoot, '.sentry-sourcemaps'), { recursive: true, force: true });
       }
@@ -929,11 +935,29 @@ export const cloudflareDeploymentProvider: WorkshopDeploymentProvider =
         )],
         { cwd: context.projectRoot, environment },
       );
-      await context.runCommand(
-        resolve(context.projectRoot, 'node_modules/.bin/vinext'),
-        ['build'],
-        { cwd: context.projectRoot, environment },
-      );
+      if (environment.WORKERS_CI === '1' && target !== null) {
+        // Both targets compile under one filtered task; workersBuildCache alone admits remote access.
+        // Cache raw compilation; validation, source maps and commit metadata below run on every hit.
+        const cache = workersBuildCache(isolatedEnvironment);
+        await context.runCommand(
+          resolve(context.monorepoRoot, 'node_modules/.bin/turbo'),
+          ['run', 'build:cloudflare:compile', '--filter=@daoyuan/workshop',
+            ...cache.arguments],
+          {
+            cwd: context.monorepoRoot,
+            environment: {
+              ...cache.environment,
+              DAOYUAN_WORKSHOP_BUILD_TOOLCHAIN: `${process.version}/${process.platform}/${process.arch}`,
+            },
+          },
+        );
+      } else {
+        await context.runCommand(
+          resolve(context.projectRoot, 'node_modules/.bin/vinext'),
+          ['build'],
+          { cwd: context.projectRoot, environment },
+        );
+      }
 
       if (target === null) {
         await assertCloudflareDevelopmentArtifact(context.projectRoot);

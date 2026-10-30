@@ -33,6 +33,17 @@ describe('Sentry producer release attribution', () => {
     ]);
   });
 
+  it('keeps the commit of a reused release while still recording its new deployment', async () => {
+    const setCommits = () => execute.mock.calls.filter(([args]) => args[1] === 'set-commits');
+    await recordSentryRelease(configuration, RELEASE, 'preview', { commit: COMMIT, keepExistingCommits: true });
+    expect(setCommits()).toEqual([]);
+    expect(execute.mock.calls.at(-1)?.[0].slice(0, 2)).toEqual(['deploys', 'new']);
+
+    execute.mockReset().mockRejectedValueOnce(new Error('release not found')).mockResolvedValue('');
+    await recordSentryRelease(configuration, RELEASE, 'preview', { commit: COMMIT, keepExistingCommits: true });
+    expect(setCommits()).toHaveLength(1);
+  });
+
   it('records a dirty publication without falsely associating HEAD as its source', async () => {
     const warning = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     try {
