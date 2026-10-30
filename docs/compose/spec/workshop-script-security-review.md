@@ -413,7 +413,8 @@ may be billed.
 | Layer | Covers | Classifier | Agent | Schedule |
 | --- | --- | --- | --- | --- |
 | Request | One request failing before any reply | AI Gateway `retries` on the binding call | AI SDK `maxRetries` on the turn | 3 attempts, about 1 and 2 seconds apart |
-| Model call | Requests still failing, or a reply lost mid-stream | Retries of the `classify risk` step, which asks every script again | Restarts from a cleared conversation | 3 retries, after 30, 60 and 120 seconds |
+| Reply lost mid-stream | A connection lost after a reply began | The `classify risk` step's retries below | The Agent continues its turn from its saved work, without running finished tools again (`classifyChatError` and `chatRecovery`) | 3 continuations, about 1, 2 and 4 seconds apart |
+| Model call | Requests still failing, or continuations used up | Retries of the `classify risk` step, which asks every script again | Restarts from a cleared conversation | 3 retries, after 30, 60 and 120 seconds |
 | Attempt | Everything above exhausted | An administrator's retry of the failed attempt | The same | Manual, a new attempt |
 
 An answer the model gave is not a failed call: a refusal or an unexpected model
@@ -421,6 +422,12 @@ fails the classification stage without a retry, an Agent turn that timed out is
 not run again, and an unusable Agent answer goes through the
 [answer gate](#agent-answer-gate). A malformed classifier response throws, so its
 step retries.
+
+A continuation is recognized from the error's messages, since a relay passes the
+failure on as text, so an unrecognized wording falls to the restart. It keeps the
+turn's tool results and sends its earlier reasoning no further, and a provider
+that rejects that history fails the turn to the restart too. The attempt limit
+also covers Think's recovery from a stalled stream.
 
 ### Agent stream batching
 
