@@ -19,6 +19,7 @@
     "./server/drizzle-persistence": "./src/server/drizzle-persistence.ts",
     "./server/drizzle-report-cleanup-administration": "./src/server/drizzle-report-cleanup-administration.ts",
     "./server/drizzle-report-cleanup-persistence": "./src/server/drizzle-report-cleanup-persistence.ts",
+    "./server/execution-recovery": "./src/server/execution-recovery.ts",
     "./server/persistence": "./src/server/persistence.ts",
     "./server/report-cleanup": "./src/server/report-cleanup.ts",
     "./server/report-cleanup-participant": "./src/server/report-cleanup-participant.ts",

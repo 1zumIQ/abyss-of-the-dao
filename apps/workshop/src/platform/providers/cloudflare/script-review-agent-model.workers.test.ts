@@ -33,7 +33,7 @@ function settings(
 
 it.each([
   ['openai-compatible', 'openai.chat', { openai: { reasoningEffort: 'high' } }],
-  ['openai-responses', 'openai.responses', { openai: { store: false, reasoningEffort: 'high' } }],
+  ['openai-responses', 'openai.responses', { openai: { store: false, reasoningEffort: 'high', forceReasoning: true } }],
   ['anthropic', 'anthropic.messages', { anthropic: { effort: 'high' } }],
 ] as const)('builds a %s model with its key secret and effort', async (access, provider, providerOptions) => {
   const built = await createScriptReviewAgentModel(env as never, settings(access), metadata);

@@ -130,7 +130,8 @@ and Production Wrangler configuration has two scheduled triggers:
 - `10 */2 * * *` combines bounded asset, publication-cleanup, Script Review
   report cleanup and Registry maintenance at even-hour `:10` UTC.
 - `*/10 * * * *` checks expired publication and validation Workflows using Neon
-  state and recovers eligible failed executors.
+  state and recovers eligible failed executors, and fails Script Review attempts
+  whose Workflow run finished unsettled.
 
 The ten-minute recovery reads also affect database idle time. Verify deployed
 triggers and database suspension settings before estimating cost; aligning

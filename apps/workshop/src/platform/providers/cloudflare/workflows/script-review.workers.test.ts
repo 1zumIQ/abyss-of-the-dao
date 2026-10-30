@@ -45,11 +45,18 @@ const policy: ScriptReviewStepPolicy = {
   timeout: '1 minute',
 };
 
+/** Behaves as the runtime's RPC step does: its methods can be called, but not bound. */
 function createStep() {
-  return {
+  const step = {
     do: vi.fn(async (_name: string, _config: unknown, callback: () => Promise<unknown>) => callback()),
     prompt: vi.fn(async () => ({ reviewed: true })),
   };
+  Object.defineProperty(step.do, 'bind', {
+    value: () => {
+      throw new TypeError('The RPC receiver does not implement the method "bind".');
+    },
+  });
+  return step;
 }
 
 function createWorkflow(env: unknown = {}) {
