@@ -21,7 +21,7 @@ const EFFORTS = Object.freeze({
   'ai-gateway': ['low', 'medium', 'high'],
 } as const satisfies Record<z.infer<typeof scriptReviewAgentAccessSchema>, readonly string[]>);
 
-export const SCRIPT_REVIEW_AGENT_DEFAULTS = Object.freeze({ maxSteps: 120, promptTimeoutMinutes: 10 });
+export const SCRIPT_REVIEW_AGENT_DEFAULTS = Object.freeze({ maxSteps: 120, promptTimeoutMinutes: 20 });
 /** A review turn waits at most this long; the Workflow core enforces the same bound. */
 export const SCRIPT_REVIEW_AGENT_MAX_PROMPT_TIMEOUT_MINUTES = 30;
 const MAX_STEPS = 200;
