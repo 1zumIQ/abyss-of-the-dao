@@ -43,7 +43,7 @@ it('restores signed outputs remotely, invalidates changed inputs and builds thro
     DAOYUAN_ENVIRONMENT: 'preview',
     TURBO_API: `http://127.0.0.1:${address.port}`,
     TURBO_TEAM: 'workshop-preview-test',
-    TURBO_TOKEN: 'test-token',
+    WORKERS_BUILD_CACHE_TOKEN: 'test-token',
     TURBO_REMOTE_CACHE_SIGNATURE_KEY: 'a'.repeat(64),
     TURBO_TELEMETRY_DISABLED: '1',
   };
@@ -87,6 +87,7 @@ it('restores signed outputs remotely, invalidates changed inputs and builds thro
       { WORKERS_CI: '' },
       { WORKERS_CI: '', GITHUB_ACTIONS: 'true' },
       { DAOYUAN_ENVIRONMENT: 'production' },
+      { WORKERS_BUILD_CACHE_TOKEN: undefined, TURBO_TOKEN: 'legacy-token' },
     ] satisfies Partial<NodeJS.ProcessEnv>[]) {
       const before = requests;
       await run(overrides);
