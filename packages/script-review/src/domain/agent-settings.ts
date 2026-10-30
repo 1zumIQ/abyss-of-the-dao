@@ -166,6 +166,12 @@ export function scriptReviewAgentModelId(settings: ScriptReviewAgentSettings): s
   return `${settings.provider.access}:${settings.provider.id}/${settings.model}@${settings.effort ?? 'default'}`;
 }
 
+/** The model's name alone in a recorded identity, without its access method, provider, namespace or effort. */
+export function scriptReviewModelName(modelId: string): string {
+  const model = /^[^:/]+:[^/]+\/(.+)@[^@]+$/u.exec(modelId)?.[1] ?? modelId;
+  return model.slice(model.lastIndexOf('/') + 1);
+}
+
 const settingsViewSchemaV1 = z.discriminatedUnion('status', [
   z.object({
     status: z.literal('configured'),

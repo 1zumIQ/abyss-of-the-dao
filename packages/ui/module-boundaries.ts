@@ -45,6 +45,7 @@ export default {
     'ui.text-code-editor-markdown': ['ui.text-code-editor'],
     'ui.text-code-editor-messages': ['i18n.core'],
     'ui.help-hint': ['i18n.react', 'ui.help-hint-styles', 'ui.messages', 'ui.tooltip'],
+    'ui.code-block': ['i18n.react', 'ui.button', 'ui.cn', 'ui.messages'],
     'ui.loading-icon': ['ui.cn'],
     'ui.notice': ['i18n.react', 'ui.button', 'ui.cn', 'ui.messages'],
     'ui.refresh-action-button': ['ui.button', 'ui.loading-icon'],

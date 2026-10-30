@@ -11,6 +11,7 @@
 .c-dialog__content.c-workshop-overlay__surface,
 .c-drawer__content.c-workshop-overlay__surface,
 .c-side-drawer__content.c-workshop-overlay__surface,
+.c-workshop-overlay__card,
 [data-slot="sheet-content"].c-workshop-overlay__surface {
   display: flex;
   min-height: 0;
@@ -138,6 +139,7 @@
 
 .c-dialog__title.c-workshop-overlay__title,
 .c-side-drawer__title.c-workshop-overlay__title,
+.c-workshop-overlay__card-title,
 [data-slot="sheet-title"].c-workshop-overlay__title {
   margin: 0;
   color: var(--text);
@@ -146,6 +148,33 @@
   font-weight: 650;
   letter-spacing: 0.02em;
   line-height: 1.35;
+}
+
+/* A card beside an open drawer, sharing its surface and scrolling body. Its
+   compact header keeps the height for content: one row of title and summary. */
+.c-workshop-overlay__card {
+  min-width: 0;
+}
+
+.c-workshop-overlay__card > .c-workshop-overlay__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-3);
+  min-height: 3rem;
+  padding-block: var(--space-2);
+  padding-inline-end: var(--space-6);
+}
+
+.c-workshop-overlay__card > .c-workshop-overlay__header > .c-workshop-overlay__description {
+  font-size: var(--text-xs);
+  line-height: 1.4;
+}
+
+.c-workshop-overlay__card-title {
+  font-size: var(--text-md);
+  white-space: nowrap;
 }
 
 .c-workshop-overlay__description {
@@ -243,6 +272,10 @@
 
   .c-workshop-overlay__body {
     padding: var(--space-4);
+  }
+
+  .c-workshop-overlay__card > .c-workshop-overlay__header {
+    padding-inline-end: var(--space-4);
   }
 
   .c-workshop-overlay__footer {
