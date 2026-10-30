@@ -14,7 +14,7 @@ type AgentRuntimeEnv = Readonly<Pick<
 
 /**
  * The Agent review stage's runtime: the operator-edited settings object, this
- * Worker's secrets and AI binding, the private reference snapshot and the
+ * Worker's key secrets and AI binding, the private reference snapshot and the
  * attempt's Agent.
  */
 export function createWorkshopScriptReviewAgentRuntime(
@@ -23,7 +23,7 @@ export function createWorkshopScriptReviewAgentRuntime(
 ): ScriptReviewAgentRuntime {
   return Object.freeze({
     readSettings: () => readScriptReviewAgentSettingsRows(env.WORKSHOP_SCRIPT_REVIEW_SETTINGS),
-    credentialAvailable: async (provider) => scriptReviewAgentCredentialAvailable(env, provider),
+    credentialAvailable: (provider) => scriptReviewAgentCredentialAvailable(env, provider),
     referencesAvailable: async () => (await readScriptReviewTavernHelperManifest(env.WORKSHOP_PRIVATE_OBJECTS)) !== null,
     prepare: (input) => agent.prepareReview(input),
   });
