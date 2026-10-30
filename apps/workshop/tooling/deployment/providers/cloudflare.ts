@@ -931,6 +931,7 @@ export const cloudflareDeploymentProvider: WorkshopDeploymentProvider =
         { cwd: context.projectRoot, environment },
       );
       if (environment.WORKERS_CI === '1' && target === 'preview') {
+        // Cache raw compilation; validation, source maps and commit metadata below run on every hit.
         const cache = workersBuildCache(environment);
         await context.runCommand(
           resolve(context.monorepoRoot, 'node_modules/.bin/turbo'),
