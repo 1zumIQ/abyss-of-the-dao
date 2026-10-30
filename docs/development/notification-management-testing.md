@@ -2,8 +2,8 @@
 
 Use `http://127.0.0.1:3000/workshop/admin/notifications`. Wiki at port 3000
 proxies Workshop at port 3001; browser authentication and mutations use the
-Wiki origin. Both Workers must run so Workshop can reach Wiki's notification
-Actors through its external bindings.
+Wiki origin. The notification Worker at port 3004 must also run, so that Workshop
+can reach it through its service binding and Wiki can proxy browser sockets to it.
 
 ## Start or reuse the development servers
 
@@ -28,11 +28,11 @@ and `PUBLIC_SITE_ORIGIN` must be `http://127.0.0.1:3000`. Restart Workshop after
 changing the file so its temporary `.dev.vars` is regenerated.
 
 The normal development configuration uses Preview Neon and remote resources
-such as R2. Notification Actors run locally: Wiki registers
-`daoyuan-wiki-preview`, matching Workshop's `SharedFeedActor` and
-`NotificationActor` bindings. Workshop development assets and HMR use
-`/workshop-static/`; application URLs stay under `/workshop/`, and notification
-HTTP/WebSockets use Wiki's `/api/notifications/` endpoints.
+such as R2. Notification Durable Objects run locally in `apps/notification-worker`,
+which reads the session secret from Wiki's `.env.local`. Workshop development assets
+and HMR use `/workshop-static/`; application URLs stay under `/workshop/`, and
+notification sockets use `/api/notifications/v1/*`, which Wiki proxies when `pnpm dev`
+sets `NOTIFICATIONS_ZONE_ORIGIN`.
 
 ## Browser regression
 
@@ -43,7 +43,7 @@ pnpm test:e2e:notifications:preview
 ```
 
 The suite exercises the real UI, session verification, identity lookup, HTTP
-handlers and Actors at desktop and mobile Chromium sizes. It covers permission
+handlers and Durable Objects at desktop and mobile Chromium sizes. It covers permission
 gates, Markdown preview, publication, reload, editing, deletion, audience
 visibility, poll preview and voting. Screenshots and failure traces go to
 `/tmp/daoyuan-notifications-preview-results`. Discord OAuth interaction is
@@ -63,7 +63,7 @@ and do not run this suite concurrently against the same Preview database.
 These commands do not need Preview credentials:
 
 ```sh
-pnpm --filter @daoyuan/wiki exec vitest run tooling/platform/workshop-development-proxy.test.ts tooling/platform/zone-rewrites-build-config.test.ts
+pnpm --filter @daoyuan/wiki exec vitest run tooling/platform/workshop-development-proxy.test.ts tooling/platform/notification-development-proxy.test.ts tooling/platform/zone-rewrites-build-config.test.ts
 pnpm --filter @daoyuan/workshop exec vitest run --config vitest.config.ts tooling/environment/cloudflare-development-base.test.ts
 ```
 
@@ -71,6 +71,6 @@ They cover HTTP/WebSocket proxying, credential/Origin/body/RSC preservation,
 loopback enablement, and namespaced assets. If HTML loads but the page stays
 noninteractive, inspect the first failed `/workshop-static/` module request.
 A 401/403 administration response indicates an identity or permission result;
-a 503 after access succeeds calls for checking the Actor bindings in both
-Workers. For manual UI checks, use normal Discord login with a Preview admin
+a 503 after access succeeds calls for checking Workshop's service binding and
+that the notification Worker is running. For manual UI checks, use normal Discord login with a Preview admin
 and inspect keyboard focus, long Markdown/polls, and the mobile editor.

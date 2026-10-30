@@ -233,16 +233,17 @@ and rate-limit storage failures carry their cause to the Wiki or Workshop HTTP
 owner; invalid proofs remain ordinary authentication rejections. Request headers,
 proofs and tokens are not diagnostic context.
 
-Notification administration (`notifications_<op>`) reports Wiki Durable Object
-RPC failures with the failed stage as `phase`: `notification_access`,
-`notification_rpc`, or `notification_result_decode` when an older or newer Wiki
+Notification administration (`notifications_<op>`) reports service binding RPC
+failures with the failed stage as `phase`: `notification_access`,
+`notification_rpc`, or `notification_result_decode` when an older or newer Worker
 peer answers with a result this build cannot decode. The original RPC or decoder
 exception remains the `cause`, and the notification ID is the `workItemId`. A
 create, edit or delete that failed before the RPC is `outcome: not_submitted`;
 after the RPC was sent it is `outcome: unknown`, because a lost or unreadable
-answer does not prove that the Actor wrote nothing. A Wiki storage result carries
-only its code, so the Wiki's own diagnostics stay in its `notification_failure`
-record; correlate the two by notification ID and time.
+answer does not prove that nothing was written. The Worker returns expected domain
+rejections as results, which are not failures, and throws everything else after
+writing its own `notification_failure` record; correlate the two by operation and
+time, and by notification ID on an edit or delete.
 
 Workflow dispatch records provider-start/timeouts and invalid provider results
 before projecting them into durable failure data, with the actual dispatch attempt
@@ -408,7 +409,7 @@ so it can be correlated without relying on sampled traces.
 
 ## Workers configuration
 
-The Wiki, Workshop and Check IP Wrangler files own the deployed settings:
+The Wiki, Workshop, Check IP and notification Wrangler files own the deployed settings:
 
 | Signal | Production | Preview |
 | --- | --- | --- |
@@ -769,22 +770,17 @@ Workflow recovery records each restart as a `recover_*_restarted` warning.
 ### Wiki server failures
 
 The Wiki's unexpected server failures are single JSON console records
-(`notification_failure`, `wiki_image_failure`, `oauth_callback_failure`, `auth_request_failure`,
+(`wiki_image_failure`, `oauth_callback_failure`, `auth_request_failure`,
 `applause_api_failure`, `applause_cron_failure`, `wiki_readiness_failure`) with stage/operation labels,
-runtime facts including the `exception`, and failure phase. Notification records
-add `accountKey` (the InboxActor ID, equal to `$workers.durableObjectId` of that
-inbox's invocations) and `notificationId`; image records add `assetPath` and
+runtime facts including the `exception`, and failure phase. Image records add `assetPath` and
 `width`. Source transport failures also add bounded fetch-to-header and
 first-byte durations beside the existing phase duration, bytes read, and safe
-response content/cache metadata. Notification,
-notification socket and image 5xx responses carry the
+response content/cache metadata. Image 5xx responses carry the
 record's `failureId` in `X-DaoYuan-Failure-Id`, the header Auth already uses.
 Applause 503 responses carry none, because repeated identical records are
 limited to one per 30 seconds; the next record states the skipped count in
 `suppressedRecords`. The weekly Cron writes `applause_cron_failure` before its
-scheduled invocation fails, and a NotificationActor Alarm writes
-`alarm_<phase>` with its platform retry count: a warning while retries remain,
-an error on the final attempt. Expected domain rejections and missing
+scheduled invocation fails. Expected domain rejections and missing
 images write nothing; client cancellation and recovered work are `console.warn`
 so Workers Issues tracks only `console.error` failures.
 
@@ -799,14 +795,17 @@ entrypoint run under `withSentry`, so uncaught exceptions are captured. The
 `onRequestError` hook in `src/instrumentation.ts` captures render and route-handler
 errors that the framework turns into 500 responses, with the method and route
 pattern (never the concrete path, whose query can carry OAuth codes) as context.
-Durable Object actors do not initialize their own Sentry client. NotificationActor
-records unexpected SQL/RPC decode errors through its existing diagnostic owner
-before rethrowing, with its Actor ID and available notification ID. Caller-input
-decode failures remain ordinary 400 responses; internal data/protocol failures reach
-the consumer's 503 reporter. Concurrent participation failures retain the failing
-notification ID in the consumer cause so both records can be correlated. Recovery
-records remain warnings, and uncaught exceptions also appear in Workers Issues.
 On Vercel no server Sentry client is initialized, so capture is a no-op there.
+
+### Notification Worker failures
+
+The `daoyuan-notifications` Worker writes one `notification_failure` JSON console
+record per unexpected failure, with `failureId`, `operation` (`connect`, `ticket`,
+`socket_request` or `admin_<op>`), the opaque `account` key when known, and runtime
+facts. It runs no Sentry SDK, to keep its bundle thin, so these records stay in
+Workers Logs and Issues. Expected domain rejections write nothing. A failed upgrade or
+ticket response carries the ID in `X-DaoYuan-Failure-Id`, and a failed socket request
+carries it as `failureId` in its response frame.
 
 Wiki owner reports preserve default exception grouping and add app/runtime,
 event, operation and stage. Identical transport messages from rendering,
