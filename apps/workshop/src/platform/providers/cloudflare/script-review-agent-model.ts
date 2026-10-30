@@ -16,20 +16,36 @@ type ProviderOptions = Record<string, Record<string, string | boolean>>;
 /** The model a review turn uses and the per-call options that carry its effort. */
 export type ScriptReviewAgentModel = Readonly<{ model: LanguageModel; providerOptions: ProviderOptions }>;
 
+async function readKeyBinding(binding: unknown): Promise<unknown> {
+  if (typeof binding === 'string') return binding;
+  // A Secrets Store binding: its get() rejects while the store has no such secret.
+  const secret = binding as Partial<SecretsStoreSecret> | null | undefined;
+  return typeof secret?.get === 'function' ? secret.get().catch(() => null) : null;
+}
+
 /**
- * The provider key a settings row names. Only Worker secrets under the Agent
- * key prefix are read, so a row cannot send any other binding to its endpoint.
+ * The provider key a settings row names: a Worker secret or a Secrets Store
+ * binding under the Agent key prefix. Only those names are read, so a row
+ * cannot send any other binding to its endpoint.
  */
-export function scriptReviewAgentProviderKey(env: object, provider: ScriptReviewAgentProvider): string | null {
+export async function scriptReviewAgentProviderKey(
+  env: object,
+  provider: ScriptReviewAgentProvider,
+): Promise<string | null> {
   const name = provider.apiKeySecret;
   if (name === null || !name.startsWith(SCRIPT_REVIEW_AGENT_KEY_SECRET_PREFIX)) return null;
-  const key: unknown = Reflect.get(env, name);
+  const key = await readKeyBinding(Reflect.get(env, name));
   return typeof key === 'string' && key !== '' ? key : null;
 }
 
-/** Whether the provider can be reached: its key secret is set, or the AI binding exists for AI Gateway. */
-export function scriptReviewAgentCredentialAvailable(env: object & AgentEnv, provider: ScriptReviewAgentProvider): boolean {
-  return provider.access === 'ai-gateway' ? env.AI !== undefined : scriptReviewAgentProviderKey(env, provider) !== null;
+/** Whether the provider can be reached: its key is set, or the AI binding exists for AI Gateway. */
+export async function scriptReviewAgentCredentialAvailable(
+  env: object & AgentEnv,
+  provider: ScriptReviewAgentProvider,
+): Promise<boolean> {
+  return provider.access === 'ai-gateway'
+    ? env.AI !== undefined
+    : await scriptReviewAgentProviderKey(env, provider) !== null;
 }
 
 /**
@@ -67,7 +83,7 @@ export async function createScriptReviewAgentModel(
     case 'openai-compatible':
     case 'openai-responses': {
       const { createOpenAI } = await import('@ai-sdk/openai');
-      const openai = createOpenAI({ apiKey: requiredKey(env, provider), baseURL });
+      const openai = createOpenAI({ apiKey: await requiredKey(env, provider), baseURL });
       const options = {
         // The Responses API keeps requests server-side by default; submitted scripts are not to be retained.
         ...(provider.access === 'openai-responses' ? { store: false } : {}),
@@ -81,15 +97,15 @@ export async function createScriptReviewAgentModel(
     case 'anthropic': {
       const { createAnthropic } = await import('@ai-sdk/anthropic');
       return {
-        model: createAnthropic({ apiKey: requiredKey(env, provider), baseURL })(model),
+        model: createAnthropic({ apiKey: await requiredKey(env, provider), baseURL })(model),
         providerOptions: effort === null ? {} : { anthropic: { effort } },
       };
     }
   }
 }
 
-function requiredKey(env: object, provider: ScriptReviewAgentProvider): string {
-  const key = scriptReviewAgentProviderKey(env, provider);
+async function requiredKey(env: object, provider: ScriptReviewAgentProvider): Promise<string> {
+  const key = await scriptReviewAgentProviderKey(env, provider);
   if (key === null) throw new Error(`The Script Review Agent key secret of provider ${provider.id} is not set`);
   return key;
 }
