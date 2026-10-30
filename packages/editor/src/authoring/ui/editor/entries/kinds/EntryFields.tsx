@@ -5,6 +5,7 @@ import { messages } from '../messages';
 
 
 import { Checkbox } from '@daoyuan/ui/checkbox';
+import { SettingsToggleRow } from '@daoyuan/ui/settings-toggle-row';
 import { Field, FieldLabel } from '@daoyuan/ui/field';
 import { InputFeedback } from '@daoyuan/ui/feedback';
 import { InputGroupInput } from '@daoyuan/ui/input-group';
@@ -630,8 +631,10 @@ export const WorldbookFields = forwardRef<
         )}
       </Field>
       {variant === 'full' ? <>
+      <div className="c-entries-enable">
+        <SettingsToggleRow id={`${idPrefix}-enabled`} label={translateCopy("worldbookfields.enableEntry")} checked={content.enabled} disabled={disabled} onCheckedChange={(enabled) => onChange({ ...content, enabled })} />
+      </div>
       <div className="c-entries-fields__grid c-entries-fields__grid--compact">
-        <BooleanField name={`${idPrefix}-enabled`} label={translateCopy("worldbookfields.enableEntry")} checked={content.enabled} disabled={disabled} onChange={(enabled) => onChange({ ...content, enabled })} />
         <BooleanField
           name={`${idPrefix}-constant`}
           label={translateCopy("worldbookfields.alwaysActive")}
@@ -1057,8 +1060,10 @@ export function RegexFields({
           onChange={(replaceString) => onChange({ ...content, replaceString })}
         />
       </Field>
+      <div className="c-entries-enable">
+        <SettingsToggleRow id={`${idPrefix}-disabled`} label={translateCopy("worldbookfields.enableEntry")} checked={!content.disabled} disabled={disabled} onCheckedChange={(enabled) => onChange({ ...content, disabled: !enabled })} />
+      </div>
       <div className="c-entries-fields__grid c-entries-fields__grid--compact">
-        <BooleanField name={`${idPrefix}-disabled`} label={translateCopy("regexfields.disableScript")} checked={content.disabled} disabled={disabled} onChange={(value) => onChange({ ...content, disabled: value })} />
         <BooleanField name={`${idPrefix}-run-edit`} label={translateCopy("regexfields.runWhileEditing")} checked={content.runOnEdit} disabled={disabled} onChange={(value) => onChange({ ...content, runOnEdit: value })} />
         <BooleanField name={`${idPrefix}-markdown`} label={translateCopy("regexfields.markdownOnly")} checked={content.markdownOnly} disabled={disabled} onChange={(value) => onChange({ ...content, markdownOnly: value })} />
         <BooleanField name={`${idPrefix}-prompt`} label={translateCopy("regexfields.promptOnly")} checked={content.promptOnly} disabled={disabled} onChange={(value) => onChange({ ...content, promptOnly: value })} />
@@ -1200,7 +1205,9 @@ export function ScriptFields({
         <FieldLabel htmlFor={`${idPrefix}-name`}>{translateCopy("regexfields.scriptName")}</FieldLabel>
         <Input id={`${idPrefix}-name`} value={content.name} maxLength={WORKSHOP_ENTRY_TEXT_MAX_LENGTH} disabled={disabled} onChange={(event) => onChange({ ...content, name: event.currentTarget.value })} />
       </Field>
-      <BooleanField name={`${idPrefix}-enabled`} label={translateCopy("scriptfields.enabledByDefault")} checked={content.enabled} disabled={disabled} onChange={(enabled) => onChange({ ...content, enabled })} />
+      <div className="c-entries-enable">
+        <SettingsToggleRow id={`${idPrefix}-enabled`} label={translateCopy("scriptfields.enabledByDefault")} checked={content.enabled} disabled={disabled} onCheckedChange={(enabled) => onChange({ ...content, enabled })} />
+      </div>
       <Field className="c-entries-fields__code">
         <div className="c-entries-field-label-row">
           <FieldLabel id={`${idPrefix}-code-label`}>{translateCopy("scriptfields.code")}</FieldLabel>

@@ -476,7 +476,7 @@ describe('EntryWorkspace ordering coordination', () => {
       `/workshop/drafts/${draftId}/relations`,
     );
 
-    await user.click(screen.getByRole('checkbox', { name: "Enable entry" }));
+    await user.click(screen.getByRole('switch', { name: "Enable entry" }));
 
     expect(screen.queryByRole('link', { name: "Set character pool dependency" })).not.toBeInTheDocument();
   });

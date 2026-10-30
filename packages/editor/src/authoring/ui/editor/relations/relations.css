@@ -139,6 +139,8 @@
   min-height: var(--ed-form-control-block-size, 2.25rem);
   max-width: 100%;
   flex-wrap: wrap;
+  align-content: center;
+  align-items: baseline;
   white-space: normal;
   overflow-wrap: anywhere;
   padding-block: var(--space-2);

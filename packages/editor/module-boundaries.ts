@@ -214,6 +214,7 @@ export default {
       'ui.markdown-view-tabs',
       'ui.native-select',
       'ui.select',
+      'ui.settings-toggle-row',
       'ui.text-code-editor',
       'ui.text-code-editor-markdown',
       'ui.textarea',
