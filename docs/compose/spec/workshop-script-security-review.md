@@ -107,9 +107,9 @@ Preview turns it on, and Production keeps it off until the
 [deployment order](#deployment-order-and-rollback) enables it. Preview has run
 the analysis end to end: attempt `01a18d12-…` (2026-10-30) settled `completed`
 with its stored report matching the recorded hash and size, and every
-applicable stage succeeded. Report cleanup and a decision binding an analysis
-view have not yet run on a live submission, and Production has no analysis
-runtime.
+applicable stage succeeded. A rejection recorded that attempt and its report as
+the view shown, and deleting another package settled its three report rows
+`deleted` with an empty dead-letter queue. Production has no analysis runtime.
 
 ## Purpose and scope
 
