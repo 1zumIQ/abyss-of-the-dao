@@ -228,6 +228,30 @@ function mockAuthSessionChannel() {
   };
 }
 
+function stubNotificationSockets() {
+  const sockets: Array<{ closed: boolean; url: string }> = [];
+  vi.stubGlobal('WebSocket', class {
+    onopen = null;
+    onmessage = null;
+    onerror = null;
+    onclose = null;
+    closed = false;
+    url: string;
+    constructor(url: URL | string) {
+      this.url = String(url);
+      sockets.push(this);
+    }
+    close() {
+      this.closed = true;
+    }
+  });
+  return sockets;
+}
+
+function notificationRequests(fetchMock: { mock: { calls: Array<[input: unknown, ...rest: unknown[]]> } }) {
+  return fetchMock.mock.calls.filter(([input]) => String(input).startsWith('/api/notifications'));
+}
+
 function renderProvider(
   applauseStore: ApplauseStorePort | null = new InertApplauseStore(),
   onStore?: (store: ApplauseStorePort) => void,
@@ -1958,6 +1982,71 @@ describe('AuthProvider', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     await userEvent.click(bell);
     expect(await screen.findByRole('button', { name: /^Restored account notice/u })).toBeInTheDocument();
+  });
+
+  it('keeps Auth on an authenticated embed without starting a notification session', async () => {
+    pathname = '/embed/applause';
+    window.history.replaceState(null, '', pathname);
+    const sockets = stubNotificationSockets();
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      if (String(input) === '/api/auth/session') return Response.json(AUTHENTICATED_SESSION);
+      return new Promise<Response>(() => undefined);
+    });
+    renderProvider(undefined, undefined, <><Probe /><NotificationBell /></>);
+
+    // Embeds confirm the session on demand instead of loading it on mount.
+    await userEvent.click(screen.getByRole('button', { name: 'require session' }));
+    await waitFor(() => expect(screen.getByTestId('auth-session-key'))
+      .toHaveTextContent(AUTHENTICATED_SESSION.sessionKey));
+    expect(screen.getByRole('button', { name: 'Notifications' })).toBeInTheDocument();
+    await act(async () => {
+      window.dispatchEvent(new Event('online'));
+      document.dispatchEvent(new Event('visibilitychange'));
+      await Promise.resolve();
+    });
+
+    expect(notificationRequests(fetchMock)).toEqual([]);
+    expect(sockets).toEqual([]);
+  });
+
+  it('starts and stops the notification session across normal and embed routes', async () => {
+    const sockets = stubNotificationSockets();
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url === '/api/auth/session') return Response.json(AUTHENTICATED_SESSION);
+      if (url === '/api/notifications/unread-count') {
+        return Response.json(notificationUnreadCountCodec.encode({ unreadCount: 1 }));
+      }
+      return new Promise<Response>(() => undefined);
+    });
+    const store = new InertApplauseStore();
+    const tree = () => (
+      <ToastProvider>
+        <ApplauseProvider store={store} enableLifecycle={false}>
+          <AuthClientComposition><NotificationBell /></AuthClientComposition>
+        </ApplauseProvider>
+      </ToastProvider>
+    );
+    const openSockets = () => sockets.filter((socket) => !socket.closed);
+    const view = render(tree());
+
+    await screen.findByRole('button', { name: 'Notifications, 1 unread' });
+    expect(openSockets().map(({ url }) => new URL(url).pathname)).toEqual([
+      '/api/notifications/socket/global',
+      '/api/notifications/socket/account',
+    ]);
+
+    pathname = '/embed/applause';
+    view.rerender(tree());
+    await screen.findByRole('button', { name: 'Notifications' });
+    await waitFor(() => expect(openSockets()).toEqual([]));
+    const readsBeforeReturn = notificationRequests(fetchMock).length;
+
+    pathname = '/v52';
+    view.rerender(tree());
+    await screen.findByRole('button', { name: 'Notifications, 1 unread' });
+    expect(notificationRequests(fetchMock).length).toBeGreaterThan(readsBeforeReturn);
+    expect(openSockets()).toHaveLength(2);
   });
 
   it('closes the session prompt when its iframe backdrop is clicked', async () => {
