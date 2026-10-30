@@ -1,57 +1,70 @@
 import { createSingleVersionEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
-const ScriptReviewReferenceManifestSchemaVersion = 1 as const;
+const ScriptReviewSdkManifestSchemaVersion = 1 as const;
 
 /**
- * The Tavern Helper (JS-Slash-Runner) source the Agent consults, pinned to one
- * upstream commit. Its `src/` and `@types/` trees are uploaded to the private
- * bucket as the `tavern-helper` skill; reports record this revision.
+ * What this Worker provides to the review SDK: the materials layout, the Agent's
+ * tools and answer schema, and the sandbox. A publication of another contract is
+ * unavailable here, so an SDK commit can require a matching Workshop change.
  */
-export const SCRIPT_REVIEW_TAVERN_HELPER = Object.freeze({
-  skill: 'tavern-helper',
-  revision: 'e71c990607f6c92127151b1f8dad6c79fa03966e',
-  packageVersion: '4.11.3',
-  /** The upstream trees uploaded as skill resources. */
-  directories: Object.freeze(['src', '@types'] as const),
-});
+export const SCRIPT_REVIEW_SDK_CONTRACT = 1;
 
-/** Uploaded last, so its presence marks a complete snapshot of that revision. */
-export const SCRIPT_REVIEW_REFERENCE_MANIFEST = 'MANIFEST.json';
+/** Uploaded last, so its presence marks a complete publication of that commit. */
+export const SCRIPT_REVIEW_SDK_MANIFEST = 'MANIFEST.json';
+/** The whole SDK at that commit, which the Agent's sandbox unpacks. */
+export const SCRIPT_REVIEW_SDK_ARCHIVE = 'sdk.tar.gz';
+/** The Agent's instructions, which the review turn uses as its system prompt. */
+export const SCRIPT_REVIEW_SDK_INSTRUCTIONS = 'AGENTS.md';
+const SDK_INSTRUCTIONS_MAX_BYTES = 64 * 1024;
 
-/** The `SKILL.md` uploaded with the Tavern Helper snapshot; the Agent finds the source through it. */
-export function scriptReviewTavernHelperSkillMarkdown(): string {
-  const { skill, revision, packageVersion } = SCRIPT_REVIEW_TAVERN_HELPER;
-  return `---
-name: ${skill}
-description: Tavern Helper (JS-Slash-Runner) ${packageVersion} source and type declarations, to check what a script's Tavern Helper calls really do.
----
-# Tavern Helper reference
-
-The JS-Slash-Runner repository at commit ${revision} (package ${packageVersion}), the Tavern
-Helper version Workshop scripts run on.
-
-- \`src/\`: the implementation. Trace a function here to learn what it reads, writes and persists.
-- \`@types/\`: the declarations scripts are written against. They alone do not establish runtime or
-  persistence behaviour.
-
-The files are also in the workspace under \`/workspace/.agents/skills/${skill}/\`, so \`grep\`, \`find\`
-and \`read\` work on them. This is upstream code for reference only; nothing here runs.
-`;
+/** Whether the instructions are too large to send with every model request. */
+export function scriptReviewSdkInstructionsTooLarge(instructions: string): boolean {
+  return new TextEncoder().encode(instructions).length > SDK_INSTRUCTIONS_MAX_BYTES;
 }
 
-const manifestDataSchemaV1 = z.object({
-  skill: z.literal(SCRIPT_REVIEW_TAVERN_HELPER.skill),
-  revision: z.string().regex(/^[0-9a-f]{40}$/u),
-  packageVersion: z.string().min(1).max(64),
-  /** Uploaded resource paths, excluding `SKILL.md` and this manifest. */
-  resources: z.array(z.string().min(1).max(512)).min(1).max(2_000),
+/** One SDK commit, which publications are keyed by and reports record. */
+export const scriptReviewSdkRevisionSchema = z.string().regex(/^[0-9a-f]{40}$/u);
+
+/** A host, or `*.` and a domain. A bare `*` is never valid, so the allowlist stays a list. */
+const hostSchema = z.string().max(253).regex(/^(\*\.)?[a-z0-9-]+(\.[a-z0-9-]+)+$/u);
+
+/** The repository's `sdk.json`. */
+export const scriptReviewSdkDescriptorSchema = z.object({
+  contract: z.number().int().positive(),
+  tavernHelper: z.object({
+    revision: scriptReviewSdkRevisionSchema,
+    packageVersion: z.string().min(1).max(64),
+  }),
+  network: z.object({ allow: z.array(hostSchema).max(64) }),
 });
 
-/** The completeness marker of an uploaded Tavern Helper reference snapshot. */
-export const scriptReviewReferenceManifestCodec = createSingleVersionEnvelopeCodec({
-  schemaVersion: ScriptReviewReferenceManifestSchemaVersion,
+const trustedPathSchema = z.string().max(512).regex(/^[\w.@/-]+$/u).refine(
+  (path) => path.split('/').every((part) => part !== '' && part !== '.' && part !== '..'),
+  { message: 'A trusted path stays inside the publication' },
+);
+
+const manifestDataSchemaV1 = scriptReviewSdkDescriptorSchema.extend({
+  revision: scriptReviewSdkRevisionSchema,
+  /** Project-written files uploaded individually for the Agent's review workspace, including its instructions. */
+  trusted: z.array(trustedPathSchema).min(1).max(256).refine(
+    (paths) => paths.includes(SCRIPT_REVIEW_SDK_INSTRUCTIONS),
+    { message: 'A publication carries the Agent instructions' },
+  ),
+});
+
+/** The completeness marker of a published SDK commit. */
+export const scriptReviewSdkManifestCodec = createSingleVersionEnvelopeCodec({
+  schemaVersion: ScriptReviewSdkManifestSchemaVersion,
   dataSchema: manifestDataSchemaV1,
 });
 
-export type ScriptReviewReferenceManifestV1 = z.infer<typeof manifestDataSchemaV1>;
+export type ScriptReviewSdkManifestV1 = z.infer<typeof manifestDataSchemaV1>;
+
+/** Whether a host name matches the allowlist: exactly, or under a `*.` domain. */
+export function scriptReviewSdkHostAllowed(hostname: string, allow: readonly string[]): boolean {
+  const host = hostname.toLowerCase();
+  return allow.some((entry) => (
+    entry.startsWith('*.') ? host.endsWith(entry.slice(1)) : host === entry
+  ));
+}

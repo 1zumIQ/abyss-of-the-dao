@@ -11,7 +11,7 @@ records the decision and its rationale.
 attempt and report contracts, attempt repositories, private report storage,
 attempt admission, Workflow dispatch persistence, the analysis Workflow core
 and its JS-X-Ray, webcrack, classification and Agent review stages, with the
-Agent's settings policy, review skill and bundled project documents, and its
+Agent's settings policy, review SDK contract and safety frame, and its
 report view model and panel, the review page's analysis view and section, the
 decision's analysis record, administrator retry and the cleanup of report
 objects an unpublished package's deletion hands off; Workshop admits attempts
@@ -190,11 +190,11 @@ Script Review uses Domain content models and necessary Rules policies without
 depending on Publication, and Publication does not depend on Script Review.
 Analysis attempts and publication attempts have separate identities and lifecycles.
 
-Script Review assembles trusted reference material from Tavern Helper documentation,
-source code and project-authored documents for its review skills. Those references
-retain their existing code/contract owners and do not redefine Domain/Rules policy:
-the bundled project documents are a generated copy of named sections that a test
-keeps identical to the owning documents.
+The Agent's trusted instructions, runtime source and project documents live in the
+private review SDK repository, which Script Review consumes by published commit.
+Those references retain their existing code/contract owners and do not redefine
+Domain/Rules policy: the SDK's project documents are a copy of named sections,
+refreshed by a script from the owning documents.
 
 Script entry support does not depend on Script Review. Editor owns the
 transaction admitting a frozen Submission, currently committed by Validation's

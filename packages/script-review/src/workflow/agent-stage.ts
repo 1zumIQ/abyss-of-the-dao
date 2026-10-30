@@ -3,10 +3,9 @@ import 'server-only';
 import {
   decodeScriptReviewAgentSettings,
   type ScriptReviewAgentProvider,
-  type ScriptReviewAgentSettings,
   type ScriptReviewAgentSettingsRows,
 } from '@daoyuan/script-review/domain/agent-settings';
-import { SCRIPT_REVIEW_TAVERN_HELPER } from '@daoyuan/script-review/domain/references';
+import type { ScriptReviewSdkManifestV1 } from '@daoyuan/script-review/domain/references';
 import {
   SCRIPT_REVIEW_SNIPPET_MAX_BYTES,
   type ScriptReviewComment,
@@ -19,11 +18,10 @@ import {
   scriptReviewAgentMaterials,
   scriptReviewAgentPrompt,
   scriptReviewOverallReview,
-  scriptReviewProjectDocumentsRevision,
   scriptReviewSummaryBudget,
   type ScriptReviewAgentAnswer,
   type ScriptReviewAgentAnswerContext,
-  type ScriptReviewAgentFile,
+  type ScriptReviewAgentPreparation,
   type ScriptReviewAgentViewReader,
 } from './agent-review';
 import { runAgentConversation, type AgentAnswerVerdict } from './agent-conversation';
@@ -42,20 +40,20 @@ import {
 
 /**
  * The App's Agent runtime: the operator-edited settings store, provider
- * credentials, the uploaded Tavern Helper snapshot and the attempt's Agent.
+ * credentials, the published review SDK and the attempt's Agent.
  */
 export type ScriptReviewAgentRuntime = Readonly<{
   readSettings(): Promise<ScriptReviewAgentSettingsRows>;
   /** Whether the provider's credential is set: its named key secret, or the AI binding for AI Gateway. */
   credentialAvailable(provider: ScriptReviewAgentProvider): Promise<boolean>;
-  /** Whether a complete snapshot of the pinned Tavern Helper revision was uploaded. */
-  referencesAvailable(): Promise<boolean>;
-  /** Replaces the attempt Agent's review materials and fixes the settings its review turn uses. */
-  prepare(input: Readonly<{
-    settings: ScriptReviewAgentSettings;
-    answerContext: ScriptReviewAgentAnswerContext;
-    files: readonly ScriptReviewAgentFile[];
-  }>): Promise<void>;
+  /** The manifest of a complete publication of that SDK commit under this Worker's contract, or `null`. */
+  readSdkManifest(revision: string): Promise<ScriptReviewSdkManifestV1 | null>;
+  /**
+   * Replaces the attempt Agent's review materials, fixes the settings and SDK
+   * instructions its review turn uses and prepares its sandbox. `false` when
+   * this environment runs no containers. Other failures throw, so the step retries.
+   */
+  prepare(input: ScriptReviewAgentPreparation): Promise<boolean>;
   /** Clears a failed turn's conversation, keeping the materials and settings. */
   clearTurn(): Promise<void>;
 }>;
@@ -66,8 +64,9 @@ const FAILURES = {
   referencesUnavailable: failed(
     'AGENT_REFERENCES_UNAVAILABLE',
     true,
-    'The Tavern Helper reference snapshot for the review Agent is not available',
+    'The review SDK commit the Agent settings name is not published for this Workshop version',
   ),
+  sandboxUnavailable: failed('SANDBOX_UNAVAILABLE', true, 'The review Agent has no sandbox in this environment'),
   timeout: failed('AGENT_TIMEOUT', true, 'The review Agent ran out of time'),
   tooManyScripts: failed('AGENT_TOO_MANY_SCRIPTS', false, 'The submission has more scripts than one Agent review covers'),
   derivedViewMissing: failed('DERIVED_VIEW_MISSING', true, 'A webcrack output view is missing from the review workspace'),
@@ -186,13 +185,15 @@ export function createScriptReviewAgentStage<Transaction>(
       if (decoded.kind === 'invalid') return unavailable(settingsInvalid(decoded.problems));
       const { settings } = decoded;
       if (!(await runtime.credentialAvailable(settings.provider))) return unavailable(FAILURES.credentialMissing);
-      if (!(await runtime.referencesAvailable())) return unavailable(FAILURES.referencesUnavailable);
+      const manifest = await runtime.readSdkManifest(settings.sdkRevision);
+      if (manifest === null) return unavailable(FAILURES.referencesUnavailable);
       return {
         kind: 'configured',
         settings,
         references: [
-          { name: 'tavern-helper', revision: SCRIPT_REVIEW_TAVERN_HELPER.revision },
-          { name: 'project-documents', revision: await scriptReviewProjectDocumentsRevision() },
+          { name: 'tavern-helper', revision: manifest.tavernHelper.revision },
+          // The commit fixes the instructions and project documents, which this name has always covered.
+          { name: 'project-documents', revision: settings.sdkRevision },
         ],
       };
     },
@@ -210,15 +211,16 @@ export function createScriptReviewAgentStage<Transaction>(
       };
       const prepared = await step.do('prepare workspace', async () => {
         const subject = await readScriptReviewSubject(options, input);
-        if (subject === null) return false;
-        await runtime.prepare({
+        if (subject === null) return 'source_unavailable';
+        const sandboxed = await runtime.prepare({
           settings,
           answerContext,
           files: scriptReviewAgentMaterials({ attemptId: input.attemptId, subject, evidence, classification }),
         });
-        return true;
+        return sandboxed ? 'prepared' : 'sandbox_unavailable';
       });
-      if (!prepared) return { outcome: 'failed', failure: SCRIPT_REVIEW_SOURCE_UNAVAILABLE };
+      if (prepared === 'source_unavailable') return { outcome: 'failed', failure: SCRIPT_REVIEW_SOURCE_UNAVAILABLE };
+      if (prepared === 'sandbox_unavailable') return FAILURES.sandboxUnavailable;
 
       try {
         return await runAgentConversation(step, {
