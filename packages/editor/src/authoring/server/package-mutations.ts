@@ -25,6 +25,7 @@ import {
   persistUnpublishedPackageDeletion,
   schedulePrivateImageGcHandoffs,
 } from './drizzle-persistence';
+import type { UnpublishedPackageDeletionParticipant } from './package-deletion-participant';
 import { unwrapWorkshopAuthoringPersistenceResult } from './persistence';
 
 export type DeletedUnpublishedPackageMutation = Readonly<{
@@ -65,6 +66,8 @@ export async function deleteWorkshopUnpublishedPackage(
     generateId?: () => string;
     generateCleanupRecordId?: () => string;
     now?: () => Date;
+    /** Joins the deletion before the cascade, as the App binds it. */
+    participant?: UnpublishedPackageDeletionParticipant<WorkshopDatabaseTransaction>;
   }> = {},
 ): Promise<DeletedUnpublishedPackageMutation> {
   const generateId = options.generateId ?? uuidV7;
@@ -79,6 +82,7 @@ export async function deleteWorkshopUnpublishedPackage(
       requestedAt: (options.now?.() ?? new Date()).toISOString(),
     },
     options.generateCleanupRecordId,
+    options.participant,
   ));
   const gcOutboxIds = await schedulePrivateImageGcHandoffs(
     transaction,
@@ -89,6 +93,7 @@ export async function deleteWorkshopUnpublishedPackage(
     response: deleted.response,
     cleanupOutboxIds: Object.freeze([
       ...(deleted.cleanupOutboxId === null ? [] : [deleted.cleanupOutboxId]),
+      ...deleted.participantOutboxIds,
       ...gcOutboxIds,
     ]),
   });

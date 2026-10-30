@@ -48,7 +48,7 @@ import { createDrizzleWorkshopPublicationCleanupPersistence } from '@daoyuan/pub
 import * as workshopSchema from '@daoyuan/database/workshop/schema';
 import type { WorkshopDatabase } from '@daoyuan/database/workshop/contract';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { drizzle } from 'drizzle-orm/pglite';
 import {
   withReplicaFixtureWrites,
@@ -2749,6 +2749,64 @@ describe('Drizzle Workshop authoring persistence', () => {
       },
       () => replacementIds.next().value!,
     ))).resolves.toMatchObject({ packageId: before.packageId });
+  });
+
+  it('runs its deletion participant before the cascade and hands off its outboxes', async () => {
+    await createInitialDraft();
+    const participantOutboxId = '019b1022-8a8e-7a86-96e8-3d458ac39710';
+    const participant = vi.fn(async (transaction: WorkshopDatabaseTransaction) => {
+      // The participant still sees the package whose cascaded rows it hands off.
+      const visible = await transaction.execute(
+        `select 1 from workshop_packages where package_record_id = '${packageRecordId}'`,
+      );
+      expect(visible.rows).toHaveLength(1);
+      return [participantOutboxId];
+    });
+
+    await expect(inTransaction((transaction) => deleteWorkshopUnpublishedPackage(
+      actor,
+      transaction,
+      { schemaVersion: 1, data: { packageRecordId } },
+      { generateId: generateAuthoringId, participant },
+    ))).resolves.toMatchObject({ cleanupOutboxIds: [participantOutboxId] });
+    expect(participant).toHaveBeenCalledWith(expect.anything(), {
+      packageRecordId,
+      requestedAt: expect.any(Date),
+    });
+  });
+
+  it('keeps the package when its deletion participant fails or deletion is refused', async () => {
+    await createInitialDraft();
+    const failing = vi.fn(async () => {
+      throw new Error('Participant unavailable');
+    });
+    await expect(inTransaction((transaction) => deleteWorkshopUnpublishedPackage(
+      actor,
+      transaction,
+      { schemaVersion: 1, data: { packageRecordId } },
+      { generateId: generateAuthoringId, participant: failing },
+    ))).rejects.toThrow('Participant unavailable');
+    await expect(readInitialAggregateState()).resolves.toMatchObject({ packages: 1, drafts: 1 });
+
+    await withReplicaFixtureWrites(database, async () => {
+      await database.exec(`
+        update workshop_packages
+        set first_published_at = '2026-07-18T00:00:00Z'
+        where package_record_id = '${packageRecordId}';
+      `);
+    });
+    const refused = vi.fn(async () => []);
+    const retryIds = [
+      '019b1022-8a8e-7a86-96e8-3d458ac39711',
+      '019b1022-8a8e-7a86-96e8-3d458ac39712',
+    ][Symbol.iterator]();
+    await expect(inTransaction((transaction) => deleteWorkshopUnpublishedPackage(
+      actor,
+      transaction,
+      { schemaVersion: 1, data: { packageRecordId } },
+      { generateId: () => retryIds.next().value!, participant: refused },
+    ))).rejects.toMatchObject({ code: 'PACKAGE_ALREADY_PUBLISHED' });
+    expect(refused).not.toHaveBeenCalled();
   });
 
   it('schedules GC for private images orphaned by an unpublished package cascade', async () => {

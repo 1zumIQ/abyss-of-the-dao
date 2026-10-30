@@ -6,6 +6,7 @@ import type { WorkshopAccessFlagProvider } from '@daoyuan/workshop-governance/ac
 import {
   evaluateWorkshopAccessFlag,
   evaluateWorkshopEditorScriptsFlag,
+  evaluateWorkshopScriptReviewFlag,
 } from '@/platform/providers/cloudflare/access-flag';
 
 export const workshopAccessFlagProvider:
@@ -21,4 +22,9 @@ WorkshopAccessFlagProvider = Object.freeze({
 /** The same environment Flagship App evaluates the Editor script entry flag. */
 export function evaluateWorkshopEditorScriptsAvailability(): Promise<boolean> {
   return evaluateWorkshopEditorScriptsFlag(env.WORKSHOP_ACCESS_FLAGS);
+}
+
+/** The same environment Flagship App evaluates Script Review availability. */
+export function evaluateWorkshopScriptReviewAvailability(): Promise<boolean> {
+  return evaluateWorkshopScriptReviewFlag(env.WORKSHOP_ACCESS_FLAGS);
 }

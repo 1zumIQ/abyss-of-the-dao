@@ -24,9 +24,11 @@ const REPORT_CONTENT_TYPE = 'application/json';
 // Each attempt's report object is immutable, so private caches may keep it.
 const REPORT_CACHE_CONTROL_MAX_AGE = 31_536_000;
 
-export type ScriptReviewReportStore = Pick<WorkshopBlobStorePort<'private'>, 'get' | 'head' | 'put'>;
+export type ScriptReviewReportStore = Pick<WorkshopBlobStorePort<'private'>, 'get' | 'head' | 'put' | 'delete'>;
 /** Reading needs only `get`, so pages can bind a read-only private store. */
 export type ScriptReviewReportReader = Pick<ScriptReviewReportStore, 'get'>;
+/** Deleting needs only `head` and `delete`, so report cleanup cannot write reports. */
+export type ScriptReviewReportEraser = Pick<ScriptReviewReportStore, 'head' | 'delete'>;
 
 type ReportedAttempt = Pick<
   ScriptReviewAttempt,
@@ -54,6 +56,16 @@ export class ScriptReviewReportIntegrityError extends Error {
   constructor(message: string, options?: ErrorOptions) {
     super(message, options);
     this.name = 'ScriptReviewReportIntegrityError';
+  }
+}
+
+/** The object was still present after its verified delete; deleting again may succeed. */
+export class ScriptReviewReportDeleteUnconfirmedError extends Error {
+  readonly code = 'SCRIPT_REVIEW_REPORT_DELETE_UNCONFIRMED';
+
+  constructor(options?: ErrorOptions) {
+    super('Script Review report object is still present after its delete', options);
+    this.name = 'ScriptReviewReportDeleteUnconfirmedError';
   }
 }
 
@@ -161,4 +173,33 @@ export async function readScriptReviewReport(
     throw new ScriptReviewReportIntegrityError('Script Review report does not match its attempt');
   }
   return report;
+}
+
+/**
+ * Deletes exactly the report object its attempt recorded. An absent object is
+ * already gone. Reports are written once, so an object whose size or ETag
+ * differs from the descriptor is never touched and is an integrity error.
+ */
+export async function deleteScriptReviewReport(
+  store: ScriptReviewReportEraser,
+  input: Readonly<{
+    packageRecordId: string;
+    attemptId: string;
+    submissionId: string;
+    report: Pick<ScriptReviewReportDescriptor, 'pathname' | 'byteLength' | 'etag'>;
+    signal?: AbortSignal;
+  }>,
+): Promise<void> {
+  const pathname = reportPathname(input.packageRecordId, input);
+  if (input.report.pathname !== pathname) {
+    throw new ScriptReviewReportIntegrityError('Script Review report is not owned by its attempt');
+  }
+  const options = input.signal === undefined ? {} : { signal: input.signal };
+  const current = await store.head(pathname, options);
+  if (current === null) return;
+  if (current.size !== input.report.byteLength || !sameWorkshopBlobEtag(current.etag, input.report.etag)) {
+    throw new ScriptReviewReportIntegrityError('Script Review report object was replaced');
+  }
+  await store.delete(pathname, { ...options, ifMatch: input.report.etag });
+  if (await store.head(pathname, options) !== null) throw new ScriptReviewReportDeleteUnconfirmedError();
 }

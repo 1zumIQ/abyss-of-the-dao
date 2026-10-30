@@ -224,9 +224,9 @@ Capability extraction status:
   and gate views (`/access/*`), package and release moderation (`/moderation/*`)
   and administration views, routes, card-manifest and cleanup administration
   (`/administration/*`). Moderation writes through its own Registry availability
-  port and cleanup administration receives the Assets private-image transition and
-  Publication failure decoder, so Governance stays below the capabilities it
-  manages. Cleanup's scheduled lane orchestration and overdue-resource evidence
+  port and cleanup administration receives the Assets private-image transition,
+  the Publication failure decoder and Script Review's report cleanup overdue and
+  lock reads, so Governance stays below the capabilities it manages. Cleanup's scheduled lane orchestration and overdue-resource evidence
   also belong to Governance; Workshop supplies Outbox reconciliation and the
   Registry wakeup. Workshop composes those operations (`api/admin/**/_lib`), binds the
   access flag provider and keeps the proxy route classification in
@@ -312,7 +312,12 @@ Capability extraction status:
   record (`/domain/decision-evidence`, `/server/decision-participant`), the
   administrator retry (`/domain/transport`, `/server/retry`) and the client
   analysis section with its data hook (`/ui/AnalysisSection`,
-  `/ui/data/hooks`) integrate it with Review. Its private `src/sandbox` runner is the Node
+  `/ui/data/hooks`) integrate it with Review. Report cleanup
+  (`/server/report-cleanup-participant`, `/server/report-cleanup`,
+  `/server/drizzle-report-cleanup-persistence`) receives the report descriptors
+  Editor's unpublished package deletion hands off through its neutral port
+  (`@daoyuan/editor/authoring/server/package-deletion-participant`) and deletes
+  those objects. Its private `src/sandbox` runner is the Node
   program the Sandbox image runs, and `/testing/script-fixtures` and
   `/testing/report-fixtures` are the script corpus and formal reports that unit
   tests share. Workshop binds admission after each committed
@@ -323,9 +328,13 @@ Capability extraction status:
   builds the Sandbox image from a copy of the runner, and
   `apps/workshop/tooling/script-review` uploads the Tavern Helper snapshot.
   Workshop binds the decision participant in `platform/review`, the analysis
-  view and retry in `platform/script-review`, serves them under
-  `api/review/submissions/[submissionId]/script-review`, and mounts the section
-  through the review page's `ReviewSubmissionWithAnalysis` wrapper.
+  view, retry, package deletion participant and report cleanup runtime in
+  `platform/script-review`, serves the view and retry under
+  `api/review/submissions/[submissionId]/script-review`, mounts the section
+  through the review page's `ReviewSubmissionWithAnalysis` wrapper while the
+  `workshop-script-review` Flagship key is on (`platform/access/script-review`),
+  consumes the report cleanup Queue in `platform/providers/cloudflare`, and
+  `apps/workshop/tooling/storage` keeps the optional-artifact lifecycle rule.
 - Editor is complete. `@daoyuan/editor` owns, besides the draft change model and
   reusable editor components, the authoring read models and contracts
   (`/authoring/domain`), the authoring queries, commands, Submission admission
@@ -404,7 +413,7 @@ Packages may serve a single app under the capability rule above. This table reco
 | ui | Radix/shadcn, cn, semantic tokens, neutral topbar/shell/account settings/legal consent/Markdown/Image/Dialog/Drawer/window virtualizer and full-site preloader primitives; neutral section headings, notices, help hints, loading indicators and refresh actions; the neutral text, Markdown and CSS code editors and Markdown view tabs; business-free host-embedding mechanisms (capability detection, random IDs, parent-window lookup, window-module injection, iframe permissions, embed frame copy/diagnostics) | per-component paths, `/cn`, `/tokens.css`, `/window-virtualizer`, `/stable-random`, `/app-entrance`, `/section-head`, `/notice`, `/help-hint`, `/text-code-editor`, `/text-code-editor/*`, `/markdown-view-tabs`, `/embed/*` |
 | modal | shared detail frame, entry layout, media, portrait controls, mobile cover, focus/scroll/close lifecycle, styles and behavior tests, plus common iframe protocols and lifecycle bridges; no concrete App routes or authorization | `/frame`, `/frame/backdrop-dismiss`, `/entry`, `/media`, `/portrait-controls`, `/vertical-cover`, `/embed/protocol/*`, `/embed/ui/*`, `/styles.css`; protocol imports do not acquire React |
 | i18n | supported `en`/`zh` locales, request negotiation, internal locale paths, translation/interpolation, durable browser preference and React context | `/core`, `/middleware`, `/routing`, `/browser`, `/react` |
-| script-review | advisory script analysis attempt, failure and formal report contracts; server attempt admission, repositories, Workflow dispatch persistence and private report storage; analysis Workflow core and stage interfaces; JS-X-Ray, webcrack, classification and Agent review stages, their Sandbox runner protocol and the private Node runner; Agent settings policy and the Tavern Helper snapshot pin; the report view model and client report panel; the review page's analysis view, decision analysis record and administrator retry with the client analysis section and its data hook; the shared script fixture corpus and report fixtures | `/domain/*`, `/server/*`, `/workflow/*`, `/ui/ReportPanel`, `/ui/AnalysisSection`, `/ui/data/hooks`, `/testing/script-fixtures`, `/testing/report-fixtures` |
+| script-review | advisory script analysis attempt, failure and formal report contracts; server attempt admission, repositories, Workflow dispatch persistence and private report storage; analysis Workflow core and stage interfaces; JS-X-Ray, webcrack, classification and Agent review stages, their Sandbox runner protocol and the private Node runner; Agent settings policy and the Tavern Helper snapshot pin; the report view model and client report panel; the review page's analysis view, decision analysis record and administrator retry with the client analysis section and its data hook; report cleanup of deleted unpublished packages; the shared script fixture corpus and report fixtures | `/domain/*`, `/server/*`, `/workflow/*`, `/ui/ReportPanel`, `/ui/AnalysisSection`, `/ui/data/hooks`, `/testing/script-fixtures`, `/testing/report-fixtures` |
 | search | query/pinyin, matching/ranking, substring/Orama runtime, search document/manifest formats, index build/restoration, resource integrity, provider cache and fallback; no Content/Data/App dependency | `/provider`, `/ranking`, `/query`, `/query/pinyin`, `/orama`, `/substring`, `/contracts`, `/resource`, `/artifacts-provider`, `/build` (Node-only) |
 | content | game-version authority and card identity, character/lore/fortune/terms models and permanent character identities, image and Wiki Modal asset contracts, content-specific version and entity/index admission semantics | exact capability subpaths, `/character/registry` |
 | applause | Applause contracts and periods/rankings, runtime protocol and codecs, client store, feature UI and rank badge, the Wiki embed client, ranking snapshots and cache, Redis repository, Lua scripts and their generator, the HTTP handlers over a deployment's runtime services, failure log, trusted origins and CDN headers, and the Applause Widget | `/domain/*`, `/protocol`, `/application`, `/client/*`, `/ui`, `/rank-badge`, `/embed`, `/server/*`, `/server/http`, `/widget` |
@@ -511,7 +520,7 @@ The active Cloudflare branches remain `dev-cf` for integration/Preview and
 
 Wiki, Scripts, and Check IP roots remain independent Vercel project roots; Workshop no longer has a Vercel build or `vercel.json`. Each `vercel.json` denies unmatched branches (`"**": false`), permits only `dev` automatic Preview, and disables `main` Production; minimatch-aware tests cover nested branches. These settings retain legacy `dev` Preview builds while blocking automatic Production and unrelated branches; they do not stop existing runtime/Cron behavior. Restoring any project requires completed quality gates and explicit release authorization.
 
-Current Cloudflare maintenance uses separate asset expiry, asset GC, publication cleanup, and Registry metadata queues. Two-hour Cron repairs pending outbox/scheduled reconciliation; ten-minute Workflow recovery handles expired stopped execution under fence/cooldown/attempt caps. Local config never proves remote Queue/hook/Registry availability.
+Current Cloudflare maintenance uses separate asset expiry, asset GC, publication cleanup, Script Review report cleanup, and Registry metadata queues. Two-hour Cron repairs pending outbox/scheduled reconciliation; ten-minute Workflow recovery handles expired stopped execution under fence/cooldown/attempt caps. Local config never proves remote Queue/hook/Registry availability.
 
 ## 12. Verification and invariants
 

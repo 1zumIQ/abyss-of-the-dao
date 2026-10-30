@@ -6,6 +6,11 @@ const mocks = vi.hoisted(() => ({
   readSubmissionScriptEntryIds: vi.fn(),
   admitInitialAttempt: vi.fn(),
   report: vi.fn(),
+  available: vi.fn(),
+}));
+
+vi.mock('#workshop/provider/production-access', () => ({
+  evaluateWorkshopScriptReviewAvailability: mocks.available,
 }));
 
 vi.mock('#workshop/provider/request-lifecycle', () => ({
@@ -51,6 +56,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   deferredTask = undefined;
   mocks.defer.mockImplementation((task: () => Promise<void>) => { deferredTask = task; });
+  mocks.available.mockResolvedValue(true);
   mocks.readSubmissionScriptEntryIds.mockResolvedValue({ ok: true, value: ['script'] });
   mocks.admitInitialAttempt.mockResolvedValue({
     ok: true,
@@ -93,4 +99,17 @@ it('reports each failed phase with its known outcome instead of throwing', async
     subsystem: 'script_review',
     workItemId: submission.submissionId,
   }));
+  // A failed dispatch follows a committed attempt, which its record names.
+  expect(mocks.report.mock.calls[1]?.[1]).toMatchObject({ actionId: attemptId });
+});
+
+it('admits nothing while Script Review is unavailable', async () => {
+  mocks.available.mockResolvedValue(false);
+  deferWorkshopScriptReviewAdmission(submission, {});
+  await deferredTask?.();
+
+  expect(mocks.readSubmissionScriptEntryIds).not.toHaveBeenCalled();
+  expect(mocks.admitInitialAttempt).not.toHaveBeenCalled();
+  expect(mocks.dispatch).not.toHaveBeenCalled();
+  expect(mocks.report).not.toHaveBeenCalled();
 });
