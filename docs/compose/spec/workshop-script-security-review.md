@@ -401,13 +401,32 @@ may be billed.
 | Layer | Covers | Classifier | Agent | Schedule |
 | --- | --- | --- | --- | --- |
 | Request | One request failing before any reply | AI Gateway `retries` on the binding call | AI SDK `maxRetries` on the turn | 3 attempts, about 1 and 2 seconds apart |
-| Model call | Requests still failing, or a reply lost mid-stream | Retries of the `classify risk` step, which asks every script again | Further review turns from a cleared conversation | 3 retries, after 30, 60 and 120 seconds |
+| Model call | Requests still failing, or a reply lost mid-stream | Retries of the `classify risk` step, which asks every script again | Restarts from a cleared conversation | 3 retries, after 30, 60 and 120 seconds |
 | Attempt | Everything above exhausted | An administrator's retry of the failed attempt | The same | Manual, a new attempt |
 
 An answer the model gave is not a failed call: a refusal or an unexpected model
-fails the classification stage without a retry, and an Agent turn that timed
-out, ended without an answer or gave an invalid answer is not run again. A
-malformed classifier response throws, so its step retries.
+fails the classification stage without a retry, an Agent turn that timed out is
+not run again, and an unusable Agent answer goes through the
+[answer gate](#agent-answer-gate). A malformed classifier response throws, so its
+step retries.
+
+### Agent answer gate
+
+An Agent's answer passes the same checks on both sides of the turn, so it can be
+corrected instead of costing a whole review:
+
+| Layer | Who runs it | What happens |
+| --- | --- | --- |
+| Self-check | The Agent, through its `check_review_answer` tool | The tool runs the answer schema and resolves every citation on a draft, reports each problem, and shows the code each comment cites |
+| Harness gate | The Workflow, after each turn | The answer schema and every citation are checked against the frozen source and views; the Agent's self-check is never trusted in their place |
+| Message return | `runAgentConversation`, which knows nothing of reviews | Rejected answers, schema failures and a turn without an answer return as a message starting a new round in the same conversation, at most twice |
+
+When the returns are used up, the failure stands: a citation that still does not
+resolve fails as `SCRIPT_REVIEW_AGENT_LOCATION_INVALID`, and an unusable answer as
+the stage's error. A problem the Agent cannot correct, such as a lost derived
+view or unverifiable source, fails at once. A conversation that restarts after a
+provider failure begins again from the first message, and returns already used
+still count. Other gates can reuse the conversation and its message return.
 
 The non-bypassed Agent stage uses `step.prompt()` with its idempotent submission,
 durable completion notification, Workflow wait and Zod result validation. Prompt
@@ -500,7 +519,7 @@ hooks, the upload command and the read-only administration route.
 | Materials | `review with agent: prepare workspace` reads the verified frozen review subject and writes, under `/workspace/review/`: `INDEX.md` (project-written; it names only entry IDs and paths), each script's authored content byte for byte (`scripts/<entryId>/source.txt`) and fields (`entry.json`: name, description, buttons, initial data, enabled state), the package summary and README, the tool findings and, when classification ran, its probabilities labelled as routing hints. Derived views stay where deobfuscation wrote them. It copies the pinned Tavern Helper snapshot's resources beside its projected `SKILL.md` in `/workspace/.agents/skills/tavern-helper/`, so file tools search them, and stores the settings for the review turn. |
 | References | The bundled `script-review` skill carries the review procedure and, as resources, the script-review sections of the [package script specification](./workshop-package-scripts.md), a generated copy a test keeps identical to its source; its revision is the SHA-256 of both. The `tavern-helper` skill is the uploaded snapshot (`src/`, `@types/`, `SKILL.md`, then `MANIFEST.json`) under `script-review/references/<commit>/` in the private bucket. A missing manifest, or one of another revision, is `SCRIPT_REVIEW_AGENT_REFERENCES_UNAVAILABLE` (retryable); a resource missing while the workspace is prepared fails that step. |
 | Tools | Each turn offers only `read`, `ls`, `find`, `grep`, `activate_skill`, `read_skill_resource` and Think's context loading and search tools, plus the SDK's final-answer tool; the instructions are a read-only context block. `write`, `edit`, `delete`, `exec`, `set_context`, skill scripts, fetching and any other tool are neither offered nor run: a call the model emits anyway is blocked. Nothing in the materials reaches the instructions, the prompt or the tool selection. |
-| Turn | One `step.prompt()` covers every analysed script, with the configured steps and timeout; the core caps each wait at 30 minutes. A turn the provider fails, such as a connection lost mid-reply, runs again from a cleared conversation on the [model retry](#model-call-retries) schedule, and each run is billed. A turn that ran out of time, ended without an answer or gave an invalid answer is not run again. The prompt names only the attempt and `INDEX.md`. The model is built for each turn from the stored settings, with the effort as provider options. |
+| Turn | One `step.prompt()` covers every analysed script, with the configured steps and timeout; the core caps each wait at 30 minutes. The conversation is [gated](#agent-answer-gate): an unusable answer returns to the Agent as a message, and a turn the provider fails restarts from a cleared conversation on the [model retry](#model-call-retries) schedule. Each round is billed. A turn that ran out of time is not run again. The prompt names only the attempt and `INDEX.md`. The model is built for each turn from the stored settings, with the effort as provider options. |
 | Answer | A per-run Zod schema: an overview, one summary for every analysed script exactly once, and at most 50 comments (fewer when the tool findings leave less of the report's 200) with the report comment's title, risk level, location and evidence rules, the script, the view (`original` or a derived view ID) and an explanation of at most 2,000 characters. Think validates it again when the Workflow resumes, unknown keys are dropped, and the overall review is the overview followed by each script's summary within its 20,000-character limit; a submission whose summaries cannot fit fails as `SCRIPT_REVIEW_AGENT_TOO_MANY_SCRIPTS` (not retryable). |
 | Locations | `review with agent: resolve locations` rereads the verified source and the listed derived views and resolves each comment's location (`\n`-counted lines, 1-based UTF-16 columns, exclusive end) in the real text. A location outside the text, splitting a character, naming only whitespace or citing a view the script does not have fails the stage as `SCRIPT_REVIEW_AGENT_LOCATION_INVALID` (retryable); nothing is dropped or clamped. Snippets are the resolved text, shortened to 4 KiB with a note. Comments are `agent` comments in the report. |
 | Failure | A turn past its timeout is `SCRIPT_REVIEW_AGENT_TIMEOUT` (retryable). A provider error, a turn without a final answer or an answer failing its schema throws and settles as `SCRIPT_REVIEW_AGENT_REVIEW_FAILED` (retryable). Unverifiable source is `SCRIPT_REVIEW_SOURCE_UNAVAILABLE`. A finished turn is only the stage's input: the Workflow still settles from every stage outcome. |
