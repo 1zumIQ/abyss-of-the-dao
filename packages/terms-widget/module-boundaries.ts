@@ -7,6 +7,7 @@ export default {
       'i18n.browser',
       'i18n.core',
       'shared-auth.external-auth-host',
+      'ui.clipboard',
       'ui.embed-capabilities',
       'ui.embed-frame-copy',
       'ui.embed-frame-diagnostics',

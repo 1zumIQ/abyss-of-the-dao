@@ -5,6 +5,7 @@ import { messages } from './messages';
 
 import { Badge } from '@daoyuan/ui/badge';
 import { Button } from '@daoyuan/ui/button';
+import { writeClipboardText } from '@daoyuan/ui/clipboard';
 import { useState } from 'react';
 
 import type { CardManifestAdministrationViewV1 } from '@daoyuan/workshop-governance/administration/domain';
@@ -19,13 +20,10 @@ function CopyableHash({
   const [copied, setCopied] = useState(false);
 
   async function copy() {
-    try {
-      await navigator.clipboard.writeText(value);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 2000);
-    } catch {
-      setCopied(false);
-    }
+    const result = await writeClipboardText(value, { operation: 'copy-card-manifest-hash' });
+    // Stay silent when every copy method fails; the hash is rendered beside this control.
+    setCopied(result.ok);
+    if (result.ok) window.setTimeout(() => setCopied(false), 2000);
   }
 
   return (
