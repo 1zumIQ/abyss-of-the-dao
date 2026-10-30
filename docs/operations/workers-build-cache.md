@@ -8,7 +8,7 @@ output cache does not support this Vinext project.
 ## Admission and ownership
 
 Only the two `daoyuan-workshop-preview` Workers Builds triggers receive
-`TURBO_API`, `TURBO_TEAM`, `TURBO_TOKEN` and
+`TURBO_API`, `TURBO_TEAM`, `WORKERS_BUILD_CACHE_TOKEN` and
 `TURBO_REMOTE_CACHE_SIGNATURE_KEY`. The endpoint is
 `https://daoyuan-turbo-cache.manyuchiq.workers.dev`.
 
@@ -26,6 +26,10 @@ Do not run `turbo login`/`link` or put these credentials in local environment
 files, GitHub Actions, application bindings or client configuration. API tokens
 and signature keys are secret build variables; only URL and namespace are plain
 build variables. The cache Worker receives its bearer token as a Worker secret.
+The entrypoint maps `WORKERS_BUILD_CACHE_TOKEN` to `TURBO_TOKEN` only after
+admission. Keeping the standard token out of trigger configuration prevents
+older branches from automatically overwriting signed results with unsigned
+artifacts. Inherited standard tokens alone do not enable this integration.
 
 Both namespaces accept only repository-controlled builds with their respective
 signature key. Branch builds share the branch namespace; they cannot produce a
@@ -98,7 +102,8 @@ caches; that local size limit is not an R2 bucket quota.
 The bucket has no public domain. Requests to the artifact API require the
 bearer secret; the upstream static dashboard shell is public but no statistics
 database is bound. Keep the service independent of application deployments.
-For token rotation, replace the Worker's bearer secret and both trigger tokens
+For token rotation, replace the Worker's `TURBO_TOKEN` secret and both triggers'
+`WORKERS_BUILD_CACHE_TOKEN` secrets
 together. Rotate each signature key independently; older signatures then miss
 and rebuild. To disable the integration, remove the four variables from the
 two Preview triggers. Existing builds continue correctly without the service.
