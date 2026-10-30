@@ -1,6 +1,6 @@
 import 'server-only';
 
-import type { LanguageModel } from 'ai';
+import { type LanguageModel, wrapLanguageModel } from 'ai';
 
 import {
   SCRIPT_REVIEW_AGENT_KEY_SECRET_PREFIX,
@@ -12,6 +12,16 @@ import { SCRIPT_REVIEW_AI_GATEWAYS } from './script-review-gateway';
 
 type AgentEnv = Readonly<Pick<Cloudflare.Env, 'AI' | 'DAOYUAN_ENVIRONMENT'>>;
 type ProviderOptions = Record<string, Record<string, string | boolean>>;
+type ProviderModel = Parameters<typeof wrapLanguageModel>[0]['model'];
+type StreamDelta = Readonly<{
+  type: 'text-delta' | 'reasoning-delta' | 'tool-input-delta';
+  id: string;
+  delta: string;
+  providerMetadata?: unknown;
+}>;
+
+// A review reads its answer once complete, so nothing needs a token as it arrives.
+const STREAM_DELTA_BATCH_CHARS = 4_096;
 
 /** The model a review turn uses and the per-call options that carry its effort. */
 export type ScriptReviewAgentModel = Readonly<{ model: LanguageModel; providerOptions: ProviderOptions }>;
@@ -48,16 +58,75 @@ export async function scriptReviewAgentCredentialAvailable(
     : await scriptReviewAgentProviderKey(env, provider) !== null;
 }
 
+function isStreamDelta(part: { type: string }): part is StreamDelta {
+  return part.type === 'text-delta' || part.type === 'reasoning-delta' || part.type === 'tool-input-delta';
+}
+
 /**
- * Builds the configured provider's model. Provider SDKs load only when a
- * review turn needs them; AI Gateway calls go through the Worker's AI binding
- * and the environment's gateway, which hold the provider credentials.
+ * Joins consecutive deltas of one content block. Think stores and forwards each
+ * stream part, and that work per token is most of a review turn's CPU, enough to
+ * pass the Durable Object limit. Deltas whose provider metadata differs stay
+ * apart, because that metadata can carry a reasoning signature.
  */
+function batchStreamDeltas<Part extends { type: string }>(): TransformStream<Part, Part> {
+  let pending: { -readonly [Key in keyof StreamDelta]: StreamDelta[Key] } | null = null;
+  let pendingMetadata: string | undefined;
+  const flush = (controller: TransformStreamDefaultController<Part>) => {
+    if (pending !== null) controller.enqueue(pending as unknown as Part);
+    pending = null;
+  };
+  return new TransformStream({
+    transform(part, controller) {
+      if (!isStreamDelta(part)) {
+        flush(controller);
+        controller.enqueue(part);
+        return;
+      }
+      const metadata = JSON.stringify(part.providerMetadata);
+      if (pending?.type === part.type && pending.id === part.id && pendingMetadata === metadata) {
+        pending.delta += part.delta;
+      } else {
+        flush(controller);
+        pending = { ...part };
+        pendingMetadata = metadata;
+      }
+      if (pending.delta.length >= STREAM_DELTA_BATCH_CHARS) flush(controller);
+    },
+    flush,
+  });
+}
+
+/** The configured provider's model, streaming batched deltas. */
 export async function createScriptReviewAgentModel(
   env: object & AgentEnv,
   settings: ScriptReviewAgentSettings,
   metadata: Readonly<Record<string, string>>,
 ): Promise<ScriptReviewAgentModel> {
+  const { model, providerOptions } = await createProviderModel(env, settings, metadata);
+  return {
+    model: wrapLanguageModel({
+      model,
+      middleware: {
+        wrapStream: async ({ doStream }) => {
+          const { stream, ...result } = await doStream();
+          return { ...result, stream: stream.pipeThrough(batchStreamDeltas()) };
+        },
+      },
+    }),
+    providerOptions,
+  };
+}
+
+/**
+ * Builds the configured provider's model. Provider SDKs load only when a
+ * review turn needs them; AI Gateway calls go through the Worker's AI binding
+ * and the environment's gateway, which hold the provider credentials.
+ */
+async function createProviderModel(
+  env: object & AgentEnv,
+  settings: ScriptReviewAgentSettings,
+  metadata: Readonly<Record<string, string>>,
+): Promise<Readonly<{ model: ProviderModel; providerOptions: ProviderOptions }>> {
   const { provider, model, effort } = settings;
   const baseURL = provider.baseUrl ?? undefined;
   switch (provider.access) {

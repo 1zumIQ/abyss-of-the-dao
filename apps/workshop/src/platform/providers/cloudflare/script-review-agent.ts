@@ -230,6 +230,8 @@ export class WorkshopScriptReviewAgent extends Think<CloudflareEnv> {
       // Retries beyond the first attempt. A reply lost mid-stream is the Workflow's to retry.
       maxRetries: SCRIPT_REVIEW_MODEL_REQUEST_RETRY.maxAttempts - 1,
       providerOptions,
+      // Traces otherwise name the Agent after its minified class, a new name each build.
+      telemetry: { functionId: 'WorkshopScriptReviewAgent' },
     };
   }
 
