@@ -51,6 +51,8 @@ import { readScriptReviewSdkManifest, scriptReviewSdkObjectKey } from './script-
 const SCRIPT_REVIEW_AGENT_BINDING = 'WORKSHOP_SCRIPT_REVIEW_AGENT';
 const SCRIPT_REVIEW_WORKFLOW_BINDING = 'WORKSHOP_SCRIPT_REVIEW_WORKFLOW';
 /** Where the Agent keeps the settings its review turn uses, fixed when the materials are prepared. */
+/** Long enough for the release call to return to the Workflow before the Agent aborts. */
+const RELEASE_DESTROY_DELAY_SECONDS = 5;
 const SETTINGS_KEY = 'script-review:settings';
 /** Where the Agent keeps what its answer is checked against, fixed with the settings. */
 const ANSWER_CONTEXT_KEY = 'script-review:answer-context';
@@ -152,10 +154,11 @@ export class WorkshopScriptReviewAgent extends Think<CloudflareEnv> {
   /**
    * Releases the attempt's Agent once its analysis is settled: the review
    * materials, conversation and settings all go with its storage, and the
-   * sandbox with its container. Destroying aborts the object, so it runs on the
-   * Agent's own alarm and this call returns first; a repeated release schedules
-   * it once. A failed sandbox release is reported, and its inactivity timeout
-   * still stops the container.
+   * sandbox with its container. Destroying aborts the object and fails any call
+   * still in flight, for good on the Workflow's stub, so it runs on the Agent's
+   * own alarm once this call has returned; a repeated release schedules it once.
+   * A failed sandbox release is reported, and its inactivity timeout still stops
+   * the container.
    */
   async releaseReview(): Promise<void> {
     try {
@@ -170,7 +173,7 @@ export class WorkshopScriptReviewAgent extends Think<CloudflareEnv> {
         errorProjection: { kind: 'ScriptReviewSandboxError', phase: 'agent' },
       });
     }
-    await this.schedule(0, 'destroy', undefined, { idempotent: true });
+    await this.schedule(RELEASE_DESTROY_DELAY_SECONDS, 'destroy', undefined, { idempotent: true });
   }
 
   /** The tools a review turn adds to the SDK's file tools. */
