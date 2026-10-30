@@ -101,6 +101,7 @@ export default {
       'ui.badge',
       'ui.button',
       'ui.checkbox',
+      'ui.clipboard',
       'ui.cn',
       'ui.feedback',
       'ui.field',

@@ -13,6 +13,7 @@
     "./breadcrumb": "./src/components/breadcrumb.tsx",
     "./button": "./src/components/button.tsx",
     "./checkbox": "./src/components/checkbox.tsx",
+    "./clipboard": "./src/clipboard.ts",
     "./cn": "./src/lib/cn.ts",
     "./diagnostics": "./src/components/diagnostics.tsx",
     "./diagnostics-upload": "./src/components/diagnostics-upload.tsx",
