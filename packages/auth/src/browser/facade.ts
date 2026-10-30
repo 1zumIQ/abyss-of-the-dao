@@ -1245,8 +1245,7 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
           return;
         }
         const credential = Object.freeze({
-          privateKey: keyResult.value.key.privateKey,
-          publicJwk: keyResult.value.key.publicJwk,
+          ...keyResult.value.key,
           grant: polled.value.grant,
         }) satisfies AuthDpopPersistentCredential;
         const installed = await this.#ports.dpopStorage.writeCredential(
@@ -2396,10 +2395,15 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
       };
     }
     const generation = persistent.generation;
-    const key: AuthDpopKeyHandle = Object.freeze({
-      privateKey: persistent.credential.privateKey,
-      publicJwk: persistent.credential.publicJwk,
-    });
+    const key: AuthDpopKeyHandle = Object.freeze('privateKeySeed' in persistent.credential
+      ? {
+          privateKeySeed: persistent.credential.privateKeySeed,
+          publicJwk: persistent.credential.publicJwk,
+        }
+      : {
+          privateKey: persistent.credential.privateKey,
+          publicJwk: persistent.credential.publicJwk,
+        });
     const exchangeUrl = new URL(
       '/api/auth/dpop/token',
       this.#ports.navigation.currentOrigin(),

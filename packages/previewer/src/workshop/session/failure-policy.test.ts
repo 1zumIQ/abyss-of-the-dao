@@ -91,6 +91,24 @@ describe('Workshop Tavern apply-plan failure presentation', () => {
     },
   );
 
+  it.each(['CRYPTO_ALGORITHM_UNSUPPORTED', 'CRYPTO_OPERATION_FAILED'] as const)(
+    'presents and reports a Worker %s as verification, not as the check engine', (reason) => {
+      const result = classifyWorkshopPreviewFailure(new WorkshopPreviewWorkerActionError({
+        category: 'internal',
+        code: 'INTERNAL',
+        stage: null,
+        diagnostic: { stage: 'snapshot-import', code: 'TAVERN_SNAPSHOT_IMPORT_FAILED' },
+        crypto: { reason, algorithm: 'SHA-256', operation: 'digest' },
+      }));
+      expect(result.ui?.error).toMatchObject({
+        code: 'verification-unavailable',
+        diagnosticCode: 'TAVERN_SNAPSHOT_IMPORT_FAILED',
+        retryable: reason === 'CRYPTO_OPERATION_FAILED',
+      });
+      expect(result.report?.projection).toMatchObject({ code: 'TAVERN_SNAPSHOT_IMPORT_FAILED', reason });
+    },
+  );
+
   it('uses the optional reason for preset guidance and retains generic historical failures', () => {
     const failure = { category: 'action', code: 'PACKAGE_SELECTION_INVALID', stage: null } as const;
     const historical = classifyWorkshopPreviewFailure(new WorkshopPreviewWorkerActionError(failure));

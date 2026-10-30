@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     "./ed25519": "./src/ed25519.ts",
+    "./ed25519-keys": "./src/ed25519-keys.ts",
     "./errors": "./src/errors.ts",
     "./native": "./src/native.ts",
     "./p256": "./src/p256.ts",
