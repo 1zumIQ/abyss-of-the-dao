@@ -1,0 +1,18 @@
+{
+  "$schema": "https://raw.githubusercontent.com/cloudflare/workers-sdk/main/packages/wrangler/config-schema.json",
+  "name": "daoyuan-turbo-cache",
+  "compatibility_date": "2026-10-30",
+  "upload_source_maps": true,
+  "observability": {
+    "enabled": true
+  },
+  "vars": {
+    "BUCKET_OBJECT_EXPIRATION_HOURS": 168
+  },
+  "r2_buckets": [
+    {
+      "binding": "R2_STORE",
+      "bucket_name": "daoyuan-turbo-cache"
+    }
+  ]
+}

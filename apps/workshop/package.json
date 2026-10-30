@@ -47,6 +47,7 @@
     "preview:vinext-auth": "node --import tsx tooling/environment/run-cloudflare-artifact-preview.ts",
     "build": "tsx tooling/deployment/run.ts build",
     "build:cloudflare": "tsx tooling/deployment/run.ts build cloudflare",
+    "build:cloudflare:compile": "vinext build",
     "deploy:prepare:cloudflare:preview": "tsx tooling/deployment/run.ts prepare cloudflare preview",
     "deploy:prepare:cloudflare:production": "tsx tooling/deployment/run.ts prepare cloudflare production",
     "deploy:publish:cloudflare:preview": "tsx tooling/deployment/run.ts publish cloudflare preview",

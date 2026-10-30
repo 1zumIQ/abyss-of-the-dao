@@ -15,6 +15,7 @@ import {
   cloudflareDeploymentProvider,
   publishCloudflareWorkersBuildArtifact,
 } from './providers/cloudflare';
+import { workersBuildCache } from './build-cache';
 
 const projectRoot = resolve(import.meta.dirname, '../..');
 const monorepoRoot = resolve(projectRoot, '../..');
@@ -30,10 +31,12 @@ async function prepare(environment: NodeJS.ProcessEnv): Promise<void> {
     input,
   );
   isolatedEnvironment[SENTRY_SOURCE_MAPS_ENV] = 'true';
+  const cache = workersBuildCache(isolatedEnvironment);
   await runCommand(
     resolve(monorepoRoot, 'node_modules/.bin/turbo'),
-    ['run', 'typecheck', 'lint', '--filter=@daoyuan/workshop...'],
-    { cwd: monorepoRoot, environment: isolatedEnvironment },
+    ['run', 'typecheck', 'lint', '--filter=@daoyuan/workshop...',
+      ...cache.arguments],
+    { cwd: monorepoRoot, environment: cache.environment },
   );
   await cloudflareDeploymentProvider.build({
     environment: isolatedEnvironment,
