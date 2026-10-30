@@ -306,8 +306,8 @@ it('releases its sandbox, then destroys itself on its own alarm, once', async ()
   Object.defineProperty(agent, 'schedule', { value: schedule });
   await agent.releaseReview();
   expect(sandbox.release).toHaveBeenCalledOnce();
-  // Destroying aborts the object, which would fail this call if it ran inline.
-  expect(schedule).toHaveBeenCalledExactlyOnceWith(0, 'destroy', undefined, { idempotent: true });
+  // Destroying aborts the object, which fails this call if the alarm fires before it returns.
+  expect(schedule).toHaveBeenCalledExactlyOnceWith(5, 'destroy', undefined, { idempotent: true });
 });
 
 it('still destroys itself when its sandbox cannot be released', async () => {
