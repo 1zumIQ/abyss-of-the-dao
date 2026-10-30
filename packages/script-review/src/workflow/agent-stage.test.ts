@@ -85,6 +85,7 @@ function harness(options: Readonly<{
     credentialAvailable: vi.fn(async () => true),
     referencesAvailable: vi.fn(async () => true),
     prepare: vi.fn(async () => undefined),
+    clearTurn: vi.fn(async () => undefined),
     ...options.runtime,
   };
   const read = options.subject === undefined ? subject : options.subject;
@@ -102,17 +103,28 @@ function harness(options: Readonly<{
 }
 
 /** A Workflow step whose prompt returns the turn's answer after the SDK's own schema validation. */
-function fakeStep(result: unknown) {
+function fakeStep(...results: readonly unknown[]) {
   const prompts: Parameters<ScriptReviewAgentStep['prompt']>[1][] = [];
+  const promptNames: string[] = [];
+  const sleeps: string[] = [];
   const step: ScriptReviewAgentStep = {
     do: async (_name, callback) => callback(),
-    async prompt(_name, options) {
+    async prompt(name, options) {
       prompts.push(options);
+      promptNames.push(name);
+      const result = results[Math.min(prompts.length, results.length) - 1];
       if (result instanceof Error) throw result;
       return options.output.parse(result);
     },
+    async sleep(_name, duration) {
+      sleeps.push(duration);
+    },
   };
-  return { step, prompts };
+  return { step, prompts, promptNames, sleeps };
+}
+
+function providerFailure(message = 'connection lost mid-reply') {
+  return Object.assign(new Error(message), { name: 'ThinkPromptError' });
 }
 
 async function configuredSettings(stage: Pick<ScriptReviewStages, 'configureAgent'>) {
@@ -237,6 +249,44 @@ describe('Script Review Agent stage', () => {
     // An answer that skips a script fails the SDK's validation and is surfaced too.
     const partial = { ...answer(), scripts: [answer().scripts[0]] };
     await expect(review(stage, fakeStep(partial).step)).rejects.toThrow();
+  });
+
+  it('runs a turn the provider failed again from a clear conversation, with growing delays', async () => {
+    const { stage, runtime } = harness();
+    const fake = fakeStep(providerFailure(), providerFailure(), providerFailure(), answer());
+    await expect(review(stage, fake.step)).resolves.toMatchObject({ outcome: 'succeeded' });
+    expect(fake.promptNames).toEqual(['review', 'review retry 1', 'review retry 2', 'review retry 3']);
+    expect(fake.sleeps).toEqual(['30 seconds', '60 seconds', '120 seconds']);
+    expect(runtime.clearTurn).toHaveBeenCalledTimes(3);
+  });
+
+  it('surfaces the provider failure once the retries are used up', async () => {
+    const { stage } = harness();
+    const failure = providerFailure();
+    const fake = fakeStep(failure);
+    await expect(review(stage, fake.step)).rejects.toBe(failure);
+    expect(fake.prompts).toHaveLength(4);
+  });
+
+  it.each([
+    ['ended without an answer', providerFailure('Model ended the turn without calling the think_final_answer tool')],
+    ['failed its schema', Object.assign(new Error('invalid'), { name: 'ThinkPromptValidationError' })],
+    ['was aborted', Object.assign(new Error('aborted'), { name: 'ThinkPromptAbortedError' })],
+  ])('does not run a turn again that %s', async (_case, failure) => {
+    const { stage, runtime } = harness();
+    const fake = fakeStep(failure);
+    await expect(review(stage, fake.step)).rejects.toBe(failure);
+    expect(fake.prompts).toHaveLength(1);
+    expect(runtime.clearTurn).not.toHaveBeenCalled();
+  });
+
+  it('does not run a turn again that ran out of time', async () => {
+    const { stage } = harness();
+    const fake = fakeStep(Object.assign(new Error('waited'), { name: 'ThinkPromptTimeoutError' }));
+    await expect(review(stage, fake.step)).resolves.toMatchObject({
+      failure: { code: 'SCRIPT_REVIEW_AGENT_TIMEOUT' },
+    });
+    expect(fake.prompts).toHaveLength(1);
   });
 
   it('prompts nothing when the frozen source no longer verifies', async () => {

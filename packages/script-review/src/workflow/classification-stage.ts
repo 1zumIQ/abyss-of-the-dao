@@ -14,6 +14,7 @@ import {
 } from './classifier';
 import { readScriptReviewStageSources, type ScriptReviewSourceReader } from './script-sources';
 import {
+  SCRIPT_REVIEW_MODEL_REQUEST_RETRY,
   SCRIPT_REVIEW_SOURCE_UNAVAILABLE,
   SCRIPT_REVIEW_STAGE_BUDGET_MS,
   scriptReviewStageFailed as failed,
@@ -23,8 +24,11 @@ import {
   type ScriptReviewStages,
 } from './stages';
 
-/** One minute per request, which starts only while the stage budget still covers it. */
+/** One minute per request attempt. */
 const REQUEST_MS = 60_000;
+/** A request and its gateway retries, which starts only while the stage budget still covers it. */
+const REQUEST_BUDGET_MS = SCRIPT_REVIEW_MODEL_REQUEST_RETRY.maxAttempts * REQUEST_MS
+  + (2 ** (SCRIPT_REVIEW_MODEL_REQUEST_RETRY.maxAttempts - 1) - 1) * SCRIPT_REVIEW_MODEL_REQUEST_RETRY.retryDelayMs;
 /** Requests in flight at once, below the Workers limit of six open connections. */
 const CONCURRENCY = 4;
 
@@ -94,12 +98,13 @@ export function createScriptReviewClassificationStage<Transaction>(options: Scri
       const deadline = now() + SCRIPT_REVIEW_STAGE_BUDGET_MS;
       async function classifyScript({ entryId, request }: ScriptRequest): Promise<Classified | Failed> {
         // A request the budget cannot cover would end as a gateway error and a step retry, not a timeout.
-        if (deadline - now() < REQUEST_MS) return FAILURES.timeout;
+        if (deadline - now() < REQUEST_BUDGET_MS) return FAILURES.timeout;
         const result = await options.classifier.decide({
           model: SCRIPT_REVIEW_CLASSIFIER_MODEL,
           request,
           metadata: { attemptId: input.attemptId, entryId, questionSetId: SCRIPT_REVIEW_QUESTION_SET_ID },
           timeoutMs: REQUEST_MS,
+          retries: SCRIPT_REVIEW_MODEL_REQUEST_RETRY,
         });
         if (result.kind === 'unavailable') return FAILURES.unavailable;
         const answer = decodeScriptReviewDecisions(result.body);
