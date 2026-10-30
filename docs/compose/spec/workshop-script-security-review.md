@@ -410,6 +410,17 @@ not run again, and an unusable Agent answer goes through the
 [answer gate](#agent-answer-gate). A malformed classifier response throws, so its
 step retries.
 
+### Agent stream batching
+
+Think stores each stream part durably and forwards it through the AI SDK's
+stream layers, and that work per token is most of a review turn's CPU. A review
+runs as one long Durable Object invocation under the Worker's `limits.cpu_ms`, so
+a long turn can pass it and reset the object. The Agent's model therefore joins
+consecutive deltas of one content block, up to 4,096 characters, right after the
+provider. Nothing reads a review's tokens as they arrive. Deltas whose provider
+metadata differs stay apart, because that metadata can carry a reasoning
+signature. Parsing and validating each provider event still happens per token.
+
 ### Agent answer gate
 
 An Agent's answer passes the same checks on both sides of the turn, so it can be
