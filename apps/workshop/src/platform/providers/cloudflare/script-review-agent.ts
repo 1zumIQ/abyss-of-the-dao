@@ -1,5 +1,8 @@
 import 'server-only';
 
+import { tool } from 'ai';
+import { z } from 'zod';
+
 import {
   skills,
   Think,
@@ -19,9 +22,13 @@ import {
   SCRIPT_REVIEW_SKILL,
   SCRIPT_REVIEW_SKILL_ENTRY,
   SCRIPT_REVIEW_SKILLS_ROOT,
+  checkScriptReviewAgentAnswer,
+  SCRIPT_REVIEW_ANSWER_CHECK_TOOL,
   scriptReviewAgentToolAllowed,
   scriptReviewProjectDocumentsRevision,
+  type ScriptReviewAgentAnswerContext,
   type ScriptReviewAgentFile,
+  type ScriptReviewAgentViewReader,
 } from '@daoyuan/script-review/workflow/agent-review';
 import {
   SCRIPT_REVIEW_DERIVED_VIEW_ROOT,
@@ -45,6 +52,8 @@ const SCRIPT_REVIEW_AGENT_BINDING = 'WORKSHOP_SCRIPT_REVIEW_AGENT';
 const SCRIPT_REVIEW_WORKFLOW_BINDING = 'WORKSHOP_SCRIPT_REVIEW_WORKFLOW';
 /** Where the Agent keeps the settings its review turn uses, fixed when the materials are prepared. */
 const SETTINGS_KEY = 'script-review:settings';
+/** Where the Agent keeps what its answer is checked against, fixed with the settings. */
+const ANSWER_CONTEXT_KEY = 'script-review:answer-context';
 /** Reference files fetched from the private bucket at once. */
 const REFERENCE_READS = 8;
 
@@ -121,6 +130,7 @@ export class WorkshopScriptReviewAgent extends Think<CloudflareEnv> {
    */
   async prepareReview(input: Readonly<{
     settings: ScriptReviewAgentSettings;
+    answerContext: ScriptReviewAgentAnswerContext;
     files: readonly ScriptReviewAgentFile[];
   }>): Promise<void> {
     const { fs } = this.workspace;
@@ -139,6 +149,7 @@ export class WorkshopScriptReviewAgent extends Think<CloudflareEnv> {
     }
     await this.seedTavernHelper();
     await this.ctx.storage.put(SETTINGS_KEY, input.settings);
+    await this.ctx.storage.put(ANSWER_CONTEXT_KEY, input.answerContext);
   }
 
   /**
@@ -165,6 +176,37 @@ export class WorkshopScriptReviewAgent extends Think<CloudflareEnv> {
         skills: [SCRIPT_REVIEW_TAVERN_HELPER.skill],
       }),
     ];
+  }
+
+  /** The Workflow's answer checks, offered so a draft can pass them before it is given. */
+  override getTools() {
+    return {
+      [SCRIPT_REVIEW_ANSWER_CHECK_TOOL]: tool({
+        description: 'Runs the checks your final answer must pass on a draft of it, and shows the code each comment cites.',
+        inputSchema: z.object({ answer: z.record(z.string(), z.unknown()).describe('The complete draft answer') }),
+        execute: ({ answer }) => this.checkAnswer(answer),
+      }),
+    };
+  }
+
+  private async checkAnswer(answer: unknown) {
+    const context = await this.ctx.storage.get<ScriptReviewAgentAnswerContext>(ANSWER_CONTEXT_KEY);
+    if (context === undefined) throw new Error('The Script Review Agent has no prepared review');
+    const readView: ScriptReviewAgentViewReader = async (entryId, view) => {
+      if (view.kind === 'derived') {
+        const known = context.derivedViews.find((candidate) => (
+          candidate.entryId === entryId && candidate.derivedViewId === view.derivedViewId
+        ));
+        return known === undefined ? null : this.readDerivedView(known);
+      }
+      try {
+        return await this.workspace.fs.readFile(`${SCRIPT_REVIEW_MATERIALS_ROOT}/scripts/${relativePath(entryId)}/source.txt`, 'utf8');
+      } catch (error) {
+        if (isMissingFile(error)) return null;
+        throw error;
+      }
+    };
+    return checkScriptReviewAgentAnswer(answer, context, readView);
   }
 
   /** Standing instructions, kept apart from submitted material and fixed for every turn. */

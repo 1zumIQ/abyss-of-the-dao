@@ -80,6 +80,9 @@ const settings = {
 } as const;
 
 /** An Agent with a workspace, storage and the private bucket, as the SDK and Worker give it. */
+const checkedEntryId = 'entry_019b1022-8a8e-7a86-96e8-3d458ac37301';
+const answerContext = { scriptEntryIds: [checkedEntryId], derivedViews: [], toolComments: 0, summaryMax: 1000 };
+
 function preparedAgent(bucket = referenceBucket()) {
   const workspace = memoryFiles();
   const stored = new Map<string, unknown>();
@@ -147,6 +150,7 @@ it('prepares the review materials beside the derived views and copies the pinned
 
   await agent.prepareReview({
     settings,
+    answerContext,
     files: [
       { path: 'INDEX.md', content: '# Script review materials' },
       { path: 'scripts/entry_a/source.txt', content: 'fetch(url);' },
@@ -163,20 +167,48 @@ it('prepares the review materials beside the derived views and copies the pinned
 
   // A material path cannot leave its root or overwrite the derived views.
   for (const path of ['../escape', 'derived/entry_a/webcrack.js', 'scripts/../INDEX.md']) {
-    await expect(agent.prepareReview({ settings, files: [{ path, content: 'x' }] })).rejects.toThrow();
+    await expect(agent.prepareReview({ settings, answerContext, files: [{ path, content: 'x' }] })).rejects.toThrow();
   }
 });
 
 it('refuses to prepare a review without a complete Tavern Helper snapshot', async () => {
   const { agent } = preparedAgent(referenceBucket({ 'MANIFEST.json': JSON.stringify(manifest) }));
-  await expect(agent.prepareReview({ settings, files: [] })).rejects.toThrow('src/function/variables.ts');
+  await expect(agent.prepareReview({ settings, answerContext, files: [] })).rejects.toThrow('src/function/variables.ts');
   const { agent: unuploaded } = preparedAgent(referenceBucket({}));
-  await expect(unuploaded.prepareReview({ settings, files: [] })).rejects.toThrow('not available');
+  await expect(unuploaded.prepareReview({ settings, answerContext, files: [] })).rejects.toThrow('not available');
 });
 
 it('records messages and tool content for session replay', () => {
   const { agent } = preparedAgent();
   expect(agent).toMatchObject({ storeMessages: true, storeTools: true });
+});
+
+it('runs the gate checks on a draft of the answer', async () => {
+  const { agent, workspace } = preparedAgent();
+  await agent.prepareReview({ settings, answerContext, files: [] });
+  workspace.files.set(`/workspace/review/scripts/${checkedEntryId}/source.txt`, 'const a = 1;\n');
+  const draft = (endColumn: number) => ({
+    overview: 'Reviewed.',
+    scripts: [{ entryId: checkedEntryId, summary: 'Sets a constant.' }],
+    comments: [{
+      title: 'A constant',
+      riskLevel: 'low',
+      entryId: checkedEntryId,
+      view: { kind: 'original' },
+      location: { startLine: 1, startColumn: 1, endLine: 1, endColumn },
+      explanation: 'It sets a constant.',
+      evidence: 'demonstrated',
+    }],
+  });
+  const check = agent.getTools().check_review_answer!;
+  const run = (answer: unknown) => (check.execute as (input: unknown) => Promise<unknown>)({ answer });
+
+  await expect(run(draft(13))).resolves.toEqual({ ok: true, citedCode: ['const a = 1;'] });
+  await expect(run(draft(40))).resolves.toEqual({
+    ok: false,
+    problems: [expect.stringContaining('line 1 has 12 columns, so a column there can be at most 13')],
+  });
+  await expect(run({ overview: 'Reviewed.' })).resolves.toMatchObject({ ok: false });
 });
 
 it('offers a review turn only reading tools, with the prepared model and budget', async () => {
@@ -185,7 +217,7 @@ it('offers a review turn only reading tools, with the prepared model and budget'
   mocks.model.mockResolvedValue({ model, providerOptions: {} });
   await expect(agent.beforeTurn({ tools: {} } as never)).rejects.toThrow('no prepared review');
 
-  await agent.prepareReview({ settings, files: [] });
+  await agent.prepareReview({ settings, answerContext, files: [] });
   const tools = Object.fromEntries(['read', 'ls', 'find', 'grep', 'write', 'edit', 'delete', 'activate_skill',
     'read_skill_resource', 'run_skill_script', 'set_context'].map((name) => [name, {}]));
   await expect(agent.beforeTurn({ tools } as never)).resolves.toEqual({

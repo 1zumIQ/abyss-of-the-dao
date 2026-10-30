@@ -43,6 +43,22 @@ function isLowSurrogate(text: string, offset: number): boolean {
   return code >= 0xdc00 && code <= 0xdfff;
 }
 
+/** Why a location does not resolve, in terms the Agent can correct; `null` when it does. */
+export function scriptReviewLocationProblem(text: string, location: Location): string | null {
+  if (resolveScriptReviewLocation(text, location) !== null) return null;
+  const starts = lineStarts(text, /\n/gu);
+  const lineLength = (line: number) => (
+    (starts[line] === undefined ? text.length : starts[line]! - 1) - starts[line - 1]!
+  );
+  for (const [line, column] of [[location.startLine, location.startColumn], [location.endLine, location.endColumn]] as const) {
+    if (line > starts.length) return `line ${line} does not exist; the text has ${starts.length} lines`;
+    if (column - 1 > lineLength(line)) {
+      return `line ${line} has ${lineLength(line)} columns, so a column there can be at most ${lineLength(line) + 1}`;
+    }
+  }
+  return 'it is empty, ends before it starts, names only whitespace or splits a character';
+}
+
 /**
  * The text a report location names: `\n`-counted 1-based lines, 1-based UTF-16
  * columns and an exclusive end, as the publishing syntax rule reports them.
