@@ -14,7 +14,7 @@ import {
   type WorkshopTavernApplyPlanFailureEvidenceV1,
 } from '@daoyuan/previewer/domain/tavern-apply-rejection';
 
-import { WorkshopCryptoError } from '@daoyuan/domain/crypto';
+import { CryptoOperationError } from '@daoyuan/crypto/errors';
 
 import type {
   WorkshopPreviewWorkerFailure,
@@ -435,7 +435,7 @@ export function classifyWorkshopPreviewFailure(
       },
     };
   }
-  if (error instanceof WorkshopCryptoError) {
+  if (error instanceof CryptoOperationError) {
     // Directory and installation verification share one browser-crypto copy.
     return reportableDisposition(error, {
       code: 'verification-unavailable',
@@ -443,7 +443,7 @@ export function classifyWorkshopPreviewFailure(
       message: Object.freeze({ kind: 'registry', reason: error.reason }),
       retryable: error.reason === 'CRYPTO_OPERATION_FAILED',
       stage: null,
-    }, error.code, { reason: error.reason });
+    }, 'WORKSHOP_CRYPTO_FAILED', { reason: error.reason });
   }
   if (error instanceof WorkshopPreviewActionSupersededError) {
     return Object.freeze({ ui: null, report: null });

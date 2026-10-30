@@ -81,6 +81,7 @@ for (const hostname of ['127.0.0.1', 'tavern-review.invalid']) {
     const capabilities = await page.evaluate(() => ({
       secureContext: isSecureContext,
       randomUUID: typeof crypto.randomUUID,
+      // eslint-disable-next-line no-restricted-syntax -- This acceptance proves the page really lacks native SubtleCrypto.
       subtle: typeof crypto.subtle,
       getRandomValues: typeof crypto.getRandomValues,
     }));

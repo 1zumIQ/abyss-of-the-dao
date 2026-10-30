@@ -25,6 +25,7 @@
     "test:unit": "vitest run"
   },
   "dependencies": {
+    "@daoyuan/crypto": "workspace:*",
     "@daoyuan/schema": "workspace:*",
     "@sentry/browser": "catalog:",
     "@sentry/cloudflare": "catalog:",

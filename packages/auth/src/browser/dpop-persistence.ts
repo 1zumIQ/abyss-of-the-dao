@@ -10,6 +10,9 @@ import {
   type ConsumerPolicyId,
   type DaoyuanWikiLegalVersion,
 } from '@daoyuan/auth/contracts';
+import { supportsNativeCrypto } from '@daoyuan/crypto/native';
+import { signP256, verifyP256 } from '@daoyuan/crypto/p256';
+import { digestSha256 } from '@daoyuan/crypto/sha256';
 import { z } from 'zod';
 
 import type {
@@ -76,7 +79,6 @@ export type DpopGrantMetadata = Readonly<{
 
 type PersistentAdapterOptions = Readonly<{
   indexedDB?: IDBFactory;
-  crypto?: Crypto;
 }>;
 
 type DecodedPersistentState = Readonly<{
@@ -197,47 +199,27 @@ function bytesToBase64Url(bytes: Uint8Array): string {
     .replace(/=+$/gu, '');
 }
 
-async function jwkThumbprint(crypto: Crypto, jwk: z.infer<typeof publicP256JwkSchema>) {
+async function jwkThumbprint(jwk: z.infer<typeof publicP256JwkSchema>) {
   const canonical = JSON.stringify({
     crv: jwk.crv,
     kty: jwk.kty,
     x: jwk.x,
     y: jwk.y,
   });
-  const digest = await crypto.subtle.digest(
-    'SHA-256',
-    new TextEncoder().encode(canonical),
-  );
+  const digest = await digestSha256(new TextEncoder().encode(canonical));
   return bytesToBase64Url(new Uint8Array(digest));
 }
 
 async function validateCredential(
-  crypto: Crypto,
   credential: AuthDpopPersistentCredential,
   publicJwk: z.infer<typeof publicP256JwkSchema>,
 ): Promise<boolean> {
   const metadata = decodeDpopGrantMetadata(credential.grant);
-  if (!metadata || metadata.jkt !== await jwkThumbprint(crypto, publicJwk)) return false;
+  if (!metadata || metadata.jkt !== await jwkThumbprint(publicJwk)) return false;
   try {
-    const publicKey = await crypto.subtle.importKey(
-      'jwk',
-      publicJwk,
-      { name: 'ECDSA', namedCurve: 'P-256' },
-      false,
-      ['verify'],
-    );
     const challenge = new TextEncoder().encode('daoyuan-dpop-persistent-key:v2');
-    const signature = await crypto.subtle.sign(
-      { name: 'ECDSA', hash: 'SHA-256' },
-      credential.privateKey,
-      challenge,
-    );
-    return signature.byteLength === 64 && await crypto.subtle.verify(
-      { name: 'ECDSA', hash: 'SHA-256' },
-      publicKey,
-      signature,
-      challenge,
-    );
+    const signature = await signP256(credential.privateKey, challenge);
+    return signature.byteLength === 64 && await verifyP256(publicJwk, signature, challenge);
   } catch {
     return false;
   }
@@ -346,10 +328,10 @@ async function useDatabase<T>(
   }
 }
 
-function anonymousState(crypto: Crypto): AuthDpopPersistentState {
+function anonymousState(): AuthDpopPersistentState {
   return Object.freeze({
     schemaVersion: DPOP_PERSISTENT_STATE_SCHEMA_VERSION,
-    generation: crypto.randomUUID(),
+    generation: globalThis.crypto.randomUUID(),
     credential: null,
   });
 }
@@ -366,7 +348,6 @@ async function readRaw(database: IDBDatabase): Promise<unknown> {
 
 async function repairRecord(
   factory: IDBFactory,
-  crypto: Crypto,
   observed: unknown,
 ): Promise<AuthDpopPersistentState | null> {
   return useDatabase(factory, async (database) => {
@@ -389,7 +370,7 @@ async function repairRecord(
       await done;
       return null;
     }
-    const state = anonymousState(crypto);
+    const state = anonymousState();
     store.put(state, DPOP_ACTIVE_STATE_KEY);
     await done;
     return state;
@@ -398,7 +379,6 @@ async function repairRecord(
 
 async function readPersistentState(
   factory: IDBFactory,
-  crypto: Crypto,
 ): Promise<AuthDpopPersistentState> {
   for (let attempt = 0; attempt < 2; attempt += 1) {
     const raw = await useDatabase(factory, readRaw);
@@ -408,14 +388,13 @@ async function readPersistentState(
       || (
         decoded.publicJwk !== null
         && await validateCredential(
-          crypto,
           decoded.state.credential,
           decoded.publicJwk,
         )
       )
     );
     if (valid && decoded) return decoded.state;
-    const repaired = await repairRecord(factory, crypto, raw);
+    const repaired = await repairRecord(factory, raw);
     if (repaired) return repaired;
   }
   throw new DpopStorageError('DPoP state did not converge');
@@ -423,7 +402,6 @@ async function readPersistentState(
 
 async function mutatePersistentState(
   factory: IDBFactory,
-  crypto: Crypto,
   mutation: Readonly<{
     expectedGeneration?: string;
     credential: AuthDpopPersistentCredential | null;
@@ -449,7 +427,7 @@ async function mutatePersistentState(
     }
     const state = Object.freeze({
       schemaVersion: DPOP_PERSISTENT_STATE_SCHEMA_VERSION,
-      generation: crypto.randomUUID(),
+      generation: globalThis.crypto.randomUUID(),
       credential: mutation.credential === null
         ? null
         : Object.freeze({ ...mutation.credential }),
@@ -464,43 +442,36 @@ function storageFailure(): AuthDpopStorageFailure {
   return { kind: 'failure', reason: 'storage-unavailable' };
 }
 
-function isSupported(factory: IDBFactory | undefined, crypto: Crypto | undefined): boolean {
-  return Boolean(
-    factory
-    && crypto?.subtle
-    && typeof crypto.randomUUID === 'function'
-    && typeof crypto.subtle.digest === 'function'
-    && typeof crypto.subtle.importKey === 'function'
-    && typeof crypto.subtle.sign === 'function'
-    && typeof crypto.subtle.verify === 'function',
-  );
+function isSupported(factory: IDBFactory | undefined): boolean {
+  return Boolean(factory) && supportsNativeCrypto({
+    subtle: ['digest', 'importKey', 'sign', 'verify'],
+    random: ['randomUUID'],
+  });
 }
 
 export function createDefaultDpopStoragePort(
   options: PersistentAdapterOptions = {
     indexedDB: globalThis.indexedDB,
-    crypto: globalThis.crypto,
   },
 ): AuthDpopStoragePort {
   const factory = options.indexedDB;
-  const crypto = options.crypto;
   return Object.freeze({
-    isSupported: () => isSupported(factory, crypto),
+    isSupported: () => isSupported(factory),
     async read(): ReturnType<AuthDpopStoragePort['read']> {
-      if (!factory || !crypto || !isSupported(factory, crypto)) {
+      if (!factory || !isSupported(factory)) {
         return storageFailure();
       }
       try {
         return {
           kind: 'success',
-          state: await readPersistentState(factory, crypto),
+          state: await readPersistentState(factory),
         };
       } catch {
         return storageFailure();
       }
     },
     async writeCredential(expectedGeneration, credential) {
-      if (!factory || !crypto || !isSupported(factory, crypto)) {
+      if (!factory || !isSupported(factory)) {
         return storageFailure();
       }
       const publicJwk = publicP256JwkSchema.safeParse(credential.publicJwk);
@@ -508,10 +479,10 @@ export function createDefaultDpopStoragePort(
         !generationSchema.safeParse(expectedGeneration).success
         || !isSigningPrivateKey(credential.privateKey)
         || !publicJwk.success
-        || !await validateCredential(crypto, credential, publicJwk.data)
+        || !await validateCredential(credential, publicJwk.data)
       ) return storageFailure();
       try {
-        return await mutatePersistentState(factory, crypto, {
+        return await mutatePersistentState(factory, {
           expectedGeneration,
           credential,
         });
@@ -520,7 +491,7 @@ export function createDefaultDpopStoragePort(
       }
     },
     async clear(expectedGeneration) {
-      if (!factory || !crypto || !isSupported(factory, crypto)) {
+      if (!factory || !isSupported(factory)) {
         return storageFailure();
       }
       if (
@@ -528,7 +499,7 @@ export function createDefaultDpopStoragePort(
         && !generationSchema.safeParse(expectedGeneration).success
       ) return storageFailure();
       try {
-        return await mutatePersistentState(factory, crypto, {
+        return await mutatePersistentState(factory, {
           ...(expectedGeneration ? { expectedGeneration } : {}),
           credential: null,
         });

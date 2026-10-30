@@ -33,7 +33,7 @@ beforeAll(async () => {
 });
 
 beforeEach(() => {
-  if (!globalThis.crypto?.subtle) vi.stubGlobal('crypto', webcrypto);
+  vi.stubGlobal('crypto', webcrypto);
 });
 
 afterEach(() => {
@@ -48,6 +48,19 @@ async function routeResponse(input: RequestInfo | URL): Promise<Response> {
 }
 
 describe('Wiki Catalog browser search provider', () => {
+  it('verifies and searches served resources without native SubtleCrypto', async () => {
+    vi.stubGlobal('crypto', { getRandomValues: webcrypto.getRandomValues.bind(webcrypto) });
+    vi.stubGlobal('fetch', vi.fn(routeResponse));
+
+    const result = await getWikiCatalogSearchProvider(identity, expectedKeys)
+      .search('林若悠', new AbortController().signal);
+
+    expect(result).toMatchObject({
+      status: 'success',
+      hits: expect.arrayContaining([expect.objectContaining({ key: 'character:2' })]),
+    });
+  });
+
   it('accepts an immutable cached manifest after a timestamp-only data rebuild', async () => {
     const pageData = await loadDatasetIndex('v53');
     const { manifest } = await generatedCatalogSearchAssets.loadManifest('v53');

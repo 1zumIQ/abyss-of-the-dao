@@ -11,6 +11,7 @@ import {
   decodeExternalAuthOpenRequest,
   encodeExternalAuthHostCapability,
 } from '@daoyuan/auth/contracts';
+import { signP256, verifyP256 } from '@daoyuan/crypto/p256';
 
 export type DpopBrowserScenario = 'wiki' | 'workshop';
 
@@ -268,24 +269,8 @@ async function startDpopBrowserRestoreAcceptance(
   const state = await readActiveState();
   if (!state.credential) throw new Error('Expected a restored DPoP credential.');
   const message = new TextEncoder().encode('dpop-browser-restart-signature');
-  const signature = await crypto.subtle.sign(
-    { name: 'ECDSA', hash: 'SHA-256' },
-    state.credential.privateKey,
-    message,
-  );
-  const publicKey = await crypto.subtle.importKey(
-    'jwk',
-    state.credential.publicJwk,
-    { name: 'ECDSA', namedCurve: 'P-256' },
-    false,
-    ['verify'],
-  );
-  const restoredSignatureValid = await crypto.subtle.verify(
-    { name: 'ECDSA', hash: 'SHA-256' },
-    publicKey,
-    signature,
-    message,
-  );
+  const signature = await signP256(state.credential.privateKey, message);
+  const restoredSignatureValid = await verifyP256(state.credential.publicJwk, signature, message);
   return {
     authorizationCount: restoredFacade.getSnapshot().consumerAuthorizations.length,
     fullSessionAuthenticated: restoredFacade.getSnapshot().session !== undefined,

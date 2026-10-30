@@ -1,3 +1,4 @@
+import { nativeSubtleForTest } from '@daoyuan/crypto/testing/native-subtle';
 import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
 
 import { describe, expect, it } from 'vitest';
@@ -142,7 +143,7 @@ function createReleaseDocumentInput(options: Readonly<{
 }
 
 async function sha256(bytes: Uint8Array): Promise<string> {
-  const digest = await globalThis.crypto.subtle.digest(
+  const digest = await nativeSubtleForTest().digest(
     'SHA-256',
     Uint8Array.from(bytes).buffer,
   );

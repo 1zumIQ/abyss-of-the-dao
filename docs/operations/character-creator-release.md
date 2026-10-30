@@ -126,7 +126,7 @@ this runbook retains the current build/release commands and compatibility eviden
   initialization still verifies the expected message-count boundary.
 - UUIDs use the existing `uuid` dependency. Shared SHA-256 supports LAN HTTP when
   SubtleCrypto is unavailable, covering drafts, fixed/generated openings and
-  pending recovery. Workshop Ed25519 and DPoP requirements remain unchanged.
+  pending recovery. DPoP requirements remain unchanged.
   Real compiled mounting/draft recovery is checked by:
 
 ```sh

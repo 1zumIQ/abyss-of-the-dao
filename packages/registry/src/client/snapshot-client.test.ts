@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { nativeSubtleForTest } from '@daoyuan/crypto/testing/native-subtle';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 
 import {
@@ -156,7 +157,7 @@ function encodeBase64Url(bytes: Uint8Array): string {
 }
 
 async function sha256(bytes: Uint8Array): Promise<string> {
-  const digest = await globalThis.crypto.subtle.digest(
+  const digest = await nativeSubtleForTest().digest(
     'SHA-256',
     Uint8Array.from(bytes).buffer,
   );
@@ -170,7 +171,7 @@ async function createSignedChain(
   indexBytesOverride?: Uint8Array,
   signingKeyPair?: CryptoKeyPair,
 ) {
-  const keyPair = signingKeyPair ?? await globalThis.crypto.subtle.generateKey(
+  const keyPair = signingKeyPair ?? await nativeSubtleForTest().generateKey(
     { name: 'Ed25519' },
     true,
     ['sign', 'verify'],
@@ -201,7 +202,7 @@ async function createSignedChain(
     },
     ...descriptorOverrides,
   } satisfies RegistrySnapshotDescriptorWireV1;
-  const signature = new Uint8Array(await globalThis.crypto.subtle.sign(
+  const signature = new Uint8Array(await nativeSubtleForTest().sign(
     { name: 'Ed25519' },
     keyPair.privateKey,
     Uint8Array.from(
@@ -217,7 +218,7 @@ async function createSignedChain(
     descriptor,
   );
   const descriptorSha256 = await sha256(descriptorIdentity.bytes);
-  const rawPublicKey = new Uint8Array(await globalThis.crypto.subtle.exportKey(
+  const rawPublicKey = new Uint8Array(await nativeSubtleForTest().exportKey(
     'raw',
     keyPair.publicKey,
   ));
@@ -324,8 +325,8 @@ describe('Workshop browser Registry snapshot acceptance', () => {
     const chain = await createSignedChain();
     const client = createClient(chain, { storage: null });
     const cause = new DOMException('private digest failure', 'OperationError');
-    const digest = crypto.subtle.digest.bind(crypto.subtle);
-    const spy = vi.spyOn(crypto.subtle, 'digest').mockImplementation((algorithm, bytes) => {
+    const digest = nativeSubtleForTest().digest.bind(nativeSubtleForTest());
+    const spy = vi.spyOn(nativeSubtleForTest(), 'digest').mockImplementation((algorithm, bytes) => {
       if (bytes instanceof ArrayBuffer && Buffer.from(bytes).equals(Buffer.from(chain.indexBytes))) {
         return Promise.reject(cause);
       }
@@ -922,7 +923,7 @@ describe('Workshop Registry build trust root constants', () => {
   it('preserves an unavailable browser digest algorithm', async () => {
     const chain = await createSignedChain();
     const client = createClient(chain, { storage: null });
-    const mock = vi.spyOn(globalThis.crypto.subtle, 'digest')
+    const mock = vi.spyOn(nativeSubtleForTest(), 'digest')
       .mockRejectedValue(new DOMException('unsupported browser algorithm', 'NotSupportedError'));
     try {
       await expect(client.load()).rejects.toMatchObject({ reason: 'CRYPTO_ALGORITHM_UNSUPPORTED' });
@@ -934,7 +935,7 @@ describe('Workshop Registry build trust root constants', () => {
   it('verifies the descriptor when browser Ed25519 is unsupported', async () => {
     const chain = await createSignedChain();
     const client = createClient(chain, { storage: null });
-    const mock = vi.spyOn(globalThis.crypto.subtle, 'importKey')
+    const mock = vi.spyOn(nativeSubtleForTest(), 'importKey')
       .mockRejectedValue(new DOMException('Algorithm: Unrecognized name', 'NotSupportedError'));
     try {
       await expect(client.load()).resolves.toMatchObject({ source: 'current' });
