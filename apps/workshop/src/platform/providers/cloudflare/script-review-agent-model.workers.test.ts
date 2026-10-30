@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 
 import type { ScriptReviewAgentSettings } from '@daoyuan/script-review/domain/agent-settings';
 
@@ -43,6 +43,81 @@ it.each([
   const withoutEffort = await createScriptReviewAgentModel(env as never, settings(access, { effort: null }), metadata);
   // The Responses API never keeps submitted scripts server-side.
   expect(withoutEffort.providerOptions).toEqual(access === 'openai-responses' ? { openai: { store: false } } : {});
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+function serverEvents(events: readonly object[]): Response {
+  const body = events.map((event) => `data: ${JSON.stringify(event)}\n\n`).join('');
+  return new Response(body, { headers: { 'content-type': 'text/event-stream' } });
+}
+
+async function streamParts(
+  access: ScriptReviewAgentSettings['provider']['access'],
+  events: readonly object[],
+): Promise<readonly Record<string, unknown>[]> {
+  vi.stubGlobal('fetch', vi.fn(async () => serverEvents(events)));
+  const { model } = await createScriptReviewAgentModel(env as never, settings(access), metadata);
+  const { stream } = await (model as Exclude<typeof model, string>).doStream({
+    prompt: [{ role: 'user', content: [{ type: 'text', text: 'Review' }] }],
+  } as never);
+  const parts: Record<string, unknown>[] = [];
+  for await (const part of stream as unknown as AsyncIterable<Record<string, unknown>>) parts.push(part);
+  return parts;
+}
+
+function responsesStream(deltas: readonly string[]): readonly object[] {
+  return [
+    { type: 'response.created', response: { id: 'response', created_at: 1, model: 'reviewer-model' } },
+    { type: 'response.output_item.added', output_index: 0, item: { type: 'message', id: 'text' } },
+    ...deltas.map((delta) => ({
+      type: 'response.output_text.delta', item_id: 'text', output_index: 0, content_index: 0, delta, logprobs: [],
+    })),
+    { type: 'response.output_item.done', output_index: 0, item: { type: 'message', id: 'text' } },
+    { type: 'response.output_item.added', output_index: 1, item: { type: 'function_call', id: 'call-item', call_id: 'call', name: 'read', arguments: '', status: 'in_progress' } },
+    { type: 'response.function_call_arguments.delta', item_id: 'call-item', output_index: 1, delta: '{"path":' },
+    { type: 'response.function_call_arguments.delta', item_id: 'call-item', output_index: 1, delta: '"/a"}' },
+    { type: 'response.output_item.done', output_index: 1, item: { type: 'function_call', id: 'call-item', call_id: 'call', name: 'read', arguments: '{"path":"/a"}', status: 'completed' } },
+    { type: 'response.completed', response: { id: 'response', created_at: 1, model: 'reviewer-model', output: [], usage: { input_tokens: 1, output_tokens: 2 } } },
+  ];
+}
+
+const deltasOf = (parts: readonly Record<string, unknown>[], type: string) =>
+  parts.filter((part) => part.type === type).map((part) => part.delta);
+
+it('joins the stream deltas of one content block', async () => {
+  const parts = await streamParts('openai-responses', responsesStream(['one ', 'two ', 'three']));
+  expect(deltasOf(parts, 'text-delta')).toEqual(['one two three']);
+  expect(deltasOf(parts, 'tool-input-delta')).toEqual(['{"path":"/a"}']);
+  // A block's end still follows its text, and the tool call and finish still arrive.
+  expect(parts.map((part) => part.type)).toEqual(expect.arrayContaining(['text-end', 'tool-call', 'finish']));
+  expect(parts.findIndex((part) => part.type === 'text-delta'))
+    .toBeLessThan(parts.findIndex((part) => part.type === 'text-end'));
+});
+
+it('sends a batch once it is long enough, losing no text', async () => {
+  const delta = 'x'.repeat(1_500);
+  const parts = await streamParts('openai-responses', responsesStream(Array.from({ length: 7 }, () => delta)));
+  const batches = deltasOf(parts, 'text-delta') as string[];
+  expect(batches.map((batch) => batch.length)).toEqual([4_500, 4_500, 1_500]);
+});
+
+it('keeps a delta apart when its provider metadata differs', async () => {
+  const parts = await streamParts('anthropic', [
+    { type: 'message_start', message: { id: 'message', model: 'reviewer-model', usage: { input_tokens: 1, output_tokens: 1 } } },
+    { type: 'content_block_start', index: 0, content_block: { type: 'thinking', thinking: '' } },
+    { type: 'content_block_delta', index: 0, delta: { type: 'thinking_delta', thinking: 'first ' } },
+    { type: 'content_block_delta', index: 0, delta: { type: 'thinking_delta', thinking: 'second' } },
+    { type: 'content_block_delta', index: 0, delta: { type: 'signature_delta', signature: 'signed' } },
+    { type: 'content_block_stop', index: 0 },
+    { type: 'message_delta', delta: { stop_reason: 'end_turn' }, usage: { output_tokens: 2 } },
+    { type: 'message_stop' },
+  ]);
+  const reasoning = parts.filter((part) => part.type === 'reasoning-delta');
+  expect(reasoning.map((part) => part.delta)).toEqual(['first second', '']);
+  expect(reasoning[1]?.providerMetadata).toEqual({ anthropic: { signature: 'signed' } });
 });
 
 it('builds an AI Gateway model only with the AI binding', async () => {
