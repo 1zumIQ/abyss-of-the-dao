@@ -4,6 +4,7 @@ import { messages } from '../messages';
 
 
 import { Button } from '@daoyuan/ui/button';
+import { writeClipboardText } from '@daoyuan/ui/clipboard';
 import { type ComponentProps, useEffect, useRef, useState } from 'react';
 
 export interface CopyTextButtonProps
@@ -29,14 +30,12 @@ export function CopyTextButton({
   }, []);
 
   const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(value);
-      setCopied(true);
-      if (timer.current !== null) window.clearTimeout(timer.current);
-      timer.current = window.setTimeout(() => setCopied(false), 1_600);
-    } catch {
-      // Leave the UI unchanged when clipboard access is unavailable; adjacent text can still be selected and copied.
-    }
+    const result = await writeClipboardText(value, { operation: 'copy-text' });
+    // Leave the UI unchanged when every copy method fails; adjacent text can still be selected and copied.
+    if (!result.ok) return;
+    setCopied(true);
+    if (timer.current !== null) window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => setCopied(false), 1_600);
   };
 
   const accessibleLabel = copied ? translateCopy("copytextbutton.copied") : label;

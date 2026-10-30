@@ -1,3 +1,4 @@
+import { classifyClipboardFailure, recordClipboardFailure, type ClipboardFailureReason } from '@daoyuan/ui/clipboard';
 import { termWidgetText } from '../../messages';
 import { z } from 'zod';
 import {
@@ -782,6 +783,7 @@ async function copyReport({
   }
 
   if (!copied) {
+    let reason: ClipboardFailureReason = 'unavailable';
     for (const clipboard of [targetWindow.navigator.clipboard, sourceWindow.navigator.clipboard]) {
       if (typeof clipboard?.writeText !== 'function') {
         continue;
@@ -790,10 +792,12 @@ async function copyReport({
         await clipboard.writeText(value);
         copied = true;
         break;
-      } catch {
+      } catch (error) {
         // Try the next realm, then leave the report selected for manual copy.
+        reason = classifyClipboardFailure(error, targetWindow.document);
       }
     }
+    if (!copied) recordClipboardFailure('copy-term-widget-diagnostics', reason);
   }
 
   button.textContent = copied ? termWidgetText("Copied") : termWidgetText("Copy failed; the results are selected");
