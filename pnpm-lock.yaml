@@ -1560,6 +1560,9 @@ importers:
       server-only:
         specifier: 'catalog:'
         version: 0.0.1
+      uuid:
+        specifier: 'catalog:'
+        version: 14.0.1
       zod:
         specifier: 'catalog:'
         version: 4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)

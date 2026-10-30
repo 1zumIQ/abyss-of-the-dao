@@ -4,11 +4,28 @@ DPoP authorizes only registered low-to-medium-risk consumer operations, currentl
 
 ## Credential and persistence model
 
-IndexedDB is sole client durable authority: nonextractable P-256 private key, public thumbprint, signed grant and immutable credential generation/metadata. One successful transaction commit, not request success, defines persistence. Cross-page invalidation clears in-memory access tokens/caches and rereads durable generation. Cookie authority remains preferred; consumer connection cannot invent a Cookie session. Storage/crypto denial produces explicit failure rather than a second persistence mechanism.
+IndexedDB is sole client durable authority: a nonextractable P-256 private key or, only where native keys are unavailable, a JavaScript-managed Ed25519 key (below), public thumbprint, signed grant and immutable credential generation/metadata. One successful transaction commit, not request success, defines persistence. Cross-page invalidation clears in-memory access tokens/caches and rereads durable generation. Cookie authority remains preferred; consumer connection cannot invent a Cookie session. Storage/crypto denial produces explicit failure rather than a second persistence mechanism.
 
-Discord OAuth alone issues a fixed nonrolling 30-day server-signed grant bound to pseudonymous subject, environment/issuer/audience, P-256 cnf.jkt, sorted frozen nonempty policy allowlist and current legalVersion. Exchange never replaces/extends grant. It selects one allowlisted policy still present and DPoP-enabled in current server registry, and mints a 300-second access token kept only in memory. Claims/signature/HKDF/schema may deliberately invalidate old credentials; typed reauth-required remains stable.
+Discord OAuth alone issues a fixed nonrolling 30-day server-signed grant bound to pseudonymous subject, environment/issuer/audience, the key's cnf.jkt, sorted frozen nonempty policy allowlist and current legalVersion. Exchange never replaces/extends grant. It selects one allowlisted policy still present and DPoP-enabled in current server registry, and mints a 300-second access token kept only in memory. Claims/signature/HKDF/schema may deliberately invalidate old credentials; typed reauth-required remains stable.
 
 Logout atomically writes fresh anonymous generation and removes durable key/grant; best-effort clears loaded contexts. There is no per-grant server revocation guarantee, DRM, protection against compromised same-origin/device, or retroactive revocation of issued download URL/plaintext.
+
+## Ed25519 fallback
+
+A frame beneath an HTTP parent is not a secure context, so it has no SubtleCrypto and no native UUID, while `getRandomValues` and IndexedDB remain. There the client creates an Ed25519 key through `@daoyuan/crypto/ed25519-keys`.
+
+**Key protection.** The fallback private key is JavaScript-managed: 32 seed bytes stored in IndexedDB. It is not a nonextractable CryptoKey and has none of that protection. Any script running in the consumer origin can read and copy it, so a same-origin script compromise can export the credential for use elsewhere until the grant expires, where a native key could only be used in place. This is accepted because the credential authorizes only registered low-to-medium-risk consumers and this environment otherwise has no DPoP at all. The seed never enters URLs, web storage, logs, telemetry or proofs.
+
+**Selection.** Capability alone selects the key type, at key creation. Native P-256 is used whenever the native operations exist. The fallback applies when they are missing or the runtime reports the algorithm unsupported. No other signing, storage or authentication failure changes algorithm. An existing credential keeps its key type until it is replaced.
+
+**Wire.** Proofs use the fully specified RFC 9864 identifier `Ed25519` with an RFC 8037 `OKP` public JWK. Verifiers accept exactly `ES256` with `EC`/`P-256` and `Ed25519` with `OKP`/`Ed25519`. They reject `EdDSA`, private JWK members, noncanonical encodings and small-order keys. Grants, tokens, scopes, lifetimes, thumbprint binding and replay, method, URL and clock checks are the same for both.
+
+**Storage.** A native credential and the anonymous state remain the shipped version 2 record. Only a fallback credential writes version 3, so a build that reads only version 2 never meets, and erases, a working credential. Restore proves the seed derives the stored public key and signs a challenge. A nonsecure context reading a native credential, or a fallback library load failure, reports storage unavailable and leaves the record intact.
+
+**Deployment order.** Deploy every verifier (Wiki issuer and resources, Workshop artifact download) before relying on clients that create fallback keys. In a mixed window, an older verifier rejects an Ed25519 proof, which fails closed as an unauthorized request. Native credentials are unaffected in either order.
+
+**Evidence.** Local: unit tests, and Chromium acceptance of the complete flow beneath a real nonsecure HTTP parent, including reload, fresh proofs, replay, a wrong key and logout, with native ES256 beneath an HTTPS parent as its control. The verifier was also run once under the local `workerd` runtime. Not established: Preview or Production deployment, WebKit beneath an HTTP parent, or real-device acceptance.
+
 
 ## OAuth and exchange
 

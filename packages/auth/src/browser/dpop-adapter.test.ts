@@ -1,10 +1,79 @@
 import { createHash } from 'node:crypto';
-import { decodeJwt, decodeProtectedHeader, importJWK, jwtVerify } from 'jose';
-import { describe, expect, it, vi } from 'vitest';
+import { calculateJwkThumbprint, decodeJwt, decodeProtectedHeader, importJWK, jwtVerify, type JWK } from 'jose';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import { nativeSubtleForTest } from '@daoyuan/crypto/testing/native-subtle';
 
 import { createDefaultDpopConsumerPort } from './dpop-adapter';
 
+afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+
+const insecureContextCrypto = () => vi.stubGlobal('crypto', {
+  getRandomValues: globalThis.crypto.getRandomValues.bind(globalThis.crypto),
+});
+
 describe('browser DPoP consumer adapter', () => {
+  it('creates an Ed25519 key and a verifiable proof without SubtleCrypto', async () => {
+    const accessToken = 'a'.repeat(32);
+    insecureContextCrypto();
+    const port = createDefaultDpopConsumerPort({
+      fetch: vi.fn(),
+      now: () => Date.parse('2026-07-23T08:00:00.000Z'),
+    });
+    expect(port.isSupported()).toBe(true);
+    const created = await port.createKey();
+    if (created.kind !== 'success' || !('privateKeySeed' in created.value.key)) {
+      throw new Error('Expected a fallback key');
+    }
+    const proof = await port.createProof(created.value.key, {
+      method: 'post', url: 'https://wiki.example/api/auth/dpop/token?x=1', accessToken,
+    });
+    if (proof.kind !== 'success') throw new Error('Expected a proof');
+    vi.unstubAllGlobals();
+
+    const { key: { publicJwk, privateKeySeed }, jkt } = created.value;
+    expect(publicJwk).toEqual({ crv: 'Ed25519', kty: 'OKP', x: expect.stringMatching(/^[\w-]{43}$/u) });
+    expect(jkt).toBe(await calculateJwkThumbprint(publicJwk as JWK, 'sha256'));
+    expect(decodeProtectedHeader(proof.value)).toEqual({ typ: 'dpop+jwt', alg: 'Ed25519', jwk: publicJwk });
+    await jwtVerify(proof.value, await importJWK(publicJwk as JWK, 'Ed25519'), {
+      algorithms: ['Ed25519'], currentDate: new Date('2026-07-23T08:00:00.000Z'),
+    });
+    expect(decodeJwt(proof.value)).toMatchObject({
+      htm: 'POST',
+      htu: 'https://wiki.example/api/auth/dpop/token',
+      ath: createHash('sha256').update(accessToken).digest('base64url'),
+    });
+    expect(proof.value).not.toContain(Buffer.from(privateKeySeed).toString('base64url'));
+  });
+
+  it('prefers the native key whenever it is available', async () => {
+    const port = createDefaultDpopConsumerPort({ fetch: vi.fn(), now: Date.now });
+    const created = await port.createKey();
+    expect(created.kind === 'success' && 'privateKey' in created.value.key).toBe(true);
+  });
+
+  it('selects the fallback for an unsupported algorithm, not for another native failure', async () => {
+    const port = createDefaultDpopConsumerPort({ fetch: vi.fn(), now: Date.now });
+    const generateKey = vi.spyOn(nativeSubtleForTest(), 'generateKey');
+    generateKey.mockRejectedValueOnce(new DOMException('Unrecognized name', 'NotSupportedError'));
+    const unsupported = await port.createKey();
+    expect(unsupported.kind === 'success' && 'privateKeySeed' in unsupported.value.key).toBe(true);
+    generateKey.mockRejectedValueOnce(new DOMException('private device error', 'OperationError'));
+    await expect(port.createKey()).resolves.toEqual({
+      kind: 'failure',
+      failure: { kind: 'terminal', stage: 'credential-establishment', reason: 'invalid-credential' },
+    });
+  });
+
+  it('does not sign with a native key where native signing is missing', async () => {
+    const port = createDefaultDpopConsumerPort({ fetch: vi.fn(), now: Date.now });
+    const created = await port.createKey();
+    if (created.kind !== 'success') throw new Error('Expected a native key');
+    insecureContextCrypto();
+    await expect(port.createProof(created.value.key, { method: 'GET', url: 'https://wiki.example/api' }))
+      .resolves.toMatchObject({ kind: 'failure', failure: { kind: 'capability-unavailable' } });
+  });
+
   it('keeps the private P-256 key non-exportable and computes the RFC 7638 jkt', async () => {
     const port = createDefaultDpopConsumerPort({
       fetch: vi.fn(),
@@ -16,7 +85,8 @@ describe('browser DPoP consumer adapter', () => {
     expect(created.kind).toBe('success');
     if (created.kind !== 'success') return;
 
-    expect(created.value.key.privateKey.extractable).toBe(false);
+    expect('privateKey' in created.value.key && created.value.key.privateKey.extractable).toBe(false);
+    expect('privateKeySeed' in created.value.key).toBe(false);
     const { crv, kty, x, y } = created.value.key.publicJwk;
     const canonical = JSON.stringify({ crv, kty, x, y });
     expect(created.value.jkt).toBe(
@@ -101,6 +171,5 @@ describe('browser DPoP consumer adapter', () => {
         reason: 'verified-host-unsupported',
       },
     });
-    vi.unstubAllGlobals();
   });
 });
