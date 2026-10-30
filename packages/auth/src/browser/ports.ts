@@ -45,7 +45,7 @@ export type AuthDpopPersistentCredential = AuthDpopKeyHandle & Readonly<{
 }>;
 
 export type AuthDpopPersistentState = Readonly<{
-  /** The lowest version that can represent the credential: 3 only for a fallback key. */
+  /** Version 3, or down-level version 2 whenever it represents the state exactly. */
   schemaVersion: 2 | 3;
   generation: string;
   credential: AuthDpopPersistentCredential | null;
