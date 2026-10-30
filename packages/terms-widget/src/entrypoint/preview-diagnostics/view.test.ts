@@ -126,6 +126,24 @@ describe('preview diagnostics view', () => {
     expect(copiedReports).toEqual([report.value]);
     expect(copiedReports[0]).toContain('dao-instance');
 
+    Object.defineProperty(document, 'execCommand', { configurable: true, value: () => false });
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: () => Promise.reject(new DOMException('Denied', 'SecurityError')) },
+    });
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    view.getByRole('button', { name: /^(Copied|Copy diagnostic results)$/u }).click();
+    await vi.waitFor(() => expect(warn).toHaveBeenCalledWith(expect.any(String), {
+      operation: 'copy-term-widget-diagnostics',
+      reason: 'permission-denied',
+      recovered: false,
+    }));
+    expect(JSON.stringify(warn.mock.calls)).not.toContain('dao-instance');
+    expect(report.selectionEnd - report.selectionStart).toBe(report.value.length);
+    warn.mockRestore();
+    Reflect.deleteProperty(navigator, 'clipboard');
+    Reflect.deleteProperty(document, 'execCommand');
+
     document.removeEventListener('click', countOutsideClick);
   });
 });

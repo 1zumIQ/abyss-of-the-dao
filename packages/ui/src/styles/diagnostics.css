@@ -230,6 +230,23 @@
   text-align: center;
 }
 
+.c-diagnostics-copy__manual {
+  display: block;
+  inline-size: 100%;
+  min-inline-size: min(16rem, 60vw);
+  max-block-size: 30vh;
+  margin-block-start: 0.5rem;
+  padding: 0.5rem 0.75rem;
+  border: 0.0625rem solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--panel-soft);
+  color: var(--text-muted);
+  font-size: 0.75rem;
+  line-height: 1.6;
+  resize: vertical;
+  user-select: text;
+}
+
 /* Touch targets below 40rem. */
 @media (max-width: 40rem) {
   .c-diagnostics__summary,

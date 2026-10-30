@@ -110,6 +110,50 @@ describe('ShareButton', () => {
     });
   });
 
+  it('keeps a created link available and retries only the copy when copying fails', async () => {
+    const user = userEvent.setup();
+    const writeText = vi.fn()
+      .mockRejectedValueOnce(new DOMException('Denied', 'NotAllowedError'))
+      .mockResolvedValueOnce(undefined);
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    mockCreateShareAction.mockResolvedValue({
+      id: 'abc123xyz',
+      url: 'https://example.test/share/abc123xyz',
+      expiresInSeconds: 60,
+    });
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+
+    renderShareButton(<ShareButton characterName="苏媚" version="v50" />);
+    await user.click(screen.getByRole('button', { name: 'Share' }));
+    await user.click(screen.getByRole('button', { name: 'Share to Discord and copy link' }));
+
+    const manual = await screen.findByRole<HTMLTextAreaElement>('textbox', { name: 'Share link' });
+    expect(manual.value).toBe('[苏媚 - Daoyuan WIKI](https://example.test/share/abc123xyz)');
+    expect(screen.getByRole('status')).toHaveTextContent('The link was created');
+    expect(screen.queryByText('Failed to create share link. Try again later.')).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Share to Discord and copy link' }));
+
+    expect(await screen.findByText('Link copied to clipboard')).toBeInTheDocument();
+    expect(mockCreateShareAction).toHaveBeenCalledOnce();
+    expect(writeText).toHaveBeenCalledTimes(2);
+  });
+
+  it('reports a creation failure without offering a link', async () => {
+    const user = userEvent.setup();
+    const writeText = vi.fn();
+    mockCreateShareAction.mockRejectedValue(new Error('unavailable'));
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+
+    renderShareButton(<ShareButton characterName="苏媚" version="v50" />);
+    await user.click(screen.getByRole('button', { name: 'Share' }));
+    await user.click(screen.getByRole('button', { name: 'Share to Discord and copy link' }));
+
+    expect(await screen.findByText('Failed to create share link. Try again later.')).toBeInTheDocument();
+    expect(screen.queryByRole('textbox', { name: 'Share link' })).not.toBeInTheDocument();
+    expect(writeText).not.toHaveBeenCalled();
+  });
+
   it('owns keyboard focus while open and returns it to the trigger on Escape', async () => {
     const user = userEvent.setup();
     renderShareButton(<ShareButton characterName="苏媚" version="v50" />);

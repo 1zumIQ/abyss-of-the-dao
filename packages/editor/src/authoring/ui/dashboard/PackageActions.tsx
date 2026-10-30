@@ -5,6 +5,7 @@ import { messages } from './messages';
 
 import { LoadingIcon } from '@daoyuan/ui/loading-icon';
 import { Button } from '@daoyuan/ui/button';
+import { writeClipboardText } from '@daoyuan/ui/clipboard';
 import type { Route } from 'next';
 import { useState } from 'react';
 import { useSWRConfig } from 'swr';
@@ -193,14 +194,10 @@ export function PackageActions({ item, disabled = false }: PackageActionsProps) 
 
   async function copyProfileId(profileId: string) {
     setCopied(false);
-    try {
-      await navigator.clipboard.writeText(profileId);
-      setCopied(true);
-      setShowProfileId(false);
-    } catch {
-      // If clipboard access is unavailable, show the value for manual selection and copying.
-      setShowProfileId(true);
-    }
+    const result = await writeClipboardText(profileId, { operation: 'copy-creator-profile-id' });
+    setCopied(result.ok);
+    // If every copy method fails, show the value for manual selection and copying.
+    setShowProfileId(!result.ok);
   }
 
   function renderPrimary(action: WorkshopAuthoringDashboardActionV1) {
