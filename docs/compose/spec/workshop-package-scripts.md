@@ -262,7 +262,7 @@ external services or other resources outside its managed entry.
 | Validation | Complete deterministic validation run/report lifecycle, runner, repositories and UI; consumes Rules judgments without redefining them. |
 | Previewer | Script inventory, configuration, source comparison and local preview state; no author-code execution. |
 | Tavern Runtime | Native capture, targeting, managed identity, apply/ledger, durable readback and recovery. Native Tavern Helper retains script execution. |
-| Script Review | Separately delivered advisory capability: analysis attempt, stage/evidence/report models, tool/model/Workflow execution, attempt/report persistence, retained report evidence, recovery and browser-safe report presentation. No script-support owner depends on it. |
+| Script Review | Separately delivered advisory capability: analysis attempt, stage/evidence/report models, tool/model/Workflow execution, attempt/report persistence, retained report evidence, recovery and report presentation. No script-support owner depends on it. |
 | Review | Human decision/access orchestration, review queries and UI, decision/audit repositories and the atomic approval/Publication-start transaction. |
 | Publication | Complete human-approved release lifecycle, frozen plan, execution, repositories and status UI; uses Domain construction and Rules verification without owning AI analysis. |
 | Registry / Assets | Complete Registry acquisition/publication/storage/presentation and upload/asset/quota/cleanup capabilities respectively. |
