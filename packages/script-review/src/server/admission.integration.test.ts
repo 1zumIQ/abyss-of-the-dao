@@ -8,21 +8,16 @@ import {
 } from '@daoyuan/database/testing/workshop/pglite';
 import type { AuthoringDraftData } from '@daoyuan/domain/mod-content';
 import {
-  projectValidationSnapshotToSubmissionContent,
-  submissionContentCodec,
-} from '@daoyuan/domain/submission/content';
-import {
   createValidScriptValidationDraft,
   createValidValidationDraft,
-  createValidValidationSnapshot,
   validationTestIds,
 } from '@daoyuan/domain/submission/testing/validation-fixtures';
-import { canonicalJsonIdentity } from '@daoyuan/schema/canonical-json-identity';
 import {
   createWorkshopWorkflowDispatchService,
   type WorkshopWorkflowDispatchProvider,
 } from '@daoyuan/workflow-dispatch/server';
 
+import { seedScriptReviewSubmission } from './__fixtures__/test-fixtures';
 import { createScriptReviewAdmission } from './admission';
 import { createDrizzleScriptReviewAttemptPersistence } from './drizzle-persistence';
 import { createDrizzleScriptReviewWorkflowDispatchPersistence } from './workflow-dispatch-persistence';
@@ -65,58 +60,8 @@ async function attemptRows() {
   return rows;
 }
 
-/** Seeds a committed submission whose passing run froze the given Draft's content. */
-async function seedSubmission(draft: AuthoringDraftData): Promise<void> {
-  const projected = projectValidationSnapshotToSubmissionContent(
-    createValidValidationSnapshot({ draft }),
-  );
-  if (!projected.success) throw new Error('The fixture Draft does not project to submission content');
-  const envelope = submissionContentCodec.encode(projected.data);
-  const { sha256: contentHash, payloadBytes } = canonicalJsonIdentity(envelope);
-  const { database } = testDatabase;
-  await withReplicaFixtureWrites(database, async () => {
-    await database.query(`
-      insert into workshop_validation_snapshots (
-        snapshot_id, package_record_id, work_item_id, draft_id, revision,
-        source_draft_hash, snapshot_hash, content_envelope, payload_bytes,
-        created_by_profile_id
-      ) values ($1, $2, $3, $4, 0, $5, $6, '{"schemaVersion":3,"data":{}}'::jsonb, 32, $7)
-    `, [
-      ids.snapshot, ids.packageRecord, ids.workItem, ids.draft,
-      'a'.repeat(64), snapshotHash, ids.profile,
-    ]);
-    await database.query(`
-      insert into workshop_validation_runs (
-        validation_run_id, snapshot_id, ruleset_version,
-        status, workflow_run_id, dispatch_acknowledged_at,
-        claim_token, claim_generation, attempt_count, claim_acquired_at,
-        report_envelope, report_hash, error_count, warning_count, info_count,
-        submission_candidate_envelope, submission_content_hash, submission_payload_bytes,
-        created_by_profile_id, started_at, completed_at
-      ) values (
-        $1, $2, 'test-ruleset', 'completed', 'script-review-fixture', now(),
-        $3, 1, 1, now(), '{"schemaVersion":1,"data":{}}'::jsonb, $4, 0, 0, 0,
-        $5::jsonb, $6, $7, $8, now(), now()
-      )
-    `, [
-      ids.validationRun, ids.snapshot, ids.claimToken, 'd'.repeat(64),
-      JSON.stringify(envelope), contentHash, payloadBytes, ids.profile,
-    ]);
-    await database.query(`
-      insert into workshop_submissions (
-        submission_id, package_record_id, package_id, work_item_id,
-        validation_run_id, content_hash, review_queue_summary_envelope,
-        version, submitted_by_profile_id
-      ) values (
-        $1, $2, 'snow', $3, $4, $5,
-        '{"schemaVersion":1,"data":{"packageId":"snow","packageType":"mod","version":"1.0.0","displayName":"Snow"}}'::jsonb,
-        '1.0.0', $6
-      )
-    `, [
-      ids.submission, ids.packageRecord, ids.workItem, ids.validationRun,
-      contentHash, ids.profile,
-    ]);
-  });
+function seedSubmission(draft: AuthoringDraftData): Promise<void> {
+  return seedScriptReviewSubmission(testDatabase, { ids, snapshotHash, draft });
 }
 
 beforeEach(async () => {

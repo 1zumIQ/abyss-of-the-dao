@@ -1,8 +1,11 @@
 import {
+  SCRIPT_REVIEW_TOOL_STAGES,
   scriptReviewAnalysisStageSchema,
+  scriptReviewAttemptSettled,
   type ScriptReviewAnalysisStage,
   type ScriptReviewAttemptStatus,
   type ScriptReviewFailureDataV1,
+  type ScriptReviewToolStage,
 } from './attempt';
 import {
   scriptReviewAgentRouting,
@@ -222,7 +225,7 @@ export function buildScriptReviewReportView(input: ScriptReviewPresentationInput
   const { attempt, report } = input;
   if (attempt === null) return { state: 'no_attempt' };
   const { attemptId, status, failure } = attempt;
-  if (status === 'pending' || status === 'running') return { state: status, attemptId };
+  if (!scriptReviewAttemptSettled(status)) return { state: status, attemptId };
   const saved = report.kind === 'present' && report.report.attemptId === attemptId ? report.report : null;
   const scriptNames = input.scriptNames ?? {};
   if (status === 'completed') {
@@ -234,4 +237,9 @@ export function buildScriptReviewReportView(input: ScriptReviewPresentationInput
     return { state: 'unavailable', attemptId, failure };
   }
   return { state: 'failed', attemptId, failure, body: saved === null ? null : reportBody(saved, false, scriptNames) };
+}
+
+/** The tool stages a report records as failed, in canonical order; an administrator may bypass them in a retry. */
+export function scriptReviewFailedToolStages(report: Pick<ScriptReviewReportDataV1, 'stages'>): ScriptReviewToolStage[] {
+  return SCRIPT_REVIEW_TOOL_STAGES.filter((stage) => report.stages[stage].outcome === 'failed');
 }
