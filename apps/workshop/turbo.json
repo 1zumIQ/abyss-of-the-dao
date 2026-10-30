@@ -52,8 +52,6 @@
         "!testing/**",
         "!playwright*.config.*",
         "!tsconfig.e2e.json",
-        "$TURBO_ROOT$/tooling/cli/**",
-        "$TURBO_ROOT$/tooling/verification/**",
         "$TURBO_ROOT$/patches/**",
         "$TURBO_ROOT$/tsconfig.json",
         "$TURBO_ROOT$/pnpm-workspace.yaml"
