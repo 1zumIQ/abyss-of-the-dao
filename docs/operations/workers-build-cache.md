@@ -138,12 +138,17 @@ including cache transfer/restoration, rather than whole Builds timings:
 | [Pre-change baseline](https://dash.cloudflare.com/b6b67d619b10f984642b2391e7e15d3e/workers/services/view/daoyuan-workshop-preview/production/builds/eab86dac-5c29-407e-83d4-075d2093435c), `a19da5ff3` | 0/74 | 223.329 s | Direct Vinext call | Not measured separately |
 | [Final source/configuration change](https://dash.cloudflare.com/b6b67d619b10f984642b2391e7e15d3e/workers/services/view/daoyuan-workshop-preview/production/builds/4c0793d5-5a43-45eb-8e52-7ec3a13ea1fe), `f098a0cb0` | 66/74 | 146.903 s | 0/1 | 82.730 s |
 | [Same-commit retry](https://dash.cloudflare.com/b6b67d619b10f984642b2391e7e15d3e/workers/services/view/daoyuan-workshop-preview/production/builds/82ce32b4-eec2-4415-8678-a6ffd50eb297), `f098a0cb0` | 74/74 | 1.901 s | 1/1 | 3.479 s |
+| [Retry after upload failure](https://dash.cloudflare.com/b6b67d619b10f984642b2391e7e15d3e/workers/services/view/daoyuan-workshop-preview/production/builds/51e88e2c-424f-4161-9ba7-0ac704ad0c56), `f098a0cb0` | 74/74 | 1.739 s | 1/1 | 3.125 s |
 
 The retry restored compilation hash `343c1379cf19a387`; its Vinext console
 output is replayed cache output, not a second compilation. Both runs completed
 the prepare command, including fresh artifact validation and source-map
 preparation after compilation restoration. Version upload still performs
 source-map upload and container/version publication independently of Turbo.
+The first warm run subsequently failed while uploading a container layer to
+Cloudflare Registry (response-header timeout). The next same-commit build
+retained all check and compilation hits, directly exercising persistence across
+a deployment-only failure.
 
 Actual task-graph dry runs also verified that application source, dependency
 source, public browser origin, target and Node toolchain changes produce
