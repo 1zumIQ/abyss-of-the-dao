@@ -75,6 +75,11 @@ export const workshopScriptReviewReportShown = pgEnum(
   ['none', 'unavailable', 'present'],
 );
 
+export const workshopScriptReviewReportCleanupState = pgEnum(
+  'workshop_script_review_report_cleanup_state',
+  ['pending', 'deleted', 'blocked'],
+);
+
 export const workshopReviewDecisionOutcome = pgEnum(
   'workshop_review_decision_outcome',
   ['approved', 'rejected'],
@@ -147,7 +152,7 @@ export const workshopBlobCleanupRunStatus = pgEnum(
 
 export const workshopCleanupOutboxTopic = pgEnum(
   'workshop_cleanup_outbox_topic',
-  ['asset_expiry', 'asset_gc', 'publication_cleanup'],
+  ['asset_expiry', 'asset_gc', 'publication_cleanup', 'script_review_report_cleanup'],
 );
 
 export const workshopRegistryRequestKind = pgEnum(

@@ -146,7 +146,7 @@ const FIXTURE_FILES: Record<string, string> = {
   // apps/workshop
   'apps/workshop/src/app/workshop/api/configurations/_lib/retirement.ts': 'retirement response v1',
   'packages/workshop-governance/src/administration/domain/cleanup.ts':
-    'cleanup list/retry/audit 10 codec v1',
+    'cleanup list/retry/audit 13 codec v1',
   'packages/workshop-governance/src/administration/domain/contracts.ts': 'card manifest administration response v1',
   'packages/database/src/workshop/cleanup-outbox/messages.ts': 'asset expiry/GC/publication cleanup messages v1',
   'packages/editor/src/authoring/domain/draft-diff.ts': 'authoring draft diff HTTP v1→v2 (script-capable bounded diff)',

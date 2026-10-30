@@ -15,6 +15,11 @@ const mocks = vi.hoisted(() => ({
   readFacts: vi.fn(),
   present: vi.fn(),
   retry: vi.fn(),
+  available: vi.fn(),
+}));
+
+vi.mock('#workshop/provider/production-access', () => ({
+  evaluateWorkshopScriptReviewAvailability: mocks.available,
 }));
 
 vi.mock('@daoyuan/workshop-governance/identity/server/read-only-identity', async (importOriginal) => ({
@@ -117,6 +122,7 @@ function expectPrivateResponse(response: Response): void {
 beforeEach(() => {
   vi.resetAllMocks();
   for (const [key, value] of Object.entries(environment)) vi.stubEnv(key, value);
+  mocks.available.mockResolvedValue(true);
   mocks.hasWorkshopSession.mockResolvedValue(false);
   mocks.hasWorkshopPrimarySession.mockResolvedValue(true);
   mocks.withReadOnlyActor.mockImplementation(async (
@@ -205,6 +211,22 @@ describe('Script Review analysis view', () => {
 
     expect(response.status).toBe(503);
     expect(await response.text()).not.toContain('private provider detail');
+  });
+});
+
+describe('Unavailable Script Review', () => {
+  it('hides the analysis view and refuses retries without reading or admitting anything', async () => {
+    mocks.available.mockResolvedValue(false);
+
+    const analysis = await workshopScriptReviewAnalysisHttpHandler(request(analysisPath), submissionParameters());
+    const retry = await workshopScriptReviewRetryHttpHandler(retryRequest(retryCommand), submissionParameters());
+
+    expect(analysis.status).toBe(404);
+    expect(retry.status).toBe(404);
+    expect(mocks.withReadOnlyActor).not.toHaveBeenCalled();
+    expect(mocks.readFacts).not.toHaveBeenCalled();
+    expect(mocks.withMutationActor).not.toHaveBeenCalled();
+    expect(mocks.retry).not.toHaveBeenCalled();
   });
 });
 

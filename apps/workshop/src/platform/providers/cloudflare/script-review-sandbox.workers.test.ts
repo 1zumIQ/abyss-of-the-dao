@@ -110,14 +110,17 @@ it('opens one instance per attempt stage and reports a failed release without fa
   const failure = new Error('Container already stopped');
   const stub = { run: vi.fn(), release: vi.fn(async () => { throw failure; }) };
   const namespace = { getByName: vi.fn(() => stub) };
-  const input = { attemptId, submissionId: attemptId, snapshotHash: 'b'.repeat(64), scriptEntryIds: [] };
+  const submissionId = '019b1022-8a8e-7a86-96e8-3d458ac32109';
+  const input = { attemptId, submissionId, snapshotHash: 'b'.repeat(64), scriptEntryIds: [] };
 
-  await expect(openWorkshopScriptReviewSandbox(namespace as never, input, 'original_scan').release())
+  await expect(openWorkshopScriptReviewSandbox(namespace as never, input, 'original_scan', 'script-review-run').release())
     .resolves.toBeUndefined();
   expect(namespace.getByName).toHaveBeenCalledExactlyOnceWith(`${attemptId}/original_scan`);
   expect(mocks.report).toHaveBeenCalledExactlyOnceWith(failure, expect.objectContaining({
     level: 'warning',
     operation: 'release_script_review_sandbox',
     actionId: attemptId,
+    executionId: 'script-review-run',
+    workItemId: submissionId,
   }));
 });

@@ -325,6 +325,21 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
     forbiddenImports: ['postcss', 'postcss-value-parser'],
   },
   {
+    group: 'G4',
+    boundary: 'package deletion reaches Script Review only through its database-only report handoff',
+    entryFiles: [
+      'apps/workshop/src/app/workshop/api/authoring/packages/[packageRecordId]/route.ts',
+      'apps/workshop/src/app/workshop/api/authoring/packages/[packageRecordId]/next-version/route.ts',
+    ],
+    forbiddenFiles: [
+      ...scriptReviewExecutionFiles,
+      'apps/workshop/src/platform/script-review/report-cleanup.ts',
+      'packages/script-review/src/server/report-cleanup.ts',
+      'packages/script-review/src/server/report-storage.ts',
+      'packages/script-review/src/ui/',
+    ],
+  },
+  {
     group: 'G5',
     boundary: 'DB-only Review reads stay outside Blob, decisions, Validation execution, and Publication',
     entryFiles: [
@@ -400,6 +415,7 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
       'packages/review/src/ui/data/SubmissionData.tsx',
       'packages/review/src/ui/data/PublicationData.tsx',
       'apps/workshop/src/app/workshop/[locale]/(site)/(private)/review/error.tsx',
+      'apps/workshop/src/app/workshop/[locale]/(site)/(private)/review/submissions/[submissionId]/page.tsx',
       'apps/workshop/src/app/workshop/[locale]/(site)/(private)/review/submissions/[submissionId]/_components/ReviewSubmissionWithAnalysis.tsx',
     ],
     forbiddenFiles: [
@@ -579,8 +595,24 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
       'packages/workshop-governance/src/administration/server/cleanup/',
       'packages/assets/src/server/',
       'packages/publication/src/server/',
+      'packages/script-review/src/server/',
     ],
     forbiddenImports: ['p-map'],
+  },
+  {
+    group: 'G12',
+    boundary: 'scheduled reconciliation and cleanup administration observe report cleanup without deleting reports',
+    entryFiles: [
+      'apps/workshop/src/app/workshop/api/internal/maintenance/_lib/scheduled-maintenance.ts',
+      'apps/workshop/src/app/workshop/api/admin/script-review-report-cleanups/route.ts',
+      'apps/workshop/src/app/workshop/api/admin/script-review-report-cleanups/[packageRecordId]/reprocess/route.ts',
+    ],
+    forbiddenFiles: [
+      ...scriptReviewExecutionFiles,
+      'apps/workshop/src/platform/script-review/report-cleanup.ts',
+      'packages/script-review/src/server/report-cleanup.ts',
+      'packages/script-review/src/server/report-storage.ts',
+    ],
   },
   {
     group: 'G13',

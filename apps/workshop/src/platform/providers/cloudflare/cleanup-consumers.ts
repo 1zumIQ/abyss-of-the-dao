@@ -7,6 +7,7 @@ import {
   assetExpiryMessageCodec,
   assetGcMessageCodec,
   publicationCleanupMessageCodec,
+  scriptReviewReportCleanupMessageCodec,
   WORKSHOP_CLEANUP_TOPIC_OWNERS,
   type WorkshopCleanupOutboxTopic,
 } from '@daoyuan/database/workshop/cleanup-outbox/messages';
@@ -17,6 +18,7 @@ import type {
 import type {
   WorkshopPublicationCleanupService,
 } from '@daoyuan/publication/server';
+import type { ScriptReviewReportCleanupService } from '@daoyuan/script-review/server/report-cleanup';
 import type { SanitizedWorkshopError } from '@daoyuan/workshop-observability/failure';
 import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 import { readFailurePhase } from '@daoyuan/monitoring/failure-phase';
@@ -153,6 +155,41 @@ const publicationCleanupLane: CleanupLane<
   },
 };
 
+const scriptReviewReportCleanupLane: CleanupLane<
+  ScriptReviewReportCleanupService,
+  ReturnType<typeof scriptReviewReportCleanupMessageCodec.decode>['data']
+> = {
+  topic: 'script_review_report_cleanup',
+  concurrency: 2,
+  decode: body => scriptReviewReportCleanupMessageCodec.decode(body),
+  workItemId: data => data.packageRecordId,
+  async run(service, data, now) {
+    const result = await service.runCleanup(data.packageRecordId);
+    switch (result.status) {
+      case 'completed':
+        return ACK;
+      case 'continue':
+        return { kind: 'handoff' };
+      case 'not_due':
+        return { kind: 'handoff', delaySeconds: retryWorkshopQueueUntil(result.retryAt, now()) };
+      case 'retryable':
+        return {
+          kind: 'retry',
+          delaySeconds: retryWorkshopQueueUntil(result.retryAt, now()),
+          failure: {
+            cause: result.failure.cause,
+            errorProjection: {
+              kind: 'ScriptReviewReportCleanupFailure',
+              code: result.failure.code,
+              retryable: true,
+              counters: { failureCount: result.failure.failureCount },
+            },
+          },
+        };
+    }
+  },
+};
+
 async function consumeCleanupBatch<Service, Data>(
   lane: CleanupLane<Service, Data>,
   batch: WorkshopCloudflareQueueBatch,
@@ -249,6 +286,15 @@ export function handlePublicationCleanupBatch(
   return consumeCleanupBatch(publicationCleanupLane, batch, getService, now, sendQueueMessage);
 }
 
+export function handleScriptReviewReportCleanupBatch(
+  batch: WorkshopCloudflareQueueBatch,
+  getService: () => ScriptReviewReportCleanupService,
+  now?: () => number,
+  sendQueueMessage?: WorkshopCleanupQueueSender,
+): Promise<void> {
+  return consumeCleanupBatch(scriptReviewReportCleanupLane, batch, getService, now, sendQueueMessage);
+}
+
 function requireDeploymentEnvironment(
   environment: Readonly<{ DAOYUAN_ENVIRONMENT?: string }>,
 ): WorkshopCleanupDeploymentEnvironment {
@@ -263,6 +309,7 @@ export async function routeWorkshopCleanupQueueBatch(
   dependencies: Readonly<{
     getAssetService: () => WorkshopImageAssetMaintenanceOperations;
     getPublicationService: () => WorkshopPublicationCleanupService;
+    getScriptReviewReportCleanupService: () => ScriptReviewReportCleanupService;
     now?: () => number;
     sendQueueMessage?: WorkshopCleanupQueueSender;
   }>,
@@ -277,6 +324,10 @@ export async function routeWorkshopCleanupQueueBatch(
     case expected.publication_cleanup:
       return handlePublicationCleanupBatch(
         batch, dependencies.getPublicationService, now, sendQueueMessage,
+      );
+    case expected.script_review_report_cleanup:
+      return handleScriptReviewReportCleanupBatch(
+        batch, dependencies.getScriptReviewReportCleanupService, now, sendQueueMessage,
       );
   }
   throw new Error('Workshop cleanup Queue source is invalid');

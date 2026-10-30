@@ -186,6 +186,14 @@ const workshopQueueLanes = Object.freeze([
     maxConcurrency: 2,
   }),
   Object.freeze({
+    bindingName: 'WORKSHOP_SCRIPT_REVIEW_REPORT_CLEANUP_QUEUE',
+    nameSuffix: 'script-review-report-cleanup',
+    maxBatchSize: 4,
+    maxBatchTimeoutSeconds: 5,
+    maxRetries: 32,
+    maxConcurrency: 2,
+  }),
+  Object.freeze({
     bindingName: 'WORKSHOP_REGISTRY_METADATA_QUEUE',
     nameSuffix: 'registry-metadata',
     maxBatchSize: 1,

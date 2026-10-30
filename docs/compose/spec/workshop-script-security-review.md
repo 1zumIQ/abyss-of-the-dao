@@ -3,8 +3,8 @@
 > Status: Draft; basic design agreed on 2026-10-19. Attempt and report
 > persistence, attempt admission and dispatch implemented on 2026-10-28, and the
 > analysis Workflow core, settlement, Sandbox tool stages, classification,
-> Agent review, report presentation, review integration and decision binding
-> on 2026-10-29.
+> Agent review, report presentation, review integration, decision binding,
+> observability, retention and environment rollout on 2026-10-29.
 >
 > Decision timing and failure handling clarified on 2026-10-20.
 >
@@ -64,6 +64,14 @@
 > administrator retry and bypass were agreed, revising "Review records" the
 > analysis in its audit context to Script Review recording it in Review's
 > decision transaction.
+>
+> Observability, retention and environment rollout implemented on 2026-10-29
+> ([#350](https://github.com/1zumIQ/abyss-of-the-dao/issues/350)). The same day
+> the cleanup of report objects an unpublished package's deletion leaves, the
+> `workshop-script-review` Flagship availability, the optional-artifact
+> lifecycle rule, stage spans and the deployment order were agreed, revising the
+> trigger: a committed script-bearing submission admits analysis only while its
+> environment has Script Review available.
 
 Script Review is delivered separately from native package-script support, which
 does not depend on it. `@daoyuan/script-review` holds the attempt and formal
@@ -84,12 +92,14 @@ classifications and incomplete checks.
 The [report panel](#report-presentation) presents an attempt and its report on
 the review page, each decision records the analysis view its reviewer saw, and
 administrators retry or bypass failed analysis there
-([review integration](#review-integration)); no deployment evidence of the
-analysis runtime exists yet.
+([review integration](#review-integration)).
 Deleting a package before its first publish removes its attempt rows with the
-Submission; deleting their private report objects is tracked by
-[#350](https://github.com/1zumIQ/abyss-of-the-dao/issues/350) and must land
-before Production analysis is enabled.
+Submission and hands their report objects to the
+[report cleanup](#report-cleanup) lane. Each environment's
+`workshop-script-review` Flagship key makes Script Review available there:
+Preview turns it on, and Production keeps it off until the
+[deployment order](#deployment-order-and-rollback) enables it. No deployment
+evidence of the analysis runtime exists yet.
 
 ## Purpose and scope
 
@@ -151,7 +161,7 @@ entrypoints bind these operations and do not retain an analysis orchestrator.
 
 | Concern | Behavior |
 | --- | --- |
-| Trigger | A committed frozen Submission containing script entries, alongside normal human review. Draft autosave and packages without script entries do not trigger analysis or model calls. |
+| Trigger | A committed frozen Submission containing script entries, alongside normal human review, while the environment's `workshop-script-review` Flagship key is on (revised on 2026-10-29). Draft autosave and packages without script entries do not trigger analysis or model calls. |
 | Orchestration | Script Review owns one `ThinkWorkflow` analysis core for prechecks, deterministic stage dependencies, failure handling and final settlement. The App supplies configured runtime/provider bindings; Script Review owns storage operations and repositories. The Agent does not choose which required stages to attempt. |
 | Tool execution | Original-source JS-X-Ray scanning and optional webcrack run in parallel in a Cloudflare Sandbox. JS-X-Ray scanning of derived code waits for webcrack output. |
 | Classification | The Workflow calls OpenAI Decisions (`gpt-6-luna`) through Cloudflare AI Gateway with its Workers AI binding inside a `step.do()` (revised from Clef on 2026-10-29). Its fixed risk questions are the categories, their probabilities the scores, and their order by probability the review priority for the Agent bypass decision. |
@@ -297,9 +307,11 @@ The Validation request service that commits a frozen Submission hands each
 committed or replayed `submitted` outcome to an App-configured after-submit
 callback, which Workshop binds to Script Review admission after the response.
 Editor and Validation do not import Script Review; their boundary registries
-forbid it. Admission verifies the frozen content against its recorded hash and
-admits nothing for content without script entries, so scriptless submissions and
-Draft autosave create no attempt and make no model call. The first-version
+forbid it. The callback admits nothing while the environment's
+`workshop-script-review` Flagship key is off, missing or unevaluable. Admission
+verifies the frozen content against its recorded hash and admits nothing for
+content without script entries, so scriptless submissions and Draft autosave
+create no attempt and make no model call. The first-version
 review configuration is `script-review-v1` with an `agentBypassThreshold` of
 `1`. Admission is idempotent per submission: a replay returns the existing
 initial attempt and redispatches it only while it is still `pending`.
@@ -321,6 +333,9 @@ registered run is permanent. Known limits until later recovery work:
 - A failed dispatch is not retried automatically; a later attempt requires an
   explicit retry admission. Attempts that failed before the analysis runtime
   existed are therefore not reanalyzed by its deployment alone.
+- A submission committed while Script Review was unavailable has no attempt,
+  and a retry needs a failed one, so turning the key on analyses only later
+  submissions and submit replays.
 - An acknowledged attempt whose Workflow never starts stays `pending` until
   execution recovery exists.
 - A Workflow run that fails before its start step, or exhausts the bounded
@@ -665,6 +680,7 @@ entries.
 
 | Concern | Behavior |
 | --- | --- |
+| Availability | While the `workshop-script-review` Flagship key is off, the page mounts Review's submission view without the analysis section, both routes answer 404 before any read, and a decision records `not_shown`. Attempts admitted earlier still run and settle, and their records remain. |
 | Delivery | `GET /workshop/api/review/submissions/:submissionId/script-review` answers whoever may see the submission's review, through Review's `authorizeSubmissionAccess`, which applies the submission detail's visibility without reading its content. Script Review reads the attempts, the decision record and, only when the latest attempt has a report, the script names in that read transaction, then reads and verifies the report from private storage after it. The response (`@daoyuan/script-review/domain/analysis-view`, single-version v1) is `not_applicable` for a submission without scripts, `unavailable` when its attempt rows cannot be read, or the latest attempt with its report (`none`, `unavailable` or report v1), script names, the decision record and, for an administrator, a retry offer. It never carries profile IDs or report storage descriptors. The section polls every 5 seconds while the latest attempt is `pending` or `running`. |
 | View token | Each delivered view carries `script_review_view_v1_` and a SHA-256 digest over a domain separator, the submission ID and what the view showed: no attempt, unavailable, or an attempt with its status and whether its report was delivered, unavailable or absent. The token is a claim, not a secret or a signature: any reviewer may read it, and it only lets the decision name a view its submission's history could have produced. Review's decision form captures the token of the view on screen when the reviewer prepares the decision, so a later poll does not change what the confirmed decision names. |
 | Decision record | In the decision transaction Script Review lists the submission's attempts and matches the token against every view the history could have shown: no attempt and unavailable at any time; each attempt `pending`, and `running` once it started; and each settled attempt with its final status and report presence. It inserts one immutable `workshop_script_review_decision_evidence` row per decision with the view shown and the latest attempt at the decision. A missing token (a direct API request or an earlier page) records `not_shown`; a token that matches nothing rejects the decision as an invalid request and rolls it back; analysis that advanced since the view never rejects. Unreadable attempt rows record the analysis as `unavailable` (and the view as `unavailable` when a token named one) and the decision proceeds. A submission without scripts records nothing. A replayed decision keeps its original record. The table's guard admits only reachable views and the latest attempt, permits no update, and deletes rows only with their submission. Decisions made before this record existed have none. |
@@ -681,10 +697,11 @@ ordinary operational data and temporary execution resources.
 
 | Material | Responsibility and retention |
 | --- | --- |
-| Formal reports, displayed snippets and review references | Project-owned persistent business data. Store each attempt's formal report and displayed snippets in private R2 without automatic expiry. PostgreSQL retains attempt/status, report identity, exact object key/hash/size and the references used by human decisions. |
+| Formal reports, displayed snippets and review references | Project-owned persistent business data. Store each attempt's formal report and displayed snippets in private R2 without automatic expiry. PostgreSQL retains attempt/status, report identity, exact object key/hash/size and the references used by human decisions. Reports of a package deleted before its first publish go with it through [report cleanup](#report-cleanup). |
 | Routine runtime logs, errors, model and tool-call traces | Use Cloudflare-native observability integrations and platform-managed retention. Do not build a parallel R2 log archive or application-owned log retention/retry system. |
+| AI Gateway request logs | The classifier's and the Agent's gateway requests carry the submitted source, so each environment's Script Review gateway logs hold private submissions. Workshop does not turn them off; operators own their retention in the gateway settings. |
 | Agent execution state and temporary workspaces | Use the SDK/runtime's existing execution and cleanup facilities; release resources after execution has safely ended and the result or failure has been persisted. Preserve any state still required for completion delivery or recovery. |
-| Extra artifacts such as complete deobfuscated files or dedicated accuracy-evaluation samples | Write to private R2 only for an actual diagnostic or evaluation need. Use a separate prefix with an explicit lifecycle; the default retention is 90 days from object upload. This is not the retention policy for platform logs. |
+| Extra artifacts such as complete deobfuscated files or dedicated accuracy-evaluation samples | Write to private R2 only for an actual diagnostic or evaluation need, under `script-review/artifacts/` (`SCRIPT_REVIEW_ARTIFACTS_PREFIX`). Its rule `script-review-artifacts-expire-90d` expires objects 90 days after upload; nothing writes the prefix yet. This is not the retention policy for platform logs. |
 
 The formal structured report has one stored body in R2. Reuse existing Blob
 operations for its write/read access; PostgreSQL provides the query, status and
@@ -699,13 +716,103 @@ references. Apply lifecycle rules only to their separate prefix; formal reports
 have no automatic expiry. Optional artifact persistence is not a prerequisite
 for report delivery or human review.
 
+`pnpm --filter @daoyuan/workshop sync:script-review-lifecycle:<preview|production>`
+reads the private bucket's lifecycle rules through the Cloudflare API and, with
+`--apply`, writes them back with that one rule added or corrected, keeping every
+other rule as it was, then reads them again to verify. It refuses any other
+expiry rule without a prefix or with one overlapping `packages/`, the reference
+snapshots or the artifacts prefix, so formal reports and references never
+expire. On 2026-10-29 each private bucket held only Cloudflare's default rule
+aborting incomplete multipart uploads after 7 days.
+
 Cloudflare-native logs and traces use the existing attempt/workflow identities
-for correlation and the existing sanitization policy. Their availability does
-not gate the human decision. Configure native observability as required by the
-selected runtime/provider; these design choices do not establish that tracing
-is already enabled. Release Agent/Sandbox working resources through existing
-SDK/runtime operations rather than keeping them for the R2 retention window or
-adding a separate resource-cleanup framework.
+for correlation and the existing sanitization policy: each stage step opens a
+`script_review.<stage>` span inside its step callback, with the attempt, run and
+submission as attributes, and failure records carry the same identities
+([observability coverage](../../operations/observability-coverage.md)). Their
+availability does not gate the human decision. Release Agent/Sandbox working
+resources through existing SDK/runtime operations rather than keeping them for
+the R2 retention window or adding a separate resource-cleanup framework.
+
+### Report cleanup
+
+Deleting a package before its first publish cascades its submissions and
+attempts, so the report objects they recorded are handed to independent cleanup
+first, as the [authoring editor](../../architecture/workshop-authoring-editor.md)
+does with its other objects.
+
+| Concern | Behavior |
+| --- | --- |
+| Handoff | Editor's deletion calls a neutral participant (`@daoyuan/editor/authoring/server/package-deletion-participant`) in its transaction after its eligibility checks and before the package row is deleted; Workshop binds Script Review's (`@daoyuan/script-review/server/report-cleanup-participant`). It locks the package's submissions and then every attempt, so a settlement either committed first and is copied or later finds its attempt gone, copies each recorded report descriptor into `workshop_script_review_report_cleanups` and schedules one `script_review_report_cleanup` outbox wake-up for the package, sent after the commit. It reads and writes only the database. |
+| Ledger | One row per report object, without foreign keys so it outlives the cascade: the attempt, submission and package identities, the exact descriptor (path, SHA-256, size, ETag), `pending`, `deleted` or `blocked`, the failure count and code and the next attempt time. A guard admits only a descriptor its attempt recorded, stamps times from the database, allows only those transitions and keeps settled rows and every identity unchanged; rows are never deleted. |
+| Lane | Each environment's `<worker>-script-review-report-cleanup` Queue (dead-letter queue `…-dlq`, batch 4, concurrency 2, 32 retries) wakes `@daoyuan/script-review/server/report-cleanup`. A delivery deletes at most four due objects of its package: a missing object is already deleted, an object of another size or ETag is kept and its row settles `blocked` with an error report, and other failures back off on the row from one minute, doubling, to an hour. More due rows continue in a fresh message; a row still backing off delays it. Settling writes compare the row's state and failure count, so a duplicate delivery repeats only idempotent deletes. |
+| Late reports | An analysis whose attempt left with its package writes its report after the copy. Its settlement then finds no attempt, so it deletes the report it wrote and releases its Agent; a delete that fails is reported and leaves that object behind. |
+| Observation and recovery | The maintenance Cron resends pending outbox rows and warns about the oldest deleted package with a report overdue by one two-hour window, the first item of the administration section, never touching R2. Administrators see overdue deleted packages in their own section of the cleanup administration and may schedule one recovery wake-up per package (`POST /workshop/api/admin/script-review-report-cleanups/{packageRecordId}/reprocess`), with the existing audit and idempotency; it never resets a row or deletes an object itself. |
+
+## Deployment order and rollback
+
+Each environment follows one sequence, Preview before Production. Every remote
+step needs its own authorization.
+
+1. Create the report cleanup Queue and its dead-letter queue
+   (`daoyuan-workshop[-preview]-script-review-report-cleanup[-dlq]`, 14-day
+   retention) before a Worker that consumes them deploys.
+2. Apply the forward migrations through
+   `20261030055407_expand_script_review_report_cleanup` with
+   `db:preflight:<environment>`, `db:migrate:<environment>` and
+   `db:verify-remote:<environment>`. Deploys never migrate, and Preview merges
+   deploy at once, so Preview migrates from the pull request head just before
+   it merges. Earlier Workers ignore the new table, enum value and topic.
+3. Deploy Workshop (`wrangler deploy`, which also provisions the Durable Object
+   classes and builds the Sandbox image). A release to Production must contain
+   this slice with the earlier ones, never Script Review without report cleanup.
+4. Add the boolean `workshop-script-review` key, default false, to the
+   environment's Workshop Flagship App. Until it is on, nothing is admitted and
+   the review page shows no analysis.
+5. Create the environment's AI Gateway (`<worker>-script-review`) with Unified
+   Billing, insert the `providers` and `agent` rows into
+   `WorkshopScriptReviewSettings` and set any `SCRIPT_REVIEW_AGENT_KEY_*`
+   secret, then run `sync:script-review-references:<environment> --apply`.
+6. Run `sync:script-review-lifecycle:<environment>`, then again with `--apply`.
+7. Turn the key on (Preview first) and submit a script-bearing package: its
+   attempt should settle with a report, and its review page should show it.
+   Deleting a rejected and revised package with a report should settle its
+   ledger rows `deleted` with an empty dead-letter queue.
+
+Rollback constraints:
+
+- The migrations are forward-only: PostgreSQL cannot drop the enum value, and
+  the ledger keeps its rows.
+- Turning the key off stops new admissions and hides the analysis at once;
+  running attempts still settle and record their evidence.
+- Rolling Workshop back below this slice leaves pending ledger rows and their
+  Queue messages until a Worker with the lane returns. Messages are kept 14
+  days; after that only an administrator's recovery wakes their rows again. A
+  Worker from before report cleanup must not run with analysis enabled.
+
+### Shadow period
+
+Until the threshold changes, every analysis runs the Agent, and each report
+records the classifier's per-script probabilities and bypass score beside the
+Agent's findings. During the Preview shadow period, read them against the
+reviewers' outcomes with read-only queries:
+
+```sql
+select d.decided_at, d.outcome, e.shown_kind, e.shown_status, e.shown_report,
+       a.attempt_id, a.status, a.report_pathname
+from workshop_review_decisions d
+join workshop_script_review_decision_evidence e using (decision_id)
+left join workshop_script_review_attempts a
+  on a.attempt_id = e.at_decision_attempt_id and a.submission_id = e.submission_id
+order by d.decided_at;
+```
+
+Each `report_pathname` is a private object
+(`wrangler r2 object get <private-bucket>/<report_pathname> --remote`); check its
+SHA-256 against `report_sha256`, then read `classification.scripts[].risks`,
+`classification.bypassScore`, `agent` and the comments. Approve or reject is the
+only outcome recorded, so missed risks need the reviewer's own notes; changing
+the threshold still needs that evidence and a decision record.
 
 ## Goals and evidence limits
 

@@ -17,6 +17,7 @@ const profileId = '019b1022-8a8e-7a86-96e8-3d458ac39601';
 const uploadIntentId = '019b1022-8a8e-7a86-96e8-3d458ac39602';
 const clientRequestId = '019b1022-8a8e-7a86-96e8-3d458ac39603';
 const outboxId = '019b1022-8a8e-7a86-96e8-3d458ac39604';
+const packageRecordId = '019b1022-8a8e-7a86-96e8-3d458ac39605';
 const environment = Object.freeze({ DAOYUAN_ENVIRONMENT: 'preview' });
 
 function actor(roles: WorkshopActor['roles']): WorkshopActor {
@@ -55,6 +56,7 @@ function persistence(): WorkshopCleanupAdministrationPersistence<Transaction> {
     listUploadCleanup: vi.fn(async () => ({ items: [], nextCursor: null })),
     listPrivateObjectCleanup: vi.fn(async () => ({ items: [], nextCursor: null })),
     listPublicationCleanup: vi.fn(async () => ({ items: [], nextCursor: null })),
+    listScriptReviewReportCleanup: vi.fn(async () => ({ items: [], nextCursor: null })),
     reprocessUploadCleanup: vi.fn(async () => ({
       data: { result: 'reprocessing_scheduled' as const, view: null },
       createdOutboxId: outboxId,
@@ -66,6 +68,10 @@ function persistence(): WorkshopCleanupAdministrationPersistence<Transaction> {
     reprocessPublicationCleanup: vi.fn(async () => ({
       data: { result: 'completed' as const, view: null },
       createdOutboxId: null,
+    })),
+    reprocessScriptReviewReportCleanup: vi.fn(async () => ({
+      data: { result: 'reprocessing_scheduled' as const, view: null },
+      createdOutboxId: outboxId,
     })),
   };
 }
@@ -122,6 +128,30 @@ describe('Workshop cleanup administration request service', () => {
     );
     expect(deferOutbox).toHaveBeenCalledWith(outboxId, environment);
     expect(outcome.data).not.toHaveProperty('outboxId');
+  });
+
+  it('schedules Script Review report recovery for the deleted package only', async () => {
+    const deferOutbox = vi.fn();
+    const storage = persistence();
+    const service = createWorkshopCleanupAdministration({
+      identity: identity(actor(['admin'])),
+      persistence: storage,
+      generateOutboxId: () => outboxId,
+      deferOutbox,
+    });
+    const outcome = await service.reprocessScriptReviewReportCleanup(
+      new Request('https://daoyuan.example/workshop/api/admin/script-review-report-cleanups'),
+      packageRecordId,
+      { schemaVersion: 1, data: { clientRequestId } },
+      environment,
+    );
+    expect(outcome.created).toBe(true);
+    expect(storage.reprocessScriptReviewReportCleanup).toHaveBeenCalledWith(
+      transaction,
+      packageRecordId,
+      expect.objectContaining({ clientRequestId, outboxId, environment: 'preview' }),
+    );
+    expect(deferOutbox).toHaveBeenCalledWith(outboxId, environment);
   });
 
   it('does not publish replayed or no-op results', async () => {

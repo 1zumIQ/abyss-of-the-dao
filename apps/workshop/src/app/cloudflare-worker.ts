@@ -10,6 +10,7 @@ import {
 import {
   getWorkshopPublicationCleanupService,
 } from '@/platform/publication/cleanup-runtime';
+import { getWorkshopScriptReviewReportCleanup } from '@/platform/script-review/report-cleanup';
 import {
   registerWorkshopObservability,
   runObservedWorkshopRequest,
@@ -110,6 +111,7 @@ const workshopCloudflareHandler = {
     await routeWorkshopCleanupQueueBatch(batch, workerEnv, {
       getAssetService: loadWorkshopImageAssetMaintenanceOperations,
       getPublicationService: getWorkshopPublicationCleanupService,
+      getScriptReviewReportCleanupService: getWorkshopScriptReviewReportCleanup,
     });
   },
 } satisfies ExportedHandler<CloudflareEnv>;
