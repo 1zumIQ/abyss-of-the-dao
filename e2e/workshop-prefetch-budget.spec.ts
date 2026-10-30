@@ -14,8 +14,6 @@ function captureNavigationRscRequests(page: Page): RscRequest[] {
   page.on('request', (request) => {
     const url = new URL(request.url());
     if (!url.searchParams.has('_rsc')) return;
-    // Content cards retain Next's default prefetch; this budget owns shell/dock navigation.
-    if (url.pathname.startsWith('/workshop/packages/') || url.pathname.startsWith('/workshop/publishers/')) return;
     const headers = request.headers();
     requests.push({
       pathname: url.pathname,

@@ -3,7 +3,7 @@
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import { registryMessages } from '@daoyuan/registry/messages';
 
-import Link from 'next/link';
+import { IntentPrefetchLink } from '@daoyuan/ui/intent-prefetch-link';
 
 import {
   exactReleasePageRoute,
@@ -54,7 +54,7 @@ export function ReleaseHistory({
             : exactReleasePageRoute(history.packageId, release.version);
           return (
             <li key={release.version}>
-              <Link
+              <IntentPrefetchLink
                 className="c-pub-history__item"
                 href={href}
                 aria-current={current ? 'page' : undefined}
@@ -73,7 +73,7 @@ export function ReleaseHistory({
                 <time dateTime={release.publishedAt}>
                   {formatPublishedDate(release.publishedAt, locale)}
                 </time>
-              </Link>
+              </IntentPrefetchLink>
             </li>
           );
         })}
