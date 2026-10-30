@@ -10,7 +10,8 @@ committed with this monorepo.
 
 The `daoyuan_third_party` array in
 [`setup-worktree.sh`](../../tooling/codex/setup-worktree.sh) owns the directory,
-clone URL and initial branch for each checkout.
+clone URL and initial branch for each checkout below;
+[Script Review's SDK](#script-reviews-sdk) has its own entry there.
 
 | Directory under `third-party/` | Upstream | Initial branch | Purpose |
 | --- | --- | --- | --- |
@@ -95,15 +96,27 @@ together. Keep the documentation outside `third-party/` so the monorepo tracks
 it, and keep generated DaoYuan data in its existing owning packages; see the
 [maintenance guide](../operations/maintenance.md).
 
-### Script Review's Tavern Helper snapshot
+### Script Review's SDK
 
-Script Review's Agent consults one pinned JS-Slash-Runner commit, which
-`SCRIPT_REVIEW_TAVERN_HELPER` in `@daoyuan/script-review/domain/references` names
-and every report records. The `src/` and `@types/` trees of that commit are
-uploaded to each deployment's private bucket, never committed here; the upstream
-project is licensed PolyForm Noncommercial 1.0.0, so the bucket stays private.
-Check out the pinned commit (`git -C third-party/JS-Slash-Runner checkout <revision>`),
-then run `pnpm --filter @daoyuan/workshop sync:script-review-references:preview`
-to review the plan and add `--apply` once remote writes are authorized; the
-command refuses another commit or local changes. Moving the pin is a code change
-that uploads a new snapshot beside the old one before deploying.
+The Script Review Agent's instructions, project documents, runtime references and
+tools live in the private
+[`kyriwebblight/daoyuan-review-sdk`](https://github.com/kyriwebblight/daoyuan-review-sdk)
+repository, so changing them needs no Workshop deployment. Its
+[README](https://github.com/kyriwebblight/daoyuan-review-sdk#readme) covers its
+layout, its contract with Workshop and how to refresh its copies of these
+checkouts. Setup clones it to `third-party/daoyuan-review-sdk` with the GitHub
+CLI's credentials and logs a skip on a machine without access, because only
+publishing needs it. The copies stay private: JS-Slash-Runner is PolyForm
+Noncommercial 1.0.0, and the other three runtimes are AGPL-3.0.
+
+To release a change, publish its commit, which must be on the repository's `main`,
+then point the environment at it:
+
+```bash
+pnpm --filter @daoyuan/workshop sync:script-review-sdk:preview <commit>
+```
+
+That reviews the plan; add `--apply` once remote writes are authorized. Then set
+`sdk_revision` in the `agent` row of `WorkshopScriptReviewSettings`. New attempts
+use that commit, and attempts already running keep theirs. Publications are never
+replaced or expired, so moving back means naming the earlier commit.

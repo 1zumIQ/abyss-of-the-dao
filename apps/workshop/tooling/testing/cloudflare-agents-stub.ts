@@ -23,12 +23,6 @@ export class Think<Env = unknown> {
   }
 }
 
-/** Skill sources record what they were built from, so tests can inspect them. */
-export const skills = Object.freeze({
-  fromManifest: (manifest: unknown) => ({ source: 'manifest', manifest }),
-  r2: (bucket: unknown, options: unknown) => ({ source: 'r2', bucket, options }),
-});
-
 export class ThinkWorkflow<Env = unknown> {
   protected readonly ctx: unknown;
   protected readonly env: Env;

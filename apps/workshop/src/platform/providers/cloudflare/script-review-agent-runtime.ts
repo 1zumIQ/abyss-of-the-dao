@@ -4,7 +4,7 @@ import type { ScriptReviewAgentRuntime } from '@daoyuan/script-review/workflow/a
 
 import type { WorkshopScriptReviewAgent } from './script-review-agent';
 import { scriptReviewAgentCredentialAvailable } from './script-review-agent-model';
-import { readScriptReviewTavernHelperManifest } from './script-review-references';
+import { readScriptReviewSdkManifest } from './script-review-references';
 import { readScriptReviewAgentSettingsRows } from './script-review-settings';
 
 type AgentRuntimeEnv = Readonly<Pick<
@@ -14,8 +14,8 @@ type AgentRuntimeEnv = Readonly<Pick<
 
 /**
  * The Agent review stage's runtime: the operator-edited settings object, this
- * Worker's key secrets and AI binding, the private reference snapshot and the
- * attempt's Agent.
+ * Worker's key secrets and AI binding, the private review SDK publications and
+ * the attempt's Agent.
  */
 export function createWorkshopScriptReviewAgentRuntime(
   env: object & AgentRuntimeEnv,
@@ -24,7 +24,7 @@ export function createWorkshopScriptReviewAgentRuntime(
   return Object.freeze({
     readSettings: () => readScriptReviewAgentSettingsRows(env.WORKSHOP_SCRIPT_REVIEW_SETTINGS),
     credentialAvailable: (provider) => scriptReviewAgentCredentialAvailable(env, provider),
-    referencesAvailable: async () => (await readScriptReviewTavernHelperManifest(env.WORKSHOP_PRIVATE_OBJECTS)) !== null,
+    readSdkManifest: (revision) => readScriptReviewSdkManifest(env.WORKSHOP_PRIVATE_OBJECTS, revision),
     prepare: (input) => agent.prepareReview(input),
     clearTurn: () => agent.clearMessages(),
   });

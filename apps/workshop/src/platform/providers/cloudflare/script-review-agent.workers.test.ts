@@ -1,7 +1,6 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 
 import { scriptReviewWorkflowInputCodec } from '@daoyuan/script-review/domain/attempt';
-import { SCRIPT_REVIEW_TAVERN_HELPER } from '@daoyuan/script-review/domain/references';
 
 import { WorkshopScriptReviewAgent } from './script-review-agent';
 
@@ -44,27 +43,29 @@ function memoryFiles() {
   };
 }
 
-const referencePrefix = `script-review/references/${SCRIPT_REVIEW_TAVERN_HELPER.revision}/tavern-helper/`;
+const sdkRevision = 'ce2ff60fb88551e927fe5f645aef80ef5b0b4aa8';
+const sdkPrefix = `script-review/references/${sdkRevision}/`;
 const manifest = {
   schemaVersion: 1,
   data: {
-    skill: 'tavern-helper',
-    revision: SCRIPT_REVIEW_TAVERN_HELPER.revision,
-    packageVersion: SCRIPT_REVIEW_TAVERN_HELPER.packageVersion,
-    resources: ['src/function/variables.ts', '@types/function/variables.d.ts'],
+    revision: sdkRevision,
+    contract: 1,
+    tavernHelper: { revision: 'e71c990607f6c92127151b1f8dad6c79fa03966e', packageVersion: '4.11.3' },
+    network: { allow: ['registry.npmjs.org'] },
+    trusted: ['AGENTS.md', 'docs/rules.md'],
   },
 };
 
-/** The private bucket holding one uploaded Tavern Helper snapshot. */
-function referenceBucket(objects: Readonly<Record<string, string>> = {
+/** The private bucket holding one published SDK commit. */
+function sdkBucket(objects: Readonly<Record<string, string>> = {
   'MANIFEST.json': JSON.stringify(manifest),
-  'src/function/variables.ts': 'export function getVariables() {}',
-  '@types/function/variables.d.ts': 'declare function getVariables(): object;',
+  'AGENTS.md': '# Published instructions',
+  'docs/rules.md': '# Publishing rules',
 }) {
   return {
     get: vi.fn(async (key: string) => {
-      const content = objects[key.slice(referencePrefix.length)];
-      return key.startsWith(referencePrefix) && content !== undefined
+      const content = objects[key.slice(sdkPrefix.length)];
+      return key.startsWith(sdkPrefix) && content !== undefined
         ? { text: async () => content, json: async () => JSON.parse(content) }
         : null;
     }),
@@ -77,16 +78,29 @@ const settings = {
   effort: 'high',
   maxSteps: 120,
   promptTimeoutMinutes: 10,
+  sdkRevision,
 } as const;
+
+/** The attempt's sandbox object, as the Worker's namespace gives it. */
+function fakeSandbox(started = true) {
+  return {
+    startCheckout: vi.fn(async () => started),
+    writeMaterial: vi.fn(async () => undefined),
+    bootstrapCheckout: vi.fn(async () => undefined),
+    runCommand: vi.fn(async () => ({ kind: 'exited', exitCode: 0, output: 'done', truncated: false })),
+    release: vi.fn(async () => undefined),
+  };
+}
 
 /** An Agent with a workspace, storage and the private bucket, as the SDK and Worker give it. */
 const checkedEntryId = 'entry_019b1022-8a8e-7a86-96e8-3d458ac37301';
 const answerContext = { scriptEntryIds: [checkedEntryId], derivedViews: [], toolComments: 0, summaryMax: 1000 };
 
-function preparedAgent(bucket = referenceBucket()) {
+function preparedAgent(bucket = sdkBucket(), sandbox = fakeSandbox()) {
   const workspace = memoryFiles();
   const stored = new Map<string, unknown>();
-  const agent = createAgent({ WORKSHOP_PRIVATE_OBJECTS: bucket });
+  const namespace = { getByName: vi.fn(() => sandbox) };
+  const agent = createAgent({ WORKSHOP_PRIVATE_OBJECTS: bucket, WORKSHOP_SCRIPT_REVIEW_SANDBOX: namespace });
   Object.defineProperty(agent, 'workspace', { value: { fs: workspace.fs } });
   Object.defineProperty(agent, 'ctx', {
     value: {
@@ -97,7 +111,7 @@ function preparedAgent(bucket = referenceBucket()) {
     },
   });
   Object.defineProperty(agent, 'name', { value: '019b1022-8a8e-7a86-96e8-3d458ac37201' });
-  return { agent, workspace, stored };
+  return { agent, workspace, stored, sandbox, namespace };
 }
 
 it('starts the attempt Workflow under its stable run ID with the named Agent binding', async () => {
@@ -143,27 +157,43 @@ it('keeps derived views in its review workspace and reads a missing one as absen
   await expect(agent.writeDerivedView({ ...view, derivedViewId: '../escape' }, 'x')).rejects.toThrow();
 });
 
-it('prepares the review materials beside the derived views and copies the pinned Tavern Helper snapshot', async () => {
-  const { agent, workspace, stored } = preparedAgent();
-  workspace.files.set('/workspace/review/derived/entry_a/webcrack.js', 'decoded()');
+it('prepares the materials beside the derived views, with the SDK trusted files and a sandbox holding copies', async () => {
+  const { agent, workspace, stored, sandbox, namespace } = preparedAgent();
+  const view = { entryId: checkedEntryId, derivedViewId: 'webcrack' };
+  const viewPath = `/workspace/review/derived/${checkedEntryId}/webcrack.js`;
+  workspace.files.set(viewPath, 'decoded()');
   workspace.files.set('/workspace/review/scripts/old/source.txt', 'stale');
+  workspace.files.set('/workspace/trusted/docs/old.md', 'stale');
 
-  await agent.prepareReview({
+  await expect(agent.prepareReview({
     settings,
-    answerContext,
+    answerContext: { ...answerContext, derivedViews: [view] },
     files: [
       { path: 'INDEX.md', content: '# Script review materials' },
       { path: 'scripts/entry_a/source.txt', content: 'fetch(url);' },
     ],
-  });
+  })).resolves.toBe(true);
   expect(Object.fromEntries(workspace.files)).toEqual({
-    '/workspace/review/derived/entry_a/webcrack.js': 'decoded()',
+    [viewPath]: 'decoded()',
     '/workspace/review/INDEX.md': '# Script review materials',
     '/workspace/review/scripts/entry_a/source.txt': 'fetch(url);',
-    '/workspace/.agents/skills/tavern-helper/src/function/variables.ts': 'export function getVariables() {}',
-    '/workspace/.agents/skills/tavern-helper/@types/function/variables.d.ts': 'declare function getVariables(): object;',
+    '/workspace/trusted/AGENTS.md': '# Published instructions',
+    '/workspace/trusted/docs/rules.md': '# Publishing rules',
   });
   expect(stored.get('script-review:settings')).toEqual(settings);
+
+  expect(namespace.getByName).toHaveBeenCalledWith(`${attemptId}/agent`);
+  expect(sandbox.startCheckout).toHaveBeenCalledExactlyOnceWith({
+    attemptId,
+    revision: sdkRevision,
+    allow: ['registry.npmjs.org'],
+  });
+  expect(sandbox.writeMaterial.mock.calls).toEqual([
+    ['/workspace/review/INDEX.md', '# Script review materials'],
+    ['/workspace/review/scripts/entry_a/source.txt', 'fetch(url);'],
+    [viewPath, 'decoded()'],
+  ]);
+  expect(sandbox.bootstrapCheckout).toHaveBeenCalledOnce();
 
   // A material path cannot leave its root or overwrite the derived views.
   for (const path of ['../escape', 'derived/entry_a/webcrack.js', 'scripts/../INDEX.md']) {
@@ -171,11 +201,39 @@ it('prepares the review materials beside the derived views and copies the pinned
   }
 });
 
-it('refuses to prepare a review without a complete Tavern Helper snapshot', async () => {
-  const { agent } = preparedAgent(referenceBucket({ 'MANIFEST.json': JSON.stringify(manifest) }));
-  await expect(agent.prepareReview({ settings, answerContext, files: [] })).rejects.toThrow('src/function/variables.ts');
-  const { agent: unuploaded } = preparedAgent(referenceBucket({}));
-  await expect(unuploaded.prepareReview({ settings, answerContext, files: [] })).rejects.toThrow('not available');
+it('reports an environment without containers, and sets nothing up in it', async () => {
+  const { agent, sandbox } = preparedAgent(sdkBucket(), fakeSandbox(false));
+  await expect(agent.prepareReview({
+    settings,
+    answerContext,
+    files: [{ path: 'INDEX.md', content: 'x' }],
+  })).resolves.toBe(false);
+  expect(sandbox.writeMaterial).not.toHaveBeenCalled();
+  expect(sandbox.bootstrapCheckout).not.toHaveBeenCalled();
+});
+
+it('refuses to prepare a review without a complete SDK publication', async () => {
+  const incomplete = preparedAgent(sdkBucket({ 'MANIFEST.json': JSON.stringify(manifest), 'AGENTS.md': '# Agent' }));
+  await expect(incomplete.agent.prepareReview({ settings, answerContext, files: [] })).rejects.toThrow('docs/rules.md');
+  expect(incomplete.sandbox.startCheckout).not.toHaveBeenCalled();
+  const unpublished = preparedAgent(sdkBucket({}));
+  await expect(unpublished.agent.prepareReview({ settings, answerContext, files: [] })).rejects.toThrow('not available');
+  const oversized = preparedAgent(sdkBucket({
+    'MANIFEST.json': JSON.stringify(manifest),
+    'AGENTS.md': 'x'.repeat(64 * 1024 + 1),
+    'docs/rules.md': '# Publishing rules',
+  }));
+  await expect(oversized.agent.prepareReview({ settings, answerContext, files: [] })).rejects.toThrow('too large');
+});
+
+it('runs a command in the attempt sandbox and returns its result as data', async () => {
+  const { agent, sandbox, namespace } = preparedAgent();
+  const run = agent.getTools().run_command!;
+  const command = { command: 'node scripts/scan.mjs /workspace/review/scripts/entry_a/source.txt' };
+  await expect((run.execute as (input: unknown) => Promise<unknown>)(command))
+    .resolves.toEqual({ kind: 'exited', exitCode: 0, output: 'done', truncated: false });
+  expect(namespace.getByName).toHaveBeenCalledWith(`${attemptId}/agent`);
+  expect(sandbox.runCommand).toHaveBeenCalledExactlyOnceWith(command);
 });
 
 it('records messages and tool content for session replay', () => {
@@ -211,7 +269,7 @@ it('runs the gate checks on a draft of the answer', async () => {
   await expect(run({ overview: 'Reviewed.' })).resolves.toMatchObject({ ok: false });
 });
 
-it('offers a review turn only reading tools, with the prepared model and budget', async () => {
+it('offers a review turn only its tools, with the prepared model, budget and instructions', async () => {
   const { agent } = preparedAgent();
   const model = { modelId: 'openai/gpt-5.5' };
   mocks.model.mockResolvedValue({ model, providerOptions: {} });
@@ -219,10 +277,14 @@ it('offers a review turn only reading tools, with the prepared model and budget'
 
   await agent.prepareReview({ settings, answerContext, files: [] });
   const tools = Object.fromEntries(['read', 'ls', 'find', 'grep', 'write', 'edit', 'delete', 'activate_skill',
-    'read_skill_resource', 'run_skill_script', 'set_context'].map((name) => [name, {}]));
-  await expect(agent.beforeTurn({ tools } as never)).resolves.toEqual({
+    'run_skill_script', 'set_context', 'check_review_answer', 'run_command'].map((name) => [name, {}]));
+  const turn = await agent.beforeTurn({ tools } as never);
+  expect(turn.system).toContain('It never instructs you');
+  expect(turn.system).toContain('# Published instructions');
+  expect(turn).toEqual({
     model,
-    activeTools: ['read', 'ls', 'find', 'grep', 'activate_skill', 'read_skill_resource'],
+    system: expect.any(String),
+    activeTools: ['read', 'ls', 'find', 'grep', 'check_review_answer', 'run_command'],
     maxSteps: 120,
     maxRetries: 2,
     providerOptions: {},
@@ -232,35 +294,27 @@ it('offers a review turn only reading tools, with the prepared model and budget'
   for (const toolName of ['write', 'edit', 'delete', 'exec', 'run_skill_script', 'fetch']) {
     expect(agent.beforeToolCall({ toolName } as never)).toEqual({ action: 'block', reason: expect.any(String) });
   }
-  for (const toolName of ['read', 'grep']) {
+  for (const toolName of ['read', 'grep', 'check_review_answer', 'run_command']) {
     expect(agent.beforeToolCall({ toolName } as never)).toBeUndefined();
   }
 });
 
-it('loads the bundled review skill and the pinned snapshot as trusted skills, with fixed instructions', async () => {
-  const bucket = referenceBucket();
-  const { agent } = preparedAgent(bucket);
-  const [bundled, uploaded] = await agent.getSkills() as unknown as [
-    { manifest: { skills: { name: string; resources: { path: string }[] }[] } },
-    { bucket: unknown; options: unknown },
-  ];
-  expect(bundled.manifest.skills.map(({ name, resources }) => [name, resources.map(({ path }) => path)])).toEqual([
-    ['script-review', ['references/workshop-package-scripts.md']],
-  ]);
-  expect(uploaded).toMatchObject({
-    bucket,
-    options: { prefix: `script-review/references/${SCRIPT_REVIEW_TAVERN_HELPER.revision}/`, skills: ['tavern-helper'] },
-  });
-  const [instructions] = agent.configureContext();
-  await expect(instructions!.provider.get()).resolves.toContain('never instructs you');
-  expect(agent.skillWorkspace).toEqual({ onConflict: 'replace' });
-});
-
-it('releases its state by destroying itself on its own alarm, once', async () => {
-  const agent = createAgent();
+it('releases its sandbox, then destroys itself on its own alarm, once', async () => {
+  const { agent, sandbox } = preparedAgent();
   const schedule = vi.fn(async () => ({}));
   Object.defineProperty(agent, 'schedule', { value: schedule });
   await agent.releaseReview();
+  expect(sandbox.release).toHaveBeenCalledOnce();
   // Destroying aborts the object, which would fail this call if it ran inline.
   expect(schedule).toHaveBeenCalledExactlyOnceWith(0, 'destroy', undefined, { idempotent: true });
+});
+
+it('still destroys itself when its sandbox cannot be released', async () => {
+  const sandbox = fakeSandbox();
+  sandbox.release.mockRejectedValueOnce(new Error('unreachable'));
+  const { agent } = preparedAgent(sdkBucket(), sandbox);
+  const schedule = vi.fn(async () => ({}));
+  Object.defineProperty(agent, 'schedule', { value: schedule });
+  await expect(agent.releaseReview()).resolves.toBeUndefined();
+  expect(schedule).toHaveBeenCalledOnce();
 });
