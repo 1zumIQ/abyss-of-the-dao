@@ -12,6 +12,7 @@ import {
   scriptReviewStageFailureSchema,
   scriptReviewWorkflowInputCodec,
   type ScriptReviewAnalysisStage,
+  type ScriptReviewToolStage,
 } from '@daoyuan/script-review/domain/attempt';
 import {
   scriptReviewOverallReviewSchema,
@@ -59,7 +60,6 @@ import {
   type ScriptReviewStageInput,
   type ScriptReviewStageResult,
   type ScriptReviewStages,
-  type ScriptReviewToolStage,
 } from './stages';
 
 /** A duration the Workflows runtime accepts. */
@@ -189,6 +189,22 @@ function withoutCause<Value>(result: ScriptReviewPersistenceResult<Value>): Pers
   return result.ok ? result : { ok: false, code: result.code };
 }
 
+/**
+ * The attempt a `start analysis` step recorded, which a replayed run reads
+ * back. Outputs recorded before retries named their initiator and bypassed
+ * tool stages have neither key, and such an attempt bypasses nothing.
+ */
+type RecordedAttempt = Omit<ScriptReviewAttempt, 'initiatedByProfileId' | 'bypassedToolStages'>
+  & Partial<Pick<ScriptReviewAttempt, 'initiatedByProfileId' | 'bypassedToolStages'>>;
+
+function replayedAttempt(recorded: RecordedAttempt): ScriptReviewAttempt {
+  return {
+    ...recorded,
+    initiatedByProfileId: recorded.initiatedByProfileId ?? null,
+    bypassedToolStages: recorded.bypassedToolStages ?? [],
+  };
+}
+
 /** A stage result as recorded, or `null` when the stage broke its output contract. */
 function acceptStageResult<Output, Accepted>(
   result: StageResult<Output>,
@@ -267,12 +283,6 @@ export function createScriptReviewAnalysis<Transaction>(options: Readonly<{
   reportStore: ScriptReviewReportStore;
   stages: ScriptReviewStages;
   /**
-   * Tool stages an administrator chose to skip for this attempt. They are
-   * recorded as not attempted, so the attempt settles failed and the Agent
-   * still reviews the remaining evidence; nothing supplies them yet.
-   */
-  bypassedStages?: (attempt: ScriptReviewAttempt) => ReadonlySet<ScriptReviewToolStage>;
-  /**
    * Releases the attempt's Agent state once its report and settlement are
    * persisted. A failed release is reported, never a change to the outcome.
    */
@@ -327,7 +337,7 @@ export function createScriptReviewAnalysis<Transaction>(options: Readonly<{
       );
       return Object.freeze({ attemptId: analysisRun.attemptId, status: 'rejected' });
     }
-    const attempt = started.value;
+    const attempt = replayedAttempt(started.value);
 
     function reportFailure(
       error: unknown,
@@ -448,7 +458,7 @@ export function createScriptReviewAnalysis<Transaction>(options: Readonly<{
       });
 
       const agentConfiguration = await configureAgent(stageInput);
-      const bypassed = options.bypassedStages?.(attempt) ?? new Set<ScriptReviewToolStage>();
+      const bypassed: ReadonlySet<ScriptReviewToolStage> = new Set(attempt.bypassedToolStages);
       // Both branches settle independently; neither one's failure cancels the other.
       const [original, derived] = await Promise.all([
         bypassed.has('original_scan') ? BYPASSED : attemptStage(

@@ -4,6 +4,7 @@ import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain
 import {
   listReviewQueueQuerySchemaV1,
   reviewSubmissionEntryRawTransportSchemaV2,
+  reviewSubmissionIdSchema,
   WorkshopReviewError,
   type ListReviewQueueQueryV1,
   type ReviewQueueTransportV1,
@@ -98,6 +99,15 @@ type WorkshopReviewReadOperations<Transaction> = Readonly<{
     transaction: Transaction,
     submissionId: unknown,
   ) => Promise<SubmissionRejectionReadModelV1>;
+  /**
+   * Admits exactly the actors `getSubmission` shows the submission to, without
+   * reading its content, so sibling capabilities can gate their own reads.
+   */
+  authorizeSubmissionAccess: (
+    actor: WorkshopActor,
+    transaction: Transaction,
+    submissionId: unknown,
+  ) => Promise<Readonly<{ submissionId: string; snapshotHash: string }>>;
 }>;
 
 type CreateWorkshopReviewReadOperationsOptions<Transaction> = Readonly<{
@@ -275,6 +285,18 @@ export function createWorkshopReviewReadOperations<Transaction>(
         transaction,
         submissionId,
       );
+    },
+
+    async authorizeSubmissionAccess(actor, transaction, rawSubmissionId) {
+      const access = unwrapReviewPersistence(await options.persistence.readSubmissionAccess(
+        transaction,
+        reviewSubmissionIdSchema.parse(rawSubmissionId),
+      ));
+      requireVisibleReviewAccess(actor, access);
+      return Object.freeze({
+        submissionId: access.queueItem.submissionId,
+        snapshotHash: access.queueItem.snapshotHash,
+      });
     },
   });
 }

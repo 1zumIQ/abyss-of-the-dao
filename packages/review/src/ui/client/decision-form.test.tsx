@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { WorkshopMutationError } from '@daoyuan/workshop-client/shell/client-http';
@@ -328,6 +328,78 @@ describe('ReviewDecisionForm command outcome', () => {
         reason: 'The dependency evidence must be corrected.',
       },
     });
+  });
+
+  it.each([
+    ['approval', 'approve', "Approve and publish", "Confirm approval and publication"],
+    ['rejection', 'reject', "Confirm rejection", "Confirm rejection"],
+  ] as const)('sends the analysis view token shown when the %s was prepared', async (
+    _name,
+    action,
+    prepareLabel,
+    confirmLabel,
+  ) => {
+    mocks.sendMutation.mockResolvedValueOnce({ schemaVersion: 1, data: {} });
+    mocks.mutate.mockResolvedValue(undefined);
+    const form = (analysisViewToken: string | null) => (
+      <ReviewDecisionForm
+        analysisViewToken={analysisViewToken}
+        locatorOptions={locatorOptions}
+        mutationToken={mutationToken}
+        submissionId={submissionId}
+        targetLabel={targetLabel}
+      />
+    );
+    const view = render(form('analysis_view_shown'));
+    if (action === 'reject') {
+      selectRejection();
+      fireEvent.change(screen.getByRole('textbox', { name: "Overall rejection reason" }), {
+        target: { value: 'Needs another revision.' },
+      });
+    }
+    fireEvent.click(screen.getByRole('button', { name: prepareLabel }));
+    view.rerender(form('analysis_view_refreshed'));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: confirmLabel }));
+
+    await waitFor(() => expect(mocks.sendMutation).toHaveBeenCalledTimes(1));
+    expect(mocks.sendMutation.mock.calls[0]?.[0].body).toMatchObject({
+      data: { action, analysisViewToken: 'analysis_view_shown' },
+    });
+  });
+
+  it('omits the analysis view token when no analysis view is shown', async () => {
+    mocks.sendMutation.mockResolvedValueOnce({ schemaVersion: 1, data: {} });
+    mocks.mutate.mockResolvedValue(undefined);
+    render(<ReviewDecisionForm analysisViewToken={null} locatorOptions={locatorOptions}
+      mutationToken={mutationToken} submissionId={submissionId} targetLabel={targetLabel} />);
+    fireEvent.click(screen.getByRole('button', { name: "Approve and publish" }));
+    fireEvent.click(screen.getByRole('button', { name: "Confirm approval and publication" }));
+
+    await waitFor(() => expect(mocks.sendMutation).toHaveBeenCalledTimes(1));
+    expect(mocks.sendMutation.mock.calls[0]?.[0].body.data).not.toHaveProperty('analysisViewToken');
+  });
+
+  it('refreshes the analysis after the commit and keeps the decision current when that refresh fails', async () => {
+    let commit: (value: unknown) => void = () => undefined;
+    mocks.sendMutation.mockReturnValueOnce(new Promise((resolve) => { commit = resolve; }));
+    mocks.mutate.mockResolvedValue(undefined);
+    const onDecisionCommitted = vi.fn(async () => {
+      throw new Error('Analysis GET unavailable');
+    });
+    render(<ReviewDecisionForm locatorOptions={locatorOptions} mutationToken={mutationToken}
+      onDecisionCommitted={onDecisionCommitted} submissionId={submissionId} targetLabel={targetLabel} />);
+    fireEvent.click(screen.getByRole('button', { name: "Approve and publish" }));
+    fireEvent.click(screen.getByRole('button', { name: "Confirm approval and publication" }));
+
+    await waitFor(() => expect(mocks.sendMutation).toHaveBeenCalledTimes(1));
+    expect(onDecisionCommitted).not.toHaveBeenCalled();
+    commit({ schemaVersion: 1, data: {} });
+
+    expect(await screen.findByText("Approved. Publication is starting.")).toBeInTheDocument();
+    expect(onDecisionCommitted).toHaveBeenCalledOnce();
+    expect(screen.queryByText(/Refresh to see the result/u)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: "Reload saved decision" })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: "Approval decision saved" })).toBeDisabled();
   });
 
   it('hands focus to adjacent feedback and then back to the add control', async () => {

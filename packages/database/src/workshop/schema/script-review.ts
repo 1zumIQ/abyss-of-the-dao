@@ -10,6 +10,7 @@ import {
   pgTable,
   text,
   timestamp,
+  unique,
   uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
@@ -17,7 +18,11 @@ import {
 import {
   workshopScriptReviewAttemptReason,
   workshopScriptReviewAttemptStatus,
+  workshopScriptReviewEvidenceKind,
+  workshopScriptReviewReportShown,
 } from './enums';
+import { workshopPublisherProfiles } from './profiles';
+import { workshopReviewDecisions } from './review';
 import {
   jsSafePositiveIntegerCheck,
   sha256Check,
@@ -28,10 +33,11 @@ import { workshopSubmissions } from './validation';
 
 /**
  * Advisory Script Review analysis of one committed frozen Submission. Each
- * retry is a new row; a settled row and its private R2 report descriptor are
- * immutable history. A pending row also carries its Workflow dispatch lease
- * and the run it acknowledged. The Script Review capability owns the
- * repositories.
+ * retry is a new row, recording the administrator who started it and the
+ * tool stages they chose to bypass; a settled row and its private R2 report
+ * descriptor are immutable history. A pending row also carries its Workflow
+ * dispatch lease and the run it acknowledged. The Script Review capability
+ * owns the repositories.
  */
 export const workshopScriptReviewAttempts = pgTable('workshop_script_review_attempts', {
   attemptId: uuid('attempt_id').primaryKey(),
@@ -48,6 +54,9 @@ export const workshopScriptReviewAttempts = pgTable('workshop_script_review_atte
   reportEtag: text('report_etag'),
   failureEnvelope: jsonb('failure_envelope').$type<unknown>(),
   failureHash: text('failure_hash'),
+  // Retries admitted before administrators started them record neither.
+  initiatedByProfileId: uuid('initiated_by_profile_id'),
+  bypassedToolStages: text('bypassed_tool_stages').array(),
   workflowRunId: text('workflow_run_id'),
   dispatchAttemptCount: integer('dispatch_attempt_count').notNull().default(0),
   dispatchLeaseToken: uuid('dispatch_lease_token'),
@@ -66,6 +75,11 @@ export const workshopScriptReviewAttempts = pgTable('workshop_script_review_atte
     columns: [table.submissionId, table.packageRecordId],
     foreignColumns: [workshopSubmissions.submissionId, workshopSubmissions.packageRecordId],
   }).onDelete('cascade'),
+  foreignKey({
+    name: 'workshop_script_review_attempts_initiator_fk',
+    columns: [table.initiatedByProfileId],
+    foreignColumns: [workshopPublisherProfiles.profileId],
+  }).onDelete('restrict'),
   check('workshop_script_review_attempts_id_v7', uuidV7Check(table.attemptId)),
   check('workshop_script_review_attempts_snapshot_hash', sha256Check(table.snapshotHash)),
   check(
@@ -128,6 +142,21 @@ export const workshopScriptReviewAttempts = pgTable('workshop_script_review_atte
         or (${table.status} = 'pending' and ${table.workflowRunId} is null))) is true`,
   ),
   check(
+    'workshop_script_review_attempts_initiation_shape',
+    sql`((${table.reason} = 'initial'
+        and ${table.initiatedByProfileId} is null and ${table.bypassedToolStages} is null)
+      or (${table.reason} = 'retry'
+        and (${table.initiatedByProfileId} is null) = (${table.bypassedToolStages} is null))
+    ) is true`,
+  ),
+  check(
+    'workshop_script_review_attempts_bypassed_tool_stages',
+    sql`(${table.bypassedToolStages} is null or (
+      ${table.bypassedToolStages} <@ array['original_scan', 'deobfuscation', 'derived_scan']::text[]
+      and cardinality(${table.bypassedToolStages}) <= 3
+    )) is true`,
+  ),
+  check(
     'workshop_script_review_attempts_timestamps',
     sql`(${table.updatedAt} >= ${table.createdAt}
       and (${table.startedAt} is null or ${table.startedAt} >= ${table.createdAt})
@@ -145,4 +174,72 @@ export const workshopScriptReviewAttempts = pgTable('workshop_script_review_atte
     .where(sql`${table.status} in ('pending', 'running')`),
   index('workshop_script_review_attempts_submission_created_idx')
     .on(table.submissionId, table.createdAt, table.attemptId),
+  // The target of decision evidence, which names attempts of its own submission.
+  unique('workshop_script_review_attempts_attempt_submission_unique')
+    .on(table.attemptId, table.submissionId),
+]);
+
+/**
+ * What the human reviewer was shown of a submission's advisory analysis when
+ * they decided it, and its latest attempt at that moment, recorded in the
+ * decision's transaction. Each row is immutable history that leaves with its
+ * submission; the Script Review capability owns the repositories.
+ */
+export const workshopScriptReviewDecisionEvidence = pgTable('workshop_script_review_decision_evidence', {
+  decisionId: uuid('decision_id').primaryKey(),
+  submissionId: uuid('submission_id').notNull(),
+  packageRecordId: uuid('package_record_id').notNull(),
+  shownKind: workshopScriptReviewEvidenceKind('shown_kind').notNull(),
+  shownAttemptId: uuid('shown_attempt_id'),
+  shownStatus: workshopScriptReviewAttemptStatus('shown_status'),
+  shownReport: workshopScriptReviewReportShown('shown_report'),
+  atDecisionKind: workshopScriptReviewEvidenceKind('at_decision_kind').notNull(),
+  atDecisionAttemptId: uuid('at_decision_attempt_id'),
+  atDecisionStatus: workshopScriptReviewAttemptStatus('at_decision_status'),
+  recordedAt: timestamp('recorded_at', { withTimezone: true, mode: 'date' })
+    .notNull()
+    .defaultNow(),
+}, (table) => [
+  foreignKey({
+    name: 'workshop_script_review_decision_evidence_decision_fk',
+    columns: [table.decisionId],
+    foreignColumns: [workshopReviewDecisions.decisionId],
+  }).onDelete('cascade'),
+  foreignKey({
+    name: 'workshop_script_review_decision_evidence_submission_fk',
+    columns: [table.submissionId, table.packageRecordId],
+    foreignColumns: [workshopSubmissions.submissionId, workshopSubmissions.packageRecordId],
+  }).onDelete('cascade'),
+  foreignKey({
+    name: 'workshop_script_review_decision_evidence_shown_attempt_fk',
+    columns: [table.shownAttemptId, table.submissionId],
+    foreignColumns: [workshopScriptReviewAttempts.attemptId, workshopScriptReviewAttempts.submissionId],
+  }).onDelete('cascade'),
+  foreignKey({
+    name: 'workshop_script_review_decision_evidence_at_decision_fk',
+    columns: [table.atDecisionAttemptId, table.submissionId],
+    foreignColumns: [workshopScriptReviewAttempts.attemptId, workshopScriptReviewAttempts.submissionId],
+  }).onDelete('cascade'),
+  check('workshop_script_review_decision_evidence_id_v7', uuidV7Check(table.decisionId)),
+  check(
+    'workshop_script_review_decision_evidence_shown_shape',
+    sql`((${table.shownKind} = 'attempt') = (${table.shownAttemptId} is not null)
+      and (${table.shownKind} = 'attempt') = (${table.shownStatus} is not null)
+      and (${table.shownKind} = 'attempt') = (${table.shownReport} is not null)) is true`,
+  ),
+  check(
+    'workshop_script_review_decision_evidence_shown_report',
+    sql`(${table.shownStatus} is null
+      or (${table.shownStatus} in ('pending', 'running') and ${table.shownReport} = 'none')
+      or (${table.shownStatus} = 'completed' and ${table.shownReport} in ('present', 'unavailable'))
+      or ${table.shownStatus} = 'failed') is true`,
+  ),
+  check(
+    'workshop_script_review_decision_evidence_at_decision_shape',
+    sql`(${table.atDecisionKind} <> 'not_shown'
+      and (${table.atDecisionKind} = 'attempt') = (${table.atDecisionAttemptId} is not null)
+      and (${table.atDecisionKind} = 'attempt') = (${table.atDecisionStatus} is not null)) is true`,
+  ),
+  uniqueIndex('workshop_script_review_decision_evidence_submission_unique')
+    .on(table.submissionId),
 ]);

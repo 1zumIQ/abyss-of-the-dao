@@ -65,6 +65,16 @@ export const workshopScriptReviewAttemptReason = pgEnum(
   ['initial', 'retry'],
 );
 
+export const workshopScriptReviewEvidenceKind = pgEnum(
+  'workshop_script_review_evidence_kind',
+  ['not_shown', 'no_attempt', 'unavailable', 'attempt'],
+);
+
+export const workshopScriptReviewReportShown = pgEnum(
+  'workshop_script_review_report_shown',
+  ['none', 'unavailable', 'present'],
+);
+
 export const workshopReviewDecisionOutcome = pgEnum(
   'workshop_review_decision_outcome',
   ['approved', 'rejected'],

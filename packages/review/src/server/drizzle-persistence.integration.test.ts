@@ -38,6 +38,8 @@ import {
   inLoggedTransaction,
   type QueryLogEntry,
 } from '@daoyuan/database/testing/workshop/query-log';
+import { workshopReviewDecisions } from '@daoyuan/database/workshop/schema';
+import { eq } from 'drizzle-orm';
 
 import {
   encodePublicationBuildPlan,
@@ -50,10 +52,15 @@ import {
   createWorkshopReviewDecisionOperation,
   createWorkshopReviewDecisionSubmission,
 } from './decision-operation';
+import {
+  ReviewDecisionAnalysisRejectedError,
+  type ReviewDecisionAnalysisParticipant,
+} from './decision-participant';
 import { createDrizzleWorkshopReviewAssetPersistence } from './drizzle-asset-persistence';
 import { createDrizzleWorkshopReviewDecisionPersistence } from './drizzle-decision-persistence';
 import { createDrizzleWorkshopReviewReadPersistence } from './drizzle-read-persistence';
 import * as readPersistence from './drizzle-read-persistence';
+import { createDrizzleWorkshopReviewReadOperations } from './read-operations';
 import { projectReviewMutationToken } from './transport';
 
 function createTestReviewPersistence() {
@@ -76,7 +83,10 @@ async function readSubmissionAsset(
     : submission;
 }
 
-function createTestReviewDecisionOperation(generatedIds: readonly string[] = []) {
+function createTestReviewDecisionOperation(
+  generatedIds: readonly string[] = [],
+  analysis?: ReviewDecisionAnalysisParticipant<WorkshopDatabaseTransaction>,
+) {
   const persistence = createTestReviewPersistence();
   const idsToGenerate = [...generatedIds];
   return Object.freeze({
@@ -86,6 +96,7 @@ function createTestReviewDecisionOperation(generatedIds: readonly string[] = [])
       decisionPersistence: persistence,
       catalog: createWorkshopValidationCatalogPort(async () => snapshot.trustedCatalog.data),
       approvalPublicationPlan,
+      ...(analysis ? { analysis } : {}),
       generateId: () => idsToGenerate.shift() ?? ids.decisionAudit,
       now: () => '2026-07-19T00:00:30.000Z',
     }),
@@ -911,6 +922,41 @@ async function setApprovedPublicationState(
   });
 }
 
+async function readDecisionSideEffects() {
+  const state = await database.query<{
+    status: string;
+    decision_count: number;
+    audit_count: number;
+    publication_count: number;
+    attempt_count: number;
+    unpublished_content_bytes: number;
+    allocation_count: number;
+  }>(`
+    select workflow.status,
+      (select count(*)::int from workshop_review_decisions) decision_count,
+      (select count(*)::int from workshop_package_audit_events) audit_count,
+      (select count(*)::int from workshop_release_publications) publication_count,
+      (select count(*)::int from workshop_publication_attempts) attempt_count,
+      usage.unpublished_content_bytes::int,
+      (select count(*)::int from workshop_unpublished_quota_allocations)
+        allocation_count
+    from workshop_package_version_workflows workflow
+    inner join workshop_profile_usage usage on usage.profile_id = $1
+    where workflow.work_item_id = $2
+  `, [ids.owner, ids.workItem]);
+  return state.rows;
+}
+
+const undecidedState = [{
+  status: 'awaiting_review',
+  decision_count: 0,
+  audit_count: 0,
+  publication_count: 0,
+  attempt_count: 0,
+  unpublished_content_bytes: encodedContent.payloadBytes,
+  allocation_count: 1,
+}];
+
 describe('Drizzle Workshop review persistence', () => {
   it('propagates a decision readback IO failure and rolls back the decision writes', async () => {
     const cause = Object.assign(new Error('Database connection interrupted'), { code: '08006' });
@@ -969,36 +1015,7 @@ describe('Drizzle Workshop review persistence', () => {
         note: null,
       },
     ))).rejects.toMatchObject({ code: 'REVIEW_OWNER_INELIGIBLE' });
-    const unchanged = await database.query<{
-      status: string;
-      decision_count: number;
-      audit_count: number;
-      publication_count: number;
-      attempt_count: number;
-      unpublished_content_bytes: number;
-      allocation_count: number;
-    }>(`
-      select workflow.status,
-        (select count(*)::int from workshop_review_decisions) decision_count,
-        (select count(*)::int from workshop_package_audit_events) audit_count,
-        (select count(*)::int from workshop_release_publications) publication_count,
-        (select count(*)::int from workshop_publication_attempts) attempt_count,
-        usage.unpublished_content_bytes::int,
-        (select count(*)::int from workshop_unpublished_quota_allocations)
-          allocation_count
-      from workshop_package_version_workflows workflow
-      inner join workshop_profile_usage usage on usage.profile_id = $1
-      where workflow.work_item_id = $2
-    `, [ids.owner, ids.workItem]);
-    expect(unchanged.rows).toEqual([{
-      status: 'awaiting_review',
-      decision_count: 0,
-      audit_count: 0,
-      publication_count: 0,
-      attempt_count: 0,
-      unpublished_content_bytes: encodedContent.payloadBytes,
-      allocation_count: 1,
-    }]);
+    await expect(readDecisionSideEffects()).resolves.toEqual(undecidedState);
 
     await expect(inTransaction((transaction) => operation.decide(
       reviewer,
@@ -1518,6 +1535,184 @@ describe('Drizzle Workshop review persistence', () => {
       unpublished_content_bytes: encodedContent.payloadBytes,
       allocation_count: 1,
     }]);
+  });
+});
+
+describe('Workshop review decision analysis participant', () => {
+  const decisionIds = [
+    ids.decision,
+    ids.decisionAudit,
+    ids.publication,
+    ids.plannedRelease,
+    ids.initialAttempt,
+  ];
+  const analysisViewToken = 'opaque_analysis-view_1';
+  const commands = [
+    { action: 'approve' as const, note: 'Reviewed.' },
+    { action: 'reject' as const, reason: 'The package needs another revision.', feedback: [] },
+  ];
+
+  async function currentMutationToken() {
+    const visible = await inTransaction((transaction) => (
+      createTestReviewPersistence().readSubmission(transaction, ids.submission)
+    ));
+    if (!visible.ok) throw new Error(visible.code);
+    return projectReviewMutationToken(visible.value.queueItem);
+  }
+
+  it.each(commands)('rolls back a fresh $action whose analysis view the participant rejects', async (command) => {
+    const operation = createTestReviewDecisionOperation(decisionIds, async () => 'rejected');
+    const mutationToken = await currentMutationToken();
+
+    await expect(inTransaction((transaction) => operation.decide(reviewer, transaction, {
+      submissionId: ids.submission,
+      mutationToken,
+      analysisViewToken,
+      ...command,
+    }))).rejects.toBeInstanceOf(ReviewDecisionAnalysisRejectedError);
+    await expect(readDecisionSideEffects()).resolves.toEqual(undecidedState);
+  });
+
+  it.each(commands)('lets the participant read a fresh $action inside its transaction', async (command) => {
+    const joined: unknown[] = [];
+    const operation = createTestReviewDecisionOperation(decisionIds, async (transaction, subject) => {
+      joined.push({
+        subject,
+        persisted: await transaction.select({
+          submissionId: workshopReviewDecisions.submissionId,
+          packageRecordId: workshopReviewDecisions.packageRecordId,
+        }).from(workshopReviewDecisions).where(eq(workshopReviewDecisions.decisionId, subject.decisionId)),
+      });
+      return 'accepted';
+    });
+    const mutationToken = await currentMutationToken();
+
+    await expect(inTransaction((transaction) => operation.decide(reviewer, transaction, {
+      submissionId: ids.submission,
+      mutationToken,
+      ...command,
+    }))).resolves.toMatchObject({ changed: true, decision: { decisionId: ids.decision } });
+    expect(joined).toEqual([{
+      subject: {
+        decisionId: ids.decision,
+        submissionId: ids.submission,
+        packageRecordId: ids.packageRecord,
+        snapshotHash,
+        viewToken: null,
+      },
+      persisted: [{ submissionId: ids.submission, packageRecordId: ids.packageRecord }],
+    }]);
+    await expect(inTransaction((transaction) => operation.decide(reviewer, transaction, {
+      submissionId: ids.submission,
+      mutationToken,
+      ...command,
+    }))).resolves.toMatchObject({ changed: false });
+    expect(joined).toHaveLength(1);
+  });
+});
+
+describe('Workshop review submission access gate', () => {
+  const reads = createDrizzleWorkshopReviewReadOperations(
+    createWorkshopValidationCatalogPort(async () => snapshot.trustedCatalog.data),
+  );
+  const admin: WorkshopActor = { ...reviewer, roles: ['admin'] };
+  const viewers = [
+    ['a moderator', reviewer, true],
+    ['an administrator', admin, true],
+    ['the owning publisher without a review role', {
+      profileId: ids.owner,
+      publisherId: ownerPublisherId,
+      status: 'active',
+      roles: [],
+    }, false],
+    ['a banned moderator', { ...reviewer, status: 'banned' }, false],
+  ] as const satisfies readonly (readonly [string, WorkshopActor, boolean])[];
+
+  async function settle(operation: Promise<unknown>) {
+    try {
+      return { ok: true, value: await operation };
+    } catch (error) {
+      return { ok: false, code: (error as { code?: unknown }).code };
+    }
+  }
+
+  function readAccess(viewer: WorkshopActor, submissionId: string = ids.submission) {
+    return settle(inTransaction((transaction) => (
+      reads.authorizeSubmissionAccess(viewer, transaction, submissionId)
+    )));
+  }
+
+  async function readDetailAccess(viewer: WorkshopActor, submissionId: string = ids.submission) {
+    const detail = await settle(inTransaction((transaction) => (
+      reads.getSubmission(viewer, transaction, submissionId)
+    )));
+    return detail.ok ? { ok: true } : detail;
+  }
+
+  it.each(viewers)('decides %s as the detail read does', async (_name, viewer, visible) => {
+    await expect(readAccess(viewer)).resolves.toEqual(visible
+      ? { ok: true, value: { submissionId: ids.submission, snapshotHash } }
+      : { ok: false, code: 'SUBMISSION_NOT_FOUND' });
+    await expect(readDetailAccess(viewer)).resolves.toEqual(visible
+      ? { ok: true }
+      : { ok: false, code: 'SUBMISSION_NOT_FOUND' });
+  });
+
+  it('conceals a deleted package and a missing submission from every viewer', async () => {
+    const missingSubmission = '019b1022-8a8e-7a86-96e8-3d458ac372ff';
+    for (const [, viewer] of viewers) {
+      await expect(readAccess(viewer, missingSubmission))
+        .resolves.toEqual({ ok: false, code: 'SUBMISSION_NOT_FOUND' });
+      await expect(readDetailAccess(viewer, missingSubmission))
+        .resolves.toEqual({ ok: false, code: 'SUBMISSION_NOT_FOUND' });
+    }
+    await withReplicaFixtureWrites(database, async () => {
+      await database.query(`
+        update workshop_packages
+        set first_published_at = created_at,
+          deleted_at = statement_timestamp(),
+          deleted_by_profile_id = owner_profile_id,
+          availability_revision = 1,
+          availability_updated_at = statement_timestamp(),
+          updated_at = statement_timestamp()
+        where package_record_id = $1
+      `, [ids.packageRecord]);
+    });
+    for (const [, viewer] of viewers) {
+      await expect(readAccess(viewer)).resolves.toEqual({ ok: false, code: 'SUBMISSION_NOT_FOUND' });
+      await expect(readDetailAccess(viewer)).resolves.toEqual({ ok: false, code: 'SUBMISSION_NOT_FOUND' });
+    }
+  });
+
+  it('decides by the live package type without reading the submission content', async () => {
+    const queries: QueryLogEntry[] = [];
+    await expect(inLoggedTransaction(database, queries, (transaction) => (
+      reads.authorizeSubmissionAccess(reviewer, transaction, ids.submission)
+    ))).resolves.toEqual({ submissionId: ids.submission, snapshotHash });
+    expect(queries.length).toBeGreaterThan(0);
+    for (const { query } of queries) expect(query).not.toMatch(/_envelope"/u);
+
+    await withReplicaFixtureWrites(database, async () => {
+      await database.query(`
+        update workshop_validation_runs
+        set submission_candidate_envelope = '{"schemaVersion":1,"data":{"poison":true}}'::jsonb
+        where validation_run_id = $1
+      `, [ids.run]);
+    });
+    await expect(readDetailAccess(reviewer))
+      .resolves.toEqual({ ok: false, code: 'REVIEW_DATA_INTEGRITY_FAILED' });
+    await expect(readAccess(reviewer)).resolves.toMatchObject({ ok: true });
+
+    // The gate reads the live package type, so a DLC is hidden from a MOD-only reviewer.
+    await withReplicaFixtureWrites(database, async () => {
+      await database.query(`
+        update workshop_packages
+        set type = 'dlc', owner_profile_id = null, publisher_id = null
+        where package_record_id = $1
+      `, [ids.packageRecord]);
+    });
+    await expect(readAccess(reviewer)).resolves.toEqual({ ok: false, code: 'SUBMISSION_NOT_FOUND' });
+    await expect(readAccess(admin)).resolves.toMatchObject({ ok: true });
   });
 });
 

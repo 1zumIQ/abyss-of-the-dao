@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import { WorkshopReviewError, type ReviewQueueTransportV1 } from '@daoyuan/review/domain';
+import { ReviewDecisionAnalysisRejectedError } from '@daoyuan/review/server/decision-participant';
 import { WorkshopMutationOutcomeUnknownError } from '@daoyuan/workshop-governance/identity/server/mutation-outcome';
 
 const mocks = vi.hoisted(() => ({
@@ -389,6 +390,34 @@ describe('Workshop review request transaction boundaries', () => {
       submissionParameters(),
     );
     expect(replay.status).toBe(200);
+  });
+
+  it('forwards the analysis view token and rejects one the analysis cannot match', async () => {
+    const command = {
+      mutationToken: `review_cas_v1_${'c'.repeat(43)}`,
+      analysisViewToken: `script_review_view_v1_${'d'.repeat(43)}`,
+      action: 'reject',
+      reason: 'Needs changes',
+      feedback: [],
+    } as const;
+    mocks.submitDecision.mockRejectedValueOnce(new ReviewDecisionAnalysisRejectedError());
+    const decisionRequest = mutationRequest(
+      `/workshop/api/review/submissions/${ids.submissionId}/decisions`,
+      command,
+    );
+
+    const response = await workshopReviewDecisionHttpHandler(decisionRequest, submissionParameters());
+
+    expect(mocks.submitDecision).toHaveBeenCalledWith(
+      expect.anything(),
+      decisionRequest,
+      { submissionId: ids.submissionId, ...command },
+      expect.anything(),
+    );
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({
+      data: { code: 'INVALID_REQUEST', outcomeUnknown: false },
+    });
   });
 
   it('marks a committed decision with an unknown start outcome without leaking details', async () => {

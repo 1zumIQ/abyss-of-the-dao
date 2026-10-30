@@ -207,6 +207,8 @@ method rejection contract.
 | `/workshop/api/review/submissions/[submissionId]/diff` | GET | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Review |
 | `/workshop/api/review/submissions/[submissionId]/entries/[entryId]` | GET, HEAD | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Review |
 | `/workshop/api/review/submissions/[submissionId]/readme` | GET, HEAD | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Review |
+| `/workshop/api/review/submissions/[submissionId]/script-review` | GET | Private; no-store; fresh reviewer authorization through Review's submission visibility; the client polls while analysis is pending or running. | Script Review |
+| `/workshop/api/review/submissions/[submissionId]/script-review/attempts` | POST | Private; no-store; primary-session administrator (`manage_script_review`) retry or bypass. | Script Review |
 | `/workshop/api/review/submissions/[submissionId]/section` | GET | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Review |
 | `/workshop/api/review/submissions/[submissionId]/styles/[...stylePath]` | GET, HEAD | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Review |
 | `/workshop/api/validation-runs/[runId]` | GET | Private; no-store; fresh actor/owner/reviewer/administrator or session authorization. | Validation |

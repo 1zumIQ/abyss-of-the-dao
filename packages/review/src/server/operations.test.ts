@@ -7,7 +7,9 @@ import {
 } from '@daoyuan/publication/domain';
 import {
   reviewDecisionReadModelSchemaV1,
+  WorkshopReviewError,
   type ReviewDecisionReadModelV1,
+  type ReviewDecisionRequestCommandV1,
 } from '@daoyuan/review/domain';
 import {
   ResolverVersion,
@@ -35,6 +37,11 @@ import type {
 } from './persistence';
 import { createWorkshopApprovalPublicationPlanFactory } from './approval-publication';
 import { createWorkshopReviewDecisionOperation } from './decision-operation';
+import {
+  ReviewDecisionAnalysisRejectedError,
+  type ReviewDecisionAnalysisParticipant,
+  type ReviewDecisionAnalysisSubject,
+} from './decision-participant';
 import { createWorkshopReviewReadOperations } from './read-operations';
 import { projectReviewMutationToken } from './transport';
 
@@ -222,6 +229,7 @@ function persistenceMock(
   return {
     listQueue: unused,
     readSubmission: unused,
+    readSubmissionAccess: unused,
     lockDecisionTarget: unused,
     persistDecision: unused,
     ...overrides,
@@ -243,6 +251,7 @@ function service(
   options: Readonly<{
     catalog?: ReturnType<typeof frozenCatalog>;
     currentRulesetVersion?: string;
+    analysis?: ReviewDecisionAnalysisParticipant<null>;
   }> = {},
 ) {
   const generated = [
@@ -272,6 +281,7 @@ function service(
       publicOrigin: 'https://workshop-preview.public.blob.example.test',
       buildProfile: PUBLICATION_BUILD_PROFILE_V1,
     }),
+    ...(options.analysis ? { analysis: options.analysis } : {}),
     generateId: () => generated.shift() ?? ids.audit,
     now: () => '2026-07-19T00:00:30.000Z',
   });
@@ -780,5 +790,223 @@ describe('Workshop review reads', () => {
       .rejects.toMatchObject({ code: 'REVIEW_DATA_INTEGRITY_FAILED' });
     await expect(review.getSubmission(actor(['admin']), null, ids.submission))
       .rejects.toMatchObject({ code: 'REVIEW_DATA_INTEGRITY_FAILED' });
+  });
+});
+
+const analysisViewToken = 'opaque_analysis-view_1';
+
+function lockedTarget(
+  submission: ReviewSubmissionRead,
+  reviewer: WorkshopActor,
+  reviewerEffectiveRole: 'moderator' | 'admin',
+) {
+  return {
+    ...submission,
+    reviewerProfileId: reviewer.profileId,
+    reviewerEffectiveRole,
+    modOwnerProfileStatus: 'active' as const,
+  };
+}
+
+function decisionCommand(
+  action: 'approve' | 'reject',
+  viewToken: string | null = null,
+): ReviewDecisionRequestCommandV1 {
+  const identity = {
+    submissionId: ids.submission,
+    mutationToken,
+    ...(viewToken === null ? {} : { analysisViewToken: viewToken }),
+  };
+  return action === 'approve'
+    ? { ...identity, action, note: null }
+    : { ...identity, action, reason: 'Please clarify the entry.', feedback: [] };
+}
+
+describe('Workshop review decision analysis participant', () => {
+  const reviewers = [
+    ['the owning moderator', actor(['moderator'], { profileId: ids.publisher }), 'moderator'],
+    ['another moderator', actor(['moderator']), 'moderator'],
+    ['an administrator', actor(['admin']), 'admin'],
+  ] as const;
+  const decisions = reviewers.flatMap(([name, reviewer, role]) => (
+    (['approve', 'reject'] as const).flatMap((action) => [analysisViewToken, null].map((viewToken) => ({
+      name, reviewer, role, action, viewToken,
+    })))
+  ));
+
+  it.each(decisions)('joins a fresh $action by $name once with view token $viewToken', async ({
+    reviewer,
+    role,
+    action,
+    viewToken,
+  }) => {
+    const submission = submissionRead();
+    const decision = action === 'approve' ? approvedDecision(submission) : rejectedDecision(submission);
+    let persisted = false;
+    const joined: Array<Readonly<{ subject: ReviewDecisionAnalysisSubject; afterPersist: boolean }>> = [];
+    const review = service(persistenceMock({
+      readSubmission: async () => ({ ok: true, value: submission }),
+      lockDecisionTarget: async () => ({ ok: true, value: lockedTarget(submission, reviewer, role) }),
+      persistDecision: async () => {
+        persisted = true;
+        return { ok: true, value: decision };
+      },
+    }), {
+      analysis: async (_transaction, subject) => {
+        joined.push({ subject, afterPersist: persisted });
+        return 'accepted';
+      },
+    });
+
+    await expect(review.decide(reviewer, null, decisionCommand(action, viewToken)))
+      .resolves.toMatchObject({ changed: true, decision: { outcome: decision.outcome } });
+    expect(joined).toEqual([{
+      afterPersist: true,
+      subject: {
+        decisionId: ids.decision,
+        submissionId: ids.submission,
+        packageRecordId: submission.queueItem.packageRecordId,
+        snapshotHash: submission.queueItem.snapshotHash,
+        viewToken,
+      },
+    }]);
+  });
+
+  it('never joins a replay, a stale token, a conflicting decision or a failure before persistence', async () => {
+    const analysis = vi.fn<ReviewDecisionAnalysisParticipant<null>>(async () => 'accepted');
+    const moderator = actor(['moderator']);
+    const fresh = submissionRead();
+    const existing = approvedDecision(fresh);
+    const decided = submissionRead({ decision: existing });
+    const decidedReview = service(persistenceMock({
+      readSubmission: async () => ({ ok: true, value: decided }),
+      lockDecisionTarget: async () => ({ ok: true, value: lockedTarget(decided, moderator, 'moderator') }),
+    }), { analysis });
+
+    await expect(decidedReview.decide(moderator, null, decisionCommand('approve', analysisViewToken)))
+      .resolves.toMatchObject({ changed: false, decision: existing });
+    await expect(decidedReview.decide(moderator, null, decisionCommand('reject', analysisViewToken)))
+      .rejects.toMatchObject({ code: 'SUBMISSION_ALREADY_DECIDED' });
+    await expect(decidedReview.decide(moderator, null, {
+      ...decisionCommand('approve', analysisViewToken),
+      mutationToken: projectReviewMutationToken({
+        submissionId: ids.submission,
+        snapshotHash: 'b'.repeat(64),
+      }),
+    })).rejects.toMatchObject({ code: 'SUBMISSION_SNAPSHOT_CONFLICT' });
+
+    const ineligible = service(persistenceMock({
+      readSubmission: async () => ({ ok: true, value: fresh }),
+      lockDecisionTarget: async () => ({
+        ok: true,
+        value: { ...lockedTarget(fresh, moderator, 'moderator'), modOwnerProfileStatus: 'banned' },
+      }),
+    }), { analysis });
+    await expect(ineligible.decide(moderator, null, decisionCommand('approve', analysisViewToken)))
+      .rejects.toMatchObject({ code: 'REVIEW_OWNER_INELIGIBLE' });
+
+    const dlc = submissionRead({ packageType: 'dlc' });
+    const hidden = service(persistenceMock({
+      readSubmission: async () => ({ ok: true, value: dlc }),
+    }), { analysis });
+    await expect(hidden.decide(moderator, null, decisionCommand('reject', analysisViewToken)))
+      .rejects.toMatchObject({ code: 'SUBMISSION_NOT_FOUND' });
+
+    const unpersisted = service(persistenceMock({
+      readSubmission: async () => ({ ok: true, value: fresh }),
+      lockDecisionTarget: async () => ({ ok: true, value: lockedTarget(fresh, moderator, 'moderator') }),
+      persistDecision: async () => ({ ok: false, code: 'SUBMISSION_NOT_REVIEWABLE' }),
+    }), { analysis });
+    await expect(unpersisted.decide(moderator, null, decisionCommand('reject', analysisViewToken)))
+      .rejects.toMatchObject({ code: 'SUBMISSION_NOT_REVIEWABLE' });
+
+    expect(analysis).not.toHaveBeenCalled();
+  });
+
+  it.each([analysisViewToken, null])('fails a fresh decision the participant rejects (view token %s)', async (viewToken) => {
+    const moderator = actor(['moderator']);
+    const submission = submissionRead();
+    const persistDecision = vi.fn<TestReviewPersistence['persistDecision']>(async () => ({
+      ok: true,
+      value: approvedDecision(submission),
+    }));
+    const review = service(persistenceMock({
+      readSubmission: async () => ({ ok: true, value: submission }),
+      lockDecisionTarget: async () => ({ ok: true, value: lockedTarget(submission, moderator, 'moderator') }),
+      persistDecision,
+    }), { analysis: async () => 'rejected' });
+
+    const failure = await review.decide(moderator, null, decisionCommand('approve', viewToken))
+      .then(() => null, (error: unknown) => error);
+    expect(failure).toBeInstanceOf(ReviewDecisionAnalysisRejectedError);
+    // The shipped Review error codes stay closed; the App maps this rejection itself.
+    expect(failure).not.toBeInstanceOf(WorkshopReviewError);
+    expect(persistDecision).toHaveBeenCalledOnce();
+  });
+
+  it('ignores a view token when no participant is bound', async () => {
+    const moderator = actor(['moderator']);
+    const submission = submissionRead();
+    const review = service(persistenceMock({
+      readSubmission: async () => ({ ok: true, value: submission }),
+      lockDecisionTarget: async () => ({ ok: true, value: lockedTarget(submission, moderator, 'moderator') }),
+      persistDecision: async () => ({ ok: true, value: rejectedDecision(submission) }),
+    }));
+
+    await expect(review.decide(moderator, null, decisionCommand('reject', analysisViewToken)))
+      .resolves.toMatchObject({ changed: true, decision: { outcome: 'rejected' } });
+  });
+});
+
+describe('Workshop review submission access gate', () => {
+  const viewers = [
+    ['an active moderator', actor(['moderator']), { mod: true, dlc: false }],
+    ['an active administrator', actor(['admin']), { mod: true, dlc: true }],
+    ['a publisher without a review role', actor([]), { mod: false, dlc: false }],
+    ['a banned moderator', actor(['moderator'], { status: 'banned' }), { mod: false, dlc: false }],
+    ['a banned administrator', actor(['admin'], { status: 'banned' }), { mod: false, dlc: false }],
+  ] as const;
+  const matrix = viewers.flatMap(([name, viewer, visibility]) => (['mod', 'dlc'] as const).map((packageType) => ({
+    name, viewer, packageType, visible: visibility[packageType],
+  })));
+
+  it.each(matrix)('decides $name on a $packageType submission as the detail read does', async ({
+    viewer,
+    packageType,
+    visible,
+  }) => {
+    const submission = submissionRead({ packageType });
+    const { submissionId, snapshotHash } = submission.queueItem;
+    // The gate only has the narrow access read; a content read would fail the mock.
+    const gate = service(persistenceMock({
+      readSubmissionAccess: async () => ({
+        ok: true,
+        value: { queueItem: { submissionId, snapshotHash, packageType } },
+      }),
+    }));
+    const detail = service(persistenceMock({
+      readSubmission: async () => ({ ok: true, value: submission }),
+    }));
+
+    if (visible) {
+      await expect(gate.authorizeSubmissionAccess(viewer, null, ids.submission))
+        .resolves.toEqual({ submissionId, snapshotHash });
+      await expect(detail.getSubmission(viewer, null, ids.submission)).resolves.toBeDefined();
+    } else {
+      await expect(gate.authorizeSubmissionAccess(viewer, null, ids.submission))
+        .rejects.toMatchObject({ code: 'SUBMISSION_NOT_FOUND' });
+      await expect(detail.getSubmission(viewer, null, ids.submission))
+        .rejects.toMatchObject({ code: 'SUBMISSION_NOT_FOUND' });
+    }
+  });
+
+  it('passes missing or deleted submissions and persistence failures through as the detail read does', async () => {
+    const admin = actor(['admin']);
+    for (const code of ['SUBMISSION_NOT_FOUND', 'REVIEW_DATA_INTEGRITY_FAILED'] as const) {
+      const gate = service(persistenceMock({ readSubmissionAccess: async () => ({ ok: false, code }) }));
+      const detail = service(persistenceMock({ readSubmission: async () => ({ ok: false, code }) }));
+      await expect(gate.authorizeSubmissionAccess(admin, null, ids.submission)).rejects.toMatchObject({ code });
+      await expect(detail.getSubmission(admin, null, ids.submission)).rejects.toMatchObject({ code });
+    }
   });
 });
