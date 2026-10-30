@@ -2,7 +2,7 @@
 
 import { useLocale } from '@daoyuan/i18n/react';
 
-import Link from 'next/link';
+import { IntentPrefetchLink } from '@daoyuan/ui/intent-prefetch-link';
 import type { ReactNode } from 'react';
 
 import {
@@ -66,9 +66,9 @@ export function PackageCard({
       <div className="c-pub-card__body">
         <div className="c-pub-card__header">
           <h2 className="c-pub-card__title">
-            <Link href={packagePageRoute(item.packageId)}>
+            <IntentPrefetchLink href={packagePageRoute(item.packageId)}>
               {item.latestRelease.displayName}
-            </Link>
+            </IntentPrefetchLink>
           </h2>
         </div>
         <p className="c-pub-card__summary">{item.latestRelease.summary}</p>
