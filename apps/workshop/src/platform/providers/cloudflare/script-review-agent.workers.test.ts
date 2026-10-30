@@ -319,3 +319,10 @@ it('still destroys itself when its sandbox cannot be released', async () => {
   await expect(agent.releaseReview()).resolves.toBeUndefined();
   expect(schedule).toHaveBeenCalledOnce();
 });
+
+it('continues a reply lost to its connection, and leaves any other failure to the Workflow', () => {
+  const agent = createAgent();
+  expect(agent.chatRecovery).toEqual({ maxAttempts: 3 });
+  expect(agent.classifyChatError('WorkBuddy: connection lost mid-reply (ECONNRESET: closed)')).toBe('transient');
+  expect(agent.classifyChatError(new Error('Incorrect API key provided'))).toBeUndefined();
+});
