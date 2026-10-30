@@ -110,12 +110,46 @@ export type ScriptReviewAgentConfiguration =
  * one step so it can wait on `step.prompt()`. The core bounds their retries
  * and caps the prompt timeout the stage asks for.
  */
+/** A duration the Workflows runtime accepts. */
+export type ScriptReviewDuration = `${number} ${'second' | 'minute'}${'s' | ''}`;
+
+/**
+ * Retries of one model request, for a failure before any reply: quick, and
+ * inside the running step. The classifier's go through AI Gateway and the
+ * Agent's through the AI SDK.
+ */
+export const SCRIPT_REVIEW_MODEL_REQUEST_RETRY = Object.freeze({
+  maxAttempts: 3,
+  retryDelayMs: 1_000,
+  backoff: 'exponential',
+} as const);
+
+const MODEL_RETRY_DELAY_SECONDS = 30;
+
+/**
+ * Retries of a whole model call once its requests have failed or a reply was
+ * lost: durable, and long enough to outlast an upstream outage. A classification
+ * step and an Agent turn share this schedule. An administrator's retry of the
+ * attempt is the layer above it.
+ */
+export const SCRIPT_REVIEW_MODEL_RETRY = Object.freeze({
+  limit: 3,
+  delay: `${MODEL_RETRY_DELAY_SECONDS} seconds`,
+  backoff: 'exponential',
+} as const);
+
+/** The wait before a retry of a whole model call, counted from zero; matches how Workflows backs off. */
+export function scriptReviewModelRetryDelay(retry: number): ScriptReviewDuration {
+  return `${MODEL_RETRY_DELAY_SECONDS * 2 ** retry} seconds`;
+}
+
 export type ScriptReviewAgentStep = Readonly<{
   do<Result>(name: string, callback: () => Promise<Result>): Promise<Result>;
   prompt<Schema extends z.ZodObject>(
     name: string,
     options: Readonly<{ prompt: string; output: Schema; timeoutMinutes: number }>,
   ): Promise<z.infer<Schema>>;
+  sleep(name: string, duration: ScriptReviewDuration): Promise<void>;
 }>;
 
 /**

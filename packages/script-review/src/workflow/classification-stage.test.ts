@@ -122,6 +122,7 @@ describe('Script Review classification stage', () => {
       model: 'openai/decisions',
       metadata: { attemptId: stageInput().attemptId, entryId: injectedId, questionSetId: 'script-review-risk-v1' },
       timeoutMs: 60_000,
+      retries: { maxAttempts: 3, retryDelayMs: 1_000, backoff: 'exponential' },
     });
     const [, source, findings] = injected.request.input[0].content;
     expect(source!.text).toBe(`Script source:\n${tavernHelperScriptModule(fixtureOf.get(injectedId!)!.content).code}`);
@@ -220,8 +221,8 @@ describe('Script Review classification stage', () => {
     const { classify, decide } = harness({
       now: () => clock,
       decide: async ({ metadata }) => {
-        // Half a minute of the 12-minute budget remains, less than a request's minute.
-        clock = 11.5 * 60_000;
+        // Under three minutes of the 12-minute budget remain, too few for a request's three attempts.
+        clock = 9.5 * 60_000;
         return { kind: 'answered', body: recordedBody(metadata.entryId) };
       },
     });

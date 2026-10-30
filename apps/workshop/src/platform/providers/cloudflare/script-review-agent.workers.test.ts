@@ -174,6 +174,11 @@ it('refuses to prepare a review without a complete Tavern Helper snapshot', asyn
   await expect(unuploaded.prepareReview({ settings, files: [] })).rejects.toThrow('not available');
 });
 
+it('records messages and tool content for session replay', () => {
+  const { agent } = preparedAgent();
+  expect(agent).toMatchObject({ storeMessages: true, storeTools: true });
+});
+
 it('offers a review turn only reading tools, with the prepared model and budget', async () => {
   const { agent } = preparedAgent();
   const model = { modelId: 'openai/gpt-5.5' };
@@ -187,6 +192,7 @@ it('offers a review turn only reading tools, with the prepared model and budget'
     model,
     activeTools: ['read', 'ls', 'find', 'grep', 'activate_skill', 'read_skill_resource'],
     maxSteps: 120,
+    maxRetries: 2,
     providerOptions: {},
   });
   expect(mocks.model).toHaveBeenCalledWith(expect.anything(), settings, { attemptId: '019b1022-8a8e-7a86-96e8-3d458ac37201' });

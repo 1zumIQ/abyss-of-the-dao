@@ -28,7 +28,10 @@ import {
   SCRIPT_REVIEW_MATERIALS_ROOT,
   scriptReviewDerivedViewPath,
 } from '@daoyuan/script-review/workflow/sandbox';
-import type { ScriptReviewDerivedView } from '@daoyuan/script-review/workflow/stages';
+import {
+  SCRIPT_REVIEW_MODEL_REQUEST_RETRY,
+  type ScriptReviewDerivedView,
+} from '@daoyuan/script-review/workflow/stages';
 
 import { createScriptReviewAgentModel } from './script-review-agent-model';
 import {
@@ -74,6 +77,9 @@ function parentOf(path: string): string {
 export class WorkshopScriptReviewAgent extends Think<CloudflareEnv> {
   // Projects skills into the workspace, where file tools also reach them.
   override skillWorkspace = { onConflict: 'replace' as const };
+  // Session replay in the Agents dashboard. Traces then hold submitted source, as the spec's retention table records.
+  override storeMessages = true;
+  override storeTools = true;
 
   async startAnalysis(attemptId: string, workflowRunId: string): Promise<string> {
     try {
@@ -179,6 +185,8 @@ export class WorkshopScriptReviewAgent extends Think<CloudflareEnv> {
       // Only reading tools are offered, whatever the materials say; Think adds its final-answer tool.
       activeTools: Object.keys(turn.tools).filter(scriptReviewAgentToolAllowed),
       maxSteps: settings.maxSteps,
+      // Retries beyond the first attempt. A reply lost mid-stream is the Workflow's to retry.
+      maxRetries: SCRIPT_REVIEW_MODEL_REQUEST_RETRY.maxAttempts - 1,
       providerOptions,
     };
   }

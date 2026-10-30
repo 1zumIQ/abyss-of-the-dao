@@ -26,5 +26,6 @@ export function createWorkshopScriptReviewAgentRuntime(
     credentialAvailable: (provider) => scriptReviewAgentCredentialAvailable(env, provider),
     referencesAvailable: async () => (await readScriptReviewTavernHelperManifest(env.WORKSHOP_PRIVATE_OBJECTS)) !== null,
     prepare: (input) => agent.prepareReview(input),
+    clearTurn: () => agent.clearMessages(),
   });
 }
