@@ -225,6 +225,7 @@ it('offers a review turn only reading tools, with the prepared model and budget'
     activeTools: ['read', 'ls', 'find', 'grep', 'activate_skill', 'read_skill_resource'],
     maxSteps: 120,
     maxRetries: 2,
+    telemetry: { functionId: 'WorkshopScriptReviewAgent' },
     providerOptions: {},
   });
   expect(mocks.model).toHaveBeenCalledWith(expect.anything(), settings, { attemptId: '019b1022-8a8e-7a86-96e8-3d458ac37201' });
