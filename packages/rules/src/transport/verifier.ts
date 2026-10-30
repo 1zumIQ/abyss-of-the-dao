@@ -5,7 +5,7 @@ import {
 } from '@daoyuan/rule-engine/engine';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 
-import { WorkshopCryptoError } from '@daoyuan/domain/crypto';
+import { CryptoOperationError } from '@daoyuan/crypto/errors';
 
 import {
   workshopTavernApplyPlanSchemaV3,
@@ -71,10 +71,10 @@ export type {
 } from './support';
 
 /** Local failure context; never serialized into a Tavern message. */
-export class WorkshopDymodCryptoError extends WorkshopCryptoError {
+export class WorkshopDymodCryptoError extends CryptoOperationError {
   constructor(
     readonly stage: WorkshopDymodVerificationStage,
-    cause: WorkshopCryptoError,
+    cause: CryptoOperationError,
   ) {
     super(cause.reason, cause.algorithm, cause.operation, { cause });
     this.name = 'WorkshopDymodCryptoError';
@@ -206,7 +206,7 @@ export function createWorkshopDymodTransportVerifier(
         });
       } catch (error) {
         const cause = error instanceof RuleExecutionError ? error.cause : error;
-        if (cause instanceof WorkshopCryptoError) {
+        if (cause instanceof CryptoOperationError) {
           // eslint-disable-next-line daoyuan-errors/caught-error-cause -- The unwrapped crypto failure is the cause; its rule-execution wrapper adds nothing.
           throw new WorkshopDymodCryptoError(stage, cause);
         }

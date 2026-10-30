@@ -1,3 +1,4 @@
+import { nativeSubtleForTest } from '@daoyuan/crypto/testing/native-subtle';
 import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
 
 import { generateKeyPairSync } from 'node:crypto';
@@ -638,10 +639,10 @@ describe('Workshop Registry maintenance', () => {
       drainResults: [{ status: 'empty' }],
       events,
     });
-    const originalDigest = globalThis.crypto.subtle.digest.bind(
-      globalThis.crypto.subtle,
+    const originalDigest = nativeSubtleForTest().digest.bind(
+      nativeSubtleForTest(),
     );
-    const digest = vi.spyOn(globalThis.crypto.subtle, 'digest')
+    const digest = vi.spyOn(nativeSubtleForTest(), 'digest')
       .mockImplementationOnce(originalDigest)
       .mockRejectedValue(new Error('digest unavailable'));
 

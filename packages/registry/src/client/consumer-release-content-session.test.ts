@@ -1,3 +1,4 @@
+import { nativeSubtleForTest } from '@daoyuan/crypto/testing/native-subtle';
 import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -251,7 +252,7 @@ function deferred<Value>() {
 }
 
 async function sha256Hex(bytes: Uint8Array): Promise<string> {
-  const digest = await globalThis.crypto.subtle.digest(
+  const digest = await nativeSubtleForTest().digest(
     'SHA-256',
     Uint8Array.from(bytes),
   );
@@ -993,9 +994,9 @@ it('reads opening details from the verified cached release without confusing run
 describe('search completion and cache eviction', () => {
   it('returns every verified search result when six simultaneous loads exceed the four-document LRU', async () => {
     const fixture = await registryFixture(6);
-    const digest = crypto.subtle.digest.bind(crypto.subtle);
+    const digest = nativeSubtleForTest().digest.bind(nativeSubtleForTest());
     const completions: (() => void)[] = [];
-    const digestSpy = vi.spyOn(crypto.subtle, 'digest').mockImplementation(async (...args) => {
+    const digestSpy = vi.spyOn(nativeSubtleForTest(), 'digest').mockImplementation(async (...args) => {
       const result = await digest(...args);
       return new Promise<ArrayBuffer>(resolve => {
         completions.push(() => resolve(result));

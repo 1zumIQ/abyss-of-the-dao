@@ -1,3 +1,4 @@
+import { nativeSubtleForTest } from '@daoyuan/crypto/testing/native-subtle';
 import { createDymodTestWorldbook, dymodTestContentVersion } from '@daoyuan/domain/mod-content/testing/fixtures';
 
 import {
@@ -640,7 +641,7 @@ async function signedProjectionFixture() {
     indexSha256: registryIndexSha256,
     indexByteLength: registryIndexCanonical.byteLength,
   };
-  const registryKeyPair = await globalThis.crypto.subtle.generateKey(
+  const registryKeyPair = await nativeSubtleForTest().generateKey(
     { name: 'Ed25519' },
     true,
     ['sign', 'verify'],
@@ -654,14 +655,14 @@ async function signedProjectionFixture() {
       registrySnapshotKeyId,
     ).bytes;
   const descriptorSignature = new Uint8Array(
-    await globalThis.crypto.subtle.sign(
+    await nativeSubtleForTest().sign(
       { name: 'Ed25519' },
       registryKeyPair.privateKey,
       Uint8Array.from(protectedBytes).buffer,
     ),
   );
   const registryPublicKey = new Uint8Array(
-    await globalThis.crypto.subtle.exportKey('raw', registryKeyPair.publicKey),
+    await nativeSubtleForTest().exportKey('raw', registryKeyPair.publicKey),
   );
   const descriptor = registrySnapshotDescriptorWireSchemaV1.parse({
     schemaVersion: 1,

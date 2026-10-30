@@ -1,4 +1,5 @@
 import { strict as assert } from 'node:assert';
+import { generateKeyPairSync, sign } from 'node:crypto';
 import { availableParallelism } from 'node:os';
 
 import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
@@ -130,9 +131,8 @@ async function fixture(packageCount: number) {
   const index = { ...normalized, openingDirectory: openingDirectoryLocator(emptyDirectory) };
   const identity = await identifyRegistryIndex(index);
   const indexBytes = identity.bytes;
-  const keyPair = await crypto.subtle.generateKey({ name: 'Ed25519' }, true, ['sign', 'verify']);
-  if (!('privateKey' in keyPair)) throw new TypeError('Expected an Ed25519 key pair');
-  const rawPublicKey = new Uint8Array(await crypto.subtle.exportKey('raw', keyPair.publicKey));
+  const keyPair = generateKeyPairSync('ed25519');
+  const rawPublicKey = new Uint8Array(keyPair.publicKey.export({ format: 'der', type: 'spki' }).subarray(-32));
   const createdAtMs = Date.now() - 60_000;
   const unsigned = {
     schemaVersion: 1, trustDomain: 'preview', generation: '1',
@@ -143,13 +143,10 @@ async function fixture(packageCount: number) {
     indexSha256: identity.sha256, indexByteLength: identity.byteLength,
     signature: { algorithm: 'Ed25519', keyId, value: 'A'.repeat(86) },
   } as const;
-  const signature = await crypto.subtle.sign(
-    'Ed25519', keyPair.privateKey,
-    Uint8Array.from(createRegistrySnapshotProtectedSignatureBytesV1(unsigned).bytes).buffer,
-  );
+  const signature = sign(null, createRegistrySnapshotProtectedSignatureBytesV1(unsigned).bytes, keyPair.privateKey);
   const descriptor = registrySnapshotDescriptorWireSchemaV1.parse({
     ...unsigned,
-    signature: { ...unsigned.signature, value: Buffer.from(signature).toString('base64url') },
+    signature: { ...unsigned.signature, value: signature.toString('base64url') },
   });
   const descriptorBytes = encodeRegistryCanonicalJson(registrySnapshotDescriptorWireSchemaV1, descriptor).bytes;
   const metrics = { currentReads: 0, indexReads: 0 };

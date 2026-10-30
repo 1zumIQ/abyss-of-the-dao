@@ -1,4 +1,4 @@
-import { digestWorkshopSha256 } from '@daoyuan/domain/crypto';
+import { digestSha256 } from '@daoyuan/crypto/sha256';
 import type {
   WorkshopTavernApplyPlanV2,
   WorkshopTavernFailureDiagnostic,
@@ -228,7 +228,7 @@ export function bytesToHex(bytes: Uint8Array): string {
 
 async function domainHash(domain: string, value: unknown): Promise<string> {
   const input = new TextEncoder().encode(requireCanonicalJson({ domain, value }));
-  const digest = await digestWorkshopSha256(input);
+  const digest = await digestSha256(input);
   return bytesToHex(new Uint8Array(digest));
 }
 

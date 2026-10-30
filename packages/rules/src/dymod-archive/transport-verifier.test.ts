@@ -1,3 +1,4 @@
+import { nativeSubtleForTest } from '@daoyuan/crypto/testing/native-subtle';
 import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
 
 import { createHash } from 'node:crypto';
@@ -203,7 +204,7 @@ async function createRegistrySnapshot(
   const protectedBytes = createRegistrySnapshotProtectedSignatureBytesV1(
     descriptor,
   ).bytes;
-  const signature = new Uint8Array(await crypto.subtle.sign(
+  const signature = new Uint8Array(await nativeSubtleForTest().sign(
     { name: 'Ed25519' },
     registrySnapshotPrivateKey,
     Uint8Array.from(protectedBytes).buffer,
@@ -240,7 +241,7 @@ async function signRegistryDescriptor(
   const descriptor = registrySnapshotDescriptorWireSchemaV1.parse(
     descriptorInput,
   );
-  const signature = new Uint8Array(await crypto.subtle.sign(
+  const signature = new Uint8Array(await nativeSubtleForTest().sign(
     { name: 'Ed25519' },
     registrySnapshotPrivateKey,
     Uint8Array.from(
@@ -608,7 +609,7 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
   let orderedFixture: VerifierFixture;
 
   beforeAll(async () => {
-    const keyPair = await crypto.subtle.generateKey(
+    const keyPair = await nativeSubtleForTest().generateKey(
       { name: 'Ed25519' },
       true,
       ['sign', 'verify'],
@@ -618,7 +619,7 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
     }
     registrySnapshotPrivateKey = keyPair.privateKey;
     registrySnapshotPublicKeyValue = base64url(new Uint8Array(
-      await crypto.subtle.exportKey('raw', keyPair.publicKey),
+      await nativeSubtleForTest().exportKey('raw', keyPair.publicKey),
     ));
     [
       fixture,
@@ -642,11 +643,11 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
   it.each(['registry-snapshot', 'artifacts'] as const)(
     'verifies through the Ed25519 fallback when the browser rejects the algorithm at %s',
     async (stage) => {
-      const original = crypto.subtle.importKey.bind(crypto.subtle);
+      const original = nativeSubtleForTest().importKey.bind(nativeSubtleForTest());
       const unsupportedKey = stage === 'registry-snapshot'
         ? registrySnapshotPublicKeyValue
         : rawPublicKey;
-      const spy = vi.spyOn(crypto.subtle, 'importKey').mockImplementation((...args) => {
+      const spy = vi.spyOn(nativeSubtleForTest(), 'importKey').mockImplementation((...args) => {
         if (
           args[1] instanceof ArrayBuffer
           && base64url(new Uint8Array(args[1])) === unsupportedKey
@@ -670,12 +671,12 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
   it.each(['registry-snapshot', 'artifacts'] as const)(
     'preserves a native crypto failure and its cause at %s',
     async (stage) => {
-      const original = crypto.subtle.importKey.bind(crypto.subtle);
+      const original = nativeSubtleForTest().importKey.bind(nativeSubtleForTest());
       const unsupported = new DOMException('private browser detail', 'OperationError');
       const unavailableKey = stage === 'registry-snapshot'
         ? registrySnapshotPublicKeyValue
         : rawPublicKey;
-      const spy = vi.spyOn(crypto.subtle, 'importKey').mockImplementation((...args) => {
+      const spy = vi.spyOn(nativeSubtleForTest(), 'importKey').mockImplementation((...args) => {
         if (
           args[1] instanceof ArrayBuffer
           && base64url(new Uint8Array(args[1])) === unavailableKey

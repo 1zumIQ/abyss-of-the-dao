@@ -46,6 +46,7 @@ export default {
   ],
   allowedEdges: {
     'previewer.domain': [
+      'crypto.sha256',
       'domain.entry-content',
       'domain.entry-content.facts',
       'previewer.domain.kinds',
@@ -121,7 +122,8 @@ export default {
     ],
     'previewer.workshop.client': [
       'modal.embed.protocol',
-      'domain.crypto',
+      'crypto.errors',
+      'crypto.sha256',
       'domain.dymod',
       'domain.registry',
       'domain.tavern',
@@ -135,7 +137,7 @@ export default {
     ],
     'previewer.workshop.session': [
       'domain.registry',
-      'domain.crypto',
+      'crypto.errors',
       'domain.tavern',
       'i18n.core',
       'i18n.react',

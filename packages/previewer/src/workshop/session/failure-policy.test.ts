@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { WorkshopCryptoError } from '@daoyuan/domain/crypto';
+import { CryptoOperationError } from '@daoyuan/crypto/errors';
 import { boundedWorkshopTavernEvidenceId } from '@daoyuan/previewer/domain/tavern-apply-rejection';
 import { formatWorkshopLocalPreviewFailureDetails } from '@daoyuan/previewer/workshop/client/tavern-diagnostics';
 import { workshopPreviewUiFailureDetails } from './failure-details';
@@ -77,7 +77,7 @@ describe('Workshop Tavern apply-plan failure presentation', () => {
   });
   it.each(['CRYPTO_UNAVAILABLE', 'CRYPTO_ALGORITHM_UNSUPPORTED', 'CRYPTO_OPERATION_FAILED'] as const)(
     'keeps %s distinct in directory and artifact diagnostics', (reason) => {
-      const cause = new WorkshopCryptoError(reason, 'SHA-256', 'digest', { cause: new Error('private value') });
+      const cause = new CryptoOperationError(reason, 'SHA-256', 'digest', { cause: new Error('private value') });
       for (const error of [cause, new WorkshopPreviewBootstrapError('registry-load', { registryFailureReason: reason, cause })]) {
         const result = classifyWorkshopPreviewFailure(error);
         expect(result.report?.projection.reason).toBe(reason);

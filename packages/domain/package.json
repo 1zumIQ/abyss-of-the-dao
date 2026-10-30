@@ -11,7 +11,6 @@
     "./card-manifest/dependency-graph": "./src/card-manifest/dependency-graph.ts",
     "./card-manifest/testing/v52-partial-manifest": "./src/card-manifest/testing/v52-partial-manifest.fixture.ts",
     "./content-diff": "./src/content-diff/index.ts",
-    "./crypto": "./src/crypto/index.ts",
     "./dymod/archive": "./src/dymod/archive/index.ts",
     "./dymod/archive-profile": "./src/dymod/archive-profile.ts",
     "./dymod/build-profile": "./src/dymod/build-profile.ts",
@@ -84,9 +83,9 @@
   "dependencies": {
     "@dagrejs/graphlib": "catalog:",
     "@daoyuan/content": "workspace:*",
+    "@daoyuan/crypto": "workspace:*",
     "@daoyuan/modal": "workspace:*",
     "@daoyuan/schema": "workspace:*",
-    "@noble/curves": "catalog:",
     "@noble/hashes": "catalog:",
     "@zip.js/zip.js": "catalog:",
     "jsonc-parser": "catalog:",

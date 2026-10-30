@@ -2,6 +2,7 @@ import * as Sentry from '@sentry/cloudflare';
 import { env } from 'cloudflare:workers';
 import { expect, it, vi } from 'vitest';
 
+import { nativeSubtleForTest } from '@daoyuan/crypto/testing/native-subtle';
 import { reportWorkshopServerFailure } from '@daoyuan/workshop-observability/server';
 import { registerWorkshopObservability, workshopCloudflareSentryOptions } from '@/platform/providers/cloudflare/observability';
 import { recordWorkflowSentryEvents } from '../../../../tooling/testing/workflow-sentry-transport';
@@ -25,7 +26,7 @@ it.each(['identity', 'crypto'] as const)('delivers frozen representation %s fail
   }
   const openingDirectory = current.openingDirectory;
   const digest = fault === 'crypto'
-    ? vi.spyOn(crypto.subtle, 'digest').mockRejectedValue(new DOMException('Digest unavailable', 'NotSupportedError'))
+    ? vi.spyOn(nativeSubtleForTest(), 'digest').mockRejectedValue(new DOMException('Digest unavailable', 'NotSupportedError'))
     : undefined;
   let failure: unknown;
   try {
@@ -78,7 +79,7 @@ it.each(['identity', 'crypto'] as const)('delivers frozen representation %s fail
     expect(values).toHaveLength(fault === 'crypto' ? 7 : 6);
     if (fault === 'crypto') {
       expect(Object.values(events[0]!.contexts ?? {})).toContainEqual(expect.objectContaining({
-        code: 'WORKSHOP_CRYPTO_FAILED', reason: 'CRYPTO_ALGORITHM_UNSUPPORTED',
+        code: 'CRYPTO_FAILED', reason: 'CRYPTO_ALGORITHM_UNSUPPORTED',
         algorithm: 'SHA-256', operation: 'digest', accessToken: '[Redacted]',
       }));
       expect(JSON.stringify(events[0])).not.toContain('aggregate-secret');

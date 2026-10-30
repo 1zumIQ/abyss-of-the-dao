@@ -1,3 +1,4 @@
+import { digestSha256Hex } from '@daoyuan/crypto/sha256';
 import {
   cardManifestCodec,
   sourceContentHashSchema,
@@ -28,9 +29,5 @@ export async function computeCardManifestHash(
 ): Promise<SourceContentHash> {
   const canonical = canonicalizeCardManifest(manifestInput);
   const bytes = new TextEncoder().encode(canonical);
-  const digest = await globalThis.crypto.subtle.digest('SHA-256', bytes);
-  const hex = Array.from(new Uint8Array(digest), (byte) => (
-    byte.toString(16).padStart(2, '0')
-  )).join('');
-  return sourceContentHashSchema.parse(`sha256:${hex}`);
+  return sourceContentHashSchema.parse(`sha256:${await digestSha256Hex(bytes)}`);
 }
