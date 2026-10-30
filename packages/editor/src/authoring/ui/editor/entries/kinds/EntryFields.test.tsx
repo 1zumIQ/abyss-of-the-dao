@@ -1,7 +1,8 @@
 /** @vitest-environment jsdom */
 
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import userEvent from '@testing-library/user-event';
 import { createRef, useState } from 'react';
 
 import {
@@ -13,6 +14,8 @@ import {
 
 import {
   draftNumberInputError,
+  RegexFields,
+  ScriptFields,
   WorldbookFields,
   type WorldbookFieldsHandle,
   type WorldbookFieldsProps,
@@ -62,6 +65,58 @@ function WorldbookHarness({
     />
   );
 }
+
+describe('entry enabled switches', () => {
+  it('toggles the worldbook enabled value with the keyboard', async () => {
+    const onValue = vi.fn();
+    render(<WorldbookHarness onValue={onValue} />);
+    const toggle = screen.getByRole('switch', { name: 'Enable entry' });
+    const initial = toggle.getAttribute('aria-checked') === 'true';
+    toggle.focus();
+    await userEvent.keyboard(' ');
+    expect(toggle).toHaveAttribute('aria-checked', String(!initial));
+    expect(onValue).toHaveBeenLastCalledWith(expect.objectContaining({ enabled: !initial }));
+  });
+
+  it('maps the regex enabled switch to the inverse disabled value', () => {
+    const created = createDraftEntry(createBlankAuthoringDraft('Snow'), { type: 'regex', label: 'Regex' }, {
+      entryId: () => entryId,
+      regexId: () => '550e8400-e29b-41d4-a716-446655440000',
+    });
+    const entry = created.draft.entries[created.entryId];
+    if (entry?.type !== 'regex') throw new TypeError('Expected a regex fixture');
+    const onChange = vi.fn();
+    const { rerender } = render(<RegexFields content={entry.content} disabled={false} idPrefix={idPrefix} onChange={onChange} />);
+    const toggle = screen.getByRole('switch', { name: 'Enable entry' });
+    expect(toggle).toHaveAttribute('aria-checked', String(!entry.content.disabled));
+    fireEvent.click(toggle);
+    expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ disabled: !entry.content.disabled }));
+    const updated = { ...entry.content, disabled: !entry.content.disabled };
+    rerender(<RegexFields content={updated} disabled={false} idPrefix={idPrefix} onChange={onChange} />);
+    expect(toggle).toHaveAttribute('aria-checked', String(!updated.disabled));
+    fireEvent.click(toggle);
+    expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ disabled: entry.content.disabled }));
+    rerender(<RegexFields content={entry.content} disabled idPrefix={idPrefix} onChange={onChange} />);
+    expect(toggle).toBeDisabled();
+  });
+
+  it('updates the script default and respects read-only mode', () => {
+    const created = createDraftEntry(createBlankAuthoringDraft('Snow'), { type: 'script', label: 'Script' }, {
+      entryId: () => entryId,
+      regexId: () => '550e8400-e29b-41d4-a716-446655440000',
+    });
+    const entry = created.draft.entries[created.entryId];
+    if (entry?.type !== 'script') throw new TypeError('Expected a script fixture');
+    const onChange = vi.fn();
+    const { rerender } = render(<ScriptFields content={entry.content} disabled={false} idPrefix={idPrefix} onChange={onChange} />);
+    const toggle = screen.getByRole('switch', { name: 'Enable by default' });
+    expect(toggle).toHaveAttribute('aria-checked', String(entry.content.enabled));
+    fireEvent.click(toggle);
+    expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ enabled: !entry.content.enabled }));
+    rerender(<ScriptFields content={entry.content} disabled idPrefix={idPrefix} onChange={onChange} />);
+    expect(toggle).toBeDisabled();
+  });
+});
 
 describe('WorldbookFields advanced group summaries', () => {
   it('keeps the advanced area and each settings group collapsed until requested', () => {

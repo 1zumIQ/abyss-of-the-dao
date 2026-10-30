@@ -39,6 +39,80 @@ async function openWorkspace(page: Page, listOnly = false) {
   await page.evaluate(() => document.fonts.ready);
 }
 
+test.describe('tablet editor toolbar', () => {
+  let scriptFixture: StaticReactSpa;
+  test.beforeAll(async () => { scriptFixture = await startEntryLayoutFixture('script'); });
+  test.afterAll(async () => { await scriptFixture.close(); });
+
+  test('tablet editor toolbar follows the global header on scroll and resize', async ({ page }) => {
+    await page.setViewportSize({ width: 800, height: 700 });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto(`${scriptFixture.origin}/workshop/drafts/layout/entries?topbar`);
+    const section = page.getByRole('combobox', { name: 'Switch editor section' });
+    const header = page.getByText('Workshop', { exact: true });
+    await expect(section).toBeVisible();
+    await page.evaluate(() => window.scrollTo(0, 500));
+    await expect.poll(async () => (await header.boundingBox())?.y).toBeLessThan(0);
+    await expect.poll(async () => (await section.boundingBox())?.y).toBeLessThan(30);
+    await expect(page.getByRole('button', { name: 'No issues' })).toBeVisible();
+    await expect(page.getByText('Saved', { exact: true }).first()).toBeVisible();
+
+    await page.evaluate(() => window.scrollBy(0, -100));
+    await expect.poll(async () => (await header.boundingBox())?.y).toBeGreaterThanOrEqual(0);
+    await expect.poll(async () => (await section.boundingBox())?.y).toBeGreaterThan(70);
+    const headerBox = await header.boundingBox();
+    const sectionBox = await section.boundingBox();
+    expect(sectionBox!.y).toBeGreaterThan(headerBox!.y + headerBox!.height);
+
+    await page.evaluate(() => window.scrollBy(0, 100));
+    await expect.poll(async () => (await section.boundingBox())?.y).toBeLessThan(30);
+    await page.setViewportSize({ width: 1024, height: 700 });
+    await expect(section).toBeHidden();
+    await page.setViewportSize({ width: 800, height: 700 });
+    await expect(section).toBeVisible();
+    await expect.poll(async () => (await section.boundingBox())?.y).toBeGreaterThan(70);
+    await page.setViewportSize({ width: 640, height: 700 });
+    await expect(section).toBeHidden();
+    await page.setViewportSize({ width: 641, height: 700 });
+    await expect(section).toBeVisible();
+    await expect.poll(async () => (await section.boundingBox())?.y).toBeGreaterThan(70);
+  });
+
+  test('tablet header and editor toolbar move without overlapping', async ({ page }) => {
+    await page.setViewportSize({ width: 800, height: 700 });
+    await page.goto(`${scriptFixture.origin}/workshop/drafts/layout/entries?topbar`);
+    const header = page.getByText('Workshop', { exact: true });
+    const section = page.getByRole('combobox', { name: 'Switch editor section' });
+    await page.evaluate(() => window.scrollTo(0, 500));
+    await expect.poll(async () => (await section.boundingBox())?.y).toBeLessThan(30);
+    await page.evaluate(() => window.scrollBy(0, -100));
+    await expect.poll(async () => (await section.boundingBox())?.y).toBeGreaterThan(70);
+
+    for (const delta of [100, -100]) {
+      const gaps = await page.evaluate(async ({ delta }) => {
+        const header = document.querySelector('.c-topbar')!;
+        const toolbar = document.querySelector('.c-ed-topbar')!;
+        window.scrollBy(0, delta);
+        const samples: number[] = [];
+        const start = performance.now();
+        while (performance.now() - start < 450) {
+          await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+          samples.push(toolbar.getBoundingClientRect().top - header.getBoundingClientRect().bottom);
+        }
+        return samples;
+      }, { delta });
+      expect(gaps.length).toBeGreaterThan(0);
+      expect(Math.min(...gaps)).toBeGreaterThanOrEqual(0);
+      if (delta > 0) {
+        await expect.poll(async () => (await section.boundingBox())?.y).toBeLessThan(30);
+      } else {
+        await expect.poll(async () => (await section.boundingBox())?.y).toBeGreaterThan(70);
+      }
+    }
+    await expect(header).toBeVisible();
+  });
+});
+
 test.describe('script entries', () => {
   let scriptFixture: StaticReactSpa;
   test.beforeAll(async () => { scriptFixture = await startEntryLayoutFixture('script'); });
