@@ -186,6 +186,7 @@ function harness(options: Readonly<{
     prompt: vi.fn(async () => {
       throw new Error('This test runs no prompt');
     }),
+    sleep: vi.fn(async () => undefined),
   };
   const analyse = createScriptReviewAnalysis({
     configuration: { tools: [], models: [], references: [] },
@@ -695,6 +696,20 @@ describe('Script Review analysis core', () => {
     const analysis = harness({ stages: succeedingStages(0.75), threshold: 0.2 });
     await expect(analysis.run()).resolves.toEqual({ attemptId, status: 'completed' });
     expect(analysis.report().configuration).toMatchObject({ models: [], references: [] });
+  });
+
+  it('retries classification on the model call schedule', async () => {
+    const stages = succeedingStages(0);
+    const classify = vi.fn(stages.classify);
+    for (let failures = 0; failures < 3; failures += 1) {
+      classify.mockRejectedValueOnce(new Error('upstream network error'));
+    }
+    const analysis = harness({ stages: { ...stages, classify } });
+
+    await expect(analysis.run()).resolves.toEqual({ attemptId, status: 'completed' });
+
+    expect(classify).toHaveBeenCalledTimes(4);
+    expect(analysis.report().stages.classification.outcome).toBe('succeeded');
   });
 
   it('caps the prompt timeout the Agent stage asks for', async () => {

@@ -498,8 +498,10 @@ The operation names contain no request, package, draft, Redis key or asset IDs:
   `.agent_review` (each Agent `step.do`, not the `step.prompt` wait), `.save_report`,
   `.settle`, `.discard_report` and `.release_agent`. Each opens inside its
   Workflow step callback, so a replayed step returning its recorded output opens
-  none. Think's own model and tool spans keep message and tool content capture
-  off, so traces never carry submitted source.
+  none. Think's own model and tool spans record messages and tool content in
+  Preview and Production for session replay in the Agents dashboard, so sampled
+  traces carry submitted source and are visible to anyone who can read the
+  account's Workers observability.
 - Wiki traces its applause read/write operations as `wiki.applause.*` and records
   Redis diagnostics as `wiki.redis.get`, `.getdel`, `.set`, `.hmget`, `.script` and
   `.ping`. EVALSHA and its existing NOSCRIPT fallback remain one logical script
