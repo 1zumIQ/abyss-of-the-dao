@@ -141,17 +141,21 @@ export async function recordSentryRelease(
   version: string,
   environment: 'preview' | 'production',
   // Reconciliation names the actual source and original deployment time, independently of this checkout.
-  options: Readonly<{ commit: string | null; deployedAt?: Date }>,
+  options: Readonly<{ commit: string | null; deployedAt?: Date; keepExistingCommits?: boolean }>,
 ): Promise<void> {
   const { commit } = options;
   const deployedAt = options.deployedAt === undefined
     ? undefined
     : String(Math.floor(options.deployedAt.getTime() / 1000));
   const cli = new SentryCli(null, configuration);
+  const keepCommits = options.keepExistingCommits === true && await cli.execute(
+    ['releases', 'info', version, '--quiet'],
+    false,
+  ).then(() => true, () => false);
   await cli.execute(['releases', 'new', version], true);
   if (commit === null) {
     console.warn(`Release ${version} was published from a dirty worktree; exact source commit association was omitted`);
-  } else {
+  } else if (!keepCommits) {
     await cli.execute(['releases', 'set-commits', version, '--commit', `1zumIQ/abyss-of-the-dao@${commit}`], true);
   }
   await cli.execute([
