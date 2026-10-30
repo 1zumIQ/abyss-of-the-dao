@@ -18,6 +18,8 @@ export interface HelpHintProps {
   label: string;
   /** Use a smaller trigger in compact titles or overlays. */
   size?: 'default' | 'compact';
+  /** Replaces the question mark where the trigger itself identifies the subject. */
+  icon?: ReactNode;
 }
 
 /** Present supporting information on hover, focus, or touch. */
@@ -25,6 +27,7 @@ export function HelpHint({
   children,
   label,
   size = 'default',
+  icon,
 }: HelpHintProps) {
   const translateCopy = useTranslations(uiMessages);
   const [open, setOpen] = useState(false);
@@ -36,6 +39,7 @@ export function HelpHint({
         <TooltipTrigger
           aria-label={translateCopy('viewHelpFor', { label: String(label) })}
           className={styles.trigger}
+          data-icon={icon === undefined ? undefined : ''}
           data-size={size}
           type="button"
           onPointerDown={(event) => {
@@ -52,7 +56,7 @@ export function HelpHint({
             setOpen(touchOpen);
           }}
         >
-          <span aria-hidden="true">?</span>
+          <span aria-hidden="true">{icon ?? '?'}</span>
         </TooltipTrigger>
         <TooltipContent className={styles.content} side="bottom" sideOffset={8}>
           {children}

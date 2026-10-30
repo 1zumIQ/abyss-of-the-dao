@@ -12,6 +12,7 @@ import { formatScriptReviewStageList } from './format';
 import { scriptReviewMessages } from './messages';
 import { ScriptReviewAnalysisReport, ScriptReviewPanelFrame } from './Panel';
 import { RetryControls } from './RetryControls';
+import { ScriptSourceProvider, type ScriptReviewSourceReader } from './ScriptSource';
 
 function ReloadNotice({ message, reload, role }: Readonly<{
   message: string;
@@ -66,9 +67,12 @@ function AttemptOrigin({ attempt }: Readonly<{ attempt: NonNullable<ScriptReview
 export function ScriptReviewAnalysisSection({
   submissionId,
   analysis,
+  readScriptSource,
 }: Readonly<{
   submissionId: string;
   analysis: ScriptReviewAnalysis;
+  /** Reads a script's submitted text, so comments can show the lines around their code. */
+  readScriptSource?: ScriptReviewSourceReader;
 }>) {
   const t = useTranslations(scriptReviewMessages);
   const { view, error, reload } = analysis;
@@ -84,26 +88,24 @@ export function ScriptReviewAnalysisSection({
   if (view.state === 'not_applicable') return null;
   const stale = error === null ? null : <ReloadNotice message={t('section.stale')} reload={reload} role="status" />;
   const record = view.decisionRecord === null ? null : <DecisionRecord record={view.decisionRecord} />;
+  const notices = stale || record ? <>{stale}{record}</> : null;
   if (view.state === 'unavailable') {
     return (
-      <ScriptReviewPanelFrame>
-        {stale}
-        {record}
+      <ScriptReviewPanelFrame notices={notices}>
         <p className="c-workshop-notice" data-tone="warning">{t('section.unavailable')}</p>
       </ScriptReviewPanelFrame>
     );
   }
   return (
-    <ScriptReviewPanelFrame>
-      {stale}
-      {record}
+    <ScriptSourceProvider read={readScriptSource} submissionId={submissionId}>
       <ScriptReviewAnalysisReport
+        footer={view.retry === null ? null : (
+          <RetryControls key={view.retry.afterAttemptId} reload={reload} retry={view.retry} submissionId={submissionId} />
+        )}
         input={view}
+        notices={notices}
         origin={view.attempt === null ? null : <AttemptOrigin attempt={view.attempt} />}
       />
-      {view.retry === null ? null : (
-        <RetryControls key={view.retry.afterAttemptId} reload={reload} retry={view.retry} submissionId={submissionId} />
-      )}
-    </ScriptReviewPanelFrame>
+    </ScriptSourceProvider>
   );
 }

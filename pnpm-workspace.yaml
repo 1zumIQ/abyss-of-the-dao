@@ -144,6 +144,7 @@ catalog:
   remark-parse: ^11.0.0
   remark-stringify: ^11.0.0
   sharp: 0.35.5
+  shiki: ^4.2.0
   server-only: 0.0.1
   semver: ^7.8.5
   swr: ^2.4.1

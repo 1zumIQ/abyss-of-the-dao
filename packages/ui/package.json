@@ -14,6 +14,8 @@
     "./button": "./src/components/button.tsx",
     "./checkbox": "./src/components/checkbox.tsx",
     "./cn": "./src/lib/cn.ts",
+    "./code-block": "./src/components/code-block.tsx",
+    "./code-block-highlighter": "./src/components/code-block-highlighter.ts",
     "./diagnostics": "./src/components/diagnostics.tsx",
     "./diagnostics-upload": "./src/components/diagnostics-upload.tsx",
     "./diagnostics.css": "./src/styles/diagnostics.css",
@@ -123,6 +125,7 @@
     "react-dom": "catalog:",
     "react-markdown": "catalog:",
     "remark-gfm": "catalog:",
+    "shiki": "catalog:",
     "tailwind-merge": "catalog:",
     "vaul": "catalog:"
   },

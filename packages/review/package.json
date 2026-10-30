@@ -28,6 +28,7 @@
     "./ui/data/PublicationData": "./src/ui/data/PublicationData.tsx",
     "./ui/data/QueueData": "./src/ui/data/QueueData.tsx",
     "./ui/data/SubmissionData": "./src/ui/data/SubmissionData.tsx",
+    "./ui/data/client": "./src/ui/data/client.ts",
     "./ui/data/keys": "./src/ui/data/keys.ts",
     "./ui/data/messages": "./src/ui/data/messages.ts",
     "./ui/display/DecisionResult": "./src/ui/display/DecisionResult.tsx",
