@@ -86,6 +86,7 @@ export default {
       'ui.grid-geometry',
       'ui.grid-reflow',
       'ui.image-client',
+      'ui.intent-prefetch-link',
       'ui.live-grid-reflow',
       'ui.loading-icon',
       'ui.mobile-shell',
@@ -135,6 +136,7 @@ export default {
       'registry.domain',
       'registry.messages',
       'ui.badge',
+      'ui.intent-prefetch-link',
       'ui.markdown',
     ],
     'registry.server': [
