@@ -44,6 +44,14 @@ export type ReviewPersistenceResult<Value> =
   | ReviewPersistenceSuccess<Value>
   | ReviewPersistenceFailure;
 
+/**
+ * The visibility facts of one submission, without its content or decision.
+ * A full submission read satisfies it.
+ */
+export type ReviewSubmissionAccessRead = Readonly<{
+  queueItem: Readonly<Pick<ReviewQueueItemV1, 'submissionId' | 'snapshotHash' | 'packageType'>>;
+}>;
+
 export type ReviewSubmissionRead = Readonly<{
   queueItem: ReviewQueueItemV1;
   baseReleaseId: string | null;
@@ -157,6 +165,11 @@ export interface WorkshopReviewReadPersistence<Transaction> {
     transaction: Transaction,
     submissionId: string,
   ): Promise<ReviewPersistenceResult<ReviewSubmissionRead>>;
+  /** Finds the same live submission as `readSubmission`, without reading or verifying its content. */
+  readSubmissionAccess(
+    transaction: Transaction,
+    submissionId: string,
+  ): Promise<ReviewPersistenceResult<ReviewSubmissionAccessRead>>;
 }
 
 export interface WorkshopReviewAssetPersistence<Transaction> {

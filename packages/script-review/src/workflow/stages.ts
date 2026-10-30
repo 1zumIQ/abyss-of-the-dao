@@ -4,8 +4,8 @@ import type { z } from 'zod';
 
 import type { ScriptReviewAgentSettings } from '@daoyuan/script-review/domain/agent-settings';
 import type {
-  ScriptReviewAnalysisStage,
   ScriptReviewFailureDataV1,
+  ScriptReviewToolStage,
 } from '@daoyuan/script-review/domain/attempt';
 import type {
   ScriptReviewClassification,
@@ -13,8 +13,7 @@ import type {
   ScriptReviewReportDataV1,
 } from '@daoyuan/script-review/domain/report';
 
-/** The Sandbox tool stages, which an administrator may bypass for a later attempt. */
-export type ScriptReviewToolStage = Extract<ScriptReviewAnalysisStage, 'original_scan' | 'deobfuscation' | 'derived_scan'>;
+export type { ScriptReviewToolStage };
 
 /** A stage's own failure; the analysis core records which stage it was. */
 export type ScriptReviewStageFailure = Omit<ScriptReviewFailureDataV1, 'stage'>;

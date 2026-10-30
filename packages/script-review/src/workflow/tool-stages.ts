@@ -1,6 +1,7 @@
 import 'server-only';
 
 import { tavernHelperScriptModule } from '@daoyuan/rules/entry';
+import type { ScriptReviewToolStage } from '@daoyuan/script-review/domain/attempt';
 import {
   SCRIPT_REVIEW_REPORT_MAX_COMMENTS,
   type ScriptReviewComment,
@@ -26,7 +27,6 @@ import {
   type ScriptReviewStageInput,
   type ScriptReviewStageResult,
   type ScriptReviewStages,
-  type ScriptReviewToolStage,
 } from './stages';
 import {
   scriptReviewFindingKeys,

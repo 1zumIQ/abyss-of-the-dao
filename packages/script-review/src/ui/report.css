@@ -1,25 +1,23 @@
-/* Script Review report panel. Notices, fact lists and monospace text use the
-   shared c-workshop-notice, c-facts and c-mono classes. */
-.c-script-review,
-.c-script-review__section {
+/* Script Review analysis panel, framed by the shared c-panel. Notices, fact
+   lists, action feedback and monospace text use the shared c-workshop-notice,
+   c-facts, c-feedback-text and c-mono classes. */
+.c-script-review__body,
+.c-script-review__section,
+.c-script-review__record,
+.c-script-review__retry {
   display: grid;
   gap: var(--space-3);
   min-width: 0;
 }
 
-.c-script-review {
+.c-script-review__body {
   gap: var(--space-4);
 }
 
-.c-script-review__title,
 .c-script-review__heading {
   margin: 0;
   color: var(--text);
   font-weight: 650;
-}
-
-.c-script-review__title {
-  font-size: var(--text-lg);
 }
 
 .c-script-review__heading--3 {
@@ -143,4 +141,76 @@
   color: var(--text);
   background: var(--warning-soft);
   outline: 0.0625rem solid var(--warning);
+}
+
+/* The evidence a decision saved, set apart from the live analysis below it. */
+.c-script-review__record {
+  padding: var(--space-3) var(--space-4);
+  border: 0.0625rem solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--panel-soft);
+}
+
+.c-script-review__reload {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+}
+
+.c-script-review__retry {
+  padding-block-start: var(--space-4);
+  border-block-start: 0.0625rem solid var(--line);
+}
+
+.c-script-review__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+
+.c-script-review__stages {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.c-script-review__legend {
+  padding: 0;
+  margin-block-end: var(--space-1);
+  color: var(--text);
+  font-size: var(--text-sm);
+  font-weight: 650;
+}
+
+.c-script-review__stage {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  inline-size: fit-content;
+  max-inline-size: 100%;
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+
+.c-script-review__stages:disabled .c-script-review__stage {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+/* Retry actions stretch to the panel width and stage labels reach the touch target. */
+@media (max-width: 40rem) {
+  .c-script-review__actions > [data-slot="button"],
+  .c-script-review__reload > [data-slot="button"] {
+    inline-size: 100%;
+  }
+
+  .c-script-review__stage {
+    min-block-size: var(--touch-target-min-size);
+  }
 }

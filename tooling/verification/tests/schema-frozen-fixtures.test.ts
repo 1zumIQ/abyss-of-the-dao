@@ -186,6 +186,7 @@ const FIXTURE_FILES: Record<string, string> = {
   'packages/registry/src/server/publication/persistence.ts': 'publication failure v1',
   'packages/review/src/domain/contracts.ts': 'review feedback/decision v1',
   'packages/script-review/src/domain/agent-settings.ts': 'script review agent settings administration view v1',
+  'packages/script-review/src/domain/analysis-view.ts': 'script review analysis view v1',
   'packages/script-review/src/domain/attempt.ts': 'script review failure and workflow input v1',
   'packages/script-review/src/domain/references.ts': 'script review reference snapshot manifest v1',
   'packages/script-review/src/domain/report.ts': 'script review report v1',

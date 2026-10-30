@@ -8,7 +8,6 @@ import { LoadingIcon } from '@daoyuan/ui/loading-icon';
 import { RotateCcw } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { useSWRConfig } from 'swr';
-import { v7 as uuidV7 } from 'uuid';
 
 import {
   retryWorkshopPublicationCommandSchemaV1,
@@ -21,6 +20,10 @@ import {
   workshopMutationFailureDetails,
   WorkshopMutationError,
 } from '@daoyuan/workshop-client/shell/client-http';
+import {
+  useWorkshopClientRequestId,
+  useWorkshopCommand,
+} from '@daoyuan/workshop-client/shell/use-workshop-command';
 import { FailureDetails } from '@daoyuan/workshop-client/shell/FailureDetails';
 import {
   HighRiskConfirmDialog,
@@ -29,7 +32,6 @@ import {
   RefreshActionButton,
 } from '@daoyuan/ui/refresh-action-button';
 import { publicationRetryConfirmationPolicy } from './high-risk-policy';
-import { useReviewCommand } from './use-review-command';
 import { reviewDataInvalidations } from '@daoyuan/review/ui/data/keys';
 
 type PublicationRetryProps = Readonly<{
@@ -49,10 +51,10 @@ export function PublicationRetry({
   const translateCopy = useTranslations(messages);
   const { mutate } = useSWRConfig();
   const confirmationTrigger = useRef<HTMLButtonElement>(null);
-  const [clientRequestId, setClientRequestId] = useState(() => uuidV7());
+  const requestId = useWorkshopClientRequestId();
   const [confirmationOpen, setConfirmationOpen] = useState(false);
   const [previousDisabled, setPreviousDisabled] = useState(disabled);
-  const command = useReviewCommand<'retry'>({
+  const command = useWorkshopCommand<'retry'>({
     disabled,
     refreshProjections: () => Promise.all([
       ...reviewDataInvalidations.publicationRetried(releasePublicationId)
@@ -74,18 +76,13 @@ export function PublicationRetry({
       pathname: `/workshop/api/review/publications/${releasePublicationId}/attempts`,
       body: retryWorkshopPublicationCommandSchemaV1.parse({
         schemaVersion: 1,
-        data: { clientRequestId },
+        data: { clientRequestId: requestId.clientRequestId },
       }),
       responseSchema: workshopPublicationRetryResponseSchemaV1,
     }));
-    // An unknown outcome may have registered the attempt, so its retry must
-    // replay the same request ID; a definitive failure starts a new request.
-    if (
-      outcome.status === 'failed'
-      && !(outcome.error instanceof WorkshopMutationError && outcome.error.outcomeUnknown)
-    ) {
-      setClientRequestId(uuidV7());
-    }
+    // An unknown outcome may have registered the attempt, so its retry
+    // replays the same request ID.
+    requestId.settle(outcome);
   }
 
   function presentMessage(): string | null {

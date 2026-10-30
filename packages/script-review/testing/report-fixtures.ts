@@ -1,3 +1,4 @@
+import type { ScriptReviewAvailableAnalysisView } from '@daoyuan/script-review/domain/analysis-view';
 import type { ScriptReviewFailureDataV1 } from '@daoyuan/script-review/domain/attempt';
 import {
   scriptReviewReportDataSchemaV1,
@@ -6,16 +7,22 @@ import {
 } from '@daoyuan/script-review/domain/report';
 
 /**
- * Formal reports for each way an analysis settles, shared by the report view
- * model and report panel tests. Every fixture passes the report v1 schema.
+ * Formal reports for each way an analysis settles, and the analysis views
+ * that show them, shared by the report, view and panel tests. Every report
+ * fixture passes the report v1 schema.
  */
 export const scriptReviewReportFixtureIds = Object.freeze({
   attemptId: '019b1022-8a8e-7a86-96e8-3d458ac37f01',
   submissionId: '019b1022-8a8e-7a86-96e8-3d458ac37f02',
   badgeEntryId: 'entry_019b1022-8a8e-7a86-96e8-3d458ac37f03',
   syncEntryId: 'entry_019b1022-8a8e-7a86-96e8-3d458ac37f04',
+  /** A later attempt of the same submission, such as a retry. */
+  laterAttemptId: '019b1022-8a8e-7a86-96e8-3d458ac37f99',
   snapshotHash: 'a'.repeat(64),
 });
+
+/** A well-formed view token; only the server can tell which view it names. */
+export const scriptReviewViewTokenFixture = `script_review_view_v1_${'A'.repeat(43)}`;
 
 const { attemptId, submissionId, badgeEntryId, syncEntryId, snapshotHash } = scriptReviewReportFixtureIds;
 
@@ -199,3 +206,43 @@ export const scriptReviewReportWriteFailureFixture: ScriptReviewFailureDataV1 = 
   retryable: true,
   safeMessage: 'The analysis report could not be saved',
 });
+
+/** The failure of an attempt whose original scan found the Sandbox unavailable. */
+export const scriptReviewSandboxFailureFixture: ScriptReviewFailureDataV1 = Object.freeze({
+  code: 'SCRIPT_REVIEW_SANDBOX_UNAVAILABLE',
+  stage: 'original_scan',
+  retryable: true,
+  safeMessage: 'The Sandbox was unavailable',
+});
+
+/**
+ * An available analysis view whose initial attempt completed with every
+ * stage reported, unless overridden. It is not validated, so tests can also
+ * build views whose parts contradict each other.
+ */
+export function availableAnalysisViewFixture(
+  overrides: Partial<ScriptReviewAvailableAnalysisView> = {},
+): ScriptReviewAvailableAnalysisView {
+  return {
+    state: 'available',
+    viewToken: scriptReviewViewTokenFixture,
+    attempt: { attemptId, status: 'completed', failure: null, origin: { reason: 'initial' } },
+    report: { kind: 'present', report: completedScriptReviewReport() },
+    scriptNames: { [badgeEntryId]: 'Round badge' },
+    decisionRecord: null,
+    retry: null,
+    ...overrides,
+  };
+}
+
+/** An available view whose initial attempt failed in the Sandbox without a report, offered for retry. */
+export function failedAnalysisViewFixture(
+  overrides: Partial<ScriptReviewAvailableAnalysisView> = {},
+): ScriptReviewAvailableAnalysisView {
+  return availableAnalysisViewFixture({
+    attempt: { attemptId, status: 'failed', failure: scriptReviewSandboxFailureFixture, origin: { reason: 'initial' } },
+    report: { kind: 'none' },
+    retry: { afterAttemptId: attemptId, failedStages: [] },
+    ...overrides,
+  });
+}

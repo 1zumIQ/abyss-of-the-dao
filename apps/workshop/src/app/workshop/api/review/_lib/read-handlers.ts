@@ -1,10 +1,6 @@
 import 'server-only';
 
 import { draftStylePathSchemaV1, entryIdSchema } from '@daoyuan/domain/mod-content';
-import { rejectMissingWorkshopActor } from '@daoyuan/workshop-governance/identity/server/request-actor';
-import {
-  workshopReadOnlyRequestIdentity,
-} from '@/app/workshop/_lib/read-only-request-identity';
 import {
   authorSubmissionRejectionTransportResponseSchemaV1,
   getReviewSubmissionCommandSchemaV1,
@@ -30,20 +26,17 @@ import {
 import {
   WORKSHOP_API_NO_STORE_HEADERS,
   hasNoQueryParameters,
-  readWorkshopRouteParameters,
 } from '@/app/workshop/api/_lib/http';
 import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
-import { mapAndReportWorkshopHttpFailure } from '@daoyuan/workshop-observability/server/reporter';
 import { z } from 'zod';
 
 import {
-  projectWorkshopReviewHttpError,
-  reviewActorDenials,
   workshopReviewHeadResponse,
   workshopReviewHttpError,
   workshopReviewRawJsonResponse,
 } from './http';
 import { parseWorkshopReviewQueueQuery } from './query';
+import { readAsActor, readRoute, respond } from './read-route';
 
 const submissionParametersSchema = getReviewSubmissionCommandSchemaV1.shape.data;
 const submissionEntryParametersSchema = z.object({
@@ -117,51 +110,6 @@ function parseSubmissionSectionQuery(
 }
 
 const environment: WorkshopEnvironment = process.env;
-
-async function readAsActor<Result>(
-  request: Request,
-  operation: Parameters<
-    typeof workshopReadOnlyRequestIdentity.withReadOnlyActor<Result>
-  >[1],
-): Promise<Result> {
-  const outcome = await workshopReadOnlyRequestIdentity.withReadOnlyActor(
-    request,
-    operation,
-    environment,
-  );
-  if (!outcome) return rejectMissingWorkshopActor(request, reviewActorDenials, environment);
-  return outcome.result;
-}
-
-/** Applies the zone and route-parameter gates before any query validation. */
-async function readRoute<Input>(
-  params: Promise<DynamicParameters>,
-  schema: z.ZodType<Input>,
-): Promise<Input | Response> {
-  if (environment.DAOYUAN_WORKSHOP_ZONE_ENABLED !== 'true') {
-    return workshopReviewHttpError('NOT_FOUND');
-  }
-  const parameters = await readWorkshopRouteParameters(params, schema);
-  return parameters ?? workshopReviewHttpError('NOT_FOUND');
-}
-
-async function respond(
-  request: Request,
-  operation: string,
-  read: () => Promise<Response>,
-): Promise<Response> {
-  try {
-    return await read();
-  } catch (error) {
-    return mapAndReportWorkshopHttpFailure(
-      error,
-      'review',
-      operation,
-      projectWorkshopReviewHttpError,
-      request,
-    );
-  }
-}
 
 function noStoreJson<Data>(
   schema: z.ZodType<Readonly<{ schemaVersion: number; data: Data }>>,

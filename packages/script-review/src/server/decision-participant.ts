@@ -1,0 +1,146 @@
+import 'server-only';
+
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
+import { scriptReviewViewTokenSchema } from '@daoyuan/script-review/domain/analysis-view';
+import type {
+  ScriptReviewDecisionAnalysisState,
+  ScriptReviewShownState,
+} from '@daoyuan/script-review/domain/decision-evidence';
+
+import { createDrizzleScriptReviewDecisionEvidencePersistence } from './drizzle-evidence-persistence';
+import { createDrizzleScriptReviewAttemptPersistence } from './drizzle-persistence';
+import type {
+  ScriptReviewAttemptPersistence,
+  ScriptReviewDecisionEvidencePersistence,
+  ScriptReviewPersistenceFailureCode,
+  ScriptReviewPersistenceResult,
+} from './persistence';
+import { scriptReviewViewTokenCandidates, type ScriptReviewViewTokenAttempt } from './view-token';
+
+/**
+ * The just-persisted decision, as Review hands it to an advisory participant
+ * in the decision's transaction; the view token is the one the reviewer's
+ * page sent, which only Script Review interprets.
+ */
+export type ScriptReviewDecisionSubject = Readonly<{
+  decisionId: string;
+  submissionId: string;
+  packageRecordId: string;
+  snapshotHash: string;
+  viewToken: string | null;
+}>;
+
+/** What the decision's transaction could read of the submission's analysis. */
+export type ScriptReviewDecisionHistory =
+  /** The attempt rows could not be read or verified. */
+  | Readonly<{ kind: 'unavailable' }>
+  /** No attempt exists and the submission has no script, so no analysis applies. */
+  | Readonly<{ kind: 'scriptless' }>
+  /** Every attempt, oldest first; none yet for a script submission whose analysis was not admitted. */
+  | Readonly<{ kind: 'attempts'; attempts: readonly ScriptReviewViewTokenAttempt[] }>;
+
+export type ScriptReviewDecisionEvidenceOutcome =
+  /** No analysis applies, so nothing is recorded. */
+  | Readonly<{ kind: 'accepted' }>
+  /** The decision named a view this submission never offered; it must not commit. */
+  | Readonly<{ kind: 'rejected' }>
+  | Readonly<{ kind: 'record'; shown: ScriptReviewShownState; atDecision: ScriptReviewDecisionAnalysisState }>;
+
+/** Decision evidence could not be read or written; the decision's transaction rolls back. */
+export class ScriptReviewDecisionEvidenceError extends Error {
+  constructor(readonly code: ScriptReviewPersistenceFailureCode, options?: ErrorOptions) {
+    super(`Script Review decision evidence failed: ${code}`, options);
+    this.name = 'ScriptReviewDecisionEvidenceError';
+  }
+}
+
+/**
+ * Derives the evidence a decision records from the view token its page sent
+ * and the submission's analysis history. A missing token records that no view
+ * was shown, a token is recorded only when it names a view this submission
+ * could have offered, and a token cannot be verified against unreadable
+ * attempts, so those record only that the analysis was unavailable.
+ */
+export function deriveScriptReviewDecisionEvidence(input: Readonly<{
+  submissionId: string;
+  viewToken: string | null;
+  history: ScriptReviewDecisionHistory;
+}>): ScriptReviewDecisionEvidenceOutcome {
+  const { viewToken, history } = input;
+  if (history.kind === 'unavailable') {
+    return {
+      kind: 'record',
+      shown: { kind: viewToken === null ? 'not_shown' : 'unavailable' },
+      atDecision: { kind: 'unavailable' },
+    };
+  }
+  if (history.kind === 'scriptless') return { kind: viewToken === null ? 'accepted' : 'rejected' };
+  const latest = history.attempts.at(-1);
+  const atDecision: ScriptReviewDecisionAnalysisState = latest === undefined
+    ? { kind: 'no_attempt' }
+    : { kind: 'attempt', attemptId: latest.attemptId, status: latest.status };
+  if (viewToken === null) return { kind: 'record', shown: { kind: 'not_shown' }, atDecision };
+  const shown = scriptReviewViewTokenSchema.safeParse(viewToken).success
+    ? scriptReviewViewTokenCandidates(input.submissionId, history.attempts).get(viewToken)
+    : undefined;
+  return shown === undefined ? { kind: 'rejected' } : { kind: 'record', shown, atDecision };
+}
+
+function evidenceValue<Value>(result: ScriptReviewPersistenceResult<Value>): Value {
+  if (result.ok) return result.value;
+  throw new ScriptReviewDecisionEvidenceError(result.code, { cause: result.cause });
+}
+
+/**
+ * Records a fresh decision's analysis evidence in the decision's transaction.
+ * It reads only attempt rows and frozen content, never a report, so a
+ * decision commits without private storage IO. `rejected` makes Review roll
+ * the decision back; a persistence failure throws.
+ */
+export function createScriptReviewDecisionParticipant<Transaction>(options: Readonly<{
+  attempts: Pick<ScriptReviewAttemptPersistence<Transaction>, 'listSubmissionAttempts' | 'readSubmissionScriptEntryIds'>;
+  evidence: Pick<ScriptReviewDecisionEvidencePersistence<Transaction>, 'insertDecisionEvidence'>;
+}>): (transaction: Transaction, subject: ScriptReviewDecisionSubject) => Promise<'accepted' | 'rejected'> {
+  async function readHistory(
+    transaction: Transaction,
+    subject: ScriptReviewDecisionSubject,
+  ): Promise<ScriptReviewDecisionHistory> {
+    const listed = await options.attempts.listSubmissionAttempts(transaction, subject.submissionId);
+    if (!listed.ok && listed.code === 'data_integrity') return { kind: 'unavailable' };
+    const attempts = evidenceValue(listed);
+    if (attempts.length > 0) return { kind: 'attempts', attempts };
+    const scripts = evidenceValue(await options.attempts.readSubmissionScriptEntryIds(transaction, {
+      submissionId: subject.submissionId,
+      expectedSnapshotHash: subject.snapshotHash,
+    }));
+    return scripts.length === 0 ? { kind: 'scriptless' } : { kind: 'attempts', attempts };
+  }
+
+  return async (transaction, subject) => {
+    const outcome = deriveScriptReviewDecisionEvidence({
+      submissionId: subject.submissionId,
+      viewToken: subject.viewToken,
+      history: await readHistory(transaction, subject),
+    });
+    if (outcome.kind !== 'record') return outcome.kind;
+    evidenceValue(await options.evidence.insertDecisionEvidence(transaction, {
+      decisionId: subject.decisionId,
+      submissionId: subject.submissionId,
+      packageRecordId: subject.packageRecordId,
+      shown: outcome.shown,
+      atDecision: outcome.atDecision,
+    }));
+    return 'accepted';
+  };
+}
+
+/** The decision participant Review's Drizzle decision step joins. */
+export function createDrizzleScriptReviewDecisionParticipant(): (
+  transaction: WorkshopDatabaseTransaction,
+  subject: ScriptReviewDecisionSubject,
+) => Promise<'accepted' | 'rejected'> {
+  return createScriptReviewDecisionParticipant({
+    attempts: createDrizzleScriptReviewAttemptPersistence(),
+    evidence: createDrizzleScriptReviewDecisionEvidencePersistence(),
+  });
+}
