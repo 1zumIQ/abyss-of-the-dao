@@ -9,11 +9,17 @@
 | daoyuan-wiki | main-cf | disabled |
 | daoyuan-workshop | main-cf | disabled |
 | daoyuan-check-ip | main-cf | disabled; no Preview Worker |
+| daoyuan-notifications-preview | dev-cf | not yet connected; deploy-only |
+| daoyuan-notifications | main-cf | not yet connected; deploy-only |
 
-All five projects are connected. `dev-cf` is the GitHub default branch and day-to-day integration trunk; task PRs target it and its matching builds update Preview. Production remains bound to `main-cf`: manually merge a `dev-cf` to `main-cf` release PR after explicit Production release authorization to trigger matching Production builds. GitHub's default branch and these deployment bindings are independent. Current provider API readback is required before changing them. Each project root is its own apps/wiki, apps/workshop, or apps/check-ip workspace. Build uses pnpm cloudflare-builds:prepare; branch deployment uses cloudflare-builds:deploy; nonproduction Wiki/Workshop uses cloudflare-builds:upload. The underlying root Turbo filter includes the selected app's real dependencies; app-source sharing is prohibited.
+The first five projects are connected; the notification Workers need creating and connecting, an external write that requires authorization. `dev-cf` is the GitHub default branch and day-to-day integration trunk; task PRs target it and its matching builds update Preview. Production remains bound to `main-cf`: manually merge a `dev-cf` to `main-cf` release PR after explicit Production release authorization to trigger matching Production builds. GitHub's default branch and these deployment bindings are independent. Current provider API readback is required before changing them. Each project root is its own apps/wiki, apps/workshop, or apps/check-ip workspace. Build uses pnpm cloudflare-builds:prepare; branch deployment uses cloudflare-builds:deploy; nonproduction Wiki/Workshop uses cloudflare-builds:upload. The underlying root Turbo filter includes the selected app's real dependencies; app-source sharing is prohibited.
 
-Each trigger includes its own `apps/wiki/*`, `apps/workshop/*`, or
-`apps/check-ip/*` path and the following shared build inputs:
+The notification Workers have no prepare step, because Wrangler bundles them at deploy.
+Their project root is `apps/notification-worker`, and the deploy command is
+`pnpm cf:deploy:preview` or `pnpm cf:deploy:production`.
+
+Each trigger includes its own `apps/wiki/*`, `apps/workshop/*`, `apps/check-ip/*` or
+`apps/notification-worker/*` path and the following shared build inputs:
 
 ```text
 packages/*

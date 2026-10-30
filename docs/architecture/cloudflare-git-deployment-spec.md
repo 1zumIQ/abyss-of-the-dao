@@ -1,6 +1,6 @@
 # Cloudflare Git Build and Deployment
 
-The accepted target uses Cloudflare Workers Builds with GitHub for independent Wiki, Workshop, and Check IP deliveries. [Workers Builds runtime](./cloudflare-workers-builds-runtime.md) owns exact trigger/control-plane configuration; [project structure](./project-structure.md) owns public topology.
+The accepted target uses Cloudflare Workers Builds with GitHub for independent Wiki, Workshop, Check IP and notification Worker deliveries. [Workers Builds runtime](./cloudflare-workers-builds-runtime.md) owns exact trigger/control-plane configuration; [project structure](./project-structure.md) owns public topology.
 
 Follow the [contribution guide](../../CONTRIBUTING.md#commits-issues-and-pull-requests) for issue-linked commits, release PR summaries and automatic issue closure, and the [README](../../README.md#contributions-and-releases) for release commands.
 
