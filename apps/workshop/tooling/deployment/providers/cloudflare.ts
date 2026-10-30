@@ -54,6 +54,7 @@ import {
   prepareWorkshopRegistryDeploymentHook,
   type WorkshopRegistryDeploymentHook,
 } from '../registry-metadata-hook';
+import { workersBuildCache } from '../build-cache';
 
 const generatedQueueProducerSchema = z.looseObject({
   binding: z.string().min(1),
@@ -929,11 +930,27 @@ export const cloudflareDeploymentProvider: WorkshopDeploymentProvider =
         )],
         { cwd: context.projectRoot, environment },
       );
-      await context.runCommand(
-        resolve(context.projectRoot, 'node_modules/.bin/vinext'),
-        ['build'],
-        { cwd: context.projectRoot, environment },
-      );
+      if (environment.WORKERS_CI === '1' && target === 'preview') {
+        const cache = workersBuildCache(environment);
+        await context.runCommand(
+          resolve(context.monorepoRoot, 'node_modules/.bin/turbo'),
+          ['run', 'build:cloudflare:compile', '--filter=@daoyuan/workshop',
+            ...cache.arguments],
+          {
+            cwd: context.monorepoRoot,
+            environment: {
+              ...cache.environment,
+              DAOYUAN_WORKSHOP_BUILD_TOOLCHAIN: `${process.version}/${process.platform}/${process.arch}`,
+            },
+          },
+        );
+      } else {
+        await context.runCommand(
+          resolve(context.projectRoot, 'node_modules/.bin/vinext'),
+          ['build'],
+          { cwd: context.projectRoot, environment },
+        );
+      }
 
       if (target === null) {
         await assertCloudflareDevelopmentArtifact(context.projectRoot);

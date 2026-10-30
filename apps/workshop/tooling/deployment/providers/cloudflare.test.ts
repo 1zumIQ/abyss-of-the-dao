@@ -1,8 +1,9 @@
+import { execFileSync } from 'node:child_process';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { parseCloudflareDeployedVersion, recordSentryRelease, writeSentryBuildMetadata } from '@daoyuan/cli/sentry';
+import { parseCloudflareDeployedVersion, readSentryBuildMetadata, recordSentryRelease, writeSentryBuildMetadata } from '@daoyuan/cli/sentry';
 import { parse as parseDotenv } from 'dotenv';
 import { parse as parseJsonc } from 'jsonc-parser';
 import { describe, expect, it, vi } from 'vitest';
@@ -25,6 +26,7 @@ import {
   cloudflareBrowserBuildConfigurationSha256,
   cloudflareDirectDeployArguments,
   cloudflareWorkersDeployArguments,
+  cloudflareDeploymentProvider,
   cloudflareRuntimeVariableNames,
   materializeCloudflareDeploymentConfig,
   parseCloudflareDeploymentInput,
@@ -242,6 +244,55 @@ async function writeDevelopmentArtifactFixture(
 }
 
 describe('Cloudflare Workshop deployment input', () => {
+  it('validates cached compilation and records the current commit outside the cached task', async () => {
+    const projectRoot = await mkdtemp(join(tmpdir(), 'workshop-cached-compilation-'));
+    const environment = browserBuildEnvironment();
+    const queues = { producers: [], consumers: [] };
+    try {
+      await writeDevelopmentArtifactFixture(projectRoot, true);
+      await writeBrowserBuildFixture(projectRoot, environment, '/workshop-static/_next/static/workers/0a1b2c3d-fixture.js');
+      await writeFile(join(projectRoot, 'wrangler.jsonc'), JSON.stringify({ env: { preview: { queues }, production: { queues } } }));
+      await writeFile(join(projectRoot, 'dist/server/wrangler.json'), JSON.stringify({
+        name: 'daoyuan-workshop-preview', keep_vars: true, main: 'index.js',
+        assets: { directory: '../client' }, images: { binding: 'IMAGES' }, queues,
+        containers: [sandboxContainer('daoyuan-workshop-preview')], ai: { binding: 'AI' },
+        vars: { DAOYUAN_ENVIRONMENT: 'preview', DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true' },
+        flagship: [{ binding: 'WORKSHOP_ACCESS_FLAGS', app_id: resolveCloudflareFlagshipAppId('preview', {}) }],
+      }));
+      for (const output of ['client', 'server']) {
+        await writeFile(join(projectRoot, `dist/${output}/index.js`), 'export default {};\n//# sourceMappingURL=index.js.map\n');
+        await writeFile(join(projectRoot, `dist/${output}/index.js.map`), JSON.stringify({
+          version: 3, sources: ['source.ts'], sourcesContent: ['export default {};'], names: [], mappings: 'AAAA',
+        }));
+      }
+      await writeFile(join(projectRoot, 'dist/server/BUILD_ID'), 'cached-build-id');
+      await writeSentryBuildMetadata(projectRoot, 'a'.repeat(40), true);
+      await writeFile(join(projectRoot, '.gitignore'), 'dist/\n.sentry-sourcemaps/\ncontainers/\n');
+      const git = (args: string[]) => execFileSync('git', args, { cwd: projectRoot, encoding: 'utf8' }).trim();
+      git(['init', '--quiet']);
+      git(['add', '.gitignore', 'wrangler.jsonc']);
+      git(['-c', 'user.name=Test', '-c', 'user.email=test@example.com', 'commit', '--quiet', '-m', 'fixture']);
+      const commit = git(['rev-parse', 'HEAD']);
+      // A hit restores the existing raw dist; neither preparation command needs to compile.
+      await cloudflareDeploymentProvider.build({
+        projectRoot, monorepoRoot: projectRoot,
+        environment: {
+          ...environment, NODE_ENV: 'production', WORKERS_CI: '1', DAOYUAN_SENTRY_SOURCE_MAPS: 'true',
+          DAOYUAN_ENVIRONMENT: 'preview', DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true',
+        },
+        runCommand: async () => undefined,
+      }, 'preview');
+      expect(await readSentryBuildMetadata(projectRoot)).toEqual({
+        browserRelease: 'cached-build-id', browserEnabled: false, commit,
+      });
+      expect(await readFile(join(projectRoot, '.sentry-sourcemaps/client/index.js.map'), 'utf8')).toContain('debugId');
+      await expect(readFile(join(projectRoot, 'dist/client/index.js.map'))).rejects.toMatchObject({ code: 'ENOENT' });
+      expect(await readFile(join(projectRoot, 'dist/server/index.js.map'), 'utf8')).toContain('debugId');
+    } finally {
+      await rm(projectRoot, { recursive: true, force: true });
+    }
+  });
+
   it('attributes deployed producers from the build without recording an unserved upload', async () => {
     const projectRoot = await mkdtemp(join(tmpdir(), 'workshop-release-attribution-'));
     const environment = browserBuildEnvironment();
