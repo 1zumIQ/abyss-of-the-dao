@@ -91,6 +91,11 @@ describe('entry enabled switches', () => {
     expect(toggle).toHaveAttribute('aria-checked', String(!entry.content.disabled));
     fireEvent.click(toggle);
     expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ disabled: !entry.content.disabled }));
+    const updated = { ...entry.content, disabled: !entry.content.disabled };
+    rerender(<RegexFields content={updated} disabled={false} idPrefix={idPrefix} onChange={onChange} />);
+    expect(toggle).toHaveAttribute('aria-checked', String(!updated.disabled));
+    fireEvent.click(toggle);
+    expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ disabled: entry.content.disabled }));
     rerender(<RegexFields content={entry.content} disabled idPrefix={idPrefix} onChange={onChange} />);
     expect(toggle).toBeDisabled();
   });

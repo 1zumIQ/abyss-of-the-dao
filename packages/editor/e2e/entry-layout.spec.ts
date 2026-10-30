@@ -39,9 +39,12 @@ async function openWorkspace(page: Page, listOnly = false) {
   await page.evaluate(() => document.fonts.ready);
 }
 
-test('tablet editor toolbar follows the global header on scroll and resize', async ({ page }) => {
-  const scriptFixture = await startEntryLayoutFixture('script');
-  try {
+test.describe('tablet editor toolbar', () => {
+  let scriptFixture: StaticReactSpa;
+  test.beforeAll(async () => { scriptFixture = await startEntryLayoutFixture('script'); });
+  test.afterAll(async () => { await scriptFixture.close(); });
+
+  test('tablet editor toolbar follows the global header on scroll and resize', async ({ page }) => {
     await page.setViewportSize({ width: 800, height: 700 });
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.goto(`${scriptFixture.origin}/workshop/drafts/layout/entries?topbar`);
@@ -73,14 +76,9 @@ test('tablet editor toolbar follows the global header on scroll and resize', asy
     await page.setViewportSize({ width: 641, height: 700 });
     await expect(section).toBeVisible();
     await expect.poll(async () => (await section.boundingBox())?.y).toBeGreaterThan(70);
-  } finally {
-    await scriptFixture.close();
-  }
-});
+  });
 
-test('tablet header and editor toolbar move without overlapping', async ({ page }) => {
-  const scriptFixture = await startEntryLayoutFixture('script');
-  try {
+  test('tablet header and editor toolbar move without overlapping', async ({ page }) => {
     await page.setViewportSize({ width: 800, height: 700 });
     await page.goto(`${scriptFixture.origin}/workshop/drafts/layout/entries?topbar`);
     const header = page.getByText('Workshop', { exact: true });
@@ -103,12 +101,16 @@ test('tablet header and editor toolbar move without overlapping', async ({ page 
         }
         return samples;
       }, { delta });
+      expect(gaps.length).toBeGreaterThan(0);
       expect(Math.min(...gaps)).toBeGreaterThanOrEqual(0);
+      if (delta > 0) {
+        await expect.poll(async () => (await section.boundingBox())?.y).toBeLessThan(30);
+      } else {
+        await expect.poll(async () => (await section.boundingBox())?.y).toBeGreaterThan(70);
+      }
     }
     await expect(header).toBeVisible();
-  } finally {
-    await scriptFixture.close();
-  }
+  });
 });
 
 test.describe('script entries', () => {
