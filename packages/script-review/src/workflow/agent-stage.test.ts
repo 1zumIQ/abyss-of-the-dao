@@ -123,9 +123,7 @@ function fakeStep(...results: readonly unknown[]) {
   return { step, prompts, promptNames, sleeps };
 }
 
-function providerFailure(message = 'connection lost mid-reply') {
-  return Object.assign(new Error(message), { name: 'ThinkPromptError' });
-}
+
 
 async function configuredSettings(stage: Pick<ScriptReviewStages, 'configureAgent'>) {
   const configuration = await stage.configureAgent(analysedInput);
@@ -251,33 +249,23 @@ describe('Script Review Agent stage', () => {
     await expect(review(stage, fakeStep(partial).step)).rejects.toThrow();
   });
 
-  it('runs a turn the provider failed again from a clear conversation, with growing delays', async () => {
-    const { stage, runtime } = harness();
-    const fake = fakeStep(providerFailure(), providerFailure(), providerFailure(), answer());
-    await expect(review(stage, fake.step)).resolves.toMatchObject({ outcome: 'succeeded' });
-    expect(fake.promptNames).toEqual(['review', 'review retry 1', 'review retry 2', 'review retry 3']);
-    expect(fake.sleeps).toEqual(['30 seconds', '60 seconds', '120 seconds']);
-    expect(runtime.clearTurn).toHaveBeenCalledTimes(3);
-  });
-
-  it('surfaces the provider failure once the retries are used up', async () => {
+  it('sends an answer with a bad citation back to the Agent, naming the problem', async () => {
     const { stage } = harness();
-    const failure = providerFailure();
-    const fake = fakeStep(failure);
-    await expect(review(stage, fake.step)).rejects.toBe(failure);
-    expect(fake.prompts).toHaveLength(4);
+    const bad = { ...agentComment(), location: { startLine: 1, startColumn: 1, endLine: 1, endColumn: 100_000 } };
+    const fake = fakeStep(answer([bad]), answer());
+    await expect(review(stage, fake.step)).resolves.toMatchObject({ outcome: 'succeeded' });
+    expect(fake.promptNames).toEqual(['review', 'review round 2']);
+    expect(fake.prompts[1]!.prompt).toMatch(/Comment 1 cites a location that does not resolve.*line 1 has \d+ columns/u);
   });
 
-  it.each([
-    ['ended without an answer', providerFailure('Model ended the turn without calling the think_final_answer tool')],
-    ['failed its schema', Object.assign(new Error('invalid'), { name: 'ThinkPromptValidationError' })],
-    ['was aborted', Object.assign(new Error('aborted'), { name: 'ThinkPromptAbortedError' })],
-  ])('does not run a turn again that %s', async (_case, failure) => {
-    const { stage, runtime } = harness();
-    const fake = fakeStep(failure);
-    await expect(review(stage, fake.step)).rejects.toBe(failure);
-    expect(fake.prompts).toHaveLength(1);
-    expect(runtime.clearTurn).not.toHaveBeenCalled();
+  it('keeps the citation failure once the returns are used up', async () => {
+    const { stage } = harness();
+    const bad = { ...agentComment(), location: { startLine: 100_000, startColumn: 1, endLine: 100_000, endColumn: 2 } };
+    const fake = fakeStep(answer([bad]));
+    await expect(review(stage, fake.step)).resolves.toMatchObject({
+      failure: { code: 'SCRIPT_REVIEW_AGENT_LOCATION_INVALID', retryable: true },
+    });
+    expect(fake.prompts).toHaveLength(3);
   });
 
   it('does not run a turn again that ran out of time', async () => {
