@@ -114,6 +114,7 @@ projection. Raising a floor follows reader retirement.
 | Registry Index | compact v4 when every available release is EC 1 (frozen-plan replay tries v3, v2, v4, v5 exactly) | Same |
 | `.dymod` Manifest and ReleaseDocument | v2 when the release is EC 1 (the content compiler profile v3 records it) | Same, through the Index and installation |
 | Package Installation Ledger | v2 when the inventory has no script | An earlier Scripts runtime after a rollback |
+| DPoP IndexedDB state | v2 when the state has no Ed25519 fallback key | A cached page or rollback build that reads only v2 and would erase any other record |
 
 Host messages and the host snapshot register nothing: snapshot v6 and host
 messages v9 are always written, so pages cached before the Scripts release fail
@@ -153,7 +154,7 @@ I18N has not shipped to Production. Its locale preference is a current-only `en`
 | External attempt/result/Redis | current-only v2 with legalVersion | Existing reader unchanged, reject v1/flat; five-minute attempt can be recreated. Excludes host/frame bridge |
 | DPoP attempt/result/state | current-only v2/legalVersion | Restart old attempts. Wiki dpop-consumer |
 | DPoP grant/access claims | current-only payload v2, v2 HKDF/legalVersion | Old credentials require `reauth-required`. `auth/server/dpop-consumer` |
-| DPoP IndexedDB state | current-only v2 | Invalid/old state becomes new anonymous generation; old credential is not read. `auth/browser` |
+| DPoP IndexedDB state | v3 native, anonymous or Ed25519 fallback; down-level v2 for native or anonymous ([§2.4](#24-entry-content-tag-and-down-level-emission)) | Read v2/v3. v2-only builds never meet and erase a native credential, and fallback keys are only created where those builds cannot use DPoP. Other invalid state becomes a new anonymous generation. `auth/browser` |
 | Redis account/source/global limiters | v2 | Tuple/positional v1 and legacy fields. Wiki applause Redis |
 | Redis Lua command/result | v1 | Legacy positional result; KEYS order is ABI. `redis/scripts/script-protocol.ts` |
 | Quota/preferences/modal/markers | quota v4; portrait v3; image v1; other preference v1; history v2/scalar v1 | Quota v2/v3; portrait scalar/v1/v2; history raw path/flat/v1; other scalar/array lazy rewrite. Image v1 has no old reader. Owning colocated codecs |
