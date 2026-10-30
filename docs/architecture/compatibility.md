@@ -49,9 +49,9 @@ no fully accepted whole-site browser minimum is recorded.
 | --- | --- |
 | [Workshop host][tavern-spec] | Declared SillyTavern range **≥1.17.0**; bootstrap checks Helper/native APIs. Metadata round trips and prompt isolation are required before writes. Incompatible parent-owned runtimes require a full Tavern-page reload. |
 | [Creator libraries and cards][creator-release] | Helper provides **Vue 3.x ≥3.5** and **Zod v4**. Exact cards: **5.2.0 / 5.3.0 / 5.4.0 / 5.4.2**, original starting world and supported initial single-character chat. |
-| [Creator persistence / HTTP][creator-release] | Pending state must persist in owner-window localStorage before host writes. LAN HTTP uses the shared [SHA-256][crypto-sha256] fallback; DPoP does not gain one. |
+| [Creator persistence / HTTP][creator-release] | Pending state must persist in owner-window localStorage before host writes. LAN HTTP uses the shared [SHA-256][crypto-sha256] fallback; DPoP uses [its Ed25519 fallback][dpop-spec]. |
 | [Iframe login][auth-spec] | Requires appropriate iframe/CSP permissions and bound source/origin. Cookie usability is probed in the actual partition; Storage Access denial can select another permitted auth path. |
-| [DPoP][dpop-spec] | Registered applause/artifact-download consumers only, after an explicit Cookie miss. Requires [native P-256 WebCrypto][crypto-p256], secure randomness/UUID and durable IndexedDB; no memory credential fallback or full Workshop session. |
+| [DPoP][dpop-spec] | Registered applause/artifact-download consumers only, after an explicit Cookie miss. Uses [native P-256 WebCrypto][crypto-p256] where available, otherwise a JavaScript-managed [Ed25519 key][crypto-ed25519-keys] with weaker protection. Requires secure randomness and durable IndexedDB; no memory credential fallback or full Workshop session. |
 | [Tauri external auth][external-auth-host] | Requires ABI **≥1**, `invoke.safeInvoke` and a verified frame-bound bridge. No universal TauriTavern release-version minimum is established. |
 | [Logout][auth-spec] | Clears visible primary/current-partition Cookies. Inaccessible partitions can retain sessions until expiry or explicit logout there; no immediate all-device logout guarantee. |
 | [Local Preview][local-preview] | Requires its Worker/WASM and permitted resources. A graph-layout fallback does not replace the resolver Worker. |
@@ -74,6 +74,7 @@ E2E source.
 | [SHA-256][crypto-sha256] | `@noble/hashes`, bundled with the operation | `CryptoOperationError`; no fallback |
 | [Ed25519 verification][crypto-ed25519] | `@noble/curves`, loaded on demand and stricter than WebCrypto | `CryptoOperationError`; no fallback |
 | [P-256 key generation, signing and verification][crypto-p256] | `CRYPTO_UNAVAILABLE`; no fallback, because a nonextractable key has no JavaScript equivalent | `CryptoOperationError` |
+| [Ed25519 key generation and signing][crypto-ed25519-keys] | Always `@noble/curves`, loaded on demand; there is no native selection | `CryptoOperationError` |
 
 Deliberate exceptions to that owner:
 
@@ -107,6 +108,7 @@ Runtime pins and exact historical-reader ranges remain with their owners:
 [crypto-ed25519]: ../../packages/crypto/src/ed25519.ts
 [crypto-sha256]: ../../packages/crypto/src/sha256.ts
 [crypto-p256]: ../../packages/crypto/src/p256.ts
+[crypto-ed25519-keys]: ../../packages/crypto/src/ed25519-keys.ts
 [crypto-test-boundary]: ../../packages/crypto/testing/native-subtle.ts
 [dependency-graph]: ../../packages/previewer/src/ui/components/dependency-graph/DependencyGraph.tsx
 [consumer-preview]: ../../packages/registry/src/ui/client/WorkshopConsumerPreview.tsx

@@ -60,6 +60,7 @@
         "tsconfig.json",
         "auth/dpop.playwright.config.ts",
         "auth/embedded-consumer.acceptance.ts",
+        "auth/http-host-consumer.acceptance.ts",
         "auth/workshop-login.acceptance.ts",
         "auth/workshop-preview.acceptance.ts",
         "cross-zone/applause-external-auth.spec.ts",

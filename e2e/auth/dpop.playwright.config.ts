@@ -1,10 +1,12 @@
 import { defineConfig, devices } from '@playwright/test';
 
+const HTTP_HOST_ACCEPTANCE = 'auth/http-host-consumer.acceptance.ts';
+
 // External-host routed fixtures plus native cross-site OAuth; real WebCrypto and IndexedDB.
 export default defineConfig({
   testDir: '..',
-  testMatch: ['cross-zone/applause-external-auth.spec.ts', 'auth/embedded-consumer.acceptance.ts', 'auth/workshop-login.acceptance.ts', 'auth/workshop-preview.acceptance.ts'],
-  grep: /consumer binds real browser DPoP|cross-site settings login|Workshop React shared login|Workshop protected preview/u,
+  testMatch: ['cross-zone/applause-external-auth.spec.ts', 'auth/embedded-consumer.acceptance.ts', 'auth/workshop-login.acceptance.ts', 'auth/workshop-preview.acceptance.ts', 'auth/http-host-consumer.acceptance.ts'],
+  grep: /consumer binds real browser DPoP|cross-site settings login|Workshop React shared login|Workshop protected preview|nonsecure and secure parents/u,
   outputDir: '/tmp/daoyuan-dpop-browser-results',
   // Each file/project owns its fixtures; keep cases within a file sequential.
   fullyParallel: false,
@@ -16,9 +18,18 @@ export default defineConfig({
     trace: 'retain-on-failure',
   },
   projects: [
-    { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
-    { name: 'webkit', use: { ...devices['Desktop Safari'] } },
+    { name: 'chromium', use: { ...devices['Desktop Chrome'] }, testIgnore: HTTP_HOST_ACCEPTANCE },
+    // Mapping a non-loopback name is what makes the frame beneath this parent nonsecure.
+    {
+      name: 'chromium-http-host',
+      testMatch: HTTP_HOST_ACCEPTANCE,
+      use: {
+        ...devices['Desktop Chrome'],
+        launchOptions: { args: ['--host-resolver-rules=MAP tavern-http.invalid 127.0.0.1'] },
+      },
+    },
+    { name: 'webkit', use: { ...devices['Desktop Safari'] }, testIgnore: HTTP_HOST_ACCEPTANCE },
     // Playwright's iPad device emulation is not physical iPadOS or TauriTavern evidence.
-    { name: 'webkit-ipad', use: { ...devices['iPad (gen 7)'] }, testIgnore: 'cross-zone/**' },
+    { name: 'webkit-ipad', use: { ...devices['iPad (gen 7)'] }, testIgnore: ['cross-zone/**', HTTP_HOST_ACCEPTANCE] },
   ],
 });

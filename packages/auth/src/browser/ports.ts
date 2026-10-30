@@ -21,10 +21,13 @@ export type AuthHttpResult<Value> =
 
 type AuthEmptyHttpResult = AuthHttpResult<undefined>;
 
-export type AuthDpopKeyHandle = Readonly<{
-  privateKey: CryptoKey;
-  publicJwk: JsonWebKey;
-}>;
+/**
+ * A native key is a nonextractable CryptoKey. The fallback is JavaScript-managed bytes for runtimes
+ * without native key operations; see the DPoP specification for its weaker protection.
+ */
+export type AuthDpopKeyHandle =
+  | Readonly<{ privateKey: CryptoKey; publicJwk: JsonWebKey }>
+  | Readonly<{ privateKeySeed: Uint8Array<ArrayBuffer>; publicJwk: JsonWebKey }>;
 
 type AuthDpopKeyBinding = Readonly<{
   key: AuthDpopKeyHandle;
@@ -37,14 +40,13 @@ type AuthDpopProofInput = Readonly<{
   accessToken?: string;
 }>;
 
-export type AuthDpopPersistentCredential = Readonly<{
-  privateKey: CryptoKey;
-  publicJwk: JsonWebKey;
+export type AuthDpopPersistentCredential = AuthDpopKeyHandle & Readonly<{
   grant: string;
 }>;
 
 export type AuthDpopPersistentState = Readonly<{
-  schemaVersion: 2;
+  /** The lowest version that can represent the credential: 3 only for a fallback key. */
+  schemaVersion: 2 | 3;
   generation: string;
   credential: AuthDpopPersistentCredential | null;
 }>;
