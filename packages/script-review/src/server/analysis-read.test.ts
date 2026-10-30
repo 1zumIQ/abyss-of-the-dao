@@ -191,7 +191,7 @@ describe('Script Review analysis view', () => {
       status: 'completed',
       report: 'unavailable',
     }));
-    expect(unreadable.onReportUnavailable).toHaveBeenCalledWith(outage);
+    expect(unreadable.onReportUnavailable).toHaveBeenCalledWith(outage, { attemptId, submissionId });
 
     const replaced = available(await reader({
       attempts: [{ ...completed, report: { ...completed.report!, etag: '"replaced"' } }],

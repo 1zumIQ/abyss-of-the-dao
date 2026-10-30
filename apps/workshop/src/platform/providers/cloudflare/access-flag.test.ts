@@ -5,6 +5,7 @@ import {
   WORKSHOP_EDITOR_SCRIPTS_FLAG_KEY,
   evaluateWorkshopAccessFlag,
   evaluateWorkshopEditorScriptsFlag,
+  evaluateWorkshopScriptReviewFlag,
 } from '@/platform/providers/cloudflare/access-flag';
 
 describe('Workshop Cloudflare Flagship evaluation', () => {
@@ -65,5 +66,24 @@ describe('Workshop Cloudflare Flagship evaluation', () => {
     }],
   ])('closes Editor script entrypoints on %s', async (_name, flags) => {
     await expect(evaluateWorkshopEditorScriptsFlag(flags)).resolves.toBe(false);
+  });
+
+  it.each([true, false])('reads Script Review availability %s from its environment-wide flag', async (value) => {
+    const getBooleanDetails = vi.fn().mockResolvedValue({ value, variant: value ? 'on' : 'off' });
+
+    await expect(evaluateWorkshopScriptReviewFlag({ getBooleanDetails })).resolves.toBe(value);
+    expect(getBooleanDetails).toHaveBeenCalledExactlyOnceWith('workshop-script-review', false, undefined);
+  });
+
+  it.each([
+    ['an unavailable binding', undefined],
+    ['a missing key', {
+      getBooleanDetails: vi.fn().mockResolvedValue({ value: true, errorCode: 'FLAG_NOT_FOUND' }),
+    }],
+    ['a rejected evaluation', {
+      getBooleanDetails: vi.fn().mockRejectedValue(new Error('Flagship outage')),
+    }],
+  ])('turns Script Review off on %s', async (_name, flags) => {
+    await expect(evaluateWorkshopScriptReviewFlag(flags)).resolves.toBe(false);
   });
 });

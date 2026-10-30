@@ -5,15 +5,19 @@ import { v7 as uuidV7 } from 'uuid';
 import {
   workshopPrivateObjectCleanupReprocessDataSchemaV1,
   workshopPublicationCleanupReprocessDataSchemaV1,
+  workshopScriptReviewReportCleanupReprocessDataSchemaV1,
   workshopUploadCleanupReprocessDataSchemaV1,
   type CleanupReprocessCommandV1,
   type ListWorkshopPrivateObjectCleanupQueryV1,
   type ListWorkshopPublicationCleanupQueryV1,
+  type ListWorkshopScriptReviewReportCleanupQueryV1,
   type ListWorkshopUploadCleanupQueryV1,
   type WorkshopPrivateObjectCleanupReadModelV1,
   type WorkshopPrivateObjectCleanupReprocessDataV1,
   type WorkshopPublicationCleanupReadModelV1,
   type WorkshopPublicationCleanupReprocessDataV1,
+  type WorkshopScriptReviewReportCleanupReadModelV1,
+  type WorkshopScriptReviewReportCleanupReprocessDataV1,
   type WorkshopUploadCleanupReadModelV1,
   type WorkshopUploadCleanupReprocessDataV1,
 } from '@daoyuan/workshop-governance/administration/domain';
@@ -57,6 +61,11 @@ export type WorkshopCleanupAdministration = Readonly<{
     query: ListWorkshopPublicationCleanupQueryV1,
     environment?: WorkshopEnvironment,
   ) => Promise<WorkshopPublicationCleanupReadModelV1>;
+  listScriptReviewReportCleanup: (
+    request: Request,
+    query: ListWorkshopScriptReviewReportCleanupQueryV1,
+    environment?: WorkshopEnvironment,
+  ) => Promise<WorkshopScriptReviewReportCleanupReadModelV1>;
   reprocessUploadCleanup: (
     request: Request,
     uploadIntentId: string,
@@ -80,6 +89,14 @@ export type WorkshopCleanupAdministration = Readonly<{
     environment?: WorkshopEnvironment,
   ) => Promise<WorkshopCleanupReprocessOutcome<
     WorkshopPublicationCleanupReprocessDataV1
+  >>;
+  reprocessScriptReviewReportCleanup: (
+    request: Request,
+    packageRecordId: string,
+    command: CleanupReprocessCommandV1,
+    environment?: WorkshopEnvironment,
+  ) => Promise<WorkshopCleanupReprocessOutcome<
+    WorkshopScriptReviewReportCleanupReprocessDataV1
   >>;
 }>;
 
@@ -188,6 +205,12 @@ export function createWorkshopCleanupAdministration<Transaction>(
       ));
     },
 
+    listScriptReviewReportCleanup(request, query, environment = process.env) {
+      return withCleanupRead(request, environment, (transaction, target, observedAt) => (
+        options.persistence.listScriptReviewReportCleanup(transaction, target, observedAt, query)
+      ));
+    },
+
     reprocessUploadCleanup(
       request,
       uploadIntentId,
@@ -257,6 +280,32 @@ export function createWorkshopCleanupAdministration<Transaction>(
           return Object.freeze({
             ...registration,
             data: workshopPublicationCleanupReprocessDataSchemaV1.parse(
+              registration.data,
+            ),
+          });
+        },
+      );
+    },
+
+    reprocessScriptReviewReportCleanup(
+      request,
+      packageRecordId,
+      command,
+      environment = process.env,
+    ) {
+      return withCleanupMutation(
+        request,
+        command.data.clientRequestId,
+        environment,
+        async (transaction, record) => {
+          const registration = await options.persistence.reprocessScriptReviewReportCleanup(
+            transaction,
+            packageRecordId,
+            record,
+          );
+          return Object.freeze({
+            ...registration,
+            data: workshopScriptReviewReportCleanupReprocessDataSchemaV1.parse(
               registration.data,
             ),
           });

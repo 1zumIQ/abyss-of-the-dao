@@ -5,6 +5,7 @@ import { WorkshopDataError } from '@daoyuan/workshop-client/data';
 import type {
   ListWorkshopPrivateObjectCleanupQueryV1,
   ListWorkshopPublicationCleanupQueryV1,
+  ListWorkshopScriptReviewReportCleanupQueryV1,
   ListWorkshopUploadCleanupQueryV1,
 } from '@daoyuan/workshop-governance/administration/domain';
 import type {
@@ -19,6 +20,7 @@ import {
   getAdministrationCardManifest,
   getAdministrationPrivateObjectCleanup,
   getAdministrationPublicationCleanup,
+  getAdministrationScriptReviewReportCleanup,
   getAdministrationUploadCleanup,
   getAdministrationPackageReleases,
   getAdministrationPackages,
@@ -130,6 +132,19 @@ export function useAdministrationPublicationCleanup(
   >(
     administrationDataKeys.publicationCleanup(query),
     () => getAdministrationPublicationCleanup(query),
+    listOptions,
+  );
+}
+
+export function useAdministrationScriptReviewReportCleanup(
+  query: ListWorkshopScriptReviewReportCleanupQueryV1,
+) {
+  return useSWR<
+    Awaited<ReturnType<typeof getAdministrationScriptReviewReportCleanup>>,
+    WorkshopDataError
+  >(
+    administrationDataKeys.scriptReviewReportCleanup(query),
+    () => getAdministrationScriptReviewReportCleanup(query),
     listOptions,
   );
 }

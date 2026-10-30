@@ -38,6 +38,8 @@ export default {
     'script-review.server': [
       'blob.workshop',
       'blob.workshop.server',
+      // Unpublished package deletion schedules the report cleanup wake-up in its transaction.
+      'database.workshop.cleanup-outbox',
       'database.workshop.contract',
       'database.workshop.schema',
       'domain.entry-content.facts',
@@ -64,6 +66,8 @@ export default {
       'workshop-client.shell',
     ],
     'script-review.workflow': [
+      // Each stage step opens a Cloudflare span correlated by the attempt's identities.
+      'monitoring.tracing',
       // The Tavern Helper module text that scans examine, as publishing validation reads it.
       'rules.entry',
       'script-review.domain',

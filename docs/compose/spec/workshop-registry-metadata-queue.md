@@ -14,7 +14,7 @@ Withdraw/restore, release yank/restore and publisher-profile mutations prepare f
 
 Consumer bounded-drains FIFO. Success with more sends continuation. Active writer/post-CAS reconciliation retries by lease/infrastructure delay. Persisted terminal failure is diagnosed then acknowledged, preserving one Registry failure lineage. Successful generation change reuses the [Registry-owned scoped consumer invalidation](../../architecture/workshop-cache-invalidation.md). The internal refresh header identifies durable request IDs; the receiver derives affected page paths and API scopes rather than accepting arbitrary tags. Recovered commits and empty redelivery still complete a previously lost refresh before acknowledgement; a false changed flag is not proof that no invalidation remains. Every Queue redelivery uses the full fallback because a wake-up message may have drained a different FIFO request on its earlier delivery; the message's request ID cannot reconstruct that lost refresh scope.
 
-Two-hour Cron reconciles the three cleanup Outbox lanes and sends scheduled Registry reconciliation. The consumer compensates pending requests and checks the seven-day descriptor's 24-hour renewal window; prepare/publish stays inside the consumer. Cron does not load CardManifest, publish directly or invoke internal HTTP/relay.
+Two-hour Cron reconciles the four cleanup Outbox lanes and sends scheduled Registry reconciliation. The consumer compensates pending requests and checks the seven-day descriptor's 24-hour renewal window; prepare/publish stays inside the consumer. Cron does not load CardManifest, publish directly or invoke internal HTTP/relay.
 
 ## Active deployment hook
 

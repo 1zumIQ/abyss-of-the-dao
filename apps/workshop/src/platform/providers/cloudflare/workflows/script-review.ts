@@ -50,6 +50,7 @@ export class WorkshopScriptReviewWorkflow extends ThinkWorkflow<WorkshopScriptRe
           this.env.WORKSHOP_SCRIPT_REVIEW_SANDBOX,
           input,
           stage,
+          event.instanceId,
         ),
         derivedViews: derivedViewStore(this.agent),
         classifier: createWorkshopScriptReviewClassifier(this.env),

@@ -96,12 +96,14 @@ describe('Workshop package mutations', () => {
             cleanupBatchIds: [record.cleanupBatchId],
           },
           cleanupOutboxId: record.cleanupOutboxId,
+          participantOutboxIds: [ids[0]],
           gcHandoffs: [],
         },
       }),
     );
     const generatedIds = [ids[1], ids[2]][Symbol.iterator]();
     const generateCleanupRecordId = () => ids[0];
+    const participant = vi.fn(async () => []);
 
     await expect(deleteWorkshopUnpublishedPackage(actor, transaction, {
       schemaVersion: 1,
@@ -110,9 +112,11 @@ describe('Workshop package mutations', () => {
       generateId: () => generatedIds.next().value!,
       generateCleanupRecordId,
       now: () => new Date('2026-07-19T01:00:00.000Z'),
+      participant,
     })).resolves.toEqual({
       response: expect.objectContaining({ cleanupBatchIds: [ids[1]] }),
-      cleanupOutboxIds: [ids[2]],
+      // The participant's outboxes are handed off after commit with the others.
+      cleanupOutboxIds: [ids[2], ids[0]],
     });
     expect(persistence.persistUnpublishedPackageDeletion).toHaveBeenCalledWith(transaction, {
       actor,
@@ -120,6 +124,6 @@ describe('Workshop package mutations', () => {
       cleanupBatchId: ids[1],
       cleanupOutboxId: ids[2],
       requestedAt: '2026-07-19T01:00:00.000Z',
-    }, generateCleanupRecordId);
+    }, generateCleanupRecordId, participant);
   });
 });

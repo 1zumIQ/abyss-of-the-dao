@@ -11,5 +11,6 @@ export const runWorkshopScheduledMaintenance = createWorkshopScheduledMaintenanc
   withDatabase: withWorkshopDb,
   reconcileOutbox: reconcileWorkshopCleanupOutbox,
   decodePublicationFailure: workshopCleanupAdministrationCollaborators.decodePublicationFailure,
+  scriptReviewReportReaders: workshopCleanupAdministrationCollaborators,
   reportFailure: reportWorkshopFailure,
 });

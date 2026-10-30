@@ -16,12 +16,14 @@ import { createWorkshopBlobReadPlatform } from '#workshop/provider/blob-read';
 const reader = createScriptReviewAnalysisReader({
   attempts: createDrizzleScriptReviewAttemptPersistence(),
   evidence: createDrizzleScriptReviewDecisionEvidencePersistence(),
-  onReportUnavailable(error) {
+  onReportUnavailable(error, attempt) {
     reportWorkshopFailure(error, {
       level: 'warning',
       boundary: 'next-request',
       subsystem: 'script_review',
       operation: 'read_script_review_report',
+      actionId: attempt.attemptId,
+      workItemId: attempt.submissionId,
       errorProjection: error instanceof ScriptReviewReportIntegrityError
         ? { kind: 'ScriptReviewReportIntegrityError', code: error.code }
         : { kind: 'UnknownFailure' },

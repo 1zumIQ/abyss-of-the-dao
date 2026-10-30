@@ -18,6 +18,7 @@ import {
   parseWorkshopJson,
   readWorkshopRouteParameters,
 } from '@/app/workshop/api/_lib/http';
+import { evaluateWorkshopScriptReviewAvailability } from '#workshop/provider/production-access';
 import { workshopReviewReadOperations } from '@/platform/review/read-runtime';
 import {
   presentWorkshopScriptReviewAnalysis,
@@ -40,7 +41,8 @@ const requestIdentity = createWorkshopRegistryBackedRequestIdentity();
 /**
  * The advisory analysis view Review shows beside a submission. Review decides
  * who may see the submission; Script Review reads its attempts in the same
- * read transaction and its private report after it.
+ * read transaction and its private report after it. While Script Review is
+ * unavailable the route does not exist.
  */
 export async function workshopScriptReviewAnalysisHttpHandler(
   request: Request,
@@ -49,6 +51,7 @@ export async function workshopScriptReviewAnalysisHttpHandler(
   const parameters = await readRoute(params, submissionParametersSchema);
   if (parameters instanceof Response) return parameters;
   if (!hasNoQueryParameters(request)) return workshopReviewHttpError('INVALID_REQUEST');
+  if (!await evaluateWorkshopScriptReviewAvailability()) return workshopReviewHttpError('NOT_FOUND');
   return respond(request, 'get_script_review_analysis', async () => {
     const facts = await readAsActor(request, async (actor, transaction) => (
       readWorkshopScriptReviewAnalysisFacts(
@@ -74,7 +77,10 @@ export async function workshopScriptReviewRetryHttpHandler(
   request: Request,
   params: Promise<DynamicParameters>,
 ): Promise<Response> {
-  if (process.env.DAOYUAN_WORKSHOP_ZONE_ENABLED !== 'true') {
+  if (
+    process.env.DAOYUAN_WORKSHOP_ZONE_ENABLED !== 'true'
+    || !await evaluateWorkshopScriptReviewAvailability()
+  ) {
     return workshopScriptReviewHttpError('NOT_FOUND');
   }
   const rejected = rejectWorkshopBrowserMutation(

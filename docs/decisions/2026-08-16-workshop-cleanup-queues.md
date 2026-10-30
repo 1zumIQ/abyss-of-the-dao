@@ -8,6 +8,8 @@
 >
 > Owning specification: [cleanup queues](../compose/spec/workshop-cleanup-queues.md). Related decision: [database canonicalization](./2026-08-13-workshop-database-consolidation-rebaseline.md).
 >
+> Amended on 2026-10-29 ([#350](https://github.com/1zumIQ/abyss-of-the-dao/issues/350)): a fourth lane, `script_review_report_cleanup`, deletes the Script Review report objects an unpublished package's deletion hands off. It follows this record's outbox, Queue, DLQ, Cron and administrator recovery rules; its domain row is Script Review's report cleanup ledger, and its [specification](../compose/spec/workshop-script-security-review.md#report-cleanup) owns the details.
+>
 > This record authorizes no Queue/DLQ creation, purge/replay, database/R2 reset, remote migration, deployment, release, or object deletion.
 
 ## Context
@@ -158,7 +160,7 @@ Share the finite outbox writer/publisher, static topic/binding map, correlation 
 
 ## Amendment to the no-generic-outbox decision
 
-The database ADR's rejection of an outbox for Validation/Publication Workflow start remains effective: those work rows own their explicit retry semantics. This outbox is limited to three cleanup topics, never starts business Workflows, never copies domain state, and never becomes arbitrary events/payloads/plugin consumers.
+The database ADR's rejection of an outbox for Validation/Publication Workflow start remains effective: those work rows own their explicit retry semantics. This outbox is limited to its cleanup topics (three here, four since the 2026-10-29 amendment), never starts business Workflows, never copies domain state, and never becomes arbitrary events/payloads/plugin consumers.
 
 ## Superseded draft decisions
 
