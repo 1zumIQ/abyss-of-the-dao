@@ -99,8 +99,11 @@ starting services. Wiki and Scripts use their `.env.example` templates. Workshop
 Cloudflare development uses `.env.cloudflare.preview` plus
 [`.env.cloudflare.development`](./apps/workshop/.env.cloudflare.development.example)
 for local origins; [its Cloudflare template](./apps/workshop/.env.cloudflare.example)
-describes the Preview inputs. Example files contain placeholders that must be
-filled with development/Preview values.
+describes the Preview inputs. The Notification Worker's local development reads
+Wiki's `.env.local`; its deployments read
+[`.env.cloudflare.<target>`](./apps/notification-worker/.env.cloudflare.example).
+Example files contain placeholders that must be filled with development/Preview
+values.
 
 ```bash
 pnpm dev                         # All Cloudflare zones; ports 3000–3004

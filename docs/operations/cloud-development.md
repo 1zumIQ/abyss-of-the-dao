@@ -48,6 +48,7 @@ Configure Preview environment variables using the respective app templates:
 - Wiki: `apps/wiki/.env.cloudflare.example`
 - Workshop: `apps/workshop/.env.cloudflare.development.example`
 - Scripts: `apps/scripts/.env.example`
+- Notification Worker deployment: `apps/notification-worker/.env.cloudflare.example`
 
 ## Remote development guardrails
 
