@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/workshop-governance/identity/server';
-import type { WorkshopRequestIdentity } from '@daoyuan/workshop-governance/identity/server/request-actor';
+import type { WorkshopCallerLockedRequestIdentity } from '@daoyuan/workshop-governance/identity/server/request-actor';
 import { WorkshopMutationOutcomeUnknownError } from '@daoyuan/workshop-governance/identity/server/mutation-outcome';
 import { createDrizzlePublicationWorkflowDispatchPersistence } from '@daoyuan/publication/server/workflow-dispatch-persistence';
 import { createCommittedPublicationWorkflowStarter } from '@daoyuan/publication/server/workflow-start';
@@ -1103,6 +1103,22 @@ describe('Drizzle Workshop review persistence', () => {
     ))).resolves.toMatchObject({ changed: true, decision: { outcome: 'rejected' } });
   });
 
+  it('rechecks a reviewer banned after identity resolved it, under the decision lock', async () => {
+    await database.query(`
+      update workshop_publisher_profiles
+      set status = 'banned'
+      where profile_id = $1
+    `, [ids.reviewer]);
+
+    await expect(inTransaction((transaction) => (
+      createDrizzleWorkshopReviewDecisionPersistence().lockDecisionTarget(transaction, {
+        actor: reviewer,
+        submissionId: ids.submission,
+        expectedSnapshotHash: snapshotHash,
+      })
+    ))).resolves.toMatchObject({ ok: false, code: 'SUBMISSION_NOT_FOUND' });
+  });
+
   it('replays an approved decision after its MOD owner becomes banned', async () => {
     await expect(persistApproval()).resolves.toMatchObject({ ok: true });
     await database.query(`
@@ -1790,12 +1806,8 @@ describe('Workshop review submission access gate', () => {
 });
 
 describe('Workshop review decision submission', () => {
-  const reviewerIdentity: WorkshopRequestIdentity<WorkshopDatabaseTransaction> = {
-    readActor: async () => reviewer,
-    async withExistingActor() {
-      throw new Error('Unexpected existing actor path');
-    },
-    async withMutationActor(_request, mutation) {
+  const reviewerIdentity: WorkshopCallerLockedRequestIdentity<WorkshopDatabaseTransaction> = {
+    async withCallerLockedMutationActor(_request, mutation) {
       const decision = await inTransaction(transaction => mutation(reviewer, transaction));
       if (decision.status === 'rollback') throw decision.error;
       return { actor: reviewer, created: false, lookupKeyRotated: false, result: decision.value };

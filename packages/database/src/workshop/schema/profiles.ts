@@ -19,6 +19,14 @@ import {
   versionedObjectEnvelopeCheck,
 } from './shared';
 
+/**
+ * The row lock for serializing against a Profile's status and roles. It does not
+ * block the KEY SHARE lock of a foreign key check, so a transaction inserting a
+ * row owned by this Profile while holding other locks cannot join a lock cycle
+ * with the holder. FOR UPDATE would, because it conflicts with KEY SHARE.
+ */
+export const WORKSHOP_PROFILE_ROW_LOCK = 'no key update';
+
 export const workshopPublisherProfiles = pgTable('workshop_publisher_profiles', {
   profileId: uuid('profile_id').primaryKey(),
   discordAccountId: text('discord_account_id'),

@@ -7,6 +7,7 @@ import {
   type WorkshopActor,
 } from '@daoyuan/workshop-governance/identity/domain';
 import {
+  WORKSHOP_PROFILE_ROW_LOCK,
   workshopPublisherProfiles,
   workshopRoleGrants,
 } from '@daoyuan/database/workshop/schema';
@@ -149,7 +150,7 @@ export async function findWorkshopMatchingProfile(
     transaction,
     eq(workshopPublisherProfiles.discordAccountId, lookup.discordAccountId),
   );
-  const [accountProfile] = await (lock ? accountQuery.for('update') : accountQuery);
+  const [accountProfile] = await (lock ? accountQuery.for(WORKSHOP_PROFILE_ROW_LOCK) : accountQuery);
   if (accountProfile) return accountProfile;
 
   const fallbackQuery = queryWorkshopMatchingProfiles(
@@ -159,7 +160,7 @@ export async function findWorkshopMatchingProfile(
       lookup.candidates.map((candidate) => candidate.discordSubjectKey),
     ),
   );
-  const matches = await (lock ? fallbackQuery.for('update') : fallbackQuery);
+  const matches = await (lock ? fallbackQuery.for(WORKSHOP_PROFILE_ROW_LOCK) : fallbackQuery);
   if (matches.length > 1) {
     throw new WorkshopIdentityError(
       'IDENTITY_CONFLICT',

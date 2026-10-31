@@ -5,6 +5,7 @@ import {
   type WorkshopSecurityAuditData,
 } from '@daoyuan/workshop-governance/identity/domain';
 import {
+  WORKSHOP_PROFILE_ROW_LOCK,
   workshopPublisherProfiles,
   workshopRoleGrants,
   workshopSecurityAuditEvents,
@@ -73,7 +74,7 @@ async function inspectBootstrapAdminTarget(
     })
     .from(workshopPublisherProfiles)
     .where(eq(workshopPublisherProfiles.publisherId, targetPublisherId));
-  const [targetProfile] = lockTarget ? await targetQuery.for('update') : await targetQuery;
+  const [targetProfile] = lockTarget ? await targetQuery.for(WORKSHOP_PROFILE_ROW_LOCK) : await targetQuery;
   if (!targetProfile) return failure('TARGET_PROFILE_NOT_FOUND');
   if (targetProfile.status !== 'active') return failure('PROFILE_BANNED');
   return { ok: true as const, value: targetProfile };

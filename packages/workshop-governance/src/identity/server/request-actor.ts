@@ -47,10 +47,36 @@ export type WorkshopRequestIdentity<Transaction> = Readonly<{
   ) => Promise<WorkshopIdentityMutationOutcome<Result>>;
 }>;
 
+export type WorkshopCallerLockedRequestIdentity<Transaction> = Readonly<{
+  /** See WorkshopProfilePersistence.withCallerLockedMutationProfile. */
+  withCallerLockedMutationActor: <Result>(
+    request: Request,
+    mutation: WorkshopProfileMutation<Transaction, Result>,
+    environment?: Readonly<Record<string, string | undefined>>,
+  ) => Promise<WorkshopIdentityMutationOutcome<Result>>;
+}>;
+
 export function createWorkshopRequestIdentity<Transaction>(
   identityService: WorkshopIdentityService<Transaction>,
-): WorkshopRequestIdentity<Transaction> & WorkshopReadOnlyRequestIdentity<Transaction> {
+): WorkshopRequestIdentity<Transaction>
+  & WorkshopCallerLockedRequestIdentity<Transaction>
+  & WorkshopReadOnlyRequestIdentity<Transaction> {
   const readOnlyIdentity = createWorkshopReadOnlyRequestIdentity(identityService);
+  async function readMutationSession(
+    request: Request,
+    environment: Readonly<Record<string, string | undefined>>,
+  ) {
+    const session = await runFailurePhase(
+      'identity_session', () => readWorkshopVerifiedSession(request, environment),
+    );
+    if (!session) {
+      throw new WorkshopIdentityError(
+        'AUTHENTICATION_REQUIRED',
+        'A verified Discord session is required for Workshop mutations',
+      );
+    }
+    return session;
+  }
   return Object.freeze({
     ...readOnlyIdentity,
 
@@ -69,16 +95,19 @@ export function createWorkshopRequestIdentity<Transaction>(
     },
 
     async withMutationActor(request, mutation, environment = process.env) {
-      const session = await runFailurePhase(
-        'identity_session', () => readWorkshopVerifiedSession(request, environment),
-      );
-      if (!session) {
-        throw new WorkshopIdentityError(
-          'AUTHENTICATION_REQUIRED',
-          'A verified Discord session is required for Workshop mutations',
-        );
-      }
+      const session = await readMutationSession(request, environment);
       return identityService.withMutationActor(
+        session,
+        runFailurePhaseSync(
+          'identity_configuration', () => readWorkshopIdentityCompositionConfig(environment),
+        ),
+        mutation,
+      );
+    },
+
+    async withCallerLockedMutationActor(request, mutation, environment = process.env) {
+      const session = await readMutationSession(request, environment);
+      return identityService.withCallerLockedMutationActor(
         session,
         runFailurePhaseSync(
           'identity_configuration', () => readWorkshopIdentityCompositionConfig(environment),
@@ -102,6 +131,26 @@ export async function runCommittedWorkshopMutation<Transaction, Result>(
   environment?: WorkshopEnvironment,
 ): Promise<Result> {
   const outcome = await identity.withMutationActor(
+    request,
+    async (actor, transaction) => commitWorkshopProfileMutation(
+      await mutation(actor, transaction),
+    ),
+    environment,
+  );
+  return outcome.result;
+}
+
+/**
+ * Commits a mutation that takes the actor's Profile lock itself. See
+ * WorkshopProfilePersistence.withCallerLockedMutationProfile.
+ */
+export async function runCommittedCallerLockedWorkshopMutation<Transaction, Result>(
+  identity: WorkshopCallerLockedRequestIdentity<Transaction>,
+  request: Request,
+  mutation: (actor: WorkshopActor, transaction: Transaction) => Promise<Result>,
+  environment?: WorkshopEnvironment,
+): Promise<Result> {
+  const outcome = await identity.withCallerLockedMutationActor(
     request,
     async (actor, transaction) => commitWorkshopProfileMutation(
       await mutation(actor, transaction),
