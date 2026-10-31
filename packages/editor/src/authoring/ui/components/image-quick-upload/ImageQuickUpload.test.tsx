@@ -79,6 +79,27 @@ describe('ImageQuickUpload dialog', () => {
     expect(dialog).toBeVisible();
     finishUpload();
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Cover upload' })).not.toBeInTheDocument());
+    expect(screen.getByRole('button', { name: 'Upload' })).toHaveFocus();
     expect(onUpload).toHaveBeenCalledWith(file, expect.any(Function));
+  });
+
+  it('restores focus to the Upload button when the dialog is dismissed', async () => {
+    const user = userEvent.setup();
+    render(
+      <ImageQuickUpload
+        ariaLabel="Cover upload"
+        pickerAriaLabel="Select cover"
+        dialogDescription="Shown at 16:9."
+        disabled={false}
+        onUpload={vi.fn()}
+        presentation="dialog"
+      />,
+    );
+    const trigger = screen.getByRole('button', { name: 'Upload' });
+    await user.click(trigger);
+    expect(screen.getByRole('dialog', { name: 'Cover upload' })).toBeVisible();
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Cover upload' })).not.toBeInTheDocument());
+    expect(trigger).toHaveFocus();
   });
 });
