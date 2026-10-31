@@ -5,12 +5,9 @@ import {
   type WorkshopActor,
 } from '@daoyuan/workshop-governance/identity/domain';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/workshop-governance/identity/server';
-import { readWorkshopCurrentActor } from '@daoyuan/workshop-governance/identity/server/drizzle-read-only-profile-persistence';
-import {
-  workshopPackages,
-  workshopPublisherProfiles,
-} from '@daoyuan/database/workshop/schema';
-import { asc, eq, inArray } from 'drizzle-orm';
+import { lockWorkshopActorWithProfile } from '@daoyuan/workshop-governance/identity/server/actor-profile-lock';
+import { workshopPackages } from '@daoyuan/database/workshop/schema';
+import { eq } from 'drizzle-orm';
 
 export type WorkshopPackageModerationRow = Readonly<{
   packageRecordId: string;
@@ -75,28 +72,11 @@ export async function lockPublishedPackage(
   ) {
     return Object.freeze({ status: 'integrity' });
   }
-  const profiles = await transaction.select({
-    profileId: workshopPublisherProfiles.profileId,
-    publisherId: workshopPublisherProfiles.publisherId,
-    status: workshopPublisherProfiles.status,
-  }).from(workshopPublisherProfiles).where(inArray(
-    workshopPublisherProfiles.profileId,
-    hint.ownerProfileId === null
-      ? [actor.profileId]
-      : [actor.profileId, hint.ownerProfileId],
-  )).orderBy(asc(workshopPublisherProfiles.profileId)).for('update');
-  const actorProfile = profiles.find(({ profileId }) => profileId === actor.profileId);
-  const owner = profiles.find(({ profileId }) => profileId === hint.ownerProfileId) ?? null;
-  if (
-    actorProfile?.publisherId !== actor.publisherId
-    || (hint.packageType === 'mod' && owner === null)
-  ) {
+  const locked = await lockWorkshopActorWithProfile(transaction, actor, hint.ownerProfileId);
+  if (!locked || (hint.packageType === 'mod' && !locked.otherProfileFound)) {
     return Object.freeze({ status: 'integrity' });
   }
-  if (!hasWorkshopCapability(
-    await readWorkshopCurrentActor(transaction, actorProfile),
-    'moderate_packages',
-  )) {
+  if (!hasWorkshopCapability(locked.actor, 'moderate_packages')) {
     return Object.freeze({ status: 'not_found' });
   }
 
@@ -110,7 +90,7 @@ export async function lockPublishedPackage(
   }
   if (
     row.packageType !== hint.packageType
-    || row.ownerProfileId !== (owner?.profileId ?? null)
+    || row.ownerProfileId !== hint.ownerProfileId
   ) {
     return Object.freeze({ status: 'integrity' });
   }
