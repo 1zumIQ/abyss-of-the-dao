@@ -1,0 +1,80 @@
+import type { NotificationErrorCode } from '@daoyuan/notifications/contracts';
+
+export type NotificationRequestOperation =
+  | 'read_list'
+  | 'read_history'
+  | 'read_detail'
+  | 'vote'
+  | 'acknowledge'
+  | 'dismiss'
+  | 'restore';
+
+/**
+ * `transport`: no response arrived; `response`: a response arrived but could
+ * not be decoded; `rejected`: the server returned a decoded error code.
+ */
+export type NotificationRequestStage = 'transport' | 'response' | 'rejected';
+
+const WRITE_OPERATIONS: ReadonlySet<NotificationRequestOperation> = new Set(['vote', 'acknowledge', 'dismiss', 'restore']);
+
+export class NotificationRequestError extends Error {
+  readonly stage: NotificationRequestStage;
+  readonly operation: NotificationRequestOperation;
+  /** The server record's failure ID, when the response named one. */
+  readonly failureId: string | null;
+  /** The ID shown to the user: the server's, or the browser report's once reported. */
+  diagnosticId: string | null;
+  /**
+   * For an unconfirmed vote: whether the poll was reread afterwards, so it
+   * shows the saved choices (`reread`), or that read failed too (`failed`).
+   */
+  voteRecovery: 'reread' | 'failed' | null = null;
+
+  constructor(
+    readonly code: NotificationErrorCode,
+    readonly status: number | null,
+    options: ErrorOptions & Readonly<{
+      stage: NotificationRequestStage;
+      operation: NotificationRequestOperation;
+      failureId?: string | null;
+    }>,
+  ) {
+    super(code, options.cause === undefined ? undefined : { cause: options.cause });
+    this.name = 'NotificationRequestError';
+    this.stage = options.stage;
+    this.operation = options.operation;
+    this.failureId = options.failureId ?? null;
+    this.diagnosticId = this.failureId;
+  }
+
+  /** For a write, whether it is known not to have been applied; `null` for a read. */
+  get writeOutcome(): 'not_applied' | 'unconfirmed' | null {
+    return WRITE_OPERATIONS.has(this.operation) ? notificationWriteOutcome(this) : null;
+  }
+}
+
+/**
+ * Whether a failed write is known not to have been applied. A lost response,
+ * an undecodable one or a server error does not prove that nothing changed.
+ */
+export function notificationWriteOutcome(error: unknown): 'not_applied' | 'unconfirmed' {
+  return error instanceof NotificationRequestError
+    && error.stage === 'rejected'
+    && error.status !== null
+    && error.status < 500
+    ? 'not_applied'
+    : 'unconfirmed';
+}
+
+/** Records unexpected failures; apps pass their consented browser reporter. */
+export type NotificationFailureReporting = Readonly<{
+  /** Reports the failure once and returns the browser report's diagnostic ID, if any. */
+  report(error: NotificationRequestError): string | null;
+}>;
+
+export function isUnexpectedNotificationFailure(error: NotificationRequestError): boolean {
+  if (error.stage === 'response') return true;
+  if (error.status !== null && error.status >= 500) return true;
+  // A read that cannot reach the server is ordinary offline state; a write is not.
+  return error.stage === 'transport' && WRITE_OPERATIONS.has(error.operation);
+}

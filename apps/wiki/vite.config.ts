@@ -11,6 +11,7 @@ import vinext from 'vinext';
 
 import { cloudflareProviderAliases } from './tooling/platform/cloudflare-provider-aliases';
 import { workshopDevelopmentProxy } from './tooling/platform/workshop-development-proxy';
+import { notificationDevelopmentProxy } from './tooling/platform/notification-development-proxy';
 import { wikiCloudflareBuildBoundaries } from './tooling/performance/cloudflare-build-boundaries';
 
 const localCloudflareVariables = process.env.CLOUDFLARE_INCLUDE_PROCESS_ENV === 'true'
@@ -30,7 +31,7 @@ export default defineConfig({
   build: { sourcemap: process.env.DAOYUAN_SENTRY_SOURCE_MAPS === 'true' ? 'hidden' : false },
   server: {
     strictPort: true,
-    proxy: workshopDevelopmentProxy(process.env),
+    proxy: { ...notificationDevelopmentProxy(process.env), ...workshopDevelopmentProxy(process.env) },
   },
   environments: {
     // Browser code resolves browser builds: a `workerd` export (such as the

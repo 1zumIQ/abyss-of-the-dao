@@ -18,8 +18,7 @@ interface __BaseEnv_CloudflareEnv {
 	DAOYUAN_ENVIRONMENT: "production" | "preview" | "development";
 	DAOYUAN_WORKSHOP_ZONE_ENABLED: "true";
 	CACHE_METADATA: DurableObjectNamespace /* CacheMetadata */;
-	SharedFeedActor: DurableObjectNamespace /* SharedFeedActor from daoyuan-wiki */ | DurableObjectNamespace /* SharedFeedActor from daoyuan-wiki-preview */;
-	NotificationActor: DurableObjectNamespace /* NotificationActor from daoyuan-wiki */ | DurableObjectNamespace /* NotificationActor from daoyuan-wiki-preview */;
+	NOTIFICATION_ADMINISTRATION: Service /* entrypoint NotificationAdministration from daoyuan-notifications */ | Service /* entrypoint NotificationAdministration from daoyuan-notifications-preview */;
 	WORKSHOP_SCRIPT_REVIEW_AGENT: DurableObjectNamespace<import("./src/app/cloudflare-worker").WorkshopScriptReviewAgent>;
 	WORKSHOP_SCRIPT_REVIEW_SANDBOX: DurableObjectNamespace<import("./src/app/cloudflare-worker").WorkshopScriptReviewSandbox>;
 	WORKSHOP_SCRIPT_REVIEW_SETTINGS: DurableObjectNamespace<import("./src/app/cloudflare-worker").WorkshopScriptReviewSettings>;
@@ -51,8 +50,7 @@ declare namespace Cloudflare {
 		DAOYUAN_ENVIRONMENT: "production";
 		DAOYUAN_WORKSHOP_ZONE_ENABLED: "true";
 		CACHE_METADATA: DurableObjectNamespace /* CacheMetadata */;
-		SharedFeedActor: DurableObjectNamespace /* SharedFeedActor from daoyuan-wiki */;
-		NotificationActor: DurableObjectNamespace /* NotificationActor from daoyuan-wiki */;
+		NOTIFICATION_ADMINISTRATION: Service /* entrypoint NotificationAdministration from daoyuan-notifications */;
 		WORKSHOP_SCRIPT_REVIEW_AGENT: DurableObjectNamespace<import("./src/app/cloudflare-worker").WorkshopScriptReviewAgent>;
 		WORKSHOP_SCRIPT_REVIEW_SANDBOX: DurableObjectNamespace<import("./src/app/cloudflare-worker").WorkshopScriptReviewSandbox>;
 		WORKSHOP_SCRIPT_REVIEW_SETTINGS: DurableObjectNamespace<import("./src/app/cloudflare-worker").WorkshopScriptReviewSettings>;
@@ -79,8 +77,7 @@ declare namespace Cloudflare {
 		DAOYUAN_ENVIRONMENT: "preview";
 		DAOYUAN_WORKSHOP_ZONE_ENABLED: "true";
 		CACHE_METADATA: DurableObjectNamespace /* CacheMetadata */;
-		SharedFeedActor: DurableObjectNamespace /* SharedFeedActor from daoyuan-wiki-preview */;
-		NotificationActor: DurableObjectNamespace /* NotificationActor from daoyuan-wiki-preview */;
+		NOTIFICATION_ADMINISTRATION: Service /* entrypoint NotificationAdministration from daoyuan-notifications-preview */;
 		WORKSHOP_SCRIPT_REVIEW_AGENT: DurableObjectNamespace<import("./src/app/cloudflare-worker").WorkshopScriptReviewAgent>;
 		WORKSHOP_SCRIPT_REVIEW_SANDBOX: DurableObjectNamespace<import("./src/app/cloudflare-worker").WorkshopScriptReviewSandbox>;
 		WORKSHOP_SCRIPT_REVIEW_SETTINGS: DurableObjectNamespace<import("./src/app/cloudflare-worker").WorkshopScriptReviewSettings>;

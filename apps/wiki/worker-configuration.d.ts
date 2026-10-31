@@ -7,9 +7,6 @@ interface __BaseEnv_CloudflareEnv {
 	CF_VERSION_METADATA: WorkerVersionMetadata;
 	ASSETS: Fetcher;
 	CACHE_METADATA: DurableObjectNamespace /* CacheMetadata */;
-	SharedFeedActor: DurableObjectNamespace<import("./src/app/cloudflare-worker").SharedFeedActor>;
-	InboxActor: DurableObjectNamespace<import("./src/app/cloudflare-worker").InboxActor>;
-	NotificationActor: DurableObjectNamespace<import("./src/app/cloudflare-worker").NotificationActor>;
 }
 declare namespace Cloudflare {
 	interface GlobalProps {
@@ -22,9 +19,6 @@ declare namespace Cloudflare {
 		CF_VERSION_METADATA: WorkerVersionMetadata;
 		ASSETS: Fetcher;
 		CACHE_METADATA: DurableObjectNamespace /* CacheMetadata */;
-		SharedFeedActor: DurableObjectNamespace<import("./src/app/cloudflare-worker").SharedFeedActor>;
-		InboxActor: DurableObjectNamespace<import("./src/app/cloudflare-worker").InboxActor>;
-		NotificationActor: DurableObjectNamespace<import("./src/app/cloudflare-worker").NotificationActor>;
 	}
 	interface Env extends __BaseEnv_CloudflareEnv {}
 }

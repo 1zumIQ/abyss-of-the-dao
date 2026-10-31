@@ -31,6 +31,9 @@ const config: KnipConfig = {
     'apps/check-ip': {
       entry: ['module-boundaries.ts'],
     },
+    'apps/notification-worker': {
+      entry: ['module-boundaries.ts', 'src/server-only-marker.ts'],
+    },
     'apps/scripts': {
       entry: [
         'module-boundaries.ts',

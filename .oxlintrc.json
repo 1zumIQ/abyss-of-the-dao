@@ -54,7 +54,8 @@
         "apps/wiki/**/*.{js,jsx,mjs,ts,tsx,mts,cts}",
         "apps/workshop/**/*.{js,jsx,mjs,ts,tsx,mts,cts}",
         "apps/scripts/**/*.{js,jsx,mjs,ts,tsx,mts,cts}",
-        "apps/check-ip/**/*.{js,jsx,mjs,ts,tsx,mts,cts}"
+        "apps/check-ip/**/*.{js,jsx,mjs,ts,tsx,mts,cts}",
+        "apps/notification-worker/**/*.{js,jsx,mjs,ts,tsx,mts,cts}"
       ],
       "env": {
         "browser": true,
@@ -204,7 +205,8 @@
       "excludeFiles": [
         "**/*.test.{ts,tsx,mts,cts}",
         "apps/wiki/src/app/cloudflare-worker.ts",
-        "apps/check-ip/src/app/cloudflare-worker.ts"
+        "apps/check-ip/src/app/cloudflare-worker.ts",
+        "apps/notification-worker/src/cloudflare-worker.ts"
       ]
     },
     {

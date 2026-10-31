@@ -38,7 +38,7 @@ describe('notification failure correlation', () => {
     expect(reportedAdministrationFailures).toEqual([{ error, failureId }]);
   });
 
-  it('separates unconfirmed writes, committed partial writes and failed reads', async () => {
+  it('separates unconfirmed writes, rejected writes and failed reads', async () => {
     const { deleteNotification, loadNotification, failureDetails: notificationFailureDetails } = client;
     vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('offline'); }));
     const lostWrite = await deleteNotification('id', {}).catch((caught: unknown) => caught);
@@ -49,11 +49,11 @@ describe('notification failure correlation', () => {
       .toMatchObject({ stage: 'transport', outcome: null });
 
     vi.stubGlobal('fetch', vi.fn(async () => Response.json(
-      notificationErrorCodec.encode({ code: 'DISCOVERY_UPDATE_FAILED' }), { status: 503, headers: { [ADMINISTRATION_TEST_FAILURE_ID_HEADER]: failureId } },
+      notificationErrorCodec.encode({ code: 'UNAVAILABLE' }), { status: 503, headers: { [ADMINISTRATION_TEST_FAILURE_ID_HEADER]: failureId } },
     )));
-    const partial = await deleteNotification('id', {}).catch((caught: unknown) => caught);
-    expect(notificationFailureDetails(partial, 'delete_notification'))
-      .toMatchObject({ failureId, httpStatus: 503, stage: 'rejected', outcome: 'partial' });
+    const failedWrite = await deleteNotification('id', {}).catch((caught: unknown) => caught);
+    expect(notificationFailureDetails(failedWrite, 'delete_notification'))
+      .toMatchObject({ failureId, httpStatus: 503, stage: 'rejected', outcome: 'unconfirmed' });
 
     vi.stubGlobal('fetch', vi.fn(async () => Response.json(
       notificationErrorCodec.encode({ code: 'CONTENT_REVISION_CONFLICT' }), { status: 409 },

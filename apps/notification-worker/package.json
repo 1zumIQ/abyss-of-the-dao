@@ -1,0 +1,38 @@
+{
+  "name": "@daoyuan/notification-worker",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "pnpm dev:cloudflare",
+    "dev:cloudflare": "wrangler dev --env preview --local --ip 127.0.0.1 --port ${DAOYUAN_NOTIFICATIONS_PORT:-3004} --env-file ../wiki/.env.local --var DAOYUAN_ENVIRONMENT:development --var DAOYUAN_AUTH_ORIGIN:${DAOYUAN_AUTH_ORIGIN:-http://127.0.0.1:3000}",
+    "cf:check:preview": "tsx tooling/cloudflare/run-wrangler.ts preview check",
+    "cf:check:production": "tsx tooling/cloudflare/run-wrangler.ts production check",
+    "cf:deploy:preview": "tsx tooling/cloudflare/run-wrangler.ts preview deploy",
+    "cf:deploy:production": "tsx tooling/cloudflare/run-wrangler.ts production deploy",
+    "cloudflare-builds:prepare": "tsx tooling/cloudflare/workers-builds.ts prepare",
+    "cloudflare-builds:deploy": "tsx tooling/cloudflare/workers-builds.ts deploy",
+    "cloudflare-builds:upload": "tsx tooling/cloudflare/workers-builds.ts upload",
+    "typecheck": "tsrs -p tsconfig.json --noEmit && tsrs -p tsconfig.test.json --noEmit",
+    "lint": "node ../../tooling/verification/lint.mjs src tooling vitest.config.ts --max-warnings=0",
+    "test:unit": "vitest run"
+  },
+  "dependencies": {
+    "@daoyuan/notifications": "workspace:*"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "catalog:",
+    "@daoyuan/cli": "workspace:*",
+    "@daoyuan/config": "workspace:*",
+    "@types/node": "catalog:",
+    "dotenv": "catalog:",
+    "eslint": "catalog:",
+    "jsonc-parser": "catalog:",
+    "tsrs": "catalog:",
+    "tsx": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:",
+    "wrangler": "catalog:",
+    "zod": "catalog:"
+  }
+}

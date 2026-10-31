@@ -27,7 +27,7 @@ Internal workspace locations, import paths, module/chunk identities, build hashe
 ## 3. Repository layout
 
 ```text
-apps/        wiki, workshop, scripts, check-ip
+apps/        wiki, workshop, scripts, check-ip, notification-worker
 packages/    applause, assets, auth, blob, card-data, character-creator,
              cloudflare-waf, config, content, data, database, domain, editor, i18n,
              ip-badge, modal, monitoring, notifications, previewer, publication, publishing,
@@ -106,14 +106,11 @@ and `browser-sentry` binds the lazy Sentry SDK. Workshop likewise keeps environm
 selection and browser-reporting availability in its App; its observability package
 retains failure contracts, sanitization, classification and reporting behavior.
 
-Wiki exposes authenticated `/api/notifications/**` and configured SQLite Actors.
-Notifications owns the server rules, projections, voting, persistence, consumer API,
-socket upgrade, Actor core and management UI (`@daoyuan/notifications/server`,
-`/server/actors`). Wiki binds the Actor namespaces and its failure records in
-`platform/notifications`, and registers the Actors in its Worker entry, where the
-owner Actor subclass supplies the failure recorder.
-Wiki/Workshop topbars and external DO bindings continue to use the same deployed
-API and scoped WebSocket signals. See [site notifications and polls](./site-notifications-and-polls.md).
+`apps/notification-worker` serves `/api/notifications*` on the main origin and registers
+the SQLite Durable Objects and administration entrypoint implemented by
+`@daoyuan/notifications/worker`. Wiki and Workshop topbars connect over WebSockets, and
+Workshop administration uses a service binding. Wiki retains inert classes for the
+retired Actors until their tombstone. See [site notifications and polls](./site-notifications-and-polls.md).
 A source migration does not establish deployment status.
 
 Wiki owns its client-data providers and SWR transport, resource URLs and HTTP
@@ -387,7 +384,7 @@ Performance decisions distinguish warm transfer, cold/new deployment transfer, a
 
 ## 5. Zone routes and domains
 
-Default local ports are Wiki 3000, Workshop 3001, Scripts 3002, Check IP 3003; `DAOYUAN_DEV_PORT_OFFSET` shifts all of them. Matching listeners identify themselves with `X-Daoyuan-Zone: wiki|workshop|scripts|check-ip`.
+Default local ports are Wiki 3000, Workshop 3001, Scripts 3002, Check IP 3003, Notifications 3004; `DAOYUAN_DEV_PORT_OFFSET` shifts all of them. Matching listeners identify themselves with `X-Daoyuan-Zone: wiki|workshop|scripts|check-ip`; the notification Worker has no pages and sets no zone header. `/api/notifications*` on the main origin routes to it, ahead of Wiki's Custom Domain.
 
 | Environment | Wiki origin | Workshop entry |
 | --- | --- | --- |
@@ -434,7 +431,7 @@ Packages may serve a single app under the capability rule above. This table reco
 | character-creator | Vue character creator: preset selection, Draft state/persistence, random draws and selection, undo history, localized opening messages, startup preflight/failure presentation and creation-specific Host orchestration | `/app`, `/startup` |
 | auth | browser-safe contracts/coordinator, the external-auth host bridge, the shared pseudonymous consumer-subject key, and server session/principal/DPoP verifier primitives; the Wiki issuer and consumer: runtime config schemas, session Cookies and tokens, Discord OAuth and callback pages, DPoP consumer attempts, grants and tokens, embed session grants, external embed attempts, their Redis repositories over a supplied store opener, and the Auth client and dialogs | `/contracts`, `/browser`, `/external-auth-host`, `/consumer-subject/config`, `/session/config`, `/session/server`, `/server/principal`, `/server/dpop-consumer`, `/wiki/*` |
 | monitoring | neutral server health/readiness responses and Bearer semantics; browser-safe Sentry destination policy and request-lifetime facts; shared operation tracing and failure-phase diagnostics, with platform providers inside the package; health/readiness factories receive a required App-owned environment reader | `/server`, `/sentry`, `/tracing`, `/failure-phase` |
-| notifications | cross-app commands/views/signals and the notification center; server rules, projections, voting, persistence, consumer API, socket upgrade and SQLite Actor core; the management HTTP adapter, page, form and client behind an injected host | `/contracts`, `/ui/notification-center`, `/notification-center.css`, `/server`, `/server/actors`, `/administration/server`, `/administration/ui` |
+| notifications | socket frames and the notification center; rules, voting, persistence, gateway and SQLite Durable Objects; the management HTTP adapter, page, form and client behind an injected host | `/contracts`, `/ui/notification-center`, `/notification-center.css`, `/worker`, `/administration/server`, `/administration/ui` |
 | crypto | SHA-256, Ed25519 verification, JavaScript-managed Ed25519 keys and native P-256 operations, their native or fallback selection and runtime-neutral failures; no Workshop or domain policy | `/sha256`, `/ed25519`, `/ed25519-keys`, `/p256`, `/native`, `/errors`, test-only `/testing/native-subtle` |
 | http | delivery-neutral bounded and strict-JSON request bodies, origin parsing and browser-write attestation over supplied origins | `/request-body`, `/origins`, `/browser-write` |
 | wiki-observability | Wiki failure logging/classification, neutral request-failure records, consented browser failure channel, route failure reporting and Sentry event sanitization; App adapters own environment and framework registration | `/server`, `/client`, `/client/route-failure`, `/sentry-event` |
@@ -508,7 +505,7 @@ Registry metadata commits ledger state before Queue wake-up. One environment-loc
 
 Environment files use dotenv-compatible parsing and explicit precedence, never shell source/eval. Workshop database maintenance selects its target explicitly, isolates parent credentials, and keeps secrets out of logs and artifacts. The [database maintenance environment contract](./workshop-postgres-supabase-migration-spec.md#a4-database-maintenance-environments) owns configuration sources, supported commands, and failure behavior. Build/dev/request/CI/local verification never invoke this maintenance runner.
 
-Root deployment dry-runs include `deploy:wiki:check:preview|production` and `deploy:check-ip:check`. Push, remote writes, migration/rebaseline, deploy, CDN release/promotion/purge, and production release each require explicit authorization.
+Root deployment dry-runs include `deploy:wiki:check:preview|production`, `deploy:notifications:check:preview|production` and `deploy:check-ip:check`. Push, remote writes, migration/rebaseline, deploy, CDN release/promotion/purge, and production release each require explicit authorization.
 
 ## 11. Historical Vercel control plane
 

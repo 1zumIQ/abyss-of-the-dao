@@ -5,16 +5,16 @@ import {
   createNotificationCommandCodec,
   deleteNotificationCommandCodec,
   deleteNotificationResultCodec,
-  dismissNotificationCommandCodec,
-  dismissNotificationResultCodec,
+  compareNotificationReminderFacts,
   editNotificationCommandCodec,
-  notificationChangedSignalCodec,
-  notificationDetailsCodec,
+  getNotificationStage,
+  notificationDetailsSchema,
   notificationErrorCodec,
-  notificationListCodec,
-  notificationUnreadCountCodec,
-  readNotificationCommandCodec,
-  voteNotificationCommandCodec,
+  notificationFeedFrameSchema,
+  notificationFeedRequestSchema,
+  notificationUserFrameSchema,
+  notificationUserRequestSchema,
+  type NotificationReminderFacts,
 } from '@daoyuan/notifications/contracts';
 
 const id = 'f977b1b4-5efe-4ba4-bf23-6685e13d35a0';
@@ -28,7 +28,7 @@ const content = {
   ] }],
 };
 const admin = { ...content, id, audience: 'global' as const, publishedAt: 1_000, contentRevision: 1 };
-const summary = { id, title: content.title, audience: 'global' as const, pollCount: 1, currentStage: 1 as const, unread: true, participatedPolls: 0, publishedAt: 1_000, closesAt: content.closesAt };
+const row = { id, title: content.title, audience: 'global' as const, pollCount: 1, publishedAt: 1_000, closesAt: content.closesAt, revision: 1 };
 const details = { ...content, id, audience: 'global' as const, contentRevision: 1, currentStage: 1 as const, unread: true, participatedPolls: 0,
   polls: [{ ...content.polls[0], options: content.polls[0].options.map((option) => ({ ...option, votes: 0, rank: 1 })), selectedOptionIds: [], voterCount: 0 }],
 };
@@ -38,17 +38,9 @@ const boundaries = [
   ['edit command', editNotificationCommandCodec, { ...content, expectedContentRevision: 1 }],
   ['delete command', deleteNotificationCommandCodec, { expectedContentRevision: 1 }],
   ['delete result', deleteNotificationResultCodec, { id }],
-  ['vote command', voteNotificationCommandCodec, { contentRevision: 1, pollId, selectedOptionIds: [firstOptionId] }],
-  ['read command', readNotificationCommandCodec, { stage: 2 }],
-  ['dismiss command', dismissNotificationCommandCodec, { dismissed: true }],
-  ['dismiss result', dismissNotificationResultCodec, { id, dismissed: false }],
-  ['details', notificationDetailsCodec, details],
-  ['list', notificationListCodec, { items: [summary], page: 0, hasMore: false }],
-  ['unread count', notificationUnreadCountCodec, { unreadCount: 1 }],
   ['admin details', adminNotificationCodec, admin],
   ['admin list', adminNotificationListCodec, { items: [{ id, title: content.title, audience: 'global' }], page: 0, hasMore: false }],
   ['error', notificationErrorCodec, { code: 'POLL_CLOSED' }],
-  ['change signal', notificationChangedSignalCodec, { type: 'changed' }],
 ] as const;
 
 describe('notification boundary codecs', () => {
@@ -58,22 +50,9 @@ describe('notification boundary codecs', () => {
     expect(codec.decode(encoded).data).toEqual(value);
   });
 
-  it('uses the owning encoder and strips unknown public fields including recipient identity', () => {
-    const encoded = notificationDetailsCodec.encode(details);
-    expect(notificationDetailsCodec.decodeJson(notificationDetailsCodec.encodeJson(details))).toEqual(encoded);
-    const parsed = notificationDetailsCodec.decode({
-      ...encoded,
-      ignored: true,
-      data: { ...details, recipientDiscordId: '123456789012345678', recipientAccountKey: 'private-account' },
-    });
-    expect(parsed).toEqual(encoded);
-  });
-
-  it('reads earlier list responses without dismissal state and carries current account dismissals', () => {
-    const legacy = { schemaVersion: 1, data: { items: [], page: 0, hasMore: false } };
-    expect(notificationListCodec.decode(legacy).data).toEqual({ items: [], page: 0, hasMore: false });
-    const current = { items: [summary], page: 0, hasMore: false, dismissedIds: [id] };
-    expect(notificationListCodec.decode(notificationListCodec.encode(current)).data).toEqual(current);
+  it('strips unknown fields from details, including recipient identity', () => {
+    const parsed = notificationDetailsSchema.parse({ ...details, recipientDiscordId: '123456789012345678', recipient: 'private-account' });
+    expect(parsed).toEqual(details);
   });
 
   it('requires a shared deadline only for voting notifications', () => {
@@ -95,12 +74,12 @@ describe('notification boundary codecs', () => {
     expect(createNotificationCommandCodec.safeDecode({ schemaVersion: 1, data: { ...base, title: 'x'.repeat(201) } }).success).toBe(false);
     expect(createNotificationCommandCodec.safeDecode({ schemaVersion: 1, data: { ...base, body: '\uD800' } }).success).toBe(false);
     expect(createNotificationCommandCodec.decode({ schemaVersion: 1, data: { ...base, body: '月亮 🌙' } }).data.body).toBe('月亮 🌙');
-    expect(notificationListCodec.safeDecode({ schemaVersion: 1, data: { items: Array.from({ length: 21 }, () => summary), page: 0, hasMore: false } }).success).toBe(false);
-    expect(voteNotificationCommandCodec.safeDecode({ schemaVersion: 1, data: { contentRevision: 0, pollId, selectedOptionIds: [firstOptionId] } }).success).toBe(false);
-    expect(voteNotificationCommandCodec.safeDecode({ schemaVersion: 1, data: { contentRevision: 1, pollId, selectedOptionIds: [firstOptionId, firstOptionId] } }).success).toBe(false);
+    expect(adminNotificationListCodec.safeDecode({ schemaVersion: 1, data: { items: Array.from({ length: 21 }, () => ({ id, title: 'x', audience: 'global' })), page: 0, hasMore: false } }).success).toBe(false);
+    const vote = (fields: object) => notificationFeedRequestSchema.safeParse({ id: 1, op: 'vote', notificationId: id, vote: fields }).success;
+    expect(vote({ contentRevision: 1, pollId, selectedOptionIds: [firstOptionId] })).toBe(true);
+    expect(vote({ contentRevision: 0, pollId, selectedOptionIds: [firstOptionId] })).toBe(false);
+    expect(vote({ contentRevision: 1, pollId, selectedOptionIds: [firstOptionId, firstOptionId] })).toBe(false);
     expect(notificationErrorCodec.safeDecode({ schemaVersion: 1, data: { code: 'ARBITRARY_EXCEPTION' } }).success).toBe(false);
-    expect(notificationUnreadCountCodec.safeDecode({ schemaVersion: 1, data: { unreadCount: -1 } }).success).toBe(false);
-    expect(notificationChangedSignalCodec.encode({ type: 'changed' })).toEqual({ schemaVersion: 1, data: { type: 'changed' } });
   });
 
   it('carries bounded per-option illustrations with safe sources', () => {
@@ -124,7 +103,7 @@ describe('notification boundary codecs', () => {
       ...details,
       polls: [{ ...details.polls[0], options: details.polls[0].options.map((option, index) => ({ ...option, images: decoded.data.polls[0]?.options[index]?.images })) }],
     };
-    expect(notificationDetailsCodec.decodeJson(notificationDetailsCodec.encodeJson(illustratedDetails)).data.polls[0]?.options[1]?.images?.[0]?.alt).toBe('');
+    expect(notificationDetailsSchema.parse(illustratedDetails).polls[0]?.options[1]?.images?.[0]?.alt).toBe('');
 
     const option = content.polls[0].options[0];
     const withImages = (images: unknown) => ({ schemaVersion: 1, data: { ...command, polls: [{ ...content.polls[0], options: [{ ...option, images }, content.polls[0].options[1]] }] } });
@@ -134,5 +113,41 @@ describe('notification boundary codecs', () => {
     expect(createNotificationCommandCodec.safeDecode(withImages(Array.from({ length: 9 }, (_, index) => ({ src: `https://media.example.com/${index}.png` })))).success).toBe(false);
     expect(createNotificationCommandCodec.safeDecode(withImages([{ src: 'https://media.example.com/same.png' }, { src: 'https://media.example.com/same.png' }])).success).toBe(false);
     expect(createNotificationCommandCodec.safeDecode(withImages([{ src: 'https://media.example.com/ok.png', alt: 'x'.repeat(201) }])).success).toBe(false);
+  });
+
+  it('accepts the socket frames each side exchanges and rejects unknown operations', () => {
+    expect(notificationFeedFrameSchema.safeParse({ type: 'hello', rows: [{ ...row, participatedPolls: 0 }], next: null, now: 1 }).success).toBe(true);
+    expect(notificationFeedFrameSchema.safeParse({ type: 'upsert', row }).success).toBe(true);
+    expect(notificationFeedFrameSchema.safeParse({ type: 'res', id: 1, ok: false, code: 'POLL_CLOSED' }).success).toBe(true);
+    expect(notificationFeedFrameSchema.safeParse({ type: 'res', id: 1, ok: false, code: 'ARBITRARY_EXCEPTION' }).success).toBe(false);
+    expect(notificationFeedFrameSchema.safeParse({ type: 'unknown' }).success).toBe(false);
+    expect(notificationUserFrameSchema.safeParse({ type: 'mark', mark: { id, readStage: 0, dismissed: false } }).success).toBe(true);
+    expect(notificationUserFrameSchema.safeParse({ type: 'mark', mark: { id, readStage: 3, dismissed: false } }).success).toBe(false);
+    expect(notificationUserRequestSchema.safeParse({ id: 1, op: 'read', notificationId: id, stage: 2 }).success).toBe(true);
+    expect(notificationUserRequestSchema.safeParse({ id: 1, op: 'read', notificationId: id, stage: 3 }).success).toBe(false);
+    expect(notificationUserRequestSchema.safeParse({ id: 1, op: 'vote', notificationId: id }).success).toBe(false);
+  });
+});
+
+describe('reminder stage and order', () => {
+  it('keeps ordinary notices at stage 1 and closes polls exactly at the cutoff', () => {
+    expect(getNotificationStage(null, 9_999)).toBe(1);
+    expect(getNotificationStage(2_000, 1_999)).toBe(1);
+    expect(getNotificationStage(2_000, 2_000)).toBe(2);
+  });
+
+  it('orders open polls, other unread, then read, by reminder time with a stable ID tiebreak', () => {
+    const facts = (name: string, fields: Partial<NotificationReminderFacts>): NotificationReminderFacts => ({
+      id: name, voting: false, stage: 1, unread: false, publishedAt: 1_000, closesAt: null, ...fields,
+    });
+    const ordered = [
+      facts('read-new', { publishedAt: 9_000 }),
+      facts('unread-old', { unread: true, publishedAt: 2_000 }),
+      facts('closed-results', { voting: true, stage: 2, unread: true, publishedAt: 1_000, closesAt: 5_000 }),
+      facts('open-read', { voting: true, publishedAt: 500, closesAt: 9_999 }),
+      facts('b-tie', { publishedAt: 3_000 }),
+      facts('a-tie', { publishedAt: 3_000 }),
+    ].sort(compareNotificationReminderFacts).map((item) => item.id);
+    expect(ordered).toEqual(['open-read', 'closed-results', 'unread-old', 'read-new', 'a-tie', 'b-tie']);
   });
 });
