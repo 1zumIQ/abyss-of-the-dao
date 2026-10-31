@@ -40,6 +40,11 @@ export async function startEntryLayoutFixture(
         response.end(entryRead);
         return;
       }
+      if (url.pathname.includes('/assets/') && url.pathname.includes('/preview/')) {
+        response.writeHead(200, { 'Content-Type': 'image/svg+xml; charset=utf-8' });
+        response.end('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900"><defs><linearGradient id="g" x2="1" y2="1"><stop stop-color="#8c6d3f"/><stop offset="1" stop-color="#263c3b"/></linearGradient></defs><path fill="url(#g)" d="M0 0h1600v900H0z"/><circle cx="1200" cy="300" r="220" fill="#fff" opacity=".12"/><path d="M0 700 450 350l300 250 250-200 600 400v100H0z" fill="#fff" opacity=".16"/></svg>');
+        return;
+      }
       if (url.pathname.startsWith('/workshop/api/')) {
         response.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
         response.end('Fixture read not found.');

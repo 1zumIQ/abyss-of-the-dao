@@ -16,6 +16,7 @@
 
 @import "@daoyuan/workshop-client/primitives.css";
 @import "@daoyuan/workshop-client/shell.css";
+@import "@daoyuan/workshop-client/workshop-overlay.css";
 
 @source "../../src/**/*.{ts,tsx}";
 @source "../../../ui/src/**/*.{ts,tsx}";
