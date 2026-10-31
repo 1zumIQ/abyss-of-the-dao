@@ -345,7 +345,7 @@ Registrations:
 | Frame command / plan | v1 when every package is EC 1 (frame v1 `lower` drops the package tags) | Scripts runtimes before script support | Replaced `encodeWorkshopTavernFrameMessage`/`workshopTavernApplyPlanNamesScriptsV2`. Golden v1 bytes equal the `9ff6facc7` writer's. |
 | Registry Index | v4 when every available release is EC 1; frozen-plan replay tries v3, v2, v4, v5 exactly | Same | Replaced the `countsScripts` writer and `withoutZeroScriptCounts`. |
 | `.dymod` Manifest and ReleaseDocument | v2 when the release is EC 1 | Same, through the Index and installation | Scriptless releases stay installable on earlier runtimes. Profile v3 emits Manifest v2 (`dymodManifestPayloadSourceDownlevelV2`) or v3; `releaseDocumentDownlevelV2`. |
-| Installation Ledger | v2 when the inventory has no script | An earlier Scripts runtime after rollback | Scripts rollback stays safe for scriptless installations. |
+| Installation Ledger | v2 when the inventory has no script | An earlier Scripts runtime after rollback | The earlier runtime still reads the Ledger of scriptless installations; [capacity rollback limits](./workshop-content-capacities.md#script-capacity-rollout) apply separately. |
 | Host messages and snapshot | not registered | — | Snapshot v6 and host messages v9 are always written. A down-level would not help: a host that reads character scripts (every current Tavern Helper) needs snapshot v6 even when none are installed, because v5 reads that coverage as unknown, and a page that reads only host messages v8 reads only snapshot v5. Pages loaded before step 2 reload instead (§7); `tavern/contracts.test.ts` pins both. |
 
 Same-deployment carriers write the current tag (§3.2); independent readers get
@@ -365,9 +365,9 @@ emission, then deploy scripts. Carriers bump for kinds for the last time.
   and another Database version-gate migration, and avoids permanent readers for interim shapes: signed
   Manifest/ReleaseDocument v3 artifacts and Index history are immutable, so any
   shape that ships is read for as long as those artifacts are reachable.
-- Improves this deployment: scriptless releases keep installing on earlier
-  runtimes (no approval hold, only script-bearing approvals wait for the Scripts
-  release), and Scripts rollback stays safe for scriptless installations.
+- Improves entry-content compatibility for scriptless releases within earlier
+  capacity limits. The original option held only script-bearing approvals for
+  the Scripts release; the combined release needs the broader hold in §7.
 - Costs: delays script deployment by milestones M1–M3; revisits the 30
   contract-definition modules the feature changed; real-host and cross-version evidence for
   the changed bytes (frame/plan, Manifest, ReleaseDocument, Index, Ledger) must be
@@ -604,19 +604,20 @@ Independent units: Database, the Workshop Worker and its pages (including cached
 pages), the Scripts CDN runtime and Tavern pages that keep an older runtime
 loaded.
 
-Script deployment under Option A (replaces steps 2 and 4 of the
-[script deployment order](./workshop-package-scripts.md#deployment-order-and-rollback)):
+Script deployment under Option A, including the planned combined capacity
+release (see the [script deployment order](./workshop-package-scripts.md#deployment-order-and-rollback)):
 
 | Step | Change | Earlier Scripts runtime | Cached Workshop pages |
 | --- | --- | --- | --- |
 | 1 | Apply migration `20261026221638`. | Unaffected. | Unaffected. |
-| 2 | Deploy Workshop: reads EC v1–v2 and every shipped version; writes tagged carriers; emits Manifest/RD v2, Index v4 and frame v1 while content is EC 1. Hold approval of script-bearing submissions only. | Installs every release published so far, including new scriptless ones. | Reject new HTTP versions until reloaded (unchanged). |
-| 3 | Release Scripts (Preview, then Production): reads Index v1–v5 with per-release isolation, Manifest/RD v1–v3, frame v1–v2, Ledger v1–v3; writes Ledger v2 unless the inventory has a script, snapshot v6 and host messages v9. | Rollback to it is safe for scriptless installations. | Fail the Tavern connection until reloaded: host messages v9 and snapshot v6 have no down-level (§3.6). |
+| 2 | Before deploying Workshop, hold all new release approvals. Workshop reads EC v1–v2 and every shipped version, writes tagged carriers, and emits Manifest/RD v2 and Index v4 while content is EC 1. The combined release also enables the larger capacity writer. | Earlier capacity limits still apply; an upgrade plan using frame v3 is rejected. | Reject new HTTP versions until reloaded (unchanged). |
+| 3 | Release Scripts (Preview, then Production): reads Index v1–v5 with per-release isolation, Manifest/RD v1–v3, frame v1–v3 and Ledger v1–v3; writes Ledger v2 unless the inventory has a script, snapshot v6 and host messages v9. Verify the manifest and a reloaded Tavern connection and scriptless install, then resume scriptless approvals. | Rollback to it is safe for scriptless installations within the earlier capacity limits. | Fail the Tavern connection until reloaded: host messages v9 and snapshot v6 have no down-level (§3.6). |
 | 4 | Resume script-bearing approvals and enable `workshop-editor-scripts`; the `archive.submission-closure` defect that blocked them is fixed by rule v3 in ruleset `2026-10-27.v1`, which step 2 deploys (see [readiness](./workshop-package-scripts.md#readiness)). The first script release makes the Index v5. | Fails on the whole Index until reloaded: inherent, because its v4 reader cannot isolate a release. | — |
 
 Rollback: Workshop below step 2 still cannot read tagged carriers written since
 step 2 (roll forward, unchanged). Scripts rollback leaves script installations
-frozen (Ledger v3) but scriptless installations fully working.
+frozen (Ledger v3) and may reject content beyond earlier capacity limits; see
+the [capacity rollback limits](./workshop-content-capacities.md#script-capacity-rollout).
 
 A future kind (EC v3) after the refactor:
 

@@ -6,6 +6,8 @@
   right: 1.5rem;
   /* Floating features can reserve the space beneath the stack on the root element. */
   bottom: var(--toast-viewport-bottom, 1.5rem);
+  /* The viewport must track floating surfaces immediately; only its toasts animate. */
+  transition-property: none;
   z-index: calc(var(--z-modal, 50) + 60);
   width: 24rem;
   max-width: calc(100vw - 2rem);

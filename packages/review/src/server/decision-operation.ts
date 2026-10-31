@@ -8,6 +8,7 @@ import {
   type WorkshopRequestIdentity,
 } from '@daoyuan/workshop-governance/identity/server/request-actor';
 import {
+  reviewSubmissionIdSchema,
   type ReviewDecisionCommandV1,
   type ReviewDecisionReadModelV1,
   type ReviewDecisionRequestCommandV1,
@@ -44,7 +45,6 @@ import type {
   WorkshopReviewReadPersistence,
 } from './persistence';
 import {
-  readReviewSubmission,
   requireVisibleReviewAccess,
   reviewFailure,
   unwrapReviewPersistence,
@@ -63,7 +63,7 @@ type ReviewDecisionMutation = Readonly<{
 type WorkshopReviewIdGenerator = () => string;
 
 type CreateWorkshopReviewDecisionOperationOptions<Transaction> = Readonly<{
-  readPersistence: Pick<WorkshopReviewReadPersistence<Transaction>, 'readSubmission'>;
+  readPersistence: Pick<WorkshopReviewReadPersistence<Transaction>, 'readSubmissionAccess'>;
   decisionPersistence: WorkshopReviewDecisionPersistence<Transaction>;
   catalog: WorkshopValidationCatalogPort<Transaction>;
   approvalPublicationPlan: WorkshopApprovalPublicationPlanFactory;
@@ -113,11 +113,12 @@ export function createWorkshopReviewDecisionOperation<Transaction>(
     transaction: Transaction,
     requestCommand: ReviewDecisionRequestCommandV1,
   ): Promise<ReviewDecisionMutation> {
-    const visible = await readReviewSubmission(
-      options.readPersistence,
+    // Check visibility and the token without retaining a second full snapshot.
+    // The locked target below still verifies its content, hashes, and lineage.
+    const visible = unwrapReviewPersistence(await options.readPersistence.readSubmissionAccess(
       transaction,
-      requestCommand.submissionId,
-    );
+      reviewSubmissionIdSchema.parse(requestCommand.submissionId),
+    ));
     requireVisibleReviewAccess(actor, visible);
     if (!reviewMutationTokenMatches(
       visible.queueItem,

@@ -1,5 +1,16 @@
 # Workshop Production PostgreSQL Migration to Alibaba Cloud RDS
 
+> **Historical plan:** The status, target and migration counts below describe
+> the 2026-10-16 preparation, not current Production. The 2026-10-31
+> [release runbook](https://github.com/1zumIQ/abyss-of-the-dao/issues/393)
+> records RDS as the Production maintenance target; the
+> [release acceptance](https://github.com/1zumIQ/abyss-of-the-dao/issues/391#issuecomment-6542402218)
+> reports five migrations pending at its checked commit. The repository now
+> contains later migrations beyond the historical 16-entry plan. This record
+> alone does not establish the cutover time, final journal, or current target;
+> verify the target and journal through the authorized release procedure before
+> using any commands below.
+
 Status: phase A is verified locally. The Supabase project has been removed; retain its existing RDS PostgreSQL 17 instance as the Production candidate. B0 records original provisioning, B8 the read-only inventory, and B9–B11 the authorized cleanup and current retained-object baseline. Release the new application and complete all 16 migrations on Neon Production before rehearsing the database move. The post-release commit/artifact and journal remain to be recorded. Native backup-failure coverage remains an open gap, and native recovery rehearsal is deferred. No business restoration or production database cutover has occurred.
 Created: 2026-10-16. Last updated: 2026-10-17.
 
@@ -74,7 +85,7 @@ Keep the existing business database layer and Preview operations. Replace only t
 ### A1. Standard PostgreSQL tooling
 
 - Replace Neon transport in migration, preflight, and catalog tools with standard `pg`, reusing their existing session/query ports. Keep one business database implementation; do not add provider-specific repositories or a new runtime database abstraction.
-- Adapt the existing [pool lifecycle helper](../../apps/workshop/tooling/database/postgres-pool-session.ts). Preserve bounded timeouts, connection cleanup, the original operation error, and cleanup failures without exposing DSNs or passwords.
+- Adapt the existing [pool lifecycle helper](../../packages/database/tooling/workshop/postgres-pool-session.ts). Preserve bounded timeouts, connection cleanup, the original operation error, and cleanup failures without exposing DSNs or passwords.
 - Preserve PG17 checks, migration hash/journal reconciliation, per-migration transactions, mutual exclusion, and rollback. Migration tools and candidate administration use direct endpoints, not Hyperdrive or transaction pooling. Existing Preview administrator operations retain their pooled Neon connection.
 - Historical `rebaseline*` tools are not the transfer mechanism. Keep their existing restricted purpose and prevent their use against the RDS candidate. Retain Neon dependencies while legitimate consumers remain rather than expanding scope to remove them.
 
