@@ -296,11 +296,13 @@ export function createApplyReadbackScope(
       throw new TypeError('Primary Worldbook source is not captured');
     }
     const key = `${sourceRef.worldbookName}\u0000${sourceRef.uid}`;
-    const matches = findWorldbook(capture.state, sourceRef.worldbookName)
-      ?.entries.filter(({ uid }) => uid === sourceRef.uid) ?? [];
+    const worldbook = findWorldbook(capture.state, sourceRef.worldbookName);
+    const matches = worldbook?.entries.filter(({ uid }) => uid === sourceRef.uid) ?? [];
     if (
       physicalPrimaryTargets.has(key)
       || matches.length !== 1
+      // The host addresses by UID and would refuse a twin the capture skipped, mid-apply.
+      || worldbook?.skippedEntries?.some(({ uid }) => uid === sourceRef.uid) === true
       || matches[0]!.enabled !== state.enabled
     ) {
       throw new TypeError('Primary Worldbook source does not match the plan');

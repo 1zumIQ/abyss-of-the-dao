@@ -28,6 +28,7 @@ import {
   readWorkshopWorldbookState,
   projectPersistedWorldbookEntries,
   readCharacterRegexesFromPayload,
+  withoutHostAssignedRegexIds,
   readPersistedCharacter,
   readPersistedTavernSettings,
   projectPersistedAdditionalBindings,
@@ -1096,7 +1097,7 @@ function confirmCurrentCharacterRegexState(
   if (
     refreshed.characterId !== target.sessionIndex
     || refreshed.avatar !== target.avatar
-    || !sameHostValue(refreshed.regexes, persistedExpected)
+    || !sameHostValue(withoutHostAssignedRegexIds(refreshed.regexes, persistedExpected), persistedExpected)
   ) {
     throw new WorkshopTavernHostError(
       'character-response-invalid',
@@ -1109,7 +1110,7 @@ function confirmCurrentCharacterRegexState(
   if (
     refreshedRegexes === undefined
     || !Array.isArray(refreshedRegexes)
-    || !sameHostValue(refreshedRegexes, persistedExpected)
+    || !sameHostValue(withoutHostAssignedRegexIds(refreshedRegexes, persistedExpected), persistedExpected)
   ) {
     throw new WorkshopTavernHostError(
       'character-response-invalid',
@@ -1131,7 +1132,7 @@ function confirmCurrentCharacterRegexState(
     || !sameHostValue(readCharacterCardView(finalState.character), refreshedCard)
     || (typeof refreshedCard === 'string' && finalEditorJsonData !== refreshedCard)
     || finalEditorJsonData !== editorJsonData
-    || !sameHostValue(finalState.regexes, persistedExpected)
+    || !sameHostValue(withoutHostAssignedRegexIds(finalState.regexes, persistedExpected), persistedExpected)
   ) {
     throw new WorkshopTavernHostError(
       'character-response-invalid',
@@ -1162,8 +1163,8 @@ async function mutateWorkshopCharacterRegexes(
       characterId,
       avatar,
       character,
-      regexes,
     } = initialState;
+    const regexes = withoutHostAssignedRegexIds(initialState.regexes, mutation.expectedRawRegexes);
     if (
       !Object.is(characterId, mutation.target.sessionIndex)
       || avatar !== mutation.target.avatar
@@ -1171,17 +1172,14 @@ async function mutateWorkshopCharacterRegexes(
     ) {
       throwMutationConflict('Workshop character Regex mutation is incompatible');
     }
-    const nextRaw = cloneHostValue(sourceWindow, regexes);
-    const currentRaw: (Record<string, unknown> & { id: string })[] = [];
-    for (const raw of nextRaw) {
-      if (!isRecord(raw) || typeof raw.id !== 'string') {
-        throw new WorkshopTavernHostError(
-          'schema-invalid',
-          'SillyTavern character Regex data is incompatible',
-        );
-      }
-      currentRaw.push({ ...raw, id: raw.id });
-    }
+    // An item without an ID cannot be a target, so it is only kept as stored.
+    const unaddressable = new Map<object, unknown>();
+    const currentRaw = (cloneHostValue(sourceWindow, regexes) as readonly unknown[]).map((raw) => {
+      if (isRecord(raw)) return raw as Record<string, unknown>;
+      const holder: Record<string, unknown> = {};
+      unaddressable.set(holder, raw);
+      return holder;
+    });
 
     const removedIds = new Set(mutation.removals.map(({ id }) => id));
     for (const removal of mutation.removals) {
@@ -1198,7 +1196,7 @@ async function mutateWorkshopCharacterRegexes(
       }
     }
     const retainedRaw = currentRaw.filter((raw) => (
-      !removedIds.has(raw.id)
+      typeof raw.id !== 'string' || !removedIds.has(raw.id)
     ));
     for (const update of mutation.updates) {
       const indexes = retainedRaw.flatMap((raw, index) => (
@@ -1252,14 +1250,15 @@ async function mutateWorkshopCharacterRegexes(
 
     const orderedIds = new Set(mutation.managedOrderIds);
     const orderedRegexes = new Map(retainedRaw.flatMap((raw) => (
-      orderedIds.has(raw.id) ? [[raw.id, raw] as const] : []
+      typeof raw.id === 'string' && orderedIds.has(raw.id) ? [[raw.id, raw] as const] : []
     )));
     if (orderedRegexes.size !== orderedIds.size) {
       throwMutationConflict('Workshop character Regex mutation is incompatible');
     }
     let orderIndex = 0;
     const orderedRaw = retainedRaw.map((raw) => {
-      if (!orderedIds.has(raw.id)) return raw;
+      if (unaddressable.has(raw)) return unaddressable.get(raw);
+      if (typeof raw.id !== 'string' || !orderedIds.has(raw.id)) return raw;
       const id = mutation.managedOrderIds[orderIndex++];
       const ordered = id === undefined ? undefined : orderedRegexes.get(id);
       if (ordered === undefined) {
@@ -1297,7 +1296,10 @@ async function mutateWorkshopCharacterRegexes(
     if (
       !Object.is(writeState.characterId, mutation.target.sessionIndex)
       || writeState.avatar !== mutation.target.avatar
-      || !samePersistedHostValue(writeState.regexes, mutation.expectedRawRegexes)
+      || !samePersistedHostValue(
+        withoutHostAssignedRegexIds(writeState.regexes, mutation.expectedRawRegexes),
+        mutation.expectedRawRegexes,
+      )
     ) {
       throwMutationConflict('Workshop character Regex mutation is incompatible');
     }
@@ -1335,7 +1337,7 @@ async function mutateWorkshopCharacterRegexes(
     if (
       !Object.is(refreshedState.characterId, mutation.target.sessionIndex)
       || refreshedState.avatar !== mutation.target.avatar
-      || !sameHostValue(refreshedState.regexes, persistedOrderedRaw)
+      || !sameHostValue(withoutHostAssignedRegexIds(refreshedState.regexes, persistedOrderedRaw), persistedOrderedRaw)
     ) {
       throw new TypeError('SillyTavern character Regex state was not synchronized');
     }
@@ -1522,6 +1524,17 @@ async function confirmPersistedAdditionalBindings(
  * save cannot be avoided: neither host exposes cancelDebounce,
  * saveCharacterDebounced or a settings-only charLore setter.
  */
+/** The form the adapter observes: SillyTavern reads additional books as a distinct, non-empty set. */
+function distinctWorldbookNames(names: unknown): unknown {
+  return Array.isArray(names) ? [...new Set(names.filter((name) => name !== ''))] : names;
+}
+
+function distinctBindings(bindings: unknown): unknown {
+  return isRecord(bindings)
+    ? { ...bindings, additional: distinctWorldbookNames(bindings.additional) }
+    : bindings;
+}
+
 async function rebindWorkshopCharacterWorldbooks(
   sourceWindow: Window,
   eventOn: TavernEventOn,
@@ -1553,7 +1566,7 @@ async function rebindWorkshopCharacterWorldbooks(
     sourceWindow,
     'current',
   );
-  if (!sameHostValue(currentBindings, expectedBindings)) {
+  if (!sameHostValue(distinctBindings(currentBindings), expectedBindings)) {
     throwMutationConflict('Workshop character bindings changed');
   }
   if (targetBindings.primary !== expectedBindings.primary) {
@@ -1563,7 +1576,7 @@ async function rebindWorkshopCharacterWorldbooks(
     sourceWindow,
     expectedCharacterId,
   );
-  if (!sameHostValue(persistedBefore, expectedBindings.additional)) {
+  if (!sameHostValue(distinctWorldbookNames(persistedBefore), expectedBindings.additional)) {
     throwMutationConflict('Workshop character bindings changed');
   }
   const confirmedCharacterId: unknown = getCurrentCharacterId.call(sourceWindow);
@@ -1573,7 +1586,7 @@ async function rebindWorkshopCharacterWorldbooks(
   );
   if (
     confirmedCharacterId !== expectedCharacterId
-    || !sameHostValue(confirmedBindings, expectedBindings)
+    || !sameHostValue(distinctBindings(confirmedBindings), expectedBindings)
   ) {
     throwMutationConflict('Workshop character binding target changed');
   }

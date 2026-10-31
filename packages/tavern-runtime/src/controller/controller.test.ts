@@ -1093,6 +1093,30 @@ function characterPlan(
   return selectedPlan;
 }
 
+/** Makes the fixture report skips like the adapter and records who may skip. */
+function reportSkippedEntries(adapter: FakeAdapter, count = 1) {
+  const allowed = new Map<string, boolean>();
+  adapter.state = {
+    ...adapter.state,
+    bindings: { ...adapter.state.bindings, primary: 'User Primary' },
+    worldbooks: [...adapter.state.worldbooks, { name: 'User Primary', entries: [] }],
+  };
+  const read = adapter.readWorldbook.bind(adapter);
+  adapter.readWorldbook = async (
+    name: string,
+    options?: Readonly<{ skipUnusableEntries?: boolean }>,
+  ) => {
+    allowed.set(name, options?.skipUnusableEntries === true);
+    return {
+      ...await read(name),
+      ...(options?.skipUnusableEntries === true
+        ? { skippedEntries: Array.from({ length: count }, (_, uid) => ({ uid, name: `Third-party ${uid}` })) }
+        : {}),
+    };
+  };
+  return allowed;
+}
+
 async function capture(harness: ReturnType<typeof createHarness>) {
   await harness.send({
     ...frameBase(),
@@ -1556,6 +1580,112 @@ describe('Workshop Tavern controller', () => {
       expect(harness.adapter.state.worldbooks[0]!.entries[0]).toEqual(migrated);
     },
   );
+
+  it('reports skipped primary entries as a warning without blocking the installation', async () => {
+    const harness = createHarness();
+    const allowed = reportSkippedEntries(harness.adapter);
+
+    const snapshot = await capture(harness);
+
+    expect(snapshot.diagnostics).toEqual([{
+      code: 'third-party-worldbook-entries-skipped',
+      thirdPartyEntries: { entries: [{ uid: 0, name: 'Third-party 0' }], omittedCount: 0 },
+    }]);
+    expect(allowed.get(harness.adapter.state.bindings.primary!)).toBe(true);
+    await apply(harness, plan(snapshot.snapshotId), 'action_install_with_skipped_01');
+    expect(harness.emitted.at(-1)?.type).not.toBe('failure');
+  });
+
+  it('bounds skipped entry evidence and counts the rest', async () => {
+    const harness = createHarness();
+    reportSkippedEntries(harness.adapter, 20);
+
+    const { diagnostics } = await capture(harness);
+
+    expect(diagnostics[0]?.thirdPartyEntries?.entries).toHaveLength(16);
+    expect(diagnostics[0]?.thirdPartyEntries?.omittedCount).toBe(4);
+  });
+
+  it('keeps every managed Worldbook entry strict', async () => {
+    const harness = createHarness();
+    const initial = await capture(harness);
+    await apply(harness, plan(initial.snapshotId), 'action_install_strict_managed_01');
+    const allowed = reportSkippedEntries(harness.adapter);
+    const managedName = harness.adapter.state.worldbooks[0]!.name;
+
+    await capture(harness);
+    await readWorkshopTavernRuntimeContent(harness.adapter);
+
+    expect(allowed.get(managedName)).toBe(false);
+  });
+
+  it('refuses a primary target sharing a UID with a skipped entry before any write', async () => {
+    const harness = createHarness();
+    harness.adapter.state = {
+      ...harness.adapter.state,
+      bindings: { primary: 'User Primary', additional: [] },
+      worldbooks: [{ name: 'User Primary', entries: [{ ...entry(), uid: 7 }] }],
+    };
+    const read = harness.adapter.readWorldbook.bind(harness.adapter);
+    harness.adapter.readWorldbook = async (name: string) => ({
+      ...await read(name), skippedEntries: [{ uid: 7, name: 'Twin' }],
+    });
+    const snapshot = await capture(harness);
+    const writes = harness.adapter.calls.length;
+
+    await expect(apply(
+      harness,
+      withPrimarySwitches(plan(snapshot.snapshotId), [{
+        sourceId: snapshot.worldbookEntries[0]!.sourceId,
+        enabled: false,
+      }]),
+      'action_apply_twin_uid_01',
+    )).rejects.toThrow();
+
+    expect(harness.adapter.calls).toHaveLength(writes);
+  });
+
+  it('treats a deleted primary Worldbook as none and reports it', async () => {
+    const harness = createHarness();
+    harness.adapter.state = {
+      ...harness.adapter.state,
+      bindings: { ...harness.adapter.state.bindings, primary: 'Deleted Primary' },
+    };
+
+    const snapshot = await capture(harness);
+
+    expect(snapshot.worldbookEntries).toEqual([]);
+    expect(snapshot.diagnostics).toEqual([{ code: 'primary-worldbook-missing' }]);
+    await expect(readWorkshopTavernRuntimeContent(harness.adapter))
+      .resolves.toMatchObject({ enabledBuiltinEntryUids: [], worldbookNames: [] });
+  });
+
+  it('turns script features off when no one can read the script collection', async () => {
+    const harness = createHarness();
+    harness.adapter.captureCharacterScripts = async () => {
+      throw new WorkshopTavernAdapterError({
+        stage: 'content-projection', field: 'character-scripts', reason: 'schema-invalid',
+      });
+    };
+
+    const snapshot = await capture(harness);
+
+    expect(snapshot.coverage.characterScripts).toBe(false);
+    expect(snapshot.diagnostics).toEqual([{ code: 'third-party-scripts-unreadable' }]);
+  });
+
+  it('still fails a capture when the bridge returns a malformed script response', async () => {
+    const harness = createHarness();
+    harness.adapter.captureCharacterScripts = async () => {
+      throw new WorkshopTavernAdapterError({
+        stage: 'content-projection', field: 'character-scripts', reason: 'character-response-invalid',
+      });
+    };
+
+    await harness.send({ ...frameBase(), type: 'capture-snapshot', actionId: 'action_capture_0002' });
+
+    expect(harness.emitted.at(-1)).toMatchObject({ type: 'failure', code: 'host-incompatible' });
+  });
 
   it('uses entry metadata after a display rename and rejects conflicting metadata', async () => {
     const harness = createHarness();

@@ -758,11 +758,12 @@ describe('Workshop Tavern lifecycle bridge', () => {
 
   it.each(['context', 'native-module'] as const)(
     'writes partial managed Regex updates using %s refresh with same-name IDs after capturing a different editor chat', async (refreshSource) => {
-    const originalRegexes = [{
+    // Items a write cannot address stay in place, exactly as stored.
+    const originalRegexes: unknown[] = [{
       id: 'existing',
       scriptName: 'Managed',
       hostOnly: { preserve: true },
-    }];
+    }, { scriptName: 'Third-party without an ID' }, 'not a Regex'];
     let persistedRegexes: unknown[] = structuredClone(originalRegexes);
     const persistenceEvents: string[] = [];
     let persistencePending = false;
@@ -776,7 +777,12 @@ describe('Workshop Tavern lifecycle bridge', () => {
           name: '《道渊》v5.3',
           avatar: '《道渊》v5.31.png',
           chat: 'current-chat',
-          data: { extensions: { regex_scripts: originalRegexes } },
+          // SillyTavern's Regex panel assigns an ID in memory only; it must never be saved.
+          data: { extensions: { regex_scripts: [
+            originalRegexes[0],
+            { scriptName: 'Third-party without an ID', id: 'assigned-in-memory' },
+            originalRegexes[2],
+          ] } },
           json_data: JSON.stringify({
             chat: 'current-chat',
             data: { extensions: { regex_scripts: originalRegexes } },
@@ -946,6 +952,8 @@ describe('Workshop Tavern lifecycle bridge', () => {
     });
     expect(persistedRegexes).toEqual([
       { id: 'new-managed', scriptName: 'Managed', disabled: false },
+      originalRegexes[1],
+      originalRegexes[2],
       originalRegexes[0],
     ]);
     expect(reloadCurrentChat).toHaveBeenCalledTimes(2);
@@ -2182,7 +2190,7 @@ describe('Workshop Tavern lifecycle bridge', () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
-  it('classifies malformed in-memory Regex data before writing', async () => {
+  it('does not refuse a Regex write over stored items it cannot address', async () => {
     const fetch = vi.fn(async () => ({ ok: true }));
     const brokenRegexes = ['broken'];
     const context: Record<string, unknown> = {
@@ -2216,11 +2224,8 @@ describe('Workshop Tavern lifecycle bridge', () => {
       updates: [],
       managedOrderIds: [],
     })).catch((error: unknown) => error);
-    expect(failure).toBeInstanceOf(Error);
-    expect(diagnoseTavernHostFailure(failure)).toEqual({
-      reason: 'schema-invalid',
-    });
-    expect(fetch).not.toHaveBeenCalled();
+    // A stored item it cannot address is not a reason to refuse the write.
+    expect(diagnoseTavernHostFailure(failure)).not.toEqual({ reason: 'schema-invalid' });
   });
 
   it('classifies missing character refresh capabilities before writing', async () => {

@@ -173,6 +173,17 @@ describe('V1 local snapshot adapter', () => {
     }));
   });
 
+  it.each([
+    ['no embedded Worldbook', { data: { name: 'Card', extensions: { regex_scripts: [] } } }],
+    ['no scoped Regex', { data: { name: 'Card', character_book: { entries: [] }, extensions: {} } }],
+    ['neither', { data: { name: 'Card' } }],
+  ])('reads a SillyTavern card with %s as having none', (_label, card) => {
+    const { projection } = decodeLocalSnapshotBytes(encode(card));
+
+    expect(projection.worldbooks).toEqual([]);
+    expect(projection.regexes).toEqual([]);
+  });
+
   it('isolates malformed entries while preserving valid locator and switch facts', () => {
     const card = emptyCard();
     card.data.character_book.entries = [
