@@ -43,6 +43,13 @@ branch build can read trunk artifacts or overwrite one with an unsigned object.
 Trunk then rejects that object and rebuilds. Closing this needs a separate
 Worker deployment or token per namespace.
 
+Because the namespaces are separate, a `dev-cf` build cannot reuse a compilation
+artifact that a branch build of the same commit uploaded. Merging a pull request
+therefore recompiles once, even when its branch build already compiled identical
+inputs; that compile task took about 38 seconds on the 2026-10-30 18:05 merge.
+This is accepted. Reusing branch artifacts on merge would need a trusted
+promotion step, which is not implemented.
+
 `remoteCache.signature` is repository-wide and Turbo has no per-invocation
 switch for it. A build with remote credentials but no signature key still
 succeeds, but neither uploads nor restores artifacts. That applies to any legacy
