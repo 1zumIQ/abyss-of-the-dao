@@ -38,6 +38,7 @@ import { bytesToHex, applyHash, failureEvidenceRegexIds } from './support';
 import {
   findWorldbook,
   inspectManagedWorldbook,
+  isPrimaryWorldbookMissing,
   inventoryMaps,
   validateExistingInventory,
   validateRecoverableInventory,
@@ -409,10 +410,7 @@ export class WorkshopTavernController {
     }
     const ownership = inspectManagedWorldbook(scan);
     const projectedWorldbookNames = new Set<string>();
-    // SillyTavern treats a deleted primary book as none; only the managed book is required.
-    const primaryWorldbookMissing = scan.bindings.primary !== null
-      && scan.bindings.primary !== ownership.managed?.name
-      && !scan.worldbookNames.includes(scan.bindings.primary);
+    const primaryWorldbookMissing = isPrimaryWorldbookMissing(scan, ownership.managed?.name);
     if (scan.bindings.primary !== null && !primaryWorldbookMissing) {
       projectedWorldbookNames.add(scan.bindings.primary);
     }
@@ -512,7 +510,7 @@ export class WorkshopTavernController {
       diagnostics.push({
         code,
         thirdPartyEntries: {
-          entries: skipped.slice(0, THIRD_PARTY_ENTRY_EVIDENCE_LIMIT).map((entry) => ({ ...entry })),
+          entries: skipped.slice(0, THIRD_PARTY_ENTRY_EVIDENCE_LIMIT),
           omittedCount: Math.max(0, skipped.length - THIRD_PARTY_ENTRY_EVIDENCE_LIMIT),
         },
       });

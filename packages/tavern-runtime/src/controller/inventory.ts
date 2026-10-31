@@ -95,6 +95,15 @@ export function findWorldbook(
   return state.worldbooks.find((worldbook) => worldbook.name === name);
 }
 
+/** SillyTavern treats a deleted primary book as none; only the managed book is required. */
+export function isPrimaryWorldbookMissing(
+  scan: WorkshopTavernOwnershipScan,
+  managedName: string | undefined,
+): boolean {
+  const { primary } = scan.bindings;
+  return primary !== null && primary !== managedName && !scan.worldbookNames.includes(primary);
+}
+
 export function inspectManagedWorldbook(
   state: WorkshopTavernOwnershipScan,
 ): Readonly<{
@@ -565,8 +574,7 @@ async function readRuntimeContent(
     throw new WorkshopTavernRuntimeEntitiesInvalidError();
   }
   const managed = ownership.managed;
-  const primary = scan.bindings.primary === null
-    || (scan.bindings.primary !== managed?.name && !scan.worldbookNames.includes(scan.bindings.primary))
+  const primary = scan.bindings.primary === null || isPrimaryWorldbookMissing(scan, managed?.name)
     ? null
     : await reader.readWorldbook(scan.bindings.primary, {
         skipUnusableEntries: scan.bindings.primary !== managed?.name,

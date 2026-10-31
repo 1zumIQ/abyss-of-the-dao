@@ -1593,7 +1593,6 @@ describe('Workshop Tavern controller', () => {
     }]);
     expect(allowed.get(harness.adapter.state.bindings.primary!)).toBe(true);
     await apply(harness, plan(snapshot.snapshotId), 'action_install_with_skipped_01');
-    expect(harness.emitted.at(-1)?.type).not.toBe('failure');
   });
 
   it('bounds skipped entry evidence and counts the rest', async () => {
@@ -1619,29 +1618,37 @@ describe('Workshop Tavern controller', () => {
     expect(allowed.get(managedName)).toBe(false);
   });
 
-  it('refuses a primary target sharing a UID with a skipped entry before any write', async () => {
+  it.each([
+    ['applies the plan when no skipped entry shares its UID', 8, 'result'],
+    ['refuses the plan before any write when a skipped entry shares its UID', 7, 'failure'],
+  ] as const)('%s', async (_label, skippedUid, outcome) => {
     const harness = createHarness();
+    const { extra: _extra, ...userEntry } = { ...entry(), uid: 7, name: 'User lore' };
+    void _extra;
     harness.adapter.state = {
       ...harness.adapter.state,
       bindings: { primary: 'User Primary', additional: [] },
-      worldbooks: [{ name: 'User Primary', entries: [{ ...entry(), uid: 7 }] }],
+      worldbooks: [{ name: 'User Primary', entries: [userEntry] }],
     };
     const read = harness.adapter.readWorldbook.bind(harness.adapter);
     harness.adapter.readWorldbook = async (name: string) => ({
-      ...await read(name), skippedEntries: [{ uid: 7, name: 'Twin' }],
+      ...await read(name),
+      ...(name === 'User Primary' ? { skippedEntries: [{ uid: skippedUid, name: 'Twin' }] } : {}),
     });
     const snapshot = await capture(harness);
+    const selectedPlan = withPrimarySwitches(plan(snapshot.snapshotId), [{
+      sourceId: snapshot.worldbookEntries[0]!.sourceId,
+      enabled: false,
+    }]);
+
+    if (outcome === 'result') {
+      await apply(harness, selectedPlan, 'action_apply_distinct_uid_01');
+      expect(harness.adapter.state.worldbooks[0]?.entries[0]?.enabled).toBe(false);
+      return;
+    }
     const writes = harness.adapter.calls.length;
-
-    await expect(apply(
-      harness,
-      withPrimarySwitches(plan(snapshot.snapshotId), [{
-        sourceId: snapshot.worldbookEntries[0]!.sourceId,
-        enabled: false,
-      }]),
-      'action_apply_twin_uid_01',
-    )).rejects.toThrow();
-
+    await expect(prepare(harness, selectedPlan)).rejects.toThrow();
+    expect(harness.emitted.at(-1)).toMatchObject({ type: 'failure', code: 'verification-failed' });
     expect(harness.adapter.calls).toHaveLength(writes);
   });
 

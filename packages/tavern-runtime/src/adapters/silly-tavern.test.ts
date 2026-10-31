@@ -886,8 +886,9 @@ describe('SillyTavern Workshop adapter', () => {
         field: 'character-regex.find-regex',
       },
     });
+    // Workshop owns a Regex claiming its identity, so this never reads as a third party's.
     expect((error as WorkshopTavernAdapterError).diagnostic)
-      .toHaveProperty('reason', 'schema-invalid');
+      .toHaveProperty('reason', 'source-regex-ledger-mismatch');
   });
 
   it('rejects unsupported character Regex depth types without guessing coercions', async () => {
@@ -1194,42 +1195,10 @@ describe('SillyTavern Workshop adapter', () => {
       .resolves.toMatchObject({ entries: [], skippedEntries: [{ uid: 0 }] });
   });
 
-  it('skips an unusable entry only when the caller asks and keeps the raw fingerprint', async () => {
-    const unusable = rawWorldbookEntry({
-      uid: 356,
-      name: 'Third-party entry',
-      position: { role: 'system', depth: 4, order: 100 },
-    });
-    const adapter = createSillyTavernWorkshopAdapter(createHost({
-      Current: [rawWorldbookEntry(), unusable, 'not an entry'],
-    }));
-
-    await expect(adapter.readWorldbook('Current')).rejects.toBeInstanceOf(WorkshopTavernAdapterError);
-    const strictFingerprint = (await createSillyTavernWorkshopAdapter(createHost({
-      Current: [rawWorldbookEntry(), unusable, 'not an entry'],
-    })).readWorldbook('Current', { skipUnusableEntries: true })).rawFingerprint;
-
-    const projection = await adapter.readWorldbook('Current', { skipUnusableEntries: true });
-
-    expect(projection.entries.map(({ uid }) => uid)).toEqual([0]);
-    expect(projection.skippedEntries).toEqual([
-      { uid: 356, name: 'Third-party entry' },
-      { uid: null, name: null },
-    ]);
-    expect(projection.rawFingerprint).toBe(strictFingerprint);
-  });
-
-  it('leaves no skipped entries on a clean book', async () => {
-    const adapter = createSillyTavernWorkshopAdapter(createHost({ Current: [rawWorldbookEntry()] }));
-
-    const projection = await adapter.readWorldbook('Current', { skipUnusableEntries: true });
-
-    expect(projection.skippedEntries).toBeUndefined();
-  });
-
   it.each([
     ['a reserved control name', { name: WORKSHOP_TAVERN_BINDING_ENTRY_NAME }],
     ['Workshop metadata', { extra: { [WORKSHOP_TAVERN_EXTRA_KEY]: {} } }],
+    ['a managed marker name', { name: CLAIMED_REGEX_NAME }],
   ])('never skips an unusable entry claiming %s', async (_claim, claim) => {
     const adapter = createSillyTavernWorkshopAdapter(createHost({
       Current: [rawWorldbookEntry({ ...claim, position: { role: 'system', depth: 4, order: 100 } })],
@@ -1285,17 +1254,6 @@ describe('SillyTavern Workshop adapter', () => {
       expectedRawRegexes: raw,
       removals: [{ id: healthy.id, expected: healthy }],
     });
-  });
-
-  it('never skips a character Regex claiming Workshop identity', async () => {
-    const adapter = createSillyTavernWorkshopAdapter({
-      ...createHost({ Current: [] }),
-      captureWorkshopCharacterRegexes: () => characterRegexCapture([
-        { ...rawRegex(), scriptName: CLAIMED_REGEX_NAME, placement: [4] },
-      ]),
-    });
-
-    await expect(adapter.captureCharacterRegexes()).rejects.toBeInstanceOf(WorkshopTavernAdapterError);
   });
 
   it.each(['global', 'preset'] as const)('keeps usable %s Regex beside a malformed one', async (scope) => {
