@@ -19,6 +19,7 @@ import {
   readWorkshopIdentityKeyConfig,
   WORKSHOP_IDENTITY_KEY_ENVIRONMENT_VARIABLES,
 } from './config';
+import { lockWorkshopActorWithProfile } from './actor-profile-lock';
 import { createDrizzleProfilePersistence } from './drizzle-profile-persistence';
 import { createDrizzleReadOnlyProfilePersistence } from './drizzle-read-only-profile-persistence';
 import {
@@ -444,7 +445,7 @@ describe('Drizzle Workshop profile persistence', () => {
     const profileQueries = queries.filter((query) => (
       /from "workshop_publisher_profiles"/iu.test(query)
     ));
-    expect(profileQueries.every((query) => !/for update/iu.test(query))).toBe(true);
+    expect(profileQueries.every((query) => !/for (no key )?update/iu.test(query))).toBe(true);
     expect(queries).not.toEqual(expect.arrayContaining([
       expect.stringMatching(/update "workshop_publisher_profiles"/iu),
     ]));
@@ -542,7 +543,7 @@ describe('Drizzle Workshop profile persistence', () => {
     ));
     expect(profileReads).toHaveLength(2);
     expect(profileReads).not.toEqual(expect.arrayContaining([
-      expect.stringMatching(/for update/iu),
+      expect.stringMatching(/for (no key )?update/iu),
     ]));
     expect(queries).not.toEqual(expect.arrayContaining([
       expect.stringMatching(/update "workshop_publisher_profiles"/iu),
@@ -673,7 +674,7 @@ describe('Drizzle Workshop profile persistence', () => {
     expect(firstUpdates[0]).not.toMatch(/"last_seen_at" =/iu);
     expect(queries).toEqual(expect.arrayContaining([
       expect.stringMatching(
-        /from "workshop_publisher_profiles".+for update/iu,
+        /from "workshop_publisher_profiles".+for no key update/iu,
       ),
     ]));
 
@@ -682,7 +683,7 @@ describe('Drizzle Workshop profile persistence', () => {
       profileId,
     });
     expect(queries).not.toEqual(expect.arrayContaining([
-      expect.stringMatching(/for update/iu),
+      expect.stringMatching(/for (no key )?update/iu),
     ]));
     expect(queries).not.toEqual(expect.arrayContaining([
       expect.stringMatching(/update "workshop_publisher_profiles"/iu),
@@ -1487,6 +1488,36 @@ describe('Drizzle Workshop profile persistence', () => {
       const after = await readPublicProjection();
       expect(after.publicDisplayName).not.toBe(before.publicDisplayName);
       expect(after.publicProjectionRevision).toBe(before.publicProjectionRevision + 1);
+    });
+
+    it('locks both Profiles in ID order without blocking foreign key checks', async () => {
+      await identityService().withMutationActor(
+        session,
+        config,
+        async () => commitWorkshopProfileMutation(null),
+      );
+      const queries: string[] = [];
+
+      const outcome = await identityService(
+        [secondProfileId],
+        createQueryLoggingExecutor(queries),
+      ).withCallerLockedMutationActor(
+        session,
+        config,
+        async (actor, transaction) => commitWorkshopProfileMutation(
+          await lockWorkshopActorWithProfile(transaction, actor, secondProfileId),
+        ),
+      );
+
+      expect(outcome.result).toMatchObject({ otherProfileFound: false });
+      const locks = queries.filter((query) => (
+        /from "workshop_publisher_profiles"/iu.test(query)
+        && /for (no key )?update/iu.test(query)
+      ));
+      expect(locks).toHaveLength(1);
+      expect(locks[0]).toMatch(
+        /order by "workshop_publisher_profiles"\."profile_id" asc for no key update$/iu,
+      );
     });
 
     it('keeps committed maintenance when the mutation rolls back', async () => {

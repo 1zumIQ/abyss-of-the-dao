@@ -7,6 +7,7 @@ import {
   workshopPublisherPublicProjectionSchema,
 } from '@daoyuan/workshop-governance/identity/domain';
 import {
+  WORKSHOP_PROFILE_ROW_LOCK,
   workshopProfileUsage,
   workshopPublisherProfiles,
 } from '@daoyuan/database/workshop/schema';
@@ -354,7 +355,7 @@ async function throwCreationCollision(
       eq(workshopPublisherProfiles.profileId, creation.profileId),
       eq(workshopPublisherProfiles.publisherId, creation.publisherId),
     ))
-    .for('update');
+    .for(WORKSHOP_PROFILE_ROW_LOCK);
   if (conflicts.some(({ profileId }) => profileId === creation.profileId)) {
     throw new WorkshopIdentityError(
       'IDENTITY_CONFLICT',

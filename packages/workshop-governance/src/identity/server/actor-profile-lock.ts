@@ -2,7 +2,7 @@ import 'server-only';
 
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
-import { workshopPublisherProfiles } from '@daoyuan/database/workshop/schema';
+import { WORKSHOP_PROFILE_ROW_LOCK, workshopPublisherProfiles } from '@daoyuan/database/workshop/schema';
 import { asc, inArray } from 'drizzle-orm';
 
 import { readWorkshopCurrentActor } from './drizzle-read-only-profile-persistence';
@@ -26,7 +26,7 @@ export async function lockWorkshopActorWithProfile(
   }).from(workshopPublisherProfiles).where(inArray(
     workshopPublisherProfiles.profileId,
     otherProfileId === null ? [actor.profileId] : [actor.profileId, otherProfileId],
-  )).orderBy(asc(workshopPublisherProfiles.profileId)).for('update');
+  )).orderBy(asc(workshopPublisherProfiles.profileId)).for(WORKSHOP_PROFILE_ROW_LOCK);
   const actorProfile = profiles.find(({ profileId }) => profileId === actor.profileId);
   if (actorProfile?.publisherId !== actor.publisherId) return null;
   return Object.freeze({
