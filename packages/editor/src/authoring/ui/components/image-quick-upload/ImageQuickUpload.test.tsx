@@ -50,3 +50,35 @@ describe('ImageQuickUpload feedback', () => {
     expect(report).toHaveTextContent('HTTP status: 413');
   });
 });
+
+describe('ImageQuickUpload dialog', () => {
+  it('keeps the picker off the page and closes the dialog only after upload succeeds', async () => {
+    const user = userEvent.setup();
+    let finishUpload!: () => void;
+    const onUpload = vi.fn(() => new Promise<void>((resolve) => { finishUpload = resolve; }));
+    render(
+      <ImageQuickUpload
+        ariaLabel="Cover upload"
+        pickerAriaLabel="Select cover"
+        dialogDescription="Shown at 16:9."
+        disabled={false}
+        onUpload={onUpload}
+        presentation="dialog"
+      />,
+    );
+    expect(screen.queryByRole('button', { name: 'Select cover' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Upload' }));
+    const dialog = screen.getByRole('dialog', { name: 'Cover upload' });
+    expect(dialog).toHaveAccessibleDescription('Shown at 16:9.');
+    const file = new File(['image'], 'cover.png', { type: 'image/png' });
+    fireEvent.drop(within(dialog).getByRole('button', { name: 'Select cover' }), {
+      dataTransfer: { files: [file] },
+    });
+    await user.click(within(dialog).getByRole('button', { name: 'Upload' }));
+    await user.keyboard('{Escape}');
+    expect(dialog).toBeVisible();
+    finishUpload();
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Cover upload' })).not.toBeInTheDocument());
+    expect(onUpload).toHaveBeenCalledWith(file, expect.any(Function));
+  });
+});

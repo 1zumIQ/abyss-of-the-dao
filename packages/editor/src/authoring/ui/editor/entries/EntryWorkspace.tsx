@@ -13,7 +13,7 @@ import { cn } from '@daoyuan/ui/cn';
 import { Field, FieldLabel } from '@daoyuan/ui/field';
 import { Input } from '@daoyuan/ui/input';
 import { NativeSelect, NativeSelectOption } from '@daoyuan/ui/native-select';
-import { ListChecks, Trash2 } from 'lucide-react';
+import { Import, ListChecks, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import type {
@@ -625,8 +625,10 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
             {!batchMode ? (
               <Button
                 type="button"
-                size="sm"
+                size="icon-sm"
                 variant="outline"
+                aria-label={translateCopy("entryworkspace.importTavernJson")}
+                title={translateCopy("entryworkspace.importTavernJson")}
                 disabled={orderingDisabled}
                 onClick={() => {
                   setMessage(null);
@@ -634,7 +636,8 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
                   setImportOpen(true);
                 }}
               >
-                {translateCopy("entryworkspace.importTavernJson")}</Button>
+                <Import aria-hidden="true" />
+              </Button>
             ) : null}
           </>
         )}

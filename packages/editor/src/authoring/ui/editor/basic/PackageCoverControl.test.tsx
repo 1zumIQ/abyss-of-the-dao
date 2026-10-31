@@ -64,12 +64,14 @@ function assets(withCover: boolean): WorkshopAuthoringAssetsReadModelV1 {
 }
 
 function uploadCover() {
-  fireEvent.drop(screen.getByRole('button', { name: "Select cover image" }), {
+  fireEvent.click(screen.getByRole('button', { name: "Upload" }));
+  const dialog = screen.getByRole('dialog', { name: "Upload work cover" });
+  fireEvent.drop(within(dialog).getByRole('button', { name: "Select cover image" }), {
     dataTransfer: {
       files: [new File(['cover'], 'cover.png', { type: 'image/png' })],
     },
   });
-  fireEvent.click(screen.getByRole('button', { name: "Upload" }));
+  fireEvent.click(within(dialog).getByRole('button', { name: "Upload" }));
 }
 
 describe('PackageCoverControl', () => {
@@ -91,11 +93,10 @@ describe('PackageCoverControl', () => {
     mockedApi.deleteCover.mockResolvedValue({ revision: 8 });
   });
 
-  it('shows the shared quick upload inline and creates only the reserved cover path', async () => {
+  it('opens the shared quick upload dialog and creates only the reserved cover path', async () => {
     render(<PackageCoverControl editable initial={assets(false)} />);
 
-    expect(screen.getByRole('region', { name: "Upload work cover" })).toBeTruthy();
-    expect(screen.getByRole('button', { name: "Select cover image" })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: "Select cover image" })).not.toBeInTheDocument();
     uploadCover();
 
     await waitFor(() => expect(mockedApi.uploadAndAttachImage).toHaveBeenCalledWith(
@@ -126,10 +127,12 @@ describe('PackageCoverControl', () => {
     });
     act(() => setClientLocale('zh'));
     render(<LocaleProvider><PackageCoverControl editable initial={assets(false)} /></LocaleProvider>);
-    fireEvent.drop(screen.getByRole('button', { name: '选择封面图片' }), {
+    fireEvent.click(screen.getByRole('button', { name: '上传' }));
+    const uploadDialog = screen.getByRole('dialog', { name: '上传作品封面' });
+    fireEvent.drop(within(uploadDialog).getByRole('button', { name: '选择封面图片' }), {
       dataTransfer: { files: [new File(['cover'], 'cover.png', { type: 'image/png' })] },
     });
-    fireEvent.click(screen.getByRole('button', { name: '上传' }));
+    fireEvent.click(within(uploadDialog).getByRole('button', { name: '上传' }));
 
     const feedback = await screen.findByRole('alert', { name: '作品封面操作' });
     expect(feedback).toHaveTextContent(/封面已更新.*刷新失败.*重新加载草稿/);

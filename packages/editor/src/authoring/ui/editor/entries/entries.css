@@ -1343,17 +1343,6 @@
 
 /* Below 40rem, list and detail are mutually exclusive, with sticky detail actions. */
 @media (max-width: 40rem) {
-  .c-entries-head {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-areas:
-      "title"
-      "actions";
-  }
-
-  .c-entries-head .c-section-head__actions {
-    justify-content: space-between;
-  }
-
   .c-entries-batch {
     top: var(--workshop-mobile-shell-top-offset);
     flex-wrap: nowrap;
