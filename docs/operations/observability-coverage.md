@@ -81,6 +81,7 @@ first subcommand.
 | Wiki `cf:*`, Workers Builds, `sentry:release:reconcile` | `apps/wiki/tooling/cloudflare` | Failed step named by tool and subcommand; full cause chain; "Wiki Worker version … was deployed, but Sentry release tracking failed" names the version to reconcile | — |
 | `migrate:applause:global-limiter --apply` | `apps/wiki/tooling/applause` | A failed or timed-out apply states that the fence is not confirmed and may already be written, with the provider cause | — |
 | Check IP Workers Builds | `apps/check-ip/tooling/cloudflare` | Failed step named by tool and subcommand; artifact read failures keep their cause | — |
+| Notification Worker `cf:*`, Workers Builds | `apps/notification-worker/tooling/cloudflare` | Failed step named by tool and subcommand; invalid deployment input names only the variable | — |
 | Database rebaseline, remote preflight/verification, identity grants; root `tooling/**` verification runners | `apps/workshop/tooling/{database,identity}`, `tooling/**` | Existing reports | Not audited against this matrix; their messages and exit codes are unchanged |
 
 ## Browser and Tavern
