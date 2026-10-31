@@ -86,6 +86,7 @@ export function ImageQuickUpload({
   const failureDetails = message !== null && 'error' in message
     ? workshopAuthoringFailureDetails(message.error, imageUploadFailureStep(message.error) ?? 'attach_image')
     : null;
+  const uploadTriggerRef = useRef<HTMLButtonElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const dragDepth = useRef(0);
   const mountedRef = useRef(true);
@@ -231,6 +232,7 @@ export function ImageQuickUpload({
   return (
     <>
       <Button
+        ref={uploadTriggerRef}
         type="button"
         variant="outline"
         size="sm"
@@ -242,7 +244,15 @@ export function ImageQuickUpload({
       </Button>
       <WorkshopModal open={open} onOpenChange={changeOpen}>
         {open ? (
-          <WorkshopModalContent className="c-image-upload__dialog">
+          <WorkshopModalContent
+            className="c-image-upload__dialog"
+            onCloseAutoFocus={(event) => {
+              event.preventDefault();
+              if (uploadTriggerRef.current?.isConnected) {
+                uploadTriggerRef.current.focus({ preventScroll: true });
+              }
+            }}
+          >
             <WorkshopOverlayHeader>
               <WorkshopModalTitle>{ariaLabel}</WorkshopModalTitle>
               {dialogDescription ? <WorkshopModalDescription>{dialogDescription}</WorkshopModalDescription> : null}
