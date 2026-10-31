@@ -28,6 +28,7 @@ import {
   hydrateLocalPreviewActualStateV1,
   undoLocalPreviewProposalActionV1,
 } from './proposal';
+import { evaluateLocalPreviewVerdictV1 } from './verdict';
 
 /** Hydrated closures hold normalized current documents. */
 function hydratedDocument(wire: unknown): ReleaseDocument {
@@ -1492,6 +1493,38 @@ describe('local preview actual state', () => {
       });
     expect(JSON.stringify(actual.diagnostics)).not.toContain('PRIVATE_BODY');
   });
+
+  it.each(['global', 'preset'] as const)(
+    'reports a conflict with a usable entry of a partly read %s scope', (scope) => {
+      const base = tavernSnapshot(null);
+      const actual = createLocalPreviewActualStateV1({
+        snapshot: {
+          ...base,
+          coverage: { ...COMPLETE_COVERAGE, [`${scope}Regexes`]: false },
+          externalRegexes: [{
+            scope, effectiveEnabled: true,
+            regex: { id: 'private', scriptName: 'Same ID', enabled: true },
+          }],
+        } as unknown as LocalSnapshotV1,
+        binding: exactBinding(), recognition: recognition(), closure: closure(),
+      });
+
+      expect(actual.diagnostics).toContainEqual({
+        code: 'TAVERN_EXTERNAL_REGEX_ID_CONFLICT', effect: 'warning',
+        subjects: [{
+          kind: 'regex-conflict', id: 'private', characterNames: ['private'], externalName: 'Same ID', scope,
+        }],
+      });
+      expect(evaluateLocalPreviewVerdictV1({
+        state: createLocalPreviewProposalStateV1(actual),
+        phase: 'complete',
+        closureComplete: true,
+      })).toMatchObject({
+        verdict: 'valid-with-warnings',
+        diagnosticCodes: expect.arrayContaining(['TAVERN_EXTERNAL_REGEX_ID_CONFLICT']),
+      });
+    },
+  );
 
   it('ignores historical helper metadata while retaining Regex execution diagnostics', () => {
     const environmentSnapshot = Object.freeze({

@@ -1008,7 +1008,7 @@ const workshopTavernSnapshotCodec = createVersionedEnvelopeCodec({
   schemaVersion: WORKSHOP_TAVERN_SNAPSHOT_SCHEMA_VERSION,
   dataSchema: workshopTavernSnapshotSchemaV5,
   persistedSchema: workshopTavernSnapshotPersistedSchema,
-  // Pages cached before v7 keep reading every snapshot that skipped nothing.
+  // Pages cached before v7 keep reading every snapshot without a v7 diagnostic.
   downlevel: [{
     schemaVersion: 6,
     envelopeSchema: workshopTavernSnapshotEnvelopeSchemaV6,

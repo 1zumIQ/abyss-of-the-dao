@@ -392,7 +392,7 @@ describe('Workshop Tavern capture read scope', () => {
       disabledExtensions: null, character_allowed_regex: null, preset_allowed_regex: null,
       regex: [{ id: 'global', scriptName: 'Global', placement: [1] }],
     } });
-    expect(await tavern.adapter.readGlobalRegexes()).toMatchObject([{ id: 'global' }]);
+    expect(await tavern.adapter.readGlobalRegexes()).toEqual({ regexes: [expect.objectContaining({ id: 'global' })] });
     expect((await tavern.adapter.readEnvironment()).coverage.regexExecution).toBe(false);
   });
 
@@ -404,9 +404,59 @@ describe('Workshop Tavern capture read scope', () => {
         readPresetExtensionField: () => [{ id: 'preset', scriptName: 'Preset', placement: [2] }],
       },
     });
-    expect(await tavern.adapter.readPresetRegexes()).toMatchObject([{ id: 'preset' }]);
+    expect(await tavern.adapter.readPresetRegexes()).toEqual({ regexes: [expect.objectContaining({ id: 'preset' })] });
     await expect(tavern.adapter.readGlobalRegexes()).rejects.toBeInstanceOf(WorkshopTavernAdapterError);
   });
+
+  it.each(['global', 'preset'] as const)(
+    'captures usable %s Regex beside an unusable one as an incomplete scope',
+    async (scope) => {
+      const characterRegexId = '123e4567-e89b-42d3-a456-426614174000';
+      const raw = [
+        // SillyTavern applies this numeric switch; the read model cannot represent it.
+        { id: characterRegexId, scriptName: 'Numeric switch', disabled: 0, placement: [1] },
+        { id: characterRegexId, scriptName: 'Same ID', placement: [1] },
+        { id: 'usable', scriptName: 'Usable', placement: [2] },
+      ];
+      const tavern = createTavern(scope === 'global'
+        ? { extensionSettings: { regex: raw } }
+        : { preset: {
+            apiId: 'test-api', getSelectedPresetName: () => 'Active', readPresetExtensionField: () => raw,
+          } });
+      const channelId = 'channel_0123456789';
+      const sessionNonce = 'session_0123456789';
+      let nextId = 0;
+      const controller = new WorkshopTavernController({
+        adapter: tavern.adapter,
+        artifactVerifier: { verify: async () => { throw new Error('Capture does not verify artifacts'); } },
+        channelId,
+        sessionNonce,
+        releaseId: 'local-test',
+        generation: 1,
+        createOpaqueId: () => `opaque_${String(++nextId).padStart(8, '0')}`,
+        createInstallationId: () => '123e4567-e89b-42d3-a456-426614174001',
+      });
+      const emitted: WorkshopTavernHostMessage[] = [];
+      await controller.handle({
+        source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE, channelId, sessionNonce,
+        type: 'capture-snapshot', actionId: 'action_capture_0001',
+      }, (event) => { emitted.push(event); });
+      const event = emitted.at(-1);
+      if (event?.type !== 'snapshot') throw new TypeError('Expected a snapshot');
+      const snapshot = decodeWorkshopTavernSnapshotBytes(event.snapshotBytes);
+
+      expect(snapshot.regexes.map(({ regex }) => regex.id)).toEqual([characterRegexId]);
+      expect(snapshot.externalRegexes.map(({ regex }) => [regex.scriptName, regex.id]))
+        .toEqual([['Same ID', characterRegexId], ['Usable', 'usable']]);
+      expect(snapshot.externalRegexes.every((external) => external.scope === scope)).toBe(true);
+      expect(snapshot.coverage).toMatchObject({
+        globalRegexes: scope !== 'global',
+        presetRegexes: scope !== 'preset',
+      });
+      // Coverage alone reports it: the skip names nothing on this character.
+      expect(snapshot.diagnostics).toEqual([]);
+    },
+  );
 
   it('captures execution without global Regex content or an inactive preset allowlist', async () => {
     const tavern = createTavern({ extensionSettings: { regex: 'invalid', preset_allowed_regex: null } });

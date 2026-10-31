@@ -40,6 +40,7 @@ import {
   inspectManagedWorldbook,
   isPrimaryWorldbookMissing,
   inventoryMaps,
+  readCharacterWorldbook,
   validateExistingInventory,
   validateRecoverableInventory,
   createSnapshotProjection,
@@ -434,9 +435,7 @@ export class WorkshopTavernController {
       optionalCaptures,
     ] = await Promise.all([
       Promise.all([...projectedWorldbookNames].map(
-        (name) => reader.readWorldbook(name, {
-          skipUnusableEntries: name !== ownership.managed?.name,
-        }),
+        (name) => readCharacterWorldbook(reader, name, ownership.managed?.name),
       )),
       reader.captureCharacterRegexes(),
       // Required content when the host can install scripts, like character Regex.
@@ -577,24 +576,27 @@ export class WorkshopTavernController {
         { cause: error },
       );
     }
-    // Keep optional scopes complete and admit them only after required content.
-    // The snapshot and CAS read set must describe the same captured coverage.
+    // Admit each optional scope whole, only after required content. The
+    // snapshot and CAS read set must describe the same captured coverage.
     for (const [scope, coverageKey, result] of [
       ['global', 'globalRegexes', globalRegexCapture],
       ['preset', 'presetRegexes', presetRegexCapture],
     ] as const) {
       if (result.status !== 'fulfilled') continue;
+      const { regexes: scopeRegexes, skippedRegexes } = result.value;
       if (
-        requiredEntryCount + snapshot.externalRegexes.length + result.value.length
+        requiredEntryCount + snapshot.externalRegexes.length + scopeRegexes.length
           > WORKSHOP_TAVERN_READ_LIMITS.entries
       ) continue;
       const candidate: WorkshopTavernSnapshotV5 = {
         ...snapshot,
         externalRegexes: [
           ...snapshot.externalRegexes,
-          ...result.value.map((regex) => ({ scope, regex })),
+          ...scopeRegexes.map((regex) => ({ scope, regex })),
         ],
-        coverage: { ...snapshot.coverage, [coverageKey]: true },
+        // A scope the read left items out of stays incomplete; its usable
+        // entries are still conflict evidence.
+        coverage: { ...snapshot.coverage, [coverageKey]: skippedRegexes === undefined },
       };
       try {
         snapshotBytes = encodeWorkshopTavernSnapshotBytes(candidate);
