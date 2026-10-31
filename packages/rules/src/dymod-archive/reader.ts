@@ -231,8 +231,23 @@ export async function readDymodArchive(
   artifact: Uint8Array,
   options: ReadDymodArchiveOptions,
 ): Promise<VerifiedDymodArchive> {
+  options.signal?.throwIfAborted();
   assertArtifactSize(artifact);
-  return readDymodArchiveSnapshot(Uint8Array.from(artifact), options);
+  return verifyDymodArchiveSnapshot(Uint8Array.from(artifact), options);
+}
+
+/**
+ * The same verification without the defensive snapshot, for bytes the caller
+ * owns outright and hands over: nothing else may hold or change them until it
+ * settles. Use `readDymodArchive` for any other bytes.
+ */
+export async function readOwnedDymodArchive(
+  ownedArtifact: Uint8Array,
+  options: ReadDymodArchiveOptions,
+): Promise<VerifiedDymodArchive> {
+  options.signal?.throwIfAborted();
+  assertArtifactSize(ownedArtifact);
+  return verifyDymodArchiveSnapshot(ownedArtifact, options);
 }
 
 function assertArtifactSize(artifact: Uint8Array): void {
@@ -248,16 +263,10 @@ function assertArtifactSize(artifact: Uint8Array): void {
   }
 }
 
-/**
- * The same verification for bytes only the caller can reach, which need no
- * snapshot of their own. Every copy here counts against the Worker budget.
- */
-export async function readDymodArchiveSnapshot(
+async function verifyDymodArchiveSnapshot(
   snapshot: Uint8Array,
   options: ReadDymodArchiveOptions,
 ): Promise<VerifiedDymodArchive> {
-  options.signal?.throwIfAborted();
-  assertArtifactSize(snapshot);
   const artifactSha256 = sha256(snapshot);
   assertExpectedArtifactHash(artifactSha256, options.expectedArtifactSha256);
   const rawProfile = inspectDymodRawZipProfile(snapshot);

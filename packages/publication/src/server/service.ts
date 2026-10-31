@@ -3,7 +3,7 @@ import 'server-only';
 import { v7 as uuidV7 } from 'uuid';
 
 import { createEd25519DymodManifestSigner, createEd25519DymodManifestVerifier, type DymodManifestSigner } from '@daoyuan/domain/dymod/signing';
-import { DymodArchiveVerificationContextSchemaVersion, readDymodArchiveSnapshot, type DymodArchiveVerificationContextV1, type DymodManifestSignatureVerifier } from '@daoyuan/rules/dymod-archive';
+import { DymodArchiveVerificationContextSchemaVersion, readOwnedDymodArchive, type DymodArchiveVerificationContextV1, type DymodManifestSignatureVerifier } from '@daoyuan/rules/dymod-archive';
 import { DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE } from '@daoyuan/domain/dymod/media-types';
 import { workshopPublicDownloadUrl } from '@daoyuan/domain/assets/object-url';
 import type { NormalizedPrivateImageMetadataV1 } from '@daoyuan/domain/assets';
@@ -437,8 +437,6 @@ export function createWorkshopPublicationStepService<Transaction>(
         });
       }
       if (sealed.artifact.status !== 'verified') {
-        // The getter already returned a private copy, so wrap it without another.
-        const artifactBytes = built.artifactBytes;
         const verified = await putImmutablePrivatePublicationObject({
           store: blobPlatform.privateStore,
           identity: {
@@ -447,10 +445,10 @@ export function createWorkshopPublicationStepService<Transaction>(
             byteLength: built.artifactByteLength,
             contentType: DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE,
           },
-          body: Buffer.from(artifactBytes.buffer, artifactBytes.byteOffset, artifactBytes.byteLength),
+          body: built.sharedArtifactBody,
           cacheControlMaxAge: PUBLICATION_CACHE_CONTROL_MAX_AGE,
           validate: async (readback) => {
-            await readDymodArchiveSnapshot(readback, {
+            await readOwnedDymodArchive(readback, {
               expectedSigningKeyId: plan.keyId,
               expectedArtifactSha256: built.artifactSha256,
               signatureVerifier: signing.signatureVerifier,

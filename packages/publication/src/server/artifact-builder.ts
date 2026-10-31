@@ -80,6 +80,8 @@ type BuiltPublicationArtifact = Readonly<{
   manifestSha256: string;
   manifestByteLength: number;
   get artifactBytes(): Uint8Array;
+  /** The artifact's own bytes as an upload body, which must not be changed. */
+  sharedArtifactBody: Buffer;
 }>;
 
 function sha256(bytes: Uint8Array | string): string {
@@ -224,6 +226,7 @@ export async function buildPublicationArtifact(
     signatureVerifier: input.signatureVerifier,
     verificationContext: frozen.verificationContext,
     signal: input.signal,
+    filesOwned: true,
   };
   const built = sealed === undefined
     ? await buildDymodArchive(
@@ -231,7 +234,7 @@ export async function buildPublicationArtifact(
       { ...verificationOptions, manifestSigner: input.manifestSigner },
     )
     : await rebuildSignedDymodArchive({ manifest: sealed.signedManifest.manifest, files }, verificationOptions);
-  const artifactBytes = built.artifactBytes;
+  const artifactBytes = built.sharedArtifactBytes;
   const manifestBytes = utf8Encoder.encode(
     requireCanonicalJson(dymodManifestCodec.decodeWire(built.manifest)),
   );
@@ -251,5 +254,10 @@ export async function buildPublicationArtifact(
     get artifactBytes() {
       return Uint8Array.from(artifactBytes);
     },
+    sharedArtifactBody: Buffer.from(
+      artifactBytes.buffer,
+      artifactBytes.byteOffset,
+      artifactBytes.byteLength,
+    ),
   });
 }

@@ -16,7 +16,7 @@ import type {
   MarkdownResourceInspection,
   RewriteResourceReferencesInput,
   RewrittenResourceReferences,
-  TransformResourceReferencesInput,
+  TransformMarkdownResourceReferencesInput,
 } from './contracts';
 import { ResourceReferenceRewriteError } from './contracts';
 import { createResourceDestinationRewrite } from './rewrite-destination';
@@ -60,17 +60,27 @@ export function inspectMarkdownResourceReferences(
   return inspectWorkshopMarkdownResources(source);
 }
 
+function appendSerialized(
+  output: string[],
+  tree: Root,
+  separator: '' | '\n',
+): void {
+  const text = serializeMarkdown(tree);
+  if (text !== '') output.push(output.length === 0 ? text : separator + text);
+}
+
 export function transformMarkdownResourceReferences(
-  input: TransformResourceReferencesInput,
+  input: TransformMarkdownResourceReferencesInput,
 ): RewrittenResourceReferences {
   const serialized: string[] = [];
   let changed = false;
 
-  forEachMarkdownSegment(input.source, parseMarkdown, ({ tree, separator }) => {
-    const referencedDefinitionIdentifiers = new Set<string>();
+  forEachMarkdownSegment(input.source, parseMarkdown, ({ tree, offset, separator }) => {
+    const changedBefore = changed;
+    const definitionKinds = new Map<string, Set<'link' | 'image'>>();
     visit(tree, (node: Nodes) => {
       if (node.type === 'link' || node.type === 'image') {
-        const replacement = input.transformDestination(node.url);
+        const replacement = input.transformDestination(node.url, node.type);
         if (replacement !== null) {
           node.url = replacement;
           changed = true;
@@ -78,27 +88,39 @@ export function transformMarkdownResourceReferences(
         return;
       }
       if (node.type === 'linkReference' || node.type === 'imageReference') {
-        referencedDefinitionIdentifiers.add(node.identifier);
+        const kinds = definitionKinds.get(node.identifier) ?? new Set();
+        kinds.add(node.type === 'linkReference' ? 'link' : 'image');
+        definitionKinds.set(node.identifier, kinds);
       }
     });
 
     const getDefinition = definitions(tree);
-    for (const identifier of referencedDefinitionIdentifiers) {
+    for (const [identifier, kinds] of definitionKinds) {
       const definition = getDefinition(identifier);
       if (definition === undefined) {
         continue;
       }
-      const replacement = input.transformDestination(definition.url);
-      if (replacement !== null) {
-        definition.url = replacement;
-        changed = true;
+      const destination = definition.url;
+      for (const kind of kinds) {
+        const replacement = input.transformDestination(destination, kind);
+        if (replacement !== null) {
+          definition.url = replacement;
+          changed = true;
+        }
       }
     }
 
-    // The whole document is normalized once any destination in it changes, and
-    // a later segment may be the first to change, so every segment serializes.
-    const text = serializeMarkdown(tree);
-    if (text !== '') serialized.push(serialized.length === 0 ? text : separator + text);
+    // An unchanged document is returned verbatim and never serialized. The first
+    // change normalizes the whole document, including the segments before it.
+    if (!changed) return;
+    if (!changedBefore && offset > 0) {
+      forEachMarkdownSegment(
+        input.source.slice(0, offset),
+        parseMarkdown,
+        (earlier) => appendSerialized(serialized, earlier.tree, earlier.separator),
+      );
+    }
+    appendSerialized(serialized, tree, separator);
   });
 
   return {

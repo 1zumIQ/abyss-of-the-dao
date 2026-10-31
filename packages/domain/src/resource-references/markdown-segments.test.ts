@@ -115,11 +115,27 @@ const LINE_SHAPES = [
   'ends with bang!',
   '1 not a list',
   'a.b:c!d?e',
+  '*动作描写* 然后继续说话',
+  '他说*轻声*地回答 **重要** 内容',
+  '*他笑了。* 接着 `code` 和 ``a`b`` 结束',
+  '[状态] 正常 [备注]',
+  '*一* ![x](assets/a.webp) `二` [三](assets/b.webp)',
 ];
 
 const NON_INERT_LINE_SHAPES = [
   '*opens emphasis on one line',
   'closes it on another*',
+  '*lone opener then text',
+  'text with lone *opener here',
+  'text with lone closer* here',
+  '*动作* 结尾有空格  ',
+  '好*“标点”*好',
+  '*a**b*',
+  '***triple***',
+  '* spaced *',
+  '[label](unfinished',
+  '[状态]: 不是定义',
+  '[状态] 引用',
   '`code span opens',
   'and closes here`',
   '[label opens',
@@ -206,6 +222,47 @@ describe('segmented Markdown parsing', () => {
     const source = `${padded('[portrait]')}\n\n[portrait]: assets/a.webp\n`;
     expect(markdownSegmentBoundaries(source)).toEqual([]);
     expectSameAsWholeDocument(source);
+  });
+
+  it('splits around definitions nothing else can name', () => {
+    const body = '这是一行内容。\n\n'.repeat(MARKDOWN_SEGMENT_TARGET_LENGTH / 4);
+    const isolated = `[姓名]: 张三\n\n${body}[年龄]: 三十\n\n[其他] ![x](assets/a.webp)\n`;
+    expect(markdownSegmentBoundaries(isolated).length).toBeGreaterThan(0);
+    expectSameAsWholeDocument(isolated);
+
+    for (const named of [
+      `[姓名]: 张三\n\n${body}[姓名]\n`,
+      `[姓名]: 张三\n\n${body}[  姓名  ][]\n`,
+      `[Name]: x\n\n${body}[name]: y\n`,
+      `[a\nb]: x\n\n${body}[a b]\n`,
+      `[a\\]]: x\n\n${body}[a\\]]\n`,
+    ]) {
+      expect(markdownSegmentBoundaries(named)).toEqual([]);
+    }
+  });
+
+  it('serializes earlier segments when only a late destination changes', () => {
+    const source = padded('- item\n\n*emphasis* and text\n\n![x](assets/a.webp)\n');
+    expect(markdownSegmentBoundaries(source).length).toBeGreaterThan(0);
+    expectSameAsWholeDocument(source);
+  });
+
+  it('keeps splitting paragraphs whose delimiters pair within each line', () => {
+    const lines = '*动作* 这是一行内容 `code` [备注]\n'.repeat(MARKDOWN_SEGMENT_TARGET_LENGTH / 8);
+    expect(markdownSegmentBoundaries(lines).length).toBeGreaterThan(0);
+    expectSameAsWholeDocument(lines);
+  });
+
+  it('reports each kind that uses a shared definition', () => {
+    const kinds: string[] = [];
+    transformMarkdownResourceReferences({
+      source: '[a][d] ![b][d]\n\n[d]: assets/a.webp\n',
+      transformDestination(_destination, kind) {
+        kinds.push(kind);
+        return null;
+      },
+    });
+    expect(kinds).toEqual(['link', 'image']);
   });
 
   it('never splits a paragraph holding a construct that can span its lines', () => {
