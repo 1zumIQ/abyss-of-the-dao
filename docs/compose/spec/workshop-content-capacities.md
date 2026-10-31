@@ -26,6 +26,23 @@ Lengths count UTF-16 code units, matching Zod string bounds.
 
 Editor `maxLength`, Tavern JSON import, drafts, validation, publication, signed DYM verification, Registry/ReleaseDocument readers, the Character Creator and Tavern read/write contracts reuse these owners instead of repeating numbers.
 
+## Markdown parsing memory
+
+A whole-document micromark parse costs far more heap than its source, enough to
+exceed the Worker memory limit well inside these capacities. Markdown above
+`MARKDOWN_SEGMENT_TARGET_LENGTH` is parsed in bounded segments
+(`@daoyuan/domain/dymod/markdown-segments`) by the inspector and the transformer.
+Output must stay byte-identical to a whole-document parse, because compiler
+profiles freeze it and sealed builds replay it; a differential test enforces this,
+and a heap-limited test builds long entries under 128 MiB.
+
+These stay as one parse, so their memory still grows with their length: a document
+containing a CR, a duplicate `[label]:` or a definition whose label appears in
+another bracket pair; a paragraph with a delimiter that does not pair within its
+own line (such as `_`, `<`, an unmatched `*`, or `好*“标点”*好`, whose flanking is
+context-dependent); and a fence or HTML block that really is open across the blank
+lines. No capacity bounds that parse separately.
+
 ## One owner, no forks
 
 `workshop-content-text.ts` exports `WORKSHOP_CONTENT_LIMITS`, the only definition

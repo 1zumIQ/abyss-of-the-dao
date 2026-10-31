@@ -48,6 +48,17 @@ export interface TransformResourceReferencesInput {
   readonly transformDestination: ResourceDestinationTransformer;
 }
 
+/** Reports whether each destination is used by a link or an image. */
+export type MarkdownResourceDestinationTransformer = (
+  destination: string,
+  kind: 'link' | 'image',
+) => string | null;
+
+export interface TransformMarkdownResourceReferencesInput {
+  readonly source: string;
+  readonly transformDestination: MarkdownResourceDestinationTransformer;
+}
+
 export interface RewrittenResourceReferences {
   readonly source: string;
   readonly changed: boolean;
