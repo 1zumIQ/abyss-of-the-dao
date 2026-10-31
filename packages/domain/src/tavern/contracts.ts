@@ -67,7 +67,7 @@ export const WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION = 1 as const;
 const WORKSHOP_TAVERN_FRAME_MESSAGE_SCHEMA_VERSION =
   WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION;
 export const WORKSHOP_TAVERN_HOST_MESSAGE_SCHEMA_VERSION = 9 as const;
-export const WORKSHOP_TAVERN_SNAPSHOT_SCHEMA_VERSION = 6 as const;
+export const WORKSHOP_TAVERN_SNAPSHOT_SCHEMA_VERSION = 7 as const;
 /**
  * Historical environment metadata retained for existing consumers. Current
  * admission checks the owner bridge capabilities, not this version range.
@@ -843,14 +843,19 @@ export type WorkshopTavernSnapshotV3 = z.infer<typeof workshopTavernSnapshotSche
  * scripts, Ledger V3 script inventory and the character-script master
  * switch. The shipped V1-V3 data schemas remain strict and unchanged.
  */
-export const workshopTavernSnapshotSchemaV4 = z.strictObject({
+const workshopTavernSnapshotShapeV4 = {
   ...workshopTavernSnapshotSchemaV3.shape,
   installation: workshopTavernCapturedInstallationSummarySchemaV2.nullable(),
   scripts: z.array(workshopTavernSnapshotScriptSchemaV1)
     .max(WORKSHOP_TAVERN_READ_LIMITS.entries),
   coverage: workshopTavernSnapshotCoverageSchemaV2,
   environment: workshopTavernEnvironmentSchemaV2,
-}).superRefine((snapshot, context) => {
+};
+
+function refineWorkshopTavernSnapshotV4(
+  snapshot: Omit<z.infer<z.ZodObject<typeof workshopTavernSnapshotShapeV4>>, 'diagnostics'>,
+  context: z.RefinementCtx,
+): void {
   if (
     snapshot.coverage.regexExecution
     !== (snapshot.environment.regexExecution !== null)
@@ -888,8 +893,43 @@ export const workshopTavernSnapshotSchemaV4 = z.strictObject({
       message: 'Script execution coverage must match the captured environment',
     });
   }
-});
+}
+
+export const workshopTavernSnapshotSchemaV4 = z.strictObject(workshopTavernSnapshotShapeV4)
+  .superRefine(refineWorkshopTavernSnapshotV4);
 export type WorkshopTavernSnapshotV4 = z.infer<typeof workshopTavernSnapshotSchemaV4>;
+
+/** Safe local locator facts for Worldbook entries a capture could not use. */
+export const workshopTavernThirdPartyEntryEvidenceSchema = z.strictObject({
+  entries: z.array(z.strictObject({
+    uid: z.number().int().nonnegative().safe().nullable(),
+    name: z.string().max(160).refine(value => !/[\p{Cc}\p{Cs}]/u.test(value)).nullable(),
+  })).max(16),
+  omittedCount: z.number().int().min(0).max(WORKSHOP_TAVERN_READ_LIMITS.entries),
+});
+
+export type WorkshopTavernThirdPartyEntryEvidence = z.infer<
+  typeof workshopTavernThirdPartyEntryEvidenceSchema
+>;
+
+/**
+ * Envelope v7 data. It reports stored content a capture left out because no
+ * one claims it; a snapshot without any is exactly V4 and stays on the v6 wire.
+ */
+export const workshopTavernSnapshotSchemaV5 = z.strictObject({
+  ...workshopTavernSnapshotShapeV4,
+  diagnostics: z.array(workshopTavernSnapshotSchemaV3.shape.diagnostics.element.extend({
+    code: z.enum([
+      ...workshopTavernSnapshotSchemaV1.shape.diagnostics.element.shape.code.options,
+      'third-party-worldbook-entries-skipped',
+      'third-party-regexes-skipped',
+      'third-party-scripts-unreadable',
+      'primary-worldbook-missing',
+    ]),
+    thirdPartyEntries: workshopTavernThirdPartyEntryEvidenceSchema.optional(),
+  })).max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.diagnostics),
+}).superRefine(refineWorkshopTavernSnapshotV4);
+export type WorkshopTavernSnapshotV5 = z.infer<typeof workshopTavernSnapshotSchemaV5>;
 
 function migrateWorkshopTavernSnapshotV1(
   input: WorkshopTavernSnapshotV1,
@@ -922,8 +962,8 @@ function migrateWorkshopTavernSnapshotV3(
 /** Normalizes all shipped in-memory snapshot shapes without inventing evidence. */
 export function normalizeWorkshopTavernSnapshot(
   input: unknown,
-): WorkshopTavernSnapshotV4 {
-  const current = workshopTavernSnapshotSchemaV4.safeParse(input);
+): WorkshopTavernSnapshotV5 {
+  const current = workshopTavernSnapshotSchemaV5.safeParse(input);
   if (current.success) return current.data;
   const v3 = workshopTavernSnapshotSchemaV3.safeParse(input);
   return migrateWorkshopTavernSnapshotV3(v3.success
@@ -948,10 +988,15 @@ const workshopTavernSnapshotCodecV5 = createCurrentVersionedEnvelopeCodec({
   dataSchema: workshopTavernSnapshotSchemaV3,
 });
 const workshopTavernSnapshotEnvelopeSchemaV6 = createEnvelopeSchema(
-  WORKSHOP_TAVERN_SNAPSHOT_SCHEMA_VERSION,
+  6,
   workshopTavernSnapshotSchemaV4,
 );
+const workshopTavernSnapshotEnvelopeSchemaV7 = createEnvelopeSchema(
+  WORKSHOP_TAVERN_SNAPSHOT_SCHEMA_VERSION,
+  workshopTavernSnapshotSchemaV5,
+);
 const workshopTavernSnapshotPersistedSchema = z.union([
+  workshopTavernSnapshotEnvelopeSchemaV7,
   workshopTavernSnapshotEnvelopeSchemaV6,
   workshopTavernSnapshotCodecV5.currentSchema,
   workshopTavernSnapshotCodecV4.currentSchema,
@@ -961,13 +1006,20 @@ const workshopTavernSnapshotPersistedSchema = z.union([
 ]);
 const workshopTavernSnapshotCodec = createVersionedEnvelopeCodec({
   schemaVersion: WORKSHOP_TAVERN_SNAPSHOT_SCHEMA_VERSION,
-  dataSchema: workshopTavernSnapshotSchemaV4,
+  dataSchema: workshopTavernSnapshotSchemaV5,
   persistedSchema: workshopTavernSnapshotPersistedSchema,
+  // Pages cached before v7 keep reading every snapshot that skipped nothing.
+  downlevel: [{
+    schemaVersion: 6,
+    envelopeSchema: workshopTavernSnapshotEnvelopeSchemaV6,
+    lower: (snapshot: WorkshopTavernSnapshotV5) => snapshot,
+  }],
   migrate: (persisted) => {
     if (!('schemaVersion' in persisted)) {
       return migrateWorkshopTavernSnapshotV3(migrateWorkshopTavernSnapshotV1(persisted));
     }
     return persisted.schemaVersion === WORKSHOP_TAVERN_SNAPSHOT_SCHEMA_VERSION
+      || persisted.schemaVersion === 6
       ? persisted.data
       : migrateWorkshopTavernSnapshotV3(persisted.data);
   },
@@ -1066,17 +1118,17 @@ export function encodeWorkshopTavernSnapshotBytesV5(input: unknown): Uint8Array 
   ));
 }
 
-/** The only runtime writer: Envelope v6 adds the character's Tavern Helper scripts. */
-export function encodeWorkshopTavernSnapshotBytesV6(input: unknown): Uint8Array {
+/** The only runtime writer: Envelope v7, or v6 when the snapshot fits it exactly. */
+export function encodeWorkshopTavernSnapshotBytes(input: unknown): Uint8Array {
   return encodeBoundedCanonicalSnapshot(workshopTavernSnapshotCodec.encode(
-    workshopTavernSnapshotSchemaV4.parse(input),
+    workshopTavernSnapshotSchemaV5.parse(input),
   ));
 }
 
-/** Reads shipped raw V1 and Envelope V2-V6 bytes into the current data shape. */
+/** Reads shipped raw V1 and Envelope V2-V7 bytes into the current data shape. */
 export function decodeWorkshopTavernSnapshotBytes(
   input: unknown,
-): WorkshopTavernSnapshotV4 {
+): WorkshopTavernSnapshotV5 {
   const bytes = transferableSnapshotBytesSchema.parse(input);
   let raw: unknown;
   let canonical: string;

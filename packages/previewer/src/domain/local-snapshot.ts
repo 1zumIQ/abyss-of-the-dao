@@ -8,7 +8,7 @@ import {
   type WorkshopTavernRegexExecutionV1,
   type WorkshopTavernScriptExecutionV1,
   type WorkshopTavernSnapshotV1,
-  type WorkshopTavernSnapshotV4,
+  type WorkshopTavernSnapshotV5,
   type WorkshopTavernSnapshotCoverageV2,
 } from '@daoyuan/domain/tavern';
 import {
@@ -55,12 +55,13 @@ const localRegexSourceEnabledSchema = z.object({
 const localCardSourceProjectionSchema = z.object({
   data: z.object({
     name: z.string(),
+    // SillyTavern omits both from a character that has none.
     character_book: z.object({
       entries: z.array(z.unknown()),
-    }),
+    }).optional(),
     extensions: z.object({
-      regex_scripts: z.array(z.unknown()),
-    }),
+      regex_scripts: z.array(z.unknown()).optional(),
+    }).optional(),
   }),
 });
 
@@ -228,7 +229,7 @@ export type LocalSnapshotV1 = Readonly<{
     snapshotId: string;
     installation: WorkshopTavernCapturedInstallationSummaryV2 | null;
     componentSelection: WorkshopTavernCapturedComponentSelectionV1 | null;
-    diagnostics: readonly WorkshopTavernSnapshotV4['diagnostics'][number][];
+    diagnostics: readonly WorkshopTavernSnapshotV5['diagnostics'][number][];
     worldbookSources: readonly Readonly<{
       sourceId: string;
       source: 'primary' | 'managed-additional';
@@ -240,7 +241,7 @@ export type LocalSnapshotV1 = Readonly<{
     }>[];
     scriptSources: readonly Readonly<{
       sourceId: string;
-      managed: WorkshopTavernSnapshotV4['scripts'][number]['managed'];
+      managed: WorkshopTavernSnapshotV5['scripts'][number]['managed'];
     }>[];
   }> | null;
 }>;
@@ -440,10 +441,10 @@ function createSnapshot(document: BoundedLocalJsonDocument): LocalSnapshotV1 {
   }
 
   const worldbooks = Object.freeze(
-    result.data.data.character_book.entries.map(projectWorldbookEntry),
+    (result.data.data.character_book?.entries ?? []).map(projectWorldbookEntry),
   );
   const regexes = Object.freeze(
-    result.data.data.extensions.regex_scripts.map(projectRegexEntry),
+    (result.data.data.extensions?.regex_scripts ?? []).map(projectRegexEntry),
   );
   const projection: LocalCardProjectionV1 = Object.freeze({
     cardName: result.data.data.name,

@@ -22,7 +22,7 @@ import {
   encodeWorkshopTavernSnapshotBytesV3,
   encodeWorkshopTavernSnapshotBytesV4,
   encodeWorkshopTavernSnapshotBytesV5,
-  encodeWorkshopTavernSnapshotBytesV6,
+  encodeWorkshopTavernSnapshotBytes,
   encodeWorkshopTavernSnapshotBytesV1,
   isWorkshopTavernApplyPhaseDismissible,
   isWorkshopTavernEntryInventoryContainedV1,
@@ -330,19 +330,31 @@ describe('Workshop Tavern protocol codecs', () => {
     expect(decodeWorkshopTavernSnapshotBytes(v5Bytes)).toEqual(withoutScriptCoverage);
     expect(decodeWorkshopTavernSnapshotBytes(v4Bytes).scripts).toEqual([]);
     expect(decodeWorkshopTavernSnapshotBytes(v1Bytes).coverage.characterScripts).toBe(false);
-    expect(WORKSHOP_TAVERN_SNAPSHOT_SCHEMA_VERSION).toBe(6);
-    const v6Bytes = encodeWorkshopTavernSnapshotBytesV6(withoutScriptCoverage);
+    expect(WORKSHOP_TAVERN_SNAPSHOT_SCHEMA_VERSION).toBe(7);
+    const v6Bytes = encodeWorkshopTavernSnapshotBytes(withoutScriptCoverage);
     expect(JSON.parse(new TextDecoder().decode(v6Bytes)).schemaVersion).toBe(6);
     expect(decodeWorkshopTavernSnapshotBytes(v6Bytes)).toEqual(withoutScriptCoverage);
+    // A skipped third-party entry needs v7. Every other snapshot stays on v6,
+    // so pages cached before v7 keep reading it.
+    const withSkippedEntries = {
+      ...withoutScriptCoverage,
+      diagnostics: [{
+        code: 'third-party-worldbook-entries-skipped' as const,
+        thirdPartyEntries: { entries: [{ uid: 356, name: 'Third-party entry' }], omittedCount: 0 },
+      }],
+    };
+    const v7Bytes = encodeWorkshopTavernSnapshotBytes(withSkippedEntries);
+    expect(JSON.parse(new TextDecoder().decode(v7Bytes)).schemaVersion).toBe(7);
+    expect(decodeWorkshopTavernSnapshotBytes(v7Bytes)).toEqual(withSkippedEntries);
     // A host that reads character scripts needs v6 even with none installed:
     // v5 reads its coverage as unknown. Current Helper always offers the
-    // collection, so snapshot v6 (and host message v9) have no down-level.
+    // collection, so snapshot v6 (and host message v9) have no lower down-level.
     const withScriptCoverage = {
       ...withoutScriptCoverage,
       coverage: { ...withoutScriptCoverage.coverage, characterScripts: true, scriptExecution: true },
       environment: { ...withoutScriptCoverage.environment, scriptExecution: { characterEnabled: true } },
     };
-    expect(decodeWorkshopTavernSnapshotBytes(encodeWorkshopTavernSnapshotBytesV6(withScriptCoverage)))
+    expect(decodeWorkshopTavernSnapshotBytes(encodeWorkshopTavernSnapshotBytes(withScriptCoverage)))
       .toEqual(withScriptCoverage);
     expect(decodeWorkshopTavernSnapshotBytes(v5Bytes)).not.toEqual(withScriptCoverage);
     // The shipped v5 reader cannot see script coverage, so v6 data never reads as v5.
