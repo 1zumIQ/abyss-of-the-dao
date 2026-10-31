@@ -576,47 +576,53 @@ working tree on the same branch), after the unshipped script versions took the
 Each environment follows one sequence, Preview before Production. It is the
 [entry-content Option A order](./workshop-entry-content-contract.md#7-deployment-and-version-skew):
 unshipped script versions carry an entry-content tag and are written down-level
-whenever their content is entry-content 1, so only script-bearing releases wait
-for the Scripts release.
+whenever their content is entry-content 1. The planned combined release also
+includes the capacity writer, so all new release approvals must wait for the
+Scripts reader, including approvals for scriptless content. This is a plan,
+not a record that the release has occurred.
 
 1. Apply the forward migration `20261026221638_contract_tavern_helper_scripts`.
    Workshop code before this feature runs unchanged against it.
 2. Deploy Workshop. It reads entry-content v1–v2 and every shipped version,
    writes tagged carriers, and while content is entry-content 1 emits Manifest
-   v2, ReleaseDocument v2, a compact Index v4, frame v1 and plan packages tagged
-   1. It reads host messages v1–v9 and snapshots v1–v6 from either Scripts
-   runtime. Hold human approval of script-bearing submissions only, until step
-   4: scriptless releases stay installable on Scripts runtimes before this
-   feature, and metadata publications (withdraw, yank, restore, publisher
-   profile, card manifests) continue. Workshop pages loaded earlier reject the
-   new HTTP versions until reloaded, and the validation ruleset `2026-10-27.v1`
+   v2, ReleaseDocument v2, a compact Index v4 and plan packages tagged 1. Frame
+   v1 is used unless a character-pool upgrade requires frame v3. It reads host
+   messages v1–v9 and snapshots v1–v6 from either Scripts runtime. Before
+   deploying Workshop, hold all new release approvals until
+   step 3 is verified: this release also enables larger capacity writes, which
+   an earlier Scripts reader cannot safely consume. Metadata publications
+   (withdraw, yank, restore, publisher profile, card manifests) continue.
+   Workshop pages loaded earlier reject the new HTTP versions until reloaded,
+   and the validation ruleset `2026-10-27.v1`
    marks earlier runs `ruleset_changed`, so authors re-run validation before
    submitting.
-3. Release Scripts, Preview (`release:script:preview`) and then Production
-   (`release:script:prod`). The new runtime reads Index v1–v5 with per-release
-   isolation of unknown entry-content versions, Manifest and ReleaseDocument
-   v1–v3, frame v1–v2 and Ledger v1–v3. It checks each plan package's tag
+3. Release Scripts for this environment (`release:script:preview` for Preview,
+   `release:script:prod` for Production). The new runtime reads Index v1–v5
+   with per-release isolation of unknown entry-content versions, Manifest and ReleaseDocument
+   v1–v3, frame v1–v3 and Ledger v1–v3. It checks each plan package's tag
    against its signed ReleaseDocument, writes Ledger v2 unless the inventory
    records a script (then v3), snapshot v6 and host messages v9. Workshop pages
    loaded before step 2 and still open fail the Tavern connection until
    reloaded. Neither version has a down-level: a host that reads character
    scripts, as every current Tavern Helper allows, needs snapshot v6 even when
    none are installed, and such pages already reject step 2's HTTP versions.
+   Verify the released manifest and a freshly reloaded Tavern connection and
+   scriptless installation, then resume scriptless release approvals. Until
+   then, an old Scripts runtime also rejects an upgrade plan using frame v3.
 4. Resume script-bearing approvals and add the boolean `workshop-editor-scripts`
    key, default false, to `daoyuan-workshop-preview` and
    `daoyuan-workshop-production`, enabling it where wanted. A missing key already
    evaluates false, and the key gates only Editor entrypoints; the authoring HTTP
    API accepts script commands earlier, which is why step 2 holds script-bearing
-   approvals rather than relying on the flag. The first script-bearing release
-   makes the Index v5; Tavern pages still running a Scripts runtime from before
-   step 3 then fail closed on every installation until reloaded, because their
+   approvals until this step rather than relying on the flag. The first
+   script-bearing release makes the Index v5; Tavern pages still running a
+   Scripts runtime from before step 3 then fail closed on every installation until reloaded, because their
    v4 reader cannot isolate one release.
 
 The larger entry, package and installation budgets for scripts follow their own
-[reader-then-writer order](./workshop-content-capacities.md#script-capacity-rollout);
-the Scripts release in step 3 must be built from a commit that contains the reader
-step before any package above the shipped 1 MiB entry or 16 MiB artifact limits is
-published.
+[reader and writer constraints](./workshop-content-capacities.md#script-capacity-rollout).
+The Scripts release in step 3 must contain the widened reader; the approval hold
+prevents the already-deployed writer from publishing before it is verified.
 
 Rollback constraints:
 
@@ -627,9 +633,11 @@ Rollback constraints:
   written since step 2 unreadable to it (fail closed, never rewritten), and
   after step 4 its Registry readers reject Index v5. Roll forward instead once
   authoring has resumed.
-- Rolling Scripts back is safe for scriptless installations: the new runtime
-  writes Ledger v2 for them, which the earlier runtime reads. An installation
-  that records a script has Ledger v3, which the earlier runtime reports as
+- For scriptless installations the new runtime writes Ledger v2, which the
+  earlier runtime reads. Rolling Scripts back still risks rejecting published
+  content above earlier capacity limits, including Registry snapshot failure; see
+  the [capacity rollback limits](./workshop-content-capacities.md#script-capacity-rollout).
+  An installation that records a script has Ledger v3, which the earlier runtime reports as
   ownership-ambiguous and refuses to change; no content is deleted, but such
   managed packages stay frozen until the new runtime returns.
 - Cached Workshop pages and Tavern pages recover by reloading; no state needs
@@ -664,8 +672,8 @@ authoring entrypoints only. Verified by M4 (2026-10-27):
 - Cross-version with real code (re-run on 2026-10-27 after the entry-content
   reshape): readers archived from the pre-feature commit accept the current
   scriptless frame v1, compact Index v4, ReleaseDocument v2, Manifest v2 and
-  Ledger v2, so scriptless releases published after step 2 install on earlier
-  Scripts runtimes; they reject frame v2, Index v5, ReleaseDocument v3,
+  Ledger v2 for content within the older capacity limits; they reject frame v2,
+  Index v5, ReleaseDocument v3,
   Manifest v3, host messages v9, snapshot v6 and Ledger v3. Current readers
   accept the earlier frame, host-message, Ledger and Index writers' bytes.
   Historical Draft/Submission/Manifest/ReleaseDocument/Index bytes keep their

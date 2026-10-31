@@ -1,8 +1,10 @@
 import { defineDaoyuanVitestConfig } from '@daoyuan/config/testing/vitest-config';
 
-// The OAuth callback page runs its inline scripts in a DOM; every other suite
-// runs on Node's native web APIs.
-const browserTests = ['src/wiki/discord-oauth/callback-response.test.ts'];
+// Browser-facing UI and the OAuth callback page require a DOM.
+const browserTests = [
+  'src/wiki/client/AuthProvider.test.tsx',
+  'src/wiki/discord-oauth/callback-response.test.ts',
+];
 
 export default defineDaoyuanVitestConfig({
   test: {

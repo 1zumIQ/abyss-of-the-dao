@@ -1553,4 +1553,48 @@ describe('EntryWorkspace Tavern Helper scripts', () => {
     expect(api.updateEntry).not.toHaveBeenCalled();
     expect(api.reorderEntries).not.toHaveBeenCalled();
   });
+
+  it('deletes a read-only script after saving pending order changes', async () => {
+    const orderSave = deferred<{ revision: number; changed: boolean }>();
+    api.reorderEntries.mockReturnValue(orderSave.promise);
+    api.deleteEntry.mockResolvedValue({ revision: 3, changed: true });
+    api.getEntryList.mockResolvedValue(entryList(3));
+    renderWorkspace({ initialList: scriptList(), initialEntry: scriptReadModel() });
+
+    expect(screen.getByRole('button', { name: /^Script\s*Round counter$/u })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Move A down' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete entry' }));
+    const dialog = screen.getByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Delete entry' }));
+
+    await waitFor(() => expect(api.reorderEntries).toHaveBeenCalledTimes(1));
+    expect(api.deleteEntry).not.toHaveBeenCalled();
+    expect(within(dialog).getByRole('button', { name: /delet/i })).toBeDisabled();
+
+    await act(async () => orderSave.resolve({ revision: 2, changed: true }));
+    await waitFor(() => expect(api.deleteEntry).toHaveBeenCalledExactlyOnceWith({
+      draftId, entryId: scriptId, expectedRevision: 2,
+    }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByRole('button', { name: /^Script\s*Round counter$/u })).not.toBeInTheDocument());
+  });
+
+  it('does not delete a script when the draft is read-only', () => {
+    renderWorkspace({ editable: false, initialList: scriptList(), initialEntry: scriptReadModel() });
+
+    expect(screen.getByRole('button', { name: 'Delete entry' })).toBeDisabled();
+  });
+
+  it('does not delete a script if pending order changes cannot be saved', async () => {
+    api.reorderEntries.mockRejectedValue(new Error('Save unavailable'));
+    renderWorkspace({ initialList: scriptList(), initialEntry: scriptReadModel() });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Move A down' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete entry' }));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete entry' }));
+
+    await waitFor(() => expect(api.reorderEntries).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete entry' })).toBeEnabled());
+    expect(api.deleteEntry).not.toHaveBeenCalled();
+  });
 });

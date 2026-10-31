@@ -356,7 +356,7 @@ describe('Workshop review operations authorization', () => {
       value: approvedDecision(owned, 'Looks good.'),
     }));
     const review = service(persistenceMock({
-      readSubmission: async () => ({ ok: true, value: owned }),
+      readSubmissionAccess: async () => ({ ok: true, value: owned }),
       lockDecisionTarget: async () => ({
         ok: true,
         value: {
@@ -432,7 +432,7 @@ describe('Workshop review decision operation', () => {
   it('rejects a stale review token before locking or writing a decision', async () => {
     const lockDecisionTarget = vi.fn<TestReviewPersistence['lockDecisionTarget']>();
     const review = service(persistenceMock({
-      readSubmission: async () => ({ ok: true, value: submissionRead() }),
+      readSubmissionAccess: async () => ({ ok: true, value: submissionRead() }),
       lockDecisionTarget,
     }));
 
@@ -452,7 +452,7 @@ describe('Workshop review decision operation', () => {
     const fresh = submissionRead();
     const freshPersist = vi.fn<TestReviewPersistence['persistDecision']>();
     const freshReview = service(persistenceMock({
-      readSubmission: async () => ({ ok: true, value: fresh }),
+      readSubmissionAccess: async () => ({ ok: true, value: fresh }),
       lockDecisionTarget: async () => ({
         ok: true,
         value: {
@@ -476,7 +476,7 @@ describe('Workshop review decision operation', () => {
     const approved = approvedDecision(fresh);
     const alreadyApproved = submissionRead({ decision: approved });
     const replayReview = service(persistenceMock({
-      readSubmission: async () => ({ ok: true, value: alreadyApproved }),
+      readSubmissionAccess: async () => ({ ok: true, value: alreadyApproved }),
       lockDecisionTarget: async () => ({
         ok: true,
         value: {
@@ -498,7 +498,7 @@ describe('Workshop review decision operation', () => {
       async () => ({ ok: true, value: rejectedDecision(fresh) }),
     );
     const rejectReview = service(persistenceMock({
-      readSubmission: async () => ({ ok: true, value: fresh }),
+      readSubmissionAccess: async () => ({ ok: true, value: fresh }),
       lockDecisionTarget: async () => ({
         ok: true,
         value: {
@@ -576,7 +576,7 @@ describe('Workshop review decision operation', () => {
     const catalog = frozenCatalog(currentCatalog);
     expect(catalog.catalogHash).not.toBe(snapshot.catalogHash);
     const review = service(persistenceMock({
-      readSubmission: async () => ({ ok: true, value: target }),
+      readSubmissionAccess: async () => ({ ok: true, value: target }),
       lockDecisionTarget: async () => ({
         ok: true,
         value: {
@@ -634,7 +634,7 @@ describe('Workshop review decision operation', () => {
       TestReviewPersistence['persistDecision']
     >(async () => { throw new Error('Unexpected decision persistence'); });
     const review = service(persistenceMock({
-      readSubmission: async () => ({ ok: true, value: target }),
+      readSubmissionAccess: async () => ({ ok: true, value: target }),
       lockDecisionTarget: async () => ({
         ok: true,
         value: {
@@ -702,7 +702,7 @@ describe('Workshop review decision operation', () => {
       TestReviewPersistence['persistDecision']
     >(async () => { throw new Error('Unexpected decision persistence'); });
     const review = service(persistenceMock({
-      readSubmission: async () => ({ ok: true, value: target }),
+      readSubmissionAccess: async () => ({ ok: true, value: target }),
       lockDecisionTarget: async () => ({
         ok: true,
         value: {
@@ -757,7 +757,7 @@ describe('Workshop review decision operation', () => {
       TestReviewPersistence['persistDecision']
     >(async () => { throw new Error('Unexpected decision persistence'); });
     const review = service(persistenceMock({
-      readSubmission: async () => ({ ok: true, value: target }),
+      readSubmissionAccess: async () => ({ ok: true, value: target }),
       lockDecisionTarget: async () => ({
         ok: true,
         value: {
@@ -845,7 +845,7 @@ describe('Workshop review decision analysis participant', () => {
     let persisted = false;
     const joined: Array<Readonly<{ subject: ReviewDecisionAnalysisSubject; afterPersist: boolean }>> = [];
     const review = service(persistenceMock({
-      readSubmission: async () => ({ ok: true, value: submission }),
+      readSubmissionAccess: async () => ({ ok: true, value: submission }),
       lockDecisionTarget: async () => ({ ok: true, value: lockedTarget(submission, reviewer, role) }),
       persistDecision: async () => {
         persisted = true;
@@ -879,7 +879,7 @@ describe('Workshop review decision analysis participant', () => {
     const existing = approvedDecision(fresh);
     const decided = submissionRead({ decision: existing });
     const decidedReview = service(persistenceMock({
-      readSubmission: async () => ({ ok: true, value: decided }),
+      readSubmissionAccess: async () => ({ ok: true, value: decided }),
       lockDecisionTarget: async () => ({ ok: true, value: lockedTarget(decided, moderator, 'moderator') }),
     }), { analysis });
 
@@ -896,7 +896,7 @@ describe('Workshop review decision analysis participant', () => {
     })).rejects.toMatchObject({ code: 'SUBMISSION_SNAPSHOT_CONFLICT' });
 
     const ineligible = service(persistenceMock({
-      readSubmission: async () => ({ ok: true, value: fresh }),
+      readSubmissionAccess: async () => ({ ok: true, value: fresh }),
       lockDecisionTarget: async () => ({
         ok: true,
         value: { ...lockedTarget(fresh, moderator, 'moderator'), modOwnerProfileStatus: 'banned' },
@@ -907,13 +907,13 @@ describe('Workshop review decision analysis participant', () => {
 
     const dlc = submissionRead({ packageType: 'dlc' });
     const hidden = service(persistenceMock({
-      readSubmission: async () => ({ ok: true, value: dlc }),
+      readSubmissionAccess: async () => ({ ok: true, value: dlc }),
     }), { analysis });
     await expect(hidden.decide(moderator, null, decisionCommand('reject', analysisViewToken)))
       .rejects.toMatchObject({ code: 'SUBMISSION_NOT_FOUND' });
 
     const unpersisted = service(persistenceMock({
-      readSubmission: async () => ({ ok: true, value: fresh }),
+      readSubmissionAccess: async () => ({ ok: true, value: fresh }),
       lockDecisionTarget: async () => ({ ok: true, value: lockedTarget(fresh, moderator, 'moderator') }),
       persistDecision: async () => ({ ok: false, code: 'SUBMISSION_NOT_REVIEWABLE' }),
     }), { analysis });
@@ -931,7 +931,7 @@ describe('Workshop review decision analysis participant', () => {
       value: approvedDecision(submission),
     }));
     const review = service(persistenceMock({
-      readSubmission: async () => ({ ok: true, value: submission }),
+      readSubmissionAccess: async () => ({ ok: true, value: submission }),
       lockDecisionTarget: async () => ({ ok: true, value: lockedTarget(submission, moderator, 'moderator') }),
       persistDecision,
     }), { analysis: async () => 'rejected' });
@@ -948,7 +948,7 @@ describe('Workshop review decision analysis participant', () => {
     const moderator = actor(['moderator']);
     const submission = submissionRead();
     const review = service(persistenceMock({
-      readSubmission: async () => ({ ok: true, value: submission }),
+      readSubmissionAccess: async () => ({ ok: true, value: submission }),
       lockDecisionTarget: async () => ({ ok: true, value: lockedTarget(submission, moderator, 'moderator') }),
       persistDecision: async () => ({ ok: true, value: rejectedDecision(submission) }),
     }));

@@ -152,6 +152,15 @@ added; the writer step changes two constants: the authoring entry budget (what
 authors can save) and `DYMOD_ARCHIVE_WRITER_PROFILE` (what the content compiler
 admits, the only package bound for DLC, and what new plans freeze).
 
+The two steps below describe the original isolated capacity rollout. The planned
+combined release contains both steps: Workshop must precede the new Scripts
+runtime because it first needs to read its host messages and snapshots. Hold
+all new release approvals before deploying Workshop; release and verify Scripts
+with the widened reader before resuming scriptless approvals. Keep script-bearing
+approvals held until their separate enablement. Follow the full
+[combined order](./workshop-package-scripts.md#deployment-order-and-rollback);
+it is planned, not evidence of a completed release.
+
 1. **Reader step.** Archive profile v2 limits, the ReleaseDocument bound and the
    apply aggregate widen in the existing schema versions. Release Scripts
    (`release:script:preview`, then `release:script:prod`) and deploy Workshop.
@@ -168,11 +177,14 @@ release built from the reader-step commit or later (release identifiers are
 the first Scripts release that adds it must be built from a commit that contains
 the reader step.
 
-Older Scripts runtimes fail closed, normally only for the package concerned: they
+Older Scripts runtimes fail closed: they
 reject an entry above 1 MiB, a payload above 8 MiB, an artifact above 16 MiB or a
 closure above 128 MiB at archive verification or in the plan schema, without
-changing the Tavern host. A ReleaseDocument above 12 MiB would instead make their
-whole Registry Index unreadable. The 8 MiB quota keeps every MOD ReleaseDocument
+changing the Tavern host. A ReleaseDocument above 12 MiB can make their
+whole Registry Index unreadable; a 16 MiB artifact also caused the older
+`registry-snapshot` to reject and block a small package in the
+[release acceptance](https://github.com/1zumIQ/abyss-of-the-dao/issues/391#issuecomment-6542402218).
+The 8 MiB quota keeps every MOD ReleaseDocument
 below that; a DLC package above it is possible after the writer step, so step 1
 must be live before then.
 
@@ -199,7 +211,7 @@ Tavern JSON import keeps a Worldbook memo verbatim in `comment`. The separate Wo
 
 ## Rollout
 
-Bounds are widened in the existing schema versions; no protocol version, migration or quota changes. Readers that predate this change fail closed on the longer values, as they did before. Release Scripts with the widened readers before the Workshop release that lets authors write longer content, so a published package is not rejected by a supported Scripts release. Workshop pages that predate the change reject snapshots with longer names until reloaded.
+Bounds are widened in the existing schema versions; no protocol version, migration or quota changes. Readers that predate this change fail closed on the longer values, as they did before. Widen the Scripts reader before publishing longer content; when Workshop deploys first in the combined release, apply the [approval hold](#script-capacity-rollout). Workshop pages that predate the change reject snapshots with longer names until reloaded.
 
 The producer is Workshop authoring (or an observed Tavern host); bytes can
 survive in signed DYM/ReleaseDocument artifacts, Registry history, Tavern state

@@ -34,7 +34,7 @@ test.describe('production Workshop navigation prefetch budget', () => {
     const requests = captureNavigationRscRequests(page);
 
     await page.goto('/workshop/');
-    await expect(page.getByRole('heading', { name: "Public directory" })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /^(?:DaoYuan Workshop )?Public directory$/u })).toBeVisible();
     await expect(page.getByRole('button', {
       name: /^Notifications/u, includeHidden: true,
     })).toBeEnabled();
@@ -115,29 +115,74 @@ test.describe('production Workshop navigation prefetch budget', () => {
     )).toHaveLength(1);
   });
 
-  test('access Proxy keeps public and authoring RSC responses no-store', async ({ request }) => {
+  test('directory cards prefetch only on hover, focus or touch intent', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.mouse.move(1, 1);
+    const requests = captureNavigationRscRequests(page);
+    await page.goto('/workshop/');
+
+    const cards = page.getByRole('region', { name: 'Public content' }).getByRole('article');
+    await expect.poll(() => cards.count()).toBeGreaterThanOrEqual(3);
+    const links = cards.getByRole('heading').getByRole('link');
+    const targetPaths = await Promise.all([0, 1, 2].map(async (index) => {
+      const href = await links.nth(index).getAttribute('href');
+      if (!href) throw new Error('A directory card is missing its package link');
+      return new URL(href, page.url()).pathname;
+    }));
+    const packageRequests = () => requests.filter(({ pathname }) =>
+      pathname.startsWith('/workshop/packages/') || pathname.startsWith('/workshop/publishers/'));
+    const targetRequests = (index: number) =>
+      packageRequests().filter(({ pathname }) => pathname === targetPaths[index]).length;
+
+    for (let step = 0; step < 6; step += 1) await page.mouse.wheel(0, 600);
+    await page.waitForTimeout(1_500);
+    expect(packageRequests()).toEqual([]);
+
+    await links.nth(0).hover();
+    await expect.poll(() => targetRequests(0)).toBe(1);
+    await links.nth(1).focus();
+    await expect.poll(() => targetRequests(1)).toBe(1);
+    await links.nth(2).dispatchEvent('touchstart');
+    await expect.poll(() => targetRequests(2)).toBe(1);
+    expect(packageRequests()).toHaveLength(3);
+  });
+
+  test('public RSC responses revalidate and protected authoring is no-store', async ({ request }) => {
     const staticPage = await request.get('/workshop/configurations?_rsc', {
       headers: { RSC: '1' },
     });
     expect(staticPage.status()).toBe(200);
-    expect(staticPage.headers()['cache-control']).toContain('no-store');
-    expect(staticPage.headers()['cdn-cache-control']).toBeUndefined();
-    expect(staticPage.headers()['cache-tag']).toBeUndefined();
+    expect(staticPage.headers()['cache-control']).toContain('max-age=0');
+    expect(staticPage.headers()['cache-control']).toContain('must-revalidate');
 
-    // A route's finite revalidate does not bypass the access Proxy veto.
+    // Public package pages are cacheable; choose a real package from this environment.
+    const directory = await request.get('/workshop/api/registry/packages');
+    expect(directory.status()).toBe(200);
+    const payload: unknown = await directory.json();
+    const data: unknown = typeof payload === 'object' && payload !== null
+      ? Reflect.get(payload, 'data') : undefined;
+    const items: unknown = typeof data === 'object' && data !== null
+      ? Reflect.get(data, 'items') : undefined;
+    const first: unknown = Array.isArray(items) ? items[0] : undefined;
+    const packageId: unknown = typeof first === 'object' && first !== null
+      ? Reflect.get(first, 'packageId') : undefined;
+    if (typeof packageId !== 'string' || packageId.length === 0) {
+      throw new Error('The public directory has no package to test');
+    }
     const packagePage = await request.get(
-      '/workshop/packages/dlc%3Adaoyuan.core?_rsc',
+      `/workshop/packages/${encodeURIComponent(packageId)}?_rsc`,
       { headers: { RSC: '1' } },
     );
     expect(packagePage.status()).toBe(200);
-    expect(packagePage.headers()['cache-control']).toContain('no-store');
-    expect(packagePage.headers()['cdn-cache-control']).toBeUndefined();
-    expect(packagePage.headers()['cache-tag']).toBeUndefined();
+    expect(packagePage.headers()['cache-control']).toContain('max-age=0');
+    expect(packagePage.headers()['cache-control']).toContain('must-revalidate');
 
     const authoring = await request.get('/workshop/dashboard?_rsc', {
       headers: { RSC: '1' },
     });
-    expect(authoring.status()).toBe(200);
+    // Anonymous deployments can deny authoring while local fixtures allow it;
+    // both the gated response and the page must remain outside CDN caches.
+    expect([200, 401]).toContain(authoring.status());
     expect(authoring.headers()['cache-control']).toContain('no-store');
     expect(authoring.headers()['cdn-cache-control']).toBeUndefined();
     expect(authoring.headers()['cache-tag']).toBeUndefined();

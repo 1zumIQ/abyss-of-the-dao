@@ -101,6 +101,23 @@ export const unavailable = async (): Promise<never> => {
   throw new Error('This operation is outside the preview panel fixture.');
 };
 
+export const unavailableActions: WorkshopPreviewContextValue['actions'] = {
+  activateTavernBridge: unavailable,
+  start: unavailable,
+  importCardFile: unavailable,
+  captureTavernSnapshot: unavailable,
+  setPackageIntent: unavailable,
+  selectComponent: unavailable,
+  repair: unavailable,
+  undo: unavailable,
+  resetChanges: unavailable,
+  applyDirectSwitch: unavailable,
+  applyPackageContent: unavailable,
+  prepareTavernApply: unavailable,
+  applyTavernPrepared: unavailable,
+  cancelTavernPrepared: unavailable,
+};
+
 export const previewDetails: WorkshopPreviewContextValue['localDetails'] = {
   loadNode: async ({ nodeKind, ownerId }): Promise<LocalPreviewInteractionNodeV1> => {
     const node = graphNodes.find((candidate) => candidate.kind === nodeKind && candidate.ownerId === ownerId);
