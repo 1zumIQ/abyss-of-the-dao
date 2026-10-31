@@ -21,6 +21,7 @@ export type MarkdownSegmentBoundary = Readonly<{
 
 export type ParsedMarkdownSegment = Readonly<{
   tree: Root;
+  offset: number;
   lineOffset: number;
   /** What separates this segment's serialized form from the previous one. */
   separator: '' | '\n';
@@ -30,16 +31,60 @@ const BLANK_LINE = /^[ \t]*$/u;
 // After a blank line, any other line at column one closes every open container
 // except a list that it continues as a sibling item. A BOM only has meaning at
 // the start of a parse.
-const UNSAFE_BLOCK_START = /^(?:[ \t﻿]|[-+*]|\d{1,9}[.)])/u;
+const UNSAFE_BLOCK_START = /^(?:[ \t\uFEFF]|[-+*]|\d{1,9}[.)])/u;
+// Each pattern matches a span that pairs within its own line whatever surrounds
+// it. Applied in binding order: code spans first, then emphasis, then brackets.
+const CLOSED_CODE_SPAN = /(?<!`)(`{1,2})(?!`)[^`\n]+(?<!`)\1(?!`)/gu;
+// Equal runs of one or two pair with each other. The opener must be able to open
+// and the closer to close wherever they sit, so an earlier or later unmatched
+// delimiter cannot take either one; all such delimiters make a line non-inert.
+const CLOSED_EMPHASIS = /(?<!\*)(?:(?<=^|[ \t])|(?=\*{1,2}[\p{L}\p{N}]))(\*{1,2})(?![\s*])[^*\n[\]\\`<>&|_~]*(?:(?<=[\p{L}\p{N}])|(?<=\S)(?=\*{1,2}(?:[ \t]|$)))\1(?!\*)/gu;
 const CLOSED_LINK = /!?\[[^[\]\\`*_~<>&|\n]*\]\([^\s()<>\\`*_~&|[\]]*\)/gu;
+// A `(` could begin a destination that continues on the next line, and a `:` a
+// definition when a split makes this the first line of a paragraph.
+const CLOSED_BRACKETS = /\[[^[\]\\`*_~<>&|\n]*\](?![(:])/gu;
 // A line without these has only same-line inline syntax: no construct can open
 // on it and close on another, and no block can start on it or interrupt it.
-const INERT_LINE_FORBIDDEN = /[*_~`<>&\\|[\]]|[ \t]$/u;
-const INERT_LINE_UNSAFE_START = /^(?:[\s﻿#=:+-]|\d{1,9}[.)])/u;
+const INERT_LINE_FORBIDDEN = /[*_~`<>&\\|[\]]/u;
+const INERT_LINE_UNSAFE_EDGE = /^(?:[\s\uFEFF#=:+-]|\d{1,9}[.)])|[ \t]$/u;
 
 function isInertLine(line: string): boolean {
-  return !INERT_LINE_UNSAFE_START.test(line)
-    && !INERT_LINE_FORBIDDEN.test(line.replace(CLOSED_LINK, ''));
+  if (INERT_LINE_UNSAFE_EDGE.test(line)) return false;
+  const rest = line
+    .replace(CLOSED_CODE_SPAN, '')
+    .replace(CLOSED_EMPHASIS, '')
+    .replace(CLOSED_LINK, '')
+    .replace(CLOSED_BRACKETS, '');
+  return !INERT_LINE_FORBIDDEN.test(rest);
+}
+
+const BRACKET_LABEL = /\[([^[\]\\\n]*)\](:?)/gu;
+
+function normalizedLabel(label: string): string {
+  return label.replace(/\s+/gu, ' ').trim().toLowerCase().toUpperCase();
+}
+
+/**
+ * Definitions apply across the document, but only matter to text that can name
+ * them. Splitting is safe when every `[label]:` is unique and no other bracket
+ * pair uses its label, as nothing in another segment can then resolve to it.
+ */
+function definitionsCanBeSplit(source: string): boolean {
+  if (!source.includes(']:')) return true;
+  const defined = new Set<string>();
+  const used = new Set<string>();
+  const rest = source.replace(BRACKET_LABEL, (_match, label: string, colon: string) => {
+    const normalized = normalizedLabel(label);
+    if (colon === '') {
+      used.add(normalized);
+    } else if (defined.has(normalized)) {
+      used.add(normalized);
+    } else {
+      defined.add(normalized);
+    }
+    return '';
+  });
+  return !rest.includes(']') && ![...defined].some((label) => used.has(label));
 }
 
 /**
@@ -49,12 +94,11 @@ function isInertLine(line: string): boolean {
 export function markdownSegmentBoundaries(
   source: string,
 ): readonly MarkdownSegmentBoundary[] {
-  // Definitions apply across the document and change how other text parses, and
   // CR handling depends on the following character.
   if (
     source.length <= MARKDOWN_SEGMENT_TARGET_LENGTH
-    || source.includes(']:')
     || source.includes('\r')
+    || !definitionsCanBeSplit(source)
   ) {
     return [];
   }
@@ -164,6 +208,7 @@ export function forEachMarkdownSegment(
     }
     visit(Object.freeze({
       tree,
+      offset: segmentStart?.offset ?? 0,
       lineOffset: segmentStart?.line ?? 0,
       separator: segmentStart?.kind === 'block' ? '\n' : '',
     }));

@@ -285,7 +285,8 @@ type PutImmutablePrivatePublicationObjectInput = Readonly<{
 /**
  * Idempotently creates and fully reads back one private artifact. The stable
  * provider URL is retained only as server-side object metadata; no delegation
- * or presigned read capability is created by publication.
+ * or presigned read capability is created by publication. The body is shared
+ * with the store without a copy and must not change until this settles.
  */
 export async function putImmutablePrivatePublicationObject(
   input: PutImmutablePrivatePublicationObjectInput,
@@ -308,7 +309,8 @@ export async function putImmutablePrivatePublicationObject(
     try {
       const written = await input.store.put({
         pathname: input.identity.pathname,
-        // Artifacts can reach the archive budget, so the write shares these bytes.
+        // Artifacts can reach the archive budget, so the write shares these bytes;
+        // the body contract below makes changing them while pending a caller error.
         body: Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength),
         contentType: input.identity.contentType,
         cacheControlMaxAge: input.cacheControlMaxAge,
