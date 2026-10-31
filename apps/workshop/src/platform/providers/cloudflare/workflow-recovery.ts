@@ -2,6 +2,10 @@ import 'server-only';
 
 import { getAgentByName } from 'agents';
 
+import type {
+  PublicationExhaustedRegistryHeadSettlement,
+  WorkshopRegistryPublicationRecoveryService,
+} from '@daoyuan/publication/domain';
 import {
   createWorkshopPublicationRecoveryService,
 } from '@daoyuan/publication/server/expired-workflow-recovery';
@@ -9,6 +13,7 @@ import { createScriptReviewExecutionRecovery } from '@daoyuan/script-review/serv
 import {
   createWorkshopValidationRecoveryService,
 } from '@daoyuan/validation/server/recovery';
+import type { RegistryConsumerCacheRefreshTarget } from '@daoyuan/registry/domain/consumer-cache-invalidation';
 import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server';
 import { traceOperation } from '@daoyuan/monitoring/tracing';
 
@@ -24,6 +29,11 @@ type DeployedEnvironment = 'preview' | 'production';
 type RecoverySubsystem = 'publication' | 'validation' | 'script_review';
 
 type RecoveryIdentity = Readonly<{ workItemId?: string; actionId?: string; executionId?: string }>;
+
+type WorkshopWorkflowRecoveryDependencies = Readonly<{
+  getRegistryPublicationRecovery: () => WorkshopRegistryPublicationRecoveryService;
+  refreshConsumerPages: (target: RegistryConsumerCacheRefreshTarget) => Promise<void>;
+}>;
 
 function reportRecoveryIssue(
   subsystem: RecoverySubsystem,
@@ -55,9 +65,56 @@ function reportRecoveryRestart(
   });
 }
 
+/** Settles a terminal run whose restarts are exhausted, as a recovery outcome. */
+async function settleExhaustedPublication(
+  settle: () => Promise<PublicationExhaustedRegistryHeadSettlement>,
+  requestId: string,
+  identity: RecoveryIdentity,
+  refreshConsumerPages: WorkshopWorkflowRecoveryDependencies['refreshConsumerPages'],
+): Promise<void> {
+  let settled: PublicationExhaustedRegistryHeadSettlement;
+  try {
+    settled = await settle();
+  } catch (error) {
+    reportWorkshopFailure(error, {
+      boundary: 'scheduled',
+      subsystem: 'publication',
+      operation: 'recover_registry_head_settlement',
+      retryable: true,
+      ...identity,
+    });
+    return;
+  }
+  reportWorkshopFailure(new Error(settled.status === 'failed'
+    ? 'Workshop publication failed by recovery'
+    : 'Workshop publication completed by recovery'), {
+    level: 'warning',
+    boundary: 'scheduled',
+    subsystem: 'publication',
+    operation: settled.status === 'failed'
+      ? 'recover_registry_head_settled_failed'
+      : 'recover_registry_head_settled_published',
+    retryable: settled.status === 'failed',
+    ...identity,
+  });
+  if (settled.status !== 'published') return;
+  try {
+    await refreshConsumerPages({ kind: 'requests', requestIds: [requestId] });
+  } catch (error) {
+    reportWorkshopFailure(error, {
+      boundary: 'scheduled',
+      subsystem: 'publication',
+      operation: 'recover_registry_head_refresh',
+      retryable: true,
+      ...identity,
+    });
+  }
+}
+
 async function recoverPublication(
   environment: DeployedEnvironment,
   binding: Workflow,
+  dependencies: WorkshopWorkflowRecoveryDependencies,
 ): Promise<void> {
   const recovery = createWorkshopPublicationRecoveryService(environment, withWorkshopDb);
   const head = await recovery.readExpiredHead();
@@ -94,8 +151,13 @@ async function recoverPublication(
   if (claim === 'claimed') {
     await instance.restart();
     reportRecoveryRestart('publication', 'recover_registry_head_restarted', identity);
-  } else if (claim === 'exhausted') {
-    reportRecoveryIssue('publication', 'recover_registry_head_exhausted', identity);
+  } else if (claim === 'settle_exhausted') {
+    await settleExhaustedPublication(
+      () => recovery.settleExhausted(head, dependencies.getRegistryPublicationRecovery()),
+      head.requestId,
+      identity,
+      dependencies.refreshConsumerPages,
+    );
   }
 }
 
@@ -205,11 +267,13 @@ async function recoverScriptReview(
 }
 
 /**
- * Restarts expired, failed publication and validation executors and settles
- * abandoned Script Review attempts; business state stays in Neon.
+ * Restarts expired, failed publication and validation executors, settles those
+ * whose bounded restarts are exhausted, and settles abandoned Script Review
+ * attempts; business state stays in Neon.
  */
 export async function recoverWorkshopExpiredWorkflows(
   workerEnv: CloudflareEnv,
+  dependencies: WorkshopWorkflowRecoveryDependencies,
 ): Promise<void> {
   const environment = workerEnv.DAOYUAN_ENVIRONMENT;
   if (environment !== 'preview' && environment !== 'production') {
@@ -217,7 +281,11 @@ export async function recoverWorkshopExpiredWorkflows(
   }
   const results = await Promise.allSettled([
     traceOperation('workshop.recovery.publication', () => (
-      recoverPublication(environment, workerEnv.WORKSHOP_PUBLICATION_WORKFLOW)
+      recoverPublication(
+        environment,
+        workerEnv.WORKSHOP_PUBLICATION_WORKFLOW,
+        dependencies,
+      )
     )),
     traceOperation('workshop.recovery.validation', () => (
       recoverValidation(environment, workerEnv.WORKSHOP_VALIDATION_WORKFLOW)
