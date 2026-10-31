@@ -347,23 +347,40 @@ export function projectPersistedWorldbookEntries(
     ));
     return Object.freeze(cloneHostValue(sourceWindow, controls.map(projectPersistedWorldbookEntry)));
   }
+  // One malformed entry is the reader's to judge, not a failure of the whole book.
   const ordered = entries.map((entry, index) => {
     const displayIndex = isRecord(entry) ? entry.displayIndex ?? entry.uid : undefined;
-    if (
-      !isRecord(entry)
-      || typeof displayIndex !== 'number'
-      || !Number.isFinite(displayIndex)
-    ) {
-      throw new WorkshopTavernHostError('worldbook-entry-invalid', 'SillyTavern Worldbook data is incompatible');
-    }
-    return { entry, index, displayIndex };
+    return {
+      entry,
+      index,
+      displayIndex: typeof displayIndex === 'number' && Number.isFinite(displayIndex)
+        ? displayIndex
+        : Number.POSITIVE_INFINITY,
+    };
   }).sort((left, right) => (
     left.displayIndex - right.displayIndex || left.index - right.index
   ));
   return Object.freeze(cloneHostValue(
     sourceWindow,
-    ordered.map(({ entry }) => projectPersistedWorldbookEntry(entry)),
+    ordered.map(({ entry }) => (isRecord(entry) ? projectPersistedWorldbookEntry(entry) : entry)),
   ));
+}
+
+/**
+ * SillyTavern's Regex panel gives a stored item without an ID a random one, in
+ * memory only. That is not a change to the item, so memory compares as stored.
+ */
+export function withoutHostAssignedRegexIds(current: unknown, persisted: unknown): unknown {
+  if (!Array.isArray(current) || !Array.isArray(persisted) || current.length !== persisted.length) {
+    return current;
+  }
+  return current.map((item: unknown, index) => {
+    const stored: unknown = persisted[index];
+    if (!isRecord(item) || !isRecord(stored) || Object.hasOwn(stored, 'id')) return item;
+    const asStored: Record<string, unknown> = { ...item };
+    delete asStored.id;
+    return asStored;
+  });
 }
 
 export function readCharacterRegexesFromPayload(input: unknown): readonly unknown[] {
@@ -373,11 +390,8 @@ export function readCharacterRegexesFromPayload(input: unknown): readonly unknow
   const body = isRecord(input.data) ? input.data : input;
   const extensions = isRecord(body.extensions) ? body.extensions : undefined;
   const scopedRegexes = extensions?.regex_scripts;
-  if (scopedRegexes === undefined) return [];
-  if (!Array.isArray(scopedRegexes)) {
-    throw new WorkshopTavernHostError('character-response-invalid', 'SillyTavern character persistence was not confirmed');
-  }
-  return scopedRegexes;
+  // SillyTavern reads anything but an array as no scoped Regex.
+  return Array.isArray(scopedRegexes) ? scopedRegexes : [];
 }
 
 /**

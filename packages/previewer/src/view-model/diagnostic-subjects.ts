@@ -49,6 +49,11 @@ export type LocalPreviewDiagnosticDetailV1 =
     reasons: readonly LocalPreviewOwnershipReasonV1[];
   }>
   | Readonly<{
+    kind: 'third-party-entry';
+    name: string | null;
+    uid: number | null;
+  }>
+  | Readonly<{
     kind: 'locator';
     sourceType: 'worldbook' | 'regex';
     name: string | null;
@@ -169,6 +174,12 @@ export function presentLocalPreviewDiagnosticSubjects(
             validLedgerCount: candidate.validLedgerCount,
             reasons: Object.freeze([...candidate.reasons]),
           });
+        }
+        break;
+      case 'third-party-entries':
+        omittedDetailCount += subject.omittedCount;
+        for (const { name, uid } of subject.entries) {
+          add({ kind: 'third-party-entry', name: name === null ? null : bounded(name), uid });
         }
         break;
       case 'entry-locator': {

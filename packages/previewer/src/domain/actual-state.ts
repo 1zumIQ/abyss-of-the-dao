@@ -1,6 +1,7 @@
 import {
   type WorkshopTavernRegexExecutionV1,
   type WorkshopTavernOwnershipEvidence,
+  type WorkshopTavernThirdPartyEntryEvidence,
   type WorkshopTavernScriptExecutionV1,
   type WorkshopTavernSnapshotCoverageV2,
 } from '@daoyuan/domain/tavern';
@@ -65,6 +66,10 @@ export const localPreviewActualDiagnosticCodes = [
   'TAVERN_OWNERSHIP_AMBIGUOUS',
   'TAVERN_PRIMARY_WORLDBOOK_UNREADABLE',
   'TAVERN_RESOURCE_LIMIT_EXCEEDED',
+  'TAVERN_THIRD_PARTY_ENTRIES_SKIPPED',
+  'TAVERN_THIRD_PARTY_REGEXES_SKIPPED',
+  'TAVERN_THIRD_PARTY_SCRIPTS_UNREADABLE',
+  'TAVERN_PRIMARY_WORLDBOOK_MISSING',
   'TAVERN_EXTENSION_MISSING',
   'TAVERN_EXTENSION_DISABLED',
   'TAVERN_EXTENSION_VERSION_UNSUPPORTED',
@@ -101,7 +106,8 @@ export type LocalPreviewDiagnosticSubjectV1 =
     externalName: string;
     scope: 'global' | 'preset';
   }>
-  | Readonly<{ kind: 'runtime'; version: string; versionRange: string }>;
+  | Readonly<{ kind: 'runtime'; version: string; versionRange: string }>
+  | (Readonly<{ kind: 'third-party-entries' }> & WorkshopTavernThirdPartyEntryEvidence);
 
 export type LocalPreviewActualDiagnosticV1 = Readonly<{
   code: LocalPreviewActualDiagnosticCode;
@@ -236,6 +242,10 @@ export const localPreviewActualDiagnosticEffectsV1 = {
   TAVERN_OWNERSHIP_AMBIGUOUS: 'blocking',
   TAVERN_PRIMARY_WORLDBOOK_UNREADABLE: 'blocking',
   TAVERN_RESOURCE_LIMIT_EXCEEDED: 'blocking',
+  TAVERN_THIRD_PARTY_ENTRIES_SKIPPED: 'warning',
+  TAVERN_THIRD_PARTY_REGEXES_SKIPPED: 'warning',
+  TAVERN_THIRD_PARTY_SCRIPTS_UNREADABLE: 'warning',
+  TAVERN_PRIMARY_WORLDBOOK_MISSING: 'warning',
   TAVERN_EXTENSION_MISSING: 'blocking',
   TAVERN_EXTENSION_DISABLED: 'blocking',
   TAVERN_EXTENSION_VERSION_UNSUPPORTED: 'blocking',
@@ -889,6 +899,10 @@ const tavernCaptureDiagnosticCode = {
   'ownership-ambiguous': 'TAVERN_OWNERSHIP_AMBIGUOUS',
   'primary-worldbook-unreadable': 'TAVERN_PRIMARY_WORLDBOOK_UNREADABLE',
   'resource-limit-exceeded': 'TAVERN_RESOURCE_LIMIT_EXCEEDED',
+  'third-party-worldbook-entries-skipped': 'TAVERN_THIRD_PARTY_ENTRIES_SKIPPED',
+  'third-party-regexes-skipped': 'TAVERN_THIRD_PARTY_REGEXES_SKIPPED',
+  'third-party-scripts-unreadable': 'TAVERN_THIRD_PARTY_SCRIPTS_UNREADABLE',
+  'primary-worldbook-missing': 'TAVERN_PRIMARY_WORLDBOOK_MISSING',
 } as const satisfies Readonly<Record<
   NonNullable<LocalSnapshotV1['tavern']>['diagnostics'][number]['code'],
   LocalPreviewActualDiagnosticCode
@@ -898,8 +912,12 @@ function tavernCaptureDiagnosticCodes(
   snapshot: LocalSnapshotV1,
 ): readonly LocalPreviewActualDiagnosticV1[] {
   return Object.freeze((snapshot.tavern?.diagnostics ?? []).map(
-    ({ code, ownership }) => diagnostic(tavernCaptureDiagnosticCode[code],
-      ownership === undefined ? [] : [{ kind: 'ownership', ...ownership }]),
+    ({ code, ownership, thirdPartyEntries }) => diagnostic(tavernCaptureDiagnosticCode[code], [
+      ...(ownership === undefined ? [] : [{ kind: 'ownership' as const, ...ownership }]),
+      ...(thirdPartyEntries === undefined
+        ? []
+        : [{ kind: 'third-party-entries' as const, ...thirdPartyEntries }]),
+    ]),
   ));
 }
 

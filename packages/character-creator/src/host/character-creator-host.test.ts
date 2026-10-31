@@ -249,6 +249,18 @@ describe('real Tavern boundary opening flow without secure-context crypto APIs',
     if (kind === 'generated') expect(f.modelRequests[0]?.[0]).toContain('身份: 游方散修');
     expect(f.host.pending()).toBeNull(); f.host.dispose();
   });
+  it('reads an opening without validating later chat messages it never uses', async () => {
+    const f = await hostFixture();
+    const before = await f.adapter.capture();
+    f.context.chat.push(clone(f.context.chat[0]!));
+    f.context.chat.push({ written_by: 'another extension' } as never);
+
+    const capture = await f.adapter.capture();
+
+    expect(capture.message).toEqual(before.message);
+    expect(capture.messageCount).toBe(f.context.chat.length);
+  });
+
   it('renders authored setup facts literally while preserving their original bytes in the model context', async () => {
     const f = await hostFixture();
     const macro = '{{setglobalvar::opening_probe::1}}';

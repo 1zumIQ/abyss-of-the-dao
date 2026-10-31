@@ -3,7 +3,7 @@ import {
   WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
   WORKSHOP_TAVERN_READ_LIMITS,
   WorkshopTavernSnapshotLimitError,
-  encodeWorkshopTavernSnapshotBytesV6,
+  encodeWorkshopTavernSnapshotBytes,
   workshopTavernHostMessageDataSchemaV5,
   type WorkshopTavernApplyPlanV2,
   type WorkshopTavernArtifactTransferV1,
@@ -12,7 +12,7 @@ import {
   type WorkshopTavernFrameMessage,
   type WorkshopTavernHostMessage,
   type WorkshopTavernRegistrySnapshotTransferV1,
-  type WorkshopTavernSnapshotV4,
+  type WorkshopTavernSnapshotV5,
 } from '@daoyuan/domain/tavern';
 import {
   WorkshopDymodVerificationError,
@@ -79,6 +79,7 @@ import {
   type SessionInvalidationReason,
 } from './failure-diagnostic';
 
+const THIRD_PARTY_ENTRY_EVIDENCE_LIMIT = 16;
 type Emit = (message: WorkshopTavernHostMessage) => void;
 type HostMessageBody =
   WorkshopTavernHostMessage extends infer Message
@@ -408,7 +409,11 @@ export class WorkshopTavernController {
     }
     const ownership = inspectManagedWorldbook(scan);
     const projectedWorldbookNames = new Set<string>();
-    if (scan.bindings.primary !== null) {
+    // SillyTavern treats a deleted primary book as none; only the managed book is required.
+    const primaryWorldbookMissing = scan.bindings.primary !== null
+      && scan.bindings.primary !== ownership.managed?.name
+      && !scan.worldbookNames.includes(scan.bindings.primary);
+    if (scan.bindings.primary !== null && !primaryWorldbookMissing) {
       projectedWorldbookNames.add(scan.bindings.primary);
     }
     if (ownership.managed !== null) {
@@ -423,6 +428,7 @@ export class WorkshopTavernController {
         });
       }
     }
+    let scriptsUnreadable = false;
     const [
       worldbooks,
       characterRegexCapture,
@@ -430,11 +436,24 @@ export class WorkshopTavernController {
       optionalCaptures,
     ] = await Promise.all([
       Promise.all([...projectedWorldbookNames].map(
-        (name) => reader.readWorldbook(name),
+        (name) => reader.readWorldbook(name, {
+          skipUnusableEntries: name !== ownership.managed?.name,
+        }),
       )),
       reader.captureCharacterRegexes(),
       // Required content when the host can install scripts, like character Regex.
-      reader.captureCharacterScripts(),
+      // A collection no one can read only turns script features off.
+      reader.captureCharacterScripts().catch((error: unknown) => {
+        if (
+          error instanceof WorkshopTavernAdapterError
+          && error.diagnostic.field === 'character-scripts'
+          && error.diagnostic.reason === 'schema-invalid'
+        ) {
+          scriptsUnreadable = true;
+          return null;
+        }
+        throw error;
+      }),
       Promise.allSettled([
         reader.readGlobalRegexes(),
         reader.readPresetRegexes(),
@@ -482,7 +501,24 @@ export class WorkshopTavernController {
         scriptExecution: environmentCoverage.scriptExecution,
       }),
     });
-    const diagnostics = [...ownership.diagnostics];
+    const diagnostics: WorkshopTavernSnapshotV5['diagnostics'] = [...ownership.diagnostics];
+    const skippedEntries = worldbooks.flatMap((worldbook) => worldbook.skippedEntries ?? []);
+    const skippedRegexes = characterRegexCapture.skippedRegexes ?? [];
+    for (const [code, skipped] of [
+      ['third-party-worldbook-entries-skipped', skippedEntries],
+      ['third-party-regexes-skipped', skippedRegexes],
+    ] as const) {
+      if (skipped.length === 0) continue;
+      diagnostics.push({
+        code,
+        thirdPartyEntries: {
+          entries: skipped.slice(0, THIRD_PARTY_ENTRY_EVIDENCE_LIMIT).map((entry) => ({ ...entry })),
+          omittedCount: Math.max(0, skipped.length - THIRD_PARTY_ENTRY_EVIDENCE_LIMIT),
+        },
+      });
+    }
+    if (scriptsUnreadable) diagnostics.push({ code: 'third-party-scripts-unreadable' });
+    if (primaryWorldbookMissing) diagnostics.push({ code: 'primary-worldbook-missing' });
     let blocked = ownership.writeBlocked;
     const inventory = ownership.managed ? inventoryMaps(ownership.managed.ledger) : null;
     if (ownership.managed && inventory) {
@@ -535,7 +571,7 @@ export class WorkshopTavernController {
     }
     let snapshotBytes: Uint8Array;
     try {
-      snapshotBytes = encodeWorkshopTavernSnapshotBytesV6(snapshot);
+      snapshotBytes = encodeWorkshopTavernSnapshotBytes(snapshot);
     } catch (error) {
       throw new WorkshopTavernAdapterError(
         { stage: 'snapshot-encoding', field: 'snapshot',
@@ -554,7 +590,7 @@ export class WorkshopTavernController {
         requiredEntryCount + snapshot.externalRegexes.length + result.value.length
           > WORKSHOP_TAVERN_READ_LIMITS.entries
       ) continue;
-      const candidate: WorkshopTavernSnapshotV4 = {
+      const candidate: WorkshopTavernSnapshotV5 = {
         ...snapshot,
         externalRegexes: [
           ...snapshot.externalRegexes,
@@ -563,7 +599,7 @@ export class WorkshopTavernController {
         coverage: { ...snapshot.coverage, [coverageKey]: true },
       };
       try {
-        snapshotBytes = encodeWorkshopTavernSnapshotBytesV6(candidate);
+        snapshotBytes = encodeWorkshopTavernSnapshotBytes(candidate);
         snapshot = candidate;
       } catch (error) {
         if (!(error instanceof WorkshopTavernSnapshotLimitError)) throw error;

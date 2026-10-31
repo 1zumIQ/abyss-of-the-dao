@@ -26,6 +26,7 @@ import {
   readWorkshopWorldbookState,
   projectPersistedWorldbookEntries,
   readCharacterRegexesFromPayload,
+  withoutHostAssignedRegexIds,
   readCharacterScriptTrees,
   readPersistedCharacter,
   readPersistedTavernSettings,
@@ -235,10 +236,10 @@ function captureSessionCharacterRegexes(
   const state = readSessionCharacter(sourceWindow);
   if (state === null) return null;
   const extensions = (state.character.data as Record<string, unknown>).extensions;
-  const scoped = isRecord(extensions) ? extensions.regex_scripts : undefined;
-  if (scoped !== undefined && !Array.isArray(scoped)) {
-    throw new WorkshopTavernHostError('schema-invalid', 'SillyTavern character Regex data is incompatible');
-  }
+  // SillyTavern reads anything but an array as no scoped Regex.
+  const scoped = isRecord(extensions) && Array.isArray(extensions.regex_scripts)
+    ? extensions.regex_scripts
+    : undefined;
   return Object.freeze({
     target: Object.freeze({ sessionIndex: state.characterId, avatar: state.avatar }),
     // The raw array keeps substituteRegex and unknown fields. Snapshot the
@@ -568,7 +569,7 @@ async function captureWorkshopCharacterRegexes(
   });
   // Reading persisted Regexes does not require the character editor to be mounted
   // or its unrelated chat/metadata fields to match the latest character record.
-  if (!samePersistedHostValue(final.regexes, persistedRegexes)) {
+  if (!samePersistedHostValue(withoutHostAssignedRegexIds(final.regexes, persistedRegexes), persistedRegexes)) {
     throw new WorkshopTavernHostError(
       'character-regexes-unsynchronized',
       'SillyTavern character Regexes are not synchronized with persistence',
