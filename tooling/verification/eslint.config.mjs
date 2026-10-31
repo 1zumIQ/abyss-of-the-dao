@@ -80,6 +80,7 @@ export default [
       '**/*.test.{ts,tsx,mts,cts}',
       'apps/wiki/src/app/cloudflare-worker.ts',
       'apps/check-ip/src/app/cloudflare-worker.ts',
+      'apps/notification-worker/src/cloudflare-worker.ts',
     ],
     languageOptions: { parserOptions: { projectService: true, tsconfigRootDir: projectRoot } },
   },

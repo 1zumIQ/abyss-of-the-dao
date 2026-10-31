@@ -44,7 +44,8 @@ verified against Cloudflare. Workshop runs only on Cloudflare.
 | `packages/wiki-observability` | Wiki server failure logging and request-error records, consented browser failure channel, route failure reporting and Sentry event sanitizer; Wiki binds the Sentry SDK |
 | `packages/http` | Delivery-neutral request mechanisms: bounded bodies, strict JSON bodies, origin parsing and browser-write attestation over the origins a delivery trusts |
 | `packages/crypto` | Reusable SHA-256, Ed25519 verification and signing, and native P-256 operations with their native or fallback selection; see [compatibility](./docs/architecture/compatibility.md#cryptography-ownership) |
-| `packages/notifications` | Notification contracts, notification center UI and notification management (HTTP adapter, page, form and client); Wiki and Workshop bind their deliveries |
+| `apps/notification-worker` | Notification Worker at `/api/notifications*`: registers the Durable Objects and administration entrypoint; no SSR |
+| `packages/notifications` | Notification contracts, Worker backend, notification center UI and notification management (HTTP adapter, page, form and client); Wiki and Workshop mount the center |
 | `packages/database` | Workshop PostgreSQL schema, migration history, executor/transaction mechanisms, cleanup outbox, lineage tooling and the PGlite test harness; Workshop binds the connection and operator commands |
 | `packages/workshop-client` | Workshop scoped data plane, browser JSON contract, auth/embed coordination and shell views receiving App navigation, search and notification slots |
 | `packages/workshop-governance` | Workshop identity/RBAC, access policy and gate views, moderation and administration; Workshop composes Registry, Assets and Publication operations |
@@ -98,11 +99,14 @@ starting services. Wiki and Scripts use their `.env.example` templates. Workshop
 Cloudflare development uses `.env.cloudflare.preview` plus
 [`.env.cloudflare.development`](./apps/workshop/.env.cloudflare.development.example)
 for local origins; [its Cloudflare template](./apps/workshop/.env.cloudflare.example)
-describes the Preview inputs. Example files contain placeholders that must be
-filled with development/Preview values.
+describes the Preview inputs. The Notification Worker's local development reads
+Wiki's `.env.local`; its deployments read
+[`.env.cloudflare.<target>`](./apps/notification-worker/.env.cloudflare.example).
+Example files contain placeholders that must be filled with development/Preview
+values.
 
 ```bash
-pnpm dev                         # All Cloudflare zones; ports 3000–3003
+pnpm dev                         # All Cloudflare zones; ports 3000–3004
 pnpm dev:cloudflare               # Explicit Cloudflare equivalent
 pnpm dev:vercel                   # Linked Wiki, Scripts and Check IP Vercel zones
 pnpm dev:wiki                     # Wiki only
@@ -324,6 +328,7 @@ affected application and target:
 | Wiki | `pnpm deploy:wiki:preview` | `pnpm deploy:wiki:production` |
 | Workshop | `pnpm workshop:deploy:cloudflare:preview` | `pnpm workshop:deploy:cloudflare:production` |
 | Check IP | No Preview environment | `pnpm deploy:check-ip` |
+| Notifications | `pnpm deploy:notifications:preview` | `pnpm deploy:notifications:production` |
 
 For Scripts CDN publication, complete the relevant validation, then release
 Preview before Production:
@@ -333,7 +338,7 @@ pnpm release:script:preview --app-origin https://preview.example.com
 pnpm release:script:prod
 ```
 
-Root `deploy:wiki:check:preview|production` and `deploy:check-ip:check` are dry
+Root `deploy:wiki:check:preview|production`, `deploy:notifications:check:preview|production` and `deploy:check-ip:check` are dry
 runs. Their write variants, all other deploy/release commands and pushes require
 explicit authorization; a code-change request does not grant it.
 
@@ -374,6 +379,7 @@ historical readers.
 - [Workshop content platform](./docs/architecture/workshop-content-platform.md)
 - [Local configuration preview](./docs/architecture/workshop-local-configuration-preview.md)
 - [Local preview and Registry Index ADR](./docs/decisions/2026-07-20-workshop-local-preview-and-registry-index.md)
+- [Site notifications and polls](./docs/architecture/site-notifications-and-polls.md)
 - [Applause integration](./docs/guides/daoyuan-applause.md)
 - [Applause iframe Widget contract](./docs/architecture/applause-iframe-widget-spec.md)
 - [Gallery ordering](./docs/architecture/gallery-ordering-architecture.md)

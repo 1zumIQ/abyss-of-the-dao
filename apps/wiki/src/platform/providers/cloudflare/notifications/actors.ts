@@ -1,12 +1,22 @@
 import 'server-only';
 
-import { NotificationActor as NotificationOwnerActor } from '@daoyuan/notifications/server/actors';
+import { DurableObject } from 'cloudflare:workers';
 
-import { wikiNotificationFailures } from '@/platform/notifications/failures';
+/**
+ * The notification backend moved to its own Worker. These inert classes keep the
+ * old namespaces' stored data until an explicitly authorized tombstone deploy
+ * deletes them; nothing reads it, and pending Alarms simply end.
+ */
+class RetiredNotificationActor extends DurableObject<unknown> {
+  override fetch(): Promise<Response> {
+    return Promise.resolve(new Response(null, { status: 410 }));
+  }
 
-export { InboxActor, SharedFeedActor } from '@daoyuan/notifications/server/actors';
-
-/** The registered notification owner Actor reports through Wiki server failure records. */
-export class NotificationActor extends NotificationOwnerActor<CloudflareEnv> {
-  protected override readonly failures = wikiNotificationFailures;
+  override alarm(): Promise<void> {
+    return Promise.resolve();
+  }
 }
+
+export class SharedFeedActor extends RetiredNotificationActor {}
+export class InboxActor extends RetiredNotificationActor {}
+export class NotificationActor extends RetiredNotificationActor {}

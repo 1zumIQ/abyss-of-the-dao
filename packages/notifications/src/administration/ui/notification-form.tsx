@@ -60,8 +60,8 @@ export function NotificationForm({ notification, onSaved, onCancel, onAccessFail
   const [audience, setAudience] = useState<'global' | 'personal'>(notification?.audience ?? 'global');
   const [recipient, setRecipient] = useState('');
   const [busy, setBusy] = useState(false);
-  const [failure, setFailure] = useState<'invalid' | 'unavailable' | 'loginRequired' | 'denied' | 'conflict' | 'alreadyExists' | 'retryHint' | 'saveRetryHint'
-    | 'publishUnconfirmed' | 'saveUnconfirmed' | 'publishPartial' | 'savePartial' | null>(null);
+  const [failure, setFailure] = useState<'invalid' | 'unavailable' | 'loginRequired' | 'denied' | 'conflict' | 'retryHint' | 'saveRetryHint'
+    | 'publishUnconfirmed' | 'saveUnconfirmed' | null>(null);
   // Request failures keep their facts for the copyable details; local validation has none.
   const [failureDetails, setFailureDetails] = useState<ReturnType<NotificationAdministrationClient['failureDetails']>>(null);
   const pendingCreate = useRef<ReturnType<typeof createNotificationCommandCodec.encode> | null>(null);
@@ -124,16 +124,14 @@ export function NotificationForm({ notification, onSaved, onCancel, onAccessFail
         }
         const rejected = error.code === 'INVALID_REQUEST' || error.code === 'DEADLINE_CHANGE_NOT_ALLOWED' || error.code === 'INVALID_POLL_STRUCTURE';
         // These creation rejections occur before durable publication. A corrected
-        // form is a new intent; uncertain transport/discovery outcomes keep theirs.
+        // form is a new intent; uncertain outcomes keep theirs.
         if (!current && rejected) pendingCreate.current = null;
         if (current && (rejected || error.code === 'CONTENT_REVISION_CONFLICT' || error.code === 'FORBIDDEN' || error.code === 'UNAUTHENTICATED')) pendingEdit.current = null;
         setFailure(error.code === 'UNAUTHENTICATED' ? 'loginRequired'
           : error.code === 'FORBIDDEN' ? 'denied'
             : error.code === 'CONTENT_REVISION_CONFLICT' ? 'conflict'
-              : error.code === 'CREATE_INTENT_CONFLICT' ? 'alreadyExists'
-                : error.partial ? current ? 'savePartial' : 'publishPartial'
-                  : error.outcomeUnknown ? current ? 'saveUnconfirmed' : 'publishUnconfirmed'
-                    : rejected ? 'invalid' : current ? 'saveRetryHint' : 'retryHint');
+              : error.outcomeUnknown ? current ? 'saveUnconfirmed' : 'publishUnconfirmed'
+                : rejected ? 'invalid' : current ? 'saveRetryHint' : 'retryHint');
         setFailureDetails(notificationFailureDetails(error, current ? 'edit_notification' : 'publish_notification'));
         setRetrying(pendingCreate.current !== null || pendingEdit.current !== null);
       } else setFailure('invalid');

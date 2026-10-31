@@ -17,7 +17,7 @@ Only the two `daoyuan-workshop-preview` Workers Builds triggers receive
 | `dev-cf` active Preview | `daoyuan-workshop-preview-trunk` | Read/write, dedicated signature key |
 | Other branches, Preview version upload | `daoyuan-workshop-preview-branches` | Read/write, separate signature key |
 | Local development/builds and GitHub CI | None | Existing local cache only |
-| Production, Wiki and Check IP | None | No remote-cache credentials provisioned |
+| Production, Wiki, Check IP and Notification Worker | None | No remote-cache credentials provisioned |
 
 The hosted entrypoint admits remote reads/writes only with `WORKERS_CI=1`,
 `DAOYUAN_ENVIRONMENT=preview` and all four cache variables. Otherwise it selects
