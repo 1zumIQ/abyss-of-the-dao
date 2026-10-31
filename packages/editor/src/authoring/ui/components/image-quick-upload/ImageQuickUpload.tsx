@@ -22,6 +22,14 @@ import { presentWorkshopAuthoringFailure } from '../../api/request';
 import { imageUploadFailureStep } from '../../api/image-upload-step';
 import { workshopAuthoringFailureDetails } from '../../failures';
 import { FailureDetails } from '@daoyuan/workshop-client/shell/FailureDetails';
+import {
+  WorkshopModal,
+  WorkshopModalContent,
+  WorkshopModalDescription,
+  WorkshopModalTitle,
+  WorkshopOverlayBody,
+  WorkshopOverlayHeader,
+} from '@daoyuan/workshop-client/shell/WorkshopOverlay';
 
 import './image-quick-upload.css';
 
@@ -50,7 +58,8 @@ export interface ImageQuickUploadProps {
     file: File,
     onProgress: (percentage: number) => void,
   ) => Promise<void>;
-  size?: 'default' | 'compact';
+  presentation?: 'inline' | 'dialog';
+  dialogDescription?: string;
 }
 
 export function ImageQuickUpload({
@@ -58,13 +67,15 @@ export function ImageQuickUpload({
   pickerAriaLabel,
   disabled,
   onUpload,
-  size = 'default',
+  presentation = 'inline',
+  dialogDescription,
 }: ImageQuickUploadProps) {
   const translateCopy = useTranslations(messages);
   const { locale } = useLocale();
   const [file, setFile] = useState<File | null>(null);
   const [dragActive, setDragActive] = useState(false);
   const [pending, setPending] = useState(false);
+  const [open, setOpen] = useState(false);
   const [progress, setProgress] = useState<number | null>(null);
   const [message, setMessage] = useState<FailureMessage | null>(null);
   const renderedMessage = message === null
@@ -75,6 +86,7 @@ export function ImageQuickUpload({
   const failureDetails = message !== null && 'error' in message
     ? workshopAuthoringFailureDetails(message.error, imageUploadFailureStep(message.error) ?? 'attach_image')
     : null;
+  const uploadTriggerRef = useRef<HTMLButtonElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const dragDepth = useRef(0);
   const mountedRef = useRef(true);
@@ -85,6 +97,16 @@ export function ImageQuickUpload({
       mountedRef.current = false;
     };
   }, []);
+
+  function changeOpen(nextOpen: boolean) {
+    if (pending) return;
+    dragDepth.current = 0;
+    setFile(null);
+    setDragActive(false);
+    setProgress(null);
+    setMessage(null);
+    setOpen(nextOpen);
+  }
 
   function chooseFile(event: ChangeEvent<HTMLInputElement>) {
     const picked = pickImageFile(event.currentTarget.files);
@@ -142,6 +164,7 @@ export function ImageQuickUpload({
       if (!mountedRef.current) return;
       setFile(null);
       setProgress(null);
+      if (presentation === 'dialog') setOpen(false);
     } catch (error) {
       if (!mountedRef.current) return;
       setMessage({ error, fallbackKey: "imagequickupload.imageUploadFailed" });
@@ -157,8 +180,8 @@ export function ImageQuickUpload({
       : translateCopy("imagequickupload.processing")
     : translateCopy("imagequickupload.upload");
 
-  return (
-    <section className="c-image-upload" data-size={size} aria-label={ariaLabel}>
+  const content = (
+    <section className="c-image-upload" aria-label={ariaLabel}>
       <div
         className={`c-dropzone c-image-upload__drop${dragActive ? ' is-active' : ''}`}
         role="button"
@@ -195,8 +218,6 @@ export function ImageQuickUpload({
         </FeedbackHint>
         <Button
           type="button"
-          variant={size === 'compact' ? 'outline' : 'default'}
-          size={size === 'compact' ? 'sm' : 'default'}
           disabled={disabled || pending || !file}
           onClick={() => void submit()}
         >
@@ -204,5 +225,42 @@ export function ImageQuickUpload({
         </Button>
       </div>
     </section>
+  );
+
+  if (presentation === 'inline') return content;
+
+  return (
+    <>
+      <Button
+        ref={uploadTriggerRef}
+        type="button"
+        variant="outline"
+        size="sm"
+        aria-haspopup="dialog"
+        disabled={disabled || pending}
+        onClick={() => changeOpen(true)}
+      >
+        {translateCopy("imagequickupload.upload")}
+      </Button>
+      <WorkshopModal open={open} onOpenChange={changeOpen}>
+        {open ? (
+          <WorkshopModalContent
+            className="c-image-upload__dialog"
+            onCloseAutoFocus={(event) => {
+              event.preventDefault();
+              if (uploadTriggerRef.current?.isConnected) {
+                uploadTriggerRef.current.focus({ preventScroll: true });
+              }
+            }}
+          >
+            <WorkshopOverlayHeader>
+              <WorkshopModalTitle>{ariaLabel}</WorkshopModalTitle>
+              {dialogDescription ? <WorkshopModalDescription>{dialogDescription}</WorkshopModalDescription> : null}
+            </WorkshopOverlayHeader>
+            <WorkshopOverlayBody>{content}</WorkshopOverlayBody>
+          </WorkshopModalContent>
+        ) : null}
+      </WorkshopModal>
+    </>
   );
 }

@@ -424,6 +424,13 @@ test('entry header keeps the import action at the right edge and centered with t
   await expectHeaderAlignment(page);
 });
 
+test('entry header keeps the import action in the title row on mobile', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openWorkspace(page, true);
+  await expectHeaderAlignment(page);
+  await page.screenshot({ path: test.info().outputPath('mobile-header.png') });
+});
+
 test('the final entry remains reachable with long details, loading skeletons, scrolling, and a shorter viewport', async ({ page }) => {
   await openWorkspace(page);
   const finishRead = await interceptEntryReads(page);
