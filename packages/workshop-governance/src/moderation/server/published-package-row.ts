@@ -1,11 +1,16 @@
 import 'server-only';
 
+import {
+  hasWorkshopCapability,
+  type WorkshopActor,
+} from '@daoyuan/workshop-governance/identity/domain';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/workshop-governance/identity/server';
+import { readWorkshopCurrentActor } from '@daoyuan/workshop-governance/identity/server/drizzle-read-only-profile-persistence';
 import {
   workshopPackages,
   workshopPublisherProfiles,
 } from '@daoyuan/database/workshop/schema';
-import { eq } from 'drizzle-orm';
+import { asc, eq, inArray } from 'drizzle-orm';
 
 export type WorkshopPackageModerationRow = Readonly<{
   packageRecordId: string;
@@ -41,11 +46,15 @@ type LockedPublishedPackage =
   | Readonly<{ status: 'integrity' }>;
 
 /**
- * Locks the owner profile before the package row, the order every moderation
- * mutation uses, and re-checks the unlocked hint's type and owner under the lock.
+ * Locks the actor and owner profiles in profile ID order before the package row,
+ * the order every moderation mutation uses, and re-checks the actor's capability
+ * and the unlocked hint's type and owner under the lock. Moderation commands run
+ * without an identity-held actor lock, so staff who own MODs and moderate each
+ * other's packages cannot deadlock, and a ban or revocation stays serialized here.
  */
 export async function lockPublishedPackage(
   transaction: WorkshopDatabaseTransaction,
+  actor: WorkshopActor,
   packageRecordId: string,
 ): Promise<LockedPublishedPackage> {
   const [hint] = await transaction.select({
@@ -66,16 +75,29 @@ export async function lockPublishedPackage(
   ) {
     return Object.freeze({ status: 'integrity' });
   }
-  const owner = hint.ownerProfileId === null
-    ? null
-    : (await transaction.select({
-        profileId: workshopPublisherProfiles.profileId,
-      }).from(workshopPublisherProfiles).where(eq(
-        workshopPublisherProfiles.profileId,
-        hint.ownerProfileId,
-      )).for('update'))[0] ?? null;
-  if (hint.packageType === 'mod' && owner === null) {
+  const profiles = await transaction.select({
+    profileId: workshopPublisherProfiles.profileId,
+    publisherId: workshopPublisherProfiles.publisherId,
+    status: workshopPublisherProfiles.status,
+  }).from(workshopPublisherProfiles).where(inArray(
+    workshopPublisherProfiles.profileId,
+    hint.ownerProfileId === null
+      ? [actor.profileId]
+      : [actor.profileId, hint.ownerProfileId],
+  )).orderBy(asc(workshopPublisherProfiles.profileId)).for('update');
+  const actorProfile = profiles.find(({ profileId }) => profileId === actor.profileId);
+  const owner = profiles.find(({ profileId }) => profileId === hint.ownerProfileId) ?? null;
+  if (
+    actorProfile?.publisherId !== actor.publisherId
+    || (hint.packageType === 'mod' && owner === null)
+  ) {
     return Object.freeze({ status: 'integrity' });
+  }
+  if (!hasWorkshopCapability(
+    await readWorkshopCurrentActor(transaction, actorProfile),
+    'moderate_packages',
+  )) {
+    return Object.freeze({ status: 'not_found' });
   }
 
   const [row] = await transaction.select(packageModerationRowProjection)
