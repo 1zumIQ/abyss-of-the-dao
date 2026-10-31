@@ -320,6 +320,8 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
   #session: AuthenticatedSession | undefined;
   #sessionRequestGeneration = 0;
   #loadPromise: Promise<SessionLoadOutcome> | undefined;
+  // Fresh reads can run alongside #loadPromise and own the visible status.
+  #sessionLoadingOwner: object | undefined;
   #primarySessionAdoption: Promise<PrimarySessionAdoption> | undefined;
   #primarySessionAdoptionController: AbortController | undefined;
   #consumerRequirementGeneration = 0;
@@ -2020,10 +2022,14 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
     }
     if (!requireFreshResponse && this.#loadPromise) return this.#loadPromise;
     const generation = this.#sessionRequestGeneration;
+    const previousStatus = this.#snapshot.status;
+    const loadingOwner = {};
+    this.#sessionLoadingOwner = loadingOwner;
     this.#setSessionStatus('loading');
     const request = this.#ports.http.readSession(signal).then(async (
       result,
     ): Promise<SessionLoadOutcome> => {
+      if (signal?.aborted) return { kind: 'superseded' };
       if (generation !== this.#sessionRequestGeneration) {
         if (!requireFreshResponse) {
           return this.#session
@@ -2040,25 +2046,38 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
         return result;
       }
       if (result.value.authenticated) {
-        if (!await this.#applySession(result.value, generation)) {
+        if (!await this.#applySession(result.value, generation, signal)) {
+          if (signal?.aborted) return { kind: 'superseded' };
           return requireFreshResponse
             ? this.#supersededConfirmation(result.value)
             : { kind: 'superseded' };
         }
         return { kind: 'authenticated', session: result.value };
       }
-      if (!await this.#applySession(result.value, generation)) return { kind: 'superseded' };
+      if (!await this.#applySession(result.value, generation, signal)) return { kind: 'superseded' };
       return { kind: 'unauthenticated', reason: result.value.reason };
     }).catch((error: unknown): SessionLoadOutcome => {
       if (!signal?.aborted && !isAbortError(error)) throw error;
-      if (generation === this.#sessionRequestGeneration) {
-        this.#setSessionStatus(this.#session ? 'authenticated' : 'unauthenticated');
-      }
+      restoreAbortedLoad();
       return { kind: 'superseded' };
     }).finally(() => {
+      signal?.removeEventListener('abort', restoreAbortedLoad);
       if (this.#loadPromise === request) this.#loadPromise = undefined;
+      if (this.#sessionLoadingOwner === loadingOwner) this.#sessionLoadingOwner = undefined;
     });
+    const restoreAbortedLoad = () => {
+      if (this.#loadPromise === request) this.#loadPromise = undefined;
+      if (
+        generation === this.#sessionRequestGeneration
+        && this.#sessionLoadingOwner === loadingOwner
+        && this.#snapshot.status === 'loading'
+      ) {
+        this.#setSessionStatus(this.#session ? 'authenticated'
+          : previousStatus === 'unauthenticated' ? 'unauthenticated' : 'error');
+      }
+    };
     if (!requireFreshResponse) this.#loadPromise = request;
+    signal?.addEventListener('abort', restoreAbortedLoad, { once: true });
     return request;
   }
 
@@ -2091,10 +2110,11 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
   async #applySession(
     response: AuthSessionResponse,
     generation = this.#sessionRequestGeneration,
+    signal?: AbortSignal,
   ): Promise<boolean> {
     if (response.authenticated) {
       const persistent = await this.#refreshPersistentDpopState();
-      if (generation !== this.#sessionRequestGeneration) return false;
+      if (signal?.aborted || generation !== this.#sessionRequestGeneration) return false;
       if ('kind' in persistent) {
         this.#dropDpopMemory();
       } else if (persistent.credential) {
@@ -2110,7 +2130,7 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
         }
       }
     }
-    if (generation !== this.#sessionRequestGeneration) return false;
+    if (signal?.aborted || generation !== this.#sessionRequestGeneration) return false;
     this.#commitSession(response);
     return true;
   }

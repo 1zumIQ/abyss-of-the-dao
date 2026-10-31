@@ -350,7 +350,7 @@ function inTransaction<Result>(
   return testDatabase.execute((workshopDatabase) => workshopDatabase.transaction(operation));
 }
 
-async function persistApproval(beforePersist?: () => void) {
+async function persistApproval() {
   const persistence = createTestReviewPersistence();
   return inTransaction(async (transaction) => {
     const locked = await persistence.lockDecisionTarget(transaction, {
@@ -385,7 +385,6 @@ async function persistApproval(beforePersist?: () => void) {
       frozenAt: '2026-07-19T00:00:30.000Z',
     });
     const encodedBuildPlan = encodePublicationBuildPlan(buildPlan);
-    beforePersist?.();
     return persistence.persistDecision(transaction, {
       target: locked.value,
       decisionId: ids.decision,
@@ -947,6 +946,16 @@ async function readDecisionSideEffects() {
   return state.rows;
 }
 
+async function readDecisionQuotaState() {
+  const result = await database.query(`
+    select (select jsonb_agg(to_jsonb(usage) order by profile_id)
+      from workshop_profile_usage usage) usage,
+      (select jsonb_agg(to_jsonb(allocation) order by package_record_id)
+      from workshop_unpublished_quota_allocations allocation) allocations
+  `);
+  return result.rows;
+}
+
 const undecidedState = [{
   status: 'awaiting_review',
   decision_count: 0,
@@ -957,33 +966,97 @@ const undecidedState = [{
   allocation_count: 1,
 }];
 
+const approvalIds = [
+  ids.decision, ids.decisionAudit, ids.publication, ids.plannedRelease, ids.initialAttempt,
+];
+const approvalCommand = {
+  submissionId: ids.submission,
+  mutationToken: projectReviewMutationToken({ submissionId: ids.submission, snapshotHash }),
+  action: 'approve',
+  note: null,
+} as const;
+
 describe('Drizzle Workshop review persistence', () => {
+  it('rejects a snapshot hash that no longer matches the locked target', async () => {
+    const persistence = createTestReviewPersistence();
+    await expect(inTransaction((transaction) => persistence.lockDecisionTarget(transaction, {
+      actor: reviewer,
+      submissionId: ids.submission,
+      expectedSnapshotHash: 'b'.repeat(64),
+    }))).resolves.toMatchObject({ ok: false, code: 'SUBMISSION_SNAPSHOT_CONFLICT' });
+    await expect(readDecisionSideEffects()).resolves.toEqual(undecidedState);
+  });
+
+  it('reads large submission envelopes once when deciding, under the decision lock', async () => {
+    const operation = createTestReviewDecisionOperation(approvalIds);
+    const queries: QueryLogEntry[] = [];
+    await expect(inLoggedTransaction(database, queries, (transaction) => (
+      operation.decide(reviewer, transaction, approvalCommand)
+    ))).resolves.toMatchObject({ changed: true, decision: { outcome: 'approved' } });
+
+    const fullReads = queries.filter(({ query }) =>
+      query.includes('"workshop_validation_runs"."submission_candidate_envelope"'));
+    expect(fullReads).toHaveLength(1);
+    expect(fullReads[0]?.query).toMatch(/for update/iu);
+  });
+
+  it.each(['submission', 'snapshot'] as const)(
+    'rejects a tampered %s envelope before any decision side effects',
+    async (kind) => {
+      await withReplicaFixtureWrites(database, async () => {
+        if (kind === 'submission') {
+          await database.query(`
+            update workshop_validation_runs
+            set submission_candidate_envelope = jsonb_set(
+              submission_candidate_envelope, '{data,package,displayName}', '"tampered"'::jsonb
+            ) where validation_run_id = $1
+          `, [ids.run]);
+        } else {
+          await database.query(`
+            update workshop_validation_snapshots
+            set content_envelope = jsonb_set(
+              content_envelope, '{data,draft,data,displayName}', '"tampered"'::jsonb
+            ) where snapshot_id = $1
+          `, [ids.snapshot]);
+        }
+      });
+      const operation = createTestReviewDecisionOperation();
+      await expect(inTransaction((transaction) => (
+        operation.decide(reviewer, transaction, approvalCommand)
+      ))).rejects.toMatchObject({ code: 'REVIEW_DATA_INTEGRITY_FAILED' });
+      await expect(readDecisionSideEffects()).resolves.toEqual(undecidedState);
+    },
+  );
+
   it('propagates a decision readback IO failure and rolls back the decision writes', async () => {
     const cause = Object.assign(new Error('Database connection interrupted'), { code: '08006' });
-    let readback: ReturnType<typeof vi.spyOn> | undefined;
+    const quotaBefore = await readDecisionQuotaState();
+    const operation = createTestReviewDecisionOperation(approvalIds);
+    const readback = vi.spyOn(readPersistence, 'readPersistedReviewDecision')
+      .mockRejectedValueOnce(cause);
     try {
-      await expect(persistApproval(() => {
-        readback = vi.spyOn(readPersistence, 'readPersistedReviewDecision').mockRejectedValueOnce(cause);
-      })).rejects.toBe(cause);
-      const rows = await database.query<{ decisions: number; publications: number; status: string }>(`
-        select (select count(*)::int from workshop_review_decisions) decisions,
-          (select count(*)::int from workshop_release_publications) publications,
-          status from workshop_package_version_workflows where work_item_id = $1
-      `, [ids.workItem]);
-      expect(rows.rows).toEqual([{ decisions: 0, publications: 0, status: 'awaiting_review' }]);
+      await expect(inTransaction((transaction) => (
+        operation.decide(reviewer, transaction, approvalCommand)
+      ))).rejects.toBe(cause);
+      await expect(readDecisionSideEffects()).resolves.toEqual(undecidedState);
+      await expect(readDecisionQuotaState()).resolves.toEqual(quotaBefore);
     } finally {
-      readback?.mockRestore();
+      readback.mockRestore();
     }
   });
 
-  it('maps a failed decision readback to the persistence failure with its original cause', async () => {
+  it('rolls back all decision writes when readback projection fails', async () => {
     const cause = new TypeError('Stored review decision could not be projected');
+    const quotaBefore = await readDecisionQuotaState();
+    const operation = createTestReviewDecisionOperation(approvalIds);
     const projection = vi.spyOn(reviewDecisionReadModelSchemaV1, 'parse')
       .mockImplementationOnce(() => { throw cause; });
     try {
-      await expect(persistApproval()).resolves.toMatchObject({
-        ok: false, code: 'REVIEW_DATA_INTEGRITY_FAILED', cause,
-      });
+      await expect(inTransaction((transaction) => (
+        operation.decide(reviewer, transaction, approvalCommand)
+      ))).rejects.toMatchObject({ code: 'REVIEW_DATA_INTEGRITY_FAILED', cause });
+      await expect(readDecisionSideEffects()).resolves.toEqual(undecidedState);
+      await expect(readDecisionQuotaState()).resolves.toEqual(quotaBefore);
     } finally {
       projection.mockRestore();
     }

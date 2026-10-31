@@ -239,7 +239,7 @@ export const EntryEditor = memo(function EntryEditor({
               type="button"
               size="sm"
               variant="destructive"
-              disabled={!editable || pending !== null}
+              disabled={!sectionEditable || pending !== null}
               onClick={() => setDeleteOpen(true)}
             >
               {translateCopy("entryeditor.deleteEntry")}</Button>

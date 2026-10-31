@@ -15,7 +15,7 @@ import { createEmptyLocalPreviewProjectionV1 } from '@daoyuan/previewer/view-mod
 
 import { createFixtureAppRouter } from '@daoyuan/config/testing/fixture-app-router';
 
-import { previewDetails, previewProjection, unavailable } from '@daoyuan/previewer/testing/preview-panel-fixture';
+import { previewDetails, previewProjection, unavailableActions } from '@daoyuan/previewer/testing/preview-panel-fixture';
 
 import './fixture.css';
 
@@ -47,22 +47,7 @@ const preview: PreviewPanelContentProps['preview'] = {
       return previewDetails.loadNode(request, options);
     },
   },
-  actions: {
-    activateTavernBridge: unavailable,
-    start: unavailable,
-    importCardFile: unavailable,
-    captureTavernSnapshot: unavailable,
-    setPackageIntent: unavailable,
-    selectComponent: unavailable,
-    repair: unavailable,
-    undo: unavailable,
-    resetChanges: unavailable,
-    applyDirectSwitch: unavailable,
-    applyPackageContent: unavailable,
-    prepareTavernApply: unavailable,
-    applyTavernPrepared: unavailable,
-    cancelTavernPrepared: unavailable,
-  },
+  actions: unavailableActions,
 };
 
 function Link({ href, ...props }: MobileShellLinkComponentProps) {
