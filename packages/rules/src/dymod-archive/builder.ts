@@ -39,7 +39,7 @@ import {
   type DymodArchiveVerificationContextV1,
 } from './closure';
 import {
-  readDymodArchive,
+  readOwnedDymodArchive,
   type DymodManifestSignatureVerifier,
   type VerifiedDymodArchive,
 } from './reader';
@@ -64,14 +64,20 @@ export type BuildDymodArchiveOptions = Readonly<{
   signatureVerifier: DymodManifestSignatureVerifier;
   verificationContext: DymodArchiveVerificationContextV1;
   signal?: AbortSignal;
+  /** The caller hands over the file bytes, so the build need not snapshot them. */
+  filesOwned?: boolean;
 }>;
 
 export type BuiltDymodArchive = VerifiedDymodArchive & Readonly<{
+  /** A private copy on every read. */
   artifactBytes: Uint8Array;
+  /** The archive's own bytes without a copy, which callers must not change. */
+  sharedArtifactBytes: Uint8Array;
 }>;
 
 function snapshotFiles(
   files: readonly DymodArchiveContentFile[],
+  filesOwned = false,
 ): readonly DymodArchiveContentFile[] {
   const { limits } = DYMOD_ARCHIVE_BUILD_PROFILE_V2;
   if (files.length + 1 > limits.maxArchiveEntries) {
@@ -116,7 +122,7 @@ function snapshotFiles(
   }
   const snapshots = files.map(({ path, bytes }) => Object.freeze({
     path,
-    bytes: Uint8Array.from(bytes),
+    bytes: filesOwned ? bytes : Uint8Array.from(bytes),
   }));
   snapshots.sort((left, right) => compareDymodUtf8Paths(left.path, right.path));
   return Object.freeze(snapshots);
@@ -162,8 +168,6 @@ async function assembleSignedDymodArchive(
   files: readonly DymodArchiveContentFile[],
   options: Omit<BuildDymodArchiveOptions, 'manifestSigner'>,
 ): Promise<BuiltDymodArchive> {
-  assertDymodArchiveClosure(manifest, files, options.verificationContext);
-
   const manifestBytes = encodeAndAssertArchiveSize(manifest, files);
 
   const filesByPath = new Map(files.map((file) => [file.path, file]));
@@ -182,20 +186,21 @@ async function assembleSignedDymodArchive(
     orderedFiles.push(file);
   }
 
+  // The writer's fresh buffer never leaves this function; callers get copies.
   const artifactBytes = await writeDymodArchiveContainer(orderedFiles, options.signal);
-  const verified = await readDymodArchive(artifactBytes, {
+  const verified = await readOwnedDymodArchive(artifactBytes, {
     expectedSigningKeyId: options.expectedSigningKeyId,
     signatureVerifier: options.signatureVerifier,
     verificationContext: options.verificationContext,
     signal: options.signal,
   });
-  const immutableArtifactBytes = Uint8Array.from(artifactBytes);
   return Object.freeze({
     ...verified,
     manifest: verified.manifest,
     get artifactBytes() {
-      return Uint8Array.from(immutableArtifactBytes);
+      return Uint8Array.from(artifactBytes);
     },
+    sharedArtifactBytes: artifactBytes,
   });
 }
 
@@ -214,7 +219,7 @@ export async function buildDymodArchive(
 ): Promise<BuiltDymodArchive> {
   options.signal?.throwIfAborted();
   // Limits are checked before any untrusted file bytes are duplicated.
-  const files = snapshotFiles(input.files);
+  const files = snapshotFiles(input.files, options.filesOwned);
   const manifestVersion = input.manifestVersion ?? 3;
   const schemas = manifestPayloadSchemas[manifestVersion];
   let payloadSourceSnapshot: DymodManifestPayloadSourceV1 | DymodManifestPayloadSourceV2 | DymodManifestPayloadSourceV3;
@@ -292,11 +297,13 @@ export async function rebuildSignedDymodArchive(
   options: Omit<BuildDymodArchiveOptions, 'manifestSigner'>,
 ): Promise<BuiltDymodArchive> {
   options.signal?.throwIfAborted();
-  const files = snapshotFiles(input.files);
+  const files = snapshotFiles(input.files, options.filesOwned);
   const manifest = dymodManifestCodec.decodeWire(input.manifest);
   if (manifest.signature.keyId !== options.expectedSigningKeyId) {
     throw new DymodArchiveError('SIGNATURE_INVALID', 'Manifest key differs from the frozen plan');
   }
   options.signatureVerifier.verify(manifest);
+  // A fresh build proved this closure before signing the same payload and files.
+  assertDymodArchiveClosure(manifest, files, options.verificationContext);
   return assembleSignedDymodArchive(manifest, files, options);
 }

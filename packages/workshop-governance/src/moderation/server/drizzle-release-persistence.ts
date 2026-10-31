@@ -361,6 +361,7 @@ async function mutateRelease(
 
   const lockedPackage = await lockPublishedPackage(
     transaction,
+    record.actor,
     record.command.packageRecordId,
   );
   if (lockedPackage.status !== 'found') {
