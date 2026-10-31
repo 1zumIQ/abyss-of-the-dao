@@ -52,7 +52,26 @@ export type WorkshopIdentityService<Transaction> =
     config: WorkshopIdentityKeyConfig,
     mutation: WorkshopProfileMutation<Transaction, Result>,
   ) => Promise<WorkshopIdentityMutationOutcome<Result>>;
+  withCallerLockedMutationActor: <Result>(
+    session: VerifiedAuthSession,
+    config: WorkshopIdentityKeyConfig,
+    mutation: WorkshopProfileMutation<Transaction, Result>,
+  ) => Promise<WorkshopIdentityMutationOutcome<Result>>;
 }>;
+
+function requireActiveMutationActor<Transaction, Result>(
+  mutation: WorkshopProfileMutation<Transaction, Result>,
+): WorkshopProfileMutation<Transaction, Result> {
+  return async (actor, transaction) => {
+    if (actor.status !== 'active') {
+      throw new WorkshopIdentityError(
+        'PROFILE_BANNED',
+        'The Workshop publisher profile is not active',
+      );
+    }
+    return mutation(actor, transaction);
+  };
+}
 
 export function createWorkshopIdentityService<Transaction>(
   persistence: WorkshopProfilePersistence<Transaction>,
@@ -86,15 +105,20 @@ export function createWorkshopIdentityService<Transaction>(
         ...lookup,
         profileId: workshopProfileIdSchema.parse(generateProfileId()),
         publisherId: derivePublisherId(session.principal.subject, config),
-      }, async (actor, transaction) => {
-        if (actor.status !== 'active') {
-          throw new WorkshopIdentityError(
-            'PROFILE_BANNED',
-            'The Workshop publisher profile is not active',
-          );
-        }
-        return mutation(actor, transaction);
+      }, requireActiveMutationActor(mutation));
+      return Object.freeze({
+        ...outcome.resolution,
+        result: outcome.result,
       });
+    },
+
+    async withCallerLockedMutationActor(rawSession, config, mutation) {
+      const { session, lookup } = createWorkshopIdentityLookup(rawSession, config, now);
+      const outcome = await persistence.withCallerLockedMutationProfile({
+        ...lookup,
+        profileId: workshopProfileIdSchema.parse(generateProfileId()),
+        publisherId: derivePublisherId(session.principal.subject, config),
+      }, requireActiveMutationActor(mutation));
       return Object.freeze({
         ...outcome.resolution,
         result: outcome.result,

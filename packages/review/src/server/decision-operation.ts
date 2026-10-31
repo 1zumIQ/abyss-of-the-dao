@@ -4,8 +4,8 @@ import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { reviewFeedbackSchemaV1 } from '@daoyuan/review/domain/feedback';
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import {
-  runCommittedWorkshopMutation,
-  type WorkshopRequestIdentity,
+  runCommittedCallerLockedWorkshopMutation,
+  type WorkshopCallerLockedRequestIdentity,
 } from '@daoyuan/workshop-governance/identity/server/request-actor';
 import {
   reviewSubmissionIdSchema,
@@ -313,19 +313,21 @@ type WorkshopReviewDecisionStep = (
 
 /**
  * Commits a reviewer decision, then starts the publication it approved.
- * Exact approval replays redrive the same publication idempotently.
+ * Exact approval replays redrive the same publication idempotently. The decision
+ * locks the reviewer and MOD owner Profiles in one order, so identity must not
+ * lock the reviewer first: reviewers of each other's MODs would deadlock.
  */
 export function createWorkshopReviewDecisionSubmission(
   decide: WorkshopReviewDecisionStep,
   startWorkflow: CommittedPublicationWorkflowStarter,
 ) {
   return async function submitReviewDecision(
-    identity: WorkshopRequestIdentity<WorkshopDatabaseTransaction>,
+    identity: WorkshopCallerLockedRequestIdentity<WorkshopDatabaseTransaction>,
     request: Request,
     command: ReviewDecisionRequestCommandV1,
     environment: Readonly<Record<string, string | undefined>>,
   ): Promise<ReviewDecisionMutation> {
-    const result = await runCommittedWorkshopMutation(
+    const result = await runCommittedCallerLockedWorkshopMutation(
       identity,
       request,
       (actor, transaction) => decide(actor, transaction, command),

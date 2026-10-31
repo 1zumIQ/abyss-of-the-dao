@@ -98,6 +98,14 @@ function rethrowProfilePersistenceError(error: unknown): never {
   throw error;
 }
 
+function rethrowProfileMutationError(error: unknown): never {
+  if (error instanceof WorkshopProfileMutationRollback) {
+    transferFailurePhase(error, error.reason);
+    throw error.reason;
+  }
+  return rethrowProfilePersistenceError(error);
+}
+
 function needsAvatarRepair(
   profile: WorkshopProfileRow,
   lookup: ReturnType<typeof validateWorkshopProfileLookup>,
@@ -381,7 +389,7 @@ export function createDrizzleProfilePersistence(
     );
   }
   const readOnlyPersistence = createDrizzleReadOnlyProfilePersistence(execute);
-  return Object.freeze({
+  const persistence: WorkshopProfilePersistence<WorkshopDatabaseTransaction> = Object.freeze({
     findProfile: readOnlyPersistence.findProfile,
 
     async findMaintainedProfile(rawLookup) {
@@ -563,12 +571,47 @@ export function createDrizzleProfilePersistence(
           result: outcome.result,
         });
       } catch (error) {
-        if (error instanceof WorkshopProfileMutationRollback) {
-          transferFailurePhase(error, error.reason);
-          throw error.reason;
-        }
-        return rethrowProfilePersistenceError(error);
+        return rethrowProfileMutationError(error);
+      }
+    },
+
+    async withCallerLockedMutationProfile(rawInput, mutation) {
+      const lookup = runFailurePhaseSync(
+        'profile_prepare', () => validateWorkshopProfileLookup(rawInput),
+      );
+      const maintained = await persistence.findMaintainedProfile(rawInput);
+      if (!maintained) return persistence.withMutationProfile(rawInput, mutation);
+      try {
+        return await execute((database) => runProfileTransaction(
+          database,
+          async (transaction) => {
+            const current = await resolveWorkshopReadOnlyProfile(transaction, lookup);
+            if (!current) {
+              throw new WorkshopIdentityError(
+                'IDENTITY_CONFLICT',
+                'Workshop profile disappeared during identity resolution',
+              );
+            }
+            await assertProfileUsageExists(transaction, current.actor.profileId);
+            const result = await runFailurePhase(
+              'profile_mutation', async () => unwrapMutationDecision(
+                await mutation(current.actor, transaction),
+              ),
+            );
+            return Object.freeze({
+              resolution: Object.freeze({
+                actor: current.actor,
+                created: false,
+                lookupKeyRotated: maintained.lookupKeyRotated,
+              }),
+              result,
+            });
+          },
+        ));
+      } catch (error) {
+        return rethrowProfileMutationError(error);
       }
     },
   });
+  return persistence;
 }
