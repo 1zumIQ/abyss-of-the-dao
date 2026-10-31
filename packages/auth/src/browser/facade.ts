@@ -1824,7 +1824,7 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
         if (!attempt.flow.isActive() || attempt.resultAccepted) return;
         let sessionOutcome: SessionLoadOutcome | undefined;
         const resolved = storageAccess?.granted
-          ? (await this.#adoptPrimarySession()).sessionReady
+          ? (await this.#adoptPrimarySession({ signal: attempt.flow.signal })).sessionReady
           : (
               (sessionOutcome = await this.#loadSession({ force: true }))
                 .kind === 'authenticated'
@@ -2119,15 +2119,16 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
         this.#dropDpopMemory();
       } else if (persistent.credential) {
         const cleared = await this.#ports.dpopStorage.clear(persistent.generation);
-        if (generation !== this.#sessionRequestGeneration) return false;
-        if (cleared.kind === 'failure') {
-          this.#rejectPersistentDpopGeneration(persistent.generation);
-        } else {
-          this.#adoptPersistentDpopState(cleared.state);
-          if (cleared.kind === 'committed') {
-            this.#ports.sessionBroadcast.broadcast();
+        // Storage settled whether or not this read is still current. Memory that
+        // already left this generation holds something newer than the result.
+        if (this.#persistentDpopState?.generation === persistent.generation) {
+          if (cleared.kind === 'failure') {
+            this.#rejectPersistentDpopGeneration(persistent.generation);
+          } else {
+            this.#adoptPersistentDpopState(cleared.state);
           }
         }
+        if (cleared.kind === 'committed') this.#ports.sessionBroadcast.broadcast();
       }
     }
     if (signal?.aborted || generation !== this.#sessionRequestGeneration) return false;
@@ -2295,6 +2296,8 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
   #adoptPersistentDpopState(
     state: AuthDpopPersistentState,
   ): AuthDpopPersistentState {
+    // A pending read may have fetched its record before this state was stored.
+    this.#persistentDpopRead = undefined;
     if (
       this.#rejectedPersistentDpopGeneration
       && state.generation !== this.#rejectedPersistentDpopGeneration
