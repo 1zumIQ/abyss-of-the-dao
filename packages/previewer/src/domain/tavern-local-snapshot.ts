@@ -1,11 +1,11 @@
 import {
-  encodeWorkshopTavernSnapshotBytesV6,
+  encodeWorkshopTavernSnapshotBytes,
   normalizeWorkshopTavernSnapshot,
   projectWorkshopTavernRegexObservableV2,
   projectWorkshopTavernWorldbookObservableV2,
   type WorkshopTavernObservedRegexV1,
   type WorkshopTavernObservedWorldbookEntryV2,
-  type WorkshopTavernSnapshotV4,
+  type WorkshopTavernSnapshotV5,
 } from '@daoyuan/domain/tavern';
 
 import type { LocalJsonObject } from './bounded-json';
@@ -96,7 +96,7 @@ function projectWorldbook(
 function projectRegex(
   regex: WorkshopTavernObservedRegexV1,
   sourceIndex: number,
-  execution: WorkshopTavernSnapshotV4['environment']['regexExecution'],
+  execution: WorkshopTavernSnapshotV5['environment']['regexExecution'],
 ): LocalRegexProjectionV1 {
   return Object.freeze({
     kind: 'regex',
@@ -128,7 +128,7 @@ export function createLocalSnapshotFromWorkshopTavern(
   input: unknown,
 ): LocalSnapshotV1 {
   const snapshot = normalizeWorkshopTavernSnapshot(input);
-  const bytes = encodeWorkshopTavernSnapshotBytesV6(snapshot);
+  const bytes = encodeWorkshopTavernSnapshotBytes(snapshot);
   return createLocalSnapshotFromVerifiedWorkshopTavern(snapshot, bytes.byteLength);
 }
 
@@ -138,7 +138,7 @@ export function createLocalSnapshotFromWorkshopTavern(
  * clone on the memory-sensitive Tavern ingress path.
  */
 export function createLocalSnapshotFromVerifiedWorkshopTavern(
-  snapshot: WorkshopTavernSnapshotV4,
+  snapshot: WorkshopTavernSnapshotV5,
   transferredBytes: number,
 ): LocalSnapshotV1 {
   const localEntries = snapshot.worldbookEntries.length

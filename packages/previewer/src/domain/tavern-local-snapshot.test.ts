@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   decodeWorkshopTavernSnapshotBytes,
   encodeWorkshopTavernSnapshotBytesV3,
-  encodeWorkshopTavernSnapshotBytesV6,
+  encodeWorkshopTavernSnapshotBytes,
   normalizeWorkshopTavernSnapshot,
 } from '@daoyuan/domain/tavern';
 import { observeTavernHelperScriptTreesV1 } from '@daoyuan/domain/tavern/helper-script';
@@ -161,7 +161,7 @@ describe('Workshop Tavern local snapshot projection', () => {
     expect(local.projection.worldbooks[3_499]?.locator?.sourceId).toBe(3_499);
     expect(local.resourceUsage).toEqual({
       // The current encoding of the normalized snapshot.
-      utf8Bytes: encodeWorkshopTavernSnapshotBytesV6(normalizeWorkshopTavernSnapshot(input)).byteLength,
+      utf8Bytes: encodeWorkshopTavernSnapshotBytes(normalizeWorkshopTavernSnapshot(input)).byteLength,
       worldbookEntries: 3_500,
       regexEntries: 1,
       scriptEntries: 0,

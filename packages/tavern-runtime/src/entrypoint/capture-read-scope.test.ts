@@ -271,6 +271,101 @@ describe('Workshop Tavern capture read scope', () => {
     expect(tavern.writes).toEqual([]);
   });
 
+  it('captures a stored entry without recursion switches through the owner bridge', async () => {
+    const tavern = createTavern();
+    const { excludeRecursion, preventRecursion, ...stored } = persistedWorldbookEntry();
+    void excludeRecursion;
+    void preventRecursion;
+    tavern.state.worldbooks.set('First', { entries: { 1: stored }, hostOnly: { revision: 1 } });
+
+    const { entries } = await tavern.adapter.createReadScope().readWorldbook('First');
+
+    expect(entries[0]?.recursion).toMatchObject({ preventIncoming: false, preventOutgoing: false });
+  });
+
+  it('rejects a stored at_depth entry without a depth through the owner bridge', async () => {
+    const tavern = createTavern();
+    const { depth, ...stored } = persistedWorldbookEntry();
+    void depth;
+    tavern.state.worldbooks.set('First', { entries: { 1: stored }, hostOnly: { revision: 1 } });
+
+    await expect(tavern.adapter.createReadScope().readWorldbook('First')).rejects.toMatchObject({
+      diagnostic: {
+        stage: 'content-projection',
+        field: 'worldbook-entry',
+        reason: 'source-worldbook-ledger-mismatch',
+      },
+    });
+  });
+
+  it('skips third-party entries the owner bridge cannot order or project', async () => {
+    const tavern = createTavern();
+    const { position, ...noPosition } = persistedWorldbookEntry({ uid: 356, comment: 'Third-party', displayIndex: 2 });
+    void position;
+    const { displayIndex, ...unordered } = persistedWorldbookEntry({ uid: 'x', comment: 'Unordered' });
+    void displayIndex;
+    tavern.state.worldbooks.set('First', {
+      entries: {
+        ok: persistedWorldbookEntry(),
+        malformed: noPosition,
+        unordered,
+        scalar: 'not an entry' as unknown as Readonly<Record<string, unknown>>,
+      },
+      hostOnly: { revision: 1 },
+    });
+
+    const projection = await tavern.adapter.createReadScope()
+      .readWorldbook('First', { skipUnusableEntries: true });
+
+    expect(projection.entries.map(({ uid }) => uid)).toEqual([1]);
+    expect(projection.skippedEntries).toEqual([
+      { uid: 356, name: 'Third-party' },
+      { uid: null, name: 'Unordered' },
+      { uid: null, name: null },
+    ]);
+    expect(tavern.writes).toEqual([]);
+  });
+
+  it('does not read an ID SillyTavern assigned in memory as unsynchronized Regex', async () => {
+    const tavern = createTavern();
+    const stored = { scriptName: 'No ID', findRegex: '/x/' };
+    type StoredRegexes = typeof tavern.state.regexes;
+    tavern.state.regexes = [stored] as unknown as StoredRegexes;
+    tavern.syncCharacter();
+    tavern.memory.characters[1].data.extensions.regex_scripts = [
+      { ...stored, id: 'assigned-in-memory' },
+    ] as unknown as StoredRegexes;
+
+    const capture = await tavern.adapter.createReadScope().captureCharacterRegexes();
+
+    expect(capture.rawRegexes).toEqual([stored]);
+    expect(capture.regexes).toEqual([]);
+    expect(capture.skippedRegexes).toEqual([{ uid: null, name: 'No ID' }]);
+  });
+
+  it('keeps a control entry without recursion switches usable in the ownership scan', async () => {
+    const tavern = createTavern();
+    const name = 'DaoYuan Workshop · absent switches';
+    const control = createWorkshopTavernControlEntry('binding', 7, {
+      kind: 'character-binding',
+      installationId: '123e4567-e89b-42d3-a456-426614174000',
+      characterId: 'character.png',
+    });
+    const { excludeRecursion, preventRecursion, ...stored } = persistedWorldbookEntry({
+      uid: control.uid, comment: control.name, extra: control.extra, disable: true, content: '',
+    });
+    void excludeRecursion;
+    void preventRecursion;
+    tavern.state.additional.push(name);
+    tavern.memory.additional.push(name);
+    tavern.state.worldbooks.set(name, { entries: { control: stored }, hostOnly: { revision: 1 } });
+
+    const scan = await tavern.adapter.createReadScope().scanOwnership();
+
+    expect(scan.ownershipWorldbooks.find((book) => book.name === name)?.controls)
+      .toMatchObject([{ kind: 'binding', status: 'valid' }]);
+  });
+
   it.each(['First', 'DaoYuan Workshop · duplicate'])(
     'rejects duplicate names for a current read target: %s', async (name) => {
       const tavern = createTavern({ worldbookNames: ['First', name, name] });
@@ -483,9 +578,7 @@ describe('Workshop Tavern capture read scope', () => {
 
   it.each([
     ['too many current bindings', Array.from({ length: 1_025 }, (_, index) => `Additional ${index}`)],
-    ['empty name', ['']],
     ['control character in name', ['Worldbook\u0000']],
-    ['duplicate name', ['First', 'First']],
   ] as const)('rejects %s without weakening the current target boundary', async (_label, additional) => {
     const tavern = createTavern();
     tavern.state.additional = [...additional];
@@ -494,6 +587,17 @@ describe('Workshop Tavern capture read scope', () => {
     await expect(tavern.adapter.createReadScope().scanOwnership()).rejects.toMatchObject({
       diagnostic: { stage: 'ownership-scan', field: 'worldbook-bindings' },
     });
+    expect(tavern.writes).toEqual([]);
+  });
+
+  it('reads additional bindings as the distinct, non-empty set SillyTavern uses', async () => {
+    const tavern = createTavern();
+    tavern.state.additional = ['First', '', 'First', 'Second'];
+    tavern.memory.additional = ['First', '', 'First', 'Second'];
+
+    const { bindings } = await tavern.adapter.createReadScope().scanOwnership();
+
+    expect(bindings.additional).toEqual(['First', 'Second']);
     expect(tavern.writes).toEqual([]);
   });
 

@@ -744,6 +744,11 @@ const diagnosticDetailSchema = z.discriminatedUnion('kind', [
     ),
   }),
   z.object({
+    kind: z.literal('third-party-entry'),
+    name: diagnosticDetailValueSchema.nullable(),
+    uid: safeCountSchema.nullable(),
+  }),
+  z.object({
     kind: z.literal('locator'),
     sourceType: diagnosticDetailSourceTypeSchema,
     name: diagnosticDetailValueSchema.nullable(),
