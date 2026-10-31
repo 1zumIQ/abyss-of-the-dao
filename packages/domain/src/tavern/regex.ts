@@ -44,6 +44,15 @@ export const workshopTavernRegexSchemaV2 =
   });
 
 /**
+ * How SillyTavern reads a stored Regex switch: its engine skips a script whose
+ * `disabled` is truthy, so any other value, including none, runs it. Every
+ * reader of a stored Regex uses this, whatever its source.
+ */
+export function workshopTavernRegexEnabledFromDisabled(disabled: unknown): boolean {
+  return !disabled;
+}
+
+/**
  * Character snapshots observe host-compatible identities and numeric behavior.
  * NaN is intentionally rejected here and normalized at the SillyTavern owner.
  */
