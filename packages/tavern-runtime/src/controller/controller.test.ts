@@ -53,6 +53,7 @@ import type {
   WorkshopTavernCharacterScriptMutation,
   WorkshopTavernOwnershipScan,
   WorkshopTavernReadFreshness,
+  WorkshopTavernRegexCollection,
   WorkshopTavernWorldbookProjection,
   WorkshopTavernWorldbookEnabledChange,
 } from '../adapters';
@@ -549,17 +550,17 @@ class FakeAdapter implements WorkshopTavernAdapter {
     this.afterScriptMutation?.();
   }
 
-  async readGlobalRegexes(): Promise<readonly WorkshopTavernObservedRegexV1[]> {
+  async readGlobalRegexes(): Promise<WorkshopTavernRegexCollection> {
     if (this.failGlobalRegex) throw new Error('fixture global Regex failure');
-    return clone(this.state.externalRegexes
+    return clone({ regexes: this.state.externalRegexes
       .filter(({ scope }) => scope === 'global')
-      .map(({ regex }) => regex));
+      .map(({ regex }) => regex) });
   }
 
-  async readPresetRegexes(): Promise<readonly WorkshopTavernObservedRegexV1[]> {
-    return clone(this.state.externalRegexes
+  async readPresetRegexes(): Promise<WorkshopTavernRegexCollection> {
+    return clone({ regexes: this.state.externalRegexes
       .filter(({ scope }) => scope === 'preset')
-      .map(({ regex }) => regex));
+      .map(({ regex }) => regex) });
   }
 
   async readEnvironment() {

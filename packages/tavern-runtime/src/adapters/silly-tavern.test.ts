@@ -716,9 +716,9 @@ describe('SillyTavern Workshop adapter', () => {
         getWorkshopGlobalRegexes: () => regexes,
         getWorkshopPresetRegexes: () => regexes,
       });
-      const observed = await (scope === 'character'
-        ? adapter.readCharacterRegexes()
-        : scope === 'global' ? adapter.readGlobalRegexes() : adapter.readPresetRegexes());
+      const observed = scope === 'character'
+        ? await adapter.readCharacterRegexes()
+        : (await (scope === 'global' ? adapter.readGlobalRegexes() : adapter.readPresetRegexes())).regexes;
 
       expect(observed.map(({ id }) => id)).toEqual(regexes.map(({ id }) => id));
       expect(observed.every(({ enabled }) => !enabled)).toBe(true);
@@ -1264,10 +1264,32 @@ describe('SillyTavern Workshop adapter', () => {
       getWorkshopPresetRegexes: () => raw,
     });
 
-    const regexes = await (scope === 'global' ? adapter.readGlobalRegexes() : adapter.readPresetRegexes());
+    const collection = await (scope === 'global' ? adapter.readGlobalRegexes() : adapter.readPresetRegexes());
 
-    expect(regexes.map(({ id }) => id)).toEqual([rawRegex().id]);
+    expect(collection.regexes.map(({ id }) => id)).toEqual([rawRegex().id]);
+    // The skipped items make the scope incomplete, so they are always returned.
+    expect(collection.skippedRegexes).toEqual([
+      { uid: null, name: rawRegex().scriptName },
+      { uid: null, name: null },
+    ]);
   });
+
+  it.each(['global', 'preset'] as const)(
+    'skips a malformed %s Regex even when it carries a Workshop marker', async (scope) => {
+      const raw = [{ ...rawRegex(), id: 'marked', scriptName: CLAIMED_REGEX_NAME, findRegex: 42 }, rawRegex()];
+      const adapter = createSillyTavernWorkshopAdapter({
+        ...createHost({ Current: [] }),
+        getWorkshopGlobalRegexes: () => raw,
+        getWorkshopPresetRegexes: () => raw,
+      });
+
+      const collection = await (scope === 'global' ? adapter.readGlobalRegexes() : adapter.readPresetRegexes());
+
+      // Workshop installs no global or preset Regex, so the marker claims nothing there.
+      expect(collection.regexes.map(({ id }) => id)).toEqual([rawRegex().id]);
+      expect(collection.skippedRegexes).toEqual([{ uid: null, name: CLAIMED_REGEX_NAME.slice(0, 80) }]);
+    },
+  );
 
   it('classifies a malformed bridge response apart from stored content', async () => {
     const adapter = createSillyTavernWorkshopAdapter({
@@ -1387,11 +1409,12 @@ describe('SillyTavern Workshop adapter', () => {
       getWorkshopGlobalRegexes: () => [{ ...rawRegex(), scriptName: 'global' }],
       getWorkshopPresetRegexes: () => [{ ...rawRegex(), scriptName: 'preset' }],
     });
-    const regexes = scope === 'global'
+    const collection = scope === 'global'
       ? await adapter.readGlobalRegexes()
       : await adapter.readPresetRegexes();
 
-    expect(regexes).toMatchObject([{
+    expect(collection.skippedRegexes).toBeUndefined();
+    expect(collection.regexes).toMatchObject([{
       scriptName: scope,
       destination: { display: true, prompt: true },
       substituteRegex: 2,

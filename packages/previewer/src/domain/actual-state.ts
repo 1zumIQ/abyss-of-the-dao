@@ -952,12 +952,11 @@ function tavernEnvironmentDiagnostics(
     diagnostics.push(diagnostic('TAVERN_CHARACTER_SCRIPTS_DISABLED'));
   }
 
+  // Every captured entry is evidence, including those of a partly read scope,
+  // whose missing items its coverage reports.
   for (const { effectiveEnabled, scope, regex } of snapshot.externalRegexes) {
     const characterNames = characterNamesById.get(regex.id);
-    if (
-      !effectiveEnabled || characterNames === undefined
-      || !(scope === 'global' ? snapshot.coverage.globalRegexes : snapshot.coverage.presetRegexes)
-    ) continue;
+    if (!effectiveEnabled || characterNames === undefined) continue;
     diagnostics.push(diagnostic('TAVERN_EXTERNAL_REGEX_ID_CONFLICT', [{
       kind: 'regex-conflict', id: regex.id, characterNames: Object.freeze(characterNames),
       externalName: regex.scriptName, scope,
