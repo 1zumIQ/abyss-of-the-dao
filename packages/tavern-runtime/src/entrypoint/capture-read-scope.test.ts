@@ -318,10 +318,10 @@ describe('Workshop Tavern capture read scope', () => {
       .readWorldbook('First', { skipUnusableEntries: true });
 
     expect(projection.entries.map(({ uid }) => uid)).toEqual([1]);
-    expect(projection.skippedEntries).toEqual([
-      { uid: 356, name: 'Third-party' },
-      { uid: null, name: 'Unordered' },
-      { uid: null, name: null },
+    expect(projection.unusableItems).toEqual([
+      { position: 2, id: 356, name: 'Third-party', enabled: true },
+      { position: 3, id: null, name: 'Unordered', enabled: true },
+      { position: 4, id: null, name: null, enabled: null },
     ]);
     expect(tavern.writes).toEqual([]);
   });
@@ -340,7 +340,7 @@ describe('Workshop Tavern capture read scope', () => {
 
     expect(capture.rawRegexes).toEqual([stored]);
     expect(capture.regexes).toEqual([]);
-    expect(capture.skippedRegexes).toEqual([{ uid: null, name: 'No ID' }]);
+    expect(capture.unusableItems).toEqual([{ position: 1, id: null, name: 'No ID', enabled: true }]);
   });
 
   it('keeps a control entry without recursion switches usable in the ownership scan', async () => {
@@ -392,7 +392,9 @@ describe('Workshop Tavern capture read scope', () => {
       disabledExtensions: null, character_allowed_regex: null, preset_allowed_regex: null,
       regex: [{ id: 'global', scriptName: 'Global', placement: [1] }],
     } });
-    expect(await tavern.adapter.readGlobalRegexes()).toMatchObject([{ id: 'global' }]);
+    expect(await tavern.adapter.readGlobalRegexes()).toEqual({
+      regexes: [expect.objectContaining({ id: 'global' })], unusableItems: [],
+    });
     expect((await tavern.adapter.readEnvironment()).coverage.regexExecution).toBe(false);
   });
 
@@ -404,9 +406,99 @@ describe('Workshop Tavern capture read scope', () => {
         readPresetExtensionField: () => [{ id: 'preset', scriptName: 'Preset', placement: [2] }],
       },
     });
-    expect(await tavern.adapter.readPresetRegexes()).toMatchObject([{ id: 'preset' }]);
+    expect(await tavern.adapter.readPresetRegexes()).toEqual({
+      regexes: [expect.objectContaining({ id: 'preset' })], unusableItems: [],
+    });
     await expect(tavern.adapter.readGlobalRegexes()).rejects.toBeInstanceOf(WorkshopTavernAdapterError);
   });
+
+  /** One capture through the real owner bridge, adapter and controller. */
+  async function captureSnapshot(tavern: ReturnType<typeof createTavern>) {
+    const channelId = 'channel_0123456789';
+    const sessionNonce = 'session_0123456789';
+    let nextId = 0;
+    const controller = new WorkshopTavernController({
+      adapter: tavern.adapter,
+      artifactVerifier: { verify: async () => { throw new Error('Capture does not verify artifacts'); } },
+      channelId,
+      sessionNonce,
+      releaseId: 'local-test',
+      generation: 1,
+      createOpaqueId: () => `opaque_${String(++nextId).padStart(8, '0')}`,
+      createInstallationId: () => '123e4567-e89b-42d3-a456-426614174001',
+    });
+    const emitted: WorkshopTavernHostMessage[] = [];
+    await controller.handle({
+      source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE, channelId, sessionNonce,
+      type: 'capture-snapshot', actionId: 'action_capture_0001',
+    }, (event) => { emitted.push(event); });
+    const event = emitted.at(-1);
+    if (event?.type !== 'snapshot') throw new TypeError('Expected a snapshot');
+    return {
+      snapshot: decodeWorkshopTavernSnapshotBytes(event.snapshotBytes),
+      wireVersion: (JSON.parse(new TextDecoder().decode(event.snapshotBytes)) as { schemaVersion: number })
+        .schemaVersion,
+    };
+  }
+
+  const externalScopeFixture = (scope: 'global' | 'preset', raw: readonly unknown[]) => (
+    scope === 'global'
+      ? { extensionSettings: { regex: raw } }
+      : { preset: {
+          apiId: 'test-api', getSelectedPresetName: () => 'Active', readPresetExtensionField: () => raw,
+        } }
+  );
+
+  it.each(['global', 'preset'] as const)(
+    'accounts for every %s Regex in a capture, unusable ones included',
+    async (scope) => {
+      const characterRegexId = '123e4567-e89b-42d3-a456-426614174000';
+      const tavern = createTavern(externalScopeFixture(scope, [
+        { id: characterRegexId, scriptName: 'Unusable', placement: [4] },
+        // SillyTavern runs a script whose switch is falsy.
+        { id: 'numeric', scriptName: 'Numeric switch', disabled: 0, placement: [1] },
+        { id: 'usable', scriptName: 'Usable', placement: [2] },
+        // Text the snapshot cannot carry costs only its own item.
+        { id: '\ud83d', scriptName: 'Surrogate \ud83d', placement: [1] },
+      ]));
+
+      const { snapshot, wireVersion } = await captureSnapshot(tavern);
+
+      expect(wireVersion).toBe(6);
+      expect(snapshot.regexes.map(({ regex }) => regex.id)).toEqual([characterRegexId]);
+      expect(snapshot.externalRegexes).toEqual([
+        { scope, regex: expect.objectContaining({ id: 'numeric', enabled: true }) },
+        { scope, regex: expect.objectContaining({ id: 'usable' }) },
+      ]);
+      // The unusable item keeps the ID it shares with the character Regex.
+      const collection = scope === 'global' ? 'globalRegexes' : 'presetRegexes';
+      expect(snapshot.unusableItems).toEqual([
+        { scope: collection, position: 1, id: characterRegexId, name: 'Unusable', enabled: true },
+        { scope: collection, position: 4, id: null, name: 'Surrogate  ', enabled: true },
+      ]);
+      // The collection is accounted for item by item.
+      expect(snapshot.coverage).toMatchObject({ globalRegexes: true, presetRegexes: true });
+      expect(snapshot.diagnostics).toEqual([]);
+    },
+  );
+
+  it.each(['global', 'preset'] as const)(
+    'captures a %s Regex switch the host stores as a number',
+    async (scope) => {
+      const tavern = createTavern(externalScopeFixture(scope, [
+        { id: 'numeric', scriptName: 'Numeric switch', disabled: 1, placement: [1] },
+      ]));
+
+      const { snapshot } = await captureSnapshot(tavern);
+
+      expect(snapshot.unusableItems).toEqual([]);
+      expect(snapshot.externalRegexes).toEqual([
+        { scope, regex: expect.objectContaining({ id: 'numeric', enabled: false }) },
+      ]);
+      expect(snapshot.coverage).toMatchObject({ globalRegexes: true, presetRegexes: true });
+      expect(snapshot.diagnostics).toEqual([]);
+    },
+  );
 
   it('captures execution without global Regex content or an inactive preset allowlist', async () => {
     const tavern = createTavern({ extensionSettings: { regex: 'invalid', preset_allowed_regex: null } });

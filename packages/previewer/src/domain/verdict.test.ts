@@ -236,6 +236,18 @@ describe('local preview verdict', () => {
     });
   });
 
+  it.each(['globalRegexes', 'presetRegexes'] as const)(
+    'withholds a clean verdict while only the %s scope is partly read', (scope) => {
+      expect(evaluateLocalPreviewVerdictV1({
+        state: createLocalPreviewProposalStateV1(actual({
+          coverage: { ...COMPLETE_COVERAGE, [scope]: false },
+        })),
+        phase: 'complete',
+        closureComplete: true,
+      })).toMatchObject({ verdict: 'valid-with-warnings', diagnosticCodes: [] });
+    },
+  );
+
   it('classifies completed blocking checks as invalid and warnings as non-blocking', () => {
     const state = createLocalPreviewProposalStateV1(actual());
     expect(evaluateLocalPreviewVerdictV1({

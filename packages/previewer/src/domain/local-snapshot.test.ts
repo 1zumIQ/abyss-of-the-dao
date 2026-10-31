@@ -195,7 +195,10 @@ describe('V1 local snapshot adapter', () => {
     card.data.extensions.regex_scripts = [
       { id: regexId, scriptName: 'valid', disabled: false },
       { id: regexId.toUpperCase(), scriptName: 'bad locator', disabled: true },
+      // SillyTavern runs a script whose switch is absent or falsy.
       { id: regexId, scriptName: 'missing switch' },
+      { id: regexId, scriptName: 'numeric switch', disabled: 0 },
+      null,
     ];
 
     const snapshot = decodeLocalSnapshotBytes(encode(card));
@@ -251,8 +254,25 @@ describe('V1 local snapshot adapter', () => {
         kind: 'regex',
         sourceIndex: 2,
         locator: { sourceId: regexId, sourceName: 'missing switch' },
+        enabled: true,
+        diagnostics: [],
+      },
+      {
+        kind: 'regex',
+        sourceIndex: 3,
+        locator: { sourceId: regexId, sourceName: 'numeric switch' },
+        enabled: true,
+        diagnostics: [],
+      },
+      {
+        kind: 'regex',
+        sourceIndex: 4,
+        locator: null,
         enabled: null,
-        diagnostics: [{ code: 'LOCAL_REGEX_ENABLED_INVALID' }],
+        diagnostics: [
+          { code: 'LOCAL_REGEX_LOCATOR_INVALID' },
+          { code: 'LOCAL_REGEX_ENABLED_INVALID' },
+        ],
       },
     ]);
     expect(snapshot.raw).toMatchObject({
