@@ -57,7 +57,8 @@ async function openNotificationCenter(page: Page, testInfo: TestInfo) {
     await page.getByRole('button', { name: /^Notifications(?:, \d+ unread)?$/ }).click();
   }
   // The list has joined its two sockets once it shows neither a skeleton nor a failure.
-  const list = page.getByRole('region', { name: 'Notifications', exact: true });
+  // The toast layer is a region with the same name.
+  const list = page.getByRole('region', { name: 'Notifications', exact: true }).and(page.locator(':not([data-app-toast-layer])'));
   await expect(list).toBeVisible();
   await expect(list.getByRole('status')).toHaveCount(0);
   await expect(list.getByRole('alert')).toHaveCount(0);
@@ -101,7 +102,7 @@ test('admin previews, publishes, edits and deletes through the Wiki origin', asy
   // A site-wide notice reaches another account's notification center.
   await context.addCookies([accounts.member.cookie]);
   await openNotificationCenter(page, testInfo);
-  await page.getByRole('button', { name: new RegExp(title) }).click();
+  await page.getByRole('button', { name: new RegExp(`^${title}`) }).click();
   await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible();
   await expect(page.getByText('Site-wide', { exact: true })).toBeVisible();
 
@@ -160,11 +161,11 @@ test('personal poll preview stays inert and its recipient can vote', async ({ pa
 
   // The publishing admin is not the recipient of this private notification.
   await openNotificationCenter(page, testInfo);
-  await expect(page.getByRole('button', { name: new RegExp(title) })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: new RegExp(`^${title}`) })).toHaveCount(0);
 
   await context.addCookies([accounts.member.cookie]);
   await openNotificationCenter(page, testInfo);
-  await page.getByRole('button', { name: new RegExp(title) }).click();
+  await page.getByRole('button', { name: new RegExp(`^${title}`) }).click();
   await page.getByRole('radio', { name: 'First choice', exact: true }).check();
   await page.getByRole('button', { name: 'Submit vote', exact: true }).click();
   await expect(page.getByText('Vote submitted.', { exact: true })).toBeVisible();

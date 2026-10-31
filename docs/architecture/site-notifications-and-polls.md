@@ -91,7 +91,7 @@ Browsers hide a refused upgrade's status, so after a failed handshake the client
 
 ### Client lifecycle
 
-The badge shows from a per-account localStorage value at once. Sockets connect after about 3 seconds, or immediately when the center opens, so a page the visitor leaves at once costs nothing. Reconnection uses jittered backoff up to 30 seconds and pauses while hidden. A visible tab pings every 45 seconds, and once on becoming visible with a 3-second deadline. Hidden tabs keep their sockets, because hibernated sockets are nearly free while reconnecting costs an upgrade. There is no multi-tab sharing; `mark` events keep an account's tabs in step.
+The badge shows from a per-account localStorage value at once. Sockets connect after about 3 seconds, or immediately when the center opens, so a page the visitor leaves at once costs nothing. Reconnection uses jittered backoff up to 30 seconds, resets only after a socket has stayed open for 10 seconds, and pauses while hidden. A visible tab pings every 45 seconds, and once on becoming visible with a 3-second deadline. Hidden tabs keep their sockets, because hibernated sockets are nearly free while reconnecting costs an upgrade. There is no multi-tab sharing; `mark` events keep an account's tabs in step.
 
 ## Retirement of the earlier system
 
@@ -110,6 +110,6 @@ To roll back before a tombstone, roll back Wiki and Workshop and remove the rout
 
 ## Verification
 
-`src/worker/worker.workerd.test.ts` runs the real Worker, Durable Objects, service binding and sockets in workerd through `testing/worker-harness.ts`: admission, tickets, account isolation, ballots and ranks, marks, expiry, administration and delivery after hibernation. UI and store tests drive a fake socket server. `pnpm test:e2e:notifications:preview` exercises publishing, audience visibility and voting against Preview. Run it only after the Preview deployment exists; it has not yet run against this design.
+`src/worker/worker.workerd.test.ts` runs the real Worker, Durable Objects, service binding and sockets in workerd through `testing/worker-harness.ts`: admission, tickets, account isolation, ballots and ranks, marks, expiry, administration and delivery after hibernation. UI and store tests drive a fake socket server. `pnpm test:e2e:notifications:preview` exercises publishing, audience visibility and voting through the local stack on the Preview database, with notification Durable Objects held locally.
 
 Unverified until deployed: real CPU per upgrade, the route precedence above, and behavior on devices.
