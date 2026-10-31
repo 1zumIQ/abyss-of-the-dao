@@ -271,6 +271,52 @@ describe('Workshop Tavern capture read scope', () => {
     expect(tavern.writes).toEqual([]);
   });
 
+  it('captures a stored entry without recursion switches through the owner bridge', async () => {
+    const tavern = createTavern();
+    const { excludeRecursion, preventRecursion, ...stored } = persistedWorldbookEntry();
+    void excludeRecursion;
+    void preventRecursion;
+    tavern.state.worldbooks.set('First', { entries: { 1: stored }, hostOnly: { revision: 1 } });
+
+    const { entries } = await tavern.adapter.createReadScope().readWorldbook('First');
+
+    expect(entries[0]?.recursion).toMatchObject({ preventIncoming: false, preventOutgoing: false });
+  });
+
+  it('rejects a stored at_depth entry without a depth through the owner bridge', async () => {
+    const tavern = createTavern();
+    const { depth, ...stored } = persistedWorldbookEntry();
+    void depth;
+    tavern.state.worldbooks.set('First', { entries: { 1: stored }, hostOnly: { revision: 1 } });
+
+    await expect(tavern.adapter.createReadScope().readWorldbook('First')).rejects.toMatchObject({
+      diagnostic: { stage: 'content-projection', field: 'worldbook-entry', reason: 'schema-invalid' },
+    });
+  });
+
+  it('keeps a control entry without recursion switches usable in the ownership scan', async () => {
+    const tavern = createTavern();
+    const name = 'DaoYuan Workshop · absent switches';
+    const control = createWorkshopTavernControlEntry('binding', 7, {
+      kind: 'character-binding',
+      installationId: '123e4567-e89b-42d3-a456-426614174000',
+      characterId: 'character.png',
+    });
+    const { excludeRecursion, preventRecursion, ...stored } = persistedWorldbookEntry({
+      uid: control.uid, comment: control.name, extra: control.extra, disable: true, content: '',
+    });
+    void excludeRecursion;
+    void preventRecursion;
+    tavern.state.additional.push(name);
+    tavern.memory.additional.push(name);
+    tavern.state.worldbooks.set(name, { entries: { control: stored }, hostOnly: { revision: 1 } });
+
+    const scan = await tavern.adapter.createReadScope().scanOwnership();
+
+    expect(scan.ownershipWorldbooks.find((book) => book.name === name)?.controls)
+      .toMatchObject([{ kind: 'binding', status: 'valid' }]);
+  });
+
   it.each(['First', 'DaoYuan Workshop · duplicate'])(
     'rejects duplicate names for a current read target: %s', async (name) => {
       const tavern = createTavern({ worldbookNames: ['First', name, name] });
