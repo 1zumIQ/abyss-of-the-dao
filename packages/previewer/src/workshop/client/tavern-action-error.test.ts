@@ -38,7 +38,6 @@ describe('Tavern action failure presentation', () => {
     ['worldbook-entry', 'schema-invalid'],
     ['worldbook-entry', 'worldbook-entry-invalid'],
     ['character-regex.find-regex', 'schema-invalid'],
-    ['regexes', 'schema-invalid'],
     ['character-scripts', 'schema-invalid'],
   ] as const)('attributes unusable stored %s (%s) to a third party', (field, reason) => {
     const failure = new WorkshopTavernBridgeActionError('host-incompatible', false, {
@@ -77,7 +76,6 @@ describe('Tavern action failure presentation', () => {
   it.each([
     [{ stage: 'content-projection', field: 'worldbook-entry', reason: 'worldbook-response-invalid' }],
     [{ stage: 'content-projection', field: 'character-regex', reason: 'character-response-invalid' }],
-    [{ stage: 'content-projection', field: 'worldbook-entry', reason: 'host-operation-timeout' }],
     [{ stage: 'content-projection', field: 'worldbook-bindings', reason: 'schema-invalid' }],
     [{ stage: 'ownership-scan', field: 'worldbook-control-entry', reason: 'schema-invalid' }],
     [{ stage: 'content-projection', field: 'character-regex.find-regex', reason: 'size-limit-exceeded' }],

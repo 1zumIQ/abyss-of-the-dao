@@ -471,14 +471,13 @@ function projectControlledWorldbookExtra(
 }
 
 /** Host text the snapshot cannot carry, such as an unpaired surrogate, is unusable. */
-function requireSnapshotValue<Value>(
-  value: Value,
-  input: Readonly<Record<string, unknown>>,
+function assertSnapshotValue(
+  value: unknown,
   diagnostic: WorkshopTavernFailureDiagnostic,
-): Value {
+  input?: unknown,
+): void {
   try {
     requireCanonicalJson(value);
-    return value;
   } catch (error) {
     throw new WorkshopTavernAdapterError(
       { ...diagnostic, reason: 'schema-invalid' },
@@ -572,7 +571,7 @@ function normalizeWorldbookEntry(
       { entry: input },
     );
   }
-  requireSnapshotValue(parsed.data, { entry: input }, diagnostic);
+  assertSnapshotValue(parsed.data, diagnostic, { entry: input });
   const extra = projectControlledWorldbookExtra(raw.extra);
   return extra === undefined
     ? parsed.data
@@ -691,7 +690,8 @@ function normalizeCharacterRegex(
       { regex: input },
     );
   }
-  return requireSnapshotValue(parsed.data, { regex: input }, diagnostic);
+  assertSnapshotValue(parsed.data, diagnostic, { regex: input });
+  return parsed.data;
 }
 
 function sameObservedRegex(
@@ -722,7 +722,7 @@ function skippedHostItem(uid: unknown, name: unknown): WorkshopTavernSkippedWorl
 function parseHostShape<Value>(
   schema: z.ZodType<Value>,
   input: unknown,
-  reason: 'character-response-invalid' | 'settings-response-invalid' | 'worldbook-response-invalid',
+  reason: 'character-response-invalid' | 'worldbook-response-invalid',
 ): Value {
   const parsed = schema.safeParse(input);
   if (parsed.success) return parsed.data;
@@ -731,14 +731,19 @@ function parseHostShape<Value>(
   throw new WorkshopTavernHostError(reason, 'SillyTavern response shape is incompatible');
 }
 
-/** A primary book is never rewritten, so its identity may keep any host text. */
-function worldbookFingerprint(raw: unknown, skipUnusableEntries: boolean): string {
-  try {
-    return requireCanonicalJson(raw);
-  } catch (error) {
-    if (!skipUnusableEntries) throw error;
-    return JSON.stringify(raw);
-  }
+/** Workshop owns this content, so its failure must never read as a third party's. */
+function workshopOwnedFailure(
+  error: WorkshopTavernAdapterError,
+  reason: 'source-regex-ledger-mismatch' | 'source-worldbook-ledger-mismatch',
+): WorkshopTavernAdapterError {
+  return error.diagnostic.reason === 'schema-invalid'
+    ? new WorkshopTavernAdapterError(
+        { ...error.diagnostic, reason },
+        { cause: error.cause },
+        error.submission,
+        error.input,
+      )
+    : error;
 }
 
 function normalizeWorldbookSnapshot(
@@ -752,7 +757,10 @@ function normalizeWorldbookSnapshot(
   if (snapshot.status === 'absent') {
     return Object.freeze({ projection: null });
   }
-  const rawFingerprint = worldbookFingerprint(snapshot.raw, skipUnusableEntries);
+  // Only a managed book is ever replaced, so only its fingerprint is compared.
+  const rawFingerprint = skipUnusableEntries
+    ? JSON.stringify(snapshot.raw)
+    : requireCanonicalJson(snapshot.raw);
   const entries: WorkshopTavernHostWorldbookEntry[] = [];
   const skippedEntries: WorkshopTavernSkippedWorldbookEntry[] = [];
   for (const entry of snapshot.entries) {
@@ -764,14 +772,7 @@ function normalizeWorldbookSnapshot(
     } catch (error) {
       if (!(error instanceof WorkshopTavernAdapterError)) throw error;
       if (!skipUnusableEntries || claimsWorkshopIdentity(entry)) {
-        if (error.diagnostic.reason !== 'schema-invalid') throw error;
-        // Workshop owns this entry, so its failure must never read as a third party's.
-        throw new WorkshopTavernAdapterError(
-          { ...error.diagnostic, reason: 'source-worldbook-ledger-mismatch' },
-          { cause: error.cause },
-          error.submission,
-          error.input,
-        );
+        throw workshopOwnedFailure(error, 'source-worldbook-ledger-mismatch');
       }
       const raw = recordOrEmpty(entry);
       skippedEntries.push(skippedHostItem(raw.uid, raw.name));
@@ -805,9 +806,10 @@ function normalizeCharacterRegexCapture(
       }));
       observedRawRegexes.push(raw);
     } catch (error) {
+      if (!(error instanceof WorkshopTavernAdapterError)) throw error;
       const name = recordOrEmpty(raw).scriptName;
-      if (!(error instanceof WorkshopTavernAdapterError) || parseWorkshopManagedEntryMarkerV1(name) !== null) {
-        throw error;
+      if (parseWorkshopManagedEntryMarkerV1(name) !== null) {
+        throw workshopOwnedFailure(error, 'source-regex-ledger-mismatch');
       }
       skippedRegexes.push(skippedHostItem(undefined, name));
     }
@@ -839,19 +841,13 @@ function normalizeCharacterScriptCapture(
 ): WorkshopTavernCharacterScriptCapture {
   const capture = parseHostShape(characterScriptCaptureSchema, input, 'character-response-invalid');
   const trees = observeTavernHelperScriptTreesV1(capture.rawTrees);
-  let representable = trees !== null;
-  try {
-    requireCanonicalJson(trees);
-  } catch {
-    representable = false;
-  }
-  if (trees === null || !representable) {
-    throw new WorkshopTavernAdapterError({
-      stage: 'content-projection',
-      field: 'character-scripts',
-      reason: 'schema-invalid',
-    });
-  }
+  const diagnostic = {
+    stage: 'content-projection',
+    field: 'character-scripts',
+    reason: 'schema-invalid',
+  } as const;
+  if (trees === null) throw new WorkshopTavernAdapterError(diagnostic);
+  assertSnapshotValue(trees, diagnostic);
   return Object.freeze({
     target: Object.freeze(capture.target),
     rawTrees: Object.freeze(capture.rawTrees),
@@ -868,18 +864,15 @@ async function readRegexCollection(
   return withDiagnostic(
     { stage: 'content-projection', field },
     async () => {
-      const rawRegexes = parseHostShape(
-        z.array(z.unknown()).max(WORKSHOP_TAVERN_READ_LIMITS.entries),
-        await withDeadline(hostOperation, operation),
-        'settings-response-invalid',
-      );
+      const rawRegexes = z.array(z.unknown())
+        .max(WORKSHOP_TAVERN_READ_LIMITS.entries)
+        .parse(await withDeadline(hostOperation, operation));
       // These scopes only supply conflict evidence, so one bad item costs only its own.
       return Object.freeze(rawRegexes.flatMap((regex) => {
         try {
           return [normalizeCharacterRegex(regex, { stage: 'content-projection', field })];
-        } catch (error) {
-          if (error instanceof WorkshopTavernAdapterError) return [];
-          throw error;
+        } catch {
+          return [];
         }
       }));
     },

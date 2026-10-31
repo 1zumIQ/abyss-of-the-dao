@@ -372,52 +372,41 @@ function formatApplyCompletion(
   }
 }
 
-const THIRD_PARTY_CONTENT_FIELDS: ReadonlySet<string> = new Set([
-  'worldbook-entry',
-  'worldbook-entry.strategy.keys-secondary.logic',
-  'character-regex',
-  'character-regex.identity',
-  'character-regex.placement',
-  'character-regex.find-regex',
-  'character-regex.replace-string',
-  'character-regex.substitute-mode',
-  'character-regex.depth',
-  'regexes',
-  'character-scripts',
-]);
-
 /**
  * Workshop validates what it writes, and content it owns fails with a source-*
  * reason, so stored content its read model rejects was written or edited by
- * something else. Response shapes, requests and limits have other reasons and
- * never reach this wording.
+ * something else. A current runtime skips such content; this wording reaches
+ * pages connected to a Scripts runtime released before that.
  */
-function isThirdPartyContentFailure(error: WorkshopTavernBridgeActionError): boolean {
-  const { stage, field, reason } = error.diagnostic ?? {};
-  return error.controllerCode === 'host-incompatible'
-    && stage === 'content-projection'
-    && field !== undefined
-    && THIRD_PARTY_CONTENT_FIELDS.has(field)
+function isThirdPartyContentFailure({ stage, field, reason }: NonNullable<
+  WorkshopTavernBridgeActionError['diagnostic']
+>): boolean {
+  return stage === 'content-projection'
+    && (field?.startsWith('worldbook-entry') === true
+      || field?.startsWith('character-regex') === true
+      || field === 'character-scripts')
     && (reason === 'schema-invalid' || reason === 'worldbook-entry-invalid');
 }
 
 function hostReadFailureMessageKey(
-  error: WorkshopTavernBridgeActionError,
-): TavernActionMessageKey | null {
-  const reason = error.diagnostic?.reason;
+  { controllerCode, diagnostic }: WorkshopTavernBridgeActionError,
+): TavernActionMessageKey {
+  const reason = diagnostic?.reason;
   if (reason?.startsWith('source-') === true) return 'contentDiffersFromRecord';
-  if (error.controllerCode !== 'host-incompatible') return null;
-  switch (reason) {
-    case 'host-operation-timeout':
-    case 'host-request-failed':
-    case 'host-http-error':
-    case 'host-response-invalid':
-    case 'host-json-invalid':
-      return 'hostReadInterrupted';
-    case 'character-changed': return 'characterChangedDuringRead';
-    case 'unexpected-error': return 'unexpectedReadFailure';
-    default: return null;
+  if (controllerCode === 'host-incompatible') {
+    if (diagnostic !== undefined && isThirdPartyContentFailure(diagnostic)) return 'thirdPartyContentInvalid';
+    switch (reason) {
+      case 'host-operation-timeout':
+      case 'host-request-failed':
+      case 'host-http-error':
+      case 'host-response-invalid':
+      case 'host-json-invalid':
+        return 'hostReadInterrupted';
+      case 'character-changed': return 'characterChangedDuringRead';
+      case 'unexpected-error': return 'unexpectedReadFailure';
+    }
   }
+  return `controller.${controllerCode}`;
 }
 
 /** Rendered where the failure is shown so the copy follows the viewer's locale. */
@@ -463,9 +452,7 @@ export function presentWorkshopTavernActionError(
     : error.controllerCode === 'host-incompatible'
     && error.diagnostic?.stage === 'artifact-verification'
     ? text('runtimeVerificationFailed')
-    : isThirdPartyContentFailure(error)
-    ? text('thirdPartyContentInvalid')
-    : text(hostReadFailureMessageKey(error) ?? `controller.${error.controllerCode}`);
+    : text(hostReadFailureMessageKey(error));
   return failed(message)
     + formatDiagnostic(error.diagnostic, text)
     + partial;
