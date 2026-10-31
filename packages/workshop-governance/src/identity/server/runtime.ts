@@ -13,6 +13,7 @@ import {
 } from './profile-service';
 import {
   createWorkshopRequestIdentity,
+  type WorkshopCallerLockedRequestIdentity,
   type WorkshopReadOnlyRequestIdentity,
   type WorkshopRequestIdentity,
 } from './request-actor';
@@ -20,6 +21,7 @@ import {
 type WorkshopIdentityRuntime = Readonly<{
   identityService: WorkshopIdentityService<WorkshopDatabaseTransaction>;
   requestIdentity: WorkshopRequestIdentity<WorkshopDatabaseTransaction>
+    & WorkshopCallerLockedRequestIdentity<WorkshopDatabaseTransaction>
     & WorkshopReadOnlyRequestIdentity<WorkshopDatabaseTransaction>;
 }>;
 
