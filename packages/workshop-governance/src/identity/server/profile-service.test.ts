@@ -71,6 +71,9 @@ describe('Workshop identity service', () => {
       async withMaintainedProfile() {
         throw new Error('Existing profile persistence must not be called');
       },
+      async withCallerLockedMutationProfile() {
+        throw new Error('Caller-locked mutation persistence must not be called');
+      },
       async withMutationProfile() {
         throw new Error('Mutation persistence must not be called');
       },
@@ -113,6 +116,9 @@ describe('Workshop identity service', () => {
           resolution: { actor, created: false, lookupKeyRotated: false },
           result: await callback(actor, transaction),
         };
+      },
+      async withCallerLockedMutationProfile() {
+        throw new Error('Caller-locked mutation persistence must not be called');
       },
       async withMutationProfile() {
         throw new Error('Mutation persistence must not be called');
@@ -172,6 +178,9 @@ describe('Workshop identity service', () => {
       async withMaintainedProfile() {
         throw new Error('Locked profile persistence must not be called');
       },
+      async withCallerLockedMutationProfile() {
+        throw new Error('Caller-locked mutation persistence must not be called');
+      },
       async withMutationProfile() {
         throw new Error('Mutation persistence must not be called');
       },
@@ -211,6 +220,9 @@ describe('Workshop identity service', () => {
       async withMaintainedProfile() {
         return null;
       },
+      async withCallerLockedMutationProfile() {
+        throw new Error('Caller-locked mutation persistence must not be called');
+      },
       async withMutationProfile() {
         throw new Error('Mutation persistence must not be called');
       },
@@ -240,6 +252,9 @@ describe('Workshop identity service', () => {
       },
       async withMaintainedProfile() {
         throw new Error('Existing profile persistence must not be called');
+      },
+      async withCallerLockedMutationProfile() {
+        throw new Error('Caller-locked mutation persistence must not be called');
       },
       async withMutationProfile(input, mutation) {
         capturedInput = input;
@@ -307,6 +322,9 @@ describe('Workshop identity service', () => {
           resolution: { actor: bannedActor, created: false, lookupKeyRotated: false },
           result: await callback(bannedActor, transaction),
         };
+      },
+      async withCallerLockedMutationProfile() {
+        throw new Error('Caller-locked mutation persistence must not be called');
       },
       async withMutationProfile(_input, mutation) {
         return {
