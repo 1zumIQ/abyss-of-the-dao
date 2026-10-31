@@ -10,7 +10,7 @@ import { createWorkshopNotificationAdministrationHandlers } from './handlers';
 const id = '8ca6f7fc-fae0-4469-baf8-59b8fe076d60';
 
 function setup() {
-  const create = vi.fn(async (_id: string, raw: unknown) => {
+  const create = vi.fn(async (raw: unknown) => {
     const command = createNotificationCommandCodec.decode(raw).data;
     return adminNotificationCodec.encode({ ...command, id: command.notificationId, audience: command.audience.type, publishedAt: 1, contentRevision: 1 });
   });

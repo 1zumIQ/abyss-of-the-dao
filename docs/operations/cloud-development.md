@@ -37,7 +37,7 @@ Runbook for developing and verifying in remote container environments.
 Start dev servers locally in the container:
 
 ```sh
-pnpm dev                         # All Cloudflare zones (ports 3000–3003)
+pnpm dev                         # All Cloudflare zones (ports 3000–3004)
 pnpm dev:wiki                    # Wiki (3000)
 pnpm dev:workshop:cloudflare     # Workshop (3001)
 pnpm dev:scripts                 # Scripts (3002)
@@ -48,6 +48,7 @@ Configure Preview environment variables using the respective app templates:
 - Wiki: `apps/wiki/.env.cloudflare.example`
 - Workshop: `apps/workshop/.env.cloudflare.development.example`
 - Scripts: `apps/scripts/.env.example`
+- Notification Worker deployment: `apps/notification-worker/.env.cloudflare.example`
 
 ## Remote development guardrails
 

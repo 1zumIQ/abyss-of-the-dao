@@ -1,0 +1,191 @@
+import { fileURLToPath } from 'node:url';
+
+import { build } from 'esbuild';
+import { Miniflare, type WebSocket as MiniflareWebSocket } from 'miniflare';
+import { DAOYUAN_WIKI_LEGAL_VERSION } from '@daoyuan/auth/contracts';
+import { AUTH_SESSION_TTL_SECONDS, createDiscordSessionToken } from '@daoyuan/auth/session/server';
+import { readAuthSessionRuntimeConfig } from '@daoyuan/auth/session/config';
+
+const COMPATIBILITY_DATE = '2026-10-12';
+export const TEST_ORIGIN = 'https://notifications.test';
+const SESSION_SECRET = btoa(String.fromCharCode(...new Uint8Array(32).fill(7)));
+const VARIABLES = {
+  DAOYUAN_ENVIRONMENT: 'production',
+  DAOYUAN_AUTH_ORIGIN: TEST_ORIGIN,
+  DAOYUAN_AUTH_SESSION_SECRET: SESSION_SECRET,
+};
+
+const WORKER_ENTRY = `
+  export { NotificationAdministration, NotificationFeed, NotificationUser } from '@daoyuan/notifications/worker';
+  import { handleNotificationRequest } from '@daoyuan/notifications/worker';
+  export default { fetch: (request, environment) => handleNotificationRequest(request, environment) };
+`;
+
+/** Stands in for Workshop: calls the real entrypoint over a real service binding. */
+const ADMIN_CLIENT = `
+  export default {
+    async fetch(request, environment) {
+      const { method, args } = await request.json();
+      try {
+        return Response.json({ result: await environment.ADMIN[method](...args) });
+      } catch (error) {
+        return Response.json({ thrown: String(error) }, { status: 500 });
+      }
+    },
+  };
+`;
+
+async function bundleWorker(): Promise<string> {
+  const bundled = await build({
+    absWorkingDir: fileURLToPath(new URL('../', import.meta.url)),
+    bundle: true,
+    conditions: ['cloudflare', 'workerd'],
+    external: ['node:*', 'cloudflare:*'],
+    format: 'esm',
+    logLevel: 'silent',
+    platform: 'browser',
+    plugins: [{
+      name: 'empty-server-only-marker',
+      setup(esbuild) {
+        esbuild.onResolve({ filter: new RegExp('^server-only$') }, () => ({ namespace: 'empty-server-only-marker', path: 'server-only' }));
+        esbuild.onLoad({ filter: new RegExp('.*'), namespace: 'empty-server-only-marker' }, () => ({ contents: 'export {};', loader: 'js' }));
+      },
+    }],
+    stdin: { contents: WORKER_ENTRY, loader: 'js', resolveDir: fileURLToPath(new URL('../src/worker', import.meta.url)), sourcefile: 'notification-worker-entry.js' },
+    write: false,
+  });
+  const output = bundled.outputFiles[0];
+  if (!output) throw new TypeError('Notification Worker test bundle is empty');
+  return output.text;
+}
+
+type Frame = Readonly<Record<string, unknown>>;
+
+/** One browser socket, with frames queued for sequential assertions. */
+export class TestSocket {
+  private readonly frames: Frame[] = [];
+  private readonly waiters: ((frame: Frame) => void)[] = [];
+  private nextId = 1;
+  closeCode: number | null = null;
+
+  constructor(readonly socket: MiniflareWebSocket) {
+    socket.addEventListener('message', (event) => {
+      if (typeof event.data !== 'string' || event.data === 'pong') return;
+      const frame = JSON.parse(event.data) as Frame;
+      const waiter = this.waiters.shift();
+      if (waiter) waiter(frame);
+      else this.frames.push(frame);
+    });
+    socket.addEventListener('close', (event) => { this.closeCode = event.code; });
+    socket.accept();
+  }
+
+  next(): Promise<Frame> {
+    const frame = this.frames.shift();
+    if (frame) return Promise.resolve(frame);
+    return new Promise((resolve, reject) => {
+      const timeout = setTimeout(() => reject(new Error('Timed out waiting for a frame')), 5_000);
+      this.waiters.push((value) => { clearTimeout(timeout); resolve(value); });
+    });
+  }
+
+  async request(op: string, fields: Frame = {}): Promise<Frame> {
+    const id = this.nextId++;
+    this.socket.send(JSON.stringify({ id, op, ...fields }));
+    for (;;) {
+      const frame = await this.next();
+      if (frame.type === 'res' && frame.id === id) return frame;
+      this.frames.push(frame);
+      await new Promise((resolve) => setTimeout(resolve, 1));
+    }
+  }
+
+  /** Every frame already received, without waiting. */
+  queued(): readonly Frame[] {
+    return this.frames;
+  }
+}
+
+export class NotificationWorkerHarness {
+  private constructor(private readonly miniflare: Miniflare) {}
+
+  static async start(): Promise<NotificationWorkerHarness> {
+    const miniflare = new Miniflare({
+      workers: [
+        {
+          config: {
+            name: 'notifications',
+            compatibilityDate: COMPATIBILITY_DATE,
+            compatibilityFlags: ['nodejs_compat'],
+            manifest: {
+              mainModule: 'notification-worker.mjs',
+              modules: { 'notification-worker.mjs': { type: 'esm', contents: await bundleWorker() } },
+            },
+            exports: {
+              NotificationFeed: { type: 'durable-object', storage: 'sqlite' },
+              NotificationUser: { type: 'durable-object', storage: 'sqlite' },
+            },
+            env: {
+              ...Object.fromEntries(Object.entries(VARIABLES).map(([name, value]) => [name, { type: 'text' as const, value }])),
+              NOTIFICATION_FEED: { type: 'durable-object', worker: 'notifications', exportName: 'NotificationFeed' },
+              NOTIFICATION_USER: { type: 'durable-object', worker: 'notifications', exportName: 'NotificationUser' },
+            },
+          },
+        },
+        {
+          config: {
+            name: 'admin-client',
+            compatibilityDate: COMPATIBILITY_DATE,
+            manifest: {
+              mainModule: 'admin-client.mjs',
+              modules: { 'admin-client.mjs': { type: 'esm', contents: ADMIN_CLIENT } },
+            },
+            env: { ADMIN: { type: 'worker', worker: 'notifications', exportName: 'NotificationAdministration' } },
+          },
+        },
+      ],
+    });
+    await miniflare.ready;
+    return new NotificationWorkerHarness(miniflare);
+  }
+
+  dispose(): Promise<void> {
+    return this.miniflare.dispose();
+  }
+
+  async sessionCookie(discordId: string, expiresInSeconds = AUTH_SESSION_TTL_SECONDS): Promise<string> {
+    const config = readAuthSessionRuntimeConfig(VARIABLES);
+    const { token } = await createDiscordSessionToken(
+      { id: discordId, username: 'tester', displayName: 'Tester', avatarHash: null },
+      config,
+      DAOYUAN_WIKI_LEGAL_VERSION,
+      // Sessions have one fixed lifetime, so a shorter one is issued in the past.
+      new Date(Date.now() - (AUTH_SESSION_TTL_SECONDS - expiresInSeconds) * 1_000),
+    );
+    return `${config.primaryCookieName}=${token}`;
+  }
+
+  dispatch(path: string, init: RequestInit = {}): Promise<Response> {
+    return this.miniflare.dispatchFetch(`${TEST_ORIGIN}${path}`, init as never) as unknown as Promise<Response>;
+  }
+
+  async upgrade(path: string, headers: Record<string, string>): Promise<Response & { webSocket: MiniflareWebSocket | null }> {
+    return await this.miniflare.dispatchFetch(`${TEST_ORIGIN}${path}`, {
+      headers: { Upgrade: 'websocket', Origin: TEST_ORIGIN, ...headers },
+    }) as never;
+  }
+
+  async connect(path: string, discordId: string): Promise<TestSocket> {
+    const response = await this.upgrade(path, { Cookie: await this.sessionCookie(discordId) });
+    if (response.status !== 101 || !response.webSocket) throw new Error(`Upgrade failed with ${response.status}`);
+    return new TestSocket(response.webSocket);
+  }
+
+  async admin(method: string, ...args: unknown[]): Promise<unknown> {
+    const worker = await this.miniflare.getWorker('admin-client');
+    const response = await worker.fetch(TEST_ORIGIN, { method: 'POST', body: JSON.stringify({ method, args }) });
+    const body = await response.json() as { result?: unknown; thrown?: string };
+    if (body.thrown !== undefined) throw new Error(body.thrown);
+    return body.result;
+  }
+}

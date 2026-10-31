@@ -24,7 +24,7 @@ const NOTIFICATION_ADMIN_JSON_MAX_BYTES = 1024 * 1024;
 export type NotificationAdministrationBackend = Readonly<{
   list(page: number): Promise<unknown>;
   get(id: string): Promise<unknown>;
-  create(id: string, command: unknown): Promise<unknown>;
+  create(command: unknown): Promise<unknown>;
   edit(id: string, command: unknown): Promise<unknown>;
   remove(id: string, command: unknown): Promise<unknown>;
 }>;
@@ -104,26 +104,7 @@ export function createNotificationAdministrationHandlers(dependencies: Notificat
 
   const invalidRequest = () => notificationAdministrationError('INVALID_REQUEST');
 
-  /** Reports a storage failure with its classification and, as the cause, the original failure. */
-  function reportStorageFailure(
-    request: Request,
-    operation: NotificationAdministrationOperation,
-    code: NotificationErrorCode,
-    errorProjection: NotificationAdministrationFailureReport['errorProjection'],
-    subject: NotificationFailureSubject,
-    cause?: unknown,
-  ): Response {
-    return dependencies.reportFailure(request, {
-      error: new Error('Notification administration storage failed', cause === undefined ? undefined : { cause }),
-      operation: `notifications_${operation}`,
-      response: notificationAdministrationError(code),
-      code,
-      ...(subject.notificationId === undefined ? {} : { notificationId: subject.notificationId }),
-      ...(subject.outcome === undefined ? {} : { outcome: subject.outcome }),
-      errorProjection,
-    });
-  }
-
+  /** An access rejection, or a storage failure reported with its classification and, as the cause, the original failure. */
   function projectFailure(
     error: unknown,
     request: Request,
@@ -132,44 +113,35 @@ export function createNotificationAdministrationHandlers(dependencies: Notificat
   ): Response {
     const accessFailure = dependencies.classifyAccessFailure(error);
     if (accessFailure !== null) return notificationAdministrationError(accessFailure);
-    return reportStorageFailure(request, operation, 'UNAVAILABLE', {
-      kind: 'NotificationStorageError',
-      ...(subject.stage === undefined ? {} : { phase: subject.stage }),
-      // A deeper phase recorded by the failing owner takes precedence.
-      ...dependencies.readFailureMetadata(error),
-    }, subject, error);
+    return dependencies.reportFailure(request, {
+      error: new Error('Notification administration storage failed', { cause: error }),
+      operation: `notifications_${operation}`,
+      response: notificationAdministrationError('UNAVAILABLE'),
+      code: 'UNAVAILABLE',
+      ...(subject.notificationId === undefined ? {} : { notificationId: subject.notificationId }),
+      ...(subject.outcome === undefined ? {} : { outcome: subject.outcome }),
+      errorProjection: {
+        kind: 'NotificationStorageError',
+        ...(subject.stage === undefined ? {} : { phase: subject.stage }),
+        // A deeper phase recorded by the failing owner takes precedence.
+        ...dependencies.readFailureMetadata(error),
+      },
+    });
   }
 
-  function storedResponse(
-    raw: unknown,
-    codec: StoredResultCodec,
-    request: Request,
-    operation: NotificationAdministrationOperation,
-    subject: NotificationFailureSubject,
-  ): Response {
+  /** The Worker returns only expected domain rejections as results and throws everything else. */
+  function storedResponse(raw: unknown, codec: StoredResultCodec): Response {
     const error = notificationErrorCodec.safeDecode(raw);
-    if (!error.success) {
-      // An incompatible peer result throws here, after the RPC returned.
-      return dependencies.json(codec.currentSchema, codec.decode(raw), { headers: noStoreHeaders });
-    }
-    const code = error.data.data.code;
-    // Domain rejections are expected; storage-reported 5xx outcomes are failures.
-    // The peer's result carries only its code; its own diagnostics stay in Wiki records.
-    return NOTIFICATION_ERROR_HTTP_STATUS[code] < 500
-      ? notificationAdministrationError(code)
-      : reportStorageFailure(
-          request, operation, code, { kind: 'NotificationStorageResult', code }, subject,
-        );
+    if (error.success) return notificationAdministrationError(error.data.data.code);
+    // An incompatible peer result throws here, after the RPC returned.
+    return dependencies.json(codec.currentSchema, codec.decode(raw), { headers: noStoreHeaders });
   }
 
   /** Zone flag, mutation Origin, then administrator access, before any input is read. */
   async function execute(
     request: Request,
     operation: NotificationAdministrationOperation,
-    run: (
-      call: <Raw>(notificationId: string | undefined, rpc: () => Promise<Raw>) => Promise<Raw>,
-      respond: (raw: unknown, codec: StoredResultCodec) => Response,
-    ) => Promise<Response>,
+    run: (call: <Raw>(notificationId: string | undefined, rpc: () => Promise<Raw>) => Promise<Raw>) => Promise<Response>,
   ): Promise<Response> {
     const mutation = operation !== 'list' && operation !== 'get';
     let stage: NotificationFailureStage | undefined;
@@ -190,16 +162,13 @@ export function createNotificationAdministrationHandlers(dependencies: Notificat
       stage = 'notification_access';
       await dependencies.requireAccess(request, environment);
       stage = undefined;
-      return await run(
-        async (id, rpc) => {
-          notificationId = id;
-          stage = 'notification_rpc';
-          const raw = await rpc();
-          stage = 'notification_result_decode';
-          return raw;
-        },
-        (raw, codec) => storedResponse(raw, codec, request, operation, subject()),
-      );
+      return await run(async (id, rpc) => {
+        notificationId = id;
+        stage = 'notification_rpc';
+        const raw = await rpc();
+        stage = 'notification_result_decode';
+        return raw;
+      });
     } catch (error) {
       return projectFailure(error, request, operation, subject());
     }
@@ -214,34 +183,33 @@ export function createNotificationAdministrationHandlers(dependencies: Notificat
   const isNotificationId = (id: string) => notificationIdSchema.safeParse(id).success;
 
   return {
-    list: (request: Request) => execute(request, 'list', async (call, respond) => {
+    list: (request: Request) => execute(request, 'list', async (call) => {
       const search = new URL(request.url).searchParams;
       if (!hasNoRequestBody(request) || search.getAll('page').length > 1 || [...search.keys()].some((key) => key !== 'page')) return invalidRequest();
       const query = notificationListQuerySchema.safeParse({ page: search.get('page') ?? undefined });
       if (!query.success) return invalidRequest();
-      return respond(await call(undefined, () => backend.list(query.data.page)), adminNotificationListCodec);
+      return storedResponse(await call(undefined, () => backend.list(query.data.page)), adminNotificationListCodec);
     }),
-    get: (request: Request, id: string) => execute(request, 'get', async (call, respond) => {
+    get: (request: Request, id: string) => execute(request, 'get', async (call) => {
       if (!isNotificationId(id) || !hasNoQueryParameters(request) || !hasNoRequestBody(request)) return invalidRequest();
-      return respond(await call(id, () => backend.get(id)), adminNotificationCodec);
+      return storedResponse(await call(id, () => backend.get(id)), adminNotificationCodec);
     }),
-    create: (request: Request) => execute(request, 'create', async (call, respond) => {
+    create: (request: Request) => execute(request, 'create', async (call) => {
       const command = await readCommand(request, createNotificationCommandCodec.currentSchema, NOTIFICATION_ADMIN_JSON_MAX_BYTES);
       if (!command) return invalidRequest();
-      const notificationId = command.data.notificationId;
-      return respond(await call(notificationId, () => backend.create(notificationId, command)), adminNotificationCodec);
+      return storedResponse(await call(command.data.notificationId, () => backend.create(command)), adminNotificationCodec);
     }),
-    edit: (request: Request, id: string) => execute(request, 'edit', async (call, respond) => {
+    edit: (request: Request, id: string) => execute(request, 'edit', async (call) => {
       if (!isNotificationId(id)) return invalidRequest();
       const command = await readCommand(request, editNotificationCommandCodec.currentSchema, NOTIFICATION_ADMIN_JSON_MAX_BYTES);
       if (!command) return invalidRequest();
-      return respond(await call(id, () => backend.edit(id, command)), adminNotificationCodec);
+      return storedResponse(await call(id, () => backend.edit(id, command)), adminNotificationCodec);
     }),
-    remove: (request: Request, id: string) => execute(request, 'remove', async (call, respond) => {
+    remove: (request: Request, id: string) => execute(request, 'remove', async (call) => {
       if (!isNotificationId(id)) return invalidRequest();
       const command = await readCommand(request, deleteNotificationCommandCodec.currentSchema, 1024);
       if (!command) return invalidRequest();
-      return respond(await call(id, () => backend.remove(id, command)), deleteNotificationResultCodec);
+      return storedResponse(await call(id, () => backend.remove(id, command)), deleteNotificationResultCodec);
     }),
   };
 }
