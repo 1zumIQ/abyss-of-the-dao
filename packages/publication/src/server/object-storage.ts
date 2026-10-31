@@ -308,7 +308,8 @@ export async function putImmutablePrivatePublicationObject(
     try {
       const written = await input.store.put({
         pathname: input.identity.pathname,
-        body: Buffer.from(bytes),
+        // Artifacts can reach the archive budget, so the write shares these bytes.
+        body: Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength),
         contentType: input.identity.contentType,
         cacheControlMaxAge: input.cacheControlMaxAge,
         maximumSizeInBytes: input.identity.byteLength,

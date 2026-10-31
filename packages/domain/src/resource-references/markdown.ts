@@ -7,6 +7,7 @@ import remarkParse from 'remark-parse';
 import remarkStringify from 'remark-stringify';
 import { unified } from 'unified';
 import { visit } from 'unist-util-visit';
+import { forEachMarkdownSegment } from '@daoyuan/domain/dymod/markdown-segments';
 import {
   inspectWorkshopMarkdownResources,
 } from '@daoyuan/domain/dymod/resource-inspector';
@@ -62,39 +63,46 @@ export function inspectMarkdownResourceReferences(
 export function transformMarkdownResourceReferences(
   input: TransformResourceReferencesInput,
 ): RewrittenResourceReferences {
-  const tree = parseMarkdown(input.source);
-  const referencedDefinitionIdentifiers = new Set<string>();
+  const serialized: string[] = [];
   let changed = false;
 
-  visit(tree, (node: Nodes) => {
-    if (node.type === 'link' || node.type === 'image') {
-      const replacement = input.transformDestination(node.url);
+  forEachMarkdownSegment(input.source, parseMarkdown, ({ tree, separator }) => {
+    const referencedDefinitionIdentifiers = new Set<string>();
+    visit(tree, (node: Nodes) => {
+      if (node.type === 'link' || node.type === 'image') {
+        const replacement = input.transformDestination(node.url);
+        if (replacement !== null) {
+          node.url = replacement;
+          changed = true;
+        }
+        return;
+      }
+      if (node.type === 'linkReference' || node.type === 'imageReference') {
+        referencedDefinitionIdentifiers.add(node.identifier);
+      }
+    });
+
+    const getDefinition = definitions(tree);
+    for (const identifier of referencedDefinitionIdentifiers) {
+      const definition = getDefinition(identifier);
+      if (definition === undefined) {
+        continue;
+      }
+      const replacement = input.transformDestination(definition.url);
       if (replacement !== null) {
-        node.url = replacement;
+        definition.url = replacement;
         changed = true;
       }
-      return;
     }
-    if (node.type === 'linkReference' || node.type === 'imageReference') {
-      referencedDefinitionIdentifiers.add(node.identifier);
-    }
+
+    // The whole document is normalized once any destination in it changes, and
+    // a later segment may be the first to change, so every segment serializes.
+    const text = serializeMarkdown(tree);
+    if (text !== '') serialized.push(serialized.length === 0 ? text : separator + text);
   });
 
-  const getDefinition = definitions(tree);
-  for (const identifier of referencedDefinitionIdentifiers) {
-    const definition = getDefinition(identifier);
-    if (definition === undefined) {
-      continue;
-    }
-    const replacement = input.transformDestination(definition.url);
-    if (replacement !== null) {
-      definition.url = replacement;
-      changed = true;
-    }
-  }
-
   return {
-    source: changed ? serializeMarkdown(tree) : input.source,
+    source: changed ? serialized.join('') : input.source,
     changed,
   };
 }

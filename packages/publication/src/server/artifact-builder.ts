@@ -215,7 +215,8 @@ export async function buildPublicationArtifact(
     ? z.object({ schemaVersion: z.union([z.literal(1), z.literal(2)]) })
       .parse(input.submissionContent.envelope).schemaVersion
     : profile.schemaVersion === 2 ? 2 : undefined;
-  const compiled = sealed === undefined
+  // Archive assembly needs only the file bytes, not the compiled entry objects.
+  const { manifestVersion: compiledManifestVersion, manifestPayloadSource, files } = sealed === undefined
     ? compileDymodContent(compilerInput, { profile, manifestVersion })
     : requireSignedCompiledDymodContent(compilerInput, profile, sealed.signedManifest.manifest);
   const verificationOptions = {
@@ -225,9 +226,12 @@ export async function buildPublicationArtifact(
     signal: input.signal,
   };
   const built = sealed === undefined
-    ? await buildDymodArchive(compiled, { ...verificationOptions, manifestSigner: input.manifestSigner })
-    : await rebuildSignedDymodArchive({ manifest: sealed.signedManifest.manifest, files: compiled.files }, verificationOptions);
-  const artifactBytes = Uint8Array.from(built.artifactBytes);
+    ? await buildDymodArchive(
+      { manifestVersion: compiledManifestVersion, manifestPayloadSource, files },
+      { ...verificationOptions, manifestSigner: input.manifestSigner },
+    )
+    : await rebuildSignedDymodArchive({ manifest: sealed.signedManifest.manifest, files }, verificationOptions);
+  const artifactBytes = built.artifactBytes;
   const manifestBytes = utf8Encoder.encode(
     requireCanonicalJson(dymodManifestCodec.decodeWire(built.manifest)),
   );

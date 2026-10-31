@@ -39,7 +39,7 @@ import {
   type DymodArchiveVerificationContextV1,
 } from './closure';
 import {
-  readDymodArchive,
+  readDymodArchiveSnapshot,
   type DymodManifestSignatureVerifier,
   type VerifiedDymodArchive,
 } from './reader';
@@ -182,19 +182,19 @@ async function assembleSignedDymodArchive(
     orderedFiles.push(file);
   }
 
+  // The writer's fresh buffer never leaves this function; callers get copies.
   const artifactBytes = await writeDymodArchiveContainer(orderedFiles, options.signal);
-  const verified = await readDymodArchive(artifactBytes, {
+  const verified = await readDymodArchiveSnapshot(artifactBytes, {
     expectedSigningKeyId: options.expectedSigningKeyId,
     signatureVerifier: options.signatureVerifier,
     verificationContext: options.verificationContext,
     signal: options.signal,
   });
-  const immutableArtifactBytes = Uint8Array.from(artifactBytes);
   return Object.freeze({
     ...verified,
     manifest: verified.manifest,
     get artifactBytes() {
-      return Uint8Array.from(immutableArtifactBytes);
+      return Uint8Array.from(artifactBytes);
     },
   });
 }
