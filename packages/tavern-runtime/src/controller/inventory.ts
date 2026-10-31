@@ -1,7 +1,7 @@
 import {
   parseWorkshopManagedEntryMarkerV1,
   type WorkshopTavernObservedRegexV1,
-  type WorkshopTavernSnapshotV4,
+  type WorkshopTavernSnapshotV5,
   type WorkshopTavernOwnershipEvidence,
 } from '@daoyuan/domain/tavern';
 
@@ -69,7 +69,7 @@ export type CaptureRecord = Readonly<{
   characterRegexCapture: WorkshopTavernCharacterRegexCapture;
   /** Null when the host cannot read and install Tavern Helper scripts. */
   characterScriptCapture: WorkshopTavernCharacterScriptCapture | null;
-  snapshot: WorkshopTavernSnapshotV4;
+  snapshot: WorkshopTavernSnapshotV5;
   snapshotBytes: Uint8Array;
   characterId: string;
   installationId: string;
@@ -82,7 +82,7 @@ export type CaptureRecord = Readonly<{
 
 function observedWorldbookEntry(
   entry: WorkshopTavernHostWorldbookEntry,
-): WorkshopTavernSnapshotV4['worldbookEntries'][number]['entry'] {
+): WorkshopTavernSnapshotV5['worldbookEntries'][number]['entry'] {
   const observed = { ...entry };
   delete observed.extra;
   return observed;
@@ -99,11 +99,11 @@ export function inspectManagedWorldbook(
   state: WorkshopTavernOwnershipScan,
 ): Readonly<{
   managed: ManagedWorldbook | null;
-  diagnostics: WorkshopTavernSnapshotV4['diagnostics'];
+  diagnostics: WorkshopTavernSnapshotV5['diagnostics'];
   ownershipBlocked: boolean;
   writeBlocked: boolean;
 }> {
-  const diagnostics: Array<WorkshopTavernSnapshotV4['diagnostics'][number]> = [];
+  const diagnostics: Array<WorkshopTavernSnapshotV5['diagnostics'][number]> = [];
   const ownershipCandidates: ManagedWorldbook[] = [];
   let ownershipBlocked = false;
   const candidateEvidence: WorkshopTavernOwnershipEvidence['candidates'] = [];
@@ -566,8 +566,11 @@ async function readRuntimeContent(
   }
   const managed = ownership.managed;
   const primary = scan.bindings.primary === null
+    || (scan.bindings.primary !== managed?.name && !scan.worldbookNames.includes(scan.bindings.primary))
     ? null
-    : await reader.readWorldbook(scan.bindings.primary);
+    : await reader.readWorldbook(scan.bindings.primary, {
+        skipUnusableEntries: scan.bindings.primary !== managed?.name,
+      });
   const enabledBuiltinEntries = primary?.entries.filter((entry) => entry.enabled) ?? [];
   const enabledBuiltinEntryUids = enabledBuiltinEntries.map((entry) => entry.uid);
   const builtinPrimaryKeys = new Map(enabledBuiltinEntries.map((entry) => [
@@ -653,9 +656,9 @@ export function createSnapshotProjection(
   snapshotId: string,
   sources: Map<string, Source>,
   createOpaqueId: () => string,
-  diagnostics: WorkshopTavernSnapshotV4['diagnostics'],
-): WorkshopTavernSnapshotV4 {
-  const worldbookEntries: WorkshopTavernSnapshotV4['worldbookEntries'][number][] = [];
+  diagnostics: WorkshopTavernSnapshotV5['diagnostics'],
+): WorkshopTavernSnapshotV5 {
+  const worldbookEntries: WorkshopTavernSnapshotV5['worldbookEntries'][number][] = [];
   const primary = state.bindings.primary
     ? findWorldbook(state, state.bindings.primary)
     : undefined;

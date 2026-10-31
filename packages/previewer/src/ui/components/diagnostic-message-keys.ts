@@ -131,6 +131,22 @@ const localPreviewDiagnosticMessageKeys = {
     title: "main_worldbook_read_incomplete",
     description: "a_complete_preview_cannot_be_generated_check_the_current_character_in_",
   },
+  TAVERN_THIRD_PARTY_ENTRIES_SKIPPED: {
+    title: "third_party_entries_detected",
+    description: "third_party_entries_detected_detail",
+  },
+  TAVERN_THIRD_PARTY_REGEXES_SKIPPED: {
+    title: "third_party_regexes_detected",
+    description: "third_party_regexes_detected_detail",
+  },
+  TAVERN_THIRD_PARTY_SCRIPTS_UNREADABLE: {
+    title: "third_party_scripts_unreadable",
+    description: "third_party_scripts_unreadable_detail",
+  },
+  TAVERN_PRIMARY_WORLDBOOK_MISSING: {
+    title: "primary_worldbook_missing",
+    description: "primary_worldbook_missing_detail",
+  },
   TAVERN_RESOURCE_LIMIT_EXCEEDED: {
     title: "current_character_exceeds_safe_check_limits",
     description: "tavern_parsing_and_writing_will_not_continue",
@@ -281,6 +297,10 @@ export function localPreviewDiagnosticDetailText(
           .map((reason) => t(`diagnostic.detail.ownershipReason.${reason}`))
           .join(t('diagnostic.detail.reasonSeparator')),
       });
+    case 'third-party-entry':
+      return detail.uid === null
+        ? t('diagnostic.detail.thirdPartyItem', { name: value(detail.name) })
+        : t('diagnostic.detail.thirdPartyEntry', { name: value(detail.name), uid: detail.uid });
     case 'locator':
       return t('diagnostic.detail.locator', {
         scope: t(`diagnostic.detail.scope.${detail.sourceType}`),

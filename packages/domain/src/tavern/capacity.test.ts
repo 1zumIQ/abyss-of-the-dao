@@ -12,7 +12,7 @@ import {
   WORKSHOP_TAVERN_READ_LIMITS,
   decodeWorkshopTavernSnapshotBytes,
   encodeWorkshopTavernSnapshotBytesV5,
-  encodeWorkshopTavernSnapshotBytesV6,
+  encodeWorkshopTavernSnapshotBytes,
   formatWorkshopManagedEntryMarkerV1,
   parseWorkshopManagedEntryMarkerV1,
   projectWorkshopTavernRegexObservableV1,
@@ -231,11 +231,11 @@ describe('Tavern observation capacity', () => {
       coverage: { ...base.coverage, characterScripts: true, scriptExecution: false },
       environment: { ...base.environment, scriptExecution: null },
     };
-    expect(decodeWorkshopTavernSnapshotBytes(encodeWorkshopTavernSnapshotBytesV6(input)).scripts)
+    expect(decodeWorkshopTavernSnapshotBytes(encodeWorkshopTavernSnapshotBytes(input)).scripts)
       .toHaveLength(8_192);
     input.externalRegexes = [{ scope: 'preset', regex: regex() }];
     expect(workshopTavernSnapshotSchemaV4.safeParse(input).success).toBe(false);
-    expect(() => encodeWorkshopTavernSnapshotBytesV6(input)).toThrowError(/combined record budget/);
+    expect(() => encodeWorkshopTavernSnapshotBytes(input)).toThrowError(/combined record budget/);
   });
 
   it('transfers a canonical v5 snapshot above the historical 16 MiB limit', () => {

@@ -1302,6 +1302,40 @@ describe('local preview actual state', () => {
     });
   });
 
+  it('turns skipped third-party entries into a non-blocking warning naming them', () => {
+    const thirdPartyEntries = { entries: [{ uid: 356, name: 'Third-party' }], omittedCount: 0 };
+    const capturedSnapshot = Object.freeze({
+      ...snapshot(),
+      format: 'workshop-tavern-snapshot' as const,
+      coverage: COMPLETE_COVERAGE,
+      tavern: Object.freeze({
+        snapshotId: 'snapshot_0123456789',
+        installation: null,
+        componentSelection: null,
+        diagnostics: Object.freeze([Object.freeze({
+          code: 'third-party-worldbook-entries-skipped' as const,
+          thirdPartyEntries,
+        })]),
+        worldbookSources: Object.freeze([]),
+        regexSources: Object.freeze([]),
+        scriptSources: Object.freeze([]),
+      }),
+    }) as LocalSnapshotV1;
+
+    const actual = createLocalPreviewActualStateV1({
+      snapshot: capturedSnapshot,
+      binding: exactBinding(),
+      recognition: recognition(),
+      closure: closure(),
+    });
+
+    expect(actual.diagnostics).toContainEqual({
+      code: 'TAVERN_THIRD_PARTY_ENTRIES_SKIPPED',
+      effect: 'warning',
+      subjects: [{ kind: 'third-party-entries', ...thirdPartyEntries }],
+    });
+  });
+
   it('propagates a missing Tavern observable hash without claiming content changed', () => {
     const baseline = exactBinding();
     const binding = Object.freeze({

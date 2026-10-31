@@ -84,14 +84,16 @@ export async function createTavernOpeningAdapter(frameWindow: Window) {
   const capture = (): OpeningCapture => {
     const target = identity();
     const context = getContext();
-    const chat = z.array(openingMessageSchema).min(1).parse(openingMemoryJsonSchema.parse(context.chat));
-    const message = chat[0]!;
+    // Later messages belong to the chat; an opening reads only its first two.
+    const chat = z.array(z.unknown()).min(1).parse(context.chat);
+    const message = openingMessageSchema.parse(openingMemoryJsonSchema.parse(chat[0]));
     if (functionSchema.parse(frame.getCurrentMessageId).call(frameWindow) !== 0) {
       throw new CreatorError('The current message is not the initial message. Preserve the save and create a new chat. Changed fields: /target/messageId.');
     }
     const metadata = persistedChatMetadata(context.chatMetadata);
     const worldbookName = z.string().min(1).nullable().parse(metadata.world_info ?? null);
-    return { target, message, reply: chat[1] ?? null, messageCount: chat.length, metadata, worldbookName };
+    const reply = chat[1] === undefined ? null : openingMessageSchema.parse(openingMemoryJsonSchema.parse(chat[1]));
+    return { target, message, reply, messageCount: chat.length, metadata, worldbookName };
   };
   const readChat = async (target: OpeningTarget, signal: AbortSignal): Promise<OpeningCapture> => {
     const raw = await postTavernJson(sourceWindow, getContext(), '/api/chats/get', {

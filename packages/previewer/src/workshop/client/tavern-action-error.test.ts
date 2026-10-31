@@ -34,6 +34,62 @@ describe('Tavern action failure presentation', () => {
     expect(message).not.toContain('MiB');
   });
 
+  it.each([
+    ['worldbook-entry', 'schema-invalid'],
+    ['worldbook-entry', 'worldbook-entry-invalid'],
+    ['character-regex.find-regex', 'schema-invalid'],
+    ['regexes', 'schema-invalid'],
+    ['character-scripts', 'schema-invalid'],
+  ] as const)('attributes unusable stored %s (%s) to a third party', (field, reason) => {
+    const failure = new WorkshopTavernBridgeActionError('host-incompatible', false, {
+      stage: 'content-projection', field, reason,
+    });
+
+    const english = presentWorkshopTavernActionError('capture', failure);
+    expect(english).toMatch(/erroneous or unreasonable third-party entry/);
+    expect(english).toMatch(/did not come from DaoYuan Workshop or the Wiki/);
+    expect(english).not.toContain('cannot be read safely');
+
+    const chinese = presentWorkshopTavernActionError('capture', failure, 'zh');
+    expect(chinese).toContain('第三方写入的错误或不合理条目');
+    expect(chinese).toContain('并非来自道渊工坊或 Wiki');
+  });
+
+  it.each([
+    ['host-operation-timeout', /did not finish the read/],
+    ['host-request-failed', /did not finish the read/],
+    ['character-changed', /character changed while it was being read/],
+    ['unexpected-error', /unexpected error/],
+    ['source-worldbook-ledger-mismatch', /edited outside Workshop/],
+  ] as const)('explains a %s read failure without blaming the data', (reason, message) => {
+    const text = presentWorkshopTavernActionError(
+      'capture',
+      new WorkshopTavernBridgeActionError('host-incompatible', false, {
+        stage: 'content-projection', field: 'worldbook-entry', reason,
+      }),
+    );
+
+    expect(text).toMatch(message);
+    expect(text).not.toContain('cannot be read safely');
+    expect(text).not.toMatch(/third-party/);
+  });
+
+  it.each([
+    [{ stage: 'content-projection', field: 'worldbook-entry', reason: 'worldbook-response-invalid' }],
+    [{ stage: 'content-projection', field: 'character-regex', reason: 'character-response-invalid' }],
+    [{ stage: 'content-projection', field: 'worldbook-entry', reason: 'host-operation-timeout' }],
+    [{ stage: 'content-projection', field: 'worldbook-bindings', reason: 'schema-invalid' }],
+    [{ stage: 'ownership-scan', field: 'worldbook-control-entry', reason: 'schema-invalid' }],
+    [{ stage: 'content-projection', field: 'character-regex.find-regex', reason: 'size-limit-exceeded' }],
+  ] as const)('does not attribute other failures to a third party: %o', (diagnostic) => {
+    const message = presentWorkshopTavernActionError(
+      'capture',
+      new WorkshopTavernBridgeActionError('host-incompatible', false, diagnostic),
+    );
+
+    expect(message).not.toMatch(/third-party/);
+  });
+
   it('distinguishes snapshot capacity from an individual text limit', () => {
     const message = presentWorkshopTavernActionError('capture', new WorkshopTavernBridgeActionError(
       'host-incompatible', false,

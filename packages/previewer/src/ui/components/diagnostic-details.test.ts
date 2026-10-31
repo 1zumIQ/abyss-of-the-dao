@@ -207,6 +207,20 @@ describe('local preview diagnostic evidence', () => {
       'same-id', '角色过滤', '预设过滤', "Preset"]) expect(text).toContain(value);
   });
 
+  it('names skipped third-party entries and keeps their overflow countable', () => {
+    const result = localPreviewDiagnosticOverlayViewModelSchemaV1.parse(overlay([{
+      code: 'TAVERN_THIRD_PARTY_ENTRIES_SKIPPED', effect: 'warning', subjects: [{
+        kind: 'third-party-entries', omittedCount: 3,
+        entries: [{ uid: 356, name: 'Yuzi 条目' }, { uid: null, name: null }],
+      }],
+    }]));
+    const item = result.items[0]!;
+
+    expect(detailText(item.details)).toContain('Third-party entry "Yuzi 条目": UID 356');
+    expect(detailText(item.details, 'zh')).toContain('第三方条目「Yuzi 条目」：UID 356');
+    expect(item.omittedDetailCount).toBe(3);
+  });
+
   it('shows ownership candidates, refusal reasons and omitted evidence', () => {
     const result = localPreviewDiagnosticOverlayViewModelSchemaV1.parse(overlay([{
       code: 'TAVERN_OWNERSHIP_AMBIGUOUS', effect: 'blocking', subjects: [{
