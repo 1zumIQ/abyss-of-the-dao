@@ -27,7 +27,10 @@ import {
 import type {
   WorkshopBrowserMutationGuardResult,
 } from '@/app/workshop/api/_lib/browser-mutation';
-import type { WorkshopRequestIdentity } from '@daoyuan/workshop-governance/identity/server/request-actor';
+import type {
+  WorkshopCallerLockedRequestIdentity,
+  WorkshopRequestIdentity,
+} from '@daoyuan/workshop-governance/identity/server/request-actor';
 import { z } from 'zod';
 import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
 import type { WorkshopHttpFailureOutcome } from '@daoyuan/workshop-observability/failure';
@@ -181,6 +184,7 @@ export type WorkshopModerationHandlerDependencies =
 
 export type WorkshopModerationMutationHandlerDependencies =
   WorkshopModerationHandlerDependencies & Readonly<{
+    requestIdentity: WorkshopCallerLockedRequestIdentity<WorkshopDatabaseTransaction>;
     evaluateMutationRequest: (
       request: Request,
       environment: WorkshopEnvironment,

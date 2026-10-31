@@ -325,6 +325,7 @@ async function mutatePackage(
 ): Promise<WorkshopModerationPersistenceResult> {
   const lockedPackage = await lockPublishedPackage(
     transaction,
+    record.actor,
     record.command.packageRecordId,
   );
   if (lockedPackage.status === 'not_found') return notFound;
