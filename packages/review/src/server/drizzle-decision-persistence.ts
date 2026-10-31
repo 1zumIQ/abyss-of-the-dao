@@ -20,6 +20,7 @@ import {
 } from '@daoyuan/validation/server/drizzle-submission-lineage';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {
+  WORKSHOP_PROFILE_ROW_LOCK,
   workshopPackageAuditEvents,
   workshopPackageVersionWorkflows,
   workshopPackages,
@@ -97,7 +98,7 @@ async function lockCurrentDecisionActors(
   }).from(workshopPublisherProfiles).where(inArray(
     workshopPublisherProfiles.profileId,
     profileIds,
-  )).orderBy(asc(workshopPublisherProfiles.profileId)).for('update');
+  )).orderBy(asc(workshopPublisherProfiles.profileId)).for(WORKSHOP_PROFILE_ROW_LOCK);
   if (
     profiles.length !== profileIds.length
     || profiles.some((profile, index) => profile.profileId !== profileIds[index])

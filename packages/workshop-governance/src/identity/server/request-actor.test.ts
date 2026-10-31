@@ -157,6 +157,9 @@ function createFakeService() {
         result: decision.value,
       };
     },
+    async withCallerLockedMutationActor() {
+      throw new Error('Caller-locked mutation identity must not be called');
+    },
   };
   return {
     readActor,

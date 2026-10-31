@@ -31,6 +31,7 @@
     "./identity/domain/authorization": "./src/identity/domain/authorization.ts",
     "./identity/domain/contracts": "./src/identity/domain/contracts.ts",
     "./identity/server": "./src/identity/server/index.ts",
+    "./identity/server/actor-profile-lock": "./src/identity/server/actor-profile-lock.ts",
     "./identity/server/config": "./src/identity/server/config.ts",
     "./identity/server/drizzle-read-only-profile-persistence": "./src/identity/server/drizzle-read-only-profile-persistence.ts",
     "./identity/server/mutation-outcome": "./src/identity/server/mutation-outcome.ts",

@@ -18,6 +18,7 @@ import {
   workshopPrivateImageObjects,
   workshopProfileUsage,
   workshopPublisherProfiles,
+  workshopRoleGrants,
   workshopScriptReviewReportCleanups,
   workshopSecurityAuditEvents,
 } from '@daoyuan/database/workshop/schema';
@@ -75,6 +76,12 @@ beforeEach(async () => {
       publicDisplayName: 'Cleanup Admin',
     });
     await database.insert(workshopProfileUsage).values({ profileId: ids.profile });
+    await database.insert(workshopRoleGrants).values({
+      roleGrantId: '019b1022-8a8e-7a86-96e8-3d458ac3a0ff',
+      profileId: ids.profile,
+      role: 'admin',
+      grantSource: 'bootstrap',
+    });
   });
 });
 
@@ -247,6 +254,40 @@ describe('Drizzle Workshop cleanup administration', () => {
         .from(workshopCleanupOutbox)
     ));
     expect(outbox).toEqual([]);
+  });
+
+  it('rechecks an administrator banned after identity resolved them, under the actor lock', async () => {
+    const createdAt = new Date('2030-01-01T07:30:00.000Z');
+    await seedPersistedRows(async (database) => {
+      await database.insert(workshopImageUploadIntents).values({
+        uploadIntentId: ids.uploadIntent,
+        clientRequestId: ids.uploadRequest,
+        ownerProfileId: ids.profile,
+        environment: 'preview',
+        state: 'reserved',
+        declaredByteLength: 128,
+        declaredMediaType: 'image/png',
+        reservedBytes: 8 * 1024 * 1024 + 128,
+        privateObjectId: ids.privateObject,
+        uploadDeadlineAt: new Date('2030-01-01T07:33:00.000Z'),
+        createdAt,
+        updatedAt: createdAt,
+      });
+      await database.update(workshopPublisherProfiles)
+        .set({ status: 'banned' })
+        .where(eq(workshopPublisherProfiles.profileId, ids.profile));
+    });
+
+    await expect(inTransaction((transaction) => (
+      createDrizzleCleanupAdministrationPersistence(collaborators).reprocessUploadCleanup(
+        transaction,
+        ids.uploadIntent,
+        reprocessRecord(new Date('2030-01-01T08:00:00.000Z')),
+      )
+    ))).rejects.toMatchObject({ code: 'PROFILE_BANNED' });
+    await expect(testDatabase.execute((database) => (
+      database.select().from(workshopSecurityAuditEvents)
+    ))).resolves.toEqual([]);
   });
 
   it('projects reserved upload expiry at the single upload deadline', async () => {

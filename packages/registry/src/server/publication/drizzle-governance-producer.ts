@@ -29,6 +29,7 @@ import {
 } from '@daoyuan/registry/domain/snapshot-publication';
 import { canonicalJsonSha256 } from '@daoyuan/schema/canonical-json-identity';
 import {
+  WORKSHOP_PROFILE_ROW_LOCK,
   workshopPackageReleases,
   workshopPackages,
   workshopPublisherProfiles,
@@ -194,7 +195,7 @@ export function createDrizzleRegistryAvailabilityAuthorityPersistence(
         }).from(workshopPublisherProfiles).where(eq(
           workshopPublisherProfiles.profileId,
           hint.ownerProfileId,
-        )).limit(1).for('update'))[0] ?? null;
+        )).limit(1).for(WORKSHOP_PROFILE_ROW_LOCK))[0] ?? null;
     if (hint.packageType === 'mod' && owner === null) {
       fail('data_integrity', 'Registry package owner authority is missing');
     }
@@ -639,7 +640,7 @@ export function createDrizzleRegistryAvailabilityAuthorityPersistence(
       }).from(workshopPublisherProfiles).where(eq(
         workshopPublisherProfiles.publisherId,
         publisherId,
-      )).limit(1).for('update');
+      )).limit(1).for(WORKSHOP_PROFILE_ROW_LOCK);
       if (profile === undefined) {
         fail('not_found', 'Registry publisher profile authority was not found');
       }
