@@ -1131,6 +1131,69 @@ describe('SillyTavern Workshop adapter', () => {
     });
   });
 
+  it.each([
+    ['prevent_outgoing', { prevent_incoming: true, delay_until: null }, { preventIncoming: true, preventOutgoing: false }],
+    ['prevent_incoming', { prevent_outgoing: true, delay_until: null }, { preventIncoming: false, preventOutgoing: true }],
+    ['both recursion switches', { delay_until: null }, { preventIncoming: false, preventOutgoing: false }],
+  ])('reads an absent %s as false, as SillyTavern does', async (_field, recursion, expected) => {
+    const adapter = createSillyTavernWorkshopAdapter(createHost({
+      Current: [rawWorldbookEntry({ recursion })],
+    }));
+
+    const { entries } = await adapter.readWorldbook('Current');
+
+    expect(entries[0]?.recursion).toEqual({ ...expected, delayUntil: null });
+  });
+
+  it('applies SillyTavern defaults to other absent stored Worldbook fields', async () => {
+    const adapter = createSillyTavernWorkshopAdapter(createHost({
+      Current: [rawWorldbookEntry({
+        name: undefined,
+        content: undefined,
+        strategy: { type: 'selective', keys_secondary: {}, scan_depth: 'same_as_global' },
+        position: { type: 'before_character_definition', role: 'system' },
+      })],
+    }));
+
+    const { entries } = await adapter.readWorldbook('Current');
+
+    expect(entries[0]).toMatchObject({
+      name: '',
+      content: '',
+      strategy: { keys: [], keysSecondary: { logic: 'and_any', keys: [] } },
+      position: { type: 'before_character_definition', depth: 4, order: 100 },
+    });
+  });
+
+  it.each([
+    ['position type', { position: { role: 'system', depth: 4, order: 100 } }],
+    ['at_depth depth', { position: { type: 'at_depth', role: 'system', order: 100 } }],
+    ['probability', { probability: undefined }],
+    ['recursion switch of the wrong type', {
+      recursion: { prevent_incoming: false, prevent_outgoing: 'yes', delay_until: null },
+    }],
+    ['null order', { position: { type: 'at_depth', role: 'system', depth: 4, order: null } }],
+  ])('keeps an entry with no equivalent %s incompatible', async (_field, overrides) => {
+    const adapter = createSillyTavernWorkshopAdapter(createHost({
+      Current: [rawWorldbookEntry(overrides)],
+    }));
+
+    await expect(adapter.readWorldbook('Current')).rejects.toMatchObject({
+      diagnostic: { stage: 'content-projection', field: 'worldbook-entry', reason: 'schema-invalid' },
+    });
+  });
+
+  it('reads a null Regex disabled switch as enabled', async () => {
+    const adapter = createSillyTavernWorkshopAdapter({
+      ...createHost({ Current: [] }),
+      captureWorkshopCharacterRegexes: () => characterRegexCapture([
+        { ...rawRegex(), disabled: null },
+      ]),
+    });
+
+    await expect(adapter.readCharacterRegexes()).resolves.toMatchObject([{ enabled: true }]);
+  });
+
   it('observes finite Worldbook values and normalizes non-finite host numbers', async () => {
     const adapter = createSillyTavernWorkshopAdapter(createHost({
       Current: [rawWorldbookEntry({

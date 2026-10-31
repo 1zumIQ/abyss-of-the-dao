@@ -456,31 +456,41 @@ function normalizeWorldbookEntry(
   const position = recordOrEmpty(raw.position);
   const recursion = recordOrEmpty(raw.recursion);
   const effect = recordOrEmpty(raw.effect);
+  // Entries written by other tools can omit stored fields. A field gets a
+  // default only when that value generates the same prompt in SillyTavern. These
+  // stay incompatible because no value can state their runtime result: an absent
+  // position or at_depth depth is not injected, and an absent probability under
+  // useProbability never activates, though the editor backfills all three.
   const parsed = workshopTavernObservedWorldbookEntrySchemaV2.safeParse({
     uid: raw.uid,
-    name: raw.name,
+    name: raw.name ?? '',
     enabled: raw.enabled,
     strategy: {
       type: strategy.type,
-      keys: normalizeKeywords(strategy.keys),
+      keys: normalizeKeywords(strategy.keys ?? []),
       keysSecondary: {
         // SillyTavern treats a missing legacy selectiveLogic as AND_ANY.
         logic: secondary.logic ?? 'and_any',
-        keys: normalizeKeywords(secondary.keys),
+        keys: normalizeKeywords(secondary.keys ?? []),
       },
       scanDepth: normalizeScanDepth(strategy.scan_depth),
     },
     position: {
       type: position.type,
       role: position.role,
-      depth: normalizeFiniteNumber(position.depth, 4),
-      order: normalizeFiniteNumber(position.order, 100),
+      // Only an at_depth entry reads its depth.
+      depth: normalizeFiniteNumber(
+        position.type === 'at_depth' ? position.depth : position.depth ?? 4,
+        4,
+      ),
+      // An absent order only leaves the sort unspecified; a stored null sorts as 0.
+      order: normalizeFiniteNumber(position.order === undefined ? 100 : position.order, 100),
     },
-    content: raw.content,
+    content: raw.content ?? '',
     probability: normalizeFiniteNumber(raw.probability, 100),
     recursion: {
-      preventIncoming: recursion.prevent_incoming,
-      preventOutgoing: recursion.prevent_outgoing,
+      preventIncoming: recursion.prevent_incoming ?? false,
+      preventOutgoing: recursion.prevent_outgoing ?? false,
       delayUntil: normalizeNullablePositiveNumber(recursion.delay_until),
     },
     effect: {
@@ -564,7 +574,8 @@ function normalizePlacement(
 }
 
 function enabledFromDisabled(value: unknown): unknown {
-  if (value === undefined) return true;
+  // SillyTavern's Regex engine reads `disabled` as a truthy switch.
+  if (value === undefined || value === null) return true;
   return typeof value === 'boolean' ? !value : value;
 }
 
