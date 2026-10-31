@@ -978,6 +978,7 @@ describe('local PackageRelease script content', () => {
       worldbookEntries: [],
       regexes: [],
       externalRegexes: [],
+      unusableItems: [],
       scripts: [{
         sourceId: 'script-source_0123456789',
         managed: null,

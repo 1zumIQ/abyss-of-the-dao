@@ -228,6 +228,7 @@ describe('Tavern observation capacity', () => {
           button: { enabled: true, buttons: [] }, data: {}, export_with: { data: true, button: true },
         },
       })),
+      unusableItems: [],
       coverage: { ...base.coverage, characterScripts: true, scriptExecution: false },
       environment: { ...base.environment, scriptExecution: null },
     };
@@ -236,6 +237,10 @@ describe('Tavern observation capacity', () => {
     input.externalRegexes = [{ scope: 'preset', regex: regex() }];
     expect(workshopTavernSnapshotSchemaV4.safeParse(input).success).toBe(false);
     expect(() => encodeWorkshopTavernSnapshotBytes(input)).toThrowError(/combined record budget/);
+    // An unusable item is a record too.
+    input.externalRegexes = [];
+    input.unusableItems = [{ scope: 'characterRegexes', position: 1, id: null, name: null, enabled: true }];
+    expect(workshopTavernSnapshotSchemaV4.safeParse(input).success).toBe(false);
   });
 
   it('transfers a canonical v5 snapshot above the historical 16 MiB limit', () => {

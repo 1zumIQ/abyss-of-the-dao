@@ -159,6 +159,11 @@ function builtinRegex(
   };
 }
 
+/** A stored global Regex the read model cannot represent, as a capture accounts for it. */
+function unreadableGlobalRegex(id: string): CapturedWorkshopTavernState['unusableItems'][number] {
+  return { scope: 'globalRegexes', position: 1, id, name: 'Unreadable', enabled: true };
+}
+
 function regexContent(regex: WorkshopTavernObservedRegexV1) {
   const observable = projectWorkshopTavernRegexObservableV1(regex);
   if (observable.kind !== 'regex') throw new TypeError('Expected Regex content');
@@ -423,8 +428,11 @@ class FakeAdapter implements WorkshopTavernAdapter {
   > & Readonly<{
     worldbooks: readonly (Omit<
       WorkshopTavernWorldbookProjection,
-      'rawFingerprint'
-    > & Readonly<{ rawFingerprint?: string }>)[];
+      'rawFingerprint' | 'unusableItems'
+    > & Readonly<{
+      rawFingerprint?: string;
+      unusableItems?: WorkshopTavernWorldbookProjection['unusableItems'];
+    }>)[];
   }> = {
     characterId: 'character-avatar.png',
     cardName: 'Character',
@@ -432,6 +440,7 @@ class FakeAdapter implements WorkshopTavernAdapter {
     worldbooks: [],
     regexes: [],
     externalRegexes: [],
+    unusableItems: [],
     scriptTrees: [],
     environment: {
       runtime: {
@@ -509,6 +518,7 @@ class FakeAdapter implements WorkshopTavernAdapter {
     if (!worldbook) throw new Error('Fixture Worldbook is unavailable');
     return clone({
       ...worldbook,
+      unusableItems: worldbook.unusableItems ?? [],
       rawFingerprint: worldbook.rawFingerprint
         ?? JSON.stringify(worldbook.entries),
     });
@@ -523,7 +533,15 @@ class FakeAdapter implements WorkshopTavernAdapter {
       },
       rawRegexes: clone(this.state.regexes),
       regexes,
+      unusableItems: this.unusableRegexes('characterRegexes'),
     };
+  }
+
+  /** The host's unusable Regex of one collection, as the adapter locates them. */
+  unusableRegexes(scope: 'characterRegexes' | 'globalRegexes' | 'presetRegexes') {
+    return clone(this.state.unusableItems.flatMap((item) => (
+      item.scope === scope ? [{ position: item.position, id: item.id, name: item.name, enabled: item.enabled }] : []
+    )));
   }
 
   async readCharacterRegexes(): Promise<readonly WorkshopTavernObservedRegexV1[]> {
@@ -552,15 +570,17 @@ class FakeAdapter implements WorkshopTavernAdapter {
 
   async readGlobalRegexes(): Promise<WorkshopTavernRegexCollection> {
     if (this.failGlobalRegex) throw new Error('fixture global Regex failure');
-    return clone({ regexes: this.state.externalRegexes
-      .filter(({ scope }) => scope === 'global')
-      .map(({ regex }) => regex) });
+    return {
+      regexes: clone(this.state.externalRegexes.flatMap(({ scope, regex }) => (scope === 'global' ? [regex] : []))),
+      unusableItems: this.unusableRegexes('globalRegexes'),
+    };
   }
 
   async readPresetRegexes(): Promise<WorkshopTavernRegexCollection> {
-    return clone({ regexes: this.state.externalRegexes
-      .filter(({ scope }) => scope === 'preset')
-      .map(({ regex }) => regex) });
+    return {
+      regexes: clone(this.state.externalRegexes.flatMap(({ scope, regex }) => (scope === 'preset' ? [regex] : []))),
+      unusableItems: this.unusableRegexes('presetRegexes'),
+    };
   }
 
   async readEnvironment() {
@@ -1111,7 +1131,9 @@ function reportSkippedEntries(adapter: FakeAdapter, count = 1) {
     return {
       ...await read(name),
       ...(options?.skipUnusableEntries === true
-        ? { skippedEntries: Array.from({ length: count }, (_, uid) => ({ uid, name: `Third-party ${uid}` })) }
+        ? { unusableItems: Array.from({ length: count }, (_, uid) => ({
+            position: uid + 1, id: uid, name: `Third-party ${uid}`, enabled: true,
+          })) }
         : {}),
     };
   };
@@ -1582,28 +1604,45 @@ describe('Workshop Tavern controller', () => {
     },
   );
 
-  it('reports skipped primary entries as a warning without blocking the installation', async () => {
+  it('accounts for skipped primary entries without blocking the installation', async () => {
     const harness = createHarness();
     const allowed = reportSkippedEntries(harness.adapter);
 
     const snapshot = await capture(harness);
 
-    expect(snapshot.diagnostics).toEqual([{
-      code: 'third-party-worldbook-entries-skipped',
-      thirdPartyEntries: { entries: [{ uid: 0, name: 'Third-party 0' }], omittedCount: 0 },
+    expect(snapshot.unusableItems).toEqual([{
+      scope: 'primaryWorldbook', position: 1, id: 0, name: 'Third-party 0', enabled: true,
     }]);
+    expect(snapshot.coverage.primaryWorldbook).toBe(true);
+    expect(snapshot.diagnostics).toEqual([]);
     expect(allowed.get(harness.adapter.state.bindings.primary!)).toBe(true);
     await apply(harness, plan(snapshot.snapshotId), 'action_install_with_skipped_01');
   });
 
-  it('bounds skipped entry evidence and counts the rest', async () => {
+  it('accounts for unusable Regex of every collection in one list', async () => {
+    const adapter = new FakeAdapter();
+    const unusableItems = (['characterRegexes', 'globalRegexes', 'presetRegexes'] as const)
+      .map((scope, index) => ({
+        scope, position: index + 1, id: `unusable-${index}`, name: `Unusable ${index}`, enabled: index !== 1,
+      }));
+    adapter.state = { ...adapter.state, unusableItems };
+
+    const snapshot = await capture(createHarness(adapter));
+
+    expect(snapshot.unusableItems).toEqual(unusableItems);
+    expect(snapshot.coverage).toMatchObject({
+      characterRegexes: true, globalRegexes: true, presetRegexes: true,
+    });
+  });
+
+  it('accounts for every skipped entry', async () => {
     const harness = createHarness();
     reportSkippedEntries(harness.adapter, 20);
 
-    const { diagnostics } = await capture(harness);
+    const { unusableItems } = await capture(harness);
 
-    expect(diagnostics[0]?.thirdPartyEntries?.entries).toHaveLength(16);
-    expect(diagnostics[0]?.thirdPartyEntries?.omittedCount).toBe(4);
+    expect(unusableItems.map(({ position }) => position))
+      .toEqual(Array.from({ length: 20 }, (_, index) => index + 1));
   });
 
   it('keeps every managed Worldbook entry strict', async () => {
@@ -1634,7 +1673,9 @@ describe('Workshop Tavern controller', () => {
     const read = harness.adapter.readWorldbook.bind(harness.adapter);
     harness.adapter.readWorldbook = async (name: string) => ({
       ...await read(name),
-      ...(name === 'User Primary' ? { skippedEntries: [{ uid: skippedUid, name: 'Twin' }] } : {}),
+      ...(name === 'User Primary'
+        ? { unusableItems: [{ position: 2, id: skippedUid, name: 'Twin', enabled: true }] }
+        : {}),
     });
     const snapshot = await capture(harness);
     const selectedPlan = withPrimarySwitches(plan(snapshot.snapshotId), [{
@@ -4669,8 +4710,19 @@ describe('Workshop Tavern controller', () => {
         };
       },
     },
-  ])('treats changed $label as stale before any mutation', async ({ mutate }) => {
+    {
+      // Preview checked its ID, so a new one is a different host state.
+      label: 'unreadable external Regex',
+      before: (adapter: FakeAdapter) => {
+        adapter.state = { ...adapter.state, unusableItems: [unreadableGlobalRegex('third-party')] };
+      },
+      mutate: (adapter: FakeAdapter) => {
+        adapter.state = { ...adapter.state, unusableItems: [unreadableGlobalRegex(uncontrolledRegexId)] };
+      },
+    },
+  ])('treats changed $label as stale before any mutation', async ({ before, mutate }) => {
     const adapter = new FakeAdapter();
+    before?.(adapter);
     const harness = createHarness(adapter);
     const snapshot = await capture(harness);
     const prepared = await prepare(harness, plan(snapshot.snapshotId));
