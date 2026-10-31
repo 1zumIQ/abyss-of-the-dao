@@ -1,7 +1,8 @@
 import {
   parseWorkshopManagedEntryMarkerV1,
   type WorkshopTavernObservedRegexV1,
-  type WorkshopTavernSnapshotV5,
+  type WorkshopTavernSnapshotKnownNoticeV1,
+  type WorkshopTavernSnapshotV4,
   type WorkshopTavernOwnershipEvidence,
 } from '@daoyuan/domain/tavern';
 
@@ -13,6 +14,7 @@ import type {
   WorkshopTavernCharacterRegexCapture,
   WorkshopTavernCharacterScriptCapture,
   WorkshopTavernOwnershipScan,
+  WorkshopTavernWorldbookProjection,
 } from '../adapters';
 import {
   decodeWorkshopTavernBindingEntry,
@@ -69,7 +71,7 @@ export type CaptureRecord = Readonly<{
   characterRegexCapture: WorkshopTavernCharacterRegexCapture;
   /** Null when the host cannot read and install Tavern Helper scripts. */
   characterScriptCapture: WorkshopTavernCharacterScriptCapture | null;
-  snapshot: WorkshopTavernSnapshotV5;
+  snapshot: WorkshopTavernSnapshotV4;
   snapshotBytes: Uint8Array;
   characterId: string;
   installationId: string;
@@ -82,7 +84,7 @@ export type CaptureRecord = Readonly<{
 
 function observedWorldbookEntry(
   entry: WorkshopTavernHostWorldbookEntry,
-): WorkshopTavernSnapshotV5['worldbookEntries'][number]['entry'] {
+): WorkshopTavernSnapshotV4['worldbookEntries'][number]['entry'] {
   const observed = { ...entry };
   delete observed.extra;
   return observed;
@@ -104,15 +106,28 @@ export function isPrimaryWorldbookMissing(
   return primary !== null && primary !== managedName && !scan.worldbookNames.includes(primary);
 }
 
+/**
+ * Reads a book the character uses. Only a book Workshop does not manage may
+ * leave out entries it cannot represent: every managed entry is part of the
+ * installation.
+ */
+export function readCharacterWorldbook(
+  reader: ReturnType<WorkshopTavernAdapter['createReadScope']>,
+  name: string,
+  managedName: string | undefined,
+): Promise<WorkshopTavernWorldbookProjection> {
+  return reader.readWorldbook(name, { skipUnusableEntries: name !== managedName });
+}
+
 export function inspectManagedWorldbook(
   state: WorkshopTavernOwnershipScan,
 ): Readonly<{
   managed: ManagedWorldbook | null;
-  diagnostics: WorkshopTavernSnapshotV5['diagnostics'];
+  diagnostics: readonly WorkshopTavernSnapshotKnownNoticeV1[];
   ownershipBlocked: boolean;
   writeBlocked: boolean;
 }> {
-  const diagnostics: Array<WorkshopTavernSnapshotV5['diagnostics'][number]> = [];
+  const diagnostics: WorkshopTavernSnapshotKnownNoticeV1[] = [];
   const ownershipCandidates: ManagedWorldbook[] = [];
   let ownershipBlocked = false;
   const candidateEvidence: WorkshopTavernOwnershipEvidence['candidates'] = [];
@@ -576,9 +591,7 @@ async function readRuntimeContent(
   const managed = ownership.managed;
   const primary = scan.bindings.primary === null || isPrimaryWorldbookMissing(scan, managed?.name)
     ? null
-    : await reader.readWorldbook(scan.bindings.primary, {
-        skipUnusableEntries: scan.bindings.primary !== managed?.name,
-      });
+    : await readCharacterWorldbook(reader, scan.bindings.primary, managed?.name);
   const enabledBuiltinEntries = primary?.entries.filter((entry) => entry.enabled) ?? [];
   const enabledBuiltinEntryUids = enabledBuiltinEntries.map((entry) => entry.uid);
   const builtinPrimaryKeys = new Map(enabledBuiltinEntries.map((entry) => [
@@ -664,9 +677,9 @@ export function createSnapshotProjection(
   snapshotId: string,
   sources: Map<string, Source>,
   createOpaqueId: () => string,
-  diagnostics: WorkshopTavernSnapshotV5['diagnostics'],
-): WorkshopTavernSnapshotV5 {
-  const worldbookEntries: WorkshopTavernSnapshotV5['worldbookEntries'][number][] = [];
+  diagnostics: readonly WorkshopTavernSnapshotKnownNoticeV1[],
+): WorkshopTavernSnapshotV4 {
+  const worldbookEntries: WorkshopTavernSnapshotV4['worldbookEntries'][number][] = [];
   const primary = state.bindings.primary
     ? findWorldbook(state, state.bindings.primary)
     : undefined;
@@ -744,8 +757,9 @@ export function createSnapshotProjection(
     regexes,
     scripts,
     externalRegexes: [...state.externalRegexes],
+    unusableItems: [...state.unusableItems],
     coverage: state.coverage,
     environment: state.environment,
-    diagnostics,
+    diagnostics: [...diagnostics],
   };
 }
