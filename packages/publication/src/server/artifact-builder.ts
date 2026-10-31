@@ -80,6 +80,8 @@ type BuiltPublicationArtifact = Readonly<{
   manifestSha256: string;
   manifestByteLength: number;
   get artifactBytes(): Uint8Array;
+  /** The artifact's own bytes as an upload body, which must not be changed. */
+  sharedArtifactBody: Buffer;
 }>;
 
 function sha256(bytes: Uint8Array | string): string {
@@ -215,7 +217,8 @@ export async function buildPublicationArtifact(
     ? z.object({ schemaVersion: z.union([z.literal(1), z.literal(2)]) })
       .parse(input.submissionContent.envelope).schemaVersion
     : profile.schemaVersion === 2 ? 2 : undefined;
-  const compiled = sealed === undefined
+  // Archive assembly needs only the file bytes, not the compiled entry objects.
+  const { manifestVersion: compiledManifestVersion, manifestPayloadSource, files } = sealed === undefined
     ? compileDymodContent(compilerInput, { profile, manifestVersion })
     : requireSignedCompiledDymodContent(compilerInput, profile, sealed.signedManifest.manifest);
   const verificationOptions = {
@@ -223,11 +226,15 @@ export async function buildPublicationArtifact(
     signatureVerifier: input.signatureVerifier,
     verificationContext: frozen.verificationContext,
     signal: input.signal,
+    filesOwned: true,
   };
   const built = sealed === undefined
-    ? await buildDymodArchive(compiled, { ...verificationOptions, manifestSigner: input.manifestSigner })
-    : await rebuildSignedDymodArchive({ manifest: sealed.signedManifest.manifest, files: compiled.files }, verificationOptions);
-  const artifactBytes = Uint8Array.from(built.artifactBytes);
+    ? await buildDymodArchive(
+      { manifestVersion: compiledManifestVersion, manifestPayloadSource, files },
+      { ...verificationOptions, manifestSigner: input.manifestSigner },
+    )
+    : await rebuildSignedDymodArchive({ manifest: sealed.signedManifest.manifest, files }, verificationOptions);
+  const artifactBytes = built.sharedArtifactBytes;
   const manifestBytes = utf8Encoder.encode(
     requireCanonicalJson(dymodManifestCodec.decodeWire(built.manifest)),
   );
@@ -247,5 +254,10 @@ export async function buildPublicationArtifact(
     get artifactBytes() {
       return Uint8Array.from(artifactBytes);
     },
+    sharedArtifactBody: Buffer.from(
+      artifactBytes.buffer,
+      artifactBytes.byteOffset,
+      artifactBytes.byteLength,
+    ),
   });
 }

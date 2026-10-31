@@ -17,6 +17,7 @@ import {
   type WorkshopRole,
 } from '@daoyuan/workshop-governance/identity/domain';
 import {
+  WORKSHOP_PROFILE_ROW_LOCK,
   workshopPackageReleases,
   workshopPackages,
   workshopPublisherProfiles,
@@ -314,7 +315,7 @@ async function lockMutationContext(
       eq(workshopPublisherProfiles.publisherId, targetPublisherId),
     ))
     .orderBy(asc(workshopPublisherProfiles.profileId))
-    .for('update');
+    .for(WORKSHOP_PROFILE_ROW_LOCK);
   const actorProfile = profiles.find(({ profileId }) => profileId === actorProfileId);
   if (!actorProfile) throw notFound();
   const targetProfile = profiles.find(
@@ -387,7 +388,7 @@ async function lockOperatorRoleGrantContext(
     })
     .from(workshopPublisherProfiles)
     .where(eq(workshopPublisherProfiles.publisherId, targetPublisherId))
-    .for('update');
+    .for(WORKSHOP_PROFILE_ROW_LOCK);
   if (!targetProfile) {
     throw new WorkshopOperatorRoleGrantError(
       'TARGET_PROFILE_NOT_FOUND',

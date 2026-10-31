@@ -1,10 +1,12 @@
 import 'server-only';
 
-import type { WorkshopDatabaseTransaction } from '@daoyuan/workshop-governance/identity/server';
 import {
-  workshopPackages,
-  workshopPublisherProfiles,
-} from '@daoyuan/database/workshop/schema';
+  hasWorkshopCapability,
+  type WorkshopActor,
+} from '@daoyuan/workshop-governance/identity/domain';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/workshop-governance/identity/server';
+import { lockWorkshopActorWithProfile } from '@daoyuan/workshop-governance/identity/server/actor-profile-lock';
+import { workshopPackages } from '@daoyuan/database/workshop/schema';
 import { eq } from 'drizzle-orm';
 
 export type WorkshopPackageModerationRow = Readonly<{
@@ -41,11 +43,15 @@ type LockedPublishedPackage =
   | Readonly<{ status: 'integrity' }>;
 
 /**
- * Locks the owner profile before the package row, the order every moderation
- * mutation uses, and re-checks the unlocked hint's type and owner under the lock.
+ * Locks the actor and owner profiles in profile ID order before the package row,
+ * the order every moderation mutation uses, and re-checks the actor's capability
+ * and the unlocked hint's type and owner under the lock. Moderation commands run
+ * without an identity-held actor lock, so staff who own MODs and moderate each
+ * other's packages cannot deadlock, and a ban or revocation stays serialized here.
  */
 export async function lockPublishedPackage(
   transaction: WorkshopDatabaseTransaction,
+  actor: WorkshopActor,
   packageRecordId: string,
 ): Promise<LockedPublishedPackage> {
   const [hint] = await transaction.select({
@@ -66,16 +72,12 @@ export async function lockPublishedPackage(
   ) {
     return Object.freeze({ status: 'integrity' });
   }
-  const owner = hint.ownerProfileId === null
-    ? null
-    : (await transaction.select({
-        profileId: workshopPublisherProfiles.profileId,
-      }).from(workshopPublisherProfiles).where(eq(
-        workshopPublisherProfiles.profileId,
-        hint.ownerProfileId,
-      )).for('update'))[0] ?? null;
-  if (hint.packageType === 'mod' && owner === null) {
+  const locked = await lockWorkshopActorWithProfile(transaction, actor, hint.ownerProfileId);
+  if (!locked || (hint.packageType === 'mod' && !locked.otherProfileFound)) {
     return Object.freeze({ status: 'integrity' });
+  }
+  if (!hasWorkshopCapability(locked.actor, 'moderate_packages')) {
+    return Object.freeze({ status: 'not_found' });
   }
 
   const [row] = await transaction.select(packageModerationRowProjection)
@@ -88,7 +90,7 @@ export async function lockPublishedPackage(
   }
   if (
     row.packageType !== hint.packageType
-    || row.ownerProfileId !== (owner?.profileId ?? null)
+    || row.ownerProfileId !== hint.ownerProfileId
   ) {
     return Object.freeze({ status: 'integrity' });
   }

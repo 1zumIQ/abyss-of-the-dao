@@ -1068,6 +1068,29 @@ describe('Drizzle Workshop moderation persistence', () => {
     expect(await readAudits()).toHaveLength(1);
   });
 
+  it.each([
+    ['banned', `
+      update workshop_publisher_profiles set status = 'banned' where profile_id = $1
+    `],
+    ['revoked', `
+      update workshop_role_grants
+      set revoked_at = statement_timestamp(), revoked_by_profile_id = $1
+      where profile_id = $1
+    `],
+  ])('rechecks a moderator %s after identity resolved them, under the actor lock', async (_change, change) => {
+    await database.query(change, [ids.moderator]);
+
+    await expect(inTransaction((transaction) => moderation().softDeletePackage(
+      moderator,
+      transaction,
+      deleteCommandV1(),
+    ))).rejects.toMatchObject({ code: 'PACKAGE_NOT_FOUND' });
+
+    expect(await readAudits()).toHaveLength(0);
+    expect(registryPrepareCalls).toEqual([]);
+    expect(await readPackageAvailability()).toMatchObject({ deleted_at: null });
+  });
+
   it('rejects reuse of a current mutation ID across command identities', async () => {
     const service = moderation();
     const command = deleteCommandV1();
@@ -1082,6 +1105,11 @@ describe('Drizzle Workshop moderation persistence', () => {
       status: 'active',
       roles: ['moderator'],
     };
+    await database.query(`
+      insert into workshop_role_grants (
+        role_grant_id, profile_id, role, grant_source, granted_by_profile_id
+      ) values ('019b1022-8a8e-7a86-96e8-3d458ac391ff', $1, 'moderator', 'admin', $1)
+    `, [ids.owner]);
     const attempts = [
       () => inTransaction((transaction) => service.softDeletePackage(
         otherModerator,

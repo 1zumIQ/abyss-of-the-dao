@@ -181,6 +181,11 @@ beforeEach(async () => {
       )
     `, [ids.moderator, `dsk_v1_${'e'.repeat(64)}`, publisherId]);
     await database.query(`
+      insert into workshop_role_grants (
+        role_grant_id, profile_id, role, grant_source, granted_by_profile_id
+      ) values ('019b1022-8a8e-7a86-96e8-3d458ac39aff', $1, 'moderator', 'admin', $1)
+    `, [ids.moderator]);
+    await database.query(`
       insert into workshop_packages (
         package_record_id, type, slug, created_by_profile_id,
         first_published_at, deleted_at, deleted_by_profile_id,
@@ -237,6 +242,19 @@ describe('Drizzle Workshop PackageRelease moderation persistence', () => {
         packageRecordId: ids.packageRecord, releaseId: ids.release,
       },
     });
+    expect((await readAuthority()).yanked_at).toBeNull();
+    expect(await auditCount()).toBe(0);
+  });
+
+  it('rechecks a moderator banned after identity resolved them, under the actor lock', async () => {
+    await database.query(`
+      update workshop_publisher_profiles set status = 'banned' where profile_id = $1
+    `, [ids.moderator]);
+
+    await expect(inTransaction((transaction) => service(producer().value).yankRelease(
+      moderator, transaction, yankCommand(),
+    ))).rejects.toMatchObject({ code: 'RELEASE_NOT_FOUND' });
+
     expect((await readAuthority()).yanked_at).toBeNull();
     expect(await auditCount()).toBe(0);
   });

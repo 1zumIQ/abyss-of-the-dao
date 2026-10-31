@@ -27,7 +27,8 @@ import {
   type WorkshopActor,
 } from '@daoyuan/workshop-governance/identity/domain';
 import {
-  runCommittedWorkshopMutation,
+  runCommittedCallerLockedWorkshopMutation,
+  type WorkshopCallerLockedRequestIdentity,
   type WorkshopRequestIdentity,
 } from '@daoyuan/workshop-governance/identity/server/request-actor';
 import {
@@ -101,7 +102,8 @@ export type WorkshopCleanupAdministration = Readonly<{
 }>;
 
 type WorkshopCleanupAdministrationOptions<Transaction> = Readonly<{
-  identity: WorkshopRequestIdentity<Transaction>;
+  identity: WorkshopRequestIdentity<Transaction>
+    & WorkshopCallerLockedRequestIdentity<Transaction>;
   persistence: WorkshopCleanupAdministrationPersistence<Transaction>;
   generateOutboxId?: () => string;
   now?: () => Date;
@@ -164,7 +166,7 @@ export function createWorkshopCleanupAdministration<Transaction>(
     const target = resolveWorkshopDeploymentEnvironment(environment);
     const observedAt = now();
     const outboxId = generateOutboxId();
-    const result = await runCommittedWorkshopMutation(
+    const result = await runCommittedCallerLockedWorkshopMutation(
       options.identity,
       request,
       (actor, transaction) => {
