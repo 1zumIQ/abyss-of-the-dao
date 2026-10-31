@@ -19,6 +19,7 @@ const VISIBLE_PONG_TIMEOUT_MS = 3_000;
 const OPEN_TIMEOUT_MS = 8_000;
 const REQUEST_TIMEOUT_MS = 10_000;
 const MAX_BACKOFF_MS = 30_000;
+const STABLE_CONNECTION_MS = 10_000;
 const TICKET_REUSE_MS = 30_000;
 const TICKET_MODE_KEY = 'daoyuan:notification-socket-ticket';
 const TICKET_MODE_LIFETIME_MS = 7 * 24 * 60 * 60 * 1_000;
@@ -99,6 +100,7 @@ export class NotificationChannel<Frame extends Readonly<{ type: string }>> {
   private heartbeat: ReturnType<typeof setInterval> | undefined;
   private pongDeadline: ReturnType<typeof setTimeout> | undefined;
   private handshakeDeadline: ReturnType<typeof setTimeout> | undefined;
+  private stableDeadline: ReturnType<typeof setTimeout> | undefined;
   private readonly pending = new Map<number, PendingRequest>();
   private openWaiters: ((opened: boolean) => void)[] = [];
 
@@ -240,7 +242,8 @@ export class NotificationChannel<Frame extends Readonly<{ type: string }>> {
       clearTimeout(this.handshakeDeadline);
       opened = true;
       this.open = true;
-      this.attempts = 0;
+      // Opening proves little: a socket dropped right after must not retry at full speed.
+      this.stableDeadline = setTimeout(() => { this.attempts = 0; }, STABLE_CONNECTION_MS);
       if (ticket !== null) this.tickets.markRequired();
       this.startHeartbeat();
       this.settleOpenWaiters(true);
@@ -381,6 +384,7 @@ export class NotificationChannel<Frame extends Readonly<{ type: string }>> {
     this.socket = null;
     this.open = false;
     clearTimeout(this.handshakeDeadline);
+    clearTimeout(this.stableDeadline);
     clearInterval(this.heartbeat);
     clearTimeout(this.pongDeadline);
     this.pongDeadline = undefined;

@@ -808,6 +808,26 @@ describe('reconnecting', () => {
     expect(attempts()).toBe(settled + 1);
   });
 
+  it('keeps backing off while sockets drop soon after opening, and resets once one stays up', async () => {
+    vi.mocked(Math.random).mockReturnValue(1);
+    await openStore();
+    const attempts = () => server.connections('feed').length;
+    server.closeAll(1006, 'feed');
+    await advance(1_250);
+    expect(attempts()).toBe(2);
+
+    server.closeAll(1006, 'feed');
+    await advance(2_249);
+    expect(attempts()).toBe(2);
+    await advance(1);
+    expect(attempts()).toBe(3);
+
+    await advance(10_000);
+    server.closeAll(1006, 'feed');
+    await advance(1_250);
+    expect(attempts()).toBe(4);
+  });
+
   it('stops every timer, socket and retry when stopped', async () => {
     server.seed(poll(1, Date.now() + 60_000));
     const store = await openStore();
