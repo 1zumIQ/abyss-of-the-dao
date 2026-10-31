@@ -11,7 +11,7 @@ import vinext from 'vinext';
 
 import { cloudflareProviderAliases } from './tooling/platform/cloudflare-provider-aliases';
 import { workshopDevelopmentProxy } from './tooling/platform/workshop-development-proxy';
-import { notificationDevelopmentProxy } from './tooling/platform/notification-development-proxy';
+import { notificationDevelopmentProxy, notificationDevelopmentSockets } from './tooling/platform/notification-development-proxy';
 import { wikiCloudflareBuildBoundaries } from './tooling/performance/cloudflare-build-boundaries';
 
 const localCloudflareVariables = process.env.CLOUDFLARE_INCLUDE_PROCESS_ENV === 'true'
@@ -58,6 +58,7 @@ export default defineConfig({
     alias: cloudflareProviderAliases,
   },
   plugins: [
+    notificationDevelopmentSockets(process.env),
     vinextBrowserSentryRelease(),
     wikiCloudflareBuildBoundaries(),
     vinext({
