@@ -13,6 +13,7 @@ import type {
   WorkshopTavernCharacterRegexCapture,
   WorkshopTavernCharacterScriptCapture,
   WorkshopTavernOwnershipScan,
+  WorkshopTavernWorldbookProjection,
 } from '../adapters';
 import {
   decodeWorkshopTavernBindingEntry,
@@ -102,6 +103,19 @@ export function isPrimaryWorldbookMissing(
 ): boolean {
   const { primary } = scan.bindings;
   return primary !== null && primary !== managedName && !scan.worldbookNames.includes(primary);
+}
+
+/**
+ * Reads a book the character uses. Only a book Workshop does not manage may
+ * leave out entries it cannot represent: every managed entry is part of the
+ * installation.
+ */
+export function readCharacterWorldbook(
+  reader: ReturnType<WorkshopTavernAdapter['createReadScope']>,
+  name: string,
+  managedName: string | undefined,
+): Promise<WorkshopTavernWorldbookProjection> {
+  return reader.readWorldbook(name, { skipUnusableEntries: name !== managedName });
 }
 
 export function inspectManagedWorldbook(
@@ -576,9 +590,7 @@ async function readRuntimeContent(
   const managed = ownership.managed;
   const primary = scan.bindings.primary === null || isPrimaryWorldbookMissing(scan, managed?.name)
     ? null
-    : await reader.readWorldbook(scan.bindings.primary, {
-        skipUnusableEntries: scan.bindings.primary !== managed?.name,
-      });
+    : await readCharacterWorldbook(reader, scan.bindings.primary, managed?.name);
   const enabledBuiltinEntries = primary?.entries.filter((entry) => entry.enabled) ?? [];
   const enabledBuiltinEntryUids = enabledBuiltinEntries.map((entry) => entry.uid);
   const builtinPrimaryKeys = new Map(enabledBuiltinEntries.map((entry) => [
@@ -595,7 +607,7 @@ async function readRuntimeContent(
   if (!managed.bound) {
     throw new WorkshopTavernRuntimeEntitiesInvalidError();
   }
-  const worldbook = await reader.readWorldbook(managed.name);
+  const worldbook = await readCharacterWorldbook(reader, managed.name, managed.name);
   const inventoryIndex = inventoryMaps(managed.ledger);
   if (!validateWorldbookInventory(worldbook, inventoryIndex)) {
     throw new WorkshopTavernRuntimeEntitiesInvalidError();
