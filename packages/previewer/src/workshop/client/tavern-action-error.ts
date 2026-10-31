@@ -27,7 +27,7 @@ const tavernActionMessages = defineMessages({
     'unfinished': 'the operation did not finish. Retry; reopen Workshop if the session refreshed.',
     'finalVerificationUnconfirmed': 'Content was written, but final verification could not confirm that local state matches the installation target; read the current character again to verify the result.',
     'finalVerificationUnfinished': 'Content was written, but final verification did not finish; read the current character again to verify the result.',
-    'finalVerificationDrifted': 'Content was written, but the saved state differs from the installation target. Tavern now holds a partial change; read the current character again and preview it before applying.',
+    'finalVerificationDrifted': 'Content was written, but the saved state differs from the installation target. Something may have changed it after the write, including a script or plugin. Tavern may hold a partial change; read the current character again and preview it before applying.',
     'preflightUnfinished': 'Apply preflight did not finish. Tavern content was not modified. Read the current character again and retry.',
     'runtimeVerificationFailed': 'The current Tavern runtime could not complete security verification. Nothing was applied; retry, and include diagnostics in feedback if it still fails.',
     'partialChange': ' Local state may have changed partially.',
@@ -43,6 +43,11 @@ const tavernActionMessages = defineMessages({
     'controller.busy': 'Another local operation is still running.',
     'controller.cancelled': 'The local operation was cancelled.',
     'controller.host-incompatible': 'Local Tavern data cannot be read safely.',
+    'hostReadInterrupted': 'Tavern did not finish the read. Check that Tavern has finished loading and that your connection is stable, then read the character again.',
+    'characterChangedDuringRead': 'The current character changed while it was being read. Read the character again.',
+    'unexpectedReadFailure': 'Workshop could not read this character because of an unexpected error. Retry; if it fails again, report the diagnostic details.',
+    'contentDiffersFromRecord': 'Tavern content differs from the Workshop installation record, so nothing was applied. It may have been edited outside Workshop. Read the character again and preview.',
+    'thirdPartyContentInvalid': "An erroneous or unreasonable third-party entry was detected in this character's Tavern data, so it could not be read. This did not come from DaoYuan Workshop or the Wiki. Check the script or plugin that added or edited it, then read the character again.",
     'controller.input-invalid': 'The operation data is incomplete or unsupported. Read the current character again and retry.',
     'controller.ownership-ambiguous': 'Content managed by DaoYuan Workshop cannot be identified.',
     'controller.partial-apply': 'Writing failed partway through. Local state may have changed partially; read the current character again before continuing.',
@@ -167,7 +172,7 @@ const tavernActionMessages = defineMessages({
     'unfinished': '操作未完成，请重试；若会话已刷新，请重新打开 Workshop。',
     'finalVerificationUnconfirmed': '内容已写入，但最终核对未能确认本地状态与安装目标一致；请重新读取当前角色确认结果。',
     'finalVerificationUnfinished': '内容已写入，但最终核对未能完成；请重新读取当前角色确认结果。',
-    'finalVerificationDrifted': '内容已写入，但已保存的状态与安装目标不一致。酒馆现处于部分修改状态；请重新读取当前角色并预览后再应用。',
+    'finalVerificationDrifted': '内容已写入，但已保存的状态与安装目标不一致。写入之后可能有其他脚本或插件改动了它。酒馆中可能存在部分修改；请重新读取当前角色并预览后再应用。',
     'preflightUnfinished': '应用前检查未完成，本次尚未修改酒馆内容。请重新读取当前角色后再试。',
     'runtimeVerificationFailed': '当前 Tavern 运行环境未能完成安全校验，本次尚未应用；请重试，若仍失败，请提供诊断信息反馈问题。',
     'partialChange': ' 本地状态可能已部分改变。',
@@ -183,6 +188,11 @@ const tavernActionMessages = defineMessages({
     'controller.busy': '另一个本地操作仍在进行。',
     'controller.cancelled': '本地操作已取消。',
     'controller.host-incompatible': '本地 Tavern 数据无法安全读取。',
+    'hostReadInterrupted': '酒馆未完成读取。请确认酒馆已加载完成且网络正常，然后重新读取角色。',
+    'characterChangedDuringRead': '读取期间当前角色已切换，请重新读取角色。',
+    'unexpectedReadFailure': '工坊读取此角色时发生未预期的错误。请重试；若仍失败，请反馈诊断信息。',
+    'contentDiffersFromRecord': '酒馆中的内容与工坊安装记录不一致，本次未应用。内容可能已在工坊之外被修改。请重新读取角色并预览。',
+    'thirdPartyContentInvalid': '检测到此角色的 Tavern 数据中存在第三方写入的错误或不合理条目，因此无法读取。这并非来自道渊工坊或 Wiki。请检查添加或修改它的脚本或插件，然后重新读取角色。',
     'controller.input-invalid': '本次操作的数据不完整或格式不受支持，请重新读取当前角色后重试。',
     'controller.ownership-ambiguous': '无法确认哪些本地内容由道渊工坊管理。',
     'controller.partial-apply': '写入中途失败，本地状态可能已部分改变；请重新读取当前角色后再继续。',
@@ -362,6 +372,43 @@ function formatApplyCompletion(
   }
 }
 
+/**
+ * Workshop validates what it writes, and content it owns fails with a source-*
+ * reason, so stored content its read model rejects was written or edited by
+ * something else. A current runtime skips such content; this wording reaches
+ * pages connected to a Scripts runtime released before that.
+ */
+function isThirdPartyContentFailure({ stage, field, reason }: NonNullable<
+  WorkshopTavernBridgeActionError['diagnostic']
+>): boolean {
+  return stage === 'content-projection'
+    && (field?.startsWith('worldbook-entry') === true
+      || field?.startsWith('character-regex') === true
+      || field === 'character-scripts')
+    && (reason === 'schema-invalid' || reason === 'worldbook-entry-invalid');
+}
+
+function hostReadFailureMessageKey(
+  { controllerCode, diagnostic }: WorkshopTavernBridgeActionError,
+): TavernActionMessageKey {
+  const reason = diagnostic?.reason;
+  if (reason?.startsWith('source-') === true) return 'contentDiffersFromRecord';
+  if (controllerCode === 'host-incompatible') {
+    if (diagnostic !== undefined && isThirdPartyContentFailure(diagnostic)) return 'thirdPartyContentInvalid';
+    switch (reason) {
+      case 'host-operation-timeout':
+      case 'host-request-failed':
+      case 'host-http-error':
+      case 'host-response-invalid':
+      case 'host-json-invalid':
+        return 'hostReadInterrupted';
+      case 'character-changed': return 'characterChangedDuringRead';
+      case 'unexpected-error': return 'unexpectedReadFailure';
+    }
+  }
+  return `controller.${controllerCode}`;
+}
+
 /** Rendered where the failure is shown so the copy follows the viewer's locale. */
 export function presentWorkshopTavernActionError(
   action: WorkshopTavernAction,
@@ -405,7 +452,7 @@ export function presentWorkshopTavernActionError(
     : error.controllerCode === 'host-incompatible'
     && error.diagnostic?.stage === 'artifact-verification'
     ? text('runtimeVerificationFailed')
-    : text(`controller.${error.controllerCode}`);
+    : text(hostReadFailureMessageKey(error));
   return failed(message)
     + formatDiagnostic(error.diagnostic, text)
     + partial;

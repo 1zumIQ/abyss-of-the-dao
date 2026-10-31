@@ -1,6 +1,7 @@
 import {
   WORKSHOP_TAVERN_PROTOCOL_LIMITS,
   WORKSHOP_TAVERN_READ_LIMITS,
+  parseWorkshopManagedEntryMarkerV1,
   workshopTavernEnvironmentSchemaV2,
   workshopTavernObservedRegexSchemaV1,
   workshopTavernObservedWorldbookEntrySchemaV2,
@@ -141,6 +142,12 @@ export type WorkshopTavernWorldbookProjection = Readonly<{
   entries: readonly WorkshopTavernHostWorldbookEntry[];
   /** Canonical JSON of the whole raw book, including fields Workshop does not model. */
   rawFingerprint: string;
+  /** Present when `skipUnusableEntries` left entries out; the book itself is untouched. */
+  skippedEntries?: readonly WorkshopTavernSkippedWorldbookEntry[];
+}>;
+type WorkshopTavernSkippedWorldbookEntry = Readonly<{
+  uid: number | null;
+  name: string | null;
 }>;
 type CharacterRegexTarget = Readonly<{
   sessionIndex: string | number;
@@ -150,6 +157,8 @@ export type WorkshopTavernCharacterRegexCapture = Readonly<{
   target: CharacterRegexTarget;
   rawRegexes: readonly unknown[];
   regexes: readonly WorkshopTavernObservedRegexV1[];
+  /** Raw items left out of `regexes`; they stay in `rawRegexes` and on the host. */
+  skippedRegexes?: readonly WorkshopTavernSkippedWorldbookEntry[];
 }>;
 /**
  * The current character's Tavern Helper script collection: the raw items a
@@ -229,7 +238,15 @@ export type WorkshopTavernWorldbookEnabledChange = Readonly<{
 type ReadAdapter = Readonly<{
   getCurrentCharacterId(): Promise<string>;
   scanOwnership(): Promise<WorkshopTavernOwnershipScan>;
-  readWorldbook(name: string): Promise<WorkshopTavernWorldbookProjection>;
+  /**
+   * `skipUnusableEntries` leaves out entries the read model cannot represent,
+   * unless they claim Workshop identity. Only a book Workshop does not manage
+   * may ask for it: every managed entry is part of the installation.
+   */
+  readWorldbook(
+    name: string,
+    options?: Readonly<{ skipUnusableEntries?: boolean }>,
+  ): Promise<WorkshopTavernWorldbookProjection>;
   captureCharacterRegexes(): Promise<WorkshopTavernCharacterRegexCapture>;
   readCharacterRegexes(): Promise<readonly WorkshopTavernObservedRegexV1[]>;
   /** Null when the host cannot read and install Tavern Helper scripts. */
@@ -348,6 +365,13 @@ function isHostMutationConflict(error: unknown): boolean {
     && error.owner === HOST_MUTATION_CONFLICT_OWNER;
 }
 
+/** SillyTavern reads additional books as a distinct, non-empty set. */
+function withDistinctAdditionalBindings(input: unknown): unknown {
+  return isRecord(input) && Array.isArray(input.additional)
+    ? { ...input, additional: [...new Set(input.additional.filter((name) => name !== ''))] }
+    : input;
+}
+
 function requireHost(value: unknown): SillyTavernHost {
   if (!isRecord(value)) throw new TypeError('SillyTavern host is unavailable');
   const functionNames = [
@@ -446,6 +470,24 @@ function projectControlledWorldbookExtra(
     : Object.freeze(extra);
 }
 
+/** Host text the snapshot cannot carry, such as an unpaired surrogate, is unusable. */
+function assertSnapshotValue(
+  value: unknown,
+  diagnostic: WorkshopTavernFailureDiagnostic,
+  input?: unknown,
+): void {
+  try {
+    requireCanonicalJson(value);
+  } catch (error) {
+    throw new WorkshopTavernAdapterError(
+      { ...diagnostic, reason: 'schema-invalid' },
+      { cause: error },
+      'unknown',
+      input,
+    );
+  }
+}
+
 function normalizeWorldbookEntry(
   input: unknown,
   diagnostic: WorkshopTavernFailureDiagnostic,
@@ -456,31 +498,41 @@ function normalizeWorldbookEntry(
   const position = recordOrEmpty(raw.position);
   const recursion = recordOrEmpty(raw.recursion);
   const effect = recordOrEmpty(raw.effect);
+  // Entries written by other tools can omit stored fields. A field gets a
+  // default only when that value generates the same prompt in SillyTavern. These
+  // stay incompatible because no value can state their runtime result: an absent
+  // position or at_depth depth is not injected, and an absent probability under
+  // useProbability never activates, though the editor backfills all three.
   const parsed = workshopTavernObservedWorldbookEntrySchemaV2.safeParse({
     uid: raw.uid,
-    name: raw.name,
+    name: raw.name ?? '',
     enabled: raw.enabled,
     strategy: {
       type: strategy.type,
-      keys: normalizeKeywords(strategy.keys),
+      keys: normalizeKeywords(strategy.keys ?? []),
       keysSecondary: {
         // SillyTavern treats a missing legacy selectiveLogic as AND_ANY.
         logic: secondary.logic ?? 'and_any',
-        keys: normalizeKeywords(secondary.keys),
+        keys: normalizeKeywords(secondary.keys ?? []),
       },
       scanDepth: normalizeScanDepth(strategy.scan_depth),
     },
     position: {
       type: position.type,
       role: position.role,
-      depth: normalizeFiniteNumber(position.depth, 4),
-      order: normalizeFiniteNumber(position.order, 100),
+      // Only an at_depth entry reads its depth.
+      depth: normalizeFiniteNumber(
+        position.type === 'at_depth' ? position.depth : position.depth ?? 4,
+        4,
+      ),
+      // An absent order only leaves the sort unspecified; a stored null sorts as 0.
+      order: normalizeFiniteNumber(position.order === undefined ? 100 : position.order, 100),
     },
-    content: raw.content,
+    content: raw.content ?? '',
     probability: normalizeFiniteNumber(raw.probability, 100),
     recursion: {
-      preventIncoming: recursion.prevent_incoming,
-      preventOutgoing: recursion.prevent_outgoing,
+      preventIncoming: recursion.prevent_incoming ?? false,
+      preventOutgoing: recursion.prevent_outgoing ?? false,
       delayUntil: normalizeNullablePositiveNumber(recursion.delay_until),
     },
     effect: {
@@ -519,6 +571,7 @@ function normalizeWorldbookEntry(
       { entry: input },
     );
   }
+  assertSnapshotValue(parsed.data, diagnostic, { entry: input });
   const extra = projectControlledWorldbookExtra(raw.extra);
   return extra === undefined
     ? parsed.data
@@ -564,7 +617,8 @@ function normalizePlacement(
 }
 
 function enabledFromDisabled(value: unknown): unknown {
-  if (value === undefined) return true;
+  // SillyTavern's Regex engine reads `disabled` as a truthy switch.
+  if (value === undefined || value === null) return true;
   return typeof value === 'boolean' ? !value : value;
 }
 
@@ -636,6 +690,7 @@ function normalizeCharacterRegex(
       { regex: input },
     );
   }
+  assertSnapshotValue(parsed.data, diagnostic, { regex: input });
   return parsed.data;
 }
 
@@ -646,43 +701,125 @@ function sameObservedRegex(
   return requireCanonicalJson(left) === requireCanonicalJson(right);
 }
 
+function claimsWorkshopIdentity(input: unknown): boolean {
+  return controlEntryKind(input) !== null
+    || (isRecord(input) && (
+      parseWorkshopManagedEntryMarkerV1(input.name) !== null
+      || projectControlledWorldbookExtra(input.extra) !== undefined
+    ));
+}
+
+function skippedHostItem(uid: unknown, name: unknown): WorkshopTavernSkippedWorldbookEntry {
+  return Object.freeze({
+    uid: typeof uid === 'number' && Number.isSafeInteger(uid) && uid >= 0 ? uid : null,
+    // Slice by code point first so a truncated name never contains a lone surrogate.
+    name: typeof name === 'string'
+      ? Array.from(name).slice(0, 80).join('').replace(/[\p{Cc}\p{Cs}]/gu, ' ')
+      : null,
+  });
+}
+
+function parseHostShape<Value>(
+  schema: z.ZodType<Value>,
+  input: unknown,
+  reason: 'character-response-invalid' | 'worldbook-response-invalid',
+): Value {
+  const parsed = schema.safeParse(input);
+  if (parsed.success) return parsed.data;
+  // Capacity keeps its own classification.
+  if (parsed.error.issues.some(({ code }) => code === 'too_big')) throw parsed.error;
+  throw new WorkshopTavernHostError(reason, 'SillyTavern response shape is incompatible');
+}
+
+/** Workshop owns this content, so its failure must never read as a third party's. */
+function workshopOwnedFailure(
+  error: WorkshopTavernAdapterError,
+  reason: 'source-regex-ledger-mismatch' | 'source-worldbook-ledger-mismatch',
+): WorkshopTavernAdapterError {
+  return error.diagnostic.reason === 'schema-invalid'
+    ? new WorkshopTavernAdapterError(
+        { ...error.diagnostic, reason },
+        { cause: error.cause },
+        error.submission,
+        error.input,
+      )
+    : error;
+}
+
 function normalizeWorldbookSnapshot(
   name: string,
   input: unknown,
+  skipUnusableEntries: boolean,
 ): Readonly<{
   projection: WorkshopTavernWorldbookProjection | null;
 }> {
-  const snapshot = worldbookSnapshotSchema.parse(input);
+  const snapshot = parseHostShape(worldbookSnapshotSchema, input, 'worldbook-response-invalid');
   if (snapshot.status === 'absent') {
     return Object.freeze({ projection: null });
   }
-  const rawFingerprint = requireCanonicalJson(snapshot.raw);
+  // Only a managed book is ever replaced, so only its fingerprint is compared.
+  const rawFingerprint = skipUnusableEntries
+    ? JSON.stringify(snapshot.raw)
+    : requireCanonicalJson(snapshot.raw);
+  const entries: WorkshopTavernHostWorldbookEntry[] = [];
+  const skippedEntries: WorkshopTavernSkippedWorldbookEntry[] = [];
+  for (const entry of snapshot.entries) {
+    try {
+      entries.push(normalizeWorldbookEntry(entry, {
+        stage: 'content-projection',
+        field: 'worldbook-entry',
+      }));
+    } catch (error) {
+      if (!(error instanceof WorkshopTavernAdapterError)) throw error;
+      if (!skipUnusableEntries || claimsWorkshopIdentity(entry)) {
+        throw workshopOwnedFailure(error, 'source-worldbook-ledger-mismatch');
+      }
+      const raw = recordOrEmpty(entry);
+      skippedEntries.push(skippedHostItem(raw.uid, raw.name));
+    }
+  }
   return Object.freeze({
     projection: Object.freeze({
       name,
-      entries: Object.freeze(snapshot.entries.map((entry) => (
-        normalizeWorldbookEntry(entry, {
-          stage: 'content-projection',
-          field: 'worldbook-entry',
-        })
-      ))),
+      entries: Object.freeze(entries),
       rawFingerprint,
+      ...(skippedEntries.length === 0 ? {} : { skippedEntries: Object.freeze(skippedEntries) }),
     }),
   });
 }
 
 function normalizeCharacterRegexCapture(
   input: unknown,
-): WorkshopTavernCharacterRegexCapture {
-  const capture = characterRegexCaptureSchema.parse(input);
-  const rawRegexes = Object.freeze(capture.rawRegexes);
+): WorkshopTavernCharacterRegexCapture & Readonly<{
+  /** The raw item of each entry in `regexes`, by position. */
+  observedRawRegexes: readonly unknown[];
+}> {
+  const capture = parseHostShape(characterRegexCaptureSchema, input, 'character-response-invalid');
+  const regexes: WorkshopTavernObservedRegexV1[] = [];
+  const observedRawRegexes: unknown[] = [];
+  const skippedRegexes: WorkshopTavernSkippedWorldbookEntry[] = [];
+  for (const raw of capture.rawRegexes) {
+    try {
+      regexes.push(normalizeCharacterRegex(raw, {
+        stage: 'content-projection',
+        field: 'character-regex',
+      }));
+      observedRawRegexes.push(raw);
+    } catch (error) {
+      if (!(error instanceof WorkshopTavernAdapterError)) throw error;
+      const name = recordOrEmpty(raw).scriptName;
+      if (parseWorkshopManagedEntryMarkerV1(name) !== null) {
+        throw workshopOwnedFailure(error, 'source-regex-ledger-mismatch');
+      }
+      skippedRegexes.push(skippedHostItem(undefined, name));
+    }
+  }
   return Object.freeze({
     target: Object.freeze(capture.target),
-    rawRegexes,
-    regexes: Object.freeze(rawRegexes.map((regex) => normalizeCharacterRegex(regex, {
-      stage: 'content-projection',
-      field: 'character-regex',
-    }))),
+    rawRegexes: Object.freeze(capture.rawRegexes),
+    regexes: Object.freeze(regexes),
+    observedRawRegexes: Object.freeze(observedRawRegexes),
+    ...(skippedRegexes.length === 0 ? {} : { skippedRegexes: Object.freeze(skippedRegexes) }),
   });
 }
 
@@ -702,15 +839,15 @@ async function captureRawCharacterRegexes(
 function normalizeCharacterScriptCapture(
   input: unknown,
 ): WorkshopTavernCharacterScriptCapture {
-  const capture = characterScriptCaptureSchema.parse(input);
+  const capture = parseHostShape(characterScriptCaptureSchema, input, 'character-response-invalid');
   const trees = observeTavernHelperScriptTreesV1(capture.rawTrees);
-  if (trees === null) {
-    throw new WorkshopTavernAdapterError({
-      stage: 'content-projection',
-      field: 'character-scripts',
-      reason: 'schema-invalid',
-    });
-  }
+  const diagnostic = {
+    stage: 'content-projection',
+    field: 'character-scripts',
+    reason: 'schema-invalid',
+  } as const;
+  if (trees === null) throw new WorkshopTavernAdapterError(diagnostic);
+  assertSnapshotValue(trees, diagnostic);
   return Object.freeze({
     target: Object.freeze(capture.target),
     rawTrees: Object.freeze(capture.rawTrees),
@@ -730,10 +867,14 @@ async function readRegexCollection(
       const rawRegexes = z.array(z.unknown())
         .max(WORKSHOP_TAVERN_READ_LIMITS.entries)
         .parse(await withDeadline(hostOperation, operation));
-      return Object.freeze(rawRegexes.map((regex) => normalizeCharacterRegex(
-        regex,
-        { stage: 'content-projection', field },
-      )));
+      // These scopes only supply conflict evidence, so one bad item costs only its own.
+      return Object.freeze(rawRegexes.flatMap((regex) => {
+        try {
+          return [normalizeCharacterRegex(regex, { stage: 'content-projection', field })];
+        } catch {
+          return [];
+        }
+      }));
     },
   );
 }
@@ -1059,12 +1200,12 @@ function createReadAdapter(
         withDiagnostic(
           { stage: 'ownership-scan', field: 'worldbook-bindings' },
           async () => workshopTavernCharacterBindingsSchema.parse(
-            await withDeadline(
+            withDistinctAdditionalBindings(await withDeadline(
               'getCharWorldbookNames',
               (signal) => host.getCharWorldbookNames('current', { signal }),
               undefined,
               host.describeWorkshopReads,
-            ),
+            )),
           ),
         ),
         withDiagnostic(
@@ -1190,7 +1331,7 @@ function createReadAdapter(
       });
     },
 
-    async readWorldbook(name: string): Promise<WorkshopTavernWorldbookProjection> {
+    async readWorldbook(name, options): Promise<WorkshopTavernWorldbookProjection> {
       const parsedName = await withDiagnostic(
         { stage: 'content-projection', field: 'worldbook' },
         async () => worldbookNameSchema.parse(name),
@@ -1206,6 +1347,7 @@ function createReadAdapter(
               parsedName,
               host.describeWorkshopReads,
             ),
+            options?.skipUnusableEntries === true,
           );
           if (snapshot.projection === null) {
             throw new WorkshopTavernHostError('worldbook-missing', 'SillyTavern Worldbook is unavailable');
@@ -1371,7 +1513,7 @@ export function createSillyTavernWorkshopAdapter(
             ) {
               throw new WorkshopTavernMutationConflictError();
             }
-            return { expected, raw: capture.rawRegexes[index] };
+            return { expected, raw: capture.observedRawRegexes[index] };
           };
           const removals = mutation.removals.map(({ expected }) => {
             const target = exactTarget(expected);
