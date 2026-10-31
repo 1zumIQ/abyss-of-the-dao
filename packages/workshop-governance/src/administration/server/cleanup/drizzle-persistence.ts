@@ -40,6 +40,8 @@ import {
   type WorkshopScriptReviewReportCleanupItemV1,
   type WorkshopUploadCleanupItemV1,
 } from '@daoyuan/workshop-governance/administration/domain';
+import { requireWorkshopCapability } from '@daoyuan/workshop-governance/identity/domain';
+import { lockWorkshopActorWithProfile } from '@daoyuan/workshop-governance/identity/server/actor-profile-lock';
 import {
   decodeWorkshopCleanupOutboxPayload,
   scheduleAssetExpiryCleanup,
@@ -870,6 +872,8 @@ type ReprocessTarget<Resource, View> = Readonly<{
   topic: WorkshopCleanupOutboxTopic;
   /** Locks the resource row in the record's environment. */
   lockResource: () => Promise<Resource | undefined>;
+  /** Reads the audit subject without locks, to order its Profile lock before the resource. */
+  readSubjectProfileHint: () => Promise<string | null>;
   isCompleted: (resource: Resource) => boolean;
   prepareSchedule?: (resource: Resource) => Promise<void>;
   readView: () => Promise<View | undefined>;
@@ -904,8 +908,19 @@ async function reprocessCleanup<Resource, View>(
   if (await readReplay(false)) {
     return reprocessResult('reprocessing_scheduled', await target.readView() ?? null);
   }
+  // The audit's foreign key needs the subject's Profile, and the owner's own
+  // mutations lock that Profile before this resource, so it must be locked first.
+  const subjectProfileId = await target.readSubjectProfileHint();
+  const locked = await lockWorkshopActorWithProfile(
+    transaction,
+    record.actor,
+    subjectProfileId,
+  );
+  if (!locked) throw stateConflict();
+  requireWorkshopCapability(locked.actor, 'manage_cleanup');
   const resource = await target.lockResource();
   if (!resource) throw notFound();
+  if (await target.readSubjectProfileId(resource) !== subjectProfileId) throw stateConflict();
   await lockMutationIdentity(transaction, record.clientRequestId);
   if (await readReplay(true)) {
     return reprocessResult('reprocessing_scheduled', await target.readView() ?? null);
@@ -921,7 +936,7 @@ async function reprocessCleanup<Resource, View>(
   if (!scheduled.created) return reprocessResult('already_scheduled', viewBefore);
   await insertAudit(transaction, {
     actorProfileId: record.actor.profileId,
-    subjectProfileId: await target.readSubjectProfileId(resource),
+    subjectProfileId,
     clientRequestId: record.clientRequestId,
     eventType: eventTypeFor(target.expectation),
     detailsEnvelope: target.encodeAudit(scheduled.outboxId),
@@ -971,6 +986,15 @@ export function createDrizzleCleanupAdministrationPersistence(
           )).limit(1).for('update');
           return intent;
         },
+        async readSubjectProfileHint() {
+          const [intent] = await transaction.select({
+            ownerProfileId: workshopImageUploadIntents.ownerProfileId,
+          }).from(workshopImageUploadIntents).where(and(
+            eq(workshopImageUploadIntents.uploadIntentId, uploadIntentId),
+            eq(workshopImageUploadIntents.environment, record.environment),
+          )).limit(1);
+          return intent?.ownerProfileId ?? null;
+        },
         isCompleted: (intent) => (
           intent.state === 'attached'
           || intent.state === 'failed'
@@ -1012,6 +1036,15 @@ export function createDrizzleCleanupAdministrationPersistence(
             eq(workshopPrivateImageObjects.environment, record.environment),
           )).limit(1).for('update');
           return object;
+        },
+        async readSubjectProfileHint() {
+          const [object] = await transaction.select({
+            ownerProfileId: workshopPrivateImageObjects.ownerProfileId,
+          }).from(workshopPrivateImageObjects).where(and(
+            eq(workshopPrivateImageObjects.privateObjectId, privateObjectId),
+            eq(workshopPrivateImageObjects.environment, record.environment),
+          )).limit(1);
+          return object?.ownerProfileId ?? null;
         },
         isCompleted: (object) => (
           object.state === 'deleted'
@@ -1075,6 +1108,18 @@ export function createDrizzleCleanupAdministrationPersistence(
           }
           return batch;
         },
+        async readSubjectProfileHint() {
+          const [source] = await transaction.select({
+            ownerProfileId: workshopPackages.ownerProfileId,
+          }).from(workshopBlobCleanupBatches).innerJoin(workshopPackages, eq(
+            workshopPackages.packageRecordId,
+            workshopBlobCleanupBatches.sourcePackageRecordId,
+          )).where(and(
+            eq(workshopBlobCleanupBatches.cleanupBatchId, cleanupBatchId),
+            eq(workshopBlobCleanupBatches.environment, record.environment),
+          )).limit(1);
+          return source?.ownerProfileId ?? null;
+        },
         isCompleted: (batch) => batch.status === 'succeeded',
         readView: async () => (await queryPublicationIssues(
           decodePublicationFailure,
@@ -1113,6 +1158,7 @@ export function createDrizzleCleanupAdministrationPersistence(
         lockResource: async () => (
           await lockScriptReviewReportCleanupPackage(transaction, packageRecordId) ?? undefined
         ),
+        readSubjectProfileHint: async () => null,
         // Settled rows are deleted or blocked for good; recovery only wakes pending ones.
         isCompleted: (reports) => reports.pendingReportCount === 0,
         readView: async () => (await queryScriptReviewReportIssues(
