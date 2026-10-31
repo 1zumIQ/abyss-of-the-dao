@@ -1298,6 +1298,101 @@ describe('browser Auth facade characterization', () => {
     expect(harness.broadcast).toHaveBeenCalledOnce();
   });
 
+  it('syncs and announces a DPoP clear that commits after its session read was replaced', async () => {
+    const harness = createHarness();
+    const original = persistentDpopState();
+    const cleared = { ...original, generation: '00000000-0000-4000-8000-000000000003', credential: null };
+    const clear = deferred<Awaited<ReturnType<BrowserAuthPorts['dpopStorage']['clear']>>>();
+    harness.setDpopState(original);
+    harness.clearDpopStorage.mockReturnValueOnce(clear.promise);
+    const { facade } = startFacade(harness);
+    await flushMicrotasks();
+    const replaced = facade.loadSession();
+    await flushMicrotasks();
+    expect(harness.clearDpopStorage).toHaveBeenCalledOnce();
+
+    facade.expireSession();
+    await flushMicrotasks();
+    harness.setDpopState(cleared);
+    clear.resolve({ kind: 'committed', state: cleared });
+
+    await expect(replaced).resolves.toMatchObject({ kind: 'superseded' });
+    expect(facade.getSnapshot().status).toBe('unauthenticated');
+    expect(facade.getSnapshot().consumerAuthorizations).toEqual([]);
+    expect(harness.broadcast).toHaveBeenCalledOnce();
+  });
+
+  it.each(['committed', 'failure'] as const)(
+    'keeps a newer DPoP credential when an older clear settles as %s', async (settlement) => {
+      const harness = createHarness();
+      const original = persistentDpopState();
+      const newer = persistentDpopState('00000000-0000-4000-8000-000000000004');
+      const clear = deferred<Awaited<ReturnType<BrowserAuthPorts['dpopStorage']['clear']>>>();
+      harness.setDpopState(original);
+      harness.clearDpopStorage.mockReturnValueOnce(clear.promise);
+      const { facade } = startFacade(harness);
+      await flushMicrotasks();
+      const replaced = facade.loadSession();
+      await flushMicrotasks();
+
+      harness.setDpopState(newer);
+      harness.readSession.mockResolvedValue(success(UNAUTHENTICATED_SESSION));
+      harness.emitSessionBroadcast();
+      await flushMicrotasks();
+      clear.resolve(settlement === 'failure'
+        ? { kind: 'failure', reason: 'storage-unavailable' }
+        : { kind: 'committed', state: { ...original, generation: '00000000-0000-4000-8000-000000000003', credential: null } });
+
+      await expect(replaced).resolves.toMatchObject({ kind: 'superseded' });
+      expect(facade.getSnapshot().consumerAuthorizations).toMatchObject([
+        { authorizationId: newer.generation },
+      ]);
+    },
+  );
+
+  it('does not restore a credential from a read that started before its clear committed', async () => {
+    const harness = createHarness();
+    const original = persistentDpopState();
+    const cleared = { ...original, generation: '00000000-0000-4000-8000-000000000003', credential: null };
+    const clear = deferred<Awaited<ReturnType<BrowserAuthPorts['dpopStorage']['clear']>>>();
+    const staleRead = deferred<Awaited<ReturnType<BrowserAuthPorts['dpopStorage']['read']>>>();
+    harness.setDpopState(original);
+    harness.clearDpopStorage.mockReturnValueOnce(clear.promise);
+    const { facade } = startFacade(harness);
+    await flushMicrotasks();
+    const session = facade.loadSession();
+    await flushMicrotasks();
+
+    harness.readDpopStorage.mockReturnValueOnce(staleRead.promise);
+    harness.emitVisible();
+    harness.setDpopState(cleared);
+    clear.resolve({ kind: 'committed', state: cleared });
+    await session;
+    staleRead.resolve({ kind: 'success', state: original });
+    await flushMicrotasks();
+
+    expect(facade.getSnapshot().consumerAuthorizations).toEqual([]);
+  });
+
+  it('stops polled embed adoption when its login is cancelled', async () => {
+    const harness = createHarness();
+    harness.storageAccessRequest.mockResolvedValue({ attempted: true, granted: true });
+    const { facade } = startFacade(harness, 'wiki-iframe', false);
+    facade.startLogin('prompt');
+    await flushMicrotasks();
+    const visibleSession = deferred<AuthHttpResult<AuthSessionResponse>>();
+    harness.readSession.mockReturnValueOnce(visibleSession.promise);
+    harness.popup.closed = true;
+    await vi.advanceTimersByTimeAsync(500);
+    expect(harness.synchronizeEmbedFallback).not.toHaveBeenCalled();
+
+    facade.cancelLogin();
+    visibleSession.resolve(success(AUTHENTICATED_SESSION));
+    await flushMicrotasks();
+
+    expect(harness.synchronizeEmbedFallback).not.toHaveBeenCalled();
+  });
+
   it('confirms a restored redirect that completes within its bound', async () => {
     const harness = createHarness();
     harness.setStoredResult({
