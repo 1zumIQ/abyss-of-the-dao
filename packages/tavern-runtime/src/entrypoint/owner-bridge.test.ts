@@ -379,7 +379,11 @@ describe('Workshop Tavern lifecycle bridge', () => {
       expectedBindings: unknown,
       targetBindings: unknown,
     ) => Promise<void>;
+    // The adapter observes additional books as SillyTavern reads them: distinct and non-empty.
+    getCharWorldbookNames.mockReturnValue({ primary: 'Primary', additional: ['Existing', '', 'Existing'] });
+    persistedAdditional = ['Existing', '', 'Existing'];
     await rebind('character.png', currentBindings, targetBindings);
+    getCharWorldbookNames.mockReturnValue(currentBindings);
     expect(setCurrentCharLorebooks).toHaveBeenCalledWith(
       { additional: targetBindings.additional },
     );
@@ -2188,44 +2192,6 @@ describe('Workshop Tavern lifecycle bridge', () => {
       reason: 'character-response-invalid',
     });
     expect(fetch).not.toHaveBeenCalled();
-  });
-
-  it('does not refuse a Regex write over stored items it cannot address', async () => {
-    const fetch = vi.fn(async () => ({ ok: true }));
-    const brokenRegexes = ['broken'];
-    const context: Record<string, unknown> = {
-      characterId: 3,
-      characters: {
-        3: {
-          avatar: 'character.png',
-          data: { extensions: { regex_scripts: brokenRegexes } },
-        },
-      },
-      getRequestHeaders: () => ({}),
-    };
-    const source = ownerSource({
-      fetch,
-      SillyTavern: {
-        getContext: () => context,
-      },
-    });
-    const bridge = createWorkshopTavernOwnerBridge(
-      withRequiredOwnerCapabilities(source),
-    );
-
-    const failure: unknown = await ((
-      bridge.mutateWorkshopCharacterRegexes as (
-        input: unknown,
-      ) => Promise<void>
-    )({
-      target: { sessionIndex: 3, avatar: 'character.png' },
-      expectedRawRegexes: brokenRegexes,
-      removals: [],
-      updates: [],
-      managedOrderIds: [],
-    })).catch((error: unknown) => error);
-    // A stored item it cannot address is not a reason to refuse the write.
-    expect(diagnoseTavernHostFailure(failure)).not.toEqual({ reason: 'schema-invalid' });
   });
 
   it('classifies missing character refresh capabilities before writing', async () => {

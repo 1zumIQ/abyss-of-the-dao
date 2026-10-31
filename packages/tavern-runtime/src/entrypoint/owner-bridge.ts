@@ -1110,7 +1110,7 @@ function confirmCurrentCharacterRegexState(
   if (
     refreshedRegexes === undefined
     || !Array.isArray(refreshedRegexes)
-    || !sameHostValue(withoutHostAssignedRegexIds(refreshedRegexes, persistedExpected), persistedExpected)
+    || !sameHostValue(refreshedRegexes, persistedExpected)
   ) {
     throw new WorkshopTavernHostError(
       'character-response-invalid',
@@ -1181,7 +1181,7 @@ async function mutateWorkshopCharacterRegexes(
       return holder;
     });
 
-    const removedIds = new Set(mutation.removals.map(({ id }) => id));
+    const removedIds = new Set<unknown>(mutation.removals.map(({ id }) => id));
     for (const removal of mutation.removals) {
       const matches = currentRaw.filter((raw) => (
         raw.id === removal.id
@@ -1196,7 +1196,7 @@ async function mutateWorkshopCharacterRegexes(
       }
     }
     const retainedRaw = currentRaw.filter((raw) => (
-      typeof raw.id !== 'string' || !removedIds.has(raw.id)
+      !removedIds.has(raw.id)
     ));
     for (const update of mutation.updates) {
       const indexes = retainedRaw.flatMap((raw, index) => (
@@ -1248,9 +1248,9 @@ async function mutateWorkshopCharacterRegexes(
       }
     }
 
-    const orderedIds = new Set(mutation.managedOrderIds);
+    const orderedIds = new Set<unknown>(mutation.managedOrderIds);
     const orderedRegexes = new Map(retainedRaw.flatMap((raw) => (
-      typeof raw.id === 'string' && orderedIds.has(raw.id) ? [[raw.id, raw] as const] : []
+      orderedIds.has(raw.id) ? [[raw.id, raw] as const] : []
     )));
     if (orderedRegexes.size !== orderedIds.size) {
       throwMutationConflict('Workshop character Regex mutation is incompatible');
@@ -1258,7 +1258,7 @@ async function mutateWorkshopCharacterRegexes(
     let orderIndex = 0;
     const orderedRaw = retainedRaw.map((raw) => {
       if (unaddressable.has(raw)) return unaddressable.get(raw);
-      if (typeof raw.id !== 'string' || !orderedIds.has(raw.id)) return raw;
+      if (!orderedIds.has(raw.id)) return raw;
       const id = mutation.managedOrderIds[orderIndex++];
       const ordered = id === undefined ? undefined : orderedRegexes.get(id);
       if (ordered === undefined) {
