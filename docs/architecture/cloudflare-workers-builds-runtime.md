@@ -9,14 +9,17 @@
 | daoyuan-wiki | main-cf | disabled |
 | daoyuan-workshop | main-cf | disabled |
 | daoyuan-check-ip | main-cf | disabled; no Preview Worker |
-| daoyuan-notifications-preview | dev-cf | not yet connected; deploy-only |
-| daoyuan-notifications | main-cf | not yet connected; deploy-only |
+| daoyuan-notifications-preview | dev-cf, after the first merge | upload preview version only |
+| daoyuan-notifications | main-cf, after the first deployment | disabled |
 
-The first five projects are connected; the notification Workers need creating and connecting, an external write that requires authorization. `dev-cf` is the GitHub default branch and day-to-day integration trunk; task PRs target it and its matching builds update Preview. Production remains bound to `main-cf`: manually merge a `dev-cf` to `main-cf` release PR after explicit Production release authorization to trigger matching Production builds. GitHub's default branch and these deployment bindings are independent. Current provider API readback is required before changing them. Each project root is its own apps/wiki, apps/workshop, or apps/check-ip workspace. Build uses pnpm cloudflare-builds:prepare; branch deployment uses cloudflare-builds:deploy; nonproduction Wiki/Workshop uses cloudflare-builds:upload. The underlying root Turbo filter includes the selected app's real dependencies; app-source sharing is prohibited.
+The first five projects are connected. The notification Workers connect in stages, each an external write that requires authorization. `dev-cf` is the GitHub default branch and day-to-day integration trunk; task PRs target it and its matching builds update Preview. Production remains bound to `main-cf`: manually merge a `dev-cf` to `main-cf` release PR after explicit Production release authorization to trigger matching Production builds. GitHub's default branch and these deployment bindings are independent. Current provider API readback is required before changing them. Each project root is its own apps/wiki, apps/workshop, apps/check-ip, or apps/notification-worker workspace. Build uses pnpm cloudflare-builds:prepare; branch deployment uses cloudflare-builds:deploy; nonproduction Wiki/Workshop/Notification Worker uses cloudflare-builds:upload. The underlying root Turbo filter includes the selected app's real dependencies; app-source sharing is prohibited.
 
-The notification Workers have no prepare step, because Wrangler bundles them at deploy.
-Their project root is `apps/notification-worker`, and the deploy command is
-`pnpm cf:deploy:preview` or `pnpm cf:deploy:production`.
+The notification Workers' prepare step runs the checks and a Wrangler dry run, and
+Wrangler bundles again at deploy or upload. Builds hold no deployment input:
+`keep_vars` retains `DAOYUAN_AUTH_SESSION_SECRET` from the first hand deployment.
+Branches without `apps/notification-worker` cannot build, so the other-branch trigger
+stays limited to the introducing branch until that branch merges. Then widen it and
+add the `dev-cf` trigger. Add the `main-cf` trigger after the first Production deployment.
 
 Each trigger includes its own `apps/wiki/*`, `apps/workshop/*`, `apps/check-ip/*` or
 `apps/notification-worker/*` path and the following shared build inputs:
@@ -44,7 +47,7 @@ them.
 
 ## Configuration planes
 
-Build API credentials authenticate the build uploader/deployer and remain separate from application/runtime config. Shared build variables are NODE_VERSION, PNPM_VERSION and explicit DAOYUAN_ENVIRONMENT. Wiki adds strict platform selector, asset/site/canonical origins, agent toggle, and Web Analytics token. Workshop adds strict selector/zone enable/Registry trust root/public Blob/site origins and NODE_OPTIONS max-old-space-size=4096 within 8 GiB build memory for typed lint. Check IP needs no provider selector, public origin, runtime vars or bindings.
+Build API credentials authenticate the build uploader/deployer and remain separate from application/runtime config. Shared build variables are NODE_VERSION, PNPM_VERSION and explicit DAOYUAN_ENVIRONMENT. Wiki adds strict platform selector, asset/site/canonical origins, agent toggle, and Web Analytics token. Workshop adds strict selector/zone enable/Registry trust root/public Blob/site origins and NODE_OPTIONS max-old-space-size=4096 within 8 GiB build memory for typed lint. Check IP needs no provider selector, public origin, runtime vars or bindings. The Notification Worker needs only the shared variables.
 
 Runtime variables/bindings follow app Wrangler/environment/deploy ownership. Build variables cannot silently override runtime secrets or cross environment. Preview build/upload receives Preview-only inputs even for unrelated branches; Production config belongs only to exact production trigger. Public keys/config are distinct from secrets; credentials/HMAC/keyring never enter source/output/comment/URL/logs. Exact variable inventory comes from checked-in deployment contracts.
 
