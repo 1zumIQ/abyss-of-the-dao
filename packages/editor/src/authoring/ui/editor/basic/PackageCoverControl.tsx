@@ -163,16 +163,17 @@ export function PackageCoverControl({
           )}
         </div>
         {cover ? (
-          <div className="c-basic-cover__content">
-            <div className="c-basic-cover__metadata">
-              <code className="c-mono">{WORKSHOP_COVER_ASSET_PATH}</code>
-              <span>
-                {cover.width} × {cover.height}{' '}
-                <span className="c-basic-cover__bytes">· {formatBytes(cover.byteLength, locale)}</span>
-              </span>
-            </div>
+          <div className="c-basic-cover__metadata">
+            <code className="c-mono">{WORKSHOP_COVER_ASSET_PATH}</code>
+            <span>
+              {cover.width} × {cover.height}{' '}
+              <span className="c-basic-cover__bytes">· {formatBytes(cover.byteLength, locale)}</span>
+            </span>
+          </div>
+        ) : null}
+        <div className="c-basic-cover__actions">
+          {cover ? (
             <Button
-              className="c-basic-cover__remove"
               type="button"
               variant="outline"
               size="sm"
@@ -180,15 +181,14 @@ export function PackageCoverControl({
               onClick={() => setRemoveOpen(true)}
             >
               {translateCopy("packagecovercontrol.remove")}</Button>
-          </div>
-        ) : null}
-        <div className="c-basic-cover__upload">
+          ) : null}
           <ImageQuickUpload
             ariaLabel={translateCopy("packagecovercontrol.uploadWorkCover")}
             pickerAriaLabel={translateCopy("packagecovercontrol.selectCoverImage")}
+            dialogDescription={translateCopy("packagecovercontrol.shownOnDirectoryCardsCroppedTo169From")}
             disabled={!editable}
             onUpload={uploadCover}
-            size="compact"
+            presentation="dialog"
           />
         </div>
       </div>
