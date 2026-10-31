@@ -37,7 +37,7 @@ export function PackageTagSelector({
     <fieldset className="c-basic-tags" disabled={disabled}>
       <legend><span className="c-basic-tags__heading">{translateCopy("basicinformationform.topicTags")}{feedback}</span></legend>
       <p className="c-basic-tags__description">
-        {translateCopy("packagetagselector.selected")}{value.length} / {WORKSHOP_PACKAGE_TAG_MAX_COUNT}
+        {translateCopy("packagetagselector.selected")} {value.length} / {WORKSHOP_PACKAGE_TAG_MAX_COUNT}
       </p>
       <div className="c-basic-tags__options">
         {tagDefinitions.map(({ id, label }) => {
