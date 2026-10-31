@@ -1,7 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
-import type { WorkshopRequestIdentity } from '@daoyuan/workshop-governance/identity/server/request-actor';
+import type {
+  WorkshopCallerLockedRequestIdentity,
+  WorkshopRequestIdentity,
+} from '@daoyuan/workshop-governance/identity/server/request-actor';
 import {
   WorkshopReleaseModerationError,
   yankWorkshopPackageReleaseCommandCodec,
@@ -63,11 +66,15 @@ function request(body: unknown, pathname = ''): Request {
   );
 }
 
-function requestIdentity(): WorkshopRequestIdentity<WorkshopDatabaseTransaction> {
+function requestIdentity(): WorkshopRequestIdentity<WorkshopDatabaseTransaction>
+  & WorkshopCallerLockedRequestIdentity<WorkshopDatabaseTransaction> {
   return {
     readActor: vi.fn(async () => moderator),
     withExistingActor: vi.fn(async () => null),
-    withMutationActor: vi.fn(async (_request, mutation) => {
+    withMutationActor: vi.fn(async () => {
+      throw new Error('Moderation must take the actor Profile lock itself');
+    }),
+    withCallerLockedMutationActor: vi.fn(async (_request, mutation) => {
       const decision = await mutation(moderator, transaction);
       if (decision.status === 'rollback') throw decision.error;
       return {
@@ -180,7 +187,7 @@ describe('Workshop PackageRelease moderation HTTP handlers', () => {
     });
     await expect(disabled.yankRelease(request(command()), params))
       .resolves.toMatchObject({ status: 404 });
-    expect(identity.withMutationActor).not.toHaveBeenCalled();
+    expect(identity.withCallerLockedMutationActor).not.toHaveBeenCalled();
 
     const http = handlers();
     const invalidInputs = [

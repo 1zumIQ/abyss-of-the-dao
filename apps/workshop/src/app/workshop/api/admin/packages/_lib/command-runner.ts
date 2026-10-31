@@ -2,8 +2,8 @@ import 'server-only';
 
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import {
-  runCommittedWorkshopMutation,
-  type WorkshopRequestIdentity,
+  runCommittedCallerLockedWorkshopMutation,
+  type WorkshopCallerLockedRequestIdentity,
 } from '@daoyuan/workshop-governance/identity/server/request-actor';
 import {
   deferWorkshopRegistryMetadataRequest,
@@ -24,7 +24,7 @@ type CommittedModerationCommand<Mutation> = (
  * defers the Registry metadata request only after the transaction commits.
  */
 export function createWorkshopModerationCommandRunner(
-  identity: WorkshopRequestIdentity<WorkshopDatabaseTransaction>,
+  identity: WorkshopCallerLockedRequestIdentity<WorkshopDatabaseTransaction>,
   deferRegistryRequest: (requestId: string) => void =
     deferWorkshopRegistryMetadataRequest,
 ) {
@@ -34,7 +34,7 @@ export function createWorkshopModerationCommandRunner(
     rawCommand: unknown,
     environment?: WorkshopEnvironment,
   ): Promise<Mutation> {
-    const committed = await runCommittedWorkshopMutation(
+    const committed = await runCommittedCallerLockedWorkshopMutation(
       identity,
       request,
       (actor, transaction) => command(actor, transaction, rawCommand),

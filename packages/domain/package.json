@@ -27,6 +27,7 @@
     "./dymod/package-tags": "./src/dymod/package-tags.ts",
     "./dymod/release-asset-pathname": "./src/dymod/release-asset-pathname.ts",
     "./dymod/release-root-policy": "./src/dymod/release-root-policy.ts",
+    "./dymod/markdown-segments": "./src/dymod/markdown-segments.ts",
     "./dymod/resource-inspector": "./src/dymod/resource-inspector.ts",
     "./dymod/signing": "./src/dymod/signing/index.ts",
     "./entry-content": "./src/entry-content/index.ts",

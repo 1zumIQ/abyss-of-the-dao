@@ -147,4 +147,18 @@ export type WorkshopProfilePersistence<Transaction> =
     resolution: WorkshopProfileResolution;
     result: Result;
   }>>;
+  /**
+   * Runs a mutation that takes the actor's Profile lock itself, for a mutation
+   * locking several Profiles in one canonical order. An existing Profile is
+   * maintained in its own committed transaction and stays unlocked when the
+   * mutation starts, so the mutation must re-read the actor under its lock. A
+   * missing Profile has no authority to lock against and is created as usual.
+   */
+  withCallerLockedMutationProfile: <Result>(
+    input: WorkshopProfileMutationInput,
+    mutation: WorkshopProfileMutation<Transaction, Result>,
+  ) => Promise<Readonly<{
+    resolution: WorkshopProfileResolution;
+    result: Result;
+  }>>;
 }>;

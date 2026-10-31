@@ -8,7 +8,10 @@ import {
   WorkshopIdentityError,
   type WorkshopActor,
 } from '@daoyuan/workshop-governance/identity/domain';
-import type { WorkshopRequestIdentity } from '@daoyuan/workshop-governance/identity/server';
+import type {
+  WorkshopCallerLockedRequestIdentity,
+  WorkshopRequestIdentity,
+} from '@daoyuan/workshop-governance/identity/server/request-actor';
 
 type Transaction = Readonly<{ name: 'transaction' }>;
 
@@ -29,7 +32,9 @@ function actor(roles: WorkshopActor['roles']): WorkshopActor {
   };
 }
 
-function identity(currentActor: WorkshopActor): WorkshopRequestIdentity<Transaction> {
+function identity(
+  currentActor: WorkshopActor,
+): WorkshopRequestIdentity<Transaction> & WorkshopCallerLockedRequestIdentity<Transaction> {
   return {
     readActor: vi.fn(async () => currentActor),
     withExistingActor: vi.fn(async (_request, callback) => ({
@@ -38,7 +43,10 @@ function identity(currentActor: WorkshopActor): WorkshopRequestIdentity<Transact
       lookupKeyRotated: false,
       result: await callback(currentActor, transaction),
     })),
-    withMutationActor: vi.fn(async (_request, mutation) => {
+    withMutationActor: vi.fn(async () => {
+      throw new Error('Cleanup must take the actor Profile lock itself');
+    }),
+    withCallerLockedMutationActor: vi.fn(async (_request, mutation) => {
       const decision = await mutation(currentActor, transaction);
       if (decision.status === 'rollback') throw decision.error;
       return {
