@@ -145,7 +145,7 @@ export type WorkshopTavernWorldbookProjection = Readonly<{
   /** Present when `skipUnusableEntries` left entries out; the book itself is untouched. */
   skippedEntries?: readonly WorkshopTavernSkippedWorldbookEntry[];
 }>;
-export type WorkshopTavernSkippedWorldbookEntry = Readonly<{
+type WorkshopTavernSkippedWorldbookEntry = Readonly<{
   uid: number | null;
   name: string | null;
 }>;
