@@ -1192,7 +1192,7 @@ describe('SillyTavern Workshop adapter', () => {
       },
     });
     await expect(adapter.readWorldbook('Current', { skipUnusableEntries: true }))
-      .resolves.toMatchObject({ entries: [], skippedEntries: [{ uid: 0 }] });
+      .resolves.toMatchObject({ entries: [], unusableItems: [{ position: 1, id: 0 }] });
   });
 
   it.each([
@@ -1213,16 +1213,16 @@ describe('SillyTavern Workshop adapter', () => {
       Current: [rawWorldbookEntry({ name: `A\u0000${'x'.repeat(200)}`, content: 1 })],
     }));
 
-    const { skippedEntries } = await adapter.readWorldbook('Current', { skipUnusableEntries: true });
+    const { unusableItems } = await adapter.readWorldbook('Current', { skipUnusableEntries: true });
 
-    expect(skippedEntries?.[0]?.name).toBe(`A ${'x'.repeat(78)}`);
+    expect(unusableItems[0]?.name).toBe(`A ${'x'.repeat(78)}`);
   });
 
   it('skips third-party character Regex while keeping every raw item for the write base', async () => {
     const unusable = [
       { ...rawRegex(), id: 'bad-placement', scriptName: 'Bad placement', placement: [4] },
       { ...rawRegex(), id: undefined, scriptName: 'No ID' },
-      { ...rawRegex(), id: 'bad-switch', scriptName: 'Bad switch', disabled: 1 },
+      { ...rawRegex(), id: 'bad-trim', scriptName: 'Bad trim', trimStrings: 'x' },
       { ...rawRegex(), id: 'surrogate', scriptName: 'Surrogate', findRegex: '\ud83d' },
       'not a Regex',
     ];
@@ -1239,8 +1239,14 @@ describe('SillyTavern Workshop adapter', () => {
 
     expect(capture.regexes.map(({ id }) => id)).toEqual([healthy.id]);
     expect(capture.rawRegexes).toEqual(raw);
-    expect(capture.skippedRegexes?.map(({ name }) => name))
-      .toEqual(['Bad placement', 'No ID', 'Bad switch', 'Surrogate', null]);
+    // Each is named by its host position and identity, never its body.
+    expect(capture.unusableItems).toEqual([
+      { position: 1, id: 'bad-placement', name: 'Bad placement', enabled: true },
+      { position: 3, id: null, name: 'No ID', enabled: true },
+      { position: 4, id: 'bad-trim', name: 'Bad trim', enabled: true },
+      { position: 5, id: 'surrogate', name: 'Surrogate', enabled: true },
+      { position: 6, id: null, name: null, enabled: null },
+    ]);
 
     // The raw item of an observed Regex is found past a skipped one before it.
     await adapter.mutateCharacterRegexes({
@@ -1266,11 +1272,11 @@ describe('SillyTavern Workshop adapter', () => {
 
     const collection = await (scope === 'global' ? adapter.readGlobalRegexes() : adapter.readPresetRegexes());
 
+    // The same rule as character Regex: usable items are read, the rest named by position.
     expect(collection.regexes.map(({ id }) => id)).toEqual([rawRegex().id]);
-    // The skipped items make the scope incomplete, so they are always returned.
-    expect(collection.skippedRegexes).toEqual([
-      { uid: null, name: rawRegex().scriptName },
-      { uid: null, name: null },
+    expect(collection.unusableItems).toEqual([
+      { position: 1, id: rawRegex().id, name: rawRegex().scriptName, enabled: true },
+      { position: 3, id: null, name: null, enabled: null },
     ]);
   });
 
@@ -1287,7 +1293,28 @@ describe('SillyTavern Workshop adapter', () => {
 
       // Workshop installs no global or preset Regex, so the marker claims nothing there.
       expect(collection.regexes.map(({ id }) => id)).toEqual([rawRegex().id]);
-      expect(collection.skippedRegexes).toEqual([{ uid: null, name: CLAIMED_REGEX_NAME.slice(0, 80) }]);
+      expect(collection.unusableItems).toEqual([
+        { position: 1, id: 'marked', name: CLAIMED_REGEX_NAME.slice(0, 80), enabled: true },
+      ]);
+    },
+  );
+
+  it.each(['character', 'global', 'preset'] as const)(
+    'reads a %s Regex switch the way SillyTavern does', async (scope) => {
+      const switches = [0, 1, '', 'false', null, undefined, {}];
+      const raw = switches.map((disabled, index) => ({ ...rawRegex(), id: `switch-${index}`, disabled }));
+      const adapter = createSillyTavernWorkshopAdapter({
+        ...createHost({ Current: [] }),
+        captureWorkshopCharacterRegexes: () => characterRegexCapture(raw),
+        getWorkshopGlobalRegexes: () => raw,
+        getWorkshopPresetRegexes: () => raw,
+      });
+      const observed = scope === 'character'
+        ? await adapter.readCharacterRegexes()
+        : (await (scope === 'global' ? adapter.readGlobalRegexes() : adapter.readPresetRegexes())).regexes;
+
+      // Its engine skips a script whose `disabled` is truthy.
+      expect(observed.map(({ enabled }) => enabled)).toEqual(switches.map((disabled) => !disabled));
     },
   );
 
@@ -1319,7 +1346,7 @@ describe('SillyTavern Workshop adapter', () => {
     const projection = await adapter.readWorldbook('Current', { skipUnusableEntries: true });
 
     expect(projection.entries.map(({ uid }) => uid)).toEqual([0]);
-    expect(projection.skippedEntries).toEqual([{ uid: 1, name: 'Surrogate' }]);
+    expect(projection.unusableItems).toEqual([{ position: 2, id: 1, name: 'Surrogate', enabled: true }]);
     await expect(adapter.readWorldbook('Current')).rejects.toBeInstanceOf(Error);
   });
 
@@ -1413,12 +1440,11 @@ describe('SillyTavern Workshop adapter', () => {
       ? await adapter.readGlobalRegexes()
       : await adapter.readPresetRegexes();
 
-    expect(collection.skippedRegexes).toBeUndefined();
-    expect(collection.regexes).toMatchObject([{
+    expect(collection).toMatchObject({ unusableItems: [], regexes: [{
       scriptName: scope,
       destination: { display: true, prompt: true },
       substituteRegex: 2,
-    }]);
+    }] });
   });
 
   it('captures Regex execution when optional metadata APIs are absent', async () => {

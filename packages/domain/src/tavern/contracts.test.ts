@@ -321,6 +321,7 @@ describe('Workshop Tavern protocol codecs', () => {
     const withoutScriptCoverage = {
       ...withEvidence,
       scripts: [],
+      unusableItems: [],
       coverage: { ...withEvidence.coverage, characterScripts: false, scriptExecution: false },
       environment: { ...withEvidence.environment, scriptExecution: null },
     };
@@ -330,22 +331,10 @@ describe('Workshop Tavern protocol codecs', () => {
     expect(decodeWorkshopTavernSnapshotBytes(v5Bytes)).toEqual(withoutScriptCoverage);
     expect(decodeWorkshopTavernSnapshotBytes(v4Bytes).scripts).toEqual([]);
     expect(decodeWorkshopTavernSnapshotBytes(v1Bytes).coverage.characterScripts).toBe(false);
-    expect(WORKSHOP_TAVERN_SNAPSHOT_SCHEMA_VERSION).toBe(7);
+    expect(WORKSHOP_TAVERN_SNAPSHOT_SCHEMA_VERSION).toBe(6);
     const v6Bytes = encodeWorkshopTavernSnapshotBytes(withoutScriptCoverage);
     expect(JSON.parse(new TextDecoder().decode(v6Bytes)).schemaVersion).toBe(6);
     expect(decodeWorkshopTavernSnapshotBytes(v6Bytes)).toEqual(withoutScriptCoverage);
-    // A skipped third-party entry needs v7. Every other snapshot stays on v6,
-    // so pages cached before v7 keep reading it.
-    const withSkippedEntries = {
-      ...withoutScriptCoverage,
-      diagnostics: [{
-        code: 'third-party-worldbook-entries-skipped' as const,
-        thirdPartyEntries: { entries: [{ uid: 356, name: 'Third-party entry' }], omittedCount: 0 },
-      }],
-    };
-    const v7Bytes = encodeWorkshopTavernSnapshotBytes(withSkippedEntries);
-    expect(JSON.parse(new TextDecoder().decode(v7Bytes)).schemaVersion).toBe(7);
-    expect(decodeWorkshopTavernSnapshotBytes(v7Bytes)).toEqual(withSkippedEntries);
     // A host that reads character scripts needs v6 even with none installed:
     // v5 reads its coverage as unknown. Current Helper always offers the
     // collection, so snapshot v6 (and host message v9) have no lower down-level.
@@ -367,6 +356,44 @@ describe('Workshop Tavern protocol codecs', () => {
     expect(() => decodeWorkshopTavernSnapshotBytes(new TextEncoder().encode(
       ` ${new TextDecoder().decode(v3Bytes)}`,
     ))).toThrow('not canonical');
+  });
+
+  it('reads frozen v6 bytes, keeping unusable items, notices and fields a reader does not know', () => {
+    // Every collection's unusable items, a known notice, a later writer's
+    // notice and a later locator fact (`reason`), as v6 writes them.
+    const frozenSnapshotEnvelopeV6Bytes = `{"data":{"cardName":"Character","componentSelection":null,"coverage":{"characterRegexes":true,"characterScripts":false,"extensions":true,"globalRegexes":true,"managedWorldbooks":true,"presetRegexes":true,"primaryWorldbook":true,"regexExecution":true,"runtime":true,"scriptExecution":false},"diagnostics":[{"code":"ownership-ambiguous","ownership":{"candidates":[{"bindingCount":2,"bound":true,"characterMatches":null,"expectedNameMatches":null,"installationMatches":null,"ledgerCount":0,"nameTruncated":false,"reasons":["binding-count","ledger-count","invalid-binding"],"validBindingCount":0,"validLedgerCount":0,"worldbookName":"测试世界书"}],"omittedCandidateCount":0}},{"code":"primary-worldbook-missing"},{"code":"future-host-notice","detail":{"kept":true}}],"environment":{"extensions":[],"regexExecution":{"activePreset":null,"characterAllowed":false,"extensionEnabled":false},"runtime":{"sillyTavernVersion":"1.18.0","tavernHelperVersion":"4.8.19"},"scriptExecution":null},"externalRegexes":[],"installation":null,"regexes":[],"scripts":[],"snapshotId":"snapshot_v6_0123456789","unusableItems":[{"enabled":true,"id":356,"name":"Third-party entry","position":2,"scope":"primaryWorldbook"},{"enabled":false,"id":null,"name":null,"position":1,"scope":"characterRegexes"},{"enabled":true,"id":"third-party-regex","name":"Third-party Regex","position":3,"scope":"globalRegexes"},{"enabled":true,"id":"preset-regex","name":"预设正则","position":1,"reason":"placement","scope":"presetRegexes"}],"worldbookEntries":[{"entry":{"automationId":"automation-1","caseSensitive":false,"content":"body","effect":{"cooldown":null,"delay":null,"sticky":null},"enabled":true,"group":"欧阳灵","groupOverride":true,"groupWeight":250,"ignoreBudget":true,"matchCharacterDepthPrompt":true,"matchCharacterDescription":true,"matchCharacterPersonality":true,"matchCreatorNotes":true,"matchPersonaDescription":true,"matchScenario":true,"matchWholeWords":true,"name":"Managed entry","outletName":"剧情出口","position":{"depth":4,"order":100,"role":"system","type":"at_depth"},"probability":100,"recursion":{"delayUntil":null,"preventIncoming":false,"preventOutgoing":false},"strategy":{"keys":["alpha"],"keysSecondary":{"keys":[],"logic":"and_any"},"scanDepth":"same_as_global","type":"selective"},"triggers":["normal","continue"],"uid":1,"useGroupScoring":true},"managed":null,"source":"managed-additional","sourceId":"source_v2_0123456789"}]},"schemaVersion":6}`;
+    const bytes = new TextEncoder().encode(frozenSnapshotEnvelopeV6Bytes);
+    const snapshot = decodeWorkshopTavernSnapshotBytes(bytes);
+
+    expect(snapshot.unusableItems.map(({ scope, position, id }) => [scope, position, id])).toEqual([
+      ['primaryWorldbook', 2, 356],
+      ['characterRegexes', 1, null],
+      ['globalRegexes', 3, 'third-party-regex'],
+      ['presetRegexes', 1, 'preset-regex'],
+    ]);
+    expect(snapshot.unusableItems[3]).toMatchObject({ reason: 'placement' });
+    expect(snapshot.diagnostics.map(({ code }) => code))
+      .toEqual(['ownership-ambiguous', 'primary-worldbook-missing', 'future-host-notice']);
+    expect(snapshot.diagnostics[2]).toMatchObject({ detail: { kept: true } });
+    // Nothing a reader does not know is dropped, so the canonical identity holds.
+    expect(new TextDecoder().decode(encodeWorkshopTavernSnapshotBytes(snapshot)))
+      .toBe(frozenSnapshotEnvelopeV6Bytes);
+
+    // An unusable item is one position of a collection the snapshot accounts for.
+    const item = snapshot.unusableItems[2]!;
+    expect(() => encodeWorkshopTavernSnapshotBytes({
+      ...snapshot, coverage: { ...snapshot.coverage, globalRegexes: false },
+    })).toThrow(/covered collection/);
+    expect(() => encodeWorkshopTavernSnapshotBytes({
+      ...snapshot, unusableItems: [...snapshot.unusableItems, item],
+    })).toThrow(/covered collection/);
+    // Each collection keeps its own identity type.
+    expect(() => encodeWorkshopTavernSnapshotBytes({
+      ...snapshot, unusableItems: [{ ...item, scope: 'primaryWorldbook' }],
+    })).toThrow();
+    expect(() => encodeWorkshopTavernSnapshotBytes({
+      ...snapshot, diagnostics: [{ code: 'Not a notice code' }],
+    })).toThrow();
   });
 
   it('writes host messages as V9 while reading the shipped V1-V8 envelopes', () => {

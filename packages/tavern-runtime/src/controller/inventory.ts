@@ -1,7 +1,8 @@
 import {
   parseWorkshopManagedEntryMarkerV1,
   type WorkshopTavernObservedRegexV1,
-  type WorkshopTavernSnapshotV5,
+  type WorkshopTavernSnapshotKnownNoticeV1,
+  type WorkshopTavernSnapshotV4,
   type WorkshopTavernOwnershipEvidence,
 } from '@daoyuan/domain/tavern';
 
@@ -70,7 +71,7 @@ export type CaptureRecord = Readonly<{
   characterRegexCapture: WorkshopTavernCharacterRegexCapture;
   /** Null when the host cannot read and install Tavern Helper scripts. */
   characterScriptCapture: WorkshopTavernCharacterScriptCapture | null;
-  snapshot: WorkshopTavernSnapshotV5;
+  snapshot: WorkshopTavernSnapshotV4;
   snapshotBytes: Uint8Array;
   characterId: string;
   installationId: string;
@@ -83,7 +84,7 @@ export type CaptureRecord = Readonly<{
 
 function observedWorldbookEntry(
   entry: WorkshopTavernHostWorldbookEntry,
-): WorkshopTavernSnapshotV5['worldbookEntries'][number]['entry'] {
+): WorkshopTavernSnapshotV4['worldbookEntries'][number]['entry'] {
   const observed = { ...entry };
   delete observed.extra;
   return observed;
@@ -122,11 +123,11 @@ export function inspectManagedWorldbook(
   state: WorkshopTavernOwnershipScan,
 ): Readonly<{
   managed: ManagedWorldbook | null;
-  diagnostics: WorkshopTavernSnapshotV5['diagnostics'];
+  diagnostics: readonly WorkshopTavernSnapshotKnownNoticeV1[];
   ownershipBlocked: boolean;
   writeBlocked: boolean;
 }> {
-  const diagnostics: Array<WorkshopTavernSnapshotV5['diagnostics'][number]> = [];
+  const diagnostics: WorkshopTavernSnapshotKnownNoticeV1[] = [];
   const ownershipCandidates: ManagedWorldbook[] = [];
   let ownershipBlocked = false;
   const candidateEvidence: WorkshopTavernOwnershipEvidence['candidates'] = [];
@@ -607,7 +608,7 @@ async function readRuntimeContent(
   if (!managed.bound) {
     throw new WorkshopTavernRuntimeEntitiesInvalidError();
   }
-  const worldbook = await readCharacterWorldbook(reader, managed.name, managed.name);
+  const worldbook = await reader.readWorldbook(managed.name);
   const inventoryIndex = inventoryMaps(managed.ledger);
   if (!validateWorldbookInventory(worldbook, inventoryIndex)) {
     throw new WorkshopTavernRuntimeEntitiesInvalidError();
@@ -676,9 +677,9 @@ export function createSnapshotProjection(
   snapshotId: string,
   sources: Map<string, Source>,
   createOpaqueId: () => string,
-  diagnostics: WorkshopTavernSnapshotV5['diagnostics'],
-): WorkshopTavernSnapshotV5 {
-  const worldbookEntries: WorkshopTavernSnapshotV5['worldbookEntries'][number][] = [];
+  diagnostics: readonly WorkshopTavernSnapshotKnownNoticeV1[],
+): WorkshopTavernSnapshotV4 {
+  const worldbookEntries: WorkshopTavernSnapshotV4['worldbookEntries'][number][] = [];
   const primary = state.bindings.primary
     ? findWorldbook(state, state.bindings.primary)
     : undefined;
@@ -756,8 +757,9 @@ export function createSnapshotProjection(
     regexes,
     scripts,
     externalRegexes: [...state.externalRegexes],
+    unusableItems: [...state.unusableItems],
     coverage: state.coverage,
     environment: state.environment,
-    diagnostics,
+    diagnostics: [...diagnostics],
   };
 }
