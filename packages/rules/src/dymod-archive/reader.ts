@@ -67,11 +67,11 @@ function deepFreeze<Value>(value: Value, visited = new WeakSet<object>()): Value
   return Object.freeze(value);
 }
 
+/** Takes ownership of freshly extracted bytes; readers only receive copies. */
 function immutableVerifiedFile(
   path: string,
-  sourceBytes: Uint8Array,
+  snapshot: Uint8Array,
 ): VerifiedDymodArchiveFile {
-  const snapshot = Uint8Array.from(sourceBytes);
   return Object.freeze({
     path,
     sha256: sha256(snapshot),
@@ -166,7 +166,7 @@ async function extractStoredEntry(
       `Local metadata is not canonical for ${raw.path}`,
     );
   }
-  return Uint8Array.from(bytes);
+  return bytes;
 }
 
 function decodeCanonicalManifest(bytes: Uint8Array): DymodManifestWire {
@@ -232,6 +232,25 @@ export async function readDymodArchive(
   options: ReadDymodArchiveOptions,
 ): Promise<VerifiedDymodArchive> {
   options.signal?.throwIfAborted();
+  assertArtifactSize(artifact);
+  return verifyDymodArchiveSnapshot(Uint8Array.from(artifact), options);
+}
+
+/**
+ * The same verification without the defensive snapshot, for bytes the caller
+ * owns outright and hands over: nothing else may hold or change them until it
+ * settles. Use `readDymodArchive` for any other bytes.
+ */
+export async function readOwnedDymodArchive(
+  ownedArtifact: Uint8Array,
+  options: ReadDymodArchiveOptions,
+): Promise<VerifiedDymodArchive> {
+  options.signal?.throwIfAborted();
+  assertArtifactSize(ownedArtifact);
+  return verifyDymodArchiveSnapshot(ownedArtifact, options);
+}
+
+function assertArtifactSize(artifact: Uint8Array): void {
   const { limits } = DYMOD_ARCHIVE_BUILD_PROFILE_V2;
   if (artifact.byteLength === 0) {
     throw new DymodArchiveError('ARTIFACT_EMPTY', 'Dymod artifact cannot be empty');
@@ -242,7 +261,12 @@ export async function readDymodArchive(
       `Dymod artifact exceeds ${limits.maxArtifactBytes} bytes`,
     );
   }
-  const snapshot = Uint8Array.from(artifact);
+}
+
+async function verifyDymodArchiveSnapshot(
+  snapshot: Uint8Array,
+  options: ReadDymodArchiveOptions,
+): Promise<VerifiedDymodArchive> {
   const artifactSha256 = sha256(snapshot);
   assertExpectedArtifactHash(artifactSha256, options.expectedArtifactSha256);
   const rawProfile = inspectDymodRawZipProfile(snapshot);
@@ -298,20 +322,21 @@ export async function readDymodArchive(
     }
     verifyManifestSignature(wireManifest, options.signatureVerifier);
 
-    const files: VerifiedDymodArchiveFile[] = [];
+    const extracted: DymodArchiveContentFile[] = [];
     for (let index = 1; index < entries.length; index += 1) {
       options.signal?.throwIfAborted();
       const raw = rawProfile.entries[index];
       const bytes = await extractStoredEntry(entries[index], raw, options.signal);
-      files.push(immutableVerifiedFile(raw.path, bytes));
+      extracted.push({ path: raw.path, bytes });
     }
     // Closure is dispatched on the verified historical wire version. Only
     // after those bytes pass do we migrate to the current in-memory model.
     assertDymodArchiveClosure(
       wireManifest,
-      files,
+      extracted,
       options.verificationContext,
     );
+    const files = extracted.map(({ path, bytes }) => immutableVerifiedFile(path, bytes));
     const verifiedManifest = migrateVerifiedDymodManifest(wireManifest);
     return Object.freeze({
       artifactSha256,

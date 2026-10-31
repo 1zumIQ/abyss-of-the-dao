@@ -7,6 +7,7 @@ import remarkParse from 'remark-parse';
 import remarkStringify from 'remark-stringify';
 import { unified } from 'unified';
 import { visit } from 'unist-util-visit';
+import { forEachMarkdownSegment } from '@daoyuan/domain/dymod/markdown-segments';
 import {
   inspectWorkshopMarkdownResources,
 } from '@daoyuan/domain/dymod/resource-inspector';
@@ -15,7 +16,7 @@ import type {
   MarkdownResourceInspection,
   RewriteResourceReferencesInput,
   RewrittenResourceReferences,
-  TransformResourceReferencesInput,
+  TransformMarkdownResourceReferencesInput,
 } from './contracts';
 import { ResourceReferenceRewriteError } from './contracts';
 import { createResourceDestinationRewrite } from './rewrite-destination';
@@ -59,42 +60,71 @@ export function inspectMarkdownResourceReferences(
   return inspectWorkshopMarkdownResources(source);
 }
 
+function appendSerialized(
+  output: string[],
+  tree: Root,
+  separator: '' | '\n',
+): void {
+  const text = serializeMarkdown(tree);
+  if (text !== '') output.push(output.length === 0 ? text : separator + text);
+}
+
 export function transformMarkdownResourceReferences(
-  input: TransformResourceReferencesInput,
+  input: TransformMarkdownResourceReferencesInput,
 ): RewrittenResourceReferences {
-  const tree = parseMarkdown(input.source);
-  const referencedDefinitionIdentifiers = new Set<string>();
+  const serialized: string[] = [];
   let changed = false;
 
-  visit(tree, (node: Nodes) => {
-    if (node.type === 'link' || node.type === 'image') {
-      const replacement = input.transformDestination(node.url);
-      if (replacement !== null) {
-        node.url = replacement;
-        changed = true;
+  forEachMarkdownSegment(input.source, parseMarkdown, ({ tree, offset, separator }) => {
+    const changedBefore = changed;
+    const definitionKinds = new Map<string, Set<'link' | 'image'>>();
+    visit(tree, (node: Nodes) => {
+      if (node.type === 'link' || node.type === 'image') {
+        const replacement = input.transformDestination(node.url, node.type);
+        if (replacement !== null) {
+          node.url = replacement;
+          changed = true;
+        }
+        return;
       }
-      return;
+      if (node.type === 'linkReference' || node.type === 'imageReference') {
+        const kinds = definitionKinds.get(node.identifier) ?? new Set();
+        kinds.add(node.type === 'linkReference' ? 'link' : 'image');
+        definitionKinds.set(node.identifier, kinds);
+      }
+    });
+
+    const getDefinition = definitions(tree);
+    for (const [identifier, kinds] of definitionKinds) {
+      const definition = getDefinition(identifier);
+      if (definition === undefined) {
+        continue;
+      }
+      const destination = definition.url;
+      for (const kind of kinds) {
+        const replacement = input.transformDestination(destination, kind);
+        if (replacement !== null) {
+          definition.url = replacement;
+          changed = true;
+        }
+      }
     }
-    if (node.type === 'linkReference' || node.type === 'imageReference') {
-      referencedDefinitionIdentifiers.add(node.identifier);
+
+    // An unchanged document is returned verbatim and never serialized. The first
+    // change normalizes the whole document, including the segments before it.
+    if (!changed) return;
+    if (!changedBefore && offset > 0) {
+      forEachMarkdownSegment(
+        input.source.slice(0, offset),
+        parseMarkdown,
+        (earlier) => appendSerialized(serialized, earlier.tree, earlier.separator),
+      );
     }
+    appendSerialized(serialized, tree, separator);
   });
 
-  const getDefinition = definitions(tree);
-  for (const identifier of referencedDefinitionIdentifiers) {
-    const definition = getDefinition(identifier);
-    if (definition === undefined) {
-      continue;
-    }
-    const replacement = input.transformDestination(definition.url);
-    if (replacement !== null) {
-      definition.url = replacement;
-      changed = true;
-    }
-  }
-
   return {
-    source: changed ? serializeMarkdown(tree) : input.source,
+    source: changed ? serialized.join('') : input.source,
     changed,
   };
 }

@@ -281,33 +281,24 @@ function compilePackageMarkdown(
   rawHtmlErrorCode?: 'README_RAW_HTML_FORBIDDEN',
 ): string {
   try {
-    const inspection = inspectMarkdownResourceReferences(source);
-    if (rawHtmlErrorCode !== undefined && inspection.rawHtmlRanges.length > 0) {
+    // Only raw HTML needs its own inspection: a parse is the largest cost here.
+    if (
+      rawHtmlErrorCode !== undefined
+      && inspectMarkdownResourceReferences(source).rawHtmlRanges.length > 0
+    ) {
       throw new DymodContentCompilerError(rawHtmlErrorCode);
-    }
-    for (const reference of inspection.references) {
-      if (
-        reference.kind === 'link'
-        && isSafeWorkshopMarkdownExternalLink(reference.destination)
-      ) {
-        continue;
-      }
-      const asset = resolveAssetDestination(
-        WORKSHOP_PACKAGE_MARKDOWN_VIRTUAL_PATH,
-        reference.destination,
-        assetsByPath,
-      );
-      referencedAssetIds.add(asset.assetId);
     }
     const compiled = transformMarkdownResourceReferences({
       source,
-      transformDestination(destination) {
-        if (isSafeWorkshopMarkdownExternalLink(destination)) return null;
-        return resolveAssetDestination(
+      transformDestination(destination, kind) {
+        if (kind === 'link' && isSafeWorkshopMarkdownExternalLink(destination)) return null;
+        const asset = resolveAssetDestination(
           WORKSHOP_PACKAGE_MARKDOWN_VIRTUAL_PATH,
           destination,
           assetsByPath,
-        ).url;
+        );
+        referencedAssetIds.add(asset.assetId);
+        return asset.url;
       },
     }).source;
     return normalizedTextSchema.parse(compiled);
