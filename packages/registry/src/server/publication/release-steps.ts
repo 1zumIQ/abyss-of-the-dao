@@ -2,7 +2,9 @@ import 'server-only';
 
 import type {
   PublicationExecutionFenceV1,
+  PublicationExhaustedRegistryHeadSettlement,
   PublicationWorkflowFailureRecordStepResultDataV2,
+  PublicationWorkflowFailureRecordV1,
   PublicationWorkflowPublishRegistryResult,
   PublicationWorkflowRegistryWaitResult,
   WorkshopRegistryPublicationWorkflowStepService,
@@ -587,10 +589,47 @@ export function createRegistryReleasePublicationSteps<Transaction>(
     return Object.freeze({ status: 'recorded' });
   }
 
+  /**
+   * A ready snapshot's signed descriptor may already be reachable, so it is
+   * committed forward; any earlier head fails through the fenced recorder.
+   * Neither path recomposes the frozen release input.
+   */
+  async function settleExhaustedReleaseExecution(
+    rawRecord: PublicationWorkflowFailureRecordV1,
+  ): Promise<PublicationExhaustedRegistryHeadSettlement> {
+    const record = publicationBusiness.parseFailureRecord(rawRecord);
+    const registryRequestId = record.phase.owner === 'registry'
+      ? record.phase.registryRequestId
+      : null;
+    if (registryRequestId === null || record.address.generation === null) {
+      throw releaseRequestInvalid();
+    }
+    const fence = publicationBusiness.parseExecutionFence({
+      releasePublicationId: record.address.releasePublicationId,
+      attemptId: record.address.attemptId,
+      generation: record.address.generation,
+      workflowRunId: record.address.workflowRunId,
+    });
+    const snapshot = await runTransaction((transaction) => (
+      registryPersistence.readSnapshotByRequest(transaction, registryRequestId)
+    ));
+    if (snapshot?.status === 'ready') {
+      return Object.freeze({
+        status: 'published',
+        value: await commitRegistrySnapshot({ fence, registryRequestId }),
+      });
+    }
+    const recorded = await recordExecutionFailure(record);
+    return recorded.status === 'recorded'
+      ? Object.freeze({ status: 'failed' })
+      : Object.freeze({ status: 'published', value: recorded.value });
+  }
+
   return Object.freeze({
     prepareRegistryPublication,
     sealRegistrySnapshot,
     commitRegistrySnapshot,
     recordExecutionFailure,
+    settleExhaustedReleaseExecution,
   });
 }

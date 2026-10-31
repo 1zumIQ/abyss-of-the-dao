@@ -17,6 +17,7 @@ import {
   DYMOD_CONTENT_COMPILER_PROFILE_V1,
 } from '@daoyuan/domain/dymod/content-compiler-profile';
 import {
+  publicationAttemptLeaseExpiredFailureV1,
   publicationBuildCodec,
   publicationBuildPlanCodec,
   publicationObjectLedgerSchema,
@@ -1233,6 +1234,7 @@ function createHarness(options: Readonly<{
     getSnapshot: () => snapshot,
     getPointer: () => pointer,
     publicObjects,
+    publicStore,
     getOpeningDirectoryObject: () => openingDirectoryObject,
     renewLease,
     createIfAbsent,
@@ -1774,5 +1776,140 @@ describe('Workshop Registry publication orchestration', () => {
       changed: false,
       recovery: 'recovered',
     });
+  });
+});
+
+describe('Exhausted release head settlement', () => {
+  async function exhaustedHead(
+    seal: (harness: ReturnType<typeof createHarness>, registryRequestId: string) => Promise<void>,
+  ) {
+    const harness = createHarness();
+    const { registryRequestId } = await harness.service.prepareRegistryPublication({
+      fence: harness.fence,
+    });
+    await seal(harness, registryRequestId);
+    harness.clearMutations();
+    harness.createIfAbsent.mockClear();
+    const record = {
+      address: harness.fence,
+      phase: {
+        owner: 'registry' as const,
+        phase: 'publish_registry_snapshot' as const,
+        registryRequestId,
+      },
+      failure: publicationAttemptLeaseExpiredFailureV1,
+    };
+    return { harness, record };
+  }
+
+  const sealReady = async (
+    harness: ReturnType<typeof createHarness>,
+    registryRequestId: string,
+  ) => {
+    await harness.service.sealRegistrySnapshot({ fence: harness.fence, registryRequestId });
+    expect(harness.getSnapshot()?.status).toBe('ready');
+  };
+
+  it('fails a building head without recomposing its frozen input', async () => {
+    const { harness, record } = await exhaustedHead(async (head, registryRequestId) => {
+      head.failEligibilityAt(3);
+      await expect(head.service.sealRegistrySnapshot({
+        fence: head.fence,
+        registryRequestId,
+      })).rejects.toMatchObject({ code: 'REGISTRY_PUBLICATION_STATE_INVALID' });
+      expect(head.getSnapshot()?.status).toBe('building');
+    });
+    const put = vi.spyOn(harness.publicStore, 'put');
+
+    await expect(harness.service.settleExhaustedReleaseExecution(record))
+      .resolves.toEqual({ status: 'failed' });
+
+    expect(harness.getEligibilityCheckCount()).toBe(3);
+    expect(put).not.toHaveBeenCalled();
+    expect(harness.createIfAbsent).not.toHaveBeenCalled();
+    expect(harness.mutations.map(({ name }) => name)).toEqual([
+      'core.record_failure',
+      'registry.record_failure',
+    ]);
+    expect(new Set(harness.mutations.map(({ transactionId }) => transactionId)).size).toBe(1);
+    expect(harness.getRequest()?.status).toBe('failed');
+  });
+
+  it('commits a ready head forward instead of failing its signed snapshot', async () => {
+    const { harness, record } = await exhaustedHead(sealReady);
+    const put = vi.spyOn(harness.publicStore, 'put');
+
+    await expect(harness.service.settleExhaustedReleaseExecution(record)).resolves.toEqual({
+      status: 'published',
+      value: { releaseId: IDS.release, changed: true, recovery: 'committed' },
+    });
+
+    expect(put).not.toHaveBeenCalled();
+    expect(harness.createIfAbsent).toHaveBeenCalledOnce();
+    expect(harness.mutations.map(({ name }) => name)).toEqual([
+      'core.finalize',
+      'registry.finalize',
+    ]);
+    expect(harness.getSnapshot()?.status).toBe('published');
+    expect(harness.getRequest()?.status).toBe('succeeded');
+    expect(harness.deferredCleanupOutboxIds).toEqual([IDS.cleanupOutbox]);
+  });
+
+  it('finalizes a ready head whose current pointer already switched', async () => {
+    const { harness, record } = await exhaustedHead(async (head, registryRequestId) => {
+      await sealReady(head, registryRequestId);
+      head.setPointerToSnapshot();
+    });
+
+    await expect(harness.service.settleExhaustedReleaseExecution(record)).resolves.toEqual({
+      status: 'published',
+      value: { releaseId: IDS.release, changed: true, recovery: 'recovered' },
+    });
+
+    expect(harness.createIfAbsent).not.toHaveBeenCalled();
+    expect(harness.getRequest()?.status).toBe('succeeded');
+  });
+
+  it('keeps a ready head running while its current pointer is uncertain', async () => {
+    const { harness, record } = await exhaustedHead(async (head, registryRequestId) => {
+      await sealReady(head, registryRequestId);
+      head.setUnknownPointer();
+    });
+
+    const failure = await harness.service.settleExhaustedReleaseExecution(record)
+      .catch((error: unknown) => error);
+
+    expect(harness.service.classifyFailure('publish_registry_snapshot', failure).failure)
+      .toMatchObject({ code: 'REGISTRY_CURRENT_POINTER_UNCERTAIN', retryable: true });
+    expect(harness.createIfAbsent).not.toHaveBeenCalled();
+    expect(harness.mutations).toEqual([]);
+    expect(harness.getRequest()).toMatchObject({ status: 'running', claimToken: IDS.attempt });
+  });
+
+  it('replays a settled ready head as the same publication', async () => {
+    const { harness, record } = await exhaustedHead(sealReady);
+    await harness.service.settleExhaustedReleaseExecution(record);
+    harness.clearMutations();
+
+    await expect(harness.service.settleExhaustedReleaseExecution(record)).resolves.toEqual({
+      status: 'published',
+      value: { releaseId: IDS.release, changed: false, recovery: 'recovered' },
+    });
+    expect(harness.mutations).toEqual([]);
+  });
+
+  it('refuses a settlement that names no Registry request', async () => {
+    const { harness, record } = await exhaustedHead(sealReady);
+
+    await expect(harness.service.settleExhaustedReleaseExecution({
+      ...record,
+      phase: {
+        owner: 'registry',
+        phase: 'prepare_registry_publication',
+        registryRequestId: null,
+      },
+    })).rejects.toMatchObject({ code: 'REGISTRY_RELEASE_REQUEST_INVALID' });
+    expect(harness.mutations).toEqual([]);
+    expect(harness.getRequest()?.status).toBe('running');
   });
 });

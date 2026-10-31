@@ -1,4 +1,10 @@
+import { generateKeyPairSync } from 'node:crypto';
+
 import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
+import type {
+  DymodSigningKeyring,
+  DymodTrustedPublicKeyRegistry,
+} from '@daoyuan/domain/dymod/signing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   createDrizzleWorkshopImagePreviewPersistence,
@@ -9,12 +15,15 @@ import type { WorkshopRequestIdentity } from '@daoyuan/workshop-governance/ident
 import { WorkshopMutationOutcomeUnknownError } from '@daoyuan/workshop-governance/identity/server/mutation-outcome';
 import { publicationAttemptLeaseExpiredFailureV1 } from '@daoyuan/publication/domain';
 import { registrySnapshotPublicationSourceCodec } from '@daoyuan/registry/domain';
-import { createDrizzleRegistryPublicationPersistence, registryPublicationFailureCodec } from '@daoyuan/registry/server';
+import { createDrizzleRegistryPublicationPersistence } from '@daoyuan/registry/server';
 import { createDrizzleWorkshopReviewAssetPersistence } from '@daoyuan/review/server/drizzle-asset-persistence';
 import { createDrizzleWorkshopReviewReadPersistence } from '@daoyuan/review/server/drizzle-read-persistence';
 import { submissionContentCodec } from '@daoyuan/domain/submission/content';
 import { loadPublishedCardManifest } from '@daoyuan/card-data/manifests';
-import { asServerOwnedPathname } from '@daoyuan/blob/workshop';
+import {
+  asServerOwnedPathname,
+  type WorkshopRegistryCurrentPointerStorePort,
+} from '@daoyuan/blob/workshop';
 import { trustedCatalogSnapshotCodec } from '@daoyuan/domain/resolution';
 import {
   decodeReleaseDocumentWire,
@@ -29,9 +38,11 @@ import {
 import {
   composeRegistryBootstrapBaseV1,
   composeRegistryIndexPublicationV1,
+  createWorkshopRegistryPublicationService,
   projectReleaseDocumentWireV1,
 } from '@daoyuan/registry/server/publication';
 import { withReplicaFixtureWrites } from '@daoyuan/database/testing/workshop/pglite';
+import { WORKSHOP_PUBLICATION_MAX_RECOVERY_RESTARTS } from '@daoyuan/database/workshop/schema';
 import {
   completeCleanupItemRowsRead,
   inRowCountedTransaction,
@@ -779,13 +790,13 @@ describe('Workshop publication composition', () => {
     if (exhausted?.kind !== 'eligible') throw new TypeError('Expected exhausted candidate');
     expect(await inTransaction((transaction) => (
       claimExpiredPublicationWorkflow(transaction, 'preview', exhausted)
-    ))).toBe('exhausted');
+    ))).toBe('settle_exhausted');
   });
 
-  it('recovers an interrupted Registry head before a later release advances', async () => {
+  it('settles concurrent exhausted recoveries before a later release advances', async () => {
     await seedPackageRelationPublication();
     const firstWorkflowRunId = `publication-${ids.initialAttempt}`;
-    const service = createStepService();
+    const { services: service, blobPlatform } = createObservableStepService();
     await service.registerAndClaimAttempt({
       releasePublicationId: ids.publication,
       attemptId: ids.initialAttempt,
@@ -894,52 +905,91 @@ describe('Workshop publication composition', () => {
     expect(await claimLater()).toMatchObject({
       status: 'busy', requestId: registryFixture.request,
     });
+    await withReplicaFixtureWrites(testDatabase.database, async () => {
+      await testDatabase.database.query(`
+        update workshop_publication_attempts
+        set recovery_attempt_count = $1,
+          recovery_claimed_at = statement_timestamp() - interval '6 minutes'
+        where attempt_id = $2
+      `, [WORKSHOP_PUBLICATION_MAX_RECOVERY_RESTARTS, ids.initialAttempt]);
+    });
 
     const candidate = await inTransaction((transaction) => (
       readExpiredPublicationWorkflowHead(transaction, 'preview')
     ));
     if (candidate?.kind !== 'eligible') throw new TypeError('Expected expired first owner');
+    expect(candidate.recoveryAttemptCount).toBe(WORKSHOP_PUBLICATION_MAX_RECOVERY_RESTARTS);
     expect(await inTransaction((transaction) => (
       claimExpiredPublicationWorkflow(transaction, 'preview', candidate)
-    ))).toBe('claimed');
-    const resumed = await inTransaction((transaction) => registry.persistence.claimNextRequest(
-      transaction,
-      {
-        environment: 'preview',
-        trustDomain: 'preview',
-        claimedBy: `release-publication:${ids.initialAttempt}`,
-        claimToken: ids.initialAttempt,
-        leaseSeconds: 60,
-        claimScope: 'release',
-        expectedRequestId: registryFixture.request,
-      },
-    ));
-    expect(resumed).toMatchObject({
-      status: 'claimed', claim: { recovery: 'resumed' },
-    });
+    ))).toBe('settle_exhausted');
 
+    const { privateKey, publicKey } = generateKeyPairSync('ed25519');
+    const signingKey = Object.freeze({
+      trustDomain: 'preview' as const,
+      keyId: 'preview-registry-v1',
+      privateKey,
+    });
+    const signingKeys: DymodSigningKeyring = Object.freeze({
+      trustDomain: 'preview',
+      activeKeyId: signingKey.keyId,
+      keyIds: [signingKey.keyId],
+      getActiveSigningKey: () => signingKey,
+      getSigningKey: keyId => keyId === signingKey.keyId ? signingKey : undefined,
+      requireSigningKey: (keyId) => {
+        if (keyId === signingKey.keyId) return signingKey;
+        throw new Error('Unexpected Registry signing key');
+      },
+    });
+    const trustedPublicKeys: DymodTrustedPublicKeyRegistry = Object.freeze({
+      trustDomain: 'preview',
+      keyIds: [signingKey.keyId],
+      getPublicKey: keyId => keyId === signingKey.keyId ? publicKey : undefined,
+    });
+    const currentPointerStore: WorkshopRegistryCurrentPointerStorePort = {
+      readFresh: async () => null,
+      createIfAbsent: async () => {
+        throw new Error('A building head cannot switch the current pointer');
+      },
+      compareAndSwap: async () => {
+        throw new Error('A building head cannot switch the current pointer');
+      },
+    };
+    const registryService = createWorkshopRegistryPublicationService({
+      registryPersistence: registry.persistence,
+      publicationPersistence: createDrizzleWorkshopPublicationPersistence(),
+      runTransaction: inTransaction,
+      blobPlatform,
+      currentPointerStore,
+      signingKeys,
+      trustedPublicKeys,
+      contentBaseUrl: 'https://preview.example/',
+      publicationBusiness: workshopRegistryPublicationBusinessPort,
+      loadCardManifests: async () => [],
+    });
     const failure = publicationAttemptLeaseExpiredFailureV1;
-    const registryFailure = registryPublicationFailureCodec.encode({
-      code: failure.code,
-      phase: 'publish_objects',
-      retryable: failure.retryable,
-    });
-    await inTransaction(async (transaction) => {
-      const recorded = await createDrizzleWorkshopPublicationPersistence().recordFailure(
-        transaction,
-        {
-          ...firstFence,
-          failure,
-          failedAt: new Date().toISOString(),
-        },
-      );
-      expect(recorded).toMatchObject({ ok: true, value: { changed: true } });
-      await registry.persistence.recordPreCasFailure(transaction, {
-        ...registry.fence,
-        failureEnvelope: registryFailure,
-      });
-    });
+    const settlement = {
+      address: firstFence,
+      phase: {
+        owner: 'registry' as const,
+        phase: 'publish_registry_snapshot' as const,
+        registryRequestId: registryFixture.request,
+      },
+      failure,
+    };
+
+    await expect(Promise.all([
+      registryService.settleExhaustedReleaseExecution(settlement),
+      registryService.settleExhaustedReleaseExecution(settlement),
+    ])).resolves.toEqual([{ status: 'failed' }, { status: 'failed' }]);
+
     expect(await readPublicationStatus(ids.publication)).toMatchObject({ status: 'failed' });
+    expect(await inTransaction((transaction) => registry.persistence.readRequest(
+      transaction,
+      registryFixture.request,
+    ))).toMatchObject({
+      status: 'failed',
+      failure: { data: { code: failure.code, phase: 'publish_objects' } },
+    });
     expect(await claimLater()).toMatchObject({
       status: 'claimed', claim: { request: { requestId: later.request } },
     });
