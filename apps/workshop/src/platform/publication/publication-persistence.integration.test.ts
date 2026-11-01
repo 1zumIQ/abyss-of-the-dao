@@ -1,10 +1,4 @@
-import { generateKeyPairSync } from 'node:crypto';
-
 import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
-import type {
-  DymodSigningKeyring,
-  DymodTrustedPublicKeyRegistry,
-} from '@daoyuan/domain/dymod/signing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   createDrizzleWorkshopImagePreviewPersistence,
@@ -72,6 +66,7 @@ import {
 } from '@daoyuan/publication/server/manual-retry';
 import {
   claimExpiredPublicationWorkflow,
+  createWorkshopPublicationRecoveryService,
   readExpiredPublicationWorkflowHead,
 } from '@daoyuan/publication/server/expired-workflow-recovery';
 import { startCommittedPublicationWorkflow } from '@/platform/publication/workflow-start';
@@ -923,28 +918,9 @@ describe('Workshop publication composition', () => {
       claimExpiredPublicationWorkflow(transaction, 'preview', candidate)
     ))).toBe('settle_exhausted');
 
-    const { privateKey, publicKey } = generateKeyPairSync('ed25519');
-    const signingKey = Object.freeze({
-      trustDomain: 'preview' as const,
-      keyId: 'preview-registry-v1',
-      privateKey,
-    });
-    const signingKeys: DymodSigningKeyring = Object.freeze({
-      trustDomain: 'preview',
-      activeKeyId: signingKey.keyId,
-      keyIds: [signingKey.keyId],
-      getActiveSigningKey: () => signingKey,
-      getSigningKey: keyId => keyId === signingKey.keyId ? signingKey : undefined,
-      requireSigningKey: (keyId) => {
-        if (keyId === signingKey.keyId) return signingKey;
-        throw new Error('Unexpected Registry signing key');
-      },
-    });
-    const trustedPublicKeys: DymodTrustedPublicKeyRegistry = Object.freeze({
-      trustDomain: 'preview',
-      keyIds: [signingKey.keyId],
-      getPublicKey: keyId => keyId === signingKey.keyId ? publicKey : undefined,
-    });
+    const unexpectedSigning = () => {
+      throw new Error('A building head with no current pointer needs no signing keys');
+    };
     const currentPointerStore: WorkshopRegistryCurrentPointerStorePort = {
       readFresh: async () => null,
       createIfAbsent: async () => {
@@ -960,27 +936,30 @@ describe('Workshop publication composition', () => {
       runTransaction: inTransaction,
       blobPlatform,
       currentPointerStore,
-      signingKeys,
-      trustedPublicKeys,
+      signingKeys: {
+        trustDomain: 'preview',
+        activeKeyId: 'preview-registry-v1',
+        keyIds: ['preview-registry-v1'],
+        getActiveSigningKey: unexpectedSigning,
+        getSigningKey: unexpectedSigning,
+        requireSigningKey: unexpectedSigning,
+      },
+      trustedPublicKeys: {
+        trustDomain: 'preview',
+        keyIds: ['preview-registry-v1'],
+        getPublicKey: unexpectedSigning,
+      },
       contentBaseUrl: 'https://preview.example/',
       publicationBusiness: workshopRegistryPublicationBusinessPort,
       loadCardManifests: async () => [],
     });
     const failure = publicationAttemptLeaseExpiredFailureV1;
-    const settlement = {
-      address: firstFence,
-      phase: {
-        owner: 'registry' as const,
-        phase: 'publish_registry_snapshot' as const,
-        registryRequestId: registryFixture.request,
-      },
-      failure,
-    };
+    const recovery = createWorkshopPublicationRecoveryService('preview', testDatabase.execute);
 
     await expect(Promise.all([
-      registryService.settleExhaustedReleaseExecution(settlement),
-      registryService.settleExhaustedReleaseExecution(settlement),
-    ])).resolves.toEqual([{ status: 'failed' }, { status: 'failed' }]);
+      recovery.settleExhausted(candidate, registryService),
+      recovery.settleExhausted(candidate, registryService),
+    ])).resolves.toEqual(['failed', 'failed']);
 
     expect(await readPublicationStatus(ids.publication)).toMatchObject({ status: 'failed' });
     expect(await inTransaction((transaction) => registry.persistence.readRequest(

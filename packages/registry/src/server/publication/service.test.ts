@@ -1781,7 +1781,7 @@ describe('Workshop Registry publication orchestration', () => {
 
 describe('Exhausted release head settlement', () => {
   async function exhaustedHead(
-    seal: (harness: ReturnType<typeof createHarness>, registryRequestId: string) => Promise<void>,
+    seal: (harness: ReturnType<typeof createHarness>, registryRequestId: string) => Promise<void> = sealReady,
   ) {
     const harness = createHarness();
     const { registryRequestId } = await harness.service.prepareRegistryPublication({
@@ -1802,29 +1802,30 @@ describe('Exhausted release head settlement', () => {
     return { harness, record };
   }
 
-  const sealReady = async (
+  async function sealReady(
     harness: ReturnType<typeof createHarness>,
     registryRequestId: string,
-  ) => {
+  ) {
     await harness.service.sealRegistrySnapshot({ fence: harness.fence, registryRequestId });
     expect(harness.getSnapshot()?.status).toBe('ready');
-  };
+  }
 
   it('fails a building head without recomposing its frozen input', async () => {
     const { harness, record } = await exhaustedHead(async (head, registryRequestId) => {
-      head.failEligibilityAt(3);
+      const failure = new Error('Object storage unavailable');
+      const put = vi.spyOn(head.publicStore, 'put').mockRejectedValueOnce(failure);
       await expect(head.service.sealRegistrySnapshot({
         fence: head.fence,
         registryRequestId,
-      })).rejects.toMatchObject({ code: 'REGISTRY_PUBLICATION_STATE_INVALID' });
+      })).rejects.toBe(failure);
+      put.mockRestore();
       expect(head.getSnapshot()?.status).toBe('building');
     });
     const put = vi.spyOn(harness.publicStore, 'put');
 
     await expect(harness.service.settleExhaustedReleaseExecution(record))
-      .resolves.toEqual({ status: 'failed' });
+      .resolves.toBe('failed');
 
-    expect(harness.getEligibilityCheckCount()).toBe(3);
     expect(put).not.toHaveBeenCalled();
     expect(harness.createIfAbsent).not.toHaveBeenCalled();
     expect(harness.mutations.map(({ name }) => name)).toEqual([
@@ -1835,46 +1836,31 @@ describe('Exhausted release head settlement', () => {
     expect(harness.getRequest()?.status).toBe('failed');
   });
 
-  it('commits a ready head forward instead of failing its signed snapshot', async () => {
-    const { harness, record } = await exhaustedHead(sealReady);
-    const put = vi.spyOn(harness.publicStore, 'put');
+  it.each([false, true])(
+    'publishes a ready head without rewriting signed objects (pointer already switched: %s)',
+    async (alreadySwitched) => {
+      const { harness, record } = await exhaustedHead();
+      if (alreadySwitched) harness.setPointerToSnapshot();
+      const descriptor = harness.getSnapshot()?.descriptor;
+      const put = vi.spyOn(harness.publicStore, 'put');
 
-    await expect(harness.service.settleExhaustedReleaseExecution(record)).resolves.toEqual({
-      status: 'published',
-      value: { releaseId: IDS.release, changed: true, recovery: 'committed' },
-    });
+      await expect(harness.service.settleExhaustedReleaseExecution(record)).resolves.toBe('published');
 
-    expect(put).not.toHaveBeenCalled();
-    expect(harness.createIfAbsent).toHaveBeenCalledOnce();
-    expect(harness.mutations.map(({ name }) => name)).toEqual([
-      'core.finalize',
-      'registry.finalize',
-    ]);
-    expect(harness.getSnapshot()?.status).toBe('published');
-    expect(harness.getRequest()?.status).toBe('succeeded');
-    expect(harness.deferredCleanupOutboxIds).toEqual([IDS.cleanupOutbox]);
-  });
-
-  it('finalizes a ready head whose current pointer already switched', async () => {
-    const { harness, record } = await exhaustedHead(async (head, registryRequestId) => {
-      await sealReady(head, registryRequestId);
-      head.setPointerToSnapshot();
-    });
-
-    await expect(harness.service.settleExhaustedReleaseExecution(record)).resolves.toEqual({
-      status: 'published',
-      value: { releaseId: IDS.release, changed: true, recovery: 'recovered' },
-    });
-
-    expect(harness.createIfAbsent).not.toHaveBeenCalled();
-    expect(harness.getRequest()?.status).toBe('succeeded');
-  });
+      expect(put).not.toHaveBeenCalled();
+      expect(harness.createIfAbsent).toHaveBeenCalledTimes(alreadySwitched ? 0 : 1);
+      expect(harness.mutations.map(({ name }) => name)).toEqual([
+        'core.finalize',
+        'registry.finalize',
+      ]);
+      expect(harness.getSnapshot()).toMatchObject({ status: 'published', descriptor });
+      expect(harness.getRequest()).toMatchObject({ status: 'succeeded', releaseId: IDS.release });
+      expect(harness.deferredCleanupOutboxIds).toEqual([IDS.cleanupOutbox]);
+    },
+  );
 
   it('keeps a ready head running while its current pointer is uncertain', async () => {
-    const { harness, record } = await exhaustedHead(async (head, registryRequestId) => {
-      await sealReady(head, registryRequestId);
-      head.setUnknownPointer();
-    });
+    const { harness, record } = await exhaustedHead();
+    harness.setUnknownPointer();
 
     const failure = await harness.service.settleExhaustedReleaseExecution(record)
       .catch((error: unknown) => error);
@@ -1887,19 +1873,17 @@ describe('Exhausted release head settlement', () => {
   });
 
   it('replays a settled ready head as the same publication', async () => {
-    const { harness, record } = await exhaustedHead(sealReady);
+    const { harness, record } = await exhaustedHead();
     await harness.service.settleExhaustedReleaseExecution(record);
     harness.clearMutations();
 
-    await expect(harness.service.settleExhaustedReleaseExecution(record)).resolves.toEqual({
-      status: 'published',
-      value: { releaseId: IDS.release, changed: false, recovery: 'recovered' },
-    });
+    await expect(harness.service.settleExhaustedReleaseExecution(record)).resolves.toBe('published');
+    expect(harness.getRequest()).toMatchObject({ status: 'succeeded', releaseId: IDS.release });
     expect(harness.mutations).toEqual([]);
   });
 
   it('refuses a settlement that names no Registry request', async () => {
-    const { harness, record } = await exhaustedHead(sealReady);
+    const { harness, record } = await exhaustedHead();
 
     await expect(harness.service.settleExhaustedReleaseExecution({
       ...record,

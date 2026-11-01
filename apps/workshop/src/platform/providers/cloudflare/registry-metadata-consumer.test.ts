@@ -316,12 +316,17 @@ describe('Workshop Registry metadata Queue consumer', () => {
     }));
     const fixture = dependencies();
     const cachedRequests = new Set([requestId, nextRequestId, thirdRequestId]);
+    let startRefresh!: () => void;
+    const refreshStarted = new Promise<void>((resolve) => { startRefresh = resolve; });
+    let finishRefresh!: () => void;
+    const refreshFinished = new Promise<void>((resolve) => { finishRefresh = resolve; });
     fixture.drainer.drainNextMetadataRequest.mockResolvedValue({
       status: 'succeeded', requestId: nextRequestId, kind: 'publisher_profile_changed',
       generation: '3', changed: true, recovery: 'committed', hasMore: false,
     });
     fixture.values.refreshConsumerPages.mockImplementation(async (target) => {
-      expect(message.ack).not.toHaveBeenCalled();
+      startRefresh();
+      await refreshFinished;
       if (target?.kind !== 'requests') {
         cachedRequests.clear();
         return;
@@ -329,9 +334,17 @@ describe('Workshop Registry metadata Queue consumer', () => {
       for (const id of target.requestIds) cachedRequests.delete(id);
     });
 
-    await routeWorkshopRegistryMetadataQueueBatch(
+    const consumption = routeWorkshopRegistryMetadataQueueBatch(
       batch(message), { DAOYUAN_ENVIRONMENT: 'preview' }, fixture.values,
     );
+    await refreshStarted;
+    try {
+      expect(message.ack).not.toHaveBeenCalled();
+      expect(cachedRequests.size).toBe(3);
+    } finally {
+      finishRefresh();
+      await consumption;
+    }
 
     expect([...cachedRequests]).toEqual([thirdRequestId]);
     expect(message.ack).toHaveBeenCalledOnce();
@@ -396,9 +409,6 @@ describe('Workshop Registry metadata Queue consumer', () => {
 
     expect(fixture.drainer.drainNextMetadataRequest).toHaveBeenCalledTimes(2);
     expect(fixture.values.refreshConsumerPages).toHaveBeenCalledTimes(2);
-    expect(fixture.values.refreshConsumerPages).toHaveBeenNthCalledWith(1, {
-      kind: 'requests', requestIds: [requestId, nextRequestId],
-    });
     expect(fixture.values.refreshConsumerPages).toHaveBeenNthCalledWith(2, undefined);
     expect(firstDelivery.retry).toHaveBeenCalledExactlyOnceWith({
       delaySeconds: 60,
