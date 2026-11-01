@@ -6,6 +6,7 @@ import { reportWorkshopClientFailure } from '@daoyuan/workshop-observability/bro
 
 import {
   REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES,
+  RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
   decodeRegistryIndexWire,
   type RegistryIndex,
   migrateRegistrySnapshotDescriptorWireToCurrent,
@@ -715,10 +716,10 @@ describe('Workshop consumer ReleaseDocument session', () => {
     )).resolves.toMatchObject({ availability: 'yanked' });
   });
 
-  it('enforces six distinct pending documents and the shared closure byte budget', async () => {
+  it('reserves six maximal documents within the byte budget and refuses a seventh', async () => {
     const fixture = await registryFixture(7);
-    // Five such documents fit the shared closure budget and a sixth cannot.
-    const documentCap = Math.floor(REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES / 5);
+    // Six maximal documents exceed the former 64 MiB budget but fit the shared ceiling.
+    const documentCap = RELEASE_DOCUMENT_MAX_CANONICAL_BYTES;
     const largeIndex: RegistryIndex = {
       ...fixture.handle.index,
       packages: fixture.handle.index.packages.map((workshopPackage) => (
@@ -754,74 +755,35 @@ describe('Workshop consumer ReleaseDocument session', () => {
       fetch: fetchDocument,
       now: () => createdAt + 1,
     });
-    // Five reservations at the per-document cap fill the shared byte budget, so
-    // the sixth is refused before any fetch.
+    // All six valid reservations fit; the separate concurrency limit rejects the seventh.
     const controllers = Array.from({ length: 6 }, () => new AbortController());
-    const opening = fixture.releases.slice(0, 5).map((release, index) => (
+    const opening = fixture.releases.slice(0, 6).map((release, index) => (
       session.open(release.packageId, version, {
         signal: controllers[index].signal,
       })
     ));
 
     await expect(session.open(
-      fixture.releases[5].packageId,
+      fixture.releases[6].packageId,
       version,
-      { signal: controllers[5].signal },
     )).rejects.toMatchObject({
       workerCode: 'CLIENT_PROFILE_LIMIT_EXCEEDED',
     });
-    expect(fetchDocument).toHaveBeenCalledTimes(5);
+    expect(6 * documentCap).toBeLessThanOrEqual(REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES);
+    expect(fetchDocument).toHaveBeenCalledTimes(6);
     controllers.forEach((controller) => controller.abort());
     await Promise.allSettled(opening);
 
-    const normalFixture = await registryFixture(7);
-    const pendingFetch = vi.fn<WorkshopConsumerReleaseDocumentFetch>(
-      async (_input, init) => new Promise<Response>((_resolve, reject) => {
-        init?.signal?.addEventListener(
-          'abort',
-          () => reject(new DOMException('aborted', 'AbortError')),
-          { once: true },
-        );
-      }),
-    );
-    const pendingSession = createWorkshopConsumerReleaseContentSession({
-      handle: normalFixture.handle,
-      fetch: pendingFetch,
-      now: () => createdAt + 1,
-    });
-    const pendingControllers = Array.from(
-      { length: 6 },
-      () => new AbortController(),
-    );
-    const six = normalFixture.releases.slice(0, 6).map((release, index) => (
-      pendingSession.open(release.packageId, version, {
-        signal: pendingControllers[index].signal,
-      })
-    ));
-    await expect(pendingSession.open(
-      normalFixture.releases[6].packageId,
-      version,
-    )).rejects.toMatchObject({
-      workerCode: 'CLIENT_PROFILE_LIMIT_EXCEEDED',
-    });
-    expect(pendingFetch).toHaveBeenCalledTimes(6);
-    pendingControllers.forEach((controller) => controller.abort());
-    await Promise.allSettled(six);
   });
 
   it('evicts cached LRU bytes before reserving the shared closure byte budget', async () => {
-    // Five such documents fit the shared closure budget and a sixth cannot.
-    const documentCap = Math.floor(REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES / 5);
+    const documentCap = RELEASE_DOCUMENT_MAX_CANONICAL_BYTES;
     const fixture = await registryFixture(
-      6,
+      10,
       new Set(),
-      new Map([
-        [0, 6 * 1_024 * 1_024],
-        ...Array.from({ length: 5 }, (_, index) => (
-          [index + 1, documentCap - (128 * 1_024)] as const
-        )),
-      ]),
+      new Map(Array.from({ length: 4 }, (_, index) => [index, 16 * 1_024 * 1_024])),
     );
+    const cachedIds = new Set(fixture.releases.slice(0, 4).map(({ packageId }) => packageId));
     const reservedIndex: RegistryIndex = {
       ...fixture.handle.index,
       packages: fixture.handle.index.packages.map((workshopPackage) => (
@@ -831,13 +793,9 @@ describe('Workshop consumer ReleaseDocument session', () => {
               ...workshopPackage,
               releases: workshopPackage.releases.map((release) => ({
                 ...release,
-                releaseDocument: workshopPackage.packageId
-                  === fixture.releases[0].packageId
+                releaseDocument: cachedIds.has(workshopPackage.packageId)
                   ? release.releaseDocument
-                  : {
-                      ...release.releaseDocument,
-                      byteLength: documentCap - (128 * 1_024),
-                    },
+                  : { ...release.releaseDocument, byteLength: documentCap },
               })),
             }
       )),
@@ -846,12 +804,11 @@ describe('Workshop consumer ReleaseDocument session', () => {
       ...fixture.handle,
       index: reservedIndex,
     });
-    const controllers = Array.from({ length: 5 }, () => new AbortController());
+    const controllers = Array.from({ length: 6 }, () => new AbortController());
     const fetchDocument = vi.fn<WorkshopConsumerReleaseDocumentFetch>(
       async (input, init) => {
-        if (input.toString() === fixture.releases[0].url) {
-          return exactJsonResponse(fixture.releases[0].bytes);
-        }
+        const cached = fixture.releases.slice(0, 4).find(({ url }) => url === input.toString());
+        if (cached) return exactJsonResponse(cached.bytes);
         return new Promise<Response>((_resolve, reject) => {
           init?.signal?.addEventListener(
             'abort',
@@ -866,19 +823,25 @@ describe('Workshop consumer ReleaseDocument session', () => {
       fetch: fetchDocument,
       now: () => createdAt + 1,
     });
-    await session.open(fixture.releases[0].packageId, version);
-
-    const pending = fixture.releases.slice(1).map((release, index) => (
-      session.open(release.packageId, version, {
-        signal: controllers[index].signal,
-      })
+    for (const release of fixture.releases.slice(0, 4)) await session.open(release.packageId, version);
+    const pending = fixture.releases.slice(4, 9).map((release, index) => (
+      session.open(release.packageId, version, { signal: controllers[index].signal })
     ));
+    await expect(session.query(fixture.releases[0].packageId, version, { kind: 'entries', offset: 0 }))
+      .resolves.toBeDefined();
+    // Touch another document so the first remains the LRU when the sixth reservation arrives.
+    for (const release of fixture.releases.slice(1, 4)) {
+      await session.query(release.packageId, version, { kind: 'entries', offset: 0 });
+    }
+    pending.push(session.open(fixture.releases[9].packageId, version, { signal: controllers[5].signal }));
     await expect(session.query(
       fixture.releases[0].packageId,
       version,
       { kind: 'entries', offset: 0 },
     )).rejects.toMatchObject({ workerCode: 'CONTENT_NOT_LOADED' });
-    expect(fetchDocument).toHaveBeenCalledTimes(6);
+    await expect(session.query(fixture.releases[1].packageId, version, { kind: 'entries', offset: 0 }))
+      .resolves.toBeDefined();
+    expect(fetchDocument).toHaveBeenCalledTimes(10);
     controllers.forEach((controller) => controller.abort());
     await Promise.allSettled(pending);
   });

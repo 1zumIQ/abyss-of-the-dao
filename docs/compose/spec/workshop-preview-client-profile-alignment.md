@@ -4,9 +4,9 @@ Target source owners are Domain for shared capacity contracts, Rules for determi
 
 ## Shared capacity
 
-`WORKSHOP_TAVERN_PROTOCOL_LIMITS` is the authority for installation/apply closure: 768 packages and 10240 logical entries across source/target inventories, selections and evidence. Aggregate artifact bytes keep their separate budget, 160 MiB since the [script capacity budgets](./workshop-content-capacities.md#script-package-and-installation-budgets) (128 MiB before). Observed snapshots retain their separate Tavern read limits.
+`WORKSHOP_TAVERN_PROTOCOL_LIMITS` is the authority for installation/apply closure: 768 packages and 10240 logical entries across source/target inventories, selections and evidence. Aggregate artifact bytes keep their separate budget, 160 MiB since the [script capacity budgets](./workshop-content-capacities.md#script-package-and-installation-budgets) (128 MiB before). Observed snapshots retain their separate record budget; their byte ceiling and the accumulated ReleaseDocument budget are separate 160 MiB limits sized like the artifact aggregate. These measure different byte sets, so Tavern preparation and fresh preflight also measure the complete required target before writing.
 
-A single ReleaseDocument remains limited to 4096 entries; this is distinct from the machine-wide closure. Registry preview derives 768 releases, 10240 entries and 64 MiB canonical ReleaseDocument bytes from its shared owning predicates. Larger read limits accept historical bytes without reinterpretation.
+A single ReleaseDocument remains limited to 4096 entries; this is distinct from the machine-wide closure. Registry preview derives 768 releases, 10240 entries and 160 MiB canonical ReleaseDocument bytes from its shared owning predicates. Larger read limits accept historical bytes without reinterpretation.
 
 Derived UI profile: graph nodes and package selections use releases times two; diff entry items use closure entries plus local-input entries; relation facts per side share entry budget, and union edge/unresolved sets use twice that budget. These are budgets, not assumed mathematically proven bounds for unbounded relation maps. Diagnostic limits derive the closed code set.
 
