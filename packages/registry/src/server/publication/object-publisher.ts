@@ -1,6 +1,8 @@
 import { openingDirectorySchemaV1 } from '@daoyuan/domain/opening/directory';
 import 'server-only';
 
+import { createHash } from 'node:crypto';
+
 import {
   REGISTRY_INDEX_MAX_CANONICAL_BYTES,
   OPENING_DIRECTORY_MAX_CANONICAL_BYTES,
@@ -12,6 +14,7 @@ import {
   verifyReleaseDocumentBytesAgainstIndexReleaseV1,
   type VerifiedRegistryIndex,
   encodeRegistryCanonicalJson,
+  identifyRegistryCanonicalWire,
   type RegistryCanonicalIdentity,
   type VerifiedRegistryCanonicalWireBytes,
   type RegistryAvailablePackageV5,
@@ -127,8 +130,7 @@ function canonicalIdentityMatches(
   actual: Readonly<{ identity: RegistryCanonicalIdentity }>,
 ): boolean {
   return expected.identity.sha256 === actual.identity.sha256
-    && expected.identity.byteLength === actual.identity.byteLength
-    && expected.identity.canonicalJson === actual.identity.canonicalJson;
+    && expected.identity.byteLength === actual.identity.byteLength;
 }
 
 async function prepareRegistryIndex(
@@ -168,18 +170,15 @@ async function prepareReleaseDocument(
 ): Promise<PreparedRegistryObjectV1> {
   try {
     const supplied = input.verifiedDocument;
-    const verified = await verifyReleaseDocumentBytesAgainstIndexReleaseV1(
-      input.indexPackage,
-      input.releaseVersion,
-      supplied.identity.bytes,
-    );
-    const suppliedWire = encodeRegistryCanonicalJson(
+    const projected = await identifyRegistryCanonicalWire(
       releaseDocumentPersistedWireSchema,
       supplied.wire,
     );
+    const suppliedBytes = supplied.identity.bytes;
     if (
-      !canonicalIdentityMatches(supplied, verified)
-      || suppliedWire.canonicalJson !== verified.identity.canonicalJson
+      !canonicalIdentityMatches(supplied, projected)
+      || suppliedBytes.byteLength !== projected.identity.byteLength
+      || createHash('sha256').update(suppliedBytes).digest('hex') !== projected.identity.sha256
     ) {
       return fail('invalid-canonical-input');
     }
@@ -187,8 +186,16 @@ async function prepareReleaseDocument(
     const linkage = assertReleaseDocumentMatchesIndexReleaseV1(
       input.indexPackage,
       input.releaseVersion,
-      supplied.wire,
+      projected.wire,
     );
+    // Re-encoding the strict wire and checking both identities proves its byte
+    // closure without retaining a second JSON.parse of every large entry.
+    // Untrusted provider readback still goes through the complete byte reader.
+    if (linkage.release.releaseDocument.sha256 !== projected.identity.sha256
+      || linkage.release.releaseDocument.byteLength !== projected.identity.byteLength) {
+      return fail('invalid-canonical-input');
+    }
+    const verified = Object.freeze({ wire: linkage.document, identity: projected.identity });
     const pathname = registryReleaseDocumentPathnameSchemaV1.parse(input.pathname);
     if (pathname !== linkage.release.releaseDocument.pathname) {
       return fail('unauthenticated-pathname');
@@ -331,9 +338,12 @@ async function publishPreparedObject(
   let written: WorkshopPublicBlobWrite | undefined;
   let putFailure: Error | undefined;
   try {
+    // identity.bytes already returns an owned copy. Share its backing buffer
+    // with the upload body rather than copying that entire document again.
+    const bytes = prepared.verified.identity.bytes;
     written = await store.put({
       pathname: prepared.pathname,
-      body: Buffer.from(prepared.verified.identity.bytes),
+      body: Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength),
       contentType: REGISTRY_CANONICAL_JSON_CONTENT_TYPE,
       cacheControlMaxAge: REGISTRY_IMMUTABLE_OBJECT_CACHE_MAX_AGE_SECONDS,
       maximumSizeInBytes: prepared.verified.identity.byteLength,
