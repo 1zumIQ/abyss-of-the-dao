@@ -286,35 +286,30 @@ describe('Script Review analysis core', () => {
     });
   });
 
-  it('reviews unclassified input with the Agent when the classifier could not attempt it', async () => {
-    const tooLarge = `Script ${scriptB} is too large for the risk classifier`;
-    const classify = vi.fn(async () => ({
-      outcome: 'not_attempted' as const,
-      detail: tooLarge,
-      failure: { code: 'SCRIPT_REVIEW_CLASSIFICATION_INPUT_TOO_LARGE', retryable: false, safeMessage: tooLarge },
-    }));
+  it('runs the Agent and settles complete when classification is left to it, even at threshold 0', async () => {
+    const delegated = `Script ${scriptB} needs a request over the risk classifier's 828,000-byte budget`;
+    const classify = vi.fn(async () => ({ outcome: 'not_applicable' as const, detail: delegated }));
     const analysis = harness({ stages: { ...succeedingStages(0), classify }, threshold: 0 });
-    await expect(analysis.run()).resolves.toEqual({ attemptId, status: 'failed' });
+    await expect(analysis.run()).resolves.toEqual({ attemptId, status: 'completed' });
 
     expect(analysis.stages.reviewWithAgent).toHaveBeenCalledWith(
-      expect.objectContaining({ classification: null }),
+      expect.objectContaining({
+        classification: null,
+        stages: expect.objectContaining({ classification: { outcome: 'not_applicable', detail: delegated } }),
+      }),
       expect.anything(),
     );
     expect(analysis.report()).toMatchObject({
-      stages: { classification: { outcome: 'not_attempted', detail: tooLarge }, agent_review: { outcome: 'succeeded' } },
+      stages: { classification: { outcome: 'not_applicable', detail: delegated }, agent_review: { outcome: 'succeeded' } },
       classification: null,
       agent: { kind: 'ran' },
     });
     expect(scriptReviewAgentRouting(analysis.report())).toEqual({ kind: 'unclassified', threshold: 0 });
-    expect(analysis.settlement()).toMatchObject({
-      status: 'failed',
-      failure: { code: 'SCRIPT_REVIEW_CLASSIFICATION_INPUT_TOO_LARGE', stage: 'classification', retryable: false },
-      report: descriptor,
-    });
+    expect(analysis.settlement()).toEqual({ attemptId, workflowRunId, status: 'completed', report: descriptor });
 
-    // A skip without a valid detail and failure breaks the stage's output contract.
+    // A skip without a valid detail breaks the stage's output contract.
     const malformed = harness({
-      stages: { ...succeedingStages(0), classify: vi.fn(async () => ({ outcome: 'not_attempted', detail: '' }) as never) },
+      stages: { ...succeedingStages(0), classify: vi.fn(async () => ({ outcome: 'not_applicable' as const, detail: '' })) },
     });
     await malformed.run();
     expect(malformed.settlement()).toMatchObject({
@@ -338,6 +333,15 @@ describe('Script Review analysis core', () => {
     expect(analysis.stages.derivedScan).not.toHaveBeenCalled();
     // A bypassed stage is incomplete analysis: the Agent still runs, never a threshold bypass.
     expect(analysis.stages.reviewWithAgent).toHaveBeenCalledOnce();
+    const bypassedCoverage = {
+      original_scan: { outcome: 'succeeded' },
+      deobfuscation: { outcome: 'not_attempted', detail: 'Bypassed by an administrator' },
+      derived_scan: { outcome: 'not_applicable' },
+    };
+    expect(vi.mocked(analysis.stages.classify).mock.calls[0]![0].stages).toEqual(bypassedCoverage);
+    expect(vi.mocked(analysis.stages.reviewWithAgent).mock.calls[0]![0].stages).toEqual({
+      precheck: { outcome: 'succeeded' }, ...bypassedCoverage, classification: { outcome: 'succeeded' },
+    });
     expect(analysis.report()).toMatchObject({
       stages: {
         original_scan: { outcome: 'succeeded' },
@@ -426,6 +430,9 @@ describe('Script Review analysis core', () => {
     expect(originalScan).toHaveBeenCalledTimes(3);
     expect(stages.classify).toHaveBeenCalledOnce();
     expect(stages.reviewWithAgent).toHaveBeenCalledOnce();
+    const { agent_review: _agentReview, ...reportedChecks } = analysis.report().stages;
+    expect(vi.mocked(stages.reviewWithAgent).mock.calls[0]![0].stages).toEqual(reportedChecks);
+    expect(vi.mocked(stages.classify).mock.calls[0]![0].stages.original_scan).toEqual(reportedChecks.original_scan);
     expect(analysis.report()).toMatchObject({
       stages: { original_scan: { outcome: 'failed' }, agent_review: { outcome: 'succeeded' } },
       agent: { kind: 'ran' },

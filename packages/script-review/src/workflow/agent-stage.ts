@@ -7,14 +7,9 @@ import {
 } from '@daoyuan/script-review/domain/agent-settings';
 import type { ScriptReviewSdkManifestV1 } from '@daoyuan/script-review/domain/references';
 import {
-  SCRIPT_REVIEW_SNIPPET_MAX_BYTES,
-  type ScriptReviewComment,
-} from '@daoyuan/script-review/domain/report';
-
-import {
   scriptReviewAgentAnswerSchema,
   scriptReviewAgentLocationProblemLines,
-  scriptReviewAgentLocationProblems,
+  resolveScriptReviewAgentComments,
   scriptReviewAgentMaterials,
   scriptReviewAgentPrompt,
   scriptReviewOverallReview,
@@ -27,7 +22,6 @@ import {
 import { runAgentConversation, type AgentAnswerVerdict } from './agent-conversation';
 import type { ScriptReviewDerivedViewStore } from './sandbox';
 import { readScriptReviewSubject, type ScriptReviewSubjectReader } from './script-sources';
-import { clipUtf8, resolveScriptReviewLocation } from './source-text';
 import {
   SCRIPT_REVIEW_SOURCE_UNAVAILABLE,
   scriptReviewStageFailed as failed,
@@ -85,11 +79,11 @@ function settingsInvalid(problems: readonly string[]): Failed {
   );
 }
 
-function locationInvalid(index: number, entryId: string): Failed {
+function locationInvalid(comment: number, entryId: string): Failed {
   return failed(
     'AGENT_LOCATION_INVALID',
     true,
-    `The review Agent cited code that does not exist in script ${entryId} (comment ${index + 1})`,
+    `The review Agent cited code that does not exist in script ${entryId} (comment ${comment})`,
   );
 }
 
@@ -138,29 +132,13 @@ export function createScriptReviewAgentStage<Transaction>(
         ? originals.get(entryId)
         : derived.get(JSON.stringify([entryId, view.derivedViewId]))
     ) ?? null;
-    const problems = await scriptReviewAgentLocationProblems(answer.comments, readView);
+    const { comments, problems } = await resolveScriptReviewAgentComments(answer.comments, readView);
     const [first] = problems;
     if (first !== undefined) {
       return {
         returned: scriptReviewAgentLocationProblemLines(problems),
-        failure: locationInvalid(first.comment - 1, first.entryId),
+        failure: locationInvalid(first.comment, first.entryId),
       };
-    }
-    const comments: ScriptReviewComment[] = [];
-    for (const comment of answer.comments) {
-      const cited = resolveScriptReviewLocation((await readView(comment.entryId, comment.view))!, comment.location)!;
-      const snippet = clipUtf8(cited, SCRIPT_REVIEW_SNIPPET_MAX_BYTES);
-      comments.push({
-        title: comment.title,
-        riskLevel: comment.riskLevel,
-        entryId: comment.entryId,
-        view: comment.view,
-        location: comment.location,
-        snippet,
-        explanation: snippet === cited ? comment.explanation : `${comment.explanation} The snippet is shortened.`,
-        source: 'agent',
-        evidence: comment.evidence,
-      });
     }
     // Summaries follow the analysed scripts' order, whatever order the turn gave them in.
     const summaries = new Map(answer.scripts.map(({ entryId, summary }) => [entryId, summary]));
@@ -212,10 +190,12 @@ export function createScriptReviewAgentStage<Transaction>(
       const prepared = await step.do('prepare workspace', async () => {
         const subject = await readScriptReviewSubject(options, input);
         if (subject === null) return 'source_unavailable';
+        const classifies = input.stages.classification.outcome === 'not_applicable';
         const sandboxed = await runtime.prepare({
           settings,
           answerContext,
-          files: scriptReviewAgentMaterials({ attemptId: input.attemptId, subject, evidence, classification }),
+          files: scriptReviewAgentMaterials({ attemptId: input.attemptId, subject, evidence, classification, stages: input.stages, classifies }),
+          classifies,
         });
         return sandboxed ? 'prepared' : 'sandbox_unavailable';
       });

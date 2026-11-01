@@ -79,9 +79,9 @@ export type LocalPreviewDiagnosticDetailV1 =
   | Readonly<{ kind: 'extension'; id: string; version: string | null; versionRange: string }>
   | Readonly<{
     kind: 'regex-conflict';
-    characterName: string;
+    characterName: string | null;
     scope: 'global' | 'preset';
-    externalName: string;
+    externalName: string | null;
     id: string;
   }>
   | Readonly<{ kind: 'runtime'; version: string; versionRange: string }>
@@ -228,9 +228,9 @@ export function presentLocalPreviewDiagnosticSubjects(
         for (const name of subject.characterNames) {
           add({
             kind: 'regex-conflict',
-            characterName: bounded(name),
+            characterName: name === null ? null : bounded(name),
             scope: subject.scope,
-            externalName: bounded(subject.externalName),
+            externalName: subject.externalName === null ? null : bounded(subject.externalName),
             id: bounded(subject.id),
           });
         }

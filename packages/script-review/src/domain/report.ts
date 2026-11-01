@@ -18,11 +18,13 @@ export const SCRIPT_REVIEW_REPORT_MAX_COMMENTS = 200;
 // Matches the Registry ReleaseDocument entry ceiling, so every script can be classified.
 const SCRIPT_REVIEW_MAX_CLASSIFIED_SCRIPTS = 4_096;
 const BYPASS_SCORE_TOLERANCE = 1e-9;
-// Only webcrack and its derived scan may be skipped as not useful; the Agent
-// stage is not applicable exactly when a recorded bypass skipped it.
+// Only webcrack and its derived scan may be skipped as not useful, and
+// classification when a script exceeds its budget and the Agent classifies
+// instead; the Agent stage is not applicable exactly when a recorded bypass skipped it.
 const OPTIONAL_STAGES: ReadonlySet<ScriptReviewAnalysisStage> = new Set<ScriptReviewAnalysisStage>([
   'deobfuscation',
   'derived_scan',
+  'classification',
   'agent_review',
 ]);
 
@@ -150,7 +152,8 @@ function incomplete({ outcome }: StageOutcome): boolean {
 
 /**
  * Whether every applicable stage before the Agent succeeded, which a bypass
- * requires; webcrack skipped as not useful still counts as complete.
+ * requires; webcrack skipped as not useful, or classification left to the
+ * Agent, still counts as complete.
  */
 export function scriptReviewPreAgentAnalysisComplete(
   stages: Readonly<Record<Exclude<ScriptReviewAnalysisStage, 'agent_review'>, StageOutcome>>,

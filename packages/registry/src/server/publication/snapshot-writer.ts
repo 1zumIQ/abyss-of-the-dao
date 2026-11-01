@@ -365,7 +365,7 @@ export function createRegistrySnapshotWriter<Transaction>(
   ): Promise<VerifiedOpeningDirectoryV1> {
     return composeRegistryOpeningDirectory({
       index,
-      incoming: incoming === undefined ? undefined : {packageId: incoming.source.package.packageId, version: incoming.source.release.version, bytes: incoming.verifiedDocument.identity.bytes},
+      incoming: incoming === undefined ? undefined : {packageId: incoming.source.package.packageId, version: incoming.source.release.version, get bytes() { return incoming.verifiedDocument.identity.bytes; }},
       beforeBatch: () => renewRegistryClaim(claimed.fence, claimed.request.claimedBy),
       readReleaseDocument: async pathname => {
         const object = await blobPlatform.publicStore.get(pathname as ServerOwnedBlobPathname, {bodyTimeoutMs: 45_000});

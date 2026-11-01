@@ -191,6 +191,32 @@ decision does not wait for analysis, and no script-support package depends on
 capability that may later add advisory evidence for reviewers. Deterministic
 publishing validation and the human decision retain their existing authority.
 
+## Security review policy
+
+Script Review supports human security admission of submitted scripts to Workshop.
+Its primary target is malicious or unauthorized behavior distributed through the
+platform; concrete, consequential script vulnerabilities are secondary. Routine
+functional, compatibility and style review is outside its scope.
+
+- Each entry is self-contained, bundled JavaScript. Loading additional executable
+  code at runtime, including remote imports, fetched-code evaluation and injected
+  remote scripts, violates publishing policy. Existing host APIs remain available;
+  ordinary data requests are permitted.
+- Examine credential/private-data collection and external transmission, destructive
+  or unauthorized data changes, interference with the host or other scripts,
+  concealed payloads and attempts to manipulate review. Author descriptions help
+  establish purpose but do not authorize harm or override publishing rules.
+- Normal scoped variable/worldbook/chat updates, UI changes, encoded data,
+  minification and conditional behavior are not violations by themselves. Trace
+  actual triggers, data flows and effects before assigning security impact.
+- Scripts use the native Tavern Helper lifecycle and can affect the host. Installation
+  is character-scoped, but this does not sandbox script capabilities or establish
+  startup order. Disabling/uninstalling a script need not reverse earlier effects.
+- Authored source, initial data, buttons and package claims are review evidence.
+  Tools and classifier probabilities supply leads, not safety guarantees. Record
+  missing evidence and distinguish demonstrated behavior from hypotheses. The
+  human reviewer makes the publication decision.
+
 ## Preview, installation and local state
 
 Show scripts in the existing package entry inventory, configuration selection
@@ -317,8 +343,9 @@ fields default to `true`. A native export is the complete `Script` object, with
 identity changed from `name` to `avatar`: the character master-switch list
 (`settings.script.enabled.characters`), the character-settings persistence guard,
 ID-conflict detection, the script source label and the variable-replacement
-character guard are all keyed by the character's avatar. Tavern Runtime targeting
-and fixtures must use that avatar-keyed identity.
+character guard are all keyed by the character's avatar from Helper 4.11.0.
+Tavern Runtime targeting uses SillyTavern's avatar; the master-switch capture
+follows the running Helper release (below).
 
 Rechecked at the same commit for M3, with SillyTavern's character endpoints:
 
@@ -343,10 +370,20 @@ Rechecked at the same commit for M3, with SillyTavern's character endpoints:
   `button.buttons` (`_replaceScriptButtons`) and `info` (`_replaceScriptInfo`,
   `src/function/script.ts`); Tavern Runtime treats those three as local runtime
   state when comparing captures with targets.
-- Helper runs a character script only while the avatar is in
+- Helper runs a character script only while the character is in
   `extension_settings.tavern_helper.script.enabled.characters`
   (`src/store/scripts.ts`, `src/store/settings/global.ts`), ordered by ID
-  (`src/store/iframe_runtimes/script.ts`). Loading a character rewrites a
+  (`src/store/iframe_runtimes/script.ts`). The list identity depends on the
+  running release: releases before 4.11.0 (including the 4.9.3 used by native
+  acceptance) list the display name, and 4.11.0 onwards (`bf19f07d`) the avatar.
+  From 4.11.0 Helper also reads a list whose first entry is not an avatar as
+  `<name>.png` without saving it back. Tavern Runtime captures the switch under
+  the identity `getTavernHelperVersion()` reports and leaves it unknown when
+  the release cannot be read. A name-keyed release keeps the previous card's
+  character store when the user switches between cards sharing a display name
+  (`src/store/settings/character.ts`) and would save into it, so for a card
+  whose display name another loaded card shares, the switch is unknown and
+  script writes are refused before any request. Loading a character rewrites a
   character script ID that collides with a global or preset script
   (`src/panel/script/use_resolve_id_conflict.ts`), so new managed IDs avoid both
   scopes and a rewritten ID is recovery drift.
@@ -435,7 +472,7 @@ the writer moved to a new version while every reader keeps the shipped ones.
 
 | Contract | Owner | Current version |
 | --- | --- | --- |
-| Source-target apply plan and frame command | Domain `tavern` | Plan v2 adds `script` source and target entries; frame Envelope v2 carries a plan that names a script, and every other message keeps the shipped v1 bytes. Scripts reads v1 and v2; a Scripts host released before M3 rejects a script plan at the message port before preparing it. |
+| Source-target apply plan and frame command | Domain `tavern` | Plan v2 adds tagged source and target entries (including `script`) and reviewed in-place character-pool upgrades in one Production increment. Frame v1 remains the down-level wire when it represents the complete plan; all other plans use v2. Scripts reads v1/v2; a Scripts host released before M3 rejects v2 at the message port before preparing it. |
 | Host snapshot | Domain `tavern` | Envelope v6 (data V4) adds captured top-level scripts with Ledger identities, `characterScripts` and `scriptExecution` coverage and the character script switch; v1–v5 decode with no scripts and unknown script coverage. |
 | Host messages | Domain `tavern` | Envelope v9 adds the `character-scripts` field, write target and readback slot and the script failure reasons; reads v1–v9. |
 | Package Installation Ledger | Tavern Runtime `domain/durable-state` | v3 inventories may record `{ kind: 'script', scriptId }`; reads v1–v3, and a Scripts host released before M3 rejects v3. |
@@ -586,9 +623,10 @@ not a record that the release has occurred.
 2. Deploy Workshop. It reads entry-content v1–v2 and every shipped version,
    writes tagged carriers, and while content is entry-content 1 emits Manifest
    v2, ReleaseDocument v2, a compact Index v4 and plan packages tagged 1. Frame
-   v1 is used unless a character-pool upgrade requires frame v3. It reads host
+   v1 is used unless a character-pool upgrade requires frame v2. It reads host
    messages v1–v9 and snapshots v1–v6 from either Scripts runtime. Before
-   deploying Workshop, hold all new release approvals until
+   deploying Workshop, hold all new release approvals and publication retries,
+   and let in-flight publications settle. Keep that hold until
    step 3 is verified: this release also enables larger capacity writes, which
    an earlier Scripts reader cannot safely consume. Metadata publications
    (withdraw, yank, restore, publisher profile, card manifests) continue.
@@ -599,7 +637,7 @@ not a record that the release has occurred.
 3. Release Scripts for this environment (`release:script:preview` for Preview,
    `release:script:prod` for Production). The new runtime reads Index v1–v5
    with per-release isolation of unknown entry-content versions, Manifest and ReleaseDocument
-   v1–v3, frame v1–v3 and Ledger v1–v3. It checks each plan package's tag
+   v1–v3, frame v1/v2 and Ledger v1–v3. It checks each plan package's tag
    against its signed ReleaseDocument, writes Ledger v2 unless the inventory
    records a script (then v3), snapshot v6 and host messages v9. Workshop pages
    loaded before step 2 and still open fail the Tavern connection until
@@ -607,8 +645,8 @@ not a record that the release has occurred.
    scripts, as every current Tavern Helper allows, needs snapshot v6 even when
    none are installed, and such pages already reject step 2's HTTP versions.
    Verify the released manifest and a freshly reloaded Tavern connection and
-   scriptless installation, then resume scriptless release approvals. Until
-   then, an old Scripts runtime also rejects an upgrade plan using frame v3.
+   scriptless installation, then resume scriptless release approvals and retries. Until
+   then, an old Scripts runtime also rejects an upgrade plan using frame v2.
 4. Resume script-bearing approvals and add the boolean `workshop-editor-scripts`
    key, default false, to `daoyuan-workshop-preview` and
    `daoyuan-workshop-production`, enabling it where wanted. A missing key already

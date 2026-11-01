@@ -99,6 +99,8 @@ releases.
 | Archive artifact (stored ZIP) | 16 MiB | 20 MiB | `WORKSHOP_DYMOD_LIMITS.artifactBytes` |
 | ReleaseDocument canonical bytes (restates the payload) | 12 MiB | 18 MiB | `RELEASE_DOCUMENT_MAX_CANONICAL_BYTES` |
 | Apply/preview artifact aggregate (declared and transferred) | 128 MiB | 160 MiB | `WORKSHOP_TAVERN_PROTOCOL_LIMITS.artifactAggregateBytes` |
+| Complete Tavern snapshot (canonical UTF-8, encode/transfer/decode) | 64 MiB | 160 MiB | `WORKSHOP_TAVERN_READ_LIMITS.snapshotBytes` |
+| Accumulated verified ReleaseDocuments in Preview | 64 MiB | 160 MiB | `REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES` |
 
 `WORKSHOP_DYMOD_LIMITS` (Domain) owns the archive rows, recorded as archive
 profile v2, for every reader (archive reader, closure, Scripts transport verifier,
@@ -148,9 +150,35 @@ Why these numbers and not larger:
   response bodies), R2 objects and single uploads are far above 20 MiB, and the
   database is PostgreSQL through Hyperdrive. Transferred artifacts move to the
   Scripts frame as transferable `ArrayBuffer`s without a copy, so the 160 MiB
-  aggregate bounds browser memory rather than postMessage. The 64 MiB host
-  snapshot and the 64 MiB accumulated ReleaseDocument preview budget are
-  unchanged; the preview budget still holds three maximal ReleaseDocuments.
+  aggregate bounds transferred browser content rather than postMessage. The
+  complete host snapshot and accumulated ReleaseDocument preview budget are
+  their own 160 MiB limits, sized like the aggregate but counting other bytes.
+  These are serialized-content budgets, not bounds on total browser memory: parsed objects, canonical strings and buffers can coexist.
+
+### Installation and readback admission
+
+Issue #421 demonstrated four individually admitted packages whose artifacts total
+66,845,345 bytes, but whose complete character snapshot exceeds the former 64 MiB
+ceiling. The snapshot includes retained primary Worldbook entries, character
+Regex, disabled scripts and installation metadata as well as managed content.
+Artifact evidence counts only releases transferred for this apply; it is not the
+sum of every installed artifact, and its bytes do not bound the complete snapshot.
+
+Preparation projects the complete required target through the existing snapshot
+projection and capture's admission, measuring canonical bytes without encoding
+them. It rejects excess canonical bytes or combined records before offering
+confirmation. After the durable preflight and ownership
+checks, repeat this check with the fresh capture before the first write: unrelated
+local content and Helper runtime data/info/buttons may grow without changing the
+plan's owned read set. Preserve that fresh runtime state for script switches and
+`preserve-current`; only a signed content replacement replaces it. Optional global
+and preset Regex scopes keep their existing whole-scope admission after required
+content; they do not make an otherwise readable target unwritable.
+
+The byte ceiling changes in place without changing snapshot, host-message,
+Ledger or artifact schemas. Keep confirmed-but-unverified outcomes and the single
+read-only recovery attempt for failures that still occur after writing. Verify four sequential package
+installs, final capture and a new explicit read, plus target overflow before writes.
 
 Frozen history: the shipped ZIP archive profile v1 recorded 16 MiB / 1 MiB /
 8 MiB / 10 MiB as literals, and its bytes are persisted and hashed inside
@@ -172,8 +200,11 @@ admits, the only package bound for DLC, and what new plans freeze).
 The two steps below describe the original isolated capacity rollout. The planned
 combined release contains both steps: Workshop must precede the new Scripts
 runtime because it first needs to read its host messages and snapshots. Hold
-all new release approvals before deploying Workshop; release and verify Scripts
-with the widened reader before resuming scriptless approvals. Keep script-bearing
+all new release approvals and publication retries before deploying Workshop, and
+let in-flight publications settle; release and verify Scripts with the widened
+reader before resuming scriptless approvals and retries. A previously failed
+build can become publishable under the wider limits, so the hold also covers
+already-approved historical attempts. Keep script-bearing
 approvals held until their separate enablement. Follow the full
 [combined order](./workshop-package-scripts.md#deployment-order-and-rollback);
 it is planned, not evidence of a completed release.
@@ -220,7 +251,7 @@ instead.
 
 Fields bounded by database checks keep those checks and the Workshop schemas match them: package display name 120, package summary 120, review-queue summary display name 120 within 1,024 bytes, and release asset label 120 (`WORKSHOP_ASSET_LABEL_MAX_LENGTH`). The asset label editor and upload command enforce 120; drafts and historical readers keep accepting their existing labels.
 
-Aggregate memory and archive protections other than the script, package and installation budgets above are unchanged: the 64 MiB snapshot, 16 MiB local JSON documents, 4 MiB JSON strings, 4,096 local entries, 20 MiB import commands, the DYM manifest, README, CSS and path budgets, the 2 MiB opening-preset collection and 64 presets per package. The archive-expansion defenses stay: stored-only ZIP, 512 records, per-file and total byte counting before parsing, canonical metadata and signed file inventory. Account allowances are unchanged too, including the 8 MiB unpublished-content quota. A single opening preset cannot fill every field at capacity; its byte budget still applies.
+Aggregate memory and archive protections other than the script, package and installation budgets above are unchanged: 16 MiB local JSON documents, 4 MiB JSON strings, 4,096 local entries, 20 MiB import commands, the DYM manifest, README, CSS and path budgets, the 2 MiB opening-preset collection and 64 presets per package. The archive-expansion defenses stay: stored-only ZIP, 512 records, per-file and total byte counting before parsing, canonical metadata and signed file inventory. Account allowances are unchanged too, including the 8 MiB unpublished-content quota. A single opening preset cannot fill every field at capacity; its byte budget still applies.
 
 ## Derived values
 

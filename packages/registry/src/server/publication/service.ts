@@ -3,6 +3,7 @@ import 'server-only';
 import { v7 as uuidV7 } from 'uuid';
 
 import type {
+  WorkshopRegistryPublicationRecoveryService,
   WorkshopRegistryPublicationWorkflowStepService,
 } from '@daoyuan/publication/domain';
 import { registryContentBaseUrlSchema } from '@daoyuan/domain/registry/snapshot';
@@ -26,6 +27,7 @@ import { createVerifiedRegistryReader } from './verified-current';
 
 type WorkshopRegistryPublicationService =
   & WorkshopRegistryPublicationWorkflowStepService
+  & WorkshopRegistryPublicationRecoveryService
   & WorkshopRegistryMaintenancePublicationPort
   & WorkshopRegistryConsumerCacheInvalidationService;
 
@@ -88,6 +90,7 @@ export function createWorkshopRegistryPublicationService<Transaction>(
       error,
     ),
     recordExecutionFailure: release.recordExecutionFailure,
+    settleExhaustedReleaseExecution: release.settleExhaustedReleaseExecution,
     resolveConsumerCacheInvalidation: cacheInvalidation.resolveConsumerCacheInvalidation,
   });
 }

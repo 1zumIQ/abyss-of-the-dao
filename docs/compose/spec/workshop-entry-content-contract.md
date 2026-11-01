@@ -55,7 +55,7 @@ tooling.
 | Lineages that interpret entries per kind | 3 (host snapshot, host messages, Installation Ledger). The other 26 carry entries, reference kinds or pin a nested version. |
 | Frozen wire versions reading the live kind list | 4: Review diff v2, Review sections v3 (and detail v4 through it), Review raw entry v2 and Registry release entries v3 use `z.enum(WORKSHOP_ENTRY_KINDS)`. A fifth kind would silently widen them. |
 
-## 2. Current coupling map
+## 2. Pre-refactor coupling map (`f21bef889`)
 
 Roles: **content** restates the per-kind content union; **kind ref** restates the
 kind enum, archive paths or a per-kind index without content; **counts** adds a
@@ -84,7 +84,7 @@ new version; **host ABI** encodes per-kind Tavern host semantics.
 | 21 | Authoring Draft diff HTTP | Editor `authoring/domain/draft-diff` | v1 | v2 | nested | Pins Review's bounded diff v2. |
 | 22 | Review diff | Review `domain/bounded-diff` | v1 | v2 | kind ref | Entry kind enum (live list). |
 | 23 | Review sections | Review `domain/transport` | v1–v2 | v3 | kind ref | Entry summary kind (live list). |
-| 24 | Review detail | Review `domain/transport` | v1–v2 (v3 unshipped from an earlier change) | v4 | nested | Bundled sections v3. |
+| 24 | Review detail | Review `domain/transport` | v1–v3 (v3 is present at Production revision `25f350a58`) | v4 | nested | Bundled sections v3. |
 | 25 | Review raw entry | Review `domain/transport` | v1 | v2 | kind ref | Kind enum only; content is already `z.json()`. |
 | 26 | Apply plan and frame command | Domain `tavern/contracts` | plan/frame v1 | v2 | kind ref | Plan entry kind enum. |
 | 27 | Host snapshot | Domain `tavern/contracts` | v1–v5 | v6 | host ABI | Captured Tavern Helper scripts and coverage. |
@@ -105,7 +105,8 @@ Other restated facts and near-duplicate projections:
 | Bounded diff projection | Review `domain/bounded-diff`, which Editor's Draft diff transport nests, so Editor depends on a Review wire schema. |
 | Released-content validation per kind | Rules `entry/index.ts` switches on kind to choose the released schema. |
 
-The two content-dependent writers added to keep earlier Scripts runtimes working:
+The pre-refactor snapshot had two content-dependent writers to keep earlier
+Scripts runtimes working (replaced by the codec policy in §3.6):
 
 - `encodeWorkshopTavernFrameMessage` emits frame v2 only when
   `workshopTavernApplyPlanNamesScriptsV2(plan)` is true, otherwise frame v1.
@@ -114,9 +115,9 @@ The two content-dependent writers added to keep earlier Scripts runtimes working
   (`withoutZeroScriptCounts`) and tries v3/v2/current candidates to reproduce
   frozen plan identities.
 
-Neither covers Manifest/ReleaseDocument (every new build is v3, so the script
-deployment holds all approvals) or the Ledger (every apply writes v3, so Scripts
-cannot be rolled back after installations).
+Neither covered Manifest/ReleaseDocument (every new build was v3, so the script
+deployment held all approvals) or the Ledger (every apply wrote v3, preventing
+Scripts rollback after installations).
 
 ## 3. Target model
 
@@ -589,7 +590,7 @@ shapes. Shipped readers and their fixtures are untouched.
 | 15–17 | Registry HTTP v3 | `contentCounts` keyed by kind; release entries tagged; live-list reference removed. | — | M3b |
 | 18–20 | Authoring list/read v2, commands v2 | Tagged entries; summaries through the Editor kind table; reorder carries the tag and the flattened orderings of that version (absent keys stay). | — | M3c |
 | 21–25 | Authoring diff v2, Review diff v2, sections v3, detail v4, raw entry v2 | Tagged; bounded diff from Domain; live-list references removed. | — | M3c |
-| 26 | Plan v2, frame v2 | Package-level `contentVersion`, checked against the signed ReleaseDocument tag; kinds from it. | frame/plan v1 | M3d |
+| 26 | Plan v2, frame v2 | Package-level `contentVersion`, checked against the signed ReleaseDocument tag; kinds from it. The same Production increment includes reviewed in-place character-pool upgrades; the Preview-only v3 split is removed. | frame/plan v1 when it represents the complete plan | M3d |
 | 27–28 | Snapshot v6, host messages v9 | Shapes unchanged; per-kind host schemas moved to `tavern/worldbook.ts`, `tavern/regex.ts`, `tavern/host-primitives.ts` (`helper-script.ts` is the script module). | none (host messages not registered) | M2, M4 |
 | 29 | Ledger v3 | Shape unchanged. | v2 | M2 |
 | — | Database | Migration `20261026221638` unchanged: version numbers and enum values stay. Adds the storage agreement test. | — | M3a |
@@ -610,8 +611,8 @@ release (see the [script deployment order](./workshop-package-scripts.md#deploym
 | Step | Change | Earlier Scripts runtime | Cached Workshop pages |
 | --- | --- | --- | --- |
 | 1 | Apply migration `20261026221638`. | Unaffected. | Unaffected. |
-| 2 | Before deploying Workshop, hold all new release approvals. Workshop reads EC v1–v2 and every shipped version, writes tagged carriers, and emits Manifest/RD v2 and Index v4 while content is EC 1. The combined release also enables the larger capacity writer. | Earlier capacity limits still apply; an upgrade plan using frame v3 is rejected. | Reject new HTTP versions until reloaded (unchanged). |
-| 3 | Release Scripts (Preview, then Production): reads Index v1–v5 with per-release isolation, Manifest/RD v1–v3, frame v1–v3 and Ledger v1–v3; writes Ledger v2 unless the inventory has a script, snapshot v6 and host messages v9. Verify the manifest and a reloaded Tavern connection and scriptless install, then resume scriptless approvals. | Rollback to it is safe for scriptless installations within the earlier capacity limits. | Fail the Tavern connection until reloaded: host messages v9 and snapshot v6 have no down-level (§3.6). |
+| 2 | Before deploying Workshop, hold all new release approvals. Workshop reads EC v1–v2 and every shipped version, writes tagged carriers, and emits Manifest/RD v2 and Index v4 while content is EC 1. The combined release also enables the larger capacity writer. | Earlier capacity limits still apply; an upgrade plan using frame v2 is rejected. | Reject new HTTP versions until reloaded (unchanged). |
+| 3 | Release Scripts (Preview, then Production): reads Index v1–v5 with per-release isolation, Manifest/RD v1–v3, frame v1/v2 and Ledger v1–v3; writes Ledger v2 unless the inventory has a script, snapshot v6 and host messages v9. Verify the manifest and a reloaded Tavern connection and scriptless install, then resume scriptless approvals. | Rollback to it is safe for scriptless installations within the earlier capacity limits. | Fail the Tavern connection until reloaded: host messages v9 and snapshot v6 have no down-level (§3.6). |
 | 4 | Resume script-bearing approvals and enable `workshop-editor-scripts`; the `archive.submission-closure` defect that blocked them is fixed by rule v3 in ruleset `2026-10-27.v1`, which step 2 deploys (see [readiness](./workshop-package-scripts.md#readiness)). The first script release makes the Index v5. | Fails on the whole Index until reloaded: inherent, because its v4 reader cannot isolate a release. | — |
 
 Rollback: Workshop below step 2 still cannot read tagged carriers written since

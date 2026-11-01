@@ -5,12 +5,18 @@ import {
   workshopTavernEnvironmentSchemaV2,
   workshopTavernObservedRegexSchemaV1,
   workshopTavernObservedWorldbookEntrySchemaV2,
+  workshopTavernRegexEnabledFromDisabled,
+  workshopTavernUnusableRegexSchemaV1,
+  workshopTavernUnusableWorldbookEntrySchemaV1,
   workshopTavernWorldbookEntrySchemaV2,
   type WorkshopTavernEnvironmentV2,
   type WorkshopTavernExternalRegexV1,
   type WorkshopTavernFailureDiagnostic,
   type WorkshopTavernObservedRegexV1,
   type WorkshopTavernSnapshotCoverageV2,
+  type WorkshopTavernSnapshotUnusableItemV1,
+  type WorkshopTavernUnusableRegexV1,
+  type WorkshopTavernUnusableWorldbookEntryV1,
 } from '@daoyuan/domain/tavern';
 import {
   observeTavernHelperScriptTreesV1,
@@ -142,23 +148,23 @@ export type WorkshopTavernWorldbookProjection = Readonly<{
   entries: readonly WorkshopTavernHostWorldbookEntry[];
   /** Canonical JSON of the whole raw book, including fields Workshop does not model. */
   rawFingerprint: string;
-  /** Present when `skipUnusableEntries` left entries out; the book itself is untouched. */
-  skippedEntries?: readonly WorkshopTavernSkippedWorldbookEntry[];
-}>;
-type WorkshopTavernSkippedWorldbookEntry = Readonly<{
-  uid: number | null;
-  name: string | null;
+  /** Stored entries `skipUnusableEntries` left out of `entries`; the book itself is untouched. */
+  unusableItems: readonly WorkshopTavernUnusableWorldbookEntryV1[];
 }>;
 type CharacterRegexTarget = Readonly<{
   sessionIndex: string | number;
   avatar: string;
 }>;
-export type WorkshopTavernCharacterRegexCapture = Readonly<{
-  target: CharacterRegexTarget;
-  rawRegexes: readonly unknown[];
+/** A stored Regex collection, in any scope, as the read model sees it. */
+export type WorkshopTavernRegexCollection = Readonly<{
   regexes: readonly WorkshopTavernObservedRegexV1[];
-  /** Raw items left out of `regexes`; they stay in `rawRegexes` and on the host. */
-  skippedRegexes?: readonly WorkshopTavernSkippedWorldbookEntry[];
+  /** Stored items left out of `regexes`; they stay on the host. */
+  unusableItems: readonly WorkshopTavernUnusableRegexV1[];
+}>;
+export type WorkshopTavernCharacterRegexCapture = WorkshopTavernRegexCollection & Readonly<{
+  target: CharacterRegexTarget;
+  /** Every stored item, the unusable ones included. */
+  rawRegexes: readonly unknown[];
 }>;
 /**
  * The current character's Tavern Helper script collection: the raw items a
@@ -176,6 +182,8 @@ export type CapturedWorkshopTavernState =
     worldbooks: readonly WorkshopTavernWorldbookProjection[];
     regexes: readonly WorkshopTavernObservedRegexV1[];
     externalRegexes: readonly WorkshopTavernExternalRegexV1[];
+    /** Every stored item of a covered collection that the read model cannot represent. */
+    unusableItems: readonly WorkshopTavernSnapshotUnusableItemV1[];
     /** Top-level and folder items; empty when `coverage.characterScripts` is false. */
     scriptTrees: readonly TavernHelperScriptTreeObservationV1[];
     environment: WorkshopTavernEnvironmentV2;
@@ -251,8 +259,8 @@ type ReadAdapter = Readonly<{
   readCharacterRegexes(): Promise<readonly WorkshopTavernObservedRegexV1[]>;
   /** Null when the host cannot read and install Tavern Helper scripts. */
   captureCharacterScripts(): Promise<WorkshopTavernCharacterScriptCapture | null>;
-  readGlobalRegexes(): Promise<readonly WorkshopTavernObservedRegexV1[]>;
-  readPresetRegexes(): Promise<readonly WorkshopTavernObservedRegexV1[]>;
+  readGlobalRegexes(): Promise<WorkshopTavernRegexCollection>;
+  readPresetRegexes(): Promise<WorkshopTavernRegexCollection>;
   readEnvironment(): Promise<EnvironmentCapture>;
   /** Ends a capture: aborts its owned reads that are still pending. */
   close(): void;
@@ -616,12 +624,6 @@ function normalizePlacement(
   return placements;
 }
 
-function enabledFromDisabled(value: unknown): unknown {
-  // SillyTavern's Regex engine reads `disabled` as a truthy switch.
-  if (value === undefined || value === null) return true;
-  return typeof value === 'boolean' ? !value : value;
-}
-
 function characterRegexFailureDiagnostic(
   error: z.ZodError,
   fallback: WorkshopTavernFailureDiagnostic,
@@ -662,7 +664,7 @@ function normalizeCharacterRegex(
   const parsed = workshopTavernObservedRegexSchemaV1.safeParse({
     id: raw.id,
     scriptName: raw.scriptName ?? '',
-    enabled: enabledFromDisabled(raw.disabled),
+    enabled: workshopTavernRegexEnabledFromDisabled(raw.disabled),
     findRegex: raw.findRegex ?? '',
     replaceString: raw.replaceString ?? '',
     trimStrings: raw.trimStrings ?? [],
@@ -709,13 +711,39 @@ function claimsWorkshopIdentity(input: unknown): boolean {
     ));
 }
 
-function skippedHostItem(uid: unknown, name: unknown): WorkshopTavernSkippedWorldbookEntry {
+/** A stored name fit for display: bounded, without control characters. */
+function displayName(name: unknown): string | null {
+  // Slice by code point first so a truncated name never contains a lone surrogate.
+  return typeof name === 'string'
+    ? Array.from(name).slice(0, 80).join('').replace(/[\p{Cc}\p{Cs}]/gu, ' ')
+    : null;
+}
+
+/** Names a stored Worldbook entry the read model cannot represent, never its body. */
+function unusableWorldbookEntry(
+  input: unknown,
+  position: number,
+): WorkshopTavernUnusableWorldbookEntryV1 {
+  const raw = recordOrEmpty(input);
+  const id = workshopTavernUnusableWorldbookEntrySchemaV1.shape.id.safeParse(raw.uid);
   return Object.freeze({
-    uid: typeof uid === 'number' && Number.isSafeInteger(uid) && uid >= 0 ? uid : null,
-    // Slice by code point first so a truncated name never contains a lone surrogate.
-    name: typeof name === 'string'
-      ? Array.from(name).slice(0, 80).join('').replace(/[\p{Cc}\p{Cs}]/gu, ' ')
-      : null,
+    position,
+    id: id.success ? id.data : null,
+    name: displayName(raw.name),
+    enabled: typeof raw.enabled === 'boolean' ? raw.enabled : null,
+  });
+}
+
+/** Names a stored Regex the read model cannot represent, never its body. */
+function unusableRegex(input: unknown, position: number): WorkshopTavernUnusableRegexV1 {
+  const raw = recordOrEmpty(input);
+  const id = workshopTavernUnusableRegexSchemaV1.shape.id.safeParse(raw.id);
+  return Object.freeze({
+    position,
+    id: id.success ? id.data : null,
+    name: displayName(raw.scriptName),
+    // An item that is not a record has no switch.
+    enabled: isRecord(input) ? workshopTavernRegexEnabledFromDisabled(raw.disabled) : null,
   });
 }
 
@@ -731,10 +759,12 @@ function parseHostShape<Value>(
   throw new WorkshopTavernHostError(reason, 'SillyTavern response shape is incompatible');
 }
 
+type WorkshopOwnedFailureReason = 'source-regex-ledger-mismatch' | 'source-worldbook-ledger-mismatch';
+
 /** Workshop owns this content, so its failure must never read as a third party's. */
 function workshopOwnedFailure(
   error: WorkshopTavernAdapterError,
-  reason: 'source-regex-ledger-mismatch' | 'source-worldbook-ledger-mismatch',
+  reason: WorkshopOwnedFailureReason,
 ): WorkshopTavernAdapterError {
   return error.diagnostic.reason === 'schema-invalid'
     ? new WorkshopTavernAdapterError(
@@ -744,6 +774,36 @@ function workshopOwnedFailure(
         error.input,
       )
     : error;
+}
+
+/**
+ * The one rule for stored items the read model cannot represent: each costs
+ * only itself and goes to `skip` with its 1-based host position, so every
+ * reader accounts for what it left out. `ownedFailure` names the items that
+ * must fail the whole read instead.
+ */
+function projectHostItems<Item>(
+  rawItems: readonly unknown[],
+  rule: Readonly<{
+    project: (raw: unknown) => Item;
+    ownedFailure: (raw: unknown) => WorkshopOwnedFailureReason | null;
+    accept: (item: Item, raw: unknown) => void;
+    skip: (raw: unknown, position: number) => void;
+  }>,
+): void {
+  rawItems.forEach((raw, index) => {
+    let item: Item;
+    try {
+      item = rule.project(raw);
+    } catch (error) {
+      if (!(error instanceof WorkshopTavernAdapterError)) throw error;
+      const reason = rule.ownedFailure(raw);
+      if (reason !== null) throw workshopOwnedFailure(error, reason);
+      rule.skip(raw, index + 1);
+      return;
+    }
+    rule.accept(item, raw);
+  });
 }
 
 function normalizeWorldbookSnapshot(
@@ -762,28 +822,26 @@ function normalizeWorldbookSnapshot(
     ? JSON.stringify(snapshot.raw)
     : requireCanonicalJson(snapshot.raw);
   const entries: WorkshopTavernHostWorldbookEntry[] = [];
-  const skippedEntries: WorkshopTavernSkippedWorldbookEntry[] = [];
-  for (const entry of snapshot.entries) {
-    try {
-      entries.push(normalizeWorldbookEntry(entry, {
-        stage: 'content-projection',
-        field: 'worldbook-entry',
-      }));
-    } catch (error) {
-      if (!(error instanceof WorkshopTavernAdapterError)) throw error;
-      if (!skipUnusableEntries || claimsWorkshopIdentity(entry)) {
-        throw workshopOwnedFailure(error, 'source-worldbook-ledger-mismatch');
-      }
-      const raw = recordOrEmpty(entry);
-      skippedEntries.push(skippedHostItem(raw.uid, raw.name));
-    }
-  }
+  const unusableItems: WorkshopTavernUnusableWorldbookEntryV1[] = [];
+  projectHostItems(snapshot.entries, {
+    project: (entry) => normalizeWorldbookEntry(entry, {
+      stage: 'content-projection',
+      field: 'worldbook-entry',
+    }),
+    ownedFailure: (entry) => (
+      !skipUnusableEntries || claimsWorkshopIdentity(entry)
+        ? 'source-worldbook-ledger-mismatch'
+        : null
+    ),
+    accept: (entry) => { entries.push(entry); },
+    skip: (entry, position) => { unusableItems.push(unusableWorldbookEntry(entry, position)); },
+  });
   return Object.freeze({
     projection: Object.freeze({
       name,
       entries: Object.freeze(entries),
       rawFingerprint,
-      ...(skippedEntries.length === 0 ? {} : { skippedEntries: Object.freeze(skippedEntries) }),
+      unusableItems: Object.freeze(unusableItems),
     }),
   });
 }
@@ -797,29 +855,30 @@ function normalizeCharacterRegexCapture(
   const capture = parseHostShape(characterRegexCaptureSchema, input, 'character-response-invalid');
   const regexes: WorkshopTavernObservedRegexV1[] = [];
   const observedRawRegexes: unknown[] = [];
-  const skippedRegexes: WorkshopTavernSkippedWorldbookEntry[] = [];
-  for (const raw of capture.rawRegexes) {
-    try {
-      regexes.push(normalizeCharacterRegex(raw, {
-        stage: 'content-projection',
-        field: 'character-regex',
-      }));
+  const unusableItems: WorkshopTavernUnusableRegexV1[] = [];
+  projectHostItems(capture.rawRegexes, {
+    project: (raw) => normalizeCharacterRegex(raw, {
+      stage: 'content-projection',
+      field: 'character-regex',
+    }),
+    // Workshop installs only character Regex, so only here does its marker claim an item.
+    ownedFailure: (raw) => (
+      parseWorkshopManagedEntryMarkerV1(recordOrEmpty(raw).scriptName) !== null
+        ? 'source-regex-ledger-mismatch'
+        : null
+    ),
+    accept: (regex, raw) => {
+      regexes.push(regex);
       observedRawRegexes.push(raw);
-    } catch (error) {
-      if (!(error instanceof WorkshopTavernAdapterError)) throw error;
-      const name = recordOrEmpty(raw).scriptName;
-      if (parseWorkshopManagedEntryMarkerV1(name) !== null) {
-        throw workshopOwnedFailure(error, 'source-regex-ledger-mismatch');
-      }
-      skippedRegexes.push(skippedHostItem(undefined, name));
-    }
-  }
+    },
+    skip: (raw, position) => { unusableItems.push(unusableRegex(raw, position)); },
+  });
   return Object.freeze({
     target: Object.freeze(capture.target),
     rawRegexes: Object.freeze(capture.rawRegexes),
     regexes: Object.freeze(regexes),
     observedRawRegexes: Object.freeze(observedRawRegexes),
-    ...(skippedRegexes.length === 0 ? {} : { skippedRegexes: Object.freeze(skippedRegexes) }),
+    unusableItems: Object.freeze(unusableItems),
   });
 }
 
@@ -859,22 +918,28 @@ function normalizeCharacterScriptCapture(
 async function readRegexCollection(
   hostOperation: 'getWorkshopGlobalRegexes' | 'getWorkshopPresetRegexes',
   operation: () => unknown,
-  field: 'character-regex' | 'regexes',
-): Promise<readonly WorkshopTavernObservedRegexV1[]> {
+): Promise<WorkshopTavernRegexCollection> {
   return withDiagnostic(
-    { stage: 'content-projection', field },
+    { stage: 'content-projection', field: 'regexes' },
     async () => {
       const rawRegexes = z.array(z.unknown())
         .max(WORKSHOP_TAVERN_READ_LIMITS.entries)
         .parse(await withDeadline(hostOperation, operation));
-      // These scopes only supply conflict evidence, so one bad item costs only its own.
-      return Object.freeze(rawRegexes.flatMap((regex) => {
-        try {
-          return [normalizeCharacterRegex(regex, { stage: 'content-projection', field })];
-        } catch {
-          return [];
-        }
-      }));
+      const regexes: WorkshopTavernObservedRegexV1[] = [];
+      const unusableItems: WorkshopTavernUnusableRegexV1[] = [];
+      projectHostItems(rawRegexes, {
+        project: (raw) => normalizeCharacterRegex(raw, {
+          stage: 'content-projection',
+          field: 'regexes',
+        }),
+        ownedFailure: () => null,
+        accept: (regex) => { regexes.push(regex); },
+        skip: (raw, position) => { unusableItems.push(unusableRegex(raw, position)); },
+      });
+      return Object.freeze({
+        regexes: Object.freeze(regexes),
+        unusableItems: Object.freeze(unusableItems),
+      });
     },
   );
 }
@@ -1382,19 +1447,17 @@ function createReadAdapter(
       );
     },
 
-    async readGlobalRegexes(): Promise<readonly WorkshopTavernObservedRegexV1[]> {
+    async readGlobalRegexes(): Promise<WorkshopTavernRegexCollection> {
       return readRegexCollection(
         'getWorkshopGlobalRegexes',
         () => host.getWorkshopGlobalRegexes(),
-        'regexes',
       );
     },
 
-    async readPresetRegexes(): Promise<readonly WorkshopTavernObservedRegexV1[]> {
+    async readPresetRegexes(): Promise<WorkshopTavernRegexCollection> {
       return readRegexCollection(
         'getWorkshopPresetRegexes',
         () => host.getWorkshopPresetRegexes(),
-        'regexes',
       );
     },
 

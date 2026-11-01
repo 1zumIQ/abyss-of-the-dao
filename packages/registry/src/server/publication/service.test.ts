@@ -17,6 +17,7 @@ import {
   DYMOD_CONTENT_COMPILER_PROFILE_V1,
 } from '@daoyuan/domain/dymod/content-compiler-profile';
 import {
+  publicationAttemptLeaseExpiredFailureV1,
   publicationBuildCodec,
   publicationBuildPlanCodec,
   publicationObjectLedgerSchema,
@@ -117,6 +118,11 @@ vi.mock('./release-document-projector', async (importOriginal) => {
     }),
   };
 });
+
+vi.mock('@daoyuan/publication/server/verified-build-content', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@daoyuan/publication/server/verified-build-content')>(),
+  readVerifiedPublicationArtifact: () => ({ entries: {}, styles: {}, readme: null }),
+}));
 
 const IDS = Object.freeze({
   publication: '018f0000-0000-7000-8000-000000000001',
@@ -512,6 +518,7 @@ function createHarness(options: Readonly<{
   loseFirstPrepareResponse?: boolean;
   claimBlocker?: RegistryClaimBlocker;
   corruptOpeningDirectoryReadback?: boolean;
+  changeSourceDuringUpload?: boolean;
 }> = {}) {
   let publicAvatarUrl: string | null = null;
   let publicProjectionRevision = 0;
@@ -574,7 +581,7 @@ function createHarness(options: Readonly<{
   const claimEvents: string[] = [];
   const deferredCleanupOutboxIds: string[] = [];
   const readyTransactions: number[] = [];
-  const finalization = finalizationFixture();
+  let finalization = finalizationFixture();
   let lockedPublishedAt = PUBLISHED_AT;
   let eligibilityCheckCount = 0;
   let failEligibilityAt: number | null = null;
@@ -1014,6 +1021,9 @@ function createHarness(options: Readonly<{
       const bytes = bytesFromBody(input.body);
       const metadata = publicMetadata(input.pathname, bytes);
       publicObjects.set(input.pathname, { bytes: Uint8Array.from(bytes), metadata });
+      if (options.changeSourceDuringUpload && input.pathname.endsWith('/release-document.json')) {
+        finalization = { ...finalization, submissionContent: { ...finalization.submissionContent, hash: '0'.repeat(64) } };
+      }
       return {
         pathname: metadata.pathname,
         url: metadata.url,
@@ -1030,7 +1040,18 @@ function createHarness(options: Readonly<{
     publicStore,
     privateStore: {
       access: 'private',
-      get: unsupported,
+      get: async () => {
+        if (transactionActive) throw new Error('Artifact I/O must run outside the transaction');
+        return {
+        metadata: { pathname: finalization.artifact.pathname, url: finalization.artifact.destination.url,
+          size: finalization.artifact.object.byteLength, etag: finalization.artifact.destination.etag,
+          contentType: finalization.artifact.destination.contentType, contentDisposition: 'attachment',
+          cacheControl: 'private', uploadedAt: new Date(NOW) },
+        stream: new ReadableStream<Uint8Array>({ start(controller) {
+          controller.enqueue(new Uint8Array(finalization.artifact.object.byteLength)); controller.close();
+        } }),
+        };
+      },
       head: unsupported,
       put: unsupported,
       delete: unsupported,
@@ -1233,6 +1254,7 @@ function createHarness(options: Readonly<{
     getSnapshot: () => snapshot,
     getPointer: () => pointer,
     publicObjects,
+    publicStore,
     getOpeningDirectoryObject: () => openingDirectoryObject,
     renewLease,
     createIfAbsent,
@@ -1413,7 +1435,7 @@ describe('Workshop Registry publication orchestration', () => {
     const prepared = await blocked.service.prepareRegistryPublication({
       fence: blocked.fence,
     });
-    blocked.failEligibilityAt(3);
+    blocked.failEligibilityAt(blocked.getEligibilityCheckCount() + 2);
 
     await expect(sealAndCommit(blocked.service, {
       fence: blocked.fence,
@@ -1421,13 +1443,20 @@ describe('Workshop Registry publication orchestration', () => {
     })).rejects.toMatchObject({
       code: 'REGISTRY_PUBLICATION_STATE_INVALID',
     });
-    expect(blocked.getEligibilityCheckCount()).toBe(3);
     expect(blocked.getSnapshot()?.status).toBe('building');
     expect(blocked.readyTransactions).toEqual([]);
 
     const allowed = createHarness();
     await prepareAndPublish(allowed);
     expect(allowed.eligibilityTransactions.at(-1)).toBe(allowed.readyTransactions.at(-1));
+  });
+
+  it('rejects changed frozen content after upload before sealing or moving the pointer', async () => {
+    const harness = createHarness({ changeSourceDuringUpload: true });
+    await expect(prepareAndPublish(harness)).rejects.toMatchObject({ code: 'REGISTRY_RELEASE_SOURCE_DIVERGED' });
+    expect(harness.getSnapshot()?.status).toBe('building');
+    expect(harness.getPointer()).toBeNull();
+    expect(harness.readyTransactions).toEqual([]);
   });
 
   it('reuses an expired manual-retry predecessor and reconciles its ready snapshot', async () => {
@@ -1774,5 +1803,124 @@ describe('Workshop Registry publication orchestration', () => {
       changed: false,
       recovery: 'recovered',
     });
+  });
+});
+
+describe('Exhausted release head settlement', () => {
+  async function exhaustedHead(
+    seal: (harness: ReturnType<typeof createHarness>, registryRequestId: string) => Promise<void> = sealReady,
+  ) {
+    const harness = createHarness();
+    const { registryRequestId } = await harness.service.prepareRegistryPublication({
+      fence: harness.fence,
+    });
+    await seal(harness, registryRequestId);
+    harness.clearMutations();
+    harness.createIfAbsent.mockClear();
+    const record = {
+      address: harness.fence,
+      phase: {
+        owner: 'registry' as const,
+        phase: 'publish_registry_snapshot' as const,
+        registryRequestId,
+      },
+      failure: publicationAttemptLeaseExpiredFailureV1,
+    };
+    return { harness, record };
+  }
+
+  async function sealReady(
+    harness: ReturnType<typeof createHarness>,
+    registryRequestId: string,
+  ) {
+    await harness.service.sealRegistrySnapshot({ fence: harness.fence, registryRequestId });
+    expect(harness.getSnapshot()?.status).toBe('ready');
+  }
+
+  it('fails a building head without recomposing its frozen input', async () => {
+    const { harness, record } = await exhaustedHead(async (head, registryRequestId) => {
+      const failure = new Error('Object storage unavailable');
+      const put = vi.spyOn(head.publicStore, 'put').mockRejectedValueOnce(failure);
+      await expect(head.service.sealRegistrySnapshot({
+        fence: head.fence,
+        registryRequestId,
+      })).rejects.toBe(failure);
+      put.mockRestore();
+      expect(head.getSnapshot()?.status).toBe('building');
+    });
+    const put = vi.spyOn(harness.publicStore, 'put');
+
+    await expect(harness.service.settleExhaustedReleaseExecution(record))
+      .resolves.toBe('failed');
+
+    expect(put).not.toHaveBeenCalled();
+    expect(harness.createIfAbsent).not.toHaveBeenCalled();
+    expect(harness.mutations.map(({ name }) => name)).toEqual([
+      'core.record_failure',
+      'registry.record_failure',
+    ]);
+    expect(new Set(harness.mutations.map(({ transactionId }) => transactionId)).size).toBe(1);
+    expect(harness.getRequest()?.status).toBe('failed');
+  });
+
+  it.each([false, true])(
+    'publishes a ready head without rewriting signed objects (pointer already switched: %s)',
+    async (alreadySwitched) => {
+      const { harness, record } = await exhaustedHead();
+      if (alreadySwitched) harness.setPointerToSnapshot();
+      const descriptor = harness.getSnapshot()?.descriptor;
+      const put = vi.spyOn(harness.publicStore, 'put');
+
+      await expect(harness.service.settleExhaustedReleaseExecution(record)).resolves.toBe('published');
+
+      expect(put).not.toHaveBeenCalled();
+      expect(harness.createIfAbsent).toHaveBeenCalledTimes(alreadySwitched ? 0 : 1);
+      expect(harness.mutations.map(({ name }) => name)).toEqual([
+        'core.finalize',
+        'registry.finalize',
+      ]);
+      expect(harness.getSnapshot()).toMatchObject({ status: 'published', descriptor });
+      expect(harness.getRequest()).toMatchObject({ status: 'succeeded', releaseId: IDS.release });
+      expect(harness.deferredCleanupOutboxIds).toEqual([IDS.cleanupOutbox]);
+    },
+  );
+
+  it('keeps a ready head running while its current pointer is uncertain', async () => {
+    const { harness, record } = await exhaustedHead();
+    harness.setUnknownPointer();
+
+    const failure = await harness.service.settleExhaustedReleaseExecution(record)
+      .catch((error: unknown) => error);
+
+    expect(harness.service.classifyFailure('publish_registry_snapshot', failure).failure)
+      .toMatchObject({ code: 'REGISTRY_CURRENT_POINTER_UNCERTAIN', retryable: true });
+    expect(harness.createIfAbsent).not.toHaveBeenCalled();
+    expect(harness.mutations).toEqual([]);
+    expect(harness.getRequest()).toMatchObject({ status: 'running', claimToken: IDS.attempt });
+  });
+
+  it('replays a settled ready head as the same publication', async () => {
+    const { harness, record } = await exhaustedHead();
+    await harness.service.settleExhaustedReleaseExecution(record);
+    harness.clearMutations();
+
+    await expect(harness.service.settleExhaustedReleaseExecution(record)).resolves.toBe('published');
+    expect(harness.getRequest()).toMatchObject({ status: 'succeeded', releaseId: IDS.release });
+    expect(harness.mutations).toEqual([]);
+  });
+
+  it('refuses a settlement that names no Registry request', async () => {
+    const { harness, record } = await exhaustedHead();
+
+    await expect(harness.service.settleExhaustedReleaseExecution({
+      ...record,
+      phase: {
+        owner: 'registry',
+        phase: 'prepare_registry_publication',
+        registryRequestId: null,
+      },
+    })).rejects.toMatchObject({ code: 'REGISTRY_RELEASE_REQUEST_INVALID' });
+    expect(harness.mutations).toEqual([]);
+    expect(harness.getRequest()?.status).toBe('running');
   });
 });

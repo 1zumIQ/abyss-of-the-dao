@@ -38,7 +38,7 @@ describe('script entry, package and installation capacity chain', () => {
     expect(RELEASE_DOCUMENT_MAX_CANONICAL_BYTES).toBeLessThanOrEqual(limits.totalUncompressedBytes);
     // The browser memory gate admits several maximal documents, not only one.
     expect(Math.floor(REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES / RELEASE_DOCUMENT_MAX_CANONICAL_BYTES))
-      .toBeGreaterThanOrEqual(3);
+      .toBeGreaterThanOrEqual(8);
   });
 
   it('transfers an installation of several maximal artifacts', () => {

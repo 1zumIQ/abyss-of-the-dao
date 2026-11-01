@@ -61,7 +61,8 @@ type VerifiedPublicationPublicBlob = VerifiedPublicationBlob & Readonly<{
   destination: PublicationPublicBlobDestination;
 }>;
 
-type VerifiedPublicationPrivateBlob = VerifiedPublicationBlob & Readonly<{
+type VerifiedPublicationPrivateBlob = Readonly<{
+  metadata: WorkshopBlobMetadata<'private'>;
   destination: PublicationPrivateBlobDestination;
 }>;
 
@@ -88,6 +89,33 @@ export class PublicationObjectStorageError extends Error {
 
 function sha256(bytes: Uint8Array): string {
   return createHash('sha256').update(bytes).digest('hex');
+}
+
+/** Verifies an immutable object's exact bytes without retaining its body. */
+export async function verifyPublicationObjectStream(
+  stream: ReadableStream<Uint8Array>,
+  identity: Readonly<{ sha256: string; byteLength: number }>,
+): Promise<void> {
+  const reader = stream.getReader();
+  const hash = createHash('sha256');
+  let length = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      length += value.byteLength;
+      if (length > identity.byteLength) throw new PublicationObjectStorageError('OBJECT_IDENTITY_CONFLICT');
+      hash.update(value);
+    }
+    if (length !== identity.byteLength || hash.digest('hex') !== identity.sha256) {
+      throw new PublicationObjectStorageError('OBJECT_IDENTITY_CONFLICT');
+    }
+  } catch (error) {
+    await reader.cancel().catch(() => undefined);
+    throw error;
+  } finally {
+    reader.releaseLock();
+  }
 }
 
 function hasCompletePublicIdentity(
@@ -276,14 +304,12 @@ type PutImmutablePrivatePublicationObjectInput = Readonly<{
   body: Exclude<WorkshopBlobBody, Blob>;
   cacheControlMaxAge: number;
   signal?: AbortSignal;
-  validate?: (
-    bytes: Uint8Array,
-    metadata: WorkshopBlobMetadata<'private'>,
-  ) => void | Promise<void>;
 }>;
 
 /**
- * Idempotently creates and fully reads back one private artifact. The stable
+ * Idempotently creates and streams back one already hostile-reader-verified
+ * artifact. Exact hash/length equality carries that admission through readback;
+ * it needs neither a second archive buffer nor another content parse. The stable
  * provider URL is retained only as server-side object metadata; no delegation
  * or presigned read capability is created by publication. The body is shared
  * with the store without a copy and must not change until this settles.
@@ -344,22 +370,22 @@ export async function putImmutablePrivatePublicationObject(
     });
   }
 
-  const verified = await readAndVerify(input.store, input.identity, input.signal);
+  const verified = await input.store.get(input.identity.pathname, { signal: input.signal, bodyTimeoutMs: 45_000 });
+  if (verified === null) throw new PublicationObjectStorageError('OBJECT_NOT_FOUND');
   if (
-    verified.metadata.etag !== existing.etag
+    !metadataMatches(verified.metadata, input.identity)
+    || verified.metadata.etag !== existing.etag
     || !isCanonicalWorkshopPrivateObjectUrl(
       verified.metadata.url,
       input.identity.pathname,
     )
   ) {
+    await verified.stream.cancel();
     throw new PublicationObjectStorageError('OBJECT_IDENTITY_CONFLICT');
   }
-  await input.validate?.(
-    verified.bytes,
-    verified.metadata as WorkshopBlobMetadata<'private'>,
-  );
+  await verifyPublicationObjectStream(verified.stream, input.identity);
   return Object.freeze({
-    ...verified,
+    metadata: verified.metadata,
     destination: Object.freeze({
       pathname: input.identity.pathname,
       url: verified.metadata.url,

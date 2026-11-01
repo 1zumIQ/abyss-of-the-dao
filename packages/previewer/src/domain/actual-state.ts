@@ -1,9 +1,10 @@
 import {
   type WorkshopTavernRegexExecutionV1,
   type WorkshopTavernOwnershipEvidence,
-  type WorkshopTavernThirdPartyEntryEvidence,
   type WorkshopTavernScriptExecutionV1,
   type WorkshopTavernSnapshotCoverageV2,
+  type WorkshopTavernSnapshotNoticeCode,
+  type WorkshopTavernSnapshotUnusableItemV1,
 } from '@daoyuan/domain/tavern';
 import type { ManagedEntryDefinitionV1 } from '@daoyuan/domain/card-manifest';
 import { workshopInstallableEntries, type WorkshopInstallableEntryKind } from '@daoyuan/domain/entry-content/facts';
@@ -31,6 +32,7 @@ import {
 } from './installed-package-recognition';
 import {
   resolveLocalEntryEffectiveEnabledV1,
+  resolveLocalRegexEffectiveEnabledV1,
   type LocalSnapshotV1,
 } from './local-snapshot';
 import { previewerEntrySource } from './kinds';
@@ -68,6 +70,8 @@ export const localPreviewActualDiagnosticCodes = [
   'TAVERN_RESOURCE_LIMIT_EXCEEDED',
   'TAVERN_THIRD_PARTY_ENTRIES_SKIPPED',
   'TAVERN_THIRD_PARTY_REGEXES_SKIPPED',
+  'TAVERN_THIRD_PARTY_EXTERNAL_REGEXES_SKIPPED',
+  'TAVERN_CAPTURE_NOTICE_UNRECOGNIZED',
   'TAVERN_THIRD_PARTY_SCRIPTS_UNREADABLE',
   'TAVERN_PRIMARY_WORLDBOOK_MISSING',
   'TAVERN_EXTENSION_MISSING',
@@ -102,12 +106,18 @@ export type LocalPreviewDiagnosticSubjectV1 =
   | Readonly<{
     kind: 'regex-conflict';
     id: string;
-    characterNames: readonly string[];
-    externalName: string;
+    /** Null for a character Regex whose stored name could not be read. */
+    characterNames: readonly (string | null)[];
+    /** Null when the external item's stored name could not be read. */
+    externalName: string | null;
     scope: 'global' | 'preset';
   }>
   | Readonly<{ kind: 'runtime'; version: string; versionRange: string }>
-  | (Readonly<{ kind: 'third-party-entries' }> & WorkshopTavernThirdPartyEntryEvidence);
+  | Readonly<{
+    kind: 'third-party-entries';
+    entries: readonly Readonly<{ uid: number | null; name: string | null }>[];
+    omittedCount: number;
+  }>;
 
 export type LocalPreviewActualDiagnosticV1 = Readonly<{
   code: LocalPreviewActualDiagnosticCode;
@@ -244,6 +254,8 @@ export const localPreviewActualDiagnosticEffectsV1 = {
   TAVERN_RESOURCE_LIMIT_EXCEEDED: 'blocking',
   TAVERN_THIRD_PARTY_ENTRIES_SKIPPED: 'warning',
   TAVERN_THIRD_PARTY_REGEXES_SKIPPED: 'warning',
+  TAVERN_THIRD_PARTY_EXTERNAL_REGEXES_SKIPPED: 'warning',
+  TAVERN_CAPTURE_NOTICE_UNRECOGNIZED: 'warning',
   TAVERN_THIRD_PARTY_SCRIPTS_UNREADABLE: 'warning',
   TAVERN_PRIMARY_WORLDBOOK_MISSING: 'warning',
   TAVERN_EXTENSION_MISSING: 'blocking',
@@ -899,26 +911,57 @@ const tavernCaptureDiagnosticCode = {
   'ownership-ambiguous': 'TAVERN_OWNERSHIP_AMBIGUOUS',
   'primary-worldbook-unreadable': 'TAVERN_PRIMARY_WORLDBOOK_UNREADABLE',
   'resource-limit-exceeded': 'TAVERN_RESOURCE_LIMIT_EXCEEDED',
-  'third-party-worldbook-entries-skipped': 'TAVERN_THIRD_PARTY_ENTRIES_SKIPPED',
-  'third-party-regexes-skipped': 'TAVERN_THIRD_PARTY_REGEXES_SKIPPED',
   'third-party-scripts-unreadable': 'TAVERN_THIRD_PARTY_SCRIPTS_UNREADABLE',
   'primary-worldbook-missing': 'TAVERN_PRIMARY_WORLDBOOK_MISSING',
 } as const satisfies Readonly<Record<
-  NonNullable<LocalSnapshotV1['tavern']>['diagnostics'][number]['code'],
+  WorkshopTavernSnapshotNoticeCode,
   LocalPreviewActualDiagnosticCode
 >>;
+
+function isKnownTavernNotice(code: string): code is WorkshopTavernSnapshotNoticeCode {
+  return Object.hasOwn(tavernCaptureDiagnosticCode, code);
+}
+
+/** Every collection's unusable items are third-party content its warning names. */
+const unusableItemDiagnosticCode = {
+  primaryWorldbook: 'TAVERN_THIRD_PARTY_ENTRIES_SKIPPED',
+  characterRegexes: 'TAVERN_THIRD_PARTY_REGEXES_SKIPPED',
+  globalRegexes: 'TAVERN_THIRD_PARTY_EXTERNAL_REGEXES_SKIPPED',
+  presetRegexes: 'TAVERN_THIRD_PARTY_EXTERNAL_REGEXES_SKIPPED',
+} as const satisfies Readonly<Record<
+  WorkshopTavernSnapshotUnusableItemV1['scope'],
+  LocalPreviewActualDiagnosticCode
+>>;
+const NAMED_UNUSABLE_ITEM_LIMIT = 16;
 
 function tavernCaptureDiagnosticCodes(
   snapshot: LocalSnapshotV1,
 ): readonly LocalPreviewActualDiagnosticV1[] {
-  return Object.freeze((snapshot.tavern?.diagnostics ?? []).map(
-    ({ code, ownership, thirdPartyEntries }) => diagnostic(tavernCaptureDiagnosticCode[code], [
-      ...(ownership === undefined ? [] : [{ kind: 'ownership' as const, ...ownership }]),
-      ...(thirdPartyEntries === undefined
-        ? []
-        : [{ kind: 'third-party-entries' as const, ...thirdPartyEntries }]),
-    ]),
+  const tavern = snapshot.tavern;
+  if (!tavern) return Object.freeze([]);
+  // A notice from a newer writer is kept and never reads as clean.
+  const notices = tavern.diagnostics.map(({ code, ownership }) => (
+    isKnownTavernNotice(code)
+      ? diagnostic(
+          tavernCaptureDiagnosticCode[code],
+          ownership === undefined ? [] : [{ kind: 'ownership' as const, ...ownership }],
+        )
+      : diagnostic('TAVERN_CAPTURE_NOTICE_UNRECOGNIZED')
   ));
+  const unusableByCode = new Map<LocalPreviewActualDiagnosticCode, WorkshopTavernSnapshotUnusableItemV1[]>();
+  for (const item of tavern.unusableItems) {
+    const code = unusableItemDiagnosticCode[item.scope];
+    unusableByCode.set(code, [...unusableByCode.get(code) ?? [], item]);
+  }
+  const unusable = [...unusableByCode].map(([code, items]) => diagnostic(code, [{
+    kind: 'third-party-entries' as const,
+    entries: items.slice(0, NAMED_UNUSABLE_ITEM_LIMIT).map(({ id, name }) => ({
+      uid: typeof id === 'number' ? id : null,
+      name,
+    })),
+    omittedCount: Math.max(0, items.length - NAMED_UNUSABLE_ITEM_LIMIT),
+  }]));
+  return Object.freeze([...notices, ...unusable]);
 }
 
 function tavernEnvironmentDiagnostics(
@@ -937,12 +980,21 @@ function tavernEnvironmentDiagnostics(
     }
   }
 
-  const characterNamesById = new Map<string, string[]>();
+  // Every stored character Regex that runs, an unusable one included, holds its ID.
+  const characterNamesById = new Map<string, (string | null)[]>();
+  const addCharacterRegex = (id: string, name: string | null) => {
+    characterNamesById.set(id, [...characterNamesById.get(id) ?? [], name]);
+  };
   for (const { effectiveEnabled, locator } of snapshot.projection.regexes) {
     if (effectiveEnabled !== true || locator === null) continue;
-    const names = characterNamesById.get(locator.sourceId) ?? [];
-    names.push(locator.sourceName);
-    characterNamesById.set(locator.sourceId, names);
+    addCharacterRegex(locator.sourceId, locator.sourceName);
+  }
+  for (const item of snapshot.tavern?.unusableItems ?? []) {
+    if (
+      item.scope !== 'characterRegexes' || item.id === null
+      || resolveLocalRegexEffectiveEnabledV1(item.enabled, 'character', regexExecution) !== true
+    ) continue;
+    addCharacterRegex(item.id, item.name);
   }
   // Helper starts no character script while the character's switch is off.
   if (
@@ -952,15 +1004,13 @@ function tavernEnvironmentDiagnostics(
     diagnostics.push(diagnostic('TAVERN_CHARACTER_SCRIPTS_DISABLED'));
   }
 
-  for (const { effectiveEnabled, scope, regex } of snapshot.externalRegexes) {
-    const characterNames = characterNamesById.get(regex.id);
-    if (
-      !effectiveEnabled || characterNames === undefined
-      || !(scope === 'global' ? snapshot.coverage.globalRegexes : snapshot.coverage.presetRegexes)
-    ) continue;
+  // Every stored external item is evidence, an unusable one included.
+  for (const { effectiveEnabled, scope, id, name } of snapshot.externalRegexes) {
+    const characterNames = id === null ? undefined : characterNamesById.get(id);
+    if (!effectiveEnabled || id === null || characterNames === undefined) continue;
     diagnostics.push(diagnostic('TAVERN_EXTERNAL_REGEX_ID_CONFLICT', [{
-      kind: 'regex-conflict', id: regex.id, characterNames: Object.freeze(characterNames),
-      externalName: regex.scriptName, scope,
+      kind: 'regex-conflict', id, characterNames: Object.freeze(characterNames),
+      externalName: name, scope,
     }]));
   }
   return Object.freeze(diagnostics);
