@@ -3,7 +3,7 @@ import { defineMessages } from '@daoyuan/i18n/core';
 export const messages = defineMessages({
   "en": {
     "cleanupreprocessaction.cleanupReprocessing": "Retry cleanup",
-    "cleanupreprocessaction.theLatestStateCouldNotBeLoadedReloadThe": "{value1} Refresh to see the result.",
+    "cleanupreprocessaction.theLatestStateCouldNotBeLoadedReloadThe": "The task was registered. Refresh to see its latest state.",
     "cleanupreprocessaction.reprocessingWasNotRegisteredReloadTheStateAndRetry": "Cleanup could not be restarted. Refresh and try again.",
     "cleanupreprocessaction.scheduling": "Scheduling",
     "scheduling2": "Scheduling…",
@@ -240,11 +240,12 @@ export const messages = defineMessages({
     "conflictmessages.thisActionWouldRemoveTheLastActiveAdministratorAnd": "This action would remove the last active administrator and was rejected. Keep or grant another administrator first.",
     "conflictmessages.thisRequestIdentifierWasUsedByAnotherActionConfirm": "This action could not be confirmed. Review it and submit again.",
     "conflictmessages.thePackageStateChangedLoadTheLatestStateAnd": "The package state changed. Load the latest state and confirm again.",
-    "conflictmessages.theVersionStateChangedLoadTheLatestStateAnd": "The version state changed. Load the latest state and confirm again."
+    "conflictmessages.theVersionStateChangedLoadTheLatestStateAnd": "The version state changed. Load the latest state and confirm again.",
+    "conflictmessages.cleanupStateChangedRefreshAndRetry": "The cleanup task state changed. Refresh and retry against the latest state."
   },
   "zh": {
     "cleanupreprocessaction.cleanupReprocessing": "重试清理",
-    "cleanupreprocessaction.theLatestStateCouldNotBeLoadedReloadThe": "{value1} 请刷新查看结果。",
+    "cleanupreprocessaction.theLatestStateCouldNotBeLoadedReloadThe": "任务已登记，请刷新查看最新状态。",
     "cleanupreprocessaction.reprocessingWasNotRegisteredReloadTheStateAndRetry": "清理未能重新开始，请刷新后重试。",
     "cleanupreprocessaction.scheduling": "正在安排",
     "scheduling2": "正在安排…",
@@ -481,6 +482,7 @@ export const messages = defineMessages({
     "conflictmessages.thisActionWouldRemoveTheLastActiveAdministratorAnd": "该操作会移除最后一名有效管理员，系统已拒绝；请先保留或授予另一名管理员。",
     "conflictmessages.thisRequestIdentifierWasUsedByAnotherActionConfirm": "此次操作未能确认，请核对后重新提交。",
     "conflictmessages.thePackageStateChangedLoadTheLatestStateAnd": "内容包状态已变化，请读取最新状态后重新确认。",
-    "conflictmessages.theVersionStateChangedLoadTheLatestStateAnd": "版本状态已变化，请读取最新状态后重新确认。"
+    "conflictmessages.theVersionStateChangedLoadTheLatestStateAnd": "版本状态已变化，请读取最新状态后重新确认。",
+    "conflictmessages.cleanupStateChangedRefreshAndRetry": "清理任务状态已变化，请刷新后基于最新状态重试。"
   }
 });

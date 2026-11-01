@@ -63,6 +63,7 @@ export default {
       'ui.checkbox',
       'ui.code-block',
       'ui.code-block-highlighter',
+      'ui.diagnostics',
       'ui.help-hint',
       'ui.loading-icon',
       'ui.refresh-action-button',

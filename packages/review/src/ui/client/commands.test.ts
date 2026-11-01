@@ -5,6 +5,7 @@ import {
   buildFeedbackLocator,
   buildRejectCommand,
   createEmptyFeedbackDraft,
+  ReviewFeedbackInputError,
 } from './commands';
 
 const mutationToken = `review_cas_v1_${'a'.repeat(43)}`;
@@ -54,6 +55,7 @@ describe('review UI command projections', () => {
     expect(() => buildFeedbackLocator(feedback)).toThrow(
       "Text positions must be complete positive integers",
     );
+    expect(() => buildFeedbackLocator(feedback)).toThrow(ReviewFeedbackInputError);
   });
 
   it('includes all precise findings in one strict rejection command', () => {

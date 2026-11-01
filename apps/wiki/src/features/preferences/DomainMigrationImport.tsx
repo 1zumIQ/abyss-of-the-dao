@@ -81,7 +81,7 @@ export function DomainMigrationImport() {
   const importCode = useCallback((code: string) => {
     const normalizedCode = code.trim();
     if (!normalizedCode) {
-      setError(messages.en.enterMigrationCode);
+      setError('enter_migration_code');
       setSuccess(null);
       return;
     }
@@ -95,7 +95,7 @@ export function DomainMigrationImport() {
     if (!decoded.ok) {
       setIsImporting(false);
       setSuccess(null);
-      setError(decoded.error);
+      setError(decoded.code);
       return;
     }
 
@@ -107,7 +107,7 @@ export function DomainMigrationImport() {
     if (!persistence.ok) {
       setIsImporting(false);
       setSuccess(null);
-      setError(persistence.error);
+      setError(persistence.code);
       return;
     }
 

@@ -76,6 +76,7 @@ export default {
       'review.ui.client',
       'review.ui.kinds',
       'review.ui.routes',
+      'rules.findings',
       'ui.badge',
       'ui.button',
       'ui.loading-icon',

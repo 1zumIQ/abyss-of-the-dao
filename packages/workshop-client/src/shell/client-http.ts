@@ -53,13 +53,14 @@ export type WorkshopMutationFailureFacts = Readonly<{
   stage: WorkshopMutationFailureStage;
 }>;
 
-export type WorkshopMutationFailureMessageKey = Extract<keyof typeof messages.en, `mutationfailure.${string}`>;
+type WorkshopMutationFailureMessageKey = Extract<keyof typeof messages.en, `mutationfailure.${string}`>;
 
 /**
  * The shared message key for a failure, or null when the caller's fallback
- * applies. Callers with their own catalogue map these keys to their terms.
+ * applies. Capability-specific codes are presented by their owning capability.
  */
-export function workshopMutationFailureMessageKey(facts: WorkshopMutationFailureFacts): WorkshopMutationFailureMessageKey | null {
+function workshopMutationFailureMessageKey(facts: WorkshopMutationFailureFacts): WorkshopMutationFailureMessageKey | null {
+  if (facts.code === 'MUTATION_OUTCOME_MISMATCH') return 'mutationfailure.outcomeMismatch';
   // Unknown outcomes keep the command's uncertainty; never imply a safe new attempt.
   if (facts.outcomeUnknown) {
     return facts.stage === 'transport' ? 'mutationfailure.networkUnconfirmed'
@@ -85,15 +86,23 @@ export function workshopMutationFailureMessageKey(facts: WorkshopMutationFailure
   }
 }
 
+/** Present transport facts from any request client without copying its message catalogue. */
+export function presentWorkshopMutationFailureFacts(
+  facts: WorkshopMutationFailureFacts | null,
+  fallback: string,
+  locale: Locale = 'en',
+): string {
+  const key = facts === null ? null : workshopMutationFailureMessageKey(facts);
+  return key === null ? fallback : translate(messages, locale, key);
+}
+
 /** Maps shared transport semantics to safe UI copy in the page locale. */
 export function presentWorkshopMutationFailure(
   error: unknown,
   fallback: string,
   locale: Locale = 'en',
 ): string {
-  if (!(error instanceof WorkshopMutationError)) return fallback;
-  const key = workshopMutationFailureMessageKey(error);
-  return key === null ? fallback : translate(messages, locale, key);
+  return presentWorkshopMutationFailureFacts(error instanceof WorkshopMutationError ? error : null, fallback, locale);
 }
 
 export type WorkshopMutationFailureDetails = WorkshopFailureDetailsData;

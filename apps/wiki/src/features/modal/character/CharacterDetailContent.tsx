@@ -15,7 +15,7 @@ import {
   type PortraitVariant,
 } from '@daoyuan/content/character/domain';
 import { VERSION_LABELS, type VersionKey } from '@daoyuan/content/versioning';
-import { getShareMessageDisplayText, type ShareLandingPayload } from '@daoyuan/sharing/domain';
+import type { ShareLandingPayload } from '@daoyuan/sharing/domain';
 import { FavoriteButton } from '@/features/preferences/FavoriteButton';
 import { CharacterGenderSymbol } from '@/shared/character/CharacterGenderSymbol';
 import { InfoGrid } from '@/shared/character/InfoGrid';
@@ -261,7 +261,7 @@ export function CharacterDetailContent({
     : undefined;
   const showFemalePortraitToggle = hasFemalePortraitVariant(character);
   const sharedFragment = activeShareLanding?.fragment?.trim();
-  const sharedMessage = activeShareLanding ? getShareMessageDisplayText(activeShareLanding.message) : undefined;
+  const sharedMessage = activeShareLanding?.message;
 
   return (
     <div className={['c-character-detail-content', 'c-modal-portrait__layout', className].filter(Boolean).join(' ')}>

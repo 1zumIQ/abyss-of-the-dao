@@ -15,10 +15,8 @@ import {
 } from '@daoyuan/publication/domain/browser-transport';
 
 import {
-  presentWorkshopMutationFailure,
   sendWorkshopMutation,
   workshopMutationFailureDetails,
-  WorkshopMutationError,
 } from '@daoyuan/workshop-client/shell/client-http';
 import {
   useWorkshopClientRequestId,
@@ -33,6 +31,7 @@ import {
 } from '@daoyuan/ui/refresh-action-button';
 import { publicationRetryConfirmationPolicy } from './high-risk-policy';
 import { reviewDataInvalidations } from '@daoyuan/review/ui/data/keys';
+import { presentReviewMutationFailure } from './failure-presentation';
 
 type PublicationRetryProps = Readonly<{
   disabled?: boolean;
@@ -87,15 +86,9 @@ export function PublicationRetry({
 
   function presentMessage(): string | null {
     if (state.status === 'failed') {
-      return state.error instanceof WorkshopMutationError
-        && state.error.status === 409
-        && state.error.code === 'PUBLICATION_NOT_RETRYABLE'
-        ? translateCopy("publicationretry.theCurrentStatusDoesNotAllowRetries")
-        : presentWorkshopMutationFailure(
-            state.error,
-            translateCopy("publicationretry.publicationRetryWasNotRegisteredRefreshTheStateAnd"),
-            locale,
-          );
+      return presentReviewMutationFailure(
+        state.error, 'publicationretry.publicationRetryWasNotRegisteredRefreshTheStateAnd', locale,
+      );
     }
     if (state.status !== 'committed') return null;
     const committedMessage = translateCopy("publicationretry.retryRegisteredPublicationContinuesFromCurrentProgress");

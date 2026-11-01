@@ -227,13 +227,14 @@ describe('localEntryIssues', () => {
 
   it('reports non-blocking warning when an entry enables recursive activation', () => {
     const entry = worldbookEntry({ prevent_recursion: false });
-    expect(localEntryIssues(entry)).toMatchObject([
-      {
-        pointer: '/content/worldbook/extensions/prevent_recursion',
-          code: 'entry_recursion_activation_enabled',
-        severity: 'warning',
-      },
-    ]);
+    const issue = localEntryIssues(entry)[0];
+    expect(issue).toMatchObject({
+      pointer: '/content/worldbook/extensions/prevent_recursion',
+      code: 'entry_recursion_activation_enabled',
+      severity: 'warning',
+    });
+    expect(issue?.message).toMatch(/disable recursive activation/iu);
+    expect(issue?.message).not.toMatch(/not supported/iu);
   });
 
   it.each([
@@ -257,5 +258,8 @@ describe('localEntryIssues', () => {
       textPosition: { line: 1, column: 1 },
       message: expect.stringMatching(risk),
     })]);
+    expect(localEntryIssues(entry, locale)[0]?.message).toMatch(
+      locale === 'zh' ? /第 1 行第 1 列/u : /Line 1, column 1/u,
+    );
   });
 });
