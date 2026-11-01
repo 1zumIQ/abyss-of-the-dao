@@ -241,12 +241,16 @@ function recordOf(result: StageAttempt<unknown>): ScriptReviewStageRecord {
 }
 
 function reportStages(stages: Analysis['stages']): ScriptReviewReportDataV1['stages'] {
-  return Object.fromEntries(scriptReviewAnalysisStageSchema.options.map((stage) => {
-    const record = stages[stage];
-    return [stage, record.outcome === 'failed'
-      ? { outcome: 'failed', detail: record.failure.safeMessage }
-      : record.outcome === 'not_attempted' ? { outcome: 'not_attempted', detail: record.detail } : record];
-  })) as ScriptReviewReportDataV1['stages'];
+  return Object.fromEntries(scriptReviewAnalysisStageSchema.options.map((stage) => (
+    [stage, reportStage(stages[stage])]
+  ))) as ScriptReviewReportDataV1['stages'];
+}
+
+/** The same coverage facts go to the models and the formal report, without internal retry details. */
+function reportStage(record: ScriptReviewStageRecord): ScriptReviewReportDataV1['stages']['precheck'] {
+  return record.outcome === 'failed'
+    ? { outcome: 'failed', detail: record.failure.safeMessage }
+    : record.outcome === 'not_attempted' ? { outcome: 'not_attempted', detail: record.detail } : record;
 }
 
 /** After a failed precheck no later stage runs; the report shows each as not attempted. */
@@ -504,12 +508,17 @@ export function createScriptReviewAnalysis<Transaction>(options: Readonly<{
         ],
         derivedViews,
       };
+      const toolStages = {
+        original_scan: reportStage(recordOf(original)),
+        deobfuscation: reportStage(recordOf(derived.deobfuscation)),
+        derived_scan: reportStage(recordOf(derived.derivedScan)),
+      };
 
       let classifiedInParts = false;
       const classified = await attemptStage(
         'classification',
         () => step.do('classify risk', POLICIES.model, traced('classification', () => (
-          stages.classify({ ...stageInput, evidence })
+          stages.classify({ ...stageInput, evidence, stages: toolStages })
         ))),
         (output) => {
           classifiedInParts = (output.partialEntryIds?.length ?? 0) > 0;
@@ -563,7 +572,10 @@ export function createScriptReviewAnalysis<Transaction>(options: Readonly<{
         : await attemptStage(
           'agent_review',
           () => stages.reviewWithAgent(
-            { ...stageInput, evidence, classification, settings: agentConfiguration.settings },
+            {
+              ...stageInput, evidence, classification, settings: agentConfiguration.settings,
+              stages: { precheck: reportStage(preAgent.precheck), ...toolStages, classification: reportStage(preAgent.classification) },
+            },
             agentStep,
           ),
           (output) => scriptReviewOverallReviewSchema.safeParse(output.overallReview).success
