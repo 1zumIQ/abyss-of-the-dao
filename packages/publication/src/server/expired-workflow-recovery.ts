@@ -15,6 +15,7 @@ import {
   publicationAttemptLeaseExpiredFailureV1,
   publicationExecutionFenceSchemaV1,
 } from '@daoyuan/publication/domain/attempt';
+import type { WorkshopRegistryPublicationRecoveryService } from '@daoyuan/publication/domain';
 import { recordFailure } from './drizzle-persistence/attempt-lifecycle';
 
 const RECOVERY_COOLDOWN_MINUTES = 5;
@@ -191,7 +192,7 @@ export async function claimExpiredPublicationWorkflow(
   transaction: WorkshopDatabaseTransaction,
   environment: 'preview' | 'production',
   expected: ExpiredPublicationWorkflow,
-): Promise<'claimed' | 'cooldown' | 'exhausted' | 'lost'> {
+): Promise<'claimed' | 'cooldown' | 'settle_exhausted' | 'lost'> {
   const current = await readExpiredPublicationWorkflowHead(transaction, environment);
   if (
     current?.kind !== 'eligible'
@@ -202,8 +203,10 @@ export async function claimExpiredPublicationWorkflow(
     || current.generation !== expected.generation
     || current.recoveryAttemptCount !== expected.recoveryAttemptCount
   ) return 'lost';
+  // Settlement first renews the exact fences, so one that fails after the
+  // renewal is not rescanned until those leases expire again.
   if (current.recoveryAttemptCount >= WORKSHOP_PUBLICATION_MAX_RECOVERY_RESTARTS) {
-    return 'exhausted';
+    return 'settle_exhausted';
   }
   const [claimed] = await transaction.update(workshopPublicationAttempts).set({
     recoveryAttemptCount: sql`${workshopPublicationAttempts.recoveryAttemptCount} + 1`,
@@ -272,5 +275,27 @@ export function createWorkshopPublicationRecoveryService(
       ),
       databaseEnvironment,
     ),
+    /**
+     * Call only after `claimExpired` returned `settle_exhausted` for this
+     * candidate and the provider reported its exact Workflow run terminal.
+     */
+    settleExhausted: (
+      candidate: ExpiredPublicationWorkflow,
+      registry: WorkshopRegistryPublicationRecoveryService,
+    ) => registry.settleExhaustedReleaseExecution({
+      address: {
+        releasePublicationId: candidate.releasePublicationId,
+        attemptId: candidate.attemptId,
+        workflowRunId: candidate.workflowRunId,
+        generation: candidate.generation,
+      },
+      phase: {
+        owner: 'registry',
+        phase: 'publish_registry_snapshot',
+        registryRequestId: candidate.requestId,
+      },
+      // Lease expiry is the domain fact; the provider's terminal cause is not.
+      failure: publicationAttemptLeaseExpiredFailureV1,
+    }),
   });
 }
