@@ -1,11 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
 
+import { WORKSHOP_CONTENT_LIMITS } from '@daoyuan/domain/mod-content/primitives';
 import { tavernHelperScriptModule } from '@daoyuan/rules/entry';
 import type { ScriptReviewComment } from '@daoyuan/script-review/domain/report';
 import type { ScriptReviewScriptSource } from '@daoyuan/script-review/server/persistence';
 import { SCRIPT_REVIEW_SCRIPT_FIXTURES } from '@daoyuan/script-review/testing/script-fixtures';
 
-import { createScriptReviewClassificationStage } from './classification-stage';
+import { createScriptReviewClassificationStage, SCRIPT_REVIEW_CLASSIFIER_MAX_REQUESTS } from './classification-stage';
 import type { ScriptReviewClassifier, ScriptReviewClassifierResult } from './classifier';
 import { buildScriptReviewClassification } from './settlement';
 import type { ScriptReviewStageInput } from './stages';
@@ -200,8 +201,58 @@ describe('Script Review classification stage', () => {
             probability: index >= 1 && index <= sent.length ? 0.9 : 0.1,
           })),
         }],
+        // Parts are judged apart, so the core never lets these scores bypass the Agent.
+        partialEntryIds: [large.entryId],
       },
+      detail: '1 script(s) were classified in parts, so the scores cannot bypass the Agent',
     });
+  });
+
+  it('covers a script at authoring capacity, even one that serializes as escapes, within the request budget', async () => {
+    // Every code unit a six-byte escape: the largest serialized script authoring allows.
+    const large = {
+      entryId: 'entry_019b1022-8a8e-7a86-96e8-3d458ac32099',
+      content: '\u0001'.repeat(WORKSHOP_CONTENT_LIMITS.text),
+    };
+    const { classify, decide } = harness({
+      scripts: [large],
+      decide: async () => ({ kind: 'answered', body: recordedBody(entryIds[0]!) }),
+    });
+
+    await expect(classify(stageInput([large.entryId]))).resolves.toMatchObject({ outcome: 'succeeded' });
+    expect(decide.mock.calls.length).toBeLessThanOrEqual(SCRIPT_REVIEW_CLASSIFIER_MAX_REQUESTS);
+  });
+
+  it('sends nothing when the scripts need more requests than the stage budget covers', async () => {
+    const large = Array.from({ length: 3 }, (_, index) => ({
+      entryId: `entry_019b1022-8a8e-7a86-96e8-3d458ac3209${index}`,
+      content: '\u0001'.repeat(WORKSHOP_CONTENT_LIMITS.text),
+    }));
+    const { classify, decide } = harness({ scripts: large });
+
+    const result = await classify(stageInput(large.map(({ entryId }) => entryId)));
+    expect(result).toMatchObject({
+      outcome: 'not_attempted',
+      failure: { code: 'SCRIPT_REVIEW_CLASSIFICATION_INPUT_TOO_LARGE', retryable: false },
+    });
+    expect(result.outcome === 'not_attempted' && result.detail).toMatch(
+      new RegExp(`more than the ${SCRIPT_REVIEW_CLASSIFIER_MAX_REQUESTS} its time budget covers$`, 'u'),
+    );
+    expect(decide).not.toHaveBeenCalled();
+  });
+
+  it('leaves a script without an answer out, so the core rejects the coverage', async () => {
+    const { classify } = harness({
+      decide: async ({ metadata }) => ({ kind: 'answered', body: recordedBody(metadata.entryId) }),
+    });
+    const result = await classify(stageInput());
+    if (result.outcome !== 'succeeded') throw new Error('expected success');
+    const [first] = entryIds;
+
+    expect(buildScriptReviewClassification(
+      { ...result.output, scripts: result.output.scripts.filter(({ entryId }) => entryId !== first) },
+      entryIds,
+    )).toBeNull();
   });
 
   it('does not attempt classification, or send anything, when one script\'s findings leave no room for code', async () => {
