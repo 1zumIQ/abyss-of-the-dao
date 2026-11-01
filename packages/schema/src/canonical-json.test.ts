@@ -215,4 +215,26 @@ describe('canonical JSON', () => {
       'unpaired Unicode surrogate',
     );
   });
+
+  it.each([
+    [-0, 0],
+    [Object.assign(Object.create(null), { a: [0, '雪'] }), { a: [-0, '雪'] }],
+    [runInNewContext('({ b: [true, null], a: 1 })'), { a: 1, b: [true, null] }],
+    [{ a: 'a'.repeat(2_000_000), b: { z: 2, a: 1 } }, { b: { a: 1, z: 2 }, a: 'a'.repeat(2_000_000) }],
+  ])('compares strict JSON without changing JCS equivalence', (left, right) => {
+    expect(canonicalJsonEquals(left, right)).toBe(true);
+    expect(requireCanonicalJson(left)).toBe(requireCanonicalJson(right));
+  });
+
+  it('distinguishes arrays from records and validates mismatching and identical trees', () => {
+    expect(canonicalJsonEquals([], {})).toBe(false);
+    expect(canonicalJsonEquals({ a: 1 }, { b: 1 })).toBe(false);
+    const malformed = { first: false, later: undefined };
+    expect(() => canonicalJsonEquals({ first: true }, malformed)).toThrow();
+    expect(() => canonicalJsonEquals(malformed, malformed)).toThrow();
+    const accessor = Object.defineProperty({}, 'value', {
+      enumerable: true, get() { throw new Error('Accessor must not run'); },
+    });
+    expect(() => canonicalJsonEquals({}, accessor)).toThrow('accessor properties');
+  });
 });

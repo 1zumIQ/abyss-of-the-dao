@@ -45,6 +45,11 @@ const markdownProcessor = unified()
   .use(unwrapDefaultExport(remarkParse))
   .use(unwrapDefaultExport(remarkGfm));
 
+/** Every CommonMark resource/HTML or GFM autolink needs one of these characters. */
+export function mayHaveWorkshopMarkdownResources(source: string): boolean {
+  return /[\[<:@.]/u.test(source);
+}
+
 function markdownRange(
   position: Nodes['position'],
   lineOffset: number,
@@ -59,6 +64,9 @@ function markdownRange(
 export function inspectWorkshopMarkdownResources(
   source: string,
 ): WorkshopMarkdownResourceInspection {
+  if (!mayHaveWorkshopMarkdownResources(source)) {
+    return Object.freeze({ references: Object.freeze([]), rawHtmlRanges: Object.freeze([]) });
+  }
   const references:
     WorkshopMarkdownResourceInspection['references'][number][] = [];
   const rawHtmlRanges: WorkshopResourceReferenceTextRange[] = [];
