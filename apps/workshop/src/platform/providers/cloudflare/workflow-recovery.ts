@@ -2,6 +2,9 @@ import 'server-only';
 
 import { getAgentByName } from 'agents';
 
+import type {
+  WorkshopRegistryPublicationRecoveryService,
+} from '@daoyuan/publication/domain';
 import {
   createWorkshopPublicationRecoveryService,
 } from '@daoyuan/publication/server/expired-workflow-recovery';
@@ -9,6 +12,7 @@ import { createScriptReviewExecutionRecovery } from '@daoyuan/script-review/serv
 import {
   createWorkshopValidationRecoveryService,
 } from '@daoyuan/validation/server/recovery';
+import type { RegistryMetadataQueueMessageDataV1 } from '@daoyuan/registry/domain/metadata-queue-message';
 import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server';
 import { traceOperation } from '@daoyuan/monitoring/tracing';
 
@@ -24,6 +28,11 @@ type DeployedEnvironment = 'preview' | 'production';
 type RecoverySubsystem = 'publication' | 'validation' | 'script_review';
 
 type RecoveryIdentity = Readonly<{ workItemId?: string; actionId?: string; executionId?: string }>;
+
+type WorkshopWorkflowRecoveryDependencies = Readonly<{
+  getRegistryPublicationRecovery: () => WorkshopRegistryPublicationRecoveryService;
+  sendRegistryQueueMessage: (data: RegistryMetadataQueueMessageDataV1) => Promise<void>;
+}>;
 
 function reportRecoveryIssue(
   subsystem: RecoverySubsystem,
@@ -58,6 +67,7 @@ function reportRecoveryRestart(
 async function recoverPublication(
   environment: DeployedEnvironment,
   binding: Workflow,
+  dependencies: WorkshopWorkflowRecoveryDependencies,
 ): Promise<void> {
   const recovery = createWorkshopPublicationRecoveryService(environment, withWorkshopDb);
   for (const settled of await recovery.settleExpiredPreRegistry()) {
@@ -106,8 +116,40 @@ async function recoverPublication(
   if (claim === 'claimed') {
     await instance.restart();
     reportRecoveryRestart('publication', 'recover_registry_head_restarted', identity);
-  } else if (claim === 'exhausted') {
-    reportRecoveryIssue('publication', 'recover_registry_head_exhausted', identity);
+    return;
+  }
+  if (claim !== 'settle_exhausted') return;
+
+  let operation = 'recover_registry_head_handoff';
+  try {
+    // Persist the wake-up before settlement can remove the head from recovery
+    // scans. The FIFO consumer waits for this release to settle, then owns refresh
+    // retries even if settlement commits but its response is lost.
+    await dependencies.sendRegistryQueueMessage({
+      kind: 'request_committed', requestId: head.requestId,
+    });
+    operation = 'recover_registry_head_settlement';
+    const settled = await recovery.settleExhausted(
+      head, dependencies.getRegistryPublicationRecovery(),
+    );
+    reportWorkshopFailure(new Error(settled === 'failed'
+      ? 'Workshop publication failed by recovery'
+      : 'Workshop publication completed by recovery'), {
+      level: 'warning',
+      boundary: 'scheduled',
+      subsystem: 'publication',
+      operation: `recover_registry_head_settled_${settled}`,
+      retryable: settled === 'failed',
+      ...identity,
+    });
+  } catch (error) {
+    reportWorkshopFailure(error, {
+      boundary: 'scheduled',
+      subsystem: 'publication',
+      operation,
+      retryable: true,
+      ...identity,
+    });
   }
 }
 
@@ -218,10 +260,12 @@ async function recoverScriptReview(
 
 /**
  * Settles expired pre-Registry publications and abandoned Script Review
- * attempts, and restarts expired Registry/validation executors.
+ * attempts. Restarts stopped, expired Registry/validation executors or settles
+ * them after bounded restarts are exhausted; business state stays in Neon.
  */
 export async function recoverWorkshopExpiredWorkflows(
   workerEnv: CloudflareEnv,
+  dependencies: WorkshopWorkflowRecoveryDependencies,
 ): Promise<void> {
   const environment = workerEnv.DAOYUAN_ENVIRONMENT;
   if (environment !== 'preview' && environment !== 'production') {
@@ -229,7 +273,11 @@ export async function recoverWorkshopExpiredWorkflows(
   }
   const results = await Promise.allSettled([
     traceOperation('workshop.recovery.publication', () => (
-      recoverPublication(environment, workerEnv.WORKSHOP_PUBLICATION_WORKFLOW)
+      recoverPublication(
+        environment,
+        workerEnv.WORKSHOP_PUBLICATION_WORKFLOW,
+        dependencies,
+      )
     )),
     traceOperation('workshop.recovery.validation', () => (
       recoverValidation(environment, workerEnv.WORKSHOP_VALIDATION_WORKFLOW)
