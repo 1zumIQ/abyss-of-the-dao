@@ -261,6 +261,24 @@ describe('ScriptReviewReportPanel code blocks', () => {
 describe('ScriptReviewReportPanel code context', () => {
   const source = ['// one', '// two', 'const payload = load();', '  eval(payload);', 'done();'].join('\n');
 
+  function sourceReview(lineCount = 50, commentLines = [10, 35]) {
+    const lines = Array.from({ length: lineCount }, (_, index) => `source_${index + 1}();`);
+    const report = completedScriptReviewReport();
+    const template = report.comments.find(({ title }) => title === 'Dynamic code evaluation')!;
+    return {
+      source: lines.join('\n'),
+      report: {
+        ...report,
+        comments: commentLines.map((line) => ({
+          ...template,
+          title: `Source finding ${line}`,
+          snippet: lines[line - 1]!,
+          location: { startLine: line, startColumn: 1, endLine: line, endColumn: lines[line - 1]!.length + 1 },
+        })),
+      },
+    };
+  }
+
   function renderReport(read: (entryId: string) => Promise<string | null>, report: ScriptReviewReportDataV1) {
     render(
       <LocaleProvider>
@@ -306,12 +324,16 @@ describe('ScriptReviewReportPanel code context', () => {
     const snippet = within(article).getByRole('group', { name: 'Code snippet' });
     expect(snippet).toHaveTextContent('eval(payload);');
     expect(snippet).not.toHaveTextContent('safe(payload)');
+    expect(within(article).queryByRole('button', { name: /^(Show|Hide) \d+ /u })).toBeNull();
+    expect(article).not.toHaveTextContent('Lines not shown');
   });
 
   it('falls back to the excerpt when the text cannot be read', async () => {
     const article = renderWithSource(async () => { throw new Error('unavailable'); });
     await waitFor(() => expect(article).toHaveTextContent('Only the cited excerpt is available'));
     expect(within(article).getByRole('group', { name: 'Code snippet' })).toHaveTextContent('eval(payload);');
+    expect(within(article).queryByRole('button', { name: /^(Show|Hide) \d+ /u })).toBeNull();
+    expect(article).not.toHaveTextContent('Lines not shown');
   });
 
   it('marks hidden characters in surrounding lines too', async () => {
@@ -319,6 +341,89 @@ describe('ScriptReviewReportPanel code context', () => {
     await waitFor(() => expect(within(article).getByText('⟨U+202E⟩')).toBeInTheDocument());
     expect(article.textContent).not.toContain(RLO);
     expect(article).toHaveTextContent('Contains hidden or bidirectional characters');
+  });
+
+  it.each(['en', 'zh'] as const)('expands and collapses leading, middle and trailing source gaps in %s', async (locale) => {
+    act(() => setClientLocale(locale));
+    const review = sourceReview();
+    renderReport(async () => review.source, review.report);
+    const code = codeViewOf(screen.getByRole('article', { name: 'Source finding 10' }));
+    const message = (key: 'comment.expand' | 'comment.collapse', count: number) => translate(scriptReviewMessages, locale, key, { count });
+    await within(code).findByRole('button', { name: message('comment.expand', 4) });
+    for (const { count, first, last } of [
+      { count: 4, first: 1, last: 4 },
+      { count: 14, first: 16, last: 29 },
+      { count: 10, first: 41, last: 50 },
+    ]) {
+      const toggle = within(code).getByRole('button', { name: message('comment.expand', count) });
+      expect(toggle).toHaveAttribute('aria-expanded', 'false');
+      expect(code).not.toHaveTextContent(`source_${first}();`);
+      fireEvent.click(toggle);
+      expect(within(code).getByRole('button', { name: message('comment.collapse', count) }))
+        .toHaveAttribute('aria-expanded', 'true');
+      expect(code).toHaveTextContent(`source_${first}();`);
+      expect(code).toHaveTextContent(`source_${last}();`);
+      fireEvent.click(toggle);
+      expect(toggle).toHaveAttribute('aria-expanded', 'false');
+      expect(code).not.toHaveTextContent(`source_${first}();`);
+      expect(code).not.toHaveTextContent(`source_${last}();`);
+      expect(within(code).getAllByRole('article')).toHaveLength(2);
+    }
+  });
+
+  it('shows single omitted lines directly at the start, between hunks and at the end', async () => {
+    const review = sourceReview(25, [7, 19]);
+    renderReport(async () => review.source, review.report);
+    const code = codeViewOf(screen.getByRole('article', { name: 'Source finding 7' }));
+    await waitFor(() => expect(code).toHaveTextContent('source_2();'));
+    for (const number of [1, 13, 25]) expect(code).toHaveTextContent(`source_${number}();`);
+    expect(within(code).queryByRole('button', { name: /^(Show|Hide) \d+ /u })).toBeNull();
+  });
+
+  it('copies only visible source and marks hidden characters revealed by expansion', async () => {
+    const writeText = vi.fn<(value: string) => Promise<void>>(async () => undefined);
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
+    try {
+      const review = sourceReview();
+      renderReport(async () => review.source.replace('source_16();', `source_16(${RLO});`), review.report);
+      const code = codeViewOf(screen.getByRole('article', { name: 'Source finding 10' }));
+      const toggle = await within(code).findByRole('button', { name: 'Show 14 hidden lines' });
+      const copy = within(code).getByRole('button', { name: 'Copy' });
+      await act(async () => { fireEvent.click(copy); });
+      expect(writeText.mock.calls.at(-1)?.[0]).not.toContain('source_16');
+      fireEvent.click(toggle);
+      expect(within(code).getByRole('mark')).toHaveTextContent('⟨U+202E⟩');
+      await act(async () => { fireEvent.click(copy); });
+      expect(writeText.mock.calls.at(-1)?.[0]).toContain('source_16(⟨U+202E⟩);');
+      expect(writeText.mock.calls.at(-1)?.[0]).not.toContain(RLO);
+      fireEvent.click(toggle);
+      await act(async () => { fireEvent.click(copy); });
+      expect(writeText.mock.calls.at(-1)?.[0]).not.toContain('source_16');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('starts with collapsed gaps when a newer analysis attempt replaces the report', async () => {
+    const review = sourceReview();
+    const submissionId = crypto.randomUUID();
+    const read = async () => review.source;
+    const content = (id: string) => (
+      <LocaleProvider>
+        <ScriptSourceProvider read={read} submissionId={submissionId}>
+          <ScriptReviewReportPanel input={{
+            attempt: { attemptId: id, status: 'completed', failure: null },
+            report: present({ ...review.report, attemptId: id }),
+          }} />
+        </ScriptSourceProvider>
+      </LocaleProvider>
+    );
+    const { rerender } = render(content(attemptId));
+    fireEvent.click(await screen.findByRole('button', { name: 'Show 14 hidden lines' }));
+    expect(screen.getByRole('button', { name: 'Hide 14 lines' })).toHaveAttribute('aria-expanded', 'true');
+    rerender(content(scriptReviewReportFixtureIds.laterAttemptId));
+    expect(await screen.findByRole('button', { name: 'Show 14 hidden lines' })).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('button', { name: 'Hide 14 lines' })).toBeNull();
   });
 });
 
