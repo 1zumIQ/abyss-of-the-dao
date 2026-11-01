@@ -140,8 +140,14 @@ configured editor page and supplies its route/Auth/operation bindings.
 
 - Breakpoints: mobile below 40rem, desktop from 64rem; between them components flex.
   Mobile bounds use viewport or root-relative units.
-- In mobile layouts ordinary controls share `--control-block-size-mobile`; anything a
-  finger must hit reaches `--touch-target-min-size`. Row actions stretch to the row width.
+- In mobile layouts ordinary controls share `--control-block-size-mobile`
+  (`2.25rem`, or 36 CSS px at a 16px root). Measure segmented controls at the outer
+  track: text options are `1.75rem` (28px), with track padding and borders bringing
+  the outer height to `2.25rem`. The inner option rectangle is not the track height.
+  `--touch-target-min-size` remains available to components that explicitly expand
+  their hit region, such as `.c-touch-target`; it is not a universal minimum for
+  segmented options and does not reinstate their removed 44px expansion.
+  Navigation keeps its own scale. Row actions stretch to the row width.
 - Focus is always visible: a 0.125rem `--gold-bright` outline, or `Highlight` in forced
   colors. Do not remove outlines without an equivalent ring.
 - Selection uses `aria-pressed` for toggles, `aria-selected` for tabs and
