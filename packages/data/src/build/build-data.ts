@@ -182,36 +182,55 @@ function getSourceDateEpochTimestamp(): Date | undefined {
 }
 
 function getGitCommitTimestampForSourceFile(pathname: string, repositoryRoot: string): string | undefined {
-  const relativePath = path.relative(repositoryRoot, pathname).replaceAll(path.sep, '/');
+  const git = (...args: string[]) => execFileSync('git', ['-C', repositoryRoot, ...args], {
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'ignore'],
+  });
+  let relativePath = path.relative(repositoryRoot, pathname).replaceAll(path.sep, '/');
+  let revision = 'HEAD';
   try {
-    const history = execFileSync(
-      'git',
-      // Follow byte-identical moves without dating the data to a package
-      // rename. An edited move is an addition at this exact-rename threshold.
-      [
-        '-C', repositoryRoot, 'log', '--follow', '--find-renames=100%',
-        '--diff-filter=AM', '--diff-merges=combined', '--name-status',
-        '--format=%x00%cI', '--', relativePath,
-      ],
-      {
-        encoding: 'utf8',
-        stdio: ['ignore', 'pipe', 'ignore'],
-      },
-    );
-    // Combined diffs include merge-resolution edits, but Git also emits
-    // headers for merges with no combined change. Select a real A/M entry
-    // rather than the first header, so ordinary merges retain source time.
-    // Only commit boundaries contain NUL; name-status quotes special paths.
-    for (const entry of history.split('\0')) {
-      const [timestamp, ...changes] = entry.trim().split('\n');
-      if (timestamp && changes.some((change) => /^[AM]+\t/.test(change))) {
-        return timestamp;
+    for (;;) {
+      // Skip unrelated commits on this parent chain. --follow cannot track
+      // a rename on one merge parent and an edit on another reliably.
+      const [commit, parents = '', timestamp] = git(
+        'log', '-1', '--first-parent', '--no-patch', '--format=%H%x00%P%x00%cI',
+        revision, '--', relativePath,
+      ).trim().split('\0');
+      if (!commit) return undefined;
+
+      let unchangedParent: string | undefined;
+      for (const parent of parents.split(' ').filter(Boolean)) {
+        // Compare the whole trees: restricting the diff to the destination
+        // would hide a rename's source on this particular merge parent.
+        const changes = git(
+          'diff-tree', '-r', '--no-commit-id', '--name-status', '-z',
+          '--find-renames=100%', parent, commit,
+        ).split('\0');
+        let parentPath: string | undefined = relativePath;
+        for (let index = 0; index < changes.length - 1;) {
+          const status = changes[index++]!;
+          const from = changes[index++]!;
+          const to = status.startsWith('R') ? changes[index++]! : from;
+          if (to === relativePath) {
+            parentPath = status === 'R100' ? from : undefined;
+            break;
+          }
+        }
+        if (parentPath !== undefined) {
+          unchangedParent = parent;
+          relativePath = parentPath;
+          break;
+        }
       }
+      // New content differs from every parent; unchanged content inherits
+      // its parent's history, even when it arrived under another path.
+      if (unchangedParent === undefined) return timestamp;
+      revision = unchangedParent;
     }
   } catch {
     // Missing history uses the explicit epoch fallback below.
+    return undefined;
   }
-  return undefined;
 }
 
 function isGitTrackedSourceFile(pathname: string): boolean {
