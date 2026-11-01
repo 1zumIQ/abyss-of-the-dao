@@ -62,7 +62,6 @@ export function createRegistryReleasePublicationSteps<Transaction>(
     publicationBusiness,
     deferCleanupOutbox,
     generateId,
-    now,
   } = context;
   const {
     readCurrentPointer,
@@ -495,7 +494,6 @@ export function createRegistryReleasePublicationSteps<Transaction>(
           generation: record.address.generation,
           workflowRunId: record.address.workflowRunId,
           failure: record.failure,
-          failedAt: now(),
         },
       ));
     }
