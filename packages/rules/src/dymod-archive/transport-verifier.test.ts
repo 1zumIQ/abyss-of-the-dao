@@ -7,7 +7,6 @@ import {
   WORKSHOP_TAVERN_CHARACTER_REGEX_COMPONENT_IDS,
   WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
   workshopTavernApplyPlanSchemaV2,
-  workshopTavernApplyPlanSchemaV3,
   type WorkshopTavernApplyPlanV2,
   type WorkshopTavernArtifactTransferV1,
 } from '@daoyuan/domain/tavern';
@@ -892,7 +891,7 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
     })).resolves.toMatchObject({ materials: [] });
   });
 
-  it('verifies a plan V3 that upgrades an outdated Workshop character-pool body in place', async () => {
+  it('verifies a plan V2 that upgrades an outdated Workshop character-pool body in place', async () => {
     const content = {
       findRegex: '/\\[RANDOM_NPC\\]/',
       replaceString: workshopCharacterPoolSupersededReplaceStrings('5.2.0', 0)[0]!,
@@ -920,7 +919,7 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
       enabled: true,
       content,
     };
-    const plan = workshopTavernApplyPlanSchemaV3.parse({
+    const plan = workshopTavernApplyPlanSchemaV2.parse({
       ...fixture.plan,
       source: { ...fixture.plan.source, cardRegexes: [cardRegex] },
       target: {
