@@ -115,12 +115,10 @@ export function RiskClassificationCard({ body }: Readonly<{ body: ScriptReviewRe
         description={strongest === undefined ? null : <StrongestSignal questionId={strongest.questionId} score={strongest.probability} />}
         heading={t('stage.classification')}
       >
-        {/* Focusable so keyboard users can scroll a long list of scripts. */}
         <div
           aria-label={t('stage.classification')}
-          className="c-script-review-matrix c-scroll-region"
+          className="c-script-review-matrix"
           role="group"
-          tabIndex={0}
         >
           <table className="c-script-review-matrix__table">
             <thead>
