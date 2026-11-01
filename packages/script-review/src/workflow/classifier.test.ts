@@ -4,7 +4,9 @@ import type { ScriptReviewComment } from '@daoyuan/script-review/domain/report';
 
 import {
   buildScriptReviewDecisionsRequest,
+  buildScriptReviewDecisionsRequests,
   decodeScriptReviewDecisions,
+  SCRIPT_REVIEW_CLASSIFIER_MAX_INPUT_BYTES,
   scriptReviewDecisionsRequestBytes,
 } from './classifier';
 
@@ -76,6 +78,26 @@ describe('Script Review risk classifier contract', () => {
     const wide = scriptReviewDecisionsRequestBytes(request('道'.repeat(1_000)));
 
     expect(wide - ascii).toBe(2_000);
+  });
+
+  it('sends a script that fits as one request', () => {
+    expect(buildScriptReviewDecisionsRequests({ code: 'fetch(url);', startLine: 1, findings: [finding] }))
+      .toEqual([buildScriptReviewDecisionsRequest({ code: 'fetch(url);', startLine: 1, findings: [finding] })]);
+  });
+
+  it('splits a larger script into parts within the bound, keeping escapes and surrogate pairs whole', () => {
+    // One minified line: quotes and control characters serialize as escapes, the emoji as a surrogate pair.
+    const code = '"\\\u0001😀'.repeat(200_000);
+    const parts = buildScriptReviewDecisionsRequests({ code, startLine: 1, findings: [finding] })!;
+
+    expect(parts.length).toBeGreaterThan(1);
+    for (const part of parts) {
+      expect(scriptReviewDecisionsRequestBytes(part)).toBeLessThanOrEqual(SCRIPT_REVIEW_CLASSIFIER_MAX_INPUT_BYTES);
+      expect(part.input[0].content[2]!.text).toContain('Literal URL');
+    }
+    const texts = parts.map((part) => part.input[0].content[1]!.text);
+    expect(texts[0]).toMatch(/^Script source, part 1 of \d+ \(module lines 1-1\)\./u);
+    expect(texts.map((text) => text.replace(/^[^\n]*\n/u, '')).join('')).toBe(code);
   });
 
   it('returns the answers in question order, ignoring usage', () => {

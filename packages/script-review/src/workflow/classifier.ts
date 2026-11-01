@@ -80,19 +80,23 @@ export type ScriptReviewDecisionsRequest = Readonly<{
   questions: typeof QUESTIONS;
 }>;
 
+type ScriptReviewFindingInput = Readonly<{
+  title: string;
+  riskLevel: ScriptReviewComment['riskLevel'];
+  view: string;
+  location: ScriptReviewComment['location'];
+  explanation: string;
+}>;
+
 /**
- * One script's request: its Tavern Helper module text and the tool findings
- * about it, without their snippets. Original-view findings locate the authored
- * content, so their lines are rebased onto the module text, which starts at
- * `startLine`; derived views keep their own locations.
+ * The findings a request carries, without their snippets. Original-view
+ * findings locate the authored content, so their lines are rebased onto the
+ * module text, which starts at `startLine`; derived views keep their own
+ * locations.
  */
-export function buildScriptReviewDecisionsRequest(script: Readonly<{
-  code: string;
-  startLine: number;
-  findings: readonly ScriptReviewComment[];
-}>): ScriptReviewDecisionsRequest {
-  const lineShift = script.startLine - 1;
-  const findings = script.findings.map(({ title, riskLevel, view, location, explanation }) => ({
+function findingInputs(startLine: number, findings: readonly ScriptReviewComment[]): ScriptReviewFindingInput[] {
+  const lineShift = startLine - 1;
+  return findings.map(({ title, riskLevel, view, location, explanation }) => ({
     title,
     riskLevel,
     view: view.kind === 'original' ? 'original' : view.derivedViewId,
@@ -101,12 +105,15 @@ export function buildScriptReviewDecisionsRequest(script: Readonly<{
       : location,
     explanation,
   }));
+}
+
+function decisionsRequest(source: string, findings: readonly ScriptReviewFindingInput[]): ScriptReviewDecisionsRequest {
   return {
     input: [{
       role: 'user',
       content: [
         { type: 'input_text', text: FRAMING },
-        { type: 'input_text', text: `Script source:\n${script.code}` },
+        { type: 'input_text', text: source },
         { type: 'input_text', text: `Static-analysis findings (JSON):\n${JSON.stringify(findings)}` },
       ],
     }],
@@ -114,11 +121,104 @@ export function buildScriptReviewDecisionsRequest(script: Readonly<{
   };
 }
 
+/** One script's request: its whole Tavern Helper module text and the tool findings about it. */
+export function buildScriptReviewDecisionsRequest(script: Readonly<{
+  code: string;
+  startLine: number;
+  findings: readonly ScriptReviewComment[];
+}>): ScriptReviewDecisionsRequest {
+  return decisionsRequest(`Script source:\n${script.code}`, findingInputs(script.startLine, script.findings));
+}
+
 const utf8 = new TextEncoder();
 
 /** The request's serialized UTF-8 size, which only overstates the model input it carries. */
 export function scriptReviewDecisionsRequestBytes(request: ScriptReviewDecisionsRequest): number {
   return utf8.encode(JSON.stringify(request)).byteLength;
+}
+
+/** The UTF-8 bytes `JSON.stringify` writes for the code unit at `index`. */
+function serializedUnitBytes(text: string, index: number): number {
+  const unit = text.charCodeAt(index);
+  if (unit === 0x22 || unit === 0x5c) return 2;
+  if (unit < 0x20) return unit === 0x08 || unit === 0x09 || unit === 0x0a || unit === 0x0c || unit === 0x0d ? 2 : 6;
+  if (unit < 0x80) return 1;
+  if (unit < 0x800) return 2;
+  if (unit >= 0xd800 && unit <= 0xdbff) {
+    const low = text.charCodeAt(index + 1);
+    return low >= 0xdc00 && low <= 0xdfff ? 2 : 6;
+  }
+  if (unit >= 0xdc00 && unit <= 0xdfff) {
+    const high = text.charCodeAt(index - 1);
+    return index > 0 && high >= 0xd800 && high <= 0xdbff ? 2 : 6;
+  }
+  return 3;
+}
+
+function segmentHeading(part: number, parts: number, startLine: number, endLine: number): string {
+  return [
+    `Script source, part ${part} of ${parts} (module lines ${startLine}-${endLine}).`,
+    'The script is too large for one request, so each consecutive part is classified separately',
+    'and the highest probability across parts applies to the whole script.',
+    'The findings cover the whole script.\n',
+  ].join(' ');
+}
+
+/** Room left for headings that grow with the part count and line numbers. */
+const SEGMENT_HEADING_RESERVE_BYTES = 512;
+
+/**
+ * Every request that classifies one script. A script whose whole request fits
+ * the byte bound is one request. A larger one is split into consecutive parts
+ * of its module text, each sent with all of the script's findings and cut at
+ * a line end when one falls in the part's second half, so every byte is sent
+ * and nothing is truncated. `null` when the findings alone leave no room for
+ * code.
+ */
+export function buildScriptReviewDecisionsRequests(script: Readonly<{
+  code: string;
+  startLine: number;
+  findings: readonly ScriptReviewComment[];
+}>): readonly ScriptReviewDecisionsRequest[] | null {
+  const whole = buildScriptReviewDecisionsRequest(script);
+  if (scriptReviewDecisionsRequestBytes(whole) <= SCRIPT_REVIEW_CLASSIFIER_MAX_INPUT_BYTES) return [whole];
+
+  const findings = findingInputs(script.startLine, script.findings);
+  const room = SCRIPT_REVIEW_CLASSIFIER_MAX_INPUT_BYTES - SEGMENT_HEADING_RESERVE_BYTES
+    - scriptReviewDecisionsRequestBytes(decisionsRequest('', findings));
+  if (room < SCRIPT_REVIEW_CLASSIFIER_MAX_INPUT_BYTES / 2) return null;
+
+  const { code } = script;
+  const segments: Readonly<{ start: number; end: number }>[] = [];
+  let start = 0;
+  while (start < code.length) {
+    let end = start;
+    let bytes = 0;
+    let lineEnd = -1;
+    while (end < code.length) {
+      const unit = serializedUnitBytes(code, end);
+      // A surrogate pair stays in one part.
+      const width = unit === 2 && code.charCodeAt(end) >= 0xd800 && code.charCodeAt(end) <= 0xdbff ? 2 : 1;
+      const cost = width === 2 ? 4 : unit;
+      if (bytes + cost > room) break;
+      bytes += cost;
+      end += width;
+      if (code.charCodeAt(end - 1) === 0x0a && bytes >= room / 2) lineEnd = end;
+    }
+    if (end < code.length && lineEnd > start) end = lineEnd;
+    segments.push({ start, end });
+    start = end;
+  }
+
+  const lineOf = (offset: number) => code.slice(0, offset).split('\n').length;
+  const requests = segments.map(({ start: from, end: to }, index) => decisionsRequest(
+    segmentHeading(index + 1, segments.length, lineOf(from), lineOf(Math.max(from, to - 1))) + code.slice(from, to),
+    findings,
+  ));
+  if (requests.some((request) => scriptReviewDecisionsRequestBytes(request) > SCRIPT_REVIEW_CLASSIFIER_MAX_INPUT_BYTES)) {
+    throw new Error('A script review classification part exceeds the byte bound');
+  }
+  return requests;
 }
 
 // Third-party API JSON, decoded at the boundary (schema evolution §1). The

@@ -287,7 +287,7 @@ describe('Script Review analysis core', () => {
   });
 
   it('reviews unclassified input with the Agent when the classifier could not attempt it', async () => {
-    const tooLarge = `Script ${scriptB} is too large for the risk classifier`;
+    const tooLarge = `Script ${scriptB} has too many static-analysis findings for the risk classifier`;
     const classify = vi.fn(async () => ({
       outcome: 'not_attempted' as const,
       detail: tooLarge,
