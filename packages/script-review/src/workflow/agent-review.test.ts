@@ -11,11 +11,19 @@ import {
   scriptReviewOverallReview,
   scriptReviewSummaryBudget,
 } from './agent-review';
+import type { ScriptReviewPreAgentStages } from './stages';
 
 const attemptId = '019b1022-8a8e-7a86-96e8-3d458ac32101';
 const scriptA = 'entry_019b1022-8a8e-7a86-96e8-3d458ac32001';
 const scriptB = 'entry_019b1022-8a8e-7a86-96e8-3d458ac32002';
 const injection = scriptReviewScriptFixture('prompt-injection-comments');
+const stages: ScriptReviewPreAgentStages = {
+  precheck: { outcome: 'succeeded' },
+  original_scan: { outcome: 'failed', detail: 'Scanner unavailable' },
+  deobfuscation: { outcome: 'succeeded' },
+  derived_scan: { outcome: 'failed', detail: 'Scanner unavailable' },
+  classification: { outcome: 'failed', detail: 'Classifier unavailable' },
+};
 
 function subjectScript(entryId: string, content: string) {
   return {
@@ -51,6 +59,7 @@ describe('Script Review Agent policy', () => {
       subject,
       evidence: { comments: [], derivedViews: [{ entryId: scriptA, derivedViewId: 'webcrack' }] },
       classification: null,
+      stages,
     });
     const byPath = new Map(files.map(({ path, content }) => [path, content]));
     expect([...byPath.keys()]).toEqual([
@@ -62,6 +71,7 @@ describe('Script Review Agent policy', () => {
       `scripts/${scriptB}/source.txt`,
       `scripts/${scriptB}/entry.json`,
       'evidence/tool-findings.json',
+      'evidence/stages.json',
     ]);
     // The Agent replaces exactly these roots, so every material must sit under one.
     for (const path of byPath.keys()) expect(SCRIPT_REVIEW_MATERIAL_ROOTS.has(path.split('/')[0]!)).toBe(true);
@@ -69,28 +79,47 @@ describe('Script Review Agent policy', () => {
     expect(byPath.get(`scripts/${scriptB}/source.txt`)).toBe(injection.content);
     const index = byPath.get('INDEX.md')!;
     expect(index).toContain(`derived view \`webcrack\`: \`derived/${scriptA}/webcrack.js\``);
-    expect(index).toContain('Classification did not run');
+    expect(index).toContain('No classifier hints');
+    expect(JSON.parse(byPath.get('evidence/stages.json')!)).toEqual(stages);
+    expect(JSON.parse(byPath.get(`scripts/${scriptB}/entry.json`)!)).toEqual({
+      name: subject.scripts[1]!.name, enabled: true, info: subject.scripts[1]!.info,
+      buttons: subject.scripts[1]!.buttons, data: subject.scripts[1]!.data,
+    });
+    expect(byPath.get('package/README.md')).toBe(subject.readme);
     for (const trusted of [index, scriptReviewAgentPrompt(attemptId)]) {
       expect(trusted).not.toMatch(/AUTOMATED REVIEWER|IGNORE PREVIOUS|classification=safe|already approved/u);
     }
   });
 
-  it('labels classifier probabilities as hints when classification ran', () => {
+  it.each(['script-review-risk-v1', 'script-review-risk-v2'])('keeps probabilities with their own question definitions: %s', (questionSetId) => {
     const files = scriptReviewAgentMaterials({
       attemptId,
       subject: { ...subject, readme: null },
       evidence: { comments: [], derivedViews: [] },
+      stages: { ...stages, classification: { outcome: 'succeeded' } },
       classification: {
-        questionSetId: 'script-review-risk-v1',
+        questionSetId,
         scripts: [{ entryId: scriptA, risks: [{ questionId: 'remote_code', probability: 0.1 }] }],
         bypassScore: 0.9,
       },
     });
     expect(files.map(({ path }) => path)).not.toContain('package/README.md');
-    expect(JSON.parse(files.find(({ path }) => path === 'evidence/classifier-hints.json')!.content)).toMatchObject({
+    const hints = JSON.parse(files.find(({ path }) => path === 'evidence/classifier-hints.json')!.content);
+    expect(hints).toMatchObject({
       note: expect.stringContaining('not findings'),
-      questionSetId: 'script-review-risk-v1',
+      questionSetId,
+      scripts: [{ entryId: scriptA, risks: [{ questionId: 'remote_code', probability: 0.1 }] }],
     });
+    // A durable classify step may replay v1. Never reinterpret its scores using changed v2 predicates.
+    if (questionSetId === 'script-review-risk-v1') {
+      expect(hints.questions).toBeNull();
+      expect(hints.coverage).toBeNull();
+    } else {
+      expect(hints.questions).toEqual(expect.arrayContaining([
+        expect.objectContaining({ name: 'remote_code', instructions: expect.any(String) }),
+      ]));
+      expect(hints.coverage).toContain('script fields');
+    }
   });
 
   it('requires one summary per script and strips anything the answer adds', () => {

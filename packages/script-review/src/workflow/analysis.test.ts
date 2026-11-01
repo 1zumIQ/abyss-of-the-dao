@@ -297,7 +297,10 @@ describe('Script Review analysis core', () => {
     await expect(analysis.run()).resolves.toEqual({ attemptId, status: 'failed' });
 
     expect(analysis.stages.reviewWithAgent).toHaveBeenCalledWith(
-      expect.objectContaining({ classification: null }),
+      expect.objectContaining({
+        classification: null,
+        stages: expect.objectContaining({ classification: { outcome: 'not_attempted', detail: tooLarge } }),
+      }),
       expect.anything(),
     );
     expect(analysis.report()).toMatchObject({
@@ -338,6 +341,15 @@ describe('Script Review analysis core', () => {
     expect(analysis.stages.derivedScan).not.toHaveBeenCalled();
     // A bypassed stage is incomplete analysis: the Agent still runs, never a threshold bypass.
     expect(analysis.stages.reviewWithAgent).toHaveBeenCalledOnce();
+    const bypassedCoverage = {
+      original_scan: { outcome: 'succeeded' },
+      deobfuscation: { outcome: 'not_attempted', detail: 'Bypassed by an administrator' },
+      derived_scan: { outcome: 'not_applicable' },
+    };
+    expect(vi.mocked(analysis.stages.classify).mock.calls[0]![0].stages).toEqual(bypassedCoverage);
+    expect(vi.mocked(analysis.stages.reviewWithAgent).mock.calls[0]![0].stages).toEqual({
+      precheck: { outcome: 'succeeded' }, ...bypassedCoverage, classification: { outcome: 'succeeded' },
+    });
     expect(analysis.report()).toMatchObject({
       stages: {
         original_scan: { outcome: 'succeeded' },
@@ -445,6 +457,9 @@ describe('Script Review analysis core', () => {
     expect(originalScan).toHaveBeenCalledTimes(3);
     expect(stages.classify).toHaveBeenCalledOnce();
     expect(stages.reviewWithAgent).toHaveBeenCalledOnce();
+    const { agent_review: _agentReview, ...reportedChecks } = analysis.report().stages;
+    expect(vi.mocked(stages.reviewWithAgent).mock.calls[0]![0].stages).toEqual(reportedChecks);
+    expect(vi.mocked(stages.classify).mock.calls[0]![0].stages.original_scan).toEqual(reportedChecks.original_scan);
     expect(analysis.report()).toMatchObject({
       stages: { original_scan: { outcome: 'failed' }, agent_review: { outcome: 'succeeded' } },
       agent: { kind: 'ran' },
