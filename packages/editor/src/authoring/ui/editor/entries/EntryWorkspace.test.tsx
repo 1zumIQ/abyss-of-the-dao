@@ -1453,7 +1453,7 @@ describe('EntryWorkspace Tavern Helper scripts', () => {
     entryId: scriptId, type: 'script', localId: null, label: 'Round counter', order: 0,
   } as const;
   const scriptList = (revision = 1) => entryList(revision, [...initialEntries, scriptSummary]);
-  function scriptReadModel(revision = 1): WorkshopAuthoringEntryReadModel {
+  function scriptReadModel(revision = 1) {
     return {
       draftId,
       revision,
@@ -1471,7 +1471,7 @@ describe('EntryWorkspace Tavern Helper scripts', () => {
           export_with: { data: true, button: true },
         },
       },
-    };
+    } satisfies WorkshopAuthoringEntryReadModel;
   }
 
   it('offers script creation and import only while script editing is available', () => {
@@ -1529,6 +1529,35 @@ describe('EntryWorkspace Tavern Helper scripts', () => {
           data: { rounds: 0 },
         }),
       },
+    })));
+  });
+
+  it.each([
+    ['const broken = ;', /syntax error/iu],
+    ["import('https://cdn.jsdelivr.net/gh/fanfan0309/daoyuan-baiyi-panel@main/index.js')", /@main.*change after review/u],
+  ])('shows advisory code feedback without preventing a save: %s', async (content, warning) => {
+    const user = userEvent.setup();
+    const initial = scriptReadModel();
+    initial.entry.content.content = content;
+    renderWorkspace({
+      scriptEditingEnabled: true, initialList: scriptList(), initialEntry: initial,
+    });
+
+    expect(screen.getByRole('button', { name: warning })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Disable recursion for all entries' }))
+      .not.toBeInTheDocument();
+    const editedContent = `${content}\n// Updated script`;
+    await user.click(screen.getByRole('textbox', { name: 'Code' }));
+    await user.keyboard('{Control>}a{/Control}');
+    await user.paste(editedContent);
+    const save = screen.getByRole('button', { name: 'Save changes now' });
+    expect(save).toBeEnabled();
+    await user.click(save);
+
+    await waitFor(() => expect(api.updateEntry).toHaveBeenCalledWith(expect.objectContaining({
+      draftId,
+      entryId: scriptId,
+      entry: { type: 'script', content: expect.objectContaining({ content: editedContent }) },
     })));
   });
 

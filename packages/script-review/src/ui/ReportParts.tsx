@@ -23,11 +23,6 @@ export function useScoreFormat(minimumFractionDigits = 0, maximumFractionDigits 
   );
 }
 
-/** Recorded English text from the analysis, shown verbatim in every locale. */
-export function RecordedText({ text }: Readonly<{ text: string }>) {
-  return <span lang="en">{text}</span>;
-}
-
 /** Names a script by its entry ID, after its author-written name when one is supplied. */
 export function ScriptIdentity({ entryId, name }: Readonly<{ entryId: string; name: string | null }>) {
   return (

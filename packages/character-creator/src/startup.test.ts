@@ -18,29 +18,69 @@ function provideDependencies(window: JSDOM['window']) {
 
 function start(load: string, beforeParse = provideDependencies) {
   dom = new JSDOM(`<div id="daoyuan-character-creator" role="region" aria-label="Reshape Your Fate">Loading the opening creator…</div><script>${createCharacterCreatorStartupScript(load)}</script>`, {
-    runScripts: 'dangerously', beforeParse,
+    runScripts: 'dangerously', url: 'https://creator.test/', beforeParse,
   });
   return within(dom.window.document.body).getByRole('region', { name: 'Reshape Your Fate' });
 }
 
 describe('character creator startup', () => {
-  it.each(['Vue', 'Zod'])('shows an actionable message before loading when host %s is absent', (missing) => {
-    const region = start("document.getElementById('daoyuan-character-creator').textContent='Creator ready';", missing === 'Vue' ? () => {} : provideVue);
-    expect(region.textContent).toContain(missing);
-    expect(region.textContent).toContain('Update Tavern Helper');
+  it.each([
+    { locale: 'en', missing: 'Vue', requirement: 'Vue 3.5', action: 'Update Tavern Helper' },
+    { locale: 'en', missing: 'Zod', requirement: 'Zod 4', action: 'Update Tavern Helper' },
+    { locale: 'zh', missing: 'Vue', requirement: 'Vue 3.5', action: '请更新 Tavern Helper' },
+    { locale: 'zh', missing: 'Zod', requirement: 'Zod 4', action: '请更新 Tavern Helper' },
+  ])('shows actionable $locale copy when host $missing is absent', ({ locale, missing, requirement, action }) => {
+    const region = start("document.getElementById('daoyuan-character-creator').textContent='Creator ready';", (window) => {
+      if (missing === 'Zod') provideVue(window);
+      window.document.cookie = `daoyuan.locale=${locale}; Path=/`;
+    });
+    expect(region.textContent).toContain(requirement);
+    expect(region.textContent).toContain(action);
+    expect(region.textContent).not.toContain('Creator ready');
   });
 
-  it('reports an implementation loading failure without claiming that an opening was submitted', () => {
-    const region = start('throw new Error("load failed");');
-    expect(region.textContent).toContain('No opening was submitted');
+  it('loads the creator when host dependencies are available', () => {
+    const region = start("document.getElementById('daoyuan-character-creator').textContent='Creator ready';");
+    expect(region.textContent).toBe('Creator ready');
   });
 
   it.each([
-    { name: 'ZodError', message: 'private validation detail', visible: 'Tavern Helper provided an incomplete API' },
-    { name: 'Error', message: 'The selected chat is unavailable.', visible: 'The selected chat is unavailable.' },
-  ])('presents an initial $name bootstrap failure', async ({ name, message, visible }) => {
+    { reason: 'ignores unsupported saved preferences', saved: 'fr', languages: ['fr-CA', 'zh-CN'], language: 'fr-CA', action: '请更新 Tavern Helper' },
+    { reason: 'prioritizes supported saved preferences', saved: 'en', languages: ['zh-CN'], language: 'zh-CN', action: 'Update Tavern Helper' },
+    { reason: 'defaults to English for unsupported preferences', saved: 'fr', languages: ['fr-CA'], language: 'fr-CA', action: 'Update Tavern Helper' },
+  ])('$reason', ({ saved, languages, language, action }) => {
+    const region = start("document.getElementById('daoyuan-character-creator').textContent='Creator ready';", (window) => {
+      window.document.cookie = `daoyuan.locale=${saved}; Path=/`;
+      Object.defineProperty(window.navigator, 'languages', { value: languages });
+      Object.defineProperty(window.navigator, 'language', { value: language });
+    });
+    expect(region.textContent).toContain(action);
+  });
+
+  it('uses browser preferences when an embed blocks cookie access', () => {
+    const region = start('', (window) => {
+      Object.defineProperty(window.document, 'cookie', { get() { throw new window.DOMException('Blocked', 'SecurityError'); } });
+      Object.defineProperty(window.navigator, 'languages', { value: ['zh-CN'] });
+    });
+    expect(region.textContent).toContain('请更新 Tavern Helper');
+  });
+
+  it('does not expose implementation exception text and does not claim an opening was submitted', () => {
+    const region = start('throw new Error("private load failed");');
+    expect(region.textContent).toContain('No opening was submitted');
+    expect(region.textContent).not.toContain('private load failed');
+  });
+
+  it.each([
+    { locale: 'en', name: 'ZodError', visible: 'Tavern Helper provided an incomplete API' },
+    { locale: 'en', name: 'Error', visible: 'No opening was submitted' },
+    { locale: 'zh', name: 'ZodError', visible: 'Tavern Helper 提供的接口不完整' },
+    { locale: 'zh', name: 'Error', visible: '此次没有向聊天提交开局' },
+  ])('presents an initial $name bootstrap failure in $locale', async ({ locale, name, visible }) => {
+    const message = 'private validation detail';
     const region = start(createCharacterCreatorBootstrapScript('ConfiguredCreator'), (window) => {
       provideDependencies(window);
+      window.document.cookie = `daoyuan.locale=${locale}; Path=/`;
       Object.defineProperty(window, 'ConfiguredCreator', { value: {
         bootstrapCharacterCreator: () => {
           const error = new window.Error(message);
@@ -50,5 +90,17 @@ describe('character creator startup', () => {
       } });
     });
     await vi.waitFor(() => expect(region.textContent).toContain(visible));
+    expect(region.textContent).not.toContain(message);
+  });
+
+  it('does not leak cross-realm unexpected bootstrap errors', async () => {
+    const region = start(createCharacterCreatorBootstrapScript('ConfiguredCreator'), (window) => {
+      provideDependencies(window);
+      Object.defineProperty(window, 'ConfiguredCreator', { value: {
+        bootstrapCharacterCreator: () => Promise.reject({ name: 'Error', message: 'private cross-realm detail' }),
+      } });
+    });
+    await vi.waitFor(() => expect(region.textContent).toContain('No opening was submitted'));
+    expect(region.textContent).not.toContain('private cross-realm detail');
   });
 });

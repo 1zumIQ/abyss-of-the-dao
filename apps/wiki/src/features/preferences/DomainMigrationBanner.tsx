@@ -27,6 +27,7 @@ type DomainMigrationBannerContentProps = DomainMigrationRuntime & {
 
 type DomainMigrationBannerMessage =
   | { text: string }
+  | { code: string }
   | {
     href: string;
     label: string;
@@ -194,7 +195,7 @@ export function DomainMigrationBannerContent({
     });
 
     if (!result.ok) {
-      setMessage({ text: result.error });
+      setMessage({ code: result.code });
       setManualCode(null);
       return undefined;
     }
@@ -208,7 +209,7 @@ export function DomainMigrationBannerContent({
 
     const destination = buildMigrationImportUrl(canonicalOrigin ?? '', code);
     if (!destination.ok) {
-      setMessage({ text: destination.error });
+      setMessage({ code: destination.code });
       return;
     }
 
@@ -275,7 +276,7 @@ export function DomainMigrationBannerContent({
                   </a>
                   {message.suffix}
                 </>
-              ) : localizeMigrationError(message.text, locale)}
+              ) : 'code' in message ? localizeMigrationError(message.code, locale) : message.text}
             </p>
           ) : null}
         </div>

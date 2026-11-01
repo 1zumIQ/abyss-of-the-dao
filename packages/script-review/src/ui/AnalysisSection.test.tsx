@@ -96,11 +96,12 @@ describe.each(['en', 'zh'] as const)('ScriptReviewAnalysisSection in %s', (local
       view: available(),
       error: new WorkshopDataError('http', 'Unavailable', 503),
     });
-    const stale = within(panel()).getByRole('status');
-    expect(stale).toHaveTextContent(message('section.stale'));
+    expect(within(panel()).getAllByRole('status').some(
+      (notice) => notice.textContent?.includes(message('section.stale')),
+    )).toBe(true);
     expect(panel()).not.toHaveTextContent(message('completion.incomplete'));
     await act(async () => {
-      fireEvent.click(within(stale).getByRole('button', { name: message('section.reload') }));
+      fireEvent.click(within(panel()).getByRole('button', { name: message('section.reload') }));
     });
     expect(reload).toHaveBeenCalledOnce();
   });
@@ -225,7 +226,10 @@ describe.each(['en', 'zh'] as const)('ScriptReviewAnalysisSection in %s', (local
     const { panel, message } = renderSection(locale, {
       view: scriptReviewAnalysisViewDataSchemaV1.parse(failedAnalysisViewFixture({ retry: null })),
     });
-    expect(within(panel()).getByRole('alert')).toHaveTextContent(scriptReviewSandboxFailureFixture.safeMessage);
+    const failure = within(panel()).getByRole('alert');
+    expect(failure).toHaveTextContent(scriptReviewSandboxFailureFixture.code);
+    expect(failure).toHaveTextContent(locale === 'zh' ? '分析运行环境暂时不可用' : 'analysis environment is unavailable');
+    expect(failure).not.toHaveTextContent(scriptReviewSandboxFailureFixture.safeMessage);
     expect(within(panel()).queryByRole('region', { name: message('retry.heading') })).toBeNull();
     expect(within(panel()).queryByRole('button', { name: message('retry.action') })).toBeNull();
   });

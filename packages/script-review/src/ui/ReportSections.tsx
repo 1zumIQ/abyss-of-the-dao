@@ -2,42 +2,42 @@
 
 import { type ReactNode } from 'react';
 
-import { useTranslations } from '@daoyuan/i18n/react';
+import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import { SafeMarkdown } from '@daoyuan/registry/ui/SafeMarkdown';
 import { scriptReviewModelName } from '@daoyuan/script-review/domain/agent-settings';
 import type { ScriptReviewFailureDataV1 } from '@daoyuan/script-review/domain/attempt';
 import type { ScriptReviewAgentRouting } from '@daoyuan/script-review/domain/report';
-import type { ScriptReviewReportBody, ScriptReviewStageRow } from '@daoyuan/script-review/domain/report-view';
+import type { ScriptReviewReportBody } from '@daoyuan/script-review/domain/report-view';
 import { Badge } from '@daoyuan/ui/badge';
+import { CopyDiagnosticsButton } from '@daoyuan/ui/diagnostics';
 
 import { scriptReviewMessages } from './messages';
-import { NO_IMAGES, RecordedText, RISK_BADGES, Section, useScoreFormat } from './ReportParts';
+import { NO_IMAGES, RISK_BADGES, Section, useScoreFormat } from './ReportParts';
 import { ScriptCodeReview } from './ScriptCodeReview';
+import { presentScriptReviewFailure } from './failure-presentation';
 
 type BodyProps = Readonly<{ body: ScriptReviewReportBody }>;
 
 export function FailureNotice({ failure }: Readonly<{ failure: ScriptReviewFailureDataV1 }>) {
   const t = useTranslations(scriptReviewMessages);
+  const { locale } = useLocale();
   return (
     <div className="c-workshop-notice" data-tone="error" role="alert">
       <p className="c-workshop-notice__title">{t('failure.title', { stage: t(`stage.${failure.stage}`) })}</p>
-      <p className="c-workshop-notice__description"><RecordedText text={failure.safeMessage} /></p>
+      <p className="c-workshop-notice__description">{presentScriptReviewFailure(failure.code, locale)}</p>
       <p className="c-workshop-notice__description">
         <code className="c-mono">{failure.code}</code>
         {' · '}
         {failure.retryable ? t('failure.retryable') : t('failure.notRetryable')}
       </p>
+      <CopyDiagnosticsButton label={t('details.copyDiagnostics')} report={[
+        'DaoYuan script analysis failure',
+        `code: ${failure.code}`,
+        `stage: ${failure.stage}`,
+        `retryable: ${failure.retryable}`,
+        `diagnostic: ${failure.safeMessage}`,
+      ].join('\n')} />
     </div>
-  );
-}
-
-function StageOutcome({ row }: Readonly<{ row: ScriptReviewStageRow }>) {
-  const t = useTranslations(scriptReviewMessages);
-  return (
-    <>
-      {t(`stage.${row.stage}`)}: {t(`outcome.${row.outcome}`)}
-      {row.detail === null ? null : <> · <RecordedText text={row.detail} /></>}
-    </>
   );
 }
 
@@ -52,7 +52,7 @@ function IncompleteNotice({ body }: BodyProps) {
         <div className="c-workshop-notice__description">
           <p>{t('completion.incompleteList')}</p>
           <ul className="c-script-review__list">
-            {body.incompleteStages.map((row) => <li key={row.stage}><StageOutcome row={row} /></li>)}
+            {body.incompleteStages.map((row) => <li key={row.stage}>{t(`stage.${row.stage}`)}: {t(`outcome.${row.outcome}`)}</li>)}
           </ul>
         </div>
       )}
@@ -86,7 +86,7 @@ function RoutingExplanation({ routing }: Readonly<{ routing: ScriptReviewAgentRo
         </p>
       );
     case 'bypassed':
-      // A bypass states its own recorded score, threshold and reason, and never reaches this.
+      // A bypass states its own recorded score and threshold, and never reaches this.
       return null;
   }
 }
@@ -108,9 +108,6 @@ function AgentOutcome({ body }: BodyProps) {
             </p>
           </>
         ) : <p className="c-workshop-notice__title">{t('agent.notRun')}</p>}
-        <p className="c-workshop-notice__description">
-          {t('agent.recordedReason')} <RecordedText text={agent.reason} />
-        </p>
         {agent.kind === 'not_run' ? <div className="c-workshop-notice__description"><RoutingExplanation routing={body.routing} /></div> : null}
       </div>
     </Section>
@@ -187,6 +184,12 @@ function Details({ body }: BodyProps) {
           {list(configuration.references.map(({ name, revision }) => ({ label: name, value: revision })))}
         </Fact>
       </dl>
+      <CopyDiagnosticsButton label={t('details.copyDiagnostics')} report={[
+        'DaoYuan script analysis report diagnostics',
+        `attemptId: ${body.attemptId}`,
+        ...body.stages.map((row) => `${row.stage}: ${row.outcome}${row.detail === null ? '' : ` — ${row.detail}`}`),
+        ...(body.agent.kind === 'ran' ? [] : [`agent.${body.agent.kind}: ${body.agent.reason}`]),
+      ].join('\n')} />
     </details>
   );
 }

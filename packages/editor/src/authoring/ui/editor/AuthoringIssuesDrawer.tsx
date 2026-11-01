@@ -2,6 +2,7 @@
 import { translate, DEFAULT_LOCALE, type Locale } from '@daoyuan/i18n/core';
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import { messages } from './messages';
+import { presentAuthoringValidationFailure } from '../failures';
 
 
 import { Badge } from '@daoyuan/ui/badge';
@@ -102,7 +103,9 @@ function validationStatus(
   if (validation.purpose === 'submission_evidence') return translate(messages, locale, "validationstatus.checksAtSubmissionReadOnly");
   if (validation.status === 'queued') return translate(messages, locale, "validationstatus.waitingForChecks");
   if (validation.status === 'running') return translate(messages, locale, "validationstatus.checking");
-  if (validation.status === 'failed') return translate(messages, locale, "validationstatus.checksDidNotComplete", { value1: String(validation.failure.message) });
+  if (validation.status === 'failed') {
+    return presentAuthoringValidationFailure(validation.failure.code, locale);
+  }
   if (isAuthoringValidationStale(validation, currentRevision)) return translate(messages, locale, "validationstatus.contentChangedCheckAgain");
   return validation.summary.gate === 'passed' ? translate(messages, locale, "validationstatus.currentContentPassedChecks") : translate(messages, locale, "validationstatus.currentContentHasIssues");
 }

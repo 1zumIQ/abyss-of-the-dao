@@ -36,9 +36,8 @@ import {
   deleteUnpublishedPackage,
   getSubmissionRejection,
 } from '../api/packages';
-import { presentWorkshopAuthoringFailure } from '../api/request';
 import { FailureDetails } from '@daoyuan/workshop-client/shell/FailureDetails';
-import { workshopAuthoringFailureDetails } from '../failures';
+import { presentAuthoringFailureNotice, workshopAuthoringFailureDetails } from '../failures';
 import type { WorkshopFailureDetailsData } from '@daoyuan/workshop-observability/support';
 import { useOpenCreatedDraft } from '../open-created-draft';
 import { draftEditorPath } from '../routes';
@@ -96,11 +95,7 @@ export function PackageActions({ item, disabled = false }: PackageActionsProps) 
   const { openCreatedDraft, openReplayableCreatedDraft } = useOpenCreatedDraft();
   const [pending, setPending] = useState<PendingAction>(null);
   const [message, setMessage] = useState<FailureMessage | null>(null);
-  const renderedMessage = message === null
-    ? null
-    : 'messageKey' in message
-      ? translateCopy(message.messageKey)
-      : presentWorkshopAuthoringFailure(message.error, translateCopy(message.fallbackKey), locale);
+  const renderedMessage = presentAuthoringFailureNotice(message, messages, locale);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [previousDisabled, setPreviousDisabled] = useState(disabled);
   if (disabled !== previousDisabled) {
@@ -108,11 +103,7 @@ export function PackageActions({ item, disabled = false }: PackageActionsProps) 
     if (disabled && deleteOpen) setDeleteOpen(false);
   }
   const [deleteError, setDeleteError] = useState<FailureMessage | null>(null);
-  const renderedDeleteError = deleteError === null
-    ? null
-    : 'messageKey' in deleteError
-      ? translateCopy(deleteError.messageKey)
-      : presentWorkshopAuthoringFailure(deleteError.error, translateCopy(deleteError.fallbackKey), locale);
+  const renderedDeleteError = presentAuthoringFailureNotice(deleteError, messages, locale);
   const failureDetails = (failure: FailureMessage | null) => failure === null ? null
     : 'error' in failure ? workshopAuthoringFailureDetails(failure.error, failure.operation)
       : failure.details ?? null;

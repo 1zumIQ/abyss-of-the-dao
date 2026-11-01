@@ -41,7 +41,7 @@ export default {
       'domain.mod-content',
       'rules.tavern-projection',
     ],
-    'rules.findings': ['domain.mod-content'],
+    'rules.findings': ['domain.mod-content', 'i18n.core'],
     'rules.manifest-semantics': [
       'domain.dymod',
       'domain.entry-content',

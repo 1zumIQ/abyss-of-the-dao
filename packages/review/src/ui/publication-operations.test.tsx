@@ -66,9 +66,10 @@ describe('PublicationOperations', () => {
     />);
 
     expect(screen.getByRole('region', { name: "Publication tasks" })).toBeInTheDocument();
-    expect(screen.getByRole('alert')).toHaveTextContent(
-      'A frozen publication image failed integrity verification',
-    );
+    expect(screen.getByRole('alert')).toHaveTextContent(/image failed integrity checks/iu);
+    expect(screen.getByRole('alert')).toHaveTextContent('PUBLICATION_IMAGE_INTEGRITY_FAILED');
+    expect(screen.getByRole('alert')).toHaveTextContent('Not retryable');
+    expect(screen.queryByText('A frozen publication image failed integrity verification')).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: "View details" })).toHaveAttribute(
       'href',
       '/workshop/review/publications/01890d57-02d8-7cc1-98a1-123456789a01',
