@@ -139,6 +139,9 @@ export const EntryEditor = memo(function EntryEditor({
     ));
   const hasErrors = authoritativeIssues.some((issue) => issue.severity === 'error')
     || localIssues.some((issue) => issue.severity === 'error');
+  const hasRecursionWarning = localIssues.some((issue) => (
+    issue.code === ENTRY_RECURSION_ACTIVATION_FINDING_CODE
+  ));
 
   const focusEntryField = useCallback((
     fieldId: string | null,
@@ -261,7 +264,7 @@ export const EntryEditor = memo(function EntryEditor({
               : translateCopy("entryeditor.entryNotices")
           }
           tone={hasErrors ? 'error' : 'warning'}
-          action={!hasErrors && onCloseAllRecursion ? (
+          action={!hasErrors && hasRecursionWarning && onCloseAllRecursion ? (
             <Button
               type="button"
               size="sm"
@@ -351,4 +354,3 @@ export const EntryEditor = memo(function EntryEditor({
     </article>
   );
 });
-
