@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import { canonicalJsonEquals } from '@daoyuan/schema/canonical-json';
 
 import { requireSignedCompiledDymodContent } from '@daoyuan/domain/dymod/compiler';
 import type {
@@ -59,7 +59,7 @@ function fail(): never {
 }
 
 function equalCanonical(left: unknown, right: unknown): boolean {
-  return requireCanonicalJson(left) === requireCanonicalJson(right);
+  return canonicalJsonEquals(left, right);
 }
 
 function parseVerifiedArtifact(

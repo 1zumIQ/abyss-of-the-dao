@@ -157,6 +157,7 @@
     "@types/semver": "catalog:",
     "@vercel/blob": "catalog:",
     "@vitejs/plugin-react": "catalog:",
+    "esbuild": "catalog:",
     "eslint": "catalog:",
     "jsdom": "catalog:",
     "pg": "catalog:",

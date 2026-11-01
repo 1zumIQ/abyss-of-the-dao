@@ -9,9 +9,7 @@ import {
   type ReleaseDocumentPersistedWire,
 } from '@daoyuan/domain/registry/release-document';
 import {
-  RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
-  encodeRegistryCanonicalJson,
-  verifyRegistryCanonicalWireBytes,
+  identifyRegistryCanonicalWire,
   type VerifiedRegistryCanonicalWireBytes,
   registryAvailablePackageReleaseSchemaV5,
   registryAvailablePackageSchemaV5,
@@ -40,7 +38,7 @@ import {
 import { exactCanonical } from './verified-current';
 
 export type ReleasePublicationProjection = Readonly<{
-  finalization: PublicationFinalizationRead;
+  relatedPackageRecords: PublicationFinalizationRead['relationPackageRecords'];
   source: RegistryReleasePublishedMutationV4;
   sourceEnvelope: unknown;
   verifiedDocument: VerifiedRegistryCanonicalWireBytes<
@@ -188,7 +186,7 @@ export function composeReleasePublicationProjection(
     publisherAuthority: packageProjection.publisherAuthority,
   });
   return Object.freeze({
-    finalization,
+    relatedPackageRecords: finalization.relationPackageRecords,
     source: source.data as RegistryReleasePublishedMutationV4,
     sourceEnvelope: source,
     verifiedDocument,
@@ -315,17 +313,10 @@ export function createReleasePublicationProjector<Transaction>(
       finalization,
       publicationBusiness,
     );
-    const documentBytes = encodeRegistryCanonicalJson(
+    const verifiedDocument = await identifyRegistryCanonicalWire(
       releaseDocumentPersistedWireSchema,
       document,
     );
-    const verifiedDocument = await verifyRegistryCanonicalWireBytes({
-      lineage: 'release-document',
-      currentSchemaVersion: document.schemaVersion,
-      schema: releaseDocumentPersistedWireSchema,
-      bytes: documentBytes.bytes,
-      maxCanonicalByteLength: RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
-    });
     return Object.freeze({
       finalization,
       defaultPublishedAt: lock.publishedAt,

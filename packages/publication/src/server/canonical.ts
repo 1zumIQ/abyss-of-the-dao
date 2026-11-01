@@ -7,10 +7,10 @@ import {
   publicationBuildPlanCodec,
   publicationFailureCodec,
 } from '@daoyuan/publication/domain';
-import { canonicalJsonIdentity } from '@daoyuan/schema/canonical-json-identity';
+import { canonicalJsonDigest } from '@daoyuan/schema/canonical-json-identity';
 
 export {
-  canonicalJsonIdentity as publicationCanonicalIdentity,
+  canonicalJsonDigest as publicationCanonicalIdentity,
   canonicalJsonSha256 as publicationCanonicalHash,
 } from '@daoyuan/schema/canonical-json-identity';
 
@@ -58,7 +58,7 @@ function requireHash(
   expectedHash: string,
   code: PublicationCanonicalErrorCode,
 ) {
-  const identity = canonicalJsonIdentity(value);
+  const identity = canonicalJsonDigest(value);
   if (identity.sha256 !== expectedHash) throw new PublicationCanonicalError(code);
   return identity;
 }

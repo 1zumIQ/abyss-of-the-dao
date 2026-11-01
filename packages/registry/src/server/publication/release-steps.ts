@@ -294,7 +294,7 @@ export function createRegistryReleasePublicationSteps<Transaction>(
         sourceChangedAt: projection.source.release.publishedAt,
         sourceEnvelope: projection.sourceEnvelope,
         packageRecordId: projection.source.package.packageRecordId,
-        relatedPackageRecords: projection.finalization.relationPackageRecords,
+        relatedPackageRecords: projection.relatedPackageRecords,
         releaseDocumentObjectId: generateId(),
       });
     });
@@ -355,7 +355,7 @@ export function createRegistryReleasePublicationSteps<Transaction>(
       return;
     }
 
-    const projection = await projectReleasePublication(
+    let projection: Awaited<ReturnType<typeof projectReleasePublication>> | undefined = await projectReleasePublication(
       publicationFence,
       claimed.request.source.release.publishedAt,
     );
@@ -367,6 +367,7 @@ export function createRegistryReleasePublicationSteps<Transaction>(
         'Frozen Registry release facts diverged during publication',
       );
     }
+    const source = projection.source;
     const compositionBase = await loadCompositionBase();
     const composition = await composeRegistryIndexPublicationV1({
       base: compositionBase.base,
@@ -376,10 +377,10 @@ export function createRegistryReleasePublicationSteps<Transaction>(
         ? { sha256: existingSnapshot.indexSha256, byteLength: existingSnapshot.indexByteLength }
         : undefined,
       expectedReleaseExecutionIdentity: {
-        releasePublicationId: projection.source.releasePublicationId,
-        plannedReleaseId: projection.source.plannedReleaseId,
-        packageRecordId: projection.source.package.packageRecordId,
-        version: projection.source.release.version,
+        releasePublicationId: source.releasePublicationId,
+        plannedReleaseId: source.plannedReleaseId,
+        packageRecordId: source.package.packageRecordId,
+        version: source.release.version,
       },
     });
     if (composition.kind !== 'release_published') {
@@ -394,7 +395,7 @@ export function createRegistryReleasePublicationSteps<Transaction>(
     const indexPackage = composition.verifiedIndex.current.packages.find(
       (pkg): pkg is RegistryAvailablePackageV5 => (
         pkg.availability === 'available'
-        && pkg.packageId === projection.source.package.packageId
+        && pkg.packageId === source.package.packageId
       ),
     );
     const releaseDocumentObject = await runTransaction((transaction) => (
@@ -413,13 +414,18 @@ export function createRegistryReleasePublicationSteps<Transaction>(
       compositionBase,
       composition,
       beforeIndexPublication: async () => {
+        if (projection === undefined) throw releaseRequestInvalid();
+        const { verifiedDocument } = projection;
+        // The full document is no longer needed after this upload/readback.
+        // Do not pin it across the independent final locked re-projection.
+        projection = undefined;
         await renewRegistryClaim(claimed.fence, claimed.request.claimedBy);
         const publishedDocument = await publishReleaseDocumentObjectV1({
           store: blobPlatform.publicStore,
           pathname: releaseDocumentObject.pathname as ServerOwnedBlobPathname,
-          verifiedDocument: projection.verifiedDocument,
+          verifiedDocument,
           indexPackage,
-          releaseVersion: projection.source.release.version,
+          releaseVersion: source.release.version,
         });
         await recordPublishedObject(
           claimed.fence,

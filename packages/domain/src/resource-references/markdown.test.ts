@@ -13,6 +13,21 @@ const renameSnow = (source: string) => rewriteMarkdownResourceReferences({
 });
 
 describe('Markdown resource references', () => {
+  it('preserves long unsplittable prose verbatim', () => {
+    const source = '*动作* 这是一段没有换行的世界书内容。'.repeat(100_000);
+    expect(transformMarkdownResourceReferences({ source, transformDestination: () => 'unexpected' }))
+      .toEqual({ source, changed: false });
+  });
+
+  it.each(['[link](./asset)', '<https://example.com>', 'www.example.com', 'a@example.com'])('still visits resource syntax in %s', (source) => {
+    const destinations: string[] = [];
+    transformMarkdownResourceReferences({ source, transformDestination(destination) {
+      destinations.push(destination);
+      return null;
+    } });
+    expect(destinations.length).toBeGreaterThan(0);
+  });
+
   it('supports publication destinations through the shared AST transformer', () => {
     const result = transformMarkdownResourceReferences({
       source: '![snow](./assets/snow.webp)',
