@@ -3,7 +3,6 @@ import 'server-only';
 import { getAgentByName } from 'agents';
 
 import type {
-  PublicationExhaustedRegistryHeadSettlement,
   WorkshopRegistryPublicationRecoveryService,
 } from '@daoyuan/publication/domain';
 import {
@@ -65,55 +64,6 @@ function reportRecoveryRestart(
   });
 }
 
-/** Settles a terminal run whose restarts are exhausted, as a recovery outcome. */
-async function settleExhaustedPublication(
-  settle: () => Promise<PublicationExhaustedRegistryHeadSettlement>,
-  requestId: string,
-  identity: RecoveryIdentity,
-  sendRegistryQueueMessage: WorkshopWorkflowRecoveryDependencies['sendRegistryQueueMessage'],
-): Promise<void> {
-  // Persist the wake-up before settlement can remove the head from recovery
-  // scans. The FIFO consumer waits for this release to settle, then owns refresh
-  // retries even if settlement commits but its response is lost.
-  try {
-    await sendRegistryQueueMessage({ kind: 'request_committed', requestId });
-  } catch (error) {
-    reportWorkshopFailure(error, {
-      boundary: 'scheduled',
-      subsystem: 'publication',
-      operation: 'recover_registry_head_handoff',
-      retryable: true,
-      ...identity,
-    });
-    return;
-  }
-  let settled: PublicationExhaustedRegistryHeadSettlement;
-  try {
-    settled = await settle();
-  } catch (error) {
-    reportWorkshopFailure(error, {
-      boundary: 'scheduled',
-      subsystem: 'publication',
-      operation: 'recover_registry_head_settlement',
-      retryable: true,
-      ...identity,
-    });
-    return;
-  }
-  reportWorkshopFailure(new Error(settled.status === 'failed'
-    ? 'Workshop publication failed by recovery'
-    : 'Workshop publication completed by recovery'), {
-    level: 'warning',
-    boundary: 'scheduled',
-    subsystem: 'publication',
-    operation: settled.status === 'failed'
-      ? 'recover_registry_head_settled_failed'
-      : 'recover_registry_head_settled_published',
-    retryable: settled.status === 'failed',
-    ...identity,
-  });
-}
-
 async function recoverPublication(
   environment: DeployedEnvironment,
   binding: Workflow,
@@ -154,13 +104,40 @@ async function recoverPublication(
   if (claim === 'claimed') {
     await instance.restart();
     reportRecoveryRestart('publication', 'recover_registry_head_restarted', identity);
-  } else if (claim === 'settle_exhausted') {
-    await settleExhaustedPublication(
-      () => recovery.settleExhausted(head, dependencies.getRegistryPublicationRecovery()),
-      head.requestId,
-      identity,
-      dependencies.sendRegistryQueueMessage,
+    return;
+  }
+  if (claim !== 'settle_exhausted') return;
+
+  let operation = 'recover_registry_head_handoff';
+  try {
+    // Persist the wake-up before settlement can remove the head from recovery
+    // scans. The FIFO consumer waits for this release to settle, then owns refresh
+    // retries even if settlement commits but its response is lost.
+    await dependencies.sendRegistryQueueMessage({
+      kind: 'request_committed', requestId: head.requestId,
+    });
+    operation = 'recover_registry_head_settlement';
+    const settled = await recovery.settleExhausted(
+      head, dependencies.getRegistryPublicationRecovery(),
     );
+    reportWorkshopFailure(new Error(settled === 'failed'
+      ? 'Workshop publication failed by recovery'
+      : 'Workshop publication completed by recovery'), {
+      level: 'warning',
+      boundary: 'scheduled',
+      subsystem: 'publication',
+      operation: `recover_registry_head_settled_${settled}`,
+      retryable: settled === 'failed',
+      ...identity,
+    });
+  } catch (error) {
+    reportWorkshopFailure(error, {
+      boundary: 'scheduled',
+      subsystem: 'publication',
+      operation,
+      retryable: true,
+      ...identity,
+    });
   }
 }
 

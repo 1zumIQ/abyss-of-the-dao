@@ -564,9 +564,7 @@ export interface WorkshopRegistryPublicationWorkflowStepService {
   >>;
 }
 
-export type PublicationExhaustedRegistryHeadSettlement =
-  | Readonly<{ status: 'failed' }>
-  | Readonly<{ status: 'published'; value: PublicationWorkflowPublishRegistryResult }>;
+export type PublicationExhaustedRegistryHeadSettlement = 'failed' | 'published';
 
 /**
  * Registry owner for a release head whose provider-terminal Workflow exhausted

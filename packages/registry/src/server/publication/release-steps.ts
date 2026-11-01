@@ -604,25 +604,16 @@ export function createRegistryReleasePublicationSteps<Transaction>(
     if (registryRequestId === null || record.address.generation === null) {
       throw releaseRequestInvalid();
     }
-    const fence = publicationBusiness.parseExecutionFence({
-      releasePublicationId: record.address.releasePublicationId,
-      attemptId: record.address.attemptId,
-      generation: record.address.generation,
-      workflowRunId: record.address.workflowRunId,
-    });
+    const fence = publicationBusiness.parseExecutionFence(record.address);
     const snapshot = await runTransaction((transaction) => (
       registryPersistence.readSnapshotByRequest(transaction, registryRequestId)
     ));
     if (snapshot?.status === 'ready') {
-      return Object.freeze({
-        status: 'published',
-        value: await commitRegistrySnapshot({ fence, registryRequestId }),
-      });
+      await commitRegistrySnapshot({ fence, registryRequestId });
+      return 'published';
     }
     const recorded = await recordExecutionFailure(record);
-    return recorded.status === 'recorded'
-      ? Object.freeze({ status: 'failed' })
-      : Object.freeze({ status: 'published', value: recorded.value });
+    return recorded.status === 'recorded' ? 'failed' : 'published';
   }
 
   return Object.freeze({

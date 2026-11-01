@@ -12,7 +12,6 @@ import {
 } from '@daoyuan/database/workshop/schema';
 import {
   publicationAttemptLeaseExpiredFailureV1,
-  publicationWorkflowFailureRecordSchemaV1,
   type WorkshopRegistryPublicationRecoveryService,
 } from '@daoyuan/publication/domain';
 
@@ -189,27 +188,6 @@ export async function claimExpiredPublicationWorkflow(
   return claimed ? 'claimed' : 'cooldown';
 }
 
-/**
- * The run's database lease expired without a successor, so the neutral lease
- * expiry is the only domain fact; the provider's terminal cause is not one.
- */
-function exhaustedPublicationFailureRecord(candidate: ExpiredPublicationWorkflow) {
-  return publicationWorkflowFailureRecordSchemaV1.parse({
-    address: {
-      releasePublicationId: candidate.releasePublicationId,
-      attemptId: candidate.attemptId,
-      workflowRunId: candidate.workflowRunId,
-      generation: candidate.generation,
-    },
-    phase: {
-      owner: 'registry',
-      phase: 'publish_registry_snapshot',
-      registryRequestId: candidate.requestId,
-    },
-    failure: publicationAttemptLeaseExpiredFailureV1,
-  });
-}
-
 export function createWorkshopPublicationRecoveryService(
   environment: 'preview' | 'production',
   execute: WorkshopDatabaseExecutor,
@@ -241,8 +219,20 @@ export function createWorkshopPublicationRecoveryService(
     settleExhausted: (
       candidate: ExpiredPublicationWorkflow,
       registry: WorkshopRegistryPublicationRecoveryService,
-    ) => registry.settleExhaustedReleaseExecution(
-      exhaustedPublicationFailureRecord(candidate),
-    ),
+    ) => registry.settleExhaustedReleaseExecution({
+      address: {
+        releasePublicationId: candidate.releasePublicationId,
+        attemptId: candidate.attemptId,
+        workflowRunId: candidate.workflowRunId,
+        generation: candidate.generation,
+      },
+      phase: {
+        owner: 'registry',
+        phase: 'publish_registry_snapshot',
+        registryRequestId: candidate.requestId,
+      },
+      // Lease expiry is the domain fact; the provider's terminal cause is not.
+      failure: publicationAttemptLeaseExpiredFailureV1,
+    }),
   });
 }
