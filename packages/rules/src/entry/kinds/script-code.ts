@@ -138,10 +138,11 @@ type ModuleLoad = Readonly<{
   end: number;
 }>;
 
+const MODULE_LOAD_RISK = 'Check that the module resolves in Tavern Helper. Remote code is not frozen with the submission; mutable references such as @main can change after review. Bundling dependencies makes the submitted code reproducible.';
 const MODULE_LOAD_MESSAGES: Readonly<Record<ModuleLoad['code'], string>> = {
-  script_static_import_unsupported: 'Static import declarations load another module, which package scripts cannot do. Bundle dependencies into the script.',
-  script_reexport_unsupported: 'Re-exports from another module load that module, which package scripts cannot do. Bundle dependencies into the script.',
-  script_dynamic_import_unsupported: 'Dynamic import() loads another module at runtime, which package scripts cannot do. Bundle dependencies into the script.',
+  script_static_import_unsupported: `Static import declarations load another module. ${MODULE_LOAD_RISK}`,
+  script_reexport_unsupported: `Re-exports load another module. ${MODULE_LOAD_RISK}`,
+  script_dynamic_import_unsupported: `Dynamic import() loads another module at runtime. ${MODULE_LOAD_RISK}`,
 };
 
 function isNode(value: unknown): value is Node {
@@ -182,10 +183,9 @@ function moduleLoads(program: Node): readonly ModuleLoad[] {
 }
 
 /**
- * Deterministic publishing checks for one Tavern Helper script body: the code
- * must parse as the inline module script the host builds, must not end that
- * element early, and must not load other modules. The code is only parsed,
- * never executed, fetched or bundled.
+ * Advisory diagnostics for one Tavern Helper script body: parse the inline
+ * module the host builds and report syntax limits, early script-element endings
+ * and module loads. The code is only parsed, never executed, fetched or bundled.
  */
 export function analyzeTavernHelperScriptCode(
   content: string,
@@ -219,7 +219,7 @@ export function analyzeTavernHelperScriptCode(
     if (nesting !== null) {
       findings.push({
         code: 'script_nesting_exceeded',
-        message: `The code nests more deeply than the syntax check analyzes (at most ${WORKSHOP_SCRIPT_CODE_MAX_NESTING} bracket levels).`,
+        message: `The code nests more deeply than the syntax check analyzes (at most ${WORKSHOP_SCRIPT_CODE_MAX_NESTING} bracket levels). Syntax analysis is incomplete.`,
         textRange: range(nesting, nesting + 1),
       });
       return findings;
@@ -228,7 +228,7 @@ export function analyzeTavernHelperScriptCode(
     const position = Math.min(error.pos, source.code.length);
     findings.push({
       code: 'script_syntax_invalid',
-      message: `JavaScript syntax error: ${boundedReason(error.message)}.`,
+      message: `JavaScript syntax error: ${boundedReason(error.message)}. The code may not run in Tavern Helper; syntax analysis is incomplete.`,
       textRange: range(position, Math.min(position + 1, source.code.length)),
     });
     return findings;

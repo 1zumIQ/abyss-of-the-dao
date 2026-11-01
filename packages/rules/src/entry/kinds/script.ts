@@ -25,8 +25,8 @@ export const scriptRulesKind: RulesEntryKind<'script'> = {
     defaultEnabledMessage: 'Script defaultEnabled must be derived from enabled',
   },
   /**
-   * Tavern Helper script code must be a self-contained inline module: valid
-   * syntax as the host embeds it, without loading other modules.
+   * Advisory diagnostics for the inline module Tavern Helper embeds, including
+   * syntax limitations and module-loading risks; these do not block publication.
    */
   codeFindings: (entry) => analyzeTavernHelperScriptCode(entry.content.content).map((finding) => ({
     code: finding.code,

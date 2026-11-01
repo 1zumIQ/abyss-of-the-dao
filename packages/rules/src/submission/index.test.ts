@@ -19,7 +19,7 @@ describe('active Workshop submission ruleset', () => {
       'character.name@1:error',
       'character.injection-dependency@1:error',
       'tavern.installability@1:error',
-      'script.code@1:error',
+      'script.code@1:warning',
       'package.identity-semver@1:error',
       'relations.graph@3:error',
       'resources.references@1:error',
