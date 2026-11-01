@@ -403,6 +403,7 @@ for (const width of [320, 390, 1024]) {
     const snippet = drawer.getByRole('region', { name: /^Round badge .* · Original source$/ })
       .getByRole('group', { name: 'Code snippet', exact: true });
     await snippet.scrollIntoViewIfNeeded();
+    await expect(snippet).toBeInViewport({ ratio: 0.25 });
     await snippet.focus();
     await page.keyboard.press('ArrowRight');
     await expect(snippet).toBeFocused();
@@ -417,6 +418,52 @@ for (const width of [320, 390, 1024]) {
     await expect(drawer).toHaveCount(0);
   });
 }
+
+for (const viewport of [{ width: 390, height: 844 }, { width: 1024, height: 640 }]) {
+  for (const surface of ['risk', 'checks', 'comment'] as const) {
+    test(`review wheel scrolls through ${surface} content at ${viewport.width}px`, async ({ page }) => {
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await page.setViewportSize(viewport);
+      await page.goto(`${fixture.origin}/review-submission?scripts`);
+      await page.getByRole('button', { name: 'Review workspace', exact: true }).click();
+      const drawer = page.getByRole('dialog', { name: 'Review workspace', exact: true });
+      const target = surface === 'risk'
+        ? drawer.getByRole('region', { name: 'Risk classification', exact: true }).getByRole('rowheader').first()
+        : surface === 'checks'
+          ? drawer.getByRole('region', { name: 'Checks', exact: true }).getByText('Precheck', { exact: true })
+          : drawer.getByRole('article', { name: 'Dynamic code evaluation', exact: true });
+      await target.hover();
+      await expect(target).toBeInViewport({ ratio: 0.5 });
+      const before = await box(target);
+      const pageScroll = await page.evaluate(() => scrollY);
+      await page.mouse.wheel(0, 240);
+      await expect.poll(async () => (await box(target)).y).toBeLessThan(before.y);
+      const after = await box(target);
+      await page.mouse.wheel(0, -240);
+      await expect.poll(async () => (await box(target)).y).toBeGreaterThan(after.y);
+      expect(await page.evaluate(() => scrollY)).toBe(pageScroll);
+      await expect(drawer).toBeVisible();
+    });
+  }
+}
+
+test('wide review columns keep independent wheel scrolling', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.setViewportSize({ width: 1440, height: 640 });
+  await page.goto(`${fixture.origin}/review-submission?scripts`);
+  await page.getByRole('button', { name: 'Review workspace', exact: true }).click();
+  const drawer = page.getByRole('dialog', { name: 'Review workspace', exact: true });
+  const target = drawer.getByRole('article', { name: 'Dynamic code evaluation', exact: true });
+  const checks = drawer.getByRole('heading', { name: 'Checks', exact: true });
+  await target.hover();
+  const before = await box(target);
+  const checksBefore = await box(checks);
+  const pageScroll = await page.evaluate(() => scrollY);
+  await page.mouse.wheel(0, 240);
+  await expect.poll(async () => (await box(target)).y).toBeLessThan(before.y);
+  expect((await box(checks)).y).toBeCloseTo(checksBefore.y, 1);
+  expect(await page.evaluate(() => scrollY)).toBe(pageScroll);
+});
 
 for (const width of [320, 390]) {
   test(`review workspace and content stay within a ${width}px mobile viewport`, async ({ page }) => {
