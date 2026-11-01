@@ -18,9 +18,14 @@ import { z } from 'zod';
  *   a failure (`src/util/tavern.ts`).
  * - Script variable and button APIs rewrite a running script's store object
  *   (`src/function/variables.ts`, `src/function/script.ts`).
- * - Helper runs enabled scripts only while the character's avatar is listed
- *   in `script.enabled.characters`, ordered by ID
- *   (`src/store/scripts.ts`, `src/store/iframe_runtimes/script.ts`).
+ * - Helper runs enabled scripts only while the character is listed in
+ *   `script.enabled.characters`, ordered by ID (`src/store/scripts.ts`,
+ *   `src/store/iframe_runtimes/script.ts`). Releases before 4.11.0 list its
+ *   display name (4.9.3); later ones its avatar, reading a list stored by name
+ *   as avatars without saving it back (`src/store/settings/global.ts`).
+ *   Those earlier releases also keep the previous card's store when the user
+ *   switches between cards sharing a display name
+ *   (`src/store/settings/character.ts`).
  * - Loading a character rewrites a script ID that collides with a global or
  *   preset script (`src/panel/script/use_resolve_id_conflict.ts`).
  * - `/api/characters/merge-attributes` deep-merges objects and replaces
@@ -139,8 +144,14 @@ export type TavernHelperHostFixtureOptions = Readonly<{
   tavernHelper?: unknown;
   globalScripts?: readonly unknown[];
   presetScripts?: readonly unknown[];
-  /** Whether the avatar is in Helper's character master-switch list. */
+  /** `getTavernHelperVersion()`; it decides how the master switch names a character. */
+  helperVersion?: string;
+  /** Whether the character is in Helper's character master-switch list. */
   characterScriptsEnabled?: boolean;
+  /** The stored master-switch list, exactly as persisted; overrides `characterScriptsEnabled`. */
+  enabledCharacters?: readonly string[];
+  /** Further loaded cards, without scripts, after the current one. */
+  otherCharacters?: readonly Readonly<{ name: string; avatar: string }>[];
 }>;
 
 export function createTavernHelperHostFixture(options: TavernHelperHostFixtureOptions = {}) {
@@ -155,22 +166,31 @@ export function createTavernHelperHostFixture(options: TavernHelperHostFixtureOp
       },
     },
   };
-  /** The character file on the SillyTavern server. */
-  const stored = new Map<string, CharacterCard>([[avatar, clone(initialCard)]]);
+  const otherCards = (options.otherCharacters ?? []).map(({ name, avatar: other }): CharacterCard => (
+    { name, avatar: other, data: { extensions: { world: '' } } }
+  ));
+  /** The character files on the SillyTavern server. */
+  const stored = new Map<string, CharacterCard>(
+    [initialCard, ...otherCards].map((card) => [card.avatar, clone(card)]),
+  );
   /** SillyTavern's loaded `characters` list and current index. */
-  const characters: CharacterCard[] = [clone(initialCard)];
+  const characters: CharacterCard[] = [initialCard, ...otherCards].map(clone);
   const characterId = 0;
+  const helperVersion = options.helperVersion ?? '4.11.3';
+  const [major = 0, minor = 0] = helperVersion.split('.').map(Number);
+  const keyedByAvatar = major > 4 || (major === 4 && minor >= 11);
+  const switchKey = (card: CharacterCard) => (keyedByAvatar ? card.avatar : card.name);
+  const storedSwitch = [...(options.enabledCharacters
+    ?? (options.characterScriptsEnabled === false ? [] : [switchKey(initialCard)]))];
   const extensionSettings: Record<string, unknown> = {
     tavern_helper: {
-      script: {
-        enabled: {
-          global: true,
-          presets: [],
-          characters: options.characterScriptsEnabled === false ? [] : [avatar],
-        },
-      },
+      script: { enabled: { global: true, presets: [], characters: clone(storedSwitch) } },
     },
   };
+  /** Helper's in-memory master-switch list. */
+  let enabledCharacters = keyedByAvatar && storedSwitch.length > 0 && !storedSwitch[0]!.endsWith('.png')
+    ? storedSwitch.map((item) => (item.endsWith('.png') ? item : `${item}.png`))
+    : storedSwitch;
   const globalTrees = (options.globalScripts ?? []).map((tree) => HelperScriptTree.parse(tree));
   const presetTrees = (options.presetScripts ?? []).map((tree) => HelperScriptTree.parse(tree));
   let settings = readSettings(characters[characterId]!);
@@ -286,6 +306,7 @@ export function createTavernHelperHostFixture(options: TavernHelperHostFixtureOp
     document,
     fetch,
     SillyTavern: { getContext: () => context },
+    getTavernHelperVersion: () => helperVersion,
     getScriptTrees: (option: Readonly<{ type: unknown }>) => clone(scopeTrees(option.type)),
     replaceScriptTrees: (trees: readonly unknown[], option: Readonly<{ type: unknown }>) => {
       const parsed = trees.map((tree) => HelperScriptTree.parse(tree));
@@ -309,10 +330,7 @@ export function createTavernHelperHostFixture(options: TavernHelperHostFixtureOp
     characterTrees: () => clone(characterStore()),
     /** IDs and code of the character scripts Helper is running, by ID. */
     runningScripts: () => {
-      const enabledCharacters = (extensionSettings.tavern_helper as {
-        script: { enabled: { characters: string[] } };
-      }).script.enabled.characters;
-      if (!enabledCharacters.includes(characters[characterId]!.avatar)) return [];
+      if (!enabledCharacters.includes(switchKey(characters[characterId]!))) return [];
       return characterStore()
         .filter((tree) => tree.enabled)
         .flatMap((tree) => tree.type === 'script' ? [tree] : tree.scripts.filter((script) => script.enabled))
@@ -364,10 +382,14 @@ export function createTavernHelperHostFixture(options: TavernHelperHostFixtureOp
     addGlobalScript: (tree: unknown) => {
       globalTrees.push(HelperScriptTree.parse(tree));
     },
+    /** The user answering Helper's prompt or toggling the switch; its watcher saves the list. */
     setCharacterScriptsEnabled: (enabled: boolean) => {
+      const key = switchKey(characters[characterId]!);
+      enabledCharacters = enabledCharacters.filter((item) => item !== key);
+      if (enabled) enabledCharacters.push(key);
       (extensionSettings.tavern_helper as {
         script: { enabled: { characters: string[] } };
-      }).script.enabled.characters = enabled ? [avatar] : [];
+      }).script.enabled.characters = clone(enabledCharacters);
     },
     /** Keeps Helper's saves in flight until the returned function runs. */
     holdSaves: () => {
