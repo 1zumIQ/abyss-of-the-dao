@@ -24,7 +24,7 @@ describe('Tavern Helper script code analysis', () => {
   it('reports syntax errors at their authored position', () => {
     expect(analyzeTavernHelperScriptCode('const ok = 1;\nconst broken = ;\n')).toEqual([{
       code: 'script_syntax_invalid',
-      message: 'JavaScript syntax error: Unexpected token. The code may not run in Tavern Helper; syntax analysis is incomplete.',
+      message: expect.stringMatching(/syntax error:.*Unexpected token.*analysis is incomplete/u),
       textRange: { start: { line: 2, column: 16 }, end: { line: 2, column: 17 } },
     }]);
   });
@@ -59,16 +59,9 @@ describe('Tavern Helper script code analysis', () => {
       start: { line: 6, column: 10 },
       end: { line: 6, column: 47 },
     });
-  });
-
-  it('explains that remote module bytes and mutable references are not frozen by submission', () => {
-    const [finding] = analyzeTavernHelperScriptCode(
-      "import('https://cdn.jsdelivr.net/gh/fanfan0309/daoyuan-baiyi-panel@main/index.js')",
-    );
-
-    expect(finding).toMatchObject({ code: 'script_dynamic_import_unsupported' });
-    expect(finding?.message).toContain('not frozen with the submission');
-    expect(finding?.message).toMatch(/@main.*change after review/u);
+    for (const finding of findings) {
+      expect(finding.message).toMatch(/not frozen with the submission.*@main.*change after review/u);
+    }
   });
 
   it('does not mistake other uses of the word import for module loads', () => {

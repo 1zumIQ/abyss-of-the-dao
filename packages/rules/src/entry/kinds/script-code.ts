@@ -167,16 +167,12 @@ function moduleLoads(program: Node): readonly ModuleLoad[] {
     } else if (node.type === 'ImportExpression') {
       loads.push({ code: 'script_dynamic_import_unsupported', start: node.start, end: node.end });
     }
-    const children: Node[] = [];
     for (const value of Object.values(node)) {
       if (Array.isArray(value)) {
-        for (const item of value) if (isNode(item)) children.push(item);
+        for (const item of value) if (isNode(item)) pending.push(item);
       } else if (isNode(value)) {
-        children.push(value);
+        pending.push(value);
       }
-    }
-    for (let index = children.length - 1; index >= 0; index -= 1) {
-      pending.push(children[index]!);
     }
   }
   return loads.sort((left, right) => left.start - right.start);
