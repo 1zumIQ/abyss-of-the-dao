@@ -59,6 +59,7 @@
 }
 
 .c-workshop-overlay__viewport--side-drawer {
+  container-type: inline-size;
   padding: var(--space-3);
 }
 
@@ -163,7 +164,24 @@
   gap: var(--space-1) var(--space-3);
   min-height: 3rem;
   padding-block: var(--space-2);
-  padding-inline-end: var(--space-6);
+  padding-inline: var(--space-3);
+}
+
+/* Side drawers and their companion cards share one compact header rhythm. */
+.c-workshop-overlay__surface--side-drawer > .c-workshop-overlay__header {
+  min-block-size: 3rem;
+  align-content: center;
+  padding: var(--space-2) var(--space-12) var(--space-2) var(--space-3);
+  border-start-start-radius: inherit;
+  border-start-end-radius: inherit;
+}
+
+.c-workshop-overlay__surface--side-drawer > .c-workshop-overlay__header > .c-workshop-overlay__title {
+  font-size: var(--text-md);
+}
+
+.c-workshop-overlay__surface--side-drawer > .c-workshop-overlay__body {
+  padding: var(--space-3);
 }
 
 .c-workshop-overlay__card > .c-workshop-overlay__header > .c-workshop-overlay__description {
@@ -245,6 +263,11 @@
   height: 1.125rem;
 }
 
+.c-workshop-overlay__surface--side-drawer > .c-drawer__close.c-workshop-overlay__close {
+  top: var(--space-2);
+  right: var(--space-2);
+}
+
 @media (max-width: 40rem) {
   .c-workshop-overlay__surface--drawer[data-side="right"] {
     /* Stay anchored to the top/bottom/right edges of the viewport; leave a thin visible
@@ -266,10 +289,6 @@
 
   .c-workshop-overlay__body {
     padding: var(--space-3) var(--space-5) var(--space-5);
-  }
-
-  .c-workshop-overlay__card > .c-workshop-overlay__header {
-    padding-inline-end: var(--space-4);
   }
 
   .c-workshop-overlay__footer {
