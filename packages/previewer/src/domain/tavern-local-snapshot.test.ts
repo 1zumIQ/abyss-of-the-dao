@@ -4,6 +4,7 @@ import {
   encodeWorkshopTavernSnapshotBytesV3,
   encodeWorkshopTavernSnapshotBytes,
   normalizeWorkshopTavernSnapshot,
+  WORKSHOP_TAVERN_READ_LIMITS,
 } from '@daoyuan/domain/tavern';
 import { observeTavernHelperScriptTreesV1 } from '@daoyuan/domain/tavern/helper-script';
 
@@ -169,34 +170,38 @@ describe('Workshop Tavern local snapshot projection', () => {
     });
   });
 
-  it('accepts more than the file-import byte budget through the unknown snapshot entry', () => {
+  it('accepts a snapshot above the former 64 MiB ceiling through the unknown snapshot entry', () => {
     const input = snapshot();
     const template = input.worldbookEntries[0]!;
     input.worldbookEntries = Array.from({ length: 24 }, (_, index) => ({
       ...template,
       sourceId: `source_large_${index}`,
-      entry: { ...template.entry, uid: index, content: '中'.repeat(256 * 1_024) },
+      entry: { ...template.entry, uid: index, content: '中'.repeat(1_024 * 1_024) },
     }));
 
     const local = createLocalSnapshotFromWorkshopTavern(input);
 
-    expect(local.resourceUsage.utf8Bytes).toBeGreaterThan(16 * 1_024 * 1_024);
+    expect(local.resourceUsage.utf8Bytes).toBeGreaterThan(64 * 1_024 * 1_024);
     expect(local.projection.worldbooks).toHaveLength(24);
     expect(local.projection.worldbooks[23]?.contentIdentity.value).toMatchObject({
-      content: { content: '中'.repeat(256 * 1_024) },
+      content: { content: '中'.repeat(1_024 * 1_024) },
     });
   });
 
   it('rejects an unknown snapshot whose canonical bytes exceed the Tavern budget', () => {
     const input = snapshot();
     const template = input.worldbookEntries[0]!;
-    input.worldbookEntries = Array.from({ length: 24 }, (_, index) => ({
+    const content = '中'.repeat(1_024 * 1_024);
+    const entries = Math.floor(WORKSHOP_TAVERN_READ_LIMITS.snapshotBytes / new TextEncoder().encode(content).byteLength) + 1;
+    input.worldbookEntries = Array.from({ length: entries }, (_, index) => ({
       ...template,
       sourceId: `source_oversized_${index}`,
-      entry: { ...template.entry, uid: index, content: '中'.repeat(1_024 * 1_024) },
+      entry: { ...template.entry, uid: index, content },
     }));
 
-    expect(() => createLocalSnapshotFromWorkshopTavern(input)).toThrow();
+    expect(() => createLocalSnapshotFromWorkshopTavern(input)).toThrowError(
+      expect.objectContaining({ resource: 'snapshotBytes', limit: WORKSHOP_TAVERN_READ_LIMITS.snapshotBytes }),
+    );
   });
 
   it('validates the current text and combined-entry limits on unknown snapshots', () => {

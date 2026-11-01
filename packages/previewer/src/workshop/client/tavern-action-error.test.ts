@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { presentWorkshopTavernActionError } from './tavern-action-error';
+import { presentWorkshopTavernActionError, shouldReportWorkshopTavernActionError } from './tavern-action-error';
 import {
   WorkshopTavernBridgeActionError,
   WorkshopTavernBridgeTransportError,
@@ -125,6 +125,21 @@ describe('Tavern action failure presentation', () => {
       new WorkshopTavernBridgeActionError('host-incompatible', false, {
         stage: 'content-projection',
       }))).toContain("Local Tavern data cannot be read safely");
+  });
+
+  it('still reports validation faults and failures after writing', () => {
+    const errors = [
+      new WorkshopTavernBridgeActionError('verification-failed', false, {
+        stage: 'artifact-verification', field: 'artifacts', reason: 'artifact-invalid',
+      }),
+      new WorkshopTavernBridgeActionError('partial-apply', true, {
+        stage: 'apply-final-verification', field: 'snapshot', reason: 'size-limit-exceeded',
+      }),
+      new WorkshopTavernBridgeActionError('verification-failed', true, {
+        stage: 'target-materialization', field: 'snapshot', reason: 'size-limit-exceeded',
+      }),
+    ];
+    for (const error of errors) expect(shouldReportWorkshopTavernActionError(error)).toBe(true);
   });
 
   it.each([['unexpected-error' as const], [undefined]])('does not claim later local changes when final verification reason is %s', (reason) => {

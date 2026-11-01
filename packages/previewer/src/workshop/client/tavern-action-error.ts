@@ -464,11 +464,14 @@ export function shouldReportWorkshopTavernActionError(
   if (error instanceof WorkshopTavernSessionTerminatedError) return false;
   if (!(error instanceof WorkshopTavernBridgeActionError)) return true;
   switch (error.controllerCode) {
+    case 'verification-failed':
+      return error.partial
+        || error.diagnostic?.field !== 'snapshot'
+        || error.diagnostic.reason !== 'size-limit-exceeded';
     case 'apply-outcome-unknown':
     case 'host-incompatible':
     case 'input-invalid':
     case 'partial-apply':
-    case 'verification-failed':
     case 'write-failed':
       return true;
     case 'busy':
