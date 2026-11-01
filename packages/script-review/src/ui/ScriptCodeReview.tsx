@@ -1,12 +1,13 @@
 'use client';
 
-import { FileCode2, WrapText } from 'lucide-react';
+import { ChevronDown, ChevronUp, FileCode2, WrapText } from 'lucide-react';
 import { Fragment, useEffect, useId, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 
 import { useTranslations } from '@daoyuan/i18n/react';
 import { SafeMarkdown } from '@daoyuan/registry/ui/SafeMarkdown';
 import {
   buildScriptReviewCodeHunks,
+  buildScriptReviewSourceHunk,
   type ScriptReviewCodeHunk,
   type ScriptReviewCommentView,
   type ScriptReviewMarkedText,
@@ -132,11 +133,6 @@ function InlineComment({ attemptId, comment }: Readonly<{ attemptId: string; com
   );
 }
 
-function SkippedLines({ count }: Readonly<{ count: number }>) {
-  const t = useTranslations(scriptReviewMessages);
-  return count === 0 ? null : <p className="c-script-review-code__gap">{t('comment.skipped', { count })}</p>;
-}
-
 /** A hunk's code, colored as one text so tokens spanning its comments stay whole. */
 function CodeHunk({ attemptId, hunk, wrap }: Readonly<{ attemptId: string; hunk: ScriptReviewCodeHunk; wrap: boolean }>) {
   const code = hunkLines(hunk).map(({ text }) => markedPlainText(text)).join('\n');
@@ -144,7 +140,6 @@ function CodeHunk({ attemptId, hunk, wrap }: Readonly<{ attemptId: string; hunk:
   let lineIndex = 0;
   return (
     <>
-      <SkippedLines count={hunk.skippedBefore} />
       {hunk.segments.map(({ lines, comments }) => (
         <Fragment key={lines[0]!.number}>
           {/* The shared scroller holds keyboard focus, so a line never scrolls alone. */}
@@ -192,12 +187,38 @@ function ViewCode({ attemptId, entryId, name, comments }: Readonly<{
   const t = useTranslations(scriptReviewMessages);
   const titleId = useId();
   const [wrap, setWrap] = useState(false);
+  const [expandedGaps, setExpandedGaps] = useState<ReadonlySet<number>>(() => new Set());
   const view = comments[0]!.view;
   const { source, settled } = useScriptSource(entryId, view.kind === 'original');
   const { hunks, skippedAfter } = useMemo(() => buildScriptReviewCodeHunks(comments, source), [comments, source]);
-  const lines = hunks.flatMap(hunkLines);
+  const parts = useMemo(() => {
+    const sourceLines = source?.split('\n') ?? [];
+    const result: {
+      key: string;
+      hunk: ScriptReviewCodeHunk | null;
+      gap?: { first: number; count: number };
+    }[] = [];
+    function addGap(first: number, count: number) {
+      result.push({
+        key: `gap:${first}`,
+        gap: { first, count },
+        hunk: count === 1 || expandedGaps.has(first)
+          ? buildScriptReviewSourceHunk(sourceLines, first, count)
+          : null,
+      });
+    }
+    hunks.forEach((hunk, index) => {
+      if (hunk.inContext && hunk.skippedBefore > 0) {
+        addGap(hunk.segments[0]!.lines[0]!.number - hunk.skippedBefore, hunk.skippedBefore);
+      }
+      result.push({ key: `hunk:${index}`, hunk });
+    });
+    if (skippedAfter > 0) addGap(sourceLines.length - skippedAfter + 1, skippedAfter);
+    return result;
+  }, [hunks, skippedAfter, source, expandedGaps]);
+  const lines = parts.flatMap(({ hunk }) => hunk === null ? [] : hunkLines(hunk));
   const flagged = comments.some(({ title, snippet }) => title.flagged || snippet.flagged) || lines.some(({ text }) => text.flagged);
-  const gutter = String(Math.max(...lines.map(({ number }) => number))).length;
+  const gutter = String(lines.reduce((last, { number }) => Math.max(last, number), 1)).length;
   const wrapLabel = t('comment.wrap');
   return (
     <section aria-labelledby={titleId}>
@@ -240,8 +261,34 @@ function ViewCode({ attemptId, entryId, name, comments }: Readonly<{
           tabIndex={0}
         >
           <div className="c-script-review-code__rows">
-            {hunks.map((hunk, index) => <CodeHunk attemptId={attemptId} hunk={hunk} key={index} wrap={wrap} />)}
-            <SkippedLines count={skippedAfter} />
+            {parts.map(({ key, hunk, gap }) => (
+              <Fragment key={key}>
+                {gap && gap.count > 1 ? (
+                  <Button
+                    aria-controls={`${titleId}-${key}`}
+                    aria-expanded={hunk !== null}
+                    className="c-script-review-code__gap"
+                    onClick={() => {
+                      setExpandedGaps((current) => {
+                        const next = new Set(current);
+                        if (next.has(gap.first)) next.delete(gap.first);
+                        else next.add(gap.first);
+                        return next;
+                      });
+                    }}
+                    size="sm"
+                    type="button"
+                    variant="ghost"
+                  >
+                    {hunk === null ? <ChevronDown aria-hidden="true" data-icon="inline-start" /> : <ChevronUp aria-hidden="true" data-icon="inline-start" />}
+                    {t(hunk === null ? 'comment.expand' : 'comment.collapse', { count: gap.count })}
+                  </Button>
+                ) : null}
+                <div hidden={hunk === null} id={gap ? `${titleId}-${key}` : undefined}>
+                  {hunk === null ? null : <CodeHunk attemptId={attemptId} hunk={hunk} wrap={wrap} />}
+                </div>
+              </Fragment>
+            ))}
           </div>
         </div>
       </CodeBlock>
@@ -268,6 +315,6 @@ export function ScriptCodeReview({ attemptId, script }: Readonly<{
     return byView;
   }, [script.comments]);
   return [...views].map(([key, comments]) => (
-    <ViewCode attemptId={attemptId} comments={comments} entryId={script.entryId} key={key} name={script.name} />
+    <ViewCode attemptId={attemptId} comments={comments} entryId={script.entryId} key={`${attemptId}:${key}`} name={script.name} />
   ));
 }

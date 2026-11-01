@@ -465,6 +465,35 @@ test('wide review columns keep independent wheel scrolling', async ({ page }) =>
   expect(await page.evaluate(() => scrollY)).toBe(pageScroll);
 });
 
+for (const width of [390, 1440]) {
+  test(`review source gaps expand and collapse with the keyboard at ${width}px`, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await open(page, width, '/review-submission?scripts');
+    await page.getByRole('button', { name: 'Review workspace', exact: true }).click();
+    const drawer = page.getByRole('dialog', { name: 'Review workspace', exact: true });
+    const sync = drawer.getByRole('region', { name: /^Chat sync .* · Original source$/ });
+    const expand = sync.getByRole('button', { name: 'Show 2 hidden lines', exact: true });
+    await expand.focus();
+    await page.keyboard.press('Enter');
+    const collapse = sync.getByRole('button', { name: 'Hide 2 lines', exact: true });
+    await expect(collapse).toHaveAttribute('aria-expanded', 'true');
+    await expect(sync.getByRole('group', { name: 'Code snippet', exact: true }))
+      .toContainText('// Keeps a copy of the chat.');
+    await collapse.focus();
+    await page.keyboard.press('Space');
+    await expect(expand).toHaveAttribute('aria-expanded', 'false');
+    await expect(expand).toBeFocused();
+    await expect(sync.getByRole('group', { name: 'Code snippet', exact: true }))
+      .not.toContainText('// Keeps a copy of the chat.');
+    const badge = drawer.getByRole('region', { name: /^Round badge .* · Original source$/ });
+    await expect(badge.getByRole('group', { name: 'Code snippet', exact: true })).toContainText('});');
+    await expect(badge.getByRole('button', { name: /^Show 1 / })).toHaveCount(0);
+    const derived = drawer.getByRole('region', { name: /^Round badge .* · Derived view/ });
+    await expect(derived).toContainText('Only the cited excerpt is available');
+    await expect(derived.getByRole('button', { name: /^(Show|Hide) \d+ /u })).toHaveCount(0);
+  });
+}
+
 for (const width of [320, 390]) {
   test(`review workspace and content stay within a ${width}px mobile viewport`, async ({ page }) => {
     await open(page, width, '/review-submission');
