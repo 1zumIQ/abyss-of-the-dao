@@ -1453,7 +1453,7 @@ describe('EntryWorkspace Tavern Helper scripts', () => {
     entryId: scriptId, type: 'script', localId: null, label: 'Round counter', order: 0,
   } as const;
   const scriptList = (revision = 1) => entryList(revision, [...initialEntries, scriptSummary]);
-  function scriptReadModel(revision = 1): WorkshopAuthoringEntryReadModel {
+  function scriptReadModel(revision = 1) {
     return {
       draftId,
       revision,
@@ -1471,7 +1471,7 @@ describe('EntryWorkspace Tavern Helper scripts', () => {
           export_with: { data: true, button: true },
         },
       },
-    };
+    } satisfies WorkshopAuthoringEntryReadModel;
   }
 
   it('offers script creation and import only while script editing is available', () => {
@@ -1538,7 +1538,6 @@ describe('EntryWorkspace Tavern Helper scripts', () => {
   ])('shows advisory code feedback without preventing a save: %s', async (content, warning) => {
     const user = userEvent.setup();
     const initial = scriptReadModel();
-    if (initial.entry.type !== 'script') throw new Error('Expected script fixture');
     initial.entry.content.content = content;
     renderWorkspace({
       scriptEditingEnabled: true, initialList: scriptList(), initialEntry: initial,
@@ -1547,9 +1546,10 @@ describe('EntryWorkspace Tavern Helper scripts', () => {
     expect(screen.getByRole('button', { name: warning })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Disable recursion for all entries' }))
       .not.toBeInTheDocument();
-    const name = screen.getByRole('textbox', { name: 'Script name' });
-    await user.clear(name);
-    await user.type(name, 'Updated panel');
+    const editedContent = `${content}\n// Updated script`;
+    await user.click(screen.getByRole('textbox', { name: 'Code' }));
+    await user.keyboard('{Control>}a{/Control}');
+    await user.paste(editedContent);
     const save = screen.getByRole('button', { name: 'Save changes now' });
     expect(save).toBeEnabled();
     await user.click(save);
@@ -1557,7 +1557,7 @@ describe('EntryWorkspace Tavern Helper scripts', () => {
     await waitFor(() => expect(api.updateEntry).toHaveBeenCalledWith(expect.objectContaining({
       draftId,
       entryId: scriptId,
-      entry: { type: 'script', content: expect.objectContaining({ content }) },
+      entry: { type: 'script', content: expect.objectContaining({ content: editedContent }) },
     })));
   });
 
