@@ -13,8 +13,18 @@ import {
 import type { ScriptReviewAgentSettings } from '@daoyuan/script-review/domain/agent-settings';
 import type { ScriptReviewSubject } from '@daoyuan/script-review/server/persistence';
 
+import {
+  SCRIPT_REVIEW_AGENT_CLASSIFIER_CALLS,
+  SCRIPT_REVIEW_CLASSIFIER_TOOL,
+  scriptReviewAgentClassifierFiles,
+  scriptReviewClassifierInputPath,
+} from './agent-classifier';
 import { agentAnswerIssueLines } from './agent-conversation';
-import { SCRIPT_REVIEW_QUESTION_SET_ID, SCRIPT_REVIEW_RISK_QUESTIONS } from './classifier';
+import {
+  SCRIPT_REVIEW_CLASSIFIER_REQUEST_BUDGET,
+  SCRIPT_REVIEW_QUESTION_SET_ID,
+  SCRIPT_REVIEW_RISK_QUESTIONS,
+} from './classifier';
 import {
   SCRIPT_REVIEW_DERIVED_VIEW_ROOT,
   SCRIPT_REVIEW_MATERIALS_ROOT,
@@ -39,9 +49,9 @@ export const SCRIPT_REVIEW_COMMAND_TOOL = 'run_command';
 
 /**
  * The only tools a review turn may call, beside the SDK's final-answer tool:
- * reading and searching the review workspace, checking a draft, and running
- * commands in the sandbox. Nothing changes the review workspace, and a command
- * reaches only its own container.
+ * reading and searching the review workspace, checking a draft, running
+ * commands in the sandbox and classifying chosen lines. Nothing changes the
+ * review workspace, and a command reaches only its own container.
  */
 const SCRIPT_REVIEW_AGENT_TOOLS: ReadonlySet<string> = new Set([
   'read',
@@ -50,11 +60,12 @@ const SCRIPT_REVIEW_AGENT_TOOLS: ReadonlySet<string> = new Set([
   'grep',
   SCRIPT_REVIEW_ANSWER_CHECK_TOOL,
   SCRIPT_REVIEW_COMMAND_TOOL,
+  SCRIPT_REVIEW_CLASSIFIER_TOOL,
 ]);
 
-/** Whether a review turn may offer or run a tool. */
-export function scriptReviewAgentToolAllowed(name: string): boolean {
-  return SCRIPT_REVIEW_AGENT_TOOLS.has(name);
+/** Whether a review turn offers and may run a tool: the classifier only when classification was left to the Agent. */
+export function scriptReviewAgentToolOffered(name: string, classifies: boolean): boolean {
+  return SCRIPT_REVIEW_AGENT_TOOLS.has(name) && (classifies || name !== SCRIPT_REVIEW_CLASSIFIER_TOOL);
 }
 
 /**
@@ -81,6 +92,8 @@ export type ScriptReviewAgentPreparation = Readonly<{
   settings: ScriptReviewAgentSettings;
   answerContext: ScriptReviewAgentAnswerContext;
   files: readonly ScriptReviewAgentFile[];
+  /** Whether the turn offers the classifier, because classification was left to the Agent. */
+  classifies: boolean;
 }>;
 
 function json(value: unknown): string {
@@ -97,8 +110,9 @@ export function scriptReviewAgentMaterials(input: Readonly<{
   evidence: ScriptReviewEvidence;
   classification: ScriptReviewClassification | null;
   stages: ScriptReviewPreAgentStages;
+  classifies: boolean;
 }>): readonly ScriptReviewAgentFile[] {
-  const { subject, evidence, classification } = input;
+  const { subject, evidence, classification, classifies } = input;
   const index = [
     '# Script review materials',
     '',
@@ -125,9 +139,14 @@ export function scriptReviewAgentMaterials(input: Readonly<{
     subject.readme === null ? '- The submitted package has no README.' : '- `package/README.md`: submitted package claims, not the SDK README',
     '- `evidence/stages.json`: check outcomes and limitations; no findings does not mean a successful scan',
     `- \`evidence/tool-findings.json\`: ${evidence.comments.length} JS-X-Ray leads; severity/evidence labels describe detected patterns, not proven harm`,
-    classification === null
-      ? '- No classifier hints are available; see stage outcomes and review every script unclassified.'
-      : '- `evidence/classifier-hints.json`: classifier risk probabilities',
+    classification !== null
+      ? '- `evidence/classifier-hints.json`: classifier risk probabilities'
+      : classifies
+        ? `- No script was classified: one exceeds the classifier's budget (see \`evidence/stages.json\`). \`${SCRIPT_REVIEW_CLASSIFIER_TOOL}\``
+          + ' classifies lines you choose from one view of a script, with that script\'s other evidence; requests stay within'
+          + ` ${SCRIPT_REVIEW_CLASSIFIER_REQUEST_BUDGET} bytes, and an attempt has ${SCRIPT_REVIEW_AGENT_CLASSIFIER_CALLS} calls.`
+          + ` \`${scriptReviewClassifierInputPath('<entryId>')}\` shows what it sends besides the lines and the questions it answers.`
+        : '- No classifier hints are available; see stage outcomes and review every script unclassified.',
     '',
     `Paths are relative to \`${SCRIPT_REVIEW_MATERIALS_ROOT}\`; derived views live under \`${SCRIPT_REVIEW_DERIVED_VIEW_ROOT}\`.`,
     '',
@@ -152,6 +171,7 @@ export function scriptReviewAgentMaterials(input: Readonly<{
     ]),
     { path: 'evidence/tool-findings.json', content: json(evidence.comments) },
     { path: 'evidence/stages.json', content: json(input.stages) },
+    ...(classifies ? scriptReviewAgentClassifierFiles(input) : []),
     ...(classification === null ? [] : [{
       path: 'evidence/classifier-hints.json',
       content: json({

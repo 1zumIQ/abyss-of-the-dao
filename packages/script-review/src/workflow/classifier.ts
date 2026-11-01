@@ -2,15 +2,20 @@ import 'server-only';
 
 import { z } from 'zod';
 
-import type { ScriptReviewComment } from '@daoyuan/script-review/domain/report';
 import type { ScriptReviewSubject, ScriptReviewSubjectScript } from '@daoyuan/script-review/server/persistence';
 
-import type { SCRIPT_REVIEW_MODEL_REQUEST_RETRY, ScriptReviewPreAgentStages, ScriptReviewToolStage } from './stages';
+import {
+  SCRIPT_REVIEW_MODEL_REQUEST_RETRY,
+  type ScriptReviewEvidence,
+  type ScriptReviewPreAgentStages,
+  type ScriptReviewToolStage,
+} from './stages';
 
 /**
- * The risk classifier: OpenAI Decisions on `gpt-6-luna`, which the Workflow
- * calls through Cloudflare AI Gateway as the Workers AI model
- * `openai/decisions`. Every report records the model it answers with.
+ * The risk classifier: OpenAI Decisions on `gpt-6-luna`, which the Workflow,
+ * and the Agent for a script beyond its budget, call through Cloudflare AI
+ * Gateway as the Workers AI model `openai/decisions`. Every report records
+ * the model it answers with.
  */
 export const SCRIPT_REVIEW_CLASSIFIER_MODEL = 'openai/decisions';
 export const SCRIPT_REVIEW_MODELS = Object.freeze([
@@ -19,12 +24,17 @@ export const SCRIPT_REVIEW_MODELS = Object.freeze([
 const [{ id: CLASSIFICATION_MODEL_ID }] = SCRIPT_REVIEW_MODELS;
 
 /**
- * `gpt-6-luna` reads at most 922,000 input tokens. Byte-level tokens never
- * outnumber UTF-8 bytes, so a request within this many bytes always fits and
- * is never truncated; a script whose request is larger is classified in
- * parts that each fit.
+ * `gpt-6-luna` reads at most 922,000 input tokens, and byte-level tokens never
+ * outnumber UTF-8 bytes. A request whose serialized UTF-8 size is within this
+ * budget, about nine tenths of that window, always fits and is never
+ * truncated. A script whose whole request is larger is not split: the Agent
+ * classifies the line ranges it chooses, each within the same budget.
  */
-export const SCRIPT_REVIEW_CLASSIFIER_MAX_INPUT_BYTES = 922_000;
+export const SCRIPT_REVIEW_CLASSIFIER_MAX_REQUEST_BYTES = 828_000;
+export const SCRIPT_REVIEW_CLASSIFIER_REQUEST_BUDGET = SCRIPT_REVIEW_CLASSIFIER_MAX_REQUEST_BYTES.toLocaleString('en-US');
+
+/** The gateway timeout of each classifier request attempt. */
+export const SCRIPT_REVIEW_CLASSIFIER_REQUEST_MS = 60_000;
 
 /** Identifies the fixed question set; changing a question needs a new ID and reassessment of the threshold. */
 export const SCRIPT_REVIEW_QUESTION_SET_ID = 'script-review-risk-v2';
@@ -85,180 +95,103 @@ export type ScriptReviewDecisionsRequest = Readonly<{
   questions: typeof SCRIPT_REVIEW_RISK_QUESTIONS;
 }>;
 
-/** One script and the evidence its classification carries. */
-export type ScriptReviewClassifierScript = Readonly<{
-  code: string;
-  startLine: number;
-  fields: Omit<ScriptReviewSubjectScript, 'entryId' | 'content'>;
-  package: Pick<ScriptReviewSubject, 'summary' | 'readme'>;
-  stages: Pick<ScriptReviewPreAgentStages, ScriptReviewToolStage>;
-  findings: readonly ScriptReviewComment[];
-}>;
+/** One script's evidence as the text parts that follow the classified code in its requests. */
+export type ScriptReviewClassifierContext = readonly InputText[];
 
 /**
- * Everything a request carries besides the module text: the tool findings,
- * the author claims and script fields, and the tool stage outcomes. Only
- * derived findings need snippets: their code is not otherwise in the request.
+ * Everything a request carries besides the code: the tool findings, the
+ * author claims and script fields, and the tool stage outcomes. Only derived
+ * findings need snippets: their code is not otherwise in the request.
  * Original-view findings locate the authored content, so their lines are
- * rebased onto the module text, which starts at `startLine`; derived views
- * keep their own locations.
+ * rebased onto the classified text, which starts at authored line
+ * `startLine`; derived views keep their own locations.
  */
-function contextTexts(script: ScriptReviewClassifierScript): readonly InputText[] {
-  const lineShift = script.startLine - 1;
-  const findings = script.findings.map(({ title, view, location, explanation, snippet }) => ({
-    title,
-    view: view.kind === 'original' ? 'original' : view.derivedViewId,
-    location: view.kind === 'original'
-      ? { ...location, startLine: location.startLine - lineShift, endLine: location.endLine - lineShift }
-      : location,
-    explanation,
-    ...(view.kind === 'derived' ? { snippet } : {}),
-  }));
+export function scriptReviewClassifierContext(
+  script: ScriptReviewSubjectScript,
+  input: Readonly<{
+    subject: Pick<ScriptReviewSubject, 'summary' | 'readme'>;
+    evidence: Pick<ScriptReviewEvidence, 'comments'>;
+    stages: Pick<ScriptReviewPreAgentStages, ScriptReviewToolStage>;
+  }>,
+  startLine: number,
+): ScriptReviewClassifierContext {
+  const { entryId, content: _content, ...fields } = script;
+  const { subject, evidence, stages } = input;
+  const lineShift = startLine - 1;
+  const findings = evidence.comments.filter((comment) => comment.entryId === entryId)
+    .map(({ title, view, location, explanation, snippet }) => ({
+      title,
+      view: view.kind === 'original' ? 'original' : view.derivedViewId,
+      location: view.kind === 'original'
+        ? { ...location, startLine: location.startLine - lineShift, endLine: location.endLine - lineShift }
+        : location,
+      explanation,
+      ...(view.kind === 'derived' ? { snippet } : {}),
+    }));
+  const claims = { package: { summary: subject.summary, readme: subject.readme }, script: fields };
+  const toolStages = { original_scan: stages.original_scan, deobfuscation: stages.deobfuscation, derived_scan: stages.derived_scan };
   return [
     { type: 'input_text', text: `Static-analysis findings (JSON):\n${JSON.stringify(findings)}` },
-    { type: 'input_text', text: `Author claims and script fields (JSON):\n${JSON.stringify({ package: script.package, script: script.fields })}` },
-    { type: 'input_text', text: `Tool stage outcomes (JSON):\n${JSON.stringify(script.stages)}` },
+    { type: 'input_text', text: `Author claims and script fields (JSON):\n${JSON.stringify(claims)}` },
+    { type: 'input_text', text: `Tool stage outcomes (JSON):\n${JSON.stringify(toolStages)}` },
   ];
 }
 
-function decisionsRequest(source: string, context: readonly InputText[]): ScriptReviewDecisionsRequest {
-  return {
+const utf8 = new TextEncoder();
+
+/** A request within the byte budget, or none: nothing is truncated or split to make one fit. */
+export type ScriptReviewDecisionsRequestResult =
+  | Readonly<{ kind: 'fits'; request: ScriptReviewDecisionsRequest }>
+  | Readonly<{ kind: 'too_large' }>;
+
+/**
+ * The request asking the risk questions of `source` with its context. Every
+ * code unit serializes to at least one byte, so a longer source is too large
+ * without serializing it.
+ */
+function decisionsRequest(source: string, context: ScriptReviewClassifierContext): ScriptReviewDecisionsRequestResult {
+  if (source.length > SCRIPT_REVIEW_CLASSIFIER_MAX_REQUEST_BYTES) return { kind: 'too_large' };
+  const request: ScriptReviewDecisionsRequest = {
     input: [{
       role: 'user',
       content: [{ type: 'input_text', text: FRAMING }, { type: 'input_text', text: source }, ...context],
     }],
     questions: SCRIPT_REVIEW_RISK_QUESTIONS,
   };
+  return utf8.encode(JSON.stringify(request)).byteLength <= SCRIPT_REVIEW_CLASSIFIER_MAX_REQUEST_BYTES
+    ? { kind: 'fits', request }
+    : { kind: 'too_large' };
 }
 
-/** One script's request: its whole Tavern Helper module text and its evidence. */
-export function buildScriptReviewDecisionsRequest(script: ScriptReviewClassifierScript): ScriptReviewDecisionsRequest {
-  return decisionsRequest(`Script source:\n${script.code}`, contextTexts(script));
+/** One script's request: its whole Tavern Helper module text and evidence rebased onto that module. */
+export function buildScriptReviewDecisionsRequest(
+  code: string,
+  context: ScriptReviewClassifierContext,
+): ScriptReviewDecisionsRequestResult {
+  return decisionsRequest(`Script source:\n${code}`, context);
 }
 
-const utf8 = new TextEncoder();
+/** Lines of one view of a script, which the Agent chose to classify. */
+export type ScriptReviewClassifierExcerpt = Readonly<{
+  /** `original` or a derived view ID. */
+  view: string;
+  startLine: number;
+  endLine: number;
+  /** The view's line count. */
+  lines: number;
+  code: string;
+}>;
 
-/** The request's serialized UTF-8 size, which only overstates the model input it carries. */
-export function scriptReviewDecisionsRequestBytes(request: ScriptReviewDecisionsRequest): number {
-  return utf8.encode(JSON.stringify(request)).byteLength;
-}
-
-/**
- * The width in UTF-16 code units of the code point at `index`, and the UTF-8
- * bytes `JSON.stringify` writes for it inside a string. A surrogate pair is
- * one code point; a lone surrogate is written as a `\u` escape.
- */
-function serializedCodePoint(text: string, index: number): Readonly<{ width: 1 | 2; bytes: number }> {
-  const unit = text.charCodeAt(index);
-  if (unit === 0x22 || unit === 0x5c) return { width: 1, bytes: 2 };
-  if (unit < 0x20) {
-    const short = unit === 0x08 || unit === 0x09 || unit === 0x0a || unit === 0x0c || unit === 0x0d;
-    return { width: 1, bytes: short ? 2 : 6 };
-  }
-  if (unit < 0x80) return { width: 1, bytes: 1 };
-  if (unit < 0x800) return { width: 1, bytes: 2 };
-  if (unit >= 0xd800 && unit <= 0xdbff) {
-    const low = text.charCodeAt(index + 1);
-    return low >= 0xdc00 && low <= 0xdfff ? { width: 2, bytes: 4 } : { width: 1, bytes: 6 };
-  }
-  // A low surrogate reached here has no high surrogate before it.
-  if (unit >= 0xdc00 && unit <= 0xdfff) return { width: 1, bytes: 6 };
-  return { width: 1, bytes: 3 };
-}
-
-function segmentHeading(part: number, parts: number, startLine: number, endLine: number): string {
-  return [
-    `Script source, part ${part} of ${parts} (module lines ${startLine}-${endLine}).`,
-    'The script is too large for one request, so each consecutive part is classified separately',
-    'and the highest probability across parts applies to the whole script.',
-    'The findings, claims and stage outcomes cover the whole script.\n',
+/** The Agent's request: the lines it chose, with the whole script's evidence its context carries. */
+export function buildScriptReviewExcerptDecisionsRequest(
+  excerpt: ScriptReviewClassifierExcerpt,
+  context: ScriptReviewClassifierContext,
+): ScriptReviewDecisionsRequestResult {
+  const heading = [
+    `Script source excerpt, lines ${excerpt.startLine}-${excerpt.endLine} of ${excerpt.lines} in view ${excerpt.view}.`,
+    'Only these lines are included; the findings, claims and stage outcomes cover the whole script.',
   ].join(' ');
-}
-
-/** Room left for headings that grow with the part count and line numbers. */
-const SEGMENT_HEADING_RESERVE_BYTES = 512;
-
-type Segment = Readonly<{ start: number; end: number; startLine: number; endLine: number }>;
-
-/**
- * Consecutive parts of `code` whose serialized size is within `room` bytes,
- * each cut at a line end when one falls in its second half.
- */
-function segments(code: string, room: number): Segment[] {
-  const parts: Segment[] = [];
-  let start = 0;
-  let startLine = 1;
-  while (start < code.length) {
-    let end = start;
-    let bytes = 0;
-    let line = startLine;
-    let cut = -1;
-    let cutLine = startLine;
-    while (end < code.length) {
-      const point = serializedCodePoint(code, end);
-      if (bytes + point.bytes > room) break;
-      bytes += point.bytes;
-      end += point.width;
-      if (code.charCodeAt(end - 1) === 0x0a) {
-        line += 1;
-        if (bytes >= room / 2) {
-          cut = end;
-          cutLine = line;
-        }
-      }
-    }
-    if (end < code.length && cut > start) {
-      end = cut;
-      line = cutLine;
-    }
-    // A part that ends with a line feed ends on the line that feed closes.
-    parts.push({ start, end, startLine, endLine: code.charCodeAt(end - 1) === 0x0a ? line - 1 : line });
-    start = end;
-    startLine = line;
-  }
-  return parts;
-}
-
-export type ScriptReviewDecisionsRequests =
-  | Readonly<{ kind: 'whole'; request: ScriptReviewDecisionsRequest }>
-  | Readonly<{ kind: 'parts'; requests: readonly ScriptReviewDecisionsRequest[] }>
-  /** The evidence besides the code leaves too little room for it. */
-  | Readonly<{ kind: 'too_large' }>;
-
-/**
- * Every request that classifies one script. A script whose whole request fits
- * the byte bound is one request. A larger one is split into consecutive parts
- * of its module text, each sent with all of the script's evidence, so every
- * byte is sent and nothing is truncated. Sizes come from one scan of the code;
- * only the requests without code are serialized to measure them.
- */
-export function buildScriptReviewDecisionsRequests(script: ScriptReviewClassifierScript): ScriptReviewDecisionsRequests {
-  const context = contextTexts(script);
-  const { code } = script;
-  let codeBytes = 0;
-  for (let index = 0; index < code.length;) {
-    const point = serializedCodePoint(code, index);
-    codeBytes += point.bytes;
-    index += point.width;
-  }
-  const wholeBytes = scriptReviewDecisionsRequestBytes(decisionsRequest('Script source:\n', context)) + codeBytes;
-  if (wholeBytes <= SCRIPT_REVIEW_CLASSIFIER_MAX_INPUT_BYTES) {
-    return { kind: 'whole', request: decisionsRequest(`Script source:\n${code}`, context) };
-  }
-
-  const room = SCRIPT_REVIEW_CLASSIFIER_MAX_INPUT_BYTES - SEGMENT_HEADING_RESERVE_BYTES
-    - scriptReviewDecisionsRequestBytes(decisionsRequest('', context));
-  if (room < SCRIPT_REVIEW_CLASSIFIER_MAX_INPUT_BYTES / 2) return { kind: 'too_large' };
-  const parts = segments(code, room);
-  // Headings are ASCII, so their length is their serialized size.
-  const headings = parts.map(({ startLine, endLine }, index) => (
-    segmentHeading(index + 1, parts.length, startLine, endLine)
-  ));
-  if (headings.some((heading) => heading.length > SEGMENT_HEADING_RESERVE_BYTES)) return { kind: 'too_large' };
-  return {
-    kind: 'parts',
-    requests: parts.map(({ start, end }, index) => decisionsRequest(headings[index]! + code.slice(start, end), context)),
-  };
+  return decisionsRequest(`${heading}\n${excerpt.code}`, context);
 }
 
 // Third-party API JSON, decoded at the boundary (schema evolution §1). The
@@ -324,3 +257,18 @@ export type ScriptReviewClassifier = Readonly<{
     retries: typeof SCRIPT_REVIEW_MODEL_REQUEST_RETRY;
   }>): Promise<ScriptReviewClassifierResult>;
 }>;
+
+/** Calls and decodes the classifier under the same policy for the stage and the Agent's tool. */
+export async function classifyScriptReviewRequest(
+  classifier: ScriptReviewClassifier,
+  input: Readonly<{ attemptId: string; entryId: string; request: ScriptReviewDecisionsRequest }>,
+): Promise<ScriptReviewDecisionsAnswer | Readonly<{ kind: 'unavailable' }>> {
+  const result = await classifier.decide({
+    model: SCRIPT_REVIEW_CLASSIFIER_MODEL,
+    request: input.request,
+    metadata: { attemptId: input.attemptId, entryId: input.entryId, questionSetId: SCRIPT_REVIEW_QUESTION_SET_ID },
+    timeoutMs: SCRIPT_REVIEW_CLASSIFIER_REQUEST_MS,
+    retries: SCRIPT_REVIEW_MODEL_REQUEST_RETRY,
+  });
+  return result.kind === 'unavailable' ? result : decodeScriptReviewDecisions(result.body);
+}

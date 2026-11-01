@@ -190,10 +190,12 @@ export function createScriptReviewAgentStage<Transaction>(
       const prepared = await step.do('prepare workspace', async () => {
         const subject = await readScriptReviewSubject(options, input);
         if (subject === null) return 'source_unavailable';
+        const classifies = input.stages.classification.outcome === 'not_applicable';
         const sandboxed = await runtime.prepare({
           settings,
           answerContext,
-          files: scriptReviewAgentMaterials({ attemptId: input.attemptId, subject, evidence, classification, stages: input.stages }),
+          files: scriptReviewAgentMaterials({ attemptId: input.attemptId, subject, evidence, classification, stages: input.stages, classifies }),
+          classifies,
         });
         return sandboxed ? 'prepared' : 'sandbox_unavailable';
       });
