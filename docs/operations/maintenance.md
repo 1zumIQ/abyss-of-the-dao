@@ -74,8 +74,10 @@ Catalog `generatedAt` is the newest Git committer timestamp across the registere
 card/image inputs and tracked shared catalog inputs. History follows byte-identical
 renames, ignoring the move itself; an edit, including an edited rename, still
 counts. Merge resolutions that change the input relative to every parent count
-as edits; ordinary merges retain the source timestamp. Rebuilding unchanged
-inputs must preserve the committed catalog bytes.
+as edits; ordinary merges retain the source timestamp. Each merge parent is
+compared with exact-rename detection, so an edit on one branch retains its date
+when another branch moves that input. Rebuilding unchanged inputs must preserve
+the committed catalog bytes.
 Package moves previously caused timestamp-only drift in 24 files (#409), because
 the lookup stopped at the new path's creation rather than its content history.
 
