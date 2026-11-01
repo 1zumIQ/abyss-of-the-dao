@@ -160,6 +160,7 @@
     "esbuild": "catalog:",
     "eslint": "catalog:",
     "jsdom": "catalog:",
+    "miniflare": "catalog:",
     "pg": "catalog:",
     "tailwindcss": "catalog:",
     "tsrs": "catalog:",

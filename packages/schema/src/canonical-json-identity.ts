@@ -26,15 +26,3 @@ export function canonicalJsonIdentity(value: unknown): Readonly<{
 export function canonicalJsonSha256(value: unknown): string {
   return sha256Utf8(requireCanonicalJson(value));
 }
-
-/** Hash/size checks must not retain the full serialized payload in their result. */
-export function canonicalJsonDigest(value: unknown): Readonly<{
-  sha256: string;
-  payloadBytes: number;
-}> {
-  const canonicalJson = requireCanonicalJson(value);
-  return Object.freeze({
-    sha256: sha256Utf8(canonicalJson),
-    payloadBytes: Buffer.byteLength(canonicalJson, 'utf8'),
-  });
-}
