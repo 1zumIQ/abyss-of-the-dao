@@ -2,6 +2,7 @@
    Notices, fact lists, action feedback and monospace text use the shared
    c-workshop-notice, c-facts, c-feedback-text and c-mono classes. */
 .c-script-review {
+  --script-review-flow-edge-size: 0.75rem;
   --script-review-scale: linear-gradient(90deg, var(--info), var(--warning) 55%, var(--error));
 
   container: script-review / inline-size;
@@ -54,7 +55,7 @@
 
 .c-script-review__board {
   display: grid;
-  flex: 1 1 auto;
+  flex: 0 0 auto;
   align-content: start;
   gap: var(--space-3);
   min-width: 0;
@@ -67,48 +68,85 @@
   gap: var(--space-1);
 }
 
+.c-script-review .c-workshop-overlay__body {
+  gap: var(--space-3);
+  padding: var(--space-3);
+  overflow: visible;
+  overscroll-behavior: auto;
+}
+
+/* Stacked analysis is a set of plain sections, not cards inside the drawer.
+   Code blocks keep their own frame; the enclosing workspace owns scrolling. */
+@container script-review (width < 46rem) {
+  .c-script-review__board,
+  .c-script-review__rail {
+    gap: var(--space-5);
+  }
+
+  .c-script-review .c-workshop-overlay__card {
+    overflow: visible;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+
+  .c-script-review__rail > .c-workshop-overlay__card + .c-workshop-overlay__card,
+  .c-script-review__rail + .c-workshop-overlay__card {
+    padding-block-start: var(--space-5);
+    border-block-start: 0.0625rem solid var(--line);
+  }
+
+  .c-script-review .c-workshop-overlay__card > .c-workshop-overlay__header {
+    min-block-size: 0;
+    padding: 0;
+  }
+
+  .c-script-review .c-workshop-overlay__body {
+    padding: var(--space-3) 0 0;
+  }
+}
+
 /* Side cards beside the main card once the space allows, as wide as the drawer
-   they sit with. The risk card takes the height it needs, up to a share of the
-   column, and the checks card takes the rest. */
+   they sit with. Risk and checks always show their full content; only the main
+   comments card owns a vertical scroller. */
 @container script-review (min-width: 46rem) {
   .c-script-review__board:has(> .c-script-review__rail) {
+    flex: 1 1 auto;
     grid-template-columns: var(--workshop-drawer-width) minmax(0, 1fr);
     grid-template-rows: minmax(0, 1fr);
     align-content: stretch;
   }
 
   .c-script-review__rail {
+    --script-review-flow-edge-size: 0.5rem;
+
     display: flex;
     flex-direction: column;
     min-block-size: 0;
   }
 
   .c-script-review__rail > .c-workshop-overlay__card {
-    flex: 1 1 0;
-    min-block-size: 14rem;
+    flex: 0 0 auto;
   }
 
-  .c-script-review__rail > .c-workshop-overlay__card:first-child {
-    flex: 0 1 auto;
-    min-block-size: 0;
-    max-block-size: 45%;
+  .c-script-review__rail > .c-workshop-overlay__card:last-child {
+    flex: 1 0 auto;
   }
 
-  .c-script-review__rail > .c-workshop-overlay__card:first-child > .c-workshop-overlay__body {
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
+  .c-script-review__board > .c-workshop-overlay__card > .c-workshop-overlay__body {
+    overflow-y: auto;
+    overscroll-behavior: contain;
   }
 
   .c-script-review__rail > .c-workshop-overlay__card:last-child > .c-workshop-overlay__body {
     flex: 1 1 auto;
     align-content: stretch;
   }
-}
 
-.c-script-review .c-workshop-overlay__body {
-  gap: var(--space-3);
-  padding: var(--space-3);
+  .c-script-review-flow {
+    line-height: 1.4;
+  }
 }
 
 .c-script-review__section,
@@ -219,18 +257,15 @@
   border-block-end: 0;
 }
 
-.c-script-review-comment,
-.c-script-review-code__cited {
+.c-script-review-comment {
   --script-review-risk: var(--info);
 }
 
-.c-script-review-comment[data-risk="high"],
-.c-script-review-code__cited[data-risk="high"] {
+.c-script-review-comment[data-risk="high"] {
   --script-review-risk: var(--error);
 }
 
-.c-script-review-comment[data-risk="medium"],
-.c-script-review-code__cited[data-risk="medium"] {
+.c-script-review-comment[data-risk="medium"] {
   --script-review-risk: var(--warning);
 }
 
@@ -273,12 +308,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* The rows a comment cites, in the strongest citing risk's tone. */
-.c-script-review-code__cited {
-  background: color-mix(in srgb, var(--script-review-risk) 14%, transparent);
-  box-shadow: inset 0.125rem 0 0 var(--script-review-risk);
-}
-
 /* The strongest routing score beside the card's title. */
 .c-script-review-strongest {
   display: flex;
@@ -311,17 +340,9 @@
   clip-path: inset(0 calc((1 - var(--script-review-score)) * 100%) 0 0 round var(--radius-full));
 }
 
-/* Scripts against questions. The table scrolls under its header however many
-   scripts there are. */
+/* Scripts against questions, shown in full with the rest of the risk section. */
 .c-script-review-matrix {
-  min-block-size: 0;
-  overflow: auto;
-  overscroll-behavior: contain;
-}
-
-.c-script-review-matrix:focus-visible {
-  outline: 0.125rem solid var(--ring);
-  outline-offset: 0.125rem;
+  min-inline-size: 0;
 }
 
 .c-script-review-matrix__table {
@@ -334,9 +355,6 @@
 
 .c-script-review-matrix__corner,
 .c-script-review-matrix__question {
-  position: sticky;
-  inset-block-start: 0;
-  z-index: 1;
   background: color-mix(in srgb, var(--panel) 96%, var(--panel-raised));
   color: var(--text-faint);
   font-weight: 500;
@@ -429,12 +447,12 @@
 }
 
 .c-script-review-flow > .c-script-review-flow__link {
-  flex-basis: 0.75rem;
+  flex-basis: var(--script-review-flow-edge-size);
 }
 
 .c-script-review-flow__link > .c-script-review-flow__edges {
   block-size: auto;
-  min-block-size: 0.75rem;
+  min-block-size: var(--script-review-flow-edge-size);
 }
 
 .c-script-review-flow__lanes {
@@ -543,7 +561,7 @@
 
 .c-script-review-flow__edges {
   position: relative;
-  block-size: 0.75rem;
+  block-size: var(--script-review-flow-edge-size);
 }
 
 /* Out of flow, so the drawing's aspect ratio never sets the edge's height. */

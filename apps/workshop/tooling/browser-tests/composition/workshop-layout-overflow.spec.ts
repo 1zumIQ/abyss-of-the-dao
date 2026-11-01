@@ -4,6 +4,7 @@ import {
   startStaticReactSpa,
   type StaticReactSpa,
 } from '@daoyuan/config/testing/browser-fixture';
+import { readTextContrast } from '@daoyuan/config/testing/text-contrast';
 
 let fixture: StaticReactSpa;
 test.use({ isMobile: false, hasTouch: false });
@@ -342,6 +343,215 @@ test('review failure diagnostics stay open without moving the close button', asy
   expect(Math.abs(after.x - before.x)).toBeLessThan(1);
   expect(Math.abs(after.y - before.y)).toBeLessThan(1);
 });
+
+test('review analysis keeps balanced columns and aligned chrome while resizing', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await open(page, 1220, '/review-submission?scripts');
+  await page.getByRole('button', { name: 'Review workspace', exact: true }).click();
+  const drawer = page.getByRole('dialog', { name: 'Review workspace', exact: true });
+  const risk = drawer.getByRole('region', { name: 'Risk classification', exact: true });
+  const comments = drawer.getByRole('region', { name: /^Code review comments/ });
+
+  // Exercise the minimum, fluid and maximum side-column widths, then shrink again.
+  for (const width of [1220, 1440, 1920, 1220]) {
+    await test.step(`${width}px`, async () => {
+      await page.setViewportSize({ width, height: 900 });
+      await expect(async () => {
+        const [left, middle, right, heading, close, sectionHeading] = await Promise.all([
+          box(risk), box(comments), box(drawer),
+          box(drawer.getByRole('heading', { name: 'Review workspace', exact: true })),
+          box(drawer.getByRole('button', { name: 'Close review workspace', exact: true })),
+          box(drawer.getByRole('heading', { name: 'Dependencies and conflicts', exact: true })),
+        ]);
+        const firstGap = middle.x - left.x - left.width;
+        const secondGap = right.x - middle.x - middle.width;
+        expect(Math.abs(firstGap - secondGap)).toBeLessThanOrEqual(2);
+        expect(Math.abs(left.width - right.width)).toBeLessThanOrEqual(2);
+        expect(middle.width).toBeGreaterThan(left.width);
+        expect(Math.abs(left.y - middle.y)).toBeLessThanOrEqual(2);
+        expect(Math.abs(middle.y - right.y)).toBeLessThanOrEqual(2);
+        expect(Math.abs(left.x - (width - right.x - right.width))).toBeLessThanOrEqual(2);
+        expect(Math.abs(heading.x - sectionHeading.x)).toBeLessThanOrEqual(1);
+        expect(Math.abs(heading.y + heading.height / 2 - close.y - close.height / 2)).toBeLessThanOrEqual(1);
+        await expectNoPageScroll(page);
+      }).toPass({ timeout: 10_000 });
+    });
+  }
+});
+
+for (const theme of ['default', 'dark', 'light']) {
+  test(`review code retains readable syntax colors in the ${theme} theme`, async ({ page }) => {
+    await open(page, 1440, '/review-submission?scripts');
+    await page.evaluate((value) => {
+      if (value !== 'default') document.documentElement.dataset.theme = value;
+    }, theme);
+    await page.getByRole('button', { name: 'Review workspace', exact: true }).click();
+    const token = page.getByRole('region', { name: /^Round badge .* · Original source$/ })
+      .getByRole('group', { name: 'Code snippet', exact: true }).getByText('eval', { exact: true });
+    await expect(token).toBeVisible();
+    const contrast = await readTextContrast(token);
+    expect(contrast.ratio, `${contrast.color} on ${contrast.backgroundColor}`).toBeGreaterThanOrEqual(4.5);
+  });
+}
+
+for (const width of [320, 390, 1024]) {
+  test(`review script source stays focusable and contained at ${width}px`, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await open(page, width, '/review-submission?scripts');
+    await page.getByRole('button', { name: 'Review workspace', exact: true }).click();
+    const drawer = page.getByRole('dialog', { name: 'Review workspace', exact: true });
+    const snippet = drawer.getByRole('region', { name: /^Round badge .* · Original source$/ })
+      .getByRole('group', { name: 'Code snippet', exact: true });
+    await snippet.scrollIntoViewIfNeeded();
+    await expect(snippet).toBeInViewport({ ratio: 0.25 });
+    await snippet.focus();
+    await page.keyboard.press('ArrowRight');
+    await expect(snippet).toBeFocused();
+    if (width < 1024) {
+      await expect.poll(() => snippet.evaluate((element) => element.scrollLeft)).toBeGreaterThan(0);
+    }
+    const bounds = await box(snippet);
+    expect(bounds.x).toBeGreaterThanOrEqual(0);
+    expect(bounds.x + bounds.width).toBeLessThanOrEqual(width);
+    await expectNoPageScroll(page);
+    await drawer.getByRole('button', { name: 'Close review workspace', exact: true }).click();
+    await expect(drawer).toHaveCount(0);
+  });
+}
+
+for (const viewport of [{ width: 390, height: 844 }, { width: 1024, height: 640 }]) {
+  for (const surface of ['risk', 'checks', 'comment'] as const) {
+    test(`review wheel scrolls through ${surface} content at ${viewport.width}px`, async ({ page }) => {
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await page.setViewportSize(viewport);
+      await page.goto(`${fixture.origin}/review-submission?scripts`);
+      await page.getByRole('button', { name: 'Review workspace', exact: true }).click();
+      const drawer = page.getByRole('dialog', { name: 'Review workspace', exact: true });
+      const target = surface === 'risk'
+        ? drawer.getByRole('region', { name: 'Risk classification', exact: true }).getByRole('rowheader').first()
+        : surface === 'checks'
+          ? drawer.getByRole('region', { name: 'Checks', exact: true }).getByText('Precheck', { exact: true })
+          : drawer.getByRole('article', { name: 'Dynamic code evaluation', exact: true });
+      await target.hover();
+      await expect(target).toBeInViewport({ ratio: 0.5 });
+      const before = await box(target);
+      const pageScroll = await page.evaluate(() => scrollY);
+      await page.mouse.wheel(0, 240);
+      await expect.poll(async () => (await box(target)).y).toBeLessThan(before.y);
+      const after = await box(target);
+      await page.mouse.wheel(0, -240);
+      await expect.poll(async () => (await box(target)).y).toBeGreaterThan(after.y);
+      expect(await page.evaluate(() => scrollY)).toBe(pageScroll);
+      await expect(drawer).toBeVisible();
+    });
+  }
+}
+
+for (const locale of ['en', 'zh']) {
+  test(`wide review keeps side cards complete while comments scroll in ${locale}`, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await open(page, 1220, `/review-submission?scripts&locale=${locale}`);
+    await page.getByRole('button', { name: locale === 'en' ? 'Review workspace' : '审核工作台', exact: true }).click();
+    const drawer = page.getByRole('dialog');
+    const risk = drawer.getByRole('region', { name: locale === 'en' ? 'Risk classification' : '风险分类', exact: true });
+    const checks = drawer.getByRole('region', { name: locale === 'en' ? 'Checks' : '检查', exact: true });
+    for (const viewport of [{ width: 1220, height: 640 }, { width: 1440, height: 900 }, { width: 1440, height: 640 }]) {
+      await page.setViewportSize(viewport);
+      for (const section of [risk, checks]) {
+        await expect(section).toBeInViewport({ ratio: 1 });
+        await expectNoOverflow(section);
+      }
+      await expectNoOverflow(risk.getByRole('group'));
+      await expectNoOverflow(checks.getByRole('list').first());
+      for (const row of await risk.getByRole('row').all()) await expect(row).toBeInViewport({ ratio: 1 });
+      await expect(checks.getByText(locale === 'en' ? 'Saved' : '已保存', { exact: true })).toBeInViewport({ ratio: 1 });
+    }
+    await test.step('wheel scrolling stays in the comments column', async () => {
+      const target = drawer.getByRole('article', { name: 'Dynamic code evaluation', exact: true });
+      await target.hover();
+      const before = await box(target);
+      const sideCardsBefore = await Promise.all([box(risk), box(checks)]);
+      const pageScroll = await page.evaluate(() => scrollY);
+      await page.mouse.wheel(0, 240);
+      await expect.poll(async () => (await box(target)).y).toBeLessThan(before.y);
+      for (const [index, card] of [risk, checks].entries()) {
+        expect((await box(card)).y).toBeCloseTo(sideCardsBefore[index]!.y, 1);
+      }
+      expect(await page.evaluate(() => scrollY)).toBe(pageScroll);
+    });
+  });
+}
+
+test('stacked analysis uses section dividers and keeps only code blocks framed while resizing', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await open(page, 390, '/review-submission?scripts');
+  await page.getByRole('button', { name: 'Review workspace', exact: true }).click();
+  const drawer = page.getByRole('dialog', { name: 'Review workspace', exact: true });
+  const sections = [
+    drawer.getByRole('region', { name: 'Risk classification', exact: true }),
+    drawer.getByRole('region', { name: 'Checks', exact: true }),
+    drawer.getByRole('region', { name: /^Code review comments/ }),
+  ];
+  const analysis = drawer.locator('.c-review-workspace__analysis');
+  const code = drawer.getByRole('region', { name: /^Round badge .* · Original source$/ });
+  const surface = (element: Element) => {
+    const style = getComputedStyle(element);
+    return {
+      border: [style.borderRightWidth, style.borderBottomWidth, style.borderLeftWidth]
+        .some((width) => parseFloat(width) > 0),
+      separator: parseFloat(style.borderTopWidth) > 0
+        && style.borderTopStyle === 'solid' && style.borderTopColor !== 'rgba(0, 0, 0, 0)',
+      shadow: style.boxShadow !== 'none',
+      background: style.backgroundColor !== 'rgba(0, 0, 0, 0)',
+    };
+  };
+  for (const width of [320, 390, 1024, 1440, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    const columns = width === 1440;
+    for (const [index, section] of sections.entries()) {
+      await expect.poll(() => section.evaluate(surface)).toEqual({
+        border: columns, separator: columns || index > 0, shadow: columns, background: columns,
+      });
+    }
+    await expect.poll(async () => (await analysis.evaluate(surface)).separator).toBe(width < 1024);
+    expect((await code.locator('[data-slot="code-block"]').evaluate(surface)).border).toBe(true);
+    if (!columns) {
+      const [sectionBounds, codeBounds] = await Promise.all([box(sections[2]!), box(code)]);
+      expect(Math.abs(sectionBounds.x - codeBounds.x)).toBeLessThanOrEqual(1);
+      expect(Math.abs(sectionBounds.width - codeBounds.width)).toBeLessThanOrEqual(1);
+    }
+    await expectNoPageScroll(page);
+  }
+});
+
+for (const width of [390, 1440]) {
+  test(`review source gaps expand and collapse with the keyboard at ${width}px`, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await open(page, width, '/review-submission?scripts');
+    await page.getByRole('button', { name: 'Review workspace', exact: true }).click();
+    const drawer = page.getByRole('dialog', { name: 'Review workspace', exact: true });
+    const sync = drawer.getByRole('region', { name: /^Chat sync .* · Original source$/ });
+    const expand = sync.getByRole('button', { name: 'Show 2 hidden lines', exact: true });
+    await expand.focus();
+    await page.keyboard.press('Enter');
+    const collapse = sync.getByRole('button', { name: 'Hide 2 lines', exact: true });
+    await expect(collapse).toHaveAttribute('aria-expanded', 'true');
+    await expect(sync.getByRole('group', { name: 'Code snippet', exact: true }))
+      .toContainText('// Keeps a copy of the chat.');
+    await collapse.focus();
+    await page.keyboard.press('Space');
+    await expect(expand).toHaveAttribute('aria-expanded', 'false');
+    await expect(expand).toBeFocused();
+    await expect(sync.getByRole('group', { name: 'Code snippet', exact: true }))
+      .not.toContainText('// Keeps a copy of the chat.');
+    const badge = drawer.getByRole('region', { name: /^Round badge .* · Original source$/ });
+    await expect(badge.getByRole('group', { name: 'Code snippet', exact: true })).toContainText('});');
+    await expect(badge.getByRole('button', { name: /^Show 1 / })).toHaveCount(0);
+    const derived = drawer.getByRole('region', { name: /^Round badge .* · Derived view/ });
+    await expect(derived).toContainText('Only the cited excerpt is available');
+    await expect(derived.getByRole('button', { name: /^(Show|Hide) \d+ /u })).toHaveCount(0);
+  });
+}
 
 for (const width of [320, 390]) {
   test(`review workspace and content stay within a ${width}px mobile viewport`, async ({ page }) => {
