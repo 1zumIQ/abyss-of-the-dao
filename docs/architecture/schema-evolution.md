@@ -53,6 +53,33 @@ Expand readers/database constraints first, switch writers with migration/backfil
 
 Historical support can end with explicit lifecycle proof; it is not automatically permanent. Current-only exceptions cannot erase another lineage's shipped floor.
 
+**One increment per Production release.** Compare the proposed release with the
+previous Production revision and independently published Scripts/artifacts. A
+lineage stays at its shipped version for compatible changes, or advances exactly
+once for all breaking changes in that release. Preview iterations of that next
+version do not establish Production history: fold their final shape into the next
+version and remove intermediate readers, down-level writers and compatibility
+fixtures. New independent lineages start at v1; an explicit entry-content tag also
+accounts for the already shipped, implicitly v1 vocabulary. Preserve all actually
+shipped older versions required by their byte lifecycles, including the launch
+baseline above. SQL migration identities are ordered operations, not JSON schema
+versions; already applied migration history remains append-only.
+
+The 2026-11-01 release comparison uses `main-cf` revision
+`25f350a589413aac8fb24cd2efcf5f3fc378f468` and Production Scripts
+[`20261026175130-401dbaa`](https://cdn.daoyuan.mayuworld.com/scripts/prod/releases/20261026175130-401dbaa/manifest.json),
+source `401dbaaa4f433337bc37020cc93843f1b2874684`. Both have frame v1,
+host messages v8 and snapshot v5; Scripts also writes Ledger v2 and release
+manifest v6. These are the previous release's versions, not replacements for the
+older launch history. Frame/plan v2 (`175475880`) and v3 (`b8ba3626c`) were
+introduced after these releases. Their final semantics are combined into v2;
+only shipped v1 remains a historical reader and down-level writer. Frame commands
+and apply plans live in the page/MessagePort preparation session, not durable
+storage; the Ledger records the transaction identity, not a replayable frame.
+Preview's v3 peers must reload after Workshop and Scripts are updated together;
+unsupported messages fail before preparation or host writes. No persisted data
+conversion or cleanup is required for this collapse.
+
 ### 2.3 Cryptographic and live-ABI exceptions
 
 `.dymod` uses strict `{schemaVersion,payload,signature}`, with strict payload/content objects. Its protected RFC 8785 message contains `context: "daoyuan.workshop.dymod"`, schemaVersion, algorithm, keyId, and payload. Verify raw historical strict/canonical bytes, signature, and file closure before migration. Reject exotic/accessor/symbol/custom-array properties, own `__proto__`, lone surrogates, duplicate keys, or anything parsing would silently discard. The exception applies only to this signed format.
@@ -110,7 +137,7 @@ projection. Raising a floor follows reader retirement.
 
 | Lineage | Registered floor | Reader that justifies it |
 | --- | --- | --- |
-| Frame command / apply plan | v1 when every package is EC 1; v2 while the plan upgrades no Card Regex in place | Scripts runtimes released before script support; before in-place character-pool upgrades |
+| Frame command / apply plan | v1 when every package is EC 1 and the plan upgrades no Card Regex in place | Scripts runtimes released before script support and in-place character-pool upgrades |
 | Registry Index | compact v4 when every available release is EC 1 (frozen-plan replay tries v3, v2, v4, v5 exactly) | Same |
 | `.dymod` Manifest and ReleaseDocument | v2 when the release is EC 1 (the content compiler profile v3 records it) | Same, through the Index and installation |
 | Package Installation Ledger | v2 when the inventory has no script | An earlier Scripts runtime after a rollback |
@@ -118,9 +145,8 @@ projection. Raising a floor follows reader retirement.
 
 Host messages and the host snapshot register nothing: snapshot v6 and host
 messages v9 are always written, so pages cached before the Scripts release fail
-the connection on v9 until reloaded. These registrations replace the earlier
-one-off writers (frame v2 chosen when a plan names a script, Index v5 chosen when
-a release counts scripts).
+the connection on v9 until reloaded. The codec registrations own all down-level
+selection, including frame v1 only when it represents the complete plan.
 
 ## 3. Registered wire lineages
 
@@ -212,7 +238,7 @@ Database preflight/catalog CLI observations now emit v2 reports with nullable Ne
 | Registry consumer-cache refresh header | optional GET `X-DaoYuan-Registry-Cache-Refresh` Envelope v1 | Missing header retains full mutable-Registry refresh; old receivers ignore the additive header and use their existing full refresh. New receivers reject malformed/unknown explicit versions with 400 through the existing retry boundary. Header identifies persisted requests or publication/attempt identity; their stored source and Workflow/Queue lineages remain unchanged. [Scope contract](./workshop-cache-invalidation.md#refresh-failure-and-mixed-version-behavior) |
 | ReleaseDocument | strict v3 tagged with `contentVersion` (EC published forms, restated `defaultEnabled`) for Manifest v3 builds; down-level v2 for EC 1 releases | Read v1/v2/v3 after raw hash/length; v1/v2 imply EC 1, v1 gets empty presets/order and orderings normalize to the current keys before Index crosscheck; the model keeps its signed tag. Sealed v1/v2 builds replay their original projection |
 | CardManifest | shipped strict v1 | Retain exact historical core versions/hashes; catalogVersion is series note, not exact identity. 5.4.0 and 5.4.2 both map to v54 through registration |
-| RegistryPublicationSource | v4 with script counts | Read v1–v4 after original database source hash; old counts gain zero presets and scripts, old avatar stays null. Frozen sourceEnvelope/sourceHash never overwritten |
+| RegistryPublicationSource | v4 with script counts | Read v1–v4 after original database source hash; old counts gain zero presets and scripts, old avatar stays null. Idempotent preparation and maintenance retry compare decoded source facts plus the original request lineage/timestamp, so a newer envelope version alone cannot make a pending or failed request diverge. Frozen sourceEnvelope/sourceHash are never overwritten; sealed publication keeps using that original identity. |
 | Exact release/package detail/release entries HTTP | v3 | Read v1/v2/v3; historical positive-dependency/nonempty runtime constraints stay for v1; normalize missing preset count to 0 and, for v1/v2, missing script count to 0. v3 adds `contentCounts.script` and `script` release entries ordered after Regex; v1/v2 never contain scripts. Cached pages/clients/rolling deploys retain v1/v2 |
 | Other Registry/page projections | each shipped v1 | Retain package list/history/relations/README/assets/directory/publisher and consumer projections. Consumer package/exact-release counts gained an optional `script` count read as 0 when absent, like `openingPresets`: producers before it rejected script releases |
 | Browser ReleaseDocument presentation | no Envelope; owning Zod schemas validate preset summaries/detail branch | Same-build page-memory UI, no HTTP/Worker/RSC/store; no writer or reader has serialized it since the shipped baseline `e69328810bc0`, so the former test-only v1 codecs are removed. Old page keeps its own modules. Script entries are listed after Regex and detailed as inert source text. Underlying RD v1/v2 lifecycle remains independent; explicit collection disambiguates overlapping IDs |
@@ -253,7 +279,7 @@ Review detail optional `initialSections` is emitted only when a new client expli
 
 | Boundary | Writer | Reader/lifecycle policy |
 | --- | --- | --- |
-| Frame commands/source-target apply plan | Envelope v3 (plan v3), down-level v2 and v1 ([§2.4](#24-entry-content-tag-and-down-level-emission)) | Strict plan, signed evidence, current attempt identity. Plan v2 packages carry their release's `contentVersion` (checked by Rules against the verified ReleaseDocument tag) and entry kinds of that version. Plan v3 has plan v2's shape and also admits a Workshop character-pool member that keeps its implementation while its superseded generated body becomes the current reviewed form of the same slot and core version (no other field changes); plan v1/v2 require every Card Regex content change to switch the implementation, so the bump keeps their meaning. The codec writes frame v1 exactly when every package is EC 1 and nothing is upgraded in place, v2 for a later EC version, and v3 only for an in-place upgrade, so an earlier Scripts host keeps working for everything it can apply and rejects a newer plan at the message port before preparing it (the page reports an incompatible controller; reloading Tavern loads the current Scripts). Release Scripts first: Workshop then upgrades outdated cards on their next apply. Scripts reads v1–v3; preserve v1 and v2 |
+| Frame commands/source-target apply plan | Envelope v2 (plan v2), down-level v1 ([§2.4](#24-entry-content-tag-and-down-level-emission)) | Strict plan, signed evidence, current attempt identity. Plan v2 packages carry their release's `contentVersion` (checked by Rules against the verified ReleaseDocument tag) and entry kinds of that version. The same v2 also admits a Workshop character-pool member that keeps its implementation while its superseded generated body becomes the current reviewed form of the same slot and core version (no other field changes). Shipped v1 requires every Card Regex content change to switch the implementation. Frame v1 is emitted exactly when every package is EC 1 and nothing is upgraded in place; other plans use v2. An earlier Scripts host rejects v2 before preparing it and the page reports an incompatible controller; reloading Tavern loads current Scripts. Scripts reads v1/v2. The Preview-only split between script-capable v2 and upgrade-capable v3 is folded into one Production increment; it has no intermediate reader or down-level writer. Deploy the Workshop reader before releasing Scripts, and verify the Scripts release before resuming approvals and applying upgrades. |
 | Tavern connection discovery | independent initial Envelope v1 | Portless `request-connection` carries only frame source/type; exact active iframe/source/origin validation, no persistence or business authority. Workshop sends once after listening; new Scripts retains a stable offer, old Scripts ignores the request, and new Scripts preserves unsolicited discovery for old pages. Cached pages and independent CDN releases require retaining this reader once shipped; business host/frame lineages are unchanged |
 | Host messages | Envelope v9 | Read v1–v9; v6 diagnostic reason/status/stage expansion cannot be inserted into strict v5, and v7 concrete materialization/readback/session reasons, readback-slot fields and optional public packageId/entryId cannot be inserted into strict v6. v8 adds a required, nullable failure `evidence` (Ledger, write completion, final verification, failed host read); v1–v7 failures decode with `evidence: null` (unavailable), while a v8 writer always sends an object, possibly empty. v9 adds the `character-scripts` field, write target and readback slot, seven script failure reasons and `character-regexes-unsynchronized`, none of which strict v8 can hold; that last reason joined v9 while Preview and Production Scripts were still `401dbaa`, before any Scripts release carried v9. Workshop reader first, Scripts release second; a page still on v1–v8 fails the connection on v9 until reloaded. Rollback retains v9 |
 | Host snapshot | Envelope v6 | Read raw v1 and Envelope v2–v6; preserve original canonical identity, normalize old Worldbook defaults without inventing evidence. v6 (data V4) adds captured top-level Tavern Helper scripts, Ledger script identities, `characterScripts`/`scriptExecution` coverage, the character script switch, and `unusableItems`: every stored item of a covered collection (`primaryWorldbook`, `characterRegexes`, `globalRegexes`, `presetRegexes`) that a capture could not represent, by 1-based host `position`, `id`, `name` and `enabled`, never its body. A coverage key is true only when the snapshot accounts for every stored item of that collection, as content or as an unusable item; every reader of a stored Regex switch, from Tavern or a card file, reads `disabled` by truthiness as SillyTavern does. v1–v5 decode with no scripts, no unusable items and both script coverages false (unknown, not empty). **Evolution:** observed content, coverage keys, environment facts and any changed meaning need a new version. Two extension points do not: notice codes (`diagnostics`) are open, and notices and unusable-item locators keep fields a reader does not know. A reader withholds a clean verdict for a notice it does not know and ignores fields it does not know; a code or field, once defined, keeps its meaning, and host write safety never depends on a reader understanding a notice. Before this design v6 reached only Preview, so its earlier shapes and the Preview-only v7 have no readers: Preview Workshop and Scripts redeploy together. 64 MiB/16,384 observation capacity, unusable items included, does not expand write quotas |
@@ -279,7 +305,7 @@ Snapshot observation accepts bounded actual host values, including historical Re
 
 Component selection's known v1 broken/missing hash recovery does not loosen shipped schema: validate other identity/transaction fields, then use reserved `sha256:` plus 64 zeros only in memory for unknown baseline. It cannot authorize identity/selection/license. Reads do not rewrite; successful current proposal writes actual Manifest hash, uninstall-only retains placeholder. Invalid IDs/transactions/future versions never enter recovery. Update Scripts UUID execution/recovery before Workshop multi-target capability; old executor rejects new capability before writes. No storage expiry/cleanup proof exists.
 
-The new, unshipped decision v2/detail v3 responses carry only reviewer role; display labels belong to UI I18N. Shipped decision v1 and detail v1/v2 still validate their original Chinese label literals before normalizing to the role-only model. Removing a required shipped field remains a breaking wire change, so the version upgrades stay. Expand these readers before switching service writers. Cached old pages reject the new outer version and must refresh; rollback retains all reachable readers. The codec validates normalized current data once after pure migration, without repeated schema parsing inside the migration. Database decision role codes and queue/section commands are unchanged; the decision request command gained only an optional analysis view token in the same version. Historical readers remain until cached pages, HTTP bytes, independent consumers and rollback windows are explicitly retired; this local change does not authorize deployment.
+Decision v2 and detail v3 responses carry only reviewer role; display labels belong to UI I18N. Both versions are already present at Production revision `25f350a58`, so they are not Preview-only history. Detail v4 adds script-capable bundled sections in the next release. Older decision v1 and detail v1/v2 still validate their original Chinese label literals before normalizing to the role-only model. Removing a required shipped field remains a breaking wire change. Cached old pages reject a new outer version and must refresh; rollback retains all reachable readers. The codec validates normalized current data once after pure migration, without repeated schema parsing inside the migration. Database decision role codes and queue/section commands are unchanged; the decision request command gained only an optional analysis view token in the same version. Historical readers remain until cached pages, HTTP bytes, independent consumers and rollback windows are explicitly retired.
 
 ## 4. Frozen publication replay and opening lifecycle
 

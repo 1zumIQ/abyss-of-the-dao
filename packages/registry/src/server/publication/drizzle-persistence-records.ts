@@ -914,8 +914,7 @@ export function assertExactRequestReplay(
     trustDomain: RegistryPublicationEnvironment;
     idempotencyKey: string;
     sourceChangedAt: string;
-    sourceEnvelope: RegistrySnapshotPublicationSourceEnvelopeV4;
-    sourceHash: string;
+    source: RegistrySnapshotPublicationSourceReadData;
     lineage: ReturnType<typeof sourceLineage>;
   }>,
 ): void {
@@ -924,8 +923,9 @@ export function assertExactRequestReplay(
     || existing.trustDomain !== expected.trustDomain
     || existing.idempotencyKey !== expected.idempotencyKey
     || existing.sourceChangedAt !== new Date(expected.sourceChangedAt).toISOString()
-    || existing.sourceHash !== expected.sourceHash
-    || !canonicalEqual(existing.sourceEnvelope, expected.sourceEnvelope)
+    // Stored bytes/hash were verified by decodeStoredSource. Compare their
+    // normalized facts so a schema upgrade does not change request identity.
+    || !canonicalEqual(existing.source, expected.source)
     || existing.packageRecordId !== expected.lineage.packageRecordId
     || existing.releaseId !== expected.lineage.releaseId
     || existing.releasePublicationId !== expected.lineage.releasePublicationId
