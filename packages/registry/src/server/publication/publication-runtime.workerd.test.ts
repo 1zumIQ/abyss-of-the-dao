@@ -45,7 +45,6 @@ beforeAll(async () => {
 import { createPublicKey } from 'node:crypto';
 import { createLargePublicationRead } from './large-publication-fixture';
 import { createReleasePublicationProjector } from '../src/server/publication/release-projection';
-import { publicationFinalizationIdentity } from '@daoyuan/publication/server/verified-build-content';
 import { publishReleaseDocumentObjectV1 } from '../src/server/publication/object-publisher';
 import { workshopRegistryPublicationBusinessPort as business } from '@daoyuan/publication/server/registry-publication-business-port';
 import { publicationBuildCodec } from '@daoyuan/publication/domain';
@@ -132,14 +131,11 @@ export default { async fetch(request, env) {
     return Response.json({ releaseId: release.releaseId, entries: release.entries.length });
   }
   const projection = await projector.projectReleasePublication(fence);
-  checkpoint({ read, projection });
   const source = projection.source;
   const published = await publishReleaseDocumentObjectV1({ store: context.blobPlatform.publicStore,
     pathname: source.release.releaseDocument.pathname, verifiedDocument: projection.verifiedDocument,
     indexPackage: source.targetPackage, releaseVersion: source.release.version });
-  checkpoint({ read, projection });
-  const checked = await context.runTransaction(tx => projector.recheckReleasePublication(tx, fence, projection));
-  if (publicationFinalizationIdentity(checked.finalization) !== projection.finalizationIdentity) throw new Error('Locked identity diverged');
+  const checked = await context.runTransaction(tx => projector.recheckReleasePublication(tx, fence, projection.finalizationIdentity));
   checkpoint({ read, projection, checked });
   return Response.json({ documentBytes: published.identity.byteLength, hash: published.identity.sha256 });
 } };

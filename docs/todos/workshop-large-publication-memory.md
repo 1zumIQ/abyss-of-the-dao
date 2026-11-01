@@ -47,8 +47,9 @@ unsplittable resource-free prose, and a DLC with an inert script above 1 MiB.
 Normal MOD account quotas remain unchanged.
 
 - `publication-memory.test.ts` uses a 128 MiB Node old-space cap, real signed
-  artifacts, disk-backed object publication/readback, finalization identity
-  rechecks and private release projection. ArrayBuffers are reported separately;
+  artifacts, disk-backed object publication/readback and private release
+  projection, asserting its artifact/source identity and materialized inventory.
+  ArrayBuffers are reported separately;
   this is not a total Worker memory measurement.
 - `publication-runtime.workerd.test.ts` runs build/upload, public projection/
   upload/readback/recheck and private materialization as separate workerd
