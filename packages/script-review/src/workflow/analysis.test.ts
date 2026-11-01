@@ -287,7 +287,7 @@ describe('Script Review analysis core', () => {
   });
 
   it('reviews unclassified input with the Agent when the classifier could not attempt it', async () => {
-    const tooLarge = `Script ${scriptB} is too large for the risk classifier`;
+    const tooLarge = `Script ${scriptB} has too many static-analysis findings for the risk classifier`;
     const classify = vi.fn(async () => ({
       outcome: 'not_attempted' as const,
       detail: tooLarge,
@@ -424,6 +424,25 @@ describe('Script Review analysis core', () => {
       bypassScore: 0.25,
       threshold: 0.2,
       reason: 'The bypass score 0.25 exceeds the threshold 0.2',
+    });
+  });
+
+  it('never bypasses the Agent for a script classified in parts, even above a lowered threshold', async () => {
+    const stages = succeedingStages(0.75);
+    const classify = vi.fn(async (input: Parameters<ScriptReviewStages['classify']>[0]) => {
+      const result = await succeedingStages(0.75).classify(input);
+      return result.outcome === 'succeeded'
+        ? { ...result, output: { ...result.output, partialEntryIds: [scriptA] }, detail: '1 script(s) were classified in parts' }
+        : result;
+    });
+    const analysis = harness({ stages: { ...stages, classify }, threshold: 0.2 });
+    await expect(analysis.run()).resolves.toEqual({ attemptId, status: 'completed' });
+
+    expect(analysis.stages.reviewWithAgent).toHaveBeenCalledOnce();
+    expect(analysis.report()).toMatchObject({
+      stages: { classification: { outcome: 'succeeded', detail: '1 script(s) were classified in parts' } },
+      classification: { bypassScore: 0.25 },
+      agent: { kind: 'ran' },
     });
   });
 
