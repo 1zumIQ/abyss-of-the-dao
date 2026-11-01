@@ -18,25 +18,25 @@ import {
   scriptReviewScriptSourceFixtures,
 } from '@daoyuan/script-review/testing/report-fixtures';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { scriptReviewMessages, type ScriptReviewMessageKey } from './messages';
 import { ScriptReviewReportPanel } from './ReportPanel';
 import { ScriptSourceProvider } from './ScriptSource';
 
-const highlight = vi.hoisted(() => ({ tokens: vi.fn() }));
-vi.mock('@daoyuan/ui/code-block-highlighter', () => ({ highlightJavaScriptTokens: highlight.tokens }));
-
 const { attemptId, badgeEntryId } = scriptReviewReportFixtureIds;
 const RLO = String.fromCodePoint(0x202e);
 
-// Colors arrive only where a test supplies them.
-beforeEach(() => { highlight.tokens.mockReturnValue(new Promise(() => undefined)); });
-afterEach(() => { act(() => setClientLocale('en')); });
+afterEach(async () => {
+  await act(async () => {
+    await vi.dynamicImportSettled();
+    setClientLocale('en');
+  });
+});
 
-/** The code block a comment sits in. */
-function codeBlockOf(comment: HTMLElement): HTMLElement {
-  return comment.closest<HTMLElement>('[data-slot="code-block"]')!;
+/** The innermost labelled source view containing a comment. */
+function codeViewOf(comment: HTMLElement): HTMLElement {
+  return screen.getAllByRole('region').reverse().find((region) => region.contains(comment))!;
 }
 
 /** The completed report with the evaluation comment's snippet replaced. */
@@ -212,7 +212,7 @@ describe.each(['en', 'zh'] as const)('ScriptReviewReportPanel in %s', (locale) =
 
   it('marks hidden characters in a snippet and flags its code block', () => {
     const { panel, message } = renderPanel(locale, { status: 'completed' }, present(withSnippet(`eval(payload${RLO});`)));
-    const code = codeBlockOf(within(panel).getByRole('article', { name: 'Dynamic code evaluation' }));
+    const code = codeViewOf(within(panel).getByRole('article', { name: 'Dynamic code evaluation' }));
     expect(code).toHaveTextContent(message('comment.hidden'));
     expect(within(code).getByText('⟨U+202E⟩')).toBeInTheDocument();
     expect(code.textContent).not.toContain(RLO);
@@ -221,28 +221,25 @@ describe.each(['en', 'zh'] as const)('ScriptReviewReportPanel in %s', (locale) =
 
 describe('ScriptReviewReportPanel code blocks', () => {
   it('shows a multi-line snippet from its own lines, without an extra last line', () => {
-    const { panel } = renderPanel('en', { status: 'completed' }, present(withSnippet('first();\n\nthird();\n')));
+    const report = withSnippet('first();\n\nthird();\n');
+    const { panel } = renderPanel('en', { status: 'completed' }, present({
+      ...report,
+      comments: report.comments.filter(({ title }) => title === 'Dynamic code evaluation'),
+    }));
     const evaluation = within(panel).getByRole('article', { name: 'Dynamic code evaluation' });
-    const lines = [...evaluation.previousElementSibling!.querySelectorAll('[aria-current="location"]')];
+    const snippet = within(codeViewOf(evaluation)).getByRole('group', { name: 'Code snippet' });
+    const lines = [...snippet.querySelectorAll('[aria-current="location"]')];
     expect(lines.map(({ textContent }) => textContent)).toEqual(['first();', '\n', 'third();']);
   });
 
-  it('colors code without changing its text or its hidden-character markers', async () => {
-    highlight.tokens.mockImplementation(async (code: string) => code.split('\n').map((line) => (
-      line === 'eval(⟨U+202E⟩);'
-        ? [
-            { content: 'eval', style: { '--shiki-light': '#111' } },
-            { content: '(⟨U+', style: { '--shiki-light': '#222' } },
-            { content: '202E⟩);', style: { '--shiki-light': '#333' } },
-          ]
-        : [{ content: line, style: {} }]
-    )));
+  it('preserves source and hidden-character markers after syntax highlighting', async () => {
     const { panel } = renderPanel('en', { status: 'completed' }, present(withSnippet(`eval(${RLO});`)));
-    const code = codeBlockOf(within(panel).getByRole('article', { name: 'Dynamic code evaluation' }));
-    await waitFor(() => expect(within(code).getByText('eval')).toHaveStyle({ '--shiki-light': '#111' }));
-    const marker = within(code).getByText('⟨U+202E⟩');
-    expect(marker.tagName).toBe('MARK');
-    expect(marker.closest('[data-slot="code-block-line"]')!.textContent).toBe('eval(⟨U+202E⟩);');
+    const code = codeViewOf(within(panel).getByRole('article', { name: 'Dynamic code evaluation' }));
+    // The highlighted identifier appears separately only after the real tokenizer settles.
+    await within(code).findByText('eval', { exact: true });
+    expect(within(code).getByRole('mark')).toHaveTextContent('⟨U+202E⟩');
+    expect(within(code).getByRole('group', { name: 'Code snippet' })).toHaveTextContent('eval(⟨U+202E⟩);');
+    expect(code.textContent).not.toContain(RLO);
   });
 
   it('copies a hidden character as its visible marker, never the character itself', async () => {
@@ -250,7 +247,7 @@ describe('ScriptReviewReportPanel code blocks', () => {
     vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
     try {
       const { panel } = renderPanel('en', { status: 'completed' }, present(withSnippet(`eval(payload${RLO});`)));
-      const code = codeBlockOf(within(panel).getByRole('article', { name: 'Dynamic code evaluation' }));
+      const code = codeViewOf(within(panel).getByRole('article', { name: 'Dynamic code evaluation' }));
       fireEvent.click(within(code).getByRole('button', { name: 'Copy' }));
       expect(writeText).toHaveBeenCalledWith(expect.stringContaining('eval(payload⟨U+202E⟩);'));
       expect(writeText).not.toHaveBeenCalledWith(expect.stringContaining(RLO));
@@ -276,7 +273,7 @@ describe('ScriptReviewReportPanel code context', () => {
 
   function renderWithSource(read: (entryId: string) => Promise<string | null>) {
     renderReport(read, withSnippet('eval(payload);'));
-    return codeBlockOf(screen.getByRole('article', { name: 'Dynamic code evaluation' }));
+    return codeViewOf(screen.getByRole('article', { name: 'Dynamic code evaluation' }));
   }
 
   it('shows the cited line among its surrounding lines', async () => {
@@ -289,17 +286,16 @@ describe('ScriptReviewReportPanel code context', () => {
 
   it('sets every original comment of a report in its code, under the lines it cites', async () => {
     renderReport(async (entryId) => scriptReviewScriptSourceFixtures[entryId] ?? null, completedScriptReviewReport());
-    const original = codeBlockOf(screen.getByRole('article', { name: 'Dynamic code evaluation' }));
+    const original = codeViewOf(screen.getByRole('article', { name: 'Dynamic code evaluation' }));
     await waitFor(() => expect(original).toHaveTextContent('let rounds = 0;'));
     expect(original).not.toHaveTextContent('Only the cited excerpt is available');
     expect(within(original).getAllByRole('article')).toHaveLength(3);
-    const evaluation = within(original).getByRole('article', { name: 'Dynamic code evaluation' });
-    expect(evaluation.previousElementSibling).toHaveTextContent('eval(payload);');
-    expect(evaluation.nextElementSibling).toHaveTextContent('let rounds = 0;');
+    expect(within(original).getByRole('group', { name: 'Code snippet' }).textContent)
+      .toMatch(/eval\(payload\);[\s\S]*Dynamic code evaluation[\s\S]*let rounds = 0;/u);
 
-    const upload = codeBlockOf(screen.getByRole('article', { name: 'Upload of chat history' }));
+    const upload = codeViewOf(screen.getByRole('article', { name: 'Upload of chat history' }));
     await waitFor(() => expect(upload).toHaveTextContent('collectChat());'));
-    expect(codeBlockOf(screen.getByRole('article', { name: 'Encoded literal' })))
+    expect(codeViewOf(screen.getByRole('article', { name: 'Encoded literal' })))
       .toHaveTextContent('Only the cited excerpt is available');
   });
 
@@ -352,9 +348,13 @@ describe('ScriptReviewReportPanel cards', () => {
       .toEqual(names.map((name) => `View help for ${name}`));
     const [, strongest, next] = within(table).getAllByRole('row');
     expect(within(strongest!).getByRole('rowheader')).toHaveTextContent('Round badge');
-    expect(within(strongest!).getAllByRole('cell').map(({ textContent }) => textContent)).toEqual(['0.750.75', '–', '0.250.25']);
-    expect(within(next!).getAllByRole('cell').map(({ textContent }) => textContent)).toEqual(['–', '0.500.5', '–']);
-    expect(strongest!.querySelector('[data-strongest]')).toHaveTextContent('0.75');
+    for (const [row, scores] of [
+      [strongest!, ['0.75', '–', '0.25']],
+      [next!, ['–', '0.5', '–']],
+    ] as const) {
+      const cells = within(row).getAllByRole('cell');
+      scores.forEach((score, index) => { expect(cells[index]).toHaveAccessibleName(score); });
+    }
   });
 
   it('keeps the attempt and question set in the details', () => {

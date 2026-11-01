@@ -594,41 +594,20 @@
     overflow: visible;
   }
 
-  .c-review-workspace .c-workshop-overlay__body {
-    padding: var(--space-3);
-  }
-
-  /* The visible overflow no longer clips the header and body to the popup's corners.
-     One compact row, matching the analysis cards' headers beside it. */
-  .c-review-workspace > .c-workshop-overlay__header {
-    min-height: 3rem;
-    padding-block: var(--space-2);
-    padding-inline-end: var(--space-12);
-    border-start-start-radius: inherit;
-    border-start-end-radius: inherit;
-  }
-
   .c-review-workspace__body {
     border-end-start-radius: inherit;
     border-end-end-radius: inherit;
-  }
-
-  .c-review-workspace .c-side-drawer__title.c-workshop-overlay__title {
-    font-size: var(--text-md);
-  }
-
-  .c-review-workspace > .c-drawer__close.c-workshop-overlay__close {
-    top: 0.375rem;
-    right: var(--space-2);
   }
 
   .c-review-workspace__analysis {
     position: absolute;
     inset-block: 0;
     inset-inline-end: calc(100% + var(--space-3));
-    inline-size: calc(100vw - var(--workshop-drawer-width) - 3 * var(--space-3));
+    inline-size: calc(100cqw - var(--workshop-drawer-width) - var(--space-3));
     margin: 0;
     overflow-y: auto;
+    /* The cards scroll independently; a reserved outer gutter would double the column gap. */
+    scrollbar-gutter: auto;
     overscroll-behavior: contain;
   }
 }

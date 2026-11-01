@@ -84,8 +84,6 @@ function HighlightedLine({ text, tokens }: Readonly<{
   return nodes;
 }
 
-let highlighterModule: Promise<typeof import('@daoyuan/ui/code-block-highlighter')> | undefined;
-
 /** Colors arrive after the first paint, from a highlighter loaded only when a report shows code. */
 function useHighlightTokens(code: string): readonly (readonly CodeBlockHighlightToken[])[] | null {
   const [highlighted, setHighlighted] = useState<Readonly<{
@@ -94,8 +92,7 @@ function useHighlightTokens(code: string): readonly (readonly CodeBlockHighlight
   }> | null>(null);
   useEffect(() => {
     let current = true;
-    highlighterModule ??= import('@daoyuan/ui/code-block-highlighter');
-    void highlighterModule
+    void import('@daoyuan/ui/code-block-highlighter')
       .then(({ highlightJavaScriptTokens }) => highlightJavaScriptTokens(code))
       .then((tokens) => { if (current) setHighlighted({ code, tokens }); })
       // Plain text is a complete presentation of the code.
@@ -164,9 +161,8 @@ function CodeHunk({ attemptId, hunk, wrap }: Readonly<{ attemptId: string; hunk:
               return (
                 <CodeBlockLine
                   aria-current={risk === null ? undefined : 'location'}
-                  className={risk === null ? undefined : 'c-script-review-code__cited'}
-                  data-risk={risk ?? undefined}
                   key={number}
+                  variant={risk === null ? 'default' : 'highlighted'}
                 >
                   {markedPlainText(text) === '' ? null : <HighlightedLine text={text} tokens={lineTokens} />}
                 </CodeBlockLine>
