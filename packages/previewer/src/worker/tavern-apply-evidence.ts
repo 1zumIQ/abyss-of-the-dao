@@ -6,7 +6,10 @@ import {
 import { canonicalJsonEquals } from '@daoyuan/schema/canonical-json';
 
 import type { InstalledPackageRecognitionV1 } from '@daoyuan/previewer/domain/installed-package-recognition';
-import type { LocalSnapshotV1 } from '@daoyuan/previewer/domain/local-snapshot';
+import {
+  capturedHostPositionsV1,
+  type LocalSnapshotV1,
+} from '@daoyuan/previewer/domain/local-snapshot';
 import { ledgerRegexEntry, signedRegexBody } from '../domain/kinds';
 import type { HydratedReleaseDocumentClosureV1 } from '@daoyuan/previewer/domain/release-document-closure';
 import {
@@ -112,6 +115,15 @@ function observation(
   };
 }
 
+/** Where each captured character Regex sits among the character's stored Regex. */
+function characterHostPositions(snapshot: LocalSnapshotV1): readonly number[] {
+  return capturedHostPositionsV1(
+    snapshot.projection.regexes.length,
+    snapshot.tavern?.unusableItems ?? [],
+    'characterRegexes',
+  );
+}
+
 /**
  * Every captured Regex, in every scope, that carries the given ID. Scopes are
  * kept apart so equal labels or IDs in global or preset Regexes are not read as
@@ -123,16 +135,15 @@ function regexIdObservations(
   claims: ReturnType<typeof characterRegexClaims>,
 ): WorkshopTavernApplyRegexObservationV1[] {
   const found: WorkshopTavernApplyRegexObservationV1[] = [];
+  const positions = characterHostPositions(input.snapshot);
   input.snapshot.projection.regexes.forEach((regex, index) => {
     if (regex.locator?.sourceId === regexId) {
-      found.push(observation('character', index + 1, regexId, claims.get(index)));
+      found.push(observation('character', positions[index]!, regexId, claims.get(index)));
     }
   });
-  const positions = { global: 0, preset: 0 };
   for (const external of input.snapshot.externalRegexes) {
-    positions[external.scope] += 1;
-    if (external.regex.id === regexId) {
-      found.push(observation(external.scope, positions[external.scope], regexId));
+    if (external.id === regexId) {
+      found.push(observation(external.scope, external.position, regexId));
     }
   }
   return found;
@@ -237,10 +248,11 @@ export function workshopTavernRegexIdentityEvidence(
   );
   const signed = signedDefinition?.id ?? null;
   const claims = characterRegexClaims(input.recognition);
+  const positions = characterHostPositions(input.snapshot);
   const candidates = limited(
     check.candidateSourceIndexes.map((index) => observation(
       'character',
-      index + 1,
+      positions[index]!,
       input.snapshot.projection.regexes[index]?.locator?.sourceId ?? null,
       claims.get(index),
     )),

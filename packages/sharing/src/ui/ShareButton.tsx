@@ -259,6 +259,9 @@ export function ShareButton({
                   placeholder={t('optionalShareMessage')}
                   value={message}
                   maxLength={SHARE_MESSAGE_MAX_LENGTH}
+                  // A pending share and the link it may leave for manual copying belong to the
+                  // message it was created from, so that message holds until the attempt ends.
+                  readOnly={isPending}
                   onChange={(e) => {
                     setMessage(e.target.value);
                     // An edited message needs a new share; the uncopied link no longer matches it.

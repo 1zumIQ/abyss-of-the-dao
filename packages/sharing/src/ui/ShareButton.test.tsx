@@ -33,10 +33,22 @@ function renderShareButton(node: React.ReactNode) {
   );
 }
 
+function deferred<Value>() {
+  let resolve!: (value: Value) => void;
+  let reject!: (reason: unknown) => void;
+  const promise = new Promise<Value>((settle, fail) => { resolve = settle; reject = fail; });
+  return { promise, resolve, reject };
+}
+
+function failLegacyCopy() {
+  Object.defineProperty(document, 'execCommand', { configurable: true, value: vi.fn(() => false) });
+}
+
 describe('ShareButton', () => {
   afterEach(() => {
     mockCreateShareAction.mockReset();
     vi.restoreAllMocks();
+    Reflect.deleteProperty(document, 'execCommand');
   });
 
   it('creates a server-side short link and copies a markdown link containing the returned URL', async () => {
@@ -137,6 +149,83 @@ describe('ShareButton', () => {
     expect(await screen.findByText('Link copied to clipboard')).toBeInTheDocument();
     expect(mockCreateShareAction).toHaveBeenCalledOnce();
     expect(writeText).toHaveBeenCalledTimes(2);
+  });
+
+  it('holds the message while creating so a recovered link never stands in for an edit', async () => {
+    const user = userEvent.setup();
+    const writeText = vi.fn()
+      .mockRejectedValueOnce(new DOMException('Denied', 'NotAllowedError'))
+      .mockResolvedValueOnce(undefined);
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    failLegacyCopy();
+    const creation = deferred<{ id: string; url: string; expiresInSeconds: number }>();
+    mockCreateShareAction
+      .mockReturnValueOnce(creation.promise)
+      .mockResolvedValueOnce({ id: 'new456xyz', url: 'https://example.test/share/new456xyz', expiresInSeconds: 60 });
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+
+    renderShareButton(<ShareButton characterName="苏媚" version="v50" />);
+    await user.click(screen.getByRole('button', { name: 'Share' }));
+    const draft = screen.getByPlaceholderText('Add a custom message (optional)…');
+    await user.type(draft, 'old message');
+    await user.click(screen.getByRole('button', { name: 'Share to Discord and copy link' }));
+
+    await user.type(draft, ' edited');
+    expect(draft).toHaveValue('old message');
+
+    creation.resolve({ id: 'old123xyz', url: 'https://example.test/share/old123xyz', expiresInSeconds: 60 });
+    const manual = await screen.findByRole<HTMLTextAreaElement>('textbox', { name: 'Share link' });
+    expect(manual.value).toBe('[苏媚 - Daoyuan WIKI](https://example.test/share/old123xyz)');
+    expect(mockCreateShareAction).toHaveBeenLastCalledWith(expect.objectContaining({ message: 'old message' }));
+
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Share to Discord and copy link' })).toBeEnabled());
+    await user.type(draft, ' edited');
+    expect(draft).toHaveValue('old message edited');
+    expect(screen.queryByRole('textbox', { name: 'Share link' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Share to Discord and copy link' }));
+
+    expect(await screen.findByText('Link copied to clipboard')).toBeInTheDocument();
+    expect(mockCreateShareAction).toHaveBeenCalledTimes(2);
+    expect(mockCreateShareAction).toHaveBeenLastCalledWith(expect.objectContaining({ message: 'old message edited' }));
+    expect(writeText).toHaveBeenLastCalledWith('[苏媚 - Daoyuan WIKI](https://example.test/share/new456xyz)');
+  });
+
+  it('holds the message while copying so an unchanged failed share stays recoverable', async () => {
+    const user = userEvent.setup();
+    const copy = deferred<undefined>();
+    const writeText = vi.fn()
+      .mockReturnValueOnce(copy.promise)
+      .mockResolvedValueOnce(undefined);
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    failLegacyCopy();
+    mockCreateShareAction.mockResolvedValue({
+      id: 'old123xyz',
+      url: 'https://example.test/share/old123xyz',
+      expiresInSeconds: 60,
+    });
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+
+    renderShareButton(<ShareButton characterName="苏媚" version="v50" />);
+    await user.click(screen.getByRole('button', { name: 'Share' }));
+    const draft = screen.getByPlaceholderText('Add a custom message (optional)…');
+    await user.type(draft, 'old message');
+    await user.click(screen.getByRole('button', { name: 'Share to Discord and copy link' }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledOnce());
+
+    await user.type(draft, ' edited');
+    expect(draft).toHaveValue('old message');
+
+    copy.reject(new DOMException('Denied', 'NotAllowedError'));
+    const manual = await screen.findByRole<HTMLTextAreaElement>('textbox', { name: 'Share link' });
+    expect(manual.value).toBe('[苏媚 - Daoyuan WIKI](https://example.test/share/old123xyz)');
+
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Share to Discord and copy link' })).toBeEnabled());
+    await user.click(screen.getByRole('button', { name: 'Share to Discord and copy link' }));
+
+    expect(await screen.findByText('Link copied to clipboard')).toBeInTheDocument();
+    expect(mockCreateShareAction).toHaveBeenCalledOnce();
+    expect(mockCreateShareAction).toHaveBeenCalledWith(expect.objectContaining({ message: 'old message' }));
+    expect(writeText).toHaveBeenLastCalledWith('[苏媚 - Daoyuan WIKI](https://example.test/share/old123xyz)');
   });
 
   it('reports a creation failure without offering a link', async () => {

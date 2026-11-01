@@ -60,6 +60,18 @@ async function recoverPublication(
   binding: Workflow,
 ): Promise<void> {
   const recovery = createWorkshopPublicationRecoveryService(environment, withWorkshopDb);
+  for (const settled of await recovery.settleExpiredPreRegistry()) {
+    reportWorkshopFailure(new Error('Publication execution lease expired before Registry preparation'), {
+      level: 'warning',
+      boundary: 'scheduled',
+      subsystem: 'publication',
+      operation: 'recover_pre_registry_settled',
+      retryable: true,
+      workItemId: settled.releasePublicationId,
+      actionId: settled.attemptId,
+      executionId: settled.workflowRunId,
+    });
+  }
   const head = await recovery.readExpiredHead();
   if (head === null) return;
   if (head.kind === 'inconsistent') {
@@ -205,8 +217,8 @@ async function recoverScriptReview(
 }
 
 /**
- * Restarts expired, failed publication and validation executors and settles
- * abandoned Script Review attempts; business state stays in Neon.
+ * Settles expired pre-Registry publications and abandoned Script Review
+ * attempts, and restarts expired Registry/validation executors.
  */
 export async function recoverWorkshopExpiredWorkflows(
   workerEnv: CloudflareEnv,
