@@ -1100,6 +1100,23 @@ export class WorkshopTavernSnapshotLimitError extends TypeError {
   }
 }
 
+/** UTF-8 length of a well-formed string, as `TextEncoder` would encode it. */
+function utf8ByteLength(value: string): number {
+  let bytes = 0;
+  for (let index = 0; index < value.length; index += 1) {
+    const unit = value.charCodeAt(index);
+    if (unit < 0x80) bytes += 1;
+    else if (unit < 0x800) bytes += 2;
+    else if (unit < 0xd800 || unit > 0xdbff) bytes += 3;
+    else {
+      // Canonical JSON has already rejected lone surrogates.
+      bytes += 4;
+      index += 1;
+    }
+  }
+  return bytes;
+}
+
 function encodeBoundedCanonicalSnapshot(
   snapshot: unknown,
   byteLimit: number = WORKSHOP_TAVERN_READ_LIMITS.snapshotBytes,
@@ -1185,6 +1202,21 @@ export function encodeWorkshopTavernSnapshotBytes(input: unknown): Uint8Array {
   return encodeBoundedCanonicalSnapshot(workshopTavernSnapshotCodec.encode(
     workshopTavernSnapshotSchemaV4.parse(input),
   ));
+}
+
+/**
+ * The byte length the runtime writer would produce for an already typed
+ * snapshot, without validating it again or allocating the encoded bytes.
+ * Admission only: bytes that cross a boundary come from the writer above.
+ */
+export function measureWorkshopTavernSnapshotBytes(snapshot: WorkshopTavernSnapshotV4): number {
+  const limit = WORKSHOP_TAVERN_READ_LIMITS.snapshotBytes;
+  const byteLength = utf8ByteLength(canonicalizeJson({
+    schemaVersion: WORKSHOP_TAVERN_SNAPSHOT_SCHEMA_VERSION,
+    data: snapshot,
+  }));
+  if (byteLength > limit) throw new WorkshopTavernSnapshotLimitError(limit, byteLength);
+  return byteLength;
 }
 
 /** Reads shipped raw V1 and Envelope V2-V6 bytes into the current data shape. */
