@@ -10,7 +10,7 @@ import {
   type ScriptReviewClassifier,
   type ScriptReviewDecisionsRequest,
 } from './classifier';
-import { readScriptReviewStageSources, type ScriptReviewSourceReader } from './script-sources';
+import { readScriptReviewSubject, type ScriptReviewSubjectReader } from './script-sources';
 import {
   SCRIPT_REVIEW_MODEL_REQUEST_RETRY,
   SCRIPT_REVIEW_SOURCE_UNAVAILABLE,
@@ -78,16 +78,17 @@ function highestRisks([first, ...rest]: readonly [Classified, ...Classified[]]):
 
 /**
  * The classification stage asks the fixed risk questions of every script from
- * its verified frozen source and its tool findings: one Decisions request for
- * a script that fits the model, or one per consecutive part of a larger one,
- * whose highest probability per question applies. Nothing is truncated. A
- * part is judged without the other parts, so a script classified in parts is
- * reported as such and its scores never bypass the Agent. When a script's
- * findings leave no room for code, or the submission needs more requests than
- * the budget covers, nothing is sent: the stage is not attempted and the Agent
- * reviews the submission unclassified.
+ * its verified frozen source, authored fields, package claims, tool findings
+ * and check outcomes: one Decisions request for a script that fits the model,
+ * or one per consecutive part of a larger one, whose highest probability per
+ * question applies. Nothing is truncated. A part is judged without the other
+ * parts, so a script classified in parts is reported as such and its scores
+ * never bypass the Agent. When a script's other evidence leaves no room for
+ * code, or the submission needs more requests than the budget covers, nothing
+ * is sent: the stage is not attempted and the Agent reviews the submission
+ * unclassified.
  */
-export function createScriptReviewClassificationStage<Transaction>(options: ScriptReviewSourceReader<Transaction> & Readonly<{
+export function createScriptReviewClassificationStage<Transaction>(options: ScriptReviewSubjectReader<Transaction> & Readonly<{
   classifier: ScriptReviewClassifier;
   now?: () => number;
 }>): Pick<ScriptReviewStages, 'classify'> {
@@ -95,20 +96,24 @@ export function createScriptReviewClassificationStage<Transaction>(options: Scri
 
   return Object.freeze({
     async classify(input) {
-      const scripts = await readScriptReviewStageSources(options, input);
-      if (scripts === null) return { outcome: 'failed', failure: SCRIPT_REVIEW_SOURCE_UNAVAILABLE };
+      const subject = await readScriptReviewSubject(options, input);
+      if (subject === null) return { outcome: 'failed', failure: SCRIPT_REVIEW_SOURCE_UNAVAILABLE };
+      const { scripts } = subject;
       const requests: ScriptRequest[] = [];
       const partialEntryIds: string[] = [];
-      for (const { entryId, content } of scripts) {
+      for (const { entryId, content, ...fields } of scripts) {
         const module = tavernHelperScriptModule(content);
         const built = buildScriptReviewDecisionsRequests({
           code: module.code,
           startLine: moduleStartLine(content, module.offset),
+          fields,
+          package: { summary: subject.summary, readme: subject.readme },
+          stages: input.stages,
           findings: input.evidence.comments.filter((comment) => comment.entryId === entryId),
         });
         // Classification covers every script or none, so nothing is sent when one cannot be.
         if (built.kind === 'too_large') {
-          return inputTooLarge(`Script ${entryId} has too many static-analysis findings for the risk classifier`);
+          return inputTooLarge(`Script ${entryId} has too much evidence besides its code for the risk classifier`);
         }
         if (built.kind === 'whole') {
           requests.push({ entryId, request: built.request });
@@ -181,7 +186,7 @@ export function createScriptReviewClassificationStage<Transaction>(options: Scri
             const parts = answered.filter(({ script }) => script.entryId === entryId);
             return parts.length === 0 ? [] : [highestRisks(parts as [Classified, ...Classified[]])];
           }),
-          partialEntryIds,
+          ...(partialEntryIds.length === 0 ? {} : { partialEntryIds }),
         },
         ...(partialEntryIds.length === 0 ? {} : {
           detail: `${partialEntryIds.length} script(s) were classified in parts, so the scores cannot bypass the Agent`,
