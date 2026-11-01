@@ -126,9 +126,9 @@ const FIXTURE_FILES: Record<string, string> = {
   'packages/auth/src/contracts/embed-cookie-probe.ts': 'cookie probe request/response v1',
   'packages/auth/src/contracts/external-embed-auth.ts': 'external embed 6 codec v2',
   'packages/auth/src/contracts/workshop-auth-recovery.ts': 'workshop recovery v1 variants',
-  'apps/scripts/tooling/script-release-manifest.ts': 'manifest flat v1 and envelope v2-v5 all variants',
+  'apps/scripts/tooling/script-release-manifest.ts': 'manifest flat v1 and envelope v2-v6 all variants',
   'packages/tavern-runtime/src/domain/durable-state.ts':
-    'Tavern ledger v1/v2 and component selection v1',
+    'Tavern ledger v1-v3 and component selection v1',
   // packages/content, domain, data and card-data
   'packages/content/src/character/registry/registry.ts': 'applause registry flat v1 + v2',
   'packages/modal/src/embed/protocol/embed-messages.ts': 'embed message flat v1 + v2',
@@ -136,7 +136,7 @@ const FIXTURE_FILES: Record<string, string> = {
   'packages/domain/src/registry/artifact-download-capability.ts':
     'download capability v1',
   'packages/domain/src/tavern/contracts.ts':
-    'Tavern raw snapshot v1 and envelope v2/v3/v4, host message v1 failure diagnostic',
+    'Tavern raw snapshot v1 and envelope v2-v6, host messages v1-v9, frame v1/v2',
   'packages/content/src/terms/index/term-index-codec.ts': 'term index flat v1/v2 + envelope v3',
   'packages/data/src/applause/applause-character-registry.ts':
     'public registry flat v1 + v2',

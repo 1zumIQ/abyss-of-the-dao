@@ -172,8 +172,11 @@ admits, the only package bound for DLC, and what new plans freeze).
 The two steps below describe the original isolated capacity rollout. The planned
 combined release contains both steps: Workshop must precede the new Scripts
 runtime because it first needs to read its host messages and snapshots. Hold
-all new release approvals before deploying Workshop; release and verify Scripts
-with the widened reader before resuming scriptless approvals. Keep script-bearing
+all new release approvals and publication retries before deploying Workshop, and
+let in-flight publications settle; release and verify Scripts with the widened
+reader before resuming scriptless approvals and retries. A previously failed
+build can become publishable under the wider limits, so the hold also covers
+already-approved historical attempts. Keep script-bearing
 approvals held until their separate enablement. Follow the full
 [combined order](./workshop-package-scripts.md#deployment-order-and-rollback);
 it is planned, not evidence of a completed release.

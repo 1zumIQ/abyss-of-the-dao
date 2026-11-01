@@ -1,6 +1,4 @@
-import { createHash, generateKeyPairSync } from 'node:crypto';
-
-import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import { canonicalJsonSha256 } from '@daoyuan/schema/canonical-json-identity';
 import { describe, expect, it, vi } from 'vitest';
 
 import type { DymodSigningKeyring } from '@daoyuan/domain/dymod/signing';
@@ -40,8 +38,10 @@ function requestFixture(input: Readonly<{
   idempotencyKey: string;
   status: 'pending' | 'failed';
   retryable?: boolean;
+  sourceEnvelope?: unknown;
 }>): RegistryPublicationRequestRead {
-  const envelope = sourceEnvelope();
+  const envelope = input.sourceEnvelope ?? sourceEnvelope();
+  const source = registrySnapshotPublicationSourceCodec.decode(envelope).data;
   const failureEnvelope = input.status === 'failed'
     ? registryPublicationFailureCodec.encode({
         code: 'MAINTENANCE_TEST_FAILURE',
@@ -53,7 +53,7 @@ function requestFixture(input: Readonly<{
     requestId: input.requestId,
     environment: 'preview',
     trustDomain: 'preview',
-    kind: 'card_manifests_changed',
+    kind: source.kind,
     idempotencyKey: input.idempotencyKey,
     packageRecordId: null,
     releaseId: null,
@@ -62,10 +62,8 @@ function requestFixture(input: Readonly<{
     sourceAvailabilityRevision: null,
     sourceChangedAt: SOURCE_CHANGED_AT,
     sourceEnvelope: envelope,
-    source: envelope.data,
-    sourceHash: createHash('sha256')
-      .update(requireCanonicalJson(envelope), 'utf8')
-      .digest('hex'),
+    source,
+    sourceHash: canonicalJsonSha256(envelope),
     queueOrdinal: '1',
     status: input.status,
     allocatedGeneration: null,
@@ -78,9 +76,7 @@ function requestFixture(input: Readonly<{
       : {
           envelope: failureEnvelope,
           data: failureEnvelope.data,
-          hash: createHash('sha256')
-            .update(requireCanonicalJson(failureEnvelope), 'utf8')
-            .digest('hex'),
+          hash: canonicalJsonSha256(failureEnvelope),
         },
     completedAt: null,
     createdAt: SOURCE_CHANGED_AT,
@@ -92,30 +88,19 @@ function createService(input: Readonly<{
   requests: Map<string, RegistryPublicationRequestRead>;
   prepareRequest: RegistryPublicationPersistence<Transaction>['prepareRequest'];
 }>) {
-  const keyPair = generateKeyPairSync('ed25519');
-  const signingKey = Object.freeze({
-    trustDomain: 'preview' as const,
-    keyId: 'preview-registry-v1',
-    privateKey: keyPair.privateKey,
-  });
-  const signingKeys: DymodSigningKeyring = Object.freeze({
+  const signingKeys: DymodSigningKeyring = {
     trustDomain: 'preview',
-    activeKeyId: signingKey.keyId,
-    keyIds: [signingKey.keyId],
-    getActiveSigningKey: () => signingKey,
-    getSigningKey: (keyId) => keyId === signingKey.keyId ? signingKey : undefined,
-    requireSigningKey: (keyId) => {
-      if (keyId === signingKey.keyId) return signingKey;
-      return unexpected();
-    },
-  });
-  const trustedPublicKeys: DymodTrustedPublicKeyRegistry = Object.freeze({
+    activeKeyId: 'preview-registry-v1',
+    keyIds: ['preview-registry-v1'],
+    getActiveSigningKey: unexpected,
+    getSigningKey: unexpected,
+    requireSigningKey: unexpected,
+  };
+  const trustedPublicKeys: DymodTrustedPublicKeyRegistry = {
     trustDomain: 'preview',
-    keyIds: [signingKey.keyId],
-    getPublicKey: (keyId) => keyId === signingKey.keyId
-      ? keyPair.publicKey
-      : undefined,
-  });
+    keyIds: ['preview-registry-v1'],
+    getPublicKey: unexpected,
+  };
   const registryPersistence = new Proxy({
     readRequestByIdempotencyKey: async (
       _transaction: Transaction,
@@ -148,40 +133,52 @@ function createService(input: Readonly<{
 }
 
 describe('Registry maintenance durable request preparation', () => {
-  it('replays a pending response-loss request without creating a duplicate', async () => {
-    const prefix = `maintenance:card-manifests:base:${'a'.repeat(64)}:target:${'b'.repeat(64)}`;
+  it.each([3, 4])('reuses a matching v%i renewal and rejects changed facts', async (schemaVersion) => {
+    const prefix = `maintenance:snapshot-renewal:base:${'a'.repeat(64)}:target:${'b'.repeat(64)}`;
     const initialKey = `${prefix}:retry:initial`;
+    const source = {
+      kind: 'snapshot_renewal' as const,
+      indexIdentity: { sha256: 'b'.repeat(64), byteLength: 512 },
+    };
     const pending = requestFixture({
       requestId: FAILED_ID,
       idempotencyKey: initialKey,
       status: 'pending',
+      sourceEnvelope: { schemaVersion, data: source },
     });
-    const prepareRequest = vi.fn<RegistryPublicationPersistence<Transaction>['prepareRequest']>();
     const service = createService({
       requests: new Map([[initialKey, pending]]),
-      prepareRequest,
+      prepareRequest: unexpected,
     });
 
-    await expect(service.prepareMaintenanceRequest({
+    const input = {
       idempotencyPrefix: prefix,
       sourceChangedAt: SOURCE_CHANGED_AT,
-      sourceEnvelope: sourceEnvelope(),
+      sourceEnvelope: registrySnapshotPublicationSourceCodec.encode(source),
       expectedHeadDescriptorHash: 'a'.repeat(64),
-    })).resolves.toEqual({
+    };
+    await expect(service.prepareMaintenanceRequest(input)).resolves.toEqual({
       requestId: FAILED_ID,
-      kind: 'card_manifests_changed',
+      kind: 'snapshot_renewal',
       status: 'pending',
     });
-    expect(prepareRequest).not.toHaveBeenCalled();
+    await expect(service.prepareMaintenanceRequest({
+      ...input,
+      sourceEnvelope: registrySnapshotPublicationSourceCodec.encode({
+        ...source,
+        indexIdentity: { ...source.indexIdentity, sha256: 'c'.repeat(64) },
+      }),
+    })).rejects.toMatchObject({ code: 'REGISTRY_MAINTENANCE_REQUEST_DIVERGED' });
   });
 
-  it('derives the next stable retry incarnation from terminal failed history', async () => {
+  it.each([3, 4])('derives the next stable retry incarnation from failed v%i history', async (schemaVersion) => {
     const prefix = `maintenance:card-manifests:base:${'a'.repeat(64)}:target:${'b'.repeat(64)}`;
     const initialKey = `${prefix}:retry:initial`;
     const failed = requestFixture({
       requestId: FAILED_ID,
       idempotencyKey: initialKey,
       status: 'failed',
+      sourceEnvelope: { schemaVersion, data: { kind: 'card_manifests_changed', cardManifests: [] } },
     });
     const prepareRequest = vi.fn<RegistryPublicationPersistence<Transaction>['prepareRequest']>(
       async (_transaction, preparation) => ({
@@ -190,6 +187,7 @@ describe('Registry maintenance durable request preparation', () => {
           requestId: preparation.requestId,
           idempotencyKey: preparation.idempotencyKey,
           status: 'pending',
+          sourceEnvelope: preparation.sourceEnvelope,
         }),
         releaseDocumentObject: null,
       }),
@@ -202,7 +200,7 @@ describe('Registry maintenance durable request preparation', () => {
     await expect(service.prepareMaintenanceRequest({
       idempotencyPrefix: prefix,
       sourceChangedAt: SOURCE_CHANGED_AT,
-      sourceEnvelope: sourceEnvelope(),
+      sourceEnvelope: failed.sourceEnvelope,
       expectedHeadDescriptorHash: 'a'.repeat(64),
     })).resolves.toMatchObject({ requestId: RETRY_ID, status: 'pending' });
     expect(prepareRequest).toHaveBeenCalledWith(
@@ -210,6 +208,7 @@ describe('Registry maintenance durable request preparation', () => {
       expect.objectContaining({
         idempotencyKey: `${prefix}:retry:${FAILED_ID}`,
         expectedHeadDescriptorHash: 'a'.repeat(64),
+        sourceEnvelope: sourceEnvelope(),
       }),
     );
   });
@@ -223,10 +222,9 @@ describe('Registry maintenance durable request preparation', () => {
       status: 'failed',
       retryable: false,
     });
-    const prepareRequest = vi.fn<RegistryPublicationPersistence<Transaction>['prepareRequest']>();
     const service = createService({
       requests: new Map([[initialKey, failed]]),
-      prepareRequest,
+      prepareRequest: unexpected,
     });
 
     await expect(service.prepareMaintenanceRequest({
@@ -238,7 +236,6 @@ describe('Registry maintenance durable request preparation', () => {
       code: 'REGISTRY_MAINTENANCE_TERMINAL_FAILURE',
       retryable: false,
     });
-    expect(prepareRequest).not.toHaveBeenCalled();
   });
 
   it('stops a non-retryable failed replay returned by the atomic prepare', async () => {
