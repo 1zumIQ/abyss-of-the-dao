@@ -26,6 +26,7 @@
     "./server/report-storage": "./src/server/report-storage.ts",
     "./server/retry": "./src/server/retry.ts",
     "./server/workflow-dispatch-persistence": "./src/server/workflow-dispatch-persistence.ts",
+    "./workflow/agent-classifier": "./src/workflow/agent-classifier.ts",
     "./workflow/agent-review": "./src/workflow/agent-review.ts",
     "./workflow/agent-stage": "./src/workflow/agent-stage.ts",
     "./workflow/analysis": "./src/workflow/analysis.ts",
