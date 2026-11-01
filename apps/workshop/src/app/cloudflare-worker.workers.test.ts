@@ -255,7 +255,7 @@ it('routes ten-minute recovery separately from two-hour maintenance', async () =
   } as ScheduledController, environment, context);
   expect(mocks.recoverWorkflows).toHaveBeenCalledWith(environment, {
     getRegistryPublicationRecovery: expect.any(Function),
-    refreshConsumerPages: expect.any(Function),
+    sendRegistryQueueMessage: expect.any(Function),
   });
   expect(mocks.scheduledMaintenance).not.toHaveBeenCalled();
 

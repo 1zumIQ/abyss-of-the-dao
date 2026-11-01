@@ -13,7 +13,7 @@ import { createScriptReviewExecutionRecovery } from '@daoyuan/script-review/serv
 import {
   createWorkshopValidationRecoveryService,
 } from '@daoyuan/validation/server/recovery';
-import type { RegistryConsumerCacheRefreshTarget } from '@daoyuan/registry/domain/consumer-cache-invalidation';
+import type { RegistryMetadataQueueMessageDataV1 } from '@daoyuan/registry/domain/metadata-queue-message';
 import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server';
 import { traceOperation } from '@daoyuan/monitoring/tracing';
 
@@ -32,7 +32,7 @@ type RecoveryIdentity = Readonly<{ workItemId?: string; actionId?: string; execu
 
 type WorkshopWorkflowRecoveryDependencies = Readonly<{
   getRegistryPublicationRecovery: () => WorkshopRegistryPublicationRecoveryService;
-  refreshConsumerPages: (target: RegistryConsumerCacheRefreshTarget) => Promise<void>;
+  sendRegistryQueueMessage: (data: RegistryMetadataQueueMessageDataV1) => Promise<void>;
 }>;
 
 function reportRecoveryIssue(
@@ -70,8 +70,23 @@ async function settleExhaustedPublication(
   settle: () => Promise<PublicationExhaustedRegistryHeadSettlement>,
   requestId: string,
   identity: RecoveryIdentity,
-  refreshConsumerPages: WorkshopWorkflowRecoveryDependencies['refreshConsumerPages'],
+  sendRegistryQueueMessage: WorkshopWorkflowRecoveryDependencies['sendRegistryQueueMessage'],
 ): Promise<void> {
+  // Persist the wake-up before settlement can remove the head from recovery
+  // scans. The FIFO consumer waits for this release to settle, then owns refresh
+  // retries even if settlement commits but its response is lost.
+  try {
+    await sendRegistryQueueMessage({ kind: 'request_committed', requestId });
+  } catch (error) {
+    reportWorkshopFailure(error, {
+      boundary: 'scheduled',
+      subsystem: 'publication',
+      operation: 'recover_registry_head_handoff',
+      retryable: true,
+      ...identity,
+    });
+    return;
+  }
   let settled: PublicationExhaustedRegistryHeadSettlement;
   try {
     settled = await settle();
@@ -97,18 +112,6 @@ async function settleExhaustedPublication(
     retryable: settled.status === 'failed',
     ...identity,
   });
-  if (settled.status !== 'published') return;
-  try {
-    await refreshConsumerPages({ kind: 'requests', requestIds: [requestId] });
-  } catch (error) {
-    reportWorkshopFailure(error, {
-      boundary: 'scheduled',
-      subsystem: 'publication',
-      operation: 'recover_registry_head_refresh',
-      retryable: true,
-      ...identity,
-    });
-  }
 }
 
 async function recoverPublication(
@@ -156,7 +159,7 @@ async function recoverPublication(
       () => recovery.settleExhausted(head, dependencies.getRegistryPublicationRecovery()),
       head.requestId,
       identity,
-      dependencies.refreshConsumerPages,
+      dependencies.sendRegistryQueueMessage,
     );
   }
 }
