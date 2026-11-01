@@ -229,7 +229,6 @@ export type RecordPublicationFailureRecord = Readonly<{
   generation: number | null;
   workflowRunId: string | null;
   failure: PublicationFailureV1;
-  failedAt: string;
 }>;
 
 /** Database correctness boundary; every execution mutation is fenced. */
