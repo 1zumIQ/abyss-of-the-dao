@@ -7,12 +7,17 @@ import {
   publicationBuildPlanCodec,
   publicationFailureCodec,
 } from '@daoyuan/publication/domain';
-import { canonicalJsonDigest } from '@daoyuan/schema/canonical-json-identity';
+import { canonicalJsonIdentity } from '@daoyuan/schema/canonical-json-identity';
 
 export {
-  canonicalJsonDigest as publicationCanonicalIdentity,
   canonicalJsonSha256 as publicationCanonicalHash,
 } from '@daoyuan/schema/canonical-json-identity';
+
+/** Publication retains identities across awaits, not serialized source bodies. */
+export function publicationCanonicalIdentity(value: unknown) {
+  const { sha256, payloadBytes } = canonicalJsonIdentity(value);
+  return Object.freeze({ sha256, payloadBytes });
+}
 
 const publicationBuildPlanIdentityWireSchema = z.object({
   schemaVersion: z.union([z.literal(1), z.literal(2), z.literal(3)]),
@@ -58,7 +63,7 @@ function requireHash(
   expectedHash: string,
   code: PublicationCanonicalErrorCode,
 ) {
-  const identity = canonicalJsonDigest(value);
+  const identity = publicationCanonicalIdentity(value);
   if (identity.sha256 !== expectedHash) throw new PublicationCanonicalError(code);
   return identity;
 }

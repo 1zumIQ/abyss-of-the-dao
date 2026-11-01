@@ -36,7 +36,7 @@ function assertJsonDataProperty(
   if (!descriptor || !('value' in descriptor)) {
     rejectNonJsonInput('accessor properties are not JSON values');
   }
-  assertJsonValue(descriptor.value, traversal);
+  assertStrictJsonValue(descriptor.value, traversal);
 }
 
 function hasConstructorBackReference(
@@ -135,7 +135,7 @@ function assertStrictJsonObject(
   }
 }
 
-function assertJsonValue(
+function assertStrictJsonValue(
   input: unknown,
   traversal: JsonTraversal = {
     active: new WeakSet<object>(),
@@ -178,11 +178,6 @@ function assertJsonValue(
 
 const canonicalize = resolveCanonicalize(canonicalizePackage);
 
-/** Validates the strict JCS input model without allocating its serialization. */
-export function assertStrictJsonValue(input: unknown): void {
-  assertJsonValue(input);
-}
-
 /** RFC 8785 with strict JSON and I-JSON Unicode validation at the input boundary. */
 export function canonicalizeJson(input: unknown): string {
   assertStrictJsonValue(input);
@@ -205,28 +200,5 @@ export function requireCanonicalJson(input: unknown): string {
  * malformed state as a change to apply.
  */
 export function canonicalJsonEquals(left: unknown, right: unknown): boolean {
-  // Validate both entire trees even when an early member differs. Equality
-  // must not hide a malformed value, invoke a hook, or allocate two complete
-  // serializations of a multi-megabyte publication.
-  assertStrictJsonValue(left);
-  assertStrictJsonValue(right);
-  return equalJsonValues(left, right);
-}
-
-function equalJsonValues(left: unknown, right: unknown): boolean {
-  // JCS spells both negative and positive zero as 0.
-  if (left === right) return true;
-  if (typeof left !== 'object' || left === null
-    || typeof right !== 'object' || right === null) return false;
-  if (Array.isArray(left)) {
-    return Array.isArray(right) && left.length === right.length
-      && left.every((value, index) => equalJsonValues(value, right[index]));
-  }
-  if (Array.isArray(right)) return false;
-  const keys = Object.keys(left);
-  const leftRecord = left as Record<string, unknown>;
-  const rightRecord = right as Record<string, unknown>;
-  return keys.length === Object.keys(right).length
-    && keys.every((key) => Object.hasOwn(right, key)
-      && equalJsonValues(leftRecord[key], rightRecord[key]));
+  return canonicalizeJson(left) === canonicalizeJson(right);
 }

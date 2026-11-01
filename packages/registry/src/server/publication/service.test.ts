@@ -118,6 +118,11 @@ vi.mock('./release-document-projector', async (importOriginal) => {
   };
 });
 
+vi.mock('@daoyuan/publication/server/verified-build-content', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@daoyuan/publication/server/verified-build-content')>(),
+  readVerifiedPublicationArtifact: () => ({ entries: {}, styles: {}, readme: null }),
+}));
+
 const IDS = Object.freeze({
   publication: '018f0000-0000-7000-8000-000000000001',
   attempt: '018f0000-0000-7000-8000-000000000002',
@@ -512,6 +517,7 @@ function createHarness(options: Readonly<{
   loseFirstPrepareResponse?: boolean;
   claimBlocker?: RegistryClaimBlocker;
   corruptOpeningDirectoryReadback?: boolean;
+  changeSourceDuringUpload?: boolean;
 }> = {}) {
   let publicAvatarUrl: string | null = null;
   let publicProjectionRevision = 0;
@@ -574,7 +580,7 @@ function createHarness(options: Readonly<{
   const claimEvents: string[] = [];
   const deferredCleanupOutboxIds: string[] = [];
   const readyTransactions: number[] = [];
-  const finalization = finalizationFixture();
+  let finalization = finalizationFixture();
   let lockedPublishedAt = PUBLISHED_AT;
   let eligibilityCheckCount = 0;
   let failEligibilityAt: number | null = null;
@@ -1014,6 +1020,9 @@ function createHarness(options: Readonly<{
       const bytes = bytesFromBody(input.body);
       const metadata = publicMetadata(input.pathname, bytes);
       publicObjects.set(input.pathname, { bytes: Uint8Array.from(bytes), metadata });
+      if (options.changeSourceDuringUpload && input.pathname.endsWith('/release-document.json')) {
+        finalization = { ...finalization, submissionContent: { ...finalization.submissionContent, hash: '0'.repeat(64) } };
+      }
       return {
         pathname: metadata.pathname,
         url: metadata.url,
@@ -1030,7 +1039,18 @@ function createHarness(options: Readonly<{
     publicStore,
     privateStore: {
       access: 'private',
-      get: unsupported,
+      get: async () => {
+        if (transactionActive) throw new Error('Artifact I/O must run outside the transaction');
+        return {
+        metadata: { pathname: finalization.artifact.pathname, url: finalization.artifact.destination.url,
+          size: finalization.artifact.object.byteLength, etag: finalization.artifact.destination.etag,
+          contentType: finalization.artifact.destination.contentType, contentDisposition: 'attachment',
+          cacheControl: 'private', uploadedAt: new Date(NOW) },
+        stream: new ReadableStream<Uint8Array>({ start(controller) {
+          controller.enqueue(new Uint8Array(finalization.artifact.object.byteLength)); controller.close();
+        } }),
+        };
+      },
       head: unsupported,
       put: unsupported,
       delete: unsupported,
@@ -1413,7 +1433,7 @@ describe('Workshop Registry publication orchestration', () => {
     const prepared = await blocked.service.prepareRegistryPublication({
       fence: blocked.fence,
     });
-    blocked.failEligibilityAt(3);
+    blocked.failEligibilityAt(blocked.getEligibilityCheckCount() + 2);
 
     await expect(sealAndCommit(blocked.service, {
       fence: blocked.fence,
@@ -1421,13 +1441,20 @@ describe('Workshop Registry publication orchestration', () => {
     })).rejects.toMatchObject({
       code: 'REGISTRY_PUBLICATION_STATE_INVALID',
     });
-    expect(blocked.getEligibilityCheckCount()).toBe(3);
     expect(blocked.getSnapshot()?.status).toBe('building');
     expect(blocked.readyTransactions).toEqual([]);
 
     const allowed = createHarness();
     await prepareAndPublish(allowed);
     expect(allowed.eligibilityTransactions.at(-1)).toBe(allowed.readyTransactions.at(-1));
+  });
+
+  it('rejects changed frozen content after upload before sealing or moving the pointer', async () => {
+    const harness = createHarness({ changeSourceDuringUpload: true });
+    await expect(prepareAndPublish(harness)).rejects.toMatchObject({ code: 'REGISTRY_RELEASE_SOURCE_DIVERGED' });
+    expect(harness.getSnapshot()?.status).toBe('building');
+    expect(harness.getPointer()).toBeNull();
+    expect(harness.readyTransactions).toEqual([]);
   });
 
   it('reuses an expired manual-retry predecessor and reconciles its ready snapshot', async () => {

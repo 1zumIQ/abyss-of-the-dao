@@ -1,70 +1,84 @@
 # Large publication memory acceptance
 
 Owner: [#407](https://github.com/1zumIQ/abyss-of-the-dao/issues/407).
-Status: partial local mitigation; deployed acceptance remains open.
+Status: workflow refactor verified locally; deployed acceptance remains open.
 
-## Local coverage
+## Publication lifecycle
 
-`packages/registry/src/server/publication/publication-memory.test.ts` bundles the
-real publication builder, hostile archive reader, ReleaseDocument projector and
-immutable object publisher. Four signed fixtures exercise artifacts/documents
+The publication path now carries verification forward through immutable byte
+identities instead of repeatedly reconstructing the same content:
+
+1. Build compiles the frozen source, signs it and runs the existing hostile
+   archive reader. Artifact upload streams its readback against the admitted
+   artifact's exact length and SHA-256, without a second archive/AST allocation.
+2. Registry reads the verified artifact outside the database transaction. It
+   verifies the frozen signature, exact artifact and embedded manifest identity,
+   uses the existing stored-ZIP profile inspector and checks the signed file
+   identities and canonical entry schemas. It reuses those compiled bodies;
+   Registry no longer invokes the source compiler or constructs a private release
+   and authoring snapshot to select public fields.
+3. A local projector owns the canonical ReleaseDocument bytes. Its publisher
+   checks the Index binding and streams provider readback against their exact
+   identity. Received consumer bytes still use the unchanged public Registry
+   reader, including duplicate-key and canonical-representation checks.
+4. Preparation and final snapshot sealing reread the authoritative source/build
+   and object ledgers under the existing locks. The persistence owner still
+   validates the source envelope hash/size and build identity. The workflow binds
+   that read to the projected immutable identities and rechecks mutable eligibility,
+   package/publisher presentation and the execution fence, without recompiling or
+   allocating another ReleaseDocument. The Registry pointer/atomic finalization
+   order is unchanged.
+5. Post-CAS authoring materialization directly rebinds the already validated
+   submission's assets. It no longer rebuilds a Draft merely to project it back
+   into SubmissionContent. The existing snapshot/release codecs remain in charge.
+
+The earlier changes to shared canonical equality, Registry canonical schemas and
+the public byte reader were removed. No schema version, signed byte format,
+compiler profile, quota, archive-expansion limit, deployment boundary or SQL
+migration changed. The artifact projection reader is only for a sealed,
+hostile-reader-verified build: it is not an alternative admission reader for
+arbitrary uploaded archives.
+
+## Local verification
+
+The Registry-owned regression fixtures exercise artifacts and ReleaseDocuments
 above 16,000,000 bytes: a reference-dense MOD, a six-entry low-density DLC,
-unsplittable resource-free prose, and a DLC containing an inert script above
-1 MiB. The object publisher uploads to disk-backed test storage and verifies its
-streamed readback; projection is repeated afterwards. These are not draft-save,
-validation, authorization, database-lock, Workflow, Queue or installation tests.
-Existing service and persistence suites retain those separate fencing checks.
+unsplittable resource-free prose, and a DLC with an inert script above 1 MiB.
+Normal MOD account quotas remain unchanged.
 
-The child processes use a 128 MiB **Node old-space** cap. Reports keep heap and
-ArrayBuffer samples separate. This is neither a total-memory cap nor a Worker
-measurement: samples miss transient peaks and include uncollected garbage;
-provider/runtime memory, concurrency and the deployed application baseline differ.
-With the same fixtures/harness and the original production implementations from
-`89b1c551d` substituted at bundle time, both dense and low-density probes aborted
-with Node heap exhaustion. The mitigated four-shape suite passes locally. Neither
-result identifies the remote allocation that failed.
+- `publication-memory.test.ts` uses a 128 MiB Node old-space cap, real signed
+  artifacts, disk-backed object publication/readback, finalization identity
+  rechecks and private release projection. ArrayBuffers are reported separately;
+  this is not a total Worker memory measurement.
+- `publication-runtime.workerd.test.ts` runs build/upload, public projection/
+  upload/readback/recheck and private materialization as separate workerd
+  invocations against local R2. It samples retained heap plus ArrayBuffer backing
+  stores after heap snapshots, keeping each stage's inputs/results reachable.
+  On local workerd `1.20261006.1`, retained stages were approximately **37–75 MiB**
+  for the four shapes. Local workerd does not enforce the deployed memory cap;
+  these samples do not establish transient peaks, deployed application baseline
+  or concurrent invocation headroom.
+- The orchestration suite rejects source identity drift during upload before
+  snapshot-ready/current-pointer writes and retains the locked eligibility gate.
+  Existing persistence integration covers fencing, atomic materialization, failure
+  recovery and signed worldbook/Regex/script publication.
+- Historical v1/v2 artifact extraction, signed inventory mismatch, corrupt bytes,
+  untrusted signatures and exact public projection remain covered.
 
-## Allocations addressed
+## Deployed acceptance still required
 
-- Canonical equality validates both strict JSON trees and compares their values
-  without two document-sized serialized strings. RFC 8785 still owns encoding.
-- Publication hash/length results no longer pin the serialized submission.
-- Locally projected Registry wires are schema-validated, frozen, encoded and
-  hashed without an immediate whole-document byte decode/parse. Received bytes
-  still pass duplicate-key, fatal UTF-8, canonical, size and hash checks.
-- Registry identities retain owned bytes, not both bytes and a UTF-16 string.
-  Upload bodies share the identity getter's copy, never its immutable storage.
-- Exact canonical text equality proves duplicate-key absence: parsing a duplicate
-  key loses a member that JCS cannot reproduce. The duplicate-key visitor runs on
-  rejected representations to retain its diagnostic, rather than decoding all
-  escaped entry bodies a second time on successful readback. The full-suite probe
-  exposed this additional allocation after initial isolated runs passed; its
-  removal does not raise the heap cap or shrink the fixtures.
-- Seal projections retain related package IDs instead of full finalization
-  sources. The first document is released after upload/readback, before the
-  independent locked projection and eligibility/fence checks.
-- Resource-free Markdown bypasses AST construction only when syntax cannot
-  contain CommonMark resources/HTML or GFM autolinks. Other text still uses the
-  frozen parser/serializer; this introduces no new content rejection.
+After explicit Preview deployment/write authorization, retest both original
+failure shapes through save, validation, approval, build, Registry publication,
+download, verification and installation. Record candidate, submission/snapshot/
+artifact bytes and final persisted state; include the >1 MiB script journey for
+#313. Measure the deployed Worker including its database adapter, upload buffers,
+opening-directory composition, transient parsing peaks and concurrency.
 
-Shipped wire versions, signatures, readers, canonical encoding, archive expansion
-limits and separate MOD/DLC/snapshot/artifact limits remain unchanged. Large DLC
-fixtures do not establish or authorize bypassing normal MOD account quotas.
+The existing compiler still owns complex resource-bearing Markdown that cannot
+be segmented; the workflow refactor does not claim a new general-purpose bounded
+Markdown parser. Resource-free unsplittable prose coverage is not evidence for
+every grammar shape. Preserve this limitation when reporting acceptance.
 
-## Still required
-
-- Profile the deployed Worker across build, upload, Registry opening-directory
-  composition, object readback, final locked sealing and post-CAS materialization,
-  including ArrayBuffers and concurrent invocation headroom.
-- Bound additional supported unsplittable Markdown with resource syntax,
-  cross-document definitions, HTML, containers or long inline constructs. Those
-  paths can still require a whole AST. Resource-free prose coverage is not a
-  general solution for them.
-- After explicit Preview deployment/write authorization, retest both original
-  failure shapes through save, validation, approval, build, Registry publication,
-  download, verification and installation. Record candidate, submission/snapshot/
-  artifact bytes and final persisted state. Include the >1 MiB script journey for
-  #313. Respect Preview-only isolation and the existing exhausted-head recovery
-  work in #410; do not delete data or bypass the FIFO head.
-
-Keep #407 open until those measurements and end-to-end outcomes are established.
+Respect Preview-only isolation and the exhausted-head recovery tracked by #410;
+do not delete data or bypass the FIFO head. Keep #407 open until the outstanding
+runtime and end-to-end acceptance is established.

@@ -5,19 +5,17 @@ import { writeFile, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { buildPublicationArtifact } from '@daoyuan/publication/server/artifact-builder';
 import { workshopRegistryPublicationBusinessPort } from '@daoyuan/publication/server/registry-publication-business-port';
 import { publicationCanonicalIdentity } from '@daoyuan/publication/server/canonical';
-import { createLargePublicationArtifactTestFixture } from '@daoyuan/publication/testing/artifact-fixtures';
-import { publicationBuildCodec, publicationObjectLedgerSchema, releaseArtifactPathname, publicationObjectUrl } from '@daoyuan/publication/domain';
-import type { PublicationFinalizationRead } from '@daoyuan/publication/server/persistence';
-import { DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE } from '@daoyuan/domain/dymod/media-types';
-import { identifyRegistryCanonicalWire, registryAvailablePackageSchemaV5 } from '@daoyuan/domain/registry/snapshot';
-import { releaseDocumentPersistedWireSchema, decodeReleaseDocumentWire, releaseDocumentCounts } from '@daoyuan/domain/registry/release-document';
+import { registryAvailablePackageSchemaV5 } from '@daoyuan/domain/registry/snapshot';
+import { decodeReleaseDocumentWire, releaseDocumentCounts } from '@daoyuan/domain/registry/release-document';
+import { readVerifiedPublicationArtifact, publicationFinalizationIdentity } from '@daoyuan/publication/server/verified-build-content';
 import type { WorkshopBlobStorePort, WorkshopBlobMetadata, ServerOwnedBlobPathname } from '@daoyuan/blob/workshop';
 
+import { encodeProjectedReleaseDocument } from '../src/server/publication/projected-document';
 import { projectReleaseDocumentWireV1 } from '../src/server/publication/release-document-projector';
 import { publishReleaseDocumentObjectV1 } from '../src/server/publication/object-publisher';
+import { createLargePublicationRead } from './large-publication-fixture';
 
 const shape = process.argv[2];
 assert(shape === 'dense' || shape === 'prose' || shape === 'unsplittable' || shape === 'script');
@@ -28,82 +26,29 @@ function sample(stage: string) {
   if (process.env.DAOYUAN_MEMORY_PROBE_VERBOSE === 'true') process.stderr.write(`${JSON.stringify(samples.at(-1))}\n`);
 }
 
-async function buildFinalization(shape: 'dense' | 'prose' | 'unsplittable' | 'script'): Promise<PublicationFinalizationRead> {
-  const input = createLargePublicationArtifactTestFixture(shape);
-  sample('source');
-  const built = await buildPublicationArtifact(input);
+async function buildAndProject(shape: Parameters<typeof createLargePublicationRead>[0]) {
+  const { read, bytes, signatureVerifier } = await createLargePublicationRead(shape);
   if (shape === 'script') {
-    assert.equal(built.manifest.schemaVersion, 3);
-    assert(built.manifest.payload.files.some(file => file.path.startsWith('scripts/') && file.byteLength > 1_024 * 1_024));
+    assert.equal(read.build.data.signedManifest.manifest.schemaVersion, 3);
+    assert(read.build.data.signedManifest.manifest.payload.files.some(file => file.path.startsWith('scripts/') && file.byteLength > 1_024 * 1_024));
   }
-  // Exercise a Fetch upload's owned body, not the artifactBytes copying getter.
   const upload = new Response(new ReadableStream<Uint8Array>({
-    start(controller) { controller.enqueue(built.sharedArtifactBody); controller.close(); },
+    start(controller) { controller.enqueue(bytes); controller.close(); },
   }));
   const uploadedHash = createHash('sha256');
   for await (const chunk of upload.body!) uploadedHash.update(chunk);
-  assert.equal(uploadedHash.digest('hex'), built.artifactSha256);
+  assert.equal(uploadedHash.digest('hex'), read.build.data.artifact.sha256);
   sample('built-and-uploaded');
-
-  const plan = input.buildPlan.data;
-  const lineage = plan.sourceLineage;
-  const builtAt = '2026-07-20T00:00:00.000Z';
-  const inventoryHash = '5'.repeat(64);
-  const assetObjectId = '01890d57-02d8-7cc1-98a1-00000000c001';
-  const artifactObjectId = '01890d57-02d8-7cc1-98a1-00000000c002';
-  const common = {
-    releasePublicationId: lineage.releasePublicationId,
-    buildPlanHash: input.buildPlan.hash,
-    objectInventoryHash: inventoryHash,
-    owner: { packageRecordId: lineage.packageRecordId, packageId: lineage.packageId, version: lineage.version },
-    environment: plan.environment,
-    publicOrigin: plan.publicOrigin,
-    status: 'verified',
-    createdAt: builtAt, updatedAt: builtAt, writtenAt: builtAt, verifiedAt: builtAt,
-  };
-  const asset = input.assets[0]!;
-  const assetUrl = publicationObjectUrl(plan.publicOrigin, asset.pathname);
-  const assetLedger = publicationObjectLedgerSchema.parse({
-    ...common, objectId: assetObjectId, ordinal: 0,
-    store: 'public', storeIdentity: plan.publicStoreIdentity, pathname: asset.pathname,
-    object: { kind: 'asset', assetId: asset.assetId, ...asset.metadata },
-    destination: { store: 'public', url: assetUrl, downloadUrl: `${assetUrl}?download=1`, etag: 'asset', contentType: 'image/webp' },
-  });
-  const artifactLedger = publicationObjectLedgerSchema.parse({
-    ...common, objectId: artifactObjectId, ordinal: 1,
-    store: 'private', storeIdentity: 'workshop-preview-blob-private',
-    pathname: releaseArtifactPathname(lineage.packageRecordId, lineage.version),
-    object: { kind: 'artifact', sha256: built.artifactSha256, byteLength: built.artifactByteLength },
-    destination: { store: 'private', url: `https://private.example/${releaseArtifactPathname(lineage.packageRecordId, lineage.version)}`, etag: 'artifact', contentType: DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE },
-  });
-  const envelope = publicationBuildCodec.encode({
-    buildId: '01890d57-02d8-7cc1-98a1-00000000c003',
-    releasePublicationId: lineage.releasePublicationId,
-    buildPlan: input.buildPlan.envelope, buildPlanHash: input.buildPlan.hash,
-    buildProfileHash: publicationCanonicalIdentity(plan.buildProfile).sha256,
-    objectInventoryHash: inventoryHash, artifactObjectId, assetObjectIds: [assetObjectId],
-    signedManifest: {
-      manifest: built.manifest, sha256: built.manifestSha256, byteLength: built.manifestByteLength,
-      signature: { algorithm: 'Ed25519', keyId: plan.keyId, trustDomain: plan.trustDomain },
-    },
-    artifact: { sha256: built.artifactSha256, byteLength: built.artifactByteLength },
-    verification: 'hostile_reader_verified', builtAt,
-  });
-  return {
-    build: { envelope, data: publicationBuildCodec.decode(envelope).data, hash: publicationCanonicalIdentity(envelope).sha256 },
-    submissionContent: input.submissionContent,
-    artifact: artifactLedger as PublicationFinalizationRead['artifact'],
-    assets: [assetLedger as PublicationFinalizationRead['assets'][number]],
-    relationPackageRecords: {},
-  };
+  const compiled = readVerifiedPublicationArtifact(bytes, read.build.data, signatureVerifier);
+  const document = projectReleaseDocumentWireV1(read, workshopRegistryPublicationBusinessPort, compiled);
+  sample('projected');
+  return { read, verified: encodeProjectedReleaseDocument(document) };
 }
 
-const read = await buildFinalization(shape);
-const document = projectReleaseDocumentWireV1(read, workshopRegistryPublicationBusinessPort);
-sample('projected');
-const verified = await identifyRegistryCanonicalWire(releaseDocumentPersistedWireSchema, document);
+const { read, verified } = await buildAndProject(shape);
 sample('verified');
-const current = decodeReleaseDocumentWire(document);
+const evidence = publicationFinalizationIdentity(read);
+const current = decodeReleaseDocumentWire(verified.wire);
 const pathname = `packages/${read.build.data.buildPlan.data.sourceLineage.packageRecordId}/releases/${current.package.version}/release-document.json` as ServerOwnedBlobPathname;
 const indexPackage = registryAvailablePackageSchemaV5.parse({
   packageId: current.package.id, type: current.package.type, availability: 'available',
@@ -119,8 +64,6 @@ const indexPackage = registryAvailablePackageSchemaV5.parse({
     artifact: current.artifact,
   }],
 });
-// Disk stands in for remote object storage: uploaded bytes must not stay live
-// in the same isolate simply because the regression uses a memory-backed fake.
 const directory = await mkdtemp(join(tmpdir(), 'daoyuan-publication-memory-'));
 let metadata: WorkshopBlobMetadata<'public'> | null = null;
 const store: WorkshopBlobStorePort<'public'> = {
@@ -158,12 +101,10 @@ try {
 } finally {
   await rm(directory, { recursive: true });
 }
-// The sealing step must recheck the locked facts even after encoding/upload.
-const rechecked = projectReleaseDocumentWireV1(read, workshopRegistryPublicationBusinessPort);
-assert.equal(publicationCanonicalIdentity(rechecked).sha256, verified.identity.sha256);
+assert.equal(publicationCanonicalIdentity(read.submissionContent.envelope).sha256, read.submissionContent.hash);
+assert.equal(publicationFinalizationIdentity(read), evidence);
 sample('rechecked');
-process.stdout.write(`${JSON.stringify({
-  shape, submissionBytes: read.submissionContent.payloadBytes,
-  artifactBytes: read.build.data.artifact.byteLength,
-  documentBytes: verified.identity.byteLength, samples,
-})}\n`);
+workshopRegistryPublicationBusinessPort.projectPackageRelease(read, read.build.data.builtAt);
+sample('private-release');
+process.stdout.write(`${JSON.stringify({ shape, submissionBytes: read.submissionContent.payloadBytes,
+  artifactBytes: read.build.data.artifact.byteLength, documentBytes: verified.identity.byteLength, samples })}\n`);
