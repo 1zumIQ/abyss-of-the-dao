@@ -1,9 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  publicationAttemptLeaseExpiredFailureV1,
+  type WorkshopRegistryPublicationRecoveryService,
+} from '@daoyuan/publication/domain';
 
 const mocks = vi.hoisted(() => ({
   publicationHead: vi.fn(),
   claimPublication: vi.fn(),
-  settlePublication: vi.fn(),
+  settleRegistry: vi.fn<WorkshopRegistryPublicationRecoveryService['settleExhaustedReleaseExecution']>(),
   sendRegistryQueueMessage: vi.fn(),
   validationRuns: vi.fn(),
   claimValidation: vi.fn(),
@@ -25,13 +29,18 @@ vi.mock('@daoyuan/script-review/server/execution-recovery', () => ({
   }),
 }));
 
-vi.mock('@daoyuan/publication/server/expired-workflow-recovery', () => ({
-  createWorkshopPublicationRecoveryService: () => ({
-    readExpiredHead: mocks.publicationHead,
-    claimExpired: mocks.claimPublication,
-    settleExhausted: mocks.settlePublication,
-  }),
-}));
+vi.mock('@daoyuan/publication/server/expired-workflow-recovery', async (importOriginal) => {
+  const { createWorkshopPublicationRecoveryService } = await importOriginal<
+    typeof import('@daoyuan/publication/server/expired-workflow-recovery')
+  >();
+  return {
+    createWorkshopPublicationRecoveryService: (...args: Parameters<typeof createWorkshopPublicationRecoveryService>) => ({
+      ...createWorkshopPublicationRecoveryService(...args),
+      readExpiredHead: mocks.publicationHead,
+      claimExpired: mocks.claimPublication,
+    }),
+  };
+});
 vi.mock('@daoyuan/validation/server/recovery', () => ({
   createWorkshopValidationRecoveryService: () => ({
     listExpiredValidationWorkflowRuns: mocks.validationRuns,
@@ -54,6 +63,16 @@ import { recoverWorkshopExpiredWorkflows } from './workflow-recovery';
 
 const attemptId = '019b1022-8a8e-7a86-96e8-3d458ac37102';
 const validationRunId = '019b1022-8a8e-7a86-96e8-3d458ac37103';
+const publicationCandidate = {
+  kind: 'eligible' as const,
+  requestId: '019b1022-8a8e-7a86-96e8-3d458ac37104',
+  releasePublicationId: '019b1022-8a8e-7a86-96e8-3d458ac37105',
+  attemptId,
+  workflowRunId: `publication-${attemptId}`,
+  generation: 1,
+  recoveryAttemptCount: 0,
+  recoveryClaimedAt: null,
+};
 
 function workflowBinding(status: string) {
   const restart = vi.fn(async () => undefined);
@@ -68,7 +87,7 @@ function workflowBinding(status: string) {
   };
 }
 
-const registryRecovery = { settleExhaustedReleaseExecution: vi.fn() };
+const registryRecovery = { settleExhaustedReleaseExecution: mocks.settleRegistry };
 const dependencies = {
   getRegistryPublicationRecovery: () => registryRecovery,
   sendRegistryQueueMessage: mocks.sendRegistryQueueMessage,
@@ -90,12 +109,7 @@ beforeEach(() => {
 });
 
 it('restarts the exact errored publication after its durable recovery claim', async () => {
-  const candidate = {
-    kind: 'eligible',
-    requestId: '019b1022-8a8e-7a86-96e8-3d458ac37104',
-    attemptId,
-    workflowRunId: `publication-${attemptId}`,
-  };
+  const candidate = publicationCandidate;
   mocks.publicationHead.mockResolvedValue(candidate);
   mocks.claimPublication.mockResolvedValue('claimed');
   const publication = workflowBinding('errored');
@@ -122,14 +136,25 @@ it('restarts the exact errored publication after its durable recovery claim', as
 
 describe('exhausted publication recovery', () => {
   const candidate = {
-    kind: 'eligible',
-    requestId: '019b1022-8a8e-7a86-96e8-3d458ac37104',
-    attemptId,
-    workflowRunId: `publication-${attemptId}`,
+    ...publicationCandidate,
+    recoveryAttemptCount: 3,
+    recoveryClaimedAt: new Date('2026-10-31T00:00:00Z'),
   };
   const identity = {
     workItemId: candidate.requestId,
     executionId: candidate.workflowRunId,
+  };
+  const settlementRecord = {
+    address: {
+      releasePublicationId: candidate.releasePublicationId,
+      attemptId,
+      workflowRunId: candidate.workflowRunId,
+      generation: candidate.generation,
+    },
+    phase: {
+      owner: 'registry', phase: 'publish_registry_snapshot', registryRequestId: candidate.requestId,
+    },
+    failure: publicationAttemptLeaseExpiredFailureV1,
   };
 
   async function recoverTerminal(status: 'errored' | 'terminated' = 'errored') {
@@ -143,18 +168,19 @@ describe('exhausted publication recovery', () => {
     return publication;
   }
 
-  it.each(['errored', 'terminated'] as const)(
-    'fails a %s head through the Registry owner instead of restarting it',
-    async (status) => {
-      mocks.settlePublication.mockResolvedValue({ status: 'failed' });
+  it.each([
+    ['errored', 'failed'],
+    ['terminated', 'failed'],
+    ['errored', 'published'],
+  ] as const)(
+    'settles a %s head as %s without restarting it',
+    async (status, outcome) => {
+      mocks.settleRegistry.mockResolvedValue(outcome);
 
       const publication = await recoverTerminal(status);
 
       expect(publication.restart).not.toHaveBeenCalled();
-      expect(mocks.settlePublication).toHaveBeenCalledExactlyOnceWith(
-        candidate,
-        registryRecovery,
-      );
+      expect(mocks.settleRegistry).toHaveBeenCalledExactlyOnceWith(settlementRecord);
       expect(mocks.sendRegistryQueueMessage).toHaveBeenCalledExactlyOnceWith({
         kind: 'request_committed', requestId: candidate.requestId,
       });
@@ -162,39 +188,16 @@ describe('exhausted publication recovery', () => {
         level: 'warning',
         boundary: 'scheduled',
         subsystem: 'publication',
-        operation: 'recover_registry_head_settled_failed',
-        retryable: true,
+        operation: `recover_registry_head_settled_${outcome}`,
+        retryable: outcome === 'failed',
         ...identity,
       });
     },
   );
 
-  it('hands consumer refresh to the Queue for the head a settlement committed', async () => {
-    mocks.settlePublication.mockResolvedValue({
-      status: 'published',
-      value: { releaseId: '019b1022-8a8e-7a86-96e8-3d458ac37109', changed: true, recovery: 'committed' },
-    });
-
-    await recoverTerminal();
-
-    expect(mocks.sendRegistryQueueMessage).toHaveBeenCalledExactlyOnceWith({
-      kind: 'request_committed',
-      requestId: candidate.requestId,
-    });
-    expect(mocks.report).toHaveBeenCalledExactlyOnceWith(
-      expect.any(Error),
-      expect.objectContaining({
-        level: 'warning',
-        operation: 'recover_registry_head_settled_published',
-        retryable: false,
-        ...identity,
-      }),
-    );
-  });
-
   it('reports an incomplete settlement with its identity and leaves the run stopped', async () => {
     const failure = new Error('Registry current pointer state requires reconciliation');
-    mocks.settlePublication.mockRejectedValue(failure);
+    mocks.settleRegistry.mockRejectedValue(failure);
 
     const publication = await recoverTerminal();
 
@@ -215,7 +218,7 @@ describe('exhausted publication recovery', () => {
     const publication = await recoverTerminal();
 
     expect(publication.restart).not.toHaveBeenCalled();
-    expect(mocks.settlePublication).not.toHaveBeenCalled();
+    expect(mocks.settleRegistry).not.toHaveBeenCalled();
     expect(mocks.report).toHaveBeenCalledExactlyOnceWith(failure, {
       boundary: 'scheduled',
       subsystem: 'publication',
@@ -224,9 +227,9 @@ describe('exhausted publication recovery', () => {
       ...identity,
     });
 
-    mocks.settlePublication.mockResolvedValue({ status: 'failed' });
+    mocks.settleRegistry.mockResolvedValue('failed');
     await recoverTerminal();
-    expect(mocks.settlePublication).toHaveBeenCalledExactlyOnceWith(candidate, registryRecovery);
+    expect(mocks.settleRegistry).toHaveBeenCalledExactlyOnceWith(settlementRecord);
   });
 
   it.each([false, true])(
@@ -261,25 +264,22 @@ describe('exhausted publication recovery', () => {
         });
         return message;
       }
+      let earlyDelivery: Awaited<ReturnType<typeof deliver>> | undefined;
       mocks.sendRegistryQueueMessage.mockImplementationOnce(async (data) => {
         messages.push(registryMetadataQueueMessageCodec.encode(data));
-        // A fast consumer must wait for the release before it can acknowledge.
-        const early = await deliver(1);
-        expect(early.ack).not.toHaveBeenCalled();
-        expect(early.retry).toHaveBeenCalledOnce();
-        expect(refresh).not.toHaveBeenCalled();
-        expect(published).toBe(false);
+        earlyDelivery = await deliver(1);
       });
-      mocks.settlePublication.mockImplementationOnce(async () => {
+      mocks.settleRegistry.mockImplementationOnce(async () => {
         published = true;
         if (loseSettlementResponse) throw new Error('Response lost after commit');
-        return {
-          status: 'published',
-          value: { releaseId: '019b1022-8a8e-7a86-96e8-3d458ac37109', changed: true, recovery: 'committed' },
-        };
+        return 'published';
       });
 
       await recoverTerminal();
+      // Assert outside the send callback: recovery catches its errors.
+      expect(earlyDelivery?.ack).not.toHaveBeenCalled();
+      expect(earlyDelivery?.retry).toHaveBeenCalledOnce();
+      expect(refresh).not.toHaveBeenCalled();
       expect(published).toBe(true);
       expect(messages).toHaveLength(1);
       expect(cachedPage).toBe('Before publication');
@@ -300,18 +300,13 @@ describe('exhausted publication recovery', () => {
       expect(retriedRefresh.ack).toHaveBeenCalledOnce();
       expect(retriedRefresh.retry).not.toHaveBeenCalled();
       expect(cachedPage).toBe('After publication');
-      expect(mocks.settlePublication).toHaveBeenCalledOnce();
+      expect(mocks.settleRegistry).toHaveBeenCalledOnce();
     },
   );
 });
 
 it('leaves active work alone and settles an exhausted validation through its owner', async () => {
-  mocks.publicationHead.mockResolvedValue({
-    kind: 'eligible',
-    requestId: '019b1022-8a8e-7a86-96e8-3d458ac37104',
-    attemptId,
-    workflowRunId: `publication-${attemptId}`,
-  });
+  mocks.publicationHead.mockResolvedValue(publicationCandidate);
   const validationCandidate = {
     validationRunId,
     workflowRunId: `validation-${validationRunId}-${attemptId}`,
