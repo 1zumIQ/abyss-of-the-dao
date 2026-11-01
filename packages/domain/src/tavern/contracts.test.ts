@@ -41,7 +41,6 @@ import {
   workshopTavernHostMessageCodec,
   workshopTavernApplyPlanSchemaV1,
   workshopTavernApplyPlanSchemaV2,
-  workshopTavernApplyPlanSchemaV3,
   workshopTavernArtifactTransfersSchemaV1,
   workshopTavernCapturedInstallationSummarySchemaV1,
   workshopTavernCapturedComponentSelectionSchemaV1,
@@ -1424,7 +1423,7 @@ describe('Workshop Tavern protocol codecs', () => {
     }).success).toBe(false);
   });
 
-  it('upgrades a superseded Workshop character-pool body in place only in plan V3 and frame v3', () => {
+  it('upgrades a superseded Workshop character-pool body in place in the same v2 as scripts', () => {
     const [coreVersion, otherCoreVersion] = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.coreVersions;
     const slotIndex = 2;
     const member = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members[slotIndex];
@@ -1466,11 +1465,10 @@ describe('Workshop Tavern protocol codecs', () => {
       },
     });
 
-    expect(workshopTavernApplyPlanSchemaV3.safeParse(upgradePlan()).success).toBe(true);
-    expect(workshopTavernApplyPlanSchemaV3.safeParse(upgradePlan({ enabled: false })).success)
+    expect(workshopTavernApplyPlanSchemaV2.safeParse(upgradePlan()).success).toBe(true);
+    expect(workshopTavernApplyPlanSchemaV2.safeParse(upgradePlan({ enabled: false })).success)
       .toBe(true);
-    // Shipped plan versions require every content change to switch the implementation.
-    expect(workshopTavernApplyPlanSchemaV2.safeParse(upgradePlan()).success).toBe(false);
+    // Shipped V1 requires every content change to switch the implementation.
     expect(workshopTavernApplyPlanSchemaV1.safeParse(upgradePlan()).success).toBe(false);
     for (const forged of [
       { content: { ...current, trimStrings: ['edited'] } },
@@ -1490,7 +1488,7 @@ describe('Workshop Tavern protocol codecs', () => {
       { entryId: member.sourceEntryId },
       { componentId: WORKSHOP_TAVERN_CHARACTER_REGEX_COMPONENT_IDS.legacy },
     ]) {
-      expect(workshopTavernApplyPlanSchemaV3.safeParse(upgradePlan(forged)).success).toBe(false);
+      expect(workshopTavernApplyPlanSchemaV2.safeParse(upgradePlan(forged)).success).toBe(false);
     }
     // An edited body, a current body and the Legacy carrier have nothing to upgrade.
     for (const source of [
@@ -1501,7 +1499,7 @@ describe('Workshop Tavern protocol codecs', () => {
         componentId: WORKSHOP_TAVERN_CHARACTER_REGEX_COMPONENT_IDS.legacy,
       },
     ]) {
-      expect(workshopTavernApplyPlanSchemaV3.safeParse(upgradePlan({}, source)).success)
+      expect(workshopTavernApplyPlanSchemaV2.safeParse(upgradePlan({}, source)).success)
         .toBe(false);
     }
 
@@ -1517,18 +1515,23 @@ describe('Workshop Tavern protocol codecs', () => {
       },
       artifacts: [],
     };
-    const plan = workshopTavernApplyPlanSchemaV3.parse(upgradePlan());
+    const plan = workshopTavernApplyPlanSchemaV2.parse(upgradePlan());
     const frame = workshopTavernFrameMessageCodec.encode({ ...message, plan });
-    expect(frame.schemaVersion).toBe(3);
-    expect(() => workshopTavernFrameMessageCodec.encodeAt(2, { ...message, plan }))
+    expect(frame.schemaVersion).toBe(2);
+    expect(() => workshopTavernFrameMessageCodec.encodeAt(1, { ...message, plan }))
       .toThrow(TypeError);
-    // A host that reads only frame v1 and v2 rejects it at the message port.
-    expect(workshopTavernFrameMessageDataSchemaV2.safeParse(frame.data).success).toBe(false);
+    // A shipped v1 host rejects the upgrade before mutation; reloading loads v2.
+    expect(workshopTavernFrameMessageDataSchemaV1.safeParse(frame.data).success).toBe(false);
     expect(workshopTavernFrameMessageCodec.decode(frame).data).toEqual({ ...message, plan });
-    // A plan without an in-place upgrade keeps the earlier frame versions.
+    // Preview-only v3 is neither a historical reader nor a registered writer.
+    expect(workshopTavernFrameMessageCodec.safeDecode({ ...frame, schemaVersion: 3 }).success)
+      .toBe(false);
+    expect(() => workshopTavernFrameMessageCodec.encodeAt(3 as never, { ...message, plan }))
+      .toThrow(TypeError);
+    // A scriptless plan without an in-place upgrade keeps shipped v1 bytes.
     expect(workshopTavernFrameMessageCodec.encode({
       ...message,
-      plan: workshopTavernApplyPlanSchemaV3.parse(emptySourceTargetPlan),
+      plan: workshopTavernApplyPlanSchemaV2.parse(emptySourceTargetPlan),
     }).schemaVersion).toBe(1);
   });
 
