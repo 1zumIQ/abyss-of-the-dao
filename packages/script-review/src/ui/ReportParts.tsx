@@ -44,8 +44,8 @@ export function Section({ heading, children }: Readonly<{ heading: ReactNode; ch
 }
 
 /**
- * One analysis card: the workspace's own surface, header and scrolling body, so
- * the board reads as one set with it. `description` sits beside the title.
+ * One labelled analysis section: a workspace card in columns, unboxed when
+ * stacked. Only the main comments body scrolls; `description` sits beside the title.
  */
 export function ReportCard({ heading, description = null, children }: Readonly<{
   heading: string;

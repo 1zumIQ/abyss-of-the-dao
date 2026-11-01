@@ -24,8 +24,21 @@ import { RelationsPanel } from '@daoyuan/review/ui/display/RelationsPanel';
 import { ResolutionEvidence } from '@daoyuan/review/ui/display/ResolutionEvidence';
 import { ReviewSection } from '@daoyuan/review/ui/display/ReviewSection';
 import { reviewPublicationPagePath } from '@daoyuan/review/ui/routes';
+import { ScriptReviewAnalysisSection } from '@daoyuan/script-review/ui/AnalysisSection';
+import {
+  availableAnalysisViewFixture,
+  scriptReviewReportFixtureIds,
+  scriptReviewScriptSourceFixtures,
+} from '@daoyuan/script-review/testing/report-fixtures';
 
 const submissionId = '01890d57-02d8-7cc1-98a1-123456789a01';
+const scriptAnalysisView = availableAnalysisViewFixture({
+  scriptNames: {
+    [scriptReviewReportFixtureIds.badgeEntryId]: 'Round badge',
+    [scriptReviewReportFixtureIds.syncEntryId]: 'Chat sync',
+  },
+});
+const scriptAnalysis = { view: scriptAnalysisView, error: null, reload: async () => scriptAnalysisView };
 const publicationId = '01890d57-02d8-7cc1-98a1-123456789c01';
 const packageId = 'mod:pub_v1_b81c3e2c3f57ad43e9c954cb711d82ba.z';
 const mutationToken = `review_cas_v1_${'a'.repeat(43)}`;
@@ -125,6 +138,13 @@ export function ReviewSubmissionFixture() {
 
   const content = (decision: ReactNode) => (
     <ReviewWorkspace
+      analysis={new URLSearchParams(window.location.search).has('scripts') ? (
+        <ScriptReviewAnalysisSection
+          analysis={scriptAnalysis}
+          readScriptSource={async (entryId) => scriptReviewScriptSourceFixtures[entryId] ?? null}
+          submissionId={scriptReviewReportFixtureIds.submissionId}
+        />
+      ) : null}
       checks={(
         <>
           <RelationsPanel relations={{

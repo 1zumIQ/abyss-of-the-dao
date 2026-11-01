@@ -14,6 +14,7 @@ import type { ScriptReviewReportDataV1 } from './report';
 import {
   buildScriptReviewCodeHunks,
   buildScriptReviewReportView,
+  buildScriptReviewSourceHunk,
   markScriptReviewHiddenCharacters,
   scriptReviewFailedToolStages,
   type ScriptReviewReportAvailability,
@@ -335,5 +336,16 @@ describe('buildScriptReviewCodeHunks', () => {
     const shown = hunks.map((hunk) => hunk.segments[0]!.lines[0]!.text.segments.map(({ text }) => text).join(''));
     expect(shown[0]).toContain('first');
     expect(shown[1]).toContain('second');
+  });
+
+  it('reveals source ranges with original line numbers, normalized endings and safe text limits', () => {
+    const hunk = buildScriptReviewSourceHunk(['before', `hidden${RLO}\r`, 'a'.repeat(1_200), 'after'], 2, 2);
+    const lines = hunk.segments.flatMap(({ lines }) => lines);
+    expect(lines.map(({ number }) => number)).toEqual([2, 3]);
+    expect(lines[0]!.text).toMatchObject({ flagged: true });
+    expect(lines[0]!.text.segments.map(({ text }) => text).join('')).toBe('hidden⟨U+202E⟩');
+    expect(lines[1]!.text.segments.map(({ text }) => text).join('')).toHaveLength(1_001);
+    expect(lines.every(({ risk }) => risk === null)).toBe(true);
+    expect(hunk.segments.flatMap(({ comments }) => comments)).toEqual([]);
   });
 });

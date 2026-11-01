@@ -25,16 +25,17 @@ import type { ScriptReviewAnalysis } from './data/hooks';
 import { formatScriptReviewStageList, scriptReviewIntlLocale } from './format';
 import { scriptReviewMessages, type ScriptReviewMessageKey } from './messages';
 
-vi.mock('@daoyuan/ui/code-block-highlighter', () => ({
-  highlightJavaScriptTokens: () => new Promise(() => undefined),
-}));
-
 const { attemptId, submissionId, laterAttemptId } = scriptReviewReportFixtureIds;
 const recordedAt = '2026-10-29T08:30:00.000Z';
 
 type AttemptOrigin = NonNullable<ScriptReviewAvailableAnalysisView['attempt']>['origin'];
 
-afterEach(() => { act(() => setClientLocale('en')); });
+afterEach(async () => {
+  await act(async () => {
+    await vi.dynamicImportSettled();
+    setClientLocale('en');
+  });
+});
 
 function available(overrides: Partial<ScriptReviewAvailableAnalysisView> = {}): ScriptReviewAnalysisView {
   return scriptReviewAnalysisViewDataSchemaV1.parse(availableAnalysisViewFixture(overrides));
