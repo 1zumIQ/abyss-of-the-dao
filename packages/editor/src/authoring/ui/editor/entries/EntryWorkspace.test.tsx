@@ -1532,6 +1532,33 @@ describe('EntryWorkspace Tavern Helper scripts', () => {
     })));
   });
 
+  it.each([
+    ['const broken = ;', /syntax error/iu],
+    ["import('https://cdn.jsdelivr.net/gh/fanfan0309/daoyuan-baiyi-panel@main/index.js')", /@main.*change after review/u],
+  ])('shows advisory code feedback without preventing a save: %s', async (content, warning) => {
+    const user = userEvent.setup();
+    const initial = scriptReadModel();
+    if (initial.entry.type !== 'script') throw new Error('Expected script fixture');
+    initial.entry.content.content = content;
+    renderWorkspace({
+      scriptEditingEnabled: true, initialList: scriptList(), initialEntry: initial,
+    });
+
+    expect(screen.getByRole('button', { name: warning })).toBeInTheDocument();
+    const name = screen.getByRole('textbox', { name: 'Script name' });
+    await user.clear(name);
+    await user.type(name, 'Updated panel');
+    const save = screen.getByRole('button', { name: 'Save changes now' });
+    expect(save).toBeEnabled();
+    await user.click(save);
+
+    await waitFor(() => expect(api.updateEntry).toHaveBeenCalledWith(expect.objectContaining({
+      draftId,
+      entryId: scriptId,
+      entry: { type: 'script', content: expect.objectContaining({ content }) },
+    })));
+  });
+
   it('keeps existing scripts read-only and their order locked while script editing is unavailable', () => {
     const secondScript = {
       ...scriptSummary,

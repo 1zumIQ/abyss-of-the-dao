@@ -15,6 +15,7 @@ import { isWorkshopEntityEntry } from '@daoyuan/domain/entry-content/facts';
 
 import { assetLocator, packageLocator } from '@daoyuan/rules/submission/findings';
 import { activeWorkshopValidationRuleset } from '@daoyuan/rules/submission';
+import { WORKSHOP_SCRIPT_CODE_MAX_NESTING } from '@daoyuan/rules/entry';
 import { encodeValidationSnapshot } from './canonical';
 import { runValidationRuleset } from './runner';
 import { encodeValidatedSnapshotSubmissionCandidate } from './submission-projection';
@@ -103,6 +104,69 @@ describe('validation ruleset runner', () => {
       rulesetVersion: activeWorkshopValidationRuleset.rulesetVersion,
       report,
     })).toMatchObject({ success: true });
+  });
+
+  it.each([
+    ['script_syntax_invalid', 'const broken = ;'],
+    ['script_nesting_exceeded', `${'('.repeat(WORKSHOP_SCRIPT_CODE_MAX_NESTING + 1)}1${')'.repeat(WORKSHOP_SCRIPT_CODE_MAX_NESTING + 1)};`],
+    ['script_inline_end_tag', 'const html = "</script>";'],
+    ['script_static_import_unsupported', "import './helper.js';"],
+    ['script_reexport_unsupported', "export * from './helper.js';"],
+    ['script_dynamic_import_unsupported', "import('https://cdn.jsdelivr.net/gh/fanfan0309/daoyuan-baiyi-panel@main/index.js')"],
+  ])('retains %s as a warning and admits the unchanged script to submission', async (code, content) => {
+    const draft = createValidScriptValidationDraft();
+    const script = draft.entries[validationTestIds.scriptEntryId];
+    if (script?.type !== 'script') throw new Error('Expected script fixture');
+    script.content.content = content;
+    const input = runInput(activeWorkshopValidationRuleset, createValidValidationSnapshot({ draft }));
+    const report = await runValidationRuleset(input);
+
+    expect(report).toMatchObject({
+      status: 'completed',
+      summary: { errorCount: 0, warningCount: 1, gate: 'passed' },
+      findings: [expect.objectContaining({
+        code,
+        ruleId: 'script.code',
+        severity: 'warning',
+        locator: expect.objectContaining({ area: 'entries', target: { kind: 'entry', entryId: validationTestIds.scriptEntryId } }),
+      })],
+    });
+    expect(encodeValidatedSnapshotSubmissionCandidate({
+      ...input,
+      rulesetVersion: activeWorkshopValidationRuleset.rulesetVersion,
+      report,
+    })).toMatchObject({
+      success: true,
+      data: { entries: { [validationTestIds.scriptEntryId]: { content: { content } } } },
+    });
+  });
+
+  it('keeps version and resource errors blocking beside script warnings', async () => {
+    const draft = createValidScriptValidationDraft();
+    const script = draft.entries[validationTestIds.scriptEntryId];
+    if (script?.type !== 'script') throw new Error('Expected script fixture');
+    script.content.content = 'const broken = ;';
+    draft.readme = '<b>Release notes</b>';
+    const input = runInput(activeWorkshopValidationRuleset, createValidValidationSnapshot({
+      draft,
+      baseRelease: { releaseId: '01890d57-02d8-7cc1-98a1-123456789ac0', version: draft.version },
+    }));
+    const report = await runValidationRuleset(input);
+
+    expect(report).toMatchObject({
+      status: 'completed',
+      summary: { warningCount: 1, gate: 'blocked' },
+      findings: expect.arrayContaining([
+        expect.objectContaining({ code: 'script_syntax_invalid', severity: 'warning' }),
+        expect.objectContaining({ code: 'version_not_newer', severity: 'error' }),
+        expect.objectContaining({ code: 'readme_raw_html_forbidden', severity: 'error' }),
+      ]),
+    });
+    expect(encodeValidatedSnapshotSubmissionCandidate({
+      ...input,
+      rulesetVersion: activeWorkshopValidationRuleset.rulesetVersion,
+      report,
+    })).toMatchObject({ success: false, reason: 'validation_not_passed' });
   });
 
   it('blocks an enabled character without its direct injection dependency', async () => {
