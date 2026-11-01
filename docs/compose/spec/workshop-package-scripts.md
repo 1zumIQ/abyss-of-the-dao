@@ -343,8 +343,9 @@ fields default to `true`. A native export is the complete `Script` object, with
 identity changed from `name` to `avatar`: the character master-switch list
 (`settings.script.enabled.characters`), the character-settings persistence guard,
 ID-conflict detection, the script source label and the variable-replacement
-character guard are all keyed by the character's avatar. Tavern Runtime targeting
-and fixtures must use that avatar-keyed identity.
+character guard are all keyed by the character's avatar from Helper 4.11.0.
+Tavern Runtime targeting uses SillyTavern's avatar; the master-switch capture
+follows the running Helper release (below).
 
 Rechecked at the same commit for M3, with SillyTavern's character endpoints:
 
@@ -369,10 +370,20 @@ Rechecked at the same commit for M3, with SillyTavern's character endpoints:
   `button.buttons` (`_replaceScriptButtons`) and `info` (`_replaceScriptInfo`,
   `src/function/script.ts`); Tavern Runtime treats those three as local runtime
   state when comparing captures with targets.
-- Helper runs a character script only while the avatar is in
+- Helper runs a character script only while the character is in
   `extension_settings.tavern_helper.script.enabled.characters`
   (`src/store/scripts.ts`, `src/store/settings/global.ts`), ordered by ID
-  (`src/store/iframe_runtimes/script.ts`). Loading a character rewrites a
+  (`src/store/iframe_runtimes/script.ts`). The list identity depends on the
+  running release: releases before 4.11.0 (including the 4.9.3 used by native
+  acceptance) list the display name, and 4.11.0 onwards (`bf19f07d`) the avatar.
+  From 4.11.0 Helper also reads a list whose first entry is not an avatar as
+  `<name>.png` without saving it back. Tavern Runtime captures the switch under
+  the identity `getTavernHelperVersion()` reports and leaves it unknown when
+  the release cannot be read. A name-keyed release keeps the previous card's
+  character store when the user switches between cards sharing a display name
+  (`src/store/settings/character.ts`) and would save into it, so for a card
+  whose display name another loaded card shares, the switch is unknown and
+  script writes are refused before any request. Loading a character rewrites a
   character script ID that collides with a global or preset script
   (`src/panel/script/use_resolve_id_conflict.ts`), so new managed IDs avoid both
   scopes and a rewritten ID is recovery drift.
