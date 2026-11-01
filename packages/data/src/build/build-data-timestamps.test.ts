@@ -141,6 +141,25 @@ describe('catalog generation timestamps', () => {
       .toBe(kind === 'rename' ? '2026-09-17T00:00:00.000Z' : '2026-09-18T00:00:00.000Z');
   });
 
+  it.each(['trunk', 'feature'] as const)('follows an edit through a rename on the other merge parent: %s', (target) => {
+    const original = write('input.json', '{"value":0}\n');
+    commit('2026-09-01T00:00:00Z');
+    git('switch', '-qc', 'feature');
+    const moved = path.join(repository, 'moved.json');
+    fs.renameSync(original, moved);
+    commit('2026-09-02T00:00:00Z');
+    git('switch', '-q', 'trunk');
+    write('input.json', '{"value":1}\n');
+    commit('2026-09-03T00:00:00Z');
+    git('switch', '-q', target);
+    git('merge', '--no-commit', target === 'trunk' ? 'feature' : 'trunk');
+    commit('2026-09-04T00:00:00Z');
+
+    expect(fs.readFileSync(moved, 'utf8')).toBe('{"value":1}\n');
+    expect(getGeneratedAtForSourceFiles([moved], repository).toISOString())
+      .toBe('2026-09-03T00:00:00.000Z');
+  });
+
   it.each(['untracked', 'no-git', 'shallow'] as const)(
     'requires an epoch when source history is incomplete: %s', (kind) => {
       const sources = [write('input.json', '{"value":1}\n')];
