@@ -1,15 +1,16 @@
 import {
+  workshopTavernRegexEnabledFromDisabled,
   type WorkshopTavernEnvironmentV1,
   type WorkshopTavernExternalRegexV1,
   type WorkshopTavernCapturedInstallationSummaryV2,
   type WorkshopTavernCapturedComponentSelectionV1,
   type WorkshopTavernObservableEntryV2,
-  type WorkshopTavernObservedRegexV1,
   type WorkshopTavernRegexExecutionV1,
   type WorkshopTavernScriptExecutionV1,
   type WorkshopTavernSnapshotV1,
-  type WorkshopTavernSnapshotV5,
+  type WorkshopTavernSnapshotV4,
   type WorkshopTavernSnapshotCoverageV2,
+  type WorkshopTavernSnapshotUnusableItemV1,
 } from '@daoyuan/domain/tavern';
 import {
   observeTavernHelperScriptTreesV1,
@@ -46,10 +47,6 @@ const localWorldbookSourceEnabledSchema = z.object({
 export const localRegexSourceLocatorSchema = z.object({
   id: lowercaseUuidV4Schema,
   scriptName: z.string(),
-});
-
-const localRegexSourceEnabledSchema = z.object({
-  disabled: z.boolean(),
 });
 
 const localCardSourceProjectionSchema = z.object({
@@ -167,11 +164,38 @@ export type LocalExecutionGatesV1 = Pick<
   'regexExecution' | 'scriptExecution'
 >;
 
+/**
+ * A stored global or preset Regex, reduced to what an ID conflict needs: a
+ * usable one or an unusable item the capture accounted for.
+ */
 export type LocalExternalRegexV1 = Readonly<{
   scope: WorkshopTavernExternalRegexV1['scope'];
-  regex: WorkshopTavernObservedRegexV1;
+  /** 1-based position in the host collection. */
+  position: number;
+  /** Null when an unusable item's stored ID is not a readable identifier. */
+  id: string | null;
+  name: string | null;
   effectiveEnabled: boolean | null;
 }>;
+
+/**
+ * The host position of each captured item of one collection, in captured
+ * order: captured items fill the positions its unusable items leave free.
+ */
+export function capturedHostPositionsV1(
+  capturedCount: number,
+  unusableItems: readonly WorkshopTavernSnapshotUnusableItemV1[],
+  scope: WorkshopTavernSnapshotUnusableItemV1['scope'],
+): readonly number[] {
+  const taken = new Set(unusableItems.flatMap((item) => (
+    item.scope === scope ? [item.position] : []
+  )));
+  const positions: number[] = [];
+  for (let position = 1; positions.length < capturedCount; position += 1) {
+    if (!taken.has(position)) positions.push(position);
+  }
+  return Object.freeze(positions);
+}
 
 type LocalRegexExecutionScopeV1 = 'character' | 'global' | 'preset';
 
@@ -229,7 +253,9 @@ export type LocalSnapshotV1 = Readonly<{
     snapshotId: string;
     installation: WorkshopTavernCapturedInstallationSummaryV2 | null;
     componentSelection: WorkshopTavernCapturedComponentSelectionV1 | null;
-    diagnostics: readonly WorkshopTavernSnapshotV5['diagnostics'][number][];
+    diagnostics: readonly WorkshopTavernSnapshotV4['diagnostics'][number][];
+    /** Every stored item of a covered collection the capture could not use. */
+    unusableItems: readonly WorkshopTavernSnapshotUnusableItemV1[];
     worldbookSources: readonly Readonly<{
       sourceId: string;
       source: 'primary' | 'managed-additional';
@@ -241,7 +267,7 @@ export type LocalSnapshotV1 = Readonly<{
     }>[];
     scriptSources: readonly Readonly<{
       sourceId: string;
-      managed: WorkshopTavernSnapshotV5['scripts'][number]['managed'];
+      managed: WorkshopTavernSnapshotV4['scripts'][number]['managed'];
     }>[];
   }> | null;
 }>;
@@ -351,15 +377,15 @@ function projectRegexEntry(
   sourceIndex: number,
 ): LocalRegexProjectionV1 {
   const locatorResult = localRegexSourceLocatorSchema.safeParse(entry);
-  const enabledResult = localRegexSourceEnabledSchema.safeParse(entry);
+  // A card stores the Regex record SillyTavern reads, so its switch reads the same way.
+  const enabled = isRecord(entry) ? workshopTavernRegexEnabledFromDisabled(entry.disabled) : null;
   const diagnostics: LocalEntryDiagnostic[] = [];
   if (!locatorResult.success) {
     diagnostics.push(Object.freeze({ code: 'LOCAL_REGEX_LOCATOR_INVALID' }));
   }
-  if (!enabledResult.success) {
+  if (enabled === null) {
     diagnostics.push(Object.freeze({ code: 'LOCAL_REGEX_ENABLED_INVALID' }));
   }
-  const enabled = enabledResult.success ? !enabledResult.data.disabled : null;
   return Object.freeze({
     kind: 'regex',
     sourceIndex,

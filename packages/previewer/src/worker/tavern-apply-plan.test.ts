@@ -2654,6 +2654,7 @@ describe('Workshop Tavern built-in Regex replacement plan', () => {
         regex: current,
       })),
       externalRegexes: [],
+      unusableItems: [],
       scripts: [],
       coverage: base.snapshot.coverage,
       environment: base.snapshot.environment,
@@ -3678,41 +3679,38 @@ describe('Workshop Tavern apply plan failure evidence', () => {
     const character = input.snapshot.projection.regexes.find(
       ({ locator }) => locator?.sourceId === BODY_REGEX_ID,
     )!;
-    if (
-      character.contentIdentity.kind !== 'tavern-observable'
-      || character.contentIdentity.value.kind !== 'regex'
-    ) throw new TypeError('Expected an observable character Regex');
-    const body = character.contentIdentity.value.content;
-    const sameLabel = (id: string, content: number) => ({
-      ...body,
-      id,
-      scriptName: character.locator!.sourceName,
-      enabled: true,
-      findRegex: 'x'.repeat(content),
-      replaceString: 'y'.repeat(content),
-    });
-    // Twenty larger global Regexes precede the one carrying the Ledger ID, so
-    // a five-largest sample would never have included it.
+    const sameLabel = (id: string) => ({ id, name: character.locator!.sourceName });
+    // Twenty global Regexes and an unusable one precede the one carrying the
+    // Ledger ID; every position is the host's.
     const externalRegexes = [
       ...Array.from({ length: 20 }, (_, index) => ({
         scope: 'global' as const,
-        regex: sameLabel(`01890d57-02d8-4cc1-98a1-1234567894${String(index).padStart(2, '0')}`, 2_000),
+        position: index + 1,
+        ...sameLabel(`01890d57-02d8-4cc1-98a1-1234567894${String(index).padStart(2, '0')}`),
         effectiveEnabled: true,
       })),
-      { scope: 'global' as const, regex: sameLabel(LEDGER_REGEX_ID, 1), effectiveEnabled: true },
-      { scope: 'preset' as const, regex: sameLabel(LEDGER_REGEX_ID, 1), effectiveEnabled: false },
+      { scope: 'global' as const, position: 21, id: null, name: null, effectiveEnabled: true },
+      { scope: 'global' as const, position: 22, ...sameLabel(LEDGER_REGEX_ID), effectiveEnabled: true },
+      { scope: 'preset' as const, position: 1, ...sameLabel(LEDGER_REGEX_ID), effectiveEnabled: false },
     ];
+    // An unusable character Regex first moves every captured one down a position.
     const failure = rejection(() => createWorkshopTavernApplyPlanDraft({
       ...input,
-      snapshot: { ...input.snapshot, externalRegexes },
+      snapshot: {
+        ...input.snapshot,
+        externalRegexes,
+        tavern: { ...input.snapshot.tavern!, unusableItems: [{
+          scope: 'characterRegexes', position: 1, id: null, name: null, enabled: true,
+        }] },
+      },
     }));
 
     expect(failure.evidence).toMatchObject({
       kind: 'regex-identity',
       entryId: BODY_REGEX_ENTRY_ID,
-      candidates: [{ scope: 'character', regexId: BODY_REGEX_ID }],
+      candidates: [{ scope: 'character', position: bodyRegexPosition(input) + 1, regexId: BODY_REGEX_ID }],
       recordedIdObservations: [
-        { scope: 'global', position: 21, regexId: LEDGER_REGEX_ID, claims: [] },
+        { scope: 'global', position: 22, regexId: LEDGER_REGEX_ID, claims: [] },
         { scope: 'preset', position: 1, regexId: LEDGER_REGEX_ID, claims: [] },
       ],
       omittedRecordedIdObservationCount: 0,

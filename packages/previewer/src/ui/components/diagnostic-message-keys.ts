@@ -139,6 +139,14 @@ const localPreviewDiagnosticMessageKeys = {
     title: "third_party_regexes_detected",
     description: "third_party_regexes_detected_detail",
   },
+  TAVERN_THIRD_PARTY_EXTERNAL_REGEXES_SKIPPED: {
+    title: "third_party_external_regexes_detected",
+    description: "third_party_external_regexes_detected_detail",
+  },
+  TAVERN_CAPTURE_NOTICE_UNRECOGNIZED: {
+    title: "tavern_reported_an_unrecognized_condition",
+    description: "tavern_reported_an_unrecognized_condition_detail",
+  },
   TAVERN_THIRD_PARTY_SCRIPTS_UNREADABLE: {
     title: "third_party_scripts_unreadable",
     description: "third_party_scripts_unreadable_detail",
