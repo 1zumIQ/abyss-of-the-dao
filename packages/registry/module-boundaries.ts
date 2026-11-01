@@ -148,7 +148,6 @@ export default {
       'domain.assets',
       'domain.card-manifest',
       'domain.dymod',
-      'domain.dymod.compiler',
       'domain.dymod.signing',
       'domain.entry-content',
       'domain.entry-content.facts',

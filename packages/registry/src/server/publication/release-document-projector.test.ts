@@ -60,8 +60,21 @@ import {
 
 import {
   RegistryReleaseDocumentProjectionError,
-  projectReleaseDocumentWireV1,
+  projectReleaseDocumentWireV1 as projectDocument,
 } from './release-document-projector';
+
+function projectReleaseDocumentWireV1(read: PublicationFinalizationRead, publication: typeof workshopRegistryPublicationBusinessPort) {
+  // Projector fixtures supply the frozen compiler output; the artifact reader
+  // has its own signed byte tests and the publication integration exercises both.
+  const compiled = compileDymodContent({
+    submissionContent: content,
+    verifiedPublicBlobs: fixture().assets.map(({ object, destination }) => ({
+      blobId: object.blobId, url: destination.url, sha256: object.sha256,
+      mimeType: object.mimeType, width: object.width, height: object.height, byteLength: object.byteLength,
+    })),
+  }, { profile: plan.buildProfile.contentCompiler, manifestVersion: read.build.data.signedManifest.manifest.schemaVersion });
+  return projectDocument(read, publication, { ...compiled, entries: compiled.entries as Parameters<typeof projectDocument>[2]['entries'] });
+}
 
 const ids = Object.freeze({
   releasePublication: '01890d57-02d8-7cc1-98a1-123456789a01',

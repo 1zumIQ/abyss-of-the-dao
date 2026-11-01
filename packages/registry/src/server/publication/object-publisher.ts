@@ -2,6 +2,7 @@ import { openingDirectorySchemaV1 } from '@daoyuan/domain/opening/directory';
 import 'server-only';
 
 import { createHash } from 'node:crypto';
+import { verifyPublicationObjectStream } from '@daoyuan/publication/server/object-storage';
 
 import {
   REGISTRY_INDEX_MAX_CANONICAL_BYTES,
@@ -10,11 +11,8 @@ import {
   registryIndexPathnameSchemaV1,
   registryReleaseDocumentPathnameSchemaV1,
   assertReleaseDocumentMatchesIndexReleaseV1,
-  verifyRegistryIndexCanonicalBytes,
-  verifyReleaseDocumentBytesAgainstIndexReleaseV1,
   type VerifiedRegistryIndex,
   encodeRegistryCanonicalJson,
-  identifyRegistryCanonicalWire,
   type RegistryCanonicalIdentity,
   type VerifiedRegistryCanonicalWireBytes,
   type RegistryAvailablePackageV5,
@@ -29,12 +27,12 @@ import {
   isCanonicalWorkshopPublicUrlPair,
 } from '@daoyuan/domain/assets/object-url';
 import {
-  readWorkshopBlobWithinLimit,
   type ServerOwnedBlobPathname,
   type WorkshopBlobMetadata,
   type WorkshopBlobStorePort,
   type WorkshopPublicBlobWrite,
 } from '@daoyuan/blob/workshop';
+import { encodeProjectedReleaseDocument } from './projected-document';
 
 export const REGISTRY_IMMUTABLE_OBJECT_CACHE_MAX_AGE_SECONDS = 31_536_000;
 export const REGISTRY_CANONICAL_JSON_CONTENT_TYPE = 'application/json' as const;
@@ -101,9 +99,6 @@ type PreparedRegistryIndexObjectV1 = Readonly<{
   pathname: ServerOwnedBlobPathname;
   verified: VerifiedRegistryIndex;
   maximumReadBytes: number;
-  verifyReadback: (
-    bytes: Uint8Array,
-  ) => Promise<VerifiedRegistryIndex>;
 }>;
 
 type PreparedReleaseDocumentObjectV1 = Readonly<{
@@ -111,15 +106,12 @@ type PreparedReleaseDocumentObjectV1 = Readonly<{
   pathname: ServerOwnedBlobPathname;
   verified: VerifiedRegistryCanonicalWireBytes<ReleaseDocument>;
   maximumReadBytes: number;
-  verifyReadback: (
-    bytes: Uint8Array,
-  ) => Promise<VerifiedRegistryCanonicalWireBytes<ReleaseDocument>>;
 }>;
 
 type PreparedRegistryObjectV1 =
   | PreparedRegistryIndexObjectV1
   | PreparedReleaseDocumentObjectV1
-  | Readonly<{ kind: 'opening-directory'; pathname: ServerOwnedBlobPathname; verified: VerifiedOpeningDirectoryV1; maximumReadBytes: number; verifyReadback: (bytes: Uint8Array) => Promise<VerifiedOpeningDirectoryV1> }>;
+  | Readonly<{ kind: 'opening-directory'; pathname: ServerOwnedBlobPathname; verified: VerifiedOpeningDirectoryV1; maximumReadBytes: number }>;
 
 function fail(reason: RegistryImmutableObjectPublicationFailure, cause?: unknown): never {
   throw new RegistryImmutableObjectPublicationError(reason, { cause });
@@ -154,10 +146,6 @@ async function prepareRegistryIndex(
       pathname: authenticatedPathname,
       verified,
       maximumReadBytes: REGISTRY_INDEX_MAX_CANONICAL_BYTES,
-      verifyReadback: (bytes: Uint8Array) => verifyRegistryIndexCanonicalBytes(
-        bytes,
-        verified.identity,
-      ),
     });
   } catch (error) {
     if (error instanceof RegistryImmutableObjectPublicationError) throw error;
@@ -170,10 +158,7 @@ async function prepareReleaseDocument(
 ): Promise<PreparedRegistryObjectV1> {
   try {
     const supplied = input.verifiedDocument;
-    const projected = await identifyRegistryCanonicalWire(
-      releaseDocumentPersistedWireSchema,
-      supplied.wire,
-    );
+    const projected = encodeProjectedReleaseDocument(releaseDocumentPersistedWireSchema.parse(supplied.wire));
     const suppliedBytes = supplied.identity.bytes;
     if (
       !canonicalIdentityMatches(supplied, projected)
@@ -190,7 +175,8 @@ async function prepareReleaseDocument(
     );
     // Re-encoding the strict wire and checking both identities proves its byte
     // closure without retaining a second JSON.parse of every large entry.
-    // Untrusted provider readback still goes through the complete byte reader.
+    // Provider readback proves equality with these validated bytes by streaming
+    // their length and SHA-256; it does not reparse the complete document.
     if (linkage.release.releaseDocument.sha256 !== projected.identity.sha256
       || linkage.release.releaseDocument.byteLength !== projected.identity.byteLength) {
       return fail('invalid-canonical-input');
@@ -206,13 +192,6 @@ async function prepareReleaseDocument(
       pathname: authenticatedPathname,
       verified,
       maximumReadBytes: RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
-      verifyReadback: (bytes: Uint8Array) => (
-        verifyReleaseDocumentBytesAgainstIndexReleaseV1(
-          linkage.package,
-          linkage.release.version,
-          bytes,
-        )
-      ),
     });
   } catch (error) {
     if (error instanceof RegistryImmutableObjectPublicationError) throw error;
@@ -289,6 +268,23 @@ async function cancelQuietly(stream: ReadableStream<Uint8Array>): Promise<void> 
   }
 }
 
+/** Readback proves byte equality with the admitted canonical object, not a new parse. */
+async function verifyReadbackBody(
+  stream: ReadableStream<Uint8Array>,
+  prepared: PreparedRegistryObjectV1,
+): Promise<void> {
+  try {
+    if (prepared.verified.identity.byteLength > prepared.maximumReadBytes) {
+      await cancelQuietly(stream);
+      return fail('invalid-canonical-input');
+    }
+    await verifyPublicationObjectStream(stream, prepared.verified.identity);
+  } catch (error) {
+    if (error instanceof RegistryImmutableObjectPublicationError) throw error;
+    return fail('readback-content-invalid', error);
+  }
+}
+
 async function verifyReadback(
   store: WorkshopBlobStorePort<'public'>,
   prepared: PreparedRegistryObjectV1,
@@ -306,14 +302,7 @@ async function verifyReadback(
   }
 
   try {
-    const bytes = await readWorkshopBlobWithinLimit(
-      object,
-      prepared.maximumReadBytes,
-    );
-    const verifiedReadback = await prepared.verifyReadback(bytes);
-    if (!canonicalIdentityMatches(prepared.verified, verifiedReadback)) {
-      return fail('readback-content-invalid');
-    }
+    await verifyReadbackBody(object.stream, prepared);
   } catch (error) {
     if (error instanceof RegistryImmutableObjectPublicationError) throw error;
     return fail('readback-content-invalid', error);
@@ -371,14 +360,7 @@ async function publishPreparedObject(
       return fail('readback-metadata-invalid');
     }
     try {
-      const bytes = await readWorkshopBlobWithinLimit(
-        existing,
-        prepared.maximumReadBytes,
-      );
-      const verifiedReadback = await prepared.verifyReadback(bytes);
-      if (!canonicalIdentityMatches(prepared.verified, verifiedReadback)) {
-        return fail('readback-content-invalid');
-      }
+      await verifyReadbackBody(existing.stream, prepared);
     } catch (error) {
       if (error instanceof RegistryImmutableObjectPublicationError) throw error;
       return fail('readback-content-invalid', error);
@@ -440,5 +422,5 @@ export async function publishOpeningDirectoryObjectV1(input: Readonly<{
   const verified = await verifyOpeningDirectoryCanonicalBytes(input.verifiedDirectory.identity.bytes, input.verifiedDirectory.identity);
   if (openingDirectoryLocator(verified).pathname !== input.pathname) return fail('unauthenticated-pathname');
   if (encodeRegistryCanonicalJson(openingDirectorySchemaV1, input.verifiedDirectory.wire).canonicalJson !== verified.identity.canonicalJson) return fail('invalid-canonical-input');
-  return publishPreparedObject(input.store, { kind: 'opening-directory', pathname: input.pathname, verified, maximumReadBytes: OPENING_DIRECTORY_MAX_CANONICAL_BYTES, verifyReadback: bytes => verifyOpeningDirectoryCanonicalBytes(bytes, verified.identity) }, input.signal);
+  return publishPreparedObject(input.store, { kind: 'opening-directory', pathname: input.pathname, verified, maximumReadBytes: OPENING_DIRECTORY_MAX_CANONICAL_BYTES }, input.signal);
 }

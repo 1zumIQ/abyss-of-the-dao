@@ -468,7 +468,8 @@ describe('Workshop publication composition', () => {
     ]);
 
     // The real ReleaseDocument projector and Index composer carry the scripts.
-    const document = projectReleaseDocumentWireV1(finalization, workshopRegistryPublicationBusinessPort);
+    const document = projectReleaseDocumentWireV1(finalization, workshopRegistryPublicationBusinessPort,
+      readVerifiedPublicationArtifact(artifactBytes, finalization.build.data, signatureVerifier));
     expect(document.schemaVersion).toBe(3);
     const documentIdentity = await identifyReleaseDocument(document);
     const counts = releaseDocumentCounts(decodeReleaseDocumentWire(document));
@@ -2074,3 +2075,4 @@ describe('Workshop publication manual retry', () => {
     expect((await readPublicationStatus(ids.publication)).attempts).toHaveLength(1);
   });
 });
+import { readVerifiedPublicationArtifact } from '@daoyuan/publication/server/verified-build-content';

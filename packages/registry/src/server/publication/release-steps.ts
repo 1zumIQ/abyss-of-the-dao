@@ -70,8 +70,8 @@ export function createRegistryReleasePublicationSteps<Transaction>(
     readVerifiedDurableHeadPointer,
   } = reader;
   const {
-    lockReleasePublicationProjectionFacts,
     projectReleasePublication,
+    recheckReleasePublication,
   } = projector;
   const {
     claimRequest,
@@ -208,6 +208,16 @@ export function createRegistryReleasePublicationSteps<Transaction>(
   ): Promise<Readonly<{ registryRequestId: string }>> {
     const fence = publicationBusiness.parseExecutionFence(input.fence);
     const idempotencyKey = releaseRequestIdempotencyKey(fence);
+    const completed = await runTransaction(transaction => registryPersistence.readRequestByIdempotencyKey(transaction, {
+      environment: blobPlatform.environment, idempotencyKey,
+    }));
+    if (completed?.status === 'succeeded') {
+      requireReleaseRequestLineage(lineageScope, completed, fence);
+      return Object.freeze({ registryRequestId: completed.requestId });
+    }
+    // Artifact reads and public projection happen outside the DB transaction.
+    // The commit rechecks the exact immutable identities and mutable eligibility.
+    const projected = await projectReleasePublication(fence);
     const prepared = await runTransaction(async (transaction) => {
       const replay = await registryPersistence.readRequestByIdempotencyKey(
         transaction,
@@ -224,14 +234,13 @@ export function createRegistryReleasePublicationSteps<Transaction>(
           releaseDocumentObject: null,
         });
       }
-      const facts = await lockReleasePublicationProjectionFacts(
-        transaction,
-        fence,
-      );
+      // Keep the global package/publication -> Registry request lock order.
+      // This recheck must precede lockNonterminalReleaseRequest.
+      const facts = await recheckReleasePublication(transaction, fence, projected);
       if (replay !== null) {
         requireReleaseRequestLineage(lineageScope, replay, fence);
         const projection = composeReleasePublicationProjection(
-          facts,
+          facts, projected.source.release,
           replay.source.release.publishedAt,
         );
         if (!releaseRequestMatchesProjection(replay, projection)) {
@@ -267,7 +276,7 @@ export function createRegistryReleasePublicationSteps<Transaction>(
       if (nonterminal.status === 'found') {
         requireReleaseRequestLineage(lineageScope, nonterminal.request, fence);
         const projection = composeReleasePublicationProjection(
-          facts,
+          facts, projected.source.release,
           nonterminal.request.source.release.publishedAt,
         );
         if (!releaseRequestMatchesProjection(nonterminal.request, projection)) {
@@ -284,7 +293,7 @@ export function createRegistryReleasePublicationSteps<Transaction>(
           releaseDocumentObject: null,
         });
       }
-      const projection = composeReleasePublicationProjection(facts);
+      const projection = composeReleasePublicationProjection(facts, projected.source.release);
       return registryPersistence.prepareRequest(transaction, {
         requestId: generateId(),
         environment: blobPlatform.environment,
@@ -367,6 +376,11 @@ export function createRegistryReleasePublicationSteps<Transaction>(
       );
     }
     const source = projection.source;
+    const evidence = {
+      finalizationIdentity: projection.finalizationIdentity,
+      relatedPackageRecords: projection.relatedPackageRecords,
+      source, sourceEnvelope: projection.sourceEnvelope,
+    };
     const compositionBase = await loadCompositionBase();
     const composition = await composeRegistryIndexPublicationV1({
       base: compositionBase.base,
@@ -433,12 +447,9 @@ export function createRegistryReleasePublicationSteps<Transaction>(
         );
       },
       beforeSnapshotReady: async (transaction) => {
-        const sealFacts = await lockReleasePublicationProjectionFacts(
-          transaction,
-          publicationFence,
-        );
+        const sealFacts = await recheckReleasePublication(transaction, publicationFence, evidence);
         const sealProjection = composeReleasePublicationProjection(
-          sealFacts,
+          sealFacts, evidence.source.release,
           frozenReleaseSource.release.publishedAt,
         );
         if (!releaseRequestMatchesProjection(claimed.request, sealProjection)) {
