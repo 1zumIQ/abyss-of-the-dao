@@ -6,6 +6,7 @@ import {
 
 const mocks = vi.hoisted(() => ({
   publicationHead: vi.fn(),
+  settlePreRegistry: vi.fn(),
   claimPublication: vi.fn(),
   settleRegistry: vi.fn<WorkshopRegistryPublicationRecoveryService['settleExhaustedReleaseExecution']>(),
   sendRegistryQueueMessage: vi.fn(),
@@ -36,6 +37,7 @@ vi.mock('@daoyuan/publication/server/expired-workflow-recovery', async (importOr
   return {
     createWorkshopPublicationRecoveryService: (...args: Parameters<typeof createWorkshopPublicationRecoveryService>) => ({
       ...createWorkshopPublicationRecoveryService(...args),
+      settleExpiredPreRegistry: mocks.settlePreRegistry,
       readExpiredHead: mocks.publicationHead,
       claimExpired: mocks.claimPublication,
     }),
@@ -104,8 +106,37 @@ function environment(publication: Workflow, validation: Workflow) {
 beforeEach(() => {
   for (const mock of Object.values(mocks)) mock.mockReset();
   mocks.publicationHead.mockResolvedValue(null);
+  mocks.settlePreRegistry.mockResolvedValue([]);
   mocks.validationRuns.mockResolvedValue([]);
   mocks.scriptReviewRuns.mockResolvedValue([]);
+});
+
+it('reports durable pre-Registry settlement without restarting the failed build', async () => {
+  const settled = {
+    releasePublicationId: '019b1022-8a8e-7a86-96e8-3d458ac37105',
+    attemptId,
+    workflowRunId: `publication-${attemptId}`,
+    generation: 1,
+  };
+  mocks.settlePreRegistry.mockResolvedValue([settled]);
+  const publication = workflowBinding('errored');
+  vi.mocked(publication.binding.get).mockRejectedValue(new Error('Provider unavailable'));
+
+  await recoverWorkshopExpiredWorkflows(environment(
+    publication.binding, workflowBinding('running').binding,
+  ), dependencies);
+
+  expect(publication.binding.get).not.toHaveBeenCalled();
+  expect(publication.restart).not.toHaveBeenCalled();
+  expect(mocks.settleRegistry).not.toHaveBeenCalled();
+  expect(mocks.sendRegistryQueueMessage).not.toHaveBeenCalled();
+  expect(mocks.report).toHaveBeenCalledExactlyOnceWith(expect.any(Error), expect.objectContaining({
+    level: 'warning',
+    operation: 'recover_pre_registry_settled',
+    workItemId: settled.releasePublicationId,
+    actionId: attemptId,
+    executionId: settled.workflowRunId,
+  }));
 });
 
 it('restarts the exact errored publication after its durable recovery claim', async () => {
@@ -192,6 +223,47 @@ describe('exhausted publication recovery', () => {
         retryable: outcome === 'failed',
         ...identity,
       });
+    },
+  );
+
+  it.each(['claimed', 'settle_exhausted'] as const)(
+    'continues Registry recovery after settling a separate pre-Registry execution: %s', async (claim) => {
+      const preRegistry = {
+        releasePublicationId: '019b1022-8a8e-7a86-96e8-3d458ac37106',
+        attemptId: '019b1022-8a8e-7a86-96e8-3d458ac37107',
+        workflowRunId: 'publication-019b1022-8a8e-7a86-96e8-3d458ac37107',
+        generation: 1,
+      };
+      mocks.settlePreRegistry.mockResolvedValue([preRegistry]);
+      const head = claim === 'claimed' ? publicationCandidate : candidate;
+      mocks.publicationHead.mockResolvedValue(head);
+      mocks.claimPublication.mockResolvedValue(claim);
+      mocks.settleRegistry.mockResolvedValue('failed');
+      const publication = workflowBinding('errored');
+
+      await recoverWorkshopExpiredWorkflows(environment(
+        publication.binding, workflowBinding('running').binding,
+      ), dependencies);
+
+      expect(publication.binding.get).toHaveBeenCalledExactlyOnceWith(head.workflowRunId);
+      expect(mocks.report).toHaveBeenCalledTimes(2);
+      expect(mocks.report).toHaveBeenCalledWith(expect.any(Error), expect.objectContaining({
+        operation: 'recover_pre_registry_settled',
+        workItemId: preRegistry.releasePublicationId,
+        actionId: preRegistry.attemptId,
+        executionId: preRegistry.workflowRunId,
+      }));
+      if (claim === 'claimed') {
+        expect(publication.restart).toHaveBeenCalledOnce();
+        expect(mocks.settleRegistry).not.toHaveBeenCalled();
+        expect(mocks.sendRegistryQueueMessage).not.toHaveBeenCalled();
+      } else {
+        expect(publication.restart).not.toHaveBeenCalled();
+        expect(mocks.settleRegistry).toHaveBeenCalledExactlyOnceWith(settlementRecord);
+        expect(mocks.sendRegistryQueueMessage).toHaveBeenCalledExactlyOnceWith({
+          kind: 'request_committed', requestId: head.requestId,
+        });
+      }
     },
   );
 

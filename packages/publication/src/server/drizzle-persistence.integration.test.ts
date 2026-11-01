@@ -36,6 +36,7 @@ import {
 } from '@daoyuan/publication/server/publication-error';
 import { createPublicationAdministrationReads } from '@daoyuan/publication/server/administration-read';
 import { registerWorkshopPublicationManualRetry } from '@daoyuan/publication/server/manual-retry';
+import { createWorkshopPublicationRecoveryService } from './expired-workflow-recovery';
 import type { WorkshopDatabase } from '@daoyuan/database/workshop/contract';
 import * as databaseSchema from '@daoyuan/database/workshop/schema';
 import {
@@ -592,6 +593,9 @@ describe('Drizzle Publication persistence', () => {
       const finalized = await persistence.finalizeReleasePostCas(transaction, { fence, release }, async () => null);
       if (!finalized.ok) throw new Error(finalized.code);
     });
+    await expect(createWorkshopPublicationRecoveryService(
+      'preview', testDatabase.execute,
+    ).settleExpiredPreRegistry()).resolves.toEqual([]);
     expect(await readStatusSnapshot(ids.publication)).toMatchObject({
       status: 'succeeded', executable: false, releaseId: ids.plannedRelease,
       attempts: [{ status: 'succeeded' }],
