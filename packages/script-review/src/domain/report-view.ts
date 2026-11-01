@@ -288,6 +288,15 @@ function rangeHunk(range: CodeRange, sourceLines: readonly string[], previousLas
   };
 }
 
+/** Reveal a known omitted range using the same line clipping and hidden-character markers as context. */
+export function buildScriptReviewSourceHunk(
+  sourceLines: readonly string[],
+  first: number,
+  count: number,
+): ScriptReviewCodeHunk {
+  return rangeHunk({ first, last: first + count - 1, placements: [], alone: false }, sourceLines, first - 1);
+}
+
 /**
  * One view's comments in its code, in line order. With the script's submitted
  * text, comments whose surroundings touch share a hunk and each sits under the

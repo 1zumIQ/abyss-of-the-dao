@@ -18,7 +18,7 @@ function CodeBlock({
       data-slot="code-block"
       data-size={size}
       className={cn(
-        "group/code-block relative flex w-full min-w-0 flex-col overflow-hidden rounded-md border border-border bg-muted/40 text-sm text-foreground has-[>[data-slot=code-block-content]:focus-visible]:border-ring has-[>[data-slot=code-block-content]:focus-visible]:ring-3 has-[>[data-slot=code-block-content]:focus-visible]:ring-ring/50 data-[size=sm]:text-xs",
+        "group/code-block relative flex w-full min-w-0 flex-col overflow-hidden rounded-lg border border-input text-sm text-foreground has-[>[data-slot=code-block-content]:focus-visible]:border-ring has-[>[data-slot=code-block-content]:focus-visible]:ring-3 has-[>[data-slot=code-block-content]:focus-visible]:ring-ring/50 data-[size=sm]:text-xs dark:bg-input/30",
         className
       )}
       {...props}
@@ -152,12 +152,12 @@ function CodeBlockContent({
   )
 }
 
-/** A span of highlighted code, colored by the token's `--shiki-*` style for the current theme. */
+/** Site tokens default to dark even before an explicit theme is selected. */
 function CodeBlockToken({ className, ...props }: React.ComponentProps<"span">) {
   return (
     <span
       data-slot="code-block-token"
-      className={cn("text-(--shiki-light) dark:text-(--shiki-dark)", className)}
+      className={cn("text-(--shiki-dark) [[data-theme=light]_&]:text-(--shiki-light)", className)}
       {...props}
     />
   )
@@ -165,9 +165,10 @@ function CodeBlockToken({ className, ...props }: React.ComponentProps<"span">) {
 
 function CodeBlockLine({
   className,
+  variant = "default",
   children,
   ...props
-}: React.ComponentProps<"span">) {
+}: React.ComponentProps<"span"> & { variant?: "default" | "highlighted" }) {
   // An empty line holds a newline so copying a selection keeps blank lines.
   const empty =
     children === undefined ||
@@ -178,8 +179,10 @@ function CodeBlockLine({
   return (
     <span
       data-slot="code-block-line"
+      data-variant={variant}
       className={cn(
         "relative -mx-3 block min-h-lh px-3 group-data-[size=sm]/code-block:-mx-2.5 group-data-[size=sm]/code-block:px-2.5 before:min-w-6 before:text-end before:text-muted-foreground in-data-numbered:col-span-2 in-data-numbered:grid in-data-numbered:grid-cols-subgrid in-data-numbered:gap-x-3 in-data-numbered:[counter-increment:line] in-data-numbered:before:content-[counter(line)] in-data-numbered:before:select-none in-data-numbered:supports-[content:counter(line)_/_'']:before:content-[counter(line)_/_'']",
+        variant === "highlighted" && "bg-muted",
         className
       )}
       {...props}

@@ -31,10 +31,19 @@ function SideDrawerContent({
   ...props
 }: SideDrawerContentProps) {
   const t = useTranslations(uiMessages);
+  const viewportRef = React.useCallback((node: HTMLDivElement | null) => {
+    if (node === null) return;
+    // A stable document gutter can shrink CSS viewport units in Chromium even
+    // while scroll locking hides the scrollbar. Keep the fixed overlay edge-to-edge.
+    const resize = () => { node.style.inlineSize = `${window.innerWidth}px`; };
+    resize();
+    window.addEventListener('resize', resize);
+    return () => { window.removeEventListener('resize', resize); };
+  }, []);
   return (
     <Drawer.Portal>
       <Drawer.Backdrop className={cn('c-drawer__overlay', overlayClassName)} />
-      <Drawer.Viewport className={cn('c-side-drawer__viewport', viewportClassName)}>
+      <Drawer.Viewport className={cn('c-side-drawer__viewport', viewportClassName)} ref={viewportRef}>
         <Drawer.Popup className={cn('c-side-drawer__content', className)} {...props}>
           {children}
           {showCloseButton ? (
