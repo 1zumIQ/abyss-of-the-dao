@@ -90,12 +90,12 @@ export function encodeValidationSnapshot(
     data: snapshot,
   });
   assertValidationSnapshotCatalogIdentity(envelope);
-  const encoded = sha256CanonicalJson(envelope);
+  const encoded = canonicalJsonIdentity(envelope);
   return {
     envelope,
     canonicalJson: encoded.canonicalJson,
     snapshotHash: encoded.sha256,
-    payloadBytes: Buffer.byteLength(encoded.canonicalJson, 'utf8'),
+    payloadBytes: encoded.payloadBytes,
   };
 }
 
@@ -109,11 +109,11 @@ export function decodeValidationSnapshot(
   // The database hash identifies the historical wire envelope, not the
   // codec's normalized current-version projection. Check it before parsing,
   // field stripping, or a future migration can change the verified bytes.
-  const persistedIdentity = sha256CanonicalJson(persisted);
+  const persistedIdentity = canonicalJsonIdentity(persisted);
   if (!equalHash(persistedIdentity.sha256, expected.snapshotHash)) {
     throw new ValidationCanonicalError('SNAPSHOT_HASH_MISMATCH');
   }
-  const payloadBytes = Buffer.byteLength(persistedIdentity.canonicalJson, 'utf8');
+  const payloadBytes = persistedIdentity.payloadBytes;
   if (payloadBytes !== expected.payloadBytes) {
     throw new ValidationCanonicalError('SNAPSHOT_PAYLOAD_BYTES_MISMATCH');
   }
@@ -325,12 +325,12 @@ export function decodeValidationExecutionReport(
 
 export function encodeSubmissionContent(content: SubmissionContentData) {
   const envelope = deepFreeze(submissionContentCodec.encode(content));
-  const encoded = sha256CanonicalJson(envelope);
+  const encoded = canonicalJsonIdentity(envelope);
   return Object.freeze({
     envelope,
     canonicalJson: encoded.canonicalJson,
     contentHash: encoded.sha256,
-    payloadBytes: new TextEncoder().encode(encoded.canonicalJson).byteLength,
+    payloadBytes: encoded.payloadBytes,
   });
 }
 
@@ -344,7 +344,7 @@ export function encodeSubmissionReviewQueueSummary(
     displayName: content.package.displayName,
   }));
   const canonicalJson = requireCanonicalJson(envelope);
-  const payloadBytes = new TextEncoder().encode(canonicalJson).byteLength;
+  const payloadBytes = Buffer.byteLength(canonicalJson, 'utf8');
   if (payloadBytes > MAX_SUBMISSION_REVIEW_QUEUE_SUMMARY_BYTES) {
     throw new TypeError('Submission review queue summary exceeds its byte limit');
   }

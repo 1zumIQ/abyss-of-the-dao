@@ -20,7 +20,6 @@ import { createStaticWorkshopValidationCatalogPort } from '@daoyuan/validation/t
 
 import { packageReleaseAuthoringSnapshotCodec } from '@daoyuan/domain/submission/published-authoring-snapshot';
 import { runValidationRuleset } from '@daoyuan/validation/server/runner';
-import { encodeValidatedSnapshotSubmissionCandidate } from '@daoyuan/validation/server/submission-projection';
 import { activeWorkshopValidationRuleset } from '@daoyuan/rules/submission';
 import { encodeValidationSnapshot, sha256CanonicalJson } from '@daoyuan/validation/server/canonical';
 import { createDrizzleWorkshopValidationPersistence } from '@daoyuan/validation/server/drizzle-persistence';
@@ -200,14 +199,8 @@ describe('retained submission evidence across Draft validation and revision', ()
       snapshotId: execution.snapshotId, snapshotHash: execution.snapshotHash,
       snapshot: execution.snapshot, registry: activeWorkshopValidationRuleset,
     });
-    const candidate = encodeValidatedSnapshotSubmissionCandidate({
-      validationRunId: execution.claim.validationRunId,
-      snapshotId: execution.snapshotId, snapshotHash: execution.snapshotHash,
-      rulesetVersion: execution.rulesetVersion, snapshot: execution.snapshot, report,
-    });
-    if (!candidate.success) throw new Error('Expected passed submission candidate');
     await expect(transaction((tx) => persistence.finalizeRun(tx, {
-      claim: execution.claim, report, submissionCandidate: candidate,
+      execution, report,
     }))).resolves.toMatchObject({ ok: true });
     await expect(transaction(async (tx) => {
       const begun = await persistence.beginSubmission(tx, {

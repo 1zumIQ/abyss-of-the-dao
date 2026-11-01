@@ -34,13 +34,9 @@ import type {
 } from './catalog';
 import type {
   ClaimValidationRunResult,
-  EncodedSubmissionContent,
   ValidationWorkflowRecoveryClaim,
   WorkshopValidationPersistence,
 } from './persistence';
-import {
-  encodeValidatedSnapshotSubmissionCandidate,
-} from './submission-projection';
 import { runValidationRuleset, type ValidationRunnerFailureDiagnostics } from './runner';
 import { unwrapValidationPersistenceResult } from './persistence-result';
 import { projectPersistedValidationRun } from './run-read-model';
@@ -300,7 +296,7 @@ export function createWorkshopValidationService<Transaction>(
       });
     }
 
-    let terminalReport = report.status === 'failed' && report.failure.retryable
+    const terminalReport = report.status === 'failed' && report.failure.retryable
       ? validationExecutionReportDataSchemaV1.parse({
           ...report,
           failure: {
@@ -309,37 +305,12 @@ export function createWorkshopValidationService<Transaction>(
           },
         })
       : report;
-    let submissionCandidate: EncodedSubmissionContent | null = null;
-    if (terminalReport.status === 'completed' && terminalReport.summary.gate === 'passed') {
-      const encoded = encodeValidatedSnapshotSubmissionCandidate({
-        validationRunId: activeClaim.claim.validationRunId,
-        snapshotId: activeClaim.snapshotId,
-        snapshotHash: activeClaim.snapshotHash,
-        rulesetVersion: activeClaim.rulesetVersion,
-        snapshot: activeClaim.snapshot,
-        report: terminalReport,
-      });
-      if (encoded.success) {
-        submissionCandidate = {
-          envelope: encoded.envelope,
-          contentHash: encoded.contentHash,
-          payloadBytes: encoded.payloadBytes,
-          assetIds: encoded.assetIds,
-        };
-      } else {
-        terminalReport = failedReport(
-          'ruleset_integrity_failed',
-          'The passing ruleset did not produce a strict submission candidate',
-        );
-      }
-    }
     const persisted = await runFailurePhase('validation_finalize', () => (
       options.runTransaction(async (transaction) => (
         unwrapValidationPersistenceResult(
           await options.persistence.finalizeRun(transaction, {
-            claim: activeClaim.claim,
+            execution: activeClaim,
             report: terminalReport,
-            submissionCandidate,
           }),
         )
       ))

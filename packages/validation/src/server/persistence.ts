@@ -116,9 +116,9 @@ export type ValidationWorkflowRecoveryClaim = Omit<
 > & Readonly<{ recoveryObservedAt: Date }>;
 
 type FinalizeValidationRunRecord = Readonly<{
-  claim: ValidationRunClaim;
+  /** Verified in-memory execution returned by claimRun; never a wire input. */
+  execution: ClaimedValidationRun;
   report: ValidationExecutionReportDataV1;
-  submissionCandidate: EncodedSubmissionContent | null;
 }>;
 
 export type PersistedValidationRunRead = Readonly<{
