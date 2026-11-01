@@ -79,7 +79,7 @@ export const editorEntryRuleset = defineRuleset<WorkshopDraftEntry, AuthoringEnt
     { definition: characterNameRule, severity: 'error' },
     { definition: entryContentSchemaRule, severity: 'error' },
     { definition: authoringTavernInstallabilityBinding, severity: 'error' },
-    { definition: scriptCodeRule, severity: 'error' },
+    { definition: scriptCodeRule, severity: 'warning' },
     { definition: entryRecursionActivationRule, severity: 'warning' },
   ],
 });
@@ -92,7 +92,7 @@ export const tavernJsonImportEntryRuleset = defineRuleset<
   rules: [
     { definition: entryContentSchemaRule, severity: 'warning' },
     { definition: authoringTavernInstallabilityBinding, severity: 'error' },
-    // Imported code may be fixed in the Draft; Validation blocks publication.
+    // Script code diagnostics are advisory in import, editor and submission.
     { definition: scriptCodeRule, severity: 'warning' },
   ],
 });
