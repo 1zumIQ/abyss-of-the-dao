@@ -318,8 +318,7 @@ describe('ScriptReviewReportPanel code context', () => {
   });
 
   it('never shows text that does not match the stored snippet as its context', async () => {
-    const read = vi.fn(async () => source.replace('eval(payload)', 'safe(payload)'));
-    const article = renderWithSource(read);
+    const article = renderWithSource(async () => source.replace('eval(payload)', 'safe(payload)'));
     await waitFor(() => expect(article).toHaveTextContent('Only the cited excerpt is available'));
     const snippet = within(article).getByRole('group', { name: 'Code snippet' });
     expect(snippet).toHaveTextContent('eval(payload);');
@@ -390,15 +389,17 @@ describe('ScriptReviewReportPanel code context', () => {
       const toggle = await within(code).findByRole('button', { name: 'Show 14 hidden lines' });
       const copy = within(code).getByRole('button', { name: 'Copy' });
       await act(async () => { fireEvent.click(copy); });
-      expect(writeText.mock.calls.at(-1)?.[0]).not.toContain('source_16');
+      expect(writeText).toHaveBeenLastCalledWith(expect.stringContaining('source_10();'));
+      expect(writeText).toHaveBeenLastCalledWith(expect.not.stringContaining('source_16'));
       fireEvent.click(toggle);
       expect(within(code).getByRole('mark')).toHaveTextContent('⟨U+202E⟩');
       await act(async () => { fireEvent.click(copy); });
-      expect(writeText.mock.calls.at(-1)?.[0]).toContain('source_16(⟨U+202E⟩);');
-      expect(writeText.mock.calls.at(-1)?.[0]).not.toContain(RLO);
+      expect(writeText).toHaveBeenLastCalledWith(expect.stringContaining('source_16(⟨U+202E⟩);'));
+      expect(writeText).not.toHaveBeenCalledWith(expect.stringContaining(RLO));
       fireEvent.click(toggle);
       await act(async () => { fireEvent.click(copy); });
-      expect(writeText.mock.calls.at(-1)?.[0]).not.toContain('source_16');
+      expect(writeText).toHaveBeenLastCalledWith(expect.stringContaining('source_10();'));
+      expect(writeText).toHaveBeenLastCalledWith(expect.not.stringContaining('source_16'));
     } finally {
       vi.unstubAllGlobals();
     }

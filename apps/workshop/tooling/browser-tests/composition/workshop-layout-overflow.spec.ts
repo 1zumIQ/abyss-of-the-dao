@@ -447,22 +447,81 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1024, height: 640 
   }
 }
 
-test('wide review columns keep independent wheel scrolling', async ({ page }) => {
+for (const locale of ['en', 'zh']) {
+  test(`wide review keeps side cards complete while comments scroll in ${locale}`, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await open(page, 1220, `/review-submission?scripts&locale=${locale}`);
+    await page.getByRole('button', { name: locale === 'en' ? 'Review workspace' : '审核工作台', exact: true }).click();
+    const drawer = page.getByRole('dialog');
+    const risk = drawer.getByRole('region', { name: locale === 'en' ? 'Risk classification' : '风险分类', exact: true });
+    const checks = drawer.getByRole('region', { name: locale === 'en' ? 'Checks' : '检查', exact: true });
+    for (const viewport of [{ width: 1220, height: 640 }, { width: 1440, height: 900 }, { width: 1440, height: 640 }]) {
+      await page.setViewportSize(viewport);
+      for (const section of [risk, checks]) {
+        await expect(section).toBeInViewport({ ratio: 1 });
+        await expectNoOverflow(section);
+      }
+      await expectNoOverflow(risk.getByRole('group'));
+      await expectNoOverflow(checks.getByRole('list').first());
+      for (const row of await risk.getByRole('row').all()) await expect(row).toBeInViewport({ ratio: 1 });
+      await expect(checks.getByText(locale === 'en' ? 'Saved' : '已保存', { exact: true })).toBeInViewport({ ratio: 1 });
+    }
+    await test.step('wheel scrolling stays in the comments column', async () => {
+      const target = drawer.getByRole('article', { name: 'Dynamic code evaluation', exact: true });
+      await target.hover();
+      const before = await box(target);
+      const sideCardsBefore = await Promise.all([box(risk), box(checks)]);
+      const pageScroll = await page.evaluate(() => scrollY);
+      await page.mouse.wheel(0, 240);
+      await expect.poll(async () => (await box(target)).y).toBeLessThan(before.y);
+      for (const [index, card] of [risk, checks].entries()) {
+        expect((await box(card)).y).toBeCloseTo(sideCardsBefore[index]!.y, 1);
+      }
+      expect(await page.evaluate(() => scrollY)).toBe(pageScroll);
+    });
+  });
+}
+
+test('stacked analysis uses section dividers and keeps only code blocks framed while resizing', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await page.setViewportSize({ width: 1440, height: 640 });
-  await page.goto(`${fixture.origin}/review-submission?scripts`);
+  await open(page, 390, '/review-submission?scripts');
   await page.getByRole('button', { name: 'Review workspace', exact: true }).click();
   const drawer = page.getByRole('dialog', { name: 'Review workspace', exact: true });
-  const target = drawer.getByRole('article', { name: 'Dynamic code evaluation', exact: true });
-  const checks = drawer.getByRole('heading', { name: 'Checks', exact: true });
-  await target.hover();
-  const before = await box(target);
-  const checksBefore = await box(checks);
-  const pageScroll = await page.evaluate(() => scrollY);
-  await page.mouse.wheel(0, 240);
-  await expect.poll(async () => (await box(target)).y).toBeLessThan(before.y);
-  expect((await box(checks)).y).toBeCloseTo(checksBefore.y, 1);
-  expect(await page.evaluate(() => scrollY)).toBe(pageScroll);
+  const sections = [
+    drawer.getByRole('region', { name: 'Risk classification', exact: true }),
+    drawer.getByRole('region', { name: 'Checks', exact: true }),
+    drawer.getByRole('region', { name: /^Code review comments/ }),
+  ];
+  const analysis = drawer.locator('.c-review-workspace__analysis');
+  const code = drawer.getByRole('region', { name: /^Round badge .* · Original source$/ });
+  const surface = (element: Element) => {
+    const style = getComputedStyle(element);
+    return {
+      border: [style.borderRightWidth, style.borderBottomWidth, style.borderLeftWidth]
+        .some((width) => parseFloat(width) > 0),
+      separator: parseFloat(style.borderTopWidth) > 0
+        && style.borderTopStyle === 'solid' && style.borderTopColor !== 'rgba(0, 0, 0, 0)',
+      shadow: style.boxShadow !== 'none',
+      background: style.backgroundColor !== 'rgba(0, 0, 0, 0)',
+    };
+  };
+  for (const width of [320, 390, 1024, 1440, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    const columns = width === 1440;
+    for (const [index, section] of sections.entries()) {
+      await expect.poll(() => section.evaluate(surface)).toEqual({
+        border: columns, separator: columns || index > 0, shadow: columns, background: columns,
+      });
+    }
+    await expect.poll(async () => (await analysis.evaluate(surface)).separator).toBe(width < 1024);
+    expect((await code.locator('[data-slot="code-block"]').evaluate(surface)).border).toBe(true);
+    if (!columns) {
+      const [sectionBounds, codeBounds] = await Promise.all([box(sections[2]!), box(code)]);
+      expect(Math.abs(sectionBounds.x - codeBounds.x)).toBeLessThanOrEqual(1);
+      expect(Math.abs(sectionBounds.width - codeBounds.width)).toBeLessThanOrEqual(1);
+    }
+    await expectNoPageScroll(page);
+  }
 });
 
 for (const width of [390, 1440]) {
