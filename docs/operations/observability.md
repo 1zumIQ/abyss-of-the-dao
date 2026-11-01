@@ -842,6 +842,48 @@ attributes and new source maps require the next authorized deployment.
 
 ## Investigation and verification
 
+### Failure ownership index
+
+Use the producer's `daoyuan.app` / `daoyuan.runtime`, native Worker service and
+actual invocation path to select an owner. The shared Sentry project's name is
+not an ownership boundary. Preserve the underlying mechanism and final public
+or business outcome separately: a rendered fallback, HTTP 503 or successful
+retry does not identify the original cause. Exception/log duplicates and retained
+group totals are not independent incidents or user counts.
+
+This maintained index carries the references from
+[#309](https://github.com/1zumIQ/abyss-of-the-dao/issues/309). The linked issues
+retain dated event IDs, native groups, hypotheses and acceptance evidence; their
+historical provider observations are not assertions about the current deployment.
+
+| Failure boundary | Owning records and interpretation |
+| --- | --- |
+| Notification Actor overload, SQLite memory, storage and instance failures | [#266](https://github.com/1zumIQ/abyss-of-the-dao/issues/266). Historical Wiki Actor failures remain distinct from the current dedicated Notification Worker and its socket path. Match Actor and public-request evidence before attributing recovery. |
+| Notification RPC compatibility | [#310](https://github.com/1zumIQ/abyss-of-the-dao/issues/310) owns historical `SharedFeedActor.unreadTargets`; that RPC is retired. Its disposition does not resolve Actor storage or overload. |
+| Wiki browser/catalog, Auth and RSC transport | [#264](https://github.com/1zumIQ/abyss-of-the-dao/issues/264), [#121](https://github.com/1zumIQ/abyss-of-the-dao/issues/121), [#122](https://github.com/1zumIQ/abyss-of-the-dao/issues/122), [#87](https://github.com/1zumIQ/abyss-of-the-dao/issues/87) and [#119](https://github.com/1zumIQ/abyss-of-the-dao/issues/119). Preserve teardown/cancellation separately from a server or upstream failure. |
+| Wiki Redis and image sources/transformations | [#118](https://github.com/1zumIQ/abyss-of-the-dao/issues/118), [#321](https://github.com/1zumIQ/abyss-of-the-dao/issues/321) and [#322](https://github.com/1zumIQ/abyss-of-the-dao/issues/322). Rankings/readiness, source headers/body and image transformations have separate failure phases. |
+| Response Store regeneration, lookup and storage | [#123](https://github.com/1zumIQ/abyss-of-the-dao/issues/123) owns historical Workshop failures; [#325](https://github.com/1zumIQ/abyss-of-the-dao/issues/325) owns Wiki Preview R2 publication. Neither implies the same root cause. [#81](https://github.com/1zumIQ/abyss-of-the-dao/issues/81) covers expected cold misses and [#80](https://github.com/1zumIQ/abyss-of-the-dao/issues/80) retention; neither suppresses genuine store failures. |
+| Registry artifact/current-snapshot storage | [#311](https://github.com/1zumIQ/abyss-of-the-dao/issues/311), with historical user report [#31](https://github.com/1zumIQ/abyss-of-the-dao/issues/31). Preserve upstream unavailable/500 and deadline as distinct mechanisms. Browser descriptor transport belongs to [#265](https://github.com/1zumIQ/abyss-of-the-dao/issues/265); batched ReleaseDocument capture belongs to [#324](https://github.com/1zumIQ/abyss-of-the-dao/issues/324). |
+| Registry metadata maintenance and publication recovery | [#326](https://github.com/1zumIQ/abyss-of-the-dao/issues/326) owns the historical maintenance blockage. Publication fixes and scoped Preview recovery evidence are [#407](https://github.com/1zumIQ/abyss-of-the-dao/issues/407), [#408](https://github.com/1zumIQ/abyss-of-the-dao/issues/408) and [#410](https://github.com/1zumIQ/abyss-of-the-dao/issues/410). A blocked wrapper is not its provider/publication cause. Inspect Queue depth through metrics; never use Queue preview, peek or pull for diagnosis. |
+| Tavern host reads, persistence and apply outcomes | [#35](https://github.com/1zumIQ/abyss-of-the-dao/issues/35), [#318](https://github.com/1zumIQ/abyss-of-the-dao/issues/318), [#319](https://github.com/1zumIQ/abyss-of-the-dao/issues/319), [#306](https://github.com/1zumIQ/abyss-of-the-dao/issues/306), [#26](https://github.com/1zumIQ/abyss-of-the-dao/issues/26), [#30](https://github.com/1zumIQ/abyss-of-the-dao/issues/30) and [#320](https://github.com/1zumIQ/abyss-of-the-dao/issues/320). Host body stalls, JSON/marker compatibility and recovery after a confirmed write remain separate. Scripts controller/materialization rejection is not a Worker storage failure. |
+| Wiki browser compatibility and rendering | [#314](https://github.com/1zumIQ/abyss-of-the-dao/issues/314) and [#316](https://github.com/1zumIQ/abyss-of-the-dao/issues/316). Recursion and DOM insertion failures have no established common cause; a normal Chromium run does not prove the historical incident fixed. |
+| Preview database constraints | [#312](https://github.com/1zumIQ/abyss-of-the-dao/issues/312) records a completed Preview migration. Keep schema drift separate from Response Store R2 failures. |
+| Managed Data Studio SQL | [#88](https://github.com/1zumIQ/abyss-of-the-dao/issues/88) records the `_cf_METADATA.key` / `SQLITE_AUTH` provider limitation, not notification workload failure. |
+| Expected authoring, policy, routing and scan outcomes | Stale revisions, package-work/upload conflicts, managed identity rejection and handled security probes keep their specific response contracts. A high-risk scan classification is not evidence of a vulnerability; change the classification only when its actual contract is wrong. |
+| Diagnostic completeness and producer releases | [#162](https://github.com/1zumIQ/abyss-of-the-dao/issues/162) owns cross-boundary diagnostic outcomes; [#270](https://github.com/1zumIQ/abyss-of-the-dao/issues/270) owns event release/commit/deploy attribution and resolution. [#268](https://github.com/1zumIQ/abyss-of-the-dao/issues/268) and [#269](https://github.com/1zumIQ/abyss-of-the-dao/issues/269) retain cause grouping and duplicate-report ownership. |
+
+Route new telemetry to the existing functional issue when producer, mechanism and
+call path match. Group duplicate native records by those facts rather than wrapper
+message or build hash; preserve distinct causes until evidence joins them. Record
+the request/trace, failure ID, producer release, public outcome and remaining
+uncertainty on the owning issue. Resolve a Sentry group only against that producer's
+fixing release, using the [release procedure](./sentry-source-maps.md); an old
+cached page or Scripts runtime keeps its old release identity. If automatic release
+binding is unavailable, record the operator's explicit disposition and evidence.
+Closing the index-maintenance task does not resolve any linked functional incident.
+
+### Investigation sequence
+
 1. Start with a Sentry application error or the reported
    `X-Workshop-Failure-Id`. Find the matching `failureId` in Workers Logs.
 2. Open its invocation and trace. Compare the safe operation/phase with native
