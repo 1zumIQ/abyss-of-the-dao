@@ -161,11 +161,17 @@ function drainRefreshTarget(
   // which request an earlier delivery committed. A redelivery therefore cannot
   // prove that the earlier refresh succeeded or reconstruct its narrow scope.
   if (message.attempts > 1) return undefined;
-  if (drainedRequestId !== undefined) {
-    return { kind: 'requests', requestIds: [drainedRequestId] };
+  const requestIds = new Set<string>();
+  // A release recovery can settle the named request outside this drainer. Keep
+  // its invalidation even when this delivery drains another request afterward.
+  if (envelope.data.kind === 'request_committed') {
+    requestIds.add(envelope.data.requestId);
   }
-  return envelope.data.kind === 'request_committed'
-    ? { kind: 'requests', requestIds: [envelope.data.requestId] }
+  if (drainedRequestId !== undefined) {
+    requestIds.add(drainedRequestId);
+  }
+  return requestIds.size > 0
+    ? { kind: 'requests', requestIds: [...requestIds] }
     : undefined;
 }
 

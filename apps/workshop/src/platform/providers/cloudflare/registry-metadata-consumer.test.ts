@@ -310,6 +310,34 @@ describe('Workshop Registry metadata Queue consumer', () => {
     expect(message.retry).not.toHaveBeenCalled();
   });
 
+  it('refreshes the recovered release and the next drained request before acknowledging', async () => {
+    const message = queueMessage(registryMetadataQueueMessageCodec.encode({
+      kind: 'request_committed', requestId,
+    }));
+    const fixture = dependencies();
+    const cachedRequests = new Set([requestId, nextRequestId, thirdRequestId]);
+    fixture.drainer.drainNextMetadataRequest.mockResolvedValue({
+      status: 'succeeded', requestId: nextRequestId, kind: 'publisher_profile_changed',
+      generation: '3', changed: true, recovery: 'committed', hasMore: false,
+    });
+    fixture.values.refreshConsumerPages.mockImplementation(async (target) => {
+      expect(message.ack).not.toHaveBeenCalled();
+      if (target?.kind !== 'requests') {
+        cachedRequests.clear();
+        return;
+      }
+      for (const id of target.requestIds) cachedRequests.delete(id);
+    });
+
+    await routeWorkshopRegistryMetadataQueueBatch(
+      batch(message), { DAOYUAN_ENVIRONMENT: 'preview' }, fixture.values,
+    );
+
+    expect([...cachedRequests]).toEqual([thirdRequestId]);
+    expect(message.ack).toHaveBeenCalledOnce();
+    expect(message.retry).not.toHaveBeenCalled();
+  });
+
   it.each<RegistryMetadataQueueDrainResult>([
     {
       status: 'succeeded',
@@ -369,7 +397,7 @@ describe('Workshop Registry metadata Queue consumer', () => {
     expect(fixture.drainer.drainNextMetadataRequest).toHaveBeenCalledTimes(2);
     expect(fixture.values.refreshConsumerPages).toHaveBeenCalledTimes(2);
     expect(fixture.values.refreshConsumerPages).toHaveBeenNthCalledWith(1, {
-      kind: 'requests', requestIds: [nextRequestId],
+      kind: 'requests', requestIds: [requestId, nextRequestId],
     });
     expect(fixture.values.refreshConsumerPages).toHaveBeenNthCalledWith(2, undefined);
     expect(firstDelivery.retry).toHaveBeenCalledExactlyOnceWith({
