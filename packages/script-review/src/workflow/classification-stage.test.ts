@@ -167,19 +167,63 @@ describe('Script Review classification stage', () => {
     expect(changed.decide).not.toHaveBeenCalled();
   });
 
-  it('does not attempt classification, or send anything, when one script exceeds the byte bound', async () => {
-    // 310,000 characters, but 930,000 UTF-8 bytes.
+  it('classifies a script larger than the byte bound in parts, sending every byte and keeping the highest risk', async () => {
+    // 140,000 lines of about three million serialized bytes.
+    const code = `${'const value = 1;\n'.repeat(70_000)}${'/* 道道道 */\n'.repeat(70_000)}`;
+    const large = { entryId: 'entry_019b1022-8a8e-7a86-96e8-3d458ac32099', content: code };
+    const { classify, decide } = harness({
+      scripts: [large],
+      decide: async ({ request }) => {
+        const part = Number(/part (\d+) of/u.exec(request.input[0].content[1]!.text)![1]);
+        return {
+          kind: 'answered',
+          body: {
+            model: 'gpt-6-luna',
+            answers: QUESTION_NAMES.map((name, index) => ({ name, type: 'predicate', probability: index === part ? 0.9 : 0.1 })),
+          },
+        };
+      },
+    });
+
+    const result = await classify(stageInput([large.entryId]));
+    const sent = decide.mock.calls.map(([{ request }]) => request);
+    expect(sent.length).toBeGreaterThan(1);
+    expect(sent.map((request) => request.input[0].content[1]!.text.replace(/^[^\n]*\n/u, '')).join('')).toBe(code);
+    expect(result).toEqual({
+      outcome: 'succeeded',
+      output: {
+        questionSetId: 'script-review-risk-v1',
+        scripts: [{
+          entryId: large.entryId,
+          risks: QUESTION_NAMES.map((questionId, index) => ({
+            questionId,
+            probability: index >= 1 && index <= sent.length ? 0.9 : 0.1,
+          })),
+        }],
+      },
+    });
+  });
+
+  it('does not attempt classification, or send anything, when one script\'s findings leave no room for code', async () => {
     const large = { entryId: 'entry_019b1022-8a8e-7a86-96e8-3d458ac32099', content: `// ${'道'.repeat(310_000)}` };
+    const finding = {
+      title: 'Finding',
+      riskLevel: 'low',
+      entryId: large.entryId,
+      view: { kind: 'original' },
+      location: { startLine: 1, startColumn: 1, endLine: 1, endColumn: 2 },
+      snippet: '',
+      explanation: 'x'.repeat(500_000),
+      source: 'js-x-ray',
+      evidence: 'demonstrated',
+    } satisfies ScriptReviewComment;
     const { classify, decide } = harness({ scripts: [...sources, large] });
 
-    await expect(classify(stageInput([...entryIds, large.entryId]))).resolves.toEqual({
+    const message = `Script ${large.entryId} has too many static-analysis findings for the risk classifier`;
+    await expect(classify(stageInput([...entryIds, large.entryId], [finding]))).resolves.toEqual({
       outcome: 'not_attempted',
-      detail: `Script ${large.entryId} is too large for the risk classifier`,
-      failure: {
-        code: 'SCRIPT_REVIEW_CLASSIFICATION_INPUT_TOO_LARGE',
-        retryable: false,
-        safeMessage: `Script ${large.entryId} is too large for the risk classifier`,
-      },
+      detail: message,
+      failure: { code: 'SCRIPT_REVIEW_CLASSIFICATION_INPUT_TOO_LARGE', retryable: false, safeMessage: message },
     });
     expect(decide).not.toHaveBeenCalled();
   });
