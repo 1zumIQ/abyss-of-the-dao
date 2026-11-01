@@ -99,6 +99,7 @@ type ApplyAdmissionState = Readonly<{
   coverage: CapturedWorkshopTavernState['coverage'];
   environment: CapturedWorkshopTavernState['environment'];
   externalRegexes: CapturedWorkshopTavernState['externalRegexes'];
+  unusableItems: CapturedWorkshopTavernState['unusableItems'];
 }>;
 
 export type PreparedRecord = PreparedPlan & Readonly<{
@@ -302,7 +303,7 @@ export function createApplyReadbackScope(
       physicalPrimaryTargets.has(key)
       || matches.length !== 1
       // The host addresses by UID and would refuse a twin the capture skipped, mid-apply.
-      || worldbook?.skippedEntries?.some(({ uid }) => uid === sourceRef.uid) === true
+      || worldbook?.unusableItems.some(({ id }) => id === sourceRef.uid) === true
       || matches[0]!.enabled !== state.enabled
     ) {
       throw new TypeError('Primary Worldbook source does not match the plan');
@@ -347,6 +348,7 @@ export function normalizeApplyAdmissionState(
     coverage: capture.state.coverage,
     environment: capture.state.environment,
     externalRegexes: capture.state.externalRegexes,
+    unusableItems: capture.state.unusableItems,
   });
 }
 

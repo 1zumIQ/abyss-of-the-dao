@@ -779,9 +779,9 @@ const diagnosticDetailSchema = z.discriminatedUnion('kind', [
   }),
   z.object({
     kind: z.literal('regex-conflict'),
-    characterName: diagnosticDetailValueSchema,
+    characterName: diagnosticDetailValueSchema.nullable(),
     scope: z.enum(['global', 'preset']),
-    externalName: diagnosticDetailValueSchema,
+    externalName: diagnosticDetailValueSchema.nullable(),
     id: diagnosticDetailValueSchema,
   }),
   z.object({

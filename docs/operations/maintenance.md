@@ -67,3 +67,28 @@ deployment runs them automatically.
 8. Complete data/version/type/lint/test/script/site validation. Follow the
    [README release guidance](../../README.md#contributions-and-releases) for
    authorized Preview and Production publication.
+
+## Deterministic catalog builds
+
+Catalog `generatedAt` is the newest Git committer timestamp across the registered
+card/image inputs and tracked shared catalog inputs. History follows byte-identical
+renames, ignoring the move itself; an edit, including an edited rename, still
+counts. Merge resolutions that change the input relative to every parent count
+as edits; ordinary merges retain the source timestamp. Each merge parent is
+compared with exact-rename detection, so an edit on one branch retains its date
+when another branch moves that input. Rebuilding unchanged inputs must preserve
+the committed catalog bytes.
+Package moves previously caused timestamp-only drift in 24 files (#409), because
+the lookup stopped at the new path's creation rather than its content history.
+
+Use a full-history checkout for maintenance and Scripts releases (CI checkout:
+`fetch-depth: 0`). Shallow checkouts, source exports without Git, and inputs not
+yet committed require an explicit non-negative integer `SOURCE_DATE_EPOCH` in
+seconds. It is a fallback only: complete source history takes precedence. A
+shallow boundary is not a trustworthy input date. To reproduce committed bytes
+without history, supply the canonical input epoch used for those artifacts;
+another epoch intentionally changes timestamp metadata. Never use wall-clock time
+or reset generated files to conceal drift. After changing inputs, commit them
+before the final generation so their source commit time is available, then review
+and commit the generated changes. Production release keeps its existing
+clean-worktree preflight.

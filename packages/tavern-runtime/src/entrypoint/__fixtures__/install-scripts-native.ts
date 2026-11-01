@@ -4,7 +4,7 @@ import {
   decodeWorkshopTavernSnapshotBytes, WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
   workshopTavernApplyPlanSchemaV2, workshopTavernFrameMessageCodec, workshopTavernFrameMessageDataSchemaV2,
   workshopTavernReleaseIdentitySchemaV1,
-  type WorkshopTavernHostMessage, type WorkshopTavernSnapshotV5,
+  type WorkshopTavernHostMessage, type WorkshopTavernSnapshotV4,
 } from '@daoyuan/domain/tavern';
 import { workshopDymodPublicKeyRegistryEnvelopeSchemaV1 } from '@daoyuan/domain/dymod/contracts';
 import { createSillyTavernWorkshopAdapter } from '../../adapters';
@@ -65,12 +65,12 @@ export function createScriptInstallHarness(sourceWindow: () => Window, input: un
     if (!terminal) throw new Error('Controller did not return a terminal event');
     return terminal;
   };
-  const capture = async (): Promise<WorkshopTavernSnapshotV5> => {
+  const capture = async (): Promise<WorkshopTavernSnapshotV4> => {
     const terminal = await send({ type: 'capture-snapshot' });
     if (terminal.type !== 'snapshot') throw new Error(`Native capture failed: ${JSON.stringify(terminal)}`);
     return decodeWorkshopTavernSnapshotBytes(terminal.snapshotBytes);
   };
-  const installedEnabled = (snapshot: WorkshopTavernSnapshotV5, packageId: string, entryId: string, kind: string) => (
+  const installedEnabled = (snapshot: WorkshopTavernSnapshotV4, packageId: string, entryId: string, kind: string) => (
     kind === 'script'
       ? snapshot.scripts.find(item => item.managed?.packageId === packageId && item.managed.entryId === entryId)?.script.enabled
       : kind === 'regex'
