@@ -9,6 +9,7 @@ import type { ScriptInstallTarget } from '../src/entrypoint/__fixtures__/install
 
 // Each native step settles within seconds; a stuck step must fail fast with its trace.
 const expect = baseExpect.configure({ timeout: 15_000 });
+test.use({ locale: 'zh-CN' });
 // The delivery process supplies files; this suite verifies the isolated instance before any native write.
 const fixtureSchema = z.object({
   kind: z.literal('daoyuan-opening-isolated-tavern'),
@@ -166,6 +167,51 @@ function withoutRuntimeState({ data: _data, info: _info, button, ...script }: Re
 const expectSignedBody = (actual: Record<string, unknown> | undefined, key: string, entryId: string, id: string, enabled: boolean) => {
   expect(actual && withoutRuntimeState(actual)).toEqual(withoutRuntimeState({ type: 'script', id, ...signed(key, entryId), enabled }));
 };
+
+test('first installation keeps a disabled script through the native Worldbook binding save', async ({ page }) => {
+  test.setTimeout(300_000);
+  expect(await (await page.request.get(`${fixture.url}/opening-e2e/identity.json`)).json()).toEqual({ kind: fixture.kind, instanceId: fixture.instanceId });
+  const avatar = await importCard(page, `Disabled script install ${Date.now()}`, { scripts: [], variables: {} });
+  await page.goto(fixture.url);
+  await page.waitForFunction(avatar => {
+    const context = Reflect.get(window, 'SillyTavern')?.getContext?.();
+    return Reflect.get(window, 'TavernHelper') && context?.characters.some((character: { avatar: string }) => character.avatar === avatar);
+  }, avatar);
+  await page.evaluate(async ({ avatar, realm }) => {
+    const context = Reflect.get(window, 'SillyTavern').getContext();
+    const regex = await import(new URL('/scripts/extensions/regex/engine.js', location.href).href);
+    regex.allowScopedScripts(context.characters.find((character: { avatar: string }) => character.avatar === avatar));
+    Reflect.get(window, 'TavernHelper').replaceScriptTrees([realm], { type: 'global' });
+  }, { avatar, realm: nativeScript(realmId, 'Workshop realm', { content: '' }) });
+  await selectCharacter(page, avatar);
+  await connect(page);
+
+  const { worldbook, regex, mixedScript } = input.entryIds;
+  // The binding's form save is debounced; assert only after it has landed.
+  const [formSaved, installed] = await Promise.all([
+    page.waitForResponse(async response => {
+      const request = response.request();
+      if (request.method() !== 'POST' || new URL(response.url()).pathname !== '/api/characters/edit') return false;
+      const form = await new Request(request.url(), {
+        method: request.method(), headers: request.headers(), body: Uint8Array.from(request.postDataBuffer()!),
+      }).formData();
+      return form.get('avatar_url') === avatar && form.has('json_data');
+    }),
+    apply(page, [{
+      release: 'mixed@1.0.0',
+      entries: [worldbook, regex, mixedScript].map(entryId => ({
+        entryId, enabled: entryId === worldbook, body: 'restore-signed' as const,
+      })),
+    }]),
+  ]);
+  expectApplied(installed);
+  expect(formSaved.ok()).toBe(true);
+  await settled(page);
+  const id = installed.snapshot!.scripts.find(item => item.managed?.entryId === mixedScript)!.script.id;
+  expectSignedBody((await storedScripts(page, avatar)).find(item => item.id === id), 'mixed@1.0.0', mixedScript, id, false);
+  await page.reload();
+  expectSignedBody((await storedScripts(page, avatar)).find(item => item.id === id), 'mixed@1.0.0', mixedScript, id, false);
+});
 
 test('native Tavern Helper installs, switches, upgrades, restores and removes package scripts', async ({ page }, info) => {
   test.setTimeout(300_000);
