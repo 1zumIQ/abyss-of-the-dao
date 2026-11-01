@@ -10,6 +10,7 @@ import { visit } from 'unist-util-visit';
 import { forEachMarkdownSegment } from '@daoyuan/domain/dymod/markdown-segments';
 import {
   inspectWorkshopMarkdownResources,
+  mayHaveWorkshopMarkdownResources,
 } from '@daoyuan/domain/dymod/resource-inspector';
 
 import type {
@@ -72,6 +73,11 @@ function appendSerialized(
 export function transformMarkdownResourceReferences(
   input: TransformMarkdownResourceReferencesInput,
 ): RewrittenResourceReferences {
+  // No parse or serialization is necessary when no resource syntax can occur.
+  // In particular this admits long, unsplittable prose without a whole AST.
+  if (!mayHaveWorkshopMarkdownResources(input.source)) {
+    return { source: input.source, changed: false };
+  }
   const serialized: string[] = [];
   let changed = false;
 
