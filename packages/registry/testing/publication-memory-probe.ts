@@ -1,15 +1,13 @@
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { writeFile, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { workshopRegistryPublicationBusinessPort } from '@daoyuan/publication/server/registry-publication-business-port';
-import { publicationCanonicalIdentity } from '@daoyuan/publication/server/canonical';
 import { registryAvailablePackageSchemaV5 } from '@daoyuan/domain/registry/snapshot';
 import { decodeReleaseDocumentWire, releaseDocumentCounts } from '@daoyuan/domain/registry/release-document';
-import { readVerifiedPublicationArtifact, publicationFinalizationIdentity } from '@daoyuan/publication/server/verified-build-content';
+import { readVerifiedPublicationArtifact } from '@daoyuan/publication/server/verified-build-content';
 import type { WorkshopBlobStorePort, WorkshopBlobMetadata, ServerOwnedBlobPathname } from '@daoyuan/blob/workshop';
 
 import { encodeProjectedReleaseDocument } from '../src/server/publication/projected-document';
@@ -32,13 +30,7 @@ async function buildAndProject(shape: Parameters<typeof createLargePublicationRe
     assert.equal(read.build.data.signedManifest.manifest.schemaVersion, 3);
     assert(read.build.data.signedManifest.manifest.payload.files.some(file => file.path.startsWith('scripts/') && file.byteLength > 1_024 * 1_024));
   }
-  const upload = new Response(new ReadableStream<Uint8Array>({
-    start(controller) { controller.enqueue(bytes); controller.close(); },
-  }));
-  const uploadedHash = createHash('sha256');
-  for await (const chunk of upload.body!) uploadedHash.update(chunk);
-  assert.equal(uploadedHash.digest('hex'), read.build.data.artifact.sha256);
-  sample('built-and-uploaded');
+  sample('built');
   const compiled = readVerifiedPublicationArtifact(bytes, read.build.data, signatureVerifier);
   const document = projectReleaseDocumentWireV1(read, workshopRegistryPublicationBusinessPort, compiled);
   sample('projected');
@@ -47,7 +39,6 @@ async function buildAndProject(shape: Parameters<typeof createLargePublicationRe
 
 const { read, verified } = await buildAndProject(shape);
 sample('verified');
-const evidence = publicationFinalizationIdentity(read);
 const current = decodeReleaseDocumentWire(verified.wire);
 const pathname = `packages/${read.build.data.buildPlan.data.sourceLineage.packageRecordId}/releases/${current.package.version}/release-document.json` as ServerOwnedBlobPathname;
 const indexPackage = registryAvailablePackageSchemaV5.parse({
@@ -101,10 +92,10 @@ try {
 } finally {
   await rm(directory, { recursive: true });
 }
-assert.equal(publicationCanonicalIdentity(read.submissionContent.envelope).sha256, read.submissionContent.hash);
-assert.equal(publicationFinalizationIdentity(read), evidence);
-sample('rechecked');
-workshopRegistryPublicationBusinessPort.projectPackageRelease(read, read.build.data.builtAt);
+const release = workshopRegistryPublicationBusinessPort.projectPackageRelease(read, read.build.data.builtAt);
+assert.equal(release.artifact.sha256, read.build.data.artifact.sha256);
+assert.equal(release.authoringSnapshot.data.sourceContentHash, read.submissionContent.hash);
 sample('private-release');
 process.stdout.write(`${JSON.stringify({ shape, submissionBytes: read.submissionContent.payloadBytes,
-  artifactBytes: read.build.data.artifact.byteLength, documentBytes: verified.identity.byteLength, samples })}\n`);
+  artifactBytes: read.build.data.artifact.byteLength, documentBytes: verified.identity.byteLength,
+  materializedEntries: release.entries.length, samples })}\n`);

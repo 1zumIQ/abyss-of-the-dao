@@ -28,6 +28,7 @@ import {
 } from '@daoyuan/domain/dymod/content-compiler-profile';
 import { buildDymodArchive } from '@daoyuan/rules/dymod-archive';
 import { compileDymodContent } from '@daoyuan/domain/dymod/compiler';
+import { readVerifiedPublicationArtifact } from '@daoyuan/publication/server/verified-build-content';
 import {
   createDymodTestArchiveOptions,
   dymodTestPublicKeyValue,
@@ -60,20 +61,22 @@ import {
 
 import {
   RegistryReleaseDocumentProjectionError,
-  projectReleaseDocumentWireV1 as projectDocument,
+  projectReleaseDocumentWireV1,
 } from './release-document-projector';
 
-function projectReleaseDocumentWireV1(read: PublicationFinalizationRead, publication: typeof workshopRegistryPublicationBusinessPort) {
-  // Projector fixtures supply the frozen compiler output; the artifact reader
-  // has its own signed byte tests and the publication integration exercises both.
-  const compiled = compileDymodContent({
+function compileFixtureContent(manifestVersion: 1 | 2 | 3 = 2) {
+  return compileDymodContent({
     submissionContent: content,
-    verifiedPublicBlobs: fixture().assets.map(({ object, destination }) => ({
+    verifiedPublicBlobs: fixtureAssets().map(({ object, destination }) => ({
       blobId: object.blobId, url: destination.url, sha256: object.sha256,
       mimeType: object.mimeType, width: object.width, height: object.height, byteLength: object.byteLength,
     })),
-  }, { profile: plan.buildProfile.contentCompiler, manifestVersion: read.build.data.signedManifest.manifest.schemaVersion });
-  return projectDocument(read, publication, { ...compiled, entries: compiled.entries as Parameters<typeof projectDocument>[2]['entries'] });
+  }, { profile: plan.buildProfile.contentCompiler, manifestVersion });
+}
+
+function projectFixture(read: PublicationFinalizationRead) {
+  return projectReleaseDocumentWireV1(read, workshopRegistryPublicationBusinessPort,
+    compileFixtureContent(read.build.data.signedManifest.manifest.schemaVersion));
 }
 
 const ids = Object.freeze({
@@ -424,33 +427,7 @@ const fixtureBuildPlanHash = canonicalIdentity(planEnvelope).hash;
 const fixtureBuildProfileHash = canonicalIdentity(plan.buildProfile).hash;
 
 function buildFixture() {
-  const assetUrl = (sha256: string) => publicationObjectUrl(
-    publicOrigin,
-    releaseAssetPathname(ids.packageRecord, version, sha256),
-  );
-  const compiled = compileDymodContent({
-    submissionContent: content,
-    verifiedPublicBlobs: [
-      {
-        blobId: `sha256:${snowHash}`,
-        url: assetUrl(snowHash),
-        sha256: snowHash,
-        mimeType: PUBLICATION_ASSET_CONTENT_TYPE,
-        width: 64,
-        height: 96,
-        byteLength: 128,
-      },
-      {
-        blobId: `sha256:${nightHash}`,
-        url: assetUrl(nightHash),
-        sha256: nightHash,
-        mimeType: PUBLICATION_ASSET_CONTENT_TYPE,
-        width: 64,
-        height: 96,
-        byteLength: 128,
-      },
-    ],
-  }, { profile: DYMOD_CONTENT_COMPILER_PROFILE_V1, manifestVersion: 2 });
+  const compiled = compileFixtureContent();
   const manifest = {
     schemaVersion: 2 as const,
     payload: {
@@ -501,6 +478,13 @@ function buildFixture() {
   });
 }
 
+function fixtureAssets(): PublicationFinalizationRead['assets'] {
+  return [
+    verifiedAssetLedger(ids.assetObjectA, 0, snowAssetId, snowHash),
+    verifiedAssetLedger(ids.assetObjectB, 1, nightAssetId, nightHash),
+  ];
+}
+
 function fixture(): PublicationFinalizationRead {
   return Object.freeze({
     build: buildFixture(),
@@ -511,30 +495,14 @@ function fixture(): PublicationFinalizationRead {
       payloadBytes: submissionIdentity.bytes,
     }),
     artifact: verifiedArtifactLedger(),
-    assets: Object.freeze([
-      verifiedAssetLedger(ids.assetObjectA, 0, snowAssetId, snowHash),
-      verifiedAssetLedger(ids.assetObjectB, 1, nightAssetId, nightHash),
-    ]),
+    assets: fixtureAssets(),
     relationPackageRecords: Object.freeze({}),
   });
 }
 
 async function signedProjectionFixture() {
   const input = fixture();
-  const verifiedPublicBlobs = input.assets.map((asset) => ({
-    blobId: asset.object.blobId,
-    url: asset.destination.url,
-    sha256: asset.object.sha256,
-    mimeType: asset.object.mimeType,
-    width: asset.object.width,
-    height: asset.object.height,
-    byteLength: asset.object.byteLength,
-  }));
-  const compiled = compileDymodContent({
-    submissionContent: input.submissionContent.data,
-    verifiedPublicBlobs,
-  }, { profile: plan.buildProfile.contentCompiler, manifestVersion: 2 });
-  const built = await buildDymodArchive(compiled, createDymodTestArchiveOptions({
+  const options = createDymodTestArchiveOptions({
     keyId: plan.keyId,
     verificationContext: {
       schemaVersion: 1,
@@ -543,7 +511,8 @@ async function signedProjectionFixture() {
       publicBlobOrigin: publicOrigin,
       trustedCatalog: approvalCatalog.data,
     },
-  }));
+  });
+  const built = await buildDymodArchive(compileFixtureContent(), options);
   const manifestIdentity = canonicalIdentity(built.manifest);
   const buildData = publicationBuildCodec.currentSchema.shape.data.parse({
     ...input.build.data,
@@ -578,7 +547,8 @@ async function signedProjectionFixture() {
         byteLength: built.artifactBytes.byteLength,
       },
     },
-  }, workshopRegistryPublicationBusinessPort);
+  }, workshopRegistryPublicationBusinessPort,
+  readVerifiedPublicationArtifact(built.artifactBytes, buildData, options.signatureVerifier));
   const releaseDocumentBytes = new TextEncoder().encode(requireCanonicalJson(projected));
   const releaseDocumentSha256 = createHash('sha256')
     .update(releaseDocumentBytes)
@@ -844,7 +814,7 @@ describe('ReleaseDocument publication projector', () => {
     const manifest = {...current, schemaVersion: 1 as const, payload: {...payload, ordering: {worldbookOrder: currentOrdering.worldbookOrder, regexOrder: currentOrdering.regexOrder, styleOrder: currentOrdering.styleOrder}}};
     const manifestIdentity = canonicalIdentity(manifest);
     const envelope = publicationBuildCodec.encode({...input.build.data, signedManifest: {...input.build.data.signedManifest, manifest, sha256: manifestIdentity.hash, byteLength: manifestIdentity.bytes}});
-    const historical = projectReleaseDocumentWireV1({...input, build: {envelope, data: envelope.data, hash: canonicalIdentity(envelope).hash}}, workshopRegistryPublicationBusinessPort);
+    const historical = projectFixture({...input, build: {envelope, data: envelope.data, hash: canonicalIdentity(envelope).hash}});
     expect(historical.schemaVersion).toBe(1);
     expect(releaseDocumentWireSchemaV1.parse(historical)).toEqual(historical);
     expect(historical).not.toHaveProperty('openingPresets');
@@ -853,10 +823,7 @@ describe('ReleaseDocument publication projector', () => {
 
   it('projects the complete strict public wire deterministically', () => {
     const input = fixture();
-    const projected = projectReleaseDocumentWireV1(
-      input,
-      workshopRegistryPublicationBusinessPort,
-    );
+    const projected = projectFixture(input);
     const reversedInput = { ...input, assets: [...input.assets].reverse() };
     const snowUrl = publicationObjectUrl(
       publicOrigin,
@@ -952,17 +919,14 @@ describe('ReleaseDocument publication projector', () => {
     expect(releaseDocumentWireSchemaV2.parse(projected)).toEqual(projected);
     expect(encodeRegistryCanonicalJson(
       releaseDocumentWireSchemaV2,
-      projectReleaseDocumentWireV1(
-        reversedInput,
-        workshopRegistryPublicationBusinessPort,
-      ),
+      projectFixture(reversedInput),
     ).canonicalJson).toBe(encodeRegistryCanonicalJson(
       releaseDocumentWireSchemaV2,
       projected,
     ).canonicalJson);
   });
 
-  it('rejects a signed file identity that differs from the recompiled output', () => {
+  it('rejects a signed file identity that differs from the supplied compiled content', () => {
     const input = fixture();
     const manifest = structuredClone(input.build.data.signedManifest.manifest);
     const readme = manifest.payload.files.find(({ path }) => path === 'README.md');
@@ -988,10 +952,7 @@ describe('ReleaseDocument publication projector', () => {
       },
     };
 
-    expect(() => projectReleaseDocumentWireV1(
-      tampered,
-      workshopRegistryPublicationBusinessPort,
-    )).toThrow(RegistryReleaseDocumentProjectionError);
+    expect(() => projectFixture(tampered)).toThrow(RegistryReleaseDocumentProjectionError);
   });
 
   it.each([
@@ -1049,10 +1010,7 @@ describe('ReleaseDocument publication projector', () => {
       };
     }],
   ])('rejects a mutable %s that differs from the frozen envelope', (_label, mutate) => {
-    expect(() => projectReleaseDocumentWireV1(
-      mutate(fixture()),
-      workshopRegistryPublicationBusinessPort,
-    ))
+    expect(() => projectFixture(mutate(fixture())))
       .toThrow(RegistryReleaseDocumentProjectionError);
   });
 
@@ -1126,10 +1084,7 @@ describe('ReleaseDocument publication projector', () => {
       },
     })],
   ])('fails closed on a %s mismatch', (_label, mutate) => {
-    expect(() => projectReleaseDocumentWireV1(
-      mutate(fixture()),
-      workshopRegistryPublicationBusinessPort,
-    ))
+    expect(() => projectFixture(mutate(fixture())))
       .toThrow(RegistryReleaseDocumentProjectionError);
   });
 });
