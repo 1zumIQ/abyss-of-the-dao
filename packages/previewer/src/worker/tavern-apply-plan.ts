@@ -4,7 +4,7 @@ import {
   isWorkshopTavernEntryInventoryExactV1,
   isWorkshopTavernPlanReleaseExactV1,
   projectWorkshopTavernRegexObservableV1,
-  workshopTavernApplyPlanSchemaV3,
+  workshopTavernApplyPlanSchemaV2,
   workshopTavernPlanReleaseKeyV1,
   workshopTavernReleaseCoordinateKeyV1,
   type WorkshopTavernCardRegexStateV1,
@@ -1860,7 +1860,7 @@ export function createWorkshopTavernApplyPlanDraft(
   }
 
   const plan = withPlanFailureReason('plan-contract-invalid', () => (
-    workshopTavernApplyPlanSchemaV3.parse({
+    workshopTavernApplyPlanSchemaV2.parse({
       kind: 'source-target',
       snapshotId: input.snapshotId,
       registry: {

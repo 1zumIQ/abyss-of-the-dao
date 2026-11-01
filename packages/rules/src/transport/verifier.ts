@@ -8,7 +8,7 @@ import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { CryptoOperationError } from '@daoyuan/crypto/errors';
 
 import {
-  workshopTavernApplyPlanSchemaV3,
+  workshopTavernApplyPlanSchemaV2,
   workshopTavernArtifactTransfersSchemaV1,
   workshopTavernRegistrySnapshotTransferSchemaV1,
   type WorkshopTavernArtifactTransferV1,
@@ -142,7 +142,7 @@ export function createWorkshopDymodTransportVerifier(
     async verify(rawInput) {
       let stage: WorkshopDymodVerificationStage = 'registry-snapshot';
       try {
-        const plan = workshopTavernApplyPlanSchemaV3.parse(rawInput.plan);
+        const plan = workshopTavernApplyPlanSchemaV2.parse(rawInput.plan);
         const registrySnapshot =
           workshopTavernRegistrySnapshotTransferSchemaV1.parse(
             rawInput.registrySnapshot,

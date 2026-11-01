@@ -435,7 +435,7 @@ the writer moved to a new version while every reader keeps the shipped ones.
 
 | Contract | Owner | Current version |
 | --- | --- | --- |
-| Source-target apply plan and frame command | Domain `tavern` | Plan v2 adds `script` source and target entries; frame Envelope v2 carries a plan that names a script, and every other message keeps the shipped v1 bytes. Scripts reads v1 and v2; a Scripts host released before M3 rejects a script plan at the message port before preparing it. |
+| Source-target apply plan and frame command | Domain `tavern` | Plan v2 adds tagged source and target entries (including `script`) and reviewed in-place character-pool upgrades in one Production increment. Frame v1 remains the down-level wire when it represents the complete plan; all other plans use v2. Scripts reads v1/v2; a Scripts host released before M3 rejects v2 at the message port before preparing it. |
 | Host snapshot | Domain `tavern` | Envelope v6 (data V4) adds captured top-level scripts with Ledger identities, `characterScripts` and `scriptExecution` coverage and the character script switch; v1–v5 decode with no scripts and unknown script coverage. |
 | Host messages | Domain `tavern` | Envelope v9 adds the `character-scripts` field, write target and readback slot and the script failure reasons; reads v1–v9. |
 | Package Installation Ledger | Tavern Runtime `domain/durable-state` | v3 inventories may record `{ kind: 'script', scriptId }`; reads v1–v3, and a Scripts host released before M3 rejects v3. |
@@ -586,9 +586,10 @@ not a record that the release has occurred.
 2. Deploy Workshop. It reads entry-content v1–v2 and every shipped version,
    writes tagged carriers, and while content is entry-content 1 emits Manifest
    v2, ReleaseDocument v2, a compact Index v4 and plan packages tagged 1. Frame
-   v1 is used unless a character-pool upgrade requires frame v3. It reads host
+   v1 is used unless a character-pool upgrade requires frame v2. It reads host
    messages v1–v9 and snapshots v1–v6 from either Scripts runtime. Before
-   deploying Workshop, hold all new release approvals until
+   deploying Workshop, hold all new release approvals and publication retries,
+   and let in-flight publications settle. Keep that hold until
    step 3 is verified: this release also enables larger capacity writes, which
    an earlier Scripts reader cannot safely consume. Metadata publications
    (withdraw, yank, restore, publisher profile, card manifests) continue.
@@ -599,7 +600,7 @@ not a record that the release has occurred.
 3. Release Scripts for this environment (`release:script:preview` for Preview,
    `release:script:prod` for Production). The new runtime reads Index v1–v5
    with per-release isolation of unknown entry-content versions, Manifest and ReleaseDocument
-   v1–v3, frame v1–v3 and Ledger v1–v3. It checks each plan package's tag
+   v1–v3, frame v1/v2 and Ledger v1–v3. It checks each plan package's tag
    against its signed ReleaseDocument, writes Ledger v2 unless the inventory
    records a script (then v3), snapshot v6 and host messages v9. Workshop pages
    loaded before step 2 and still open fail the Tavern connection until
@@ -607,8 +608,8 @@ not a record that the release has occurred.
    scripts, as every current Tavern Helper allows, needs snapshot v6 even when
    none are installed, and such pages already reject step 2's HTTP versions.
    Verify the released manifest and a freshly reloaded Tavern connection and
-   scriptless installation, then resume scriptless release approvals. Until
-   then, an old Scripts runtime also rejects an upgrade plan using frame v3.
+   scriptless installation, then resume scriptless release approvals and retries. Until
+   then, an old Scripts runtime also rejects an upgrade plan using frame v2.
 4. Resume script-bearing approvals and add the boolean `workshop-editor-scripts`
    key, default false, to `daoyuan-workshop-preview` and
    `daoyuan-workshop-production`, enabling it where wanted. A missing key already
