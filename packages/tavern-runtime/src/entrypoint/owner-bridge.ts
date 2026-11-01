@@ -448,6 +448,7 @@ async function mutateWorkshopCharacterScripts(
       throw new WorkshopTavernHostError('schema-invalid', 'Tavern Helper character scripts are incompatible');
     }
     observeCharacterScriptTrees(target);
+    const refreshEditor = requireCharacterEditorRefresh(writeState.context);
     await postTavern(
       sourceWindow,
       writeState.context,
@@ -496,6 +497,23 @@ async function mutateWorkshopCharacterScripts(
       throw new WorkshopTavernHostError(
         'character-scripts-unsynchronized',
         'Tavern Helper did not load the confirmed character scripts',
+      );
+    }
+    // Binding a Worldbook also saves the character form; refresh its JSON
+    // so that save cannot restore the old scripts.
+    await refreshEditor(mutation.target.sessionIndex);
+    const current = getCurrentCharacterRegexState(sourceWindow);
+    if (
+      !Object.is(current.characterId, mutation.target.sessionIndex)
+      || current.avatar !== mutation.target.avatar
+      // Helper may already have saved its parsed copy or script startup state.
+      || !sameCharacterScriptsIgnoringRuntimeState(readCharacterScriptTrees(current.character), target)
+      || (typeof current.character.json_data === 'string'
+        && readCurrentCharacterEditorJsonData(sourceWindow) !== current.character.json_data)
+    ) {
+      throw new WorkshopTavernHostError(
+        'character-response-invalid',
+        'SillyTavern character editor state was not synchronized',
       );
     }
   } catch (error) {
@@ -1040,7 +1058,27 @@ function readCurrentCharacterEditorJsonData(sourceWindow: Window): string {
       candidate = undefined;
     }
   }
-  throw new TypeError('SillyTavern character editor state was not synchronized');
+  throw new WorkshopTavernHostError(
+    'character-response-invalid',
+    'SillyTavern character editor state was not synchronized',
+  );
+}
+
+// Owner character writes bypass the editor form, so every write re-selects the
+// character before a native form save can restore the old card JSON.
+function requireCharacterEditorRefresh(
+  context: Readonly<Record<string, unknown>>,
+): (sessionIndex: string | number) => Promise<void> {
+  const selectCharacterById = context.selectCharacterById;
+  if (typeof selectCharacterById !== 'function') {
+    throw new WorkshopTavernHostError(
+      'host-capability-unavailable',
+      'SillyTavern character refresh is unavailable',
+    );
+  }
+  return async (sessionIndex) => {
+    await selectCharacterById.call(context, sessionIndex, { switchMenu: false });
+  };
 }
 
 function characterDataRegexScripts(data: unknown): unknown {
@@ -1303,12 +1341,9 @@ async function mutateWorkshopCharacterRegexes(
     ) {
       throwMutationConflict('Workshop character Regex mutation is incompatible');
     }
-    const selectCharacterById = writeState.context.selectCharacterById;
+    const refreshEditor = requireCharacterEditorRefresh(writeState.context);
     const reloadCurrentChat = writeState.context.reloadCurrentChat;
-    if (
-      typeof selectCharacterById !== 'function'
-      || typeof reloadCurrentChat !== 'function'
-    ) {
+    if (typeof reloadCurrentChat !== 'function') {
       throw new WorkshopTavernHostError(
         'host-capability-unavailable',
         'SillyTavern character refresh is unavailable',
@@ -1341,11 +1376,7 @@ async function mutateWorkshopCharacterRegexes(
     ) {
       throw new TypeError('SillyTavern character Regex state was not synchronized');
     }
-    await selectCharacterById.call(
-      writeState.context,
-      mutation.target.sessionIndex,
-      { switchMenu: false },
-    );
+    await refreshEditor(mutation.target.sessionIndex);
     await reloadCurrentChat.call(writeState.context);
     confirmCurrentCharacterRegexState(
       sourceWindow,
