@@ -1545,6 +1545,8 @@ describe('EntryWorkspace Tavern Helper scripts', () => {
     });
 
     expect(screen.getByRole('button', { name: warning })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Disable recursion for all entries' }))
+      .not.toBeInTheDocument();
     const name = screen.getByRole('textbox', { name: 'Script name' });
     await user.clear(name);
     await user.type(name, 'Updated panel');
