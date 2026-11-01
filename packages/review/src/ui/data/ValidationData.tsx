@@ -6,6 +6,7 @@ import { messages } from './messages';
 import type {
   ReviewSubmissionDetailTransport,
 } from '@daoyuan/review/domain';
+import { presentFindingCode } from '@daoyuan/rules/findings/presentation';
 import { Badge } from '@daoyuan/ui/badge';
 import { LocatorLink } from '@daoyuan/review/ui/display/LocatorLink';
 import {
@@ -98,7 +99,10 @@ export function ValidationData({
                   <SeverityBadge severity={finding.severity} />
                   <code className="c-mono">{finding.code}</code>
                 </div>
-                <p>{finding.message}</p>
+                <p>{presentFindingCode({
+                  code: finding.code,
+                  locator: finding.locator,
+                }, locale)}</p>
                 <div className="c-review-locators">
                   <LocatorLink
                     locator={finding.locator}

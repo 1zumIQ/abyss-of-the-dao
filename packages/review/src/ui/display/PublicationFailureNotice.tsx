@@ -8,6 +8,8 @@ import {
 import type {
   PublicationFailureV1,
 } from '@daoyuan/publication/domain/shared';
+import { presentPublicationFailure } from '@daoyuan/publication/domain/failure-presentation';
+import { useLocale } from '@daoyuan/i18n/react';
 
 function getStatusPresentationLabels(locale: Locale = DEFAULT_LOCALE) {
   return Object.freeze({
@@ -54,6 +56,7 @@ export function PublicationFailureNotice({
   failure,
 }: Readonly<{ failure: PublicationFailureV1 }>) {
   const translateCopy = useTranslations(messages);
+  const { locale } = useLocale();
   const failureClassificationLabels: Readonly<
 Record<PublicationFailureV1['classification'], string>
 > = Object.freeze({
@@ -72,7 +75,7 @@ Record<PublicationFailureV1['classification'], string>
 });
   return (
     <div className="c-workshop-notice c-review-failure" data-tone="error" role="alert">
-      <strong>{failure.safeMessage}</strong>
+      <strong>{presentPublicationFailure(failure, locale)}</strong>
       <span className="c-review-failure__meta">
         <code className="c-mono">{failure.code}</code>
         {' · '}

@@ -1,7 +1,9 @@
 /** @vitest-environment jsdom */
 
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { setClientLocale } from '@daoyuan/i18n/browser';
+import { LocaleProvider } from '@daoyuan/i18n/react';
 
 import type {
   WorkshopScriptReviewReportCleanupItemV1,
@@ -32,7 +34,10 @@ beforeEach(() => {
   vi.stubGlobal('fetch', fetchMutation);
 });
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  act(() => { setClientLocale('en'); });
+});
 
 describe('ScriptReviewReportCleanupSection', () => {
   it('presents a deleted package issue and retries it through its own route', async () => {
@@ -64,6 +69,50 @@ describe('ScriptReviewReportCleanupSection', () => {
     render(<ScriptReviewReportCleanupSection items={[{ ...item, scheduling: true }]} />);
 
     expect(screen.getByRole('button', { name: 'Scheduling' })).toBeDisabled();
+  });
+
+  it('keeps conflict diagnostics beside a notice that follows the active locale', async () => {
+    const failureId = '0b6f1f8e-3c55-4c8f-9d3e-2f6a1b7c9d10';
+    fetchMutation.mockResolvedValueOnce(new Response(JSON.stringify({
+      schemaVersion: 1,
+      data: { code: 'CLEANUP_STATE_CONFLICT', message: 'Private cleanup diagnostic' },
+    }), { status: 409, headers: { 'X-Workshop-Failure-Id': failureId } }));
+    const onReadModelChanged = vi.fn(async () => undefined);
+    render(<LocaleProvider initialLocale="en"><ScriptReviewReportCleanupSection
+      items={[item]} onReadModelChanged={onReadModelChanged}
+    /></LocaleProvider>);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Retry cleanup' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm retry' }));
+    expect(await screen.findByText(/cleanup task state changed/u)).toBeInTheDocument();
+    expect(onReadModelChanged).toHaveBeenCalledOnce();
+    expect(screen.getByRole('button', { name: 'Retry cleanup' })).toBeEnabled();
+    fireEvent.click(screen.getByText('Diagnostics'));
+    expect(screen.getByText(new RegExp(`Diagnostic ID: ${failureId}`, 'u')))
+      .toHaveTextContent('CLEANUP_STATE_CONFLICT');
+    expect(screen.getByRole('button', { name: 'Copy diagnostics' })).toBeVisible();
+    expect(screen.queryByText('Private cleanup diagnostic')).not.toBeInTheDocument();
+
+    act(() => { setClientLocale('zh'); });
+    expect(screen.getByText(/清理任务状态已变化/u)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '复制诊断信息' })).toBeVisible();
+    expect(screen.queryByText('Private cleanup diagnostic')).not.toBeInTheDocument();
+    expect(fetchMutation).toHaveBeenCalledOnce();
+  });
+
+  it('keeps registration committed when its read-model refresh fails', async () => {
+    fetchMutation.mockResolvedValueOnce(new Response(JSON.stringify({
+      schemaVersion: 1, data: { result: 'reprocessing_scheduled', view: null },
+    })));
+    const onReadModelChanged = vi.fn(async () => { throw new Error('Refresh unavailable'); });
+    render(<ScriptReviewReportCleanupSection items={[item]} onReadModelChanged={onReadModelChanged} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Retry cleanup' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm retry' }));
+    expect(await screen.findByText(/task was registered.*Refresh/u)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Scheduled' })).toBeDisabled();
+    expect(screen.queryByText('Diagnostics')).not.toBeInTheDocument();
+    expect(fetchMutation).toHaveBeenCalledOnce();
   });
 
   it('says when no report cleanup needs attention', () => {

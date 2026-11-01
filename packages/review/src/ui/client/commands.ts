@@ -10,6 +10,15 @@ import {
 
 export type FeedbackLocatorArea = ValidationLocatorV1['area'];
 
+export class ReviewFeedbackInputError extends TypeError {
+  readonly code = 'review_feedback_text_range_invalid' as const;
+
+  constructor(options?: ErrorOptions) {
+    super('Text positions must be complete positive integers', options);
+    this.name = 'ReviewFeedbackInputError';
+  }
+}
+
 export type FeedbackDraft = Readonly<{
   key: string;
   message: string;
@@ -69,7 +78,7 @@ function optionalTextRange(feedback: FeedbackDraft): Readonly<{
   ];
   if (values.every((value) => value.trim() === '')) return {};
   if (!values.every((value) => /^[1-9]\d*$/u.test(value.trim()))) {
-    throw new TypeError("Text positions must be complete positive integers");
+    throw new ReviewFeedbackInputError();
   }
   return {
     textRange: {

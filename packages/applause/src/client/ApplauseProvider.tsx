@@ -217,9 +217,7 @@ function ApplauseNoticeBridge({ onNotice }: { onNotice?: (message: ReactNode) =>
   useEffect(() => {
     if (!notice || notice.id === lastNoticeIdRef.current) return;
     lastNoticeIdRef.current = notice.id;
-    onNotice?.(notice.messageKey
-      ? <LocalizedMessage message={selectMessage(messages, notice.messageKey)} />
-      : notice.message);
+    onNotice?.(<LocalizedMessage message={selectMessage(messages, notice.messageKey ?? 'noticeFallback')} />);
   }, [notice, onNotice]);
 
   return null;

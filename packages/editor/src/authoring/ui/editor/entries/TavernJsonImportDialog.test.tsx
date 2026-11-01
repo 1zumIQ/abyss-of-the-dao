@@ -3,6 +3,8 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
+import { setClientLocale } from '@daoyuan/i18n/browser';
+import { LocaleProvider } from '@daoyuan/i18n/react';
 
 import { TavernJsonImportDialog } from './TavernJsonImportDialog';
 
@@ -33,6 +35,25 @@ function renderDialog(overrides: Partial<{
 }
 
 describe('TavernJsonImportDialog', () => {
+  it('localizes imported script diagnostics and changes retained warnings with the locale', async () => {
+    const { unmount } = render(<LocaleProvider initialLocale="en"><TavernJsonImportDialog
+      existingEntries={[]} importing={false} open scriptEditingEnabled onImport={vi.fn()} onOpenChange={vi.fn()}
+    /></LocaleProvider>);
+    fireEvent.change(screen.getByRole('textbox', { name: 'Paste Tavern JSON' }), { target: { value: JSON.stringify({
+      type: 'script', enabled: true, name: '作者脚本', content: "import('https://example.test/repo@main/panel.js')",
+      info: '', button: { enabled: true, buttons: [] }, data: {}, export_with: { data: true, button: true },
+    }) } });
+    fireEvent.click(screen.getByRole('button', { name: 'Preview conversion results' }));
+    expect(await screen.findByText(/Line 1, column 1:.*not frozen.*@main/u)).toBeInTheDocument();
+    expect(screen.queryByText(/Dynamic import\(\) loads another module/u)).not.toBeInTheDocument();
+    act(() => { setClientLocale('zh'); });
+    expect(screen.getByText(/第 1 行第 1 列.*不随本次提交冻结.*@main/u)).toBeInTheDocument();
+    expect(screen.queryByText(/not frozen with this submission/u)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '追加 1 个条目' })).toBeEnabled();
+    unmount();
+    setClientLocale('en');
+  });
+
   it('associates unreadable file feedback and recovers when valid JSON is pasted', async () => {
     const user = userEvent.setup();
     renderDialog();
@@ -190,7 +211,7 @@ describe('TavernJsonImportDialog', () => {
 
     await user.click(screen.getByRole('button', { name: "Preview conversion results" }));
 
-    expect(screen.getByRole('alert')).toHaveTextContent('line 2');
+    expect(screen.getByRole('alert')).toHaveTextContent(/line 2/iu);
     expect(screen.queryByRole('button', { name: /Append/ui })).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: "Cancel import" }));
     expect(onImport).not.toHaveBeenCalled();

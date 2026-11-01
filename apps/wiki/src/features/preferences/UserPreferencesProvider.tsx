@@ -1,10 +1,9 @@
 'use client';
-import { messages } from './preference-client-messages';
 
 import { createContext, useCallback, useContext, useEffect, useMemo } from 'react';
 import type { ReactNode } from 'react';
 import type { VersionKey } from '@daoyuan/content/versioning/policy';
-import { mergeImportedFavoriteLists } from '@/features/preferences/migration/preference-migration';
+import { mergeImportedFavoriteLists, type MigrationDiagnosticCode } from '@/features/preferences/migration/preference-migration';
 import { DEFAULT_IMAGE_PREFERENCES, DEFAULT_PORTRAIT_PREFERENCES, DEFAULT_VERSION_COOKIE_NAME, FAVORITES_STORAGE_KEY, IMAGE_PREFERENCES_STORAGE_KEY, PORTRAIT_STORAGE_KEY, VERSION_STORAGE_KEY, buildDefaultVersionCookie, readCookieValue, writeDefaultPortraitCookie, writeDefaultVersionCookie, type AlternatePortraitVariant, type ImagePreferenceKey, type ImagePreferences, type PortraitPreferences } from '@/features/preferences/preferences';
 import { encodeFavoriteListPreference, encodeVersionPreference, favoriteListStorageCodec, imagePreferencesStorageCodec, portraitStorageCodec, versionStorageCodec } from '@/features/preferences/preference-storage-codecs';
 import { unreadableStoredValue, useLocalStorageState, type LocalStorageStatus } from "./useLocalStorage";
@@ -20,8 +19,19 @@ type ImportedPreferencesResult = {
   defaultVersionImported: boolean;
 } | {
   ok: false;
+  code: MigrationDiagnosticCode;
   error: string;
 };
+
+function migrationFailure(code: MigrationDiagnosticCode, error: string): ImportedPreferencesResult {
+  return { ok: false, code, error };
+}
+
+const migrationDiagnostics = {
+  unavailable: 'This environment cannot save migration data.',
+  notSaved: 'The browser did not save migration data. Try again or use a manual migration code.',
+  unreadable: 'Saved favorites in this browser could not be read, so migration data was not merged.',
+} as const;
 
 type UserPreferencesContextValue = {
   favoriteNames: Set<string>;
@@ -130,12 +140,12 @@ export function UserPreferencesProvider({
 
   const mergeImportedPreferences = useCallback((preferences: ImportedPreferences): ImportedPreferencesResult => {
     if (typeof window === 'undefined' || typeof document === 'undefined') {
-      return { ok: false, error: messages.en.migrationStorageUnavailable };
+      return migrationFailure('migration_storage_unavailable', migrationDiagnostics.unavailable);
     }
     const favoriteIssue = favoriteStorage.issue;
     if (favoriteIssue?.kind === 'unreadable' || (favoriteIssue?.kind === 'unavailable' && favoriteIssue.operation === 'read')) {
       // Merging would write over favorites this page could not read.
-      return { ok: false, error: messages.en.migrationStoredFavoritesUnreadable };
+      return migrationFailure('migration_favorites_unreadable', migrationDiagnostics.unreadable);
     }
 
     const nextFavoriteList = mergeImportedFavoriteLists(preferences.favorites, favoriteList);
@@ -150,11 +160,11 @@ export function UserPreferencesProvider({
         ? readCookieValue(DEFAULT_VERSION_COOKIE_NAME)
         : undefined;
     } catch {
-      return { ok: false, error: messages.en.migrationStorageUnavailable };
+      return migrationFailure('migration_storage_unavailable', migrationDiagnostics.unavailable);
     }
     // Another tab, possibly running a newer build, may have written since hydration.
     if (unreadableStoredValue(previousFavoriteListRaw, favoriteListStorageCodec) !== null) {
-      return { ok: false, error: messages.en.migrationStoredFavoritesUnreadable };
+      return migrationFailure('migration_favorites_unreadable', migrationDiagnostics.unreadable);
     }
 
     try {
@@ -182,7 +192,7 @@ export function UserPreferencesProvider({
         restoreDefaultVersionCookie(previousDefaultVersionCookie);
       }
 
-      return { ok: false, error: messages.en.migrationNotSaved };
+      return migrationFailure('migration_storage_not_saved', migrationDiagnostics.notSaved);
     }
 
     setStoredFavoriteList(nextFavoriteList);

@@ -1,0 +1,67 @@
+import { describe, expect, it } from 'vitest';
+
+import { presentFindingCode } from './presentation';
+
+describe('deterministic finding presentation', () => {
+  it.each([
+    ['en', /Review this finding.*location/u, /Line 4, column 2:.*syntax analysis is incomplete/iu],
+    ['zh', /根据标出的位置.*修正/u, /第 4 行第 2 列.*语法分析未完成/u],
+  ] as const)('localizes fallback guidance and direct text positions in %s', (locale, fallback, positioned) => {
+    const unknown = presentFindingCode('future_private_reason', locale);
+    expect(unknown).toMatch(fallback);
+    expect(unknown).not.toContain('future_private_reason');
+    expect(presentFindingCode({ code: 'script_syntax_invalid', textRange: { start: { line: 4, column: 2 } } }, locale))
+      .toMatch(positioned);
+  });
+
+  it.each([
+    ['script_syntax_invalid', /syntax analysis is incomplete/iu, /语法分析未完成/u],
+    ['script_nesting_exceeded', /complete syntax analysis/iu, /无法完成语法分析/u],
+    ['script_inline_end_tag', /<\\\/script/u, /<\\\/script/u],
+    ['resource_reference_dangling', /managed image/iu, /托管图片/u],
+    ['relation_range_invalid', /version range/iu, /版本范围/u],
+    ['asset_unused', /unused image/iu, /未使用图片/u],
+    ['version_not_newer', /higher/iu, /高于/u],
+    ['entry_recursion_activation_enabled', /Disable recursive activation/u, /关闭递归激活/u],
+  ] as const)('presents known code %s in both languages', (code, en, zh) => {
+    expect(presentFindingCode(code, 'en')).toMatch(en);
+    expect(presentFindingCode(code, 'zh')).toMatch(zh);
+  });
+
+  it.each(['script_static_import_unsupported', 'script_reexport_unsupported', 'script_dynamic_import_unsupported'])('keeps mutable reference guidance for %s', (code) => {
+    expect(presentFindingCode(code, 'en')).toMatch(/not frozen.*@main.*change after review.*bundling/u);
+    expect(presentFindingCode(code, 'zh')).toMatch(/不随本次提交冻结.*@main.*审查后变化.*打包依赖/u);
+  });
+
+  it('uses the same field guidance and position from a formal locator', () => {
+    const summary = { code: 'submission_schema_invalid', locator: {
+      area: 'package' as const, target: { kind: 'package' as const }, pointer: '/summary',
+    } };
+    expect(presentFindingCode(summary, 'en')).toMatch(/description.*length limit/u);
+    expect(presentFindingCode(summary, 'zh')).toMatch(/作品简介.*长度/u);
+    const positioned = { code: 'script_syntax_invalid', locator: {
+      area: 'entries' as const, target: { kind: 'entry' as const, entryId: 'entry_test' },
+      textRange: { start: { line: 3, column: 5 }, end: { line: 3, column: 6 } },
+    } };
+    expect(presentFindingCode(positioned, 'zh')).toMatch(/第 3 行第 5 列.*语法分析未完成/u);
+    expect(presentFindingCode({ ...positioned, textRange: { start: { line: 7, column: 2 } } }, 'en'))
+      .toMatch(/Line 7, column 2:.*syntax analysis is incomplete/iu);
+  });
+
+  it('distinguishes import errors from fields allowed to remain in a draft', () => {
+    expect(presentFindingCode({ code: 'field-invalid', severity: 'error' }, 'en')).toMatch(/cannot be imported/u);
+    expect(presentFindingCode({ code: 'field-invalid', severity: 'warning' }, 'en')).toMatch(/saved in a draft/u);
+    expect(presentFindingCode({ code: 'field-invalid', severity: 'warning' }, 'zh')).toMatch(/保存在草稿中/u);
+    expect(presentFindingCode({ code: 'issues-omitted-errors', parameters: { value1: 4, value2: 7 } }, 'zh'))
+      .toMatch(/4.*错误.*7.*警告/u);
+  });
+
+  it('does not guess a reason from an unknown code’s prefix or substring', () => {
+    for (const locale of ['en', 'zh'] as const) {
+      const fallback = presentFindingCode(undefined, locale);
+      for (const code of ['script_syntax_future', 'future_asset_issue', 'constructor', '__proto__']) {
+        expect(presentFindingCode(code, locale)).toBe(fallback);
+      }
+    }
+  });
+});

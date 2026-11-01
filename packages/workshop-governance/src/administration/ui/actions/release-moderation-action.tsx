@@ -1,5 +1,6 @@
 'use client';
 import { useTranslations } from '@daoyuan/i18n/react';
+import { selectMessage } from '@daoyuan/i18n/core';
 import { messages } from '../messages';
 
 
@@ -14,7 +15,7 @@ import {
   buildPackageReleaseModerationMutation,
   releaseModerationTransition,
 } from './commands';
-import { ModerationActionNotice } from './moderation-action-notice';
+import { AdministrationNotice } from './administration-notice';
 import { assertModerationMutationOutcome } from './moderation-mutation-outcome';
 import { useModerationReasonAction } from './moderation-reason-action';
 import { ModerationReasonDialog } from './moderation-reason-dialog';
@@ -58,9 +59,9 @@ export function ReleaseModerationAction({
     submit,
   } = useModerationReasonAction({
     copy: {
-      committed: translateCopy("releasemoderationaction.versionStatusSavedPublicDirectorySyncPending"),
-      failed: translateCopy("releasemoderationaction.versionStatusCouldNotBeChangedCheckTheReason"),
-      reloadFailed: translateCopy("releasemoderationaction.versionStatusSavedButTheLatestAdministrationDataCould"),
+      committed: selectMessage(messages, "releasemoderationaction.versionStatusSavedPublicDirectorySyncPending"),
+      failed: selectMessage(messages, "releasemoderationaction.versionStatusCouldNotBeChangedCheckTheReason"),
+      reloadFailed: selectMessage(messages, "releasemoderationaction.versionStatusSavedButTheLatestAdministrationDataCould"),
     },
     disabled,
     onReadModelChanged,
@@ -134,7 +135,7 @@ export function ReleaseModerationAction({
         targetLabel={targetLabel}
         title={actionTitle}
       />
-      <ModerationActionNotice notice={notice} />
+      <AdministrationNotice notice={notice} />
     </>
   );
 }

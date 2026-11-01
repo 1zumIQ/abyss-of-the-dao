@@ -8,6 +8,7 @@ import type {
   PortraitVariant,
 } from '@daoyuan/content/character/domain';
 import { SearchHighlightProvider } from '@/shared/search/SearchHighlight';
+import { LocaleProvider } from '@daoyuan/i18n/react';
 import { CharacterDetailContent } from "./CharacterDetailContent";
 
 function portrait(url: string) {
@@ -594,6 +595,26 @@ describe('CharacterDetailContent', () => {
 
     await user.click(within(highlight).getByRole('button', { name: "View share comment" }));
     expect(await screen.findByRole('status')).toHaveTextContent('这段很关键');
+  });
+
+  it('uses the localized default comment for a Chinese share without a custom message', async () => {
+    const user = userEvent.setup();
+    render(
+      <LocaleProvider initialLocale="zh">
+        <CharacterDetailContent
+          character={lin}
+          version="v51"
+          navigationCharacters={[lin, qiao]}
+          favorite={false}
+          shareLanding={{ name: '林若悠', version: 'v51', rev: 2, fragment: '身份：玉灵宫圣女' }}
+        />
+      </LocaleProvider>,
+    );
+
+    const highlight = screen.getByRole('mark');
+    await user.click(within(highlight).getByRole('button', { name: '查看分享评论' }));
+    expect(await screen.findByRole('status')).toHaveTextContent('这个人什么都没有说喵~');
+    expect(screen.getByRole('status')).not.toHaveTextContent('This person has nothing to say');
   });
 
   it('highlights the active search query across modal summary and markdown content', () => {
