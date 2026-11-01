@@ -415,6 +415,25 @@ describe('Script Review analysis core', () => {
     });
   });
 
+  it('never bypasses the Agent for a script classified in parts, even above a lowered threshold', async () => {
+    const stages = succeedingStages(0.75);
+    const classify = vi.fn(async (input: Parameters<ScriptReviewStages['classify']>[0]) => {
+      const result = await succeedingStages(0.75).classify(input);
+      return result.outcome === 'succeeded'
+        ? { ...result, output: { ...result.output, partialEntryIds: [scriptA] }, detail: '1 script(s) were classified in parts' }
+        : result;
+    });
+    const analysis = harness({ stages: { ...stages, classify }, threshold: 0.2 });
+    await expect(analysis.run()).resolves.toEqual({ attemptId, status: 'completed' });
+
+    expect(analysis.stages.reviewWithAgent).toHaveBeenCalledOnce();
+    expect(analysis.report()).toMatchObject({
+      stages: { classification: { outcome: 'succeeded', detail: '1 script(s) were classified in parts' } },
+      classification: { bypassScore: 0.25 },
+      agent: { kind: 'ran' },
+    });
+  });
+
   it('keeps analysing after a failed stage, which also prevents a bypass', async () => {
     const stages = succeedingStages(0);
     const originalScan = vi.fn(async () => {

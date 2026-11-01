@@ -20,7 +20,8 @@ const [{ id: CLASSIFICATION_MODEL_ID }] = SCRIPT_REVIEW_MODELS;
 /**
  * `gpt-6-luna` reads at most 922,000 input tokens. Byte-level tokens never
  * outnumber UTF-8 bytes, so a request within this many bytes always fits and
- * is never truncated; a larger one is not sent.
+ * is never truncated; a script whose request is larger is classified in
+ * parts that each fit.
  */
 export const SCRIPT_REVIEW_CLASSIFIER_MAX_INPUT_BYTES = 922_000;
 
@@ -137,22 +138,27 @@ export function scriptReviewDecisionsRequestBytes(request: ScriptReviewDecisions
   return utf8.encode(JSON.stringify(request)).byteLength;
 }
 
-/** The UTF-8 bytes `JSON.stringify` writes for the code unit at `index`. */
-function serializedUnitBytes(text: string, index: number): number {
+/**
+ * The width in UTF-16 code units of the code point at `index`, and the UTF-8
+ * bytes `JSON.stringify` writes for it inside a string. A surrogate pair is
+ * one code point; a lone surrogate is written as a `\u` escape.
+ */
+function serializedCodePoint(text: string, index: number): Readonly<{ width: 1 | 2; bytes: number }> {
   const unit = text.charCodeAt(index);
-  if (unit === 0x22 || unit === 0x5c) return 2;
-  if (unit < 0x20) return unit === 0x08 || unit === 0x09 || unit === 0x0a || unit === 0x0c || unit === 0x0d ? 2 : 6;
-  if (unit < 0x80) return 1;
-  if (unit < 0x800) return 2;
+  if (unit === 0x22 || unit === 0x5c) return { width: 1, bytes: 2 };
+  if (unit < 0x20) {
+    const short = unit === 0x08 || unit === 0x09 || unit === 0x0a || unit === 0x0c || unit === 0x0d;
+    return { width: 1, bytes: short ? 2 : 6 };
+  }
+  if (unit < 0x80) return { width: 1, bytes: 1 };
+  if (unit < 0x800) return { width: 1, bytes: 2 };
   if (unit >= 0xd800 && unit <= 0xdbff) {
     const low = text.charCodeAt(index + 1);
-    return low >= 0xdc00 && low <= 0xdfff ? 2 : 6;
+    return low >= 0xdc00 && low <= 0xdfff ? { width: 2, bytes: 4 } : { width: 1, bytes: 6 };
   }
-  if (unit >= 0xdc00 && unit <= 0xdfff) {
-    const high = text.charCodeAt(index - 1);
-    return index > 0 && high >= 0xd800 && high <= 0xdbff ? 2 : 6;
-  }
-  return 3;
+  // A low surrogate reached here has no high surrogate before it.
+  if (unit >= 0xdc00 && unit <= 0xdfff) return { width: 1, bytes: 6 };
+  return { width: 1, bytes: 3 };
 }
 
 function segmentHeading(part: number, parts: number, startLine: number, endLine: number): string {
@@ -167,58 +173,91 @@ function segmentHeading(part: number, parts: number, startLine: number, endLine:
 /** Room left for headings that grow with the part count and line numbers. */
 const SEGMENT_HEADING_RESERVE_BYTES = 512;
 
+type Segment = Readonly<{ start: number; end: number; startLine: number; endLine: number }>;
+
+/**
+ * Consecutive parts of `code` whose serialized size is within `room` bytes,
+ * each cut at a line end when one falls in its second half.
+ */
+function segments(code: string, room: number): Segment[] {
+  const parts: Segment[] = [];
+  let start = 0;
+  let startLine = 1;
+  while (start < code.length) {
+    let end = start;
+    let bytes = 0;
+    let line = startLine;
+    let cut = -1;
+    let cutLine = startLine;
+    while (end < code.length) {
+      const point = serializedCodePoint(code, end);
+      if (bytes + point.bytes > room) break;
+      bytes += point.bytes;
+      end += point.width;
+      if (code.charCodeAt(end - 1) === 0x0a) {
+        line += 1;
+        if (bytes >= room / 2) {
+          cut = end;
+          cutLine = line;
+        }
+      }
+    }
+    if (end < code.length && cut > start) {
+      end = cut;
+      line = cutLine;
+    }
+    // A part that ends with a line feed ends on the line that feed closes.
+    parts.push({ start, end, startLine, endLine: code.charCodeAt(end - 1) === 0x0a ? line - 1 : line });
+    start = end;
+    startLine = line;
+  }
+  return parts;
+}
+
+export type ScriptReviewDecisionsRequests =
+  | Readonly<{ kind: 'whole'; request: ScriptReviewDecisionsRequest }>
+  | Readonly<{ kind: 'parts'; requests: readonly ScriptReviewDecisionsRequest[] }>
+  /** The findings alone leave too little room for code. */
+  | Readonly<{ kind: 'too_large' }>;
+
 /**
  * Every request that classifies one script. A script whose whole request fits
  * the byte bound is one request. A larger one is split into consecutive parts
- * of its module text, each sent with all of the script's findings and cut at
- * a line end when one falls in the part's second half, so every byte is sent
- * and nothing is truncated. `null` when the findings alone leave no room for
- * code.
+ * of its module text, each sent with all of the script's findings, so every
+ * byte is sent and nothing is truncated. Sizes come from one scan of the code;
+ * only the requests without code are serialized to measure them.
  */
 export function buildScriptReviewDecisionsRequests(script: Readonly<{
   code: string;
   startLine: number;
   findings: readonly ScriptReviewComment[];
-}>): readonly ScriptReviewDecisionsRequest[] | null {
-  const whole = buildScriptReviewDecisionsRequest(script);
-  if (scriptReviewDecisionsRequestBytes(whole) <= SCRIPT_REVIEW_CLASSIFIER_MAX_INPUT_BYTES) return [whole];
-
+}>): ScriptReviewDecisionsRequests {
   const findings = findingInputs(script.startLine, script.findings);
+  const { code } = script;
+  let codeBytes = 0;
+  for (let index = 0; index < code.length;) {
+    const point = serializedCodePoint(code, index);
+    codeBytes += point.bytes;
+    index += point.width;
+  }
+  const wholeBytes = scriptReviewDecisionsRequestBytes(decisionsRequest('Script source:\n', findings)) + codeBytes;
+  if (wholeBytes <= SCRIPT_REVIEW_CLASSIFIER_MAX_INPUT_BYTES) {
+    return { kind: 'whole', request: decisionsRequest(`Script source:\n${code}`, findings) };
+  }
+
   const room = SCRIPT_REVIEW_CLASSIFIER_MAX_INPUT_BYTES - SEGMENT_HEADING_RESERVE_BYTES
     - scriptReviewDecisionsRequestBytes(decisionsRequest('', findings));
-  if (room < SCRIPT_REVIEW_CLASSIFIER_MAX_INPUT_BYTES / 2) return null;
-
-  const { code } = script;
-  const segments: Readonly<{ start: number; end: number }>[] = [];
-  let start = 0;
-  while (start < code.length) {
-    let end = start;
-    let bytes = 0;
-    let lineEnd = -1;
-    while (end < code.length) {
-      const unit = serializedUnitBytes(code, end);
-      // A surrogate pair stays in one part.
-      const width = unit === 2 && code.charCodeAt(end) >= 0xd800 && code.charCodeAt(end) <= 0xdbff ? 2 : 1;
-      const cost = width === 2 ? 4 : unit;
-      if (bytes + cost > room) break;
-      bytes += cost;
-      end += width;
-      if (code.charCodeAt(end - 1) === 0x0a && bytes >= room / 2) lineEnd = end;
-    }
-    if (end < code.length && lineEnd > start) end = lineEnd;
-    segments.push({ start, end });
-    start = end;
-  }
-
-  const lineOf = (offset: number) => code.slice(0, offset).split('\n').length;
-  const requests = segments.map(({ start: from, end: to }, index) => decisionsRequest(
-    segmentHeading(index + 1, segments.length, lineOf(from), lineOf(Math.max(from, to - 1))) + code.slice(from, to),
-    findings,
+  if (room < SCRIPT_REVIEW_CLASSIFIER_MAX_INPUT_BYTES / 2) return { kind: 'too_large' };
+  const parts = segments(code, room);
+  // Headings are ASCII, so their length is their serialized size.
+  const headings = parts.map(({ startLine, endLine }, index) => (
+    segmentHeading(index + 1, parts.length, startLine, endLine)
   ));
-  if (requests.some((request) => scriptReviewDecisionsRequestBytes(request) > SCRIPT_REVIEW_CLASSIFIER_MAX_INPUT_BYTES)) {
-    throw new Error('A script review classification part exceeds the byte bound');
-  }
-  return requests;
+  if (headings.some((heading) => heading.length > SEGMENT_HEADING_RESERVE_BYTES)) return { kind: 'too_large' };
+  return {
+    kind: 'parts',
+    requests: parts.map(({ start, end }, index) => decisionsRequest(headings[index]! + code.slice(start, end), findings)),
+  };
 }
 
 // Third-party API JSON, decoded at the boundary (schema evolution §1). The

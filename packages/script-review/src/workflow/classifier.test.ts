@@ -81,14 +81,41 @@ describe('Script Review risk classifier contract', () => {
   });
 
   it('sends a script that fits as one request', () => {
-    expect(buildScriptReviewDecisionsRequests({ code: 'fetch(url);', startLine: 1, findings: [finding] }))
-      .toEqual([buildScriptReviewDecisionsRequest({ code: 'fetch(url);', startLine: 1, findings: [finding] })]);
+    expect(buildScriptReviewDecisionsRequests({ code: 'fetch(url);', startLine: 1, findings: [finding] })).toEqual({
+      kind: 'whole',
+      request: buildScriptReviewDecisionsRequest({ code: 'fetch(url);', startLine: 1, findings: [finding] }),
+    });
+  });
+
+  it('sends exactly the bound as one request and one byte more in parts', () => {
+    const request = (code: string) => buildScriptReviewDecisionsRequest({ code, startLine: 1, findings: [] });
+    const fits = 'a'.repeat(SCRIPT_REVIEW_CLASSIFIER_MAX_INPUT_BYTES - scriptReviewDecisionsRequestBytes(request('')));
+    expect(scriptReviewDecisionsRequestBytes(request(fits))).toBe(SCRIPT_REVIEW_CLASSIFIER_MAX_INPUT_BYTES);
+
+    expect(buildScriptReviewDecisionsRequests({ code: fits, startLine: 1, findings: [] }).kind).toBe('whole');
+    expect(buildScriptReviewDecisionsRequests({ code: `${fits}"`, startLine: 1, findings: [] }).kind).toBe('parts');
+  });
+
+  it('names the module lines of each part, cutting at a line end', () => {
+    const code = 'x'.repeat(99).concat('\n').repeat(12_000);
+    const built = buildScriptReviewDecisionsRequests({ code, startLine: 1, findings: [] });
+    if (built.kind !== 'parts') throw new Error('expected parts');
+    const ranges = built.requests.map((part) => /lines (\d+)-(\d+)/u.exec(part.input[0].content[1]!.text)!.slice(1).map(Number));
+
+    expect(ranges[0]![0]).toBe(1);
+    expect(ranges.at(-1)![1]).toBe(12_000);
+    for (const [index, range] of ranges.entries()) {
+      if (index > 0) expect(range[0]).toBe(ranges[index - 1]![1]! + 1);
+      expect(built.requests[index]!.input[0].content[1]!.text.endsWith('\n')).toBe(true);
+    }
   });
 
   it('splits a larger script into parts within the bound, keeping escapes and surrogate pairs whole', () => {
     // One minified line: quotes and control characters serialize as escapes, the emoji as a surrogate pair.
     const code = '"\\\u0001😀'.repeat(200_000);
-    const parts = buildScriptReviewDecisionsRequests({ code, startLine: 1, findings: [finding] })!;
+    const built = buildScriptReviewDecisionsRequests({ code, startLine: 1, findings: [finding] });
+    if (built.kind !== 'parts') throw new Error('expected parts');
+    const parts = built.requests;
 
     expect(parts.length).toBeGreaterThan(1);
     for (const part of parts) {

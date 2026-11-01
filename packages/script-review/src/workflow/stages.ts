@@ -84,7 +84,13 @@ export type ScriptReviewEvidence = Readonly<{
 }>;
 
 /** Classifier risk probabilities per script; the core derives the bypass score from them. */
-export type ScriptReviewClassificationOutput = Omit<ScriptReviewClassification, 'bypassScore'>;
+export type ScriptReviewClassificationOutput = Omit<ScriptReviewClassification, 'bypassScore'> & Readonly<{
+  /**
+   * Scripts classified in parts. Each part is judged without the others, so
+   * their scores are routing hints only and never let the attempt bypass the Agent.
+   */
+  partialEntryIds?: readonly string[];
+}>;
 
 export type ScriptReviewAgentReview = Readonly<{
   overallReview: string;
