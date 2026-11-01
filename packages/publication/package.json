@@ -13,6 +13,7 @@
     "./domain/visible-state": "./src/domain/visible-state.ts",
     "./server": "./src/server/index.ts",
     "./server/administration-read": "./src/server/administration-read.ts",
+    "./server/artifact-builder": "./src/server/artifact-builder.ts",
     "./server/canonical": "./src/server/canonical.ts",
     "./server/cleanup-service": "./src/server/cleanup-service.ts",
     "./server/drizzle-cleanup-persistence": "./src/server/drizzle-cleanup-persistence.ts",

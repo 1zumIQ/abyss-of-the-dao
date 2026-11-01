@@ -29,6 +29,7 @@ import {
   verifyReleaseDocumentBytesAgainstIndexReleaseV1,
   UnsupportedRegistryWireSchemaVersionError,
   encodeRegistryCanonicalJson,
+  identifyRegistryCanonicalWire,
   decodeRegistryIndexWire,
   identifyRegistryIndex,
   registryIndexWireSchemaV1,
@@ -405,6 +406,21 @@ describe('Workshop RegistrySnapshot protocol v1', () => {
     expect(Object.isFrozen(verified.current)).toBe(true);
   });
 
+  it('gives local projection the same immutable historical bytes as the hostile reader', async () => {
+    const source = { ...structuredClone(releaseDocument), summary: String(releaseDocument.summary) };
+    const projected = await identifyRegistryCanonicalWire(releaseDocumentWireSchemaV1, source);
+    const expected = await identifyReleaseDocument(source);
+    expect(projected.identity.bytes).toEqual(expected.bytes);
+    expect(projected.identity.sha256).toBe(expected.sha256);
+    expect(projected.wire.schemaVersion).toBe(1);
+    expect(Object.isFrozen(projected.wire.entries)).toBe(true);
+    source.summary = 'Changed after projection';
+    const bytes = projected.identity.bytes;
+    bytes.fill(0);
+    expect(projected.identity.canonicalJson).toBe(expected.canonicalJson);
+    expect(projected.identity.bytes).toEqual(expected.bytes);
+  });
+
   it('verifies a real canonical descriptor to Index to ReleaseDocument hash chain', async () => {
     const chain = await createCanonicalHashChain();
     const signed = await createSignedDescriptor(chain.descriptor);
@@ -521,6 +537,11 @@ describe('Workshop RegistrySnapshot protocol v1', () => {
       [
         'duplicate version discriminator',
         utf8Encoder.encode('{"schemaVersion":2,"schemaVersion":1}'),
+        'duplicate-object-key',
+      ],
+      [
+        'escaped duplicate key with an identical value',
+        utf8Encoder.encode('{"schemaVersion":1,"\\u0073chemaVersion":1}'),
         'duplicate-object-key',
       ],
       ['leading whitespace', utf8Encoder.encode(` ${canonicalDescriptor}`), 'non-canonical-json'],

@@ -593,6 +593,19 @@ describe('Registry immutable canonical object publisher', () => {
     });
   });
 
+  it('rejects inconsistent projected wire and byte identities before upload', async () => {
+    const fixture = await createReleaseFixture();
+    const bytes = fixture.verifiedDocument.identity.bytes;
+    bytes[0] = 0x20;
+    const harness = createPublicStore();
+    await expect(publishReleaseDocumentObjectV1({
+      store: harness.store, pathname: releaseDocumentPathname,
+      verifiedDocument: { ...fixture.verifiedDocument, identity: { ...fixture.verifiedDocument.identity, bytes } },
+      indexPackage: fixture.indexPackage, releaseVersion,
+    })).rejects.toMatchObject({ reason: 'invalid-canonical-input' });
+    expect(harness.objects.size).toBe(0);
+  });
+
   it('fails before PUT when ReleaseDocument semantics differ from the Index', async () => {
     const fixture = await createReleaseFixture();
     const harness = createPublicStore();

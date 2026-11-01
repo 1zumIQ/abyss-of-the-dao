@@ -1,5 +1,5 @@
 import { digestSha256 } from '@daoyuan/crypto/sha256';
-import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import { assertStrictJsonValue, requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { visit, type JSONVisitor } from 'jsonc-parser';
 import { z } from 'zod';
 
@@ -65,7 +65,7 @@ export function decodeCurrentRegistryWire<Output>(
 ): Output {
   // Reject accessors, exotic prototypes, symbols, and other non-JSON values
   // before the version probe can observe user-controlled object properties.
-  requireCanonicalJson(input);
+  assertStrictJsonValue(input);
   const version = z.object({
     schemaVersion: z.number().int().positive(),
   }).safeParse(input);
@@ -79,11 +79,14 @@ export function decodeCurrentRegistryWire<Output>(
 }
 
 function createRegistryCanonicalJsonView(
-  canonicalJson: string,
   stableBytes: Uint8Array,
 ): RegistryCanonicalJson {
   return Object.freeze({
-    canonicalJson,
+    // Keep one owned representation. Text is decoded only for callers that
+    // actually need it, rather than pinning UTF-16 alongside every byte buffer.
+    get canonicalJson() {
+      return utf8Decoder.decode(stableBytes);
+    },
     get bytes() {
       return Uint8Array.from(stableBytes);
     },
@@ -92,12 +95,13 @@ function createRegistryCanonicalJsonView(
 }
 
 function createRegistryCanonicalIdentityView(
-  canonicalJson: string,
   stableBytes: Uint8Array,
   sha256: string,
 ): RegistryCanonicalIdentity {
   return Object.freeze({
-    canonicalJson,
+    get canonicalJson() {
+      return utf8Decoder.decode(stableBytes);
+    },
     get bytes() {
       return Uint8Array.from(stableBytes);
     },
@@ -112,7 +116,6 @@ function encodeRegistryCanonicalJsonInternal<Output>(
 ) {
   const canonicalJson = requireCanonicalJson(schema.parse(input));
   return {
-    canonicalJson,
     stableBytes: utf8Encoder.encode(canonicalJson),
   } as const;
 }
@@ -121,23 +124,39 @@ export function encodeRegistryCanonicalJson<Output>(
   schema: z.ZodType<Output>,
   input: unknown,
 ): RegistryCanonicalJson {
-  const { canonicalJson, stableBytes } = encodeRegistryCanonicalJsonInternal(
+  const { stableBytes } = encodeRegistryCanonicalJsonInternal(
     schema,
     input,
   );
-  return createRegistryCanonicalJsonView(canonicalJson, stableBytes);
+  return createRegistryCanonicalJsonView(stableBytes);
 }
 
 export async function identifyRegistryCanonicalJson<Output>(
   schema: z.ZodType<Output>,
   input: unknown,
 ): Promise<RegistryCanonicalIdentity> {
-  const { canonicalJson, stableBytes } = encodeRegistryCanonicalJsonInternal(
+  const { stableBytes } = encodeRegistryCanonicalJsonInternal(
     schema,
     input,
   );
   const sha256 = await computeRegistrySha256Hex(stableBytes);
-  return createRegistryCanonicalIdentityView(canonicalJson, stableBytes, sha256);
+  return createRegistryCanonicalIdentityView(stableBytes, sha256);
+}
+
+/**
+ * Validates and owns a locally projected wire without encoding it only to
+ * decode/clone it again. Untrusted received bytes still use the byte verifier
+ * (including duplicate-key, UTF-8 and canonical-representation checks).
+ */
+export async function identifyRegistryCanonicalWire<Output>(
+  schema: z.ZodType<Output>,
+  input: unknown,
+): Promise<VerifiedRegistryCanonicalWireBytes<Output>> {
+  assertStrictJsonValue(input);
+  const wire = deepFreezeRegistryWire(schema.parse(input));
+  const bytes = utf8Encoder.encode(requireCanonicalJson(wire));
+  const sha256 = await computeRegistrySha256Hex(bytes);
+  return Object.freeze({ wire, identity: createRegistryCanonicalIdentityView(bytes, sha256) });
 }
 
 type RegistryCanonicalWireBytesVerificationBaseOptions = Readonly<{
@@ -282,11 +301,6 @@ function assertExpectedRegistryCanonicalIdentity(
   }
 }
 
-function registryBytesEqual(left: Uint8Array, right: Uint8Array): boolean {
-  return left.byteLength === right.byteLength
-    && left.every((byte, index) => byte === right[index]);
-}
-
 async function verifyRegistryCanonicalJsonInput(
   options: RegistryCanonicalWireBytesVerificationBaseOptions,
 ): Promise<VerifiedRegistryCanonicalJsonInput> {
@@ -299,23 +313,24 @@ async function verifyRegistryCanonicalJsonInput(
   if (!(bytes instanceof Uint8Array)) {
     throw new TypeError('Registry wire bytes must be a Uint8Array');
   }
-  const stableBytes = Uint8Array.from(bytes);
   if (!Number.isSafeInteger(maxCanonicalByteLength) || maxCanonicalByteLength < 1) {
     throw new TypeError('Registry wire byte limit must be a positive safe integer');
   }
   assertExpectedRegistryCanonicalIdentity(expectedIdentity);
-  if (stableBytes.byteLength > maxCanonicalByteLength) {
+  if (bytes.byteLength > maxCanonicalByteLength) {
     throw new RegistryCanonicalWireBytesVerificationError(
       lineage,
       'byte-limit-exceeded',
     );
   }
-  if (expectedIdentity && stableBytes.byteLength !== expectedIdentity.byteLength) {
+  if (expectedIdentity && bytes.byteLength !== expectedIdentity.byteLength) {
     throw new RegistryCanonicalWireBytesVerificationError(
       lineage,
       'byte-length-mismatch',
     );
   }
+
+  const stableBytes = Uint8Array.from(bytes);
 
   const sha256 = await computeRegistrySha256Hex(stableBytes);
   if (expectedIdentity && sha256 !== expectedIdentity.sha256) {
@@ -335,24 +350,27 @@ async function verifyRegistryCanonicalJsonInput(
       { cause: error },
     );
   }
-  assertUniqueRegistryJsonObjectKeys(text, lineage);
-
+  // TextDecoder strips one leading BOM by default. Reject it explicitly so
+  // canonical text equality also proves the original UTF-8 byte equality.
+  if (stableBytes[0] === 0xef && stableBytes[1] === 0xbb && stableBytes[2] === 0xbf) {
+    throw new RegistryCanonicalWireBytesVerificationError(lineage, 'non-canonical-json');
+  }
   let input: unknown;
   try {
     input = JSON.parse(text) as unknown;
   } catch (error) {
+    assertUniqueRegistryJsonObjectKeys(text, lineage);
     throw new RegistryCanonicalWireBytesVerificationError(
       lineage,
       'invalid-json',
       { cause: error },
     );
   }
-  const jsonInput = z.json().parse(input);
-
   let canonicalJson: string;
   try {
-    canonicalJson = requireCanonicalJson(jsonInput);
+    canonicalJson = requireCanonicalJson(input);
   } catch (error) {
+    assertUniqueRegistryJsonObjectKeys(text, lineage);
     throw new RegistryCanonicalWireBytesVerificationError(
       lineage,
       'non-canonical-json',
@@ -360,22 +378,22 @@ async function verifyRegistryCanonicalJsonInput(
     );
   }
   if (canonicalJson !== text) {
+    // JSON.parse discards duplicate keys, whereas JCS emits each key once.
+    // Exact canonical equality therefore already proves uniqueness. Only a
+    // rejected representation needs the visitor to distinguish duplicate keys
+    // from other non-canonical input: jsonc-parser otherwise decodes every
+    // large escaped body again just to inspect its object keys.
+    assertUniqueRegistryJsonObjectKeys(text, lineage);
     throw new RegistryCanonicalWireBytesVerificationError(
       lineage,
       'non-canonical-json',
     );
   }
-  const canonicalBytes = utf8Encoder.encode(canonicalJson);
-  if (!registryBytesEqual(canonicalBytes, stableBytes)) {
-    throw new RegistryCanonicalWireBytesVerificationError(
-      lineage,
-      'non-canonical-json',
-    );
-  }
+  // Fatal UTF-8 decoding rejects alternate/invalid encodings. Without a BOM,
+  // text === canonicalJson therefore needs no second document-sized buffer.
   return Object.freeze({
-    input: jsonInput,
+    input,
     identity: createRegistryCanonicalIdentityView(
-      canonicalJson,
       stableBytes,
       sha256,
     ),
