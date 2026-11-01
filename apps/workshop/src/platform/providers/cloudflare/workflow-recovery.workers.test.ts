@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   publicationHead: vi.fn(),
+  settlePreRegistry: vi.fn(),
   claimPublication: vi.fn(),
   validationRuns: vi.fn(),
   claimValidation: vi.fn(),
@@ -25,6 +26,7 @@ vi.mock('@daoyuan/script-review/server/execution-recovery', () => ({
 
 vi.mock('@daoyuan/publication/server/expired-workflow-recovery', () => ({
   createWorkshopPublicationRecoveryService: () => ({
+    settleExpiredPreRegistry: mocks.settlePreRegistry,
     readExpiredHead: mocks.publicationHead,
     claimExpired: mocks.claimPublication,
   }),
@@ -70,8 +72,32 @@ function environment(publication: Workflow, validation: Workflow) {
 beforeEach(() => {
   for (const mock of Object.values(mocks)) mock.mockReset();
   mocks.publicationHead.mockResolvedValue(null);
+  mocks.settlePreRegistry.mockResolvedValue([]);
   mocks.validationRuns.mockResolvedValue([]);
   mocks.scriptReviewRuns.mockResolvedValue([]);
+});
+
+it('reports durable pre-Registry settlement without restarting the failed build', async () => {
+  const settled = {
+    releasePublicationId: '019b1022-8a8e-7a86-96e8-3d458ac37105',
+    attemptId,
+    workflowRunId: `publication-${attemptId}`,
+    generation: 1,
+  };
+  mocks.settlePreRegistry.mockResolvedValue([settled]);
+  const publication = workflowBinding('errored');
+  vi.mocked(publication.binding.get).mockRejectedValue(new Error('Provider unavailable'));
+
+  await recoverWorkshopExpiredWorkflows(environment(publication.binding, workflowBinding('running').binding));
+
+  expect(publication.restart).not.toHaveBeenCalled();
+  expect(mocks.report).toHaveBeenCalledExactlyOnceWith(expect.any(Error), expect.objectContaining({
+    level: 'warning',
+    operation: 'recover_pre_registry_settled',
+    workItemId: settled.releasePublicationId,
+    actionId: attemptId,
+    executionId: settled.workflowRunId,
+  }));
 });
 
 it('restarts the exact errored publication after its durable recovery claim', async () => {
