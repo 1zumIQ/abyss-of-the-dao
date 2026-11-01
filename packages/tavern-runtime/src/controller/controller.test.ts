@@ -11,7 +11,6 @@ import {
   WORKSHOP_TAVERN_PROTOCOL_LIMITS,
   WORKSHOP_TAVERN_READ_LIMITS,
   workshopTavernApplyPlanSchemaV2,
-  workshopTavernApplyPlanSchemaV3,
   workshopTavernFrameMessageCodec,
   workshopTavernHostMessageDataSchemaV5,
   type WorkshopTavernApplyPlanV2,
@@ -5977,12 +5976,12 @@ describe('Workshop Tavern controller', () => {
       };
     });
     const base = plan(snapshot.snapshotId, { installed: false });
-    const upgradePlan = workshopTavernApplyPlanSchemaV3.parse({
+    const upgradePlan = workshopTavernApplyPlanSchemaV2.parse({
       ...base,
       source: { ...base.source, cardRegexes: changes.map(({ source }) => source) },
       target: { ...base.target, cardRegexes: changes.map(({ target }) => target) },
     });
-    // Scripts receives the upgrade as frame v3 through its own decoder.
+    // Scripts receives the upgrade as frame v2 through its own decoder.
     const frame = workshopTavernFrameMessageCodec.encode({
       ...frameBase(),
       type: 'prepare-apply',
@@ -5991,7 +5990,7 @@ describe('Workshop Tavern controller', () => {
       registrySnapshot: registrySnapshotTransfer(),
       artifacts: [],
     });
-    expect(frame.schemaVersion).toBe(3);
+    expect(frame.schemaVersion).toBe(2);
     await harness.send(workshopTavernFrameMessageCodec.decode(frame).data);
     const prepared = harness.emitted.at(-1);
     if (prepared?.type !== 'prepared') throw new TypeError('Expected prepared upgrade');

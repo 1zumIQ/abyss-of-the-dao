@@ -2059,7 +2059,7 @@ describe('Workshop Tavern built-in Regex replacement plan', () => {
       plan,
       registrySnapshot: { descriptorBytes: new Uint8Array([1]), indexBytes: new Uint8Array([2]) },
       artifacts: [],
-    }).schemaVersion).toBe(3);
+    }).schemaVersion).toBe(2);
   });
 
   it('carries a proposed switch together with the upgrade of the same member', () => {
