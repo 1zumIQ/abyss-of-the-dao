@@ -92,7 +92,6 @@ type CreateWorkshopPublicationStepServiceOptions<Transaction> = Readonly<{
   crypto: PublicationCryptoPort;
   verifyImage: PublicationImageVerifier;
   generateId?: PublicationIdGenerator;
-  now?: () => string;
 }>;
 
 function encodePublicationBuildWithVerifiedPlan(
@@ -155,7 +154,6 @@ export function createWorkshopPublicationStepService<Transaction>(
     crypto,
     verifyImage,
     generateId = uuidV7,
-    now = () => new Date().toISOString(),
   } = options;
 
   async function renewFence(fence: PublicationFence): Promise<void> {
@@ -494,7 +492,6 @@ export function createWorkshopPublicationStepService<Transaction>(
           generation: parsed.address.generation,
           workflowRunId: parsed.address.workflowRunId,
           failure: parsed.failure,
-          failedAt: now(),
         }));
       });
     },
