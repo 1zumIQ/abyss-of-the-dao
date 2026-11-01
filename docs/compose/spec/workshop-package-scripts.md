@@ -379,7 +379,11 @@ Rechecked at the same commit for M3, with SillyTavern's character endpoints:
   From 4.11.0 Helper also reads a list whose first entry is not an avatar as
   `<name>.png` without saving it back. Tavern Runtime captures the switch under
   the identity `getTavernHelperVersion()` reports and leaves it unknown when
-  the release cannot be read. Loading a character rewrites a
+  the release cannot be read. A name-keyed release keeps the previous card's
+  character store when the user switches between cards sharing a display name
+  (`src/store/settings/character.ts`) and would save into it, so for a card
+  whose display name another loaded card shares, the switch is unknown and
+  script writes are refused before any request. Loading a character rewrites a
   character script ID that collides with a global or preset script
   (`src/panel/script/use_resolve_id_conflict.ts`), so new managed IDs avoid both
   scopes and a rewritten ID is recovery drift.
