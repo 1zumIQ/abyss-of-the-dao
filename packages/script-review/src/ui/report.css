@@ -54,7 +54,7 @@
 
 .c-script-review__board {
   display: grid;
-  flex: 1 1 auto;
+  flex: 0 0 auto;
   align-content: start;
   gap: var(--space-3);
   min-width: 0;
@@ -72,6 +72,7 @@
    column, and the checks card takes the rest. */
 @container script-review (min-width: 46rem) {
   .c-script-review__board:has(> .c-script-review__rail) {
+    flex: 1 1 auto;
     grid-template-columns: var(--workshop-drawer-width) minmax(0, 1fr);
     grid-template-rows: minmax(0, 1fr);
     align-content: stretch;
@@ -94,6 +95,17 @@
     max-block-size: 45%;
   }
 
+  /* Only side-by-side cards own vertical scrolling; stacked cards use their enclosing workspace. */
+  .c-script-review__board > .c-workshop-overlay__card > .c-workshop-overlay__body,
+  .c-script-review__rail > .c-workshop-overlay__card > .c-workshop-overlay__body {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .c-script-review .c-script-review-matrix {
+    overscroll-behavior: contain;
+  }
+
   .c-script-review__rail > .c-workshop-overlay__card:first-child > .c-workshop-overlay__body {
     display: flex;
     flex-direction: column;
@@ -109,6 +121,8 @@
 .c-script-review .c-workshop-overlay__body {
   gap: var(--space-3);
   padding: var(--space-3);
+  overflow: visible;
+  overscroll-behavior: auto;
 }
 
 .c-script-review__section,
@@ -307,7 +321,7 @@
 .c-script-review-matrix {
   min-block-size: 0;
   overflow: auto;
-  overscroll-behavior: contain;
+  overscroll-behavior: auto;
 }
 
 .c-script-review-matrix:focus-visible {
