@@ -47,15 +47,17 @@ export type ScriptReviewStageResult<Output> =
   | Readonly<{ outcome: 'succeeded'; output: Output; detail?: string }>
   | ScriptReviewStageFailed;
 
-/** Only webcrack may be skipped as not useful for the submitted scripts. */
+/**
+ * A stage that may not apply: webcrack when it is not useful for the submitted
+ * scripts, and classification when a script exceeds the classifier's budget.
+ */
 export type ScriptReviewOptionalStageResult<Output> =
   | ScriptReviewStageResult<Output>
   | Readonly<{ outcome: 'not_applicable'; detail?: string }>;
 
 /**
  * A stage that could not be attempted, with the failure that keeps the
- * analysis incomplete: an administrator's tool-stage bypass, or input too
- * large for the classifier.
+ * analysis incomplete: an administrator's tool-stage bypass.
  */
 export type ScriptReviewNotAttempted = Readonly<{
   outcome: 'not_attempted';
@@ -84,13 +86,7 @@ export type ScriptReviewEvidence = Readonly<{
 }>;
 
 /** Classifier risk probabilities per script; the core derives the bypass score from them. */
-export type ScriptReviewClassificationOutput = Omit<ScriptReviewClassification, 'bypassScore'> & Readonly<{
-  /**
-   * Scripts classified in parts. Each part is judged without the others, so
-   * their scores are routing hints only and never let the attempt bypass the Agent.
-   */
-  partialEntryIds?: readonly string[];
-}>;
+export type ScriptReviewClassificationOutput = Omit<ScriptReviewClassification, 'bypassScore'>;
 
 /** Completed pre-Agent checks, including failures; empty findings do not establish successful coverage. */
 export type ScriptReviewPreAgentStages = Readonly<Omit<ScriptReviewReportDataV1['stages'], 'agent_review'>>;
@@ -201,13 +197,13 @@ export type ScriptReviewStages = Readonly<{
   derivedScan(
     input: ScriptReviewStageInput & ScriptReviewDeobfuscationOutput,
   ): Promise<ScriptReviewStageResult<ScriptReviewScanOutput>>;
-  /** Input too large for the classifier is not attempted, so the Agent reviews it unclassified. */
+  /** Not applicable when a script exceeds the classifier's budget, so the Agent classifies instead. */
   classify(
     input: ScriptReviewStageInput & Readonly<{
       evidence: ScriptReviewEvidence;
       stages: Pick<ScriptReviewPreAgentStages, ScriptReviewToolStage>;
     }>,
-  ): Promise<ScriptReviewStageResult<ScriptReviewClassificationOutput> | ScriptReviewNotAttempted>;
+  ): Promise<ScriptReviewOptionalStageResult<ScriptReviewClassificationOutput>>;
   /** Snapshots the Agent's settings once per attempt, after the precheck. */
   configureAgent(input: ScriptReviewStageInput): Promise<ScriptReviewAgentConfiguration>;
   reviewWithAgent(
