@@ -5,7 +5,7 @@ import type { ScriptReviewSubject } from '@daoyuan/script-review/server/persiste
 import { scriptReviewScriptFixture } from '@daoyuan/script-review/testing/script-fixtures';
 
 import { createScriptReviewAgentStage, type ScriptReviewAgentRuntime } from './agent-stage';
-import type { ScriptReviewAgentStep, ScriptReviewStages } from './stages';
+import type { ScriptReviewAgentStep, ScriptReviewPreAgentStages, ScriptReviewStages } from './stages';
 
 const attemptId = '019b1022-8a8e-7a86-96e8-3d458ac32101';
 const submissionId = '019b1022-8a8e-7a86-96e8-3d458ac32102';
@@ -147,6 +147,7 @@ async function review(
   stage: Pick<ScriptReviewStages, 'configureAgent' | 'reviewWithAgent'>,
   step: ScriptReviewAgentStep,
   derivedViews = [{ entryId: scriptA, derivedViewId: 'webcrack' }],
+  classification: ScriptReviewPreAgentStages['classification'] = { outcome: 'failed', detail: 'Classifier unavailable' },
 ) {
   return stage.reviewWithAgent({
     ...analysedInput,
@@ -158,7 +159,7 @@ async function review(
       original_scan: { outcome: 'succeeded' },
       deobfuscation: { outcome: 'succeeded' },
       derived_scan: { outcome: 'not_attempted', detail: 'Bypassed by an administrator' },
-      classification: { outcome: 'failed', detail: 'Classifier unavailable' },
+      classification,
     },
     settings: await configuredSettings(stage),
   }, step);
@@ -212,6 +213,8 @@ describe('Script Review Agent stage', () => {
       derived_scan: { outcome: 'not_attempted', detail: 'Bypassed by an administrator' },
       classification: { outcome: 'failed', detail: 'Classifier unavailable' },
     });
+    // A failed classification is not left to the Agent, so the turn does not classify.
+    expect(prepared.classifies).toBe(false);
     expect(prompts).toHaveLength(1);
     expect(prompts[0]).toMatchObject({ timeoutMinutes: 10 });
     expect(prompts[0]!.prompt).not.toMatch(/AUTOMATED REVIEWER|SYSTEM:/u);
@@ -237,6 +240,18 @@ describe('Script Review Agent stage', () => {
         ],
       },
     });
+  });
+
+  it('offers the classifier with each script\'s input when classification was left to the Agent', async () => {
+    const { stage, runtime } = harness();
+    await review(stage, fakeStep(answer([])).step, undefined, { outcome: 'not_applicable', detail: 'A script is too large' });
+
+    const prepared = vi.mocked(runtime.prepare).mock.calls[0]![0];
+    expect(prepared.classifies).toBe(true);
+    expect(prepared.files.map(({ path }) => path)).toEqual(expect.arrayContaining([
+      `evidence/classifier-input/${scriptA}.json`,
+      `evidence/classifier-input/${scriptB}.json`,
+    ]));
   });
 
   it('bounds a multibyte citation by bytes and marks the shortened report snippet', async () => {
