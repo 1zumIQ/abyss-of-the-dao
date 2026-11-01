@@ -72,6 +72,15 @@ retry remains available and claims a new generation. Unresolved requests, includ
 pending requests behind another writer, remain in Registry-owned recovery; this
 settlement never bypasses its serial writer or CAS.
 
+The same tick then examines the expired Registry head. Its exact Workflow must
+be errored or terminated before a bounded restart or exhausted settlement is
+allowed. Exhausted settlement stays with the Registry owner: a building head
+records a fenced failure; a ready snapshot commits forward or reconciles an
+already-switched pointer; uncertain pointer state remains unsettled. Before
+settlement, recovery durably sends the existing `request_committed` wake-up so
+the Queue owns cache-refresh retries even if the settlement response is lost.
+See [Registry cache invalidation](./workshop-cache-invalidation.md) for that handoff.
+
 Preview cache readback on 2026-10-12 proved public directory/configuration/API HIT→MISS→HIT, query identity isolation and pointer conditional 304/BYPASS followed by 200/HIT. Production cache buckets were precreated without production rollout. This is verification evidence, not standing deployment authority.
 
 ## Security, deployment, and recovery

@@ -4,6 +4,7 @@ import { deferWorkshopCleanupOutbox } from '@/platform/cleanup/publisher';
 import type { WorkshopDymodSigningConfiguration } from '@daoyuan/domain/dymod/signing';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import type {
+  WorkshopRegistryPublicationRecoveryService,
   WorkshopRegistryPublicationWorkflowStepService,
 } from '@daoyuan/publication/domain';
 import type {
@@ -32,6 +33,7 @@ import type { WorkshopRegistryConsumerCacheInvalidationService } from '@daoyuan/
 
 export type WorkshopRegistryPublicationRuntime = Readonly<{
   stepService: WorkshopRegistryPublicationWorkflowStepService;
+  recoveryService: WorkshopRegistryPublicationRecoveryService;
   metadataQueueDrainer: WorkshopRegistryMetadataQueueDrainer;
   maintenanceService: WorkshopRegistryMaintenanceService;
   cacheInvalidationService: WorkshopRegistryConsumerCacheInvalidationService;
@@ -86,6 +88,7 @@ export function createWorkshopRegistryPublicationRuntime(
 
   return Object.freeze({
     stepService: service,
+    recoveryService: service,
     metadataQueueDrainer: service,
     maintenanceService,
     cacheInvalidationService: service,

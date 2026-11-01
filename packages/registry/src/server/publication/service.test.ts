@@ -17,6 +17,7 @@ import {
   DYMOD_CONTENT_COMPILER_PROFILE_V1,
 } from '@daoyuan/domain/dymod/content-compiler-profile';
 import {
+  publicationAttemptLeaseExpiredFailureV1,
   publicationBuildCodec,
   publicationBuildPlanCodec,
   publicationObjectLedgerSchema,
@@ -1233,6 +1234,7 @@ function createHarness(options: Readonly<{
     getSnapshot: () => snapshot,
     getPointer: () => pointer,
     publicObjects,
+    publicStore,
     getOpeningDirectoryObject: () => openingDirectoryObject,
     renewLease,
     createIfAbsent,
@@ -1774,5 +1776,124 @@ describe('Workshop Registry publication orchestration', () => {
       changed: false,
       recovery: 'recovered',
     });
+  });
+});
+
+describe('Exhausted release head settlement', () => {
+  async function exhaustedHead(
+    seal: (harness: ReturnType<typeof createHarness>, registryRequestId: string) => Promise<void> = sealReady,
+  ) {
+    const harness = createHarness();
+    const { registryRequestId } = await harness.service.prepareRegistryPublication({
+      fence: harness.fence,
+    });
+    await seal(harness, registryRequestId);
+    harness.clearMutations();
+    harness.createIfAbsent.mockClear();
+    const record = {
+      address: harness.fence,
+      phase: {
+        owner: 'registry' as const,
+        phase: 'publish_registry_snapshot' as const,
+        registryRequestId,
+      },
+      failure: publicationAttemptLeaseExpiredFailureV1,
+    };
+    return { harness, record };
+  }
+
+  async function sealReady(
+    harness: ReturnType<typeof createHarness>,
+    registryRequestId: string,
+  ) {
+    await harness.service.sealRegistrySnapshot({ fence: harness.fence, registryRequestId });
+    expect(harness.getSnapshot()?.status).toBe('ready');
+  }
+
+  it('fails a building head without recomposing its frozen input', async () => {
+    const { harness, record } = await exhaustedHead(async (head, registryRequestId) => {
+      const failure = new Error('Object storage unavailable');
+      const put = vi.spyOn(head.publicStore, 'put').mockRejectedValueOnce(failure);
+      await expect(head.service.sealRegistrySnapshot({
+        fence: head.fence,
+        registryRequestId,
+      })).rejects.toBe(failure);
+      put.mockRestore();
+      expect(head.getSnapshot()?.status).toBe('building');
+    });
+    const put = vi.spyOn(harness.publicStore, 'put');
+
+    await expect(harness.service.settleExhaustedReleaseExecution(record))
+      .resolves.toBe('failed');
+
+    expect(put).not.toHaveBeenCalled();
+    expect(harness.createIfAbsent).not.toHaveBeenCalled();
+    expect(harness.mutations.map(({ name }) => name)).toEqual([
+      'core.record_failure',
+      'registry.record_failure',
+    ]);
+    expect(new Set(harness.mutations.map(({ transactionId }) => transactionId)).size).toBe(1);
+    expect(harness.getRequest()?.status).toBe('failed');
+  });
+
+  it.each([false, true])(
+    'publishes a ready head without rewriting signed objects (pointer already switched: %s)',
+    async (alreadySwitched) => {
+      const { harness, record } = await exhaustedHead();
+      if (alreadySwitched) harness.setPointerToSnapshot();
+      const descriptor = harness.getSnapshot()?.descriptor;
+      const put = vi.spyOn(harness.publicStore, 'put');
+
+      await expect(harness.service.settleExhaustedReleaseExecution(record)).resolves.toBe('published');
+
+      expect(put).not.toHaveBeenCalled();
+      expect(harness.createIfAbsent).toHaveBeenCalledTimes(alreadySwitched ? 0 : 1);
+      expect(harness.mutations.map(({ name }) => name)).toEqual([
+        'core.finalize',
+        'registry.finalize',
+      ]);
+      expect(harness.getSnapshot()).toMatchObject({ status: 'published', descriptor });
+      expect(harness.getRequest()).toMatchObject({ status: 'succeeded', releaseId: IDS.release });
+      expect(harness.deferredCleanupOutboxIds).toEqual([IDS.cleanupOutbox]);
+    },
+  );
+
+  it('keeps a ready head running while its current pointer is uncertain', async () => {
+    const { harness, record } = await exhaustedHead();
+    harness.setUnknownPointer();
+
+    const failure = await harness.service.settleExhaustedReleaseExecution(record)
+      .catch((error: unknown) => error);
+
+    expect(harness.service.classifyFailure('publish_registry_snapshot', failure).failure)
+      .toMatchObject({ code: 'REGISTRY_CURRENT_POINTER_UNCERTAIN', retryable: true });
+    expect(harness.createIfAbsent).not.toHaveBeenCalled();
+    expect(harness.mutations).toEqual([]);
+    expect(harness.getRequest()).toMatchObject({ status: 'running', claimToken: IDS.attempt });
+  });
+
+  it('replays a settled ready head as the same publication', async () => {
+    const { harness, record } = await exhaustedHead();
+    await harness.service.settleExhaustedReleaseExecution(record);
+    harness.clearMutations();
+
+    await expect(harness.service.settleExhaustedReleaseExecution(record)).resolves.toBe('published');
+    expect(harness.getRequest()).toMatchObject({ status: 'succeeded', releaseId: IDS.release });
+    expect(harness.mutations).toEqual([]);
+  });
+
+  it('refuses a settlement that names no Registry request', async () => {
+    const { harness, record } = await exhaustedHead();
+
+    await expect(harness.service.settleExhaustedReleaseExecution({
+      ...record,
+      phase: {
+        owner: 'registry',
+        phase: 'prepare_registry_publication',
+        registryRequestId: null,
+      },
+    })).rejects.toMatchObject({ code: 'REGISTRY_RELEASE_REQUEST_INVALID' });
+    expect(harness.mutations).toEqual([]);
+    expect(harness.getRequest()?.status).toBe('running');
   });
 });
