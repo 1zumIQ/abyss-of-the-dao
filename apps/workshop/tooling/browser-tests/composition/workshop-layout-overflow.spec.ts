@@ -4,6 +4,7 @@ import {
   startStaticReactSpa,
   type StaticReactSpa,
 } from '@daoyuan/config/testing/browser-fixture';
+import { readTextContrast } from '@daoyuan/config/testing/text-contrast';
 
 let fixture: StaticReactSpa;
 test.use({ isMobile: false, hasTouch: false });
@@ -342,6 +343,80 @@ test('review failure diagnostics stay open without moving the close button', asy
   expect(Math.abs(after.x - before.x)).toBeLessThan(1);
   expect(Math.abs(after.y - before.y)).toBeLessThan(1);
 });
+
+test('review analysis keeps balanced columns and aligned chrome while resizing', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await open(page, 1220, '/review-submission?scripts');
+  await page.getByRole('button', { name: 'Review workspace', exact: true }).click();
+  const drawer = page.getByRole('dialog', { name: 'Review workspace', exact: true });
+  const risk = drawer.getByRole('region', { name: 'Risk classification', exact: true });
+  const comments = drawer.getByRole('region', { name: /^Code review comments/ });
+
+  // Exercise the minimum, fluid and maximum side-column widths, then shrink again.
+  for (const width of [1220, 1440, 1920, 1220]) {
+    await test.step(`${width}px`, async () => {
+      await page.setViewportSize({ width, height: 900 });
+      await expect(async () => {
+        const [left, middle, right, heading, close, sectionHeading] = await Promise.all([
+          box(risk), box(comments), box(drawer),
+          box(drawer.getByRole('heading', { name: 'Review workspace', exact: true })),
+          box(drawer.getByRole('button', { name: 'Close review workspace', exact: true })),
+          box(drawer.getByRole('heading', { name: 'Dependencies and conflicts', exact: true })),
+        ]);
+        const firstGap = middle.x - left.x - left.width;
+        const secondGap = right.x - middle.x - middle.width;
+        expect(Math.abs(firstGap - secondGap)).toBeLessThanOrEqual(2);
+        expect(Math.abs(left.width - right.width)).toBeLessThanOrEqual(2);
+        expect(middle.width).toBeGreaterThan(left.width);
+        expect(Math.abs(left.y - middle.y)).toBeLessThanOrEqual(2);
+        expect(Math.abs(middle.y - right.y)).toBeLessThanOrEqual(2);
+        expect(Math.abs(left.x - (width - right.x - right.width))).toBeLessThanOrEqual(2);
+        expect(Math.abs(heading.x - sectionHeading.x)).toBeLessThanOrEqual(1);
+        expect(Math.abs(heading.y + heading.height / 2 - close.y - close.height / 2)).toBeLessThanOrEqual(1);
+        await expectNoPageScroll(page);
+      }).toPass({ timeout: 10_000 });
+    });
+  }
+});
+
+for (const theme of ['default', 'dark', 'light']) {
+  test(`review code retains readable syntax colors in the ${theme} theme`, async ({ page }) => {
+    await open(page, 1440, '/review-submission?scripts');
+    await page.evaluate((value) => {
+      if (value !== 'default') document.documentElement.dataset.theme = value;
+    }, theme);
+    await page.getByRole('button', { name: 'Review workspace', exact: true }).click();
+    const token = page.getByRole('region', { name: /^Round badge .* · Original source$/ })
+      .getByRole('group', { name: 'Code snippet', exact: true }).getByText('eval', { exact: true });
+    await expect(token).toBeVisible();
+    const contrast = await readTextContrast(token);
+    expect(contrast.ratio, `${contrast.color} on ${contrast.backgroundColor}`).toBeGreaterThanOrEqual(4.5);
+  });
+}
+
+for (const width of [320, 390, 1024]) {
+  test(`review script source stays focusable and contained at ${width}px`, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await open(page, width, '/review-submission?scripts');
+    await page.getByRole('button', { name: 'Review workspace', exact: true }).click();
+    const drawer = page.getByRole('dialog', { name: 'Review workspace', exact: true });
+    const snippet = drawer.getByRole('region', { name: /^Round badge .* · Original source$/ })
+      .getByRole('group', { name: 'Code snippet', exact: true });
+    await snippet.scrollIntoViewIfNeeded();
+    await snippet.focus();
+    await page.keyboard.press('ArrowRight');
+    await expect(snippet).toBeFocused();
+    if (width < 1024) {
+      await expect.poll(() => snippet.evaluate((element) => element.scrollLeft)).toBeGreaterThan(0);
+    }
+    const bounds = await box(snippet);
+    expect(bounds.x).toBeGreaterThanOrEqual(0);
+    expect(bounds.x + bounds.width).toBeLessThanOrEqual(width);
+    await expectNoPageScroll(page);
+    await drawer.getByRole('button', { name: 'Close review workspace', exact: true }).click();
+    await expect(drawer).toHaveCount(0);
+  });
+}
 
 for (const width of [320, 390]) {
   test(`review workspace and content stay within a ${width}px mobile viewport`, async ({ page }) => {
