@@ -3,12 +3,10 @@ import 'server-only';
 import { tavernHelperScriptModule } from '@daoyuan/rules/entry';
 
 import {
-  buildScriptReviewDecisionsRequest,
+  buildScriptReviewDecisionsRequests,
   decodeScriptReviewDecisions,
-  SCRIPT_REVIEW_CLASSIFIER_MAX_INPUT_BYTES,
   SCRIPT_REVIEW_CLASSIFIER_MODEL,
   SCRIPT_REVIEW_QUESTION_SET_ID,
-  scriptReviewDecisionsRequestBytes,
   type ScriptReviewClassifier,
   type ScriptReviewDecisionsRequest,
 } from './classifier';
@@ -52,7 +50,7 @@ function inputTooLarge(entryId: string): ScriptReviewNotAttempted {
   const { failure } = failed(
     'CLASSIFICATION_INPUT_TOO_LARGE',
     false,
-    `Script ${entryId} is too large for the risk classifier`,
+    `Script ${entryId} has too many static-analysis findings for the risk classifier`,
   );
   return { outcome: 'not_attempted', detail: failure.safeMessage, failure };
 }
@@ -62,11 +60,30 @@ function moduleStartLine(content: string, offset: number): number {
   return content.slice(0, offset).split('\n').length;
 }
 
+/** The highest probability each question received across one script's parts. */
+function highestRisks(parts: readonly Classified[]): Classified {
+  const [first, ...rest] = parts;
+  return {
+    outcome: 'succeeded',
+    script: {
+      entryId: first!.script.entryId,
+      risks: first!.script.risks.map(({ questionId, probability }) => ({
+        questionId,
+        probability: Math.max(probability, ...rest.map(({ script }) => (
+          script.risks.find((risk) => risk.questionId === questionId)!.probability
+        ))),
+      })),
+    },
+  };
+}
+
 /**
- * The classification stage asks the fixed risk questions of every script, one
- * Decisions request each, from its verified frozen source and its tool
- * findings. A script too large for the model is never sent or truncated: the
- * stage is not attempted and the Agent reviews the submission unclassified.
+ * The classification stage asks the fixed risk questions of every script from
+ * its verified frozen source and its tool findings: one Decisions request for
+ * a script that fits the model, or one per consecutive part of a larger one,
+ * whose highest probability per question applies. Nothing is truncated. A
+ * script whose findings alone leave no room for code is not sent: the stage
+ * is not attempted and the Agent reviews the submission unclassified.
  */
 export function createScriptReviewClassificationStage<Transaction>(options: ScriptReviewSourceReader<Transaction> & Readonly<{
   classifier: ScriptReviewClassifier;
@@ -78,22 +95,18 @@ export function createScriptReviewClassificationStage<Transaction>(options: Scri
     async classify(input) {
       const scripts = await readScriptReviewStageSources(options, input);
       if (scripts === null) return { outcome: 'failed', failure: SCRIPT_REVIEW_SOURCE_UNAVAILABLE };
-      const requests: readonly ScriptRequest[] = scripts.map(({ entryId, content }) => {
+      const requests: ScriptRequest[] = [];
+      for (const { entryId, content } of scripts) {
         const module = tavernHelperScriptModule(content);
-        return {
-          entryId,
-          request: buildScriptReviewDecisionsRequest({
-            code: module.code,
-            startLine: moduleStartLine(content, module.offset),
-            findings: input.evidence.comments.filter((comment) => comment.entryId === entryId),
-          }),
-        };
-      });
-      // Classification covers every script or none, so nothing is sent when one cannot be.
-      const oversized = requests.find(({ request }) => (
-        scriptReviewDecisionsRequestBytes(request) > SCRIPT_REVIEW_CLASSIFIER_MAX_INPUT_BYTES
-      ));
-      if (oversized !== undefined) return inputTooLarge(oversized.entryId);
+        const parts = buildScriptReviewDecisionsRequests({
+          code: module.code,
+          startLine: moduleStartLine(content, module.offset),
+          findings: input.evidence.comments.filter((comment) => comment.entryId === entryId),
+        });
+        // Classification covers every script or none, so nothing is sent when one cannot be.
+        if (parts === null) return inputTooLarge(entryId);
+        requests.push(...parts.map((request) => ({ entryId, request })));
+      }
 
       const deadline = now() + SCRIPT_REVIEW_STAGE_BUDGET_MS;
       async function classifyScript({ entryId, request }: ScriptRequest): Promise<Classified | Failed> {
@@ -144,11 +157,14 @@ export function createScriptReviewClassificationStage<Transaction>(options: Scri
       const failure = results.find((result): result is Failed => result?.outcome === 'failed');
       if (failure !== undefined) return failure;
       // Every request answered; the core still checks that each script is covered exactly once.
+      const answered = results.flatMap((result) => result?.outcome === 'succeeded' ? [result] : []);
       return {
         outcome: 'succeeded',
         output: {
           questionSetId: SCRIPT_REVIEW_QUESTION_SET_ID,
-          scripts: results.flatMap((result) => result?.outcome === 'succeeded' ? [result.script] : []),
+          scripts: scripts.map(({ entryId }) => highestRisks(
+            answered.filter(({ script }) => script.entryId === entryId),
+          ).script),
         },
       };
     },
