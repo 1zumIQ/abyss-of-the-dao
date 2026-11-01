@@ -514,16 +514,12 @@ export function createScriptReviewAnalysis<Transaction>(options: Readonly<{
         derived_scan: reportStage(recordOf(derived.derivedScan)),
       };
 
-      let classifiedInParts = false;
       const classified = await attemptStage(
         'classification',
         () => step.do('classify risk', POLICIES.model, traced('classification', () => (
           stages.classify({ ...stageInput, evidence, stages: toolStages })
         ))),
-        (output) => {
-          classifiedInParts = (output.partialEntryIds?.length ?? 0) > 0;
-          return buildScriptReviewClassification(output, scriptEntryIds);
-        },
+        (output) => buildScriptReviewClassification(output, scriptEntryIds),
       );
       const classification = classified.outcome === 'succeeded' ? classified.output : null;
       const preAgent = {
@@ -535,11 +531,10 @@ export function createScriptReviewAnalysis<Transaction>(options: Readonly<{
       };
 
       // The comparison is strict, so a threshold of `1` never bypasses the Agent;
-      // nor does a script classified in parts, whose parts were judged apart.
+      // nor does classification left to the Agent, which records no scores.
       const threshold = attempt.agentBypassThreshold;
       if (
         classification !== null
-        && !classifiedInParts
         && scriptReviewPreAgentAnalysisComplete(preAgent)
         && classification.bypassScore > threshold
       ) {

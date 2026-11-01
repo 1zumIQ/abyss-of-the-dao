@@ -7,7 +7,7 @@ import {
   scriptReviewAgentAnswerSchema,
   scriptReviewAgentMaterials,
   scriptReviewAgentPrompt,
-  scriptReviewAgentToolAllowed,
+  scriptReviewAgentToolOffered,
   scriptReviewOverallReview,
   scriptReviewSummaryBudget,
 } from './agent-review';
@@ -44,13 +44,18 @@ const subject = {
 };
 
 describe('Script Review Agent policy', () => {
-  it('allows only reading, searching, checking a draft and commands in the sandbox', () => {
-    for (const name of ['read', 'ls', 'find', 'grep', 'check_review_answer', 'run_command']) {
-      expect(scriptReviewAgentToolAllowed(name)).toBe(true);
+  it('allows only reading, searching, checking a draft, commands in the sandbox and classifying chosen lines', () => {
+    for (const name of ['read', 'ls', 'find', 'grep', 'check_review_answer', 'run_command', 'classify_risk']) {
+      expect(scriptReviewAgentToolOffered(name, true)).toBe(true);
     }
     for (const name of ['write', 'edit', 'delete', 'exec', 'publish', 'activate_skill', 'run_skill_script', 'fetch', 'set_context', 'unknown']) {
-      expect(scriptReviewAgentToolAllowed(name)).toBe(false);
+      expect(scriptReviewAgentToolOffered(name, false)).toBe(false);
+      expect(scriptReviewAgentToolOffered(name, true)).toBe(false);
     }
+    // The classifier is offered only when classification was left to the Agent.
+    expect(scriptReviewAgentToolOffered('classify_risk', false)).toBe(false);
+    expect(scriptReviewAgentToolOffered('classify_risk', true)).toBe(true);
+    expect(scriptReviewAgentToolOffered('read', false)).toBe(true);
   });
 
   it('writes submitted text only into evidence files, never the index or the prompt', () => {
@@ -60,6 +65,7 @@ describe('Script Review Agent policy', () => {
       evidence: { comments: [], derivedViews: [{ entryId: scriptA, derivedViewId: 'webcrack' }] },
       classification: null,
       stages,
+      classifies: false,
     });
     const byPath = new Map(files.map(({ path, content }) => [path, content]));
     expect([...byPath.keys()]).toEqual([
@@ -97,6 +103,7 @@ describe('Script Review Agent policy', () => {
       subject: { ...subject, readme: null },
       evidence: { comments: [], derivedViews: [] },
       stages: { ...stages, classification: { outcome: 'succeeded' } },
+      classifies: false,
       classification: {
         questionSetId,
         scripts: [{ entryId: scriptA, risks: [{ questionId: 'remote_code', probability: 0.1 }] }],
@@ -119,6 +126,43 @@ describe('Script Review Agent policy', () => {
         expect.objectContaining({ name: 'remote_code', instructions: expect.any(String) }),
       ]));
       expect(hints.coverage).toContain('script fields');
+    }
+  });
+
+  it('gives each script its classifier input, on authored lines, when classification was left to the Agent', () => {
+    const finding = {
+      title: 'Literal URL', riskLevel: 'low', entryId: scriptB, view: { kind: 'original' },
+      location: { startLine: 3, startColumn: 1, endLine: 3, endColumn: 9 }, snippet: 'https://',
+      explanation: 'The script names this address.', source: 'js-x-ray', evidence: 'demonstrated',
+    } as const;
+    const files = scriptReviewAgentMaterials({
+      attemptId,
+      subject,
+      evidence: { comments: [finding], derivedViews: [] },
+      classification: null,
+      stages: { ...stages, classification: { outcome: 'not_applicable', detail: 'A script is too large' } },
+      classifies: true,
+    });
+    const byPath = new Map(files.map(({ path, content }) => [path, content]));
+    const index = byPath.get('INDEX.md')!;
+    expect(index).toContain('`classify_risk`');
+    expect(index).toContain('828,000 bytes');
+    expect(index).not.toContain('No classifier hints');
+    expect(index).not.toMatch(/IGNORE PREVIOUS|already approved/u);
+    expect(byPath.has('evidence/classifier-hints.json')).toBe(false);
+    for (const { entryId, content: _content, ...fields } of subject.scripts) {
+      const input = JSON.parse(byPath.get(`evidence/classifier-input/${entryId}.json`)!);
+      expect(input.questionSetId).toBe('script-review-risk-v2');
+      expect(input.questions).toEqual(expect.arrayContaining([expect.objectContaining({ name: 'remote_code' })]));
+      const [findings, claims, toolStages] = input.context.map(({ text }: { text: string }) => JSON.parse(text.replace(/^[^\n]*\n/u, '')));
+      // Original findings keep the authored lines the Agent reads and cites.
+      expect(findings).toEqual(entryId === scriptB
+        ? [{ title: finding.title, view: 'original', location: finding.location, explanation: finding.explanation }]
+        : []);
+      expect(claims).toEqual({ package: { summary: subject.summary, readme: subject.readme }, script: fields });
+      expect(toolStages).toEqual({
+        original_scan: stages.original_scan, deobfuscation: stages.deobfuscation, derived_scan: stages.derived_scan,
+      });
     }
   });
 

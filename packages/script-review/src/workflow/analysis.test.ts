@@ -286,38 +286,30 @@ describe('Script Review analysis core', () => {
     });
   });
 
-  it('reviews unclassified input with the Agent when the classifier could not attempt it', async () => {
-    const tooLarge = `Script ${scriptB} has too many static-analysis findings for the risk classifier`;
-    const classify = vi.fn(async () => ({
-      outcome: 'not_attempted' as const,
-      detail: tooLarge,
-      failure: { code: 'SCRIPT_REVIEW_CLASSIFICATION_INPUT_TOO_LARGE', retryable: false, safeMessage: tooLarge },
-    }));
+  it('runs the Agent and settles complete when classification is left to it, even at threshold 0', async () => {
+    const delegated = `Script ${scriptB} needs a request over the risk classifier's 828,000-byte budget`;
+    const classify = vi.fn(async () => ({ outcome: 'not_applicable' as const, detail: delegated }));
     const analysis = harness({ stages: { ...succeedingStages(0), classify }, threshold: 0 });
-    await expect(analysis.run()).resolves.toEqual({ attemptId, status: 'failed' });
+    await expect(analysis.run()).resolves.toEqual({ attemptId, status: 'completed' });
 
     expect(analysis.stages.reviewWithAgent).toHaveBeenCalledWith(
       expect.objectContaining({
         classification: null,
-        stages: expect.objectContaining({ classification: { outcome: 'not_attempted', detail: tooLarge } }),
+        stages: expect.objectContaining({ classification: { outcome: 'not_applicable', detail: delegated } }),
       }),
       expect.anything(),
     );
     expect(analysis.report()).toMatchObject({
-      stages: { classification: { outcome: 'not_attempted', detail: tooLarge }, agent_review: { outcome: 'succeeded' } },
+      stages: { classification: { outcome: 'not_applicable', detail: delegated }, agent_review: { outcome: 'succeeded' } },
       classification: null,
       agent: { kind: 'ran' },
     });
     expect(scriptReviewAgentRouting(analysis.report())).toEqual({ kind: 'unclassified', threshold: 0 });
-    expect(analysis.settlement()).toMatchObject({
-      status: 'failed',
-      failure: { code: 'SCRIPT_REVIEW_CLASSIFICATION_INPUT_TOO_LARGE', stage: 'classification', retryable: false },
-      report: descriptor,
-    });
+    expect(analysis.settlement()).toEqual({ attemptId, workflowRunId, status: 'completed', report: descriptor });
 
-    // A skip without a valid detail and failure breaks the stage's output contract.
+    // A skip without a valid detail breaks the stage's output contract.
     const malformed = harness({
-      stages: { ...succeedingStages(0), classify: vi.fn(async () => ({ outcome: 'not_attempted', detail: '' }) as never) },
+      stages: { ...succeedingStages(0), classify: vi.fn(async () => ({ outcome: 'not_applicable' as const, detail: '' })) },
     });
     await malformed.run();
     expect(malformed.settlement()).toMatchObject({
@@ -424,25 +416,6 @@ describe('Script Review analysis core', () => {
       bypassScore: 0.25,
       threshold: 0.2,
       reason: 'The bypass score 0.25 exceeds the threshold 0.2',
-    });
-  });
-
-  it('never bypasses the Agent for a script classified in parts, even above a lowered threshold', async () => {
-    const stages = succeedingStages(0.75);
-    const classify = vi.fn(async (input: Parameters<ScriptReviewStages['classify']>[0]) => {
-      const result = await succeedingStages(0.75).classify(input);
-      return result.outcome === 'succeeded'
-        ? { ...result, output: { ...result.output, partialEntryIds: [scriptA] }, detail: '1 script(s) were classified in parts' }
-        : result;
-    });
-    const analysis = harness({ stages: { ...stages, classify }, threshold: 0.2 });
-    await expect(analysis.run()).resolves.toEqual({ attemptId, status: 'completed' });
-
-    expect(analysis.stages.reviewWithAgent).toHaveBeenCalledOnce();
-    expect(analysis.report()).toMatchObject({
-      stages: { classification: { outcome: 'succeeded', detail: '1 script(s) were classified in parts' } },
-      classification: { bypassScore: 0.25 },
-      agent: { kind: 'ran' },
     });
   });
 

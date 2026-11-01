@@ -78,6 +78,12 @@
 > instructions, documents and references moved to a private repository published
 > to R2 by commit, and the Agent gained commands in its own sandbox with logged,
 > allowlisted network access, revising the earlier read-only tool set.
+>
+> Classifier size budget simplified on 2026-11-01
+> ([#419](https://github.com/1zumIQ/abyss-of-the-dao/issues/419)): the stage
+> classifies each script in one request of at most 828,000 bytes; when one does
+> not fit, classification is not applicable and the Agent classifies the lines
+> it chooses, replacing classification of large scripts in parts.
 
 Script Review is delivered separately from native package-script support, which
 does not depend on it. `@daoyuan/script-review` holds the attempt and formal
@@ -232,18 +238,19 @@ subject, and analysis does not replace existing publishing Validation.
 | Original-source scan | JS-X-Ray collects suspicious patterns, imports, URLs and source locations from original submitted code. |
 | Optional deobfuscation | webcrack handles packed, minified or obfuscated code in parallel with the original scan, independently of that scan's success or findings. |
 | Derived-source scan | JS-X-Ray examines available webcrack output and unpacked modules after that output exists. Original and derived views retain distinct locations. Both branches settle independently before classification. |
-| Classification | The Workflow calls `openai/decisions` (`gpt-6-luna`) through its Workers AI binding and the environment's AI Gateway in a separate `step.do()`, using each script's code and tool findings for the fixed risk questions. There is no Worker proxy or Sandbox model call. A script too large for one request is classified in parts, never truncated ([size bound](#classification-stage)). |
+| Classification | The Workflow calls `openai/decisions` (`gpt-6-luna`) through its Workers AI binding and the environment's AI Gateway in a separate `step.do()`, using each script's code and tool findings for the fixed risk questions. There is no Worker proxy or Sandbox model call. When a script's request exceeds the budget, nothing is truncated or sent: classification is not applicable and the Agent classifies the lines it chooses ([size bound](#classification-stage)). |
 | Agent report | Unless the recorded bypass condition holds, `step.prompt()` uses a Zod object schema for the overall review and inline comments with risk levels and source locations. Context includes original source, useful derived views, findings, author intent and trusted Tavern Helper API context. The Workflow extracts actual snippets from the referenced views and adds stage outcomes and provenance to the formal report. |
 | Settlement | The analysis Workflow saves the report through Script Review repositories and settles the attempt from all applicable stage outcomes. A bypass records that Agent review did not run. Failed/incomplete checks remain visible and are never presented as a clean scan. |
 
 An individual tool failure does not short-circuit the remaining analysis.
 If JS-X-Ray or webcrack fails, continue with the original source and available
-evidence. If classification fails or is not attempted, still attempt Agent review
-without its classifications.
-These failures make the attempt ineligible for threshold bypass. Keep the attempt
+evidence. If classification fails, is not attempted or is not applicable, still
+attempt Agent review without its classifications.
+These outcomes make the attempt ineligible for threshold bypass. Keep the attempt
 `running` while remaining stages are being attempted; settle it as `failed` with
 partial evidence if a stage failed or could not be attempted.
-Skipping optional webcrack because it is not useful is not a failure. If the
+Skipping optional webcrack because it is not useful is not a failure, and neither
+is classification left to the Agent for a script beyond the budget. If the
 Sandbox is unavailable, record the unavailable tool stages and still attempt
 classification and Agent review with frozen source and evidence available outside the
 Sandbox. If original source or the Agent runtime is unavailable, record which
@@ -261,12 +268,13 @@ security/publishing-risk questions across every script entry:
 
 ```text
 bypassScore = 1 - max(riskProbabilities)
-bypassAgent = preAgentAnalysisComplete && !classifiedInParts && bypassScore > agentBypassThreshold
+bypassAgent = preAgentAnalysisComplete && classification !== null && bypassScore > agentBypassThreshold
 ```
 
-A script too large for one classifier request is classified in parts
-([size bound](#classification-stage)), each judged without the others, so its
-scores route the Agent's attention but never bypass it.
+Only a submission whose every script fit one classifier request has scores. When
+one does not ([size bound](#classification-stage)), classification is not
+applicable and records none, so the Agent always runs and classifies the lines it
+chooses itself.
 
 Use risk questions about the publishing policy, not ordinary behavior labels
 such as network access or variable writes. The maximum retains the strongest
@@ -277,8 +285,8 @@ the submission is safe.
 `preAgentAnalysisComplete` requires all applicable tool stages and classification to have
 succeeded, with valid risk probabilities and complete input coverage for every
 script. Missing/invalid scores, failed stages or truncated/incomplete analysis
-prevent bypass. Skipping webcrack because it is not applicable does not make the
-analysis incomplete.
+prevent bypass. Skipping webcrack, or classification left to the Agent, because it
+is not applicable does not make the analysis incomplete.
 
 The first-version `agentBypassThreshold` is `1`. The comparison is strictly
 `>`, so even a score of `1` still runs the Agent. There is no additional enable
@@ -433,7 +441,9 @@ An answer the model gave is not a failed call: a refusal or an unexpected model
 fails the classification stage without a retry, an Agent turn that timed out is
 not run again, and an unusable Agent answer goes through the
 [answer gate](#agent-answer-gate). A malformed classifier response throws, so its
-step retries.
+step retries. A classifier call the Agent makes keeps only the request layer: a
+refusal, unexpected model or unavailable classifier returns to the Agent as a
+problem, and an error that remains fails that tool call, which the Agent sees.
 
 A continuation is recognized from the error's messages, since a relay passes the
 failure on as text, so an unrecognized wording falls to the restart. It keeps the
@@ -528,19 +538,19 @@ applicable.
 
 The classification stage (`@daoyuan/script-review/workflow/classification-stage`)
 receives one App port, the environment's Decisions classifier. Script Review owns
-the question set, the request and answer contract
+the question set, the shared evidence projection, classifier call policy and request and answer contract
 (`@daoyuan/script-review/workflow/classifier`) and the routing record; Workshop
 owns the AI binding, the gateway choice and its deployment.
 
 | Concern | Behavior |
 | --- | --- |
-| Runtime | The Workflow's Workers AI binding runs `openai/decisions`, OpenAI Decisions on `gpt-6-luna`, through the environment's own AI Gateway (`daoyuan-workshop-script-review`, `daoyuan-workshop-preview-script-review`, `daoyuan-workshop-local-script-review`, chosen by `DAOYUAN_ENVIRONMENT`). The gateway supplies the provider credentials through Unified Billing, so Workshop holds no OpenAI key. Wrangler never inherits the AI binding, so Preview and Production each declare it and the deployment artifact checks require it. Each request carries only the attempt ID, entry ID and question set as gateway metadata, and skips the gateway cache. |
+| Runtime | The Workflow and Agent's Workers AI binding runs `openai/decisions`, OpenAI Decisions on `gpt-6-luna`, through the environment's own AI Gateway (`daoyuan-workshop-script-review`, `daoyuan-workshop-preview-script-review`, `daoyuan-workshop-local-script-review`, chosen by `DAOYUAN_ENVIRONMENT`). Both use the same classifier call policy and decoder. The gateway supplies the provider credentials through Unified Billing, so Workshop holds no OpenAI key. Wrangler never inherits the AI binding, so Preview and Production each declare it and the deployment artifact checks require it. Each request carries only the attempt ID, entry ID and question set as gateway metadata, and skips the gateway cache. |
 | Questions | Question set `script-review-risk-v2`: one predicate each for `remote_code`, `data_exfiltration`, `data_tampering`, `hidden_behavior`, `interference` and `reviewer_manipulation`. These triage malicious/unauthorized behavior and publishing violations, not routine functional defects. Mere data requests, scoped updates, encoding, minification, ordinary conditions and benign reviewer-facing explanations do not establish those risks. Claims do not authorize harm. Changing questions needs a new set ID and reassessment; the bypass threshold remains `1`. |
-| Input | One request per script, or per part of a script too large for one ([size bound](#classification-stage)), from the verified frozen review subject: a fixed evidence frame, the Tavern Helper module, that script's full authored fields (including initial data and buttons), package summary/README, tool-stage outcomes and its findings (title, view, location and explanation). Derived findings also carry their excerpts because their source is not otherwise included; original snippets and heuristic severity labels are omitted to avoid duplication and verdict anchoring. Full derived views, sibling source and host implementations are outside classifier coverage and remain the Agent's investigation. AI Gateway accepts only user messages of text or image parts. The size check includes all metadata; nothing is silently truncated. |
-| Size bound | `gpt-6-luna` reads at most 922,000 input tokens. Byte-level tokens never outnumber UTF-8 bytes, so a request whose serialized UTF-8 size is within 922,000 bytes always fits and is never truncated. A script whose request is larger, as authoring allows up to `WORKSHOP_CONTENT_LIMITS.text` code units ([content capacities](./workshop-content-capacities.md)), is classified in consecutive parts of its module text. Each part fits the bound, is cut at a line end when one falls in its second half (otherwise mid-line, never inside an escape or surrogate pair), names its part number and module lines, and carries all of the script's other evidence: fields, package claims, stage outcomes and findings. Every byte is sent, and each question's score for the script is its highest probability across parts. A part is judged without the others, so a risk spread across parts can score lower than the whole script would: the stage records how many scripts it classified in parts, and such a classification never [bypasses the Agent](#agent-bypass-threshold). Nothing is sent when a script's other evidence leaves less than half the bound for code, or when the submission needs more requests than the budget covers with each using its full one-minute timeout once (36): classification is then `not_attempted` with the non-retryable `SCRIPT_REVIEW_CLASSIFICATION_INPUT_TOO_LARGE` naming the cause, the Agent reviews the scripts unclassified, and the attempt settles `failed`. A test keeps a script at authoring capacity, serialized entirely as escapes, within that request count. |
+| Input | One request per script, within the [size bound](#classification-stage), from the verified frozen review subject: a fixed evidence frame, the Tavern Helper module, that script's full authored fields (including initial data and buttons), package summary/README, tool-stage outcomes and its findings (title, view, location and explanation). Derived findings also carry their excerpts because their source is not otherwise included; original snippets and heuristic severity labels are omitted to avoid duplication and verdict anchoring. Full derived views, sibling source and host implementations are outside classifier coverage and remain the Agent's investigation. AI Gateway accepts only user messages of text or image parts. The size check includes all metadata; nothing is silently truncated. |
+| Size bound | `gpt-6-luna` reads at most 922,000 input tokens, and byte-level tokens never outnumber UTF-8 bytes. A request whose serialized UTF-8 size is within the 828,000-byte budget, about nine tenths of that window, always fits and is never truncated; a source longer than the budget in UTF-16 code units is too large without being serialized. Authoring allows a script up to `WORKSHOP_CONTENT_LIMITS.text` code units ([content capacities](./workshop-content-capacities.md)), so its whole request, or its other evidence alone, can exceed the budget. Classification then covers no script: nothing is sent, split or truncated, the stage is `not_applicable` with a detail naming the script and records no scores, and the Agent must run. That is not incomplete analysis, so a successful Agent review settles the attempt `completed`. The Agent receives each script's classifier input and [`classify_risk`](#agent-tools-and-report-delivery), and chooses which lines to classify. A test leaves a script at authoring capacity, serialized entirely as escapes, to the Agent without a request. |
 | Answers | The answer is third-party JSON decoded with its owning Zod schema. It must come from `gpt-6-luna` and answer each question once with a probability in `[0, 1]`. Another model fails as `SCRIPT_REVIEW_CLASSIFIER_MODEL_MISMATCH` (retryable); a refusal of any question fails as `SCRIPT_REVIEW_CLASSIFICATION_REFUSED` (not retryable) naming the script, and is never read as zero risk. A malformed or incomplete answer, or a gateway or transport error, throws, so the core's bounded step retries apply before `SCRIPT_REVIEW_CLASSIFICATION_FAILED`. |
-| Budgets | At most four requests in flight, each with a one-minute gateway timeout; the stage has 12 minutes inside the core's 15-minute step timeout, shared with the tool stages' budget. A request starts only while a full minute of that budget remains, so a submission that outlasts it settles as `SCRIPT_REVIEW_CLASSIFICATION_TIMEOUT` (retryable) instead of a gateway error. No request starts after the first failure. |
-| Recording | Reports record `gpt-6-luna` as the classification model and the per-script probabilities under the question set's ID, apart from findings. The core derives the bypass score and applies the threshold as described in [the bypass threshold](#agent-bypass-threshold). |
+| Budgets | At most four requests in flight, each with a one-minute gateway timeout per attempt; the stage has 12 minutes inside the core's 15-minute step timeout, shared with the tool stages' budget. A request starts only while its full retry budget remains (three one-minute attempts plus exponential retry delays), so a submission that outlasts it settles as `SCRIPT_REVIEW_CLASSIFICATION_TIMEOUT` (retryable) instead of a gateway error. No request starts after the first failure. |
+| Recording | Reports record `gpt-6-luna` as the classification model and the per-script probabilities under the question set's ID, apart from findings. The core derives the bypass score and applies the threshold as described in [the bypass threshold](#agent-bypass-threshold). Classification left to the Agent records only its detail; the Agent's own classifier answers stay in its turn and its review, never report scores. |
 | Local development | There is no AI binding unless `DAOYUAN_WORKSHOP_SCRIPT_REVIEW_AI=true`, so classification fails as `SCRIPT_REVIEW_CLASSIFIER_UNAVAILABLE` (retryable) and the Agent still runs. Opting in classifies through the local gateway, a remote call billed to the account. |
 | Evidence | On 2026-10-29 the shared fixtures went through AI Gateway's REST `/ai/run` with the historical **v1** questions. The strongest risk was 0.05 for the clean script, and 1 for `hidden_behavior` (obfuscated-benign), `remote_code` (remote code loading), `data_exfiltration` (data exfiltration) and both `reviewer_manipulation` and `data_exfiltration` (prompt injection); calls took 0.7–4.5 s for about 1.3–2.5 thousand input tokens. Those measurements do not validate v2. Local tests establish exact metadata/excerpt transport, coverage and routing; model accuracy and end-to-end token/latency changes need an authorized paired evaluation. |
 
@@ -553,7 +563,8 @@ attempt's Agent. Script Review owns the settings policy
 (`@daoyuan/script-review/domain/agent-settings`), the SDK manifest and contract
 (`/domain/references`), the safety frame, the materials layout, the tool
 allow-list, the answer schema and location resolution
-(`@daoyuan/script-review/workflow/agent-review`) and the sandbox's outbound policy
+(`@daoyuan/script-review/workflow/agent-review`), the classifier input files and
+excerpt tool (`/workflow/agent-classifier`), and the sandbox's outbound policy
 (`/workflow/sandbox`); Workshop owns the settings Durable Object, the model
 providers, the Agent's Think hooks, the sandbox and its outbound entrypoint, the
 publishing command and the read-only administration route. The
@@ -565,9 +576,9 @@ Agent's instructions, project documents, references and tools.
 | Settings | The singleton `WorkshopScriptReviewSettings` object holds `providers` rows (`provider`, `access`, `base_url`, `api_key_secret`, `gateway`) and one `agent` row (`provider`, `model`, `effort`, `max_steps` default 120 within 1–200, `prompt_timeout_minutes` default 20 within 1–30, `sdk_revision` the published SDK commit, with no default). Access is `openai-compatible` (chat completions at an https base URL), `openai-responses`, `anthropic` or `ai-gateway` (a catalog or Workers AI model through the environment's Script Review gateway, or the row's own gateway). Operators edit rows only through Cloudflare's Durable Object data studio or API; Workshop offers administrators only `GET /workshop/api/admin/script-review/agent-settings`, which shows the decoded settings and whether the key is set, never a key. Every read is validated: no `agent` row is `SCRIPT_REVIEW_AGENT_UNCONFIGURED`, any invalid column `SCRIPT_REVIEW_AGENT_SETTINGS_INVALID` naming the columns, both retryable. |
 | Credentials | A direct provider's key lives in the Worker secret, or the Secrets Store binding declared in `wrangler.jsonc`, that its row names. The name must start with `SCRIPT_REVIEW_AGENT_KEY_`, so a row cannot send any other binding to its endpoint, and a store secret that is missing reads as unset. AI Gateway access uses the `AI` binding and the gateway's Unified Billing. A missing secret or binding is `SCRIPT_REVIEW_AGENT_UNCONFIGURED`. |
 | Snapshot | A `snapshot agent settings` step after the precheck fixes the settings, including the SDK commit, and the reference revisions for the whole attempt, so retries and replays use them and later changes apply to later attempts. The core records the model as `<access>:<provider>/<model>@<effort>` beside the classifier, the SDK manifest's Tavern Helper commit as `tavern-helper` and the SDK commit, which fixes the instructions and documents, as `project-documents`; base URLs and keys are never recorded. A run that snapshotted settings before `sdk_revision` existed fails its prepare step and is retried by an administrator. A threshold bypass records no Agent model. |
-| Materials | `review with agent: prepare workspace` reads the verified frozen review subject and writes, under `/workspace/review/`: `INDEX.md` (project-written paths, identities and scope; no author text), each script's authored content byte for byte (`scripts/<entryId>/source.txt`) and fields (`entry.json`: name, description, buttons, initial data, enabled state), package summary/README, tool findings and `evidence/stages.json` with the same pre-Agent check outcomes the report records. Classifier hints carry the question-set ID, probabilities, input coverage and matching predicate definitions; unknown historical sets get no current definitions or invented coverage and their scores are not to be interpreted. Derived views stay where deobfuscation wrote them. The SDK's trusted files go to `/workspace/trusted/`; the sandbox receives copies of materials and every listed derived view. A missing listed view fails preparation rather than silently disappearing. Without a container runtime the stage fails as `SCRIPT_REVIEW_SANDBOX_UNAVAILABLE` (retryable); other preparation failures throw for step retries, each starting a new container. |
+| Materials | `review with agent: prepare workspace` reads the verified frozen review subject and writes, under `/workspace/review/`: `INDEX.md` (project-written paths, identities and scope; no author text), each script's authored content byte for byte (`scripts/<entryId>/source.txt`) and fields (`entry.json`: name, description, buttons, initial data, enabled state), package summary/README, tool findings and `evidence/stages.json` with the same pre-Agent check outcomes the report records. Classifier hints carry the question-set ID, probabilities, input coverage and matching predicate definitions; unknown historical sets get no current definitions or invented coverage and their scores are not to be interpreted. When classification was left to the Agent, `evidence/classifier-input/<entryId>.json` instead carries each script's question set and predicates and the evidence parts its requests send, with original findings on authored lines, and `INDEX.md` names `classify_risk`, its budget and its calls. Derived views stay where deobfuscation wrote them. The SDK's trusted files go to `/workspace/trusted/`; the sandbox receives copies of materials and every listed derived view. A missing listed view fails preparation rather than silently disappearing. Without a container runtime the stage fails as `SCRIPT_REVIEW_SANDBOX_UNAVAILABLE` (retryable); other preparation failures throw for step retries, each starting a new container. |
 | References | A publication is one SDK commit under `script-review/references/<commit>/` in the private bucket, never replaced: `sdk.tar.gz`, then the trusted files (`AGENTS.md`, `docs/**`), then `MANIFEST.json`, whose presence marks it complete. A missing manifest, one of another commit or one of another SDK `contract` is `SCRIPT_REVIEW_AGENT_REFERENCES_UNAVAILABLE` (retryable); a file missing while the workspace is prepared fails that step. |
-| Tools | Each turn offers only `read`, `ls`, `find`, `grep`, `check_review_answer` and `run_command`, plus the SDK's final-answer tool. `write`, `edit`, `delete`, `exec`, `set_context`, skills, fetching and any other tool are neither offered nor run: a call the model emits anyway is blocked. Nothing in the materials reaches the instructions, the prompt or the tool selection. |
+| Tools | Each turn offers only `read`, `ls`, `find`, `grep`, `check_review_answer` and `run_command`, `classify_risk` when classification was left to the Agent, and the SDK's final-answer tool. `write`, `edit`, `delete`, `exec`, `set_context`, skills, fetching and any other tool are neither offered nor run: a call the model emits anyway is blocked. Nothing in the materials reaches the instructions, the prompt or the tool selection. |
 | Instructions | Each turn's system prompt is Script Review's fixed safety frame, then the published `AGENTS.md`, at most 64 KiB, read when the workspace is prepared. They are never read from the sandbox, where a command could change its copy. The SDK README describes the SDK; package README text remains evidence. Tool usage and focused policy are read on demand. Review every script and its data, use overlapping derived views selectively, and inspect host implementation only when needed for a security conclusion. Missing checks or truncated evidence never establish a clean review. |
 | Turn | One `step.prompt()` covers every analysed script, with the configured steps and timeout; the core caps each wait at 30 minutes. The conversation is [gated](#agent-answer-gate): an unusable answer returns to the Agent as a message, and a turn the provider fails restarts from a cleared conversation on the [model retry](#model-call-retries) schedule. Each round is billed. A turn that ran out of time is not run again. The prompt names only the attempt and `INDEX.md`. The model is built for each turn from the stored settings, with the effort as provider options. |
 | Answer | A per-run Zod schema: an overview, one summary for every analysed script exactly once, and at most 50 comments (fewer when the tool findings leave less of the report's 200) with the report comment's title, risk level, location and evidence rules, the script, the view (`original` or a derived view ID) and an explanation of at most 2,000 characters. Think validates it again when the Workflow resumes, unknown keys are dropped, and the overall review is the overview followed by each script's summary within its 20,000-character limit; a submission whose summaries cannot fit fails as `SCRIPT_REVIEW_AGENT_TOO_MANY_SCRIPTS` (not retryable). |
@@ -601,12 +612,13 @@ and Durable Object class the tool stages use, for the whole review turn.
 | `grep` | Search prepared materials for related behavior, calls and evidence. |
 | `run_command` | Search the runtime references, rerun or vary JS-X-Ray and webcrack, download remote code a script loads and run the Agent's own analysis. |
 | `check_review_answer` | Run the answer gate's checks on a draft. |
+| `classify_risk` | Only when classification was left to the Agent: classify chosen 1-based lines, inclusive, of one script's original source or a listed derived view, with that script's classifier input, through the same model and AI Gateway with the same metadata. A range outside the view, empty or over the 828,000-byte budget is refused without using one of the attempt's 16 calls; any other call is counted before its request and billed. An oversized single line points to a listed derived view; evidence that leaves no room for code is reported separately. Answers are triage probabilities for those lines alone. |
 | SDK-managed final-answer tool | Return the structured overall review and inline comments through `step.prompt()`. |
 
 Submitted source and evidence remain read-only in the review workspace. The
 Agent holds no database or R2 credential. JS-X-Ray, webcrack and classification
-remain Workflow-controlled stages whatever the Agent runs in its sandbox, and
-output it produces there cannot be cited. Reuse SDK tool selection and
+remain Workflow-controlled stages whatever the Agent runs in its sandbox or
+classifies itself, and output it produces there cannot be cited. Reuse SDK tool selection and
 structured-result delivery rather than introducing a tool framework or custom
 report-upload tool. Preserve Think's structured-turn tool choice so the
 final-answer tool remains available. Think's own `write`, `edit` and `delete`
@@ -625,9 +637,9 @@ path with durable failure details. SDK transport limits must not silently drop
 comments or turn an incomplete result into a complete report.
 
 The Sandbox image contains the analysis tools at recorded versions. Classifier
-calls originate in the Workflow through the environment's AI Gateway, which
-holds the provider credentials; Agent model calls originate in its Durable
-Object. Workshop configures credentials and bindings for those runtimes. A tool
+calls originate in the Workflow, or for `classify_risk` in the Agent's Durable
+Object, through the environment's AI Gateway, which holds the provider
+credentials; Agent model calls originate in its Durable Object. Workshop configures credentials and bindings for those runtimes. A tool
 stage's Sandbox receives submitted material through each job's standard input and
 has outbound network access disabled; the [Agent's sandbox](#agent-sandbox) has
 only its allowlist. Neither receives publication credentials or
