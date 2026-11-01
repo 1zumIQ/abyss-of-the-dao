@@ -315,6 +315,16 @@ existing headerless full refresh; only a failed fallback
 continues through the existing Workflow/Queue retry boundaries. No additional
 retry owner is introduced.
 
+Scheduled settlement of an exhausted release first awaits a durable
+`request_committed` Queue wake-up for its existing Registry request, then invokes
+the fenced settlement owner. A failed send leaves the expired head eligible for
+the next recovery scan. The strict FIFO metadata drainer waits while that release
+is nonterminal; after settlement, the Queue owns refresh and its existing
+retry/dead-letter policy, including when the settlement response is lost. This
+closes the commit-to-refresh handoff gap without restarting the failed Workflow.
+The wake-up uses the existing v1 message contract; it grants no release execution
+authority to the metadata consumer.
+
 An optional `X-DaoYuan-Registry-Cache-Refresh` GET header carries a versioned v1
 Envelope with validated identities for either a committed publication plus its attempt ID or a
 bounded set of Registry request IDs. It contains no secret, free-form route, tag or caller-defined effect.
@@ -355,8 +365,10 @@ can drain a different, older request whose original wake-up was lost. Every Queu
 redelivery therefore uses the full fallback, even when the envelope names a
 request or the new drain succeeds. Neither identity proves which request an
 earlier delivery committed before losing its refresh acknowledgement. First
-deliveries still scope successful drains to the actual committed request; an
-empty first delivery can resolve its named, already-completed request.
+deliveries scope successful drains to both the actual committed request and any
+named request, deduplicated. The latter may have been settled by release recovery
+before this delivery drained later metadata. An empty first delivery can resolve
+its named, already-completed request.
 
 The HTML/RSC operational smoke warms both representations, each in its own
 baseline POP, publishes one forced reconciliation message, and observes each
@@ -386,8 +398,8 @@ that effect, for example another publisher's page. The smoke sends the existing
 that request's scope. Both pages are warmed in HTML and RSC; the invalidated
 page must show `HIT -> MISS|EXPIRED -> HIT`, and the control page must keep a
 same-POP HIT after that purge. A full or fallback refresh invalidates the
-control page and fails the smoke rather than passing. Pending FIFO work makes
-the consumer refresh a different request, which also fails rather than passes.
+control page and fails the smoke rather than passing. Pending FIFO work can widen
+the refresh scope to another request; use an empty FIFO to isolate the scoped smoke.
 Run the scoped mode on Preview before relying on a change to page scope, tags,
 the locale proxy, or the installed vinext, adapter or Response Store versions.
 

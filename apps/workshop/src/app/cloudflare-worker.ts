@@ -66,18 +66,14 @@ const workshopCloudflareHandler = {
     );
   },
 
-  async scheduled(controller, workerEnv, context) {
+  async scheduled(controller, workerEnv, _context) {
     registerWorkshopObservability();
     if (controller.cron === '*/10 * * * *') {
       await recoverWorkshopExpiredWorkflows(workerEnv, {
         getRegistryPublicationRecovery: () => (
           getWorkshopPublicationRegistryRuntime().recoveryService
         ),
-        refreshConsumerPages: (target) => refreshWorkshopConsumerPages(
-          request => context.exports.default.fetch(request),
-          workerEnv,
-          target,
-        ),
+        sendRegistryQueueMessage: publishWorkshopRegistryMetadataQueueMessage,
       });
       return;
     }
