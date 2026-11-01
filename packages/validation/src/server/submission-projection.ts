@@ -80,10 +80,9 @@ type EncodedValidatedSubmissionCandidate =
     }>;
 
 /**
- * Creates the one immutable submission candidate for a completed, passing
- * run. Projection and canonical encoding happen exactly once; callers persist
- * the returned frozen envelope/hash/byte tuple instead of re-projecting during
- * submit.
+ * Builds the immutable candidate from a passing report for the same snapshot.
+ * Finalization persists it; submission reads compare stored content against
+ * this projection.
  */
 export function encodeValidatedSnapshotSubmissionCandidate(input: Readonly<{
   validationRunId: string;
