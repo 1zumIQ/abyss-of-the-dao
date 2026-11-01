@@ -40,7 +40,7 @@ export function ScriptFileUpload({ disabled, id, kind, onImport }: ScriptFileUpl
   const [open, setOpen] = useState(false);
   const [fileName, setFileName] = useState<string | null>(null);
   const [reading, setReading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<Readonly<{ key: 'scriptfileupload.fileType' | 'scriptfileupload.fileSize' | 'scriptfileupload.readError' }> | null>(null);
   const [dragActive, setDragActive] = useState(false);
   const busy = disabled || reading;
   const fileKind = fileKinds[kind];
@@ -82,12 +82,12 @@ export function ScriptFileUpload({ disabled, id, kind, onImport }: ScriptFileUpl
     setError(null);
     setFileName(selected.name);
     if (!fileKind.extension.test(selected.name)) {
-      setError(translateCopy("scriptfileupload.fileType", { value1: kindLabel }));
+      setError({ key: 'scriptfileupload.fileType' });
       clearInput();
       return;
     }
     if (selected.size === 0 || selected.size > WORKSHOP_EDITOR_ENTRY_MAX_BYTES) {
-      setError(translateCopy("scriptfileupload.fileSize", { value1: kindLabel, value2: sizeLimit }));
+      setError({ key: 'scriptfileupload.fileSize' });
       clearInput();
       return;
     }
@@ -99,7 +99,7 @@ export function ScriptFileUpload({ disabled, id, kind, onImport }: ScriptFileUpl
       text = new TextDecoder('utf-8', { fatal: true }).decode(buffer);
     } catch {
       if (current !== sequence.current) return;
-      setError(translateCopy("scriptfileupload.readError"));
+      setError({ key: 'scriptfileupload.readError' });
       setReading(false);
       clearInput();
       return;
@@ -178,7 +178,7 @@ export function ScriptFileUpload({ disabled, id, kind, onImport }: ScriptFileUpl
                   <small>{reading ? translateCopy("scriptfileupload.reading") : translateCopy("scriptfileupload.select")}</small>
                 </span>
               </button>
-              {error ? <p className="c-script-upload__error" id={errorId} role="alert">{error}</p> : null}
+              {error ? <p className="c-script-upload__error" id={errorId} role="alert">{translateCopy(error.key, error.key === 'scriptfileupload.fileType' ? { value1: kindLabel } : error.key === 'scriptfileupload.fileSize' ? { value1: kindLabel, value2: sizeLimit } : undefined)}</p> : null}
             </WorkshopOverlayBody>
           </WorkshopModalContent>
         ) : null}

@@ -18,9 +18,8 @@ import {
   WORKSHOP_IMAGE_ACCEPT,
   pickImageFile,
 } from '../../editor/assets/asset-files';
-import { presentWorkshopAuthoringFailure } from '../../api/request';
 import { imageUploadFailureStep } from '../../api/image-upload-step';
-import { workshopAuthoringFailureDetails } from '../../failures';
+import { presentAuthoringFailureNotice, workshopAuthoringFailureDetails, type AuthoringFailureNotice } from '../../failures';
 import { FailureDetails } from '@daoyuan/workshop-client/shell/FailureDetails';
 import {
   WorkshopModal,
@@ -33,8 +32,7 @@ import {
 
 import './image-quick-upload.css';
 
-type FailureMessage = Readonly<{ error: unknown; fallbackKey: keyof typeof messages.en }>
-  | Readonly<{ messageKey: keyof typeof messages.en }>;
+type FailureMessage = AuthoringFailureNotice<keyof typeof messages.en>;
 
 function ImageUploadGlyph() {
   return (
@@ -78,11 +76,7 @@ export function ImageQuickUpload({
   const [open, setOpen] = useState(false);
   const [progress, setProgress] = useState<number | null>(null);
   const [message, setMessage] = useState<FailureMessage | null>(null);
-  const renderedMessage = message === null
-    ? null
-    : 'messageKey' in message
-      ? translateCopy(message.messageKey)
-      : presentWorkshopAuthoringFailure(message.error, translateCopy(message.fallbackKey), locale);
+  const renderedMessage = presentAuthoringFailureNotice(message, messages, locale);
   const failureDetails = message !== null && 'error' in message
     ? workshopAuthoringFailureDetails(message.error, imageUploadFailureStep(message.error) ?? 'attach_image')
     : null;

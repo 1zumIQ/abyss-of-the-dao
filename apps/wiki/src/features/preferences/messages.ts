@@ -1,4 +1,4 @@
-import { defineMessages, translate, type Locale } from '@daoyuan/i18n/core';
+import { defineMessages, translateDiagnosticCode, type Locale } from '@daoyuan/i18n/core';
 
 export const messages = defineMessages({
   en: {
@@ -27,7 +27,6 @@ export const messages = defineMessages({
     copyMigrationCode: "Copy migration code",
     later: "Later",
     migrationCode: "Migration code",
-    enterMigrationCode: "Enter a migration code.",
     migrationConsole: "Transfer favorites",
     importOldDomainFavorites: "Import favorites from the old domain",
     automaticMigrationDescription: "Open a migration link to import your favorites automatically.",
@@ -81,7 +80,6 @@ export const messages = defineMessages({
     copyMigrationCode: "复制迁移码",
     later: "稍后",
     migrationCode: "迁移码",
-    enterMigrationCode: "请输入迁移码。",
     migrationConsole: "迁移收藏",
     importOldDomainFavorites: "导入旧域名收藏",
     automaticMigrationDescription: "打开迁移链接即可自动导入收藏。",
@@ -140,45 +138,45 @@ export const favoriteStorageMessages = defineMessages({
 
 const migrationErrorMessages = defineMessages({
   en: {
-    "Enter a migration code.": "Enter a migration code.",
-    "Invalid migration code format.": "This migration code is invalid. Copy it again from the old site.",
-    "Invalid migration code content.": "This migration code could not be read. Copy it again from the old site.",
-    "Invalid migration data.": "These favorites could not be transferred. Try again.",
-    "Invalid favorites in migration data.": "These favorites could not be transferred. Try again.",
-    "A favorite name exceeds the migration limit.": "A favorite name could not be transferred.",
-    "The number of favorites exceeds the migration limit.": "Your favorites exceed the transfer limit.",
-    "Migration data is too large to create a migration code.": "These favorites are too large to transfer with a migration code.",
-    "The migration code is too long to continue.": "The migration code is too long. Copy a new code from the old site.",
-    "The migration code is too long.": "The migration code is too long. Copy a new code from the old site.",
-    "Migration data is too large.": "These favorites are too large to transfer with a migration code.",
-    "Migration code version is not supported.": "This migration code is from an unsupported version. Copy a new code from the old site.",
-    "The new domain has not been configured. Navigation is unavailable.": "The new site is unavailable. Try again later.",
-    "This environment cannot save migration data.": "Favorites could not be saved in this browser.",
-    "The browser did not save migration data. Try again or use a manual migration code.": "Favorites could not be saved. Try again or use a migration code.",
-    "Saved favorites in this browser could not be read, so migration data was not merged.": "Your saved favorites could not be read, so nothing was imported. Your saved favorites have not been changed.",
+    enter_migration_code: 'Enter a migration code.',
+    invalid_migration_code_format: 'This migration code is invalid. Copy it again from the old site.',
+    invalid_migration_code_content: 'This migration code could not be read. Copy it again from the old site.',
+    invalid_migration_data: 'These favorites could not be transferred. Try again.',
+    invalid_migration_favorites: 'These favorites could not be transferred. Try again.',
+    migration_favorite_name_too_long: 'A favorite name could not be transferred.',
+    migration_favorite_limit_exceeded: 'Your favorites exceed the transfer limit.',
+    migration_data_too_large_to_encode: 'These favorites are too large to transfer with a migration code.',
+    migration_code_too_long_to_encode: 'The migration code is too long. Copy a new code from the old site.',
+    migration_code_too_long: 'The migration code is too long. Copy a new code from the old site.',
+    migration_data_too_large: 'These favorites are too large to transfer with a migration code.',
+    unsupported_migration_code_version: 'This migration code is from an unsupported version. Copy a new code from the old site.',
+    migration_domain_unconfigured: 'The new site is unavailable. Try again later.',
+    migration_storage_unavailable: 'Favorites could not be saved in this browser.',
+    migration_storage_not_saved: 'Favorites could not be saved. Try again or use a migration code.',
+    migration_favorites_unreadable: 'Your saved favorites could not be read, so nothing was imported. Your saved favorites have not been changed.',
+    unknown_migration_error: 'Migration could not be completed. Please try again.',
   },
   zh: {
-    "Enter a migration code.": "请输入迁移码。",
-    "Invalid migration code format.": "迁移码无效，请从旧站重新复制。",
-    "Invalid migration code content.": "无法读取此迁移码，请从旧站重新复制。",
-    "Invalid migration data.": "无法迁移这些收藏，请重试。",
-    "Invalid favorites in migration data.": "无法迁移这些收藏，请重试。",
-    "A favorite name exceeds the migration limit.": "有收藏的名称不符合迁移要求。",
-    "The number of favorites exceeds the migration limit.": "收藏数量超出迁移上限。",
-    "Migration data is too large to create a migration code.": "收藏内容过多，无法生成迁移码。",
-    "The migration code is too long to continue.": "迁移码过长，请从旧站重新复制。",
-    "The migration code is too long.": "迁移码过长，请从旧站重新复制。",
-    "Migration data is too large.": "收藏内容过多，无法通过迁移码导入。",
-    "Migration code version is not supported.": "此迁移码版本暂不支持，请从旧站重新复制。",
-    "The new domain has not been configured. Navigation is unavailable.": "新站暂不可用，请稍后再试。",
-    "This environment cannot save migration data.": "无法在此浏览器保存收藏。",
-    "The browser did not save migration data. Try again or use a manual migration code.": "收藏保存失败，请重试或使用迁移码。",
-    "Saved favorites in this browser could not be read, so migration data was not merged.": "无法读取已保存的收藏，因此没有导入。已保存的收藏未被更改。",
+    enter_migration_code: '请输入迁移码。',
+    invalid_migration_code_format: '迁移码无效，请从旧站重新复制。',
+    invalid_migration_code_content: '无法读取此迁移码，请从旧站重新复制。',
+    invalid_migration_data: '无法迁移这些收藏，请重试。',
+    invalid_migration_favorites: '无法迁移这些收藏，请重试。',
+    migration_favorite_name_too_long: '有收藏的名称不符合迁移要求。',
+    migration_favorite_limit_exceeded: '收藏数量超出迁移上限。',
+    migration_data_too_large_to_encode: '收藏内容过多，无法生成迁移码。',
+    migration_code_too_long_to_encode: '迁移码过长，请从旧站重新复制。',
+    migration_code_too_long: '迁移码过长，请从旧站重新复制。',
+    migration_data_too_large: '收藏内容过多，无法通过迁移码导入。',
+    unsupported_migration_code_version: '此迁移码版本暂不支持，请从旧站重新复制。',
+    migration_domain_unconfigured: '新站暂不可用，请稍后再试。',
+    migration_storage_unavailable: '无法在此浏览器保存收藏。',
+    migration_storage_not_saved: '收藏保存失败，请重试或使用迁移码。',
+    migration_favorites_unreadable: '无法读取已保存的收藏，因此没有导入。已保存的收藏未被更改。',
+    unknown_migration_error: '无法完成迁移，请重试。',
   },
 });
 
-export function localizeMigrationError(message: string, locale: Locale): string {
-  return Object.hasOwn(migrationErrorMessages.en, message)
-    ? translate(migrationErrorMessages, locale, message as keyof typeof migrationErrorMessages.en)
-    : message;
+export function localizeMigrationError(code: string | null | undefined, locale: Locale): string {
+  return translateDiagnosticCode(migrationErrorMessages, locale, code, 'unknown_migration_error');
 }

@@ -24,16 +24,14 @@ import {
 import { resolveRovingFocusIndex } from '@daoyuan/workshop-client/shell/roving-focus';
 
 import { draftAssetPreviewPath } from '../../api/asset-preview';
-import { presentWorkshopAuthoringFailure } from '../../api/request';
 import { imageUploadFailureStep } from '../../api/image-upload-step';
-import { workshopAuthoringFailureDetails } from '../../failures';
+import { presentAuthoringFailureNotice, workshopAuthoringFailureDetails, type AuthoringFailureNotice } from '../../failures';
 import { FailureDetails } from '@daoyuan/workshop-client/shell/FailureDetails';
 import { pickImageFile } from '../assets/asset-files';
 import { EntryImageQuickUpload } from './EntryImageQuickUpload';
 
 /** Trigger variants: media fills the selected image or shows an empty dashed frame; add-tile is the trailing thumbnail tile; add-block fills the empty state. All variants share one picker. onQuickUpload also enables direct drag-and-drop upload. */
-type FailureMessage = Readonly<{ error: unknown; fallbackKey: keyof typeof messages.en }>
-  | Readonly<{ messageKey: keyof typeof messages.en }>;
+type FailureMessage = AuthoringFailureNotice<keyof typeof messages.en>;
 
 type EntryImagePickerVariant = 'media' | 'add-tile' | 'add-block';
 
@@ -79,11 +77,7 @@ export function EntryImagePicker({
   const dropErrorDetails = dropError !== null && 'error' in dropError
     ? workshopAuthoringFailureDetails(dropError.error, imageUploadFailureStep(dropError.error) ?? 'attach_image')
     : null;
-  const renderedDropError = dropError === null
-    ? null
-    : 'messageKey' in dropError
-      ? translateCopy(dropError.messageKey)
-      : presentWorkshopAuthoringFailure(dropError.error, translateCopy(dropError.fallbackKey), locale);
+  const renderedDropError = presentAuthoringFailureNotice(dropError, messages, locale);
   const uploadPendingRef = useRef(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const optionRefs = useRef<(HTMLButtonElement | null)[]>([]);

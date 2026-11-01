@@ -34,7 +34,7 @@ export const activeWorkshopValidationRuleset = defineRuleset<
     { definition: characterNameRule, severity: 'error' },
     { definition: characterInjectionDependencyRule, severity: 'error' },
     { definition: tavernInstallabilityRule, severity: 'error' },
-    { definition: scriptCodeRule, severity: 'error' },
+    { definition: scriptCodeRule, severity: 'warning' },
     { definition: packageIdentitySemverRule, severity: 'error' },
     { definition: relationsGraphRule, severity: 'error' },
     { definition: resourceReferencesRule, severity: 'error' },

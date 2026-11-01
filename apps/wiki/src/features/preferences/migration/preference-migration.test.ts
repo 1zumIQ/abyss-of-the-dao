@@ -101,10 +101,10 @@ describe('preference migration helpers', () => {
   });
 
   it('rejects malformed base64url, malformed JSON, and unknown schema versions', () => {
-    expect(decodeMigrationCode('not valid+code')).toMatchObject({ ok: false });
+    expect(decodeMigrationCode('not valid+code')).toMatchObject({ ok: false, code: 'invalid_migration_code_format' });
 
     const malformedJson = btoa('not-json').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
-    expect(decodeMigrationCode(malformedJson)).toMatchObject({ ok: false });
+    expect(decodeMigrationCode(malformedJson)).toMatchObject({ ok: false, code: 'invalid_migration_code_content' });
 
     const unsupportedPayload = {
       schemaVersion: 3,
@@ -118,13 +118,14 @@ describe('preference migration helpers', () => {
 
     expect(decodeMigrationCode(unsupportedCode)).toMatchObject({
       ok: false,
-      error: "Migration code version is not supported.",
+      code: 'unsupported_migration_code_version',
+      error: 'Migration code version is not supported.',
     });
   });
 
   it('enforces favorite count and favorite name length limits', () => {
-    expect(validateMigrationFavorites(Array.from({ length: MIGRATION_MAX_FAVORITES + 1 }, (_, index) => `角色${index}`))).toMatchObject({ ok: false });
-    expect(validateMigrationFavorites(['a'.repeat(MIGRATION_MAX_FAVORITE_NAME_LENGTH + 1)])).toMatchObject({ ok: false });
+    expect(validateMigrationFavorites(Array.from({ length: MIGRATION_MAX_FAVORITES + 1 }, (_, index) => `角色${index}`))).toMatchObject({ ok: false, code: 'migration_favorite_limit_exceeded' });
+    expect(validateMigrationFavorites(['a'.repeat(MIGRATION_MAX_FAVORITE_NAME_LENGTH + 1)])).toMatchObject({ ok: false, code: 'migration_favorite_name_too_long' });
   });
 
   it('rejects oversized encoded payloads', () => {
@@ -134,7 +135,7 @@ describe('preference migration helpers', () => {
       exportedAt: '2026-07-02T00:00:00.000Z',
     };
 
-    expect(encodeMigrationPayload(payload)).toMatchObject({ ok: false });
+    expect(encodeMigrationPayload(payload)).toMatchObject({ ok: false, code: 'migration_data_too_large_to_encode' });
   });
 
   it('validates safe return paths and falls back for unsafe values', () => {
@@ -171,7 +172,7 @@ describe('preference migration helpers', () => {
       exportedAt: '2026-07-02T00:00:00.000Z',
     });
 
-    expect(decodeMigrationCode(corruptCode)).toMatchObject({ ok: false });
+    expect(decodeMigrationCode(corruptCode)).toMatchObject({ ok: false, code: 'invalid_migration_code_content' });
   });
 
   it('ignores invalid imported default versions instead of failing the import', () => {
@@ -195,6 +196,6 @@ describe('preference migration helpers', () => {
     expect(isConfiguredLegacyOrigin('https://old.example/anything', 'https://old.example')).toBe(true);
     expect(isConfiguredLegacyOrigin('https://new.example', 'https://old.example')).toBe(false);
     expect(expectOk(buildMigrationImportUrl('https://new.example/base', 'abc'))).toBe('https://new.example/migrate#import=abc');
-    expect(buildMigrationImportUrl('', 'abc')).toMatchObject({ ok: false });
+    expect(buildMigrationImportUrl('', 'abc')).toMatchObject({ ok: false, code: 'migration_domain_unconfigured' });
   });
 });
