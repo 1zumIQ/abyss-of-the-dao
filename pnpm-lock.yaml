@@ -2884,6 +2884,9 @@ importers:
       '@daoyuan/domain':
         specifier: workspace:*
         version: link:../domain
+      '@daoyuan/i18n':
+        specifier: workspace:*
+        version: link:../i18n
       '@daoyuan/monitoring':
         specifier: workspace:*
         version: link:../monitoring
@@ -3412,6 +3415,9 @@ importers:
       '@daoyuan/domain':
         specifier: workspace:*
         version: link:../domain
+      '@daoyuan/i18n':
+        specifier: workspace:*
+        version: link:../i18n
       '@daoyuan/rule-engine':
         specifier: workspace:*
         version: link:../rule-engine

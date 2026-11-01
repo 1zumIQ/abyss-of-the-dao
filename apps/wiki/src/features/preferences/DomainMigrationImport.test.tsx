@@ -5,6 +5,7 @@ import { LocaleProvider } from '@daoyuan/i18n/react';
 import { setClientLocale } from '@daoyuan/i18n/browser';
 import { UserPreferencesProvider } from '@/features/preferences/UserPreferencesProvider';
 import { DomainMigrationImport } from "./DomainMigrationImport";
+import { localizeMigrationError } from './messages';
 import { MIGRATION_IMPORTED_STORAGE_KEY, buildMigrationCode } from '@/features/preferences/migration/preference-migration';
 import { FAVORITES_STORAGE_KEY, VERSION_STORAGE_KEY } from '@/features/preferences/preferences';
 import { favoriteListStorageCodec, versionStorageCodec } from '@/features/preferences/preference-storage-codecs';
@@ -43,6 +44,11 @@ function readStoredVersion(): string | null {
 }
 
 describe('DomainMigrationImport', () => {
+  it('presents diagnostic codes in the selected locale and safely handles future codes', () => {
+    expect(localizeMigrationError('invalid_migration_code_format', 'zh')).toContain('迁移码无效');
+    expect(localizeMigrationError('future_internal_english_detail', 'zh')).toContain('无法完成迁移');
+    expect(localizeMigrationError('future_internal_english_detail', 'zh')).not.toContain('future_internal');
+  });
   beforeEach(() => {
     replaceMock.mockClear();
     window.localStorage.clear();
@@ -127,17 +133,19 @@ describe('DomainMigrationImport', () => {
     expect(replaceMock).not.toHaveBeenCalled();
   });
 
-  it('shows migration errors in the active language and updates them when language changes', async () => {
+  it.each([
+    { input: 'invalid!', chinese: '迁移码无效', english: 'This migration code is invalid' },
+    { input: ' ', chinese: '请输入迁移码', english: 'Enter a migration code' },
+  ])('localizes the error for "$input" and updates it when language changes', async ({ input, chinese, english }) => {
     act(() => setClientLocale('zh'));
     const user = userEvent.setup();
     renderImporter();
-    await user.type(await screen.findByRole('textbox', { name: '迁移码' }), 'invalid!');
+    await user.type(await screen.findByRole('textbox', { name: '迁移码' }), input);
     await user.click(screen.getByRole('button', { name: '导入迁移码' }));
     const alert = await screen.findByRole('alert');
-    const chineseMessage = alert.textContent;
-    expect(chineseMessage).toMatch(/[\u4e00-\u9fff]/u);
+    expect(alert).toHaveTextContent(chinese);
     act(() => setClientLocale('en'));
-    expect(alert.textContent).not.toBe(chineseMessage);
+    expect(alert).toHaveTextContent(english);
     expect(screen.getByRole('button', { name: 'Import migration code' })).toBeEnabled();
     expect(replaceMock).not.toHaveBeenCalled();
   });
@@ -180,7 +188,7 @@ describe('DomainMigrationImport', () => {
     await user.type(screen.getByRole('textbox', { name: "Migration code" }), code);
     await user.click(screen.getByRole('button', { name: "Import migration code" }));
 
-    expect(await screen.findByRole('alert')).not.toBeEmptyDOMElement();
+    expect(await screen.findByRole('alert')).toHaveTextContent('Favorites could not be saved');
     expect(screen.queryByLabelText('Migration success notice')).not.toBeInTheDocument();
     expect(readStoredFavorites()).toEqual(['乔梦玉']);
     expect(readStoredVersion()).toBe('v49');

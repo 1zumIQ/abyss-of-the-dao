@@ -1,29 +1,56 @@
+import { startupMessages } from './startup-messages';
+
+/** Shared, dependency-free locale and diagnostic renderer serialized into both early scripts. */
+function renderStartupMessage(
+  win: Window,
+  messages: typeof startupMessages,
+  code: keyof typeof startupMessages.en,
+): string {
+  try {
+    const preference = win.document.cookie.split(';').map((part) => part.trim())
+      .find((part) => part.startsWith('daoyuan.locale='))?.slice('daoyuan.locale='.length);
+    if (preference === 'zh' || preference === 'en') {
+      return messages[preference][code];
+    }
+  } catch { /* Standalone embeds may block cookie access. */ }
+  for (const language of [...win.navigator.languages, win.navigator.language]) {
+    const supported = language.toLowerCase().split('-')[0];
+    if (supported === 'zh' || supported === 'en') return messages[supported][code];
+  }
+  return messages.en[code];
+}
+
 /** Run before the bundled creator accesses the host's external Vue and Zod globals. */
 export function createCharacterCreatorStartupScript(loadImplementation: string): string {
   return `(function(){
+var renderMessage=${renderStartupMessage.toString()};
+var messages=${JSON.stringify(startupMessages)};
 var root=document.getElementById('daoyuan-character-creator');
 var runtime=globalThis.Vue;
 if(!runtime||typeof runtime.createApp!=='function'||typeof runtime.shallowRef!=='function'||!/^3\\.(?:[5-9]|[1-9]\\d)(?:\\.|$)/.test(runtime.version||'')){
-root.textContent='The character creator requires Vue 3.5 or newer from Tavern Helper. Update Tavern Helper and verify that its bundled libraries have loaded.';return;}
+root.textContent=renderMessage(window,messages,'vueMissing');return;}
 var zod=globalThis.z;
 if(!zod||typeof zod.object!=='function'||typeof zod.uuidv4!=='function'){
-root.textContent='The character creator requires Zod v4 from Tavern Helper. Update Tavern Helper and verify that its bundled libraries have loaded.';return;}
+root.textContent=renderMessage(window,messages,'zodMissing');return;}
 try{${loadImplementation}
-}catch(error){root.textContent='The creator could not load. Check your Tavern Helper version and reopen it. No opening was submitted to this chat.';}
+}catch(error){console.error('Character creator startup failed',error);root.textContent=renderMessage(window,messages,'loadFailure');}
 })();`;
 }
 
 /** The configured bundle name comes from Scripts; startup failure presentation belongs to Creator. */
 export function createCharacterCreatorBootstrapScript(globalName: string): string {
   return `void globalThis[${JSON.stringify(globalName)}].bootstrapCharacterCreator(window).catch(function(error){
+var renderMessage=${renderStartupMessage.toString()};
+var messages=${JSON.stringify(startupMessages)};
 var root=document.getElementById('daoyuan-character-creator');
 if(!root)return;
+console.error('Character creator bootstrap failed',error);
 root.replaceChildren();
 var message=document.createElement('p');
 message.style.cssText='padding:1.5rem;font:1rem/1.8 sans-serif';
-message.textContent=error&&error.name==='ZodError'
-  ?'Tavern Helper provided an incomplete API. Update it, verify the character card version, and reopen the creator.'
-  :error instanceof Error?error.message:'Could not connect to Tavern Helper. Update it and reopen the creator.';
+var code='loadFailure';
+try{if(error&&error.name==='ZodError')code='zodFailure';}catch(_){ }
+message.textContent=renderMessage(window,messages,code);
 root.appendChild(message);
 });`;
 }

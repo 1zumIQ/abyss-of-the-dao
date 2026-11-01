@@ -78,6 +78,9 @@ type TavernJsonImportIssue = Readonly<{
   code: TavernJsonImportIssueCode;
   path: string;
   message: string;
+  textRange?: Readonly<{ start: Readonly<{ line: number; column: number }> }>;
+  diagnosticCode?: string;
+  presentationParameters?: Readonly<Record<string, string | number>>;
 }>;
 
 export type TavernJsonImportExistingEntry = Readonly<{
@@ -248,8 +251,19 @@ function issue(
   code: TavernJsonImportIssueCode,
   path: string,
   message: string,
+  textRange?: TavernJsonImportIssue['textRange'],
+  diagnosticCode?: string,
+  presentationParameters?: TavernJsonImportIssue['presentationParameters'],
 ): TavernJsonImportIssue {
-  return Object.freeze({ severity, code, path, message });
+  return Object.freeze({
+    severity,
+    code,
+    path,
+    message,
+    ...(textRange ? { textRange } : {}),
+    ...(diagnosticCode ? { diagnosticCode } : {}),
+    ...(presentationParameters ? { presentationParameters } : {}),
+  });
 }
 
 class TavernJsonImportIssueCollector {
@@ -284,6 +298,11 @@ class TavernJsonImportIssueCollector {
         'resource-limit',
         '',
         omittedMessage,
+        undefined,
+        this.#omittedErrors > 0 ? 'issues-omitted-errors' : 'issues-omitted-warnings',
+        this.#omittedErrors > 0
+          ? { value1: this.#omittedErrors, value2: this.#omittedWarnings }
+          : { value1: this.#omittedWarnings },
       )];
     return Object.freeze([...this.#errors, ...this.#warnings, ...summary]);
   }
@@ -477,6 +496,8 @@ function appendEntryPublishIssues(
         finding.schemaIssue
           ? 'This field can be saved in a draft but must be adjusted after import to meet Workshop publication requirements.'
           : finding.message,
+        finding.textRange,
+        finding.schemaIssue ? undefined : finding.code,
       ));
     }
   }
@@ -1011,6 +1032,7 @@ function syntaxIssue(text: string, error: unknown): TavernJsonImportIssue {
     'json-syntax',
     '',
     `Invalid JSON at line ${line}, column ${column}.`,
+    { start: { line, column } },
   );
 }
 
@@ -1029,6 +1051,7 @@ function boundedJsonIssue(text: string, error: unknown): TavernJsonImportIssue {
       'duplicate-key',
       path,
       `The JSON object contains duplicate fields${locationText}. Import was blocked to prevent silent data loss.`,
+      error.line === undefined || error.column === undefined ? undefined : { start: { line: error.line, column: error.column } },
     );
   }
   if (error.code === 'nesting-depth-exceeded') {
@@ -1037,6 +1060,7 @@ function boundedJsonIssue(text: string, error: unknown): TavernJsonImportIssue {
       'resource-limit',
       path,
       `JSON nesting exceeds the limit of 32 levels${locationText}.`,
+      error.line === undefined || error.column === undefined ? undefined : { start: { line: error.line, column: error.column } },
     );
   }
   if (error.code === 'node-limit-exceeded') {
@@ -1045,6 +1069,7 @@ function boundedJsonIssue(text: string, error: unknown): TavernJsonImportIssue {
       'resource-limit',
       path,
       `The JSON node count exceeds the limit of 200,000${locationText}.`,
+      error.line === undefined || error.column === undefined ? undefined : { start: { line: error.line, column: error.column } },
     );
   }
   if (error.code === 'string-bytes-exceeded') {
@@ -1053,6 +1078,7 @@ function boundedJsonIssue(text: string, error: unknown): TavernJsonImportIssue {
       'resource-limit',
       path,
       `A JSON string exceeds the 4 MiB limit${locationText}.`,
+      error.line === undefined || error.column === undefined ? undefined : { start: { line: error.line, column: error.column } },
     );
   }
   return syntaxIssue(text, error);

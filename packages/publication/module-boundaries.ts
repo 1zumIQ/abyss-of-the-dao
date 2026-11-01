@@ -35,6 +35,7 @@ export default {
       'domain.assets',
       'domain.resolution',
       'rule-engine.engine',
+      'i18n.core',
     ],
     'publication.workflow': [
       'monitoring.tracing',

@@ -5,8 +5,8 @@ import type { z } from 'zod';
 
 import { editorEntryRuleset } from '@daoyuan/rules/entry';
 import { jsonPointerFromPath } from '@daoyuan/rules/findings/locators';
+import { presentFindingCode } from '@daoyuan/rules/findings/presentation';
 
-import { presentScriptCodeFinding } from './script-code-finding';
 import type { WorkshopDraftEntry } from '@daoyuan/domain/entry-content';
 
 export type LocalEntryIssue = Readonly<{
@@ -72,7 +72,10 @@ export function localEntryIssues(entry: WorkshopDraftEntry, locale: Locale = DEF
       pointer: jsonPointerFromPath(finding.path),
       message: finding.schemaIssue
         ? humanEntryIssue(finding.schemaIssue, locale)
-        : presentScriptCodeFinding(finding, locale) ?? finding.message,
+        : presentFindingCode({
+          code: finding.code,
+          ...(finding.textRange === undefined ? {} : { textRange: finding.textRange }),
+        }, locale),
       code: finding.code,
       severity: ruleResult.severity,
       ...(finding.textRange === undefined ? {} : { textPosition: finding.textRange.start }),

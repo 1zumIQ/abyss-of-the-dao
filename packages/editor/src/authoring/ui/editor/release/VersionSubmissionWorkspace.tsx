@@ -7,7 +7,7 @@ import { messages } from './messages';
 import { FeedbackStatus } from '@daoyuan/ui/feedback';
 
 import { FailureDetails } from '@daoyuan/workshop-client/shell/FailureDetails';
-import { getWorkshopAuthoringFailureDetails, type WorkshopAuthoringFailureDetails } from '../../failures';
+import { getWorkshopAuthoringFailureDetails, presentAuthoringFailureNotice, type WorkshopAuthoringFailureDetails, type AuthoringFailureNotice } from '../../failures';
 import { Badge } from '@daoyuan/ui/badge';
 import { severityBadgeVariant, workflowStageBadgeVariant } from '@daoyuan/workshop-client/static-ui';
 import { LoadingIcon } from '@daoyuan/ui/loading-icon';
@@ -66,13 +66,13 @@ import {
 } from '../authoring-validation-state';
 import { locatorLinkLabel, validationFindingMessage } from '../issue-presentation';
 import { authoringDataInvalidations } from '../../data-keys';
+import { presentPublicationFailure } from '@daoyuan/publication/domain/failure-presentation';
 
 
 
 
 
-type FailureMessage = Readonly<{ error: unknown; fallbackKey: keyof typeof messages.en }>
-  | Readonly<{ messageKey: keyof typeof messages.en }>;
+type FailureMessage = AuthoringFailureNotice<keyof typeof messages.en>;
 
 type ReleaseWorkflowValue = Pick<
   WorkshopAuthoringEditorReadModelV1,
@@ -286,11 +286,7 @@ function ReleaseCard({
 }: ReleaseCardProps) {
   const translateCopy = useTranslations(messages);
   const { locale } = useLocale();
-  const noticeMessage = notice === null || notice === undefined
-    ? undefined
-    : 'messageKey' in notice.text
-      ? translateCopy(notice.text.messageKey)
-      : presentWorkshopAuthoringFailure(notice.text.error, translateCopy(notice.text.fallbackKey), locale);
+  const noticeMessage = presentAuthoringFailureNotice(notice?.text ?? null, messages, locale);
   const rootClassName = [
     'c-panel c-release-card',
     danger ? 'c-release-card--danger' : null,
@@ -605,7 +601,7 @@ export function VersionSubmissionWorkspace({
               ) : null}
               {editor.publication?.failure ? (
                 <p className="c-workshop-notice c-release-pipeline__failure" data-tone="warning" role="alert">
-                  {editor.publication.failure.safeMessage}
+                  {presentPublicationFailure(editor.publication.failure, locale)}
                 </p>
               ) : null}
             </div>

@@ -100,9 +100,10 @@ export function RiskClassificationCard({ body }: Readonly<{ body: ScriptReviewRe
   const formatCell = useScoreFormat(2, 2);
   const { classification } = body;
   if (classification === null) {
+    const delegated = body.stages.some(({ stage, outcome }) => stage === 'classification' && outcome === 'not_applicable');
     return (
       <ReportCard heading={t('stage.classification')}>
-        <p>{t('classification.none')}</p>
+        <p>{t(delegated ? 'classification.delegated' : 'classification.none')}</p>
       </ReportCard>
     );
   }

@@ -1,28 +1,50 @@
 /** @vitest-environment jsdom */
 
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
+import { setClientLocale } from '@daoyuan/i18n/browser';
+import { LocaleProvider } from '@daoyuan/i18n/react';
 
 import { ImageQuickUpload } from './ImageQuickUpload';
 import { recordImageUploadFailureStep } from '../../api/image-upload-step';
 import { WorkshopAuthoringApiError } from '../../failures';
 
-vi.mock('../../api/request', () => ({
-  presentWorkshopAuthoringFailure: (error: Error) => error.message,
-}));
-
 describe('ImageQuickUpload feedback', () => {
+  it('updates a retained upload failure when the locale changes without retrying the upload', async () => {
+    const user = userEvent.setup();
+    const onUpload = vi.fn().mockRejectedValue(new WorkshopAuthoringApiError(
+      410, 'UPLOAD_INTENT_EXPIRED', 'private upload diagnostic',
+    ));
+    const view = render(<LocaleProvider initialLocale="en"><ImageQuickUpload
+      ariaLabel="Cover upload" pickerAriaLabel="Select cover" disabled={false} onUpload={onUpload}
+    /></LocaleProvider>);
+    try {
+      fireEvent.drop(screen.getByRole('button', { name: 'Select cover' }), {
+        dataTransfer: { files: [new File(['image'], 'cover.png', { type: 'image/png' })] },
+      });
+      await user.click(screen.getByRole('button', { name: 'Upload' }));
+      expect(await screen.findByRole('alert')).toHaveTextContent(/expired/u);
+      act(() => { setClientLocale('zh'); });
+      expect(screen.getByRole('alert')).toHaveTextContent(/上传已过期/u);
+      expect(screen.getByRole('alert')).not.toHaveTextContent('private upload diagnostic');
+      expect(onUpload).toHaveBeenCalledOnce();
+    } finally {
+      view.unmount();
+      setClientLocale('en');
+    }
+  });
+
   it('keeps a failed file available for retry and exposes the complete failure', async () => {
     const user = userEvent.setup();
-    const onUpload = vi.fn().mockRejectedValueOnce(new Error('Image upload failed. Try again.')).mockResolvedValue(undefined);
+    const onUpload = vi.fn().mockRejectedValueOnce(new Error('private exception prose')).mockResolvedValue(undefined);
     render(<ImageQuickUpload ariaLabel="Cover upload" pickerAriaLabel="Select cover" disabled={false} onUpload={onUpload} />);
     const file = new File(['image'], 'cover.png', { type: 'image/png' });
     fireEvent.drop(screen.getByRole('button', { name: 'Select cover' }), { dataTransfer: { files: [file] } });
     await user.click(screen.getByRole('button', { name: "Upload" }));
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent("Image upload failed"));
     await user.click(screen.getByRole('button', { name: "View Cover upload error" }));
-    expect(screen.getByRole('dialog', { name: 'Cover upload error' })).toHaveTextContent('Image upload failed. Try again.');
+    expect(screen.getByRole('dialog', { name: 'Cover upload error' })).not.toHaveTextContent('private exception prose');
     await user.keyboard('{Escape}');
     await user.click(screen.getByRole('button', { name: "Upload" }));
     await waitFor(() => expect(screen.getByRole('button', { name: "Upload" })).toBeDisabled());

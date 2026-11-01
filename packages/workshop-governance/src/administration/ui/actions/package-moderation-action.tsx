@@ -1,5 +1,6 @@
 'use client';
 import { useTranslations } from '@daoyuan/i18n/react';
+import { selectMessage } from '@daoyuan/i18n/core';
 import { messages } from '../messages';
 
 
@@ -14,7 +15,7 @@ import {
   buildPackageModerationMutation,
   packageModerationTransition,
 } from './commands';
-import { ModerationActionNotice } from './moderation-action-notice';
+import { AdministrationNotice } from './administration-notice';
 import { assertModerationMutationOutcome } from './moderation-mutation-outcome';
 import { useModerationReasonAction } from './moderation-reason-action';
 import { ModerationReasonDialog } from './moderation-reason-dialog';
@@ -50,9 +51,9 @@ export function PackageModerationAction({
     submit,
   } = useModerationReasonAction({
     copy: {
-      committed: translateCopy("packagemoderationaction.statusRegisteredPublicDirectorySyncPending"),
-      failed: translateCopy("packagemoderationaction.contentStatusCouldNotBeChangedCheckTheReason"),
-      reloadFailed: translateCopy("packagemoderationaction.statusRegisteredButTheLatestAdministrationDataCouldNot"),
+      committed: selectMessage(messages, "packagemoderationaction.statusRegisteredPublicDirectorySyncPending"),
+      failed: selectMessage(messages, "packagemoderationaction.contentStatusCouldNotBeChangedCheckTheReason"),
+      reloadFailed: selectMessage(messages, "packagemoderationaction.statusRegisteredButTheLatestAdministrationDataCouldNot"),
     },
     disabled,
     onReadModelChanged,
@@ -124,7 +125,7 @@ export function PackageModerationAction({
           ? translateCopy("packagemoderationaction.unlistPackage", { value1: packageId })
           : translateCopy("packagemoderationaction.restorePackage", { value1: packageId })}
       />
-      <ModerationActionNotice notice={notice} />
+      <AdministrationNotice notice={notice} />
     </>
   );
 }
