@@ -4,7 +4,7 @@ import { setClientLocale } from '@daoyuan/i18n/browser';
 import { translate, type Locale, type MessageParameters } from '@daoyuan/i18n/core';
 import { LocaleProvider } from '@daoyuan/i18n/react';
 import type { ScriptReviewAttemptStatus, ScriptReviewFailureDataV1 } from '@daoyuan/script-review/domain/attempt';
-import type { ScriptReviewReportDataV1 } from '@daoyuan/script-review/domain/report';
+import { scriptReviewReportDataSchemaV1, type ScriptReviewReportDataV1 } from '@daoyuan/script-review/domain/report';
 import type { ScriptReviewReportAvailability } from '@daoyuan/script-review/domain/report-view';
 import {
   bypassedScriptReviewReport,
@@ -32,7 +32,10 @@ const RLO = String.fromCodePoint(0x202e);
 
 // Colors arrive only where a test supplies them.
 beforeEach(() => { highlight.tokens.mockReturnValue(new Promise(() => undefined)); });
-afterEach(() => { act(() => setClientLocale('en')); });
+afterEach(() => {
+  vi.unstubAllGlobals();
+  act(() => setClientLocale('en'));
+});
 
 /** The code block a comment sits in. */
 function codeBlockOf(comment: HTMLElement): HTMLElement {
@@ -132,8 +135,7 @@ describe.each(['en', 'zh'] as const)('ScriptReviewReportPanel in %s', (locale) =
     const { panel, section, message } = renderPanel(locale, { status: 'completed' }, present(cleanScriptReviewReport()));
     expect(panel).not.toHaveTextContent(message('completion.incomplete'));
     expect(section(message('comments.heading', { count: 0 }))).toHaveTextContent(message('comments.none'));
-    expect(within(section(message('checks.heading'))).getByText('webcrack output has the same syntax as the original source'))
-      .toHaveAttribute('lang', 'en');
+    expect(section(message('checks.heading'))).not.toHaveTextContent('webcrack output has the same syntax as the original source');
   });
 
   it('never presents a bypass as an Agent review', () => {
@@ -141,8 +143,32 @@ describe.each(['en', 'zh'] as const)('ScriptReviewReportPanel in %s', (locale) =
     const agent = section(message('stage.agent_review'));
     expect(agent).toHaveTextContent(message('agent.bypassed'));
     expect(agent).toHaveTextContent(message('agent.bypassScore', { score: '0.95', threshold: '0.9' }));
-    expect(within(agent).getByText('The bypass score exceeded the threshold')).toHaveAttribute('lang', 'en');
+    expect(agent).not.toHaveTextContent('The bypass score exceeded the threshold');
     expect(within(panel).queryByRole('region', { name: message('agent.overallReview') })).toBeNull();
+  });
+
+  it('explains classification delegated to the Agent without marking the report incomplete', async () => {
+    const report = cleanScriptReviewReport();
+    const detail = 'Private classification capacity diagnostic';
+    const delegated = scriptReviewReportDataSchemaV1.parse({
+      ...report,
+      classification: null,
+      stages: { ...report.stages, classification: { outcome: 'not_applicable', detail } },
+    });
+    const { panel, section, message } = renderPanel(locale, { status: 'completed' }, present(delegated));
+    const classification = section(message('stage.classification'));
+    expect(classification).toHaveTextContent(message('classification.delegated'));
+    expect(classification).not.toHaveTextContent(message('classification.none'));
+    expect(within(classification).queryByRole('meter')).toBeNull();
+    expect(panel).not.toHaveTextContent(message('completion.incomplete'));
+    expect(section(message('agent.overallReview'))).toBeVisible();
+    expect(panel).not.toHaveTextContent(detail);
+
+    const writeText = vi.fn(async () => undefined);
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
+    fireEvent.click(within(panel).getByText(message('details.heading')));
+    fireEvent.click(within(panel).getByRole('button', { name: message('details.copyDiagnostics') }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith(expect.stringContaining(detail)));
   });
 
   it('shows a failed attempt with partial evidence as incomplete, never as no findings', () => {
@@ -155,7 +181,8 @@ describe.each(['en', 'zh'] as const)('ScriptReviewReportPanel in %s', (locale) =
     expect(failure).toHaveTextContent(message('failure.title', { stage: message('stage.classification') }));
     expect(failure).toHaveTextContent('SCRIPT_REVIEW_CLASSIFIER_UNAVAILABLE');
     expect(failure).toHaveTextContent(message('failure.retryable'));
-    expect(within(failure).getByText('The risk classifier was unavailable')).toHaveAttribute('lang', 'en');
+    expect(failure).toHaveTextContent(locale === 'zh' ? '风险分类暂时不可用' : 'Risk classification is unavailable');
+    expect(failure).not.toHaveTextContent(scriptReviewClassificationFailureFixture.safeMessage);
     expect(panel).toHaveTextContent(message('completion.incomplete'));
     expect(section(message('comments.heading', { count: 0 }))).toHaveTextContent(message('comments.noneIncomplete'));
     expect(panel).not.toHaveTextContent(message('comments.none'));
@@ -219,6 +246,32 @@ describe.each(['en', 'zh'] as const)('ScriptReviewReportPanel in %s', (locale) =
   });
 });
 
+describe('ScriptReviewReportPanel system failures', () => {
+  it('uses a localized fallback for a new code and changes it with the active locale', () => {
+    const diagnostic = 'Private English infrastructure diagnostic';
+    const { panel } = renderPanel('zh', { status: 'failed', failure: {
+      code: 'SCRIPT_REVIEW_FUTURE_FAILURE', stage: 'dispatch', retryable: true, safeMessage: diagnostic,
+    } });
+    const notice = within(panel).getByRole('alert');
+    expect(notice).toHaveTextContent('此分析步骤未完成');
+    expect(notice).not.toHaveTextContent(diagnostic);
+    act(() => { setClientLocale('en'); });
+    expect(notice).toHaveTextContent('This analysis step did not complete');
+    expect(notice).not.toHaveTextContent(diagnostic);
+  });
+
+  it('keeps recorded English stage diagnostics in the support copy, not the Chinese checks UI', async () => {
+    const writeText = vi.fn(async () => undefined);
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
+    const { panel, message } = renderPanel('zh', { status: 'completed' }, present(cleanScriptReviewReport()));
+    expect(panel).not.toHaveTextContent('webcrack output has the same syntax as the original source');
+    fireEvent.click(within(panel).getByText(message('details.heading')));
+    fireEvent.click(within(panel).getByRole('button', { name: message('details.copyDiagnostics') }));
+    expect(writeText).toHaveBeenCalledWith(expect.stringContaining('webcrack output has the same syntax as the original source'));
+    expect(await within(panel).findByRole('button', { name: /已复制/u })).toBeInTheDocument();
+  });
+});
+
 describe('ScriptReviewReportPanel code blocks', () => {
   it('shows a multi-line snippet from its own lines, without an extra last line', () => {
     const { panel } = renderPanel('en', { status: 'completed' }, present(withSnippet('first();\n\nthird();\n')));
@@ -248,16 +301,12 @@ describe('ScriptReviewReportPanel code blocks', () => {
   it('copies a hidden character as its visible marker, never the character itself', async () => {
     const writeText = vi.fn(async () => undefined);
     vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
-    try {
-      const { panel } = renderPanel('en', { status: 'completed' }, present(withSnippet(`eval(payload${RLO});`)));
-      const code = codeBlockOf(within(panel).getByRole('article', { name: 'Dynamic code evaluation' }));
-      fireEvent.click(within(code).getByRole('button', { name: 'Copy' }));
-      expect(writeText).toHaveBeenCalledWith(expect.stringContaining('eval(payload⟨U+202E⟩);'));
-      expect(writeText).not.toHaveBeenCalledWith(expect.stringContaining(RLO));
-      expect(await within(code).findByRole('button', { name: 'Copied' })).toBeInTheDocument();
-    } finally {
-      vi.unstubAllGlobals();
-    }
+    const { panel } = renderPanel('en', { status: 'completed' }, present(withSnippet(`eval(payload${RLO});`)));
+    const code = codeBlockOf(within(panel).getByRole('article', { name: 'Dynamic code evaluation' }));
+    fireEvent.click(within(code).getByRole('button', { name: 'Copy' }));
+    expect(writeText).toHaveBeenCalledWith(expect.stringContaining('eval(payload⟨U+202E⟩);'));
+    expect(writeText).not.toHaveBeenCalledWith(expect.stringContaining(RLO));
+    expect(await within(code).findByRole('button', { name: 'Copied' })).toBeInTheDocument();
   });
 });
 

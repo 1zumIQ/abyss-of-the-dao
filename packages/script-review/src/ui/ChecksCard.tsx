@@ -8,7 +8,7 @@ import type { ScriptReviewReportBody, ScriptReviewStageRow } from '@daoyuan/scri
 import { Badge } from '@daoyuan/ui/badge';
 
 import { scriptReviewMessages } from './messages';
-import { RecordedText, ReportCard, useScoreFormat } from './ReportParts';
+import { ReportCard, useScoreFormat } from './ReportParts';
 
 /** A node's or edge's look: a stage's outcome, a branch's state, or the saved report. */
 type FlowTone = ScriptReviewStageRow['outcome'] | 'taken' | 'not_taken';
@@ -51,7 +51,7 @@ function FlowNode({ tone, name, status, detail = null, label = null, icon, lane 
         <span className="c-script-review-flow__name">{name}</span>
         {lane && tone === 'succeeded' ? <span className="sr-only">{status}</span> : <Badge variant={TONE_BADGES[tone]}>{status}</Badge>}
       </div>
-      {detail === null ? null : <p className="c-script-review-flow__detail"><RecordedText text={detail} /></p>}
+      {detail === null ? null : <p className="c-script-review-flow__detail">{detail}</p>}
     </div>
   );
 }
@@ -98,8 +98,8 @@ function ChecksFlow({ body }: Readonly<{ body: ScriptReviewReportBody }>) {
   const formatScore = useScoreFormat();
   const row = (stage: ScriptReviewAnalysisStage): ScriptReviewStageRow => body.stages.find((item) => item.stage === stage)!;
   const stageNode = (stage: ScriptReviewAnalysisStage, { label = null, lane = false }: Readonly<{ label?: string | null; lane?: boolean }> = {}) => {
-    const { outcome, detail } = row(stage);
-    return <FlowNode detail={detail} label={label} lane={lane} name={t(`stage.${stage}`)} status={t(`outcome.${outcome}`)} tone={outcome} />;
+    const { outcome } = row(stage);
+    return <FlowNode label={label} lane={lane} name={t(`stage.${stage}`)} status={t(`outcome.${outcome}`)} tone={outcome} />;
   };
   const tone = (stage: ScriptReviewAnalysisStage): FlowTone => row(stage).outcome;
   const { routing } = body;

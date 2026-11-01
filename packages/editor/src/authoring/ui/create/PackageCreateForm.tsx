@@ -24,16 +24,14 @@ import {
   workshopPackageSlugSchema,
 } from '@daoyuan/editor/authoring/domain/contracts';
 import { FailureDetails } from '@daoyuan/workshop-client/shell/FailureDetails';
-import { getWorkshopAuthoringFailureDetails, type WorkshopAuthoringFailureDetails } from '../failures';
+import { getWorkshopAuthoringFailureDetails, presentAuthoringFailureNotice, type WorkshopAuthoringFailureDetails, type AuthoringFailureNotice } from '../failures';
 import { createWorkshopPackage } from '../api/create-package';
 import {
-  presentWorkshopAuthoringFailure,
   WorkshopAuthoringApiError,
 } from '../api/request';
 import { useOpenCreatedDraft } from '../open-created-draft';
 
-type FailureMessage = Readonly<{ error: unknown; fallbackKey: keyof typeof messages.en }>
-  | Readonly<{ messageKey: keyof typeof messages.en }>;
+type FailureMessage = AuthoringFailureNotice<keyof typeof messages.en>;
 
 export interface PackageCreateFormProps {
   type: 'mod' | 'dlc';
@@ -52,11 +50,7 @@ export function PackageCreateForm({ type }: PackageCreateFormProps) {
     : null;
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState<FailureMessage | null>(null);
-  const renderedMessage = message === null
-    ? null
-    : 'messageKey' in message
-      ? translateCopy(message.messageKey)
-      : presentWorkshopAuthoringFailure(message.error, translateCopy(message.fallbackKey), locale);
+  const renderedMessage = presentAuthoringFailureNotice(message, messages, locale);
   const [failure, setFailure] = useState<WorkshopAuthoringFailureDetails | null>(null);
   const displayNameResult = packageTitleSchema.safeParse(displayName);
   const slugResult = workshopPackageSlugSchema.safeParse(slug);

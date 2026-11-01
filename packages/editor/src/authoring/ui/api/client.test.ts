@@ -64,7 +64,7 @@ describe('Workshop authoring failure presentation', () => {
 
   it('preserves local validation guidance', () => {
     expect(presentWorkshopAuthoringFailure(
-      new WorkshopAuthoringValidationError("The image file must not be empty."),
+      new WorkshopAuthoringValidationError('IMAGE_EMPTY', "The image file must not be empty."),
       "Image upload failed",
     )).toBe("The image file must not be empty.");
     expect(presentWorkshopAuthoringFailure(
@@ -637,7 +637,7 @@ describe('Workshop authoring image upload preflight', () => {
         label: 'Oversized',
         path: 'assets/oversized.webp',
       },
-    })).rejects.toThrow("The image must not exceed 40000000 total pixels");
+    })).rejects.toMatchObject({ code: 'IMAGE_PIXEL_COUNT_TOO_LARGE', message: 'The image must not exceed 40000000 total pixels.' });
 
     expect(decode).toHaveBeenCalledWith(file);
     expect(close).toHaveBeenCalledTimes(1);

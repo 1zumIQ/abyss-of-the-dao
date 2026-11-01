@@ -46,8 +46,7 @@ import {
   importEntries,
   reorderEntries,
 } from '../../api/entries';
-import { presentWorkshopAuthoringFailure } from '../../api/request';
-import { presentDraftSaveMessage, workshopAuthoringFailureDetails } from '../../failures';
+import { presentAuthoringFailureNotice, presentDraftSaveMessage, workshopAuthoringFailureDetails } from '../../failures';
 import { FailureDetails } from '@daoyuan/workshop-client/shell/FailureDetails';
 import {
   useAutosave,
@@ -180,11 +179,7 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
   const [newType, setNewType] = useState<EntryType>('worldbook');
   const [newLabel, setNewLabel] = useState('');
   const [message, setMessage] = useState<FailureMessage | null>(null);
-  const renderedMessage = message === null
-    ? null
-    : 'messageKey' in message
-      ? translateCopy(message.messageKey)
-      : presentWorkshopAuthoringFailure(message.error, translateCopy(message.fallbackKey), locale);
+  const renderedMessage = presentAuthoringFailureNotice(message, messages, locale);
   const [notice, setNotice] = useState<Readonly<{
     kind: 'import' | 'delete' | 'recursion';
     messageKey: keyof typeof messages.en;

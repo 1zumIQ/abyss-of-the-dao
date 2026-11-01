@@ -14,12 +14,10 @@ import { QUICK_CHARACTER_NAME_MAX_LENGTH, quickCharacterNameSchema, quickCharact
 import { FailureDetails } from '@daoyuan/workshop-client/shell/FailureDetails';
 
 import { createWorkshopCharacter } from '../api/create-character';
-import { presentWorkshopAuthoringFailure } from '../api/request';
-import { getWorkshopAuthoringFailureDetails, type WorkshopAuthoringFailureDetails } from '../failures';
+import { getWorkshopAuthoringFailureDetails, presentAuthoringFailureNotice, type WorkshopAuthoringFailureDetails, type AuthoringFailureNotice } from '../failures';
 import { useOpenCreatedDraft } from '../open-created-draft';
 
-type FailureMessage = Readonly<{ error: unknown; fallbackKey: keyof typeof messages.en }>
-  | Readonly<{ messageKey: keyof typeof messages.en }>;
+type FailureMessage = AuthoringFailureNotice<keyof typeof messages.en>;
 
 export function CharacterCreateForm() {
   const translateCopy = useTranslations(messages);
@@ -28,11 +26,7 @@ export function CharacterCreateForm() {
   const [touched, setTouched] = useState(false);
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState<FailureMessage | null>(null);
-  const renderedMessage = message === null
-    ? null
-    : 'messageKey' in message
-      ? translateCopy(message.messageKey)
-      : presentWorkshopAuthoringFailure(message.error, translateCopy(message.fallbackKey), locale);
+  const renderedMessage = presentAuthoringFailureNotice(message, messages, locale);
   const [failure, setFailure] = useState<WorkshopAuthoringFailureDetails | null>(null);
   const { openReplayableCreatedDraft } = useOpenCreatedDraft();
   const result = quickCharacterNameSchema.safeParse(name.trim());

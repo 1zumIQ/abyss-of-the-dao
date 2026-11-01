@@ -33,8 +33,17 @@ export type MigrationResult<T> = {
   value: T;
 } | {
   ok: false;
+  code: MigrationDiagnosticCode;
   error: string;
 };
+
+export type MigrationDiagnosticCode =
+  | 'enter_migration_code' | 'invalid_migration_code_format' | 'invalid_migration_code_content'
+  | 'invalid_migration_data' | 'invalid_migration_favorites' | 'migration_favorite_name_too_long'
+  | 'migration_favorite_limit_exceeded' | 'migration_data_too_large_to_encode'
+  | 'migration_code_too_long_to_encode' | 'migration_code_too_long' | 'migration_data_too_large'
+  | 'unsupported_migration_code_version' | 'migration_domain_unconfigured'
+  | 'migration_storage_unavailable' | 'migration_storage_not_saved' | 'migration_favorites_unreadable';
 
 const BASE64URL_PATTERN = /^[A-Za-z0-9_-]+$/;
 const DEFAULT_RETURN_TO = versionPath(DEFAULT_VERSION_KEY);
@@ -43,8 +52,8 @@ function ok<T>(value: T): MigrationResult<T> {
   return { ok: true, value };
 }
 
-function fail<T = never>(error: string): MigrationResult<T> {
-  return { ok: false, error };
+function fail<T = never>(code: MigrationDiagnosticCode, error: string): MigrationResult<T> {
+  return { ok: false, code, error };
 }
 
 function getTextEncoder(): TextEncoder {
@@ -111,12 +120,12 @@ function toBase64Url(base64: string): string {
 function fromBase64Url(code: string): MigrationResult<string> {
   const trimmed = code.trim();
   if (!trimmed || !BASE64URL_PATTERN.test(trimmed)) {
-    return fail("Invalid migration code format.");
+    return fail('invalid_migration_code_format', 'Invalid migration code format.');
   }
 
   const remainder = trimmed.length % 4;
   if (remainder === 1) {
-    return fail("Invalid migration code format.");
+    return fail('invalid_migration_code_format', 'Invalid migration code format.');
   }
 
   const padding = remainder === 0 ? '' : '='.repeat(4 - remainder);
@@ -138,7 +147,7 @@ function uniqueStrings(values: string[]): string[] {
 
 export function validateMigrationFavorites(value: unknown, options: { filterInvalidTypes?: boolean } = {}): MigrationResult<string[]> {
   if (!Array.isArray(value)) {
-    return fail("Invalid favorites in migration data.");
+    return fail('invalid_migration_favorites', 'Invalid favorites in migration data.');
   }
 
   const favorites: string[] = [];
@@ -146,11 +155,11 @@ export function validateMigrationFavorites(value: unknown, options: { filterInva
   for (const item of value) {
     if (typeof item !== 'string') {
       if (options.filterInvalidTypes) continue;
-      return fail("Invalid favorites in migration data.");
+      return fail('invalid_migration_favorites', 'Invalid favorites in migration data.');
     }
 
     if (!item || item.length > MIGRATION_MAX_FAVORITE_NAME_LENGTH) {
-      return fail("A favorite name exceeds the migration limit.");
+      return fail('migration_favorite_name_too_long', 'A favorite name exceeds the migration limit.');
     }
 
     favorites.push(item);
@@ -159,7 +168,7 @@ export function validateMigrationFavorites(value: unknown, options: { filterInva
   const uniqueFavorites = uniqueStrings(favorites);
 
   if (uniqueFavorites.length > MIGRATION_MAX_FAVORITES) {
-    return fail("The number of favorites exceeds the migration limit.");
+    return fail('migration_favorite_limit_exceeded', 'The number of favorites exceeds the migration limit.');
   }
 
   return ok(uniqueFavorites);
@@ -240,7 +249,7 @@ export function createMigrationPayload(input: {
   }
 
   const encoded = encodeMigrationPayload(payload);
-  if (!encoded.ok) return fail(encoded.error);
+  if (!encoded.ok) return encoded;
 
   return ok(payload);
 }
@@ -250,17 +259,17 @@ export function encodeMigrationPayload(payload: MigrationPayload): MigrationResu
   try {
     json = migrationPayloadCodec.encodeJson(payload);
   } catch {
-    return fail("Invalid migration data.");
+    return fail('invalid_migration_data', 'Invalid migration data.');
   }
   const bytes = getTextEncoder().encode(json);
 
   if (bytes.length > MIGRATION_MAX_JSON_BYTES) {
-    return fail("Migration data is too large to create a migration code.");
+    return fail('migration_data_too_large_to_encode', 'Migration data is too large to create a migration code.');
   }
 
   const code = toBase64Url(bytesToBase64(bytes));
   if (code.length > MIGRATION_MAX_CODE_LENGTH) {
-    return fail("The migration code is too long to continue.");
+    return fail('migration_code_too_long_to_encode', 'The migration code is too long to continue.');
   }
 
   return ok(code);
@@ -269,28 +278,28 @@ export function encodeMigrationPayload(payload: MigrationPayload): MigrationResu
 export function decodeMigrationCode(code: string): MigrationResult<MigrationPayload> {
   const trimmed = code.trim();
   if (trimmed.length > MIGRATION_MAX_CODE_LENGTH) {
-    return fail("The migration code is too long.");
+    return fail('migration_code_too_long', 'The migration code is too long.');
   }
 
   const base64 = fromBase64Url(trimmed);
-  if (!base64.ok) return fail(base64.error);
+  if (!base64.ok) return base64;
 
   let bytes: Uint8Array;
   try {
     bytes = base64ToBytes(base64.value);
   } catch {
-    return fail("Invalid migration code format.");
+    return fail('invalid_migration_code_format', 'Invalid migration code format.');
   }
 
   if (bytes.length > MIGRATION_MAX_JSON_BYTES) {
-    return fail("Migration data is too large.");
+    return fail('migration_data_too_large', 'Migration data is too large.');
   }
 
   let parsed: unknown;
   try {
     parsed = JSON.parse(getTextDecoder().decode(bytes));
   } catch {
-    return fail("Invalid migration code content.");
+    return fail('invalid_migration_code_content', 'Invalid migration code content.');
   }
 
   const version = z.object({ schemaVersion: z.number() }).safeParse(parsed);
@@ -299,11 +308,11 @@ export function decodeMigrationCode(code: string): MigrationResult<MigrationPayl
     && version.data.schemaVersion !== 1
     && version.data.schemaVersion !== MIGRATION_SCHEMA_VERSION
   ) {
-    return fail("Migration code version is not supported.");
+    return fail('unsupported_migration_code_version', 'Migration code version is not supported.');
   }
 
   const decoded = migrationPayloadCodec.safeDecode(parsed);
-  return decoded.success ? ok(decoded.data.data) : fail("Invalid migration code content.");
+  return decoded.success ? ok(decoded.data.data) : fail('invalid_migration_code_content', 'Invalid migration code content.');
 }
 
 export function buildMigrationCode(input: {
@@ -313,7 +322,7 @@ export function buildMigrationCode(input: {
   exportedAt?: string;
 }): MigrationResult<string> {
   const payload = createMigrationPayload(input);
-  if (!payload.ok) return fail(payload.error);
+  if (!payload.ok) return payload;
   return encodeMigrationPayload(payload.value);
 }
 
@@ -326,7 +335,7 @@ export function isConfiguredLegacyOrigin(currentOrigin: string, configuredLegacy
 export function buildMigrationImportUrl(canonicalOrigin: string, code: string): MigrationResult<string> {
   const normalizedOrigin = normalizeOrigin(canonicalOrigin);
   if (!normalizedOrigin) {
-    return fail("The new domain has not been configured. Navigation is unavailable.");
+    return fail('migration_domain_unconfigured', 'The new domain has not been configured. Navigation is unavailable.');
   }
 
   return ok(`${normalizedOrigin}/migrate#import=${code}`);

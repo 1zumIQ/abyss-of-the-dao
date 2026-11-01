@@ -69,7 +69,6 @@ export const scriptReviewMessages = defineMessages({
     'agent.bypassed': 'Agent review was bypassed. This is not an Agent review: no Agent read these scripts.',
     'agent.bypassScore': 'Bypass score {score} exceeded the threshold {threshold}.',
     'agent.notRun': 'Agent review did not run.',
-    'agent.recordedReason': 'Recorded reason:',
     'agent.overallReview': 'Overall review',
     'routing.unclassified': 'The Agent was required because no risk classification was available.',
     'routing.preAgentIncomplete': 'The Agent was required because earlier checks were incomplete (bypass score {score}, threshold {threshold}).',
@@ -94,6 +93,7 @@ export const scriptReviewMessages = defineMessages({
     'comment.excerptOnly': 'Only the cited excerpt is available, so no surrounding lines are shown.',
     'comment.skipped': 'Lines not shown: {count}',
     'classification.none': 'No risk classification is recorded.',
+    'classification.delegated': 'A full-script request exceeded the classification size budget, so classification was left to the Agent. No bypass score is available.',
     'classification.strongest': 'Strongest signal',
     'classification.script': 'Script',
     'question.remote_code': 'Remote code loading',
@@ -117,6 +117,7 @@ export const scriptReviewMessages = defineMessages({
     'flow.report': 'Report',
     'flow.saved': 'Saved',
     'details.heading': 'Analysis details',
+    'details.copyDiagnostics': 'Copy analysis diagnostics',
     'details.submission': 'Submission',
     'details.snapshot': 'Snapshot hash',
     'details.configuration': 'Review configuration',
@@ -195,7 +196,6 @@ export const scriptReviewMessages = defineMessages({
     'agent.bypassed': '已跳过 Agent 审查。这不是 Agent 审查结果：没有 Agent 阅读过这些脚本。',
     'agent.bypassScore': '跳过分数 {score} 高于阈值 {threshold}。',
     'agent.notRun': 'Agent 审查未运行。',
-    'agent.recordedReason': '记录的原因：',
     'agent.overallReview': '总体审查',
     'routing.unclassified': '由于没有可用的风险分类，需要 Agent 审查。',
     'routing.preAgentIncomplete': '由于之前的检查未完成，需要 Agent 审查（跳过分数 {score}，阈值 {threshold}）。',
@@ -220,6 +220,7 @@ export const scriptReviewMessages = defineMessages({
     'comment.excerptOnly': '只有被引用的摘录可用，因此不显示上下文。',
     'comment.skipped': '未显示的行：{count}',
     'classification.none': '没有风险分类记录。',
+    'classification.delegated': '完整脚本的分类请求超出容量上限，因此分类已交由 Agent 按需处理。没有可用于跳过审查的分数。',
     'classification.strongest': '最强信号',
     'classification.script': '脚本',
     'question.remote_code': '加载远程代码',
@@ -243,6 +244,7 @@ export const scriptReviewMessages = defineMessages({
     'flow.report': '报告',
     'flow.saved': '已保存',
     'details.heading': '分析详情',
+    'details.copyDiagnostics': '复制分析诊断信息',
     'details.submission': '提交',
     'details.snapshot': '快照哈希',
     'details.configuration': '审查配置',
@@ -257,7 +259,7 @@ export const scriptReviewMessages = defineMessages({
 
 export type ScriptReviewMessageKey = keyof (typeof scriptReviewMessages)['en'];
 
-/** Labels for question set `script-review-risk-v1`; other question IDs show as recorded. */
+/** Labels for known classifier question IDs; other IDs show as recorded. */
 export const scriptReviewQuestionLabels: Readonly<Record<string, ScriptReviewMessageKey>> = {
   remote_code: 'question.remote_code',
   data_exfiltration: 'question.data_exfiltration',

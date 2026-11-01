@@ -3,6 +3,7 @@ import { z } from 'zod';
 
 import {
   presentWorkshopMutationFailure,
+  presentWorkshopMutationFailureFacts,
   refreshWorkshopProjection,
   sendWorkshopMutation,
   WorkshopMutationError,
@@ -47,6 +48,26 @@ describe('Workshop shell mutation HTTP errors', () => {
     expect(presentWorkshopMutationFailure(new WorkshopMutationError('detail', 200, null, true, null, undefined, 'result'), 'x'))
       .toBe('The server returned incomplete state. Reload the state.');
     expect(presentWorkshopMutationFailure(new WorkshopMutationError('detail', 400), '未完成', 'zh')).toBe('未完成');
+  });
+
+  it('presents request facts and mismatched outcomes without diagnostic-message input', () => {
+    const facts = {
+      status: 200, code: 'MUTATION_OUTCOME_MISMATCH', outcomeUnknown: true,
+      failureId: null, stage: 'result' as const,
+    };
+    expect(presentWorkshopMutationFailureFacts(facts, 'The action failed.', 'en'))
+      .toMatch(/differs from the current request.*confirm the outcome/u);
+    expect(presentWorkshopMutationFailureFacts(facts, '操作失败。', 'zh'))
+      .toMatch(/与当前请求不一致.*确认操作结果/u);
+    const mismatch = presentWorkshopMutationFailure(
+      new WorkshopMutationError('Private internal English diagnostic', 200, facts.code, true, null, undefined, 'result'),
+      '操作失败。', 'zh',
+    );
+    expect(mismatch).toMatch(/与当前请求不一致.*确认操作结果/u);
+    expect(mismatch).not.toContain('Private internal');
+    expect(presentWorkshopMutationFailureFacts({ ...facts, status: 400, code: 'FUTURE_CODE', outcomeUnknown: false }, '操作失败。', 'zh'))
+      .toBe('操作失败。');
+    expect(presentWorkshopMutationFailureFacts(null, '操作失败。', 'zh')).toBe('操作失败。');
   });
 
   it('keeps the correlation, status and known outcome as copyable facts', () => {

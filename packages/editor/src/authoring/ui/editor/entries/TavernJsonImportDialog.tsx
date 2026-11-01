@@ -20,6 +20,7 @@ import {
   type TavernJsonImportPreview,
 } from '@daoyuan/editor/domain/tavern-json-import';
 import { editorEntryKind } from '@daoyuan/editor/domain/kinds';
+import { presentFindingCode } from '@daoyuan/rules/findings/presentation';
 import {
   WorkshopModal,
   WorkshopModalClose,
@@ -31,15 +32,13 @@ import {
   WorkshopOverlayHeader,
 } from '@daoyuan/workshop-client/shell/WorkshopOverlay';
 
-import { presentWorkshopAuthoringFailure } from '../../api/request';
-import { workshopAuthoringFailureDetails } from '../../failures';
+import { presentAuthoringFailureNotice, workshopAuthoringFailureDetails, type AuthoringFailureNotice } from '../../failures';
 import { FailureDetails } from '@daoyuan/workshop-client/shell/FailureDetails';
 import { ConfirmDialog } from '@daoyuan/workshop-client/shell/ConfirmDialog';
 
 
 
-type FailureMessage = Readonly<{ error: unknown; fallbackKey: keyof typeof messages.en }>
-  | Readonly<{ messageKey: keyof typeof messages.en }>;
+type FailureMessage = AuthoringFailureNotice<keyof typeof messages.en>;
 
 export type TavernJsonImportCommitInput = Readonly<{
   mode: TavernJsonImportModeV1;
@@ -78,11 +77,7 @@ function TavernJsonImportSession({
   const [mode, setMode] = useState<TavernJsonImportModeV1>('append');
   const [source, setSource] = useState('');
   const [sourceError, setSourceError] = useState<FailureMessage | null>(null);
-  const renderedSourceError = sourceError === null
-    ? null
-    : 'messageKey' in sourceError
-      ? translateCopy(sourceError.messageKey)
-      : presentWorkshopAuthoringFailure(sourceError.error, translateCopy(sourceError.fallbackKey), locale);
+  const renderedSourceError = presentAuthoringFailureNotice(sourceError, messages, locale);
   // A preview belongs to the exact source it parsed; any later source change discards it.
   const [previewState, setPreviewState] = useState<Readonly<{
     source: string;
@@ -93,11 +88,7 @@ function TavernJsonImportSession({
   const [replaceConfirmationOpen, setReplaceConfirmationOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<FailureMessage | null>(null);
-  const renderedSubmitError = submitError === null
-    ? null
-    : 'messageKey' in submitError
-      ? translateCopy(submitError.messageKey)
-      : presentWorkshopAuthoringFailure(submitError.error, translateCopy(submitError.fallbackKey), locale);
+  const renderedSubmitError = presentAuthoringFailureNotice(submitError, messages, locale);
   const submitFailureDetails = submitError !== null && 'error' in submitError
     ? workshopAuthoringFailureDetails(submitError.error, 'import_draft_entries')
     : null;
@@ -267,7 +258,7 @@ function TavernJsonImportSession({
                   {errors.map((item, index) => (
                     <li key={`${item.code}:${item.path}:${index}`}>
                       <code>{item.path || translateCopy("tavernjsonimportsession.root")}</code>
-                      <span>{item.message}</span>
+                      <span>{presentFindingCode({ code: item.diagnosticCode ?? item.code, severity: item.severity, textRange: item.textRange, parameters: item.presentationParameters }, locale)}</span>
                     </li>
                   ))}
                 </ul>
@@ -281,7 +272,7 @@ function TavernJsonImportSession({
                   {warnings.map((item, index) => (
                     <li key={`${item.code}:${item.path}:${index}`}>
                       <code>{item.path || translateCopy("tavernjsonimportsession.root")}</code>
-                      <span>{item.message}</span>
+                      <span>{presentFindingCode({ code: item.diagnosticCode ?? item.code, severity: item.severity, textRange: item.textRange, parameters: item.presentationParameters }, locale)}</span>
                     </li>
                   ))}
                 </ul>

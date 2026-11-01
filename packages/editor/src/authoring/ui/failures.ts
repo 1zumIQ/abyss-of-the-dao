@@ -1,13 +1,17 @@
 'use client';
 import { messages } from './messages';
-import { translate, DEFAULT_LOCALE, type Locale } from '@daoyuan/i18n/core';
+import { translate, DEFAULT_LOCALE, type Locale, type LocalizedMessages } from '@daoyuan/i18n/core';
+import {
+  WORKSHOP_RAW_IMAGE_MAX_BYTES,
+  WORKSHOP_SOURCE_IMAGE_MAX_EDGE,
+  WORKSHOP_SOURCE_IMAGE_MAX_PIXELS,
+} from '@daoyuan/domain/assets';
 
 import { WorkshopDataError } from '@daoyuan/workshop-client/data';
 import {
   workshopMutationFailureFactsDetails,
-  workshopMutationFailureMessageKey,
+  presentWorkshopMutationFailureFacts,
   type WorkshopMutationFailureFacts,
-  type WorkshopMutationFailureMessageKey,
   type WorkshopMutationFailureStage,
 } from '@daoyuan/workshop-client/shell/client-http';
 import type { WorkshopFailureDetailsData } from '@daoyuan/workshop-observability/support';
@@ -85,20 +89,73 @@ export class WorkshopAuthoringApiError extends Error {
 }
 
 export class WorkshopAuthoringValidationError extends Error {
-  constructor(message: string, options?: ErrorOptions) {
+  constructor(
+    readonly code: WorkshopAuthoringValidationErrorCode,
+    message = presentImageValidationFailure(code, DEFAULT_LOCALE),
+    options?: ErrorOptions,
+  ) {
     super(message, options);
     this.name = 'WorkshopAuthoringValidationError';
   }
+}
+
+export type WorkshopAuthoringValidationErrorCode =
+  | 'IMAGE_EMPTY' | 'IMAGE_TOO_LARGE' | 'IMAGE_TYPE_UNSUPPORTED'
+  | 'IMAGE_DIMENSIONS_UNREADABLE' | 'IMAGE_EDGE_TOO_LARGE'
+  | 'IMAGE_PIXEL_COUNT_TOO_LARGE' | 'IMAGE_METADATA_INVALID';
+
+function presentImageValidationFailure(code: WorkshopAuthoringValidationErrorCode, locale: Locale): string {
+  const keyByCode = {
+    IMAGE_EMPTY: 'failure.imageEmpty',
+    IMAGE_TOO_LARGE: 'failure.imageTooLarge',
+    IMAGE_TYPE_UNSUPPORTED: 'failure.imageTypeUnsupported',
+    IMAGE_DIMENSIONS_UNREADABLE: 'failure.imageDimensionsUnreadable',
+    IMAGE_EDGE_TOO_LARGE: 'failure.imageEdgeTooLarge',
+    IMAGE_PIXEL_COUNT_TOO_LARGE: 'failure.imagePixelCountTooLarge',
+    IMAGE_METADATA_INVALID: 'failure.imageMetadataInvalid',
+  } as const;
+  const params = code === 'IMAGE_TOO_LARGE' ? { value1: WORKSHOP_RAW_IMAGE_MAX_BYTES / (1024 * 1024) }
+    : code === 'IMAGE_EDGE_TOO_LARGE' ? { value1: WORKSHOP_SOURCE_IMAGE_MAX_EDGE }
+      : code === 'IMAGE_PIXEL_COUNT_TOO_LARGE' ? { value1: WORKSHOP_SOURCE_IMAGE_MAX_PIXELS } : undefined;
+  return translate(messages, locale, keyByCode[code], params);
 }
 
 export function assetPathConflictMessage(locale: Locale = DEFAULT_LOCALE): string {
   return translate(messages, locale, 'failure.assetPathConflict');
 }
 
+const validationFailureKeys: Readonly<Record<string, keyof typeof messages.en>> = {
+  workflow_start_failed: 'failure.validationWorkflowStart',
+  runner_input_invalid: 'failure.validationRunnerInput',
+  ruleset_integrity_failed: 'failure.validationRulesetIntegrity',
+  rule_execution_failed: 'failure.validationRuleExecution',
+  rule_execution_timed_out: 'failure.validationRuleTimedOut',
+};
+
+export function presentAuthoringValidationFailure(code: string, locale: Locale = DEFAULT_LOCALE): string {
+  const key = Object.hasOwn(validationFailureKeys, code) ? validationFailureKeys[code]! : 'failure.validationRuleExecution';
+  return translate(messages, locale, key);
+}
+
 type AuthoringMessageKey = keyof typeof messages.en;
 
 /** Coordinator snapshots carry a message key or the failure itself; the UI renders it in its locale. */
 export type DraftSaveMessage = Readonly<{ messageKey: AuthoringMessageKey }> | Readonly<{ error: unknown }>;
+
+export type AuthoringFailureNotice<Key extends string = AuthoringMessageKey> =
+  | Readonly<{ error: unknown; fallbackKey: Key }>
+  | Readonly<{ messageKey: Key }>;
+
+export function presentAuthoringFailureNotice<Key extends string>(
+  notice: AuthoringFailureNotice<Key> | null,
+  catalog: LocalizedMessages<Key>,
+  locale: Locale,
+): string | null {
+  if (notice === null) return null;
+  return 'messageKey' in notice
+    ? translate(catalog, locale, notice.messageKey)
+    : presentWorkshopAuthoringFailure(notice.error, translate(catalog, locale, notice.fallbackKey), locale);
+}
 
 export function presentDraftSaveMessage(message: DraftSaveMessage | null | undefined, locale: Locale): string | null {
   if (!message) return null;
@@ -130,7 +187,9 @@ export function presentWorkshopAuthoringFailure(
   if (error instanceof DraftMutationRequestError && error.uncertain) {
     return translate(messages, locale, "presentworkshopauthoringfailure.theActionOutcomeIsUnconfirmedReloadTheLatestState");
   }
-  if (error instanceof WorkshopAuthoringValidationError) return error.message;
+  if (error instanceof WorkshopAuthoringValidationError) {
+    return presentImageValidationFailure(error.code, locale);
+  }
   if (error instanceof WorkshopDataError) {
     if (error.kind === 'network') {
       return translate(messages, locale, "presentworkshopauthoringfailure.theNetworkConnectionWasInterruptedAndTheLatestDraft");
@@ -167,27 +226,37 @@ export function presentWorkshopAuthoringFailure(
       return translate(messages, locale, "presentworkshopauthoringfailure.imageProcessingDidNotCompleteRetryLater");
     case 'NORMALIZATION_PROVIDER_UNAVAILABLE':
       return translate(messages, locale, "presentworkshopauthoringfailure.theImageProcessingServiceIsTemporarilyUnavailableUploadAgain");
+    case 'UPLOAD_INTENT_EXPIRED':
+      return translate(messages, locale, 'failure.uploadIntentExpired');
+    case 'UPLOAD_INTENT_NOT_FOUND':
+      return translate(messages, locale, 'failure.uploadIntentUnavailable');
+    case 'UPLOAD_INTENT_STATE_CONFLICT':
+      return translate(messages, locale, 'failure.uploadIntentStateConflict');
+    case 'UPLOAD_DECLARED_SIZE_MISMATCH':
+      return translate(messages, locale, 'failure.uploadSizeChanged');
+    case 'PRIVATE_IMAGE_UNAVAILABLE':
+    case 'PRIVATE_IMAGE_NOT_FOUND':
+    case 'PRIVATE_IMAGE_NOT_AVAILABLE':
+    case 'ASSET_NOT_FOUND':
+      return translate(messages, locale, 'failure.assetUnavailable');
+    case 'NORMALIZATION_CAPACITY_EXCEEDED':
+      return translate(messages, locale, 'failure.normalizationCapacity');
+    case 'SOURCE_MEDIA_TYPE_UNSUPPORTED':
+    case 'SOURCE_MEDIA_TYPE_MISMATCH':
+    case 'SOURCE_ANIMATION_NOT_ALLOWED':
+      return translate(messages, locale, 'failure.imageTypeUnsupported');
+    case 'SOURCE_DIMENSIONS_INVALID':
+    case 'SOURCE_DECODE_FAILED':
+      return translate(messages, locale, 'failure.imageDimensionsUnreadable');
+    case 'SOURCE_PIXEL_LIMIT_EXCEEDED':
+    case 'SOURCE_EDGE_LIMIT_EXCEEDED':
+      return translate(messages, locale, 'failure.imageDimensionsInvalid');
     case 'ASSET_PATH_CONFLICT':
       return assetPathConflictMessage(locale);
   }
   const facts = authoringFailureFacts(error);
-  const sharedKey = facts === null ? null : workshopMutationFailureMessageKey(facts);
-  return sharedKey === null ? fallback : translate(messages, locale, authoringKeyBySharedKey[sharedKey]);
+  return presentWorkshopMutationFailureFacts(facts, fallback, locale);
 }
-
-/** Authoring keeps its own terms for the shared failure classes. */
-const authoringKeyBySharedKey = {
-  'mutationfailure.serviceUnavailable': 'presentworkshopauthoringfailure.theServiceIsTemporarilyUnavailableTryAgainLater',
-  'mutationfailure.sessionExpired': 'presentworkshopauthoringfailure.yourSessionHasExpiredSignInAgainAndRetry',
-  'mutationfailure.forbidden': 'presentworkshopauthoringfailure.thisAccountDoesNotHavePermissionToPerformThis',
-  'mutationfailure.stateChanged': 'presentworkshopauthoringfailure.theServerStateHasChangedReloadAndRetry',
-  'mutationfailure.tooLarge': 'presentworkshopauthoringfailure.theSubmittedContentIsTooLargeAdjustItAnd',
-  'mutationfailure.invalidContent': 'presentworkshopauthoringfailure.theSubmittedContentDoesNotMeetTheCurrentRequirements',
-  'mutationfailure.rateLimited': 'presentworkshopauthoringfailure.tooManyRequestsTryAgainLater',
-  'mutationfailure.networkUnconfirmed': 'presentworkshopauthoringfailure.theActionOutcomeIsUnconfirmedReloadTheLatestState',
-  'mutationfailure.outcomeUnconfirmed': 'presentworkshopauthoringfailure.theActionOutcomeIsUnconfirmedReloadTheLatestState',
-  'mutationfailure.incompleteState': 'presentworkshopauthoringfailure.theActionOutcomeIsUnconfirmedReloadTheLatestState',
-} as const satisfies Record<WorkshopMutationFailureMessageKey, AuthoringMessageKey>;
 
 /** The shared transport facts of an authoring request failure; local failures have none. */
 function authoringFailureFacts(error: unknown): WorkshopMutationFailureFacts | null {

@@ -25,12 +25,6 @@ export const messages = defineMessages({
     "humanentryissue.theValueIsOutsideThisFieldSValidRange": "The value is outside this field's valid range.",
     "humanentryissue.theInputDoesNotMeetThisFieldSPublication": "The input does not meet this field's publication format.",
     "humanentryissue.scriptDataMustBeAJsonObject": "Script data must be a JSON object with finite numbers and well-formed text.",
-    "scriptcodefinding.syntaxInvalid": "Line {value1}, column {value2}: the code is not valid JavaScript for Tavern Helper. {value3}",
-    "scriptcodefinding.nestingExceeded": "Line {value1}, column {value2}: the code nests too deeply for the syntax check. {value3}",
-    "scriptcodefinding.inlineEndTag": "Line {value1}, column {value2}: </script would end Tavern Helper's script early. Write it as <\\/script.",
-    "scriptcodefinding.staticImport": "Line {value1}, column {value2}: an import declaration loads another module. Check that it resolves in Tavern Helper. Remote code is not frozen with this submission; mutable references such as @main can change after review. Consider bundling dependencies.",
-    "scriptcodefinding.reexport": "Line {value1}, column {value2}: a re-export loads another module. Check that it resolves in Tavern Helper. Remote code is not frozen with this submission; mutable references such as @main can change after review. Consider bundling dependencies.",
-    "scriptcodefinding.dynamicImport": "Line {value1}, column {value2}: import() loads another module at runtime. Check that it resolves in Tavern Helper. Remote code is not frozen with this submission; mutable references such as @main can change after review. Consider bundling dependencies."
   },
   "zh": {
     "accessiblesortablelist.pickedUp": "已拾取 {value1}。",
@@ -55,11 +49,5 @@ export const messages = defineMessages({
     "humanentryissue.theValueIsOutsideThisFieldSValidRange": "输入值超出此字段的有效范围。",
     "humanentryissue.theInputDoesNotMeetThisFieldSPublication": "当前输入不符合此字段的发布格式。",
     "humanentryissue.scriptDataMustBeAJsonObject": "脚本数据必须是 JSON 对象，数字须为有限值，文本须有效。",
-    "scriptcodefinding.syntaxInvalid": "第 {value1} 行第 {value2} 列：代码不是 Tavern Helper 可运行的 JavaScript。{value3}",
-    "scriptcodefinding.nestingExceeded": "第 {value1} 行第 {value2} 列：代码嵌套过深，语法检查无法分析。{value3}",
-    "scriptcodefinding.inlineEndTag": "第 {value1} 行第 {value2} 列：</script 会提前结束 Tavern Helper 的脚本，请写成 <\\/script。",
-    "scriptcodefinding.staticImport": "第 {value1} 行第 {value2} 列：import 声明会加载其他模块，请确认 Tavern Helper 能正确解析模块地址。远程代码不随本次提交冻结，@main 等可变引用可能在审查后变化。建议打包依赖。",
-    "scriptcodefinding.reexport": "第 {value1} 行第 {value2} 列：重新导出会加载其他模块，请确认 Tavern Helper 能正确解析模块地址。远程代码不随本次提交冻结，@main 等可变引用可能在审查后变化。建议打包依赖。",
-    "scriptcodefinding.dynamicImport": "第 {value1} 行第 {value2} 列：import() 会在运行时加载其他模块，请确认 Tavern Helper 能正确解析模块地址。远程代码不随本次提交冻结，@main 等可变引用可能在审查后变化。建议打包依赖。"
   },
 });
