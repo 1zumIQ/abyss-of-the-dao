@@ -1,10 +1,6 @@
 import { v4 as uuidv4 } from 'uuid';
 import {
   WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
-  WORKSHOP_TAVERN_READ_LIMITS,
-  WorkshopTavernSnapshotLimitError,
-  countWorkshopTavernSnapshotRecords,
-  encodeWorkshopTavernSnapshotBytes,
   workshopTavernHostMessageDataSchemaV5,
   type WorkshopTavernApplyPlanV2,
   type WorkshopTavernArtifactTransferV1,
@@ -38,6 +34,10 @@ import { reportWorkshopTavernFailure } from '../runtime/console-diagnostics';
 
 import { bytesToHex, applyHash, failureEvidenceRegexIds } from './support';
 import {
+  admitWorkshopTavernSnapshot,
+  isWorkshopTavernSnapshotCapacityError,
+} from './snapshot-admission';
+import {
   findWorldbook,
   inspectManagedWorldbook,
   isPrimaryWorldbookMissing,
@@ -61,6 +61,7 @@ import {
   normalizeApplyState,
   normalizeApplyAdmissionState,
   buildTargetState,
+  assertTargetSnapshotCapacity,
   buildRegexMutation,
   buildScriptMutation,
   regexMutationChangesState,
@@ -552,23 +553,7 @@ export class WorkshopTavernController {
       this.#createOpaqueId,
       diagnostics,
     );
-    if (countWorkshopTavernSnapshotRecords(snapshot) > WORKSHOP_TAVERN_READ_LIMITS.entries) {
-      throw new WorkshopTavernAdapterError({
-        stage: 'snapshot-encoding',
-        field: 'snapshot',
-        reason: 'size-limit-exceeded',
-      });
-    }
-    let snapshotBytes: Uint8Array;
-    try {
-      snapshotBytes = encodeWorkshopTavernSnapshotBytes(snapshot);
-    } catch (error) {
-      throw new WorkshopTavernAdapterError(
-        { stage: 'snapshot-encoding', field: 'snapshot',
-          ...(error instanceof WorkshopTavernSnapshotLimitError ? { reason: 'size-limit-exceeded' as const } : {}) },
-        { cause: error },
-      );
-    }
+    let snapshotBytes = admitWorkshopTavernSnapshot(snapshot, 'snapshot-encoding');
     // Admit each optional scope whole, unusable items included, only after
     // required content: a covered scope is accounted for item by item. The
     // snapshot and CAS read set must describe the same captured coverage.
@@ -578,10 +563,6 @@ export class WorkshopTavernController {
     ] as const) {
       if (result.status !== 'fulfilled') continue;
       const { regexes: scopeRegexes, unusableItems } = result.value;
-      if (
-        countWorkshopTavernSnapshotRecords(snapshot) + scopeRegexes.length + unusableItems.length
-          > WORKSHOP_TAVERN_READ_LIMITS.entries
-      ) continue;
       const candidate: WorkshopTavernSnapshotV4 = {
         ...snapshot,
         externalRegexes: [
@@ -595,10 +576,10 @@ export class WorkshopTavernController {
         coverage: { ...snapshot.coverage, [coverageKey]: true },
       };
       try {
-        snapshotBytes = encodeWorkshopTavernSnapshotBytes(candidate);
+        snapshotBytes = admitWorkshopTavernSnapshot(candidate, 'snapshot-encoding');
         snapshot = candidate;
       } catch (error) {
-        if (!(error instanceof WorkshopTavernSnapshotLimitError)) throw error;
+        if (!isWorkshopTavernSnapshotCapacityError(error)) throw error;
       }
     }
     state = Object.freeze({
@@ -783,12 +764,14 @@ export class WorkshopTavernController {
         planHash,
       };
       const sourceState = normalizeApplyState(capture, scope);
-      this.#prepared = {
+      const prepared: PreparedRecord = {
         ...preparedPlan,
         scope,
         sourceAdmissionState: normalizeApplyAdmissionState(capture, scope),
         targetState: buildTargetState(preparedPlan, sourceState),
       };
+      assertTargetSnapshotCapacity(prepared, this.#createOpaqueId);
+      this.#prepared = prepared;
       this.#emit(emit, {
         type: 'prepared',
         actionId: message.actionId,
@@ -818,12 +801,14 @@ export class WorkshopTavernController {
           : failureDiagnostic);
       const focusRegexIds = failureEvidenceRegexIds(error);
       const ledger = capturedLedgerEvidence(this.#capture);
-      reportWorkshopTavernFailure('apply preparation', error, message.actionId, {
-        diagnostic,
-        partial: false,
-        ledger,
-        ...(focusRegexIds.length === 0 ? {} : { focusRegexIds }),
-      });
+      if (!isWorkshopTavernSnapshotCapacityError(error)) {
+        reportWorkshopTavernFailure('apply preparation', error, message.actionId, {
+          diagnostic,
+          partial: false,
+          ledger,
+          ...(focusRegexIds.length === 0 ? {} : { focusRegexIds }),
+        });
+      }
       this.#emitFailure(
         emit,
         message.actionId,
@@ -978,6 +963,10 @@ export class WorkshopTavernController {
         return;
       }
 
+      // Local content and script runtime state can grow without changing the
+      // plan's owned read set. Budget the fresh target before the first write;
+      // an overflow is the same refusal as at preparation, not a host fault.
+      assertTargetSnapshotCapacity(prepared, this.#createOpaqueId, preflight);
       this.#activeApplyMutating = true;
       this.#emit(emit, {
         type: 'apply-state',
@@ -1109,7 +1098,8 @@ export class WorkshopTavernController {
     } catch (error) {
       const conflict = error instanceof WorkshopTavernMutationConflictError
         && !mutated;
-      const diagnostic = safeFailureDiagnostic(
+      const capacityRefusal = !mutated && isWorkshopTavernSnapshotCapacityError(error);
+      const diagnostic = capacityRefusal ? error.diagnostic : safeFailureDiagnostic(
         error instanceof WorkshopTavernFinalCaptureError ? error.cause : error,
         !mutated
           && error instanceof WorkshopTavernAdapterError
@@ -1121,7 +1111,7 @@ export class WorkshopTavernController {
       const ledger = capturedLedgerEvidence(prepared.capture);
       const persistence = applyPersistenceEvidence(writes, finalVerificationReached);
       const verification = applyVerificationEvidence(error, finalVerificationReached, finalCaptureFailed);
-      if (!conflict) {
+      if (!conflict && !capacityRefusal) {
         reportWorkshopTavernFailure('prepared apply', error, message.actionId, {
           diagnostic,
           partial: mutated,
@@ -1146,7 +1136,7 @@ export class WorkshopTavernController {
               ? 'session-invalid'
               : !this.#isActionCurrent(actionEpoch)
                 ? 'cancelled'
-                : 'write-failed',
+                : capacityRefusal ? 'verification-failed' : 'write-failed',
         partial: mutated,
         diagnostic,
         // The same facts the Tavern runtime reported, so the page agrees with it.
