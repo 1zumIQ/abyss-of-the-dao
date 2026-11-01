@@ -2827,6 +2827,28 @@ describe('Workshop Tavern owner bridge character scripts', () => {
     ]);
   });
 
+  it('reports a script switch changed during editor refresh without resetting Helper', async () => {
+    const { host, adapter } = scriptBridge();
+    const capture = await adapter.captureCharacterScripts();
+    if (capture === null) throw new TypeError('Expected script capture');
+    host.context.selectCharacterById.mockImplementation(async () => {
+      host.helper.setEnabled(scriptId, true);
+      await host.helper.settle();
+    });
+
+    await expect(adapter.mutateCharacterScripts({
+      target: capture.target,
+      expectedRawTrees: capture.rawTrees,
+      removals: [],
+      updates: [{ kind: 'enabled', id: scriptId, enabled: false }],
+    })).rejects.toMatchObject({
+      submission: 'unknown',
+      diagnostic: { field: 'character-scripts', reason: 'character-response-invalid' },
+    });
+    expect(host.server.read().data.extensions.tavern_helper).toMatchObject({ scripts: [{ id: scriptId, enabled: true }] });
+    expect(host.helper.runningScripts()).toEqual([{ id: scriptId, content: stored.content }]);
+  });
+
   it('refuses an entry-list settings field before any request', async () => {
     const { host, adapter } = scriptBridge({
       tavernHelper: [['scripts', [stored]], ['variables', {}]],
