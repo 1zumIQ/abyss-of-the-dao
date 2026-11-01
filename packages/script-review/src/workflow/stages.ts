@@ -86,6 +86,9 @@ export type ScriptReviewEvidence = Readonly<{
 /** Classifier risk probabilities per script; the core derives the bypass score from them. */
 export type ScriptReviewClassificationOutput = Omit<ScriptReviewClassification, 'bypassScore'>;
 
+/** Completed pre-Agent checks, including failures; empty findings do not establish successful coverage. */
+export type ScriptReviewPreAgentStages = Readonly<Omit<ScriptReviewReportDataV1['stages'], 'agent_review'>>;
+
 export type ScriptReviewAgentReview = Readonly<{
   overallReview: string;
   comments: readonly ScriptReviewComment[];
@@ -194,7 +197,10 @@ export type ScriptReviewStages = Readonly<{
   ): Promise<ScriptReviewStageResult<ScriptReviewScanOutput>>;
   /** Input too large for the classifier is not attempted, so the Agent reviews it unclassified. */
   classify(
-    input: ScriptReviewStageInput & Readonly<{ evidence: ScriptReviewEvidence }>,
+    input: ScriptReviewStageInput & Readonly<{
+      evidence: ScriptReviewEvidence;
+      stages: Pick<ScriptReviewPreAgentStages, ScriptReviewToolStage>;
+    }>,
   ): Promise<ScriptReviewStageResult<ScriptReviewClassificationOutput> | ScriptReviewNotAttempted>;
   /** Snapshots the Agent's settings once per attempt, after the precheck. */
   configureAgent(input: ScriptReviewStageInput): Promise<ScriptReviewAgentConfiguration>;
@@ -202,6 +208,7 @@ export type ScriptReviewStages = Readonly<{
     input: ScriptReviewStageInput & Readonly<{
       evidence: ScriptReviewEvidence;
       classification: ScriptReviewClassification | null;
+      stages: ScriptReviewPreAgentStages;
       settings: ScriptReviewAgentSettings;
     }>,
     step: ScriptReviewAgentStep,
