@@ -130,6 +130,18 @@ for (const width of [800, 1280]) {
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     const archive = page.getByRole('group', { name: 'The mountain archive, Installed', exact: true });
     const graph = page.getByLabel('Local configuration content and dependencies', { exact: true });
+    // Relative positions must come from one animation frame while the canvas is moving.
+    const geometry = async () => {
+      const node = await archive.elementHandle();
+      if (!node) throw new Error('Preview node geometry is unavailable');
+      return graph.evaluate((canvas, node) => {
+        const bounds = (element: Element) => {
+          const { x, y, width, height } = element.getBoundingClientRect();
+          return { x, y, width, height };
+        };
+        return { node: bounds(node), graph: bounds(canvas) };
+      }, node);
+    };
 
     for (const gesture of ['zoom', 'pan', 'locate', 'locate-then-zoom']) {
       await page.goto(fixture.origin);
@@ -142,9 +154,7 @@ for (const width of [800, 1280]) {
         });
       });
       await archive.click();
-      const opening = await graph.boundingBox();
-      const before = await archive.boundingBox();
-      if (!opening || !before) throw new Error('Opening preview geometry is unavailable');
+      const { graph: opening, node: before } = await geometry();
       let panStartX = 0;
       let zoomStartWidth = before.width;
 
@@ -164,26 +174,20 @@ for (const width of [800, 1280]) {
         await page.mouse.move(opening.x + 3, opening.y + opening.height / 3);
         await page.mouse.down();
         await page.mouse.move(opening.x + 8, opening.y + opening.height / 3);
-        const dragging = await archive.boundingBox();
-        const draggingGraph = await graph.boundingBox();
-        if (!dragging || !draggingGraph) throw new Error('Dragging preview geometry is unavailable');
+        const { node: dragging, graph: draggingGraph } = await geometry();
         panStartX = dragging.x - draggingGraph.x;
         await page.mouse.move(opening.x + 63, opening.y + opening.height / 3, { steps: 3 });
         await page.mouse.up();
       }
 
-      const afterGesture = await archive.boundingBox();
-      const afterGestureGraph = await graph.boundingBox();
-      if (!afterGesture || !afterGestureGraph) throw new Error('Adjusted preview geometry is unavailable');
+      const { node: afterGesture, graph: afterGestureGraph } = await geometry();
       await page.evaluate(() => {
         for (const animation of document.getAnimations()) animation.updatePlaybackRate(1);
       });
       // Observe beyond both the inspector opening and the zoom animation: an eventual
       // assertion alone could pass on the user's first frame before a later resize reset it.
       await page.waitForTimeout(400);
-      const settled = await archive.boundingBox();
-      const settledGraph = await graph.boundingBox();
-      if (!settled || !settledGraph) throw new Error('Settled preview geometry is unavailable');
+      const { node: settled, graph: settledGraph } = await geometry();
       expect(Math.abs(settledGraph.width - opening.width) + Math.abs(settledGraph.height - opening.height))
         .toBeGreaterThan(10);
       if (gesture === 'zoom' || gesture === 'locate-then-zoom') {
