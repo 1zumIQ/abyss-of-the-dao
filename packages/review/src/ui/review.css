@@ -632,6 +632,15 @@
   border-block-start: 0.0625rem solid var(--line);
 }
 
+/* In-flow analysis joins the drawer's flat sections; detached desktop columns
+   keep their own surfaces instead of a divider against the decision form. */
+@media (width < 64rem) {
+  .c-review-section--flat + .c-review-workspace__analysis:not(:empty) {
+    padding-block-start: var(--space-5);
+    border-block-start: 0.0625rem solid var(--line);
+  }
+}
+
 .c-review-relations {
   display: grid;
   gap: var(--space-4);
