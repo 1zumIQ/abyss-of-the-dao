@@ -212,6 +212,16 @@ it('reports an environment without containers, and sets nothing up in it', async
   expect(sandbox.bootstrapCheckout).not.toHaveBeenCalled();
 });
 
+it('refuses an incomplete sandbox copy when a listed derived view is missing', async () => {
+  const { agent, sandbox } = preparedAgent();
+  await expect(agent.prepareReview({
+    settings,
+    answerContext: { ...answerContext, derivedViews: [{ entryId: checkedEntryId, derivedViewId: 'webcrack' }] },
+    files: [{ path: 'INDEX.md', content: 'A listed derived view must exist.' }],
+  })).rejects.toThrow('missing');
+  expect(sandbox.bootstrapCheckout).not.toHaveBeenCalled();
+});
+
 it('refuses to prepare a review without a complete SDK publication', async () => {
   const incomplete = preparedAgent(sdkBucket({ 'MANIFEST.json': JSON.stringify(manifest), 'AGENTS.md': '# Agent' }));
   await expect(incomplete.agent.prepareReview({ settings, answerContext, files: [] })).rejects.toThrow('docs/rules.md');
@@ -267,6 +277,17 @@ it('runs the gate checks on a draft of the answer', async () => {
     problems: [expect.stringContaining('line 1 has 12 columns, so a column there can be at most 13')],
   });
   await expect(run({ overview: 'Reviewed.' })).resolves.toMatchObject({ ok: false });
+  // All invalid citations are reported in answer order, even with a valid comment between them.
+  await expect(run({
+    ...draft(13),
+    comments: [draft(40).comments[0], draft(13).comments[0], {
+      ...draft(13).comments[0],
+      location: { startLine: 2, startColumn: 1, endLine: 2, endColumn: 1 },
+    }],
+  })).resolves.toEqual({
+    ok: false,
+    problems: [expect.stringMatching(/^Comment 1 .*line 1 has 12 columns/u), expect.stringMatching(/^Comment 3 .*empty/u)],
+  });
 });
 
 it('offers a review turn only its tools, with the prepared model, budget and instructions', async () => {
