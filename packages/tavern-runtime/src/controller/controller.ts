@@ -3,6 +3,7 @@ import {
   WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
   WORKSHOP_TAVERN_READ_LIMITS,
   WorkshopTavernSnapshotLimitError,
+  countWorkshopTavernSnapshotRecords,
   encodeWorkshopTavernSnapshotBytes,
   workshopTavernHostMessageDataSchemaV5,
   type WorkshopTavernApplyPlanV2,
@@ -12,7 +13,8 @@ import {
   type WorkshopTavernFrameMessage,
   type WorkshopTavernHostMessage,
   type WorkshopTavernRegistrySnapshotTransferV1,
-  type WorkshopTavernSnapshotV5,
+  type WorkshopTavernSnapshotKnownNoticeV1,
+  type WorkshopTavernSnapshotV4,
 } from '@daoyuan/domain/tavern';
 import {
   WorkshopDymodVerificationError,
@@ -40,6 +42,7 @@ import {
   inspectManagedWorldbook,
   isPrimaryWorldbookMissing,
   inventoryMaps,
+  readCharacterWorldbook,
   validateExistingInventory,
   validateRecoverableInventory,
   createSnapshotProjection,
@@ -80,7 +83,6 @@ import {
   type SessionInvalidationReason,
 } from './failure-diagnostic';
 
-const THIRD_PARTY_ENTRY_EVIDENCE_LIMIT = 16;
 type Emit = (message: WorkshopTavernHostMessage) => void;
 type HostMessageBody =
   WorkshopTavernHostMessage extends infer Message
@@ -434,9 +436,7 @@ export class WorkshopTavernController {
       optionalCaptures,
     ] = await Promise.all([
       Promise.all([...projectedWorldbookNames].map(
-        (name) => reader.readWorldbook(name, {
-          skipUnusableEntries: name !== ownership.managed?.name,
-        }),
+        (name) => readCharacterWorldbook(reader, name, ownership.managed?.name),
       )),
       reader.captureCharacterRegexes(),
       // Required content when the host can install scripts, like character Regex.
@@ -479,11 +479,21 @@ export class WorkshopTavernController {
           regexExecution: false,
           scriptExecution: false,
         });
+    // Only the primary book may leave entries out; the managed book is read whole.
+    const primaryWorldbook = worldbooks.find(({ name }) => name === scan.bindings.primary);
     let state: CapturedWorkshopTavernState = Object.freeze({
       ...scan,
       worldbooks: Object.freeze(worldbooks),
       regexes: Object.freeze(regexes),
       externalRegexes: Object.freeze([]),
+      unusableItems: Object.freeze([
+        ...(primaryWorldbook?.unusableItems ?? []).map((item) => (
+          Object.freeze({ ...item, scope: 'primaryWorldbook' as const })
+        )),
+        ...characterRegexCapture.unusableItems.map((item) => (
+          Object.freeze({ ...item, scope: 'characterRegexes' as const })
+        )),
+      ]),
       scriptTrees: characterScriptCapture?.trees ?? Object.freeze([]),
       environment,
       coverage: Object.freeze({
@@ -499,22 +509,7 @@ export class WorkshopTavernController {
         scriptExecution: environmentCoverage.scriptExecution,
       }),
     });
-    const diagnostics: WorkshopTavernSnapshotV5['diagnostics'] = [...ownership.diagnostics];
-    const skippedEntries = worldbooks.flatMap((worldbook) => worldbook.skippedEntries ?? []);
-    const skippedRegexes = characterRegexCapture.skippedRegexes ?? [];
-    for (const [code, skipped] of [
-      ['third-party-worldbook-entries-skipped', skippedEntries],
-      ['third-party-regexes-skipped', skippedRegexes],
-    ] as const) {
-      if (skipped.length === 0) continue;
-      diagnostics.push({
-        code,
-        thirdPartyEntries: {
-          entries: skipped.slice(0, THIRD_PARTY_ENTRY_EVIDENCE_LIMIT),
-          omittedCount: Math.max(0, skipped.length - THIRD_PARTY_ENTRY_EVIDENCE_LIMIT),
-        },
-      });
-    }
+    const diagnostics: WorkshopTavernSnapshotKnownNoticeV1[] = [...ownership.diagnostics];
     if (scriptsUnreadable) diagnostics.push({ code: 'third-party-scripts-unreadable' });
     if (primaryWorldbookMissing) diagnostics.push({ code: 'primary-worldbook-missing' });
     let blocked = ownership.writeBlocked;
@@ -557,10 +552,7 @@ export class WorkshopTavernController {
       this.#createOpaqueId,
       diagnostics,
     );
-    const requiredEntryCount = snapshot.worldbookEntries.length
-      + snapshot.regexes.length
-      + snapshot.scripts.length;
-    if (requiredEntryCount > WORKSHOP_TAVERN_READ_LIMITS.entries) {
+    if (countWorkshopTavernSnapshotRecords(snapshot) > WORKSHOP_TAVERN_READ_LIMITS.entries) {
       throw new WorkshopTavernAdapterError({
         stage: 'snapshot-encoding',
         field: 'snapshot',
@@ -577,22 +569,28 @@ export class WorkshopTavernController {
         { cause: error },
       );
     }
-    // Keep optional scopes complete and admit them only after required content.
-    // The snapshot and CAS read set must describe the same captured coverage.
+    // Admit each optional scope whole, unusable items included, only after
+    // required content: a covered scope is accounted for item by item. The
+    // snapshot and CAS read set must describe the same captured coverage.
     for (const [scope, coverageKey, result] of [
       ['global', 'globalRegexes', globalRegexCapture],
       ['preset', 'presetRegexes', presetRegexCapture],
     ] as const) {
       if (result.status !== 'fulfilled') continue;
+      const { regexes: scopeRegexes, unusableItems } = result.value;
       if (
-        requiredEntryCount + snapshot.externalRegexes.length + result.value.length
+        countWorkshopTavernSnapshotRecords(snapshot) + scopeRegexes.length + unusableItems.length
           > WORKSHOP_TAVERN_READ_LIMITS.entries
       ) continue;
-      const candidate: WorkshopTavernSnapshotV5 = {
+      const candidate: WorkshopTavernSnapshotV4 = {
         ...snapshot,
         externalRegexes: [
           ...snapshot.externalRegexes,
-          ...result.value.map((regex) => ({ scope, regex })),
+          ...scopeRegexes.map((regex) => ({ scope, regex })),
+        ],
+        unusableItems: [
+          ...snapshot.unusableItems,
+          ...unusableItems.map((item) => ({ ...item, scope: coverageKey })),
         ],
         coverage: { ...snapshot.coverage, [coverageKey]: true },
       };
@@ -606,6 +604,7 @@ export class WorkshopTavernController {
     state = Object.freeze({
       ...state,
       externalRegexes: Object.freeze(snapshot.externalRegexes),
+      unusableItems: Object.freeze(snapshot.unusableItems),
       coverage: Object.freeze(snapshot.coverage),
     });
     return {

@@ -1,21 +1,86 @@
 import 'server-only';
 
-import { and, asc, eq, exists, lte, sql } from 'drizzle-orm';
+import { and, asc, eq, exists, lte, ne, notExists, sql } from 'drizzle-orm';
 
 import type { WorkshopDatabaseExecutor, WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import { runWorkshopTransaction } from '@daoyuan/database/workshop/server';
 import {
   WORKSHOP_PUBLICATION_MAX_RECOVERY_RESTARTS,
+  workshopPackageReleases,
   workshopPublicationAttempts,
   workshopRegistryPublicationRequests,
   workshopReleasePublications,
 } from '@daoyuan/database/workshop/schema';
 import {
   publicationAttemptLeaseExpiredFailureV1,
-  type WorkshopRegistryPublicationRecoveryService,
-} from '@daoyuan/publication/domain';
+  publicationExecutionFenceSchemaV1,
+} from '@daoyuan/publication/domain/attempt';
+import type { WorkshopRegistryPublicationRecoveryService } from '@daoyuan/publication/domain';
+import { recordFailure } from './drizzle-persistence/attempt-lifecycle';
 
 const RECOVERY_COOLDOWN_MINUTES = 5;
+const PRE_REGISTRY_SETTLEMENT_LIMIT = 10;
+
+/**
+ * No unresolved Registry writer/CAS exists, so expiry can revoke this generation
+ * without provider I/O or an automatic replay of the unchanged build. The
+ * publication lock serializes renewal, request preparation, finalization and
+ * manual retry. Keep both lifecycle updates in the caller's one transaction:
+ * interruption rolls them back and the next scheduled scan can try again.
+ */
+async function settleExpiredPreRegistryPublications(
+  transaction: WorkshopDatabaseTransaction,
+  environment: 'preview' | 'production',
+) {
+  const candidates = await transaction.select({
+    releasePublicationId: workshopReleasePublications.releasePublicationId,
+    attemptId: workshopPublicationAttempts.attemptId,
+    workflowRunId: workshopPublicationAttempts.workflowRunId,
+    generation: workshopPublicationAttempts.generation,
+  }).from(workshopReleasePublications).innerJoin(workshopPublicationAttempts, and(
+    eq(workshopPublicationAttempts.attemptId, workshopReleasePublications.activeAttemptId),
+    eq(workshopPublicationAttempts.releasePublicationId, workshopReleasePublications.releasePublicationId),
+    eq(workshopPublicationAttempts.workflowRunId, workshopReleasePublications.activeWorkflowRunId),
+    eq(workshopPublicationAttempts.generation, workshopReleasePublications.leaseGeneration),
+  )).where(and(
+    eq(workshopReleasePublications.status, 'running'),
+    eq(workshopPublicationAttempts.status, 'running'),
+    lte(workshopReleasePublications.leaseExpiresAt, sql`statement_timestamp()`),
+    lte(workshopPublicationAttempts.leaseExpiresAt, sql`statement_timestamp()`),
+    sql`${workshopReleasePublications.inputEnvelope} -> 'data' ->> 'environment' = ${environment}`,
+    // Failed requests are terminal pre-CAS history, not active writer work.
+    // Every other status still excludes settlement, regardless of its attempt.
+    notExists(transaction.select({ id: workshopRegistryPublicationRequests.requestId })
+      .from(workshopRegistryPublicationRequests).where(and(
+        eq(
+          workshopRegistryPublicationRequests.releasePublicationId,
+          workshopReleasePublications.releasePublicationId,
+        ),
+        ne(workshopRegistryPublicationRequests.status, 'failed'),
+      ))),
+    notExists(transaction.select({ id: workshopPackageReleases.releaseId })
+      .from(workshopPackageReleases).where(eq(
+        workshopPackageReleases.releasePublicationId,
+        workshopReleasePublications.releasePublicationId,
+      ))),
+  )).orderBy(
+    asc(workshopReleasePublications.leaseExpiresAt),
+    asc(workshopReleasePublications.releasePublicationId),
+  ).limit(PRE_REGISTRY_SETTLEMENT_LIMIT).for('update', {
+    of: workshopReleasePublications,
+    skipLocked: true,
+  });
+
+  const fences = candidates.map(candidate => publicationExecutionFenceSchemaV1.parse(candidate));
+  for (const fence of fences) {
+    const result = await recordFailure(transaction, {
+      ...fence,
+      failure: publicationAttemptLeaseExpiredFailureV1,
+    });
+    if (!result.ok) throw new Error('Workshop pre-Registry settlement lost its locked fence');
+  }
+  return fences;
+}
 
 type ExpiredPublicationWorkflow = Readonly<{
   kind: 'eligible';
@@ -68,7 +133,7 @@ async function readAttempt(
   return rows[0] ?? null;
 }
 
-async function readCandidate(
+export async function readExpiredPublicationWorkflowHead(
   transaction: WorkshopDatabaseTransaction,
   environment: 'preview' | 'production',
 ): Promise<ExpiredPublicationWorkflowHead | null> {
@@ -123,19 +188,12 @@ async function readCandidate(
   });
 }
 
-export function readExpiredPublicationWorkflowHead(
-  transaction: WorkshopDatabaseTransaction,
-  environment: 'preview' | 'production',
-): Promise<ExpiredPublicationWorkflowHead | null> {
-  return readCandidate(transaction, environment);
-}
-
 export async function claimExpiredPublicationWorkflow(
   transaction: WorkshopDatabaseTransaction,
   environment: 'preview' | 'production',
   expected: ExpiredPublicationWorkflow,
 ): Promise<'claimed' | 'cooldown' | 'settle_exhausted' | 'lost'> {
-  const current = await readCandidate(transaction, environment);
+  const current = await readExpiredPublicationWorkflowHead(transaction, environment);
   if (
     current?.kind !== 'eligible'
     || current.requestId !== expected.requestId
@@ -194,6 +252,11 @@ export function createWorkshopPublicationRecoveryService(
 ) {
   const databaseEnvironment = { DAOYUAN_ENVIRONMENT: environment };
   return Object.freeze({
+    settleExpiredPreRegistry: () => execute((database) => runWorkshopTransaction(
+      database,
+      'publication_recovery_settle_pre_registry',
+      (transaction) => settleExpiredPreRegistryPublications(transaction, environment),
+    ), databaseEnvironment),
     readExpiredHead: () => execute((database) => runWorkshopTransaction(
       database,
       'publication_recovery_read',

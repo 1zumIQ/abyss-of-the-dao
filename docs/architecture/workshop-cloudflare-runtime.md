@@ -54,7 +54,32 @@ Pointer ordinary GET keeps 60-second shared policy/browser revalidation, strong 
 
 `pnpm workshop:smoke:revalidation:preview` (or `:production`) warms HTML and full-navigation RSC before one shared Registry Queue trigger. Each representation must establish a same-colo `HIT -> MISS|EXPIRED -> HIT` transition after that trigger; the RSC probe uses `?_rsc`, `Accept: text/x-component` and `RSC: 1`, and rejects an HTML response even if its cache header reports a hit. Without options the trigger is a forced full reconciliation of `/workshop`. With `--request <id> --page <path> --control <path>` it wakes the consumer for one committed Registry request and also requires the control page to stay cached, proving scoped page invalidation; see the [scoped smoke contract](./workshop-cache-invalidation.md#refresh-failure-and-mixed-version-behavior).
 
-Four cleanup queues cover asset expiry, asset GC, publication cleanup and Script Review report cleanup (WORKSHOP_SCRIPT_REVIEW_REPORT_CLEANUP_QUEUE, which deletes the report objects an unpublished package's deletion hands off); a separate Registry metadata queue owns publication wake-up. Business ledger commits precede send. Normal drain immediately continues through queue; Cron repairs outbox/overdue/renewal, not a parallel state store. Ten-minute recovery only handles stopped expired executions under fence/cooldown/attempt bounds. Scheduled/workflow/background tasks retain typed error/privacy boundaries and never rely on request lifetime for durable result.
+Four cleanup queues cover asset expiry, asset GC, publication cleanup and Script Review report cleanup (WORKSHOP_SCRIPT_REVIEW_REPORT_CLEANUP_QUEUE, which deletes the report objects an unpublished package's deletion hands off); a separate Registry metadata queue owns publication wake-up. Business ledger commits precede send. Normal drain immediately continues through queue; Cron repairs outbox/overdue/renewal, not a parallel state store. Ten-minute recovery handles expired executions under lease/generation fences; executor restarts require stopped provider status and cooldown/attempt bounds. Scheduled/workflow/background tasks retain typed error/privacy boundaries and never rely on request lifetime for durable result.
+
+Publication recovery also settles up to ten expired pre-Registry executions per
+tick, without restarting their builds or depending on provider status/readback.
+Both the publication and its exact active attempt must have expired leases, and
+no non-failed Registry request or release may exist for that publication. Failed
+Registry requests are terminal pre-CAS history and do not block settlement of a
+later manual retry that stops before preparing its own request. Under the shared
+publication lock, one transaction records both as failed with
+`PUBLICATION_EXECUTION_LEASE_EXPIRED`, preserving the attempt's generation, run
+and lease history. This reports lost execution authority, not an inferred
+provider/OOM cause. Interruption rolls back both changes; later scans retry the
+settlement, not the build. A late worker loses its fence unless its renewal or
+Registry preparation won the lock first. Reviewer-authorized, idempotent manual
+retry remains available and claims a new generation. Unresolved requests, including
+pending requests behind another writer, remain in Registry-owned recovery; this
+settlement never bypasses its serial writer or CAS.
+
+The same tick then examines the expired Registry head. Its exact Workflow must
+be errored or terminated before a bounded restart or exhausted settlement is
+allowed. Exhausted settlement stays with the Registry owner: a building head
+records a fenced failure; a ready snapshot commits forward or reconciles an
+already-switched pointer; uncertain pointer state remains unsettled. Before
+settlement, recovery durably sends the existing `request_committed` wake-up so
+the Queue owns cache-refresh retries even if the settlement response is lost.
+See [Registry cache invalidation](./workshop-cache-invalidation.md) for that handoff.
 
 Preview cache readback on 2026-10-12 proved public directory/configuration/API HIT→MISS→HIT, query identity isolation and pointer conditional 304/BYPASS followed by 200/HIT. Production cache buckets were precreated without production rollout. This is verification evidence, not standing deployment authority.
 
