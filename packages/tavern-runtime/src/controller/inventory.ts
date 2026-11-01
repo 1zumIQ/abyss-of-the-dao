@@ -1,7 +1,8 @@
 import {
   parseWorkshopManagedEntryMarkerV1,
   type WorkshopTavernObservedRegexV1,
-  type WorkshopTavernSnapshotV5,
+  type WorkshopTavernSnapshotKnownNoticeV1,
+  type WorkshopTavernSnapshotV4,
   type WorkshopTavernOwnershipEvidence,
 } from '@daoyuan/domain/tavern';
 
@@ -13,6 +14,7 @@ import type {
   WorkshopTavernCharacterRegexCapture,
   WorkshopTavernCharacterScriptCapture,
   WorkshopTavernOwnershipScan,
+  WorkshopTavernWorldbookProjection,
 } from '../adapters';
 import {
   decodeWorkshopTavernBindingEntry,
@@ -69,7 +71,7 @@ export type CaptureRecord = Readonly<{
   characterRegexCapture: WorkshopTavernCharacterRegexCapture;
   /** Null when the host cannot read and install Tavern Helper scripts. */
   characterScriptCapture: WorkshopTavernCharacterScriptCapture | null;
-  snapshot: WorkshopTavernSnapshotV5;
+  snapshot: WorkshopTavernSnapshotV4;
   snapshotBytes: Uint8Array;
   characterId: string;
   installationId: string;
@@ -82,16 +84,16 @@ export type CaptureRecord = Readonly<{
 
 function observedWorldbookEntry(
   entry: WorkshopTavernHostWorldbookEntry,
-): WorkshopTavernSnapshotV5['worldbookEntries'][number]['entry'] {
+): WorkshopTavernSnapshotV4['worldbookEntries'][number]['entry'] {
   const observed = { ...entry };
   delete observed.extra;
   return observed;
 }
 
-export function findWorldbook(
-  state: CapturedWorkshopTavernState,
+export function findWorldbook<Worldbook extends Readonly<{ name: string }>>(
+  state: Readonly<{ worldbooks: readonly Worldbook[] }>,
   name: string,
-) {
+): Worldbook | undefined {
   return state.worldbooks.find((worldbook) => worldbook.name === name);
 }
 
@@ -104,15 +106,28 @@ export function isPrimaryWorldbookMissing(
   return primary !== null && primary !== managedName && !scan.worldbookNames.includes(primary);
 }
 
+/**
+ * Reads a book the character uses. Only a book Workshop does not manage may
+ * leave out entries it cannot represent: every managed entry is part of the
+ * installation.
+ */
+export function readCharacterWorldbook(
+  reader: ReturnType<WorkshopTavernAdapter['createReadScope']>,
+  name: string,
+  managedName: string | undefined,
+): Promise<WorkshopTavernWorldbookProjection> {
+  return reader.readWorldbook(name, { skipUnusableEntries: name !== managedName });
+}
+
 export function inspectManagedWorldbook(
   state: WorkshopTavernOwnershipScan,
 ): Readonly<{
   managed: ManagedWorldbook | null;
-  diagnostics: WorkshopTavernSnapshotV5['diagnostics'];
+  diagnostics: readonly WorkshopTavernSnapshotKnownNoticeV1[];
   ownershipBlocked: boolean;
   writeBlocked: boolean;
 }> {
-  const diagnostics: Array<WorkshopTavernSnapshotV5['diagnostics'][number]> = [];
+  const diagnostics: WorkshopTavernSnapshotKnownNoticeV1[] = [];
   const ownershipCandidates: ManagedWorldbook[] = [];
   let ownershipBlocked = false;
   const candidateEvidence: WorkshopTavernOwnershipEvidence['candidates'] = [];
@@ -293,14 +308,14 @@ export function inventoryMaps(ledger: WorkshopTavernInstallationLedger) {
 
 /** The captured top-level scripts, which are the only scripts Workshop installs. */
 export function capturedTopLevelScripts(
-  state: CapturedWorkshopTavernState,
+  state: Pick<CapturedWorkshopTavernState, 'scriptTrees'>,
 ): readonly WorkshopTavernObservedScriptV1[] {
   return state.scriptTrees.flatMap((item) => item.kind === 'script' ? [item.script] : []);
 }
 
 /** How often each ID occurs anywhere in the captured character collection. */
 export function capturedScriptIdCounts(
-  state: CapturedWorkshopTavernState,
+  state: Pick<CapturedWorkshopTavernState, 'scriptTrees'>,
 ): ReadonlyMap<string, number> {
   const counts = new Map<string, number>();
   for (const item of state.scriptTrees) {
@@ -576,9 +591,7 @@ async function readRuntimeContent(
   const managed = ownership.managed;
   const primary = scan.bindings.primary === null || isPrimaryWorldbookMissing(scan, managed?.name)
     ? null
-    : await reader.readWorldbook(scan.bindings.primary, {
-        skipUnusableEntries: scan.bindings.primary !== managed?.name,
-      });
+    : await readCharacterWorldbook(reader, scan.bindings.primary, managed?.name);
   const enabledBuiltinEntries = primary?.entries.filter((entry) => entry.enabled) ?? [];
   const enabledBuiltinEntryUids = enabledBuiltinEntries.map((entry) => entry.uid);
   const builtinPrimaryKeys = new Map(enabledBuiltinEntries.map((entry) => [
@@ -657,16 +670,24 @@ function appendSource(
   return id;
 }
 
+/** Observed and prospective snapshots share the same content projection. */
+type SnapshotProjectionState = Pick<CapturedWorkshopTavernState,
+  'bindings' | 'cardName' | 'regexes' | 'scriptTrees' | 'externalRegexes'
+  | 'unusableItems' | 'coverage' | 'environment'
+> & Readonly<{
+  worldbooks: readonly Pick<WorkshopTavernWorldbookProjection, 'name' | 'entries'>[];
+}>;
+
 export function createSnapshotProjection(
-  state: CapturedWorkshopTavernState,
-  managed: ManagedWorldbook | null,
+  state: SnapshotProjectionState,
+  managed: Pick<ManagedWorldbook, 'name' | 'ledger' | 'componentSelection'> | null,
   inventory: ReturnType<typeof inventoryMaps> | null,
   snapshotId: string,
   sources: Map<string, Source>,
   createOpaqueId: () => string,
-  diagnostics: WorkshopTavernSnapshotV5['diagnostics'],
-): WorkshopTavernSnapshotV5 {
-  const worldbookEntries: WorkshopTavernSnapshotV5['worldbookEntries'][number][] = [];
+  diagnostics: readonly WorkshopTavernSnapshotV4['diagnostics'][number][],
+): WorkshopTavernSnapshotV4 {
+  const worldbookEntries: WorkshopTavernSnapshotV4['worldbookEntries'][number][] = [];
   const primary = state.bindings.primary
     ? findWorldbook(state, state.bindings.primary)
     : undefined;
@@ -744,8 +765,9 @@ export function createSnapshotProjection(
     regexes,
     scripts,
     externalRegexes: [...state.externalRegexes],
+    unusableItems: [...state.unusableItems],
     coverage: state.coverage,
     environment: state.environment,
-    diagnostics,
+    diagnostics: [...diagnostics],
   };
 }

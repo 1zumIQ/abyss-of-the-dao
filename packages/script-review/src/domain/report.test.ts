@@ -124,9 +124,16 @@ describe('Script Review report codec', () => {
     expect(scriptReviewReportIsComplete(failed)).toBe(false);
   });
 
-  it('allows skipping only webcrack, its derived scan and a bypassed Agent', () => {
+  it('allows skipping only webcrack, its derived scan, classification left to the Agent and a bypassed Agent', () => {
     const report = completedReport();
     expect(accepts({ ...report, stages: withStages(report, { original_scan: 'not_applicable' }) }))
+      .toBe(false);
+    const delegated = { ...report, stages: withStages(report, { classification: 'not_applicable' }), classification: null };
+    expect(accepts(delegated)).toBe(true);
+    expect(scriptReviewReportIsComplete(delegated)).toBe(true);
+    // Classification left to the Agent records no scores, so it can never bypass the Agent.
+    const bypassed = bypassedReport();
+    expect(accepts({ ...bypassed, stages: withStages(bypassed, { classification: 'not_applicable' }), classification: null }))
       .toBe(false);
     expect(accepts({ ...report, stages: withStages(report, { derived_scan: 'succeeded' }) }))
       .toBe(false);

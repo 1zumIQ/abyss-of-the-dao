@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type APIResponse, type Page } from '@playwright/test';
 
 type RscRequest = {
   pathname: string;
@@ -169,13 +169,34 @@ test.describe('production Workshop navigation prefetch budget', () => {
     if (typeof packageId !== 'string' || packageId.length === 0) {
       throw new Error('The public directory has no package to test');
     }
-    const packagePage = await request.get(
-      `/workshop/packages/${encodeURIComponent(packageId)}?_rsc`,
-      { headers: { RSC: '1' } },
-    );
-    expect(packagePage.status()).toBe(200);
-    expect(packagePage.headers()['cache-control']).toContain('max-age=0');
-    expect(packagePage.headers()['cache-control']).toContain('must-revalidate');
+    // Response Store admission is asynchronous; cold MISS responses are no-store.
+    const packageResponses: APIResponse[] = [];
+    await expect.poll(async () => {
+      const response = await request.get(
+        `/workshop/packages/${encodeURIComponent(packageId)}?_rsc`,
+        { headers: { RSC: '1' } },
+      );
+      packageResponses.push(response);
+      return response.headers()['x-vinext-cache'];
+    }, { timeout: 10_000, message: 'Public package RSC must become a reusable cache HIT' }).toBe('HIT');
+
+    // Check every sample outside the retrying assertion: a safe HIT must not hide
+    // an unsafe earlier MISS or an unexpected response.
+    for (const response of packageResponses) {
+      expect(response.status()).toBe(200);
+      const cacheStatus = response.headers()['x-vinext-cache'];
+      const cacheControl = response.headers()['cache-control']?.split(',')
+        .map(directive => directive.trim().toLowerCase()) ?? [];
+      expect(['MISS', 'HIT']).toContain(cacheStatus);
+      expect(cacheControl).toContain('must-revalidate');
+      if (cacheStatus === 'MISS') {
+        expect(cacheControl).toContain('no-store');
+      } else {
+        expect(cacheControl).toContain('private');
+        expect(cacheControl).toContain('max-age=0');
+        expect(cacheControl).not.toContain('no-store');
+      }
+    }
 
     const authoring = await request.get('/workshop/dashboard?_rsc', {
       headers: { RSC: '1' },

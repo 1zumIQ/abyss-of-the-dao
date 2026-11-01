@@ -523,6 +523,11 @@ describe('Workshop RegistrySnapshot protocol v1', () => {
         utf8Encoder.encode('{"schemaVersion":2,"schemaVersion":1}'),
         'duplicate-object-key',
       ],
+      [
+        'escaped duplicate key with an identical value',
+        utf8Encoder.encode('{"schemaVersion":1,"\\u0073chemaVersion":1}'),
+        'duplicate-object-key',
+      ],
       ['leading whitespace', utf8Encoder.encode(` ${canonicalDescriptor}`), 'non-canonical-json'],
       ['member order', utf8Encoder.encode(JSON.stringify(descriptor)), 'non-canonical-json'],
       ['pretty JSON', utf8Encoder.encode(JSON.stringify(descriptor, null, 2)), 'non-canonical-json'],

@@ -1293,6 +1293,29 @@ function withMaximumAssetInventory(
   };
 }
 
+/** Expire the exact paired lease without reordering attempt history. */
+async function expirePublicationLeases(attemptId: string = ids.initialAttempt): Promise<void> {
+  await withReplicaFixtureWrites(testDatabase.database, async () => {
+    await testDatabase.database.query(`
+      update workshop_publication_attempts
+      set started_at = created_at,
+        lease_acquired_at = created_at,
+        lease_renewed_at = created_at,
+        lease_expires_at = created_at + interval '1 millisecond'
+      where attempt_id = $1
+    `, [attemptId]);
+    await testDatabase.database.query(`
+      update workshop_release_publications publication
+      set lease_acquired_at = attempt.lease_acquired_at,
+        lease_renewed_at = attempt.lease_renewed_at,
+        lease_expires_at = attempt.lease_expires_at
+      from workshop_publication_attempts attempt
+      where publication.release_publication_id = attempt.release_publication_id
+        and attempt.attempt_id = $1
+    `, [attemptId]);
+  });
+}
+
 async function readPublicationStatus(releasePublicationId: string) {
   const result = await inTransaction((transaction) => (
     createDrizzleWorkshopPublicationPersistence().readStatus(
@@ -1351,6 +1374,7 @@ export {
   createObservableStepService,
   ids,
   initialPublicationAddress,
+  expirePublicationLeases,
   publishPreparedAssets,
   readPublicationStatus,
   inTransaction,

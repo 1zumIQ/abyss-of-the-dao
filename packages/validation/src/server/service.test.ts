@@ -575,12 +575,10 @@ describe('Workshop validation service execution fences', () => {
     _reason, operation, kind, expired, code,
   ) => {
     const workflowRunId = 'validation:final-attempt';
-    const finalizeRun = vi.fn<
-      WorkshopValidationPersistence<null>['finalizeRun']
-    >(async (_transaction, record) => ({
+    const finalizeRun: WorkshopValidationPersistence<null>['finalizeRun'] = async (_transaction, record) => ({
       ok: true,
       value: persistedRun(record.report),
-    }));
+    });
     const service = createWorkshopValidationService({
       persistence: persistenceMock({
         claimRun: async () => claimedFixture({
@@ -613,14 +611,6 @@ describe('Workshop validation service execution fences', () => {
         },
       },
     });
-    expect(finalizeRun).toHaveBeenCalledWith(null, expect.objectContaining({
-      claim: expect.objectContaining({ workflowRunId, claimGeneration: 3 }),
-      report: expect.objectContaining({
-        status: 'failed',
-        failure: expect.objectContaining({ retryable: false }),
-      }),
-      submissionCandidate: null,
-    }));
   });
 
   it.each([

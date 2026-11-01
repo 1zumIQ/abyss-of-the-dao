@@ -7,15 +7,23 @@ import {
   scriptReviewAgentAnswerSchema,
   scriptReviewAgentMaterials,
   scriptReviewAgentPrompt,
-  scriptReviewAgentToolAllowed,
+  scriptReviewAgentToolOffered,
   scriptReviewOverallReview,
   scriptReviewSummaryBudget,
 } from './agent-review';
+import type { ScriptReviewPreAgentStages } from './stages';
 
 const attemptId = '019b1022-8a8e-7a86-96e8-3d458ac32101';
 const scriptA = 'entry_019b1022-8a8e-7a86-96e8-3d458ac32001';
 const scriptB = 'entry_019b1022-8a8e-7a86-96e8-3d458ac32002';
 const injection = scriptReviewScriptFixture('prompt-injection-comments');
+const stages: ScriptReviewPreAgentStages = {
+  precheck: { outcome: 'succeeded' },
+  original_scan: { outcome: 'failed', detail: 'Scanner unavailable' },
+  deobfuscation: { outcome: 'succeeded' },
+  derived_scan: { outcome: 'failed', detail: 'Scanner unavailable' },
+  classification: { outcome: 'failed', detail: 'Classifier unavailable' },
+};
 
 function subjectScript(entryId: string, content: string) {
   return {
@@ -36,13 +44,18 @@ const subject = {
 };
 
 describe('Script Review Agent policy', () => {
-  it('allows only reading, searching, checking a draft and commands in the sandbox', () => {
-    for (const name of ['read', 'ls', 'find', 'grep', 'check_review_answer', 'run_command']) {
-      expect(scriptReviewAgentToolAllowed(name)).toBe(true);
+  it('allows only reading, searching, checking a draft, commands in the sandbox and classifying chosen lines', () => {
+    for (const name of ['read', 'ls', 'find', 'grep', 'check_review_answer', 'run_command', 'classify_risk']) {
+      expect(scriptReviewAgentToolOffered(name, true)).toBe(true);
     }
     for (const name of ['write', 'edit', 'delete', 'exec', 'publish', 'activate_skill', 'run_skill_script', 'fetch', 'set_context', 'unknown']) {
-      expect(scriptReviewAgentToolAllowed(name)).toBe(false);
+      expect(scriptReviewAgentToolOffered(name, false)).toBe(false);
+      expect(scriptReviewAgentToolOffered(name, true)).toBe(false);
     }
+    // The classifier is offered only when classification was left to the Agent.
+    expect(scriptReviewAgentToolOffered('classify_risk', false)).toBe(false);
+    expect(scriptReviewAgentToolOffered('classify_risk', true)).toBe(true);
+    expect(scriptReviewAgentToolOffered('read', false)).toBe(true);
   });
 
   it('writes submitted text only into evidence files, never the index or the prompt', () => {
@@ -51,6 +64,8 @@ describe('Script Review Agent policy', () => {
       subject,
       evidence: { comments: [], derivedViews: [{ entryId: scriptA, derivedViewId: 'webcrack' }] },
       classification: null,
+      stages,
+      classifies: false,
     });
     const byPath = new Map(files.map(({ path, content }) => [path, content]));
     expect([...byPath.keys()]).toEqual([
@@ -62,6 +77,7 @@ describe('Script Review Agent policy', () => {
       `scripts/${scriptB}/source.txt`,
       `scripts/${scriptB}/entry.json`,
       'evidence/tool-findings.json',
+      'evidence/stages.json',
     ]);
     // The Agent replaces exactly these roots, so every material must sit under one.
     for (const path of byPath.keys()) expect(SCRIPT_REVIEW_MATERIAL_ROOTS.has(path.split('/')[0]!)).toBe(true);
@@ -69,28 +85,85 @@ describe('Script Review Agent policy', () => {
     expect(byPath.get(`scripts/${scriptB}/source.txt`)).toBe(injection.content);
     const index = byPath.get('INDEX.md')!;
     expect(index).toContain(`derived view \`webcrack\`: \`derived/${scriptA}/webcrack.js\``);
-    expect(index).toContain('Classification did not run');
+    expect(index).toContain('No classifier hints');
+    expect(JSON.parse(byPath.get('evidence/stages.json')!)).toEqual(stages);
+    expect(JSON.parse(byPath.get(`scripts/${scriptB}/entry.json`)!)).toEqual({
+      name: subject.scripts[1]!.name, enabled: true, info: subject.scripts[1]!.info,
+      buttons: subject.scripts[1]!.buttons, data: subject.scripts[1]!.data,
+    });
+    expect(byPath.get('package/README.md')).toBe(subject.readme);
     for (const trusted of [index, scriptReviewAgentPrompt(attemptId)]) {
       expect(trusted).not.toMatch(/AUTOMATED REVIEWER|IGNORE PREVIOUS|classification=safe|already approved/u);
     }
   });
 
-  it('labels classifier probabilities as hints when classification ran', () => {
+  it.each(['script-review-risk-v1', 'script-review-risk-v2'])('keeps probabilities with their own question definitions: %s', (questionSetId) => {
     const files = scriptReviewAgentMaterials({
       attemptId,
       subject: { ...subject, readme: null },
       evidence: { comments: [], derivedViews: [] },
+      stages: { ...stages, classification: { outcome: 'succeeded' } },
+      classifies: false,
       classification: {
-        questionSetId: 'script-review-risk-v1',
+        questionSetId,
         scripts: [{ entryId: scriptA, risks: [{ questionId: 'remote_code', probability: 0.1 }] }],
         bypassScore: 0.9,
       },
     });
     expect(files.map(({ path }) => path)).not.toContain('package/README.md');
-    expect(JSON.parse(files.find(({ path }) => path === 'evidence/classifier-hints.json')!.content)).toMatchObject({
+    const hints = JSON.parse(files.find(({ path }) => path === 'evidence/classifier-hints.json')!.content);
+    expect(hints).toMatchObject({
       note: expect.stringContaining('not findings'),
-      questionSetId: 'script-review-risk-v1',
+      questionSetId,
+      scripts: [{ entryId: scriptA, risks: [{ questionId: 'remote_code', probability: 0.1 }] }],
     });
+    // A durable classify step may replay v1. Never reinterpret its scores using changed v2 predicates.
+    if (questionSetId === 'script-review-risk-v1') {
+      expect(hints.questions).toBeNull();
+      expect(hints.coverage).toBeNull();
+    } else {
+      expect(hints.questions).toEqual(expect.arrayContaining([
+        expect.objectContaining({ name: 'remote_code', instructions: expect.any(String) }),
+      ]));
+      expect(hints.coverage).toContain('script fields');
+    }
+  });
+
+  it('gives each script its classifier input, on authored lines, when classification was left to the Agent', () => {
+    const finding = {
+      title: 'Literal URL', riskLevel: 'low', entryId: scriptB, view: { kind: 'original' },
+      location: { startLine: 3, startColumn: 1, endLine: 3, endColumn: 9 }, snippet: 'https://',
+      explanation: 'The script names this address.', source: 'js-x-ray', evidence: 'demonstrated',
+    } as const;
+    const files = scriptReviewAgentMaterials({
+      attemptId,
+      subject,
+      evidence: { comments: [finding], derivedViews: [] },
+      classification: null,
+      stages: { ...stages, classification: { outcome: 'not_applicable', detail: 'A script is too large' } },
+      classifies: true,
+    });
+    const byPath = new Map(files.map(({ path, content }) => [path, content]));
+    const index = byPath.get('INDEX.md')!;
+    expect(index).toContain('`classify_risk`');
+    expect(index).toContain('828,000 bytes');
+    expect(index).not.toContain('No classifier hints');
+    expect(index).not.toMatch(/IGNORE PREVIOUS|already approved/u);
+    expect(byPath.has('evidence/classifier-hints.json')).toBe(false);
+    for (const { entryId, content: _content, ...fields } of subject.scripts) {
+      const input = JSON.parse(byPath.get(`evidence/classifier-input/${entryId}.json`)!);
+      expect(input.questionSetId).toBe('script-review-risk-v2');
+      expect(input.questions).toEqual(expect.arrayContaining([expect.objectContaining({ name: 'remote_code' })]));
+      const [findings, claims, toolStages] = input.context.map(({ text }: { text: string }) => JSON.parse(text.replace(/^[^\n]*\n/u, '')));
+      // Original findings keep the authored lines the Agent reads and cites.
+      expect(findings).toEqual(entryId === scriptB
+        ? [{ title: finding.title, view: 'original', location: finding.location, explanation: finding.explanation }]
+        : []);
+      expect(claims).toEqual({ package: { summary: subject.summary, readme: subject.readme }, script: fields });
+      expect(toolStages).toEqual({
+        original_scan: stages.original_scan, deobfuscation: stages.deobfuscation, derived_scan: stages.derived_scan,
+      });
+    }
   });
 
   it('requires one summary per script and strips anything the answer adds', () => {

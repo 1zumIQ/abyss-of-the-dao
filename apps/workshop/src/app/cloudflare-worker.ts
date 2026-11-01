@@ -69,7 +69,12 @@ const workshopCloudflareHandler = {
   async scheduled(controller, workerEnv, _context) {
     registerWorkshopObservability();
     if (controller.cron === '*/10 * * * *') {
-      await recoverWorkshopExpiredWorkflows(workerEnv);
+      await recoverWorkshopExpiredWorkflows(workerEnv, {
+        getRegistryPublicationRecovery: () => (
+          getWorkshopPublicationRegistryRuntime().recoveryService
+        ),
+        sendRegistryQueueMessage: publishWorkshopRegistryMetadataQueueMessage,
+      });
       return;
     }
     if (controller.cron !== '10 */2 * * *') {

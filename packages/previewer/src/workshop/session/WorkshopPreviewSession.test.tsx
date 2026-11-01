@@ -1963,6 +1963,23 @@ describe('Workshop preview React session boundary', () => {
     expect(screen.getAllByRole('alert')).toHaveLength(1);
   });
 
+  it.each(['prepare', 'apply'] as const)('keeps a snapshot capacity refusal visible and unreported during %s', async (phase) => {
+    resetTavernBridgeTestClient();
+    const failure = new WorkshopTavernBridgeActionError('verification-failed', false, {
+      stage: 'target-materialization', field: 'snapshot', reason: 'size-limit-exceeded',
+    });
+    const operation = phase === 'prepare' ? tavernBridge.client.prepareApply : tavernBridge.client.applyPrepared;
+    operation.mockRejectedValueOnce(failure);
+    renderTavernPreview({ createTavernApplyPlan: async () => tavernApplyDraft() });
+
+    fireEvent.click(screen.getByRole('button', { name: 'apply prepared preview' }));
+    await waitFor(() => expect(screen.getByTestId('apply-outcome')).toHaveTextContent(`${phase}-failed`));
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('read capacity limit');
+    expect(alert).not.toHaveTextContent(/retry/i);
+    expect(observability.reportWorkshopClientFailure).not.toHaveBeenCalled();
+  });
+
   it.each([
     ['temporarily-unavailable', "Installation content is temporarily unavailable"],
     ['authorization-required', 'sign in again'],
