@@ -12,7 +12,7 @@ import {
   type ScriptReviewClassifier,
   type ScriptReviewDecisionsRequest,
 } from './classifier';
-import { readScriptReviewStageSources, type ScriptReviewSourceReader } from './script-sources';
+import { readScriptReviewSubject, type ScriptReviewSubjectReader } from './script-sources';
 import {
   SCRIPT_REVIEW_MODEL_REQUEST_RETRY,
   SCRIPT_REVIEW_SOURCE_UNAVAILABLE,
@@ -64,11 +64,11 @@ function moduleStartLine(content: string, offset: number): number {
 
 /**
  * The classification stage asks the fixed risk questions of every script, one
- * Decisions request each, from its verified frozen source and its tool
- * findings. A script too large for the model is never sent or truncated: the
+ * Decisions request each, from its verified frozen source, authored fields,
+ * package claims, tool findings and check outcomes. Oversized input is never sent or truncated: the
  * stage is not attempted and the Agent reviews the submission unclassified.
  */
-export function createScriptReviewClassificationStage<Transaction>(options: ScriptReviewSourceReader<Transaction> & Readonly<{
+export function createScriptReviewClassificationStage<Transaction>(options: ScriptReviewSubjectReader<Transaction> & Readonly<{
   classifier: ScriptReviewClassifier;
   now?: () => number;
 }>): Pick<ScriptReviewStages, 'classify'> {
@@ -76,15 +76,18 @@ export function createScriptReviewClassificationStage<Transaction>(options: Scri
 
   return Object.freeze({
     async classify(input) {
-      const scripts = await readScriptReviewStageSources(options, input);
-      if (scripts === null) return { outcome: 'failed', failure: SCRIPT_REVIEW_SOURCE_UNAVAILABLE };
-      const requests: readonly ScriptRequest[] = scripts.map(({ entryId, content }) => {
+      const subject = await readScriptReviewSubject(options, input);
+      if (subject === null) return { outcome: 'failed', failure: SCRIPT_REVIEW_SOURCE_UNAVAILABLE };
+      const requests: readonly ScriptRequest[] = subject.scripts.map(({ entryId, content, ...fields }) => {
         const module = tavernHelperScriptModule(content);
         return {
           entryId,
           request: buildScriptReviewDecisionsRequest({
             code: module.code,
             startLine: moduleStartLine(content, module.offset),
+            fields,
+            package: { summary: subject.summary, readme: subject.readme },
+            stages: input.stages,
             findings: input.evidence.comments.filter((comment) => comment.entryId === entryId),
           }),
         };

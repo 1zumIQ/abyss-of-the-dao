@@ -120,25 +120,22 @@ function harness(options: Readonly<{
 /** A Workflow step whose prompt returns the turn's answer after the SDK's own schema validation. */
 function fakeStep(...results: readonly unknown[]) {
   const prompts: Parameters<ScriptReviewAgentStep['prompt']>[1][] = [];
-  const promptNames: string[] = [];
-  const sleeps: string[] = [];
   const step: ScriptReviewAgentStep = {
     do: async (_name, callback) => callback(),
-    async prompt(name, options) {
+    async prompt(_name, options) {
       prompts.push(options);
-      promptNames.push(name);
       const result = results[Math.min(prompts.length, results.length) - 1];
       if (result instanceof Error) throw result;
-      return options.output.parse(result);
+      const parsed = options.output.safeParse(result);
+      if (!parsed.success) {
+        throw Object.assign(new Error('Invalid answer', { cause: parsed.error }), { name: 'ThinkPromptValidationError' });
+      }
+      return parsed.data;
     },
-    async sleep(_name, duration) {
-      sleeps.push(duration);
-    },
+    sleep: async () => undefined,
   };
-  return { step, prompts, promptNames, sleeps };
+  return { step, prompts };
 }
-
-
 
 async function configuredSettings(stage: Pick<ScriptReviewStages, 'configureAgent'>) {
   const configuration = await stage.configureAgent(analysedInput);
@@ -156,6 +153,13 @@ async function review(
     scriptEntryIds: [scriptA, scriptB],
     evidence: { comments: [toolFinding], derivedViews },
     classification: null,
+    stages: {
+      precheck: { outcome: 'succeeded' },
+      original_scan: { outcome: 'succeeded' },
+      deobfuscation: { outcome: 'succeeded' },
+      derived_scan: { outcome: 'not_attempted', detail: 'Bypassed by an administrator' },
+      classification: { outcome: 'failed', detail: 'Classifier unavailable' },
+    },
     settings: await configuredSettings(stage),
   }, step);
 }
@@ -204,6 +208,10 @@ describe('Script Review Agent stage', () => {
     const prepared = vi.mocked(runtime.prepare).mock.calls[0]![0];
     expect(prepared.settings.model).toBe('openai/gpt-5.5');
     expect(prepared.files.map(({ path }) => path)).toContain(`scripts/${scriptB}/source.txt`);
+    expect(JSON.parse(prepared.files.find(({ path }) => path === 'evidence/stages.json')!.content)).toMatchObject({
+      derived_scan: { outcome: 'not_attempted', detail: 'Bypassed by an administrator' },
+      classification: { outcome: 'failed', detail: 'Classifier unavailable' },
+    });
     expect(prompts).toHaveLength(1);
     expect(prompts[0]).toMatchObject({ timeoutMinutes: 10 });
     expect(prompts[0]!.prompt).not.toMatch(/AUTOMATED REVIEWER|SYSTEM:/u);
@@ -231,37 +239,65 @@ describe('Script Review Agent stage', () => {
     });
   });
 
+  it('bounds a multibyte citation by bytes and marks the shortened report snippet', async () => {
+    const code = `const message = '${'道🌙'.repeat(1000)}';`;
+    const { stage } = harness({ derived: code });
+    const comment = agentComment({
+      entryId: scriptA, view: { kind: 'derived', derivedViewId: 'webcrack' },
+      location: { startLine: 1, startColumn: 1, endLine: 1, endColumn: code.length + 1 },
+      explanation: 'A long literal.',
+    });
+    const result = await review(stage, fakeStep(answer([comment])).step);
+    expect(result.outcome).toBe('succeeded');
+    if (result.outcome !== 'succeeded') return;
+    const [stored] = result.output.comments;
+    expect(stored!.snippet).toMatch(/^const message = '.*…$/u);
+    expect(new TextEncoder().encode(stored!.snippet).byteLength).toBeLessThanOrEqual(4096);
+    expect(stored!.explanation).toBe('A long literal. The snippet is shortened.');
+    expect(stored!.location).toEqual(comment.location);
+  });
+
   it.each([
     ['a line past the script', agentComment({ location: { startLine: 90, startColumn: 1, endLine: 90, endColumn: 4 } })],
     ['only whitespace', agentComment({ location: { startLine: 12, startColumn: 1, endLine: 12, endColumn: 1 } })],
     ['a derived view of another script', agentComment({ view: { kind: 'derived', derivedViewId: 'webcrack' } })],
   ])('fails retryably when a comment cites %s', async (_case, comment) => {
     const { stage } = harness();
-    await expect(review(stage, fakeStep(answer([comment])).step)).resolves.toEqual({
+    const fake = fakeStep(answer([comment]));
+    await expect(review(stage, fake.step)).resolves.toEqual({
       outcome: 'failed',
       failure: expect.objectContaining({ code: 'SCRIPT_REVIEW_AGENT_LOCATION_INVALID', retryable: true }),
     });
+    expect(fake.prompts).toHaveLength(3);
   });
 
   it('fails when a cited derived view is gone from the workspace', async () => {
     const { stage } = harness({ derived: null });
     const comment = agentComment({ entryId: scriptA, view: { kind: 'derived', derivedViewId: 'webcrack' } });
-    await expect(review(stage, fakeStep(answer([comment])).step)).resolves.toMatchObject({
+    const fake = fakeStep(answer([comment]));
+    await expect(review(stage, fake.step)).resolves.toMatchObject({
       failure: { code: 'SCRIPT_REVIEW_DERIVED_VIEW_MISSING', retryable: true },
     });
+    expect(fake.prompts).toHaveLength(1);
   });
 
-  it('reports a turn that ran out of time and surfaces any other turn failure', async () => {
+  it('surfaces an unexpected turn error', async () => {
     const { stage } = harness();
-    const timeout = Object.assign(new Error('waited 10 minutes'), { name: 'ThinkPromptTimeoutError' });
-    await expect(review(stage, fakeStep(timeout).step)).resolves.toMatchObject({
-      failure: { code: 'SCRIPT_REVIEW_AGENT_TIMEOUT', retryable: true },
-    });
-    const noAnswer = new Error('Model ended the turn without calling the think_final_answer tool');
-    await expect(review(stage, fakeStep(noAnswer).step)).rejects.toBe(noAnswer);
-    // An answer that skips a script fails the SDK's validation and is surfaced too.
+    const error = new Error('Unexpected runtime failure');
+    const fake = fakeStep(error);
+    await expect(review(stage, fake.step)).rejects.toBe(error);
+    expect(fake.prompts).toHaveLength(1);
+  });
+
+  it('lets the Agent correct a missing answer and a schema-invalid answer', async () => {
+    const { stage } = harness();
+    const noAnswer = Object.assign(new Error('Model ended the turn without calling the think_final_answer tool'), { name: 'ThinkPromptError' });
     const partial = { ...answer(), scripts: [answer().scripts[0]] };
-    await expect(review(stage, fakeStep(partial).step)).rejects.toThrow();
+    const fake = fakeStep(noAnswer, partial, answer());
+    await expect(review(stage, fake.step)).resolves.toMatchObject({ outcome: 'succeeded' });
+    expect(fake.prompts).toHaveLength(3);
+    expect(fake.prompts[1]!.prompt).toContain('without giving an answer');
+    expect(fake.prompts[2]!.prompt).toContain('scripts');
   });
 
   it('sends an answer with a bad citation back to the Agent, naming the problem', async () => {
@@ -269,25 +305,15 @@ describe('Script Review Agent stage', () => {
     const bad = { ...agentComment(), location: { startLine: 1, startColumn: 1, endLine: 1, endColumn: 100_000 } };
     const fake = fakeStep(answer([bad]), answer());
     await expect(review(stage, fake.step)).resolves.toMatchObject({ outcome: 'succeeded' });
-    expect(fake.promptNames).toEqual(['review', 'review round 2']);
+    expect(fake.prompts).toHaveLength(2);
     expect(fake.prompts[1]!.prompt).toMatch(/Comment 1 cites a location that does not resolve.*line 1 has \d+ columns/u);
-  });
-
-  it('keeps the citation failure once the returns are used up', async () => {
-    const { stage } = harness();
-    const bad = { ...agentComment(), location: { startLine: 100_000, startColumn: 1, endLine: 100_000, endColumn: 2 } };
-    const fake = fakeStep(answer([bad]));
-    await expect(review(stage, fake.step)).resolves.toMatchObject({
-      failure: { code: 'SCRIPT_REVIEW_AGENT_LOCATION_INVALID', retryable: true },
-    });
-    expect(fake.prompts).toHaveLength(3);
   });
 
   it('does not run a turn again that ran out of time', async () => {
     const { stage } = harness();
     const fake = fakeStep(Object.assign(new Error('waited'), { name: 'ThinkPromptTimeoutError' }));
     await expect(review(stage, fake.step)).resolves.toMatchObject({
-      failure: { code: 'SCRIPT_REVIEW_AGENT_TIMEOUT' },
+      outcome: 'failed', failure: { code: 'SCRIPT_REVIEW_AGENT_TIMEOUT', retryable: true },
     });
     expect(fake.prompts).toHaveLength(1);
   });

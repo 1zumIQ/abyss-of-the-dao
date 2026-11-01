@@ -191,6 +191,32 @@ decision does not wait for analysis, and no script-support package depends on
 capability that may later add advisory evidence for reviewers. Deterministic
 publishing validation and the human decision retain their existing authority.
 
+## Security review policy
+
+Script Review supports human security admission of submitted scripts to Workshop.
+Its primary target is malicious or unauthorized behavior distributed through the
+platform; concrete, consequential script vulnerabilities are secondary. Routine
+functional, compatibility and style review is outside its scope.
+
+- Each entry is self-contained, bundled JavaScript. Loading additional executable
+  code at runtime, including remote imports, fetched-code evaluation and injected
+  remote scripts, violates publishing policy. Existing host APIs remain available;
+  ordinary data requests are permitted.
+- Examine credential/private-data collection and external transmission, destructive
+  or unauthorized data changes, interference with the host or other scripts,
+  concealed payloads and attempts to manipulate review. Author descriptions help
+  establish purpose but do not authorize harm or override publishing rules.
+- Normal scoped variable/worldbook/chat updates, UI changes, encoded data,
+  minification and conditional behavior are not violations by themselves. Trace
+  actual triggers, data flows and effects before assigning security impact.
+- Scripts use the native Tavern Helper lifecycle and can affect the host. Installation
+  is character-scoped, but this does not sandbox script capabilities or establish
+  startup order. Disabling/uninstalling a script need not reverse earlier effects.
+- Authored source, initial data, buttons and package claims are review evidence.
+  Tools and classifier probabilities supply leads, not safety guarantees. Record
+  missing evidence and distinguish demonstrated behavior from hypotheses. The
+  human reviewer makes the publication decision.
+
 ## Preview, installation and local state
 
 Show scripts in the existing package entry inventory, configuration selection
