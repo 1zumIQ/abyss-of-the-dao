@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { createHash, generateKeyPairSync } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
@@ -6,6 +6,7 @@ import { buildDymodArchive } from '@daoyuan/rules/dymod-archive';
 import { createDymodTestBuild } from '@daoyuan/rules/testing/dymod-archive-fixtures';
 import { dymodManifestPayloadSourceSchemaV1, dymodManifestPayloadSourceSchemaV2, type DymodManifestWire } from '@daoyuan/domain/dymod/manifest-wire';
 import { readVerifiedPublicationArtifact } from '@daoyuan/publication/server/verified-build-content';
+import { createEd25519DymodManifestVerifier } from '@daoyuan/domain/dymod/signing';
 
 function evidence(manifest: DymodManifestWire, bytes: Uint8Array) {
   const text = requireCanonicalJson(manifest);
@@ -42,6 +43,9 @@ describe('verified publication build content', () => {
     const bytes = built.artifactBytes;
     const content = readVerifiedPublicationArtifact(bytes, evidence(built.manifest, bytes), fixture.options.signatureVerifier);
     expect(Object.keys(content.entries)).toEqual(Object.keys(built.manifest.payload.entries));
+    expect(Object.values(content.entries)[0]!.content).toEqual(
+      JSON.parse(new TextDecoder().decode(fixture.input.files[0]!.bytes)),
+    );
     expect(built.manifest.schemaVersion).toBe(version);
   });
 
@@ -63,6 +67,20 @@ describe('verified publication build content', () => {
     expect(() => readVerifiedPublicationArtifact(different.artifactBytes, {
       ...build, artifact: { sha256: different.artifactSha256, byteLength: different.artifactBytes.byteLength },
     }, fixture.options.signatureVerifier)).toThrow();
-    expect(() => readVerifiedPublicationArtifact(bytes, build, { verify() { throw new Error('Untrusted signing key'); } })).toThrow();
+  });
+
+  it('rejects a real signature against the wrong trusted public key', async () => {
+    const fixture = createDymodTestBuild();
+    const built = await buildDymodArchive(fixture.input, fixture.options);
+    const bytes = built.artifactBytes;
+    const { publicKey } = generateKeyPairSync('ed25519');
+    const keyId = built.manifest.signature.keyId;
+    const verifier = createEd25519DymodManifestVerifier({
+      trustDomain: 'preview', keyIds: [keyId], getPublicKey: () => publicKey,
+    });
+    const build = evidence(built.manifest, bytes);
+    expect(() => readVerifiedPublicationArtifact(bytes, build, fixture.options.signatureVerifier)).not.toThrow();
+    expect(() => readVerifiedPublicationArtifact(bytes, build, verifier))
+      .toThrow(expect.objectContaining({ code: 'PUBLICATION_ARTIFACT_INPUT_INVALID' }));
   });
 });

@@ -336,10 +336,10 @@ export function createReleasePublicationProjector<Transaction>(
   async function recheckReleasePublication(
     transaction: Transaction,
     fenceInput: unknown,
-    projection: ReleasePublicationSource,
+    expectedFinalizationIdentity: string,
   ): Promise<LockedReleasePublicationProjectionFacts> {
     const facts = await lockReleasePublicationProjectionFacts(transaction, fenceInput);
-    if (publicationFinalizationIdentity(facts.finalization) !== projection.finalizationIdentity) {
+    if (publicationFinalizationIdentity(facts.finalization) !== expectedFinalizationIdentity) {
       throw serviceError('REGISTRY_RELEASE_SOURCE_DIVERGED', 'source_integrity', false,
         'Frozen publication identities changed before Registry publication');
     }

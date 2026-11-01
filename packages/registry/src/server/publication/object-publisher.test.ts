@@ -348,33 +348,13 @@ describe('Registry immutable canonical object publisher', () => {
       cacheControlMaxAge: REGISTRY_IMMUTABLE_OBJECT_CACHE_MAX_AGE_SECONDS,
       maximumSizeInBytes: verified.identity.byteLength,
     });
-    expect(bodyBytes(putInput)).toEqual(verified.identity.bytes);
-  });
-
-  it('publishes canonical V1 bytes while retaining the verified current model', async () => {
-    const canonical = encodeRegistryCanonicalJson(registryIndexWireSchemaV1, {
-      schemaVersion: 1,
-      cardManifests: [],
-      packages: [],
-    });
-    const verified = await verifyRegistryIndexCanonicalBytes(canonical.bytes);
-    const pathname = indexPathname(verified);
-    const harness = createPublicStore();
-
-    await expect(publishRegistryIndexObjectV1({
-      store: harness.store,
-      pathname,
-      verifiedIndex: verified,
-    })).resolves.toMatchObject({
-      kind: 'index',
-      disposition: 'created',
-      identity: { sha256: verified.identity.sha256 },
-    });
+    expect(bodyBytes(putInput)).toEqual(utf8Encoder.encode(
+      '{"cardManifests":[],"packages":[],"schemaVersion":1}',
+    ));
     expect(verified).toMatchObject({
       sourceSchemaVersion: 1,
       current: { schemaVersion: 5, openingDirectory: null },
     });
-    expect(bodyBytes(harness.put.mock.calls[0][0])).toEqual(canonical.bytes);
   });
 
   it('publishes frozen V2 wire bytes without replacing them with the current model', async () => {
@@ -481,6 +461,32 @@ describe('Registry immutable canonical object publisher', () => {
       pathname: indexPathname(verified),
       verifiedIndex: verified,
     })).rejects.toMatchObject({ cause: providerFailure });
+  });
+
+  it('reports missing readback after a successful PUT', async () => {
+    const verified = await verifiedIndex();
+    const harness = createPublicStore();
+    harness.get.mockResolvedValueOnce(null);
+    await expect(publishRegistryIndexObjectV1({
+      store: harness.store, pathname: indexPathname(verified), verifiedIndex: verified,
+    })).rejects.toMatchObject({ reason: 'readback-missing' });
+  });
+
+  it.each([
+    ['etag', { etag: 'replaced-object' }],
+    ['content disposition', { contentDisposition: 'attachment' }],
+  ])('binds successful readback %s to the PUT response', async (_label, changed) => {
+    const verified = await verifiedIndex();
+    const harness = createPublicStore();
+    const get = harness.store.get;
+    const store = { ...harness.store, get: async (...args: Parameters<typeof get>) => {
+      const object = await get(...args);
+      if (object === null) throw new Error('Expected the written object');
+      return { ...object, metadata: { ...object.metadata, ...changed } };
+    } };
+    await expect(publishRegistryIndexObjectV1({
+      store, pathname: indexPathname(verified), verifiedIndex: verified,
+    })).rejects.toMatchObject({ reason: 'readback-metadata-invalid' });
   });
 
   it('fails closed when the provider conflict resolves to different bytes', async () => {

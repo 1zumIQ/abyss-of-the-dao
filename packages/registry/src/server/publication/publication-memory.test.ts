@@ -14,7 +14,7 @@ let entrypoint: string;
 const heapLimitMiB = 128;
 const reportSchema = z.object({
   shape: z.string(), submissionBytes: z.number(), artifactBytes: z.number(), documentBytes: z.number(),
-  samples: z.array(z.object({ stage: z.string(), heap: z.number(), arrayBuffers: z.number() })),
+  materializedEntries: z.number(),
 });
 
 beforeAll(async () => {
@@ -36,7 +36,7 @@ afterAll(async () => {
 describe('large signed publication memory regressions', () => {
   // A bounded Node heap is a regression guard, not a Worker memory measurement:
   // ArrayBuffers, the runtime baseline and provider buffers are separate costs.
-  it.each(['dense', 'prose', 'unsplittable', 'script'])(`publishes and rechecks %s with a ${heapLimitMiB} MiB old-space cap`, async (shape) => {
+  it.each(['dense', 'prose', 'unsplittable', 'script'])(`publishes and materializes %s with a ${heapLimitMiB} MiB old-space cap`, async (shape) => {
     const { stdout } = await promisify(execFile)(process.execPath, [
       `--max-old-space-size=${heapLimitMiB}`, entrypoint, shape,
     ], { timeout: 240_000, maxBuffer: 1_024 * 1_024 });
@@ -44,7 +44,6 @@ describe('large signed publication memory regressions', () => {
     expect(report.shape).toBe(shape);
     expect(report.artifactBytes).toBeGreaterThan(16_000_000);
     expect(report.documentBytes).toBeGreaterThan(16_000_000);
-    expect(report.samples.map(({ stage }) => stage)).toContain('published-and-read-back');
-    expect(report.samples.map(({ stage }) => stage)).toContain('rechecked');
+    expect(report.materializedEntries).toBe(shape === 'script' ? 7 : 6);
   }, 240_000);
 });
