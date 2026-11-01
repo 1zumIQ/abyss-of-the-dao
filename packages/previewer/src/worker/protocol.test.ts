@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   encodeWorkshopTavernSnapshotBytesV1,
+  WORKSHOP_TAVERN_READ_LIMITS,
 } from '@daoyuan/domain/tavern';
 import { decodeFrozenBytes } from '@daoyuan/schema/versioned-envelope-testing';
 
@@ -368,13 +369,13 @@ describe('Workshop preview Worker message protocol', () => {
     }
   });
 
-  it('accepts Tavern transfers above the file cap and rejects transfers above 64 MiB', () => {
+  it('accepts Tavern transfers through the installation cap and rejects cap + 1', () => {
     const request = {
       kind: 'import-tavern-snapshot',
       sessionRevision: 5,
       actionId: 'large_tavern',
       snapshotId: 'snapshot_0123456789',
-      snapshotBytes: new Uint8Array(16 * 1_024 * 1_024 + 1),
+      snapshotBytes: new Uint8Array(WORKSHOP_TAVERN_READ_LIMITS.snapshotBytes),
     } as const;
     const decoded = decodeWorkshopPreviewWorkerRequest({
       schemaVersion: WorkshopPreviewWorkerMessageSchemaVersion,
@@ -386,7 +387,7 @@ describe('Workshop preview Worker message protocol', () => {
     expect(decoded.snapshotBytes).toBe(request.snapshotBytes);
     expect(() => decodeWorkshopPreviewWorkerRequest({
       schemaVersion: WorkshopPreviewWorkerMessageSchemaVersion,
-      data: { ...request, snapshotBytes: new Uint8Array(64 * 1_024 * 1_024 + 1) },
+      data: { ...request, snapshotBytes: new Uint8Array(WORKSHOP_TAVERN_READ_LIMITS.snapshotBytes + 1) },
     })).toThrow();
   });
 
@@ -534,7 +535,7 @@ describe('Workshop preview Worker message protocol', () => {
     }
   });
 
-  it('rejects an oversized individual or aggregate ReleaseDocument plan', () => {
+  it('accepts the ReleaseDocument aggregate cap and rejects individual or aggregate excess', () => {
     expect(() => decodeWorkshopPreviewWorkerRequest({
       schemaVersion: WorkshopPreviewWorkerMessageSchemaVersion,
       data: {
@@ -548,30 +549,27 @@ describe('Workshop preview Worker message protocol', () => {
       },
     })).toThrow();
 
-    // Every document stays inside the per-document cap; only the sum exceeds the
-    // closure budget, so this exercises the aggregate rule rather than the first.
+    // Every document stays inside the per-document cap; only their sum grows.
     const documentCap = RELEASE_DOCUMENT_MAX_CANONICAL_BYTES;
     const aggregateLengths = [
-      documentCap,
-      documentCap,
-      documentCap,
-      documentCap,
-      documentCap,
-      REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES - (5 * documentCap) + 1,
+      ...Array.from({ length: Math.floor(REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES / documentCap) }, () => documentCap),
+      REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES % documentCap,
     ];
     expect(aggregateLengths.reduce((total, length) => total + length, 0))
-      .toBe(REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES + 1);
+      .toBe(REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES);
+    expect(aggregateLengths.every(length => length > 0 && length <= documentCap)).toBe(true);
+    const documents = aggregateLengths.map(length => ({ bytes: new Uint8Array(length) }));
+    const data = {
+      kind: 'complete-release-documents', sessionRevision: 2,
+      actionId: 'rd_aggregate', requestId: 'ticket_2', documents,
+    };
+    expect(() => decodeWorkshopPreviewWorkerRequest({
+      schemaVersion: WorkshopPreviewWorkerMessageSchemaVersion, data,
+    })).not.toThrow();
+    documents[documents.length - 1] = { bytes: new Uint8Array(aggregateLengths.at(-1)! + 1) };
     expect(() => decodeWorkshopPreviewWorkerRequest({
       schemaVersion: WorkshopPreviewWorkerMessageSchemaVersion,
-      data: {
-        kind: 'complete-release-documents',
-        sessionRevision: 2,
-        actionId: 'rd_aggregate',
-        requestId: 'ticket_2',
-        documents: aggregateLengths.map((length) => ({
-          bytes: new Uint8Array(length),
-        })),
-      },
+      data,
     })).toThrow();
   });
 

@@ -1,9 +1,6 @@
 import { v4 as uuidv4 } from 'uuid';
 import {
   WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
-  WORKSHOP_TAVERN_READ_LIMITS,
-  WorkshopTavernSnapshotLimitError,
-  encodeWorkshopTavernSnapshotBytes,
   workshopTavernHostMessageDataSchemaV5,
   type WorkshopTavernApplyPlanV2,
   type WorkshopTavernArtifactTransferV1,
@@ -12,7 +9,8 @@ import {
   type WorkshopTavernFrameMessage,
   type WorkshopTavernHostMessage,
   type WorkshopTavernRegistrySnapshotTransferV1,
-  type WorkshopTavernSnapshotV5,
+  type WorkshopTavernSnapshotKnownNoticeV1,
+  type WorkshopTavernSnapshotV4,
 } from '@daoyuan/domain/tavern';
 import {
   WorkshopDymodVerificationError,
@@ -36,10 +34,15 @@ import { reportWorkshopTavernFailure } from '../runtime/console-diagnostics';
 
 import { bytesToHex, applyHash, failureEvidenceRegexIds } from './support';
 import {
+  admitWorkshopTavernSnapshot,
+  isWorkshopTavernSnapshotCapacityError,
+} from './snapshot-admission';
+import {
   findWorldbook,
   inspectManagedWorldbook,
   isPrimaryWorldbookMissing,
   inventoryMaps,
+  readCharacterWorldbook,
   validateExistingInventory,
   validateRecoverableInventory,
   createSnapshotProjection,
@@ -58,6 +61,7 @@ import {
   normalizeApplyState,
   normalizeApplyAdmissionState,
   buildTargetState,
+  assertTargetSnapshotCapacity,
   buildRegexMutation,
   buildScriptMutation,
   regexMutationChangesState,
@@ -80,7 +84,6 @@ import {
   type SessionInvalidationReason,
 } from './failure-diagnostic';
 
-const THIRD_PARTY_ENTRY_EVIDENCE_LIMIT = 16;
 type Emit = (message: WorkshopTavernHostMessage) => void;
 type HostMessageBody =
   WorkshopTavernHostMessage extends infer Message
@@ -434,9 +437,7 @@ export class WorkshopTavernController {
       optionalCaptures,
     ] = await Promise.all([
       Promise.all([...projectedWorldbookNames].map(
-        (name) => reader.readWorldbook(name, {
-          skipUnusableEntries: name !== ownership.managed?.name,
-        }),
+        (name) => readCharacterWorldbook(reader, name, ownership.managed?.name),
       )),
       reader.captureCharacterRegexes(),
       // Required content when the host can install scripts, like character Regex.
@@ -479,11 +480,21 @@ export class WorkshopTavernController {
           regexExecution: false,
           scriptExecution: false,
         });
+    // Only the primary book may leave entries out; the managed book is read whole.
+    const primaryWorldbook = worldbooks.find(({ name }) => name === scan.bindings.primary);
     let state: CapturedWorkshopTavernState = Object.freeze({
       ...scan,
       worldbooks: Object.freeze(worldbooks),
       regexes: Object.freeze(regexes),
       externalRegexes: Object.freeze([]),
+      unusableItems: Object.freeze([
+        ...(primaryWorldbook?.unusableItems ?? []).map((item) => (
+          Object.freeze({ ...item, scope: 'primaryWorldbook' as const })
+        )),
+        ...characterRegexCapture.unusableItems.map((item) => (
+          Object.freeze({ ...item, scope: 'characterRegexes' as const })
+        )),
+      ]),
       scriptTrees: characterScriptCapture?.trees ?? Object.freeze([]),
       environment,
       coverage: Object.freeze({
@@ -499,22 +510,7 @@ export class WorkshopTavernController {
         scriptExecution: environmentCoverage.scriptExecution,
       }),
     });
-    const diagnostics: WorkshopTavernSnapshotV5['diagnostics'] = [...ownership.diagnostics];
-    const skippedEntries = worldbooks.flatMap((worldbook) => worldbook.skippedEntries ?? []);
-    const skippedRegexes = characterRegexCapture.skippedRegexes ?? [];
-    for (const [code, skipped] of [
-      ['third-party-worldbook-entries-skipped', skippedEntries],
-      ['third-party-regexes-skipped', skippedRegexes],
-    ] as const) {
-      if (skipped.length === 0) continue;
-      diagnostics.push({
-        code,
-        thirdPartyEntries: {
-          entries: skipped.slice(0, THIRD_PARTY_ENTRY_EVIDENCE_LIMIT),
-          omittedCount: Math.max(0, skipped.length - THIRD_PARTY_ENTRY_EVIDENCE_LIMIT),
-        },
-      });
-    }
+    const diagnostics: WorkshopTavernSnapshotKnownNoticeV1[] = [...ownership.diagnostics];
     if (scriptsUnreadable) diagnostics.push({ code: 'third-party-scripts-unreadable' });
     if (primaryWorldbookMissing) diagnostics.push({ code: 'primary-worldbook-missing' });
     let blocked = ownership.writeBlocked;
@@ -557,55 +553,39 @@ export class WorkshopTavernController {
       this.#createOpaqueId,
       diagnostics,
     );
-    const requiredEntryCount = snapshot.worldbookEntries.length
-      + snapshot.regexes.length
-      + snapshot.scripts.length;
-    if (requiredEntryCount > WORKSHOP_TAVERN_READ_LIMITS.entries) {
-      throw new WorkshopTavernAdapterError({
-        stage: 'snapshot-encoding',
-        field: 'snapshot',
-        reason: 'size-limit-exceeded',
-      });
-    }
-    let snapshotBytes: Uint8Array;
-    try {
-      snapshotBytes = encodeWorkshopTavernSnapshotBytes(snapshot);
-    } catch (error) {
-      throw new WorkshopTavernAdapterError(
-        { stage: 'snapshot-encoding', field: 'snapshot',
-          ...(error instanceof WorkshopTavernSnapshotLimitError ? { reason: 'size-limit-exceeded' as const } : {}) },
-        { cause: error },
-      );
-    }
-    // Keep optional scopes complete and admit them only after required content.
-    // The snapshot and CAS read set must describe the same captured coverage.
+    let snapshotBytes = admitWorkshopTavernSnapshot(snapshot, 'snapshot-encoding');
+    // Admit each optional scope whole, unusable items included, only after
+    // required content: a covered scope is accounted for item by item. The
+    // snapshot and CAS read set must describe the same captured coverage.
     for (const [scope, coverageKey, result] of [
       ['global', 'globalRegexes', globalRegexCapture],
       ['preset', 'presetRegexes', presetRegexCapture],
     ] as const) {
       if (result.status !== 'fulfilled') continue;
-      if (
-        requiredEntryCount + snapshot.externalRegexes.length + result.value.length
-          > WORKSHOP_TAVERN_READ_LIMITS.entries
-      ) continue;
-      const candidate: WorkshopTavernSnapshotV5 = {
+      const { regexes: scopeRegexes, unusableItems } = result.value;
+      const candidate: WorkshopTavernSnapshotV4 = {
         ...snapshot,
         externalRegexes: [
           ...snapshot.externalRegexes,
-          ...result.value.map((regex) => ({ scope, regex })),
+          ...scopeRegexes.map((regex) => ({ scope, regex })),
+        ],
+        unusableItems: [
+          ...snapshot.unusableItems,
+          ...unusableItems.map((item) => ({ ...item, scope: coverageKey })),
         ],
         coverage: { ...snapshot.coverage, [coverageKey]: true },
       };
       try {
-        snapshotBytes = encodeWorkshopTavernSnapshotBytes(candidate);
+        snapshotBytes = admitWorkshopTavernSnapshot(candidate, 'snapshot-encoding');
         snapshot = candidate;
       } catch (error) {
-        if (!(error instanceof WorkshopTavernSnapshotLimitError)) throw error;
+        if (!isWorkshopTavernSnapshotCapacityError(error)) throw error;
       }
     }
     state = Object.freeze({
       ...state,
       externalRegexes: Object.freeze(snapshot.externalRegexes),
+      unusableItems: Object.freeze(snapshot.unusableItems),
       coverage: Object.freeze(snapshot.coverage),
     });
     return {
@@ -784,12 +764,14 @@ export class WorkshopTavernController {
         planHash,
       };
       const sourceState = normalizeApplyState(capture, scope);
-      this.#prepared = {
+      const prepared: PreparedRecord = {
         ...preparedPlan,
         scope,
         sourceAdmissionState: normalizeApplyAdmissionState(capture, scope),
         targetState: buildTargetState(preparedPlan, sourceState),
       };
+      assertTargetSnapshotCapacity(prepared, this.#createOpaqueId);
+      this.#prepared = prepared;
       this.#emit(emit, {
         type: 'prepared',
         actionId: message.actionId,
@@ -819,12 +801,14 @@ export class WorkshopTavernController {
           : failureDiagnostic);
       const focusRegexIds = failureEvidenceRegexIds(error);
       const ledger = capturedLedgerEvidence(this.#capture);
-      reportWorkshopTavernFailure('apply preparation', error, message.actionId, {
-        diagnostic,
-        partial: false,
-        ledger,
-        ...(focusRegexIds.length === 0 ? {} : { focusRegexIds }),
-      });
+      if (!isWorkshopTavernSnapshotCapacityError(error)) {
+        reportWorkshopTavernFailure('apply preparation', error, message.actionId, {
+          diagnostic,
+          partial: false,
+          ledger,
+          ...(focusRegexIds.length === 0 ? {} : { focusRegexIds }),
+        });
+      }
       this.#emitFailure(
         emit,
         message.actionId,
@@ -979,6 +963,10 @@ export class WorkshopTavernController {
         return;
       }
 
+      // Local content and script runtime state can grow without changing the
+      // plan's owned read set. Budget the fresh target before the first write;
+      // an overflow is the same refusal as at preparation, not a host fault.
+      assertTargetSnapshotCapacity(prepared, this.#createOpaqueId, preflight);
       this.#activeApplyMutating = true;
       this.#emit(emit, {
         type: 'apply-state',
@@ -1110,7 +1098,8 @@ export class WorkshopTavernController {
     } catch (error) {
       const conflict = error instanceof WorkshopTavernMutationConflictError
         && !mutated;
-      const diagnostic = safeFailureDiagnostic(
+      const capacityRefusal = !mutated && isWorkshopTavernSnapshotCapacityError(error);
+      const diagnostic = capacityRefusal ? error.diagnostic : safeFailureDiagnostic(
         error instanceof WorkshopTavernFinalCaptureError ? error.cause : error,
         !mutated
           && error instanceof WorkshopTavernAdapterError
@@ -1122,7 +1111,7 @@ export class WorkshopTavernController {
       const ledger = capturedLedgerEvidence(prepared.capture);
       const persistence = applyPersistenceEvidence(writes, finalVerificationReached);
       const verification = applyVerificationEvidence(error, finalVerificationReached, finalCaptureFailed);
-      if (!conflict) {
+      if (!conflict && !capacityRefusal) {
         reportWorkshopTavernFailure('prepared apply', error, message.actionId, {
           diagnostic,
           partial: mutated,
@@ -1147,7 +1136,7 @@ export class WorkshopTavernController {
               ? 'session-invalid'
               : !this.#isActionCurrent(actionEpoch)
                 ? 'cancelled'
-                : 'write-failed',
+                : capacityRefusal ? 'verification-failed' : 'write-failed',
         partial: mutated,
         diagnostic,
         // The same facts the Tavern runtime reported, so the page agrees with it.

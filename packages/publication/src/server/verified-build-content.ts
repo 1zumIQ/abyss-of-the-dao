@@ -1,0 +1,93 @@
+import 'server-only';
+
+import { createHash } from 'node:crypto';
+import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import { inspectDymodRawZipProfile } from '@daoyuan/domain/dymod/archive';
+import { dymodEntryDocumentSchema } from '@daoyuan/domain/dymod/manifest-wire';
+import type { DymodManifestVerifier } from '@daoyuan/domain/dymod/signing';
+import { normalizedTextSchema } from '@daoyuan/domain/mod-content';
+import type { CompiledDymodContent } from '@daoyuan/domain/dymod/compiler';
+import type { PublicationFinalizationRead } from './persistence';
+import type { PublicationBuildData } from '@daoyuan/publication/domain';
+import { PublicationArtifactInputError } from './artifact-input-error';
+
+export type PublicationArtifactContent = Pick<CompiledDymodContent, 'entries' | 'readme' | 'styles'>;
+
+/**
+ * Reads the exact artifact already admitted by the build's hostile reader and
+ * verified object ledger. The signed file inventory is the reusable compiler
+ * output: publication must not run the source compiler again to reconstruct it.
+ * This is deliberately not a reader for arbitrary, not-yet-verified archives.
+ */
+export function readVerifiedPublicationArtifact(
+  bytes: Uint8Array,
+  build: Pick<PublicationBuildData, 'verification' | 'artifact' | 'signedManifest'>,
+  verifier: DymodManifestVerifier,
+): PublicationArtifactContent {
+  try {
+    const manifest = build.signedManifest.manifest;
+    if (build.verification !== 'hostile_reader_verified'
+      || bytes.byteLength !== build.artifact.byteLength
+      || createHash('sha256').update(bytes).digest('hex') !== build.artifact.sha256) {
+      throw new PublicationArtifactInputError();
+    }
+    verifier.verify(manifest);
+    const raw = inspectDymodRawZipProfile(bytes);
+    const manifestEntry = raw.entries[0];
+    const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
+    const decode = (entry: typeof raw.entries[number]) => decoder.decode(
+      bytes.subarray(entry.dataOffset, entry.dataOffset + entry.byteLength),
+    );
+    if (manifestEntry?.path !== 'manifest.json'
+      || decode(manifestEntry) !== requireCanonicalJson(manifest)
+      || raw.entries.length !== manifest.payload.files.length + 1) {
+      throw new PublicationArtifactInputError();
+    }
+    const entryByPath = new Map(Object.entries(manifest.payload.entries).map(
+      ([entryId, entry]) => [entry.path, { entryId, entry }],
+    ));
+    const entries: Record<string, PublicationArtifactContent['entries'][string]> = {};
+    const styles: Record<string, string> = {};
+    let readme: string | null = null;
+    for (let index = 1; index < raw.entries.length; index += 1) {
+      const file = raw.entries[index]!;
+      const declared = manifest.payload.files[index - 1];
+      const body = bytes.subarray(file.dataOffset, file.dataOffset + file.byteLength);
+      if (declared?.path !== file.path || declared.byteLength !== file.byteLength
+        || createHash('sha256').update(body).digest('hex') !== declared.sha256) {
+        throw new PublicationArtifactInputError();
+      }
+      const text = decode(file);
+      const indexed = entryByPath.get(file.path);
+      if (indexed !== undefined) {
+        const content = dymodEntryDocumentSchema(indexed.entry.type).parse(JSON.parse(text));
+        if (requireCanonicalJson(content) !== text) throw new PublicationArtifactInputError();
+        entries[indexed.entryId] = {
+          type: indexed.entry.type,
+          defaultEnabled: indexed.entry.defaultEnabled,
+          content,
+        };
+      } else if (file.path === 'README.md') {
+        readme = normalizedTextSchema.parse(text);
+      } else {
+        styles[file.path] = normalizedTextSchema.parse(text);
+      }
+    }
+    return Object.freeze({ entries, readme, styles });
+  } catch (error) {
+    if (error instanceof PublicationArtifactInputError) throw error;
+    throw new PublicationArtifactInputError({ cause: error });
+  }
+}
+
+/** Immutable identities sufficient to bind a projection to a later locked read. */
+export function publicationFinalizationIdentity(read: PublicationFinalizationRead): string {
+  return createHash('sha256').update(requireCanonicalJson({
+    buildHash: read.build.hash,
+    contentHash: read.submissionContent.hash,
+    payloadBytes: read.submissionContent.payloadBytes,
+    artifact: read.artifact,
+    assets: [...read.assets].sort((left, right) => left.objectId < right.objectId ? -1 : 1),
+    relationPackageRecords: read.relationPackageRecords,
+  })).digest('hex');
+}

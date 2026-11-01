@@ -4,30 +4,27 @@ import { tavernHelperScriptModule } from '@daoyuan/rules/entry';
 
 import {
   buildScriptReviewDecisionsRequest,
-  decodeScriptReviewDecisions,
-  SCRIPT_REVIEW_CLASSIFIER_MAX_INPUT_BYTES,
-  SCRIPT_REVIEW_CLASSIFIER_MODEL,
+  classifyScriptReviewRequest,
+  SCRIPT_REVIEW_CLASSIFIER_REQUEST_BUDGET,
+  SCRIPT_REVIEW_CLASSIFIER_REQUEST_MS,
   SCRIPT_REVIEW_QUESTION_SET_ID,
-  scriptReviewDecisionsRequestBytes,
+  scriptReviewClassifierContext,
   type ScriptReviewClassifier,
   type ScriptReviewDecisionsRequest,
 } from './classifier';
-import { readScriptReviewStageSources, type ScriptReviewSourceReader } from './script-sources';
+import { readScriptReviewSubject, type ScriptReviewSubjectReader } from './script-sources';
 import {
   SCRIPT_REVIEW_MODEL_REQUEST_RETRY,
   SCRIPT_REVIEW_SOURCE_UNAVAILABLE,
   SCRIPT_REVIEW_STAGE_BUDGET_MS,
   scriptReviewStageFailed as failed,
   type ScriptReviewClassificationOutput,
-  type ScriptReviewNotAttempted,
   type ScriptReviewStageFailed as Failed,
   type ScriptReviewStages,
 } from './stages';
 
-/** One minute per request attempt. */
-const REQUEST_MS = 60_000;
 /** A request and its gateway retries, which starts only while the stage budget still covers it. */
-const REQUEST_BUDGET_MS = SCRIPT_REVIEW_MODEL_REQUEST_RETRY.maxAttempts * REQUEST_MS
+const REQUEST_BUDGET_MS = SCRIPT_REVIEW_MODEL_REQUEST_RETRY.maxAttempts * SCRIPT_REVIEW_CLASSIFIER_REQUEST_MS
   + (2 ** (SCRIPT_REVIEW_MODEL_REQUEST_RETRY.maxAttempts - 1) - 1) * SCRIPT_REVIEW_MODEL_REQUEST_RETRY.retryDelayMs;
 /** Requests in flight at once, below the Workers limit of six open connections. */
 const CONCURRENCY = 4;
@@ -48,27 +45,20 @@ function refused(entryId: string): Failed {
   return failed('CLASSIFICATION_REFUSED', false, `The risk classifier declined to classify script ${entryId}`);
 }
 
-function inputTooLarge(entryId: string): ScriptReviewNotAttempted {
-  const { failure } = failed(
-    'CLASSIFICATION_INPUT_TOO_LARGE',
-    false,
-    `Script ${entryId} is too large for the risk classifier`,
-  );
-  return { outcome: 'not_attempted', detail: failure.safeMessage, failure };
-}
-
 /** The authored line where a script's Tavern Helper module text starts. */
 function moduleStartLine(content: string, offset: number): number {
   return content.slice(0, offset).split('\n').length;
 }
 
 /**
- * The classification stage asks the fixed risk questions of every script, one
- * Decisions request each, from its verified frozen source and its tool
- * findings. A script too large for the model is never sent or truncated: the
- * stage is not attempted and the Agent reviews the submission unclassified.
+ * The classification stage asks the fixed risk questions of every script from
+ * its verified frozen source, authored fields, package claims, tool findings
+ * and check outcomes, one Decisions request per script. When a script's
+ * request exceeds the byte budget, nothing is truncated or sent: the stage is
+ * not applicable, the Agent must review the submission and classifies the
+ * lines it chooses itself, so the scores never bypass it.
  */
-export function createScriptReviewClassificationStage<Transaction>(options: ScriptReviewSourceReader<Transaction> & Readonly<{
+export function createScriptReviewClassificationStage<Transaction>(options: ScriptReviewSubjectReader<Transaction> & Readonly<{
   classifier: ScriptReviewClassifier;
   now?: () => number;
 }>): Pick<ScriptReviewStages, 'classify'> {
@@ -76,39 +66,41 @@ export function createScriptReviewClassificationStage<Transaction>(options: Scri
 
   return Object.freeze({
     async classify(input) {
-      const scripts = await readScriptReviewStageSources(options, input);
-      if (scripts === null) return { outcome: 'failed', failure: SCRIPT_REVIEW_SOURCE_UNAVAILABLE };
-      const requests: readonly ScriptRequest[] = scripts.map(({ entryId, content }) => {
+      const subject = await readScriptReviewSubject(options, input);
+      if (subject === null) return { outcome: 'failed', failure: SCRIPT_REVIEW_SOURCE_UNAVAILABLE };
+      const { scripts } = subject;
+      const requests: ScriptRequest[] = [];
+      for (const script of scripts) {
+        const { entryId, content } = script;
         const module = tavernHelperScriptModule(content);
-        return {
-          entryId,
-          request: buildScriptReviewDecisionsRequest({
-            code: module.code,
-            startLine: moduleStartLine(content, module.offset),
-            findings: input.evidence.comments.filter((comment) => comment.entryId === entryId),
-          }),
-        };
-      });
-      // Classification covers every script or none, so nothing is sent when one cannot be.
-      const oversized = requests.find(({ request }) => (
-        scriptReviewDecisionsRequestBytes(request) > SCRIPT_REVIEW_CLASSIFIER_MAX_INPUT_BYTES
-      ));
-      if (oversized !== undefined) return inputTooLarge(oversized.entryId);
+        const context = scriptReviewClassifierContext(
+          script, { subject, evidence: input.evidence, stages: input.stages }, moduleStartLine(content, module.offset),
+        );
+        const built = buildScriptReviewDecisionsRequest(module.code, context);
+        // Classification covers every script or none, so nothing is sent when one cannot be.
+        if (built.kind === 'too_large') {
+          return {
+            outcome: 'not_applicable',
+            detail: `Script ${entryId} needs a request over the risk classifier's `
+              + `${SCRIPT_REVIEW_CLASSIFIER_REQUEST_BUDGET}-byte budget, `
+              + 'so no script is classified here and the Agent classifies the lines it chooses',
+          };
+        }
+        requests.push({ entryId, request: built.request });
+      }
 
       const deadline = now() + SCRIPT_REVIEW_STAGE_BUDGET_MS;
       async function classifyScript({ entryId, request }: ScriptRequest): Promise<Classified | Failed> {
         // A request the budget cannot cover would end as a gateway error and a step retry, not a timeout.
         if (deadline - now() < REQUEST_BUDGET_MS) return FAILURES.timeout;
-        const result = await options.classifier.decide({
-          model: SCRIPT_REVIEW_CLASSIFIER_MODEL,
+        const answer = await classifyScriptReviewRequest(options.classifier, {
+          attemptId: input.attemptId,
+          entryId,
           request,
-          metadata: { attemptId: input.attemptId, entryId, questionSetId: SCRIPT_REVIEW_QUESTION_SET_ID },
-          timeoutMs: REQUEST_MS,
-          retries: SCRIPT_REVIEW_MODEL_REQUEST_RETRY,
         });
-        if (result.kind === 'unavailable') return FAILURES.unavailable;
-        const answer = decodeScriptReviewDecisions(result.body);
         switch (answer.kind) {
+          case 'unavailable':
+            return FAILURES.unavailable;
           case 'model_mismatch':
             return FAILURES.modelMismatch;
           case 'refused':
@@ -143,7 +135,6 @@ export function createScriptReviewClassificationStage<Transaction>(options: Scri
       if (errors.length > 0) throw errors[0];
       const failure = results.find((result): result is Failed => result?.outcome === 'failed');
       if (failure !== undefined) return failure;
-      // Every request answered; the core still checks that each script is covered exactly once.
       return {
         outcome: 'succeeded',
         output: {

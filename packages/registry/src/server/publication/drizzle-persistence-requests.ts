@@ -226,8 +226,7 @@ async function readExactPreparedRequest(
     trustDomain: input.trustDomain,
     idempotencyKey: input.idempotencyKey,
     sourceChangedAt: input.sourceChangedAt,
-    sourceEnvelope: normalized.envelope,
-    sourceHash: normalized.hash,
+    source: normalized.source,
     lineage,
   });
 
@@ -654,8 +653,7 @@ export async function prepareRequest(
     trustDomain: input.trustDomain,
     idempotencyKey: input.idempotencyKey,
     sourceChangedAt: input.sourceChangedAt,
-    sourceEnvelope: normalized.envelope,
-    sourceHash: normalized.hash,
+    source: normalized.source,
     lineage,
   });
 

@@ -11,7 +11,8 @@ import { buildAppPageTags } from '../../node_modules/vinext/dist/server/implicit
 import { runCdnRoute } from '../../tooling/testing/vinext-cdn-admission';
 
 const mocks = vi.hoisted(() => ({
-  recoverWorkflows: vi.fn(async () => undefined),
+  recoverWorkflows: vi.fn<typeof import('@/platform/providers/cloudflare/workflow-recovery')['recoverWorkshopExpiredWorkflows']>(async () => undefined),
+  registryRecovery: { settleExhaustedReleaseExecution: vi.fn() },
   scheduledMaintenance: vi.fn(async () => undefined),
   drainRegistryMetadata: vi.fn(async () => ({ status: 'empty' as const })),
   maintainRegistry: async () => ({
@@ -31,6 +32,7 @@ vi.mock('@/app/workshop/api/internal/maintenance/_lib/scheduled-maintenance', ()
 
 vi.mock('@/platform/publication/registry-publication-runtime', () => ({
   getWorkshopPublicationRegistryRuntime: () => ({
+    recoveryService: mocks.registryRecovery,
     metadataQueueDrainer: { drainNextMetadataRequest: mocks.drainRegistryMetadata },
     maintenanceService: {
       runScheduledMaintenance: mocks.maintainRegistry,
@@ -249,18 +251,38 @@ it('routes ten-minute recovery separately from two-hour maintenance', async () =
   const context = {
     waitUntil(_promise: Promise<unknown>) {},
   } as ExecutionContext;
-  await worker.scheduled({
-    cron: '*/10 * * * *',
-    scheduledTime: Date.parse('2026-09-25T03:40:00Z'),
-  } as ScheduledController, environment, context);
-  expect(mocks.recoverWorkflows).toHaveBeenCalledWith(environment);
-  expect(mocks.scheduledMaintenance).not.toHaveBeenCalled();
+  const requestId = '019b1022-8a8e-7a86-96e8-3d458ac37104';
+  const metrics = { backlogBytes: 0, backlogCount: 0 };
+  const send = vi.fn<Queue['send']>().mockResolvedValue({ metadata: { metrics } });
+  const previousQueue = env.WORKSHOP_REGISTRY_METADATA_QUEUE;
+  Object.assign(env, { WORKSHOP_REGISTRY_METADATA_QUEUE: {
+    send,
+    sendBatch: vi.fn(),
+    metrics: vi.fn(),
+  } satisfies Queue });
+  mocks.recoverWorkflows.mockImplementationOnce(async (_environment, dependencies) => {
+    expect(dependencies.getRegistryPublicationRecovery()).toBe(mocks.registryRecovery);
+    await dependencies.sendRegistryQueueMessage({ kind: 'request_committed', requestId });
+  });
+  try {
+    await worker.scheduled({
+      cron: '*/10 * * * *',
+      scheduledTime: Date.parse('2026-09-25T03:40:00Z'),
+    } as ScheduledController, environment, context);
+    expect(send).toHaveBeenCalledExactlyOnceWith(
+      registryMetadataQueueMessageCodec.encode({ kind: 'request_committed', requestId }), {},
+    );
+    expect(mocks.scheduledMaintenance).not.toHaveBeenCalled();
 
-  await worker.scheduled({
-    cron: '10 */2 * * *',
-    scheduledTime: Date.parse('2026-09-25T04:10:00Z'),
-  } as ScheduledController, environment, context);
-  expect(mocks.scheduledMaintenance).toHaveBeenCalledOnce();
+    await worker.scheduled({
+      cron: '10 */2 * * *',
+      scheduledTime: Date.parse('2026-09-25T04:10:00Z'),
+    } as ScheduledController, environment, context);
+    expect(mocks.scheduledMaintenance).toHaveBeenCalledOnce();
+    expect(mocks.recoverWorkflows).toHaveBeenCalledOnce();
+  } finally {
+    Object.assign(env, { WORKSHOP_REGISTRY_METADATA_QUEUE: previousQueue });
+  }
 });
 
 it.each([

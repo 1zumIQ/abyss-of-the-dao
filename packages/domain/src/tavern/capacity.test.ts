@@ -13,6 +13,8 @@ import {
   decodeWorkshopTavernSnapshotBytes,
   encodeWorkshopTavernSnapshotBytesV5,
   encodeWorkshopTavernSnapshotBytes,
+  normalizeWorkshopTavernSnapshot,
+  measureWorkshopTavernSnapshotBytes,
   formatWorkshopManagedEntryMarkerV1,
   parseWorkshopManagedEntryMarkerV1,
   projectWorkshopTavernRegexObservableV1,
@@ -228,6 +230,7 @@ describe('Tavern observation capacity', () => {
           button: { enabled: true, buttons: [] }, data: {}, export_with: { data: true, button: true },
         },
       })),
+      unusableItems: [],
       coverage: { ...base.coverage, characterScripts: true, scriptExecution: false },
       environment: { ...base.environment, scriptExecution: null },
     };
@@ -236,6 +239,10 @@ describe('Tavern observation capacity', () => {
     input.externalRegexes = [{ scope: 'preset', regex: regex() }];
     expect(workshopTavernSnapshotSchemaV4.safeParse(input).success).toBe(false);
     expect(() => encodeWorkshopTavernSnapshotBytes(input)).toThrowError(/combined record budget/);
+    // An unusable item is a record too.
+    input.externalRegexes = [];
+    input.unusableItems = [{ scope: 'characterRegexes', position: 1, id: null, name: null, enabled: true }];
+    expect(workshopTavernSnapshotSchemaV4.safeParse(input).success).toBe(false);
   });
 
   it('transfers a canonical v5 snapshot above the historical 16 MiB limit', () => {
@@ -256,19 +263,56 @@ describe('Tavern observation capacity', () => {
     }).schemaVersion).toBe(WORKSHOP_TAVERN_HOST_MESSAGE_SCHEMA_VERSION);
   });
 
+  it.each(['', 'ASCII', 'é', '中', '😀', 'é中😀\n\t"\\'])(
+    'measures canonical UTF-8 like the writer for %j', (content) => {
+      const input = normalizeWorkshopTavernSnapshot({
+        ...snapshot(),
+        regexes: [{ sourceId: 'source_0123456789', managed: null,
+          regex: { ...regex(), replaceString: content } }],
+      });
+      expect(measureWorkshopTavernSnapshotBytes(input))
+        .toBe(encodeWorkshopTavernSnapshotBytes(input).byteLength);
+    },
+  );
+
   it('checks actual canonical escaped bytes and preserves ordinary schema failures', () => {
-    const input = snapshot();
-    input.regexes = Array.from({ length: 12 }, (_, index) => ({
-      sourceId: `source_${index.toString().padStart(8, '0')}`, managed: null,
-      regex: { ...regex(), replaceString: '\u0000'.repeat(1_024 * 1_024) },
-    }));
-    expect(() => encodeWorkshopTavernSnapshotBytesV5(input)).toThrowError(
-      expect.objectContaining({ resource: 'snapshotBytes', limit: 64 * 1_024 * 1_024 }),
+    const base = snapshot();
+    const input: WorkshopTavernSnapshotV4 = {
+      ...base,
+      regexes: Array.from({ length: 7 }, (_, index) => ({
+        sourceId: `source_${index.toString().padStart(8, '0')}`, managed: null,
+        // Multi-byte UTF-8 is measured as the writer encodes it.
+        regex: { ...regex(), replaceString: '\u{1F600}\u00e9' },
+      })),
+      scripts: [],
+      unusableItems: [],
+      coverage: { ...base.coverage, characterScripts: true, scriptExecution: false },
+      environment: { ...base.environment, scriptExecution: null },
+    };
+    const limit = WORKSHOP_TAVERN_READ_LIMITS.snapshotBytes;
+    let remaining = limit - encodeWorkshopTavernSnapshotBytes(input).byteLength;
+    for (const { regex } of input.regexes) {
+      // Each NUL occupies six canonical bytes, despite being one UTF-16 unit.
+      const length = Math.min(
+        Math.floor(remaining / 6), WORKSHOP_TAVERN_READ_LIMITS.text - regex.replaceString.length,
+      );
+      regex.replaceString += '\u0000'.repeat(length);
+      remaining -= length * 6;
+    }
+    input.regexes.at(-1)!.regex.replaceString += 'x'.repeat(remaining);
+    expect(encodeWorkshopTavernSnapshotBytes(input).byteLength).toBe(limit);
+    expect(measureWorkshopTavernSnapshotBytes(input)).toBe(limit);
+    input.regexes.at(-1)!.regex.replaceString += 'x';
+    expect(() => encodeWorkshopTavernSnapshotBytes(input)).toThrowError(
+      expect.objectContaining({ resource: 'snapshotBytes', limit, actual: limit + 1 }),
+    );
+    expect(() => measureWorkshopTavernSnapshotBytes(input)).toThrowError(
+      expect.objectContaining({ resource: 'snapshotBytes', limit, actual: limit + 1 }),
     );
     expect(() => decodeWorkshopTavernSnapshotBytes(
-      new Uint8Array(64 * 1_024 * 1_024 + 1),
+      new Uint8Array(limit + 1),
     )).toThrow();
-    expect(() => encodeWorkshopTavernSnapshotBytesV5({ ...snapshot(), cardName: null } as never))
+    expect(() => encodeWorkshopTavernSnapshotBytes({ ...input, cardName: null } as never))
       .toThrowError(ZodError);
-  });
+  }, 60_000);
 });

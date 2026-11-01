@@ -81,7 +81,7 @@ const evidenceEntrySchema = z.strictObject({
  */
 const regexObservationSchema = z.strictObject({
   scope: z.enum(['character', 'global', 'preset']),
-  /** 1-based position in that scope's captured list. */
+  /** 1-based position among the scope's stored Regex on the host. */
   position: z.number().int().positive().safe(),
   regexId: evidenceIdSchema.nullable(),
   claims: z.array(evidenceEntrySchema).max(WORKSHOP_TAVERN_APPLY_EVIDENCE_ITEM_LIMIT),

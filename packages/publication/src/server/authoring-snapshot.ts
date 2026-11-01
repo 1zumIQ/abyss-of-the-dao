@@ -1,11 +1,6 @@
 import 'server-only';
 
 import {
-  authoringDraftCodec,
-  authoringDraftDataSchema,
-} from '@daoyuan/domain/mod-content';
-import {
-  projectAuthoringDraftToSubmissionContent,
   submissionContentCodec,
   type SubmissionContentData,
 } from '@daoyuan/domain/submission/content';
@@ -47,68 +42,31 @@ export function createPackageReleaseAuthoringSnapshot(input: Readonly<{
   } = input;
   const submissionAssetIds = Object.keys(submissionContent.assets);
   if (
-    submissionAssetIds.length !== Object.keys(releaseAssets).length
+    submissionContent.package.id !== sourceLineage.packageId
+    || submissionContent.package.version !== sourceLineage.version
+    || submissionAssetIds.length !== Object.keys(releaseAssets).length
     || submissionAssetIds.some((assetId) => (
       releaseAssets[assetId]?.blobId !== submissionContent.assets[assetId]?.blobId
     ))
   ) {
     throw new PublicationAuthoringSnapshotError();
   }
-  const draft = authoringDraftDataSchema.parse({
-    version: submissionContent.package.version,
-    displayName: submissionContent.package.displayName,
-    summary: submissionContent.summary,
-    tags: [...submissionContent.tags],
-    dependencies: { ...submissionContent.dependencies },
-    conflicts: { ...submissionContent.conflicts },
-    contentVersion: submissionContent.contentVersion,
-    entries: { ...submissionContent.entries },
-    openingPresets: submissionContent.openingPresets,
-    ordering: Object.fromEntries(Object.entries(submissionContent.ordering).map(([key, order]) => [key, [...order]])),
-    readme: submissionContent.readme,
-    styles: { ...submissionContent.styles },
+  // The submission is already the immutable authoring model. Publishing only
+  // rebinds its assets; rebuilding a Draft and projecting it back needlessly
+  // traverses every entry and repeats authoring policy during finalization.
+  const content = submissionContentCodec.encode({
+    ...submissionContent,
     assets: Object.fromEntries(Object.entries(submissionContent.assets).map(
-      ([assetId, asset]) => [assetId, {
-        label: asset.label,
-        path: asset.path,
-        blobId: asset.blobId,
-        source: {
-          kind: 'inherited_release',
-          releaseId,
-          assetId,
-          blobId: asset.blobId,
-        },
-      }],
+      ([assetId, asset]) => {
+        const metadata = releaseAssets[assetId];
+        if (metadata === undefined) throw new PublicationAuthoringSnapshotError();
+        return [assetId, {
+          ...asset,
+          source: { ...metadata, kind: 'inherited_release', environment, releaseId, assetId },
+        }];
+      },
     )),
   });
-  const draftEnvelope = authoringDraftCodec.encode(draft);
-  const projectedContent = projectAuthoringDraftToSubmissionContent({
-    packageId: sourceLineage.packageId,
-    packageType: submissionContent.package.type,
-    baseReleaseId: releaseId,
-    draft: draftEnvelope,
-    assetSources: Object.fromEntries(submissionAssetIds.map((assetId) => {
-      const asset = releaseAssets[assetId];
-      if (asset === undefined) throw new PublicationAuthoringSnapshotError();
-      return [assetId, {
-        kind: 'inherited_release' as const,
-        environment,
-        releaseId,
-        assetId,
-        normalizerVersion: asset.normalizerVersion,
-        blobId: asset.blobId,
-        sha256: asset.sha256,
-        mimeType: asset.mimeType,
-        width: asset.width,
-        height: asset.height,
-        byteLength: asset.byteLength,
-        blurDataURL: asset.blurDataURL,
-      }];
-    })),
-  });
-  if (!projectedContent.success) {
-    throw new PublicationAuthoringSnapshotError();
-  }
   return packageReleaseAuthoringSnapshotDataSchemaV3.parse({
     releaseId,
     packageRecordId: sourceLineage.packageRecordId,
@@ -117,6 +75,6 @@ export function createPackageReleaseAuthoringSnapshot(input: Readonly<{
     sourceSubmissionId: sourceLineage.submissionId,
     sourceContentHash: sourceLineage.contentHash,
     environment,
-    content: submissionContentCodec.encode(projectedContent.data),
+    content,
   });
 }

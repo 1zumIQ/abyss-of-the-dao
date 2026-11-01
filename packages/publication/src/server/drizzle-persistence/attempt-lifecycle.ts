@@ -670,7 +670,7 @@ export async function recordFailure(
   transaction: WorkshopDatabaseTransaction,
   record: RecordPublicationFailureRecord,
 ) {
-  const publication = await lockPublication(transaction, record.releasePublicationId);
+  const publication = await lockPublicationState(transaction, record.releasePublicationId);
   if (!publication) return failure('not_found');
   const attempt = await lockAttempt(
     transaction,

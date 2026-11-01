@@ -11,7 +11,6 @@ import {
   WORKSHOP_TAVERN_PROTOCOL_LIMITS,
   WORKSHOP_TAVERN_READ_LIMITS,
   workshopTavernApplyPlanSchemaV2,
-  workshopTavernApplyPlanSchemaV3,
   workshopTavernFrameMessageCodec,
   workshopTavernHostMessageDataSchemaV5,
   type WorkshopTavernApplyPlanV2,
@@ -53,6 +52,7 @@ import type {
   WorkshopTavernCharacterScriptMutation,
   WorkshopTavernOwnershipScan,
   WorkshopTavernReadFreshness,
+  WorkshopTavernRegexCollection,
   WorkshopTavernWorldbookProjection,
   WorkshopTavernWorldbookEnabledChange,
 } from '../adapters';
@@ -156,6 +156,11 @@ function builtinRegex(
     minDepth: null,
     maxDepth: null,
   };
+}
+
+/** A stored global Regex the read model cannot represent, as a capture accounts for it. */
+function unreadableGlobalRegex(id: string): CapturedWorkshopTavernState['unusableItems'][number] {
+  return { scope: 'globalRegexes', position: 1, id, name: 'Unreadable', enabled: true };
 }
 
 function regexContent(regex: WorkshopTavernObservedRegexV1) {
@@ -422,8 +427,11 @@ class FakeAdapter implements WorkshopTavernAdapter {
   > & Readonly<{
     worldbooks: readonly (Omit<
       WorkshopTavernWorldbookProjection,
-      'rawFingerprint'
-    > & Readonly<{ rawFingerprint?: string }>)[];
+      'rawFingerprint' | 'unusableItems'
+    > & Readonly<{
+      rawFingerprint?: string;
+      unusableItems?: WorkshopTavernWorldbookProjection['unusableItems'];
+    }>)[];
   }> = {
     characterId: 'character-avatar.png',
     cardName: 'Character',
@@ -431,6 +439,7 @@ class FakeAdapter implements WorkshopTavernAdapter {
     worldbooks: [],
     regexes: [],
     externalRegexes: [],
+    unusableItems: [],
     scriptTrees: [],
     environment: {
       runtime: {
@@ -508,6 +517,7 @@ class FakeAdapter implements WorkshopTavernAdapter {
     if (!worldbook) throw new Error('Fixture Worldbook is unavailable');
     return clone({
       ...worldbook,
+      unusableItems: worldbook.unusableItems ?? [],
       rawFingerprint: worldbook.rawFingerprint
         ?? JSON.stringify(worldbook.entries),
     });
@@ -522,7 +532,15 @@ class FakeAdapter implements WorkshopTavernAdapter {
       },
       rawRegexes: clone(this.state.regexes),
       regexes,
+      unusableItems: this.unusableRegexes('characterRegexes'),
     };
+  }
+
+  /** The host's unusable Regex of one collection, as the adapter locates them. */
+  unusableRegexes(scope: 'characterRegexes' | 'globalRegexes' | 'presetRegexes') {
+    return clone(this.state.unusableItems.flatMap((item) => (
+      item.scope === scope ? [{ position: item.position, id: item.id, name: item.name, enabled: item.enabled }] : []
+    )));
   }
 
   async readCharacterRegexes(): Promise<readonly WorkshopTavernObservedRegexV1[]> {
@@ -549,17 +567,19 @@ class FakeAdapter implements WorkshopTavernAdapter {
     this.afterScriptMutation?.();
   }
 
-  async readGlobalRegexes(): Promise<readonly WorkshopTavernObservedRegexV1[]> {
+  async readGlobalRegexes(): Promise<WorkshopTavernRegexCollection> {
     if (this.failGlobalRegex) throw new Error('fixture global Regex failure');
-    return clone(this.state.externalRegexes
-      .filter(({ scope }) => scope === 'global')
-      .map(({ regex }) => regex));
+    return {
+      regexes: clone(this.state.externalRegexes.flatMap(({ scope, regex }) => (scope === 'global' ? [regex] : []))),
+      unusableItems: this.unusableRegexes('globalRegexes'),
+    };
   }
 
-  async readPresetRegexes(): Promise<readonly WorkshopTavernObservedRegexV1[]> {
-    return clone(this.state.externalRegexes
-      .filter(({ scope }) => scope === 'preset')
-      .map(({ regex }) => regex));
+  async readPresetRegexes(): Promise<WorkshopTavernRegexCollection> {
+    return {
+      regexes: clone(this.state.externalRegexes.flatMap(({ scope, regex }) => (scope === 'preset' ? [regex] : []))),
+      unusableItems: this.unusableRegexes('presetRegexes'),
+    };
   }
 
   async readEnvironment() {
@@ -1110,7 +1130,9 @@ function reportSkippedEntries(adapter: FakeAdapter, count = 1) {
     return {
       ...await read(name),
       ...(options?.skipUnusableEntries === true
-        ? { skippedEntries: Array.from({ length: count }, (_, uid) => ({ uid, name: `Third-party ${uid}` })) }
+        ? { unusableItems: Array.from({ length: count }, (_, uid) => ({
+            position: uid + 1, id: uid, name: `Third-party ${uid}`, enabled: true,
+          })) }
         : {}),
     };
   };
@@ -1581,28 +1603,45 @@ describe('Workshop Tavern controller', () => {
     },
   );
 
-  it('reports skipped primary entries as a warning without blocking the installation', async () => {
+  it('accounts for skipped primary entries without blocking the installation', async () => {
     const harness = createHarness();
     const allowed = reportSkippedEntries(harness.adapter);
 
     const snapshot = await capture(harness);
 
-    expect(snapshot.diagnostics).toEqual([{
-      code: 'third-party-worldbook-entries-skipped',
-      thirdPartyEntries: { entries: [{ uid: 0, name: 'Third-party 0' }], omittedCount: 0 },
+    expect(snapshot.unusableItems).toEqual([{
+      scope: 'primaryWorldbook', position: 1, id: 0, name: 'Third-party 0', enabled: true,
     }]);
+    expect(snapshot.coverage.primaryWorldbook).toBe(true);
+    expect(snapshot.diagnostics).toEqual([]);
     expect(allowed.get(harness.adapter.state.bindings.primary!)).toBe(true);
     await apply(harness, plan(snapshot.snapshotId), 'action_install_with_skipped_01');
   });
 
-  it('bounds skipped entry evidence and counts the rest', async () => {
+  it('accounts for unusable Regex of every collection in one list', async () => {
+    const adapter = new FakeAdapter();
+    const unusableItems = (['characterRegexes', 'globalRegexes', 'presetRegexes'] as const)
+      .map((scope, index) => ({
+        scope, position: index + 1, id: `unusable-${index}`, name: `Unusable ${index}`, enabled: index !== 1,
+      }));
+    adapter.state = { ...adapter.state, unusableItems };
+
+    const snapshot = await capture(createHarness(adapter));
+
+    expect(snapshot.unusableItems).toEqual(unusableItems);
+    expect(snapshot.coverage).toMatchObject({
+      characterRegexes: true, globalRegexes: true, presetRegexes: true,
+    });
+  });
+
+  it('accounts for every skipped entry', async () => {
     const harness = createHarness();
     reportSkippedEntries(harness.adapter, 20);
 
-    const { diagnostics } = await capture(harness);
+    const { unusableItems } = await capture(harness);
 
-    expect(diagnostics[0]?.thirdPartyEntries?.entries).toHaveLength(16);
-    expect(diagnostics[0]?.thirdPartyEntries?.omittedCount).toBe(4);
+    expect(unusableItems.map(({ position }) => position))
+      .toEqual(Array.from({ length: 20 }, (_, index) => index + 1));
   });
 
   it('keeps every managed Worldbook entry strict', async () => {
@@ -1633,7 +1672,9 @@ describe('Workshop Tavern controller', () => {
     const read = harness.adapter.readWorldbook.bind(harness.adapter);
     harness.adapter.readWorldbook = async (name: string) => ({
       ...await read(name),
-      ...(name === 'User Primary' ? { skippedEntries: [{ uid: skippedUid, name: 'Twin' }] } : {}),
+      ...(name === 'User Primary'
+        ? { unusableItems: [{ position: 2, id: skippedUid, name: 'Twin', enabled: true }] }
+        : {}),
     });
     const snapshot = await capture(harness);
     const selectedPlan = withPrimarySwitches(plan(snapshot.snapshotId), [{
@@ -1976,7 +2017,7 @@ describe('Workshop Tavern controller', () => {
         ...adapter.state,
         regexes: [builtinRegex(0, 'Required character content')],
         externalRegexes: [
-          ...Array.from({ length: 65 }, (_, index) => ({
+          ...Array.from({ length: WORKSHOP_TAVERN_READ_LIMITS.snapshotBytes / (1_024 * 1_024) + 1 }, (_, index) => ({
             scope: 'global' as const,
             regex: { ...builtinRegex(1, 'x'.repeat(1_024 * 1_024)), id: `global-${index}` },
           })),
@@ -2027,6 +2068,209 @@ describe('Workshop Tavern controller', () => {
     expect(after.coverage.globalRegexes).toBe(false);
     expect(after.externalRegexes).toEqual([]);
   }, 30_000);
+
+  describe('installation snapshot capacity', () => {
+    // The four package shapes and artifact sizes that exposed #421.
+    const shapes = [
+      { entries: 6, contentBytes: 2_794_756, artifactBytes: 16_780_366, script: false },
+      { entries: 5, contentBytes: 3_337_628, artifactBytes: 16_781_005, script: false },
+      { entries: 5, contentBytes: 2_740_001, artifactBytes: 16_504_028, script: true },
+      { entries: 5, contentBytes: 2_794_751, artifactBytes: 16_779_946, script: true },
+    ];
+
+    function addCapacityPackage(snapshot: Awaited<ReturnType<typeof capture>>, index: number) {
+      const shape = shapes[index]!;
+      const release: WorkshopTavernReleaseIdentityV1 = {
+        packageId: `mod:publisher.capacity_${index}`,
+        version: '1.0.0',
+        artifact: {
+          sha256: String(index + 1).repeat(64), byteLength: shape.artifactBytes,
+          mediaType: 'application/vnd.daoyuan.dymod+zip',
+        },
+        releaseDocumentSha256: String(index + 5).repeat(64),
+      };
+      const targetEntries = Array.from({ length: shape.entries }, (_, entryIndex) => {
+        const id = `entry_capacity_${index}_${entryIndex}`;
+        registerSignedEntry(planRelease(release), id, {
+          entryId: id, kind: 'worldbook', defaultEnabled: true,
+          content: {
+            displayName: `Capacity ${entryIndex}`, images: [],
+            worldbook: { ...signedWorldbook(), content: 'x'.repeat(shape.contentBytes) },
+          },
+        });
+        return { entryId: id, kind: 'worldbook', enabled: true, body: { mode: 'restore-signed' } };
+      });
+      if (shape.script) {
+        registerSignedEntry(planRelease(release), `entry_capacity_script_${index}`, {
+          entryId: `entry_capacity_script_${index}`, kind: 'script', defaultEnabled: false,
+          content: { ...signedScript(0, '1.0.0'), enabled: false, content: 'x'.repeat(2_795_018) },
+        });
+        targetEntries.push({ entryId: `entry_capacity_script_${index}`, kind: 'script', enabled: false,
+          body: { mode: 'restore-signed' } });
+      }
+      const source = capturedSourcePackages(snapshot);
+      return currentPlan({
+        kind: 'source-target', snapshotId: snapshot.snapshotId,
+        registry: { trustDomain: 'preview', generation: '1', indexSha256 },
+        evidence: [release],
+        source: { componentSelection: capturedComponentSelection(snapshot), packages: source,
+          cardRegexes: [], primaryWorldbooks: [] },
+        target: {
+          componentSelection: capturedComponentSelection(snapshot), cardRegexes: [], primaryWorldbooks: [],
+          packages: [
+            ...source.map(pkg => ({ ...pkg, installationOwnership: 'manual',
+              entries: pkg.entries.map(entry => ({ ...entry, body: { mode: 'preserve-current' } })) })),
+            { release: planRelease(release), installationOwnership: 'manual', entries: targetEntries },
+          ],
+        },
+      });
+    }
+
+    it('captures the four-package installation and reads it again without repeating writes', async () => {
+      const { adapter, host, harness } = scriptHarness();
+      adapter.state = {
+        ...adapter.state,
+        bindings: { primary: 'User Primary', additional: [] },
+        worldbooks: [{ name: 'User Primary', entries: [{ ...entry(), uid: 0, extra: {},
+          name: 'Local lore', content: 'p'.repeat(737_963) }] }],
+        regexes: [builtinRegex(0, 'r'.repeat(1_491_000))],
+      };
+      let snapshot = await capture(harness);
+      for (let index = 0; index < shapes.length; index += 1) {
+        const selectedPlan = addCapacityPackage(snapshot, index);
+        const result = await apply(harness, selectedPlan, `capacity_apply_${index}`);
+        expect(result.partial).toBe(false);
+        snapshot = decodeWorkshopTavernSnapshotBytes(result.snapshotBytes);
+        expect(snapshot.installation).toMatchObject({ revision: index + 1 });
+        expect(snapshot.installation?.packages).toHaveLength(index + 1);
+        if (index === 3) expect(result.snapshotBytes.byteLength).toBeGreaterThan(64 * 1_024 * 1_024);
+        const writes = [...adapter.calls];
+        harness.emitted.length = 0;
+        const fresh = await capture(harness);
+        expect(fresh.installation).toEqual(snapshot.installation);
+        expect(fresh.worldbookEntries).toHaveLength(snapshot.worldbookEntries.length);
+        expect(fresh.scripts.map(({ script }) => ({ enabled: script.enabled, content: script.content })))
+          .toEqual(snapshot.scripts.map(({ script }) => ({ enabled: script.enabled, content: script.content })));
+        expect(adapter.calls).toEqual(writes);
+        snapshot = fresh;
+      }
+      expect(snapshot.worldbookEntries).toHaveLength(22);
+      expect(snapshot.regexes[0]?.regex.replaceString).toHaveLength(1_491_000);
+      expect(snapshot.scripts).toHaveLength(2);
+      expect(snapshot.scripts.every(({ script }) => !script.enabled && script.content.length === 2_795_018)).toBe(true);
+      expect(managedLedger(adapter)).toMatchObject({ revision: 4 });
+      expect(storedScripts(host)).toHaveLength(2);
+    }, 60_000);
+
+    it('rejects a target exceeding canonical bytes before any writes, including retained local content', async () => {
+      const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      const sentryReport = vi.spyOn(sentryReporter, 'reportWorkshopTavernErrorToSentry')
+        .mockImplementation(() => undefined);
+      const adapter = new FakeAdapter();
+      adapter.state = { ...adapter.state, regexes: [
+        ...Array.from({ length: 6 }, (_, index) => ({
+          ...builtinRegex(0, '\u0000'.repeat(WORKSHOP_TAVERN_READ_LIMITS.text)), id: `local_${index}`,
+        })),
+        builtinRegex(1, 'x'.repeat(1_024 * 1_024)),
+      ] };
+      const harness = createHarness(adapter);
+      const snapshot = await capture(harness);
+      const selectedPlan = addCapacityPackage(snapshot, 0);
+      await harness.send({ ...frameBase(), type: 'prepare-apply', actionId: 'capacity_overflow',
+        plan: selectedPlan, registrySnapshot: registrySnapshotTransfer(), artifacts: [artifactTransfer(selectedPlan)] });
+      expect(harness.emitted.at(-1)).toMatchObject({
+        type: 'failure', code: 'verification-failed', partial: false,
+        diagnostic: { stage: 'target-materialization', field: 'snapshot', reason: 'size-limit-exceeded' },
+      });
+      expect(adapter.calls).toEqual([]);
+      expect(adapter.state.worldbooks).toEqual([]);
+      expect(consoleError).not.toHaveBeenCalled();
+      expect(sentryReport).not.toHaveBeenCalled();
+    }, 30_000);
+
+    it('counts retained unusable items when refusing a target above the record cap', async () => {
+      const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      const sentryReport = vi.spyOn(sentryReporter, 'reportWorkshopTavernErrorToSentry')
+        .mockImplementation(() => undefined);
+      const adapter = new FakeAdapter();
+      reportSkippedEntries(adapter);
+      adapter.state = { ...adapter.state, regexes: Array.from(
+        { length: WORKSHOP_TAVERN_READ_LIMITS.entries - 1 },
+        (_, index) => ({ ...builtinRegex(0, ''), id: `local_${index}` }),
+      ) };
+      const harness = createHarness(adapter);
+      const snapshot = await capture(harness);
+      const selectedPlan = plan(snapshot.snapshotId);
+      await harness.send({ ...frameBase(), type: 'prepare-apply', actionId: 'capacity_records',
+        plan: selectedPlan, registrySnapshot: registrySnapshotTransfer(), artifacts: [artifactTransfer(selectedPlan)] });
+      expect(harness.emitted.at(-1)).toMatchObject({
+        type: 'failure', partial: false,
+        diagnostic: { stage: 'target-materialization', field: 'snapshot', reason: 'size-limit-exceeded' },
+      });
+      expect(adapter.calls).toEqual([]);
+      expect(consoleError).not.toHaveBeenCalled();
+      expect(sentryReport).not.toHaveBeenCalled();
+    }, 30_000);
+
+    it.each([
+      { extraRecords: 0, stage: 'target-materialization' },
+      { extraRecords: 1, stage: 'snapshot-encoding' },
+    ] as const)('rechecks local collection growth at $stage before the first write', async ({ extraRecords, stage }) => {
+      const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      const sentryReport = vi.spyOn(sentryReporter, 'reportWorkshopTavernErrorToSentry')
+        .mockImplementation(() => undefined);
+      const adapter = new FakeAdapter();
+      const harness = createHarness(adapter);
+      const snapshot = await capture(harness);
+      const prepared = await prepare(harness, plan(snapshot.snapshotId));
+      adapter.state = { ...adapter.state, regexes: Array.from(
+        { length: WORKSHOP_TAVERN_READ_LIMITS.entries + extraRecords },
+        (_, index) => ({ ...builtinRegex(0, ''), id: `local_${index}` }),
+      ) };
+      await harness.send({ ...frameBase(), type: 'apply-prepared', actionId: 'capacity_fresh_records',
+        previewId: prepared.previewId });
+      expect(harness.emitted.at(-1)).toMatchObject({
+        type: 'failure', code: 'verification-failed', partial: false,
+        diagnostic: { stage, field: 'snapshot', reason: 'size-limit-exceeded' },
+      });
+      // The same refusal as preparation: not a host fault for the console or Sentry.
+      expect(consoleError).not.toHaveBeenCalled();
+      expect(sentryReport).not.toHaveBeenCalled();
+      expect(adapter.calls).toEqual([]);
+      adapter.state = { ...adapter.state, regexes: [] };
+      expect((await capture(harness)).installation).toBeNull();
+      expect(adapter.calls).toEqual([]);
+    }, 30_000);
+
+    it('budgets fresh preserved script runtime state before writing', async () => {
+      const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      const sentryReport = vi.spyOn(sentryReporter, 'reportWorkshopTavernErrorToSentry')
+        .mockImplementation(() => undefined);
+      const { adapter, host, harness } = scriptHarness();
+      const initial = await capture(harness);
+      await apply(harness, scriptPlan(initial.snapshotId, [{ index: 0 }]), 'capacity_install_script');
+      adapter.state = { ...adapter.state, regexes: Array.from({ length: 6 }, (_, index) => ({
+        ...builtinRegex(0, '\u0000'.repeat(index < 5
+          ? WORKSHOP_TAVERN_READ_LIMITS.text : Math.floor(23 * 1_024 * 1_024 / 6))),
+        id: `local_${index}`,
+      })) };
+      const snapshot = await capture(harness);
+      const prepared = await prepare(harness, addCapacityPackage(snapshot, 0));
+      editCharacterScripts(host, scripts => { scripts[0]!.info = 'i'.repeat(2 * 1_024 * 1_024); });
+      const writes = [...adapter.calls];
+      await harness.send({ ...frameBase(), type: 'apply-prepared', actionId: 'capacity_fresh_script',
+        previewId: prepared.previewId });
+      expect(harness.emitted.at(-1)).toMatchObject({
+        type: 'failure', code: 'verification-failed', partial: false,
+        diagnostic: { stage: 'target-materialization', field: 'snapshot', reason: 'size-limit-exceeded' },
+      });
+      // The same refusal as preparation: not a host fault for the console or Sentry.
+      expect(consoleError).not.toHaveBeenCalled();
+      expect(sentryReport).not.toHaveBeenCalled();
+      expect(adapter.calls).toEqual(writes);
+      expect(managedLedger(adapter).revision).toBe(1);
+    }, 30_000);
+  });
 
   it('rejects required content above the expanded record capacity without writing', async () => {
     const adapter = new FakeAdapter();
@@ -4668,8 +4912,19 @@ describe('Workshop Tavern controller', () => {
         };
       },
     },
-  ])('treats changed $label as stale before any mutation', async ({ mutate }) => {
+    {
+      // Preview checked its ID, so a new one is a different host state.
+      label: 'unreadable external Regex',
+      before: (adapter: FakeAdapter) => {
+        adapter.state = { ...adapter.state, unusableItems: [unreadableGlobalRegex('third-party')] };
+      },
+      mutate: (adapter: FakeAdapter) => {
+        adapter.state = { ...adapter.state, unusableItems: [unreadableGlobalRegex(uncontrolledRegexId)] };
+      },
+    },
+  ])('treats changed $label as stale before any mutation', async ({ before, mutate }) => {
     const adapter = new FakeAdapter();
+    before?.(adapter);
     const harness = createHarness(adapter);
     const snapshot = await capture(harness);
     const prepared = await prepare(harness, plan(snapshot.snapshotId));
@@ -5924,12 +6179,12 @@ describe('Workshop Tavern controller', () => {
       };
     });
     const base = plan(snapshot.snapshotId, { installed: false });
-    const upgradePlan = workshopTavernApplyPlanSchemaV3.parse({
+    const upgradePlan = workshopTavernApplyPlanSchemaV2.parse({
       ...base,
       source: { ...base.source, cardRegexes: changes.map(({ source }) => source) },
       target: { ...base.target, cardRegexes: changes.map(({ target }) => target) },
     });
-    // Scripts receives the upgrade as frame v3 through its own decoder.
+    // Scripts receives the upgrade as frame v2 through its own decoder.
     const frame = workshopTavernFrameMessageCodec.encode({
       ...frameBase(),
       type: 'prepare-apply',
@@ -5938,7 +6193,7 @@ describe('Workshop Tavern controller', () => {
       registrySnapshot: registrySnapshotTransfer(),
       artifacts: [],
     });
-    expect(frame.schemaVersion).toBe(3);
+    expect(frame.schemaVersion).toBe(2);
     await harness.send(workshopTavernFrameMessageCodec.decode(frame).data);
     const prepared = harness.emitted.at(-1);
     if (prepared?.type !== 'prepared') throw new TypeError('Expected prepared upgrade');
@@ -7006,29 +7261,36 @@ describe('Workshop Tavern controller character scripts', () => {
     },
   );
 
-  it('accepts script startup changes to data and buttons after the confirmed write', async () => {
-    const { adapter, host, harness } = scriptHarness();
-    const initial = await capture(harness);
-    const id = managedScriptIds[0];
-    let release: (() => void) | null = null;
-    adapter.afterScriptMutation = () => {
-      // The new iframe starts, rewrites its own state and Helper's save is still in flight.
-      release = host.helper.holdSaves();
-      host.helper.replaceScriptData(id, { started: true });
-      host.helper.replaceScriptButtons(id, [{ name: 'Started', visible: false }]);
-    };
+  it.each(['during editor refresh', 'after the host write'] as const)(
+    'accepts script startup changes to data and buttons %s', async (phase) => {
+      const { adapter, host, harness } = scriptHarness();
+      const initial = await capture(harness);
+      const id = managedScriptIds[0];
+      let release: (() => void) | null = null;
+      const startScript = () => {
+        // The new iframe starts, rewrites its own state and Helper's save is still in flight.
+        release = host.helper.holdSaves();
+        host.helper.replaceScriptData(id, { started: true });
+        host.helper.replaceScriptButtons(id, [{ name: 'Started', visible: false }]);
+      };
+      if (phase === 'during editor refresh') {
+        host.context.selectCharacterById.mockImplementation(async () => { startScript(); });
+      } else {
+        adapter.afterScriptMutation = startScript;
+      }
 
-    const result = await apply(harness, scriptPlan(initial.snapshotId, [{ index: 0 }]), 'action_scripts_startup_01');
-    release!();
-    await host.helper.settle();
+      const result = await apply(harness, scriptPlan(initial.snapshotId, [{ index: 0 }]), 'action_scripts_startup_01');
+      release!();
+      await host.helper.settle();
 
-    expect(result).toMatchObject({ type: 'result', partial: false });
-    expect(storedScripts(host)).toEqual([{
-      ...signedNativeScript(0, '1.0.0', id),
-      button: { enabled: true, buttons: [{ name: 'Started', visible: false }] },
-      data: { started: true },
-    }]);
-  });
+      expect(result).toMatchObject({ type: 'result', partial: false });
+      expect(storedScripts(host)).toEqual([{
+        ...signedNativeScript(0, '1.0.0', id),
+        button: { enabled: true, buttons: [{ name: 'Started', visible: false }] },
+        data: { started: true },
+      }]);
+    },
+  );
 
   it('refuses to write over an unsaved Helper change and reports it as stale', async () => {
     const { adapter, host, harness } = scriptHarness({ tavernHelper: unrelatedSettings });

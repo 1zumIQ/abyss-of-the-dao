@@ -563,3 +563,16 @@ export interface WorkshopRegistryPublicationWorkflowStepService {
     PublicationWorkflowRegistryWaitResult
   >>;
 }
+
+export type PublicationExhaustedRegistryHeadSettlement = 'failed' | 'published';
+
+/**
+ * Registry owner for a release head whose provider-terminal Workflow exhausted
+ * its bounded restarts. It settles under the exact recorded fences from durable
+ * state and never recomposes the frozen input that stopped the Workflow.
+ */
+export interface WorkshopRegistryPublicationRecoveryService {
+  settleExhaustedReleaseExecution(
+    record: PublicationWorkflowFailureRecordV1,
+  ): Promise<PublicationExhaustedRegistryHeadSettlement>;
+}

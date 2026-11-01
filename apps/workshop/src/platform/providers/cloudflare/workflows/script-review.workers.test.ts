@@ -229,7 +229,12 @@ it('reviews with the operator settings, this Worker\'s credentials and the snaps
   await expect(runtime.agent.credentialAvailable({ ...provider, access: 'ai-gateway', apiKeySecret: null }))
     .resolves.toBe(false);
 
-  const input = { settings: {} as never, answerContext: {} as never, files: [{ path: 'INDEX.md', content: '# Materials' }] };
+  const input = {
+    settings: {} as never,
+    answerContext: {} as never,
+    files: [{ path: 'INDEX.md', content: '# Materials' }],
+    classifies: false,
+  };
   await runtime.agent.prepare(input);
   expect(agent.prepareReview).toHaveBeenCalledExactlyOnceWith(input);
   await runtime.releaseAgent();

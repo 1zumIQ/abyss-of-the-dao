@@ -416,6 +416,13 @@ async function mutateWorkshopCharacterScripts(
     ) {
       throwMutationConflict('Workshop character script mutation is incompatible');
     }
+    // Helper would save the collection into whichever namesake its store holds.
+    if (readHelperCharacterKey(sourceWindow, initialState) === null) {
+      throw new WorkshopTavernHostError(
+        'character-scripts-unsynchronized',
+        'Tavern Helper cannot tell this character from another with the same name',
+      );
+    }
     const persistedBefore = await readPersistedCharacter(
       sourceWindow,
       initialState.context,
@@ -448,6 +455,7 @@ async function mutateWorkshopCharacterScripts(
       throw new WorkshopTavernHostError('schema-invalid', 'Tavern Helper character scripts are incompatible');
     }
     observeCharacterScriptTrees(target);
+    const refreshEditor = requireCharacterEditorRefresh(writeState.context);
     await postTavern(
       sourceWindow,
       writeState.context,
@@ -498,6 +506,23 @@ async function mutateWorkshopCharacterScripts(
         'Tavern Helper did not load the confirmed character scripts',
       );
     }
+    // Binding a Worldbook also saves the character form; refresh its JSON
+    // so that save cannot restore the old scripts.
+    await refreshEditor(mutation.target.sessionIndex);
+    const current = getCurrentCharacterRegexState(sourceWindow);
+    if (
+      !Object.is(current.characterId, mutation.target.sessionIndex)
+      || current.avatar !== mutation.target.avatar
+      // Helper may already have saved its parsed copy or script startup state.
+      || !sameCharacterScriptsIgnoringRuntimeState(readCharacterScriptTrees(current.character), target)
+      || (typeof current.character.json_data === 'string'
+        && readCurrentCharacterEditorJsonData(sourceWindow) !== current.character.json_data)
+    ) {
+      throw new WorkshopTavernHostError(
+        'character-response-invalid',
+        'SillyTavern character editor state was not synchronized',
+      );
+    }
   } catch (error) {
     if (submitted || (isRecord(error) && error.code === MUTATION_CONFLICT_CODE
       && error.owner === MUTATION_CONFLICT_OWNER)) throw error;
@@ -506,16 +531,45 @@ async function mutateWorkshopCharacterScripts(
 }
 
 /**
- * Tavern Helper's character master switch: the avatar list
- * `script.enabled.characters` in its extension settings
- * (`src/type/settings.ts`, `src/store/scripts.ts` at cee1fb45). It is read,
- * never changed.
+ * How the running Tavern Helper release identifies the current character: by
+ * display name before 4.11.0, by avatar since (`src/store/scripts.ts`,
+ * `src/store/settings/character.ts`, JS-Slash-Runner bf19f07d). A name-keyed
+ * release keeps the previous card's store when the user switches between
+ * cards sharing a display name, so such a card has no identity: null.
+ */
+function readHelperCharacterKey(
+  sourceWindow: Window,
+  { context, character, avatar }: ReturnType<typeof getCurrentCharacterRegexState>,
+): Readonly<{ byAvatar: boolean; key: string }> | null {
+  const readVersion = (sourceWindow as Window & Record<string, unknown>).getTavernHelperVersion;
+  const version: unknown = typeof readVersion === 'function'
+    ? (readVersion as () => unknown).call(sourceWindow)
+    : undefined;
+  const release = typeof version === 'string' ? /^(\d+)\.(\d+)\.\d+/u.exec(version) : null;
+  if (release === null) throw new TypeError('Tavern Helper version is unavailable');
+  const major = Number(release[1]);
+  if (major > 4 || (major === 4 && Number(release[2]) >= 11)) {
+    return Object.freeze({ byAvatar: true, key: avatar });
+  }
+  const { name } = character;
+  if (typeof name !== 'string') return null;
+  const namesakes = Object.values(context.characters as object).filter((card: unknown) => (
+    isRecord(card) && card.name === name
+  ));
+  return namesakes.length === 1 ? Object.freeze({ byAvatar: false, key: name }) : null;
+}
+
+/**
+ * Tavern Helper's character master switch: `script.enabled.characters` in its
+ * extension settings (`src/type/settings.ts`). It is read, never changed. From
+ * 4.11.0 Helper reads a list an earlier release stored by name as avatars,
+ * without saving it back (`src/store/settings/global.ts`).
  */
 function captureWorkshopScriptExecution(sourceWindow: Window): Readonly<{
   characterEnabled: boolean;
 }> {
-  const { context, avatar } = getCurrentCharacterRegexState(sourceWindow);
-  const helperSettings = getExtensionSettings(context).tavern_helper;
+  const state = getCurrentCharacterRegexState(sourceWindow);
+  const helperSettings = getExtensionSettings(state.context).tavern_helper;
   if (helperSettings === undefined) return Object.freeze({ characterEnabled: false });
   if (!isRecord(helperSettings)) {
     throw new TypeError('Tavern Helper settings are unavailable');
@@ -526,9 +580,13 @@ function captureWorkshopScriptExecution(sourceWindow: Window): Readonly<{
   if (script === undefined || enabled === undefined || characters === undefined) {
     return Object.freeze({ characterEnabled: false });
   }
-  return Object.freeze({
-    characterEnabled: z.array(z.string()).parse(characters).includes(avatar),
-  });
+  const listed = z.array(z.string()).parse(characters);
+  const identity = readHelperCharacterKey(sourceWindow, state);
+  if (identity === null) throw new TypeError('Tavern Helper cannot identify this character');
+  const effective = identity.byAvatar && listed.length > 0 && !listed[0]!.endsWith('.png')
+    ? listed.map((item) => (item.endsWith('.png') ? item : `${item}.png`))
+    : listed;
+  return Object.freeze({ characterEnabled: effective.includes(identity.key) });
 }
 
 function parseWorldbookEnabledChanges(
@@ -1040,7 +1098,27 @@ function readCurrentCharacterEditorJsonData(sourceWindow: Window): string {
       candidate = undefined;
     }
   }
-  throw new TypeError('SillyTavern character editor state was not synchronized');
+  throw new WorkshopTavernHostError(
+    'character-response-invalid',
+    'SillyTavern character editor state was not synchronized',
+  );
+}
+
+// Owner character writes bypass the editor form, so every write re-selects the
+// character before a native form save can restore the old card JSON.
+function requireCharacterEditorRefresh(
+  context: Readonly<Record<string, unknown>>,
+): (sessionIndex: string | number) => Promise<void> {
+  const selectCharacterById = context.selectCharacterById;
+  if (typeof selectCharacterById !== 'function') {
+    throw new WorkshopTavernHostError(
+      'host-capability-unavailable',
+      'SillyTavern character refresh is unavailable',
+    );
+  }
+  return async (sessionIndex) => {
+    await selectCharacterById.call(context, sessionIndex, { switchMenu: false });
+  };
 }
 
 function characterDataRegexScripts(data: unknown): unknown {
@@ -1303,12 +1381,9 @@ async function mutateWorkshopCharacterRegexes(
     ) {
       throwMutationConflict('Workshop character Regex mutation is incompatible');
     }
-    const selectCharacterById = writeState.context.selectCharacterById;
+    const refreshEditor = requireCharacterEditorRefresh(writeState.context);
     const reloadCurrentChat = writeState.context.reloadCurrentChat;
-    if (
-      typeof selectCharacterById !== 'function'
-      || typeof reloadCurrentChat !== 'function'
-    ) {
+    if (typeof reloadCurrentChat !== 'function') {
       throw new WorkshopTavernHostError(
         'host-capability-unavailable',
         'SillyTavern character refresh is unavailable',
@@ -1341,11 +1416,7 @@ async function mutateWorkshopCharacterRegexes(
     ) {
       throw new TypeError('SillyTavern character Regex state was not synchronized');
     }
-    await selectCharacterById.call(
-      writeState.context,
-      mutation.target.sessionIndex,
-      { switchMenu: false },
-    );
+    await refreshEditor(mutation.target.sessionIndex);
     await reloadCurrentChat.call(writeState.context);
     confirmCurrentCharacterRegexState(
       sourceWindow,

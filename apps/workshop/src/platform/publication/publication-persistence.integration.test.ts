@@ -9,12 +9,15 @@ import type { WorkshopRequestIdentity } from '@daoyuan/workshop-governance/ident
 import { WorkshopMutationOutcomeUnknownError } from '@daoyuan/workshop-governance/identity/server/mutation-outcome';
 import { publicationAttemptLeaseExpiredFailureV1 } from '@daoyuan/publication/domain';
 import { registrySnapshotPublicationSourceCodec } from '@daoyuan/registry/domain';
-import { createDrizzleRegistryPublicationPersistence, registryPublicationFailureCodec } from '@daoyuan/registry/server';
+import { createDrizzleRegistryPublicationPersistence } from '@daoyuan/registry/server';
 import { createDrizzleWorkshopReviewAssetPersistence } from '@daoyuan/review/server/drizzle-asset-persistence';
 import { createDrizzleWorkshopReviewReadPersistence } from '@daoyuan/review/server/drizzle-read-persistence';
 import { submissionContentCodec } from '@daoyuan/domain/submission/content';
 import { loadPublishedCardManifest } from '@daoyuan/card-data/manifests';
-import { asServerOwnedPathname } from '@daoyuan/blob/workshop';
+import {
+  asServerOwnedPathname,
+  type WorkshopRegistryCurrentPointerStorePort,
+} from '@daoyuan/blob/workshop';
 import { trustedCatalogSnapshotCodec } from '@daoyuan/domain/resolution';
 import {
   decodeReleaseDocumentWire,
@@ -29,9 +32,12 @@ import {
 import {
   composeRegistryBootstrapBaseV1,
   composeRegistryIndexPublicationV1,
+  createWorkshopRegistryPublicationService,
   projectReleaseDocumentWireV1,
+  registryPublicationFailureCodec,
 } from '@daoyuan/registry/server/publication';
 import { withReplicaFixtureWrites } from '@daoyuan/database/testing/workshop/pglite';
+import { WORKSHOP_PUBLICATION_MAX_RECOVERY_RESTARTS } from '@daoyuan/database/workshop/schema';
 import {
   completeCleanupItemRowsRead,
   inRowCountedTransaction,
@@ -61,6 +67,7 @@ import {
 } from '@daoyuan/publication/server/manual-retry';
 import {
   claimExpiredPublicationWorkflow,
+  createWorkshopPublicationRecoveryService,
   readExpiredPublicationWorkflowHead,
 } from '@daoyuan/publication/server/expired-workflow-recovery';
 import { startCommittedPublicationWorkflow } from '@/platform/publication/workflow-start';
@@ -74,6 +81,7 @@ import {
   scriptEntryIds,
   ids,
   initialPublicationAddress,
+  expirePublicationLeases,
   publishPreparedAssets,
   readPublicationStatus,
   inTransaction,
@@ -351,29 +359,12 @@ async function prepareRegistrySnapshotFixture(options: Readonly<{
 }
 
 async function expireRegistryAndPublicationLeases(): Promise<void> {
-  await withReplicaFixtureWrites(testDatabase.database, async () => {
-    await testDatabase.database.exec(`
-      begin;
-      update workshop_registry_publication_requests
-      set lease_expires_at = statement_timestamp() - interval '1 minute'
-      where request_id = '${registryFixture.request}';
-      update workshop_publication_attempts
-      set created_at = statement_timestamp() - interval '12 minutes',
-        started_at = statement_timestamp() - interval '11 minutes',
-        lease_acquired_at = statement_timestamp() - interval '11 minutes',
-        lease_renewed_at = statement_timestamp() - interval '11 minutes',
-        lease_expires_at = statement_timestamp() - interval '1 minute'
-      where attempt_id = '${ids.initialAttempt}';
-      update workshop_release_publications publication
-      set lease_acquired_at = attempt.lease_acquired_at,
-        lease_renewed_at = attempt.lease_renewed_at,
-        lease_expires_at = attempt.lease_expires_at
-      from workshop_publication_attempts attempt
-      where publication.release_publication_id = '${ids.publication}'
-        and attempt.attempt_id = '${ids.initialAttempt}';
-      commit;
-    `);
-  });
+  await withReplicaFixtureWrites(testDatabase.database, () => testDatabase.database.query(`
+    update workshop_registry_publication_requests
+    set lease_expires_at = statement_timestamp() - interval '1 minute'
+    where request_id = $1
+  `, [registryFixture.request]));
+  await expirePublicationLeases();
 }
 
 vi.mock('@/platform/workflow-dispatch/runtime', () => ({
@@ -483,7 +474,8 @@ describe('Workshop publication composition', () => {
     ]);
 
     // The real ReleaseDocument projector and Index composer carry the scripts.
-    const document = projectReleaseDocumentWireV1(finalization, workshopRegistryPublicationBusinessPort);
+    const document = projectReleaseDocumentWireV1(finalization, workshopRegistryPublicationBusinessPort,
+      readVerifiedPublicationArtifact(artifactBytes, finalization.build.data, signatureVerifier));
     expect(document.schemaVersion).toBe(3);
     const documentIdentity = await identifyReleaseDocument(document);
     const counts = releaseDocumentCounts(decodeReleaseDocumentWire(document));
@@ -704,6 +696,12 @@ describe('Workshop publication composition', () => {
 
     await expireRegistryAndPublicationLeases();
 
+    // This execution already owns Registry work: pre-Registry settlement must
+    // not skip its serial writer/CAS recovery, even after both leases expire.
+    await expect(createWorkshopPublicationRecoveryService(
+      'preview', testDatabase.execute,
+    ).settleExpiredPreRegistry()).resolves.toEqual([]);
+
     const [lease] = (await testDatabase.database.query<{
       acquired_equal: boolean;
       renewed_equal: boolean;
@@ -779,13 +777,107 @@ describe('Workshop publication composition', () => {
     if (exhausted?.kind !== 'eligible') throw new TypeError('Expected exhausted candidate');
     expect(await inTransaction((transaction) => (
       claimExpiredPublicationWorkflow(transaction, 'preview', exhausted)
-    ))).toBe('exhausted');
+    ))).toBe('settle_exhausted');
   });
 
-  it('recovers an interrupted Registry head before a later release advances', async () => {
+  it.each(['failed_history_only', 'pending_retry_request'] as const)(
+    'settles an expired manual retry only without unresolved Registry work: %s', async (scenario) => {
+      await seedPackageRelationPublication();
+      const service = createStepService();
+      const persistence = createDrizzleWorkshopPublicationPersistence();
+      const firstAddress = initialPublicationAddress(`publication-${ids.initialAttempt}`);
+      const firstFence = { ...firstAddress, generation: 1 };
+      await service.registerAndClaimAttempt(firstAddress);
+      await service.buildAndPublishArtifact(firstFence);
+      await publishPreparedAssets(service, firstFence);
+      const registry = await prepareRegistrySnapshotFixture({
+        claimToken: ids.initialAttempt,
+        claimedBy: `release-publication:${ids.initialAttempt}`,
+      });
+      const firstFailure = {
+        code: 'PUBLICATION_TEST_REGISTRY_FAILURE',
+        classification: 'infrastructure' as const,
+        retryable: true,
+        safeMessage: 'The Registry write failed before sealing its snapshot',
+      };
+      await inTransaction(async (transaction) => {
+        unwrapPublicationPersistenceResult(await persistence.recordFailure(transaction, {
+          ...firstFence, failure: firstFailure,
+        }));
+        await registry.persistence.recordPreCasFailure(transaction, {
+          ...registry.fence,
+          failureEnvelope: registryPublicationFailureCodec.encode({
+            code: firstFailure.code, phase: 'publish_objects', retryable: true,
+          }),
+        });
+      });
+      const failedRequest = await inTransaction(transaction => (
+        registry.persistence.readRequest(transaction, registryFixture.request)
+      ));
+      expect(failedRequest).toMatchObject({ status: 'failed' });
+      await inTransaction(transaction => registerWorkshopPublicationManualRetry(actor, transaction, {
+        releasePublicationId: ids.publication, clientRequestId: ids.retryAttempt,
+      }));
+      const retryAddress = {
+        releasePublicationId: ids.publication,
+        attemptId: ids.retryAttempt,
+        workflowRunId: `publication-${ids.retryAttempt}`,
+      };
+      await expect(service.registerAndClaimAttempt(retryAddress)).resolves.toEqual({
+        status: 'acquired', generation: 2,
+      });
+      if (scenario === 'pending_retry_request') {
+        await inTransaction(transaction => registry.persistence.prepareRequest(transaction, {
+          requestId: publicationFixtureUuid(0x319),
+          environment: 'preview',
+          trustDomain: 'preview',
+          idempotencyKey: `release:${ids.publication}:attempt:${ids.retryAttempt}`,
+          sourceChangedAt: '2026-07-19T01:00:00.000Z',
+          sourceEnvelope: registryReleaseSource(),
+          packageRecordId: ids.packageRecord,
+          relatedPackageRecords: { [relationTargetPackageId]: relationTargetPackageRecordId },
+          releaseDocumentObjectId: publicationFixtureUuid(0x31a),
+        }));
+      }
+      // Model a lost retry worker without changing its earlier failed request.
+      await expirePublicationLeases(ids.retryAttempt);
+      const recovery = createWorkshopPublicationRecoveryService('preview', testDatabase.execute);
+      const canSettle = scenario === 'failed_history_only';
+      await expect(recovery.settleExpiredPreRegistry()).resolves.toEqual(
+        canSettle ? [{ ...retryAddress, generation: 2 }] : [],
+      );
+      await expect(readPublicationStatus(ids.publication)).resolves.toMatchObject({
+        status: canSettle ? 'failed' : 'running',
+        releaseId: null,
+        attemptCount: 2,
+        attempts: [
+          { status: 'failed', generation: 1, failure: { data: firstFailure } },
+          {
+            status: canSettle ? 'failed' : 'running',
+            generation: 2,
+            failure: canSettle ? { data: publicationAttemptLeaseExpiredFailureV1 } : null,
+          },
+        ],
+      });
+      await expect(inTransaction(transaction => (
+        registry.persistence.readRequest(transaction, registryFixture.request)
+      ))).resolves.toEqual(failedRequest);
+      await expect(recovery.settleExpiredPreRegistry()).resolves.toEqual([]);
+      await expect(testDatabase.database.query(`
+        select (select count(*)::int from workshop_package_releases
+          where release_publication_id = $1) releases,
+          (select count(*)::int from workshop_registry_publication_requests
+          where release_publication_id = $1) requests
+      `, [ids.publication])).resolves.toMatchObject({
+        rows: [{ releases: 0, requests: canSettle ? 1 : 2 }],
+      });
+    },
+  );
+
+  it('settles concurrent exhausted recoveries before a later release advances', async () => {
     await seedPackageRelationPublication();
     const firstWorkflowRunId = `publication-${ids.initialAttempt}`;
-    const service = createStepService();
+    const { services: service, blobPlatform } = createObservableStepService();
     await service.registerAndClaimAttempt({
       releasePublicationId: ids.publication,
       attemptId: ids.initialAttempt,
@@ -894,52 +986,77 @@ describe('Workshop publication composition', () => {
     expect(await claimLater()).toMatchObject({
       status: 'busy', requestId: registryFixture.request,
     });
+    await withReplicaFixtureWrites(testDatabase.database, async () => {
+      await testDatabase.database.query(`
+        update workshop_publication_attempts
+        set recovery_attempt_count = $1,
+          recovery_claimed_at = statement_timestamp() - interval '6 minutes'
+        where attempt_id = $2
+      `, [WORKSHOP_PUBLICATION_MAX_RECOVERY_RESTARTS, ids.initialAttempt]);
+    });
 
     const candidate = await inTransaction((transaction) => (
       readExpiredPublicationWorkflowHead(transaction, 'preview')
     ));
     if (candidate?.kind !== 'eligible') throw new TypeError('Expected expired first owner');
+    expect(candidate.recoveryAttemptCount).toBe(WORKSHOP_PUBLICATION_MAX_RECOVERY_RESTARTS);
     expect(await inTransaction((transaction) => (
       claimExpiredPublicationWorkflow(transaction, 'preview', candidate)
-    ))).toBe('claimed');
-    const resumed = await inTransaction((transaction) => registry.persistence.claimNextRequest(
-      transaction,
-      {
-        environment: 'preview',
-        trustDomain: 'preview',
-        claimedBy: `release-publication:${ids.initialAttempt}`,
-        claimToken: ids.initialAttempt,
-        leaseSeconds: 60,
-        claimScope: 'release',
-        expectedRequestId: registryFixture.request,
-      },
-    ));
-    expect(resumed).toMatchObject({
-      status: 'claimed', claim: { recovery: 'resumed' },
-    });
+    ))).toBe('settle_exhausted');
 
+    const unexpectedSigning = () => {
+      throw new Error('A building head with no current pointer needs no signing keys');
+    };
+    const currentPointerStore: WorkshopRegistryCurrentPointerStorePort = {
+      readFresh: async () => null,
+      createIfAbsent: async () => {
+        throw new Error('A building head cannot switch the current pointer');
+      },
+      compareAndSwap: async () => {
+        throw new Error('A building head cannot switch the current pointer');
+      },
+    };
+    const registryService = createWorkshopRegistryPublicationService({
+      registryPersistence: registry.persistence,
+      publicationPersistence: createDrizzleWorkshopPublicationPersistence(),
+      runTransaction: inTransaction,
+      blobPlatform,
+      currentPointerStore,
+      signingKeys: {
+        trustDomain: 'preview',
+        activeKeyId: 'preview-registry-v1',
+        keyIds: ['preview-registry-v1'],
+        getActiveSigningKey: unexpectedSigning,
+        getSigningKey: unexpectedSigning,
+        requireSigningKey: unexpectedSigning,
+      },
+      trustedPublicKeys: {
+        trustDomain: 'preview',
+        keyIds: ['preview-registry-v1'],
+        getPublicKey: unexpectedSigning,
+      },
+      contentBaseUrl: 'https://preview.example/',
+      publicationBusiness: workshopRegistryPublicationBusinessPort,
+      loadCardManifests: async () => [],
+    });
     const failure = publicationAttemptLeaseExpiredFailureV1;
-    const registryFailure = registryPublicationFailureCodec.encode({
-      code: failure.code,
-      phase: 'publish_objects',
-      retryable: failure.retryable,
-    });
-    await inTransaction(async (transaction) => {
-      const recorded = await createDrizzleWorkshopPublicationPersistence().recordFailure(
-        transaction,
-        {
-          ...firstFence,
-          failure,
-          failedAt: new Date().toISOString(),
-        },
-      );
-      expect(recorded).toMatchObject({ ok: true, value: { changed: true } });
-      await registry.persistence.recordPreCasFailure(transaction, {
-        ...registry.fence,
-        failureEnvelope: registryFailure,
-      });
-    });
+    const recovery = createWorkshopPublicationRecoveryService('preview', testDatabase.execute);
+    await expect(recovery.settleExpiredPreRegistry()).resolves.toEqual([]);
+
+    await expect(Promise.all([
+      recovery.settleExhausted(candidate, registryService),
+      recovery.settleExhausted(candidate, registryService),
+    ])).resolves.toEqual(['failed', 'failed']);
+
+    await expect(recovery.settleExpiredPreRegistry()).resolves.toEqual([]);
     expect(await readPublicationStatus(ids.publication)).toMatchObject({ status: 'failed' });
+    expect(await inTransaction((transaction) => registry.persistence.readRequest(
+      transaction,
+      registryFixture.request,
+    ))).toMatchObject({
+      status: 'failed',
+      failure: { data: { code: failure.code, phase: 'publish_objects' } },
+    });
     expect(await claimLater()).toMatchObject({
       status: 'claimed', claim: { request: { requestId: later.request } },
     });
@@ -1990,3 +2107,4 @@ describe('Workshop publication manual retry', () => {
     expect((await readPublicationStatus(ids.publication)).attempts).toHaveLength(1);
   });
 });
+import { readVerifiedPublicationArtifact } from '@daoyuan/publication/server/verified-build-content';
