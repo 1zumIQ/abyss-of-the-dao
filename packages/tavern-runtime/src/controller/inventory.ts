@@ -90,10 +90,10 @@ function observedWorldbookEntry(
   return observed;
 }
 
-export function findWorldbook(
-  state: CapturedWorkshopTavernState,
+export function findWorldbook<Worldbook extends Readonly<{ name: string }>>(
+  state: Readonly<{ worldbooks: readonly Worldbook[] }>,
   name: string,
-) {
+): Worldbook | undefined {
   return state.worldbooks.find((worldbook) => worldbook.name === name);
 }
 
@@ -308,14 +308,14 @@ export function inventoryMaps(ledger: WorkshopTavernInstallationLedger) {
 
 /** The captured top-level scripts, which are the only scripts Workshop installs. */
 export function capturedTopLevelScripts(
-  state: CapturedWorkshopTavernState,
+  state: Pick<CapturedWorkshopTavernState, 'scriptTrees'>,
 ): readonly WorkshopTavernObservedScriptV1[] {
   return state.scriptTrees.flatMap((item) => item.kind === 'script' ? [item.script] : []);
 }
 
 /** How often each ID occurs anywhere in the captured character collection. */
 export function capturedScriptIdCounts(
-  state: CapturedWorkshopTavernState,
+  state: Pick<CapturedWorkshopTavernState, 'scriptTrees'>,
 ): ReadonlyMap<string, number> {
   const counts = new Map<string, number>();
   for (const item of state.scriptTrees) {
@@ -670,14 +670,22 @@ function appendSource(
   return id;
 }
 
+/** Observed and prospective snapshots share the same content projection. */
+type SnapshotProjectionState = Pick<CapturedWorkshopTavernState,
+  'bindings' | 'cardName' | 'regexes' | 'scriptTrees' | 'externalRegexes'
+  | 'unusableItems' | 'coverage' | 'environment'
+> & Readonly<{
+  worldbooks: readonly Pick<WorkshopTavernWorldbookProjection, 'name' | 'entries'>[];
+}>;
+
 export function createSnapshotProjection(
-  state: CapturedWorkshopTavernState,
-  managed: ManagedWorldbook | null,
+  state: SnapshotProjectionState,
+  managed: Pick<ManagedWorldbook, 'name' | 'ledger' | 'componentSelection'> | null,
   inventory: ReturnType<typeof inventoryMaps> | null,
   snapshotId: string,
   sources: Map<string, Source>,
   createOpaqueId: () => string,
-  diagnostics: readonly WorkshopTavernSnapshotKnownNoticeV1[],
+  diagnostics: readonly WorkshopTavernSnapshotV4['diagnostics'][number][],
 ): WorkshopTavernSnapshotV4 {
   const worldbookEntries: WorkshopTavernSnapshotV4['worldbookEntries'][number][] = [];
   const primary = state.bindings.primary

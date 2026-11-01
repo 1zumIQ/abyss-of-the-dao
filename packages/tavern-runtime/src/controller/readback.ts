@@ -19,6 +19,7 @@ import type {
   WorkshopTavernWorldbookEnabledChange,
 } from '../adapters';
 import { workshopTavernCharacterBindingsSchema } from '../adapters';
+import { admitWorkshopTavernSnapshotSize } from './snapshot-admission';
 import {
   createWorkshopTavernControlEntry,
   workshopTavernWorldbookName,
@@ -38,7 +39,9 @@ import {
 import {
   capturedScriptIdCounts,
   capturedTopLevelScripts,
+  createSnapshotProjection,
   findWorldbook,
+  inventoryMaps,
   managedIdentityForRegex,
   managedIdentityForScript,
   type CaptureRecord,
@@ -411,6 +414,85 @@ export function buildTargetState(
     }))),
     primaryWorldbooks: Object.freeze(primaryWorldbooks),
   });
+}
+
+/**
+ * Reject an unreadable installation before confirming or submitting any write.
+ * The projection applies the same mutations the apply submits to `capture`,
+ * so it cannot disagree with them about what the write leaves.
+ */
+export function assertTargetSnapshotCapacity(
+  prepared: PreparedRecord,
+  createOpaqueId: () => string,
+  capture: CaptureRecord = prepared.capture,
+): void {
+  const { target, targetState } = prepared;
+  const ledger = buildLedger(prepared);
+  const regexMutation = buildRegexMutation(prepared, capture);
+  const removedRegexIds = new Set(regexMutation.removals.map(({ expected }) => expected.id));
+  const regexUpdates = new Map(regexMutation.updates.flatMap((update) => (
+    update.expected === null ? [] : [[update.expected.id, update] as const]
+  )));
+  const scriptMutation = buildScriptMutation(prepared, capture);
+  const removedScriptIds = new Set(scriptMutation?.removals);
+  const scriptUpdates = new Map(scriptMutation?.updates.map((update) => (
+    [update.kind === 'enabled' ? update.id : update.script.id, update] as const
+  )));
+  const primarySwitches = primaryWorldbookChanges(prepared, capture);
+  const snapshot = createSnapshotProjection({
+    ...capture.state,
+    bindings: targetState.bindings,
+    worldbooks: [
+      ...capture.state.worldbooks.filter(({ name }) => name !== target.managedName)
+        .map(({ name, entries }) => {
+          const switches = new Map(primarySwitches.get(name)?.map(({ uid, enabled }) => [uid, enabled]));
+          return {
+            name,
+            entries: entries.map(entry => (
+              switches.has(entry.uid) ? { ...entry, enabled: switches.get(entry.uid)! } : entry
+            )),
+          };
+        }),
+      targetState.managedWorldbook!,
+    ],
+    // Order does not change records or bytes; only membership and content do.
+    regexes: [
+      ...capture.state.regexes.flatMap((regex) => {
+        if (removedRegexIds.has(regex.id)) return [];
+        const update = regexUpdates.get(regex.id);
+        if (update === undefined) return [regex];
+        return [update.kind === 'enabled' ? { ...regex, enabled: update.enabled } : update.regex];
+      }),
+      ...regexMutation.updates.flatMap((update) => (
+        update.kind === 'content' && update.expected === null ? [update.regex] : []
+      )),
+    ],
+    scriptTrees: [
+      ...capture.state.scriptTrees.flatMap((item): CapturedWorkshopTavernState['scriptTrees'][number][] => {
+        if (item.kind !== 'script') return [item];
+        if (removedScriptIds.has(item.script.id)) return [];
+        const update = scriptUpdates.get(item.script.id);
+        if (update === undefined) return [item];
+        // A switch keeps fresh Helper runtime data/info/buttons, as the writer does.
+        return [{ kind: 'script', script: update.kind === 'content'
+          ? update.script : { ...item.script, enabled: update.enabled } }];
+      }),
+      ...(scriptMutation?.updates ?? []).flatMap((update) => (
+        update.kind === 'content' && !update.existing ? [{ kind: 'script' as const, script: update.script }] : []
+      )),
+    ],
+    // Final capture admits these optional scopes only after required content.
+    externalRegexes: [],
+    unusableItems: capture.state.unusableItems.filter(({ scope }) => (
+      scope === 'primaryWorldbook' || scope === 'characterRegexes'
+    )),
+    coverage: { ...capture.state.coverage, globalRegexes: false, presetRegexes: false },
+  }, {
+    name: target.managedName,
+    ledger,
+    componentSelection: buildComponentSelection(prepared),
+  }, inventoryMaps(ledger), createOpaqueId(), new Map(), createOpaqueId, capture.snapshot.diagnostics);
+  admitWorkshopTavernSnapshotSize(snapshot, 'target-materialization');
 }
 
 export function buildRegexMutation(

@@ -66,7 +66,10 @@ export const ReleaseDocumentSchemaVersion = 3 as const;
  */
 export const REGISTRY_PREVIEW_MAX_RELEASES =
   WORKSHOP_TAVERN_PROTOCOL_LIMITS.packages;
-export const REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES = 64 * 1_024 * 1_024;
+// Accumulated canonical ReleaseDocument bytes: its own browser memory decision,
+// sized like the artifact aggregate the same closure transfers (eight maximal
+// ReleaseDocuments), not derived from it or from the host snapshot ceiling.
+export const REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES = 160 * 1_024 * 1_024;
 export const REGISTRY_PREVIEW_MAX_ENTRIES =
   WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries;
 export const REGISTRY_BUDGET_WARNING_RATIO = 0.75;
