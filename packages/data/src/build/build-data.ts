@@ -164,23 +164,6 @@ export function getImagesPathForVersion(version: ConcreteVersionKey): string {
   return path.join(packageRoot, 'data', 'catalog', 'versions', version, 'images.json');
 }
 
-export function selectLatestIsoTimestamp(timestamps: string[]): Date {
-  if (timestamps.length === 0) {
-    throw new Error('At least one timestamp is required');
-  }
-
-  const timestampMs = timestamps.map((timestamp) => {
-    const parsed = Date.parse(timestamp);
-    if (!Number.isFinite(parsed)) {
-      throw new Error(`Invalid timestamp: ${timestamp}`);
-    }
-
-    return parsed;
-  });
-
-  return new Date(Math.max(...timestampMs));
-}
-
 function getSourceDateEpochTimestamp(): Date | undefined {
   const sourceDateEpoch = process.env.SOURCE_DATE_EPOCH;
   if (!sourceDateEpoch) {
@@ -191,57 +174,81 @@ function getSourceDateEpochTimestamp(): Date | undefined {
     throw new Error('SOURCE_DATE_EPOCH must be a non-negative integer epoch timestamp');
   }
 
-  return new Date(Number(sourceDateEpoch) * 1000);
+  const timestamp = new Date(Number(sourceDateEpoch) * 1000);
+  if (!Number.isFinite(timestamp.getTime())) {
+    throw new Error('SOURCE_DATE_EPOCH must be a valid epoch timestamp');
+  }
+  return timestamp;
 }
 
-function getGitCommitTimestampForSourceFile(pathname: string): string | undefined {
-  for (const relativePath of gitRelativePathCandidates(pathname)) {
-    try {
-      const timestamp = execFileSync(
-        'git',
-        ['-C', monorepoRoot, 'log', '-1', '--format=%cI', '--', relativePath],
-        {
-          encoding: 'utf8',
-          stdio: ['ignore', 'pipe', 'ignore'],
-        },
-      ).trim();
-      if (timestamp) return timestamp;
-    } catch {
-      // Try the pre-monorepo source path while the migration is uncommitted.
+function getGitCommitTimestampForSourceFile(pathname: string, repositoryRoot: string): string | undefined {
+  const relativePath = path.relative(repositoryRoot, pathname).replaceAll(path.sep, '/');
+  try {
+    const history = execFileSync(
+      'git',
+      // Follow byte-identical moves without dating the data to a package
+      // rename. An edited move is an addition at this exact-rename threshold.
+      [
+        '-C', repositoryRoot, 'log', '--follow', '--find-renames=100%',
+        '--diff-filter=AM', '--diff-merges=combined', '--name-status',
+        '--format=%x00%cI', '--', relativePath,
+      ],
+      {
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'ignore'],
+      },
+    );
+    // Combined diffs include merge-resolution edits, but Git also emits
+    // headers for merges with no combined change. Select a real A/M entry
+    // rather than the first header, so ordinary merges retain source time.
+    // Only commit boundaries contain NUL; name-status quotes special paths.
+    for (const entry of history.split('\0')) {
+      const [timestamp, ...changes] = entry.trim().split('\n');
+      if (timestamp && changes.some((change) => /^[AM]+\t/.test(change))) {
+        return timestamp;
+      }
     }
+  } catch {
+    // Missing history uses the explicit epoch fallback below.
   }
   return undefined;
 }
 
 function isGitTrackedSourceFile(pathname: string): boolean {
-  for (const relativePath of gitRelativePathCandidates(pathname)) {
-    try {
-      execFileSync('git', ['-C', monorepoRoot, 'ls-files', '--error-unmatch', relativePath], {
-        stdio: ['ignore', 'ignore', 'ignore'],
-      });
-      return true;
-    } catch {
-      // Try the next candidate.
-    }
+  try {
+    execFileSync('git', ['-C', monorepoRoot, 'ls-files', '--error-unmatch', '--', pathname], {
+      stdio: ['ignore', 'ignore', 'ignore'],
+    });
+    return true;
+  } catch {
+    return false;
   }
-  return false;
 }
 
-function gitRelativePathCandidates(pathname: string): string[] {
-  const current = path.relative(monorepoRoot, pathname).replaceAll(path.sep, '/');
-  const migratedDataPrefix = 'packages/data/data/';
-  if (!current.startsWith(migratedDataPrefix)) return [current];
-  return [current, current.slice('packages/data/'.length)];
+function hasCompleteGitHistory(repositoryRoot: string): boolean {
+  try {
+    return execFileSync('git', ['-C', repositoryRoot, 'rev-parse', '--is-shallow-repository'], {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+    }).trim() === 'false';
+  } catch {
+    return false;
+  }
 }
 
-function getGeneratedAtForSourceFiles(pathnames: string[]): Date {
+export function getGeneratedAtForSourceFiles(pathnames: string[], repositoryRoot = monorepoRoot): Date {
   if (pathnames.length === 0) {
     throw new Error('At least one source file is required');
   }
 
-  const gitTimestamps = pathnames.map(getGitCommitTimestampForSourceFile);
+  // A shallow boundary can look like an input's creation commit. Never use
+  // that checkout-dependent timestamp as source provenance.
+  const hasHistory = hasCompleteGitHistory(repositoryRoot);
+  const gitTimestamps = pathnames.map((pathname) => hasHistory
+    ? getGitCommitTimestampForSourceFile(pathname, repositoryRoot)
+    : undefined);
   if (gitTimestamps.every((timestamp): timestamp is string => Boolean(timestamp))) {
-    return selectLatestIsoTimestamp(gitTimestamps);
+    return new Date(Math.max(...gitTimestamps.map((timestamp) => Date.parse(timestamp))));
   }
 
   const sourceDateEpochTimestamp = getSourceDateEpochTimestamp();
@@ -251,10 +258,10 @@ function getGeneratedAtForSourceFiles(pathnames: string[]): Date {
 
   const missingPaths = pathnames
     .filter((_, index) => !gitTimestamps[index])
-    .map((pathname) => path.relative(monorepoRoot, pathname))
+    .map((pathname) => path.relative(repositoryRoot, pathname))
     .join(', ');
   throw new Error(
-    `Cannot determine deterministic generatedAt for ${missingPaths}. Run in a git checkout with source history or set SOURCE_DATE_EPOCH.`,
+    `Cannot determine deterministic generatedAt for ${missingPaths}. Run in a git checkout with full source history or set SOURCE_DATE_EPOCH.`,
   );
 }
 
