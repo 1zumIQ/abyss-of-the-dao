@@ -2886,6 +2886,104 @@ describe('Workshop Tavern owner bridge character scripts', () => {
       coverage: { scriptExecution: true },
     });
   });
+
+  it.each([
+    ['4.9.3', 'the display name'],
+    ['4.11.3', 'the avatar'],
+  ])('reads the switch Helper %s grants by %s, where the two differ', async (helperVersion) => {
+    const { host, adapter } = scriptBridge({ helperVersion, characterScriptsEnabled: false });
+    expect(host.loadedCard()).toMatchObject({ name: 'Character', avatar: 'character-avatar.png' });
+    await expect(adapter.readEnvironment()).resolves.toMatchObject({
+      environment: { scriptExecution: { characterEnabled: false } },
+    });
+    expect(host.helper.runningScripts()).toEqual([]);
+
+    // The user accepts Helper's embedded-script prompt.
+    host.helper.setCharacterScriptsEnabled(true);
+    await expect(adapter.readEnvironment()).resolves.toMatchObject({
+      environment: { scriptExecution: { characterEnabled: true } },
+      coverage: { scriptExecution: true },
+    });
+    expect(host.helper.runningScripts()).toEqual([{ id: scriptId, content: stored.content }]);
+  });
+
+  it.each([
+    ['an avatar a later release left for Helper 4.9.3', '4.9.3', ['character-avatar.png'], false],
+    ['a display name left for Helper 4.11.3', '4.11.3', ['Character'], false],
+    ['a name an earlier release stored, which Helper 4.11.3 reads as an avatar', '4.11.3', ['character-avatar'], true],
+  ])('agrees with the scripts Helper runs for %s', async (_case, helperVersion, enabledCharacters, running) => {
+    const { host, adapter } = scriptBridge({ helperVersion, enabledCharacters });
+    await expect(adapter.readEnvironment()).resolves.toMatchObject({
+      environment: { scriptExecution: { characterEnabled: running } },
+    });
+    expect(host.helper.runningScripts().length > 0).toBe(running);
+    expect(host.context.extensionSettings).toMatchObject({
+      tavern_helper: { script: { enabled: { characters: enabledCharacters } } },
+    });
+  });
+
+  it('neither states the switch nor writes scripts when Helper 4.9.3 cannot tell namesakes apart', async () => {
+    const { host, adapter } = scriptBridge({
+      helperVersion: '4.9.3',
+      otherCharacters: [{ name: 'Character', avatar: 'character-avatar_1.png' }],
+    });
+    await expect(adapter.readEnvironment()).resolves.toMatchObject({
+      environment: { scriptExecution: null },
+      coverage: { scriptExecution: false },
+    });
+    const capture = await adapter.captureCharacterScripts();
+    if (capture === null) throw new TypeError('Expected script capture');
+
+    await expect(adapter.mutateCharacterScripts({
+      target: capture.target,
+      expectedRawTrees: capture.rawTrees,
+      removals: [],
+      updates: [{ kind: 'enabled', id: scriptId, enabled: false }],
+    })).rejects.toMatchObject({
+      submission: 'not-submitted',
+      diagnostic: { field: 'character-scripts', reason: 'character-scripts-unsynchronized' },
+    });
+    expect(host.merges).toEqual([]);
+    expect(host.helper.characterTrees()).toEqual([stored]);
+    expect(host.server.read('character-avatar_1.png').data.extensions).toEqual({ world: '' });
+  });
+
+  it('tells namesakes apart by avatar from Helper 4.11', async () => {
+    const { host, adapter } = scriptBridge({
+      helperVersion: '4.11.3',
+      otherCharacters: [{ name: 'Character', avatar: 'character-avatar_1.png' }],
+    });
+    await expect(adapter.readEnvironment()).resolves.toMatchObject({
+      environment: { scriptExecution: { characterEnabled: true } },
+    });
+    const capture = await adapter.captureCharacterScripts();
+    if (capture === null) throw new TypeError('Expected script capture');
+
+    await adapter.mutateCharacterScripts({
+      target: capture.target,
+      expectedRawTrees: capture.rawTrees,
+      removals: [],
+      updates: [{ kind: 'enabled', id: scriptId, enabled: false }],
+    });
+    expect(host.server.read().data.extensions.tavern_helper).toMatchObject({
+      scripts: [{ ...stored, enabled: false }],
+    });
+    expect(host.server.read('character-avatar_1.png').data.extensions).toEqual({ world: '' });
+  });
+
+  it('leaves the switch unknown when Helper does not state its release', async () => {
+    const { host } = scriptBridge();
+    const source = { ...(host.window as unknown as Record<string, unknown>) };
+    delete source.getTavernHelperVersion;
+    const adapter = createSillyTavernWorkshopAdapter(createWorkshopTavernOwnerBridge(source as unknown as Window));
+    await expect(adapter.readEnvironment()).resolves.toMatchObject({
+      environment: { scriptExecution: null },
+      coverage: { scriptExecution: false },
+    });
+    expect(host.context.extensionSettings).toMatchObject({
+      tavern_helper: { script: { enabled: { characters: ['character-avatar.png'] } } },
+    });
+  });
 });
 
 describe('Workshop character-pool generation bridge', () => {
