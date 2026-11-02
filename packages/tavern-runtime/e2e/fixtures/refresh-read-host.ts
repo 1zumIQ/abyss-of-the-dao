@@ -7,6 +7,7 @@ import { installWorkshopTavernHost } from '../../src/runtime/host';
 export function startRefreshReadHost() {
   const book = 'DaoYuan Workshop · Transport fixture';
   const listeners = new Set<(name: string) => void>();
+  const chatListeners = new Set<() => void>();
   const hostLoads = new Map<string, Promise<unknown>>();
   const source = Object.assign(window, {
     SillyTavern: {
@@ -40,7 +41,10 @@ export function startRefreshReadHost() {
     setWorkshopWorldbookEntriesEnabled: unexpectedWrite,
     createOrReplaceWorldbook: unexpectedWrite,
     rebindWorkshopCharacterWorldbooks: unexpectedWrite,
-    onChatChanged: () => ({ stop: () => undefined }),
+    onChatChanged: (listener: () => void) => {
+      chatListeners.add(listener);
+      return { stop: () => { chatListeners.delete(listener); } };
+    },
     onWorldbookChanged: (listener: (name: string) => void) => {
       listeners.add(listener);
       return { stop: () => { listeners.delete(listener); } };
@@ -51,7 +55,10 @@ export function startRefreshReadHost() {
     releaseId: 'transport-fixture', channel: 'preview', workshopOrigin: location.origin,
   });
   return {
+    /** The book was saved: a refresh of the same chat. */
     refresh: () => { for (const listener of listeners) listener(book); },
+    /** The chat changed: the running read is obsolete. */
+    changeChat: () => { for (const listener of chatListeners) listener(); },
     async capture() {
       const reader = createSillyTavernWorkshopAdapter(bridge).createReadScope({ freshness: 'session' });
       try {

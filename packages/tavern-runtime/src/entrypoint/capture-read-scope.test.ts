@@ -1283,7 +1283,7 @@ describe('Workshop Tavern capture read cancellation', () => {
     expect(tavern.requests.some((request) => request.signal?.aborted)).toBe(false);
   });
 
-  it('never gives a mutation read a cancellation signal', async () => {
+  it('owns a mutation\'s pre-write reads apart from any capture scope', async () => {
     const tavern = createTavern();
     const reader = tavern.adapter.createReadScope();
     const expected = await reader.readWorldbook('First');
@@ -1295,8 +1295,11 @@ describe('Workshop Tavern capture read cancellation', () => {
       .rejects.toBeInstanceOf(WorkshopTavernMutationConflictError);
     const mutationRequests = tavern.requests.slice(captureRequests);
     expect(mutationRequests.length).toBeGreaterThan(0);
-    expect(mutationRequests.every((request) => request.signal === undefined)).toBe(true);
-    expect(tavern.requests.slice(0, captureRequests).every((request) => request.signal !== undefined)).toBe(true);
+    // The write owns these reads, so their deadline can cancel them; closing
+    // the earlier capture scope does not.
+    expect(mutationRequests.every((request) => request.signal !== undefined)).toBe(true);
+    const captureSignals = new Set(tavern.requests.slice(0, captureRequests).map((request) => request.signal));
+    expect(mutationRequests.some((request) => captureSignals.has(request.signal))).toBe(false);
   });
 });
 

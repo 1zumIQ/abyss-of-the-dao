@@ -1,7 +1,7 @@
 // @vitest-environment node
 
 import { describe, expect, it } from 'vitest';
-import { postTavernJson, type TavernBodyProgress } from './persistence-http';
+import { postTavernJson, type TavernBodyProgress } from './http';
 
 const encoder = new TextEncoder();
 
@@ -55,15 +55,28 @@ describe('Tavern persistence diagnostics', () => {
     if (reason === 'host-json-invalid') expect((error as Error).cause).toBeUndefined();
   });
 
-  it('reports a cancelled body read as a cancelled request rather than invalid JSON', async () => {
+  it('rejects a cancelled body read with its owner\'s reason rather than invalid JSON', async () => {
     const cancellation = new AbortController();
+    const reason = new Error('wait expired');
     const source = { fetch: async (): Promise<unknown> => ({ ok: true, json: async (): Promise<unknown> => {
-      cancellation.abort(new Error('wait expired'));
+      cancellation.abort(reason);
       throw new DOMException('The operation was aborted.', 'AbortError');
     } }) } as unknown as Window;
     await expect(postTavernJson(
       source, { getRequestHeaders: () => ({}) }, '/api/settings/get', {}, cancellation.signal,
-    )).rejects.toMatchObject({ reason: 'host-request-failed', message: 'SillyTavern request was cancelled' });
+    )).rejects.toBe(reason);
+  });
+
+  it('rejects a cancelled request with its owner\'s reason, not a host failure', async () => {
+    const cancellation = new AbortController();
+    const reason = new Error('operation superseded');
+    const source = { fetch: async (): Promise<unknown> => {
+      cancellation.abort(reason);
+      throw new DOMException('The operation was aborted.', 'AbortError');
+    } } as unknown as Window;
+    await expect(postTavernJson(
+      source, { getRequestHeaders: () => ({}) }, '/api/settings/get', {}, cancellation.signal,
+    )).rejects.toBe(reason);
   });
 
   describe('response body progress', () => {
@@ -182,17 +195,15 @@ describe('Tavern persistence diagnostics', () => {
         .rejects.toMatchObject({ reason: 'host-request-failed', message: 'SillyTavern response body was interrupted' });
     });
 
-    it('reports a cancelled download as a cancelled request', async () => {
+    it('rejects a cancelled download with its owner\'s reason', async () => {
       const cancellation = new AbortController();
       const download = streamedResponse({}, cancellation.signal);
       const read = post(download.response, undefined, cancellation.signal);
       download.push('{"a":');
       await tick();
-      cancellation.abort(new Error('wait expired'));
-      await expect(read).rejects.toMatchObject({
-        reason: 'host-request-failed',
-        message: 'SillyTavern request was cancelled',
-      });
+      const reason = new Error('wait expired');
+      cancellation.abort(reason);
+      await expect(read).rejects.toBe(reason);
     });
 
     it('keeps reading a response without a body stream through json()', async () => {

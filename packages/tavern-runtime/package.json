@@ -8,7 +8,7 @@
     "./entrypoint/character-refresh": "./src/entrypoint/character-refresh.ts",
     "./runtime": "./src/runtime/index.ts",
     "./sentry": "./src/runtime/daoyuan-workshop-sentry.ts",
-    "./shared/persistence-http": "./src/shared/persistence-http.ts"
+    "./host-operations": "./src/host-operations/index.ts"
   },
   "scripts": {
     "typecheck": "tsrs -p tsconfig.json --noEmit && tsrs -p tsconfig.test.json --noEmit",
