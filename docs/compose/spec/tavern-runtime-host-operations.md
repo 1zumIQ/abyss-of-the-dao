@@ -3,6 +3,20 @@
 > Status: Draft 0.5 — the host-operations entry and reporting policy own Runtime's
 > internal host work; Character Creator, Terms Widget and lint enforcement follow.
 
+## Goal
+
+Manage the lifecycle and resources of every host API call in one place. Each
+read, write, event subscription and timer a script starts against Tavern, and
+each HTTP request behind them, belongs to an operation that releases it as soon
+as the work becomes obsolete or its owner ends.
+
+This prevents the failure that started this work. Superseded background refreshes
+kept their Tavern reads open, holding the browser's connections to the backend,
+so foreground reads and writes queued behind them and hit their timeouts. Reads,
+writes and refreshes now share one ownership model: obsolete reads are cancelled
+at once, refreshes for the same target share one read, and writes are bounded
+without being aborted, so they cannot starve or corrupt one another.
+
 ## Context
 
 The existing `@daoyuan/tavern-runtime` package owns Tavern access, persistence
