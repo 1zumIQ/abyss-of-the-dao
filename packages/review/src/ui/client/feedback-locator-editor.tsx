@@ -241,9 +241,9 @@ export function FeedbackLocatorEditor({
       </Field>
 
       {hasPreciseLocation ? (
-        <details className="c-review-details c-review-details--plain">
+        <details className="c-disclosure c-review-locator-details">
           <summary>{translateCopy("feedbacklocatoreditor.preciseLocationOptional")}</summary>
-          <div className="c-review-details__body">
+          <div className="c-disclosure__body">
             {pointerAreas.has(feedback.area) ? (
               <Field>
                 <FieldLabel htmlFor={`${prefix}-pointer`}>{translateCopy("feedbacklocatoreditor.fieldPath")}</FieldLabel>

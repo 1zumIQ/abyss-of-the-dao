@@ -15,6 +15,7 @@ import {
   TextDiffScopeHint,
 } from '@daoyuan/review/ui/text-diff-scope-hint';
 import { resolveRovingFocusIndex } from '@daoyuan/workshop-client/shell/roving-focus';
+import { Badge } from '@daoyuan/ui/badge';
 
 import './ReviewDiffCompact.css';
 
@@ -315,7 +316,7 @@ function AssetChangeRow({ change }: Readonly<{ change: AuthorVisibleAssetChange 
           </code>
         )}
         {change.kind === 'changed' && change.contentChanged ? (
-          <span className="c-review-compact__tag">{translateCopy("assetchangerow.contentReplaced")}</span>
+          <Badge variant="outline">{translateCopy("assetchangerow.contentReplaced")}</Badge>
         ) : null}
         {change.kind === 'changed' && change.metadataChangeCount > 0 ? (
           <span className="c-review-compact__meta">{change.metadataChangeCount} {translateCopy("assetchangerow.specificFields")}</span>
@@ -365,7 +366,7 @@ function TextChangeRow({ change }: Readonly<{ change: AuthorVisibleTextChange }>
       <code className="c-mono c-review-compact__pointer" title={change.path}>
         {change.path}
       </code>
-      {change.moved ? <span className="c-review-compact__tag">{translateCopy("textchangerow.orderChanged")}</span> : null}
+      {change.moved ? <Badge variant="outline">{translateCopy("textchangerow.orderChanged")}</Badge> : null}
       {change.contentChanged ? <DiffStat added={change.addedLineCount} removed={change.removedLineCount} /> : null}
       <span className="c-review-compact__meta">
         {change.beforeLineCount} → {change.afterLineCount} {translateCopy("textchangerow.linesContentSize")} {change.beforeByteLength} → {change.afterByteLength} {translateCopy("textchangerow.bytes")}</span>

@@ -5,6 +5,7 @@ import {
   scriptEntrySchemaV1,
   type ScriptEntryV1,
 } from '@daoyuan/domain/entry-content/kind-content';
+import { entryEnabledBadgeVariant } from '@daoyuan/registry/ui/entry-badge-tones';
 import { ScriptEntryDetails } from '@daoyuan/registry/ui/ScriptEntryDetails';
 import { Badge } from '@daoyuan/ui/badge';
 
@@ -24,9 +25,9 @@ function ScriptEntryContent({
       <div className="c-review-subsection__head">
         <h3>{script.name}</h3>
         <div className="c-review-section__badges">
-          {script.enabled
-            ? <Badge variant="secondary">{translateCopy("worldbookentrycontent.enable")}</Badge>
-            : <Badge variant="destructive">{translateCopy("worldbookentrycontent.disable")}</Badge>}
+          <Badge variant={entryEnabledBadgeVariant(script.enabled)}>
+            {script.enabled ? translateCopy("worldbookentrycontent.enable") : translateCopy("worldbookentrycontent.disable")}
+          </Badge>
         </div>
       </div>
       <ScriptEntryDetails fragmentIdPrefix={`review-entry-${entryId}-`} script={script} />
@@ -51,7 +52,7 @@ function ScriptModal({
       summary={(
         <ModalSummaryHead badge={translateCopy("reviewsubmissionmodal.tavernHelperScript")} title={script.name}>
           <div className="c-pub-entry-modal__badges">
-            <Badge variant={script.enabled ? 'secondary' : 'destructive'}>
+            <Badge variant={entryEnabledBadgeVariant(script.enabled)}>
               {script.enabled ? translateCopy("entrysummarybadges.enable") : translateCopy("entrysummarybadges.disable")}
             </Badge>
           </div>
