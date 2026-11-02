@@ -52,7 +52,6 @@ type PreviewDiagnosticsEnvironment = {
     moduleScript: boolean;
     fetch: boolean;
     abortController: boolean;
-    abortSignalTimeout: boolean;
     customElements: boolean;
     shadowRoot: boolean;
     attachShadow: boolean;
@@ -177,7 +176,6 @@ export function readPreviewDiagnosticsEnvironment(
       moduleScript: capabilities.moduleScript,
       fetch: capabilities.fetch,
       abortController: capabilities.abortController,
-      abortSignalTimeout: capabilities.abortSignalTimeout,
       customElements: capabilities.customElements,
       shadowRoot: capabilities.shadowRoot,
       attachShadow: capabilities.attachShadow,
@@ -322,8 +320,7 @@ export function formatPreviewDiagnosticsReport(
     `module script: ${environment.features.moduleScript}`,
     `fetch: ${environment.features.fetch}`,
     `AbortController: ${environment.features.abortController}`,
-    `AbortSignal.timeout: ${environment.features.abortSignalTimeout}`,
-    `Index timeout strategy: ${environment.features.abortSignalTimeout ? 'Native AbortSignal.timeout' : 'Unavailable'}`,
+    `Index timeout strategy: ${environment.features.abortController ? 'Operation deadline' : 'Unavailable'}`,
     `customElements: ${environment.features.customElements}`,
     `ShadowRoot: ${environment.features.shadowRoot}`,
     `HTMLElement.attachShadow: ${environment.features.attachShadow}`,
