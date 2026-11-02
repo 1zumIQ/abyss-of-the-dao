@@ -66,8 +66,8 @@ See [browser configuration][cloudflare-browser-config] and [open device acceptan
 ## Cryptography ownership
 
 `@daoyuan/crypto` owns reusable operations and their native or fallback selection across browsers,
-Workers and servers. ESLint rejects any other `subtle` access in application, package, tooling and
-E2E source.
+Workers and servers. ESLint rejects any other `subtle` access, including a computed `['subtle']` key,
+in application, package, tooling and E2E source.
 
 | Operation | Native absent or algorithm unsupported | Native execution fault |
 | --- | --- | --- |
