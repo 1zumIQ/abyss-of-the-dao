@@ -134,6 +134,7 @@ type MutationLatch = Readonly<{
   session: ActiveSession;
   actionId: string;
   terminal: ApplyTerminal | null;
+  acknowledged: boolean;
 }>;
 
 type DeferredBridge = Readonly<{ bridge: unknown }>;
@@ -611,8 +612,10 @@ function terminateSession(state: HostState, reason: 'closed' | 'reloaded'): void
 }
 
 function closeModal(state: HostState): void {
-  if (!state.modal || !state.dismissible || state.mutation !== null) return;
-  terminateSession(state, 'closed');
+  if (!state.modal || !state.dismissible) return;
+  // An acknowledged failure may be hidden while its host call still settles.
+  // Keep that session and writer alive; reopening cannot start a second one.
+  if (state.mutation === null) terminateSession(state, 'closed');
   state.modal.root.hidden = true;
   state.opener?.focus();
   state.opener = null;
@@ -687,13 +690,13 @@ function updateDismissibilityControls(
   state.dismissible = dismissible;
   if (!state.modal) return;
   state.modal.closeButton.disabled = !dismissible;
-  state.modal.reloadButton.disabled = !dismissible;
+  state.modal.reloadButton.disabled = !dismissible || state.mutation !== null;
 }
 
 function setDismissible(state: HostState, dismissible: boolean): void {
   updateDismissibilityControls(
     state,
-    dismissible && state.mutation === null,
+    dismissible && (state.mutation === null || state.mutation.acknowledged),
   );
   postModalState(state);
 }
@@ -790,7 +793,7 @@ function enterSessionRecovery(
   session.recovery = recovery;
   disposeExternalAuthBridge(session);
   isolateFrame(session.iframe);
-  setDismissible(state, state.mutation === null);
+  setDismissible(state, true);
   if (state.modal) {
     showRecovery(state.modal, recovery.message, recovery.reloadLabel);
   }
@@ -1098,6 +1101,7 @@ function updateApplyState(
           session,
           actionId: message.actionId,
           terminal: null,
+          acknowledged: false,
         });
         if (message.state === 'mutating') {
           invalidateContentRuntimeSnapshot(state);
@@ -1140,12 +1144,15 @@ function updateApplyState(
           ...mutation,
           terminal: preserveApplyTerminal(message),
         });
-        if (state.deferredBridge === null) {
+        if (message.type === 'failure' && message.diagnostic?.stage === 'apply-write'
+          && message.diagnostic.reason === 'host-operation-timeout') {
+          state.contentRefreshPending = true;
+        } else if (state.deferredBridge === null) {
           state.contentRefreshPending = false;
           refreshContentRuntimeInBackground(state);
         }
       }
-      updateDismissibilityControls(state, false);
+      setDismissible(state, true);
       return 'mutation-terminal';
     }
     setDismissible(state, true);
@@ -1173,14 +1180,27 @@ function finishMutationTerminal(
     || mutation.session !== session
     || mutation.actionId !== actionId
     || mutation.terminal === null
+    || mutation.acknowledged
   ) {
     return;
   }
+  // ACK ends presentation, not the lifetime of an unconfirmed host write.
+  // Closing only hides the frame until the owning controller queue settles.
+  const acknowledged = Object.freeze({ ...mutation, acknowledged: true });
+  state.mutation = acknowledged;
+  setDismissible(state, true);
+  if (session.retryTimer !== null) clearTimeout(session.retryTimer);
+  session.retryTimer = null;
+  void session.attempt!.controller.whenIdle().then(() => {
+    if (state.mutation !== acknowledged) return;
+    releaseMutationTerminal(state, session);
+  });
+}
+
+function releaseMutationTerminal(state: HostState, session: ActiveSession): void {
   state.mutation = null;
   const contentRefreshPending = state.contentRefreshPending;
   state.contentRefreshPending = false;
-  if (session.retryTimer !== null) clearTimeout(session.retryTimer);
-  session.retryTimer = null;
   if (state.disposed) {
     finishRuntimeDisposal(state);
     return;
@@ -1195,6 +1215,7 @@ function finishMutationTerminal(
     return;
   }
   setDismissible(state, true);
+  if (state.modal?.root.hidden) terminateSession(state, 'closed');
   if (contentRefreshPending) {
     refreshContentRuntimeInBackground(state);
   }
@@ -1245,6 +1266,7 @@ function scheduleTerminalReplay(
     state.active !== session
     || mutation?.session !== session
     || mutation.terminal === null
+    || mutation.acknowledged
   ) {
     return;
   }
