@@ -402,6 +402,7 @@ function createHarness() {
     probeEmbedCookie,
     synchronizeEmbedFallback,
     storageAccessRequest,
+    storageAccessQuery,
     closePopup,
     storePendingRedirect,
     createExternalAttempt,
@@ -1051,6 +1052,83 @@ describe('browser Auth facade characterization', () => {
     expect(harness.readSession).toHaveBeenCalledTimes(2);
     expect(facade.getSnapshot().session?.sessionKey)
       .toBe(REPLACEMENT_SESSION.sessionKey);
+  });
+
+  it('cancels replaced ambient reads and fences late results after stop and restart', async () => {
+    const harness = createHarness();
+    const { facade } = startFacade(harness, 'wiki-iframe', false);
+    await facade.loadSession();
+    const old = deferred<AuthHttpResult<AuthSessionResponse>>();
+    const current = deferred<AuthHttpResult<AuthSessionResponse>>();
+    harness.readSession.mockReturnValueOnce(old.promise).mockReturnValueOnce(current.promise);
+    harness.emitVisible();
+    const oldSignal = harness.readSession.mock.calls.at(-1)?.[0];
+    harness.emitSessionBroadcast();
+    const currentSignal = harness.readSession.mock.calls.at(-1)?.[0];
+    expect(oldSignal?.aborted).toBe(true);
+    expect(currentSignal?.aborted).toBe(false);
+    facade.stop();
+    expect(currentSignal?.aborted).toBe(true);
+    facade.start();
+    const listener = vi.fn();
+    facade.subscribe(listener);
+    const snapshot = facade.getSnapshot();
+    old.resolve(success(REPLACEMENT_SESSION));
+    current.resolve(success(REPLACEMENT_SESSION));
+    await flushMicrotasks();
+    expect(facade.getSnapshot()).toBe(snapshot);
+    expect(listener).not.toHaveBeenCalled();
+    harness.emitVisible();
+    await flushMicrotasks();
+    expect(harness.readSession.mock.calls.at(-1)?.[0]?.aborted).toBe(false);
+  });
+
+  it.each(['stop', 'surface'] as const)('ends a public session read on %s and permits a fresh read', async (ending) => {
+    const harness = createHarness();
+    const pending = deferred<AuthHttpResult<AuthSessionResponse>>();
+    harness.readSession.mockReturnValueOnce(pending.promise);
+    const { facade } = startFacade(harness);
+    const reading = facade.loadSession();
+    const signal = harness.readSession.mock.calls.at(-1)?.[0];
+    if (ending === 'stop') { facade.stop(); facade.start(); }
+    else facade.setSurface('workshop-top-level');
+    expect(signal?.aborted).toBe(true);
+    pending.resolve(success(REPLACEMENT_SESSION));
+    await expect(reading).resolves.toMatchObject({ kind: 'superseded' });
+    expect(facade.getSnapshot().session).toBeUndefined();
+    await expect(facade.loadSession()).resolves.toMatchObject({ kind: 'authenticated', session: AUTHENTICATED_SESSION });
+  });
+
+  it('ignores a Storage Access discovery from an earlier start', async () => {
+    const harness = createHarness();
+    const query = deferred<boolean>();
+    harness.storageAccessQuery.mockReturnValueOnce(query.promise).mockResolvedValue(false);
+    const { facade } = startFacade(harness, 'wiki-iframe');
+    facade.stop(); facade.start();
+    query.resolve(true);
+    await flushMicrotasks();
+    expect(harness.readSession).not.toHaveBeenCalled();
+    expect(harness.synchronizeEmbedFallback).not.toHaveBeenCalled();
+  });
+
+  it('cancels popup confirmation without Storage Access and ignores its late response', async () => {
+    const harness = createHarness();
+    harness.storageAccessRequest.mockResolvedValue({ attempted: true, granted: false });
+    const { facade, results } = startFacade(harness, 'wiki-iframe', false);
+    facade.startLogin('prompt'); await flushMicrotasks();
+    facade.continueLogin(); await flushMicrotasks();
+    const pending = deferred<AuthHttpResult<AuthSessionResponse>>();
+    harness.readSession.mockReturnValueOnce(pending.promise);
+    await vi.advanceTimersByTimeAsync(500);
+    const signal = harness.readSession.mock.calls.at(-1)?.[0];
+    expect(facade.getSnapshot().status).toBe('loading');
+    facade.cancelLogin();
+    expect(signal?.aborted).toBe(true);
+    expect(facade.getSnapshot().status).not.toBe('loading');
+    const snapshot = facade.getSnapshot();
+    pending.resolve(success(AUTHENTICATED_SESSION)); await flushMicrotasks();
+    expect(facade.getSnapshot()).toBe(snapshot);
+    expect(results).toEqual([]);
   });
 
   it('keeps the newer session when an older request generation arrives late', async () => {
@@ -3051,11 +3129,35 @@ describe('browser Auth facade characterization', () => {
     expect(onFailure).not.toHaveBeenCalled();
   });
 
-  it('bounds resource 401 recovery to one exchange and one original-request retry', async () => {
+  it('ends an in-flight token exchange without starting a late consumer request', async () => {
     const harness = createHarness();
     harness.setDpopState(persistentDpopState());
     harness.readSession.mockResolvedValue(success(UNAUTHENTICATED_SESSION));
-    harness.dpopRequest.mockResolvedValue(new Response(null, { status: 401 }));
+    const pending = deferred<Awaited<ReturnType<BrowserAuthPorts['http']['exchangeDpopToken']>>>();
+    harness.exchangeDpopToken.mockReturnValueOnce(pending.promise);
+    const { facade } = startFacade(harness, 'wiki-iframe');
+    const reading = facade.fetchConsumer(WIKI_APPLAUSE_CONSUMER_POLICY_ID, '/api/v1/characters/applause/quota');
+    const outcome = expect(reading).rejects.toMatchObject({ name: 'AbortError' });
+    await flushMicrotasks();
+    const signal = harness.exchangeDpopToken.mock.calls.at(-1)?.[2];
+    facade.stop();
+    expect(signal?.aborted).toBe(true);
+    pending.resolve({ kind: 'success', value: { consumerPolicyId: WIKI_APPLAUSE_CONSUMER_POLICY_ID,
+      tokenType: 'DPoP', accessToken: 'late-token', expiresAt: new Date(Date.now() + 60_000).toISOString() } });
+    await outcome;
+    expect(harness.dpopRequest).not.toHaveBeenCalled();
+    expect(facade.getSnapshot().consumerAuthorizations).toEqual([]);
+  });
+
+  it.each([204, 401])('releases the first 401 body and bounds recovery when the retry returns %s', async (status) => {
+    const harness = createHarness();
+    harness.setDpopState(persistentDpopState());
+    harness.readSession.mockResolvedValue(success(UNAUTHENTICATED_SESSION));
+    const cancel = vi.fn(() => new Promise<void>(() => undefined));
+    const retryBody = status === 204 ? null : 'Still unauthorized';
+    harness.dpopRequest
+      .mockResolvedValueOnce(new Response(new ReadableStream({ cancel }), { status: 401 }))
+      .mockResolvedValueOnce(new Response(retryBody, { status }));
     const { facade } = startFacade(harness, 'wiki-iframe');
     await flushMicrotasks();
 
@@ -3064,7 +3166,9 @@ describe('browser Auth facade characterization', () => {
       '/api/v1/characters/applause/quota',
     );
 
-    expect(response.status).toBe(401);
+    expect(response.status).toBe(status);
+    await expect(response.text()).resolves.toBe(retryBody ?? '');
+    expect(cancel).toHaveBeenCalledOnce();
     expect(harness.exchangeDpopToken).toHaveBeenCalledTimes(2);
     expect(harness.dpopRequest).toHaveBeenCalledTimes(2);
     expect(harness.createDpopProof).toHaveBeenCalledTimes(4);

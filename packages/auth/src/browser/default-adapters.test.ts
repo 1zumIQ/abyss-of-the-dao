@@ -35,6 +35,16 @@ describe('default embed Cookie probe HTTP adapter', () => {
     vi.restoreAllMocks();
   });
 
+  it.each(['session', 'logout'] as const)('releases rejected %s responses without waiting for cancellation', async (operation) => {
+    const cancel = vi.fn(() => new Promise<void>(() => undefined));
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(new ReadableStream({ cancel }), { status: 503 }));
+    const http = createDefaultBrowserAuthPorts().http;
+    const signal = new AbortController().signal;
+    await expect(operation === 'session' ? http.readSession(signal) : http.logout(signal))
+      .resolves.toMatchObject({ kind: 'failure', failure: { reason: 'server-unavailable' } });
+    expect(cancel).toHaveBeenCalledOnce();
+  });
+
   it('performs one issue/confirm round trip and returns only capability evidence', async () => {
     const challenge = 'a'.repeat(43);
     const result = await probeWithResponses(

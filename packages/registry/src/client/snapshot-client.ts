@@ -28,6 +28,7 @@ import {
   type StableWorkshopRegistryBuildTrustRoot,
 } from './trust-root';
 import {
+  cancelResponseBodyBestEffort,
   readRegistryResponseBytesWithinLimit,
   settleRegistryOperationBeforeAbort,
 } from './bounded-response';
@@ -456,10 +457,12 @@ async function fetchCurrentSnapshot(
     }
     diagnostic.httpStatus = response.status;
     if (response.status !== 200) {
-      throw new WorkshopRegistrySnapshotUnavailableError(
+      const failure = new WorkshopRegistrySnapshotUnavailableError(
         'DESCRIPTOR_SOURCE_UNAVAILABLE',
         { failureId: readWorkshopFailureId(response.headers) },
       );
+      cancelResponseBodyBestEffort(response, failure);
+      throw failure;
     }
 
     let descriptorBytes: Uint8Array;
@@ -524,9 +527,11 @@ async function fetchCurrentSnapshot(
     }
     diagnostic.httpStatus = indexResponse.status;
     if (indexResponse.status !== 200) {
-      throw new WorkshopRegistrySnapshotUnavailableError(
+      const failure = new WorkshopRegistrySnapshotUnavailableError(
         'INDEX_SOURCE_UNAVAILABLE',
       );
+      cancelResponseBodyBestEffort(indexResponse, failure);
+      throw failure;
     }
     let indexBytes: Uint8Array;
     diagnostic.phase = 'index-read';

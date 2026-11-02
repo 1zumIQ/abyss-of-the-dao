@@ -199,7 +199,7 @@ function createSettingsFixture(
     </LocaleProvider>
   );
   const view = render(settings(true));
-  if (options.startDisconnected) facade.setSurface('workshop-tavern-iframe');
+  if (options.startDisconnected) act(() => facade.setSurface('workshop-tavern-iframe'));
   return {
     facade,
     navigatedUrls,
@@ -318,7 +318,7 @@ describe('Workshop account settings consumer authorization', () => {
     expect(recovery).toHaveAttribute('href', '/workshop/authoring');
     expect(recovery).toHaveAttribute('target', '_blank');
     expect(recovery).toHaveAttribute('rel', 'noopener noreferrer');
-    fixture.facade.setSurface('workshop-tavern-iframe');
+    act(() => fixture.facade.setSurface('workshop-tavern-iframe'));
     expect(fireEvent.click(recovery)).toBe(!nativeRecovery);
     expect(fixture.recoveryPaths).toEqual(['/workshop/authoring']);
     expect(fixture.facade.getSnapshot().session).toBeUndefined();
