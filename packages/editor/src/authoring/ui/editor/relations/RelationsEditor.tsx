@@ -510,7 +510,7 @@ export function RelationsEditor({
             <strong>{targetLabel(selected)}</strong>
             <span className="c-mono">{selected.targetId}</span>
           </div>
-          <details className="c-ed-disclosure c-relations-add__details">
+          <details className="c-disclosure c-relations-add__details">
             <summary>{translateCopy("relationseditor.viewDaoyuanCoreDependencyPath")}</summary>
             <RegistryTargetCoreDependencyPath target={selected} />
           </details>

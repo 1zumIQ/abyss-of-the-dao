@@ -63,72 +63,6 @@
   font-size: var(--text-xs);
 }
 
-/* Collapsible groups share one chevron summary. The boxed variant frames a group that stands
-   alone in a panel; the plain one separates groups inside a form. */
-.c-ed-disclosure > summary {
-  position: relative;
-  display: flex;
-  min-height: var(--touch-target-min-size);
-  align-items: center;
-  gap: var(--space-2);
-  padding-inline-start: 1.5rem;
-  color: var(--text);
-  font-size: var(--text-sm);
-  font-weight: 600;
-  list-style: none;
-  cursor: pointer;
-}
-
-.c-ed-disclosure > summary::-webkit-details-marker {
-  display: none;
-}
-
-.c-ed-disclosure > summary::before {
-  position: absolute;
-  inset-inline-start: 0.25rem;
-  width: 0.45rem;
-  height: 0.45rem;
-  border-inline-end: 0.1rem solid currentColor;
-  border-block-end: 0.1rem solid currentColor;
-  color: var(--text-faint);
-  content: "";
-  transform: rotate(-45deg);
-  transition: transform 160ms ease;
-}
-
-.c-ed-disclosure[open] > summary::before {
-  transform: rotate(45deg);
-}
-
-.c-ed-disclosure > summary:focus-visible {
-  outline: 0.125rem solid var(--ring);
-  outline-offset: -0.125rem;
-}
-
-.c-ed-disclosure--boxed {
-  min-width: 0;
-  overflow: hidden;
-  border: 0.0625rem solid var(--line);
-  border-radius: var(--radius-md);
-  background: var(--panel-soft);
-}
-
-.c-ed-disclosure--boxed > summary {
-  padding: var(--space-2) var(--space-4) var(--space-2) 2.5rem;
-}
-
-.c-ed-disclosure--boxed > summary::before {
-  inset-inline-start: var(--space-4);
-}
-
-.c-ed-disclosure--boxed > summary:hover {
-  background: var(--panel-raised);
-}
-
-.c-ed-disclosure--boxed[open] > summary {
-  border-block-end: 0.0625rem solid var(--line);
-}
-
 /* Keep editor forms compact while preserving control-specific icon and list sizing. Input group controls
    fill their bordered group, which takes the shared mobile height. */
 .c-ed-shell .c-ed-content input:not([data-slot="input-group-control"]):is(
@@ -505,10 +439,6 @@
     animation-delay: 0ms;
     animation-iteration-count: 1;
   }
-
-  .c-ed-disclosure > summary::before {
-    transition: none;
-  }
 }
 
 /* Sidebar save state and issues; compact top-bar controls replace them below 64rem. */
@@ -668,7 +598,6 @@
     padding-block-start: var(--space-2);
   }
 
-  .c-ed-disclosure > summary,
   .c-ed-nav__link {
     min-height: var(--ed-form-control-block-size);
   }

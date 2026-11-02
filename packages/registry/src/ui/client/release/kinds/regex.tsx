@@ -9,6 +9,7 @@ import {
   regexPlacementLabelsForLocale,
 } from '@daoyuan/registry/domain/presentation';
 import { registryMessages } from '@daoyuan/registry/messages';
+import { entryEnabledBadgeVariant } from '@daoyuan/registry/ui/entry-badge-tones';
 import { Badge } from '@daoyuan/ui/badge';
 
 import type { RegistryEntryKind, RegistryEntrySourceModalProps } from './behavior';
@@ -88,7 +89,7 @@ function RegexSourceModal({
           title={regex.scriptName}
         >
           <div className="c-pub-entry-modal__badges">
-            <Badge variant={regex.disabled ? 'outline' : 'secondary'}>
+            <Badge variant={entryEnabledBadgeVariant(!regex.disabled)}>
               {regex.disabled ? t("deactivate") : t("enable")}
             </Badge>
             {regex.runOnEdit ? (

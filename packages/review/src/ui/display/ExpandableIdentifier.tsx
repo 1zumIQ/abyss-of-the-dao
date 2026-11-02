@@ -58,7 +58,7 @@ export function ExpandableIdentifier({
           aria-controls={contentId}
           aria-expanded={expanded}
           aria-label={expanded ? translateCopy("reviewidentifier.collapseFullIdentifier") : translateCopy("reviewidentifier.expandFullIdentifier")}
-          className="c-review-identifier__toggle"
+          className="c-review-identifier__toggle c-touch-target"
           onClick={() => setExpanded((current) => !current)}
           type="button"
         >

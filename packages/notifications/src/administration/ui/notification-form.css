@@ -80,25 +80,8 @@
   margin: 0;
 }
 
-.c-notification-form__field select {
-  min-width: 0;
+.c-notification-form__field > [data-slot="native-select-wrapper"] {
   width: 100%;
-  min-height: 2.5rem;
-  padding: 0.5rem 0.75rem;
-  border: 0.0625rem solid var(--line);
-  border-radius: var(--radius);
-  background: var(--panel-soft);
-  color: var(--text);
-  font: inherit;
-}
-
-.c-notification-form__field select:focus-visible {
-  outline: 0.125rem solid var(--gold-bright);
-  outline-offset: 0.125rem;
-}
-
-.c-notification-form__field select:disabled {
-  opacity: 0.55;
 }
 
 .c-notification-form__hint {
@@ -165,7 +148,7 @@
   padding: var(--space-4);
   align-content: start;
   border: 0.0625rem solid var(--line);
-  border-radius: var(--radius);
+  border-radius: var(--radius-lg);
   background: var(--panel-soft);
 }
 
@@ -213,16 +196,6 @@
   margin-top: var(--space-2);
 }
 
-.c-notification-form__empty {
-  margin: 0;
-  padding: var(--space-5);
-  border: 0.0625rem dashed var(--line-strong);
-  border-radius: var(--radius);
-  color: var(--text-muted);
-  text-align: center;
-  font-size: var(--text-sm);
-}
-
 .c-notification-form__poll {
   display: grid;
   gap: var(--space-4);
@@ -230,7 +203,7 @@
   margin: 0;
   padding: var(--space-4);
   border: 0.0625rem solid var(--line);
-  border-radius: var(--radius);
+  border-radius: var(--radius-md);
   background: var(--panel-soft);
 }
 
@@ -250,14 +223,6 @@
   min-width: min(100%, 12rem);
 }
 
-.c-notification-form__chip {
-  padding: var(--space-1) var(--space-2);
-  border: 0.0625rem solid var(--line);
-  border-radius: var(--radius-full);
-  color: var(--text-muted);
-  font-size: var(--text-xs);
-}
-
 .c-notification-form__options {
   gap: var(--space-3);
 }
@@ -270,23 +235,12 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Option images align with the option input past its number. */
 .c-notification-form__images {
-  margin: var(--space-2) 0 0 calc(1.5rem + var(--space-3));
-}
-
-.c-notification-form__images summary {
-  width: fit-content;
-  color: var(--text-muted);
-  font-size: var(--text-xs);
-  cursor: pointer;
-}
-
-.c-notification-form__images[open] summary {
-  margin-bottom: var(--space-3);
+  margin-inline-start: calc(1.5rem + var(--space-3));
 }
 
 .c-notification-form__images .c-notification-form__hint {
-  margin-top: var(--space-2);
   font-size: var(--text-xs);
 }
 
@@ -307,21 +261,6 @@
 
 .c-notification-form__actions {
   gap: var(--space-2);
-}
-
-.c-notification-form__error {
-  display: grid;
-  gap: var(--space-3);
-  justify-items: start;
-  padding: var(--space-4);
-  border: 0.0625rem solid color-mix(in srgb, var(--error) 40%, var(--line));
-  border-radius: var(--radius);
-  background: color-mix(in srgb, var(--error) 7%, var(--panel));
-  color: var(--error);
-}
-
-.c-notification-form__error p {
-  margin: 0;
 }
 
 @media (max-width: 64rem) {
