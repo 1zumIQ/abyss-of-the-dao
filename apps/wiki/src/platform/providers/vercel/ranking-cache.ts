@@ -2,7 +2,7 @@ import 'server-only';
 
 import { getCache } from '@vercel/functions';
 import {
-  createVercelRuntimeRankingCache,
+  createApplauseRankingCache,
   type ApplauseEnvironment,
   type ApplauseRankingSnapshotCache,
 } from '@daoyuan/applause/server/ranking-cache';
@@ -10,9 +10,9 @@ import {
 export function createWikiProviderRankingCache(options: {
   environment: ApplauseEnvironment;
 }): ApplauseRankingSnapshotCache {
-  return createVercelRuntimeRankingCache({
+  return createApplauseRankingCache({
     ...options,
-    getRuntimeCache: () => getCache({
+    cache: getCache({
       namespace: 'daoyuan-applause',
       namespaceSeparator: ':',
     }),

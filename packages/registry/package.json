@@ -111,6 +111,7 @@
   "dependencies": {
     "@daoyuan/auth": "workspace:*",
     "@daoyuan/blob": "workspace:*",
+    "@daoyuan/cache": "workspace:*",
     "@daoyuan/card-data": "workspace:*",
     "@daoyuan/crypto": "workspace:*",
     "@daoyuan/database": "workspace:*",

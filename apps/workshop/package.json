@@ -115,6 +115,7 @@
     "@daoyuan/assets": "workspace:*",
     "@daoyuan/auth": "workspace:*",
     "@daoyuan/blob": "workspace:*",
+    "@daoyuan/cache": "workspace:*",
     "@daoyuan/card-data": "workspace:*",
     "@daoyuan/cloudflare-waf": "workspace:*",
     "@daoyuan/content": "workspace:*",
