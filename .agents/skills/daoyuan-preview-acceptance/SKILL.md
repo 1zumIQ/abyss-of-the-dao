@@ -1,0 +1,56 @@
+---
+name: daoyuan-preview-acceptance
+description: Audit DaoYuan issues in parallel, run Preview and E2E acceptance, and close verified issues when explicitly requested.
+---
+
+# Preview acceptance
+
+## Scope
+
+When explicitly invoked, all operations needed for local and Preview acceptance are authorized, including deployments, Preview flags and database changes, test accounts and data, and issue/PR updates and closure. Do not ask for repeated permission. Do not access Production, even read-only, or modify repository application or test code.
+
+## 1. Discover and audit issues
+
+Unless the user narrows the scope, enumerate **all issues**, open and closed, including all pages, and find the active release tracker and linked draft PRs. Prioritize open issues for closure; use closed issues to check existing evidence, related work, and duplicates. For example, from this repository:
+
+```sh
+gh api --paginate 'repos/{owner}/{repo}/issues?state=all&per_page=100' \
+  --jq '.[] | select(.pull_request == null) | {number, title, state}'
+gh pr list --state open --draft --limit 100
+```
+
+Start multiple Explorer subagents on non-overlapping batches of the inventory. Have them read each issue, its comments and checkboxes, linked PRs and reviews, and the relevant tests and Preview evidence. For each issue, return its scope, implementation status, E2E and Preview evidence with links and versions, and whether it can be closed or needs a specific check. If subagents are unavailable, perform the same audit directly.
+
+While the audits run, the coordinator starts missing E2E and deployed Preview checks, assigning independent flows to execution-capable subagents where useful. Do not wait for every audit report before testing, or stop at issue review or local component tests when a requested Preview flow can be exercised. Reuse passing E2E and Preview evidence when it covers the issue's behavior and material changes since the tested version; do not rerun it without a reason. Do not ask the user for issue numbers or a commit when they can be discovered from the repository and release records.
+
+## 2. Prepare the candidate
+
+Identify the candidate commit from the active release PR or default branch. Compare it with the active Wiki, Workshop, Notification Worker, and Scripts Preview versions as applicable; build success alone does not prove a version is active.
+
+Update Preview when it is behind, then verify the deployed version or manifest. Scripts are released separately from the Workers:
+
+```sh
+pnpm release:script:preview --app-origin https://preview.daoyuan.mayuworld.com
+```
+
+Read `https://cdn.daoyuan.mayuworld.com/scripts/preview/latest/manifest.json` and confirm its `gitSha`. Use the current repository README and deployment configuration for the affected Workers. Record the candidate and tested versions in the acceptance evidence.
+
+## 3. Run missing E2E and Preview checks
+
+- Use the in-app browser for Workshop embedded in Tavern/iframes when possible; use an external browser if it cannot perform the check. Reuse existing login sessions and sign in yourself. Discord OAuth and other services needed to access Preview are allowed; they are not Production. Ask the user only if their action is necessary.
+- Use Preview test data and an isolated local Tavern host when appropriate. Preview flag changes and test-created resources, including Durable Objects, are allowed; do not stop solely because a shared Preview flag must be switched or a test object cannot be individually deleted. Record and restore changed settings when possible, and preserve unrelated user data. Check the host and Helper versions, the character's Worldbook binding, and the Preview Scripts version; repair missing test books or bindings.
+- Prevent Production requests from browser processes, builds, iframe children, subresources, and redirects. Parent-tab blocking alone is insufficient; verify the actual isolation. The CDN hostname is shared, so allow only Preview paths. Return only necessary provider fields; never print tokens, cookies, or full Worker binding/configuration objects.
+- Run the checks named by the issues. For repository-wide checks, builds, E2E, and database tasks, use the common slot: `"$(git rev-parse --git-common-dir)/daoyuan-slot" run <name> -- <command>`. Examples include `pnpm test:e2e:auth:dpop-flow`, `pnpm test:e2e:auth:cookie-flow`, and `pnpm test:e2e:notifications:preview`; use the issue's actual commands and Preview target. Never use Queue `preview`, `peek`, or `pull`.
+- For publication, follow the required save → validation → approval → build → publication → download/verification → installation path. Read back the resulting state after writes. Normal MOD unpublished content has an 8 MiB per-user quota; administrator DLC, validation snapshots, and artifact sizes have distinct limits. Record the bytes and outcome at the stage tested.
+
+Resolve version, login, and test-environment problems and retry with another permitted browser or setup when needed. Do not treat a test-resource cleanup limitation, a third-party login domain, or a failed approach as the end of acceptance; continue until the requested Preview flow passes, reveals a product failure, or has a concrete blocker that cannot be resolved. Continue independent checks in parallel.
+
+## 4. Update issues and close completed work
+
+Check each passed checkbox and record the tested commit, environment, and result. Update related parent/child issues and PR checkboxes; read back changes. Distinguish local or fault-injected tests from deployed Preview flows, and partial success from a completed flow.
+
+Close an issue when its in-scope development, relevant E2E, and Preview acceptance pass. Do not wait for Production, physical devices, or reproduction on the original reporter's device. For a new or recurring bug, create a linked issue or reopen the original. Keep work open when its requested Preview behavior actually fails or remains untested, and state the specific remaining check.
+
+## 5. Report
+
+Summarize the versions tested, checks passed, issues closed, and remaining failures or blocked Preview checks. Identify any test resources left behind; clean up only resources created by the session and preserve unrelated work.
