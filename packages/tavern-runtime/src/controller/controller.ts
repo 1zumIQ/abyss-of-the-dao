@@ -23,6 +23,7 @@ import type {
   CapturedWorkshopTavernState,
   WorkshopTavernAdapter,
   WorkshopTavernReadFreshness,
+  WorkshopTavernWriteResult,
 } from '../adapters';
 import {
   WorkshopTavernAdapterError,
@@ -129,7 +130,9 @@ type ControllerOptions = Readonly<{
   createRegexId?: () => string;
   createScriptId?: () => string;
   now?: () => number;
-  onApplySucceeded?: () => Promise<void>;
+  /** The next durable capture covers invalidations raised by earlier writes. */
+  onApplyReadbackStarted?: () => void;
+  onApplySucceeded?: (capture: Pick<CaptureRecord, 'state' | 'managedWorldbook' | 'inventory'>) => Promise<void>;
   /** Receives each failed operation once; tests observe reports through it. */
   reporter?: HostFailureReporter;
 }>;
@@ -201,7 +204,8 @@ export class WorkshopTavernController {
   readonly #createRegexId: () => string;
   readonly #createScriptId: () => string;
   readonly #now: () => number;
-  readonly #onApplySucceeded: () => Promise<void>;
+  readonly #onApplyReadbackStarted: () => void;
+  readonly #onApplySucceeded: NonNullable<ControllerOptions['onApplySucceeded']>;
   readonly #reporter: HostFailureReporter;
   #capture: CaptureRecord | null = null;
   #prepared: PreparedRecord | null = null;
@@ -229,6 +233,7 @@ export class WorkshopTavernController {
     this.#createRegexId = options.createRegexId ?? uuidv4;
     this.#createScriptId = options.createScriptId ?? uuidv4;
     this.#now = options.now ?? Date.now;
+    this.#onApplyReadbackStarted = options.onApplyReadbackStarted ?? (() => undefined);
     this.#onApplySucceeded = options.onApplySucceeded ?? (async () => undefined);
     this.#reporter = options.reporter ?? workshopTavernFailureReporter;
   }
@@ -694,7 +699,7 @@ export class WorkshopTavernController {
 
   /**
    * The capture that decides an apply's outcome. It runs only after every
-   * write returned confirmed, so a read that fails says nothing about the saved
+   * host write finished, so a read that fails says nothing about the saved
    * state. While the session is current it gets one more read through the same
    * capture path, never another write: the second capture either verifies the
    * target, finds drift, or fails again and leaves the apply written but
@@ -706,6 +711,7 @@ export class WorkshopTavernController {
     actionEpoch: number,
     writes: readonly ApplyWriteRecord[],
   ): Promise<CaptureRecord> {
+    this.#onApplyReadbackStarted();
     const first = scope.child('final capture');
     try {
       const capture = await this.#captureCurrent(first, installationHint);
@@ -724,6 +730,7 @@ export class WorkshopTavernController {
         verification: applyVerificationEvidence(cause, true, true),
         recovery: 'readback-retried',
       });
+      this.#onApplyReadbackStarted();
       return await this.#captureCurrent(scope, installationHint);
     }
   }
@@ -938,7 +945,7 @@ export class WorkshopTavernController {
     const writes: ApplyWriteRecord[] = [];
     const writeMutation = async (
       target: ApplyWriteTarget,
-      operation: () => Promise<void>,
+      operation: () => Promise<WorkshopTavernWriteResult>,
     ): Promise<void> => {
       if (!this.#isActionCurrent(actionEpoch)) {
         throw new TypeError('Controller session was invalidated');
@@ -948,14 +955,14 @@ export class WorkshopTavernController {
         writes.push({ target, outcome, elapsedMs: Math.round(performance.now() - startedAt) });
       };
       try {
-        await withHostWriteDeadline({
+        const result = await withHostWriteDeadline({
           writeTarget: target,
           // The failure stops the remaining plan, but does not cancel this
           // host call or release the writer while it can still take effect.
           onAbandoned: (pending) => { pendingWrite = pending.then(() => undefined); },
         }, operation);
         mutated = true;
-        record('confirmed');
+        record(result === 'submitted' ? 'unknown' : 'confirmed');
       } catch (error) {
         if (error instanceof WorkshopTavernMutationConflictError) {
           record('conflict-not-applied');
@@ -1080,7 +1087,11 @@ export class WorkshopTavernController {
         failureDiagnostic = { stage: 'apply-write', field: 'worldbook' };
         await writeMutation(
           'primary-worldbook',
-          () => this.#adapter.setWorldbookEntriesEnabled(name, changes),
+          () => this.#adapter.setWorldbookEntriesEnabled(
+            name,
+            changes,
+            findWorldbook(preflight.state, name),
+          ),
         );
         if (this.#closed) throw new TypeError('Controller session was invalidated');
       }
@@ -1147,6 +1158,11 @@ export class WorkshopTavernController {
         );
       }
       assertFinalReadbackMatchesTarget(prepared, finalCapture);
+      // A native save event acknowledges submission, not persistence. Only the
+      // complete durable comparison can confirm those Worldbook writes.
+      writes.forEach((write, index) => {
+        if (write.outcome === 'unknown') writes[index] = { ...write, outcome: 'confirmed' };
+      });
       this.#capture = finalCapture;
       const outcome: ApplyOutcome = {
         kind: 'result',
@@ -1155,6 +1171,13 @@ export class WorkshopTavernController {
         snapshotBytes: finalCapture.snapshotBytes,
       };
       this.#outcomes.set(message.actionId, outcome);
+      // Publish from the state we just verified, before the terminal can
+      // release the runtime's mutation latch. Projection failure is separate
+      // from the successful persistence operation.
+      void runHostOperation(
+        this.#operation('post-apply runtime refresh', message.actionId),
+        () => this.#onApplySucceeded(finalCapture),
+      );
       this.#emit(emit, {
         type: 'result',
         actionId: message.actionId,
@@ -1163,11 +1186,6 @@ export class WorkshopTavernController {
         snapshotBytes: Uint8Array.from(outcome.snapshotBytes),
         partial: false,
       });
-      // Its own operation: the refresh outlives the apply that triggered it.
-      void runHostOperation(
-        this.#operation('post-apply runtime refresh', message.actionId),
-        () => this.#onApplySucceeded(),
-      );
     } catch (error) {
       const conflict = error instanceof WorkshopTavernMutationConflictError
         && !mutated;

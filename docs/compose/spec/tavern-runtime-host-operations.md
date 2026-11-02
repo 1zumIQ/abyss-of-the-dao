@@ -64,7 +64,11 @@ required.
 
 In the content runtime, a Worldbook save for the current chat is an update of the
 same target; a chat change, a replaced bridge and a finished apply are target
-changes, so they supersede a running read.
+changes, so they supersede a running read. A successful apply publishes the state
+its final capture verified without an immediate reread. An invalidation that
+arrives during or after that readback, a session or deferred-bridge change, or a
+failure starts a fresh read. Starting the readback clears invalidations that
+predate it; later ones stay pending.
 
 ## Host operations entry
 
@@ -96,11 +100,15 @@ the Tavern frame directly.
   caller's wait only: the write never receives a signal, and a write still pending
   at the deadline is handed back so its fence holds until it settles.
 - An **event watch** subscribes before the operation that should cause the event,
-  so a confirmation cannot be missed, and waits with a bound. An owner write that
-  is never confirmed fails at the write deadline and stops observing.
-- Owner writes run as their own operations. Their pre-write and confirmation
-  reads are bounded and cancelled with them; nothing else about write admission,
-  conflicts or durable confirmation changes.
+  so a confirmation cannot be missed, and waits with a bound. An owner write whose
+  expected event never arrives fails at the write deadline and stops observing.
+- Owner writes run as their own operations. Any pre-write and confirmation reads
+  an older owner owns are bounded and cancelled with them. A current apply
+  Worldbook writer reads neither before writing nor for confirmation, except
+  that the first binding keeps its settings confirmation; its matching save
+  event is only an acknowledgement, and the apply's one fresh final capture
+  supplies durable verification. Write admission, conflicts and partial
+  outcomes are unchanged.
 
 ### Tavern host
 

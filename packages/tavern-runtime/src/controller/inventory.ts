@@ -625,11 +625,40 @@ async function readRuntimeContent(
     ? null
     : await readCharacterWorldbook(reader, scan.bindings.primary, managed?.name);
   throwIfCancelled(signal);
+  if (managed !== null && !managed.bound) {
+    throw new WorkshopTavernRuntimeEntitiesInvalidError();
+  }
+  const worldbook = managed === null ? null : await reader.readWorldbook(managed.name);
+  throwIfCancelled(signal);
+  const inventory = managed === null ? null : inventoryMaps(managed.ledger);
+  if (worldbook !== null && inventory !== null && !validateWorldbookInventory(worldbook, inventory)) {
+    throw new WorkshopTavernRuntimeEntitiesInvalidError();
+  }
+  return projectRuntimeContent(primary, managed, worldbook, inventory);
+}
+
+/** Projects verified captured bytes without opening another host read scope. */
+export function projectWorkshopTavernRuntimeContent(
+  { state, managedWorldbook: managed, inventory }: Pick<CaptureRecord, 'state' | 'managedWorldbook' | 'inventory'>,
+): WorkshopTavernRuntimeContent {
+  const primaryName = state.bindings.primary;
+  const primary = primaryName === null || isPrimaryWorldbookMissing(state, managed?.name)
+    ? null : findWorldbook(state, primaryName);
+  const worldbook = managed === null ? null : findWorldbook(state, managed.name);
+  return projectRuntimeContent(primary ?? null, managed, worldbook ?? null, inventory);
+}
+
+function projectRuntimeContent(
+  primary: WorkshopTavernWorldbookProjection | null,
+  managed: ManagedWorldbook | null,
+  worldbook: WorkshopTavernWorldbookProjection | null,
+  inventoryIndex: ReturnType<typeof inventoryMaps> | null,
+): WorkshopTavernRuntimeContent {
   const enabledBuiltinEntries = primary?.entries.filter((entry) => entry.enabled) ?? [];
   const enabledBuiltinEntryUids = enabledBuiltinEntries.map((entry) => entry.uid);
   const builtinPrimaryKeys = new Map(enabledBuiltinEntries.map((entry) => [
     entry.uid,
-    Object.freeze([...entry.strategy.keys]),
+    entry.strategy.keys,
   ]));
   const worldbookNames = [
     ...(primary === null ? [] : [primary.name]),
@@ -638,21 +667,12 @@ async function readRuntimeContent(
   if (!managed) {
     return { entities: [], enabledBuiltinEntryUids, builtinPrimaryKeys, worldbookNames };
   }
-  if (!managed.bound) {
-    throw new WorkshopTavernRuntimeEntitiesInvalidError();
-  }
-  const worldbook = await reader.readWorldbook(managed.name);
-  throwIfCancelled(signal);
-  const inventoryIndex = inventoryMaps(managed.ledger);
-  if (!validateWorldbookInventory(worldbook, inventoryIndex)) {
-    throw new WorkshopTavernRuntimeEntitiesInvalidError();
-  }
-
-  const { entries, releases } = inventoryIndex;
+  // The runtime reader validates these; successful apply already verified its capture.
+  const { entries, releases } = inventoryIndex!;
   const entities: WorkshopRuntimeEntity[] = [];
-  for (const entry of worldbook.entries) {
+  for (const entry of worldbook!.entries) {
     if (!entry.enabled || isControlEntry(entry)) continue;
-    const identity = managedIdentityForWorldbookEntry(entry, inventoryIndex);
+    const identity = managedIdentityForWorldbookEntry(entry, inventoryIndex!);
     if (!identity) continue;
     const release = releases.get(identity.packageId);
     const inventory = ledgerWorldbookEntry(entries.get(entryKey(identity.packageId, identity.entryId)));
@@ -672,8 +692,8 @@ async function readRuntimeContent(
       entryId: identity.entryId,
       kind: inventory.kind,
       displayName: inventory.displayName,
-      primaryKeys: Object.freeze([...entry.strategy.keys]),
-      images: Object.freeze([...inventory.images]),
+      primaryKeys: entry.strategy.keys,
+      images: inventory.images,
     }));
   }
   entities.sort((left, right) => (
