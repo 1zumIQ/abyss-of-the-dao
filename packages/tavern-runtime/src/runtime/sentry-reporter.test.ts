@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BrowserClient, Scope } from '@sentry/browser';
 
+import { createHostFailureReport, type HostFailureDiagnostics } from '../host-operations/report';
 import { WORKSHOP_TAVERN_RUNTIME_KEY } from './contracts';
 import { sentSentryEvent, type SentryDelivery, type SentryEnvelope } from './__fixtures__/sentry-delivery';
 
@@ -14,6 +15,23 @@ function sentMessages(): string[] {
   return delivery.envelopes.flatMap(envelope => (
     sentSentryEvent(envelope).exception?.values?.map(({ value }) => value ?? '') ?? []
   ));
+}
+
+/** Reports one failure through `target`'s public reporter, traced by its action when it has one. */
+function send(
+  target: typeof import('./sentry-reporter'),
+  operation: string,
+  error: unknown,
+  actionId?: string,
+  diagnostics?: HostFailureDiagnostics,
+): void {
+  target.reportWorkshopTavernErrorToSentry(createHostFailureReport({
+    operation,
+    traceId: actionId ?? 'trace_sentry_test',
+    ...(actionId === undefined ? {} : { actionId }),
+    error,
+    ...(diagnostics === undefined ? {} : { diagnostics }),
+  }));
 }
 
 async function waitForMessages(messages: string[]): Promise<BrowserClient> {
@@ -51,20 +69,20 @@ describe('Tavern Sentry reporter', () => {
   ])('keeps failures local with $label', async ({ configuredDsn, consent }) => {
     reporter.configureWorkshopTavernSentryReporter(configuredDsn, registration);
     reporter.setWorkshopTavernReportingConsent(consent);
-    reporter.reportWorkshopTavernErrorToSentry('prepared apply', new Error('blocked'));
+    send(reporter, 'prepared apply', new Error('blocked'));
     await vi.dynamicImportSettled();
     expect(sdkRequested).toBe(false);
 
     reporter.configureWorkshopTavernSentryReporter(dsn, registration);
     reporter.setWorkshopTavernReportingConsent(true);
-    reporter.reportWorkshopTavernErrorToSentry('prepared apply', new Error('approved'));
+    send(reporter, 'prepared apply', new Error('approved'));
     await waitForMessages(['approved']);
   });
 
   it.each(['preview', 'prod'] as const)('delivers %s errors with complete SDK diagnostics and consented attachments', async (channel) => {
     reporter.configureWorkshopTavernSentryReporter(dsn, { ...registration, channel });
     reporter.setWorkshopTavernReportingConsent(true);
-    reporter.reportWorkshopTavernErrorToSentry('prepared apply', new Error('initialize'));
+    send(reporter, 'prepared apply', new Error('initialize'));
     const client = await waitForMessages(['initialize']);
     delivery.envelopes = [];
     const privateData = 'unrelated private data';
@@ -99,7 +117,7 @@ describe('Tavern Sentry reporter', () => {
     const error = Object.assign(new TypeError('private Tavern text', { cause }), { input, diagnostic });
     error.stack = 'TypeError: private Tavern text\n    at apply (https://tavern.example/apply.js?secret=1:12:3)';
 
-    reporter.reportWorkshopTavernErrorToSentry('prepared apply', error, 'action_apply_1234');
+    send(reporter, 'prepared apply', error, 'action_apply_1234');
     await vi.waitFor(() => expect(delivery.envelopes).toHaveLength(1));
     const event = sentSentryEvent(delivery.envelopes[0]!);
     expect(event.exception?.values).toEqual(expect.arrayContaining([
@@ -132,7 +150,7 @@ describe('Tavern Sentry reporter', () => {
 
   it('delivers host request diagnostics with searchable action and failure context', async () => {
     vi.stubGlobal('SillyTavern', undefined);
-    const { postTavernJson } = await import('../shared/persistence-http');
+    const { postTavernJson } = await import('../host-operations/http');
     const { WorkshopTavernAdapterError } = await import('../adapters/silly-tavern');
     const cause: unknown = await postTavernJson({
       fetch: async () => ({ ok: false, status: 503 }),
@@ -143,7 +161,7 @@ describe('Tavern Sentry reporter', () => {
     }, { cause });
     reporter.configureWorkshopTavernSentryReporter(dsn, registration);
     reporter.setWorkshopTavernReportingConsent(true);
-    reporter.reportWorkshopTavernErrorToSentry('snapshot capture', new Error('Capture failed', { cause: error }), 'action_capture_1234', {
+    send(reporter, 'snapshot capture', new Error('Capture failed', { cause: error }), 'action_capture_1234', {
       diagnostic: error.diagnostic,
       partial: false,
     });
@@ -151,16 +169,41 @@ describe('Tavern Sentry reporter', () => {
     const event = sentSentryEvent(delivery.envelopes[0]!);
     expect(event.tags).toMatchObject({
       'workshop.action_id': 'action_capture_1234',
+      'workshop.trace_id': 'action_capture_1234',
       'workshop.stage': 'ownership-scan',
       'workshop.field': 'worldbook-bindings',
       'workshop.reason': 'host-http-error',
       'workshop.partial': false,
     });
+    expect(event.fingerprint).toEqual(['tavern', 'snapshot capture', 'host-http-error', '-']);
     expect(event.contexts?.diagnostics).toMatchObject({ diagnostic: error.diagnostic, partial: false });
     expect(event.contexts?.tavern_workload).toEqual({ source: 'unavailable' });
     expect(event.contexts?.cause_2_WorkshopTavernHostError).toMatchObject({
       providerStatus: 503,
       request: { method: 'POST', pathname: '/api/settings/get', elapsedMs: expect.any(Number) },
+    });
+  });
+
+  it('groups a host timeout by its host operation and delivers its allowlisted evidence', async () => {
+    const { WorkshopTavernHostError } = await import('../host-operations/errors');
+    const error = Object.assign(new WorkshopTavernHostError('host-operation-timeout', 'Tavern host read timed out'), {
+      hostOperation: 'worldbook-read', timeoutMs: 30_000, elapsedMs: 30_012, privateText: 'not evidence',
+    });
+    reporter.configureWorkshopTavernSentryReporter(dsn, registration);
+    reporter.setWorkshopTavernReportingConsent(true);
+    send(reporter, 'snapshot capture', error);
+    await waitForMessages(['Tavern host read timed out']);
+    const event = sentSentryEvent(delivery.envelopes[0]!);
+    expect(event.fingerprint).toEqual(['tavern', 'snapshot capture', 'host-operation-timeout', 'worldbook-read']);
+    expect(event.tags).toMatchObject({
+      'workshop.operation': 'snapshot capture',
+      'workshop.reason': 'host-operation-timeout',
+      'workshop.trace_id': 'trace_sentry_test',
+      'workshop.host_operation': 'worldbook-read',
+    });
+    expect(event.tags).not.toHaveProperty('workshop.action_id');
+    expect(event.contexts?.host_evidence).toEqual({
+      hostOperation: 'worldbook-read', timeoutMs: 30_000, elapsedMs: 30_012,
     });
   });
 
@@ -176,7 +219,7 @@ describe('Tavern Sentry reporter', () => {
     }), { input: { entry: { extra: { rows: Array.from({ length: 50 }, () => Array(50).fill('x'.repeat(256))) } } } });
     reporter.configureWorkshopTavernSentryReporter(dsn, registration);
     reporter.setWorkshopTavernReportingConsent(true);
-    reporter.reportWorkshopTavernErrorToSentry('snapshot capture', error, 'action_large_entry', {
+    send(reporter, 'snapshot capture', error, 'action_large_entry', {
       diagnostic: error.diagnostic, partial: false,
     });
     await vi.waitFor(() => expect(delivery.envelopes).toHaveLength(1));
@@ -199,10 +242,10 @@ describe('Tavern Sentry reporter', () => {
     }));
     vi.stubGlobal('SillyTavern', { getContext });
     reporter.configureWorkshopTavernSentryReporter(dsn, registration);
-    reporter.reportWorkshopTavernErrorToSentry('snapshot capture', new Error('no consent'));
+    send(reporter, 'snapshot capture', new Error('no consent'));
     expect(getContext).not.toHaveBeenCalled();
     reporter.setWorkshopTavernReportingConsent(true);
-    reporter.reportWorkshopTavernErrorToSentry('snapshot capture', new Error('ownership timed out'), 'action_capture_1234', {
+    send(reporter, 'snapshot capture', new Error('ownership timed out'), 'action_capture_1234', {
       diagnostic: { stage: 'ownership-scan', field: 'worldbook-bindings', reason: 'host-operation-timeout' },
     });
     // Loading the SDK must not defer this snapshot until a different host state.
@@ -234,7 +277,7 @@ describe('Tavern Sentry reporter', () => {
     }) });
     reporter.configureWorkshopTavernSentryReporter(dsn, registration);
     reporter.setWorkshopTavernReportingConsent(true);
-    reporter.reportWorkshopTavernErrorToSentry('apply preparation', new Error('identity rejected'), 'action_prepare_1234', {
+    send(reporter, 'apply preparation', new Error('identity rejected'), 'action_prepare_1234', {
       diagnostic: {
         stage: 'target-materialization', field: 'regexes', reason: 'preserved-regex-ledger-mismatch',
         packageId: 'mod:pub.fixture', entryId: 'entry_failed',
@@ -255,10 +298,10 @@ describe('Tavern Sentry reporter', () => {
   it('drops pending and approved events across revocation and re-enable', async () => {
     reporter.configureWorkshopTavernSentryReporter(dsn, registration);
     reporter.setWorkshopTavernReportingConsent(true);
-    reporter.reportWorkshopTavernErrorToSentry('prepared apply', new Error('queued before revocation'));
+    send(reporter, 'prepared apply', new Error('queued before revocation'));
     reporter.setWorkshopTavernReportingConsent(false);
     reporter.setWorkshopTavernReportingConsent(true);
-    reporter.reportWorkshopTavernErrorToSentry('prepared apply', new Error('current consent'));
+    send(reporter, 'prepared apply', new Error('current consent'));
     const client = await waitForMessages(['current consent']);
     const approvedEnvelope = delivery.envelopes[0]!;
 
@@ -266,7 +309,7 @@ describe('Tavern Sentry reporter', () => {
     await client.getTransport()!.send(approvedEnvelope);
     reporter.setWorkshopTavernReportingConsent(true);
     await client.getTransport()!.send(approvedEnvelope);
-    reporter.reportWorkshopTavernErrorToSentry('prepared apply', new Error('renewed consent'));
+    send(reporter, 'prepared apply', new Error('renewed consent'));
     await waitForMessages(['current consent', 'renewed consent']);
   });
 
@@ -280,7 +323,7 @@ describe('Tavern Sentry reporter', () => {
     );
     reporter.configureWorkshopTavernSentryReporter(dsn, registration);
     reporter.setWorkshopTavernReportingConsent(true);
-    reporter.reportWorkshopTavernErrorToSentry('message handling', {
+    send(reporter, 'message handling', {
       code: 'invalid-regex', input: { findRegex: '[', replaceString: 'related snippet' },
     });
     await vi.waitFor(() => expect(delivery.envelopes).toHaveLength(1));
@@ -296,12 +339,12 @@ describe('Tavern Sentry reporter', () => {
     });
     reporter.configureWorkshopTavernSentryReporter(dsn, registration);
     reporter.setWorkshopTavernReportingConsent(true);
-    expect(() => reporter.reportWorkshopTavernErrorToSentry('bootstrap', new Error('failed capture')))
+    expect(() => send(reporter, 'bootstrap', new Error('failed capture')))
       .not.toThrow();
     await vi.dynamicImportSettled();
     await delivery.client!.flush(1_000);
 
-    reporter.reportWorkshopTavernErrorToSentry('bootstrap', new Error('recovered'));
+    send(reporter, 'bootstrap', new Error('recovered'));
     await waitForMessages(['recovered']);
   });
 
@@ -312,14 +355,14 @@ describe('Tavern Sentry reporter', () => {
     let current: typeof reporter | undefined;
     let previousClient: BrowserClient | undefined;
     try {
-      bootstrap.reportWorkshopTavernErrorToSentry('bootstrap', new Error('without a controller'));
+      send(bootstrap, 'bootstrap', new Error('without a controller'));
       Reflect.set(globalThis, WORKSHOP_TAVERN_RUNTIME_KEY, {});
       vi.resetModules();
       previous = await import('./sentry-reporter');
       previous.configureWorkshopTavernSentryReporter(dsn, registration);
-      bootstrap.reportWorkshopTavernErrorToSentry('bootstrap', new Error('without consent'));
+      send(bootstrap, 'bootstrap', new Error('without consent'));
       previous.setWorkshopTavernReportingConsent(true);
-      bootstrap.reportWorkshopTavernErrorToSentry('bootstrap', new Error('previous controller'));
+      send(bootstrap, 'bootstrap', new Error('previous controller'));
       previousClient = await waitForMessages(['previous controller']);
 
       vi.resetModules();
@@ -327,12 +370,12 @@ describe('Tavern Sentry reporter', () => {
       current.configureWorkshopTavernSentryReporter(dsn, registration);
       current.setWorkshopTavernReportingConsent(true);
       previous.removeWorkshopTavernSentryBridge();
-      bootstrap.reportWorkshopTavernErrorToSentry('bootstrap', new Error('current controller'));
+      send(bootstrap, 'bootstrap', new Error('current controller'));
       await waitForMessages(['previous controller', 'current controller']);
       current.setWorkshopTavernReportingConsent(false);
-      bootstrap.reportWorkshopTavernErrorToSentry('bootstrap', new Error('revoked'));
+      send(bootstrap, 'bootstrap', new Error('revoked'));
       current.setWorkshopTavernReportingConsent(true);
-      bootstrap.reportWorkshopTavernErrorToSentry('bootstrap', new Error('renewed controller consent'));
+      send(bootstrap, 'bootstrap', new Error('renewed controller consent'));
       await waitForMessages(['previous controller', 'current controller', 'renewed controller consent']);
     } finally {
       previous?.configureWorkshopTavernSentryReporter(null, registration);
@@ -346,7 +389,7 @@ describe('Tavern Sentry reporter', () => {
   it('blocks SDK internal bypass events and replayed envelopes', async () => {
     reporter.configureWorkshopTavernSentryReporter(dsn, registration);
     reporter.setWorkshopTavernReportingConsent(true);
-    reporter.reportWorkshopTavernErrorToSentry('prepared apply', new Error('approved'));
+    send(reporter, 'prepared apply', new Error('approved'));
     const client = await waitForMessages(['approved']);
     const scope = new Scope();
     scope.setClient(client);

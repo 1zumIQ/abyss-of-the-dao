@@ -42,7 +42,8 @@ import {
 } from '@daoyuan/domain/tavern/character-regex-contract';
 import { installWorkshopTavernHost } from './host';
 import * as sentryReporter from './sentry-reporter';
-import { reportWorkshopTavernFailure } from './console-diagnostics';
+import { workshopTavernFailureReporter } from './console-diagnostics';
+import { createHostFailureReport } from '../host-operations/report';
 import { historicalWorkshopRuntimes } from './__fixtures__/historical-runtimes';
 import { sentSentryEvent, type SentryDelivery } from './__fixtures__/sentry-delivery';
 
@@ -56,7 +57,9 @@ vi.mock('./daoyuan-workshop-sentry.js', async () => {
 const reportingDsn = 'https://browser@example.ingest.sentry.io/2';
 
 function reportObservedFailure(message: string): void {
-  reportWorkshopTavernFailure('message handling', new Error(message));
+  workshopTavernFailureReporter(createHostFailureReport({
+    operation: 'message handling', traceId: 'trace_observed', error: new Error(message),
+  }));
 }
 
 function sentErrorMessages(): string[] {
@@ -617,11 +620,18 @@ describe('Workshop Tavern parent host', () => {
 
       await screen.findByText('frame-message-invalid');
       expect(getCurrentCharacterId).not.toHaveBeenCalled();
-      expect(report).toHaveBeenCalledWith('frame message decoding', expect.objectContaining({
-        code: 'frame-message-invalid',
-        cause: expect.objectContaining({ issues: expect.any(Array) }),
-      }), undefined, undefined);
-      expect(report.mock.calls.at(-1)?.[1]).not.toHaveProperty('input');
+      expect(report).toHaveBeenCalledWith(expect.objectContaining({
+        operation: 'frame message decoding',
+        reason: 'schema-invalid',
+        error: expect.objectContaining({
+          code: 'frame-message-invalid',
+          cause: expect.objectContaining({ issues: expect.any(Array) }),
+        }),
+      }));
+      const decoding = report.mock.calls.find(([failure]) => failure.operation === 'frame message decoding')?.[0];
+      expect(decoding).not.toHaveProperty('actionId');
+      expect(decoding).not.toHaveProperty('diagnostics');
+      expect(decoding?.error).not.toHaveProperty('input');
     },
   );
 
@@ -1806,21 +1816,27 @@ describe('Workshop Tavern parent host', () => {
     expect(reader).toHaveBeenCalledTimes(3);
   });
 
-  it('keeps current content when a superseded legacy read finishes afterward', async () => {
-    let finishStale!: (content: ReturnType<typeof runtimeContent>) => void;
-    const stale = new Promise<ReturnType<typeof runtimeContent>>((resolve) => { finishStale = resolve; });
-    vi.spyOn(workshopController, 'readWorkshopTavernRuntimeContent')
-      .mockReturnValueOnce(stale)
+  it('shares a running read with saves during it and reads afresh after it settles', async () => {
+    let finishRunning!: (content: ReturnType<typeof runtimeContent>) => void;
+    const running = new Promise<ReturnType<typeof runtimeContent>>((resolve) => { finishRunning = resolve; });
+    const reader = vi.spyOn(workshopController, 'readWorkshopTavernRuntimeContent')
+      .mockReturnValueOnce(running)
       .mockResolvedValue(runtimeContent([runtimeCharacter('新角色', 'current')]));
     let saved: (name: unknown) => void = () => undefined;
     installBridge(undefined, undefined, undefined, (listener) => { saved = listener; });
     const runtime = installWorkshopTavernHost(registration('release-1'));
+    const waiter = runtime.api.getImages();
+    saved('Primary');
+    saved('Primary');
+    expect(reader).toHaveBeenCalledOnce();
+
+    finishRunning(runtimeContent([runtimeCharacter('旧角色', 'running')]));
+    expect(Object.keys((await waiter).data.entities)).toEqual(['旧角色']);
+    expect(reader).toHaveBeenCalledOnce();
+
     saved('Primary');
     expect(Object.keys((await runtime.api.getImages()).data.entities)).toEqual(['新角色']);
-
-    finishStale(runtimeContent([runtimeCharacter('旧角色', 'stale')]));
-    await stale;
-    expect(Object.keys((await runtime.api.getImages()).data.entities)).toEqual(['新角色']);
+    expect(reader).toHaveBeenCalledTimes(2);
   });
 
   it('replaces a prepared generation with the names its World Info scan saw', async () => {

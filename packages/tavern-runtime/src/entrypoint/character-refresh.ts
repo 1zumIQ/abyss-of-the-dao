@@ -1,3 +1,4 @@
+import { findSillyTavernContext } from '../host-operations/host-window';
 import { WorkshopBootstrapError } from './bootstrap-error';
 import { injectWindowModule } from '@daoyuan/ui/embed/window-module';
 import { v4 as uuidv4 } from 'uuid';
@@ -9,19 +10,11 @@ export async function resolveWorkshopTavernCharacterRefresh(
   source: Window,
   target: Window,
 ): Promise<WorkshopTavernCharacterRefresh> {
-  const sillyTavern: unknown = Reflect.get(source, 'SillyTavern');
-  if (typeof sillyTavern !== 'object' || sillyTavern === null) {
+  const context = findSillyTavernContext(source);
+  if (context === null) {
     throw new WorkshopBootstrapError('context-unavailable', 'SillyTavern context is unavailable');
   }
-  const getContext: unknown = Reflect.get(sillyTavern, 'getContext');
-  if (typeof getContext !== 'function') {
-    throw new WorkshopBootstrapError('context-unavailable', 'SillyTavern context is unavailable');
-  }
-  const context: unknown = getContext.call(sillyTavern);
-  if (typeof context !== 'object' || context === null) {
-    throw new WorkshopBootstrapError('context-unavailable', 'SillyTavern context is unavailable');
-  }
-  const nativeRefresh: unknown = Reflect.get(context, 'getOneCharacter');
+  const nativeRefresh: unknown = context.getOneCharacter;
   if (typeof nativeRefresh === 'function') {
     return (nativeRefresh as WorkshopTavernCharacterRefresh).bind(context);
   }

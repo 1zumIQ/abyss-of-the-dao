@@ -20,7 +20,7 @@ test.beforeAll(async () => {
   javascript = bundle.outputFiles[0]!.text;
 });
 
-test('releases superseded HTTP bodies before they can starve a foreground read', async ({ page }) => {
+test('shares same-chat refreshes and releases superseded HTTP bodies before they can starve a foreground read', async ({ page }) => {
   const body = Buffer.from(JSON.stringify({ entries: {
     0: {
       uid: 0, comment: 'Transport fixture', content: 'x'.repeat(2 * 1024 * 1024),
@@ -68,10 +68,17 @@ test('releases superseded HTTP bodies before they can starve a foreground read',
     });
     await initialResponse;
 
+    // Saves of the same book during the read share it: no request is added or replaced.
+    for (let index = 0; index < 8; index += 1) {
+      await page.evaluate(() => (window as unknown as FixtureWindow).fixture.refresh());
+    }
+    expect(transfers).toHaveLength(1);
+    expect(transfers[0]!.closed).toBe(false);
+
     for (let index = 0; index < 8; index += 1) {
       const previous = transfers.at(-1)!;
       const nextResponse = page.waitForResponse(response => response.url().endsWith('/api/worldinfo/get'));
-      await page.evaluate(() => (window as unknown as FixtureWindow).fixture.refresh());
+      await page.evaluate(() => (window as unknown as FixtureWindow).fixture.changeChat());
       await nextResponse;
       // Observe the actual socket closing with an incomplete body, not a mocked close() call.
       await expect.poll(() => previous.closed).toBe(true);
@@ -88,7 +95,7 @@ test('releases superseded HTTP bodies before they can starve a foreground read',
     expect(entries.data.entries).toEqual([]);
 
     const pendingResponse = page.waitForResponse(response => response.url().endsWith('/api/worldinfo/get'));
-    await page.evaluate(() => (window as unknown as FixtureWindow).fixture.refresh());
+    await page.evaluate(() => (window as unknown as FixtureWindow).fixture.changeChat());
     await pendingResponse;
     await page.evaluate(() => (window as unknown as FixtureWindow).fixture.uninstall());
     await expect.poll(() => transfers.at(-1)?.closed).toBe(true);
