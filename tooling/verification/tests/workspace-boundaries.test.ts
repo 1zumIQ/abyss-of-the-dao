@@ -10,6 +10,7 @@ import {
   loadScopedModuleBoundaryConfig,
   workspaceBoundaryFile,
 } from '../module-boundaries/workspaces.ts';
+import { derivePackageEntries } from '../module-boundaries/package-entries.ts';
 
 const repoRoot = fileURLToPath(new URL('../../../', import.meta.url));
 
@@ -117,5 +118,47 @@ describe('workspace boundary ownership', () => {
     await expect(loadModuleBoundaryConfig(fixtureRoot)).rejects.toThrow(
       'packages/a/module-boundaries.ts private area packages/b/src is outside the workspace.',
     );
+  });
+});
+
+describe('package entry derivation', () => {
+  let fixtureRoot: string | undefined;
+  afterEach(() => {
+    if (fixtureRoot) rmSync(fixtureRoot, { recursive: true, force: true });
+    fixtureRoot = undefined;
+  });
+
+  it('registers a single-file entry apart from its package entry', () => {
+    fixtureRoot = mkdtempSync(path.join(tmpdir(), 'daoyuan-entries-'));
+    mkdirSync(path.join(fixtureRoot, 'packages/a'), { recursive: true });
+    writeFileSync(path.join(fixtureRoot, 'packages/a/package.json'), JSON.stringify({
+      name: '@fixture/a',
+      exports: {
+        './entry': './src/entry.ts',
+        './runtime': './src/runtime/index.ts',
+        './kernel': './src/kernel/index.ts',
+      },
+    }));
+
+    const entries = derivePackageEntries(fixtureRoot, 'packages/a', {
+      runtimeKind: 'widget',
+      grouping: 'package',
+      singleFileEntries: ['./kernel'],
+    });
+
+    expect(entries).toEqual([
+      expect.objectContaining({
+        id: 'a',
+        sourceRoot: 'packages/a/src',
+        importPath: '@fixture/a/entry',
+        additionalEntries: [{ entryFile: 'packages/a/src/runtime/index.ts', importPath: '@fixture/a/runtime' }],
+      }),
+      expect.objectContaining({
+        id: 'a.kernel',
+        sourceRoot: 'packages/a/src/kernel/index.ts',
+        entryFile: 'packages/a/src/kernel/index.ts',
+        importPath: '@fixture/a/kernel',
+      }),
+    ]);
   });
 });

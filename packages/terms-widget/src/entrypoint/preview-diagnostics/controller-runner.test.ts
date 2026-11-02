@@ -1,16 +1,16 @@
+import { HostOperationEndedError } from '@daoyuan/tavern-runtime/host-operations';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const seams = vi.hoisted(() => ({
   findParent: vi.fn(),
-  findTavernParent: vi.fn(),
   installCleanup: vi.fn(),
   load: vi.fn(),
   mountView: vi.fn(),
 }));
 
-vi.mock('@daoyuan/ui/embed/parent-window', () => ({ findAccessibleParentWindow: seams.findParent }));
-vi.mock('../../adapters/silly-tavern/tavern-window-bridge', () => ({
-  findAccessibleParentTavernWindow: seams.findTavernParent,
+vi.mock('@daoyuan/ui/embed/parent-window', () => ({
+  findAccessibleParentWindow: seams.findParent,
+  isTavernChatWindow: () => true,
 }));
 vi.mock('../loader-core', () => ({ loadTermWidget: seams.load }));
 vi.mock('./view', () => ({
@@ -30,7 +30,6 @@ beforeEach(() => {
   dispose = undefined;
   states = [];
   seams.findParent.mockReturnValue(undefined);
-  seams.findTavernParent.mockReturnValue(undefined);
   seams.installCleanup.mockImplementation((_window: Window, cleanup: () => void) => { dispose = cleanup; });
   seams.mountView.mockImplementation(async ({ onRetry }: { onRetry: () => void | Promise<void> }) => {
     retry = onRetry;
@@ -45,7 +44,27 @@ beforeEach(() => {
   window.fetch = vi.fn(async () => new Response('not a term index'));
 });
 
-afterEach(() => dispose?.());
+afterEach(() => {
+  dispose?.();
+  vi.useRealTimers();
+});
+
+const loaderOptions = {
+  sourceWindow: window,
+  runtimeUrl: 'https://cdn.example.test/widget.runtime.js',
+  indexUrl: 'https://cdn.example.test/term-index/latest.json',
+};
+
+/** Term index probes that settle only when aborted; returns their signals. */
+function pendingIndexProbes(): AbortSignal[] {
+  const signals: AbortSignal[] = [];
+  window.fetch = vi.fn((_input: RequestInfo | URL, init?: RequestInit) => new Promise<Response>((_resolve, reject) => {
+    const signal = init!.signal!;
+    signals.push(signal);
+    signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+  }));
+  return signals;
+}
 
 describe('runPreviewTermWidgetLoader', () => {
   it('records the failed initial load and coalesces retry clicks into one settled loader run', async () => {
@@ -77,5 +96,40 @@ describe('runPreviewTermWidgetLoader', () => {
     resolveLoad!();
     await Promise.all([first, second]);
     expect(states.at(-1)?.status).toBe('complete');
+  });
+
+  it('supersedes the running index probe on retry and ends it on dispose', async () => {
+    seams.load.mockResolvedValue(undefined);
+    const signals = pendingIndexProbes();
+
+    await runPreviewTermWidgetLoader(loaderOptions);
+    await retry!();
+
+    expect(signals).toHaveLength(2);
+    expect(signals[0]!.aborted).toBe(true);
+    expect(signals[1]!.aborted).toBe(false);
+    dispose!();
+    expect(signals[1]!.aborted).toBe(true);
+    expect(states.flatMap(({ stages }) => stages)).not.toContain('term index');
+  });
+
+  it('records an index probe that exceeds its deadline', async () => {
+    vi.useFakeTimers();
+    seams.load.mockResolvedValue(undefined);
+    pendingIndexProbes();
+
+    await runPreviewTermWidgetLoader(loaderOptions);
+    await vi.advanceTimersByTimeAsync(15_000);
+
+    expect(states.at(-1)?.stages).toEqual(['term index']);
+  });
+
+  it('does not record a load that ended with its frame as a loader failure', async () => {
+    const ending = new HostOperationEndedError('disposed');
+    seams.load.mockRejectedValueOnce(ending);
+
+    await expect(runPreviewTermWidgetLoader(loaderOptions)).rejects.toBe(ending);
+
+    expect(states.flatMap(({ stages }) => stages)).not.toContain('loader');
   });
 });

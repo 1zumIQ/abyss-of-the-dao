@@ -12,7 +12,11 @@ import {
 import { compileScanRules, DEFAULT_AUTO_INSTALL_SCAN_RULES } from './scan-rules';
 import { createTermMatcher } from './term-matcher';
 import type { TermIndex } from '@daoyuan/content/terms/index';
-import type { TavernBridge } from '../adapters/silly-tavern/scan-eligibility';
+import {
+  connectTavernHelper,
+  createHostOperationScope,
+  type TavernHelperGlobals,
+} from '@daoyuan/tavern-runtime/host-operations';
 
 const termIndex: TermIndex = {
   sourceVersion: 'v52',
@@ -49,11 +53,11 @@ async function flush(): Promise<void> {
 }
 
 function createBridgeWithListeners(): {
-  bridge: TavernBridge;
+  bridge: TavernHelperGlobals;
   listeners: Map<string, (...args: unknown[]) => void>;
 } {
   const listeners = new Map<string, (...args: unknown[]) => void>();
-  const bridge: TavernBridge = {
+  const bridge: TavernHelperGlobals = {
     tavern_events: {
       STREAM_TOKEN_RECEIVED: 'stream_token_received',
       GENERATION_STARTED: 'generation_started',
@@ -83,13 +87,13 @@ function createBridgeWithListeners(): {
  * so the widget stops reconciling the message while it is hidden.
  */
 function createEligibilityFlipBridge(): {
-  bridge: TavernBridge;
+  bridge: TavernHelperGlobals;
   listeners: Map<string, (...args: unknown[]) => void>;
   hidden: { value: boolean };
 } {
   const { bridge: baseBridge, listeners } = createBridgeWithListeners();
   const hidden = { value: false };
-  const bridge: TavernBridge = {
+  const bridge: TavernHelperGlobals = {
     ...baseBridge,
     getChatMessages: vi.fn((messageId: number, options?: { role?: string; hide_state?: string }) => {
       if (messageId !== 1) {
@@ -117,22 +121,23 @@ const shortTermIndex: TermIndex = {
 };
 
 function createController(
-  bridge: TavernBridge,
+  bridge: TavernHelperGlobals,
   overrides: Partial<StreamingHighlightControllerOptions>,
 ) {
   const rules = overrides.scanRules ?? scanRules;
+  const tavernHelper = connectTavernHelper(bridge);
   return createStreamingHighlightController({
     widgetId: 'w-stream',
     root: document.body,
     scanRules: rules,
     matcher: createTermMatcher(termIndex),
-    tavernBridge: bridge,
+    tavernHelper,
     binding: createMessageBindingResolver({
       root: document.body,
       scanRules: rules,
-      tavernBridge: bridge,
+      tavernHelper,
     }),
-    eventBridge: createTavernEventBridge(bridge),
+    eventBridge: createTavernEventBridge(createHostOperationScope({ operation: 'test instance' }), tavernHelper),
     ...overrides,
   });
 }
@@ -1211,17 +1216,18 @@ describe('streaming highlight controller + tavern adapter', () => {
 
 describe('createTavernEventBridge', () => {
   it('is a no-op bridge when host events are unavailable', () => {
-    const bridge: StreamEventBridge = createTavernEventBridge(undefined);
+    const scope = createHostOperationScope({ operation: 'test instance' });
+    const bridge: StreamEventBridge = createTavernEventBridge(scope, connectTavernHelper(undefined));
     const stop = bridge.onToken(() => {
       throw new Error('should not fire');
     });
     stop();
-    bridge.dispose();
+    scope.end('disposed');
   });
 
-  it('stops every host subscription at most once across manual stop and dispose', () => {
+  it('stops every host subscription at most once across manual stop and scope end', () => {
     const stopsByEvent = new Map<string, ReturnType<typeof vi.fn>>();
-    const tavernBridge: TavernBridge = {
+    const tavernBridge: TavernHelperGlobals = {
       tavern_events: {
         STREAM_TOKEN_RECEIVED: 'stream_token_received',
         CHARACTER_MESSAGE_RENDERED: 'character_message_rendered',
@@ -1235,7 +1241,8 @@ describe('createTavernEventBridge', () => {
         return { stop };
       }),
     };
-    const bridge = createTavernEventBridge(tavernBridge);
+    const scope = createHostOperationScope({ operation: 'test instance' });
+    const bridge = createTavernEventBridge(scope, connectTavernHelper(tavernBridge));
     const stopToken = bridge.onToken(() => {});
     const stopInvalidated = bridge.onMessageInvalidated(() => {});
 
@@ -1243,13 +1250,31 @@ describe('createTavernEventBridge', () => {
     stopToken();
     stopInvalidated();
     stopInvalidated();
-    bridge.dispose();
-    bridge.dispose();
+    scope.end('disposed');
+    scope.end('disposed');
 
     expect(stopsByEvent.size).toBe(5);
     for (const stop of stopsByEvent.values()) {
       expect(stop).toHaveBeenCalledTimes(1);
     }
+  });
+
+  it('silences host listeners that cannot be unsubscribed once the instance ends', () => {
+    let hostListener: ((...args: unknown[]) => void) | undefined;
+    const scope = createHostOperationScope({ operation: 'test instance' });
+    const bridge = createTavernEventBridge(scope, connectTavernHelper({
+      tavern_events: { STREAM_TOKEN_RECEIVED: 'stream_token_received' },
+      eventOn: (_event: string, listener: (...args: unknown[]) => void) => {
+        hostListener = listener;
+      },
+    }));
+    const listener = vi.fn();
+
+    bridge.onToken(listener);
+    scope.end('disposed');
+    hostListener?.();
+
+    expect(listener).not.toHaveBeenCalled();
   });
 
   it('subscribes generation finalization first and exposes the host id as an untrusted hint', () => {
@@ -1265,11 +1290,12 @@ describe('createTavernEventBridge', () => {
       hostListener = listener;
       return { stop: vi.fn() };
     });
-    const bridge = createTavernEventBridge({
+    const scope = createHostOperationScope({ operation: 'test instance' });
+    const bridge = createTavernEventBridge(scope, connectTavernHelper({
       tavern_events: { GENERATION_ENDED: 'generation_ended' },
       eventOn,
       eventMakeFirst,
-    });
+    }));
     const listener = vi.fn();
 
     bridge.onEnded(listener);
@@ -1278,6 +1304,6 @@ describe('createTavernEventBridge', () => {
     expect(eventMakeFirst).toHaveBeenCalledWith('generation_ended', expect.any(Function));
     expect(eventOn).not.toHaveBeenCalled();
     expect(listener).toHaveBeenCalledWith({ messageIdHint: 2 });
-    bridge.dispose();
+    scope.end('disposed');
   });
 });
