@@ -66,3 +66,11 @@ export {
   type TavernHost,
   type TavernHostOptions,
 } from './tavern-host';
+export {
+  connectTavernHelper,
+  snapshotTavernHelperGlobals,
+  type HostEventPriority,
+  type TavernChatMessagesQuery,
+  type TavernHelperGlobals,
+  type TavernHelperHost,
+} from './tavern-helper';

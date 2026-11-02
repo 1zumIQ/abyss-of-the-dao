@@ -1,15 +1,14 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
-  createTavernBridgeFromWindow,
-  findAccessibleParentTavernWindow,
   installTavernBridge,
+  readTavernBridge,
+  type TavernBridge,
 } from './tavern-window-bridge';
 import { injectWindowModule } from '@daoyuan/ui/embed/window-module';
 import {
   runtimeModuleUrlFor,
   termIndexUrlFor,
 } from '../../entrypoint/runtime-url';
-import type { TavernBridge } from './scan-eligibility';
 
 describe('daoyuan term widget loader helpers', () => {
   it('resolves the runtime module next to the public loader URL', () => {
@@ -31,34 +30,6 @@ describe('daoyuan term widget loader helpers', () => {
     )).toBe('http://127.0.0.1:3000/scripts/preview/latest/term-index/v52.json');
   });
 
-  it('captures JS-Slash-Runner Tavern Helper APIs from the script iframe window', () => {
-    const eventOn = vi.fn();
-    const eventMakeFirst = vi.fn();
-    const retrieveDisplayedMessage = vi.fn();
-    const getChatMessages = vi.fn();
-    const sourceWindow = {
-      eventOn,
-      eventMakeFirst,
-      tavern_events: {
-        CHARACTER_MESSAGE_RENDERED: 'character_message_rendered',
-      },
-      retrieveDisplayedMessage,
-      getChatMessages,
-    } as unknown as Window;
-
-    const bridge = createTavernBridgeFromWindow(sourceWindow);
-
-    expect(bridge).toEqual({
-      eventOn,
-      eventMakeFirst,
-      tavern_events: {
-        CHARACTER_MESSAGE_RENDERED: 'character_message_rendered',
-      },
-      retrieveDisplayedMessage,
-      getChatMessages,
-    });
-  });
-
   it('stores the captured bridge on the parent runtime window', () => {
     const bridge: TavernBridge = {
       eventOn: vi.fn(() => undefined),
@@ -73,33 +44,14 @@ describe('daoyuan term widget loader helpers', () => {
     expect(parentWindow.__DaoYuanTermWidgetTavernBridge__).toBe(bridge);
   });
 
-  it('detects the accessible SillyTavern parent surface', () => {
-    const parentWindow = {
-      document: {
-        querySelector: vi.fn(() => ({})),
-      },
-    } as unknown as Window;
-    const childWindow = { parent: parentWindow } as unknown as Window;
+  it('reads the installed bridge before the runtime window Helper globals', () => {
+    const installed: TavernBridge = { tavern_events: { MESSAGE_UPDATED: 'message_updated' } };
+    const ownEventOn = vi.fn();
+    const runtimeWindow = { eventOn: ownEventOn } as unknown as Window;
 
-    expect(findAccessibleParentTavernWindow(childWindow)).toBe(parentWindow);
-  });
-
-  it('walks through nested frames until it finds the SillyTavern surface', () => {
-    const tavernWindow = {
-      document: {
-        querySelector: vi.fn(() => ({})),
-      },
-      parent: undefined,
-    } as unknown as Window;
-    const wrapperWindow = {
-      document: {
-        querySelector: vi.fn(() => null),
-      },
-      parent: tavernWindow,
-    } as unknown as Window;
-    const childWindow = { parent: wrapperWindow } as unknown as Window;
-
-    expect(findAccessibleParentTavernWindow(childWindow)).toBe(tavernWindow);
+    expect(readTavernBridge(runtimeWindow)).toEqual({ eventOn: ownEventOn });
+    installTavernBridge(runtimeWindow, installed);
+    expect(readTavernBridge(runtimeWindow)).toBe(installed);
   });
 
   it('injects namespaced widget modules with caller-owned configuration', async () => {

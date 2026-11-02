@@ -1,4 +1,4 @@
-import type { TavernBridge } from './scan-eligibility';
+import type { TavernHelperHost } from '@daoyuan/tavern-runtime/host-operations';
 import { isEligibleScanRoot, messageIdForElement } from './scan-eligibility';
 import {
   scanBoundaryContains,
@@ -10,11 +10,11 @@ import { WIDGET_ID_ATTRIBUTE } from '../../highlighting/dom-attributes';
 
 const PROCESSED_ATTRIBUTE = 'data-daoyuan-term-processed';
 
-/** The widget boundary, rules and host bridge every scan in one install shares. */
+/** The widget boundary, rules and Tavern Helper every scan in one install shares. */
 export type ScanScope = Readonly<{
   root: ScanBoundary;
   scanRules: CompiledScanRules;
-  tavernBridge?: TavernBridge;
+  tavernHelper?: TavernHelperHost;
 }>;
 
 /** Resolves eligible scan roots inside one widget's boundary. */
@@ -28,10 +28,10 @@ type ScanRootResolver = Readonly<{
 export function createScanRootResolver({
   root,
   scanRules,
-  tavernBridge,
+  tavernHelper,
 }: ScanScope): ScanRootResolver {
   const isEligible = (match: CompiledRootMatch): boolean => (
-    isEligibleScanRoot(match.element, match.rule.eligibility, tavernBridge)
+    isEligibleScanRoot(match.element, match.rule.eligibility, tavernHelper)
   );
 
   const closestTo = (element: Element): Element | undefined => {
@@ -101,7 +101,7 @@ export function createScanRootResolver({
       return roots;
     },
     messageBody(messageId) {
-      const fromBridge = normalizeDisplayedMessage(tavernBridge?.retrieveDisplayedMessage?.(messageId));
+      const fromBridge = normalizeDisplayedMessage(tavernHelper?.readDisplayedMessage(messageId));
       if (fromBridge && scanBoundaryContains(root, fromBridge)) {
         const resolvedBridgeRoot = resolveMessageRoot(fromBridge);
         if (resolvedBridgeRoot) {

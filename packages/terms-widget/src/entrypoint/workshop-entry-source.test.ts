@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createWorkshopEntryIndexV1 } from '@daoyuan/domain/entry-index';
 
 import { WORKSHOP_ENTRY_INDEX_STATE_EVENT } from '@daoyuan/domain/entry-index';
+import { createHostOperationScope } from '@daoyuan/tavern-runtime/host-operations';
 import { attachWorkshopEntrySource } from './workshop-entry-source';
 
 const packageId = `mod:pub_v1_${'a'.repeat(32)}.snow`;
@@ -72,7 +73,8 @@ describe('Workshop term entry source', () => {
     const getEntry = vi.fn(async () => snapshot(7));
     publishApi(getEntry);
     const onChange = vi.fn();
-    const source = attachWorkshopEntrySource({ sourceWindow: window, onChange });
+    const scope = createHostOperationScope({ operation: 'term widget instance' });
+    attachWorkshopEntrySource({ scope, sourceWindow: window, onChange });
 
     await flush();
     expect(onChange).toHaveBeenCalledTimes(1);
@@ -112,12 +114,13 @@ describe('Workshop term entry source', () => {
 
     expect(getEntry).toHaveBeenCalledTimes(2);
     expect(onChange).toHaveBeenCalledTimes(1);
-    source.dispose();
+    scope.end('disposed');
   });
 
   it('reads the first snapshot when the public API is published after attachment', async () => {
     const onChange = vi.fn();
-    const source = attachWorkshopEntrySource({ sourceWindow: window, onChange });
+    const scope = createHostOperationScope({ operation: 'term widget instance' });
+    attachWorkshopEntrySource({ scope, sourceWindow: window, onChange });
 
     await flush();
     expect(onChange).not.toHaveBeenCalled();
@@ -128,19 +131,20 @@ describe('Workshop term entry source', () => {
 
     expect(onChange).toHaveBeenCalledOnce();
     expect(onChange.mock.lastCall?.[0]).toMatchObject({ revision: 1 });
-    source.dispose();
+    scope.end('disposed');
   });
 
   it('fails closed for a canonical but unadmitted Workshop origin', async () => {
     publishApi(vi.fn(async () => snapshot(1, 'https://evil.example')));
     const onChange = vi.fn();
-    const source = attachWorkshopEntrySource({ sourceWindow: window, onChange });
+    const scope = createHostOperationScope({ operation: 'term widget instance' });
+    attachWorkshopEntrySource({ scope, sourceWindow: window, onChange });
 
     await flush();
 
     expect(onChange).toHaveBeenCalledOnce();
     expect(onChange).toHaveBeenLastCalledWith(undefined);
-    source.dispose();
+    scope.end('disposed');
   });
 
   it('publishes empty revisions as Wiki-only while preserving all source transitions', async () => {
@@ -152,7 +156,8 @@ describe('Workshop term entry source', () => {
       .mockResolvedValueOnce(emptySnapshot(4));
     publishApi(getEntry);
     const onChange = vi.fn();
-    const source = attachWorkshopEntrySource({ sourceWindow: window, onChange });
+    const scope = createHostOperationScope({ operation: 'term widget instance' });
+    attachWorkshopEntrySource({ scope, sourceWindow: window, onChange });
     await flush();
 
     expect(onChange).toHaveBeenLastCalledWith(undefined);
@@ -175,7 +180,7 @@ describe('Workshop term entry source', () => {
     await flush();
     expect(onChange).toHaveBeenCalledTimes(4);
     expect(onChange).toHaveBeenLastCalledWith(undefined);
-    source.dispose();
+    scope.end('disposed');
   });
 
   it('drops a late old request when a newer event-driven read wins', async () => {
@@ -188,7 +193,8 @@ describe('Workshop term entry source', () => {
       .mockReturnValueOnce(second);
     publishApi(getEntry);
     const onChange = vi.fn();
-    const source = attachWorkshopEntrySource({ sourceWindow: window, onChange });
+    const scope = createHostOperationScope({ operation: 'term widget instance' });
+    attachWorkshopEntrySource({ scope, sourceWindow: window, onChange });
     await Promise.resolve();
 
     window.dispatchEvent(new Event(WORKSHOP_ENTRY_INDEX_STATE_EVENT));
@@ -200,23 +206,24 @@ describe('Workshop term entry source', () => {
 
     expect(onChange).toHaveBeenCalledTimes(1);
     expect(onChange.mock.calls[0]?.[0]?.revision).toBe(2);
-    source.dispose();
+    scope.end('disposed');
   });
 
-  it('clears a published overlay on rejection and removes its listener on dispose', async () => {
+  it('clears a published overlay on rejection and removes its listener when its owner ends', async () => {
     const getEntry = vi.fn()
       .mockResolvedValueOnce(snapshot(1))
       .mockRejectedValue(new Error('stale'));
     publishApi(getEntry);
     const onChange = vi.fn();
-    const source = attachWorkshopEntrySource({ sourceWindow: window, onChange });
+    const scope = createHostOperationScope({ operation: 'term widget instance' });
+    attachWorkshopEntrySource({ scope, sourceWindow: window, onChange });
     await flush();
 
     window.dispatchEvent(new Event(WORKSHOP_ENTRY_INDEX_STATE_EVENT));
     await flush();
     expect(onChange).toHaveBeenLastCalledWith(undefined);
 
-    source.dispose();
+    scope.end('disposed');
     window.dispatchEvent(new Event(WORKSHOP_ENTRY_INDEX_STATE_EVENT));
     await flush();
     expect(getEntry).toHaveBeenCalledTimes(2);
@@ -228,10 +235,11 @@ describe('Workshop term entry source', () => {
       resolveEntry = resolve;
     })));
     const onChange = vi.fn();
-    const source = attachWorkshopEntrySource({ sourceWindow: window, onChange });
+    const scope = createHostOperationScope({ operation: 'term widget instance' });
+    attachWorkshopEntrySource({ scope, sourceWindow: window, onChange });
     await Promise.resolve();
 
-    source.dispose();
+    scope.end('disposed');
     resolveEntry(snapshot(1));
     await flush();
 

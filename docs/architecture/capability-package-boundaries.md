@@ -73,9 +73,9 @@ and preserved behavior, not by how little code remains in an App.
 | `@daoyuan/applause` | Applause contracts and rules, counts, quota, rankings, client state, feature UI, Redis operations and persisted codecs; Widget elements, gestures and embed interaction lifecycle. | Permanent character identity authority, authentication issuance/verification composition, trusted request extraction, platform configuration, configured Widget entrypoints and page composition. |
 | `@daoyuan/previewer` | Local configuration preview: domain/session state, lifecycle, view model, feature UI, Worker execution and Rust/WASM resolver implementation and artifacts. | Registry/Auth application composition, provider bindings, configured Worker entrypoints, route/navigation and application shell. |
 | `@daoyuan/editor` | Complete content authoring: draft/section state, forms, local validation integration, changes/imports, save/reconcile/conflict coordination, authoring queries/commands/repositories, frozen Submission admission, and authoring/diff/issue views. | Redefinition of shared content judgments; human Review decisions, Publication execution, Registry authority, global identity policy, schema ownership, configured routes and credentials. |
-| `@daoyuan/tavern-runtime` | Tavern Host/controller, installation, persistence, recovery, lifecycle, entry-index state, public Host API and browser-host HTTP/embedding capabilities; bootstrap coordination, concurrent loading and existing-instance identity. | Character Creator behavior, deployment/release configuration, configured module URLs, final script assembly and CDN publication. |
+| `@daoyuan/tavern-runtime` | Tavern Host/controller, installation, persistence, recovery, lifecycle, entry-index state, public Host API and browser-host HTTP/embedding capabilities; bootstrap coordination, concurrent loading and existing-instance identity; the host-operations entry through which scripts reach Tavern under managed operation lifetimes. | Character Creator behavior, deployment/release configuration, configured module URLs, final script assembly and CDN publication. |
 | `@daoyuan/character-creator` | Vue character-creation UI, preset selection, Draft state/persistence, random draw/selection behavior, MVU and creation-specific Host orchestration. | Shared opening rules, original data pools/generation, general Tavern installation/recovery, final Regex/IIFE assembly and CDN publication. |
-| `@daoyuan/terms-widget` | Terms Widget installation/uninstallation, host scan eligibility, DOM observation, streaming highlights, popover/embed lifecycle, Preview loader run/diagnostics/retry coordination and installed Workshop-entry overlays. Reuses Content's term models, matcher and popover, and Domain's public Host contracts. | Game term authority, shared matching rules, Tavern installation/controller ownership, authentication issuance, configured entrypoints and script/CDN delivery. |
+| `@daoyuan/terms-widget` | Terms Widget installation/uninstallation, host scan eligibility, DOM observation, streaming highlights, popover/embed lifecycle, Preview loader run/diagnostics/retry coordination and installed Workshop-entry overlays. Reuses Content's term models, matcher and popover, Domain's public Host contracts and Tavern Runtime's host-operations entry. | Game term authority, shared matching rules, Tavern installation/controller ownership, authentication issuance, configured entrypoints and script/CDN delivery. |
 | `@daoyuan/sharing` | Share contracts and historical codecs, content normalization, link creation/read/expiry, collision handling, business storage/retention, feature UI and OG rendering, including fragment layout and expired-share presentation. Target consumers are Wiki and Workshop. | Subject-specific lookup/access decisions owned by the subject capability, Workshop content models, environment credentials, deployment origins, configured routes and platform image/cache bindings. |
 | `@daoyuan/publishing` | Public reading representations: metadata and canonical-link construction, character/lore Markdown, sitemap/LLM discovery, content negotiation and public discovery policies; agent-knowledge contracts/history, HTTP client validation, continuation cursors and WebMCP presentation. Consumes Content definitions and Data readers. | OG renderer and share storage, Mod/DLC release lifecycle, application routes, environment lookup, deployment/feature flags and platform response/cache bindings. |
 | `@daoyuan/publication` | Complete release lifecycle: models, frozen plans, inventories/ledger, stage ordering, fenced execution, publication repositories and atomic operation predicates, retry/recovery/cleanup, and runtime adapters. Coordinates Domain construction and Rules verification. | Duplicate content rules/builders, shared schema/migration ownership, environment/private-key lookup, configured Workflow/Cron/Queue registration, human Review approval and Registry authority. |
@@ -411,7 +411,7 @@ flowchart TB
   CD[card-data]
   C[content]
 
-  CC --> T
+  CC -->|host-operations| T
   CC --> CD
   CC --> R
   CC --> D
@@ -422,6 +422,7 @@ flowchart TB
   T --> R
   T --> D
   T --> C
+  TW -->|host-operations| T
   TW --> C
   TW --> D
   PUB --> R
@@ -474,9 +475,11 @@ Its analysis runtime is separate from report reading and presentation; this does
 not introduce a dependency from Publication to analysis execution.
 
 Terms Widget consumes the public installed-entry API supplied by the Host and
-the message/event contracts in Domain. It does not import Tavern installation
-internals merely to observe an event or read installed entries. Content does not
-own the Workshop-entry overlay.
+the message/event contracts in Domain. It reaches Tavern Helper events, message
+reads and the SillyTavern context only through Tavern Runtime's host-operations
+entry, the only part of Runtime the boundary registry allows it. It does not import Tavern
+installation internals merely to observe an event or read installed entries.
+Content does not own the Workshop-entry overlay.
 
 - Package dependencies are acyclic. Packages never import app source, and apps
   never import another app's source.
@@ -707,9 +710,12 @@ and failure semantics remain with their capability owners.
 Host locale detection belongs to I18N's browser entries. Each Widget package owns
 its own message resources; Scripts keeps no shared message catalog. Neutral
 host-embedding mechanisms belong to UI's browser entries: embed capability
-detection, random identifiers, predicate-based parent-window lookup, window-module
-injection and iframe permission lists. They carry no business policy, so Widget
-packages use them without depending on Tavern Runtime.
+detection, random identifiers, predicate-based parent-window lookup and the
+SillyTavern `#chat` page predicate, window-module injection and iframe permission
+lists. They carry no business policy, so Widget packages use them without
+depending on Tavern Runtime; Applause, in Wiki's dependency closure, must not.
+Widgets that do work with Tavern hosts use Runtime's host-operations entry, never
+its installation runtime.
 
 Shared Tavern message/event identities belong to Domain. Host state, dispatch,
 installation and persistence belong to Tavern Runtime. Creator and Widget
