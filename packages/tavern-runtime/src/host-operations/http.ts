@@ -75,7 +75,7 @@ function readFramingHeaders(response: Record<string, unknown>): TavernBodyProgre
  * and last non-whitespace characters. An empty body, a markup page, a body
  * that stops inside a value and binary bytes each leave a different shape.
  */
-export type TavernResponseFacts = Readonly<{
+type TavernResponseFacts = Readonly<{
   status?: number;
   /** The media type token, or `other` for a value that is not a plain type/subtype. */
   contentType?: string;

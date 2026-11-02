@@ -3164,3 +3164,120 @@ describe('Workshop character-pool generation bridge', () => {
     expect(() => setScanInput('')).toThrow('scan input');
   });
 });
+
+describe('Workshop Tavern owner bridge host lookup', () => {
+  function worldbookFetch(names: () => readonly string[], book: () => unknown) {
+    return vi.fn(async (pathname: string) => ({
+      ok: true,
+      json: async () => (pathname === '/api/settings/get' ? persistedTavernSettings(names()) : book()),
+    }));
+  }
+
+  it('looks each Helper function up when its bridge operation runs', async () => {
+    const listeners = new Map<string, (...args: unknown[]) => void>();
+    let names: readonly string[] = [];
+    const persisted = { entries: {} };
+    const source = withRequiredOwnerCapabilities(ownerSource({
+      getCurrentCharacterId: vi.fn(() => 'first.png'),
+      getCurrentCharacterName: vi.fn(() => 'First'),
+      eventOn: vi.fn((event: string, listener: (...args: unknown[]) => void) => listeners.set(event, listener)),
+      createOrReplaceWorldbook: vi.fn(),
+      fetch: worldbookFetch(() => names, () => persisted),
+      SillyTavern: { getContext: () => ({}) },
+    }));
+    const bridge = createWorkshopTavernOwnerBridge(source);
+    const replacedWriter = vi.fn(async (name: string) => {
+      names = [name];
+      listeners.get('worldinfo_updated')?.(name, persisted);
+    });
+    Object.assign(source, {
+      getCurrentCharacterId: () => 'second.png',
+      getCurrentCharacterName: () => 'Second',
+      createOrReplaceWorldbook: replacedWriter,
+    });
+
+    expect((bridge.getCurrentCharacterId as () => unknown)()).toBe('second.png');
+    expect((bridge.getCurrentCharacterName as () => unknown)()).toBe('Second');
+    await (bridge.createOrReplaceWorldbook as (...args: unknown[]) => Promise<unknown>)('Managed', [], {}, null);
+    expect(replacedWriter).toHaveBeenCalledWith('Managed', [], {});
+  });
+
+  it('reports a Worldbook writer that disappeared after bridge creation as not submitted', async () => {
+    const source = withRequiredOwnerCapabilities(ownerSource({
+      createOrReplaceWorldbook: vi.fn(),
+      fetch: worldbookFetch(() => [], () => ({ entries: {} })),
+      SillyTavern: { getContext: () => ({}) },
+    }));
+    const bridge = createWorkshopTavernOwnerBridge(source);
+    delete (source as unknown as Record<string, unknown>).createOrReplaceWorldbook;
+
+    const failure = await (bridge.createOrReplaceWorldbook as (...args: unknown[]) => Promise<unknown>)(
+      'Managed', [], {}, null,
+    ).catch((error: unknown) => error);
+    expect(failure).toMatchObject({
+      code: 'DAOYUAN_WORKSHOP_MUTATION_NOT_SUBMITTED',
+      cause: { reason: 'host-capability-unavailable' },
+    });
+  });
+
+  it('reports a native Worldbook save that disappeared after its probe as not submitted', async () => {
+    let saveAvailable = true;
+    const saveWorldInfo = vi.fn();
+    const book = { entries: { primary: { uid: 7, disable: false } } };
+    const source = withRequiredOwnerCapabilities(ownerSource({
+      fetch: worldbookFetch(() => ['Primary'], () => book),
+      SillyTavern: {
+        getContext: () => {
+          const context = {
+            reloadWorldInfoEditor: vi.fn(),
+            ...(saveAvailable ? { saveWorldInfo } : {}),
+          };
+          // The probe passes; the write that follows finds no writer.
+          saveAvailable = false;
+          return context;
+        },
+      },
+    }));
+    const bridge = createWorkshopTavernOwnerBridge(source);
+    saveAvailable = true;
+
+    const failure = await (bridge.setWorkshopWorldbookEntriesEnabled as (
+      name: string,
+      changes: unknown,
+    ) => Promise<void>)('Primary', [{ uid: 7, expectedEnabled: true, enabled: false }])
+      .catch((error: unknown) => error);
+    expect(failure).toMatchObject({
+      code: 'DAOYUAN_WORKSHOP_MUTATION_NOT_SUBMITTED',
+      cause: { reason: 'host-capability-unavailable' },
+    });
+    expect(saveWorldInfo).not.toHaveBeenCalled();
+  });
+
+  it('classifies a settings save that disappeared before a rebind as an unavailable capability', async () => {
+    let saveAvailable = true;
+    const bindings = { primary: 'Primary', additional: ['Existing'] };
+    const setCurrentCharLorebooks = vi.fn();
+    const source = withRequiredOwnerCapabilities(ownerSource({
+      getCurrentCharacterId: vi.fn(() => 'character.png'),
+      getCharWorldbookNames: vi.fn(() => bindings),
+      setCurrentCharLorebooks,
+      fetch: vi.fn(async () => ({
+        ok: true,
+        json: async () => persistedTavernSettings([], [{ name: 'character', extraBooks: bindings.additional }]),
+      })),
+      SillyTavern: {
+        getContext: () => ({ saveSettingsDebounced: saveAvailable ? vi.fn() : undefined }),
+      },
+    }));
+    const bridge = createWorkshopTavernOwnerBridge(source);
+    saveAvailable = false;
+
+    const failure = await (bridge.rebindWorkshopCharacterWorldbooks as (
+      ...args: unknown[]
+    ) => Promise<void>)('character.png', bindings, { primary: 'Primary', additional: ['Existing', 'Managed'] })
+      .catch((error: unknown) => error);
+    expect(setCurrentCharLorebooks).toHaveBeenCalledOnce();
+    expect(failure).toMatchObject({ message: 'Tavern saveSettingsDebounced is unavailable' });
+    expect(diagnoseTavernHostFailure(failure)).toEqual({ reason: 'host-capability-unavailable' });
+  });
+});

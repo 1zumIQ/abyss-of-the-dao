@@ -64,6 +64,15 @@ export default {
     'tavern-runtime.host-operations': ['tavern-runtime.host-operations.kernel'],
     'tavern-runtime.host-operations.kernel': ['domain.tavern'],
   },
+  entryClosures: [
+    // Scripts loading the host-operations entry load only the kernel: no
+    // installation, controller or domain code, and no schema runtime.
+    {
+      entry: 'tavern-runtime.host-operations',
+      allowedRoots: ['packages/tavern-runtime/src/host-operations'],
+      forbiddenPackages: ['zod'],
+    },
+  ],
   entryFamilies: {
     'ui-entry-family': ['tavern-runtime'],
     'schema-entry-family': ['tavern-runtime', 'tavern-runtime.controller.support', 'tavern-runtime.domain'],

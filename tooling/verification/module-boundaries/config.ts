@@ -62,6 +62,20 @@ export type ForbiddenImport = {
   declaredBy: string;
 };
 
+/**
+ * A public entry whose complete value-import closure, dynamic imports
+ * included and type-only imports erased, stays inside `allowedRoots` and
+ * imports none of `forbiddenPackages`, however each file in it is reached.
+ */
+export type EntryClosure = {
+  entryId: string;
+  entryFiles: readonly string[];
+  allowedRoots: readonly string[];
+  forbiddenPackages: readonly string[];
+  /** The workspace that declares it, for the report. */
+  declaredBy: string;
+};
+
 export type TestSupportEntryDefinition = {
   id: string;
   entryFile: string;
@@ -83,6 +97,7 @@ export type ModuleBoundaryConfig = {
   allowedEntryEdges: readonly AllowedEntryEdge[];
   allowedEntryFamilies: readonly AllowedEntryFamily[];
   forbiddenImports?: readonly ForbiddenImport[];
+  entryClosures?: readonly EntryClosure[];
 };
 
 /**
