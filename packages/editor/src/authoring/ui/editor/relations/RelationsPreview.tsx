@@ -41,7 +41,7 @@ function ResolvedAttemptDetails({ attempt }: { attempt: ResolvedAttempt }) {
   const translateCopy = useTranslations(messages);
   return (
     <div className="c-relations-attempt__details">
-      <details className="c-ed-disclosure">
+      <details className="c-disclosure">
         <summary>
           {translateCopy("resolvedattemptdetails.dependencyCheckDetails")}</summary>
         <strong>{translateCopy("resolvedattemptdetails.daoyuanCoreDependencyPath")}</strong>

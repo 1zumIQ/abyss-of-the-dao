@@ -7,6 +7,7 @@ import {
 } from '@daoyuan/domain/entry-content/kind-content';
 import { entryKindLabelForLocale } from '@daoyuan/registry/domain/presentation';
 import { registryMessages } from '@daoyuan/registry/messages';
+import { entryEnabledBadgeVariant } from '@daoyuan/registry/ui/entry-badge-tones';
 import { ScriptEntryDetails } from '@daoyuan/registry/ui/ScriptEntryDetails';
 import { Badge } from '@daoyuan/ui/badge';
 
@@ -34,7 +35,7 @@ function ScriptSourceModal({
           title={script.name}
         >
           <div className="c-pub-entry-modal__badges">
-            <Badge variant={script.enabled ? 'secondary' : 'outline'}>
+            <Badge variant={entryEnabledBadgeVariant(script.enabled)}>
               {script.enabled ? t("enabled_by_default") : t("disabled_by_default")}
             </Badge>
           </div>

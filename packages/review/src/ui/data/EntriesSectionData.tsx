@@ -5,6 +5,10 @@ import { messages } from './messages';
 
 import { ConsumerReleaseEntryButton } from '@daoyuan/registry/ui/client/release/ConsumerReleaseEntryButton';
 import { ConsumerReleaseInventoryPager } from '@daoyuan/registry/ui/client/release/ConsumerReleaseInventoryPager';
+import {
+  entryEnabledBadgeVariant,
+  entryRecursionBadgeVariant,
+} from '@daoyuan/registry/ui/entry-badge-tones';
 
 import type { ReviewEntrySummaryTransport } from '@daoyuan/review/domain';
 import { Badge } from '@daoyuan/ui/badge';
@@ -33,11 +37,13 @@ function EntryRow({
         onShow={() => onOpen(entry.entryId)}
         pending={false}
       >
-        {entry.enabled ? null : <Badge variant="secondary">{translateCopy("entryrow.disable")}</Badge>}
+        {entry.enabled ? null : (
+          <Badge variant={entryEnabledBadgeVariant(false)}>{translateCopy("entryrow.disable")}</Badge>
+        )}
         {entry.recursionWarning ? (
-          <Badge variant="destructive">{translateCopy("entryrow.enableRecursiveActivation")}</Badge>
+          <Badge variant={entryRecursionBadgeVariant(false)}>{translateCopy("entryrow.enableRecursiveActivation")}</Badge>
         ) : entry.excludeRecursion === true ? (
-          <Badge variant="outline">{translateCopy("entryrow.recursionDisabled")}</Badge>
+          <Badge variant={entryRecursionBadgeVariant(true)}>{translateCopy("entryrow.recursionDisabled")}</Badge>
         ) : null}
         <code className="c-mono c-review-entry-badges__id">
           {entry.entryId}

@@ -168,15 +168,36 @@ describe('notification authoring', () => {
     expect(value.expectedContentRevision).toBe(2);
   });
   it('preserves the form on a stale edit and requires explicitly loading current content', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => Response.json(notificationErrorCodec.encode({ code: 'CONTENT_REVISION_CONFLICT' }), { status: 409 })));
+    const latest = { ...notice, title: 'Current server title', contentRevision: 3 };
+    const commands: unknown[] = [];
+    const fetch = vi.fn(async (_path: string, options?: RequestInit) => {
+      if (options?.method !== 'PUT') return Response.json(adminNotificationCodec.encode(latest));
+      commands.push(JSON.parse(options.body as string) as unknown);
+      return commands.length === 1
+        ? Response.json(notificationErrorCodec.encode({ code: 'CONTENT_REVISION_CONFLICT' }), { status: 409 })
+        : Response.json(adminNotificationCodec.encode(latest));
+    });
+    vi.stubGlobal('fetch', fetch);
     render(<NotificationForm notification={notice} onSaved={() => undefined} onCancel={() => undefined} />);
     fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'My correction' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
     await screen.findByRole('alert');
     expect(screen.getByLabelText('Title')).toHaveValue('My correction');
-    expect(screen.getByRole('button', { name: 'Refresh notification' })).toBeVisible();
+    expect(fetch).toHaveBeenCalledOnce();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh notification' }));
+    await waitFor(() => expect(screen.getByLabelText('Title')).toHaveValue(latest.title));
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Rebased correction' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    await waitFor(() => expect(commands).toHaveLength(2));
+    expect(editNotificationCommandCodec.decode(commands[1]).data).toMatchObject({
+      title: 'Rebased correction',
+      expectedContentRevision: latest.contentRevision,
+    });
   });
-  it('publishes per-option image lines with the new poll', async () => {
+  it('publishes poll settings and image lines through the authoring controls', async () => {
+    const user = userEvent.setup();
     let submitted: unknown;
     vi.stubGlobal('fetch', vi.fn(async (_path: string, options?: RequestInit) => {
       submitted = JSON.parse(options?.body as string) as unknown;
@@ -188,13 +209,20 @@ describe('notification authoring', () => {
     fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Illustration themes' } });
     fireEvent.click(screen.getByRole('button', { name: 'Add poll' }));
     fireEvent.change(screen.getByLabelText('Question'), { target: { value: 'Which theme?' } });
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Voting type' }), 'multiple');
     fireEvent.change(screen.getByLabelText('Option 1'), { target: { value: 'Theme 1' } });
     fireEvent.change(screen.getByLabelText('Option 2'), { target: { value: 'Theme 2' } });
-    fireEvent.change(screen.getByLabelText(/Option 1 images/), { target: { value: 'https://media.example.com/theme-1/a.png\n\nhttps://media.example.com/theme-1/b.png ' } });
+    const images = screen.getByLabelText(/Option 1 images/);
+    expect(images).not.toBeVisible();
+    await user.click(within(screen.getByRole('group', { name: 'Poll 1' })).getAllByText('Images', { exact: true })[0]!);
+    expect(images).toBeVisible();
+    await user.click(images);
+    await user.paste('https://media.example.com/theme-1/a.png\n\nhttps://media.example.com/theme-1/b.png ');
     fireEvent.change(screen.getByLabelText(/^Deadline/), { target: { value: '2030-01-01T00:00' } });
     fireEvent.click(screen.getByRole('button', { name: 'Publish notification' }));
     await waitFor(() => expect(onSaved).toHaveBeenCalledOnce());
     const value = createNotificationCommandCodec.decode(submitted).data;
+    expect(value.polls[0]?.type).toBe('multiple');
     expect(value.polls[0]?.options[0]?.images).toEqual([
       { src: 'https://media.example.com/theme-1/a.png', alt: '' },
       { src: 'https://media.example.com/theme-1/b.png', alt: '' },
@@ -219,6 +247,7 @@ describe('notification authoring', () => {
     }));
     render(<NotificationForm notification={illustrated} onSaved={() => undefined} onCancel={() => undefined} />);
     expect(screen.getByLabelText(/Option 1 images/)).toHaveValue('https://media.example.com/night.png');
+    expect(screen.getByRole('textbox', { name: /Option 1 images/ })).toBeVisible();
     fireEvent.change(screen.getByLabelText('Option 1'), { target: { value: 'Nighttime' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
     await waitFor(() => expect(submitted).toBeDefined());

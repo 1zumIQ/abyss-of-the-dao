@@ -2,21 +2,6 @@
 
 /* The page frame, header and management tabs come from ManagementPage. */
 
-/* Keyword chips. */
-.c-review-chip {
-  display: inline-flex;
-  min-height: 2rem;
-  align-items: center;
-  justify-content: center;
-  gap: var(--space-1);
-  padding-inline: var(--space-3);
-  border: 0.0625rem solid var(--line);
-  border-radius: var(--radius-full);
-  color: var(--text-muted);
-  font-size: var(--text-sm);
-  white-space: nowrap;
-}
-
 /* Submission details. */
 .c-review-detail {
   display: grid;
@@ -31,12 +16,6 @@
 .c-review-hero__badges > span {
   display: inline-flex;
   align-items: center;
-}
-
-.c-review-hero__badges [data-slot="badge"] {
-  align-self: center;
-  block-size: 1.5rem;
-  margin: 0;
 }
 
 .c-review-hero__identifiers {
@@ -229,7 +208,9 @@
   white-space: normal;
 }
 
+/* A compact control: .c-touch-target extends its hit area in mobile layouts. */
 .c-review-identifier__toggle {
+  position: relative;
   display: inline-grid;
   width: 1.25em;
   min-height: 1.25em;
@@ -428,14 +409,6 @@
   color: var(--text);
   text-decoration: underline;
   text-underline-offset: 0.2em;
-}
-
-/* Structured entry preview. */
-.c-review-entry-keys {
-  display: inline-flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: var(--space-1);
 }
 
 /* Publication attempt timeline. */
@@ -713,33 +686,10 @@
   border-radius: 0;
 }
 
-.c-review-workspace .c-review-details {
-  border: 0;
-  background: transparent;
-}
-
-.c-review-workspace .c-review-details > summary,
-.c-review-workspace .c-review-details__body {
-  padding-inline: 0;
-}
-
 /* Review decision form. */
 .c-review-decision-grid {
   display: grid;
   gap: var(--space-4);
-}
-
-.c-review-decision-tabs {
-  width: 100%;
-}
-
-.c-review-decision-tabs .c-segmented__item {
-  flex: 1 1 0;
-  min-width: 0;
-  padding-block: var(--space-1);
-  line-height: 1.25;
-  text-align: center;
-  white-space: normal;
 }
 
 .c-review-decision-panel {
@@ -806,49 +756,8 @@
   font-weight: 600;
 }
 
-.c-review-details {
-  border: 0.0625rem solid var(--line);
-  border-radius: var(--radius-md);
-  background: var(--panel);
-}
-
-.c-review-details > summary {
-  min-height: var(--touch-target-min-size);
-  display: flex;
-  align-items: center;
-  padding-inline: var(--space-3);
-  color: var(--text-muted);
-  font-size: var(--text-sm);
-  cursor: pointer;
-}
-
-.c-review-details > summary:hover {
-  color: var(--text);
-}
-
-.c-review-details__body {
-  display: grid;
-  gap: var(--space-3);
-  padding: 0 var(--space-3) var(--space-3);
-}
-
-.c-review-details--plain {
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-}
-
-.c-review-details--plain > summary {
-  display: list-item;
-  align-content: center;
-  padding-inline: 0;
-}
-
-.c-review-details--plain > .c-review-details__body {
-  padding-inline: 0;
-}
-
-.c-review-details__body fieldset {
+/* Optional precise location: a plain disclosure inside the feedback item. */
+.c-review-locator-details fieldset {
   margin: 0;
   padding: 0;
   border: 0;
@@ -856,7 +765,7 @@
   gap: var(--space-2);
 }
 
-.c-review-details__body legend {
+.c-review-locator-details legend {
   padding: 0;
   color: var(--text-faint);
   font-size: var(--text-xs);
@@ -879,13 +788,9 @@
     padding-block-end: var(--space-12);
   }
 
-  .c-review-details > summary {
-    min-height: var(--control-block-size-mobile);
-  }
-
+  /* Without its label the dock trigger is an icon button of the shared mobile control size. */
   .c-review-workspace__trigger--dock {
     inline-size: var(--control-block-size-mobile);
-    block-size: var(--control-block-size-mobile);
     padding: 0;
     inset-inline-end: var(--space-3);
     inset-block-end: calc(

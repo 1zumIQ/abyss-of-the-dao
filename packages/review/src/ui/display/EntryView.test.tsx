@@ -227,33 +227,33 @@ describe('EntryView', () => {
     expect(view.container.querySelector('img, style, script')).toBeNull();
   });
 
-  it('displays recursion warning badge and facts when recursion is enabled, and safe badge when disabled', () => {
-    const enabledEntry = worldbookEntity();
-    enabledEntry.worldbook.extensions.exclude_recursion = false;
-    enabledEntry.worldbook.extensions.prevent_recursion = false;
+  it.each([
+    [false, false],
+    [true, false],
+    [false, true],
+  ] as const)('warns until both recursion protections are set (exclude=%s, prevent=%s)', (exclude, prevent) => {
+    const entity = worldbookEntity();
+    entity.worldbook.extensions.exclude_recursion = exclude;
+    entity.worldbook.extensions.prevent_recursion = prevent;
 
     const { rerender } = render(
       <EntryView
-        entry={entryOf('worldbook', enabledEntry)}
+        entry={entryOf('worldbook', entity)}
         submissionId={submissionId}
       />,
     );
 
-    expect(screen.getByText("Enable recursive activation")).toBeInTheDocument();
-    expect(screen.getByText("Exclude recursive scan")).toBeInTheDocument();
-    expect(screen.getByText("Prevent recursive triggering")).toBeInTheDocument();
+    expect(screen.getByText('Enable recursive activation')).toBeVisible();
+    expect(screen.queryByText('Recursion disabled')).not.toBeInTheDocument();
+    expect(screen.getByText('Exclude recursive scan')).toBeVisible();
+    expect(screen.getByText('Prevent recursive triggering')).toBeVisible();
 
-    const disabledEntry = worldbookEntity();
-    disabledEntry.worldbook.extensions.exclude_recursion = true;
-    disabledEntry.worldbook.extensions.prevent_recursion = true;
+    const protectedEntity = worldbookEntity();
+    protectedEntity.worldbook.extensions.exclude_recursion = true;
+    protectedEntity.worldbook.extensions.prevent_recursion = true;
+    rerender(<EntryView entry={entryOf('worldbook', protectedEntity)} submissionId={submissionId} />);
 
-    rerender(
-      <EntryView
-        entry={entryOf('worldbook', disabledEntry)}
-        submissionId={submissionId}
-      />,
-    );
-
-    expect(screen.getByText("Recursion disabled")).toBeInTheDocument();
+    expect(screen.getByText('Recursion disabled')).toBeVisible();
+    expect(screen.queryByText('Enable recursive activation')).not.toBeInTheDocument();
   });
 });
