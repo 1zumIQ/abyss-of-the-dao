@@ -1,7 +1,8 @@
 # Tavern Runtime host-operation ownership
 
-> Status: Draft 0.7 — the host-operations entry and reporting policy own Runtime's
-> internal host work, Character Creator's and Terms Widget's; lint enforcement follows.
+> Status: Draft 0.8 — the host-operations entry and reporting policy own Runtime's
+> internal host work, Character Creator's and Terms Widget's; lint and module
+> boundaries reject host access that bypasses the entry.
 
 ## Goal
 
@@ -25,8 +26,8 @@ This proposal completes that ownership within the existing package.
 
 | Consumer | Current integration |
 | --- | --- |
-| Workshop | Uses a bridge to the parent-page Runtime, which executes installation and host reads/writes. |
-| Terms Widget | Reaches Tavern Helper events, message reads and the SillyTavern context only through the entry; its install, instance, loader and Preview diagnostics lifetimes are operation scopes. |
+| Workshop | Uses a bridge to the parent-page Runtime, which executes installation and host reads/writes through the Tavern frame. |
+| Terms Widget | Reaches Tavern Helper events, message reads and the streaming message ID only through the entry; its install, instance, loader and Preview diagnostics lifetimes are operation scopes. |
 | Character Creator | Runs every host call through the entry's Tavern host; keeps its projections, conflict rules and messages. |
 
 Capability reuse exists; host-operation lifetimes are only partially managed
@@ -75,6 +76,14 @@ shipped call shapes. The entry is registered as its own module boundary, so a
 script can be allowed it without the rest of Runtime; the Scripts build verifies
 that the Terms Widget bundles take nothing else from Runtime.
 
+The kernel behind the entry is layered. Scopes, deadlines, events, errors and
+reporting are public primitives. Window lookups, the Tavern HTTP client and
+host-function checks are kernel-internal raw access. The Tavern frame and the
+Tavern Helper bridge name each host capability once on top of that, and the
+Tavern host adds Creator's per-call deadlines and exclusive keys. Only the
+entry's barrel is public; Runtime's own entrypoint and runtime code may import
+the Tavern frame directly.
+
 - An **operation scope** is one operation's lifetime. Requests, subscriptions and
   timers register with it and are released when it ends, however it ends. A child
   ends with its parent; ending a child leaves the parent running.
@@ -116,10 +125,38 @@ Results are host data; consumers validate and project them. A consumer chooses
 its deadlines; Creator keeps 20-second reads and writes and 180 seconds for
 generation, reply creation and MVU's reply processing.
 
-Runtime's own installation writers still call the overlapping host functions
-(`saveWorldInfo`, `reloadCurrentChat`, Helper events) directly with their
-admission and Ledger semantics. Moving them onto the Tavern host precedes lint
-enforcement, which allows no production exemptions.
+### Tavern frame
+
+`connectTavernFrame(frame)` is how Runtime's bootstrap, owner bridge and capture
+reads reach the host. It binds every operation to one script
+frame, the frame that bootstrapped Runtime: Tavern Helper functions run on that
+frame, SillyTavern context methods on its context, and HTTP uses its `fetch`. It
+names each capability Runtime uses (memory reads, Worldbook loads and saves,
+chat reload, character selection and refresh, settings saves, extension prompts,
+the Helper 4.9–4.11 binding and Worldbook writers, script trees, Helper events,
+the open button, the slash command, toasts and the character, settings and
+Worldbook HTTP reads and attribute merge) and holds no policy:
+
+- Each host function is looked up when called, so nothing captured at bootstrap
+  outlives a host that replaced it. `has(capability)` probes presence; callers use
+  it where a missing function keeps a specific error, and bootstrap still fails
+  fast on a missing capability.
+- A missing function fails as `host-capability-unavailable` before the call; a
+  missing SillyTavern context fails with a `TypeError`, as before.
+  Writers take an `onSubmissionStarted` hook that runs once, immediately before
+  the host call that may commit, so the owner bridge's fences still classify a
+  failure before it as not submitted.
+- Deadlines, fences, conflicts, read sharing and timing evidence, and the Ledger
+  stay with the owner bridge and capture reads, and the bootstrap/controller
+  bridge keeps its shipped shape.
+- Diagnostics do not connect a frame: they read one synchronous memory snapshot
+  and the Helper versions, without waits.
+
+The frame is not part of the public entry: its operations follow Runtime's
+supported Helper versions, not a contract for other scripts. Only its streaming
+message read, which Terms Widget uses, is exported. The Tavern host is
+not built on it, since it binds the outermost Tavern window and SillyTavern's own
+event source.
 
 ### Tavern Helper bridge
 
@@ -130,7 +167,7 @@ a script that runs in the page uses globals a frame captured for it.
 `connectTavernHelper(globals)` reads each field when used, so globals captured by
 an older or newer script behave the same:
 
-- `eventSource(priority)` is a host event source keyed by `tavern_events` key.
+- `events(priority)` is a host event source keyed by `tavern_events` key.
   `first` uses `eventMakeFirst` where present. An unknown key or a missing
   emitter subscribes nothing, and a removed listener stays silent even when the
   host returned no way to unsubscribe it.
@@ -177,6 +214,27 @@ Rules in Wiki's dependency closure.
 - MVU field validation stops between fields once its opening ends. The opening
   reply is created only after MVU has initialized, which a page reload restarts;
   otherwise MVU would never process it.
+
+### Enforcement
+
+- ESLint rejects production code outside the kernel that names a host global,
+  SillyTavern context member or Tavern Helper function, as a member, a computed
+  or template key, a destructured property, a `Reflect`/`Object` key, an `in`
+  operand or a global, and `getContext()` without arguments. Names the shipped
+  bridge and Creator's Tavern host reuse as methods are rejected only when read
+  from a window or a cast, destructured from one, or used as a computed key. Tests, E2E, fixtures and the kernel are exempt;
+  `window.parent` embed messaging is not matched.
+- In Tavern script code (Runtime, Terms Widget, Creator, the Applause widget and
+  the Scripts entrypoints), any `/api/` string is reserved for the kernel; Wiki
+  and Workshop keep their own routes.
+- Imports of the kernel's raw-access modules are rejected outside the kernel.
+- The entry declares an entry closure: `validate:module-boundaries` walks its
+  value imports, dynamic ones included, and rejects any file outside the kernel
+  and any `zod` import, naming the chain.
+- Remaining gaps: a window reached through an untyped value or destructured in a
+  parameter or assignment, a host key that is not a literal (`source[name]`), and
+  expressions in Vue templates. The closure and the raw-access import rule
+  keep both out of other scripts.
 
 ## Reporting
 
