@@ -37,10 +37,11 @@ import {
   type WorkshopTavernHostWorldbookEntry,
 } from '../domain';
 
+import { withHostReadDeadline } from '../host-operations/deadline';
+import { WorkshopTavernHostError } from '../host-operations/errors';
+import { createHostOperationScope } from '../host-operations/scope';
 import {
   diagnoseTavernHostFailure,
-  HOST_READ_TIMEOUT_MS,
-  WorkshopTavernHostError,
   workshopTavernMutationNotSubmittedSchema,
 } from '../shared/diagnostics';
 
@@ -1064,75 +1065,15 @@ async function withDeadline<Value>(
   worldbookName?: string,
   describeReads?: HostFunction,
 ): Promise<Value> {
-  const startedAt = performance.now();
-  const wait = new AbortController();
-  let timer: ReturnType<typeof setTimeout> | undefined;
+  const wait = createHostOperationScope({ operation: hostOperation });
   try {
-    return await Promise.race([
-      Promise.resolve(operation(wait.signal)),
-      new Promise<never>((_resolve, reject) => {
-        timer = setTimeout(
-          () => {
-            const elapsedMs = Math.round(performance.now() - startedAt);
-            const timeout = Object.assign(new WorkshopTavernHostError(
-              'host-operation-timeout',
-              `SillyTavern ${hostOperation} timed out after ${HOST_READ_TIMEOUT_MS} ms`,
-            ), {
-              hostOperation,
-              ...(worldbookName === undefined ? {} : { worldbookName }),
-              timeoutMs: HOST_READ_TIMEOUT_MS,
-              elapsedMs,
-              // A blocked main thread delays this timer. Small lateness means the
-              // page was responsive at the deadline, so the stall is elsewhere.
-              timerLagMs: Math.max(0, elapsedMs - HOST_READ_TIMEOUT_MS),
-              ...describeOwnedReads(describeReads),
-            });
-            reject(timeout);
-            wait.abort(timeout);
-          },
-          HOST_READ_TIMEOUT_MS,
-        );
-      }),
-    ]);
-  } catch (error) {
-    annotateHostFailure(error, hostOperation, startedAt, worldbookName, describeReads);
-    throw error;
-  } finally {
-    if (timer !== undefined) clearTimeout(timer);
-  }
-}
-
-/**
- * Names the host operation, timing and owned request phases on a failure that
- * settled before the deadline, as the timeout already does, without replacing
- * the error whose identity and cause classify the failure.
- */
-function annotateHostFailure(
-  error: unknown,
-  hostOperation: keyof SillyTavernHost,
-  startedAt: number,
-  worldbookName: string | undefined,
-  describeReads: HostFunction | undefined,
-): void {
-  try {
-    if (
-      typeof error !== 'object'
-      || error === null
-      || Object.hasOwn(error, 'hostOperation')
-      || !Object.isExtensible(error)
-    ) return;
-    for (const [key, value] of Object.entries({
+    return await withHostReadDeadline(wait, {
       hostOperation,
       ...(worldbookName === undefined ? {} : { worldbookName }),
-      hostPhase: 'settled-with-error',
-      deadlineMs: HOST_READ_TIMEOUT_MS,
-      elapsedMs: Math.round(performance.now() - startedAt),
-      ...describeOwnedReads(describeReads),
-    })) {
-      Object.defineProperty(error, key, { value, enumerable: true, configurable: true });
-    }
-  } catch {
-    // A frozen or exotic host error keeps its original shape.
+      describeRequests: () => describeOwnedReads(describeReads).reads,
+    }, operation);
+  } finally {
+    wait.end();
   }
 }
 

@@ -1,0 +1,176 @@
+import {
+  HOST_READ_TIMEOUT_MS,
+  HOST_WRITE_TIMEOUT_MS,
+  WorkshopTavernHostError,
+  readAbortReason,
+} from './errors';
+import type { HostOperationScope } from './scope';
+
+export type HostDeadline = Readonly<{
+  hostOperation: string;
+  timeoutMs?: number;
+  /** Kept on the local error for the console; reports never carry names. */
+  worldbookName?: string;
+  /** The owned requests still open, pending first, for the failure's evidence. */
+  describeRequests?: () => unknown;
+}>;
+
+function elapsedSince(startedAt: number): number {
+  return Math.round(performance.now() - startedAt);
+}
+
+function describeRequests(deadline: HostDeadline): Readonly<{ reads?: unknown }> {
+  try {
+    const reads = deadline.describeRequests?.();
+    return reads === undefined ? {} : { reads };
+  } catch {
+    // Diagnostics cannot replace the failure itself.
+    return {};
+  }
+}
+
+/** Every read failure names its operation, so the page and the report can say which read it was. */
+function readFacts(deadline: HostDeadline): Readonly<Record<string, unknown>> {
+  return {
+    hostOperation: deadline.hostOperation,
+    ...(deadline.worldbookName === undefined ? {} : { worldbookName: deadline.worldbookName }),
+  };
+}
+
+/** A `host-operation-timeout` that names its timing, including how late the timer fired. */
+export function createHostTimeoutError(
+  message: string,
+  timeoutMs: number,
+  startedAt: number,
+  facts: Readonly<Record<string, unknown>> = {},
+): WorkshopTavernHostError {
+  const elapsedMs = elapsedSince(startedAt);
+  return Object.assign(new WorkshopTavernHostError('host-operation-timeout', message), {
+    ...facts,
+    timeoutMs,
+    elapsedMs,
+    // A blocked main thread delays this timer. Small lateness means the page
+    // was responsive at the deadline, so the stall is elsewhere.
+    timerLagMs: Math.max(0, elapsedMs - timeoutMs),
+  });
+}
+
+/**
+ * Names the read, its timing and owned requests on a failure that settled
+ * before the deadline, as the timeout does, without replacing the error whose
+ * identity and cause classify it.
+ */
+function annotateSettledRead(
+  error: unknown,
+  deadline: HostDeadline,
+  timeoutMs: number,
+  startedAt: number,
+): void {
+  try {
+    if (
+      typeof error !== 'object'
+      || error === null
+      || Object.hasOwn(error, 'hostOperation')
+      || !Object.isExtensible(error)
+    ) return;
+    for (const [key, value] of Object.entries({
+      ...readFacts(deadline),
+      hostPhase: 'settled-with-error',
+      deadlineMs: timeoutMs,
+      elapsedMs: elapsedSince(startedAt),
+      ...describeRequests(deadline),
+    })) {
+      Object.defineProperty(error, key, { value, enumerable: true, configurable: true });
+    }
+  } catch {
+    // A frozen or exotic host error keeps its original shape.
+  }
+}
+
+/**
+ * Runs one host read in a child of `scope`. The read is aborted when its
+ * deadline expires or `scope` ends, so no later stage of it can start.
+ * Aborting stops client transfer and parsing; it does not prove that
+ * SillyTavern stopped work its handler had already started.
+ */
+export async function withHostReadDeadline<T>(
+  scope: HostOperationScope,
+  deadline: HostDeadline,
+  read: (signal: AbortSignal) => PromiseLike<T> | T,
+): Promise<T> {
+  const timeoutMs = deadline.timeoutMs ?? HOST_READ_TIMEOUT_MS;
+  const startedAt = performance.now();
+  const call = scope.child(deadline.hostOperation);
+  let stop: (() => void) | undefined;
+  try {
+    call.throwIfEnded();
+    const timer = setTimeout(() => {
+      call.end(createHostTimeoutError(
+        `SillyTavern ${deadline.hostOperation} timed out after ${timeoutMs} ms`,
+        timeoutMs,
+        startedAt,
+        { ...readFacts(deadline), ...describeRequests(deadline) },
+      ));
+    }, timeoutMs);
+    call.defer(() => clearTimeout(timer));
+    const stopped = new Promise<never>((_resolve, reject) => {
+      stop = () => reject(readAbortReason(call.signal));
+      call.signal.addEventListener('abort', stop, { once: true });
+    });
+    return await Promise.race([Promise.resolve(read(call.signal)), stopped]);
+  } catch (error) {
+    // An ended call's reason is its timeout or its owner's ending.
+    if (!call.ended) annotateSettledRead(error, deadline, timeoutMs, startedAt);
+    throw error;
+  } finally {
+    if (stop !== undefined) call.signal.removeEventListener('abort', stop);
+    call.end('completed');
+  }
+}
+
+export type HostWriteDeadline = Readonly<{
+  /** The write's target, such as `managed-worldbook`. */
+  writeTarget: string;
+  timeoutMs?: number;
+  /** Receives a write still pending at the deadline, so its caller can keep fencing it. */
+  onAbandoned?: (pending: Promise<unknown>) => void;
+}>;
+
+/**
+ * Bounds a caller's wait for a write. The write never receives a signal and
+ * is never aborted, so an expired wait cannot cancel a write that may still
+ * take effect; a timeout only means its outcome is unknown. A write is not a
+ * host read, so its failures do not name a read operation.
+ */
+export async function withHostWriteDeadline<T>(
+  deadline: HostWriteDeadline,
+  write: () => PromiseLike<T> | T,
+): Promise<T> {
+  const timeoutMs = deadline.timeoutMs ?? HOST_WRITE_TIMEOUT_MS;
+  const startedAt = performance.now();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const pending = Promise.resolve().then(() => write());
+  try {
+    return await Promise.race([
+      pending,
+      new Promise<never>((_resolve, reject) => {
+        timer = setTimeout(() => {
+          reject(createHostTimeoutError(
+            `SillyTavern ${deadline.writeTarget} write was not confirmed after ${timeoutMs} ms`,
+            timeoutMs,
+            startedAt,
+            { writeTarget: deadline.writeTarget },
+          ));
+          // Runs before the caller observes the rejection, so its fence holds.
+          try {
+            deadline.onAbandoned?.(pending.catch(() => undefined));
+          } catch {
+            // The bounded wait still ends.
+          }
+        }, timeoutMs);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}

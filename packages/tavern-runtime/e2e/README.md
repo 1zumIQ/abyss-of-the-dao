@@ -122,9 +122,10 @@ adapter, read scopes and HTTP body reader. Only Tavern's loaded memory and lifec
 events are fixtures; fetch, cancellation, streaming and socket limits are native.
 No SillyTavern instance, remote services or saved user data are needed.
 
-The regression verifies that replacing a background refresh closes its unfinished
-response, the latest public content and a concurrent foreground capture finish,
-and uninstall releases an unfinished read. Responses continuously progress and
+The regression verifies that saves of the same book during a background refresh
+share its one request, that a chat change replacing the refresh closes its
+unfinished response, that the latest public content and a concurrent foreground
+capture finish, and that uninstall releases an unfinished read. Responses continuously progress and
 finish in about 3.3 seconds if left alone. The test does not inject a permanently
 pending host function or a lost response.
 

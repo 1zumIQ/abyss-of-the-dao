@@ -2,21 +2,20 @@
  * Owns Workshop capture reads: the uncached read bridge and per-capture read
  * scopes with request sharing, lease cancellation, session or durable
  * freshness, shared in-flight host loads and bounded read timing. Native
- * writers never receive a scope. See
+ * writers never receive a capture scope. See
  * docs/compose/spec/workshop-tavern-capture-read-scope.md.
  */
-import { WorkshopTavernHostError } from '../shared/diagnostics';
-import type { TavernBodyProgress, TavernResponseObserver } from '../shared/persistence-http';
+import { WorkshopTavernHostError, readAbortReason } from '../host-operations/errors';
+import type { TavernBodyProgress, TavernResponseObserver } from '../host-operations/http';
+import { readSillyTavernContext, type SillyTavernContext } from '../host-operations/host-window';
 import {
   sessionWorldbookNamesSchema,
   type PersistedWorldbookStore,
   type PersistedSettingsReader,
-  type SillyTavernContext,
   type CharacterRegexTarget,
   type CharacterWorldbookBindings,
   type WorkshopWorldbookState,
   isRecord,
-  getSillyTavernContext,
   cloneHostValue,
   getCurrentCharacterRegexState,
   sameHostValue,
@@ -131,13 +130,6 @@ function readOptionalSignal(options: unknown): AbortSignal | undefined {
   return signal as unknown as AbortSignal;
 }
 
-/** Older browsers lack `AbortSignal.reason`; keep a consumer's own Error when present. */
-function readAbortReason(signal: AbortSignal): Error {
-  const reason: unknown = signal.reason;
-  return isRecord(reason) && typeof reason.message === 'string'
-    ? reason as unknown as Error
-    : new TypeError('Workshop read was cancelled');
-}
 
 /**
  * A consumer that passes a signal holds a lease until its wait ends. The request
@@ -483,7 +475,7 @@ export function createWorkshopReadScope(
     signal?: AbortSignal,
   ): Promise<WorkshopWorldbookState | null> => {
     if (freshness !== 'session') return null;
-    const context = getSillyTavernContext(sourceWindow);
+    const context = readSillyTavernContext(sourceWindow);
     const loadWorldInfo = context.loadWorldInfo;
     if (typeof loadWorldInfo !== 'function') return null;
     return readWorkshopWorldbookState(store, name, signal, (worldbookName, consumer) => share(

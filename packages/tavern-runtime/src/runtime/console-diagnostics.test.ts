@@ -2,9 +2,10 @@
 
 import { describe, expect, it, vi } from 'vitest';
 
+import { createHostFailureReport } from '../host-operations/report';
 import {
   presentWorkshopTavernFailure,
-  reportWorkshopTavernFailure,
+  workshopTavernFailureReporter,
   WorkshopTavernRuntimeError,
 } from './console-diagnostics';
 
@@ -72,19 +73,30 @@ describe('Workshop Tavern failure presentation', () => {
 });
 
 describe('Workshop Tavern failure log correlation', () => {
-  it('links a safe action ID to the original error and preserves existing calls', () => {
+  it('links a safe trace ID to the original error and delivers each thrown object once', () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     try {
       const error = new Error('local cause');
-      reportWorkshopTavernFailure('prepared apply', error, 'action_apply_1234');
+      workshopTavernFailureReporter(createHostFailureReport({
+        operation: 'prepared apply', traceId: 'action_apply_1234', actionId: 'action_apply_1234', error,
+      }));
       expect(log).toHaveBeenCalledWith(
-        expect.stringContaining('action_apply_1234'), error,
+        '[DaoYuan Workshop] Tavern prepared apply failed [trace=action_apply_1234]', error,
       );
-      reportWorkshopTavernFailure('prepared apply', error, 'action_apply_1234');
+      // Another root reaching the same thrown object does not log it again.
+      workshopTavernFailureReporter(createHostFailureReport({
+        operation: 'final capture', traceId: 'trace_other_root', error,
+      }));
       expect(log).toHaveBeenCalledTimes(1);
-      reportWorkshopTavernFailure('bootstrap', undefined);
-      expect(log).toHaveBeenLastCalledWith('[DaoYuan Workshop] Tavern bootstrap failed', undefined);
-      reportWorkshopTavernFailure('snapshot capture', null, 'unsafe\nprivate content');
+      workshopTavernFailureReporter(createHostFailureReport({
+        operation: 'bootstrap', traceId: 'trace_bootstrap_1', error: undefined,
+      }));
+      expect(log).toHaveBeenLastCalledWith(
+        '[DaoYuan Workshop] Tavern bootstrap failed [trace=trace_bootstrap_1]', undefined,
+      );
+      workshopTavernFailureReporter(createHostFailureReport({
+        operation: 'snapshot capture', traceId: 'unsafe\nprivate content', error: null,
+      }));
       expect(log).toHaveBeenLastCalledWith('[DaoYuan Workshop] Tavern snapshot capture failed', null);
     } finally {
       log.mockRestore();
