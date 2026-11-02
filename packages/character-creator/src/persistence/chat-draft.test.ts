@@ -181,9 +181,9 @@ describe('chat-scoped drafts and read-only legacy import', () => {
     const key = openingDraftKey(target);
     localStorage.setItem(key, JSON.stringify(rawPendingV53));
     const stale = createOpeningDraftStore(localStorage, target); const previous = stale.load()!;
-    const current = createOpeningDraftStore(localStorage, target); current.save(current.load()!);
+    const current = createOpeningDraftStore(localStorage, target); const next = current.load()!;
+    next.values.protagonist.name = '另一窗口的角色'; current.save(next);
     expect(() => stale.save(previous)).toThrow('Another window');
-
   });
   it.each(['5.1.0', '5.4.1', '6.0.0'])('preserves raw v1 pending while rejecting unsupported core %s', (coreVersion) => {
     const fixture = structuredClone(rawPendingV53);
@@ -312,6 +312,24 @@ describe('draft storage failure evidence', () => {
     expect(String((unconfirmed.cause as Error).message)).toMatch(/readback mismatch/i);
     // The unknown write is never treated as the observed state.
     expect(caught(() => store.save(draft()))).toMatchObject({ code: 'conflict' });
+  });
+  it('confirms an identical saved draft on retry after its immediate readback failed', () => {
+    const values = new Map<string, string>();
+    let failReadback = false;
+    const storage = {
+      getItem: (key: string) => {
+        if (failReadback) { failReadback = false; throw new DOMException('Read failed', 'SecurityError'); }
+        return values.get(key) ?? null;
+      },
+      setItem: (key: string, value: string) => { values.set(key, value); failReadback = true; },
+      removeItem: (key: string) => { values.delete(key); },
+    } as unknown as Storage;
+    const store = createOpeningDraftStore(storage, target); store.load();
+    const next = draft();
+    expect(caught(() => store.save(next))).toMatchObject({ code: 'unconfirmed' });
+    store.save(next);
+    expect(store.hasExternalChange()).toBe(false);
+    expect(store.load()).toEqual(next);
   });
   it('keeps quota failures distinct from unavailable storage', () => {
     const full = new DOMException('Full', 'QuotaExceededError');

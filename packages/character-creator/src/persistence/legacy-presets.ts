@@ -9,7 +9,6 @@ import { v7 as uuidv7 } from 'uuid';
 import { CreatorError, type CreatorMessageKey } from '../i18n';
 
 export function decodeOpeningPresetImport(raw: string): OpeningPresetData[] {
-  if (new TextEncoder().encode(raw).byteLength > 4 * 1024 * 1024) throw new CreatorError('The preset file is too large.');
   const input: unknown = JSON.parse(raw);
   const one = openingPresetSchemaV1.safeParse(input);
   if (one.success) return [one.data.data];
