@@ -456,12 +456,10 @@ export function createCharacterCreatorSession(adapter: TavernOpeningAdapter, fra
       const textIssues = validateOpeningFirstText(firstText, pending.values.opening.kind);
       if (textIssues.length) throw new OpeningRuleError(textIssues[0]!);
       pending = { ...pending, firstText };
-      // Keep the returned story in this session even if browser storage fails.
-      currentDraft = { values: pending.values, step: currentDraft?.step ?? 4, pending };
     }
-    // Resume retries this save before appending, reusing any story retained
-    // after a failed save instead of calling the model again.
-    save({ values: pending.values, step: currentDraft?.step ?? 4, pending });
+    // Retain this draft if saving fails; resume persists it before appending.
+    currentDraft = { values: pending.values, step: currentDraft?.step ?? 4, pending };
+    save(currentDraft);
     preparing = pending;
     // Only native message creation emits the receive event that MVU owns. Never
     // recreate or replay it when an interrupted request already left this reply.
