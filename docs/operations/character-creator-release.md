@@ -1,6 +1,6 @@
 # Character creator build and release
 
-Updated: 2026-10-26.
+Updated: 2026-11-02.
 
 Character Creator owns the Vue interface, draft persistence, creation-specific Host
 orchestration, diagnostics and behavior tests. Domain/Rules/Card Data and Tavern
@@ -42,6 +42,9 @@ this runbook retains the current build/release commands and compatibility eviden
   communication page is `/workshop/embed/opening-presets`; its directory API is
   `/workshop/api/registry/opening-directory`. The standalone communication page
   has no list UI: inspect it through the creator or a logged-in API context.
+- Local preset imports use the Domain schema's collection count, per-preset
+  size and field limits. There is no separate 4 MiB file cap: valid collections
+  can exceed it, and JSON indentation does not change their eligibility.
 - Mobile access verification uses the remaining page height; the login form
   scrolls while preserving the same iframe and preset search state. Both creator
   artifacts and Workshop pages need updates for the complete layout.
@@ -62,14 +65,19 @@ this runbook retains the current build/release commands and compatibility eviden
 - The draft writer emits v4; readers retain v1–v4 under the same localStorage
   key. New pending writes freeze canonical setup text, setting entries and
   validated `mvu.statData`/`mvu.skipped`, then freeze the first reply when it is
-  available. Retries never recalculate frozen results. Historical v1/v2 pending
+  available. A returned story stays in the current session if its draft save
+  fails; Continue opening retries persistence before appending that same story,
+  without calling the model again. Refreshing before a failed save succeeds can
+  still lose that session-only result. Retries never recalculate frozen results.
+  Historical v1/v2 pending
   values normalize to `mvu: null` and retain the old initialization/eligibility
   algorithm and original pending JSON where required. V3 pending retains its
   frozen MVU result and single-message delivery. Old creators cannot read v4: update them and preserve
   the draft instead of clearing it or rolling back without the matching reader.
   Storage failures keep the browser, parse or schema exception as `cause`. A
   write the browser accepted but did not read back unchanged is `unconfirmed`,
-  not unsaved, and the next save stops as a conflict instead of overwriting it.
+  not unsaved. A retry confirms an already-stored identical candidate; a different
+  value remains a conflict instead of being overwritten.
   Every action failure shows its known chat or draft outcome and offers copyable
   English diagnostics (operation, stable reason, outcome, core version, build
   identity, trace, host evidence and cause chain). Host failures and unexpected
@@ -115,12 +123,14 @@ this runbook retains the current build/release commands and compatibility eviden
 - Unfinished message 0 keeps the creator marker so reloading retains a recovery
   entry. Completion removes that marker and preserves the opening information.
   Conflict detection checks the same chat/swipe, expected setup/reply boundary
-  and attempt receipts. Historical single-message pending keeps its original
-  placeholder/first-turn checks. Expected text may follow one non-blank display
-  label line, such as a third-party floor number; other setup edits remain a
-  conflict. Native reply processing may change reply text and variables. The
-  unchanged Regex renders the creator below that line. Start writes from the
-  latest server message. Merge chat metadata only at the top level, preserving
+  and attempt receipts. Historical single-message pending checks its placeholder
+  or recorded first turn. Opening text uses the same substring matching
+  as the creator Regex: native status markers, floor labels and other display
+  additions around the placeholder or canonical setup do not block opening,
+  recovery or worldbook retry. Replacing that text, changing the target/swipe,
+  adding unrelated messages or using another attempt's completion still conflicts.
+  Native reply processing may change reply text and variables. Start writes from
+  the latest server message. Merge chat metadata only at the top level, preserving
   server values and adding missing host initialization fields; do not restore deleted nested fields or array items.
   Preserve the initial message's current EJS marker and read completion evidence from
   that same write. Real conflicts show field paths without chat text or variables.
