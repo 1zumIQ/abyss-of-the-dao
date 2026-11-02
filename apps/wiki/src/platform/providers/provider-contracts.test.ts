@@ -26,9 +26,6 @@ import {
   rejectMissingStaticAssetRequest,
 } from '#wiki/provider/static-asset-boundary';
 import {
-  createWikiProviderRankingCache as createCloudflareRankingCache,
-} from './cloudflare/ranking-cache';
-import {
   readProviderDeploymentOrigins as readCloudflareDeploymentOrigins,
   resolveProviderRequestOrigin as resolveCloudflareRequestOrigin,
   WIKI_TRUSTED_CLIENT_IP_HEADER as CLOUDFLARE_TRUSTED_CLIENT_IP_HEADER,
@@ -464,20 +461,4 @@ describe('Wiki provider leaf contracts', () => {
     expect(readCloudflareDeploymentOrigins(env)).toEqual([]);
   });
 
-  it('disables the applause ranking cache on the Cloudflare provider', async () => {
-    const cache = createCloudflareRankingCache({
-      environment: 'preview',
-    });
-
-    await expect(cache.getWeekly('2026-W28')).resolves.toBeUndefined();
-    await expect(cache.getFull({
-      day: '2026-07-10',
-      week: '2026-W28',
-      month: '2026-07',
-      year: '2026',
-    })).resolves.toBeUndefined();
-    // The no-op leaf never reads snapshot payloads; any value must resolve.
-    await expect(cache.setWeekly({} as never)).resolves.toBeUndefined();
-    await expect(cache.setFull({} as never)).resolves.toBeUndefined();
-  });
 });

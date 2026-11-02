@@ -3,6 +3,7 @@
  */
 
 import { describe, expect, it, vi } from 'vitest';
+import type { RuntimeCache } from '@daoyuan/cache/contracts';
 import {
   APPLAUSE_CACHE_FRESHNESS_HEADROOM_MS,
   APPLAUSE_FULL_CHAIN_FRESH_MS,
@@ -20,15 +21,8 @@ import {
   getBeijingPeriods,
 } from '@daoyuan/applause/domain';
 import {
-  createVercelRuntimeRankingCache,
-  getApplauseFullRankingCacheKey,
-  getApplauseFullRankingCacheTag,
-  getApplauseRankingCacheTag,
+  createApplauseRankingCache,
   getApplauseRankingSnapshotFreshUntilMs,
-  getApplauseWeeklyRankingCacheKey,
-  getApplauseWeeklyRankingCacheTag,
-  type RuntimeCacheBoundary,
-  type RuntimeCacheSetOptions,
 } from './ranking-cache';
 
 const AS_OF = '2026-07-10T12:00:00.000Z';
@@ -70,30 +64,22 @@ function fullSnapshot(asOf = AS_OF): ApplauseRankingResponse {
 
 function fakeRuntimeCache() {
   const values = new Map<string, unknown>();
-  const get = vi.fn(async (key: string): Promise<unknown | null> => (
-    values.has(key) ? values.get(key) : null
-  ));
-  const set = vi.fn(async (
-    key: string,
-    value: unknown,
-    _options?: RuntimeCacheSetOptions,
-  ): Promise<void> => {
+  const set = vi.fn<RuntimeCache['set']>(async (key, value) => {
     values.set(key, value);
   });
   return {
-    boundary: { get, set } satisfies RuntimeCacheBoundary,
-    get,
+    boundary: { get: async (key) => values.get(key), set } satisfies RuntimeCache,
     set,
     values,
   };
 }
 
-describe('Vercel applause Runtime Cache adapter', () => {
+describe('Applause ranking cache', () => {
   it('uses versioned environment and registry scoped keys and tags', async () => {
     const runtime = fakeRuntimeCache();
-    const cache = createVercelRuntimeRankingCache({
+    const cache = createApplauseRankingCache({
       environment: 'preview',
-      getRuntimeCache: () => runtime.boundary,
+      cache: runtime.boundary,
       now: () => AS_OF_MS,
       registryFingerprint: 'registry-fixture',
     });
@@ -103,57 +89,51 @@ describe('Vercel applause Runtime Cache adapter', () => {
     await cache.setWeekly(weekly);
     await cache.setFull(full);
 
-    expect(runtime.set).toHaveBeenNthCalledWith(
-      1,
-      getApplauseWeeklyRankingCacheKey(
-        'preview',
-        PERIODS.week,
-        'registry-fixture',
-      ),
-      encodeApplauseWeeklyResponse(weekly),
+    expect(runtime.set).toHaveBeenCalledWith(
+      'applause:rankings:v2:schema-3:preview:registry-fixture:weekly:2026-W28',
+      {
+        schemaVersion: 3,
+        data: { asOf: AS_OF, timezone: 'Asia/Shanghai', periods: { week: '2026-W28' }, characters: weekly.characters },
+      },
       {
         name: 'applause-weekly-rankings',
-        tags: [
-          getApplauseRankingCacheTag('preview'),
-          getApplauseWeeklyRankingCacheTag('preview'),
-        ],
+        tags: ['applause-rankings:v2:preview', 'applause-rankings:v2:preview:weekly'],
         ttl: 11,
       },
     );
-    expect(runtime.set).toHaveBeenNthCalledWith(
-      2,
-      getApplauseFullRankingCacheKey('preview', PERIODS, 'registry-fixture'),
-      encodeApplauseRankingResponse(full),
+    expect(runtime.set).toHaveBeenCalledWith(
+      'applause:rankings:v2:schema-3:preview:registry-fixture:full:2026-07-10:2026-W28:2026-07:2026',
+      {
+        schemaVersion: 3,
+        data: { asOf: AS_OF, timezone: 'Asia/Shanghai', periods: PERIODS, characters: full.characters },
+      },
       {
         name: 'applause-full-rankings',
-        tags: [
-          getApplauseRankingCacheTag('preview'),
-          getApplauseFullRankingCacheTag('preview'),
-        ],
+        tags: ['applause-rankings:v2:preview', 'applause-rankings:v2:preview:full'],
         ttl: 11,
       },
     );
-    expect(getApplauseRankingCacheTag('production')).not.toBe(
-      getApplauseRankingCacheTag('preview'),
-    );
-    expect(getApplauseWeeklyRankingCacheKey(
-      'preview',
-      PERIODS.week,
-      'registry-fixture',
-    )).not.toBe(getApplauseWeeklyRankingCacheKey(
-      'preview',
-      PERIODS.week,
-      'registry-a',
-    ));
+    for (const identity of [
+      { environment: 'production', registryFingerprint: 'registry-fixture' },
+      { environment: 'preview', registryFingerprint: 'registry-a' },
+    ] as const) {
+      const other = createApplauseRankingCache({
+        ...identity,
+        cache: runtime.boundary,
+        now: () => AS_OF_MS,
+      });
+      await expect(other.getWeekly(PERIODS.week)).resolves.toBeUndefined();
+      await expect(other.getFull(PERIODS)).resolves.toBeUndefined();
+    }
   });
 
   it('caps full freshness at the first period boundary and preserves weekly freshness', async () => {
     const boundaryAsOf = '2026-07-10T15:59:50.000Z';
     const boundaryAtMs = Date.parse(boundaryAsOf);
     const runtime = fakeRuntimeCache();
-    const cache = createVercelRuntimeRankingCache({
+    const cache = createApplauseRankingCache({
       environment: 'development',
-      getRuntimeCache: () => runtime.boundary,
+      cache: runtime.boundary,
       now: () => boundaryAtMs,
     });
     const weekly = weeklySnapshot(boundaryAsOf);
@@ -173,23 +153,19 @@ describe('Vercel applause Runtime Cache adapter', () => {
   it('parses typed DTOs and treats null, malformed, mismatched, and expired values as misses', async () => {
     let nowMs = AS_OF_MS;
     const runtime = fakeRuntimeCache();
-    const cache = createVercelRuntimeRankingCache({
+    const cache = createApplauseRankingCache({
       environment: 'development',
-      getRuntimeCache: () => runtime.boundary,
+      cache: runtime.boundary,
       now: () => nowMs,
       registryFingerprint: 'registry-fixture',
     });
-    const weeklyKey = getApplauseWeeklyRankingCacheKey(
-      'development',
-      PERIODS.week,
-      'registry-fixture',
-    );
-    const fullKey = getApplauseFullRankingCacheKey(
-      'development',
-      PERIODS,
-      'registry-fixture',
-    );
+    const prefix = 'applause:rankings:v2:schema-3:development:registry-fixture';
+    const weeklyKey = `${prefix}:weekly:2026-W28`;
+    const fullKey = `${prefix}:full:2026-07-10:2026-W28:2026-07:2026`;
 
+    await expect(cache.getWeekly(PERIODS.week)).resolves.toBeUndefined();
+
+    runtime.values.set(weeklyKey, null);
     await expect(cache.getWeekly(PERIODS.week)).resolves.toBeUndefined();
 
     runtime.values.set(weeklyKey, { schemaVersion: 1 });
@@ -229,9 +205,9 @@ describe('Vercel applause Runtime Cache adapter', () => {
   it('treats the final delivery headroom as a cache miss', async () => {
     let nowMs = AS_OF_MS;
     const runtime = fakeRuntimeCache();
-    const cache = createVercelRuntimeRankingCache({
+    const cache = createApplauseRankingCache({
       environment: 'development',
-      getRuntimeCache: () => runtime.boundary,
+      cache: runtime.boundary,
       now: () => nowMs,
       registryFingerprint: 'registry-fixture',
     });
@@ -246,24 +222,21 @@ describe('Vercel applause Runtime Cache adapter', () => {
     await expect(cache.getFull(PERIODS)).resolves.toBeUndefined();
   });
 
-  it('keeps Runtime Cache factory, read, and write failures best effort', async () => {
-    const factoryFailure = createVercelRuntimeRankingCache({
+  it.each(['weekly', 'full'] as const)('keeps %s cache read/write failures best effort', async (kind) => {
+    const cache = createApplauseRankingCache({
       environment: 'development',
-      getRuntimeCache: () => { throw new Error('runtime cache unavailable'); },
-      now: () => AS_OF_MS,
-    });
-    await expect(factoryFailure.getWeekly(PERIODS.week)).resolves.toBeUndefined();
-    await expect(factoryFailure.setWeekly(weeklySnapshot())).resolves.toBeUndefined();
-
-    const operationFailure = createVercelRuntimeRankingCache({
-      environment: 'development',
-      getRuntimeCache: () => ({
+      cache: {
         get: async () => { throw new Error('read failed'); },
         set: async () => { throw new Error('write failed'); },
-      }),
+      },
       now: () => AS_OF_MS,
     });
-    await expect(operationFailure.getFull(PERIODS)).resolves.toBeUndefined();
-    await expect(operationFailure.setFull(fullSnapshot())).resolves.toBeUndefined();
+    if (kind === 'weekly') {
+      await expect(cache.getWeekly(PERIODS.week)).resolves.toBeUndefined();
+      await expect(cache.setWeekly(weeklySnapshot())).resolves.toBeUndefined();
+    } else {
+      await expect(cache.getFull(PERIODS)).resolves.toBeUndefined();
+      await expect(cache.setFull(fullSnapshot())).resolves.toBeUndefined();
+    }
   });
 });

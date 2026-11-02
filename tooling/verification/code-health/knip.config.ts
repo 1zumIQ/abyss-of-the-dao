@@ -102,6 +102,9 @@ const config: KnipConfig = {
       // Browser entrypoints and the manual layout preview are loaded by URL.
       entry: ['module-boundaries.ts', 'e2e/fixtures/entry-layout/preview.ts', 'e2e/**/*.spec.ts', 'e2e/**/app.tsx', 'e2e/**/*.css', 'e2e/**/playwright.config.ts'],
     },
+    'packages/cache': {
+      entry: ['module-boundaries.ts'],
+    },
     'packages/registry': {
       // Browser entrypoints are bundled from fixture URLs rather than static imports.
       entry: ['module-boundaries.ts', 'e2e/**/*.spec.ts', 'e2e/**/app.tsx', 'e2e/**/*.css'],
