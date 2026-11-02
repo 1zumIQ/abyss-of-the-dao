@@ -19,6 +19,7 @@ export default {
       'content.terms.index',
       'content.terms.popover',
       'modal.embed.protocol',
+      'tavern-runtime.host-operations',
     ],
   },
   entryFamilies: {

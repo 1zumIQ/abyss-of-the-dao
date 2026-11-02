@@ -1,10 +1,10 @@
+import { connectTavernHelper, type TavernHelperGlobals } from '@daoyuan/tavern-runtime/host-operations';
 import { describe, expect, it, vi } from 'vitest';
 import { createScanRootResolver } from './scan-root-resolver';
 import {
   DEFAULT_AUTO_INSTALL_SCAN_RULES,
   compileScanRules,
 } from '../../highlighting/scan-rules';
-import type { TavernBridge } from './scan-eligibility';
 
 const scanRules = compileScanRules(DEFAULT_AUTO_INSTALL_SCAN_RULES);
 
@@ -91,14 +91,18 @@ describe('scan root resolver', () => {
         </div>
       </main>
     `;
-    const tavernBridge: TavernBridge = {
+    const tavernBridge: TavernHelperGlobals = {
       retrieveDisplayedMessage: vi.fn((messageId: number) => ({
         length: 1,
         get: () => document.querySelector(`#message-${messageId} .mes_text`),
       })),
     };
 
-    const scanRoots = createScanRootResolver({ root: document.body, scanRules, tavernBridge });
+    const scanRoots = createScanRootResolver({
+      root: document.body,
+      scanRules,
+      tavernHelper: connectTavernHelper(tavernBridge),
+    });
 
     expect(scanRoots.messageBody(2)?.id).toBe('assistant-root');
     expect(scanRoots.messageBody(999)).toBeUndefined();

@@ -1,20 +1,10 @@
+import type { TavernChatMessagesQuery, TavernHelperHost } from '@daoyuan/tavern-runtime/host-operations';
 import type { ScanRootEligibility } from '../../highlighting/scan-rules';
-
-export type TavernBridge = {
-  tavern_events?: Record<string, unknown>;
-  eventOn?: (eventName: string, listener: (...args: unknown[]) => void) => { stop?: () => void } | void;
-  eventMakeFirst?: (eventName: string, listener: (...args: unknown[]) => void) => { stop?: () => void } | void;
-  retrieveDisplayedMessage?: (messageId: number) => unknown;
-  getChatMessages?: (
-    messageId: number,
-    options?: { role?: 'assistant' | 'all' | string; hide_state?: 'unhidden' | string },
-  ) => unknown;
-};
 
 export function isEligibleScanRoot(
   element: Element,
   eligibility: ScanRootEligibility,
-  tavernBridge?: TavernBridge,
+  tavernHelper?: TavernHelperHost,
 ): boolean {
   if (eligibility === 'any') {
     return true;
@@ -25,7 +15,7 @@ export function isEligibleScanRoot(
     return false;
   }
 
-  const metadataEligibility = getMetadataMessageEligibility(messageElement, tavernBridge);
+  const metadataEligibility = getMetadataMessageEligibility(messageElement, tavernHelper);
   if (metadataEligibility !== undefined) {
     return metadataEligibility;
   }
@@ -39,15 +29,15 @@ export function findTavernMessageElement(element: Element): Element | undefined 
 
 export function getMetadataMessageEligibility(
   messageElement: Element,
-  tavernBridge: TavernBridge | undefined,
+  tavernHelper: TavernHelperHost | undefined,
 ): boolean | undefined {
   const messageId = messageIdForElement(messageElement);
-  if (messageId === undefined || typeof tavernBridge?.getChatMessages !== 'function') {
+  if (messageId === undefined || tavernHelper === undefined) {
     return undefined;
   }
 
   try {
-    const strictMessages = getTavernBridgeMessages(tavernBridge, messageId, {
+    const strictMessages = readTavernMessages(tavernHelper, messageId, {
       role: 'assistant',
       hide_state: 'unhidden',
     });
@@ -56,13 +46,13 @@ export function getMetadataMessageEligibility(
       return strictEligibility;
     }
 
-    const broadMessages = getTavernBridgeMessages(tavernBridge, messageId, { role: 'all' });
+    const broadMessages = readTavernMessages(tavernHelper, messageId, { role: 'all' });
     const broadEligibility = getBridgeMessagesEligibility(broadMessages);
     if (broadEligibility !== undefined) {
       return broadEligibility;
     }
 
-    const unfilteredMessages = getTavernBridgeMessages(tavernBridge, messageId);
+    const unfilteredMessages = readTavernMessages(tavernHelper, messageId);
     const unfilteredEligibility = getBridgeMessagesEligibility(unfilteredMessages);
     if (unfilteredEligibility !== undefined) {
       return unfilteredEligibility;
@@ -98,13 +88,13 @@ export function messageIdForElement(element: Element): number | undefined {
   return Number.isFinite(messageId) ? messageId : undefined;
 }
 
-function getTavernBridgeMessages(
-  tavernBridge: TavernBridge,
+function readTavernMessages(
+  tavernHelper: TavernHelperHost,
   messageId: number,
-  options?: { role?: 'assistant' | 'all' | string; hide_state?: 'unhidden' | string },
+  query?: TavernChatMessagesQuery,
 ): unknown[] | undefined {
   try {
-    const messages = tavernBridge.getChatMessages?.(messageId, options);
+    const messages = tavernHelper.readChatMessages(messageId, query);
     return Array.isArray(messages) ? messages : undefined;
   } catch {
     return undefined;

@@ -4,7 +4,6 @@
   "private": true,
   "type": "module",
   "exports": {
-    "./adapters/silly-tavern/window-bridge": "./src/adapters/silly-tavern/tavern-window-bridge.ts",
     "./loader": "./src/entrypoint/loader-core.ts",
     "./loader/preview-diagnostics": "./src/entrypoint/preview-diagnostics/controller.ts",
     "./loader/runtime-url": "./src/entrypoint/runtime-url.ts",
@@ -22,6 +21,7 @@
     "@daoyuan/domain": "workspace:*",
     "@daoyuan/i18n": "workspace:*",
     "@daoyuan/modal": "workspace:*",
+    "@daoyuan/tavern-runtime": "workspace:*",
     "@daoyuan/ui": "workspace:*",
     "zod": "catalog:"
   },

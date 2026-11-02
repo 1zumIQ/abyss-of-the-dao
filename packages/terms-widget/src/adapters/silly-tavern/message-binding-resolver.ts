@@ -1,3 +1,4 @@
+import { findSillyTavernContext } from '@daoyuan/tavern-runtime/host-operations';
 import {
   findTavernMessageElement,
   messageIdForElement,
@@ -13,7 +14,7 @@ export type MessageBindingResolver = {
 
 type MessageBindingResolverOptions = ScanScope & {
   /**
-   * Optional host context probe. Prefer SillyTavern.getContext().streamingProcessor?.messageId.
+   * Optional host context probe; the SillyTavern context's `streamingProcessor.messageId` by default.
    */
   getStreamingProcessorMessageId?: () => number | undefined;
 };
@@ -51,16 +52,11 @@ export function createMessageBindingResolver(
 }
 
 function defaultStreamingProcessorMessageId(): number | undefined {
-  const sillyTavern = (globalThis as {
-    SillyTavern?: {
-      getContext?: () => {
-        streamingProcessor?: { messageId?: unknown };
-      };
-    };
-  }).SillyTavern;
-
   try {
-    const messageId = sillyTavern?.getContext?.()?.streamingProcessor?.messageId;
+    const processor: unknown = findSillyTavernContext(globalThis as typeof globalThis & Window)?.streamingProcessor;
+    const messageId = typeof processor === 'object' && processor !== null
+      ? (processor as { messageId?: unknown }).messageId
+      : undefined;
     if (typeof messageId === 'number' && Number.isFinite(messageId)) {
       return messageId;
     }

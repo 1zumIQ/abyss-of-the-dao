@@ -1,5 +1,6 @@
 import {
   findAccessibleParentWindow,
+  isTavernChatWindow,
 } from '@daoyuan/ui/embed/parent-window';
 import {
   injectWindowModule,
@@ -30,17 +31,11 @@ export async function initializeDaoyuanApplauseWidget({
   await boot();
 }
 
-/**
- * Preserve the shipped SillyTavern surface ownership contract without
- * depending on the Terms-owned Tavern bridge implementation.
- */
+/** The SillyTavern page that owns the Applause surface, when this script runs in its iframe. */
 export function findApplauseSurfaceOwnerWindow(
   currentWindow: Window,
 ): Window | undefined {
-  return findAccessibleParentWindow(
-    currentWindow,
-    (candidateWindow) => candidateWindow.document.querySelector('#chat') !== null,
-  );
+  return findAccessibleParentWindow(currentWindow, isTavernChatWindow);
 }
 
 async function boot(): Promise<void> {
