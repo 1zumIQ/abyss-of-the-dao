@@ -28,6 +28,29 @@ export function findSillyTavernContext(sourceWindow: Window): SillyTavernContext
   return hostRecord(getContext.call(sillyTavern));
 }
 
+const OWNER_SEARCH_DEPTH = 8;
+
+/**
+ * The outermost same-origin window exposing `SillyTavern`, or null. Tavern
+ * Helper projects `SillyTavern` into every message iframe, so a script frame
+ * continues to the outer owner, whose storage, locks and reload it shares.
+ */
+export function findTavernOwnerWindow(frameWindow: Window): Window | null {
+  let current = frameWindow;
+  let owner: Window | null = null;
+  for (let depth = 0; depth < OWNER_SEARCH_DEPTH; depth += 1) {
+    if (findSillyTavern(current) !== null) owner = current;
+    if (current.parent === current) break;
+    try {
+      void current.parent.document;
+      current = current.parent;
+    } catch {
+      break;
+    }
+  }
+  return owner;
+}
+
 export function readSillyTavernContext(sourceWindow: Window): SillyTavernContext {
   const context = findSillyTavernContext(sourceWindow);
   if (context === null) throw new TypeError('SillyTavern context is unavailable');
