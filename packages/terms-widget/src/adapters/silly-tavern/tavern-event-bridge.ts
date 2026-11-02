@@ -43,7 +43,7 @@ export function createTavernEventBridge(
       return () => {};
     }
     const subscription = scope.child(eventKey);
-    subscribeHostEvent(subscription, tavernHelper.eventSource(priority), eventKey, listener);
+    subscribeHostEvent(subscription, tavernHelper.events(priority), eventKey, listener);
     return () => {
       subscription.end();
     };

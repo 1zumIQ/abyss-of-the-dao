@@ -5,6 +5,14 @@ import {
   readHostOperationEnding,
 } from './errors';
 import { subscribeHostEvent, type HostEventSource } from './events';
+import {
+  callContextFunction,
+  callWindowFunction,
+  hostCapabilityUnavailable,
+  requestWorldbookEditorReload,
+  requireHostFunction,
+  showTavernToast,
+} from './host-function';
 import { findTavernOwnerWindow, findTavernHelper, readSillyTavernContext } from './host-window';
 import { postTavernJson } from './http';
 import type { HostOperationScope } from './scope';
@@ -117,43 +125,27 @@ export interface TavernHost {
 const LOCKS = Symbol.for('daoyuan.tavern.exclusive');
 type LockOwner = Window & { [LOCKS]?: Map<string, Promise<void>> };
 
-function unavailable(name: string): WorkshopTavernHostError {
-  return new WorkshopTavernHostError('host-capability-unavailable', `Tavern ${name} is unavailable`);
-}
-
-function requireFunction(owner: Record<string, unknown>, name: string): (...args: unknown[]) => unknown {
-  const value = owner[name];
-  if (typeof value !== 'function') throw unavailable(name);
-  return value as (...args: unknown[]) => unknown;
-}
-
 /** Connects a script frame to its Tavern window, or throws `host-capability-unavailable`. */
 export function connectTavernHost(frameWindow: Window, options: TavernHostOptions = {}): TavernHost {
   const owner = findTavernOwnerWindow(frameWindow);
-  if (owner === null) throw unavailable('SillyTavern window');
+  if (owner === null) throw hostCapabilityUnavailable('SillyTavern window');
   const ownerWindow: Window = owner;
-  const frame = frameWindow as Window & Record<string, unknown>;
   // Writes each exclusive operation submitted, by its trace, until they settle.
   const holds = new Map<string, Set<Promise<unknown>>>();
 
   const context = () => readSillyTavernContext(ownerWindow);
-  const callContext = (name: string, ...args: unknown[]): unknown => {
-    const current = context();
-    return requireFunction(current, name).call(current, ...args);
-  };
+  const callContext = (name: string, ...args: unknown[]): unknown => callContextFunction(ownerWindow, name, ...args);
   const callHelper = (name: string, ...args: unknown[]): unknown => {
     const helper = findTavernHelper(ownerWindow);
-    if (helper === null) throw unavailable('Helper');
-    return requireFunction(helper, name).call(ownerWindow, ...args);
+    if (helper === null) throw hostCapabilityUnavailable('Helper');
+    return requireHostFunction(helper, name).call(ownerWindow, ...args);
   };
-  const callFrame = (name: string, ...args: unknown[]): unknown => (
-    requireFunction(frame, name).call(frameWindow, ...args)
-  );
+  const callFrame = (name: string, ...args: unknown[]): unknown => callWindowFunction(frameWindow, name, ...args);
   const events: HostEventSource = (event, listener) => {
     const emitter = context().eventSource;
-    if (!isHostRecord(emitter)) throw unavailable('eventSource');
-    const on = requireFunction(emitter, 'on');
-    const removeListener = requireFunction(emitter, 'removeListener');
+    if (!isHostRecord(emitter)) throw hostCapabilityUnavailable('eventSource');
+    const on = requireHostFunction(emitter, 'on');
+    const removeListener = requireHostFunction(emitter, 'removeListener');
     on.call(emitter, event, listener);
     return () => { removeListener.call(emitter, event, listener); };
   };
@@ -189,7 +181,7 @@ export function connectTavernHost(frameWindow: Window, options: TavernHostOption
     readChatState: () => {
       const current = context();
       return Object.freeze({
-        chatId: requireFunction(current, 'getCurrentChatId').call(current),
+        chatId: requireHostFunction(current, 'getCurrentChatId').call(current),
         characterId: current.characterId,
         groupId: current.groupId,
         characters: current.characters,
@@ -200,12 +192,12 @@ export function connectTavernHost(frameWindow: Window, options: TavernHostOption
     readCurrentMessageId: () => callFrame('getCurrentMessageId'),
     replaceChatMessage: (index: number, message: unknown) => {
       const chat = context().chat;
-      if (!Array.isArray(chat)) throw unavailable('chat');
+      if (!Array.isArray(chat)) throw hostCapabilityUnavailable('chat');
       chat[index] = message;
     },
     updateChatMetadata: (update: (live: Record<string, unknown>) => void) => {
       const metadata = context().chatMetadata;
-      if (!isHostRecord(metadata)) throw unavailable('chatMetadata');
+      if (!isHostRecord(metadata)) throw hostCapabilityUnavailable('chatMetadata');
       update(metadata);
     },
     readGlobalWorldbookNames: () => callHelper('getGlobalWorldbookNames'),
@@ -271,11 +263,7 @@ export function connectTavernHost(frameWindow: Window, options: TavernHostOption
       await write(scope, 'worldbook-save', call, async () => {
         // The immediate native writer updates its cache before it resolves.
         await callContext('saveWorldInfo', name, data, true);
-        try {
-          void Promise.resolve(callContext('reloadWorldInfoEditor', name)).catch(() => undefined);
-        } catch {
-          // An editor refresh never fails a persisted save.
-        }
+        requestWorldbookEditorReload(ownerWindow, name);
       });
     },
     setChatWorldbook: async (scope: HostOperationScope, name: string | null, call?: HostCallOptions) => {
@@ -312,9 +300,7 @@ export function connectTavernHost(frameWindow: Window, options: TavernHostOption
       await write(scope, 'chat-reload', call, () => callContext('reloadCurrentChat'));
     },
     warn: (message: string, title: string, toastOptions: Readonly<Record<string, unknown>>) => {
-      const toastr: unknown = Reflect.get(ownerWindow, 'toastr');
-      if (!isHostRecord(toastr)) throw unavailable('toastr');
-      requireFunction(toastr, 'warning').call(toastr, message, title, toastOptions);
+      showTavernToast(ownerWindow, 'warning', message, title, toastOptions);
     },
 
     exclusive: (scope: HostOperationScope, key: string, work: () => Promise<void>) => {

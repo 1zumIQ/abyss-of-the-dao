@@ -1,7 +1,7 @@
 import { isHostRecord } from './values';
 
 /** SillyTavern's `getContext()` result: an untyped host record read field by field. */
-export type SillyTavernContext = Record<string, unknown>;
+type SillyTavernContext = Record<string, unknown>;
 
 function hostRecord(value: unknown): Record<string, unknown> | null {
   return isHostRecord(value) ? value : null;
