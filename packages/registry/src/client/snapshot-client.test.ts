@@ -321,6 +321,32 @@ async function awaitLkgPersisted(storage: MemoryRegistryCacheStorage): Promise<v
 }
 
 describe('Workshop browser Registry snapshot acceptance', () => {
+  it.each([
+    { stage: 'descriptor', status: 503, length: undefined, reason: 'DESCRIPTOR_SOURCE_UNAVAILABLE' },
+    { stage: 'index', status: 503, length: undefined, reason: 'INDEX_SOURCE_UNAVAILABLE' },
+    { stage: 'descriptor', status: 200, length: 'invalid', reason: 'DESCRIPTOR_RESPONSE_INVALID' },
+    { stage: 'index', status: 200, length: 'invalid', reason: 'INDEX_RESPONSE_INVALID' },
+    { stage: 'descriptor', status: 200, length: String(REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES + 1), reason: 'DESCRIPTOR_RESPONSE_INVALID' },
+    { stage: 'index', status: 200, length: String(REGISTRY_INDEX_MAX_CANONICAL_BYTES + 1), reason: 'INDEX_RESPONSE_INVALID' },
+  ])('releases a rejected $stage body at status $status and length $length', async ({ stage, status, length, reason }) => {
+    const chain = await createSignedChain();
+    // Transport cleanup may never settle; rejection must still reach the caller.
+    const cancel = vi.fn(() => new Promise<void>(() => undefined));
+    const rejected = new Response(new ReadableStream({ cancel }), {
+      status,
+      headers: length ? { 'Content-Length': length } : undefined,
+    });
+    const client = createClient(chain, {
+      storage: null,
+      fetch: async (input) => stage === 'index' && input.toString() === currentUrl
+        ? bodyResponse(chain.descriptorBytes)
+        : rejected,
+    });
+    await expect(client.load()).rejects.toMatchObject({ reason });
+    expect(cancel).toHaveBeenCalledOnce();
+    client.dispose?.();
+  });
+
   it('preserves an Index digest execution fault without blaming content integrity', async () => {
     const chain = await createSignedChain();
     const client = createClient(chain, { storage: null });

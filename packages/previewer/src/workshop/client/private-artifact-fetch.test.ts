@@ -336,21 +336,30 @@ describe('Workshop private artifact client', () => {
     });
   });
 
-  it.each(['02', '9007199254740992'])('does not report invalid Content-Length %s as a measured size', async (length) => {
+  it.each([
+    { stage: 'capability', length: '02' },
+    { stage: 'artifact', length: '02' },
+    { stage: 'capability', length: '9007199254740992' },
+    { stage: 'artifact', length: '9007199254740992' },
+  ])('releases $stage with invalid Content-Length $length without reporting it as a size', async ({ stage, length }) => {
     const data = await fixture();
+    const cancel = vi.fn(() => new Promise<void>(() => undefined));
+    const rejected = new Response(new ReadableStream({ cancel }), {
+      headers: {
+        'Content-Type': stage === 'capability' ? 'application/json' : DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE,
+        'Content-Length': length,
+      },
+    });
     const client = createWorkshopPrivateArtifactClient({
       origin,
-      fetchCapability: async () => response(data.capabilityBytes, 'application/json'),
-      fetch: async () => {
-        const artifact = response(data.artifactBytes, DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE);
-        artifact.headers.set('Content-Length', length);
-        return artifact;
-      },
+      fetchCapability: async () => stage === 'capability' ? rejected : response(data.capabilityBytes, 'application/json'),
+      fetch: async () => rejected,
       now: () => Date.parse('2026-07-24T12:00:00.000Z'),
     });
     const failure = await client.download(data).catch((error: unknown) => error);
-    expect(failure).toMatchObject({ stage: 'artifact', detail: 'byte-length' });
+    expect(failure).toMatchObject({ stage, detail: 'byte-length' });
     expect((failure as WorkshopPrivateArtifactReadError).diagnostic).not.toHaveProperty('declaredBytes');
+    expect(cancel).toHaveBeenCalledOnce();
   });
 
   it('never includes the signed URL in public errors', async () => {
