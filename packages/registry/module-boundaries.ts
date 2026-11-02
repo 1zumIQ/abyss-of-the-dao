@@ -141,6 +141,7 @@ export default {
     ],
     'registry.server': [
       'blob.workshop',
+      'cache.contracts',
       'card-data.manifests',
       'database.workshop.contract',
       'database.workshop.schema',

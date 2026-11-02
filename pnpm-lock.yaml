@@ -816,6 +816,9 @@ importers:
       '@daoyuan/auth':
         specifier: workspace:*
         version: link:../../packages/auth
+      '@daoyuan/cache':
+        specifier: workspace:*
+        version: link:../../packages/cache
       '@daoyuan/cloudflare-waf':
         specifier: workspace:*
         version: link:../../packages/cloudflare-waf
@@ -1060,6 +1063,9 @@ importers:
       '@daoyuan/blob':
         specifier: workspace:*
         version: link:../../packages/blob
+      '@daoyuan/cache':
+        specifier: workspace:*
+        version: link:../../packages/cache
       '@daoyuan/card-data':
         specifier: workspace:*
         version: link:../../packages/card-data
@@ -1421,6 +1427,9 @@ importers:
       '@daoyuan/auth':
         specifier: workspace:*
         version: link:../auth
+      '@daoyuan/cache':
+        specifier: workspace:*
+        version: link:../cache
       '@daoyuan/content':
         specifier: workspace:*
         version: link:../content
@@ -1689,6 +1698,31 @@ importers:
       '@types/semver':
         specifier: 'catalog:'
         version: 7.7.1
+      eslint:
+        specifier: 'catalog:'
+        version: 9.39.5(jiti@2.7.0)
+      tsrs:
+        specifier: 'catalog:'
+        version: 0.18.0-ts7.1.0-dev.20260929
+      typescript:
+        specifier: 'catalog:'
+        version: 5.9.3
+      vitest:
+        specifier: 'catalog:'
+        version: 5.0.5(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@22.19.20)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
+
+  packages/cache:
+    dependencies:
+      server-only:
+        specifier: 'catalog:'
+        version: 0.0.1
+    devDependencies:
+      '@daoyuan/config':
+        specifier: workspace:*
+        version: link:../config
+      '@types/node':
+        specifier: 'catalog:'
+        version: 22.19.20
       eslint:
         specifier: 'catalog:'
         version: 9.39.5(jiti@2.7.0)
@@ -3094,6 +3128,9 @@ importers:
       '@daoyuan/blob':
         specifier: workspace:*
         version: link:../blob
+      '@daoyuan/cache':
+        specifier: workspace:*
+        version: link:../cache
       '@daoyuan/card-data':
         specifier: workspace:*
         version: link:../card-data
