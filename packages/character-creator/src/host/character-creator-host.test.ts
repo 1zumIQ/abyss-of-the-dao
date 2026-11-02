@@ -175,7 +175,7 @@ async function expectMvuTimeout(operation: Promise<void>): Promise<void> {
 async function leaveCompletedPending(f: Awaited<ReturnType<typeof hostFixture>>) {
   const setItem = Storage.prototype.setItem;
   const storageFailure = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, key, value) {
-    if (value.includes('"pending":null') && f.context.chat[0]!.mes !== '[重塑仙缘]') throw new DOMException('Full', 'QuotaExceededError');
+    if (openingChatDraftCodec.decodeJson(value).data.pending === null && f.context.chat[0]!.mes !== '[重塑仙缘]') throw new DOMException('Full', 'QuotaExceededError');
     setItem.call(this, key, value);
   });
   await expect(f.host.start(f.draft, 4)).rejects.toThrow('storage is full');
@@ -803,7 +803,7 @@ describe('real Tavern boundary opening flow without secure-context crypto APIs',
     expect(f.state.generated).toBe(kind === 'generated' ? 1 : 0);
     expect(f.state.appended).toBe(1); expect(f.host.pending()).toBeNull(); f.host.dispose();
   });
-  it.each(['memory', 'server'] as const)('starts when only $scope has native display additions', async (scope) => {
+  it.each(['memory', 'server'] as const)('starts when only %s has native display additions', async (scope) => {
     const f = await hostFixture('5.3.0', 1);
     const original = clone(f.context.chat[0]!);
     const message = f.context.chat[0]!;
@@ -1275,7 +1275,7 @@ describe('real Tavern boundary opening flow without secure-context crypto APIs',
     const f = await hostFixture();
     const setItem = Storage.prototype.setItem;
     vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, key, value) {
-      if (String(value).includes('"pending":{"attemptId"')) throw new DOMException('Full', 'QuotaExceededError');
+      if (openingChatDraftCodec.decodeJson(value).data.pending !== null) throw new DOMException('Full', 'QuotaExceededError');
       setItem.call(this, key, value);
     });
     await expect(f.host.start(f.draft, 4)).rejects.toThrow('storage is full');
