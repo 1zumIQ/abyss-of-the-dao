@@ -37,16 +37,6 @@ const reporter: HostFailureReporter = (report) => {
 };
 const jsonEqual = (a: unknown, b: unknown) => canonicalizeJson(a) === canonicalizeJson(b);
 const OPENING_PLACEHOLDER = '[重塑仙缘]';
-const displayLabel = /^[^\r\n]*\S[^\r\n]*(?:\r?\n)+$/u;
-// Third-party display scripts can persist one label line, such as a floor
-// number, above the message text (#171). Accept only that non-blank line and
-// its line breaks before the exact text; any other edit remains a conflict.
-function matchesOpeningText(value: string | undefined, text: string): boolean {
-  if (value === text) return true;
-  if (!text || value === undefined || !value.endsWith(text)) return false;
-  const label = value.slice(0, value.length - text.length);
-  return displayLabel.test(label) && !label.includes(OPENING_PLACEHOLDER);
-}
 
 function openingConflicts(
   capture: Pick<OpeningCapture, 'target' | 'message'> & { messageCount?: number; reply?: OpeningMessage | null },
@@ -65,12 +55,11 @@ function openingConflicts(
   const ownCompletion = pending !== undefined && hasOwnCompletion(message, pending);
   const text = setup ? setupDisplayText(pending, !ownCompletion)
     : ownCompletion && pending.layout === 'single-message' ? pending.firstText : OPENING_PLACEHOLDER;
-  // Reloading an unfinished one-message chat lets native MVU add its display
-  // marker to the setup. Only this exact native suffix is accepted as well.
-  const texts = setup && !ownCompletion ? [text, `${text}\n\n<StatusPlaceHolderImpl/>`] : [text];
-  if (!texts.some((expected) => matchesOpeningText(message.mes, expected))) fields.push('/message/mes');
+  // Match the creator Regex's substring semantics. Native MVU and display
+  // scripts can add content around the opening without replacing it.
+  if (!message.mes.includes(text)) fields.push('/message/mes');
   const swipe = message.swipes?.[target.swipeId];
-  if (swipe !== undefined && !texts.some((expected) => matchesOpeningText(swipe, expected))) fields.push(`/message/swipes/${target.swipeId}`);
+  if (swipe !== undefined && !swipe.includes(text)) fields.push(`/message/swipes/${target.swipeId}`);
   if (message.extra?.[OPENING_OWNERSHIP_KEY] !== undefined && !ownCompletion) fields.push(`/message/extra/${OPENING_OWNERSHIP_KEY}`);
   return fields;
 }
@@ -467,9 +456,11 @@ export function createCharacterCreatorSession(adapter: TavernOpeningAdapter, fra
       const textIssues = validateOpeningFirstText(firstText, pending.values.opening.kind);
       if (textIssues.length) throw new OpeningRuleError(textIssues[0]!);
       pending = { ...pending, firstText };
-      save({ values: pending.values, step: currentDraft?.step ?? 4, pending });
-      preparing = pending;
     }
+    // Retain this draft if saving fails; resume persists it before appending.
+    currentDraft = { values: pending.values, step: currentDraft?.step ?? 4, pending };
+    save(currentDraft);
+    preparing = pending;
     // Only native message creation emits the receive event that MVU owns. Never
     // recreate or replay it when an interrupted request already left this reply.
     server = await checked(scope, () => adapter.readChat(scope, pending.target));

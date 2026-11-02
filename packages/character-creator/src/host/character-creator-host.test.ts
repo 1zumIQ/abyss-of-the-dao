@@ -175,7 +175,7 @@ async function expectMvuTimeout(operation: Promise<void>): Promise<void> {
 async function leaveCompletedPending(f: Awaited<ReturnType<typeof hostFixture>>) {
   const setItem = Storage.prototype.setItem;
   const storageFailure = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, key, value) {
-    if (value.includes('"pending":null') && f.context.chat[0]!.mes !== '[重塑仙缘]') throw new DOMException('Full', 'QuotaExceededError');
+    if (openingChatDraftCodec.decodeJson(value).data.pending === null && f.context.chat[0]!.mes !== '[重塑仙缘]') throw new DOMException('Full', 'QuotaExceededError');
     setItem.call(this, key, value);
   });
   await expect(f.host.start(f.draft, 4)).rejects.toThrow('storage is full');
@@ -772,15 +772,46 @@ describe('real Tavern boundary opening flow without secure-context crypto APIs',
     expect(f.state.generated).toBe(0); expect([...f.books.keys()]).toEqual(['shared']);
     expect(f.host.pending()).toBeNull(); f.host.dispose();
   });
-  it.each(['第0楼\n', '<small>第0楼</small>\n\n', '第0楼\r\n'])('replaces the display label %j persisted above the placeholder', async (label) => {
+  it.each([
+    '第0楼\n[重塑仙缘]', '<small>第0楼</small>\n\n[重塑仙缘]', '第0楼\r\n[重塑仙缘]',
+    '第0楼[重塑仙缘]', '第0楼\n玩家备注\n[重塑仙缘]', '\n[重塑仙缘]',
+    '第0楼\n[重塑仙缘]\n继续', '[重塑仙缘]\n[重塑仙缘]', '第0楼\n[重塑仙缘] ',
+  ])('starts when the creator Regex matches a substring of %j', async (text) => {
     const f = await hostFixture('5.3.0', 1);
     const message = f.context.chat[0]!;
-    message.mes = `${label}[重塑仙缘]`; message.swipes[1] = message.mes; await f.context.saveChat();
+    message.mes = text; message.swipes[1] = text; await f.context.saveChat();
     const other = message.swipes[0];
     await f.host.start(f.draft, 4);
     expect(f.server()[1]).toMatchObject({ mes: expect.stringContaining('身份: 游方散修'),
       swipes: [other, expect.stringContaining('身份: 游方散修')], extra: { [OPENING_OWNERSHIP_KEY]: expect.any(Object) } });
     expect(f.host.pending()).toBeNull(); expect(f.state.reloads).toBe(1); f.host.dispose();
+  });
+  it.each([
+    { kind: 'fixed', swipeId: 0 }, { kind: 'fixed', swipeId: 1 },
+    { kind: 'generated', swipeId: 0 }, { kind: 'generated', swipeId: 1 },
+  ] as const)('starts a $kind opening on swipe $swipeId with a pre-existing native status marker', async ({ kind, swipeId }) => {
+    const f = await hostFixture('5.3.0', swipeId);
+    if (kind === 'generated') f.draft.opening = { kind, scene: '山门' };
+    const message = f.context.chat[0]!;
+    message.mes = '[重塑仙缘]\n\n<StatusPlaceHolderImpl/>'; message.swipes[swipeId] = message.mes;
+    await f.context.saveChat();
+    const inactive = clone(message.swipes[1 - swipeId]);
+    await f.host.start(f.draft, 4);
+    const saved = f.server()[1] as OpeningMessage;
+    expect(saved.swipes?.[1 - swipeId]).toEqual(inactive);
+    expect(f.server()[2]).toMatchObject({ mes: expect.stringContaining('晨光映入山门') });
+    expect(f.state.generated).toBe(kind === 'generated' ? 1 : 0);
+    expect(f.state.appended).toBe(1); expect(f.host.pending()).toBeNull(); f.host.dispose();
+  });
+  it.each(['memory', 'server'] as const)('starts when only %s has native display additions', async (scope) => {
+    const f = await hostFixture('5.3.0', 1);
+    const original = clone(f.context.chat[0]!);
+    const message = f.context.chat[0]!;
+    message.mes = '第0楼\n玩家备注\n[重塑仙缘]\n\n<StatusPlaceHolderImpl/>'; message.swipes[1] = message.mes;
+    if (scope === 'server') { await f.context.saveChat(); f.context.chat[0] = original; }
+    await f.host.start(f.draft, 4);
+    expect(f.server()[2]).toMatchObject({ mes: expect.stringContaining('晨光映入山门') });
+    expect(f.host.pending()).toBeNull(); f.host.dispose();
   });
   it('confirms the opening when a display script labels the message during generation and after saving', async () => {
     const f = await hostFixture(); f.draft.opening = { kind: 'generated', scene: '山门' };
@@ -794,13 +825,10 @@ describe('real Tavern boundary opening flow without secure-context crypto APIs',
     expect(f.host.pending()).toBeNull(); expect(f.state.generated).toBe(1); expect(f.state.reloads).toBe(1); f.host.dispose();
   });
   it.each([
-    { label: 'same-line text', mes: '第0楼[重塑仙缘]' },
-    { label: 'two added lines', mes: '第0楼\n玩家备注\n[重塑仙缘]' },
-    { label: 'a blank added line', mes: '\n[重塑仙缘]' },
-    { label: 'text after the placeholder', mes: '第0楼\n[重塑仙缘]\n继续' },
-    { label: 'a repeated placeholder', mes: '[重塑仙缘]\n[重塑仙缘]' },
-    { label: 'an edited placeholder', mes: '第0楼\n[重塑仙缘] ' },
-  ])('still stops before writes when the initial message has $label', async ({ mes }) => {
+    { label: 'story text', mes: '已开始的故事' },
+    { label: 'an edited marker', mes: '第0楼\n[重塑仙缘已修改]' },
+    { label: 'a split marker', mes: '[重塑\n仙缘]' },
+  ])('stops before writes when $label no longer contains the creator marker', async ({ mes }) => {
     const f = await hostFixture();
     f.context.chat[0]!.mes = mes; f.context.chat[0]!.swipes[0] = mes; await f.context.saveChat();
     const persisted = f.server();
@@ -975,8 +1003,55 @@ describe('real Tavern boundary opening flow without secure-context crypto APIs',
     expect(f.state.generated).toBe(1); expect(f.state.appended).toBe(1); expect(f.state.parsed).toBe(1);
     expect(f.state.reloads).toBe(1); expect(resumed.pending()).toBeNull(); resumed.dispose();
   });
-  it('leaves interrupted empty books unbound and retries frozen text with a new identity', async () => {
+  it.each(['quota', 'unconfirmed'] as const)('reuses the generated story after a %s draft-save failure', async (failure) => {
+    const f = await hostFixture(); f.draft.opening = { kind: 'generated', scene: '山门' };
+    const setItem = Storage.prototype.setItem; const getItem = Storage.prototype.getItem;
+    let blockSave = true; let failReadback = false;
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, key, value) {
+      const pending = openingChatDraftCodec.decodeJson(value).data.pending;
+      if (blockSave && pending?.firstText) {
+        if (failure === 'quota') throw new DOMException('Full', 'QuotaExceededError');
+        setItem.call(this, key, value); failReadback = true; return;
+      }
+      setItem.call(this, key, value);
+    });
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(function (this: Storage, key) {
+      if (failReadback) { failReadback = false; throw new DOMException('Read failed', 'SecurityError'); }
+      return getItem.call(this, key);
+    });
+    await expect(f.host.start(f.draft, 4)).rejects.toThrow(failure === 'quota' ? 'storage is full' : 'did not confirm');
+    const firstText = f.host.pending()!.firstText;
+    expect(firstText).toContain('晨光映入山门');
+    expect(f.state.generated).toBe(1); expect(f.state.appended).toBe(0);
+    if (failure === 'quota') {
+      await expect(f.host.resume()).rejects.toThrow('storage is full');
+      expect(f.state.generated).toBe(1); expect(f.state.appended).toBe(0);
+    }
+    blockSave = false;
+    await f.host.resume();
+    expect(f.server()[2]).toMatchObject({ mes: expect.stringContaining(firstText!) });
+    expect(f.state.generated).toBe(1); expect(f.state.appended).toBe(1);
+    expect(f.host.pending()).toBeNull(); f.host.dispose();
+  });
+  it('preserves a concurrent draft instead of persisting a returned story over it', async () => {
+    const f = await hostFixture(); f.draft.opening = { kind: 'generated', scene: '山门' };
+    const generate = f.adapter.generate;
+    let external = '';
+    f.adapter.generate = async (...args) => {
+      const text = await generate(...args);
+      external = JSON.stringify(openingChatDraftCodec.encode({ values: createOpeningDraft(), step: 1, pending: null }));
+      localStorage.setItem(openingDraftKey(f.host.target!), external);
+      return text;
+    };
+    await expect(f.host.start(f.draft, 4)).rejects.toThrow('Another window');
+    expect(f.host.pending()?.firstText).toContain('晨光映入山门');
+    await expect(f.host.resume()).rejects.toThrow('Another window');
+    expect(f.host.rawDraft()).toBe(external);
+    expect(f.state.generated).toBe(1); expect(f.state.appended).toBe(0); f.host.dispose();
+  });
+  it('leaves interrupted empty books unbound and retries a marked placeholder with a new identity', async () => {
     const f = await hostFixture(); f.draft.opening = { kind: 'generated', scene: '山门' }; f.state.failWorldWrite = true;
+    f.context.chat[0]!.mes += '\n\n<StatusPlaceHolderImpl/>'; f.context.chat[0]!.swipes[0] = f.context.chat[0]!.mes;
     const initialTimedWorldInfo = { sticky: {}, cooldown: {} };
     Object.assign(f.context.chatMetadata, { timedWorldInfo: initialTimedWorldInfo });
     await f.context.saveChat();
@@ -1200,7 +1275,7 @@ describe('real Tavern boundary opening flow without secure-context crypto APIs',
     const f = await hostFixture();
     const setItem = Storage.prototype.setItem;
     vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, key, value) {
-      if (String(value).includes('"pending":{"attemptId"')) throw new DOMException('Full', 'QuotaExceededError');
+      if (openingChatDraftCodec.decodeJson(value).data.pending !== null) throw new DOMException('Full', 'QuotaExceededError');
       setItem.call(this, key, value);
     });
     await expect(f.host.start(f.draft, 4)).rejects.toThrow('storage is full');
