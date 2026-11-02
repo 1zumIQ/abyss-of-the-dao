@@ -1,20 +1,16 @@
 import 'server-only';
 
-import type {
-  ApplauseEnvironment,
-  ApplauseRankingSnapshotCache,
+import { createCloudflareRuntimeCache } from '@daoyuan/cache/cloudflare';
+import {
+  createApplauseRankingCache,
+  type ApplauseEnvironment,
+  type ApplauseRankingSnapshotCache,
 } from '@daoyuan/applause/server/ranking-cache';
 
-// Redis is the applause data source, not a cache layer, and Cloudflare has no
-// Runtime Cache equivalent: caching is intentionally disabled on this provider
-// (reads always miss, writes never persist).
-export function createWikiProviderRankingCache(_options: {
+const cache = createCloudflareRuntimeCache('https://wiki-runtime-cache.daoyuan.invalid');
+
+export function createWikiProviderRankingCache(options: {
   environment: ApplauseEnvironment;
 }): ApplauseRankingSnapshotCache {
-  return {
-    getWeekly: async () => undefined,
-    setWeekly: async () => undefined,
-    getFull: async () => undefined,
-    setFull: async () => undefined,
-  };
+  return createApplauseRankingCache({ ...options, cache });
 }
