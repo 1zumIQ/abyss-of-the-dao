@@ -31,7 +31,7 @@ export interface TavernHelperHost {
    * An unknown key or a missing emitter subscribes nothing. A listener stays
    * silent once removed, even when the host returned no way to unsubscribe it.
    */
-  eventSource(priority?: HostEventPriority): HostEventSource;
+  events(priority?: HostEventPriority): HostEventSource;
   /** The rendered message, or undefined without Tavern Helper. Host errors propagate. */
   readDisplayedMessage(messageId: number): unknown;
   /** Chat messages matching `query`, or undefined without Tavern Helper. Host errors propagate. */
@@ -72,7 +72,7 @@ export function connectTavernHelper(globals: TavernHelperGlobals | undefined): T
   };
 
   return Object.freeze({
-    eventSource: (priority: HostEventPriority = 'normal'): HostEventSource => (key, listener) => {
+    events: (priority: HostEventPriority = 'normal'): HostEventSource => (key, listener) => {
       const subscribe = subscriber(priority);
       const events = globals?.tavern_events;
       const event = isHostRecord(events) ? events[key] : undefined;

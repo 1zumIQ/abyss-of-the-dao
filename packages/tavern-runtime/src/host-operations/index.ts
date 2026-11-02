@@ -43,21 +43,6 @@ export {
   type HostFailureReporter,
 } from './report';
 export {
-  postTavern,
-  postTavernJson,
-  type TavernBodyProgress,
-  type TavernResponseFacts,
-  type TavernResponseObserver,
-} from './http';
-export {
-  findSillyTavern,
-  findSillyTavernContext,
-  findTavernHelper,
-  findTavernOwnerWindow,
-  readSillyTavernContext,
-  type SillyTavernContext,
-} from './host-window';
-export {
   connectTavernHost,
   type HostCallOptions,
   type TavernCharacterWorldbooks,
@@ -74,3 +59,4 @@ export {
   type TavernHelperGlobals,
   type TavernHelperHost,
 } from './tavern-helper';
+export { readTavernStreamingMessageId } from './tavern-frame';
