@@ -1,7 +1,7 @@
 # Tavern Runtime host-operation ownership
 
-> Status: Draft 0.6 — the host-operations entry and reporting policy own Runtime's
-> internal host work and Character Creator's; Terms Widget and lint enforcement follow.
+> Status: Draft 0.7 — the host-operations entry and reporting policy own Runtime's
+> internal host work, Character Creator's and Terms Widget's; lint enforcement follows.
 
 ## Goal
 
@@ -26,7 +26,7 @@ This proposal completes that ownership within the existing package.
 | Consumer | Current integration |
 | --- | --- |
 | Workshop | Uses a bridge to the parent-page Runtime, which executes installation and host reads/writes. |
-| Terms Widget | Consumes Runtime's public entry/image capabilities and retains its own Tavern/Helper event bridge. |
+| Terms Widget | Reaches Tavern Helper events, message reads and the SillyTavern context only through the entry; its install, instance, loader and Preview diagnostics lifetimes are operation scopes. |
 | Character Creator | Runs every host call through the entry's Tavern host; keeps its projections, conflict rules and messages. |
 
 Capability reuse exists; host-operation lifetimes are only partially managed
@@ -71,7 +71,9 @@ changes, so they supersede a running read.
 holds no installation, controller or runtime code and no schema library, so each
 independently released script bundles its own copy; no live instance or message
 contract is shared between scripts. The bootstrap/controller bridge keeps its
-shipped call shapes.
+shipped call shapes. The entry is registered as its own module boundary, so a
+script can be allowed it without the rest of Runtime; the Scripts build verifies
+that the Terms Widget bundles take nothing else from Runtime.
 
 - An **operation scope** is one operation's lifetime. Requests, subscriptions and
   timers register with it and are released when it ends, however it ends. A child
@@ -119,6 +121,49 @@ Runtime's own installation writers still call the overlapping host functions
 admission and Ledger semantics. Moving them onto the Tavern host precedes lint
 enforcement, which allows no production exemptions.
 
+### Tavern Helper bridge
+
+Tavern Helper projects its globals (`eventOn`, `eventMakeFirst`, `tavern_events`,
+`retrieveDisplayedMessage`, `getChatMessages`) into each script iframe, not into
+the Tavern page itself. `snapshotTavernHelperGlobals(frame)` captures them once;
+a script that runs in the page uses globals a frame captured for it.
+`connectTavernHelper(globals)` reads each field when used, so globals captured by
+an older or newer script behave the same:
+
+- `eventSource(priority)` is a host event source keyed by `tavern_events` key.
+  `first` uses `eventMakeFirst` where present. An unknown key or a missing
+  emitter subscribes nothing, and a removed listener stays silent even when the
+  host returned no way to unsubscribe it.
+- Message reads return host values unvalidated, or nothing without Tavern Helper.
+
+The `#chat` predicate that recognises the Tavern page is a neutral embedding
+mechanism in UI's parent-window entry, shared by Runtime's bootstrap, Terms Widget
+and Applause; Applause cannot depend on Runtime, which would place Domain and
+Rules in Wiki's dependency closure.
+
+### Terms Widget lifecycle
+
+- Each `install()` is a root operation whose term-index read has a 20-second read
+  deadline. `uninstall()` without an instance ID cancels every install still
+  loading, which aborts its request; an install commits an instance only while its
+  operation is still running. A cancelled `install()` rejects with the
+  `cancelled` ending; `autoInstall()` then resolves `undefined` without a warning
+  or failure callback, and a later `autoInstall()` starts a fresh install.
+  Settling auto-installs change only shared state that is still their own.
+- Each instance owns an operation for its Tavern Helper subscriptions and
+  Workshop entry reads, which the next invalidation supersedes; disposing the
+  instance ends it. Instance teardown stays callable through the shared window
+  state that older runtimes read.
+- The loader's operation lasts as long as its script frame. A pagehide at any
+  step ends it: the runtime wait, polled as host state for 20 seconds, stops, and
+  an instance the loader owns, or one that arrives later, is uninstalled.
+- Preview diagnostics own one operation per panel; each run's term-index probe is
+  a child under a 15-second read deadline that the next run supersedes and
+  disposal ends. Its request takes an abort signal from the display window's realm.
+- Chat DOM scanning, eligibility and highlighting stay with the widget. The
+  shipped `__DaoYuanTermWidgetTavernBridge__` key, its shape and the `tavernBridge`
+  install option are unchanged.
+
 ### Character Creator lifecycle
 
 - The session scope ends `session-invalid` on a chat change and `disposed` on
@@ -160,4 +205,6 @@ without a consent source report to the console only.
 Character Creator logs host failures and unexpected errors once, with the trace;
 expected endings, creator checks, rules and storage outcomes reach only its UI.
 Its copyable diagnostic carries the same trace, the host reason and the host
-evidence, so a pasted report matches the console line.
+evidence, so a pasted report matches the console line. Terms Widget passes no
+reporter: its install, loader and Preview failures keep their console warnings
+and diagnostics, and endings stay silent.

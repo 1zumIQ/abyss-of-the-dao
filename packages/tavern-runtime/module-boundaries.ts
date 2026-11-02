@@ -1,8 +1,17 @@
 import type { WorkspaceBoundaries } from '../../tooling/verification/module-boundaries/workspaces.ts';
 
 export default {
-  packageEntries: { runtimeKind: 'widget', grouping: 'package' },
+  // Scripts that need only managed host access import the host-operations
+  // entry without the installation, controller or runtime code.
+  packageEntries: { runtimeKind: 'widget', grouping: 'package', singleFileEntries: ['./host-operations'] },
   privateAreas: [
+    // Operation scopes, deadlines, events, host-window lookups, the Tavern host
+    // and Tavern Helper bridge: no installation, controller or schema code.
+    {
+      id: 'tavern-runtime.host-operations.kernel',
+      sourceRoot: 'packages/tavern-runtime/src/host-operations',
+      runtimeKind: 'widget',
+    },
     // Durable host state and managed Worldbook entry codecs.
     { id: 'tavern-runtime.domain', sourceRoot: 'packages/tavern-runtime/src/domain', runtimeKind: 'widget' },
     // Plan identities, failures and resolved entries shared by every entry kind.
@@ -16,6 +25,7 @@ export default {
   ],
   allowedEdges: {
     'tavern-runtime': [
+      'tavern-runtime.host-operations.kernel',
       'tavern-runtime.controller.kinds',
       'tavern-runtime.controller.support',
       'tavern-runtime.domain',
@@ -51,6 +61,8 @@ export default {
     ],
     'tavern-runtime.controller.support': ['crypto.sha256', 'domain.tavern', 'tavern-runtime.domain'],
     'tavern-runtime.domain': ['domain.tavern'],
+    'tavern-runtime.host-operations': ['tavern-runtime.host-operations.kernel'],
+    'tavern-runtime.host-operations.kernel': ['domain.tavern'],
   },
   entryFamilies: {
     'ui-entry-family': ['tavern-runtime'],

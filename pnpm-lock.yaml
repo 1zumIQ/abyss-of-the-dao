@@ -3826,6 +3826,9 @@ importers:
       '@daoyuan/modal':
         specifier: workspace:*
         version: link:../modal
+      '@daoyuan/tavern-runtime':
+        specifier: workspace:*
+        version: link:../tavern-runtime
       '@daoyuan/ui':
         specifier: workspace:*
         version: link:../ui

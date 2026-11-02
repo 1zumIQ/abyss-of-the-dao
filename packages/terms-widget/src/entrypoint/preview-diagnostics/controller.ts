@@ -1,8 +1,12 @@
 import { decodeTermIndexJson } from '@daoyuan/content/terms/index';
-import { findAccessibleParentWindow } from '@daoyuan/ui/embed/parent-window';
 import {
-  findAccessibleParentTavernWindow,
-} from '../../adapters/silly-tavern/tavern-window-bridge';
+  createHostOperationScope,
+  readHostFailure,
+  readHostOperationEnding,
+  withHostReadDeadline,
+  type HostOperationScope,
+} from '@daoyuan/tavern-runtime/host-operations';
+import { findAccessibleParentWindow, isTavernChatWindow } from '@daoyuan/ui/embed/parent-window';
 import {
   loadTermWidget,
   type TermWidgetLoaderEvent,
@@ -53,7 +57,7 @@ export async function runPreviewTermWidgetLoader({
   runtimeUrl: string;
   indexUrl: string;
 }>): Promise<void> {
-  const displayWindow = findAccessibleParentTavernWindow(sourceWindow)
+  const displayWindow = findAccessibleParentWindow(sourceWindow, isTavernChatWindow)
     ?? findAccessibleParentWindow(sourceWindow)
     ?? sourceWindow;
 
@@ -69,7 +73,10 @@ export async function runPreviewTermWidgetLoader({
           observer: diagnostics?.observer,
         });
       } catch (error) {
-        diagnostics?.fail('loader', error);
+        // A load that ended with its frame did not fail.
+        if (readHostOperationEnding(error) === null) {
+          diagnostics?.fail('loader', error);
+        }
         throw error;
       }
     })().finally(() => {
@@ -106,16 +113,16 @@ async function createPreviewTermWidgetDiagnostics({
 }: PreviewTermWidgetDiagnosticsOptions): Promise<PreviewTermWidgetDiagnostics> {
   const state = createPreviewDiagnosticsState();
   let runtimeWindow = sourceWindow;
-  let probeGeneration = 0;
-  let probeController: AbortController | undefined;
-  let disposed = false;
+  // The panel's lifetime; each run's index probe is a child the next run supersedes.
+  const lifetime = createHostOperationScope({ operation: 'term widget preview diagnostics' });
+  let probe: HostOperationScope | undefined;
 
   const snapshot = (): PreviewDiagnosticsSnapshot => ({
     state,
     environment: readPreviewDiagnosticsEnvironment(displayWindow, view.bubble),
   });
   const render = (): void => {
-    if (!disposed) {
+    if (!lifetime.ended) {
       view.render(snapshot());
     }
   };
@@ -162,16 +169,13 @@ async function createPreviewTermWidgetDiagnostics({
   const begin = (): void => {
     beginPreviewDiagnosticsRun(state);
     render();
-    probeGeneration += 1;
-    probeController?.abort();
-    probeController = createAbortController(displayWindow);
+    probe?.end('superseded');
+    probe = lifetime.child('term index probe');
     void probeTermIndex({
+      scope: probe,
       targetWindow: displayWindow,
       indexUrl,
       state,
-      generation: probeGeneration,
-      currentGeneration: () => probeGeneration,
-      controller: probeController,
       render,
     });
   };
@@ -181,18 +185,16 @@ async function createPreviewTermWidgetDiagnostics({
     render();
   };
   const refreshTimer = displayWindow.setInterval(render, REPORT_REFRESH_INTERVAL_MS);
-  const dispose = (): void => {
-    if (disposed) {
-      return;
-    }
-    disposed = true;
-    probeGeneration += 1;
-    probeController?.abort();
+  lifetime.defer(() => {
     displayWindow.clearInterval(refreshTimer);
+  });
+  lifetime.defer(() => {
     view.dispose();
-  };
+  });
 
-  installPreviewDiagnosticsCleanup(displayWindow, dispose);
+  installPreviewDiagnosticsCleanup(displayWindow, () => {
+    lifetime.end('disposed');
+  });
   render();
 
   return {
@@ -202,48 +204,51 @@ async function createPreviewTermWidgetDiagnostics({
   };
 }
 
+/**
+ * Probes the term index as a read of `scope`, which a later run supersedes and
+ * disposal ends. An ended probe writes no state.
+ */
 async function probeTermIndex({
+  scope,
   targetWindow,
   indexUrl,
   state,
-  generation,
-  currentGeneration,
-  controller,
   render,
 }: {
+  scope: HostOperationScope;
   targetWindow: Window;
   indexUrl: string;
   state: PreviewDiagnosticsState;
-  generation: number;
-  currentGeneration(): number;
-  controller?: AbortController;
   render(): void;
 }): Promise<void> {
-  let timeout: number | undefined;
-  const timeoutPromise = new Promise<never>((_resolve, reject) => {
-    timeout = targetWindow.setTimeout(() => {
-      controller?.abort();
-      reject(new Error(`Request exceeded ${INDEX_FETCH_TIMEOUT_MS}ms.`));
-    }, INDEX_FETCH_TIMEOUT_MS);
-  });
   try {
-    const response = await Promise.race([
-      targetWindow.fetch(indexUrl, {
-        cache: 'no-store',
-        signal: controller?.signal,
-      }),
-      timeoutPromise,
-    ]);
+    const response = await withHostReadDeadline(
+      scope,
+      { hostOperation: 'termIndexProbe', timeoutMs: INDEX_FETCH_TIMEOUT_MS },
+      async (signal) => {
+        // The display window fetches, so its request takes a signal of that realm.
+        const controller = createAbortController(targetWindow);
+        const abort = (): void => controller?.abort();
+        signal.addEventListener('abort', abort, { once: true });
+        try {
+          const fetched = await targetWindow.fetch(indexUrl, {
+            cache: 'no-store',
+            signal: controller?.signal,
+          });
+          return { ok: fetched.ok, status: fetched.status, text: fetched.ok ? await fetched.text() : '' };
+        } finally {
+          signal.removeEventListener('abort', abort);
+        }
+      },
+    );
     if (!response.ok) {
       throw new Error(`HTTP ${response.status}`);
     }
-    const decoded = decodeTermIndexJson(await response.text());
+    const decoded = decodeTermIndexJson(response.text);
     if (!isAdmissibleDeclaredOrigin(decoded.data.appOrigin)) {
       throw new Error('The term index declared an untrusted appOrigin.');
     }
-    if (generation !== currentGeneration()) {
-      return;
-    }
+    scope.throwIfEnded();
     state.index = {
       status: 'ready',
       httpStatus: response.status,
@@ -251,18 +256,18 @@ async function probeTermIndex({
       appOrigin: decoded.data.appOrigin,
     };
   } catch (error) {
-    if (generation !== currentGeneration()) {
+    if (scope.ended) {
       return;
     }
-    const message = describePreviewDiagnosticError(error);
-    state.index = { status: 'error', message };
-    appendError(state, 'term index', error);
+    const failure = readHostFailure(error)?.reason === 'host-operation-timeout'
+      ? new Error(`Request exceeded ${INDEX_FETCH_TIMEOUT_MS}ms.`)
+      : error;
+    state.index = { status: 'error', message: describePreviewDiagnosticError(failure) };
+    appendError(state, 'term index', failure);
   } finally {
-    if (timeout !== undefined) {
-      targetWindow.clearTimeout(timeout);
-    }
-    if (generation === currentGeneration()) {
+    if (!scope.ended) {
       render();
+      scope.end('completed');
     }
   }
 }

@@ -1,4 +1,9 @@
-import type { TavernBridge } from './scan-eligibility';
+import {
+  subscribeHostEvent,
+  type HostEventPriority,
+  type HostOperationScope,
+  type TavernHelperHost,
+} from '@daoyuan/tavern-runtime/host-operations';
 
 type Stop = () => void;
 
@@ -18,46 +23,30 @@ export type StreamEventBridge = {
   onStopped(listener: () => void): Stop;
   onMessageInvalidated(listener: (messageId: number) => void): Stop;
   onMoreMessagesLoaded(listener: () => void): Stop;
-  dispose(): void;
 };
 
 /**
  * Thin Tavern event subscription adapter.
- * Owns event wiring only — no DOM reads and no highlight decisions.
+ * Owns event wiring only — no DOM reads and no highlight decisions. Every
+ * subscription is an operation under `scope`, so ending it unsubscribes all.
  */
-export function createTavernEventBridge(bridge: TavernBridge | undefined): StreamEventBridge {
-  const stops = new Set<Stop>();
-
+export function createTavernEventBridge(
+  scope: HostOperationScope,
+  tavernHelper: TavernHelperHost,
+): StreamEventBridge {
   const subscribe = (
     eventKey: string,
     listener: (...args: unknown[]) => void,
-    priority: 'normal' | 'first' = 'normal',
+    priority: HostEventPriority = 'normal',
   ): Stop => {
-    const subscribeToEvent = priority === 'first' && typeof bridge?.eventMakeFirst === 'function'
-      ? bridge.eventMakeFirst
-      : bridge?.eventOn;
-    if (typeof subscribeToEvent !== 'function' || !bridge?.tavern_events) {
+    if (scope.ended) {
       return () => {};
     }
-
-    const eventName = bridge.tavern_events[eventKey];
-    if (typeof eventName !== 'string') {
-      return () => {};
-    }
-
-    const result = subscribeToEvent.call(bridge, eventName, listener);
-    if (result && typeof result.stop === 'function') {
-      const stop = () => {
-        if (!stops.delete(stop)) {
-          return;
-        }
-        result.stop?.();
-      };
-      stops.add(stop);
-      return stop;
-    }
-
-    return () => {};
+    const subscription = scope.child(eventKey);
+    subscribeHostEvent(subscription, tavernHelper.eventSource(priority), eventKey, listener);
+    return () => {
+      subscription.end();
+    };
   };
 
   return {
@@ -123,11 +112,6 @@ export function createTavernEventBridge(bridge: TavernBridge | undefined): Strea
       return subscribe('MORE_MESSAGES_LOADED', () => {
         listener();
       });
-    },
-    dispose() {
-      for (const stop of [...stops]) {
-        stop();
-      }
     },
   };
 }

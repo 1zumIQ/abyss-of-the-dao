@@ -1,6 +1,16 @@
 import { getHostLocale } from '@daoyuan/i18n/browser';
 import { termWidgetText } from '../messages';
-import type { TavernBridge as ImportedTavernBridge } from '../adapters/silly-tavern/scan-eligibility';
+import {
+  connectTavernHelper,
+  createHostOperationScope,
+  readHostOperationEnding,
+  type HostOperationScope,
+} from '@daoyuan/tavern-runtime/host-operations';
+import {
+  readTavernBridge,
+  type TavernBridge,
+} from '../adapters/silly-tavern/tavern-window-bridge';
+import { loadTermIndex } from '../installation/term-index-load';
 import { shouldAutoInstallOnSurface } from '../installation/auto-install-surface';
 import {
   resolveTrustedEmbedOrigins,
@@ -40,7 +50,6 @@ import {
   type TermPopoverRecord,
 } from '@daoyuan/content/terms/popover';
 import {
-  decodeTermIndex,
   type TermIndex,
   type TermRecord,
 } from '@daoyuan/content/terms/index';
@@ -77,7 +86,6 @@ import {
   type StreamingHighlightController,
 } from '../highlighting/streaming-controller';
 import { createStreamingHighlightPainter } from '../highlighting/streaming-painter';
-import { z } from 'zod';
 import {
   createExternalAuthHostBridge,
   type ExternalAuthHostBridge,
@@ -97,7 +105,7 @@ export type InstallOptions = {
   scanRules: ScanRules;
 };
 
-export type TavernBridge = ImportedTavernBridge;
+export type { TavernBridge };
 
 export type AutoInstallOptions = Omit<InstallOptions, 'scanRules'> & {
   scanRules?: ScanRules;
@@ -133,6 +141,10 @@ export type DaoYuanTermWidgetApi = {
 type InternalWidgetInstance = WidgetInstance & {
   observer: MutationObserver;
   registryKeys: Set<string>;
+  /**
+   * Releases the instance's host operation. Runtimes of other releases sharing
+   * the window state dispose instances through this field, so it stays a list.
+   */
   eventStops: Array<() => void>;
   root: Document | DocumentFragment | Element;
   disposed: boolean;
@@ -159,6 +171,8 @@ type WidgetState = {
    * once still observe later installs after module re-evaluation (tests / HMR).
    */
   sealedTrustedEmbedOrigins: Set<string>;
+  /** Install operations still loading; `uninstall()` cancels them before they commit an instance. */
+  pendingInstalls: Set<HostOperationScope>;
 };
 
 /** Origins that decide which record links survive sanitization. */
@@ -172,16 +186,13 @@ declare global {
   interface Window {
     DaoYuanTermWidget: DaoYuanTermWidgetApi;
     __DaoYuanTermWidgetState__?: WidgetState;
-    __DaoYuanTermWidgetTavernBridge__?: TavernBridge;
   }
 }
 
 const AUTO_INSTALL_VERSION = 'latest';
 const STATE_KEY = '__DaoYuanTermWidgetState__';
-const TAVERN_BRIDGE_KEY = '__DaoYuanTermWidgetTavernBridge__';
 const TERM_KIND_ATTRIBUTE = 'data-term-kind';
 const REGISTRY_KEY_ATTRIBUTE = 'data-dao-registry-key';
-const TERM_INDEX_FETCH_TIMEOUT_MS = 20_000;
 const DEFAULT_FRAME_READY_TIMEOUT_MS = 12_000;
 const MIN_FRAME_READY_TIMEOUT_MS = 1_000;
 const MAX_FRAME_READY_TIMEOUT_MS = 60_000;
@@ -208,6 +219,7 @@ export function configureTermWidgetRuntime(config: TermWidgetRuntimeConfig): voi
 const state = getWidgetState();
 const instances = state.instances;
 const recordRegistry = state.recordRegistry;
+const pendingInstalls = state.pendingInstalls;
 sealTrustedEmbedOrigins(runtimeTrustedEmbedOrigins(RUNTIME_MODULE_ORIGIN));
 
 /**
@@ -1337,21 +1349,27 @@ export async function install(options: InstallOptions): Promise<WidgetInstance> 
   const origin = normalizeOrigin(options.origin ?? RUNTIME_MODULE_ORIGIN);
   const indexUrl = options.indexUrl ?? defaultTermIndexUrl(version, origin, hasExplicitOrigin);
   const root = normalizeRoot(options.root);
+  const tavernHelper = connectTavernHelper(options.tavernBridge ?? readTavernBridge(window));
   const scanScope: ScanScope = {
     root,
     scanRules: compileScanRules(options.scanRules),
-    tavernBridge: options.tavernBridge ?? resolveTavernBridge(),
+    tavernHelper,
   };
+  const operation = beginInstall();
   let index: TermIndex;
 
   try {
-    index = await loadTermIndex(indexUrl);
+    index = await loadTermIndex(operation, indexUrl);
+    // uninstall() may cancel the install after its read has completed.
+    operation.throwIfEnded();
   } catch (error) {
-    if (options.debug) {
+    operation.fail(error);
+    if (options.debug && readHostOperationEnding(error) === null) {
       console.warn('DaoYuanTermWidget failed to load term index.', error);
     }
     throw error;
   }
+  operation.end('completed');
 
   const id = `dao-widget-${state.nextInstanceId += 1}`;
   const appOrigin = normalizeOrigin(index.appOrigin ?? index.canonicalOrigin);
@@ -1405,7 +1423,9 @@ export async function install(options: InstallOptions): Promise<WidgetInstance> 
     }
   };
 
-  const eventBridge = createTavernEventBridge(scanScope.tavernBridge);
+  // Owns this instance's host subscriptions and Workshop entry reads.
+  const scope = createHostOperationScope({ operation: 'term widget instance' });
+  const eventBridge = createTavernEventBridge(scope, tavernHelper);
   const binding = createMessageBindingResolver(scanScope);
 
   const highlightController = createStreamingHighlightController({
@@ -1440,7 +1460,7 @@ export async function install(options: InstallOptions): Promise<WidgetInstance> 
     observer,
     registryKeys,
     eventStops: [() => {
-      eventBridge.dispose();
+      scope.end('disposed');
     }],
     root,
     disposed: false,
@@ -1457,7 +1477,8 @@ export async function install(options: InstallOptions): Promise<WidgetInstance> 
     instances.set(id, instance);
     refresh();
     let workshopOverlay: WorkshopTermOverlay | undefined;
-    const workshopEntrySource = attachWorkshopEntrySource({
+    attachWorkshopEntrySource({
+      scope,
       sourceWindow: window,
       onChange(nextOverlay) {
         const currentInstance = liveInstance();
@@ -1489,9 +1510,6 @@ export async function install(options: InstallOptions): Promise<WidgetInstance> 
         });
         highlightController.replaceMatcher(activeMatcher);
       },
-    });
-    instance.eventStops.push(() => {
-      workshopEntrySource.dispose();
     });
   } catch (error) {
     disposeInstance(instance);
@@ -1526,7 +1544,6 @@ export async function autoInstall(
   const origin = normalizeOrigin(options.origin ?? RUNTIME_MODULE_ORIGIN);
   const hasExplicitOrigin = Boolean(options.origin);
   const root = normalizeRoot(options.root);
-  const tavernBridge = options.tavernBridge ?? resolveTavernBridge();
   const scanRules = options.scanRules ?? DEFAULT_AUTO_INSTALL_SCAN_RULES;
   // Gate on host surface (or explicit rules), never on currently-eligible roots.
   // Eligibility is re-evaluated during scan/refresh/mutations once the observer is live.
@@ -1536,22 +1553,27 @@ export async function autoInstall(
 
   const failureListeners = new Set<(error: unknown) => void>(onInstallFailure ? [onInstallFailure] : []);
   state.defaultInstallFailureListeners = failureListeners;
-  state.defaultInstallPromise = install({
+  // uninstall() and later auto-installs may replace this install's shared
+  // state, so it settles only state that is still its own.
+  const pending: Promise<WidgetInstance | undefined> = install({
     ...options,
     root,
     origin,
     version: options.version ?? AUTO_INSTALL_VERSION,
     indexUrl: options.indexUrl ?? defaultTermIndexUrl(AUTO_INSTALL_VERSION, origin, hasExplicitOrigin),
     scanRules,
-    tavernBridge,
   }).then((instance) => {
-    state.defaultInstanceId = instance.id;
-    state.defaultInstallPromise = undefined;
+    if (state.defaultInstallPromise === pending) {
+      state.defaultInstanceId = instance.id;
+      state.defaultInstallPromise = undefined;
+    }
     if (state.defaultInstallFailureListeners === failureListeners) state.defaultInstallFailureListeners = undefined;
     return instance;
   }).catch((error: unknown) => {
-    state.defaultInstallPromise = undefined;
+    if (state.defaultInstallPromise === pending) state.defaultInstallPromise = undefined;
     if (state.defaultInstallFailureListeners === failureListeners) state.defaultInstallFailureListeners = undefined;
+    // Cancelled by uninstall(): there is no failure to report.
+    if (readHostOperationEnding(error) !== null) return undefined;
     // The public contract resolves `undefined`; the console keeps the staged cause.
     console.warn('DaoYuanTermWidget auto-install failed.', error);
     for (const listener of failureListeners) {
@@ -1563,11 +1585,17 @@ export async function autoInstall(
     }
     return undefined;
   });
+  state.defaultInstallPromise = pending;
 
-  return state.defaultInstallPromise;
+  return pending;
 }
 
 export function uninstall(instanceId?: string): void {
+  if (!instanceId) {
+    for (const operation of [...pendingInstalls]) {
+      operation.end('cancelled');
+    }
+  }
   const ids = instanceId ? [instanceId] : Array.from(instances.keys());
   for (const id of ids) {
     const instance = instances.get(id);
@@ -1581,17 +1609,29 @@ export function uninstall(instanceId?: string): void {
     }
   }
 
+  if (!instanceId) {
+    state.defaultInstallPromise = undefined;
+    state.defaultInstallFailureListeners = undefined;
+  }
   if (!instanceId || instances.size === 0) {
     removeTransientElements();
     recordRegistry.clear();
     state.defaultInstanceId = undefined;
-    state.defaultInstallPromise = undefined;
-    state.defaultInstallFailureListeners = undefined;
     // Drop install-scoped trust while preserving the executing runtime's
     // immutable baseline. Manual frame consumers remain usable after teardown.
     state.sealedTrustedEmbedOrigins.clear();
     sealTrustedEmbedOrigins(runtimeTrustedEmbedOrigins(RUNTIME_MODULE_ORIGIN));
   }
+}
+
+/** Starts an install operation, which `uninstall()` cancels until the install commits an instance. */
+function beginInstall(): HostOperationScope {
+  const operation = createHostOperationScope({ operation: 'term widget install' });
+  pendingInstalls.add(operation);
+  operation.defer(() => {
+    pendingInstalls.delete(operation);
+  });
+  return operation;
 }
 
 function defineElements(): void {
@@ -1625,96 +1665,6 @@ function disposeInstance(instance: InternalWidgetInstance): void {
     recordRegistry.delete(registryKey);
   }
   instances.delete(instance.id);
-}
-
-/** Which step of loading the public term index failed. */
-type TermIndexLoadStage = 'fetch' | 'timeout' | 'http-status' | 'json' | 'schema';
-
-/** A term-index failure that keeps its step, URL and status as properties. */
-class TermIndexLoadError extends Error {
-  override readonly name = 'TermIndexLoadError';
-  readonly httpStatus?: number;
-
-  constructor(
-    readonly stage: TermIndexLoadStage,
-    readonly url: string,
-    message: string,
-    options?: ErrorOptions & { httpStatus?: number },
-  ) {
-    super(message, options);
-    if (options?.httpStatus !== undefined) this.httpStatus = options.httpStatus;
-  }
-}
-
-function isTimeoutError(error: unknown): boolean {
-  return (error as { name?: unknown } | null)?.name === 'TimeoutError';
-}
-
-async function loadTermIndex(indexUrl: string): Promise<TermIndex> {
-  const timeoutError = (error: unknown, httpStatus?: number) => new TermIndexLoadError(
-    'timeout',
-    indexUrl,
-    `DaoYuan term index request exceeded ${TERM_INDEX_FETCH_TIMEOUT_MS}ms: ${indexUrl}`,
-    httpStatus === undefined ? { cause: error } : { cause: error, httpStatus },
-  );
-  let response: Response;
-  try {
-    response = await fetch(indexUrl, {
-      signal: window.AbortSignal.timeout(TERM_INDEX_FETCH_TIMEOUT_MS),
-    });
-  } catch (error) {
-    if (isTimeoutError(error)) throw timeoutError(error);
-    throw new TermIndexLoadError(
-      'fetch',
-      indexUrl,
-      `Failed to fetch DaoYuan term index: ${indexUrl}`,
-      { cause: error },
-    );
-  }
-  if (!response.ok) {
-    throw new TermIndexLoadError(
-      'http-status',
-      indexUrl,
-      `Failed to load DaoYuan term index: ${response.status}`,
-      { httpStatus: response.status },
-    );
-  }
-
-  let persisted: unknown;
-  try {
-    persisted = await response.json();
-  } catch (error) {
-    // The same deadline also aborts a body that stalls after the headers.
-    if (isTimeoutError(error)) throw timeoutError(error, response.status);
-    throw new TermIndexLoadError(
-      'json',
-      indexUrl,
-      'Failed to parse DaoYuan term index JSON.',
-      { cause: error, httpStatus: response.status },
-    );
-  }
-  try {
-    return decodeTermIndex(persisted).data;
-  } catch (error) {
-    const schemaVersion = persistedSchemaVersionLabel(persisted);
-    throw new TermIndexLoadError(
-      'schema',
-      indexUrl,
-      `Failed to decode DaoYuan term index (schemaVersion: ${schemaVersion}).`,
-      { cause: error, httpStatus: response.status },
-    );
-  }
-}
-
-const persistedSchemaVersionSchema = z.object({
-  schemaVersion: z.union([z.number(), z.string()]),
-});
-const persistedSchemaVersionPresenceSchema = z.object({ schemaVersion: z.unknown() });
-
-function persistedSchemaVersionLabel(value: unknown): string {
-  const parsed = persistedSchemaVersionSchema.safeParse(value);
-  if (parsed.success) return String(parsed.data.schemaVersion);
-  return persistedSchemaVersionPresenceSchema.safeParse(value).success ? 'invalid' : 'missing';
 }
 
 function stampTermElements(
@@ -1840,32 +1790,6 @@ function normalizeFrameReadyTimeoutMs(value: number | undefined): number {
 
 function normalizeRoot(root: InstallOptions['root']): Document | DocumentFragment | Element {
   return root ?? document.body ?? document.documentElement;
-}
-
-function resolveTavernBridge(): TavernBridge | undefined {
-  return window[TAVERN_BRIDGE_KEY] ?? bridgeFromWindow(window);
-}
-
-function bridgeFromWindow(sourceWindow: Window): TavernBridge | undefined {
-  const record = sourceWindow as Window & Record<string, unknown>;
-  const bridge: TavernBridge = {};
-  if (typeof record.eventOn === 'function') {
-    bridge.eventOn = record.eventOn as TavernBridge['eventOn'];
-  }
-  if (typeof record.eventMakeFirst === 'function') {
-    bridge.eventMakeFirst = record.eventMakeFirst as TavernBridge['eventMakeFirst'];
-  }
-  if (isRecord(record.tavern_events)) {
-    bridge.tavern_events = record.tavern_events;
-  }
-  if (typeof record.retrieveDisplayedMessage === 'function') {
-    bridge.retrieveDisplayedMessage = record.retrieveDisplayedMessage as TavernBridge['retrieveDisplayedMessage'];
-  }
-  if (typeof record.getChatMessages === 'function') {
-    bridge.getChatMessages = record.getChatMessages as TavernBridge['getChatMessages'];
-  }
-
-  return Object.keys(bridge).length > 0 ? bridge : undefined;
 }
 
 function kindLabelForRecord(registeredRecord: RegisteredTermRecord): string {
@@ -2258,10 +2182,6 @@ function resolveConfiguredDefaultVersion(): string {
   return configuredDefaultVersion;
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
 function escapeHtml(value: string): string {
   return value.replace(/[&<>"']/g, (char) => {
     switch (char) {
@@ -2288,6 +2208,9 @@ function getWidgetState(): WidgetState {
     if (!existingState.sealedTrustedEmbedOrigins) {
       existingState.sealedTrustedEmbedOrigins = new Set();
     }
+    if (!existingState.pendingInstalls) {
+      existingState.pendingInstalls = new Set();
+    }
     return existingState;
   }
 
@@ -2296,6 +2219,7 @@ function getWidgetState(): WidgetState {
     recordRegistry: new Map(),
     nextInstanceId: 0,
     sealedTrustedEmbedOrigins: new Set(),
+    pendingInstalls: new Set(),
   };
   window[STATE_KEY] = nextState;
   return nextState;
