@@ -128,6 +128,37 @@ export async function withHostReadDeadline<T>(
   }
 }
 
+/**
+ * Polls host state that changes without an event until `probe` returns a
+ * value. The wait is a read: it ends at its deadline or with `scope`, and
+ * its timer is released either way. A throwing probe ends the wait.
+ */
+export function waitForHostState<T>(
+  scope: HostOperationScope,
+  deadline: HostDeadline & Readonly<{ intervalMs?: number }>,
+  probe: () => T | undefined,
+): Promise<T> {
+  const intervalMs = deadline.intervalMs ?? 100;
+  return withHostReadDeadline(scope, deadline, async (signal) => {
+    for (;;) {
+      if (signal.aborted) throw readAbortReason(signal);
+      const value = probe();
+      if (value !== undefined) return value;
+      await new Promise<void>((resolve, reject) => {
+        const stop = () => {
+          clearTimeout(timer);
+          reject(readAbortReason(signal));
+        };
+        const timer = setTimeout(() => {
+          signal.removeEventListener('abort', stop);
+          resolve();
+        }, intervalMs);
+        signal.addEventListener('abort', stop, { once: true });
+      });
+    }
+  });
+}
+
 export type HostWriteDeadline = Readonly<{
   /** The write's target, such as `managed-worldbook`. */
   writeTarget: string;

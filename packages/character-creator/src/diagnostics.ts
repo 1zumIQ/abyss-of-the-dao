@@ -1,4 +1,7 @@
 import { OpeningRuleError } from '@daoyuan/domain/opening/issues';
+import {
+  createHostTraceId, readHostFailure, readHostFailureEvidence, readHostOperationEnding,
+} from '@daoyuan/tavern-runtime/host-operations';
 import { CreatorError, creatorMessageOf, type CreatorMessage, type CreatorMessageKey } from './i18n';
 import { OpeningStorageError } from './persistence/chat-draft';
 import { characterCreatorBuildIdentity } from './build-identity';
@@ -36,12 +39,46 @@ export function isCreatorFailure(value: CreatorFeedback | null | undefined): val
   return value !== null && value !== undefined && 'diagnostic' in value;
 }
 
-/** Stable reason families: storage/rule codes, a known creator check, or an unexpected error. */
+/** The trace of the host operation each failure ended, for its copyable evidence. */
+const failureTraces = new WeakMap<object, string>();
+
+/** Records that `error` ended the host operation `traceId`; its report is already logged. */
+export function recordCreatorFailureTrace(error: unknown, traceId: string): void {
+  if (typeof error === 'object' && error !== null) failureTraces.set(error, traceId);
+}
+
+/** A creator check, opening rule or storage outcome: expected failures with their own message. */
+export function isCreatorOutcome(error: unknown): boolean {
+  return error instanceof CreatorError || error instanceof OpeningRuleError || error instanceof OpeningStorageError;
+}
+
+/**
+ * Stable reason families: an expected host-operation ending, storage/rule
+ * codes, a host failure in the causes, a known creator check, or an
+ * unexpected error.
+ */
 function creatorFailureReason(error: unknown): string {
+  const links = [error, ...causeLinks(error)];
+  const ending = links.map(readHostOperationEnding).find((value) => value !== null);
+  if (ending) return `ended.${ending}`;
   if (error instanceof OpeningStorageError) return `storage.${error.code}`;
   if (error instanceof OpeningRuleError) return `rule.${error.code}`;
+  const hostFailure = links.map(readHostFailure).find((value) => value !== null);
+  if (hostFailure) return `host.${hostFailure.reason}`;
   if (error instanceof CreatorError) return 'creator';
   return 'unexpected';
+}
+
+/**
+ * Host failures and unexpected errors are defects worth a console report;
+ * expected endings, creator checks, rules and storage outcomes are not.
+ */
+export function isReportableCreatorFailure(error: unknown): boolean {
+  return isReportableReason(creatorFailureReason(error));
+}
+
+function isReportableReason(reason: string): boolean {
+  return reason === 'unexpected' || reason.startsWith('host.');
 }
 
 /**
@@ -92,24 +129,51 @@ function describe(value: unknown): string {
   catch { return `${typeof value}: (unserializable)`; }
 }
 
-function causeChain(error: unknown): string[] {
-  const lines: string[] = [];
+function causeLinks(error: unknown): unknown[] {
+  const links: unknown[] = [];
   const seen = new Set<unknown>([error]);
   let current = isErrorLike(error) ? error.cause : undefined;
-  while (current !== undefined && lines.length < MAX_CAUSES) {
-    if (seen.has(current)) { lines.push('(cyclic cause)'); break; }
+  while (current !== undefined && !seen.has(current) && links.length <= MAX_CAUSES) {
     seen.add(current);
-    lines.push(describe(current));
+    links.push(current);
     current = isErrorLike(current) ? current.cause : undefined;
   }
-  if (current !== undefined && lines.length === MAX_CAUSES) lines.push('(further causes omitted)');
+  return links;
+}
+
+function causeChain(error: unknown): string[] {
+  const links = causeLinks(error);
+  const lines = links.slice(0, MAX_CAUSES).map(describe);
+  const last = links.at(-1) ?? error;
+  const next = isErrorLike(last) ? last.cause : undefined;
+  if (links.length > MAX_CAUSES) lines.push('(further causes omitted)');
+  else if (next !== undefined) lines.push('(cyclic cause)');
   return lines;
+}
+
+/** Allowlisted host facts, so a pasted report matches the console's trace and evidence. */
+function hostEvidenceLines(error: unknown, traceId: string | undefined): string[] {
+  const evidence = readHostFailureEvidence(error);
+  const reason = [error, ...causeLinks(error)].map(readHostFailure).find((value) => value !== null)?.reason;
+  return Object.entries({
+    trace: traceId,
+    'host.reason': reason,
+    'host.operation': evidence.hostOperation,
+    'host.phase': evidence.hostPhase,
+    'host.writeTarget': evidence.writeTarget,
+    'host.timeoutMs': evidence.timeoutMs,
+    'host.deadlineMs': evidence.deadlineMs,
+    'host.elapsedMs': evidence.elapsedMs,
+    'host.timerLagMs': evidence.timerLagMs,
+    'host.providerStatus': evidence.providerStatus,
+  }).flatMap(([key, value]) => value === undefined ? [] : [`${key}: ${value}`]);
 }
 
 /**
  * Keep the original failure as evidence instead of only its localized text.
- * Unexpected errors are also logged locally with their original stack; nothing
- * here sends a remote report.
+ * Host failures and unexpected errors are logged locally once, with the trace
+ * this diagnostic shows: by their host operation, or here when none reported
+ * them. Nothing here sends a remote report.
  */
 export function creatorFailureOf(
   error: unknown,
@@ -119,6 +183,13 @@ export function creatorFailureOf(
   const message = creatorMessageOf(error, fallback);
   const reason = creatorFailureReason(error);
   const build = characterCreatorBuildIdentity();
+  let traceId = typeof error === 'object' && error !== null ? failureTraces.get(error) : undefined;
+  if (traceId === undefined && isReportableReason(reason)) {
+    // No host operation reported this failure, so it is logged here once.
+    traceId = createHostTraceId();
+    recordCreatorFailureTrace(error, traceId);
+    console.error(`[DaoYuan Character Creator] ${context.operation} failed [trace=${traceId}]`, error);
+  }
   const lines = [
     'DaoYuan Character Creator failure',
     `operation: ${context.operation}`,
@@ -128,10 +199,10 @@ export function creatorFailureOf(
     `build.id: ${build.buildId}`,
     `build.workshopOrigin: ${build.workshopOrigin}`,
     ...Object.entries(context.subject ?? {}).map(([key, value]) => `subject.${key}: ${value ?? 'unavailable'}`),
+    ...hostEvidenceLines(error, traceId),
     `error: ${error === undefined ? 'unavailable' : describe(error)}`,
     ...causeChain(error).map((line, index) => `cause.${index + 1}: ${line}`),
   ];
-  if (reason === 'unexpected') console.error(`[DaoYuan Character Creator] ${context.operation} failed:`, error);
   return { key: message.key, ...(message.params ? { params: message.params } : {}),
     operation: context.operation, reason, outcome: context.outcome, diagnostic: lines.join('\n') };
 }
