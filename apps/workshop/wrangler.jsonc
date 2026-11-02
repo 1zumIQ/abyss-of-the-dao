@@ -163,6 +163,7 @@
       "hyperdrive": [
         {
           "binding": "WORKSHOP_DATABASE",
+          // Stable Production ID; its origin is the managed RDS PostgreSQL database.
           "id": "730ee51c44634c32842d9e398dd52d5b"
         }
       ],
