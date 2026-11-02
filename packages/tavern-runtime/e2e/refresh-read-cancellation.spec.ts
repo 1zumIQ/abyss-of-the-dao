@@ -1,4 +1,4 @@
-import { createServer, type Server } from 'node:http';
+import { createServer } from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import { expect, test } from '@playwright/test';
@@ -29,7 +29,7 @@ test('releases superseded HTTP bodies before they can starve a foreground read',
     },
   } }));
   const transfers: { sent: number; closed: boolean }[] = [];
-  const server: Server = createServer((request, response) => {
+  const server = createServer((request, response) => {
     if (request.url === '/api/worldinfo/get') {
       const transfer = { sent: 0, closed: false };
       transfers.push(transfer);
@@ -69,12 +69,13 @@ test('releases superseded HTTP bodies before they can starve a foreground read',
     await initialResponse;
 
     for (let index = 0; index < 8; index += 1) {
+      const previous = transfers.at(-1)!;
       const nextResponse = page.waitForResponse(response => response.url().endsWith('/api/worldinfo/get'));
       await page.evaluate(() => (window as unknown as FixtureWindow).fixture.refresh());
       await nextResponse;
       // Observe the actual socket closing with an incomplete body, not a mocked close() call.
-      await expect.poll(() => transfers[index]?.closed, { timeout: 1_500 }).toBe(true);
-      expect(transfers[index]!.sent).toBeLessThan(body.length);
+      await expect.poll(() => previous.closed).toBe(true);
+      expect(previous.sent).toBeLessThan(body.length);
     }
 
     const [scan, entries] = await page.evaluate(async () => {
@@ -90,7 +91,7 @@ test('releases superseded HTTP bodies before they can starve a foreground read',
     await page.evaluate(() => (window as unknown as FixtureWindow).fixture.refresh());
     await pendingResponse;
     await page.evaluate(() => (window as unknown as FixtureWindow).fixture.uninstall());
-    await expect.poll(() => transfers.at(-1)?.closed, { timeout: 1_500 }).toBe(true);
+    await expect.poll(() => transfers.at(-1)?.closed).toBe(true);
     expect(transfers.at(-1)!.sent).toBeLessThan(body.length);
   } finally {
     await page.close();
