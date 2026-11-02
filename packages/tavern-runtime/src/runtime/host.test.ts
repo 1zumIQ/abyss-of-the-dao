@@ -1749,6 +1749,59 @@ describe('Workshop Tavern parent host', () => {
     expect(reader).toHaveBeenCalledTimes(3);
   });
 
+  it('aborts a superseded runtime read and keeps the newest content', async () => {
+    type RuntimeContent = Awaited<ReturnType<
+      typeof workshopController.readWorkshopTavernRuntimeContent
+    >>;
+    const signals: AbortSignal[] = [];
+    const pending: ((content: RuntimeContent) => void)[] = [];
+    vi.spyOn(workshopController, 'readWorkshopTavernRuntimeContent').mockImplementation(
+      (_adapter, signal) => {
+        signals.push(signal!);
+        return new Promise<RuntimeContent>((resolve) => { pending.push(resolve); });
+      },
+    );
+    let saved: (name: unknown) => void = () => undefined;
+    installBridge(undefined, undefined, undefined, (listener) => { saved = listener; });
+    const runtime = installWorkshopTavernHost(registration('release-1'));
+    try {
+      expect(signals).toHaveLength(1);
+      saved('Primary');
+      expect(signals).toHaveLength(2);
+      // The superseded read no longer owns HTTP requests beside the new one.
+      expect(signals[0]!.aborted).toBe(true);
+      expect(signals[1]!.aborted).toBe(false);
+
+      pending[1]!(runtimeContent([runtimeCharacter('新角色', 'current')]));
+      await vi.waitFor(async () => {
+        expect(Object.keys((await runtime.api.getImages()).data.entities)).toEqual(['新角色']);
+      });
+
+      // A legacy bridge that ignores close may still finish its old read late.
+      pending[0]!(runtimeContent([runtimeCharacter('旧角色', 'stale')]));
+      await vi.waitFor(async () => {
+        expect(Object.keys((await runtime.api.getImages()).data.entities)).toEqual(['新角色']);
+      });
+    } finally {
+      runtime.uninstall();
+    }
+  });
+
+  it('aborts a pending runtime read when the runtime is uninstalled', async () => {
+    const signals: AbortSignal[] = [];
+    vi.spyOn(workshopController, 'readWorkshopTavernRuntimeContent').mockImplementation(
+      (_adapter, signal) => {
+        signals.push(signal!);
+        return new Promise(() => undefined);
+      },
+    );
+    installBridge();
+    const runtime = installWorkshopTavernHost(registration('release-1'));
+    expect(signals).toHaveLength(1);
+    runtime.uninstall();
+    expect(signals[0]!.aborted).toBe(true);
+  });
+
   it('replaces a prepared generation with the names its World Info scan saw', async () => {
     const character = runtimeCharacter('预备角色', 'prepared');
     let content = runtimeContent([character]);

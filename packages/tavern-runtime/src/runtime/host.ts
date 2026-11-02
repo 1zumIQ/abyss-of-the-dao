@@ -146,6 +146,9 @@ type ContentRuntimeAttemptResult =
 
 type ContentRuntimeAttempt = Readonly<{
   completion: Promise<ContentRuntimeAttemptResult>;
+  /** Aborts the attempt's owned read scope when the attempt is superseded or disposed. */
+  signal: AbortSignal;
+  abort(): void;
   settle(result: ContentRuntimeAttemptResult): void;
 }>;
 
@@ -797,10 +800,16 @@ function enterSessionRecovery(
 
 function createContentRuntimeAttempt(): ContentRuntimeAttempt {
   let settle = (_result: ContentRuntimeAttemptResult): void => undefined;
+  const controller = new AbortController();
   const completion = new Promise<ContentRuntimeAttemptResult>((resolve) => {
     settle = resolve;
   });
-  return Object.freeze({ completion, settle });
+  return Object.freeze({
+    completion,
+    signal: controller.signal,
+    abort: () => controller.abort(),
+    settle,
+  });
 }
 
 function entryIndexStateKey(result: ContentRuntimeAttemptResult): string | null {
@@ -835,6 +844,8 @@ function beginContentRuntimeAttempt(state: HostState): ContentRuntimeAttempt {
   const attempt = createContentRuntimeAttempt();
   state.contentRuntimeAttempt = attempt;
   state.contentRuntime.clear();
+  // A superseded read must not keep its HTTP requests alive beside the new one.
+  previous.abort();
   previous.settle(Object.freeze({ status: 'superseded' }));
   return attempt;
 }
@@ -932,7 +943,7 @@ async function refreshContentRuntime(state: HostState): Promise<void> {
   let content: WorkshopTavernRuntimeContent;
   try {
     const adapter = createSillyTavernWorkshopAdapter(state.bridge);
-    content = await readWorkshopTavernRuntimeContent(adapter);
+    content = await readWorkshopTavernRuntimeContent(adapter, attempt.signal);
   } catch (error) {
     if (attempt !== state.contentRuntimeAttempt) return;
     state.contentRuntime.clear();
