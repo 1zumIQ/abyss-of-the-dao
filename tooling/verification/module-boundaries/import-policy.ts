@@ -142,11 +142,16 @@ export function checkForbiddenImport(
 ): ImportPolicyVerdict {
   const forbidden = policy.forbiddenImports.find(({ sourceRoot, packageName }) => (
     (sourcePath === sourceRoot || sourcePath.startsWith(`${sourceRoot}/`))
-    && (specifier === packageName || specifier.startsWith(`${packageName}/`))
+    && importsPackage(specifier, packageName)
   ));
   return forbidden
     ? denied('forbidden-import', `${forbidden.packageName} must never be imported here (forbidden by ${forbidden.declaredBy}).`)
     : { allowed: true };
+}
+
+/** Whether a bare specifier names the package itself or one of its subpaths. */
+export function importsPackage(specifier: string, packageName: string): boolean {
+  return specifier === packageName || specifier.startsWith(`${packageName}/`);
 }
 
 export function checkImportPolicy(
