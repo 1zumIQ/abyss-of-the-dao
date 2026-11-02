@@ -324,18 +324,23 @@ describe('daoyuan applause V2 web component', () => {
     }));
   });
 
-  it('delivers a late action error to the element of a released interaction', () => {
-    document.body.innerHTML = `<${DAOYUAN_APPLAUSE_TAG} character-id="2">Applaud</${DAOYUAN_APPLAUSE_TAG}>`;
+  it.each([false, true])('relays released action errors only while the owner remains registered (removed: %s)', (removed) => {
+    document.body.innerHTML = `
+      <${DAOYUAN_APPLAUSE_TAG} character-id="2">Applaud</${DAOYUAN_APPLAUSE_TAG}>
+      <${DAOYUAN_APPLAUSE_TAG} character-id="3">Other owner</${DAOYUAN_APPLAUSE_TAG}>`;
     const element = getElement();
     const iframe = getRuntimeFrame();
     const postMessage = installFrameWindow(iframe).postMessage;
     const errorListener = vi.fn();
+    const stateListener = vi.fn();
+    element.addEventListener('daoyuan-applause-state-change', stateListener);
     element.addEventListener('daoyuan-applause-error', errorListener);
     dispatchFrameMessage(iframe, createApplauseEmbedReadyMessage(getChannelId(iframe)));
     element.shadowRoot?.querySelector('button')?.dispatchEvent(pointerEvent('pointerdown'));
     const gesture = lastPostedHostGesture(postMessage);
     dispatchFrameMessage(iframe, createApplauseEmbedMessage(gesture, { type: 'surface', payload: { surface: 'feedback' } }));
     dispatchFrameMessage(iframe, createApplauseEmbedMessage(gesture, { type: 'surface', payload: { surface: 'closed' } }));
+    if (removed) element.remove();
 
     dispatchFrameMessage(iframe, createApplauseEmbedMessage(gesture, {
       type: 'error',
@@ -347,11 +352,12 @@ describe('daoyuan applause V2 web component', () => {
       payload: { busy: true, disabled: false, holdState: 'active' },
     }));
 
-    expect(errorListener).toHaveBeenCalledTimes(1);
-    expect(errorListener).toHaveBeenCalledWith(expect.objectContaining({
+    expect(iframe.isConnected).toBe(true);
+    expect(errorListener).toHaveBeenCalledTimes(removed ? 0 : 1);
+    if (!removed) expect(errorListener).toHaveBeenCalledWith(expect.objectContaining({
       detail: expect.objectContaining({ scope: 'action', code: 'applause-unconfirmed', retryable: false }),
     }));
-    expect(element.hasAttribute('data-busy')).toBe(false);
+    expect(stateListener).not.toHaveBeenCalled();
   });
 
   it('drops a late action error once its element applauds another character', () => {
@@ -532,6 +538,31 @@ describe('daoyuan applause V2 web component', () => {
     } finally {
       warn.mockRestore();
     }
+  });
+
+  it('releases the last owner and reconnects after a persisted page transition', () => {
+    document.body.innerHTML = `<${DAOYUAN_APPLAUSE_TAG} character-id="2">Applaud</${DAOYUAN_APPLAUSE_TAG}>`;
+    const firstFrame = getRuntimeFrame();
+    window.dispatchEvent(new window.PageTransitionEvent('pagehide', { persisted: true }));
+    expect(firstFrame.isConnected).toBe(false);
+    window.dispatchEvent(new window.PageTransitionEvent('pageshow', { persisted: true }));
+    const nextFrame = getRuntimeFrame();
+    const postMessage = installFrameWindow(nextFrame).postMessage;
+    dispatchFrameMessage(nextFrame, createApplauseEmbedReadyMessage(getChannelId(nextFrame)));
+    const element = getElement();
+    const button = element.shadowRoot!.querySelector('button')!;
+    const action = vi.fn();
+    element.addEventListener('daoyuan-applause-action', action);
+    button.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    const gesture = lastPostedHostGesture(postMessage);
+    dispatchFrameMessage(nextFrame, createApplauseEmbedMessage(gesture, {
+      type: 'action', payload: { continuous: false, count: 1 },
+    }));
+    expect(action).toHaveBeenCalledOnce();
+    element.remove();
+    expect(nextFrame.isConnected).toBe(false);
+    button.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    expect(document.querySelector('[aria-label="DaoYuan applause window"]')).toBeNull();
   });
 
   it('releases an active owner when its iframe window is destroyed', () => {

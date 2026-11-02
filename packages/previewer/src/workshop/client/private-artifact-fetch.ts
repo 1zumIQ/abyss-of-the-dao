@@ -219,6 +219,7 @@ async function readBoundedBytes(
     .toLowerCase();
   if (contentLength !== null) {
     if (!/^(?:0|[1-9][0-9]*)$/u.test(contentLength)) {
+      cancelBodyBestEffort(response.body);
       throw byteLengthFailure();
     }
     const parsed = Number(contentLength);
