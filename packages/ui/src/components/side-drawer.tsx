@@ -13,28 +13,25 @@ function SideDrawer({
   onOpenChange,
   ...props
 }: React.ComponentProps<typeof Drawer.Root>) {
-  const handleOpenChange = React.useCallback<NonNullable<
-    React.ComponentProps<typeof Drawer.Root>['onOpenChange']
-  >>(
-    (open, eventDetails) => {
-      // Base UI only tracks its own nested layers. A Radix tooltip or popover
-      // inside the drawer closes on a document capture listener and prevents the
-      // default before Base UI sees the same keydown, so an Escape already
-      // consumed by a nested layer must not also dismiss the drawer.
-      if (
-        !open
-        && eventDetails.reason === 'escape-key'
-        && eventDetails.event.defaultPrevented
-      ) {
-        eventDetails.cancel();
-        return;
-      }
-      onOpenChange?.(open, eventDetails);
-    },
-    [onOpenChange],
+  return (
+    <Drawer.Root
+      {...props}
+      onOpenChange={(open, eventDetails) => {
+        // Base UI only tracks its own nested layers. A Radix tooltip or popover
+        // inside the drawer dismisses itself and prevents the default before
+        // Base UI sees the same keydown, so defer instead of closing both.
+        if (
+          !open
+          && eventDetails.reason === 'escape-key'
+          && eventDetails.event.defaultPrevented
+        ) {
+          eventDetails.cancel();
+          return;
+        }
+        onOpenChange?.(open, eventDetails);
+      }}
+    />
   );
-
-  return <Drawer.Root {...props} onOpenChange={handleOpenChange} />;
 }
 const SideDrawerTrigger = Drawer.Trigger;
 
