@@ -1,4 +1,4 @@
-import { findSillyTavernContext } from '@daoyuan/tavern-runtime/host-operations';
+import { readTavernStreamingMessageId } from '@daoyuan/tavern-runtime/host-operations';
 import {
   findTavernMessageElement,
   messageIdForElement,
@@ -53,10 +53,7 @@ export function createMessageBindingResolver(
 
 function defaultStreamingProcessorMessageId(): number | undefined {
   try {
-    const processor: unknown = findSillyTavernContext(globalThis as typeof globalThis & Window)?.streamingProcessor;
-    const messageId = typeof processor === 'object' && processor !== null
-      ? (processor as { messageId?: unknown }).messageId
-      : undefined;
+    const messageId = readTavernStreamingMessageId(globalThis as typeof globalThis & Window);
     if (typeof messageId === 'number' && Number.isFinite(messageId)) {
       return messageId;
     }

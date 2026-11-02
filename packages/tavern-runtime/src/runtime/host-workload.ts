@@ -1,4 +1,4 @@
-import { findSillyTavernContext } from '../host-operations/host-window';
+import { snapshotTavernMemory } from '../host-operations/tavern-frame';
 
 type RecordValue = Readonly<Record<string, unknown>>;
 type WorkloadItem = Readonly<{
@@ -145,13 +145,13 @@ function summarize(
  * A null source means unavailable, while an empty available list has count 0.
  */
 function captureTavernWorkload(sourceWindow: Window, focus?: TavernWorkloadFocus) {
-  const context = findSillyTavernContext(sourceWindow);
-  if (context === null) return null;
-  const settings = record(context.extensionSettings);
+  const memory = snapshotTavernMemory(sourceWindow);
+  if (memory === null) return null;
+  const settings = record(memory.settings);
   const character = read(() => {
-    const characters = context.characters as Record<string | number, unknown> | undefined;
-    return typeof context.characterId === 'string' || typeof context.characterId === 'number'
-      ? record(characters?.[context.characterId]) : undefined;
+    const characters = memory.characters as Record<string | number, unknown> | undefined;
+    return typeof memory.characterId === 'string' || typeof memory.characterId === 'number'
+      ? record(characters?.[memory.characterId]) : undefined;
   });
   const characterData = record(character?.data);
   const extensions = record(characterData?.extensions);
@@ -161,22 +161,18 @@ function captureTavernWorkload(sourceWindow: Window, focus?: TavernWorkloadFocus
   const regexEnabled = Array.isArray(settings?.disabledExtensions)
     ? !settings.disabledExtensions.includes('regex') : null;
   const preset = read(() => {
-    if (typeof context.getPresetManager !== 'function') return null;
-    const value = (context.getPresetManager as () => unknown).call(context);
-    if (value == null) return { manager: null, name: null };
-    const manager = record(value);
-    if (manager === undefined) return null;
-    return typeof manager.getSelectedPresetName === 'function'
-      ? { manager, name: (manager.getSelectedPresetName as () => unknown).call(manager) } : null;
+    const state = memory.readPresetManager();
+    if (state.status === 'unavailable') return null;
+    if (state.status === 'none') return { manager: null, name: null };
+    return { manager: { apiId: state.apiId, readExtensionField: state.readExtensionField }, name: state.selectedName };
   });
-  // SillyTavern's readPresetExtensionField returns the existing memory field;
-  // it does not clone settings, issue a request, or load another preset.
+  // SillyTavern's preset extension field read returns the existing memory
+  // field; it does not clone settings, issue a request, or load another preset.
   const presetField = (path: string): unknown => {
     if (preset === null) return undefined;
     if (preset.manager === null || !preset.name) return [];
-    if (typeof preset.manager.readPresetExtensionField !== 'function') return undefined;
-    return (preset.manager.readPresetExtensionField as (options: { path: string }) => unknown)
-      .call(preset.manager, { path }) ?? [];
+    if (preset.manager.readExtensionField === null) return undefined;
+    return preset.manager.readExtensionField(path) ?? [];
   };
   const presetRegexAllowed = preset === null ? null : preset.manager === null ? false : included(
     record(settings?.preset_allowed_regex)?.[String(preset.manager.apiId)], preset.name,
@@ -192,7 +188,7 @@ function captureTavernWorkload(sourceWindow: Window, focus?: TavernWorkloadFocus
   const foundRegexIds = new Set<string>();
   const workload = {
     source: 'host-memory',
-    chatMessageCount: Array.isArray(context.chat) ? context.chat.length : null,
+    chatMessageCount: Array.isArray(memory.chat) ? memory.chat.length : null,
     regex: {
       global: read(() => summarize(settings === undefined ? undefined : settings.regex ?? [], 'regex', regexEnabled, focus, foundRegexIds)),
       character: read(() => summarize(characterData === undefined ? undefined : extensions?.regex_scripts ?? [], 'regex',

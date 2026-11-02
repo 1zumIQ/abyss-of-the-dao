@@ -1,6 +1,6 @@
 /**
  * Tavern host access shared by capture read scopes and native writers: the
- * SillyTavern context, raw-value copies, uncached persisted settings,
+ * frame's character memory, raw-value copies, uncached persisted settings,
  * character and Worldbook readers, and their projections. It holds no state;
  * each caller owns its requests, freshness and confirmation.
  */
@@ -15,8 +15,7 @@ import { z } from 'zod';
 
 import { controlEntryKindOf } from '../domain/durable-state';
 import { WorkshopTavernHostError, readAbortReason } from '../host-operations/errors';
-import { readSillyTavernContext, type SillyTavernContext } from '../host-operations/host-window';
-import { postTavernJson, type TavernResponseObserver } from '../host-operations/http';
+import type { TavernFrame, TavernResponseObserver } from '../host-operations/tavern-frame';
 
 const WORLD_BOOK_SECONDARY_LOGIC = [
   'and_any',
@@ -105,22 +104,20 @@ export function cloneHostValue<T>(sourceWindow: Window, value: T): T {
   }
 }
 
-export function getCurrentCharacterRegexState(sourceWindow: Window): Readonly<{
-  context: SillyTavernContext;
+export function getCurrentCharacterRegexState(frame: TavernFrame): Readonly<{
+  characters: unknown;
   characterId: string | number;
   avatar: string;
   character: Record<string, unknown>;
   regexes: unknown[];
 }> {
-  const context = readSillyTavernContext(sourceWindow);
-  const characterId = context.characterId;
+  const { characterId, characters } = frame.readCharacters();
   if (
     (typeof characterId !== 'string' && typeof characterId !== 'number')
     || (typeof characterId === 'number' && !Number.isFinite(characterId))
   ) {
     throw new WorkshopTavernHostError('character-unavailable', 'SillyTavern character is unavailable');
   }
-  const characters = context.characters;
   if (!isRecord(characters) && !Array.isArray(characters)) {
     throw new WorkshopTavernHostError('character-unavailable', 'SillyTavern character is unavailable');
   }
@@ -141,7 +138,7 @@ export function getCurrentCharacterRegexState(sourceWindow: Window): Readonly<{
     : [];
   const regexes = Array.isArray(scopedRegexes) ? scopedRegexes : [];
   return {
-    context,
+    characters,
     characterId,
     avatar: character.avatar,
     character,
@@ -202,18 +199,13 @@ export function parseCharacterWorldbookBindings(
 }
 
 export function createPersistedWorldbookStore(
-  sourceWindow: Window,
-  readSettings: PersistedSettingsReader = (signal) => readPersistedTavernSettings(sourceWindow, signal),
+  frame: TavernFrame,
+  readSettings: PersistedSettingsReader = (signal) => readPersistedTavernSettings(frame, signal),
 ): PersistedWorldbookStore {
   return Object.freeze({
     listNames: async (signal?: AbortSignal) => decodePersistedWorldbookNames(await readSettings(signal)),
-    read: (worldbookName: string, signal?: AbortSignal, onResponse?: TavernResponseObserver) => postTavernJson(
-      sourceWindow,
-      readSillyTavernContext(sourceWindow),
-      '/api/worldinfo/get',
-      { name: worldbookName },
-      signal,
-      onResponse,
+    read: (worldbookName: string, signal?: AbortSignal, onResponse?: TavernResponseObserver) => (
+      frame.fetchWorldbook(worldbookName, { signal, onResponse })
     ),
   });
 }
@@ -458,13 +450,10 @@ export function sameCharacterScriptsIgnoringRuntimeState(
  * (`src/panel/script/use_resolve_id_conflict.ts`), so new character script
  * IDs must avoid them.
  */
-export function readTavernHelperScopeScriptIds(
-  getScriptTrees: (...args: unknown[]) => unknown,
-  sourceWindow: Window,
-): readonly string[] {
+export function readTavernHelperScopeScriptIds(frame: TavernFrame): readonly string[] {
   const ids: string[] = [];
   for (const type of ['global', 'preset'] as const) {
-    const trees: unknown = getScriptTrees.call(sourceWindow, { type });
+    const trees: unknown = frame.readScriptTrees(type);
     if (!Array.isArray(trees)) {
       throw new WorkshopTavernHostError('schema-invalid', 'Tavern Helper scripts are incompatible');
     }
@@ -482,20 +471,12 @@ export function readTavernHelperScopeScriptIds(
 }
 
 export async function readPersistedCharacter(
-  sourceWindow: Window,
-  context: SillyTavernContext,
+  frame: TavernFrame,
   avatar: string,
   signal?: AbortSignal,
   onResponse?: TavernResponseObserver,
 ): Promise<unknown> {
-  return postTavernJson(
-    sourceWindow,
-    context,
-    '/api/characters/get',
-    { avatar_url: avatar },
-    signal,
-    onResponse,
-  );
+  return frame.fetchCharacter(avatar, { signal, onResponse });
 }
 
 function decodePersistedWorldbookNames(input: unknown): readonly string[] {
@@ -508,18 +489,11 @@ function decodePersistedWorldbookNames(input: unknown): readonly string[] {
 }
 
 export async function readPersistedTavernSettings(
-  sourceWindow: Window,
+  frame: TavernFrame,
   signal?: AbortSignal,
   onResponse?: TavernResponseObserver,
 ): Promise<unknown> {
-  return postTavernJson(
-    sourceWindow,
-    readSillyTavernContext(sourceWindow),
-    '/api/settings/get',
-    {},
-    signal,
-    onResponse,
-  );
+  return frame.fetchSettings({ signal, onResponse });
 }
 
 export function projectPersistedAdditionalBindings(

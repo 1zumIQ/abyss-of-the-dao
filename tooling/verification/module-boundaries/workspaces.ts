@@ -6,6 +6,7 @@ import type {
   AllowedEntryEdge,
   AllowedEntryFamily,
   AppEntryDefinition,
+  EntryClosure,
   ForbiddenImport,
   ModuleBoundaryConfig,
   PrivateAreaDefinition,
@@ -59,6 +60,18 @@ export type WorkspaceBoundaries = {
     workspace?: readonly string[];
     families?: Readonly<Record<string, readonly string[]>>;
   }>;
+  /**
+   * Public entries of this workspace whose complete value-import closure,
+   * dynamic imports included and type-only imports erased, stays inside
+   * `allowedRoots` and imports none of `forbiddenPackages`, however each file
+   * in it is reached. Allowed roots are project-relative and may lie outside
+   * the workspace.
+   */
+  entryClosures?: readonly Readonly<{
+    entry: string;
+    allowedRoots: readonly string[];
+    forbiddenPackages?: readonly string[];
+  }>[];
   srcTopLevelRoots?: readonly string[];
   strictSourceRoots?: readonly string[];
   retiredSourceRoots?: readonly string[];
@@ -233,6 +246,7 @@ function composeModuleBoundaryConfig(
   const exclusiveFamilies = new Set<string>();
   const familyForbiddenImports = new Map<string, readonly string[]>();
   const forbiddenImports: ForbiddenImport[] = [];
+  const entryClosures: EntryClosure[] = [];
   const areaOwners = new Map<string, string>();
 
   for (const { dir, boundaries } of workspaces) {
@@ -310,6 +324,20 @@ function composeModuleBoundaryConfig(
       members.push(...sourceIds.map((id) => ownArea(dir, id, `${familyId} member`)));
       familySources.set(familyId, members);
     }
+    for (const closure of boundaries.entryClosures ?? []) {
+      const entryId = ownArea(dir, closure.entry, 'entry closure');
+      const entry = publicEntries.find(({ id }) => id === entryId);
+      if (!entry) {
+        throw new Error(`${dir}/${workspaceBoundaryFile} entry closure ${closure.entry} is not a public entry.`);
+      }
+      entryClosures.push({
+        entryId: entry.id,
+        entryFiles: [entry.entryFile, ...(entry.additionalEntries ?? []).map(({ entryFile }) => entryFile)],
+        allowedRoots: closure.allowedRoots,
+        forbiddenPackages: closure.forbiddenPackages ?? [],
+        declaredBy: dir,
+      });
+    }
   }
 
   const registeredAreas: RegisteredAreas = { publicEntries, privateAreas };
@@ -364,5 +392,6 @@ function composeModuleBoundaryConfig(
     allowedEntryEdges,
     allowedEntryFamilies,
     forbiddenImports,
+    entryClosures,
   };
 }
