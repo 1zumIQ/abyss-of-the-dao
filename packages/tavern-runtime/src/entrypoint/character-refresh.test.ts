@@ -24,6 +24,14 @@ describe('Workshop native character refresh', () => {
     expect(refreshed).toEqual(['exact-avatar.png']);
   });
 
+  it('rejects a missing context as context-unavailable after one getContext()', async () => {
+    const getContext = vi.fn(() => null);
+    const outcome = resolveWorkshopTavernCharacterRefresh({ SillyTavern: { getContext } } as unknown as Window, window);
+
+    await expect(outcome).rejects.toMatchObject({ reason: 'context-unavailable' });
+    expect(getContext).toHaveBeenCalledOnce();
+  });
+
   it('rejects a missing native script without inventing a module URL', async () => {
     await expect(resolveWorkshopTavernCharacterRefresh(source({}), window))
       .rejects.toThrow('native script module is unavailable');
