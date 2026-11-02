@@ -2,7 +2,8 @@ import { runInNewContext } from 'node:vm';
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { HOST_READ_TIMEOUT_MS, diagnoseTavernHostFailure } from '../shared/diagnostics';
+import { HOST_READ_TIMEOUT_MS, HOST_WRITE_TIMEOUT_MS } from '../host-operations/errors';
+import { diagnoseTavernHostFailure } from '../shared/diagnostics';
 import { createSillyTavernWorkshopAdapter, WorkshopTavernMutationConflictError } from '../adapters';
 import { WorkshopBootstrapError } from './bootstrap-error';
 import { createWorkshopTavernOwnerBridge } from './owner-bridge';
@@ -1794,6 +1795,77 @@ describe('Workshop Tavern lifecycle bridge', () => {
         cause: { cause: { hostOperation: 'readWorkshopWorldbookSnapshot', worldbookName: 'Managed', timeoutMs: 30_000 } },
       });
       expect(write).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('cancels an expired pre-write read so a late index starts no Worldbook request', async () => {
+    vi.useFakeTimers();
+    try {
+      const write = vi.fn();
+      const requests: { pathname: string; signal: AbortSignal | undefined }[] = [];
+      let answerSettings!: () => void;
+      const fetch = vi.fn((pathname: string, init?: RequestInit) => {
+        requests.push({ pathname, signal: init?.signal ?? undefined });
+        if (pathname !== '/api/settings/get') return new Promise<never>(() => undefined);
+        // The index arrives only after the caller's deadline, unless the read was cancelled.
+        return new Promise<unknown>((resolve, reject) => {
+          init?.signal?.addEventListener('abort', () => reject(init.signal!.reason), { once: true });
+          answerSettings = () => resolve({ ok: true, json: async () => ({ world_names: ['Managed'] }) });
+        });
+      });
+      const adapter = createSillyTavernWorkshopAdapter(createWorkshopTavernOwnerBridge(withRequiredOwnerCapabilities(ownerSource({
+        createOrReplaceWorldbook: write,
+        fetch,
+        SillyTavern: { getContext: () => ({ getRequestHeaders: () => ({}) }) },
+      }))));
+      const outcome = adapter.replaceWorldbook('Managed', null, []).catch((error: unknown) => error);
+      await vi.advanceTimersByTimeAsync(HOST_READ_TIMEOUT_MS);
+      expect(await outcome).toMatchObject({ submission: 'not-submitted' });
+      expect(requests).toEqual([{ pathname: '/api/settings/get', signal: expect.objectContaining({ aborted: true }) }]);
+
+      answerSettings();
+      await vi.advanceTimersByTimeAsync(HOST_READ_TIMEOUT_MS);
+      expect(requests.map(({ pathname }) => pathname)).toEqual(['/api/settings/get']);
+      expect(write).not.toHaveBeenCalled();
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('fails an unconfirmed Worldbook save at the write deadline and stops observing it', async () => {
+    vi.useFakeTimers();
+    try {
+      const listeners = new Map<string, Set<(...args: unknown[]) => void>>();
+      const source = withRequiredOwnerCapabilities(ownerSource({
+        createOrReplaceWorldbook: vi.fn(async () => true),
+        fetch: vi.fn(async (pathname: string) => ({
+          ok: true,
+          json: async () => pathname === '/api/settings/get' ? { world_names: [] } : { entries: {} },
+        })),
+        SillyTavern: { getContext: () => ({ getRequestHeaders: () => ({}) }) },
+        eventOn: (event: string, listener: (...args: unknown[]) => void) => {
+          listeners.set(event, (listeners.get(event) ?? new Set()).add(listener));
+        },
+        eventRemoveListener: (event: string, listener: (...args: unknown[]) => void) => {
+          listeners.get(event)?.delete(listener);
+        },
+      }));
+      const adapter = createSillyTavernWorkshopAdapter(createWorkshopTavernOwnerBridge(source));
+      const outcome = adapter.replaceWorldbook('Managed', null, []).catch((error: unknown) => error);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(listeners.get('worldinfo_updated')?.size).toBe(1);
+
+      // SillyTavern never announces the save, so its outcome stays unknown.
+      await vi.advanceTimersByTimeAsync(HOST_WRITE_TIMEOUT_MS);
+      expect(await outcome).toMatchObject({
+        submission: 'unknown',
+        cause: { reason: 'host-operation-timeout', timeoutMs: HOST_WRITE_TIMEOUT_MS },
+      });
+      expect(listeners.get('worldinfo_updated')?.size ?? 0).toBe(0);
+      expect(vi.getTimerCount()).toBe(0);
     } finally {
       vi.useRealTimers();
     }

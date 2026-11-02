@@ -23,7 +23,8 @@ import { registerWorkshopOpenButtonEvent } from './open-button-event';
 import { createWorkshopTavernOwnerBridge } from './owner-bridge';
 import { resolveWorkshopTavernCharacterRefresh } from './character-refresh';
 import { registerWorkshopSlashCommand } from './slash-command';
-import { reportWorkshopTavernFailure } from '../runtime/console-diagnostics';
+import { createHostOperationScope } from '../host-operations/scope';
+import { workshopTavernFailureReporter } from '../runtime/console-diagnostics';
 import { showWorkshopBootstrapFailure } from './bootstrap-notice';
 
 const CONTROLLER_READY_TIMEOUT_MS = 20_000;
@@ -258,7 +259,9 @@ export async function bootstrapWorkshopTavern(
 export function runWorkshopTavernBootstrap(options: BootstrapOptions): void {
   const ready = bootstrapWorkshopTavern(options);
   const failed = (error: unknown): void => {
-    reportWorkshopTavernFailure('bootstrap', error);
+    // Each attempt to open is its own operation; one rejection seen by both
+    // paths is still reported once.
+    createHostOperationScope({ operation: 'bootstrap', reporter: workshopTavernFailureReporter }).fail(error);
     showWorkshopBootstrapFailure(options.sourceWindow, error);
   };
   const open = (): void => {

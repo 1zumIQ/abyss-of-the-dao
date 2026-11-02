@@ -1,8 +1,6 @@
-import { WorkshopTavernHostError } from './diagnostics';
+import { WorkshopTavernHostError, readAbortReason } from './errors';
+import { isHostRecord as isRecord } from './values';
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
 
 function persistenceFailure(
   reason: ConstructorParameters<typeof WorkshopTavernHostError>[0],
@@ -214,11 +212,9 @@ export async function postTavernJson(
   if (typeof response.json !== 'function') {
     throw persistenceFailure('host-response-invalid', 'SillyTavern persistence was not confirmed', pathname, startedAt);
   }
-  const bodyFailure = (cause: unknown): WorkshopTavernHostError => {
-    // Cancelling a read also interrupts its body; that is not a malformed response.
-    if (signal?.aborted === true) {
-      return persistenceFailure('host-request-failed', 'SillyTavern request was cancelled', pathname, startedAt, { cause });
-    }
+  const bodyFailure = (cause: unknown): unknown => {
+    // Cancelling a read also interrupts its body; its owner's reason says why.
+    if (signal?.aborted === true) return readAbortReason(signal);
     if (cause instanceof WorkshopTavernHostError) return cause;
     // A body stream that errors (a dropped connection, a length mismatch) is a
     // failed transfer, not undecodable JSON.
@@ -300,11 +296,9 @@ export async function postTavern(
   try {
     response = await fetch.call(sourceWindow, pathname, request);
   } catch (cause) {
-    throw persistenceFailure(
-      'host-request-failed',
-      signal?.aborted === true ? 'SillyTavern request was cancelled' : 'SillyTavern request failed',
-      pathname, startedAt, { cause },
-    );
+    // A cancelled request is its owner's ending or deadline, not a host failure.
+    if (signal?.aborted === true) throw readAbortReason(signal);
+    throw persistenceFailure('host-request-failed', 'SillyTavern request failed', pathname, startedAt, { cause });
   }
   if (
     !isRecord(response)
