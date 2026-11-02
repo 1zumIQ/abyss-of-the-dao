@@ -1749,6 +1749,23 @@ describe('Workshop Tavern parent host', () => {
     expect(reader).toHaveBeenCalledTimes(3);
   });
 
+  it('keeps current content when a superseded legacy read finishes afterward', async () => {
+    let finishStale!: (content: ReturnType<typeof runtimeContent>) => void;
+    const stale = new Promise<ReturnType<typeof runtimeContent>>((resolve) => { finishStale = resolve; });
+    vi.spyOn(workshopController, 'readWorkshopTavernRuntimeContent')
+      .mockReturnValueOnce(stale)
+      .mockResolvedValue(runtimeContent([runtimeCharacter('新角色', 'current')]));
+    let saved: (name: unknown) => void = () => undefined;
+    installBridge(undefined, undefined, undefined, (listener) => { saved = listener; });
+    const runtime = installWorkshopTavernHost(registration('release-1'));
+    saved('Primary');
+    expect(Object.keys((await runtime.api.getImages()).data.entities)).toEqual(['新角色']);
+
+    finishStale(runtimeContent([runtimeCharacter('旧角色', 'stale')]));
+    await stale;
+    expect(Object.keys((await runtime.api.getImages()).data.entities)).toEqual(['新角色']);
+  });
+
   it('replaces a prepared generation with the names its World Info scan saw', async () => {
     const character = runtimeCharacter('预备角色', 'prepared');
     let content = runtimeContent([character]);

@@ -146,6 +146,7 @@ type ContentRuntimeAttemptResult =
 
 type ContentRuntimeAttempt = Readonly<{
   completion: Promise<ContentRuntimeAttemptResult>;
+  cancellation: AbortController;
   settle(result: ContentRuntimeAttemptResult): void;
 }>;
 
@@ -800,7 +801,7 @@ function createContentRuntimeAttempt(): ContentRuntimeAttempt {
   const completion = new Promise<ContentRuntimeAttemptResult>((resolve) => {
     settle = resolve;
   });
-  return Object.freeze({ completion, settle });
+  return Object.freeze({ completion, cancellation: new AbortController(), settle });
 }
 
 function entryIndexStateKey(result: ContentRuntimeAttemptResult): string | null {
@@ -835,6 +836,8 @@ function beginContentRuntimeAttempt(state: HostState): ContentRuntimeAttempt {
   const attempt = createContentRuntimeAttempt();
   state.contentRuntimeAttempt = attempt;
   state.contentRuntime.clear();
+  // A superseded read must not keep its HTTP requests alive beside the new one.
+  previous.cancellation.abort();
   previous.settle(Object.freeze({ status: 'superseded' }));
   return attempt;
 }
@@ -932,7 +935,7 @@ async function refreshContentRuntime(state: HostState): Promise<void> {
   let content: WorkshopTavernRuntimeContent;
   try {
     const adapter = createSillyTavernWorkshopAdapter(state.bridge);
-    content = await readWorkshopTavernRuntimeContent(adapter);
+    content = await readWorkshopTavernRuntimeContent(adapter, attempt.cancellation.signal);
   } catch (error) {
     if (attempt !== state.contentRuntimeAttempt) return;
     state.contentRuntime.clear();
