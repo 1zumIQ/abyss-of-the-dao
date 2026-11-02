@@ -29,6 +29,7 @@ const tavernActionMessages = defineMessages({
     'finalVerificationUnfinished': 'Content was written, but final verification did not finish; read the current character again to verify the result.',
     'finalVerificationDrifted': 'Content was written, but the saved state differs from the installation target. Something may have changed it after the write, including a script or plugin. Tavern may hold a partial change; read the current character again and preview it before applying.',
     'preflightUnfinished': 'Apply preflight did not finish. Tavern content was not modified. Read the current character again and retry.',
+    'writeConfirmationTimedOut': 'Saving could not be confirmed in time. Further changes stopped, but Tavern may still finish the pending operation. Another save is blocked until it ends. Keep Tavern open, then read the current character again to verify the result.',
     'runtimeVerificationFailed': 'The current Tavern runtime could not complete security verification. Nothing was applied; retry, and include diagnostics in feedback if it still fails.',
     'partialChange': ' Local state may have changed partially.',
     'diagnostic': ' Diagnostic stage: {stage}{field}{reason}.',
@@ -174,6 +175,7 @@ const tavernActionMessages = defineMessages({
     'finalVerificationUnfinished': '内容已写入，但最终核对未能完成；请重新读取当前角色确认结果。',
     'finalVerificationDrifted': '内容已写入，但已保存的状态与安装目标不一致。写入之后可能有其他脚本或插件改动了它。酒馆中可能存在部分修改；请重新读取当前角色并预览后再应用。',
     'preflightUnfinished': '应用前检查未完成，本次尚未修改酒馆内容。请重新读取当前角色后再试。',
+    'writeConfirmationTimedOut': '保存未能及时确认，后续调整已停止，但酒馆仍可能完成当前操作。在操作结束前已阻止再次保存；请保持酒馆开启，结束后重新读取当前角色确认结果。',
     'runtimeVerificationFailed': '当前 Tavern 运行环境未能完成安全校验，本次尚未应用；请重试，若仍失败，请提供诊断信息反馈问题。',
     'partialChange': ' 本地状态可能已部分改变。',
     'diagnostic': ' 诊断阶段：{stage}{field}{reason}。',
@@ -424,6 +426,10 @@ export function presentWorkshopTavernActionError(
     return failed(text(error.interruptedOperation === 'apply' ? 'sessionEndedDuringApply' : 'sessionEnded'));
   }
   if (!(error instanceof WorkshopTavernBridgeActionError)) return failed(text('unfinished'));
+  if (error.partial && error.diagnostic?.stage === 'apply-write'
+    && error.diagnostic.reason === 'host-operation-timeout') {
+    return failed(text('writeConfirmationTimedOut')) + formatDiagnostic(error.diagnostic, text);
+  }
   if (
     error.controllerCode === 'partial-apply'
     && error.diagnostic?.stage === 'apply-final-verification'
