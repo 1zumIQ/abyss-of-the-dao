@@ -12,6 +12,17 @@ import {
 } from './tavern-diagnostics';
 
 describe('Tavern action failure presentation', () => {
+  it('explains pending writes and retry restrictions after a timeout', () => {
+    const failure = new WorkshopTavernBridgeActionError('partial-apply', true, {
+      stage: 'apply-write', field: 'worldbook', reason: 'host-operation-timeout',
+    });
+    const message = presentWorkshopTavernActionError('apply', failure);
+    expect(message).toMatch(/may still finish/);
+    expect(message).toMatch(/another save is blocked until it ends/i);
+    expect(message).toMatch(/read the current character again/i);
+    expect(presentWorkshopTavernActionError('apply', failure, 'zh')).toMatch(/阻止.*再次保存/);
+  });
+
   it('requires verification after an apply acknowledgement times out', () => {
     const message = presentWorkshopTavernActionError('apply',
       new WorkshopTavernBridgeActionError('apply-outcome-unknown', true));
