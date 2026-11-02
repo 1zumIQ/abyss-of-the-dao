@@ -1,0 +1,232 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import { waitForHostState } from './deadline';
+import { createHostOperationScope } from './scope';
+import { connectTavernHost } from './tavern-host';
+
+const installedKeys = ['SillyTavern', 'TavernHelper', 'eventEmit', 'fetch', 'toastr', 'Mvu'] as const;
+
+afterEach(() => {
+  vi.useRealTimers();
+  for (const key of installedKeys) { Reflect.deleteProperty(window, key); Reflect.deleteProperty(window.parent, key); }
+  document.body.replaceChildren();
+});
+
+function deferred<T = void>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((settle) => { resolve = settle; });
+  return { promise, resolve };
+}
+
+function installTavern() {
+  const listeners = new Map<string, Set<(...args: unknown[]) => void>>();
+  const context = {
+    chat: [] as unknown[],
+    chatMetadata: {} as Record<string, unknown>,
+    getCurrentChatId: () => 'chat-one',
+    getRequestHeaders: () => ({ 'Content-Type': 'application/json' }),
+    eventSource: {
+      on: (event: string, listener: (...args: unknown[]) => void) => {
+        const set = listeners.get(event) ?? new Set();
+        set.add(listener); listeners.set(event, set);
+      },
+      removeListener: (event: string, listener: (...args: unknown[]) => void) => { listeners.get(event)?.delete(listener); },
+    },
+    saveChat: vi.fn(async (): Promise<void> => undefined),
+  };
+  const helper = {
+    generate: vi.fn(async (): Promise<unknown> => 'first turn'),
+    stopGenerationById: vi.fn(),
+  };
+  const eventEmit = vi.fn(async () => undefined);
+  const fetch = vi.fn((_path: string, _init: RequestInit): Promise<Response> => new Promise(() => undefined));
+  Object.assign(window, { SillyTavern: { getContext: () => context }, TavernHelper: helper, eventEmit, fetch });
+  return { context, helper, eventEmit, fetch, listeners };
+}
+
+describe('Tavern host connection', () => {
+  it('connects a nested script frame to the outermost Tavern window', () => {
+    installTavern();
+    const element = document.createElement('iframe');
+    document.body.append(element);
+    const frame = element.contentWindow!;
+    // Tavern Helper projects SillyTavern into each message iframe.
+    Object.assign(frame, { SillyTavern: Reflect.get(window, 'SillyTavern') });
+    // Vitest's global differs from the jsdom window a frame reaches as its parent.
+    Object.assign(frame.parent, { SillyTavern: Reflect.get(window, 'SillyTavern') });
+
+    expect(connectTavernHost(frame).window === frame.parent).toBe(true);
+  });
+
+  it('reports a window without Tavern as an unavailable host capability', () => {
+    expect(() => connectTavernHost(window)).toThrow(expect.objectContaining({ reason: 'host-capability-unavailable' }));
+  });
+
+  it('names each read in its timeout and cancels the request', async () => {
+    vi.useFakeTimers();
+    const tavern = installTavern();
+    const host = connectTavernHost(window, { readTimeoutMs: 50 });
+    const scope = createHostOperationScope({ operation: 'opening start' });
+    const read = expect(host.readChatFile(scope, { characterName: 'card', chatId: 'chat-one', avatar: 'card.png' }))
+      .rejects.toMatchObject({ reason: 'host-operation-timeout', hostOperation: 'readChatFile', timeoutMs: 50 });
+    await vi.advanceTimersByTimeAsync(50);
+    await read;
+    expect(tavern.fetch.mock.calls[0]?.[1].signal?.aborted).toBe(true);
+    expect(scope.ended).toBe(false);
+  });
+
+  it('stops an unfinished generation when its operation ends, but not a finished one', async () => {
+    const tavern = installTavern();
+    const host = connectTavernHost(window);
+    const finished = createHostOperationScope({ operation: 'opening start' });
+    await expect(host.generate(finished, 'attempt-1', { user_input: 'begin' })).resolves.toBe('first turn');
+    expect(tavern.helper.generate).toHaveBeenCalledWith({ user_input: 'begin', generation_id: 'attempt-1' });
+    expect(tavern.helper.stopGenerationById).not.toHaveBeenCalled();
+
+    tavern.helper.generate.mockReturnValueOnce(new Promise(() => undefined));
+    const ended = createHostOperationScope({ operation: 'opening start' });
+    const generation = host.generate(ended, 'attempt-2', {});
+    ended.end('session-invalid');
+    await expect(generation).rejects.toMatchObject({ ending: 'session-invalid' });
+    expect(tavern.helper.stopGenerationById).toHaveBeenCalledWith('attempt-2');
+  });
+
+  it('stops a generation that outlives its deadline', async () => {
+    vi.useFakeTimers();
+    const tavern = installTavern();
+    tavern.helper.generate.mockReturnValueOnce(new Promise(() => undefined));
+    const scope = createHostOperationScope({ operation: 'opening start' });
+    const generation = expect(connectTavernHost(window).generate(scope, 'attempt-3', {}, { timeoutMs: 100 }))
+      .rejects.toMatchObject({ reason: 'host-operation-timeout', hostOperation: 'generate' });
+    await vi.advanceTimersByTimeAsync(100);
+    await generation;
+    expect(tavern.helper.stopGenerationById).toHaveBeenCalledWith('attempt-3');
+    expect(scope.ended).toBe(false);
+  });
+
+  it('waits for MVU to initialize before a reply it must process, within its deadline', async () => {
+    vi.useFakeTimers();
+    installTavern();
+    const host = connectTavernHost(window, { readTimeoutMs: 1_000 });
+    const ready = host.waitForMvu(createHostOperationScope({ operation: 'opening start' }));
+    await vi.advanceTimersByTimeAsync(300);
+    Object.assign(window, { Mvu: {} });
+    await vi.advanceTimersByTimeAsync(100);
+    await expect(ready).resolves.toBeUndefined();
+
+    Reflect.deleteProperty(window, 'Mvu');
+    const missing = expect(host.waitForMvu(createHostOperationScope({ operation: 'opening start' })))
+      .rejects.toMatchObject({ reason: 'host-operation-timeout', hostOperation: 'waitForMvu' });
+    await vi.advanceTimersByTimeAsync(1_000);
+    await missing;
+  });
+
+  it('validates MVU commands through its own frame event', async () => {
+    const tavern = installTavern();
+    const host = connectTavernHost(window);
+    const variables = { stat_data: {} };
+    const commands = [{ type: 'set' }];
+    await host.validateMvuCommands(createHostOperationScope({ operation: 'opening start' }), variables, commands);
+    expect(tavern.eventEmit).toHaveBeenCalledWith('mag_command_parsed_for_zod', variables, commands);
+  });
+
+  it('observes chat changes only while its operation lasts', () => {
+    const tavern = installTavern();
+    const host = connectTavernHost(window);
+    const scope = createHostOperationScope({ operation: 'creator session' });
+    const listener = vi.fn();
+    host.onChatChanged(scope, listener);
+    for (const notify of tavern.listeners.get('chat_id_changed') ?? []) notify();
+    scope.end('disposed');
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect(tavern.listeners.get('chat_id_changed')?.size).toBe(0);
+  });
+});
+
+describe('exclusive Tavern operations', () => {
+  it('shares a running operation with callers from any frame', async () => {
+    installTavern();
+    const running = deferred();
+    const scope = createHostOperationScope({ operation: 'opening start' });
+    const first = connectTavernHost(window).exclusive(scope, 'chat-one', () => running.promise);
+    const joiner = createHostOperationScope({ operation: 'opening start' });
+    expect(connectTavernHost(window).exclusive(joiner, 'chat-one', async () => undefined)).toBe(first);
+    expect(joiner.ended).toBe(true);
+    running.resolve();
+    await first;
+  });
+
+  it('releases the key as its operation settles when no write is pending', async () => {
+    installTavern();
+    const host = connectTavernHost(window);
+    await host.exclusive(createHostOperationScope({ operation: 'opening start' }), 'chat-one', async () => undefined);
+    const next = vi.fn(async () => undefined);
+    await host.exclusive(createHostOperationScope({ operation: 'maintenance' }), 'chat-one', next);
+    expect(next).toHaveBeenCalledOnce();
+  });
+
+  it('keeps the key across frames until a write whose wait expired settles', async () => {
+    vi.useFakeTimers();
+    const tavern = installTavern();
+    const save = deferred();
+    tavern.context.saveChat.mockReturnValueOnce(save.promise);
+    const host = connectTavernHost(window, { writeTimeoutMs: 50 });
+    const scope = createHostOperationScope({ operation: 'opening start' });
+    const first = host.exclusive(scope, 'chat-one', () => host.saveChat(scope));
+    const timedOut = expect(first).rejects.toMatchObject({ reason: 'host-operation-timeout', writeTarget: 'chat-save' });
+    await vi.advanceTimersByTimeAsync(50);
+    await timedOut;
+
+    // Another script frame of the same Tavern window shares the key, and
+    // learns that a write is unconfirmed instead of the finished outcome.
+    const other = connectTavernHost(window);
+    const joiner = createHostOperationScope({ operation: 'opening resume' });
+    const blocked = vi.fn(async () => undefined);
+    await expect(other.exclusive(joiner, 'chat-one', blocked)).rejects.toMatchObject({
+      reason: 'host-operation-timeout', message: expect.stringContaining('still unconfirmed'),
+    });
+    expect(joiner.ended).toBe(true);
+    expect(blocked).not.toHaveBeenCalled();
+
+    save.resolve();
+    await vi.advanceTimersByTimeAsync(0);
+    const next = vi.fn(async () => undefined);
+    await other.exclusive(createHostOperationScope({ operation: 'opening resume' }), 'chat-one', next);
+    expect(next).toHaveBeenCalledOnce();
+    expect(tavern.context.saveChat).toHaveBeenCalledOnce();
+  });
+
+  it('never aborts a submitted write when its operation ends', async () => {
+    const tavern = installTavern();
+    const save = deferred();
+    tavern.context.saveChat.mockReturnValueOnce(save.promise);
+    const host = connectTavernHost(window);
+    const scope = createHostOperationScope({ operation: 'opening start' });
+    const write = host.saveChat(scope);
+    await Promise.resolve();
+    scope.end('superseded');
+    let settled = false;
+    void write.then(() => { settled = true; });
+    await Promise.resolve();
+    expect(settled).toBe(false);
+    save.resolve();
+    await write;
+    await expect(host.saveChat(scope)).rejects.toMatchObject({ ending: 'superseded' });
+  });
+});
+
+describe('host state waits', () => {
+  it('returns the first observed state and releases its timer when its operation ends', async () => {
+    vi.useFakeTimers();
+    const scope = createHostOperationScope({ operation: 'opening start' });
+    let polls = 0;
+    const ready = waitForHostState(scope, { hostOperation: 'waitForMvuReply' }, () => (++polls === 3 ? 'parsed' : undefined));
+    await vi.advanceTimersByTimeAsync(200);
+    await expect(ready).resolves.toBe('parsed');
+
+    const waiting = waitForHostState(scope, { hostOperation: 'waitForMvuReply' }, () => undefined);
+    scope.end('cancelled');
+    await expect(waiting).rejects.toMatchObject({ ending: 'cancelled' });
+    expect(vi.getTimerCount()).toBe(0);
+  });
+});
