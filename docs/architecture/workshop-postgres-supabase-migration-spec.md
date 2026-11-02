@@ -1,18 +1,18 @@
 # Workshop Production PostgreSQL Migration to Alibaba Cloud RDS
 
-> **Historical plan:** The status, target and migration counts below describe
-> the 2026-10-16 preparation, not current Production. The 2026-10-31
+> **Historical plan:** The target and migration counts below describe the
+> 2026-10-16 preparation, not current Production. The 2026-10-31
 > [release runbook](https://github.com/1zumIQ/abyss-of-the-dao/issues/393)
 > records RDS as the Production maintenance target; the
 > [release acceptance](https://github.com/1zumIQ/abyss-of-the-dao/issues/391#issuecomment-6542402218)
-> reports five migrations pending at its checked commit. The repository now
-> contains later migrations beyond the historical 16-entry plan. This record
-> alone does not establish the cutover time, final journal, or current target;
-> verify the target and journal through the authorized release procedure before
-> using any commands below.
+> reports five migrations pending at its checked commit, and the repository now
+> contains later migrations beyond the historical 16-entry plan. The
+> [2026-10-22 cutover record](#2026-10-22-production-cutover-record) below owns
+> the authorized transfer and cutover evidence; verify the current target and
+> journal through the authorized release procedure before using any commands below.
 
-Status: phase A is verified locally. The Supabase project has been removed; retain its existing RDS PostgreSQL 17 instance as the Production candidate. B0 records original provisioning, B8 the read-only inventory, and B9–B11 the authorized cleanup and current retained-object baseline. Release the new application and complete all 16 migrations on Neon Production before rehearsing the database move. The post-release commit/artifact and journal remain to be recorded. Native backup-failure coverage remains an open gap, and native recovery rehearsal is deferred. No business restoration or production database cutover has occurred.
-Created: 2026-10-16. Last updated: 2026-10-17.
+Status: Production data was transferred and verified on 2026-10-22. The stable Production Hyperdrive targets the existing plain RDS PostgreSQL 17 instance; native Hyperdrive, production HTTP, and Queue checks passed, and Flagship, Cron, and Queue processing were restored. Preview and local development retain Neon. All 16 migrations and business history were preserved. Native backup-failure coverage and native recovery acceptance remain open; the historical provisioning and cleanup evidence below is retained.
+Created: 2026-10-16. Last updated: 2026-11-01.
 
 The accepted approach uses PostgreSQL 17 and a planned, short write outage, prioritizing simplicity and reliability. Move Production PostgreSQL from Neon to the existing Alibaba Cloud RDS PostgreSQL instance, verified as PostgreSQL 17.11 with database `supabase_db`. Keep the existing Neon Preview database for Preview and local development. Supabase services are no longer part of the target; do not rebuild or self-host them for this migration. Retain the database name and this document's existing path to avoid unnecessary configuration and link changes.
 
@@ -543,6 +543,18 @@ Before scheduling Production, agree on recovery objectives (RPO/RTO), the maximu
 
 The window includes draining, final export/transfer, restore, verification, switching, and rollback allowance. Database size alone does not establish it. If rehearsal exceeds the acceptable window, adjust the process/window first; logical replication requires a separate reviewed plan rather than an improvised cutover change.
 
+## 2026-10-22 Production cutover record
+
+The authorized transfer preserved all 45 tables (44 business tables plus the migration journal), 78,697 rows, four sequence states, and all 16 migration records. Exact per-table content hashes and the business catalog matched. Ownership was mapped to `workshop_owner`; existing defaults grant the application only its prepared `workshop_runtime` rights. A real runtime update rolled back successfully, while runtime DDL and journal mutations were rejected. The custom archive SHA-256 is `e700eb37c2f3a8e4e8da971dbababccd351d8f9560d8bfd0e0a9454456f67f8d`.
+
+The stable Production Hyperdrive `730ee51c44634c32842d9e398dd52d5b` was retargeted to the existing plain RDS PostgreSQL endpoint, database `supabase_db`, role `workshop_runtime`, with query caching disabled, a 32-connection origin limit, `verify-full`, and the prepared CA/client certificate. Keeping this ID preserves both the live binding and the repository/Workers Builds configuration. The prepared candidate Hyperdrive `a83f13d5e8c142d69c6897c914bbc506` remains a separate connection configuration for the same database; it is not the live Worker binding. Preview remains on `6b1b4100c5ed44729f85372639074d42` and Neon.
+
+Production maintenance now reads the RDS owner connection and explicit TLS/target identity from `.env.database.production`. The runtime connection metadata identifies the active Production Hyperdrive. The obsolete direct `STORAGE_PROD_DATABASE_URL` was removed from the Worker and the local Cloudflare deployment file; Workers Builds has no separate database connection variable. Authentication/session/HMAC/signing configuration, R2, Redis, queues, Workflows, and the active application code version were preserved.
+
+After the Production pool restart at 17:02:49 UTC, native Cloudflare checks opened fresh RDS backend sessions as `workshop_runtime` with TLS 1.3 and the matching client CN, reading 144 profiles and 265 packages in read-only transactions. All three Production readiness endpoints returned 204, public browsing returned 200, and the authenticated creation dashboard loaded. Flagship reopened at 17:06:05 UTC; all four Queue deliveries and both original Cron expressions were restored at 17:08:21 UTC. One standard `card_manifest_reconciliation` message completed with Queue outcome `ok`; the main Queue returned to zero backlog. The restored ten-minute Cron executed at 17:20 UTC with outcome `ok`. The 12 pre-existing metadata DLQ messages remain retained and were not replayed. A source readback after reopening found unchanged Neon write counters and no other source clients.
+
+Private operator receipts, configuration backups, and the archive remain outside Git under the operator's protected task directories. Full `pnpm check`, the Cloudflare build, and the active Production maintenance preflight passed. Native backup-failure coverage and native recovery acceptance remain the existing recorded limitations; this cutover does not replace those acceptance results.
+
 ## 6. Phase D: production cutover and rollback
 
 ### D1. Ordered cutover
@@ -639,7 +651,7 @@ Preview and active Production maintenance use their local database files. RDS ca
 - [x] C1 historical inventory: pre-release Production provenance and its 15-entry journal recorded; candidate usage inspected. The release-first order supersedes that baseline selection.
 - [ ] C1 current prerequisites: normal new-version release on Neon with all 16 migrations is healthy; actual commit/artifact/journal, independent Flagship binding and candidate-use confirmation are recorded.
 - [ ] C: one logical migration rehearsal passes restore/data/permission checks, representative application paths and writer-control/rollback checks; C5 records the results and window.
-- [ ] D: authorized production cutover succeeds; only the new database accepts production writes; Preview remains on its original Neon database.
+- [x] D: authorized production cutover completed on 2026-10-22; only the new database accepts production writes and Preview remains on its original Neon database. The [cutover record](#2026-10-22-production-cutover-record) owns the transfer, connection, and observation evidence.
 - [ ] Observation completes; architecture documents describe the verified deployed state; any old-production retirement is recorded separately.
 
 Phase A and its scope refinement were verified on 2026-10-16 in the local working tree based on `c7279000eaa3`:
