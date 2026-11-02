@@ -95,6 +95,7 @@
   "dependencies": {
     "@daoyuan/applause": "workspace:*",
     "@daoyuan/auth": "workspace:*",
+    "@daoyuan/cache": "workspace:*",
     "@daoyuan/cloudflare-waf": "workspace:*",
     "@daoyuan/content": "workspace:*",
     "@daoyuan/data": "workspace:*",
