@@ -329,7 +329,7 @@ export const EntryEditor = memo(function EntryEditor({
       />
 
       {variant === 'full' ? (
-        <details className="c-ed-disclosure c-ed-disclosure--boxed c-entries-json" onToggle={(event) => setJsonOpen(event.currentTarget.open)}>
+        <details className="c-disclosure c-disclosure--boxed c-entries-json" onToggle={(event) => setJsonOpen(event.currentTarget.open)}>
           <summary>{translateCopy("entryeditor.viewEntryDataReadOnly")}</summary>
           {jsonOpen ? <pre className="c-mono">{entryJson}</pre> : null}
         </details>

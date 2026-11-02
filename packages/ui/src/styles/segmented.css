@@ -3,12 +3,15 @@
    buttons with aria-pressed, tabs with aria-selected, toggle items with data-state); .c-icon-segment
    below holds icon options with a sliding indicator. Both read the --segment-* tokens. */
 .c-segmented {
+  --segmented-padding: 0.1875rem;
+  --segmented-gap: 0.125rem;
+
   display: inline-flex;
   max-width: 100%;
   /* All options fill the common row height, including when a label wraps. */
   align-items: stretch;
-  gap: 0.125rem;
-  padding: 0.1875rem;
+  gap: var(--segmented-gap);
+  padding: var(--segmented-padding);
   overflow-x: auto;
   border: 0.0625rem solid var(--segment-track-border);
   border-radius: var(--radius-full);
@@ -22,11 +25,13 @@
 }
 
 .c-segmented__item {
+  position: relative;
   display: inline-flex;
   flex: 0 0 auto;
   align-items: center;
   justify-content: center;
   gap: 0.375rem;
+  /* With the track padding and border this makes the shared 2.25rem control height. */
   min-height: 1.75rem;
   padding: 0 0.75rem;
   border: 0;
@@ -43,6 +48,37 @@
     color 160ms ease,
     background-color 160ms ease,
     box-shadow 160ms ease;
+}
+
+/* Like icon and scope segments, the whole track is the target: each option's hit area reaches the
+   track's padding edge and meets its neighbours across the gap. The track clips at that edge. */
+.c-segmented__item::before {
+  position: absolute;
+  inset: calc(var(--segmented-padding) * -1) calc(var(--segmented-gap) / -2);
+  content: "";
+}
+
+.c-segmented__item:first-child::before {
+  inset-inline-start: calc(var(--segmented-padding) * -1);
+}
+
+.c-segmented__item:last-child::before {
+  inset-inline-end: calc(var(--segmented-padding) * -1);
+}
+
+/* A filling track spans its container and shares it equally between options; long labels wrap
+   inside their option instead of scrolling the track. */
+.c-segmented--fill {
+  width: 100%;
+}
+
+.c-segmented--fill > .c-segmented__item {
+  flex: 1 1 0;
+  min-width: 0;
+  padding-block: var(--space-1);
+  line-height: 1.25;
+  text-align: center;
+  white-space: normal;
 }
 
 @media (hover: hover) and (pointer: fine) {

@@ -20,7 +20,7 @@ export function DiffSummary({
   return (
     <ReviewSection
       actions={(
-        <Badge variant={diff.isInitialRelease ? 'secondary' : 'outline'}>
+        <Badge variant="outline">
           {diff.isInitialRelease ? translateCopy("reviewdiffsummary.firstPublication") : translateCopy("reviewdiffsummary.comparedWithPreviousVersion")}
         </Badge>
       )}

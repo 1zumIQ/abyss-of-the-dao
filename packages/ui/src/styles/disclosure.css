@@ -1,0 +1,96 @@
+/* Collapsible groups share one chevron summary. The boxed variant frames a group that stands alone;
+   the plain one separates groups inside a form or panel. Summaries reach the touch target height,
+   and the shared mobile control height in mobile layouts. */
+.c-disclosure > summary {
+  position: relative;
+  display: flex;
+  min-height: var(--touch-target-min-size);
+  align-items: center;
+  gap: var(--space-2);
+  padding-inline-start: 1.5rem;
+  color: var(--text);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  list-style: none;
+  cursor: pointer;
+}
+
+.c-disclosure > summary::-webkit-details-marker {
+  display: none;
+}
+
+.c-disclosure > summary::before {
+  position: absolute;
+  inset-inline-start: 0.25rem;
+  width: 0.45rem;
+  height: 0.45rem;
+  border-inline-end: 0.1rem solid currentColor;
+  border-block-end: 0.1rem solid currentColor;
+  color: var(--text-faint);
+  content: "";
+  transform: rotate(-45deg);
+  transition: transform 160ms ease;
+}
+
+.c-disclosure[open] > summary::before {
+  transform: rotate(45deg);
+}
+
+.c-disclosure > summary:focus-visible {
+  outline: 0.125rem solid var(--ring);
+  outline-offset: -0.125rem;
+}
+
+.c-disclosure--boxed {
+  min-width: 0;
+  overflow: hidden;
+  border: 0.0625rem solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--panel-soft);
+}
+
+.c-disclosure--boxed > summary {
+  padding: var(--space-2) var(--space-4) var(--space-2) 2.5rem;
+}
+
+.c-disclosure--boxed > summary::before {
+  inset-inline-start: var(--space-4);
+}
+
+.c-disclosure--boxed > summary:hover {
+  background: var(--panel-raised);
+}
+
+.c-disclosure--boxed[open] > summary {
+  border-block-end: 0.0625rem solid var(--line);
+}
+
+/* Optional content wrapper; inside a box it keeps the frame's inline padding. */
+.c-disclosure__body {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-3);
+  padding-block: var(--space-2) var(--space-3);
+}
+
+.c-disclosure--boxed > .c-disclosure__body {
+  padding: var(--space-3) var(--space-4) var(--space-4);
+}
+
+@media (max-width: 40rem) {
+  .c-disclosure > summary {
+    min-height: var(--control-block-size-mobile);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .c-disclosure > summary::before {
+    transition: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .c-disclosure--boxed {
+    border-color: CanvasText;
+  }
+}
