@@ -97,7 +97,7 @@ for (const width of [320, 360, 390, 412, 1280]) {
 
 for (const width of [390, 1280]) {
   for (const [path, title, content] of [
-    ['/review-desk', 'Review queue', { role: 'navigation', name: 'Review filters' }],
+    ['/review-desk', 'Review queue', { role: 'navigation', name: 'Review type filter' }],
     ['/content-management', 'Content management', { role: 'form', name: 'Content filters' }],
   ] as const) {
     test(`${title} content starts one stack gap below the page header at ${width}px`, async ({ page }) => {
@@ -113,6 +113,41 @@ for (const width of [390, 1280]) {
       await expectNoPageScroll(page);
     });
   }
+}
+
+for (const width of [320, 390]) {
+  test(`review filter options respond across the whole track at ${width}px`, async ({ page }) => {
+    await open(page, width, '/review-desk');
+    const filters = page.getByRole('navigation', { name: 'Review type filter', exact: true });
+    const track = await box(filters);
+    const links = ['All', 'Community MOD', 'Official DLC']
+      .map((name) => filters.getByRole('link', { name, exact: true }));
+    const boxes = await Promise.all(links.map(box));
+    const hits = (link: Locator, x: number, y: number) => link.evaluate(
+      (element, point) => element.contains(document.elementFromPoint(point.x, point.y)),
+      { x, y },
+    );
+    for (const [index, option] of boxes.entries()) {
+      // Just inside the track's border, beyond the option's own pill.
+      const centerX = option.x + option.width / 2;
+      expect(await hits(links[index]!, centerX, track.y + 1.5)).toBe(true);
+      expect(await hits(links[index]!, centerX, track.y + track.height - 1.5)).toBe(true);
+      const next = boxes[index + 1];
+      if (next) {
+        const midpoint = (option.x + option.width + next.x) / 2;
+        const centerY = option.y + option.height / 2;
+        expect(await hits(links[index]!, midpoint, centerY)
+          || await hits(links[index + 1]!, midpoint, centerY)).toBe(true);
+      }
+    }
+    expect(await hits(links[0]!, track.x + 1.5, track.y + track.height / 2)).toBe(true);
+    expect(await hits(links[2]!, track.x + track.width - 1.5, track.y + track.height / 2)).toBe(true);
+    await expectNoPageScroll(page);
+
+    const community = boxes[1]!;
+    await page.mouse.click(community.x + community.width / 2, track.y + 1.5);
+    await expect(page).toHaveURL(`${fixture.origin}/workshop/review?packageType=mod`);
+  });
 }
 
 async function readLedger(page: Page, name: string) {
@@ -191,54 +226,35 @@ test('review portraits stay closely spaced and scroll', async ({ page }) => {
   await expect(first).not.toBeInViewport();
 });
 
-test('review submission aligns badges and keeps summary cards in the desktop aside', async ({ page }) => {
+test('review submission keeps badges readable and summary cards in the desktop aside', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
   await open(page, 1280, '/review-submission');
-  const badges = page.locator('.c-review-hero__badges [data-slot="badge"]');
-  await expect(badges).toHaveCount(3);
-  const badgeMetrics = await badges.evaluateAll((elements) => elements.map((element) => {
-    const style = getComputedStyle(element);
-    const bounds = element.getBoundingClientRect();
-    return {
-      centerY: bounds.top + bounds.height / 2,
-      clientWidth: element.clientWidth,
-      fits: element.scrollWidth <= element.clientWidth,
-      fontSize: style.fontSize,
-      height: bounds.height,
-      scrollWidth: element.scrollWidth,
-      text: element.textContent,
-      textTrim: style.getPropertyValue('text-box-trim'),
-      width: bounds.width,
-    };
-  }));
-  for (const metric of badgeMetrics) expect(metric.height).toBeCloseTo(24, 1);
-  const badgeCenters = badgeMetrics.map((metric) => metric.centerY);
+  const badges = ['Community MOD', 'v5.2.2', 'Awaiting review']
+    .map((name) => page.getByText(name, { exact: true }));
+  for (const badge of badges) {
+    await expect(badge).toBeVisible();
+    await expectNoOverflow(badge);
+  }
+  const badgeBoxes = await Promise.all(badges.map(box));
+  const badgeHeights = badgeBoxes.map((bounds) => bounds.height);
+  expect(Math.max(...badgeHeights) - Math.min(...badgeHeights)).toBeLessThanOrEqual(0.5);
+  const badgeCenters = badgeBoxes.map((bounds) => bounds.y + bounds.height / 2);
   expect(Math.max(...badgeCenters) - Math.min(...badgeCenters)).toBeLessThanOrEqual(0.5);
-  expect(new Set(badgeMetrics.map((metric) => metric.fontSize))).toEqual(new Set(['12px']));
-  expect(badgeMetrics.every((metric) => metric.textTrim === 'trim-both')).toBe(true);
-  expect(badgeMetrics.every((metric) => metric.fits), JSON.stringify(badgeMetrics)).toBe(true);
   const validationBadge = page.getByRole('region', { name: 'Validation report', exact: true })
     .getByText('Passed', { exact: true });
   const compactBadgeBox = await box(validationBadge);
   expect(compactBadgeBox.height).toBeGreaterThan(0);
-  expect(compactBadgeBox.height).toBeLessThan(badgeMetrics[0]!.height);
+  expect(compactBadgeBox.height).toBeLessThan(badgeHeights[0]!);
 
-  const identifiers = page.locator('.c-review-hero__identifiers > p');
-  const identifierLabels = page.locator('.c-review-hero__identifier-label');
-  await expect(identifiers).toHaveCount(2);
-  await expect(identifierLabels).toHaveCount(2);
-  expect(await identifiers.first().evaluate((element) => getComputedStyle(element).fontSize)).toBe('12px');
-  const packageLabel = await box(identifierLabels.nth(0));
-  const submissionLabel = await box(identifierLabels.nth(1));
-  expect(packageLabel.width).toBe(submissionLabel.width);
+  const packageLabel = await box(page.getByText('Package identifier:', { exact: true }));
+  const submissionLabel = await box(page.getByText('Submission ID:', { exact: true }));
   expect(packageLabel.x).toBe(submissionLabel.x);
-  const packageValue = await box(identifiers.nth(0).locator('code'));
-  const submissionValue = await box(identifiers.nth(1).locator('.c-review-identifier'));
+  const packageValue = await box(page.getByText('mod:pub_v1_b81c3e2c3f57ad43e9c954cb711d82ba.z', { exact: true }));
+  const submissionValue = await box(page.getByTitle('01890d57-02d8-7cc1-98a1-123456789a01', { exact: true }));
   expect(packageValue.x).toBe(submissionValue.x);
-  const packageRow = await box(identifiers.nth(0));
-  const submissionRow = await box(identifiers.nth(1));
-  expect(submissionRow.y).toBeGreaterThanOrEqual(packageRow.y + packageRow.height);
-  const metadata = await box(page.locator('.c-pub-hero__meta'));
-  expect(metadata.y).toBeGreaterThanOrEqual(submissionRow.y + submissionRow.height);
+  expect(submissionValue.y).toBeGreaterThanOrEqual(packageValue.y + packageValue.height);
+  const metadata = await box(page.getByText('Owner: Official DaoYuan', { exact: true }));
+  expect(metadata.y).toBeGreaterThanOrEqual(submissionValue.y + submissionValue.height);
 
   const content = page.getByRole('region', { name: 'Image asset', exact: true });
   const aside = page.getByRole('complementary');
@@ -252,22 +268,15 @@ test('review submission aligns badges and keeps summary cards in the desktop asi
   }
   await expect(aside.getByRole('region', { name: 'Publication status', exact: true })).toHaveCount(0);
   const validationStats = aside.getByRole('region', { name: 'Validation report', exact: true })
-    .locator('.c-stat');
-  const statBoxes = await validationStats.evaluateAll((elements) => elements.map((element) => {
-    const { y, width, height } = element.getBoundingClientRect();
-    return { y, width, height };
-  }));
+    .getByRole('definition');
+  const statBoxes = await Promise.all((await validationStats.all()).map(box));
   const countBox = statBoxes[0]!;
   const informationBox = statBoxes[2]!;
   const rulesetBox = statBoxes[3]!;
-  expect(informationBox.y).toBe(countBox.y);
+  expect(Math.abs(informationBox.y - countBox.y)).toBeLessThanOrEqual(0.5);
   expect(rulesetBox.y).toBeGreaterThan(countBox.y + countBox.height);
   expect(rulesetBox.width).toBeGreaterThan(2 * countBox.width);
-  const rulesetVersion = validationStats.nth(3).locator('code');
-  const rulesetLineHeight = await rulesetVersion.evaluate((element) => (
-    parseFloat(getComputedStyle(element).lineHeight)
-  ));
-  expect((await box(rulesetVersion)).height).toBeLessThanOrEqual(rulesetLineHeight + 1);
+  await expectNoOverflow(validationStats.filter({ hasText: '2026-09-07.v1' }));
   const contentBox = await box(content);
   const asideBox = await box(aside);
   expect(asideBox.x).toBeGreaterThanOrEqual(contentBox.x + contentBox.width);

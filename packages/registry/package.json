@@ -61,6 +61,7 @@
     "./server/readiness": "./src/server/readiness/index.ts",
     "./server/readiness/downloads": "./src/server/readiness/downloads.ts",
     "./testing/modal-asset-fixture": "./testing/modal-asset-fixture.ts",
+    "./ui/entry-badge-tones": "./src/ui/entry-badge-tones.ts",
     "./ui/DirectoryFilters": "./src/ui/DirectoryFilters.tsx",
     "./ui/OpeningPresetValues": "./src/ui/OpeningPresetValues.tsx",
     "./ui/PackageDownloadCount": "./src/ui/PackageDownloadCount.tsx",

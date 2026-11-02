@@ -12,6 +12,10 @@ import {
   type WorldbookEntityV1,
 } from '@daoyuan/domain/entry-content/kind-content';
 import type { ReviewSubmissionEntryRawTransport } from '@daoyuan/review/domain';
+import {
+  entryEnabledBadgeVariant,
+  entryRecursionBadgeVariant,
+} from '@daoyuan/registry/ui/entry-badge-tones';
 import { SafeMarkdown } from '@daoyuan/registry/ui/SafeMarkdown';
 import {
   renderWorkshopModalImage,
@@ -47,9 +51,9 @@ function KeywordRow({
       <dt>{label}</dt>
       <dd>
         {keywords.length === 0 ? translateCopy("relationspanel.none") : (
-          <span className="c-review-entry-keys">
+          <span className="c-pub-chip-row">
             {keywords.map((keyword) => (
-              <span className="c-review-chip" key={keyword}>{keyword}</span>
+              <span className="c-pub-chip" key={keyword}>{keyword}</span>
             ))}
           </span>
         )}
@@ -77,22 +81,24 @@ function WorldbookEntryContent({
   translateCopy("worldbookpositionlabels.atSpecifiedOutlet"),
 ] as const;
   const { worldbook } = entity;
+  const recursionSafe = worldbook.extensions.exclude_recursion === true
+    && worldbook.extensions.prevent_recursion === true;
   return (
     <>
       <div className="c-review-subsection__head">
         <h3>{entity.displayName}</h3>
         <div className="c-review-section__badges">
-          <Badge variant={worldbook.enabled ? 'secondary' : 'destructive'}>
+          <Badge variant={entryEnabledBadgeVariant(worldbook.enabled)}>
             {worldbook.enabled ? translateCopy("worldbookentrycontent.enable") : translateCopy("worldbookentrycontent.disable")}
           </Badge>
           {worldbook.constant ? <Badge variant="outline">{translateCopy("worldbookentrycontent.alwaysActive")}</Badge> : null}
           {worldbook.selective ? <Badge variant="outline">{translateCopy("worldbookentrycontent.selective")}</Badge> : null}
           <Badge variant="outline">{translateCopy("worldbookentrycontent.regex")}</Badge>
-          {worldbook.extensions.exclude_recursion && worldbook.extensions.prevent_recursion ? (
-            <Badge variant="outline">{translateCopy("worldbookentrycontent.recursionDisabled")}</Badge>
-          ) : (
-            <Badge variant="destructive">{translateCopy("worldbookentrycontent.enableRecursiveActivation")}</Badge>
-          )}
+          <Badge variant={entryRecursionBadgeVariant(recursionSafe)}>
+            {recursionSafe
+              ? translateCopy("worldbookentrycontent.recursionDisabled")
+              : translateCopy("worldbookentrycontent.enableRecursiveActivation")}
+          </Badge>
         </div>
       </div>
 
@@ -176,16 +182,16 @@ function EntrySummaryBadges({ entity }: Readonly<{ entity: WorldbookEntityV1 }>)
     && worldbook.extensions.prevent_recursion === true;
   return (
     <div className="c-pub-entry-modal__badges">
-      <Badge variant={worldbook.enabled ? 'secondary' : 'destructive'}>
+      <Badge variant={entryEnabledBadgeVariant(worldbook.enabled)}>
         {worldbook.enabled ? translateCopy("entrysummarybadges.enable") : translateCopy("entrysummarybadges.disable")}
       </Badge>
       {worldbook.constant ? <Badge variant="outline">{translateCopy("entrysummarybadges.alwaysActive")}</Badge> : null}
       {worldbook.selective ? <Badge variant="outline">{translateCopy("entrysummarybadges.selective")}</Badge> : null}
-      {recursionSafe ? (
-        <Badge variant="outline">{translateCopy("entrysummarybadges.recursionDisabled")}</Badge>
-      ) : (
-        <Badge variant="destructive">{translateCopy("entrysummarybadges.enableRecursiveActivation")}</Badge>
-      )}
+      <Badge variant={entryRecursionBadgeVariant(recursionSafe)}>
+        {recursionSafe
+          ? translateCopy("entrysummarybadges.recursionDisabled")
+          : translateCopy("entrysummarybadges.enableRecursiveActivation")}
+      </Badge>
     </div>
   );
 }

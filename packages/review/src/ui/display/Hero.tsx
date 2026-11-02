@@ -7,6 +7,7 @@ import { PackageTypeBadge } from '@daoyuan/registry/ui/PackageTypeBadge';
 import { PackageTags } from '@daoyuan/registry/ui/PackageTags';
 import { Badge } from '@daoyuan/ui/badge';
 import type { ReviewSubmissionDetailTransport } from '@daoyuan/review/domain';
+import { reviewDecisionBadgeVariant } from './decision-badge';
 import { formatWorkshopDate } from './format';
 import { ExpandableIdentifier } from './ExpandableIdentifier';
 
@@ -26,12 +27,14 @@ export function Hero({
 }: Readonly<HeroProps>) {
   const { locale } = useLocale();
   const translateCopy = useTranslations(messages);
-  const statusBadge = decision === null ? (
-    <Badge size="md" variant="default">{translateCopy("reviewhero.awaitingReview")}</Badge>
-  ) : decision.outcome === 'approved' ? (
-    <Badge size="md" variant="secondary">{translateCopy("reviewhero.passed")}</Badge>
-  ) : (
-    <Badge size="md" variant="secondary">{translateCopy("reviewdecision.rejected")}</Badge>
+  const statusBadge = (
+    <Badge size="md" variant={reviewDecisionBadgeVariant(decision?.outcome ?? null)}>
+      {decision === null
+        ? translateCopy("reviewhero.awaitingReview")
+        : decision.outcome === 'approved'
+          ? translateCopy("reviewhero.passed")
+          : translateCopy("reviewdecision.rejected")}
+    </Badge>
   );
 
   return (

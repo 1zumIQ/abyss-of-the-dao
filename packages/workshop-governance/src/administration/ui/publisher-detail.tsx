@@ -18,6 +18,7 @@ import { PublisherSecurityActions } from './actions/publisher-security-actions';
 import {
   formatAdministrationDateTime,
   roleLabel,
+  statusBadgeVariant,
   statusLabel,
 } from './format';
 
@@ -109,7 +110,7 @@ export function PublisherDetail({
               <p className="c-admin-detail-head__id c-mono">{publisher.publisherId}</p>
             </div>
             <div className="c-admin-badges">
-              <Badge variant={publisher.status === 'banned' ? 'destructive' : 'secondary'}>
+              <Badge variant={statusBadgeVariant(publisher.status)}>
                 {statusLabel(publisher.status, locale)}
               </Badge>
               {publisher.roles.map((publisherRole) => (
