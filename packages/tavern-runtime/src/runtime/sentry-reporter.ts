@@ -3,7 +3,7 @@ import type { WorkshopTavernFailureDiagnostic } from '@daoyuan/domain/tavern';
 import { readEmbedCapabilities } from '@daoyuan/ui/embed/capabilities';
 import type * as SentryBrowser from '@sentry/browser';
 
-import { findTavernHelper } from '../host-operations/host-window';
+import { readTavernVersions } from '../host-operations/tavern-frame';
 import { createHostFailureReport, type HostFailureReport } from '../host-operations/report';
 import { createHostTraceId } from '../host-operations/scope';
 import { WORKSHOP_TAVERN_RUNTIME_KEY, type WorkshopTavernRuntimeRegistration } from './contracts';
@@ -122,19 +122,11 @@ export function setWorkshopTavernReportingConsent(enabled: boolean): void {
 }
 
 function readTavernDiagnosticContext(): Record<string, unknown> {
-  const helper = findTavernHelper(window);
-  const readVersion = (read: unknown): string | undefined => {
-    try {
-      const version: unknown = typeof read === 'function' ? read.call(helper) : undefined;
-      return typeof version === 'string' ? version : undefined;
-    } catch {
-      return undefined;
-    }
-  };
+  const versions = readTavernVersions(window);
   return {
-    sillyTavernVersion: readVersion(helper?.getTavernVersion),
-    jsSlashRunnerVersion: readVersion(helper?.getTavernHelperVersion),
-    helperAvailable: helper !== null,
+    sillyTavernVersion: versions.sillyTavernVersion,
+    jsSlashRunnerVersion: versions.jsSlashRunnerVersion,
+    helperAvailable: versions.helperAvailable,
     capabilities: readEmbedCapabilities(window),
   };
 }

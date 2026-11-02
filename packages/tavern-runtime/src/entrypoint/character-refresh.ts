@@ -1,4 +1,4 @@
-import { findSillyTavernContext } from '../host-operations/host-window';
+import { connectTavernFrame } from '../host-operations/tavern-frame';
 import { WorkshopBootstrapError } from './bootstrap-error';
 import { injectWindowModule } from '@daoyuan/ui/embed/window-module';
 import { v4 as uuidv4 } from 'uuid';
@@ -10,14 +10,11 @@ export async function resolveWorkshopTavernCharacterRefresh(
   source: Window,
   target: Window,
 ): Promise<WorkshopTavernCharacterRefresh> {
-  const context = findSillyTavernContext(source);
-  if (context === null) {
+  const nativeRefresh = connectTavernFrame(source).readCharacterRefresh();
+  if (nativeRefresh.status === 'no-context') {
     throw new WorkshopBootstrapError('context-unavailable', 'SillyTavern context is unavailable');
   }
-  const nativeRefresh: unknown = context.getOneCharacter;
-  if (typeof nativeRefresh === 'function') {
-    return (nativeRefresh as WorkshopTavernCharacterRefresh).bind(context);
-  }
+  if (nativeRefresh.status === 'present') return nativeRefresh.refresh;
 
   // 1.13 exports this function from script.js but not from getContext(). Use
   // the exact loaded URL (including its query), so import reuses host state.
