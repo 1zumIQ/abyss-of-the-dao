@@ -3,6 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { createOpeningDraft, openingDraftSchema } from '@daoyuan/domain/opening/draft';
+import { HostOperationEndedError } from '@daoyuan/tavern-runtime/host-operations';
 import { prepareOpeningMvu } from './mvu-update';
 import { createMvuValidator } from './fixtures/mvu-validator';
 
@@ -16,6 +17,7 @@ const schema = z.looseObject({
     境界: z.string().prefault('未知'), 亲密: z.number().prefault(100),
     外观: z.object({ 整体: z.string().prefault('') }).prefault({}) })),
 });
+const signal = new AbortController().signal;
 function fixture() {
   const draft = createOpeningDraft('simple');
   draft.protagonist.name = '青禾'; draft.protagonist.appearance = '青衫';
@@ -30,7 +32,7 @@ describe('opening MVU same-path updates', () => {
   it('accepts the reported extended shape and preserves it without mapping appearance', async () => {
     const { draft, variables } = fixture();
     const original = structuredClone(variables);
-    const result = await prepareOpeningMvu(variables, draft, createMvuValidator(schema));
+    const result = await prepareOpeningMvu(variables, draft, createMvuValidator(schema), signal);
     expect(result.statData).toEqual({ ...original.stat_data, 主角: { ...original.stat_data.主角, 姓名: '青禾' } });
     expect(result.skipped).toEqual([expect.stringContaining('主角.容貌')]);
     expect(variables).toEqual(original);
@@ -41,7 +43,7 @@ describe('opening MVU same-path updates', () => {
     const input = { ...variables, stat_data: { ...variables.stat_data,
       主角: { ...variables.stat_data.主角, 容貌: {} } } };
     const currentSchema = schema.extend({ 主角: schema.shape.主角.extend({ 境界: z.literal('凡人（DC:0）').catch('凡人（DC:0）') }) });
-    const result = await prepareOpeningMvu(input, draft, createMvuValidator(currentSchema));
+    const result = await prepareOpeningMvu(input, draft, createMvuValidator(currentSchema), signal);
     expect(result.statData.主角).toMatchObject({ 姓名: '青禾', 性别: '未知', 境界: '凡人（DC:0）', 容貌: {} });
     expect(result.skipped).toEqual(expect.arrayContaining([
       expect.stringContaining('主角.性别'), expect.stringContaining('主角.容貌'), expect.stringContaining('主角.境界'),
@@ -55,7 +57,7 @@ describe('opening MVU same-path updates', () => {
     draft.companions = [{ name, realm: '筑基', appearance: '青衫' }, { name: '新人', realm: '金丹' }];
     const input = { ...variables, stat_data: { ...variables.stat_data,
       道侣: { [name]: { 性别: '女', 境界: '炼气', 亲密: 23, 外观: { 整体: '原有外观' }, 扩展: true } } } };
-    const result = await prepareOpeningMvu(input, openingDraftSchema.parse(draft), createMvuValidator(schema));
+    const result = await prepareOpeningMvu(input, openingDraftSchema.parse(draft), createMvuValidator(schema), signal);
     expect(result.statData).toHaveProperty(['主角', '功法', techniqueName], { 描述: '运转周天', 类型: '未知', 境界: '未入门', 熟练度: 0 });
     expect(result.statData).toHaveProperty(['道侣', name], { 性别: '女', 境界: '筑基', 亲密: 23, 外观: { 整体: '原有外观' }, 扩展: true });
     expect(result.statData).toHaveProperty(['道侣', '新人'], { 性别: '未知', 境界: '金丹', 亲密: 100, 外观: { 整体: '' } });
@@ -66,7 +68,7 @@ describe('opening MVU same-path updates', () => {
     draft.protagonist.techniques = [{ name: 'toString', description: '运转周天' }];
     draft.protagonist.fortunes = [{ name: 'hasOwnProperty', description: '福缘深厚' }];
     draft.companions = [{ name: 'valueOf', realm: '筑基' }];
-    const result = await prepareOpeningMvu(variables, openingDraftSchema.parse(draft), createMvuValidator(schema));
+    const result = await prepareOpeningMvu(variables, openingDraftSchema.parse(draft), createMvuValidator(schema), signal);
     expect(result.statData).toHaveProperty(['主角', '功法'], {
       toString: { 描述: '运转周天', 类型: '未知', 境界: '未入门', 熟练度: 0 },
     });
@@ -80,11 +82,25 @@ describe('opening MVU same-path updates', () => {
   });
   it('does not write unvalidated fields when no Zod command listener accepts them', async () => {
     const { draft, variables } = fixture();
-    const result = await prepareOpeningMvu(variables, draft, async () => {});
+    const result = await prepareOpeningMvu(variables, draft, async () => {}, signal);
     expect(result.statData).toEqual(variables.stat_data);
     expect(result.skipped).toContainEqual(expect.stringContaining('主角.姓名'));
   });
+  it('issues no further field validation once its opening has ended', async () => {
+    const { draft, variables } = fixture();
+    const opening = new AbortController();
+    const ended = new HostOperationEndedError('session-invalid');
+    const validate = createMvuValidator(schema);
+    let calls = 0;
+    const result = prepareOpeningMvu(variables, draft, async (...args) => {
+      calls += 1;
+      await validate(...args);
+      opening.abort(ended);
+    }, opening.signal);
+    await expect(result).rejects.toBe(ended);
+    expect(calls).toBe(1);
+  });
   it('reports missing MVU separately from an already opened chat', async () => {
-    await expect(prepareOpeningMvu({}, createOpeningDraft(), createMvuValidator(schema))).rejects.toThrow('not initialized');
+    await expect(prepareOpeningMvu({}, createOpeningDraft(), createMvuValidator(schema), signal)).rejects.toThrow('not initialized');
   });
 });

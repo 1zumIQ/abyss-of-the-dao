@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { creatorFailureOf } from './diagnostics';
 import { OpeningStorageError } from './persistence/chat-draft';
 
@@ -20,6 +20,18 @@ describe('creator failure diagnostics', () => {
 
     const direct = creatorFailureOf(helper, 'The operation did not complete. Retry.', { operation: 'edit-draft', outcome: 'draft-unchanged' });
     expect(direct.diagnostic).toContain('error: Error: Helper rejected the write');
+  });
+
+  it('logs an unreported failure once with the trace its diagnostic shows', () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const error = new Error('Unexpected creator state');
+    const first = creatorFailureOf(error, 'The operation did not complete. Retry.', { operation: 'edit-draft', outcome: 'draft-unchanged' });
+    const again = creatorFailureOf(error, 'The operation did not complete. Retry.', { operation: 'edit-draft', outcome: 'draft-unchanged' });
+    const trace = /\[trace=([0-9a-f]{32})\]/u.exec(String(errors.mock.calls[0]?.[0]))?.[1];
+    expect(errors).toHaveBeenCalledOnce();
+    expect(first.diagnostic).toContain(`trace: ${trace}`);
+    expect(again.diagnostic).toContain(`trace: ${trace}`);
+    errors.mockRestore();
   });
 
   it('states the build identity, which only a built creator knows', () => {
