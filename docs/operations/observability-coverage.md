@@ -94,8 +94,9 @@ errors correlate to the server only through a copied
 `X-Workshop-Failure-Id` diagnostic report; no trace propagation is enabled.
 Worker runtime failures reject all pending main/detail/Tavern requests with the
 same original error; deliberate session disposal remains a normal termination.
-Tavern pre-write read failures retain the existing not-submitted proof and are
-reported without being mistaken for a confirmed CAS conflict. Local Preview
+Tavern read failures before a write remain not-submitted and are reported without
+being mistaken for a confirmed write conflict; an acknowledged Worldbook save
+stays unknown until the final comparison proves it. Local Preview
 apply-plan rejections carry their package/entry subject and bounded comparison
 evidence (Ledger, signed and observed Regex IDs by scope; inventory differences;
 unavailable inputs) as explicit Worker reply fields, so the action notice,
@@ -128,11 +129,14 @@ browser reporter, including token-exchange failures projected to a safe response
 
 Tavern controller reports, correlated by `workshop.action_id`, state whether the
 Installation Ledger was read, absent or never obtained; each apply write's
-outcome (`confirmed`, `not-submitted`, `conflict-not-applied` or `unknown` after
-a lost response) with the overall completion; and the final verification status
-with its readback slot. A final capture that fails after every write was
-confirmed is reported at once as operation `final capture` and read once more;
-a second failure is reported as the `prepared apply` failure. Regex identity
+outcome (`confirmed`, `not-submitted`, `conflict-not-applied`, or `unknown` while
+an acknowledged Worldbook save awaits final comparison or after a lost response)
+with the overall completion; and the final verification status with its readback
+slot. Successful optimized saves remain unknown until the final full-target
+comparison proves them confirmed; a failed or unverified final capture never
+promotes them. A final capture that fails on a read after every write was
+acknowledged is reported at once as operation `final capture` and read once
+more; a second failure is reported as the `prepared apply` failure. Regex identity
 rejections in target materialization carry the Ledger and compared Regex IDs,
 and the workload snapshot always lists the failed entry and those IDs by scope.
 Host reads that fail before their

@@ -1,6 +1,8 @@
 import {
   decodeWorkshopTavernSnapshotBytes,
   WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
+  workshopTavernApplyPlanSchemaV2,
+  type WorkshopTavernFrameMessage,
   type WorkshopTavernHostMessage,
 } from '@daoyuan/domain/tavern';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -75,7 +77,14 @@ function streamedBody(text: string, signal?: AbortSignal) {
   };
 }
 
+type FixtureWorldbook = {
+  entries: Record<string, Readonly<Record<string, unknown>>>;
+  hostOnly?: { revision: number };
+};
+
 function createTavern(fixtureOptions: Readonly<{
+  /** Only compatibility cases opt out of the current apply capability. */
+  legacyWrites?: boolean;
   beforeResponse?: (pathname: string, body: Record<string, unknown>) => Promise<void>;
   presetApiAvailable?: boolean;
   sessionNamesAvailable?: boolean;
@@ -98,17 +107,19 @@ function createTavern(fixtureOptions: Readonly<{
       replaceString: 'bar',
       placement: [1],
     }],
-    worldbooks: new Map<string, {
-      entries: Record<string, Readonly<Record<string, unknown>>>;
-      hostOnly: { revision: number };
-    }>(['First', 'Second'].map((name) => [name, {
+    worldbooks: new Map<string, FixtureWorldbook>(['First', 'Second'].map((name) => [name, {
       entries: { 1: persistedWorldbookEntry({ content: `${name} content` }) },
       hostOnly: { revision: 1 },
     }])),
     failedPath: '',
+    ignoreWorldbookWrites: false,
   };
   // SillyTavern's worldInfoCache: a hit returns a clone; a miss fetches and caches.
   const hostCache = new Map<string, unknown>();
+  const listeners = new Map<string, Set<(...args: unknown[]) => unknown>>();
+  const emit = (event: string, ...args: unknown[]) => {
+    for (const listener of listeners.get(event) ?? []) listener(...args);
+  };
   const loadWorldInfo = async (name: string): Promise<unknown> => {
     if (hostCache.has(name)) return structuredClone(hostCache.get(name));
     const response = await (source.fetch as unknown as (
@@ -152,13 +163,17 @@ function createTavern(fixtureOptions: Readonly<{
     selectCharacterById: async () => undefined,
     reloadCurrentChat: async () => undefined,
     saveSettingsDebounced: () => undefined,
+    saveWorldInfo: async (name: string, data: unknown) => {
+      await source.fetch('/api/worldinfo/edit', { body: JSON.stringify({ name, data }) });
+      emit('worldinfo_updated', name, data);
+    },
+    reloadWorldInfoEditor: () => undefined,
   };
   const editor = document.createElement('input');
   editor.id = 'character_json_data';
   editor.value = memory.characters[1].json_data;
   document.body.replaceChildren(editor);
   const requests: { pathname: string; body: Record<string, unknown>; signal?: AbortSignal }[] = [];
-  const writes: string[] = [];
   const source = {
     document,
     fetch: async (pathname: string, options: { body: string; signal?: AbortSignal }) => {
@@ -181,6 +196,14 @@ function createTavern(fixtureOptions: Readonly<{
         } } };
       } else if (pathname === '/api/worldinfo/get') {
         payload = state.worldbooks.get(String(body.name));
+      } else if (pathname === '/api/worldinfo/edit') {
+        if (!state.ignoreWorldbookWrites) {
+          state.worldbooks.set(String(body.name), structuredClone(body.data) as FixtureWorldbook);
+        }
+        payload = {};
+      } else if (pathname === '/api/settings/save') {
+        state.additional = [...memory.additional];
+        payload = {};
       } else {
         throw new Error(`Unexpected request: ${pathname}`);
       }
@@ -189,8 +212,14 @@ function createTavern(fixtureOptions: Readonly<{
       return fixtureOptions.respond?.(pathname, JSON.stringify(response), signal)
         ?? { ok: true, json: async () => response };
     },
-    eventOn: () => undefined,
-    eventRemoveListener: () => undefined,
+    eventOn: (event: string, listener: (...args: unknown[]) => unknown) => {
+      const subscribers = listeners.get(event) ?? new Set();
+      subscribers.add(listener);
+      listeners.set(event, subscribers);
+    },
+    eventRemoveListener: (event: string, listener: (...args: unknown[]) => unknown) => {
+      listeners.get(event)?.delete(listener);
+    },
     getCurrentCharacterId: () => memory.characters[1].avatar,
     getCurrentCharacterName: () => 'Character',
     getCharWorldbookNames: () => ({
@@ -201,14 +230,35 @@ function createTavern(fixtureOptions: Readonly<{
     ...(fixtureOptions.sessionNamesAvailable === false ? {} : {
       getWorldbookNames: () => [...(memory.worldbookNames ?? fixtureOptions.worldbookNames ?? state.worldbooks.keys())],
     }),
-    createOrReplaceWorldbook: async (name: string) => { writes.push(name); },
-    setCurrentCharLorebooks: () => { writes.push('bindings'); },
+    createOrReplaceWorldbook: async (name: string, entries: readonly {
+      uid: number; name: string; enabled: boolean; content: string; extra?: unknown;
+    }[]) => {
+      // This fixture installs only the two control entries; the native suites
+      // cover Helper's conversion of ordinary signed package content.
+      const data = {
+        entries: Object.fromEntries(entries.map((entry) => [entry.uid, persistedWorldbookEntry({
+          uid: entry.uid, comment: entry.name, disable: !entry.enabled,
+          key: [], content: entry.content, probability: 0,
+          excludeRecursion: true, preventRecursion: true, extra: entry.extra,
+        })])),
+      };
+      await memory.saveWorldInfo(name, data);
+    },
+    setCurrentCharLorebooks: async (bindings: { additional: readonly string[] }) => {
+      memory.additional = [...bindings.additional];
+      await source.fetch('/api/settings/save', { body: '{}' });
+      emit('settings_updated');
+    },
     SillyTavern: { getContext: () => memory },
   } as unknown as Window;
   const bridge = createWorkshopTavernOwnerBridge(source);
-  const adapter = createSillyTavernWorkshopAdapter(bridge);
+  const adapter = createSillyTavernWorkshopAdapter({
+    ...bridge,
+    applyWorldbookWrites: fixtureOptions.legacyWrites ? undefined : bridge.applyWorldbookWrites,
+  });
   return {
-    adapter, bridge, state, memory, requests, writes, hostCache,
+    adapter, bridge, state, memory, requests, hostCache,
+    get writes() { return requests.filter(({ pathname }) => !pathname.endsWith('/get')); },
     syncCharacter: () => {
       const character = memory.characters[1];
       character.data.extensions.regex_scripts = structuredClone(state.regexes);
@@ -231,6 +281,98 @@ afterEach(() => {
 });
 
 describe('Workshop Tavern capture read scope', () => {
+  it.each([
+    ['managed update', false, false],
+    ['primary switch', true, false],
+    ['acknowledged but unsaved', false, true],
+  ] as const)('reads each Worldbook and settings once before and once after an apply: %s', async (_label, switchPrimary, ignoreWrite) => {
+    const tavern = createTavern();
+    const channelId = 'io_count_channel_012345';
+    const sessionNonce = 'io_count_session_012345';
+    const controller = new WorkshopTavernController({
+      adapter: tavern.adapter,
+      artifactVerifier: { verify: async (input) => ({
+        registry: {
+          identity: input.plan.registry,
+          validFromEpochMilliseconds: 0,
+          expiresAtEpochMilliseconds: 4_102_444_800_000,
+          releases: [],
+        },
+        materials: [],
+      }) },
+      channelId, sessionNonce, releaseId: 'io-count-test', generation: 1,
+    });
+    const messages: WorkshopTavernHostMessage[] = [];
+    const send = (message: WorkshopTavernFrameMessage) => controller.handle(message, (event) => messages.push(event));
+    const base = { source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE, channelId, sessionNonce } as const;
+    let action = 0;
+    const apply = async (changePrimary = false) => {
+      await send({ ...base, type: 'capture-snapshot', actionId: `capture_${++action}_0123456789` });
+      const captured = messages.at(-1);
+      if (captured?.type !== 'snapshot') throw new Error(`Expected snapshot: ${JSON.stringify(captured)}`);
+      const snapshot = decodeWorkshopTavernSnapshotBytes(captured.snapshotBytes);
+      const selection = snapshot.componentSelection === null ? null : {
+        coreVersion: snapshot.componentSelection.coreVersion,
+        cardManifestHash: snapshot.componentSelection.cardManifestHash,
+        selectedComponentIds: snapshot.componentSelection.selectedComponentIds,
+      };
+      const primary = snapshot.worldbookEntries.find(({ source }) => source === 'primary');
+      if (primary === undefined) throw new Error('Expected primary Worldbook entry');
+      const sourcePrimary = changePrimary ? [{ sourceId: primary.sourceId, enabled: primary.entry.enabled }] : [];
+      const targetPrimary = changePrimary ? [{ sourceId: primary.sourceId, enabled: !primary.entry.enabled }] : [];
+      const plan = workshopTavernApplyPlanSchemaV2.parse({
+        kind: 'source-target', snapshotId: snapshot.snapshotId,
+        registry: { trustDomain: 'preview', generation: '1', indexSha256: 'c'.repeat(64) },
+        evidence: [],
+        source: { componentSelection: selection, packages: [], cardRegexes: [], primaryWorldbooks: sourcePrimary },
+        target: {
+          componentSelection: selection ?? { coreVersion: '5.3.0', cardManifestHash: `sha256:${'c'.repeat(64)}`, selectedComponentIds: [] },
+          packages: [], cardRegexes: [], primaryWorldbooks: targetPrimary,
+        },
+      });
+      await send({ ...base, type: 'prepare-apply', actionId: `prepare_${action}_0123456789`, plan,
+        registrySnapshot: { descriptorBytes: new Uint8Array([1]), indexBytes: new Uint8Array([2]) }, artifacts: [] });
+      const prepared = messages.at(-1);
+      if (prepared?.type !== 'prepared') throw new Error(`Expected prepared: ${JSON.stringify(prepared)}`);
+      tavern.requests.length = 0;
+      await send({ ...base, type: 'apply-prepared', actionId: `apply_${action}_0123456789`, previewId: prepared.previewId });
+      return messages.at(-1);
+    };
+
+    expect(await apply()).toMatchObject({ type: 'result', partial: false });
+    const first = structuredClone(tavern.state.worldbooks.get('First')!);
+    tavern.state.ignoreWorldbookWrites = ignoreWrite;
+    const outcome = await apply(switchPrimary);
+    expect(outcome).toMatchObject(ignoreWrite ? {
+      type: 'failure', code: 'partial-apply', partial: true,
+      evidence: {
+        persistence: { completion: 'unknown', confirmedWriteCount: 0,
+          writes: [{ target: 'managed-worldbook', outcome: 'unknown' }] },
+        verification: { status: 'mismatch' },
+      },
+    } : { type: 'result', partial: false });
+
+    const managed = [...tavern.state.worldbooks.keys()].find((name) => name.startsWith('DaoYuan Workshop · '));
+    if (managed === undefined) throw new Error('Expected installed managed Worldbook');
+    const writes = tavern.writes;
+    expect(writes.map(({ body }) => body.name)).toEqual(switchPrimary ? ['First', managed] : [managed]);
+    const firstWrite = tavern.requests.indexOf(writes[0]!);
+    const lastWrite = tavern.requests.indexOf(writes.at(-1)!);
+    expect(tavern.requests.slice(firstWrite, lastWrite + 1).filter(({ pathname }) => pathname.endsWith('/get'))).toEqual([]);
+    for (const phase of [tavern.requests.slice(0, firstWrite), tavern.requests.slice(lastWrite + 1)]) {
+      expect(phase.filter(({ pathname }) => pathname === '/api/settings/get')).toHaveLength(1);
+      expect(phase.filter(({ pathname }) => pathname === '/api/characters/get')).toHaveLength(1);
+      expect(phase.filter(({ pathname }) => pathname === '/api/worldinfo/get').map(({ body }) => body.name).sort())
+        .toEqual(['First', managed].sort());
+    }
+    expect(tavern.state.worldbooks.get('First')).toEqual(switchPrimary ? {
+      ...first, entries: { ...first.entries, 1: { ...first.entries[1], disable: true } },
+    } : first);
+    if (outcome?.type === 'result') {
+      expect(decodeWorkshopTavernSnapshotBytes(outcome.snapshotBytes).installation).toMatchObject({ revision: 2, packages: [] });
+    }
+  });
+
   it.each([
     ['invalid settings JSON', { settings: '{' }, 'settings-json-invalid'],
     ['invalid settings shape', { settings: '{}' }, 'settings-response-invalid'],
@@ -936,18 +1078,25 @@ describe('Workshop Tavern capture read scope', () => {
     },
   );
 
-  it('rechecks durable worldbook state before a mutation after a scope has cached it', async () => {
-    const tavern = createTavern();
-    const expected = await tavern.adapter.createReadScope().readWorldbook('First');
+  it.each(['open', 'closed'] as const)('keeps legacy mutation reads separate from an %s capture', async (lifetime) => {
+    const tavern = createTavern({ legacyWrites: true });
+    const reader = tavern.adapter.createReadScope();
+    const expected = await reader.readWorldbook('First');
+    if (lifetime === 'closed') reader.close();
+    const captureRequests = tavern.requests.length;
     // A host-only edit must invalidate the raw fingerprint even though the
     // Workshop content projection is unchanged.
-    tavern.state.worldbooks.get('First')!.hostOnly.revision = 2;
+    tavern.state.worldbooks.get('First')!.hostOnly!.revision = 2;
 
     await expect(tavern.adapter.replaceWorldbook('First', expected, expected.entries))
       .rejects.toBeInstanceOf(WorkshopTavernMutationConflictError);
     expect(tavern.writes).toEqual([]);
     expect(tavern.count('settings')).toBe(2);
     expect(tavern.count('worldinfo', 'First')).toBe(2);
+    const mutationRequests = tavern.requests.slice(captureRequests);
+    expect(mutationRequests.every((request) => request.signal !== undefined)).toBe(true);
+    const captureSignals = new Set(tavern.requests.slice(0, captureRequests).map(({ signal }) => signal));
+    expect(mutationRequests.some(({ signal }) => captureSignals.has(signal))).toBe(false);
   });
 
   it('rechecks persisted character Regexes before writing after a cached capture', async () => {
@@ -1283,24 +1432,6 @@ describe('Workshop Tavern capture read cancellation', () => {
     expect(tavern.requests.some((request) => request.signal?.aborted)).toBe(false);
   });
 
-  it('owns a mutation\'s pre-write reads apart from any capture scope', async () => {
-    const tavern = createTavern();
-    const reader = tavern.adapter.createReadScope();
-    const expected = await reader.readWorldbook('First');
-    reader.close();
-    const captureRequests = tavern.requests.length;
-    tavern.state.worldbooks.get('First')!.hostOnly.revision = 2;
-
-    await expect(tavern.adapter.replaceWorldbook('First', expected, expected.entries))
-      .rejects.toBeInstanceOf(WorkshopTavernMutationConflictError);
-    const mutationRequests = tavern.requests.slice(captureRequests);
-    expect(mutationRequests.length).toBeGreaterThan(0);
-    // The write owns these reads, so their deadline can cancel them; closing
-    // the earlier capture scope does not.
-    expect(mutationRequests.every((request) => request.signal !== undefined)).toBe(true);
-    const captureSignals = new Set(tavern.requests.slice(0, captureRequests).map((request) => request.signal));
-    expect(mutationRequests.some((request) => captureSignals.has(request.signal))).toBe(false);
-  });
 });
 
 describe('Workshop Tavern session reads', () => {
