@@ -17,6 +17,10 @@ import {
   worldbookPositionLabelsForLocale,
 } from '@daoyuan/registry/domain/presentation';
 import { openingModeLabel } from '@daoyuan/registry/domain/opening-preset-fields';
+import {
+  entryEnabledBadgeVariant,
+  entryRecursionBadgeVariant,
+} from '@daoyuan/registry/ui/entry-badge-tones';
 import { OpeningPresetDetails } from '@daoyuan/registry/ui/OpeningPresetValues';
 import { Badge } from '@daoyuan/ui/badge';
 
@@ -57,7 +61,7 @@ function WorkshopEntryHeaderMeta({
     worldbook.extensions.prevent_recursion === true;
   return (
     <div className="c-pub-entry-modal__badges">
-      <Badge variant={worldbook.enabled ? 'secondary' : 'outline'}>
+      <Badge variant={entryEnabledBadgeVariant(worldbook.enabled)}>
         {worldbook.enabled ? t("enable") : t("deactivate")}
       </Badge>
       {worldbook.constant ? (
@@ -66,11 +70,9 @@ function WorkshopEntryHeaderMeta({
       {worldbook.selective ? (
         <Badge variant="outline">{t("selective")}</Badge>
       ) : null}
-      {isRecursionSafe ? (
-        <Badge variant="outline">{t("recursion_disabled")}</Badge>
-      ) : (
-        <Badge variant="default">{t("enable_recursive_activation")}</Badge>
-      )}
+      <Badge variant={entryRecursionBadgeVariant(isRecursionSafe)}>
+        {isRecursionSafe ? t("recursion_disabled") : t("enable_recursive_activation")}
+      </Badge>
     </div>
   );
 }

@@ -27,6 +27,7 @@ export default {
       './segmented.css': 'ui.segmented-styles',
       './state-panel.css': 'ui.state-panel-styles',
       './diagnostics.css': 'ui.diagnostics-styles',
+      './disclosure.css': 'ui.disclosure-styles',
       './notice.css': 'ui.notice-styles',
       './section-head.css': 'ui.section-head-styles',
     },

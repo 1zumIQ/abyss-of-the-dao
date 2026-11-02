@@ -36,9 +36,9 @@ export function EntryView({ entry, submissionId }: EntryViewProps) {
       ) : (
         <>
           {detail}
-          <details className="c-review-details">
+          <details className="c-disclosure c-disclosure--boxed">
             <summary>{translateCopy("reviewentryview.rawJson")}</summary>
-            <div className="c-review-details__body">
+            <div className="c-disclosure__body">
               <pre className="c-review-source">
                 <code>{formatStructuredValue(entry.content)}</code>
               </pre>

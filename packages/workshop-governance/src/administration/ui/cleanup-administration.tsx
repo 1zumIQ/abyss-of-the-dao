@@ -58,7 +58,7 @@ function CleanupRow({
       <div className="c-rowlist__main">
         <div className="c-rowlist__title">
           <h3 className="c-rowlist__name">{item.title}</h3>
-          <Badge variant={item.scheduling ? 'secondary' : 'destructive'}>
+          <Badge variant={item.scheduling ? 'info' : 'destructive'}>
             {item.scheduling ? translateCopy("cleanupreprocessaction.scheduling") : translateCopy("cleanuprow.actionRequired")}
           </Badge>
         </div>

@@ -20,6 +20,7 @@
     "./diagnostics": "./src/components/diagnostics.tsx",
     "./diagnostics-upload": "./src/components/diagnostics-upload.tsx",
     "./diagnostics.css": "./src/styles/diagnostics.css",
+    "./disclosure.css": "./src/styles/disclosure.css",
     "./dialog": "./src/components/dialog.tsx",
     "./dialog.css": "./src/styles/dialog.css",
     "./drawer": "./src/components/drawer.tsx",

@@ -6,6 +6,7 @@ import {
   regexEntrySchemaV1,
   type RegexEntryV1,
 } from '@daoyuan/domain/entry-content/kind-content';
+import { entryEnabledBadgeVariant } from '@daoyuan/registry/ui/entry-badge-tones';
 import { Badge } from '@daoyuan/ui/badge';
 
 import { messages as modalMessages } from '../client/messages';
@@ -42,9 +43,9 @@ function RegexEntryContent({
       <div className="c-review-subsection__head">
         <h3>{regex.scriptName}</h3>
         <div className="c-review-section__badges">
-          {regex.disabled
-            ? <Badge variant="destructive">{translateCopy("worldbookentrycontent.disable")}</Badge>
-            : <Badge variant="secondary">{translateCopy("worldbookentrycontent.enable")}</Badge>}
+          <Badge variant={entryEnabledBadgeVariant(!regex.disabled)}>
+            {regex.disabled ? translateCopy("worldbookentrycontent.disable") : translateCopy("worldbookentrycontent.enable")}
+          </Badge>
           {regex.runOnEdit ? <Badge variant="outline">{translateCopy("regexentrycontent.runWhileEditing")}</Badge> : null}
           {regex.markdownOnly ? <Badge variant="outline">{translateCopy("regexentrycontent.markdownOnly")}</Badge> : null}
           {regex.promptOnly ? <Badge variant="outline">{translateCopy("regexentrycontent.promptOnly")}</Badge> : null}
@@ -149,7 +150,7 @@ function RegexModal({ onClose, raw, regex }: ReviewEntryModalProps & Readonly<{ 
       summary={(
         <ModalSummaryHead badge={translateCopy("reviewsubmissionmodal.regexScript")} title={regex.scriptName}>
           <div className="c-pub-entry-modal__badges">
-            <Badge variant={regex.disabled ? 'destructive' : 'secondary'}>
+            <Badge variant={entryEnabledBadgeVariant(!regex.disabled)}>
               {regex.disabled ? translateCopy("entrysummarybadges.disable") : translateCopy("entrysummarybadges.enable")}
             </Badge>
             {regex.runOnEdit ? <Badge variant="outline">{translateCopy("reviewsubmissionmodal.runWhileEditing")}</Badge> : null}

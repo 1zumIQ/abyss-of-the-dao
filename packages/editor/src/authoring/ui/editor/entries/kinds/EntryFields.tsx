@@ -497,7 +497,7 @@ function AdvancedSettingsGroup({ children, description, extension, fields, title
   const modified = advancedModifiedCount(fields, extension);
 
   return (
-    <details className="c-ed-disclosure c-entries-advanced-group">
+    <details className="c-disclosure c-entries-advanced-group">
       <summary>
         <span className="c-entries-advanced-group__copy">
           <span className="c-entries-advanced-group__title">{title}</span>
@@ -691,7 +691,7 @@ export const WorldbookFields = forwardRef<
         </Field>
       </div>
 
-      <details className="c-ed-disclosure c-ed-disclosure--boxed c-entries-advanced">
+      <details className="c-disclosure c-disclosure--boxed c-entries-advanced">
         <summary>
           <span className="c-entries-advanced__summary-copy">
             <span className="c-entries-advanced__title">{translateCopy("worldbookfields.advancedSettings")}</span>

@@ -683,7 +683,7 @@
   opacity: 0.6;
 }
 
-/* Retry actions stretch to the panel width and stage labels reach the touch target. */
+/* Retry actions stretch to the panel width and stage rows take the shared mobile control height. */
 @media (max-width: 40rem) {
   .c-script-review__actions > [data-slot="button"],
   .c-script-review__reload > [data-slot="button"] {
@@ -691,6 +691,6 @@
   }
 
   .c-script-review__stage {
-    min-block-size: var(--touch-target-min-size);
+    min-block-size: var(--control-block-size-mobile);
   }
 }

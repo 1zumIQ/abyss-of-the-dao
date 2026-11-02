@@ -159,7 +159,7 @@ function Details({ body }: BodyProps) {
       </ul>
     );
   return (
-    <details>
+    <details className="c-disclosure">
       <summary>{t('details.heading')}</summary>
       <dl className="c-facts">
         <Fact label={t('panel.attempt')}><code className="c-mono">{body.attemptId}</code></Fact>
