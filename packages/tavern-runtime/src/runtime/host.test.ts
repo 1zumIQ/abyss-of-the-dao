@@ -1026,6 +1026,63 @@ describe('Workshop Tavern parent host', () => {
     }
   });
 
+  it.each(['none', 'bridge reload', 'transport failure'] as const)(
+    'keeps an acknowledged failure dismissible through %s without releasing its pending writer',
+    async (recovery) => {
+      const controller = deferControllerMutation('partial-failure');
+      let settle!: () => void;
+      const settlement = new Promise<void>(resolve => { settle = resolve; });
+      vi.spyOn(workshopController.WorkshopTavernController.prototype, 'whenIdle')
+        .mockReturnValue(settlement);
+      try {
+        installBridge();
+        const runtime = installWorkshopTavernHost(registration('release-1'));
+        runtime.open();
+        const { modal, iframe, childPort, offer } = await connectOpenModal();
+        beginDeferredMutation(childPort, offer);
+        await vi.waitFor(() => expect(closeButton(modal).disabled).toBe(true));
+        const terminal = waitForMutationTerminal(childPort);
+        controller.finishMutation();
+        await terminal;
+        acknowledgeMutationTerminal(childPort, offer);
+        acknowledgeMutationTerminal(childPort, offer);
+        await vi.waitFor(() => expect(closeButton(modal).disabled).toBe(false));
+        const reload = screen.getByText('Reload', { selector: 'button' });
+        vi.useFakeTimers();
+        const channels = FakeMessageChannel.instances.length;
+        if (recovery === 'bridge reload') {
+          installBridge();
+          runtime.registerBridge(registration('release-1'));
+        } else if (recovery === 'transport failure') {
+          FakeMessageChannel.instances.at(-1)!.port1.dispatchEvent(new MessageEvent('messageerror'));
+        }
+        await vi.advanceTimersByTimeAsync(1_500);
+        expect(closeButton(modal)).toBeEnabled();
+        expect(reload).toBeDisabled();
+        closeButton(modal).click();
+        expect(modal.hidden).toBe(true);
+        expect(iframe.isConnected).toBe(true);
+        expect(childPort.peer?.closed).toBe(recovery === 'transport failure');
+
+        runtime.open();
+        expect(modal.hidden).toBe(false);
+        expect(screen.getByTitle('DaoYuan Workshop')).toBe(iframe);
+        expect(FakeMessageChannel.instances).toHaveLength(channels);
+        expect(reload).toBeDisabled();
+
+        settle();
+        await vi.waitFor(() => expect(reload).toBeEnabled());
+        closeButton(modal).click();
+        expect(modal.hidden).toBe(true);
+        expect(iframe.isConnected).toBe(false);
+        expect(childPort.peer?.closed).toBe(true);
+      } finally {
+        controller.finishMutationIfPending();
+        settle();
+      }
+    },
+  );
+
   it('retains and exactly replays an unacknowledged mutation terminal', async () => {
     vi.useFakeTimers();
     const controller = deferControllerMutation();
@@ -2377,6 +2434,10 @@ describe('Workshop Tavern parent host', () => {
 
   it('terminalizes the runtime during mutation and cleans up after the ACK', async () => {
     const controller = deferControllerMutation();
+    let settle!: () => void;
+    const settlement = new Promise<void>(resolve => { settle = resolve; });
+    vi.spyOn(workshopController.WorkshopTavernController.prototype, 'whenIdle')
+      .mockReturnValue(settlement);
     const displayName = '宿主角色乙';
     const character = runtimeCharacter(displayName, 'mutation-uninstall');
     const reader = vi.spyOn(
@@ -2459,6 +2520,10 @@ describe('Workshop Tavern parent host', () => {
       expect(modal.isConnected).toBe(true);
       acknowledgeMutationTerminal(childPort, offer);
 
+      await vi.waitFor(() => expect(closeButton).toBeEnabled());
+      expect(runtime.lifecycle.getState()).toBe('disposing');
+      expect(modal.isConnected).toBe(true);
+      settle();
       await vi.waitFor(() => expect(modal.isConnected).toBe(false));
       expect(childPort.peer?.closed).toBe(true);
       expect(runtime.lifecycle.getState()).toBe('disposed');
@@ -2476,6 +2541,7 @@ describe('Workshop Tavern parent host', () => {
       ]).toBe(replacement);
     } finally {
       controller.finishMutationIfPending();
+      settle();
     }
   });
 

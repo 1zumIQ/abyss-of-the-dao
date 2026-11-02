@@ -84,6 +84,9 @@ import {
   type SessionInvalidationReason,
 } from './failure-diagnostic';
 
+/** Report an unconfirmed write while retaining its fence until settlement. */
+const HOST_MUTATION_TIMEOUT_MS = 60_000;
+
 type Emit = (message: WorkshopTavernHostMessage) => void;
 type HostMessageBody =
   WorkshopTavernHostMessage extends infer Message
@@ -219,6 +222,11 @@ export class WorkshopTavernController {
     this.#cancelActiveReads();
   }
 
+  /** Includes a timed-out write that may still finish after its failure was delivered. */
+  whenIdle(): Promise<void> {
+    return this.#actionQueue;
+  }
+
   /**
    * A cancelled or closed session no longer needs its pending capture reads.
    * While an apply mutates, its readback continues so the outcome stays known.
@@ -288,7 +296,6 @@ export class WorkshopTavernController {
     const actionEpoch = this.#actionEpoch;
     this.#pendingActionCount += 1;
     const action = this.#actionQueue.then(
-      () => this.#handleMessage(message, emit, actionEpoch),
       () => this.#handleMessage(message, emit, actionEpoch),
     ).finally(() => {
       if (
@@ -868,6 +875,7 @@ export class WorkshopTavernController {
     let mutated = false;
     let finalVerificationReached = false;
     let finalCaptureFailed = false;
+    let pendingWrite: Promise<void> | undefined;
     const writes: ApplyWriteRecord[] = [];
     const writeMutation = async (
       target: ApplyWriteTarget,
@@ -880,8 +888,27 @@ export class WorkshopTavernController {
       const record = (outcome: ApplyWriteRecord['outcome']) => {
         writes.push({ target, outcome, elapsedMs: Math.round(performance.now() - startedAt) });
       };
+      let timer: ReturnType<typeof setTimeout> | undefined;
       try {
-        await operation();
+        const write = operation();
+        await Promise.race([
+          write,
+          new Promise<never>((_resolve, reject) => {
+            timer = setTimeout(() => {
+              // The failure stops the remaining plan, but does not cancel this
+              // host call or release the writer while it can still take effect.
+              pendingWrite = write.catch(() => undefined);
+              reject(Object.assign(new WorkshopTavernHostError(
+                'host-operation-timeout',
+                `SillyTavern ${target} write was not confirmed after ${HOST_MUTATION_TIMEOUT_MS} ms`,
+              ), {
+                writeTarget: target,
+                timeoutMs: HOST_MUTATION_TIMEOUT_MS,
+                elapsedMs: Math.round(performance.now() - startedAt),
+              }));
+            }, HOST_MUTATION_TIMEOUT_MS);
+          }),
+        ]);
         mutated = true;
         record('confirmed');
       } catch (error) {
@@ -895,6 +922,8 @@ export class WorkshopTavernController {
           record('unknown');
         }
         throw error;
+      } finally {
+        clearTimeout(timer);
       }
     };
     let failureDiagnostic: WorkshopTavernFailureDiagnostic = {
@@ -1153,6 +1182,9 @@ export class WorkshopTavernController {
         outcome.evidence,
       );
     } finally {
+      // The frame may acknowledge the failure now. The host must still wait
+      // for this queue before retiring the parent-owned mutation latch.
+      await pendingWrite;
       this.#activeApplyMutating = false;
     }
   }
