@@ -17,6 +17,16 @@ test.beforeAll(async () => {
   if (!process.env.OPENING_TAVERN_FIXTURE) throw new Error('Set OPENING_TAVERN_FIXTURE to the freshly prepared isolated fixture.json.');
   fixture = await loadFixtureManifest(process.env.OPENING_TAVERN_FIXTURE);
 });
+/** The opening's final save follows MVU's reply processing, after the reply is already visible. */
+async function readCompletedChat(request: APIRequestContext, body: unknown): Promise<z.infer<typeof object>[]> {
+  let chat: z.infer<typeof object>[] = [];
+  await expect.poll(async () => {
+    chat = z.array(object).parse(await post(request, '/api/chats/get', body));
+    return object.safeParse(chat[1]?.extra).data?.daoyuanOpening !== undefined;
+  }, { timeout: 90000 }).toBe(true);
+  return chat;
+}
+
 async function post(request: APIRequestContext, endpoint: string, body: unknown): Promise<unknown> {
   const token = z.object({ token: z.string() }).parse(await (await request.get(`${fixture.url}/csrf-token`)).json());
   const response = await request.post(`${fixture.url}${endpoint}`, { data: body, headers: { 'X-CSRF-Token': token.token } });
@@ -37,10 +47,19 @@ async function creatorFrame(page: Page): Promise<Frame> {
 async function setMvuMode(page: Page, mode: '随AI输出' | '额外模型解析'): Promise<void> {
   const extensions = page.getByRole('button').and(page.getByTitle('Extensions', { exact: true }));
   await extensions.click();
-  const method = page.getByRole('combobox').filter({ has: page.getByRole('option', { name: '额外模型解析', exact: true, includeHidden: true }) });
-  if (!await method.isVisible()) await page.getByText('MVU 变量框架', { exact: true }).click();
-  await method.selectOption({ label: mode });
+  // MVU localizes its labels; option values stay its stable setting values.
+  // The global setting is the select without the character override's inherit choice.
+  const method = page.locator('select:has(option[value="额外模型解析"]):not(:has(option[value="__inherit__"]))');
+  if (!await method.isVisible()) await page.getByText(/^MVU (?:变量框架|Variable Framework)$/u).click();
+  await method.selectOption(mode);
   await extensions.click();
+  // MVU saves through Tavern's debounced settings save; a later reload must
+  // not restore the previous journey's mode.
+  await expect.poll(async () => {
+    const response = object.parse(await post(page.request, '/api/settings/get', {}));
+    const settings = object.parse(JSON.parse(z.string().parse(response.settings)));
+    return object.safeParse(object.safeParse(settings.extension_settings).data?.mvu_settings).data?.['更新方式'];
+  }).toBe(mode);
 }
 
 async function expectOpeningStatus(page: Page): Promise<void> {
@@ -383,7 +402,7 @@ test('failed worldbook persistence resumes after refresh without regenerating th
   await expect(restored.getByRole('button', { name: '换世界书重试', exact: true })).toBeEnabled();
   await restored.getByRole('button', { name: '换世界书重试', exact: true }).press('Enter');
   await expect(page.getByText(fixture.scenario.firstText, { exact: true }).filter({ visible: true })).toBeVisible();
-  const chat = z.array(object).parse(await post(page.request, '/api/chats/get', requestBody));
+  const chat = await readCompletedChat(page.request, requestBody);
   const metadata = object.parse(chat[0]?.chat_metadata);
   expect(metadata.world_info).not.toBe(rejectedBook);
   expect(object.parse(chat[1]?.extra).daoyuanOpening).toBeDefined();
@@ -425,9 +444,9 @@ test('native timed worldbook metadata can change while generating the opening', 
   await creator.getByRole('button', { name: '05 开局总览', exact: true }).press('Enter');
   await creator.getByRole('button', { name: '开始游戏', exact: true }).press('Enter');
   await expect(page.getByText(fixture.scenario.firstText, { exact: true }).filter({ visible: true })).toBeVisible();
-  const chat = z.array(object).parse(await post(page.request, '/api/chats/get', {
+  const chat = await readCompletedChat(page.request, {
     ch_name: descriptor.name, file_name: chatName, avatar_url: descriptor.avatar,
-  }));
+  });
   const timed = object.parse(object.parse(chat[0]?.chat_metadata).timedWorldInfo);
   expect(Object.keys(object.parse(timed.sticky)).length).toBeGreaterThan(0);
   expect(object.parse(chat[1]?.extra).daoyuanOpening).toBeDefined();

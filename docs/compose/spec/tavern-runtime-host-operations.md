@@ -1,7 +1,7 @@
 # Tavern Runtime host-operation ownership
 
-> Status: Draft 0.5 — the host-operations entry and reporting policy own Runtime's
-> internal host work; Character Creator, Terms Widget and lint enforcement follow.
+> Status: Draft 0.6 — the host-operations entry and reporting policy own Runtime's
+> internal host work and Character Creator's; Terms Widget and lint enforcement follow.
 
 ## Goal
 
@@ -27,7 +27,7 @@ This proposal completes that ownership within the existing package.
 | --- | --- |
 | Workshop | Uses a bridge to the parent-page Runtime, which executes installation and host reads/writes. |
 | Terms Widget | Consumes Runtime's public entry/image capabilities and retains its own Tavern/Helper event bridge. |
-| Character Creator | Reuses Runtime's HTTP helper and manages its own adapter, timeouts and locks. |
+| Character Creator | Runs every host call through the entry's Tavern host; keeps its projections, conflict rules and messages. |
 
 Capability reuse exists; host-operation lifetimes are only partially managed
 by Runtime. The timeout defect also occurred inside Runtime: replacing a refresh
@@ -91,6 +91,48 @@ shipped call shapes.
   reads are bounded and cancelled with them; nothing else about write admission,
   conflicts or durable confirmation changes.
 
+### Tavern host
+
+`connectTavernHost(frame)` connects a script frame to the outermost Tavern window
+and is where a script reaches SillyTavern, Tavern Helper, the event source, MVU's
+validation event and the Tavern HTTP API; Character Creator uses nothing else,
+and the remaining consumers follow. Each call is one named
+host operation with its own deadline:
+
+- Reads (chat file, settings, worldbook, MVU validation and readiness,
+  generation) run under read deadlines and end with their scope. Ending a
+  generation stops it.
+- Writes (worldbook creation and save, bindings, reply creation, chat save and
+  reload) receive no signal; a write's target names it in a timeout.
+- `exclusive(scope, key, work)` runs one operation per key across every frame of
+  that Tavern window. A caller arriving while it runs receives its outcome. A
+  write whose wait expired keeps the key until it settles, so it never overlaps
+  the next operation; callers meanwhile receive a timeout naming it.
+- `waitForHostState` polls host state that changes without an event, as a read.
+
+Results are host data; consumers validate and project them. A consumer chooses
+its deadlines; Creator keeps 20-second reads and writes and 180 seconds for
+generation, reply creation and MVU's reply processing.
+
+Runtime's own installation writers still call the overlapping host functions
+(`saveWorldInfo`, `reloadCurrentChat`, Helper events) directly with their
+admission and Ledger semantics. Moving them onto the Tavern host precedes lint
+enforcement, which allows no production exemptions.
+
+### Character Creator lifecycle
+
+- The session scope ends `session-invalid` on a chat change and `disposed` on
+  pagehide or disposal. A draft epoch under it ends `superseded` when another
+  window changes the draft; reloading the draft starts a new epoch.
+- Each start, resume, retry and startup maintenance is its own root operation
+  with a trace, linked to the draft epoch, and holds the chat's exclusive key.
+- The session subscribes before startup maintenance and keeps invalidation and
+  conflicts, replaying them to later subscribers. Bootstrap verifies the target
+  before mounting and mounts the current chat after a change.
+- MVU field validation stops between fields once its opening ends. The opening
+  reply is created only after MVU has initialized, which a page reload restarts;
+  otherwise MVU would never process it.
+
 ## Reporting
 
 Only a failed scope reports, through the reporter its root was created with.
@@ -114,3 +156,8 @@ The Workshop runtime reporter writes one console line per report and, with
 consent, captures the original thrown value in Sentry with the fingerprint, trace
 and evidence. The existing bounded error data extraction is unchanged. Scripts
 without a consent source report to the console only.
+
+Character Creator logs host failures and unexpected errors once, with the trace;
+expected endings, creator checks, rules and storage outcomes reach only its UI.
+Its copyable diagnostic carries the same trace, the host reason and the host
+evidence, so a pasted report matches the console line.
