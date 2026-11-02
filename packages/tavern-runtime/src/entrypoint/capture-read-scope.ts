@@ -6,8 +6,11 @@
  * docs/compose/spec/workshop-tavern-capture-read-scope.md.
  */
 import { WorkshopTavernHostError, readAbortReason } from '../host-operations/errors';
-import type { TavernBodyProgress, TavernResponseObserver } from '../host-operations/http';
-import { readSillyTavernContext, type SillyTavernContext } from '../host-operations/host-window';
+import type {
+  TavernBodyProgress,
+  TavernFrame,
+  TavernResponseObserver,
+} from '../host-operations/tavern-frame';
 import {
   sessionWorldbookNamesSchema,
   type PersistedWorldbookStore,
@@ -38,8 +41,6 @@ const MAX_TRACKED_READS = 2_048;
 const MAX_DESCRIBED_READS = 16;
 
 type PersistedCharacterReader = (
-  sourceWindow: Window,
-  context: SillyTavernContext,
   avatar: string,
   signal?: AbortSignal,
   onResponse?: TavernResponseObserver,
@@ -83,25 +84,13 @@ type CharacterScriptCapture = Readonly<{
   hostScriptIds: readonly string[];
 }>;
 
-type HostFunction = (...args: unknown[]) => unknown;
-
 /**
  * Tavern Helper's character script collection API (`src/function/script.ts`),
- * which every script iframe inherits from `TavernHelper`. Without both the
+ * which every script iframe inherits from Tavern Helper. Without both the
  * reader and the activation setter the host cannot install scripts.
  */
-export function readTavernHelperScriptCollectionApi(sourceWindow: Window): Readonly<{
-  getScriptTrees: HostFunction;
-  replaceScriptTrees: HostFunction;
-}> | null {
-  const source = sourceWindow as Window & Record<string, unknown>;
-  return typeof source.getScriptTrees === 'function'
-    && typeof source.replaceScriptTrees === 'function'
-    ? {
-        getScriptTrees: source.getScriptTrees as HostFunction,
-        replaceScriptTrees: source.replaceScriptTrees as HostFunction,
-      }
-    : null;
+export function hasTavernHelperScriptCollection(frame: TavernFrame): boolean {
+  return frame.has('getScriptTrees') && frame.has('replaceScriptTrees');
 }
 
 type WorkshopWorldbookSnapshot =
@@ -203,29 +192,29 @@ export function readScopeFreshness(options: unknown): ReadFreshness {
  * durable.
  */
 function readSessionCharacter(
-  sourceWindow: Window,
+  frame: TavernFrame,
 ): ReturnType<typeof getCurrentCharacterRegexState> | null {
-  const state = getCurrentCharacterRegexState(sourceWindow);
+  const state = getCurrentCharacterRegexState(frame);
   return state.character.shallow === true || !isRecord(state.character.data)
     ? null
     : state;
 }
 
 function captureSessionCharacterBindings(
-  sourceWindow: Window,
+  frame: TavernFrame,
 ): CharacterWorldbookBindings | null {
-  if (readSessionCharacter(sourceWindow) === null) return null;
-  const bindings = readCurrentCharacterBindings(sourceWindow);
+  if (readSessionCharacter(frame) === null) return null;
+  const bindings = readCurrentCharacterBindings(frame);
   return Object.freeze({
     primary: bindings.primary,
-    additional: Object.freeze(cloneHostValue(sourceWindow, [...bindings.additional])),
+    additional: Object.freeze(cloneHostValue(frame.window, [...bindings.additional])),
   });
 }
 
 function captureSessionCharacterRegexes(
-  sourceWindow: Window,
+  frame: TavernFrame,
 ): CharacterRegexCapture | null {
-  const state = readSessionCharacter(sourceWindow);
+  const state = readSessionCharacter(frame);
   if (state === null) return null;
   const extensions = (state.character.data as Record<string, unknown>).extensions;
   // SillyTavern reads anything but an array as no scoped Regex.
@@ -236,28 +225,26 @@ function captureSessionCharacterRegexes(
     target: Object.freeze({ sessionIndex: state.characterId, avatar: state.avatar }),
     // The raw array keeps substituteRegex and unknown fields. Snapshot the
     // shared memory reference so later host edits cannot change this capture.
-    rawRegexes: Object.freeze(cloneHostValue(sourceWindow, scoped ?? [])),
+    rawRegexes: Object.freeze(cloneHostValue(frame.window, scoped ?? [])),
   });
 }
 
 /** This page's loaded card, which is what Helper's character store loaded. */
 function captureSessionCharacterScripts(
-  sourceWindow: Window,
-  getScriptTrees: HostFunction,
+  frame: TavernFrame,
 ): CharacterScriptCapture | null {
-  const state = readSessionCharacter(sourceWindow);
+  const state = readSessionCharacter(frame);
   if (state === null) return null;
   return Object.freeze({
     target: Object.freeze({ sessionIndex: state.characterId, avatar: state.avatar }),
-    rawTrees: Object.freeze(cloneHostValue(sourceWindow, [...readCharacterScriptTrees(state.character)])),
-    hostScriptIds: readTavernHelperScopeScriptIds(getScriptTrees, sourceWindow),
+    rawTrees: Object.freeze(cloneHostValue(frame.window, [...readCharacterScriptTrees(state.character)])),
+    hostScriptIds: readTavernHelperScopeScriptIds(frame),
   });
 }
 
-function readSessionWorldbookNames(sourceWindow: Window): readonly string[] | null {
-  const getWorldbookNames = (sourceWindow as Window & Record<string, unknown>).getWorldbookNames;
-  if (typeof getWorldbookNames !== 'function') return null;
-  const names = sessionWorldbookNamesSchema.safeParse(getWorldbookNames.call(sourceWindow));
+function readSessionWorldbookNames(frame: TavernFrame): readonly string[] | null {
+  if (!frame.has('getWorldbookNames')) return null;
+  const names = sessionWorldbookNamesSchema.safeParse(frame.readWorldbookNames());
   if (!names.success) {
     throw new WorkshopTavernHostError('schema-invalid', 'SillyTavern Worldbook names are incompatible');
   }
@@ -265,7 +252,7 @@ function readSessionWorldbookNames(sourceWindow: Window): readonly string[] | nu
 }
 
 async function readWorkshopWorldbookSnapshot(
-  sourceWindow: Window,
+  frame: TavernFrame,
   store: PersistedWorldbookStore,
   worldbookName: unknown,
   signal?: AbortSignal,
@@ -286,29 +273,29 @@ async function readWorkshopWorldbookSnapshot(
   }
   return Object.freeze({
     status: 'present',
-    raw: cloneHostValue(sourceWindow, state.raw),
-    entries: projectPersistedWorldbookEntries(sourceWindow, state.raw),
+    raw: cloneHostValue(frame.window, state.raw),
+    entries: projectPersistedWorldbookEntries(frame.window, state.raw),
   });
 }
 
 /** Read-only capabilities share decoding with the fresh legacy bridge. */
 export function createWorkshopReadBridge(
-  sourceWindow: Window,
+  frame: TavernFrame,
   store: PersistedWorldbookStore,
-  readCharacter: PersistedCharacterReader = readPersistedCharacter,
-  readSettings: PersistedSettingsReader = (signal) => readPersistedTavernSettings(sourceWindow, signal),
+  readCharacter: PersistedCharacterReader = (avatar, signal) => readPersistedCharacter(frame, avatar, signal),
+  readSettings: PersistedSettingsReader = (signal) => readPersistedTavernSettings(frame, signal),
   freshness: ReadFreshness = 'durable',
   readCachedWorldbook?: (name: string, signal?: AbortSignal) => Promise<WorkshopWorldbookState | null>,
 ) {
-  const scriptApi = readTavernHelperScriptCollectionApi(sourceWindow);
+  const scriptsAvailable = hasTavernHelperScriptCollection(frame);
   return Object.freeze({
     getCharWorldbookNames: async (character: unknown, options?: unknown) => {
       if (character !== 'current') {
         throw new TypeError('Workshop character binding target is invalid');
       }
       const signal = readOptionalSignal(options);
-      return (freshness === 'session' ? captureSessionCharacterBindings(sourceWindow) : null)
-        ?? captureWorkshopCharacterBindings(sourceWindow, readCharacter, readSettings, signal);
+      return (freshness === 'session' ? captureSessionCharacterBindings(frame) : null)
+        ?? captureWorkshopCharacterBindings(frame, readCharacter, readSettings, signal);
     },
     getWorldbookNames: (options?: unknown) => store.listNames(readOptionalSignal(options)),
     getWorldbook: async (name: unknown, options?: unknown) => {
@@ -323,29 +310,28 @@ export function createWorkshopReadBridge(
         throw new WorkshopTavernHostError('worldbook-missing', 'SillyTavern Worldbook data is unavailable');
       }
       return projectPersistedWorldbookEntries(
-        sourceWindow,
+        frame.window,
         state.raw,
         isRecord(options) && options.scope === 'ownership',
       );
     },
     readWorkshopWorldbookSnapshot: (name: unknown, options?: unknown) => (
-      readWorkshopWorldbookSnapshot(sourceWindow, store, name, readOptionalSignal(options))
+      readWorkshopWorldbookSnapshot(frame, store, name, readOptionalSignal(options))
     ),
     captureWorkshopCharacterRegexes: async (options?: unknown) => {
       const signal = readOptionalSignal(options);
-      return (freshness === 'session' ? captureSessionCharacterRegexes(sourceWindow) : null)
-        ?? captureWorkshopCharacterRegexes(sourceWindow, readCharacter, signal);
+      return (freshness === 'session' ? captureSessionCharacterRegexes(frame) : null)
+        ?? captureWorkshopCharacterRegexes(frame, readCharacter, signal);
     },
     // Absent when Helper cannot install scripts: script coverage is then unknown.
-    ...(scriptApi === null ? {} : {
+    ...(!scriptsAvailable ? {} : {
       captureWorkshopCharacterScripts: async (options?: unknown) => {
         const signal = readOptionalSignal(options);
         return (freshness === 'session'
-          ? captureSessionCharacterScripts(sourceWindow, scriptApi.getScriptTrees)
+          ? captureSessionCharacterScripts(frame)
           : null)
           ?? captureWorkshopCharacterScripts(
-            sourceWindow,
-            scriptApi.getScriptTrees,
+            frame,
             readCharacter,
             signal,
           );
@@ -395,7 +381,7 @@ function describeBody(timing: ReadTiming): Readonly<Record<string, number | stri
  * and aborts whatever is still pending.
  */
 export function createWorkshopReadScope(
-  sourceWindow: Window,
+  frame: TavernFrame,
   freshness: ReadFreshness,
   hostLoads: Map<string, Promise<unknown>>,
 ) {
@@ -434,26 +420,26 @@ export function createWorkshopReadScope(
   };
   const readSettings: PersistedSettingsReader = (signal) => share(
     'settings',
-    (owned) => track('settings', (onResponse) => readPersistedTavernSettings(sourceWindow, owned, onResponse)),
+    (owned) => track('settings', (onResponse) => readPersistedTavernSettings(frame, owned, onResponse)),
     signal,
   );
   let characterAvatar: string | undefined;
-  const readCharacter: PersistedCharacterReader = (source, context, avatar, signal) => {
+  const readCharacter: PersistedCharacterReader = (avatar, signal) => {
     if (characterAvatar !== undefined && characterAvatar !== avatar) {
       return Promise.reject(new WorkshopTavernHostError('character-changed', 'SillyTavern character changed while reading'));
     }
     characterAvatar = avatar;
     return share('character', (owned) => track(
       'character',
-      (onResponse) => readPersistedCharacter(source, context, avatar, owned, onResponse),
+      (onResponse) => readPersistedCharacter(frame, avatar, owned, onResponse),
     ), signal);
   };
-  const freshStore = createPersistedWorldbookStore(sourceWindow, readSettings);
+  const freshStore = createPersistedWorldbookStore(frame, readSettings);
   // Every existence check in a scope uses the name list its discovery saw.
   let sessionNames: readonly string[] | null | undefined;
   const store: PersistedWorldbookStore = {
     listNames: async (signal) => {
-      if (freshness === 'session') sessionNames ??= readSessionWorldbookNames(sourceWindow);
+      if (freshness === 'session') sessionNames ??= readSessionWorldbookNames(frame);
       return sessionNames ?? share('names', (owned) => freshStore.listNames(owned), signal);
     },
     read: (name, signal) => share(`worldbook:${name}`, (owned) => track(
@@ -475,16 +461,14 @@ export function createWorkshopReadScope(
     signal?: AbortSignal,
   ): Promise<WorkshopWorldbookState | null> => {
     if (freshness !== 'session') return null;
-    const context = readSillyTavernContext(sourceWindow);
-    const loadWorldInfo = context.loadWorldInfo;
-    if (typeof loadWorldInfo !== 'function') return null;
+    if (!frame.has('loadWorldInfo')) return null;
     return readWorkshopWorldbookState(store, name, signal, (worldbookName, consumer) => share(
       `host-worldbook:${worldbookName}`,
       // Timed as a worldbook read, so a stalled cache miss still shows as pending.
       () => track('worldbook', () => {
         let load = hostLoads.get(worldbookName);
         if (load === undefined) {
-          const started = (async (): Promise<unknown> => loadWorldInfo.call(context, worldbookName))();
+          const started = frame.loadWorldbook(worldbookName);
           load = started.finally(() => {
             if (hostLoads.get(worldbookName) === load) hostLoads.delete(worldbookName);
           });
@@ -497,7 +481,7 @@ export function createWorkshopReadScope(
   };
   return Object.freeze({
     ...createWorkshopReadBridge(
-      sourceWindow,
+      frame,
       store,
       readCharacter,
       readSettings,
@@ -534,20 +518,15 @@ export function createWorkshopReadScope(
 }
 
 async function captureWorkshopCharacterRegexes(
-  sourceWindow: Window,
-  readCharacter: PersistedCharacterReader = readPersistedCharacter,
+  frame: TavernFrame,
+  readCharacter: PersistedCharacterReader,
   signal?: AbortSignal,
 ): Promise<CharacterRegexCapture> {
   const initial = getCurrentCharacterRegexState(
-    sourceWindow,
+    frame,
   );
-  const persistedRegexes = readCharacterRegexesFromPayload(await readCharacter(
-    sourceWindow,
-    initial.context,
-    initial.avatar,
-    signal,
-  ));
-  const final = getCurrentCharacterRegexState(sourceWindow);
+  const persistedRegexes = readCharacterRegexesFromPayload(await readCharacter(initial.avatar, signal));
+  const final = getCurrentCharacterRegexState(frame);
   if (
     final.characterId !== initial.characterId
     || final.avatar !== initial.avatar
@@ -569,7 +548,7 @@ async function captureWorkshopCharacterRegexes(
   }
   return Object.freeze({
     target,
-    rawRegexes: Object.freeze(cloneHostValue(sourceWindow, persistedRegexes)),
+    rawRegexes: Object.freeze(cloneHostValue(frame.window, persistedRegexes)),
   });
 }
 
@@ -580,19 +559,13 @@ async function captureWorkshopCharacterRegexes(
  * disagreement. The persisted collection is the captured value.
  */
 async function captureWorkshopCharacterScripts(
-  sourceWindow: Window,
-  getScriptTrees: HostFunction,
-  readCharacter: PersistedCharacterReader = readPersistedCharacter,
+  frame: TavernFrame,
+  readCharacter: PersistedCharacterReader,
   signal?: AbortSignal,
 ): Promise<CharacterScriptCapture> {
-  const initial = getCurrentCharacterRegexState(sourceWindow);
-  const persisted = readCharacterScriptTrees(await readCharacter(
-    sourceWindow,
-    initial.context,
-    initial.avatar,
-    signal,
-  ));
-  const final = getCurrentCharacterRegexState(sourceWindow);
+  const initial = getCurrentCharacterRegexState(frame);
+  const persisted = readCharacterScriptTrees(await readCharacter(initial.avatar, signal));
+  const final = getCurrentCharacterRegexState(frame);
   if (
     final.characterId !== initial.characterId
     || final.avatar !== initial.avatar
@@ -610,8 +583,8 @@ async function captureWorkshopCharacterScripts(
   }
   return Object.freeze({
     target: Object.freeze({ sessionIndex: initial.characterId, avatar: initial.avatar }),
-    rawTrees: Object.freeze(cloneHostValue(sourceWindow, [...persisted])),
-    hostScriptIds: readTavernHelperScopeScriptIds(getScriptTrees, sourceWindow),
+    rawTrees: Object.freeze(cloneHostValue(frame.window, [...persisted])),
+    hostScriptIds: readTavernHelperScopeScriptIds(frame),
   });
 }
 
@@ -630,37 +603,28 @@ function readCharacterPrimaryWorldbookFromPayload(input: unknown): string | null
 }
 
 function readCurrentCharacterBindings(
-  sourceWindow: Window,
+  frame: TavernFrame,
 ): CharacterWorldbookBindings {
-  const source = sourceWindow as Window & Record<string, unknown>;
-  const getCharWorldbookNames = source.getCharWorldbookNames;
-  if (typeof getCharWorldbookNames !== 'function') {
+  if (!frame.has('getCharWorldbookNames')) {
     throw new WorkshopTavernHostError('host-capability-unavailable', 'SillyTavern character bindings are unavailable');
   }
-  return parseCharacterWorldbookBindings(
-    getCharWorldbookNames.call(sourceWindow, 'current'),
-  );
+  return parseCharacterWorldbookBindings(frame.readCharacterWorldbooks());
 }
 
 async function captureWorkshopCharacterBindings(
-  sourceWindow: Window,
-  readCharacter: PersistedCharacterReader = readPersistedCharacter,
-  readSettings: PersistedSettingsReader = (signal) => readPersistedTavernSettings(sourceWindow, signal),
+  frame: TavernFrame,
+  readCharacter: PersistedCharacterReader,
+  readSettings: PersistedSettingsReader,
   signal?: AbortSignal,
 ): Promise<CharacterWorldbookBindings> {
-  const initialCharacter = getCurrentCharacterRegexState(sourceWindow);
-  const initialBindings = readCurrentCharacterBindings(sourceWindow);
+  const initialCharacter = getCurrentCharacterRegexState(frame);
+  const initialBindings = readCurrentCharacterBindings(frame);
   const [persistedCharacter, persistedSettings] = await Promise.all([
-    readCharacter(
-      sourceWindow,
-      initialCharacter.context,
-      initialCharacter.avatar,
-      signal,
-    ),
+    readCharacter(initialCharacter.avatar, signal),
     readSettings(signal),
   ]);
-  const finalCharacter = getCurrentCharacterRegexState(sourceWindow);
-  const finalBindings = readCurrentCharacterBindings(sourceWindow);
+  const finalCharacter = getCurrentCharacterRegexState(frame);
+  const finalBindings = readCurrentCharacterBindings(frame);
   if (
     finalCharacter.characterId !== initialCharacter.characterId
     || finalCharacter.avatar !== initialCharacter.avatar
@@ -671,7 +635,7 @@ async function captureWorkshopCharacterBindings(
   const persistedBindings = Object.freeze({
     primary: readCharacterPrimaryWorldbookFromPayload(persistedCharacter),
     additional: Object.freeze(cloneHostValue(
-      sourceWindow,
+      frame.window,
       projectPersistedAdditionalBindings(
         persistedSettings,
         initialCharacter.avatar,
