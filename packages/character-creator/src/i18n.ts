@@ -1,6 +1,7 @@
 import { ref } from 'vue';
 import { defineMessages, translate, type Locale, type MessageParameters } from '@daoyuan/i18n/core';
 import { OpeningRuleError } from '@daoyuan/domain/opening/issues';
+import { readHostFailureReason, readHostOperationEnding, type HostOperationEnding } from '@daoyuan/tavern-runtime/host-operations';
 import { openingIssueMessages } from './opening-messages';
 import { getClientLocale, setClientLocale, subscribeClientLocale } from '@daoyuan/i18n/browser';
 
@@ -825,10 +826,26 @@ export class CreatorError extends Error implements CreatorMessage {
   }
 }
 
-/** Expected creator and opening-rule failures keep their message; anything else uses the caller's fallback. */
+const changedChat: CreatorMessageKey = 'The current chat changed or was modified. This opening was stopped. Changed fields: /target.';
+const unconfirmed: CreatorMessageKey = 'The operation stopped or confirmation timed out. Check the saved result first.';
+const endingMessages: Readonly<Record<Exclude<HostOperationEnding, 'completed'>, CreatorMessageKey>> = {
+  superseded: 'Another window changed the draft. Reload to continue.',
+  'session-invalid': changedChat,
+  disposed: changedChat,
+  cancelled: unconfirmed,
+};
+
+/**
+ * Expected creator and opening-rule failures keep their message; an ended host
+ * operation says why it ended, and a host timeout that its result is unknown.
+ * Anything else uses the caller's fallback.
+ */
 export function creatorMessageOf(error: unknown, fallback: CreatorMessageKey): CreatorMessage {
   if (error instanceof CreatorError) return error;
   if (error instanceof OpeningRuleError) return { key: error.code };
+  const ending = readHostOperationEnding(error);
+  if (ending !== null && ending !== 'completed') return { key: endingMessages[ending] };
+  if (readHostFailureReason(error) === 'host-operation-timeout') return { key: unconfirmed };
   return { key: fallback };
 }
 

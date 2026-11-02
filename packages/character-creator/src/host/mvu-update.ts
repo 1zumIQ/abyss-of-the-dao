@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import { getOpeningEffectiveFortunes, getOpeningEffectiveSpiritRoot } from '@daoyuan/rules/opening';
 import { type OpeningDraft } from '@daoyuan/domain/opening/draft';
+import { readAbortReason } from '@daoyuan/tavern-runtime/host-operations';
 import { jsonObjectSchema, openingMvuResultSchema } from '../persistence/contracts';
 import { CreatorError } from '../i18n';
 
@@ -20,8 +21,11 @@ const read = (data: JsonObject, path: string[]): JsonValue | undefined =>
     return parent && Object.hasOwn(parent, key) ? parent[key] : undefined;
   }, data);
 
-/** Same paths only. Native MVU Zod validates copies; no live message is changed here. */
-export async function prepareOpeningMvu(input: unknown, draft: OpeningDraft, validate: ValidateOpeningMvu) {
+/**
+ * Same paths only. Native MVU Zod validates copies; no live message is changed
+ * here. An ended opening stops before its next field's validation.
+ */
+export async function prepareOpeningMvu(input: unknown, draft: OpeningDraft, validate: ValidateOpeningMvu, signal: AbortSignal) {
   const variables = jsonObjectSchema.parse(input);
   const parsed = jsonObjectSchema.safeParse(variables.stat_data);
   if (!parsed.success) throw new CreatorError('MVU variables for this opening are not initialized. Check MVU and the variable script before retrying.');
@@ -30,6 +34,7 @@ export async function prepareOpeningMvu(input: unknown, draft: OpeningDraft, val
   const skip = (path: string[], reason: string) => { skipped.push(`${path.join('.')}: ${reason}; variable write skipped.`); };
 
   async function apply(path: string[], value: JsonValue, newEntry = false) {
+    if (signal.aborted) throw readAbortReason(signal);
     const parent = path.slice(0, -1).reduce<JsonObject | undefined>((data, key) => data && object(data[key]), statData);
     const key = path.at(-1)!;
     if (!parent || (!newEntry && !Object.hasOwn(parent, key))) { skip(path, 'The current variables do not contain this field'); return; }
