@@ -3839,6 +3839,85 @@ describe('Workshop Tavern controller', () => {
     });
   });
 
+  it.each(['scanOwnership', 'readWorldbook'] as const)('cancels the owned runtime-content request during %s', async (operation) => {
+    const cancellation = new AbortController();
+    const scope = new AbortController();
+    const started = deferred();
+    const adapter = new FakeAdapter();
+    adapter.state = { ...adapter.state,
+      bindings: { primary: 'Primary', additional: [] },
+      worldbooks: [{ name: 'Primary', entries: [] }],
+    };
+    adapter.close = () => scope.abort();
+    adapter[operation] = () => {
+      started.resolve();
+      return new Promise<never>((_resolve, reject) => {
+        scope.signal.addEventListener('abort', () => {
+          reject(new TypeError('scope closed'));
+        }, { once: true });
+      });
+    };
+
+    const read = readWorkshopTavernRuntimeContent(adapter, cancellation.signal);
+    await started.promise;
+    cancellation.abort();
+
+    await expect(read).rejects.toThrow();
+    expect(scope.signal.aborted).toBe(true);
+  });
+
+  it.each(['ownership', 'primary'] as const)('stops after a cancelled legacy %s read settles late', async (stage) => {
+    const harness = createHarness();
+    const { adapter } = harness;
+    adapter.state = { ...adapter.state,
+      bindings: { primary: 'Primary', additional: [] },
+      worldbooks: [{ name: 'Primary', entries: [] }],
+    };
+    const snapshot = await capture(harness);
+    await apply(harness, characterPlan(snapshot.snapshotId), 'install-before-runtime-cancellation');
+    const scan = await adapter.scanOwnership();
+    const primary = await adapter.readWorldbook('Primary');
+    const readWorldbook = adapter.readWorldbook.bind(adapter);
+    const release = deferred();
+    const started = deferred();
+    const pendingScan = release.promise.then(() => scan);
+    const pendingPrimary = release.promise.then(() => primary);
+    const requests: string[] = [];
+    // FakeAdapter.close is a no-op, as with a bridge that cannot cancel host reads.
+    adapter.scanOwnership = () => {
+      requests.push('ownership');
+      if (stage !== 'ownership') return Promise.resolve(scan);
+      started.resolve();
+      return pendingScan;
+    };
+    adapter.readWorldbook = (name) => {
+      requests.push(name);
+      if (stage !== 'primary' || name !== 'Primary') return readWorldbook(name);
+      started.resolve();
+      return pendingPrimary;
+    };
+    const cancellation = new AbortController();
+    const read = readWorkshopTavernRuntimeContent(adapter, cancellation.signal);
+    await started.promise;
+    cancellation.abort();
+    await expect(read).rejects.toThrow();
+
+    // The old call can still finish; cancellation must prevent the next content read.
+    release.resolve();
+    await Promise.all([pendingScan, pendingPrimary]);
+    expect(requests).toEqual(stage === 'ownership' ? ['ownership'] : ['ownership', 'Primary']);
+  });
+
+  it('does not start host reads for an already-cancelled runtime-content read', async () => {
+    const adapter = new FakeAdapter();
+    const cancellation = new AbortController();
+    cancellation.abort();
+
+    await expect(readWorkshopTavernRuntimeContent(adapter, cancellation.signal))
+      .rejects.toThrow();
+    expect(adapter.scanCount).toBe(0);
+  });
+
   it('changes an exact primary switch while preserving multiline title annotations and uncontrolled content', async () => {
     const adapter = new FakeAdapter();
     const primaryEntry = {

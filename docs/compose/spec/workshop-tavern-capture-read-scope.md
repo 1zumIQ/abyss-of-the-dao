@@ -34,6 +34,17 @@ Each shared request owns an abort controller. A consumer that passes a wait sign
 
 The capture closes its scope when it finishes, whether it succeeded or failed. Closing aborts whatever is still pending. A cancelled or invalidated controller session also closes its active capture scopes. The exception is a running apply mutation: its readback continues so the outcome stays known. Mutations never receive a scope or a signal. An expired wait never aborts or retries a write. Aborting stops client transfer and parsing; it does not prove that SillyTavern stopped handler work that had already started. The `host-operation-timeout` classification, bounded candidate concurrency and fresh retry scopes are unchanged.
 
+The parent-owned background content attempt also owns its read lifetime. Replacing
+the attempt, invalidating it at mutation start, replacing the bridge, or uninstalling
+immediately cancels its session scope. Merely discarding the stale result is
+insufficient: superseded downloads otherwise keep HTTP/1.1 connections occupied
+until completion or the host deadline, delaying foreground captures. Public content
+waiters follow the newest attempt; expected supersession is not a reported read
+failure. A legacy bridge without cancellation still cannot publish stale content or
+advance from ownership discovery to primary/managed content reads after cancellation,
+although its active discovery and host calls may continue. The [transport regression](../../../packages/tavern-runtime/e2e/README.md#background-refresh-transport-regression)
+exercises the actual browser connections.
+
 Bootstrap closures and parent controllers can outlive one another. New consumers use the old path when an old bridge lacks the optional capability; old consumers retain existing methods on a new bridge. Read options, the wait signal and the scope's `close` are optional capabilities. Older bridges ignore the extra argument and lack `close`; newer bridges serve calls that carry no options. Validate capability function shapes from `unknown`, and validate data at existing boundaries. No JSON/message/schema or durable version changes are involved.
 
 Do not introduce TTLs, cross-capture caches, mutable global scopes, a second state machine or dependencies. Allow separate safety stages to perform independent reads.
