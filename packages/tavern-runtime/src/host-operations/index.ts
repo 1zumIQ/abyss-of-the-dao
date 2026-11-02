@@ -18,6 +18,7 @@ export {
   type HostOperationScopeOptions,
 } from './scope';
 export {
+  waitForHostState,
   withHostReadDeadline,
   withHostWriteDeadline,
   type HostDeadline,
@@ -52,6 +53,16 @@ export {
   findSillyTavern,
   findSillyTavernContext,
   findTavernHelper,
+  findTavernOwnerWindow,
   readSillyTavernContext,
   type SillyTavernContext,
 } from './host-window';
+export {
+  connectTavernHost,
+  type HostCallOptions,
+  type TavernCharacterWorldbooks,
+  type TavernChatFile,
+  type TavernChatState,
+  type TavernHost,
+  type TavernHostOptions,
+} from './tavern-host';

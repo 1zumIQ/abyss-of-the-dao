@@ -72,7 +72,9 @@ this runbook retains the current build/release commands and compatibility eviden
   not unsaved, and the next save stops as a conflict instead of overwriting it.
   Every action failure shows its known chat or draft outcome and offers copyable
   English diagnostics (operation, stable reason, outcome, core version, build
-  identity and cause chain). The build identity is a content hash of the shipped Regex artifact
+  identity, trace, host evidence and cause chain). Host failures and unexpected
+  errors are also logged to the console once with the same trace; expected
+  endings such as a changed chat are not. The build identity is a content hash of the shipped Regex artifact
   (`build.id`, also printed by the build and written to `authoring-notes.md`)
   with its Workshop origin, so a report can be matched to the Regex artifact
   that produced it. They stay local: the creator has no remote error reporter.
