@@ -16,6 +16,8 @@ const ACTIVE_CHARACTER_IDS = Object.freeze(
   ACTIVE_APPLAUSE_CHARACTERS.map(({ characterId }) => characterId),
 );
 
+type RankingRepository = Pick<ApplauseRepository, 'readWeeklyRankings' | 'readRankings'>;
+
 export interface ApplauseRankingSnapshots {
   readWeekly(asOf: Date): Promise<ApplauseWeeklySnapshot>;
   readFull(asOf: Date): Promise<ApplauseRankingResponse>;
@@ -45,7 +47,7 @@ export class ApplauseRankingSnapshotService implements ApplauseRankingSnapshots 
   private readonly fullFlights = new Map<string, Promise<ApplauseRankingResponse>>();
 
   constructor(
-    private readonly repository: ApplauseRepository,
+    private readonly repository: RankingRepository,
     private readonly cache: ApplauseRankingSnapshotCache,
     private readonly backgroundTasks: ApplauseBackgroundTaskScheduler,
   ) {}
@@ -81,16 +83,14 @@ export class ApplauseRankingSnapshotService implements ApplauseRankingSnapshots 
     }
   }
 
-  private scheduleCacheWrites(...writes: ReadonlyArray<() => Promise<void>>): void {
+  private scheduleCacheWrite(write: () => Promise<void>): void {
     try {
       this.backgroundTasks.schedule(async () => {
-        await Promise.all(writes.map(async (write) => {
-          try {
-            await write();
-          } catch {
-            // Runtime Cache is a best-effort acceleration layer.
-          }
-        }));
+        try {
+          await write();
+        } catch {
+          // Runtime Cache is a best-effort acceleration layer.
+        }
       });
     } catch {
       // Scheduling cache work must not change a successful Redis read into a failed response.
@@ -117,7 +117,7 @@ export class ApplauseRankingSnapshotService implements ApplauseRankingSnapshots 
           week: requireSnapshotValue(weeks, characterId),
         })),
       };
-      this.scheduleCacheWrites(() => this.cache.setWeekly(snapshot));
+      this.scheduleCacheWrite(() => this.cache.setWeekly(snapshot));
       return snapshot;
     });
   }
@@ -139,14 +139,14 @@ export class ApplauseRankingSnapshotService implements ApplauseRankingSnapshots 
           counts: requireSnapshotValue<ApplauseCounts>(rankings, characterId),
         })),
       };
-      this.scheduleCacheWrites(() => this.cache.setFull(snapshot));
+      this.scheduleCacheWrite(() => this.cache.setFull(snapshot));
       return snapshot;
     });
   }
 }
 
 export function createApplauseRankingSnapshotService(
-  repository: ApplauseRepository,
+  repository: RankingRepository,
   cache: ApplauseRankingSnapshotCache,
   backgroundTasks: ApplauseBackgroundTaskScheduler,
 ): ApplauseRankingSnapshots {

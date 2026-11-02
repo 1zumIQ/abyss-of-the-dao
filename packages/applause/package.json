@@ -45,6 +45,7 @@
   },
   "dependencies": {
     "@daoyuan/auth": "workspace:*",
+    "@daoyuan/cache": "workspace:*",
     "@daoyuan/content": "workspace:*",
     "@daoyuan/http": "workspace:*",
     "@daoyuan/i18n": "workspace:*",

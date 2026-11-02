@@ -32,6 +32,7 @@ verified against Cloudflare. Workshop runs only on Cloudflare.
 | `packages/tavern-runtime`, `packages/terms-widget`, `packages/character-creator` | Tavern host runtime, Term Widget and Vue character creator; Scripts binds and delivers them |
 | `packages/applause`, `packages/sharing`, `packages/publishing` | Applause (including its HTTP handlers and the Wiki embed client), share links, landing and OG images, and Markdown/agent publishing and knowledge search; Wiki composes them |
 | `packages/redis` | Redis REST configuration, Upstash clients, command contracts, Lua rendering and deadlines |
+| `packages/cache` | Disposable JSON cache contracts and Cloudflare Cache API storage; capabilities own keys, schemas, freshness and failure policy |
 | `packages/previewer` | Workshop local configuration preview: models, Worker runtime, graph UI, the Rust/WASM resolver, and the preview session, panel and Tavern client; Workshop composes auth, Registry bytes and the configured Worker |
 | `packages/publication` | Workshop release publication lifecycle: models, publication repositories, fenced artifact and asset execution, manual retry, recovery, cleanup and Workflow steps; Workshop binds the signing keys, Blob and image verification |
 | `packages/editor` | Workshop content authoring: the draft change model and contracts, authoring read models, queries, commands and Draft repositories, the dashboard, create and editor workbench, local entry checks and reusable editor components; Workshop binds the validation catalog |
