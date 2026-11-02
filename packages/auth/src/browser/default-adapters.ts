@@ -155,6 +155,7 @@ async function requestJson<Value>(
   if (fetched.kind === 'failure') return fetched;
   const { response } = fetched;
   if (!response.ok) {
+    void response.body?.cancel().catch(() => undefined);
     return { kind: 'failure', failure: mapHttpFailure(stage, response.status, responseFailureId(response)) };
   }
 
@@ -186,6 +187,7 @@ async function requestEmpty(
   const fetched = await fetchAuthEndpoint(path, init, stage);
   if (fetched.kind === 'failure') return fetched;
   const { response } = fetched;
+  if (response.status !== 204) void response.body?.cancel().catch(() => undefined);
   return response.status === 204
     ? { kind: 'success', value: undefined }
     : { kind: 'failure', failure: mapHttpFailure(stage, response.status, responseFailureId(response)) };

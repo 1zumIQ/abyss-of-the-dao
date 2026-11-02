@@ -187,23 +187,23 @@ class ApplauseSurfaceRuntime implements ApplauseSurfaceRuntimePort {
     private readonly surfaceWindow: Window,
   ) {
     this.surfaceDocument = surfaceWindow.document;
-    this.surfaceWindow.addEventListener('message', this.handleMessage);
-    this.surfaceWindow.addEventListener('resize', this.publishAnchor, { passive: true });
-    this.surfaceWindow.addEventListener('scroll', this.publishAnchor, {
-      capture: true,
-      passive: true,
-    });
   }
 
   register(element: DaoyuanApplauseElementPort): void {
-    this.elements.add(element);
-    this.observeElementWindows(element);
+    if (this.elements.size === 0) {
+      this.surfaceWindow.addEventListener('message', this.handleMessage);
+      this.surfaceWindow.addEventListener('resize', this.publishAnchor, { passive: true });
+      this.surfaceWindow.addEventListener('scroll', this.publishAnchor, { capture: true, passive: true });
+    }
+    if (!this.elements.has(element)) {
+      this.elements.add(element);
+      this.observeElementWindows(element);
+    }
     element.receiveRuntimeState(this.state);
     this.syncBlockedState();
   }
 
   unregister(element: DaoyuanApplauseElementPort): void {
-    if (this.active?.element === element) this.releaseActive(true);
     this.purgeElement(element);
     element.removeAttribute('data-runtime-blocked');
   }
@@ -213,7 +213,7 @@ class ApplauseSurfaceRuntime implements ApplauseSurfaceRuntimePort {
   }
 
   prewarm(): void {
-    if (this.state !== 'error') this.ensureFrame();
+    if (this.elements.size > 0 && this.state !== 'error') this.ensureFrame();
   }
 
   retry(): void {
@@ -227,6 +227,7 @@ class ApplauseSurfaceRuntime implements ApplauseSurfaceRuntimePort {
     element: DaoyuanApplauseElementPort,
     intent: ApplauseEmbedGestureIntent,
   ): void {
+    if (!this.elements.has(element)) return;
     const config = element.getConfig();
     if (!config || element.isInteractionDisabled()) return;
     if (!this.ensureFrame()) return;
@@ -635,6 +636,16 @@ class ApplauseSurfaceRuntime implements ApplauseSurfaceRuntimePort {
       this.releaseActive(true, false);
     } else if (this.restoreFocusTo === element) {
       this.restoreFocusTo = undefined;
+    }
+    for (const [key, released] of this.releasedOwners) {
+      if (released.element === element) this.releasedOwners.delete(key);
+    }
+    if (this.elements.size === 0) {
+      this.teardownFrame();
+      this.state = 'idle';
+      this.surfaceWindow.removeEventListener('message', this.handleMessage);
+      this.surfaceWindow.removeEventListener('resize', this.publishAnchor);
+      this.surfaceWindow.removeEventListener('scroll', this.publishAnchor, true);
     }
   }
 

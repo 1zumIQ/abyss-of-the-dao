@@ -1,3 +1,12 @@
+/** Releases a rejected response without making its failure wait for transport cleanup. */
+export function cancelResponseBodyBestEffort(response: Response, reason: unknown): void {
+  try {
+    void response.body?.cancel(reason).catch(() => undefined);
+  } catch {
+    // Cleanup cannot replace the failure that rejected the response.
+  }
+}
+
 /** Reads a browser Response without allocating beyond the protocol hard cap. */
 export async function readRegistryResponseBytesWithinLimit(
   response: Response,
@@ -9,21 +18,26 @@ export async function readRegistryResponseBytesWithinLimit(
   }
   const declaredLength = response.headers.get('content-length');
   let declaredBytes: number | undefined;
-  if (declaredLength !== null) {
-    if (!/^(?:0|[1-9][0-9]*)$/u.test(declaredLength)) {
-      throw Object.assign(new TypeError('Registry response content length is invalid'), { maximumBytes });
+  try {
+    if (declaredLength !== null) {
+      if (!/^(?:0|[1-9][0-9]*)$/u.test(declaredLength)) {
+        throw Object.assign(new TypeError('Registry response content length is invalid'), { maximumBytes });
+      }
+      const parsedLength = Number(declaredLength);
+      if (Number.isSafeInteger(parsedLength)) declaredBytes = parsedLength;
+      if (!Number.isSafeInteger(parsedLength) || parsedLength > maximumBytes) {
+        throw Object.assign(new RangeError('Registry response exceeds its byte limit'), {
+          maximumBytes,
+          ...(declaredBytes === undefined ? {} : { declaredBytes }),
+        });
+      }
     }
-    const parsedLength = Number(declaredLength);
-    if (Number.isSafeInteger(parsedLength)) declaredBytes = parsedLength;
-    if (!Number.isSafeInteger(parsedLength) || parsedLength > maximumBytes) {
-      throw Object.assign(new RangeError('Registry response exceeds its byte limit'), {
-        maximumBytes,
-        ...(declaredBytes === undefined ? {} : { declaredBytes }),
-      });
-    }
-  }
 
-  signal?.throwIfAborted();
+    signal?.throwIfAborted();
+  } catch (error) {
+    cancelResponseBodyBestEffort(response, error);
+    throw error;
+  }
   if (response.body === null) return new Uint8Array();
   const reader = response.body.getReader();
   const chunks: Uint8Array[] = [];
@@ -38,19 +52,18 @@ export async function readRegistryResponseBytesWithinLimit(
       const chunk = Uint8Array.from(result.value);
       byteLength += chunk.byteLength;
       if (byteLength > maximumBytes) {
-        await reader.cancel();
         throw new RangeError('Registry response exceeds its byte limit');
       }
       chunks.push(chunk);
     }
   } catch (cause) {
+    void reader.cancel(signal?.aborted ? signal.reason : cause).catch(() => undefined);
     throw Object.assign(new Error('Registry response body could not be read', { cause }), {
       maximumBytes,
       ...(declaredBytes === undefined ? {} : { declaredBytes }),
       bytesRead: byteLength,
     });
   } finally {
-    if (signal?.aborted) void reader.cancel(signal.reason).catch(() => undefined);
     try {
       reader.releaseLock();
     } catch {

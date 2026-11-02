@@ -89,6 +89,23 @@ test('local-mode status frames share a Tavern-owned full-viewport applause surfa
   expect(surface.validSource).toBe('true');
   expect(surface.width).toBeCloseTo(viewport.width, 0);
   expect(surface.height).toBeCloseTo(viewport.height, 0);
+
+  const surfaceFrame = page.getByTitle('DaoYuan applause', { exact: true });
+  await page.locator('#status-a').evaluate((frame) => frame.remove());
+  await secondFrame.locator('daoyuan-applause').click();
+  await expect.poll(() => secondFrame.locator('body').evaluate(() => (
+    (window as Window & { __applauseActions?: unknown[] }).__applauseActions?.length ?? 0
+  ))).toBe(1);
+  await page.locator('#status-b').evaluate((frame) => frame.remove());
+  await expect(surfaceFrame).toHaveCount(0);
+
+  await page.locator('#chat').evaluate((chat) => chat.insertAdjacentHTML('beforeend', '<iframe id="status-c"></iframe>'));
+  await installStatusFrame(page, '#status-c', bundleUrl, baseURL, 2);
+  const remounted = page.frameLocator('#status-c');
+  await remounted.locator('daoyuan-applause').click();
+  await expect.poll(() => remounted.locator('body').evaluate(() => (
+    (window as Window & { __applauseActions?: unknown[] }).__applauseActions?.length ?? 0
+  ))).toBe(1);
 });
 
 async function buildApplauseBundle(): Promise<string> {
