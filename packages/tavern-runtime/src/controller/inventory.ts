@@ -568,22 +568,54 @@ export type WorkshopTavernRuntimeContent = Readonly<{
   worldbookNames: readonly string[];
 }>;
 
+function cancelledRuntimeContentRead(): Error {
+  return new TypeError('Workshop runtime content read was cancelled');
+}
+
+function throwIfCancelled(signal: AbortSignal | undefined): void {
+  if (signal?.aborted === true) throw cancelledRuntimeContentRead();
+}
+
 export async function readWorkshopTavernRuntimeContent(
   adapter: WorkshopTavernAdapter,
+  signal?: AbortSignal,
 ): Promise<WorkshopTavernRuntimeContent> {
+  throwIfCancelled(signal);
   // Runtime content describes what this Tavern session uses, not durable proof.
   const reader = adapter.createReadScope({ freshness: 'session' });
-  try {
-    return await readRuntimeContent(reader);
-  } finally {
+  let closed = false;
+  const close = (): void => {
+    if (closed) return;
+    closed = true;
     reader.close();
+  };
+  let cancel = close;
+  const cancelled = signal === undefined ? undefined : new Promise<never>((_resolve, reject) => {
+    cancel = () => {
+      close();
+      reject(cancelledRuntimeContentRead());
+    };
+  });
+  // Close HTTP reads immediately. Legacy bridges cannot abort their pending call,
+  // so also end this wait and check cancellation before each subsequent stage.
+  signal?.addEventListener('abort', cancel);
+  try {
+    // The signal may have aborted while the scope was being created.
+    throwIfCancelled(signal);
+    const read = readRuntimeContent(reader, signal);
+    return await (cancelled === undefined ? read : Promise.race([read, cancelled]));
+  } finally {
+    signal?.removeEventListener('abort', cancel);
+    close();
   }
 }
 
 async function readRuntimeContent(
   reader: ReturnType<WorkshopTavernAdapter['createReadScope']>,
+  signal?: AbortSignal,
 ): Promise<WorkshopTavernRuntimeContent> {
   const scan = await reader.scanOwnership();
+  throwIfCancelled(signal);
   const ownership = inspectManagedWorldbook(scan);
   if (ownership.ownershipBlocked) {
     throw new WorkshopTavernRuntimeEntitiesInvalidError();
@@ -592,6 +624,7 @@ async function readRuntimeContent(
   const primary = scan.bindings.primary === null || isPrimaryWorldbookMissing(scan, managed?.name)
     ? null
     : await readCharacterWorldbook(reader, scan.bindings.primary, managed?.name);
+  throwIfCancelled(signal);
   const enabledBuiltinEntries = primary?.entries.filter((entry) => entry.enabled) ?? [];
   const enabledBuiltinEntryUids = enabledBuiltinEntries.map((entry) => entry.uid);
   const builtinPrimaryKeys = new Map(enabledBuiltinEntries.map((entry) => [
@@ -609,6 +642,7 @@ async function readRuntimeContent(
     throw new WorkshopTavernRuntimeEntitiesInvalidError();
   }
   const worldbook = await reader.readWorldbook(managed.name);
+  throwIfCancelled(signal);
   const inventoryIndex = inventoryMaps(managed.ledger);
   if (!validateWorldbookInventory(worldbook, inventoryIndex)) {
     throw new WorkshopTavernRuntimeEntitiesInvalidError();

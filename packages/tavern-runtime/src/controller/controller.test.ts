@@ -3839,6 +3839,103 @@ describe('Workshop Tavern controller', () => {
     });
   });
 
+  it('cancels a pending runtime-content read and does not start its next request', async () => {
+    const cancellation = new AbortController();
+    const scope = new AbortController();
+    const requests: string[] = [];
+    const close = vi.fn(() => scope.abort());
+    const pending = (label: string): Promise<never> => {
+      requests.push(label);
+      return new Promise<never>((_resolve, reject) => {
+        scope.signal.addEventListener('abort', () => {
+          reject(new TypeError('scope closed'));
+        }, { once: true });
+      });
+    };
+    const adapter = {
+      createReadScope: () => ({
+        scanOwnership: () => pending('scan'),
+        readWorldbook: (name: string) => pending(`read:${name}`),
+        close,
+      }),
+    } as unknown as WorkshopTavernAdapter;
+
+    const read = readWorkshopTavernRuntimeContent(adapter, cancellation.signal);
+    await vi.waitFor(() => { expect(requests).toEqual(['scan']); });
+    cancellation.abort();
+
+    await expect(read).rejects.toThrow();
+    expect(close).toHaveBeenCalledOnce();
+    // Closing cancelled the pending request the scope owned.
+    expect(scope.signal.aborted).toBe(true);
+    // No later request started for the superseded read.
+    expect(requests).toEqual(['scan']);
+  });
+
+  it('cancels a legacy runtime-content read that cannot close its pending request', async () => {
+    const cancellation = new AbortController();
+    const adapter = {
+      createReadScope: () => ({
+        // A bridge from before read cancellation ignores close and never settles.
+        scanOwnership: () => new Promise<never>(() => undefined),
+        readWorldbook: () => new Promise<never>(() => undefined),
+        close: vi.fn(),
+      }),
+    } as unknown as WorkshopTavernAdapter;
+
+    const read = readWorkshopTavernRuntimeContent(adapter, cancellation.signal);
+    cancellation.abort();
+
+    await expect(read).rejects.toThrow('Workshop runtime content read was cancelled');
+  });
+
+  it('does not create a runtime-content scope for an already-cancelled read', async () => {
+    const cancellation = new AbortController();
+    cancellation.abort();
+    const createReadScope = vi.fn();
+    const adapter = { createReadScope } as unknown as WorkshopTavernAdapter;
+
+    await expect(readWorkshopTavernRuntimeContent(adapter, cancellation.signal))
+      .rejects.toThrow('Workshop runtime content read was cancelled');
+    expect(createReadScope).not.toHaveBeenCalled();
+  });
+
+  it('closes the runtime-content scope when a Worldbook read is cancelled', async () => {
+    const cancellation = new AbortController();
+    const scope = new AbortController();
+    const requests: string[] = [];
+    const close = vi.fn(() => scope.abort());
+    const scan = {
+      characterId: 'character-avatar.png',
+      cardName: 'Character',
+      bindings: { primary: 'Primary', additional: [] },
+      worldbookNames: ['Primary'],
+      ownershipWorldbooks: [],
+    };
+    const adapter = {
+      createReadScope: () => ({
+        scanOwnership: async () => scan,
+        readWorldbook: (name: string) => {
+          requests.push(name);
+          return new Promise<never>((_resolve, reject) => {
+            scope.signal.addEventListener('abort', () => {
+              reject(new TypeError('scope closed'));
+            }, { once: true });
+          });
+        },
+        close,
+      }),
+    } as unknown as WorkshopTavernAdapter;
+
+    const read = readWorkshopTavernRuntimeContent(adapter, cancellation.signal);
+    await vi.waitFor(() => { expect(requests).toEqual(['Primary']); });
+    cancellation.abort();
+
+    await expect(read).rejects.toThrow();
+    expect(close).toHaveBeenCalledOnce();
+    expect(scope.signal.aborted).toBe(true);
+  });
+
   it('changes an exact primary switch while preserving multiline title annotations and uncontrolled content', async () => {
     const adapter = new FakeAdapter();
     const primaryEntry = {
