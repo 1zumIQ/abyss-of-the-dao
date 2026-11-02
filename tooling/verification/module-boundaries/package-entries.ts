@@ -31,6 +31,13 @@ export type PackageEntryDerivation = {
    */
   grouping: 'file' | 'directory' | 'package';
   /**
+   * Package grouping only: export keys registered as entries of their own that
+   * own only their file. The implementation they re-export is a private area the
+   * package registers, whose edges bound the entry's import closure, so a
+   * consumer can be allowed that entry without the rest of the package.
+   */
+  singleFileEntries?: readonly string[];
+  /**
    * Directory grouping only: project-relative source directories that each form
    * one area with every export below them, including nested directories. The
    * directory's index export, else its first export, is the main entry.
@@ -112,8 +119,20 @@ function deriveFromSource(source: ExportSource, exportsMap: unknown): PublicEntr
   if (exports.length === 0) return [];
 
   if (source.grouping === 'package') {
-    const [main, ...rest] = exports;
-    return [createEntry(source, source.idPrefix, path.posix.join(source.packageDir, 'src'), main, rest)];
+    const singleFile = new Set(source.singleFileEntries ?? []);
+    const singleFileEntries = exports
+      .filter(({ key }) => singleFile.has(key))
+      .map((entry) => createEntry(source, entryId(source, entry.key, entry.target), entry.target, entry));
+    if (singleFileEntries.length !== singleFile.size) {
+      throw new Error(`A single-file entry of ${source.packageDir} is not an export.`);
+    }
+    const [main, ...rest] = exports.filter(({ key }) => !singleFile.has(key));
+    return [
+      ...(main === undefined
+        ? []
+        : [createEntry(source, source.idPrefix, path.posix.join(source.packageDir, 'src'), main, rest)]),
+      ...singleFileEntries,
+    ];
   }
 
   if (source.grouping === 'file') {

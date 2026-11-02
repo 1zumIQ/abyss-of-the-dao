@@ -1,6 +1,7 @@
 import { WorkshopBootstrapError } from './bootstrap-error';
 import {
   findAccessibleParentWindow,
+  isTavernChatWindow,
 } from '@daoyuan/ui/embed/parent-window';
 import {
   injectWindowModule,
@@ -65,10 +66,7 @@ type BootstrapOptions = Readonly<{
 type InitializeGlobal = (name: string, value: unknown) => void;
 
 function findParent(sourceWindow: Window): Window | undefined {
-  const parent = findAccessibleParentWindow(
-    sourceWindow,
-    (candidate) => candidate.document?.querySelector('#chat') !== null,
-  );
+  const parent = findAccessibleParentWindow(sourceWindow, isTavernChatWindow);
   // Tavern Helper proxies window.parent, binding constructors and reverting
   // runner-owned writes on pagehide. The controller belongs to the host page.
   return parent?.document.defaultView ?? undefined;
