@@ -58,8 +58,11 @@ export function createOpeningDraftStore(storage: Storage, target: Pick<OpeningTa
         const code = unreadable instanceof OpeningStorageError && unreadable.code !== 'corrupt' ? unreadable.code : 'corrupt';
         throw new OpeningStorageError(code, 'The original draft cannot be read. Export it before explicitly resetting it.', { cause: unreadable });
       }
-      if (readRaw() !== observed) throw new OpeningStorageError('conflict', 'Another window changed this draft. Preserve your edits and reload.');
       const next = canonicalizeJson(openingChatDraftCodec.encode(value));
+      const current = readRaw();
+      // A previous write can succeed even when its immediate readback failed.
+      if (current === next) { observed = next; return; }
+      if (current !== observed) throw new OpeningStorageError('conflict', 'Another window changed this draft. Preserve your edits and reload.');
       try { storage.setItem(key, next); }
       catch (error) {
         const parsed = z.object({ name: z.string() }).safeParse(error);
@@ -67,8 +70,8 @@ export function createOpeningDraftStore(storage: Storage, target: Pick<OpeningTa
         throw new OpeningStorageError(quota ? 'quota' : 'unavailable', quota
           ? 'Browser storage is full. Export the draft before retrying.' : 'The draft was not saved in this browser. Export a backup before retrying.', { cause: error });
       }
-      // The write was accepted; without a matching readback its result is unknown,
-      // and the stale observation makes the next save stop as a conflict.
+      // The write was accepted; without a matching readback its result is unknown.
+      // A retry can confirm these exact bytes, but cannot overwrite another value.
       let readback: string | null;
       try { readback = storage.getItem(key); }
       catch (error) { throw new OpeningStorageError('unconfirmed', 'The browser did not confirm that the draft was saved. Export a backup before retrying.', { cause: error }); }

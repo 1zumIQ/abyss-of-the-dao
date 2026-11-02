@@ -45,7 +45,6 @@ async function readFile(event: Event) {
   const file = input.files?.[0];
   if (!file) return;
   try {
-    if (file.size > 4 * 1024 * 1024) throw new CreatorError('The file is too large. Select a file smaller than 4 MiB.');
     imported.value = decodeOpeningPresetImport(await file.text()); error.value = null;
   } catch (errorValue) { report(errorValue); }
   finally { input.value = ''; }
