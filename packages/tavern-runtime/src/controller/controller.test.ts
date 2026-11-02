@@ -1357,6 +1357,19 @@ async function prepare(
   return event;
 }
 
+async function prepareApply(adapter = new FakeAdapter()) {
+  const harness = createHarness(adapter);
+  const snapshot = await capture(harness);
+  const prepared = await prepare(harness, plan(snapshot.snapshotId));
+  const applyMessage = (actionId: string) => ({
+    ...frameBase(),
+    type: 'apply-prepared',
+    actionId,
+    previewId: prepared.previewId,
+  }) as const;
+  return { adapter, harness, snapshot, applyMessage };
+}
+
 async function apply(
   harness: ReturnType<typeof createHarness>,
   selectedPlan: WorkshopTavernApplyPlanV2,
@@ -5590,24 +5603,105 @@ describe('Workshop Tavern controller', () => {
   );
 
 
+  describe('stalled apply writes', () => {
+    afterEach(() => {
+      vi.useRealTimers();
+      vi.restoreAllMocks();
+    });
+
+    it.each(['before persistence', 'during confirmation'] as const)(
+      'reports a timeout %s and fences late completion without continuing the plan',
+      async (stage) => {
+        vi.spyOn(console, 'error').mockImplementation(() => undefined);
+        const report = vi.spyOn(sentryReporter, 'reportWorkshopTavernErrorToSentry').mockImplementation(() => undefined);
+        const { adapter, harness, applyMessage } = await prepareApply();
+        const write = adapter.replaceWorldbook.bind(adapter);
+        const started = deferred();
+        const pending = deferred();
+        adapter.replaceWorldbook = async (...args) => {
+          started.resolve();
+          if (stage === 'before persistence') await pending.promise;
+          await write(...args);
+          if (stage === 'during confirmation') await pending.promise;
+        };
+        vi.useFakeTimers();
+        const actionId = 'action_apply_stalled_0123456789';
+        const applying = harness.send(applyMessage(actionId));
+        await started.promise;
+        let idleFinished = false;
+        const idle = harness.controller.whenIdle().then(() => { idleFinished = true; });
+        await vi.advanceTimersByTimeAsync(59_000);
+        expect(harness.emitted.at(-1)).toMatchObject({ type: 'apply-state', state: 'mutating' });
+        await vi.advanceTimersByTimeAsync(1_000);
+
+        expect(harness.emitted.at(-1)).toMatchObject({
+          type: 'failure', actionId, code: 'partial-apply', partial: true,
+          diagnostic: { stage: 'apply-write', field: 'worldbook', reason: 'host-operation-timeout' },
+          evidence: {
+            persistence: { completion: 'unknown', writes: [{ target: 'managed-worldbook', outcome: 'unknown' }] },
+            verification: { status: 'not-reached' },
+          },
+        });
+        expect(report).toHaveBeenCalledWith('prepared apply', expect.objectContaining({
+          timeoutMs: 60_000, writeTarget: 'managed-worldbook',
+        }), actionId, expect.objectContaining({ partial: true }));
+        const failure = harness.emitted.at(-1);
+        if (failure?.type !== 'failure') throw new TypeError('Expected timed-out write');
+        expect(failure.evidence?.hostRead).toBeUndefined();
+        expect(idleFinished).toBe(false);
+        expect(adapter.state.worldbooks.length).toBe(stage === 'before persistence' ? 0 : 1);
+        const scans = adapter.scanCount;
+        await harness.send({ ...frameBase(), type: 'capture-snapshot', actionId: 'action_busy_capture_0123456789' });
+        expect(harness.emitted.at(-1)).toMatchObject({ type: 'failure', code: 'busy' });
+        expect(adapter.scanCount).toBe(scans);
+        await harness.send({ ...frameBase(), type: 'cancel', actionId: 'action_busy_cancel_0123456789' });
+        expect(harness.emitted.at(-1)).toMatchObject({ type: 'failure', code: 'busy' });
+
+        pending.resolve();
+        await applying;
+        await idle;
+        expect(adapter.state.worldbooks).toHaveLength(1);
+        expect(adapter.calls).not.toContain('rebind');
+        expect(adapter.scanCount).toBe(scans);
+        expect(harness.emitted.filter(event => event.actionId === actionId
+          && (event.type === 'failure' || event.type === 'result'))).toEqual([failure]);
+        expect(harness.onApplySucceeded).not.toHaveBeenCalled();
+        await harness.send({ ...frameBase(), type: 'capture-snapshot', actionId: 'action_recovered_capture_0123456789' });
+        expect(harness.emitted.at(-1)?.type).toBe('snapshot');
+      },
+    );
+
+    it('retains the timeout outcome when the host later rejects after session invalidation', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      vi.spyOn(sentryReporter, 'reportWorkshopTavernErrorToSentry').mockImplementation(() => undefined);
+      const { adapter, harness, applyMessage } = await prepareApply();
+      const started = deferred();
+      const pending = deferred();
+      adapter.replaceWorldbook = () => {
+        started.resolve();
+        return pending.promise;
+      };
+      vi.useFakeTimers();
+      const actionId = 'action_apply_late_failure_0123456789';
+      const applying = harness.send(applyMessage(actionId));
+      await started.promise;
+      await vi.advanceTimersByTimeAsync(60_000);
+      const failure = harness.emitted.at(-1);
+      expect(failure).toMatchObject({ type: 'failure', code: 'partial-apply' });
+      harness.controller.invalidate();
+      pending.reject(new Error('Late host failure'));
+      await applying;
+      expect(harness.emitted.filter(event => event.actionId === actionId
+        && (event.type === 'failure' || event.type === 'result'))).toEqual([failure]);
+      expect(harness.adapter.calls).not.toContain('rebind');
+    });
+  });
+
   describe('final capture recovery', () => {
     const managedWrites = [
       `worldbook:DaoYuan Workshop · ${installationId}`,
       'rebind',
     ];
-
-    async function prepareApply(adapter = new FakeAdapter()) {
-      const harness = createHarness(adapter);
-      const snapshot = await capture(harness);
-      const prepared = await prepare(harness, plan(snapshot.snapshotId));
-      const applyMessage = (actionId: string) => ({
-        ...frameBase(),
-        type: 'apply-prepared',
-        actionId,
-        previewId: prepared.previewId,
-      }) as const;
-      return { adapter, harness, snapshot, applyMessage };
-    }
 
     afterEach(() => { vi.restoreAllMocks(); });
 
