@@ -11,6 +11,7 @@ import {
   buildImportPolicy,
   checkForbiddenImport,
   checkImportPolicy,
+  importsPackage,
   normalizeProjectPath,
   type ImportPolicyRuleId,
 } from './import-policy';
@@ -20,6 +21,7 @@ export type BoundaryRuleId =
   | 'file-cycle'
   | 'module-cycle'
   | 'client-runtime-poisoning'
+  | 'entry-closure'
   | 'invalid-boundary-config'
   | 'retired-source-root'
   | 'unowned-src-root'
@@ -108,6 +110,7 @@ export function evaluateModuleBoundaries(
   issues.push(...findClientRuntimePoisoning(graph));
   if (configIssues.length === 0) {
     issues.push(...findStrictArchitectureIssues(graph, config));
+    issues.push(...findEntryClosureViolations(graph, config));
     issues.push(...findUnusedEntryEdges(graph, config));
     issues.push(...findUnusedPublicEntries(
       toolingGraph ? [graph, toolingGraph] : [graph],
@@ -220,6 +223,73 @@ function findClientRuntimePoisoning(graph: ImportGraph): BoundaryIssue[] {
           node: target,
           chain: [...current.chain, projectRelativePath(graph, target.file)],
         });
+      }
+    }
+  }
+  return issues;
+}
+
+/**
+ * Walks each entry closure's value imports from its entry files, following
+ * dynamic imports and skipping type-only ones. A file outside every allowed
+ * root is reported and not walked further; a forbidden package is reported
+ * before resolution, like checkForbiddenImport.
+ */
+function findEntryClosureViolations(
+  graph: ImportGraph,
+  config: ModuleBoundaryConfig,
+): BoundaryIssue[] {
+  const issues: BoundaryIssue[] = [];
+  for (const closure of config.entryClosures ?? []) {
+    const roots = closure.allowedRoots.map(normalizeProjectPath);
+    const inside = (file: string) => roots.some((root) => isUnderRoot(file, root));
+    const reportOutside = (entryFile: string, file: string, chain: readonly string[]) => issues.push({
+      rule: 'entry-closure',
+      from: entryFile,
+      to: file,
+      message: `${closure.entryId} closure reaches ${file} outside ${roots.join(', ')} through ${chain.join(' -> ')}.`,
+    });
+
+    for (const rawEntryFile of closure.entryFiles) {
+      const entryFile = normalizeProjectPath(rawEntryFile);
+      const entry = graph.nodes.get(path.resolve(graph.projectRoot, entryFile));
+      if (!entry) continue;
+      if (!inside(entryFile)) {
+        reportOutside(entryFile, entryFile, [entryFile]);
+        continue;
+      }
+      const queue: Array<{ node: ImportGraphNode; chain: string[] }> = [{ node: entry, chain: [entryFile] }];
+      const visited = new Set<string>([entry.file]);
+      const reported = new Set<string>();
+      while (queue.length > 0) {
+        const current = queue.shift()!;
+        for (const edge of current.node.imports) {
+          if (edge.typeOnly) continue;
+          const forbidden = closure.forbiddenPackages
+            .find((packageName) => importsPackage(edge.specifier, packageName));
+          if (forbidden) {
+            if (!reported.has(edge.specifier)) {
+              reported.add(edge.specifier);
+              issues.push({
+                rule: 'entry-closure',
+                from: entryFile,
+                to: edge.specifier,
+                message: `${closure.entryId} closure imports forbidden package ${edge.specifier} through ${current.chain.join(' -> ')} (forbidden by ${closure.declaredBy}).`,
+              });
+            }
+            continue;
+          }
+          if (!edge.to || visited.has(edge.to)) continue;
+          visited.add(edge.to);
+          const targetPath = projectRelativePath(graph, edge.to);
+          const chain = [...current.chain, targetPath];
+          if (!inside(targetPath)) {
+            reportOutside(entryFile, targetPath, chain);
+            continue;
+          }
+          const target = graph.nodes.get(edge.to);
+          if (target) queue.push({ node: target, chain });
+        }
       }
     }
   }
@@ -532,7 +602,31 @@ function validateConfig(graph: ImportGraph, config: ModuleBoundaryConfig): Bound
       });
     }
   }
-  const knownAreas = new Set([...config.publicEntries, ...config.privateAreas].map((area) => area.id));
+  const publicEntryIds = new Set(config.publicEntries.map((entry) => entry.id));
+  const privateAreaIds = new Set(config.privateAreas.map((area) => area.id));
+  for (const closure of config.entryClosures ?? []) {
+    if (!publicEntryIds.has(closure.entryId)) {
+      issues.push({
+        rule: 'invalid-boundary-config',
+        from: closure.entryId,
+        message: privateAreaIds.has(closure.entryId)
+          ? `Entry closure ${closure.entryId} names a private area; only a public entry has a closure.`
+          : `Unknown entry closure ${closure.entryId}.`,
+      });
+    }
+    for (const rawRoot of closure.allowedRoots) {
+      const root = normalizeProjectPath(rawRoot);
+      if (!sourcePaths.some((file) => isUnderRoot(file, root))) {
+        issues.push({
+          rule: 'invalid-boundary-config',
+          from: closure.entryId,
+          to: root,
+          message: `Entry closure ${closure.entryId} allows root ${root}, which owns no production source.`,
+        });
+      }
+    }
+  }
+  const knownAreas = new Set([...publicEntryIds, ...privateAreaIds]);
   // Targets of an exclusive family are reachable only through families that are exclusive too.
   const exclusiveTargets = new Map(config.allowedEntryFamilies
     .filter((family) => family.exclusive)
@@ -707,22 +801,21 @@ function publicEntriesOf(entry: ModuleBoundaryConfig['publicEntries'][number]) {
   }, ...(entry.additionalEntries ?? [])];
 }
 
+/** Whether `file` is `root` itself or lies below it. */
+function isUnderRoot(file: string, root: string): boolean {
+  return file === root || file.startsWith(`${root}/`);
+}
+
 export function findArea(file: string, areas: readonly SourceArea[]): SourceArea | undefined {
-  return areas.find((area) => file === area.sourceRoot || file.startsWith(`${area.sourceRoot}/`));
+  return areas.find((area) => isUnderRoot(file, area.sourceRoot));
 }
 
 function isStrictPath(file: string, config: ModuleBoundaryConfig): boolean {
-  return config.strictSourceRoots.some((root) => {
-    const normalized = normalizeProjectPath(root);
-    return file === normalized || file.startsWith(`${normalized}/`);
-  });
+  return config.strictSourceRoots.some((root) => isUnderRoot(file, normalizeProjectPath(root)));
 }
 
 function isRetiredPath(file: string, config: ModuleBoundaryConfig): boolean {
-  return config.retiredSourceRoots.some((root) => {
-    const normalized = normalizeProjectPath(root);
-    return file === normalized || file.startsWith(`${normalized}/`);
-  });
+  return config.retiredSourceRoots.some((root) => isUnderRoot(file, normalizeProjectPath(root)));
 }
 
 function isAppPath(file: string): boolean {
