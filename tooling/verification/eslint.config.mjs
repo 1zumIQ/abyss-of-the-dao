@@ -10,6 +10,12 @@ import {
 import { createProjectModuleResolver } from '@daoyuan/verification/module-boundaries/resolver';
 import { loadScopedModuleBoundaryConfig } from '@daoyuan/verification/module-boundaries/workspaces';
 import { errorCauseParser } from './error-causes/parser.mjs';
+import {
+  cryptoSubtleRestriction,
+  tavernApiRestriction,
+  tavernHostGlobals,
+  tavernHostRestrictions,
+} from './host-access/restrictions.mjs';
 
 const projectRoot = fileURLToPath(new URL('../../', import.meta.url));
 // A workspace lint sees its own registrations and those of its direct
@@ -35,6 +41,25 @@ const typeCheckedFiles = [
   'playwright.config.ts',
 ];
 const vueFiles = ['packages/character-creator/src/**/*.vue'];
+const productionFiles = ['apps/**/*.{ts,tsx,mts,cts}', 'packages/**/*.{ts,tsx,mts,cts}'];
+const tavernScriptFiles = [
+  'packages/tavern-runtime/src/**/*.{ts,tsx,mts,cts}',
+  'packages/terms-widget/src/**/*.{ts,tsx,mts,cts}',
+  'packages/character-creator/src/**/*.{ts,tsx,mts,cts,vue}',
+  'packages/applause/src/widget/**/*.{ts,tsx,mts,cts}',
+  // The Next pages under apps/scripts/src/app run on the Scripts site, not in SillyTavern.
+  'apps/scripts/src/entrypoints/**/*.{ts,tsx,mts,cts}',
+];
+const hostAccessExemptions = [
+  'packages/crypto/**',
+  'packages/tavern-runtime/src/host-operations/**',
+  '**/*.d.ts',
+  '**/*.{test,spec}.*',
+  '**/e2e/**',
+  '**/__fixtures__/**',
+  '**/__tests__/**',
+  '**/testing/**',
+];
 
 export default [
   {
@@ -108,11 +133,26 @@ export default [
     // @daoyuan/crypto owns native selection and fallback; see docs/architecture/compatibility.md.
     files: ['apps/**/*.{ts,tsx,mts,cts}', 'packages/**/*.{ts,tsx,mts,cts}', 'tooling/**/*.{ts,tsx,mts,cts}', 'e2e/**/*.{ts,tsx,mts,cts}'],
     ignores: ['packages/crypto/**', '**/*.d.ts'],
+    rules: { 'no-restricted-syntax': ['error', cryptoSubtleRestriction] },
+  },
+  // A later block's no-restricted-syntax replaces earlier options, so each
+  // narrower block repeats the SubtleCrypto restriction.
+  {
+    // Only the host-operations kernel reaches SillyTavern and Tavern Helper;
+    // see docs/compose/spec/tavern-runtime-host-operations.md.
+    files: [...productionFiles, ...vueFiles],
+    ignores: hostAccessExemptions,
     rules: {
-      'no-restricted-syntax': ['error', {
-        selector: "MemberExpression[property.name='subtle'], ObjectPattern > Property[key.name='subtle']",
-        message: 'Use @daoyuan/crypto instead of reaching SubtleCrypto directly.',
-      }],
+      'no-restricted-syntax': ['error', cryptoSubtleRestriction, ...tavernHostRestrictions],
+      'no-restricted-globals': ['error', ...tavernHostGlobals],
+    },
+  },
+  {
+    // Tavern script code runs inside SillyTavern, whose /api the kernel owns.
+    files: tavernScriptFiles,
+    ignores: hostAccessExemptions,
+    rules: {
+      'no-restricted-syntax': ['error', cryptoSubtleRestriction, ...tavernHostRestrictions, tavernApiRestriction],
     },
   },
   {
