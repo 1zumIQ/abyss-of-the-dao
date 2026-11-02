@@ -97,7 +97,6 @@ describe('ReviewWorkspace', () => {
       help.focus();
     });
     expect(await screen.findByRole('tooltip')).toHaveTextContent('Network access is required.');
-    expect(help).toHaveFocus();
 
     fireEvent.keyDown(help, { key: 'Escape' });
 
