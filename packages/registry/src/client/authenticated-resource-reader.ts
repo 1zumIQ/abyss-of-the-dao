@@ -1,4 +1,4 @@
-import { settleRegistryOperationBeforeAbort } from './bounded-response';
+import { cancelResponseBodyBestEffort, settleRegistryOperationBeforeAbort } from './bounded-response';
 
 export type WorkshopAuthenticatedResourceFetch = (
   input: RequestInfo | URL,
@@ -112,18 +112,6 @@ function assertAuthenticatedRepresentation(
       httpStatus: response.status, reason: 'content-length',
       ...(Number.isSafeInteger(parsedContentLength) ? { declaredBytes: parsedContentLength } : {}),
     });
-  }
-}
-
-function cancelResponseBodyBestEffort(
-  response: Response,
-  reason: unknown,
-): void {
-  try {
-    const cancellation = response.body?.cancel(reason);
-    void cancellation?.catch(() => undefined);
-  } catch {
-    // Representation rejection must not wait for or expose transport cleanup.
   }
 }
 
