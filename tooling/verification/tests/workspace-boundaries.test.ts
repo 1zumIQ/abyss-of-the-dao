@@ -80,6 +80,16 @@ describe('workspace boundary registries', async () => {
       expect(forbiddenRoots.some((root) => root === dir || root.startsWith(`${dir}/`))).toBe(true);
     },
   );
+
+  it('holds the Tavern Runtime host-operations entry to its kernel without zod', () => {
+    expect(full.entryClosures).toContainEqual({
+      entryId: 'tavern-runtime.host-operations',
+      entryFiles: ['packages/tavern-runtime/src/host-operations/index.ts'],
+      allowedRoots: ['packages/tavern-runtime/src/host-operations'],
+      forbiddenPackages: ['zod'],
+      declaredBy: 'packages/tavern-runtime',
+    });
+  });
 });
 
 describe('workspace boundary ownership', () => {
@@ -108,6 +118,27 @@ describe('workspace boundary ownership', () => {
     }`);
     await expect(loadModuleBoundaryConfig(fixtureRoot)).rejects.toThrow(
       'packages/b/module-boundaries.ts edge source a.entry is not an area of the workspace.',
+    );
+  });
+
+  it('rejects an entry closure of another workspace\'s entry', async () => {
+    writeWorkspace('packages/a', "{ packageEntries: { runtimeKind: 'browser-safe', grouping: 'file' } }");
+    writeWorkspace('packages/b', `{
+      packageEntries: { runtimeKind: 'browser-safe', grouping: 'file' },
+      entryClosures: [{ entry: 'a.entry', allowedRoots: ['packages/a/src'] }],
+    }`);
+    await expect(loadModuleBoundaryConfig(fixtureRoot)).rejects.toThrow(
+      'packages/b/module-boundaries.ts entry closure a.entry is not an area of the workspace.',
+    );
+  });
+
+  it('rejects an entry closure of a private area', async () => {
+    writeWorkspace('packages/a', `{
+      privateAreas: [{ id: 'a.kernel', sourceRoot: 'packages/a/src', runtimeKind: 'browser-safe' }],
+      entryClosures: [{ entry: 'a.kernel', allowedRoots: ['packages/a/src'] }],
+    }`);
+    await expect(loadModuleBoundaryConfig(fixtureRoot)).rejects.toThrow(
+      'packages/a/module-boundaries.ts entry closure a.kernel is not a public entry.',
     );
   });
 

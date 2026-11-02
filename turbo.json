@@ -313,6 +313,7 @@
         "$TURBO_ROOT$/tooling/verification/module-boundaries/eslint-plugin.mjs",
         "$TURBO_ROOT$/tooling/verification/error-causes/eslint-plugin.mjs",
         "$TURBO_ROOT$/tooling/verification/error-causes/parser.mjs",
+        "$TURBO_ROOT$/tooling/verification/host-access/restrictions.mjs",
         "$TURBO_ROOT$/tooling/verification/module-boundaries/import-policy.ts",
         "$TURBO_ROOT$/tsconfig.json",
         "$TURBO_ROOT$/packages/config/tsconfig/**"

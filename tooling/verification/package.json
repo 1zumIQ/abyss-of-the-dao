@@ -24,7 +24,7 @@
     "test:unit": "vitest run --config vitest.config.ts --exclude tests/native-lint.smoke.test.ts",
     "test:smoke:native-lint": "vitest run --config vitest.config.ts tests/native-lint.smoke.test.ts",
     "typecheck": "tsrs -p tsconfig.json --noEmit",
-    "lint": "node ../../tooling/verification/lint.mjs run-optional-vercel.ts android-modal change-surface compatibility code-health error-causes module-boundaries performance tests eslint.config.mjs lint.mjs oxlint-boundaries.mjs oxlint-compat.mjs vitest.config.ts --max-warnings=0"
+    "lint": "node ../../tooling/verification/lint.mjs run-optional-vercel.ts android-modal change-surface compatibility code-health error-causes host-access module-boundaries performance tests eslint.config.mjs lint.mjs oxlint-boundaries.mjs oxlint-compat.mjs vitest.config.ts --max-warnings=0"
   },
   "devDependencies": {
     "@daoyuan/config": "workspace:*",

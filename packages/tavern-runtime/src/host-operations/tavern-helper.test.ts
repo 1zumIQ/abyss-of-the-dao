@@ -47,7 +47,7 @@ describe('Tavern Helper host', () => {
     const scope = createHostOperationScope({ operation: 'term widget instance' });
     const listener = vi.fn();
 
-    subscribeHostEvent(scope, host.eventSource(), 'MESSAGE_UPDATED', listener);
+    subscribeHostEvent(scope, host.events(), 'MESSAGE_UPDATED', listener);
     helper.emit('message_updated', 3);
     scope.end('disposed');
     helper.emit('message_updated', 4);
@@ -64,11 +64,11 @@ describe('Tavern Helper host', () => {
       eventOn: helper.eventOn,
       eventMakeFirst: helper.eventMakeFirst,
       tavern_events: tavernEvents,
-    }).eventSource('first'), 'GENERATION_ENDED', vi.fn());
+    }).events('first'), 'GENERATION_ENDED', vi.fn());
     subscribeHostEvent(scope, connectTavernHelper({
       eventOn: helper.eventOn,
       tavern_events: tavernEvents,
-    }).eventSource('first'), 'GENERATION_ENDED', vi.fn());
+    }).events('first'), 'GENERATION_ENDED', vi.fn());
 
     expect(helper.eventMakeFirst).toHaveBeenCalledOnce();
     expect(helper.eventOn).toHaveBeenCalledOnce();
@@ -81,7 +81,7 @@ describe('Tavern Helper host', () => {
     const scope = createHostOperationScope({ operation: 'term widget instance' });
     const listener = vi.fn();
 
-    subscribeHostEvent(scope, host.eventSource(), 'MESSAGE_UPDATED', listener);
+    subscribeHostEvent(scope, host.events(), 'MESSAGE_UPDATED', listener);
     scope.end('disposed');
     helper.emit('message_updated', 1);
 
@@ -93,8 +93,8 @@ describe('Tavern Helper host', () => {
     const scope = createHostOperationScope({ operation: 'term widget instance' });
 
     subscribeHostEvent(scope, connectTavernHelper({ eventOn: helper.eventOn, tavern_events: tavernEvents })
-      .eventSource(), 'UNKNOWN_EVENT', vi.fn());
-    subscribeHostEvent(scope, connectTavernHelper(undefined).eventSource(), 'MESSAGE_UPDATED', vi.fn());
+      .events(), 'UNKNOWN_EVENT', vi.fn());
+    subscribeHostEvent(scope, connectTavernHelper(undefined).events(), 'MESSAGE_UPDATED', vi.fn());
 
     expect(helper.eventOn).not.toHaveBeenCalled();
     scope.end();

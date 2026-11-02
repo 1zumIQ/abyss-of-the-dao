@@ -476,7 +476,7 @@ not introduce a dependency from Publication to analysis execution.
 
 Terms Widget consumes the public installed-entry API supplied by the Host and
 the message/event contracts in Domain. It reaches Tavern Helper events, message
-reads and the SillyTavern context only through Tavern Runtime's host-operations
+reads and the streaming message ID only through Tavern Runtime's host-operations
 entry, the only part of Runtime the boundary registry allows it. It does not import Tavern
 installation internals merely to observe an event or read installed entries.
 Content does not own the Workshop-entry overlay.
@@ -715,7 +715,11 @@ SillyTavern `#chat` page predicate, window-module injection and iframe permissio
 lists. They carry no business policy, so Widget packages use them without
 depending on Tavern Runtime; Applause, in Wiki's dependency closure, must not.
 Widgets that do work with Tavern hosts use Runtime's host-operations entry, never
-its installation runtime.
+its installation runtime. The entry declares an entry closure, so
+`validate:module-boundaries` rejects any value import that leaves its kernel or
+reaches a schema library. ESLint reserves host globals, SillyTavern context and
+Tavern Helper access, and, in Tavern script code, SillyTavern `/api` paths to that
+kernel.
 
 Shared Tavern message/event identities belong to Domain. Host state, dispatch,
 installation and persistence belong to Tavern Runtime. Creator and Widget

@@ -1,5 +1,6 @@
 import { createSillyTavernWorkshopAdapter } from '../../src/adapters/silly-tavern';
 import { createWorkshopReadScope } from '../../src/entrypoint/capture-read-scope';
+import { connectTavernFrame } from '../../src/host-operations/tavern-frame';
 import { WORKSHOP_TAVERN_BRIDGE_KEY } from '../../src/runtime/contracts';
 import { installWorkshopTavernHost } from '../../src/runtime/host';
 
@@ -24,13 +25,14 @@ export function startRefreshReadHost() {
     getCharWorldbookNames: () => ({ primary: book, additional: [] }),
     getWorldbookNames: () => [book],
   });
+  const frame = connectTavernFrame(source);
   const unexpectedWrite = () => { throw new Error('The read fixture does not support mutations'); };
   const bridge = {
-    ...createWorkshopReadScope(source, 'session', hostLoads),
+    ...createWorkshopReadScope(frame, 'session', hostLoads),
     getCurrentCharacterId: () => 'transport.png',
     getCurrentCharacterName: () => 'Transport fixture',
     createWorkshopReadScope: (options: { freshness?: 'session' | 'durable' }) => (
-      createWorkshopReadScope(source, options.freshness ?? 'durable', hostLoads)
+      createWorkshopReadScope(frame, options.freshness ?? 'durable', hostLoads)
     ),
     captureWorkshopRegexExecution: () => ({
       extensionEnabled: true, characterAllowed: true, activePreset: null,
