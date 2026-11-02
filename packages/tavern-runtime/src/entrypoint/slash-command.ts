@@ -1,3 +1,4 @@
+import { findSillyTavern } from '../host-operations/host-window';
 import { tavernText } from '../messages';
 import { WorkshopBootstrapError } from './bootstrap-error';
 export const WORKSHOP_OPEN_SLASH_COMMAND = 'dymod';
@@ -28,8 +29,8 @@ function requireSlashCommandApi(sourceWindow: Window): Readonly<{
   parser: object & SlashCommandParserApi;
   commandFactory: object & SlashCommandFactory;
 }> {
-  const context: unknown = Reflect.get(sourceWindow, 'SillyTavern');
-  if (!isObjectLike(context)) {
+  const context = findSillyTavern(sourceWindow);
+  if (context === null) {
     throw new WorkshopBootstrapError('slash-command-unavailable', 'SillyTavern slash-command API is unavailable');
   }
   const parser: unknown = Reflect.get(context, 'SlashCommandParser');

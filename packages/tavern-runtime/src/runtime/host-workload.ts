@@ -1,3 +1,5 @@
+import { findSillyTavernContext } from '../host-operations/host-window';
+
 type RecordValue = Readonly<Record<string, unknown>>;
 type WorkloadItem = Readonly<{
   id: string | null;
@@ -143,10 +145,8 @@ function summarize(
  * A null source means unavailable, while an empty available list has count 0.
  */
 function captureTavernWorkload(sourceWindow: Window, focus?: TavernWorkloadFocus) {
-  const tavern = record((sourceWindow as Window & { SillyTavern?: unknown }).SillyTavern);
-  const context = typeof tavern?.getContext === 'function'
-    ? record((tavern.getContext as () => unknown).call(tavern)) : undefined;
-  if (context == null) return null;
+  const context = findSillyTavernContext(sourceWindow);
+  if (context === null) return null;
   const settings = record(context.extensionSettings);
   const character = read(() => {
     const characters = context.characters as Record<string | number, unknown> | undefined;

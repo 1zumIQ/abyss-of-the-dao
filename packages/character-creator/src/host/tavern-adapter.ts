@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { getOpeningCardIdentity } from '@daoyuan/card-data/opening';
 import { OPENING_CORE_VERSIONS, formatCardCoreVersionLabel } from '@daoyuan/content/versioning/cards';
 import { WORKSHOP_TAVERN_READ_LIMITS } from '@daoyuan/domain/tavern/read-limits';
-import { postTavernJson } from '@daoyuan/tavern-runtime/shared/persistence-http';
+import { postTavernJson } from '@daoyuan/tavern-runtime/host-operations';
 import { jsonObjectSchema, openingCompletionCodec, OPENING_OWNERSHIP_KEY, openingMessageSchema, openingTargetSchema, type OpeningTarget } from '../persistence/contracts';
 import type { OpeningMvuCommand } from './mvu-update';
 import { openingMemoryJsonSchema } from './memory-json';

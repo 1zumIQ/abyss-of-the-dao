@@ -14,8 +14,9 @@ import {
 import { z } from 'zod';
 
 import { controlEntryKindOf } from '../domain/durable-state';
-import { WorkshopTavernHostError } from '../shared/diagnostics';
-import { postTavernJson, type TavernResponseObserver } from '../shared/persistence-http';
+import { WorkshopTavernHostError, readAbortReason } from '../host-operations/errors';
+import { readSillyTavernContext, type SillyTavernContext } from '../host-operations/host-window';
+import { postTavernJson, type TavernResponseObserver } from '../host-operations/http';
 
 const WORLD_BOOK_SECONDARY_LOGIC = [
   'and_any',
@@ -67,7 +68,6 @@ export type PersistedWorldbookStore = Readonly<{
 
 export type PersistedSettingsReader = (signal?: AbortSignal) => Promise<unknown>;
 
-export type SillyTavernContext = Record<string, unknown>;
 
 type CharacterSessionIndex = string | number;
 
@@ -89,22 +89,6 @@ export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-export function getSillyTavernContext(sourceWindow: Window): SillyTavernContext {
-  const source = sourceWindow as Window & Record<string, unknown>;
-  const sillyTavern = source.SillyTavern;
-  if (!isRecord(sillyTavern)) {
-    throw new TypeError('SillyTavern context is unavailable');
-  }
-  const getContext = sillyTavern.getContext;
-  if (typeof getContext !== 'function') {
-    throw new TypeError('SillyTavern context is unavailable');
-  }
-  const context: unknown = getContext.call(sillyTavern);
-  if (!isRecord(context)) {
-    throw new TypeError('SillyTavern context is unavailable');
-  }
-  return context;
-}
 
 export function cloneHostValue<T>(sourceWindow: Window, value: T): T {
   const clone = (sourceWindow as Window & Record<string, unknown>)
@@ -128,7 +112,7 @@ export function getCurrentCharacterRegexState(sourceWindow: Window): Readonly<{
   character: Record<string, unknown>;
   regexes: unknown[];
 }> {
-  const context = getSillyTavernContext(sourceWindow);
+  const context = readSillyTavernContext(sourceWindow);
   const characterId = context.characterId;
   if (
     (typeof characterId !== 'string' && typeof characterId !== 'number')
@@ -225,7 +209,7 @@ export function createPersistedWorldbookStore(
     listNames: async (signal?: AbortSignal) => decodePersistedWorldbookNames(await readSettings(signal)),
     read: (worldbookName: string, signal?: AbortSignal, onResponse?: TavernResponseObserver) => postTavernJson(
       sourceWindow,
-      getSillyTavernContext(sourceWindow),
+      readSillyTavernContext(sourceWindow),
       '/api/worldinfo/get',
       { name: worldbookName },
       signal,
@@ -242,6 +226,8 @@ export async function readWorkshopWorldbookState(
 ): Promise<WorkshopWorldbookState> {
   persistedWorldbookNameSchema.parse(worldbookName);
   const names = await store.listNames(signal);
+  // An index that arrives after its owner gave up starts no body request.
+  if (signal?.aborted === true) throw readAbortReason(signal);
   const matches = names.filter((name) => name === worldbookName).length;
   if (matches === 0) return { status: 'absent' };
   if (matches > 1) {
@@ -528,7 +514,7 @@ export async function readPersistedTavernSettings(
 ): Promise<unknown> {
   return postTavernJson(
     sourceWindow,
-    getSillyTavernContext(sourceWindow),
+    readSillyTavernContext(sourceWindow),
     '/api/settings/get',
     {},
     signal,

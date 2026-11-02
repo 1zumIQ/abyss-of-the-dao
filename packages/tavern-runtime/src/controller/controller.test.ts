@@ -2344,8 +2344,17 @@ describe('Workshop Tavern controller', () => {
     });
 
     // The scan failed, so the Ledger was never obtained; it is not an empty installation.
-    expect(report).toHaveBeenCalledWith('snapshot capture', adapterError, 'action_capture_diagnostic_01',
-      expect.objectContaining({ ledger: { status: 'not-read' } }));
+    expect(report).toHaveBeenCalledOnce();
+    expect(report).toHaveBeenCalledWith(expect.objectContaining({
+      operation: 'snapshot capture',
+      error: adapterError,
+      actionId: 'action_capture_diagnostic_01',
+      // The action's ID traces every report of this capture.
+      traceId: 'action_capture_diagnostic_01',
+      reason: 'size-limit-exceeded',
+      fingerprint: ['tavern', 'snapshot capture', 'size-limit-exceeded', '-'],
+      diagnostics: expect.objectContaining({ ledger: { status: 'not-read' } }),
+    }));
     report.mockRestore();
 
     expect(harness.emitted.at(-1)).toEqual({
@@ -4178,9 +4187,17 @@ describe('Workshop Tavern controller', () => {
       type: 'failure', code: 'write-failed', partial: false,
       diagnostic: { stage: 'apply-preflight', field: 'worldbook-entry', reason: 'host-request-failed' },
     });
-    expect(report).toHaveBeenCalledWith('prepared apply', expect.objectContaining({
-      submission: 'not-submitted', cause: expect.objectContaining({ cause: expect.objectContaining({ cause: original }) }),
-    }), actionId, expect.objectContaining({ partial: false }));
+    expect(report).toHaveBeenCalledWith(expect.objectContaining({
+      operation: 'prepared apply',
+      actionId,
+      reason: 'host-request-failed',
+      error: expect.objectContaining({
+        submission: 'not-submitted',
+        cause: expect.objectContaining({ cause: expect.objectContaining({ cause: original }) }),
+      }),
+      evidence: expect.objectContaining({ submission: 'not-submitted' }),
+      diagnostics: expect.objectContaining({ partial: false }),
+    }));
     expect(write).not.toHaveBeenCalled();
     expect(adapter.calls).toEqual([]);
   });
@@ -4580,19 +4597,25 @@ describe('Workshop Tavern controller', () => {
       expect(adapter.regexMutations).toHaveLength(mutationCount);
       // Ledger A (reassigned at install) against character Regex B; the user
       // Regex holding the signed ID is not part of the comparison.
-      expect(report).toHaveBeenCalledWith('apply preparation', expect.objectContaining({
-        evidence: {
-          kind: 'regex-identity',
-          check: 'ledger-recorded-regex-id',
-          scope: 'character',
-          recordedRegexId: remappedRegexId,
-          comparedRegexId: recoveryRegexId,
-          observed: [{ position: recoveryPosition, id: recoveryRegexId, enabled: true }],
-          omittedObservedCount: 0,
-        },
-      }), expect.any(String), expect.objectContaining({
-        focusRegexIds: [remappedRegexId, recoveryRegexId],
-        ledger: expect.objectContaining({ status: 'read', packageCount: 1 }),
+      expect(report).toHaveBeenCalledWith(expect.objectContaining({
+        operation: 'apply preparation',
+        actionId: expect.any(String),
+        reason: 'preserved-regex-ledger-mismatch',
+        error: expect.objectContaining({
+          evidence: {
+            kind: 'regex-identity',
+            check: 'ledger-recorded-regex-id',
+            scope: 'character',
+            recordedRegexId: remappedRegexId,
+            comparedRegexId: recoveryRegexId,
+            observed: [{ position: recoveryPosition, id: recoveryRegexId, enabled: true }],
+            omittedObservedCount: 0,
+          },
+        }),
+        diagnostics: expect.objectContaining({
+          focusRegexIds: [remappedRegexId, recoveryRegexId],
+          ledger: expect.objectContaining({ status: 'read', packageCount: 1 }),
+        }),
       }));
       report.mockRestore();
     });
@@ -5336,15 +5359,20 @@ describe('Workshop Tavern controller', () => {
     });
     // The Regex write was confirmed; the lost Worldbook response leaves its
     // completion unknown rather than implying nothing was written.
-    expect(report).toHaveBeenCalledWith('prepared apply', expect.any(Error), 'action_apply_split_recovery_partial_01', expect.objectContaining({
-      persistence: {
-        completion: 'partial-unknown',
-        writes: [
-          { target: 'character-regexes', outcome: 'confirmed', elapsedMs: expect.any(Number) },
-          { target: 'managed-worldbook', outcome: 'unknown', elapsedMs: expect.any(Number) },
-        ],
-      },
-      verification: { status: 'not-reached' },
+    expect(report).toHaveBeenCalledWith(expect.objectContaining({
+      operation: 'prepared apply',
+      error: expect.any(Error),
+      actionId: 'action_apply_split_recovery_partial_01',
+      diagnostics: expect.objectContaining({
+        persistence: {
+          completion: 'partial-unknown',
+          writes: [
+            { target: 'character-regexes', outcome: 'confirmed', elapsedMs: expect.any(Number) },
+            { target: 'managed-worldbook', outcome: 'unknown', elapsedMs: expect.any(Number) },
+          ],
+        },
+        verification: { status: 'not-reached' },
+      }),
     }));
     report.mockRestore();
     expect(managedLedger(adapter)).toMatchObject({
@@ -5642,9 +5670,20 @@ describe('Workshop Tavern controller', () => {
             verification: { status: 'not-reached' },
           },
         });
-        expect(report).toHaveBeenCalledWith('prepared apply', expect.objectContaining({
-          timeoutMs: 60_000, writeTarget: 'managed-worldbook',
-        }), actionId, expect.objectContaining({ partial: true }));
+        expect(report).toHaveBeenCalledOnce();
+        expect(report).toHaveBeenCalledWith(expect.objectContaining({
+          operation: 'prepared apply',
+          actionId,
+          traceId: actionId,
+          reason: 'host-operation-timeout',
+          // One stalled target groups as one issue whatever the elapsed time.
+          fingerprint: ['tavern', 'prepared apply', 'host-operation-timeout', 'managed-worldbook'],
+          error: expect.objectContaining({ timeoutMs: 60_000, writeTarget: 'managed-worldbook' }),
+          evidence: expect.objectContaining({
+            timeoutMs: 60_000, writeTarget: 'managed-worldbook', elapsedMs: expect.any(Number),
+          }),
+          diagnostics: expect.objectContaining({ partial: true }),
+        }));
         const failure = harness.emitted.at(-1);
         if (failure?.type !== 'failure') throw new TypeError('Expected timed-out write');
         expect(failure.evidence?.hostRead).toBeUndefined();
@@ -5725,9 +5764,17 @@ describe('Workshop Tavern controller', () => {
       expect(adapter.calls).toEqual(managedWrites);
       expect(harness.onApplySucceeded).toHaveBeenCalledOnce();
       // The stall that needed recovery stays visible to Console and Sentry.
-      expect(report).toHaveBeenCalledWith('final capture', expect.any(WorkshopTavernAdapterError), actionId, expect.objectContaining({
-        diagnostic: { stage: 'apply-final-verification', field: 'worldbook-entry', reason: 'host-operation-timeout' },
-        persistence: expect.objectContaining({ completion: 'confirmed' }),
+      // It is a child of the apply: the same action and trace.
+      expect(report).toHaveBeenCalledOnce();
+      expect(report).toHaveBeenCalledWith(expect.objectContaining({
+        operation: 'final capture',
+        error: expect.any(WorkshopTavernAdapterError),
+        actionId,
+        traceId: actionId,
+        diagnostics: expect.objectContaining({
+          diagnostic: { stage: 'apply-final-verification', field: 'worldbook-entry', reason: 'host-operation-timeout' },
+          persistence: expect.objectContaining({ completion: 'confirmed' }),
+        }),
       }));
 
       await harness.send(applyMessage(actionId));
@@ -5786,7 +5833,7 @@ describe('Workshop Tavern controller', () => {
     it('keeps the writes confirmed but unverified when the recovery readback fails too', async () => {
       const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
       const report = vi.spyOn(sentryReporter, 'reportWorkshopTavernErrorToSentry').mockImplementation(() => undefined);
-      const { adapter, harness, snapshot, applyMessage } = await prepareApply();
+      const { adapter, harness, applyMessage } = await prepareApply();
       const readFailure = finalCaptureTimeout();
       const scansBefore = adapter.scanCount;
       failFinalCapture(adapter, readFailure);
@@ -5813,20 +5860,26 @@ describe('Workshop Tavern controller', () => {
       expect(adapter.scanCount - scansBefore).toBe(3);
       expect(adapter.calls).toEqual(managedWrites);
       expect(harness.onApplySucceeded).not.toHaveBeenCalled();
+      // The first failure is reported under the apply's trace. The apply's
+      // failure wraps that same thrown read failure, so it is not reported again.
+      expect(consoleError).toHaveBeenCalledOnce();
       expect(consoleError).toHaveBeenCalledWith(
         expect.stringContaining(actionId),
-        expect.objectContaining({ cause: readFailure }),
+        readFailure,
       );
-      expect(report).toHaveBeenCalledWith(
-        'prepared apply',
-        expect.objectContaining({ cause: readFailure }),
+      expect(report).toHaveBeenCalledOnce();
+      expect(report).toHaveBeenCalledWith(expect.objectContaining({
+        operation: 'final capture',
+        error: readFailure,
         actionId,
-        expect.objectContaining({
+        traceId: actionId,
+        diagnostics: expect.objectContaining({
           diagnostic: { stage: 'apply-final-verification', field: 'worldbook-entry', reason: 'host-operation-timeout' },
           partial: true,
-          coverage: snapshot.coverage,
+          persistence: expect.objectContaining({ completion: 'confirmed' }),
+          recovery: 'readback-retried',
         }),
-      );
+      }));
 
       // The stored failure replays without another read or write.
       await harness.send(applyMessage(actionId));
@@ -5986,7 +6039,13 @@ describe('Workshop Tavern controller', () => {
       invalidation,
     });
     expect(consoleError).toHaveBeenCalledWith(expect.stringContaining(actionId), reported);
-    expect(report).toHaveBeenCalledWith('prepared apply', reported, actionId, expect.objectContaining({ partial: true }));
+    expect(report).toHaveBeenCalledWith(expect.objectContaining({
+      operation: 'prepared apply',
+      error: reported,
+      actionId,
+      reason: invalidation,
+      diagnostics: expect.objectContaining({ partial: true }),
+    }));
     report.mockRestore();
     consoleError.mockRestore();
   });
@@ -6034,8 +6093,12 @@ describe('Workshop Tavern controller', () => {
       },
     });
     // The Tavern runtime's own event states the same completion.
-    expect(report).toHaveBeenCalledWith('prepared apply', expect.any(Error), 'action_apply_partial_confirmed_01',
-      expect.objectContaining({ persistence: expect.objectContaining({ completion: 'partial-confirmed' }) }));
+    expect(report).toHaveBeenCalledWith(expect.objectContaining({
+      operation: 'prepared apply',
+      error: expect.any(Error),
+      actionId: 'action_apply_partial_confirmed_01',
+      diagnostics: expect.objectContaining({ persistence: expect.objectContaining({ completion: 'partial-confirmed' }) }),
+    }));
     report.mockRestore();
   });
 
@@ -6076,7 +6139,7 @@ describe('Workshop Tavern controller', () => {
       },
     });
     expect(report).toHaveBeenCalledTimes(1);
-    const [operation, reported, reportedActionId, diagnostics] = report.mock.calls[0]!;
+    const { operation, error: reported, actionId: reportedActionId, diagnostics } = report.mock.calls[0]![0];
     expect(operation).toBe('prepared apply');
     expect(reportedActionId).toBe(actionId);
     expect(diagnostics).toMatchObject({
@@ -6143,7 +6206,7 @@ describe('Workshop Tavern controller', () => {
       code: 'partial-apply',
       diagnostic: { stage: 'apply-final-verification', field: 'worldbook', reason: 'readback-mismatch' },
     });
-    const reported = report.mock.calls[0]?.[1];
+    const reported = report.mock.calls[0]?.[0].error;
     const masked = { path: '$.entries[0].extra.daoyuanWorkshopEntry[?][?]', observed: 'string', target: 'missing' };
     expect(reported).toMatchObject({
       slot: 'managed-worldbook',
@@ -6178,13 +6241,18 @@ describe('Workshop Tavern controller', () => {
       code: 'partial-apply',
       diagnostic: { stage: 'apply-final-verification', field: 'worldbook-bindings', reason: 'readback-uncomparable' },
     });
-    expect(report).toHaveBeenCalledWith('prepared apply', expect.objectContaining({
-      name: 'WorkshopTavernApplyReadbackMismatchError',
-      slot: 'bindings',
-      message: expect.stringContaining('could not compare slot bindings'),
-      cause: expect.objectContaining({ message: expect.stringContaining('unpaired Unicode surrogate') }),
-      differences: [{ path: '$.additional', observed: 'array', target: 'array', observedLength: 2, targetLength: 1 }],
-    }), 'action_apply_final_uncomparable_01', expect.objectContaining({ partial: true }));
+    expect(report).toHaveBeenCalledWith(expect.objectContaining({
+      operation: 'prepared apply',
+      error: expect.objectContaining({
+        name: 'WorkshopTavernApplyReadbackMismatchError',
+        slot: 'bindings',
+        message: expect.stringContaining('could not compare slot bindings'),
+        cause: expect.objectContaining({ message: expect.stringContaining('unpaired Unicode surrogate') }),
+        differences: [{ path: '$.additional', observed: 'array', target: 'array', observedLength: 2, targetLength: 1 }],
+      }),
+      actionId: 'action_apply_final_uncomparable_01',
+      diagnostics: expect.objectContaining({ partial: true }),
+    }));
     report.mockRestore();
     consoleError.mockRestore();
   });
@@ -6963,6 +7031,32 @@ describe('Workshop Tavern controller', () => {
       partial: true,
     });
     expect(invalidationIndex).toBeGreaterThan(failureIndex);
+  });
+
+  it('ends a prepared apply without a report when its session closes before any write', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const report = vi.spyOn(sentryReporter, 'reportWorkshopTavernErrorToSentry').mockImplementation(() => undefined);
+    const adapter = new FakeAdapter();
+    const harness = createHarness(adapter);
+    const snapshot = await capture(harness);
+    const prepared = await prepare(harness, plan(snapshot.snapshotId));
+    // The session closes while the apply's preflight read is running.
+    adapter.beforeOwnershipScan = () => {
+      adapter.beforeOwnershipScan = null;
+      harness.controller.invalidate();
+    };
+    const actionId = 'action_apply_closed_before_write_01';
+
+    await harness.send({ ...frameBase(), type: 'apply-prepared', actionId, previewId: prepared.previewId });
+
+    expect(harness.emitted.find((event) => event.type === 'failure' && event.actionId === actionId))
+      .toMatchObject({ code: 'session-invalid', partial: false });
+    expect(adapter.calls).toEqual([]);
+    // An apply that wrote nothing and ended with its session is not a host failure.
+    expect(report).not.toHaveBeenCalled();
+    expect(consoleError).not.toHaveBeenCalled();
+    report.mockRestore();
+    consoleError.mockRestore();
   });
 
   it('cancels a prepared plan before the first Tavern mutation', async () => {
