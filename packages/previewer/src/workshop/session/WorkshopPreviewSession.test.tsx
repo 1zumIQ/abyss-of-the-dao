@@ -2479,6 +2479,27 @@ describe('Workshop installation maintenance in the Preview session', () => {
     expect(screen.getByTestId('tavern-capability')).toHaveTextContent('false');
   });
 
+  it('clears a prepared apply after a repair without cancelling on the host', async () => {
+    resetTavernBridgeTestClient();
+    renderWithNotices(
+      <WorkshopPreviewSessionBoundary reportingAvailable={false} presentRegistryFailure={testRegistryFailurePresenter}
+        createSession={() => createTestPreviewSessionPort({ createTavernApplyPlan: async () => tavernApplyDraft() })}
+      >
+        <TavernOperationRouteProbe location="directory" />
+      </WorkshopPreviewSessionBoundary>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'import Tavern route baseline' }));
+    await waitFor(() => expect(screen.getByTestId('tavern-route-snapshot')).toHaveTextContent('true'));
+    fireEvent.click(screen.getByRole('button', { name: 'prepare Tavern route apply' }));
+    await waitFor(() => expect(screen.getByTestId('tavern-route-operation')).toHaveTextContent('prepared'));
+
+    act(() => tavernBridge.emitMutationTerminal({ kind: 'maintenance', outcome: 'result' }));
+    expect(screen.getByTestId('tavern-route-operation')).not.toHaveTextContent('prepared');
+    expect(screen.getByTestId('tavern-route-snapshot')).toHaveTextContent('false');
+    // The host already discarded its preparation; a cancel would also retire the repair's new handles.
+    expect(tavernBridge.client.cancelPrepared).not.toHaveBeenCalled();
+  });
+
   const CARD_STATE = { ...READY_STATE, card: { status: 'exact' as const, coreVersion: '5.2.0' } };
   const handoff = {
     sourceLabel: 'Bob',
