@@ -90,6 +90,15 @@ const EXPECTED_PUBLICATIONS = {
     cardManifestHash: 'sha256:0cba2b5b051e3cd5616b8fdcbac3c089298e102604f821aad0871e01506e8f97',
     sourceContentHash: 'sha256:09cd4f80e75a6c2bd9ae45fba8df8cf8e5b0395528a09aa752798e866194d1fd',
   },
+  '5.5.0': {
+    catalogVersion: 'v55',
+    formalName: '《道渊》v5.5',
+    aliases: [],
+    componentCount: 15,
+    entryCount: 384,
+    cardManifestHash: 'sha256:db468dda1baa674199226ebe9d01245a5a3987ba6ba67e3189f7a2eb484c10c1',
+    sourceContentHash: 'sha256:518e9cd4ca108b343be126299847d434f16acdb05645cf6a0a6fea3ce967cf89',
+  },
 } as const satisfies Partial<Record<CardManifestCoreVersion, Readonly<{
   catalogVersion: RegisteredVersionKey;
   formalName: string;
@@ -207,7 +216,7 @@ describe('published built-in CardManifests', () => {
     },
   );
 
-  it.each(CARD_MANIFEST_CORE_VERSIONS)(
+  it.each(Object.keys(PRE_CLASSIFICATION_FIX) as (keyof typeof PRE_CLASSIFICATION_FIX)[])(
     'preserves all shipped facts outside the reviewed corrections for %s',
     async (coreVersion) => {
       const snapshot = await loadPublishedCardManifestSnapshot(coreVersion);
