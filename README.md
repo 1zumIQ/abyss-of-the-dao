@@ -343,6 +343,27 @@ Root `deploy:wiki:check:preview|production`, `deploy:notifications:check:preview
 runs. Their write variants, all other deploy/release commands and pushes require
 explicit authorization; a code-change request does not grant it.
 
+### Operations CLI
+
+The [unified operations CLI](./docs/compose/spec/workshop-cli-operator-authority.md)
+replaces these operational scripts domain by domain. Agents and CD run it as
+`pnpm -s daoyuan <command>` (without `-s`, pnpm appends a line to stdout on
+failure); each run prints one JSON envelope and keeps its log under
+`.daoyuan/runs/<id>/`:
+
+```bash
+pnpm -s daoyuan                                   # List commands
+pnpm -s daoyuan schema db migrate                 # Flags as JSON Schema
+pnpm -s daoyuan waf plan --scope site --check     # Read-only drift gate
+pnpm -s daoyuan db migrate --target preview       # Dry run; --apply writes
+```
+
+Exit codes are `0` passed, `1` failed, `2` blocked (missing credentials or
+environment) and `3` manual decision required. Mutating commands write only with
+`--apply`, and the same authorization rules apply as for the scripts they
+replace. Legacy package scripts remain shims over the same operations until
+their domain is retired.
+
 `dev-cf` is the GitHub default branch and day-to-day integration trunk. Task PRs
 target `dev-cf`; its configured Wiki/Workshop Workers Builds update Preview.
 For Production, create a release PR from `dev-cf` to `main-cf` for review.
