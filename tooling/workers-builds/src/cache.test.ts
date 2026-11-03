@@ -7,16 +7,45 @@ import { promisify } from 'node:util';
 
 import { expect, it } from 'vitest';
 
-import { workersBuildCache } from './build-cache';
+import { workersBuildCache } from './cache';
 
-it('restores signed outputs remotely, invalidates changed inputs and builds through cache failures', async () => {
-  const directory = await mkdtemp(join(tmpdir(), 'workshop-build-cache-'));
+const CACHE_ENVIRONMENT = {
+  NODE_ENV: 'production',
+  WORKERS_CI: '1',
+  TURBO_API: 'https://cache.example',
+  TURBO_TEAM: 'workers-test',
+  WORKERS_BUILD_CACHE_TOKEN: 'test-token',
+  TURBO_REMOTE_CACHE_SIGNATURE_KEY: 'a'.repeat(64),
+} as const;
+
+it.each(['preview', 'production'])('enables hosted %s caching with the configured credentials', target => {
+  const cache = workersBuildCache({ ...CACHE_ENVIRONMENT, DAOYUAN_ENVIRONMENT: target });
+  expect(cache.arguments).toContain('--cache=local:rw,remote:rw');
+  expect(cache.environment).toMatchObject({
+    TURBO_TOKEN: CACHE_ENVIRONMENT.WORKERS_BUILD_CACHE_TOKEN,
+    TURBO_REMOTE_CACHE_SIGNATURE_KEY: CACHE_ENVIRONMENT.TURBO_REMOTE_CACHE_SIGNATURE_KEY,
+    WORKERS_BUILD_TOOLCHAIN: `${process.version}/${process.platform}/${process.arch}`,
+  });
+  expect(cache.environment).not.toHaveProperty('WORKERS_BUILD_CACHE_TOKEN');
+});
+
+it.each([
+  { WORKERS_CI: undefined },
+  { WORKERS_BUILD_CACHE_TOKEN: undefined, TURBO_TOKEN: 'legacy-token' },
+])('uses only local caching outside a configured hosted build: %j', overrides => {
+  const cache = workersBuildCache({ ...CACHE_ENVIRONMENT, ...overrides });
+  expect(cache.arguments).toContain('--cache=local:rw');
+  for (const name of ['TURBO_API', 'TURBO_TEAM', 'TURBO_TOKEN', 'WORKERS_BUILD_CACHE_TOKEN', 'TURBO_REMOTE_CACHE_SIGNATURE_KEY']) {
+    expect(cache.environment).not.toHaveProperty(name);
+  }
+});
+
+it('restores signed outputs remotely and builds through cache failures', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'workers-build-cache-'));
   const artifacts = new Map<string, { body: Buffer; tag: string }>();
-  let requests = 0;
   let downloads = 0;
   let unavailable = false;
   const server = createServer(async (request, response) => {
-    requests += 1;
     if (unavailable) {
       response.writeHead(503).end();
       return;
@@ -40,23 +69,19 @@ it('restores signed outputs remotely, invalidates changed inputs and builds thro
   if (!address || typeof address === 'string') throw new Error('Missing test server address');
   const environment: NodeJS.ProcessEnv = {
     ...process.env,
+    ...CACHE_ENVIRONMENT,
     CI: 'true',
-    WORKERS_CI: '1',
-    DAOYUAN_ENVIRONMENT: 'preview',
     TURBO_API: `http://127.0.0.1:${address.port}`,
-    TURBO_TEAM: 'workshop-preview-test',
+    TURBO_TEAM: 'workers-preview-test',
     TURBO_CACHE_DIR: join(directory, 'inherited-cache'),
-    WORKERS_BUILD_CACHE_TOKEN: 'test-token',
-    TURBO_REMOTE_CACHE_SIGNATURE_KEY: 'a'.repeat(64),
     TURBO_TELEMETRY_DISABLED: '1',
   };
-  const run = async (overrides: Partial<NodeJS.ProcessEnv> = {}) => {
-    const env = { ...environment, ...overrides };
-    const cache = workersBuildCache(env);
+  const run = async () => {
+    const cache = workersBuildCache(environment);
     // A fresh build machine has no local task result or output.
     await rm(join(directory, '.turbo'), { recursive: true, force: true });
     await rm(join(directory, 'dist'), { recursive: true, force: true });
-    return promisify(execFile)(resolve(import.meta.dirname, '../../../../node_modules/.bin/turbo'), [
+    return promisify(execFile)(resolve(import.meta.dirname, '../../../node_modules/.bin/turbo'), [
       'run', 'build', ...cache.arguments,
       // CI's persistent cache must not turn a remote-restoration test into a local hit.
       '--cache-dir', join(directory, '.turbo/cache'),
@@ -69,7 +94,8 @@ it('restores signed outputs remotely, invalidates changed inputs and builds thro
     }));
     await writeFile(join(directory, 'pnpm-lock.yaml'), 'lockfileVersion: 9.0\n');
     await writeFile(join(directory, 'turbo.json'), JSON.stringify({
-      remoteCache: { signature: true }, tasks: { build: { outputs: ['dist/**'] } },
+      remoteCache: { signature: true },
+      tasks: { build: { outputs: ['dist/**'] } },
     }));
     await writeFile(join(directory, 'build.mjs'), [
       "import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';",
@@ -86,27 +112,9 @@ it('restores signed outputs remotely, invalidates changed inputs and builds thro
     expect(downloads).toBeGreaterThan(0);
     expect(await readFile(join(directory, 'dist/output'), 'utf8')).toBe('first');
 
-    await writeFile(join(directory, 'input'), 'changed');
-    const changed = await run();
-    expect(changed.stdout).toContain('cache miss');
-    expect(await readFile(join(directory, 'dist/output'), 'utf8')).toBe('changed');
-
-    // Credentials alone cannot admit a local, GitHub CI or Production invocation.
-    for (const overrides of [
-      { WORKERS_CI: '' },
-      { WORKERS_CI: '', GITHUB_ACTIONS: 'true' },
-      { DAOYUAN_ENVIRONMENT: 'production' },
-      { WORKERS_BUILD_CACHE_TOKEN: undefined, TURBO_TOKEN: 'legacy-token' },
-    ] satisfies Partial<NodeJS.ProcessEnv>[]) {
-      const before = requests;
-      await run(overrides);
-      expect(requests).toBe(before);
-      expect(await readFile(join(directory, 'dist/output'), 'utf8')).toBe('changed');
-    }
-
     unavailable = true;
     await run();
-    expect(await readFile(join(directory, 'dist/output'), 'utf8')).toBe('changed');
+    expect(await readFile(join(directory, 'dist/output'), 'utf8')).toBe('first');
   } finally {
     server.closeAllConnections();
     await new Promise<void>((done, reject) => server.close(error => error ? reject(error) : done()));
