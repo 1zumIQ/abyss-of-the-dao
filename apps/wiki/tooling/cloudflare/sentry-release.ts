@@ -6,19 +6,36 @@ import { parseCliOptions } from '@daoyuan/cli/parse';
 import { readSentryUploadConfiguration, recordSentryRelease } from '@daoyuan/cli/sentry';
 import { z } from 'zod';
 
+import {
+  sentryReleaseCommitSchema,
+  sentryReleaseDeployedAtSchema,
+  sentryReleaseVersionSchema,
+} from '../ops/sentry/contract';
+
 const monorepoRoot = resolve(import.meta.dirname, '../../../..');
 const USAGE = 'Usage: pnpm --filter @daoyuan/wiki sentry:release:reconcile --target <preview|production> '
   + '--version <worker-or-browser-UUID|script-release-id> --commit <deployed-commit-sha> --deployed-at <ISO time> [--dry-run]';
 
 const reconciliationSchema = z.strictObject({
   target: z.enum(['preview', 'production']),
-  version: z.union([z.uuid(), z.string().regex(/^\d{14}-[0-9a-f]{7,40}$/u)]),
-  commit: z.string().regex(/^[0-9a-f]{40}$/u),
-  deployedAt: z.iso.datetime({ offset: true }).transform((value) => new Date(value)),
+  version: sentryReleaseVersionSchema,
+  commit: sentryReleaseCommitSchema,
+  deployedAt: sentryReleaseDeployedAtSchema.transform((value) => new Date(value)),
   dryRun: z.literal(true).optional(),
 });
 
-type WikiSentryReleaseReconciliation = z.infer<typeof reconciliationSchema>;
+export type WikiSentryReleaseReconciliation = z.infer<typeof reconciliationSchema>;
+
+export type WikiSentryReleaseReconciliationResult = Readonly<{
+  target: WikiSentryReleaseReconciliation['target'];
+  version: string;
+  commit: string;
+  deployedAt: string;
+  /** False for a dry run, which writes nothing to Sentry. */
+  recorded: boolean;
+}>;
+
+type SentryUploadConfiguration = Awaited<ReturnType<typeof readSentryUploadConfiguration>>;
 
 export function parseWikiSentryReleaseReconciliation(
   args: readonly string[],
@@ -40,19 +57,24 @@ export function parseWikiSentryReleaseReconciliation(
 export async function reconcileWikiSentryRelease(
   request: WikiSentryReleaseReconciliation,
   record: typeof recordSentryRelease = recordSentryRelease,
-): Promise<void> {
+  readConfiguration: () => Promise<SentryUploadConfiguration> = () => (
+    readSentryUploadConfiguration(monorepoRoot, request.target)
+  ),
+): Promise<WikiSentryReleaseReconciliationResult> {
   const deployedAt = request.deployedAt.toISOString();
+  const result = { target: request.target, version: request.version, commit: request.commit, deployedAt };
   if (request.dryRun) {
     console.info(`Would register ${request.target} Sentry release ${request.version} at ${request.commit}, deployed at ${deployedAt}`);
-    return;
+    return { ...result, recorded: false };
   }
   await record(
-    await readSentryUploadConfiguration(monorepoRoot, request.target),
+    await readConfiguration(),
     request.version,
     request.target,
     { commit: request.commit, deployedAt: request.deployedAt },
   );
   console.info(`Registered ${request.target} Sentry release ${request.version} at ${request.commit}, deployed at ${deployedAt}`);
+  return { ...result, recorded: true };
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
