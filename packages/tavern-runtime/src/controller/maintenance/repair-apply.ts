@@ -56,9 +56,7 @@ export async function persistMaintenancePlan(input: Readonly<{
     stage({ stage: 'apply-write', field: 'worldbook-control-entry' });
     // The owner removes only the Binding from the raw book: the Ledger, user
     // entries and unmodelled fields stay as stored.
-    await write('managed-worldbook', async () => {
-      await adapter.detachWorldbookBinding(name, book);
-    });
+    await write('managed-worldbook', () => adapter.detachWorldbookBinding(name, book));
   }
   if (!sameBindings(plan.bindings, plan.targetBindings)) {
     stage({ stage: 'apply-write', field: 'worldbook-bindings' });
