@@ -599,6 +599,9 @@ export function createDrizzleWorkshopValidationPersistence(
           || reference.environment !== options.blobEnvironment
           || reference.state !== 'active'
           || reference.mimeType !== 'image/webp'
+          || reference.width === null
+          || reference.height === null
+          || reference.blurDataUrl === null
           || !normalizerVersion.success
           || reference.quotaReleasedAt !== null
         ) {

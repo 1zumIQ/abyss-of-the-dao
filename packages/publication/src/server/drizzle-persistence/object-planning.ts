@@ -88,10 +88,10 @@ function currentMetadata(
     blobId: string;
     sha256: string;
     mimeType: string;
-    width: number;
-    height: number;
+    width: number | null;
+    height: number | null;
     byteLength: number;
-    blurDataUrl: string;
+    blurDataUrl: string | null;
   }>,
 ): NormalizedPrivateImageMetadataV1 | null {
   const metadata = normalizedPrivateImageMetadataSchemaV1.safeParse({

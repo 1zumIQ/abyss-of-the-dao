@@ -42,6 +42,7 @@ WorkshopImageNormalizationPersistence<WorkshopDatabaseTransaction> {
         .from(workshopImageUploadIntents)
         .where(and(
           eq(workshopImageUploadIntents.uploadIntentId, record.uploadIntentId),
+          eq(workshopImageUploadIntents.resourceKind, 'image'),
           eq(workshopImageUploadIntents.ownerProfileId, record.actor.profileId),
           eq(workshopImageUploadIntents.environment, record.environment),
         ));
@@ -104,6 +105,7 @@ WorkshopImageNormalizationPersistence<WorkshopDatabaseTransaction> {
         .from(workshopImageUploadIntents)
         .where(and(
           eq(workshopImageUploadIntents.uploadIntentId, record.uploadIntentId),
+          eq(workshopImageUploadIntents.resourceKind, 'image'),
           eq(workshopImageUploadIntents.ownerProfileId, record.actor.profileId),
           eq(workshopImageUploadIntents.environment, record.environment),
         ));

@@ -1535,7 +1535,7 @@ describe('Drizzle Workshop review persistence', () => {
   });
 
   it('fails closed with REVIEW_DATA_INTEGRITY_FAILED when storage pathname is tampered', async () => {
-    await database.query('alter table workshop_private_image_objects drop constraint workshop_private_images_pathname');
+    await database.query('alter table workshop_private_image_objects drop constraint workshop_private_images_kind_pathname');
     const fixture = await seedDraftPrivateAsset({
       pathnameOverride: `packages/019b1022-8a8e-7a86-96e8-3d458ac37999/drafts/${ids.draft}/assets/${ids.privateAssetObject}/${'e'.repeat(64)}.webp`,
     });

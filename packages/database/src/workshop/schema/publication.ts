@@ -27,6 +27,7 @@ import {
   workshopPackageReleaseEntryOrderGroup,
   workshopPackageReleaseRelationKind,
   workshopPackageReleaseRelationTargetKind,
+  workshopPrivateResourceKind,
   workshopPublicationAttemptReason,
   workshopPublicationAttemptStatus,
   workshopPublicationObjectKind,
@@ -39,6 +40,7 @@ import {
   workshopPackageEntryIdentities,
   workshopPackages,
 } from './packages';
+import { workshopPrivateImageObjects } from './blobs';
 import { workshopPublisherProfiles } from './profiles';
 import { registerWorkshopPackageReleaseReference } from './references';
 import { workshopReviewDecisions } from './review';
@@ -885,6 +887,66 @@ export const workshopPackageReleaseAuthoringSnapshots = pgTable(
     }).onDelete('restrict'),
     unique('workshop_package_release_authoring_snapshots_submission_unique')
       .on(table.sourceSubmissionId),
+  ],
+);
+
+/**
+ * Private Regex/script authoring sources retained by a released authoring
+ * snapshot, so later versions inherit them without copying content.
+ */
+export const workshopReleaseEntryContentReferences = pgTable(
+  'workshop_release_entry_content_references',
+  {
+    releaseId: uuid('release_id').notNull(),
+    entryId: uuid('entry_id').notNull(),
+    packageRecordId: uuid('package_record_id').notNull(),
+    privateObjectId: uuid('private_object_id').notNull(),
+    blobId: text('blob_id').notNull(),
+    resourceKind: workshopPrivateResourceKind('resource_kind').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    primaryKey({
+      name: 'workshop_release_entry_content_references_pk',
+      columns: [table.releaseId, table.entryId],
+    }),
+    check(
+      'workshop_release_entry_content_kind',
+      sql`${table.resourceKind} in ('regex_entry', 'script_entry')`,
+    ),
+    foreignKey({
+      name: 'workshop_release_entry_content_snapshot_fk',
+      columns: [table.releaseId],
+      foreignColumns: [workshopPackageReleaseAuthoringSnapshots.releaseId],
+    }).onDelete('cascade'),
+    foreignKey({
+      name: 'workshop_release_entry_content_release_fk',
+      columns: [table.packageRecordId, table.releaseId],
+      foreignColumns: [
+        workshopPackageReleases.packageRecordId,
+        workshopPackageReleases.releaseId,
+      ],
+    }).onDelete('cascade'),
+    foreignKey({
+      name: 'workshop_release_entry_content_entry_fk',
+      columns: [table.packageRecordId, table.entryId],
+      foreignColumns: [
+        workshopPackageEntryIdentities.packageRecordId,
+        workshopPackageEntryIdentities.entryId,
+      ],
+    }).onDelete('cascade'),
+    foreignKey({
+      name: 'workshop_release_entry_content_object_fk',
+      columns: [table.privateObjectId, table.blobId, table.resourceKind],
+      foreignColumns: [
+        workshopPrivateImageObjects.privateObjectId,
+        workshopPrivateImageObjects.blobId,
+        workshopPrivateImageObjects.resourceKind,
+      ],
+    }).onDelete('restrict'),
+    index('workshop_release_entry_content_object_idx').on(table.privateObjectId),
   ],
 );
 
