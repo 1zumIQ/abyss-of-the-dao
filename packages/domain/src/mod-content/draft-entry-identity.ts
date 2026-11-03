@@ -1,5 +1,6 @@
 import type { WorkshopDraftEntry } from '@daoyuan/domain/entry-content';
 import { workshopEntryLocalId } from '@daoyuan/domain/entry-content/facts';
+import type { WorkshopEntryResourceReference } from '@daoyuan/domain/entry-content/resource';
 
 type DraftEntryPlatformIdentity = Readonly<{
   type: WorkshopDraftEntry['type'];
@@ -9,7 +10,7 @@ type DraftEntryPlatformIdentity = Readonly<{
 
 /** Projects the fields whose values are owned by the Workshop platform. */
 export function projectDraftEntryPlatformIdentity(
-  entry: WorkshopDraftEntry,
+  entry: WorkshopDraftEntry | WorkshopEntryResourceReference,
 ): DraftEntryPlatformIdentity {
   return { type: entry.type, localId: workshopEntryLocalId(entry) };
 }

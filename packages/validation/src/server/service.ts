@@ -38,6 +38,7 @@ import type {
   WorkshopValidationPersistence,
 } from './persistence';
 import { runValidationRuleset, type ValidationRunnerFailureDiagnostics } from './runner';
+import type { EntryContentResolver } from '@daoyuan/domain/entry-content/resource';
 import { unwrapValidationPersistenceResult } from './persistence-result';
 import { projectPersistedValidationRun } from './run-read-model';
 
@@ -148,6 +149,8 @@ export type CreateWorkshopValidationRequestOperationsOptions<Transaction> = Read
 type CreateWorkshopValidationServiceOptions<Transaction> =
   CreateWorkshopValidationRequestOperationsOptions<Transaction> & Readonly<{
   registry: Ruleset<ValidationSnapshotDataV3, ValidationRuleFindingV1>;
+  /** A resolver over one package's private Regex/script resources, per run. */
+  createEntryContentResolver: (packageRecordId: string) => EntryContentResolver;
 }>;
 
 function createValidationCurrentIdentity(
@@ -242,6 +245,7 @@ export function createWorkshopValidationService<Transaction>(
             snapshot: activeClaim.snapshot,
             snapshotHash: activeClaim.snapshotHash,
             registry: options.registry,
+            entryContent: options.createEntryContentResolver(activeClaim.snapshot.packageRecordId),
           }, {
             aggregateDeadlineAt: activeClaim.deadlineAt,
             onFailure: (error, projection) => { observed.failure = { error, projection }; },

@@ -175,7 +175,7 @@ export const workshopAuthoringDrafts = pgTable('workshop_authoring_drafts', {
     'workshop_authoring_drafts_content_envelope',
     sql`(
       ${versionedObjectEnvelopeCheck(table.contentEnvelope)}
-      and ${table.contentEnvelope} ->> 'schemaVersion' in ('1', '2', '3')
+      and ${table.contentEnvelope} ->> 'schemaVersion' in ('1', '2', '3', '4')
     ) is true`,
   ),
   check(
@@ -240,7 +240,7 @@ export const workshopAuthoringDraftSlices = pgTable('workshop_authoring_draft_sl
     'workshop_authoring_draft_slices_value_envelope',
     sql`(
       ${versionedObjectEnvelopeCheck(table.valueEnvelope)}
-      and ${table.valueEnvelope} ->> 'schemaVersion' in ('1', '2', '3')
+      and ${table.valueEnvelope} ->> 'schemaVersion' in ('1', '2', '3', '4')
     ) is true`,
   ),
   check(

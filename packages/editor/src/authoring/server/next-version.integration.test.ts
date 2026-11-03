@@ -41,7 +41,7 @@ import { updateWorkshopDraftBasic } from './section-mutations';
 import { createWorkshopNextVersionDraft } from './package-mutations';
 import { workshopCreationCommandHash } from './creation-command';
 import { readMaterializedAuthoringDraft } from '@daoyuan/editor/drafts/drizzle-draft-slices';
-import { dymodTestContentVersion } from '@daoyuan/domain/mod-content/testing/fixtures';
+import { createDymodTestWorldbook, dymodTestContentVersion } from '@daoyuan/domain/mod-content/testing/fixtures';
 
 const ids = {
   owner: '019b1022-8a8e-7a86-96e8-3d458ac38001',
@@ -139,23 +139,18 @@ function sha256(value: unknown): string {
   return createHash('sha256').update(requireCanonicalJson(value), 'utf8').digest('hex');
 }
 
-function createRegexContent(
-  replaceString = 'snowfall',
-): Extract<SubmissionContentData['entries'][string], { type: 'regex' }>['content'] {
+/**
+ * The inherited entry. Regex/script entries inherit resource references,
+ * which the resource lifecycle tests cover; this fixture exercises Draft,
+ * asset and size inheritance with an inline Worldbook body.
+ */
+function createInheritedEntryContent(
+  text = 'snowfall',
+): Extract<SubmissionContentData['entries'][string], { type: 'worldbook' }>['content'] {
   return {
-    id: '123e4567-e89b-42d3-a456-426614174000',
-    scriptName: 'Normalize snow',
-    disabled: false,
-    runOnEdit: true,
-    findRegex: '\\bsnow\\b',
-    trimStrings: [' '],
-    replaceString,
-    placement: [1, 3, 6],
-    substituteRegex: 0,
-    minDepth: -1,
-    maxDepth: 50,
-    markdownOnly: false,
-    promptOnly: true,
+    displayName: 'Normalize snow',
+    worldbook: { ...createDymodTestWorldbook(), content: text },
+    images: [],
   };
 }
 
@@ -183,14 +178,14 @@ function createRelease(
     conflicts: {},
     entries: {
       [entryId]: {
-        type: 'regex',
-        content: createRegexContent(replaceString),
+        type: 'worldbook',
+        content: createInheritedEntryContent(replaceString),
       },
     },
     ordering: {
       openingPresetOrder: [],
-      worldbookOrder: [],
-      regexOrder: [entryId],
+      worldbookOrder: [entryId],
+      regexOrder: [],
       styleOrder: includeAsset ? ['assets/theme.css'] : [],
       scriptOrder: [],
     },
@@ -471,6 +466,10 @@ function createTestValidationService(
     ids.nextSubmission,
   ][Symbol.iterator]();
   return createWorkshopValidationService({
+    // The inherited fixture holds no Regex/script references.
+    createEntryContentResolver: () => ({
+      read: () => Promise.reject(new Error('The next-version fixture has no entry content')),
+    }),
     persistence: createDrizzleWorkshopValidationPersistence({
       blobEnvironment,
       releaseAuthoringSnapshotDecoder,
@@ -559,8 +558,8 @@ describe('Workshop next-version Draft persistence', () => {
     expect(draft).toMatchObject({
       version: '10.0.0',
       summary: 'Release 10.0.0',
-      ordering: { regexOrder: [entryId], styleOrder: ['assets/theme.css'] },
-      entries: { [entryId]: { type: 'regex' } },
+      ordering: { worldbookOrder: [entryId], styleOrder: ['assets/theme.css'] },
+      entries: { [entryId]: { type: 'worldbook' } },
       assets: {
         [assetId]: {
           label: 'Snow portrait',
@@ -1150,7 +1149,7 @@ describe('Workshop next-version Draft persistence', () => {
 
   it('rejects a release whose exact artifact entry overflows the mutable Draft wrapper', async () => {
     const emptyContentBytes = Buffer.byteLength(
-      requireCanonicalJson(createRegexContent('')),
+      requireCanonicalJson(createInheritedEntryContent('')),
       'utf8',
     );
     const replacement = 'x'.repeat(
@@ -1166,7 +1165,7 @@ describe('Workshop next-version Draft persistence', () => {
     const decoded = packageReleaseAuthoringSnapshotCodec.decode(
       hostileRelease.snapshotEnvelope,
     ).data.content.data.entries[entryId];
-    if (!decoded) throw new Error('Expected hostile release entry');
+    if (!decoded || !('content' in decoded)) throw new Error('Expected hostile release entry');
     expect(Buffer.byteLength(requireCanonicalJson(decoded.content), 'utf8')).toBe(
       WORKSHOP_AUTHORING_ENTRY_SOURCE_MAX_BYTES,
     );

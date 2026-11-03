@@ -19,7 +19,7 @@ describe('authoring draft slice compatibility', () => {
     const frozenV1BasicSliceEnvelope = '{"schemaVersion":1,"data":{"present":true,"value":{"version":"1.0.0","displayName":"示例包名","summary":"示例简介","tags":[]}}}';
     const basic = decodeFrozenBytes(authoringDraftSliceCodec, frozenV1BasicSliceEnvelope);
     expect(basic).toEqual({
-      schemaVersion: 3,
+      schemaVersion: 4,
       data: { present: true, value: { version: '1.0.0', displayName: '示例包名', summary: '示例简介', tags: [] } },
     });
     expect(parseAuthoringDraftSlice({ kind: 'basic', itemKey: '' }, basic.data)).toEqual({
@@ -42,13 +42,18 @@ describe('authoring draft slice compatibility', () => {
   });
 });
 
-describe('tagged v3 entry and ordering slices', () => {
+describe('tagged entry and ordering slices', () => {
   const entryAddress = { kind: 'entry', itemKey: 'entry_01890d57-02d8-7cc1-98a1-123456789ab1' } as const;
+  // A current entry slice holds a script as a resource reference.
   const script = {
     type: 'script',
-    content: {
-      name: 'Counter', enabled: false, content: 'export {}', info: '',
-      button: { enabled: true, buttons: [] }, data: {}, export_with: { data: true, button: true },
+    name: 'Counter',
+    enabled: false,
+    source: {
+      kind: 'draft_private',
+      privateObjectId: '01890d57-02d8-7cc1-98a1-123456789ab2',
+      blobId: `sha256:${'a'.repeat(64)}`,
+      byteLength: 64,
     },
   };
 
@@ -61,6 +66,18 @@ describe('tagged v3 entry and ordering slices', () => {
     expect(() => parseAuthoringDraftSlice(entryAddress, { present: true, value: { contentVersion: 3, ...script } }))
       .toThrow();
     expect(() => parseAuthoringDraftSlice(entryAddress, { present: true, value: script })).toThrow();
+    // A shipped v3 slice with an inline script body fails closed until it moves to a resource.
+    expect(() => parseAuthoringDraftSlice(entryAddress, {
+      present: true,
+      value: {
+        contentVersion: 2,
+        type: 'script',
+        content: {
+          name: 'Counter', enabled: false, content: 'export {}', info: '',
+          button: { enabled: true, buttons: [] }, data: {}, export_with: { data: true, button: true },
+        },
+      },
+    }, 3)).toThrow();
 
     const ordering = { kind: 'ordering', itemKey: '' } as const;
     expect(parseAuthoringDraftSlice(ordering, {

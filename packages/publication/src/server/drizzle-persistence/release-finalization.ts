@@ -1,5 +1,8 @@
 import 'server-only';
 
+import { insertFrozenEntryContentReferences } from '@daoyuan/assets/server/drizzle-entry-content-references';
+import { collectDraftEntryContentSources } from '@daoyuan/domain/mod-content/draft';
+
 import {
   and,
   asc,
@@ -711,6 +714,14 @@ async function materializeVerifiedRelease(
     snapshotHash: release.authoringSnapshotHash,
     createdAt: new Date(release.publishedAt),
   });
+  // The release retains its authoring resources, so later versions inherit
+  // the same private objects without copying them.
+  await insertFrozenEntryContentReferences(
+    transaction,
+    { kind: 'release', releaseId: release.releaseId },
+    lineage.packageRecordId,
+    collectDraftEntryContentSources(content),
+  );
   if (release.relations.length > 0) {
     await transaction.insert(workshopPackageReleaseRelations).values(
       release.relations.map((relation) => ({

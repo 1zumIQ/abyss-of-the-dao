@@ -19,6 +19,7 @@ export const workshopAuthoringErrorPresentation = {
   ENTRY_IDENTITY_CHANGED: { status: 409, message: 'A server-owned Workshop entry identity cannot be changed' },
   ENTRY_CONVERSION_INVALID: { status: 422, message: 'The Workshop entry cannot use the requested representation' },
   ENTRY_ORDER_INVALID: { status: 422, message: 'The Workshop entry ordering is invalid' },
+  ENTRY_CONTENT_RESOURCE_REQUIRED: { status: 422, message: 'Regex and script content changes only through uploaded resources' },
   RELATION_TARGET_UNAVAILABLE: { status: 422, message: 'A requested Workshop relation target is unavailable' },
   STYLE_NOT_FOUND: { status: 404, message: 'The requested Workshop style does not exist' },
   STYLE_PATH_CONFLICT: { status: 409, message: 'The requested Workshop style path is already in use' },

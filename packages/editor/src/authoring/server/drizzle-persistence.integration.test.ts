@@ -1,3 +1,7 @@
+import { seedTestEntryContentObjects } from '@daoyuan/assets/testing/entry-content-objects';
+import { createTestEntryContentStore } from '@daoyuan/domain/submission/testing/validation-fixtures';
+import { attachCreatedResourceEntry } from '@daoyuan/editor/domain/entry-resource-mutations';
+import { createDraftEntry } from '@daoyuan/editor/domain/entry-mutations';
 import { isWorkshopEntityEntry } from '@daoyuan/domain/entry-content/facts';
 import {
   DYMOD_ARTIFACT_MEDIA_TYPE,
@@ -32,7 +36,6 @@ import {
   WORKSHOP_COVER_ASSET_PATH,
   WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
 } from '@daoyuan/domain/assets';
-import type { DraftEntryV1 } from '@daoyuan/domain/mod-content';
 import {
   WORKSHOP_UNPUBLISHED_CONTENT_QUOTA_BYTES,
   type WorkshopActor,
@@ -80,6 +83,7 @@ import { deleteWorkshopUnpublishedPackage } from './package-mutations';
 import {
   convertWorkshopDraftEntry,
   createWorkshopDraftEntry,
+  updateWorkshopDraftEntryMetadata,
   createWorkshopDraftStyle,
   deleteWorkshopDraftEntries,
   deleteWorkshopDraftEntry,
@@ -271,25 +275,79 @@ function mutateAsset(
     : inTransaction(operation);
 }
 
-function createRegexDraftEntry(): DraftEntryV1 {
+const testEntryContent = createTestEntryContentStore();
+
+function testScriptResource(name: string, code: string) {
   return {
-    type: 'regex',
+    contentVersion: 2 as const,
+    type: 'script' as const,
     content: {
-      id: '550e8400-e29b-41d4-a716-446655440000',
-      scriptName: 'Snow',
-      disabled: false,
-      runOnEdit: false,
-      findRegex: '/snow/gi',
-      trimStrings: [],
-      replaceString: 'Snow',
-      placement: [1],
-      substituteRegex: 0,
-      minDepth: null,
-      maxDepth: null,
-      markdownOnly: false,
-      promptOnly: false,
+      name, enabled: false, content: code, info: '', button: { enabled: true, buttons: [] }, data: {},
+      export_with: { data: true, button: true },
     },
   };
+}
+
+function testRegexResource(name: string) {
+  return {
+    contentVersion: 2 as const,
+    type: 'regex' as const,
+    content: {
+      id: '550e8400-e29b-41d4-a716-446655440000', scriptName: name, disabled: false, runOnEdit: false,
+      findRegex: '/snow/gi', trimStrings: [], replaceString: 'Snow', placement: [1], substituteRegex: 0,
+      minDepth: null, maxDepth: null, markdownOnly: false, promptOnly: false,
+    },
+  };
+}
+
+/** Attaches an already uploaded resource as a new entry, as the upload attach step does. */
+async function attachTestResourceEntry(
+  expectedRevision: number,
+  resource: ReturnType<typeof testScriptResource> | ReturnType<typeof testRegexResource>,
+  name: string,
+) {
+  const source = testEntryContent.store(resource as never);
+  const seeded = await database.query(
+    'select 1 from workshop_private_image_objects where private_object_id = $1',
+    [source.privateObjectId],
+  );
+  if (seeded.rows.length === 0) {
+    await seedTestEntryContentObjects(database, {
+      profileId, packageRecordId, draftId, attachedEntryId: entryId,
+      objects: testEntryContent.objects().filter((object) => object.source.blobId === source.blobId),
+    });
+  }
+  const createdEntryId = `entry_${generateAuthoringId()}`;
+  const attached = await mutateDraft({
+    actor,
+    draftId,
+    expectedRevision,
+    reduce(currentDraft) {
+      const created = attachCreatedResourceEntry(currentDraft, {
+        type: resource.type,
+        metadata: { name, enabled: true, localId: null },
+        source,
+      }, { entryId: () => createdEntryId, regexId: () => '550e8400-e29b-41d4-a716-446655440000' });
+      return {
+        draft: created.draft,
+        changedSlices: [{ kind: 'entry', itemKey: createdEntryId }, { kind: 'ordering', itemKey: '' }],
+        identityDelta: { createdEntryIds: [createdEntryId], deletedEntryIds: [], createdAssetIds: [], deletedAssetIds: [] },
+        result: createdEntryId,
+      };
+    },
+  });
+  if (!attached.ok) throw new Error('Expected the resource entry to attach');
+  return Object.freeze({ entryId: createdEntryId, revision: attached.value.savedDraft.revision, source });
+}
+
+async function readEntryContentReference(privateObjectId: string) {
+  const result = await database.query<{ reference_count: number; state: string; draft_references: number }>(`
+    select object.reference_count::int, object.state::text,
+      (select count(*)::int from workshop_draft_entry_content_references reference
+        where reference.private_object_id = object.private_object_id) draft_references
+    from workshop_private_image_objects object where object.private_object_id = $1
+  `, [privateObjectId], { rowMode: 'object' });
+  return result.rows[0];
 }
 
 function exactUtf8Text(prefix: string, byteLength: number): string {
@@ -364,7 +422,7 @@ async function seedActivePrivateAssetReference(): Promise<void> {
     );
     update workshop_profile_usage
     set private_blob_reserved_bytes = 0,
-        unpublished_private_blob_bytes = 4096
+        unpublished_private_blob_bytes = unpublished_private_blob_bytes + 4096
     where profile_id = '${profileId}';
     update workshop_image_upload_intents
     set reserved_bytes = 0, quota_released_at = now(), updated_at = now()
@@ -436,7 +494,7 @@ async function readPrivateAssetState() {
 async function createDraftWithSharedAsset() {
   await createInitialDraft();
   let revision = 0;
-  for (const type of ['worldbook', 'character', 'regex'] as const) {
+  for (const type of ['worldbook', 'character'] as const) {
     const created = await inTransaction((transaction) => createWorkshopDraftEntry(
       actor,
       transaction,
@@ -448,6 +506,7 @@ async function createDraftWithSharedAsset() {
     ));
     revision = created.revision;
   }
+  revision = (await attachTestResourceEntry(revision, testRegexResource('Snow regex'), 'Snow regex')).revision;
   const attached = await mutateDraft({
     actor,
     draftId,
@@ -1468,7 +1527,7 @@ describe('Drizzle Workshop authoring persistence', () => {
     }), {
       mode: 'append',
       existingEntries: Object.values(beforeImport.draft.entries).flatMap((entry): TavernJsonImportExistingEntry[] => {
-        if (entry.type === 'regex') return [{ type: entry.type, localId: entry.content.id }];
+        if (entry.type === 'regex') return [{ type: entry.type, localId: entry.localId }];
         return isWorkshopEntityEntry(entry) ? [{ type: entry.type, localId: entry.content.worldbook.id }] : [];
       }),
     });
@@ -1571,47 +1630,32 @@ describe('Drizzle Workshop authoring persistence', () => {
     )).toBe(WORKSHOP_AUTHORING_ENTRY_SOURCE_MAX_BYTES);
   });
 
-  it('creates, edits, reorders and reads script entries within the entry budget', async () => {
+  it('attaches, renames, reorders and releases script resources without reading their content', async () => {
     await createInitialDraft();
-    for (const [expectedRevision, label] of [[0, 'Round counter'], [1, 'Status bar']] as const) {
-      await inTransaction((transaction) => createWorkshopDraftEntry(actor, transaction, {
-        schemaVersion: 2,
-        data: { draftId, expectedRevision, contentVersion: 2, type: 'script', label },
-      }, sectionMutationOptions));
-    }
-    const created = await readDraft();
-    expect(created.draft.ordering.scriptOrder).toEqual([entryId, otherEntryId]);
-    const script = created.draft.entries[entryId];
-    if (script?.type !== 'script') throw new Error('Expected a script entry');
-    expect(script.content).toEqual({
-      name: 'Round counter',
-      enabled: false,
-      content: '',
-      info: '',
-      button: { enabled: true, buttons: [] },
-      data: {},
-      export_with: { data: true, button: true },
-    });
+    const first = await attachTestResourceEntry(0, testScriptResource('Round counter', 'export const rounds = 0;'), 'Round counter');
+    const second = await attachTestResourceEntry(first.revision, testScriptResource('Status bar', 'export {}'), 'Status bar');
+    expect(first.entryId).toBe(entryId);
+    expect(second.entryId).toBe(otherEntryId);
+    await expect(readEntryContentReference(first.source.privateObjectId))
+      .resolves.toEqual({ reference_count: 1, state: 'active', draft_references: 1 });
 
-    const edited = {
-      type: 'script' as const,
-      content: {
-        ...script.content,
-        enabled: true,
-        content: 'export const rounds = 0;',
-        button: { enabled: true, buttons: [{ name: 'Reset', visible: true }] },
-        data: { rounds: 0 },
-      },
-    };
+    // Metadata and order saves touch only the references; no resource store is involved.
+    await expect(inTransaction((transaction) => updateWorkshopDraftEntryMetadata(actor, transaction, {
+      schemaVersion: 3,
+      data: { draftId, entryId, expectedRevision: second.revision, name: 'Rounds', enabled: false },
+    }))).resolves.toMatchObject({ revision: second.revision + 1, changed: true });
     await expect(inTransaction((transaction) => updateWorkshopDraftEntry(actor, transaction, {
       schemaVersion: 2,
-      data: { draftId, entryId, expectedRevision: 2, contentVersion: 2, entry: edited },
-    }))).resolves.toMatchObject({ revision: 3, changed: true });
+      data: {
+        draftId, entryId, expectedRevision: second.revision + 1, contentVersion: 2,
+        entry: testScriptResource('Rounds', 'export const rounds = 1;'),
+      },
+    }))).rejects.toMatchObject({ code: 'ENTRY_CONTENT_RESOURCE_REQUIRED' });
     await inTransaction((transaction) => reorderWorkshopDraftEntries(actor, transaction, {
-      schemaVersion: 2,
+      schemaVersion: 3,
       data: {
         draftId,
-        expectedRevision: 3,
+        expectedRevision: second.revision + 1,
         contentVersion: dymodTestContentVersion,
         worldbookOrder: [],
         regexOrder: [],
@@ -1619,49 +1663,37 @@ describe('Drizzle Workshop authoring persistence', () => {
       },
     }));
 
+    const revision = second.revision + 2;
     const list = await inTransaction((transaction) => readAuthoringEntryList(transaction, actor, draftId));
     expect(list).toEqual({
       draftId,
-      revision: 4,
+      revision,
       contentVersion: dymodTestContentVersion,
       entries: [
         { entryId: otherEntryId, type: 'script', label: 'Status bar', order: 0, localId: null },
-        { entryId, type: 'script', label: 'Round counter', order: 1, localId: null },
+        { entryId, type: 'script', label: 'Rounds', order: 1, localId: null },
       ],
     });
     await expect(inTransaction((transaction) => readAuthoringEntry(transaction, actor, { draftId, entryId })))
-      .resolves.toEqual({ draftId, revision: 4, contentVersion: dymodTestContentVersion, entryId, entry: edited });
+      .resolves.toMatchObject({
+        revision,
+        entry: { type: 'script', name: 'Rounds', enabled: false, source: { blobId: first.source.blobId } },
+      });
 
-    const emptyCodeBytes = workshopAuthoringCanonicalDocumentByteLength({
-      ...edited,
-      content: { ...edited.content, content: '' },
-    });
-    const exact = {
-      ...edited,
-      content: {
-        ...edited.content,
-        content: 'x'.repeat(WORKSHOP_AUTHORING_ENTRY_SOURCE_MAX_BYTES - emptyCodeBytes),
-      },
-    };
-    expect(workshopAuthoringCanonicalDocumentByteLength(exact)).toBe(WORKSHOP_AUTHORING_ENTRY_SOURCE_MAX_BYTES);
-    await expect(inTransaction((transaction) => updateWorkshopDraftEntry(actor, transaction, {
-      schemaVersion: 2,
-      data: { draftId, entryId, expectedRevision: 4, contentVersion: 2, entry: exact },
-    }))).resolves.toMatchObject({ revision: 5, changed: true });
-    // The largest admitted entry still fits one editor read (the browser JSON response ceiling).
-    await expect(inTransaction((transaction) => readAuthoringEntry(transaction, actor, { draftId, entryId })))
-      .resolves.toMatchObject({ revision: 5, entryId, entry: { type: 'script' } });
-    await expect(inTransaction((transaction) => updateWorkshopDraftEntry(actor, transaction, {
-      schemaVersion: 2,
-      data: {
-        draftId,
-        entryId,
-        expectedRevision: 5,
-        contentVersion: 2,
-        entry: { ...exact, content: { ...exact.content, data: { rounds: 10 } } },
-      },
-    }))).rejects.toMatchObject({ code: 'AUTHORING_SECTION_TOO_LARGE' });
-    expect((await readDraft()).revision).toBe(5);
+    // Removing the last reference hands the object to the existing GC lifecycle.
+    await inTransaction((transaction) => deleteWorkshopDraftEntry(actor, transaction, {
+      schemaVersion: 1,
+      data: { draftId, expectedRevision: revision, entryId },
+    }));
+    await expect(readEntryContentReference(first.source.privateObjectId))
+      .resolves.toEqual({ reference_count: 0, state: 'pending_delete', draft_references: 0 });
+    await expect(database.query(
+      `select count(*)::int as count from workshop_cleanup_outbox where topic = 'asset_gc' and aggregate_id = $1`,
+      [first.source.privateObjectId],
+      { rowMode: 'object' },
+    )).resolves.toMatchObject({ rows: [{ count: 1 }] });
+    await expect(readEntryContentReference(second.source.privateObjectId))
+      .resolves.toEqual({ reference_count: 1, state: 'active', draft_references: 1 });
   });
 
   it('rejects oversized full saves and asset rewrites without changing the Draft', async () => {
@@ -1842,7 +1874,7 @@ describe('Drizzle Workshop authoring persistence', () => {
       actor, transaction,
       {
         schemaVersion: 1,
-        data: { draftId, expectedRevision: 0, type: 'regex', label: 'Snow' },
+        data: { draftId, expectedRevision: 0, type: 'worldbook', label: 'Snow' },
       },
       sectionMutationOptions,
     ));
@@ -1920,7 +1952,7 @@ describe('Drizzle Workshop authoring persistence', () => {
     )).resolves.toMatchObject({
       rows: [entryId, regexEntryId].sort().map((itemKey) => ({
         item_key: itemKey,
-        value_envelope: { schemaVersion: 3, data: { present: false } },
+        value_envelope: { schemaVersion: 4, data: { present: false } },
       })),
     });
   });
@@ -2523,8 +2555,10 @@ describe('Drizzle Workshop authoring persistence', () => {
         return {
           draft: {
             ...currentDraft,
-            entries: { ...currentDraft.entries, [entryId]: createRegexDraftEntry() },
-            ordering: { ...currentDraft.ordering, regexOrder: [entryId] },
+            ...createDraftEntry(currentDraft, { type: 'worldbook', label: 'Snow' }, {
+              entryId: () => entryId,
+              regexId: () => '550e8400-e29b-41d4-a716-446655440000',
+            }).draft,
           },
           changedSlices: [
             { kind: 'entry', itemKey: entryId },

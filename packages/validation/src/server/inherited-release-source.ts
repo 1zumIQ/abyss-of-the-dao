@@ -1,8 +1,13 @@
 import 'server-only';
 
+import {
+  isWorkshopEntryResourceReference,
+  type WorkshopEntryResourceReference,
+} from '@daoyuan/domain/entry-content/resource';
+
 import type { DraftAssetV1 } from '@daoyuan/domain/mod-content';
 import type {
-  SubmissionContentData,
+  StoredSubmissionContentData,
 } from '@daoyuan/domain/submission/content';
 import type {
   ValidationAssetSourceV1,
@@ -61,8 +66,8 @@ type ValidationReleaseAuthoringSnapshot = Readonly<{
   sourceContentHash: string;
   environment: 'preview' | 'production';
   content: Readonly<{
-    schemaVersion: 3;
-    data: SubmissionContentData;
+    schemaVersion: 4;
+    data: StoredSubmissionContentData;
   }>;
 }>;
 
@@ -77,7 +82,7 @@ export interface ValidationReleaseAuthoringSnapshotDecoder {
 function sameReleasedAsset(
   assetId: string,
   release: ValidationBaseReleaseRow,
-  snapshotAsset: SubmissionContentData['assets'][string],
+  snapshotAsset: StoredSubmissionContentData['assets'][string],
   row: ValidationBaseReleaseAssetRow,
 ): boolean {
   const source = snapshotAsset.source;
@@ -110,6 +115,8 @@ export function projectInheritedReleaseValidationSources(input: Readonly<{
   packageType: 'dlc' | 'mod';
   blobEnvironment: 'preview' | 'production';
   draftAssets: Readonly<Record<string, DraftAssetV1>>;
+  /** Draft entries; inherited Regex/script resources must be retained by the base release. */
+  draftEntries: Readonly<Record<string, Readonly<{ type: string }>>>;
   release: ValidationBaseReleaseRow;
   snapshot: ValidationBaseReleaseSnapshotRow;
   releaseAssets: readonly ValidationBaseReleaseAssetRow[];
@@ -121,6 +128,7 @@ export function projectInheritedReleaseValidationSources(input: Readonly<{
     packageType,
     blobEnvironment,
     draftAssets,
+    draftEntries,
     release,
     snapshot,
     releaseAssets,
@@ -194,6 +202,23 @@ export function projectInheritedReleaseValidationSources(input: Readonly<{
         return null;
       }
       inheritedSources[assetId] = verified;
+    }
+
+    const releasedEntryObjects = new Set(Object.values(decoded.content.data.entries).flatMap((entry) => (
+      isWorkshopEntryResourceReference(entry)
+        ? [`${entry.source.privateObjectId}:${entry.source.blobId}`]
+        : []
+    )));
+    for (const entry of Object.values(draftEntries)) {
+      if (!isWorkshopEntryResourceReference(entry)) continue;
+      const { source } = entry as WorkshopEntryResourceReference;
+      if (source.kind !== 'inherited_release') continue;
+      if (
+        source.releaseId !== release.releaseId
+        || !releasedEntryObjects.has(`${source.privateObjectId}:${source.blobId}`)
+      ) {
+        return null;
+      }
     }
 
     return Object.freeze({

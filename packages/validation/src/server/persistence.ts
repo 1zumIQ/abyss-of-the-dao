@@ -7,7 +7,7 @@ import type {
   WorkshopValidationErrorCode,
 } from '@daoyuan/validation/domain';
 import type {
-  ValidationSnapshotDataV3,
+  StoredValidationSnapshotData,
 } from '@daoyuan/domain/submission/validation-snapshot';
 
 import type { FrozenWorkshopValidationCatalog } from './catalog';
@@ -83,7 +83,7 @@ export type ClaimedValidationRun = Readonly<{
   snapshotId: string;
   snapshotHash: string;
   rulesetVersion: string;
-  snapshot: ValidationSnapshotDataV3;
+  snapshot: StoredValidationSnapshotData;
   attemptCount: number;
   canRetry: boolean;
   deadlineAt: Date;
@@ -174,7 +174,7 @@ export type ValidationSubmissionCandidate = Readonly<{
   validationRunId: string;
   snapshotId: string;
   snapshotHash: string;
-  snapshot: ValidationSnapshotDataV3;
+  snapshot: StoredValidationSnapshotData;
   rulesetVersion: string;
   reportHash: string;
   report: ValidationExecutionReportDataV1 & Readonly<{ status: 'completed' }>;

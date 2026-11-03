@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { OPENING_PARAGRAPH_MAX_LENGTH, OPENING_PRESET_MAX_BYTES, openingPresetContentSchema } from '@daoyuan/domain/opening/contracts';
 
 import { WORKSHOP_COVER_ASSET_PATH } from '@daoyuan/domain/assets';
-import { authoringDraftDataSchema } from '@daoyuan/domain/mod-content';
+import { materializedAuthoringDraftDataSchema } from '@daoyuan/domain/mod-content';
 
 import { packageLocator } from './findings';
 import { analyzeSnapshotResourceReferences } from './resource-analysis';
@@ -130,7 +130,7 @@ describe('active Workshop validation rules', () => {
   it('locates script module loads at their entry code range without flagging look-alike text', async () => {
     const draft = createValidValidationDraft();
     const scriptEntryId = 'entry_01890d57-02d8-7cc1-98a1-123456789ad1';
-    const scriptDraft = authoringDraftDataSchema.parse({
+    const scriptDraft = materializedAuthoringDraftDataSchema.parse({
       ...draft,
       entries: {
         ...draft.entries,
@@ -171,7 +171,7 @@ describe('active Workshop validation rules', () => {
     const draft = createValidValidationDraft();
     const entry = draft.entries[validationTestIds.entryId];
     if (entry?.type !== 'worldbook') throw new Error('Expected fixture entry');
-    const groupedDraft = authoringDraftDataSchema.parse({
+    const groupedDraft = materializedAuthoringDraftDataSchema.parse({
       ...draft,
       entries: {
         ...draft.entries,
@@ -200,7 +200,7 @@ describe('active Workshop validation rules', () => {
     )).toEqual([]);
 
     const regexEntryId = 'entry_01890d57-02d8-7cc1-98a1-123456789ac1';
-    const incompatibleDraft = authoringDraftDataSchema.parse({
+    const incompatibleDraft = materializedAuthoringDraftDataSchema.parse({
       ...groupedDraft,
       entries: {
         ...groupedDraft.entries,
@@ -333,7 +333,7 @@ describe('active Workshop validation rules', () => {
     if (entry?.type !== 'worldbook') throw new Error('Expected fixture entry');
     const worldbookId = 'entry_01890d57-02d8-7cc1-98a1-123456789ac1';
     const snapshot = createValidValidationSnapshot({
-      draft: authoringDraftDataSchema.parse({
+      draft: materializedAuthoringDraftDataSchema.parse({
         ...draft,
         readme: '[Docs](https://example.com?q=safe)\n',
         entries: {
@@ -522,7 +522,7 @@ describe('active Workshop validation rules', () => {
     );
     const ids = Object.keys(draft.assets);
     const duplicateHash = 'e'.repeat(64);
-    const duplicatedDraft = authoringDraftDataSchema.parse({
+    const duplicatedDraft = materializedAuthoringDraftDataSchema.parse({
       ...draft,
       assets: Object.fromEntries(Object.entries(draft.assets).map(([id, asset], index) => [id, {
         ...asset,

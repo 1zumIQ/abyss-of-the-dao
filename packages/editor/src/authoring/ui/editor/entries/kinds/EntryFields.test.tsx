@@ -79,12 +79,15 @@ describe('entry enabled switches', () => {
   });
 
   it('maps the regex enabled switch to the inverse disabled value', () => {
-    const created = createDraftEntry(createBlankAuthoringDraft('Snow'), { type: 'regex', label: 'Regex' }, {
-      entryId: () => entryId,
-      regexId: () => '550e8400-e29b-41d4-a716-446655440000',
-    });
-    const entry = created.draft.entries[created.entryId];
-    if (entry?.type !== 'regex') throw new TypeError('Expected a regex fixture');
+    // The native body the readonly source view projects; Regex entries change it by replacement.
+    const entry = {
+      type: 'regex' as const,
+      content: {
+        id: '550e8400-e29b-41d4-a716-446655440000', scriptName: 'Regex', disabled: false, runOnEdit: false,
+        findRegex: '', trimStrings: [], replaceString: '', placement: [], substituteRegex: 0,
+        minDepth: null, maxDepth: null, markdownOnly: false, promptOnly: false,
+      },
+    };
     const onChange = vi.fn();
     const { rerender } = render(<RegexFields content={entry.content} disabled={false} idPrefix={idPrefix} onChange={onChange} />);
     const toggle = screen.getByRole('switch', { name: 'Enable entry' });
@@ -101,12 +104,13 @@ describe('entry enabled switches', () => {
   });
 
   it('updates the script default and respects read-only mode', () => {
-    const created = createDraftEntry(createBlankAuthoringDraft('Snow'), { type: 'script', label: 'Script' }, {
-      entryId: () => entryId,
-      regexId: () => '550e8400-e29b-41d4-a716-446655440000',
-    });
-    const entry = created.draft.entries[created.entryId];
-    if (entry?.type !== 'script') throw new TypeError('Expected a script fixture');
+    const entry = {
+      type: 'script' as const,
+      content: {
+        name: 'Script', enabled: false, content: '', info: '', button: { enabled: true, buttons: [] }, data: {},
+        export_with: { data: true, button: true },
+      },
+    };
     const onChange = vi.fn();
     const { rerender } = render(<ScriptFields content={entry.content} disabled={false} idPrefix={idPrefix} onChange={onChange} />);
     const toggle = screen.getByRole('switch', { name: 'Enable by default' });

@@ -1,7 +1,7 @@
 import 'server-only';
 
 import type { ValidationLocatorV1 } from '@daoyuan/rules/findings';
-import type { SubmissionContentData } from '@daoyuan/domain/submission/content';
+import type { StoredSubmissionContentData } from '@daoyuan/domain/submission/content';
 
 type ReviewFeedbackLocatorFailureReason =
   | 'target_not_found'
@@ -80,7 +80,7 @@ function textRangeFits(
 }
 
 function targetForLocator(
-  content: SubmissionContentData,
+  content: StoredSubmissionContentData,
   locator: ValidationLocatorV1,
 ): Readonly<{ found: boolean; value?: unknown }> {
   switch (locator.area) {
@@ -130,7 +130,7 @@ function targetForLocator(
  * that the syntactically valid target, pointer, and optional text range exist.
  */
 export function resolveReviewFeedbackLocator(
-  content: SubmissionContentData,
+  content: StoredSubmissionContentData,
   locator: ValidationLocatorV1,
 ): ReviewFeedbackLocatorResolution {
   const target = targetForLocator(content, locator);

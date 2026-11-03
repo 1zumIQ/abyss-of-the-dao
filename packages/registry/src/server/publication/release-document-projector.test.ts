@@ -1,4 +1,6 @@
 import { nativeSubtleForTest } from '@daoyuan/crypto/testing/native-subtle';
+import { createStoredSubmissionContent } from '@daoyuan/domain/submission/testing/validation-fixtures';
+import { submissionContentCodec, type SubmissionContentData } from '@daoyuan/domain/submission/content';
 import { createDymodTestWorldbook, dymodTestContentVersion } from '@daoyuan/domain/mod-content/testing/fixtures';
 
 import {
@@ -165,7 +167,7 @@ function normalizedAsset(
   };
 }
 
-function contentFixture(): PublicationFinalizationRead['submissionContent']['data'] {
+function contentFixture(): SubmissionContentData {
   const snow = normalizedAsset(
     snowAssetId,
     'Snow',
@@ -362,9 +364,10 @@ function verifiedArtifactLedger(): PublicationFinalizationRead['artifact'] {
 }
 
 const content = contentFixture();
-/** The frozen submission is a shipped v2 envelope; readers normalize it to current data. */
+/** The frozen stored form: Regex/script bodies are resources the compiler read. */
+const storedContent = createStoredSubmissionContent(content).content;
 const { scriptOrder: _scriptOrder, ...v2Ordering } = content.ordering;
-const submissionEnvelope = Object.freeze({ schemaVersion: 2, data: { ...content, ordering: v2Ordering } });
+const submissionEnvelope = submissionContentCodec.encode(storedContent);
 const submissionIdentity = canonicalIdentity(submissionEnvelope);
 const approvalCatalog = Object.freeze({
   schemaVersion: 1,
@@ -489,7 +492,7 @@ function fixture(): PublicationFinalizationRead {
   return Object.freeze({
     build: buildFixture(),
     submissionContent: Object.freeze({
-      data: content,
+      data: storedContent,
       envelope: submissionEnvelope,
       hash: submissionIdentity.hash,
       payloadBytes: submissionIdentity.bytes,

@@ -62,6 +62,7 @@
     "./domain/blank-draft": "./src/domain/blank-draft.ts",
     "./domain/contracts": "./src/domain/contracts.ts",
     "./domain/entry-mutations": "./src/domain/entry-mutations.ts",
+    "./domain/entry-resource-mutations": "./src/domain/entry-resource-mutations.ts",
     "./domain/kinds": "./src/domain/kinds/index.ts",
     "./domain/quick-character": "./src/domain/quick-character.ts",
     "./domain/quick-character-contracts": "./src/domain/quick-character-contracts.ts",

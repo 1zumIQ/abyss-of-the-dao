@@ -91,8 +91,10 @@ function frozenAssetSource(
 function createSubmissionEnvelope() {
   const publisherId = `pub_v1_${'c'.repeat(32)}`;
   return {
-    schemaVersion: 1,
+    schemaVersion: 4,
     data: {
+      contentVersion: 2,
+      openingPresets: {},
       package: {
         type: 'mod',
         id: `mod:${publisherId}.snow`,
@@ -135,29 +137,26 @@ function createSubmissionEnvelope() {
             }],
           },
         },
+        // The submission binds its Regex body as a private resource reference.
         [REGEX_ENTRY_ID]: {
           type: 'regex',
-          content: {
-            id: '123e4567-e89b-42d3-a456-426614174000',
-            scriptName: 'Normalize snow',
-            disabled: false,
-            runOnEdit: true,
-            findRegex: '\\bsnow\\b',
-            trimStrings: [' '],
-            replaceString: 'snowfall',
-            placement: [1, 3, 6],
-            substituteRegex: 2,
-            minDepth: -1,
-            maxDepth: 50,
-            markdownOnly: false,
-            promptOnly: true,
+          name: 'Normalize snow',
+          enabled: true,
+          localId: '123e4567-e89b-42d3-a456-426614174000',
+          source: {
+            kind: 'draft_private',
+            privateObjectId: PRIVATE_OBJECT_ID,
+            blobId: `sha256:${'e'.repeat(64)}`,
+            byteLength: 300,
           },
         },
       },
       ordering: {
         worldbookOrder: [CHARACTER_ENTRY_ID, WORLD_ENTRY_ID],
         regexOrder: [REGEX_ENTRY_ID],
+        scriptOrder: [],
         styleOrder: ['assets/theme.css', 'assets/portrait.css'],
+        openingPresetOrder: [],
       },
       readme: '# Snow\n\n![Aurora](./assets/aurora.webp)\n',
       styles: {
@@ -244,9 +243,7 @@ describe('rejected submission revision projection', () => {
     }
     expect(world.content.worldbook.insertion_order).toBe(321);
     expect(world.content.worldbook.extensions.delay_until_recursion).toBe(3);
-    expect(regex.content.substituteRegex).toBe(2);
-    expect(regex.content.minDepth).toBe(-1);
-    expect(regex.content.maxDepth).toBe(50);
+    expect(regex).toMatchObject({ localId: '123e4567-e89b-42d3-a456-426614174000', enabled: true });
     expect(authoringDraftDataSchema.safeParse(draft).success).toBe(true);
   });
 

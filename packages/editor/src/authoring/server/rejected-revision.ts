@@ -1,5 +1,8 @@
 import 'server-only';
 
+import { syncDraftEntryContentReferences } from '@daoyuan/assets/server/drizzle-entry-content-references';
+import { collectDraftEntryContentSources } from '@daoyuan/domain/mod-content/draft';
+
 import { createHash } from 'node:crypto';
 
 import {
@@ -31,7 +34,7 @@ import {
 } from '@daoyuan/review/server/transport';
 import {
   submissionContentCodec,
-  type SubmissionContentData,
+  type StoredSubmissionContentData,
 } from '@daoyuan/domain/submission/content';
 import {
   workshopAuthoringDrafts,
@@ -160,7 +163,7 @@ function exactIdentityRows(
 function exactPrivateSource(
   source: PrivateSubmissionSource,
   expected: Extract<
-    SubmissionContentData['assets'][string]['source'],
+    StoredSubmissionContentData['assets'][string]['source'],
     { kind: 'draft_private' }
   >,
   packageRecordId: string,
@@ -558,6 +561,15 @@ async function createDraftFromRejectedSubmissionInSavepoint(
       })),
     );
   }
+
+  // The revision binds the submission's Regex/script resources by reference;
+  // the submission keeps its own bindings.
+  await syncDraftEntryContentReferences(transaction, {
+    draftId: createdDraft.draftId,
+    packageRecordId: lockedPackage.packageRecordId,
+    before: new Map(),
+    after: collectDraftEntryContentSources(projectedDraft),
+  });
 
   return success({
     revisedFromSubmissionId: submission.submissionId,

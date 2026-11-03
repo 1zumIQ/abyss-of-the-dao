@@ -6,7 +6,7 @@ import {
   withReplicaFixtureWrites,
   type WorkshopPGliteTestDatabase,
 } from '@daoyuan/database/testing/workshop/pglite';
-import type { AuthoringDraftData } from '@daoyuan/domain/mod-content';
+import type { MaterializedAuthoringDraftData } from '@daoyuan/domain/mod-content';
 import {
   createValidScriptValidationDraft,
   createValidValidationDraft,
@@ -17,9 +17,10 @@ import {
   type WorkshopWorkflowDispatchProvider,
 } from '@daoyuan/workflow-dispatch/server';
 
-import { seedScriptReviewSubmission } from './__fixtures__/test-fixtures';
+import { seedScriptReviewSubmission,
+  createScriptReviewTestAttemptPersistence,
+} from './__fixtures__/test-fixtures';
 import { createScriptReviewAdmission } from './admission';
-import { createDrizzleScriptReviewAttemptPersistence } from './drizzle-persistence';
 import { createDrizzleScriptReviewWorkflowDispatchPersistence } from './workflow-dispatch-persistence';
 
 const ids = Object.freeze({
@@ -35,7 +36,7 @@ const ids = Object.freeze({
 const snapshotHash = 'b'.repeat(64);
 const submission = Object.freeze({ submissionId: ids.submission, snapshotHash });
 
-const persistence = createDrizzleScriptReviewAttemptPersistence();
+const persistence = createScriptReviewTestAttemptPersistence();
 let testDatabase: WorkshopPGliteTestDatabase;
 
 function inTransaction<Result>(
@@ -60,7 +61,7 @@ async function attemptRows() {
   return rows;
 }
 
-function seedSubmission(draft: AuthoringDraftData): Promise<void> {
+function seedSubmission(draft: MaterializedAuthoringDraftData): Promise<void> {
   return seedScriptReviewSubmission(testDatabase, { ids, snapshotHash, draft });
 }
 
@@ -140,8 +141,8 @@ describe('Script Review admission of committed submissions', () => {
       update workshop_validation_runs
       set submission_candidate_envelope = jsonb_set(
         submission_candidate_envelope,
-        '{data,entries,${validationTestIds.scriptEntryId},content,content}',
-        '"fetch(\\"https://example.com\\")"'
+        '{data,entries,${validationTestIds.scriptEntryId},name}',
+        '"Tampered"'
       )
       where validation_run_id = $1
     `, [ids.validationRun]));

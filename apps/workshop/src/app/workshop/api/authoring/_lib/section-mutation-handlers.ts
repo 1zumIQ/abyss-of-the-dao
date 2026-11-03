@@ -18,6 +18,8 @@ import {
   reorderDraftEntriesCommandSchema,
   updateDraftEntryBodySchema,
   updateDraftEntryCommandSchema,
+  updateDraftEntryMetadataBodySchemaV3,
+  updateDraftEntryMetadataCommandSchemaV3,
 } from '@daoyuan/editor/domain/entry-mutations';
 import {
   createDraftStyleBodySchemaV1,
@@ -49,6 +51,7 @@ import {
   reorderWorkshopDraftStyles,
   updateWorkshopDraftBasic,
   updateWorkshopDraftEntry,
+  updateWorkshopDraftEntryMetadata,
   updateWorkshopDraftReadme,
   updateWorkshopDraftOpeningPresets,
   updateWorkshopDraftStyle,
@@ -227,6 +230,18 @@ export function createWorkshopSectionMutationHttpHandlers(
         operation: 'updateEntry',
         maxBytes: WORKSHOP_ENTRY_COMMAND_JSON_MAX_BYTES,
         invoke: updateWorkshopDraftEntry,
+      },
+    ),
+    updateEntryMetadata: (request: Request, params: Promise<DynamicParameters>) => saved(
+      request,
+      params,
+      {
+        method: 'PATCH',
+        bodySchema: updateDraftEntryMetadataBodySchemaV3,
+        parametersSchema: entryParametersSchema,
+        commandSchema: updateDraftEntryMetadataCommandSchemaV3,
+        operation: 'updateEntryMetadata',
+        invoke: updateWorkshopDraftEntryMetadata,
       },
     ),
     convertEntry: (request: Request, params: Promise<DynamicParameters>) => saved(

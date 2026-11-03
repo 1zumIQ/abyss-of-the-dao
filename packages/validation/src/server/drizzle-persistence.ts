@@ -1,5 +1,11 @@
 import 'server-only';
 
+import {
+  insertFrozenEntryContentReferences,
+  scheduleReleasedEntryContentObjects,
+} from '@daoyuan/assets/server/drizzle-entry-content-references';
+import { collectDraftEntryContentSources } from '@daoyuan/domain/mod-content/draft';
+
 import { workshopImageNormalizerVersionSchema } from '@daoyuan/domain/assets';
 import { hasWorkshopPackageMutationCapability } from '@daoyuan/workshop-governance/identity/domain';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/workshop-governance/identity/server';
@@ -8,7 +14,7 @@ import {
 } from '@daoyuan/validation/domain';
 import {
   type ValidationAssetSourceV1,
-  type ValidationSnapshotDataV3,
+  type StoredValidationSnapshotData,
 } from '@daoyuan/domain/submission/validation-snapshot';
 import {
   workshopAuthoringDrafts,
@@ -19,6 +25,7 @@ import {
   workshopValidationAdmissionWindows,
   workshopValidationRuns,
   workshopValidationSnapshotPrivateImageSources,
+  workshopValidationSnapshotEntryContentReferences,
   workshopValidationSnapshots,
   WORKSHOP_VALIDATION_ADMISSION_REQUESTS_PER_WINDOW,
   WORKSHOP_VALIDATION_ADMISSION_WINDOW_SECONDS,
@@ -379,10 +386,22 @@ async function admitValidationPreparation(
     retainedBytes -= snapshot.payloadBytes;
   }
   if (deleteSnapshotIds.length > 0) {
+    const releasedEntryContent = await transaction.selectDistinct({
+      privateObjectId: workshopValidationSnapshotEntryContentReferences.privateObjectId,
+    }).from(workshopValidationSnapshotEntryContentReferences).where(inArray(
+      workshopValidationSnapshotEntryContentReferences.snapshotId,
+      deleteSnapshotIds,
+    ));
     await transaction.delete(workshopValidationSnapshots).where(inArray(
       workshopValidationSnapshots.snapshotId,
       deleteSnapshotIds,
     ));
+    // Pruning a snapshot releases only its own bindings; an object another
+    // owner still references keeps its count.
+    await scheduleReleasedEntryContentObjects(
+      transaction,
+      releasedEntryContent.map(({ privateObjectId }) => privateObjectId),
+    );
   }
 
   const [active] = await transaction.select({
@@ -527,7 +546,7 @@ export function createDrizzleWorkshopValidationPersistence(
         return failure('SOURCE_BINDING_INVALID', undefined, cause);
       }
 
-      let baseRelease: ValidationSnapshotDataV3['baseRelease'] = null;
+      let baseRelease: StoredValidationSnapshotData['baseRelease'] = null;
       let inheritedAssetSources: Readonly<Record<string, ValidationAssetSourceV1>> = {};
       if (workflow.baseReleaseId !== null) {
         const inherited = await loadInheritedReleaseValidationProjection(
@@ -539,6 +558,7 @@ export function createDrizzleWorkshopValidationPersistence(
             packageType: packageRow.packageType,
             blobEnvironment: options.blobEnvironment,
             draftAssets: decodedDraft.data.assets,
+            draftEntries: decodedDraft.data.entries,
           },
           options.releaseAuthoringSnapshotDecoder,
         );
@@ -674,6 +694,14 @@ export function createDrizzleWorkshopValidationPersistence(
           payloadBytes: snapshotPayloadBytes,
           createdByProfileId: record.actor.profileId,
         });
+        // The frozen Draft references are the evidence of the resources
+        // validation reads; the snapshot retains them under its own lifetime.
+        await insertFrozenEntryContentReferences(
+          transaction,
+          { kind: 'validation_snapshot', snapshotId },
+          packageRow.packageRecordId,
+          collectDraftEntryContentSources(decodedDraft.data),
+        );
         if (privateReferences.length > 0) {
           await transaction.insert(workshopValidationSnapshotPrivateImageSources).values(
             privateReferences.map((reference) => ({
@@ -774,7 +802,7 @@ export function createDrizzleWorkshopValidationPersistence(
         run.snapshotId,
       ));
       if (!snapshotRow) return failure('VALIDATION_INFRASTRUCTURE_FAILED');
-      let snapshot: ValidationSnapshotDataV3;
+      let snapshot: StoredValidationSnapshotData;
       try {
         snapshot = decodeValidationSnapshotWithLineage(
           snapshotRow.contentEnvelope,

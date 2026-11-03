@@ -42,6 +42,7 @@ export default {
     'editor.ui.components.keyword-chips': ['domain.mod-content', 'editor.ui', 'i18n.react'],
     'editor.ui.components.sortable-list': ['editor.ui', 'i18n.react'],
     'editor.domain': [
+      'domain.entry-content.resource',
       'domain.assets',
       'domain.dymod',
       'domain.entry-content',
@@ -63,6 +64,7 @@ export default {
       'editor.domain',
     ],
     'editor.authoring.ui': [
+      'domain.entry-content.resource',
       'publishing.agent-knowledge-client',
       'publishing.agent-knowledge-contracts',
       'content.images',
@@ -136,6 +138,7 @@ export default {
       'workshop-observability.failure',
     ],
     'editor.authoring.domain': [
+      'domain.entry-content.resource',
       'domain.assets',
       'domain.content-diff',
       'domain.dymod',
@@ -154,6 +157,7 @@ export default {
       'workshop-governance.identity.domain',
     ],
     'editor.authoring.server': [
+      'domain.entry-content.resource',
       'assets.server',
       'database.workshop.cleanup-outbox',
       'database.workshop.contract',

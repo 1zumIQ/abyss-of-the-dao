@@ -1,5 +1,7 @@
 import 'server-only';
 
+import { reviewEntryContent } from '@daoyuan/review/content-diff';
+
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import {
   listReviewQueueQuerySchemaV1,
@@ -248,7 +250,8 @@ export function createWorkshopReviewReadOperations<Transaction>(
         contentVersion: content.contentVersion,
         entryId,
         type: entry.type,
-        content: entry.content,
+        // A Regex/script entry is a reference; its resource is not read here.
+        content: reviewEntryContent(entry),
       });
     },
 

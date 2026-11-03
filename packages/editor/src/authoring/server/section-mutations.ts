@@ -9,6 +9,7 @@ import {
   importDraftEntries,
   reorderDraftEntries,
   updateDraftEntry,
+  updateDraftEntryMetadata,
   type ConvertDraftEntryCommandV1,
   type CreateDraftEntryCommand,
   type CreatedDraftEntry,
@@ -18,6 +19,7 @@ import {
   type ImportDraftEntriesCommand,
   type ReorderDraftEntriesCommand,
   type UpdateDraftEntryCommand,
+  type UpdateDraftEntryMetadataCommandV3,
 } from '@daoyuan/editor/domain/entry-mutations';
 import {
   updateDraftOpeningPresets,
@@ -297,6 +299,24 @@ export async function updateWorkshopDraftEntry(
   return saveDraftChange(actor, transaction, command.data, options, (currentDraft) => ({
     draft: updateDraftEntry(currentDraft, command.data.entryId, command.data.entry),
     changedSlices: entrySlices([command.data.entryId]),
+  }));
+}
+
+/** Regex/script metadata saves touch only the entry reference, never its resource. */
+export async function updateWorkshopDraftEntryMetadata(
+  actor: WorkshopActor,
+  transaction: WorkshopDatabaseTransaction,
+  command: UpdateDraftEntryMetadataCommandV3,
+  options: WorkshopSectionMutationOptions = {},
+): Promise<SavedAuthoringDraft> {
+  requireWorkshopCapability(actor, 'edit_owned_mod');
+  const { entryId, name, enabled } = command.data;
+  return saveDraftChange(actor, transaction, command.data, options, (currentDraft) => ({
+    draft: updateDraftEntryMetadata(currentDraft, entryId, {
+      ...(name === undefined ? {} : { name }),
+      ...(enabled === undefined ? {} : { enabled }),
+    }),
+    changedSlices: entrySlices([entryId]),
   }));
 }
 

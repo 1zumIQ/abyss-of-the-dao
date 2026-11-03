@@ -1,3 +1,4 @@
+import { attachCreatedResourceEntry } from './entry-resource-mutations';
 import { describe, expect, it } from 'vitest';
 
 import { authoringDraftDataSchema } from '@daoyuan/domain/mod-content';
@@ -49,10 +50,20 @@ function currentDraft() {
     { type: 'worldbook', label: 'Existing lore' },
     identities([existingWorldbookEntryId]),
   );
-  const regex = createDraftEntry(
+  // An existing Regex entry is a resource reference holding its local ID.
+  const regex = attachCreatedResourceEntry(
     worldbook.draft,
-    { type: 'regex', label: 'Existing regex' },
-    identities([existingRegexEntryId], [existingRegexId]),
+    {
+      type: 'regex',
+      metadata: { name: 'Existing regex', enabled: true, localId: existingRegexId },
+      source: {
+        kind: 'draft_private',
+        privateObjectId: '01890d57-02d8-7cc1-98a1-123456789aff',
+        blobId: `sha256:${'b'.repeat(64)}`,
+        byteLength: 64,
+      },
+    },
+    identities([existingRegexEntryId]),
   );
   return authoringDraftDataSchema.parse({
     ...regex.draft,
@@ -204,51 +215,33 @@ describe('Tavern entry import mutation', () => {
     expect(authoringDraftDataSchema.safeParse(imported.draft).success).toBe(true);
   });
 
-  it('replaces only entries and ordering while resolving duplicate Regex IDs', () => {
+  it('imports Regex objects as resources that keep free IDs and reassign duplicates', () => {
     const current = currentDraft();
     const candidates = importCandidates([
-      {
-        id: existingRegexId,
-        scriptName: 'First',
-        findRegex: 'a',
-        placement: [2],
-      },
-      {
-        id: existingRegexId,
-        scriptName: 'Second',
-        findRegex: 'b',
-        placement: [3],
-      },
+      { id: existingRegexId, scriptName: 'First', findRegex: 'a', placement: [2] },
     ]);
+    // Inline Regex bodies no longer enter the Draft through the import command.
+    expect(() => importDraftEntries(current, { mode: 'replace', entries: candidates }, identities([importedEntryA])))
+      .toThrow(expect.objectContaining({ code: 'ENTRY_CONTENT_RESOURCE_REQUIRED' }));
 
-    const imported = importDraftEntries(
-      current,
-      { mode: 'replace', entries: candidates },
-      identities([importedEntryA, importedEntryB], [reassignedRegexId]),
-    );
+    const source = {
+      kind: 'draft_private' as const,
+      privateObjectId: '01890d57-02d8-7cc1-98a1-123456789afe',
+      blobId: `sha256:${'c'.repeat(64)}`,
+      byteLength: 64,
+    };
+    const freeId = '6fa85f64-5717-4562-b3fc-2c963f66afa6';
+    const first = attachCreatedResourceEntry(current, {
+      type: 'regex', metadata: { name: 'First', enabled: true, localId: freeId }, source,
+    }, identities([importedEntryA]));
+    const second = attachCreatedResourceEntry(first.draft, {
+      type: 'regex', metadata: { name: 'Second', enabled: true, localId: existingRegexId }, source,
+    }, identities([importedEntryB], [reassignedRegexId]));
 
-    expect(imported.deletedEntryIds).toEqual([
-      existingWorldbookEntryId,
-      existingRegexEntryId,
-    ]);
-    expect(imported.createdEntryIds).toEqual([importedEntryA, importedEntryB]);
-    expect(imported.draft.ordering).toEqual({
-      openingPresetOrder: [],
-      worldbookOrder: [],
-      regexOrder: [importedEntryA, importedEntryB],
-      styleOrder: ['assets/winter.css'],
-      scriptOrder: [],
-    });
-    expect(imported.draft.entries[importedEntryA]).toMatchObject({
-      type: 'regex',
-      content: { id: existingRegexId, scriptName: 'First' },
-    });
-    expect(imported.draft.entries[importedEntryB]).toMatchObject({
-      type: 'regex',
-      content: { id: reassignedRegexId, scriptName: 'Second' },
-    });
-    expect(imported.draft.readme).toBe('# Keep me');
-    expect(imported.draft.styles).toEqual({ 'assets/winter.css': '.snow {}' });
+    expect(second.draft.entries[importedEntryA]).toMatchObject({ type: 'regex', localId: freeId, name: 'First' });
+    expect(second.draft.entries[importedEntryB]).toMatchObject({ type: 'regex', localId: reassignedRegexId, name: 'Second' });
+    expect(second.draft.ordering.regexOrder).toEqual([existingRegexEntryId, importedEntryA, importedEntryB]);
+    expect(authoringDraftDataSchema.safeParse(second.draft).success).toBe(true);
   });
 
   it('fails before exposing a partial Draft when a generated identity collides', () => {

@@ -14,7 +14,7 @@ import {
 } from '@daoyuan/domain/submission/validation-snapshot';
 
 import { encodeValidationSnapshot } from './canonical';
-import { createValidValidationSnapshot, validationTestIds } from '@daoyuan/domain/submission/testing/validation-fixtures';
+import { createValidStoredValidationSnapshot, createValidValidationSnapshot, validationTestIds } from '@daoyuan/domain/submission/testing/validation-fixtures';
 
 describe('validation domain contracts', () => {
   it('freezes validated Draft, catalog, lineage, and source facts', () => {
@@ -93,7 +93,7 @@ describe('validation domain contracts', () => {
   });
 
   it('models queued and running progress without a fabricated terminal report', () => {
-    const snapshot = createValidValidationSnapshot();
+    const snapshot = createValidStoredValidationSnapshot();
     const { snapshotHash } = encodeValidationSnapshot(snapshot);
     const identity = {
       validationRunId: validationTestIds.validationRunId,
@@ -130,7 +130,7 @@ describe('validation domain contracts', () => {
   });
 
   it('distinguishes Workflow start failures from started execution failures', () => {
-    const snapshot = createValidValidationSnapshot();
+    const snapshot = createValidStoredValidationSnapshot();
     const { snapshotHash } = encodeValidationSnapshot(snapshot);
     const identity = {
       validationRunId: validationTestIds.validationRunId,
@@ -199,7 +199,7 @@ describe('validation domain contracts', () => {
   });
 
   it('bounds immutable report findings', () => {
-    const snapshot = createValidValidationSnapshot();
+    const snapshot = createValidStoredValidationSnapshot();
     const { snapshotHash } = encodeValidationSnapshot(snapshot);
     const finding = {
       source: 'validation' as const,
@@ -232,7 +232,7 @@ describe('validation domain contracts', () => {
   });
 
   it('models every submit result as a strict terminal or pending outcome', () => {
-    const snapshot = createValidValidationSnapshot();
+    const snapshot = createValidStoredValidationSnapshot();
     const { snapshotHash } = encodeValidationSnapshot(snapshot);
     const reportIdentity = {
       validationRunId: validationTestIds.validationRunId,
