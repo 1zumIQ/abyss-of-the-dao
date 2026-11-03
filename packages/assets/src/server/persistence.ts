@@ -471,9 +471,10 @@ export interface WorkshopEntryContentPersistence<Transaction> {
     transaction: Transaction,
     record: BeginEntryContentUploadRecord,
   ): Promise<WorkshopImagePersistenceResult<PersistedEntryContentReservation>>;
+  /** Admits the intent under whichever entry kind it was begun as. */
   authorizeContent(
     transaction: Transaction,
-    record: EntryContentIntentRecord & Readonly<{ authorizedAt: Date }>,
+    record: Omit<EntryContentIntentRecord, 'resourceKind'> & Readonly<{ authorizedAt: Date }>,
   ): Promise<WorkshopImagePersistenceResult<EntryContentAdmission>>;
   rejectContent(
     transaction: Transaction,

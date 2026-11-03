@@ -4,13 +4,10 @@ import {
   WORKSHOP_PRIVATE_BLOB_QUOTA_BYTES,
   WorkshopImageError,
 } from '@daoyuan/domain/assets';
-import { WORKSHOP_ENTRY_CONTENT_PROFILE } from '@daoyuan/domain/assets/entry-content';
 import {
   WORKSHOP_ENTRY_CONTENT_MEDIA_TYPE,
   type EntryContentSourceV1,
-  type WorkshopEntryResourceKind,
 } from '@daoyuan/domain/entry-content/resource';
-import { scheduleAssetGcCleanup } from '@daoyuan/database/workshop/cleanup-outbox';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {
   workshopImageUploadIntents,
@@ -20,8 +17,17 @@ import {
 import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
 
 import type { WorkshopImageDraftUpdatePort } from './draft-update-port';
+import {
+  ENTRY_RESOURCE_KIND,
+  entryKindOfStored,
+  entryUuid,
+  insertPlannedEntryContentObject,
+  lockLiveEntryContentObject,
+  STORED_ENTRY_RESOURCE_KINDS,
+} from './drizzle-entry-content-primitives';
 import { expireDrizzleWorkshopImageUpload } from './drizzle-expiry-persistence';
 import {
+  activatePlannedObject,
   failure,
   lockClaimIntent,
   lockClaimLineage,
@@ -30,8 +36,12 @@ import {
   lockNormalizationSettlementIntent,
   lockUsage,
   mapAuthoringFailure,
+  markIntentFailed,
+  markIntentReady,
   reserveUploadIntent,
+  schedulePlannedObjectDeletion,
   success,
+  transferIntentReservation,
 } from './drizzle-persistence-primitives';
 import type {
   AttachEntryContentRecord,
@@ -41,17 +51,6 @@ import type {
   WorkshopImagePersistenceResult,
 } from './persistence';
 
-const RESOURCE_KIND = Object.freeze({
-  regex: 'regex_entry',
-  script: 'script_entry',
-} as const satisfies Record<WorkshopEntryResourceKind, string>);
-
-const LIVE_OBJECT_STATES = ['planned', 'active', 'pending_delete'] as const;
-
-function entryUuid(entryId: string): string {
-  return entryId.slice('entry_'.length);
-}
-
 /** Locks the owner's reserved JSON intent under its editable Draft and usage ledger. */
 async function lockReservedIntent(
   transaction: WorkshopDatabaseTransaction,
@@ -59,6 +58,10 @@ async function lockReservedIntent(
     | Parameters<WorkshopEntryContentPersistence<WorkshopDatabaseTransaction>['authorizeContent']>[1],
   at: Date,
 ) {
+  // Authorization reads whichever entry kind the intent was begun as.
+  const kindFilter = 'resourceKind' in record
+    ? eq(workshopImageUploadIntents.resourceKind, ENTRY_RESOURCE_KIND[record.resourceKind])
+    : inArray(workshopImageUploadIntents.resourceKind, STORED_ENTRY_RESOURCE_KINDS);
   const [preliminary] = await transaction
     .select({
       packageRecordId: workshopImageUploadIntents.packageRecordId,
@@ -67,7 +70,7 @@ async function lockReservedIntent(
     .from(workshopImageUploadIntents)
     .where(and(
       eq(workshopImageUploadIntents.uploadIntentId, record.uploadIntentId),
-      eq(workshopImageUploadIntents.resourceKind, RESOURCE_KIND[record.resourceKind]),
+      kindFilter,
       eq(workshopImageUploadIntents.ownerProfileId, record.actor.profileId),
       eq(workshopImageUploadIntents.environment, record.environment),
     ));
@@ -122,7 +125,7 @@ export function createDrizzleWorkshopEntryContentPersistence(
     async beginUpload(transaction, record) {
       const reserved = await reserveUploadIntent(transaction, {
         ...record,
-        resourceKind: RESOURCE_KIND[record.resourceKind],
+        resourceKind: ENTRY_RESOURCE_KIND[record.resourceKind],
         declaredMediaType: WORKSHOP_ENTRY_CONTENT_MEDIA_TYPE,
         reservedBytes: record.declaredByteLength,
       });
@@ -139,7 +142,7 @@ export function createDrizzleWorkshopEntryContentPersistence(
       if (!locked.ok) return locked;
       return success(Object.freeze({
         uploadIntentId: locked.value.intent.uploadIntentId,
-        resourceKind: record.resourceKind,
+        resourceKind: entryKindOfStored(locked.value.intent.resourceKind),
         declaredByteLength: locked.value.intent.declaredByteLength,
         uploadDeadlineAt: locked.value.intent.uploadDeadlineAt,
       }));
@@ -212,17 +215,12 @@ export function createDrizzleWorkshopEntryContentPersistence(
       ) {
         return failure('UPLOAD_INTENT_STATE_CONFLICT');
       }
-      const [existing] = await transaction
-        .select()
-        .from(workshopPrivateImageObjects)
-        .where(and(
-          eq(workshopPrivateImageObjects.environment, claim.environment),
-          eq(workshopPrivateImageObjects.packageRecordId, claim.packageRecordId),
-          eq(workshopPrivateImageObjects.resourceKind, RESOURCE_KIND[claim.resourceKind]),
-          eq(workshopPrivateImageObjects.sha256, prepared.sha256),
-          inArray(workshopPrivateImageObjects.state, LIVE_OBJECT_STATES),
-        ))
-        .for('update');
+      const existing = await lockLiveEntryContentObject(transaction, {
+        environment: claim.environment,
+        packageRecordId: claim.packageRecordId,
+        resourceKind: claim.resourceKind,
+        sha256: prepared.sha256,
+      });
       const nextReserved = usage.privateBlobReservedBytes - intent.reservedBytes;
 
       if (existing) {
@@ -234,22 +232,12 @@ export function createDrizzleWorkshopEntryContentPersistence(
           privateBlobReservedBytes: nextReserved,
           updatedAt: record.resolvedAt,
         }).where(eq(workshopProfileUsage.profileId, claim.ownerProfileId));
-        const [ready] = await transaction.update(workshopImageUploadIntents).set({
-          state: 'ready',
+        if (!await markIntentReady(transaction, claim, record.resolvedAt, {
           resolvedPrivateObjectId: existing.privateObjectId,
-          reservedBytes: 0,
-          quotaReleasedAt: record.resolvedAt,
-          readyAt: record.resolvedAt,
-          leaseId: null,
-          leaseAcquiredAt: null,
-          updatedAt: record.resolvedAt,
-        }).where(and(
-          eq(workshopImageUploadIntents.uploadIntentId, intent.uploadIntentId),
-          eq(workshopImageUploadIntents.state, 'processing'),
-          eq(workshopImageUploadIntents.leaseId, claim.leaseId),
-          sql`${workshopImageUploadIntents.uploadDeadlineAt} > clock_timestamp()`,
-        )).returning({ uploadIntentId: workshopImageUploadIntents.uploadIntentId });
-        if (!ready) return failure('UPLOAD_INTENT_EXPIRED');
+          releaseReservation: true,
+        })) {
+          return failure('UPLOAD_INTENT_EXPIRED');
+        }
         return success(Object.freeze({ kind: 'reused' as const, privateObjectId: existing.privateObjectId }));
       }
 
@@ -257,40 +245,28 @@ export function createDrizzleWorkshopEntryContentPersistence(
       if (nextPrivate + nextReserved > WORKSHOP_PRIVATE_BLOB_QUOTA_BYTES) {
         return failure('PRIVATE_BLOB_QUOTA_EXCEEDED');
       }
-      await transaction.insert(workshopPrivateImageObjects).values({
+      await insertPlannedEntryContentObject(transaction, {
         privateObjectId: claim.privateObjectId,
-        sourceUploadIntentId: claim.uploadIntentId,
+        uploadIntentId: claim.uploadIntentId,
         ownerProfileId: claim.ownerProfileId,
         packageRecordId: claim.packageRecordId,
         environment: claim.environment,
-        resourceKind: RESOURCE_KIND[claim.resourceKind],
-        state: 'planned',
+        resourceKind: claim.resourceKind,
         pathname: record.pathname,
         blobId: prepared.blobId,
         sha256: prepared.sha256,
-        mimeType: WORKSHOP_ENTRY_CONTENT_MEDIA_TYPE,
-        normalizerVersion: WORKSHOP_ENTRY_CONTENT_PROFILE,
         byteLength: prepared.byteLength,
-        entryContentVersion: prepared.contentVersion,
-        createdAt: record.resolvedAt,
-        updatedAt: record.resolvedAt,
+        contentVersion: prepared.contentVersion,
+        plannedAt: record.resolvedAt,
       });
       await transaction.update(workshopProfileUsage).set({
         privateBlobReservedBytes: nextReserved,
         unpublishedPrivateBlobBytes: nextPrivate,
         updatedAt: record.resolvedAt,
       }).where(eq(workshopProfileUsage.profileId, claim.ownerProfileId));
-      const [transferred] = await transaction.update(workshopImageUploadIntents).set({
-        reservedBytes: 0,
-        quotaReleasedAt: record.resolvedAt,
-        updatedAt: record.resolvedAt,
-      }).where(and(
-        eq(workshopImageUploadIntents.uploadIntentId, intent.uploadIntentId),
-        eq(workshopImageUploadIntents.state, 'processing'),
-        eq(workshopImageUploadIntents.leaseId, claim.leaseId),
-        isNull(workshopImageUploadIntents.quotaReleasedAt),
-      )).returning({ uploadIntentId: workshopImageUploadIntents.uploadIntentId });
-      if (!transferred) throw new Error('Workshop entry-content plan lost its reservation transfer');
+      if (!await transferIntentReservation(transaction, claim, record.resolvedAt)) {
+        throw new Error('Workshop entry-content plan lost its reservation transfer');
+      }
       return success(Object.freeze({
         kind: 'planned' as const,
         privateObjectId: claim.privateObjectId,
@@ -315,33 +291,24 @@ export function createDrizzleWorkshopEntryContentPersistence(
       if (!object || object.state !== 'planned' || intent.reservedBytes !== 0 || intent.quotaReleasedAt === null) {
         return failure('UPLOAD_INTENT_STATE_CONFLICT');
       }
-      await transaction.update(workshopPrivateImageObjects).set({
-        state: 'active',
+      if (!await activatePlannedObject(transaction, {
+        privateObjectId: object.privateObjectId,
+        sourceUploadIntentId: claim.uploadIntentId,
+        packageRecordId: claim.packageRecordId,
         blobUrl: record.blobUrl,
         etag: record.etag,
-        unreferencedAt: record.completedAt,
-        updatedAt: record.completedAt,
-      }).where(and(
-        eq(workshopPrivateImageObjects.privateObjectId, object.privateObjectId),
-        eq(workshopPrivateImageObjects.state, 'planned'),
-      ));
-      const [ready] = await transaction.update(workshopImageUploadIntents).set({
-        state: 'ready',
+        activatedAt: record.completedAt,
+      })) {
+        return failure('UPLOAD_INTENT_STATE_CONFLICT');
+      }
+      if (!await markIntentReady(transaction, claim, record.completedAt, {
         resolvedPrivateObjectId: object.privateObjectId,
-        readyAt: record.completedAt,
-        leaseId: null,
-        leaseAcquiredAt: null,
-        updatedAt: record.completedAt,
-      }).where(and(
-        eq(workshopImageUploadIntents.uploadIntentId, intent.uploadIntentId),
-        eq(workshopImageUploadIntents.state, 'processing'),
-        eq(workshopImageUploadIntents.leaseId, claim.leaseId),
-        sql`${workshopImageUploadIntents.uploadDeadlineAt} > clock_timestamp()`,
-      )).returning({ uploadIntentId: workshopImageUploadIntents.uploadIntentId });
-      if (!ready) throw new WorkshopImageError(
-        'UPLOAD_INTENT_EXPIRED',
-        'The entry-content upload expired before finalization committed',
-      );
+      })) {
+        throw new WorkshopImageError(
+          'UPLOAD_INTENT_EXPIRED',
+          'The entry-content upload expired before finalization committed',
+        );
+      }
       return success(null);
     },
 
@@ -382,39 +349,13 @@ export function createDrizzleWorkshopEntryContentPersistence(
           updatedAt: record.failedAt,
         }).where(eq(workshopProfileUsage.profileId, intent.ownerProfileId));
       }
-      const [failed] = await transaction.update(workshopImageUploadIntents).set({
-        state: 'failed',
-        failureCode: record.failureCode,
-        reservedBytes: 0,
-        quotaReleasedAt: intent.quotaReleasedAt ?? record.failedAt,
-        failedAt: record.failedAt,
-        leaseId: null,
-        leaseAcquiredAt: null,
-        updatedAt: record.failedAt,
-      }).where(and(
-        eq(workshopImageUploadIntents.uploadIntentId, intent.uploadIntentId),
-        eq(workshopImageUploadIntents.state, 'processing'),
-        eq(workshopImageUploadIntents.leaseId, claim.leaseId),
-      )).returning({ uploadIntentId: workshopImageUploadIntents.uploadIntentId });
-      if (!failed) throw new Error('Workshop entry-content failure lost its intent lock');
-
-      if (!plannedObject) return success(Object.freeze({ gcOutboxId: null }));
-      const [pendingDelete] = await transaction.update(workshopPrivateImageObjects).set({
-        state: 'pending_delete',
-        pendingDeleteAt: record.failedAt,
-        deleteNextAttemptAt: record.failedAt,
-        updatedAt: record.failedAt,
-      }).where(and(
-        eq(workshopPrivateImageObjects.privateObjectId, plannedObject.privateObjectId),
-        eq(workshopPrivateImageObjects.state, 'planned'),
-      )).returning({ privateObjectId: workshopPrivateImageObjects.privateObjectId });
-      if (!pendingDelete) throw new Error('Workshop entry-content failure lost its planned object');
-      const handoff = await scheduleAssetGcCleanup(transaction, {
-        outboxId: record.gcOutboxId,
-        privateObjectId: pendingDelete.privateObjectId,
-        availableAt: record.failedAt,
-      });
-      return success(Object.freeze({ gcOutboxId: handoff.created ? handoff.outboxId : null }));
+      if (!await markIntentFailed(transaction, intent, claim.leaseId, record.failureCode, record.failedAt)) {
+        throw new Error('Workshop entry-content failure lost its intent lock');
+      }
+      const gcOutboxId = plannedObject
+        ? await schedulePlannedObjectDeletion(transaction, plannedObject.privateObjectId, record.gcOutboxId, record.failedAt)
+        : null;
+      return success(Object.freeze({ gcOutboxId }));
     },
 
     async attachContent(transaction, record) {
@@ -432,7 +373,7 @@ export function createDrizzleWorkshopEntryContentPersistence(
           .from(workshopImageUploadIntents)
           .where(and(
             eq(workshopImageUploadIntents.uploadIntentId, record.uploadIntentId),
-            inArray(workshopImageUploadIntents.resourceKind, ['regex_entry', 'script_entry']),
+            inArray(workshopImageUploadIntents.resourceKind, STORED_ENTRY_RESOURCE_KINDS),
             eq(workshopImageUploadIntents.ownerProfileId, record.actor.profileId),
             eq(workshopImageUploadIntents.packageRecordId, lockedDraft.packageRecordId),
             eq(workshopImageUploadIntents.draftId, record.draftId),
@@ -453,7 +394,7 @@ export function createDrizzleWorkshopEntryContentPersistence(
           'UPLOAD_INTENT_EXPIRED',
           'The entry-content upload has expired before attachment',
         );
-        const type: WorkshopEntryResourceKind = intent.resourceKind === 'regex_entry' ? 'regex' : 'script';
+        const type = entryKindOfStored(intent.resourceKind);
         if (type === 'script' && !record.scriptAuthoringEnabled) throw new WorkshopImageError(
           'SCRIPT_AUTHORING_UNAVAILABLE',
           'Script authoring is not available',
@@ -571,7 +512,7 @@ async function readEntryContentAttachmentReplay(
     .from(workshopImageUploadIntents)
     .where(and(
       eq(workshopImageUploadIntents.uploadIntentId, record.uploadIntentId),
-      inArray(workshopImageUploadIntents.resourceKind, ['regex_entry', 'script_entry']),
+      inArray(workshopImageUploadIntents.resourceKind, STORED_ENTRY_RESOURCE_KINDS),
       eq(workshopImageUploadIntents.ownerProfileId, record.actor.profileId),
       eq(workshopImageUploadIntents.environment, record.environment),
     ));

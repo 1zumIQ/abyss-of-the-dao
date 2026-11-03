@@ -32,6 +32,11 @@ import {
 import { v4 as uuidV4, v7 as uuidV7 } from 'uuid';
 
 import {
+  identifyEntryContentBytes,
+  putEntryContentObject,
+  type EntryContentObjectIdentity,
+} from './entry-content-object';
+import {
   deferCommittedCleanupOutbox,
   runCommittedImageMutation,
   unwrapImagePersistenceResult as unwrap,
@@ -52,21 +57,10 @@ export type WorkshopPreparedEntryContent = Readonly<{
   seed: WorkshopEntryResourceMetadata;
 }>;
 
-type IdentifiedEntryContent = WorkshopPreparedEntryContent & Readonly<{
-  sha256: string;
-  blobId: string;
-  byteLength: number;
-}>;
+type IdentifiedEntryContent = WorkshopPreparedEntryContent & EntryContentObjectIdentity;
 
-/** The object identity Assets owns: the SHA-256 of the canonical resource bytes. */
 function identifyEntryContent(prepared: WorkshopPreparedEntryContent): IdentifiedEntryContent {
-  const sha256 = createHash('sha256').update(prepared.canonicalBytes).digest('hex');
-  return Object.freeze({
-    ...prepared,
-    sha256,
-    blobId: `sha256:${sha256}`,
-    byteLength: prepared.canonicalBytes.byteLength,
-  });
+  return Object.freeze({ ...prepared, ...identifyEntryContentBytes(prepared.canonicalBytes) });
 }
 
 /**
@@ -120,9 +114,6 @@ type CreateWorkshopEntryContentOperationsOptions<Transaction> = Readonly<{
   generateRegexId?: WorkshopImageIdGenerator;
   now?: WorkshopImageClock;
 }>;
-
-/** The persisted kind of an upload is not known before it is read; both are tried. */
-const RESOURCE_KINDS = ['regex', 'script'] as const satisfies readonly WorkshopEntryResourceKind[];
 
 function attachMutationFingerprint(input: AttachEntryContentCommandV1['data']): string {
   return createHash('sha256').update(JSON.stringify({
@@ -191,25 +182,19 @@ export function createWorkshopEntryContentOperations<Transaction>(
     }
   }
 
-  /** Authorizes the intent under whichever resource kind it was begun as. */
   async function authorize(
     request: Request,
     uploadIntentId: string,
     requestEnvironment: Readonly<Record<string, string | undefined>> | undefined,
   ) {
-    return runCommittedImageMutation(requestIdentity, request, requestEnvironment, async (actor, transaction) => {
-      for (const resourceKind of RESOURCE_KINDS) {
-        const admitted = await persistence.authorizeContent(transaction, {
-          actor,
-          environment,
-          uploadIntentId,
-          resourceKind,
-          authorizedAt: now(),
-        });
-        if (admitted.ok || admitted.code !== 'UPLOAD_INTENT_NOT_FOUND') return unwrap(admitted);
-      }
-      throw new WorkshopImageError('UPLOAD_INTENT_NOT_FOUND', 'The requested upload does not exist');
-    });
+    return runCommittedImageMutation(requestIdentity, request, requestEnvironment, async (actor, transaction) => (
+      unwrap(await persistence.authorizeContent(transaction, {
+        actor,
+        environment,
+        uploadIntentId,
+        authorizedAt: now(),
+      }))
+    ));
   }
 
   async function rejectIntent(
@@ -267,27 +252,15 @@ export function createWorkshopEntryContentOperations<Transaction>(
     })));
     if (resolved.kind === 'reused') return true;
     signal.throwIfAborted();
-    const written = await blobPlatform.privateStore.put({
+    const written = await putEntryContentObject(blobPlatform.privateStore, {
       pathname,
-      body: Buffer.from(prepared.canonicalBytes),
-      contentType: WORKSHOP_ENTRY_CONTENT_MEDIA_TYPE,
-      cacheControlMaxAge: 0,
-      maximumSizeInBytes: WORKSHOP_ENTRY_CONTENT_MAX_BYTES,
-      expectedSha256: prepared.sha256,
+      canonicalBytes: prepared.canonicalBytes,
+      sha256: prepared.sha256,
       signal,
     });
-    if (
-      written.pathname !== pathname
-      || written.contentType !== WORKSHOP_ENTRY_CONTENT_MEDIA_TYPE
-      || written.url.length === 0
-      || written.etag.length === 0
-      || (written.verifiedSha256 !== undefined && written.verifiedSha256 !== prepared.sha256)
-    ) {
-      throw new WorkshopImageError('PRIVATE_IMAGE_NOT_AVAILABLE', 'The entry-content write metadata is invalid');
-    }
     unwrap(await runTransaction((transaction) => persistence.finalizeContent(transaction, {
       claim,
-      blobUrl: written.url,
+      blobUrl: written.blobUrl,
       etag: written.etag,
       completedAt: now(),
     })));
