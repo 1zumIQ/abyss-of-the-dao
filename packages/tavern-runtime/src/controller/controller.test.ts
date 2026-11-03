@@ -513,6 +513,29 @@ class FakeAdapter implements WorkshopTavernAdapter {
     });
   }
 
+  readonly installationMaintenance = { characterLinks: false, deleteWorldbook: false } as const;
+
+  /** Every fixture book is a Workshop book; maintenance reads them like the ownership scan. */
+  async scanInstallations() {
+    const scan = await this.scanOwnership();
+    return {
+      characterId: scan.characterId,
+      cardName: scan.cardName,
+      bindings: scan.bindings,
+      workshopWorldbookNames: scan.worldbookNames,
+      books: scan.ownershipWorldbooks.map((book) => ({ ...book, status: 'read' as const })),
+      omittedBookCount: 0,
+    };
+  }
+
+  async describeCharacterLinks(): Promise<never> {
+    throw new Error('Fixture character links are unavailable');
+  }
+
+  async deleteWorldbook(): Promise<void> {
+    throw new Error('Fixture cannot delete Worldbooks');
+  }
+
   async readWorldbook(name: string): Promise<WorkshopTavernWorldbookProjection> {
     const worldbook = this.state.worldbooks.find(
       (candidate) => candidate.name === name,
@@ -7008,6 +7031,24 @@ describe('Workshop Tavern controller', () => {
       code: 'busy',
       partial: false,
     });
+    // Installation maintenance shares the one writer.
+    for (const message of [
+      { type: 'inspect-installations', actionId: 'action_inspect_inflight_01' },
+      {
+        type: 'apply-maintenance',
+        actionId: 'action_maintain_inflight_01',
+        previewId: 'preview_maintain_0001',
+        planHash: 'f'.repeat(64),
+      },
+    ] as const) {
+      await harness.send({ ...frameBase(), ...message });
+      expect(harness.emitted.at(-1)).toMatchObject({
+        type: 'failure',
+        actionId: message.actionId,
+        code: 'busy',
+        partial: false,
+      });
+    }
 
     releaseWrite.resolve();
     await pendingApply;

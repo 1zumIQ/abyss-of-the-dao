@@ -1,0 +1,163 @@
+import { digestSha256 } from '@daoyuan/crypto/sha256';
+import type { WorkshopTavernMaintenanceSummaryV1 } from '@daoyuan/domain/tavern';
+
+import type {
+  WorkshopTavernCharacterBindings,
+  WorkshopTavernInstallationScanBook,
+  WorkshopTavernWorldbookProjection,
+} from '../../adapters';
+import { bytesToHex, domainHash } from '../support';
+
+import { inspectCurrentCardOwnership, type InstallationMaintenanceView } from './classify';
+import { WorkshopTavernMaintenanceRejection, type ResolvedMaintenanceRepair } from './handles';
+
+const MAINTENANCE_PLAN_HASH_DOMAIN = 'daoyuan.workshop.tavern.installation-maintenance.v1';
+
+/** One durable maintenance read: the classified view and the whole books a plan rewrites or deletes. */
+export type MaintenanceRead = Readonly<{
+  view: InstallationMaintenanceView;
+  books: ReadonlyMap<string, WorkshopTavernWorldbookProjection>;
+}>;
+
+/**
+ * A prepared repair of the current card. Writes run in a fixed order:
+ * detach (each book rewritten without its Binding, from its captured
+ * content), then one rebind of the card's links, then each deletion.
+ * Detaching first means a stopped plan never leaves a second claimant
+ * linked; deleting last means no deleted book is still linked by the card.
+ */
+export type MaintenanceRepairPlan = Readonly<{
+  characterId: string;
+  bindings: WorkshopTavernCharacterBindings;
+  targetBindings: WorkshopTavernCharacterBindings;
+  detaches: readonly string[];
+  /** Each detached book's Ledger count, which detaching keeps; a damaged book may have none or several. */
+  detachedLedgerCounts: ReadonlyMap<string, number>;
+  deletes: readonly string[];
+  /** Whether the final state must meet the current card's ownership postcondition. */
+  touchesCurrentCard: boolean;
+  summary: WorkshopTavernMaintenanceSummaryV1;
+  /** Fingerprint of every fact the plan was decided from; apply preflight must match it. */
+  factsDigest: string;
+  planHash: string;
+}>;
+
+/** The books a repair set rewrites or deletes, read whole for their expected content. */
+export function maintenanceTouchedWorldbooks(
+  repairs: readonly ResolvedMaintenanceRepair[],
+): readonly string[] {
+  return repairs.flatMap(({ op, record }) => (
+    op === 'detach' || op === 'delete' ? [record.worldbookName] : []
+  ));
+}
+
+/**
+ * Everything the decision depends on: the card, its links, every Workshop
+ * name and control entry, the whole touched books and, for deletions, every
+ * card's links. Host values are not always canonical JSON, so this hashes
+ * their deterministic serialization; differing key order only reads as stale.
+ */
+export async function maintenanceFactsDigest(
+  read: MaintenanceRead,
+  includeLinks: boolean,
+): Promise<string> {
+  const { scan, links } = read.view.observation;
+  const facts = JSON.stringify({
+    characterId: scan.characterId,
+    bindings: scan.bindings,
+    workshopWorldbookNames: scan.workshopWorldbookNames,
+    books: scan.books,
+    omittedBookCount: scan.omittedBookCount,
+    links: includeLinks ? links : null,
+    touched: [...read.books].map(([name, book]) => [name, book.rawFingerprint]),
+  });
+  return bytesToHex(new Uint8Array(await digestSha256(new TextEncoder().encode(facts))));
+}
+
+function withoutBinding(book: WorkshopTavernInstallationScanBook): WorkshopTavernInstallationScanBook {
+  return book.status === 'read'
+    ? { ...book, controls: book.controls.filter(({ kind }) => kind !== 'binding') }
+    : book;
+}
+
+/**
+ * Decides a plan from a fresh read. Each repair must still be offered on the
+ * same record now, or the inspection is stale. A plan that changes the
+ * current card must leave it with at most one bound installation, no unbound
+ * claimant and no missing or unreadable Workshop link.
+ */
+export async function planMaintenanceRepairs(
+  read: MaintenanceRead,
+  repairs: readonly ResolvedMaintenanceRepair[],
+): Promise<MaintenanceRepairPlan> {
+  const { scan } = read.view.observation;
+  const fresh = new Map(read.view.records.map((record) => [`${record.kind}\u0000${record.worldbookName}`, record]));
+  const names = { bind: [] as string[], unbind: [] as string[], detach: [] as string[], delete: [] as string[] };
+  for (const { op, record } of repairs) {
+    const current = fresh.get(`${record.kind}\u0000${record.worldbookName}`);
+    if (current === undefined || !current.actions.includes(op)) {
+      throw new WorkshopTavernMaintenanceRejection('stale', {
+        stage: 'installation-maintenance',
+        field: 'repair-target',
+        reason: 'inspection-expired',
+      }, 'Workshop installation changed after inspection');
+    }
+    names[op].push(record.worldbookName);
+  }
+  const removed = new Set([...names.unbind, ...names.detach, ...names.delete]);
+  const targetBindings: WorkshopTavernCharacterBindings = {
+    primary: scan.bindings.primary,
+    additional: [
+      ...scan.bindings.additional.filter((name) => !removed.has(name)),
+      ...names.bind.filter((name) => !scan.bindings.additional.includes(name)),
+    ],
+  };
+  const touchesCurrentCard = names.bind.length + names.unbind.length + names.detach.length > 0
+    || names.delete.some((name) => scan.bindings.additional.includes(name));
+  const deleted = new Set(names.delete);
+  const detached = new Set(names.detach);
+  if (touchesCurrentCard && !inspectCurrentCardOwnership({
+    characterId: scan.characterId,
+    bindings: targetBindings,
+    workshopWorldbookNames: scan.workshopWorldbookNames.filter((name) => !deleted.has(name)),
+    books: scan.books
+      .filter(({ name }) => !deleted.has(name))
+      .map((book) => (detached.has(book.name) ? withoutBinding(book) : book)),
+  }).healthy) {
+    throw new WorkshopTavernMaintenanceRejection('input-invalid', {
+      stage: 'installation-maintenance',
+      field: 'repair-selection',
+      reason: 'repair-postcondition',
+    }, 'Workshop installation repairs leave the current card unresolved');
+  }
+  const factsDigest = await maintenanceFactsDigest(read, names.delete.length > 0);
+  const planHash = await domainHash(MAINTENANCE_PLAN_HASH_DOMAIN, {
+    characterId: scan.characterId,
+    bindings: scan.bindings,
+    targetBindings,
+    detaches: names.detach,
+    deletes: names.delete,
+    factsDigest,
+  });
+  return Object.freeze({
+    characterId: scan.characterId,
+    bindings: scan.bindings,
+    targetBindings,
+    detaches: Object.freeze(names.detach),
+    detachedLedgerCounts: new Map(scan.books.flatMap((book) => (
+      detached.has(book.name) && book.status === 'read'
+        ? [[book.name, book.controls.filter(({ kind }) => kind === 'ledger').length] as const]
+        : []
+    ))),
+    deletes: Object.freeze(names.delete),
+    touchesCurrentCard,
+    summary: {
+      bind: names.bind.length,
+      unbind: names.unbind.length,
+      detach: names.detach.length,
+      delete: names.delete.length,
+    },
+    factsDigest,
+    planHash,
+  });
+}

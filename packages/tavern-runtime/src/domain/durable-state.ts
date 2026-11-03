@@ -142,6 +142,14 @@ export function controlEntryKindOf(name: unknown): ControlEntryKind | null {
   return null;
 }
 
+/**
+ * The key SillyTavern stores a card's saved Worldbook links under: its
+ * avatar file name, which is the Binding's character ID, without the extension.
+ */
+export function workshopTavernCharacterLinkKey(characterId: string): string {
+  return characterId.replace(/\.[^/.]+$/u, '');
+}
+
 export function workshopTavernWorldbookName(installationId: string): string {
   return `${WORKSHOP_TAVERN_WORLD_BOOK_PREFIX}${lowercaseUuidV4Schema.parse(
     installationId,

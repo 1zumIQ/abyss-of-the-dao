@@ -98,13 +98,14 @@ export function safeFailureDiagnostic(
   };
 }
 
-/** The host write one apply step submits. */
+/** The host write one apply or maintenance step submits. */
 export type ApplyWriteTarget =
   | 'character-regexes'
   | 'character-scripts'
   | 'primary-worldbook'
   | 'managed-worldbook'
-  | 'character-binding';
+  | 'character-binding'
+  | 'worldbook-deletion';
 
 /**
  * What is known about one write: `confirmed` returned successfully,
@@ -164,6 +165,9 @@ export function applyVerificationEvidence(
   }
   return { status: 'failed', slot: null } as const;
 }
+
+/** A maintenance's final inspection that does not show its planned result. */
+export type MaintenanceVerificationEvidence = Readonly<{ status: 'mismatch'; slot: 'installations' }>;
 
 /**
  * Whether the captured Installation Ledger was read, absent or never
@@ -258,7 +262,7 @@ export function wireFailureEvidence(input: Readonly<{
   error?: unknown;
   ledger?: ReturnType<typeof capturedLedgerEvidence>;
   persistence?: ReturnType<typeof applyPersistenceEvidence>;
-  verification?: ReturnType<typeof applyVerificationEvidence>;
+  verification?: ReturnType<typeof applyVerificationEvidence> | MaintenanceVerificationEvidence;
 }>): WorkshopTavernFailureEvidenceV2 {
   const { persistence, verification } = input;
   return boundWorkshopTavernFailureEvidenceV2({
