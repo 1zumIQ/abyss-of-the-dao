@@ -73,9 +73,9 @@ describe('Workshop owner bridge installation maintenance', () => {
         'malformed',
       ],
       characters: [
-        { avatar: 'alice.png', name: 'Alice' },
-        { avatar: 'bob.png', name: 'Bob' },
-        { avatar: 'carol.png', name: 'Carol' },
+        { avatar: 'alice.png', name: 'Alice', data: { extensions: { world: 'Alice lore' } } },
+        { avatar: 'bob.png', name: 'Bob', data: { extensions: {} } },
+        { avatar: 'carol.png', name: 'Carol', data: {} },
       ],
     });
     const describe = bridge.describeWorkshopCharacterLinks as (input: unknown) => Promise<unknown>;
@@ -89,6 +89,35 @@ describe('Workshop owner bridge installation maintenance', () => {
       complete: true,
     });
     await expect(describe({ characterIds: 'bob.png' })).rejects.toThrow();
+  });
+
+  it('includes primary Workshop links and stays incomplete while a card\'s primary link is unknown', async () => {
+    const characters = [
+      { avatar: 'alice.png', name: 'Alice', data: { extensions: { world: `${prefix}a` } } },
+      { avatar: 'erin.png', name: 'Erin', data: { extensions: { world: `${prefix}b` } } },
+    ];
+    const describe = (page: ReturnType<typeof tavernPage>) => (
+      page.bridge.describeWorkshopCharacterLinks as (input: unknown) => Promise<unknown>
+    )({ characterIds: [] });
+
+    await expect(describe(tavernPage({
+      charLore: [{ name: 'erin', extraBooks: [`${prefix}c`] }],
+      characters,
+    }))).resolves.toEqual({
+      cards: [
+        { characterKey: 'erin', characterId: 'erin.png', displayName: 'Erin', worldbookNames: [`${prefix}c`, `${prefix}b`] },
+        { characterKey: 'alice', characterId: 'alice.png', displayName: 'Alice', worldbookNames: [`${prefix}a`] },
+      ],
+      complete: true,
+    });
+    for (const unknownPrimary of [
+      { avatar: 'frank.png', name: 'Frank', shallow: true, data: { extensions: {} } },
+      { avatar: 'frank.png', name: 'Frank' },
+      { avatar: 'frank.png', name: 'Frank', data: { extensions: { world: 7 } } },
+    ]) {
+      await expect(describe(tavernPage({ characters: [...characters, unknownPrimary] })))
+        .resolves.toMatchObject({ complete: false });
+    }
   });
 
   it('deletes an unchanged Workshop book and confirms it left the persisted index', async () => {
