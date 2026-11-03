@@ -145,13 +145,17 @@ or immutable Scripts CDN release ID. Supply the source revision and original
 publication time from the deployment record and its matching build artifacts:
 
 ```bash
-pnpm --filter @daoyuan/wiki sentry:release:reconcile --target production --version <event-release-id> --commit <deployed-commit-sha> --deployed-at <original-publication-time> --dry-run
+pnpm -s daoyuan sentry reconcile --target production --version <event-release-id> --commit <deployed-commit-sha> --deployed-at <original-publication-time>
 ```
 
-Remove `--dry-run` only for an explicitly authorized metadata write. The exact
+Add `--apply` only for an explicitly authorized metadata write. The exact
 commit is sent to Sentry, so no checkout switch or shallow-history repair is
-needed. The original publication time is required. Dry-run validates inputs
-without credentials or writes. Reconciliation adds a deploy record without
+needed. The original publication time is required. Without `--apply` the
+command validates inputs and resolves the Sentry credential without writing, so
+a passing plan means the write can authenticate; a missing credential reports
+`blocked`. The legacy shim takes the same flags with `--dry-run` instead, and
+its dry run needs no credential:
+`pnpm --filter @daoyuan/wiki sentry:release:reconcile … --dry-run`. Reconciliation adds a deploy record without
 republishing, so first check that the matching environment/publication record
 is absent. Reconcile each missing producer identity separately.
 
@@ -202,6 +206,8 @@ Before publishing, check the focused build/release and error-privacy tests,
 `pnpm check`, and `pnpm build:cloudflare`. A remote-build preparation can be run
 locally with the same public build inputs and a local upload credential; it
 builds and injects artifacts without deploying or uploading them to Sentry.
+`pnpm -s daoyuan auth check` reports whether the Sentry credential, Wrangler
+login and GitHub CLI are available before a release.
 
 After the next authorized deployment, trigger a new error from each enabled
 producer and inspect its exact event release, matching commit and environment

@@ -149,6 +149,10 @@ CHARACTER_CREATOR_ARTIFACT_DIR="$PWD/artifacts/character-creator/acceptance" \
   pnpm --filter @daoyuan/character-creator test:e2e:http-crypto
 ```
 
+This acceptance build keeps the legacy script because it needs the fixture
+origin `https://workshop.example`; `daoyuan creator build` accepts only a
+deployment target's origin.
+
 Behavior E2E lives in `packages/character-creator/e2e` and consumes the existing
 Scripts build outputs; [the suite README](../../packages/character-creator/e2e/README.md)
 documents opening, visual and HTTP acceptance. Scripts retains fixture
@@ -160,8 +164,20 @@ normal build, release and import workflow to receive changes.
 
 ## Build
 
-Run at the repository root with an absolute output path; pnpm filter resolves a
-relative path under `apps/scripts`:
+`--target` binds the Workshop origin of that environment, so the artifact cannot
+be built against the wrong one. `--out-dir` is relative to the repository root;
+without it the artifact is written into the CLI run directory and its path is
+returned as `artifactPath`:
+
+```sh
+pnpm -s daoyuan creator build --target production \
+  --out-dir artifacts/character-creator/prod \
+  --skip-debug
+```
+
+The legacy script takes the origin explicitly. Run it at the repository root
+with an absolute output path; pnpm filter resolves a relative path under
+`apps/scripts`:
 
 ```sh
 pnpm build:character-creator \
