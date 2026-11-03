@@ -11,8 +11,14 @@ function tavernPage(input: Readonly<{
   characters?: readonly unknown[];
   worldbooks?: Record<string, unknown>;
   deleteWorldbook?: (name: string) => unknown;
+  saveWorldInfo?: boolean;
 }>) {
   const worldbooks = { ...input.worldbooks };
+  const listeners = new Map<string, (...args: unknown[]) => void>();
+  const saveWorldInfo = vi.fn(async (name: string, data: unknown) => {
+    worldbooks[name] = structuredClone(data);
+    listeners.get('worldinfo_updated')?.(name, structuredClone(data));
+  });
   const fetch = vi.fn(async (pathname: string, init?: Readonly<{ body?: string }>) => {
     if (pathname === '/api/settings/get') {
       return {
@@ -43,12 +49,17 @@ function tavernPage(input: Readonly<{
     selectCharacterById: vi.fn(async () => undefined),
     reloadCurrentChat: vi.fn(async () => undefined),
     saveSettingsDebounced: vi.fn(),
+    ...(input.saveWorldInfo === true ? { saveWorldInfo, reloadWorldInfoEditor: vi.fn() } : {}),
   };
   const source = {
     document,
     fetch,
-    eventOn: vi.fn(),
-    eventRemoveListener: vi.fn(),
+    eventOn: vi.fn((event: string, listener: (...args: unknown[]) => void) => {
+      listeners.set(event, listener);
+    }),
+    eventRemoveListener: vi.fn((event: string) => {
+      listeners.delete(event);
+    }),
     setCurrentCharLorebooks: vi.fn(),
     getCurrentCharacterId: vi.fn(() => 'alice.png'),
     getCurrentCharacterName: vi.fn(() => 'Alice'),
@@ -59,7 +70,7 @@ function tavernPage(input: Readonly<{
     ...(input.deleteWorldbook === undefined && input.worldbooks === undefined ? {} : { deleteWorldbook }),
     SillyTavern: { getContext: () => context },
   } as unknown as Window;
-  return { bridge: createWorkshopTavernOwnerBridge(source), fetch, deleteWorldbook, worldbooks };
+  return { bridge: createWorkshopTavernOwnerBridge(source), fetch, deleteWorldbook, saveWorldInfo, worldbooks };
 }
 
 describe('Workshop owner bridge installation maintenance', () => {
@@ -135,6 +146,36 @@ describe('Workshop owner bridge installation maintenance', () => {
     await remove(`${prefix}e`, requireCanonicalJson(book));
     expect(page.deleteWorldbook).toHaveBeenCalledWith(`${prefix}e`);
     expect(Object.keys(page.worldbooks)).toEqual(['Personal notes']);
+  });
+
+  it('detaches by removing only the Binding entry from the stored raw book', async () => {
+    const binding = { uid: 0, comment: 'DaoYuan Workshop · Character Binding', extra: { daoyuanWorkshop: 'binding' } };
+    const ledger = { uid: 1, comment: 'DaoYuan Workshop · Installation Ledger', extra: { daoyuanWorkshop: 'ledger' } };
+    const custom = {
+      uid: 2,
+      comment: 'Edited entry',
+      characterFilter: { names: ['Bob'], isExclude: false },
+      addMemo: true,
+      extra: { otherExtension: { kept: true } },
+    };
+    const book = { entries: { 0: binding, 1: ledger, 2: custom, 3: 'unusable item' }, originalData: { kept: 1 } };
+    const page = tavernPage({ worldbooks: { [`${prefix}e`]: book }, saveWorldInfo: true });
+    const detach = page.bridge.detachWorkshopWorldbookBinding as (name: unknown, expected: unknown) => Promise<void>;
+
+    await expect(detach(`${prefix}e`, requireCanonicalJson({ entries: {} }))).rejects.toMatchObject({
+      code: 'DAOYUAN_WORKSHOP_MUTATION_CONFLICT',
+    });
+    expect(page.saveWorldInfo).not.toHaveBeenCalled();
+
+    await detach(`${prefix}e`, requireCanonicalJson(book));
+    expect(page.worldbooks[`${prefix}e`]).toEqual({
+      entries: { 1: ledger, 2: custom, 3: 'unusable item' },
+      originalData: { kept: 1 },
+    });
+  });
+
+  it('offers detach only when SillyTavern can save Worldbooks', () => {
+    expect(tavernPage({}).bridge).not.toHaveProperty('detachWorkshopWorldbookBinding');
   });
 
   it('reports a deletion Helper did not perform', async () => {

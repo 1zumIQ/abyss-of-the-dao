@@ -82,7 +82,7 @@ class MaintenanceAdapter implements WorkshopTavernAdapter {
   unreadable = new Set<string>();
   /** Other cards: avatar → display name and saved Workshop links. */
   cards = new Map<string, Readonly<{ name: string; links: string[] }>>([['bob.png', { name: 'Bob', links: [] }]]);
-  installationMaintenance = { characterLinks: true, deleteWorldbook: true };
+  installationMaintenance = { characterLinks: true, detachWorldbookBinding: true, deleteWorldbook: true };
   readonly calls: string[] = [];
   onWrite: ((call: string) => Promise<void> | void) | null = null;
   failRebind = false;
@@ -174,6 +174,17 @@ class MaintenanceAdapter implements WorkshopTavernAdapter {
       throw new WorkshopTavernMutationConflictError();
     }
     this.books.set(name, clone([...entries]));
+  }
+
+  /** Removes only the Binding entries, as the owner does on the raw book. */
+  async detachWorldbookBinding(name: string, expected: WorkshopTavernWorldbookProjection) {
+    this.calls.push(`detach:${name}`);
+    await this.onWrite?.(`detach:${name}`);
+    const entries = this.books.get(name);
+    if (entries === undefined || JSON.stringify(entries) !== expected.rawFingerprint) {
+      throw new WorkshopTavernMutationConflictError();
+    }
+    this.books.set(name, entries.filter((entry) => entry.name !== WORKSHOP_TAVERN_BINDING_ENTRY_NAME));
   }
 
   async rebindCurrentCharacter(
@@ -530,7 +541,7 @@ describe('Workshop Tavern installation maintenance', () => {
 
   it('narrows to the current card and blocks deletion without every card\'s links', async () => {
     const adapter = new MaintenanceAdapter();
-    adapter.installationMaintenance = { characterLinks: false, deleteWorldbook: true };
+    adapter.installationMaintenance = { characterLinks: false, detachWorldbookBinding: true, deleteWorldbook: true };
     adapter.books.set(names.b, [binding(ids.b, 'bob.png'), ledger(ids.b)]);
     const { inspect } = await connect(adapter);
     const inspection = await inspect();
@@ -602,7 +613,7 @@ describe('Workshop Tavern installation maintenance', () => {
       previewId: prepared.previewId,
       planHash: prepared.planHash,
     });
-    expect(adapter.calls).toEqual([`replace:${names.a}`, 'rebind', `delete:${names.e}`]);
+    expect(adapter.calls).toEqual([`detach:${names.a}`, 'rebind', `delete:${names.e}`]);
     expect(harness.emitted.slice(start).map((message) => (
       message.type === 'apply-state' ? message.state : message.type
     ))).toEqual(['preflight', 'mutating', 'verifying', 'maintenance-result']);
@@ -732,7 +743,7 @@ describe('Workshop Tavern installation maintenance', () => {
     ]);
     if (prepared.type !== 'maintenance-prepared') throw new TypeError(JSON.stringify(prepared));
     adapter.onWrite = async (call) => {
-      if (!call.startsWith('replace:')) return;
+      if (!call.startsWith('detach:')) return;
       adapter.characterId = 'bob.png';
       await harness.controller.handleCharacterChange(harness.emit);
     };
@@ -742,7 +753,7 @@ describe('Workshop Tavern installation maintenance', () => {
       previewId: prepared.previewId,
       planHash: prepared.planHash,
     })).toMatchObject({ type: 'session-invalidated', reason: 'character-changed' });
-    expect(adapter.calls).toEqual([`replace:${names.a}`]);
+    expect(adapter.calls).toEqual([`detach:${names.a}`]);
     expect(harness.emitted).toContainEqual(expect.objectContaining({
       type: 'failure',
       actionId: 'action_apply_0001',

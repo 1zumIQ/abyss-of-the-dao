@@ -513,7 +513,7 @@ class FakeAdapter implements WorkshopTavernAdapter {
     });
   }
 
-  readonly installationMaintenance = { characterLinks: false, deleteWorldbook: false } as const;
+  readonly installationMaintenance = { characterLinks: false, detachWorldbookBinding: false, deleteWorldbook: false } as const;
 
   /** Every fixture book is a Workshop book; maintenance reads them like the ownership scan. */
   async scanInstallations() {
@@ -530,6 +530,10 @@ class FakeAdapter implements WorkshopTavernAdapter {
 
   async describeCharacterLinks(): Promise<never> {
     throw new Error('Fixture character links are unavailable');
+  }
+
+  async detachWorldbookBinding(): Promise<void> {
+    throw new Error('Fixture cannot detach Worldbooks');
   }
 
   async deleteWorldbook(): Promise<void> {
