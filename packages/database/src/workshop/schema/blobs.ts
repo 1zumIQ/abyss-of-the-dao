@@ -175,7 +175,10 @@ export const workshopImageUploadIntents = pgTable('workshop_image_upload_intents
   ),
   check(
     'workshop_upload_intents_deadline',
-    sql`${table.uploadDeadlineAt} = ${table.createdAt} + interval '3 minutes'
+    // Only the maintenance backfill's synthetic entry uploads stay open a day.
+    sql`(${table.uploadDeadlineAt} = ${table.createdAt} + interval '3 minutes'
+        or (${table.resourceKind} in ('regex_entry', 'script_entry')
+          and ${table.uploadDeadlineAt} = ${table.createdAt} + interval '24 hours'))
       and (${table.readyAt} is null
         or ${table.readyAt} < ${table.uploadDeadlineAt})
       and (${table.attachedAt} is null

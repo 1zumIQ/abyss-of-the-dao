@@ -1,9 +1,14 @@
-import { createHash } from 'node:crypto';
-
-import { scheduleReleasedEntryContentObjects } from '@daoyuan/assets/server/drizzle-entry-content-references';
-import type { WorkshopBlobStorePort } from '@daoyuan/blob/workshop';
-import { buildPrivateEntryContentBlobPathname } from '@daoyuan/blob/workshop';
-import { scheduleAssetExpiryCleanup } from '@daoyuan/database/workshop/cleanup-outbox';
+import {
+  attachBackfillEntryContentUpload,
+  enterEntryContentBackfill,
+  storeBackfillEntryContentResource,
+  type EntryContentBackfillStore,
+} from '@daoyuan/assets/server/drizzle-entry-content-backfill';
+import {
+  entryContentReferenceRows as referenceRows,
+  scheduleReleasedEntryContentObjects,
+  type EntryContentBinding as Binding,
+} from '@daoyuan/assets/server/drizzle-entry-content-references';
 import type {
   WorkshopDatabaseEnvironment,
   WorkshopDatabaseExecutor,
@@ -13,13 +18,11 @@ import {
   workshopAuthoringDrafts,
   workshopAuthoringDraftSlices,
   workshopDraftEntryContentReferences,
-  workshopImageUploadIntents,
   workshopPackageReleaseAuthoringSnapshots,
   workshopPackageReleases,
   workshopPackages,
   workshopPackageVersionWorkflows,
   workshopPrivateImageObjects,
-  workshopProfileUsage,
   workshopReleaseEntryContentReferences,
   workshopSubmissionEntryContentReferences,
   workshopSubmissions,
@@ -28,14 +31,10 @@ import {
   workshopValidationSnapshotEntryContentReferences,
   workshopValidationSnapshots,
 } from '@daoyuan/database/workshop/schema';
-import { WORKSHOP_ENTRY_CONTENT_PROFILE } from '@daoyuan/domain/assets/entry-content';
 import {
-  WORKSHOP_ENTRY_CONTENT_MAX_BYTES,
-  WORKSHOP_ENTRY_CONTENT_MEDIA_TYPE,
   isWorkshopEntryResourceKind,
   parseEntryContentResource,
   seedWorkshopEntryResourceMetadata,
-  type EntryContentSourceV1,
   type WorkshopEntryResourceKind,
 } from '@daoyuan/domain/entry-content/resource';
 import { collectDraftEntryContentSources, legacyAuthoringDraftCodecV3 } from '@daoyuan/domain/mod-content/draft';
@@ -78,12 +77,9 @@ const LOCATIONS: readonly EntryContentBackfillLocation[] = [
   'release_authoring_snapshot',
 ];
 
-const RESOURCE_KIND = { regex: 'regex_entry', script: 'script_entry' } as const;
-const UPLOAD_DEADLINE_MS = 3 * 60 * 1000;
-
 export type EntryContentBackfillDependencies = Readonly<{
   execute: WorkshopDatabaseExecutor;
-  privateStore: Pick<WorkshopBlobStorePort<'private'>, 'put'>;
+  privateStore: EntryContentBackfillStore['privateStore'];
   environment: WorkshopDatabaseEnvironment;
   now?: () => Date;
   generateId: () => string;
@@ -329,18 +325,6 @@ function markFrozenRecord(
   return { envelope: marked, bindings };
 }
 
-type Binding = Readonly<{ type: WorkshopEntryResourceKind; source: Pick<EntryContentSourceV1, 'privateObjectId' | 'blobId'> }>;
-
-function referenceRows(packageRecordId: string, bindings: ReadonlyMap<string, Binding>) {
-  return [...bindings].map(([entryId, binding]) => ({
-    entryId: entryId.slice('entry_'.length),
-    packageRecordId,
-    privateObjectId: binding.source.privateObjectId,
-    blobId: binding.source.blobId,
-    resourceKind: RESOURCE_KIND[binding.type],
-  }));
-}
-
 function draftReference(entry: InlineEntry, resource: Resource) {
   const metadata = metadataOf(entry);
   return {
@@ -470,10 +454,9 @@ async function readPackageOwner(db: WorkshopDatabaseTransaction, packageRecordId
 }
 
 /**
- * Stores one resource through the upload lifecycle: a reserved synthetic
- * intent with its expiry handoff, a planned object, the verified R2 write,
- * then activation. The intent is attached by the conversion transaction; if
- * that never commits, the scheduled expiry releases the unreferenced object.
+ * Stores one resource through the Assets upload lifecycle. The synthetic
+ * upload is attached by the conversion transaction; if that never commits,
+ * the scheduled expiry releases the unreferenced object.
  */
 async function storeResource(
   dependencies: EntryContentBackfillDependencies,
@@ -481,106 +464,23 @@ async function storeResource(
   owner: PackageOwner,
   resource: Resource,
 ): Promise<'created' | 'reused'> {
-  const now = dependencies.now ?? (() => new Date());
-  const pathname = buildPrivateEntryContentBlobPathname({ packageRecordId, sha256: resource.sha256 });
-  const blobId = `sha256:${resource.sha256}`;
-  const planned = await read(dependencies, async (tx) => {
-    const [existing] = await tx.select().from(workshopPrivateImageObjects).where(and(
-      eq(workshopPrivateImageObjects.environment, dependencies.environment),
-      eq(workshopPrivateImageObjects.packageRecordId, packageRecordId),
-      eq(workshopPrivateImageObjects.resourceKind, RESOURCE_KIND[resource.type]),
-      eq(workshopPrivateImageObjects.sha256, resource.sha256),
-      inArray(workshopPrivateImageObjects.state, ['planned', 'active', 'pending_delete']),
-    )).for('update');
-    if (existing) {
-      if (existing.state !== 'active' || existing.quotaReleasedAt !== null) {
-        throw new Error(`Entry-content object ${existing.privateObjectId} is busy (${existing.state})`);
-      }
-      resource.source = { privateObjectId: existing.privateObjectId, blobId, byteLength: resource.byteLength };
-      return null;
-    }
-    const createdAt = now();
-    const uploadIntentId = dependencies.generateId();
-    const privateObjectId = dependencies.generateId();
-    const uploadDeadlineAt = new Date(createdAt.getTime() + UPLOAD_DEADLINE_MS);
-    const [usage] = await tx.select().from(workshopProfileUsage)
-      .where(eq(workshopProfileUsage.profileId, owner.ownerProfileId)).for('update');
-    if (!usage) throw new Error('The package owner has no usage ledger');
-    await tx.insert(workshopImageUploadIntents).values({
-      uploadIntentId,
-      clientRequestId: dependencies.generateId(),
-      ownerProfileId: owner.ownerProfileId,
-      packageRecordId,
-      draftId: owner.draftId,
-      environment: dependencies.environment,
-      resourceKind: RESOURCE_KIND[resource.type],
-      declaredByteLength: resource.byteLength,
-      declaredMediaType: WORKSHOP_ENTRY_CONTENT_MEDIA_TYPE,
-      reservedBytes: resource.byteLength,
-      privateObjectId,
-      uploadDeadlineAt,
-      createdAt,
-      updatedAt: createdAt,
-    });
-    await scheduleAssetExpiryCleanup(tx, { outboxId: dependencies.generateId(), uploadIntentId, availableAt: uploadDeadlineAt });
-    const leaseId = dependencies.generateId();
-    await tx.update(workshopImageUploadIntents).set({
-      state: 'processing', leaseId, leaseAcquiredAt: createdAt, attemptCount: 1, updatedAt: createdAt,
-    }).where(eq(workshopImageUploadIntents.uploadIntentId, uploadIntentId));
-    await tx.insert(workshopPrivateImageObjects).values({
-      privateObjectId,
-      sourceUploadIntentId: uploadIntentId,
-      ownerProfileId: owner.ownerProfileId,
-      packageRecordId,
-      environment: dependencies.environment,
-      resourceKind: RESOURCE_KIND[resource.type],
-      state: 'planned',
-      pathname,
-      blobId,
-      sha256: resource.sha256,
-      mimeType: WORKSHOP_ENTRY_CONTENT_MEDIA_TYPE,
-      normalizerVersion: WORKSHOP_ENTRY_CONTENT_PROFILE,
-      byteLength: resource.byteLength,
-      entryContentVersion: resource.contentVersion,
-      createdAt,
-      updatedAt: createdAt,
-    });
-    // The reservation becomes canonical object bytes, as a planned upload's does.
-    await tx.update(workshopProfileUsage).set({
-      unpublishedPrivateBlobBytes: usage.unpublishedPrivateBlobBytes + resource.byteLength,
-      updatedAt: createdAt,
-    }).where(eq(workshopProfileUsage.profileId, owner.ownerProfileId));
-    await tx.update(workshopImageUploadIntents).set({ reservedBytes: 0, quotaReleasedAt: createdAt, updatedAt: createdAt })
-      .where(eq(workshopImageUploadIntents.uploadIntentId, uploadIntentId));
-    return { uploadIntentId, privateObjectId };
+  const stored = await storeBackfillEntryContentResource({
+    runTransaction: (operation) => read(dependencies, operation),
+    privateStore: dependencies.privateStore,
+    environment: dependencies.environment,
+    now: dependencies.now ?? (() => new Date()),
+    generateId: dependencies.generateId,
+  }, {
+    packageRecordId,
+    ownerProfileId: owner.ownerProfileId,
+    draftId: owner.draftId,
+    type: resource.type,
+    canonicalBytes: Buffer.from(resource.canonicalJson, 'utf8'),
+    contentVersion: resource.contentVersion,
   });
-  if (!planned) return 'reused';
-
-  const written = await dependencies.privateStore.put({
-    pathname,
-    body: Buffer.from(resource.canonicalJson, 'utf8'),
-    contentType: WORKSHOP_ENTRY_CONTENT_MEDIA_TYPE,
-    cacheControlMaxAge: 0,
-    maximumSizeInBytes: WORKSHOP_ENTRY_CONTENT_MAX_BYTES,
-    expectedSha256: resource.sha256,
-  });
-  if (written.pathname !== pathname || written.etag.length === 0
-    || (written.verifiedSha256 !== undefined && written.verifiedSha256 !== resource.sha256)) {
-    throw new Error(`The entry-content write for ${pathname} was not verified`);
-  }
-  await read(dependencies, async (tx) => {
-    const completedAt = now();
-    await tx.update(workshopPrivateImageObjects).set({
-      state: 'active', blobUrl: written.url, etag: written.etag, unreferencedAt: completedAt, updatedAt: completedAt,
-    }).where(and(eq(workshopPrivateImageObjects.privateObjectId, planned.privateObjectId), eq(workshopPrivateImageObjects.state, 'planned')));
-    await tx.update(workshopImageUploadIntents).set({
-      state: 'ready', resolvedPrivateObjectId: planned.privateObjectId, readyAt: completedAt,
-      leaseId: null, leaseAcquiredAt: null, updatedAt: completedAt,
-    }).where(eq(workshopImageUploadIntents.uploadIntentId, planned.uploadIntentId));
-  });
-  resource.source = { privateObjectId: planned.privateObjectId, blobId, byteLength: resource.byteLength };
-  resource.createdIntentId = planned.uploadIntentId;
-  return 'created';
+  resource.source = stored.source;
+  if (stored.uploadIntentId !== null) resource.createdIntentId = stored.uploadIntentId;
+  return stored.status;
 }
 
 /** Whether two reads of a package's rows are the same, timestamps included. */
@@ -695,7 +595,7 @@ async function convertPackage(
   }
 
   await read(dependencies, async (tx) => {
-    await tx.execute(sql`select set_config('daoyuan.workshop_entry_content_backfill', 'on', true)`);
+    await enterEntryContentBackfill(tx);
     const rows = await readLegacyRows(tx, packageRecordId);
     if (!sameRows(rows, loaded)) throw new Error('The package changed during the backfill; rerun it');
     for (const draft of rows.drafts) await convertDraft(tx, packageRecordId, draft, rows.slices, resources, totals);
@@ -734,21 +634,12 @@ async function convertPackage(
     const attachedAt = (dependencies.now ?? (() => new Date()))();
     for (const resource of resources.values()) {
       if (!resource.createdIntentId) continue;
-      const [attached] = await tx.update(workshopImageUploadIntents).set({
-        state: 'attached',
-        attachmentFingerprint: createHash('sha256').update(`entry-content-backfill:${resource.createdIntentId}`).digest('hex'),
-        attachedEntryId: firstEntryOf(loaded, resource),
-        attachedDraftRevision: owner.draftRevision,
+      await attachBackfillEntryContentUpload(tx, {
+        uploadIntentId: resource.createdIntentId,
+        entryId: firstEntryOf(loaded, resource),
+        draftRevision: owner.draftRevision,
         attachedAt,
-        updatedAt: attachedAt,
-      }).where(and(
-        eq(workshopImageUploadIntents.uploadIntentId, resource.createdIntentId),
-        eq(workshopImageUploadIntents.state, 'ready'),
-        sql`${workshopImageUploadIntents.uploadDeadlineAt} > clock_timestamp()`,
-      )).returning({ uploadIntentId: workshopImageUploadIntents.uploadIntentId });
-      // A late attachment leaves the intent to its scheduled expiry, which
-      // keeps an object that is now referenced.
-      void attached;
+      });
     }
     // A body only a shadowed Draft base or slice held retains nothing, as in
     // the image lifecycle; its object enters the existing GC handoff.
@@ -757,12 +648,17 @@ async function convertPackage(
 }
 
 function firstEntryOf(rows: LegacyRows, resource: Resource): string {
-  const entry = collectPackageEntries(rows).find((candidate) => resourceOf(candidate).key === resource.key)!;
-  return entry.entryId.slice('entry_'.length);
+  return collectPackageEntries(rows).find((candidate) => resourceOf(candidate).key === resource.key)!.entryId;
 }
 
 function emptyTotals(): ConversionTotals {
   return Object.fromEntries(LOCATIONS.map((location) => [location, { rows: 0, entries: 0, bytesBefore: 0, bytesAfter: 0 }])) as ConversionTotals;
+}
+
+/** The failure and its database cause, which a wrapped query error carries. */
+function failureReason(error: unknown): string {
+  if (!(error instanceof Error)) return String(error);
+  return error.cause instanceof Error ? `${error.message}: ${error.cause.message}` : error.message;
 }
 
 /** Converts up to `maxPackages` packages; failures are reported and leave their rows unchanged. */
@@ -781,7 +677,7 @@ export async function applyEntryContentBackfill(
       await convertPackage(dependencies, packageRecordId, totals, objects);
       convertedPackages.push(packageRecordId);
     } catch (error) {
-      failedPackages.push({ packageRecordId, reason: error instanceof Error ? error.message : String(error) });
+      failedPackages.push({ packageRecordId, reason: failureReason(error) });
     }
   }
   const remaining = await read(dependencies, countLocations);
