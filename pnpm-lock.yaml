@@ -2062,6 +2062,9 @@ importers:
 
   packages/data:
     dependencies:
+      '@daoyuan/cli':
+        specifier: workspace:*
+        version: link:../../tooling/cli
       '@daoyuan/content':
         specifier: workspace:*
         version: link:../content
@@ -4491,6 +4494,18 @@ importers:
       '@daoyuan/cli':
         specifier: workspace:*
         version: link:../cli
+      '@daoyuan/data':
+        specifier: workspace:*
+        version: link:../../packages/data
+      '@daoyuan/notification-worker':
+        specifier: workspace:*
+        version: link:../../apps/notification-worker
+      '@daoyuan/response-store-tooling':
+        specifier: workspace:*
+        version: link:../response-store
+      '@daoyuan/scripts':
+        specifier: workspace:*
+        version: link:../../apps/scripts
       '@daoyuan/wiki':
         specifier: workspace:*
         version: link:../../apps/wiki
