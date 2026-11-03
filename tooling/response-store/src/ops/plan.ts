@@ -1,5 +1,6 @@
 import { readFile, writeFile } from 'node:fs/promises';
 
+import { formatJsonArtifact } from '@daoyuan/cli/operation';
 import { z } from 'zod';
 
 import { appSchema, targetSchema } from '../cloudflare';
@@ -25,28 +26,14 @@ export const retentionPlanSchema = z.strictObject({
 export type RetentionPlan = z.infer<typeof retentionPlanSchema>;
 
 export type RetentionCredentials = Readonly<{ accountId: string; token: string }>;
-export const RETENTION_CREDENTIAL_NAMES = ['CLOUDFLARE_ACCOUNT_ID', 'CLOUDFLARE_API_TOKEN'] as const;
-
-/** Both Cloudflare credentials from one source, or null when either is absent. */
-export function retentionCredentials(
-  environment: Readonly<Record<string, string | undefined>>,
-): RetentionCredentials | null {
-  const accountId = environment.CLOUDFLARE_ACCOUNT_ID;
-  const token = environment.CLOUDFLARE_API_TOKEN;
-  return accountId && token ? { accountId, token } : null;
-}
 
 export async function readRetentionPlan(path: string): Promise<RetentionPlan> {
   return retentionPlanSchema.parse(JSON.parse(await readFile(path, 'utf8')) as unknown);
 }
 
-export function serializeRetentionPlan(plan: RetentionPlan): string {
-  return `${JSON.stringify(plan, null, 2)}\n`;
-}
-
 /** Creates the plan file; an existing file is never overwritten. */
 export async function writeRetentionPlan(path: string, plan: RetentionPlan): Promise<void> {
-  await writeFile(path, serializeRetentionPlan(plan), { flag: 'wx' });
+  await writeFile(path, formatJsonArtifact(plan), { flag: 'wx' });
 }
 
 /** Per-class prefix totals; counts are lower bounds when a listing was bounded. */

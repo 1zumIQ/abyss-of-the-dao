@@ -2,7 +2,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { runCommand } from './command';
-import { formatCliFailure } from './failure';
+import { formatCliFailure, safeFailureCode } from './failure';
 import { describe, expect, it } from 'vitest';
 
 describe('CLI failure output', () => {
@@ -43,5 +43,18 @@ describe('CLI failure output', () => {
     const missing = runCommand(join(tmpdir(), 'daoyuan-missing-command'), ['deploy', 'private'], options);
     await expect(missing).rejects.toThrow(/^Command daoyuan-missing-command deploy could not start$/u);
     await expect(missing).rejects.toMatchObject({ cause: { code: 'ENOENT' } });
+  });
+});
+
+describe('safeFailureCode', () => {
+  const pattern = /^EXAMPLE_[A-Z_]+$/u;
+
+  it('keeps an allow-listed code or message and replaces anything else', () => {
+    expect(safeFailureCode(Object.assign(new Error('connect to db.internal'), { code: 'EXAMPLE_DOWN' }), pattern, 'FALLBACK'))
+      .toBe('EXAMPLE_DOWN');
+    expect(safeFailureCode(new Error('EXAMPLE_INVALID'), pattern, 'FALLBACK')).toBe('EXAMPLE_INVALID');
+    expect(safeFailureCode(new Error('password=hunter2'), pattern, 'FALLBACK')).toBe('FALLBACK');
+    expect(safeFailureCode('EXAMPLE_INVALID', pattern, 'FALLBACK')).toBe('FALLBACK');
+    expect(safeFailureCode(new Error('EXAMPLE_INVALID'), /^EXAMPLE_[A-Z_]+$/gu, 'FALLBACK')).toBe('EXAMPLE_INVALID');
   });
 });

@@ -30,12 +30,12 @@ describe('wiki.sentry.reconcile', () => {
       environment: { SENTRY_AUTH_TOKEN: 'sentry-test-token' },
     });
     const planned = await reconcile.run(input, context);
-    expect(planned).toMatchObject({ status: 'passed', data: { recorded: false, project: 'daoyuan-workshop-preview' } });
+    expect(planned).toMatchObject({ status: 'passed', data: { applied: false, project: 'daoyuan-workshop-preview' } });
     expect(JSON.stringify(planned)).not.toContain('sentry-test-token');
     expect(recordSentryRelease).not.toHaveBeenCalled();
     expect(steps.map((step) => step.name)).toEqual(['resolve-credentials', 'plan-release']);
 
-    await expect(reconcile.run({ ...input, apply: true }, context)).resolves.toMatchObject({ data: { recorded: true } });
+    await expect(reconcile.run({ ...input, apply: true }, context)).resolves.toMatchObject({ data: { applied: true } });
     expect(recordSentryRelease).toHaveBeenCalledWith(
       expect.objectContaining({ authToken: 'sentry-test-token' }),
       input.version,

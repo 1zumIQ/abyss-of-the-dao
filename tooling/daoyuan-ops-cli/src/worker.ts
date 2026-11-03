@@ -2,13 +2,15 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, join, relative } from 'node:path';
 
 import { formatCliFailure } from '@daoyuan/cli/failure';
-import type {
-  Operation,
-  OperationContext,
-  OperationReference,
-  OperationResult,
-  OperationStatus,
-  StepRecorder,
+import {
+  formatJsonArtifact,
+  type ArtifactWriter,
+  type Operation,
+  type OperationContext,
+  type OperationReference,
+  type OperationResult,
+  type OperationStatus,
+  type StepRecorder,
 } from '@daoyuan/cli/operation';
 
 import { inputJsonSchema } from './flags';
@@ -25,6 +27,21 @@ type Outcome = Readonly<{
   missing: readonly string[];
   debug?: OperationReference;
 }>;
+
+/** Run artifacts under the run directory, reported relative to the repository. */
+function artifactWriter(runDirectory: string, repositoryRoot: string): ArtifactWriter {
+  const write = async (name: string, content: string | Uint8Array) => {
+    const path = join(runDirectory, name);
+    await mkdir(dirname(path), { recursive: true });
+    await writeFile(path, content);
+    return relative(repositoryRoot, path);
+  };
+  return {
+    path: (name) => join(runDirectory, name),
+    write,
+    writeJson: (name, value) => write(name, formatJsonArtifact(value)),
+  };
+}
 
 /** Reads an outcome error structurally; module instances may differ across workspaces. */
 function outcomeOf(error: unknown): Outcome {
@@ -91,7 +108,7 @@ async function execute(start: WorkerStart): Promise<WorkerMessage> {
     };
   }
   const controller = new AbortController();
-  const deadline = setTimeout(() => controller.abort(new Error('Operation deadline exceeded')), start.timeoutMs);
+  const deadline = setTimeout(() => controller.abort(new Error('Operation deadline exceeded')), Math.max(0, start.deadline - Date.now()));
   deadline.unref();
   const context: OperationContext = {
     log: {
@@ -100,15 +117,7 @@ async function execute(start: WorkerStart): Promise<WorkerMessage> {
       error: (message) => console.error(message),
     },
     steps: createSteps(),
-    artifacts: {
-      path: (name) => join(start.runDirectory, name),
-      async write(name, content) {
-        const path = join(start.runDirectory, name);
-        await mkdir(dirname(path), { recursive: true });
-        await writeFile(path, content);
-        return relative(start.repositoryRoot, path);
-      },
-    },
+    artifacts: artifactWriter(start.runDirectory, start.repositoryRoot),
     signal: controller.signal,
     repositoryRoot: start.repositoryRoot,
     workspaceRoot: process.cwd(),
@@ -119,6 +128,9 @@ async function execute(start: WorkerStart): Promise<WorkerMessage> {
   clearTimeout(deadline);
   return { type: 'result', result, ...(process.exitCode ? { exitCode: Number(process.exitCode) } : {}) };
 }
+
+// A supervisor that dies without stopping the group must not leave a write running unobserved.
+process.once('disconnect', () => process.exit(1));
 
 process.once('message', (start: WorkerStart) => {
   void execute(start)

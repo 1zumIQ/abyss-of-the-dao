@@ -6,6 +6,7 @@ export default {
     'cli.credentials': ['cli.operation', 'cli.target'],
     'cli.operation-testing': ['cli.operation'],
     'cli.failure': ['monitoring.redaction'],
+    'cli.target': ['cli.operation'],
   },
   srcTopLevelRoots: ['tooling/cli/src'],
   strictSourceRoots: ['tooling/cli/src'],

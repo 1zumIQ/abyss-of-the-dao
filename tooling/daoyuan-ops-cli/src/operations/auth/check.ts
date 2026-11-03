@@ -23,8 +23,9 @@ export default defineOperation(authCheckContract, async (_input, context) => {
       await context.steps.run(name, async () => {
         try {
           await check();
-        } catch (error) {
-          throw blocked(`${name} credentials are not ready`, { cause: error });
+        } catch {
+          // Provider output can echo credentials; the run log keeps the tool's own output.
+          throw blocked(`${name} credentials are not ready`);
         }
       });
       providers[name] = true;

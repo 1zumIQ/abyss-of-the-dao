@@ -31,8 +31,8 @@ export type WikiSentryReleaseReconciliationResult = Readonly<{
   version: string;
   commit: string;
   deployedAt: string;
-  /** False for a dry run, which writes nothing to Sentry. */
-  recorded: boolean;
+  /** True only when the release was written to Sentry; a dry run writes nothing. */
+  applied: boolean;
 }>;
 
 type SentryUploadConfiguration = Awaited<ReturnType<typeof readSentryUploadConfiguration>>;
@@ -65,7 +65,7 @@ export async function reconcileWikiSentryRelease(
   const result = { target: request.target, version: request.version, commit: request.commit, deployedAt };
   if (request.dryRun) {
     console.info(`Would register ${request.target} Sentry release ${request.version} at ${request.commit}, deployed at ${deployedAt}`);
-    return { ...result, recorded: false };
+    return { ...result, applied: false };
   }
   await record(
     await readConfiguration(),
@@ -74,7 +74,7 @@ export async function reconcileWikiSentryRelease(
     { commit: request.commit, deployedAt: request.deployedAt },
   );
   console.info(`Registered ${request.target} Sentry release ${request.version} at ${request.commit}, deployed at ${deployedAt}`);
-  return { ...result, recorded: true };
+  return { ...result, applied: true };
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

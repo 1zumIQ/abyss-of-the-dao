@@ -10,5 +10,5 @@ export default defineOperation(wikiDeployCheckContract, async ({ target }, conte
   const options = { environment: context.environment, runCommand, projectRoot: context.workspaceRoot };
   await context.steps.run('build', () => runWikiWrangler(target, 'build', options));
   const result = await context.steps.run('dry-run-upload', () => runWikiWrangler(target, 'check', options));
-  return { status: 'passed', data: { app: 'wiki', target, worker: result.worker, dryRun: true } };
+  return { status: 'passed', data: { app: 'wiki', target, worker: result.worker } };
 });

@@ -1,5 +1,6 @@
 import { runCommand } from '@daoyuan/cli/command';
 import { blocked, defineOperation } from '@daoyuan/cli/operation';
+import { targetEnvironmentFileName } from '@daoyuan/cli/target';
 
 import { runWorkshopDeployment } from '../../deployment/run';
 import { readCloudflareDeploymentInput } from '../../environment/cloudflare-environment';
@@ -28,7 +29,7 @@ export default defineOperation(workshopDeployCheckContract, async ({ target }, c
       // Parser errors other than the variable list (an empty origin's URL
       // TypeError) can carry the offending value, so they are not chained.
       throw blocked(`Workshop ${target} Cloudflare deployment input is incomplete or invalid`, {
-        missing: invalidWorkshopDeploymentVariables(error) ?? [`apps/workshop/.env.cloudflare.${target}`],
+        missing: invalidWorkshopDeploymentVariables(error) ?? [targetEnvironmentFileName('apps/workshop', 'cloudflare', target)],
       });
     }
   });
@@ -39,5 +40,5 @@ export default defineOperation(workshopDeployCheckContract, async ({ target }, c
     monorepoRoot: context.repositoryRoot,
     runCommand,
   }));
-  return { status: 'passed', data: { app: 'workshop', target, dryRun: true } };
+  return { status: 'passed', data: { app: 'workshop', target } };
 });

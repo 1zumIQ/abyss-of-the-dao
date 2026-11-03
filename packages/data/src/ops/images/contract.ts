@@ -22,7 +22,7 @@ function requireOneVersionSelection(input: Readonly<{ versions?: readonly string
 }
 
 export const imagesVerifyContract = defineOperationContract({
-  id: 'data.assets.images-verify',
+  id: 'data.images.verify',
   summary: 'Verify catalog image definitions against R2 objects and content (read-only)',
   input: z.strictObject(versionSelection).superRefine(requireOneVersionSelection),
   mutating: false,
@@ -31,7 +31,7 @@ export const imagesVerifyContract = defineOperationContract({
 });
 
 export const imagesSyncContract = defineOperationContract({
-  id: 'data.assets.images-sync',
+  id: 'data.images.sync',
   summary: 'Upload missing catalog image assets to R2 and update the image manifest',
   input: z.strictObject({
     ...versionSelection,
@@ -44,7 +44,7 @@ export const imagesSyncContract = defineOperationContract({
 });
 
 export const imagesCleanContract = defineOperationContract({
-  id: 'data.assets.images-clean',
+  id: 'data.images.clean',
   summary: 'Clean R2 images the current image manifest no longer references',
   input: z.strictObject({
     directory: z.string().min(1).optional()

@@ -1,8 +1,13 @@
+import { safeFailureCode } from '@daoyuan/cli/failure';
 import { defineOperation, failed } from '@daoyuan/cli/operation';
 
 import { runWorkshopRoleGrant } from '../../identity/grant-role';
 import { dbGrantRoleContract } from './contract';
-import { checkWorkshopAdministratorTarget, workshopDatabaseEnvironment, workshopFailureCode } from './environment';
+import {
+  checkWorkshopAdministratorTarget,
+  WORKSHOP_FAILURE_CODE,
+  workshopDatabaseEnvironment,
+} from './environment';
 
 export default defineOperation(dbGrantRoleContract, async ({ target, publisherId, role, apply }, context) => {
   const environment = await context.steps.run(
@@ -10,12 +15,12 @@ export default defineOperation(dbGrantRoleContract, async ({ target, publisherId
     async () => workshopDatabaseEnvironment(context, target, role === 'admin' ? 'db:grant-admin' : 'db:grant-moderator'),
   );
   await context.steps.run('check-read-write-target', () => checkWorkshopAdministratorTarget(target, environment));
-  const outcome = await context.steps.run('grant-role', async () => {
+  const outcome = await context.steps.run(apply ? 'apply-grant' : 'plan-grant', async () => {
     try {
       return await runWorkshopRoleGrant({ apply, environment: target, role, targetPublisherId: publisherId }, environment);
     } catch (error) {
-      throw failed(`Workshop operator role grant failed: ${workshopFailureCode(error, 'WORKSHOP_OPERATOR_ROLE_GRANT_FAILED')}`);
+      throw failed(`Workshop operator role grant failed: ${safeFailureCode(error, WORKSHOP_FAILURE_CODE, 'WORKSHOP_OPERATOR_ROLE_GRANT_FAILED')}`);
     }
   });
-  return { status: 'passed', data: { target, ...outcome } };
+  return { status: 'passed', data: { target, ...outcome, applied: outcome.mode === 'applied' } };
 });

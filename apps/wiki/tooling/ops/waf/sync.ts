@@ -1,8 +1,8 @@
-import { blocked, type OperationContext, type OperationResult } from '@daoyuan/cli/operation';
-import { resolveCloudflareZoneId } from '@daoyuan/cli/target';
+import { driftOutcome, type OperationContext, type OperationResult } from '@daoyuan/cli/operation';
+import { requireCloudflareZoneId } from '@daoyuan/cli/target';
 import {
+  cloudflareWafChangeCounts,
   createCloudflareWafSyncDependencies,
-  cloudflareWafSyncOutcome,
   syncCloudflareWafPhases,
   type CloudflareWafSyncSummary,
 } from '@daoyuan/cloudflare-waf/sync';
@@ -17,12 +17,11 @@ export async function syncWikiWafScope(
   input: Readonly<{ scope: keyof typeof scopes; zoneId?: string; apply: boolean; check: boolean }>,
   context: OperationContext,
 ): Promise<OperationResult<CloudflareWafSyncSummary>> {
-  const zoneId = resolveCloudflareZoneId(input.zoneId, context.environment);
-  if (!zoneId) throw blocked('Cloudflare WAF requires --zone-id or CLOUDFLARE_ZONE_ID', { missing: ['CLOUDFLARE_ZONE_ID'] });
+  const zoneId = requireCloudflareZoneId(input.zoneId, context.environment);
   const summary = await context.steps.run(input.apply ? 'apply-rules' : 'plan-rules', () => syncCloudflareWafPhases(
     input.apply,
     { ...createCloudflareWafSyncDependencies(zoneId, WIKI_PACKAGE_FILTER), log: context.log.info },
     scopes[input.scope],
   ));
-  return { ...cloudflareWafSyncOutcome(summary, input.check), data: summary };
+  return { ...driftOutcome(summary.label, cloudflareWafChangeCounts(summary), input.check), data: summary };
 }

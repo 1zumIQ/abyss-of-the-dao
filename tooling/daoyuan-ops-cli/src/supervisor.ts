@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join, resolve } from 'node:path';
 import { finished } from 'node:stream/promises';
+import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import type { OperationContract, OperationReference, OperationResult, StepRecord } from '@daoyuan/cli/operation';
@@ -30,6 +31,9 @@ export type CliOptions = Readonly<{
 }>;
 
 const KILL_GRACE_MS = 5_000;
+const LOG_DRAIN_MS = 2_000;
+const PROBE_TIMEOUT_MS = 60_000;
+const STOP_SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP', 'SIGQUIT'] as const;
 const WORKER_ENTRY = fileURLToPath(new URL('./worker.ts', import.meta.url));
 const TSX_LOADER = pathToFileURL(createRequire(import.meta.url).resolve('tsx')).href;
 
@@ -153,6 +157,55 @@ function forkWorker(
   });
 }
 
+type WorkerChild = ReturnType<typeof forkWorker>;
+type ResultMessage = Extract<WorkerMessage, { type: 'result' }>;
+
+function killProcessGroup(child: WorkerChild): void {
+  try {
+    if (child.pid !== undefined) process.kill(-child.pid, 'SIGKILL');
+  } catch {
+    // The process group already exited.
+  }
+}
+
+/**
+ * Starts the worker and settles once it has exited and its IPC channel has
+ * drained, so a result sent just before `process.exit` is never lost.
+ */
+function runWorker(
+  child: WorkerChild,
+  start: WorkerStart,
+  onMessage: (message: WorkerMessage) => void,
+): Promise<Readonly<{ exit: number | null; result?: ResultMessage }>> {
+  return new Promise((resolvePromise) => {
+    let result: ResultMessage | undefined;
+    let exit: number | null | undefined;
+    let drained = false;
+    const settle = () => {
+      if (exit !== undefined && drained) resolvePromise({ exit, ...(result ? { result } : {}) });
+    };
+    child.on('message', (message: WorkerMessage) => {
+      if (message.type === 'result') result = message;
+      onMessage(message);
+    });
+    child.once('disconnect', () => {
+      drained = true;
+      settle();
+    });
+    child.once('error', () => {
+      exit ??= null;
+      drained = true;
+      settle();
+    });
+    child.once('exit', (code) => {
+      exit = code;
+      if (!child.connected) drained = true;
+      settle();
+    });
+    child.send(start);
+  });
+}
+
 /** Loads a binding's implementation under its runtime and checks it against the registered contract. */
 export async function probeBinding(
   binding: OperationBinding,
@@ -161,29 +214,20 @@ export async function probeBinding(
   const child = forkWorker(binding.contract, options);
   child.stdout!.resume();
   child.stderr!.resume();
-  const start: WorkerStart = {
+  const timer = setTimeout(() => killProcessGroup(child), PROBE_TIMEOUT_MS);
+  const { result } = await runWorker(child, {
     type: 'start',
     implementation: binding.implementation,
     operationId: binding.contract.id,
     input: {},
     repositoryRoot: options.repositoryRoot,
     runDirectory: options.repositoryRoot,
-    timeoutMs: binding.contract.timeoutMs,
+    deadline: Date.now() + PROBE_TIMEOUT_MS,
     probe: { inputSchema: JSON.stringify(inputJsonSchema(binding.contract.input)), mutating: binding.contract.mutating },
-  };
-  const message = await new Promise<WorkerMessage | undefined>((resolvePromise) => {
-    child.on('message', (event: WorkerMessage) => {
-      if (event.type === 'result') resolvePromise(event);
-    });
-    child.once('exit', () => resolvePromise(undefined));
-    child.send(start);
-  });
-  try {
-    if (child.pid !== undefined) process.kill(-child.pid, 'SIGKILL');
-  } catch {
-    // The process group already exited.
-  }
-  return message?.type === 'result' ? message.result : { status: 'failed', reason: 'Worker exited before reporting' };
+  }, () => undefined);
+  clearTimeout(timer);
+  killProcessGroup(child);
+  return result?.result ?? { status: 'failed', reason: 'Worker exited before reporting' };
 }
 
 async function superviseOperation(
@@ -210,10 +254,27 @@ async function superviseOperation(
 
   const steps = new Map<string, StepRecord>();
   let stepDebug: OperationReference | undefined;
-  let message: Extract<WorkerMessage, { type: 'result' }> | undefined;
   let interruption: string | undefined;
+  const stop = (reason: string) => {
+    interruption ??= reason;
+    killProcessGroup(child);
+  };
+  // The worker aborts its signal at `deadline`; the kill follows after a grace period.
+  const deadline = Date.now() + contract.timeoutMs;
+  const timer = setTimeout(() => stop(`Deadline of ${contract.timeoutMs} ms exceeded`), contract.timeoutMs + KILL_GRACE_MS);
+  const onSignal = () => stop('Interrupted');
+  for (const signal of STOP_SIGNALS) process.once(signal, onSignal);
 
-  child.on('message', (event: WorkerMessage) => {
+  const { exit, result: message } = await runWorker(child, {
+    type: 'start',
+    implementation: binding.implementation,
+    operationId: contract.id,
+    input,
+    repositoryRoot: options.repositoryRoot,
+    runDirectory: run.path,
+    deadline,
+    ...(options.secretInput === undefined ? {} : { secretInput: options.secretInput }),
+  }, (event) => {
     if (event.type === 'step-start') {
       steps.set(event.name, { name: event.name, status: 'failed', durationMs: 0, detail: 'Step did not finish' });
     } else if (event.type === 'step') {
@@ -221,48 +282,16 @@ async function superviseOperation(
       if (event.debug && !stepDebug && event.record.status !== 'passed' && event.record.status !== 'skipped') {
         stepDebug = event.debug;
       }
-    } else {
-      message = event;
     }
   });
-
-  const killGroup = () => {
-    try {
-      if (child.pid !== undefined) process.kill(-child.pid, 'SIGKILL');
-    } catch {
-      // The process group already exited.
-    }
-  };
-  const stop = (reason: string) => {
-    interruption ??= reason;
-    killGroup();
-  };
-  const deadline = setTimeout(() => stop(`Deadline of ${contract.timeoutMs} ms exceeded`), contract.timeoutMs + KILL_GRACE_MS);
-  const onSignal = () => stop('Interrupted');
-  process.once('SIGINT', onSignal);
-  process.once('SIGTERM', onSignal);
-
-  const start: WorkerStart = {
-    type: 'start',
-    implementation: binding.implementation,
-    operationId: contract.id,
-    input,
-    repositoryRoot: options.repositoryRoot,
-    runDirectory: run.path,
-    timeoutMs: contract.timeoutMs,
-    ...(options.secretInput === undefined ? {} : { secretInput: options.secretInput }),
-  };
-  const exit = await new Promise<number | null>((resolvePromise) => {
-    child.once('error', () => resolvePromise(null));
-    child.once('exit', (code) => resolvePromise(code));
-    child.send(start);
-  });
-  clearTimeout(deadline);
-  // Descendants that outlive the worker would hold the log pipes open.
-  killGroup();
-  process.off('SIGINT', onSignal);
-  process.off('SIGTERM', onSignal);
-  await logged.catch(() => undefined);
+  clearTimeout(timer);
+  for (const signal of STOP_SIGNALS) process.off(signal, onSignal);
+  // Descendants that outlive the worker would hold the log pipes open; one
+  // that left the process group is cut off after a short drain.
+  killProcessGroup(child);
+  await Promise.race([logged.catch(() => undefined), delay(LOG_DRAIN_MS)]);
+  child.stdout!.destroy();
+  child.stderr!.destroy();
   run.log.end();
   await finished(run.log).catch(() => undefined);
 

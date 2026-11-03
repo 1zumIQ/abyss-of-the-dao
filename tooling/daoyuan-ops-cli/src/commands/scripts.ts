@@ -1,16 +1,16 @@
 import {
-  scriptsBuildContract,
-  scriptsReleaseContract,
-  scriptsSyncRulesContract,
-} from '@daoyuan/scripts/ops/scripts/contract';
+  cdnBuildContract,
+  cdnReleaseContract,
+  cdnSyncRulesContract,
+} from '@daoyuan/scripts/ops/cdn/contract';
 
 import type { CommandDefinition } from '../registry';
 import { command } from '../registry';
 
-const scripts = (name: string) => `@daoyuan/scripts/ops/scripts/${name}`;
+const cdn = (name: string) => `@daoyuan/scripts/ops/cdn/${name}`;
 
 export const scriptsCommands: readonly CommandDefinition[] = [
-  command(['scripts', 'build'], { contract: scriptsBuildContract, implementation: scripts('build') }),
-  command(['scripts', 'release'], { contract: scriptsReleaseContract, implementation: scripts('release') }),
-  command(['scripts', 'sync-rules'], { contract: scriptsSyncRulesContract, implementation: scripts('sync-rules') }),
+  command(['scripts', 'build'], { contract: cdnBuildContract, implementation: cdn('build') }),
+  command(['scripts', 'release'], { contract: cdnReleaseContract, implementation: cdn('release') }),
+  command(['scripts', 'sync-rules'], { contract: cdnSyncRulesContract, implementation: cdn('sync-rules') }),
 ];

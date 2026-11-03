@@ -8,7 +8,8 @@ export type WorkerStart = Readonly<{
   input: Readonly<Record<string, unknown>>;
   repositoryRoot: string;
   runDirectory: string;
-  timeoutMs: number;
+  /** Epoch milliseconds at which the operation's signal aborts. */
+  deadline: number;
   secretInput?: string;
   /** Load and compare the implementation with its registered contract instead of running it. */
   probe?: Readonly<{ inputSchema: string; mutating: boolean }>;

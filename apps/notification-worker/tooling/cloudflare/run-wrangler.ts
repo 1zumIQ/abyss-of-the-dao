@@ -82,7 +82,7 @@ export function wranglerArguments(target: DeploymentTarget, action: DeploymentAc
 }
 
 /** Path of the untracked deployment input for one target. */
-export function notificationDeploymentInputPath(target: DeploymentTarget, root = projectRoot): string {
+function notificationDeploymentInputPath(target: DeploymentTarget, root = projectRoot): string {
   return resolve(root, `.env.cloudflare.${target}`);
 }
 

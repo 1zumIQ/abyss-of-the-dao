@@ -4,15 +4,15 @@ import { defineOperation } from '@daoyuan/cli/operation';
 
 import { buildScriptAssets, getScriptOutputPaths } from '../../build-script-assets';
 import { readScriptsToolingEnv } from '../../load-env';
-import { scriptsBuildContract } from './contract';
+import { cdnBuildContract } from './contract';
 
-export default defineOperation(scriptsBuildContract, async ({ channel }, context) => {
+export default defineOperation(cdnBuildContract, async ({ channel }, context) => {
   const manifest = await context.steps.run('build-script-assets', () => buildScriptAssets({
     outputRoot: context.workspaceRoot,
     channel,
     environment: readScriptsToolingEnv(context.environment, { projectRoot: context.workspaceRoot }),
   }));
-  const artifactPath = await context.artifacts.write('manifest.json', `${JSON.stringify(manifest, null, 2)}\n`);
+  const artifactPath = await context.artifacts.writeJson('manifest.json', manifest);
   return {
     status: 'passed',
     artifactPath,

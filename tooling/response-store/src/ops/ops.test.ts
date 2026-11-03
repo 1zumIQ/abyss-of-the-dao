@@ -10,7 +10,7 @@ import preview from './preview';
 
 const active = '11111111-1111-4111-8111-111111111111';
 const retired = '44444444-4444-4444-8444-444444444444';
-const credentials = { CLOUDFLARE_ACCOUNT_ID: 'account', CLOUDFLARE_API_TOKEN: 'test-token-value' };
+const credentials = { CLOUDFLARE_ACCOUNT_ID: 'a'.repeat(32), CLOUDFLARE_API_TOKEN: 'test-token-value' };
 const hoursAgo = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString();
 
 async function repository(): Promise<string> {

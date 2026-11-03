@@ -52,3 +52,17 @@ export function formatCliFailure(error: unknown, fallback: string): string {
   const head = error instanceof Error || typeof error === 'string' ? describe(error) : fallback;
   return [head, ...lines(error, '  ', 0, new Set([error]))].join('\n');
 }
+
+/**
+ * A failure description safe to report: the error's `code`, else its message,
+ * only when it matches the allow-listed `pattern` (fixed codes or messages
+ * known to name variables only). Anything else may quote driver messages,
+ * secrets, SQL values or hosts and is replaced by `fallback`.
+ */
+export function safeFailureCode(error: unknown, pattern: RegExp, fallback: string): string {
+  // A fresh expression, so a global or sticky pattern's lastIndex cannot skip a match.
+  const allowed = new RegExp(pattern.source, pattern.flags.replace(/[gy]/gu, ''));
+  const matches = (value: unknown): value is string => typeof value === 'string' && allowed.test(value);
+  if (typeof error === 'object' && error !== null && 'code' in error && matches(error.code)) return error.code;
+  return error instanceof Error && matches(error.message) ? error.message : fallback;
+}
