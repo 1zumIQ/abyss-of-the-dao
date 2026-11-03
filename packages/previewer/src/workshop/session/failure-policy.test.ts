@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { WorkshopCryptoError } from '@daoyuan/domain/crypto';
+import { CryptoOperationError } from '@daoyuan/crypto/errors';
 import { boundedWorkshopTavernEvidenceId } from '@daoyuan/previewer/domain/tavern-apply-rejection';
 import { formatWorkshopLocalPreviewFailureDetails } from '@daoyuan/previewer/workshop/client/tavern-diagnostics';
 import { workshopPreviewUiFailureDetails } from './failure-details';
@@ -77,7 +77,7 @@ describe('Workshop Tavern apply-plan failure presentation', () => {
   });
   it.each(['CRYPTO_UNAVAILABLE', 'CRYPTO_ALGORITHM_UNSUPPORTED', 'CRYPTO_OPERATION_FAILED'] as const)(
     'keeps %s distinct in directory and artifact diagnostics', (reason) => {
-      const cause = new WorkshopCryptoError(reason, 'SHA-256', 'digest', { cause: new Error('private value') });
+      const cause = new CryptoOperationError(reason, 'SHA-256', 'digest', { cause: new Error('private value') });
       for (const error of [cause, new WorkshopPreviewBootstrapError('registry-load', { registryFailureReason: reason, cause })]) {
         const result = classifyWorkshopPreviewFailure(error);
         expect(result.report?.projection.reason).toBe(reason);
@@ -88,6 +88,24 @@ describe('Workshop Tavern apply-plan failure presentation', () => {
         }
         expect(text(result)).not.toMatch(/content validation failed|trust configuration mismatch|private value/iu);
       }
+    },
+  );
+
+  it.each(['CRYPTO_ALGORITHM_UNSUPPORTED', 'CRYPTO_OPERATION_FAILED'] as const)(
+    'presents and reports a Worker %s as verification, not as the check engine', (reason) => {
+      const result = classifyWorkshopPreviewFailure(new WorkshopPreviewWorkerActionError({
+        category: 'internal',
+        code: 'INTERNAL',
+        stage: null,
+        diagnostic: { stage: 'snapshot-import', code: 'TAVERN_SNAPSHOT_IMPORT_FAILED' },
+        crypto: { reason, algorithm: 'SHA-256', operation: 'digest' },
+      }));
+      expect(result.ui?.error).toMatchObject({
+        code: 'verification-unavailable',
+        diagnosticCode: 'TAVERN_SNAPSHOT_IMPORT_FAILED',
+        retryable: reason === 'CRYPTO_OPERATION_FAILED',
+      });
+      expect(result.report?.projection).toMatchObject({ code: 'TAVERN_SNAPSHOT_IMPORT_FAILED', reason });
     },
   );
 

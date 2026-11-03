@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
+import { nativeSubtleForTest } from '@daoyuan/crypto/testing/native-subtle';
 import {
   createRegistrySnapshotProtectedSignatureBytesV1,
   registrySnapshotDescriptorWireSchemaV1,
@@ -59,13 +60,13 @@ function currentPointerStore(
 }
 
 async function signedChain() {
-  const keyPair = await globalThis.crypto.subtle.generateKey(
+  const keyPair = await nativeSubtleForTest().generateKey(
     { name: 'Ed25519' },
     true,
     ['sign', 'verify'],
   );
   if (!('privateKey' in keyPair)) throw new TypeError('Expected Ed25519 key pair');
-  const rawPublicKey = new Uint8Array(await globalThis.crypto.subtle.exportKey(
+  const rawPublicKey = new Uint8Array(await nativeSubtleForTest().exportKey(
     'raw',
     keyPair.publicKey,
   ));
@@ -87,7 +88,7 @@ async function signedChain() {
       value: 'A'.repeat(86),
     },
   } as const;
-  const signature = new Uint8Array(await globalThis.crypto.subtle.sign(
+  const signature = new Uint8Array(await nativeSubtleForTest().sign(
     { name: 'Ed25519' },
     keyPair.privateKey,
     Uint8Array.from(

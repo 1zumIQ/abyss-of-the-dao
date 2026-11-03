@@ -55,6 +55,31 @@ export const workshopValidationRunStatus = pgEnum(
   ['queued', 'running', 'completed', 'failed'],
 );
 
+export const workshopScriptReviewAttemptStatus = pgEnum(
+  'workshop_script_review_attempt_status',
+  ['pending', 'running', 'completed', 'failed'],
+);
+
+export const workshopScriptReviewAttemptReason = pgEnum(
+  'workshop_script_review_attempt_reason',
+  ['initial', 'retry'],
+);
+
+export const workshopScriptReviewEvidenceKind = pgEnum(
+  'workshop_script_review_evidence_kind',
+  ['not_shown', 'no_attempt', 'unavailable', 'attempt'],
+);
+
+export const workshopScriptReviewReportShown = pgEnum(
+  'workshop_script_review_report_shown',
+  ['none', 'unavailable', 'present'],
+);
+
+export const workshopScriptReviewReportCleanupState = pgEnum(
+  'workshop_script_review_report_cleanup_state',
+  ['pending', 'deleted', 'blocked'],
+);
+
 export const workshopReviewDecisionOutcome = pgEnum(
   'workshop_review_decision_outcome',
   ['approved', 'rejected'],
@@ -97,12 +122,12 @@ export const workshopPackageReleaseRelationTargetKind = pgEnum(
 
 export const workshopPackageReleaseEntryKind = pgEnum(
   'workshop_package_release_entry_kind',
-  ['worldbook', 'character', 'regex'],
+  ['worldbook', 'character', 'regex', 'script'],
 );
 
 export const workshopPackageReleaseEntryOrderGroup = pgEnum(
   'workshop_package_release_entry_order_group',
-  ['worldbook', 'regex'],
+  ['worldbook', 'regex', 'script'],
 );
 
 export const workshopBlobCleanupStatus = pgEnum(
@@ -127,7 +152,7 @@ export const workshopBlobCleanupRunStatus = pgEnum(
 
 export const workshopCleanupOutboxTopic = pgEnum(
   'workshop_cleanup_outbox_topic',
-  ['asset_expiry', 'asset_gc', 'publication_cleanup'],
+  ['asset_expiry', 'asset_gc', 'publication_cleanup', 'script_review_report_cleanup'],
 );
 
 export const workshopRegistryRequestKind = pgEnum(

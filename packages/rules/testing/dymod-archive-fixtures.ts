@@ -9,7 +9,7 @@ import {
 
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 
-import type { ManifestPayloadV2, PackageIdentityV1 } from '@daoyuan/domain/mod-content';
+import type { ManifestPayloadV3, PackageIdentityV1 } from '@daoyuan/domain/mod-content';
 import {
   createDymodTestPackage,
   createDymodTestWorldbook,
@@ -89,7 +89,7 @@ export function createDymodTestArchiveOptions(input: Readonly<{
 export function createDymodTestBuild(
   options: Readonly<{ assetCount?: number }> = {},
 ): Readonly<{
-  input: BuildDymodArchiveInput & { manifestVersion?: 2; manifestPayloadSource: Omit<ManifestPayloadV2, 'files'> };
+  input: BuildDymodArchiveInput & { manifestVersion?: 3; manifestPayloadSource: Omit<ManifestPayloadV3, 'files'> };
   options: Readonly<
     Omit<BuildDymodArchiveOptions, 'verificationContext'>
     & { verificationContext: DymodArchiveVerificationContextV1 }
@@ -98,8 +98,8 @@ export function createDymodTestBuild(
 }> {
   const assetCount = options.assetCount ?? 0;
   const packageIdentity = createDymodTestPackage();
-  const assets: ManifestPayloadV2['assets'] = {};
-  const blobs: ManifestPayloadV2['blobs'] = [];
+  const assets: ManifestPayloadV3['assets'] = {};
+  const blobs: ManifestPayloadV3['blobs'] = [];
   const readmeImages: string[] = [];
   for (let index = 1; index <= assetCount; index += 1) {
     const suffix = index.toString(16).padStart(12, '0');
@@ -134,11 +134,12 @@ export function createDymodTestBuild(
       bytes: utf8Encoder.encode(`${readmeImages.join('\n\n')}\n`),
     });
   }
-  const manifestPayloadSource: BuildDymodArchiveInput['manifestPayloadSource'] = {
+  const manifestPayloadSource: Omit<ManifestPayloadV3, 'files'> = {
     package: packageIdentity,
     dependencies: { 'daoyuan.core': '^5.2.0' },
     conflicts: {},
     openingPresets: {},
+    contentVersion: 2,
     entries: {
       [dymodTestEntryId]: {
         type: 'worldbook',
@@ -151,6 +152,7 @@ export function createDymodTestBuild(
       regexOrder: [],
       styleOrder: [],
       openingPresetOrder: [],
+      scriptOrder: [],
     },
     assets,
     blobs,

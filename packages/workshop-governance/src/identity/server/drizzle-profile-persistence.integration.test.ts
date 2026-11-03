@@ -1,23 +1,25 @@
-import type { WorkshopDatabase, WorkshopDatabaseExecutor } from '@daoyuan/database/workshop/contract';
+import type { WorkshopDatabase, WorkshopDatabaseExecutor, WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import * as workshopSchema from '@daoyuan/database/workshop/schema';
 import { readWorkshopFailurePhase } from '@daoyuan/workshop-observability/server/failure-phase';
 import {
   workshopPackages,
   workshopProfileUsage,
   workshopPublisherProfiles,
+  workshopRoleGrants,
 } from '@daoyuan/database/workshop/schema';
 import {
   createWorkshopPGliteTestDatabase,
   type WorkshopPGliteTestDatabase,
 } from '@daoyuan/database/testing/workshop/pglite';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/pglite';
 
 import {
   readWorkshopIdentityKeyConfig,
   WORKSHOP_IDENTITY_KEY_ENVIRONMENT_VARIABLES,
 } from './config';
+import { lockWorkshopActorWithProfile } from './actor-profile-lock';
 import { createDrizzleProfilePersistence } from './drizzle-profile-persistence';
 import { createDrizzleReadOnlyProfilePersistence } from './drizzle-read-only-profile-persistence';
 import {
@@ -443,7 +445,7 @@ describe('Drizzle Workshop profile persistence', () => {
     const profileQueries = queries.filter((query) => (
       /from "workshop_publisher_profiles"/iu.test(query)
     ));
-    expect(profileQueries.every((query) => !/for update/iu.test(query))).toBe(true);
+    expect(profileQueries.every((query) => !/for (no key )?update/iu.test(query))).toBe(true);
     expect(queries).not.toEqual(expect.arrayContaining([
       expect.stringMatching(/update "workshop_publisher_profiles"/iu),
     ]));
@@ -541,7 +543,7 @@ describe('Drizzle Workshop profile persistence', () => {
     ));
     expect(profileReads).toHaveLength(2);
     expect(profileReads).not.toEqual(expect.arrayContaining([
-      expect.stringMatching(/for update/iu),
+      expect.stringMatching(/for (no key )?update/iu),
     ]));
     expect(queries).not.toEqual(expect.arrayContaining([
       expect.stringMatching(/update "workshop_publisher_profiles"/iu),
@@ -672,7 +674,7 @@ describe('Drizzle Workshop profile persistence', () => {
     expect(firstUpdates[0]).not.toMatch(/"last_seen_at" =/iu);
     expect(queries).toEqual(expect.arrayContaining([
       expect.stringMatching(
-        /from "workshop_publisher_profiles".+for update/iu,
+        /from "workshop_publisher_profiles".+for no key update/iu,
       ),
     ]));
 
@@ -681,7 +683,7 @@ describe('Drizzle Workshop profile persistence', () => {
       profileId,
     });
     expect(queries).not.toEqual(expect.arrayContaining([
-      expect.stringMatching(/for update/iu),
+      expect.stringMatching(/for (no key )?update/iu),
     ]));
     expect(queries).not.toEqual(expect.arrayContaining([
       expect.stringMatching(/update "workshop_publisher_profiles"/iu),
@@ -1432,6 +1434,169 @@ describe('Drizzle Workshop profile persistence', () => {
     )).rejects.toMatchObject({ code: 'PUBLISHER_ID_COLLISION' });
     await expect(tableCount('workshop_publisher_profiles')).resolves.toBe(1);
     await expect(tableCount('workshop_profile_usage')).resolves.toBe(1);
+  });
+
+  describe('caller-locked mutations', () => {
+    async function readTransactionId(transaction: WorkshopDatabaseTransaction) {
+      const result = await transaction.execute<{ transaction_id: string | null }>(
+        sql`select pg_current_xact_id_if_assigned()::text as transaction_id`,
+      );
+      return result.rows[0]?.transaction_id ?? null;
+    }
+
+    it('starts the mutation without a Profile lock after committing maintenance', async () => {
+      const created = await identityService().withMutationActor(
+        session,
+        config,
+        async () => commitWorkshopProfileMutation(null),
+      );
+      const before = await readPublicProjection();
+
+      const outcome = await identityService(
+        [secondProfileId],
+        execute,
+        () => observedAt,
+      ).withCallerLockedMutationActor(
+        updatedSession,
+        config,
+        async (resolvedActor, transaction) => {
+          // No transaction ID means this transaction has no row lock or write yet.
+          const transactionId = await readTransactionId(transaction);
+          const [locked] = await transaction
+            .select({ profileId: workshopPublisherProfiles.profileId })
+            .from(workshopPublisherProfiles)
+            .where(eq(workshopPublisherProfiles.profileId, resolvedActor.profileId))
+            .for('update');
+          return commitWorkshopProfileMutation({
+            transactionId,
+            lockedProfileId: locked?.profileId,
+            lockedTransactionId: await readTransactionId(transaction),
+          });
+        },
+      );
+
+      expect(outcome).toMatchObject({
+        actor: { profileId: created.actor.profileId },
+        created: false,
+        lookupKeyRotated: false,
+        result: {
+          transactionId: null,
+          lockedProfileId: created.actor.profileId,
+          lockedTransactionId: expect.any(String),
+        },
+      });
+      const after = await readPublicProjection();
+      expect(after.publicDisplayName).not.toBe(before.publicDisplayName);
+      expect(after.publicProjectionRevision).toBe(before.publicProjectionRevision + 1);
+    });
+
+    it('locks both Profiles in ID order without blocking foreign key checks', async () => {
+      await identityService().withMutationActor(
+        session,
+        config,
+        async () => commitWorkshopProfileMutation(null),
+      );
+      const queries: string[] = [];
+
+      const outcome = await identityService(
+        [secondProfileId],
+        createQueryLoggingExecutor(queries),
+      ).withCallerLockedMutationActor(
+        session,
+        config,
+        async (actor, transaction) => commitWorkshopProfileMutation(
+          await lockWorkshopActorWithProfile(transaction, actor, secondProfileId),
+        ),
+      );
+
+      expect(outcome.result).toMatchObject({ otherProfileFound: false });
+      const locks = queries.filter((query) => (
+        /from "workshop_publisher_profiles"/iu.test(query)
+        && /for (no key )?update/iu.test(query)
+      ));
+      expect(locks).toHaveLength(1);
+      expect(locks[0]).toMatch(
+        /order by "workshop_publisher_profiles"\."profile_id" asc for no key update$/iu,
+      );
+    });
+
+    it('keeps committed maintenance when the mutation rolls back', async () => {
+      await identityService().withMutationActor(
+        session,
+        config,
+        async () => commitWorkshopProfileMutation(null),
+      );
+      const before = await readPublicProjection();
+      const failure = new Error('mutation failed');
+
+      await expect(identityService(
+        [secondProfileId],
+        execute,
+        () => observedAt,
+      ).withCallerLockedMutationActor(updatedSession, config, async (_actor, transaction) => {
+        await transaction.insert(workshopRoleGrants).values({
+          roleGrantId,
+          profileId,
+          role: 'admin',
+          grantSource: 'bootstrap',
+        });
+        throw failure;
+      })).rejects.toBe(failure);
+
+      expect((await readPublicProjection()).publicProjectionRevision)
+        .toBe(before.publicProjectionRevision + 1);
+      await expect(tableCount('workshop_role_grants')).resolves.toBe(0);
+    });
+
+    it('rejects a banned Profile before running the mutation', async () => {
+      await identityService().withMutationActor(
+        session,
+        config,
+        async () => commitWorkshopProfileMutation(null),
+      );
+      await testDatabase.database.query(
+        `update workshop_publisher_profiles set status = 'banned' where profile_id = $1`,
+        [profileId],
+      );
+      const mutation = vi.fn(async () => commitWorkshopProfileMutation(null));
+
+      await expect(identityService().withCallerLockedMutationActor(session, config, mutation))
+        .rejects.toMatchObject({ code: 'PROFILE_BANNED' });
+      expect(mutation).not.toHaveBeenCalled();
+    });
+
+    it('rejects an existing Profile without its usage record', async () => {
+      await identityService().withMutationActor(
+        session,
+        config,
+        async () => commitWorkshopProfileMutation(null),
+      );
+      await testDatabase.database.query(
+        'delete from workshop_profile_usage where profile_id = $1',
+        [profileId],
+      );
+
+      await expect(identityService().withCallerLockedMutationActor(
+        session,
+        config,
+        async () => commitWorkshopProfileMutation(null),
+      )).rejects.toMatchObject({ code: 'PROFILE_USAGE_MISSING' });
+    });
+
+    it('creates a missing Profile atomically with the mutation', async () => {
+      const failure = new Error('mutation failed');
+      await expect(identityService().withCallerLockedMutationActor(session, config, async () => {
+        throw failure;
+      })).rejects.toBe(failure);
+      await expect(tableCount('workshop_publisher_profiles')).resolves.toBe(0);
+
+      await expect(identityService().withCallerLockedMutationActor(
+        session,
+        config,
+        async () => commitWorkshopProfileMutation('committed'),
+      )).resolves.toMatchObject({ created: true, result: 'committed' });
+      await expect(tableCount('workshop_profile_usage')).resolves.toBe(1);
+    });
   });
 
   it('converges repeated first writes to one permanent profile and usage record', async () => {

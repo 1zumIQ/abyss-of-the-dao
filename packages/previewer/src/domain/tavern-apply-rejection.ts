@@ -47,6 +47,7 @@ export const workshopTavernApplyPlanFailureReasonsV1 = [
   'source-entry-switch-unavailable',
   'unrecorded-regex-evidence-missing',
   'unrecorded-regex-not-signed',
+  'target-scripts-unsupported',
 ] as const;
 
 export type WorkshopTavernApplyPlanFailureReasonV1 =
@@ -80,7 +81,7 @@ const evidenceEntrySchema = z.strictObject({
  */
 const regexObservationSchema = z.strictObject({
   scope: z.enum(['character', 'global', 'preset']),
-  /** 1-based position in that scope's captured list. */
+  /** 1-based position among the scope's stored Regex on the host. */
   position: z.number().int().positive().safe(),
   regexId: evidenceIdSchema.nullable(),
   claims: z.array(evidenceEntrySchema).max(WORKSHOP_TAVERN_APPLY_EVIDENCE_ITEM_LIMIT),
@@ -158,7 +159,7 @@ const regexIdentityEvidenceSchemaV1 = z.strictObject({
 const entryIdListSchema = z.array(evidenceIdSchema)
   .max(WORKSHOP_TAVERN_APPLY_EVIDENCE_ENTRY_LIMIT);
 
-export const workshopTavernApplyEvidenceEntryKindsV1 = ['worldbook', 'regex', 'character'] as const;
+export const workshopTavernApplyEvidenceEntryKindsV1 = ['worldbook', 'regex', 'character', 'script'] as const;
 const entryKindSchema = z.enum(workshopTavernApplyEvidenceEntryKindsV1);
 
 const entryInventoryEvidenceSchemaV1 = z.strictObject({

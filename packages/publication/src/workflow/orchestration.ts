@@ -44,7 +44,7 @@ export type PublicationWorkflowSteps = Readonly<{
   commitRegistry(input: unknown): Promise<unknown>;
   recordFailure(input: unknown): Promise<unknown>;
   waitForRegistry(retryAfterMs: number): Promise<void>;
-  refreshConsumerPages(): Promise<void>;
+  refreshConsumerPages(registryRequestId?: string): Promise<void>;
 }>;
 
 function decodeDurableWorkflowBoundary<Data>(
@@ -276,7 +276,7 @@ export async function runReleasePublicationWorkflow(
       )
     : published.value;
 
-  await steps.refreshConsumerPages();
+  await steps.refreshConsumerPages(prepared.value.registryRequestId);
 
   return publicationWorkflowResultCodec.encode({
     status: 'succeeded',

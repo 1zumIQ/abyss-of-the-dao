@@ -10,6 +10,15 @@ import {
 
 export type FeedbackLocatorArea = ValidationLocatorV1['area'];
 
+export class ReviewFeedbackInputError extends TypeError {
+  readonly code = 'review_feedback_text_range_invalid' as const;
+
+  constructor(options?: ErrorOptions) {
+    super('Text positions must be complete positive integers', options);
+    this.name = 'ReviewFeedbackInputError';
+  }
+}
+
 export type FeedbackDraft = Readonly<{
   key: string;
   message: string;
@@ -69,7 +78,7 @@ function optionalTextRange(feedback: FeedbackDraft): Readonly<{
   ];
   if (values.every((value) => value.trim() === '')) return {};
   if (!values.every((value) => /^[1-9]\d*$/u.test(value.trim()))) {
-    throw new TypeError("Text positions must be complete positive integers");
+    throw new ReviewFeedbackInputError();
   }
   return {
     textRange: {
@@ -138,15 +147,24 @@ export function buildFeedbackLocator(feedback: FeedbackDraft): ValidationLocator
   return validationLocatorSchemaV1.parse(locator);
 }
 
+/** Commands name the analysis view only when one was shown; pages without one omit the key. */
+function optionalAnalysisViewToken(
+  analysisViewToken: string | null | undefined,
+): Readonly<{ analysisViewToken?: string }> {
+  return typeof analysisViewToken === 'string' ? { analysisViewToken } : {};
+}
+
 export function buildApproveCommand(input: Readonly<{
   mutationToken: string;
   note: string;
+  analysisViewToken?: string | null;
 }>): ReviewDecisionTransportCommandV1 {
   const note = input.note.trim();
   return reviewDecisionTransportCommandSchemaV1.parse({
     schemaVersion: WorkshopReviewProtocolSchemaVersion,
     data: {
       mutationToken: input.mutationToken,
+      ...optionalAnalysisViewToken(input.analysisViewToken),
       action: 'approve',
       note: note === '' ? null : note,
     },
@@ -157,11 +175,13 @@ export function buildRejectCommand(input: Readonly<{
   mutationToken: string;
   reason: string;
   feedback: readonly FeedbackDraft[];
+  analysisViewToken?: string | null;
 }>): ReviewDecisionTransportCommandV1 {
   return reviewDecisionTransportCommandSchemaV1.parse({
     schemaVersion: WorkshopReviewProtocolSchemaVersion,
     data: {
       mutationToken: input.mutationToken,
+      ...optionalAnalysisViewToken(input.analysisViewToken),
       action: 'reject',
       reason: input.reason.trim(),
       feedback: input.feedback.map((item) => ({

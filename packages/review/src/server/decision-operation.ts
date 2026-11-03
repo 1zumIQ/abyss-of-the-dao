@@ -4,10 +4,11 @@ import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { reviewFeedbackSchemaV1 } from '@daoyuan/review/domain/feedback';
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import {
-  runCommittedWorkshopMutation,
-  type WorkshopRequestIdentity,
+  runCommittedCallerLockedWorkshopMutation,
+  type WorkshopCallerLockedRequestIdentity,
 } from '@daoyuan/workshop-governance/identity/server/request-actor';
 import {
+  reviewSubmissionIdSchema,
   type ReviewDecisionCommandV1,
   type ReviewDecisionReadModelV1,
   type ReviewDecisionRequestCommandV1,
@@ -32,6 +33,10 @@ import {
   encodePublicationBuildPlan,
 } from './canonical';
 import { isSubmissionCurrentlyPublishable } from './current-publication-policy';
+import {
+  ReviewDecisionAnalysisRejectedError,
+  type ReviewDecisionAnalysisParticipant,
+} from './decision-participant';
 import { createDrizzleWorkshopReviewDecisionPersistence } from './drizzle-decision-persistence';
 import { createDrizzleWorkshopReviewReadPersistence } from './drizzle-read-persistence';
 import { resolveReviewFeedbackLocator } from './feedback-locator';
@@ -40,7 +45,6 @@ import type {
   WorkshopReviewReadPersistence,
 } from './persistence';
 import {
-  readReviewSubmission,
   requireVisibleReviewAccess,
   reviewFailure,
   unwrapReviewPersistence,
@@ -59,10 +63,12 @@ type ReviewDecisionMutation = Readonly<{
 type WorkshopReviewIdGenerator = () => string;
 
 type CreateWorkshopReviewDecisionOperationOptions<Transaction> = Readonly<{
-  readPersistence: Pick<WorkshopReviewReadPersistence<Transaction>, 'readSubmission'>;
+  readPersistence: Pick<WorkshopReviewReadPersistence<Transaction>, 'readSubmissionAccess'>;
   decisionPersistence: WorkshopReviewDecisionPersistence<Transaction>;
   catalog: WorkshopValidationCatalogPort<Transaction>;
   approvalPublicationPlan: WorkshopApprovalPublicationPlanFactory;
+  /** Records advisory analysis evidence in a fresh decision's transaction. */
+  analysis?: ReviewDecisionAnalysisParticipant<Transaction>;
   generateId?: WorkshopReviewIdGenerator;
   now?: () => string;
 }>;
@@ -107,11 +113,12 @@ export function createWorkshopReviewDecisionOperation<Transaction>(
     transaction: Transaction,
     requestCommand: ReviewDecisionRequestCommandV1,
   ): Promise<ReviewDecisionMutation> {
-    const visible = await readReviewSubmission(
-      options.readPersistence,
+    // Check visibility and the token without retaining a second full snapshot.
+    // The locked target below still verifies its content, hashes, and lineage.
+    const visible = unwrapReviewPersistence(await options.readPersistence.readSubmissionAccess(
       transaction,
-      requestCommand.submissionId,
-    );
+      reviewSubmissionIdSchema.parse(requestCommand.submissionId),
+    ));
     requireVisibleReviewAccess(actor, visible);
     if (!reviewMutationTokenMatches(
       visible.queueItem,
@@ -257,6 +264,16 @@ export function createWorkshopReviewDecisionOperation<Transaction>(
         feedback: encodedFeedback,
       }),
     );
+    // Only a fresh decision joins the participant; replays returned above.
+    if (options.analysis && await options.analysis(transaction, {
+      decisionId: decision.decisionId,
+      submissionId: decision.submissionId,
+      packageRecordId: decision.packageRecordId,
+      snapshotHash: decision.snapshotHash,
+      viewToken: requestCommand.analysisViewToken ?? null,
+    }) === 'rejected') {
+      throw new ReviewDecisionAnalysisRejectedError();
+    }
     return Object.freeze({
       value: projectReviewDecisionTransport(decision),
       decision,
@@ -267,11 +284,13 @@ export function createWorkshopReviewDecisionOperation<Transaction>(
 
 /**
  * The Drizzle-backed decision step. The deployment's publication plan
- * selection is read per decision, after an enabled request reaches it.
+ * selection is read per decision, after an enabled request reaches it, and
+ * every fresh decision joins the bound analysis participant.
  */
 export function createDrizzleWorkshopReviewDecisionStep(bindings: Readonly<{
   catalog: WorkshopValidationCatalogPort<WorkshopDatabaseTransaction>;
   readPublicationPlanSelection: () => WorkshopApprovalPublicationPlanSelection;
+  analysis: ReviewDecisionAnalysisParticipant<WorkshopDatabaseTransaction>;
 }>): WorkshopReviewDecisionStep {
   const readPersistence = createDrizzleWorkshopReviewReadPersistence();
   const decisionPersistence = createDrizzleWorkshopReviewDecisionPersistence();
@@ -282,6 +301,7 @@ export function createDrizzleWorkshopReviewDecisionStep(bindings: Readonly<{
     approvalPublicationPlan: createWorkshopApprovalPublicationPlanFactory(
       bindings.readPublicationPlanSelection(),
     ),
+    analysis: bindings.analysis,
   })(actor, transaction, command);
 }
 
@@ -293,19 +313,21 @@ type WorkshopReviewDecisionStep = (
 
 /**
  * Commits a reviewer decision, then starts the publication it approved.
- * Exact approval replays redrive the same publication idempotently.
+ * Exact approval replays redrive the same publication idempotently. The decision
+ * locks the reviewer and MOD owner Profiles in one order, so identity must not
+ * lock the reviewer first: reviewers of each other's MODs would deadlock.
  */
 export function createWorkshopReviewDecisionSubmission(
   decide: WorkshopReviewDecisionStep,
   startWorkflow: CommittedPublicationWorkflowStarter,
 ) {
   return async function submitReviewDecision(
-    identity: WorkshopRequestIdentity<WorkshopDatabaseTransaction>,
+    identity: WorkshopCallerLockedRequestIdentity<WorkshopDatabaseTransaction>,
     request: Request,
     command: ReviewDecisionRequestCommandV1,
     environment: Readonly<Record<string, string | undefined>>,
   ): Promise<ReviewDecisionMutation> {
-    const result = await runCommittedWorkshopMutation(
+    const result = await runCommittedCallerLockedWorkshopMutation(
       identity,
       request,
       (actor, transaction) => decide(actor, transaction, command),

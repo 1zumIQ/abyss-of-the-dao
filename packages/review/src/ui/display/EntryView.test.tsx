@@ -4,7 +4,7 @@ import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
 import type {
-  ReviewSubmissionEntryRawTransportV1,
+  ReviewSubmissionEntryRawTransport,
 } from '@daoyuan/review/domain';
 
 import { EntryView } from './EntryView';
@@ -75,10 +75,10 @@ function worldbookEntity(
 }
 
 function entryOf(
-  type: ReviewSubmissionEntryRawTransportV1['type'],
+  type: ReviewSubmissionEntryRawTransport['type'],
   content: unknown,
-): ReviewSubmissionEntryRawTransportV1 {
-  return { entryId, type, content } as ReviewSubmissionEntryRawTransportV1;
+): ReviewSubmissionEntryRawTransport {
+  return { entryId, type, content } as ReviewSubmissionEntryRawTransport;
 }
 
 describe('EntryView', () => {
@@ -169,6 +169,33 @@ describe('EntryView', () => {
     expect(view.container.querySelector('script')).toBeNull();
   });
 
+  it('renders a script entry as inert code, buttons and data', () => {
+    const code = 'globalThis.__reviewScriptRan = true;\n// </script><img src=x onerror=alert(1)>';
+    const view = render(
+      <EntryView
+        entry={entryOf('script', {
+          name: 'Round counter',
+          enabled: true,
+          content: code,
+          info: '',
+          button: { enabled: false, buttons: [{ name: 'Reset', visible: false }] },
+          data: { rounds: 3 },
+          export_with: { data: false, button: true },
+        })}
+        submissionId={submissionId}
+      />,
+    );
+
+    expect(screen.getByRole('heading', { name: 'Round counter' })).toBeInTheDocument();
+    expect(screen.getByText('Enable')).toBeInTheDocument();
+    expect(screen.getByText(/globalThis\.__reviewScriptRan/u, { selector: '.c-pub-content__source code' }).textContent)
+      .toBe(code);
+    expect(screen.getByText('Reset · Hidden')).toBeInTheDocument();
+    expect(screen.getByText(/"rounds": 3/u, { selector: '.c-pub-content__source code' })).toBeInTheDocument();
+    expect(view.container.querySelector('script, iframe, img')).toBeNull();
+    expect((globalThis as { __reviewScriptRan?: boolean }).__reviewScriptRan).toBeUndefined();
+  });
+
   it('falls back to a visible raw JSON view when the content does not match the schema', () => {
     render(
       <EntryView
@@ -200,33 +227,33 @@ describe('EntryView', () => {
     expect(view.container.querySelector('img, style, script')).toBeNull();
   });
 
-  it('displays recursion warning badge and facts when recursion is enabled, and safe badge when disabled', () => {
-    const enabledEntry = worldbookEntity();
-    enabledEntry.worldbook.extensions.exclude_recursion = false;
-    enabledEntry.worldbook.extensions.prevent_recursion = false;
+  it.each([
+    [false, false],
+    [true, false],
+    [false, true],
+  ] as const)('warns until both recursion protections are set (exclude=%s, prevent=%s)', (exclude, prevent) => {
+    const entity = worldbookEntity();
+    entity.worldbook.extensions.exclude_recursion = exclude;
+    entity.worldbook.extensions.prevent_recursion = prevent;
 
     const { rerender } = render(
       <EntryView
-        entry={entryOf('worldbook', enabledEntry)}
+        entry={entryOf('worldbook', entity)}
         submissionId={submissionId}
       />,
     );
 
-    expect(screen.getByText("Enable recursive activation")).toBeInTheDocument();
-    expect(screen.getByText("Exclude recursive scan")).toBeInTheDocument();
-    expect(screen.getByText("Prevent recursive triggering")).toBeInTheDocument();
+    expect(screen.getByText('Enable recursive activation')).toBeVisible();
+    expect(screen.queryByText('Recursion disabled')).not.toBeInTheDocument();
+    expect(screen.getByText('Exclude recursive scan')).toBeVisible();
+    expect(screen.getByText('Prevent recursive triggering')).toBeVisible();
 
-    const disabledEntry = worldbookEntity();
-    disabledEntry.worldbook.extensions.exclude_recursion = true;
-    disabledEntry.worldbook.extensions.prevent_recursion = true;
+    const protectedEntity = worldbookEntity();
+    protectedEntity.worldbook.extensions.exclude_recursion = true;
+    protectedEntity.worldbook.extensions.prevent_recursion = true;
+    rerender(<EntryView entry={entryOf('worldbook', protectedEntity)} submissionId={submissionId} />);
 
-    rerender(
-      <EntryView
-        entry={entryOf('worldbook', disabledEntry)}
-        submissionId={submissionId}
-      />,
-    );
-
-    expect(screen.getByText("Recursion disabled")).toBeInTheDocument();
+    expect(screen.getByText('Recursion disabled')).toBeVisible();
+    expect(screen.queryByText('Enable recursive activation')).not.toBeInTheDocument();
   });
 });

@@ -1,10 +1,16 @@
+import {
+  createHostOperationScope,
+  readHostFailure,
+  snapshotTavernHelperGlobals,
+  waitForHostState,
+  type HostOperationScope,
+} from '@daoyuan/tavern-runtime/host-operations';
+import { findAccessibleParentWindow, isTavernChatWindow } from '@daoyuan/ui/embed/parent-window';
 import { injectWindowModule } from '@daoyuan/ui/embed/window-module';
 import {
-  createTavernBridgeFromWindow,
-  findAccessibleParentTavernWindow,
   installTavernBridge,
+  type TavernBridge,
 } from '../adapters/silly-tavern/tavern-window-bridge';
-import type { TavernBridge } from '../adapters/silly-tavern/scan-eligibility';
 import type {
   DaoYuanTermWidgetApi,
   WidgetInstance,
@@ -62,18 +68,14 @@ type RuntimeModule = {
   autoInstall?: DaoYuanTermWidgetApi['autoInstall'];
 };
 
-type SourceWindowLifecycle = {
-  adopt(instance: WidgetInstance | undefined): WidgetInstance | undefined;
-  release(): void;
-};
-
 export type TermWidgetLoaderDependencies = {
   findParentWindow(sourceWindow: Window): Window | undefined;
   createBridge(sourceWindow: Window): TavernBridge | undefined;
   installBridge(targetWindow: Window, bridge: TavernBridge | undefined): void;
   importRuntime(runtimeUrl: string): Promise<RuntimeModule>;
   injectRuntime(targetWindow: Window, source: string): Promise<void>;
-  waitForRuntimeApi(targetWindow: Window, timeoutMs: number): Promise<DaoYuanTermWidgetApi>;
+  /** Polls until the injected runtime exposes its API; the wait ends with `scope`. */
+  waitForRuntimeApi(scope: HostOperationScope, targetWindow: Window, timeoutMs: number): Promise<DaoYuanTermWidgetApi>;
 };
 
 type LoadTermWidgetOptions = {
@@ -84,9 +86,12 @@ type LoadTermWidgetOptions = {
   dependencies?: Partial<TermWidgetLoaderDependencies>;
 };
 
+type FrameLoad = Required<Pick<LoadTermWidgetOptions, 'sourceWindow' | 'runtimeUrl' | 'runtimeReadyTimeoutMs'>>
+  & Pick<LoadTermWidgetOptions, 'observer'>;
+
 const defaultDependencies: TermWidgetLoaderDependencies = {
-  findParentWindow: findAccessibleParentTavernWindow,
-  createBridge: createTavernBridgeFromWindow,
+  findParentWindow: (sourceWindow) => findAccessibleParentWindow(sourceWindow, isTavernChatWindow),
+  createBridge: snapshotTavernHelperGlobals,
   installBridge: installTavernBridge,
   importRuntime: async (runtimeUrl) => (
     import(/* webpackIgnore: true */ runtimeUrl) as Promise<RuntimeModule>
@@ -97,6 +102,11 @@ const defaultDependencies: TermWidgetLoaderDependencies = {
   waitForRuntimeApi,
 };
 
+/**
+ * Loads the runtime for a script frame and installs the default instance. The
+ * load lasts as long as the frame: a pagehide at any step ends it, rejecting a
+ * pending step with the `disposed` ending, and uninstalls an instance it owns.
+ */
 export async function loadTermWidget({
   sourceWindow,
   runtimeUrl,
@@ -108,6 +118,32 @@ export async function loadTermWidget({
     ...defaultDependencies,
     ...dependencyOverrides,
   };
+  const lifetime = createHostOperationScope({ operation: 'term widget loader' });
+  const endWithFrame = (): void => {
+    lifetime.end('disposed');
+  };
+  sourceWindow.addEventListener('pagehide', endWithFrame, { once: true });
+  lifetime.defer(() => {
+    sourceWindow.removeEventListener('pagehide', endWithFrame);
+  });
+  try {
+    return await loadInFrame(lifetime, dependencies, { sourceWindow, runtimeUrl, observer, runtimeReadyTimeoutMs });
+  } catch (error) {
+    lifetime.fail(error);
+    throw error;
+  }
+}
+
+async function loadInFrame(
+  lifetime: HostOperationScope,
+  dependencies: TermWidgetLoaderDependencies,
+  {
+    sourceWindow,
+    runtimeUrl,
+    observer,
+    runtimeReadyTimeoutMs,
+  }: FrameLoad,
+): Promise<TermWidgetLoaderResult> {
   const parentWindow = dependencies.findParentWindow(sourceWindow);
   const targetWindow = parentWindow ?? sourceWindow;
   const target: TermWidgetLoaderTarget = parentWindow ? 'parent-tavern' : 'current-window';
@@ -149,7 +185,8 @@ export async function loadTermWidget({
     await dependencies.injectRuntime(parentWindow, `
       import ${JSON.stringify(runtimeUrl)};
     `);
-    runtimeApi = await dependencies.waitForRuntimeApi(parentWindow, runtimeReadyTimeoutMs);
+    lifetime.throwIfEnded();
+    runtimeApi = await dependencies.waitForRuntimeApi(lifetime, parentWindow, runtimeReadyTimeoutMs);
   } else {
     runtimeMode = 'dynamic-import';
     notify(observer, {
@@ -158,6 +195,7 @@ export async function loadTermWidget({
       runtimeUrl,
     });
     const runtime = await dependencies.importRuntime(runtimeUrl);
+    lifetime.throwIfEnded();
     const importedAutoInstall = runtime.autoInstall;
     const api = runtimeApiFrom(sourceWindow);
     if (!importedAutoInstall && !api) {
@@ -170,17 +208,10 @@ export async function loadTermWidget({
     type: 'runtime-ready',
     mode: runtimeMode,
   });
-  const sourceLifecycle = createSourceWindowLifecycle(sourceWindow);
-  let instance: WidgetInstance | undefined;
-  try {
-    notify(observer, { type: 'install-started' });
-    instance = sourceLifecycle.adopt(await runtimeApi.autoInstall(observer ? {
-      onInstallFailure: (error) => notify(observer, { type: 'install-failed', error }),
-    } : undefined));
-  } catch (error) {
-    sourceLifecycle.release();
-    throw error;
-  }
+  notify(observer, { type: 'install-started' });
+  const instance = adopt(lifetime, await runtimeApi.autoInstall(observer ? {
+    onInstallFailure: (error) => notify(observer, { type: 'install-failed', error }),
+  } : undefined));
   notify(observer, {
     type: 'install-completed',
     instance,
@@ -195,60 +226,42 @@ export async function loadTermWidget({
   };
 }
 
-function createSourceWindowLifecycle(sourceWindow: Window): SourceWindowLifecycle {
-  let ended = false;
-  let listening = true;
-  let ownedInstance: WidgetInstance | undefined;
-
-  const handlePageHide = (): void => {
-    ended = true;
-    listening = false;
-    ownedInstance?.uninstall();
-    ownedInstance = undefined;
-  };
-  const removeListener = (): void => {
-    if (!listening) {
-      return;
-    }
-    listening = false;
-    sourceWindow.removeEventListener('pagehide', handlePageHide);
-  };
-
-  sourceWindow.addEventListener('pagehide', handlePageHide, { once: true });
-
-  return {
-    adopt(instance) {
-      if (!instance) {
-        removeListener();
-        return undefined;
-      }
-      if (ended) {
-        instance.uninstall();
-        return undefined;
-      }
-      ownedInstance = instance;
-      return instance;
-    },
-    release() {
-      ownedInstance = undefined;
-      removeListener();
-    },
-  };
+/**
+ * Ties an installed instance to the frame's lifetime. An instance that
+ * arrives after the frame ended is uninstalled at once.
+ */
+function adopt(lifetime: HostOperationScope, instance: WidgetInstance | undefined): WidgetInstance | undefined {
+  if (!instance) {
+    lifetime.end('completed');
+    return undefined;
+  }
+  if (lifetime.ended) {
+    instance.uninstall();
+    return undefined;
+  }
+  lifetime.defer(() => {
+    instance.uninstall();
+  });
+  return instance;
 }
 
 async function waitForRuntimeApi(
+  scope: HostOperationScope,
   targetWindow: Window,
   timeoutMs: number,
 ): Promise<DaoYuanTermWidgetApi> {
-  const deadline = Date.now() + timeoutMs;
-  while (Date.now() < deadline) {
-    const api = runtimeApiFrom(targetWindow);
-    if (api) {
-      return api;
+  try {
+    return await waitForHostState(
+      scope,
+      { hostOperation: 'termWidgetRuntime', timeoutMs, intervalMs: RUNTIME_READY_POLL_INTERVAL_MS },
+      () => runtimeApiFrom(targetWindow),
+    );
+  } catch (error) {
+    if (readHostFailure(error)?.reason !== 'host-operation-timeout') {
+      throw error;
     }
-    await new Promise((resolve) => setTimeout(resolve, RUNTIME_READY_POLL_INTERVAL_MS));
+    throw new Error(`DaoYuan Term Widget runtime was not ready within ${timeoutMs}ms.`, { cause: error });
   }
-  throw new Error(`DaoYuan Term Widget runtime was not ready within ${timeoutMs}ms.`);
 }
 
 function runtimeApiFrom(targetWindow: Window): DaoYuanTermWidgetApi | undefined {

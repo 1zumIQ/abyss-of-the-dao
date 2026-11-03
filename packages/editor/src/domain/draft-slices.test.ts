@@ -1,10 +1,16 @@
+import { isWorkshopEntityEntry } from '@daoyuan/domain/entry-content/facts';
 import { describe, expect, it } from 'vitest';
 import { decodeFrozenBytes } from '@daoyuan/schema/versioned-envelope-testing';
 import { createBlankAuthoringDraft } from './blank-draft';
 import { createDraftEntry } from './entry-mutations';
 
-import { authoringDraftDataSchemaV2, type AuthoringDraftDataV2 } from '@daoyuan/domain/mod-content/draft';
-import { applyAuthoringDraftSlices, authoringDraftSliceCodec, parseAuthoringDraftSlice } from '@daoyuan/domain/mod-content/draft-slices';
+import { authoringDraftDataSchema, type AuthoringDraftData } from '@daoyuan/domain/mod-content/draft';
+import {
+  applyAuthoringDraftSlices,
+  authoringDraftSliceCodec,
+  authoringDraftSliceData,
+  parseAuthoringDraftSlice,
+} from '@daoyuan/domain/mod-content/draft-slices';
 
 describe('authoring draft slice compatibility', () => {
   it('reads frozen v1 slice envelopes and parses the shipped slice values', () => {
@@ -13,7 +19,7 @@ describe('authoring draft slice compatibility', () => {
     const frozenV1BasicSliceEnvelope = '{"schemaVersion":1,"data":{"present":true,"value":{"version":"1.0.0","displayName":"示例包名","summary":"示例简介","tags":[]}}}';
     const basic = decodeFrozenBytes(authoringDraftSliceCodec, frozenV1BasicSliceEnvelope);
     expect(basic).toEqual({
-      schemaVersion: 2,
+      schemaVersion: 3,
       data: { present: true, value: { version: '1.0.0', displayName: '示例包名', summary: '示例简介', tags: [] } },
     });
     expect(parseAuthoringDraftSlice({ kind: 'basic', itemKey: '' }, basic.data)).toEqual({
@@ -25,12 +31,44 @@ describe('authoring draft slice compatibility', () => {
 
     const frozenV1OrderingSliceEnvelope = '{"schemaVersion":1,"data":{"present":true,"value":{"worldbookOrder":[],"regexOrder":[],"styleOrder":[]}}}';
     const ordering = decodeFrozenBytes(authoringDraftSliceCodec, frozenV1OrderingSliceEnvelope);
-    expect(parseAuthoringDraftSlice({ kind: 'ordering', itemKey: '' }, ordering.data)).toEqual({
+    // Untagged shipped values are entry-content 1.
+    expect(parseAuthoringDraftSlice({ kind: 'ordering', itemKey: '' }, ordering.data, 1)).toEqual({
       kind: 'ordering',
       itemKey: '',
       present: true,
+      contentVersion: 1,
       value: { worldbookOrder: [], regexOrder: [], styleOrder: [] },
     });
+  });
+});
+
+describe('tagged v3 entry and ordering slices', () => {
+  const entryAddress = { kind: 'entry', itemKey: 'entry_01890d57-02d8-7cc1-98a1-123456789ab1' } as const;
+  const script = {
+    type: 'script',
+    content: {
+      name: 'Counter', enabled: false, content: 'export {}', info: '',
+      button: { enabled: true, buttons: [] }, data: {}, export_with: { data: true, button: true },
+    },
+  };
+
+  it('reads each value by its own entry-content tag and keeps the tag for storage', () => {
+    const slice = parseAuthoringDraftSlice(entryAddress, { present: true, value: { contentVersion: 2, ...script } });
+    expect(slice).toMatchObject({ contentVersion: 2, value: script });
+    expect(authoringDraftSliceData(slice)).toEqual({ present: true, value: { contentVersion: 2, ...script } });
+    expect(() => parseAuthoringDraftSlice(entryAddress, { present: true, value: { contentVersion: 1, ...script } }))
+      .toThrow();
+    expect(() => parseAuthoringDraftSlice(entryAddress, { present: true, value: { contentVersion: 3, ...script } }))
+      .toThrow();
+    expect(() => parseAuthoringDraftSlice(entryAddress, { present: true, value: script })).toThrow();
+
+    const ordering = { kind: 'ordering', itemKey: '' } as const;
+    expect(parseAuthoringDraftSlice(ordering, {
+      present: true, value: { contentVersion: 1, worldbookOrder: [], regexOrder: [], styleOrder: [] },
+    })).toMatchObject({ contentVersion: 1, value: { worldbookOrder: [], regexOrder: [], styleOrder: [] } });
+    expect(() => parseAuthoringDraftSlice(ordering, {
+      present: true, value: { contentVersion: 1, worldbookOrder: [], regexOrder: [], styleOrder: [], scriptOrder: [] },
+    })).toThrow();
   });
 });
 
@@ -47,7 +85,7 @@ describe('authoring Draft slice overlays', () => {
     const second = createDraftEntry(first.draft,
       { type: 'worldbook', label: 'Delete' }, { entryId: () => deletedId, regexId: () => '' });
     const preset = { displayName: '山中人', scope: 'partial' as const, values: { protagonist: { identity: '来自山林' } } };
-    const base: AuthoringDraftDataV2 = {
+    const base: AuthoringDraftData = {
       ...second.draft,
       styles: { 'assets/existing.css': 'before', 'assets/obsolete.css': 'remove' },
       openingPresets: { [oldPresetId]: preset },
@@ -59,7 +97,7 @@ describe('authoring Draft slice overlays', () => {
     };
     const before = structuredClone(base);
     const firstEntry = base.entries[firstId]!;
-    if (firstEntry.type === 'regex') throw new Error('Expected a worldbook fixture');
+    if (!isWorkshopEntityEntry(firstEntry)) throw new Error('Expected a worldbook fixture');
     const updatedEntry = { ...firstEntry, content: { ...firstEntry.content, displayName: 'Updated' } };
     const addedEntry = { ...firstEntry, content: { ...firstEntry.content, displayName: 'Added', worldbook: { ...firstEntry.content.worldbook, id: 2 } } };
     const assets = {
@@ -70,15 +108,21 @@ describe('authoring Draft slice overlays', () => {
     };
     const ordering = {
       worldbookOrder: [addedId, firstId], regexOrder: [],
-      styleOrder: ['assets/new.css', 'assets/existing.css'],
+      styleOrder: ['assets/new.css', 'assets/existing.css'], scriptOrder: [],
     };
-    const orderingSlice = parseAuthoringDraftSlice({ kind: 'ordering', itemKey: '' }, { present: true, value: ordering });
+    const orderingSlice = parseAuthoringDraftSlice({ kind: 'ordering', itemKey: '' }, {
+      present: true, value: { contentVersion: 2, ...ordering },
+    });
     const presetSlice = parseAuthoringDraftSlice({ kind: 'opening_presets', itemKey: '' }, {
       present: true, value: { openingPresets: { [presetId]: preset }, openingPresetOrder: [presetId] },
     });
     const result = applyAuthoringDraftSlices(base, [
-      parseAuthoringDraftSlice({ kind: 'entry', itemKey: firstId }, { present: true, value: updatedEntry }),
-      parseAuthoringDraftSlice({ kind: 'entry', itemKey: addedId }, { present: true, value: addedEntry }),
+      parseAuthoringDraftSlice({ kind: 'entry', itemKey: firstId }, {
+        present: true, value: { contentVersion: 2, ...updatedEntry },
+      }),
+      parseAuthoringDraftSlice({ kind: 'entry', itemKey: addedId }, {
+        present: true, value: { contentVersion: 1, ...addedEntry },
+      }),
       parseAuthoringDraftSlice({ kind: 'entry', itemKey: deletedId }, { present: false }),
       parseAuthoringDraftSlice({ kind: 'style', itemKey: 'assets/existing.css' }, { present: true, value: 'after' }),
       parseAuthoringDraftSlice({ kind: 'style', itemKey: 'assets/new.css' }, { present: true, value: 'new' }),
@@ -94,7 +138,7 @@ describe('authoring Draft slice overlays', () => {
       ...(orderingFirst ? [orderingSlice, presetSlice] : [presetSlice, orderingSlice]),
     ]);
 
-    expect(authoringDraftDataSchemaV2.parse(result)).toEqual({
+    expect(authoringDraftDataSchema.parse(result)).toEqual({
       ...base,
       version: '1.1.0', displayName: 'After', summary: 'Changed', tags: ['story'],
       dependencies: { 'daoyuan.core': '^1.0.0' }, conflicts: { 'daoyuan.legacy': '*' },

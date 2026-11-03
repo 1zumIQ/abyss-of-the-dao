@@ -4,7 +4,10 @@
 .c-toaster__viewport {
   position: fixed;
   right: 1.5rem;
-  bottom: 1.5rem;
+  /* Floating features can reserve the space beneath the stack on the root element. */
+  bottom: var(--toast-viewport-bottom, 1.5rem);
+  /* The viewport must track floating surfaces immediately; only its toasts animate. */
+  transition-property: none;
   z-index: calc(var(--z-modal, 50) + 60);
   width: 24rem;
   max-width: calc(100vw - 2rem);
@@ -219,11 +222,11 @@
     min-block-size: var(--control-block-size-mobile);
   }
 
-  /* The touch target reaches into the content padding, so the icon keeps its
-     desktop position and a one-line toast keeps its height. */
+  /* The compact close control sits inside the content padding, keeping a
+     one-line toast at the shared mobile control height. */
   .c-toaster__close {
-    min-inline-size: var(--touch-target-min-size);
-    min-block-size: var(--touch-target-min-size);
+    min-inline-size: var(--control-block-size-mobile);
+    min-block-size: var(--control-block-size-mobile);
     margin: -0.75rem -0.75rem -0.75rem 0;
   }
 }

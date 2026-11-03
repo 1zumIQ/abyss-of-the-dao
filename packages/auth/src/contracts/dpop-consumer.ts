@@ -10,6 +10,7 @@ export const DPOP_GRANT_SCHEMA_VERSION = 2 as const;
 export const DPOP_GRANT_TYPE = 'daoyuan-dpop-grant+jwt' as const;
 export const DPOP_GRANT_AUDIENCE = 'urn:daoyuan:auth:dpop-grant:v2' as const;
 export const DPOP_GRANT_TTL_SECONDS = 30 * 24 * 60 * 60;
+export const DPOP_ACCESS_TOKEN_TTL_SECONDS = 5 * 60;
 export const WIKI_APPLAUSE_CONSUMER_POLICY_ID = 'wiki.applause.v1' as const;
 export const WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID =
   'workshop.artifact-download.v1' as const;

@@ -6,12 +6,10 @@ import {
   RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
   assertRegistryPreviewClosureBudgetUsageV1,
   verifyReleaseDocumentBytesAgainstIndexReleaseV1,
-  type RegistryAvailablePackageV3,
+  type RegistryAvailablePackageV5,
   type RegistryIndex,
 } from '@daoyuan/domain/registry/snapshot';
-import {
-  type ReleaseDocument,
-} from '@daoyuan/domain/registry/release-document';
+import type { ReleaseDocument } from '@daoyuan/domain/registry/release-document';
 
 import type { VerifiedPinnedRegistryIndexV1 } from './pinned-registry';
 
@@ -135,7 +133,7 @@ export class ReleaseDocumentClosureHydrationError extends Error {
 }
 
 type HydratableSelection = Readonly<{
-  package: RegistryAvailablePackageV3;
+  package: RegistryAvailablePackageV5;
   packageId: string;
   version: string;
   availability: 'available' | 'yanked';
@@ -294,8 +292,9 @@ export async function hydrateExactReleaseDocumentClosureV1(input: Readonly<{
       fail('document-verification-failed');
     }
 
+    const document = verified.wire;
     releaseDocumentBytes += verified.identity.byteLength;
-    entries += Object.keys(verified.wire.entries).length;
+    entries += Object.keys(document.entries).length;
     assertRegistryPreviewClosureBudgetUsageV1({
       releases: input.selections.length,
       entries,
@@ -306,7 +305,7 @@ export async function hydrateExactReleaseDocumentClosureV1(input: Readonly<{
       packageId: selection.packageId,
       version: selection.version,
       availability: selection.availability,
-      document: verified.wire,
+      document,
       canonicalByteLength: canonicalIdentity.byteLength,
       get canonicalBytes() {
         return canonicalIdentity.bytes;

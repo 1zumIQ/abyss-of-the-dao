@@ -1,0 +1,60 @@
+import 'server-only';
+
+import { and, inArray, isNotNull, sql } from 'drizzle-orm';
+
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
+import { workshopScriptReviewAttempts as attempts } from '@daoyuan/database/workshop/schema';
+
+import { createDrizzleScriptReviewAttemptPersistence } from './drizzle-persistence';
+
+const RECOVERY_BATCH_SIZE = 32;
+
+/** An attempt whose Workflow run was acknowledged, but which has no outcome yet. */
+export type ScriptReviewUnsettledRun = Readonly<{
+  attemptId: string;
+  workflowRunId: string;
+  status: 'pending' | 'running';
+}>;
+
+/**
+ * Ends attempts whose Workflow run finished without settling them, which the
+ * run can only do by failing before its start step or exhausting its start or
+ * settle retries. The caller establishes that the run has finished; the attempt
+ * then fails retryably, so an administrator can retry it. An unsettled `running`
+ * attempt has no failed stage of its own, and only settlement can have failed.
+ */
+export function createScriptReviewExecutionRecovery(options: Readonly<{
+  runTransaction: <Result>(operation: (transaction: WorkshopDatabaseTransaction) => Promise<Result>) => Promise<Result>;
+}>) {
+  const persistence = createDrizzleScriptReviewAttemptPersistence();
+  return Object.freeze({
+    /** A random batch: runs still active stay unsettled, and must not keep finished ones from being checked. */
+    listUnsettledRuns: (): Promise<readonly ScriptReviewUnsettledRun[]> => options.runTransaction(async (transaction) => {
+      const rows = await transaction.select({
+        attemptId: attempts.attemptId,
+        workflowRunId: attempts.workflowRunId,
+        status: attempts.status,
+      }).from(attempts).where(and(
+        inArray(attempts.status, ['pending', 'running']),
+        isNotNull(attempts.workflowRunId),
+      )).orderBy(sql`random()`).limit(RECOVERY_BATCH_SIZE);
+      return rows as ScriptReviewUnsettledRun[];
+    }),
+    /** Whether this call settled the attempt; a run that settled first or left with its package keeps its state. */
+    settleAbandonedRun: (run: ScriptReviewUnsettledRun): Promise<boolean> => options.runTransaction(async (transaction) => {
+      const settled = await persistence.settleAttempt(transaction, {
+        attemptId: run.attemptId,
+        workflowRunId: run.workflowRunId,
+        status: 'failed',
+        failure: {
+          code: 'SCRIPT_REVIEW_EXECUTION_ABANDONED',
+          stage: run.status === 'pending' ? 'dispatch' : 'report',
+          retryable: true,
+          safeMessage: 'The analysis stopped before recording a result. An administrator can retry it.',
+        },
+        report: null,
+      });
+      return settled.ok;
+    }),
+  });
+}

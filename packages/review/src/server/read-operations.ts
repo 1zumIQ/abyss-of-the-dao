@@ -3,17 +3,19 @@ import 'server-only';
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import {
   listReviewQueueQuerySchemaV1,
-  reviewSubmissionEntryRawTransportSchemaV1,
+  reviewSubmissionEntryRawTransportSchemaV2,
+  reviewSubmissionIdSchema,
   WorkshopReviewError,
   type ListReviewQueueQueryV1,
   type ReviewQueueTransportV1,
-  type ReviewSubmissionDetailTransportV3,
-  type ReviewSubmissionEntryRawTransportV1,
+  type ReviewSubmissionDetailTransport,
+  type ReviewSubmissionEntryRawTransport,
   type ReviewSubmissionSectionQueryV2,
-  type ReviewSubmissionSectionTransportV2,
+  type ReviewSubmissionSectionTransport,
   type SubmissionRejectionReadModelV1,
 } from '@daoyuan/review/domain';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
+import { trustedCatalogSnapshotCodec } from '@daoyuan/domain/resolution/contracts';
 import {
   ACTIVE_WORKSHOP_VALIDATION_RULESET_VERSION,
 } from '@daoyuan/rules/submission/ruleset-version';
@@ -63,13 +65,13 @@ type WorkshopReviewReadOperations<Transaction> = Readonly<{
     transaction: Transaction,
     submissionId: unknown,
     queryOptions?: Readonly<{ includeInitialSections: boolean }>,
-  ) => Promise<ReviewSubmissionDetailTransportV3>;
+  ) => Promise<ReviewSubmissionDetailTransport>;
   getSubmissionSection: (
     actor: WorkshopActor,
     transaction: Transaction,
     submissionId: unknown,
     query: ReviewSubmissionSectionQueryV2,
-  ) => Promise<ReviewSubmissionSectionTransportV2>;
+  ) => Promise<ReviewSubmissionSectionTransport>;
   getSubmissionReadme: (
     actor: WorkshopActor,
     transaction: Transaction,
@@ -80,7 +82,7 @@ type WorkshopReviewReadOperations<Transaction> = Readonly<{
     transaction: Transaction,
     submissionId: unknown,
     entryId: string,
-  ) => Promise<ReviewSubmissionEntryRawTransportV1>;
+  ) => Promise<ReviewSubmissionEntryRawTransport>;
   getSubmissionStyle: (
     actor: WorkshopActor,
     transaction: Transaction,
@@ -97,6 +99,15 @@ type WorkshopReviewReadOperations<Transaction> = Readonly<{
     transaction: Transaction,
     submissionId: unknown,
   ) => Promise<SubmissionRejectionReadModelV1>;
+  /**
+   * Admits exactly the actors `getSubmission` shows the submission to, without
+   * reading its content, so sibling capabilities can gate their own reads.
+   */
+  authorizeSubmissionAccess: (
+    actor: WorkshopActor,
+    transaction: Transaction,
+    submissionId: unknown,
+  ) => Promise<Readonly<{ submissionId: string; snapshotHash: string }>>;
 }>;
 
 type CreateWorkshopReviewReadOperationsOptions<Transaction> = Readonly<{
@@ -176,7 +187,7 @@ export function createWorkshopReviewReadOperations<Transaction>(
       try {
         resolutionEvidence = resolveSubmissionPublicationCandidate(
           submission.content,
-          submission.validationSnapshot.trustedCatalog.data,
+          trustedCatalogSnapshotCodec.decode(submission.validationSnapshot.trustedCatalog).data,
         );
       } catch (cause) {
         throw reviewFailure('REVIEW_DATA_INTEGRITY_FAILED', undefined, { cause });
@@ -228,15 +239,13 @@ export function createWorkshopReviewReadOperations<Transaction>(
     },
 
     async getSubmissionEntry(actor, transaction, submissionId, entryId) {
-      const entry = (await readVisibleSubmission(
-        actor,
-        transaction,
-        submissionId,
-      )).content.entries[entryId];
+      const { content } = await readVisibleSubmission(actor, transaction, submissionId);
+      const entry = content.entries[entryId];
       if (!entry) {
         throw new WorkshopReviewError('SUBMISSION_NOT_FOUND', 'Review entry not found');
       }
-      return reviewSubmissionEntryRawTransportSchemaV1.parse({
+      return reviewSubmissionEntryRawTransportSchemaV2.parse({
+        contentVersion: content.contentVersion,
         entryId,
         type: entry.type,
         content: entry.content,
@@ -276,6 +285,18 @@ export function createWorkshopReviewReadOperations<Transaction>(
         transaction,
         submissionId,
       );
+    },
+
+    async authorizeSubmissionAccess(actor, transaction, rawSubmissionId) {
+      const access = unwrapReviewPersistence(await options.persistence.readSubmissionAccess(
+        transaction,
+        reviewSubmissionIdSchema.parse(rawSubmissionId),
+      ));
+      requireVisibleReviewAccess(actor, access);
+      return Object.freeze({
+        submissionId: access.queueItem.submissionId,
+        snapshotHash: access.queueItem.snapshotHash,
+      });
     },
   });
 }

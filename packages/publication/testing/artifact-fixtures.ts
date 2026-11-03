@@ -7,9 +7,10 @@ import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { WORKSHOP_COVER_ASSET_PATH } from '@daoyuan/domain/assets';
 import {
   DYMOD_ARCHIVE_BUILD_PROFILE_V1,
+  DYMOD_ARCHIVE_WRITER_PROFILE,
 } from '@daoyuan/domain/dymod/build-profile';
 import {
-  DYMOD_CONTENT_COMPILER_PROFILE_V1,
+  DYMOD_CONTENT_COMPILER_PROFILE_V3,
 } from '@daoyuan/domain/dymod/content-compiler-profile';
 import {
   createDymodTestBuild,
@@ -19,14 +20,15 @@ import {
 } from '@daoyuan/rules/testing/dymod-archive-fixtures';
 import {
   createDymodTestWorldbook,
+  dymodTestContentVersion,
 } from '@daoyuan/domain/mod-content/testing/fixtures';
 import {
   trustedCatalogSnapshotCodec,
-  trustedCatalogSnapshotDataSchemaV1,
+  trustedCatalogSnapshotDataSchemaV2,
 } from '@daoyuan/domain/resolution';
 import {
   submissionContentCodec,
-  submissionContentDataSchemaV2,
+  submissionContentDataSchema,
 } from '@daoyuan/domain/submission/content';
 
 import {
@@ -57,7 +59,7 @@ export function verifiedPublicationArtifactTestBuildPlan(data: FrozenPublication
 }
 
 function verifiedSubmissionContent(
-  data: ReturnType<typeof submissionContentDataSchemaV2.parse>,
+  data: ReturnType<typeof submissionContentDataSchema.parse>,
 ) {
   const envelope = submissionContentCodec.encode(data);
   return Object.freeze({
@@ -70,7 +72,8 @@ function verifiedSubmissionContent(
 
 export function createPublicationArtifactTestFixture() {
   const dymod = createDymodTestBuild();
-  const content = submissionContentDataSchemaV2.parse({
+  const content = submissionContentDataSchema.parse({
+    contentVersion: dymodTestContentVersion,
     package: dymod.packageIdentity,
     summary: 'Snow package',
     tags: ['story'],
@@ -92,6 +95,7 @@ export function createPublicationArtifactTestFixture() {
       regexOrder: [],
       styleOrder: [],
       openingPresetOrder: [],
+      scriptOrder: [],
     },
     readme: null,
     styles: {},
@@ -123,7 +127,7 @@ export function createPublicationArtifactTestFixture() {
     trustDomain: 'preview',
     keyId: dymodTestSigningKeyId,
     buildProfile: {
-      contentCompiler: DYMOD_CONTENT_COMPILER_PROFILE_V1,
+      contentCompiler: DYMOD_CONTENT_COMPILER_PROFILE_V3,
       archive: DYMOD_ARCHIVE_BUILD_PROFILE_V1,
     },
     publicStoreIdentity: 'workshop-preview-blob-public',
@@ -137,7 +141,7 @@ export function createPublicationArtifactTestFixture() {
   return {
     buildPlan: verifiedPublicationArtifactTestBuildPlan(buildPlan),
     submissionContent: verifiedSubmissionContent(content),
-    trustedCatalog: trustedCatalogSnapshotDataSchemaV1.parse(catalog),
+    trustedCatalog: trustedCatalogSnapshotDataSchemaV2.parse(catalog),
     assets: [],
     verificationContext: dymod.options.verificationContext,
     manifestSigner: dymod.options.manifestSigner,
@@ -198,5 +202,64 @@ export function createCoverOnlyPublicationArtifactTestFixture() {
       },
       pathname,
     }],
+  };
+}
+
+/** Independent entry strings avoid underestimating the live large-source set. */
+export function createLargePublicationArtifactTestFixture(shape: 'dense' | 'prose' | 'unsplittable' | 'script') {
+  const input = createCoverOnlyPublicationArtifactTestFixture();
+  const entries = Object.fromEntries(Array.from({ length: 6 }, (_, index) => {
+    const entryId = `entry_01890d57-02d8-7cc1-98a1-${(0xb000 + index).toString(16).padStart(12, '0')}`;
+    const text = shape === 'dense'
+      ? '![x](assets/a.webp)\n'.repeat(15_750)
+      : shape === 'prose'
+        ? `Entry ${index}\n\n${'这是一行世界书内容。\n'.repeat(87_300)}`
+        : `Entry ${index} ${'*动作* 这是一段没有换行的世界书内容。'.repeat(shape === 'script' ? 46_000 : 51_500)}`;
+    return [entryId, {
+      type: 'worldbook' as const,
+      content: {
+        displayName: `Entry ${index}`,
+        worldbook: { ...createDymodTestWorldbook(), id: index, content: text },
+        images: [],
+      },
+    }];
+  }));
+  const scriptEntryId = 'entry_01890d57-02d8-7cc1-98a1-00000000b006';
+  const scriptedEntries: ReturnType<typeof submissionContentDataSchema.parse>['entries'] = shape !== 'script' ? {} : {
+    [scriptEntryId]: {
+      type: 'script' as const,
+      content: {
+        name: 'Large inert script', enabled: false,
+        content: `/*${'large inert script fixture '.repeat(45_000)}*/`,
+        info: '', button: { enabled: false, buttons: [] }, data: {},
+        export_with: { data: false, button: false },
+      },
+    },
+  };
+  const submissionContent = verifiedSubmissionContent({
+    ...input.submissionContent.data,
+    package: shape === 'dense' ? input.submissionContent.data.package : {
+      type: 'dlc', id: 'dlc:daoyuan.memory_fixture', name: 'daoyuan.memory_fixture',
+      version: '1.0.0', displayName: 'Large publication memory fixture',
+    },
+    entries: { ...entries, ...scriptedEntries },
+    ordering: { ...input.submissionContent.data.ordering, worldbookOrder: Object.keys(entries), scriptOrder: Object.keys(scriptedEntries) },
+    assets: {
+      [publicationArtifactTestCoverAssetId]: {
+        ...input.submissionContent.data.assets[publicationArtifactTestCoverAssetId]!,
+        // Dense references close this asset; other shapes retain a root cover.
+        path: shape === 'dense' ? 'assets/a.webp' : WORKSHOP_COVER_ASSET_PATH,
+      },
+    },
+  });
+  return {
+    ...input,
+    verificationContext: { ...input.verificationContext, expectedPackage: submissionContent.data.package },
+    buildPlan: verifiedPublicationArtifactTestBuildPlan({
+      ...input.buildPlan.data,
+      buildProfile: { ...input.buildPlan.data.buildProfile, archive: DYMOD_ARCHIVE_WRITER_PROFILE },
+      sourceLineage: { ...input.buildPlan.data.sourceLineage, packageId: submissionContent.data.package.id, contentHash: submissionContent.hash },
+    }),
+    submissionContent,
   };
 }

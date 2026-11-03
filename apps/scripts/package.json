@@ -19,10 +19,11 @@
     "release:script:preview": "tsx tooling/release-script-assets.ts --channel preview",
     "test:e2e:streaming-perf": "playwright test -c e2e/streaming/playwright.config.ts",
     "preview": "next start --hostname 127.0.0.1 --port 3002",
-    "typecheck": "tsrs --noEmit",
-    "lint": "node ../../tooling/verification/lint.mjs src tooling e2e/character-creator vitest.config.ts next.config.mjs --max-warnings=0",
+    "typecheck": "tsrs -p tsconfig.json --noEmit && tsrs -p tsconfig.test.json --noEmit",
+    "lint": "node ../../tooling/verification/lint.mjs src tooling e2e vitest.config.ts next.config.mjs --max-warnings=0",
     "test:unit": "vitest run --config vitest.config.ts",
-    "build:character-creator": "tsx tooling/build-character-creator.ts"
+    "build:character-creator": "tsx tooling/build-character-creator.ts",
+    "test:e2e:character-creator:auth": "playwright test -c e2e/character-creator/playwright.config.ts"
   },
   "dependencies": {
     "@daoyuan/applause": "workspace:*",
@@ -66,6 +67,7 @@
     "wrangler": "catalog:",
     "vue": "catalog:",
     "@vitejs/plugin-vue": "catalog:",
-    "@types/jsdom": "catalog:"
+    "@types/jsdom": "catalog:",
+    "@daoyuan/auth": "workspace:*"
   }
 }

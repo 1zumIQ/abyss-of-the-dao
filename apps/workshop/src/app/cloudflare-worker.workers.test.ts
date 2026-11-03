@@ -11,12 +11,13 @@ import { buildAppPageTags } from '../../node_modules/vinext/dist/server/implicit
 import { runCdnRoute } from '../../tooling/testing/vinext-cdn-admission';
 
 const mocks = vi.hoisted(() => ({
-  recoverWorkflows: vi.fn(async () => undefined),
+  recoverWorkflows: vi.fn<typeof import('@/platform/providers/cloudflare/workflow-recovery')['recoverWorkshopExpiredWorkflows']>(async () => undefined),
+  registryRecovery: { settleExhaustedReleaseExecution: vi.fn() },
   scheduledMaintenance: vi.fn(async () => undefined),
   drainRegistryMetadata: vi.fn(async () => ({ status: 'empty' as const })),
   maintainRegistry: async () => ({
     initialDrain: {
-      succeededCount: 0, recoveredCount: 0, hasMore: false, hasContentChanges: false,
+      succeededCount: 0, recoveredCount: 0, hasMore: false, hasContentChanges: false, requestIds: [],
     },
     action: { kind: 'none', reason: 'descriptor_fresh' },
   }),
@@ -31,6 +32,7 @@ vi.mock('@/app/workshop/api/internal/maintenance/_lib/scheduled-maintenance', ()
 
 vi.mock('@/platform/publication/registry-publication-runtime', () => ({
   getWorkshopPublicationRegistryRuntime: () => ({
+    recoveryService: mocks.registryRecovery,
     metadataQueueDrainer: { drainNextMetadataRequest: mocks.drainRegistryMetadata },
     maintenanceService: {
       runScheduledMaintenance: mocks.maintainRegistry,
@@ -59,6 +61,8 @@ vi.mock('#workshop/provider/production-access', () => vi.importActual<Record<str
 
 import worker, {
   WorkshopReleasePublicationWorkflow,
+  WorkshopScriptReviewAgent,
+  WorkshopScriptReviewWorkflow,
   WorkshopValidationWorkflow,
 } from '@/app/cloudflare-worker';
 import { registryMetadataQueueMessageCodec } from '@daoyuan/registry/domain';
@@ -70,6 +74,8 @@ import { publicRegistryReadHeaders } from '@/platform/registry/public-cache-poli
 import { createWorkshopConsumerCacheRefreshHandler } from '@/app/workshop/api/internal/maintenance/consumer-cache/_lib/handler';
 import { WorkshopReleasePublicationWorkflow as PublicationWorkflowClass } from '@/platform/providers/cloudflare/workflows/publication';
 import { WorkshopValidationWorkflow as ValidationWorkflowClass } from '@/platform/providers/cloudflare/workflows/validation';
+import { WorkshopScriptReviewWorkflow as ScriptReviewWorkflowClass } from '@/platform/providers/cloudflare/workflows/script-review';
+import { WorkshopScriptReviewAgent as ScriptReviewAgentClass } from '@/platform/providers/cloudflare/script-review-agent';
 import { installVinextFetchHandlerStub, resetVinextFetchHandlerStub } from '../../tooling/testing/vinext-fetch-handler-stub';
 
 const { config } = await vi.importActual<{ config: { matcher: readonly string[] } }>(
@@ -108,7 +114,7 @@ function cacheRefreshFixture() {
       } }),
     ] as const),
     ['/workshop/api/registry/packages', new Response('packages', {
-      headers: publicRegistryReadHeaders(environment),
+      headers: publicRegistryReadHeaders(environment, [{ kind: 'directory' }]),
     })],
     ['/unrelated', new Response('unrelated', { headers: { 'Cache-Tag': encodeCloudflareCacheTag('other-content') } })],
   ]);
@@ -128,7 +134,7 @@ function cacheRefreshFixture() {
   });
   const maintenance = createWorkshopConsumerCacheRefreshHandler({
     environment,
-    refreshConsumerPages: revalidateWorkshopConsumerCache,
+    refreshConsumerPages: () => revalidateWorkshopConsumerCache(),
   });
   installVinextFetchHandlerStub(async (request, _environment, context) => {
     expect(ack).not.toHaveBeenCalled();
@@ -180,9 +186,11 @@ function cacheRefreshFixture() {
   return { cachedResponses, responses, failures, ack, retry, dispatch, deliver };
 }
 
-it('re-exports both Workflow entrypoint classes and worker handlers', () => {
+it('re-exports the Workflow and Agent entrypoint classes and worker handlers', () => {
   expect(WorkshopReleasePublicationWorkflow).toBe(PublicationWorkflowClass);
   expect(WorkshopValidationWorkflow).toBe(ValidationWorkflowClass);
+  expect(WorkshopScriptReviewWorkflow).toBe(ScriptReviewWorkflowClass);
+  expect(WorkshopScriptReviewAgent).toBe(ScriptReviewAgentClass);
   expect(typeof worker.fetch).toBe('function');
   expect(typeof worker.scheduled).toBe('function');
   expect(typeof worker.queue).toBe('function');
@@ -243,18 +251,38 @@ it('routes ten-minute recovery separately from two-hour maintenance', async () =
   const context = {
     waitUntil(_promise: Promise<unknown>) {},
   } as ExecutionContext;
-  await worker.scheduled({
-    cron: '*/10 * * * *',
-    scheduledTime: Date.parse('2026-09-25T03:40:00Z'),
-  } as ScheduledController, environment, context);
-  expect(mocks.recoverWorkflows).toHaveBeenCalledWith(environment);
-  expect(mocks.scheduledMaintenance).not.toHaveBeenCalled();
+  const requestId = '019b1022-8a8e-7a86-96e8-3d458ac37104';
+  const metrics = { backlogBytes: 0, backlogCount: 0 };
+  const send = vi.fn<Queue['send']>().mockResolvedValue({ metadata: { metrics } });
+  const previousQueue = env.WORKSHOP_REGISTRY_METADATA_QUEUE;
+  Object.assign(env, { WORKSHOP_REGISTRY_METADATA_QUEUE: {
+    send,
+    sendBatch: vi.fn(),
+    metrics: vi.fn(),
+  } satisfies Queue });
+  mocks.recoverWorkflows.mockImplementationOnce(async (_environment, dependencies) => {
+    expect(dependencies.getRegistryPublicationRecovery()).toBe(mocks.registryRecovery);
+    await dependencies.sendRegistryQueueMessage({ kind: 'request_committed', requestId });
+  });
+  try {
+    await worker.scheduled({
+      cron: '*/10 * * * *',
+      scheduledTime: Date.parse('2026-09-25T03:40:00Z'),
+    } as ScheduledController, environment, context);
+    expect(send).toHaveBeenCalledExactlyOnceWith(
+      registryMetadataQueueMessageCodec.encode({ kind: 'request_committed', requestId }), {},
+    );
+    expect(mocks.scheduledMaintenance).not.toHaveBeenCalled();
 
-  await worker.scheduled({
-    cron: '10 */2 * * *',
-    scheduledTime: Date.parse('2026-09-25T04:10:00Z'),
-  } as ScheduledController, environment, context);
-  expect(mocks.scheduledMaintenance).toHaveBeenCalledOnce();
+    await worker.scheduled({
+      cron: '10 */2 * * *',
+      scheduledTime: Date.parse('2026-09-25T04:10:00Z'),
+    } as ScheduledController, environment, context);
+    expect(mocks.scheduledMaintenance).toHaveBeenCalledOnce();
+    expect(mocks.recoverWorkflows).toHaveBeenCalledOnce();
+  } finally {
+    Object.assign(env, { WORKSHOP_REGISTRY_METADATA_QUEUE: previousQueue });
+  }
 });
 
 it.each([

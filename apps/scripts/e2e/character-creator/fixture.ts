@@ -6,7 +6,7 @@ import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { OPENING_CORE_VERSIONS, formatCardCoreVersionLabel } from '@daoyuan/content/versioning/cards';
 import { catalogDataCardSourcePath } from '@daoyuan/data/paths';
-import { regexEntrySchemaV1 } from '@daoyuan/domain/dymod/content-schemas';
+import { regexEntrySchemaV1 } from '@daoyuan/domain/entry-content/kind-content';
 
 const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..');
 const object = z.record(z.string(), z.json());
@@ -32,7 +32,7 @@ const fixtureManifestSchema = z.object({
     name: z.string().min(1), primaryWorldbook: z.string().min(1) })).length(cards.length),
   sharedWorldbook: z.literal('开局 E2E 共享原书'), scenario: openingScenarioSchema,
 });
-type FixtureManifest = z.infer<typeof fixtureManifestSchema>;
+export type FixtureManifest = z.infer<typeof fixtureManifestSchema>;
 
 export async function loadFixtureManifest(manifestPath: string): Promise<FixtureManifest> {
   const fixture = fixtureManifestSchema.parse(JSON.parse(await readFile(manifestPath, 'utf8')));

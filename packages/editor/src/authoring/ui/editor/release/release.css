@@ -374,10 +374,10 @@
   font-size: var(--text-sm);
 }
 
-/* Below 40rem, issue location links keep generous touch targets. */
+/* Below 40rem, issue location links use the shared mobile control height. */
 @media (max-width: 40rem) {
   .c-release-validation__findings .c-ed-issues__link {
-    min-height: var(--touch-target-min-size);
+    min-height: var(--control-block-size-mobile);
   }
 }
 

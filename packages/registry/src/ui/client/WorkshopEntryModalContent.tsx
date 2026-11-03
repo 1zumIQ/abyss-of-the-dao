@@ -15,12 +15,9 @@ import { ModalEntryLayout } from '@daoyuan/modal/entry';
 import {
   MODAL_FRAME_ACTION_CLASS_NAME,
 } from '@daoyuan/modal/frame';
-import {
-  ModalPortraitControls,
-  projectCharacterModalImageGroups,
-  projectDefaultModalImageGroups,
-} from '@daoyuan/modal/portrait-controls';
+import { ModalPortraitControls } from '@daoyuan/modal/portrait-controls';
 
+import { registryModalAssetPresentation } from './release/kinds/entity';
 import {
   renderWorkshopModalImage,
   renderWorkshopModalPreviewImage,
@@ -88,12 +85,12 @@ export function WorkshopEntryModalContent({
       label: image.comment ?? image.theme,
     }))
   ), [data.document.images]);
-  const imageGroups = useMemo(() => (
-    data.entryType === 'character'
-      ? projectCharacterModalImageGroups(images, locale)
-      : projectDefaultModalImageGroups(images, locale)
-  ), [data.entryType, images, locale]);
-  const entryTypeLabel = data.entryType === 'character' ? t("character") : t("worldbook");
+  const presentation = registryModalAssetPresentation(data.entryType);
+  const imageGroups = useMemo(
+    () => presentation.groupImages(images, locale),
+    [presentation, images, locale],
+  );
+  const entryTypeLabel = t(presentation.labelKey);
   const displayName = data.document.displayName;
 
   return (
@@ -109,7 +106,7 @@ export function WorkshopEntryModalContent({
       ) : null)}
       media={images.length > 0 ? {
         label: displayName,
-        placement: data.entryType === 'worldbook' ? 'top' : 'side',
+        placement: presentation.imagePlacement,
         groups: imageGroups,
         renderImage: renderWorkshopModalImage,
         renderControls: (controls, { isMobileViewport }) => (

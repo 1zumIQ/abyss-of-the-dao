@@ -1,3 +1,4 @@
+import { nativeSubtleForTest } from '@daoyuan/crypto/testing/native-subtle';
 import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
 import { projectWorkshopDymodRegexToTavernV1 } from '@daoyuan/rules/tavern-projection';
 
@@ -42,7 +43,6 @@ import {
   verifyRegistryIndexBytesAgainstDescriptorV1,
   encodeRegistryCanonicalJson,
   identifyRegistryIndex,
-  type RegistryIndex,
 } from '@daoyuan/domain/registry/snapshot';
 import {
   releaseDocumentWireSchemaV1,
@@ -179,7 +179,7 @@ function encodeBase64Url(bytes: Uint8Array): string {
 }
 
 async function sha256(bytes: Uint8Array): Promise<string> {
-  const digest = await globalThis.crypto.subtle.digest(
+  const digest = await nativeSubtleForTest().digest(
     'SHA-256',
     Uint8Array.from(bytes).buffer,
   );
@@ -823,7 +823,7 @@ async function createSignedFixture(
             },
           })),
         }
-  )) satisfies RegistryIndex['packages'];
+  ));
   const emptyDirectory = await identifyOpeningDirectory({schemaVersion: 1, data: {sources: [], presets: [], atoms: {}}});
   const index = {
     schemaVersion: 3,
@@ -861,9 +861,10 @@ async function createSignedFixture(
         }] : []
       : [cardManifest],
     packages,
-  } satisfies RegistryIndex;
+  };
+  // A shipped V3 wire; identification validates it under its original schema.
   const indexIdentity = await identifyRegistryIndex(index);
-  const keyPair = await globalThis.crypto.subtle.generateKey(
+  const keyPair = await nativeSubtleForTest().generateKey(
     { name: 'Ed25519' },
     true,
     ['sign', 'verify'],
@@ -885,7 +886,7 @@ async function createSignedFixture(
       value: 'A'.repeat(86),
     },
   } satisfies RegistrySnapshotDescriptorWireV1;
-  const signature = new Uint8Array(await globalThis.crypto.subtle.sign(
+  const signature = new Uint8Array(await nativeSubtleForTest().sign(
     { name: 'Ed25519' },
     keyPair.privateKey,
     Uint8Array.from(
@@ -920,7 +921,7 @@ async function createSignedFixture(
         bytes: Uint8Array.from(encoded.bytes),
       }),
     )),
-    rawPublicKey: new Uint8Array(await globalThis.crypto.subtle.exportKey(
+    rawPublicKey: new Uint8Array(await nativeSubtleForTest().exportKey(
       'raw',
       keyPair.publicKey,
     )),
@@ -2182,6 +2183,67 @@ describe('Workshop preview Worker runtime', () => {
     } finally {
       harness.runtime.dispose();
       consoleError.mockRestore();
+    }
+  });
+
+  it('bootstraps the Registry and imports Tavern snapshots without native SubtleCrypto', async () => {
+    const card = await customRegexCardFixture();
+    const fixture = await createSignedFixture(1, '', false, card.manifest);
+    // The signed fixtures use the independent native signer, so they exist before the stub.
+    const snapshots = await Promise.all(([
+      ['snapshot_http_matched', card.manifest.source.formalName, true],
+      ['snapshot_http_unmatched', 'PRIVATE_UNSUPPORTED_CARD', false],
+    ] as const).map(async ([snapshotId, name, packageEnabled]) => ({
+      snapshotId,
+      snapshotBytes: await installedPackageTavernSnapshotBytes(card, fixture, snapshotId, name, packageEnabled),
+    })));
+    const importAll = async () => {
+      const harness = createHarness({ fixture, resolverKernel });
+      await harness.bootstrap();
+      const states: unknown[] = [];
+      for (const { snapshotId, snapshotBytes } of snapshots) {
+        const responses = await harness.send({
+          kind: 'import-tavern-snapshot',
+          snapshotId,
+          snapshotBytes: snapshotBytes.slice(),
+        });
+        expect(responses).not.toContainEqual(expect.objectContaining({ type: 'failure' }));
+        states.push(JSON.parse(JSON.stringify(responses)));
+      }
+      return states;
+    };
+    const native = await importAll();
+    vi.stubGlobal('crypto', { getRandomValues: crypto.getRandomValues.bind(crypto) });
+    try {
+      await expect(importAll()).resolves.toEqual(native);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('keeps a native crypto fault during snapshot import identifiable to the page', async () => {
+    const card = await customRegexCardFixture();
+    const fixture = await createSignedFixture(1, '', false, card.manifest);
+    const snapshotId = 'snapshot_native_digest_fault';
+    const snapshotBytes = await installedPackageTavernSnapshotBytes(card, fixture, snapshotId);
+    const harness = createHarness({ fixture, resolverKernel });
+    await harness.bootstrap();
+    const digest = vi.spyOn(nativeSubtleForTest(), 'digest')
+      .mockRejectedValue(new DOMException('private device error', 'OperationError'));
+    try {
+      const responses = await harness.send({ kind: 'import-tavern-snapshot', snapshotId, snapshotBytes });
+      expect(responses).toContainEqual(expect.objectContaining({
+        kind: 'error',
+        failure: expect.objectContaining({
+          category: 'internal',
+          diagnostic: expect.objectContaining({
+            stage: 'snapshot-import', code: 'TAVERN_SNAPSHOT_IMPORT_FAILED',
+          }),
+          crypto: { reason: 'CRYPTO_OPERATION_FAILED', algorithm: 'SHA-256', operation: 'digest' },
+        }),
+      }));
+    } finally {
+      digest.mockRestore();
     }
   });
 
@@ -3851,6 +3913,7 @@ describe('Workshop preview Worker runtime', () => {
           version: '1.0.1',
           artifactSha256: upgradedArtifactSha256,
         }),
+        contentVersion: 1,
         entries: [expect.objectContaining({ entryId, kind: 'regex' })],
       }]);
       expect(applyPlan.plan.target.packages.map(({ release }) => release.version))
@@ -3980,6 +4043,7 @@ describe('Workshop preview Worker runtime', () => {
     expect(applyPlan.plan.target.packages).toEqual([]);
     expect(applyPlan.plan.source.packages).toEqual([{
       release: expect.objectContaining({ packageId, version }),
+      contentVersion: 1,
       entries: [expect.objectContaining({ entryId, kind: 'regex' })],
     }]);
     expect(applyPlan.plan.evidence).toEqual([

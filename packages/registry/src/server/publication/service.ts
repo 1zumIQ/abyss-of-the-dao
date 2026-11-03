@@ -3,9 +3,15 @@ import 'server-only';
 import { v7 as uuidV7 } from 'uuid';
 
 import type {
+  WorkshopRegistryPublicationRecoveryService,
   WorkshopRegistryPublicationWorkflowStepService,
 } from '@daoyuan/publication/domain';
 import { registryContentBaseUrlSchema } from '@daoyuan/domain/registry/snapshot';
+
+import {
+  createRegistryConsumerCacheInvalidationService,
+  type WorkshopRegistryConsumerCacheInvalidationService,
+} from './consumer-cache-invalidation';
 
 import type { WorkshopRegistryMaintenancePublicationPort } from './maintenance';
 import { createRegistryMetadataPublicationSteps } from './metadata-steps';
@@ -21,7 +27,9 @@ import { createVerifiedRegistryReader } from './verified-current';
 
 type WorkshopRegistryPublicationService =
   & WorkshopRegistryPublicationWorkflowStepService
-  & WorkshopRegistryMaintenancePublicationPort;
+  & WorkshopRegistryPublicationRecoveryService
+  & WorkshopRegistryMaintenancePublicationPort
+  & WorkshopRegistryConsumerCacheInvalidationService;
 
 type ServiceOptions<Transaction> =
   & Omit<RegistryPublicationContext<Transaction>, 'deferCleanupOutbox' | 'generateId' | 'now'>
@@ -58,6 +66,16 @@ export function createWorkshopRegistryPublicationService<Transaction>(
     writer,
   );
   const metadata = createRegistryMetadataPublicationSteps(context, reader, writer);
+  const cacheInvalidation = createRegistryConsumerCacheInvalidationService({
+    environment: context.blobPlatform.environment,
+    trustDomain: context.signingKeys.trustDomain,
+    registryPersistence: context.registryPersistence,
+    runTransaction: context.runTransaction,
+    readCurrentIndex: async () => {
+      const current = await reader.readVerifiedCurrentOrEmpty();
+      return current.kind === 'current' ? current.verifiedIndex.current : null;
+    },
+  });
 
   return Object.freeze({
     prepareRegistryPublication: release.prepareRegistryPublication,
@@ -72,5 +90,7 @@ export function createWorkshopRegistryPublicationService<Transaction>(
       error,
     ),
     recordExecutionFailure: release.recordExecutionFailure,
+    settleExhaustedReleaseExecution: release.settleExhaustedReleaseExecution,
+    resolveConsumerCacheInvalidation: cacheInvalidation.resolveConsumerCacheInvalidation,
   });
 }

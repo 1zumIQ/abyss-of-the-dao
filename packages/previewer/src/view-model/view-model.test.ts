@@ -72,6 +72,7 @@ function state(): LocalPreviewProposalStateV1 {
   const actual = {
     coverage: LOCAL_FILE_SNAPSHOT_COVERAGE_V1,
     regexExecution: null,
+    scriptExecution: null,
     cardContext: 'exact' as const,
     coreVersion: '5.2.0',
     cardManifestHash: `sha256:${'f'.repeat(64)}`,
@@ -356,6 +357,7 @@ function characterImplementationState(
     actual: {
       coverage: LOCAL_FILE_SNAPSHOT_COVERAGE_V1,
       regexExecution: null,
+      scriptExecution: null,
       cardContext: 'exact',
       coreVersion: '5.3.0',
       cardManifestHash: `sha256:${'e'.repeat(64)}`,
@@ -484,6 +486,7 @@ function contextState(
   const actual = context === 'pending' ? null : {
     coverage: LOCAL_FILE_SNAPSHOT_COVERAGE_V1,
     regexExecution: null,
+    scriptExecution: null,
     cardContext: 'unsupported-card' as const,
     coreVersion: null,
     cardManifestHash: null,

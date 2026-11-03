@@ -1,0 +1,194 @@
+import 'server-only';
+
+import type {
+  ScriptReviewAttemptReason,
+  ScriptReviewAttemptStatus,
+  ScriptReviewFailureDataV1,
+  ScriptReviewToolStage,
+} from '@daoyuan/script-review/domain/attempt';
+import type {
+  ScriptReviewDecisionAnalysisState,
+  ScriptReviewDecisionRecord,
+  ScriptReviewShownState,
+} from '@daoyuan/script-review/domain/decision-evidence';
+
+export type ScriptReviewPersistenceFailureCode =
+  | 'not_found'
+  | 'snapshot_mismatch'
+  | 'state_conflict'
+  | 'data_integrity';
+
+export type ScriptReviewPersistenceResult<Value> =
+  | Readonly<{ ok: true; value: Value }>
+  | Readonly<{ ok: false; code: ScriptReviewPersistenceFailureCode; cause?: unknown }>;
+
+/** One script entry's authored code, exactly as the frozen submission stores it. */
+export type ScriptReviewScriptSource = Readonly<{ entryId: string; content: string }>;
+
+/** A script entry as the Agent reviews it: its code and the authored fields that describe it. */
+export type ScriptReviewSubjectScript = ScriptReviewScriptSource & Readonly<{
+  name: string;
+  enabled: boolean;
+  info: string;
+  buttons: Readonly<{ enabled: boolean; buttons: readonly Readonly<{ name: string; visible: boolean }>[] }>;
+  /** The script's initial `data`, a JSON object. */
+  data: Readonly<Record<string, unknown>>;
+}>;
+
+/** The frozen review subject: the author's package description and every script entry. */
+export type ScriptReviewSubject = Readonly<{
+  summary: string;
+  readme: string | null;
+  scripts: readonly ScriptReviewSubjectScript[];
+}>;
+
+/** Exact private R2 object holding one attempt's formal report body. */
+export type ScriptReviewReportDescriptor = Readonly<{
+  pathname: string;
+  sha256: string;
+  byteLength: number;
+  etag: string;
+}>;
+
+export type ScriptReviewAttempt = Readonly<{
+  attemptId: string;
+  submissionId: string;
+  packageRecordId: string;
+  snapshotHash: string;
+  reason: ScriptReviewAttemptReason;
+  status: ScriptReviewAttemptStatus;
+  reviewConfigurationId: string;
+  agentBypassThreshold: number;
+  /** The administrator who started a retry; `null` for the initial attempt and earlier retries. */
+  initiatedByProfileId: string | null;
+  /** Tool stages this attempt skips, in canonical order; empty unless a retry bypassed them. */
+  bypassedToolStages: readonly ScriptReviewToolStage[];
+  report: ScriptReviewReportDescriptor | null;
+  failure: ScriptReviewFailureDataV1 | null;
+  createdAt: string;
+  startedAt: string | null;
+  settledAt: string | null;
+}>;
+
+/** Configuration is fixed per attempt; operator changes apply only to new attempts. */
+export type AdmitScriptReviewAttemptRecord = Readonly<{
+  attemptId: string;
+  submissionId: string;
+  expectedSnapshotHash: string;
+  reviewConfigurationId: string;
+  agentBypassThreshold: number;
+}>;
+
+/**
+ * An administrator's retry of the attempt they saw fail, which must still be
+ * the submission's latest. Empty bypassed stages make a plain retry.
+ */
+export type AdmitScriptReviewRetryRecord = AdmitScriptReviewAttemptRecord & Readonly<{
+  afterAttemptId: string;
+  initiatedByProfileId: string;
+  bypassedToolStages: readonly ScriptReviewToolStage[];
+}>;
+
+export type AdmitScriptReviewAttemptResult = Readonly<{
+  changed: boolean;
+  attempt: ScriptReviewAttempt;
+}>;
+
+/** The analysis Workflow run that owns an attempt once it starts it. */
+export type ScriptReviewAnalysisRun = Readonly<{
+  attemptId: string;
+  workflowRunId: string;
+}>;
+
+export type SettleScriptReviewAttemptRecord = ScriptReviewAnalysisRun & (
+  | Readonly<{
+      status: 'completed';
+      report: ScriptReviewReportDescriptor;
+    }>
+  | Readonly<{
+      status: 'failed';
+      failure: ScriptReviewFailureDataV1;
+      /** Present when partial evidence was saved; absent when the report itself failed. */
+      report: ScriptReviewReportDescriptor | null;
+    }>
+);
+
+/**
+ * Attempt repositories run inside the caller's transaction. Admission, start
+ * and settlement replays with the same facts succeed without changes.
+ */
+export type ScriptReviewAttemptPersistence<Transaction> = Readonly<{
+  /** Sorted script entry IDs of the verified frozen content of the submitted snapshot. */
+  readSubmissionScriptEntryIds: (
+    transaction: Transaction,
+    snapshot: Pick<AdmitScriptReviewAttemptRecord, 'submissionId' | 'expectedSnapshotHash'>,
+  ) => Promise<ScriptReviewPersistenceResult<readonly string[]>>;
+  /** The authored code of every script entry of that verified content, sorted by entry ID. */
+  readSubmissionScripts: (
+    transaction: Transaction,
+    snapshot: Pick<AdmitScriptReviewAttemptRecord, 'submissionId' | 'expectedSnapshotHash'>,
+  ) => Promise<ScriptReviewPersistenceResult<readonly ScriptReviewScriptSource[]>>;
+  /** The package summary, README and script entries of that verified content, scripts sorted by entry ID. */
+  readSubmissionReviewSubject: (
+    transaction: Transaction,
+    snapshot: Pick<AdmitScriptReviewAttemptRecord, 'submissionId' | 'expectedSnapshotHash'>,
+  ) => Promise<ScriptReviewPersistenceResult<ScriptReviewSubject>>;
+  admitInitialAttempt: (
+    transaction: Transaction,
+    record: AdmitScriptReviewAttemptRecord,
+  ) => Promise<ScriptReviewPersistenceResult<AdmitScriptReviewAttemptResult>>;
+  /**
+   * A retry follows only settled failures, after the latest one the caller
+   * names; a completed analysis is never rerun. A replay by attempt ID must
+   * repeat the same retry.
+   */
+  admitRetryAttempt: (
+    transaction: Transaction,
+    record: AdmitScriptReviewRetryRecord,
+  ) => Promise<ScriptReviewPersistenceResult<AdmitScriptReviewAttemptResult>>;
+  /**
+   * Starts a pending attempt for one Workflow run and records that run unless
+   * dispatch acknowledged it already; only the same run replays or settles it.
+   */
+  startAttempt: (
+    transaction: Transaction,
+    run: ScriptReviewAnalysisRun,
+  ) => Promise<ScriptReviewPersistenceResult<ScriptReviewAttempt>>;
+  settleAttempt: (
+    transaction: Transaction,
+    record: SettleScriptReviewAttemptRecord,
+  ) => Promise<ScriptReviewPersistenceResult<ScriptReviewAttempt>>;
+  readAttempt: (
+    transaction: Transaction,
+    attemptId: string,
+  ) => Promise<ScriptReviewPersistenceResult<ScriptReviewAttempt>>;
+  listSubmissionAttempts: (
+    transaction: Transaction,
+    submissionId: string,
+  ) => Promise<ScriptReviewPersistenceResult<readonly ScriptReviewAttempt[]>>;
+}>;
+
+/** The analysis evidence of one fresh Review decision, written in its transaction. */
+export type InsertScriptReviewDecisionEvidenceRecord = Readonly<{
+  decisionId: string;
+  submissionId: string;
+  packageRecordId: string;
+  shown: ScriptReviewShownState;
+  atDecision: ScriptReviewDecisionAnalysisState;
+}>;
+
+/**
+ * Decision evidence repositories run inside the caller's transaction. Evidence
+ * is written once per decision and is immutable history.
+ */
+export type ScriptReviewDecisionEvidencePersistence<Transaction> = Readonly<{
+  insertDecisionEvidence: (
+    transaction: Transaction,
+    record: InsertScriptReviewDecisionEvidenceRecord,
+  ) => Promise<ScriptReviewPersistenceResult<ScriptReviewDecisionRecord>>;
+  /** The evidence of the submission's decision; `null` before a decision or when it recorded none. */
+  readSubmissionDecisionEvidence: (
+    transaction: Transaction,
+    submissionId: string,
+  ) => Promise<ScriptReviewPersistenceResult<ScriptReviewDecisionRecord | null>>;
+}>;

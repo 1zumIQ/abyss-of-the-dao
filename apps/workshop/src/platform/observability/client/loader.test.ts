@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getClient, getCurrentScope } from '@sentry/browser';
 import type { Envelope, ErrorEvent } from '@sentry/core';
 import * as Sentry from '@sentry/nextjs';
-import { WorkshopCryptoError } from '@daoyuan/domain/crypto';
+import { CryptoOperationError } from '@daoyuan/crypto/errors';
 
 const delivered = vi.hoisted(() => [] as Envelope[]);
 const destination = vi.hoisted(() => ({ statusCode: 200 }));
@@ -240,7 +240,7 @@ describe('Workshop browser error reporting', () => {
       fixture.loadWorkshopBrowserObservability('true', dsn, 'preview');
       await vi.dynamicImportSettled();
       vi.spyOn(console, 'error').mockImplementation(() => undefined);
-      const error = new WorkshopCryptoError(reason, 'SHA-256', 'digest');
+      const error = new CryptoOperationError(reason, 'SHA-256', 'digest');
       vi.stubGlobal('crypto', undefined);
       try {
         const failureId = fixture.reportWorkshopClientFailure(error, {

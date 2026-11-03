@@ -14,6 +14,7 @@ import {
 import { installWorkshopFailureReporter } from '@daoyuan/workshop-observability/server/reporter';
 
 import { normalizeWorkshopImage } from './image-normalizer';
+import { sha256 } from './image-primitives';
 import { verifyNormalizedPublicationImage } from './publication-image-verifier';
 
 const sourcePng = Uint8Array.from([
@@ -137,6 +138,12 @@ function animatedWebp(): Uint8Array {
 afterEach(() => {
   delete (env as Partial<Cloudflare.Env>).IMAGES;
   installWorkshopFailureReporter(() => undefined);
+});
+
+it('hashes image bytes through the shared capability in the Worker runtime', async () => {
+  await expect(sha256(new TextEncoder().encode('abc'))).resolves.toBe(
+    'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad',
+  );
 });
 
 describe('Cloudflare image normalization', () => {

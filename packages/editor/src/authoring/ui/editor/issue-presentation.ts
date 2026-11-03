@@ -1,6 +1,7 @@
 import { messages } from './messages';
 import { translate, DEFAULT_LOCALE, type Locale } from '@daoyuan/i18n/core';
 import type { ValidationFindingV1, ValidationLocatorV1 } from '@daoyuan/rules/findings';
+import { presentFindingCode } from '@daoyuan/rules/findings/presentation';
 
 import {
   editorSectionForLocator,
@@ -41,35 +42,7 @@ export function locatorLinkLabel(locator: ValidationLocatorV1, locale: Locale = 
  * reports that were persisted before this UI existed.
  */
 export function validationFindingMessage(finding: ValidationFindingV1, locale: Locale = DEFAULT_LOCALE): string {
-  if (finding.code !== 'submission_schema_invalid') return finding.message;
-
-  const [field] = pointerSegments(locatorPointer(finding.locator));
-  if (finding.locator.area === 'package') {
-    if (field === 'displayName') return translate(messages, locale, "validationfindingmessage.enterAWorkNameWithinTheLengthLimit");
-    if (field === 'summary') return translate(messages, locale, "validationfindingmessage.enterAWorkDescriptionWithinTheLengthLimit");
-    if (field === 'slug') return translate(messages, locale, "validationfindingmessage.invalidIdFormatUseLowercaseLettersNumbersAndUnderscores");
-    if (field === 'openingPresets') return translate(messages, locale, "validationfindingmessage.theOpeningPresetIsIncompleteCheckRequiredFieldsDuplicate");
-    return translate(messages, locale, "validationfindingmessage.basicInformationIsIncompleteCheckRequiredFieldsAndFormats");
-  }
-  if (finding.locator.area === 'version') {
-    return translate(messages, locale, "validationfindingmessage.invalidVersionFormatUseMajorMinorPatchSuchAs");
-  }
-  if (finding.locator.area === 'entries') {
-    return translate(messages, locale, "validationfindingmessage.thisEntryIsIncompleteCheckRequiredFieldsAndFormats");
-  }
-  if (finding.locator.area === 'assets') {
-    return translate(messages, locale, "validationfindingmessage.thisImageInformationIsIncompleteSelectItAgainOr");
-  }
-  if (finding.locator.area === 'styles') {
-    return translate(messages, locale, "validationfindingmessage.thisStyleFileDoesNotMeetPublicationRequirementsCheck");
-  }
-  if (finding.locator.area === 'readme') {
-    return translate(messages, locale, "validationfindingmessage.readmeDoesNotMeetPublicationRequirementsCheckItsFormat");
-  }
-  if (finding.locator.area === 'relations') {
-    return translate(messages, locale, "validationfindingmessage.theDependencyOrConflictDeclarationIsIncompleteCheckIts");
-  }
-  return translate(messages, locale, "validationfindingmessage.contentIsIncompleteCheckRequiredFieldsAndFormats");
+  return presentFindingCode({ code: finding.code, locator: finding.locator }, locale);
 }
 
 /** Issue counts bucketed by editor section; sections without issues are absent. */

@@ -34,10 +34,12 @@ describe('validationFindingMessage', () => {
     expect(message).not.toContain(issue.message);
   });
 
-  it('preserves authored messages from non-schema rules', () => {
-    expect(validationFindingMessage(finding(
+  it('localizes non-schema rule codes without exposing their diagnostic prose', () => {
+    const issue = finding(
       { area: 'package', target: { kind: 'package' }, pointer: '/summary' },
       { code: 'summary_needs_detail', message: '请补充作品简介。' },
-    ))).toBe('请补充作品简介。');
+    );
+    expect(validationFindingMessage(issue, 'en')).not.toContain(issue.message);
+    expect(validationFindingMessage(issue, 'zh')).not.toContain(issue.message);
   });
 });

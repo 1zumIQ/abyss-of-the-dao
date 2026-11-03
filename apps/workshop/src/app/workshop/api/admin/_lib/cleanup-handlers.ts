@@ -16,11 +16,14 @@ import {
   cleanupReprocessCommandSchemaV1,
   listWorkshopPrivateObjectCleanupQuerySchemaV1,
   listWorkshopPublicationCleanupQuerySchemaV1,
+  listWorkshopScriptReviewReportCleanupQuerySchemaV1,
   listWorkshopUploadCleanupQuerySchemaV1,
   workshopPrivateObjectCleanupListResponseCodec,
   workshopPrivateObjectCleanupReprocessResponseCodec,
   workshopPublicationCleanupListResponseCodec,
   workshopPublicationCleanupReprocessResponseCodec,
+  workshopScriptReviewReportCleanupListResponseCodec,
+  workshopScriptReviewReportCleanupReprocessResponseCodec,
   workshopUploadCleanupListResponseCodec,
   workshopUploadCleanupReprocessResponseCodec,
 } from '@daoyuan/workshop-governance/administration/domain';
@@ -52,6 +55,7 @@ type WorkshopEnvironment = Readonly<Record<string, string | undefined>>;
 const uploadParametersSchema = z.object({ uploadIntentId: z.uuidv7() });
 const privateObjectParametersSchema = z.object({ privateObjectId: z.uuidv7() });
 const publicationParametersSchema = z.object({ cleanupBatchId: z.uuidv7() });
+const scriptReviewReportParametersSchema = z.object({ packageRecordId: z.uuidv7() });
 
 type WorkshopCleanupAdministrationHandlerDependencies = Readonly<{
   administration: WorkshopCleanupAdministration;
@@ -87,59 +91,49 @@ function parseLimit(value: string | undefined): number | undefined {
   return /^(?:[1-9]|[1-4][0-9]|50)$/u.test(value) ? Number(value) : Number.NaN;
 }
 
-function parseUploadQuery(request: Request) {
-  const values = singletonSearch(
-    request,
-    new Set(['cursorPlannedAt', 'cursorUploadIntentId', 'limit']),
-  );
-  if (!values) return null;
-  const cursorFields = [values.cursorPlannedAt, values.cursorUploadIntentId];
-  if (cursorFields.filter((value) => value !== undefined).length % 2 !== 0) return null;
-  const parsed = listWorkshopUploadCleanupQuerySchemaV1.safeParse({
-    cursor: values.cursorPlannedAt && values.cursorUploadIntentId ? {
-      plannedAt: values.cursorPlannedAt,
-      uploadIntentId: values.cursorUploadIntentId,
-    } : null,
-    limit: parseLimit(values.limit) ?? 30,
-  });
-  return parsed.success ? parsed.data : null;
+/**
+ * A cleanup list's query parser: `cursorPlannedAt` and the lane's cursor ID
+ * parameter, both or neither, and an optional `limit`.
+ */
+function cleanupListQuery<Query>(
+  schema: z.ZodType<Query>,
+  idParameter: string,
+  idField: string,
+): (request: Request) => Query | null {
+  return (request) => {
+    const values = singletonSearch(request, new Set(['cursorPlannedAt', idParameter, 'limit']));
+    if (!values) return null;
+    const plannedAt = values.cursorPlannedAt;
+    const id = values[idParameter];
+    if ((plannedAt === undefined) !== (id === undefined)) return null;
+    const parsed = schema.safeParse({
+      cursor: plannedAt && id ? { plannedAt, [idField]: id } : null,
+      limit: parseLimit(values.limit) ?? 30,
+    });
+    return parsed.success ? parsed.data : null;
+  };
 }
 
-function parsePrivateObjectQuery(request: Request) {
-  const values = singletonSearch(
-    request,
-    new Set(['cursorPlannedAt', 'cursorPrivateObjectId', 'limit']),
-  );
-  if (!values) return null;
-  const cursorFields = [values.cursorPlannedAt, values.cursorPrivateObjectId];
-  if (cursorFields.filter((value) => value !== undefined).length % 2 !== 0) return null;
-  const parsed = listWorkshopPrivateObjectCleanupQuerySchemaV1.safeParse({
-    cursor: values.cursorPlannedAt && values.cursorPrivateObjectId ? {
-      plannedAt: values.cursorPlannedAt,
-      privateObjectId: values.cursorPrivateObjectId,
-    } : null,
-    limit: parseLimit(values.limit) ?? 30,
-  });
-  return parsed.success ? parsed.data : null;
-}
-
-function parsePublicationQuery(request: Request) {
-  const values = singletonSearch(
-    request,
-    new Set(['cursorPlannedAt', 'cursorCleanupBatchId', 'limit']),
-  );
-  if (!values) return null;
-  const cursorFields = [values.cursorPlannedAt, values.cursorCleanupBatchId];
-  if (cursorFields.filter((value) => value !== undefined).length % 2 !== 0) return null;
-  const parsed = listWorkshopPublicationCleanupQuerySchemaV1.safeParse({
-    cursor: values.cursorPlannedAt && values.cursorCleanupBatchId ? {
-      plannedAt: values.cursorPlannedAt,
-      cleanupBatchId: values.cursorCleanupBatchId,
-    } : null,
-    limit: parseLimit(values.limit) ?? 30,
-  });
-  return parsed.success ? parsed.data : null;
-}
+const parseUploadQuery = cleanupListQuery(
+  listWorkshopUploadCleanupQuerySchemaV1,
+  'cursorUploadIntentId',
+  'uploadIntentId',
+);
+const parsePrivateObjectQuery = cleanupListQuery(
+  listWorkshopPrivateObjectCleanupQuerySchemaV1,
+  'cursorPrivateObjectId',
+  'privateObjectId',
+);
+const parsePublicationQuery = cleanupListQuery(
+  listWorkshopPublicationCleanupQuerySchemaV1,
+  'cursorCleanupBatchId',
+  'cleanupBatchId',
+);
+const parseScriptReviewReportQuery = cleanupListQuery(
+  listWorkshopScriptReviewReportCleanupQuerySchemaV1,
+  'cursorPackageRecordId',
+  'packageRecordId',
+);
 
 type ResponseCodec<Data> = Readonly<{
   currentSchema: z.ZodType<unknown>;
@@ -281,6 +275,13 @@ export function createWorkshopCleanupAdministrationHttpHandlers(
       workshopPublicationCleanupListResponseCodec,
       administration.listPublicationCleanup,
     ),
+    listScriptReviewReportCleanup: (request: Request) => list(
+      request,
+      'list_script_review_report_cleanup',
+      parseScriptReviewReportQuery,
+      workshopScriptReviewReportCleanupListResponseCodec,
+      administration.listScriptReviewReportCleanup,
+    ),
     listUploadCleanup: (request: Request) => list(
       request,
       'list_upload_cleanup',
@@ -312,6 +313,24 @@ export function createWorkshopCleanupAdministrationHttpHandlers(
       workshopPublicationCleanupReprocessResponseCodec,
       ({ cleanupBatchId }, command, environment) => (
         administration.reprocessPublicationCleanup(request, cleanupBatchId, command, environment)
+      ),
+    ),
+    reprocessScriptReviewReportCleanup: (
+      request: Request,
+      params: Promise<DynamicParameters>,
+    ) => reprocess(
+      request,
+      params,
+      'reprocess_script_review_report_cleanup',
+      scriptReviewReportParametersSchema,
+      workshopScriptReviewReportCleanupReprocessResponseCodec,
+      ({ packageRecordId }, command, environment) => (
+        administration.reprocessScriptReviewReportCleanup(
+          request,
+          packageRecordId,
+          command,
+          environment,
+        )
       ),
     ),
     reprocessUploadCleanup: (

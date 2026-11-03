@@ -46,6 +46,11 @@ type PublicationCleanupIdentity = Readonly<{
   limit: number;
 }>;
 
+type ScriptReviewReportCleanupIdentity = Readonly<{
+  cursor: Readonly<{ plannedAt: string; packageRecordId: string }> | null;
+  limit: number;
+}>;
+
 function historySegments(query: HistoryIdentity) {
   return [
     query.cursor?.occurredAt ?? null,
@@ -159,6 +164,17 @@ export const administrationDataKeys = Object.freeze({
       query.limit,
     ] as const
   ),
+  scriptReviewReportCleanup: (query: ScriptReviewReportCleanupIdentity) => (
+    [
+      'workshop-data',
+      'administration',
+      'cleanup',
+      'script-review-reports',
+      query.cursor?.plannedAt ?? null,
+      query.cursor?.packageRecordId ?? null,
+      query.limit,
+    ] as const
+  ),
 });
 
 /**
@@ -192,4 +208,7 @@ export const administrationDataInvalidations = Object.freeze({
   publicationCleanupChanged: (
     query: Parameters<typeof administrationDataKeys.publicationCleanup>[0],
   ) => ([administrationDataKeys.publicationCleanup(query)] as const),
+  scriptReviewReportCleanupChanged: (
+    query: Parameters<typeof administrationDataKeys.scriptReviewReportCleanup>[0],
+  ) => ([administrationDataKeys.scriptReviewReportCleanup(query)] as const),
 });

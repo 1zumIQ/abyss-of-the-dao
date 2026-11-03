@@ -444,7 +444,7 @@ function GalleryClientContent({
           <a className="c-topbar__brand" href="/">{t('daoyuan')}<em>WIKI</em></a>
           <TopbarMenu label={t('characterList')}>
             <nav aria-label={t('wikiMainNavigation')}>
-              <WikiMainNavigationLink href={versionPath(version) as Route} aria-current="page"><Users aria-hidden="true" />{t('characterList')}</WikiMainNavigationLink>
+              <WikiMainNavigationLink href={versionPath(version)} aria-current="page"><Users aria-hidden="true" />{t('characterList')}</WikiMainNavigationLink>
               <WikiMainNavigationLink href={loreIndexPath(version)}><BookOpen aria-hidden="true" />{t('lore')}</WikiMainNavigationLink>
               <WikiMainNavigationLink href={fortuneIndexPath(version)}><Sparkles aria-hidden="true" />{t('fortuneLibrary')}</WikiMainNavigationLink>
               <WikiMainNavigationLink href={publicWikiRoute('/changelog')}><History aria-hidden="true" />{t('changelog')}</WikiMainNavigationLink>

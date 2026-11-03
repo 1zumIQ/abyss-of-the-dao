@@ -1,0 +1,34 @@
+// @vitest-environment jsdom
+import { afterEach, expect, it, vi } from 'vitest';
+import { initializeDaoyuanApplauseWidget } from './index';
+import { installApplauseSurfaceRuntime } from '../runtime';
+
+// Native iframe destruction is covered by the cross-zone browser suite.
+// This holds parent installation to exercise the earlier bootstrap lifetime.
+afterEach(() => {
+  document.body.innerHTML = '';
+  vi.restoreAllMocks();
+  vi.useRealTimers();
+});
+
+it.each([false, true])('ends parent installation on disposal, including after restore: %s', async (restored) => {
+  vi.useFakeTimers();
+  document.body.innerHTML = '<script data-daoyuan-applause data-local-mode></script><iframe></iframe>';
+  const parent = document.querySelector('iframe')!.contentWindow!;
+  parent.document.body.innerHTML = '<main id="chat"></main>';
+  vi.spyOn(window, 'parent', 'get').mockReturnValue(parent);
+  const initialized = initializeDaoyuanApplauseWidget({
+    versionPolicy: { defaultVersion: 'v52', normalizeVersion: (version) => version === 'v52' ? version : undefined },
+  });
+  await vi.advanceTimersByTimeAsync(20);
+  if (restored) {
+    window.dispatchEvent(new window.PageTransitionEvent('pagehide', { persisted: true }));
+    window.dispatchEvent(new window.PageTransitionEvent('pageshow', { persisted: true }));
+  }
+  window.dispatchEvent(new window.PageTransitionEvent('pagehide'));
+  await expect(initialized).resolves.toBeUndefined();
+  installApplauseSurfaceRuntime(parent);
+  await vi.advanceTimersByTimeAsync(4_000);
+  expect(customElements.get('daoyuan-applause')).toBeUndefined();
+  expect(vi.getTimerCount()).toBe(0);
+});

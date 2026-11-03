@@ -1,12 +1,19 @@
+import { nativeSubtleForTest } from '@daoyuan/crypto/testing/native-subtle';
 import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
 
 import { createHash } from 'node:crypto';
 
 import {
-  workshopTavernApplyPlanSchemaV1,
-  type WorkshopTavernApplyPlanV1,
+  WORKSHOP_TAVERN_CHARACTER_REGEX_COMPONENT_IDS,
+  WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
+  workshopTavernApplyPlanSchemaV2,
+  type WorkshopTavernApplyPlanV2,
   type WorkshopTavernArtifactTransferV1,
 } from '@daoyuan/domain/tavern';
+import {
+  upgradeWorkshopCharacterPoolSupersededRegex,
+  workshopCharacterPoolSupersededReplaceStrings,
+} from '@daoyuan/domain/tavern/character-regex-contract';
 import {
   createWorkshopDymodTransportVerifier,
 } from '@daoyuan/rules/transport/verifier';
@@ -98,7 +105,7 @@ function transportVerifier(
 }
 
 type VerifierFixture = Readonly<{
-  plan: WorkshopTavernApplyPlanV1;
+  plan: WorkshopTavernApplyPlanV2;
   registrySnapshot: Readonly<{
     descriptorBytes: Uint8Array;
     indexBytes: Uint8Array;
@@ -196,7 +203,7 @@ async function createRegistrySnapshot(
   const protectedBytes = createRegistrySnapshotProtectedSignatureBytesV1(
     descriptor,
   ).bytes;
-  const signature = new Uint8Array(await crypto.subtle.sign(
+  const signature = new Uint8Array(await nativeSubtleForTest().sign(
     { name: 'Ed25519' },
     registrySnapshotPrivateKey,
     Uint8Array.from(protectedBytes).buffer,
@@ -233,7 +240,7 @@ async function signRegistryDescriptor(
   const descriptor = registrySnapshotDescriptorWireSchemaV1.parse(
     descriptorInput,
   );
-  const signature = new Uint8Array(await crypto.subtle.sign(
+  const signature = new Uint8Array(await nativeSubtleForTest().sign(
     { name: 'Ed25519' },
     registrySnapshotPrivateKey,
     Uint8Array.from(
@@ -269,13 +276,29 @@ async function bindRegistryIndexBytes(
   });
 }
 
+const scriptEntryId = 'entry_01890d57-02d8-7cc1-98a1-123456789abf';
+const scriptContent = {
+  name: 'Round counter',
+  enabled: true,
+  content: "eventOn('message_received', () => {});",
+  info: '',
+  button: { enabled: true, buttons: [] },
+  data: {},
+  export_with: { data: true, button: true },
+};
+
 async function createVerifierFixture(
   assetCount = 0,
   kind: 'worldbook' | 'character' | 'regex' = 'worldbook',
   assetUsage: 'content' | 'entry-markdown' | 'package-cover' = 'content',
   includeSecondEntry = false,
   characterDisplayName = 'Snow Character',
+  includeScriptEntry = false,
+  scriptPaddingBytes = 0,
 ): Promise<VerifierFixture> {
+  const script = scriptPaddingBytes === 0
+    ? scriptContent
+    : { ...scriptContent, content: `${scriptContent.content}\n// ${'x'.repeat(scriptPaddingBytes)}` };
   const source = createDymodTestBuild({ assetCount });
   const sourceAssets = Object.fromEntries(Object.entries(
     source.input.manifestPayloadSource.assets,
@@ -359,6 +382,7 @@ async function createVerifierFixture(
     images: [],
   };
   const secondEntryPath = `worldbooks/${secondEntryId}.json` as const;
+  const scriptEntryPath = `scripts/${scriptEntryId}.json` as const;
   const buildInput = {
     manifestPayloadSource: {
       ...source.input.manifestPayloadSource,
@@ -376,6 +400,13 @@ async function createVerifierFixture(
             defaultEnabled: true,
           },
         } : {}),
+        ...(includeScriptEntry ? {
+          [scriptEntryId]: {
+            type: 'script' as const,
+            path: scriptEntryPath,
+            defaultEnabled: script.enabled,
+          },
+        } : {}),
       },
       ordering: {
         ...source.input.manifestPayloadSource.ordering,
@@ -384,6 +415,7 @@ async function createVerifierFixture(
           ...(includeSecondEntry ? [secondEntryId] : []),
         ],
         regexOrder: releaseEntry.type === 'regex' ? [dymodTestEntryId] : [],
+        scriptOrder: includeScriptEntry ? [scriptEntryId] : [],
       },
     },
     files: [
@@ -396,6 +428,7 @@ async function createVerifierFixture(
         path: secondEntryPath,
         bytes: canonicalBytes(secondEntityContent),
       }] : []),
+      ...(includeScriptEntry ? [{ path: scriptEntryPath, bytes: canonicalBytes(script) }] : []),
     ],
   };
   const built = await buildDymodArchive(buildInput, source.options);
@@ -425,7 +458,8 @@ async function createVerifierFixture(
   }));
   const readmeFile = buildInput.files.find(({ path }) => path === 'README.md');
   const releaseDocument: WorkshopReleaseDocument = {
-    schemaVersion: 2,
+    schemaVersion: 3,
+    contentVersion: buildInput.manifestPayloadSource.contentVersion,
     openingPresets: buildInput.manifestPayloadSource.openingPresets,
     package: source.packageIdentity,
     summary: 'Snow',
@@ -440,6 +474,13 @@ async function createVerifierFixture(
           type: 'worldbook' as const,
           defaultEnabled: true,
           content: secondEntityContent,
+        },
+      } : {}),
+      ...(includeScriptEntry ? {
+        [scriptEntryId]: {
+          type: 'script' as const,
+          defaultEnabled: script.enabled,
+          content: script,
         },
       } : {}),
     },
@@ -461,7 +502,7 @@ async function createVerifierFixture(
     releaseDocument,
     releaseDocumentBytes,
   );
-  const plan = workshopTavernApplyPlanSchemaV1.parse({
+  const plan = workshopTavernApplyPlanSchemaV2.parse({
     kind: 'source-target',
     snapshotId: 'snapshot_fixture_0001',
     registry: registryAuthority.identity,
@@ -486,6 +527,7 @@ async function createVerifierFixture(
           releaseDocumentSha256: release.releaseDocumentSha256,
         },
         installationOwnership: 'manual',
+        contentVersion: releaseDocument.contentVersion,
         entries: [{
           entryId: dymodTestEntryId,
           kind: releaseEntry.type,
@@ -495,6 +537,11 @@ async function createVerifierFixture(
           entryId: secondEntryId,
           kind: 'worldbook' as const,
           enabled: true,
+          body: { mode: 'restore-signed' as const },
+        }] : []), ...(includeScriptEntry ? [{
+          entryId: scriptEntryId,
+          kind: 'script' as const,
+          enabled: script.enabled,
           body: { mode: 'restore-signed' as const },
         }] : [])],
       }],
@@ -561,7 +608,7 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
   let orderedFixture: VerifierFixture;
 
   beforeAll(async () => {
-    const keyPair = await crypto.subtle.generateKey(
+    const keyPair = await nativeSubtleForTest().generateKey(
       { name: 'Ed25519' },
       true,
       ['sign', 'verify'],
@@ -571,7 +618,7 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
     }
     registrySnapshotPrivateKey = keyPair.privateKey;
     registrySnapshotPublicKeyValue = base64url(new Uint8Array(
-      await crypto.subtle.exportKey('raw', keyPair.publicKey),
+      await nativeSubtleForTest().exportKey('raw', keyPair.publicKey),
     ));
     [
       fixture,
@@ -595,11 +642,11 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
   it.each(['registry-snapshot', 'artifacts'] as const)(
     'verifies through the Ed25519 fallback when the browser rejects the algorithm at %s',
     async (stage) => {
-      const original = crypto.subtle.importKey.bind(crypto.subtle);
+      const original = nativeSubtleForTest().importKey.bind(nativeSubtleForTest());
       const unsupportedKey = stage === 'registry-snapshot'
         ? registrySnapshotPublicKeyValue
         : rawPublicKey;
-      const spy = vi.spyOn(crypto.subtle, 'importKey').mockImplementation((...args) => {
+      const spy = vi.spyOn(nativeSubtleForTest(), 'importKey').mockImplementation((...args) => {
         if (
           args[1] instanceof ArrayBuffer
           && base64url(new Uint8Array(args[1])) === unsupportedKey
@@ -623,12 +670,12 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
   it.each(['registry-snapshot', 'artifacts'] as const)(
     'preserves a native crypto failure and its cause at %s',
     async (stage) => {
-      const original = crypto.subtle.importKey.bind(crypto.subtle);
+      const original = nativeSubtleForTest().importKey.bind(nativeSubtleForTest());
       const unsupported = new DOMException('private browser detail', 'OperationError');
       const unavailableKey = stage === 'registry-snapshot'
         ? registrySnapshotPublicKeyValue
         : rawPublicKey;
-      const spy = vi.spyOn(crypto.subtle, 'importKey').mockImplementation((...args) => {
+      const spy = vi.spyOn(nativeSubtleForTest(), 'importKey').mockImplementation((...args) => {
         if (
           args[1] instanceof ArrayBuffer
           && base64url(new Uint8Array(args[1])) === unavailableKey
@@ -744,12 +791,13 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
 
   it('independently verifies signed evidence for a source-only Regex', async () => {
     const selected = regexFixture.plan.target.packages[0]!;
-    const plan = workshopTavernApplyPlanSchemaV1.parse({
+    const plan = workshopTavernApplyPlanSchemaV2.parse({
       ...regexFixture.plan,
       source: {
         ...regexFixture.plan.source,
         packages: [{
           release: selected.release,
+          contentVersion: selected.contentVersion,
           entries: selected.entries.map(({ body: _body, ...entry }) => entry),
         }],
       },
@@ -776,12 +824,13 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
 
   it('verifies a partial source inventory against the complete signed release', async () => {
     const selected = orderedFixture.plan.target.packages[0]!;
-    const plan = workshopTavernApplyPlanSchemaV1.parse({
+    const plan = workshopTavernApplyPlanSchemaV2.parse({
       ...orderedFixture.plan,
       source: {
         ...orderedFixture.plan.source,
         packages: [{
           release: selected.release,
+          contentVersion: selected.contentVersion,
           entries: selected.entries.slice(0, 1).map(({
             body: _body,
             ...entry
@@ -809,6 +858,7 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
     const plan = structuredClone(fixture.plan);
     plan.source.packages = plan.target.packages.map((pkg) => ({
       release: pkg.release,
+      contentVersion: pkg.contentVersion,
       entries: pkg.entries.map(({ body: _body, ...entry }) => entry),
     }));
     plan.target.packages[0]!.entries[0]!.body.mode = 'preserve-current';
@@ -841,15 +891,63 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
     })).resolves.toMatchObject({ materials: [] });
   });
 
+  it('verifies a plan V2 that upgrades an outdated Workshop character-pool body in place', async () => {
+    const content = {
+      findRegex: '/\\[RANDOM_NPC\\]/',
+      replaceString: workshopCharacterPoolSupersededReplaceStrings('5.2.0', 0)[0]!,
+      trimStrings: [],
+      source: {
+        userInput: true,
+        aiOutput: true,
+        slashCommand: false,
+        worldInfo: true,
+        reasoning: false,
+      },
+      destination: { display: false, prompt: true },
+      runOnEdit: false,
+      minDepth: null,
+      maxDepth: null,
+    };
+    const cardRegex = {
+      sourceId: 'card_regex_000001',
+      entryId: WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members[0].generatedEntryId,
+      componentId: WORKSHOP_TAVERN_CHARACTER_REGEX_COMPONENT_IDS.workshop,
+      sourceIdentity: {
+        id: '123e4567-e89b-42d3-a456-426614174000',
+        scriptName: 'Random pool',
+      },
+      enabled: true,
+      content,
+    };
+    const plan = workshopTavernApplyPlanSchemaV2.parse({
+      ...fixture.plan,
+      source: { ...fixture.plan.source, cardRegexes: [cardRegex] },
+      target: {
+        ...fixture.plan.target,
+        cardRegexes: [{
+          ...cardRegex,
+          content: upgradeWorkshopCharacterPoolSupersededRegex(0, content),
+        }],
+      },
+    });
+
+    await expect(transportVerifier().verify({
+      plan,
+      registrySnapshot: fixture.registrySnapshot,
+      artifacts: [fixture.transfer],
+    })).resolves.toMatchObject({ materials: [{}] });
+  });
+
   it('verifies source-only Registry authority while rejecting extra material', async () => {
     const selected = fixture.plan.target.packages[0]!;
-    const removalPlan = workshopTavernApplyPlanSchemaV1.parse({
+    const removalPlan = workshopTavernApplyPlanSchemaV2.parse({
       ...fixture.plan,
       evidence: [],
       source: {
         ...fixture.plan.source,
         packages: [{
           release: selected.release,
+          contentVersion: selected.contentVersion,
           entries: selected.entries.map(({ body: _body, ...entry }) => entry),
         }],
       },
@@ -875,6 +973,69 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
       code: 'WORKSHOP_DYMOD_VERIFICATION_FAILED',
       stage: 'artifacts',
     });
+  });
+
+  it('returns signed script material for a plan V2 that names the script entry', async () => {
+    const scripted = await createVerifierFixture(0, 'worldbook', 'content', false, 'Snow Character', true);
+    expect(scripted.releaseDocument.entries[scriptEntryId]?.type).toBe('script');
+    const { materials } = await transportVerifier().verify({
+      plan: scripted.plan,
+      registrySnapshot: scripted.registrySnapshot,
+      artifacts: [scripted.transfer],
+    });
+    expect(materials[0]?.entries.map(({ entryId, kind }) => ({ entryId, kind }))).toEqual([
+      { entryId: dymodTestEntryId, kind: 'worldbook' },
+      { entryId: scriptEntryId, kind: 'script' },
+    ]);
+    expect(materials[0]?.entries[1]).toEqual({
+      entryId: scriptEntryId,
+      kind: 'script',
+      defaultEnabled: scriptContent.enabled,
+      content: scriptContent,
+    });
+    // A target that leaves the script out is never the complete signed
+    // release, so verification stops before any apply.
+    const scriptless = structuredClone(scripted.plan);
+    scriptless.target.packages[0]!.entries = scriptless.target.packages[0]!.entries
+      .filter(({ kind }) => kind !== 'script');
+    await expect(transportVerifier().verify({
+      plan: scriptless,
+      registrySnapshot: scripted.registrySnapshot,
+      artifacts: [scripted.transfer],
+    })).rejects.toMatchObject({ code: 'WORKSHOP_DYMOD_VERIFICATION_FAILED' });
+  });
+
+  it('verifies and returns a script above the shipped 1 MiB entry limit for installation', async () => {
+    // The shipped limits were 1 MiB per entry and 16 MiB per artifact.
+    const paddingBytes = 3 * 1024 * 1024;
+    const large = await createVerifierFixture(0, 'worldbook', 'content', false, 'Snow Character', true, paddingBytes);
+    expect(large.transfer.artifactBytes.byteLength).toBeGreaterThan(paddingBytes);
+    expect(large.releaseDocument.entries[scriptEntryId]?.type).toBe('script');
+    const { materials } = await transportVerifier().verify({
+      plan: large.plan,
+      registrySnapshot: large.registrySnapshot,
+      artifacts: [large.transfer],
+    });
+    const script = materials[0]?.entries.find(({ entryId }) => entryId === scriptEntryId);
+    expect(script).toMatchObject({ kind: 'script', content: { name: scriptContent.name } });
+    expect(script?.kind === 'script' ? script.content.content.length : 0)
+      .toBe(scriptContent.content.length + '\n// '.length + paddingBytes);
+  });
+
+  it('requires each plan package to name its signed entry-content version', async () => {
+    // The fixture's entries exist at both versions, so only the tag differs.
+    const retagged = structuredClone(fixture.plan);
+    retagged.target.packages[0]!.contentVersion = fixture.releaseDocument.contentVersion === 1 ? 2 : 1;
+    await expect(transportVerifier().verify({
+      plan: retagged,
+      registrySnapshot: fixture.registrySnapshot,
+      artifacts: [fixture.transfer],
+    })).rejects.toMatchObject({ code: 'WORKSHOP_DYMOD_VERIFICATION_FAILED', stage: 'artifacts' });
+    await expect(transportVerifier().verify({
+      plan: fixture.plan,
+      registrySnapshot: fixture.registrySnapshot,
+      artifacts: [fixture.transfer],
+    })).resolves.toMatchObject({ materials: [{}] });
   });
 
   it.each([2, 4])('verifies selected Release membership in signed Registry Index v%s bytes', async (version) => {
@@ -906,6 +1067,7 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
     const preservePlan = structuredClone(fixture.plan);
     preservePlan.source.packages = preservePlan.target.packages.map((pkg) => ({
       release: pkg.release,
+      contentVersion: pkg.contentVersion,
       entries: pkg.entries.map(({ body: _body, ...entry }) => entry),
     }));
     preservePlan.target.packages[0]!.entries[0]!.body.mode = 'preserve-current';
@@ -1125,7 +1287,7 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
     };
     const future = await withReleaseDocument(fixture, {
       ...fixture.releaseDocument,
-      schemaVersion: 3,
+      schemaVersion: 4,
     });
     const verifier = transportVerifier();
 
@@ -1304,7 +1466,7 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
       const exact = getFixture();
       const releaseDocument = structuredClone(exact.releaseDocument);
       const entry = releaseDocument.entries[dymodTestEntryId];
-      if (entry?.type === 'regex' || entry?.content.images[0] === undefined) {
+      if (entry?.type === 'regex' || entry?.type === 'script' || entry?.content.images[0] === undefined) {
         throw new TypeError('Expected entity image fixture');
       }
       entry.content.images[0].url = 'https://evil.example/outside.webp';

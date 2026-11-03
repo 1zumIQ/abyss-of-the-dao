@@ -2,6 +2,7 @@ import { WORKSHOP_TAVERN_PROTOCOL_LIMITS } from '@daoyuan/domain/tavern';
 import { describe, expect, it } from 'vitest';
 
 import type { DraftEntryV1 } from '@daoyuan/domain/mod-content';
+import type { WorkshopDraftEntry } from '@daoyuan/domain/entry-content';
 
 import { localEntryIssues } from './local-validation';
 
@@ -226,12 +227,39 @@ describe('localEntryIssues', () => {
 
   it('reports non-blocking warning when an entry enables recursive activation', () => {
     const entry = worldbookEntry({ prevent_recursion: false });
-    expect(localEntryIssues(entry)).toMatchObject([
-      {
-        pointer: '/content/worldbook/extensions/prevent_recursion',
-          code: 'entry_recursion_activation_enabled',
-        severity: 'warning',
+    const issue = localEntryIssues(entry)[0];
+    expect(issue).toMatchObject({
+      pointer: '/content/worldbook/extensions/prevent_recursion',
+      code: 'entry_recursion_activation_enabled',
+      severity: 'warning',
+    });
+    expect(issue?.message).toMatch(/disable recursive activation/iu);
+    expect(issue?.message).not.toMatch(/not supported/iu);
+  });
+
+  it.each([
+    ['en', /not frozen.*@main.*change after review/u],
+    ['zh', /不随本次提交冻结.*@main.*审查后变化/u],
+  ] as const)('keeps the mutable remote import risk visible as a localized %s warning', (locale, risk) => {
+    const entry: WorkshopDraftEntry = {
+      type: 'script',
+      content: {
+        name: 'Remote panel', enabled: true,
+        content: "import('https://cdn.jsdelivr.net/gh/fanfan0309/daoyuan-baiyi-panel@main/index.js')",
+        info: '', button: { enabled: true, buttons: [] }, data: {},
+        export_with: { data: true, button: true },
       },
-    ]);
+    };
+
+    expect(localEntryIssues(entry, locale)).toEqual([expect.objectContaining({
+      code: 'script_dynamic_import_unsupported',
+      severity: 'warning',
+      pointer: '/content/content',
+      textPosition: { line: 1, column: 1 },
+      message: expect.stringMatching(risk),
+    })]);
+    expect(localEntryIssues(entry, locale)[0]?.message).toMatch(
+      locale === 'zh' ? /第 1 行第 1 列/u : /Line 1, column 1/u,
+    );
   });
 });

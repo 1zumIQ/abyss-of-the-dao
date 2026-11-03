@@ -7,7 +7,7 @@ import {
   createDraftEntry,
 } from '@daoyuan/editor/domain/entry-mutations';
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
-import { submissionContentDataSchemaV2 } from '@daoyuan/domain/submission/content';
+import { submissionContentDataSchema } from '@daoyuan/domain/submission/content';
 
 import type { ContentDiffBaselinePort } from '@daoyuan/review/content-diff';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
@@ -111,7 +111,7 @@ describe('Workshop authoring Draft diff', () => {
     const baseReleaseId = '01890d57-02d8-7cc1-98a1-123456789ab7';
     const stylePath = 'assets/theme.css';
     const { version, displayName, ...content } = initial.draft;
-    const baseline = submissionContentDataSchemaV2.parse({
+    const baseline = submissionContentDataSchema.parse({
       ...content,
       package: {
         type: 'mod', id: initial.packageId, name: initial.packageId.slice(4),

@@ -1,3 +1,4 @@
+import { digestSha256Hex } from '@daoyuan/crypto/sha256';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import {
   createSingleVersionEnvelopeCodec,
@@ -82,10 +83,8 @@ function decodeBase64Url(value: string): Uint8Array {
   return Uint8Array.from(binary, (character) => character.charCodeAt(0));
 }
 
-async function sha256(value: string): Promise<string> {
-  const digest = await globalThis.crypto.subtle.digest('SHA-256', utf8Encoder.encode(value));
-  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0'))
-    .join('');
+function sha256(value: string): Promise<string> {
+  return digestSha256Hex(utf8Encoder.encode(value));
 }
 
 function encodeCursorEnvelope(envelope: unknown): string {

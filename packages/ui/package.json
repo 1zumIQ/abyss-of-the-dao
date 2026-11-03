@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./settings-toggle-row": "./src/components/settings-toggle-row.tsx",
     "./account-settings-dialog": "./src/components/account-settings-dialog.tsx",
     "./account-settings-dialog.css": "./src/styles/account-settings-dialog.css",
     "./app-entrance": "./src/components/app-entrance.tsx",
@@ -12,10 +13,14 @@
     "./breadcrumb": "./src/components/breadcrumb.tsx",
     "./button": "./src/components/button.tsx",
     "./checkbox": "./src/components/checkbox.tsx",
+    "./clipboard": "./src/clipboard.ts",
     "./cn": "./src/lib/cn.ts",
+    "./code-block": "./src/components/code-block.tsx",
+    "./code-block-highlighter": "./src/components/code-block-highlighter.ts",
     "./diagnostics": "./src/components/diagnostics.tsx",
     "./diagnostics-upload": "./src/components/diagnostics-upload.tsx",
     "./diagnostics.css": "./src/styles/diagnostics.css",
+    "./disclosure.css": "./src/styles/disclosure.css",
     "./dialog": "./src/components/dialog.tsx",
     "./dialog.css": "./src/styles/dialog.css",
     "./drawer": "./src/components/drawer.tsx",
@@ -97,8 +102,9 @@
   },
   "scripts": {
     "typecheck": "tsrs -p tsconfig.json --noEmit && tsrs -p tsconfig.test.json --noEmit",
-    "lint": "node ../../tooling/verification/lint.mjs src vitest.config.ts --max-warnings=0",
-    "test:unit": "vitest run --config vitest.config.ts"
+    "lint": "node ../../tooling/verification/lint.mjs src e2e vitest.config.ts --max-warnings=0",
+    "test:unit": "vitest run --config vitest.config.ts",
+    "test:e2e": "playwright test --config e2e/playwright.config.ts"
   },
   "dependencies": {
     "@base-ui/react": "catalog:",
@@ -121,6 +127,7 @@
     "react-dom": "catalog:",
     "react-markdown": "catalog:",
     "remark-gfm": "catalog:",
+    "shiki": "catalog:",
     "tailwind-merge": "catalog:",
     "vaul": "catalog:"
   },
@@ -135,6 +142,9 @@
     "jsdom": "catalog:",
     "tsrs": "catalog:",
     "typescript": "catalog:",
-    "vitest": "catalog:"
+    "vitest": "catalog:",
+    "@playwright/test": "catalog:",
+    "tailwindcss": "catalog:",
+    "tw-animate-css": "catalog:"
   }
 }

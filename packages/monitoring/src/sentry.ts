@@ -1,3 +1,4 @@
+import { hasNativeSubtleCrypto } from '@daoyuan/crypto/native';
 import { redactUrlQueries } from '@daoyuan/monitoring/redaction';
 
 /** SDK normalization depth and exception message length shared by every Sentry client. */
@@ -67,7 +68,7 @@ export function readBrowserDiagnosticContext(target: Window): Record<string, unk
       sharedArrayBuffer: 'SharedArrayBuffer' in target,
       structuredClone: 'structuredClone' in target,
       messageChannel: 'MessageChannel' in target,
-      cryptoSubtle: target.crypto?.subtle !== undefined,
+      cryptoSubtle: hasNativeSubtleCrypto(target),
     },
   };
 }

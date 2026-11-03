@@ -1,0 +1,48 @@
+import type { WorkshopInstallableEntryKind } from '@daoyuan/domain/entry-content/kinds';
+
+import type { PreviewerEntryKind, PreviewerEntrySource } from './behavior';
+import { characterPreviewerKind } from './character';
+import { regexPreviewerKind } from './regex';
+import { scriptPreviewerKind } from './script';
+import { worldbookPreviewerKind } from './worldbook';
+
+export type {
+  PreviewerContentField,
+  PreviewerControlledValue,
+  PreviewerEntryBody,
+  PreviewerEntrySource,
+} from './behavior';
+export { projectControlledFields } from './fields';
+export { ledgerRegexEntry, signedRegexBody, signedRegexEvidenceEntry } from './regex';
+
+// Previewer models installation, so it handles only the kinds the host installs.
+type PreviewerEntryKinds = { readonly [Kind in WorkshopInstallableEntryKind]: PreviewerEntryKind<Kind> };
+
+/** Per-kind content normalization, local switch, detail fields and installed recognition. */
+const PREVIEWER_ENTRY_KINDS = {
+  worldbook: worldbookPreviewerKind,
+  character: characterPreviewerKind,
+  regex: regexPreviewerKind,
+  script: scriptPreviewerKind,
+} satisfies PreviewerEntryKinds;
+
+export function previewerEntryKind<Kind extends WorkshopInstallableEntryKind>(
+  kind: Kind,
+): PreviewerEntryKind<Kind> {
+  const kinds: PreviewerEntryKinds = PREVIEWER_ENTRY_KINDS;
+  return kinds[kind];
+}
+
+/** Installed-entry sources, in recognition order. */
+export const PREVIEWER_ENTRY_SOURCES: readonly PreviewerEntrySource[] = Object.freeze([
+  worldbookPreviewerKind.source,
+  regexPreviewerKind.source,
+  scriptPreviewerKind.source,
+]);
+
+/** The installed source of one observed source kind. */
+export function previewerEntrySource(
+  kind: PreviewerEntrySource['kind'],
+): PreviewerEntrySource {
+  return previewerEntryKind(kind).source;
+}

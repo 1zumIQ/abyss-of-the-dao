@@ -1,0 +1,20 @@
+/* Stand in for the persistent Workshop navigation without changing page layout or sticky rules. */
+.fixture-header {
+  display: flex;
+  block-size: var(--workshop-header-block-size);
+  align-items: center;
+  padding-inline: var(--workshop-gutter);
+  background: var(--bg);
+}
+
+/* A gallery-shaped outside control: a child image inside a button with its own padding. */
+.fixture-image-action {
+  display: inline-flex;
+  padding: 2rem;
+  border: 0.0625rem solid var(--line-strong);
+  background: var(--panel-soft);
+}
+
+.fixture-image-action img {
+  display: block;
+}

@@ -1,11 +1,21 @@
 {
   "extends": "./tsconfig.json",
   "compilerOptions": {
-    "lib": ["ES2022"],
-    "types": ["node", "@cloudflare/workers-types"],
-    "customConditions": ["workerd"],
+    "lib": [
+      "ES2022"
+    ],
+    "types": [
+      "node",
+      "@cloudflare/workers-types"
+    ],
+    "customConditions": [
+      "workerd"
+    ],
     "tsBuildInfoFile": "../../node_modules/.tmp/notifications-tsconfig.cloudflare.tsbuildinfo"
   },
-  "include": ["src/server/actors", "testing/failure-recorder.ts"],
+  "include": [
+    "src/worker",
+    "testing/worker-harness.ts"
+  ],
   "exclude": []
 }

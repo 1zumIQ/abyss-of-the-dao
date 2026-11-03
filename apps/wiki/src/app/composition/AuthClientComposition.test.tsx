@@ -21,10 +21,7 @@ import {
 import { ApplauseButton } from '@daoyuan/applause/ui';
 import { useAuth } from '@daoyuan/auth/wiki/client';
 import { NotificationBell } from '@daoyuan/notifications/ui/notification-center';
-import {
-  notificationListCodec,
-  notificationUnreadCountCodec,
-} from '@daoyuan/notifications/contracts';
+import { NOTIFICATION_PATHS } from '@daoyuan/notifications/contracts';
 import { ToastProvider } from '@daoyuan/ui/toast';
 import {
   AUTH_PENDING_REDIRECT_STORAGE_KEY,
@@ -226,6 +223,62 @@ function mockAuthSessionChannel() {
     emitResult: (data: unknown) => emit(AUTH_RESULT_CHANNEL_NAME, data),
     restore: () => vi.unstubAllGlobals(),
   };
+}
+
+const NOTIFICATION_ROW = {
+  id: '11111111-1111-4111-8111-111111111111',
+  title: 'Restored account notice',
+  audience: 'global',
+  pollCount: 0,
+  participatedPolls: 0,
+  publishedAt: Date.now(),
+  closesAt: null,
+  revision: 1,
+};
+
+/** Sockets that open and send their hello: one unread notice on the feed, no read marks. */
+function stubNotificationSockets() {
+  const sockets: Array<{ closed: boolean; url: string }> = [];
+  vi.stubGlobal('WebSocket', class {
+    onopen: (() => void) | null = null;
+    onmessage: ((event: MessageEvent<string>) => void) | null = null;
+    onerror = null;
+    onclose = null;
+    closed = false;
+    url: string;
+    constructor(url: URL | string) {
+      this.url = String(url);
+      sockets.push(this);
+      queueMicrotask(() => {
+        if (this.closed) return;
+        this.onopen?.();
+        const hello = new URL(this.url).pathname === NOTIFICATION_PATHS.feed
+          ? { type: 'hello', rows: [NOTIFICATION_ROW], next: null, now: Date.now() }
+          : { type: 'hello', marks: [], now: Date.now() };
+        this.onmessage?.(new MessageEvent('message', { data: JSON.stringify(hello) }));
+      });
+    }
+    send() {}
+    close() {
+      this.closed = true;
+    }
+  });
+  return sockets;
+}
+
+/** The notification sockets wait this long after mount, unless the center opens first. */
+const NOTIFICATION_CONNECT_DELAY_MS = 3_000;
+
+function enableSteadyFakeTimers() {
+  vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] });
+}
+
+async function waitForNotificationSockets() {
+  await act(() => vi.advanceTimersByTimeAsync(NOTIFICATION_CONNECT_DELAY_MS));
+}
+
+function notificationRequests(fetchMock: { mock: { calls: Array<[input: unknown, ...rest: unknown[]]> } }) {
+  return fetchMock.mock.calls.filter(([input]) => String(input).startsWith('/api/notifications'));
 }
 
 function renderProvider(
@@ -1923,41 +1976,96 @@ describe('AuthProvider', () => {
   it('restores the session and unread count before the first notification interaction', async () => {
     let resolveSession!: (response: Response) => void;
     const session = new Promise<Response>((resolve) => { resolveSession = resolve; });
-    vi.stubGlobal('WebSocket', undefined);
+    window.localStorage.clear();
+    enableSteadyFakeTimers();
+    stubNotificationSockets();
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const url = String(input);
       if (url === '/api/auth/session') return session;
-      if (url === '/api/notifications/unread-count') {
-        return Response.json(notificationUnreadCountCodec.encode({ unreadCount: 1 }));
-      }
-      if (url === '/api/notifications?page=0') {
-        return Response.json(notificationListCodec.encode({
-          page: 0,
-          hasMore: false,
-          items: [{
-            id: '11111111-1111-4111-8111-111111111111',
-            title: 'Restored account notice',
-            audience: 'global',
-            currentStage: 1,
-            unread: true,
-            pollCount: 0,
-            participatedPolls: 0,
-            publishedAt: Date.now(),
-            closesAt: null,
-          }],
-        }));
-      }
       throw new Error(`Unexpected request ${url}`);
     });
     renderProvider(undefined, undefined, <NotificationBell />);
 
     expect(screen.getByRole('button', { name: 'Notifications' })).toBeDisabled();
     await act(async () => { resolveSession(Response.json(AUTHENTICATED_SESSION)); });
+    await screen.findByRole('button', { name: 'Notifications' });
+    await waitForNotificationSockets();
 
     const bell = await screen.findByRole('button', { name: 'Notifications, 1 unread' });
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     await userEvent.click(bell);
     expect(await screen.findByRole('button', { name: /^Restored account notice/u })).toBeInTheDocument();
+  });
+
+  it('keeps Auth on an authenticated embed without starting a notification session', async () => {
+    pathname = '/embed/applause';
+    window.history.replaceState(null, '', pathname);
+    enableSteadyFakeTimers();
+    const sockets = stubNotificationSockets();
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      if (String(input) === '/api/auth/session') return Response.json(AUTHENTICATED_SESSION);
+      return new Promise<Response>(() => undefined);
+    });
+    renderProvider(undefined, undefined, <><Probe /><NotificationBell /></>);
+
+    // Embeds confirm the session on demand instead of loading it on mount.
+    await userEvent.click(screen.getByRole('button', { name: 'require session' }));
+    await waitFor(() => expect(screen.getByTestId('auth-session-key'))
+      .toHaveTextContent(AUTHENTICATED_SESSION.sessionKey));
+    expect(screen.getByRole('button', { name: 'Notifications' })).toBeInTheDocument();
+    await act(async () => {
+      window.dispatchEvent(new Event('online'));
+      document.dispatchEvent(new Event('visibilitychange'));
+      await Promise.resolve();
+    });
+    await waitForNotificationSockets();
+
+    expect(notificationRequests(fetchMock)).toEqual([]);
+    expect(sockets).toEqual([]);
+  });
+
+  it('starts and stops the notification session across normal and embed routes', async () => {
+    window.localStorage.clear();
+    enableSteadyFakeTimers();
+    const sockets = stubNotificationSockets();
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url === '/api/auth/session') return Response.json(AUTHENTICATED_SESSION);
+      return new Promise<Response>(() => undefined);
+    });
+    const store = new InertApplauseStore();
+    const tree = () => (
+      <ToastProvider>
+        <ApplauseProvider store={store} enableLifecycle={false}>
+          <AuthClientComposition><NotificationBell /></AuthClientComposition>
+        </ApplauseProvider>
+      </ToastProvider>
+    );
+    const openSockets = () => sockets.filter((socket) => !socket.closed);
+    const view = render(tree());
+
+    await screen.findByRole('button', { name: 'Notifications' });
+    await waitForNotificationSockets();
+    await screen.findByRole('button', { name: 'Notifications, 1 unread' });
+    expect(openSockets().map(({ url }) => new URL(url).pathname)).toEqual([
+      NOTIFICATION_PATHS.feed,
+      NOTIFICATION_PATHS.user,
+    ]);
+
+    pathname = '/embed/applause';
+    view.rerender(tree());
+    await screen.findByRole('button', { name: 'Notifications' });
+    await waitFor(() => expect(openSockets()).toEqual([]));
+
+    pathname = '/v52';
+    view.rerender(tree());
+    // The badge returns from this account's cache before the new sockets open.
+    await screen.findByRole('button', { name: 'Notifications, 1 unread' });
+    expect(openSockets()).toEqual([]);
+    await waitForNotificationSockets();
+    expect(sockets).toHaveLength(4);
+    expect(openSockets()).toHaveLength(2);
+    expect(notificationRequests(fetchMock)).toEqual([]);
   });
 
   it('closes the session prompt when its iframe backdrop is clicked', async () => {

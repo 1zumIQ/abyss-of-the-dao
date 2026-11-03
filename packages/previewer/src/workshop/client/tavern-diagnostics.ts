@@ -1,9 +1,9 @@
 'use client';
 
 import {
-  workshopTavernFailureDiagnosticSchemaV3,
-  workshopTavernFailureEvidenceSchemaV1,
-  type WorkshopTavernFailureEvidenceV1,
+  workshopTavernFailureDiagnosticSchemaV4,
+  workshopTavernFailureEvidenceSchemaV2,
+  type WorkshopTavernFailureEvidenceV2,
 } from '@daoyuan/domain/tavern';
 
 import {
@@ -24,17 +24,20 @@ import {
   WorkshopTavernBridgeActionError,
   WorkshopTavernBridgeTransportError,
   WorkshopTavernSessionTerminatedError,
+  isWorkshopTavernFinalReadbackDrift,
   workshopTavernApplyCompletion,
 } from './errors';
 
 /**
  * What a failed Tavern action is known to have done to Tavern state:
  * `partially-written` when some writes were confirmed and the failed one is
- * known not to have been applied, `possibly-partial` after a failed write
- * whose completion is unknown (or a host that could not say), and
- * `written-unverified` when every submitted write was confirmed but final
- * verification did not confirm the target. `unknown`: no write is known to
- * have completed, but one may have.
+ * known not to have been applied, or when every write was confirmed but the
+ * final readback proved the saved state differs from the target;
+ * `possibly-partial` after a failed write whose completion is unknown (or a
+ * host that could not say); and `written-unverified` when every submitted
+ * write was confirmed but final verification could not compare the saved
+ * state with the target. `unknown`: no write is known to have completed, but
+ * one may have.
  */
 export type WorkshopTavernStateOutcome =
   | 'not-modified'
@@ -67,6 +70,8 @@ export function workshopTavernStateOutcome(error: unknown): WorkshopTavernStateO
   if (error instanceof WorkshopTavernBridgeActionError) {
     if (error.controllerCode === 'apply-outcome-unknown') return 'unknown';
     if (!error.partial) return 'not-modified';
+    // The saved state was read and is not the target, so it was not committed.
+    if (isWorkshopTavernFinalReadbackDrift(error)) return 'partially-written';
     switch (workshopTavernApplyCompletion(error)?.completion) {
       case 'partial-confirmed': return 'partially-written';
       case 'partial-unknown': return 'possibly-partial';
@@ -126,7 +131,7 @@ export class WorkshopTavernClientRuntimeError extends Error {
 /** One projection feeds both copyable details and the existing remote reporter. */
 export function describeWorkshopTavernClientFailure(error: unknown): WorkshopFailureDetailsData {
   if (error instanceof WorkshopTavernBridgeActionError) {
-    const parsed = workshopTavernFailureDiagnosticSchemaV3.safeParse(error.diagnostic);
+    const parsed = workshopTavernFailureDiagnosticSchemaV4.safeParse(error.diagnostic);
     return {
       code: error.controllerCode,
       actionId: error.actionId,
@@ -297,7 +302,7 @@ function omitted(section: Readonly<{ issueCount: number }>): string {
 function formatWorkshopTavernHostEvidence(input: unknown): string {
   if (input === undefined) return '';
   if (input === null) return 'Tavern evidence: unavailable (sent by an older Tavern runtime, or no result arrived)';
-  const parsed = workshopTavernFailureEvidenceSchemaV1.safeParse(input);
+  const parsed = workshopTavernFailureEvidenceSchemaV2.safeParse(input);
   if (!parsed.success) return 'Tavern evidence: unavailable';
   const { ledger, persistence, verification, hostRead } = parsed.data;
   const lines: string[] = [];
@@ -349,7 +354,7 @@ export type WorkshopLocalPreviewFailureDetails = WorkshopFailureDetailsData & Re
   evidence?: WorkshopTavernApplyPlanFailureEvidenceV1;
   evidenceOmission?: WorkshopTavernApplyEvidenceOmissionV1;
   /** The Tavern runtime's failure evidence; null when the host could not send it. */
-  hostEvidence?: WorkshopTavernFailureEvidenceV1 | null;
+  hostEvidence?: WorkshopTavernFailureEvidenceV2 | null;
 }>;
 
 /** One copied report: audited labels first, then the comparison evidence. */

@@ -760,6 +760,19 @@ describe('module boundary verification', () => {
       ],
       allowedEntryEdges: [],
     },
+    {
+      name: 'explicit edge to an exclusive family target',
+      allowedEntryFamilies: [{ id: 'family', sourceIds: ['catalog.a'], targetIds: ['catalog.b'], exclusive: true as const }],
+      allowedEntryEdges: [{ from: 'catalog.c', to: 'catalog.b' }],
+    },
+    {
+      name: 'open family granting an exclusive family target',
+      allowedEntryFamilies: [
+        { id: 'family', sourceIds: ['catalog.a'], targetIds: ['catalog.b'], exclusive: true as const },
+        { id: 'open', sourceIds: ['catalog.c'], targetIds: ['catalog.b'] },
+      ],
+      allowedEntryEdges: [],
+    },
   ])('rejects $name', ({ allowedEntryFamilies, allowedEntryEdges }) => {
     const config: ModuleBoundaryConfig = {
       ...emptyConfig,
@@ -778,6 +791,153 @@ describe('module boundary verification', () => {
     }, (projectRoot) => {
       expect(evaluateModuleBoundaries(buildGraph(projectRoot), config).issues)
         .toContainEqual(expect.objectContaining({ rule: 'invalid-boundary-config' }));
+    });
+  });
+
+  it('rejects a forbidden import even before its package resolves', () => {
+    const config: ModuleBoundaryConfig = {
+      ...emptyConfig,
+      publicEntries: [publicEntry('catalog.a', 'a'), publicEntry('catalog.b', 'b')],
+      forbiddenImports: [{
+        sourceRoot: 'src/modules/catalog/a',
+        packageName: '@acme/sibling',
+        declaredBy: 'catalog-readers member catalog.a',
+      }],
+    };
+    usingProject({
+      'src/app/page.ts': "import '@/modules/catalog/a';\nimport '@/modules/catalog/b';\n",
+      'src/modules/catalog/a/index.ts': "import type { Report } from '@acme/sibling/report';\nexport const a: Report | null = null;\n",
+      'src/modules/catalog/b/index.ts': "import type { Report } from '@acme/sibling/report';\nexport const b: Report | null = null;\n",
+    }, (projectRoot) => {
+      expect(evaluateModuleBoundaries(buildGraph(projectRoot), config).issues
+        .filter(({ rule }) => rule === 'forbidden-import')).toEqual([{
+        rule: 'forbidden-import',
+        from: 'src/modules/catalog/a/index.ts',
+        to: '@acme/sibling/report',
+        message: '@acme/sibling must never be imported here (forbidden by catalog-readers member catalog.a).',
+      }]);
+    });
+  });
+
+  describe('entry closures', () => {
+    const kernelRoot = 'src/modules/kit/host-operations';
+    const kernelEntry = `${kernelRoot}/index.ts`;
+    const kernelConfig = closureConfig(
+      [widgetEntry('kit.host-operations', kernelEntry)],
+      { entryId: 'kit.host-operations', entryFiles: [kernelEntry], allowedRoots: [kernelRoot] },
+    );
+
+    it('allows sibling kernel files, type-only imports from outside and other packages', () => {
+      usingProject({
+        [kernelEntry]: [
+          "import { scope } from './scope';",
+          "import type { Plan } from '../domain';",
+          "import { v4 } from 'uuid';",
+          'export const plan: Plan | null = null;',
+          'export { scope, v4 };',
+        ].join('\n'),
+        [`${kernelRoot}/scope.ts`]: "export type { Plan } from '../domain';\nexport const scope = 1;\n",
+        'src/modules/kit/domain/index.ts': "import { z } from 'zod';\nexport type Plan = string;\nexport const schema = z.string();\n",
+      }, (projectRoot) => {
+        const issues = evaluateModuleBoundaries(buildGraph(projectRoot), kernelConfig).issues;
+        expect(issues.filter(({ rule }) => rule === 'entry-closure' || rule === 'invalid-boundary-config')).toEqual([]);
+      });
+    });
+
+    it('rejects a file outside the allowed roots reached through a kernel helper, without walking it', () => {
+      usingProject({
+        [kernelEntry]: "export { scope } from './scope';\n",
+        [`${kernelRoot}/scope.ts`]: "import { schema } from '../domain';\nexport const scope = schema;\n",
+        'src/modules/kit/domain/index.ts': "import { z } from 'zod';\nexport const schema = z.string();\n",
+      }, (projectRoot) => {
+        expect(closureIssues(projectRoot, kernelConfig)).toEqual([{
+          rule: 'entry-closure',
+          from: kernelEntry,
+          to: 'src/modules/kit/domain/index.ts',
+          message: `kit.host-operations closure reaches src/modules/kit/domain/index.ts outside ${kernelRoot} through ${kernelEntry} -> ${kernelRoot}/scope.ts -> src/modules/kit/domain/index.ts.`,
+        }]);
+      });
+    });
+
+    it('rejects a forbidden package subpath imported two levels deep', () => {
+      usingProject({
+        [kernelEntry]: "export { scope } from './scope';\n",
+        [`${kernelRoot}/scope.ts`]: "import { schema } from './schema';\nexport const scope = schema;\n",
+        [`${kernelRoot}/schema.ts`]: "import { z } from 'zod/v4';\nexport const schema = z.string();\n",
+      }, (projectRoot) => {
+        expect(closureIssues(projectRoot, kernelConfig)).toEqual([{
+          rule: 'entry-closure',
+          from: kernelEntry,
+          to: 'zod/v4',
+          message: `kit.host-operations closure imports forbidden package zod/v4 through ${kernelEntry} -> ${kernelRoot}/scope.ts -> ${kernelRoot}/schema.ts (forbidden by packages/kit).`,
+        }]);
+      });
+    });
+
+    it('follows dynamic imports but not import types', () => {
+      usingProject({
+        [kernelEntry]: [
+          "type Loaded = import('../types').Loaded;",
+          "export const load = (): Promise<Loaded> => import('../domain');",
+        ].join('\n'),
+        'src/modules/kit/domain/index.ts': 'export const schema = 1;\n',
+        'src/modules/kit/types/index.ts': "export type Loaded = typeof import('../domain');\n",
+      }, (projectRoot) => {
+        expect(closureIssues(projectRoot, kernelConfig)).toEqual([
+          expect.objectContaining({ rule: 'entry-closure', to: 'src/modules/kit/domain/index.ts' }),
+        ]);
+      });
+    });
+
+    it.each([
+      { specifier: '../runtime/host-operations', reached: null },
+      { specifier: '../runtime', reached: 'src/modules/runtime/index.ts' },
+    ])('holds a widget entry importing $specifier to the Runtime host-operations root', ({ specifier, reached }) => {
+      const widgetFile = 'src/modules/widget/index.ts';
+      const config = closureConfig([
+        widgetEntry('kit.widget', widgetFile),
+        widgetEntry('kit.runtime', 'src/modules/runtime/index.ts'),
+      ], {
+        entryId: 'kit.widget',
+        entryFiles: [widgetFile],
+        allowedRoots: ['src/modules/widget', 'src/modules/runtime/host-operations'],
+      });
+      usingProject({
+        [widgetFile]: `import { connect } from '${specifier}';\nexport const widget = connect;\n`,
+        'src/modules/runtime/index.ts': "import { z } from 'zod';\nexport { connect } from './host-operations';\nexport const schema = z.string();\n",
+        'src/modules/runtime/host-operations/index.ts': "import { frame } from './frame';\nexport const connect = frame;\n",
+        'src/modules/runtime/host-operations/frame.ts': 'export const frame = 1;\n',
+      }, (projectRoot) => {
+        expect(closureIssues(projectRoot, config)).toEqual(reached ? [{
+          rule: 'entry-closure',
+          from: widgetFile,
+          to: reached,
+          message: `kit.widget closure reaches ${reached} outside src/modules/widget, src/modules/runtime/host-operations through ${widgetFile} -> ${reached}.`,
+        }] : []);
+      });
+    });
+
+    it('rejects a closure of an unknown entry, a private area or a root without sources', () => {
+      const config: ModuleBoundaryConfig = {
+        ...kernelConfig,
+        privateAreas: [{ id: 'kit.domain', sourceRoot: 'src/modules/kit/domain', runtimeKind: 'widget' }],
+        entryClosures: [
+          { ...kernelConfig.entryClosures![0], entryId: 'kit.missing', allowedRoots: ['src/modules/kit/missing'] },
+          { ...kernelConfig.entryClosures![0], entryId: 'kit.domain' },
+        ],
+      };
+      usingProject({
+        [kernelEntry]: 'export const scope = 1;\n',
+        'src/modules/kit/domain/index.ts': 'export const schema = 1;\n',
+      }, (projectRoot) => {
+        expect(evaluateModuleBoundaries(buildGraph(projectRoot), config).issues
+          .filter(({ rule }) => rule === 'invalid-boundary-config')
+          .map(({ message }) => message)).toEqual([
+          'Entry closure kit.domain names a private area; only a public entry has a closure.',
+          'Unknown entry closure kit.missing.',
+          'Entry closure kit.missing allows root src/modules/kit/missing, which owns no production source.',
+        ]);
+      });
     });
   });
 
@@ -893,6 +1053,33 @@ function publicEntry(
     importPath: `@/modules/catalog/${directory}`,
     runtimeKind,
   };
+}
+
+function widgetEntry(id: string, entryFile: string): ModuleBoundaryConfig['publicEntries'][number] {
+  return {
+    id,
+    sourceRoot: entryFile,
+    entryFile,
+    importPath: `@/${entryFile.replace(/^src\//u, '').replace(/\/index\.ts$/u, '')}`,
+    runtimeKind: 'widget',
+  };
+}
+
+function closureConfig(
+  publicEntries: ModuleBoundaryConfig['publicEntries'],
+  closure: Omit<NonNullable<ModuleBoundaryConfig['entryClosures']>[number], 'forbiddenPackages' | 'declaredBy'>,
+): ModuleBoundaryConfig {
+  return {
+    ...emptyConfig,
+    publicEntries,
+    entryClosures: [{ ...closure, forbiddenPackages: ['zod'], declaredBy: 'packages/kit' }],
+  };
+}
+
+function closureIssues(projectRoot: string, config: ModuleBoundaryConfig) {
+  const issues = evaluateModuleBoundaries(buildGraph(projectRoot), config).issues;
+  expect(issues.filter(({ rule }) => rule === 'invalid-boundary-config')).toEqual([]);
+  return issues.filter(({ rule }) => rule === 'entry-closure');
 }
 
 function designPaths(directory: string) {

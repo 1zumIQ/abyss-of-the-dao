@@ -209,6 +209,19 @@ export function workshopAuthoringDataResponse<Data>(
   });
 }
 
+/** Responds with a versioned codec's current envelope, as the codec encodes it. */
+export function workshopAuthoringEnvelopeResponse<Data>(
+  codec: Readonly<{
+    currentSchema: z.ZodType<Readonly<{ schemaVersion: number; data: Data }>>;
+    encode: (data: Data) => Readonly<{ schemaVersion: number; data: Data }>;
+  }>,
+  data: Data,
+): Response {
+  return workshopBrowserJsonResponse(codec.currentSchema, codec.encode(data), {
+    headers: WORKSHOP_API_NO_STORE_HEADERS,
+  });
+}
+
 export function workshopAuthoringDashboardResponse(
   dashboard: WorkshopAuthoringDashboardV1,
 ): Response {

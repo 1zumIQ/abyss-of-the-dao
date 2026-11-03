@@ -9,6 +9,7 @@
     "./entry": "./src/entry/index.ts",
     "./findings": "./src/findings/index.ts",
     "./findings/locators": "./src/findings/locators.ts",
+    "./findings/presentation": "./src/findings/presentation.ts",
     "./manifest-semantics": "./src/manifest-semantics/index.ts",
     "./opening": "./src/opening/index.ts",
     "./submission": "./src/submission/index.ts",
@@ -27,10 +28,13 @@
     "test:unit": "vitest run --config vitest.config.ts"
   },
   "dependencies": {
+    "@daoyuan/crypto": "workspace:*",
     "@daoyuan/domain": "workspace:*",
+    "@daoyuan/i18n": "workspace:*",
     "@daoyuan/rule-engine": "workspace:*",
     "@daoyuan/schema": "workspace:*",
     "@zip.js/zip.js": "catalog:",
+    "acorn": "catalog:",
     "semver": "catalog:",
     "server-only": "catalog:",
     "zod": "catalog:"

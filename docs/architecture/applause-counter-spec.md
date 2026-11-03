@@ -32,6 +32,14 @@ The single counts Hash is `applause:v2:{environment}:counts`, with d/w/m/y/t cha
 
 ## Abuse, cache, and privacy
 
+Cloudflare and historical Vercel use the same Applause ranking snapshot cache
+policy: environment/registry/period-scoped keys, schema validation, and the 15 s
+authority window with 4 s delivery headroom and period-boundary caps. Wiki binds
+Cloudflare storage through `@daoyuan/cache/cloudflare`, shared with Workshop
+download rankings. Storage uses the Cache API in the current data center;
+cache failures and invalid/stale entries fall through to Redis. Background writes
+retain the original snapshot timestamp, so cache hits never extend its freshness.
+
 Known source limits: 24 requests/10 s, 300 delta/10 s, 3,000 delta/10 min, 20,000 delta/day; unknown source 12/200/1,000/5,000. Global cost breaker returns 503. Redis deadline is 2 s, failure circuit 30 s with recovery probe. Warm POST uses one EVALSHA REST call; only NOSCRIPT adds EVAL. Quota denial always returns fresh complete involved dimensions rather than cached account/character denial.
 
 WAF uses approved Cloudflare network fingerprint rules and emergency stop; JA4 requires actual entitlement/independent review and is never account identity. Origin/host/Sec-Fetch-Site validation has no CORS; allowed-origin migration list is explicit, not arbitrary host wildcard.

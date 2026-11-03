@@ -11,6 +11,8 @@ import {
   decodeExternalAuthOpenRequest,
   encodeExternalAuthHostCapability,
 } from '@daoyuan/auth/contracts';
+import { hasNativeSubtleCrypto } from '@daoyuan/crypto/native';
+import { signP256, verifyP256 } from '@daoyuan/crypto/p256';
 
 export type DpopBrowserScenario = 'wiki' | 'workshop';
 
@@ -49,7 +51,7 @@ type DpopBrowserRestoreFinishResult = Readonly<{
   operationGeneration: string;
   resourceStatus: number;
   authorizationCountAfterCleanup: number;
-  storedSchemaVersion: 2;
+  storedSchemaVersion: 2 | 3;
   fullSessionAuthenticated: boolean;
   resourceStatusAfterLogout?: number;
   credentialCleared?: boolean;
@@ -70,18 +72,24 @@ declare global {
       credentialPresent: boolean;
       keyExtractable: boolean | null;
       persistedValues: string[];
+      secureContext: boolean;
+      nativeSubtle: boolean;
+      storedSchemaVersion: 2 | 3;
+      keyKind: 'native' | 'fallback' | null;
+      fallbackSeedInWebStorageOrUrl: boolean;
     }>>;
   }
 }
 
+type StoredDpopCredential = Readonly<{
+  publicJwk: JsonWebKey;
+  grant: string;
+}> & (Readonly<{ privateKey: CryptoKey }> | Readonly<{ privateKeySeed: Uint8Array }>);
+
 type StoredDpopState = Readonly<{
-  schemaVersion: 2;
+  schemaVersion: 2 | 3;
   generation: string;
-  credential: null | Readonly<{
-    privateKey: CryptoKey;
-    publicJwk: JsonWebKey;
-    grant: string;
-  }>;
+  credential: null | StoredDpopCredential;
 }>;
 
 const DPOP_DATABASE_NAME = 'daoyuan-auth-dpop';
@@ -126,7 +134,7 @@ function isStoredDpopState(value: unknown): value is StoredDpopState {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
   const record = value as Record<string, unknown>;
   if (
-    record.schemaVersion !== 2
+    (record.schemaVersion !== 2 && record.schemaVersion !== 3)
     || typeof record.generation !== 'string'
     || !('credential' in record)
   ) return false;
@@ -136,10 +144,18 @@ function isStoredDpopState(value: unknown): value is StoredDpopState {
     || Array.isArray(record.credential)
   ) return false;
   const credential = record.credential as Record<string, unknown>;
-  return credential.privateKey instanceof CryptoKey
+  // `CryptoKey` is not defined in a nonsecure context.
+  return (credential.privateKeySeed instanceof Uint8Array || credential.privateKey instanceof CryptoKey)
     && typeof credential.publicJwk === 'object'
     && credential.publicJwk !== null
     && typeof credential.grant === 'string';
+}
+
+function nativeCredential(state: StoredDpopState) {
+  if (!state.credential || !('privateKey' in state.credential)) {
+    throw new Error('Expected a native DPoP credential.');
+  }
+  return state.credential;
 }
 
 async function readActiveState(): Promise<StoredDpopState> {
@@ -243,7 +259,7 @@ async function runDpopBrowserAcceptance(
       ],
       resourceStatus: resource.status,
       generation: state.generation,
-      keyExtractable: state.credential.privateKey.extractable,
+      keyExtractable: nativeCredential(state).privateKey.extractable,
     };
   } finally {
     unsubscribe();
@@ -268,30 +284,15 @@ async function startDpopBrowserRestoreAcceptance(
   const state = await readActiveState();
   if (!state.credential) throw new Error('Expected a restored DPoP credential.');
   const message = new TextEncoder().encode('dpop-browser-restart-signature');
-  const signature = await crypto.subtle.sign(
-    { name: 'ECDSA', hash: 'SHA-256' },
-    state.credential.privateKey,
-    message,
-  );
-  const publicKey = await crypto.subtle.importKey(
-    'jwk',
-    state.credential.publicJwk,
-    { name: 'ECDSA', namedCurve: 'P-256' },
-    false,
-    ['verify'],
-  );
-  const restoredSignatureValid = await crypto.subtle.verify(
-    { name: 'ECDSA', hash: 'SHA-256' },
-    publicKey,
-    signature,
-    message,
-  );
+  const credential = nativeCredential(state);
+  const signature = await signP256(credential.privateKey, message);
+  const restoredSignatureValid = await verifyP256(credential.publicJwk, signature, message);
   return {
     authorizationCount: restoredFacade.getSnapshot().consumerAuthorizations.length,
     fullSessionAuthenticated: restoredFacade.getSnapshot().session !== undefined,
     broadcastChannelUnavailable: typeof BroadcastChannel !== 'function',
     generation: state.generation,
-    keyExtractable: state.credential.privateKey.extractable,
+    keyExtractable: nativeCredential(state).privateKey.extractable,
     restoredSignatureValid,
   };
 }
@@ -433,6 +434,12 @@ if (embeddedConsumer === 'wiki' || embeddedConsumer === 'workshop') {
   window.readEmbeddedDpopEvidence = async () => {
     const state = await readActiveState();
     const snapshot = auth.getSnapshot();
+    const persistedValues = [...storageValues(localStorage), ...storageValues(sessionStorage)];
+    const seed = state.credential && 'privateKeySeed' in state.credential ? state.credential.privateKeySeed : null;
+    const seedBase64 = seed && btoa(String.fromCharCode(...seed)).replace(/=+$/u, '');
+    const seedEncodings = seed && seedBase64
+      ? [seedBase64, seedBase64.replace(/\+/gu, '-').replace(/\//gu, '_'), seed.join(',')]
+      : [];
     return {
       embedded: window.self !== window.top,
       broadcastChannelUnavailable: typeof BroadcastChannel !== 'function',
@@ -441,8 +448,16 @@ if (embeddedConsumer === 'wiki' || embeddedConsumer === 'workshop') {
       loginResult,
       generation: state.generation,
       credentialPresent: state.credential !== null,
-      keyExtractable: state.credential?.privateKey.extractable ?? null,
-      persistedValues: [...storageValues(localStorage), ...storageValues(sessionStorage)],
+      keyExtractable: state.credential && 'privateKey' in state.credential
+        ? state.credential.privateKey.extractable : null,
+      persistedValues,
+      secureContext: isSecureContext,
+      nativeSubtle: hasNativeSubtleCrypto(),
+      storedSchemaVersion: state.schemaVersion,
+      keyKind: state.credential === null ? null : 'privateKey' in state.credential ? 'native' : 'fallback',
+      fallbackSeedInWebStorageOrUrl: [...persistedValues, location.href].some((value) => (
+        seedEncodings.some((encoding) => value.includes(encoding))
+      )),
     };
   };
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { DEFAULT_LOCALE, defineMessages, parseLocale, translate } from '@daoyuan/i18n/core';
+import { DEFAULT_LOCALE, defineMessages, parseLocale, translate, translateDiagnosticCode } from '@daoyuan/i18n/core';
 
 const messages = defineMessages({
   en: { greeting: 'Hello, {name}. You have {count} messages.' },
@@ -22,5 +22,22 @@ describe('translation contracts', () => {
       .toBe('Hello, $&. You have 3 messages.');
     expect(translate(messages, 'zh', 'greeting', { name: 'Ada', count: 3 }))
       .toBe('你好，Ada。你有 3 条消息。');
+  });
+
+  it('presents diagnostic codes with localized copy and a safe unknown-code fallback', () => {
+    const diagnostics = defineMessages({
+      en: { invalid_value: 'Check {field}.', unknown: 'The operation failed. Try again.' },
+      zh: { invalid_value: '请检查{field}。', unknown: '操作失败，请重试。' },
+    });
+    expect(translateDiagnosticCode(diagnostics, 'en', 'invalid_value', 'unknown', { field: 'name' }))
+      .toBe('Check name.');
+    expect(translateDiagnosticCode(diagnostics, 'zh', 'invalid_value', 'unknown', { field: '名称' }))
+      .toBe('请检查名称。');
+    for (const code of ['future_code', 'Internal English diagnostic', 'constructor', '__proto__', null, undefined]) {
+      expect(translateDiagnosticCode(diagnostics, 'en', code, 'unknown'))
+        .toBe('The operation failed. Try again.');
+      expect(translateDiagnosticCode(diagnostics, 'zh', code, 'unknown'))
+        .toBe('操作失败，请重试。');
+    }
   });
 });

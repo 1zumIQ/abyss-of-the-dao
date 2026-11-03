@@ -133,6 +133,55 @@ const fixtures: LintFixture[] = [
     code: "import { workshopModalTestIds } from '@daoyuan/registry/testing/modal-asset-fixture';\nvoid workshopModalTestIds;\n",
   },
   {
+    name: 'package browser fixture renders its private components',
+    file: 'packages/notifications/e2e/fixtures/center/app.tsx',
+    code: "import { NotificationListView } from '../../../src/ui/notification-views';\nvoid NotificationListView;\n",
+  },
+  {
+    name: 'package test harness exercises its private implementation',
+    file: 'packages/applause/testing/redis.ts',
+    code: "import { APPLAUSE_QUOTA_SCRIPT } from '../src/server/redis/scripts/quota';\nvoid APPLAUSE_QUOTA_SCRIPT;\n",
+  },
+  {
+    name: 'package browser fixture uses its own test support',
+    file: 'packages/previewer/e2e/fixtures/preview-panel/app.tsx',
+    code: "import * as fixture from '@daoyuan/previewer/testing/preview-panel-fixture';\nvoid fixture;\n",
+  },
+  {
+    name: 'package browser fixture cannot use another package test support',
+    rejected: true,
+    file: 'packages/registry/e2e/fixtures/directory/app.tsx',
+    code: "import * as fixture from '@daoyuan/previewer/testing/preview-panel-fixture';\nvoid fixture;\n",
+  },
+  ...[
+    '@daoyuan/assets/testing/memory-blob-platform',
+    '@daoyuan/publication/testing/persistence-fixture',
+    '@daoyuan/previewer/testing/preview-panel-fixture',
+  ].map((specifier): LintFixture => ({
+    name: `production cannot import ${specifier}`,
+    rejected: true,
+    file: 'apps/workshop/src/platform/registry/live-read.ts',
+    code: `import * as fixture from '${specifier}';\nvoid fixture;\n`,
+  })),
+  {
+    name: 'package browser fixture imports another package private implementation',
+    rejected: true,
+    file: 'packages/notifications/e2e/fixtures/center/app.tsx',
+    code: "import { APPLAUSE_QUOTA_SCRIPT } from '../../../../applause/src/server/redis/scripts/quota';\nvoid APPLAUSE_QUOTA_SCRIPT;\n",
+  },
+  {
+    name: 'package browser fixture imports App implementation',
+    rejected: true,
+    file: 'packages/notifications/e2e/fixtures/center/app.tsx',
+    code: "import { publicWikiRoute } from '../../../../../apps/wiki/src/shared/routing/public-route';\nvoid publicWikiRoute;\n",
+  },
+  {
+    name: 'package build tooling cannot import a private implementation without an entry',
+    rejected: true,
+    file: 'packages/applause/tooling/build.ts',
+    code: "import { APPLAUSE_QUOTA_SCRIPT } from '../src/server/redis/scripts/quota';\nvoid APPLAUSE_QUOTA_SCRIPT;\n",
+  },
+  {
     name: 'exact public entry from a Vitest loader',
     file: 'tooling/verification/tests/fixtures/public-mock.test.ts',
     code: "import { vi } from 'vitest';\nvi.mock('@daoyuan/applause/domain');\n",

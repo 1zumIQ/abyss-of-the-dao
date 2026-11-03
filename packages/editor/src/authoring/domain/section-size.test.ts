@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { encodeOpeningPreset, OPENING_PARAGRAPH_MAX_LENGTH, OPENING_PRESET_MAX_BYTES, openingPresetContentSchema } from '@daoyuan/domain/opening/contracts';
 import { getOpeningDirectoryPreset } from '@daoyuan/domain/opening/directory';
+import { DYMOD_ARCHIVE_WRITER_PROFILE } from '@daoyuan/domain/dymod/build-profile';
+import { MAX_WORKSHOP_BROWSER_JSON_RESPONSE_BYTES } from '@daoyuan/workshop-client/server/browser-json';
+import { WORKSHOP_UNPUBLISHED_CONTENT_QUOTA_BYTES } from '@daoyuan/workshop-governance/identity/domain/contracts';
 import { buildOpeningDirectory } from '@daoyuan/domain/opening/directory-projection';
 
 import { createBlankAuthoringDraft } from '@daoyuan/editor/domain/blank-draft';
@@ -56,7 +59,7 @@ describe('Workshop authoring section size limits', () => {
     const draft = {
       ...createBlankAuthoringDraft('预设集'),
       openingPresets: { [entryId]: content },
-      ordering: { worldbookOrder: [], regexOrder: [], styleOrder: [], openingPresetOrder: [entryId] },
+      ordering: { worldbookOrder: [], regexOrder: [], styleOrder: [], openingPresetOrder: [entryId], scriptOrder: [] },
     };
     expect(() => requireWorkshopAuthoringChangedSliceSizes(draft, [{ kind: 'opening_presets', itemKey: '' }])).not.toThrow();
     const directory = buildOpeningDirectory([{
@@ -148,11 +151,54 @@ describe('Workshop authoring section size limits', () => {
 });
 
 
+describe('script entry budget', () => {
+  const scriptEntry = (code: string) => ({
+    type: 'script' as const,
+    content: {
+      name: 'Large script',
+      enabled: true,
+      content: code,
+      info: '',
+      button: { enabled: true, buttons: [] },
+      data: {},
+      export_with: { data: true, button: true },
+    },
+  });
+
+  it('is the writer gate: above the shipped 1 MiB and inside every limit that follows it', () => {
+    const MiB = 1024 * 1024;
+    expect(WORKSHOP_AUTHORING_ENTRY_SOURCE_MAX_BYTES).toBeGreaterThan(1 * MiB);
+    // The archive writer profile, which the readers already admit, compiles what authors can save.
+    expect(WORKSHOP_AUTHORING_ENTRY_SOURCE_MAX_BYTES)
+      .toBeLessThanOrEqual(DYMOD_ARCHIVE_WRITER_PROFILE.limits.maxEntryDocumentBytes);
+    // One saved entry fits the account's unpublished-content quota.
+    expect(WORKSHOP_AUTHORING_ENTRY_SOURCE_MAX_BYTES).toBeLessThanOrEqual(WORKSHOP_UNPUBLISHED_CONTENT_QUOTA_BYTES);
+    // The editor reads an entry back through one browser JSON response, with its read envelope.
+    const readEnvelopeBytes = 64 * 1024;
+    expect(WORKSHOP_AUTHORING_ENTRY_SOURCE_MAX_BYTES + readEnvelopeBytes)
+      .toBeLessThanOrEqual(MAX_WORKSHOP_BROWSER_JSON_RESPONSE_BYTES);
+  });
+
+  it('accepts a script at the exact budget, above the shipped limit, and rejects one more byte', () => {
+    const emptyBytes = workshopAuthoringCanonicalDocumentByteLength(scriptEntry(''));
+    const exact = scriptEntry('x'.repeat(WORKSHOP_AUTHORING_ENTRY_SOURCE_MAX_BYTES - emptyBytes));
+
+    expect(workshopAuthoringCanonicalDocumentByteLength(exact)).toBe(WORKSHOP_AUTHORING_ENTRY_SOURCE_MAX_BYTES);
+    expect(requireWorkshopAuthoringEntrySize(exact)).toBeGreaterThan(1024 * 1024);
+    expect(() => requireWorkshopAuthoringEntrySize(scriptEntry(`${exact.content.content}x`))).toThrow(
+      expect.objectContaining({ code: 'AUTHORING_SECTION_TOO_LARGE' }),
+    );
+    // Published as an archive document, the entry body is smaller than the authored entry.
+    expect(workshopAuthoringCanonicalDocumentByteLength(exact.content))
+      .toBeLessThan(WORKSHOP_AUTHORING_ENTRY_SOURCE_MAX_BYTES);
+  });
+});
+
 it('rejects an oversized inline preset collection at the authoritative slice write guard', () => {
   const openingPresets = Object.fromEntries(Array.from({ length: 64 }, (_, index) => {
     const id = `entry_01890d57-02d8-7cc1-98a1-${index.toString(16).padStart(12, '0')}`;
     return [id, { displayName: `预设${index}`, scope: 'partial' as const, values: { opening: { kind: 'fixed' as const, text: '界'.repeat(16_000) } } }];
   }));
-  const draft = { ...createBlankAuthoringDraft('预设集'), openingPresets, ordering: { worldbookOrder: [], regexOrder: [], styleOrder: [], openingPresetOrder: Object.keys(openingPresets) } };
+  const draft = { ...createBlankAuthoringDraft('预设集'), openingPresets, ordering: { worldbookOrder: [], regexOrder: [], styleOrder: [], openingPresetOrder: Object.keys(openingPresets), scriptOrder: [] } };
   expect(() => requireWorkshopAuthoringChangedSliceSizes(draft, [{ kind: 'opening_presets', itemKey: '' }])).toThrow(expect.objectContaining({ code: 'AUTHORING_SECTION_TOO_LARGE' }));
 });

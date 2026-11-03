@@ -26,6 +26,7 @@ function actual(
   return {
     coverage: LOCAL_FILE_SNAPSHOT_COVERAGE_V1,
     regexExecution: null,
+    scriptExecution: null,
     cardContext: 'exact',
     coreVersion: '51.0.0',
     cardManifestHash: `sha256:${'a'.repeat(64)}`,
@@ -220,12 +221,15 @@ function actualWithVerifiedAlternative(): LocalPreviewActualStateV1 {
       runtime: true,
       extensions: true,
       regexExecution: true,
+      characterScripts: true,
+      scriptExecution: true,
     },
     regexExecution: {
       extensionEnabled: true,
       characterAllowed: true,
       activePreset: null,
     },
+    scriptExecution: null,
     cardContext: 'exact',
     coreVersion: '5.3.0',
     cardManifestHash: `sha256:${'c'.repeat(64)}`,
@@ -503,7 +507,7 @@ describe('local preview interaction projection', () => {
         version: VERSION,
         artifactSha256: 'b'.repeat(64),
         entries: [{ entryId: ENTRY_ID, kind: 'character', defaultEnabled: true }],
-      }, null);
+      }, { regexExecution: null, scriptExecution: null });
       expect(replacement.entries[0]?.source).toBe('release-default');
 
       const projection = createLocalPreviewInteractionProjectionV1({
@@ -722,6 +726,101 @@ describe('local preview interaction projection', () => {
           changedFromInstalled: false,
         },
       }],
+    });
+  });
+
+  it('shows an earlier reviewed Workshop body as outdated content the apply makes current', () => {
+    const verified = actualWithVerifiedAlternative();
+    const workshop = verified.availableComponents[1]!;
+    const outdatedActual: LocalPreviewActualStateV1 = {
+      ...verified,
+      components: [{
+        ...workshop,
+        implementation: {
+          ...workshop.implementation!,
+          observation: { kind: 'reviewed', componentId: WORKSHOP_COMPONENT_ID },
+        },
+        entries: [{ ...workshop.entries[0]!, bindingStatus: 'outdated' }],
+        diagnostics: [],
+      }],
+    };
+    const projection = createLocalPreviewInteractionProjectionV1({
+      state: createLocalPreviewProposalStateV1(outdatedActual),
+      graph: componentGraph(WORKSHOP_COMPONENT_ID, {
+        actual: 'disabled',
+        proposed: 'disabled',
+      }),
+      packageContent: new Map(),
+      readOnly: false,
+    });
+
+    expect(projection.nodes[0]).toMatchObject({
+      contentStatus: 'outdated',
+      entries: [{
+        editable: true,
+        content: {
+          installedStatus: 'outdated',
+          nextStatus: 'exact',
+          changedFromInstalled: true,
+          canRestoreOriginal: false,
+        },
+      }],
+    });
+  });
+
+  it('marks an enabled script Helper is not running and local changes a version replaces', () => {
+    const baseline = actual();
+    const scriptActual: LocalPreviewActualStateV1 = {
+      ...baseline,
+      scriptExecution: { characterEnabled: false },
+      packages: baseline.packages.map((pkg) => ({
+        ...pkg,
+        entries: pkg.entries.map((entry) => ({
+          ...entry,
+          kind: 'script' as const,
+          enabled: true,
+          effectiveEnabled: false,
+        })),
+      })),
+    };
+    const state = createLocalPreviewProposalStateV1(scriptActual);
+    const inventory = contentInventory();
+    const scriptInventory = {
+      ...inventory,
+      entries: inventory.entries.map((entry) => ({ ...entry, kind: 'script' as const })),
+    };
+    const sameVersion = createLocalPreviewInteractionProjectionV1({
+      state,
+      graph: graph(),
+      packageContent: new Map([[`${PACKAGE_ID}\u0000${VERSION}`, scriptInventory]]),
+      readOnly: false,
+    });
+    expect(sameVersion.nodes[0]?.entries[0]).toMatchObject({
+      kind: 'script',
+      enabled: { installed: true, next: true },
+      notRunning: true,
+      replacesLocalContent: false,
+    });
+
+    const nextVersion = '1.3.0';
+    const upgraded = createLocalPreviewInteractionProjectionV1({
+      state: {
+        ...state,
+        packages: state.packages.map((pkg) => ({ ...pkg, version: nextVersion })),
+      },
+      graph: {
+        ...graph(),
+        nodes: graph().nodes.map((node) => ({
+          ...node,
+          versions: { actual: VERSION, proposed: nextVersion },
+        })),
+      },
+      packageContent: new Map([[`${PACKAGE_ID}\u0000${VERSION}`, scriptInventory]]),
+      readOnly: false,
+    });
+    expect(upgraded.nodes[0]?.entries[0]).toMatchObject({
+      content: { installedStatus: 'modified' },
+      replacesLocalContent: true,
     });
   });
 });

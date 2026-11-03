@@ -5,8 +5,8 @@ import { SWRConfig, unstable_serialize } from 'swr';
 import { Badge } from '@daoyuan/ui/badge';
 import { reviewDataKeys } from '@daoyuan/review/ui/data/keys';
 import type {
-  ReviewSubmissionDetailTransportV3,
-  ReviewSubmissionSectionTransportV2,
+  ReviewSubmissionDetailTransport,
+  ReviewSubmissionSectionTransport,
 } from '@daoyuan/review/domain';
 import { messages } from '@daoyuan/review/ui/data/messages';
 import { SubmissionData } from '@daoyuan/review/ui/data/SubmissionData';
@@ -24,8 +24,21 @@ import { RelationsPanel } from '@daoyuan/review/ui/display/RelationsPanel';
 import { ResolutionEvidence } from '@daoyuan/review/ui/display/ResolutionEvidence';
 import { ReviewSection } from '@daoyuan/review/ui/display/ReviewSection';
 import { reviewPublicationPagePath } from '@daoyuan/review/ui/routes';
+import { ScriptReviewAnalysisSection } from '@daoyuan/script-review/ui/AnalysisSection';
+import {
+  availableAnalysisViewFixture,
+  scriptReviewReportFixtureIds,
+  scriptReviewScriptSourceFixtures,
+} from '@daoyuan/script-review/testing/report-fixtures';
 
 const submissionId = '01890d57-02d8-7cc1-98a1-123456789a01';
+const scriptAnalysisView = availableAnalysisViewFixture({
+  scriptNames: {
+    [scriptReviewReportFixtureIds.badgeEntryId]: 'Round badge',
+    [scriptReviewReportFixtureIds.syncEntryId]: 'Chat sync',
+  },
+});
+const scriptAnalysis = { view: scriptAnalysisView, error: null, reload: async () => scriptAnalysisView };
 const publicationId = '01890d57-02d8-7cc1-98a1-123456789c01';
 const packageId = 'mod:pub_v1_b81c3e2c3f57ad43e9c954cb711d82ba.z';
 const mutationToken = `review_cas_v1_${'a'.repeat(43)}`;
@@ -125,6 +138,13 @@ export function ReviewSubmissionFixture() {
 
   const content = (decision: ReactNode) => (
     <ReviewWorkspace
+      analysis={new URLSearchParams(window.location.search).has('scripts') ? (
+        <ScriptReviewAnalysisSection
+          analysis={scriptAnalysis}
+          readScriptSource={async (entryId) => scriptReviewScriptSourceFixtures[entryId] ?? null}
+          submissionId={scriptReviewReportFixtureIds.submissionId}
+        />
+      ) : null}
       checks={(
         <>
           <RelationsPanel relations={{
@@ -254,7 +274,7 @@ const feedbackStylePath = 'assets/theme.css';
 const feedbackRelationId = 'dlc:daoyuan.core';
 const feedbackReadme = '## Feedback README\n\nThe submitted content remains available after following review feedback.';
 
-const feedbackDetail: ReviewSubmissionDetailTransportV3 = {
+const feedbackDetail: ReviewSubmissionDetailTransport = {
   submission: {
     ...submission,
     owner: { kind: 'community', publisherId: diff.currentPackage.publisherId },
@@ -300,6 +320,7 @@ const feedbackDetail: ReviewSubmissionDetailTransportV3 = {
 const feedbackSections = [
   {
     kind: 'entries',
+    contentVersion: 2,
     items: [{
       entryId: feedbackEntryId, type: 'worldbook', label: 'Feedback entry', position: 0,
       enabled: true, excludeRecursion: null, preventRecursion: null, recursionWarning: false,
@@ -337,7 +358,7 @@ const feedbackSections = [
     }],
     total: 1, nextOffset: null,
   },
-] satisfies ReviewSubmissionSectionTransportV2[];
+] satisfies ReviewSubmissionSectionTransport[];
 
 const feedbackCache = {
   [unstable_serialize(reviewDataKeys.submission(submissionId))]: feedbackDetail,

@@ -3,6 +3,9 @@ import type { WorkshopTavernFailureDiagnostic } from '@daoyuan/domain/tavern';
 import { readEmbedCapabilities } from '@daoyuan/ui/embed/capabilities';
 import type * as SentryBrowser from '@sentry/browser';
 
+import { readTavernVersions } from '../host-operations/tavern-frame';
+import { createHostFailureReport, type HostFailureReport } from '../host-operations/report';
+import { createHostTraceId } from '../host-operations/scope';
 import { WORKSHOP_TAVERN_RUNTIME_KEY, type WorkshopTavernRuntimeRegistration } from './contracts';
 import { z } from 'zod';
 
@@ -87,7 +90,14 @@ export function configureWorkshopTavernSentryReporter(
   configuredRelease = registration.releaseId;
   if (nextDsn !== null) {
     const bridge: ReporterBridge = (operation, error, actionId, diagnostics) => {
-      if (consentEnabled) reportWorkshopTavernErrorToSentry(operation, error, actionId, diagnostics);
+      if (!consentEnabled) return;
+      reportWorkshopTavernErrorToSentry(createHostFailureReport({
+        operation,
+        traceId: actionId ?? createHostTraceId(),
+        ...(actionId === undefined ? {} : { actionId }),
+        error,
+        ...(diagnostics === undefined ? {} : { diagnostics }),
+      }));
     };
     try {
       if (Reflect.set(globalThis, bridgeKey, bridge)
@@ -112,17 +122,11 @@ export function setWorkshopTavernReportingConsent(enabled: boolean): void {
 }
 
 function readTavernDiagnosticContext(): Record<string, unknown> {
-  const helper = (window as Window & { TavernHelper?: {
-    getTavernVersion?: () => string;
-    getTavernHelperVersion?: () => string;
-  } }).TavernHelper;
-  const readVersion = (read: (() => string) | undefined): string | undefined => {
-    try { return read?.call(helper); } catch { return undefined; }
-  };
+  const versions = readTavernVersions(window);
   return {
-    sillyTavernVersion: readVersion(helper?.getTavernVersion),
-    jsSlashRunnerVersion: readVersion(helper?.getTavernHelperVersion),
-    helperAvailable: helper !== undefined,
+    sillyTavernVersion: versions.sillyTavernVersion,
+    jsSlashRunnerVersion: versions.jsSlashRunnerVersion,
+    helperAvailable: versions.helperAvailable,
     capabilities: readEmbedCapabilities(window),
   };
 }
@@ -136,10 +140,12 @@ function sanitizeTavernEvent(
   delete tags[consentEpochTag];
   const contexts = { ...event.contexts };
   const workload = contexts.tavern_workload;
+  const evidence = contexts.host_evidence;
   const diagnostics = contexts.diagnostics;
   delete contexts.client;
   delete contexts.tavern;
   delete contexts.tavern_workload;
+  delete contexts.host_evidence;
   delete contexts.diagnostics;
   const approved: SentryBrowser.ErrorEvent = redactSentryEventUrlQueries({
     ...event,
@@ -150,6 +156,7 @@ function sanitizeTavernEvent(
       client: readBrowserDiagnosticContext(window),
       tavern: readTavernDiagnosticContext(),
       ...(workload === undefined ? {} : { tavern_workload: workload }),
+      ...(evidence === undefined ? {} : { host_evidence: evidence }),
       ...(diagnostics === undefined ? {} : { diagnostics }),
       ...contexts,
     },
@@ -210,29 +217,41 @@ async function loadSentry(dsn: string): Promise<void> {
   }
 }
 
-/** The SDK captures the original thrown value and its diagnostic properties after consent. */
-export function reportWorkshopTavernErrorToSentry(
-  operation: string,
-  error: unknown,
-  actionId?: string,
-  diagnostics?: WorkshopTavernFailureDiagnostics,
-): void {
+/**
+ * The bootstrap bundle has no SDK. It forwards to the installed controller
+ * through this shipped v1 call shape, which an older or newer controller reads.
+ */
+function forwardToControllerBridge(report: HostFailureReport): void {
+  if (!mayUseControllerBridge) return;
+  try {
+    if (Reflect.get(globalThis, WORKSHOP_TAVERN_RUNTIME_KEY) === undefined) return;
+    const bridge: unknown = Reflect.get(globalThis, bridgeKey);
+    if (typeof bridge === 'function') {
+      (bridge as ReporterBridge)(
+        report.operation,
+        report.error,
+        report.actionId,
+        report.diagnostics as WorkshopTavernFailureDiagnostics | undefined,
+      );
+    }
+  } catch {
+    // An old controller or malformed bridge leaves diagnostics local.
+  }
+}
+
+/**
+ * After consent, the SDK captures the original thrown value with its bounded
+ * error data, grouped by the report's fingerprint and searchable by its trace.
+ */
+export function reportWorkshopTavernErrorToSentry(report: HostFailureReport): void {
   const dsn = configuredDsn;
   if (dsn === null) {
-    if (!mayUseControllerBridge) return;
-    try {
-      if (Reflect.get(globalThis, WORKSHOP_TAVERN_RUNTIME_KEY) === undefined) return;
-      const bridge: unknown = Reflect.get(globalThis, bridgeKey);
-      if (typeof bridge === 'function') {
-        (bridge as ReporterBridge)(operation, error, actionId, diagnostics);
-      }
-    } catch {
-      // An old controller or malformed bridge leaves diagnostics local.
-    }
+    forwardToControllerBridge(report);
     return;
   }
   if (!consentEnabled) return;
   const epoch = consentEpoch;
+  const diagnostics = report.diagnostics as WorkshopTavernFailureDiagnostics | undefined;
   const workload = readTavernWorkload(window, workloadFocus(diagnostics));
 
   const capture = (): void => {
@@ -242,20 +261,24 @@ export function reportWorkshopTavernErrorToSentry(
       const scope = new sdk.Scope();
       scope.setClient(client);
       scope.setTag(consentEpochTag, String(epoch));
-      scope.setTag('workshop.operation', operation);
+      scope.setTag('workshop.operation', report.operation);
+      scope.setTag('workshop.reason', report.reason);
+      scope.setTag('workshop.trace_id', report.traceId);
+      if (report.actionId !== undefined) scope.setTag('workshop.action_id', report.actionId);
+      const { hostOperation } = report.evidence;
+      if (hostOperation !== undefined) scope.setTag('workshop.host_operation', hostOperation);
+      // Unclassified failures keep the SDK's grouping, so distinct defects stay apart.
+      if (report.fingerprint !== undefined) scope.setFingerprint([...report.fingerprint]);
       scope.setContext('tavern_workload', workload ?? { source: 'unavailable' });
+      if (Object.keys(report.evidence).length > 0) scope.setContext('host_evidence', report.evidence);
       if (diagnostics !== undefined) scope.setContext('diagnostics', diagnostics);
       if (diagnostics?.diagnostic !== undefined) {
-        const { stage, field, reason } = diagnostics.diagnostic;
+        const { stage, field } = diagnostics.diagnostic;
         scope.setTag('workshop.stage', stage);
         if (field !== undefined) scope.setTag('workshop.field', field);
-        if (reason !== undefined) scope.setTag('workshop.reason', reason);
       }
       if (diagnostics?.partial !== undefined) scope.setTag('workshop.partial', diagnostics.partial);
-      if (actionId !== undefined) {
-        scope.setTag('workshop.action_id', actionId);
-      }
-      scope.captureException(error);
+      scope.captureException(report.error);
     } catch {
       // Reporting cannot replace the original business result or local Console.
     }

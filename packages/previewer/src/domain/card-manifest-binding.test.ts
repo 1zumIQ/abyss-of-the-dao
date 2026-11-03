@@ -1,11 +1,17 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
+import { nativeSubtleForTest } from '@daoyuan/crypto/testing/native-subtle';
 import {
   WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
   projectWorkshopTavernRegexObservableV1,
   projectWorkshopTavernWorldbookObservableV1,
   workshopTavernObservableHashPayloadV1,
 } from '@daoyuan/domain/tavern';
+import {
+  workshopCharacterPoolFindRegex,
+  workshopCharacterPoolReplaceString,
+  workshopCharacterPoolSupersededReplaceStrings,
+} from '@daoyuan/domain/tavern/character-regex-contract';
 import {
   canonicalizeJson,
 } from '@daoyuan/schema/canonical-json';
@@ -43,7 +49,7 @@ async function observableHash(value: Parameters<
   const bytes = encoder.encode(canonicalizeJson(
     workshopTavernObservableHashPayloadV1(value),
   ));
-  const digest = await globalThis.crypto.subtle.digest('SHA-256', bytes);
+  const digest = await nativeSubtleForTest().digest('SHA-256', bytes);
   return `sha256:${Array.from(new Uint8Array(digest), (byte) => (
     byte.toString(16).padStart(2, '0')
   )).join('')}`;
@@ -339,6 +345,10 @@ async function bindImplementationGroup(
   mode:
     | 'source'
     | 'generated'
+    | 'superseded-generated'
+    | 'outdated'
+    | 'outdated-edited'
+    | 'outdated-upgraded'
     | 'mixed'
     | 'custom'
     | 'custom-generated'
@@ -367,13 +377,23 @@ async function bindImplementationGroup(
       tavernRegex,
     };
   }));
+  // The current reviewed generated form, as the Manifest build writes it.
+  const reviewedGenerated = mode === 'outdated'
+    || mode === 'outdated-edited'
+    || mode === 'outdated-upgraded';
   const generatedEntries = sourceEntries.map((source, index) => ({
     entryId: reviewed.members[index]!.generatedEntryId,
     kind: 'regex' as const,
     provenance: 'build-generated' as const,
     defaultEnabled: false,
     derivedFromEntryId: source.entryId,
-    tavernRegex: poolRegex(index, `workshop-${index}`),
+    tavernRegex: reviewedGenerated
+      ? {
+          ...source.tavernRegex,
+          findRegex: workshopCharacterPoolFindRegex(reviewed.members[index]!.slot),
+          replaceString: workshopCharacterPoolReplaceString('5.2.0', index),
+        }
+      : poolRegex(index, `workshop-${index}`),
   }));
   let manifest: CardManifestDataV1 = {
     coreVersion: '5.2.0',
@@ -496,8 +516,18 @@ async function bindImplementationGroup(
     managed: null,
     regex: mode === 'source'
       ? source.tavernRegex
-      : mode === 'generated'
+      : mode === 'generated' || mode === 'outdated-upgraded'
         ? generatedEntries[index]!.tavernRegex
+        : mode === 'superseded-generated' || mode === 'outdated' || mode === 'outdated-edited'
+          ? {
+            ...source.tavernRegex,
+            // A user edit elsewhere keeps the earlier replacement.
+            ...(mode === 'outdated-edited' && index === 0 ? { trimStrings: ['edited'] } : {}),
+            replaceString: workshopCharacterPoolSupersededReplaceStrings(
+              manifest.coreVersion,
+              index,
+            )[0]!,
+          }
         : mode === 'custom-generated'
           ? index === 0
             ? { ...generatedEntries[index]!.tavernRegex, replaceString: 'custom-0' }
@@ -680,6 +710,76 @@ describe('V1 exact local CardManifest binding', () => {
     },
   );
 
+  it('keeps recognizing a Workshop implementation installed before its replacement was revised', async () => {
+    const result = await bindImplementationGroup('superseded-generated');
+
+    expect(result.regexImplementationGroups).toMatchObject([{
+      observation: {
+        kind: 'reviewed',
+        componentId: 'daoyuan.regex.workshop_character_injection',
+      },
+      members: Array.from({ length: 8 }, () => ({ contentMatch: 'generated' })),
+    }]);
+    expect(result.entries).toHaveLength(8);
+    expect(result.entries.every(({ status, implementation }) => (
+      status === 'exact' && implementation?.role === 'generated'
+    ))).toBe(true);
+  });
+
+  it('classifies an earlier reviewed Workshop body as outdated, not modified', async () => {
+    const result = await bindImplementationGroup('outdated');
+
+    expect(result.regexImplementationGroups).toMatchObject([{
+      observation: {
+        kind: 'reviewed',
+        componentId: 'daoyuan.regex.workshop_character_injection',
+      },
+      members: Array.from({ length: 8 }, () => ({ contentMatch: 'superseded' })),
+    }]);
+    expect(result.entries).toHaveLength(8);
+    expect(result.entries.every(({ status, implementation, diagnostics }) => (
+      status === 'outdated'
+      && implementation?.role === 'generated'
+      && diagnostics.length === 0
+    ))).toBe(true);
+  });
+
+  it('classifies an upgraded Workshop body as the current reviewed form', async () => {
+    const result = await bindImplementationGroup('outdated-upgraded');
+
+    expect(result.regexImplementationGroups).toMatchObject([{
+      observation: {
+        kind: 'reviewed',
+        componentId: 'daoyuan.regex.workshop_character_injection',
+      },
+      members: Array.from({ length: 8 }, () => ({ contentMatch: 'generated' })),
+    }]);
+    expect(result.entries.every(({ status }) => status === 'exact')).toBe(true);
+  });
+
+  it('keeps a user edit next to the earlier replacement modified', async () => {
+    const result = await bindImplementationGroup('outdated-edited');
+
+    expect(result.regexImplementationGroups).toMatchObject([{
+      observation: {
+        kind: 'custom',
+        componentId: 'daoyuan.regex.workshop_character_injection',
+      },
+    }]);
+    expect(result.regexImplementationGroups[0]!.members.map(({ contentMatch }) => (
+      contentMatch
+    ))).toEqual(['modified', ...Array.from({ length: 7 }, () => 'superseded')]);
+    const editedEntryId = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members[0].generatedEntryId;
+    const edited = result.entries.find(({ entryId }) => entryId === editedEntryId);
+    expect(edited).toMatchObject({
+      status: 'modified',
+      diagnostics: [{ code: 'CARD_MANIFEST_ENTRY_CONTENT_MODIFIED' }],
+    });
+    expect(result.entries.filter(({ entryId }) => entryId !== editedEntryId)
+      .map(({ status }) => status))
+      .toEqual(Array.from({ length: 7 }, () => 'outdated'));
+  });
+
   it.each([
     ['custom', 7, 1, 'daoyuan.regex.legacy_character_injection'],
     ['mixed', 4, 4, 'daoyuan.regex.legacy_character_injection'],
@@ -775,6 +875,13 @@ describe('V1 exact local CardManifest binding', () => {
   it('rejects reviewed relations owned by non-canonical components', async () => {
     await expect(bindImplementationGroup('source', 'wrong-components'))
       .rejects.toThrow();
+  });
+
+  it('binds matched source entries to the same identities without native SubtleCrypto', async () => {
+    const native = await bind(createCard());
+    vi.stubGlobal('crypto', { getRandomValues: crypto.getRandomValues.bind(crypto) });
+    await expect(bind(createCard())).resolves.toEqual(native);
+    vi.unstubAllGlobals();
   });
 
   it('binds a formal name and hashes complete raw source records with JCS/WebCrypto', async () => {

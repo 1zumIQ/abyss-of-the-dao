@@ -1,0 +1,12 @@
+{
+  "name": "daoyuan-script-review-sandbox",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@11.6.0",
+  "dependencies": {
+    "@nodesecure/js-x-ray": "16.2.0",
+    "acorn": "8.17.0",
+    "typescript": "5.9.3",
+    "webcrack": "2.16.0"
+  }
+}

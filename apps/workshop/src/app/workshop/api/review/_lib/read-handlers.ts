@@ -1,21 +1,19 @@
 import 'server-only';
 
 import { draftStylePathSchemaV1, entryIdSchema } from '@daoyuan/domain/mod-content';
-import { rejectMissingWorkshopActor } from '@daoyuan/workshop-governance/identity/server/request-actor';
-import {
-  workshopReadOnlyRequestIdentity,
-} from '@/app/workshop/_lib/read-only-request-identity';
 import {
   authorSubmissionRejectionTransportResponseSchemaV1,
   getReviewSubmissionCommandSchemaV1,
-  reviewDiffDataTransportResponseSchemaV1,
+  reviewDiffDataTransportCodec,
+  reviewDiffDataTransportResponseSchemaV2,
   reviewQueueTransportResponseSchemaV1,
-  reviewSubmissionDetailTransportResponseSchemaV3,
+  reviewSubmissionDetailTransportResponseSchemaV4,
   reviewSubmissionDetailTransportCodec,
   reviewSubmissionSectionTransportCodec,
-  reviewSubmissionEntryRawTransportResponseSchemaV1,
+  reviewSubmissionEntryRawTransportCodec,
+  reviewSubmissionEntryRawTransportResponseSchemaV2,
   reviewSubmissionSectionQuerySchemaV2,
-  reviewSubmissionSectionTransportResponseSchemaV2,
+  reviewSubmissionSectionTransportResponseSchemaV3,
   WorkshopReviewProtocolSchemaVersion,
   type ReviewSubmissionSectionQueryV2,
 } from '@daoyuan/review/domain';
@@ -28,20 +26,17 @@ import {
 import {
   WORKSHOP_API_NO_STORE_HEADERS,
   hasNoQueryParameters,
-  readWorkshopRouteParameters,
 } from '@/app/workshop/api/_lib/http';
 import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
-import { mapAndReportWorkshopHttpFailure } from '@daoyuan/workshop-observability/server/reporter';
 import { z } from 'zod';
 
 import {
-  projectWorkshopReviewHttpError,
-  reviewActorDenials,
   workshopReviewHeadResponse,
   workshopReviewHttpError,
   workshopReviewRawJsonResponse,
 } from './http';
 import { parseWorkshopReviewQueueQuery } from './query';
+import { readAsActor, readRoute, respond } from './read-route';
 
 const submissionParametersSchema = getReviewSubmissionCommandSchemaV1.shape.data;
 const submissionEntryParametersSchema = z.object({
@@ -116,51 +111,6 @@ function parseSubmissionSectionQuery(
 
 const environment: WorkshopEnvironment = process.env;
 
-async function readAsActor<Result>(
-  request: Request,
-  operation: Parameters<
-    typeof workshopReadOnlyRequestIdentity.withReadOnlyActor<Result>
-  >[1],
-): Promise<Result> {
-  const outcome = await workshopReadOnlyRequestIdentity.withReadOnlyActor(
-    request,
-    operation,
-    environment,
-  );
-  if (!outcome) return rejectMissingWorkshopActor(request, reviewActorDenials, environment);
-  return outcome.result;
-}
-
-/** Applies the zone and route-parameter gates before any query validation. */
-async function readRoute<Input>(
-  params: Promise<DynamicParameters>,
-  schema: z.ZodType<Input>,
-): Promise<Input | Response> {
-  if (environment.DAOYUAN_WORKSHOP_ZONE_ENABLED !== 'true') {
-    return workshopReviewHttpError('NOT_FOUND');
-  }
-  const parameters = await readWorkshopRouteParameters(params, schema);
-  return parameters ?? workshopReviewHttpError('NOT_FOUND');
-}
-
-async function respond(
-  request: Request,
-  operation: string,
-  read: () => Promise<Response>,
-): Promise<Response> {
-  try {
-    return await read();
-  } catch (error) {
-    return mapAndReportWorkshopHttpFailure(
-      error,
-      'review',
-      operation,
-      projectWorkshopReviewHttpError,
-      request,
-    );
-  }
-}
-
 function noStoreJson<Data>(
   schema: z.ZodType<Readonly<{ schemaVersion: number; data: Data }>>,
   data: Data,
@@ -206,7 +156,7 @@ async function getSubmission(
       )
     ));
     return workshopBrowserJsonResponse(
-      reviewSubmissionDetailTransportResponseSchemaV3,
+      reviewSubmissionDetailTransportResponseSchemaV4,
       reviewSubmissionDetailTransportCodec.encode(detail),
       { headers: WORKSHOP_API_NO_STORE_HEADERS },
     );
@@ -231,7 +181,7 @@ async function getSubmissionSection(
       )
     ));
     return workshopBrowserJsonResponse(
-      reviewSubmissionSectionTransportResponseSchemaV2,
+      reviewSubmissionSectionTransportResponseSchemaV3,
       reviewSubmissionSectionTransportCodec.encode(section),
       { headers: WORKSHOP_API_NO_STORE_HEADERS },
     );
@@ -278,8 +228,8 @@ async function getSubmissionEntry(
       )
     ));
     return workshopReviewRawJsonResponse(
-      reviewSubmissionEntryRawTransportResponseSchemaV1,
-      { schemaVersion: WorkshopReviewProtocolSchemaVersion, data: entry },
+      reviewSubmissionEntryRawTransportResponseSchemaV2,
+      reviewSubmissionEntryRawTransportCodec.encode(entry),
       {
         headers: {
           ...REVIEW_SOURCE_HEADERS,
@@ -325,11 +275,12 @@ async function getDiff(
   const parameters = await readRoute(params, submissionParametersSchema);
   if (parameters instanceof Response) return parameters;
   if (!hasNoQueryParameters(request)) return workshopReviewHttpError('INVALID_REQUEST');
-  return respond(request, 'get_submission_diff', async () => noStoreJson(
-    reviewDiffDataTransportResponseSchemaV1,
-    await readAsActor(request, (actor, transaction) => (
+  return respond(request, 'get_submission_diff', async () => workshopBrowserJsonResponse(
+    reviewDiffDataTransportResponseSchemaV2,
+    reviewDiffDataTransportCodec.encode(await readAsActor(request, (actor, transaction) => (
       workshopReviewReadOperations.getDiff(actor, transaction, parameters.submissionId)
-    )),
+    ))),
+    { headers: WORKSHOP_API_NO_STORE_HEADERS },
   ));
 }
 

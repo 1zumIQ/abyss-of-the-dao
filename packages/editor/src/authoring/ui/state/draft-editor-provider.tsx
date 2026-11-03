@@ -99,6 +99,7 @@ type DraftEditorContextValue = Readonly<{
   discardAndReload: () => void;
   savePendingChanges: () => Promise<void>;
   prepareProtectedNavigation: () => Promise<boolean>;
+  scriptEditingEnabled: boolean;
 }>;
 
 const DraftEditorContext = createContext<DraftEditorContextValue | null>(null);
@@ -188,6 +189,11 @@ export interface DraftEditorProviderProps extends PropsWithChildren {
   draftId: string;
   editor?: WorkshopAuthoringEditorReadModelV1;
   revision: number;
+  /**
+   * Workshop's environment availability of script creation, import and
+   * editing entrypoints. Other entry kinds and stored content are unaffected.
+   */
+  scriptEditingEnabled?: boolean;
 }
 
 export function DraftEditorProvider({
@@ -195,6 +201,7 @@ export function DraftEditorProvider({
   draftId,
   editor,
   revision,
+  scriptEditingEnabled = false,
 }: DraftEditorProviderProps) {
   const translateCopy = useTranslations(messages);
   const { showToast, closeToast } = useToast();
@@ -346,6 +353,7 @@ export function DraftEditorProvider({
     discardAndReload,
     savePendingChanges,
     prepareProtectedNavigation,
+    scriptEditingEnabled,
   }), [
     applyReleaseCommand,
     committedValidationRun,
@@ -696,6 +704,7 @@ export function DraftEditorProvider({
         coordinator={coordinator}
         editor={currentEditor ?? undefined}
         applyReleaseCommand={applyReleaseCommand}
+        scriptEditingEnabled={scriptEditingEnabled}
       >
         {children}
       </DraftWebMcpProvider>
@@ -724,6 +733,11 @@ export function useDraftEditorLifecycle() {
     refreshEditor: context.refreshEditor,
     applyReleaseCommand: context.applyReleaseCommand,
   } as const;
+}
+
+/** Whether Workshop currently offers script creation, import and editing. */
+export function useDraftScriptEditingEnabled(): boolean {
+  return useContext(DraftEditorContext)?.scriptEditingEnabled ?? false;
 }
 
 /** Latest validation run a committed validate or submit command returned. */

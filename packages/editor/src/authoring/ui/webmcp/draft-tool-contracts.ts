@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import { workshopAuthoringBasicValueSchemaV1 } from '@daoyuan/editor/domain/basic-value';
 import { draftEntrySchemaV1 } from '@daoyuan/domain/mod-content/draft';
+import { scriptWebMcpDraftEntrySchema } from '@daoyuan/editor/domain/kinds';
 import {
   labelSchema,
   normalizedTextSchema,
@@ -12,11 +13,16 @@ const relationsValueSchema = z.strictObject({
   conflicts: z.record(labelSchema, normalizedTextSchema),
 });
 
+const webMcpDraftEntrySchema = z.discriminatedUnion('type', [
+  ...draftEntrySchemaV1.options,
+  scriptWebMcpDraftEntrySchema,
+]);
+
 export const workshopDraftWebMcpValueSchemas = {
   basic: workshopAuthoringBasicValueSchemaV1,
   relations: relationsValueSchema,
   readme: normalizedTextSchema,
-  entry: draftEntrySchemaV1,
+  entry: webMcpDraftEntrySchema,
   style: normalizedTextSchema,
 } as const;
 

@@ -5,12 +5,15 @@ import {
   type RegistryMetadataQueueMessageDataV1,
   type RegistryMetadataQueueMessageV1,
 } from '@daoyuan/registry/domain';
+import type { RegistryConsumerCacheRefreshTarget } from '@daoyuan/registry/domain/consumer-cache-invalidation';
 import type {
   WorkshopRegistryMaintenanceService,
 } from '@daoyuan/registry/server/publication/maintenance';
-import type {
-  RegistryMetadataQueueDrainResult,
-  WorkshopRegistryMetadataQueueDrainer,
+import {
+  RegistryMetadataQueueBlockedError,
+  type RegistryMetadataQueueBlockedResult,
+  type RegistryMetadataQueueDrainResult,
+  type WorkshopRegistryMetadataQueueDrainer,
 } from '@daoyuan/registry/server/publication/metadata-queue';
 import type { SanitizedWorkshopError } from '@daoyuan/workshop-observability/failure';
 import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
@@ -64,7 +67,7 @@ type RegistryMetadataQueueSender = (
 type RegistryMetadataConsumerDependencies = Readonly<{
   getDrainer: () => WorkshopRegistryMetadataQueueDrainer;
   getMaintenanceService: () => WorkshopRegistryMaintenanceService;
-  refreshConsumerPages: () => void | Promise<void>;
+  refreshConsumerPages: (target?: RegistryConsumerCacheRefreshTarget) => void | Promise<void>;
   sendQueueMessage: RegistryMetadataQueueSender;
   now?: () => number;
 }>;
@@ -88,13 +91,43 @@ function reportConsumerFailure(
   });
 }
 
-function blockedRetrySeconds(
-  result: Extract<RegistryMetadataQueueDrainResult, { status: 'blocked' }>,
+function retryBlockedQueue(
+  message: WorkshopCloudflareQueueMessage,
+  blocked: RegistryMetadataQueueBlockedResult,
+  operation: RegistryMetadataConsumerOperation,
   now: number,
-): number {
-  return result.leaseExpiresAt === null
-    ? INFRASTRUCTURE_RETRY_SECONDS
-    : retryWorkshopQueueUntil(result.leaseExpiresAt, now);
+): void {
+  if (blocked.leaseExpiresAt === null) {
+    message.retry({ delaySeconds: INFRASTRUCTURE_RETRY_SECONDS });
+    return;
+  }
+  if (
+    blocked.reason === 'release_workflow'
+    && Date.parse(blocked.leaseExpiresAt) <= now
+  ) {
+    // Only Workflow recovery releases a stalled release head; polling its
+    // expired lease would spend the message's Queue retries within seconds.
+    reportConsumerFailure(
+      new RegistryMetadataQueueBlockedError(blocked),
+      operation,
+      message,
+      blocked.requestId,
+    );
+    message.retry({ delaySeconds: INFRASTRUCTURE_RETRY_SECONDS });
+    return;
+  }
+  message.retry({
+    delaySeconds: retryWorkshopQueueUntil(blocked.leaseExpiresAt, now),
+  });
+}
+
+function maintenanceQueueBlockage(
+  error: unknown,
+): RegistryMetadataQueueBlockedResult | null {
+  return error instanceof Error
+    && error.cause instanceof RegistryMetadataQueueBlockedError
+    ? error.cause.blocked
+    : null;
 }
 
 async function handoffContinuation(
@@ -111,30 +144,55 @@ async function handoffContinuation(
 
 async function refreshConsumerPages(
   dependencies: RegistryMetadataConsumerDependencies,
+  target?: RegistryConsumerCacheRefreshTarget,
 ): Promise<void> {
   await runConsumerOperation(
     'consume_registry_metadata_refresh',
-    async () => dependencies.refreshConsumerPages(),
+    async () => dependencies.refreshConsumerPages(target),
   );
+}
+
+function drainRefreshTarget(
+  message: WorkshopCloudflareQueueMessage,
+  envelope: RegistryMetadataQueueMessageV1,
+  drainedRequestId?: string,
+): RegistryConsumerCacheRefreshTarget | undefined {
+  // Queue messages only wake the strict FIFO drainer; no message kind records
+  // which request an earlier delivery committed. A redelivery therefore cannot
+  // prove that the earlier refresh succeeded or reconstruct its narrow scope.
+  if (message.attempts > 1) return undefined;
+  const requestIds = new Set<string>();
+  // A release recovery can settle the named request outside this drainer. Keep
+  // its invalidation even when this delivery drains another request afterward.
+  if (envelope.data.kind === 'request_committed') {
+    requestIds.add(envelope.data.requestId);
+  }
+  if (drainedRequestId !== undefined) {
+    requestIds.add(drainedRequestId);
+  }
+  return requestIds.size > 0
+    ? { kind: 'requests', requestIds: [...requestIds] }
+    : undefined;
 }
 
 async function handleDrainResult(
   message: WorkshopCloudflareQueueMessage,
+  envelope: RegistryMetadataQueueMessageV1,
   result: RegistryMetadataQueueDrainResult,
   dependencies: RegistryMetadataConsumerDependencies,
 ): Promise<void> {
   switch (result.status) {
     case 'empty':
-      await refreshConsumerPages(dependencies);
+      await refreshConsumerPages(dependencies, drainRefreshTarget(message, envelope));
       message.ack();
       return;
     case 'blocked':
-      message.retry({
-        delaySeconds: blockedRetrySeconds(
-          result,
-          dependencies.now?.() ?? Date.now(),
-        ),
-      });
+      retryBlockedQueue(
+        message,
+        result,
+        'consume_registry_metadata_drain',
+        dependencies.now?.() ?? Date.now(),
+      );
       return;
     case 'reconciliation_required':
       reportConsumerFailure(
@@ -160,7 +218,7 @@ async function handleDrainResult(
       message.ack();
       return;
     case 'succeeded':
-      await refreshConsumerPages(dependencies);
+      await refreshConsumerPages(dependencies, drainRefreshTarget(message, envelope, result.requestId));
       if (result.hasMore) {
         await handoffContinuation(
           message,
@@ -195,7 +253,14 @@ async function handleMaintenanceMessage(
     || execution.initialDrain.hasContentChanges
     || message.attempts > 1
   ) {
-    await refreshConsumerPages(dependencies);
+    await refreshConsumerPages(
+      dependencies,
+      envelope.data.kind === 'scheduled_reconciliation'
+        && message.attempts === 1
+        && execution.initialDrain.requestIds.length > 0
+        ? { kind: 'requests', requestIds: [...execution.initialDrain.requestIds] }
+        : undefined,
+    );
   }
   if (execution.initialDrain.hasMore) {
     await handoffContinuation(
@@ -231,6 +296,7 @@ async function consumeMessage(
     );
     await handleDrainResult(
       message,
+      envelope,
       drainResult,
       dependencies,
     );
@@ -241,6 +307,16 @@ async function consumeMessage(
     const cause = operationError?.cause ?? error;
     const operation = operationError?.operation
       ?? 'consume_registry_metadata_decode';
+    const blocked = maintenanceQueueBlockage(cause);
+    if (blocked !== null) {
+      retryBlockedQueue(
+        message,
+        blocked,
+        operation,
+        dependencies.now?.() ?? Date.now(),
+      );
+      return;
+    }
     reportConsumerFailure(
       cause,
       operation,

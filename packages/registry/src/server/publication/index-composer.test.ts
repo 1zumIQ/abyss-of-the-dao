@@ -3,10 +3,12 @@ import {
   decodeRegistryIndexWire,
   encodeRegistryIndexWire,
   registryIndexWireSchemaV1,
-  registryIndexWireSchemaV4,
-  type RegistryAvailablePackageV2,
+  RegistryIndexSchemaVersion,
+  type RegistryAvailablePackageV5,
+  type RegistryIndex,
   encodeRegistryCanonicalJson,
   identifyRegistryCanonicalJson,
+  identifyRegistryIndex,
   verifyRegistryIndexCanonicalBytes,
 } from '@daoyuan/domain/registry/snapshot';
 import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
@@ -45,6 +47,7 @@ function release(
     recordId?: string;
     availability?: 'available' | 'yanked';
     hashCharacter?: string;
+    scriptEntries?: number;
   }> = {},
 ) {
   const recordId = options.recordId ?? packageRecordId;
@@ -55,6 +58,8 @@ function release(
     summary: 'A deterministic Registry Index composer fixture',
     tags: ['story'] as ['story'],
     publishedAt: '2026-07-20T00:00:00.000Z',
+    // A counted script makes the release entry-content 2.
+    contentVersion: options.scriptEntries ? 2 : 1,
     counts: {
       openingPresets: 0,
       dependencies: 1,
@@ -62,6 +67,7 @@ function release(
       worldbookEntries: 1,
       characterEntries: 0,
       regexEntries: 0,
+      scriptEntries: options.scriptEntries ?? 0,
       styles: 0,
       assets: 0,
     },
@@ -142,13 +148,17 @@ function withdrawnPackage(available = modPackage({})) {
   } as const;
 }
 
-function currentIndexPackage(pkg: RegistryAvailablePackageV2) {
-  const current = decodeRegistryIndexWire({
-    schemaVersion: 3,
+/** Fixtures are current in-memory projections; the current writer and reader validate them. */
+function currentIndex(index: Omit<RegistryIndex, 'schemaVersion' | 'openingDirectory'>): RegistryIndex {
+  return decodeRegistryIndexWire(encodeRegistryIndexWire({
+    ...index,
+    schemaVersion: RegistryIndexSchemaVersion,
     openingDirectory: emptyDirectoryLocator,
-    cardManifests: [],
-    packages: [pkg],
-  }).packages[0];
+  }));
+}
+
+function currentIndexPackage(pkg: RegistryAvailablePackageV5) {
+  const current = currentIndex({ cardManifests: [], packages: [pkg] }).packages[0];
   if (current?.availability !== 'available') {
     throw new TypeError('Expected an available Registry package fixture');
   }
@@ -161,12 +171,13 @@ function releasePublishedSource(
   options: Readonly<{
     recordId?: string;
     publisherDisplayName?: string;
-    targetPackage?: RegistryAvailablePackageV2;
+    targetPackage?: RegistryAvailablePackageV5;
+    scriptEntries?: number;
   }> = {},
 ) {
   const recordId = options.recordId ?? packageRecordId;
   const currentPublisher = publisher(publisherId, options.publisherDisplayName);
-  const nextRelease = release(version, { recordId });
+  const nextRelease = release(version, { recordId, scriptEntries: options.scriptEntries });
   const existing = base.verifiedIndex.current.packages.find(
     ({ packageId: candidateId }) => candidateId === packageId,
   );
@@ -216,20 +227,16 @@ async function verifiedIndex(
   packages: readonly unknown[],
   cardManifests: readonly unknown[] = [],
 ) {
-  const index = decodeRegistryIndexWire({
-    schemaVersion: 3,
-    openingDirectory: emptyDirectoryLocator,
-    cardManifests: [...cardManifests].sort((left, right) => semver.compare(
-      (left as { coreVersion: string }).coreVersion,
-      (right as { coreVersion: string }).coreVersion,
+  const index = currentIndex({
+    cardManifests: ([...cardManifests] as RegistryIndex['cardManifests']).sort((left, right) => semver.compare(
+      left.coreVersion,
+      right.coreVersion,
     )),
-    packages: [...packages].sort((left, right) => (
-      (left as { packageId: string }).packageId.localeCompare(
-        (right as { packageId: string }).packageId,
-      )
+    packages: ([...packages] as RegistryIndex['packages']).sort((left, right) => (
+      left.packageId.localeCompare(right.packageId)
     )),
   });
-  const canonical = encodeRegistryCanonicalJson(registryIndexWireSchemaV4, encodeRegistryIndexWire(index));
+  const canonical = await identifyRegistryIndex(encodeRegistryIndexWire(index));
   return verifyRegistryIndexCanonicalBytes(canonical.bytes);
 }
 
@@ -249,7 +256,8 @@ async function composeRelease(
   options: Readonly<{
     recordId?: string;
     publisherDisplayName?: string;
-    targetPackage?: RegistryAvailablePackageV2;
+    targetPackage?: RegistryAvailablePackageV5;
+    scriptEntries?: number;
   }> = {},
 ) {
   const recordId = options.recordId ?? packageRecordId;
@@ -272,7 +280,7 @@ async function composeMutation(
 }
 
 describe('Registry Index publication composer v1', () => {
-  it('replays a frozen V2 plan byte-for-byte and uses V4 for a new plan', async () => {
+  it('replays a frozen V2 plan byte-for-byte and uses compact V4 for a new scriptless plan', async () => {
     const historical = await identifyRegistryCanonicalJson(registryIndexWireSchemaV2, {
       schemaVersion: 2, cardManifests: [], packages: [], openingDirectory: emptyDirectoryLocator,
     });
@@ -292,9 +300,33 @@ describe('Registry Index publication composer v1', () => {
       reason: 'composed-index-invalid',
       cause: {
         name: 'AggregateError',
-        errors: Array.from({ length: 3 }, () => expect.objectContaining({ name: 'RegistryCanonicalWireBytesVerificationError', reason: expect.any(String) })),
+        // V3, V2, then each registered compact version.
+        errors: Array.from({ length: 4 }, () => expect.objectContaining({ name: 'RegistryCanonicalWireBytesVerificationError', reason: expect.any(String) })),
       },
     });
+  });
+
+  it('writes V5 only while an available release counts scripts', async () => {
+    const base = await previousBase([modPackage({})]);
+    const scripted = await composeRelease(base, '2.0.0', { scriptEntries: 2 });
+    expect(scripted.verifiedIndex.sourceSchemaVersion).toBe(5);
+    expect(scripted.verifiedIndex.identity.canonicalJson).toContain('"scriptEntries":2');
+    const retried = await composeRegistryIndexPublicationV1({
+      base,
+      sourceEnvelope: releasePublishedSource(base, '2.0.0', { scriptEntries: 2 }),
+      expectedReleaseExecutionIdentity: expectedReleaseExecution('2.0.0'),
+      frozenIndexIdentity: scripted.verifiedIndex.identity,
+    });
+    expect(retried.verifiedIndex.identity.bytes).toEqual(scripted.verifiedIndex.identity.bytes);
+
+    const withdrawn = await composeMutation({ kind: 'previous', verifiedIndex: scripted.verifiedIndex }, {
+      kind: 'package_withdrawn',
+      packageRecordId,
+      availabilityRevision: 1,
+      availabilityUpdatedAt,
+      package: withdrawnPackage(modPackage({ versions: ['2.0.0', '1.0.0'] })),
+    });
+    expect(withdrawn.verifiedIndex.sourceSchemaVersion).toBe(4);
   });
 
   it('recovers a frozen V3 plan without requiring its historical records to fit V4', async () => {
@@ -321,7 +353,7 @@ describe('Registry Index publication composer v1', () => {
 
   });
 
-  it('recovers a frozen V1 metadata plan while new compositions still write V4', async () => {
+  it('recovers a frozen V1 metadata plan while new scriptless compositions write compact V4', async () => {
     const initial = encodeRegistryCanonicalJson(registryIndexWireSchemaV1, {
       schemaVersion: 1, cardManifests: [], packages: [],
     });
@@ -505,7 +537,7 @@ describe('Registry Index publication composer v1', () => {
       publisherDisplayName: 'Stale publisher',
     });
     const currentPublisher = publisher(publisherId, 'Current publisher');
-    const targetPackage: RegistryAvailablePackageV2 = {
+    const targetPackage: RegistryAvailablePackageV5 = {
       ...stale,
       publisher: currentPublisher,
       releases: [
@@ -801,7 +833,7 @@ describe('Registry Index publication composer v1', () => {
     const historical = encodeRegistryCanonicalJson(registryIndexWireSchemaV1, {
       schemaVersion: 1,
       cardManifests: [],
-      packages: [{...modPackage({}), releases: modPackage({}).releases.map(({counts: {openingPresets: _openingPresets, ...counts}, ...release}) => ({...release, counts}))}],
+      packages: [{...modPackage({}), releases: modPackage({}).releases.map(({contentVersion: _contentVersion, counts: {openingPresets: _openingPresets, scriptEntries: _scriptEntries, ...counts}, ...release}) => ({...release, counts}))}],
     });
     const previous = await verifyRegistryIndexCanonicalBytes(historical.bytes);
     const result = await composeMutation(
@@ -817,7 +849,7 @@ describe('Registry Index publication composer v1', () => {
 
     expect(result.verifiedIndex).toMatchObject({
       sourceSchemaVersion: 1,
-      current: { schemaVersion: 3, openingDirectory: null },
+      current: { schemaVersion: 5, openingDirectory: null },
       identity: {
         sha256: previous.identity.sha256,
         canonicalJson: historical.canonicalJson,
@@ -848,7 +880,7 @@ describe('Registry Index publication composer v1', () => {
     const v52 = await loadPublishedCardManifest('5.2.0');
     const bootstrap = await composeRegistryBootstrapBaseV1({
       cardManifests: [v52],
-      packages: [{...modPackage({}), releases: modPackage({}).releases.map(({counts: {openingPresets: _openingPresets, ...counts}, ...release}) => ({...release, counts}))}],
+      packages: [{...modPackage({}), releases: modPackage({}).releases.map(({contentVersion: _contentVersion, counts: {openingPresets: _openingPresets, scriptEntries: _scriptEntries, ...counts}, ...release}) => ({...release, counts}))}],
     });
     await expect(composeMutation(bootstrap, {
       kind: 'package_withdrawn',

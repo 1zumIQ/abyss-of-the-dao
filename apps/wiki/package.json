@@ -48,10 +48,6 @@
     "upload:fonts": "tsx tooling/assets/upload-fonts.ts"
   },
   "imports": {
-    "#wiki/provider/notifications": {
-      "cloudflare": "./src/platform/providers/cloudflare/notifications.ts",
-      "default": "./src/platform/providers/vercel/notifications.ts"
-    },
     "#publishing/agent-friendly": "./src/platform/publishing/config/agent-friendly.mjs",
     "#publishing/public-discovery-cache": "./src/platform/publishing/config/public-discovery-cache.mjs",
     "#wiki/provider/analytics": {
@@ -99,6 +95,7 @@
   "dependencies": {
     "@daoyuan/applause": "workspace:*",
     "@daoyuan/auth": "workspace:*",
+    "@daoyuan/cache": "workspace:*",
     "@daoyuan/cloudflare-waf": "workspace:*",
     "@daoyuan/content": "workspace:*",
     "@daoyuan/data": "workspace:*",

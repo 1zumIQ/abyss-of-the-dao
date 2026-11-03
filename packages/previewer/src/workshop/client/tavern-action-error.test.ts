@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { presentWorkshopTavernActionError } from './tavern-action-error';
+import { presentWorkshopTavernActionError, shouldReportWorkshopTavernActionError } from './tavern-action-error';
 import {
   WorkshopTavernBridgeActionError,
   WorkshopTavernBridgeTransportError,
@@ -12,6 +12,17 @@ import {
 } from './tavern-diagnostics';
 
 describe('Tavern action failure presentation', () => {
+  it('explains pending writes and retry restrictions after a timeout', () => {
+    const failure = new WorkshopTavernBridgeActionError('partial-apply', true, {
+      stage: 'apply-write', field: 'worldbook', reason: 'host-operation-timeout',
+    });
+    const message = presentWorkshopTavernActionError('apply', failure);
+    expect(message).toMatch(/may still finish/);
+    expect(message).toMatch(/another save is blocked until it ends/i);
+    expect(message).toMatch(/read the current character again/i);
+    expect(presentWorkshopTavernActionError('apply', failure, 'zh')).toMatch(/阻止.*再次保存/);
+  });
+
   it('requires verification after an apply acknowledgement times out', () => {
     const message = presentWorkshopTavernActionError('apply',
       new WorkshopTavernBridgeActionError('apply-outcome-unknown', true));
@@ -32,6 +43,60 @@ describe('Tavern action failure presentation', () => {
     expect(message).toContain("4194304 UTF-16 code units");
     expect(message).toContain("Current character Regex replacement text");
     expect(message).not.toContain('MiB');
+  });
+
+  it.each([
+    ['worldbook-entry', 'schema-invalid'],
+    ['worldbook-entry', 'worldbook-entry-invalid'],
+    ['character-regex.find-regex', 'schema-invalid'],
+    ['character-scripts', 'schema-invalid'],
+  ] as const)('attributes unusable stored %s (%s) to a third party', (field, reason) => {
+    const failure = new WorkshopTavernBridgeActionError('host-incompatible', false, {
+      stage: 'content-projection', field, reason,
+    });
+
+    const english = presentWorkshopTavernActionError('capture', failure);
+    expect(english).toMatch(/erroneous or unreasonable third-party entry/);
+    expect(english).toMatch(/did not come from DaoYuan Workshop or the Wiki/);
+    expect(english).not.toContain('cannot be read safely');
+
+    const chinese = presentWorkshopTavernActionError('capture', failure, 'zh');
+    expect(chinese).toContain('第三方写入的错误或不合理条目');
+    expect(chinese).toContain('并非来自道渊工坊或 Wiki');
+  });
+
+  it.each([
+    ['host-operation-timeout', /did not finish the read/],
+    ['host-request-failed', /did not finish the read/],
+    ['character-changed', /character changed while it was being read/],
+    ['unexpected-error', /unexpected error/],
+    ['source-worldbook-ledger-mismatch', /edited outside Workshop/],
+  ] as const)('explains a %s read failure without blaming the data', (reason, message) => {
+    const text = presentWorkshopTavernActionError(
+      'capture',
+      new WorkshopTavernBridgeActionError('host-incompatible', false, {
+        stage: 'content-projection', field: 'worldbook-entry', reason,
+      }),
+    );
+
+    expect(text).toMatch(message);
+    expect(text).not.toContain('cannot be read safely');
+    expect(text).not.toMatch(/third-party/);
+  });
+
+  it.each([
+    [{ stage: 'content-projection', field: 'worldbook-entry', reason: 'worldbook-response-invalid' }],
+    [{ stage: 'content-projection', field: 'character-regex', reason: 'character-response-invalid' }],
+    [{ stage: 'content-projection', field: 'worldbook-bindings', reason: 'schema-invalid' }],
+    [{ stage: 'ownership-scan', field: 'worldbook-control-entry', reason: 'schema-invalid' }],
+    [{ stage: 'content-projection', field: 'character-regex.find-regex', reason: 'size-limit-exceeded' }],
+  ] as const)('does not attribute other failures to a third party: %o', (diagnostic) => {
+    const message = presentWorkshopTavernActionError(
+      'capture',
+      new WorkshopTavernBridgeActionError('host-incompatible', false, diagnostic),
+    );
+
+    expect(message).not.toMatch(/third-party/);
   });
 
   it('distinguishes snapshot capacity from an individual text limit', () => {
@@ -71,6 +136,21 @@ describe('Tavern action failure presentation', () => {
       new WorkshopTavernBridgeActionError('host-incompatible', false, {
         stage: 'content-projection',
       }))).toContain("Local Tavern data cannot be read safely");
+  });
+
+  it('still reports validation faults and failures after writing', () => {
+    const errors = [
+      new WorkshopTavernBridgeActionError('verification-failed', false, {
+        stage: 'artifact-verification', field: 'artifacts', reason: 'artifact-invalid',
+      }),
+      new WorkshopTavernBridgeActionError('partial-apply', true, {
+        stage: 'apply-final-verification', field: 'snapshot', reason: 'size-limit-exceeded',
+      }),
+      new WorkshopTavernBridgeActionError('verification-failed', true, {
+        stage: 'target-materialization', field: 'snapshot', reason: 'size-limit-exceeded',
+      }),
+    ];
+    for (const error of errors) expect(shouldReportWorkshopTavernActionError(error)).toBe(true);
   });
 
   it.each([['unexpected-error' as const], [undefined]])('does not claim later local changes when final verification reason is %s', (reason) => {
@@ -124,7 +204,10 @@ describe('Tavern action failure presentation', () => {
         stage: 'apply-final-verification', field: 'primary-worldbooks', reason,
       }))
     );
-    expect(present('readback-mismatch')).toContain('could not confirm that local state matches');
+    // The readback proved the saved state differs, so nothing calls it written but unverified.
+    expect(present('readback-mismatch')).toContain('saved state differs from the installation target');
+    expect(present('readback-mismatch')).toMatch(/partial change/i);
+    expect(present('readback-mismatch')).not.toMatch(/could not confirm|subsequent|later local change/i);
     expect(present('readback-mismatch')).toContain('Character main worldbook entries');
     expect(present('readback-mismatch')).toContain('differs from the installation target');
     expect(present('readback-unreadable')).toContain('final verification did not finish');
@@ -175,6 +258,21 @@ describe('Tavern action failure presentation', () => {
     ['apply', new WorkshopTavernBridgeActionError('partial-apply', true, {
       stage: 'apply-final-verification', field: 'worldbook', reason: 'readback-unreadable',
     }), 'written-unverified', /written, but final verification did not finish/i],
+    ['apply', new WorkshopTavernBridgeActionError('partial-apply', true, {
+      stage: 'apply-final-verification', field: 'worldbook', reason: 'readback-mismatch',
+    }, undefined, {
+      persistence: {
+        status: 'recorded',
+        completion: 'confirmed',
+        confirmedWriteCount: 2,
+        writes: [
+          { target: 'character-regexes', outcome: 'confirmed', elapsedMs: 3 },
+          { target: 'managed-worldbook', outcome: 'confirmed', elapsedMs: 3 },
+        ],
+        omittedWriteCount: 0,
+      },
+      verification: { status: 'mismatch', slot: 'managed-worldbook' },
+    }), 'partially-written', /saved state differs from the installation target/i],
     ['apply', new WorkshopTavernBridgeTransportError('apply', 'not-delivered'), 'not-modified', /did not finish/i],
   ] as const)('keeps the %s guidance and copied outcome %#', (action, error, outcome, guidance) => {
     expect(workshopTavernStateOutcome(error)).toBe(outcome);

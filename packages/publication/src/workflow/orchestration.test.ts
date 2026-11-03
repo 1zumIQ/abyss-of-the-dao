@@ -94,7 +94,7 @@ const steps = {
   commitRegistry: vi.fn<(input: unknown) => Promise<unknown>>(),
   recordFailure: vi.fn<(input: unknown) => Promise<unknown>>(),
   waitForRegistry: vi.fn<(retryAfterMs: number) => Promise<void>>(),
-  refreshConsumerPages: vi.fn<() => Promise<void>>(),
+  refreshConsumerPages: vi.fn<(registryRequestId?: string) => Promise<void>>(),
 } satisfies PublicationWorkflowSteps;
 
 function run(persistedInput: unknown) {
@@ -219,7 +219,7 @@ describe('release publication orchestration', () => {
       );
     }
     expect(steps.recordFailure).not.toHaveBeenCalled();
-    expect(steps.refreshConsumerPages).toHaveBeenCalledOnce();
+    expect(steps.refreshConsumerPages).toHaveBeenCalledExactlyOnceWith(registryRequestId);
   });
 
   it('never schedules more than the bounded number of asset steps concurrently', async () => {
@@ -551,7 +551,20 @@ describe('release publication orchestration', () => {
       artifactSha256,
       artifactByteLength: 512,
     }));
-    expect(steps.refreshConsumerPages).toHaveBeenCalledOnce();
+    expect(steps.refreshConsumerPages).toHaveBeenCalledExactlyOnceWith(registryRequestId);
+  });
+
+  it('refreshes a resumed completed publication without inventing a Registry request ID', async () => {
+    steps.registerAttempt.mockResolvedValue(publicationWorkflowClaimStepOutputCodec.encode({
+      status: 'completed', value: { status: 'terminal', publicationStatus: 'succeeded' },
+    }));
+
+    await expect(run(publicationWorkflowInputCodec.encode(input))).resolves.toEqual(
+      publicationWorkflowResultCodec.encode({ status: 'terminal', publicationStatus: 'succeeded' }),
+    );
+
+    expect(steps.prepareRegistry).not.toHaveBeenCalled();
+    expect(steps.refreshConsumerPages).toHaveBeenCalledExactlyOnceWith();
   });
 
   it('rejects a prepared fence that is not bound to the claimed attempt', async () => {

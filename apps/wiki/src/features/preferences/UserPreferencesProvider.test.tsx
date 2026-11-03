@@ -63,7 +63,7 @@ function ImportProbe() {
             favorites: ['韩立', '林若悠'],
             defaultVersion: 'v52',
           });
-          setResult(nextResult.ok ? 'ok' : nextResult.error);
+          setResult(nextResult.ok ? 'ok' : nextResult.code);
         }}
       >
         import preferences
@@ -343,7 +343,7 @@ describe('UserPreferencesProvider', () => {
 
     await user.click(screen.getByRole('button', { name: 'import preferences' }));
 
-    expect(screen.getByTestId('import-result')).toHaveTextContent('The browser did not save migration data');
+    expect(screen.getByTestId('import-result')).toHaveTextContent('migration_storage_not_saved');
     expect(screen.getByTestId('favorite-list')).toHaveTextContent('乔梦玉');
     expect(screen.getByTestId('version')).toHaveTextContent('v49');
     expect(window.localStorage.getItem(FAVORITES_STORAGE_KEY)).toBe(previousFavoriteListRaw);
@@ -365,7 +365,7 @@ describe('UserPreferencesProvider', () => {
 
     const imported = result.current.mergeImportedPreferences({ favorites: ['韩立'], defaultVersion: 'v52' });
 
-    expect(imported).toMatchObject({ ok: false, error: expect.any(String) });
+    expect(imported).toMatchObject({ ok: false, code: 'migration_storage_unavailable', error: expect.any(String) });
     expect(result.current.favoriteList).toEqual(['乔梦玉']);
     expect(result.current.defaultVersion).toBe('v49');
   });
@@ -428,7 +428,7 @@ describe('UserPreferencesProvider', () => {
 
     const imported = result.current.mergeImportedPreferences({ favorites: ['韩立'], defaultVersion: 'v52' });
 
-    expect(imported).toMatchObject({ ok: false, error: expect.stringContaining('could not be read') });
+    expect(imported).toMatchObject({ ok: false, code: 'migration_favorites_unreadable', error: expect.stringContaining('could not be read') });
     expect(window.localStorage.getItem(FAVORITES_STORAGE_KEY)).toBe(invalidRaw);
   });
 
@@ -476,7 +476,7 @@ describe('UserPreferencesProvider', () => {
 
     const imported = result.current.mergeImportedPreferences({ favorites: ['乔梦玉'] });
 
-    expect(imported).toMatchObject({ ok: false, error: expect.stringContaining('could not be read') });
+    expect(imported).toMatchObject({ ok: false, code: 'migration_favorites_unreadable', error: expect.stringContaining('could not be read') });
     expect(window.localStorage.getItem(FAVORITES_STORAGE_KEY)).toBe(newerRaw);
   });
 

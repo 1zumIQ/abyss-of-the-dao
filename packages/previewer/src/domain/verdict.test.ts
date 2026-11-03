@@ -30,12 +30,15 @@ const COMPLETE_COVERAGE = Object.freeze({
   runtime: true,
   extensions: true,
   regexExecution: true,
+  characterScripts: true,
+  scriptExecution: true,
 });
 
 function actual(overrides: Partial<LocalPreviewActualStateV1> = {}): LocalPreviewActualStateV1 {
   return deepFreezeLocalPreviewValue({
     coverage: LOCAL_FILE_SNAPSHOT_COVERAGE_V1,
     regexExecution: null,
+    scriptExecution: null,
     cardContext: 'exact',
     coreVersion: '5.2.0',
     cardManifestHash: `sha256:${'a'.repeat(64)}`,
@@ -232,6 +235,18 @@ describe('local preview verdict', () => {
       diagnosticCodes: [],
     });
   });
+
+  it.each(['globalRegexes', 'presetRegexes'] as const)(
+    'withholds a clean verdict while only the %s scope is partly read', (scope) => {
+      expect(evaluateLocalPreviewVerdictV1({
+        state: createLocalPreviewProposalStateV1(actual({
+          coverage: { ...COMPLETE_COVERAGE, [scope]: false },
+        })),
+        phase: 'complete',
+        closureComplete: true,
+      })).toMatchObject({ verdict: 'valid-with-warnings', diagnosticCodes: [] });
+    },
+  );
 
   it('classifies completed blocking checks as invalid and warnings as non-blocking', () => {
     const state = createLocalPreviewProposalStateV1(actual());

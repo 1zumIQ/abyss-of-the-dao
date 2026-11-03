@@ -1,8 +1,9 @@
 import 'server-only';
 
 /**
- * Fixed, low-cardinality facts known before the operation starts, such as a
- * delivery attempt. Never request, user, package or provider payload values.
+ * Fixed facts known before the operation starts, such as a delivery attempt or
+ * the internal identities a failure record correlates by. Never request, user,
+ * package or provider payload values.
  */
 export type OperationAttributes = Readonly<Record<string, string | number | boolean>>;
 

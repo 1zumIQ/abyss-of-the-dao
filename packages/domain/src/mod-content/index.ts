@@ -2,7 +2,6 @@ export * from './bounded-json';
 export * from './draft';
 export * from './draft-slices';
 export * from './draft-entry-identity';
-export * from './entries';
 export * from './manifest';
 export * from './primitives';
 export * from './published-worldbook-entity';

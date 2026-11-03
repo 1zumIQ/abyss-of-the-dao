@@ -31,6 +31,9 @@ const config: KnipConfig = {
     'apps/check-ip': {
       entry: ['module-boundaries.ts'],
     },
+    'apps/notification-worker': {
+      entry: ['module-boundaries.ts', 'src/server-only-marker.ts'],
+    },
     'apps/scripts': {
       entry: [
         'module-boundaries.ts',
@@ -71,8 +74,12 @@ const config: KnipConfig = {
         // Type declaration for the build-time MJS helper imported by Vite.
         'registry-build-trust-root.d.mts',
       ],
-      // Typecheck passes these through run-parallel, which Knip cannot read.
-      ignoreDependencies: ['tsrs'],
+      // Container image sources install their own pinned dependencies when
+      // the image builds; Script Review's tests cover the runner copy.
+      ignore: ['containers/**'],
+      // tsrs runs through run-parallel; shared PostCSS configuration resolves
+      // its plugin by name from the consuming App, as in Wiki.
+      ignoreDependencies: ['tsrs', '@tailwindcss/postcss', 'postcss'],
       typescript: { config: ['tsconfig*.json'] },
     },
     'e2e': {
@@ -86,6 +93,33 @@ const config: KnipConfig = {
     },
     'packages/*': {
       entry: ['module-boundaries.ts'],
+    },
+    'packages/ui': {
+      // Browser entrypoints are bundled from fixture URLs rather than static imports.
+      entry: ['module-boundaries.ts', 'e2e/**/*.spec.ts', 'e2e/**/app.tsx', 'e2e/**/*.css', 'e2e/**/playwright.config.ts'],
+    },
+    'packages/editor': {
+      // Browser entrypoints and the manual layout preview are loaded by URL.
+      entry: ['module-boundaries.ts', 'e2e/fixtures/entry-layout/preview.ts', 'e2e/**/*.spec.ts', 'e2e/**/app.tsx', 'e2e/**/*.css', 'e2e/**/playwright.config.ts'],
+    },
+    'packages/cache': {
+      entry: ['module-boundaries.ts'],
+    },
+    'packages/registry': {
+      // Browser entrypoints are bundled from fixture URLs rather than static imports.
+      entry: ['module-boundaries.ts', 'e2e/**/*.spec.ts', 'e2e/**/app.tsx', 'e2e/**/*.css'],
+    },
+    'packages/previewer': {
+      // Browser entrypoints are bundled from fixture URLs rather than static imports.
+      entry: ['module-boundaries.ts', 'e2e/**/*.spec.ts', 'e2e/**/app.tsx', 'e2e/**/*.css', 'e2e/fixtures/http-host-crypto/{page,worker}.ts'],
+    },
+    'packages/notifications': {
+      // Browser entrypoints are bundled from fixture URLs rather than static imports.
+      entry: ['module-boundaries.ts', 'e2e/**/*.spec.ts', 'e2e/**/app.tsx', 'e2e/**/*.css', 'e2e/**/playwright.config.ts'],
+    },
+    'packages/workshop-client': {
+      // Browser entrypoints are bundled from fixture URLs rather than static imports.
+      entry: ['module-boundaries.ts', 'e2e/**/*.spec.ts', 'e2e/**/app.tsx', 'e2e/**/*.css', 'e2e/**/playwright.config.ts'],
     },
     'packages/character-creator': {
       entry: ['module-boundaries.ts', 'e2e/**/*.{config,spec}.ts'],

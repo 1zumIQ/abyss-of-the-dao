@@ -128,7 +128,6 @@ export function ConsumerDirectoryPage({
         emptyPending={collection.loading || collection.failed || collection.unavailable || entrySearch.loading || entrySearch.remaining > 0 || entrySearch.failed > 0}
         collectionLoading={collection.loading}
         collectionFailed={collection.failed || collection.unavailable}
-        layout="gallery"
         headingActions={<DirectoryScopeFilters
           scope={scope}
           installedScope={installedScope}

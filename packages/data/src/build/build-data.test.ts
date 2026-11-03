@@ -17,7 +17,6 @@ import {
   buildChangelog,
   getImagesPathForVersion,
   getSourcePathForVersion,
-  selectLatestIsoTimestamp,
 } from './build-data';
 import type {
   ExtractedCharacterData,
@@ -179,14 +178,6 @@ function imageManifest(entries: ImageAssetManifest['entries']): ImageAssetManife
 }
 
 describe('deterministic build helpers', () => {
-  it('uses the newest source timestamp', () => {
-    expect(selectLatestIsoTimestamp([
-      '2026-06-01T00:00:00.000Z',
-      '2026-06-08T00:00:00.000Z',
-      '2026-06-07T12:00:00.000Z',
-    ]).toISOString()).toBe('2026-06-08T00:00:00.000Z');
-  });
-
   it('selects exact source and image inputs for each series', () => {
     expect(path.relative(process.cwd(), getSourcePathForVersion('v53')).replaceAll(path.sep, '/'))
       .toBe('data/cards/5.3.0/source.json');

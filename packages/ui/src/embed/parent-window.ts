@@ -1,5 +1,13 @@
 export type ParentWindowPredicate = (candidateWindow: Window) => boolean;
 
+/**
+ * Accepts the window that renders SillyTavern's `#chat` surface, the host
+ * page that script iframes join. Widgets pass it to `findAccessibleParentWindow`.
+ */
+export const isTavernChatWindow: ParentWindowPredicate = (candidateWindow) => (
+  candidateWindow.document?.querySelector('#chat') !== null
+);
+
 export function findAccessibleParentWindow(
   currentWindow: Window,
   predicate: ParentWindowPredicate = () => true,

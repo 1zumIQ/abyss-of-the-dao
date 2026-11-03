@@ -2,8 +2,11 @@
 
 import { useId, useRef, useState, type FormEvent } from 'react';
 import { useTranslations } from '@daoyuan/i18n/react';
+import { Badge } from '@daoyuan/ui/badge';
 import { Button } from '@daoyuan/ui/button';
 import { Input } from '@daoyuan/ui/input';
+import { NativeSelect, NativeSelectOption } from '@daoyuan/ui/native-select';
+import { Notice } from '@daoyuan/ui/notice';
 import { Textarea } from '@daoyuan/ui/textarea';
 import { MarkdownCodeEditor } from '@daoyuan/ui/text-code-editor/markdown';
 import { MarkdownViewTabs, type MarkdownView } from '@daoyuan/ui/markdown-view-tabs';
@@ -60,8 +63,8 @@ export function NotificationForm({ notification, onSaved, onCancel, onAccessFail
   const [audience, setAudience] = useState<'global' | 'personal'>(notification?.audience ?? 'global');
   const [recipient, setRecipient] = useState('');
   const [busy, setBusy] = useState(false);
-  const [failure, setFailure] = useState<'invalid' | 'unavailable' | 'loginRequired' | 'denied' | 'conflict' | 'alreadyExists' | 'retryHint' | 'saveRetryHint'
-    | 'publishUnconfirmed' | 'saveUnconfirmed' | 'publishPartial' | 'savePartial' | null>(null);
+  const [failure, setFailure] = useState<'invalid' | 'unavailable' | 'loginRequired' | 'denied' | 'conflict' | 'retryHint' | 'saveRetryHint'
+    | 'publishUnconfirmed' | 'saveUnconfirmed' | null>(null);
   // Request failures keep their facts for the copyable details; local validation has none.
   const [failureDetails, setFailureDetails] = useState<ReturnType<NotificationAdministrationClient['failureDetails']>>(null);
   const pendingCreate = useRef<ReturnType<typeof createNotificationCommandCodec.encode> | null>(null);
@@ -124,16 +127,14 @@ export function NotificationForm({ notification, onSaved, onCancel, onAccessFail
         }
         const rejected = error.code === 'INVALID_REQUEST' || error.code === 'DEADLINE_CHANGE_NOT_ALLOWED' || error.code === 'INVALID_POLL_STRUCTURE';
         // These creation rejections occur before durable publication. A corrected
-        // form is a new intent; uncertain transport/discovery outcomes keep theirs.
+        // form is a new intent; uncertain outcomes keep theirs.
         if (!current && rejected) pendingCreate.current = null;
         if (current && (rejected || error.code === 'CONTENT_REVISION_CONFLICT' || error.code === 'FORBIDDEN' || error.code === 'UNAUTHENTICATED')) pendingEdit.current = null;
         setFailure(error.code === 'UNAUTHENTICATED' ? 'loginRequired'
           : error.code === 'FORBIDDEN' ? 'denied'
             : error.code === 'CONTENT_REVISION_CONFLICT' ? 'conflict'
-              : error.code === 'CREATE_INTENT_CONFLICT' ? 'alreadyExists'
-                : error.partial ? current ? 'savePartial' : 'publishPartial'
-                  : error.outcomeUnknown ? current ? 'saveUnconfirmed' : 'publishUnconfirmed'
-                    : rejected ? 'invalid' : current ? 'saveRetryHint' : 'retryHint');
+              : error.outcomeUnknown ? current ? 'saveUnconfirmed' : 'publishUnconfirmed'
+                : rejected ? 'invalid' : current ? 'saveRetryHint' : 'retryHint');
         setFailureDetails(notificationFailureDetails(error, current ? 'edit_notification' : 'publish_notification'));
         setRetrying(pendingCreate.current !== null || pendingEdit.current !== null);
       } else setFailure('invalid');
@@ -180,11 +181,14 @@ export function NotificationForm({ notification, onSaved, onCancel, onAccessFail
         </div>
         <Button type="button" variant="ghost" disabled={busy} onClick={onCancel}>{copy('back')}</Button>
       </header>
-      {failure ? <div className="c-notification-form__error" role="alert">
+      {failure ? <Notice
+        action={current && !retrying ? <Button type="button" variant="outline" onClick={() => { void reloadCurrent(); }} disabled={busy}>{copy('loadCurrent')}</Button> : undefined}
+        role="alert"
+        tone="error"
+      >
         <p>{copy(failure)}</p>
         {failureDetails ? <FailureDetails {...failureDetails} /> : null}
-        {current && !retrying ? <Button type="button" variant="outline" onClick={() => { void reloadCurrent(); }} disabled={busy}>{copy('loadCurrent')}</Button> : null}
-      </div> : null}
+      </Notice> : null}
       <div className="c-notification-form__layout">
         <div className="c-notification-form__main">
           <section className="c-notification-form__panel" aria-labelledby={`${formId}-content`}>
@@ -225,7 +229,7 @@ export function NotificationForm({ notification, onSaved, onCancel, onAccessFail
               </div>
               {!current ? <Button type="button" variant="outline" disabled={frozen || polls.length >= NOTIFICATION_LIMITS.polls} onClick={() => setPolls((items) => [...items, { id: crypto.randomUUID(), question: '', type: 'single', options: [{ id: crypto.randomUUID(), label: '' }, { id: crypto.randomUUID(), label: '' }] }])}>{copy('addPoll')}</Button> : null}
             </div>
-            {polls.length === 0 ? <p className="c-notification-form__empty">{copy('noPolls')}</p> : null}
+            {polls.length === 0 ? <p className="c-empty-note">{copy('noPolls')}</p> : null}
             {polls.map((poll, index) => <fieldset key={poll.id} disabled={frozen} className="c-notification-form__poll">
               <legend>{copy('poll', { number: index + 1 })}</legend>
               <div className="c-notification-form__poll-heading">
@@ -235,8 +239,8 @@ export function NotificationForm({ notification, onSaved, onCancel, onAccessFail
                 </label>
                 {!current ? <label className="c-notification-form__field">
                   <span>{copy('votingType')}</span>
-                  <select value={poll.type} onChange={(event) => updatePoll(index, { type: event.target.value === 'multiple' ? 'multiple' : 'single' })}><option value="single">{copy('single')}</option><option value="multiple">{copy('multiple')}</option></select>
-                </label> : <span className="c-notification-form__chip">{copy(poll.type)}</span>}
+                  <NativeSelect value={poll.type} onChange={(event) => updatePoll(index, { type: event.target.value === 'multiple' ? 'multiple' : 'single' })}><NativeSelectOption value="single">{copy('single')}</NativeSelectOption><NativeSelectOption value="multiple">{copy('multiple')}</NativeSelectOption></NativeSelect>
+                </label> : <Badge variant="outline">{copy(poll.type)}</Badge>}
               </div>
               <div className="c-notification-form__options">
                 {poll.options.map((option, optionIndex) => <div key={option.id} className="c-notification-form__option">
@@ -245,13 +249,15 @@ export function NotificationForm({ notification, onSaved, onCancel, onAccessFail
                     <Input aria-label={copy('option', { number: optionIndex + 1 })} required maxLength={NOTIFICATION_LIMITS.optionLabel} value={option.label} onChange={(event) => updatePoll(index, { options: poll.options.map((item, position) => position === optionIndex ? { ...item, label: event.target.value } : item) })} />
                     {!current && poll.options.length > 2 ? <Button type="button" variant="ghost" size="sm" onClick={() => updatePoll(index, { options: poll.options.filter((item) => item.id !== option.id) })}>{copy('removeOption', { number: optionIndex + 1 })}</Button> : null}
                   </div>
-                  <details className="c-notification-form__images" open={!!option.images?.length}>
+                  <details className="c-disclosure c-notification-form__images" open={!!option.images?.length}>
                     <summary>{copy('images')}</summary>
-                    <label className="c-notification-form__field">
-                      <span>{copy('optionImages', { number: optionIndex + 1 })}</span>
-                      <Textarea rows={2} maxLength={NOTIFICATION_LIMITS.optionImages * (NOTIFICATION_LIMITS.optionImageSrc + 1)} value={imageText[option.id] ?? ''} onChange={(event) => setImageText((currentText) => ({ ...currentText, [option.id]: event.target.value }))} />
-                    </label>
-                    <p className="c-notification-form__hint">{copy('imagesHint')}</p>
+                    <div className="c-disclosure__body">
+                      <label className="c-notification-form__field">
+                        <span>{copy('optionImages', { number: optionIndex + 1 })}</span>
+                        <Textarea rows={2} maxLength={NOTIFICATION_LIMITS.optionImages * (NOTIFICATION_LIMITS.optionImageSrc + 1)} value={imageText[option.id] ?? ''} onChange={(event) => setImageText((currentText) => ({ ...currentText, [option.id]: event.target.value }))} />
+                      </label>
+                      <p className="c-notification-form__hint">{copy('imagesHint')}</p>
+                    </div>
                   </details>
                 </div>)}
               </div>
@@ -268,7 +274,7 @@ export function NotificationForm({ notification, onSaved, onCancel, onAccessFail
             <fieldset disabled={frozen} className="c-notification-form__fields">
               {!current ? <label className="c-notification-form__field">
                 <span>{copy('audience')}</span>
-                <select value={audience} onChange={(event) => setAudience(event.target.value === 'personal' ? 'personal' : 'global')}><option value="global">{copy('global')}</option><option value="personal">{copy('personal')}</option></select>
+                <NativeSelect value={audience} onChange={(event) => setAudience(event.target.value === 'personal' ? 'personal' : 'global')}><NativeSelectOption value="global">{copy('global')}</NativeSelectOption><NativeSelectOption value="personal">{copy('personal')}</NativeSelectOption></NativeSelect>
               </label> : <div className="c-notification-form__field"><span className="c-notification-form__label">{copy('audience')}</span><p>{copy(audience === 'global' ? 'global' : 'personal')}</p></div>}
               <p className="c-notification-form__hint">{copy(current ? 'audienceFixed' : audience === 'global' ? 'globalSummary' : 'personalSummary')}</p>
               {!current && audience === 'personal' ? <label className="c-notification-form__field">

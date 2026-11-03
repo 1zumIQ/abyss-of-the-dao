@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, type Mock } from 'vitest';
-import { act, render, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import {
   StrictMode,
   useLayoutEffect,
@@ -7,7 +7,7 @@ import {
   type ReactNode,
 } from 'react';
 import { ApplauseStore, type ApplauseClientEnvironment } from './client-store';
-import type { ApplauseStorePort, ApplauseWeeklyRankingSnapshot } from './client-store-contract';
+import type { ApplauseGlobalSnapshot, ApplauseStorePort, ApplauseWeeklyRankingSnapshot } from './client-store-contract';
 import { APPLAUSE_FULL_CHAIN_FRESH_MS } from '@daoyuan/applause/protocol';
 import {
   ACTIVE_APPLAUSE_CHARACTERS,
@@ -16,6 +16,7 @@ import {
   getBeijingPeriods,
 } from '@daoyuan/applause/domain';
 import { InertApplauseStore } from './inert-client-store';
+import { LocaleProvider } from '@daoyuan/i18n/react';
 import { ApplauseButton } from '@daoyuan/applause/ui';
 import {
   ApplauseProvider,
@@ -113,6 +114,32 @@ function weeklyFetchCount(fetchMock: Mock): number {
 }
 
 describe('ApplauseProvider core boundary', () => {
+  it.each([
+    { kind: 'keyed', messageKey: 'weeklyRankingsFailed', text: '周榜加载失败' },
+    { kind: 'unkeyed', messageKey: undefined, text: '有一条点赞更新' },
+  ] as const)('localizes a $kind notice without exposing raw diagnostics', async ({ messageKey, text }) => {
+    const snapshot: ApplauseGlobalSnapshot = {
+      writeDisabled: false,
+      writeDisabledUntilMono: 0,
+      readDisabled: false,
+      readDisabledUntilMono: 0,
+      notice: { id: 1, message: 'raw English diagnostic detail', messageKey },
+    };
+    class NoticeStore extends InertApplauseStore {
+      override getGlobalSnapshot = () => snapshot;
+    }
+    const store = new NoticeStore();
+    function NoticeHarness() {
+      const [notice, setNotice] = useState<ReactNode>(null);
+      return <ApplauseProvider store={store} enableLifecycle={false} onNotice={setNotice}>{notice}</ApplauseProvider>;
+    }
+    render(
+      <LocaleProvider initialLocale="zh"><NoticeHarness /></LocaleProvider>,
+    );
+    expect(await screen.findByText(text, { exact: false })).toBeInTheDocument();
+    expect(screen.queryByText('raw English diagnostic detail')).not.toBeInTheDocument();
+  });
+
   it('keeps the document provider inert until an applause consumer installs the core', () => {
     let currentStore: ApplauseStorePort | undefined;
     render(

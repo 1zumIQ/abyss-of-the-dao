@@ -37,7 +37,7 @@ type CapturedPointerGesture = {
 
 const applauseElements = new Set<DaoyuanApplauseElementPort>();
 let runtime: ApplauseSurfaceRuntimePort | undefined;
-let captureCoordinatorInstalled = false;
+let stopCaptureCoordinator: (() => void) | undefined;
 let configuredAppOrigin: string | undefined;
 let configuredVersionPolicy: ApplauseWidgetVersionPolicy | undefined;
 
@@ -87,7 +87,6 @@ export function registerDaoyuanApplauseElement(surfaceWindow: Window = window): 
     readonly ownerId = createEmbedRandomId(window, 12);
     revision = 0;
     private config?: ApplauseElementConfig;
-    private connected = false;
     private intersectionObserver?: IntersectionObserver;
     private readonly button: HTMLButtonElement;
 
@@ -146,24 +145,40 @@ export function registerDaoyuanApplauseElement(surfaceWindow: Window = window): 
     }
 
     connectedCallback(): void {
-      this.connected = true;
+      if (applauseElements.has(this)) return;
       this.setAttribute('data-daoyuan-term-ignore', '');
       applauseElements.add(this);
+      installCaptureCoordinator();
+      window.addEventListener('pagehide', this.handlePageHide);
       runtime?.register(this);
       this.refreshConfig(false);
       this.observePrewarm();
     }
 
     disconnectedCallback(): void {
-      this.connected = false;
+      if (!applauseElements.delete(this)) return;
+      window.removeEventListener('pagehide', this.handlePageHide);
       this.intersectionObserver?.disconnect();
       this.intersectionObserver = undefined;
       runtime?.unregister(this);
-      applauseElements.delete(this);
+      if (applauseElements.size === 0) {
+        stopCaptureCoordinator?.();
+        stopCaptureCoordinator = undefined;
+      }
     }
 
+    private readonly handlePageHide = (event: PageTransitionEvent) => {
+      // Removing a containing iframe does not invoke custom-element disconnection.
+      this.disconnectedCallback();
+      if (event.persisted) {
+        window.addEventListener('pageshow', () => {
+          if (this.isConnected) this.connectedCallback();
+        }, { once: true });
+      }
+    };
+
     attributeChangedCallback(): void {
-      if (!this.connected) return;
+      if (!applauseElements.has(this)) return;
       this.refreshConfig(true);
     }
 
@@ -310,7 +325,7 @@ export function registerDaoyuanApplauseElement(surfaceWindow: Window = window): 
         return;
       }
       this.intersectionObserver = new IntersectionObserver((entries) => {
-        if (!entries.some((entry) => entry.isIntersecting)) return;
+        if (!applauseElements.has(this) || !entries.some((entry) => entry.isIntersecting)) return;
         this.intersectionObserver?.disconnect();
         this.intersectionObserver = undefined;
         runtime?.prewarm();
@@ -360,13 +375,17 @@ export function registerDaoyuanApplauseElement(surfaceWindow: Window = window): 
   }
 
   customElements.define(DAOYUAN_APPLAUSE_TAG, DaoyuanApplauseElement);
-  installCaptureCoordinator();
 }
 
 function installCaptureCoordinator(): void {
-  if (captureCoordinatorInstalled) return;
-  captureCoordinatorInstalled = true;
+  if (stopCaptureCoordinator) return;
+  const controller = new window.AbortController();
+  const options = { capture: true, signal: controller.signal };
   let capturedPointer: CapturedPointerGesture | undefined;
+  stopCaptureCoordinator = () => {
+    capturedPointer = undefined;
+    controller.abort();
+  };
 
   document.addEventListener('pointerdown', (event) => {
     if (!isPrimaryPointerStart(event)) return;
@@ -383,7 +402,7 @@ function installCaptureCoordinator(): void {
       pointerId: event.pointerId,
       pointerType: event.pointerType || 'mouse',
     });
-  }, true);
+  }, options);
 
   document.addEventListener('pointermove', (event) => {
     const captured = capturedPointer;
@@ -395,7 +414,7 @@ function installCaptureCoordinator(): void {
       clientY: event.clientY,
       pointerId: event.pointerId,
     });
-  }, true);
+  }, options);
 
   const finishPointer = (event: PointerEvent, cancelled: boolean) => {
     const captured = capturedPointer;
@@ -406,12 +425,12 @@ function installCaptureCoordinator(): void {
       ? { kind: 'pointer-cancel', pointerId: event.pointerId }
       : { kind: 'pointer-end', pointerId: event.pointerId });
   };
-  document.addEventListener('pointerup', (event) => finishPointer(event, false), true);
-  document.addEventListener('pointercancel', (event) => finishPointer(event, true), true);
+  document.addEventListener('pointerup', (event) => finishPointer(event, false), options);
+  document.addEventListener('pointercancel', (event) => finishPointer(event, true), options);
   document.addEventListener('click', (event) => {
     if (!resolveApplauseTarget(event)) return;
     suppressHostInteraction(event);
-  }, true);
+  }, options);
 }
 
 function isPrimaryPointerStart(event: PointerEvent): boolean {

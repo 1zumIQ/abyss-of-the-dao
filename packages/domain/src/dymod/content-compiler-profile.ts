@@ -22,18 +22,35 @@ export const DYMOD_CONTENT_COMPILER_PROFILE_V1: DymodContentCompilerProfileV1 = 
   profile: 'workshop-dymod-content-v1',
 });
 
-/** Current projection adds opening presets to Manifest v2. */
+/** Projection that adds opening presets to Manifest v2. */
 const dymodContentCompilerProfileSchemaV2 = z.strictObject({
   schemaVersion: z.literal(2),
   profile: z.literal('workshop-dymod-content-v2'),
 });
-export const dymodContentCompilerProfileSchema = z.discriminatedUnion('schemaVersion', [
+/** Shipped profiles frozen by Publication BuildPlan v2. */
+export const dymodContentCompilerProfileSchemaV1V2 = z.discriminatedUnion('schemaVersion', [
   dymodContentCompilerProfileSchemaV1,
   dymodContentCompilerProfileSchemaV2,
 ]);
-export type DymodContentCompilerProfile = z.infer<typeof dymodContentCompilerProfileSchema>;
 export const DYMOD_CONTENT_COMPILER_PROFILE_V2 = Object.freeze(
   dymodContentCompilerProfileSchemaV2.parse({ schemaVersion: 2, profile: 'workshop-dymod-content-v2' }),
 );
 
 export type DymodContentCompilerProfileV2 = z.infer<typeof dymodContentCompilerProfileSchemaV2>;
+
+/** Current projection adds Tavern Helper script entries to Manifest v3. */
+const dymodContentCompilerProfileSchemaV3 = z.strictObject({
+  schemaVersion: z.literal(3),
+  profile: z.literal('workshop-dymod-content-v3'),
+});
+export const dymodContentCompilerProfileSchema = z.discriminatedUnion('schemaVersion', [
+  dymodContentCompilerProfileSchemaV1,
+  dymodContentCompilerProfileSchemaV2,
+  dymodContentCompilerProfileSchemaV3,
+]);
+export type DymodContentCompilerProfile = z.infer<typeof dymodContentCompilerProfileSchema>;
+export const DYMOD_CONTENT_COMPILER_PROFILE_V3 = Object.freeze(
+  dymodContentCompilerProfileSchemaV3.parse({ schemaVersion: 3, profile: 'workshop-dymod-content-v3' }),
+);
+
+export type DymodContentCompilerProfileV3 = z.infer<typeof dymodContentCompilerProfileSchemaV3>;

@@ -4,7 +4,7 @@ import {
   MAX_SUBMISSION_REVIEW_QUEUE_SUMMARY_BYTES,
   projectAuthoringDraftToSubmissionContent,
   projectValidationSnapshotToSubmissionContent,
-  submissionContentEnvelopeSchemaV2,
+  submissionContentEnvelopeSchemaV3,
   submissionReviewQueueSummaryCodec,
 } from '@daoyuan/domain/submission/content';
 import {
@@ -190,13 +190,13 @@ describe('validation snapshot submission normalization', () => {
       createValidValidationSnapshot(),
     );
     if (!result.success) throw new Error('Expected valid projection');
-    expect(submissionContentEnvelopeSchemaV2.parse({
-      schemaVersion: 2,
+    expect(submissionContentEnvelopeSchemaV3.parse({
+      schemaVersion: 3,
       data: result.data,
       future: true,
-    })).toEqual({ schemaVersion: 2, data: result.data });
-    expect(submissionContentEnvelopeSchemaV2.safeParse({
-      schemaVersion: 3,
+    })).toEqual({ schemaVersion: 3, data: result.data });
+    expect(submissionContentEnvelopeSchemaV3.safeParse({
+      schemaVersion: 4,
       data: result.data,
     }).success).toBe(false);
   });
@@ -223,8 +223,8 @@ describe('validation snapshot submission normalization', () => {
     if (!projected.success) throw new Error('Expected valid projection');
     const data = projected.data;
 
-    expect(submissionContentEnvelopeSchemaV2.safeParse({
-      schemaVersion: 2,
+    expect(submissionContentEnvelopeSchemaV3.safeParse({
+      schemaVersion: 3,
       data: {
         ...data,
         package: {
@@ -233,15 +233,15 @@ describe('validation snapshot submission normalization', () => {
         },
       },
     }).success).toBe(false);
-    expect(submissionContentEnvelopeSchemaV2.safeParse({
-      schemaVersion: 2,
+    expect(submissionContentEnvelopeSchemaV3.safeParse({
+      schemaVersion: 3,
       data: {
         ...data,
         summary: 'x'.repeat(WORKSHOP_PACKAGE_SUMMARY_MAX_LENGTH + 1),
       },
     }).success).toBe(false);
-    expect(submissionContentEnvelopeSchemaV2.safeParse({
-      schemaVersion: 2,
+    expect(submissionContentEnvelopeSchemaV3.safeParse({
+      schemaVersion: 3,
       data: {
         ...data,
         assets: {

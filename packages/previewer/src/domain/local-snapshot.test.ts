@@ -64,6 +64,8 @@ describe('V1 local snapshot adapter', () => {
       runtime: false,
       extensions: false,
       regexExecution: true,
+      characterScripts: true,
+      scriptExecution: true,
     };
     expect(isLocalSnapshotCoverageComplete(coverage)).toBe(true);
     for (const facet of [
@@ -171,6 +173,17 @@ describe('V1 local snapshot adapter', () => {
     }));
   });
 
+  it.each([
+    ['no embedded Worldbook', { data: { name: 'Card', extensions: { regex_scripts: [] } } }],
+    ['no scoped Regex', { data: { name: 'Card', character_book: { entries: [] }, extensions: {} } }],
+    ['neither', { data: { name: 'Card' } }],
+  ])('reads a SillyTavern card with %s as having none', (_label, card) => {
+    const { projection } = decodeLocalSnapshotBytes(encode(card));
+
+    expect(projection.worldbooks).toEqual([]);
+    expect(projection.regexes).toEqual([]);
+  });
+
   it('isolates malformed entries while preserving valid locator and switch facts', () => {
     const card = emptyCard();
     card.data.character_book.entries = [
@@ -182,7 +195,10 @@ describe('V1 local snapshot adapter', () => {
     card.data.extensions.regex_scripts = [
       { id: regexId, scriptName: 'valid', disabled: false },
       { id: regexId.toUpperCase(), scriptName: 'bad locator', disabled: true },
+      // SillyTavern runs a script whose switch is absent or falsy.
       { id: regexId, scriptName: 'missing switch' },
+      { id: regexId, scriptName: 'numeric switch', disabled: 0 },
+      null,
     ];
 
     const snapshot = decodeLocalSnapshotBytes(encode(card));
@@ -238,8 +254,25 @@ describe('V1 local snapshot adapter', () => {
         kind: 'regex',
         sourceIndex: 2,
         locator: { sourceId: regexId, sourceName: 'missing switch' },
+        enabled: true,
+        diagnostics: [],
+      },
+      {
+        kind: 'regex',
+        sourceIndex: 3,
+        locator: { sourceId: regexId, sourceName: 'numeric switch' },
+        enabled: true,
+        diagnostics: [],
+      },
+      {
+        kind: 'regex',
+        sourceIndex: 4,
+        locator: null,
         enabled: null,
-        diagnostics: [{ code: 'LOCAL_REGEX_ENABLED_INVALID' }],
+        diagnostics: [
+          { code: 'LOCAL_REGEX_LOCATOR_INVALID' },
+          { code: 'LOCAL_REGEX_ENABLED_INVALID' },
+        ],
       },
     ]);
     expect(snapshot.raw).toMatchObject({

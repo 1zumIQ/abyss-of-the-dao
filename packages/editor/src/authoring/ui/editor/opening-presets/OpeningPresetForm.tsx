@@ -2,6 +2,7 @@
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import { messages } from './messages';
 import {
+  OPENING_PRESET_DISPLAY_NAME_MAX_LENGTH,
   OPENING_TEXT_MAX_LENGTH,
   type Opening,
   type OpeningPresetContent,
@@ -14,7 +15,6 @@ import { NativeSelect, NativeSelectOption } from '@daoyuan/ui/native-select';
 import { Textarea } from '@daoyuan/ui/textarea';
 import { useEffect } from 'react';
 
-import { WORKSHOP_IMAGE_NAME_MAX_LENGTH } from '@daoyuan/domain/mod-content';
 import { HelpHint } from '@daoyuan/ui/help-hint';
 
 import { focusEditorElement } from '../navigation';
@@ -112,7 +112,7 @@ export function OpeningPresetForm({ entryId, value, disabled, onChange, focusPoi
       </header>
       <Field>
         <FieldLabel htmlFor={`${idPrefix}-title`}>{translateCopy("presetName")}</FieldLabel>
-        <Input id={`${idPrefix}-title`} value={value.displayName} disabled={disabled} maxLength={WORKSHOP_IMAGE_NAME_MAX_LENGTH} onChange={(event) => onChange({ ...value, displayName: event.currentTarget.value })} />
+        <Input id={`${idPrefix}-title`} value={value.displayName} disabled={disabled} maxLength={OPENING_PRESET_DISPLAY_NAME_MAX_LENGTH} onChange={(event) => onChange({ ...value, displayName: event.currentTarget.value })} />
       </Field>
       {value.scope === 'complete' ? (
         <Field>
@@ -126,14 +126,14 @@ export function OpeningPresetForm({ entryId, value, disabled, onChange, focusPoi
         </Field>
       ) : null}
 
-      <details className="c-ed-disclosure c-opening-group" aria-label={translateCopy("characterDetails")} open>
+      <details className="c-disclosure c-opening-group" aria-label={translateCopy("characterDetails")} open>
         <summary>{translateCopy("characterDetails")}</summary>
         <div className="c-opening-group__body">
           <OpeningProtagonistFields value={protagonist} partial={partial} disabled={disabled} idPrefix={`${idPrefix}-protagonist`} onChange={updateProtagonist} />
         </div>
       </details>
 
-      <details className="c-ed-disclosure c-opening-group">
+      <details className="c-disclosure c-opening-group">
         <summary>{translateCopy("techniquesAndFortunes")}<span>{(protagonist.techniques?.length ?? 0) + (protagonist.fortunes?.length ?? 0)} {translateCopy("entryworkspace.items")}</span></summary>
         <div className="c-opening-group__body">
           <section className="c-opening-subgroup" aria-label={translateCopy("openingpresetform.techniqueList")}>
@@ -147,7 +147,7 @@ export function OpeningPresetForm({ entryId, value, disabled, onChange, focusPoi
         </div>
       </details>
 
-      <details className="c-ed-disclosure c-opening-group">
+      <details className="c-disclosure c-opening-group">
         <summary>{translateCopy("travellingCompanions")}<span>{value.values.companions?.length ?? 0} {translateCopy("people")}</span></summary>
         <div className="c-opening-group__body">
           {partial ? <OpeningListPresence title={translateCopy("openingpresetform.companionList")} included={value.values.companions !== undefined} disabled={disabled} onChange={(included) => {
@@ -163,7 +163,7 @@ export function OpeningPresetForm({ entryId, value, disabled, onChange, focusPoi
       </details>
 
       {value.scope === 'partial' ? (
-        <details className="c-ed-disclosure c-opening-group" aria-label={translateCopy("partialCurrentCompanionDetails")}>
+        <details className="c-disclosure c-opening-group" aria-label={translateCopy("partialCurrentCompanionDetails")}>
           <summary>{translateCopy("partialCurrentCompanionDetails")}</summary>
           <div className="c-opening-group__body">
             <OpeningCompanionFields value={value.values.companion ?? {}} disabled={disabled} partial idPrefix={`${idPrefix}-companion`} onChange={(companion) => {
@@ -176,7 +176,7 @@ export function OpeningPresetForm({ entryId, value, disabled, onChange, focusPoi
         </details>
       ) : null}
 
-      <details className="c-ed-disclosure c-opening-group">
+      <details className="c-disclosure c-opening-group">
         <summary>{translateCopy("scenarioAndOpening")}</summary>
         <div className="c-opening-group__body">
           <OpeningListPresence title={translateCopy("openingpresetform.opening")} included={opening !== undefined} disabled={disabled} onChange={(included) => {
