@@ -2897,6 +2897,9 @@ importers:
       tsrs:
         specifier: 'catalog:'
         version: 0.18.0-ts7.1.0-dev.20260929
+      tsx:
+        specifier: 'catalog:'
+        version: 4.22.4
       tw-animate-css:
         specifier: 'catalog:'
         version: 1.4.0
