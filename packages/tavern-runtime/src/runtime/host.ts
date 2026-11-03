@@ -17,6 +17,7 @@ import {
   type EmbedTheme,
 } from '@daoyuan/modal/embed/protocol/theme';
 import { createSillyTavernWorkshopAdapter } from '../adapters';
+import { projectWorkshopTavernRuntimeContent } from '../controller/inventory';
 import {
   WorkshopTavernController,
   WorkshopTavernRuntimeEntitiesInvalidError,
@@ -137,6 +138,7 @@ type MutationLatch = Readonly<{
   actionId: string;
   terminal: ApplyTerminal | null;
   acknowledged: boolean;
+  contentSeeded: boolean;
 }>;
 
 type DeferredBridge = Readonly<{ bridge: unknown }>;
@@ -904,7 +906,7 @@ function activateBridge(state: HostState, bridge: unknown): void {
         if (!state.contentRefreshPending) {
           state.contentRefreshPending = true;
           if (
-            mutation.terminal !== null
+            (mutation.terminal !== null || mutation.contentSeeded)
             && state.deferredBridge === null
           ) {
             invalidateContentRuntimeSnapshot(state);
@@ -999,6 +1001,15 @@ async function refreshContentRuntime(state: HostState, target: ContentRefreshTar
     return;
   }
   if (attempt !== state.contentRuntimeAttempt) return;
+  publishContentRuntime(state, attempt, content);
+}
+
+function publishContentRuntime(
+  state: HostState,
+  attempt: ContentRuntimeAttempt,
+  content: WorkshopTavernRuntimeContent,
+): boolean {
+  const { operation } = attempt;
   try {
     const snapshot = state.contentRuntime.replaceContent(
       content.entities,
@@ -1013,8 +1024,9 @@ async function refreshContentRuntime(state: HostState, target: ContentRefreshTar
       Object.freeze({ status: 'available', snapshot }),
     );
     operation.end();
+    return true;
   } catch (error) {
-    if (attempt !== state.contentRuntimeAttempt) return;
+    if (attempt !== state.contentRuntimeAttempt) return false;
     state.contentRuntime.clear();
     settleContentRuntimeAttempt(
       state,
@@ -1022,6 +1034,7 @@ async function refreshContentRuntime(state: HostState, target: ContentRefreshTar
       Object.freeze({ status: 'invalid' }),
     );
     operation.fail(error);
+    return false;
   }
 }
 
@@ -1148,6 +1161,7 @@ function updateApplyState(
           actionId: message.actionId,
           terminal: null,
           acknowledged: false,
+          contentSeeded: false,
         });
         if (message.state === 'mutating') {
           invalidateContentRuntimeSnapshot(state);
@@ -1193,7 +1207,12 @@ function updateApplyState(
         if (message.type === 'failure' && message.diagnostic?.stage === 'apply-write'
           && message.diagnostic.reason === 'host-operation-timeout') {
           state.contentRefreshPending = true;
-        } else if (state.deferredBridge === null) {
+        } else if (message.type === 'result' && state.contentRefreshPending) {
+          // An event during/after durable readback is not covered by its seed.
+          // Wait for the writer's idle/ACK release before reading again.
+        } else if (state.deferredBridge === null && !(
+          message.type === 'result' && mutation.contentSeeded
+        )) {
           state.contentRefreshPending = false;
           refreshContentRuntimeInBackground(state, 'changed');
         }
@@ -1572,6 +1591,43 @@ function startConnectionAttempt(state: HostState, session: ActiveSession): void 
       sessionNonce,
       releaseId: state.registration.releaseId,
       generation: state.generation,
+      onApplyReadbackStarted: () => {
+        const mutation = state.mutation;
+        if (
+          state.disposed || state.active !== session
+          || session.generation !== state.generation
+          || session.attempt?.controller !== controller
+          || mutation?.session !== session || mutation.terminal !== null
+          || state.deferredBridge !== null
+        ) return;
+        // The new durable scope covers saves that happened before it began.
+        state.contentRefreshPending = false;
+        // Readback may discover a newly created/bound book. Until publication,
+        // saves of that book must not be filtered against the previous bindings.
+        state.contentWorldbookNames = null;
+        state.mutation = Object.freeze({ ...mutation, contentSeeded: false });
+      },
+      onApplySucceeded: async (capture) => {
+        const mutation = state.mutation;
+        if (
+          state.disposed || state.active !== session
+          || session.generation !== state.generation
+          || session.attempt?.controller !== controller
+          || mutation?.session !== session || mutation.terminal !== null
+          || state.deferredBridge !== null || state.contentRefreshPending
+        ) return;
+        // Keep projection/publication synchronous: result delivery uses this flag.
+        const content = projectWorkshopTavernRuntimeContent(capture);
+        const attempt = beginContentRuntimeAttempt(state);
+        if (publishContentRuntime(state, attempt, content) && state.mutation === mutation) {
+          if (state.contentRefreshPending) {
+            // Entry-index listeners may synchronously invalidate publication.
+            invalidateContentRuntimeSnapshot(state);
+          } else {
+            state.mutation = Object.freeze({ ...mutation, contentSeeded: true });
+          }
+        }
+      },
     });
   } catch (error) {
     portChannel.port1.close();

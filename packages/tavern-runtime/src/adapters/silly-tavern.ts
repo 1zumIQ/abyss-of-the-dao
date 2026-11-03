@@ -147,7 +147,7 @@ export type WorkshopTavernOwnershipScan = Readonly<{
 export type WorkshopTavernWorldbookProjection = Readonly<{
   name: string;
   entries: readonly WorkshopTavernHostWorldbookEntry[];
-  /** Canonical JSON of the whole raw book, including fields Workshop does not model. */
+  /** Serialized whole raw book, including unmodelled fields; managed books use canonical JSON. */
   rawFingerprint: string;
   /** Stored entries `skipUnusableEntries` left out of `entries`; the book itself is untouched. */
   unusableItems: readonly WorkshopTavernUnusableWorldbookEntryV1[];
@@ -274,9 +274,12 @@ type ReadAdapter = Readonly<{
  */
 export type WorkshopTavernReadFreshness = 'session' | 'durable';
 
+/** A save acknowledgement still needs the apply's durable final readback. */
+export type WorkshopTavernWriteResult = void | 'submitted';
+
 export type WorkshopTavernAdapter = ReadAdapter & Readonly<{
   createReadScope(options?: Readonly<{ freshness?: WorkshopTavernReadFreshness }>): ReadAdapter;
-  /** Mutation methods resolve only after the owning host confirms persistence. */
+  /** Character Regex writes resolve after the owning host confirms persistence. */
   mutateCharacterRegexes(
     mutation: WorkshopTavernCharacterRegexMutation,
   ): Promise<void>;
@@ -284,15 +287,17 @@ export type WorkshopTavernAdapter = ReadAdapter & Readonly<{
   mutateCharacterScripts(
     mutation: WorkshopTavernCharacterScriptMutation,
   ): Promise<void>;
+  /** Current Worldbook saves return `submitted`; final readback confirms them. */
   setWorldbookEntriesEnabled(
     name: string,
     changes: readonly WorkshopTavernWorldbookEnabledChange[],
-  ): Promise<void>;
+    expected?: WorkshopTavernWorldbookProjection,
+  ): Promise<WorkshopTavernWriteResult>;
   replaceWorldbook(
     name: string,
     expected: WorkshopTavernWorldbookProjection | null,
     entries: readonly WorkshopTavernHostWorldbookEntry[],
-  ): Promise<void>;
+  ): Promise<WorkshopTavernWriteResult>;
   rebindCurrentCharacter(
     expectedCharacterId: string,
     expectedBindings: WorkshopTavernCharacterBindings,
@@ -341,7 +346,15 @@ export class WorkshopTavernMutationConflictError extends Error {
 
 type HostFunction = (...args: unknown[]) => unknown;
 
+type ApplyWorldbookWrites = Readonly<{
+  createOrReplaceWorldbook: HostFunction;
+  setWorkshopWorldbookEntriesEnabled: HostFunction;
+  rebindWorkshopCharacterWorldbooks: HostFunction;
+}>;
+
 type SillyTavernHost = Readonly<{
+  /** Current owners can defer Worldbook verification to the apply's readback. */
+  applyWorldbookWrites?: ApplyWorldbookWrites;
   createWorkshopReadScope?: HostFunction;
   describeWorkshopReads?: HostFunction;
   /** Absent from bridges released before script support and without Helper's script API. */
@@ -408,7 +421,15 @@ function requireHost(value: unknown): SillyTavernHost {
     'captureWorkshopScriptExecution',
     'mutateWorkshopCharacterScripts',
   ] as const;
+  const applyWorldbookWrites = value.applyWorldbookWrites === undefined
+    ? undefined
+    : z.object({
+        createOrReplaceWorldbook: z.custom<HostFunction>((entry) => typeof entry === 'function'),
+        setWorkshopWorldbookEntriesEnabled: z.custom<HostFunction>((entry) => typeof entry === 'function'),
+        rebindWorkshopCharacterWorldbooks: z.custom<HostFunction>((entry) => typeof entry === 'function'),
+      }).parse(value.applyWorldbookWrites);
   return Object.freeze({
+    ...(applyWorldbookWrites === undefined ? {} : { applyWorldbookWrites }),
     ...Object.fromEntries(functionNames.map((name) => [name, value[name]])),
     ...Object.fromEntries(optionalFunctionNames.flatMap((name) => (
       typeof value[name] === 'function' ? [[name, value[name]]] : []
@@ -818,7 +839,8 @@ function normalizeWorldbookSnapshot(
   if (snapshot.status === 'absent') {
     return Object.freeze({ projection: null });
   }
-  // Only a managed book is ever replaced, so only its fingerprint is compared.
+  // Managed replacement compares canonical fingerprints. A primary patch only
+  // needs the complete serialized raw, including unusable/unmodelled fields.
   const rawFingerprint = skipUnusableEntries
     ? JSON.stringify(snapshot.raw)
     : requireCanonicalJson(snapshot.raw);
@@ -1615,41 +1637,51 @@ export function createSillyTavernWorkshopAdapter(
     async setWorldbookEntriesEnabled(
       name: string,
       changes: readonly WorkshopTavernWorldbookEnabledChange[],
-    ): Promise<void> {
+      expected?: WorkshopTavernWorldbookProjection,
+    ): Promise<WorkshopTavernWriteResult> {
+      if (expected !== undefined && expected.name !== name) {
+        throw new WorkshopTavernMutationConflictError();
+      }
       const parsedChanges = z.array(z.strictObject({
         uid: z.number().int().nonnegative().safe(),
         expectedEnabled: z.boolean(),
         enabled: z.boolean(),
       })).max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries).parse(changes);
+      const applyWrites = expected === undefined ? undefined : host.applyWorldbookWrites;
       await withDiagnostic(
         { stage: 'apply-write', field: 'worldbook-entry' },
-        () => withMutationConflict(() => host.setWorkshopWorldbookEntriesEnabled(
+        () => withMutationConflict(() => (applyWrites?.setWorkshopWorldbookEntriesEnabled
+          ?? host.setWorkshopWorldbookEntriesEnabled)(
           worldbookNameSchema.parse(name),
           parsedChanges,
+          expected?.rawFingerprint,
         )),
       );
+      return applyWrites === undefined ? undefined : 'submitted';
     },
 
     async replaceWorldbook(
       name: string,
       expected: WorkshopTavernWorldbookProjection | null,
       entries: readonly WorkshopTavernHostWorldbookEntry[],
-    ): Promise<void> {
+    ): Promise<WorkshopTavernWriteResult> {
       const parsedName = worldbookNameSchema.parse(name);
       if (expected !== null && expected.name !== parsedName) {
         throw new WorkshopTavernMutationConflictError();
       }
-      // The owner makes the one fresh read of the target, immediately before
-      // writing, and compares its raw with the capture this write is based on.
+      // Apply preflight already read the target. Older owners retain their
+      // independent precondition and durable-confirmation reads.
       await withDiagnostic(
         { stage: 'apply-write', field: 'worldbook-entry' },
-        () => withMutationConflict(() => host.createOrReplaceWorldbook(
+        () => withMutationConflict(() => (host.applyWorldbookWrites?.createOrReplaceWorldbook
+          ?? host.createOrReplaceWorldbook)(
           parsedName,
           entries.map(toHostWorldbookEntry),
           { render: 'debounced' },
           expected?.rawFingerprint ?? null,
         )),
       );
+      return host.applyWorldbookWrites === undefined ? undefined : 'submitted';
     },
 
     async rebindCurrentCharacter(
@@ -1657,7 +1689,8 @@ export function createSillyTavernWorkshopAdapter(
       expectedBindings: WorkshopTavernCharacterBindings,
       targetBindings: WorkshopTavernCharacterBindings,
     ): Promise<void> {
-      await withMutationConflict(() => host.rebindWorkshopCharacterWorldbooks(
+      await withMutationConflict(() => (host.applyWorldbookWrites?.rebindWorkshopCharacterWorldbooks
+        ?? host.rebindWorkshopCharacterWorldbooks)(
         characterIdSchema.parse(expectedCharacterId),
         workshopTavernCharacterBindingsSchema.parse(expectedBindings),
         workshopTavernCharacterBindingsSchema.parse(targetBindings),

@@ -55,6 +55,7 @@ import type {
   WorkshopTavernRegexCollection,
   WorkshopTavernWorldbookProjection,
   WorkshopTavernWorldbookEnabledChange,
+  WorkshopTavernWriteResult,
 } from '../adapters';
 import {
   WorkshopTavernAdapterError,
@@ -77,6 +78,7 @@ import { WorkshopTavernController } from './controller';
 import {
   WorkshopTavernRuntimeEntitiesInvalidError,
   readWorkshopTavernRuntimeContent,
+  projectWorkshopTavernRuntimeContent,
 } from './inventory';
 import * as sentryReporter from '../runtime/sentry-reporter';
 import { createWorkshopTavernOwnerBridge } from '../entrypoint/owner-bridge';
@@ -473,6 +475,7 @@ class FakeAdapter implements WorkshopTavernAdapter {
   failRebind = false;
   failGlobalRegex = false;
   failEnvironment = false;
+  worldbookWritesSubmitted = false;
   scanError: unknown = null;
   scanCount = 0;
   beforeOwnershipScan: (() => void) | null = null;
@@ -674,7 +677,8 @@ class FakeAdapter implements WorkshopTavernAdapter {
   async setWorldbookEntriesEnabled(
     name: string,
     changes: readonly WorkshopTavernWorldbookEnabledChange[],
-  ): Promise<void> {
+    _expected?: WorkshopTavernWorldbookProjection,
+  ): Promise<WorkshopTavernWriteResult> {
     this.calls.push(`worldbook-switch:${name}`);
     this.beforeWorldbookSwitch?.();
     const worldbook = this.state.worldbooks.find((candidate) => candidate.name === name);
@@ -694,13 +698,14 @@ class FakeAdapter implements WorkshopTavernAdapter {
         }
         : candidate),
     };
+    return this.worldbookWritesSubmitted ? 'submitted' : undefined;
   }
 
   async replaceWorldbook(
     name: string,
     expected: WorkshopTavernWorldbookProjection | null,
     entries: readonly WorkshopTavernHostWorldbookEntry[],
-  ): Promise<void> {
+  ): Promise<WorkshopTavernWriteResult> {
     this.calls.push(`worldbook:${name}`);
     this.beforeWorldbookReplacement?.();
     const current = this.state.worldbooks.filter((candidate) => (
@@ -727,6 +732,7 @@ class FakeAdapter implements WorkshopTavernAdapter {
         { name, entries: clone([...entries]) },
       ],
     };
+    return this.worldbookWritesSubmitted ? 'submitted' : undefined;
   }
 
   async rebindCurrentCharacter(
@@ -763,7 +769,9 @@ function createHarness(
   }>): Promise<WorkshopDymodVerifiedTransport> => (
     verifiedTransportFor(input.plan, input.artifacts)
   ));
-  const onApplySucceeded = vi.fn(async (): Promise<void> => undefined);
+  const onApplySucceeded = vi.fn<NonNullable<ConstructorParameters<typeof WorkshopTavernController>[0]['onApplySucceeded']>>(
+    async () => undefined,
+  );
   const controller = new WorkshopTavernController({
     adapter,
     artifactVerifier: { verify },
@@ -1719,6 +1727,9 @@ describe('Workshop Tavern controller', () => {
     expect(snapshot.diagnostics).toEqual([{ code: 'primary-worldbook-missing' }]);
     await expect(readWorkshopTavernRuntimeContent(harness.adapter))
       .resolves.toMatchObject({ enabledBuiltinEntryUids: [], worldbookNames: [] });
+    await apply(harness, characterPlan(snapshot.snapshotId), 'install-with-deleted-primary');
+    expect(projectWorkshopTavernRuntimeContent(harness.onApplySucceeded.mock.lastCall![0]))
+      .toEqual(await readWorkshopTavernRuntimeContent(harness.adapter));
   });
 
   it('turns script features off when no one can read the script collection', async () => {
@@ -3705,7 +3716,7 @@ describe('Workshop Tavern controller', () => {
       ...adapter.state,
       bindings: { primary: 'Primary', additional: ['Other'] },
       worldbooks: [
-        { name: 'Primary', entries: [builtin] },
+        { name: 'Primary', entries: [builtin, { ...builtin, uid: 43, enabled: false }] },
         { name: 'Other', entries: [{ ...builtin, strategy: { ...builtin.strategy, keys: ['无关角色'] } }] },
       ],
     };
@@ -3721,11 +3732,15 @@ describe('Workshop Tavern controller', () => {
     await apply(harness, characterPlan(initial.snapshotId), 'install-before-manual-switch');
     const installed = await readWorkshopTavernRuntimeContent(adapter);
     expect(installed.entities).toMatchObject([{ entryId, kind: 'character' }]);
+    const projected = projectWorkshopTavernRuntimeContent(harness.onApplySucceeded.mock.lastCall![0]);
+    expect(projected).toEqual(installed);
+    expect(projected.enabledBuiltinEntryUids).toEqual([42]);
+    expect(projected.builtinPrimaryKeys.get(42)).toEqual(['自定义关键词']);
     for (const enabled of [false, true]) {
       adapter.state = { ...adapter.state, worldbooks: adapter.state.worldbooks.map((book) => ({
         ...book,
         entries: book.entries.map((candidate) => (
-          book.name === 'Primary' || candidate.name.startsWith('[MOD]')
+          (book.name === 'Primary' && candidate.uid === builtin.uid) || candidate.name.startsWith('[MOD]')
             ? { ...candidate, enabled } : candidate
         )),
       })) };
@@ -4147,7 +4162,7 @@ describe('Workshop Tavern controller', () => {
     expect(consoleError).not.toHaveBeenCalled();
   });
 
-  it.each(['replace', 'enabled'] as const)('reports a Worldbook %s owner read failure without claiming a partial apply', async (mutation) => {
+  it.each(['replace', 'enabled'] as const)('reports a legacy Worldbook %s owner read failure without claiming a partial apply', async (mutation) => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const report = vi.spyOn(sentryReporter, 'reportWorkshopTavernErrorToSentry').mockImplementation(() => undefined);
     const adapter = new FakeAdapter();
@@ -4167,7 +4182,7 @@ describe('Workshop Tavern controller', () => {
     const prepared = await prepare(harness, selectedPlan, mutation === 'replace' ? undefined : []);
     const original = new Error('Worldbook network disconnected');
     const write = vi.fn();
-    const owner = createSillyTavernWorkshopAdapter(createWorkshopTavernOwnerBridge({
+    const bridge = createWorkshopTavernOwnerBridge({
       document,
       fetch: async () => { throw original; },
       getCurrentCharacterId() {}, getCurrentCharacterName() {}, getCharWorldbookNames() {},
@@ -4177,7 +4192,8 @@ describe('Workshop Tavern controller', () => {
         getRequestHeaders: () => ({}), getOneCharacter() {}, selectCharacterById() {},
         reloadCurrentChat() {}, saveSettingsDebounced() {}, saveWorldInfo: write, reloadWorldInfoEditor() {},
       }) },
-    } as unknown as Window));
+    } as unknown as Window);
+    const owner = createSillyTavernWorkshopAdapter({ ...bridge, applyWorldbookWrites: undefined });
     adapter.replaceWorldbook = (...args) => owner.replaceWorldbook(...args);
     adapter.setWorldbookEntriesEnabled = (...args) => owner.setWorldbookEntriesEnabled(...args);
     const actionId = `action_worldbook_${mutation}_read_failure`;
@@ -5743,6 +5759,31 @@ describe('Workshop Tavern controller', () => {
     ];
 
     afterEach(() => { vi.restoreAllMocks(); });
+
+    it('does not report an acknowledged Worldbook as durable when final reads fail', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      const { adapter, harness, applyMessage } = await prepareApply();
+      adapter.worldbookWritesSubmitted = true;
+      failFinalCapture(adapter, finalCaptureTimeout());
+
+      await harness.send(applyMessage('action_apply_submitted_unreadable_01'));
+
+      expect(harness.emitted.at(-1)).toMatchObject({
+        type: 'failure', code: 'partial-apply', partial: true,
+        evidence: {
+          persistence: {
+            completion: 'partial-unknown', confirmedWriteCount: 1,
+            writes: [
+              { target: 'managed-worldbook', outcome: 'unknown' },
+              { target: 'character-binding', outcome: 'confirmed' },
+            ],
+          },
+          verification: { status: 'unreadable' },
+        },
+      });
+      expect(adapter.calls).toEqual(managedWrites);
+      expect(harness.onApplySucceeded).not.toHaveBeenCalled();
+    });
 
     it('returns the result when one recovery readback verifies the target', async () => {
       vi.spyOn(console, 'error').mockImplementation(() => undefined);
