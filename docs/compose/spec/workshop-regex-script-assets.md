@@ -1,6 +1,7 @@
 # Workshop Regex and script reference assets
 
-> Status: Accepted target; implementation pending.
+> Status: Accepted; implemented in source. Delivery pending the target-environment
+> migration, maintenance-window backfill and acceptance.
 >
 > Date: 2026-11-03.
 >
@@ -232,15 +233,18 @@ duplicate inline-body store for rollback.
 
 ## 6. Delivery and acceptance
 
-- [ ] Extend existing asset contracts, upload/replace, object/reference persistence,
+- [x] Extend existing asset contracts, upload/replace, object/reference persistence,
   quota and cleanup execution for the two JSON resource kinds.
-- [ ] Replace Regex/script field editing with resource replacement and metadata
+- [x] Replace Regex/script field editing with resource replacement and metadata
   controls; update HTTP/WebMCP and remove superseded forms, helpers and commands.
-- [ ] Keep Drafts, snapshots and submission candidates reference-based throughout
+- [x] Keep Drafts, snapshots and submission candidates reference-based throughout
   inheritance, validation, review and publication; materialize only at consumers
   that need native content.
-- [ ] Add forward migrations and the maintenance-window data-backfill operation,
-  with historical canonical reconstruction and conversion evidence.
+- [x] Add forward migrations and the maintenance-window data-backfill operation
+  (`daoyuan db entry-content-backfill|entry-content-verify`, see the
+  [runbook](../../operations/workshop-entry-content-backfill.md)), with
+  historical canonical reconstruction. Target conversion evidence is recorded
+  with acceptance.
 - [ ] Update the affected owning documentation and mark delivery only after the
   relevant local checks and target-environment acceptance.
 
