@@ -6,7 +6,6 @@ import {
   WorkshopImageError,
   workshopSourceImageMediaTypeSchema,
 } from '@daoyuan/domain/assets';
-import { scheduleAssetGcCleanup } from '@daoyuan/database/workshop/cleanup-outbox';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {
   workshopImageNormalizationPermits,
@@ -18,6 +17,7 @@ import { and, eq, isNull, sql } from 'drizzle-orm';
 
 import {
   acquireNormalizationPermit,
+  activatePlannedObject,
   failure,
   lockClaimIntent,
   lockClaimLineage,
@@ -27,8 +27,12 @@ import {
   lockNormalizationSettlementIntent,
   lockUsage,
   mapPrivateObject,
+  markIntentFailed,
+  markIntentReady,
   sameObjectPlan,
+  schedulePlannedObjectDeletion,
   success,
+  transferIntentReservation,
 } from './drizzle-persistence-primitives';
 import { expireDrizzleWorkshopImageUpload } from './drizzle-expiry-persistence';
 import type { WorkshopImageNormalizationPersistence } from './persistence';
@@ -277,18 +281,12 @@ WorkshopImageNormalizationPersistence<WorkshopDatabaseTransaction> {
         unpublishedPrivateBlobBytes: nextPrivate,
         updatedAt: record.plannedAt,
       }).where(eq(workshopProfileUsage.profileId, record.claim.ownerProfileId));
-      const [transferred] = await transaction.update(workshopImageUploadIntents).set({
-        reservedBytes: 0,
-        quotaReleasedAt: record.plannedAt,
-        updatedAt: record.plannedAt,
-      }).where(and(
-        eq(workshopImageUploadIntents.uploadIntentId, record.claim.uploadIntentId),
-        eq(workshopImageUploadIntents.state, 'processing'),
-        eq(workshopImageUploadIntents.leaseId, record.claim.leaseId),
-        eq(workshopImageUploadIntents.reservedBytes, WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES),
-        isNull(workshopImageUploadIntents.quotaReleasedAt),
-      )).returning({ uploadIntentId: workshopImageUploadIntents.uploadIntentId });
-      if (!transferred) {
+      if (!await transferIntentReservation(
+        transaction,
+        record.claim,
+        record.plannedAt,
+        WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
+      )) {
         throw new Error('Workshop normalized image plan lost its reservation transfer');
       }
       const [planned] = await transaction
@@ -353,18 +351,14 @@ WorkshopImageNormalizationPersistence<WorkshopDatabaseTransaction> {
       })) {
         return failure('UPLOAD_INTENT_STATE_CONFLICT');
       }
-      const [activated] = await transaction.update(workshopPrivateImageObjects).set({
-        state: 'active',
+      const activated = await activatePlannedObject(transaction, {
+        privateObjectId: object.privateObjectId,
+        sourceUploadIntentId: intent.uploadIntentId,
+        packageRecordId: record.claim.packageRecordId,
         blobUrl: record.blobUrl,
         etag: record.etag,
-        unreferencedAt: record.completedAt,
-        updatedAt: record.completedAt,
-      }).where(and(
-        eq(workshopPrivateImageObjects.privateObjectId, object.privateObjectId),
-        eq(workshopPrivateImageObjects.state, 'planned'),
-        eq(workshopPrivateImageObjects.sourceUploadIntentId, intent.uploadIntentId),
-        eq(workshopPrivateImageObjects.packageRecordId, record.claim.packageRecordId),
-      )).returning();
+        activatedAt: record.completedAt,
+      });
       if (!activated) return failure('UPLOAD_INTENT_STATE_CONFLICT');
       const [releasedPermit] = await transaction.delete(
         workshopImageNormalizationPermits,
@@ -375,20 +369,7 @@ WorkshopImageNormalizationPersistence<WorkshopDatabaseTransaction> {
       if (!releasedPermit) {
         throw new Error('Workshop normalization finalization lost its permit');
       }
-      const [ready] = await transaction.update(workshopImageUploadIntents).set({
-        state: 'ready',
-        readyAt: record.completedAt,
-        leaseId: null,
-        leaseAcquiredAt: null,
-        updatedAt: record.completedAt,
-      }).where(and(
-        eq(workshopImageUploadIntents.uploadIntentId, intent.uploadIntentId),
-        eq(workshopImageUploadIntents.state, 'processing'),
-        eq(workshopImageUploadIntents.leaseId, record.claim.leaseId),
-        eq(workshopImageUploadIntents.reservedBytes, 0),
-        sql`${workshopImageUploadIntents.uploadDeadlineAt} > clock_timestamp()`,
-      )).returning({ uploadIntentId: workshopImageUploadIntents.uploadIntentId });
-      if (!ready) throw new WorkshopImageError(
+      if (!await markIntentReady(transaction, record.claim, record.completedAt)) throw new WorkshopImageError(
         'UPLOAD_INTENT_EXPIRED',
         'The normalized image upload expired before finalization committed',
       );
@@ -465,21 +446,15 @@ WorkshopImageNormalizationPersistence<WorkshopDatabaseTransaction> {
           updatedAt: record.failedAt,
         }).where(eq(workshopProfileUsage.profileId, intent.ownerProfileId));
       }
-      const [failed] = await transaction.update(workshopImageUploadIntents).set({
-        state: 'failed',
-        failureCode: record.failureCode,
-        reservedBytes: 0,
-        quotaReleasedAt: intent.quotaReleasedAt ?? record.failedAt,
-        failedAt: record.failedAt,
-        leaseId: null,
-        leaseAcquiredAt: null,
-        updatedAt: record.failedAt,
-      }).where(and(
-        eq(workshopImageUploadIntents.uploadIntentId, intent.uploadIntentId),
-        eq(workshopImageUploadIntents.state, 'processing'),
-        eq(workshopImageUploadIntents.leaseId, record.claim.leaseId),
-      )).returning({ uploadIntentId: workshopImageUploadIntents.uploadIntentId });
-      if (!failed) throw new Error('Workshop normalization failure lost its intent lock');
+      if (!await markIntentFailed(
+        transaction,
+        intent,
+        record.claim.leaseId,
+        record.failureCode,
+        record.failedAt,
+      )) {
+        throw new Error('Workshop normalization failure lost its intent lock');
+      }
       const [releasedPermit] = await transaction.delete(
         workshopImageNormalizationPermits,
       ).where(and(
@@ -488,27 +463,14 @@ WorkshopImageNormalizationPersistence<WorkshopDatabaseTransaction> {
       )).returning({ permitId: workshopImageNormalizationPermits.permitId });
       if (!releasedPermit) throw new Error('Workshop normalization failure lost its permit');
 
-      let gcOutboxId: string | null = null;
-      if (plannedObject) {
-        const [pendingDelete] = await transaction.update(workshopPrivateImageObjects).set({
-          state: 'pending_delete',
-          pendingDeleteAt: record.failedAt,
-          deleteNextAttemptAt: record.failedAt,
-          updatedAt: record.failedAt,
-        }).where(and(
-          eq(workshopPrivateImageObjects.privateObjectId, plannedObject.privateObjectId),
-          eq(workshopPrivateImageObjects.state, 'planned'),
-        )).returning({ privateObjectId: workshopPrivateImageObjects.privateObjectId });
-        if (!pendingDelete) {
-          throw new Error('Workshop normalization failure lost its planned object');
-        }
-        const gcHandoff = await scheduleAssetGcCleanup(transaction, {
-          outboxId: record.gcOutboxId,
-          privateObjectId: pendingDelete.privateObjectId,
-          availableAt: record.failedAt,
-        });
-        gcOutboxId = gcHandoff.created ? gcHandoff.outboxId : null;
-      }
+      const gcOutboxId = plannedObject
+        ? await schedulePlannedObjectDeletion(
+            transaction,
+            plannedObject.privateObjectId,
+            record.gcOutboxId,
+            record.failedAt,
+          )
+        : null;
       return success(Object.freeze({ gcOutboxId }));
     },
   } satisfies WorkshopImageNormalizationPersistence<WorkshopDatabaseTransaction>);

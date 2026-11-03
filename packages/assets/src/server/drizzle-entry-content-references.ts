@@ -13,6 +13,7 @@ import type { EntryContentSourceV1, WorkshopEntryResourceKind } from '@daoyuan/d
 import { and, eq, inArray } from 'drizzle-orm';
 import { v7 as uuidV7 } from 'uuid';
 
+import { ENTRY_RESOURCE_KIND, entryUuid } from './drizzle-entry-content-primitives';
 import { transitionDisposablePrivateImageToPendingDelete } from './private-image-gc-transition';
 
 /** One entry's resource binding, as an owner's references record it. */
@@ -23,19 +24,13 @@ export type EntryContentBinding = Readonly<{
 
 export type EntryContentBindings = ReadonlyMap<string, EntryContentBinding>;
 
-const RESOURCE_KIND = { regex: 'regex_entry', script: 'script_entry' } as const;
-
-function entryUuid(entryId: string): string {
-  return entryId.slice('entry_'.length);
-}
-
-function referenceRows(packageRecordId: string, bindings: Iterable<readonly [string, EntryContentBinding]>) {
+export function entryContentReferenceRows(packageRecordId: string, bindings: Iterable<readonly [string, EntryContentBinding]>) {
   return [...bindings].map(([entryId, binding]) => ({
     entryId: entryUuid(entryId),
     packageRecordId,
     privateObjectId: binding.source.privateObjectId,
     blobId: binding.source.blobId,
-    resourceKind: RESOURCE_KIND[binding.type],
+    resourceKind: ENTRY_RESOURCE_KIND[binding.type],
   }));
 }
 
@@ -106,7 +101,7 @@ export async function syncDraftEntryContentReferences(
   }
   if (added.length > 0) {
     await transaction.insert(workshopDraftEntryContentReferences).values(
-      referenceRows(input.packageRecordId, added).map((row) => ({ ...row, draftId: input.draftId })),
+      entryContentReferenceRows(input.packageRecordId, added).map((row) => ({ ...row, draftId: input.draftId })),
     );
   }
   return scheduleReleasedEntryContentObjects(transaction, removed.map(([, binding]) => binding.source.privateObjectId));
@@ -125,7 +120,7 @@ export async function insertFrozenEntryContentReferences(
   bindings: EntryContentBindings,
 ): Promise<void> {
   if (bindings.size === 0) return;
-  const rows = referenceRows(packageRecordId, bindings);
+  const rows = entryContentReferenceRows(packageRecordId, bindings);
   switch (owner.kind) {
     case 'validation_snapshot':
       await transaction.insert(workshopValidationSnapshotEntryContentReferences)
