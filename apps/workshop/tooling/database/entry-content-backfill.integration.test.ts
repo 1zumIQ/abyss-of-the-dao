@@ -1,0 +1,262 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { createEntryContentResolver } from '@daoyuan/assets/server/entry-content-read-operations';
+import { createMemoryBlobPlatform } from '@daoyuan/assets/testing/memory-blob-platform';
+import {
+  createWorkshopPGliteTestDatabase,
+  withReplicaFixtureWrites,
+} from '@daoyuan/database/testing/workshop/pglite';
+import { materializeWorkshopEntries } from '@daoyuan/domain/entry-content/resource';
+import { authoringDraftEnvelopeSchemaV3, legacyAuthoringDraftCodecV3 } from '@daoyuan/domain/mod-content/draft';
+import { legacySubmissionContentCodecV3 } from '@daoyuan/domain/submission/content';
+import { reconstructLegacyEntryContentRecord } from '@daoyuan/domain/submission/legacy-entry-content-storage';
+import { materializeSubmissionContent } from '@daoyuan/domain/submission/materialize';
+import { packageReleaseAuthoringSnapshotCodec } from '@daoyuan/domain/submission/published-authoring-snapshot';
+import { materializeAuthoringDraftFromStorage } from '@daoyuan/editor/drafts';
+import { canonicalJsonIdentity } from '@daoyuan/schema/canonical-json-identity';
+import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import { v7 as uuidV7 } from 'uuid';
+
+import {
+  applyEntryContentBackfill,
+  planEntryContentBackfill,
+  verifyEntryContentBackfill,
+  type EntryContentBackfillDependencies,
+} from './entry-content-backfill';
+
+const ids = {
+  owner: '019b1022-8a8e-7a86-96e8-3d458ac38001',
+  packageRecord: '019b1022-8a8e-7a86-96e8-3d458ac38002',
+  publishedWorkItem: '019b1022-8a8e-7a86-96e8-3d458ac38003',
+  workItem: '019b1022-8a8e-7a86-96e8-3d458ac38004',
+  publishedDraft: '019b1022-8a8e-7a86-96e8-3d458ac38005',
+  draft: '019b1022-8a8e-7a86-96e8-3d458ac38006',
+  release: '019b1022-8a8e-7a86-96e8-3d458ac38007',
+  submission: '019b1022-8a8e-7a86-96e8-3d458ac38008',
+};
+const publisherId = `pub_v1_${'a'.repeat(32)}`;
+const packageId = `mod:${publisherId}.snow`;
+const regexEntryId = 'entry_3fa85f64-5717-7462-b3fc-2c963f66afa6';
+const scriptEntryId = 'entry_3fa85f64-5717-7462-b3fc-2c963f66afa7';
+const regex = {
+  id: '3fa85f64-5717-4562-b3fc-2c963f66afa6', scriptName: '示例正则', disabled: false, runOnEdit: true,
+  findRegex: '/门派/(.*)/', trimStrings: [], replaceString: '$1', placement: [1], substituteRegex: 0,
+  minDepth: null, maxDepth: 0, markdownOnly: false, promptOnly: true,
+};
+const script = {
+  name: '示例脚本', enabled: true, content: 'export {}', info: '', button: { enabled: false, buttons: [] },
+  data: {}, export_with: { data: true, button: true },
+};
+
+// A shipped v1 Draft base and a v3 slice that replaces its Regex body.
+const draftBase = {
+  schemaVersion: 1,
+  data: {
+    version: '1.1.0', displayName: '示例 MOD', summary: '一个用于夹具的最小 MOD', tags: ['story'],
+    dependencies: {}, conflicts: {},
+    entries: { [regexEntryId]: { type: 'regex', content: regex } },
+    ordering: { worldbookOrder: [], regexOrder: [regexEntryId], styleOrder: [] },
+    readme: null, styles: {}, assets: {},
+  },
+};
+const editedRegex = { ...regex, replaceString: '$2' };
+const draftSlice = {
+  schemaVersion: 3,
+  data: { present: true, value: { contentVersion: 1, type: 'regex', content: editedRegex } },
+};
+
+// A shipped v3 release authoring snapshot holding Regex and script bodies.
+const releasedContent = legacySubmissionContentCodecV3.encode({
+  contentVersion: 2,
+  package: { type: 'mod', id: packageId, name: `${publisherId}.snow`, version: '1.0.0', displayName: '示例 MOD', publisherId },
+  summary: '一个用于夹具的最小 MOD', tags: ['story'], dependencies: { 'daoyuan.core': '^1.0.0' }, conflicts: {},
+  entries: {
+    [regexEntryId]: { type: 'regex', content: regex },
+    [scriptEntryId]: { type: 'script', content: script },
+  },
+  ordering: { worldbookOrder: [], regexOrder: [regexEntryId], scriptOrder: [scriptEntryId], styleOrder: [], openingPresetOrder: [] },
+  openingPresets: {}, readme: null, styles: {}, assets: {},
+} as never);
+const releaseSnapshot = {
+  schemaVersion: 3,
+  data: {
+    releaseId: ids.release,
+    packageRecordId: ids.packageRecord,
+    packageId,
+    version: '1.0.0',
+    sourceSubmissionId: ids.submission,
+    sourceContentHash: canonicalJsonIdentity(releasedContent).sha256,
+    environment: 'preview',
+    content: releasedContent,
+  },
+};
+
+let testDatabase: Awaited<ReturnType<typeof createWorkshopPGliteTestDatabase>>;
+let blobs: ReturnType<typeof createMemoryBlobPlatform>;
+let dependencies: EntryContentBackfillDependencies;
+
+async function seedLegacyPackage(): Promise<void> {
+  const database = testDatabase.database;
+  const base = canonicalJsonIdentity(draftBase);
+  const slice = canonicalJsonIdentity(draftSlice);
+  const legacyDraft = legacyAuthoringDraftCodecV3.decode(draftBase).data;
+  const materialized = canonicalJsonIdentity(authoringDraftEnvelopeSchemaV3.parse({
+    schemaVersion: 3,
+    data: { ...legacyDraft, entries: { [regexEntryId]: { type: 'regex', content: editedRegex } } },
+  }));
+  await withReplicaFixtureWrites(database, async () => {
+    await database.query(`
+      insert into workshop_publisher_profiles (
+        profile_id, discord_subject_key, publisher_id, last_known_username, last_known_display_name, public_display_name
+      ) values ($1, $2, $3, 'owner', 'Owner', 'Owner')
+    `, [ids.owner, `dsk_v1_${'a'.repeat(64)}`, publisherId]);
+    await database.query(
+      'insert into workshop_profile_usage (profile_id, unpublished_content_bytes) values ($1, $2)',
+      [ids.owner, materialized.payloadBytes],
+    );
+    await database.query(`
+      insert into workshop_packages (
+        package_record_id, type, slug, owner_profile_id, publisher_id, created_by_profile_id, first_published_at
+      ) values ($1, 'mod', 'snow', $2, $3, $2, '2026-07-18T00:00:00Z')
+    `, [ids.packageRecord, ids.owner, publisherId]);
+    await database.query(`
+      insert into workshop_package_version_workflows (
+        work_item_id, package_record_id, created_by_profile_id, status, completed_at, created_at
+      ) values ($1, $3, $4, 'published', '2026-07-18T00:00:00Z', '2026-07-17T00:00:00Z'),
+        ($2, $3, $4, 'draft', null, '2026-07-19T00:00:00Z')
+    `, [ids.publishedWorkItem, ids.workItem, ids.packageRecord, ids.owner]);
+    await database.query(`
+      insert into workshop_authoring_drafts (
+        draft_id, work_item_id, revision, content_envelope, content_hash, payload_bytes,
+        base_content_hash, base_payload_bytes, created_by_profile_id, updated_by_profile_id, created_at
+      ) values ($1, $2, 2, $3::jsonb, $4, $5, $6, $7, $8, $8, '2026-07-19T00:00:00Z')
+    `, [ids.draft, ids.workItem, JSON.stringify(draftBase), materialized.sha256, materialized.payloadBytes,
+      base.sha256, base.payloadBytes, ids.owner]);
+    await database.query(`
+      insert into workshop_authoring_draft_slices (
+        draft_id, kind, item_key, draft_revision, value_envelope, value_hash, value_bytes, updated_at
+      ) values ($1, 'entry', $2, 2, $3::jsonb, $4, $5, '2026-07-19T00:00:00Z')
+    `, [ids.draft, regexEntryId, JSON.stringify(draftSlice), slice.sha256, slice.payloadBytes]);
+    await database.query(`
+      insert into workshop_unpublished_quota_allocations (
+        package_record_id, work_item_id, content_owner_profile_id, content_bytes
+      ) values ($1, $2, $3, $4)
+    `, [ids.packageRecord, ids.workItem, ids.owner, materialized.payloadBytes]);
+    for (const entryId of [regexEntryId, scriptEntryId]) {
+      await database.query(
+        'insert into workshop_package_entry_identities (entry_id, package_record_id) values ($1, $2)',
+        [entryId.slice('entry_'.length), ids.packageRecord],
+      );
+    }
+    await database.query(`
+      insert into workshop_package_releases (
+        release_id, release_publication_id, build_id, package_record_id, content_hash, version,
+        display_name, summary, tags, environment, manifest_envelope, manifest_hash,
+        manifest_byte_length, signature_algorithm, signing_key_id, trust_domain, artifact_object_id, published_at
+      ) values (
+        $1, $2, $3, $4, $5, '1.0.0', '示例 MOD', 'Release', array['story']::text[], 'preview',
+        '{"schemaVersion":1,"payload":{},"signature":{}}'::jsonb, $6, 1,
+        'Ed25519', 'preview-key', 'preview', $7, '2026-07-18T00:00:00Z'
+      )
+    `, [ids.release, uuidV7(), uuidV7(), ids.packageRecord, releaseSnapshot.data.sourceContentHash, '7'.repeat(64), uuidV7()]);
+    await database.query(`
+      insert into workshop_package_release_authoring_snapshots (
+        release_id, source_submission_id, source_content_hash, snapshot_envelope, snapshot_hash
+      ) values ($1, $2, $3, $4::jsonb, $5)
+    `, [ids.release, ids.submission, releaseSnapshot.data.sourceContentHash, JSON.stringify(releaseSnapshot),
+      canonicalJsonIdentity(releaseSnapshot).sha256]);
+  });
+}
+
+async function query<Row>(text: string, values: unknown[] = []): Promise<Row[]> {
+  return (await testDatabase.database.query<Row>(text, values)).rows;
+}
+
+beforeEach(async () => {
+  testDatabase = await createWorkshopPGliteTestDatabase();
+  blobs = createMemoryBlobPlatform();
+  dependencies = {
+    execute: testDatabase.execute,
+    privateStore: blobs.platform.privateStore,
+    environment: 'preview',
+    generateId: () => uuidV7(),
+  };
+  await seedLegacyPackage();
+});
+
+afterEach(async () => {
+  await testDatabase.close();
+});
+
+describe('entry-content maintenance backfill', () => {
+  it('moves inline bodies to resources while frozen identities and native content survive', async () => {
+    const plan = await planEntryContentBackfill(dependencies);
+    expect(plan.packageCount).toBe(1);
+    expect(plan.locations.draft).toMatchObject({ rows: 1, entries: 1 });
+    expect(plan.locations.draft_slice).toMatchObject({ rows: 1, entries: 1 });
+    expect(plan.locations.release_authoring_snapshot).toMatchObject({ rows: 1, entries: 2 });
+
+    const receipt = await applyEntryContentBackfill(dependencies, { maxPackages: 10 });
+    expect(receipt.failedPackages).toEqual([]);
+    expect(receipt.convertedPackages).toEqual([ids.packageRecord]);
+    expect(receipt.remainingPackageCount).toBe(0);
+    // The Draft base (EC 1), its slice and the release's two EC 2 bodies differ.
+    expect(receipt.objects).toMatchObject({ created: 4, reused: 0 });
+    // Fixture bodies are smaller than their markers; the receipt records both sizes.
+    expect(receipt.locations.release_authoring_snapshot).toMatchObject({ rows: 1, entries: 2 });
+    expect(receipt.locations.release_authoring_snapshot.bytesBefore).toBeGreaterThan(0);
+    await expect(verifyEntryContentBackfill(dependencies)).resolves.toMatchObject({ verified: true });
+
+    // The Draft reads as references and its effective body is the slice's.
+    const [draftRow] = await query<Record<string, unknown>>(`
+      select content_envelope as "contentEnvelope", content_hash as "contentHash", payload_bytes as "payloadBytes",
+        base_content_hash as "baseContentHash", base_payload_bytes as "basePayloadBytes", revision
+      from workshop_authoring_drafts where draft_id = $1
+    `, [ids.draft]);
+    const slices = await query<Record<string, unknown>>(`
+      select draft_id as "draftId", kind, item_key as "itemKey", draft_revision as "draftRevision",
+        value_envelope as "valueEnvelope", value_hash as "valueHash", value_bytes as "valueBytes"
+      from workshop_authoring_draft_slices where draft_id = $1
+    `, [ids.draft]);
+    const draft = materializeAuthoringDraftFromStorage(
+      { ...draftRow, revision: Number(draftRow!.revision), payloadBytes: Number(draftRow!.payloadBytes), basePayloadBytes: Number(draftRow!.basePayloadBytes) } as never,
+      slices.map((slice) => ({ ...slice, draftRevision: Number(slice.draftRevision), valueBytes: Number(slice.valueBytes) })) as never,
+    );
+    expect(draft.data.entries[regexEntryId]).toMatchObject({ type: 'regex', name: '示例正则', source: { kind: 'draft_private' } });
+    const resolver = createEntryContentResolver({ privateStore: blobs.platform.privateStore, packageRecordId: ids.packageRecord });
+    const materializedDraft = await materializeWorkshopEntries(draft.data.entries, draft.data.contentVersion, resolver);
+    expect(materializedDraft[regexEntryId]).toEqual({ type: 'regex', content: editedRegex });
+
+    // The release keeps its recorded identity: its reconstruction is the original.
+    const [release] = await query<{ snapshot_envelope: unknown; snapshot_hash: string }>(
+      'select snapshot_envelope, snapshot_hash from workshop_package_release_authoring_snapshots where release_id = $1',
+      [ids.release],
+    );
+    expect(release!.snapshot_hash).toBe(canonicalJsonIdentity(releaseSnapshot).sha256);
+    const reconstructed = await reconstructLegacyEntryContentRecord(release!.snapshot_envelope, resolver);
+    expect(requireCanonicalJson(reconstructed)).toBe(requireCanonicalJson(releaseSnapshot));
+
+    // Narrow readers see inherited references; compilation input is unchanged.
+    const read = vi.spyOn(blobs.platform.privateStore, 'get');
+    const decoded = packageReleaseAuthoringSnapshotCodec.decode(release!.snapshot_envelope).data;
+    expect(read).not.toHaveBeenCalled();
+    expect(decoded.content.data.entries[scriptEntryId]).toMatchObject({
+      type: 'script', source: { kind: 'inherited_release', releaseId: ids.release },
+    });
+    const compiled = await materializeSubmissionContent(decoded.content.data, resolver);
+    expect(requireCanonicalJson(compiled.entries))
+      .toBe(requireCanonicalJson(legacySubmissionContentCodecV3.decode(releasedContent).data.entries));
+
+    // Only the shadowed base body lost every reference and entered GC.
+    const objects = await query<{ state: string; reference_count: number }>(`
+      select state, reference_count from workshop_private_image_objects
+      where resource_kind <> 'image' order by reference_count, state
+    `);
+    expect(objects.map(({ state, reference_count }) => [state, Number(reference_count)]))
+      .toEqual([['pending_delete', 0], ['active', 1], ['active', 1], ['active', 1]]);
+
+    // A rerun finds nothing left to convert.
+    const rerun = await applyEntryContentBackfill(dependencies, { maxPackages: 10 });
+    expect(rerun).toMatchObject({ convertedPackages: [], failedPackages: [], objects: { created: 0, reused: 0 } });
+  });
+});

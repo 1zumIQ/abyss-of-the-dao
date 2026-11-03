@@ -822,6 +822,17 @@ BEGIN
 END;
 $function$;
 --> statement-breakpoint
+CREATE OR REPLACE FUNCTION public.workshop_entry_content_backfill_active()
+ RETURNS boolean
+ LANGUAGE sql
+ STABLE
+ SET search_path TO 'pg_catalog', 'public', 'pg_temp'
+AS $function$
+	-- Set with SET LOCAL only by the maintenance-window entry-content backfill,
+	-- which moves inline Regex/script bodies of existing rows to resources.
+	SELECT coalesce(current_setting('daoyuan.workshop_entry_content_backfill', true), '') = 'on';
+$function$;
+--> statement-breakpoint
 CREATE OR REPLACE FUNCTION public.workshop_sync_entry_content_reference_count()
  RETURNS trigger
  LANGUAGE plpgsql
@@ -848,7 +859,8 @@ BEGIN
 				AND workflow.package_record_id = NEW.package_record_id
 				AND workflow.status = 'draft'
 				AND draft.frozen_at IS NULL;
-			IF NOT FOUND THEN
+			-- The maintenance backfill binds every converted Draft, frozen or not.
+			IF NOT FOUND AND NOT workshop_entry_content_backfill_active() THEN
 				RAISE EXCEPTION 'Entry-content references require the current editable allocation'
 					USING ERRCODE = '23514';
 			END IF;
@@ -927,10 +939,11 @@ BEGIN
 			WHERE snapshot.snapshot_id = NEW.snapshot_id
 				AND snapshot.package_record_id = NEW.package_record_id
 			FOR SHARE;
+			-- The maintenance backfill binds snapshots that already have runs.
 			IF NOT FOUND OR EXISTS (
 				SELECT 1 FROM workshop_validation_runs AS run
 				WHERE run.snapshot_id = NEW.snapshot_id
-			) THEN
+			) AND NOT workshop_entry_content_backfill_active() THEN
 				RAISE EXCEPTION 'Workshop validation snapshot entry content is already sealed'
 					USING ERRCODE = '23514';
 			END IF;
@@ -991,3 +1004,17 @@ CREATE TRIGGER workshop_submission_entry_content_sync_count AFTER INSERT OR DELE
 CREATE TRIGGER workshop_release_entry_content_guard BEFORE INSERT OR DELETE OR UPDATE ON workshop_release_entry_content_references FOR EACH ROW EXECUTE FUNCTION workshop_guard_frozen_entry_content_reference();
 --> statement-breakpoint
 CREATE TRIGGER workshop_release_entry_content_sync_count AFTER INSERT OR DELETE ON workshop_release_entry_content_references FOR EACH ROW EXECUTE FUNCTION workshop_sync_entry_content_reference_count();
+--> statement-breakpoint
+CREATE OR REPLACE TRIGGER workshop_authoring_drafts_guard_update BEFORE UPDATE ON workshop_authoring_drafts FOR EACH ROW WHEN (NOT workshop_entry_content_backfill_active()) EXECUTE FUNCTION workshop_guard_draft_update();
+--> statement-breakpoint
+CREATE OR REPLACE TRIGGER workshop_authoring_draft_slices_guard_write BEFORE INSERT OR DELETE OR UPDATE ON workshop_authoring_draft_slices FOR EACH ROW WHEN (NOT workshop_entry_content_backfill_active()) EXECUTE FUNCTION workshop_guard_authoring_draft_slice();
+--> statement-breakpoint
+CREATE OR REPLACE TRIGGER workshop_validation_snapshots_update_guard BEFORE UPDATE ON workshop_validation_snapshots FOR EACH ROW WHEN (NOT workshop_entry_content_backfill_active()) EXECUTE FUNCTION workshop_guard_validation_snapshot();
+--> statement-breakpoint
+CREATE OR REPLACE TRIGGER workshop_validation_runs_evidence_update_guard BEFORE UPDATE ON workshop_validation_runs FOR EACH ROW WHEN (NOT (old.status = 'running'::workshop_validation_run_status AND new.status = 'running'::workshop_validation_run_status) AND NOT workshop_entry_content_backfill_active()) EXECUTE FUNCTION workshop_guard_validation_run();
+--> statement-breakpoint
+CREATE OR REPLACE TRIGGER workshop_validation_runs_execution_guard BEFORE INSERT OR DELETE OR UPDATE ON workshop_validation_runs FOR EACH ROW WHEN (NOT workshop_entry_content_backfill_active()) EXECUTE FUNCTION workshop_guard_validation_run_execution();
+--> statement-breakpoint
+CREATE OR REPLACE TRIGGER workshop_package_release_authoring_snapshots_guard BEFORE INSERT OR DELETE OR UPDATE ON workshop_package_release_authoring_snapshots FOR EACH ROW WHEN (NOT workshop_entry_content_backfill_active()) EXECUTE FUNCTION workshop_guard_package_release_authoring_snapshot();
+--> statement-breakpoint
+CREATE OR REPLACE TRIGGER workshop_image_upload_intents_validate_insert BEFORE INSERT ON workshop_image_upload_intents FOR EACH ROW WHEN (NOT workshop_entry_content_backfill_active()) EXECUTE FUNCTION workshop_validate_image_upload_intent_insert();
