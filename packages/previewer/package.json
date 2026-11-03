@@ -92,6 +92,7 @@
     "test:unit": "vitest run --config vitest.config.ts",
     "typecheck": "tsrs -p tsconfig.json --noEmit && tsrs -p tsconfig.test.json --noEmit",
     "verify:resolver-wasm": "turbo run build:resolver-wasm --filter=@daoyuan/previewer --output-logs=new-only && test -z \"$(git status --porcelain=v1 --untracked-files=all -- generated/resolver generated/resolver-profile)\"",
+    "fixture:migration": "tsx e2e/fixtures/tavern-migration/serve.ts",
     "test:e2e": "playwright test --config playwright.config.ts",
     "test:e2e:navigation": "playwright test --config playwright.config.ts e2e/preview-panel.spec.ts"
   },
@@ -137,6 +138,7 @@
     "swr": "catalog:",
     "tailwindcss": "catalog:",
     "tsrs": "catalog:",
+    "tsx": "catalog:",
     "tw-animate-css": "catalog:",
     "typescript": "catalog:",
     "vite": "catalog:",
