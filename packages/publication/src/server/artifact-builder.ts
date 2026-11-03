@@ -2,6 +2,10 @@ import 'server-only';
 
 import type { EntryContentResolver } from '@daoyuan/domain/entry-content/resource';
 import { materializeSubmissionContent } from '@daoyuan/domain/submission/materialize';
+import {
+  frozenRecordIdentityMatches,
+  verifyLegacyEntryContentRecord,
+} from '@daoyuan/domain/submission/legacy-entry-content-storage';
 
 import { createHash, timingSafeEqual } from 'node:crypto';
 
@@ -123,13 +127,12 @@ function requireFrozenInputs(input: BuildPublicationArtifactInput): Readonly<{
       input.buildPlan.envelope,
       input.buildPlan.hash,
     ).data;
-    const contentIdentity = publicationCanonicalIdentity(
+    // A marked frozen submission is verified once its bodies are reconstructed.
+    if (!frozenRecordIdentityMatches(
       input.submissionContent.envelope,
-    );
-    if (
-      contentIdentity.sha256 !== input.submissionContent.hash
-      || contentIdentity.payloadBytes !== input.submissionContent.payloadBytes
-    ) {
+      publicationCanonicalIdentity(input.submissionContent.envelope),
+      { sha256: input.submissionContent.hash, payloadBytes: input.submissionContent.payloadBytes },
+    )) {
       throw new PublicationArtifactInputError();
     }
     const submissionContent = submissionContentCodec.decode(
@@ -212,6 +215,14 @@ export async function buildPublicationArtifact(
   const sealed = input.sealedBuild === undefined ? undefined
     : decodePersistedPublicationBuild(input.sealedBuild.envelope, input.sealedBuild.hash).data;
   if (sealed !== undefined && sealed.buildPlanHash !== input.buildPlan.hash) {
+    throw new PublicationArtifactInputError();
+  }
+  if (!await verifyLegacyEntryContentRecord(
+    input.submissionContent.envelope,
+    { sha256: input.submissionContent.hash, payloadBytes: input.submissionContent.payloadBytes },
+    input.entryContent,
+    publicationCanonicalIdentity,
+  )) {
     throw new PublicationArtifactInputError();
   }
   // Compilation reads complete native entries; the frozen content holds
