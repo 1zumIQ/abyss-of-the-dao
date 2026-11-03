@@ -31,6 +31,19 @@ describe('wire failure evidence', () => {
     expect(applyPersistenceEvidence(writes, true).completion).toBe('confirmed');
   });
 
+  it.each(['not-submitted', 'conflict-not-applied'] as const)(
+    'keeps an earlier unverified save unknown when a later write is %s',
+    (outcome) => {
+      const writes: ApplyWriteRecord[] = [
+        { target: 'primary-worldbook', outcome: 'unknown', elapsedMs: 1 },
+        { target: 'managed-worldbook', outcome, elapsedMs: 2 },
+      ];
+      expect(applyPersistenceEvidence(writes, false).completion).toBe('unknown');
+      writes.unshift({ target: 'character-regexes', outcome: 'confirmed', elapsedMs: 1 });
+      expect(applyPersistenceEvidence(writes, false).completion).toBe('partial-unknown');
+    },
+  );
+
   it('reports a streamed Worldbook body to the page as the reading phase it already decodes', () => {
     const error = Object.assign(new Error('timed out'), {
       hostOperation: 'getWorldbook',

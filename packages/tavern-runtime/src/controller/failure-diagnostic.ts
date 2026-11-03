@@ -109,8 +109,8 @@ export type ApplyWriteTarget =
 /**
  * What is known about one write: `confirmed` returned successfully,
  * `not-submitted` and `conflict-not-applied` carry the adapter's proof that
- * nothing was written, and `unknown` failed after submission (for example a
- * lost response), so it may or may not have taken effect.
+ * nothing was written, and `unknown` lacks durable confirmation (for example
+ * an acknowledged save awaiting final readback or a lost response).
  */
 export type ApplyWriteRecord = Readonly<{
   target: ApplyWriteTarget;
@@ -128,10 +128,10 @@ export function applyPersistenceEvidence(
   writeSetComplete: boolean,
 ) {
   const confirmed = writes.filter(({ outcome }) => outcome === 'confirmed').length;
-  const last = writes.at(-1);
-  const completion = last === undefined || (confirmed === 0 && last.outcome !== 'unknown')
+  const unknown = writes.some(({ outcome }) => outcome === 'unknown');
+  const completion = confirmed === 0 && !unknown
     ? 'not-submitted'
-    : last.outcome === 'unknown'
+    : unknown
       ? confirmed === 0 ? 'unknown' : 'partial-unknown'
       : confirmed === writes.length && writeSetComplete
         ? 'confirmed'
