@@ -8,7 +8,16 @@ import type {
   WorkshopTavernMaintenanceRepairV1,
   WorkshopTavernMaintenanceSummaryV1,
 } from '@daoyuan/domain/tavern';
-import { RefreshCw } from 'lucide-react';
+import {
+  ArrowRight,
+  BookMarked,
+  Check,
+  CircleAlert,
+  ShieldCheck,
+  Trash2,
+  TriangleAlert,
+  UserRound,
+} from 'lucide-react';
 import { useEffect, useId, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
 
 import { publishWorkshopMigrationHandoff } from '@daoyuan/previewer/workshop/client/migration-handoff';
@@ -19,6 +28,7 @@ import { Button } from '@daoyuan/ui/button';
 import { CopyDiagnosticsButton } from '@daoyuan/ui/diagnostics';
 import { LoadingIcon } from '@daoyuan/ui/loading-icon';
 import { Notice } from '@daoyuan/ui/notice';
+import { RefreshActionButton } from '@daoyuan/ui/refresh-action-button';
 import { publicPageRoute } from '@daoyuan/workshop-client/navigation';
 import { ConfirmDialog } from '@daoyuan/workshop-client/shell/ConfirmDialog';
 import { HighRiskConfirmDialog } from '@daoyuan/workshop-client/shell/HighRiskConfirmDialog';
@@ -38,7 +48,7 @@ import {
   type WorkshopMaintenanceStore,
 } from './maintenance-store';
 import { tavernMigrationMessages } from './messages';
-import { buildWorkshopMigrationModel, type WorkshopMigrationSource } from './migration-model';
+import { buildWorkshopMigrationModel, type WorkshopMigrationModel, type WorkshopMigrationSource } from './migration-model';
 import styles from './tavern-migration.module.css';
 
 type Translate = (
@@ -46,37 +56,54 @@ type Translate = (
   parameters?: Readonly<Record<string, string | number>>,
 ) => string;
 type View = 'installations' | 'doctor' | 'migrate';
+type Tone = 'success' | 'warning' | 'danger' | 'neutral';
 
 const VIEWS: readonly View[] = ['installations', 'doctor', 'migrate'];
+/** Packages shown on a row before the rest collapse into a count. */
+const VISIBLE_PACKAGES = 4;
 
-const STATUS_VARIANTS = {
+const STATUS_TONES = {
   bound: 'success',
   orphan: 'warning',
-  detached: 'outline',
+  detached: 'neutral',
   dangling: 'warning',
   ambiguous: 'warning',
-  invalid: 'destructive',
-  unreadable: 'destructive',
-} as const satisfies Record<WorkshopTavernInstallationStatusV1, string>;
+  invalid: 'danger',
+  unreadable: 'danger',
+} as const satisfies Record<WorkshopTavernInstallationStatusV1, Tone>;
 
-function recordName(record: WorkshopTavernInstallationRecordV1, t: Translate): string {
-  return record.nameTruncated ? `${record.worldbookName} ${t('nameTruncated')}` : record.worldbookName;
+const TONE_BADGES = {
+  success: 'success',
+  warning: 'warning',
+  danger: 'destructive',
+  neutral: 'outline',
+} as const satisfies Record<Tone, string>;
+
+function concernsCurrentCard(record: WorkshopTavernInstallationRecordV1): boolean {
+  return record.owner.linkedByCurrentCard || record.owner.relation === 'current';
 }
 
-function ownerText(record: WorkshopTavernInstallationRecordV1, t: Translate): string {
+/** Rows lead with the owning card: Workshop book names are generated identifiers. */
+function recordTitle(record: WorkshopTavernInstallationRecordV1, cardName: string, t: Translate): string {
+  if (record.status === 'dangling') return t('title.dangling');
   const { owner } = record;
-  if (record.status === 'dangling') {
-    return owner.relation === 'current'
-      ? t('owner.danglingCurrent')
-      : t('owner.danglingOther', { name: owner.displayName ?? '?' });
-  }
   switch (owner.relation) {
-    case 'current': return t('owner.current', { name: owner.displayName ?? '' });
-    case 'other': return owner.displayName === null ? t('owner.otherUnnamed') : t('owner.other', { name: owner.displayName });
+    case 'current': return owner.displayName ?? cardName;
+    case 'other': return owner.displayName ?? t('owner.otherUnnamed');
     case 'missing': return t('owner.missing');
     case 'unknown': return t('owner.unknown');
     case 'none': return t('owner.none');
   }
+}
+
+function recordMeta(record: WorkshopTavernInstallationRecordV1, t: Translate): string {
+  const name = record.nameTruncated ? `${record.worldbookName} ${t('nameTruncated')}` : record.worldbookName;
+  if (record.status === 'dangling' && record.owner.relation !== 'current' && record.owner.displayName !== null) {
+    return `${name} · ${t('owner.danglingOther', { name: record.owner.displayName })}`;
+  }
+  return record.owner.linkingCardCount > 1
+    ? `${name} · ${t('linkingCards', { count: record.owner.linkingCardCount })}`
+    : name;
 }
 
 function formatSummary(summary: WorkshopTavernMaintenanceSummaryV1, t: Translate): string {
@@ -86,97 +113,265 @@ function formatSummary(summary: WorkshopTavernMaintenanceSummaryV1, t: Translate
     .join(t('summary.separator'));
 }
 
-function isBusy(state: WorkshopMaintenanceState): boolean {
-  return state.operation.status !== 'idle';
+function problemCount(inspection: WorkshopTavernInstallationInspectionV1, doctor: WorkshopDoctorModel): number {
+  return doctor.healthy
+    ? 0
+    : inspection.records.filter((record) => concernsCurrentCard(record) && record.status !== 'bound').length;
 }
 
-function RecordPackages({ record, t }: Readonly<{ record: WorkshopTavernInstallationRecordV1; t: Translate }>) {
+function PackageChips({ record, t }: Readonly<{ record: WorkshopTavernInstallationRecordV1; t: Translate }>) {
   if (record.status === 'dangling') return null;
-  if (record.installation === null) return <p className={styles.muted}>{t('noInstallation')}</p>;
-  if (record.installation.packages.length === 0) return null;
+  if (record.installation === null) return <p className={styles.rowNote}>{t('noInstallation')}</p>;
+  const { packages } = record.installation;
+  if (packages.length === 0) return <p className={styles.rowNote}>{t('noPackages')}</p>;
+  const hidden = packages.length - VISIBLE_PACKAGES;
   return (
-    <ul aria-label={t('packages')} className={styles.list}>
-      {record.installation.packages.map((item) => (
-        <li key={item.packageId}>
-          {item.displayName} {item.version}
-          {item.installationOwnership === 'automatic' ? ` · ${t('automatic')}` : null}
+    <ul aria-label={t('packages')} className={styles.chips}>
+      {packages.slice(0, VISIBLE_PACKAGES).map((item) => (
+        <li
+          className={styles.chip}
+          data-automatic={item.installationOwnership === 'automatic' || undefined}
+          key={item.packageId}
+          title={item.installationOwnership === 'automatic' ? t('automatic') : undefined}
+        >
+          {item.displayName}
+          <span className={styles.chipVersion}>{item.version}</span>
+        </li>
+      ))}
+      {hidden > 0 ? <li className={styles.chip}>{t('morePackages', { count: hidden })}</li> : null}
+    </ul>
+  );
+}
+
+function RecordReasons({
+  record,
+  t,
+  omit = [],
+}: Readonly<{
+  record: WorkshopTavernInstallationRecordV1;
+  t: Translate;
+  /** Reasons the surrounding group already explains. */
+  omit?: readonly WorkshopTavernInstallationRecordV1['reasons'][number][];
+}>) {
+  const reasons = record.reasons.filter((reason) => !omit.includes(reason));
+  if (reasons.length === 0) return null;
+  return (
+    <ul className={styles.reasons}>
+      {reasons.map((reason) => (
+        <li key={reason}>
+          <TriangleAlert aria-hidden="true" />
+          {t(`reason.${reason}`)}
         </li>
       ))}
     </ul>
   );
 }
 
-function InstallationRecord({
+/** One Workshop book or card link: owner, book, status, problems and packages. */
+function RecordRow({
   record,
+  cardName,
   current,
   t,
+  action,
   children,
 }: Readonly<{
   record: WorkshopTavernInstallationRecordV1;
+  cardName: string;
   current: boolean;
   t: Translate;
+  action?: ReactNode;
   children?: ReactNode;
 }>) {
+  const tone = STATUS_TONES[record.status];
   return (
-    <li className={styles.record}>
-      <div className={styles.recordHead}>
-        <strong className={styles.recordName}>{recordName(record, t)}</strong>
-        <Badge variant={STATUS_VARIANTS[record.status]}>{t(`status.${record.status}`)}</Badge>
-        {current ? <Badge variant="info">{t('currentCard')}</Badge> : null}
-      </div>
-      <p className={styles.muted}>
-        {ownerText(record, t)}
-        {record.owner.linkingCardCount > 1 ? ` · ${t('linkingCards', { count: record.owner.linkingCardCount })}` : null}
-      </p>
-      {record.reasons.length > 0 ? (
-        <ul className={styles.list}>
-          {record.reasons.map((reason) => <li key={reason}>{t(`reason.${reason}`)}</li>)}
-        </ul>
-      ) : null}
-      <RecordPackages record={record} t={t} />
-      {record.status === 'unreadable' && record.diagnostic !== undefined ? (
-        <div className={styles.recordActions}>
-          <span className={styles.muted}>{t('unreadableDiagnostic')}</span>
-          <CopyDiagnosticsButton report={formatWorkshopLocalPreviewFailureDetails([{
-            code: 'worldbook-unreadable',
-            ...record.diagnostic,
-          }])}
-          />
+    <li className={styles.row}>
+      <span aria-hidden="true" className={styles.rowIcon} data-tone={tone}>
+        {record.status === 'dangling' ? <CircleAlert /> : <BookMarked />}
+      </span>
+      <div className={styles.rowBody}>
+        <div className={styles.rowHead}>
+          <span className={styles.rowTitle}>{recordTitle(record, cardName, t)}</span>
+          {current ? <Badge variant="info">{t('currentCard')}</Badge> : null}
+          <Badge className={styles.rowStatus} variant={TONE_BADGES[tone]}>{t(`status.${record.status}`)}</Badge>
         </div>
-      ) : null}
-      {children}
+        <p className={styles.rowMeta}>{recordMeta(record, t)}</p>
+        <RecordReasons record={record} t={t} />
+        <PackageChips record={record} t={t} />
+        {record.status === 'unreadable' && record.diagnostic !== undefined ? (
+          <div className={styles.rowFooter}>
+            <span className={styles.rowNote}>{t('unreadableDiagnostic')}</span>
+            <CopyDiagnosticsButton report={formatWorkshopLocalPreviewFailureDetails([{
+              code: 'worldbook-unreadable',
+              ...record.diagnostic,
+            }])}
+            />
+          </div>
+        ) : null}
+        {children}
+        {action === undefined ? null : <div className={styles.rowFooter}>{action}</div>}
+      </div>
     </li>
   );
 }
 
-function CoverageNotices({ inspection, t }: Readonly<{ inspection: WorkshopTavernInstallationInspectionV1; t: Translate }>) {
-  const { coverage, omittedRecordCount } = inspection;
-  const notes = [
-    coverage.worldbooksComplete ? null : t('coverage.omittedWorldbooks', { count: coverage.omittedWorldbookCount }),
-    coverage.characterLinks === 'all-cards' ? null : t('coverage.linksCurrentOnly'),
-    omittedRecordCount === 0 ? null : t('coverage.omittedRecords', { count: omittedRecordCount }),
-  ].filter((note) => note !== null);
-  if (notes.length === 0) return null;
+function Group({ title, description, children }: Readonly<{ title: string; description?: string; children: ReactNode }>) {
   return (
-    <Notice tone="warning">
-      {notes.map((note) => <p key={note}>{note}</p>)}
-    </Notice>
+    <section aria-label={title} className={styles.group}>
+      <div className={styles.groupHead}>
+        <h3 className={styles.groupTitle}>{title}</h3>
+        {description === undefined ? null : <p className={styles.groupDescription}>{description}</p>}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+function EmptyState({ icon, title, description }: Readonly<{ icon: ReactNode; title: string; description: string }>) {
+  return (
+    <div className={styles.empty}>
+      <span aria-hidden="true" className={styles.emptyIcon}>{icon}</span>
+      <p className={styles.emptyTitle}>{title}</p>
+      <p className={styles.emptyDescription}>{description}</p>
+    </div>
+  );
+}
+
+function CardSummary({
+  inspection,
+  doctor,
+  state,
+  onRefresh,
+  t,
+}: Readonly<{
+  inspection: WorkshopTavernInstallationInspectionV1 | null;
+  doctor: WorkshopDoctorModel | null;
+  state: WorkshopMaintenanceState;
+  onRefresh(): void;
+  t: Translate;
+}>) {
+  const installation = inspection?.records.find(({ handle }) => handle === inspection.currentCard.managedHandle);
+  const problems = inspection === null || doctor === null ? 0 : problemCount(inspection, doctor);
+  const [tone, text]: readonly [Tone, string] = inspection === null
+    ? ['neutral', state.operation.status === 'inspecting' ? t('inspecting') : t('notInspected')]
+    : problems > 0
+      ? ['warning', t('card.problems', { count: problems })]
+      : installation === undefined
+        ? ['neutral', t('card.noInstallation')]
+        : ['success', t('card.installed', { count: installation.installation?.packages.length ?? 0 })];
+  return (
+    <div className={styles.card}>
+      <span aria-hidden="true" className={styles.cardIcon}><UserRound /></span>
+      <div className={styles.cardBody}>
+        <p className={styles.cardEyebrow}>{t('card.eyebrow')}</p>
+        <p className={styles.cardName}>{inspection?.currentCard.displayName ?? t('card.unknown')}</p>
+        <p className={styles.cardStatus} data-tone={tone}>
+          <span aria-hidden="true" className={styles.statusDot} />
+          {text}
+        </p>
+      </div>
+      <RefreshActionButton
+        disabled={state.operation.status !== 'idle'}
+        label={t('refresh')}
+        onClick={onRefresh}
+        pending={state.operation.status === 'inspecting'}
+        pendingLabel={t('inspecting')}
+        size="icon-sm"
+      />
+    </div>
   );
 }
 
 function InstallationsView({ inspection, t }: Readonly<{ inspection: WorkshopTavernInstallationInspectionV1; t: Translate }>) {
-  if (inspection.records.length === 0) return <p className="c-empty-note">{t('empty')}</p>;
-  return (
-    <ul className={styles.records}>
-      {inspection.records.map((record) => (
-        <InstallationRecord
+  if (inspection.records.length === 0) {
+    return <EmptyState description={t('emptyDescription')} icon={<BookMarked />} title={t('empty')} />;
+  }
+  const cardName = inspection.currentCard.displayName;
+  const current = inspection.records.filter(concernsCurrentCard);
+  const others = inspection.records.filter((record) => !concernsCurrentCard(record));
+  const rows = (records: readonly WorkshopTavernInstallationRecordV1[]) => (
+    <ul className={styles.rows}>
+      {records.map((record) => (
+        <RecordRow
+          cardName={cardName}
+          current={record.handle === inspection.currentCard.managedHandle}
           key={record.handle}
           record={record}
-          current={record.handle === inspection.currentCard.managedHandle}
           t={t}
         />
       ))}
     </ul>
+  );
+  return (
+    <>
+      <Group title={t('group.currentCard')}>
+        {current.length === 0 ? <p className={styles.groupEmpty}>{t('card.noInstallation')}</p> : rows(current)}
+      </Group>
+      {others.length > 0 ? <Group title={t('group.others')}>{rows(others)}</Group> : null}
+    </>
+  );
+}
+
+function ChoiceRow({
+  name,
+  checked,
+  disabled,
+  onSelect,
+  label,
+  children,
+}: Readonly<{
+  name: string;
+  checked: boolean;
+  disabled: boolean;
+  onSelect(): void;
+  label: string;
+  children: ReactNode;
+}>) {
+  return (
+    <li className={styles.choice} data-checked={checked || undefined} data-disabled={disabled || undefined}>
+      <label className={styles.choiceLabel}>
+        <input
+          aria-label={label}
+          checked={checked}
+          className={styles.radio}
+          disabled={disabled}
+          name={name}
+          onChange={onSelect}
+          type="radio"
+        />
+        <span className={styles.choiceBody}>{children}</span>
+      </label>
+    </li>
+  );
+}
+
+function ChoiceSummary({
+  title,
+  meta,
+  record,
+  t,
+}: Readonly<{ title: string; meta: string; record: WorkshopTavernInstallationRecordV1; t: Translate }>) {
+  return (
+    <>
+      <span className={styles.rowHead}>
+        <span className={styles.rowTitle}>{title}</span>
+        <Badge className={styles.rowStatus} variant={TONE_BADGES[STATUS_TONES[record.status]]}>
+          {t(`status.${record.status}`)}
+        </Badge>
+      </span>
+      <span className={styles.rowMeta}>{meta}</span>
+      <RecordReasons omit={['multiple-candidates']} record={record} t={t} />
+      <PackageChips record={record} t={t} />
+    </>
+  );
+}
+
+function ActionBar({ hint, children }: Readonly<{ hint?: string | null; children: ReactNode }>) {
+  return (
+    <div className={styles.actionBar}>
+      {hint ? <p className={styles.actionHint}>{hint}</p> : <span />}
+      <div className={styles.actions}>{children}</div>
+    </div>
   );
 }
 
@@ -195,221 +390,293 @@ function DoctorView({
   onDelete(record: WorkshopTavernInstallationRecordV1): void;
   t: Translate;
 }>) {
+  const cardName = inspection.currentCard.displayName;
+  const name = useId();
   const keepOptions = doctor.options.filter(({ kind }) => kind === 'keep');
   const single = doctor.options.find(({ kind }) => kind !== 'keep');
+  const [selected, setSelected] = useState<string | null>(null);
+  const chosen = keepOptions.find((option) => option.keep?.handle === selected) ?? null;
+  const problems = [...doctor.strayLinks, ...doctor.brokenClaims, ...doctor.unrepairable];
+  const singleLabel = single?.kind === 'reconnect' ? t('doctor.reconnect') : t('doctor.removeLinks');
+  const singleDescription = single === undefined ? '' : [
+    single.kind === 'reconnect' && single.keep !== null
+      ? t('doctor.reconnectDescription', { name: recordTitle(single.keep, cardName, t) })
+      : doctor.strayLinks.length > 0 ? t('doctor.removeLinksDescription', { count: doctor.strayLinks.length }) : null,
+    doctor.brokenClaims.length > 0 ? t('doctor.releaseClaimsDescription', { count: doctor.brokenClaims.length }) : null,
+  ].filter((part) => part !== null).join(' ');
+
   return (
-    <div className={styles.panel}>
-      <p className={styles.groupTitle}>{t('doctor.currentCard', { name: inspection.currentCard.displayName })}</p>
-      {doctor.healthy ? <p className={styles.muted}>{t('doctor.healthy')}</p> : null}
-      {doctor.strayLinks.length > 0 ? (
-        <section className={styles.group} aria-label={t('doctor.strayLinks')}>
-          <h3 className={styles.groupTitle}>{t('doctor.strayLinks')}</h3>
-          <ul className={styles.records}>
-            {doctor.strayLinks.map((record) => (
-              <InstallationRecord key={record.handle} record={record} current={false} t={t} />
+    <>
+      {doctor.healthy ? (
+        <EmptyState description={t('doctor.healthy')} icon={<ShieldCheck />} title={t('doctor.healthyTitle')} />
+      ) : null}
+      {problems.length > 0 ? (
+        <Group title={t('doctor.problems')}>
+          <ul className={styles.rows}>
+            {problems.map((record) => (
+              <RecordRow cardName={cardName} current={false} key={record.handle} record={record} t={t}>
+                {doctor.unrepairable.includes(record) ? (
+                  <p className={styles.rowNote}>
+                    {record.reasons.includes('primary-link') ? t('doctor.unrepairablePrimary') : t('doctor.unrepairableOther')}
+                  </p>
+                ) : null}
+              </RecordRow>
             ))}
           </ul>
-        </section>
+        </Group>
       ) : null}
-      {doctor.brokenClaims.length > 0 ? (
-        <section className={styles.group} aria-label={t('doctor.brokenClaims')}>
-          <h3 className={styles.groupTitle}>{t('doctor.brokenClaims')}</h3>
-          <ul className={styles.records}>
-            {doctor.brokenClaims.map((record) => (
-              <InstallationRecord key={record.handle} record={record} current={false} t={t} />
-            ))}
-          </ul>
-        </section>
-      ) : null}
-      {single ? (
-        <section className={styles.group} aria-label={single.kind === 'reconnect' ? t('doctor.reconnect') : t('doctor.removeLinks')}>
-          <h3 className={styles.groupTitle}>
-            {single.kind === 'reconnect' ? t('doctor.reconnect') : t('doctor.removeLinks')}
-          </h3>
+      {single === undefined ? null : (
+        <Group description={singleDescription} title={t('doctor.fix')}>
           {single.kind === 'reconnect' && single.keep !== null ? (
-            <p className={styles.muted}>
-              {t('doctor.reconnectDescription', {
-                name: single.keep.worldbookName,
-                links: doctor.strayLinks.length === 0
-                  ? ''
-                  : t('doctor.reconnectLinks', { count: doctor.strayLinks.length }),
-              })}
-            </p>
-          ) : doctor.strayLinks.length > 0 ? (
-            <p className={styles.muted}>{t('doctor.removeLinksDescription', { count: doctor.strayLinks.length })}</p>
+            <ul className={styles.rows}>
+              <RecordRow cardName={cardName} current={false} record={single.keep} t={t} />
+            </ul>
           ) : null}
-          {doctor.brokenClaims.length > 0 ? (
-            <p className={styles.muted}>{t('doctor.releaseClaimsDescription', { count: doctor.brokenClaims.length })}</p>
-          ) : null}
-          {single.repairs === null ? <p className={styles.muted}>{t('doctor.optionUnavailable')}</p> : null}
-          <div className={styles.recordActions}>
-            <Button type="button" disabled={busy || single.repairs === null} onClick={() => onRepair(single)}>
-              {single.kind === 'reconnect' ? t('doctor.reconnect') : t('doctor.removeLinks')}
+          <ActionBar hint={single.repairs === null ? t('doctor.optionUnavailable') : null}>
+            <Button disabled={busy || single.repairs === null} onClick={() => onRepair(single)} type="button">
+              {singleLabel}
             </Button>
-          </div>
-        </section>
-      ) : null}
+          </ActionBar>
+        </Group>
+      )}
       {keepOptions.length > 0 ? (
-        <section className={styles.group} aria-label={t('doctor.chooseTitle')}>
-          <h3 className={styles.groupTitle}>{t('doctor.chooseTitle')}</h3>
-          <p className={styles.muted}>{t('doctor.chooseDescription')}</p>
-          <ul className={styles.records}>
+        <Group description={t('doctor.chooseDescription')} title={t('doctor.chooseTitle')}>
+          <ul aria-label={t('doctor.chooseTitle')} className={styles.rows} role="radiogroup">
             {keepOptions.map((option) => option.keep === null ? null : (
-              <InstallationRecord key={option.keep.handle} record={option.keep} current={false} t={t}>
-                {option.repairs === null ? <p className={styles.muted}>{t('doctor.optionUnavailable')}</p> : null}
-                <div className={styles.recordActions}>
-                  <Button
-                    aria-label={t('doctor.keepLabel', { name: option.keep.worldbookName })}
-                    disabled={busy || option.repairs === null}
-                    onClick={() => onRepair(option)}
-                    size="sm"
-                    type="button"
-                  >
-                    {t('doctor.keep')}
-                  </Button>
-                </div>
-              </InstallationRecord>
+              <ChoiceRow
+                checked={selected === option.keep.handle}
+                disabled={busy || option.repairs === null}
+                key={option.keep.handle}
+                label={t('doctor.keepLabel', { name: option.keep.worldbookName })}
+                name={name}
+                onSelect={() => setSelected(option.keep?.handle ?? null)}
+              >
+                <ChoiceSummary
+                  meta={recordMeta(option.keep, t)}
+                  record={option.keep}
+                  t={t}
+                  title={recordTitle(option.keep, cardName, t)}
+                />
+              </ChoiceRow>
             ))}
           </ul>
-        </section>
+          <ActionBar hint={keepOptions.every(({ repairs }) => repairs === null) ? t('doctor.optionUnavailable') : null}>
+            <Button disabled={busy || chosen === null} onClick={() => chosen && onRepair(chosen)} type="button">
+              {t('doctor.keep')}
+            </Button>
+          </ActionBar>
+        </Group>
       ) : null}
-      {doctor.unrepairable.length > 0 ? (
-        <section className={styles.group} aria-label={t('doctor.unrepairable')}>
-          <h3 className={styles.groupTitle}>{t('doctor.unrepairable')}</h3>
-          <ul className={styles.records}>
-            {doctor.unrepairable.map((record) => (
-              <InstallationRecord key={record.handle} record={record} current={false} t={t}>
-                <p className={styles.muted}>
-                  {record.reasons.includes('primary-link') ? t('doctor.unrepairablePrimary') : t('doctor.unrepairableOther')}
-                </p>
-              </InstallationRecord>
-            ))}
-          </ul>
-        </section>
-      ) : null}
-      <p className={styles.muted}>{t('doctor.otherCards')}</p>
-      <section className={styles.group} aria-label={t('doctor.deleteTitle')}>
-        <h3 className={styles.groupTitle}>{t('doctor.deleteTitle')}</h3>
-        <p className={styles.muted}>{t('doctor.deleteDescription')}</p>
-        {doctor.deletable.length === 0 ? <p className="c-empty-note">{t('doctor.noDeletable')}</p> : (
-          <ul className={styles.records}>
+      {doctor.deletable.length === 0 ? null : (
+        <details className={`c-disclosure ${styles.disclosure}`}>
+          <summary>
+            {t('doctor.deleteTitle')}
+            <span className={styles.count}>{doctor.deletable.length}</span>
+          </summary>
+          <div className="c-disclosure__body">
+            <p className={styles.groupDescription}>{t('doctor.deleteDescription')}</p>
+            <ul className={styles.rows}>
             {doctor.deletable.map((record) => {
               const repairs = buildWorkshopDeleteRepairs(inspection, record.handle);
               return (
-                <InstallationRecord
+                <RecordRow
+                  action={(
+                    <>
+                      {repairs === null ? (
+                        <span className={styles.rowNote}>
+                          {doctor.claimants.length > 1 ? t('doctor.deleteNeedsChoice') : t('doctor.optionUnavailable')}
+                        </span>
+                      ) : null}
+                      <Button
+                        aria-label={t('doctor.deleteLabel', { name: record.worldbookName })}
+                        className={styles.endAction}
+                        disabled={busy || repairs === null}
+                        onClick={() => onDelete(record)}
+                        size="sm"
+                        type="button"
+                        variant="destructive"
+                      >
+                        <Trash2 aria-hidden="true" data-icon="inline-start" />
+                        {t('doctor.delete')}
+                      </Button>
+                    </>
+                  )}
+                  cardName={cardName}
+                  current={record.handle === inspection.currentCard.managedHandle}
                   key={record.handle}
                   record={record}
-                  current={record.handle === inspection.currentCard.managedHandle}
                   t={t}
-                >
-                  {repairs === null ? (
-                    <p className={styles.muted}>
-                      {doctor.claimants.length > 1 ? t('doctor.deleteNeedsChoice') : t('doctor.optionUnavailable')}
-                    </p>
-                  ) : null}
-                  <div className={styles.recordActions}>
-                    <Button
-                      aria-label={t('doctor.deleteLabel', { name: record.worldbookName })}
-                      disabled={busy || repairs === null}
-                      onClick={() => onDelete(record)}
-                      size="sm"
-                      type="button"
-                      variant="destructive"
-                    >
-                      {t('doctor.delete')}
-                    </Button>
-                  </div>
-                </InstallationRecord>
+                />
               );
             })}
-          </ul>
-        )}
-      </section>
-    </div>
+            </ul>
+          </div>
+        </details>
+      )}
+      <p className={styles.footnote}>{t('doctor.otherCards')}</p>
+    </>
+  );
+}
+
+function Step({
+  index,
+  state,
+  title,
+  children,
+}: Readonly<{ index: number; state: 'done' | 'current' | 'waiting'; title: string; children: ReactNode }>) {
+  return (
+    <li className={styles.step} data-state={state}>
+      <span aria-hidden="true" className={styles.stepMarker}>{state === 'done' ? <Check /> : index}</span>
+      <div className={styles.stepBody}>
+        <h3 className={styles.stepTitle}>{title}</h3>
+        {children}
+      </div>
+    </li>
   );
 }
 
 function MigrateView({
-  sources,
-  blocked,
+  inspection,
+  migration,
   busy,
+  onDeleteInstallation,
+  onOpenRepair,
   onReview,
   t,
 }: Readonly<{
-  sources: readonly WorkshopMigrationSource[];
-  blocked: 'current-installation' | 'doctor-open' | null;
+  inspection: WorkshopTavernInstallationInspectionV1;
+  migration: WorkshopMigrationModel;
   busy: boolean;
+  onDeleteInstallation(record: WorkshopTavernInstallationRecordV1): void;
+  onOpenRepair(): void;
   onReview(source: WorkshopMigrationSource): void;
   t: Translate;
 }>) {
   const name = useId();
   const [selected, setSelected] = useState<string | null>(null);
-  const source = sources.find(({ record }) => record.handle === selected) ?? null;
+  const { blocked, installation, clearRepairs, sources } = migration;
+  const source = sources.find(({ record, available }) => available && record.handle === selected) ?? null;
+  const cardName = inspection.currentCard.displayName;
   return (
-    <div className={styles.panel}>
-      <h3 className={styles.groupTitle}>{t('migrate.title')}</h3>
-      <p className={styles.muted}>{t('migrate.description')}</p>
-      {blocked === 'doctor-open' ? <Notice tone="warning">{t('migrate.blockedDoctor')}</Notice> : null}
-      {blocked === 'current-installation' ? <Notice tone="info">{t('migrate.blockedInstallation')}</Notice> : null}
-      {blocked === null && sources.length === 0 ? <p className="c-empty-note">{t('migrate.noSources')}</p> : null}
-      {sources.length > 0 ? (
-        <fieldset className={styles.group}>
-          <legend className={styles.groupTitle}>{t('migrate.source')}</legend>
-          <ul className={styles.records}>
-            {sources.map((item) => (
-              <li className={styles.record} key={item.record.handle}>
-                <label className={styles.choice}>
-                  <input
-                    checked={selected === item.record.handle}
-                    disabled={busy}
-                    name={name}
-                    onChange={() => setSelected(item.record.handle)}
-                    type="radio"
-                    value={item.record.handle}
+    <>
+      <p className={styles.intro}>{t('migrate.description')}</p>
+      <ol className={styles.steps}>
+        <Step index={1} state={blocked === null ? 'done' : 'current'} title={t('migrate.clearTitle')}>
+          {blocked === null ? <p className={styles.stepText}>{t('migrate.clearDone', { name: cardName })}</p> : null}
+          {blocked === 'doctor-open' ? (
+            <>
+              <p className={styles.stepText}>{t('migrate.blockedDoctor')}</p>
+              <div className={styles.actions}>
+                <Button onClick={onOpenRepair} size="sm" type="button" variant="outline">
+                  {t('migrate.openRepair')}
+                  <ArrowRight aria-hidden="true" data-icon="inline-end" />
+                </Button>
+              </div>
+            </>
+          ) : null}
+          {blocked === 'current-installation' ? (
+            <>
+              <p className={styles.stepText}>{t('migrate.blockedInstallation')}</p>
+              {installation === null ? null : (
+                <ul className={styles.rows}>
+                  <RecordRow
+                    action={(
+                      <>
+                        {clearRepairs === null ? <span className={styles.rowNote}>{t('migrate.clearUnavailable')}</span> : null}
+                        <Button
+                          className={styles.endAction}
+                          disabled={busy || clearRepairs === null}
+                          onClick={() => onDeleteInstallation(installation)}
+                          size="sm"
+                          type="button"
+                          variant="destructive"
+                        >
+                          <Trash2 aria-hidden="true" data-icon="inline-start" />
+                          {t('migrate.deleteInstallation')}
+                        </Button>
+                      </>
+                    )}
+                    cardName={cardName}
+                    current
+                    record={installation}
+                    t={t}
                   />
-                  <span>
-                    <strong className={styles.recordName}>{item.label}</strong>
-                    <span className={styles.muted}>
-                      {' · '}{recordName(item.record, t)}{' · '}{t('migrate.sourceSummary', { count: item.packages.length })}
-                    </span>
-                  </span>
-                </label>
-                <ul aria-label={t('packages')} className={styles.list}>
-                  {item.packages.map((pkg) => <li key={pkg.packageId}>{pkg.displayName} {pkg.version}</li>)}
                 </ul>
-              </li>
-            ))}
-          </ul>
-        </fieldset>
-      ) : null}
-      {sources.length > 0 ? (
-        <div className={styles.recordActions}>
-          {source === null || busy ? (
-            <Button disabled type="button">{t('migrate.review')}</Button>
+              )}
+            </>
+          ) : null}
+        </Step>
+        <Step index={2} state={blocked === null ? 'current' : 'waiting'} title={t('migrate.source')}>
+          {sources.length === 0 ? (
+            <p className={styles.stepText}>{t('migrate.noSources')}</p>
           ) : (
-            <Button asChild>
-              <NavigationLink
-                href={publicPageRoute('/workshop/configurations')}
-                onClick={() => onReview(source)}
-              >
-                {t('migrate.review')}
-              </NavigationLink>
-            </Button>
+            <>
+              {blocked === null ? null : <p className={styles.stepText}>{t('migrate.sourcesWaiting')}</p>}
+              <ul aria-label={t('migrate.source')} className={styles.rows} role="radiogroup">
+                {sources.map((item) => (
+                  <ChoiceRow
+                    checked={item.available && selected === item.record.handle}
+                    disabled={busy || !item.available}
+                    key={item.record.handle}
+                    label={t('migrate.sourceLabel', { name: item.label, count: item.packages.length })}
+                    name={name}
+                    onSelect={() => setSelected(item.record.handle)}
+                  >
+                    <ChoiceSummary
+                      meta={recordMeta(item.record, t)}
+                      record={item.record}
+                      t={t}
+                      title={recordTitle(item.record, cardName, t)}
+                    />
+                  </ChoiceRow>
+                ))}
+              </ul>
+            </>
           )}
-        </div>
-      ) : null}
-    </div>
+        </Step>
+      </ol>
+      <ActionBar hint={t('migrate.reviewHint')}>
+        {source === null || busy ? (
+          <Button disabled type="button">
+            {t('migrate.review')}
+            <ArrowRight aria-hidden="true" data-icon="inline-end" />
+          </Button>
+        ) : (
+          <Button asChild>
+            <NavigationLink href={publicPageRoute('/workshop/configurations')} onClick={() => onReview(source)}>
+              {t('migrate.review')}
+              <ArrowRight aria-hidden="true" data-icon="inline-end" />
+            </NavigationLink>
+          </Button>
+        )}
+      </ActionBar>
+    </>
   );
 }
 
 function phaseText(state: WorkshopMaintenanceState, t: Translate): string | null {
   const { operation } = state;
   switch (operation.status) {
-    case 'inspecting': return t('inspecting');
     case 'preparing': return t('phase.preparing');
     case 'applying': return t(`phase.${operation.phase ?? 'preflight'}`);
     default: return null;
   }
+}
+
+function LoadingRows({ label }: Readonly<{ label: string }>) {
+  return (
+    <ul aria-busy="true" aria-label={label} className={styles.rows}>
+      {[0, 1, 2].map((index) => (
+        <li className={styles.row} key={index}>
+          <span className={styles.skeletonIcon} />
+          <span className={styles.rowBody}>
+            <span className={styles.skeletonTitle} />
+            <span className={styles.skeletonMeta} />
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
 }
 
 /** The Settings › Migration content for one maintenance store. */
@@ -427,7 +694,7 @@ export function TavernMigrationSection({
   const [view, setView] = useState<View>('installations');
   const { bridge, inspection, operation, failure } = state;
   const supported = bridge.status === 'ready' && bridge.installationMaintenance === true;
-  const busy = isBusy(state);
+  const busy = operation.status !== 'idle';
 
   useEffect(() => {
     store.activate();
@@ -462,14 +729,25 @@ export function TavernMigrationSection({
   const prepare = (intent: WorkshopMaintenanceIntent, repairs: readonly WorkshopTavernMaintenanceRepairV1[] | null) => {
     if (repairs !== null) void store.prepare(intent, repairs);
   };
+  const deleteRecord = (record: WorkshopTavernInstallationRecordV1) => prepare(
+    { kind: 'delete', handle: record.handle, worldbookName: record.worldbookName },
+    inspection === null ? null : buildWorkshopDeleteRepairs(inspection, record.handle),
+  );
   const pending = operation.status === 'prepared' || operation.status === 'applying' ? operation : null;
   const progress = phaseText(state, t);
+  const counts: Readonly<Record<View, number | null>> = {
+    installations: inspection?.records.length ?? null,
+    doctor: inspection === null || doctor === null ? null : problemCount(inspection, doctor),
+    migrate: null,
+  };
 
   return (
     <div className={styles.section}>
-      <div className={styles.toolbar}>
-        <div aria-label={t('views')} className="c-segmented" role="group">
-          {VIEWS.map((item) => (
+      <CardSummary doctor={doctor} inspection={inspection} onRefresh={() => void store.inspect()} state={state} t={t} />
+      <div aria-label={t('views')} className="c-segmented c-segmented--fill" role="group">
+        {VIEWS.map((item) => {
+          const count = counts[item];
+          return (
             <button
               aria-pressed={view === item}
               className="c-segmented__item"
@@ -478,18 +756,22 @@ export function TavernMigrationSection({
               type="button"
             >
               {t(`view.${item}`)}
+              {count === null || count === 0 ? null : (
+                <span className={styles.count} data-alert={item === 'doctor' || undefined}>
+                  <span className={styles.visuallyHidden}>(</span>{count}<span className={styles.visuallyHidden}>)</span>
+                </span>
+              )}
             </button>
-          ))}
-        </div>
-        <Button disabled={busy} onClick={() => void store.inspect()} size="sm" type="button" variant="outline">
-          {operation.status === 'inspecting'
-            ? <LoadingIcon data-icon="inline-start" />
-            : <RefreshCw aria-hidden="true" data-icon="inline-start" />}
-          {t('refresh')}
-        </Button>
+          );
+        })}
       </div>
-      {progress !== null ? <p className={styles.muted} role="status">{progress}</p> : null}
-      {failure !== null ? (
+      {progress === null ? null : (
+        <p className={styles.progress} role="status">
+          <LoadingIcon data-icon="inline-start" />
+          {progress}
+        </p>
+      )}
+      {failure === null ? null : (
         <Notice
           action={<CopyDiagnosticsButton report={formatWorkshopLocalPreviewFailureDetails([failure.diagnostic])} />}
           onDismiss={store.dismissFailure}
@@ -499,17 +781,16 @@ export function TavernMigrationSection({
         >
           {presentWorkshopTavernActionError(failure.action, failure.error, locale)}
         </Notice>
-      ) : null}
-      {state.completed !== null ? <Notice role="status" tone="info">{t('completed')}</Notice> : null}
+      )}
+      {state.completed === null ? null : <Notice role="status" tone="info">{t('completed')}</Notice>}
       {inspection === null ? (
-        operation.status === 'inspecting' ? null : (
-          <div className={styles.recordActions}>
-            <p className={styles.muted}>{t('notInspected')}</p>
+        operation.status === 'inspecting' ? <LoadingRows label={t('inspecting')} /> : (
+          <ActionBar hint={t('notInspected')}>
             <Button disabled={busy} onClick={() => void store.inspect()} size="sm" type="button">{t('inspect')}</Button>
-          </div>
+          </ActionBar>
         )
       ) : (
-        <>
+        <div className={styles.view}>
           <CoverageNotices inspection={inspection} t={t} />
           {view === 'installations' ? <InstallationsView inspection={inspection} t={t} /> : null}
           {view === 'doctor' && doctor !== null ? (
@@ -517,18 +798,18 @@ export function TavernMigrationSection({
               busy={busy}
               doctor={doctor}
               inspection={inspection}
-              onDelete={(record) => prepare(
-                { kind: 'delete', handle: record.handle, worldbookName: record.worldbookName },
-                buildWorkshopDeleteRepairs(inspection, record.handle),
-              )}
+              onDelete={deleteRecord}
               onRepair={(option) => prepare({ kind: 'repair', keepHandle: option.keep?.handle ?? null }, option.repairs)}
               t={t}
             />
           ) : null}
           {view === 'migrate' && migration !== null ? (
             <MigrateView
-              blocked={migration.blocked}
               busy={busy}
+              inspection={inspection}
+              migration={migration}
+              onDeleteInstallation={deleteRecord}
+              onOpenRepair={() => setView('doctor')}
               onReview={(source) => {
                 if (bridge.status !== 'ready') return;
                 publishWorkshopMigrationHandoff({
@@ -539,11 +820,10 @@ export function TavernMigrationSection({
                 });
                 onNavigateToPreview?.();
               }}
-              sources={migration.sources}
               t={t}
             />
           ) : null}
-        </>
+        </div>
       )}
       <ConfirmDialog
         busy={operation.status === 'applying'}
@@ -574,6 +854,21 @@ export function TavernMigrationSection({
         }}
       />
     </div>
+  );
+}
+
+function CoverageNotices({ inspection, t }: Readonly<{ inspection: WorkshopTavernInstallationInspectionV1; t: Translate }>) {
+  const { coverage, omittedRecordCount } = inspection;
+  const notes = [
+    coverage.worldbooksComplete ? null : t('coverage.omittedWorldbooks', { count: coverage.omittedWorldbookCount }),
+    coverage.characterLinks === 'all-cards' ? null : t('coverage.linksCurrentOnly'),
+    omittedRecordCount === 0 ? null : t('coverage.omittedRecords', { count: omittedRecordCount }),
+  ].filter((note) => note !== null);
+  if (notes.length === 0) return null;
+  return (
+    <Notice title={t('coverage.title')} tone="warning">
+      {notes.map((note) => <p key={note}>{note}</p>)}
+    </Notice>
   );
 }
 

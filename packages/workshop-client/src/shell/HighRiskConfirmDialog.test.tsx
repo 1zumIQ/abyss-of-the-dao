@@ -43,6 +43,8 @@ describe('HighRiskConfirmDialog', () => {
     ]) {
       expect(dialog).toHaveAccessibleDescription(expect.stringContaining(detail));
     }
+    // English sentences are separated; Chinese ones run together.
+    expect(dialog).toHaveAccessibleDescription(expect.stringContaining('. Consequence:'));
   });
 
   it('requires the explicit confirmation action and reports cancellation separately', () => {

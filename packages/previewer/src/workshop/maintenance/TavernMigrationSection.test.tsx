@@ -119,7 +119,7 @@ describe('Settings › Migration section', () => {
     expect(fake.inspectInstallations).not.toHaveBeenCalled();
   });
 
-  it('lists installations with status, owner, the current card and their packages', async () => {
+  it('lists installations by card with status, owner and their packages', async () => {
     const unreadable = record('unread_01234', {
       status: 'unreadable',
       reasons: ['worldbook-unreadable'],
@@ -135,21 +135,23 @@ describe('Settings › Migration section', () => {
       coverage: { worldbooksComplete: false, omittedWorldbookCount: 2, characterLinks: 'current-card' },
     });
 
-    const items = await screen.findAllByRole('listitem', { name: undefined });
-    const bound = items.find((item) => item.textContent?.includes('bound_012345'))!;
-    expect(within(bound).getByText('Connected')).toBeInTheDocument();
-    expect(within(bound).getByText('This card')).toBeInTheDocument();
-    expect(within(bound).getByText('Owner: this card (Alice)')).toBeInTheDocument();
-    expect(within(bound).getByRole('list', { name: 'Extensions' })).toHaveTextContent('One 1.0.0');
-    expect(screen.getByText('Owner: Bob')).toBeInTheDocument();
-    expect(screen.getByText('Unreadable')).toBeInTheDocument();
-    expect(screen.getByText('This worldbook could not be read.')).toBeInTheDocument();
+    const thisCard = await screen.findByRole('region', { name: 'This card' });
+    const [bound] = within(thisCard).getAllByRole('listitem');
+    expect(within(bound!).getByText('Connected')).toBeInTheDocument();
+    expect(within(bound!).getByText('This card')).toBeInTheDocument();
+    expect(within(bound!).getByText('DaoYuan Workshop · bound_012345')).toBeInTheDocument();
+    expect(within(bound!).getByRole('list', { name: 'Extensions' })).toHaveTextContent('One1.0.0');
+    const others = screen.getByRole('region', { name: 'Other Workshop worldbooks' });
+    expect(within(others).getByText('Bob')).toBeInTheDocument();
+    expect(within(others).getByText('Unreadable')).toBeInTheDocument();
+    expect(within(others).getByText('This worldbook could not be read.')).toBeInTheDocument();
     expect(screen.getByText(/2 Workshop worldbooks could not be listed/)).toBeInTheDocument();
     expect(screen.getByText(/Other characters’ links could not be read/)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Installations' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByText('Workshop installation connected · Extensions: 1')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Installations/ })).toHaveAttribute('aria-pressed', 'true');
   });
 
-  it('keeps one of several candidates with a complete repair set and confirms its summary', async () => {
+  it('keeps the chosen candidate with a complete repair set and confirms its summary', async () => {
     const linked = record('linked_01234', { status: 'ambiguous', reasons: ['multiple-candidates'], actions: ['detach'] });
     const unlinked = record('unlinked_012', {
       status: 'ambiguous',
@@ -160,11 +162,15 @@ describe('Settings › Migration section', () => {
     const { fake } = renderSection(inspection([linked, unlinked]));
     await screen.findByText('DaoYuan Workshop · linked_01234');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Repair' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Repair/ }));
+    const choices = screen.getByRole('radiogroup', { name: 'Choose the installation to keep' });
     expect(screen.getByText(/The others are released: their claim is removed, ledger and entries kept./))
       .toBeInTheDocument();
+    const keep = screen.getByRole('button', { name: 'Keep selected installation' });
+    expect(keep).toBeDisabled();
+    fireEvent.click(within(choices).getByRole('radio', { name: 'Keep DaoYuan Workshop · unlinked_012' }));
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Keep DaoYuan Workshop · unlinked_012' }));
+      fireEvent.click(keep);
     });
 
     expect(fake.prepareMaintenance).toHaveBeenCalledWith('inspection_0123456789', [
@@ -177,10 +183,10 @@ describe('Settings › Migration section', () => {
       fireEvent.click(within(dialog).getByRole('button', { name: 'Apply repair' }));
     });
     expect(fake.applyMaintenance).toHaveBeenCalledWith('preview_0123456789', 'c'.repeat(64), expect.any(Function));
-    expect(await screen.findByText(/Repair completed/)).toBeInTheDocument();
+    expect(await screen.findByText(/Changes saved/)).toBeInTheDocument();
   });
 
-  it('confirms a deletion as irreversible and warns about undetectable primary use', async () => {
+  it('confirms a deletion as irreversible', async () => {
     const released = record('detached_012', {
       status: 'detached',
       owner: { relation: 'none', displayName: null, linkedByCurrentCard: false, linkingCardCount: 0 },
@@ -188,8 +194,10 @@ describe('Settings › Migration section', () => {
     });
     const { fake } = renderSection(inspection([released]));
     await screen.findByText('DaoYuan Workshop · detached_012');
-    fireEvent.click(screen.getByRole('button', { name: 'Repair' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Repair/ }));
+    expect(screen.getByText('Everything is in order')).toBeInTheDocument();
 
+    fireEvent.click(screen.getByText('Delete worldbooks'));
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Delete DaoYuan Workshop · detached_012' }));
     });
@@ -210,7 +218,7 @@ describe('Settings › Migration section', () => {
     });
     const { onNavigateToPreview } = renderSection(inspection([source]));
     await screen.findByText('DaoYuan Workshop · source_01234');
-    fireEvent.click(screen.getByRole('button', { name: 'Migrate' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Migrate/ }));
 
     expect(screen.getByRole('button', { name: 'Review in local preview' })).toBeDisabled();
     fireEvent.click(screen.getByRole('radio', { name: /Bob/ }));
@@ -225,11 +233,22 @@ describe('Settings › Migration section', () => {
     });
   });
 
-  it('blocks migration while the current card already has an installation', async () => {
-    renderSection(inspection([record('bound_012345')], 'bound_012345'));
+  it('offers deleting the current installation before a migration', async () => {
+    const source = record('source_01234', {
+      owner: { relation: 'other', displayName: 'Bob', linkedByCurrentCard: false, linkingCardCount: 1 },
+    });
+    const { fake } = renderSection(inspection([record('bound_012345', { actions: ['delete'] }), source], 'bound_012345'));
     await screen.findByText('DaoYuan Workshop · bound_012345');
-    fireEvent.click(screen.getByRole('button', { name: 'Migrate' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Migrate/ }));
+
     expect(screen.getByText(/already has a Workshop installation/)).toBeInTheDocument();
-    expect(screen.queryByRole('radio')).not.toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: /Bob/ })).toBeDisabled();
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Delete current installation' }));
+    });
+    expect(fake.prepareMaintenance).toHaveBeenCalledWith('inspection_0123456789', [
+      { op: 'delete', handle: 'bound_012345' },
+    ]);
+    expect(await screen.findByRole('dialog', { name: 'Delete Workshop worldbook' })).toBeInTheDocument();
   });
 });
