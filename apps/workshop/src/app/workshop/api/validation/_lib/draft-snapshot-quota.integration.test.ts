@@ -25,8 +25,8 @@ import { encodeValidationSnapshot, sha256CanonicalJson } from '@daoyuan/validati
 import { createDrizzleWorkshopValidationPersistence } from '@daoyuan/validation/server/drizzle-persistence';
 import {
   createValidTrustedCatalog,
-  createValidValidationDraft,
-  createValidValidationSnapshot,
+  createValidStoredValidationSnapshot,
+  createTestEntryContentStore,
   validationTestIds,
 } from '@daoyuan/domain/submission/testing/validation-fixtures';
 import { readMaterializedAuthoringDraft } from '@daoyuan/editor/drafts/drizzle-draft-slices';
@@ -59,7 +59,7 @@ function transaction<T>(operation: (tx: WorkshopDatabaseTransaction) => Promise<
 }
 
 async function seedDraft(target: typeof current, slug: string) {
-  const envelope = authoringDraftCodec.encode(createValidValidationDraft());
+  const envelope = authoringDraftCodec.encode(createValidStoredValidationSnapshot().draft.data);
   const encoded = sha256CanonicalJson(envelope);
   const payloadBytes = Buffer.byteLength(encoded.canonicalJson);
   await transaction(async (tx) => {
@@ -95,7 +95,7 @@ async function insertSnapshot(
     `sha256:${index.toString(16).padStart(64, '0')}`
   );
   const encoded = encodeValidationSnapshot({
-    ...createValidValidationSnapshot({ catalog: historicalCatalog }),
+    ...createValidStoredValidationSnapshot({ catalog: historicalCatalog }),
     packageRecordId: target.packageRecordId,
     workItemId: target.workItemId,
     draftId: target.draftId,
@@ -198,6 +198,7 @@ describe('retained submission evidence across Draft validation and revision', ()
       validationRunId: execution.claim.validationRunId,
       snapshotId: execution.snapshotId, snapshotHash: execution.snapshotHash,
       snapshot: execution.snapshot, registry: activeWorkshopValidationRuleset,
+      entryContent: createTestEntryContentStore().resolver,
     });
     await expect(transaction((tx) => persistence.finalizeRun(tx, {
       execution, report,

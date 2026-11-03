@@ -109,6 +109,7 @@ export default {
       'workshop-governance.identity.server',
     ],
     'review.content-diff': [
+      'domain.entry-content.resource',
       'database.workshop.schema',
       'domain.content-diff',
       'domain.entry-content',

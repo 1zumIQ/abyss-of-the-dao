@@ -26,6 +26,11 @@ const privateImagePathInputSchema = z.strictObject({
   sha256: sha256Schema,
 });
 
+const privateEntryContentPathInputSchema = z.strictObject({
+  packageRecordId: storageIdentitySchema,
+  sha256: sha256Schema,
+});
+
 const releasePathInputSchema = z.strictObject({
   packageRecordId: storageIdentitySchema,
   version: releaseVersionSchema,
@@ -125,6 +130,18 @@ export function buildPrivateImageBlobPathname(
   return asServerOwnedPathname(
     `packages/${packageRecordId}/drafts/${draftId}/assets/${privateObjectId}/${sha256}.webp`,
   );
+}
+
+/**
+ * Regex/script entry content is content-addressed within its package, so
+ * equal canonical bytes share one object across entries, snapshots and
+ * versions of that package.
+ */
+export function buildPrivateEntryContentBlobPathname(
+  input: z.input<typeof privateEntryContentPathInputSchema>,
+): ServerOwnedBlobPathname {
+  const { packageRecordId, sha256 } = privateEntryContentPathInputSchema.parse(input);
+  return asServerOwnedPathname(`packages/${packageRecordId}/entry-content/${sha256}.json`);
 }
 
 /** Published image path required by the signed release manifest contract. */

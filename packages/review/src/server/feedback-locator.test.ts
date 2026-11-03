@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  authoringDraftDataSchema,
+  materializedAuthoringDraftDataSchema,
 } from '@daoyuan/domain/mod-content';
 import {
   validationLocatorSchemaV1,
 } from '@daoyuan/rules/findings';
 import {
   projectValidationSnapshotToSubmissionContent,
-  type SubmissionContentData,
+  type StoredSubmissionContentData,
 } from '@daoyuan/domain/submission/content';
 
 import { resolveReviewFeedbackLocator } from './feedback-locator';
@@ -18,10 +18,14 @@ import {
   reviewPrivateAssetSource,
   reviewTestIds,
 } from './test-fixtures';
+import { createStoredSubmissionContent } from '@daoyuan/domain/submission/testing/validation-fixtures';
 
-function contentFixture(): SubmissionContentData {
+/** The stored form of test content: Regex/script bodies move to test resources. */
+const storedReviewContent = (content: Parameters<typeof createStoredSubmissionContent>[0]) => createStoredSubmissionContent(content).content;
+
+function contentFixture(): StoredSubmissionContentData {
   const assetSource = reviewPrivateAssetSource();
-  const draft = authoringDraftDataSchema.parse({
+  const draft = materializedAuthoringDraftDataSchema.parse({
     ...createReviewTestDraft(),
     conflicts: { 'dlc:daoyuan.rain': '^1.0.0' },
     readme: 'Snow\nfield',
@@ -50,7 +54,7 @@ function contentFixture(): SubmissionContentData {
     }),
   );
   if (!projection.success) throw new Error('Expected a valid submission fixture');
-  return projection.data;
+  return storedReviewContent(projection.data);
 }
 
 function locator(value: unknown) {
@@ -156,7 +160,7 @@ describe('review feedback locator resolution', () => {
   it('rejects a README locator when the submission has no README', () => {
     const projection = projectValidationSnapshotToSubmissionContent(createReviewTestSnapshot());
     if (!projection.success) throw new Error('Expected a valid submission fixture');
-    expect(resolveReviewFeedbackLocator(projection.data, locator({
+    expect(resolveReviewFeedbackLocator(storedReviewContent(projection.data), locator({
       area: 'readme',
       target: { kind: 'file', path: 'README.md' },
     }))).toEqual({ ok: false, reason: 'target_not_found' });

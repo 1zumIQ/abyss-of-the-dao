@@ -32,6 +32,7 @@ export default {
       'workshop-governance.identity.server',
     ],
     'validation.server': [
+      'domain.entry-content.resource',
       'assets.server',
       'database.workshop.cleanup-outbox',
       'database.workshop.contract',

@@ -60,7 +60,7 @@ describe('authoring draft storage encoding', () => {
   it('encodes only the current versioned envelope', () => {
     const encoded = encodeAuthoringDraftForStorage(draft);
     expect(encoded.envelope).toEqual({
-      schemaVersion: 3,
+      schemaVersion: 4,
       data: draft,
     });
     expect(decodeAuthoringDraftFromStorage(encoded.envelope, encoded).data).toEqual(draft);
@@ -101,7 +101,7 @@ describe('authoring draft storage encoding', () => {
   });
 
   it('fails closed on unknown future versions after wire verification', () => {
-    const futureEnvelope = { schemaVersion: 4, data: draft };
+    const futureEnvelope = { schemaVersion: 5, data: draft };
 
     expect(() => decodeAuthoringDraftFromStorage(
       futureEnvelope,

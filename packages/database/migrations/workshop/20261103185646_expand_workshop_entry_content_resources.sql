@@ -85,7 +85,7 @@ ALTER TABLE "workshop_image_upload_intents" ADD CONSTRAINT "workshop_upload_inte
         and "workshop_image_upload_intents"."declared_media_type" in ('image/jpeg', 'image/png', 'image/webp'))
       or ("workshop_image_upload_intents"."resource_kind" in ('regex_entry', 'script_entry')
         and "workshop_image_upload_intents"."declared_byte_length" between 1
-          and 1048576
+          and 3145728
         and "workshop_image_upload_intents"."declared_media_type"
           = 'application/json')) is true);--> statement-breakpoint
 ALTER TABLE "workshop_image_upload_intents" ADD CONSTRAINT "workshop_upload_intents_kind_reserved_bytes" CHECK ((("workshop_image_upload_intents"."resource_kind" = 'image' and (
@@ -165,7 +165,7 @@ ALTER TABLE "workshop_private_image_objects" ADD CONSTRAINT "workshop_private_im
         and "workshop_private_image_objects"."height" is null
         and "workshop_private_image_objects"."blur_data_url" is null
         and "workshop_private_image_objects"."byte_length" between 1
-          and 1048576
+          and 3145728
         and "workshop_private_image_objects"."entry_content_version" >= 1)) is true);--> statement-breakpoint
 CREATE OR REPLACE FUNCTION public.workshop_guard_image_upload_intent_update()
  RETURNS trigger

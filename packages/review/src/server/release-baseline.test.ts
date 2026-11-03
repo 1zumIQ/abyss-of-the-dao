@@ -7,7 +7,7 @@ import {
 import {
   projectValidationSnapshotToSubmissionContent,
   submissionContentCodec,
-  submissionContentDataSchema,
+  storedSubmissionContentDataSchema,
   submissionContentDataSchemaV1,
 } from '@daoyuan/domain/submission/content';
 
@@ -20,6 +20,10 @@ import {
   createReviewTestSnapshot,
   reviewTestIds,
 } from './test-fixtures';
+import { createStoredSubmissionContent } from '@daoyuan/domain/submission/testing/validation-fixtures';
+
+/** The stored form of test content: Regex/script bodies move to test resources. */
+const storedReviewContent = (content: Parameters<typeof createStoredSubmissionContent>[0]) => createStoredSubmissionContent(content).content;
 
 const releaseId = '019b1022-8a8e-7a86-96e8-3d458ac37901';
 const submissionId = '019b1022-8a8e-7a86-96e8-3d458ac37902';
@@ -30,7 +34,7 @@ const projected = projectValidationSnapshotToSubmissionContent(
 );
 if (!projected.success) throw new TypeError('Expected a valid baseline fixture');
 
-const content = submissionContentDataSchema.parse({
+const content = storedSubmissionContentDataSchema.parse({
   ...projected.data,
   assets: Object.fromEntries(Object.entries(projected.data.assets).map(
     ([assetId, asset]) => [assetId, {
@@ -59,7 +63,7 @@ const snapshotEnvelope = packageReleaseAuthoringSnapshotCodec.encode({
   sourceSubmissionId: submissionId,
   sourceContentHash,
   environment: 'preview',
-  content: submissionContentCodec.encode(content),
+  content: submissionContentCodec.encode(storedReviewContent(content)),
 });
 
 function row(envelope: unknown = snapshotEnvelope) {

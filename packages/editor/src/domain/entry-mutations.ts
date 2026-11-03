@@ -6,6 +6,7 @@ import {
   draftEntrySchemaV1,
   entryIdSchema,
   projectDraftEntryPlatformIdentity,
+  type AuthoringDraftEntry,
   type ReadonlyAuthoringDraftData,
 } from '@daoyuan/domain/mod-content';
 import {
@@ -16,6 +17,11 @@ import {
   type WorkshopDraftEntry,
   type WorkshopEntryContentVersion,
 } from '@daoyuan/domain/entry-content';
+import {
+  isWorkshopEntryResourceKind,
+  isWorkshopEntryResourceReference,
+  type WorkshopEntryResourceReference,
+} from '@daoyuan/domain/entry-content/resource';
 import {
   isWorkshopEntityEntry,
   WORKSHOP_ENTRY_ORDERING_KEYS,
@@ -55,9 +61,31 @@ const draftMutationAddressSchemaV1 = draftMutationBodySchemaV1.extend({
  * Entry command V2 names its entry-content version (`contentVersion`); its
  * kinds, entry bodies and entry orderings are that version's. V1 bodies keep
  * their meaning as entry-content 1: they cannot name a later kind and their
- * reorder leaves later orderings unchanged. Writers send V2.
+ * reorder leaves later orderings unchanged.
+ *
+ * V3 moves Regex/script content to resources: its create, update and import
+ * bodies carry only Worldbook/Character content, and Regex/script entries
+ * change through resource attachment and the metadata command. V1/V2 bodies
+ * that name a Regex/script body are rejected explicitly rather than ignored.
+ * Writers send V3.
  */
-export const WorkshopAuthoringEntryCommandSchemaVersion = 2 as const;
+export const WorkshopAuthoringEntryCommandSchemaVersion = 3 as const;
+const WorkshopAuthoringEntryCommandSchemaVersionV2 = 2 as const;
+
+/** Inline-content kinds of an entry-content version, as V3 bodies admit. */
+function inlineEntryKindSchemaAt(version: WorkshopEntryContentVersion) {
+  const kinds = workshopEntryKindSchemaAt(version);
+  return kinds.exclude(kinds.options.filter(isWorkshopEntryResourceKind) as never);
+}
+
+function requireInlineEntryKind(type: string): void {
+  if (isWorkshopEntryResourceKind(type)) {
+    throw new WorkshopAuthoringError(
+      'ENTRY_CONTENT_RESOURCE_REQUIRED',
+      'Regex and script entries are created and replaced from uploaded resources',
+    );
+  }
+}
 
 const noAddress = {} as const;
 const draftAddressShape = { draftId: workshopDraftIdSchema } as const;
@@ -89,12 +117,24 @@ const createDraftEntryBodySchemaV1 = createEnvelopeSchema(
   z.discriminatedUnion('type', [createEntityEntryDataSchemaV1, createRegexEntryDataSchemaV1]),
 );
 const createDraftEntryBodySchemaV2 = createEnvelopeSchema(
-  WorkshopAuthoringEntryCommandSchemaVersion,
+  WorkshopAuthoringEntryCommandSchemaVersionV2,
   byWorkshopEntryContentVersion(createDraftEntryDataSchemaAt),
+);
+function createInlineDraftEntryDataSchemaAt(version: WorkshopEntryContentVersion) {
+  return draftMutationBodySchemaV1.extend({
+    contentVersion: z.literal(version),
+    type: inlineEntryKindSchemaAt(version),
+    label: workshopDymodEntityDisplayNameSchemaV1,
+  });
+}
+const createDraftEntryBodySchemaV3 = createEnvelopeSchema(
+  WorkshopAuthoringEntryCommandSchemaVersion,
+  byWorkshopEntryContentVersion(createInlineDraftEntryDataSchemaAt),
 );
 export const createDraftEntryBodySchema = z.union([
   createDraftEntryBodySchemaV1,
   createDraftEntryBodySchemaV2,
+  createDraftEntryBodySchemaV3,
 ]);
 
 export const createDraftEntryCommandSchema = z.union([
@@ -106,8 +146,12 @@ export const createDraftEntryCommandSchema = z.union([
     ]),
   ),
   createEnvelopeSchema(
-    WorkshopAuthoringEntryCommandSchemaVersion,
+    WorkshopAuthoringEntryCommandSchemaVersionV2,
     byWorkshopEntryContentVersion((version) => createDraftEntryDataSchemaAt(version).safeExtend(draftAddressShape)),
+  ),
+  createEnvelopeSchema(
+    WorkshopAuthoringEntryCommandSchemaVersion,
+    byWorkshopEntryContentVersion((version) => createInlineDraftEntryDataSchemaAt(version).safeExtend(draftAddressShape)),
   ),
 ]);
 
@@ -125,11 +169,26 @@ function updateDraftEntryDataSchemaAt<Address extends z.ZodRawShape>(
   });
 }
 
+/** V3 replaces only inline Worldbook/Character content. */
+function updateInlineDraftEntryDataSchemaAt<Address extends z.ZodRawShape>(
+  version: WorkshopEntryContentVersion,
+  address: Address,
+) {
+  return updateDraftEntryDataSchemaAt(version, address).refine(
+    (input) => !isWorkshopEntryResourceKind((input as { entry: { type: string } }).entry.type),
+    { path: ['entry', 'type'], message: 'Regex and script content changes by replacing its resource' },
+  );
+}
+
 export const updateDraftEntryBodySchema = z.union([
   createEnvelopeSchema(WorkshopAuthoringCommandSchemaVersion, updateDraftEntryBodyDataSchemaV1),
   createEnvelopeSchema(
-    WorkshopAuthoringEntryCommandSchemaVersion,
+    WorkshopAuthoringEntryCommandSchemaVersionV2,
     byWorkshopEntryContentVersion((version) => updateDraftEntryDataSchemaAt(version, noAddress)),
+  ),
+  createEnvelopeSchema(
+    WorkshopAuthoringEntryCommandSchemaVersion,
+    byWorkshopEntryContentVersion((version) => updateInlineDraftEntryDataSchemaAt(version, noAddress) as never),
   ),
 ]);
 
@@ -144,10 +203,40 @@ export const updateDraftEntryCommandSchema = z.union([
     updateDraftEntryBodyDataSchemaV1.extend(entryAddressShape),
   ),
   createEnvelopeSchema(
-    WorkshopAuthoringEntryCommandSchemaVersion,
+    WorkshopAuthoringEntryCommandSchemaVersionV2,
     byWorkshopEntryContentVersion((version) => updateDraftEntryDataSchemaAt(version, entryAddressShape)),
   ),
+  createEnvelopeSchema(
+    WorkshopAuthoringEntryCommandSchemaVersion,
+    byWorkshopEntryContentVersion((version) => updateInlineDraftEntryDataSchemaAt(version, entryAddressShape) as never),
+  ),
 ]);
+
+/** V3 metadata of a Regex/script entry; its resource is neither read nor rewritten. */
+const updateDraftEntryMetadataDataSchemaV3 = draftMutationBodySchemaV1.extend({
+  name: entryLabelSchema.optional(),
+  enabled: z.boolean().optional(),
+}).refine(
+  ({ name, enabled }) => name !== undefined || enabled !== undefined,
+  'A metadata update must change the name or the default switch',
+);
+
+export const updateDraftEntryMetadataBodySchemaV3 = createEnvelopeSchema(
+  WorkshopAuthoringEntryCommandSchemaVersion,
+  updateDraftEntryMetadataDataSchemaV3,
+);
+
+export const updateDraftEntryMetadataCommandSchemaV3 = createEnvelopeSchema(
+  WorkshopAuthoringEntryCommandSchemaVersion,
+  draftMutationBodySchemaV1.extend({
+    ...entryAddressShape,
+    name: entryLabelSchema.optional(),
+    enabled: z.boolean().optional(),
+  }).refine(
+    ({ name, enabled }) => name !== undefined || enabled !== undefined,
+    'A metadata update must change the name or the default switch',
+  ),
+);
 
 const convertDraftEntryBodyDataSchemaV1 = draftMutationBodySchemaV1.extend({
   targetType: z.enum(['worldbook', 'character']),
@@ -216,12 +305,15 @@ function reorderDraftEntriesDataSchemaAt<Address extends z.ZodRawShape>(
   });
 }
 
+/** A V3 reorder has the V2 shape. */
 export const reorderDraftEntriesBodySchema = z.union([
   createEnvelopeSchema(WorkshopAuthoringCommandSchemaVersion, reorderDraftEntriesBodyDataSchemaV1),
-  createEnvelopeSchema(
-    WorkshopAuthoringEntryCommandSchemaVersion,
-    byWorkshopEntryContentVersion((version) => reorderDraftEntriesDataSchemaAt(version, noAddress)),
-  ),
+  ...[WorkshopAuthoringEntryCommandSchemaVersionV2, WorkshopAuthoringEntryCommandSchemaVersion].map((schemaVersion) => (
+    createEnvelopeSchema(
+      schemaVersion,
+      byWorkshopEntryContentVersion((version) => reorderDraftEntriesDataSchemaAt(version, noAddress)),
+    )
+  )),
 ]);
 
 export const reorderDraftEntriesCommandSchema = z.union([
@@ -229,10 +321,12 @@ export const reorderDraftEntriesCommandSchema = z.union([
     WorkshopAuthoringCommandSchemaVersion,
     reorderDraftEntriesBodyDataSchemaV1.extend(draftAddressShape),
   ),
-  createEnvelopeSchema(
-    WorkshopAuthoringEntryCommandSchemaVersion,
-    byWorkshopEntryContentVersion((version) => reorderDraftEntriesDataSchemaAt(version, draftAddressShape)),
-  ),
+  ...[WorkshopAuthoringEntryCommandSchemaVersionV2, WorkshopAuthoringEntryCommandSchemaVersion].map((schemaVersion) => (
+    createEnvelopeSchema(
+      schemaVersion,
+      byWorkshopEntryContentVersion((version) => reorderDraftEntriesDataSchemaAt(version, draftAddressShape)),
+    )
+  )),
 ]);
 
 const importDraftEntriesBodyDataSchemaV1 = draftMutationBodySchemaV1.extend({
@@ -254,11 +348,27 @@ function importDraftEntriesDataSchemaAt<Address extends z.ZodRawShape>(
   });
 }
 
+/** V3 imports only inline Worldbook/Character candidates; resources attach one by one. */
+function importInlineDraftEntriesDataSchemaAt<Address extends z.ZodRawShape>(
+  version: WorkshopEntryContentVersion,
+  address: Address,
+) {
+  return importDraftEntriesDataSchemaAt(version, address).refine(
+    (input) => (input as { entries: readonly { type: string }[] }).entries
+      .every((entry) => !isWorkshopEntryResourceKind(entry.type)),
+    { path: ['entries'], message: 'Regex and script entries are imported as uploaded resources' },
+  );
+}
+
 export const importDraftEntriesBodySchema = z.union([
   createEnvelopeSchema(WorkshopAuthoringCommandSchemaVersion, importDraftEntriesBodyDataSchemaV1),
   createEnvelopeSchema(
-    WorkshopAuthoringEntryCommandSchemaVersion,
+    WorkshopAuthoringEntryCommandSchemaVersionV2,
     byWorkshopEntryContentVersion((version) => importDraftEntriesDataSchemaAt(version, noAddress)),
+  ),
+  createEnvelopeSchema(
+    WorkshopAuthoringEntryCommandSchemaVersion,
+    byWorkshopEntryContentVersion((version) => importInlineDraftEntriesDataSchemaAt(version, noAddress) as never),
   ),
 ]);
 
@@ -268,8 +378,12 @@ export const importDraftEntriesCommandSchema = z.union([
     importDraftEntriesBodyDataSchemaV1.extend(draftAddressShape),
   ),
   createEnvelopeSchema(
-    WorkshopAuthoringEntryCommandSchemaVersion,
+    WorkshopAuthoringEntryCommandSchemaVersionV2,
     byWorkshopEntryContentVersion((version) => importDraftEntriesDataSchemaAt(version, draftAddressShape)),
+  ),
+  createEnvelopeSchema(
+    WorkshopAuthoringEntryCommandSchemaVersion,
+    byWorkshopEntryContentVersion((version) => importInlineDraftEntriesDataSchemaAt(version, draftAddressShape) as never),
   ),
 ]);
 
@@ -285,6 +399,7 @@ export type DeleteDraftEntriesCommandV1 = z.infer<typeof deleteDraftEntriesComma
 export type DisableEntryRecursionCommandV1 = z.infer<typeof disableEntryRecursionCommandSchemaV1>;
 export type ReorderDraftEntriesCommand = z.infer<typeof reorderDraftEntriesCommandSchema>;
 export type ImportDraftEntriesCommand = z.infer<typeof importDraftEntriesCommandSchema>;
+export type UpdateDraftEntryMetadataCommandV3 = z.infer<typeof updateDraftEntryMetadataCommandSchemaV3>;
 export type CreatedDraftEntry = z.infer<typeof createdDraftEntrySchemaV1>;
 
 export type { DraftEntryIdentityFactory };
@@ -321,6 +436,7 @@ export function importDraftEntries(
     if (localId !== null) usedLocalIds.add(localId);
   }
 
+  for (const candidate of input.entries) requireInlineEntryKind(candidate.type);
   const createdEntryIds: string[] = [];
   for (const candidate of input.entries) {
     const entryId = entryIdSchema.parse(identities.entryId());
@@ -331,8 +447,8 @@ export function importDraftEntries(
       );
     }
     reservedEntryIds.add(entryId);
-    const entry: WorkshopDraftEntry = editorEntryKind(candidate.type)
-      .importCandidate!(candidate, { usedLocalIds, identities });
+    const entry = editorEntryKind(candidate.type)
+      .importCandidate!(candidate, { usedLocalIds, identities }) as AuthoringDraftEntry;
     entries[entryId] = entry;
     createdEntryIds.push(entryId);
     ordering[workshopEntryOrderingKey(entry.type)].push(entryId);
@@ -355,7 +471,7 @@ export function withDerivedEntryFields(entry: WorkshopDraftEntry): WorkshopDraft
 }
 
 /** Close recursive activation for one entry; Regex and Script entries pass through unchanged. */
-export function withEntryRecursionDisabled<Entry extends WorkshopDraftEntry>(entry: Entry): Entry {
+export function withEntryRecursionDisabled<Entry extends WorkshopDraftEntry | AuthoringDraftEntry>(entry: Entry): Entry {
   if (!isWorkshopEntityEntry(entry)) return entry;
   const { exclude_recursion, prevent_recursion } = entry.content.worldbook.extensions;
   if (exclude_recursion === true && prevent_recursion === true) return entry;
@@ -380,17 +496,18 @@ export function createDraftEntry(
   input: Readonly<{ type: WorkshopDraftEntry['type']; label: string }>,
   identities: DraftEntryIdentityFactory,
 ): Readonly<{ draft: ReadonlyAuthoringDraftData; entryId: string }> {
+  requireInlineEntryKind(input.type);
   const entryId = entryIdSchema.parse(identities.entryId());
   if (entryId in current.entries) {
     throw new WorkshopAuthoringError('ENTRY_IDENTITY_CHANGED', 'Entry identity already exists');
   }
-  const entry = editorEntryKind(input.type).create({ current, label: input.label, identities });
+  const entry = editorEntryKind(input.type).create!({ current, label: input.label, identities }) as AuthoringDraftEntry;
   const orderingKey = workshopEntryOrderingKey(input.type);
   return Object.freeze({
     entryId,
     draft: {
       ...current,
-      entries: { ...current.entries, [entryId]: withDerivedEntryFields(entry) },
+      entries: { ...current.entries, [entryId]: withDerivedEntryFields(entry as WorkshopDraftEntry) as AuthoringDraftEntry },
       ordering: {
         ...current.ordering,
         [orderingKey]: [...current.ordering[orderingKey], entryId],
@@ -408,6 +525,8 @@ export function updateDraftEntry(
   if (!currentEntry) {
     throw new WorkshopAuthoringError('ENTRY_NOT_FOUND', 'The Draft entry does not exist');
   }
+  requireInlineEntryKind(currentEntry.type);
+  requireInlineEntryKind(nextEntry.type);
   const previousIdentity = projectDraftEntryPlatformIdentity(currentEntry);
   const nextIdentity = projectDraftEntryPlatformIdentity(nextEntry);
   if (
@@ -421,7 +540,40 @@ export function updateDraftEntry(
   }
   return {
     ...current,
-    entries: { ...current.entries, [entryId]: nextEntry },
+    entries: { ...current.entries, [entryId]: nextEntry as AuthoringDraftEntry },
+  };
+}
+
+/**
+ * Changes a Regex/script entry's effective name or default switch. The
+ * reference owns this metadata, so the resource is neither read nor written.
+ */
+export function updateDraftEntryMetadata(
+  current: ReadonlyAuthoringDraftData,
+  entryId: string,
+  patch: Readonly<{ name?: string; enabled?: boolean }>,
+): ReadonlyAuthoringDraftData {
+  const entry = current.entries[entryId];
+  if (!entry) {
+    throw new WorkshopAuthoringError('ENTRY_NOT_FOUND', 'The Draft entry does not exist');
+  }
+  if (!isWorkshopEntryResourceReference(entry)) {
+    throw new WorkshopAuthoringError(
+      'ENTRY_CONVERSION_INVALID',
+      'Only Regex and script entries change through the metadata command',
+    );
+  }
+  const reference = entry as WorkshopEntryResourceReference;
+  return {
+    ...current,
+    entries: {
+      ...current.entries,
+      [entryId]: {
+        ...reference,
+        ...(patch.name === undefined ? {} : { name: patch.name }),
+        ...(patch.enabled === undefined ? {} : { enabled: patch.enabled }),
+      },
+    },
   };
 }
 
@@ -441,14 +593,14 @@ export function convertDraftEntry(
     );
   }
 
-  const converted: WorkshopDraftEntry = {
+  const converted = {
     type: conversion.targetType,
     content: entry.content,
-  };
+  } as WorkshopDraftEntry;
 
   return {
     ...current,
-    entries: { ...current.entries, [entryId]: withDerivedEntryFields(converted) },
+    entries: { ...current.entries, [entryId]: withDerivedEntryFields(converted) as AuthoringDraftEntry },
   };
 }
 

@@ -14,6 +14,8 @@ import {
   type DeletedUnpublishedPackage,
 } from '@daoyuan/editor/authoring/domain';
 import { transitionDisposablePrivateImageToPendingDelete } from '@daoyuan/assets/server/private-image-gc-transition';
+import { syncDraftEntryContentReferences } from '@daoyuan/assets/server/drizzle-entry-content-references';
+import { collectDraftEntryContentSources } from '@daoyuan/domain/mod-content/draft';
 import {
   packageVersionSchema,
   type AuthoringDraftSliceAddressV2,
@@ -328,6 +330,14 @@ export async function persistNextVersionDraft(
         : 0,
     });
 
+    // The new Draft inherits the release's resource bindings by reference;
+    // no content is fetched or uploaded.
+    await syncDraftEntryContentReferences(savepoint, {
+      draftId: record.draftId,
+      packageRecordId: record.packageRecordId,
+      before: new Map(),
+      after: collectDraftEntryContentSources(projectedDraft),
+    });
     const value: CreatedNextVersionDraft = {
       packageRecordId: record.packageRecordId,
       packageId: lockedPackage.packageId,

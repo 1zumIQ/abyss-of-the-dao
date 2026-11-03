@@ -3,10 +3,13 @@ import assert from 'node:assert/strict';
 import {
   authoringDraftCodec,
   authoringDraftDataSchema,
+  materializedAuthoringDraftDataSchema,
 } from '@daoyuan/domain/mod-content';
 import {
   createValidTrustedCatalog,
   createValidValidationDraft,
+  createStoredValidationSnapshot,
+  createTestEntryContentStore,
   createValidValidationSnapshot,
   validationTestIds,
 } from '@daoyuan/domain/submission/testing/validation-fixtures';
@@ -53,7 +56,7 @@ async function seedFixture() {
   const baseDraft = createValidValidationDraft();
   const firstEntry = baseDraft.entries[validationTestIds.entryId];
   assert(firstEntry?.type === 'worldbook');
-  const draft = authoringDraftDataSchema.parse({
+  const draft = materializedAuthoringDraftDataSchema.parse({
     ...baseDraft,
     entries: Object.fromEntries(entryIds.map((entryId, index) => {
       const prefix = `inert-${index}-`;
@@ -76,10 +79,11 @@ async function seedFixture() {
     })),
     ordering: { ...baseDraft.ordering, worldbookOrder: entryIds },
   });
-  const draftEnvelope = authoringDraftCodec.encode(draft);
+  // Worldbook-only content is identical in its materialized and stored forms.
+  const draftEnvelope = authoringDraftCodec.encode(authoringDraftDataSchema.parse(draft));
   const { sha256: draftHash, payloadBytes: draftPayloadBytes } = canonicalJsonIdentity(draftEnvelope);
   const snapshot = {
-    ...createValidValidationSnapshot({ draft }),
+    ...createStoredValidationSnapshot(createValidValidationSnapshot({ draft })).snapshot,
     packageType: 'dlc' as const,
     packageId: 'dlc:daoyuan.snow',
   };
@@ -181,6 +185,7 @@ try {
     registry: activeWorkshopValidationRuleset,
     runTransaction: (operation) => transaction(operation),
     generateId: () => claimToken,
+    createEntryContentResolver: () => createTestEntryContentStore().resolver,
   });
   if (globalThis.gc) globalThis.gc();
   const settled = await service.executeValidationAttempt(

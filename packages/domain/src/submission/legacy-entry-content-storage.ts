@@ -1,0 +1,194 @@
+import {
+  isWorkshopEntryResourceKind,
+  type EntryContentResolver,
+  type EntryContentSourceV1,
+  type WorkshopEntryResourceMetadata,
+} from '@daoyuan/domain/entry-content/resource';
+
+/**
+ * Storage form of a frozen v1–v3 record after its Regex/script bodies moved
+ * to resources. Frozen records keep their recorded version, hash and length:
+ * only each moved entry's `content` value is replaced by a marker naming the
+ * resource that holds that exact value. Full readers reconstruct the original
+ * value before the historical hash check; narrow readers use the marker
+ * metadata without fetching. Current writers never produce markers.
+ */
+export const LEGACY_ENTRY_CONTENT_MARKER_KEY = '$daoyuanEntryContentResource';
+
+export type LegacyEntryContentMarkerSource = Readonly<{
+  privateObjectId: string;
+  blobId: string;
+  byteLength: number;
+}>;
+
+export type LegacyEntryContentMarker = Readonly<{
+  [LEGACY_ENTRY_CONTENT_MARKER_KEY]: LegacyEntryContentMarkerSource;
+  name: string;
+  enabled: boolean;
+  localId: string | null;
+}>;
+
+export function legacyEntryContentMarker(
+  source: LegacyEntryContentMarkerSource,
+  metadata: WorkshopEntryResourceMetadata,
+): LegacyEntryContentMarker {
+  return {
+    [LEGACY_ENTRY_CONTENT_MARKER_KEY]: {
+      privateObjectId: source.privateObjectId,
+      blobId: source.blobId,
+      byteLength: source.byteLength,
+    },
+    name: metadata.name,
+    enabled: metadata.enabled,
+    localId: metadata.localId,
+  };
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+export function isLegacyEntryContentMarker(value: unknown): value is LegacyEntryContentMarker {
+  return isRecord(value) && isRecord(value[LEGACY_ENTRY_CONTENT_MARKER_KEY]);
+}
+
+type MarkedEntry = Readonly<{ type: string; content: LegacyEntryContentMarker }>;
+
+function isMarkedEntry(value: unknown): value is MarkedEntry {
+  return isRecord(value)
+    && typeof value.type === 'string'
+    && isWorkshopEntryResourceKind(value.type)
+    && isLegacyEntryContentMarker(value.content);
+}
+
+/** Every marker in a stored record, in traversal order. */
+export function collectLegacyEntryContentMarkers(stored: unknown): readonly MarkedEntry[] {
+  const found: MarkedEntry[] = [];
+  const visit = (value: unknown): void => {
+    if (Array.isArray(value)) {
+      value.forEach(visit);
+    } else if (isMarkedEntry(value)) {
+      found.push(value);
+    } else if (isRecord(value)) {
+      Object.values(value).forEach(visit);
+    }
+  };
+  visit(stored);
+  return found;
+}
+
+export function hasLegacyEntryContentMarkers(stored: unknown): boolean {
+  return collectLegacyEntryContentMarkers(stored).length > 0;
+}
+
+function mapJson(value: unknown, map: (entry: MarkedEntry) => unknown): unknown {
+  if (Array.isArray(value)) return value.map((item) => mapJson(item, map));
+  if (isMarkedEntry(value)) return map(value);
+  if (!isRecord(value)) return value;
+  return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, mapJson(item, map)]));
+}
+
+/**
+ * The record's original value: each marker replaced by the exact content its
+ * resource holds. The caller then runs the record's historical hash check and
+ * decoder unchanged.
+ */
+export async function reconstructLegacyEntryContentRecord(
+  stored: unknown,
+  resolver: EntryContentResolver,
+): Promise<unknown> {
+  const markers = collectLegacyEntryContentMarkers(stored);
+  const resources = new Map(await Promise.all(markers.map(async ({ content }) => {
+    const source = content[LEGACY_ENTRY_CONTENT_MARKER_KEY];
+    return [`${source.privateObjectId}:${source.blobId}`, await resolver.read(source)] as const;
+  })));
+  return mapJson(stored, (entry) => {
+    const source = entry.content[LEGACY_ENTRY_CONTENT_MARKER_KEY];
+    const resource = resources.get(`${source.privateObjectId}:${source.blobId}`)!;
+    if (resource.type !== entry.type) {
+      throw new TypeError(`Legacy ${entry.type} entry resource holds ${resource.type} content`);
+    }
+    return { ...entry, content: resource.content };
+  });
+}
+
+export type LegacyEntryContentRecordLocation =
+  | 'submission_content'
+  | 'validation_snapshot'
+  | 'release_authoring_snapshot';
+
+type Envelope = Readonly<{ schemaVersion: number; data: Record<string, unknown> }>;
+
+function requireEnvelope(value: unknown): Envelope {
+  if (!isRecord(value) || typeof value.schemaVersion !== 'number' || !isRecord(value.data)) {
+    throw new TypeError('Legacy entry content record is not a versioned envelope');
+  }
+  return value as Envelope;
+}
+
+/**
+ * The shipped v1/v2 additions, applied at the JSON level: v1 gains the empty
+ * preset collection and v1/v2 the entry-content 1 tag that v3 records.
+ */
+function liftContentDataToV4(envelope: Envelope, source: (entry: MarkedEntry) => EntryContentSourceV1): Envelope {
+  if (envelope.schemaVersion > 3) return envelope;
+  let data = envelope.data;
+  if (envelope.schemaVersion === 1) {
+    data = {
+      ...data,
+      openingPresets: {},
+      ordering: { ...(data.ordering as Record<string, unknown>), openingPresetOrder: [] },
+    };
+  }
+  if (envelope.schemaVersion <= 2) data = { ...data, contentVersion: 1 };
+  return {
+    schemaVersion: 4,
+    data: mapJson(data, (entry) => {
+      const marker = entry.content;
+      return {
+        type: entry.type,
+        name: marker.name,
+        enabled: marker.enabled,
+        ...(entry.type === 'regex' ? { localId: marker.localId } : {}),
+        source: source(entry),
+      };
+    }) as Record<string, unknown>,
+  };
+}
+
+function draftPrivateSource(entry: MarkedEntry): EntryContentSourceV1 {
+  return { kind: 'draft_private', ...entry.content[LEGACY_ENTRY_CONTENT_MARKER_KEY] };
+}
+
+/**
+ * Projects a marked frozen record to its current-version envelope without
+ * fetching: markers become references bound to the same objects. Narrow and
+ * reference readers decode the result with the current codec; it is a read
+ * projection, never written back.
+ */
+export function normalizeLegacyEntryContentRecord(
+  location: LegacyEntryContentRecordLocation,
+  stored: unknown,
+): Envelope {
+  const outer = requireEnvelope(stored);
+  if (location === 'submission_content') return liftContentDataToV4(outer, draftPrivateSource);
+  if (location === 'validation_snapshot') {
+    return {
+      schemaVersion: Math.max(outer.schemaVersion, 4),
+      data: { ...outer.data, draft: liftContentDataToV4(requireEnvelope(outer.data.draft), draftPrivateSource) },
+    };
+  }
+  const releaseId = outer.data.releaseId;
+  if (typeof releaseId !== 'string') throw new TypeError('Legacy release authoring snapshot has no release ID');
+  return {
+    schemaVersion: Math.max(outer.schemaVersion, 4),
+    data: {
+      ...outer.data,
+      content: liftContentDataToV4(requireEnvelope(outer.data.content), (entry) => ({
+        kind: 'inherited_release',
+        releaseId,
+        ...entry.content[LEGACY_ENTRY_CONTENT_MARKER_KEY],
+      })),
+    },
+  };
+}

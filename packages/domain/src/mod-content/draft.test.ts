@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { decodeFrozenBytes } from '@daoyuan/schema/versioned-envelope-testing';
 
-import { authoringDraftCodec } from './draft';
+import {
+  authoringDraftCodec,
+  collectDraftEntryContentSources,
+  legacyAuthoringDraftCodecV3,
+  LegacyInlineEntryContentError,
+} from './draft';
 
 const entryId = 'entry_3fa85f64-5717-7462-b3fc-2c963f66afa6';
 const regexId = '3fa85f64-5717-4562-b3fc-2c963f66afa6';
@@ -21,7 +26,7 @@ const scriptEntryJson = `{"type":"script","content":{"name":"示例脚本","enab
 
 describe('authoring draft aggregate persistence codec', () => {
   it('migrates shipped frozen v1 draft bytes to the current v3 reader shape', () => {
-    const decoded = decodeFrozenBytes(authoringDraftCodec, frozenAuthoringDraftV1);
+    const decoded = decodeFrozenBytes(legacyAuthoringDraftCodecV3, frozenAuthoringDraftV1);
 
     expect(decoded.schemaVersion).toBe(3);
     // The v1 → v2 migration normalizes the additive preset collection to empty.
@@ -38,7 +43,7 @@ describe('authoring draft aggregate persistence codec', () => {
   });
 
   it('migrates shipped frozen v2 draft bytes with an empty script order', () => {
-    const decoded = decodeFrozenBytes(authoringDraftCodec, frozenAuthoringDraftV2);
+    const decoded = decodeFrozenBytes(legacyAuthoringDraftCodecV3, frozenAuthoringDraftV2);
 
     expect(decoded.schemaVersion).toBe(3);
     expect(decoded.data.openingPresets).toEqual({});
@@ -50,27 +55,27 @@ describe('authoring draft aggregate persistence codec', () => {
   it('never admits script entries through a shipped v2 envelope', () => {
     const hostile = frozenAuthoringDraftV2
       .replace('"entries":{', `"entries":{"${scriptEntryId}":${scriptEntryJson},`);
-    expect(authoringDraftCodec.safeDecode(JSON.parse(hostile)).success).toBe(false);
+    expect(legacyAuthoringDraftCodecV3.safeDecode(JSON.parse(hostile)).success).toBe(false);
     const withOrder = hostile.replace('"styleOrder":[]', `"styleOrder":[],"scriptOrder":["${scriptEntryId}"]`);
-    expect(authoringDraftCodec.safeDecode(JSON.parse(withOrder)).success).toBe(false);
+    expect(legacyAuthoringDraftCodecV3.safeDecode(JSON.parse(withOrder)).success).toBe(false);
   });
 
   it('writes v3 and round-trips script entries in their own order', () => {
-    const v2 = decodeFrozenBytes(authoringDraftCodec, frozenAuthoringDraftV2).data;
+    const v2 = decodeFrozenBytes(legacyAuthoringDraftCodecV3, frozenAuthoringDraftV2).data;
     const draft = {
       ...v2,
       entries: { ...v2.entries, [scriptEntryId]: JSON.parse(scriptEntryJson) },
       ordering: { ...v2.ordering, scriptOrder: [scriptEntryId] },
     };
-    const encoded = authoringDraftCodec.encode(draft);
+    const encoded = legacyAuthoringDraftCodecV3.encode(draft);
 
     expect(encoded.schemaVersion).toBe(3);
-    expect(authoringDraftCodec.decode(JSON.parse(JSON.stringify(encoded)))).toEqual(encoded);
-    expect(authoringDraftCodec.safeDecode({
+    expect(legacyAuthoringDraftCodecV3.decode(JSON.parse(JSON.stringify(encoded)))).toEqual(encoded);
+    expect(legacyAuthoringDraftCodecV3.safeDecode({
       ...encoded,
       data: { ...draft, ordering: { ...draft.ordering, scriptOrder: [] } },
     }).success).toBe(false);
-    expect(authoringDraftCodec.safeDecode({
+    expect(legacyAuthoringDraftCodecV3.safeDecode({
       ...encoded,
       data: { ...draft, ordering: { ...draft.ordering, regexOrder: [entryId, scriptEntryId] } },
     }).success).toBe(false);
@@ -79,26 +84,103 @@ describe('authoring draft aggregate persistence codec', () => {
   it('reads every entry-content tag of a v3 Draft as the current version', () => {
     const v2 = JSON.parse(frozenAuthoringDraftV2) as { data: Readonly<{ ordering: object }> };
     const taggedV1 = { schemaVersion: 3, data: { ...v2.data, contentVersion: 1 } };
-    const decoded = authoringDraftCodec.decode(taggedV1);
+    const decoded = legacyAuthoringDraftCodecV3.decode(taggedV1);
 
     expect(decoded.data.contentVersion).toBe(2);
     expect(decoded.data.ordering.scriptOrder).toEqual([]);
-    expect(authoringDraftCodec.encode(decoded.data).data.contentVersion).toBe(2);
+    expect(legacyAuthoringDraftCodecV3.encode(decoded.data).data.contentVersion).toBe(2);
 
     const scriptInV1 = JSON.parse(JSON.stringify(taggedV1).replace('"entries":{', `"entries":{"${scriptEntryId}":${scriptEntryJson},`)) as typeof taggedV1;
-    expect(authoringDraftCodec.safeDecode(scriptInV1).success).toBe(false);
-    expect(authoringDraftCodec.safeDecode({
+    expect(legacyAuthoringDraftCodecV3.safeDecode(scriptInV1).success).toBe(false);
+    expect(legacyAuthoringDraftCodecV3.safeDecode({
       schemaVersion: 3,
       data: { ...taggedV1.data, ordering: { ...taggedV1.data.ordering, scriptOrder: [] } },
     }).success).toBe(false);
-    expect(authoringDraftCodec.safeDecode({ schemaVersion: 3, data: { ...taggedV1.data, contentVersion: 3 } }).success)
+    expect(legacyAuthoringDraftCodecV3.safeDecode({ schemaVersion: 3, data: { ...taggedV1.data, contentVersion: 3 } }).success)
       .toBe(false);
   });
 
   it('fails closed on a future draft envelope version', () => {
-    expect(authoringDraftCodec.safeDecode({
-      ...decodeFrozenBytes(authoringDraftCodec, frozenAuthoringDraftV2),
+    expect(legacyAuthoringDraftCodecV3.safeDecode({
+      ...decodeFrozenBytes(legacyAuthoringDraftCodecV3, frozenAuthoringDraftV2),
       schemaVersion: 4,
     }).success).toBe(false);
+  });
+});
+
+const privateObjectId = '0190f0b2-6a5e-7c1d-8e2f-3a4b5c6d7e8f';
+const blobId = `sha256:${'a'.repeat(64)}`;
+const regexReference = {
+  type: 'regex',
+  name: '示例正则',
+  enabled: true,
+  localId: regexId,
+  source: { kind: 'draft_private', privateObjectId, blobId, byteLength: 321 },
+};
+
+describe('authoring draft v4 references', () => {
+  it('fails closed on shipped Drafts that keep Regex/script bodies inline', () => {
+    expect(() => authoringDraftCodec.decode(JSON.parse(frozenAuthoringDraftV1))).toThrow(LegacyInlineEntryContentError);
+    expect(() => authoringDraftCodec.decode(JSON.parse(frozenAuthoringDraftV2))).toThrow(LegacyInlineEntryContentError);
+  });
+
+  it('reads a shipped Draft without Regex/script entries as current', () => {
+    const v2 = JSON.parse(frozenAuthoringDraftV2) as { data: Record<string, unknown> & { ordering: object } };
+    const decoded = authoringDraftCodec.decode({
+      schemaVersion: 2,
+      data: { ...v2.data, entries: {}, ordering: { ...v2.data.ordering, regexOrder: [] } },
+    });
+
+    expect(decoded.schemaVersion).toBe(4);
+    expect(decoded.data.entries).toEqual({});
+    expect(decoded.data.ordering.scriptOrder).toEqual([]);
+  });
+
+  it('writes v4 and round-trips Regex and script references without their content', () => {
+    const v2 = JSON.parse(frozenAuthoringDraftV2) as { data: Record<string, unknown> & { ordering: object } };
+    const draft = {
+      ...v2.data,
+      contentVersion: 2,
+      entries: {
+        [entryId]: regexReference,
+        [scriptEntryId]: {
+          type: 'script',
+          name: '示例脚本',
+          enabled: false,
+          source: { kind: 'inherited_release', releaseId: privateObjectId, privateObjectId, blobId, byteLength: 12 },
+        },
+      },
+      ordering: { ...v2.data.ordering, scriptOrder: [scriptEntryId] },
+    };
+    const encoded = authoringDraftCodec.encode(draft as never);
+
+    expect(encoded.schemaVersion).toBe(4);
+    expect(authoringDraftCodec.decode(JSON.parse(JSON.stringify(encoded)))).toEqual(encoded);
+    expect([...collectDraftEntryContentSources(encoded.data).keys()].sort()).toEqual([entryId, scriptEntryId].sort());
+    // A v4 reference never carries an inline body.
+    expect(authoringDraftCodec.safeDecode({
+      ...encoded,
+      data: { ...encoded.data, entries: { ...encoded.data.entries, [entryId]: { ...regexReference, content: {} } } },
+    }).success).toBe(false);
+  });
+
+  it('keeps Regex local IDs unique across references', () => {
+    const v2 = JSON.parse(frozenAuthoringDraftV2) as { data: Record<string, unknown> & { ordering: object } };
+    const secondEntryId = 'entry_3fa85f64-5717-7462-b3fc-2c963f66afa8';
+    const result = authoringDraftCodec.safeDecode({
+      schemaVersion: 4,
+      data: {
+        ...v2.data,
+        contentVersion: 2,
+        entries: { [entryId]: regexReference, [secondEntryId]: regexReference },
+        ordering: { ...v2.data.ordering, regexOrder: [entryId, secondEntryId], scriptOrder: [] },
+      },
+    });
+
+    expect(result.success).toBe(false);
+  });
+
+  it('fails closed on a future draft envelope version', () => {
+    expect(authoringDraftCodec.safeDecode({ schemaVersion: 5, data: {} }).success).toBe(false);
   });
 });

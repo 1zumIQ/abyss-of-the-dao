@@ -9,8 +9,9 @@ import {
 
 import type { WorkshopWorkflowDispatchClaim } from '@daoyuan/workflow-dispatch/server';
 
-import { seedScriptReviewSubmission } from './__fixtures__/test-fixtures';
-import { createDrizzleScriptReviewAttemptPersistence } from './drizzle-persistence';
+import { seedScriptReviewSubmission,
+  createScriptReviewTestAttemptPersistence,
+} from './__fixtures__/test-fixtures';
 import { createDrizzleScriptReviewWorkflowDispatchPersistence } from './workflow-dispatch-persistence';
 import type {
   AdmitScriptReviewAttemptRecord,
@@ -38,7 +39,7 @@ const ids = Object.freeze({
 });
 const snapshotHash = 'b'.repeat(64);
 
-const persistence = createDrizzleScriptReviewAttemptPersistence();
+const persistence = createScriptReviewTestAttemptPersistence();
 const dispatch = createDrizzleScriptReviewWorkflowDispatchPersistence();
 let testDatabase: WorkshopPGliteTestDatabase;
 

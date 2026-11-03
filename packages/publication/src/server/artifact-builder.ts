@@ -1,5 +1,8 @@
 import 'server-only';
 
+import type { EntryContentResolver } from '@daoyuan/domain/entry-content/resource';
+import { materializeSubmissionContent } from '@daoyuan/domain/submission/materialize';
+
 import { createHash, timingSafeEqual } from 'node:crypto';
 
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
@@ -27,7 +30,7 @@ import {
 } from '@daoyuan/domain/resolution';
 import {
   submissionContentCodec,
-  type SubmissionContentData,
+  type StoredSubmissionContentData,
 } from '@daoyuan/domain/submission/content';
 
 import {
@@ -64,7 +67,9 @@ type PlannedPublicationAsset = z.infer<
 type BuildPublicationArtifactInput = Readonly<{
   buildPlan: VerifiedPublicationEnvelope<FrozenPublicationPlan>;
   sealedBuild?: VerifiedPublicationEnvelope<PublicationBuildData>;
-  submissionContent: VerifiedSizedPublicationEnvelope<SubmissionContentData>;
+  submissionContent: VerifiedSizedPublicationEnvelope<StoredSubmissionContentData>;
+  /** Reads the submission's Regex/script resources for compilation. */
+  entryContent: EntryContentResolver;
   trustedCatalog: TrustedCatalogSnapshotDataV2;
   assets: readonly PlannedPublicationAsset[];
   verificationContext: DymodArchiveVerificationContextV1;
@@ -97,7 +102,7 @@ function sameHash(left: string, right: string): boolean {
 }
 
 function matchesSourceMetadata(
-  content: SubmissionContentData,
+  content: StoredSubmissionContentData,
   assetId: string,
   metadata: NormalizedPrivateImageMetadataV1,
 ): boolean {
@@ -108,7 +113,7 @@ function matchesSourceMetadata(
 
 function requireFrozenInputs(input: BuildPublicationArtifactInput): Readonly<{
   buildPlan: FrozenPublicationPlan;
-  submissionContent: SubmissionContentData;
+  submissionContent: StoredSubmissionContentData;
   trustedCatalog: TrustedCatalogSnapshotDataV2;
   assets: readonly PlannedPublicationAsset[];
   verificationContext: DymodArchiveVerificationContextV1;
@@ -209,7 +214,12 @@ export async function buildPublicationArtifact(
   if (sealed !== undefined && sealed.buildPlanHash !== input.buildPlan.hash) {
     throw new PublicationArtifactInputError();
   }
-  const compilerInput = { submissionContent: frozen.submissionContent, verifiedPublicBlobs };
+  // Compilation reads complete native entries; the frozen content holds
+  // references to the objects validation and review read.
+  const compilerInput = {
+    submissionContent: await materializeSubmissionContent(frozen.submissionContent, input.entryContent),
+    verifiedPublicBlobs,
+  };
   const profile = frozen.buildPlan.buildProfile.contentCompiler;
   // Profile v1 followed its frozen source envelope and profile v2 has one
   // output; profile v3 emits its lowest representable Manifest.

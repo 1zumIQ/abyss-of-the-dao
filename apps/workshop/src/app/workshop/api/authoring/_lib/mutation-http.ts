@@ -32,7 +32,7 @@ export const WORKSHOP_TAVERN_IMPORT_COMMAND_JSON_MAX_BYTES =
 export type WorkshopEnvironment = Readonly<Record<string, string | undefined>>;
 export type DynamicParameters = Readonly<Record<string, string | readonly string[]>>;
 export type AuthoringMutationBody = Readonly<{
-  schemaVersion: 1 | 2;
+  schemaVersion: 1 | 2 | 3;
   data: object;
 }>;
 

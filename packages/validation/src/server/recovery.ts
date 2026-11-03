@@ -178,7 +178,14 @@ export function createWorkshopValidationRecoveryService(
     settleExhaustedValidationWorkflowRun(claim) {
       settleExhaustedRecoveryClaim ??= createWorkshopValidationExecutionService(
         environment,
-        options.bindings,
+        {
+          ...options.bindings,
+          // Settling an exhausted claim records a failure; it runs no rules.
+          entryContentStore: {
+            access: 'private',
+            get: () => Promise.reject(new Error('Validation recovery does not read entry content')),
+          },
+        },
       ).settleExhaustedRecoveryClaim;
       return settleExhaustedRecoveryClaim(claim);
     },

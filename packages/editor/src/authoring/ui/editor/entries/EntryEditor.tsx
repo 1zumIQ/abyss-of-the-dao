@@ -18,6 +18,7 @@ import type {
 import { withEntryRecursionDisabled } from '@daoyuan/editor/domain/entry-mutations';
 import { editorEntryKind } from '@daoyuan/editor/domain/kinds';
 import { workshopEntryLabel } from '@daoyuan/domain/entry-content/facts';
+import { isWorkshopEntryResourceReference } from '@daoyuan/domain/entry-content/resource';
 import { ENTRY_RECURSION_ACTIVATION_FINDING_CODE } from '@daoyuan/rules/entry';
 import { Notice } from '@daoyuan/ui/notice';
 
@@ -57,7 +58,42 @@ export interface EntryEditorProps {
   variant?: WorkshopAuthoringMode;
 }
 
-export const EntryEditor = memo(function EntryEditor({
+type InlineEntryReadModel = WorkshopAuthoringEntryReadModel & Readonly<{ entry: WorkshopDraftEntry }>;
+
+/**
+ * Regex/script entries are resource references: their content changes only by
+ * replacing the resource, so they have no field editor here.
+ */
+export const EntryEditor = memo(function EntryEditor(props: EntryEditorProps) {
+  return isWorkshopEntryResourceReference(props.initial.entry)
+    ? <ResourceEntryView initial={props.initial} />
+    : <InlineEntryEditor {...props} initial={props.initial as InlineEntryReadModel} />;
+});
+
+function ResourceEntryView({ initial }: Readonly<{ initial: WorkshopAuthoringEntryReadModel }>) {
+  const { locale } = useLocale();
+  const translateCopy = useTranslations(messages);
+  const entryLabel = workshopEntryLabel(initial.entry);
+  return (
+    <article className="c-entries-editor c-panel" aria-labelledby="entry-editor-title">
+      <header className="c-entries-editor__head">
+        <div className="c-entries-editor__title">
+          <div className="c-entries-editor__title-row">
+            <h3 id="entry-editor-title" tabIndex={-1} title={entryLabel}>{entryLabel}</h3>
+            <Badge variant="outline">{entryTypeLabel(initial.entry.type, locale)}</Badge>
+          </div>
+          <p className="c-entries-editor__id">{translateCopy("entryeditor.entryId")}<code className="c-mono">{initial.entryId}</code></p>
+        </div>
+      </header>
+      <details className="c-disclosure c-disclosure--boxed c-entries-json">
+        <summary>{translateCopy("entryeditor.viewEntryDataReadOnly")}</summary>
+        <pre className="c-mono">{JSON.stringify(initial.entry, null, 2)}</pre>
+      </details>
+    </article>
+  );
+}
+
+const InlineEntryEditor = memo(function InlineEntryEditor({
   assets,
   closeAllRecursionPending = false,
   editable: sectionEditable,
@@ -69,7 +105,7 @@ export const EntryEditor = memo(function EntryEditor({
   onUploadImage,
   textPosition,
   variant = 'full',
-}: EntryEditorProps) {
+}: EntryEditorProps & Readonly<{ initial: InlineEntryReadModel }>) {
   const { locale } = useLocale();
   const translateCopy = useTranslations(messages);
   const coordinator = useDraftCoordinator();
@@ -80,7 +116,7 @@ export const EntryEditor = memo(function EntryEditor({
   const adapter = useMemo(() => ({
     load: async () => {
       const loaded = await getEntry(initial.draftId, initial.entryId);
-      return { revision: loaded.revision, value: loaded.entry };
+      return { revision: loaded.revision, value: loaded.entry as WorkshopDraftEntry };
     },
     save: (entry: WorkshopDraftEntry, expectedRevision: number) => updateEntry({
       draftId: initial.draftId,

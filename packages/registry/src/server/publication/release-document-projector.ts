@@ -28,7 +28,7 @@ import {
 import { cardComponentIdSchemaV1 } from '@daoyuan/domain/resolution';
 import { lowerWorkshopEntryOrdering, normalizeWorkshopEntryOrdering } from '@daoyuan/domain/entry-content';
 import { workshopEntryDefaultEnabled } from '@daoyuan/domain/entry-content/facts';
-import type { SubmissionContentData } from '@daoyuan/domain/submission/content';
+import type { StoredSubmissionContentData } from '@daoyuan/domain/submission/content';
 
 export type RegistryReleaseDocumentPublicationPort = Readonly<{
   decodeBuild(input: unknown, expectedHash: string): PublicationBuildData;
@@ -36,7 +36,7 @@ export type RegistryReleaseDocumentPublicationPort = Readonly<{
     sha256: string;
     payloadBytes: number;
   }>;
-  parseSubmissionContentEnvelope(input: unknown): SubmissionContentData;
+  parseSubmissionContentEnvelope(input: unknown): StoredSubmissionContentData;
   parseObjectLedger(input: unknown): PublicationObjectLedger;
   privateStoreIdentityForEnvironment(
     environment: 'preview' | 'production',
