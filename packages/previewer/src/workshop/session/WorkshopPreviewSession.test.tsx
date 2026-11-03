@@ -2550,6 +2550,43 @@ describe('Workshop installation maintenance in the Preview session', () => {
     expect(outcomes[0]).toEqual({ status: 'completed', added: ['One'], failed: ['Two'] });
   });
 
+  it('joins a card read already in flight instead of reading again', async () => {
+    resetTavernBridgeTestClient();
+    type CapturedSnapshot = Awaited<ReturnType<WorkshopTavernBridgeClient['captureSnapshot']>>;
+    let resolveCapture!: (snapshot: CapturedSnapshot) => void;
+    tavernBridge.client.captureSnapshot.mockImplementationOnce(() => (
+      new Promise<CapturedSnapshot>((resolve) => {
+        resolveCapture = resolve;
+      })
+    ));
+    const outcomes: WorkshopPreviewMigrationOutcome[] = [];
+    function MigrationProbe() {
+      const migration = useWorkshopPreviewMigration();
+      return (
+        <button type="button" onClick={() => void migration?.migratePackages(handoff).then((outcome) => outcomes.push(outcome))}>
+          migrate
+        </button>
+      );
+    }
+    renderWithNotices(
+      <WorkshopPreviewSessionBoundary reportingAvailable={false} presentRegistryFailure={testRegistryFailurePresenter}
+        createSession={() => createTestPreviewSessionPort({ getSnapshot: () => CARD_STATE, setPackageIntent: async () => CARD_STATE })}
+      >
+        <TavernOperationRouteProbe location="directory" />
+        <MigrationProbe />
+      </WorkshopPreviewSessionBoundary>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'import Tavern route baseline' }));
+    await waitFor(() => expect(tavernBridge.client.captureSnapshot).toHaveBeenCalledOnce());
+    fireEvent.click(screen.getByRole('button', { name: 'migrate' }));
+    // Migration reaches its card read while the first read is still pending.
+    await act(() => new Promise((resolve) => { setTimeout(resolve, 0); }));
+    await act(async () => resolveCapture({ snapshotId: 'snapshot-test', snapshotBytes: new Uint8Array([1]) }));
+
+    await waitFor(() => expect(outcomes).toEqual([{ status: 'completed', added: ['One', 'Two'], failed: [] }]));
+    expect(tavernBridge.client.captureSnapshot).toHaveBeenCalledOnce();
+  });
+
   it('adds nothing when the freshly read card already has an installation', async () => {
     resetTavernBridgeTestClient();
     const setPackageIntent = vi.fn(async () => CARD_STATE);
