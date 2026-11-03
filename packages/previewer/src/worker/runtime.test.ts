@@ -1192,6 +1192,37 @@ function fixtureDocumentsForPlan(
   });
 }
 
+type ReleaseDocumentFetchPlan = ReturnType<typeof releaseDocumentFetchPlan>;
+
+/**
+ * Commits a proposal-lane action. The Worker reuses the releases the session
+ * already verified under the pinned Index, so its fetch plan lists only the
+ * rest; with nothing left to fetch it commits in the action's own responses
+ * and sends no plan. Returns the plan it completed, if any, with the
+ * committing responses and their final state.
+ */
+async function commitProposalReleaseDocuments(
+  harness: ReturnType<typeof createHarness>,
+  responses: readonly WorkshopPreviewWorkerResponse[],
+  documentsFor: (
+    plan: ReleaseDocumentFetchPlan,
+  ) => Extract<WorkerRequestPayload, {
+    kind: 'complete-release-documents';
+  }>['documents'] = () => [],
+) {
+  const plan = responses.find(({ kind }) => kind === 'release-document-fetch-plan');
+  if (!plan || plan.kind !== 'release-document-fetch-plan') {
+    return { plan: null, responses, state: finalState(responses) } as const;
+  }
+  expect(responses.some(({ kind }) => kind === 'state')).toBe(false);
+  const completion = await harness.send({
+    kind: 'complete-release-documents',
+    requestId: plan.requestId,
+    documents: documentsFor(plan),
+  });
+  return { plan, responses: completion, state: finalState(completion) } as const;
+}
+
 async function prepareInstalledPackageUpdate(
   snapshotId: string,
   withInstalledConflict = false,
@@ -1319,18 +1350,13 @@ async function prepareWithdrawnPackageRemoval(
     packageId: withdrawnPackageId,
     intent: { operation: 'remove' },
   });
-  const removalPlan = removing.find(
-    ({ kind }) => kind === 'release-document-fetch-plan',
+  // The retained target release was verified by the actual lane, so the
+  // removal commits without another ReleaseDocument round trip.
+  const { plan: removalPlan, state: removed } = await commitProposalReleaseDocuments(
+    harness,
+    removing,
   );
-  if (!removalPlan || removalPlan.kind !== 'release-document-fetch-plan') {
-    throw new TypeError('Expected withdrawn removal hydration plan');
-  }
-  expect(removalPlan.resources).toHaveLength(availableDocuments.length);
-  const removed = finalState(await harness.send({
-    kind: 'complete-release-documents',
-    requestId: removalPlan.requestId,
-    documents: availableDocuments,
-  }));
+  expect(removalPlan).toBeNull();
   return { harness, removed, withdrawnPackageId } as const;
 }
 
@@ -1613,23 +1639,13 @@ describe('Workshop preview Worker runtime', () => {
       packageId,
       intent: { operation: 'pin', version },
     });
-    const plan = resolving.find(
-      (response) => response.kind === 'release-document-fetch-plan',
+    // The pinned release was verified while hydrating the actual lane, so
+    // the pin commits atomically in its own responses without a fetch plan.
+    const { plan, state: committed } = await commitProposalReleaseDocuments(
+      harness,
+      resolving,
     );
-    if (!plan || plan.kind !== 'release-document-fetch-plan') {
-      throw new TypeError('Expected resolver hydration plan');
-    }
-    expect(resolving.some(({ kind }) => kind === 'state')).toBe(false);
-    expect(plan.resources).toEqual([expect.objectContaining({
-      byteLength: fixture.releaseDocumentBytes.byteLength,
-    })]);
-
-    const proposalCompletion = await harness.send({
-      kind: 'complete-release-documents',
-      requestId: plan.requestId,
-      documents: [{ bytes: fixture.releaseDocumentBytes }],
-    });
-    const committed = finalState(proposalCompletion);
+    expect(plan).toBeNull();
     expect(committed).toMatchObject({
       analysis: {
         status: 'verdict',
@@ -1661,6 +1677,85 @@ describe('Workshop preview Worker runtime', () => {
         versions: { actual: version, proposed: version },
       }),
     ]));
+  });
+
+  it('fetches only release documents the session has not verified yet', async () => {
+    const { fixture, harness } = await prepareInstalledPackageUpdate('snapshot_reuse');
+    const releaseUrl = (packageIndex: number) => (
+      `${contentBaseUrl}packages/${fixturePackageRecordId(packageIndex)}`
+      + '/releases/1.0.0/release-document.json'
+    );
+
+    // The installed release was verified by the actual lane.
+    const addLeaf = await harness.send({
+      kind: 'set-package-intent',
+      packageId: fixturePackageId(2),
+      intent: { operation: 'add-unlocked' },
+    });
+    const leafPlan = releaseDocumentFetchPlan(addLeaf);
+    expect(leafPlan.resources.map(({ url }) => url)).toEqual([releaseUrl(2)]);
+    await harness.send({
+      kind: 'complete-release-documents',
+      requestId: leafPlan.requestId,
+      documents: fixtureDocumentsForPlan(fixture, leafPlan),
+    });
+
+    const addParent = await harness.send({
+      kind: 'set-package-intent',
+      packageId: fixturePackageId(1),
+      intent: { operation: 'add-unlocked' },
+    });
+    const parentPlan = releaseDocumentFetchPlan(addParent);
+    expect(parentPlan.resources.map(({ url }) => url)).toEqual([releaseUrl(1)]);
+    const added = finalState(await harness.send({
+      kind: 'complete-release-documents',
+      requestId: parentPlan.requestId,
+      documents: fixtureDocumentsForPlan(fixture, parentPlan),
+    }));
+    expect(added.undoDepth).toBe(2);
+
+    // Nothing new to verify: the removal commits without a fetch round trip.
+    const removal = await harness.send({
+      kind: 'set-package-intent',
+      packageId: fixturePackageId(1),
+      intent: { operation: 'clear' },
+    });
+    expect(removal.some(({ kind }) => kind === 'release-document-fetch-plan')).toBe(false);
+    const removed = finalState(removal);
+    expect(removed.undoDepth).toBe(3);
+    expect(packageIntentSelections(removed).map(({ packageId: id }) => id))
+      .toEqual([fixturePackageId(2)]);
+  });
+
+  it('solves a batch of package intents once and leaves out rejected ones', async () => {
+    const { fixture, harness, initialState } = await prepareInstalledPackageUpdate('snapshot_batch');
+
+    const resolving = await harness.send({
+      kind: 'set-package-intents',
+      intents: [
+        { packageId: fixturePackageId(1), intent: { operation: 'add-unlocked' } },
+        { packageId: `${packageId}_unknown`, intent: { operation: 'add-unlocked' } },
+        { packageId: fixturePackageId(2), intent: { operation: 'add-unlocked' } },
+      ],
+    });
+    const plan = releaseDocumentFetchPlan(resolving);
+    expect(new Set(plan.resources.map(({ url }) => url))).toEqual(new Set([1, 2].map((packageIndex) => (
+      `${contentBaseUrl}packages/${fixturePackageRecordId(packageIndex)}`
+        + '/releases/1.0.0/release-document.json'
+    ))));
+    const committed = finalState(await harness.send({
+      kind: 'complete-release-documents',
+      requestId: plan.requestId,
+      documents: fixtureDocumentsForPlan(fixture, plan),
+    }));
+    expect(committed.undoDepth).toBe(initialState.undoDepth + 1);
+    expect(committed.packageIntentDirection).toBeNull();
+    expect(packageIntentSelections(committed).map(({ packageId: id }) => id))
+      .toEqual([fixturePackageId(1), fixturePackageId(2)]);
+
+    const undone = finalState(await harness.send({ kind: 'undo' }));
+    expect(undone.undoDepth).toBe(initialState.undoDepth);
+    expect(packageIntentSelections(undone)).toEqual([]);
   });
 
   it('updates an installed package and its full transitive closure only after real WASM hydration', async () => {
@@ -1920,33 +2015,18 @@ describe('Workshop preview Worker runtime', () => {
       packageId,
       intent: { operation: 'pin', version },
     });
-    const plan = resolving.find(
-      (response) => response.kind === 'release-document-fetch-plan',
+    const { plan, state: committed } = await commitProposalReleaseDocuments(
+      harness,
+      resolving,
     );
-    if (!plan || plan.kind !== 'release-document-fetch-plan') {
-      throw new TypeError('Expected resolver hydration plan');
-    }
-    const proposalCompletion = await harness.send({
-      kind: 'complete-release-documents',
-      requestId: plan.requestId,
-      documents: [{ bytes: fixture.releaseDocumentBytes }],
-    });
-    const committed = finalState(proposalCompletion);
+    expect(plan).toBeNull();
     expect(committed.undoDepth).toBe(1);
 
-    const repair = await harness.send({ kind: 'repair' });
-    const repairPlan = repair.find(
-      (response) => response.kind === 'release-document-fetch-plan',
+    const { plan: repairPlan, state: repaired } = await commitProposalReleaseDocuments(
+      harness,
+      await harness.send({ kind: 'repair' }),
     );
-    if (!repairPlan || repairPlan.kind !== 'release-document-fetch-plan') {
-      throw new TypeError('Expected repair hydration plan');
-    }
-    const repairCompletion = await harness.send({
-      kind: 'complete-release-documents',
-      requestId: repairPlan.requestId,
-      documents: [{ bytes: fixture.releaseDocumentBytes }],
-    });
-    const repaired = finalState(repairCompletion);
+    expect(repairPlan).toBeNull();
     expect(repaired.undoDepth).toBe(1);
     expect(repaired.projection).toEqual(committed.projection);
     expect(repaired.analysis).toEqual(committed.analysis);
@@ -2125,11 +2205,13 @@ describe('Workshop preview Worker runtime', () => {
     expect(before.projection.graph.verdict).toMatchObject({ status: 'verdict', verdict: 'invalid' });
     expect(before.projection.capabilities.repair).toBe(true);
 
-    const repair = releaseDocumentFetchPlan(await harness.send({ kind: 'repair' }));
-    const after = finalState(await harness.send({
-      kind: 'complete-release-documents', requestId: repair.requestId,
-      documents: fixtureDocumentsForPlan(fixture, repair),
-    }));
+    // Both releases were verified by the actual lane, so the repair reuses them.
+    const { plan: repair, state: after } = await commitProposalReleaseDocuments(
+      harness,
+      await harness.send({ kind: 'repair' }),
+      (plan) => fixtureDocumentsForPlan(fixture, plan),
+    );
+    expect(repair).toBeNull();
     expect(after.projection.graph.unresolvedRelations).toEqual([]);
     expect(after.projection.capabilities.tavernApply).not.toBeNull();
     expect(after.projection.graph.edges.filter(({ targetNodeId }) => targetNodeId === `component:${workshopId}`))
@@ -2500,18 +2582,11 @@ describe('Workshop preview Worker runtime', () => {
       packageId,
       intent: { operation: 'remove' },
     });
-    const removalPlan = removalPlanning.find(
-      ({ kind }) => kind === 'release-document-fetch-plan',
+    const { plan: removalPlan, state: removed } = await commitProposalReleaseDocuments(
+      harness,
+      removalPlanning,
     );
-    if (!removalPlan || removalPlan.kind !== 'release-document-fetch-plan') {
-      throw new TypeError('Expected removal hydration plan');
-    }
-    expect(removalPlan.resources).toEqual([]);
-    const removed = finalState(await harness.send({
-      kind: 'complete-release-documents',
-      requestId: removalPlan.requestId,
-      documents: [],
-    }));
+    expect(removalPlan).toBeNull();
     expect(removed.projection.packages).toEqual([
       expect.objectContaining({
         packageId,
@@ -2525,17 +2600,13 @@ describe('Workshop preview Worker runtime', () => {
       packageId,
       intent: { operation: 'clear' },
     });
-    const restorePlan = restorePlanning.find(
-      ({ kind }) => kind === 'release-document-fetch-plan',
+    // The evidence closure keeps the actual release while it is removed from
+    // the proposal, so restoring it needs no second read.
+    const { plan: restorePlan, state: restored } = await commitProposalReleaseDocuments(
+      harness,
+      restorePlanning,
     );
-    if (!restorePlan || restorePlan.kind !== 'release-document-fetch-plan') {
-      throw new TypeError('Expected restore hydration plan');
-    }
-    const restored = finalState(await harness.send({
-      kind: 'complete-release-documents',
-      requestId: restorePlan.requestId,
-      documents: [{ bytes: fixture.releaseDocumentBytes }],
-    }));
+    expect(restorePlan).toBeNull();
     expect(restored.projection.diff.summary).toMatchObject({
       hasChanges: false,
       changedEntries: 0,
@@ -2908,16 +2979,13 @@ describe('Workshop preview Worker runtime', () => {
         enabled: false,
       },
     });
-    const plan = resolving.find(({ kind }) => kind === 'release-document-fetch-plan');
-    if (!plan || plan.kind !== 'release-document-fetch-plan') {
-      throw new TypeError('Expected component membership hydration plan');
-    }
-    expect(plan.resources).toEqual([]);
-    const closed = finalState(await harness.send({
-      kind: 'complete-release-documents',
-      requestId: plan.requestId,
-      documents: [],
-    }));
+    // No package release is selected, so the membership change commits
+    // without a ReleaseDocument round trip.
+    const { plan, state: closed } = await commitProposalReleaseDocuments(
+      harness,
+      resolving,
+    );
+    expect(plan).toBeNull();
     expect(closed.projection.graph.nodes.map(({ ownerId }) => ownerId))
       .not.toContain(card.unrelatedComponentId);
     expect(closed.projection.graph.componentChoices).toEqual(expect.arrayContaining([
@@ -3059,19 +3127,13 @@ describe('Workshop preview Worker runtime', () => {
         'CARD_MANIFEST_ENTRY_CONTENT_MODIFIED',
       ]),
     });
-    const dependencyCheck = await harness.send({ kind: 'repair' });
-    const plan = dependencyCheck.find(
-      ({ kind }) => kind === 'release-document-fetch-plan',
+    // No package release is selected, so the check commits without a
+    // ReleaseDocument round trip.
+    const { plan, state: checked } = await commitProposalReleaseDocuments(
+      harness,
+      await harness.send({ kind: 'repair' }),
     );
-    if (!plan || plan.kind !== 'release-document-fetch-plan') {
-      throw new TypeError('Expected an empty dependency-check hydration plan');
-    }
-    expect(plan.resources).toEqual([]);
-    const checked = finalState(await harness.send({
-      kind: 'complete-release-documents',
-      requestId: plan.requestId,
-      documents: [],
-    }));
+    expect(plan).toBeNull();
     expect(checked.projection.graph.verdict).toMatchObject({
       status: 'verdict',
       verdict: 'valid-with-warnings',
@@ -3194,18 +3256,11 @@ describe('Workshop preview Worker runtime', () => {
     ]));
     expect(finalState(resetToDefault).undoDepth).toBe(1);
 
-    const recheck = await harness.send({ kind: 'repair' });
-    const recheckPlan = recheck.find(
-      ({ kind }) => kind === 'release-document-fetch-plan',
+    const { plan: recheckPlan, state: rechecked } = await commitProposalReleaseDocuments(
+      harness,
+      await harness.send({ kind: 'repair' }),
     );
-    if (!recheckPlan || recheckPlan.kind !== 'release-document-fetch-plan') {
-      throw new TypeError('Expected a post-apply dependency-check hydration plan');
-    }
-    const rechecked = finalState(await harness.send({
-      kind: 'complete-release-documents',
-      requestId: recheckPlan.requestId,
-      documents: [],
-    }));
+    expect(recheckPlan).toBeNull();
     expect(rechecked.projection.graph.verdict).toMatchObject({
       status: 'verdict',
       verdict: 'valid-with-warnings',
@@ -3431,20 +3486,11 @@ describe('Workshop preview Worker runtime', () => {
         enabled: false,
       },
     });
-    const checking = await harness.send({ kind: 'repair' });
-    const checkPlan = checking.find(
-      ({ kind }) => kind === 'release-document-fetch-plan',
+    const { plan: checkPlan } = await commitProposalReleaseDocuments(
+      harness,
+      await harness.send({ kind: 'repair' }),
     );
-    if (!checkPlan || checkPlan.kind !== 'release-document-fetch-plan') {
-      throw new TypeError('Expected installed package check plan');
-    }
-    await harness.send({
-      kind: 'complete-release-documents',
-      requestId: checkPlan.requestId,
-      documents: checkPlan.resources.map(() => ({
-        bytes: fixture.releaseDocumentBytes,
-      })),
-    });
+    expect(checkPlan).toBeNull();
 
     const preservedResponses = await harness.createTavernApplyPlan(snapshotId);
     const preserved = preservedResponses.find(({ type }) => type === 'apply-plan');
@@ -3521,14 +3567,11 @@ describe('Workshop preview Worker runtime', () => {
         enabled: false,
       },
     });
-    const checkPlan = releaseDocumentFetchPlan(await harness.send({ kind: 'repair' }));
-    const checked = finalState(await harness.send({
-      kind: 'complete-release-documents',
-      requestId: checkPlan.requestId,
-      documents: checkPlan.resources.map(() => ({
-        bytes: fixture.releaseDocumentBytes,
-      })),
-    }));
+    const { plan: checkPlan, state: checked } = await commitProposalReleaseDocuments(
+      harness,
+      await harness.send({ kind: 'repair' }),
+    );
+    expect(checkPlan).toBeNull();
 
     expect(checked.projection.graph.verdict).toMatchObject({
       status: 'verdict',
@@ -3584,14 +3627,11 @@ describe('Workshop preview Worker runtime', () => {
       requestId: actualPlan.requestId,
       documents: [{ bytes: fixture.releaseDocumentBytes }],
     });
-    const checkPlan = releaseDocumentFetchPlan(await harness.send({ kind: 'repair' }));
-    const checked = finalState(await harness.send({
-      kind: 'complete-release-documents',
-      requestId: checkPlan.requestId,
-      documents: checkPlan.resources.map(() => ({
-        bytes: fixture.releaseDocumentBytes,
-      })),
-    }));
+    const { plan: checkPlan, state: checked } = await commitProposalReleaseDocuments(
+      harness,
+      await harness.send({ kind: 'repair' }),
+    );
+    expect(checkPlan).toBeNull();
 
     expect(checked.projection.graph.verdict).toMatchObject({
       status: 'verdict',
@@ -3790,18 +3830,12 @@ describe('Workshop preview Worker runtime', () => {
       packageId,
       intent: { operation: 'remove' },
     });
-    const removalPlan = removing.find(
-      ({ kind }) => kind === 'release-document-fetch-plan',
+    // The removal target selects no release, so it commits without a fetch.
+    const { plan: removalPlan, state: removed } = await commitProposalReleaseDocuments(
+      harness,
+      removing,
     );
-    if (!removalPlan || removalPlan.kind !== 'release-document-fetch-plan') {
-      throw new TypeError('Expected empty removal target hydration plan');
-    }
-    expect(removalPlan.resources).toEqual([]);
-    const removed = finalState(await harness.send({
-      kind: 'complete-release-documents',
-      requestId: removalPlan.requestId,
-      documents: [],
-    }));
+    expect(removalPlan).toBeNull();
     expect(removed.projection.graph.verdict).toMatchObject({
       status: 'verdict',
       verdict: 'invalid',
@@ -3885,18 +3919,19 @@ describe('Workshop preview Worker runtime', () => {
         documents: fixtureDocumentsForPlan(fixture, actualPlan),
       });
 
-      const changePlan = releaseDocumentFetchPlan(await harness.send({
-        kind: 'set-package-intent',
-        packageId,
-        intent: operation === 'remove'
-          ? { operation: 'remove' }
-          : { operation: 'pin', version: '1.0.1' },
-      }));
-      const changed = finalState(await harness.send({
-        kind: 'complete-release-documents',
-        requestId: changePlan.requestId,
-        documents: fixtureDocumentsForPlan(fixture, changePlan),
-      }));
+      // Both releases were verified by the actual lane, so the change reuses
+      // the physical source release instead of fetching it again.
+      const { plan: changePlan, state: changed } = await commitProposalReleaseDocuments(
+        harness,
+        await harness.send({
+          kind: 'set-package-intent',
+          packageId,
+          intent: operation === 'remove'
+            ? { operation: 'remove' }
+            : { operation: 'pin', version: '1.0.1' },
+        }),
+      );
+      expect(changePlan).toBeNull();
       expect(changed.projection.capabilities.tavernApply).toEqual({
         mode: 'source-target',
       });
@@ -4019,18 +4054,11 @@ describe('Workshop preview Worker runtime', () => {
       packageId,
       intent: { operation: 'remove' },
     });
-    const removalPlan = removing.find(
-      ({ kind }) => kind === 'release-document-fetch-plan',
+    const { plan: removalPlan, state: removed } = await commitProposalReleaseDocuments(
+      harness,
+      removing,
     );
-    if (!removalPlan || removalPlan.kind !== 'release-document-fetch-plan') {
-      throw new TypeError('Expected removal proposal hydration plan');
-    }
-    expect(removalPlan.resources).toEqual([]);
-    const removed = finalState(await harness.send({
-      kind: 'complete-release-documents',
-      requestId: removalPlan.requestId,
-      documents: [],
-    }));
+    expect(removalPlan).toBeNull();
     expect(removed.projection.capabilities.tavernApply).toEqual({
       mode: 'source-target',
     });
