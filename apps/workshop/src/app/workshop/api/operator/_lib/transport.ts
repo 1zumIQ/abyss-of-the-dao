@@ -30,7 +30,7 @@ const workshopOperatorConfigSchema = z.object({
   DAOYUAN_WORKSHOP_OPERATOR_PROFILE_ID: workshopProfileIdSchema,
 });
 
-export type WorkshopOperatorConfig = Readonly<{
+type WorkshopOperatorConfig = Readonly<{
   token: string;
   profileId: string;
 }>;
@@ -44,7 +44,7 @@ const OTHER_MACHINE_SECRET_VARIABLES = Object.freeze([
 ] as const);
 
 /** The operator configuration, or null when the operator adapter is disabled or invalid. */
-export function readWorkshopOperatorConfig(
+function readWorkshopOperatorConfig(
   environment: WorkshopOperatorEnvironment,
 ): WorkshopOperatorConfig | null {
   const parsed = workshopOperatorConfigSchema.safeParse(environment);
