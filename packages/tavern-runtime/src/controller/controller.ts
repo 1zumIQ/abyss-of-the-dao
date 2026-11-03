@@ -1387,7 +1387,12 @@ export class WorkshopTavernController {
       const books = new Map<string, WorkshopTavernWorldbookProjection>();
       for (const name of touched) books.set(name, await reader.readWorldbook(name));
       return {
-        view: classifyInstallations({ scan, links, canDeleteWorldbooks: capabilities.deleteWorldbook }),
+        view: classifyInstallations({
+          scan,
+          links,
+          canDetachBindings: capabilities.detachWorldbookBinding,
+          canDeleteWorldbooks: capabilities.deleteWorldbook,
+        }),
         books,
       };
     } finally {

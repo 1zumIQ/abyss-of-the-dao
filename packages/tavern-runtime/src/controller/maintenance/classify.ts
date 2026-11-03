@@ -25,6 +25,7 @@ export type MaintenanceObservation = Readonly<{
   scan: WorkshopTavernInstallationScan;
   /** Null when this host cannot describe other cards' links, or the read failed. */
   links: WorkshopTavernCharacterLinks | null;
+  canDetachBindings: boolean;
   canDeleteWorldbooks: boolean;
 }>;
 
@@ -309,7 +310,7 @@ function recordActions(
     if (draft.claimsCurrent) {
       if (draft.status !== 'invalid' && !linkedByCurrent) actions.push('bind');
       // Detaching also unlinks the book from the current card.
-      actions.push('detach');
+      if (context.observation.canDetachBindings) actions.push('detach');
     } else if (linkedByCurrent) {
       actions.push('unbind');
     }
