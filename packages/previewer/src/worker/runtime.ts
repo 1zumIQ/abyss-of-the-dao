@@ -86,6 +86,7 @@ import {
   commitWorkshopPreviewProposalAction,
   createWorkshopPreviewPendingProposalCommit,
   executeWorkshopPreviewPackageIntent,
+  executeWorkshopPreviewPackageIntents,
   type PendingProposalCommit,
 } from './runtime-proposal';
 import {
@@ -97,6 +98,7 @@ import {
   type WorkshopPreviewWorkerRegistryAcceptancePort,
 } from './runtime-registry';
 import {
+  hydratePendingReleaseDocuments,
   hydrateWorkshopPreviewReleaseDocuments,
   prepareWorkshopPreviewReleaseDocumentFetch,
   workshopPreviewActualReleaseDocumentSelections,
@@ -460,6 +462,10 @@ export class WorkshopPreviewWorkerRuntime {
     }
     if (request.kind === 'set-package-intent') {
       this.#packageIntentCoordinator.stage(request.packageId, request.intent);
+    } else if (request.kind === 'set-package-intents') {
+      for (const { packageId, intent } of request.intents) {
+        this.#packageIntentCoordinator.stage(packageId, intent);
+      }
     } else if (!continuesHydration) {
       this.#packageIntentCoordinator.synchronizeDesired();
     }
@@ -512,7 +518,10 @@ export class WorkshopPreviewWorkerRuntime {
       );
       return { kind: 'state' };
     }
-    if (request.kind === 'set-package-intent') {
+    if (
+      request.kind === 'set-package-intent'
+      || request.kind === 'set-package-intents'
+    ) {
       return this.#executePackageIntent(request, actionEpoch);
     }
     if (request.kind === 'select-component') {
@@ -649,13 +658,8 @@ export class WorkshopPreviewWorkerRuntime {
     this.#rebuildActualStateAndContent();
   }
 
-  async #executePackageIntent(
-    request: Extract<WorkshopPreviewWorkerRequest, {
-      kind: 'set-package-intent';
-    }>,
-    actionEpoch: number,
-  ): Promise<WorkerExecutionOutcome> {
-    const step = executeWorkshopPreviewPackageIntent(request, {
+  #packageIntentContext(): Parameters<typeof executeWorkshopPreviewPackageIntent>[1] {
+    return {
       registry: this.#registry,
       snapshot: this.#snapshot,
       binding: this.#binding,
@@ -664,7 +668,18 @@ export class WorkshopPreviewWorkerRuntime {
       actualReleases: this.#actualReleases,
       packageIntents: this.#packageIntentCoordinator,
       undo: this.#undo,
-    });
+    };
+  }
+
+  async #executePackageIntent(
+    request: Extract<WorkshopPreviewWorkerRequest, {
+      kind: 'set-package-intent' | 'set-package-intents';
+    }>,
+    actionEpoch: number,
+  ): Promise<WorkerExecutionOutcome> {
+    const step = request.kind === 'set-package-intent'
+      ? executeWorkshopPreviewPackageIntent(request, this.#packageIntentContext())
+      : executeWorkshopPreviewPackageIntents(request, this.#packageIntentContext());
     if (step.kind === 'state') return step;
     return this.#executeProposalAction(
       request,
@@ -700,25 +715,34 @@ export class WorkshopPreviewWorkerRuntime {
       },
     );
 
+    const committed: WorkerExecutionOutcome = {
+      kind: 'state',
+      packageIntentDirection: pending.mutation.kind === 'intents'
+        ? pending.mutation.direction
+        : null,
+    };
     if (prepared.result.status !== 'resolved') {
       this.#commitProposalAction(pending, null);
-      return {
-        kind: 'state',
-        packageIntentDirection: pending.mutation.kind === 'intent'
-          ? pending.mutation.direction
-          : null,
-      };
+      return committed;
     }
     const selections = prepared.result.packages.map(({ packageId, version }) => (
       Object.freeze({ packageId, version })
     ));
-    return this.#prepareReleaseDocumentSelections(
+    const { hydration, fetchPlan } = this.#prepareReleaseDocumentSelections(
       request,
       selections,
       actionEpoch,
       'proposal',
       pending,
     );
+    if (fetchPlan.resources.length > 0) return fetchPlan;
+    // Every release is already verified (or withdrawn): commit without a
+    // fetch round trip.
+    this.#pendingHydration = null;
+    const closure = await hydratePendingReleaseDocuments(hydration, []);
+    this.#assertCommitFence(request, actionEpoch, registry);
+    this.#commitProposalAction(pending, closure);
+    return committed;
   }
 
   #commitProposalAction(
@@ -773,7 +797,9 @@ export class WorkshopPreviewWorkerRuntime {
     for (const [key, content] of undo.previousPackageContent) {
       this.#packageContent.set(key, content);
     }
-    if (undo.intent) this.#packageIntentCoordinator.restoreUndo(undo.intent);
+    for (const intent of undo.intents) {
+      this.#packageIntentCoordinator.restoreUndo(intent);
+    }
   }
 
   #prepareActualReleaseDocuments(
@@ -793,7 +819,7 @@ export class WorkshopPreviewWorkerRuntime {
       selections,
       actionEpoch,
       'actual',
-    );
+    ).fetchPlan;
   }
 
   #prepareReleaseDocumentSelections(
@@ -802,19 +828,20 @@ export class WorkshopPreviewWorkerRuntime {
     actionEpoch: number,
     lane: PendingHydration['lane'],
     proposal: PendingProposalCommit | null = null,
-  ): WorkshopPreviewReleaseDocumentFetchPlan {
+  ): ReturnType<typeof prepareWorkshopPreviewReleaseDocumentFetch<PendingProposalCommit>> {
     const registry = this.#requireRegistry();
-    const { hydration, fetchPlan } = prepareWorkshopPreviewReleaseDocumentFetch({
+    const prepared = prepareWorkshopPreviewReleaseDocumentFetch({
       requestId: request.actionId,
       sessionEpoch: actionEpoch,
       registry,
       selections,
       lane,
       proposal,
+      verified: lane === 'proposal' ? this.#evidenceClosure : null,
     });
     this.#assertCommitFence(request, actionEpoch, registry);
-    this.#pendingHydration = hydration;
-    return fetchPlan;
+    this.#pendingHydration = prepared.hydration;
+    return prepared;
   }
 
   async #completeReleaseDocuments(

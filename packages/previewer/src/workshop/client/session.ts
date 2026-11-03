@@ -675,6 +675,16 @@ export class WorkshopPreviewSession {
     });
   }
 
+  async setPackageIntents(
+    intents: Extract<WorkshopPreviewWorkerRequestPayload, {
+      kind: 'set-package-intents';
+    }>['intents'],
+  ): Promise<WorkshopPreviewWorkerViewState> {
+    this.#supersedePendingCardImports();
+    await this.start();
+    return this.#resolveProposal({ kind: 'set-package-intents', intents });
+  }
+
   async selectComponent(
     componentId: string,
   ): Promise<WorkshopPreviewWorkerViewState> {
@@ -828,6 +838,7 @@ export class WorkshopPreviewSession {
     payload: Extract<WorkshopPreviewWorkerRequestPayload, {
       kind:
         | 'set-package-intent'
+        | 'set-package-intents'
         | 'select-component'
         | 'apply-direct-switch'
         | 'repair';
@@ -1190,6 +1201,7 @@ export class WorkshopPreviewSession {
     payload: Extract<WorkshopPreviewWorkerRequestPayload, {
       kind:
         | 'set-package-intent'
+        | 'set-package-intents'
         | 'select-component'
         | 'apply-direct-switch'
         | 'repair';
