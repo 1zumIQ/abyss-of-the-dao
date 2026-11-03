@@ -333,19 +333,29 @@ describe('Workshop migration model', () => {
     const current = inspection([source, otherCard]);
     const model = buildWorkshopMigrationModel(current, buildWorkshopDoctorModel(current));
     expect(model.blocked).toBeNull();
-    expect(model.sources).toEqual([{
+    expect(model.sources.filter(({ available }) => available)).toEqual([{
       record: source,
       label: 'Bob',
       packages: [{ packageId: 'mod:pub.one', displayName: 'One', version: '1.0.0' }],
+      available: true,
     }]);
+  });
+
+  it('deletes the current installation to clear the card when the host allows it', () => {
+    const installed = inspection([record('bound_012345', { actions: ['delete'] }), source], 'bound_012345');
+    expect(buildWorkshopMigrationModel(installed, buildWorkshopDoctorModel(installed)).clearRepairs)
+      .toEqual([{ op: 'delete', handle: 'bound_012345' }]);
   });
 
   it('blocks a card with an installation or open problems', () => {
     const installed = inspection([record('bound_012345'), source], 'bound_012345');
-    expect(buildWorkshopMigrationModel(installed, buildWorkshopDoctorModel(installed)))
-      .toEqual({ blocked: 'current-installation', sources: [] });
+    const installedModel = buildWorkshopMigrationModel(installed, buildWorkshopDoctorModel(installed));
+    expect(installedModel).toMatchObject({ blocked: 'current-installation', installation: installed.records[0] });
+    // Sources stay listed for review but are not offered until the card is clear.
+    expect(installedModel.sources.map(({ record, available }) => [record.handle, available]))
+      .toEqual([[source.handle, false]]);
     const broken = inspection([dangling, source]);
     expect(buildWorkshopMigrationModel(broken, buildWorkshopDoctorModel(broken)))
-      .toEqual({ blocked: 'doctor-open', sources: [] });
+      .toMatchObject({ blocked: 'doctor-open', installation: null, clearRepairs: null });
   });
 });
