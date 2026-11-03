@@ -65,10 +65,6 @@
     display: none;
   }
 
-  .c-filter-panel__mobile-filter-trigger {
-    display: inline-flex;
-  }
-
   .c-filter-panel__active-count {
     display: none;
   }
@@ -77,10 +73,6 @@
 @media (max-width: 57.5rem) {
   .c-filter-panel__toolbar {
     grid-template-columns: minmax(0, 1fr) auto;
-  }
-
-  .c-filter-panel__search {
-    grid-column: 1 / -1;
   }
 
   .c-filter-panel__toolbar-status {

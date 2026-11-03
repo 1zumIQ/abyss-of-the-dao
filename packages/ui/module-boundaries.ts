@@ -40,6 +40,8 @@ export default {
     { id: 'ui.select-control-styles', sourceRoot: 'packages/ui/src/lib/select-control-styles.ts', runtimeKind: 'browser-safe' },
   ],
   allowedEdges: {
+    'ui.filter-sheet': ['ui.cn', 'ui.drawer'],
+    'ui.tabs': ['ui.cn'],
     'ui.markdown-view-tabs': ['i18n.core', 'i18n.react'],
     'ui.text-code-editor': ['i18n.react', 'ui.text-code-editor-messages', 'ui.text-code-editor-styles'],
     'ui.text-code-editor-css': ['ui.text-code-editor'],
