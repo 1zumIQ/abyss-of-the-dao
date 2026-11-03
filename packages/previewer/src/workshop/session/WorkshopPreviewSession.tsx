@@ -825,7 +825,8 @@ class WorkshopPreviewReactStore {
       return { status: 'blocked', reason: 'session-changed' };
     }
     if (!this.#isHandoffSession(handoff)) return { status: 'blocked', reason: 'session-changed' };
-    const captured = await this.#tavern.captureFresh();
+    // The page's own first read started after the handoff; migration joins it.
+    const captured = await this.#tavern.captureCurrent();
     if (!this.#isHandoffSession(handoff)) return { status: 'blocked', reason: 'session-changed' };
     const { card, projection } = this.#snapshot.state;
     if (!captured || card === null) return { status: 'blocked', reason: 'read-failed' };
