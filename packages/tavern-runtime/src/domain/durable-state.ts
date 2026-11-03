@@ -142,6 +142,30 @@ export function controlEntryKindOf(name: unknown): ControlEntryKind | null {
   return null;
 }
 
+/**
+ * A raw Worldbook without its Binding control entries, everything else as
+ * stored. Detach writes it, and maintenance verification expects it back.
+ */
+export function withoutBindingEntries(
+  raw: Readonly<Record<string, unknown>> & Readonly<{ entries: Readonly<Record<string, unknown>> }>,
+): Readonly<Record<string, unknown>> {
+  return {
+    ...raw,
+    entries: Object.fromEntries(Object.entries(raw.entries).filter(([, entry]) => (
+      typeof entry !== 'object' || entry === null || Array.isArray(entry)
+      || controlEntryKindOf((entry as Readonly<Record<string, unknown>>).comment) !== 'binding'
+    ))),
+  };
+}
+
+/**
+ * The key SillyTavern stores a card's saved Worldbook links under: its
+ * avatar file name, which is the Binding's character ID, without the extension.
+ */
+export function workshopTavernCharacterLinkKey(characterId: string): string {
+  return characterId.replace(/\.[^/.]+$/u, '');
+}
+
 export function workshopTavernWorldbookName(installationId: string): string {
   return `${WORKSHOP_TAVERN_WORLD_BOOK_PREFIX}${lowercaseUuidV4Schema.parse(
     installationId,

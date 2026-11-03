@@ -35,7 +35,7 @@ export type WorkshopPreviewProposalUndo = Readonly<{
   previousPackageContent: readonly (
     readonly [string, LocalPreviewPackageContentStateV1]
   )[];
-  intent: WorkshopPreviewPackageIntentUndo | null;
+  intents: readonly WorkshopPreviewPackageIntentUndo[];
 }>;
 
 type WorkshopPreviewDirectIntentUndo =

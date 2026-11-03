@@ -5,6 +5,7 @@ import {
   installableWorkshopEntryKindSchemaAt,
 } from '@daoyuan/domain/entry-content';
 
+import { REGISTRY_PREVIEW_MAX_RELEASES } from '@daoyuan/domain/registry/snapshot';
 import {
   entryIdSchema,
   packageIdSchemaV1,
@@ -384,27 +385,51 @@ type LocalPreviewReleaseDefaultsPortV1 = Readonly<{
     Promise<LocalPreviewReleaseDefaultsResultV1>;
 }>;
 
+const addPackageActionSchemaV1 = z.strictObject({
+  kind: z.literal('add-package'),
+  packageId: packageIdSchemaV1,
+  packageType: z.enum(['dlc', 'mod']),
+});
+const pinPackageActionSchemaV1 = z.strictObject({
+  kind: z.literal('pin-package'),
+  selection: localPreviewResolvedPackageSelectionSchemaV1,
+});
+const removePackageActionSchemaV1 = z.strictObject({
+  kind: z.literal('remove-package'),
+  packageId: packageIdSchemaV1,
+});
+const unlockPackageActionSchemaV1 = z.strictObject({
+  kind: z.literal('unlock-package'),
+  packageId: packageIdSchemaV1,
+});
+
+/** The package actions a batch folds, in order, before its one solve. */
+const localPreviewPackageBatchMemberSchemaV1 = z.discriminatedUnion('kind', [
+  addPackageActionSchemaV1,
+  pinPackageActionSchemaV1,
+  removePackageActionSchemaV1,
+  unlockPackageActionSchemaV1,
+]);
+
+export type LocalPreviewPackageBatchMemberV1 = z.infer<
+  typeof localPreviewPackageBatchMemberSchemaV1
+>;
+
 const localPreviewProposalActionSchemaV1 = z.discriminatedUnion('kind', [
-  z.strictObject({
-    kind: z.literal('add-package'),
-    packageId: packageIdSchemaV1,
-    packageType: z.enum(['dlc', 'mod']),
-  }),
+  addPackageActionSchemaV1,
   z.strictObject({
     kind: z.literal('select-exact-release'),
     release: localPreviewExactReleaseSchemaV1,
   }),
+  pinPackageActionSchemaV1,
+  removePackageActionSchemaV1,
+  unlockPackageActionSchemaV1,
   z.strictObject({
-    kind: z.literal('pin-package'),
-    selection: localPreviewResolvedPackageSelectionSchemaV1,
-  }),
-  z.strictObject({
-    kind: z.literal('remove-package'),
-    packageId: packageIdSchemaV1,
-  }),
-  z.strictObject({
-    kind: z.literal('unlock-package'),
-    packageId: packageIdSchemaV1,
+    kind: z.literal('package-batch'),
+    actions: z.array(localPreviewPackageBatchMemberSchemaV1)
+      .min(1)
+      .max(REGISTRY_PREVIEW_MAX_RELEASES)
+      .refine((actions) => new Set(actions.map(packageBatchMemberId)).size === actions.length),
   }),
   z.strictObject({
     kind: z.literal('select-component'),
@@ -1053,45 +1078,35 @@ function replaceOwnerEntries(
       };
 }
 
-function applyDirectAction(
-  state: LocalPreviewProposalStateV1,
-  action: LocalPreviewProposalActionV1 | LocalPreviewDirectSwitchActionV1,
-  options: Readonly<{ allowUnsupportedSwitchMutation?: boolean }> = {},
-): LocalPreviewProposalSnapshotV1 {
-  if (
-    state.actual?.cardContext === 'unsupported-card'
-    && !(
-      options.allowUnsupportedSwitchMutation === true
-      && (
-        action.kind === 'set-owner-activation'
-        || action.kind === 'set-entry-enabled'
-        || action.kind === 'reset-node-switch-defaults'
-        || action.kind === 'reset-entry-switch-default'
-      )
-    )
-  ) {
-    fail('CARD_CONTEXT_UNSUPPORTED');
-  }
+type PackageSelectionDraft = Readonly<{
+  packages: readonly LocalPreviewProposedPackageV1[];
+  hardPins: readonly LocalPreviewPackageHardPinV1[];
+  hardExclusions: readonly string[];
+}>;
 
-  let components = state.components;
-  let packages = state.packages;
-  let hardPins = state.hardPins;
-  let hardExclusions = state.hardExclusions;
-  let componentExclusions = state.componentExclusions;
-  const execution = executionGates(state.actual);
+function packageBatchMemberId(action: LocalPreviewPackageBatchMemberV1): string {
+  return action.kind === 'pin-package' ? action.selection.packageId : action.packageId;
+}
 
+/** Applies one package action to the selection; a batch folds these in order. */
+function applyPackageAction(
+  actualState: LocalPreviewActualStateV1 | null,
+  draft: PackageSelectionDraft,
+  action: LocalPreviewPackageBatchMemberV1,
+): PackageSelectionDraft {
+  let { packages, hardPins, hardExclusions } = draft;
   switch (action.kind) {
     case 'add-package': {
       const existing = packages.find(({ id }) => id === action.packageId);
       if (existing) fail('PACKAGE_ALREADY_SELECTED');
-      const actual = state.actual?.packages.find(
+      const actual = actualState?.packages.find(
         ({ id }) => id === action.packageId,
       );
       if (actual && actual.packageType !== action.packageType) {
         fail('RESOLUTION_RESULT_INVALID');
       }
-      const included = actual && state.actual
-        ? proposedPackageFromActual(actual, state.actual)
+      const included = actual && actualState
+        ? proposedPackageFromActual(actual, actualState)
         : Object.freeze({
             kind: 'package' as const,
             id: action.packageId,
@@ -1110,33 +1125,9 @@ function applyDirectAction(
       hardExclusions = hardExclusions.filter((id) => id !== action.packageId);
       break;
     }
-    case 'select-exact-release': {
-      const current = packages.find(({ id }) => id === action.release.packageId) ?? null;
-      const migrated = rebaseLocalPreviewExactReleaseV1(
-        current,
-        action.release,
-        execution,
-      );
-      packages = replacePackage(packages, Object.freeze({
-        ...migrated,
-        installationOwnership: 'manual',
-        provenance: state.actual?.packages.some(({ id }) => id === migrated.id)
-          ? 'actual'
-          : 'user',
-      }));
-      hardPins = Object.freeze([
-        ...hardPins.filter(({ packageId }) => packageId !== action.release.packageId),
-        Object.freeze({
-          packageId: action.release.packageId,
-          version: action.release.version,
-        }),
-      ]);
-      hardExclusions = hardExclusions.filter((id) => id !== action.release.packageId);
-      break;
-    }
     case 'pin-package': {
       const current = packages.find(({ id }) => id === action.selection.packageId) ?? null;
-      const actual = state.actual?.packages.some(({ id }) => (
+      const actual = actualState?.packages.some(({ id }) => (
         id === action.selection.packageId
       )) ?? false;
       packages = replacePackage(packages, Object.freeze({
@@ -1176,6 +1167,81 @@ function applyDirectAction(
     case 'unlock-package': {
       if (!packages.some(({ id }) => id === action.packageId)) fail('NODE_UNKNOWN');
       hardPins = hardPins.filter(({ packageId }) => packageId !== action.packageId);
+      break;
+    }
+  }
+  return { packages, hardPins, hardExclusions };
+}
+
+function applyDirectAction(
+  state: LocalPreviewProposalStateV1,
+  action: LocalPreviewProposalActionV1 | LocalPreviewDirectSwitchActionV1,
+  options: Readonly<{ allowUnsupportedSwitchMutation?: boolean }> = {},
+): LocalPreviewProposalSnapshotV1 {
+  if (
+    state.actual?.cardContext === 'unsupported-card'
+    && !(
+      options.allowUnsupportedSwitchMutation === true
+      && (
+        action.kind === 'set-owner-activation'
+        || action.kind === 'set-entry-enabled'
+        || action.kind === 'reset-node-switch-defaults'
+        || action.kind === 'reset-entry-switch-default'
+      )
+    )
+  ) {
+    fail('CARD_CONTEXT_UNSUPPORTED');
+  }
+
+  let components = state.components;
+  let packages = state.packages;
+  let hardPins = state.hardPins;
+  let hardExclusions = state.hardExclusions;
+  let componentExclusions = state.componentExclusions;
+  const execution = executionGates(state.actual);
+
+  switch (action.kind) {
+    case 'add-package':
+    case 'pin-package':
+    case 'remove-package':
+    case 'unlock-package':
+      ({ packages, hardPins, hardExclusions } = applyPackageAction(
+        state.actual,
+        { packages, hardPins, hardExclusions },
+        action,
+      ));
+      break;
+    case 'package-batch':
+      for (const member of action.actions) {
+        ({ packages, hardPins, hardExclusions } = applyPackageAction(
+          state.actual,
+          { packages, hardPins, hardExclusions },
+          member,
+        ));
+      }
+      break;
+    case 'select-exact-release': {
+      const current = packages.find(({ id }) => id === action.release.packageId) ?? null;
+      const migrated = rebaseLocalPreviewExactReleaseV1(
+        current,
+        action.release,
+        execution,
+      );
+      packages = replacePackage(packages, Object.freeze({
+        ...migrated,
+        installationOwnership: 'manual',
+        provenance: state.actual?.packages.some(({ id }) => id === migrated.id)
+          ? 'actual'
+          : 'user',
+      }));
+      hardPins = Object.freeze([
+        ...hardPins.filter(({ packageId }) => packageId !== action.release.packageId),
+        Object.freeze({
+          packageId: action.release.packageId,
+          version: action.release.version,
+        }),
+      ]);
+      hardExclusions = hardExclusions.filter((id) => id !== action.release.packageId);
       break;
     }
     case 'select-component': {

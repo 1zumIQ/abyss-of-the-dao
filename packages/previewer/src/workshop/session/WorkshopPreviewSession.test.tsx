@@ -19,6 +19,7 @@ const privateArtifacts = vi.hoisted(() => ({
 const tavernBridge = vi.hoisted(() => {
   const finalSnapshotBytes = new Uint8Array([7, 8, 9]);
   const listeners = new Set<() => void>();
+  const terminalListeners = new Set<Parameters<WorkshopTavernBridgeClient['subscribeMutationTerminals']>[0]>();
   let state: WorkshopTavernBridgeState = {
     status: 'ready' as const,
     releaseId: 'release-test',
@@ -52,9 +53,18 @@ const tavernBridge = vi.hoisted(() => {
     cancelPrepared: vi.fn<WorkshopTavernBridgeClient['cancelPrepared']>(
       async () => undefined,
     ),
+    subscribeMutationTerminals: vi.fn<WorkshopTavernBridgeClient['subscribeMutationTerminals']>(
+      (listener) => {
+        terminalListeners.add(listener);
+        return () => terminalListeners.delete(listener);
+      },
+    ),
   };
   return {
     client,
+    emitMutationTerminal(terminal: Parameters<Parameters<WorkshopTavernBridgeClient['subscribeMutationTerminals']>[0]>[0]) {
+      for (const listener of terminalListeners) listener(terminal);
+    },
     finalSnapshotBytes,
     getState,
     subscribe,
@@ -140,6 +150,8 @@ import {
   useWorkshopPreview,
   useWorkshopPreviewClient,
   useWorkshopPreviewPackage,
+  useWorkshopPreviewMigration,
+  type WorkshopPreviewMigrationOutcome,
   type WorkshopPreviewRepairOutcome,
   type WorkshopPreviewSessionFactory,
 } from './WorkshopPreviewSession';
@@ -557,6 +569,7 @@ function createTestPreviewSessionPort(
     importCardBytes: async () => READY_STATE,
     importTavernSnapshot: async () => READY_STATE,
     setPackageIntent: async () => READY_STATE,
+    setPackageIntents: async () => READY_STATE,
     repair: async () => READY_STATE,
     undo: async () => READY_STATE,
     resetChanges: async () => READY_STATE,
@@ -2450,5 +2463,218 @@ describe('Workshop preview React session boundary', () => {
         capture: expect.any(WorkshopPreviewWorkerActionError),
       }),
     );
+  });
+});
+
+describe('Workshop installation maintenance in the Preview session', () => {
+  it('drops the Tavern baseline when an installation repair ends, but not for its own apply', async () => {
+    resetTavernBridgeTestClient();
+    renderTavernPreview();
+    fireEvent.click(screen.getByRole('button', { name: 'capture Tavern snapshot' }));
+    await waitFor(() => expect(screen.getByTestId('tavern-capability')).toHaveTextContent('true'));
+
+    act(() => tavernBridge.emitMutationTerminal({ kind: 'apply', outcome: 'result' }));
+    expect(screen.getByTestId('tavern-capability')).toHaveTextContent('true');
+
+    act(() => tavernBridge.emitMutationTerminal({ kind: 'maintenance', outcome: 'result' }));
+    expect(screen.getByTestId('tavern-capability')).toHaveTextContent('false');
+  });
+
+  it('clears a prepared apply after a repair without cancelling on the host', async () => {
+    resetTavernBridgeTestClient();
+    renderWithNotices(
+      <WorkshopPreviewSessionBoundary reportingAvailable={false} presentRegistryFailure={testRegistryFailurePresenter}
+        createSession={() => createTestPreviewSessionPort({ createTavernApplyPlan: async () => tavernApplyDraft() })}
+      >
+        <TavernOperationRouteProbe location="directory" />
+      </WorkshopPreviewSessionBoundary>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'import Tavern route baseline' }));
+    await waitFor(() => expect(screen.getByTestId('tavern-route-snapshot')).toHaveTextContent('true'));
+    fireEvent.click(screen.getByRole('button', { name: 'prepare Tavern route apply' }));
+    await waitFor(() => expect(screen.getByTestId('tavern-route-operation')).toHaveTextContent('prepared'));
+
+    act(() => tavernBridge.emitMutationTerminal({ kind: 'maintenance', outcome: 'result' }));
+    expect(screen.getByTestId('tavern-route-operation')).not.toHaveTextContent('prepared');
+    expect(screen.getByTestId('tavern-route-snapshot')).toHaveTextContent('false');
+    // The host already discarded its preparation; a cancel would also retire the repair's new handles.
+    expect(tavernBridge.client.cancelPrepared).not.toHaveBeenCalled();
+  });
+
+  const CARD_STATE = { ...READY_STATE, card: { status: 'exact' as const, coreVersion: '5.2.0' } };
+  const handoff = {
+    sourceLabel: 'Bob',
+    packages: [
+      { packageId: 'mod:pub.one', displayName: 'One' },
+      { packageId: 'mod:pub.two', displayName: 'Two' },
+    ],
+    bridgeReleaseId: 'release-test',
+    bridgeGeneration: 1,
+  };
+
+  /** A port whose batch adds the given packages and publishes the new state. */
+  function batchingPort(addedPackageIds: readonly string[]) {
+    let state = CARD_STATE;
+    let publish = () => undefined as void;
+    const batches: unknown[] = [];
+    const port: Partial<TestPreviewSessionPort> = {
+      getSnapshot: () => state,
+      subscribe: (listener) => {
+        publish = listener;
+        return () => undefined;
+      },
+      setPackageIntents: async (intents) => {
+        batches.push(intents);
+        state = {
+          ...CARD_STATE,
+          projection: {
+            ...CARD_STATE.projection,
+            packages: addedPackageIds.map((packageId) => ({
+              packageId,
+              actualVersion: null,
+              proposedVersion: '1.0.0',
+              actual: false,
+              proposed: true,
+              hardPinned: false,
+              intent: { operation: 'add-unlocked', version: null },
+            })),
+          },
+        } as unknown as typeof CARD_STATE;
+        publish();
+        return state;
+      },
+    };
+    return { port, batches };
+  }
+
+  function renderMigration(session: Partial<TestPreviewSessionPort>, migrated = handoff) {
+    const outcomes: WorkshopPreviewMigrationOutcome[] = [];
+    function MigrationProbe() {
+      const migration = useWorkshopPreviewMigration();
+      return (
+        <button type="button" onClick={() => void migration?.migratePackages(migrated).then((outcome) => outcomes.push(outcome))}>
+          migrate
+        </button>
+      );
+    }
+    renderWithNotices(
+      <WorkshopPreviewSessionBoundary reportingAvailable={false} presentRegistryFailure={testRegistryFailurePresenter}
+        createSession={() => createTestPreviewSessionPort(session)}
+      >
+        <MigrationProbe />
+      </WorkshopPreviewSessionBoundary>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'migrate' }));
+    return outcomes;
+  }
+
+  it('reads the card again and adds the manual packages in one batch', async () => {
+    resetTavernBridgeTestClient();
+    // The Worker leaves out the package it rejects.
+    const { port, batches } = batchingPort(['mod:pub.one']);
+    const setPackageIntent = vi.fn(async () => CARD_STATE);
+    const outcomes = renderMigration({ ...port, setPackageIntent });
+
+    await waitFor(() => expect(outcomes).toHaveLength(1));
+    expect(tavernBridge.client.captureSnapshot).toHaveBeenCalled();
+    expect(batches).toEqual([[
+      { packageId: 'mod:pub.one', intent: { operation: 'add-unlocked' } },
+      { packageId: 'mod:pub.two', intent: { operation: 'add-unlocked' } },
+    ]]);
+    expect(setPackageIntent).not.toHaveBeenCalled();
+    expect(outcomes[0]).toEqual({ status: 'completed', added: ['One'], failed: ['Two'] });
+  });
+
+  it('reports a lone package the Worker left out as not added', async () => {
+    resetTavernBridgeTestClient();
+    const { port } = batchingPort([]);
+    const outcomes = renderMigration(port, { ...handoff, packages: handoff.packages.slice(0, 1) });
+    await waitFor(() => expect(outcomes).toEqual([
+      { status: 'completed', added: [], failed: ['One'] },
+    ]));
+  });
+
+  it('reports every package as failed when the batch fails', async () => {
+    resetTavernBridgeTestClient();
+    const outcomes = renderMigration({
+      getSnapshot: () => CARD_STATE,
+      setPackageIntents: async () => {
+        throw new WorkshopPreviewWorkerActionError({ category: 'internal', code: 'INTERNAL' } as never);
+      },
+    });
+
+    await waitFor(() => expect(outcomes).toEqual([
+      { status: 'completed', added: [], failed: ['One', 'Two'] },
+    ]));
+  });
+
+  it('joins a card read already in flight instead of reading again', async () => {
+    resetTavernBridgeTestClient();
+    type CapturedSnapshot = Awaited<ReturnType<WorkshopTavernBridgeClient['captureSnapshot']>>;
+    let resolveCapture!: (snapshot: CapturedSnapshot) => void;
+    tavernBridge.client.captureSnapshot.mockImplementationOnce(() => (
+      new Promise<CapturedSnapshot>((resolve) => {
+        resolveCapture = resolve;
+      })
+    ));
+    const outcomes: WorkshopPreviewMigrationOutcome[] = [];
+    function MigrationProbe() {
+      const migration = useWorkshopPreviewMigration();
+      return (
+        <button type="button" onClick={() => void migration?.migratePackages(handoff).then((outcome) => outcomes.push(outcome))}>
+          migrate
+        </button>
+      );
+    }
+    renderWithNotices(
+      <WorkshopPreviewSessionBoundary reportingAvailable={false} presentRegistryFailure={testRegistryFailurePresenter}
+        createSession={() => createTestPreviewSessionPort(batchingPort(['mod:pub.one', 'mod:pub.two']).port)}
+      >
+        <TavernOperationRouteProbe location="directory" />
+        <MigrationProbe />
+      </WorkshopPreviewSessionBoundary>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'import Tavern route baseline' }));
+    await waitFor(() => expect(tavernBridge.client.captureSnapshot).toHaveBeenCalledOnce());
+    fireEvent.click(screen.getByRole('button', { name: 'migrate' }));
+    // Migration reaches its card read while the first read is still pending.
+    await act(() => new Promise((resolve) => { setTimeout(resolve, 0); }));
+    await act(async () => resolveCapture({ snapshotId: 'snapshot-test', snapshotBytes: new Uint8Array([1]) }));
+
+    await waitFor(() => expect(outcomes).toEqual([{ status: 'completed', added: ['One', 'Two'], failed: [] }]));
+    expect(tavernBridge.client.captureSnapshot).toHaveBeenCalledOnce();
+  });
+
+  it('adds nothing when the freshly read card already has an installation', async () => {
+    resetTavernBridgeTestClient();
+    const setPackageIntents = vi.fn(async () => CARD_STATE);
+    const installed = {
+      ...CARD_STATE,
+      projection: {
+        ...CARD_STATE.projection,
+        packages: [{
+          packageId: 'mod:pub.old',
+          actualVersion: '1.0.0',
+          proposedVersion: '1.0.0',
+          actual: true,
+          proposed: true,
+          hardPinned: false,
+          intent: null,
+        }],
+      },
+    } as unknown as typeof CARD_STATE;
+    const outcomes = renderMigration({ getSnapshot: () => installed, setPackageIntents });
+
+    await waitFor(() => expect(outcomes).toEqual([{ status: 'blocked', reason: 'installation-present' }]));
+    expect(setPackageIntents).not.toHaveBeenCalled();
+  });
+
+  it('refuses a handoff from another Tavern session', async () => {
+    resetTavernBridgeTestClient();
+    tavernBridge.publish({ status: 'ready', releaseId: 'release-test', generation: 2, dismissible: true });
+    const outcomes = renderMigration({ getSnapshot: () => CARD_STATE });
+
+    await waitFor(() => expect(outcomes).toEqual([{ status: 'blocked', reason: 'session-changed' }]));
+    expect(tavernBridge.client.captureSnapshot).not.toHaveBeenCalled();
   });
 });

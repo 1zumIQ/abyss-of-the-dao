@@ -763,6 +763,27 @@ describe('Workshop public initial runtime graph', () => {
     expect(runtimeFileViolations).toEqual([]);
   });
 
+  it('keeps the Settings › Migration content, bridge and Tavern codecs out of the site shell', () => {
+    const closure = collectStaticRuntimeClosure(graph, [
+      'apps/workshop/src/app/workshop/[locale]/(site)/_components/WorkshopSiteShell.tsx',
+    ]);
+    const files = collectRuntimeFileTargets(closure).map((file) => projectRelativePath(graph, file));
+    const forbiddenFiles = [
+      'packages/previewer/src/workshop/client/',
+      'packages/previewer/src/workshop/maintenance/TavernMigrationSection.tsx',
+      'packages/previewer/src/workshop/maintenance/maintenance-store.ts',
+      'packages/previewer/src/workshop/maintenance/doctor-model.ts',
+      'packages/domain/src/tavern/',
+    ] as const;
+
+    // The light section hook is the only static Migration code in the shell.
+    expect(files).toContain('packages/previewer/src/workshop/maintenance/useTavernMigrationSettingsSection.tsx');
+    expect(files
+      .filter((file) => forbiddenFiles.some((forbidden) => file.startsWith(forbidden)))
+      .map((file) => formatStaticImportChain(graph, closure, path.resolve(repositoryRoot, file)))
+      .sort()).toEqual([]);
+  });
+
   it('keeps the main-thread Preview transport isolated from Worker runtime and WASM', () => {
     const closure = collectStaticRuntimeClosure(graph, [
       'packages/previewer/src/workshop/session/create-session.ts',

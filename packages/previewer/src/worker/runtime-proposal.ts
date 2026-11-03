@@ -18,6 +18,7 @@ import {
   discardLastLocalPreviewProposalUndoFrameV1,
   localPreviewProposalVisibleStateEqualV1,
   type LocalPreviewDirectSwitchActionV1,
+  type LocalPreviewPackageBatchMemberV1,
   type LocalPreviewProposalActionV1,
   type LocalPreviewProposalStateV1,
   type LocalPreviewReleaseDefaultsResultV1,
@@ -58,13 +59,22 @@ type PackageIntentRequest = Extract<WorkshopPreviewWorkerRequest, {
   kind: 'set-package-intent';
 }>;
 
+type PackageIntentsRequest = Extract<WorkshopPreviewWorkerRequest, {
+  kind: 'set-package-intents';
+}>;
+
+type PackageIntentMember = Readonly<{
+  packageId: string;
+  intent: PackageIntentRequest['intent'];
+}>;
+
 export type PendingProposalCommit = Readonly<{
   prepared: PreparedLocalPreviewProposalActionV1;
+  // A batch commits several intents at once and reports no single direction.
   mutation: Readonly<{
-    kind: 'intent';
-    packageId: string;
-    intent: PackageIntentRequest['intent'];
-    direction: WorkshopPreviewPackageIntentDirection;
+    kind: 'intents';
+    intents: readonly PackageIntentMember[];
+    direction: WorkshopPreviewPackageIntentDirection | null;
   }> | Readonly<{ kind: 'proposal' }>;
   undo: WorkshopPreviewProposalUndo;
 }>;
@@ -151,6 +161,72 @@ export function executeWorkshopPreviewPackageIntent(
       packageIntentDirection: direction,
     };
   }
+  const resolved = resolvePackageIntentAction(request, context);
+  // Idempotent intents change nothing and must not broadcast a direction.
+  if (resolved === null) return { kind: 'state' };
+  return {
+    kind: 'proposal',
+    action: resolved.action,
+    mutation: Object.freeze({
+      kind: 'intents',
+      intents: Object.freeze([
+        Object.freeze({ packageId: request.packageId, intent: request.intent }),
+      ]),
+      direction: resolved.direction,
+    }),
+  };
+}
+
+/**
+ * Resolves several intents to one proposal action, so the selection is
+ * solved once. An intent this reducer rejects (an unavailable, withdrawn or
+ * preset-only package) is left out and stays visible as unchanged; an
+ * unsupported card has no proposal to batch into.
+ */
+export function executeWorkshopPreviewPackageIntents(
+  request: PackageIntentsRequest,
+  context: WorkshopPreviewPackageIntentContext,
+): WorkshopPreviewPackageIntentStep {
+  if (context.binding?.status === 'unsupported-card') {
+    throw new PackageSelectionError();
+  }
+  const actions: LocalPreviewPackageBatchMemberV1[] = [];
+  const intents: PackageIntentMember[] = [];
+  for (const member of request.intents) {
+    let resolved: ReturnType<typeof resolvePackageIntentAction>;
+    try {
+      resolved = resolvePackageIntentAction(member, context);
+    } catch (error) {
+      if (error instanceof PackageSelectionError) continue;
+      throw error;
+    }
+    if (resolved === null) continue;
+    actions.push(resolved.action);
+    intents.push(Object.freeze({ packageId: member.packageId, intent: member.intent }));
+  }
+  if (actions.length === 0) return { kind: 'state' };
+  return {
+    kind: 'proposal',
+    action: { kind: 'package-batch', actions },
+    mutation: Object.freeze({
+      kind: 'intents',
+      intents: Object.freeze(intents),
+      direction: null,
+    }),
+  };
+}
+
+/**
+ * The proposal action one intent stands for on a supported card, or null
+ * when it already matches the committed intent.
+ */
+function resolvePackageIntentAction(
+  request: PackageIntentMember,
+  context: WorkshopPreviewPackageIntentContext,
+): Readonly<{
+  action: LocalPreviewPackageBatchMemberV1;
+  direction: WorkshopPreviewPackageIntentDirection;
+}> | null {
   const registry = requireWorkshopPreviewRegistry(context.registry);
   const pkg = registry.index.current.packages.find(
     (candidate) => candidate.packageId === request.packageId,
@@ -193,15 +269,14 @@ export function executeWorkshopPreviewPackageIntent(
     request.packageId,
   );
   if (context.packageIntents.desiredMatchesCurrent(request.packageId)) {
-    // Idempotent intents change nothing and must not broadcast a direction.
-    return { kind: 'state' };
+    return null;
   }
   const direction = packageIntentDirectionOf({
     intent: request.intent,
     previousIntent,
     actual: context.actualReleases.has(request.packageId),
   });
-  let action: LocalPreviewProposalActionV1;
+  let action: LocalPreviewPackageBatchMemberV1;
   if (request.intent.operation === 'add-unlocked') {
     action = proposal.packages.some(({ id }) => id === request.packageId)
       ? { kind: 'unlock-package', packageId: request.packageId }
@@ -240,16 +315,7 @@ export function executeWorkshopPreviewPackageIntent(
     throw new PackageSelectionError();
   }
 
-  return {
-    kind: 'proposal',
-    action,
-    mutation: Object.freeze({
-      kind: 'intent',
-      packageId: request.packageId,
-      intent: request.intent,
-      direction,
-    }),
-  };
+  return { action, direction };
 }
 
 function applyUnsupportedPackageIntent(
@@ -295,9 +361,11 @@ export function createWorkshopPreviewPendingProposalCommit(
     packageIntents: WorkshopPreviewPackageIntentCoordinator;
   }>,
 ): PendingProposalCommit {
-  const intent = mutation.kind === 'intent'
-    ? session.packageIntents.captureUndo(mutation.packageId)
-    : null;
+  const intents = mutation.kind === 'intents'
+    ? Object.freeze(mutation.intents.map(({ packageId }) => (
+        session.packageIntents.captureUndo(packageId)
+      )))
+    : Object.freeze([]);
   return Object.freeze({
     prepared,
     mutation,
@@ -305,7 +373,7 @@ export function createWorkshopPreviewPendingProposalCommit(
       kind: 'proposal' as const,
       previousEvidenceClosure: session.evidenceClosure,
       previousPackageContent: Object.freeze([...session.packageContent]),
-      intent,
+      intents,
     }),
   });
 }
@@ -393,11 +461,10 @@ export function commitWorkshopPreviewProposalAction(
     targetSelections,
     session,
   );
-  if (pending.mutation.kind === 'intent') {
-    target.packageIntents.commit(
-      pending.mutation.packageId,
-      pending.mutation.intent,
-    );
+  if (pending.mutation.kind === 'intents') {
+    for (const { packageId, intent } of pending.mutation.intents) {
+      target.packageIntents.commit(packageId, intent);
+    }
   }
   addWorkshopPreviewPhysicalPackageContent(target.packageContent, {
     snapshot: session.snapshot,
@@ -473,7 +540,7 @@ export function applyWorkshopPreviewDirectSwitch(
     kind: 'proposal',
     previousEvidenceClosure,
     previousPackageContent,
-    intent: null,
+    intents: Object.freeze([]),
   }));
   return proposalState;
 }
