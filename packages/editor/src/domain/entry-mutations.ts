@@ -466,8 +466,8 @@ export function importDraftEntries(
 }
 
 /** Fills the fields the Editor derives from others, such as a character's name keyword. */
-export function withDerivedEntryFields(entry: WorkshopDraftEntry): WorkshopDraftEntry {
-  return editorEntryKind(entry.type).withDerivedFields?.(entry) ?? entry;
+export function withDerivedEntryFields<Entry extends WorkshopDraftEntry>(entry: Entry): Entry {
+  return (editorEntryKind(entry.type).withDerivedFields?.(entry) as Entry | undefined) ?? entry;
 }
 
 /** Close recursive activation for one entry; Regex and Script entries pass through unchanged. */

@@ -522,166 +522,6 @@
   min-height: 12rem;
 }
 
-/* CodeMirror uses height for its internal viewport. Do not let the grid's
-   content-size tracks or Field's intrinsic minimum resize it away from its box. */
-.c-entries-fields__code {
-  display: grid;
-  min-width: 0;
-}
-
-.c-entries-fields__code .c-entries-fields__long-text {
-  width: 100%;
-  height: var(--text-code-editor-max-height, 42rem);
-  max-height: var(--text-code-editor-max-height, 42rem);
-  grid-template-rows: minmax(0, 1fr);
-}
-
-.c-entries-fields__code .c-entries-fields__long-text .cm-editor {
-  height: 100%;
-}
-
-.c-entries-fields__code .c-entries-fields__long-text .cm-scroller {
-  min-height: 0;
-}
-
-.c-entries-fields__code > [data-slot="input-group"] {
-  display: grid;
-  height: auto;
-  grid-template-columns: minmax(0, 1fr);
-}
-
-.c-entries-fields__code > [data-slot="input-group"] > [data-slot="input-group-addon"] {
-  position: absolute;
-  z-index: 1;
-  inset-block-start: 0;
-  inset-inline-end: 0;
-}
-
-/* Script buttons keep drag identity, name, visibility and removal on one row. */
-.c-script-buttons {
-  display: grid;
-  gap: var(--space-2);
-}
-
-.c-script-buttons__list {
-  display: grid;
-  width: 100%;
-  margin: 0;
-  padding: 0;
-  gap: var(--space-2);
-  list-style: none;
-}
-
-.c-script-buttons__item {
-  display: grid;
-  min-width: 0;
-  align-items: center;
-  grid-template-columns: auto 1.25rem minmax(5rem, 1fr) auto auto;
-  gap: var(--space-2);
-  padding: var(--space-1) var(--space-2);
-  border: 0.0625rem solid var(--line);
-  border-radius: var(--radius-md);
-  background: var(--panel-soft);
-}
-
-.c-script-buttons__item[data-dragging] {
-  position: relative;
-  z-index: 2;
-  opacity: 0.7;
-  box-shadow: var(--shadow-lg);
-}
-
-.c-script-buttons__number {
-  color: var(--text-faint);
-  font-size: var(--text-xs);
-  text-align: center;
-  font-variant-numeric: tabular-nums;
-}
-
-.c-script-buttons__drag {
-  cursor: grab;
-  touch-action: none;
-}
-
-.c-script-buttons__drag:active {
-  cursor: grabbing;
-}
-
-.c-script-buttons__item > [data-slot="input"] {
-  height: 1.75rem;
-}
-
-.c-script-buttons__visible {
-  display: flex;
-  align-items: center;
-  gap: var(--space-1);
-}
-
-.c-script-buttons__visible [data-slot="field-label"] {
-  margin: 0;
-  font-size: var(--text-xs);
-  font-weight: 400;
-}
-
-.c-script-upload__trigger {
-  margin-inline-start: auto;
-}
-
-.c-script-upload__dialog {
-  --dialog-content-width: min(calc(100vw - 2rem), 34rem);
-}
-
-.c-script-upload__drop {
-  display: grid;
-  width: 100%;
-  min-height: 8.5rem;
-  align-content: center;
-  justify-items: center;
-  gap: var(--space-2);
-  padding: var(--space-4);
-  font: inherit;
-  text-align: center;
-}
-
-.c-script-upload__copy {
-  display: grid;
-  min-width: 0;
-  gap: 0.125rem;
-}
-
-.c-script-upload__copy strong {
-  overflow: hidden;
-  max-width: 100%;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.c-script-upload__copy small {
-  color: var(--text-faint);
-  font-size: var(--text-xs);
-  font-weight: 400;
-}
-
-.c-script-upload__error {
-  margin: 0;
-  color: var(--error);
-  font-size: var(--text-xs);
-}
-
-.c-script-upload__spinner {
-  animation: c-script-upload-spin 900ms linear infinite;
-}
-
-@keyframes c-script-upload-spin {
-  to { transform: rotate(360deg); }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .c-script-upload__spinner {
-    animation: none;
-  }
-}
-
 .c-entries-markdown__head {
   justify-content: space-between;
 }
@@ -822,11 +662,6 @@
 
 .c-entries-advanced-group__fields {
   display: grid;
-}
-
-.c-entries-trigger-grid {
-  display: grid;
-  gap: var(--space-3);
 }
 
 .c-entries-platform-field {
@@ -1483,10 +1318,6 @@
   }
 
   .c-entries-fields__grid--compact {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-
-  .c-entries-trigger-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 

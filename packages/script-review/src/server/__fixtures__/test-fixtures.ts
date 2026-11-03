@@ -41,7 +41,7 @@ export type ScriptReviewSubmissionFixtureIds = Readonly<{
 }>;
 
 /** The Regex/script resources of every seeded submission. */
-export const scriptReviewTestEntryContent = createTestEntryContentStore();
+const scriptReviewTestEntryContent = createTestEntryContentStore();
 
 /** Attempt persistence that reads the seeded submissions' resources. */
 export function createScriptReviewTestAttemptPersistence() {

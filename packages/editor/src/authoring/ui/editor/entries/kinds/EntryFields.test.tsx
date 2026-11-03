@@ -14,8 +14,6 @@ import {
 
 import {
   draftNumberInputError,
-  RegexFields,
-  ScriptFields,
   WorldbookFields,
   type WorldbookFieldsHandle,
   type WorldbookFieldsProps,
@@ -76,49 +74,6 @@ describe('entry enabled switches', () => {
     await userEvent.keyboard(' ');
     expect(toggle).toHaveAttribute('aria-checked', String(!initial));
     expect(onValue).toHaveBeenLastCalledWith(expect.objectContaining({ enabled: !initial }));
-  });
-
-  it('maps the regex enabled switch to the inverse disabled value', () => {
-    // The native body the readonly source view projects; Regex entries change it by replacement.
-    const entry = {
-      type: 'regex' as const,
-      content: {
-        id: '550e8400-e29b-41d4-a716-446655440000', scriptName: 'Regex', disabled: false, runOnEdit: false,
-        findRegex: '', trimStrings: [], replaceString: '', placement: [], substituteRegex: 0,
-        minDepth: null, maxDepth: null, markdownOnly: false, promptOnly: false,
-      },
-    };
-    const onChange = vi.fn();
-    const { rerender } = render(<RegexFields content={entry.content} disabled={false} idPrefix={idPrefix} onChange={onChange} />);
-    const toggle = screen.getByRole('switch', { name: 'Enable entry' });
-    expect(toggle).toHaveAttribute('aria-checked', String(!entry.content.disabled));
-    fireEvent.click(toggle);
-    expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ disabled: !entry.content.disabled }));
-    const updated = { ...entry.content, disabled: !entry.content.disabled };
-    rerender(<RegexFields content={updated} disabled={false} idPrefix={idPrefix} onChange={onChange} />);
-    expect(toggle).toHaveAttribute('aria-checked', String(!updated.disabled));
-    fireEvent.click(toggle);
-    expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ disabled: entry.content.disabled }));
-    rerender(<RegexFields content={entry.content} disabled idPrefix={idPrefix} onChange={onChange} />);
-    expect(toggle).toBeDisabled();
-  });
-
-  it('updates the script default and respects read-only mode', () => {
-    const entry = {
-      type: 'script' as const,
-      content: {
-        name: 'Script', enabled: false, content: '', info: '', button: { enabled: true, buttons: [] }, data: {},
-        export_with: { data: true, button: true },
-      },
-    };
-    const onChange = vi.fn();
-    const { rerender } = render(<ScriptFields content={entry.content} disabled={false} idPrefix={idPrefix} onChange={onChange} />);
-    const toggle = screen.getByRole('switch', { name: 'Enable by default' });
-    expect(toggle).toHaveAttribute('aria-checked', String(entry.content.enabled));
-    fireEvent.click(toggle);
-    expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ enabled: !entry.content.enabled }));
-    rerender(<ScriptFields content={entry.content} disabled idPrefix={idPrefix} onChange={onChange} />);
-    expect(toggle).toBeDisabled();
   });
 });
 
