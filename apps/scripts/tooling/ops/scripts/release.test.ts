@@ -2,7 +2,7 @@
 import { createTestOperationContext } from '@daoyuan/cli/operation-testing';
 import { describe, expect, it } from 'vitest';
 
-import { planScriptRelease, resolveScriptReleaseArgs } from '../../release-script-assets';
+import { planScriptRelease, resolveScriptReleaseArgs } from '../../release/release-script-assets';
 import release from './release';
 
 const registry = () => ({ value: '{}', source: 'fixture' });
@@ -51,7 +51,7 @@ describe('planScriptRelease', () => {
   });
 });
 
-describe('scripts.cdn.release', () => {
+describe('scripts.scripts.release', () => {
   it('fails a Preview release without --app-origin before any step runs', async () => {
     const { context, steps } = await createTestOperationContext();
     await expect(release.run({ channel: 'preview', apply: false }, context)).rejects.toMatchObject({

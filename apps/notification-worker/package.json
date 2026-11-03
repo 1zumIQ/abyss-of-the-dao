@@ -23,6 +23,7 @@
     "@cloudflare/workers-types": "catalog:",
     "@daoyuan/cli": "workspace:*",
     "@daoyuan/config": "workspace:*",
+    "@daoyuan/workers-builds": "workspace:*",
     "@types/node": "catalog:",
     "dotenv": "catalog:",
     "eslint": "catalog:",

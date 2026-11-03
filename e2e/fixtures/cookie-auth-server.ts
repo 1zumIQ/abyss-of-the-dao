@@ -59,7 +59,7 @@ async function buildBrowserBundle(variant: BrowserVariant) {
   const browser = await build({
     absWorkingDir: root,
     entryPoints: [variant === 'workshop'
-      ? 'apps/workshop/tooling/browser-fixtures/auth/app.tsx' : variant === 'dpop'
+      ? 'apps/workshop/tooling/testing/browser-fixtures/auth/app.tsx' : variant === 'dpop'
       ? 'e2e/fixtures/dpop-browser-acceptance.ts'
       : 'e2e/fixtures/cookie-auth-browser.ts'],
     bundle: true, format: 'esm', target: 'es2022', write: false, outfile: 'browser.js',
@@ -286,7 +286,7 @@ export async function startCookieAuthFixture(
     const source = `${Object.entries(routeModules).map(([name, route]) => (
       `import * as ${name} from ${JSON.stringify(path.join(root, 'apps/wiki/src/app/api/auth', route, 'route.ts'))};`
     )).join('\n')}
-      ${options.workshopReact ? `import { createAuthenticatedPreviewFixture, previewFixtureEntry, previewFixturePath } from ${JSON.stringify(path.join(root, 'apps/workshop/tooling/browser-fixtures/auth/preview-fixture.ts'))};` : ''}
+      ${options.workshopReact ? `import { createAuthenticatedPreviewFixture, previewFixtureEntry, previewFixturePath } from ${JSON.stringify(path.join(root, 'apps/workshop/tooling/testing/browser-fixtures/auth/preview-fixture.ts'))};` : ''}
       import { NextRequest } from 'next/server';
       import { authenticateDpopConsumerRequest, getDpopConsumerPolicy, SYSTEM_DPOP_CONSUMER_CLOCK } from '@daoyuan/auth/server/dpop-consumer';
       import { decodeAuthSessionResponse, WIKI_APPLAUSE_CONSUMER_POLICY_ID, WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID } from '@daoyuan/auth/contracts';

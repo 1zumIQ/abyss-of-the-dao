@@ -45,9 +45,6 @@
         "!vitest*setup.*",
         "!tsconfig.test.json",
         "!e2e/**",
-        "!tooling/e2e/**",
-        "!tooling/browser-fixtures/**",
-        "!tooling/browser-tests/**",
         "!tooling/testing/**",
         "!testing/**",
         "!playwright*.config.*",
@@ -140,9 +137,9 @@
         "!**/CLAUDE.md",
         "!**/README.md",
         "$TURBO_ROOT$/packages/config/testing/**",
-        "!tooling/browser-fixtures/**",
-        "!tooling/browser-tests/**",
-        "!tooling/e2e/**",
+        "!tooling/testing/browser-fixtures/**",
+        "!tooling/testing/browser-tests/**",
+        "!tooling/testing/e2e/**",
         "!$TURBO_ROOT$/packages/config/testing/browser-fixture.ts",
         "!$TURBO_ROOT$/packages/config/testing/fixture-app-router.ts",
         "!$TURBO_ROOT$/packages/config/testing/text-contrast.ts"
@@ -190,9 +187,9 @@
       ],
       "inputs": [
         "$TURBO_EXTENDS$",
-        "tooling/browser-tests/composition/playwright.config.ts",
-        "tooling/browser-tests/composition/preview-panel.spec.ts",
-        "tooling/browser-fixtures/preview-panel/**",
+        "tooling/testing/browser-tests/composition/playwright.config.ts",
+        "tooling/testing/browser-tests/composition/preview-panel.spec.ts",
+        "tooling/testing/browser-fixtures/preview-panel/**",
         "$TURBO_ROOT$/packages/config/testing/fixture-app-router.ts",
         "$TURBO_ROOT$/packages/previewer/testing/preview-panel-fixture.ts"
       ],
@@ -217,9 +214,9 @@
     "test:unit": {
       "inputs": [
         "$TURBO_EXTENDS$",
-        "!tooling/browser-fixtures/**",
-        "!tooling/browser-tests/**",
-        "!tooling/e2e/**"
+        "!tooling/testing/browser-fixtures/**",
+        "!tooling/testing/browser-tests/**",
+        "!tooling/testing/e2e/**"
       ]
     }
   }

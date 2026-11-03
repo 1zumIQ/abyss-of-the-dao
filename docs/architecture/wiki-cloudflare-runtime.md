@@ -36,7 +36,7 @@ UI imports a neutral image adapter: Vercel Next/image; Cloudflare Unpic responsi
 
 The default entry validates the image method and canonical URL before invoking the cached `WikiImageBinding` with a fresh anonymous GET. Non-GET requests, including HEAD, retain 405; malformed private image requests retain 400 and never reach the cache. On a miss, the existing handler fetches only the configured asset origin without redirects or client headers, requires an image response, and uses IMAGES to emit non-animated WebP at quality 75 with scale-down. Successful responses keep the one-year immutable browser/CDN policy and full-URL transform identity; validation, origin and transformation failures remain no-store. Other requests retain their original authentication headers and framework routing.
 
-The gateway exposes the inner entry's optional `CF-Cache-Status` as `X-Wiki-Image-Cache`; the diagnostic header does not change request or cache identity. The local workerd/Images tests in `tooling/platform/wiki-image-worker.test.ts` cover transformations, rejection, failures and authentication forwarding. Miniflare does not simulate per-entry Workers Cache, so local repetition cannot prove an edge HIT.
+The gateway exposes the inner entry's optional `CF-Cache-Status` as `X-Wiki-Image-Cache`; the diagnostic header does not change request or cache identity. The local workerd/Images tests in `tooling/build/platform/wiki-image-worker.test.ts` cover transformations, rejection, failures and authentication forwarding. Miniflare does not simulate per-entry Workers Cache, so local repetition cannot prove an edge HIT.
 
 Read-only edge verification uses an existing deployment and canonical image URL:
 

@@ -1,14 +1,14 @@
 import { blocked, defineOperation, driftOutcome } from '@daoyuan/cli/operation';
 import { requireCloudflareZoneId } from '@daoyuan/cli/target';
-import { cdnSyncRulesContract } from '@daoyuan/ops-cli/contracts/scripts';
+import { scriptsSyncRulesContract } from '@daoyuan/ops-cli/contracts/scripts';
 
-import { DEFAULT_SCRIPT_CDN_ORIGIN } from '../../build-script-assets';
-import { readScriptsToolingEnv } from '../../load-env';
-import { readWranglerAuthToken } from '../../script-cloudflare-auth';
-import { createCloudflareDependencies, syncScriptCdnCacheRules } from '../../sync-script-cdn-cache';
+import { DEFAULT_SCRIPT_CDN_ORIGIN } from '../../build/build-script-assets';
+import { readScriptsToolingEnv } from '../../env/load-env';
+import { readWranglerAuthToken } from '../../cdn/script-cloudflare-auth';
+import { createCloudflareDependencies, syncScriptCdnCacheRules } from '../../cdn/sync-script-cdn-cache';
 
 /** `--check` turns drift into a failure; a dry run otherwise reports the plan and passes. */
-export default defineOperation(cdnSyncRulesContract, async (input, context) => {
+export default defineOperation(scriptsSyncRulesContract, async (input, context) => {
   // The legacy script loads the Scripts env files; CLOUDFLARE_ZONE_ID may live there.
   const environment = readScriptsToolingEnv(context.environment, { projectRoot: context.workspaceRoot });
   const zoneId = requireCloudflareZoneId(input.zoneId, environment);

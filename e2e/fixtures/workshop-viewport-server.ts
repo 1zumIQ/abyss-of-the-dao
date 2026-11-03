@@ -108,7 +108,7 @@ export async function startWorkshopViewportServer(
     }
     const client = await build({
       absWorkingDir: `${root}apps/workshop`,
-      entryPoints: ['tooling/e2e/workshop-viewport-fixture.tsx'],
+      entryPoints: ['tooling/testing/e2e/workshop-viewport-fixture.tsx'],
       bundle: true, format: 'esm', target: 'es2022', write: false, outfile: '/tmp/client.js',
       tsconfig: 'tsconfig.json',
       define: {

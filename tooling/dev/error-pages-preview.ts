@@ -4,8 +4,8 @@ import { fileURLToPath } from 'node:url';
 
 import { build } from 'esbuild';
 
-import { cases as wikiCases } from '../../apps/wiki/tooling/browser-fixtures/error-pages/cases';
-import { cases as workshopCases } from '../../apps/workshop/tooling/browser-fixtures/error-pages/cases';
+import { cases as wikiCases } from '../../apps/wiki/tooling/testing/browser-fixtures/error-pages/cases';
+import { cases as workshopCases } from '../../apps/workshop/tooling/testing/browser-fixtures/error-pages/cases';
 import { compileFixtureStyles } from '@daoyuan/config/testing/browser-fixture';
 
 const root = new URL('../../', import.meta.url);
@@ -14,7 +14,7 @@ const assets = new Map<string, Uint8Array>();
 
 async function compileApp(app: 'wiki' | 'workshop') {
   const directory = new URL(`apps/${app}/`, root);
-  const fixture = new URL('tooling/browser-fixtures/error-pages/', directory);
+  const fixture = new URL('tooling/testing/browser-fixtures/error-pages/', directory);
   const stubs = fileURLToPath(new URL('next-stubs.tsx', fixtureDirectory));
   const [result, css, html] = await Promise.all([
     build({

@@ -48,7 +48,7 @@ function cloudflare() {
 
 afterEach(() => vi.unstubAllGlobals());
 
-describe('response-store.storage.preview', () => {
+describe('response-store.storage.response-store.preview', () => {
   it('blocks without Cloudflare credentials', async () => {
     const { context } = await createTestOperationContext({ repositoryRoot: await repository(), environment: {} });
     await expect(preview.run({ app: 'workshop', target: 'preview' }, context)).rejects.toMatchObject({
@@ -92,7 +92,7 @@ describe('response-store.storage.preview', () => {
   });
 });
 
-describe('response-store.storage.apply', () => {
+describe('response-store.storage.response-store.apply', () => {
   it('fails on a missing plan before reading credentials', async () => {
     const { context, steps } = await createTestOperationContext({ repositoryRoot: await repository(), environment: {} });
     await expect(apply.run({ plan: 'absent.json', apply: false }, context)).rejects.toMatchObject({ status: 'failed' });

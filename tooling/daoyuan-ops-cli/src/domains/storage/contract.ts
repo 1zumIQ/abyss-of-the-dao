@@ -8,7 +8,7 @@ import { implementedBy } from '../owners';
 const repositoryPath = z.string().min(1);
 
 export const storageCorsSyncContract = defineOperationContract({
-  id: 'workshop.storage.cors-sync',
+  id: 'workshop.storage.cors.sync',
   summary: 'Report bucket CORS drift; with --apply, write the policy and verify the readback',
   input: z.strictObject({
     target: targetSchema,
@@ -21,7 +21,7 @@ export const storageCorsSyncContract = defineOperationContract({
 });
 
 export const storageLifecycleSyncContract = defineOperationContract({
-  id: 'workshop.storage.lifecycle-sync',
+  id: 'workshop.storage.lifecycle.sync',
   summary: 'Report Script Review 90-day artifact lifecycle drift; with --apply, write and verify the rules',
   input: z.strictObject({
     target: targetSchema,
@@ -34,7 +34,7 @@ export const storageLifecycleSyncContract = defineOperationContract({
 });
 
 export const responseStorePreviewContract = defineOperationContract({
-  id: 'response-store.storage.preview',
+  id: 'response-store.storage.response-store.preview',
   summary: 'Classify Response Store version prefixes and write a retirement plan (read-only)',
   input: z.strictObject({
     app: z.enum(['wiki', 'workshop']).describe('App whose Response Store bucket is inventoried'),
@@ -53,7 +53,7 @@ export const responseStorePreviewContract = defineOperationContract({
 });
 
 export const responseStoreApplyContract = defineOperationContract({
-  id: 'response-store.storage.apply',
+  id: 'response-store.storage.response-store.apply',
   summary: 'Re-check a retirement plan; with --apply, delete the still-retired prefixes and write a receipt',
   input: z.strictObject({
     plan: repositoryPath.describe('Plan file written by preview, relative to the repository root'),

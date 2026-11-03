@@ -1,0 +1,495 @@
+// @vitest-environment node
+
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import fs from 'node:fs';
+import { runInNewContext } from 'node:vm';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { build, type Metafile, type Plugin } from 'esbuild';
+import {
+  TERM_INDEX_SCHEMA_VERSION,
+  decodeTermIndexJson,
+} from '@daoyuan/content/terms/index';
+import {
+  PUBLISHED_VERSION_KEYS,
+  TERM_INDEX_LATEST_VERSION_KEY,
+} from '@daoyuan/content/versioning';
+import { buildScriptAssets, getScriptOutputPaths, type BuildScriptAssetsOptions } from './build-script-assets';
+import {
+  SCRIPT_RELEASE_MANIFEST_SCHEMA_VERSION,
+  decodeScriptReleaseManifestJson,
+} from '../release/script-release-manifest';
+import {
+  type TermSummaryFile,
+  readTermSummaryFile,
+  termSummaryOutputPath,
+  writeTermSummaryFile,
+} from '@daoyuan/data/term-summaries';
+import { generateTermSummaries } from '@daoyuan/data/term-summaries/generate';
+import { catalogDataPackageRoot } from '@daoyuan/data/paths';
+import { PREVIEW_DIAGNOSTICS_MARKER } from './script-loader-variant';
+
+const repoRoot = fileURLToPath(new URL('../../../../', import.meta.url));
+
+const productionPublicKeyRegistry = {
+  schemaVersion: 1,
+  data: {
+    trustDomain: 'production',
+    keys: {
+      'production-2026-01': {
+        algorithm: 'Ed25519',
+        format: 'raw',
+        encoding: 'base64url',
+        value: 'A'.repeat(43),
+      },
+    },
+  },
+};
+
+const controllerInstallPort: Plugin = {
+  name: 'controller-install-port',
+  setup(builder) {
+    builder.onResolve({ filter: /^@daoyuan\/tavern-runtime\/runtime$/ }, ({ path: modulePath }) => (
+      { path: modulePath, namespace: 'controller-install-port' }
+    ));
+    builder.onLoad({ filter: /.*/, namespace: 'controller-install-port' }, () => ({
+      contents: 'export const installWorkshopTavernHost = (registration, _window, _registry, dsn) => ({ registration, dsn });',
+    }));
+  },
+};
+
+function observeControllerInstallation(source: string) {
+  const controllerModule = { exports: {} as {
+    installWorkshopTavernController: () => { registration: { buildId?: string }; dsn: string | null };
+  } };
+  runInNewContext(source, { module: controllerModule, window: {} });
+  return controllerModule.exports.installWorkshopTavernController();
+}
+
+function makeStrictSummaryRoot(): string {
+  const summaryRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'daoyuan-summary-strict-'));
+  for (const version of PUBLISHED_VERSION_KEYS) {
+    const source = readTermSummaryFile(
+      path.join(catalogDataPackageRoot, 'data', 'catalog', 'versions', version, 'term-summaries.json'),
+    );
+    const strictFile: TermSummaryFile = {
+      ...source,
+      records: Object.fromEntries(Object.entries(source.records).map(([id, record]) => [
+        id,
+        {
+          ...record,
+          summary: record.kind === 'character' ? '道渊公开角色词条' : '道渊公开设定词条',
+          model: null,
+          generatedBy: 'manual',
+          qualityIssues: [],
+        },
+      ])),
+    };
+    const outputPath = termSummaryOutputPath(summaryRoot, version);
+    writeTermSummaryFile(outputPath, strictFile);
+  }
+  return summaryRoot;
+}
+
+describe('buildScriptAssets', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it('keeps source maps private and ships exactly the JavaScript associated with their Debug IDs', async () => {
+    const outputRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'daoyuan-script-maps-'));
+    const summaryRoot = makeStrictSummaryRoot();
+    try {
+      const manifest = await buildScriptAssets({
+        outputRoot, summaryRoot, channel: 'prod',
+        releaseId: '20261019000000-a1b2c3d', gitSha: 'a1b2c3d',
+        dymodPublicKeyRegistry: productionPublicKeyRegistry,
+        sourceMaps: true,
+      });
+      const paths = getScriptOutputPaths(outputRoot, 'prod');
+      expect(fs.readdirSync(paths.channelRoot).some(file => file.endsWith('.map'))).toBe(false);
+      for (const file of Object.values(manifest.files).flat().filter(file => file.endsWith('.js'))) {
+        const shipped = fs.readFileSync(path.join(paths.channelRoot, file), 'utf8');
+        const staged = fs.readFileSync(path.join(paths.sourceMapRoot, file), 'utf8');
+        const map = JSON.parse(fs.readFileSync(path.join(paths.sourceMapRoot, `${file}.map`), 'utf8'));
+        expect(shipped).toBe(staged);
+        expect(map.debugId).toMatch(/^[a-f0-9-]{36}$/u);
+        expect(shipped).toContain(map.debugId);
+        expect(map.sourcesContent.some((source: string) => source.length > 0)).toBe(true);
+      }
+    } finally {
+      fs.rmSync(outputRoot, { recursive: true, force: true });
+      fs.rmSync(summaryRoot, { recursive: true, force: true });
+    }
+  });
+
+  it('writes the channel latest package with schema v3 term index envelopes and release manifest', async () => {
+    const outputRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'daoyuan-script-'));
+    const summaryRoot = makeStrictSummaryRoot();
+
+    try {
+      await buildScriptAssets({
+        outputRoot,
+        summaryRoot,
+        channel: 'preview',
+        releaseId: '20260707153022-a1b2c3d',
+        gitSha: 'a1b2c3d4',
+        canonicalOrigin: 'https://daoyuan.mayuworld.com',
+        assetOrigin: 'https://cdn.daoyuan.mayuworld.com',
+        appOrigin: 'https://daoyuan-preview.example.com',
+        bundleWidget: false,
+      });
+
+      const paths = getScriptOutputPaths(outputRoot, 'preview');
+      for (const version of PUBLISHED_VERSION_KEYS) {
+        expect(fs.existsSync(path.join(paths.termIndexDir, `${version}.json`))).toBe(true);
+      }
+
+      const latestSource = fs.readFileSync(path.join(paths.termIndexDir, 'latest.json'), 'utf8');
+      const persistedLatest: unknown = JSON.parse(latestSource);
+      const latestEnvelope = decodeTermIndexJson(latestSource);
+      const latest = latestEnvelope.data;
+      expect(persistedLatest).toMatchObject({
+        schemaVersion: TERM_INDEX_SCHEMA_VERSION,
+        data: { sourceVersion: TERM_INDEX_LATEST_VERSION_KEY },
+      });
+      expect(latestEnvelope.schemaVersion).toBe(TERM_INDEX_SCHEMA_VERSION);
+      expect(latest.sourceVersion).toBe(TERM_INDEX_LATEST_VERSION_KEY);
+      expect(latest.assetOrigin).toBe('https://cdn.daoyuan.mayuworld.com');
+      expect(latest.appOrigin).toBe('https://daoyuan-preview.example.com');
+      expect(latest.records?.length).toBeGreaterThan(0);
+      expect(latest.records?.find((record) => record.kind === 'character')?.summary)
+        .toBe('道渊公开角色词条');
+      expect(latest.records?.find((record) => record.kind === 'lore')?.summary)
+        .toBe('道渊公开设定词条');
+
+      const manifestSource = fs.readFileSync(paths.manifest, 'utf8');
+      const persistedManifest: unknown = JSON.parse(manifestSource);
+      const manifest = decodeScriptReleaseManifestJson(manifestSource).data;
+      expect(persistedManifest).toMatchObject({
+        schemaVersion: SCRIPT_RELEASE_MANIFEST_SCHEMA_VERSION,
+        data: {
+          channel: 'preview',
+          releaseId: '20260707153022-a1b2c3d',
+          gitSha: 'a1b2c3d4',
+        },
+      });
+      expect(manifest).toMatchObject({
+        channel: 'preview',
+        releaseId: '20260707153022-a1b2c3d',
+        gitSha: 'a1b2c3d4',
+      });
+      expect(manifest.files).toMatchObject({
+        loader: 'daoyuan-term-widget.js',
+        loaderMin: 'daoyuan-term-widget.min.js',
+        runtime: 'daoyuan-term-widget.runtime.js',
+        runtimeMin: 'daoyuan-term-widget.runtime.min.js',
+        applause: 'daoyuan-applause.js',
+        applauseMin: 'daoyuan-applause.min.js',
+        workshop: 'daoyuan-workshop.js',
+        workshopMin: 'daoyuan-workshop.min.js',
+        workshopController: 'daoyuan-workshop-controller.js',
+        workshopControllerMin: 'daoyuan-workshop-controller.min.js',
+        workshopSentry: 'daoyuan-workshop-sentry.js',
+        termIndexLatest: 'term-index/latest.json',
+      });
+    } finally {
+      fs.rmSync(outputRoot, { recursive: true, force: true });
+      fs.rmSync(summaryRoot, { recursive: true, force: true });
+    }
+  });
+
+  it.each(['prod', 'preview'] as const)('builds a complete %s package with a deferred Sentry SDK', async (channel) => {
+    const outputRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'daoyuan-script-'));
+    const summaryRoot = makeStrictSummaryRoot();
+    const outputs = new Map<string, Metafile['outputs'][string]>();
+    // Absolute paths of each output's source inputs, and the imports of each source.
+    const outputSources = new Map<string, string[]>();
+    const sourceImports = new Map<string, string[]>();
+    const paths = getScriptOutputPaths(outputRoot, channel);
+    const sentryDsn = 'https://browser@example.ingest.sentry.io/2';
+    try {
+      const manifest = await buildScriptAssets({
+        outputRoot,
+        summaryRoot,
+        channel,
+        canonicalOrigin: 'https://daoyuan.mayuworld.com',
+        assetOrigin: 'http://127.0.0.1:3000',
+        appOrigin: 'http://127.0.0.1:3000',
+        sentryDsn,
+        bundleBuilder: async (options) => {
+          const result = await build({ ...options, metafile: true });
+          const resolve = (file: string) => path.resolve(options.absWorkingDir, file);
+          for (const [file, output] of Object.entries(result.metafile.outputs)) {
+            outputs.set(resolve(file), output);
+            outputSources.set(resolve(file), Object.keys(output.inputs).map(resolve));
+          }
+          for (const [file, input] of Object.entries(result.metafile.inputs)) {
+            sourceImports.set(resolve(file), input.imports.map(({ path: imported }) => imported));
+          }
+          if (options.outfile === paths.workshopControllerBundle) {
+            const controller = await build({
+              ...options, format: 'cjs', write: false,
+              plugins: [controllerInstallPort],
+            });
+            expect(observeControllerInstallation(controller.outputFiles[0]!.text).dsn).toBe(sentryDsn);
+          }
+        },
+      });
+
+      const files = Object.values(manifest.files).flat();
+      for (const relativePath of files) {
+        expect(fs.statSync(path.join(paths.channelRoot, relativePath)).size).toBeGreaterThan(0);
+      }
+      const diagnosticFiles = files.filter((relativePath) => relativePath.endsWith('.js')
+        && fs.readFileSync(path.join(paths.channelRoot, relativePath), 'utf8').includes(PREVIEW_DIAGNOSTICS_MARKER));
+      expect(diagnosticFiles.sort()).toEqual(channel === 'preview'
+        ? [manifest.files.loader, manifest.files.loaderMin].sort() : []);
+
+      expect(manifest.files.workshopSentry).toBe('daoyuan-workshop-sentry.js');
+      for (const file of [paths.workshopBundle, paths.workshopMinBundle,
+        paths.workshopControllerBundle, paths.workshopControllerMinBundle]) {
+        const output = outputs.get(file);
+        expect(output).toBeDefined();
+        expect(Object.keys(output!.inputs).some((input) => input.includes('/@sentry/'))).toBe(false);
+        const sdkReferences = output!.imports.filter((dependency) => (
+          dependency.path === `./${manifest.files.workshopSentry}`
+        ));
+        expect(sdkReferences.length).toBeGreaterThan(0);
+        expect(sdkReferences.every((dependency) => dependency.kind === 'dynamic-import' && dependency.external)).toBe(true);
+      }
+      // Terms Widget reaches Tavern only through the host-operations entry,
+      // whose closure holds no installation, controller or schema code.
+      const tavernRuntimeRoot = path.join(repoRoot, 'packages/tavern-runtime/');
+      const hostOperationsRoot = path.join(tavernRuntimeRoot, 'src/host-operations/');
+      for (const file of [paths.loaderBundle, paths.loaderMinBundle, paths.runtimeBundle, paths.runtimeMinBundle]) {
+        const tavernRuntimeSources = (outputSources.get(file) ?? [])
+          .filter((source) => source.startsWith(tavernRuntimeRoot));
+        expect(tavernRuntimeSources, file).not.toHaveLength(0);
+        expect(tavernRuntimeSources.filter((source) => !source.startsWith(hostOperationsRoot)), file).toEqual([]);
+        for (const source of tavernRuntimeSources) {
+          expect(sourceImports.get(source)?.filter((imported) => imported.includes('/zod/')), source).toEqual([]);
+        }
+      }
+
+      const sdk = outputs.get(paths.workshopSentryBundle);
+      expect(sdk).toBeDefined();
+      expect(Object.keys(sdk!.inputs).some((input) => input.includes('/@sentry/'))).toBe(true);
+      expect(sdk!.imports.some((dependency) => dependency.external)).toBe(false);
+    } finally {
+      fs.rmSync(outputRoot, { recursive: true, force: true });
+      fs.rmSync(summaryRoot, { recursive: true, force: true });
+    }
+  });
+
+  it('keeps local build identity stable and changes it with Controller configuration or SDK bytes', async () => {
+    const outputRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'daoyuan-workshop-build-id-'));
+    const summaryRoot = makeStrictSummaryRoot();
+    const paths = getScriptOutputPaths(outputRoot, 'prod');
+    const controllers = [paths.workshopControllerBundle, paths.workshopControllerMinBundle];
+    let sdkArtifactSuffix = '';
+    const options: BuildScriptAssetsOptions = {
+      outputRoot, summaryRoot, sentryDsn: 'https://browser@example.ingest.sentry.io/2',
+      bundleBuilder: async (bundleOptions) => {
+        const isController = controllers.includes(bundleOptions.outfile);
+        await build({
+          ...bundleOptions, format: isController ? 'cjs' : bundleOptions.format,
+          plugins: isController ? [controllerInstallPort] : [],
+        });
+        if (bundleOptions.outfile === paths.workshopSentryBundle) {
+          fs.appendFileSync(bundleOptions.outfile, sdkArtifactSuffix);
+        }
+      },
+    };
+    const readIdentities = () => controllers.map((file) => (
+      observeControllerInstallation(fs.readFileSync(file, 'utf8')).registration.buildId
+    ));
+    try {
+      await buildScriptAssets(options);
+      const first = readIdentities();
+      expect(first[0]).toEqual(expect.any(String));
+      expect(new Set(first).size).toBe(1);
+      await buildScriptAssets(options);
+      expect(readIdentities()).toEqual(first);
+      options.sentryDsn = 'https://browser@example.ingest.sentry.io/3';
+      await buildScriptAssets(options);
+      const updated = readIdentities();
+      expect(new Set(updated).size).toBe(1);
+      expect(updated[0]).not.toBe(first[0]);
+      sdkArtifactSuffix = '\n// SDK artifact revision\n';
+      await buildScriptAssets(options);
+      const sdkUpdated = readIdentities();
+      expect(new Set(sdkUpdated).size).toBe(1);
+      expect(sdkUpdated[0]).not.toBe(updated[0]);
+    } finally {
+      fs.rmSync(outputRoot, { recursive: true, force: true });
+      fs.rmSync(summaryRoot, { recursive: true, force: true });
+    }
+  }, 30_000);
+
+  it('distinguishes registry schema, trust-domain, and release requirements', async () => {
+    const outputRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'daoyuan-script-'));
+
+    try {
+      await expect(buildScriptAssets({
+        outputRoot,
+        channel: 'preview',
+        dymodPublicKeyRegistry: {},
+      })).rejects.toThrow(
+        'Workshop controller public key registry does not match its schema',
+      );
+      await expect(buildScriptAssets({
+        outputRoot,
+        channel: 'preview',
+        dymodPublicKeyRegistry: productionPublicKeyRegistry,
+      })).rejects.toThrow(
+        'Workshop controller preview channel requires the preview trust domain',
+      );
+      await expect(buildScriptAssets({
+        outputRoot,
+        channel: 'prod',
+        releaseId: '20260727000000-a1b2c3d',
+        dymodPublicKeyRegistry: null,
+      })).rejects.toThrow(
+        'Workshop controller public key registry cannot be disabled for release builds',
+      );
+    } finally {
+      fs.rmSync(outputRoot, { recursive: true, force: true });
+    }
+  });
+
+  it('uses production Wiki and Scripts zone origins for Vercel production builds', async () => {
+    const outputRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'daoyuan-script-'));
+    const summaryRoot = makeStrictSummaryRoot();
+    vi.stubEnv('VERCEL_ENV', 'production');
+    vi.stubEnv('NEXT_PUBLIC_SITE_URL', '');
+    vi.stubEnv('NEXT_PUBLIC_CANONICAL_ORIGIN', '');
+    vi.stubEnv('NEXT_PUBLIC_SCRIPT_ASSET_ORIGIN', '');
+    vi.stubEnv('NEXT_PUBLIC_SCRIPT_APP_ORIGIN', '');
+
+    try {
+      await buildScriptAssets({
+        outputRoot,
+        summaryRoot,
+        bundleWidget: false,
+      });
+
+      const paths = getScriptOutputPaths(outputRoot, 'prod');
+      const latest = decodeTermIndexJson(
+        fs.readFileSync(path.join(paths.termIndexDir, 'latest.json'), 'utf8'),
+      ).data;
+      expect(latest.assetOrigin).toBe('https://scripts.daoyuan.mayuworld.com');
+      expect(latest.appOrigin).toBe('https://daoyuan.mayuworld.com');
+    } finally {
+      fs.rmSync(outputRoot, { recursive: true, force: true });
+      fs.rmSync(summaryRoot, { recursive: true, force: true });
+    }
+  });
+
+  it('uses the local Wiki and Scripts zone origins for development builds', async () => {
+    const outputRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'daoyuan-script-'));
+    const summaryRoot = makeStrictSummaryRoot();
+    vi.stubEnv('VERCEL_ENV', 'development');
+    vi.stubEnv('NEXT_PUBLIC_SITE_URL', '');
+    vi.stubEnv('NEXT_PUBLIC_CANONICAL_ORIGIN', '');
+    vi.stubEnv('NEXT_PUBLIC_SCRIPT_ASSET_ORIGIN', '');
+    vi.stubEnv('NEXT_PUBLIC_SCRIPT_APP_ORIGIN', '');
+    vi.stubEnv('VERCEL_BRANCH_URL', '');
+    vi.stubEnv('VERCEL_URL', 'deployment.example.vercel.app');
+
+    try {
+      await buildScriptAssets({
+        outputRoot,
+        summaryRoot,
+        bundleWidget: false,
+      });
+
+      const paths = getScriptOutputPaths(outputRoot, 'prod');
+      const latest = decodeTermIndexJson(
+        fs.readFileSync(path.join(paths.termIndexDir, 'latest.json'), 'utf8'),
+      ).data;
+      expect(latest.assetOrigin).toBe('http://127.0.0.1:3002');
+      expect(latest.appOrigin).toBe('http://127.0.0.1:3000');
+      expect(latest.records?.[0]?.href).toMatch(/^http:\/\/127\.0\.0\.1:3000\//u);
+    } finally {
+      fs.rmSync(outputRoot, { recursive: true, force: true });
+      fs.rmSync(summaryRoot, { recursive: true, force: true });
+    }
+  });
+
+  it('uses Preview Wiki and Scripts origins without Production fallback', async () => {
+    const outputRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'daoyuan-script-'));
+    const summaryRoot = makeStrictSummaryRoot();
+    vi.stubEnv('VERCEL_ENV', 'preview');
+    vi.stubEnv('NEXT_PUBLIC_SITE_URL', '');
+    vi.stubEnv('NEXT_PUBLIC_CANONICAL_ORIGIN', '');
+    vi.stubEnv('NEXT_PUBLIC_SCRIPT_ASSET_ORIGIN', '');
+    vi.stubEnv('NEXT_PUBLIC_SCRIPT_APP_ORIGIN', '');
+
+    try {
+      await buildScriptAssets({
+        outputRoot,
+        summaryRoot,
+        bundleWidget: false,
+      });
+
+      const paths = getScriptOutputPaths(outputRoot, 'prod');
+      const latest = decodeTermIndexJson(
+        fs.readFileSync(path.join(paths.termIndexDir, 'latest.json'), 'utf8'),
+      ).data;
+      expect(latest.assetOrigin).toBe('https://preview.scripts.example.com');
+      expect(latest.appOrigin).toBe('https://preview.example.com');
+      expect(latest.records?.[0]?.href).toMatch(/^https:\/\/preview\.example\.com\//u);
+    } finally {
+      fs.rmSync(outputRoot, { recursive: true, force: true });
+      fs.rmSync(summaryRoot, { recursive: true, force: true });
+    }
+  });
+
+  it('rejects no-llm baseline summaries by default', async () => {
+    const outputRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'daoyuan-script-'));
+    const summaryRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'daoyuan-summary-baseline-'));
+
+    try {
+      await generateTermSummaries({
+        noLlm: true,
+        outputRoot: summaryRoot,
+      });
+
+      await expect(buildScriptAssets({
+        outputRoot,
+        summaryRoot,
+        bundleWidget: false,
+      })).rejects.toThrow('baseline term summary');
+    } finally {
+      fs.rmSync(outputRoot, { recursive: true, force: true });
+      fs.rmSync(summaryRoot, { recursive: true, force: true });
+    }
+  });
+
+  it('rejects stale term summaries before writing term-index assets', async () => {
+    const outputRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'daoyuan-script-'));
+    const summaryRoot = makeStrictSummaryRoot();
+    const summaryPath = termSummaryOutputPath(
+      summaryRoot,
+      TERM_INDEX_LATEST_VERSION_KEY,
+    );
+    const summaryFile = readTermSummaryFile(summaryPath);
+    const firstRecordId = Object.keys(summaryFile.records)[0];
+    summaryFile.records[firstRecordId].sourceHash = `sha256:${'0'.repeat(64)}`;
+    writeTermSummaryFile(summaryPath, summaryFile);
+
+    try {
+      await expect(buildScriptAssets({
+        outputRoot,
+        summaryRoot,
+        bundleWidget: false,
+      })).rejects.toThrow('stale term summary');
+      expect(fs.existsSync(path.join(outputRoot, 'public', 'scripts', 'prod', 'latest', 'term-index'))).toBe(false);
+    } finally {
+      fs.rmSync(outputRoot, { recursive: true, force: true });
+      fs.rmSync(summaryRoot, { recursive: true, force: true });
+    }
+  });
+});

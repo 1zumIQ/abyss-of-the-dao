@@ -1,9 +1,9 @@
 import type { CommandDefinition } from '../../kernel/registry';
 import { command } from '../../kernel/registry';
-import { cdnBuildContract, cdnReleaseContract, cdnSyncRulesContract } from './contract';
+import { scriptsBuildContract, scriptsReleaseContract, scriptsSyncRulesContract } from './contract';
 
 export const scriptsCommands: readonly CommandDefinition[] = [
-  command(['scripts', 'build'], cdnBuildContract),
-  command(['scripts', 'release'], cdnReleaseContract),
-  command(['scripts', 'sync-rules'], cdnSyncRulesContract),
+  command(['scripts', 'build'], scriptsBuildContract),
+  command(['scripts', 'release'], scriptsReleaseContract),
+  command(['scripts', 'sync-rules'], scriptsSyncRulesContract),
 ];

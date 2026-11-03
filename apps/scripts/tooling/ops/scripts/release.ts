@@ -2,9 +2,9 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 
 import { defineOperation, failed, type OperationContext } from '@daoyuan/cli/operation';
-import { cdnReleaseContract } from '@daoyuan/ops-cli/contracts/scripts';
+import { scriptsReleaseContract } from '@daoyuan/ops-cli/contracts/scripts';
 
-import { releaseEnvFiles } from '../../release-env';
+import { releaseEnvFiles } from '../../env/release-env';
 import {
   planScriptRelease,
   resolveScriptReleaseArgs,
@@ -12,7 +12,7 @@ import {
   resolveWorkshopPublicSentryDsn,
   runScriptRelease,
   type ScriptReleaseDependencies,
-} from '../../release-script-assets';
+} from '../../release/release-script-assets';
 
 const execFileAsync = promisify(execFile);
 const maxBuffer = 64 * 1024 * 1024;
@@ -47,7 +47,7 @@ export function scriptReleaseDependencies(context: OperationContext): ScriptRele
   };
 }
 
-export default defineOperation(cdnReleaseContract, async (input, context) => {
+export default defineOperation(scriptsReleaseContract, async (input, context) => {
   const args = await context.steps.run('resolve-release', async () => {
     try {
       return resolveScriptReleaseArgs({ channel: input.channel, appOrigin: input.appOrigin });
