@@ -1385,7 +1385,9 @@ export class WorkshopTavernController {
         links = await reader.describeCharacterLinks(otherClaimantIds(scan)).catch(() => null);
       }
       const books = new Map<string, WorkshopTavernWorldbookProjection>();
-      for (const name of touched) books.set(name, await reader.readWorldbook(name));
+      // Repairs compare only the raw book, so a book with entries the content
+      // model cannot represent is still repairable.
+      for (const name of touched) books.set(name, await reader.readWorldbook(name, { fingerprintOnly: true }));
       return {
         view: classifyInstallations({
           scan,
