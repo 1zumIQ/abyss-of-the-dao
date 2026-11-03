@@ -35,6 +35,10 @@ type LoreDirectoryProps = {
   searchStatusLabel?: string;
 };
 
+type LoreMobileControlsProps = Pick<LoreDirectoryProps,
+  'version' | 'query' | 'onQueryChange' | 'onSearchIntent' | 'filteredGroups' | 'searchStatusLabel'
+>;
+
 export function LoreDirectory({
   version,
   query,
@@ -85,7 +89,7 @@ export function LoreMobileControls({
   onSearchIntent,
   filteredGroups,
   searchStatusLabel,
-}: LoreDirectoryProps) {
+}: LoreMobileControlsProps) {
   const t = useTranslations(messages);
   const pathname = publicPathname(usePathname() ?? '');
   const router = useRouter();

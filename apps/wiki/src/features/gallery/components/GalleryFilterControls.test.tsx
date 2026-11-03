@@ -34,6 +34,9 @@ describe('GalleryFilterControls', () => {
     await user.clear(search);
     expect(screen.getByRole('button', { name: '天庭', exact: true })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('button', { name: '广寒宫', exact: true })).toHaveAttribute('aria-pressed', 'false');
+    await user.type(search, 'missing');
+    expect(screen.getByRole('status')).toHaveTextContent('No matching sects or factions');
+    await user.clear(search);
     await user.click(screen.getByRole('tab', { name: 'Realm', exact: true }));
     await user.click(within(screen.getByRole('group', { name: /^Xuantian realms/ })).getByRole('button', { name: 'Clear', exact: true }));
     expect(screen.getByRole('button', { name: '炼气期', exact: true })).toHaveAttribute('aria-pressed', 'false');

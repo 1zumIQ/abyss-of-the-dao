@@ -58,7 +58,7 @@ function Gallery() {
 
 function Lore() {
   const [query, onQueryChange] = useState('');
-  return <LoreMobileControls version="v53" query={query} onQueryChange={onQueryChange} normalizedQuery={query} filteredGroups={groups} resultCount={320} totalCount={320} />;
+  return <LoreMobileControls version="v53" query={query} onQueryChange={onQueryChange} filteredGroups={groups} />;
 }
 
 createRoot(document.getElementById('root')!).render(

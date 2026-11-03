@@ -254,6 +254,10 @@ export function GalleryFilterControls(props: GalleryFilterControlsProps) {
   const t = useTranslations(messages);
   const [affiliationQuery, setAffiliationQuery] = useState('');
   const query = affiliationQuery.normalize('NFC').trim().toLocaleLowerCase();
+  const affiliationGroups = AFFILIATION_GROUPS.map((group) => ({
+    ...group,
+    matches: group.values.filter((value) => value.toLocaleLowerCase().includes(query)),
+  })).filter((group) => group.matches.length > 0);
   return (
     <Tabs defaultValue="basic" className="c-gallery-filter-controls">
       <TabsList aria-label={t('filterSections')} className="c-gallery-filter-controls__tabs">
@@ -275,13 +279,10 @@ export function GalleryFilterControls(props: GalleryFilterControlsProps) {
           <InputGroupAddon><Search aria-hidden="true" /></InputGroupAddon>
           <InputGroupInput type="search" aria-label={t('searchFactions')} placeholder={t('searchFactions')} value={affiliationQuery} onChange={(event) => setAffiliationQuery(event.currentTarget.value)} />
         </InputGroup>
-        {AFFILIATION_GROUPS.map((group) => {
-          const values = group.values.filter((value) => value.toLocaleLowerCase().includes(query));
-          return values.length > 0 ? (
-            <MobileChoices key={group.world} label={t(group.title)} values={values} allValues={group.values} selected={props.affiliations} onChange={props.onAffiliationsChange} disabled={!props.worlds.has(group.world)} />
-          ) : null;
-        })}
-        {query && !AFFILIATIONS.some((value) => value.toLocaleLowerCase().includes(query)) ? <p role="status" className="c-gallery-filter-controls__empty">{t('noMatchingFactions')}</p> : null}
+        {affiliationGroups.map((group) => (
+          <MobileChoices key={group.world} label={t(group.title)} values={group.matches} allValues={group.values} selected={props.affiliations} onChange={props.onAffiliationsChange} disabled={!props.worlds.has(group.world)} />
+        ))}
+        {query && affiliationGroups.length === 0 ? <p role="status" className="c-gallery-filter-controls__empty">{t('noMatchingFactions')}</p> : null}
       </TabsContent>
     </Tabs>
   );

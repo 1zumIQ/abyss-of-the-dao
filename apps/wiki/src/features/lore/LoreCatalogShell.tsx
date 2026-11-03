@@ -171,10 +171,7 @@ export function LoreCatalogShell({
               query={query}
               onQueryChange={setQuery}
               onSearchIntent={searchIndex.preload}
-              normalizedQuery={normalizedQuery}
               filteredGroups={filteredGroups}
-              resultCount={filteredEntries.length}
-              totalCount={totalCount}
               searchStatusLabel={directoryStatusLabel}
             />
           </section>
