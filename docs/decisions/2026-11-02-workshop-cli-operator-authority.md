@@ -8,6 +8,8 @@
 >
 > Specification: [Unified DaoYuan CLI for operations, deployment and acceptance](../compose/spec/workshop-cli-operator-authority.md).
 >
+> Amended by: [One `daoyuan` CLI for all development and agent operations](./2026-11-03-daoyuan-cli-single-entry.md) (scope, operation location and the all-in-one alternative).
+>
 > Amends on acceptance: [GitHub check workflow](./2026-10-20-github-check-workflow.md) and [Workers Builds/GitHub delivery](./2026-08-01-cloudflare-workers-builds-github.md).
 
 ## Context

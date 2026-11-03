@@ -17,11 +17,7 @@
     "./testing/staged-definitions": "./src/versions/testing/staged-definitions.ts",
     "./server/catalog": "./src/server/catalog.ts",
     "./search": "./src/search.ts",
-    "./testing/search-assets": "./testing/search-assets.ts",
-    "./ops/images/contract": "./src/ops/images/contract.ts",
-    "./ops/images/verify": "./src/ops/images/verify.ts",
-    "./ops/images/sync": "./src/ops/images/sync.ts",
-    "./ops/images/clean": "./src/ops/images/clean.ts"
+    "./testing/search-assets": "./testing/search-assets.ts"
   },
   "scripts": {
     "build": "vitest run src/build/build-data.integration.test.ts",
@@ -51,6 +47,7 @@
     "zod": "catalog:"
   },
   "devDependencies": {
+    "@daoyuan/ops-cli": "workspace:*",
     "@daoyuan/config": "workspace:*",
     "@types/cli-progress": "catalog:",
     "@types/node": "catalog:",

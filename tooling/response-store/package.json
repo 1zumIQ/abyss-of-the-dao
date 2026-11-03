@@ -3,9 +3,6 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "exports": {
-    "./ops/*": "./src/ops/*.ts"
-  },
   "scripts": {
     "test:unit": "vitest run --config vitest.config.ts",
     "typecheck": "tsrs -p tsconfig.json --noEmit",
@@ -17,6 +14,7 @@
     "zod": "catalog:"
   },
   "devDependencies": {
+    "@daoyuan/ops-cli": "workspace:*",
     "@daoyuan/config": "workspace:*",
     "@types/node": "catalog:",
     "eslint": "catalog:",

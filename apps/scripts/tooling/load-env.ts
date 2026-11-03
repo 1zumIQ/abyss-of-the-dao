@@ -11,6 +11,11 @@ const scriptsAppRoot = path.dirname(path.dirname(fileURLToPath(import.meta.url))
 
 type ScriptsToolingEnvMode = 'development' | 'production';
 
+/** Env files a channel build reads: Preview builds use the development files, Production the production files. */
+export function scriptsToolingEnvMode(channel: 'preview' | 'prod'): ScriptsToolingEnvMode {
+  return channel === 'preview' ? 'development' : 'production';
+}
+
 export function loadScriptsToolingEnv(
   mode?: ScriptsToolingEnvMode,
 ): void {

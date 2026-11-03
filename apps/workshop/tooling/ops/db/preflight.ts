@@ -1,10 +1,10 @@
 import { defineOperation, failed } from '@daoyuan/cli/operation';
+import { dbPreflightContract } from '@daoyuan/ops-cli/contracts/db';
 
 import {
   formatWorkshopRemotePreflightFailure,
   runWorkshopRemoteDatabasePreflight,
 } from '../../database/remote-preflight';
-import { dbPreflightContract } from './contract';
 import { workshopDatabaseConnection } from './environment';
 
 export default defineOperation(dbPreflightContract, async ({ target }, context) => {

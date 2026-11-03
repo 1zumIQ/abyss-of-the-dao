@@ -30,7 +30,7 @@ import {
 } from '@daoyuan/data/artifacts';
 import type { VersionedEnvelopeDecoder } from '@daoyuan/schema/versioned-envelope';
 import { catalogDataPackageRoot } from '@daoyuan/data/paths';
-import { loadScriptsToolingEnv } from './load-env';
+import { loadScriptsToolingEnv, scriptsToolingEnvMode } from './load-env';
 import {
   createScriptReleaseManifest,
   serializeScriptReleaseManifest,
@@ -595,9 +595,7 @@ function main(argv: string[]): void {
     return;
   }
   const options = parseArgs(argv);
-  loadScriptsToolingEnv(
-    options.channel === 'preview' ? 'development' : 'production',
-  );
+  loadScriptsToolingEnv(scriptsToolingEnvMode(options.channel ?? 'prod'));
   buildScriptAssets(options).catch((error: unknown) => {
     console.error(error);
     process.exitCode = 1;

@@ -333,7 +333,7 @@ command yet and keep the package scripts:
 | --- | --- | --- | --- |
 | Wiki | `daoyuan deploy check --app wiki` | `pnpm deploy:wiki:preview` | `pnpm deploy:wiki:production` |
 | Workshop | `daoyuan deploy check --app workshop` | `pnpm workshop:deploy:cloudflare:preview` | `pnpm workshop:deploy:cloudflare:production` |
-| Check IP | `pnpm deploy:check-ip:check` | No Preview environment | `pnpm deploy:check-ip` |
+| Check IP | `daoyuan deploy check --app check-ip` | No Preview environment | `pnpm deploy:check-ip` |
 | Notifications | `daoyuan deploy check --app notifications` | `pnpm deploy:notifications:preview` | `pnpm deploy:notifications:production` |
 
 Roll the Wiki Worker back with
@@ -355,8 +355,13 @@ it.
 
 ### Operations CLI
 
-The [unified operations CLI](./docs/compose/spec/workshop-cli-operator-authority.md)
-replaces these operational scripts domain by domain. Agents and CD run it as
+The [`daoyuan` CLI](./docs/compose/spec/workshop-cli-operator-authority.md) is the
+single entry point for development and agent work
+([decision](./docs/decisions/2026-11-03-daoyuan-cli-single-entry.md)). It replaces
+these operational scripts and then the development scripts domain by domain. Its
+kernel and every command contract live in `tooling/daoyuan-ops-cli/src`; Apps and
+packages hold only operation adapters at `tooling/ops/<command path>.ts` (or
+`src/ops/…`). Agents and CD run it as
 `pnpm -s daoyuan <command>` (without `-s`, pnpm appends a line to stdout on
 failure); each run prints one JSON envelope and keeps its log under
 `.daoyuan/runs/<id>/`:

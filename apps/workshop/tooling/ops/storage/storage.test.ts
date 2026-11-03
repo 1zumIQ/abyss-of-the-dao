@@ -6,8 +6,8 @@ import { createTestOperationContext } from '@daoyuan/cli/operation-testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { privateBucketCorsPolicy } from '../../storage/sync-private-bucket-cors';
-import corsSync from './cors-sync';
-import lifecycleSync from './lifecycle-sync';
+import corsSync from './cors/sync';
+import lifecycleSync from './lifecycle/sync';
 
 const readPolicy = vi.fn();
 const applyPolicy = vi.fn();

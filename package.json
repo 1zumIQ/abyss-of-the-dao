@@ -50,7 +50,6 @@
     "deploy:wiki:preview": "pnpm --filter @daoyuan/wiki cf:deploy:preview",
     "deploy:wiki:production": "pnpm --filter @daoyuan/wiki cf:deploy:production",
     "deploy:check-ip": "pnpm --filter @daoyuan/check-ip cf:deploy",
-    "deploy:check-ip:check": "pnpm --filter @daoyuan/check-ip cf:check",
     "deploy:notifications:preview": "pnpm --filter @daoyuan/notification-worker cf:deploy:preview",
     "deploy:notifications:production": "pnpm --filter @daoyuan/notification-worker cf:deploy:production",
     "preview": "pnpm --filter @daoyuan/wiki preview",
