@@ -1,63 +1,41 @@
-# Workshop Workers Builds remote cache
+# Workers Builds remote cache
 
-Workshop Preview uses a self-hosted [Turborepo Remote Cache](https://github.com/AdiRishi/turborepo-remote-cache-cloudflare)
+Wiki and Workshop use a self-hosted [Turborepo Remote Cache](https://github.com/AdiRishi/turborepo-remote-cache-cloudflare)
 Worker backed by the private `daoyuan-turbo-cache` R2 bucket. This is separate
 from Workers Builds' pnpm dependency cache. Cloudflare's automatic framework
 output cache does not support this Vinext project.
 
 ## Admission and ownership
 
-Only the two `daoyuan-workshop-preview` Workers Builds triggers receive
-`TURBO_API`, `TURBO_TEAM`, `WORKERS_BUILD_CACHE_TOKEN` and
-`TURBO_REMOTE_CACHE_SIGNATURE_KEY`. The endpoint is
-`https://daoyuan-turbo-cache.manyuchiq.workers.dev`.
+Wiki and Workshop Workers Builds use the same cache service. Preview PR branches
+and `dev-cf` share the namespace and signature key, so identical inputs can be
+restored after merge. Production uses its own namespace. These are trusted
+repository builds: branch code may populate the shared Preview cache. No artifact
+promotion service or branch-specific cache is needed.
 
 | Build path | Namespace | Access |
 | --- | --- | --- |
-| `dev-cf` active Preview | `daoyuan-workshop-preview-trunk` | Read/write, dedicated signature key |
-| Other branches, Preview version upload | `daoyuan-workshop-preview-branches` | Read/write, separate signature key |
+| Wiki/Workshop PR branches and `dev-cf` | `daoyuan-workers-preview` | Read/write, shared signature key |
+| Wiki/Workshop `main-cf` | `daoyuan-workers-production` | Read/write, same signature key |
 | Local development/builds and GitHub CI | None | Existing local cache only |
-| Production, Wiki, Check IP and Notification Worker | None | No remote-cache credentials provisioned |
+| Check IP and Notification Worker | None | No remote-cache credentials provisioned |
 
-The hosted entrypoint admits remote reads/writes only with `WORKERS_CI=1`,
-`DAOYUAN_ENVIRONMENT=preview` and all four cache variables. Otherwise it selects
-the local cache and removes remote credentials, including for cache analytics.
-Do not run `turbo login`/`link` or put these credentials in local environment
-files, GitHub Actions, application bindings or client configuration. API tokens
-and signature keys are secret build variables; only URL and namespace are plain
-build variables. The cache Worker receives its bearer token as a Worker secret.
-The entrypoint maps `WORKERS_BUILD_CACHE_TOKEN` to `TURBO_TOKEN` only after
-admission. Keeping the standard token out of trigger configuration prevents
-older branches from automatically overwriting signed results with unsigned
-artifacts. Inherited standard tokens alone do not enable this integration.
+All six Wiki/Workshop build triggers receive `TURBO_API`, `TURBO_TEAM`,
+`WORKERS_BUILD_CACHE_TOKEN` and `TURBO_REMOTE_CACHE_SIGNATURE_KEY`. The endpoint
+is `https://daoyuan-turbo-cache.manyuchiq.workers.dev`. Tokens and signature keys
+are secret build variables; only the URL and namespace are plain variables.
 
-Both namespaces accept only repository-controlled builds with their respective
-signature key. Branch builds share the branch namespace; they cannot produce a
-valid trunk signature. Neither namespace admits Production artifacts. Turbo
-checks signatures when downloading and falls back to execution for an invalid
-or missing artifact.
-
-Namespace separation protects artifact integrity, not access or availability.
-Both triggers share one bearer token and `TURBO_TEAM` is a plain variable, so a
-branch build can read trunk artifacts or overwrite one with an unsigned object.
-Trunk then rejects that object and rebuilds. Closing this needs a separate
-Worker deployment or token per namespace.
-
-Because the namespaces are separate, a `dev-cf` build cannot reuse a compilation
-artifact that a branch build of the same commit uploaded. Merging a pull request
-therefore recompiles once, even when its branch build already compiled identical
-inputs; that compile task took about 38 seconds on the 2026-10-30 18:05 merge.
-This is accepted. Reusing branch artifacts on merge would need a trusted
-promotion step, which is not implemented.
-
-`remoteCache.signature` is repository-wide and Turbo has no per-invocation
-switch for it. A build with remote credentials but no signature key still
-succeeds, but neither uploads nor restores artifacts. That applies to any legacy
-Vercel project with Remote Caching enabled.
+The shared `@daoyuan/workers-builds/cache` entrypoint enables remote access only
+with `WORKERS_CI=1` and all four cache variables. Each App's build entrypoint
+already validates the explicit `preview|production` target. The helper maps
+`WORKERS_BUILD_CACHE_TOKEN` to `TURBO_TOKEN` for Turbo only.
+Other invocations use the existing local cache and remove remote credentials.
+Turbo verifies artifact signatures on download. Do not put cache credentials in
+local env files, GitHub Actions, application bindings or client configuration.
 
 The Platform/deployment tooling owner maintains the Worker, bucket, retention
-and build variables. Application delivery remains owned by Workshop's existing
-deployment provider. There is no GitHub or local cache-service integration.
+and build variables. Application delivery remains owned by the existing App
+build entrypoints. GitHub CI and local builds keep their existing disk caches.
 
 ## Cached work and invalidation
 
@@ -65,10 +43,10 @@ The existing filtered `typecheck` and `lint` tasks retain their full checks and
 their existing source, configuration, dependency and boundary-registry inputs.
 Successful results persist even when a later upload/deployment fails.
 
-For Workers Builds of either target, the deployment provider runs
+For Wiki and Workshop Workers Builds of either target, the build entrypoint runs
 `build:cloudflare:compile` through Turbo instead of directly calling Vinext, so
-Preview and Production compile under the same filtered environment. Production
-has no remote cache access. The task runs the same `vinext build` and caches only raw `dist/**`, including
+each App compiles under its filtered build environment. The task runs the same
+Vinext build and caches only raw `dist/**`, including
 client/server JavaScript, assets, manifests, `BUILD_ID`, Wrangler configuration
 and the source maps needed by the later Sentry preparation. Vinext does not
 provide a persistent incremental compiler cache here; reuse is of a complete
@@ -78,10 +56,10 @@ The task hashes application production sources/configuration, the workspace
 dependency source closure through `transit`, lockfile/external dependencies,
 root CLI/verification tooling, patches, TypeScript/workspace configuration,
 the actual Node version/platform/architecture, Node options, and the existing
-Workshop build environment inventory. That inventory includes target,
-Registry trust root, Blob/site origins, Flagship ID and server/browser Sentry
-configuration. A source, dependency, toolchain or browser configuration change
-invalidates the result. Preview and Production inputs differ.
+App build environment inventory. That inventory includes target, public and
+canonical origins, Registry trust root, Blob origin, Flagship ID, analytics and
+server/browser Sentry configuration. A source, dependency, toolchain or browser
+configuration change invalidates the result. Preview and Production inputs differ.
 
 Build UUID, branch and current commit SHA are not compilation inputs. After
 every cache hit or miss, the provider still validates the Worker/container and
@@ -123,19 +101,21 @@ caches; that local size limit is not an R2 bucket quota.
 The bucket has no public domain. Requests to the artifact API require the
 bearer secret; the upstream static dashboard shell is public but no statistics
 database is bound. Keep the service independent of application deployments.
-For token rotation, replace the Worker's `TURBO_TOKEN` secret and both triggers'
-`WORKERS_BUILD_CACHE_TOKEN` secrets
-together. Rotate each signature key independently; older signatures then miss
-and rebuild. To disable the integration, remove the four variables from the
-two Preview triggers. Existing builds continue correctly without the service.
+For token rotation, replace the Worker's `TURBO_TOKEN` secret and all six triggers'
+`WORKERS_BUILD_CACHE_TOKEN` secrets together. Keep the shared signature key in
+step across those triggers; rotating it makes older signatures miss and rebuild.
+To disable the integration, remove the four variables from the affected triggers.
+Existing builds continue correctly without the service.
 
 ## Verification
 
 The local integration test uses a disposable HTTP cache and fresh task/output
-directories to verify signed remote restoration, source invalidation, no remote
-requests from local/GitHub/Production invocations, and full execution through a
-503 cache failure. Existing deployment artifact and release-attribution tests
-remain in place.
+directories to verify signed remote restoration and full execution through a 503
+cache failure. Pure unit tests check hosted Preview/Production admission and local
+fallback without spawning Turbo. The existing real task-graph test checks the
+Apps' resolved compilation inputs, inherited environment and cached outputs.
+Wiki and Workshop deployment tests retain artifact validation, private source maps
+and current-source release attribution after a cache restore.
 
 For live acceptance, retain exact commit/build IDs and the Turbo check and
 compile hit counts/durations for a cold run and an identical retry. Confirm
@@ -146,6 +126,23 @@ restoration alone is not evidence of task or compilation reuse. The original
 issue baseline was 0/74 cached checks in 180.852 seconds; its remaining roughly
 45 seconds covered preparation, compilation and validation together, not
 compilation alone.
+
+### Shared cache configuration, 2026-11-03
+
+Cloudflare API readback verified the cache endpoint, target, namespace and hidden
+bearer/signature variables on all six existing Wiki/Workshop build triggers:
+four Preview triggers share `daoyuan-workers-preview`; the two Production
+triggers use `daoyuan-workers-production`. The cache service and those triggers
+received one common bearer token, and all triggers received one common signing
+key. No application build or release was triggered by this configuration update.
+
+The real Turbo task graphs preserve compilation hashes when only branch,
+commit SHA or build UUID changes, and invalidate both Apps when target, public
+origin or Node toolchain changes. The integration suites cover signed remote
+restoration, Production reuse and fresh source-map/release preparation.
+Provider readback verifies configuration; live hit counts for the expanded
+build paths still need to be measured after the code reaches those paths.
+The new namespaces start cold and populate on their first successful builds.
 
 ### Recorded acceptance, 2026-10-30
 
@@ -183,6 +180,6 @@ private storage, and retains the required server maps.
 Both Preview triggers' configuration was read back with hidden bearer/signature
 secrets, separate namespaces and no standard `TURBO_TOKEN` variable. Production,
 Wiki and Check IP trigger readback found no cache variables. The branch-upload
-acceptance leaves active Preview unchanged. The first active `dev-cf` build
-after this change merges remains the acceptance point for the separately keyed
-trunk namespace; no active Preview deployment was triggered for that test.
+acceptance leaves active Preview unchanged. That acceptance predates the shared
+Preview namespace and Wiki/Production expansion; it does not validate those later
+changes. No active Preview deployment was triggered for that original test.
