@@ -11,15 +11,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@daoyuan/ui/select';
-import {
-  WorkshopBottomDrawer,
-  WorkshopBottomDrawerContent,
-  WorkshopDrawerDescription,
-  WorkshopDrawerTitle,
-  WorkshopOverlayBody,
-  WorkshopOverlayFooter,
-  WorkshopOverlayHeader,
-} from '@daoyuan/workshop-client/shell/WorkshopOverlay';
+import { FilterSheet, FilterSheetSection } from '@daoyuan/ui/filter-sheet';
 import { ArrowDownAZ, ArrowDownWideNarrow, Clock3, Layers3, RotateCcw } from 'lucide-react';
 
 import {
@@ -56,87 +48,74 @@ export function MobileFilterDrawer({
   const statusId = useId();
 
   return (
-    <WorkshopBottomDrawer autoFocus open={open} onOpenChange={onOpenChange}>
-      <WorkshopBottomDrawerContent
-        onCloseAutoFocus={(event) => {
-          event.preventDefault();
-          onReturnFocus();
-        }}
-      >
-        <WorkshopOverlayHeader>
-          <WorkshopDrawerTitle>{t('filtersAndSorting2')}</WorkshopDrawerTitle>
-          <WorkshopDrawerDescription>{t('dashboardfiltermenu.refineWorks')}</WorkshopDrawerDescription>
-        </WorkshopOverlayHeader>
-        <WorkshopOverlayBody className="c-dashboard-filter-sheet__body">
-          <fieldset className="c-dashboard-filter-sheet__section">
-            <legend className="c-dashboard-filter-sheet__label">
-              <Layers3 aria-hidden="true" />
-              {t('dashboardfiltermenu.packageType')}
-            </legend>
-            <div className="c-segmented c-segmented--fill">
-              {(['all', 'mod', 'dlc'] as const).map((value) => (
-                <button
-                  key={value}
-                  type="button"
-                  className="c-segmented__item"
-                  aria-pressed={type === value}
-                  onClick={() => onTypeChange(value)}
-                >
-                  {getTypeCopy(locale)[value]}
-                </button>
+    <FilterSheet
+      open={open}
+      onOpenChange={onOpenChange}
+      title={t('filtersAndSorting2')}
+      onCloseAutoFocus={(event) => {
+        event.preventDefault();
+        onReturnFocus();
+      }}
+      footer={<>
+        <Button type="button" variant="outline" disabled={stage === 'all' && type === 'all'} onClick={onClearFilters}>
+          <RotateCcw aria-hidden="true" />
+          {t('dashboardfiltermenu.resetConditions')}
+        </Button>
+        <Button type="button" onClick={() => onOpenChange(false)}>
+          <span aria-live="polite">{t('dashboardfiltermenu.showWorks', { count: resultCount })}</span>
+        </Button>
+      </>}
+    >
+      <FilterSheetSection label={t('dashboardfiltermenu.packageType')} icon={<Layers3 aria-hidden="true" />}>
+        <div className="c-segmented c-segmented--fill">
+          {(['all', 'mod', 'dlc'] as const).map((value) => (
+            <button
+              key={value}
+              type="button"
+              className="c-segmented__item"
+              aria-pressed={type === value}
+              onClick={() => onTypeChange(value)}
+            >
+              {getTypeCopy(locale)[value]}
+            </button>
+          ))}
+        </div>
+      </FilterSheetSection>
+      <div className="c-filter-section">
+        <label className="c-filter-section__label" htmlFor={statusId}>
+          <Clock3 aria-hidden="true" />
+          {t('dashboardfiltermenu.publicationStatus')}
+        </label>
+        <Select value={stage} onValueChange={(value) => onStageChange(value as DashboardStageFilter)}>
+          <SelectTrigger id={statusId} className="c-dashboard-filter-sheet__status">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent position="popper" align="start" collisionPadding={16} className="c-dashboard-filter-sheet__statuses">
+            <SelectGroup>
+              <SelectItem value="all">{t('dashboardfiltermenu.allStatuses')}</SelectItem>
+              {DASHBOARD_STAGE_OPTIONS.map((value) => (
+                <SelectItem key={value} value={value}>{getDashboardStageCopy(locale)[value]}</SelectItem>
               ))}
-            </div>
-          </fieldset>
-          <div className="c-dashboard-filter-sheet__section">
-            <label className="c-dashboard-filter-sheet__label" htmlFor={statusId}>
-              <Clock3 aria-hidden="true" />
-              {t('dashboardfiltermenu.publicationStatus')}
-            </label>
-            <Select value={stage} onValueChange={(value) => onStageChange(value as DashboardStageFilter)}>
-              <SelectTrigger id={statusId} className="c-dashboard-filter-sheet__status">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent position="popper" align="start" collisionPadding={16} className="c-dashboard-filter-sheet__statuses">
-                <SelectGroup>
-                  <SelectItem value="all">{t('dashboardfiltermenu.allStatuses')}</SelectItem>
-                  {DASHBOARD_STAGE_OPTIONS.map((value) => (
-                    <SelectItem key={value} value={value}>{getDashboardStageCopy(locale)[value]}</SelectItem>
-                  ))}
-                </SelectGroup>
-              </SelectContent>
-            </Select>
-          </div>
-          <fieldset className="c-dashboard-filter-sheet__section">
-            <legend className="c-dashboard-filter-sheet__label">
-              <ArrowDownWideNarrow aria-hidden="true" />
-              {t('dashboardfiltermenu.sortBy')}
-            </legend>
-            <div className="c-segmented c-segmented--fill">
-              {(['updated', 'name'] as const).map((value) => (
-                <button
-                  key={value}
-                  type="button"
-                  className="c-segmented__item"
-                  aria-pressed={sort === value}
-                  onClick={() => onSortChange(value)}
-                >
-                  {value === 'updated' ? <Clock3 aria-hidden="true" /> : <ArrowDownAZ aria-hidden="true" />}
-                  {getSortCopy(locale)[value]}
-                </button>
-              ))}
-            </div>
-          </fieldset>
-        </WorkshopOverlayBody>
-        <WorkshopOverlayFooter className="c-dashboard-filter-sheet__footer">
-          <Button type="button" variant="outline" disabled={stage === 'all' && type === 'all'} onClick={onClearFilters}>
-            <RotateCcw aria-hidden="true" />
-            {t('dashboardfiltermenu.resetConditions')}
-          </Button>
-          <Button type="button" onClick={() => onOpenChange(false)}>
-            <span aria-live="polite">{t('dashboardfiltermenu.showWorks', { count: resultCount })}</span>
-          </Button>
-        </WorkshopOverlayFooter>
-      </WorkshopBottomDrawerContent>
-    </WorkshopBottomDrawer>
+            </SelectGroup>
+          </SelectContent>
+        </Select>
+      </div>
+      <FilterSheetSection label={t('dashboardfiltermenu.sortBy')} icon={<ArrowDownWideNarrow aria-hidden="true" />}>
+        <div className="c-segmented c-segmented--fill">
+          {(['updated', 'name'] as const).map((value) => (
+            <button
+              key={value}
+              type="button"
+              className="c-segmented__item"
+              aria-pressed={sort === value}
+              onClick={() => onSortChange(value)}
+            >
+              {value === 'updated' ? <Clock3 aria-hidden="true" /> : <ArrowDownAZ aria-hidden="true" />}
+              {getSortCopy(locale)[value]}
+            </button>
+          ))}
+        </div>
+      </FilterSheetSection>
+    </FilterSheet>
   );
 }

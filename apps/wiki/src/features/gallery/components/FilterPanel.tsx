@@ -5,12 +5,14 @@ import { useTranslations } from '@daoyuan/i18n/react';
 import { Button } from '@daoyuan/ui/button';
 import { Checkbox } from '@daoyuan/ui/checkbox';
 import { Field, FieldContent, FieldGroup, FieldLabel, FieldLegend, FieldSet } from '@daoyuan/ui/field';
-import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '@daoyuan/ui/input-group';
+import { InputGroup, InputGroupAddon, InputGroupInput } from '@daoyuan/ui/input-group';
 import { Separator } from '@daoyuan/ui/separator';
-import { Drawer, DrawerClose, DrawerContent, DrawerDescription, DrawerFooter, DrawerHeader, DrawerTitle, DrawerTrigger } from '@daoyuan/ui/drawer';
+import { DrawerClose } from '@daoyuan/ui/drawer';
+import { FilterSheet, FilterSheetSection } from '@daoyuan/ui/filter-sheet';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@daoyuan/ui/tabs';
 import { ToggleGroup, ToggleGroupItem } from '@daoyuan/ui/toggle-group';
 import { cn } from '@daoyuan/ui/cn';
-import { memo, type ReactNode, useId, useState, useEffect } from 'react';
+import { memo, type ComponentProps, type ReactNode, useId, useState, useEffect } from 'react';
 import {
   ArrowUpToLine,
   ChevronDown,
@@ -19,7 +21,6 @@ import {
   RotateCcw,
   Search,
   Shuffle,
-  SlidersHorizontal,
 } from 'lucide-react';
 import { Badge } from '@daoyuan/ui/badge';
 import { GALLERY_ORDER_MODES, type GalleryOrderMode } from '@/features/gallery/gallery';
@@ -46,10 +47,6 @@ import {
 import { GalleryFilterPanelToggle } from "./GalleryFilterPanelToggle";
 
 export interface FilterPanelProps {
-  showSearch?: boolean;
-  query: string;
-  onQueryChange: (value: string) => void;
-  onSearchIntent?: () => void;
   genders: Set<Gender>;
   onGendersChange: (value: Set<Gender>) => void;
   worlds: Set<World>;
@@ -71,7 +68,6 @@ export interface FilterPanelProps {
   resultCount: number;
   resultStatusLabel?: string;
   activeFilterCount: number;
-  onResetFilters: () => void;
   isCollapsed: boolean;
   onCollapsedChange: (value: boolean) => void;
 }
@@ -95,10 +91,6 @@ function toggleSetValue<T>(set: Set<T>, value: T): Set<T> {
   return next;
 }
 
-function setAllValues<T>(values: readonly T[]): Set<T> {
-  return new Set(values);
-}
-
 function countSelectedValues<T>(values: readonly T[], selected: Set<T>): number {
   return values.filter((value) => selected.has(value)).length;
 }
@@ -119,12 +111,9 @@ const AFFILIATION_GROUPS = [
 export function FilterPanel(props: FilterPanelProps) {
   const t = useTranslations(messages);
   const { activeFilterCount, isCollapsed } = props;
-  const canResetFilters = activeFilterCount > 0;
   const [isPinned, setIsPinned] = useState(false);
 
   useEffect(() => {
-    if (typeof window === 'undefined') return;
-
     let frame = 0;
     const handleScroll = () => {
       if (frame !== 0) return;
@@ -155,14 +144,6 @@ export function FilterPanel(props: FilterPanelProps) {
         aria-label={t('characterFilters')}
       >
         <div className="c-filter-panel__toolbar">
-          {props.showSearch !== false ? <SearchField
-            query={props.query}
-            onQueryChange={props.onQueryChange}
-            onSearchIntent={props.onSearchIntent}
-            onReset={props.onResetFilters}
-            showReset={activeFilterCount > 0}
-          /> : null}
-
           <div className="c-filter-panel__toolbar-status" aria-label={t('filterStatusActions')}>
             <div className="c-filter-panel__toolbar-meta" aria-label={t('filterStatus')}>
               <Badge variant="secondary">
@@ -210,10 +191,6 @@ export function FilterPanel(props: FilterPanelProps) {
                 onFavoritesOnlyChange={props.onFavoritesOnlyChange}
               />
             </div>
-
-            <div className="c-filter-panel__actions">
-              <MobileFilterSheet {...props} canResetFilters={canResetFilters} />
-            </div>
           </div>
         </div>
 
@@ -233,113 +210,111 @@ export function FilterPanel(props: FilterPanelProps) {
   );
 }
 
-interface SearchFieldProps {
-  query: string;
-  onQueryChange: (value: string) => void;
-  onSearchIntent?: () => void;
-  onReset: () => void;
-  showReset: boolean;
-}
-
-function SearchField({
-  query,
-  onQueryChange,
-  onSearchIntent,
-  onReset,
-  showReset,
-}: SearchFieldProps) {
-  const t = useTranslations(messages);
-  return (
-    <InputGroup className="c-filter-panel__search">
-      <InputGroupInput
-        id="character-search"
-        role="searchbox"
-        aria-label={t('searchCharacters')}
-        value={query}
-        onFocus={onSearchIntent}
-        onChange={(event) => onQueryChange(event.target.value)}
-        placeholder={t('searchCharactersDetailedPlaceholder')}
-      />
-      <InputGroupAddon align="inline-start" className="c-filter-panel__search-icon">
-        <Search aria-hidden="true" />
-      </InputGroupAddon>
-      {showReset ? (
-        <InputGroupAddon align="inline-end" className="c-filter-panel__search-reset-addon">
-          <InputGroupButton
-            size="icon-xs"
-            className="c-filter-panel__search-reset"
-            onClick={onReset}
-            aria-label={t('reset')}
-            title={t('resetFiltersSearch')}
-          >
-            <RotateCcw aria-hidden="true" />
-          </InputGroupButton>
-        </InputGroupAddon>
-      ) : null}
-    </InputGroup>
-  );
-}
-
-function MobileFilterSheet(props: FilterPanelProps & { canResetFilters: boolean }) {
-  const t = useTranslations(messages);
-  return (
-    <Drawer>
-      <DrawerTrigger asChild>
-        <Button type="button" variant="outline" size="sm" className="c-filter-panel__mobile-filter-trigger">
-          <SlidersHorizontal data-icon="inline-start" />
-          {t('filter')}{props.activeFilterCount > 0 ? <Badge variant="secondary">{props.activeFilterCount}</Badge> : null}
-        </Button>
-      </DrawerTrigger>
-      <DrawerContent showCloseButton={false} className="c-filter-sheet">
-        <DrawerHeader className="c-filter-sheet__header">
-          <DrawerTitle>{t('characterFilters')}</DrawerTitle>
-          <DrawerDescription>
-            {props.resultStatusLabel
-              ?? t('visibleCharacterCount', { p0: props.resultCount, p1: props.totalCount })}
-          </DrawerDescription>
-        </DrawerHeader>
-        <div className="c-filter-sheet__body c-scroll-region" data-vaul-no-drag>
-          <FilterGroups {...props} idPrefix="mobile" />
-        </div>
-        <DrawerFooter className="c-filter-sheet__footer">
-          <Button type="button" variant="ghost" onClick={props.onResetFilters} disabled={!props.canResetFilters}>
-            <RotateCcw data-icon="inline-start" />
-            {t('resetConditions')}</Button>
-          <DrawerClose asChild>
-            <Button type="button">{t('applyFilters')}</Button>
-          </DrawerClose>
-        </DrawerFooter>
-      </DrawerContent>
-    </Drawer>
-  );
-}
-
-/** Gallery filter controls are shared by the mobile sheet and desktop panel. The mobile menu owns high-frequency version, sort, favorite, and portrait options. */
-export function GalleryFilterControls(props: GalleryFilterControlsProps) {
-  return (
-    <div className="c-gallery-filter-controls">
-      <FilterGroups {...props} idPrefix="mobile-menu" />
-    </div>
-  );
-}
-
-export function GalleryFilterSheetFooter({
+export function GalleryFilterSheet({
+  open,
+  onOpenChange,
+  onCloseAutoFocus,
+  resultCount,
+  totalCount,
+  resultStatusLabel,
   canReset,
   onReset,
-}: {
+  ...controls
+}: GalleryFilterControlsProps & Pick<ComponentProps<typeof FilterSheet>, 'open' | 'onOpenChange' | 'onCloseAutoFocus'> & {
+  resultCount: number;
+  totalCount: number;
+  resultStatusLabel?: string;
   canReset: boolean;
   onReset: () => void;
 }) {
   const t = useTranslations(messages);
   return (
-    <DrawerFooter className="c-filter-sheet__footer c-filter-sheet__footer--gallery">
-      <Button type="button" variant="ghost" onClick={onReset} disabled={!canReset}>
-        <RotateCcw data-icon="inline-start" />
-        {t('resetConditions')}</Button>
-      <DrawerClose asChild>
-        <Button type="button">{t('done')}</Button>
-      </DrawerClose>
-    </DrawerFooter>
+    <FilterSheet
+      open={open}
+      onOpenChange={onOpenChange}
+      onCloseAutoFocus={onCloseAutoFocus}
+      className="c-gallery-filter-sheet"
+      title={t('characterFilters')}
+      description={resultStatusLabel ?? t('visibleCharacterCount', { p0: resultCount, p1: totalCount })}
+      footer={<>
+        <Button type="button" variant="outline" onClick={onReset} disabled={!canReset}>
+          <RotateCcw data-icon="inline-start" />
+          {t('resetConditions')}
+        </Button>
+        <DrawerClose asChild><Button type="button">{t('done')}</Button></DrawerClose>
+      </>}
+    >
+      <GalleryFilterControls {...controls} />
+    </FilterSheet>
+  );
+}
+
+/** Mobile facets keep large grouped selections separate from the compact basic controls. */
+export function GalleryFilterControls(props: GalleryFilterControlsProps) {
+  const t = useTranslations(messages);
+  const [affiliationQuery, setAffiliationQuery] = useState('');
+  const query = affiliationQuery.normalize('NFC').trim().toLocaleLowerCase();
+  return (
+    <Tabs defaultValue="basic" className="c-gallery-filter-controls">
+      <TabsList aria-label={t('filterSections')} className="c-gallery-filter-controls__tabs">
+        <TabsTrigger value="basic">{t('basicFilters')}</TabsTrigger>
+        <TabsTrigger value="realms">{t('realm')}</TabsTrigger>
+        <TabsTrigger value="affiliations">{t('affiliation')}</TabsTrigger>
+      </TabsList>
+      <TabsContent value="basic" className="c-gallery-filter-controls__panel">
+        <MobileChoices label={t('gender')} values={FILTER_GENDERS} allValues={GENDERS} selected={props.genders} onChange={props.onGendersChange} />
+        <MobileChoices label={t('world')} values={FILTER_WORLDS} allValues={WORLDS} selected={props.worlds} onChange={props.onWorldsChange} />
+      </TabsContent>
+      <TabsContent value="realms" className="c-gallery-filter-controls__panel">
+        {REALM_GROUPS.map((group) => (
+          <MobileChoices key={group.world} label={t(group.title)} values={group.values} selected={props.realms} onChange={props.onRealmsChange} disabled={!props.worlds.has(group.world)} />
+        ))}
+      </TabsContent>
+      <TabsContent value="affiliations" className="c-gallery-filter-controls__panel">
+        <InputGroup>
+          <InputGroupAddon><Search aria-hidden="true" /></InputGroupAddon>
+          <InputGroupInput type="search" aria-label={t('searchFactions')} placeholder={t('searchFactions')} value={affiliationQuery} onChange={(event) => setAffiliationQuery(event.currentTarget.value)} />
+        </InputGroup>
+        {AFFILIATION_GROUPS.map((group) => {
+          const values = group.values.filter((value) => value.toLocaleLowerCase().includes(query));
+          return values.length > 0 ? (
+            <MobileChoices key={group.world} label={t(group.title)} values={values} allValues={group.values} selected={props.affiliations} onChange={props.onAffiliationsChange} disabled={!props.worlds.has(group.world)} />
+          ) : null;
+        })}
+        {query && !AFFILIATIONS.some((value) => value.toLocaleLowerCase().includes(query)) ? <p role="status" className="c-gallery-filter-controls__empty">{t('noMatchingFactions')}</p> : null}
+      </TabsContent>
+    </Tabs>
+  );
+}
+
+function MobileChoices<T extends string>({ label, values, allValues = values, selected, onChange, disabled = false }: {
+  label: string;
+  values: readonly T[];
+  allValues?: readonly T[];
+  selected: Set<T>;
+  onChange: (value: Set<T>) => void;
+  disabled?: boolean;
+}) {
+  const t = useTranslations(messages);
+  const countValues = allValues.filter((value) => value !== '未知');
+  const selectedCount = countSelectedValues(countValues, selected);
+  function updateGroup(select: boolean) {
+    const next = new Set(selected);
+    for (const value of allValues) {
+      if (select) next.add(value);
+      else next.delete(value);
+    }
+    onChange(next);
+  }
+  return (
+    <FilterSheetSection label={`${label} · ${selectedCount}/${countValues.length}`} actions={<>
+        <Button type="button" variant="ghost" size="xs" disabled={disabled || selectedCount === countValues.length} onClick={() => updateGroup(true)}>{t('selectAll')}</Button>
+        <Button type="button" variant="ghost" size="xs" disabled={disabled || selectedCount === 0} onClick={() => updateGroup(false)}>{t('clear')}</Button>
+      </>}>
+      <div className="c-filter-choices">
+        {values.map((value) => <button type="button" key={value} className="c-filter-choices__item" aria-pressed={selected.has(value)} disabled={disabled} onClick={() => onChange(toggleSetValue(selected, value))}>{value}</button>)}
+      </div>
+    </FilterSheetSection>
   );
 }
 
@@ -524,7 +499,7 @@ function CheckboxGroup<T extends string>({
       countLabel={`${selectedCount}/${values.length}`}
       actions={
         <>
-          <Button type="button" variant="ghost" size="xs" onClick={() => onChange(setAllValues(allValues))} disabled={selectedCount === values.length}>
+          <Button type="button" variant="ghost" size="xs" onClick={() => onChange(new Set(allValues))} disabled={selectedCount === values.length}>
             {t('selectAll')}</Button>
           <Button type="button" variant="ghost" size="xs" onClick={() => onChange(new Set())} disabled={selectedCount === 0}>
             {t('clear')}</Button>
@@ -600,7 +575,7 @@ function WorldGroupedCheckboxGroup<T extends string>({
       defaultOpen={defaultOpen}
       actions={
         <>
-          <Button type="button" variant="ghost" size="xs" onClick={() => onChange(setAllValues(allValues))} disabled={selectedCount === values.length}>
+          <Button type="button" variant="ghost" size="xs" onClick={() => onChange(new Set(allValues))} disabled={selectedCount === values.length}>
             {t('selectAll')}</Button>
           <Button type="button" variant="ghost" size="xs" onClick={() => onChange(new Set())} disabled={selectedCount === 0}>
             {t('clear')}</Button>
