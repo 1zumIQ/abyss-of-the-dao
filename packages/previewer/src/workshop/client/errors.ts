@@ -228,12 +228,27 @@ export type WorkshopTavernBridgeOperation =
   | 'capture'
   | 'prepare'
   | 'apply'
-  | 'cancel';
+  | 'cancel'
+  | 'inspect'
+  | 'prepare-maintenance'
+  | 'apply-maintenance';
 
+/** The operations that may write to Tavern once the controller admits them. */
+export function isWorkshopTavernMutationOperation(
+  operation: WorkshopTavernBridgeOperation | null,
+): operation is 'apply' | 'apply-maintenance' {
+  return operation === 'apply' || operation === 'apply-maintenance';
+}
+
+/**
+ * `unsupported`: the connected host never announced the capability the
+ * operation needs, so the frame did not send it.
+ */
 export type WorkshopTavernBridgeTransportFailure =
   | 'unavailable'
   | 'timeout'
-  | 'not-delivered';
+  | 'not-delivered'
+  | 'unsupported';
 
 /** Local diagnostics only; never added to the independently released bridge wire format. */
 export type WorkshopTavernTransportDiagnostic = Readonly<{

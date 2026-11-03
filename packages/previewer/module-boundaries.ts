@@ -23,6 +23,7 @@ export default {
     grouping: 'directory',
     areaRoots: [
       'packages/previewer/src/workshop/client',
+      'packages/previewer/src/workshop/maintenance',
       'packages/previewer/src/workshop/panel',
       'packages/previewer/src/workshop/session',
       'packages/previewer/src/workshop/worker',
@@ -101,6 +102,21 @@ export default {
       'schema.versioned-envelope',
     ],
     'previewer.view-model': ['domain.dymod', 'domain.entry-content.facts', 'previewer.domain'],
+    // Settings › Migration: the light section hook and its lazily loaded content.
+    'previewer.workshop.maintenance': [
+      'domain.tavern',
+      'i18n.core',
+      'i18n.react',
+      'previewer.workshop.client',
+      'ui.account-settings-dialog',
+      'ui.badge',
+      'ui.button',
+      'ui.diagnostics',
+      'ui.loading-icon',
+      'ui.notice',
+      'workshop-client.navigation',
+      'workshop-client.shell',
+    ],
     'previewer.workshop.panel': [
       'i18n.core',
       'i18n.react',

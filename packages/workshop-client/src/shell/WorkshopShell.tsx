@@ -6,6 +6,7 @@ import { messages } from './messages';
 
 import { useState, type ReactNode } from 'react';
 import { cn } from '@daoyuan/ui/cn';
+import type { AccountSettingsSection } from '@daoyuan/ui/account-settings-dialog';
 import type { MobileShellMenuItem } from '@daoyuan/ui/mobile-shell';
 import { useSidebarState } from '@daoyuan/ui/sidebar-state';
 
@@ -27,6 +28,8 @@ export interface WorkshopShellProps {
   notificationAction?: ReactNode;
   mobileMenuItems?: readonly MobileShellMenuItem[];
   mobileMenuBadgeCount?: number;
+  /** App-owned Settings sections, after the shared ones. */
+  accountSettingsSections?: readonly AccountSettingsSection[];
 }
 
 export function WorkshopShell({
@@ -38,6 +41,7 @@ export function WorkshopShell({
   notificationAction,
   mobileMenuItems,
   mobileMenuBadgeCount,
+  accountSettingsSections,
 }: WorkshopShellProps) {
   const translateCopy = useTranslations(messages);
   const safeAreaOwner = useSafeAreaOwner();
@@ -57,6 +61,7 @@ export function WorkshopShell({
         menuItems={mobileMenuItems} menuBadgeCount={mobileMenuBadgeCount}>
         <Header reportingAvailable={reportingAvailable} navigation={navigation} search={search} notificationAction={notificationAction}
           leadingRef={setLeadingTarget} brandAccessory={headerAccessory}
+          accountSettingsSections={accountSettingsSections}
           sidebarOpen={sidebarOpen}
           onToggleSidebar={directory ? () => setSidebarOpen((open) => !open) : undefined} />
         <main

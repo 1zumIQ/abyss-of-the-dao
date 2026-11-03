@@ -144,6 +144,42 @@ export type WorkshopTavernOwnershipScan = Readonly<{
   worldbookNames: readonly string[];
   ownershipWorldbooks: readonly OwnershipWorldbookScan[];
 }>;
+/** One Workshop book of a maintenance scan: its controls, or why they could not be read. */
+export type WorkshopTavernInstallationScanBook =
+  | OwnershipWorldbookScan & Readonly<{ status: 'read' }>
+  | Readonly<{ name: string; status: 'unreadable'; diagnostic: WorkshopTavernFailureDiagnostic }>;
+/**
+ * A durable, error-tolerant read of every Workshop book's controls. Unlike
+ * the ownership scan it never fails for one book: an unreadable book is a
+ * row, a link to a missing book is left to the caller, and books past the
+ * read budgets are counted instead of read. Books the current card links are
+ * read first.
+ */
+export type WorkshopTavernInstallationScan = Readonly<{
+  characterId: string;
+  cardName: string;
+  bindings: WorkshopTavernCharacterBindings;
+  /** Every Workshop-prefixed name the host lists, once each. */
+  workshopWorldbookNames: readonly string[];
+  books: readonly WorkshopTavernInstallationScanBook[];
+  omittedBookCount: number;
+}>;
+/**
+ * Saved Workshop links of other cards, from SillyTavern's persisted
+ * `charLore`, which keys a card by its avatar without the extension. Every
+ * record with a Workshop link is listed, plus each requested character ID.
+ * `characterId` and `displayName` are null when no loaded card has the key.
+ */
+export type WorkshopTavernCharacterLinks = Readonly<{
+  cards: readonly Readonly<{
+    characterKey: string;
+    characterId: string | null;
+    displayName: string | null;
+    worldbookNames: readonly string[];
+  }>[];
+  /** False when the record or name budget left links unlisted. */
+  complete: boolean;
+}>;
 export type WorkshopTavernWorldbookProjection = Readonly<{
   name: string;
   entries: readonly WorkshopTavernHostWorldbookEntry[];
@@ -263,6 +299,7 @@ type ReadAdapter = Readonly<{
   readGlobalRegexes(): Promise<WorkshopTavernRegexCollection>;
   readPresetRegexes(): Promise<WorkshopTavernRegexCollection>;
   readEnvironment(): Promise<EnvironmentCapture>;
+  scanInstallations(): Promise<WorkshopTavernInstallationScan>;
   /** Ends a capture: aborts its owned reads that are still pending. */
   close(): void;
 }>;
@@ -303,7 +340,34 @@ export type WorkshopTavernAdapter = ReadAdapter & Readonly<{
     expectedBindings: WorkshopTavernCharacterBindings,
     targetBindings: WorkshopTavernCharacterBindings,
   ): Promise<void>;
+  /**
+   * Installation maintenance, or null when this adapter cannot inspect.
+   * Older owner bridges lack the optional character-link read and deletion.
+   */
+  readonly installationMaintenance: Readonly<{
+    characterLinks: boolean;
+    deleteWorldbook: boolean;
+  }> | null;
+  /** Other cards' saved Workshop links, with the names of `characterIds`. */
+  describeCharacterLinks(characterIds: readonly string[]): Promise<WorkshopTavernCharacterLinks>;
+  /** Deletes a whole Workshop book whose raw content the owner finds still `expected`. */
+  deleteWorldbook(name: string, expected: WorkshopTavernWorldbookProjection): Promise<void>;
 }>;
+
+const WORKSHOP_TAVERN_CHARACTER_LINK_LIMITS = Object.freeze({
+  /** Cards with saved Workshop links, and requested cards, each. */
+  cards: 1_024,
+} as const);
+
+const characterLinksSchema = z.strictObject({
+  cards: z.array(z.strictObject({
+    characterKey: z.string().max(1_024),
+    characterId: characterIdSchema.nullable(),
+    displayName: z.string().max(WORKSHOP_TAVERN_READ_LIMITS.name).nullable(),
+    worldbookNames: z.array(worldbookNameSchema).max(WORKSHOP_TAVERN_READ_LIMITS.worldbooks),
+  })).max(WORKSHOP_TAVERN_CHARACTER_LINK_LIMITS.cards * 2),
+  complete: z.boolean(),
+});
 
 function adapterFailureMessage(reason: WorkshopTavernFailureDiagnostic['reason']): string {
   switch (reason) {
@@ -359,6 +423,9 @@ type SillyTavernHost = Readonly<{
   describeWorkshopReads?: HostFunction;
   /** Absent from bridges released before script support and without Helper's script API. */
   captureWorkshopCharacterScripts?: HostFunction;
+  /** Absent from bridges released before installation maintenance. */
+  describeWorkshopCharacterLinks?: HostFunction;
+  deleteWorldbook?: HostFunction;
   captureWorkshopScriptExecution?: HostFunction;
   mutateWorkshopCharacterScripts?: HostFunction;
   getCurrentCharacterId: HostFunction;
@@ -420,6 +487,8 @@ function requireHost(value: unknown): SillyTavernHost {
     'captureWorkshopCharacterScripts',
     'captureWorkshopScriptExecution',
     'mutateWorkshopCharacterScripts',
+    'describeWorkshopCharacterLinks',
+    'deleteWorldbook',
   ] as const;
   const applyWorldbookWrites = value.applyWorldbookWrites === undefined
     ? undefined
@@ -1194,6 +1263,84 @@ function mayClaimCharacter(controls: readonly ControlEntryScan[], characterId: s
   });
 }
 
+/**
+ * Reads one book's control entries through the ownership scope. `hostCache`
+ * lets a session preview answer from the host cache.
+ */
+async function readOwnershipControls(
+  host: SillyTavernHost,
+  name: string,
+  hostCache: boolean,
+): Promise<Readonly<{ rawControls: unknown[]; controls: ControlEntryScan[] }>> {
+  const rawEntries = await withDiagnostic(
+    { stage: 'ownership-scan', field: 'worldbook-control-entry' },
+    async () => z.array(z.unknown()).parse(
+      await withDeadline(
+        'getWorldbook',
+        (signal) => host.getWorldbook(name, {
+          scope: 'ownership',
+          ...(hostCache ? { cache: 'host' } : {}),
+          signal,
+        }),
+        name,
+        host.describeWorkshopReads,
+      ),
+    ),
+  );
+  // Older bridges ignore the scope and still return ordinary entries.
+  const rawControls = rawEntries.filter((entry) => controlEntryKind(entry) !== null);
+  return { rawControls, controls: normalizeOwnershipControls(rawControls) };
+}
+
+/** The current card, its bindings and every Worldbook name, read together. */
+async function readCharacterWorldbooks(
+  host: SillyTavernHost,
+  getCurrentCharacterId: () => Promise<string>,
+): Promise<Readonly<{
+  characterId: string;
+  cardName: string;
+  bindings: WorkshopTavernCharacterBindings;
+  names: string[];
+}>> {
+  const [
+    characterId,
+    cardName,
+    bindings,
+    names,
+  ] = await Promise.all([
+    getCurrentCharacterId(),
+    withDiagnostic(
+      { stage: 'character-session', field: 'card-name' },
+      async () => z.string().max(WORKSHOP_TAVERN_READ_LIMITS.name).parse(
+        await withDeadline('getCurrentCharacterName', () => host.getCurrentCharacterName()),
+      ),
+    ),
+    withDiagnostic(
+      { stage: 'ownership-scan', field: 'worldbook-bindings' },
+      async () => workshopTavernCharacterBindingsSchema.parse(
+        withDistinctAdditionalBindings(await withDeadline(
+          'getCharWorldbookNames',
+          (signal) => host.getCharWorldbookNames('current', { signal }),
+          undefined,
+          host.describeWorkshopReads,
+        )),
+      ),
+    ),
+    withDiagnostic(
+      { stage: 'ownership-scan', field: 'worldbook-names' },
+      async () => z.array(z.string())
+        .max(WORKSHOP_TAVERN_READ_LIMITS.worldbookNames)
+        .parse(await withDeadline(
+          'getWorldbookNames',
+          (signal) => host.getWorldbookNames({ signal }),
+          undefined,
+          host.describeWorkshopReads,
+        )),
+    ),
+  ]);
+  return { characterId, cardName, bindings, names };
+}
+
 function createReadAdapter(
   host: SillyTavernHost,
   close: () => void = () => undefined,
@@ -1212,42 +1359,12 @@ function createReadAdapter(
     },
 
     async scanOwnership(): Promise<WorkshopTavernOwnershipScan> {
-      const [
+      const {
         characterId,
         cardName,
         bindings,
         names,
-      ] = await Promise.all([
-        this.getCurrentCharacterId(),
-        withDiagnostic(
-          { stage: 'character-session', field: 'card-name' },
-          async () => z.string().max(WORKSHOP_TAVERN_READ_LIMITS.name).parse(
-            await withDeadline('getCurrentCharacterName', () => host.getCurrentCharacterName()),
-          ),
-        ),
-        withDiagnostic(
-          { stage: 'ownership-scan', field: 'worldbook-bindings' },
-          async () => workshopTavernCharacterBindingsSchema.parse(
-            withDistinctAdditionalBindings(await withDeadline(
-              'getCharWorldbookNames',
-              (signal) => host.getCharWorldbookNames('current', { signal }),
-              undefined,
-              host.describeWorkshopReads,
-            )),
-          ),
-        ),
-        withDiagnostic(
-          { stage: 'ownership-scan', field: 'worldbook-names' },
-          async () => z.array(z.string())
-            .max(WORKSHOP_TAVERN_READ_LIMITS.worldbookNames)
-            .parse(await withDeadline(
-              'getWorldbookNames',
-              (signal) => host.getWorldbookNames({ signal }),
-              undefined,
-              host.describeWorkshopReads,
-            )),
-        ),
-      ]);
+      } = await readCharacterWorldbooks(host, () => this.getCurrentCharacterId());
       const uniqueNames = [...new Set(names)];
       if (bindings.additional.some((name) => (
         name.startsWith(WORKSHOP_TAVERN_WORLD_BOOK_PREFIX)
@@ -1286,26 +1403,7 @@ function createReadAdapter(
         const batch = await Promise.allSettled(candidateNames
           .slice(offset, offset + OWNERSHIP_READ_CONCURRENCY)
           .map(async (name) => {
-            const readControls = async (hostCache: boolean) => {
-              const rawEntries = await withDiagnostic(
-                { stage: 'ownership-scan', field: 'worldbook-control-entry' },
-                async () => z.array(z.unknown()).parse(
-                  await withDeadline(
-                    'getWorldbook',
-                    (signal) => host.getWorldbook(name, {
-                      scope: 'ownership',
-                      ...(hostCache ? { cache: 'host' } : {}),
-                      signal,
-                    }),
-                    name,
-                    host.describeWorkshopReads,
-                  ),
-                ),
-              );
-              // Older bridges ignore the scope and still return ordinary entries.
-              const rawControls = rawEntries.filter((entry) => controlEntryKind(entry) !== null);
-              return { rawControls, controls: normalizeOwnershipControls(rawControls) };
-            };
+            const readControls = (hostCache: boolean) => readOwnershipControls(host, name, hostCache);
             // A session preview may take an unbound book from the host cache.
             // Bound books are content targets, and any possible claim on this
             // character is read from persistence before it can count.
@@ -1356,6 +1454,75 @@ function createReadAdapter(
         bindings,
         worldbookNames: Object.freeze(uniqueNames),
         ownershipWorldbooks: Object.freeze(ownershipWorldbooks),
+      });
+    },
+
+    async scanInstallations(): Promise<WorkshopTavernInstallationScan> {
+      const { characterId, cardName, bindings, names } = await readCharacterWorldbooks(
+        host,
+        () => this.getCurrentCharacterId(),
+      );
+      const linked = new Set([bindings.primary, ...bindings.additional]);
+      const workshopNames = [...new Set(names)].filter((name) => (
+        name.startsWith(WORKSHOP_TAVERN_WORLD_BOOK_PREFIX)
+      ));
+      // Books the current card links come first, so a budget never hides them.
+      const candidates = [
+        ...workshopNames.filter((name) => linked.has(name)),
+        ...workshopNames.filter((name) => !linked.has(name)),
+      ].filter((name) => worldbookNameSchema.safeParse(name).success);
+      let omittedBookCount = workshopNames.length - candidates.length;
+      let entryCount = 0;
+      const books: WorkshopTavernInstallationScanBook[] = [];
+      let offset = 0;
+      while (offset < candidates.length && books.length < WORKSHOP_TAVERN_READ_LIMITS.worldbooks) {
+        const batchNames = candidates.slice(
+          offset,
+          offset + Math.min(OWNERSHIP_READ_CONCURRENCY, WORKSHOP_TAVERN_READ_LIMITS.worldbooks - books.length),
+        );
+        offset += batchNames.length;
+        // Every book in a batch settles; one failure is that book's row.
+        const batch = await Promise.allSettled(
+          batchNames.map((name) => readOwnershipControls(host, name, false)),
+        );
+        batch.forEach((result, index) => {
+          const name = batchNames[index]!;
+          if (result.status === 'rejected') {
+            const reason: unknown = result.reason;
+            books.push(Object.freeze({
+              name,
+              status: 'unreadable',
+              diagnostic: reason instanceof WorkshopTavernAdapterError
+                ? reason.diagnostic
+                : {
+                    stage: 'ownership-scan' as const,
+                    field: 'worldbook-control-entry' as const,
+                    ...diagnoseTavernHostFailure(reason),
+                  },
+            }));
+            return;
+          }
+          // A book past the entry budget is counted, never partly listed.
+          if (entryCount + result.value.rawControls.length > WORKSHOP_TAVERN_READ_LIMITS.entries) {
+            omittedBookCount += 1;
+            return;
+          }
+          entryCount += result.value.rawControls.length;
+          books.push(Object.freeze({
+            name,
+            status: 'read',
+            controls: Object.freeze(result.value.controls),
+          }));
+        });
+      }
+      omittedBookCount += candidates.length - offset;
+      return Object.freeze({
+        characterId,
+        cardName,
+        bindings,
+        workshopWorldbookNames: Object.freeze(workshopNames),
+        books: Object.freeze(books),
+        omittedBookCount,
       });
     },
 
@@ -1695,6 +1862,58 @@ export function createSillyTavernWorkshopAdapter(
         workshopTavernCharacterBindingsSchema.parse(expectedBindings),
         workshopTavernCharacterBindingsSchema.parse(targetBindings),
       ));
+    },
+
+    installationMaintenance: Object.freeze({
+      characterLinks: host.describeWorkshopCharacterLinks !== undefined,
+      deleteWorldbook: host.deleteWorldbook !== undefined,
+    }),
+
+    async describeCharacterLinks(characterIds: readonly string[]): Promise<WorkshopTavernCharacterLinks> {
+      const describe = host.describeWorkshopCharacterLinks;
+      return withDiagnostic(
+        { stage: 'ownership-scan', field: 'worldbook-bindings' },
+        async () => {
+          if (describe === undefined) {
+            throw new WorkshopTavernHostError(
+              'host-capability-unavailable',
+              'SillyTavern character links are unavailable',
+            );
+          }
+          const requested = z.array(characterIdSchema)
+            .max(WORKSHOP_TAVERN_CHARACTER_LINK_LIMITS.cards)
+            .parse([...new Set(characterIds)]);
+          return characterLinksSchema.parse(await withDeadline(
+            'describeWorkshopCharacterLinks',
+            (signal) => describe({ characterIds: requested, signal }),
+          ));
+        },
+      );
+    },
+
+    async deleteWorldbook(
+      name: string,
+      expected: WorkshopTavernWorldbookProjection,
+    ): Promise<void> {
+      const remove = host.deleteWorldbook;
+      await withDiagnostic(
+        { stage: 'apply-write', field: 'worldbook' },
+        async () => {
+          if (remove === undefined) {
+            throw new WorkshopTavernAdapterError({
+              stage: 'apply-write',
+              field: 'worldbook',
+              reason: 'host-capability-unavailable',
+            }, undefined, 'not-submitted');
+          }
+          const parsedName = worldbookNameSchema.parse(name);
+          if (!parsedName.startsWith(WORKSHOP_TAVERN_WORLD_BOOK_PREFIX) || expected.name !== parsedName) {
+            throw new WorkshopTavernMutationConflictError();
+          }
+          // The owner rereads the book and deletes it only while it is unchanged.
+          await withMutationConflict(() => remove(parsedName, expected.rawFingerprint));
+        },
+      );
     },
   });
 }

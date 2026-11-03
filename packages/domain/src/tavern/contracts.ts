@@ -45,6 +45,17 @@ import {
   workshopTavernRegexSchemaV1,
   workshopTavernRegexSchemaV2,
 } from './regex';
+import {
+  WORKSHOP_TAVERN_MAINTENANCE_LIMITS,
+  workshopTavernInstallationOwnerSchemaV1,
+  workshopTavernInstallationReasonSchemaV1,
+  workshopTavernInstallationRecordActionSchemaV1,
+  workshopTavernInstallationStatusSchemaV1,
+  workshopTavernMaintenanceDisplayNameSchemaV1,
+  workshopTavernMaintenanceHandleSchemaV1,
+  workshopTavernMaintenanceRepairsSchemaV1,
+  workshopTavernMaintenanceSummarySchemaV1,
+} from './maintenance';
 
 export { WORKSHOP_TAVERN_PROTOCOL_LIMITS } from './host-primitives';
 export {
@@ -61,6 +72,7 @@ export {
 } from './regex';
 export { WORKSHOP_TAVERN_READ_LIMITS } from './read-limits';
 export { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from './character-regex-contract';
+export * from './maintenance';
 
 // This published v1 protocol is a compatibility boundary shared by the
 // independently deployed Workshop and Scripts applications.
@@ -1967,11 +1979,42 @@ export const workshopTavernFrameMessageDataSchemaV1 = z.discriminatedUnion(
   ],
 );
 
-/** Frame V2 differs from V1 only by preparing a plan V2. */
+/**
+ * Installation maintenance commands. A frame sends them only to a host whose
+ * ready capabilities announce `installationMaintenance`; an older host fails
+ * the connection on an unknown message.
+ */
+const workshopTavernFrameMaintenanceMessageSchemasV1 = [
+  z.strictObject({
+    ...frameMessageBase,
+    type: z.literal('inspect-installations'),
+    actionId: actionIdSchema,
+  }),
+  z.strictObject({
+    ...frameMessageBase,
+    type: z.literal('prepare-maintenance'),
+    actionId: actionIdSchema,
+    inspectionId: opaqueIdSchema,
+    repairs: workshopTavernMaintenanceRepairsSchemaV1,
+  }),
+  z.strictObject({
+    ...frameMessageBase,
+    type: z.literal('apply-maintenance'),
+    actionId: actionIdSchema,
+    previewId: opaqueIdSchema,
+    planHash: lowercaseSha256Schema,
+  }),
+] as const;
+
+/**
+ * Frame V2 prepares a plan V2 and adds the installation maintenance commands,
+ * which frame v1 cannot hold, so they always encode as v2.
+ */
 export const workshopTavernFrameMessageDataSchemaV2 = z.discriminatedUnion(
   'type',
   [
     ...workshopTavernFrameOtherMessageSchemasV1,
+    ...workshopTavernFrameMaintenanceMessageSchemasV1,
     workshopTavernFramePrepareApplyMessageSchemaV1.extend({
       plan: workshopTavernApplyPlanSchemaV2,
     }),
@@ -2132,13 +2175,22 @@ export const workshopTavernFailureDiagnosticSchemaV3 = z.strictObject({
 /**
  * Host v9 names the current character's Tavern Helper script collection, its
  * materialization rejections and the host-synchronization failures around it,
- * including a character Regex collection that differs from the saved card.
+ * including a character Regex collection that differs from the saved card,
+ * and the installation maintenance stage with its inspection and repair
+ * rejections.
  */
 export const workshopTavernFailureDiagnosticSchemaV4 = z.strictObject({
   ...workshopTavernFailureDiagnosticSchemaV3.shape,
+  stage: z.enum([
+    ...workshopTavernFailureDiagnosticSchemaV3.shape.stage.options,
+    'installation-maintenance',
+  ]),
   field: z.enum([
     ...workshopTavernFailureDiagnosticSchemaV3.shape.field.unwrap().options,
     'character-scripts',
+    'inspection',
+    'repair-selection',
+    'repair-target',
   ]).optional(),
   reason: z.enum([
     ...workshopTavernFailureDiagnosticSchemaV3.shape.reason.unwrap().options,
@@ -2150,6 +2202,9 @@ export const workshopTavernFailureDiagnosticSchemaV4 = z.strictObject({
     'source-script-uncovered',
     'preserved-script-unavailable',
     'signed-script-body-unavailable',
+    'inspection-expired',
+    'repair-unsupported',
+    'repair-postcondition',
   ]).optional(),
 });
 
@@ -2183,14 +2238,18 @@ const workshopTavernApplyReadbackSlotSchemaV1 = z.enum([
   'blocked',
 ]);
 
+/** Host v9 adds the script write and installation maintenance's book deletion. */
 const workshopTavernApplyWriteTargetSchemaV2 = z.enum([
   ...workshopTavernApplyWriteTargetSchemaV1.options,
   'character-scripts',
+  'worldbook-deletion',
 ]);
 
+/** Host v9 adds the script slot and the maintenance re-inspection. */
 const workshopTavernApplyReadbackSlotSchemaV2 = z.enum([
   ...workshopTavernApplyReadbackSlotSchemaV1.options,
   'workshop-scripts',
+  'installations',
 ]);
 
 function workshopTavernPersistenceEvidenceSchema<Target extends z.ZodType<string>>(
@@ -2424,8 +2483,8 @@ const workshopTavernHostThemeMessageSchemaV1 = z.strictObject({
   theme: z.enum(EMBED_THEMES),
 });
 
-const workshopTavernHostNonFailureMessages = [
-  workshopTavernHostReadyMessageSchemaV1,
+/** The non-failure messages every version shares after ready. */
+const workshopTavernHostCommonMessages = [
   workshopTavernHostTerminalReadyMessageSchema,
   workshopTavernHostSnapshotMessageSchemaV1,
   workshopTavernHostPreparedMessageSchema,
@@ -2435,6 +2494,123 @@ const workshopTavernHostNonFailureMessages = [
   workshopTavernHostModalStateMessageSchemaV1,
   workshopTavernHostThemeMessageSchemaV1,
 ] as const;
+const workshopTavernHostNonFailureMessages = [
+  workshopTavernHostReadyMessageSchemaV1,
+  ...workshopTavernHostCommonMessages,
+] as const;
+/**
+ * Host v9 ready may announce installation maintenance. Absent, as from every
+ * v1-v8 host, it means unsupported; v1-v8 ready messages keep their strict
+ * shipped capabilities.
+ */
+const workshopTavernHostReadyMessageSchemaV2 = workshopTavernHostReadyMessageSchemaV1.extend({
+  capabilities: workshopTavernHostReadyMessageSchemaV1.shape.capabilities.extend({
+    installationMaintenance: z.boolean().optional(),
+  }),
+});
+
+/** A decoded installation Ledger as maintenance presents it: package identity only. */
+const workshopTavernInspectedInstallationSchemaV1 = z.strictObject({
+  revision: positiveSafeIntegerSchema,
+  packages: z.array(z.strictObject({
+    packageId: boundedIdentifierSchema,
+    displayName: workshopDymodPackageDisplayNameSchemaV1,
+    version: boundedIdentifierSchema,
+    installationOwnership: workshopTavernInstallationOwnershipSchemaV1,
+  })).max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.packages),
+});
+
+export const workshopTavernInstallationRecordSchemaV1 = z.strictObject({
+  handle: workshopTavernMaintenanceHandleSchemaV1,
+  worldbookName: workshopTavernMaintenanceDisplayNameSchemaV1,
+  nameTruncated: z.boolean(),
+  status: workshopTavernInstallationStatusSchemaV1,
+  reasons: z.array(workshopTavernInstallationReasonSchemaV1)
+    .max(workshopTavernInstallationReasonSchemaV1.options.length),
+  owner: workshopTavernInstallationOwnerSchemaV1,
+  /** Null without exactly one valid Ledger. */
+  installation: workshopTavernInspectedInstallationSchemaV1.nullable(),
+  /** Why an `unreadable` book could not be read, in the failure vocabulary. */
+  diagnostic: workshopTavernFailureDiagnosticSchemaV4.optional(),
+  actions: z.array(workshopTavernInstallationRecordActionSchemaV1)
+    .max(workshopTavernInstallationRecordActionSchemaV1.options.length),
+}).superRefine((record, context) => {
+  for (const [key, values] of [['reasons', record.reasons], ['actions', record.actions]] as const) {
+    if (new Set<string>(values).size !== values.length) {
+      context.addIssue({ code: 'custom', path: [key], message: 'Expected distinct values' });
+    }
+  }
+});
+
+/**
+ * One durable inspection of every Workshop managed Worldbook. Handles are
+ * valid only for the inspection that issued them and only in this session.
+ */
+export const workshopTavernInstallationInspectionSchemaV1 = z.strictObject({
+  inspectionId: opaqueIdSchema,
+  coverage: z.strictObject({
+    /** False when unreadable names or budgets left Workshop books unlisted. */
+    worldbooksComplete: z.boolean(),
+    omittedWorldbookCount: z.number().int().min(0).max(WORKSHOP_TAVERN_READ_LIMITS.worldbookNames),
+    /** `current-card` when other cards' saved links could not be read. */
+    characterLinks: z.enum(['all-cards', 'current-card']),
+  }),
+  currentCard: z.strictObject({
+    displayName: workshopTavernMaintenanceDisplayNameSchemaV1,
+    /** The record of the one installation the card owns, if any. */
+    managedHandle: workshopTavernMaintenanceHandleSchemaV1.nullable(),
+    ownershipBlocked: z.boolean(),
+  }),
+  records: z.array(workshopTavernInstallationRecordSchemaV1)
+    .max(WORKSHOP_TAVERN_MAINTENANCE_LIMITS.records),
+  omittedRecordCount: z.number().int().min(0).max(WORKSHOP_TAVERN_READ_LIMITS.worldbookNames),
+}).superRefine((inspection, context) => {
+  const handles = new Set(inspection.records.map(({ handle }) => handle));
+  if (handles.size !== inspection.records.length) {
+    context.addIssue({ code: 'custom', path: ['records'], message: 'Expected distinct record handles' });
+  }
+  const managed = inspection.currentCard.managedHandle;
+  if (managed !== null && !handles.has(managed)) {
+    context.addIssue({
+      code: 'custom',
+      path: ['currentCard', 'managedHandle'],
+      message: 'Expected the handle of a listed record',
+    });
+  }
+});
+
+const workshopTavernHostInstallationsMessageSchemaV1 = z.strictObject({
+  ...hostMessageBase,
+  type: z.literal('installations'),
+  actionId: actionIdSchema,
+  inspection: workshopTavernInstallationInspectionSchemaV1,
+});
+const workshopTavernHostMaintenancePreparedMessageSchemaV1 = z.strictObject({
+  ...hostMessageBase,
+  type: z.literal('maintenance-prepared'),
+  actionId: actionIdSchema,
+  inspectionId: opaqueIdSchema,
+  previewId: opaqueIdSchema,
+  planHash: lowercaseSha256Schema,
+  summary: workshopTavernMaintenanceSummarySchemaV1,
+});
+/** The mutation terminal of a maintenance apply, carrying its verifying inspection. */
+const workshopTavernHostMaintenanceResultMessageSchemaV1 = z.strictObject({
+  ...hostMessageBase,
+  type: z.literal('maintenance-result'),
+  actionId: actionIdSchema,
+  previewId: opaqueIdSchema,
+  inspection: workshopTavernInstallationInspectionSchemaV1,
+});
+
+const workshopTavernHostNonFailureMessagesV2 = [
+  workshopTavernHostReadyMessageSchemaV2,
+  ...workshopTavernHostCommonMessages,
+  workshopTavernHostInstallationsMessageSchemaV1,
+  workshopTavernHostMaintenancePreparedMessageSchemaV1,
+  workshopTavernHostMaintenanceResultMessageSchemaV1,
+] as const;
+
 const workshopTavernHostFailureMessageSchemaV1 = z.strictObject({
   ...hostMessageBase,
   type: z.literal('failure'),
@@ -2472,9 +2648,12 @@ export const workshopTavernHostMessageDataSchemaV4 = z.discriminatedUnion('type'
   }),
 ]);
 
-/** Host v9 adds the script failure vocabulary and evidence; v8 decodes unchanged. */
+/**
+ * Host v9 adds the script failure vocabulary and evidence and installation
+ * maintenance; v8 decodes unchanged.
+ */
 export const workshopTavernHostMessageDataSchemaV5 = z.discriminatedUnion('type', [
-  ...workshopTavernHostNonFailureMessages,
+  ...workshopTavernHostNonFailureMessagesV2,
   workshopTavernHostFailureMessageSchemaV1.extend({
     diagnostic: workshopTavernFailureDiagnosticSchemaV4.optional(),
     evidence: workshopTavernFailureEvidenceSchemaV2.nullable(),
@@ -2722,4 +2901,10 @@ export type WorkshopTavernFailureDiagnostic = z.infer<
 >;
 export type WorkshopTavernHostMessage = z.infer<
   typeof workshopTavernHostMessageDataSchemaV5
+>;
+export type WorkshopTavernInstallationRecordV1 = z.infer<
+  typeof workshopTavernInstallationRecordSchemaV1
+>;
+export type WorkshopTavernInstallationInspectionV1 = z.infer<
+  typeof workshopTavernInstallationInspectionSchemaV1
 >;

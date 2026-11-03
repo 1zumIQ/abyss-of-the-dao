@@ -1,0 +1,867 @@
+import {
+  WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
+  workshopTavernHostMessageDataSchemaV5,
+  type WorkshopTavernFrameMessage,
+  type WorkshopTavernHostMessage,
+  type WorkshopTavernInstallationInspectionV1,
+} from '@daoyuan/domain/tavern';
+import { describe, expect, it } from 'vitest';
+
+import type {
+  WorkshopTavernAdapter,
+  WorkshopTavernCharacterBindings,
+  WorkshopTavernCharacterLinks,
+  WorkshopTavernInstallationScan,
+  WorkshopTavernOwnershipScan,
+  WorkshopTavernWorldbookProjection,
+} from '../../adapters';
+import { WorkshopTavernMutationConflictError } from '../../adapters';
+import {
+  WORKSHOP_TAVERN_BINDING_ENTRY_NAME,
+  WORKSHOP_TAVERN_LEDGER_ENTRY_NAME,
+  createWorkshopTavernControlEntry,
+  workshopTavernWorldbookName,
+  type WorkshopTavernHostWorldbookEntry,
+} from '../../domain';
+import { WorkshopTavernController } from '../controller';
+
+import { inspectCurrentCardOwnership } from './classify';
+
+const channelId = 'channel_0123456789';
+const sessionNonce = 'session_0123456789';
+const ids = {
+  a: '123e4567-e89b-42d3-a456-426614174001',
+  b: '123e4567-e89b-42d3-a456-426614174002',
+  c: '123e4567-e89b-42d3-a456-426614174003',
+  d: '123e4567-e89b-42d3-a456-426614174004',
+  e: '123e4567-e89b-42d3-a456-426614174005',
+} as const;
+const names = Object.fromEntries(Object.entries(ids).map(([key, id]) => [key, workshopTavernWorldbookName(id)])) as
+  Record<keyof typeof ids, string>;
+
+function binding(installationId: string, characterId: string): WorkshopTavernHostWorldbookEntry {
+  return createWorkshopTavernControlEntry('binding', 0, {
+    kind: 'character-binding',
+    installationId,
+    characterId,
+  });
+}
+
+function ledger(installationId: string): WorkshopTavernHostWorldbookEntry {
+  return createWorkshopTavernControlEntry('ledger', 1, {
+    kind: 'installation-ledger',
+    installationId,
+    revision: 1,
+    registry: { trustDomain: 'preview', generation: '1', indexSha256: 'c'.repeat(64) },
+    planHash: 'd'.repeat(64),
+    packages: [{
+      packageId: 'mod:publisher.example',
+      displayName: 'Example',
+      installationOwnership: 'manual',
+      version: '1.0.0',
+      artifactSha256: 'a'.repeat(64),
+      releaseDocumentSha256: 'b'.repeat(64),
+      entries: [],
+    }],
+  });
+}
+
+function userEntry(uid: number, content: string): WorkshopTavernHostWorldbookEntry {
+  return { ...ledger(ids.a), uid, name: `User entry ${uid}`, content, extra: undefined } as never;
+}
+
+function clone<Value>(value: Value): Value {
+  return structuredClone(value);
+}
+
+/** A Tavern host holding Workshop books, the current card's links and other cards' saved links. */
+class MaintenanceAdapter implements WorkshopTavernAdapter {
+  characterId = 'alice.png';
+  bindings: WorkshopTavernCharacterBindings = { primary: null, additional: [] };
+  books = new Map<string, WorkshopTavernHostWorldbookEntry[]>();
+  unreadable = new Set<string>();
+  /** Other cards: avatar → display name and saved Workshop links. */
+  cards = new Map<string, Readonly<{ name: string; links: string[] }>>([['bob.png', { name: 'Bob', links: [] }]]);
+  installationMaintenance = { characterLinks: true, deleteWorldbook: true };
+  readonly calls: string[] = [];
+  onWrite: ((call: string) => Promise<void> | void) | null = null;
+  failRebind = false;
+  ignoreRebind = false;
+
+  createReadScope() {
+    return this;
+  }
+
+  close() {}
+
+  async getCurrentCharacterId() {
+    return this.characterId;
+  }
+
+  async scanOwnership(): Promise<WorkshopTavernOwnershipScan> {
+    return {
+      characterId: this.characterId,
+      cardName: 'Alice',
+      bindings: clone(this.bindings),
+      worldbookNames: [...this.books.keys()],
+      ownershipWorldbooks: [],
+    };
+  }
+
+  async scanInstallations(): Promise<WorkshopTavernInstallationScan> {
+    return {
+      characterId: this.characterId,
+      cardName: 'Alice',
+      bindings: clone(this.bindings),
+      workshopWorldbookNames: [...this.books.keys()],
+      books: [...this.books].map(([name, entries]) => (this.unreadable.has(name)
+        ? {
+            name,
+            status: 'unreadable' as const,
+            diagnostic: {
+              stage: 'ownership-scan' as const,
+              field: 'worldbook-control-entry' as const,
+              reason: 'host-operation-timeout' as const,
+            },
+          }
+        : {
+            name,
+            status: 'read' as const,
+            controls: entries.flatMap((entry) => {
+              const kind = entry.name === WORKSHOP_TAVERN_BINDING_ENTRY_NAME
+                ? 'binding' as const
+                : entry.name === WORKSHOP_TAVERN_LEDGER_ENTRY_NAME ? 'ledger' as const : null;
+              return kind === null ? [] : [{ kind, status: 'valid' as const, entry: clone(entry) }];
+            }),
+          })),
+      omittedBookCount: 0,
+    };
+  }
+
+  async describeCharacterLinks(characterIds: readonly string[]): Promise<WorkshopTavernCharacterLinks> {
+    const key = (avatar: string) => avatar.replace(/\.[^/.]+$/u, '');
+    const linked = [...this.cards].filter(([, card]) => card.links.length > 0);
+    return {
+      cards: [
+        ...linked.map(([avatar, card]) => ({
+          characterKey: key(avatar), characterId: avatar, displayName: card.name, worldbookNames: [...card.links],
+        })),
+        ...characterIds.filter((id) => !linked.some(([avatar]) => avatar === id)).map((id) => ({
+          characterKey: key(id),
+          characterId: this.cards.has(id) ? id : null,
+          displayName: this.cards.get(id)?.name ?? null,
+          worldbookNames: [],
+        })),
+      ],
+      complete: true,
+    };
+  }
+
+  async readWorldbook(name: string): Promise<WorkshopTavernWorldbookProjection> {
+    const entries = this.books.get(name);
+    if (entries === undefined) throw new Error('Fixture Worldbook is unavailable');
+    return { name, entries: clone(entries), rawFingerprint: JSON.stringify(entries), unusableItems: [] };
+  }
+
+  async replaceWorldbook(
+    name: string,
+    expected: WorkshopTavernWorldbookProjection | null,
+    entries: readonly WorkshopTavernHostWorldbookEntry[],
+  ) {
+    this.calls.push(`replace:${name}`);
+    await this.onWrite?.(`replace:${name}`);
+    if (expected === null || JSON.stringify(this.books.get(name)) !== expected.rawFingerprint) {
+      throw new WorkshopTavernMutationConflictError();
+    }
+    this.books.set(name, clone([...entries]));
+  }
+
+  async rebindCurrentCharacter(
+    expectedCharacterId: string,
+    expectedBindings: WorkshopTavernCharacterBindings,
+    targetBindings: WorkshopTavernCharacterBindings,
+  ) {
+    this.calls.push('rebind');
+    await this.onWrite?.('rebind');
+    if (this.failRebind) throw new Error('fixture rebind failure');
+    if (
+      expectedCharacterId !== this.characterId
+      || JSON.stringify(expectedBindings) !== JSON.stringify(this.bindings)
+    ) throw new WorkshopTavernMutationConflictError();
+    if (!this.ignoreRebind) this.bindings = clone(targetBindings);
+  }
+
+  async deleteWorldbook(name: string, expected: WorkshopTavernWorldbookProjection) {
+    this.calls.push(`delete:${name}`);
+    await this.onWrite?.(`delete:${name}`);
+    if (JSON.stringify(this.books.get(name)) !== expected.rawFingerprint) {
+      throw new WorkshopTavernMutationConflictError();
+    }
+    this.books.delete(name);
+  }
+
+  // Capture and apply reads are outside these tests.
+  readWorldbookUnused = null;
+  async captureCharacterRegexes(): Promise<never> { throw new Error('unused'); }
+  async readCharacterRegexes(): Promise<never> { throw new Error('unused'); }
+  async captureCharacterScripts(): Promise<never> { throw new Error('unused'); }
+  async readGlobalRegexes(): Promise<never> { throw new Error('unused'); }
+  async readPresetRegexes(): Promise<never> { throw new Error('unused'); }
+  async readEnvironment(): Promise<never> { throw new Error('unused'); }
+  async mutateCharacterRegexes(): Promise<never> { throw new Error('unused'); }
+  async mutateCharacterScripts(): Promise<never> { throw new Error('unused'); }
+  async setWorldbookEntriesEnabled(): Promise<never> { throw new Error('unused'); }
+}
+
+type FrameBody = WorkshopTavernFrameMessage extends infer Message
+  ? Message extends WorkshopTavernFrameMessage
+    ? Omit<Message, 'source' | 'channelId' | 'sessionNonce'>
+    : never
+  : never;
+
+function frame() {
+  return { source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE, channelId, sessionNonce } as const;
+}
+
+async function connect(adapter: MaintenanceAdapter) {
+  let next = 0;
+  const controller = new WorkshopTavernController({
+    adapter,
+    artifactVerifier: { verify: async () => { throw new Error('unused'); } },
+    channelId,
+    sessionNonce,
+    releaseId: 'local-test',
+    generation: 1,
+    createOpaqueId: () => `opaque_${String(++next).padStart(8, '0')}`,
+  });
+  const emitted: WorkshopTavernHostMessage[] = [];
+  const emit = (message: WorkshopTavernHostMessage) => {
+    emitted.push(workshopTavernHostMessageDataSchemaV5.parse(message));
+  };
+  const send = async (message: FrameBody) => {
+    await controller.handle({ ...frame(), ...message } as WorkshopTavernFrameMessage, emit);
+    return emitted.at(-1)!;
+  };
+  const ready = await send({ type: 'handshake', actionId: 'connect_0123456789', capabilities: { pageOwnedChrome: true } });
+  expect(ready).toMatchObject({ type: 'ready', capabilities: { installationMaintenance: true } });
+  const inspect = async (actionId = 'action_inspect_0001') => {
+    const message = await send({ type: 'inspect-installations', actionId });
+    if (message.type !== 'installations') throw new TypeError(`Expected installations, got ${JSON.stringify(message)}`);
+    return message.inspection;
+  };
+  return { controller, emitted, emit, send, inspect };
+}
+
+function recordOf(inspection: WorkshopTavernInstallationInspectionV1, worldbookName: string) {
+  const record = inspection.records.find((candidate) => candidate.worldbookName === worldbookName);
+  if (record === undefined) throw new TypeError(`Expected a record for ${worldbookName}`);
+  return record;
+}
+
+/** A: bound to Alice. B: an unlinked second claimant of Alice. */
+function twoClaimants(): MaintenanceAdapter {
+  const adapter = new MaintenanceAdapter();
+  adapter.books.set(names.a, [binding(ids.a, 'alice.png'), ledger(ids.a), userEntry(5, 'kept')]);
+  adapter.books.set(names.b, [binding(ids.b, 'alice.png'), ledger(ids.b)]);
+  adapter.bindings = { primary: null, additional: ['Personal notes', names.a] };
+  return adapter;
+}
+
+async function prepareRepairs(
+  harness: Awaited<ReturnType<typeof connect>>,
+  inspection: WorkshopTavernInstallationInspectionV1,
+  repairs: readonly Readonly<{ op: 'bind' | 'unbind' | 'detach' | 'delete'; worldbookName: string }>[],
+) {
+  return harness.send({
+    type: 'prepare-maintenance',
+    actionId: 'action_prepare_0001',
+    inspectionId: inspection.inspectionId,
+    repairs: repairs.map(({ op, worldbookName }) => ({ op, handle: recordOf(inspection, worldbookName).handle })),
+  });
+}
+
+type RepairByName = Readonly<{ op: 'bind' | 'unbind' | 'detach' | 'delete'; worldbookName: string }>;
+
+/**
+ * Inspections whose current-card repair sets the frame's doctor model
+ * builds. The records and sets are mirrored in the previewer's
+ * doctor-model.test.ts: every set listed there must pass this host's
+ * prepare postcondition and leave the card healthy.
+ */
+const doctorScenarios: readonly Readonly<{
+  name: string;
+  setup(adapter: MaintenanceAdapter): void;
+  records: Readonly<Record<string, Readonly<{
+    status: WorkshopTavernInstallationInspectionV1['records'][number]['status'];
+    reasons: readonly string[];
+    relation: WorkshopTavernInstallationInspectionV1['records'][number]['owner']['relation'];
+    linkedByCurrentCard: boolean;
+    actions: readonly string[];
+  }>>>;
+  sets: readonly (readonly RepairByName[])[];
+  /** Incomplete sets the host must refuse at prepare. */
+  refused?: readonly (readonly RepairByName[])[];
+}>[] = [
+  {
+    name: 'a damaged unlinked claim beside a bound installation and a dangling link',
+    setup(adapter) {
+      adapter.books.set(names.a, [binding(ids.a, 'alice.png'), ledger(ids.a)]);
+      adapter.books.set(names.d, [binding(ids.d, 'alice.png')]);
+      adapter.bindings = { primary: null, additional: [names.a, 'DaoYuan Workshop · gone'] };
+    },
+    records: {
+      [names.a]: { status: 'bound', reasons: [], relation: 'current', linkedByCurrentCard: true, actions: ['delete'] },
+      [names.d]: {
+        status: 'invalid',
+        reasons: ['ledger-count'],
+        relation: 'current',
+        linkedByCurrentCard: false,
+        actions: ['detach', 'delete'],
+      },
+      'DaoYuan Workshop · gone': {
+        status: 'dangling', reasons: ['worldbook-missing'], relation: 'current', linkedByCurrentCard: true, actions: ['unbind'],
+      },
+    },
+    sets: [[
+      { op: 'detach', worldbookName: names.d },
+      { op: 'unbind', worldbookName: 'DaoYuan Workshop · gone' },
+    ]],
+    refused: [[{ op: 'unbind', worldbookName: 'DaoYuan Workshop · gone' }]],
+  },
+  {
+    name: 'a damaged claim the card links',
+    setup(adapter) {
+      adapter.books.set(names.d, [binding(ids.d, 'alice.png'), ledger(ids.b)]);
+      adapter.bindings = { primary: null, additional: [names.d] };
+    },
+    records: {
+      [names.d]: {
+        status: 'invalid',
+        reasons: ['installation-mismatch'],
+        relation: 'current',
+        linkedByCurrentCard: true,
+        actions: ['detach', 'delete'],
+      },
+    },
+    sets: [[{ op: 'detach', worldbookName: names.d }]],
+  },
+  {
+    name: 'an installation another card also links',
+    setup(adapter) {
+      adapter.books.set(names.a, [binding(ids.a, 'alice.png'), ledger(ids.a)]);
+      adapter.bindings = { primary: null, additional: [names.a] };
+      adapter.cards.set('bob.png', { name: 'Bob', links: [names.a] });
+    },
+    records: {
+      [names.a]: {
+        status: 'ambiguous',
+        reasons: ['character-mismatch'],
+        relation: 'current',
+        linkedByCurrentCard: true,
+        actions: ['detach'],
+      },
+    },
+    sets: [],
+  },
+  {
+    name: 'an unlinked claimant another card links',
+    setup(adapter) {
+      adapter.books.set(names.a, [binding(ids.a, 'alice.png'), ledger(ids.a)]);
+      adapter.cards.set('bob.png', { name: 'Bob', links: [names.a] });
+    },
+    records: {
+      [names.a]: {
+        status: 'ambiguous',
+        reasons: ['character-mismatch'],
+        relation: 'current',
+        linkedByCurrentCard: false,
+        actions: ['bind', 'detach'],
+      },
+    },
+    sets: [[{ op: 'bind', worldbookName: names.a }]],
+  },
+  {
+    name: 'a second claimant another card links',
+    setup(adapter) {
+      adapter.books.set(names.a, [binding(ids.a, 'alice.png'), ledger(ids.a)]);
+      adapter.books.set(names.c, [binding(ids.c, 'alice.png'), ledger(ids.c)]);
+      adapter.bindings = { primary: null, additional: [names.a] };
+      adapter.cards.set('bob.png', { name: 'Bob', links: [names.c] });
+    },
+    records: {
+      [names.a]: {
+        status: 'ambiguous',
+        reasons: ['multiple-candidates'],
+        relation: 'current',
+        linkedByCurrentCard: true,
+        actions: ['detach', 'delete'],
+      },
+      [names.c]: {
+        status: 'ambiguous',
+        reasons: ['character-mismatch', 'multiple-candidates'],
+        relation: 'current',
+        linkedByCurrentCard: false,
+        actions: ['bind', 'detach'],
+      },
+    },
+    sets: [
+      [{ op: 'detach', worldbookName: names.c }],
+      [{ op: 'detach', worldbookName: names.a }, { op: 'bind', worldbookName: names.c }],
+    ],
+  },
+];
+
+describe('Workshop Tavern installation maintenance', () => {
+  describe.each(doctorScenarios)('doctor sets for $name', (scenario) => {
+    it('offers the mirrored records and refuses incomplete sets', async () => {
+      const adapter = new MaintenanceAdapter();
+      scenario.setup(adapter);
+      const harness = await connect(adapter);
+      const inspection = await harness.inspect();
+      for (const [worldbookName, expected] of Object.entries(scenario.records)) {
+        const { status, reasons, owner, actions } = recordOf(inspection, worldbookName);
+        expect({ status, reasons, relation: owner.relation, linkedByCurrentCard: owner.linkedByCurrentCard, actions })
+          .toEqual(expected);
+      }
+      // A card the doctor leaves alone is healthy for the host too.
+      expect(inspectCurrentCardOwnership(await adapter.scanInstallations()).healthy)
+        .toBe(scenario.sets.length === 0);
+      for (const repairs of scenario.refused ?? []) {
+        expect(await prepareRepairs(harness, inspection, repairs)).toMatchObject({
+          type: 'failure',
+          code: 'input-invalid',
+          diagnostic: { reason: 'repair-postcondition' },
+        });
+      }
+    });
+
+    it.each(scenario.sets.map((repairs) => ({ repairs, label: repairs.map(({ op }) => op).join('+') })))(
+      'prepares and applies $label to a healthy card',
+      async ({ repairs }) => {
+        const adapter = new MaintenanceAdapter();
+        scenario.setup(adapter);
+        const harness = await connect(adapter);
+        const prepared = await prepareRepairs(harness, await harness.inspect(), repairs);
+        if (prepared.type !== 'maintenance-prepared') throw new TypeError(JSON.stringify(prepared));
+        expect(await harness.send({
+          type: 'apply-maintenance',
+          actionId: 'action_apply_0001',
+          previewId: prepared.previewId,
+          planHash: prepared.planHash,
+        })).toMatchObject({ type: 'maintenance-result' });
+        expect(inspectCurrentCardOwnership(await adapter.scanInstallations()).healthy).toBe(true);
+      },
+    );
+  });
+
+  it('classifies every book and link without failing on one unreadable book', async () => {
+    const adapter = new MaintenanceAdapter();
+    const dangling = 'DaoYuan Workshop · deleted elsewhere';
+    adapter.books.set(names.a, [binding(ids.a, 'alice.png'), ledger(ids.a)]);
+    adapter.books.set(names.b, [binding(ids.b, 'bob.png'), ledger(ids.b)]);
+    adapter.books.set(names.c, [binding(ids.c, 'carol.png'), ledger(ids.c)]);
+    adapter.books.set(names.e, [ledger(ids.e)]);
+    adapter.books.set('DaoYuan Workshop · unreadable', []);
+    adapter.books.set('DaoYuan Workshop · invalid', [binding(ids.a, 'alice.png'), binding(ids.a, 'bob.png')]);
+    adapter.unreadable.add('DaoYuan Workshop · unreadable');
+    adapter.bindings = { primary: null, additional: [names.a, dangling] };
+    adapter.cards.set('bob.png', { name: 'Bob', links: [names.b] });
+    const { inspect } = await connect(adapter);
+
+    const inspection = await inspect();
+    expect(inspection.coverage).toEqual({ worldbooksComplete: true, omittedWorldbookCount: 0, characterLinks: 'all-cards' });
+    expect(inspection.currentCard).toMatchObject({ displayName: 'Alice', ownershipBlocked: true });
+    expect(inspection.currentCard.managedHandle).toBe(recordOf(inspection, names.a).handle);
+    expect(recordOf(inspection, names.a)).toMatchObject({
+      status: 'bound',
+      owner: { relation: 'current', displayName: 'Alice', linkedByCurrentCard: true, linkingCardCount: 1 },
+      installation: { revision: 1, packages: [{ packageId: 'mod:publisher.example', installationOwnership: 'manual' }] },
+      actions: ['delete'],
+    });
+    expect(recordOf(inspection, names.b)).toMatchObject({
+      status: 'bound',
+      owner: { relation: 'other', displayName: 'Bob', linkedByCurrentCard: false, linkingCardCount: 1 },
+      actions: [],
+    });
+    expect(recordOf(inspection, names.c)).toMatchObject({
+      status: 'orphan',
+      reasons: ['unbound', 'claimant-missing'],
+      owner: { relation: 'missing', displayName: null },
+      actions: ['delete'],
+    });
+    expect(recordOf(inspection, names.e)).toMatchObject({ status: 'detached', owner: { relation: 'none' } });
+    expect(recordOf(inspection, 'DaoYuan Workshop · unreadable')).toMatchObject({
+      status: 'unreadable',
+      installation: null,
+      diagnostic: { reason: 'host-operation-timeout' },
+      actions: [],
+    });
+    // Its second Binding still claims Alice, so it is her problem to release.
+    expect(recordOf(inspection, 'DaoYuan Workshop · invalid')).toMatchObject({
+      status: 'invalid',
+      reasons: expect.arrayContaining(['binding-count', 'ledger-count']),
+      owner: { relation: 'current', linkedByCurrentCard: false },
+      actions: ['detach', 'delete'],
+    });
+    expect(recordOf(inspection, dangling)).toMatchObject({
+      status: 'dangling',
+      reasons: ['worldbook-missing'],
+      owner: { relation: 'current', linkedByCurrentCard: true },
+      actions: ['unbind'],
+    });
+    // The current card's records lead; character IDs never cross the wire.
+    expect(inspection.records.slice(0, 3).map(({ worldbookName }) => worldbookName))
+      .toEqual([names.a, 'DaoYuan Workshop · invalid', dangling]);
+    expect(JSON.stringify(inspection)).not.toMatch(/alice\.png|bob\.png|carol\.png/u);
+  });
+
+  it('offers a migration source only to a card without a Workshop installation', async () => {
+    const adapter = new MaintenanceAdapter();
+    adapter.books.set(names.b, [binding(ids.b, 'bob.png'), ledger(ids.b)]);
+    adapter.cards.set('bob.png', { name: 'Bob', links: [names.b] });
+    const { inspect } = await connect(adapter);
+    expect(recordOf(await inspect(), names.b).actions).toEqual(['migration-source']);
+
+    adapter.bindings = { primary: null, additional: [names.b] };
+    const linked = await inspect('action_inspect_0002');
+    expect(recordOf(linked, names.b)).toMatchObject({ status: 'ambiguous', reasons: ['character-mismatch'] });
+    expect(recordOf(linked, names.b).actions).toEqual(['unbind']);
+  });
+
+  it('narrows to the current card and blocks deletion without every card\'s links', async () => {
+    const adapter = new MaintenanceAdapter();
+    adapter.installationMaintenance = { characterLinks: false, deleteWorldbook: true };
+    adapter.books.set(names.b, [binding(ids.b, 'bob.png'), ledger(ids.b)]);
+    const { inspect } = await connect(adapter);
+    const inspection = await inspect();
+    expect(inspection.coverage.characterLinks).toBe('current-card');
+    expect(recordOf(inspection, names.b)).toMatchObject({ status: 'bound', owner: { relation: 'unknown' } });
+    expect(recordOf(inspection, names.b).actions).not.toContain('delete');
+  });
+
+  it('rejects an expired inspection and a repair it did not offer', async () => {
+    const adapter = twoClaimants();
+    const harness = await connect(adapter);
+    const first = await harness.inspect();
+    await harness.inspect('action_inspect_0002');
+    expect(await prepareRepairs(harness, first, [{ op: 'detach', worldbookName: names.b }])).toMatchObject({
+      type: 'failure',
+      code: 'stale',
+      diagnostic: { stage: 'installation-maintenance', field: 'inspection', reason: 'inspection-expired' },
+    });
+    const current = await harness.inspect('action_inspect_0003');
+    expect(await prepareRepairs(harness, current, [{ op: 'unbind', worldbookName: names.a }])).toMatchObject({
+      type: 'failure',
+      code: 'input-invalid',
+      diagnostic: { field: 'repair-selection', reason: 'repair-unsupported' },
+    });
+    expect(adapter.calls).toEqual([]);
+  });
+
+  it('requires a repair set that leaves the current card one bound installation', async () => {
+    const adapter = twoClaimants();
+    const harness = await connect(adapter);
+    const inspection = await harness.inspect();
+    expect(recordOf(inspection, names.a)).toMatchObject({ status: 'ambiguous', reasons: ['multiple-candidates'] });
+    expect(recordOf(inspection, names.b).actions).toEqual(['bind', 'detach', 'delete']);
+    for (const repairs of [
+      [{ op: 'bind', worldbookName: names.b }],
+      [{ op: 'detach', worldbookName: names.a }],
+    ] as const) {
+      expect(await prepareRepairs(harness, inspection, repairs)).toMatchObject({
+        type: 'failure',
+        code: 'input-invalid',
+        diagnostic: { stage: 'installation-maintenance', field: 'repair-selection', reason: 'repair-postcondition' },
+      });
+    }
+    expect(await prepareRepairs(harness, inspection, [{ op: 'detach', worldbookName: names.b }])).toMatchObject({
+      type: 'maintenance-prepared',
+      inspectionId: inspection.inspectionId,
+      summary: { bind: 0, unbind: 0, detach: 1, delete: 0 },
+    });
+  });
+
+  it('keeps the chosen claimant: detach, then one rebind, then delete, verified durably', async () => {
+    const adapter = twoClaimants();
+    adapter.books.set(names.e, [ledger(ids.e)]);
+    adapter.bindings = { primary: null, additional: ['Personal notes', names.a, names.e] };
+    const harness = await connect(adapter);
+    const inspection = await harness.inspect();
+    const prepared = await prepareRepairs(harness, inspection, [
+      { op: 'delete', worldbookName: names.e },
+      { op: 'bind', worldbookName: names.b },
+      { op: 'detach', worldbookName: names.a },
+    ]);
+    if (prepared.type !== 'maintenance-prepared') throw new TypeError(JSON.stringify(prepared));
+    expect(prepared.summary).toEqual({ bind: 1, unbind: 0, detach: 1, delete: 1 });
+
+    const start = harness.emitted.length;
+    const result = await harness.send({
+      type: 'apply-maintenance',
+      actionId: 'action_apply_0001',
+      previewId: prepared.previewId,
+      planHash: prepared.planHash,
+    });
+    expect(adapter.calls).toEqual([`replace:${names.a}`, 'rebind', `delete:${names.e}`]);
+    expect(harness.emitted.slice(start).map((message) => (
+      message.type === 'apply-state' ? message.state : message.type
+    ))).toEqual(['preflight', 'mutating', 'verifying', 'maintenance-result']);
+    expect(adapter.bindings).toEqual({ primary: null, additional: ['Personal notes', names.b] });
+    expect(adapter.books.has(names.e)).toBe(false);
+    // Detaching removes only the Binding; the Ledger and user entries stay.
+    expect(adapter.books.get(names.a)!.map(({ name }) => name)).toEqual([WORKSHOP_TAVERN_LEDGER_ENTRY_NAME, 'User entry 5']);
+    if (result.type !== 'maintenance-result') throw new TypeError(JSON.stringify(result));
+    expect(recordOf(result.inspection, names.b)).toMatchObject({ status: 'bound', owner: { relation: 'current' } });
+    expect(recordOf(result.inspection, names.a)).toMatchObject({ status: 'detached' });
+    expect(result.inspection.currentCard).toMatchObject({
+      ownershipBlocked: false,
+      managedHandle: recordOf(result.inspection, names.b).handle,
+    });
+
+    // A lost terminal is replayed exactly, without writing again.
+    const replay = await harness.send({
+      type: 'apply-maintenance',
+      actionId: 'action_apply_0001',
+      previewId: prepared.previewId,
+      planHash: prepared.planHash,
+    });
+    expect(replay).toEqual(result);
+    expect(adapter.calls).toHaveLength(3);
+  });
+
+  it('refuses a changed preflight before any write', async () => {
+    const adapter = twoClaimants();
+    const harness = await connect(adapter);
+    const inspection = await harness.inspect();
+    const prepared = await prepareRepairs(harness, inspection, [{ op: 'detach', worldbookName: names.b }]);
+    if (prepared.type !== 'maintenance-prepared') throw new TypeError(JSON.stringify(prepared));
+    adapter.books.get(names.b)!.push(userEntry(9, 'edited in another tab'));
+
+    expect(await harness.send({
+      type: 'apply-maintenance',
+      actionId: 'action_apply_0001',
+      previewId: prepared.previewId,
+      planHash: prepared.planHash,
+    })).toMatchObject({ type: 'failure', code: 'stale', partial: false });
+    expect(adapter.calls).toEqual([]);
+    // The prepared plan is spent and the handles are gone.
+    expect(await harness.send({
+      type: 'apply-maintenance',
+      actionId: 'action_apply_0002',
+      previewId: prepared.previewId,
+      planHash: prepared.planHash,
+    })).toMatchObject({ type: 'failure', code: 'stale' });
+    expect(await prepareRepairs(harness, inspection, [{ op: 'detach', worldbookName: names.b }]))
+      .toMatchObject({ type: 'failure', code: 'stale', diagnostic: { reason: 'inspection-expired' } });
+  });
+
+  it('rejects a plan hash that is not the prepared one', async () => {
+    const adapter = twoClaimants();
+    const harness = await connect(adapter);
+    const prepared = await prepareRepairs(harness, await harness.inspect(), [{ op: 'detach', worldbookName: names.b }]);
+    if (prepared.type !== 'maintenance-prepared') throw new TypeError(JSON.stringify(prepared));
+    expect(await harness.send({
+      type: 'apply-maintenance',
+      actionId: 'action_apply_0001',
+      previewId: prepared.previewId,
+      planHash: 'f'.repeat(64),
+    })).toMatchObject({ type: 'failure', code: 'stale' });
+    expect(adapter.calls).toEqual([]);
+  });
+
+  it('reports a failure after a successful write as partial and stops the plan', async () => {
+    const adapter = twoClaimants();
+    adapter.failRebind = true;
+    const harness = await connect(adapter);
+    const prepared = await prepareRepairs(harness, await harness.inspect(), [
+      { op: 'detach', worldbookName: names.a },
+      { op: 'bind', worldbookName: names.b },
+    ]);
+    if (prepared.type !== 'maintenance-prepared') throw new TypeError(JSON.stringify(prepared));
+    const failure = await harness.send({
+      type: 'apply-maintenance',
+      actionId: 'action_apply_0001',
+      previewId: prepared.previewId,
+      planHash: prepared.planHash,
+    });
+    expect(failure).toMatchObject({
+      type: 'failure',
+      code: 'partial-apply',
+      partial: true,
+      diagnostic: { stage: 'apply-write', field: 'worldbook-bindings' },
+      evidence: {
+        persistence: {
+          writes: [
+            { target: 'managed-worldbook', outcome: 'confirmed' },
+            { target: 'character-binding', outcome: 'unknown' },
+          ],
+        },
+        verification: { status: 'not-reached' },
+      },
+    });
+  });
+
+  it('fails verification when the final inspection lacks the planned result', async () => {
+    const adapter = twoClaimants();
+    adapter.ignoreRebind = true;
+    const harness = await connect(adapter);
+    const prepared = await prepareRepairs(harness, await harness.inspect(), [
+      { op: 'detach', worldbookName: names.a },
+      { op: 'bind', worldbookName: names.b },
+    ]);
+    if (prepared.type !== 'maintenance-prepared') throw new TypeError(JSON.stringify(prepared));
+    expect(await harness.send({
+      type: 'apply-maintenance',
+      actionId: 'action_apply_0001',
+      previewId: prepared.previewId,
+      planHash: prepared.planHash,
+    })).toMatchObject({
+      type: 'failure',
+      code: 'verification-failed',
+      partial: true,
+      evidence: { verification: { status: 'mismatch', slot: 'installations' } },
+    });
+  });
+
+  it('fences the remaining writes when the character changes', async () => {
+    const adapter = twoClaimants();
+    const harness = await connect(adapter);
+    const prepared = await prepareRepairs(harness, await harness.inspect(), [
+      { op: 'detach', worldbookName: names.a },
+      { op: 'bind', worldbookName: names.b },
+    ]);
+    if (prepared.type !== 'maintenance-prepared') throw new TypeError(JSON.stringify(prepared));
+    adapter.onWrite = async (call) => {
+      if (!call.startsWith('replace:')) return;
+      adapter.characterId = 'bob.png';
+      await harness.controller.handleCharacterChange(harness.emit);
+    };
+    expect(await harness.send({
+      type: 'apply-maintenance',
+      actionId: 'action_apply_0001',
+      previewId: prepared.previewId,
+      planHash: prepared.planHash,
+    })).toMatchObject({ type: 'session-invalidated', reason: 'character-changed' });
+    expect(adapter.calls).toEqual([`replace:${names.a}`]);
+    expect(harness.emitted).toContainEqual(expect.objectContaining({
+      type: 'failure',
+      actionId: 'action_apply_0001',
+      code: 'partial-apply',
+      partial: true,
+    }));
+  });
+
+  it('holds the single writer against every other business action', async () => {
+    const adapter = twoClaimants();
+    const harness = await connect(adapter);
+    const prepared = await prepareRepairs(harness, await harness.inspect(), [{ op: 'detach', worldbookName: names.b }]);
+    if (prepared.type !== 'maintenance-prepared') throw new TypeError(JSON.stringify(prepared));
+    let release!: () => void;
+    const released = new Promise<void>((resolve) => { release = resolve; });
+    let started!: () => void;
+    const writeStarted = new Promise<void>((resolve) => { started = resolve; });
+    adapter.onWrite = async () => {
+      started();
+      await released;
+    };
+    const pending = harness.send({
+      type: 'apply-maintenance',
+      actionId: 'action_apply_0001',
+      previewId: prepared.previewId,
+      planHash: prepared.planHash,
+    });
+    await writeStarted;
+    for (const message of [
+      { type: 'capture-snapshot', actionId: 'action_capture_0001' },
+      { type: 'inspect-installations', actionId: 'action_inspect_0009' },
+      { type: 'apply-prepared', actionId: 'action_applyp_0001', previewId: 'preview_0123456789' },
+      { type: 'cancel', actionId: 'action_cancel_0001' },
+    ] as const) {
+      expect(await harness.send(message)).toMatchObject({ type: 'failure', actionId: message.actionId, code: 'busy' });
+    }
+    release();
+    expect(await pending).toMatchObject({ type: 'maintenance-result' });
+  });
+
+  it('refuses a mutation while another action is still pending', async () => {
+    const adapter = twoClaimants();
+    const harness = await connect(adapter);
+    const prepared = await prepareRepairs(harness, await harness.inspect(), [{ op: 'detach', worldbookName: names.b }]);
+    if (prepared.type !== 'maintenance-prepared') throw new TypeError(JSON.stringify(prepared));
+    let release!: () => void;
+    const released = new Promise<void>((resolve) => { release = resolve; });
+    const scan = adapter.scanInstallations.bind(adapter);
+    adapter.scanInstallations = async () => {
+      await released;
+      return scan();
+    };
+    const pendingInspect = harness.send({ type: 'inspect-installations', actionId: 'action_inspect_0002' });
+    expect(await harness.send({
+      type: 'apply-maintenance',
+      actionId: 'action_apply_0001',
+      previewId: prepared.previewId,
+      planHash: prepared.planHash,
+    })).toMatchObject({ type: 'failure', code: 'busy' });
+    release();
+    await pendingInspect;
+    expect(adapter.calls).toEqual([]);
+  });
+
+  it('blocks deleting a book another card links', async () => {
+    const adapter = new MaintenanceAdapter();
+    adapter.books.set(names.e, [ledger(ids.e)]);
+    adapter.cards.set('bob.png', { name: 'Bob', links: [names.e] });
+    adapter.bindings = { primary: null, additional: [names.e] };
+    const harness = await connect(adapter);
+    const inspection = await harness.inspect();
+    expect(recordOf(inspection, names.e)).toMatchObject({
+      status: 'detached',
+      owner: { linkedByCurrentCard: true, linkingCardCount: 2 },
+      actions: ['unbind'],
+    });
+    expect(await prepareRepairs(harness, inspection, [{ op: 'delete', worldbookName: names.e }]))
+      .toMatchObject({ type: 'failure', code: 'input-invalid', diagnostic: { reason: 'repair-unsupported' } });
+
+    // Once only this card links it, deleting also unlinks it here.
+    adapter.cards.set('bob.png', { name: 'Bob', links: [] });
+    const deletable = await harness.inspect('action_inspect_0002');
+    const prepared = await prepareRepairs(harness, deletable, [{ op: 'delete', worldbookName: names.e }]);
+    if (prepared.type !== 'maintenance-prepared') throw new TypeError(JSON.stringify(prepared));
+    // Another card links it after preparation: the fresh preflight refuses.
+    adapter.cards.set('bob.png', { name: 'Bob', links: [names.e] });
+    expect(await harness.send({
+      type: 'apply-maintenance',
+      actionId: 'action_apply_0001',
+      previewId: prepared.previewId,
+      planHash: prepared.planHash,
+    })).toMatchObject({ type: 'failure', code: 'stale' });
+    expect(adapter.calls).toEqual([]);
+  });
+
+  it('answers maintenance commands as unsupported without the capability', async () => {
+    const adapter = twoClaimants();
+    (adapter as { installationMaintenance: unknown }).installationMaintenance = null;
+    let next = 0;
+    const controller = new WorkshopTavernController({
+      adapter,
+      artifactVerifier: { verify: async () => { throw new Error('unused'); } },
+      channelId,
+      sessionNonce,
+      releaseId: 'local-test',
+      generation: 1,
+      createOpaqueId: () => `opaque_${String(++next).padStart(8, '0')}`,
+    });
+    const emitted: WorkshopTavernHostMessage[] = [];
+    await controller.handle({
+      ...frame(), type: 'handshake', actionId: 'connect_0123456789', capabilities: { pageOwnedChrome: true },
+    }, (message) => emitted.push(message));
+    expect(emitted.at(-1)).toMatchObject({ type: 'ready', capabilities: { installationMaintenance: false } });
+    await controller.handle({ ...frame(), type: 'inspect-installations', actionId: 'action_inspect_0001' },
+      (message) => emitted.push(message));
+    expect(emitted.at(-1)).toMatchObject({
+      type: 'failure',
+      code: 'host-incompatible',
+      diagnostic: { stage: 'installation-maintenance', reason: 'host-capability-unavailable' },
+    });
+  });
+});

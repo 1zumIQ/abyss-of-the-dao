@@ -21,6 +21,7 @@ import {
   type TavernFrameCapability,
   type TavernSubmitOptions,
 } from '../host-operations/tavern-frame';
+import { WORKSHOP_TAVERN_WORLD_BOOK_PREFIX, workshopTavernCharacterLinkKey } from '../domain';
 import { WorkshopBootstrapError } from './bootstrap-error';
 import type { WorkshopTavernCharacterRefresh } from './character-refresh';
 import {
@@ -40,6 +41,7 @@ import {
   sameHostValue,
   samePersistedHostValue,
   parseCharacterWorldbookBindings,
+  projectPersistedCharacterLinks,
   createPersistedWorldbookStore,
   readWorkshopWorldbookState,
   projectPersistedWorldbookEntries,
@@ -857,6 +859,105 @@ function durableWorldbookWriter(
       },
       !applyPreflightCaptured,
     ));
+  };
+}
+
+/**
+ * Deletes a whole Workshop book through Tavern Helper's `deleteWorldbook`.
+ * The fresh index and body read before the call must still be `expectedRaw`
+ * (the capture's `rawFingerprint`); any change is a conflict and nothing is
+ * submitted. The deletion is confirmed when the persisted index no longer
+ * lists the name. SillyTavern itself drops the name from saved card links.
+ */
+async function deleteWorkshopWorldbook(
+  frame: TavernFrame,
+  store: PersistedWorldbookStore,
+  worldbookName: unknown,
+  expectedRaw: unknown,
+): Promise<void> {
+  if (typeof worldbookName !== 'string' || !worldbookName.startsWith(WORKSHOP_TAVERN_WORLD_BOOK_PREFIX)) {
+    throw new TypeError('Workshop Worldbook name is invalid');
+  }
+  if (typeof expectedRaw !== 'string' && !isRecord(expectedRaw)) {
+    throw new TypeError('Workshop Worldbook precondition is invalid');
+  }
+  persistedWorldbookNameSchema.parse(worldbookName);
+  return runOwnerWrite('managed worldbook deletion', async (write) => {
+    let submitted = false;
+    let deleted: unknown;
+    try {
+      const state = await readWorldbookBeforeWrite(write, store, worldbookName);
+      if (state.status !== 'present' || !matchesExpectedWorldbookRaw(state.raw, expectedRaw)) {
+        throwMutationConflict('Workshop Worldbook target changed');
+      }
+      deleted = await frame.deleteWorldbook(worldbookName, {
+        onSubmissionStarted: () => {
+          submitted = true;
+        },
+      });
+    } catch (error) {
+      // A deleter that disappeared after its probe was never called.
+      if (submitted || isMutationConflict(error)) throw error;
+      throwMutationNotSubmitted(error);
+    }
+    if (deleted !== true) {
+      throw new WorkshopTavernHostError('host-response-invalid', 'SillyTavern Worldbook deletion was not confirmed');
+    }
+    const after = await readWorldbookBeforeWrite(write, store, worldbookName);
+    if (after.status !== 'absent') {
+      throw new WorkshopTavernHostError('readback-mismatch', 'SillyTavern Worldbook deletion was not confirmed');
+    }
+  });
+}
+
+const characterLinksRequestSchema = z.object({
+  characterIds: z.array(z.string().min(1).max(1_024)).max(1_024),
+  signal: z.custom<AbortSignal>((value) => (
+    isRecord(value) && typeof value.aborted === 'boolean'
+  )).optional(),
+});
+
+/** Bounds both lists of the character-link description. */
+const CHARACTER_LINK_CARD_LIMIT = 1_024;
+
+/**
+ * Every card's saved Workshop links, from persisted settings, named by the
+ * loaded characters. Lists each record with a Workshop link and each
+ * requested character ID; only Workshop-prefixed names leave the owner.
+ */
+async function describeWorkshopCharacterLinks(frame: TavernFrame, input: unknown): Promise<unknown> {
+  const { characterIds, signal } = characterLinksRequestSchema.parse(input);
+  // The caller bounds the read and aborts it through `signal`.
+  const settings = await readPersistedTavernSettings(frame, signal);
+  const records = projectPersistedCharacterLinks(settings);
+  const { characters } = frame.readCharacters();
+  const loaded = new Map<string, Readonly<{ characterId: string; displayName: string | null }>>();
+  for (const character of Array.isArray(characters) ? characters : []) {
+    if (!isRecord(character) || typeof character.avatar !== 'string' || character.avatar === '') continue;
+    const key = workshopTavernCharacterLinkKey(character.avatar);
+    if (loaded.has(key)) continue;
+    loaded.set(key, {
+      characterId: character.avatar,
+      displayName: typeof character.name === 'string' ? character.name : null,
+    });
+  }
+  const card = (characterKey: string, worldbookNames: readonly string[]) => ({
+    characterKey,
+    characterId: loaded.get(characterKey)?.characterId ?? null,
+    displayName: loaded.get(characterKey)?.displayName ?? null,
+    worldbookNames: [...new Set(worldbookNames)],
+  });
+  const linked = records.flatMap(({ characterKey, worldbookNames }) => {
+    const workshopNames = worldbookNames.filter((name) => name.startsWith(WORKSHOP_TAVERN_WORLD_BOOK_PREFIX));
+    return workshopNames.length === 0 ? [] : [card(characterKey, workshopNames)];
+  });
+  const listed = new Set(linked.slice(0, CHARACTER_LINK_CARD_LIMIT).map(({ characterKey }) => characterKey));
+  const requested = [...new Set(characterIds.map(workshopTavernCharacterLinkKey))]
+    .filter((key) => !listed.has(key))
+    .map((key) => card(key, []));
+  return {
+    cards: [...linked.slice(0, CHARACTER_LINK_CARD_LIMIT), ...requested],
+    complete: linked.length <= CHARACTER_LINK_CARD_LIMIT,
   };
 }
 
@@ -1697,6 +1798,13 @@ export function createWorkshopTavernOwnerBridge(
     expectedBindings,
     targetBindings,
   );
+  // Additive live ABI for installation maintenance; older adapters ignore it.
+  bridge.describeWorkshopCharacterLinks = (input: unknown) => describeWorkshopCharacterLinks(frame, input);
+  if (frame.has('deleteWorldbook')) {
+    bridge.deleteWorldbook = (name: unknown, expectedRaw: unknown) => (
+      deleteWorkshopWorldbook(frame, persistedWorldbooks, name, expectedRaw)
+    );
+  }
   // Additive live ABI: historical adapters keep the durable-confirmed writers
   // above. Apply Worldbook writes acknowledge submission; final capture verifies
   // them. Binding deliberately retains its durable settings confirmation.
