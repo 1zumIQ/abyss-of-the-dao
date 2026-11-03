@@ -14,8 +14,11 @@ import {
 
 const execFileAsync = promisify(execFile);
 
+type Environment = Readonly<Record<string, string | undefined>>;
+
 const DEFAULT_BUCKET = 'daoyuan';
-const DEFAULT_DIRECTORY = 'characters/images/v1';
+export const DEFAULT_IMAGE_CLEANUP_DIRECTORY = 'characters/images/v1';
+const DEFAULT_DIRECTORY = DEFAULT_IMAGE_CLEANUP_DIRECTORY;
 const IMAGE_DIRECTORY_ROOT = 'characters/images';
 const CLOUDFLARE_API_BASE_URL = 'https://api.cloudflare.com/client/v4';
 
@@ -78,6 +81,9 @@ export interface CleanUnusedImageAssetsOptions {
 export interface ImageCleanupResult extends ImageCleanupPlan {
   deletedKeys: string[];
 }
+
+/** The checked-in manifest whose keys cleanup retains. */
+export const IMAGE_ASSET_CLEANUP_MANIFEST_PATH = catalogDataPath('data', 'catalog', 'image-assets.json');
 
 function isWithinImageDirectoryRoot(directory: string): boolean {
   return directory === IMAGE_DIRECTORY_ROOT
@@ -173,28 +179,35 @@ export async function cleanUnusedImageAssets({
   return { ...plan, deletedKeys: plan.unusedKeys };
 }
 
-async function readWranglerJson(command: 'auth-token' | 'whoami'): Promise<unknown> {
+async function readWranglerJson(
+  command: 'auth-token' | 'whoami',
+  environment: Environment,
+): Promise<unknown> {
   const args = command === 'auth-token'
     ? ['exec', 'wrangler', 'auth', 'token', '--json']
     : ['exec', 'wrangler', 'whoami', '--json'];
   const { stdout } = await execFileAsync('pnpm', args, {
     cwd: catalogDataPackageRoot,
+    env: { ...environment } as NodeJS.ProcessEnv,
   });
   return JSON.parse(stdout) as unknown;
 }
 
-async function readWranglerAuthToken(): Promise<string> {
-  const parsed = wranglerTokenSchema.parse(await readWranglerJson('auth-token'));
+async function readWranglerAuthToken(environment: Environment): Promise<string> {
+  const parsed = wranglerTokenSchema.parse(await readWranglerJson('auth-token', environment));
   const token = parsed.token ?? parsed.value;
   if (!token) throw new Error('Unable to read Wrangler auth token');
   return token;
 }
 
-async function resolveCloudflareAccountId(explicitAccountId?: string): Promise<string> {
-  const configuredAccountId = explicitAccountId ?? process.env.CLOUDFLARE_ACCOUNT_ID;
+async function resolveCloudflareAccountId(
+  explicitAccountId: string | undefined,
+  environment: Environment,
+): Promise<string> {
+  const configuredAccountId = explicitAccountId ?? environment.CLOUDFLARE_ACCOUNT_ID;
   if (configuredAccountId) return accountIdSchema.parse(configuredAccountId);
 
-  const { accounts } = wranglerWhoAmISchema.parse(await readWranglerJson('whoami'));
+  const { accounts } = wranglerWhoAmISchema.parse(await readWranglerJson('whoami', environment));
   if (accounts.length !== 1) {
     throw new Error(
       'Wrangler has access to multiple Cloudflare accounts; pass --account-id explicitly',
@@ -220,6 +233,23 @@ async function decodeCloudflareResponse(
     throw new Error(`${operation} failed: ${details}`);
   }
   return value;
+}
+
+/** The R2 object client cleanup lists and deletes through, authenticated like Wrangler. */
+export async function createImageCleanupR2Client({
+  accountId: explicitAccountId,
+  bucket = DEFAULT_BUCKET,
+  environment,
+}: {
+  accountId?: string;
+  bucket?: string;
+  environment: Environment;
+}): Promise<ReturnType<typeof createR2Client>> {
+  const [accountId, token] = await Promise.all([
+    resolveCloudflareAccountId(explicitAccountId, environment),
+    readWranglerAuthToken(environment),
+  ]);
+  return createR2Client({ accountId, bucket, token });
 }
 
 function createR2Client({
@@ -347,19 +377,13 @@ async function main(): Promise<void> {
     return;
   }
 
-  const [accountId, token] = await Promise.all([
-    resolveCloudflareAccountId(args.accountId),
-    readWranglerAuthToken(),
-  ]);
-  const client = createR2Client({
-    accountId,
+  const client = await createImageCleanupR2Client({
+    accountId: args.accountId,
     bucket: args.bucket,
-    token,
+    environment: process.env,
   });
   const result = await cleanUnusedImageAssets({
-    manifest: readImageAssetManifest(
-      catalogDataPath('data', 'catalog', 'image-assets.json'),
-    ),
+    manifest: readImageAssetManifest(IMAGE_ASSET_CLEANUP_MANIFEST_PATH),
     directory: args.directory,
     apply: args.apply,
     listObjects: client.listObjects,
