@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { createHash, timingSafeEqual } from 'node:crypto';
+import { hasBearerSecret } from '@daoyuan/crypto/secret';
 
 import {
   hasNoQueryParameters,
@@ -28,18 +28,6 @@ export type WorkshopMaintenanceRequestAuthorization =
     code: 'INVALID_REQUEST' | 'NOT_FOUND' | 'UNAUTHORIZED';
     status: 400 | 401 | 404;
   }>;
-
-function digestSecret(secret: string): Buffer {
-  return createHash('sha256').update(secret, 'utf8').digest();
-}
-
-function hasValidBearerSecret(request: Request, expectedSecret: string): boolean {
-  const authorization = request.headers.get('authorization');
-  if (!authorization?.startsWith('Bearer ')) return false;
-  const candidate = authorization.slice('Bearer '.length);
-  if (candidate.length === 0 || candidate.length > 256) return false;
-  return timingSafeEqual(digestSecret(candidate), digestSecret(expectedSecret));
-}
 
 function hasDistinctMaintenanceSecrets(
   environment: WorkshopMaintenanceEnvironment,
@@ -92,7 +80,7 @@ export function authorizeWorkshopMaintenanceRequest(
   ) {
     return Object.freeze({ ok: false, code: 'NOT_FOUND', status: 404 });
   }
-  if (!hasValidBearerSecret(request, secret.data)) {
+  if (!hasBearerSecret(request, secret.data)) {
     return Object.freeze({ ok: false, code: 'UNAUTHORIZED', status: 401 });
   }
   if (

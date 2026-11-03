@@ -9,6 +9,7 @@
     "./errors": "./src/errors.ts",
     "./native": "./src/native.ts",
     "./p256": "./src/p256.ts",
+    "./secret": "./src/secret.ts",
     "./sha256": "./src/sha256.ts",
     "./testing/native-subtle": "./testing/native-subtle.ts"
   },
@@ -19,7 +20,8 @@
   },
   "dependencies": {
     "@noble/curves": "catalog:",
-    "@noble/hashes": "catalog:"
+    "@noble/hashes": "catalog:",
+    "server-only": "catalog:"
   },
   "devDependencies": {
     "@daoyuan/config": "workspace:*",
