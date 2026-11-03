@@ -75,9 +75,9 @@ function read(pathname: string): string {
 
 function stageRegistry(source: string): string {
   const definitions = stagedDefinitions();
-  definitions.catalog.push({ key: 'v55', label: '5.5', coreVersion: '5.5.0' });
+  definitions.catalog.push({ key: 'v56', label: '5.6', coreVersion: '5.6.0' });
   definitions.cards.push({
-    coreVersion: '5.5.0', catalogVersion: 'v55', formalName: '《道渊》v5.5', aliases: [],
+    coreVersion: '5.6.0', catalogVersion: 'v56', formalName: '《道渊》v5.6', aliases: [],
     manifest: false, characterPools: false, opening: false,
   });
   return renderStagedDefinitions(source, definitions);
@@ -114,7 +114,7 @@ function cloneGeneratedVersionEntries(
         throw new Error(`${declaration.name.text} has no v53 projection to stage.`);
       }
 
-      const stagedProperty = v53.getText(sourceFile).replace(/^v53(?=\s*:)/, 'v55');
+      const stagedProperty = v53.getText(sourceFile).replace(/^v53(?=\s*:)/, 'v56');
       insertions.push({
         index: declaration.initializer.end - 1,
         text: `  ${stagedProperty},\n`,
