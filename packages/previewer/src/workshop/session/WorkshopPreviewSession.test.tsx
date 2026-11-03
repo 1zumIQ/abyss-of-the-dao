@@ -569,6 +569,7 @@ function createTestPreviewSessionPort(
     importCardBytes: async () => READY_STATE,
     importTavernSnapshot: async () => READY_STATE,
     setPackageIntent: async () => READY_STATE,
+    setPackageIntents: async () => READY_STATE,
     repair: async () => READY_STATE,
     undo: async () => READY_STATE,
     resetChanges: async () => READY_STATE,
@@ -2511,12 +2512,47 @@ describe('Workshop installation maintenance in the Preview session', () => {
     bridgeGeneration: 1,
   };
 
-  function renderMigration(session: Partial<TestPreviewSessionPort>) {
+  /** A port whose batch adds the given packages and publishes the new state. */
+  function batchingPort(addedPackageIds: readonly string[]) {
+    let state = CARD_STATE;
+    let publish = () => undefined as void;
+    const batches: unknown[] = [];
+    const port: Partial<TestPreviewSessionPort> = {
+      getSnapshot: () => state,
+      subscribe: (listener) => {
+        publish = listener;
+        return () => undefined;
+      },
+      setPackageIntents: async (intents) => {
+        batches.push(intents);
+        state = {
+          ...CARD_STATE,
+          projection: {
+            ...CARD_STATE.projection,
+            packages: addedPackageIds.map((packageId) => ({
+              packageId,
+              actualVersion: null,
+              proposedVersion: '1.0.0',
+              actual: false,
+              proposed: true,
+              hardPinned: false,
+              intent: { operation: 'add-unlocked', version: null },
+            })),
+          },
+        } as unknown as typeof CARD_STATE;
+        publish();
+        return state;
+      },
+    };
+    return { port, batches };
+  }
+
+  function renderMigration(session: Partial<TestPreviewSessionPort>, migrated = handoff) {
     const outcomes: WorkshopPreviewMigrationOutcome[] = [];
     function MigrationProbe() {
       const migration = useWorkshopPreviewMigration();
       return (
-        <button type="button" onClick={() => void migration?.migratePackages(handoff).then((outcome) => outcomes.push(outcome))}>
+        <button type="button" onClick={() => void migration?.migratePackages(migrated).then((outcome) => outcomes.push(outcome))}>
           migrate
         </button>
       );
@@ -2532,22 +2568,44 @@ describe('Workshop installation maintenance in the Preview session', () => {
     return outcomes;
   }
 
-  it('reads the card again and adds each manual package in order', async () => {
+  it('reads the card again and adds the manual packages in one batch', async () => {
     resetTavernBridgeTestClient();
-    const intents: string[] = [];
-    const outcomes = renderMigration({
-      getSnapshot: () => CARD_STATE,
-      setPackageIntent: async (packageId, intent) => {
-        intents.push(`${packageId}:${intent.operation}`);
-        if (packageId === 'mod:pub.two') throw new WorkshopPreviewWorkerActionError({ category: 'internal', code: 'INTERNAL' } as never);
-        return CARD_STATE;
-      },
-    });
+    // The Worker leaves out the package it rejects.
+    const { port, batches } = batchingPort(['mod:pub.one']);
+    const setPackageIntent = vi.fn(async () => CARD_STATE);
+    const outcomes = renderMigration({ ...port, setPackageIntent });
 
     await waitFor(() => expect(outcomes).toHaveLength(1));
     expect(tavernBridge.client.captureSnapshot).toHaveBeenCalled();
-    expect(intents).toEqual(['mod:pub.one:add-unlocked', 'mod:pub.two:add-unlocked']);
+    expect(batches).toEqual([[
+      { packageId: 'mod:pub.one', intent: { operation: 'add-unlocked' } },
+      { packageId: 'mod:pub.two', intent: { operation: 'add-unlocked' } },
+    ]]);
+    expect(setPackageIntent).not.toHaveBeenCalled();
     expect(outcomes[0]).toEqual({ status: 'completed', added: ['One'], failed: ['Two'] });
+  });
+
+  it('reports a lone package the Worker left out as not added', async () => {
+    resetTavernBridgeTestClient();
+    const { port } = batchingPort([]);
+    const outcomes = renderMigration(port, { ...handoff, packages: handoff.packages.slice(0, 1) });
+    await waitFor(() => expect(outcomes).toEqual([
+      { status: 'completed', added: [], failed: ['One'] },
+    ]));
+  });
+
+  it('reports every package as failed when the batch fails', async () => {
+    resetTavernBridgeTestClient();
+    const outcomes = renderMigration({
+      getSnapshot: () => CARD_STATE,
+      setPackageIntents: async () => {
+        throw new WorkshopPreviewWorkerActionError({ category: 'internal', code: 'INTERNAL' } as never);
+      },
+    });
+
+    await waitFor(() => expect(outcomes).toEqual([
+      { status: 'completed', added: [], failed: ['One', 'Two'] },
+    ]));
   });
 
   it('joins a card read already in flight instead of reading again', async () => {
@@ -2570,7 +2628,7 @@ describe('Workshop installation maintenance in the Preview session', () => {
     }
     renderWithNotices(
       <WorkshopPreviewSessionBoundary reportingAvailable={false} presentRegistryFailure={testRegistryFailurePresenter}
-        createSession={() => createTestPreviewSessionPort({ getSnapshot: () => CARD_STATE, setPackageIntent: async () => CARD_STATE })}
+        createSession={() => createTestPreviewSessionPort(batchingPort(['mod:pub.one', 'mod:pub.two']).port)}
       >
         <TavernOperationRouteProbe location="directory" />
         <MigrationProbe />
@@ -2589,7 +2647,7 @@ describe('Workshop installation maintenance in the Preview session', () => {
 
   it('adds nothing when the freshly read card already has an installation', async () => {
     resetTavernBridgeTestClient();
-    const setPackageIntent = vi.fn(async () => CARD_STATE);
+    const setPackageIntents = vi.fn(async () => CARD_STATE);
     const installed = {
       ...CARD_STATE,
       projection: {
@@ -2605,10 +2663,10 @@ describe('Workshop installation maintenance in the Preview session', () => {
         }],
       },
     } as unknown as typeof CARD_STATE;
-    const outcomes = renderMigration({ getSnapshot: () => installed, setPackageIntent });
+    const outcomes = renderMigration({ getSnapshot: () => installed, setPackageIntents });
 
     await waitFor(() => expect(outcomes).toEqual([{ status: 'blocked', reason: 'installation-present' }]));
-    expect(setPackageIntent).not.toHaveBeenCalled();
+    expect(setPackageIntents).not.toHaveBeenCalled();
   });
 
   it('refuses a handoff from another Tavern session', async () => {
