@@ -6,6 +6,6 @@
     "customConditions": ["workerd"],
     "tsBuildInfoFile": "../../node_modules/.tmp/notification-worker-tsconfig.tsbuildinfo"
   },
-  "include": ["src", "tooling"],
+  "include": ["daoyuan.config.ts", "src", "tooling"],
   "exclude": ["tooling/**/*.test.ts"]
 }

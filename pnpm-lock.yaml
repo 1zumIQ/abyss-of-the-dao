@@ -1244,6 +1244,9 @@ importers:
       '@daoyuan/verification':
         specifier: workspace:*
         version: link:../../tooling/verification
+      '@daoyuan/workers-builds':
+        specifier: workspace:*
+        version: link:../../tooling/workers-builds
       '@electric-sql/pglite':
         specifier: 'catalog:'
         version: 0.5.4
@@ -4491,6 +4494,15 @@ importers:
       '@daoyuan/cli':
         specifier: workspace:*
         version: link:../cli
+      '@daoyuan/cloudflare-waf':
+        specifier: workspace:*
+        version: link:../../packages/cloudflare-waf
+      '@daoyuan/response-store-tooling':
+        specifier: workspace:*
+        version: link:../response-store
+      '@daoyuan/workers-builds':
+        specifier: workspace:*
+        version: link:../workers-builds
       tsx:
         specifier: 'catalog:'
         version: 4.22.4
@@ -4556,9 +4568,6 @@ importers:
       '@daoyuan/config':
         specifier: workspace:*
         version: link:../../packages/config
-      '@daoyuan/ops-cli':
-        specifier: workspace:*
-        version: link:../daoyuan-ops-cli
       '@types/node':
         specifier: 'catalog:'
         version: 22.19.20

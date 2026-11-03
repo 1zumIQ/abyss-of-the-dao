@@ -53,7 +53,7 @@ Use an API token with Workers Scripts Read and Workers R2 Storage Read for the
 preview, and R2 Write only for apply:
 
 ```bash
-CLOUDFLARE_ACCOUNT_ID=... CLOUDFLARE_API_TOKEN=... pnpm -s daoyuan storage response-store preview --app wiki --target preview --plan ~/response-store/wiki-preview-plan.json
+CLOUDFLARE_ACCOUNT_ID=... CLOUDFLARE_API_TOKEN=... pnpm -s daoyuan storage response-store preview --worker wiki --target preview --plan ~/response-store/wiki-preview-plan.json
 ```
 
 The CLI applies only with `--apply` and resolves relative plan and receipt paths

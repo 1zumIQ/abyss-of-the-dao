@@ -8,7 +8,7 @@ import {
   writeFile,
 } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join, relative, resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 
 import { parse as parseJsonc } from 'jsonc-parser';
 import { z } from 'zod';
@@ -27,6 +27,7 @@ import {
 } from '@daoyuan/cli/sentry';
 
 import { dymodPublicKeyRegistryCodec } from '@daoyuan/domain/dymod/key-registry';
+import { containedArtifactPath } from '@daoyuan/workers-builds/artifact';
 
 import {
   cloudflareRuntimeVariableNames,
@@ -366,11 +367,8 @@ function assertArtifactPath(
   path: string,
   description: string,
 ): string {
-  const absolutePath = resolve(baseDirectory, path);
-  const relativePath = relative(allowedRoot, absolutePath);
-  if (relativePath.startsWith('..') || relativePath === '') {
-    throw new Error(`Cloudflare ${description} path is invalid`);
-  }
+  const absolutePath = containedArtifactPath(baseDirectory, allowedRoot, path);
+  if (absolutePath === null) throw new Error(`Cloudflare ${description} path is invalid`);
   return absolutePath;
 }
 

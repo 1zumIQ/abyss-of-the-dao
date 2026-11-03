@@ -1,7 +1,7 @@
 import type { CommandDefinition } from '../../kernel/registry';
 import { command } from '../../kernel/registry';
-import { wikiSentryReconcileContract } from '@daoyuan/ops-cli/contracts/sentry';
+import { sentryReconcileContract } from './contract';
 
 export const sentryCommands: readonly CommandDefinition[] = [
-  command(['sentry', 'reconcile'], wikiSentryReconcileContract),
+  command(['sentry', 'reconcile'], sentryReconcileContract),
 ];

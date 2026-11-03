@@ -1,0 +1,66 @@
+import { describe, expect, it, vi } from 'vitest';
+
+import type { ImagesProvision } from '@daoyuan/ops-cli/app';
+import { createTestCapabilityContext } from '../../../kernel/testing/capability-context';
+import { imagesSyncContract, imagesVerifyContract } from '../contract';
+import clean from './clean';
+import sync from './sync';
+
+function images(overrides: Partial<ImagesProvision> = {}): ImagesProvision {
+  return {
+    manifestPath: '/repository/packages/data/data/catalog/image-assets.json',
+    selectVersions: ({ versions }) => versions ?? [],
+    readCatalog: vi.fn(() => ({ entries: [], current: {} })),
+    sync: async () => ({ manifest: null, summary: { sourceCount: 0, skippedCount: 0, uploadedKeys: [], plannedUploadKeys: [], failures: [] } }),
+    diff: () => ({ added: [], removed: [], changed: [] }),
+    writeManifest: () => undefined,
+    cleanupDirectory: (directory) => directory ?? 'characters/images/v1',
+    readCleanupManifest: () => ({}),
+    cleanupClient: async () => ({}),
+    clean: async ({ directory }) => ({ directory, referencedKeys: [], unusedKeys: [], deletedKeys: [] }),
+    ...overrides,
+  };
+}
+
+describe('image version selection', () => {
+  it('requires exactly one of --versions and --all', () => {
+    expect(imagesVerifyContract.input.safeParse({}).success).toBe(false);
+    expect(imagesVerifyContract.input.safeParse({ versions: ['v53'], all: true }).success).toBe(false);
+    expect(imagesVerifyContract.input.safeParse({ all: true }).success).toBe(true);
+    expect(imagesSyncContract.input.safeParse({ versions: ['v53'] }).data).toMatchObject({ apply: false, force: false });
+  });
+});
+
+describe('assets.images operations', () => {
+  it('blocks sync without an asset origin before reading the catalog', async () => {
+    const provision = images();
+    const { context, steps } = await createTestCapabilityContext({ provision });
+    await expect(sync.run({ versions: ['v53'], all: false, force: false, apply: false }, context)).rejects.toMatchObject({
+      status: 'blocked',
+      missing: ['DAOYUAN_ASSET_ORIGIN'],
+    });
+    expect(steps).toEqual([]);
+    expect(provision.readCatalog).not.toHaveBeenCalled();
+  });
+
+  it('stops clean at the credential step when the provision blocks', async () => {
+    const provision = images({
+      cleanupClient: async () => {
+        throw Object.assign(new Error('Cloudflare R2 credentials are unavailable'), { name: 'OperationOutcomeError', status: 'blocked' });
+      },
+    });
+    const { context, steps } = await createTestCapabilityContext({ provision });
+    await expect(clean.run({ apply: false }, context)).rejects.toMatchObject({ status: 'blocked' });
+    expect(steps.map((step) => [step.name, step.status])).toEqual([['read-manifest', 'passed'], ['resolve-credentials', 'blocked']]);
+  });
+
+  it('fails clean for a directory the provision rejects', async () => {
+    const provision = images({
+      cleanupDirectory: () => {
+        throw new Error('Image cleanup directory must stay below characters/images');
+      },
+    });
+    const { context } = await createTestCapabilityContext({ provision });
+    await expect(clean.run({ directory: 'scripts', apply: false }, context)).resolves.toMatchObject({ status: 'failed' });
+  });
+});

@@ -1,7 +1,7 @@
 import { runCommand } from '@daoyuan/cli/command';
-import { defineOperation } from '@daoyuan/cli/operation';
 
-import { verifyLocalContract } from '@daoyuan/ops-cli/contracts/verify';
+import { defineOperation } from '../../kernel/operation';
+import { verifyLocalContract } from './contract';
 
 /** The repository gate's own output goes to the run log; the envelope reports only the outcome. */
 export default defineOperation(verifyLocalContract, async (_input, context) => {

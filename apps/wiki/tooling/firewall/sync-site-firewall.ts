@@ -4,8 +4,6 @@ import {
   cloudflareWafToolkit,
 } from './cloudflare-waf-rules';
 
-export const WIKI_PACKAGE_FILTER = '@daoyuan/wiki';
-
 export const siteCloudflareWafScope: CloudflareWafSyncOptions = {
   label: 'Site Cloudflare WAF',
   phases: [CLOUDFLARE_WAF_PHASES.redirect],

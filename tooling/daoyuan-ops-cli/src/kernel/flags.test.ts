@@ -37,7 +37,7 @@ describe('parseFlags', () => {
   });
 
   it('renders command lines that parse back to the same input', () => {
-    const contract = { id: 'x', summary: '', input, mutating: true, runtime: { workspace: '.', module: 'x.ts' }, timeoutMs: 1 };
+    const contract = { id: 'x', summary: '', input, mutating: true, runsIn: { kind: 'cli' } as const, timeoutMs: 1 };
     const value = { target: 'preview', publisherId: "o'brien x", versions: ['a', 'b'], apply: true };
     const line = renderCommandLine(['db', 'grant-role'], contract, value);
 
