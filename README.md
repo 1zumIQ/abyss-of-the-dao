@@ -144,10 +144,12 @@ Scripts. Each deployed Workshop/Scripts unit enables its own flag.
 
 ## Builds and validation
 
-Build the opening creator from the root with an explicit Workshop origin:
+Build the opening creator for a target; the CLI binds that target's Workshop
+origin (the legacy `pnpm build:character-creator --workshop-origin <origin>` takes
+it explicitly):
 
 ```bash
-pnpm build:character-creator --workshop-origin https://preview.example.com
+pnpm -s daoyuan creator build --target preview --out-dir artifacts/character-creator/preview
 ```
 
 Ignored `artifacts/character-creator/` contains importable Regex JSON, compiled
@@ -322,26 +324,39 @@ owns its Queues, migrations, Flagship key, AI Gateways, Agent settings, referenc
 snapshot and lifecycle rule.
 
 After the required checks and explicit release authorization, select the
-affected application and target:
+affected application and target. Check a deployment first with
+`pnpm -s daoyuan deploy check --target <preview|production> --app <app>`, which
+builds the bundle and dry-runs its deploy. Direct deploy writes have no CLI
+command yet and keep the package scripts:
 
-| Application | Preview | Production |
-| --- | --- | --- |
-| Wiki | `pnpm deploy:wiki:preview` | `pnpm deploy:wiki:production` |
-| Workshop | `pnpm workshop:deploy:cloudflare:preview` | `pnpm workshop:deploy:cloudflare:production` |
-| Check IP | No Preview environment | `pnpm deploy:check-ip` |
-| Notifications | `pnpm deploy:notifications:preview` | `pnpm deploy:notifications:production` |
+| Application | Dry run | Preview deploy | Production deploy |
+| --- | --- | --- | --- |
+| Wiki | `daoyuan deploy check --app wiki` | `pnpm deploy:wiki:preview` | `pnpm deploy:wiki:production` |
+| Workshop | `daoyuan deploy check --app workshop` | `pnpm workshop:deploy:cloudflare:preview` | `pnpm workshop:deploy:cloudflare:production` |
+| Check IP | `pnpm deploy:check-ip:check` | No Preview environment | `pnpm deploy:check-ip` |
+| Notifications | `daoyuan deploy check --app notifications` | `pnpm deploy:notifications:preview` | `pnpm deploy:notifications:production` |
+
+The legacy `deploy:wiki:check:preview|production` and
+`deploy:notifications:check:preview|production` remain dry runs; the Wiki one
+checks an existing build only. Roll the Wiki Worker back with
+`pnpm -s daoyuan deploy rollback --target <target> --app wiki --version <uuid>`,
+which plans until `--apply`.
 
 For Scripts CDN publication, complete the relevant validation, then release
-Preview before Production:
+Preview before Production. Each release first runs as a plan that reports its
+blockers (such as a dirty tree for `prod`); `--apply` builds and publishes:
 
 ```bash
-pnpm release:script:preview --app-origin https://preview.example.com
-pnpm release:script:prod
+pnpm -s daoyuan scripts release --channel preview --app-origin https://preview.example.com --apply
+pnpm -s daoyuan scripts release --channel prod --apply
 ```
 
-Root `deploy:wiki:check:preview|production`, `deploy:notifications:check:preview|production` and `deploy:check-ip:check` are dry
-runs. Their write variants, all other deploy/release commands and pushes require
-explicit authorization; a code-change request does not grant it.
+The legacy `pnpm release:script:preview --app-origin <origin>` and
+`pnpm release:script:prod` publish without a plan step.
+
+Dry runs and plans are read-only. Every `--apply`, deploy write, release command
+and push requires explicit authorization; a code-change request does not grant
+it.
 
 ### Operations CLI
 
@@ -362,7 +377,9 @@ Exit codes are `0` passed, `1` failed, `2` blocked (missing credentials or
 environment) and `3` manual decision required. Mutating commands write only with
 `--apply`, and the same authorization rules apply as for the scripts they
 replace. Legacy package scripts remain shims over the same operations until
-their domain is retired.
+their domain is retired. Agents follow the
+[`daoyuan-cli` skill](./.agents/skills/daoyuan-cli/SKILL.md) for command
+selection and failure recovery.
 
 `dev-cf` is the GitHub default branch and day-to-day integration trunk. Task PRs
 target `dev-cf`; its configured Wiki/Workshop Workers Builds update Preview.

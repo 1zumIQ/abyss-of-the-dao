@@ -387,8 +387,11 @@ no stored entry still reports success. Its scoped mode is therefore the only
 live evidence for that path:
 
 ```sh
-pnpm workshop:smoke:revalidation:preview --request <request-id> --page <invalidated page> --control <retained page>
+pnpm -s daoyuan verify smoke-revalidation --target preview --request <request-id> --page <invalidated page> --control <retained page>
 ```
+
+The legacy `pnpm workshop:smoke:revalidation:preview` takes the same
+`--request`, `--page` and `--control` flags.
 
 `<request-id>` is a succeeded `workshop_registry_publication_requests` row in
 the same environment whose effect covers the invalidated page, such as the
