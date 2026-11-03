@@ -30,6 +30,34 @@ async function renderPreview(page: Page, imageWidth: number, imageHeight: number
   await expect(page.getByRole('dialog', { name: 'Theme 4, image 3', exact: true })).toBeVisible();
 }
 
+const authoringImages = [
+  { shape: 'portrait', width: 600, height: 1600 },
+  { shape: 'landscape', width: 1600, height: 900 },
+];
+
+test('authoring preview preserves mixed image proportions in one row', async ({ page }) => {
+  const viewport = { width: 1280, height: 900 };
+  await page.setViewportSize(viewport);
+  for (const { shape, width, height } of authoringImages) {
+    await page.route(`https://images.example/${shape}.svg`, (route) => route.fulfill({
+      contentType: 'image/svg+xml',
+      body: `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><rect width="100%" height="100%" fill="coral"/></svg>`,
+    }));
+  }
+  await page.goto(`${fixture.origin}/?mode=authoring-preview`);
+  const preview = page.getByRole('region', { name: 'Preview', exact: true });
+  for (const { shape, width, height } of authoringImages) {
+    const image = preview.getByRole('img', { name: `${shape} example` });
+    await expect(image).toBeVisible();
+    await image.evaluate((element: HTMLImageElement) => element.decode());
+    const bounds = await image.boundingBox();
+    if (!bounds) throw new Error('Preview image has no visible bounds');
+    expect(bounds.width / bounds.height).toBeCloseTo(width / height, 2);
+    expect(bounds.x).toBeGreaterThanOrEqual(0);
+    expect(bounds.x + bounds.width).toBeLessThanOrEqual(viewport.width);
+  }
+});
+
 for (const { name, width, height } of [
   { name: 'desktop', width: 1280, height: 900 },
   { name: 'mobile', width: 390, height: 844 },
