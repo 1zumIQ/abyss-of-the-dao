@@ -2,9 +2,9 @@ import { blocked, defineOperation, driftOutcome } from '@daoyuan/cli/operation';
 import { requireCloudflareZoneId } from '@daoyuan/cli/target';
 import { scriptsSyncRulesContract } from '@daoyuan/ops-cli/contracts/scripts';
 
-import { DEFAULT_SCRIPT_CDN_ORIGIN } from '../../build/build-script-assets';
 import { readScriptsToolingEnv } from '../../env/load-env';
 import { readWranglerAuthToken } from '../../cdn/script-cloudflare-auth';
+import { DEFAULT_SCRIPT_CDN_ORIGIN } from '../../cdn/script-cdn-delivery';
 import { createCloudflareDependencies, syncScriptCdnCacheRules } from '../../cdn/sync-script-cdn-cache';
 
 /** `--check` turns drift into a failure; a dry run otherwise reports the plan and passes. */

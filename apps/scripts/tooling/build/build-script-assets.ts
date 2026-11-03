@@ -57,7 +57,6 @@ const projectRoot = path.dirname(path.dirname(path.dirname(fileURLToPath(import.
 
 const DEFAULT_SCRIPT_ASSET_ORIGIN = 'http://127.0.0.1:3002';
 const DEFAULT_SCRIPT_APP_ORIGIN = 'http://127.0.0.1:3000';
-export const DEFAULT_SCRIPT_CDN_ORIGIN = 'https://cdn.daoyuan.mayuworld.com';
 export const DEFAULT_SCRIPT_PROD_APP_ORIGIN = 'https://daoyuan.mayuworld.com';
 export const DEFAULT_SCRIPT_PREVIEW_APP_ORIGIN = 'https://preview.daoyuan.mayuworld.com';
 const DEFAULT_SCRIPT_PROD_ZONE_ORIGIN = 'https://scripts.daoyuan.mayuworld.com';

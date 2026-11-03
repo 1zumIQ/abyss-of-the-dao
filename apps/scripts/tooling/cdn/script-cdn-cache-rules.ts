@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 import { stableSerialize } from '@daoyuan/cloudflare-waf/fingerprint';
-import { DEFAULT_SCRIPT_CDN_ORIGIN } from '../build/build-script-assets';
+import { DEFAULT_SCRIPT_CDN_ORIGIN } from './script-cdn-delivery';
 
 const cacheTtlSchema = z.object({
   mode: z.string(),

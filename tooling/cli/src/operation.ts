@@ -136,11 +136,6 @@ export function blocked(message: string, options?: ConstructorParameters<typeof 
   return new OperationOutcomeError('blocked', message, options);
 }
 
-/** A human decision or gate is required before the operation can continue. */
-export function manualRequired(message: string, options?: ConstructorParameters<typeof OperationOutcomeError>[2]) {
-  return new OperationOutcomeError('manual_required', message, options);
-}
-
 export function failed(message: string, options?: ConstructorParameters<typeof OperationOutcomeError>[2]) {
   return new OperationOutcomeError('failed', message, options);
 }

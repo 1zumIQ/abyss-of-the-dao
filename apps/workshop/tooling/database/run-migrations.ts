@@ -1,7 +1,7 @@
 import { Pool, type PoolClient } from 'pg';
 
 import type { loadWorkshopPostgresConfiguration } from './drizzle-config';
-import { readWorkshopMigrationPlan } from '@daoyuan/database/tooling/workshop/migration-contract';
+import { readWorkshopMigrationPlan, type WorkshopMigrationPlan } from '@daoyuan/database/tooling/workshop/migration-contract';
 import { formatWorkshopMigrationFailure } from '@daoyuan/database/tooling/workshop/migration-failure-report';
 import {
   runWorkshopMigrations,
@@ -11,6 +11,9 @@ import {
 import { withPostgresPoolClient } from '@daoyuan/database/tooling/workshop/postgres-pool-session';
 
 type MigrationTarget = 'preview' | 'production';
+
+/** The repository's forward migration plan, for operations that report pending migrations. */
+export { readWorkshopMigrationPlan, type WorkshopMigrationPlan };
 
 function adaptPoolClient(client: PoolClient): WorkshopMigrationSession {
   return Object.freeze({

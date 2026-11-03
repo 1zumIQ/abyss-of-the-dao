@@ -99,14 +99,14 @@ async function execute(start: WorkerStart): Promise<WorkerMessage> {
   if (!operation || operation.id !== start.operationId) {
     throw new Error(`${start.implementation} does not implement ${start.operationId}`);
   }
-  if (start.probe) {
-    const matches = JSON.stringify(inputJsonSchema(operation.input)) === start.probe.inputSchema
-      && operation.mutating === start.probe.mutating;
-    return {
-      type: 'result',
-      result: matches ? { status: 'passed' } : { status: 'failed', reason: `${start.operationId} differs from its registered contract` },
-    };
+  // A stale or hand-edited contract copy must not run under the registered flags.
+  if (
+    JSON.stringify(inputJsonSchema(operation.input)) !== start.contract.inputSchema
+    || operation.mutating !== start.contract.mutating
+  ) {
+    throw new Error(`${start.operationId} differs from its registered contract`);
   }
+  if (start.probe) return { type: 'result', result: { status: 'passed' } };
   const controller = new AbortController();
   const deadline = setTimeout(() => controller.abort(new Error('Operation deadline exceeded')), Math.max(0, start.deadline - Date.now()));
   deadline.unref();

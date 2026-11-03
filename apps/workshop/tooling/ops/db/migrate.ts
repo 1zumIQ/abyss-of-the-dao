@@ -1,15 +1,15 @@
 import { defineOperation, failed } from '@daoyuan/cli/operation';
-import {
-  readWorkshopMigrationPlan,
-  type WorkshopMigrationPlan,
-} from '@daoyuan/database/tooling/workshop/migration-contract';
 import { dbMigrateContract } from '@daoyuan/ops-cli/contracts/db';
 
 import {
   formatWorkshopRemotePreflightFailure,
   runWorkshopRemoteDatabasePreflight,
 } from '../../database/remote-preflight';
-import { runWorkshopTargetMigrations } from '../../database/run-migrations';
+import {
+  readWorkshopMigrationPlan,
+  runWorkshopTargetMigrations,
+  type WorkshopMigrationPlan,
+} from '../../database/run-migrations';
 import { workshopDatabaseConnection } from './environment';
 
 /**

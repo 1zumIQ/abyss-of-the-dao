@@ -42,11 +42,10 @@ export function isMutating(definition: CommandDefinition): boolean {
 
 /** Values of the selector flag a contract serves. */
 export function selectorValues(definition: CommandDefinition, contract: OperationContract): readonly string[] {
-  const field = definition.selector ? contract.input.shape[definition.selector] : undefined;
+  const field: unknown = definition.selector ? contract.input.shape[definition.selector] : undefined;
   if (!field) return [];
-  const options = (field as { options?: readonly unknown[]; values?: ReadonlySet<unknown> }).options
-    ?? [...((field as { values?: ReadonlySet<unknown> }).values ?? [])];
-  return options.map(String);
+  const { options, values } = field as { options?: readonly unknown[]; values?: ReadonlySet<unknown> };
+  return (options ?? [...(values ?? [])]).map(String);
 }
 
 export function selectOperation(definition: CommandDefinition, value: string | undefined): OperationContract | undefined {
