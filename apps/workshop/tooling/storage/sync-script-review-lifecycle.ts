@@ -26,6 +26,18 @@ export type ScriptReviewLifecycleDependencies = Readonly<{
   log(message: string): void;
 }>;
 
+/** What a sync observed: `current`, `drift` left in place, or `applied` and read back. */
+export type ScriptReviewLifecycleSyncResult = Readonly<{
+  target: BucketCorsTarget;
+  bucketName: string;
+  ruleId: string;
+  state: 'current' | 'drift' | 'applied';
+  /** How the bucket differed from the planned rules; absent when current. */
+  change?: 'append' | 'replace';
+  /** Rules on the bucket after the sync, or planned for it on a dry run. */
+  ruleCount: number;
+}>;
+
 const envelopeSchema = z.looseObject({
   success: z.boolean(),
   errors: z.array(z.looseObject({ code: z.number().optional(), message: z.string() })).nullish(),
@@ -112,22 +124,32 @@ export async function syncScriptReviewLifecycle(
   target: BucketCorsTarget,
   apply: boolean,
   dependencies?: ScriptReviewLifecycleDependencies,
-): Promise<void> {
+): Promise<ScriptReviewLifecycleSyncResult> {
   const deps = dependencies ?? await createCloudflareDependencies(target);
   const plan = planScriptReviewArtifactsLifecycle(await deps.readRules());
-  const subject = `${target}: ${WORKSHOP_PRIVATE_BUCKET_NAMES[target]}`;
-  const desired = JSON.stringify(scriptReviewArtifactsLifecycleRule());
+  const bucketName = WORKSHOP_PRIVATE_BUCKET_NAMES[target];
+  const subject = `${target}: ${bucketName}`;
+  const rule = scriptReviewArtifactsLifecycleRule();
+  const desired = JSON.stringify(rule);
+  const result = (state: ScriptReviewLifecycleSyncResult['state']): ScriptReviewLifecycleSyncResult => ({
+    target,
+    bucketName,
+    ruleId: rule.id,
+    state,
+    ...plan.change ? { change: plan.change.kind } : {},
+    ruleCount: plan.rules.length,
+  });
 
   if (!plan.change) {
     deps.log(`CURRENT ${subject} has ${desired}`);
-    return;
+    return result('current');
   }
   deps.log(plan.change.kind === 'append'
     ? `DRIFT ${subject} would append ${desired} after ${plan.rules.length - 1} preserved rules`
     : `DRIFT ${subject} would replace ${JSON.stringify(plan.change.previous)} with ${desired}`);
   if (!apply) {
     deps.log('Dry run only. Re-run with --apply after remote-write authorization.');
-    return;
+    return result('drift');
   }
 
   await deps.writeRules(plan.rules);
@@ -137,6 +159,7 @@ export async function syncScriptReviewLifecycle(
     throw new Error(`Script Review lifecycle readback does not match the planned rules for ${subject}`);
   }
   deps.log(`VERIFIED ${subject} has ${desired}`);
+  return result('applied');
 }
 
 if (isDirectExecution(import.meta.url)) {
