@@ -62,6 +62,8 @@ export const DEFAULT_SCRIPT_PROD_APP_ORIGIN = 'https://daoyuan.mayuworld.com';
 export const DEFAULT_SCRIPT_PREVIEW_APP_ORIGIN = 'https://preview.example.com';
 const DEFAULT_SCRIPT_PROD_ZONE_ORIGIN = 'https://scripts.daoyuan.mayuworld.com';
 const DEFAULT_SCRIPT_PREVIEW_ZONE_ORIGIN = 'https://preview.scripts.example.com';
+type BuildEnvironment = Readonly<Record<string, string | undefined>>;
+
 export type BuildScriptAssetsOptions = {
   outputRoot?: string;
   datasetRoot?: string;
@@ -77,6 +79,8 @@ export type BuildScriptAssetsOptions = {
   dymodPublicKeyRegistry?: unknown;
   sentryDsn?: string | null;
   sourceMaps?: boolean;
+  /** Build configuration source; defaults to `process.env` for the legacy script. */
+  environment?: BuildEnvironment;
   bundleBuilder?: (options: {
     entryPoints: string[];
     outfile: string;
@@ -125,15 +129,16 @@ export async function buildScriptAssets(options: BuildScriptAssetsOptions = {}):
   const datasetRoot = options.datasetRoot ?? catalogDataPackageRoot;
   const summaryRoot = options.summaryRoot ?? catalogDataPackageRoot;
   const channel = options.channel ?? 'prod';
+  const env = options.environment ?? process.env;
   const canonicalOrigin = normalizeOrigin(options.canonicalOrigin
-    ?? configuredOrigin(process.env.NEXT_PUBLIC_CANONICAL_ORIGIN)
-    ?? defaultCanonicalOriginForBuild());
+    ?? configuredOrigin(env.NEXT_PUBLIC_CANONICAL_ORIGIN)
+    ?? defaultCanonicalOriginForBuild(env));
   const assetOrigin = normalizeOrigin(options.assetOrigin
-    ?? configuredOrigin(process.env.NEXT_PUBLIC_SCRIPT_ASSET_ORIGIN)
-    ?? defaultAssetOriginForBuild());
+    ?? configuredOrigin(env.NEXT_PUBLIC_SCRIPT_ASSET_ORIGIN)
+    ?? defaultAssetOriginForBuild(env));
   const appOrigin = normalizeOrigin(options.appOrigin
-    ?? configuredOrigin(process.env.NEXT_PUBLIC_SCRIPT_APP_ORIGIN)
-    ?? defaultAppOriginForBuild());
+    ?? configuredOrigin(env.NEXT_PUBLIC_SCRIPT_APP_ORIGIN)
+    ?? defaultAppOriginForBuild(env));
   const generatedAtByVersion = Object.fromEntries(
     PUBLISHED_VERSION_KEYS.map((version) => [version, readGeneratedAt(version, datasetRoot)]),
   ) as Record<VersionKey, string>;
@@ -143,7 +148,7 @@ export async function buildScriptAssets(options: BuildScriptAssetsOptions = {}):
       ...PUBLISHED_VERSION_KEYS.map((version) => Date.parse(generatedAtByVersion[version])),
     )).toISOString();
   const releaseId = options.releaseId ?? 'local';
-  const sourceMaps = options.sourceMaps ?? process.env[SENTRY_SOURCE_MAPS_ENV] === 'true';
+  const sourceMaps = options.sourceMaps ?? env[SENTRY_SOURCE_MAPS_ENV] === 'true';
   if (sourceMaps && releaseId === 'local') {
     throw new Error('Sentry source maps require a versioned Scripts release');
   }
@@ -158,6 +163,7 @@ export async function buildScriptAssets(options: BuildScriptAssetsOptions = {}):
           channel,
           releaseId,
           options.dymodPublicKeyRegistry,
+          env,
         ),
       );
   const workshopControllerDefinitions = workshopDefinitions === undefined
@@ -166,7 +172,7 @@ export async function buildScriptAssets(options: BuildScriptAssetsOptions = {}):
         ...workshopDefinitions,
         __DAOYUAN_WORKSHOP_SENTRY_DSN__: JSON.stringify(
           options.sentryDsn === undefined
-            ? process.env.NEXT_PUBLIC_SENTRY_DSN ?? null
+            ? env.NEXT_PUBLIC_SENTRY_DSN ?? null
             : options.sentryDsn,
         ),
       };
@@ -346,6 +352,7 @@ function readWorkshopDymodPublicKeyRegistry(
   channel: ScriptChannel,
   releaseId: string,
   configured: unknown,
+  env: BuildEnvironment,
 ): unknown {
   if (configured === null) {
     if (releaseId === 'local') return null;
@@ -356,8 +363,7 @@ function readWorkshopDymodPublicKeyRegistry(
 
   let input: unknown = configured;
   if (input === undefined) {
-    const raw =
-      process.env[WORKSHOP_DYMOD_PUBLIC_KEY_REGISTRY_ENV];
+    const raw = env[WORKSHOP_DYMOD_PUBLIC_KEY_REGISTRY_ENV];
     if (raw !== undefined && raw !== '') {
       try {
         input = JSON.parse(raw) as unknown;
@@ -491,31 +497,31 @@ function normalizeOrigin(origin: string): string {
   return origin.replace(/\/+$/, '');
 }
 
-function defaultAssetOriginForBuild(): string {
-  if (process.env.VERCEL_ENV === 'production') return DEFAULT_SCRIPT_PROD_ZONE_ORIGIN;
-  if (process.env.VERCEL_ENV === 'preview') return DEFAULT_SCRIPT_PREVIEW_ZONE_ORIGIN;
+function defaultAssetOriginForBuild(env: BuildEnvironment): string {
+  if (env.VERCEL_ENV === 'production') return DEFAULT_SCRIPT_PROD_ZONE_ORIGIN;
+  if (env.VERCEL_ENV === 'preview') return DEFAULT_SCRIPT_PREVIEW_ZONE_ORIGIN;
   return DEFAULT_SCRIPT_ASSET_ORIGIN;
 }
 
-function defaultCanonicalOriginForBuild(): string {
-  if (process.env.VERCEL_ENV === 'production') return DEFAULT_SCRIPT_PROD_APP_ORIGIN;
-  if (process.env.VERCEL_ENV === 'preview') return DEFAULT_SCRIPT_PREVIEW_APP_ORIGIN;
+function defaultCanonicalOriginForBuild(env: BuildEnvironment): string {
+  if (env.VERCEL_ENV === 'production') return DEFAULT_SCRIPT_PROD_APP_ORIGIN;
+  if (env.VERCEL_ENV === 'preview') return DEFAULT_SCRIPT_PREVIEW_APP_ORIGIN;
   return DEFAULT_SCRIPT_APP_ORIGIN;
 }
 
-function defaultAppOriginForBuild(): string {
-  const configured = configuredOrigin(process.env.NEXT_PUBLIC_SITE_URL);
+function defaultAppOriginForBuild(env: BuildEnvironment): string {
+  const configured = configuredOrigin(env.NEXT_PUBLIC_SITE_URL);
   if (configured) {
     return configured;
   }
-  if (process.env.VERCEL_ENV === 'production') {
+  if (env.VERCEL_ENV === 'production') {
     return DEFAULT_SCRIPT_PROD_APP_ORIGIN;
   }
-  if (process.env.VERCEL_ENV === 'preview') {
+  if (env.VERCEL_ENV === 'preview') {
     return DEFAULT_SCRIPT_PREVIEW_APP_ORIGIN;
   }
 
-  return configuredOrigin(process.env.VERCEL_BRANCH_URL) ?? DEFAULT_SCRIPT_APP_ORIGIN;
+  return configuredOrigin(env.VERCEL_BRANCH_URL) ?? DEFAULT_SCRIPT_APP_ORIGIN;
 }
 
 function configuredOrigin(value: string | undefined): string | undefined {
@@ -556,9 +562,6 @@ function parseArgs(argv: string[]): BuildScriptAssetsOptions {
       args.gitSha = requireValue(arg, argv[++index]);
     } else if (arg.startsWith('--git-sha=')) {
       args.gitSha = arg.slice('--git-sha='.length);
-    } else if (arg === '--help' || arg === '-h') {
-      printHelp();
-      process.exit(0);
     } else {
       throw new Error(`Unknown argument: ${arg}`);
     }
@@ -586,8 +589,12 @@ function printHelp(): void {
 `);
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const options = parseArgs(process.argv.slice(2));
+function main(argv: string[]): void {
+  if (argv.includes('--help') || argv.includes('-h')) {
+    printHelp();
+    return;
+  }
+  const options = parseArgs(argv);
   loadScriptsToolingEnv(
     options.channel === 'preview' ? 'development' : 'production',
   );
@@ -595,4 +602,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     console.error(error);
     process.exitCode = 1;
   });
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  main(process.argv.slice(2));
 }
