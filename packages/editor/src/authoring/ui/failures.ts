@@ -253,6 +253,18 @@ export function presentWorkshopAuthoringFailure(
       return translate(messages, locale, 'failure.imageDimensionsInvalid');
     case 'ASSET_PATH_CONFLICT':
       return assetPathConflictMessage(locale);
+    case 'ENTRY_CONTENT_INVALID':
+      return translate(messages, locale, 'failure.entryContentInvalid');
+    case 'ENTRY_CONTENT_SIZE_EXCEEDED':
+      return translate(messages, locale, 'failure.entryContentSizeExceeded');
+    case 'ENTRY_CONTENT_KIND_MISMATCH':
+      return translate(messages, locale, 'failure.entryContentKindMismatch');
+    case 'PRIVATE_RESOURCE_BUSY':
+      return translate(messages, locale, 'failure.privateResourceBusy');
+    case 'SCRIPT_AUTHORING_UNAVAILABLE':
+      return translate(messages, locale, 'failure.scriptAuthoringUnavailable');
+    case 'ENTRY_CONTENT_RESOURCE_REQUIRED':
+      return translate(messages, locale, 'failure.entryContentResourceRequired');
   }
   const facts = authoringFailureFacts(error);
   return presentWorkshopMutationFailureFacts(facts, fallback, locale);

@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { setClientLocale } from '@daoyuan/i18n/browser';
 import { LocaleProvider } from '@daoyuan/i18n/react';
 
-import { TavernJsonImportDialog } from './TavernJsonImportDialog';
+import { TavernJsonImportDialog, type TavernJsonImportDialogProps } from './TavernJsonImportDialog';
 
 const existingEntries = [
   { type: 'worldbook' as const, localId: 0 },
@@ -19,8 +19,9 @@ const existingEntries = [
 function renderDialog(overrides: Partial<{
   importing: boolean;
   open: boolean;
+  onImport: TavernJsonImportDialogProps['onImport'];
 }> = {}) {
-  const onImport = vi.fn(async () => undefined);
+  const onImport = vi.fn(overrides.onImport ?? (async () => []));
   const onOpenChange = vi.fn();
   render(
     <TavernJsonImportDialog
@@ -37,7 +38,7 @@ function renderDialog(overrides: Partial<{
 describe('TavernJsonImportDialog', () => {
   it('localizes imported script diagnostics and changes retained warnings with the locale', async () => {
     const { unmount } = render(<LocaleProvider initialLocale="en"><TavernJsonImportDialog
-      existingEntries={[]} importing={false} open scriptEditingEnabled onImport={vi.fn()} onOpenChange={vi.fn()}
+      existingEntries={[]} importing={false} open scriptEditingEnabled onImport={vi.fn(async () => [])} onOpenChange={vi.fn()}
     /></LocaleProvider>);
     fireEvent.change(screen.getByRole('textbox', { name: 'Paste Tavern JSON' }), { target: { value: JSON.stringify({
       type: 'script', enabled: true, name: '作者脚本', content: "import('https://example.test/repo@main/panel.js')",
@@ -150,6 +151,7 @@ describe('TavernJsonImportDialog', () => {
         sourceId: '123e4567-e89b-42d3-a456-426614174002',
         content: expect.objectContaining({ scriptName: 'Pasted value', findRegex: 'current' }),
       })],
+      onProgress: expect.any(Function),
     }));
   });
 
@@ -199,6 +201,7 @@ describe('TavernJsonImportDialog', () => {
         sourceId: '123e4567-e89b-42d3-a456-426614174004',
         content: expect.objectContaining({ scriptName: 'Source B' }),
       })],
+      onProgress: expect.any(Function),
     }));
   });
 
@@ -273,5 +276,46 @@ describe('TavernJsonImportDialog', () => {
       mode: 'replace',
       entries: [expect.objectContaining({ type: 'regex' })],
     })));
+  });
+
+  it('lists entries an import could not create and retries only those, appended', async () => {
+    const user = userEvent.setup();
+    const failed = {
+      type: 'regex' as const,
+      sourceId: '123e4567-e89b-42d3-a456-426614174005',
+      content: {
+        scriptName: 'Second', disabled: false, runOnEdit: false, findRegex: 'b', trimStrings: [],
+        replaceString: '', placement: [2 as const], substituteRegex: 0, minDepth: null, maxDepth: null,
+        markdownOnly: false, promptOnly: false,
+      },
+    };
+    const onImport = vi.fn<TavernJsonImportDialogProps['onImport']>()
+      .mockImplementationOnce(async ({ onProgress }) => {
+        onProgress(1, 2);
+        return [{ candidate: failed, error: new Error('upload failed') }];
+      })
+      .mockResolvedValueOnce([]);
+    renderDialog({ onImport });
+    fireEvent.change(screen.getByRole('textbox', { name: "Paste Tavern JSON" }), {
+      target: {
+        value: JSON.stringify([
+          { id: '123e4567-e89b-42d3-a456-426614174006', scriptName: 'First', findRegex: 'a', placement: [2] },
+          { id: failed.sourceId, scriptName: 'Second', findRegex: 'b', placement: [2] },
+        ]),
+      },
+    });
+    await user.click(screen.getByRole('button', { name: "Preview conversion results" }));
+    await user.click(screen.getByRole('button', { name: "Append (2)" }));
+
+    const failures = await screen.findByRole('alert', { name: "1 entries were not imported" });
+    expect(failures).toHaveTextContent('Second');
+    expect(screen.queryByRole('button', { name: "Return to edit" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: "Retry failed entries" }));
+
+    await waitFor(() => expect(onImport).toHaveBeenLastCalledWith(expect.objectContaining({
+      mode: 'append',
+      entries: [failed],
+    })));
+    await waitFor(() => expect(screen.queryByRole('alert', { name: "1 entries were not imported" })).not.toBeInTheDocument());
   });
 });

@@ -2,7 +2,10 @@ import { z } from 'zod';
 
 import { workshopAuthoringBasicValueSchemaV1 } from '@daoyuan/editor/domain/basic-value';
 import { draftEntrySchemaV1 } from '@daoyuan/domain/mod-content/draft';
-import { scriptWebMcpDraftEntrySchema } from '@daoyuan/editor/domain/kinds';
+import {
+  draftEntryResourceReferenceMembers,
+  isWorkshopEntryResourceKind,
+} from '@daoyuan/domain/entry-content/resource';
 import {
   labelSchema,
   normalizedTextSchema,
@@ -13,9 +16,19 @@ const relationsValueSchema = z.strictObject({
   conflicts: z.record(labelSchema, normalizedTextSchema),
 });
 
-const webMcpDraftEntrySchema = z.discriminatedUnion('type', [
-  ...draftEntrySchemaV1.options,
-  scriptWebMcpDraftEntrySchema,
+/** Worldbook and Character entries, the kinds an agent edits field by field. */
+const webMcpDraftEntityOptions = draftEntrySchemaV1.options.filter(
+  (option) => !isWorkshopEntryResourceKind(option.shape.type.value),
+);
+const webMcpDraftEntrySchema = z.discriminatedUnion(
+  'type',
+  webMcpDraftEntityOptions as [typeof webMcpDraftEntityOptions[number], ...typeof webMcpDraftEntityOptions],
+);
+
+/** A Regex/script entry as its metadata and resource identity, never its content. */
+const webMcpDraftEntryResourceSchema = z.discriminatedUnion('type', [
+  draftEntryResourceReferenceMembers.regex,
+  draftEntryResourceReferenceMembers.script,
 ]);
 
 export const workshopDraftWebMcpValueSchemas = {
@@ -23,6 +36,7 @@ export const workshopDraftWebMcpValueSchemas = {
   relations: relationsValueSchema,
   readme: normalizedTextSchema,
   entry: webMcpDraftEntrySchema,
+  entryResource: webMcpDraftEntryResourceSchema,
   style: normalizedTextSchema,
 } as const;
 

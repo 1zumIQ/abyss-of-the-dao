@@ -1,7 +1,4 @@
-import type {
-  DraftRegexEntryV1,
-  DraftWorldbookEntityV1,
-} from '@daoyuan/domain/entry-content/draft-content';
+import type { DraftWorldbookEntityV1 } from '@daoyuan/domain/entry-content/draft-content';
 
 // Element IDs of the entry forms' fields, by body path, for issue navigation.
 
@@ -50,43 +47,6 @@ const worldbookExtensionFieldSuffix = {
   match_creator_notes: 'match-notes',
 } as const;
 
-const regexFieldSuffix = {
-  scriptName: 'name',
-  findRegex: 'find',
-  replaceString: 'replace',
-  disabled: 'disabled',
-  runOnEdit: 'run-edit',
-  markdownOnly: 'markdown',
-  promptOnly: 'prompt',
-  substituteRegex: 'substitute',
-  minDepth: 'min-depth',
-  maxDepth: 'max-depth',
-  trimStrings: 'trim',
-} as const;
-
-const scriptFieldSuffix = {
-  name: 'name',
-  enabled: 'enabled',
-  content: 'code',
-  info: 'info',
-  data: 'data',
-} as const;
-
-/** Field IDs of script entries; nested button and export fields map to their controls. */
-export function scriptFieldId(prefix: string, path: readonly string[]): string | null {
-  if (path[0] === 'button') {
-    if (path[1] === 'enabled') return `${prefix}-buttons-enabled`;
-    if (path[1] === 'buttons' && /^\d+$/u.test(path[2] ?? '')) {
-      return `${prefix}-button-${path[2]}-${path[3] === 'visible' ? 'visible' : 'name'}`;
-    }
-    return `${prefix}-buttons`;
-  }
-  if (path[0] === 'export_with') {
-    return path[1] === 'button' ? `${prefix}-export-button` : `${prefix}-export-data`;
-  }
-  return mappedFieldId(prefix, path[0], scriptFieldSuffix);
-}
-
 function mappedFieldId(
   prefix: string,
   key: string | undefined,
@@ -110,20 +70,6 @@ function worldbookFieldId(
     return mappedFieldId(prefix, path[1], worldbookExtensionFieldSuffix);
   }
   return mappedFieldId(prefix, path[0], worldbookFieldSuffix);
-}
-
-/** Field IDs of Regex entries; each placement has its own checkbox. */
-export function regexFieldId(
-  prefix: string,
-  path: readonly string[],
-  content: DraftRegexEntryV1,
-): string | null {
-  if (path[0] === 'placement' && path[1]) {
-    const index = Number(path[1]);
-    const placement = Number.isSafeInteger(index) ? content.placement[index] : null;
-    return placement ? `${prefix}-placement-${placement}` : null;
-  }
-  return mappedFieldId(prefix, path[0], regexFieldSuffix);
 }
 
 /** Field IDs of Worldbook and Character entries: name, images and Worldbook fields. */

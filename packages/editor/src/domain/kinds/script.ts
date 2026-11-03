@@ -21,13 +21,3 @@ export const scriptEditorKind: EditorEntryKind<'script'> = {
   },
 };
 
-/**
- * WebMCP advertises each value as JSON Schema. Script `data` is described as a
- * JSON object here; the Draft entry schema enforces its full rules on save.
- */
-export const scriptWebMcpDraftEntrySchema = z.strictObject({
-  type: z.literal('script'),
-  content: draftScriptEntrySchemaV1.extend({
-    data: z.record(z.string(), z.json()),
-  }),
-});
