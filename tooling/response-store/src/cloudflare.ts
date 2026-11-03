@@ -91,9 +91,11 @@ export function createCloudflareClient({
   const accountUrl = `${API_BASE_URL}/accounts/${encodeURIComponent(accountId)}`;
 
   async function request(path: string, init: RequestInit = {}) {
+    const headers = new Headers(init.headers);
+    headers.set('Authorization', `Bearer ${token}`);
     const response = await fetchImplementation(`${accountUrl}${path}`, {
       ...init,
-      headers: { Authorization: `Bearer ${token}` },
+      headers,
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     });
     const parsed = envelopeSchema.safeParse(await response.json().catch(() => null));
@@ -152,9 +154,11 @@ export function createCloudflareClient({
             cursor: info?.is_truncated ? info.cursor : undefined,
           };
         },
-        async delete(key) {
-          await request(`${objects}/${key.split('/').map(encodeURIComponent).join('/')}`, {
+        async delete(keys) {
+          await request(objects, {
             method: 'DELETE',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(keys),
           });
         },
       };

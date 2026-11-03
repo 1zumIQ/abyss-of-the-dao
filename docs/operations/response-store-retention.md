@@ -73,8 +73,12 @@ from the repository root.
    deployments and versions and reports what it would retire; add `--apply` to
    delete. It deletes nothing unless every planned version is
    still `retired`. It then lists and deletes every object under each
-   `runtime-cache/<version-id>/` prefix, lists that prefix again and writes a
-   receipt. Each run reserves a new timestamped receipt beside the plan (or the
+   `runtime-cache/<version-id>/` prefix in batches of up to 1,000 exact keys,
+   lists that prefix again and writes a receipt. Bulk-delete errors do not
+   identify failed keys; readback reconciles successful deletions and reports
+   the keys that remain. Run buckets sequentially to share the account's
+   [REST API rate limit](https://developers.cloudflare.com/r2/platform/limits/#cloudflare-rest-api).
+   Each run reserves a new timestamped receipt beside the plan (or the
    new `--receipt` file) before its first deletion. A refused run records its
    error there. An interrupted run also records the objects and bytes it had
    already deleted, with `remainingObjects: null` when the readback did not run. The receipt lists versions, objects and bytes removed, objects that
