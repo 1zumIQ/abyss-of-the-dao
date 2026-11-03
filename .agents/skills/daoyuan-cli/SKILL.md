@@ -41,7 +41,7 @@ Repository-wide checks (`verify local`, builds, E2E, database work) go through t
 4. **Deploy.** Workers deploy through Workers Builds on push/merge. `deploy status|wait|trigger` are Planned: until then confirm the active version with the app's documented readback (README release table and [Workers Builds runtime](../../../docs/architecture/cloudflare-workers-builds-runtime.md)). Roll the Wiki back with `daoyuan deploy rollback --target <env> --app wiki --version <uuid> [--apply]`.
 5. **Scripts CDN** (separate from Workers, Preview before Production):
    `daoyuan scripts release --channel preview --app-origin https://preview.example.com` (plan; check `data.ready` and `data.blockers`) → `… --apply` → read `https://cdn.daoyuan.mayuworld.com/scripts/preview/latest/manifest.json` and confirm `gitSha` (`scripts verify` is Planned). Production uses `--channel prod` from a clean tree.
-6. **Edge and infrastructure drift gates** as the change requires: `daoyuan waf plan --scope site|applause|artifact --check`, `daoyuan scripts sync-rules --check`, `daoyuan storage cors sync --target <env> --scope private|public`, `daoyuan storage lifecycle sync --target <env>`. Drift → plan, get authorization, `--apply`, then rerun the check for zero drift.
+6. **Edge and infrastructure drift gates** as the change requires: `daoyuan waf plan --scope site|applause|artifact --check`, `daoyuan scripts sync-rules --check`, `daoyuan storage cors sync --target <env> --scope private|public`, `daoyuan storage lifecycle sync --target <env>`. A new Script Review SDK commit: `daoyuan storage review-sdk publish --target <env> --commit <sha>`, then `--apply`. Drift → plan, get authorization, `--apply`, then rerun the check for zero drift.
 7. **Post-deploy acceptance.** `daoyuan verify smoke-revalidation --target <env>` for Workshop cache refresh; `daoyuan verify image-cache --origin <origin> --image-url <url>` for Wiki images; `daoyuan verify env --app wiki` for local runtime env files. `verify preview|endpoints|cache-hit|package|suite` are Planned: use the repository E2E commands named by the issue (see `daoyuan-preview-acceptance`).
 8. **Production promotion.** `release`, `release pr check|merge` are Planned: follow the README release section (release PR from `dev-cf` to `main-cf`) with explicit Production authorization.
 
@@ -84,15 +84,13 @@ Do not write a replacement script, call the provider API directly, or fall back 
 
 ## Remaining package scripts
 
-The package scripts the CLI covers no longer exist; do not look for them. They include `db:*` preflight/migrate/verify-remote/grants, `sync:site|artifact:waf`, `set:artifact:waf-emergency`, `sync:*` CORS/lifecycle/images, every `cf:check*` and `cf:rollback:*`, `deploy:*:check*` including `deploy:check-ip:check`, `release:script:*`, `sentry:release:reconcile`, `smoke:revalidation:*` and `response-store:retention`.
+The package scripts the CLI covers no longer exist; do not look for them. They include `db:*` preflight/migrate/verify-remote/grants, `sync:site|artifact:waf`, `set:artifact:waf-emergency`, `sync:*` CORS/lifecycle/images, every `cf:check*` and `cf:rollback:*`, `deploy:*:check*` including `deploy:check-ip:check`, `release:script:*`, `sentry:release:reconcile`, `smoke:revalidation:*`, `response-store:retention`, `publish:script`, `sync:script-review-sdk:*` and `validate:agent-friendly`. The one-off `db:rebaseline:*`, `registry:adopt-current:*`, `env:run:*`, `migrate:applause:global-limiter`, and the Vercel-only `sync:applause:waf` and `upload:fonts` are deleted, not replaced.
 
 Package scripts remain only where no command exists yet (spec section 7, phases 10–11):
 
 - Development: `pnpm dev`, `pnpm build`, `pnpm test`, `pnpm check`, `pnpm build:data`, `pnpm generate:*`, `pnpm validate:*`, `pnpm audit:*`, `pnpm test:e2e:*`.
 - Worker deploy writes: `pnpm deploy:wiki:*`, `pnpm workshop:deploy:cloudflare:*`, `pnpm deploy:notifications:*`, `pnpm deploy:check-ip`.
-- Scripts: `pnpm build:script` and `pnpm publish:script` (the steps `scripts release` runs; `--promote` for historical releases), and `build:character-creator` for e2e fixtures with a loopback Workshop origin.
-- Workshop: `env:run:*` for database rebaseline and Registry adoption, and `sync:script-review-sdk:*`.
-- Wiki: historical Vercel `sync:applause:waf`, and font upload.
+- Scripts: `pnpm build:script` (the build step `scripts release` runs) and `build:character-creator` for e2e fixtures with a loopback Workshop origin. Publishing a built package or promoting a historical release is `daoyuan scripts publish`.
 
 Workers Builds entrypoints (`cloudflare-builds:*`) are called by Cloudflare, not by agents.
 

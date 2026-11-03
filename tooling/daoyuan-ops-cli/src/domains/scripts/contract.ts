@@ -30,6 +30,27 @@ export const scriptsReleaseContract = defineOperationContract({
   timeoutMs: 1_800_000,
 });
 
+export const scriptsPublishContract = defineOperationContract({
+  id: 'scripts.scripts.publish',
+  summary: 'Plan, or with --apply publish, the built package as a release and latest; --promote republishes an existing release',
+  input: z.strictObject({
+    channel,
+    appOrigin: z.string().min(1).optional()
+      .describe('Workshop app origin of the built package (required for preview unless promoting)'),
+    promote: z.string().regex(/^\d{14}-[0-9a-f]{7}$/u).optional()
+      .describe('Existing release ID to promote to latest instead of publishing the local package'),
+    allowDirty: switchFlag('Publish a Production package from a dirty worktree'),
+    apply: switchFlag('Upload to the CDN bucket, purge latest and verify it'),
+  }).superRefine((input, context) => {
+    if (input.channel === 'preview' && !input.promote && !input.appOrigin) {
+      context.addIssue({ code: 'custom', path: ['appOrigin'], message: 'Preview publishing requires --app-origin' });
+    }
+  }),
+  mutating: true,
+  runtime: implementedBy('scripts', ['scripts', 'publish']),
+  timeoutMs: 1_800_000,
+});
+
 export const scriptsSyncRulesContract = defineOperationContract({
   id: 'scripts.scripts.sync-rules',
   summary: 'Plan Scripts CDN Cache Rules; --check fails on drift, --apply synchronizes and verifies',

@@ -4,8 +4,6 @@ import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
-import { parseCliOptions } from '@daoyuan/cli/parse';
-import pc from 'picocolors';
 import {
   decodeTermIndexJson,
   encodeTermIndex,
@@ -17,7 +15,6 @@ import {
   DEFAULT_SCRIPT_PROD_APP_ORIGIN,
   getScriptOutputPaths,
 } from '../build/build-script-assets';
-import { loadScriptsToolingEnv } from '../env/load-env';
 import { ScriptPublishError, ScriptPublishProgress } from './script-publish-outcome';
 import {
   LATEST_CACHE_CONTROL,
@@ -65,8 +62,10 @@ type PublishScriptArgs = {
   dryRun: boolean;
 };
 
-type PublishScriptAssetsOptions = Partial<PublishScriptArgs> & {
+export type PublishScriptAssetsOptions = Partial<PublishScriptArgs> & {
   outputRoot?: string;
+  /** Environment for Git, Wrangler and the CDN purge; defaults to `process.env`. */
+  environment?: Readonly<Record<string, string | undefined>>;
   getGitStatus?: () => Promise<string>;
   getGitSha?: () => Promise<string>;
   uploadObject?: (upload: ScriptUpload) => Promise<void>;
@@ -84,61 +83,16 @@ type LocalPackageFile = {
   contentType: ScriptUpload['contentType'];
 };
 
-export function parsePublishScriptArgs(argv: string[]): PublishScriptArgs {
-  if (argv.includes('--help') || argv.includes('-h')) {
-    printHelp();
-    process.exit(0);
-  }
-  const options = parseCliOptions({
-    name: 'publish-script-assets',
-    args: argv,
-    options: [
-      '--channel <channel>',
-      '--app-origin <appOrigin>',
-      '--asset-origin <assetOrigin>',
-      '--bucket <bucket>',
-      '--zone-id <zoneId>',
-      '--release-id <releaseId>',
-      '--git-sha <gitSha>',
-      '--promote <promote>',
-      '--allow-dirty',
-      '--dry-run',
-    ],
-    unknownError: 'Unknown argument: %s',
-  });
-  const args: PublishScriptArgs = {
-    channel: parseChannel(requiredChannel(options.channel)),
-    assetOrigin: stringValue(options.assetOrigin, DEFAULT_SCRIPT_CDN_ORIGIN)!,
-    bucket: stringValue(options.bucket, DEFAULT_BUCKET)!,
-    zoneId: stringValue(options.zoneId, process.env.CLOUDFLARE_ZONE_ID),
-    allowDirty: options.allowDirty === true,
-    dryRun: options.dryRun === true,
-  };
-  const appOrigin = stringValue(options.appOrigin, undefined);
-  if (appOrigin !== undefined) args.appOrigin = appOrigin;
-  const releaseId = stringValue(options.releaseId, undefined);
-  if (releaseId !== undefined) args.releaseId = releaseId;
-  const gitSha = stringValue(options.gitSha, undefined);
-  if (gitSha !== undefined) args.gitSha = gitSha;
-  const promote = stringValue(options.promote, undefined);
-  if (promote !== undefined) args.promote = promote;
-
-  if (args.channel === 'preview' && !args.promote && !args.appOrigin) {
-    throw new Error('Preview script publishing requires --app-origin');
-  }
-
-  return args;
-}
-
 export async function publishScriptAssets(options: PublishScriptAssetsOptions): Promise<void> {
   const channel = options.channel ?? 'prod';
   const bucket = options.bucket ?? DEFAULT_BUCKET;
+  const environment = options.environment ?? process.env;
   const assetOrigin = normalizeOrigin(options.assetOrigin ?? DEFAULT_SCRIPT_CDN_ORIGIN);
   const appOrigin = normalizeOrigin(options.appOrigin ?? (
     channel === 'prod' ? DEFAULT_SCRIPT_PROD_APP_ORIGIN : ''
   ));
-  const uploadObject = options.uploadObject ?? ((upload) => defaultUploadObject(bucket, upload));
-  const downloadObject = options.downloadObject ?? ((key) => defaultDownloadObject(bucket, key));
+  const uploadObject = options.uploadObject ?? ((upload) => defaultUploadObject(bucket, upload, environment));
+  const downloadObject = options.downloadObject ?? ((key) => defaultDownloadObject(bucket, key, environment));
   const objectExists = options.objectExists ?? (async (key) => {
     try {
       await downloadObject(key);
@@ -151,7 +105,8 @@ export async function publishScriptAssets(options: PublishScriptAssetsOptions): 
     defaultPurgeLatestPrefix(
       purgeChannel,
       assetOrigin,
-      options.zoneId ?? process.env.CLOUDFLARE_ZONE_ID,
+      options.zoneId ?? environment.CLOUDFLARE_ZONE_ID,
+      environment,
     )
   ));
   const verifyLatestPackage = options.verifyLatestPackage ?? verifyPublishedLatestPackage;
@@ -184,13 +139,13 @@ export async function publishScriptAssets(options: PublishScriptAssetsOptions): 
   }
 
   if (channel === 'prod' && !options.allowDirty) {
-    const gitStatus = await (options.getGitStatus ?? defaultGitStatus)();
+    const gitStatus = await (options.getGitStatus ?? (() => defaultGitStatus(environment)))();
     if (gitStatus.trim()) {
       throw new Error('Production script publishing requires a clean Git worktree. Use --allow-dirty to bypass.');
     }
   }
 
-  const gitSha = options.gitSha ?? await (options.getGitSha ?? defaultGitSha)();
+  const gitSha = options.gitSha ?? await (options.getGitSha ?? (() => defaultGitSha(environment)))();
   const releaseId = options.releaseId ?? createReleaseId(options.now?.() ?? new Date(), gitSha);
   const packageRoot = getScriptOutputPaths(options.outputRoot ?? scriptsAppRoot, channel).channelRoot;
   const files = readLocalPackageFiles(packageRoot);
@@ -606,17 +561,19 @@ function createReleaseId(date: Date, gitSha: string): string {
   return `${timestamp}-${gitSha.slice(0, 7)}`;
 }
 
-async function defaultGitStatus(): Promise<string> {
-  const { stdout } = await execFileAsync('git', ['status', '--porcelain'], { cwd: root });
+type Environment = Readonly<Record<string, string | undefined>>;
+
+async function defaultGitStatus(environment: Environment): Promise<string> {
+  const { stdout } = await execFileAsync('git', ['status', '--porcelain'], { cwd: root, env: { ...environment } as NodeJS.ProcessEnv });
   return stdout;
 }
 
-async function defaultGitSha(): Promise<string> {
-  const { stdout } = await execFileAsync('git', ['rev-parse', 'HEAD'], { cwd: root });
+async function defaultGitSha(environment: Environment): Promise<string> {
+  const { stdout } = await execFileAsync('git', ['rev-parse', 'HEAD'], { cwd: root, env: { ...environment } as NodeJS.ProcessEnv });
   return stdout.trim();
 }
 
-async function defaultUploadObject(bucket: string, upload: ScriptUpload): Promise<void> {
+async function defaultUploadObject(bucket: string, upload: ScriptUpload, environment: Environment): Promise<void> {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'daoyuan-script-r2-'));
   const tmpPath = path.join(tmpDir, path.basename(upload.key));
   try {
@@ -634,7 +591,7 @@ async function defaultUploadObject(bucket: string, upload: ScriptUpload): Promis
         '--cache-control',
         upload.cacheControl,
         '--remote',
-      ]),
+      ], environment),
       `upload ${upload.key}`,
     );
   } finally {
@@ -642,7 +599,7 @@ async function defaultUploadObject(bucket: string, upload: ScriptUpload): Promis
   }
 }
 
-async function defaultDownloadObject(bucket: string, key: string): Promise<Buffer> {
+async function defaultDownloadObject(bucket: string, key: string, environment: Environment): Promise<Buffer> {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'daoyuan-script-r2-'));
   const tmpPath = path.join(tmpDir, path.basename(key));
   try {
@@ -657,7 +614,7 @@ async function defaultDownloadObject(bucket: string, key: string): Promise<Buffe
           '--file',
           tmpPath,
           '--remote',
-        ]);
+        ], environment);
       },
       `download ${key}`,
     );
@@ -679,10 +636,10 @@ async function retryWranglerOperation<T>(
       lastError = error;
       const delayMs = WRANGLER_RETRY_DELAYS_MS[attempt];
       if (delayMs === undefined || !isTransientWranglerError(error)) break;
-      console.warn(pc.yellow(
+      console.warn(
         `[publish:script] Wrangler failed to ${description}; `
         + `retrying in ${delayMs}ms (${attempt + 1}/${WRANGLER_RETRY_DELAYS_MS.length})`,
-      ));
+      );
       await new Promise((resolve) => setTimeout(resolve, delayMs));
     }
   }
@@ -704,12 +661,13 @@ async function defaultPurgeLatestPrefix(
   channel: ScriptChannel,
   assetOrigin: string,
   zoneId: string | undefined,
+  environment: Environment,
 ): Promise<void> {
   if (!zoneId) {
     throw new Error('CDN purge requires --zone-id or CLOUDFLARE_ZONE_ID');
   }
 
-  const token = await readWranglerAuthToken();
+  const token = await readWranglerAuthToken({ repositoryRoot: root, environment });
   const prefix = createCloudflarePurgePrefix(assetOrigin, channel);
   const response = await fetch(`https://api.cloudflare.com/client/v4/zones/${zoneId}/purge_cache`, {
     method: 'POST',
@@ -730,64 +688,14 @@ async function defaultPurgeLatestPrefix(
   });
 }
 
-function execWrangler(args: string[]) {
+function execWrangler(args: string[], environment: Environment) {
   return execFileAsync(
     'pnpm',
     ['--filter', '@daoyuan/scripts', 'exec', 'wrangler', ...args],
-    { cwd: root },
+    { cwd: root, env: { ...environment } as NodeJS.ProcessEnv },
   );
-}
-
-function parseChannel(value: string): ScriptChannel {
-  if (value === 'prod' || value === 'preview') {
-    return value;
-  }
-  throw new Error(`Invalid channel: ${value}`);
-}
-
-function requiredChannel(value: unknown): string {
-  if (typeof value !== 'string' || value.length === 0) {
-    throw new Error('Script publishing requires --channel prod|preview');
-  }
-  return value;
-}
-
-function stringValue(
-  value: unknown,
-  fallback: string | undefined,
-): string | undefined {
-  return typeof value === 'string' ? value : fallback;
 }
 
 function normalizeOrigin(origin: string): string {
   return origin.replace(/\/+$/, '');
-}
-
-function printHelp(): void {
-  console.log(`${pc.bold('Usage:')}
-  pnpm publish:script --channel prod [--allow-dirty]
-  pnpm publish:script --channel preview --app-origin <preview-url>
-  pnpm publish:script --channel prod --promote <release-id>
-`);
-}
-
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  loadScriptsToolingEnv();
-  let args: PublishScriptArgs;
-  try {
-    args = parsePublishScriptArgs(process.argv.slice(2));
-  } catch (error) {
-    if (error instanceof Error) {
-      console.error(pc.red(`Error: ${error.message}`));
-      printHelp();
-      process.exitCode = 1;
-      process.exit();
-    }
-    throw error;
-  }
-
-  publishScriptAssets(args).catch((error: unknown) => {
-    console.error(error);
-    process.exitCode = 1;
-  });
 }

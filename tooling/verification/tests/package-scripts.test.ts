@@ -262,7 +262,6 @@ describe('monorepo operational safety', () => {
       'build:script',
       'generate:redis-scripts',
       'validate:catalog-versions',
-      'publish:script',
     ]) {
       expect(rootPackage.scripts).toHaveProperty(command);
     }
@@ -285,8 +284,10 @@ describe('monorepo operational safety', () => {
         'sync:script:cdn-cache', 'release:script:preview', 'release:script:prod',
         'deploy:wiki:check:preview', 'deploy:wiki:check:production',
         'deploy:notifications:check:preview', 'deploy:notifications:check:production', 'deploy:check-ip:check',
-        'validate:runtime-env',
+        'validate:runtime-env', 'sync:applause:waf', 'migrate:applause:global-limiter', 'publish:script',
+        'validate:agent-friendly',
         ...['preview', 'production'].flatMap((target) => [
+          `workshop:db:rebaseline:${target}`,
           `workshop:deploy:check:cloudflare:${target}`, `workshop:smoke:revalidation:${target}`,
           `workshop:sync:private-cors:${target}`, `workshop:sync:public-cors:${target}`,
           `workshop:bootstrap-admin:${target}`, `workshop:grant-moderator:${target}`, `workshop:grant-admin:${target}`,
@@ -294,7 +295,10 @@ describe('monorepo operational safety', () => {
       ],
       workshop: [
         'db:bootstrap-admin', 'db:grant-moderator', 'db:grant-admin', 'sync:artifact:waf', 'set:artifact:waf-emergency',
+        'db:verify-rebaseline:pg17',
         ...['preview', 'production'].flatMap((target) => [
+          `db:rebaseline:${target}`, `env:run:${target}`, `registry:adopt-current:${target}`,
+          `sync:script-review-sdk:${target}`,
           `deploy:check:cloudflare:${target}`, `smoke:revalidation:${target}`, `db:preflight:${target}`,
           `db:verify-remote:${target}`, `db:migrate:${target}`, `sync:script-review-lifecycle:${target}`,
           `sync:private-cors:${target}`, `sync:public-cors:${target}`,
@@ -302,11 +306,12 @@ describe('monorepo operational safety', () => {
       ],
       wiki: [
         'sentry:release:reconcile', 'sync:site:waf', 'validate:runtime-env',
+        'sync:applause:waf', 'migrate:applause:global-limiter', 'upload:fonts', 'validate:agent-friendly',
         ...['preview', 'production'].flatMap((target) => [`cf:check:${target}`, `cf:rollback:${target}`]),
       ],
       notifications: ['cf:check:preview', 'cf:check:production'],
       checkIp: ['cf:check'],
-      scripts: ['sync:script:cdn-cache', 'release:script:preview', 'release:script:prod'],
+      scripts: ['sync:script:cdn-cache', 'release:script:preview', 'release:script:prod', 'publish:script'],
       data: ['sync:images:r2', 'sync:image:clean'],
       responseStore: ['retention'],
     } as const;
@@ -381,7 +386,7 @@ describe('monorepo operational safety', () => {
     }
   });
 
-  it('keeps CDN writes behind explicit release commands', () => {
+  it('keeps CDN writes behind the daoyuan CLI', () => {
     const externalWriteCommands = Object.entries(scriptsPackage.scripts ?? {})
       .filter(([, command]) => (
         command.includes('publish-script-assets')
@@ -391,7 +396,7 @@ describe('monorepo operational safety', () => {
       .map(([name]) => name)
       .sort();
 
-    expect(externalWriteCommands).toEqual(['publish:script']);
+    expect(externalWriteCommands).toEqual([]);
     for (const name of ['build', 'build:script', 'build:test-assets', 'dev', 'preview']) {
       expect(scriptsPackage.scripts?.[name] ?? '').not.toMatch(
         /publish-script-assets|release-script-assets/u,

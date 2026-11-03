@@ -63,7 +63,7 @@ export function resolveWorkshopMigrationConnection(
   });
 }
 
-export function loadWorkshopMigrationConnection(
+function loadWorkshopMigrationConnection(
   variableName: WorkshopMigrationEnvironmentVariable,
 ): WorkshopMigrationConnection {
   const { combinedEnv } = loadEnvConfig(

@@ -13,7 +13,6 @@
     "build:data": "pnpm --filter @daoyuan/card-data validate:version-artifacts && pnpm --filter @daoyuan/data build:data",
     "build:script": "tsx tooling/build/build-script-assets.ts",
     "build:test-assets": "tsx tooling/build/build-zone-assets.ts",
-    "publish:script": "tsx tooling/release/publish-script-assets.ts",
     "test:e2e:streaming-perf": "playwright test -c e2e/streaming/playwright.config.ts",
     "preview": "next start --hostname 127.0.0.1 --port 3002",
     "typecheck": "tsrs -p tsconfig.json --noEmit && tsrs -p tsconfig.test.json --noEmit",

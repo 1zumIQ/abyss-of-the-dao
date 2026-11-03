@@ -865,7 +865,7 @@ step needs its own authorization.
    Billing, insert the `providers` and `agent` rows into
    `WorkshopScriptReviewSettings` and set any `SCRIPT_REVIEW_AGENT_KEY_*`
    Worker secret or Secrets Store secret (a store secret also needs its binding
-   in the environment's `secrets_store_secrets`), then run `sync:script-review-sdk:<environment> <commit> --apply` and set `sdk_revision` to that commit.
+   in the environment's `secrets_store_secrets`), then run `daoyuan storage review-sdk publish --target <environment> --commit <commit> --apply` and set `sdk_revision` to that commit.
 6. Run `daoyuan storage lifecycle sync --target <environment>`, then again with `--apply`.
 7. Turn the key on (Preview first) and submit a script-bearing package: its
    attempt should settle with a report, and its review page should show it.

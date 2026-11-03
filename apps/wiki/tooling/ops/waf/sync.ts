@@ -7,7 +7,7 @@ import {
   type CloudflareWafSyncSummary,
 } from '@daoyuan/cloudflare-waf/sync';
 
-import { applauseCloudflareWafScope } from '../../applause/sync-applause-firewall';
+import { applauseCloudflareWafScope } from '../../applause/cloudflare-waf-rules';
 import { siteCloudflareWafScope, WIKI_PACKAGE_FILTER } from '../../firewall/sync-site-firewall';
 
 const scopes = { site: siteCloudflareWafScope, applause: applauseCloudflareWafScope } as const;

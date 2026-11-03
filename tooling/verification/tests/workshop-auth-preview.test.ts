@@ -10,7 +10,7 @@ import {
   type ChildResult,
   type PreviewProcess,
   type RunEvent,
-} from '../../../tooling/dev/run-workshop-vinext-auth-preview';
+} from '../../dev/run-workshop-vinext-auth-preview';
 
 function fixtureProcess(
   label: string,

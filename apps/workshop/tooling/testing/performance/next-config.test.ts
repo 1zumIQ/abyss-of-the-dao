@@ -17,7 +17,7 @@ type WorkshopNextConfigModule = Readonly<{
 }>;
 
 async function importNextConfig(label: string): Promise<WorkshopNextConfigModule> {
-  const url = new URL('../../next.config.mjs', import.meta.url);
+  const url = new URL('../../../next.config.mjs', import.meta.url);
   url.searchParams.set('build-trust-test', `${label}-${Date.now()}-${Math.random()}`);
   return import(url.href) as Promise<WorkshopNextConfigModule>;
 }

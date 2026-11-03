@@ -1,20 +1,16 @@
 import {
   canonicalizeFirewallRule,
-  firewallPreservationFingerprint as sharedFirewallPreservationFingerprint,
   firewallRuleFingerprint as sharedFirewallRuleFingerprint,
-  rawFirewallFingerprint,
-  type FirewallConfiguration,
   type FirewallCondition,
   type FirewallRule,
   type FirewallRuleUpdate,
 } from '@daoyuan/cloudflare-waf/fingerprint';
 
 export type {
-  FirewallConfiguration,
   FirewallRule,
   FirewallRuleUpdate,
 };
-export { canonicalizeFirewallRule, rawFirewallFingerprint };
+export { canonicalizeFirewallRule };
 
 const DEPLOYED_ENVIRONMENTS: FirewallCondition = {
   type: 'environment',
@@ -116,21 +112,8 @@ export const APPLAUSE_FIREWALL_RULES: FirewallRule[] = [
   },
 ];
 
-export const APPLAUSE_FIREWALL_RULE_NAMES = new Set(
-  APPLAUSE_FIREWALL_RULES.map((rule) => rule.name),
-);
-
-export function firewallRuleFingerprint(rule: FirewallRule): string {
+function firewallRuleFingerprint(rule: FirewallRule): string {
   return sharedFirewallRuleFingerprint(rule);
-}
-
-export function firewallPreservationFingerprint(
-  config: FirewallConfiguration,
-): string {
-  return sharedFirewallPreservationFingerprint(
-    config,
-    APPLAUSE_FIREWALL_RULE_NAMES,
-  );
 }
 
 export function planApplauseFirewallRules(currentRules: FirewallRule[]): {
