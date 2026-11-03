@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { createHash } from 'node:crypto';
+import { describe, expect, it, vi } from 'vitest';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 
 import type { EntryContentResolver } from '@daoyuan/domain/entry-content/resource';
@@ -6,9 +7,11 @@ import type { EntryContentResolver } from '@daoyuan/domain/entry-content/resourc
 import { submissionContentCodec } from './content';
 import {
   collectLegacyEntryContentMarkers,
+  frozenRecordIdentityMatches,
   legacyEntryContentMarker,
   normalizeLegacyEntryContentRecord,
   reconstructLegacyEntryContentRecord,
+  verifyLegacyEntryContentRecord,
 } from './legacy-entry-content-storage';
 import { packageReleaseAuthoringSnapshotCodec } from './published-authoring-snapshot';
 
@@ -48,6 +51,11 @@ function marked<Value extends { data: object }>(record: Value, path: (data: neve
     content: legacyEntryContentMarker(source, { name: '示例正则', enabled: true, localId: regexId }),
   };
   return copy;
+}
+
+function identify(value: unknown) {
+  const canonical = requireCanonicalJson(value);
+  return { sha256: createHash('sha256').update(canonical).digest('hex'), payloadBytes: Buffer.byteLength(canonical) };
 }
 
 const resolver: EntryContentResolver = {
@@ -94,5 +102,24 @@ describe('legacy entry content storage', () => {
     expect(decoded.data.content.data.entries[entryId]).toMatchObject({
       source: { kind: 'inherited_release', releaseId, privateObjectId: source.privateObjectId },
     });
+  });
+
+  it('reads marked records through the current codecs without fetching', () => {
+    const read = vi.fn(resolver.read);
+    const decoded = submissionContentCodec.decode(markedContent);
+
+    expect(decoded.data.entries[entryId]).toMatchObject({ type: 'regex', source: { kind: 'draft_private', ...source } });
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  it('defers a marked record identity to full readers and verifies its reconstruction', async () => {
+    const recorded = identify(frozenContentV1);
+
+    expect(frozenRecordIdentityMatches(markedContent, identify(markedContent), recorded)).toBe(true);
+    expect(frozenRecordIdentityMatches(frozenContentV1, identify(markedContent), recorded)).toBe(false);
+    await expect(verifyLegacyEntryContentRecord(markedContent, recorded, resolver, identify)).resolves.toBe(true);
+    await expect(verifyLegacyEntryContentRecord(markedContent, recorded, {
+      read: async () => ({ contentVersion: 1, type: 'regex', content: { ...regexContent, replaceString: '$2' } }) as never,
+    }, identify)).resolves.toBe(false);
   });
 });

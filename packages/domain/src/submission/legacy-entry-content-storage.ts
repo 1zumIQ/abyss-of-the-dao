@@ -192,3 +192,45 @@ export function normalizeLegacyEntryContentRecord(
     },
   };
 }
+
+/**
+ * Reads a stored record for the current codec: a marked frozen record becomes
+ * its current-version projection; any other value is returned unchanged.
+ */
+export function readLegacyEntryContentRecord(location: LegacyEntryContentRecordLocation, stored: unknown): unknown {
+  return hasLegacyEntryContentMarkers(stored) ? normalizeLegacyEntryContentRecord(location, stored) : stored;
+}
+
+export type FrozenRecordIdentity = Readonly<{ sha256: string; payloadBytes: number }>;
+
+/**
+ * Narrow-read identity check of a frozen record. A marked record keeps the
+ * recorded identity of its original value, which only reconstruction can
+ * match: narrow readers accept its marker form (frozen rows are immutable and
+ * decoding still validates the structure); full readers check it with
+ * `verifyLegacyEntryContentRecord`.
+ */
+export function frozenRecordIdentityMatches(
+  stored: unknown,
+  actual: FrozenRecordIdentity,
+  recorded: FrozenRecordIdentity,
+): boolean {
+  return (actual.sha256 === recorded.sha256 && actual.payloadBytes === recorded.payloadBytes)
+    || hasLegacyEntryContentMarkers(stored);
+}
+
+/**
+ * Full-read identity check of a marked record: its original value is
+ * reconstructed and checked against the recorded identity. An unmarked record
+ * needs no reconstruction; `frozenRecordIdentityMatches` already checked it.
+ */
+export async function verifyLegacyEntryContentRecord(
+  stored: unknown,
+  recorded: FrozenRecordIdentity,
+  resolver: EntryContentResolver,
+  identify: (value: unknown) => FrozenRecordIdentity,
+): Promise<boolean> {
+  if (!hasLegacyEntryContentMarkers(stored)) return true;
+  const actual = identify(await reconstructLegacyEntryContentRecord(stored, resolver));
+  return actual.sha256 === recorded.sha256 && actual.payloadBytes === recorded.payloadBytes;
+}

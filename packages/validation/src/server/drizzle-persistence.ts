@@ -16,6 +16,7 @@ import {
   type ValidationAssetSourceV1,
   type StoredValidationSnapshotData,
 } from '@daoyuan/domain/submission/validation-snapshot';
+import { hasLegacyEntryContentMarkers } from '@daoyuan/domain/submission/legacy-entry-content-storage';
 import {
   workshopAuthoringDrafts,
   workshopDraftPrivateImageReferences,
@@ -896,6 +897,9 @@ export function createDrizzleWorkshopValidationPersistence(
         snapshotHash: snapshotRow.snapshotHash,
         rulesetVersion: run.rulesetVersion,
         snapshot,
+        legacySnapshot: hasLegacyEntryContentMarkers(snapshotRow.contentEnvelope)
+          ? { envelope: snapshotRow.contentEnvelope, sha256: snapshotRow.snapshotHash, payloadBytes: snapshotRow.payloadBytes }
+          : null,
         attemptCount: claimed.attemptCount,
         canRetry: claimed.attemptCount < WORKSHOP_VALIDATION_MAX_ATTEMPTS,
         deadlineAt: run.deadlineAt,

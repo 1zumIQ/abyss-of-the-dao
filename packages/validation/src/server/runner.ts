@@ -31,9 +31,15 @@ import {
 } from '@daoyuan/domain/submission/validation-snapshot';
 
 import { deepFreeze } from './deep-freeze';
-import { EntryContentUnavailableError } from '@daoyuan/assets/server/entry-content-read-operations';
+import type { LegacyValidationSnapshot } from './persistence';
+import {
+  EntryContentIntegrityError,
+  EntryContentUnavailableError,
+} from '@daoyuan/assets/server/entry-content-read-operations';
 import type { EntryContentResolver } from '@daoyuan/domain/entry-content/resource';
+import { verifyLegacyEntryContentRecord } from '@daoyuan/domain/submission/legacy-entry-content-storage';
 import { materializeValidationSnapshot } from '@daoyuan/domain/submission/materialize';
+import { canonicalJsonIdentity } from '@daoyuan/schema/canonical-json-identity';
 
 const validationExecutionIdentitySchemaV1 = z.strictObject({
   validationRunId: z.uuidv7(),
@@ -129,6 +135,8 @@ type RunValidationRulesetInput = Readonly<{
   /** The stored snapshot; rules read it materialized through `entryContent`. */
   snapshot: StoredValidationSnapshotData;
   snapshotHash: string;
+  /** A marked frozen snapshot's stored form; its reconstruction must match its identity. */
+  legacySnapshot?: LegacyValidationSnapshot | null;
   registry: Ruleset<ValidationSnapshotDataV3, ValidationRuleFindingV1>;
   /** Reads this run's Regex/script resources once each. */
   entryContent: EntryContentResolver;
@@ -209,6 +217,14 @@ export async function runValidationRuleset(
   // bytes that fail their identity or contract will not.
   let materialized: ValidationSnapshotDataV3;
   try {
+    if (input.legacySnapshot && !await verifyLegacyEntryContentRecord(
+      input.legacySnapshot.envelope,
+      input.legacySnapshot,
+      input.entryContent,
+      canonicalJsonIdentity,
+    )) {
+      throw new EntryContentIntegrityError('Frozen validation snapshot does not match its recorded identity');
+    }
     materialized = await materializeValidationSnapshot(input.snapshot, input.entryContent);
   } catch (error) {
     const retryable = error instanceof EntryContentUnavailableError;

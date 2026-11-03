@@ -23,6 +23,7 @@ import {
   submissionContentCodec,
   type StoredSubmissionContentData,
 } from '@daoyuan/domain/submission/content';
+import { frozenRecordIdentityMatches } from '@daoyuan/domain/submission/legacy-entry-content-storage';
 import {
   validationAssetSourceSchemaV1,
   type ValidationAssetSourceV1,
@@ -141,11 +142,11 @@ async function readFrozenSubmissionContent(
   ) return failure('data_integrity');
 
   try {
-    const identity = publicationCanonicalIdentity(submission.contentEnvelope);
-    if (
-      submission.contentHash !== identity.sha256
-      || submission.payloadBytes !== identity.payloadBytes
-    ) return failure('data_integrity');
+    if (!frozenRecordIdentityMatches(
+      submission.contentEnvelope,
+      publicationCanonicalIdentity(submission.contentEnvelope),
+      { sha256: submission.contentHash, payloadBytes: submission.payloadBytes },
+    )) return failure('data_integrity');
     const data = submissionContentCodec.decode(submission.contentEnvelope).data;
     if (
       data.package.id !== publication.packageId

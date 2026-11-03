@@ -51,6 +51,7 @@ import {
   type ValidationSnapshotDataV3,
 } from './validation-snapshot';
 import { submissionReleasedEntry } from './kinds';
+import { readLegacyEntryContentRecord } from './legacy-entry-content-storage';
 
 const SubmissionContentSchemaVersion = 4 as const;
 const SubmissionReviewQueueSummarySchemaVersion = 1 as const;
@@ -278,17 +279,21 @@ export const legacySubmissionContentCodecV3 = createVersionedEnvelopeCodec({
 
 /**
  * Reads v1–v4. Shipped content without Regex/script entries reads as current;
- * shipped inline Regex/script content fails closed.
+ * shipped inline Regex/script content fails closed, and its marked storage form
+ * reads as references to the resources that hold the moved bodies.
  */
 export const submissionContentCodec = createVersionedEnvelopeCodec({
   schemaVersion: SubmissionContentSchemaVersion,
   dataSchema: storedSubmissionContentDataSchema,
-  persistedSchema: z.union([
-    submissionContentEnvelopeSchemaV1,
-    submissionContentEnvelopeSchemaV2,
-    submissionContentEnvelopeSchemaV3,
-    submissionContentEnvelopeSchemaV4,
-  ]),
+  persistedSchema: z.preprocess(
+    (stored) => readLegacyEntryContentRecord('submission_content', stored),
+    z.union([
+      submissionContentEnvelopeSchemaV1,
+      submissionContentEnvelopeSchemaV2,
+      submissionContentEnvelopeSchemaV3,
+      submissionContentEnvelopeSchemaV4,
+    ]),
+  ),
   migrate: (persisted): StoredSubmissionContentData => {
     if (persisted.schemaVersion === 4) {
       return {

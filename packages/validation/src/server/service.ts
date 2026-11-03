@@ -244,6 +244,7 @@ export function createWorkshopValidationService<Transaction>(
             snapshotId: activeClaim.snapshotId,
             snapshot: activeClaim.snapshot,
             snapshotHash: activeClaim.snapshotHash,
+            legacySnapshot: activeClaim.legacySnapshot,
             registry: options.registry,
             entryContent: options.createEntryContentResolver(activeClaim.snapshot.packageRecordId),
           }, {
