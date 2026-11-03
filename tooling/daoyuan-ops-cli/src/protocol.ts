@@ -10,6 +10,8 @@ export type WorkerStart = Readonly<{
   runDirectory: string;
   timeoutMs: number;
   secretInput?: string;
+  /** Load and compare the implementation with its registered contract instead of running it. */
+  probe?: Readonly<{ inputSchema: string; mutating: boolean }>;
 }>;
 
 export type WorkerMessage =
