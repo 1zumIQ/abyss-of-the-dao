@@ -51,10 +51,12 @@ Build API credentials authenticate the build uploader/deployer and remain separa
 
 Runtime variables/bindings follow app Wrangler/environment/deploy ownership. Build variables cannot silently override runtime secrets or cross environment. Preview build/upload receives Preview-only inputs even for unrelated branches; Production config belongs only to exact production trigger. Public keys/config are distinct from secrets; credentials/HMAC/keyring never enter source/output/comment/URL/logs. Exact variable inventory comes from checked-in deployment contracts.
 
-Workshop Preview's two triggers additionally receive the remote-cache URL,
-namespace, bearer secret and artifact-signature secret. Only Workers Builds
-admit these credentials; local development and GitHub CI retain their existing
-local caches. The [cache runbook](../operations/workers-build-cache.md) owns
+All six Wiki/Workshop triggers receive the remote-cache URL, namespace, bearer
+secret and shared artifact-signature secret. PR branches and `dev-cf` share the
+Preview namespace; `main-cf` uses the Production namespace. Target and App build
+inputs remain part of each compilation hash. Only Workers Builds admit these
+credentials; local development and GitHub CI retain their existing local caches.
+The [cache runbook](../operations/workers-build-cache.md) owns
 scope, isolation, compiled outputs, invalidation, retention and acceptance.
 
 ## Version, deployment, and branch lifecycle
