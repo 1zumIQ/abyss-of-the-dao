@@ -81,38 +81,74 @@ export function wranglerArguments(target: DeploymentTarget, action: DeploymentAc
   ];
 }
 
-async function readDeploymentInput(target: DeploymentTarget): Promise<DeploymentInput> {
-  const inputPath = resolve(projectRoot, `.env.cloudflare.${target}`);
+/** Path of the untracked deployment input for one target. */
+export function notificationDeploymentInputPath(target: DeploymentTarget, root = projectRoot): string {
+  return resolve(root, `.env.cloudflare.${target}`);
+}
+
+export function notificationWorkerName(target: DeploymentTarget): string {
+  return target === 'preview' ? 'daoyuan-notifications-preview' : 'daoyuan-notifications';
+}
+
+async function readDeploymentInput(target: DeploymentTarget, root: string): Promise<DeploymentInput> {
+  const inputPath = notificationDeploymentInputPath(target, root);
   await access(inputPath, constants.R_OK).catch(() => {
     throw new Error(`Missing untracked deployment input: ${inputPath}`);
   });
   return parseDeploymentInput(target, parseDotenv(await readFile(inputPath, 'utf8')));
 }
 
-async function readWranglerConfig(): Promise<WranglerConfig> {
+async function readWranglerConfig(root: string): Promise<WranglerConfig> {
   const errors: Array<{ error: number; offset: number; length: number }> = [];
-  const config = parseJsonc(await readFile(resolve(projectRoot, 'wrangler.jsonc'), 'utf8'), errors, { allowTrailingComma: true }) as WranglerConfig;
+  const config = parseJsonc(await readFile(resolve(root, 'wrangler.jsonc'), 'utf8'), errors, { allowTrailingComma: true }) as WranglerConfig;
   if (errors.length > 0 || !config || typeof config !== 'object') throw new Error('Wrangler config is invalid.');
   return config;
+}
+
+export type NotificationWranglerOptions = Readonly<{
+  environment: Readonly<NodeJS.ProcessEnv>;
+  runCommand: typeof runCommand;
+  /** Notification Worker workspace root; defaults to this module's workspace. */
+  projectRoot?: string;
+}>;
+
+export type NotificationWranglerResult = Readonly<{
+  target: DeploymentTarget;
+  action: DeploymentAction;
+  worker: string;
+  /** Bundle directory a `check` writes. */
+  outdir?: string;
+}>;
+
+/** Deploys, or with `check` dry-runs, the Worker with `.env.cloudflare.<target>` from the workspace. */
+export async function runNotificationWrangler(
+  target: DeploymentTarget,
+  action: DeploymentAction,
+  options: NotificationWranglerOptions,
+): Promise<NotificationWranglerResult> {
+  const root = options.projectRoot ?? projectRoot;
+  const input = await readDeploymentInput(target, root);
+  const config = materializeWranglerConfig(target, await readWranglerConfig(root), input, root);
+
+  const directory = await mkdtemp(join(tmpdir(), 'daoyuan-wrangler-'));
+  try {
+    await writeFile(join(directory, 'wrangler.json'), `${JSON.stringify(config, null, 2)}\n`, { encoding: 'utf8', mode: 0o600 });
+    await options.runCommand(resolve(root, 'node_modules/.bin/wrangler'), wranglerArguments(target, action, directory, root), {
+      cwd: root,
+      // Wrangler prints plaintext vars in its binding table at the default log level.
+      environment: { ...options.environment, WRANGLER_LOG: 'error', WRANGLER_LOG_PATH: join(tmpdir(), 'daoyuan-wrangler-logs') },
+    });
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+  const result = { target, action, worker: notificationWorkerName(target) };
+  return action === 'check' ? { ...result, outdir: resolve(root, 'dist') } : result;
 }
 
 async function main(): Promise<void> {
   const target = deploymentTargetSchema.parse(process.argv[2]);
   const action = actionSchema.parse(process.argv[3]);
-  const input = await readDeploymentInput(target);
-  const config = materializeWranglerConfig(target, await readWranglerConfig(), input);
-
-  const directory = await mkdtemp(join(tmpdir(), 'daoyuan-wrangler-'));
-  try {
-    await writeFile(join(directory, 'wrangler.json'), `${JSON.stringify(config, null, 2)}\n`, { encoding: 'utf8', mode: 0o600 });
-    await runCommand(resolve(projectRoot, 'node_modules/.bin/wrangler'), wranglerArguments(target, action, directory), {
-      cwd: projectRoot,
-      // Wrangler prints plaintext vars in its binding table at the default log level.
-      environment: { ...process.env, WRANGLER_LOG: 'error', WRANGLER_LOG_PATH: join(tmpdir(), 'daoyuan-wrangler-logs') },
-    });
-  } finally {
-    await rm(directory, { recursive: true, force: true });
-  }
+  await runNotificationWrangler(target, action, { environment: process.env, runCommand });
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

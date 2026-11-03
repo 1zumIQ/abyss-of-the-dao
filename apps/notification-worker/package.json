@@ -3,6 +3,9 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "exports": {
+    "./ops/*": "./tooling/ops/*.ts"
+  },
   "scripts": {
     "dev": "pnpm dev:cloudflare",
     "dev:cloudflare": "wrangler dev --env preview --local --ip 127.0.0.1 --port ${DAOYUAN_NOTIFICATIONS_PORT:-3004} --env-file ../wiki/.env.local --var DAOYUAN_ENVIRONMENT:development --var DAOYUAN_AUTH_ORIGIN:${DAOYUAN_AUTH_ORIGIN:-http://127.0.0.1:3000}",
