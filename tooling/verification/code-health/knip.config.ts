@@ -136,6 +136,10 @@ const config: KnipConfig = {
     'tooling/cli': {
       entry: ['module-boundaries.ts'],
     },
+    'tooling/daoyuan-ops-cli': {
+      // The operation worker imports CLI-owned operations by module URL.
+      entry: ['src/operations/*/*.ts'],
+    },
     'tooling/dev': {
       entry: ['error-pages/next-stubs.tsx'],
     },

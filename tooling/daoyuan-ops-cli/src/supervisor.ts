@@ -1,0 +1,255 @@
+import { fork } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { join, resolve } from 'node:path';
+import { finished } from 'node:stream/promises';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+import type { OperationReference, OperationResult, StepRecord } from '@daoyuan/cli/operation';
+
+import { commandHelp, commandList, commandSchema } from './describe';
+import type { Envelope } from './envelope';
+import { flagName, flagValue, parseFlags, renderCommandLine, renderReference } from './flags';
+import type { WorkerMessage, WorkerStart } from './protocol';
+import type { CommandDefinition, CommandRegistry, OperationBinding } from './registry';
+import { commandName, commandsUnder, resolveCommand, selectBinding } from './registry';
+import { createRunDirectory, redactingLines } from './run-directory';
+import { readSecretStdin } from './stdin';
+
+/**
+ * Resolves argv to a command, answers `--help` and `schema` from contracts,
+ * and runs everything else in an operation worker, turning its messages into
+ * exactly one envelope. Never throws for operation or usage failures.
+ */
+export type CliOptions = Readonly<{
+  registry: CommandRegistry;
+  repositoryRoot: string;
+  environment: Readonly<Record<string, string | undefined>>;
+  stdin: NodeJS.ReadableStream & { isTTY?: boolean };
+  now?: () => Date;
+}>;
+
+const KILL_GRACE_MS = 5_000;
+const WORKER_ENTRY = fileURLToPath(new URL('./worker.ts', import.meta.url));
+const TSX_LOADER = pathToFileURL(createRequire(import.meta.url).resolve('tsx')).href;
+
+type Clock = Readonly<{ startedAt: string; elapsed: () => number }>;
+
+function startClock(now: () => Date): Clock {
+  const started = now();
+  return { startedAt: started.toISOString(), elapsed: () => now().getTime() - started.getTime() };
+}
+
+function passed(command: string, clock: Clock, data: unknown): Envelope {
+  return { command, status: 'passed', startedAt: clock.startedAt, durationMs: clock.elapsed(), steps: [], data };
+}
+
+function usageFailure(
+  command: string,
+  clock: Clock,
+  reason: string,
+  options: Readonly<{ missing?: readonly string[]; debugCommand?: string }> = {},
+): Envelope {
+  return {
+    command,
+    status: 'failed',
+    startedAt: clock.startedAt,
+    durationMs: clock.elapsed(),
+    steps: [{ name: 'parse-arguments', status: 'failed', durationMs: 0, detail: reason }],
+    failedStep: 'parse-arguments',
+    reason,
+    debugCommand: options.debugCommand ?? 'daoyuan schema',
+    ...(options.missing?.length ? { missing: options.missing } : {}),
+  };
+}
+
+function positional(tokens: readonly string[]): string[] {
+  const end = tokens.findIndex((token) => token.startsWith('-'));
+  return [...(end === -1 ? tokens : tokens.slice(0, end))];
+}
+
+function describeSchema(registry: CommandRegistry, tokens: readonly string[], clock: Clock): Envelope {
+  const path = positional(tokens);
+  const exact = registry.find((command) => command.path.join(' ') === path.join(' '));
+  if (exact) return passed('daoyuan schema', clock, commandSchema(exact));
+  const below = commandsUnder(registry, path);
+  if (below.length > 0) return passed('daoyuan schema', clock, { commands: commandList(below) });
+  return usageFailure('daoyuan schema', clock, `Unknown command ${commandName(path)}`);
+}
+
+export async function runCli(argv: readonly string[], options: CliOptions): Promise<Envelope> {
+  const now = options.now ?? (() => new Date());
+  const clock = startClock(now);
+  const tokens = argv.filter((token) => token !== '--json');
+  const help = tokens.includes('--help') || tokens.includes('-h');
+
+  if (tokens[0] === 'schema') return describeSchema(options.registry, tokens.slice(1), clock);
+
+  const command = resolveCommand(options.registry, tokens);
+  if (!command) {
+    const path = positional(tokens);
+    const below = commandsUnder(options.registry, path);
+    if (below.length > 0 && (help || path.length === tokens.length)) {
+      return passed(commandName(path), clock, { commands: commandList(below) });
+    }
+    return usageFailure(commandName(path), clock, `Unknown command ${commandName(path)}`);
+  }
+
+  const name = commandName(command.path);
+  const flags = tokens.slice(command.path.length);
+  const schemaCommand = `daoyuan schema ${command.path.join(' ')}`;
+  const selected = command.selector === undefined ? undefined : flagValue(flags, command.selector);
+  const binding = selectBinding(command, selected);
+  if (help) return passed(name, clock, commandHelp(command, binding));
+  if (!binding) {
+    const flag = flagName(command.selector!);
+    return usageFailure(name, clock, `${flag}: ${selected === undefined ? 'Required' : `Unsupported value ${selected}`}`, {
+      missing: [flag],
+      debugCommand: schemaCommand,
+    });
+  }
+
+  const parsed = parseFlags(flags, binding.contract.input);
+  if (!parsed.ok) {
+    return usageFailure(name, clock, parsed.issues.map((issue) => `${issue.flag}: ${issue.message}`).join('; '), {
+      missing: parsed.issues.map((issue) => issue.flag),
+      debugCommand: schemaCommand,
+    });
+  }
+
+  let secretInput: string | undefined;
+  if (binding.contract.stdin === 'secret') {
+    try {
+      secretInput = await readSecretStdin(options.stdin, { maxBytes: 8192, timeoutMs: 5_000 });
+    } catch (error) {
+      return usageFailure(name, clock, (error as Error).message, { missing: ['stdin'], debugCommand: schemaCommand });
+    }
+  }
+
+  return superviseOperation(command, binding, parsed.input, { ...options, now, clock, secretInput });
+}
+
+async function superviseOperation(
+  command: CommandDefinition,
+  binding: OperationBinding,
+  input: Readonly<Record<string, unknown>>,
+  options: CliOptions & Readonly<{ now: () => Date; clock: Clock; secretInput?: string }>,
+): Promise<Envelope> {
+  const { contract } = binding;
+  const name = commandName(command.path);
+  const invocation = renderCommandLine(command.path, contract, input);
+  const run = await createRunDirectory({
+    repositoryRoot: options.repositoryRoot,
+    environment: options.environment,
+    path: command.path,
+    now: options.now(),
+    metadata: { command: invocation, operation: contract.id, mutating: contract.mutating, startedAt: options.clock.startedAt },
+  });
+
+  const workspaceRoot = resolve(options.repositoryRoot, contract.runtime.workspace);
+  const tsconfig = join(workspaceRoot, 'tsconfig.json');
+  const child = fork(WORKER_ENTRY, [], {
+    cwd: workspaceRoot,
+    detached: true,
+    env: { ...options.environment, ...(existsSync(tsconfig) ? { TSX_TSCONFIG_PATH: tsconfig } : {}) },
+    execArgv: [
+      '--import',
+      TSX_LOADER,
+      ...(contract.runtime.conditions ?? []).map((condition) => `--conditions=${condition}`),
+    ],
+    stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
+  });
+  const outputs = [child.stdout!.pipe(redactingLines('stdout')), child.stderr!.pipe(redactingLines('stderr'))];
+  for (const output of outputs) output.pipe(run.log, { end: false });
+  const logged = Promise.all(outputs.map((output) => finished(output)));
+
+  const steps = new Map<string, StepRecord>();
+  let stepDebug: OperationReference | undefined;
+  let message: Extract<WorkerMessage, { type: 'result' }> | undefined;
+  let interruption: string | undefined;
+
+  child.on('message', (event: WorkerMessage) => {
+    if (event.type === 'step-start') {
+      steps.set(event.name, { name: event.name, status: 'failed', durationMs: 0, detail: 'Step did not finish' });
+    } else if (event.type === 'step') {
+      steps.set(event.record.name, event.record);
+      if (event.debug && !stepDebug && event.record.status !== 'passed' && event.record.status !== 'skipped') {
+        stepDebug = event.debug;
+      }
+    } else {
+      message = event;
+    }
+  });
+
+  const killGroup = () => {
+    try {
+      if (child.pid !== undefined) process.kill(-child.pid, 'SIGKILL');
+    } catch {
+      // The process group already exited.
+    }
+  };
+  const stop = (reason: string) => {
+    interruption ??= reason;
+    killGroup();
+  };
+  const deadline = setTimeout(() => stop(`Deadline of ${contract.timeoutMs} ms exceeded`), contract.timeoutMs + KILL_GRACE_MS);
+  const onSignal = () => stop('Interrupted');
+  process.once('SIGINT', onSignal);
+  process.once('SIGTERM', onSignal);
+
+  const start: WorkerStart = {
+    type: 'start',
+    implementation: binding.implementation,
+    operationId: contract.id,
+    input,
+    repositoryRoot: options.repositoryRoot,
+    runDirectory: run.path,
+    timeoutMs: contract.timeoutMs,
+    ...(options.secretInput === undefined ? {} : { secretInput: options.secretInput }),
+  };
+  const exit = await new Promise<number | null>((resolvePromise) => {
+    child.once('error', () => resolvePromise(null));
+    child.once('exit', (code) => resolvePromise(code));
+    child.send(start);
+  });
+  clearTimeout(deadline);
+  // Descendants that outlive the worker would hold the log pipes open.
+  killGroup();
+  process.off('SIGINT', onSignal);
+  process.off('SIGTERM', onSignal);
+  await logged.catch(() => undefined);
+  run.log.end();
+  await finished(run.log).catch(() => undefined);
+
+  const result: OperationResult = interruption
+    ? { status: 'failed', reason: interruption }
+    : message
+      ? (message.result.status === 'passed' && message.exitCode
+        ? { ...message.result, status: 'failed', reason: `Operation set exit code ${message.exitCode}` }
+        : message.result)
+      : { status: 'failed', reason: `Operation worker exited with code ${exit ?? 'unknown'} before reporting a result` };
+
+  const recorded = [...steps.values()];
+  const failedStep = recorded.find((step) => step.status !== 'passed' && step.status !== 'skipped')?.name;
+  const debug = message?.debug ?? stepDebug;
+  const debugCommand = result.status === 'passed'
+    ? undefined
+    : (debug ? renderReference(options.registry, debug) : undefined) ?? invocation;
+
+  return {
+    command: name,
+    status: result.status,
+    runId: run.id,
+    startedAt: options.clock.startedAt,
+    durationMs: options.clock.elapsed(),
+    steps: recorded,
+    ...(failedStep ? { failedStep } : {}),
+    ...(result.reason ? { reason: result.reason } : {}),
+    ...(debugCommand ? { debugCommand } : {}),
+    ...(message?.missing?.length ? { missing: message.missing } : {}),
+    logPath: run.logPath,
+    ...(result.artifactPath ? { artifactPath: result.artifactPath } : {}),
+    ...(result.diffPath ? { diffPath: result.diffPath } : {}),
+    ...(result.data === undefined ? {} : { data: result.data }),
+  };
+}
