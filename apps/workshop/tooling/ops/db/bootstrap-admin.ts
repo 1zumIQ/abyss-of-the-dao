@@ -1,8 +1,13 @@
+import { safeFailureCode } from '@daoyuan/cli/failure';
 import { defineOperation, failed } from '@daoyuan/cli/operation';
 
 import { runWorkshopBootstrapAdminCli } from '../../identity/bootstrap-admin';
 import { dbBootstrapAdminContract } from './contract';
-import { checkWorkshopAdministratorTarget, workshopDatabaseEnvironment, workshopFailureCode } from './environment';
+import {
+  checkWorkshopAdministratorTarget,
+  WORKSHOP_FAILURE_CODE,
+  workshopDatabaseEnvironment,
+} from './environment';
 
 export default defineOperation(dbBootstrapAdminContract, async ({ target, publisherId, apply }, context) => {
   const environment = await context.steps.run(
@@ -10,11 +15,11 @@ export default defineOperation(dbBootstrapAdminContract, async ({ target, publis
     async () => workshopDatabaseEnvironment(context, target, 'db:bootstrap-admin'),
   );
   await context.steps.run('check-read-write-target', () => checkWorkshopAdministratorTarget(target, environment));
-  const result = await context.steps.run('bootstrap-admin', async () => {
+  const result = await context.steps.run(apply ? 'apply-bootstrap' : 'plan-bootstrap', async () => {
     try {
       return await runWorkshopBootstrapAdminCli({ apply, environment: target, targetPublisherId: publisherId }, environment);
     } catch (error) {
-      throw failed(`Workshop administrator bootstrap failed: ${workshopFailureCode(error, 'WORKSHOP_BOOTSTRAP_ADMIN_FAILED')}`);
+      throw failed(`Workshop administrator bootstrap failed: ${safeFailureCode(error, WORKSHOP_FAILURE_CODE, 'WORKSHOP_BOOTSTRAP_ADMIN_FAILED')}`);
     }
   });
   return { status: 'passed', data: { target, ...result } };

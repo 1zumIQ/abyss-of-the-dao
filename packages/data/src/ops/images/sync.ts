@@ -18,7 +18,8 @@ export default defineOperation(imagesSyncContract, async (input, context) => {
     context.steps.skip('write-manifest', input.apply ? 'Image sources failed' : 'Dry run; pass --apply to write');
   }
   const { artifactPath, data } = await reportImageSync(run, context, 'image-sync.json');
-  const result = { ...data, applied: input.apply, manifestWritten: input.apply && next !== null };
+  const manifestWritten = input.apply && next !== null;
+  const result = { ...data, applied: data.uploaded > 0 || manifestWritten, manifestWritten };
   if (data.failures > 0) {
     return { status: 'failed', reason: `${data.failures} image source(s) failed to sync`, artifactPath, data: result };
   }

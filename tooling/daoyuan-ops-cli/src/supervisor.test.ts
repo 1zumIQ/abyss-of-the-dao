@@ -119,3 +119,19 @@ describe('runCli', () => {
     });
   }, 30_000);
 });
+
+describe('daoyuan bin', () => {
+  it('emits one failed envelope when the CLI itself cannot start a run', async () => {
+    const { execFile } = await import('node:child_process');
+    const bin = fileURLToPath(new URL('../bin/daoyuan.mjs', import.meta.url));
+    const output = await new Promise<{ code: number | null; stdout: string }>((resolvePromise) => {
+      const child = execFile(process.execPath, [bin, 'auth', 'whoami', '--target', 'preview'], {
+        env: { ...process.env, DAOYUAN_RUNS_DIR: '/dev/null/runs' },
+      }, (_error, stdout) => resolvePromise({ code: child.exitCode, stdout }));
+    });
+
+    expect(output.code).toBe(1);
+    expect(output.stdout.trim().split('\n')).toHaveLength(1);
+    expect(JSON.parse(output.stdout)).toMatchObject({ status: 'failed', failedStep: 'start-run' });
+  }, 30_000);
+});

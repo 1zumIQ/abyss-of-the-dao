@@ -14,7 +14,6 @@ import { responseStorePreviewContract } from './contract';
 import { resolveRetentionCredentials } from './credentials';
 import {
   formatInventory,
-  serializeRetentionPlan,
   summarizeInventory,
   writeRetentionPlan,
   type RetentionCredentials,
@@ -92,7 +91,7 @@ export default defineOperation(responseStorePreviewContract, async (input, conte
   context.log.info(`${storage.worker} / ${storage.bucket}`);
   for (const line of formatInventory(inventory)) context.log.info(line);
   const planPath = await context.steps.run('write-plan', async () => {
-    if (input.plan === undefined) return context.artifacts.write('retention-plan.json', serializeRetentionPlan(plan));
+    if (input.plan === undefined) return context.artifacts.writeJson('retention-plan.json', plan);
     const path = resolve(context.repositoryRoot, input.plan);
     await writeRetentionPlan(path, plan);
     return relative(context.repositoryRoot, path);

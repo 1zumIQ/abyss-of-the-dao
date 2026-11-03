@@ -1,10 +1,10 @@
 import { defineOperationContract, switchFlag } from '@daoyuan/cli/operation';
+import { zoneIdSchema as zoneId } from '@daoyuan/cli/target';
 import { z } from 'zod';
 
 /** Wiki-owned WAF scopes on the shared Cloudflare zone. */
 const runtime = { workspace: 'apps/wiki' } as const;
 const scope = z.enum(['site', 'applause']).describe('WAF rule surface');
-const zoneId = z.string().min(1).optional().describe('Cloudflare zone ID (default CLOUDFLARE_ZONE_ID)');
 
 export const wikiWafPlanContract = defineOperationContract({
   id: 'wiki.waf.plan',

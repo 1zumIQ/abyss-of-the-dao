@@ -1,11 +1,10 @@
 import { defineOperationContract, switchFlag } from '@daoyuan/cli/operation';
-import { targetSchema } from '@daoyuan/cli/target';
+import { targetSchema, zoneIdSchema as zoneId } from '@daoyuan/cli/target';
 import { z } from 'zod';
 
 /** Workshop-owned WAF scopes on the shared Cloudflare zone. */
 const runtime = { workspace: 'apps/workshop' } as const;
 const scope = z.literal('artifact').describe('WAF rule surface');
-const zoneId = z.string().min(1).optional().describe('Cloudflare zone ID (default CLOUDFLARE_ZONE_ID)');
 
 export const workshopWafPlanContract = defineOperationContract({
   id: 'workshop.waf.plan',

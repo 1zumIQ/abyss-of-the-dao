@@ -19,6 +19,6 @@ export default defineOperation(dbVerifyRemoteContract, async ({ target }, contex
       throw failed(formatWorkshopRemoteCatalogFailure(error));
     }
   });
-  const artifactPath = await context.artifacts.write('remote-catalog.json', `${JSON.stringify(evidence, null, 2)}\n`);
+  const artifactPath = await context.artifacts.writeJson('remote-catalog.json', evidence);
   return { status: 'passed', artifactPath, data: { target, verified: true } };
 });

@@ -19,7 +19,7 @@ export default defineOperation(dbPreflightContract, async ({ target }, context) 
       throw failed(formatWorkshopRemotePreflightFailure(error));
     }
   });
-  const artifactPath = await context.artifacts.write('preflight.json', `${JSON.stringify(evidence, null, 2)}\n`);
+  const artifactPath = await context.artifacts.writeJson('preflight.json', evidence);
   return {
     status: 'passed',
     artifactPath,

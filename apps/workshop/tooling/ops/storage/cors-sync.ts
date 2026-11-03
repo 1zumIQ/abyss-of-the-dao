@@ -18,7 +18,7 @@ export default defineOperation(storageCorsSyncContract, async ({ target, scope, 
     scope,
   };
   const dependencies = createWranglerCorsDependencies(configuration, {
-    credentials,
+    credentials: { CLOUDFLARE_ACCOUNT_ID: credentials.accountId, CLOUDFLARE_API_TOKEN: credentials.apiToken },
     baseEnvironment: context.environment,
     projectRoot: context.workspaceRoot,
     log: context.log.info,

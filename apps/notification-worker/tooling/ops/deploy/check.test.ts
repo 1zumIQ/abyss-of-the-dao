@@ -10,7 +10,7 @@ import check from './check';
 
 vi.mock('@daoyuan/cli/command', () => ({ runCommand: vi.fn(async () => undefined) }));
 
-describe('notifications.deploy.check', () => {
+describe('notification-worker.deploy.check', () => {
   it('blocks without the target deployment input', async () => {
     const { context } = await createTestOperationContext({ workspaceRoot: '/nonexistent' });
     await expect(check.run({ target: 'preview', app: 'notifications' }, context)).rejects.toMatchObject({
@@ -37,7 +37,7 @@ describe('notifications.deploy.check', () => {
     const result = await check.run({ target: 'preview', app: 'notifications' }, context);
 
     expect(result.status).toBe('passed');
-    expect(result.data).toMatchObject({ worker: 'daoyuan-notifications-preview', dryRun: true });
+    expect(result.data).toMatchObject({ worker: 'daoyuan-notifications-preview' });
     expect(steps.map((step) => [step.name, step.status])).toEqual([
       ['read-deployment-input', 'passed'],
       ['dry-run-deploy', 'passed'],

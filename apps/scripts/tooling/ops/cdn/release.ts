@@ -12,7 +12,7 @@ import {
   runScriptRelease,
   type ScriptReleaseDependencies,
 } from '../../release-script-assets';
-import { scriptsReleaseContract } from './contract';
+import { cdnReleaseContract } from './contract';
 
 const execFileAsync = promisify(execFile);
 const maxBuffer = 64 * 1024 * 1024;
@@ -47,7 +47,7 @@ export function scriptReleaseDependencies(context: OperationContext): ScriptRele
   };
 }
 
-export default defineOperation(scriptsReleaseContract, async (input, context) => {
+export default defineOperation(cdnReleaseContract, async (input, context) => {
   const args = await context.steps.run('resolve-release', async () => {
     try {
       return resolveScriptReleaseArgs({ channel: input.channel, appOrigin: input.appOrigin });
@@ -58,9 +58,9 @@ export default defineOperation(scriptsReleaseContract, async (input, context) =>
   const dependencies = scriptReleaseDependencies(context);
   if (!input.apply) {
     const plan = await context.steps.run('plan-release', () => planScriptRelease(args, dependencies));
-    context.steps.skip('publish', 'Dry run: pass --apply to build and publish');
-    return { status: 'passed', data: { apply: false, ready: plan.blockers.length === 0, ...plan } };
+    context.steps.skip('apply-release', 'Dry run: pass --apply to build and publish');
+    return { status: 'passed', data: { applied: false, ready: plan.blockers.length === 0, ...plan } };
   }
   const result = await runScriptRelease(args, dependencies);
-  return { status: 'passed', data: { apply: true, ...result } };
+  return { status: 'passed', data: { applied: true, ...result } };
 });

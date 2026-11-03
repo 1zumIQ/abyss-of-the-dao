@@ -51,7 +51,7 @@ describe('planScriptRelease', () => {
   });
 });
 
-describe('scripts.scripts.release', () => {
+describe('scripts.cdn.release', () => {
   it('fails a Preview release without --app-origin before any step runs', async () => {
     const { context, steps } = await createTestOperationContext();
     await expect(release.run({ channel: 'preview', apply: false }, context)).rejects.toMatchObject({
