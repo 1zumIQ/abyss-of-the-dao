@@ -596,9 +596,10 @@ the delivery tooling:
 6. **Creator and release orchestration:** Granular Creator commands, `creator release`,
    `scripts verify`, `sentry check`, `release pr check/merge`, the composite `release`
    pipeline, and `verify preview`.
-7. **Skill and CD integration:** Create `.agents/skills/daoyuan-cli/SKILL.md` and wire
-   GitHub Actions release workflows to invoke `daoyuan release` non-interactively using
-   secret injection.
+7. **Skill and CD integration:** Create `.agents/skills/daoyuan-cli/SKILL.md`
+   (Implemented, with the runbooks and `daoyuan-preview-acceptance` pointing at the
+   CLI) and wire GitHub Actions release workflows to invoke `daoyuan release`
+   non-interactively using secret injection (Planned).
 8. **Legacy script retirement:** Per domain, once runbooks and the skill use the CLI,
    delete the legacy package scripts and their root aliases.
 
