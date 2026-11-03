@@ -3,6 +3,966 @@
   "data": {
     "entries": [
       {
+        "version": "v55",
+        "label": "5.5",
+        "added": [],
+        "removed": [],
+        "updated": [
+          {
+            "name": "幽悦",
+            "settings": [],
+            "textUpdatedFields": [
+              "rawText"
+            ],
+            "gender": "女",
+            "realm": "大乘后期",
+            "realmTier": "大乘期",
+            "affiliation": "尸魔宗",
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%B9%BD%E6%82%A6.image.73dcf21012.webp",
+              "width": 1024,
+              "height": 1536,
+              "blurDataURL": "data:image/webp;base64,UklGRkYAAABXRUJQVlA4IDoAAADwAQCdASoHAAoAAkA4JZwC7AD0fniP3YQA/vx01V5FmH9QD2vfbJbOJ8QEOaHTDtds8dU7yVpaLAAA"
+            }
+          },
+          {
+            "name": "凌月",
+            "settings": [],
+            "textUpdatedFields": [
+              "rawText"
+            ],
+            "gender": "女",
+            "realm": "化神期大圆满",
+            "realmTier": "化神期",
+            "affiliation": "尸魔宗",
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%87%8C%E6%9C%88.image.cfb4b7fbc4.webp",
+              "width": 1023,
+              "height": 1537,
+              "blurDataURL": "data:image/webp;base64,UklGRk4AAABXRUJQVlA4IEIAAADwAQCdASoHAAoAAkA4JQBdgB6TFzoX4AAA/u0tYedWPUC+X1FD382jvtP+VAnwhDGxjoY/Nl+1ohqZPz5FEU+AAAA="
+            }
+          },
+          {
+            "name": "晚絮",
+            "settings": [],
+            "textUpdatedFields": [
+              "rawText"
+            ],
+            "gender": "女",
+            "realm": "合体中期",
+            "realmTier": "合体期",
+            "affiliation": "尸魔宗",
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%99%9A%E7%B5%AE.image.74bd5dbaf2.webp",
+              "width": 1024,
+              "height": 1536,
+              "blurDataURL": "data:image/webp;base64,UklGRjwAAABXRUJQVlA4IDAAAADwAQCdASoHAAoAAkA4JZwC7AD0kHVmT4AA/vqbWlHU/rbd6dLBwT+8XLwDIKPtAAA="
+            }
+          },
+          {
+            "name": "瑶汐",
+            "settings": [],
+            "textUpdatedFields": [
+              "rawText"
+            ],
+            "gender": "女",
+            "realm": "大乘后期",
+            "realmTier": "大乘期",
+            "affiliation": "广寒宫",
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%91%B6%E6%B1%90.image.772851e85e.webp",
+              "width": 1023,
+              "height": 1537,
+              "blurDataURL": "data:image/webp;base64,UklGRlYAAABXRUJQVlA4IEoAAADQAQCdASoHAAoAAkA4JQBOgB6Svg5kAAD++e2O/GsdkF3f/gf8DoUy0jiANkZq/6SiDIf+u5hAOWEx9ef87bSabXEz9mFfRfcAAA=="
+            }
+          },
+          {
+            "name": "林雪",
+            "settings": [],
+            "textUpdatedFields": [
+              "rawText"
+            ],
+            "gender": "女",
+            "realm": "化神后期",
+            "realmTier": "化神期",
+            "affiliation": "广寒宫",
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9E%97%E9%9B%AA.image.7af8df74f3.webp",
+              "width": 1024,
+              "height": 1536,
+              "blurDataURL": "data:image/webp;base64,UklGRlIAAABXRUJQVlA4IEYAAAAQAgCdASoHAAoAAkA4JZwCdAD0r2hzryrwAP764XEbRoS/jd4ZXG+7FbEFuuVZNuJnZf/70thcvedIcgsfEg5XuTZGoUAA"
+            }
+          },
+          {
+            "name": "白薇",
+            "settings": [],
+            "textUpdatedFields": [
+              "rawText"
+            ],
+            "gender": "女",
+            "realm": "大乘后期修士",
+            "realmTier": "大乘期",
+            "affiliation": "蜀山剑门",
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%99%BD%E8%96%87.image.a48ff0219e.webp",
+              "width": 1122,
+              "height": 1402,
+              "blurDataURL": "data:image/webp;base64,UklGRlAAAABXRUJQVlA4IEQAAADQAQCdASoIAAoAAkA4JZQC7AD0lXZLAAD++EBeidH8f4NvmhiLwnxYgapynXwL/I/x39BTWmvYxNNx0YK7PKfT9o0AAA=="
+            }
+          },
+          {
+            "name": "苏清雪",
+            "settings": [],
+            "textUpdatedFields": [
+              "rawText"
+            ],
+            "gender": "女",
+            "realm": "化神后期",
+            "realmTier": "化神期",
+            "affiliation": "蜀山剑门",
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%8B%8F%E6%B8%85%E9%9B%AA.image.893d32e3e6.webp",
+              "width": 1023,
+              "height": 1537,
+              "blurDataURL": "data:image/webp;base64,UklGRlgAAABXRUJQVlA4IEwAAADQAQCdASoHAAoAAkA4JZwAApyqAJiQgAD+7mZaMhtOmBu3bcRfuPaLDVtlJgU1OEjcefYK4U1H1r4v81fHjpqajMeBjrdHHCXeLgAA"
+            }
+          },
+          {
+            "name": "陆雪琪",
+            "settings": [],
+            "textUpdatedFields": [
+              "rawText"
+            ],
+            "gender": "女",
+            "realm": "化神后期",
+            "realmTier": "化神期",
+            "affiliation": "昆仑道门",
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%99%86%E9%9B%AA%E7%90%AA.image.0a20fee443.webp",
+              "width": 1024,
+              "height": 1536,
+              "blurDataURL": "data:image/webp;base64,UklGRlIAAABXRUJQVlA4IEYAAADQAQCdASoHAAoAAkA4JZwAAvxO0ZnhoAD+uFAqMh+otf4z8LIvuD0INOw4Azk4e3mRoUaAEXz6HYaUiqibYInmgAvtBQAA"
+            }
+          },
+          {
+            "name": "紫薇",
+            "settings": [],
+            "textUpdatedFields": [
+              "rawText"
+            ],
+            "gender": "女",
+            "realm": "大乘初期",
+            "realmTier": "大乘期",
+            "affiliation": "天机阁",
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%B4%AB%E8%96%87.image.e7e060d602.webp",
+              "width": 1024,
+              "height": 1536,
+              "blurDataURL": "data:image/webp;base64,UklGRlwAAABXRUJQVlA4IFAAAADwAQCdASoHAAoAAkA4JQBOgB6TP4S7tHAA/vb0fpeP8UgrhFe/idzty/9HRM6bO/OWfjvKzL78APkahDzyoU9XC5LlMral1yVc+RyZyAAAAA=="
+            }
+          },
+          {
+            "name": "曦和",
+            "settings": [],
+            "textUpdatedFields": [
+              "rawText"
+            ],
+            "gender": "女",
+            "realm": "炼虚初期",
+            "realmTier": "炼虚期",
+            "affiliation": "太阳神宫",
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9B%A6%E5%92%8C.image.e148de2293.webp",
+              "width": 1086,
+              "height": 1448,
+              "blurDataURL": "data:image/webp;base64,UklGRmgAAABXRUJQVlA4IFwAAABQAgCdASoHAAoAAkA4JbACdLoAAx8dXv7tTEAA/ubRGfhMundM9v+xEq+bGb+KzYdwqI2xQ65IOdEcRy7y6Bgf+5OBSRmj0TWfbm0Pt/8Q+KFyhjK+hV4Vt3fgAA=="
+            }
+          },
+          {
+            "name": "绯月",
+            "settings": [],
+            "textUpdatedFields": [
+              "rawText"
+            ],
+            "gender": "女",
+            "realm": "大乘中期",
+            "realmTier": "大乘期",
+            "affiliation": "血神宫",
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%BB%AF%E6%9C%88.image.7d79d6419e.webp",
+              "width": 1086,
+              "height": 1448,
+              "blurDataURL": "data:image/webp;base64,UklGRlAAAABXRUJQVlA4IEQAAADQAQCdASoHAAoAAkA4JZgCdAD0jPcZOAD++gx8IWf0I7gNBFg2JlKtkpFu3eGohaSq9DQ7oxMqfb9siz3804knxhJwAA=="
+            }
+          },
+          {
+            "name": "天妤",
+            "settings": [],
+            "textUpdatedFields": [
+              "rawText"
+            ],
+            "gender": "女",
+            "realm": "大乘中期",
+            "realmTier": "大乘期",
+            "affiliation": "合欢宗",
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%A4%A9%E5%A6%A4.image.f633b492a7.webp",
+              "width": 1086,
+              "height": 1448,
+              "blurDataURL": "data:image/webp;base64,UklGRlwAAABXRUJQVlA4IFAAAADQAQCdASoHAAoAAkA4JYwCdADzc2dmgAD+0roNrel3cfJegwoZlKuvPMRNtmusJOWa/ZzQhbNiNmecRZ1Lx/ofY/mg7jMGjDKHNlA1xIAAAA=="
+            }
+          },
+          {
+            "name": "叶清",
+            "settings": [],
+            "textUpdatedFields": [
+              "rawText"
+            ],
+            "gender": "女",
+            "realm": "炼虚中期",
+            "realmTier": "炼虚期",
+            "affiliation": "散修",
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%8F%B6%E6%B8%85.image.e086c86630.webp",
+              "width": 1122,
+              "height": 1402,
+              "blurDataURL": "data:image/webp;base64,UklGRloAAABXRUJQVlA4IE4AAAAQAgCdASoIAAoAAkA4JZwAAxafMH3VmWgAAP7Yb2W1x1Ph8bVDc3B4ELbuXzQnj46i5YkXRx9G3JZxN4TTjemcfss1BowRSy0rgC4AAAA="
+            }
+          },
+          {
+            "name": "苏沐雪",
+            "settings": [],
+            "textUpdatedFields": [
+              "rawText"
+            ],
+            "gender": "女",
+            "realm": "合体后期",
+            "realmTier": "合体期",
+            "affiliation": "广寒宫",
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%8B%8F%E6%B2%90%E9%9B%AA.image.91428e496e.webp",
+              "width": 1024,
+              "height": 1536,
+              "blurDataURL": "data:image/webp;base64,UklGRkoAAABXRUJQVlA4ID4AAAAQAgCdASoHAAoAAkA4JZQCdAD0sALFmD4wAP75zVqg3qXnjYyDBfN9DEx9w/qJsKIhQm6fA1EEQuus7tQAAA=="
+            }
+          },
+          {
+            "name": "叶冰",
+            "settings": [],
+            "textUpdatedFields": [
+              "rawText"
+            ],
+            "gender": "女",
+            "realm": "合体后期",
+            "realmTier": "合体期",
+            "affiliation": "蜀山剑门",
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%8F%B6%E5%86%B0.image.c7298516e0.webp",
+              "width": 1024,
+              "height": 1536,
+              "blurDataURL": "data:image/webp;base64,UklGRk4AAABXRUJQVlA4IEIAAAAQAgCdASoHAAoAAkA4JZQCdAEavUC70W4AAP75UrDu5X++4j4vLlDsZKrkn2Dvtwk42XBOA1GAjB3KGd7h9QAAAAA="
+            }
+          },
+          {
+            "name": "秦心",
+            "settings": [],
+            "textUpdatedFields": [
+              "rawText"
+            ],
+            "gender": "女",
+            "realm": "化神大圆满",
+            "realmTier": "化神期",
+            "affiliation": "血神宫",
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%A7%A6%E5%BF%83.image.9b1f468bf9.webp",
+              "width": 1199,
+              "height": 1312,
+              "blurDataURL": "data:image/webp;base64,UklGRkgAAABXRUJQVlA4IDwAAACQAQCdASoJAAoAAkA4JZQAAluQg9AA/voH7PrWy9TSGtm3+QXA8mH3r7FRWZiceCxsJO5n5VZ/Wm+uAAA="
+            }
+          },
+          {
+            "name": "红绡",
+            "settings": [],
+            "textUpdatedFields": [
+              "rawText"
+            ],
+            "gender": "女",
+            "realm": "炼虚初期",
+            "realmTier": "炼虚期",
+            "affiliation": "合欢宗",
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%BA%A2%E7%BB%A1.image.1113031335.webp",
+              "width": 1023,
+              "height": 1537,
+              "blurDataURL": "data:image/webp;base64,UklGRlgAAABXRUJQVlA4IEwAAADQAQCdASoHAAoAAkA4JYwCdADzdcTzbAD+ikt267WZ/9cQX00qOJkasphEMB0sPmStjewSsAzjcODaJqQM8mKvVpeh6RJL1lbMAAAA"
+            }
+          },
+          {
+            "name": "苏琉璃",
+            "settings": [],
+            "textUpdatedFields": [
+              "rawText"
+            ],
+            "gender": "女",
+            "realm": "六阶中期妖尊",
+            "realmTier": "炼虚期",
+            "affiliation": "九尾天狐族",
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%8B%8F%E7%90%89%E7%92%83.image.422e7821d2.webp",
+              "width": 1024,
+              "height": 1536,
+              "blurDataURL": "data:image/webp;base64,UklGRmAAAABXRUJQVlA4IFQAAADwAQCdASoHAAoAAkA4JQBOgCLMJmmMtHAA/qN2QY2bw87z2lzRFSmXke/kUC7ZMc+mFEviE1xOJ9K6YHiC+ob71H7gTosXDsXOOwOtcvePcP4AAAA="
+            }
+          },
+          {
+            "name": "大衍",
+            "settings": [],
+            "textUpdatedFields": [
+              "rawText"
+            ],
+            "gender": "女",
+            "realm": "合体大圆满",
+            "realmTier": "合体期",
+            "affiliation": "天机阁",
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%A4%A7%E8%A1%8D.image.71a6245781.webp",
+              "width": 1024,
+              "height": 1536,
+              "blurDataURL": "data:image/webp;base64,UklGRlAAAABXRUJQVlA4IEQAAADwAQCdASoHAAoAAkA4JZwCdAD0pu34P4AA/vVeM53B45PiJwMPb+MT/6jTXsI30cdVCSxRqYb3zyzbg96cd87SILQAAA=="
+            }
+          },
+          {
+            "name": "林欣",
+            "settings": [],
+            "textUpdatedFields": [
+              "rawText"
+            ],
+            "gender": "女",
+            "realm": "合体中期",
+            "realmTier": "合体期",
+            "affiliation": "合欢宗",
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9E%97%E6%AC%A3.image.9671152a39.webp",
+              "width": 1199,
+              "height": 1312,
+              "blurDataURL": "data:image/webp;base64,UklGRloAAABXRUJQVlA4IE4AAAAQAgCdASoJAAoAAkA4JQBOgB6U5t8ZiqoAAPz+B+qtaF03hpk24IYHVf8DIzFOqSmSGCIwPRU2f4qrILPs+YR5v1wdCWh3SfsCuKAgAAA="
+            }
+          },
+          {
+            "name": "慧空",
+            "settings": [],
+            "textUpdatedFields": [
+              "rawText"
+            ],
+            "gender": "男",
+            "realm": "大乘后期",
+            "realmTier": "大乘期",
+            "affiliation": "大雷音寺",
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%85%A7%E7%A9%BA.image.071783269e.webp",
+              "width": 1024,
+              "height": 1536,
+              "blurDataURL": "data:image/webp;base64,UklGRlgAAABXRUJQVlA4IEwAAADwAQCdASoHAAoAAkA4JYgCdADc9yxHojAA/vm2g50GVNiSUKF/WS1hASyGF4DIBq+0pH79Ae7fh4m/aPJsjFGXkHJ+sCTmKtJJuRAA"
+            }
+          },
+          {
+            "name": "般若",
+            "settings": [],
+            "textUpdatedFields": [
+              "rawText"
+            ],
+            "gender": "女",
+            "realm": "化神大圆满",
+            "realmTier": "化神期",
+            "affiliation": "大雷音寺",
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%88%AC%E8%8B%A5.image.9ca4c5ac7c.webp",
+              "width": 1024,
+              "height": 1535,
+              "blurDataURL": "data:image/webp;base64,UklGRlgAAABXRUJQVlA4IEwAAADwAQCdASoHAAoAAkA4JQBOgCPQS24WnsAA9rY8KT/sKUIJdWJORCSGiNGJGGltnAeFnJIXNmrtUcvZUdERFMKyc1SXS5rkq9aKSAAA"
+            }
+          },
+          {
+            "name": "韩月灵",
+            "settings": [],
+            "textUpdatedFields": [
+              "rawText"
+            ],
+            "gender": "女",
+            "realm": "炼虚初期",
+            "realmTier": "炼虚期",
+            "affiliation": "散修",
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%9F%A9%E6%9C%88%E7%81%B5.image.ffb64a0b06.webp",
+              "width": 1024,
+              "height": 1536,
+              "blurDataURL": "data:image/webp;base64,UklGRlQAAABXRUJQVlA4IEgAAADQAQCdASoHAAoAAkA4JZQCdAD0lXZWSAD+/DljnUQIST+2pi0nNuaenXlWehCezG+0rth/Hn6Vl5b+6wyYco2EDl11WBxAAAA="
+            }
+          },
+          {
+            "name": "林妙音",
+            "settings": [],
+            "textUpdatedFields": [
+              "rawText"
+            ],
+            "gender": "女",
+            "realm": "化神后期",
+            "realmTier": "化神期",
+            "affiliation": "散修",
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9E%97%E5%A6%99%E9%9F%B3.image.98d4855e84.webp",
+              "width": 1024,
+              "height": 1536,
+              "blurDataURL": "data:image/webp;base64,UklGRlQAAABXRUJQVlA4IEgAAADQAQCdASoHAAoAAkA4JZwAAvxQ9YqIAAD++EUFWOwaxR1M/j7tfqRAhc13P7NEEQHVYieAyt1Uhl5VdDV35eFh53zIDaQUAAA="
+            }
+          },
+          {
+            "name": "幽梦",
+            "settings": [],
+            "textUpdatedFields": [
+              "rawText"
+            ],
+            "gender": "女",
+            "realm": "化神后期",
+            "realmTier": "化神期",
+            "affiliation": "万魂殿",
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%B9%BD%E6%A2%A6.image.181b6ee669.webp",
+              "width": 1086,
+              "height": 1448,
+              "blurDataURL": "data:image/webp;base64,UklGRkwAAABXRUJQVlA4IEAAAADQAQCdASoHAAoAAkA4JQAAXOl9dqSGwAD++fob85JmuGRs6dXkkl62xmxOGLH+nfMRV1dE7mbv6tL0ivLMAAAA"
+            }
+          },
+          {
+            "name": "冰凤",
+            "settings": [],
+            "textUpdatedFields": [
+              "rawText"
+            ],
+            "gender": "女",
+            "realm": "合体后期",
+            "realmTier": "合体期",
+            "affiliation": "大周仙朝",
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%86%B0%E5%87%A4.image.77a9cad52c.webp",
+              "width": 1024,
+              "height": 1536,
+              "blurDataURL": "data:image/webp;base64,UklGRlwAAABXRUJQVlA4IFAAAABQAgCdASoHAAoAAkA4JbACdLoAArrEx+jBfIAA/t4037CLqZJPrc0PovHJk4uMXHRSAjntoWmk7HBQFYmyIjxBXzfYffZn+zsgHWTrwphwAA=="
+            }
+          },
+          {
+            "name": "姬紫月",
+            "settings": [],
+            "textUpdatedFields": [
+              "rawText"
+            ],
+            "gender": "女",
+            "realm": "化神中期",
+            "realmTier": "化神期",
+            "affiliation": "大周仙朝",
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%A7%AC%E7%B4%AB%E6%9C%88.image.699d2d847d.webp",
+              "width": 1199,
+              "height": 1312,
+              "blurDataURL": "data:image/webp;base64,UklGRlgAAABXRUJQVlA4IEwAAAAQAgCdASoJAAoAAkA4JYgC7AEPAaCVTVUAAP71+ZLwgIzpnkHXf438Zz3DYfHWmJX0ts5+37nbmA5A4Tb8TYTGztbIujjwZUjVpQAA"
+            }
+          },
+          {
+            "name": "苏媚",
+            "settings": [],
+            "textUpdatedFields": [
+              "rawText"
+            ],
+            "gender": "女",
+            "realm": "金丹后期",
+            "realmTier": "金丹期",
+            "affiliation": "合欢宗、南梁古国",
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%8B%8F%E5%AA%9A.image.1c977e1cc8.webp",
+              "width": 1254,
+              "height": 1254,
+              "blurDataURL": "data:image/webp;base64,UklGRmAAAABXRUJQVlA4IFQAAADwAQCdASoKAAoAAkA4JQBOgCBUuKAy3nAA/D4S+697srBZAsfXBEPH7WsCWshw7kobXcOAKEtgbeD+Xn+rHT3qNz6g0ms5KRHqo7HJzqxLWcoAAAA="
+            }
+          },
+          {
+            "name": "姬昊天",
+            "settings": [],
+            "textUpdatedFields": [
+              "rawText"
+            ],
+            "gender": "男",
+            "realm": "大乘后期",
+            "realmTier": "大乘期",
+            "affiliation": "大周仙朝",
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%A7%AC%E6%98%8A%E5%A4%A9.image.b23b4a7d86.webp",
+              "width": 1254,
+              "height": 1254,
+              "blurDataURL": "data:image/webp;base64,UklGRlIAAABXRUJQVlA4IEYAAADwAQCdASoKAAoAAkA4JZQCdAEfUOGHLVAA/vt9v2Oli9ZkWutOsZ+eC99SA7VwbNZPGfg5x2UCq1kJpLA+JZBQeHdDbAAA"
+            }
+          },
+          {
+            "name": "敖凌霜",
+            "settings": [],
+            "textUpdatedFields": [
+              "rawText"
+            ],
+            "gender": "女",
+            "realm": "八阶大圆满妖帝",
+            "realmTier": "大乘期",
+            "affiliation": "蛟龙一族",
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%95%96%E5%87%8C%E9%9C%9C.image.85e34d02d1.webp",
+              "width": 1024,
+              "height": 1536,
+              "blurDataURL": "data:image/webp;base64,UklGRlIAAABXRUJQVlA4IEYAAADQAQCdASoHAAoAAkA4JZwCdADzgwjoAAD+rQPt7nmyZglveVt0gnDdY1zctS/PQaw5yZBYT5J20/pt4u7DGrp2PSHKYAAA"
+            }
+          },
+          {
+            "name": "袁琪",
+            "settings": [],
+            "textUpdatedFields": [
+              "rawText"
+            ],
+            "gender": "女",
+            "realm": "六阶后期妖尊",
+            "realmTier": "炼虚期",
+            "affiliation": "神猿族",
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%A2%81%E7%90%AA.image.3162250a19.webp",
+              "width": 1254,
+              "height": 1254,
+              "blurDataURL": "data:image/webp;base64,UklGRk4AAABXRUJQVlA4IEIAAAAQAgCdASoKAAoAAkA4JQBOgCP7tlEpomYAAP78A3NOkjA74FYe/swvNTYp5HvwkH2jEG25a7CmWlxGbSSvUF08AAA="
+            }
+          },
+          {
+            "name": "孔灵月",
+            "settings": [],
+            "textUpdatedFields": [
+              "rawText"
+            ],
+            "gender": "女",
+            "realm": "八阶初期妖帝",
+            "realmTier": "大乘期",
+            "affiliation": "五色孔雀族",
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%AD%94%E7%81%B5%E6%9C%88.image.6601c738f1.webp",
+              "width": 1189,
+              "height": 1323,
+              "blurDataURL": "data:image/webp;base64,UklGRl4AAABXRUJQVlA4IFIAAADwAQCdASoJAAoAAkA4JYwCdAYt9bY6PYgA/ubQqaV5PdYDrod49Xz8SyYIkqUlmkzAQm0y0Z3dzKxoKqcwdJVI2V5rMbb9azIyb/4Cpj886pwA"
+            }
+          },
+          {
+            "name": "蛛心儿",
+            "settings": [],
+            "textUpdatedFields": [
+              "rawText"
+            ],
+            "gender": "女",
+            "realm": "七阶大圆满妖圣",
+            "realmTier": "合体期",
+            "affiliation": "万蛛谷",
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%9B%9B%E5%BF%83%E5%84%BF.image.7351a7f313.webp",
+              "width": 1024,
+              "height": 1536,
+              "blurDataURL": "data:image/webp;base64,UklGRkgAAABXRUJQVlA4IDwAAADQAQCdASoHAAoAAkA4JQBOgB6PXmz8AAD++yDLCHwGgnjG5Cn/JDPT4reyv2kYwoaC7Yq9kwiPpMCiwAA="
+            }
+          },
+          {
+            "name": "苏千媚",
+            "settings": [],
+            "textUpdatedFields": [
+              "rawText"
+            ],
+            "gender": "女",
+            "realm": "八阶后期妖帝",
+            "realmTier": "大乘期",
+            "affiliation": "九尾天狐族",
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%8B%8F%E5%8D%83%E5%AA%9A.image.1d64e35fba.webp",
+              "width": 1024,
+              "height": 1536,
+              "blurDataURL": "data:image/webp;base64,UklGRlQAAABXRUJQVlA4IEgAAADQAQCdASoHAAoAAkA4JYgCdAD0X2UcIAD++V+Rr8hGmL4FTUP0Fxia72SzEGoyisAfTG4WUFPRJ/jLrSXlOwJ11+fUHB7cAAA="
+            }
+          },
+          {
+            "name": "江楚楚",
+            "settings": [],
+            "textUpdatedFields": [
+              "rawText"
+            ],
+            "gender": "女",
+            "realm": "炼虚初期",
+            "realmTier": "炼虚期",
+            "affiliation": "散修",
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%B1%9F%E6%A5%9A%E6%A5%9A.image.7d30a0375a.webp",
+              "width": 1023,
+              "height": 1537,
+              "blurDataURL": "data:image/webp;base64,UklGRlYAAABXRUJQVlA4IEoAAAAQAgCdASoHAAoAAkA4JZgCdAD0mZgKAEiAAP76DFlQjhb6Kv5imcRZk47IfOVuvTWZM8jZEY0do+tw0WsRSS/blM8P6B6lTFUAAA=="
+            }
+          },
+          {
+            "name": "秦浅月",
+            "settings": [],
+            "textUpdatedFields": [
+              "rawText"
+            ],
+            "gender": "女",
+            "realm": "大乘后期",
+            "realmTier": "大乘期",
+            "affiliation": "万魂殿",
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%A7%A6%E6%B5%85%E6%9C%88.image.a4920bf57d.webp",
+              "width": 1122,
+              "height": 1402,
+              "blurDataURL": "data:image/webp;base64,UklGRlIAAABXRUJQVlA4IEYAAAAQAgCdASoIAAoAAkA4JQBOgCLKI+LoYBxgAP76Dukf1grwntQxGdCZmAdqxFDy4bzru7UI8Xxqe9IdRu+PGJce02gcAAAA"
+            }
+          },
+          {
+            "name": "乔梦玉",
+            "settings": [],
+            "textUpdatedFields": [
+              "rawText"
+            ],
+            "gender": "女",
+            "realm": "合体后期",
+            "realmTier": "合体期",
+            "affiliation": "阵天宗",
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E4%B9%94%E6%A2%A6%E7%8E%89.image.8efc4d4ac8.webp",
+              "width": 1023,
+              "height": 1537,
+              "blurDataURL": "data:image/webp;base64,UklGRmAAAABXRUJQVlA4IFQAAAAwAgCdASoHAAoAAkA4JaACdAEeglfWoV4qAAD+6k0WPdR68N73UryjTLN6IIjypgLZOnoLVxd/g/ZMjw9ytcVpeP66JDQ+J+KHNzrfCn4NRCRAAAA="
+            }
+          },
+          {
+            "name": "玄璃",
+            "settings": [],
+            "textUpdatedFields": [
+              "rawText"
+            ],
+            "gender": "女",
+            "realm": "合体后期",
+            "realmTier": "合体期",
+            "affiliation": "青玉宗",
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%8E%84%E7%92%83.image.f2676f385a.webp",
+              "width": 1024,
+              "height": 1536,
+              "blurDataURL": "data:image/webp;base64,UklGRlIAAABXRUJQVlA4IEYAAADQAQCdASoHAAoAAkA4JYwCdAEXe336AAD+CLaWO+pmCuoXZE7pY5IIjkKV2LkTCQdIc2H5Qk3Na7n6syNrZQJ+QCMM6wAA"
+            }
+          },
+          {
+            "name": "林寒绾",
+            "settings": [],
+            "textUpdatedFields": [
+              "rawText"
+            ],
+            "gender": "女",
+            "realm": "合体后期",
+            "realmTier": "合体期",
+            "affiliation": "湮丹宗",
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9E%97%E5%AF%92%E7%BB%BE.image.d4a7d0759f.webp",
+              "width": 1023,
+              "height": 1537,
+              "blurDataURL": "data:image/webp;base64,UklGRlIAAABXRUJQVlA4IEYAAADwAQCdASoHAAoAAkA4JZQC7AEOuhg1YQAA/vGESD7lJkJdkkZ3iehX5hw1q2UMbP5NBhPRvgdMLW9TTL7PY7IN0Mi7kwAA"
+            }
+          },
+          {
+            "name": "紫澪",
+            "settings": [],
+            "textUpdatedFields": [
+              "rawText"
+            ],
+            "gender": "女",
+            "realm": "六阶后期",
+            "realmTier": "炼虚期",
+            "affiliation": "蓬莱仙岛",
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%B4%AB%E6%BE%AA.image.8bd935148a.webp",
+              "width": 1024,
+              "height": 1536,
+              "blurDataURL": "data:image/webp;base64,UklGRk4AAABXRUJQVlA4IEIAAADwAQCdASoHAAoAAkA4JQBdgCPtYwjo5WAA/vlTRe3ApaACQbeKmYGcz+bOg4gBt5pc4JlQM+Pf+l5APgTRQKhqAAA="
+            }
+          },
+          {
+            "name": "绯萝",
+            "settings": [],
+            "textUpdatedFields": [
+              "rawText"
+            ],
+            "gender": "女",
+            "realm": "二阶初期",
+            "realmTier": "筑基期",
+            "affiliation": "守护者",
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%BB%AF%E8%90%9D.image.8acdf8d7d8.webp",
+              "width": 1024,
+              "height": 1536,
+              "blurDataURL": "data:image/webp;base64,UklGRlIAAABXRUJQVlA4IEYAAAAQAgCdASoHAAoAAkA4JYgCdAEUpCL2K7VwAP76C7tlrAEQGnnK9owwuvlmapaxjHJ551vh1NclM9ePj5AQrwYYrx08AAAA"
+            }
+          },
+          {
+            "name": "月珑",
+            "settings": [],
+            "textUpdatedFields": [
+              "rawText"
+            ],
+            "gender": "女",
+            "realm": "四阶初期",
+            "realmTier": "元婴期",
+            "affiliation": "守护者",
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9C%88%E7%8F%91.image.a2b37245f1.webp",
+              "width": 1024,
+              "height": 1536,
+              "blurDataURL": "data:image/webp;base64,UklGRlwAAABXRUJQVlA4IFAAAADQAQCdASoHAAoAAkA4JaACdADbIUnfAAD+yUT0rgyD5cwoigsXyThmmOT2x2jKJdQViIHDAtaiqVhv9P25ESvb92p+FHffb3kGdi5CigAAAA=="
+            }
+          },
+          {
+            "name": "辛绫",
+            "settings": [],
+            "textUpdatedFields": [
+              "rawText"
+            ],
+            "gender": "女",
+            "realm": "八阶初期",
+            "realmTier": "大乘期",
+            "affiliation": "守护者",
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%BE%9B%E7%BB%AB.image.c3634a8779.webp",
+              "width": 1024,
+              "height": 1536,
+              "blurDataURL": "data:image/webp;base64,UklGRkoAAABXRUJQVlA4ID4AAADQAQCdASoHAAoAAkA4JYwCdAD0tu4pAAD++KoWCpLPIcuwG6f6qjrIzx7hmINua/jNlcaLxwkqrynZFuAAAA=="
+            }
+          },
+          {
+            "name": "幽姬",
+            "settings": [],
+            "textUpdatedFields": [
+              "rawText"
+            ],
+            "gender": "女",
+            "realm": "七阶初期",
+            "realmTier": "合体期",
+            "affiliation": "守护者",
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%B9%BD%E5%A7%AC.image.1ce8d75c72.webp",
+              "width": 1024,
+              "height": 1536,
+              "blurDataURL": "data:image/webp;base64,UklGRlIAAABXRUJQVlA4IEYAAADwAQCdASoHAAoAAkA4JZwC7AD0Zi9Xl8AA/olJPfjwCFX3+VOyl5eljuCOOvYVq5zWwJaL05J7yknXrewUCSnaWBPJgAAA"
+            }
+          },
+          {
+            "name": "玄曦",
+            "settings": [],
+            "textUpdatedFields": [
+              "rawText"
+            ],
+            "gender": "女",
+            "realm": "伪真仙",
+            "realmTier": "真仙境",
+            "affiliation": "守护者",
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%8E%84%E6%9B%A6.image.9c0982b81e.webp",
+              "width": 1024,
+              "height": 1536,
+              "blurDataURL": "data:image/webp;base64,UklGRlgAAABXRUJQVlA4IEwAAAAwAgCdASoHAAoAAkA4JYgCdBOAA935ZdwdgAD+75+5jvob65jKDiZFerM7s1EWqCvTmX9ah3krrzWIteNBy9WfvsaeFotNd/ee0gAA"
+            }
+          },
+          {
+            "name": "霜甄",
+            "settings": [],
+            "textUpdatedFields": [
+              "rawText"
+            ],
+            "gender": "女",
+            "realm": "三阶初期",
+            "realmTier": "金丹期",
+            "affiliation": "守护者",
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%9C%9C%E7%94%84.image.9c60ea8e78.webp",
+              "width": 1024,
+              "height": 1536,
+              "blurDataURL": "data:image/webp;base64,UklGRkoAAABXRUJQVlA4ID4AAACwAQCdASoHAAoAAkA4JZQAAptzB+YAAPwzvjeMf8b8Ry6rPcZe1JcxI1M/Rib9pxp/6PZi8b5a39tlojYAAA=="
+            }
+          },
+          {
+            "name": "蜃娆",
+            "settings": [],
+            "textUpdatedFields": [
+              "rawText"
+            ],
+            "gender": "女",
+            "realm": "六阶初期",
+            "realmTier": "炼虚期",
+            "affiliation": "守护者",
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%9C%83%E5%A8%86.image.d618849b81.webp",
+              "width": 1024,
+              "height": 1536,
+              "blurDataURL": "data:image/webp;base64,UklGRkwAAABXRUJQVlA4IEAAAACwAQCdASoHAAoAAkA4JQBOgB5v/DeAAP7uao5J9/OyrPzC50m0s7OPms7NaGyPgodoITyDKOWZwZcCVervIAAA"
+            }
+          },
+          {
+            "name": "虚渊",
+            "settings": [],
+            "textUpdatedFields": [
+              "rawText"
+            ],
+            "gender": "女",
+            "realm": "化神初期",
+            "realmTier": "化神期",
+            "affiliation": "守护者",
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%99%9A%E6%B8%8A.image.b8b91bfb1f.webp",
+              "width": 1023,
+              "height": 1537,
+              "blurDataURL": "data:image/webp;base64,UklGRkwAAABXRUJQVlA4IEAAAADQAQCdASoHAAoAAkA4JZgAAp2rA8/bIAD+/LcKA0mcigNg3uKdirFXaPii3sc1G25Qto8kS/9q5AqbxZoKfAAA"
+            }
+          },
+          {
+            "name": "残无心",
+            "settings": [],
+            "textUpdatedFields": [
+              "rawText"
+            ],
+            "gender": "女",
+            "realm": "筑基后期",
+            "realmTier": "筑基期",
+            "affiliation": "散修",
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%AE%8B%E6%97%A0%E5%BF%83.image.6fec50d89f.webp",
+              "width": 1024,
+              "height": 1536,
+              "blurDataURL": "data:image/webp;base64,UklGRkwAAABXRUJQVlA4IEAAAADwAQCdASoHAAoAAkA4JZwCdAD0uGQvngAA/AtaBqWqalcJghw4tMylKttqTSKE2LXGqbeqvIJkgsnCqosYAAAA"
+            }
+          },
+          {
+            "name": "祈",
+            "settings": [],
+            "textUpdatedFields": [
+              "rawText"
+            ],
+            "gender": "女",
+            "realm": "化神中期",
+            "realmTier": "化神期",
+            "affiliation": "阵天宗",
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%A5%88.image.4d3f631b2e.webp",
+              "width": 1024,
+              "height": 1536,
+              "blurDataURL": "data:image/webp;base64,UklGRlYAAABXRUJQVlA4IEoAAADwAQCdASoHAAoAAkA4JYgCdAD0sk5cEgAA/voFMDfoWV0E+Em5AALHV0OOtnRsJl48HVzOf9e+CGagM1ZaswcaBW8X5bGtwzmIAA=="
+            }
+          },
+          {
+            "name": "龙清宛",
+            "settings": [],
+            "textUpdatedFields": [
+              "rawText"
+            ],
+            "gender": "女",
+            "realm": "筑基初期",
+            "realmTier": "筑基期",
+            "affiliation": "大周仙朝、散修",
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%BE%99%E6%B8%85%E5%AE%9B.image.2455579d14.webp",
+              "width": 1086,
+              "height": 1448,
+              "blurDataURL": "data:image/webp;base64,UklGRkQAAABXRUJQVlA4IDgAAADQAQCdASoHAAoAAkA4JZwAAudLrP6QAAD++cNUsR0j+Tnkiv6EnOdxgyInnrLkMOaNS5yt3MgAAA=="
+            }
+          },
+          {
+            "name": "叶云娇",
+            "settings": [],
+            "textUpdatedFields": [
+              "rawText"
+            ],
+            "gender": "女",
+            "realm": "炼气九层",
+            "realmTier": "炼气期",
+            "affiliation": "南梁古国、斩仙盟",
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%8F%B6%E4%BA%91%E5%A8%87.image.29e9df086f.webp",
+              "width": 1086,
+              "height": 1448,
+              "blurDataURL": "data:image/webp;base64,UklGRkoAAABXRUJQVlA4ID4AAADwAQCdASoHAAoAAkA4JZQCdAD0j08tFAAA/vuTSwnftXsd/eCDsqJxEv9QbGWOAN4RlN+GKH+Tl4tQKwAAAA=="
+            }
+          },
+          {
+            "name": "夜魅魇",
+            "settings": [],
+            "textUpdatedFields": [
+              "rawText"
+            ],
+            "gender": "女",
+            "realm": "炼气九层",
+            "realmTier": "炼气期",
+            "affiliation": "散修",
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%A4%9C%E9%AD%85%E9%AD%87.image.b17771abdb.webp",
+              "width": 1024,
+              "height": 1536,
+              "blurDataURL": "data:image/webp;base64,UklGRkYAAABXRUJQVlA4IDoAAADwAQCdASoHAAoAAkA4JQBdgB6XTptxJwAA/viUKYHXsCBYYIqZ6+vuR+9kwwpap/Tyekv+WaKPz9AA"
+            }
+          },
+          {
+            "name": "白噗噜",
+            "settings": [],
+            "textUpdatedFields": [
+              "rawText"
+            ],
+            "gender": "女",
+            "realm": "金丹初期",
+            "realmTier": "金丹期",
+            "affiliation": "大周仙朝、散修",
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E7%99%BD%E5%99%97%E5%99%9C.image.2d9624363e.webp",
+              "width": 1024,
+              "height": 1536,
+              "blurDataURL": "data:image/webp;base64,UklGRlYAAABXRUJQVlA4IEoAAADQAQCdASoHAAoAAkA4JZQCdADzYq/6wAD+ikc33+978XvyhUFz6djgFO3D9Hp1tkkG3k2ON7ZYhnctUimlM005tEaywlaAsigwAA=="
+            }
+          },
+          {
+            "name": "天铭虚",
+            "settings": [],
+            "textUpdatedFields": [
+              "rawText"
+            ],
+            "gender": "女",
+            "realm": "炼气十层",
+            "realmTier": "炼气期",
+            "affiliation": "散修",
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%A4%A9%E9%93%AD%E8%99%9A.image.3d3324b198.webp",
+              "width": 1024,
+              "height": 1536,
+              "blurDataURL": "data:image/webp;base64,UklGRlAAAABXRUJQVlA4IEQAAADQAQCdASoHAAoAAkA4JZwCdAD0jNwIAAD+C+Ij2LHXTdhWZMWbbsU7l5ClAYFH4Qms2DHnm1PgGDyk9cJxpH4tTOcAAA=="
+            }
+          },
+          {
+            "name": "文十七",
+            "settings": [],
+            "textUpdatedFields": [
+              "rawText"
+            ],
+            "gender": "女",
+            "realm": "金丹期大圆满",
+            "realmTier": "金丹期",
+            "affiliation": "散修",
+            "portrait": {
+              "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%96%87%E5%8D%81%E4%B8%83.image.505c8f264a.webp",
+              "width": 1024,
+              "height": 1536,
+              "blurDataURL": "data:image/webp;base64,UklGRlIAAABXRUJQVlA4IEYAAADwAQCdASoHAAoAAkA4JQBWACLJ955eHgAA/vQMTwM7/EpKOKIswwJdtNz3rgYcheYAtkt033sg9rv+HZ4j4JJWium+4AQA"
+            }
+          }
+        ]
+      },
+      {
         "version": "v54",
         "label": "5.4",
         "added": [
