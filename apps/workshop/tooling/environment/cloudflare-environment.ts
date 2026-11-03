@@ -39,7 +39,10 @@ export const cloudflareRuntimeVariableNames = Object.freeze({
   ]),
 } as const);
 
+// The operator machine route is disabled until both operator variables exist.
 const cloudflareOptionalRuntimeVariableNames = Object.freeze([
+  'DAOYUAN_WORKSHOP_OPERATOR_PROFILE_ID',
+  'DAOYUAN_WORKSHOP_OPERATOR_TOKEN',
   'DAOYUAN_WORKSHOP_SENTRY_ENABLED',
   'SENTRY_DSN',
 ] as const);

@@ -763,7 +763,7 @@
  * narrow viewport applies the same metrics to the desktop heading control. */
 .c-mobile-menu__custom .c-directory-scope,
 .c-directory-scope--compact {
-  --scope-control-height: 2.5rem;
+  --scope-control-height: var(--navigation-control-size-mobile);
   --scope-control-inset: 0.25rem;
   --scope-control-option-gap: 0.25rem;
   --scope-control-option-padding: 0 0.25rem;
@@ -776,7 +776,7 @@
 
 @media (width <= 40rem) {
   .c-directory-scope {
-    --scope-control-height: 2.5rem;
+    --scope-control-height: var(--navigation-control-size-mobile);
     --scope-control-inset: 0.25rem;
     --scope-control-option-gap: 0.25rem;
     --scope-control-option-padding: 0 0.25rem;
@@ -1130,12 +1130,17 @@
 }
 
 .c-directory-sort {
-  --sort-control-height: 2.25rem;
   margin-inline-start: auto;
   max-width: 100%;
 }
 
 .c-directory-sort--mobile { display: none; }
+
+@media (width > 40rem) {
+  .c-directory-sort {
+    --sort-control-height: 2.25rem;
+  }
+}
 
 @media (width <= 40rem) {
   .c-directory-sort--mobile {

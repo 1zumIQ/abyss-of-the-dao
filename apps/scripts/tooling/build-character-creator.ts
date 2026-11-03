@@ -34,6 +34,8 @@ type BuildCharacterCreatorOptions = {
   workshopOrigin: string;
   outputDirectory?: string;
   includeDebug?: boolean;
+  /** Defaults to `process.env` for the direct invocation. */
+  environment?: Readonly<Record<string, string | undefined>>;
 };
 export type CharacterCreatorBuildResult = {
   /** Content hash of the shipped Regex artifact, shown in the creator's copied diagnostics. */
@@ -171,7 +173,8 @@ export async function buildZodGlobalShim(): Promise<string> {
 export async function buildCharacterCreator(options: BuildCharacterCreatorOptions): Promise<CharacterCreatorBuildResult> {
   const workshopOrigin = origin(options.workshopOrigin);
   const outputDirectory = path.resolve(options.outputDirectory ?? DEFAULT_CHARACTER_CREATOR_DIRECTORY);
-  if (outputDirectory === publicCharacterCreatorDirectory && process.env.DAOYUAN_SCRIPTS_ZONE_ENABLED !== 'true') {
+  if (outputDirectory === publicCharacterCreatorDirectory
+    && (options.environment ?? process.env).DAOYUAN_SCRIPTS_ZONE_ENABLED !== 'true') {
     throw new Error('Scripts zone is disabled. Use an explicit --out-dir outside public for isolated local artifacts.');
   }
   const built = await build({
@@ -229,6 +232,8 @@ export async function buildCharacterCreator(options: BuildCharacterCreatorOption
   return { buildId, regex, javascript, css, outputDirectory, regexPath, debugHtmlPath, runtimePath, guidancePath };
 }
 
+// `daoyuan creator build` binds a deployment target's origin; e2e fixtures and
+// the Workshop install integration test build for arbitrary loopback origins here.
 async function main() {
   const { values } = parseArgs({ options: {
     'workshop-origin': { type: 'string' }, 'out-dir': { type: 'string' }, 'skip-debug': { type: 'boolean', default: false },

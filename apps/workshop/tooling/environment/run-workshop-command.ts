@@ -115,21 +115,29 @@ export function readWorkshopCommandEnvironment(
   return createWorkshopCommandEnvironment(command, input, source);
 }
 
+/** Administrator commands write; confirm the connection reaches the expected read-write target first. */
+export async function assertWorkshopAdministratorTarget(
+  target: WorkshopEnvironmentCommand['target'],
+  environment: Readonly<Record<string, string | undefined>>,
+): Promise<void> {
+  const connection = resolveWorkshopPostgresConfiguration(target, environment);
+  await withPostgresPoolClient(new Pool({
+    connectionString: connection.connectionString, max: 1,
+    connectionTimeoutMillis: 15_000, query_timeout: 15_000,
+    application_name: `daoyuan-workshop-admin-preflight-${target}`,
+  }), async (client: PoolClient) => {
+    const result = await client.query(workshopTargetIdentitySql);
+    const identity = workshopTargetIdentitySchema.parse(result.rows[0]);
+    assertWorkshopMigrationTargetSafe(identity, connection.identity.database, 'read-write', connection.identity.role);
+  });
+}
+
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
     const command = parseWorkshopEnvironmentCommand(process.argv.slice(2));
     const environment = readWorkshopCommandEnvironment(command, process.env);
     if (administratorCommands.has(command.command[0])) {
-      const connection = resolveWorkshopPostgresConfiguration(command.target, environment);
-      await withPostgresPoolClient(new Pool({
-        connectionString: connection.connectionString, max: 1,
-        connectionTimeoutMillis: 15_000, query_timeout: 15_000,
-        application_name: `daoyuan-workshop-admin-preflight-${command.target}`,
-      }), async (client: PoolClient) => {
-        const result = await client.query(workshopTargetIdentitySql);
-        const identity = workshopTargetIdentitySchema.parse(result.rows[0]);
-        assertWorkshopMigrationTargetSafe(identity, connection.identity.database, 'read-write', connection.identity.role);
-      });
+      await assertWorkshopAdministratorTarget(command.target, environment);
     }
     const result = spawnSync('pnpm', ['--dir', workshopRoot, ...command.command], {
       cwd: workshopRoot, env: environment, stdio: 'inherit',

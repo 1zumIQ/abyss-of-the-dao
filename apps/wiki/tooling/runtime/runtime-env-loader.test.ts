@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {
   loadProjectRuntimeEnv,
+  readProjectRuntimeEnv,
   shouldLoadDevelopmentEnvFiles,
 } from './runtime-env-loader';
 
@@ -65,6 +66,38 @@ describe('runtime env loader mode', () => {
 
       expect(process.env[fileVariable]).toBe('second');
       expect(process.env[injectedVariable]).toBe('deployment-secret');
+    } finally {
+      fs.rmSync(projectDir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('readProjectRuntimeEnv', () => {
+  it('matches the @next/env production load without mutating process.env', () => {
+    const projectDir = fs.mkdtempSync(path.join(os.tmpdir(), 'runtime-env-read-'));
+    const prefix = 'DAOYUAN_RUNTIME_ENV_READ';
+    try {
+      fs.writeFileSync(path.join(projectDir, '.env.production.local'), `${prefix}_A=local\n`);
+      fs.writeFileSync(path.join(projectDir, '.env.production'), [
+        `${prefix}_A=production`,
+        `${prefix}_B=\${${prefix}_A}-b`,
+        `${prefix}_C=\${${prefix}_MISSING:-fallback}`,
+        `${prefix}_D=file`,
+        `${prefix}_E=\\$literal`,
+      ].join('\n'));
+      fs.writeFileSync(path.join(projectDir, '.env.development'), `${prefix}_F=development\n`);
+      const names = ['A', 'B', 'C', 'D', 'E', 'F'].map((name) => `${prefix}_${name}`);
+      for (const name of names) vi.stubEnv(name, undefined);
+      vi.stubEnv(`${prefix}_D`, 'injected');
+
+      const snapshot = readProjectRuntimeEnv('production-build', projectDir, { ...process.env });
+      expect(names.some((name) => name !== `${prefix}_D` && process.env[name] !== undefined)).toBe(false);
+      expect(snapshot.loadedEnvFiles).toEqual(['.env.production.local', '.env.production']);
+
+      loadProjectRuntimeEnv('production-build', projectDir);
+      for (const name of names) expect(snapshot.environment[name]).toBe(process.env[name]);
+      expect(snapshot.environment[`${prefix}_B`]).toBe('local-b');
+      expect(snapshot.environment[`${prefix}_D`]).toBe('injected');
     } finally {
       fs.rmSync(projectDir, { recursive: true, force: true });
     }

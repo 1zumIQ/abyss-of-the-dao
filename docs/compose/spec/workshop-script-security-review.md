@@ -805,7 +805,7 @@ references. Apply lifecycle rules only to their separate prefix; formal reports
 have no automatic expiry. Optional artifact persistence is not a prerequisite
 for report delivery or human review.
 
-`pnpm --filter @daoyuan/workshop sync:script-review-lifecycle:<preview|production>`
+`pnpm -s daoyuan storage lifecycle sync --target <preview|production>`
 reads the private bucket's lifecycle rules through the Cloudflare API and, with
 `--apply`, writes them back with that one rule added or corrected, keeping every
 other rule as it was, then reads them again to verify. It refuses any other
@@ -851,8 +851,8 @@ step needs its own authorization.
    option for a queue that already exists.
 2. Apply the forward migrations through
    `20261030055407_expand_script_review_report_cleanup` with
-   `db:preflight:<environment>`, `db:migrate:<environment>` and
-   `db:verify-remote:<environment>`. Deploys never migrate, and Preview merges
+   `daoyuan db preflight`, `daoyuan db migrate [--apply]` and
+   `daoyuan db verify-remote` (each with `--target <environment>`). Deploys never migrate, and Preview merges
    deploy at once, so Preview migrates from the pull request head just before
    it merges. Earlier Workers ignore the new table, enum value and topic.
 3. Deploy Workshop (`wrangler deploy`, which also provisions the Durable Object
@@ -866,7 +866,7 @@ step needs its own authorization.
    `WorkshopScriptReviewSettings` and set any `SCRIPT_REVIEW_AGENT_KEY_*`
    Worker secret or Secrets Store secret (a store secret also needs its binding
    in the environment's `secrets_store_secrets`), then run `sync:script-review-sdk:<environment> <commit> --apply` and set `sdk_revision` to that commit.
-6. Run `sync:script-review-lifecycle:<environment>`, then again with `--apply`.
+6. Run `daoyuan storage lifecycle sync --target <environment>`, then again with `--apply`.
 7. Turn the key on (Preview first) and submit a script-bearing package: its
    attempt should settle with a report, and its review page should show it.
    Deleting a rejected and revised package with a report should settle its

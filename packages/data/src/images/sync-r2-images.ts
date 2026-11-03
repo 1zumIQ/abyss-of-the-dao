@@ -4,7 +4,6 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
-import { fileURLToPath } from 'node:url';
 
 import {
   PUBLISHED_VERSION_KEYS,
@@ -46,7 +45,6 @@ import {
   decodeImageAssetManifest,
   imageAssetManifestDataSchema,
   usageKey,
-  writeImageAssetManifest,
   type ImageAssetManifest,
   type ImageAssetManifestEntry,
   type ImageAssetUsage,
@@ -96,7 +94,7 @@ export interface ImageAssetUpload {
   cacheControl: typeof CACHE_CONTROL;
 }
 
-export interface ImageVariantOutput {
+interface ImageVariantOutput {
   bytes: Buffer;
   info: {
     format: string;
@@ -132,6 +130,26 @@ export interface SyncImageAssetsOptions {
   fetchExistingObject?: (url: string) => Promise<Buffer | undefined>;
   uploadObject?: (upload: ImageAssetUpload) => Promise<void>;
   silent?: boolean;
+  /** Source of DAOYUAN_ASSET_ORIGIN and the Wrangler upload environment. */
+  environment?: Readonly<Record<string, string | undefined>>;
+  /** Progress sink; replaces the console and progress bar when given. */
+  log?: (message: string) => void;
+}
+
+export interface ImageAssetSyncSummary {
+  dryRun: boolean;
+  sourceCount: number;
+  skippedCount: number;
+  uploadedKeys: string[];
+  plannedUploadKeys: string[];
+  failures: string[];
+  durationMs: number;
+}
+
+export interface ImageAssetSyncResult {
+  /** The next manifest, or null when any source failed. */
+  manifest: ImageAssetManifest | null;
+  summary: ImageAssetSyncSummary;
 }
 
 export interface UniqueSourceEntry {
@@ -396,7 +414,11 @@ async function defaultFetchExistingObject(url: string): Promise<Buffer | undefin
   }, `Failed to inspect existing R2 object ${url}`);
 }
 
-async function defaultUploadObject(bucket: string, upload: ImageAssetUpload): Promise<void> {
+async function defaultUploadObject(
+  bucket: string,
+  upload: ImageAssetUpload,
+  environment: Readonly<Record<string, string | undefined>>,
+): Promise<void> {
   const temporaryDirectory = fs.mkdtempSync(path.join(os.tmpdir(), 'daoyuan-r2-image-'));
   const temporaryPath = path.join(temporaryDirectory, path.basename(upload.key));
   try {
@@ -416,7 +438,7 @@ async function defaultUploadObject(bucket: string, upload: ImageAssetUpload): Pr
         '--cache-control',
         upload.cacheControl,
         '--remote',
-      ], { cwd: catalogDataPackageRoot });
+      ], { cwd: catalogDataPackageRoot, env: { ...environment } as NodeJS.ProcessEnv });
     }, `Failed to upload ${upload.key}`);
   } finally {
     fs.rmSync(temporaryDirectory, { recursive: true, force: true });
@@ -551,7 +573,20 @@ function allRegisteredVersionsAreSynced(
   return REGISTERED_VERSION_KEYS.every((version) => syncedVersions.has(version));
 }
 
-export async function syncImageAssets({
+export async function syncImageAssets(
+  options: SyncImageAssetsOptions,
+): Promise<ImageAssetManifest> {
+  const { manifest, summary } = await syncImageAssetsWithSummary(options);
+  if (!manifest) {
+    throw new Error(
+      `Failed to sync ${summary.failures.length} image asset(s):\n${summary.failures.join('\n')}`,
+    );
+  }
+  return manifest;
+}
+
+/** Synchronizes image assets and reports what was uploaded, planned and skipped. */
+export async function syncImageAssetsWithSummary({
   entries,
   manifest,
   bucket = DEFAULT_BUCKET,
@@ -563,10 +598,12 @@ export async function syncImageAssets({
   fetchImage = defaultFetchImage,
   checkExistingObject = defaultCheckExistingObject,
   fetchExistingObject = defaultFetchExistingObject,
-  uploadObject = (upload) => defaultUploadObject(bucket, upload),
-  silent = process.env.NODE_ENV === 'test',
-}: SyncImageAssetsOptions): Promise<ImageAssetManifest> {
-  const resolvedCdnBaseUrl = cdnBaseUrl ?? readAssetOrigin(process.env);
+  environment = process.env,
+  uploadObject = (upload) => defaultUploadObject(bucket, upload, environment),
+  silent = environment.NODE_ENV === 'test',
+  log: logSink,
+}: SyncImageAssetsOptions): Promise<ImageAssetSyncResult> {
+  const resolvedCdnBaseUrl = cdnBaseUrl ?? readAssetOrigin(environment);
   const parsedManifest = imageAssetManifestDataSchema.parse(manifest);
   const profileFingerprint = createImageProfileFingerprint();
   const syncedVersions = new Set(entries.map((entry) => entry.version));
@@ -616,14 +653,14 @@ export async function syncImageAssets({
     return objectFetch;
   };
   const failures: string[] = [];
-  let uploadedCount = 0;
-  let plannedUploadCount = 0;
+  const uploadedKeys: string[] = [];
+  const plannedUploadKeys: string[] = [];
   let skippedCount = 0;
   const startedAt = Date.now();
 
   let multibar: cliProgress.MultiBar | undefined;
   let bar: cliProgress.SingleBar | undefined;
-  if (!silent && process.stdout.isTTY) {
+  if (!logSink && !silent && process.stdout.isTTY) {
     multibar = new cliProgress.MultiBar({
       clearOnComplete: false,
       hideCursor: true,
@@ -635,7 +672,9 @@ export async function syncImageAssets({
   }
 
   const log = (message: string) => {
-    if (multibar) {
+    if (logSink) {
+      logSink(message.trim());
+    } else if (multibar) {
       multibar.log(message);
     } else if (!silent) {
       console.log(message.trim());
@@ -836,10 +875,8 @@ export async function syncImageAssets({
                 cacheControl: CACHE_CONTROL,
               });
             }
-            if (dryRun) {
-              plannedUploadCount += Number(shouldUploadOg);
-            } else {
-              uploadedCount += Number(shouldUploadOg);
+            if (shouldUploadOg) {
+              (dryRun ? plannedUploadKeys : uploadedKeys).push(reuseMatch.variants.og.key);
             }
             nextEntries[entry.sourceUrl] = {
               sourceUrl: entry.sourceUrl,
@@ -984,12 +1021,11 @@ export async function syncImageAssets({
           },
         },
       };
-      const pendingUploadCount = Number(shouldUploadImage) + Number(shouldUploadOg);
-      if (dryRun) {
-        plannedUploadCount += pendingUploadCount;
-      } else {
-        uploadedCount += pendingUploadCount;
-      }
+      const pendingUploadKeys = [
+        ...(shouldUploadImage ? [imageKey] : []),
+        ...(shouldUploadOg ? [ogKey] : []),
+      ];
+      (dryRun ? plannedUploadKeys : uploadedKeys).push(...pendingUploadKeys);
       const totalBytes = outputs.image.info.size + outputs.og.info.size;
       log(dryRun
         ? `${pc.yellow(`⚠ [Dry Run] ${displayName} (${formatBytes(totalBytes)})`)}\n`
@@ -1016,27 +1052,36 @@ export async function syncImageAssets({
   bar?.update(groupedEntries.length, { status: 'Done!' });
   multibar?.stop();
 
-  if (!silent) {
-    console.log(
-      `[sync:images:r2] ${groupedEntries.length} sources, ${
+  const durationMs = Date.now() - startedAt;
+  if (logSink || !silent) {
+    (logSink ?? console.log)(
+      `[images:sync] ${groupedEntries.length} sources, ${
         dryRun
-          ? `${plannedUploadCount} objects would upload`
-          : `${uploadedCount} objects uploaded`
+          ? `${plannedUploadKeys.length} objects would upload`
+          : `${uploadedKeys.length} objects uploaded`
       }, `
-      + `${skippedCount} sources skipped, ${((Date.now() - startedAt) / 1_000).toFixed(1)}s`,
+      + `${skippedCount} sources skipped, ${(durationMs / 1_000).toFixed(1)}s`,
     );
   }
-  if (failures.length > 0) {
-    throw new Error(`Failed to sync ${failures.length} image asset(s):\n${failures.join('\n')}`);
-  }
+  const summary: ImageAssetSyncSummary = {
+    dryRun,
+    sourceCount: groupedEntries.length,
+    skippedCount,
+    uploadedKeys: uploadedKeys.sort((left, right) => left.localeCompare(right)),
+    plannedUploadKeys: plannedUploadKeys.sort((left, right) => left.localeCompare(right)),
+    failures,
+    durationMs,
+  };
+  if (failures.length > 0) return { manifest: null, summary };
 
-  return imageAssetManifestDataSchema.parse({
+  const nextManifest = imageAssetManifestDataSchema.parse({
     generatedAt: now().toISOString(),
     profileFingerprint,
     entries: Object.fromEntries(
       Object.entries(nextEntries).sort(([left], [right]) => left.localeCompare(right)),
     ),
   });
+  return { manifest: nextManifest, summary };
 }
 
 function readAssetOrigin(
@@ -1153,7 +1198,10 @@ export function decodeImageAssetManifestForSync(
   return decodeImageAssetManifest(value).data;
 }
 
-function readImageAssetManifestForSync(
+/** The checked-in manifest that `daoyuan assets images sync` reads and writes. */
+export const IMAGE_ASSET_MANIFEST_PATH = catalogDataPath('data', 'catalog', 'image-assets.json');
+
+export function readImageAssetManifestForSync(
   pathname: string,
   rebuildAllVersions: boolean,
 ): ImageAssetManifest {
@@ -1161,23 +1209,9 @@ function readImageAssetManifestForSync(
   return decodeImageAssetManifestForSync(readJson(pathname), rebuildAllVersions);
 }
 
-export function printHelp(): void {
-  console.log(`
-${pc.bold('Usage:')}
-  pnpm sync:images:r2 [options]
-
-${pc.bold('Options:')}
-  --all                   Sync all registered versions (${REGISTERED_VERSION_KEYS.join(', ')})
-  --version, --versions   Sync comma-separated versions (for example: --version v53)
-  --force                 Re-download and re-normalize matched sources
-  --dry-run               Inspect targets without uploading or writing the manifest
-  --verify-content        Verify source and managed variant SHA-256 content
-  -h, --help              Show this help
-`);
-}
-
-function parseVersions(value: string | undefined): ConcreteVersionKey[] {
-  const versions = value?.split(',').map((item) => item.trim()).filter(Boolean) ?? [];
+/** Validates requested registered versions, deduplicated in request order. */
+export function resolveImageSyncVersions(values: readonly string[]): ConcreteVersionKey[] {
+  const versions = values.map((item) => item.trim()).filter(Boolean);
   if (versions.length === 0) throw new Error('No versions specified');
   for (const version of versions) {
     if (!REGISTERED_VERSION_KEYS.includes(version as ConcreteVersionKey)) {
@@ -1185,86 +1219,4 @@ function parseVersions(value: string | undefined): ConcreteVersionKey[] {
     }
   }
   return [...new Set(versions)] as ConcreteVersionKey[];
-}
-
-export function parseArgs(argv: string[]) {
-  const args = {
-    versions: [] as ConcreteVersionKey[],
-    all: false,
-    force: false,
-    dryRun: false,
-    verifyContent: false,
-    help: false,
-  };
-  let hasVersionsOption = false;
-
-  for (let index = 0; index < argv.length; index += 1) {
-    const argument = argv[index];
-    if (argument === '--force') args.force = true;
-    else if (argument === '--dry-run') args.dryRun = true;
-    else if (argument === '--verify-content') args.verifyContent = true;
-    else if (argument === '--help' || argument === '-h') args.help = true;
-    else if (argument === '--all') args.all = true;
-    else if (argument === '--versions' || argument === '--version') {
-      index += 1;
-      args.versions = parseVersions(argv[index]);
-      hasVersionsOption = true;
-    } else if (argument?.startsWith('--versions=')) {
-      args.versions = parseVersions(argument.slice('--versions='.length));
-      hasVersionsOption = true;
-    } else if (argument?.startsWith('--version=')) {
-      args.versions = parseVersions(argument.slice('--version='.length));
-      hasVersionsOption = true;
-    } else {
-      throw new Error(`Unknown argument: ${argument}`);
-    }
-  }
-
-  if (args.help) return args;
-  if (args.all && hasVersionsOption) {
-    throw new Error('Cannot specify both --all and --version/--versions');
-  }
-  if (!args.all && !hasVersionsOption) {
-    throw new Error('You must specify either --all or --version/--versions');
-  }
-  if (args.all) args.versions = [...REGISTERED_VERSION_KEYS];
-  return args;
-}
-
-async function main(): Promise<void> {
-  let args: ReturnType<typeof parseArgs>;
-  try {
-    args = parseArgs(process.argv.slice(2));
-  } catch (error) {
-    console.error(pc.red(`Error: ${error instanceof Error ? error.message : String(error)}`));
-    printHelp();
-    process.exitCode = 1;
-    return;
-  }
-  if (args.help) {
-    printHelp();
-    return;
-  }
-
-  const manifestPath = catalogDataPath('data', 'catalog', 'image-assets.json');
-  const nextManifest = await syncImageAssets({
-    entries: readSourceImageEntries(args.versions),
-    manifest: readImageAssetManifestForSync(manifestPath, args.all),
-    force: args.force,
-    dryRun: args.dryRun,
-    verifyContent: args.verifyContent,
-  });
-  if (!args.dryRun) writeImageAssetManifest(nextManifest, manifestPath);
-  console.log(
-    `[sync:images:r2] ${args.dryRun ? 'dry run: ' : ''}${
-      Object.keys(nextManifest.entries).length
-    } manifest entries`,
-  );
-}
-
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  void main().catch((error) => {
-    console.error(error);
-    process.exitCode = 1;
-  });
 }

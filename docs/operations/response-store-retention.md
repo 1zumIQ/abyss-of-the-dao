@@ -29,7 +29,7 @@ storage.
 
 ## Retention policy
 
-`pnpm response-store:retention preview` classifies every
+`daoyuan storage response-store preview` classifies every
 `runtime-cache/<version-id>/` prefix against the Worker's deployments and full
 version list. The Workers API lists the 10 most recent deployments.
 
@@ -53,20 +53,25 @@ Use an API token with Workers Scripts Read and Workers R2 Storage Read for the
 preview, and R2 Write only for apply:
 
 ```bash
-CLOUDFLARE_ACCOUNT_ID=... CLOUDFLARE_API_TOKEN=... pnpm response-store:retention preview --app wiki --target preview --plan ~/response-store/wiki-preview-plan.json
+CLOUDFLARE_ACCOUNT_ID=... CLOUDFLARE_API_TOKEN=... pnpm -s daoyuan storage response-store preview --app wiki --target preview --plan ~/response-store/wiki-preview-plan.json
 ```
 
-1. **Preview (read-only).** Prints each prefix with its class, reason, object
+The CLI applies only with `--apply` and resolves relative plan and receipt paths
+from the repository root.
+
+1. **Preview (read-only).** Reports each prefix with its class, reason, object
    count, bytes and layouts, plus objects outside any version prefix. Listing
    stops after `--max-pages` pages of 1,000 objects per prefix (default 10); a `+`
    marks a lower bound. `--plan` writes the classified inventory and the retired
-   versions to a new file; relative paths resolve from the directory the command
-   ran in. Keep plans and receipts outside the checkout as operation records.
+   versions to a new file; without it, the CLI writes the plan into its run
+   directory and returns the path. Keep plans and receipts outside the checkout
+   as operation records.
 2. **Review.** Confirm the current deployment and every `retired` version. Rerun
    with `--retain` to keep more rollback targets. Apply needs an explicit
    authorization for the named environment.
-3. **Apply.** `pnpm response-store:retention apply --plan <file>` re-reads the
-   deployments and versions. It deletes nothing unless every planned version is
+3. **Apply.** `daoyuan storage response-store apply --plan <file>` re-reads the
+   deployments and versions and reports what it would retire; add `--apply` to
+   delete. It deletes nothing unless every planned version is
    still `retired`. It then lists and deletes every object under each
    `runtime-cache/<version-id>/` prefix, lists that prefix again and writes a
    receipt. Each run reserves a new timestamped receipt beside the plan (or the
@@ -80,7 +85,7 @@ CLOUDFLARE_ACCOUNT_ID=... CLOUDFLARE_API_TOKEN=... pnpm response-store:retention
    apply with the same plan is safe: it reports `already-absent` and deletes
    nothing.
 5. **Live check.** Verify a cached page of the active deployment, for example
-   with `pnpm workshop:smoke:revalidation:<target>` for Workshop.
+   with `daoyuan verify smoke-revalidation --target <target>` for Workshop.
 
 ## Following the upstream retirement sequence
 

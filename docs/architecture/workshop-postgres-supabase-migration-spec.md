@@ -124,7 +124,7 @@ Keep shipped SQL, migration metadata, and frozen references immutable. Any unavo
 
 ### A4. Database maintenance environments
 
-Both `env:run:preview` and `env:run:production` use one local PostgreSQL command runner. They never invoke `vercel env run`, retrieve remote environment variables, or fall back to another source when a file is missing or invalid.
+`daoyuan db … --target <target>` and the remaining `env:run:preview|production` package scripts read one local PostgreSQL environment per target. They never invoke `vercel env run`, retrieve remote environment variables, or fall back to another source when a file is missing or invalid.
 
 | Operation | Configuration source | Target before cutover |
 | --- | --- | --- |
@@ -134,7 +134,7 @@ Both `env:run:preview` and `env:run:production` use one local PostgreSQL command
 
 Each maintenance file contains one `STORAGE_PREVIEW_DATABASE_URL_UNPOOLED` or `STORAGE_PROD_DATABASE_URL_UNPOOLED`. Preview Node tools receive a pooled URL derived from that same Neon endpoint, with credentials, database, and TLS options preserved. Production administration uses the selected direct URL. A non-Neon Production target additionally requires `STORAGE_PROD_DATABASE_TARGET` with `host`, `port`, `database`, and `role`; its connection enforces TLS identity verification. The existing SQL identity check runs before administrator commands. Only operating-system process settings and explicitly selected operation inputs reach the child; parent database/provider credentials are discarded.
 
-Supported commands are preflight, catalog verification, migration, administrator operations, historical Neon rebaseline, and legacy Registry history adoption. Rebaseline retains its existing destructive-operation gates, uses the local maintenance file's Neon project metadata, and reads Cloudflare/R2 configuration through its existing target-specific loader. Rebaseline and legacy Registry adoption reject a Production candidate.
+`daoyuan db preflight|verify-remote|migrate|bootstrap-admin|grant-role` cover preflight, catalog verification, migration and administrator operations; `env:run:*` remains only for historical Neon rebaseline and legacy Registry history adoption. Rebaseline retains its existing destructive-operation gates, uses the local maintenance file's Neon project metadata, and reads Cloudflare/R2 configuration through its existing target-specific loader. Rebaseline and legacy Registry adoption reject a Production candidate.
 
 `registry:adopt-current:*` retains its Vercel Blob source and uses the selected local file for the target's public/private Blob tokens, `DAOYUAN_WORKSHOP_PUBLIC_BLOB_ORIGIN`, and `DAOYUAN_WORKSHOP_DYMOD_TRUSTED_PUBLIC_KEY_REGISTRY`. The token variables are `BLOB_PUBLIC_WORKSHOP_READ_WRITE_TOKEN` / `BLOB_PRIVATE_WORKSHOP_READ_WRITE_TOKEN` for Production and their `WORKSHOP_PREVIEW` counterparts for Preview. Missing inputs fail before execution; they are never inherited or remotely fetched. Use `DAOYUAN_WORKSHOP_DATABASE_ENV_FILE` to select a reviewed file containing both the direct database URL and these legacy source inputs. This preserves the existing command without treating Vercel Blob as the current R2 source or enabling adoption into the RDS candidate.
 
@@ -159,9 +159,9 @@ Start with focused connection, migration lock/rollback, permission, environment-
 Read-only verification uses:
 
 ```sh
-pnpm --filter @daoyuan/workshop env:run:preview db:preflight:preview
-pnpm --filter @daoyuan/workshop env:run:production db:preflight:production
-DAOYUAN_WORKSHOP_DATABASE_ENV_FILE=/secure/path/production-candidate.env pnpm --filter @daoyuan/workshop env:run:production db:preflight:production
+pnpm -s daoyuan db preflight --target preview
+pnpm -s daoyuan db preflight --target production
+DAOYUAN_WORKSHOP_DATABASE_ENV_FILE=/secure/path/production-candidate.env pnpm -s daoyuan db preflight --target production
 ```
 
 During the authorized cutover, update `.env.database.production` to the accepted RDS identity and fence old Neon writers. Preparing the candidate file alone never changes this active maintenance configuration.
@@ -573,14 +573,14 @@ It creates and removes its own databases and roles, applies the unchanged lineag
 
 | Existing entrypoint | Purpose and prerequisite |
 | --- | --- |
-| `pnpm --filter @daoyuan/workshop db:preflight:preview` | Read-only Preview identity/state check using the existing Neon configuration |
-| `pnpm --filter @daoyuan/workshop db:preflight:production` | Read-only check using explicitly injected current production-target configuration |
-| `pnpm --filter @daoyuan/workshop db:verify-remote:preview` | Verify journal/catalog/permissions against Preview's matching release |
-| `pnpm --filter @daoyuan/workshop db:verify-remote:production` | Verify the restore target against the frozen production release; pin configuration first |
-| `pnpm --filter @daoyuan/workshop db:migrate:preview` | Remote write; only execute in an authorized Preview migration/rehearsal |
-| `pnpm --filter @daoyuan/workshop db:migrate:production` | Remote write during the normal Neon release to complete migration 16. The later RDS restore carries all 16 history rows and must have no pending migration |
+| `pnpm -s daoyuan db preflight --target preview` | Read-only Preview identity/state check using the existing Neon configuration |
+| `pnpm -s daoyuan db preflight --target production` | Read-only check using explicitly injected current production-target configuration |
+| `pnpm -s daoyuan db verify-remote --target preview` | Verify journal/catalog/permissions against Preview's matching release |
+| `pnpm -s daoyuan db verify-remote --target production` | Verify the restore target against the frozen production release; pin configuration first |
+| `pnpm -s daoyuan db migrate --target preview --apply` | Remote write; only execute in an authorized Preview migration/rehearsal (without `--apply` it reports pending migrations) |
+| `pnpm -s daoyuan db migrate --target production --apply` | Remote write during the normal Neon release to complete migration 16. The later RDS restore carries all 16 history rows and must have no pending migration |
 | `pnpm workshop:deploy:prepare:cloudflare:production` | Prepare the frozen production artifact/configuration through existing orchestration |
-| `pnpm workshop:deploy:check:cloudflare:production` | Check deployment preparation; does not replace database or real-runtime acceptance |
+| `pnpm -s daoyuan deploy check --target production --app workshop` | Check deployment preparation; does not replace database or real-runtime acceptance |
 | `pnpm workshop:deploy:publish:cloudflare:production` | External deployment; include D1 write controls and Registry hook handling |
 
 Preview and active Production maintenance use their local database files. RDS candidate operations require explicit file selection; neither missing configuration nor an unselected candidate triggers provider environment retrieval. Wait for final exits/totals, record uncovered checks, and do not treat truncated logs or one HTTP 200 as completion.
