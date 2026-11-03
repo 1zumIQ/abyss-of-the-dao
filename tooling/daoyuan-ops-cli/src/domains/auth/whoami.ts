@@ -1,8 +1,9 @@
 import { OPERATOR_TOKEN_VARIABLE, resolveOperatorToken } from '@daoyuan/cli/credentials';
-import { blocked, defineOperation, failed } from '@daoyuan/cli/operation';
+import { blocked, failed } from '@daoyuan/cli/operation';
 import { TARGET_SITE_ORIGINS } from '@daoyuan/cli/target';
 import { z } from 'zod';
 
+import { defineOperation } from '../../kernel/operation';
 import { authWhoamiContract } from './contract';
 
 export const OPERATOR_WHOAMI_PATH = '/workshop/api/operator/whoami';

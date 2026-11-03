@@ -54,6 +54,7 @@ export const moduleBoundaryProductionSourceRoots = [
   'tooling/cli/src',
   'tooling/daoyuan-ops-cli/src',
   'tooling/response-store/src',
+  'tooling/workers-builds/src',
   'packages/schema/src',
   'packages/i18n/src',
   'packages/rule-engine/src',

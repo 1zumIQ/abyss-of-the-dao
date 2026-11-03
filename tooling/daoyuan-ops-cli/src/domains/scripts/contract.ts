@@ -1,23 +1,23 @@
-import { defineOperationContract, switchFlag } from '@daoyuan/cli/operation';
+import { switchFlag } from '@daoyuan/cli/operation';
 import { zoneIdSchema } from '@daoyuan/cli/target';
 import { z } from 'zod';
 
-import { implementedBy } from '../owners';
+import { defineOperationContract, inProvision } from '../../kernel/operation';
 
 /** Scripts CDN operations; contracts only, so `--help` loads no build or provider code. */
 const channel = z.enum(['preview', 'prod']).describe('Scripts release channel');
 
 export const scriptsBuildContract = defineOperationContract({
-  id: 'scripts.scripts.build',
+  id: 'scripts.build',
   summary: 'Build script assets for a channel into apps/scripts/public/scripts (local only)',
   input: z.strictObject({ channel }),
   mutating: false,
-  runtime: implementedBy('scripts', ['scripts', 'build']),
+  runsIn: inProvision('scripts'),
   timeoutMs: 600_000,
 });
 
 export const scriptsReleaseContract = defineOperationContract({
-  id: 'scripts.scripts.release',
+  id: 'scripts.release',
   summary: 'Plan, or with --apply build and publish, one immutable Scripts CDN release',
   input: z.strictObject({
     channel,
@@ -26,12 +26,12 @@ export const scriptsReleaseContract = defineOperationContract({
     apply: switchFlag('Build, upload source maps and publish to the CDN bucket'),
   }),
   mutating: true,
-  runtime: implementedBy('scripts', ['scripts', 'release']),
+  runsIn: inProvision('scripts'),
   timeoutMs: 1_800_000,
 });
 
 export const scriptsPublishContract = defineOperationContract({
-  id: 'scripts.scripts.publish',
+  id: 'scripts.publish',
   summary: 'Plan, or with --apply publish, the built package as a release and latest; --promote republishes an existing release',
   input: z.strictObject({
     channel,
@@ -47,12 +47,12 @@ export const scriptsPublishContract = defineOperationContract({
     }
   }),
   mutating: true,
-  runtime: implementedBy('scripts', ['scripts', 'publish']),
+  runsIn: inProvision('scripts'),
   timeoutMs: 1_800_000,
 });
 
 export const scriptsSyncRulesContract = defineOperationContract({
-  id: 'scripts.scripts.sync-rules',
+  id: 'scripts.sync-rules',
   summary: 'Plan Scripts CDN Cache Rules; --check fails on drift, --apply synchronizes and verifies',
   input: z.strictObject({
     zoneId: zoneIdSchema,
@@ -64,6 +64,6 @@ export const scriptsSyncRulesContract = defineOperationContract({
     }
   }),
   mutating: true,
-  runtime: implementedBy('scripts', ['scripts', 'sync-rules']),
+  runsIn: inProvision('scripts'),
   timeoutMs: 120_000,
 });

@@ -1,6 +1,6 @@
 import { removeOperatorToken } from '@daoyuan/cli/credentials';
-import { defineOperation } from '@daoyuan/cli/operation';
 
+import { defineOperation } from '../../kernel/operation';
 import { authLogoutContract } from './contract';
 
 export default defineOperation(authLogoutContract, async (input, context) => {

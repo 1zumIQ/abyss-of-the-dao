@@ -1,16 +1,16 @@
-import { defineOperationContract, switchFlag } from '@daoyuan/cli/operation';
+import { switchFlag } from '@daoyuan/cli/operation';
 import { targetSchema } from '@daoyuan/cli/target';
 import { z } from 'zod';
 
-import { implementedBy } from '../owners';
+import { defineOperationContract, inCli } from '../../kernel/operation';
 
 /** A Worker or browser build UUID, or a Scripts release ID (`<yyyymmddhhmmss>-<sha>`). */
 const sentryReleaseVersionSchema = z.union([z.uuid(), z.string().regex(/^\d{14}-[0-9a-f]{7,40}$/u)]);
 const sentryReleaseCommitSchema = z.string().regex(/^[0-9a-f]{40}$/u);
 const sentryReleaseDeployedAtSchema = z.iso.datetime({ offset: true });
 
-export const wikiSentryReconcileContract = defineOperationContract({
-  id: 'wiki.sentry.reconcile',
+export const sentryReconcileContract = defineOperationContract({
+  id: 'sentry.reconcile',
   summary: 'Record an already deployed release, its commit and deployment time in Sentry',
   input: z.strictObject({
     target: targetSchema,
@@ -20,6 +20,6 @@ export const wikiSentryReconcileContract = defineOperationContract({
     apply: switchFlag('Write the release, commits and deploy to Sentry'),
   }),
   mutating: true,
-  runtime: implementedBy('wiki', ['sentry', 'reconcile']),
+  runsIn: inCli(),
   timeoutMs: 300_000,
 });

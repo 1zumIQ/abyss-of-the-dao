@@ -6,7 +6,7 @@ import {
   storageCorsSyncContract,
   storageLifecycleSyncContract,
   storageReviewSdkPublishContract,
-} from '@daoyuan/ops-cli/contracts/storage';
+} from './contract';
 
 export const storageCommands: readonly CommandDefinition[] = [
   command(['storage', 'cors', 'sync'], storageCorsSyncContract),

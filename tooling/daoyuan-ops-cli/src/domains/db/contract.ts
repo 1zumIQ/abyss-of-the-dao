@@ -1,43 +1,41 @@
-import { defineOperationContract, switchFlag } from '@daoyuan/cli/operation';
+import { switchFlag } from '@daoyuan/cli/operation';
 import { targetSchema } from '@daoyuan/cli/target';
 import { z } from 'zod';
 
-import { implementedBy } from '../owners';
+import { defineOperationContract, inProvision } from '../../kernel/operation';
 
 /** Workshop database operations. */
-// Administrator services read the Workshop server graph.
-const administratorConditions = { conditions: ['react-server', 'workshop-node'] } as const;
 const publisherId = z.string().min(1).describe('Existing publisher ID');
 
 export const dbPreflightContract = defineOperationContract({
-  id: 'workshop.db.preflight',
+  id: 'db.preflight',
   summary: 'Read database identity, privileges, journal waterline and row counts (read-only)',
   input: z.strictObject({ target: targetSchema }),
   mutating: false,
-  runtime: implementedBy('workshop', ['db', 'preflight']),
+  runsIn: inProvision('database'),
   timeoutMs: 120_000,
 });
 
 export const dbMigrateContract = defineOperationContract({
-  id: 'workshop.db.migrate',
+  id: 'db.migrate',
   summary: 'Report pending forward migrations; with --apply, run them under the advisory lock',
   input: z.strictObject({ target: targetSchema, apply: switchFlag('Run the pending migrations') }),
   mutating: true,
-  runtime: implementedBy('workshop', ['db', 'migrate']),
+  runsIn: inProvision('database'),
   timeoutMs: 1_800_000,
 });
 
 export const dbVerifyRemoteContract = defineOperationContract({
-  id: 'workshop.db.verify-remote',
+  id: 'db.verify-remote',
   summary: 'Verify the remote catalog against the local migration lineage (read-only)',
   input: z.strictObject({ target: targetSchema }),
   mutating: false,
-  runtime: implementedBy('workshop', ['db', 'verify-remote']),
+  runsIn: inProvision('database'),
   timeoutMs: 600_000,
 });
 
 export const dbBootstrapAdminContract = defineOperationContract({
-  id: 'workshop.db.bootstrap-admin',
+  id: 'db.bootstrap-admin',
   summary: 'Bootstrap the first administrator from an existing publisher',
   input: z.strictObject({
     target: targetSchema,
@@ -45,12 +43,12 @@ export const dbBootstrapAdminContract = defineOperationContract({
     apply: switchFlag('Grant the administrator role'),
   }),
   mutating: true,
-  runtime: implementedBy('workshop', ['db', 'bootstrap-admin'], administratorConditions),
+  runsIn: inProvision('identity'),
   timeoutMs: 120_000,
 });
 
 export const dbGrantRoleContract = defineOperationContract({
-  id: 'workshop.db.grant-role',
+  id: 'db.grant-role',
   summary: 'Grant an operator role to an existing publisher',
   input: z.strictObject({
     target: targetSchema,
@@ -59,6 +57,6 @@ export const dbGrantRoleContract = defineOperationContract({
     apply: switchFlag('Grant the role'),
   }),
   mutating: true,
-  runtime: implementedBy('workshop', ['db', 'grant-role'], administratorConditions),
+  runsIn: inProvision('identity'),
   timeoutMs: 120_000,
 });

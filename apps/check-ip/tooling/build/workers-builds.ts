@@ -24,7 +24,7 @@ const applicationVariablePrefixes = Object.freeze([
   'VERCEL_',
 ]);
 
-export const CHECK_IP_WORKER_NAME = 'daoyuan-check-ip';
+const CHECK_IP_WORKER_NAME = 'daoyuan-check-ip';
 
 function parseCheckIpWorkersBuildInput(
   environment: Readonly<Record<string, string | undefined>>,
@@ -39,7 +39,7 @@ function parseCheckIpWorkersBuildInput(
 }
 
 /** Fails unless `dist` holds a built Check IP Worker. */
-export async function assertCheckIpWorkersBuildArtifact(): Promise<void> {
+async function assertCheckIpWorkersBuildArtifact(): Promise<void> {
   await assertWorkersBuildArtifact(artifact, CHECK_IP_WORKER_NAME);
 }
 
