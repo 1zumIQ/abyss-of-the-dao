@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { exitCodeFor } from './envelope';
 import type { CommandRegistry } from './registry';
 import { command } from './registry';
-import { runCli } from './supervisor';
+import { probeBinding, runCli } from './supervisor';
 import { fixtureContract } from './testing/fixture-operation';
 
 const repositoryRoot = fileURLToPath(new URL('../../..', import.meta.url)).replace(/\/$/u, '');
@@ -104,4 +104,18 @@ describe('runCli', () => {
     expect(await cli(['test'])).toMatchObject({ status: 'passed', data: { commands: [{ command: 'daoyuan test fixture' }] } });
     expect(await cli(['nothing'])).toMatchObject({ status: 'failed', reason: 'Unknown command daoyuan nothing' });
   });
+
+  it('probes implementations against their registered contract', async () => {
+    const binding = registry[0]!.operations[0]!;
+    const probe = (contract: typeof fixtureContract, implementation = binding.implementation) => (
+      probeBinding({ contract, implementation }, { repositoryRoot, environment: process.env })
+    );
+
+    expect(await probe(fixtureContract)).toEqual({ status: 'passed' });
+    expect(await probe({ ...fixtureContract, mutating: true })).toMatchObject({ status: 'failed' });
+    expect(await probe({ ...fixtureContract, id: 'test.other' })).toMatchObject({
+      status: 'failed',
+      reason: expect.stringContaining('does not implement test.other'),
+    });
+  }, 30_000);
 });

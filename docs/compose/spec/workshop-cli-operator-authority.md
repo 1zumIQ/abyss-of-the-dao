@@ -197,7 +197,8 @@ Used by CD and agents to coordinate, verify, and recover Cloudflare Workers Buil
 
 - **Implemented:**
   ```sh
-  # Build and dry-run deploy an app's Worker bundle (a full prepare/build)
+  # Build and dry-run deploy an app's Worker bundle (a full prepare/build; the legacy
+  # Wiki cf:check dry-runs an existing build only)
   daoyuan deploy check --target preview|production --app wiki|workshop|notifications
 
   # Roll back the Wiki Worker to a previously deployed version UUID
@@ -303,9 +304,14 @@ daoyuan storage cors sync --target preview|production --scope private|public [--
 daoyuan storage lifecycle sync --target preview|production [--apply]
 
 # Preview or apply Response Store retention (prefix cleanup of retired versions)
-daoyuan storage response-store preview --app wiki|workshop --target preview|production [--plan <file>]
-daoyuan storage response-store apply --plan <file> [--receipt <file>]
+daoyuan storage response-store preview --app wiki|workshop --target preview|production [--plan <file>] [--retain <version-id,...>] [--max-pages <n>]
+daoyuan storage response-store apply --plan <file> [--receipt <file>] [--apply]
 ```
+
+Without `--plan`, `preview` writes the plan into the run directory and returns its path;
+plan and receipt paths are relative to the repository root. Without `--apply`, `apply`
+re-checks the plan against current deployments and reports what would be retired; it
+fails when a planned version is no longer retired.
 
 ### 4.7 Managed assets domain (`assets`) — Implemented
 
@@ -323,7 +329,10 @@ daoyuan assets images sync (--versions <version,...> | --all) [--force] [--apply
 daoyuan assets images clean [--directory <prefix>] [--apply]
 ```
 
-Font upload targets retired Vercel Blob storage and is not part of the CLI.
+`verify` checks object content and therefore reads every selected image. `clean` uses
+the shared `daoyuan` bucket and reads the account from `CLOUDFLARE_ACCOUNT_ID` or a
+single-account Wrangler login. Font upload targets retired Vercel Blob storage and is
+not part of the CLI.
 
 ### 4.8 Character Creator domain (`creator`)
 
@@ -387,7 +396,7 @@ Cache Rules belong to the shared CDN zone, so `sync-rules` takes a zone, not a c
 
 - **Implemented:**
   ```sh
-  # Build script assets for selected channel (reproducible with SOURCE_DATE_EPOCH)
+  # Build script assets for selected channel (manifest timestamps derive from catalog data)
   daoyuan scripts build --channel preview|prod
 
   # Build and publish script assets to the CDN bucket (Preview-before-Production order; dry run without --apply)
@@ -396,6 +405,9 @@ Cache Rules belong to the shared CDN zone, so `sync-rules` takes a zone, not a c
   # Plan or sync Cloudflare Cache Rules for the CDN edge; --check fails on drift
   daoyuan scripts sync-rules [--zone-id <id>] [--check | --apply]
   ```
+
+  Without `--apply`, `release` reports the plan, including blockers such as a dirty tree
+  for `prod` or missing Sentry credentials, and builds nothing.
 
 - **Planned:**
   ```sh
@@ -438,6 +450,7 @@ Sentry project shared by its Apps.
 - **Implemented:**
   ```sh
   # Reconcile release metadata after a deployment succeeded but Sentry recording failed (dry run without --apply)
+  # VERSION_ID is a Worker version UUID or a Scripts release ID
   daoyuan sentry reconcile \
     --target preview|production \
     --version VERSION_ID \
@@ -468,8 +481,9 @@ verification scripts.
   # Image delivery cache probe (verifies WebP delivery and CF-Cache-Status for images)
   daoyuan verify image-cache --origin <origin> --image-url <url>
 
-  # Smoke test SSR page revalidation and edge caching
-  daoyuan verify smoke-revalidation --target preview|production
+  # Smoke test SSR page revalidation and edge caching. Publishes one idempotent Registry
+  # Queue refresh trigger; optionally scoped to one request and page/control pair
+  daoyuan verify smoke-revalidation --target preview|production [--request <uuidv7> --page <path> --control <path>]
   ```
 
 - **Planned:**

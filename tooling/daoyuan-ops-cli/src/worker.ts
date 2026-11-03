@@ -11,6 +11,7 @@ import type {
   StepRecorder,
 } from '@daoyuan/cli/operation';
 
+import { inputJsonSchema } from './flags';
 import type { WorkerMessage, WorkerStart } from './protocol';
 
 /**
@@ -80,6 +81,14 @@ async function execute(start: WorkerStart): Promise<WorkerMessage> {
   const operation = module.default;
   if (!operation || operation.id !== start.operationId) {
     throw new Error(`${start.implementation} does not implement ${start.operationId}`);
+  }
+  if (start.probe) {
+    const matches = JSON.stringify(inputJsonSchema(operation.input)) === start.probe.inputSchema
+      && operation.mutating === start.probe.mutating;
+    return {
+      type: 'result',
+      result: matches ? { status: 'passed' } : { status: 'failed', reason: `${start.operationId} differs from its registered contract` },
+    };
   }
   const controller = new AbortController();
   const deadline = setTimeout(() => controller.abort(new Error('Operation deadline exceeded')), start.timeoutMs);
