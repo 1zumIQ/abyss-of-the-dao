@@ -5,6 +5,12 @@ import type {
   WorkshopImageErrorCode,
   WorkshopSourceImageMediaType,
 } from '@daoyuan/domain/assets';
+import type {
+  EntryContentSourceV1,
+  WorkshopEntryResourceKind,
+  WorkshopEntryResourceMetadata,
+} from '@daoyuan/domain/entry-content/resource';
+import type { ReadonlyAuthoringDraftData } from '@daoyuan/domain/mod-content';
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import type { ServerOwnedBlobPathname } from '@daoyuan/blob/workshop';
 
@@ -84,8 +90,8 @@ export type PersistedPrivateImageObject = Readonly<{
   quotaReleasedAt: Date | null;
 }>;
 
-export type NormalizeImageClaim = Readonly<{
-  kind: 'claimed';
+/** The exact owner of one upload's processing lease, whatever its resource kind. */
+export type UploadLeaseClaim = Readonly<{
   uploadIntentId: string;
   leaseId: string;
   ownerProfileId: string;
@@ -93,6 +99,10 @@ export type NormalizeImageClaim = Readonly<{
   draftId: string;
   privateObjectId: string;
   environment: 'preview' | 'production';
+}>;
+
+export type NormalizeImageClaim = UploadLeaseClaim & Readonly<{
+  kind: 'claimed';
   declaredByteLength: number;
   declaredMediaType: WorkshopSourceImageMediaType;
   uploadDeadlineAt: Date;
@@ -357,4 +367,150 @@ export interface WorkshopImageMaintenancePersistence<Transaction> {
     transaction: Transaction,
     record: FailPrivateImageGcRecord,
   ): Promise<PrivateImageGcContinuation | null>;
+}
+
+/** A Regex/script resource upload, admitted under its upload intent. */
+export type EntryContentAdmission = Readonly<{
+  uploadIntentId: string;
+  resourceKind: WorkshopEntryResourceKind;
+  declaredByteLength: number;
+  uploadDeadlineAt: Date;
+}>;
+
+export type EntryContentClaim = UploadLeaseClaim & EntryContentAdmission;
+
+export type BeginEntryContentUploadRecord = Readonly<{
+  actor: WorkshopActor;
+  environment: 'preview' | 'production';
+  draftId: string;
+  clientRequestId: string;
+  resourceKind: WorkshopEntryResourceKind;
+  declaredByteLength: number;
+  uploadIntentId: string;
+  privateObjectId: string;
+  createdAt: Date;
+  uploadDeadlineAt: Date;
+  expiryOutboxId: string;
+}>;
+
+export type PersistedEntryContentReservation = Readonly<{
+  uploadIntentId: string;
+  uploadDeadlineAt: Date;
+  /** Present only when this transaction created the first durable expiry handoff. */
+  expiryOutboxId: string | null;
+}>;
+
+type EntryContentIntentRecord = Readonly<{
+  actor: WorkshopActor;
+  environment: 'preview' | 'production';
+  uploadIntentId: string;
+  resourceKind: WorkshopEntryResourceKind;
+}>;
+
+/** The canonical object facts of one prepared resource. */
+export type PreparedEntryContentObject = Readonly<{
+  sha256: string;
+  blobId: string;
+  byteLength: number;
+  contentVersion: number;
+}>;
+
+export type ResolvedEntryContent =
+  /** An equal live object of the package now backs the upload; nothing is written. */
+  | Readonly<{ kind: 'reused'; privateObjectId: string }>
+  /** The upload owns a new planned object whose bytes must be written. */
+  | Readonly<{ kind: 'planned'; privateObjectId: string; pathname: ServerOwnedBlobPathname }>;
+
+/** Draft reducers authoring owns for resource entries, bound by the composition root. */
+export type WorkshopEntryResourceDraftReducers = Readonly<{
+  create: (
+    draft: ReadonlyAuthoringDraftData,
+    input: Readonly<{
+      type: WorkshopEntryResourceKind;
+      metadata: WorkshopEntryResourceMetadata;
+      source: EntryContentSourceV1;
+    }>,
+    identities: Readonly<{ entryId: () => string; regexId: () => string }>,
+  ) => Readonly<{ draft: ReadonlyAuthoringDraftData; entryId: string }>;
+  replace: (
+    draft: ReadonlyAuthoringDraftData,
+    entryId: string,
+    input: Readonly<{ type: WorkshopEntryResourceKind; source: EntryContentSourceV1 }>,
+  ) => ReadonlyAuthoringDraftData;
+}>;
+
+export type AttachEntryContentRecord = Readonly<{
+  actor: WorkshopActor;
+  environment: 'preview' | 'production';
+  draftId: string;
+  uploadIntentId: string;
+  expectedRevision: number;
+  operation:
+    | Readonly<{
+        kind: 'create';
+        entryId: string;
+        regexId: string;
+        metadata: WorkshopEntryResourceMetadata;
+      }>
+    | Readonly<{ kind: 'replace'; entryId: string }>;
+  mutationFingerprint: string;
+  attachedAt: Date;
+  /** The script flag also governs attaching an already uploaded script. */
+  scriptAuthoringEnabled: boolean;
+}>;
+
+export type PersistedAttachedEntryContent = Readonly<{
+  draftId: string;
+  entryId: string;
+  revision: number;
+  status: 'attached' | 'unchanged';
+}>;
+
+export interface WorkshopEntryContentPersistence<Transaction> {
+  beginUpload(
+    transaction: Transaction,
+    record: BeginEntryContentUploadRecord,
+  ): Promise<WorkshopImagePersistenceResult<PersistedEntryContentReservation>>;
+  authorizeContent(
+    transaction: Transaction,
+    record: EntryContentIntentRecord & Readonly<{ authorizedAt: Date }>,
+  ): Promise<WorkshopImagePersistenceResult<EntryContentAdmission>>;
+  rejectContent(
+    transaction: Transaction,
+    record: EntryContentIntentRecord & Readonly<{ rejectedAt: Date; gcOutboxId: string }>,
+  ): Promise<WorkshopImagePersistenceResult<null>>;
+  claimContent(
+    transaction: Transaction,
+    record: EntryContentIntentRecord & Readonly<{
+      leaseId: string;
+      claimedAt: Date;
+      receivedByteLength: number;
+    }>,
+  ): Promise<WorkshopImagePersistenceResult<EntryContentClaim>>;
+  resolveContent(
+    transaction: Transaction,
+    record: Readonly<{
+      claim: EntryContentClaim;
+      prepared: PreparedEntryContentObject;
+      pathname: ServerOwnedBlobPathname;
+      resolvedAt: Date;
+    }>,
+  ): Promise<WorkshopImagePersistenceResult<ResolvedEntryContent>>;
+  finalizeContent(
+    transaction: Transaction,
+    record: Readonly<{ claim: EntryContentClaim; blobUrl: string; etag: string; completedAt: Date }>,
+  ): Promise<WorkshopImagePersistenceResult<null>>;
+  failContent(
+    transaction: Transaction,
+    record: Readonly<{
+      claim: EntryContentClaim;
+      failureCode: WorkshopImageErrorCode;
+      failedAt: Date;
+      gcOutboxId: string;
+    }>,
+  ): Promise<WorkshopImagePersistenceResult<Readonly<{ gcOutboxId: string | null }>>>;
+  attachContent(
+    transaction: Transaction,
+    record: AttachEntryContentRecord,
+  ): Promise<WorkshopImagePersistenceResult<PersistedAttachedEntryContent>>;
 }

@@ -47,6 +47,7 @@ import {
   requireWorkshopAuthoringReadmeSize,
   requireWorkshopAuthoringStyleSize,
 } from '@daoyuan/editor/domain/section-size';
+import { editorEntryKind } from '@daoyuan/editor/domain/kinds';
 import type { ReadonlyAuthoringDraftData } from '@daoyuan/domain/mod-content';
 import type { AuthoringDraftSliceAddressV2 } from '@daoyuan/domain/mod-content/draft-slices';
 import {
@@ -307,17 +308,24 @@ export async function updateWorkshopDraftEntryMetadata(
   actor: WorkshopActor,
   transaction: WorkshopDatabaseTransaction,
   command: UpdateDraftEntryMetadataCommandV3,
-  options: WorkshopSectionMutationOptions = {},
+  options: WorkshopSectionMutationOptions & Readonly<{ scriptAuthoringEnabled: boolean }>,
 ): Promise<SavedAuthoringDraft> {
   requireWorkshopCapability(actor, 'edit_owned_mod');
   const { entryId, name, enabled } = command.data;
-  return saveDraftChange(actor, transaction, command.data, options, (currentDraft) => ({
-    draft: updateDraftEntryMetadata(currentDraft, entryId, {
-      ...(name === undefined ? {} : { name }),
-      ...(enabled === undefined ? {} : { enabled }),
-    }),
-    changedSlices: entrySlices([entryId]),
-  }));
+  return saveDraftChange(actor, transaction, command.data, options, (currentDraft) => {
+    // The Editor script availability governs every script resource authoring action.
+    const entry = currentDraft.entries[entryId];
+    if (entry && editorEntryKind(entry.type).requiresScriptEditing && !options.scriptAuthoringEnabled) {
+      throw new WorkshopAuthoringError('SCRIPT_AUTHORING_UNAVAILABLE', 'Script authoring is not available');
+    }
+    return {
+      draft: updateDraftEntryMetadata(currentDraft, entryId, {
+        ...(name === undefined ? {} : { name }),
+        ...(enabled === undefined ? {} : { enabled }),
+      }),
+      changedSlices: entrySlices([entryId]),
+    };
+  });
 }
 
 export async function convertWorkshopDraftEntry(

@@ -75,7 +75,7 @@ export default {
       'schema.versioned-envelope',
       'schema.canonical-json',
     ],
-    'domain.assets': ['domain.mod-content', 'domain.dymod'],
+    'domain.assets': ['domain.mod-content', 'domain.dymod', 'domain.entry-content.resource'],
     'domain.content-diff': ['domain.entry-content', 'domain.mod-content'],
     'domain.entry-content': ['domain.mod-content'],
     'domain.entry-content.draft-content': ['content.images', 'domain.mod-content'],
