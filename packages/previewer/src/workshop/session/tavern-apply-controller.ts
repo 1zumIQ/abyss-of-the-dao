@@ -207,11 +207,14 @@ export class WorkshopTavernApplyController<
           if (this.#bridgeClient !== bridge) return;
           this.#setBridgeState(bridge.getSnapshot());
         });
-        // An installation repair rewrote Tavern and discarded the host's
-        // prepared apply, so neither the baseline nor a preparation holds.
+        // An installation repair rewrote Tavern and the host already
+        // discarded its prepared apply, so neither the baseline nor a
+        // preparation holds. Clearing locally sends no cancel, which would
+        // also retire the repair's fresh inspection handles.
         this.#unsubscribeTerminals = bridge.subscribeMutationTerminals((terminal) => {
           if (this.#bridgeClient !== bridge || terminal.kind !== 'maintenance') return;
-          this.invalidate({ clearSnapshot: true });
+          this.#generation += 1;
+          this.#scrubInBackground({ clearSnapshot: true, cancelPrepared: false });
         });
         this.#disconnectBridge = bridge.connect();
         this.#setBridgeState(bridge.getSnapshot());
