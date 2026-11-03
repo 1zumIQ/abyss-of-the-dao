@@ -3,6 +3,7 @@ import {
   classifyEntry,
   deriveLoreTitleFromConfig,
   loreCategoryFromBucket,
+  loadExtractionConfig,
   resolveExtractionConfig,
   type CompiledExtractionConfig,
 } from './extraction-config';
@@ -41,6 +42,18 @@ function makeConfig(overrides: Record<string, unknown> = {}): CompiledExtraction
 }
 
 describe('resolveExtractionConfig', () => {
+  it.each([
+    ['回忆', 'lore:叙事机制'],
+    ['合理性审查', 'lore:其它底层机制'],
+    ['天道战斗审查', 'lore:其它底层机制'],
+    ['玄天界动态人物相遇', 'lore:其它底层机制'],
+    ['仙界动态人物相遇', 'lore:其它底层机制'],
+  ])('keeps the catalog category and title for plot-only %s', (title, bucket) => {
+    const config = loadExtractionConfig('v55');
+    expect(classifyEntry(`[mvu_plot]${title}`, config)).toBe(bucket);
+    expect(deriveLoreTitleFromConfig(`[mvu_plot]${title}`, config)).toBe(title);
+  });
+
   it('compiles $all into a valid config', () => {
     const config = makeConfig();
     expect(config.categories.lore).toEqual(['境界体系', '势力', '种族']);
