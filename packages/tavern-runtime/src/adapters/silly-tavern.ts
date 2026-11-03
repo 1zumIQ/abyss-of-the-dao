@@ -300,6 +300,8 @@ type ReadAdapter = Readonly<{
   readPresetRegexes(): Promise<WorkshopTavernRegexCollection>;
   readEnvironment(): Promise<EnvironmentCapture>;
   scanInstallations(): Promise<WorkshopTavernInstallationScan>;
+  /** Other cards' saved Workshop links, with the names of `characterIds`. */
+  describeCharacterLinks(characterIds: readonly string[]): Promise<WorkshopTavernCharacterLinks>;
   /** Ends a capture: aborts its owned reads that are still pending. */
   close(): void;
 }>;
@@ -349,8 +351,6 @@ export type WorkshopTavernAdapter = ReadAdapter & Readonly<{
     detachWorldbookBinding: boolean;
     deleteWorldbook: boolean;
   }> | null;
-  /** Other cards' saved Workshop links, with the names of `characterIds`. */
-  describeCharacterLinks(characterIds: readonly string[]): Promise<WorkshopTavernCharacterLinks>;
   /** Removes only the Binding entries from a Workshop book the owner finds still `expected`. */
   detachWorldbookBinding(name: string, expected: WorkshopTavernWorldbookProjection): Promise<void>;
   /** Deletes a whole Workshop book whose raw content the owner finds still `expected`. */
@@ -1531,6 +1531,28 @@ function createReadAdapter(
       });
     },
 
+    async describeCharacterLinks(characterIds: readonly string[]): Promise<WorkshopTavernCharacterLinks> {
+      const describe = host.describeWorkshopCharacterLinks;
+      return withDiagnostic(
+        { stage: 'ownership-scan', field: 'worldbook-bindings' },
+        async () => {
+          if (describe === undefined) {
+            throw new WorkshopTavernHostError(
+              'host-capability-unavailable',
+              'SillyTavern character links are unavailable',
+            );
+          }
+          const requested = z.array(characterIdSchema)
+            .max(WORKSHOP_TAVERN_CHARACTER_LINK_LIMITS.cards)
+            .parse([...new Set(characterIds)]);
+          return characterLinksSchema.parse(await withDeadline(
+            'describeWorkshopCharacterLinks',
+            (signal) => describe({ characterIds: requested, signal }),
+          ));
+        },
+      );
+    },
+
     async readWorldbook(name, options): Promise<WorkshopTavernWorldbookProjection> {
       const parsedName = await withDiagnostic(
         { stage: 'content-projection', field: 'worldbook' },
@@ -1669,6 +1691,12 @@ export function createSillyTavernWorkshopAdapter(
         describeWorkshopReads: describeWorkshopReads === undefined
           ? undefined
           : () => describeWorkshopReads.call(scope),
+        // A scope shares its settings read with the scan; older scopes leave
+        // links to the bridge's own read.
+        ...(host.describeWorkshopCharacterLinks !== undefined
+          && typeof scope.describeWorkshopCharacterLinks === 'function'
+          ? { describeWorkshopCharacterLinks: scope.describeWorkshopCharacterLinks as HostFunction }
+          : {}),
       }, () => {
         try {
           close?.call(scope);
@@ -1874,28 +1902,6 @@ export function createSillyTavernWorkshopAdapter(
       detachWorldbookBinding: host.detachWorkshopWorldbookBinding !== undefined,
       deleteWorldbook: host.deleteWorldbook !== undefined,
     }),
-
-    async describeCharacterLinks(characterIds: readonly string[]): Promise<WorkshopTavernCharacterLinks> {
-      const describe = host.describeWorkshopCharacterLinks;
-      return withDiagnostic(
-        { stage: 'ownership-scan', field: 'worldbook-bindings' },
-        async () => {
-          if (describe === undefined) {
-            throw new WorkshopTavernHostError(
-              'host-capability-unavailable',
-              'SillyTavern character links are unavailable',
-            );
-          }
-          const requested = z.array(characterIdSchema)
-            .max(WORKSHOP_TAVERN_CHARACTER_LINK_LIMITS.cards)
-            .parse([...new Set(characterIds)]);
-          return characterLinksSchema.parse(await withDeadline(
-            'describeWorkshopCharacterLinks',
-            (signal) => describe({ characterIds: requested, signal }),
-          ));
-        },
-      );
-    },
 
     async detachWorldbookBinding(
       name: string,

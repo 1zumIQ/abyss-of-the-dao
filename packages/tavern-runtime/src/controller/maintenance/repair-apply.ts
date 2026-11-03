@@ -7,7 +7,7 @@ import type {
 } from '../../adapters';
 import type { ApplyWriteTarget } from '../failure-diagnostic';
 
-import { inspectCurrentCardOwnership, type InstallationMaintenanceView } from './classify';
+import { inspectCurrentCardOwnership } from './classify';
 import type { MaintenanceRead, MaintenanceRepairPlan } from './repair-plan';
 
 /** Console/Sentry-only: the final durable inspection does not show the planned result. */
@@ -78,15 +78,15 @@ export async function persistMaintenancePlan(input: Readonly<{
 
 /**
  * The final durable inspection must show every planned change: deleted books
- * gone, the card's links exactly as planned, detached books without a
- * Binding but with every Ledger they had, and, when the plan changed the current card,
- * its ownership postcondition.
+ * gone, the card's links exactly as planned, detached books stored exactly as
+ * prepared without their Binding, and, when the plan changed the current
+ * card, its ownership postcondition.
  */
 export function verifyMaintenanceResult(
   plan: MaintenanceRepairPlan,
-  view: InstallationMaintenanceView,
+  final: MaintenanceRead,
 ): void {
-  const { scan } = view.observation;
+  const { scan } = final.view.observation;
   if (scan.characterId !== plan.characterId) throw new WorkshopTavernMaintenanceVerificationError('character');
   const names = new Set(scan.workshopWorldbookNames);
   if (plan.deletes.some((name) => names.has(name))) {
@@ -96,12 +96,9 @@ export function verifyMaintenanceResult(
     throw new WorkshopTavernMaintenanceVerificationError('bindings');
   }
   for (const name of plan.detaches) {
-    const book = scan.books.find((candidate) => candidate.name === name);
-    if (
-      book?.status !== 'read'
-      || book.controls.some(({ kind }) => kind === 'binding')
-      || book.controls.filter(({ kind }) => kind === 'ledger').length !== plan.detachedLedgerCounts.get(name)
-    ) {
+    // The whole persisted book: only the Binding is gone, every Ledger, user
+    // entry and unmodelled field is as prepared.
+    if (final.books.get(name)?.rawFingerprint !== plan.detachedFingerprints.get(name)) {
       throw new WorkshopTavernMaintenanceVerificationError('detached');
     }
   }
