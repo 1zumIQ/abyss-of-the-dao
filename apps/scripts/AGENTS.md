@@ -15,7 +15,7 @@
 - Own only `/scripts/**`, `/scripts/api/**`, and `/scripts-static/**`.
 - Fail closed unless `DAOYUAN_SCRIPTS_ZONE_ENABLED=true`.
 - When enabled, expose only anonymous read-only test assets with `no-store` and `noindex`; do not add secrets, write APIs, or operational entry points.
-- Builds and Vercel deployments must not publish, promote, or purge CDN assets. External CDN writes belong only to explicit release CLI commands (`pnpm -s daoyuan scripts release --channel <preview|prod> --apply`, or the legacy `release:script:*` shims).
+- Builds and Vercel deployments must not publish, promote, or purge CDN assets. External CDN writes belong only to the explicit release CLI command (`pnpm -s daoyuan scripts release --channel <preview|prod> --apply`) and the `publish:script` step it runs.
 - Before building or publishing the character creator, read [its release notes](../../docs/operations/character-creator-release.md); historical zone hostnames are not browser origins.
 - Keep Widget behavior compatible with the SillyTavern and JS-Slash-Runner fixtures under `third-party/`.
 - Workshop is released, and Scripts CDN releases have an independent lifecycle from Workshop deployments. Cross-realm messages, Tavern durable state, installation ledgers, controller capabilities, and shared codecs must tolerate the supported old/new deployment skew before a new writer is promoted.

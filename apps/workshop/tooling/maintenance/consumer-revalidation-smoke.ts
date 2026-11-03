@@ -1,7 +1,4 @@
-import { resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { fileURLToPath } from 'node:url';
-import { parseArgs } from 'node:util';
 
 import type { RegistryMetadataQueueMessageDataV1 } from '@daoyuan/registry/domain';
 import { z } from 'zod';
@@ -52,7 +49,7 @@ const invalidationStatuses = new Set<CloudflareCacheStatus>([
   'EXPIRED',
 ]);
 
-export type WorkshopConsumerCacheProbe = Readonly<{
+type WorkshopConsumerCacheProbe = Readonly<{
   cacheStatus: CloudflareCacheStatus;
   ray: string;
 }>;
@@ -368,7 +365,7 @@ export async function runWorkshopConsumerRevalidationSmoke(
   )).join('; '));
 }
 
-const USAGE = 'requires a target (preview or production), optionally with '
+const USAGE = 'requires --target preview|production, optionally with '
   + '--request <committed Registry request ID> --page <invalidated page> --control <retained page>';
 
 export type WorkshopRevalidationSmokeCommand = Readonly<{
@@ -377,23 +374,6 @@ export type WorkshopRevalidationSmokeCommand = Readonly<{
   pathname?: string;
   controlPathname?: string;
 }>;
-
-function parseSmokeArguments(arguments_: readonly string[]) {
-  try {
-    return parseArgs({
-      args: [...arguments_],
-      allowPositionals: true,
-      strict: true,
-      options: {
-        request: { type: 'string' },
-        page: { type: 'string' },
-        control: { type: 'string' },
-      },
-    });
-  } catch (error) {
-    throw smokeFailure(USAGE, error);
-  }
-}
 
 /**
  * Without options, one forced reconciliation proves the full refresh path. A
@@ -424,14 +404,6 @@ export function workshopRevalidationSmokeCommand(
   });
 }
 
-export function parseWorkshopRevalidationSmokeCommand(
-  arguments_: readonly string[],
-): WorkshopRevalidationSmokeCommand {
-  const parsed = parseSmokeArguments(arguments_);
-  if (parsed.positionals.length !== 1) throw smokeFailure(USAGE);
-  return workshopRevalidationSmokeCommand({ target: parsed.positionals[0], ...parsed.values });
-}
-
 /**
  * Resolves the target's public origin and Queue trigger from the Cloudflare
  * deployment input, before any probe or publication.
@@ -454,55 +426,4 @@ export async function prepareWorkshopRevalidationSmoke(
     pathname: command.pathname,
     controlPathname: command.controlPathname,
   };
-}
-
-function formatResult(
-  target: WorkshopDeploymentTarget,
-  result: WorkshopRepresentationRevalidationResult,
-): readonly string[] {
-  return Object.freeze([
-    'Workshop consumer revalidation smoke passed.',
-    `Environment: ${target}`,
-    `URL: ${result.url}`,
-    `Cloudflare colo: ${result.colo}`,
-    `Cache transition: ${result.baseline.cacheStatus} -> ${result.invalidation.cacheStatus} -> ${result.refill.cacheStatus}`,
-    `CF-Ray evidence: ${result.baseline.ray}, ${result.invalidation.ray}, ${result.refill.ray}`,
-  ]);
-}
-
-function formatControl(result: WorkshopControlRetentionResult): readonly string[] {
-  return Object.freeze([
-    `Control URL: ${result.url}`,
-    `Control colo: ${result.colo}`,
-    `Control cache: ${result.baseline.cacheStatus} -> ${result.retained.cacheStatus} (retained)`,
-    `Control CF-Ray evidence: ${result.baseline.ray}, ${result.retained.ray}`,
-  ]);
-}
-
-const projectRoot = resolve(import.meta.dirname, '../..');
-
-async function main(): Promise<void> {
-  const command = parseWorkshopRevalidationSmokeCommand(process.argv.slice(2));
-  const results = await runWorkshopConsumerRevalidationSmoke(
-    await prepareWorkshopRevalidationSmoke(command, projectRoot, process.env),
-  );
-  for (const representation of representations) {
-    console.log(`Representation: ${representation.toUpperCase()}`);
-    for (const line of formatResult(command.target, results[representation])) console.log(line);
-    if (results.control) {
-      for (const line of formatControl(results.control[representation])) console.log(line);
-    }
-  }
-  console.log(`Queue trigger: ${command.message.kind} (shared by HTML and RSC)`);
-}
-
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  void main().catch((error) => {
-    console.error(
-      error instanceof Error
-        ? error.message
-        : 'Workshop consumer revalidation smoke failed',
-    );
-    process.exitCode = 1;
-  });
 }

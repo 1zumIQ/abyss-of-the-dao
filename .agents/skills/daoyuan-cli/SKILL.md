@@ -5,7 +5,7 @@ description: Use whenever a DaoYuan task deploys, verifies or accepts a Preview/
 
 # DaoYuan operations CLI
 
-The `daoyuan` CLI (`tooling/daoyuan-ops-cli`) is the single entrypoint for deployment, acceptance and remote operations. Prefer it over the legacy `pnpm` operational scripts, provider CLIs (`wrangler`, `sentry-cli`, `gh api` writes), ad-hoc fetch loops, temporary scripts and browser clicking. The [specification](../../../docs/compose/spec/workshop-cli-operator-authority.md) owns the contract; this skill is how to operate it.
+The `daoyuan` CLI (`tooling/daoyuan-ops-cli`) is the single entrypoint for deployment, acceptance and remote operations. The operator package scripts it covers are removed; prefer it over provider CLIs (`wrangler`, `sentry-cli`, `gh api` writes), ad-hoc fetch loops, temporary scripts and browser clicking. The [specification](../../../docs/compose/spec/workshop-cli-operator-authority.md) owns the contract; this skill is how to operate it.
 
 ## Activation scope
 
@@ -71,7 +71,7 @@ Every command prints exactly one compact JSON document on stdout:
 4. Remediate the input, configuration or conflict, then resume with the next atomic command or rerun the composite command. After a partial `--apply` failure, first rerun the plan to read the current remote state; repeat `--apply` only when the plan shows the remaining change and the owning runbook says the step is safe to repeat.
 5. Report the `runId`, `failedStep` and `reason` when escalating. Never paste tokens or full provider payloads; the CLI already redacts its own output.
 
-Do not write a replacement script, call the provider API directly, or fall back to browser automation because a CLI step failed. If no CLI command covers the step, use the legacy command named in the owning runbook and say so.
+Do not write a replacement script, call the provider API directly, or fall back to browser automation because a CLI step failed. If no CLI command covers the step, use the package script named in the owning runbook and say so.
 
 ## Dry run versus `--apply`
 
@@ -81,6 +81,6 @@ Do not write a replacement script, call the provider API directly, or fall back 
 - Exceptions without `--apply`: `auth login|logout` write only the local credential file; `verify smoke-revalidation` publishes one idempotent Registry Queue refresh trigger as part of the check.
 - Plans and receipts (`storage response-store`) are paths relative to the repository root; keep operation records outside the checkout when the runbook says so.
 
-## Legacy scripts
+## Remaining package scripts
 
-Legacy `pnpm` operational scripts are shims over the same operations and keep their old flags (`--dry-run`, `--environment`, …) until their domain is retired. Runbooks list the CLI command first and the legacy command second; use the legacy command only when a runbook step has no CLI equivalent yet (for example Vercel WAF, Worker deploy writes, font upload).
+The operator package scripts the CLI covers (`db:*` preflight/migrate/verify-remote/grants, `sync:site|artifact:waf`, `set:artifact:waf-emergency`, `sync:*` CORS/lifecycle/images, `cf:check|rollback:*`, `deploy:*check*`, `release:script:*`, `sentry:release:reconcile`, `smoke:revalidation:*`, `response-store:retention`) no longer exist; do not look for them. Package scripts remain only where no CLI command exists yet: Worker deploy writes (`pnpm deploy:wiki:*`, `pnpm workshop:deploy:cloudflare:*`, `pnpm deploy:notifications:*`), `pnpm publish:script --promote` for historical Scripts releases, `env:run:*` database rebaseline and Registry adoption, historical Vercel `sync:applause:waf`, `build:character-creator` for e2e fixtures with a loopback Workshop origin, and font upload.

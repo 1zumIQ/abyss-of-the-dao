@@ -128,14 +128,29 @@ Dependencies point downward only. Nothing imports L1.
   redacted run log, so legacy output, inherited child stdio and `process.exit` cannot
   corrupt the envelope.
 - **Migration of legacy scripts.** Moving a script into the CLI means moving its logic
-  into an owner operation, registering the command, and reducing the legacy package
-  script to a thin shim over the same operation. Shims are removed, one domain at a
-  time, once runbooks and the `daoyuan-cli` skill use the CLI.
-- **Transition.** Until a domain is retired, an operation may call the owner's existing
-  tooling functions, including ones that still print or read their own configuration
-  files; the worker keeps that output in the run log. Retiring the domain moves the
-  remaining console output, argv parsing and env-file reading out of those functions
-  and into the shim or into L3.
+  into an owner operation and registering the command. The legacy operator package
+  script, its root alias and its entrypoint (`main()`, argv parsing and the
+  direct-invocation guard) are then removed; the owner's tooling file stays a library
+  the operation imports.
+- **Transition.** The operator entrypoints for
+  `db preflight|migrate|verify-remote|bootstrap-admin|grant-role`,
+  `waf plan|apply|emergency` (Workshop artifact, Wiki site; Cloudflare applause),
+  `storage cors sync|lifecycle sync|response-store`, `deploy check` (all Apps) and
+  `deploy rollback --app wiki`, `sentry reconcile`, `verify image-cache|smoke-revalidation`,
+  `assets images sync|clean` and `scripts sync-rules|release` are removed: their
+  package scripts (`db:preflight|migrate|verify-remote:*`, `db:bootstrap-admin`,
+  `db:grant-*`, `sync:artifact:waf`, `set:artifact:waf-emergency`, `sync:site:waf`,
+  `sync:*-cors:*`, `sync:script-review-lifecycle:*`, `retention`, `deploy:check:cloudflare:*`, `cf:check:*`, `cf:rollback:*`, `sentry:release:reconcile`,
+  `smoke:revalidation:*`, `sync:images:r2`, `sync:image:clean`, `sync:script:cdn-cache`,
+  `release:script:*`) and their root aliases no longer exist.
+  An operation may still call owner functions that log through an injected sink; the
+  worker keeps that output in the run log. What remains as package scripts has no CLI
+  command yet: builds and Worker deploy writes (`cf:build|upload|deploy:*`,
+  `deploy:*cloudflare:*`, Workers Builds entrypoints), `publish:script` (the release
+  step `scripts release` runs, and historical `--promote`), `env:run:*` for
+  `db:rebaseline:*` and `registry:adopt-current:*`, the historical Vercel
+  `sync:applause:waf`, and `build:character-creator` for e2e fixtures that need an
+  arbitrary loopback Workshop origin (`creator build` binds a deployment target).
 - **Shared helpers.** Zone, target environment file and Cloudflare account resolution
   belong to `@daoyuan/cli/target`; drift outcomes and artifact writing to
   `@daoyuan/cli/operation`; sanitized failure codes to `@daoyuan/cli/failure`. Owners
@@ -232,8 +247,7 @@ Used by CD and agents to coordinate, verify, and recover Cloudflare Workers Buil
 
 - **Implemented:**
   ```sh
-  # Build and dry-run deploy an app's Worker bundle (a full prepare/build; the legacy
-  # Wiki cf:check dry-runs an existing build only)
+  # Build and dry-run deploy an app's Worker bundle (a full prepare/build)
   daoyuan deploy check --target preview|production --app wiki|workshop|notifications
 
   # Roll back the Wiki Worker to a previously deployed version UUID
@@ -256,7 +270,8 @@ Used by CD and agents to coordinate, verify, and recover Cloudflare Workers Buil
 
 ### 4.2 Database domain (`db`) — Implemented
 
-Replaces the `pnpm workshop:*` and `db:*` database scripts.
+Replaces the removed `db:preflight|migrate|verify-remote:*` and role-grant scripts;
+`db:rebaseline:*` stays under `env:run:*`.
 
 ```sh
 # Check database connectivity, connection role, and unapplied migrations before deployment
@@ -607,8 +622,7 @@ the delivery tooling:
 2. **Existing capabilities as operations (Implemented):** Move the existing scripts for
    `db`, `waf`, `storage`, `assets images`, `scripts build/release/sync-rules`,
    `creator build`, `deploy check/rollback`, `sentry reconcile` and
-   `verify local/env/image-cache/smoke-revalidation` into owner operations, with legacy
-   package scripts reduced to shims.
+   `verify local/env/image-cache/smoke-revalidation` into owner operations.
 3. **Operator route (Implemented):** Workshop `/workshop/api/operator/**` (section 3) and
    the server-backed `auth whoami`. The audited cross-publisher MOD draft capability
    and the CLI audit envelope remain Planned.
@@ -623,8 +637,9 @@ the delivery tooling:
    (Implemented, with the runbooks and `daoyuan-preview-acceptance` pointing at the
    CLI) and wire GitHub Actions release workflows to invoke `daoyuan release`
    non-interactively using secret injection (Planned).
-8. **Legacy script retirement:** Per domain, once runbooks and the skill use the CLI,
-   delete the legacy package scripts and their root aliases.
+8. **Legacy script retirement (Implemented):** The operator package scripts, root
+   aliases and entrypoints covered by registered commands are deleted (section 2.2,
+   Transition).
 
 ## References
 

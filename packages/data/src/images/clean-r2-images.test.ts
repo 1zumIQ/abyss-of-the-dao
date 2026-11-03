@@ -4,7 +4,6 @@ import {
   cleanUnusedImageAssets,
   createImageCleanupPlan,
   normalizeImageCleanupDirectory,
-  parseImageCleanupArgs,
 } from './clean-r2-images';
 import {
   createImageAssetManifest,
@@ -138,25 +137,5 @@ describe('R2 image cleanup execution', () => {
 
     expect(result.deletedKeys).toEqual([unusedKey]);
     expect(objects).toEqual(new Set([referencedKey]));
-  });
-});
-
-describe('R2 image cleanup CLI', () => {
-  it('uses safe defaults and accepts an explicit non-recursive directory', () => {
-    expect(parseImageCleanupArgs([])).toMatchObject({
-      apply: false,
-      bucket: 'daoyuan',
-      directory: 'characters/images/v1',
-    });
-    expect(parseImageCleanupArgs([
-      '--apply',
-      '--directory',
-      'characters/images',
-      '--bucket=assets',
-    ])).toMatchObject({
-      apply: true,
-      bucket: 'assets',
-      directory: 'characters/images',
-    });
   });
 });

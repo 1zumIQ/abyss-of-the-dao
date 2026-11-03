@@ -1,15 +1,7 @@
-import { resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
-
 import { Pool, type PoolClient } from 'pg';
 
-import {
-  loadWorkshopPostgresConfiguration,
-} from './drizzle-config';
-import {
-  readWorkshopMigrationPlan,
-  WorkshopMigrationError,
-} from '@daoyuan/database/tooling/workshop/migration-contract';
+import type { loadWorkshopPostgresConfiguration } from './drizzle-config';
+import { readWorkshopMigrationPlan } from '@daoyuan/database/tooling/workshop/migration-contract';
 import { formatWorkshopMigrationFailure } from '@daoyuan/database/tooling/workshop/migration-failure-report';
 import {
   runWorkshopMigrations,
@@ -19,16 +11,6 @@ import {
 import { withPostgresPoolClient } from '@daoyuan/database/tooling/workshop/postgres-pool-session';
 
 type MigrationTarget = 'preview' | 'production';
-
-function parseTarget(value: string | undefined): MigrationTarget {
-  if (value === 'preview' || value === 'production') {
-    return value;
-  }
-  throw new WorkshopMigrationError(
-    'target-incompatible',
-    'expected exactly one target: preview or production',
-  );
-}
 
 function adaptPoolClient(client: PoolClient): WorkshopMigrationSession {
   return Object.freeze({
@@ -80,36 +62,15 @@ export async function runWorkshopTargetMigrations(
 }
 
 /** A migration failure whose message never quotes driver messages, SQL values or hosts. */
-export class WorkshopTargetMigrationFailure extends Error {
+class WorkshopTargetMigrationFailure extends Error {
   // The formatted report replaces `cause`, which can quote SQL values or hosts; `options` never carries it.
   constructor(
-    target: MigrationTarget | 'requested',
+    target: MigrationTarget,
     cause: unknown,
     completedRun?: WorkshopMigrationRunResult,
     options?: ErrorOptions,
   ) {
     super(formatWorkshopMigrationFailure(target, cause, completedRun).trimEnd(), options);
     this.name = 'WorkshopTargetMigrationFailure';
-  }
-}
-
-async function main(): Promise<void> {
-  const target = parseTarget(process.argv[2]);
-  const result = await runWorkshopTargetMigrations(target, loadWorkshopPostgresConfiguration(target));
-  process.stdout.write(
-    result.applied.length === 0
-      ? `Workshop ${target} database is current.\n`
-      : `Workshop ${target} database applied ${result.applied.length} migration(s).\n`,
-  );
-}
-
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  try {
-    await main();
-  } catch (error) {
-    process.stderr.write(error instanceof WorkshopTargetMigrationFailure
-      ? `${error.message}\n`
-      : formatWorkshopMigrationFailure('requested', error));
-    process.exitCode = 1;
   }
 }

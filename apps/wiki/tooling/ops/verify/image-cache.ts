@@ -1,12 +1,12 @@
 import { defineOperation, failed } from '@daoyuan/cli/operation';
 
-import { parseImageCacheArgs, verifyImageCache } from '../../cloudflare/verify-image-cache';
+import { imageCacheOptions, verifyImageCache } from '../../cloudflare/verify-image-cache';
 import { wikiVerifyImageCacheContract } from './contract';
 
 export default defineOperation(wikiVerifyImageCacheContract, async (input, context) => {
   const options = await context.steps.run('validate-urls', async () => {
     try {
-      return parseImageCacheArgs(['--origin', input.origin, '--image-url', input.imageUrl]);
+      return imageCacheOptions({ origin: input.origin, imageUrl: input.imageUrl });
     } catch (error) {
       throw failed(error instanceof Error ? error.message : 'Invalid image cache input');
     }

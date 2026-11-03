@@ -3,9 +3,9 @@ import { targetSchema } from '@daoyuan/cli/target';
 import { z } from 'zod';
 
 /** A Worker or browser build UUID, or a Scripts release ID (`<yyyymmddhhmmss>-<sha>`). */
-export const sentryReleaseVersionSchema = z.union([z.uuid(), z.string().regex(/^\d{14}-[0-9a-f]{7,40}$/u)]);
-export const sentryReleaseCommitSchema = z.string().regex(/^[0-9a-f]{40}$/u);
-export const sentryReleaseDeployedAtSchema = z.iso.datetime({ offset: true });
+const sentryReleaseVersionSchema = z.union([z.uuid(), z.string().regex(/^\d{14}-[0-9a-f]{7,40}$/u)]);
+const sentryReleaseCommitSchema = z.string().regex(/^[0-9a-f]{40}$/u);
+const sentryReleaseDeployedAtSchema = z.iso.datetime({ offset: true });
 
 export const wikiSentryReconcileContract = defineOperationContract({
   id: 'wiki.sentry.reconcile',
