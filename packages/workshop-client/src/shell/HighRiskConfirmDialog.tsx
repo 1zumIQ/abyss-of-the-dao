@@ -27,7 +27,7 @@ function highRiskConfirmationDescription(
     translate(messages, locale, "highriskconfirmationdescription.consequence", { value1: String(policy.consequence) }),
     translate(messages, locale, "highriskconfirmationdescription.irreversible", { value1: String(policy.irreversibility) }),
     selfWarning,
-  ].join('');
+  ].filter((sentence) => sentence !== '').join(locale === 'zh' ? '' : ' ');
 }
 
 export function HighRiskConfirmDialog({
