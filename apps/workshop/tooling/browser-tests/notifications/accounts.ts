@@ -59,8 +59,11 @@ export async function createNotificationTestAccounts() {
   }
 
   async function cleanup() {
+    // The suite outlives an idle connection, and a lost ban would leave the admin fixture active.
+    const cleanupClient = new Client({ connectionString: preview.STORAGE_PREVIEW_DATABASE_URL });
+    await cleanupClient.connect();
     try {
-      await database.transaction(async (transaction) => {
+      await drizzle(cleanupClient).transaction(async (transaction) => {
         for (const profileId of profileIds) {
           // Shipped triggers make profile identity and role history permanent.
           // Banning the exact fixture accounts removes all effective privileges.
@@ -70,7 +73,7 @@ export async function createNotificationTestAccounts() {
         }
       });
     } finally {
-      await client.end();
+      await cleanupClient.end();
     }
   }
 
@@ -125,5 +128,7 @@ export async function createNotificationTestAccounts() {
   } catch (error) {
     await cleanup();
     throw error;
+  } finally {
+    await client.end();
   }
 }

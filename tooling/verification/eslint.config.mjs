@@ -3,15 +3,29 @@ import vue from 'eslint-plugin-vue';
 import tseslint from 'typescript-eslint';
 
 import { errorCausePlugin } from '@daoyuan/verification/error-causes/eslint-plugin';
-import { createModuleBoundaryPlugin } from '@daoyuan/verification/module-boundaries/eslint-plugin';
+import {
+  createModuleBoundaryPlugin,
+  seesEntryKindVocabulary,
+} from '@daoyuan/verification/module-boundaries/eslint-plugin';
 import { createProjectModuleResolver } from '@daoyuan/verification/module-boundaries/resolver';
 import { loadScopedModuleBoundaryConfig } from '@daoyuan/verification/module-boundaries/workspaces';
 import { errorCauseParser } from './error-causes/parser.mjs';
+import {
+  cryptoSubtleRestriction,
+  tavernApiRestriction,
+  tavernHostGlobals,
+  tavernHostRestrictions,
+} from './host-access/restrictions.mjs';
 
 const projectRoot = fileURLToPath(new URL('../../', import.meta.url));
 // A workspace lint sees its own registrations and those of its direct
 // workspace dependencies, the same closure as its Turbo `^boundaries` inputs.
 const boundaryScope = await loadScopedModuleBoundaryConfig(process.cwd(), projectRoot);
+const boundaryPlugin = createModuleBoundaryPlugin({
+  projectRoot,
+  config: boundaryScope.config,
+  resolver: createProjectModuleResolver(projectRoot, 'tsconfig.json', boundaryScope.workspaceDirs),
+});
 const typeCheckedFiles = [
   'apps/*/src/**/*.{ts,tsx,mts,cts}',
   'apps/*/tooling/**/*.{ts,tsx,mts,cts}',
@@ -27,6 +41,25 @@ const typeCheckedFiles = [
   'playwright.config.ts',
 ];
 const vueFiles = ['packages/character-creator/src/**/*.vue'];
+const productionFiles = ['apps/**/*.{ts,tsx,mts,cts}', 'packages/**/*.{ts,tsx,mts,cts}'];
+const tavernScriptFiles = [
+  'packages/tavern-runtime/src/**/*.{ts,tsx,mts,cts}',
+  'packages/terms-widget/src/**/*.{ts,tsx,mts,cts}',
+  'packages/character-creator/src/**/*.{ts,tsx,mts,cts,vue}',
+  'packages/applause/src/widget/**/*.{ts,tsx,mts,cts}',
+  // The Next pages under apps/scripts/src/app run on the Scripts site, not in SillyTavern.
+  'apps/scripts/src/entrypoints/**/*.{ts,tsx,mts,cts}',
+];
+const hostAccessExemptions = [
+  'packages/crypto/**',
+  'packages/tavern-runtime/src/host-operations/**',
+  '**/*.d.ts',
+  '**/*.{test,spec}.*',
+  '**/e2e/**',
+  '**/__fixtures__/**',
+  '**/__tests__/**',
+  '**/testing/**',
+];
 
 export default [
   {
@@ -72,6 +105,7 @@ export default [
       '**/*.test.{ts,tsx,mts,cts}',
       'apps/wiki/src/app/cloudflare-worker.ts',
       'apps/check-ip/src/app/cloudflare-worker.ts',
+      'apps/notification-worker/src/cloudflare-worker.ts',
     ],
     languageOptions: { parserOptions: { projectService: true, tsconfigRootDir: projectRoot } },
   },
@@ -96,6 +130,32 @@ export default [
     },
   },
   {
+    // @daoyuan/crypto owns native selection and fallback; see docs/architecture/compatibility.md.
+    files: ['apps/**/*.{ts,tsx,mts,cts}', 'packages/**/*.{ts,tsx,mts,cts}', 'tooling/**/*.{ts,tsx,mts,cts}', 'e2e/**/*.{ts,tsx,mts,cts}'],
+    ignores: ['packages/crypto/**', '**/*.d.ts'],
+    rules: { 'no-restricted-syntax': ['error', cryptoSubtleRestriction] },
+  },
+  // A later block's no-restricted-syntax replaces earlier options, so each
+  // narrower block repeats the SubtleCrypto restriction.
+  {
+    // Only the host-operations kernel reaches SillyTavern and Tavern Helper;
+    // see docs/compose/spec/tavern-runtime-host-operations.md.
+    files: [...productionFiles, ...vueFiles],
+    ignores: hostAccessExemptions,
+    rules: {
+      'no-restricted-syntax': ['error', cryptoSubtleRestriction, ...tavernHostRestrictions],
+      'no-restricted-globals': ['error', ...tavernHostGlobals],
+    },
+  },
+  {
+    // Tavern script code runs inside SillyTavern, whose /api the kernel owns.
+    files: tavernScriptFiles,
+    ignores: hostAccessExemptions,
+    rules: {
+      'no-restricted-syntax': ['error', cryptoSubtleRestriction, ...tavernHostRestrictions, tavernApiRestriction],
+    },
+  },
+  {
     // The disk-file runner requests types only for positional caught-error causes.
     files: typeCheckedFiles,
     languageOptions: {
@@ -107,6 +167,26 @@ export default [
     files: ['**/*.test.{ts,tsx,mts,cts}', '**/*.spec.{ts,tsx,mts,cts}', 'e2e/**/*.{ts,tsx,mts,cts}', 'playwright.config.ts'],
     languageOptions: { parserOptions: { projectService: false, project: null } },
   },
+  // Per-kind narrowing belongs to the entry-content owner and registered
+  // kind-behavior areas. The rule reads types, so the production source of a
+  // workspace that sees the kind vocabulary is parsed with type information.
+  ...(seesEntryKindVocabulary(boundaryScope.config) ? [{
+    files: ['apps/*/src/**/*.{ts,tsx,mts,cts}', 'packages/*/src/**/*.{ts,tsx,mts,cts}'],
+    ignores: [
+      '**/*.d.ts',
+      '**/*.{test,spec,bench}.*',
+      '**/__tests__/**',
+      '**/__fixtures__/**',
+      '**/testing/**',
+      '**/e2e/**',
+    ],
+    languageOptions: {
+      parser: tseslint.parser,
+      parserOptions: { projectService: true, tsconfigRootDir: projectRoot },
+    },
+    plugins: { 'daoyuan-boundaries': boundaryPlugin },
+    rules: { 'daoyuan-boundaries/entry-kind-narrowing': 'error' },
+  }] : []),
   ...vue.configs['flat/recommended'].map((config) => ({ ...config, files: vueFiles })),
   {
     files: vueFiles,
@@ -115,11 +195,7 @@ export default [
     },
     plugins: {
       '@typescript-eslint': tseslint.plugin,
-      'daoyuan-boundaries': createModuleBoundaryPlugin({
-        projectRoot,
-        config: boundaryScope.config,
-        resolver: createProjectModuleResolver(projectRoot, 'tsconfig.json', boundaryScope.workspaceDirs),
-      }),
+      'daoyuan-boundaries': boundaryPlugin,
     },
     rules: {
       ...tseslint.plugin.configs.recommended.rules,

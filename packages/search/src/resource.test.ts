@@ -1,11 +1,24 @@
-import { describe, expect, it } from 'vitest';
+import { createHash } from 'node:crypto';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { CATALOG_SEARCH_LIMITS, searchDocumentsCodec, searchManifestCodec, validateSearchDocumentClosure } from '@daoyuan/search/contracts';
-import { decodeCatalogSearchManifestResource } from '@daoyuan/search/resource';
+import { decodeCatalogSearchManifestResource, hashSearchResourceBytes } from '@daoyuan/search/resource';
 
 const policy = { manifest: searchManifestCodec, documents: searchDocumentsCodec, validateDocumentKeys: (_scope: string, documents: readonly { key: string }[], keys: ReadonlySet<string>) => validateSearchDocumentClosure(documents, keys) };
 
 const revision = `sha256:${'a'.repeat(64)}` as const;
+
+afterEach(() => { vi.unstubAllGlobals(); });
+
+describe('Catalog search resource identity', () => {
+  it('keeps the same revision without native SubtleCrypto', async () => {
+    const bytes = new TextEncoder().encode('道渊');
+    const native = await hashSearchResourceBytes(bytes);
+    expect(native).toBe(`sha256:${createHash('sha256').update(bytes).digest('hex')}`);
+    vi.stubGlobal('crypto', { getRandomValues: crypto.getRandomValues.bind(crypto) });
+    await expect(hashSearchResourceBytes(bytes)).resolves.toBe(native);
+  });
+});
 
 describe('Catalog search resource diagnostics', () => {
   it('retains the existing byte count and budget when a resource is oversized', async () => {

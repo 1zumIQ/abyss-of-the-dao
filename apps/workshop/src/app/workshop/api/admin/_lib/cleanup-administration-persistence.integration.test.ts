@@ -1,7 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
 
-import { WorkshopCleanupAdministrationError } from '@daoyuan/workshop-governance/administration/domain';
+import {
+  WORKSHOP_SCRIPT_REVIEW_REPORT_CLEANUP_REPROCESS_EVENT_TYPE,
+  WorkshopCleanupAdministrationError,
+  scriptReviewReportCleanupReprocessAuditCodec,
+} from '@daoyuan/workshop-governance/administration/domain';
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import { publicationFailureCodec } from '@daoyuan/publication/domain';
 import type { WorkshopDatabase, WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
@@ -14,6 +18,9 @@ import {
   workshopPrivateImageObjects,
   workshopProfileUsage,
   workshopPublisherProfiles,
+  workshopRoleGrants,
+  workshopScriptReviewReportCleanups,
+  workshopSecurityAuditEvents,
 } from '@daoyuan/database/workshop/schema';
 import {
   withReplicaFixtureWrites,
@@ -37,7 +44,16 @@ const ids = Object.freeze({
   uploadIntent: '019b1022-8a8e-7a86-96e8-3d458ac39709',
   uploadRequest: '019b1022-8a8e-7a86-96e8-3d458ac3970a',
   privateObject: '019b1022-8a8e-7a86-96e8-3d458ac3970b',
+  reportPackage: '019b1022-8a8e-7a86-96e8-3d458ac3970c',
+  otherReportPackage: '019b1022-8a8e-7a86-96e8-3d458ac3970d',
+  reportAttempt: '019b1022-8a8e-7a86-96e8-3d458ac3970e',
+  otherReportAttempt: '019b1022-8a8e-7a86-96e8-3d458ac3970f',
+  reportSubmission: '019b1022-8a8e-7a86-96e8-3d458ac39710',
+  laterClientRequest: '019b1022-8a8e-7a86-96e8-3d458ac39711',
+  laterOutbox: '019b1022-8a8e-7a86-96e8-3d458ac39712',
 });
+
+const collaborators = workshopCleanupAdministrationCollaborators;
 
 const actor: WorkshopActor = Object.freeze({
   profileId: ids.profile,
@@ -60,6 +76,12 @@ beforeEach(async () => {
       publicDisplayName: 'Cleanup Admin',
     });
     await database.insert(workshopProfileUsage).values({ profileId: ids.profile });
+    await database.insert(workshopRoleGrants).values({
+      roleGrantId: '019b1022-8a8e-7a86-96e8-3d458ac3a0ff',
+      profileId: ids.profile,
+      role: 'admin',
+      grantSource: 'bootstrap',
+    });
   });
 });
 
@@ -102,6 +124,45 @@ async function seedExpiredUploadIntent(
     createdAt,
     updatedAt: expiredAt,
   });
+}
+
+/** A report row the deletion copied; replica writes place its retry state at exact times. */
+async function seedReportCleanup(
+  database: WorkshopDatabase,
+  row: Readonly<{
+    attemptId: string;
+    packageRecordId: string;
+    state: 'pending' | 'deleted';
+    nextAttemptAt: Date | null;
+    failureCount: number;
+    failureCode: string | null;
+    updatedAt: Date;
+  }>,
+): Promise<void> {
+  await database.insert(workshopScriptReviewReportCleanups).values({
+    attemptId: row.attemptId,
+    submissionId: ids.reportSubmission,
+    packageRecordId: row.packageRecordId,
+    reportPathname: `packages/${row.packageRecordId}/submissions/${ids.reportSubmission}/script-review/${row.attemptId}/report.json`,
+    reportSha256: 'd'.repeat(64),
+    reportByteLength: 256,
+    reportEtag: '"report-etag"',
+    state: row.state,
+    failureCount: row.failureCount,
+    failureCode: row.failureCode,
+    nextAttemptAt: row.nextAttemptAt,
+    settledAt: row.state === 'pending' ? null : row.updatedAt,
+    createdAt: new Date('2029-12-31T22:00:00.000Z'),
+    updatedAt: row.updatedAt,
+  });
+}
+
+function reprocessRecord(
+  now: Date,
+  clientRequestId: string = ids.clientRequest,
+  outboxId: string = ids.outbox,
+) {
+  return { actor, clientRequestId, outboxId, environment: 'preview' as const, now };
 }
 
 describe('Drizzle Workshop cleanup administration', () => {
@@ -164,7 +225,7 @@ describe('Drizzle Workshop cleanup administration', () => {
       });
     });
 
-    const persistence = createDrizzleCleanupAdministrationPersistence(workshopCleanupAdministrationCollaborators);
+    const persistence = createDrizzleCleanupAdministrationPersistence(collaborators);
     const now = new Date('2030-01-01T03:00:00.000Z');
     await expect(inTransaction((transaction) => persistence.listPublicationCleanup(
       transaction,
@@ -195,6 +256,40 @@ describe('Drizzle Workshop cleanup administration', () => {
     expect(outbox).toEqual([]);
   });
 
+  it('rechecks an administrator banned after identity resolved them, under the actor lock', async () => {
+    const createdAt = new Date('2030-01-01T07:30:00.000Z');
+    await seedPersistedRows(async (database) => {
+      await database.insert(workshopImageUploadIntents).values({
+        uploadIntentId: ids.uploadIntent,
+        clientRequestId: ids.uploadRequest,
+        ownerProfileId: ids.profile,
+        environment: 'preview',
+        state: 'reserved',
+        declaredByteLength: 128,
+        declaredMediaType: 'image/png',
+        reservedBytes: 8 * 1024 * 1024 + 128,
+        privateObjectId: ids.privateObject,
+        uploadDeadlineAt: new Date('2030-01-01T07:33:00.000Z'),
+        createdAt,
+        updatedAt: createdAt,
+      });
+      await database.update(workshopPublisherProfiles)
+        .set({ status: 'banned' })
+        .where(eq(workshopPublisherProfiles.profileId, ids.profile));
+    });
+
+    await expect(inTransaction((transaction) => (
+      createDrizzleCleanupAdministrationPersistence(collaborators).reprocessUploadCleanup(
+        transaction,
+        ids.uploadIntent,
+        reprocessRecord(new Date('2030-01-01T08:00:00.000Z')),
+      )
+    ))).rejects.toMatchObject({ code: 'PROFILE_BANNED' });
+    await expect(testDatabase.execute((database) => (
+      database.select().from(workshopSecurityAuditEvents)
+    ))).resolves.toEqual([]);
+  });
+
   it('projects reserved upload expiry at the single upload deadline', async () => {
     const createdAt = new Date('2030-01-01T07:30:00.000Z');
     const uploadDeadlineAt = new Date('2030-01-01T07:33:00.000Z');
@@ -215,7 +310,7 @@ describe('Drizzle Workshop cleanup administration', () => {
       });
     });
 
-    const persistence = createDrizzleCleanupAdministrationPersistence(workshopCleanupAdministrationCollaborators);
+    const persistence = createDrizzleCleanupAdministrationPersistence(collaborators);
     await expect(inTransaction((transaction) => persistence.listUploadCleanup(
       transaction,
       'preview',
@@ -262,7 +357,7 @@ describe('Drizzle Workshop cleanup administration', () => {
       });
     });
 
-    const persistence = createDrizzleCleanupAdministrationPersistence(workshopCleanupAdministrationCollaborators);
+    const persistence = createDrizzleCleanupAdministrationPersistence(collaborators);
     await expect(inTransaction((transaction) => persistence.listUploadCleanup(
       transaction,
       'preview',
@@ -308,7 +403,7 @@ describe('Drizzle Workshop cleanup administration', () => {
       });
     });
 
-    const persistence = createDrizzleCleanupAdministrationPersistence(workshopCleanupAdministrationCollaborators);
+    const persistence = createDrizzleCleanupAdministrationPersistence(collaborators);
     const beforeDeadline = await inTransaction((transaction) => persistence.listUploadCleanup(
       transaction,
       'preview',
@@ -387,7 +482,7 @@ describe('Drizzle Workshop cleanup administration', () => {
       }).where(eq(workshopProfileUsage.profileId, ids.profile));
     });
 
-    const persistence = createDrizzleCleanupAdministrationPersistence(workshopCleanupAdministrationCollaborators);
+    const persistence = createDrizzleCleanupAdministrationPersistence(collaborators);
     const beforeDue = await inTransaction((transaction) => (
       persistence.listPrivateObjectCleanup(
         transaction,
@@ -451,7 +546,7 @@ describe('Drizzle Workshop cleanup administration', () => {
       }).where(eq(workshopProfileUsage.profileId, ids.profile));
     });
 
-    const persistence = createDrizzleCleanupAdministrationPersistence(workshopCleanupAdministrationCollaborators);
+    const persistence = createDrizzleCleanupAdministrationPersistence(collaborators);
     const projected = await inTransaction((transaction) => (
       persistence.listPrivateObjectCleanup(
         transaction,
@@ -549,7 +644,7 @@ describe('Drizzle Workshop cleanup administration', () => {
       }).where(eq(workshopProfileUsage.profileId, ids.profile));
     });
 
-    const persistence = createDrizzleCleanupAdministrationPersistence(workshopCleanupAdministrationCollaborators);
+    const persistence = createDrizzleCleanupAdministrationPersistence(collaborators);
     await expect(inTransaction((transaction) => (
       persistence.reprocessPrivateObjectCleanup(transaction, ids.privateObject, {
         actor,
@@ -598,7 +693,7 @@ describe('Drizzle Workshop cleanup administration', () => {
     });
 
     const result = await inTransaction((transaction) => (
-      createDrizzleCleanupAdministrationPersistence(workshopCleanupAdministrationCollaborators).listPrivateObjectCleanup(
+      createDrizzleCleanupAdministrationPersistence(collaborators).listPrivateObjectCleanup(
         transaction,
         'preview',
         retryAt,
@@ -635,7 +730,7 @@ describe('Drizzle Workshop cleanup administration', () => {
       });
     });
 
-    const persistence = createDrizzleCleanupAdministrationPersistence(workshopCleanupAdministrationCollaborators);
+    const persistence = createDrizzleCleanupAdministrationPersistence(collaborators);
     const result = await inTransaction((transaction) => (
       persistence.listPublicationCleanup(
         transaction,
@@ -650,5 +745,188 @@ describe('Drizzle Workshop cleanup administration', () => {
       cleanupBatchId: ids.cleanupBatch,
       plannedAt: '2030-01-01T09:01:00.000Z',
     });
+  });
+
+  it('schedules one audited recovery for overdue Script Review reports of a deleted package', async () => {
+    const dueAt = new Date('2030-01-01T00:00:00.000Z');
+    const failedAt = new Date('2029-12-31T23:59:00.000Z');
+    await seedPersistedRows(async (database) => {
+      await seedReportCleanup(database, {
+        attemptId: ids.reportAttempt,
+        packageRecordId: ids.reportPackage,
+        state: 'pending',
+        nextAttemptAt: dueAt,
+        failureCount: 3,
+        failureCode: 'REPORT_DELETE_FAILED',
+        updatedAt: failedAt,
+      });
+      await seedReportCleanup(database, {
+        attemptId: ids.otherReportAttempt,
+        packageRecordId: ids.otherReportPackage,
+        state: 'pending',
+        nextAttemptAt: dueAt,
+        failureCount: 0,
+        failureCode: null,
+        updatedAt: new Date('2029-12-31T22:00:00.000Z'),
+      });
+    });
+    const persistence = createDrizzleCleanupAdministrationPersistence(collaborators);
+    const now = new Date('2030-01-01T02:00:00.000Z');
+
+    // Ordinary backoff within the reconciliation window is not an issue.
+    await expect(inTransaction((transaction) => persistence.listScriptReviewReportCleanup(
+      transaction,
+      'preview',
+      new Date(now.getTime() - 1),
+      { cursor: null, limit: 30 },
+    ))).resolves.toEqual({ items: [], nextCursor: null });
+    const page = await inTransaction((transaction) => persistence.listScriptReviewReportCleanup(
+      transaction,
+      'preview',
+      now,
+      { cursor: null, limit: 1 },
+    ));
+    expect(page).toEqual({
+      items: [{
+        packageRecordId: ids.reportPackage,
+        title: 'Script analysis reports of deleted content',
+        packageLabel: null,
+        publisherLabel: null,
+        state: 'pending',
+        plannedAt: dueAt.toISOString(),
+        overdueMilliseconds: 2 * 60 * 60 * 1_000,
+        latestAttemptAt: failedAt.toISOString(),
+        attemptCount: 3,
+        failureSummary: 'REPORT_DELETE_FAILED',
+        pendingReportCount: 1,
+        scheduling: false,
+      }],
+      nextCursor: { plannedAt: dueAt.toISOString(), packageRecordId: ids.reportPackage },
+    });
+
+    const scheduled = await inTransaction((transaction) => (
+      persistence.reprocessScriptReviewReportCleanup(transaction, ids.reportPackage, reprocessRecord(now))
+    ));
+    expect(scheduled).toEqual({
+      data: {
+        result: 'reprocessing_scheduled',
+        view: expect.objectContaining({ packageRecordId: ids.reportPackage, scheduling: true }),
+      },
+      createdOutboxId: ids.outbox,
+    });
+    await expect(testDatabase.execute((database) => database.select({
+      outboxId: workshopCleanupOutbox.outboxId,
+      topic: workshopCleanupOutbox.topic,
+      aggregateId: workshopCleanupOutbox.aggregateId,
+      availableAt: workshopCleanupOutbox.availableAt,
+    }).from(workshopCleanupOutbox))).resolves.toEqual([{
+      outboxId: ids.outbox,
+      topic: 'script_review_report_cleanup',
+      aggregateId: ids.reportPackage,
+      availableAt: now,
+    }]);
+    const audits = await testDatabase.execute((database) => database.select({
+      eventId: workshopSecurityAuditEvents.eventId,
+      eventType: workshopSecurityAuditEvents.eventType,
+      actorProfileId: workshopSecurityAuditEvents.actorProfileId,
+      subjectProfileId: workshopSecurityAuditEvents.subjectProfileId,
+      detailsEnvelope: workshopSecurityAuditEvents.detailsEnvelope,
+    }).from(workshopSecurityAuditEvents));
+    expect(audits).toEqual([{
+      eventId: ids.clientRequest,
+      eventType: WORKSHOP_SCRIPT_REVIEW_REPORT_CLEANUP_REPROCESS_EVENT_TYPE,
+      actorProfileId: ids.profile,
+      subjectProfileId: null,
+      detailsEnvelope: expect.anything(),
+    }]);
+    expect(scriptReviewReportCleanupReprocessAuditCodec.decode(audits[0]!.detailsEnvelope).data)
+      .toEqual({
+        clientRequestId: ids.clientRequest,
+        packageRecordId: ids.reportPackage,
+        outboxId: ids.outbox,
+      });
+
+    // Another command sees the pending handoff and adds nothing.
+    await expect(inTransaction((transaction) => persistence.reprocessScriptReviewReportCleanup(
+      transaction,
+      ids.reportPackage,
+      reprocessRecord(now, ids.laterClientRequest, ids.laterOutbox),
+    ))).resolves.toMatchObject({
+      data: { result: 'already_scheduled' },
+      createdOutboxId: null,
+    });
+    // After the handoff is sent, a retried request replays from the audit alone.
+    await testDatabase.execute((database) => database.delete(workshopCleanupOutbox));
+    await expect(inTransaction((transaction) => persistence.reprocessScriptReviewReportCleanup(
+      transaction,
+      ids.reportPackage,
+      reprocessRecord(now, ids.clientRequest, ids.laterOutbox),
+    ))).resolves.toMatchObject({
+      data: { result: 'reprocessing_scheduled' },
+      createdOutboxId: null,
+    });
+    await expect(inTransaction((transaction) => persistence.reprocessScriptReviewReportCleanup(
+      transaction,
+      ids.otherReportPackage,
+      reprocessRecord(now, ids.clientRequest, ids.laterOutbox),
+    ))).rejects.toMatchObject({
+      code: 'MUTATION_ID_CONFLICT',
+    } satisfies Partial<WorkshopCleanupAdministrationError>);
+
+    await expect(testDatabase.execute((database) => database.select({ outboxId: workshopCleanupOutbox.outboxId })
+      .from(workshopCleanupOutbox))).resolves.toEqual([]);
+    await expect(testDatabase.execute((database) => database.select({ eventId: workshopSecurityAuditEvents.eventId })
+      .from(workshopSecurityAuditEvents))).resolves.toHaveLength(1);
+    // Recovery never rewrites the ledger's attempts or retry time.
+    await expect(testDatabase.execute((database) => database.select({
+      failureCount: workshopScriptReviewReportCleanups.failureCount,
+      nextAttemptAt: workshopScriptReviewReportCleanups.nextAttemptAt,
+    }).from(workshopScriptReviewReportCleanups).where(eq(
+      workshopScriptReviewReportCleanups.attemptId,
+      ids.reportAttempt,
+    )))).resolves.toEqual([{ failureCount: 3, nextAttemptAt: dueAt }]);
+  });
+
+  it('refuses Script Review report recovery that is settled, unknown or not yet overdue', async () => {
+    const now = new Date('2030-01-01T02:00:00.000Z');
+    await seedPersistedRows(async (database) => {
+      await seedReportCleanup(database, {
+        attemptId: ids.reportAttempt,
+        packageRecordId: ids.reportPackage,
+        state: 'deleted',
+        nextAttemptAt: null,
+        failureCount: 1,
+        failureCode: null,
+        updatedAt: new Date('2029-12-31T23:00:00.000Z'),
+      });
+      await seedReportCleanup(database, {
+        attemptId: ids.otherReportAttempt,
+        packageRecordId: ids.otherReportPackage,
+        state: 'pending',
+        nextAttemptAt: new Date('2030-01-01T01:30:00.000Z'),
+        failureCount: 1,
+        failureCode: 'REPORT_DELETE_FAILED',
+        updatedAt: new Date('2030-01-01T01:29:00.000Z'),
+      });
+    });
+    const persistence = createDrizzleCleanupAdministrationPersistence(collaborators);
+
+    await expect(inTransaction((transaction) => (
+      persistence.reprocessScriptReviewReportCleanup(transaction, ids.reportPackage, reprocessRecord(now))
+    ))).resolves.toEqual({
+      data: { result: 'completed', view: null },
+      createdOutboxId: null,
+    });
+    await expect(inTransaction((transaction) => (
+      persistence.reprocessScriptReviewReportCleanup(transaction, ids.otherReportPackage, reprocessRecord(now))
+    ))).rejects.toMatchObject({ code: 'CLEANUP_STATE_CONFLICT' });
+    await expect(inTransaction((transaction) => (
+      persistence.reprocessScriptReviewReportCleanup(transaction, ids.sourcePackage, reprocessRecord(now))
+    ))).rejects.toMatchObject({ code: 'CLEANUP_RESOURCE_NOT_FOUND' });
+
+    await expect(testDatabase.execute((database) => database.select({ outboxId: workshopCleanupOutbox.outboxId })
+      .from(workshopCleanupOutbox))).resolves.toEqual([]);
+    await expect(testDatabase.execute((database) => database.select({ eventId: workshopSecurityAuditEvents.eventId })
+      .from(workshopSecurityAuditEvents))).resolves.toEqual([]);
   });
 });

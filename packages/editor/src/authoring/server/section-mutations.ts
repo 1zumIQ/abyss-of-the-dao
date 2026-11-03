@@ -10,14 +10,14 @@ import {
   reorderDraftEntries,
   updateDraftEntry,
   type ConvertDraftEntryCommandV1,
-  type CreateDraftEntryCommandV1,
+  type CreateDraftEntryCommand,
   type CreatedDraftEntry,
   type DeleteDraftEntriesCommandV1,
   type DeleteDraftEntryCommandV1,
   type DisableEntryRecursionCommandV1,
-  type ImportDraftEntriesCommandV1,
-  type ReorderDraftEntriesCommandV1,
-  type UpdateDraftEntryCommandV1,
+  type ImportDraftEntriesCommand,
+  type ReorderDraftEntriesCommand,
+  type UpdateDraftEntryCommand,
 } from '@daoyuan/editor/domain/entry-mutations';
 import {
   updateDraftOpeningPresets,
@@ -45,7 +45,7 @@ import {
   requireWorkshopAuthoringReadmeSize,
   requireWorkshopAuthoringStyleSize,
 } from '@daoyuan/editor/domain/section-size';
-import type { ReadonlyAuthoringDraftDataV2 } from '@daoyuan/domain/mod-content';
+import type { ReadonlyAuthoringDraftData } from '@daoyuan/domain/mod-content';
 import type { AuthoringDraftSliceAddressV2 } from '@daoyuan/domain/mod-content/draft-slices';
 import {
   requireWorkshopCapability,
@@ -123,7 +123,7 @@ async function saveDraftChange(
   transaction: WorkshopDatabaseTransaction,
   target: Readonly<{ draftId: string; expectedRevision: number }>,
   options: WorkshopSectionMutationOptions,
-  reduce: (currentDraft: ReadonlyAuthoringDraftDataV2) => DraftSectionChange,
+  reduce: (currentDraft: ReadonlyAuthoringDraftData) => DraftSectionChange,
 ): Promise<SavedAuthoringDraft> {
   return (await mutate(transaction, {
     actor,
@@ -228,7 +228,7 @@ function entryIdentities(options: WorkshopSectionMutationOptions) {
 export async function createWorkshopDraftEntry(
   actor: WorkshopActor,
   transaction: WorkshopDatabaseTransaction,
-  command: CreateDraftEntryCommandV1,
+  command: CreateDraftEntryCommand,
   options: WorkshopSectionMutationOptions = {},
 ): Promise<CreatedDraftEntry> {
   requireWorkshopCapability(actor, 'edit_owned_mod');
@@ -255,7 +255,7 @@ export async function createWorkshopDraftEntry(
 export async function importWorkshopDraftEntries(
   actor: WorkshopActor,
   transaction: WorkshopDatabaseTransaction,
-  command: ImportDraftEntriesCommandV1,
+  command: ImportDraftEntriesCommand,
   options: WorkshopSectionMutationOptions = {},
 ): Promise<SavedAuthoringDraft> {
   requireWorkshopCapability(actor, 'edit_owned_mod');
@@ -289,7 +289,7 @@ export async function importWorkshopDraftEntries(
 export async function updateWorkshopDraftEntry(
   actor: WorkshopActor,
   transaction: WorkshopDatabaseTransaction,
-  command: UpdateDraftEntryCommandV1,
+  command: UpdateDraftEntryCommand,
   options: WorkshopSectionMutationOptions = {},
 ): Promise<SavedAuthoringDraft> {
   requireWorkshopCapability(actor, 'edit_owned_mod');
@@ -362,7 +362,7 @@ export async function disableWorkshopDraftEntryRecursion(
 export async function reorderWorkshopDraftEntries(
   actor: WorkshopActor,
   transaction: WorkshopDatabaseTransaction,
-  command: ReorderDraftEntriesCommandV1,
+  command: ReorderDraftEntriesCommand,
   options: WorkshopSectionMutationOptions = {},
 ): Promise<SavedAuthoringDraft> {
   requireWorkshopCapability(actor, 'edit_owned_mod');

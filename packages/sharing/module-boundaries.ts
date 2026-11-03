@@ -27,6 +27,7 @@ export default {
       'sharing.domain',
       'sharing.client',
       'modal.frame',
+      'ui.clipboard',
     ],
     'sharing.domain': ['content.versioning', 'content.character.domain'],
     'sharing.client': ['sharing.domain'],

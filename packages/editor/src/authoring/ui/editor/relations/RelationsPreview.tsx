@@ -12,6 +12,7 @@ import { WorkshopDataError } from '@daoyuan/workshop-client/data';
 
 import { presentWorkshopAuthoringFailure } from '../../api/request';
 import { useDraftResolutionPreviewProjection } from '../data/relations-data';
+import { presentResolutionIssue } from './resolution-issue-presentation';
 
 type ResolvedAttempt = Extract<WorkshopDraftResolutionPreviewAttemptV1, { status: 'resolved' }>;
 
@@ -40,7 +41,7 @@ function ResolvedAttemptDetails({ attempt }: { attempt: ResolvedAttempt }) {
   const translateCopy = useTranslations(messages);
   return (
     <div className="c-relations-attempt__details">
-      <details className="c-ed-disclosure">
+      <details className="c-disclosure">
         <summary>
           {translateCopy("resolvedattemptdetails.dependencyCheckDetails")}</summary>
         <strong>{translateCopy("resolvedattemptdetails.daoyuanCoreDependencyPath")}</strong>
@@ -83,20 +84,6 @@ export function RelationsPreview({
 }>) {
   const translateCopy = useTranslations(messages);
   const { locale } = useLocale();
-  const ISSUE_COPY: Readonly<Record<string, string>> = {
-  CORE_VERSION_UNSUPPORTED: translateCopy("issueCopy.coreVersionUnsupported"),
-  REQUESTED_PACKAGE_UNAVAILABLE: translateCopy("issueCopy.targetWorkUnavailable"),
-  PINNED_RELEASE_UNAVAILABLE: translateCopy("issueCopy.pinnedVersionUnavailable"),
-  RETAINED_RELEASE_UNAVAILABLE: translateCopy("issueCopy.installedVersionCannotBeRetained"),
-  PACKAGE_EXCLUDED: translateCopy("issueCopy.dependencyTargetExcluded"),
-  REPLACEABLE_COMPONENT_GROUP_INVALID: translateCopy("issueCopy.invalidReplacementComponentGroup"),
-  DEPENDENCY_TARGET_UNAVAILABLE: translateCopy("issueCopy.dependencyTargetMissing"),
-  DEPENDENCY_RANGE_UNSATISFIED: translateCopy("issueCopy.noVersionSatisfiesTheDependencyRange"),
-  NO_COMPATIBLE_RELEASE: translateCopy("issueCopy.noCompatiblePublishedVersion"),
-  NODE_CONFLICT: translateCopy("issueCopy.dependencyGraphConflict"),
-  DEPENDENCY_CYCLE: translateCopy("issueCopy.dependencyGraphCycle"),
-  CORE_UNREACHABLE: translateCopy("issueCopy.noDependencyPathToDaoyuanCore"),
-};
   const previewState = useDraftResolutionPreviewProjection(draftId, revision);
   const projectionSafe = revision !== null;
   const checking = previewState.isLoading || previewState.isValidating;
@@ -153,8 +140,8 @@ export function RelationsPreview({
                     <ul className="c-relations-attempt__issues">
                       {attempt.issues.map((issue, issueIndex) => (
                         <li key={`${issue.code}:${issueIndex}`}>
-                          <strong>{ISSUE_COPY[issue.code] ?? issue.code}</strong>
-                          <span>{issue.message}</span>
+                          <strong>{presentResolutionIssue(issue, locale)}</strong>
+                          <code>{issue.code}</code>
                           {issue.dependencyPath.length > 0 ? (
                             <code>
                               {issue.dependencyPath.map(({ declaredById, targetId, range }) => (

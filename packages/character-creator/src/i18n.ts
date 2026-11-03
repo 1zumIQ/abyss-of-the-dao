@@ -1,6 +1,7 @@
 import { ref } from 'vue';
 import { defineMessages, translate, type Locale, type MessageParameters } from '@daoyuan/i18n/core';
 import { OpeningRuleError } from '@daoyuan/domain/opening/issues';
+import { readHostFailureReason, readHostOperationEnding, type HostOperationEnding } from '@daoyuan/tavern-runtime/host-operations';
 import { openingIssueMessages } from './opening-messages';
 import { getClientLocale, setClientLocale, subscribeClientLocale } from '@daoyuan/i18n/browser';
 
@@ -202,7 +203,6 @@ const messages = defineMessages({
     "The preset is invalid. Check names, required fields, and lengths. Your draft is unchanged.": "This preset has invalid or missing details. Check it and try again.",
     "The file operation did not complete.": "The file operation did not complete.",
     "Opening preset": "Opening preset",
-    "The file is too large. Select a file smaller than 4 MiB.": "The file is too large. Select a file smaller than 4 MiB.",
     "opening-presets.json": "opening-presets.json",
     "No original content is available to export.": "No original content is available to export.",
     "chat-draft-backup.json": "chat-draft-backup.json",
@@ -300,7 +300,6 @@ const messages = defineMessages({
     "Copying is unavailable. Select the text to copy it.": "Copying is unavailable. Select the text to copy it.",
     "Pending worldbook identity mismatch": "The saved opening belongs to another worldbook.",
     "Original worldbook snapshot is incomplete": "The original worldbook backup is incomplete.",
-    "The preset file is too large.": "The preset file is too large.",
     "Unrecognized preset file version.": "Unrecognized preset file version.",
     "This preset file is from a newer version. Update the creator to import it.": "This preset file is from a newer version. Update the creator to import it.",
     "The legacy Jade Slip cannot be read. Its original content is preserved. Export the legacy storage value before repairing it.": "This Jade Slip save could not be read. Export a backup before repairing it.",
@@ -600,7 +599,6 @@ const messages = defineMessages({
     "The preset is invalid. Check names, required fields, and lengths. Your draft is unchanged.": "预设内容有误或缺少必填信息，请检查后重试。",
     "The file operation did not complete.": "文件操作未完成。",
     "Opening preset": "开局预设",
-    "The file is too large. Select a file smaller than 4 MiB.": "文件过大，请选择小于 4 MiB 的文件。",
     "opening-presets.json": "开局预设合集.json",
     "No original content is available to export.": "没有可导出的原文。",
     "chat-draft-backup.json": "聊天草稿原文.json",
@@ -698,7 +696,6 @@ const messages = defineMessages({
     "Copying is unavailable. Select the text to copy it.": "无法复制，请手动选择文本复制。",
     "Pending worldbook identity mismatch": "已保存的开局与当前世界书不符。",
     "Original worldbook snapshot is incomplete": "原世界书的备份不完整。",
-    "The preset file is too large.": "预设文件过大。",
     "Unrecognized preset file version.": "无法识别此预设文件版本。",
     "This preset file is from a newer version. Update the creator to import it.": "此预设文件来自更新的版本，请更新创建器后再导入。",
     "The legacy Jade Slip cannot be read. Its original content is preserved. Export the legacy storage value before repairing it.": "无法读取旧玉简存档，请先导出备份再修复。",
@@ -825,10 +822,26 @@ export class CreatorError extends Error implements CreatorMessage {
   }
 }
 
-/** Expected creator and opening-rule failures keep their message; anything else uses the caller's fallback. */
+const changedChat: CreatorMessageKey = 'The current chat changed or was modified. This opening was stopped. Changed fields: /target.';
+const unconfirmed: CreatorMessageKey = 'The operation stopped or confirmation timed out. Check the saved result first.';
+const endingMessages: Readonly<Record<Exclude<HostOperationEnding, 'completed'>, CreatorMessageKey>> = {
+  superseded: 'Another window changed the draft. Reload to continue.',
+  'session-invalid': changedChat,
+  disposed: changedChat,
+  cancelled: unconfirmed,
+};
+
+/**
+ * Expected creator and opening-rule failures keep their message; an ended host
+ * operation says why it ended, and a host timeout that its result is unknown.
+ * Anything else uses the caller's fallback.
+ */
 export function creatorMessageOf(error: unknown, fallback: CreatorMessageKey): CreatorMessage {
   if (error instanceof CreatorError) return error;
   if (error instanceof OpeningRuleError) return { key: error.code };
+  const ending = readHostOperationEnding(error);
+  if (ending !== null && ending !== 'completed') return { key: endingMessages[ending] };
+  if (readHostFailureReason(error) === 'host-operation-timeout') return { key: unconfirmed };
   return { key: fallback };
 }
 

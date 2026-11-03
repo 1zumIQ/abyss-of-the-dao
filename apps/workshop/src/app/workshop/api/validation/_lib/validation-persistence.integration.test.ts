@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import {
   authoringDraftCodec,
-  authoringDraftDataSchemaV2,
+  authoringDraftDataSchema,
 } from '@daoyuan/domain/mod-content';
 import {
   createDrizzleWorkshopImagePreviewPersistence,
@@ -135,7 +135,7 @@ function encodeQuotaFillerDraft(targetPayloadBytes: number) {
     { length: 16 },
     (_, index) => `assets/quota${index}.css`,
   );
-  const baseDraft = authoringDraftDataSchemaV2.parse({
+  const baseDraft = authoringDraftDataSchema.parse({
     ...createValidValidationDraft(),
     displayName: 'Quota filler',
     summary: 'Consumes the remaining unpublished-content quota in this fixture.',
@@ -145,6 +145,7 @@ function encodeQuotaFillerDraft(targetPayloadBytes: number) {
       worldbookOrder: [],
       regexOrder: [],
       styleOrder: stylePaths,
+      scriptOrder: [],
     },
     styles: Object.fromEntries(stylePaths.map((path) => [path, ''])),
   });
@@ -164,7 +165,7 @@ function encodeQuotaFillerDraft(targetPayloadBytes: number) {
     remainingBytes -= byteLength;
     return [path, 'x'.repeat(byteLength)];
   }));
-  const draft = authoringDraftDataSchemaV2.parse({ ...baseDraft, styles });
+  const draft = authoringDraftDataSchema.parse({ ...baseDraft, styles });
   const envelope = authoringDraftCodec.encode(draft);
   const encoded = sha256CanonicalJson(envelope);
   const payloadBytes = new TextEncoder().encode(encoded.canonicalJson).byteLength;
@@ -633,9 +634,8 @@ describe('Drizzle Workshop validation persistence', () => {
     await expect(inTransaction((transaction) => persistence.finalizeRun(
       transaction,
       {
-        claim: activeClaim.claim,
+        execution: activeClaim,
         report,
-        submissionCandidate: null,
       },
     ))).resolves.toEqual({
       ok: false,
@@ -1432,7 +1432,7 @@ describe('Drizzle Workshop validation persistence', () => {
         catalogHash: string;
       };
     };
-    envelope.data.trustedCatalog.schemaVersion = 2;
+    envelope.data.trustedCatalog.schemaVersion = 3;
     envelope.data.catalogHash = sha256CanonicalJson(
       envelope.data.trustedCatalog,
     ).sha256;
@@ -1500,13 +1500,12 @@ describe('Drizzle Workshop validation persistence', () => {
       throw new Error('Expected claimed validation run');
     }
     const activeClaim = claimed.value.value;
-    const { report, candidate } = await executePassingClaim(activeClaim);
+    const { report } = await executePassingClaim(activeClaim);
     await expect(inTransaction((transaction) => persistence.finalizeRun(
       transaction,
       {
-        claim: activeClaim.claim,
+        execution: activeClaim,
         report,
-        submissionCandidate: candidate,
       },
     ))).resolves.toMatchObject({ ok: true });
 
@@ -1629,9 +1628,8 @@ describe('Drizzle Workshop validation persistence', () => {
     const finalized = await inTransaction((transaction) => persistence.finalizeRun(
       transaction,
       {
-        claim: activeClaim.claim,
+        execution: activeClaim,
         report,
-        submissionCandidate: candidate,
       },
     ));
     expect(finalized.ok && finalized.value.status).toBe('completed');
@@ -1797,9 +1795,8 @@ describe('Drizzle Workshop validation persistence', () => {
       summary: { errorCount: 1, warningCount: 0, infoCount: 0, gate: 'blocked' },
     });
     await expect(inTransaction((transaction) => persistence.finalizeRun(transaction, {
-      claim: activeClaim.claim,
+      execution: activeClaim,
       report,
-      submissionCandidate: null,
     }))).resolves.toMatchObject({ ok: true, value: { status: 'completed' } });
     const attempted = await inTransaction(async (transaction) => {
       const begun = await persistence.beginSubmission(transaction, {
@@ -1854,9 +1851,8 @@ describe('Drizzle Workshop validation persistence', () => {
       },
     });
     await expect(inTransaction((transaction) => persistence.finalizeRun(transaction, {
-      claim: activeClaim.claim,
+      execution: activeClaim,
       report: failedReport,
-      submissionCandidate: null,
     }))).resolves.toMatchObject({ ok: true, value: { status: 'failed' } });
 
     const retryRunId = '01890d57-02d8-7cc1-98a1-123456789ab0';
@@ -1893,11 +1889,12 @@ describe('Drizzle Workshop validation persistence', () => {
     ]));
   });
 
-  it('rejects stale claim generations and terminal candidate tuple tampering', async () => {
+  it('rejects stale claims, mismatched reports and persisted candidate tampering', async () => {
     await expect(prepareOwnerRun()).resolves.toMatchObject({ ok: true });
     const firstClaim = await claimOwnerRun();
     if (!firstClaim.ok || firstClaim.value.kind !== 'claimed') throw new Error('Expected claim');
-    const oldClaim = firstClaim.value.value.claim;
+    const oldExecution = firstClaim.value.value;
+    const oldClaim = oldExecution.claim;
     await testDatabase.database.exec(`
       alter table workshop_validation_runs
         disable trigger workshop_validation_runs_execution_guard;
@@ -1921,20 +1918,17 @@ describe('Drizzle Workshop validation persistence', () => {
 
     const activeClaim = secondClaim.value.value;
     const { report, candidate } = await executePassingClaim(activeClaim);
-    const validContent = candidate;
     await expect(inTransaction((transaction) => persistence.finalizeRun(transaction, {
-      claim: oldClaim,
+      execution: oldExecution,
       report,
-      submissionCandidate: validContent,
     }))).resolves.toEqual({ ok: false, code: 'VALIDATION_INFRASTRUCTURE_FAILED' });
     const mismatchedReport = validationExecutionReportDataSchemaV1.parse({
       ...report,
       snapshotHash: '0'.repeat(64),
     });
     await expect(inTransaction((transaction) => persistence.finalizeRun(transaction, {
-      claim: activeClaim.claim,
+      execution: activeClaim,
       report: mismatchedReport,
-      submissionCandidate: validContent,
     }))).resolves.toEqual({ ok: false, code: 'VALIDATION_INFRASTRUCTURE_FAILED' });
     const driftedEnvelope = submissionContentCodec.encode({
       ...candidate.data,
@@ -1949,72 +1943,67 @@ describe('Drizzle Workshop validation persistence', () => {
       payloadBytes: new TextEncoder().encode(driftedIdentity.canonicalJson).byteLength,
       assetIds: candidate.assetIds,
     };
-    await expect(inTransaction((transaction) => persistence.finalizeRun(transaction, {
-      claim: activeClaim.claim,
-      report,
-      submissionCandidate: driftedContent,
-    }))).resolves.toEqual({ ok: false, code: 'VALIDATION_INFRASTRUCTURE_FAILED' });
-    const invalidEnvelope = structuredClone(candidate.envelope) as Record<string, unknown>;
-    invalidEnvelope.unexpected = true;
-    for (const invalidContent of [
-      { ...validContent, envelope: invalidEnvelope },
-      { ...validContent, contentHash: '0'.repeat(64) },
-      { ...validContent, payloadBytes: validContent.payloadBytes + 1 },
-    ]) {
-      await expect(inTransaction((transaction) => persistence.finalizeRun(transaction, {
-        claim: activeClaim.claim,
-        report,
-        submissionCandidate: invalidContent,
-      }))).resolves.toEqual({ ok: false, code: 'VALIDATION_INFRASTRUCTURE_FAILED' });
-    }
+    const invalidEnvelope = { ...candidate.envelope, unexpected: true };
+    const invalidEnvelopeIdentity = sha256CanonicalJson(invalidEnvelope);
     await expect(inTransaction((transaction) => persistence.renewRunClaim(
       transaction,
       activeClaim.claim,
     ))).resolves.toEqual({ ok: true, value: activeClaim.claim });
     await expect(inTransaction((transaction) => persistence.finalizeRun(transaction, {
-      claim: activeClaim.claim,
+      execution: activeClaim,
       report,
-      submissionCandidate: validContent,
     }))).resolves.toMatchObject({ ok: true, value: { status: 'completed' } });
 
-    await testDatabase.database.exec(`
-      alter table workshop_validation_runs disable trigger user;
-    `);
-    try {
-      await testDatabase.database.query(`
-        update workshop_validation_runs
-        set submission_candidate_envelope = $1::jsonb,
-          submission_content_hash = $2,
-          submission_payload_bytes = $3
-        where validation_run_id = $4
-      `, [
-        JSON.stringify(driftedEnvelope),
-        driftedIdentity.sha256,
-        driftedContent.payloadBytes,
-        validationTestIds.validationRunId,
-      ]);
-    } finally {
+    for (const invalidContent of [
+      driftedContent,
+      {
+        ...candidate,
+        envelope: invalidEnvelope,
+        contentHash: invalidEnvelopeIdentity.sha256,
+        payloadBytes: Buffer.byteLength(invalidEnvelopeIdentity.canonicalJson, 'utf8'),
+      },
+      { ...candidate, contentHash: '0'.repeat(64) },
+      { ...candidate, payloadBytes: candidate.payloadBytes + 1 },
+    ]) {
       await testDatabase.database.exec(`
-        alter table workshop_validation_runs enable trigger user;
+        alter table workshop_validation_runs disable trigger user;
       `);
+      try {
+        await testDatabase.database.query(`
+          update workshop_validation_runs
+          set submission_candidate_envelope = $1::jsonb,
+            submission_content_hash = $2,
+            submission_payload_bytes = $3
+          where validation_run_id = $4
+        `, [
+          JSON.stringify(invalidContent.envelope),
+          invalidContent.contentHash,
+          invalidContent.payloadBytes,
+          validationTestIds.validationRunId,
+        ]);
+      } finally {
+        await testDatabase.database.exec(`
+          alter table workshop_validation_runs enable trigger user;
+        `);
+      }
+      const loaded = await inTransaction(async (transaction) => {
+        const begun = await persistence.beginSubmission(transaction, {
+          actor,
+          draftId: validationTestIds.draftId,
+          expectedRevision: 7,
+        });
+        if (!begun.ok || begun.value.kind !== 'locked') return begun;
+        return persistence.loadSubmissionCandidate(transaction, {
+          target: begun.value.target,
+          catalogHash: (await catalogPort().readCurrent(transaction)).catalogHash,
+          registry: activeWorkshopValidationRuleset,
+        });
+      });
+      expect(loaded).toEqual({
+        ok: false,
+        code: 'VALIDATION_INFRASTRUCTURE_FAILED',
+      });
     }
-    const loaded = await inTransaction(async (transaction) => {
-      const begun = await persistence.beginSubmission(transaction, {
-        actor,
-        draftId: validationTestIds.draftId,
-        expectedRevision: 7,
-      });
-      if (!begun.ok || begun.value.kind !== 'locked') return begun;
-      return persistence.loadSubmissionCandidate(transaction, {
-        target: begun.value.target,
-        catalogHash: (await catalogPort().readCurrent(transaction)).catalogHash,
-        registry: activeWorkshopValidationRuleset,
-      });
-    });
-    expect(loaded).toEqual({
-      ok: false,
-      code: 'VALIDATION_INFRASTRUCTURE_FAILED',
-    });
   });
 
   it('keeps used private assets charged through submission and preserves author previews', async () => {
@@ -2036,7 +2025,7 @@ describe('Drizzle Workshop validation persistence', () => {
     });
     const usedAssetKey = `asset_${usedAssetId}`;
     const unusedAssetKey = `asset_${unusedAssetId}`;
-    const draft = authoringDraftDataSchemaV2.parse({
+    const draft = authoringDraftDataSchema.parse({
       ...createValidValidationDraft(),
       readme: '![Snow](assets/snow.webp)',
       assets: {
@@ -2140,9 +2129,8 @@ describe('Drizzle Workshop validation persistence', () => {
     const { report, candidate } = await executePassingClaim(activeClaim);
     expect(candidate.assetIds).toEqual([usedAssetKey]);
     await inTransaction((transaction) => persistence.finalizeRun(transaction, {
-      claim: activeClaim.claim,
+      execution: activeClaim,
       report,
-      submissionCandidate: candidate,
     }));
     const promotionGrowthBytes = candidate.payloadBytes - payloadBytes;
     expect(promotionGrowthBytes).toBeGreaterThan(0);

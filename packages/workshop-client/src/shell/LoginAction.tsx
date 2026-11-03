@@ -44,6 +44,24 @@ function presentationFor(
     : undefined;
 }
 
+/** Continues in top-level Workshop, through the native host when it can open it. */
+export function WorkshopBrowserContinuationLink({ returnTo }: Readonly<{ returnTo: string }>) {
+  const translateCopy = useTranslations(messages);
+  const { facade } = useWorkshopBrowserAuth();
+  const safeReturnTo = normalizeWorkshopReturnTo(returnTo);
+  return (
+    <a
+      href={safeReturnTo}
+      target="_blank"
+      rel="noopener noreferrer"
+      onClick={(event) => {
+        if (facade.openTopLevelWorkshop(safeReturnTo)) event.preventDefault();
+      }}
+    >
+      {translateCopy("workshoploginaction.continueUsingWorkshopInTheBrowser")}</a>
+  );
+}
+
 export function LoginAction({
   children,
   returnTo,
@@ -150,15 +168,7 @@ export function LoginAction({
         </p>
       ) : null}
       {consumerConnected || presentation?.actions.includes('open-top-level-workshop') ? (
-        <a
-          href={safeReturnTo}
-          target="_blank"
-          rel="noopener noreferrer"
-          onClick={(event) => {
-            if (facade.openTopLevelWorkshop(safeReturnTo)) event.preventDefault();
-          }}
-        >
-          {translateCopy("workshoploginaction.continueUsingWorkshopInTheBrowser")}</a>
+        <WorkshopBrowserContinuationLink returnTo={safeReturnTo} />
       ) : null}
     </div>
   );

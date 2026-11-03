@@ -1,0 +1,1406 @@
+import { createDymodTestWorldbook, dymodTestContentVersion } from '@daoyuan/domain/mod-content/testing/fixtures';
+import { createHash, generateKeyPairSync } from 'node:crypto';
+import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import { expect } from 'vitest';
+import { getDownloadUrl } from '@vercel/blob';
+import sharp from 'sharp';
+import { authoringDraftCodec, authoringDraftDataSchema } from '@daoyuan/domain/mod-content';
+import { createEd25519DymodManifestSigner, createEd25519DymodManifestVerifier } from '@daoyuan/domain/dymod/signing';
+import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/workshop-governance/identity/server';
+import {
+  PUBLICATION_BUILD_PROFILE_V3,
+  frozenPublicationPlanDataSchemaV3,
+  publicationBuildPlanCodec,
+} from '@daoyuan/publication/domain';
+import {
+  trustedCatalogSnapshotDataSchemaV2,
+  trustedCatalogSnapshotEnvelopeSchemaV1,
+} from '@daoyuan/domain/resolution';
+import {
+  projectValidationSnapshotToSubmissionContent,
+  submissionContentCodec,
+} from '@daoyuan/domain/submission/content';
+import {
+  validationSnapshotCodec,
+  validationSnapshotDataSchemaV3,
+} from '@daoyuan/domain/submission/validation-snapshot';
+import {
+  buildPrivateImageBlobPathname,
+  buildReleaseImageBlobPathname,
+  type PutWorkshopBlobInput,
+  type WorkshopBlobMetadata,
+  type WorkshopBlobPlatformPort,
+  type WorkshopBlobStorePort,
+} from '@daoyuan/blob/workshop';
+import {
+  withReplicaFixtureWrites,
+  createWorkshopPGliteTestDatabase,
+  type WorkshopPGliteTestDatabase,
+} from '@daoyuan/database/testing/workshop/pglite';
+import {
+  createDrizzleWorkshopPublicationPersistence,
+  createWorkshopPublicationStepService,
+  decodePersistedPublicationBuild,
+  publicationCanonicalIdentity,
+  type SealPublicationBuildRecord,
+  verifyNormalizedPublicationImage,
+} from '@daoyuan/publication/server';
+
+const ids = {
+  profile: '019b1022-8a8e-7a86-96e8-3d458ac38101',
+  packageRecord: '019b1022-8a8e-7a86-96e8-3d458ac38102',
+  workItem: '019b1022-8a8e-7a86-96e8-3d458ac38103',
+  draft: '019b1022-8a8e-7a86-96e8-3d458ac38104',
+  snapshot: '019b1022-8a8e-7a86-96e8-3d458ac38105',
+  submission: '019b1022-8a8e-7a86-96e8-3d458ac38106',
+  validationRun: '019b1022-8a8e-7a86-96e8-3d458ac38107',
+  decision: '019b1022-8a8e-7a86-96e8-3d458ac38108',
+  decisionAudit: '019b1022-8a8e-7a86-96e8-3d458ac38109',
+  publication: '019b1022-8a8e-7a86-96e8-3d458ac3810a',
+  initialAttempt: '019b1022-8a8e-7a86-96e8-3d458ac3810b',
+  retryAttempt: '019b1022-8a8e-7a86-96e8-3d458ac3810c',
+  supersedingAttempt: '019b1022-8a8e-7a86-96e8-3d458ac38115',
+  plannedRelease: '019b1022-8a8e-7a86-96e8-3d458ac3810d',
+  entry: '019b1022-8a8e-7a86-96e8-3d458ac3810e',
+  artifactObject: '019b1022-8a8e-7a86-96e8-3d458ac3810f',
+  build: '019b1022-8a8e-7a86-96e8-3d458ac38110',
+  asset: '019b1022-8a8e-7a86-96e8-3d458ac38111',
+  privateObject: '019b1022-8a8e-7a86-96e8-3d458ac38112',
+  sourceUploadIntent: '019b1022-8a8e-7a86-96e8-3d458ac38113',
+  assetObject: '019b1022-8a8e-7a86-96e8-3d458ac38114',
+  sourceUploadRequest: '019b1022-8a8e-7a86-96e8-3d458ac38116',
+  regexEntry: '019b1022-8a8e-7a86-96e8-3d458ac38117',
+  scriptEntry: '019b1022-8a8e-7a86-96e8-3d458ac38118',
+  secondScriptEntry: '019b1022-8a8e-7a86-96e8-3d458ac38119',
+} as const;
+
+const publisherId = `pub_v1_${'a'.repeat(32)}`;
+
+const packageId = `mod:${publisherId}.snow`;
+
+const relationTargetPackageRecordId = '019b1022-8a8e-7a86-96e8-3d458ac38138';
+
+const relationTargetPackageId = `mod:${publisherId}.frost`;
+
+const entryId = `entry_${ids.entry}`;
+
+const regexEntryId = `entry_${ids.regexEntry}`;
+
+/** Script entries make every Publication fixture a mixed runtime package. */
+const scriptEntryIds = [`entry_${ids.scriptEntry}`, `entry_${ids.secondScriptEntry}`] as const;
+
+const signingKeyId = 'publication-integration-key-v1';
+
+const publicOrigin = 'https://workshop-preview.public.blob.example.test';
+
+const rulesetVersion = 'publication-integration-v1';
+
+function publicationFixtureUuid(value: number): string {
+  return `019b1022-8a8e-7a86-96e8-${value.toString(16).padStart(12, '0')}`;
+}
+
+function canonicalHash(value: unknown): string {
+  return createHash('sha256')
+    .update(requireCanonicalJson(value), 'utf8')
+    .digest('hex');
+}
+
+function canonicalBytes(value: unknown): number {
+  return Buffer.byteLength(requireCanonicalJson(value), 'utf8');
+}
+
+function worldbook() {
+  return {
+    ...createDymodTestWorldbook(),
+    comment: 'Snow',
+  };
+}
+
+const draft = authoringDraftDataSchema.parse({
+  contentVersion: dymodTestContentVersion,
+  openingPresets: {},
+  version: '1.0.0',
+  displayName: 'Snow',
+  summary: 'A publication integration fixture.',
+  tags: ['story'],
+  dependencies: { 'daoyuan.core': '^5.2.0' },
+  conflicts: {},
+  entries: {
+    [entryId]: {
+      type: 'worldbook',
+      content: { displayName: 'Snow', worldbook: worldbook(), images: [] },
+    },
+    [regexEntryId]: {
+      type: 'regex',
+      content: {
+        id: '7b6e4c1a-2f3d-4e5a-8b9c-0d1e2f3a4b5c',
+        scriptName: 'Snow trim',
+        disabled: false,
+        runOnEdit: false,
+        findRegex: '/\\s+$/g',
+        trimStrings: [],
+        replaceString: '',
+        placement: [2],
+        substituteRegex: 0,
+        minDepth: null,
+        maxDepth: null,
+        markdownOnly: true,
+        promptOnly: false,
+      },
+    },
+    [scriptEntryIds[0]]: {
+      type: 'script',
+      content: {
+        name: 'Round counter',
+        enabled: true,
+        content: 'export const rounds = 0;\nconsole.info("</scripts> stay inert");',
+        info: 'Counts **rounds**.',
+        button: { enabled: true, buttons: [{ name: 'Reset', visible: true }] },
+        data: { rounds: 0, labels: ['spring', 'winter'] },
+        export_with: { data: true, button: true },
+      },
+    },
+    [scriptEntryIds[1]]: {
+      type: 'script',
+      content: {
+        name: 'Status bar',
+        enabled: false,
+        content: 'export const ready = await Promise.resolve(true);',
+        info: '',
+        button: { enabled: false, buttons: [] },
+        data: {},
+        export_with: { data: false, button: true },
+      },
+    },
+  },
+  ordering: {
+    openingPresetOrder: [],
+    worldbookOrder: [entryId],
+    regexOrder: [regexEntryId],
+    styleOrder: [],
+    // Reversed against ID order, so release ordinals must follow scriptOrder.
+    scriptOrder: [scriptEntryIds[1], scriptEntryIds[0]],
+  },
+  readme: null,
+  styles: {},
+  assets: {},
+});
+
+const draftEnvelope = authoringDraftCodec.encode(draft);
+
+function catalog(cardManifestHash: string) {
+  return trustedCatalogSnapshotDataSchemaV2.parse({
+    cardManifests: [{
+      coreVersion: '5.2.0',
+      cardManifestHash,
+      components: [{
+        id: 'daoyuan.core',
+        required: true,
+        dependencies: {},
+        conflicts: {},
+        entries: [],
+      }],
+    }],
+    packages: [],
+  });
+}
+
+const validationCatalog = catalog(`sha256:${'a'.repeat(64)}`);
+
+const approvalCatalog = catalog(`sha256:${'b'.repeat(64)}`);
+
+const validationCatalogEnvelope = {
+  schemaVersion: 1 as const,
+  data: validationCatalog,
+};
+
+const normalizedApprovalCatalogEnvelope = {
+  schemaVersion: 1 as const,
+  data: approvalCatalog,
+};
+
+const approvalCatalogEnvelope = {
+  ...normalizedApprovalCatalogEnvelope,
+  additiveRoot: 'preserved-catalog-root',
+  data: {
+    ...normalizedApprovalCatalogEnvelope.data,
+    additiveData: { capability: 'future-catalog-reader' },
+  },
+};
+
+const snapshotData = validationSnapshotDataSchemaV3.parse({
+  packageRecordId: ids.packageRecord,
+  packageId,
+  packageType: 'mod',
+  workItemId: ids.workItem,
+  draftId: ids.draft,
+  revision: 0,
+  sourceDraftHash: canonicalHash(draftEnvelope),
+  baseRelease: null,
+  draft: draftEnvelope,
+  assetSources: {},
+  catalogHash: canonicalHash(validationCatalogEnvelope),
+  trustedCatalog: validationCatalogEnvelope,
+});
+
+const snapshotEnvelope = validationSnapshotCodec.encode(snapshotData);
+
+const snapshotHash = canonicalHash(snapshotEnvelope);
+
+// Frozen upstream facts keep Publication fixtures independent of Review and Validation.
+const reportEnvelope = {
+  schemaVersion: 1 as const,
+  data: {
+    validationRunId: ids.validationRun,
+    snapshotId: ids.snapshot,
+    draftId: ids.draft,
+    revision: 0,
+    sourceDraftHash: snapshotData.sourceDraftHash,
+    snapshotHash,
+    catalogHash: snapshotData.catalogHash,
+    rulesetVersion,
+    status: 'completed',
+    findings: [],
+    summary: {
+      errorCount: 0,
+      warningCount: 0,
+      infoCount: 0,
+      gate: 'passed',
+    },
+  },
+};
+
+const reportHash = canonicalHash(reportEnvelope);
+
+const projectedContent = projectValidationSnapshotToSubmissionContent(snapshotData);
+if (!projectedContent.success) throw new TypeError('Publication fixture content is invalid');
+
+const normalizedSubmissionEnvelope = submissionContentCodec.encode(projectedContent.data);
+
+const submissionEnvelope = {
+  ...normalizedSubmissionEnvelope,
+  additiveRoot: 'preserved-content-root',
+  data: {
+    ...normalizedSubmissionEnvelope.data,
+    additiveData: { capability: 'future-content-reader' },
+  },
+};
+
+const contentHash = canonicalHash(submissionEnvelope);
+
+const sourceLineage = {
+  releasePublicationId: ids.publication,
+  approvalDecisionId: ids.decision,
+  submissionId: ids.submission,
+  packageRecordId: ids.packageRecord,
+  workItemId: ids.workItem,
+  snapshotId: ids.snapshot,
+  snapshotHash,
+  validationRunId: ids.validationRun,
+  rulesetVersion,
+  reportHash,
+  contentHash,
+  packageId,
+  version: draft.version,
+  baseReleaseId: null,
+} as const;
+
+const buildPlan = frozenPublicationPlanDataSchemaV3.parse({
+  configuration: 'configured',
+  plannedReleaseId: ids.plannedRelease,
+  sourceLineage,
+  environment: 'preview',
+  trustDomain: 'preview',
+  keyId: signingKeyId,
+  buildProfile: PUBLICATION_BUILD_PROFILE_V3,
+  publicStoreIdentity: 'workshop-preview-blob-public',
+  publicOrigin,
+  approvalCatalog: approvalCatalogEnvelope,
+  approvalCatalogHash: canonicalHash(approvalCatalogEnvelope),
+  frozenAt: '2026-07-19T00:00:00.000Z',
+});
+
+const normalizedBuildPlanEnvelope = publicationBuildPlanCodec.encode(buildPlan);
+
+const buildPlanEnvelope = {
+  ...normalizedBuildPlanEnvelope,
+  additiveRoot: 'preserved-plan-root',
+  data: {
+    ...normalizedBuildPlanEnvelope.data,
+    approvalCatalog: approvalCatalogEnvelope,
+    additiveData: { capability: 'future-plan-reader' },
+  },
+};
+
+const buildPlanHash = canonicalHash(buildPlanEnvelope);
+
+const decisionEnvelope = {
+  schemaVersion: 1 as const,
+  data: { outcome: 'approved', note: 'Publication integration approval.' },
+};
+
+async function publicationAssetFacts() {
+  const assetId = `asset_${ids.asset}`;
+  const sourceBytes = await sharp({
+    create: {
+      width: 64,
+      height: 64,
+      channels: 4,
+      background: { r: 90, g: 140, b: 210, alpha: 1 },
+    },
+  }).webp({ lossless: true }).toBuffer();
+  const blurBytes = await sharp(sourceBytes).resize({
+    width: 10,
+    height: 10,
+    fit: 'inside',
+    withoutEnlargement: true,
+  }).webp({ quality: 70 }).toBuffer();
+  const sha256 = createHash('sha256').update(sourceBytes).digest('hex');
+  const blobId = `sha256:${sha256}`;
+  const metadata = {
+    normalizerVersion: 'static-lossless-webp-v3' as const,
+    blobId,
+    sha256,
+    mimeType: 'image/webp' as const,
+    width: 64,
+    height: 64,
+    byteLength: sourceBytes.byteLength,
+    blurDataURL: `data:image/webp;base64,${blurBytes.toString('base64')}`,
+  };
+  const frozenMetadata = {
+    normalizerVersion: metadata.normalizerVersion,
+    blobId: metadata.blobId,
+    sha256: metadata.sha256,
+    mimeType: metadata.mimeType,
+    width: metadata.width,
+    height: metadata.height,
+    byteLength: metadata.byteLength,
+    blurDataURL: metadata.blurDataURL,
+  };
+  const assetDraft = authoringDraftDataSchema.parse({
+    ...draft,
+    readme: '![Snow](./assets/snow.webp)',
+    assets: {
+      [assetId]: {
+        label: 'Snow asset',
+        path: 'assets/snow.webp',
+        blobId,
+        source: {
+          kind: 'draft_private',
+          privateObjectId: ids.privateObject,
+          blobId,
+        },
+      },
+    },
+  });
+  const assetDraftEnvelope = authoringDraftCodec.encode(assetDraft);
+  const assetSnapshotData = validationSnapshotDataSchemaV3.parse({
+    ...snapshotData,
+    sourceDraftHash: canonicalHash(assetDraftEnvelope),
+    draft: assetDraftEnvelope,
+    assetSources: {
+      [assetId]: {
+        kind: 'draft_private',
+        environment: 'preview',
+        privateObjectId: ids.privateObject,
+        ...frozenMetadata,
+      },
+    },
+  });
+  const assetSnapshotEnvelope = validationSnapshotCodec.encode(assetSnapshotData);
+  const assetSnapshotHash = canonicalHash(assetSnapshotEnvelope);
+  const assetReportEnvelope = {
+    schemaVersion: 1 as const,
+    data: {
+      ...reportEnvelope.data,
+      sourceDraftHash: assetSnapshotData.sourceDraftHash,
+      snapshotHash: assetSnapshotHash,
+    },
+  };
+  const assetReportHash = canonicalHash(assetReportEnvelope);
+  const projected = projectValidationSnapshotToSubmissionContent(assetSnapshotData);
+  if (!projected.success) throw new TypeError('Publication asset fixture is invalid');
+  const assetSubmissionEnvelope = submissionContentCodec.encode(projected.data);
+  const assetContentHash = canonicalHash(assetSubmissionEnvelope);
+  const assetBuildPlan = frozenPublicationPlanDataSchemaV3.parse({
+    ...buildPlan,
+    sourceLineage: {
+      ...sourceLineage,
+      snapshotHash: assetSnapshotHash,
+      reportHash: assetReportHash,
+      contentHash: assetContentHash,
+    },
+  });
+  const normalizedAssetBuildPlanEnvelope = publicationBuildPlanCodec.encode(assetBuildPlan);
+  const assetBuildPlanEnvelope = {
+    ...normalizedAssetBuildPlanEnvelope,
+    additiveRoot: 'preserved-plan-root',
+    data: {
+      ...normalizedAssetBuildPlanEnvelope.data,
+      approvalCatalog: approvalCatalogEnvelope,
+      additiveData: { capability: 'future-plan-reader' },
+    },
+  };
+  return Object.freeze({
+    assetId,
+    sourceBytes,
+    metadata: Object.freeze(metadata),
+    sourcePathname: buildPrivateImageBlobPathname({
+      packageRecordId: ids.packageRecord,
+      draftId: ids.draft,
+      privateObjectId: ids.privateObject,
+      sha256,
+    }),
+    draftEnvelope: assetDraftEnvelope,
+    sourceDraftHash: assetSnapshotData.sourceDraftHash,
+    snapshotEnvelope: assetSnapshotEnvelope,
+    snapshotHash: assetSnapshotHash,
+    reportEnvelope: assetReportEnvelope,
+    reportHash: assetReportHash,
+    submissionEnvelope: assetSubmissionEnvelope,
+    contentHash: assetContentHash,
+    buildPlanEnvelope: assetBuildPlanEnvelope,
+    buildPlanHash: canonicalHash(assetBuildPlanEnvelope),
+  });
+}
+
+function packageRelationPublicationFacts() {
+  const relationDraft = authoringDraftDataSchema.parse({
+    ...draft,
+    dependencies: { [relationTargetPackageId]: '^1.0.0' },
+  });
+  const relationDraftEnvelope = authoringDraftCodec.encode(relationDraft);
+  // Frozen v1 catalogs: their releases predate entry-content tags.
+  const withTarget = (cardManifestHash: string) => (
+    trustedCatalogSnapshotEnvelopeSchemaV1.shape.data.parse({
+      ...catalog(cardManifestHash),
+      packages: [{
+        availability: 'available',
+        id: relationTargetPackageId,
+        type: 'mod',
+        releases: [{
+          availability: 'available',
+          version: '1.0.0',
+          artifactSha256: '7'.repeat(64),
+          blobIds: [],
+          dependencies: { 'daoyuan.core': '^5.2.0' },
+          conflicts: {},
+          entries: [],
+        }],
+      }],
+    })
+  );
+  const relationValidationCatalogEnvelope = {
+    schemaVersion: 1 as const,
+    data: withTarget(`sha256:${'c'.repeat(64)}`),
+  };
+  const relationApprovalCatalogEnvelope = {
+    schemaVersion: 1 as const,
+    data: withTarget(`sha256:${'d'.repeat(64)}`),
+  };
+  const relationSnapshotData = validationSnapshotDataSchemaV3.parse({
+    ...snapshotData,
+    sourceDraftHash: canonicalHash(relationDraftEnvelope),
+    draft: relationDraftEnvelope,
+    catalogHash: canonicalHash(relationValidationCatalogEnvelope),
+    trustedCatalog: relationValidationCatalogEnvelope,
+  });
+  const relationSnapshotEnvelope = validationSnapshotCodec.encode(relationSnapshotData);
+  const relationSnapshotHash = canonicalHash(relationSnapshotEnvelope);
+  const projected = projectValidationSnapshotToSubmissionContent(relationSnapshotData);
+  if (!projected.success) {
+    throw new TypeError('Package relation publication content is invalid');
+  }
+  const relationSubmissionEnvelope = submissionContentCodec.encode(projected.data);
+  const relationContentHash = canonicalHash(relationSubmissionEnvelope);
+  const relationSourceLineage = {
+    ...sourceLineage,
+    snapshotHash: relationSnapshotHash,
+    contentHash: relationContentHash,
+  };
+  const relationBuildPlan = frozenPublicationPlanDataSchemaV3.parse({
+    ...buildPlan,
+    sourceLineage: relationSourceLineage,
+    approvalCatalog: relationApprovalCatalogEnvelope,
+    approvalCatalogHash: canonicalHash(relationApprovalCatalogEnvelope),
+  });
+  const relationBuildPlanEnvelope = publicationBuildPlanCodec.encode(relationBuildPlan);
+
+  return Object.freeze({
+    snapshotEnvelope: relationSnapshotEnvelope,
+    snapshotHash: relationSnapshotHash,
+    sourceDraftHash: relationSnapshotData.sourceDraftHash,
+    submissionEnvelope: relationSubmissionEnvelope,
+    contentHash: relationContentHash,
+    buildPlanEnvelope: relationBuildPlanEnvelope,
+    buildPlanHash: canonicalHash(relationBuildPlanEnvelope),
+  });
+}
+
+type PublicStoredObject = Readonly<{
+  bytes: Buffer;
+  metadata: WorkshopBlobMetadata<'public'>;
+}>;
+
+type PrivateStoredObject = Readonly<{
+  bytes: Buffer;
+  metadata: WorkshopBlobMetadata<'private'>;
+}>;
+
+function stream(bytes: Uint8Array): ReadableStream<Uint8Array> {
+  return new ReadableStream({
+    start(controller) {
+      controller.enqueue(Uint8Array.from(bytes));
+      controller.close();
+    },
+  });
+}
+
+function bodyBytes(input: PutWorkshopBlobInput['body']): Buffer {
+  if (typeof input === 'string') return Buffer.from(input, 'utf8');
+  if (Buffer.isBuffer(input)) return Buffer.from(input);
+  if (input instanceof ArrayBuffer) return Buffer.from(input);
+  throw new TypeError('Unexpected publication test Blob body');
+}
+
+function createBlobPlatform(
+  privateSource?: Readonly<{
+    pathname: string;
+    bytes: Buffer;
+  }>,
+  onPrivatePut?: () => void,
+): WorkshopBlobPlatformPort {
+  const publicObjects = new Map<string, PublicStoredObject>();
+  const privateObjects = new Map<string, PrivateStoredObject>();
+  if (privateSource) {
+    const url = `https://private.example/${privateSource.pathname}`;
+    privateObjects.set(privateSource.pathname, Object.freeze({
+      bytes: privateSource.bytes,
+      metadata: Object.freeze({
+        pathname: privateSource.pathname,
+        url,
+        contentType: 'image/webp',
+        contentDisposition: 'attachment',
+        cacheControl: 'private, max-age=3600',
+        etag: 'publication-asset-source-etag',
+        size: privateSource.bytes.byteLength,
+        uploadedAt: new Date('2026-07-19T00:00:00.000Z'),
+      }),
+    }));
+  }
+  const publicStore: WorkshopBlobStorePort<'public'> = Object.freeze({
+    access: 'public',
+    async get(pathname) {
+      const object = publicObjects.get(pathname);
+      return object ? { stream: stream(object.bytes), metadata: object.metadata } : null;
+    },
+    async head(pathname) {
+      return publicObjects.get(pathname)?.metadata ?? null;
+    },
+    async put(input) {
+      const bytes = bodyBytes(input.body);
+      const url = `${publicOrigin}/${input.pathname}`;
+      const metadata = Object.freeze({
+        pathname: input.pathname,
+        url,
+        downloadUrl: getDownloadUrl(url),
+        contentType: input.contentType,
+        contentDisposition: 'attachment',
+        cacheControl: `public, max-age=${input.cacheControlMaxAge}`,
+        etag: `etag-${createHash('sha256').update(bytes).digest('hex').slice(0, 16)}`,
+        size: bytes.byteLength,
+        uploadedAt: new Date(),
+      }) satisfies WorkshopBlobMetadata<'public'>;
+      publicObjects.set(input.pathname, Object.freeze({ bytes, metadata }));
+      return Object.freeze({
+        pathname: input.pathname,
+        url,
+        downloadUrl: metadata.downloadUrl,
+        contentType: input.contentType,
+        contentDisposition: metadata.contentDisposition,
+        etag: metadata.etag,
+      });
+    },
+    async delete(pathname, options) {
+      const current = publicObjects.get(pathname);
+      if (current && options?.ifMatch === current.metadata.etag) {
+        publicObjects.delete(pathname);
+      }
+    },
+  });
+  const privateStore: WorkshopBlobStorePort<'private'> = Object.freeze({
+    access: 'private',
+    async get(pathname) {
+      const object = privateObjects.get(pathname);
+      return object ? { stream: stream(object.bytes), metadata: object.metadata } : null;
+    },
+    async head(pathname) {
+      return privateObjects.get(pathname)?.metadata ?? null;
+    },
+    async put(input) {
+      onPrivatePut?.();
+      const bytes = bodyBytes(input.body);
+      const url = `https://account.r2.cloudflarestorage.com/daoyuan-workshop-preview-private/${input.pathname}`;
+      const metadata = Object.freeze({
+        pathname: input.pathname,
+        url,
+        contentType: input.contentType,
+        contentDisposition: 'attachment',
+        cacheControl: `private, max-age=${input.cacheControlMaxAge}`,
+        etag: `etag-${createHash('sha256').update(bytes).digest('hex').slice(0, 16)}`,
+        size: bytes.byteLength,
+        uploadedAt: new Date(),
+      }) satisfies WorkshopBlobMetadata<'private'>;
+      privateObjects.set(input.pathname, Object.freeze({ bytes, metadata }));
+      return Object.freeze({
+        pathname: input.pathname,
+        url,
+        contentType: input.contentType,
+        contentDisposition: metadata.contentDisposition,
+        etag: metadata.etag,
+      });
+    },
+    async delete(pathname, options) {
+      const current = privateObjects.get(pathname);
+      if (current && options?.ifMatch === current.metadata.etag) {
+        privateObjects.delete(pathname);
+      }
+    },
+  });
+  return Object.freeze({
+    environment: 'preview',
+    publicStore,
+    privateStore,
+  });
+}
+
+let testDatabase: WorkshopPGliteTestDatabase;
+
+function inTransaction<Result>(
+  operation: (transaction: WorkshopDatabaseTransaction) => Promise<Result>,
+): Promise<Result> {
+  return testDatabase.execute((database) => database.transaction(operation));
+}
+
+async function seedApprovedPublication(): Promise<void> {
+  const database = testDatabase.database;
+  await withReplicaFixtureWrites(database, async () => {
+    await database.query(`
+      insert into workshop_publisher_profiles (
+        profile_id, discord_subject_key, publisher_id,
+        last_known_username, last_known_display_name, public_display_name,
+        public_projection_changed_at, identity_snapshot_observed_at,
+        created_at, updated_at
+      ) values (
+        $1, $2, $3, 'publisher', 'Publisher', 'Publisher',
+        '2026-07-19T00:00:00Z', '2026-07-19T00:00:00Z',
+        '2026-07-19T00:00:00Z', '2026-07-19T00:00:00Z'
+      )
+    `, [ids.profile, `dsk_v1_${'d'.repeat(64)}`, publisherId]);
+    await database.query(`
+      insert into workshop_profile_usage (profile_id, unpublished_content_bytes)
+      values ($1, $2)
+    `, [ids.profile, canonicalBytes(submissionEnvelope)]);
+    await database.query(`
+      insert into workshop_packages (
+        package_record_id, type, slug, owner_profile_id, publisher_id,
+        created_by_profile_id
+      ) values ($1, 'mod', 'snow', $2, $3, $2)
+    `, [ids.packageRecord, ids.profile, publisherId]);
+    await database.query(`
+      insert into workshop_package_version_workflows (
+        work_item_id, package_record_id, status, created_by_profile_id
+      ) values ($1, $2, 'approved', $3)
+    `, [ids.workItem, ids.packageRecord, ids.profile]);
+    await database.query(`
+      insert into workshop_authoring_drafts (
+        draft_id, work_item_id, content_envelope, content_hash, payload_bytes,
+        base_content_hash, base_payload_bytes, created_by_profile_id,
+        updated_by_profile_id, frozen_at
+      ) values ($1, $2, $3::jsonb, $4, $5, $4, $5, $6, $6, statement_timestamp())
+    `, [
+      ids.draft,
+      ids.workItem,
+      JSON.stringify(draftEnvelope),
+      canonicalHash(draftEnvelope),
+      canonicalBytes(draftEnvelope),
+      ids.profile,
+    ]);
+    for (const entryIdentity of [ids.entry, ids.regexEntry, ids.scriptEntry, ids.secondScriptEntry]) {
+      await database.query(`
+        insert into workshop_package_entry_identities (entry_id, package_record_id)
+        values ($1, $2)
+      `, [entryIdentity, ids.packageRecord]);
+    }
+    await database.query(`
+      insert into workshop_validation_snapshots (
+        snapshot_id, package_record_id, work_item_id, draft_id, revision,
+        source_draft_hash, snapshot_hash, content_envelope, payload_bytes,
+        created_by_profile_id
+      ) values ($1, $2, $3, $4, 0, $5, $6, $7::jsonb, $8, $9)
+    `, [
+      ids.snapshot,
+      ids.packageRecord,
+      ids.workItem,
+      ids.draft,
+      snapshotData.sourceDraftHash,
+      snapshotHash,
+      JSON.stringify(snapshotEnvelope),
+      canonicalBytes(snapshotEnvelope),
+      ids.profile,
+    ]);
+    await database.query(`
+      insert into workshop_validation_runs (
+        validation_run_id, snapshot_id, ruleset_version, status,
+        workflow_run_id, dispatch_acknowledged_at,
+        claim_token, claim_generation, attempt_count, claim_acquired_at,
+        report_envelope, report_hash, error_count, warning_count, info_count,
+        submission_candidate_envelope, submission_content_hash,
+        submission_payload_bytes, created_by_profile_id, started_at, completed_at
+      ) values (
+        $1, $2, $3, 'completed', 'publication-fixture', statement_timestamp(),
+        $4, 1, 1, statement_timestamp(), $5::jsonb, $6, 0, 0, 0,
+        $7::jsonb, $8, $9, $10, statement_timestamp(), statement_timestamp()
+      )
+    `, [
+      ids.validationRun,
+      ids.snapshot,
+      rulesetVersion,
+      ids.initialAttempt,
+      JSON.stringify(reportEnvelope),
+      reportHash,
+      JSON.stringify(submissionEnvelope),
+      contentHash,
+      canonicalBytes(submissionEnvelope),
+      ids.profile,
+    ]);
+    await database.query(`
+      insert into workshop_submissions (
+        submission_id, package_record_id, package_id, work_item_id,
+        validation_run_id, content_hash, review_queue_summary_envelope,
+        version, submitted_by_profile_id
+      ) values (
+        $1, $2, $3, $4, $5, $6, $7::jsonb, $8, $9
+      )
+    `, [
+      ids.submission,
+      ids.packageRecord,
+      packageId,
+      ids.workItem,
+      ids.validationRun,
+      contentHash,
+      JSON.stringify({
+        schemaVersion: 1,
+        data: {
+          packageId: submissionEnvelope.data.package.id,
+          packageType: submissionEnvelope.data.package.type,
+          version: submissionEnvelope.data.package.version,
+          displayName: submissionEnvelope.data.package.displayName,
+        },
+      }),
+      draft.version,
+      ids.profile,
+    ]);
+    await database.query(`
+      insert into workshop_unpublished_quota_allocations (
+        package_record_id, work_item_id, content_owner_profile_id, content_bytes
+      ) values ($1, $2, $3, $4)
+    `, [
+      ids.packageRecord,
+      ids.workItem,
+      ids.profile,
+      canonicalBytes(submissionEnvelope),
+    ]);
+    await database.query(`
+      insert into workshop_package_audit_events (
+        event_id, package_record_id, event_type, actor_profile_id,
+        details_envelope
+      ) values (
+        $1, $2, 'submission_review_approved', $3, $4::jsonb
+      )
+    `, [
+      ids.decisionAudit,
+      ids.packageRecord,
+      ids.profile,
+      JSON.stringify({
+        schemaVersion: 1,
+        data: { decisionId: ids.decision },
+      }),
+    ]);
+    await database.query(`
+      insert into workshop_review_decisions (
+        decision_id, submission_id, package_record_id, outcome,
+        reviewer_profile_id, reviewer_effective_role, details_envelope,
+        details_hash, audit_event_id
+      ) values (
+        $1, $2, $3, 'approved', $4, 'moderator', $5::jsonb, $6, $7
+      )
+    `, [
+      ids.decision,
+      ids.submission,
+      ids.packageRecord,
+      ids.profile,
+      JSON.stringify(decisionEnvelope),
+      canonicalHash(decisionEnvelope),
+      ids.decisionAudit,
+    ]);
+    await database.query(`
+      insert into workshop_release_publications (
+        release_publication_id, approval_decision_id, submission_id,
+        package_record_id, version, planned_release_id, input_envelope, input_hash
+      ) values (
+        $1, $2, $3, $4, $5, $6, $7::jsonb, $8
+      )
+    `, [
+      ids.publication,
+      ids.decision,
+      ids.submission,
+      ids.packageRecord,
+      draft.version,
+      ids.plannedRelease,
+      JSON.stringify(buildPlanEnvelope),
+      buildPlanHash,
+    ]);
+    await database.query(`
+      insert into workshop_publication_attempts (
+        attempt_id, release_publication_id, reason, initiated_by_profile_id,
+        next_dispatch_at, dispatch_updated_at
+      ) values ($1, $2, 'initial', $3, statement_timestamp(), statement_timestamp())
+    `, [ids.initialAttempt, ids.publication, ids.profile]);
+  });
+}
+
+async function seedPublicationAsset(): Promise<
+  Awaited<ReturnType<typeof publicationAssetFacts>>
+> {
+  const facts = await publicationAssetFacts();
+  const database = testDatabase.database;
+  await withReplicaFixtureWrites(database, async () => {
+    await database.query(`
+      insert into workshop_image_upload_intents (
+        upload_intent_id, client_request_id, owner_profile_id,
+        package_record_id, draft_id, environment, state,
+        declared_byte_length, declared_media_type, reserved_bytes,
+        private_object_id, upload_deadline_at, ready_at,
+        attachment_fingerprint, attached_asset_id, attached_draft_revision,
+        attached_at, quota_released_at, created_at, updated_at
+      ) values (
+        $1, $2, $3, $4, $5, 'preview', 'attached',
+        $6, 'image/webp', 0, $7,
+        '2026-07-19T00:03:00.000Z', '2026-07-19T00:01:00.000Z',
+        $8, $9, 1, '2026-07-19T00:02:00.000Z',
+        '2026-07-19T00:01:00.000Z', '2026-07-19T00:00:00.000Z',
+        '2026-07-19T00:02:00.000Z'
+      )
+    `, [
+      ids.sourceUploadIntent,
+      ids.sourceUploadRequest,
+      ids.profile,
+      ids.packageRecord,
+      ids.draft,
+      facts.metadata.byteLength,
+      ids.privateObject,
+      'f'.repeat(64),
+      ids.asset,
+    ]);
+    await database.query(`
+      insert into workshop_package_asset_identities (asset_id, package_record_id)
+      values ($1, $2)
+    `, [ids.asset, ids.packageRecord]);
+    await database.query(`
+      insert into workshop_private_image_objects (
+        private_object_id, source_upload_intent_id, owner_profile_id,
+        package_record_id, environment, state, pathname, blob_url, blob_id,
+        sha256, mime_type, normalizer_version, width, height, byte_length,
+        blur_data_url, etag, reference_count
+      ) values (
+        $1, $2, $3, $4, 'preview', 'active', $5, $6, $7, $8,
+        'image/webp', $9, $10, $11, $12, $13, $14, 1
+      )
+    `, [
+      ids.privateObject,
+      ids.sourceUploadIntent,
+      ids.profile,
+      ids.packageRecord,
+      facts.sourcePathname,
+      `https://private.example/${facts.sourcePathname}`,
+      facts.metadata.blobId,
+      facts.metadata.sha256,
+      facts.metadata.normalizerVersion,
+      facts.metadata.width,
+      facts.metadata.height,
+      facts.metadata.byteLength,
+      facts.metadata.blurDataURL,
+      'publication-asset-source-etag',
+    ]);
+    await database.query(`
+      update workshop_authoring_drafts
+      set content_envelope = $2::jsonb,
+        content_hash = $3,
+        payload_bytes = $4,
+        base_content_hash = $3,
+        base_payload_bytes = $4
+      where draft_id = $1
+    `, [
+      ids.draft,
+      JSON.stringify(facts.draftEnvelope),
+      facts.sourceDraftHash,
+      canonicalBytes(facts.draftEnvelope),
+    ]);
+    await database.query(`
+      update workshop_validation_snapshots
+      set source_draft_hash = $2,
+        snapshot_hash = $3,
+        content_envelope = $4::jsonb,
+        payload_bytes = $5
+      where snapshot_id = $1
+    `, [
+      ids.snapshot,
+      facts.sourceDraftHash,
+      facts.snapshotHash,
+      JSON.stringify(facts.snapshotEnvelope),
+      canonicalBytes(facts.snapshotEnvelope),
+    ]);
+    await database.query(`
+      update workshop_validation_runs
+      set report_envelope = $2::jsonb,
+        report_hash = $3,
+        submission_candidate_envelope = $4::jsonb,
+        submission_content_hash = $5,
+        submission_payload_bytes = $6
+      where validation_run_id = $1
+    `, [
+      ids.validationRun,
+      JSON.stringify(facts.reportEnvelope),
+      facts.reportHash,
+      JSON.stringify(facts.submissionEnvelope),
+      facts.contentHash,
+      canonicalBytes(facts.submissionEnvelope),
+    ]);
+    await database.query(`
+      update workshop_unpublished_quota_allocations
+      set content_bytes = $2
+      where package_record_id = $1
+    `, [
+      ids.packageRecord,
+      canonicalBytes(facts.submissionEnvelope),
+    ]);
+    await database.query(`
+      update workshop_profile_usage
+      set unpublished_content_bytes = $1,
+        unpublished_private_blob_bytes = $2
+      where profile_id = $3
+    `, [
+      canonicalBytes(facts.submissionEnvelope),
+      facts.metadata.byteLength,
+      ids.profile,
+    ]);
+    await database.query(`
+      update workshop_submissions
+      set content_hash = $2
+      where submission_id = $1
+    `, [ids.submission, facts.contentHash]);
+    await database.query(`
+      update workshop_release_publications
+      set input_envelope = $2::jsonb,
+        input_hash = $3
+      where release_publication_id = $1
+    `, [
+      ids.publication,
+      JSON.stringify(facts.buildPlanEnvelope),
+      facts.buildPlanHash,
+    ]);
+    await database.query(`
+      insert into workshop_submission_private_image_references (
+        submission_id, asset_id, private_object_id, blob_id
+      ) values ($1, $2, $3, $4)
+    `, [ids.submission, ids.asset, ids.privateObject, facts.metadata.blobId]);
+    await database.query(`
+      insert into workshop_unpublished_private_image_allocations (
+        package_record_id, private_object_id
+      ) values ($1, $2)
+    `, [ids.packageRecord, ids.privateObject]);
+  });
+  return facts;
+}
+
+async function seedRelationTargetRelease(
+  version: string,
+  identitySeed: number,
+): Promise<string> {
+  const releaseId = publicationFixtureUuid(identitySeed);
+  const releasePublicationId = publicationFixtureUuid(identitySeed + 1);
+  const buildId = publicationFixtureUuid(identitySeed + 2);
+  const artifactObjectId = publicationFixtureUuid(identitySeed + 8);
+  await withReplicaFixtureWrites(testDatabase.database, async () => {
+    await testDatabase.database.query(`
+      insert into workshop_package_releases (
+        release_id, release_publication_id, build_id, package_record_id,
+        content_hash, version, display_name, summary, tags, environment,
+        manifest_envelope, manifest_hash, manifest_byte_length,
+        signature_algorithm, signing_key_id, trust_domain, artifact_object_id,
+        published_at, availability_updated_at
+      ) values (
+        $1, $2, $3, $4, $5, $6, 'Frost', 'A dependency fixture.',
+        array['utility']::text[], 'preview',
+        '{"schemaVersion":1,"payload":{},"signature":{}}'::jsonb,
+        $7, 1, 'Ed25519', 'preview-key', 'preview', $8,
+        '2026-07-18T00:00:00Z', '2026-07-18T00:00:00Z'
+      )
+    `, [
+      releaseId,
+      releasePublicationId,
+      buildId,
+      relationTargetPackageRecordId,
+      '4'.repeat(64),
+      version,
+      '9'.repeat(64),
+      artifactObjectId,
+    ]);
+  });
+  return releaseId;
+}
+
+async function seedPackageRelationPublication(): Promise<void> {
+  const facts = packageRelationPublicationFacts();
+  const database = testDatabase.database;
+  await withReplicaFixtureWrites(database, async () => {
+    await database.query(`
+      insert into workshop_packages (
+        package_record_id, type, slug, owner_profile_id, publisher_id,
+        created_by_profile_id, first_published_at
+      ) values ($1, 'mod', 'frost', $2, $3, $2, '2026-07-18T00:00:00Z')
+    `, [relationTargetPackageRecordId, ids.profile, publisherId]);
+    await database.query(`
+      update workshop_validation_snapshots
+      set source_draft_hash = $2,
+        snapshot_hash = $3,
+        content_envelope = $4::jsonb,
+        payload_bytes = $5
+      where snapshot_id = $1
+    `, [
+      ids.snapshot,
+      facts.sourceDraftHash,
+      facts.snapshotHash,
+      JSON.stringify(facts.snapshotEnvelope),
+      canonicalBytes(facts.snapshotEnvelope),
+    ]);
+    await database.query(`
+      update workshop_validation_runs
+      set submission_candidate_envelope = $2::jsonb,
+        submission_content_hash = $3,
+        submission_payload_bytes = $4
+      where validation_run_id = $1
+    `, [
+      ids.validationRun,
+      JSON.stringify(facts.submissionEnvelope),
+      facts.contentHash,
+      canonicalBytes(facts.submissionEnvelope),
+    ]);
+    await database.query(`
+      update workshop_unpublished_quota_allocations
+      set content_bytes = $2
+      where package_record_id = $1
+    `, [ids.packageRecord, canonicalBytes(facts.submissionEnvelope)]);
+    await database.query(`
+      update workshop_profile_usage
+      set unpublished_content_bytes = $2
+      where profile_id = $1
+    `, [ids.profile, canonicalBytes(facts.submissionEnvelope)]);
+    await database.query(`
+      update workshop_submissions set content_hash = $2 where submission_id = $1
+    `, [ids.submission, facts.contentHash]);
+    await database.query(`
+      update workshop_release_publications
+      set input_envelope = $2::jsonb,
+        input_hash = $3
+      where release_publication_id = $1
+    `, [
+      ids.publication,
+      JSON.stringify(facts.buildPlanEnvelope),
+      facts.buildPlanHash,
+    ]);
+  });
+  await seedRelationTargetRelease('1.0.0', 0x200);
+}
+
+type StepServiceOptions = Readonly<{
+  generatedObjectIds?: readonly string[];
+  privateSource?: Readonly<{ pathname: string; bytes: Buffer }>;
+  onPrivatePut?: () => void;
+  onCryptoResolve?: () => void;
+  runTransaction?: typeof inTransaction;
+  persistence?: ReturnType<typeof createDrizzleWorkshopPublicationPersistence>;
+}>;
+
+/**
+ * Real Publication step service plus its in-memory Blob platform and manifest
+ * verifier, so end-to-end tests can read back and independently verify the
+ * exact artifact bytes the service published.
+ */
+function createObservableStepService(options: StepServiceOptions = {}) {
+  const { privateKey, publicKey } = generateKeyPairSync('ed25519');
+  const manifestSigner = createEd25519DymodManifestSigner({
+    trustDomain: 'preview',
+    keyId: signingKeyId,
+    privateKey,
+  });
+  const signatureVerifier = createEd25519DymodManifestVerifier({
+    trustDomain: 'preview',
+    keyIds: [signingKeyId],
+    getPublicKey: (keyId) => keyId === signingKeyId ? publicKey : undefined,
+  });
+  const generatedIds = [...(options.generatedObjectIds ?? [ids.artifactObject, ids.build])];
+  const blobPlatform = createBlobPlatform(options.privateSource, options.onPrivatePut);
+  const services = createWorkshopPublicationStepService<WorkshopDatabaseTransaction>({
+    persistence: options.persistence ?? createDrizzleWorkshopPublicationPersistence(),
+    runTransaction: options.runTransaction ?? inTransaction,
+    blobPlatform,
+    crypto: { resolve: () => {
+      options.onCryptoResolve?.();
+      return { manifestSigner, signatureVerifier };
+    } },
+    // Node tests verify frozen bytes with the Sharp reference verifier;
+    // Workers verify them through the Images binding.
+    verifyImage: verifyNormalizedPublicationImage,
+    generateId: () => {
+      const id = generatedIds.shift();
+      if (!id) throw new Error('Publication integration ID sequence exhausted');
+      return id;
+    },
+  });
+  return Object.freeze({ services, blobPlatform, signatureVerifier, signingKeyId });
+}
+
+function createStepService(
+  generatedObjectIds: readonly string[] = [ids.artifactObject, ids.build],
+  privateSource?: Readonly<{ pathname: string; bytes: Buffer }>,
+  onPrivatePut?: () => void,
+  onCryptoResolve?: () => void,
+  runTransaction: typeof inTransaction = inTransaction,
+  persistence = createDrizzleWorkshopPublicationPersistence(),
+) {
+  return createObservableStepService({
+    generatedObjectIds,
+    privateSource,
+    onPrivatePut,
+    onCryptoResolve,
+    runTransaction,
+    persistence,
+  }).services;
+}
+
+function initialPublicationAddress(workflowRunId: string) {
+  return {
+    releasePublicationId: ids.publication,
+    attemptId: ids.initialAttempt,
+    workflowRunId,
+  };
+}
+
+const sealRecordCaptured = new Error('Publication seal record captured before writing');
+
+/** Runs the real zero-image build up to its seal and returns the unwritten record. */
+async function captureZeroImageSealRecord(
+  workflowRunId: string,
+): Promise<SealPublicationBuildRecord> {
+  const persistence = createDrizzleWorkshopPublicationPersistence();
+  let captured: SealPublicationBuildRecord | undefined;
+  const services = createStepService(undefined, undefined, undefined, undefined, inTransaction, {
+    ...persistence,
+    sealBuild: (_transaction, record) => {
+      captured = record;
+      return Promise.reject(sealRecordCaptured);
+    },
+  });
+  await services.registerAndClaimAttempt(initialPublicationAddress(workflowRunId));
+  await expect(services.buildAndPublishArtifact({
+    ...initialPublicationAddress(workflowRunId),
+    generation: 1,
+  })).rejects.toBe(sealRecordCaptured);
+  if (!captured) throw new Error('Expected the build to reach its seal');
+  return captured;
+}
+
+const maximumInventoryAssetIds = Array.from(
+  { length: 100 },
+  (_, index) => publicationFixtureUuid(0x6000 + index),
+);
+
+async function seedMaximumInventoryAssetIdentities(): Promise<void> {
+  await withReplicaFixtureWrites(testDatabase.database, async () => {
+    await testDatabase.database.query(`
+      insert into workshop_package_asset_identities (asset_id, package_record_id)
+      select asset_id, $2 from unnest($1::uuid[]) asset_id
+    `, [maximumInventoryAssetIds, ids.packageRecord]);
+  });
+}
+
+/** Extends a captured zero-image record to the 100-image archive limit. */
+function withMaximumAssetInventory(
+  record: SealPublicationBuildRecord,
+): SealPublicationBuildRecord {
+  const lineage = record.build.data.buildPlan.data.sourceLineage;
+  const artifact = record.objects.find(({ object }) => object.kind === 'artifact');
+  if (!artifact || record.objects.length !== 1) throw new Error('Expected a zero-image record');
+  const assets = maximumInventoryAssetIds.map((assetId, ordinal) => {
+    const sha256 = createHash('sha256').update(`publication-inventory-asset-${ordinal}`).digest('hex');
+    return {
+      objectId: publicationFixtureUuid(0x5000 + ordinal),
+      ordinal,
+      pathname: buildReleaseImageBlobPathname({
+        packageRecordId: lineage.packageRecordId,
+        version: lineage.version,
+        sha256,
+      }),
+      object: {
+        kind: 'asset',
+        assetId: `asset_${assetId}`,
+        normalizerVersion: 'static-lossless-webp-v3',
+        blobId: `sha256:${sha256}`,
+        sha256,
+        mimeType: 'image/webp',
+        width: 16 + ordinal,
+        height: 9 + ordinal,
+        byteLength: 1024 + ordinal,
+        blurDataURL: 'data:image/webp;base64,UklGRg==',
+      },
+    } satisfies SealPublicationBuildRecord['objects'][number];
+  });
+  const objects = [...assets, { ...artifact, ordinal: assets.length }];
+  const objectInventoryHash = publicationCanonicalIdentity({
+    schemaVersion: 1,
+    releasePublicationId: lineage.releasePublicationId,
+    buildPlanHash: record.build.data.buildPlanHash,
+    objects: objects.map(({ ordinal, pathname, object }) => ({ ordinal, pathname, object })),
+  }).sha256;
+  const persisted = record.build.envelope as { schemaVersion: number; data: Record<string, unknown> };
+  const envelope = {
+    ...persisted,
+    data: {
+      ...persisted.data,
+      objectInventoryHash,
+      assetObjectIds: assets.map(({ objectId }) => objectId).sort(),
+    },
+  };
+  const hash = publicationCanonicalIdentity(envelope).sha256;
+  return {
+    ...record,
+    objectInventoryHash,
+    objects,
+    build: { data: decodePersistedPublicationBuild(envelope, hash).data, envelope, hash },
+  };
+}
+
+/** Expire the exact paired lease without reordering attempt history. */
+async function expirePublicationLeases(attemptId: string = ids.initialAttempt): Promise<void> {
+  await withReplicaFixtureWrites(testDatabase.database, async () => {
+    await testDatabase.database.query(`
+      update workshop_publication_attempts
+      set started_at = created_at,
+        lease_acquired_at = created_at,
+        lease_renewed_at = created_at,
+        lease_expires_at = created_at + interval '1 millisecond'
+      where attempt_id = $1
+    `, [attemptId]);
+    await testDatabase.database.query(`
+      update workshop_release_publications publication
+      set lease_acquired_at = attempt.lease_acquired_at,
+        lease_renewed_at = attempt.lease_renewed_at,
+        lease_expires_at = attempt.lease_expires_at
+      from workshop_publication_attempts attempt
+      where publication.release_publication_id = attempt.release_publication_id
+        and attempt.attempt_id = $1
+    `, [attemptId]);
+  });
+}
+
+async function readPublicationStatus(releasePublicationId: string) {
+  const result = await inTransaction((transaction) => (
+    createDrizzleWorkshopPublicationPersistence().readStatus(
+      transaction,
+      releasePublicationId,
+    )
+  ));
+  if (!result.ok) {
+    throw new TypeError(`Publication status read failed: ${result.code}`);
+  }
+  return result.value;
+}
+
+function readPublicationOperations() {
+  return inTransaction(transaction => (
+    createDrizzleWorkshopPublicationPersistence().listOperations(transaction, {
+      allowedPackageTypes: ['mod'],
+      query: { packageType: 'all', cursor: null, limit: 1 },
+    })
+  ));
+}
+
+async function publishPreparedAssets(
+  services: ReturnType<typeof createStepService>,
+  fence: Parameters<
+    typeof services.listUnverifiedAssetObjectIds
+  >[0],
+): Promise<Readonly<{ verifiedCount: number }>> {
+  const work = await services.listUnverifiedAssetObjectIds(fence);
+  for (const objectId of work.objectIds) {
+    await services.publishAsset(fence, objectId);
+  }
+  return Object.freeze({ verifiedCount: work.objectIds.length });
+}
+
+const actor: WorkshopActor = {
+  profileId: ids.profile,
+  publisherId,
+  status: 'active',
+  roles: ['moderator'],
+};
+
+export async function openPublicationDatabase(): Promise<void> {
+  testDatabase = await createWorkshopPGliteTestDatabase();
+  await seedApprovedPublication();
+}
+
+export async function closePublicationDatabase(): Promise<void> {
+  await testDatabase.close();
+}
+
+export {
+  testDatabase,
+  seedPublicationAsset,
+  createStepService,
+  createObservableStepService,
+  ids,
+  initialPublicationAddress,
+  expirePublicationLeases,
+  publishPreparedAssets,
+  readPublicationStatus,
+  inTransaction,
+  captureZeroImageSealRecord,
+  seedMaximumInventoryAssetIdentities,
+  withMaximumAssetInventory,
+  packageId,
+  seedRelationTargetRelease,
+  publicationFixtureUuid,
+  buildPlan,
+  publicOrigin,
+  canonicalHash,
+  canonicalBytes,
+  readPublicationOperations,
+  buildPlanEnvelope,
+  draft,
+  entryId,
+  regexEntryId,
+  scriptEntryIds,
+  relationTargetPackageRecordId,
+  seedPackageRelationPublication,
+  relationTargetPackageId,
+  actor,
+  submissionEnvelope,
+  sourceLineage,
+  buildPlanHash,
+  publisherId,
+  publicationAssetFacts,
+};

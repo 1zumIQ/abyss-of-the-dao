@@ -1,5 +1,11 @@
+import type { WorkshopInstallableEntryKind } from '@daoyuan/domain/entry-content/facts';
 import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
 
+import {
+  PREVIEWER_ENTRY_SOURCES,
+  previewerEntryKind,
+  previewerEntrySource,
+} from './kinds';
 import type { LocalSnapshotV1 } from './local-snapshot';
 import {
   safeParsePackageReleaseMarker,
@@ -31,8 +37,12 @@ type InstalledPackageReleaseRecognitionDiagnostic = Readonly<{
   effect: 'blocking' | 'no-verdict';
 }>;
 
+/**
+ * Where an installed entry was observed. Worldbook and Regex entries carry a
+ * marker; a script carries none, so only a captured Ledger records one.
+ */
 export type InstalledPackageMarkerSourceV1 = Readonly<{
-  kind: 'worldbook' | 'regex';
+  kind: 'worldbook' | 'regex' | 'script';
   sourceIndex: number;
 }>;
 
@@ -167,7 +177,7 @@ function readLocalSourceArrays(snapshot: LocalSnapshotV1): Readonly<{
 
 function readMarkerText(
   value: unknown,
-  field: 'comment' | 'scriptName',
+  field: string,
 ): string | null {
   if (!isRecord(value) || !Object.hasOwn(value, field)) return null;
   return typeof value[field] === 'string' ? value[field] : null;
@@ -178,16 +188,12 @@ function readManagedObservation(
   kind: MarkerSourceKind,
   sourceIndex: number,
 ): MarkerObservation | null {
-  const worldbookSource = kind === 'worldbook' ? snapshot.tavern?.worldbookSources[sourceIndex] : undefined;
-  const regexSource = kind === 'regex' ? snapshot.tavern?.regexSources[sourceIndex] : undefined;
-  const source = worldbookSource ?? regexSource;
-  if (source?.managed === undefined || source.managed === null) return null;
-  const managed = source.managed;
+  const observed = previewerEntrySource(kind).managed(snapshot, sourceIndex);
+  if (observed === null) return null;
+  const managed = observed.marker;
 
   const diagnosticCodes: InstalledPackageReleaseRecognitionDiagnosticCode[] = [];
-  if (kind === 'worldbook'
-    ? worldbookSource?.source !== 'managed-additional' || managed.kind === 'regex'
-    : managed.kind !== 'regex') {
+  if (!observed.placed) {
     diagnosticCodes.push('PACKAGE_RELEASE_ENTRY_SOURCE_CONTRADICTION');
   }
   const installedPackages = snapshot.tavern?.installation?.packages.filter(
@@ -204,10 +210,7 @@ function readManagedObservation(
     const entries = installed.entries.filter(({ entryId }) => entryId === managed.entryId);
     if (entries.length !== 1) {
       diagnosticCodes.push('PACKAGE_RELEASE_ENTRY_CONTRADICTION');
-    } else if (entries[0]!.kind !== managed.kind
-      || (kind === 'regex' && (entries[0]!.kind !== 'regex'
-        || entries[0]!.regexId !== regexSource?.managed?.regexId
-        || entries[0]!.regexId !== snapshot.projection.regexes[sourceIndex]?.locator?.sourceId))) {
+    } else if (entries[0]!.kind !== managed.kind || !observed.recordedBy(entries[0]!)) {
       diagnosticCodes.push('PACKAGE_RELEASE_ENTRY_SOURCE_CONTRADICTION');
     }
   }
@@ -228,19 +231,19 @@ function collectMarkerObservations(snapshot: LocalSnapshotV1): readonly MarkerOb
   const rawEntries = readLocalSourceArrays(snapshot);
   const observations: MarkerObservation[] = [];
 
-  const collect = (
-    kind: MarkerSourceKind,
-    projections: readonly Readonly<{ sourceIndex: number }>[],
-    entries: readonly unknown[],
-    field: 'comment' | 'scriptName',
-  ): void => {
-    for (const projection of projections) {
-      const managed = readManagedObservation(snapshot, kind, projection.sourceIndex);
+  for (const source of PREVIEWER_ENTRY_SOURCES) {
+    for (const projection of source.projections(snapshot)) {
+      const managed = readManagedObservation(snapshot, source.kind, projection.sourceIndex);
       if (managed !== null) {
         observations.push(managed);
         continue;
       }
-      const markerText = readMarkerText(entries[projection.sourceIndex], field);
+      // Name, code or an imported ID never prove a script; the Ledger alone does.
+      if (source.marker === null) continue;
+      const markerText = readMarkerText(
+        rawEntries[source.marker.records][projection.sourceIndex],
+        source.marker.field,
+      );
       if (markerText === null) continue;
       const marker = safeParsePackageReleaseMarker(markerText);
       if (!marker.success) continue;
@@ -248,24 +251,11 @@ function collectMarkerObservations(snapshot: LocalSnapshotV1): readonly MarkerOb
         identity: marker.data.identity,
         artifactSha256: null,
         entryId: marker.data.entryId,
-        source: Object.freeze({ kind, sourceIndex: projection.sourceIndex }),
+        source: Object.freeze({ kind: source.kind, sourceIndex: projection.sourceIndex }),
         diagnosticCodes: Object.freeze([]),
       }));
     }
-  };
-
-  collect(
-    'worldbook',
-    snapshot.projection.worldbooks,
-    rawEntries.worldbooks,
-    'comment',
-  );
-  collect(
-    'regex',
-    snapshot.projection.regexes,
-    rawEntries.regexes,
-    'scriptName',
-  );
+  }
   return Object.freeze(observations);
 }
 
@@ -281,12 +271,23 @@ function createRegistryReleaseKey(packageId: string, version: string): string {
   return `${packageId}\u0000${version}`;
 }
 
+function sourceKindOrder(kind: MarkerSourceKind): number {
+  return PREVIEWER_ENTRY_SOURCES.findIndex((source) => source.kind === kind);
+}
+
 function compareSources(
   left: InstalledPackageMarkerSourceV1,
   right: InstalledPackageMarkerSourceV1,
 ): number {
-  if (left.kind !== right.kind) return left.kind === 'worldbook' ? -1 : 1;
-  return left.sourceIndex - right.sourceIndex;
+  return sourceKindOrder(left.kind) - sourceKindOrder(right.kind)
+    || left.sourceIndex - right.sourceIndex;
+}
+
+/** The source kind an installed entry of this kind is observed in. */
+export function installedEntrySourceKindV1(
+  kind: WorkshopInstallableEntryKind,
+): InstalledPackageMarkerSourceV1['kind'] {
+  return previewerEntryKind(kind).source.kind;
 }
 
 function compareGroups(
@@ -481,16 +482,15 @@ function isRecognizedReleaseCoveredByLedgerPackage(
       entry === undefined
       || claim.sources.length !== 1
       || source === undefined
-      || source.kind !== (entry.kind === 'regex' ? 'regex' : 'worldbook')
+      || source.kind !== installedEntrySourceKindV1(entry.kind)
     ) {
       return false;
     }
-    if (source.kind === 'worldbook') {
-      return snapshot.projection.worldbooks[source.sourceIndex] !== undefined;
-    }
-    const projection = snapshot.projection.regexes[source.sourceIndex];
-    return entry.kind === 'regex'
-      && projection?.locator?.sourceId === entry.regexId;
+    return previewerEntrySource(source.kind).locatesLedgerEntry(
+      snapshot,
+      source.sourceIndex,
+      entry,
+    );
   });
 }
 

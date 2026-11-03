@@ -272,6 +272,11 @@ async function installWorkshopBootstrapInDocument({
           getOneCharacter: nativeCharacterRefresh ? undefined : async () => undefined,
           selectCharacterById: async () => undefined,
           reloadCurrentChat: async () => undefined,
+          saveSettingsDebounced: () => {
+            setTimeout(() => {
+              for (const listener of fixture.listeners.get('settings_updated') ?? []) listener();
+            });
+          },
         };
       },
     },

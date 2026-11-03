@@ -1,7 +1,7 @@
 // @vitest-environment node
 
-import { describe, expect, it, vi } from 'vitest';
-import type { TavernBridge } from '../adapters/silly-tavern/scan-eligibility';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { TavernBridge } from '../adapters/silly-tavern/tavern-window-bridge';
 import {
   loadTermWidget,
   type TermWidgetLoaderDependencies,
@@ -44,6 +44,20 @@ function dependencies(
       throw new Error('runtime unavailable');
     },
     ...overrides,
+  };
+}
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+/** Overrides that inject into a Tavern parent and keep the real runtime wait. */
+function parentInjection(parentWindow: Window): Partial<TermWidgetLoaderDependencies> {
+  return {
+    findParentWindow: () => parentWindow,
+    createBridge: () => undefined,
+    installBridge: () => undefined,
+    injectRuntime: async () => undefined,
   };
 }
 
@@ -220,5 +234,37 @@ describe('loadTermWidget', () => {
       }),
     })).rejects.toBe(failure);
 
+  });
+
+  it('stops waiting for the injected runtime when the source window ends', async () => {
+    vi.useFakeTimers();
+    const sourceWindow = windowTarget();
+    const loading = loadTermWidget({
+      sourceWindow,
+      runtimeUrl,
+      dependencies: parentInjection(windowTarget()),
+    });
+    const rejection = expect(loading).rejects.toMatchObject({ ending: 'disposed' });
+
+    await vi.advanceTimersByTimeAsync(1_000);
+    sourceWindow.dispatchEvent(new Event('pagehide'));
+
+    await rejection;
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('fails when the injected runtime is not ready in time', async () => {
+    vi.useFakeTimers();
+    const loading = loadTermWidget({
+      sourceWindow: windowTarget(),
+      runtimeUrl,
+      dependencies: parentInjection(windowTarget()),
+    });
+    const rejection = expect(loading).rejects.toThrow('DaoYuan Term Widget runtime was not ready within 20000ms.');
+
+    await vi.advanceTimersByTimeAsync(20_000);
+
+    await rejection;
+    expect(vi.getTimerCount()).toBe(0);
   });
 });

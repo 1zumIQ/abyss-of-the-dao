@@ -353,8 +353,8 @@ describe('hostile Dymod bytes and closure', () => {
     const hostileManifestBytes = [
       encoder.encode(JSON.stringify(built.manifest, null, 2)),
       Uint8Array.from([0xef, 0xbb, 0xbf, ...encoder.encode(canonical)]),
-      encoder.encode(canonical.replace('"schemaVersion":2', '"schemaVersion":2,"schemaVersion":2')),
-      encoder.encode(requireCanonicalJson({ ...built.manifest, schemaVersion: 3 })),
+      encoder.encode(canonical.replace('"schemaVersion":3', '"schemaVersion":3,"schemaVersion":3')),
+      encoder.encode(requireCanonicalJson({ ...built.manifest, schemaVersion: 4 })),
     ];
     for (const manifestBytes of hostileManifestBytes) {
       const bytes = await writeRawZip([
@@ -492,10 +492,15 @@ describe('historical V1 archive reachability', () => {
   it('reads a historical signed V1 archive without changing the manifest bytes', async () => {
     const fixture = createDymodTestBuild();
     const built = await buildDymodArchive(fixture.input, fixture.options);
-    const { openingPresets: ignored, ordering, ...payload } = built.manifest.payload;
-    const { openingPresetOrder: ignoredOrder, ...oldOrdering } = ordering;
-    void ignored; void ignoredOrder;
-    const input = { schemaVersion: 1 as const, payload: { ...payload, ordering: oldOrdering } };
+    if (built.manifest.schemaVersion !== 3) throw new Error('Expected the current manifest writer');
+    const { contentVersion: ignoredTag, openingPresets: ignored, ordering, ...payload } = built.manifest.payload;
+    const { openingPresetOrder: ignoredOrder, scriptOrder: ignoredScriptOrder, ...oldOrdering } = ordering;
+    void ignoredTag; void ignored; void ignoredOrder; void ignoredScriptOrder;
+    const entries = Object.fromEntries(Object.entries(payload.entries).map(([entryId, entry]) => {
+      if (entry.type === 'script') throw new Error('Historical V1 archives cannot contain scripts');
+      return [entryId, entry];
+    }));
+    const input = { schemaVersion: 1 as const, payload: { ...payload, entries, ordering: oldOrdering } };
     const pair = generateKeyPairSync('ed25519');
     const keyId = 'historical-v1';
     const signature = sign(null, createDymodProtectedSignatureBytesV1(input, keyId), pair.privateKey).toString('base64url');

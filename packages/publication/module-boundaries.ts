@@ -8,7 +8,7 @@ export default {
     // execution and Workflow steps run on the server.
     runtimeKind: (key) => key.startsWith('./domain') ? 'browser-safe' : 'server',
     toId: 'capability-directory',
-    // Artifact fixtures are test support, which only unit tests may import.
+    // Artifact and persistence fixtures are test support rather than runtime entries.
     skip: (key) => key.startsWith('./testing/'),
     grouping: 'directory',
     areaRoots: [`${root}/domain`, `${root}/server`, `${root}/workflow`],
@@ -19,15 +19,23 @@ export default {
       entryFile: 'packages/publication/testing/artifact-fixtures.ts',
       importPath: '@daoyuan/publication/testing/artifact-fixtures',
     },
+    {
+      id: 'publication.test.persistence-fixture',
+      entryFile: 'packages/publication/testing/persistence-fixture.ts',
+      importPath: '@daoyuan/publication/testing/persistence-fixture',
+    },
   ],
   allowedEdges: {
     'publication.domain': [
+      'domain.entry-content',
+      'domain.entry-content.facts',
       'domain.mod-content',
       'domain.submission',
       'domain.dymod',
       'domain.assets',
       'domain.resolution',
       'rule-engine.engine',
+      'i18n.core',
     ],
     'publication.workflow': [
       'monitoring.tracing',
@@ -49,6 +57,8 @@ export default {
       'domain.dymod.archive',
       'domain.dymod.compiler',
       'domain.dymod.signing',
+      'domain.entry-content',
+      'domain.entry-content.facts',
       'domain.mod-content',
       'domain.resolution',
       'domain.submission',
@@ -66,6 +76,8 @@ export default {
   entryFamilies: {
     'schema-entry-family': ['publication.domain'],
   },
+  // Script Review stays a sibling: Publication never depends on it.
+  forbiddenImports: { workspace: ['@daoyuan/script-review'] },
   srcTopLevelRoots: [root],
   strictSourceRoots: [root],
 } satisfies WorkspaceBoundaries;

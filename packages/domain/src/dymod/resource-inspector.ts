@@ -10,6 +10,8 @@ import remarkParse from 'remark-parse';
 import { unified } from 'unified';
 import { visit } from 'unist-util-visit';
 
+import { forEachMarkdownSegment } from './markdown-segments';
+
 export type WorkshopResourceReferenceTextRange = Readonly<{
   start: Readonly<{ line: number; column: number }>;
   end: Readonly<{ line: number; column: number }>;
@@ -43,50 +45,64 @@ const markdownProcessor = unified()
   .use(unwrapDefaultExport(remarkParse))
   .use(unwrapDefaultExport(remarkGfm));
 
+/** Every CommonMark resource/HTML or GFM autolink needs one of these characters. */
+export function mayHaveWorkshopMarkdownResources(source: string): boolean {
+  return /[\[<:@.]/u.test(source);
+}
+
 function markdownRange(
   position: Nodes['position'],
+  lineOffset: number,
 ): WorkshopResourceReferenceTextRange | undefined {
   if (!position) return undefined;
   return {
-    start: { line: position.start.line, column: position.start.column },
-    end: { line: position.end.line, column: position.end.column },
+    start: { line: position.start.line + lineOffset, column: position.start.column },
+    end: { line: position.end.line + lineOffset, column: position.end.column },
   };
 }
 
 export function inspectWorkshopMarkdownResources(
   source: string,
 ): WorkshopMarkdownResourceInspection {
-  const tree = markdownProcessor.parse(source) as Root;
-  const getDefinition = definitions(tree);
+  if (!mayHaveWorkshopMarkdownResources(source)) {
+    return Object.freeze({ references: Object.freeze([]), rawHtmlRanges: Object.freeze([]) });
+  }
   const references:
     WorkshopMarkdownResourceInspection['references'][number][] = [];
   const rawHtmlRanges: WorkshopResourceReferenceTextRange[] = [];
-  visit(tree, (node: Nodes) => {
-    if (node.type === 'link' || node.type === 'image') {
-      const textRange = markdownRange(node.position);
-      references.push({
-        kind: node.type,
-        destination: node.url,
-        ...(textRange === undefined ? {} : { textRange }),
+  forEachMarkdownSegment(
+    source,
+    (segment) => markdownProcessor.parse(segment) as Root,
+    ({ tree, lineOffset }) => {
+      const getDefinition = definitions(tree);
+      visit(tree, (node: Nodes) => {
+        if (node.type === 'link' || node.type === 'image') {
+          const textRange = markdownRange(node.position, lineOffset);
+          references.push({
+            kind: node.type,
+            destination: node.url,
+            ...(textRange === undefined ? {} : { textRange }),
+          });
+          return;
+        }
+        if (node.type === 'linkReference' || node.type === 'imageReference') {
+          const definition = getDefinition(node.identifier);
+          if (!definition) return;
+          const textRange = markdownRange(node.position, lineOffset);
+          references.push({
+            kind: node.type === 'linkReference' ? 'link' : 'image',
+            destination: definition.url,
+            ...(textRange === undefined ? {} : { textRange }),
+          });
+          return;
+        }
+        if (node.type === 'html') {
+          const textRange = markdownRange(node.position, lineOffset);
+          if (textRange) rawHtmlRanges.push(textRange);
+        }
       });
-      return;
-    }
-    if (node.type === 'linkReference' || node.type === 'imageReference') {
-      const definition = getDefinition(node.identifier);
-      if (!definition) return;
-      const textRange = markdownRange(node.position);
-      references.push({
-        kind: node.type === 'linkReference' ? 'link' : 'image',
-        destination: definition.url,
-        ...(textRange === undefined ? {} : { textRange }),
-      });
-      return;
-    }
-    if (node.type === 'html') {
-      const textRange = markdownRange(node.position);
-      if (textRange) rawHtmlRanges.push(textRange);
-    }
-  });
+    },
+  );
   return Object.freeze({
     references: Object.freeze(references),
     rawHtmlRanges: Object.freeze(rawHtmlRanges),

@@ -58,6 +58,10 @@ function rawWorldbookEntry(overrides: Readonly<Record<string, unknown>> = {}) {
   };
 }
 
+/** A Regex claiming Workshop identity keeps strict, field-level diagnostics. */
+const CLAIMED_REGEX_NAME = '[MOD][Private Regex][1.0.0][mod:publisher.example#0123456789abcdef]'
+  + '[entry_01890d57-02d8-7cc1-98a1-123456789abc]';
+
 function rawRegex() {
   return {
     id: '123e4567-e89b-42d3-a456-426614174000',
@@ -417,6 +421,29 @@ describe('SillyTavern Workshop adapter', () => {
     }
   });
 
+  it('reports how late the deadline timer fired, to tell a blocked page from a slow host', async () => {
+    vi.useFakeTimers();
+    try {
+      const adapter = createSillyTavernWorkshopAdapter({
+        ...createHost({ 'DaoYuan Workshop · unreadable': [] }),
+        getWorldbook: () => new Promise<never>(() => undefined),
+      });
+      const outcome = adapter.scanOwnership().catch((error: unknown) => error);
+      await vi.advanceTimersByTimeAsync(29_000);
+      // The page was busy: the timer is due at 30 000 ms but runs 250 ms later.
+      const now = performance.now.bind(performance);
+      const clock = vi.spyOn(performance, 'now').mockImplementation(() => now() + 250);
+      await vi.advanceTimersByTimeAsync(1_000);
+      clock.mockRestore();
+
+      expect(await outcome).toMatchObject({
+        cause: { hostOperation: 'getWorldbook', elapsedMs: 30_250, timerLagMs: 250 },
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('names the host operation and timing of a read that fails before its deadline', async () => {
     const original = new TypeError('Worldbook request failed');
     const adapter = createSillyTavernWorkshopAdapter({
@@ -568,7 +595,7 @@ describe('SillyTavern Workshop adapter', () => {
         },
       })],
       { render: 'debounced' },
-      expect.any(Object),
+      expect.any(String),
     );
     const writtenEntries = replaceWorldbook.mock.calls[0]?.[1];
     expect(writtenEntries?.[0]?.extra).not.toHaveProperty('anotherExtension');
@@ -609,7 +636,7 @@ describe('SillyTavern Workshop adapter', () => {
       'Current',
       [expect.objectContaining(hiddenFields)],
       { render: 'debounced' },
-      expect.any(Object),
+      expect.any(String),
     );
   });
 
@@ -689,9 +716,9 @@ describe('SillyTavern Workshop adapter', () => {
         getWorkshopGlobalRegexes: () => regexes,
         getWorkshopPresetRegexes: () => regexes,
       });
-      const observed = await (scope === 'character'
-        ? adapter.readCharacterRegexes()
-        : scope === 'global' ? adapter.readGlobalRegexes() : adapter.readPresetRegexes());
+      const observed = scope === 'character'
+        ? await adapter.readCharacterRegexes()
+        : (await (scope === 'global' ? adapter.readGlobalRegexes() : adapter.readPresetRegexes())).regexes;
 
       expect(observed.map(({ id }) => id)).toEqual(regexes.map(({ id }) => id));
       expect(observed.every(({ enabled }) => !enabled)).toBe(true);
@@ -814,7 +841,7 @@ describe('SillyTavern Workshop adapter', () => {
         ...createHost({ Current: [] }),
         captureWorkshopCharacterRegexes: () => characterRegexCapture([{
           id: 'over-limit-local-regex',
-          scriptName: 'Private Regex name',
+          scriptName: CLAIMED_REGEX_NAME,
           [rawField]: overLimitText,
         }]),
       });
@@ -843,7 +870,7 @@ describe('SillyTavern Workshop adapter', () => {
       ...createHost({ Current: [] }),
       captureWorkshopCharacterRegexes: () => characterRegexCapture([{
         id: 'malformed-local-regex',
-        scriptName: 'Private Regex name',
+        scriptName: CLAIMED_REGEX_NAME,
         findRegex: 42,
       }]),
     });
@@ -859,8 +886,9 @@ describe('SillyTavern Workshop adapter', () => {
         field: 'character-regex.find-regex',
       },
     });
+    // Workshop owns a Regex claiming its identity, so this never reads as a third party's.
     expect((error as WorkshopTavernAdapterError).diagnostic)
-      .toHaveProperty('reason', 'schema-invalid');
+      .toHaveProperty('reason', 'source-regex-ledger-mismatch');
   });
 
   it('rejects unsupported character Regex depth types without guessing coercions', async () => {
@@ -868,7 +896,7 @@ describe('SillyTavern Workshop adapter', () => {
       ...createHost({ Current: [] }),
       captureWorkshopCharacterRegexes: () => characterRegexCapture([{
         id: 'legacy-id',
-        scriptName: 'Private name',
+        scriptName: CLAIMED_REGEX_NAME,
         minDepth: '5',
       }]),
     });
@@ -991,33 +1019,41 @@ describe('SillyTavern Workshop adapter', () => {
     expect(mutate).toHaveBeenCalledOnce();
   });
 
-  it('carries exact managed Worldbook and binding preconditions to the owner', async () => {
-    let rawWorldbook: unknown = {
+  it('carries the captured Worldbook identity and binding preconditions to the owner', async () => {
+    const rawWorldbook = {
       entries: { 0: { uid: 0, hostOnly: { preserve: true } } },
       hostOnly: { preserve: true },
     };
+    const readSnapshot = vi.fn(() => ({
+      status: 'present',
+      raw: rawWorldbook,
+      entries: [rawWorldbookEntry()],
+    }));
     const replace = vi.fn(() => undefined);
     const rebind = vi.fn(() => undefined);
     const host = {
       ...createHost({ Current: [rawWorldbookEntry()] }),
-      readWorkshopWorldbookSnapshot: () => ({
-        status: 'present',
-        raw: rawWorldbook,
-        entries: [rawWorldbookEntry()],
-      }),
+      readWorkshopWorldbookSnapshot: readSnapshot,
       createOrReplaceWorldbook: replace,
       rebindWorkshopCharacterWorldbooks: rebind,
     };
     const adapter = createSillyTavernWorkshopAdapter(host);
     const expected = await adapter.readWorldbook('Current');
+    // The fingerprint is the whole raw book, so unmodelled fields are part of it.
+    expect(JSON.parse(expected.rawFingerprint)).toEqual(rawWorldbook);
+    readSnapshot.mockClear();
 
     await adapter.replaceWorldbook('Current', expected, expected.entries);
+    // The owner makes the one fresh read; the adapter reads nothing itself.
     expect(replace).toHaveBeenCalledWith(
       'Current',
       expect.any(Array),
       { render: 'debounced' },
-      rawWorldbook,
+      expected.rawFingerprint,
     );
+    await adapter.replaceWorldbook('Created', null, []);
+    expect(replace).toHaveBeenLastCalledWith('Created', [], { render: 'debounced' }, null);
+    expect(readSnapshot).not.toHaveBeenCalled();
 
     const expectedBindings = { primary: 'Current', additional: [] };
     const targetBindings = {
@@ -1035,36 +1071,29 @@ describe('SillyTavern Workshop adapter', () => {
       targetBindings,
     );
 
-    rawWorldbook = {
-      entries: { 0: { uid: 0, hostOnly: { changed: true } } },
-      hostOnly: { changed: true },
-    };
+    // A capture of another book is not a precondition for this one.
     replace.mockClear();
     await expect(adapter.replaceWorldbook(
-      'Current',
+      'Other',
       expected,
       expected.entries,
     )).rejects.toBeInstanceOf(WorkshopTavernMutationConflictError);
     expect(replace).not.toHaveBeenCalled();
   });
 
-  it.each(['request', 'projection'] as const)('keeps replacement %s failures before submission', async (failure) => {
-    const original = new Error('Worldbook snapshot unavailable');
-    const write = vi.fn();
+  it.each([
+    ['not submitted', { code: 'DAOYUAN_WORKSHOP_MUTATION_NOT_SUBMITTED', owner: 'daoyuan-workshop-tavern-owner' }, { submission: 'not-submitted' }],
+    ['a changed target', { code: 'DAOYUAN_WORKSHOP_MUTATION_CONFLICT', owner: 'daoyuan-workshop-tavern-owner' }, 'conflict'],
+    ['an unclassified failure', {}, { submission: 'unknown' }],
+  ] as const)('classifies an owner replacement failure as %s', async (_label, marker, expected) => {
+    const failure = Object.assign(new TypeError('owner failure'), marker);
     const adapter = createSillyTavernWorkshopAdapter({
       ...createHost({}),
-      readWorkshopWorldbookSnapshot: () => {
-        if (failure === 'request') throw original;
-        return { status: 'present', raw: {}, entries: [{ uid: 'invalid' }] };
-      },
-      createOrReplaceWorldbook: write,
+      createOrReplaceWorldbook: () => { throw failure; },
     });
-    const error: unknown = await adapter.replaceWorldbook('Current', null, [])
-      .catch((cause: unknown) => cause);
-    expect(error).toMatchObject({ submission: 'not-submitted' });
-    if (failure === 'request') expect(error).toMatchObject({ cause: original });
-    else expect(error).toMatchObject({ diagnostic: { reason: 'schema-invalid' }, cause: expect.any(WorkshopTavernAdapterError) });
-    expect(write).not.toHaveBeenCalled();
+    const error: unknown = await adapter.replaceWorldbook('Current', null, []).catch((cause: unknown) => cause);
+    if (expected === 'conflict') expect(error).toBeInstanceOf(WorkshopTavernMutationConflictError);
+    else expect(error).toMatchObject({ diagnostic: { stage: 'apply-write', field: 'worldbook-entry' }, ...expected });
   });
 
   it('derives Worldbook projection and raw state from one host snapshot', async () => {
@@ -1093,7 +1122,7 @@ describe('SillyTavern Workshop adapter', () => {
       ...createHost({ Current: [] }),
       captureWorkshopCharacterRegexes: () => characterRegexCapture([{
         id: 'legacy-id',
-        scriptName: 'Private name',
+        scriptName: CLAIMED_REGEX_NAME,
         placement: [99],
       }]),
     });
@@ -1103,8 +1132,233 @@ describe('SillyTavern Workshop adapter', () => {
         stage: 'content-projection',
         field: 'character-regex.placement',
       },
-      input: { regex: { id: 'legacy-id', scriptName: 'Private name', placement: [99] } },
+      input: { regex: { id: 'legacy-id', scriptName: CLAIMED_REGEX_NAME, placement: [99] } },
     });
+  });
+
+  it.each([
+    ['prevent_outgoing', { prevent_incoming: true, delay_until: null }, { preventIncoming: true, preventOutgoing: false }],
+    ['prevent_incoming', { prevent_outgoing: true, delay_until: null }, { preventIncoming: false, preventOutgoing: true }],
+    ['both recursion switches', { delay_until: null }, { preventIncoming: false, preventOutgoing: false }],
+  ])('reads an absent %s as false, as SillyTavern does', async (_field, recursion, expected) => {
+    const adapter = createSillyTavernWorkshopAdapter(createHost({
+      Current: [rawWorldbookEntry({ recursion })],
+    }));
+
+    const { entries } = await adapter.readWorldbook('Current');
+
+    expect(entries[0]?.recursion).toEqual({ ...expected, delayUntil: null });
+  });
+
+  it('applies SillyTavern defaults to other absent stored Worldbook fields', async () => {
+    const adapter = createSillyTavernWorkshopAdapter(createHost({
+      Current: [rawWorldbookEntry({
+        name: undefined,
+        content: undefined,
+        strategy: { type: 'selective', keys_secondary: {}, scan_depth: 'same_as_global' },
+        position: { type: 'before_character_definition', role: 'system' },
+      })],
+    }));
+
+    const { entries } = await adapter.readWorldbook('Current');
+
+    expect(entries[0]).toMatchObject({
+      name: '',
+      content: '',
+      strategy: { keys: [], keysSecondary: { logic: 'and_any', keys: [] } },
+      position: { type: 'before_character_definition', depth: 4, order: 100 },
+    });
+  });
+
+  it.each([
+    ['position type', { position: { role: 'system', depth: 4, order: 100 } }],
+    ['at_depth depth', { position: { type: 'at_depth', role: 'system', order: 100 } }],
+    ['probability', { probability: undefined }],
+    ['recursion switch of the wrong type', {
+      recursion: { prevent_incoming: false, prevent_outgoing: 'yes', delay_until: null },
+    }],
+    ['null order', { position: { type: 'at_depth', role: 'system', depth: 4, order: null } }],
+  ])('keeps an entry with no equivalent %s incompatible', async (_field, overrides) => {
+    const adapter = createSillyTavernWorkshopAdapter(createHost({
+      Current: [rawWorldbookEntry(overrides)],
+    }));
+
+    // A strict read is for content Workshop owns, so it never reads as a third party's.
+    await expect(adapter.readWorldbook('Current')).rejects.toMatchObject({
+      diagnostic: {
+        stage: 'content-projection',
+        field: 'worldbook-entry',
+        reason: 'source-worldbook-ledger-mismatch',
+      },
+    });
+    await expect(adapter.readWorldbook('Current', { skipUnusableEntries: true }))
+      .resolves.toMatchObject({ entries: [], unusableItems: [{ position: 1, id: 0 }] });
+  });
+
+  it.each([
+    ['a reserved control name', { name: WORKSHOP_TAVERN_BINDING_ENTRY_NAME }],
+    ['Workshop metadata', { extra: { [WORKSHOP_TAVERN_EXTRA_KEY]: {} } }],
+    ['a managed marker name', { name: CLAIMED_REGEX_NAME }],
+  ])('never skips an unusable entry claiming %s', async (_claim, claim) => {
+    const adapter = createSillyTavernWorkshopAdapter(createHost({
+      Current: [rawWorldbookEntry({ ...claim, position: { role: 'system', depth: 4, order: 100 } })],
+    }));
+
+    await expect(adapter.readWorldbook('Current', { skipUnusableEntries: true }))
+      .rejects.toBeInstanceOf(WorkshopTavernAdapterError);
+  });
+
+  it('bounds a skipped entry name and removes control characters', async () => {
+    const adapter = createSillyTavernWorkshopAdapter(createHost({
+      Current: [rawWorldbookEntry({ name: `A\u0000${'x'.repeat(200)}`, content: 1 })],
+    }));
+
+    const { unusableItems } = await adapter.readWorldbook('Current', { skipUnusableEntries: true });
+
+    expect(unusableItems[0]?.name).toBe(`A ${'x'.repeat(78)}`);
+  });
+
+  it('skips third-party character Regex while keeping every raw item for the write base', async () => {
+    const unusable = [
+      { ...rawRegex(), id: 'bad-placement', scriptName: 'Bad placement', placement: [4] },
+      { ...rawRegex(), id: undefined, scriptName: 'No ID' },
+      { ...rawRegex(), id: 'bad-trim', scriptName: 'Bad trim', trimStrings: 'x' },
+      { ...rawRegex(), id: 'surrogate', scriptName: 'Surrogate', findRegex: '\ud83d' },
+      'not a Regex',
+    ];
+    const healthy = rawRegex();
+    const raw = [unusable[0], healthy, ...unusable.slice(1)];
+    const mutate = vi.fn();
+    const adapter = createSillyTavernWorkshopAdapter({
+      ...createHost({ Current: [] }),
+      captureWorkshopCharacterRegexes: () => characterRegexCapture(raw),
+      mutateWorkshopCharacterRegexes: mutate,
+    });
+
+    const capture = await adapter.captureCharacterRegexes();
+
+    expect(capture.regexes.map(({ id }) => id)).toEqual([healthy.id]);
+    expect(capture.rawRegexes).toEqual(raw);
+    // Each is named by its host position and identity, never its body.
+    expect(capture.unusableItems).toEqual([
+      { position: 1, id: 'bad-placement', name: 'Bad placement', enabled: true },
+      { position: 3, id: null, name: 'No ID', enabled: true },
+      { position: 4, id: 'bad-trim', name: 'Bad trim', enabled: true },
+      { position: 5, id: 'surrogate', name: 'Surrogate', enabled: true },
+      { position: 6, id: null, name: null, enabled: null },
+    ]);
+
+    // The raw item of an observed Regex is found past a skipped one before it.
+    await adapter.mutateCharacterRegexes({
+      target: capture.target,
+      expectedRawRegexes: capture.rawRegexes,
+      removals: [{ expected: capture.regexes[0]! }],
+      updates: [],
+      managedOrderIds: [],
+    });
+    expect(mutate.mock.calls[0]?.[0]).toMatchObject({
+      expectedRawRegexes: raw,
+      removals: [{ id: healthy.id, expected: healthy }],
+    });
+  });
+
+  it.each(['global', 'preset'] as const)('keeps usable %s Regex beside a malformed one', async (scope) => {
+    const raw = [{ ...rawRegex(), placement: [4] }, rawRegex(), 'not a Regex'];
+    const adapter = createSillyTavernWorkshopAdapter({
+      ...createHost({ Current: [] }),
+      getWorkshopGlobalRegexes: () => raw,
+      getWorkshopPresetRegexes: () => raw,
+    });
+
+    const collection = await (scope === 'global' ? adapter.readGlobalRegexes() : adapter.readPresetRegexes());
+
+    // The same rule as character Regex: usable items are read, the rest named by position.
+    expect(collection.regexes.map(({ id }) => id)).toEqual([rawRegex().id]);
+    expect(collection.unusableItems).toEqual([
+      { position: 1, id: rawRegex().id, name: rawRegex().scriptName, enabled: true },
+      { position: 3, id: null, name: null, enabled: null },
+    ]);
+  });
+
+  it.each(['global', 'preset'] as const)(
+    'skips a malformed %s Regex even when it carries a Workshop marker', async (scope) => {
+      const raw = [{ ...rawRegex(), id: 'marked', scriptName: CLAIMED_REGEX_NAME, findRegex: 42 }, rawRegex()];
+      const adapter = createSillyTavernWorkshopAdapter({
+        ...createHost({ Current: [] }),
+        getWorkshopGlobalRegexes: () => raw,
+        getWorkshopPresetRegexes: () => raw,
+      });
+
+      const collection = await (scope === 'global' ? adapter.readGlobalRegexes() : adapter.readPresetRegexes());
+
+      // Workshop installs no global or preset Regex, so the marker claims nothing there.
+      expect(collection.regexes.map(({ id }) => id)).toEqual([rawRegex().id]);
+      expect(collection.unusableItems).toEqual([
+        { position: 1, id: 'marked', name: CLAIMED_REGEX_NAME.slice(0, 80), enabled: true },
+      ]);
+    },
+  );
+
+  it.each(['character', 'global', 'preset'] as const)(
+    'reads a %s Regex switch the way SillyTavern does', async (scope) => {
+      const switches = [0, 1, '', 'false', null, undefined, {}];
+      const raw = switches.map((disabled, index) => ({ ...rawRegex(), id: `switch-${index}`, disabled }));
+      const adapter = createSillyTavernWorkshopAdapter({
+        ...createHost({ Current: [] }),
+        captureWorkshopCharacterRegexes: () => characterRegexCapture(raw),
+        getWorkshopGlobalRegexes: () => raw,
+        getWorkshopPresetRegexes: () => raw,
+      });
+      const observed = scope === 'character'
+        ? await adapter.readCharacterRegexes()
+        : (await (scope === 'global' ? adapter.readGlobalRegexes() : adapter.readPresetRegexes())).regexes;
+
+      // Its engine skips a script whose `disabled` is truthy.
+      expect(observed.map(({ enabled }) => enabled)).toEqual(switches.map((disabled) => !disabled));
+    },
+  );
+
+  it('classifies a malformed bridge response apart from stored content', async () => {
+    const adapter = createSillyTavernWorkshopAdapter({
+      ...createHost({ Current: [] }),
+      readWorkshopWorldbookSnapshot: () => ({ status: 'present' }),
+      captureWorkshopCharacterRegexes: () => ({ target: null, rawRegexes: [] }),
+    });
+
+    await expect(adapter.readWorldbook('Current', { skipUnusableEntries: true })).rejects.toMatchObject({
+      diagnostic: { reason: 'worldbook-response-invalid' },
+    });
+    await expect(adapter.captureCharacterRegexes()).rejects.toMatchObject({
+      diagnostic: { reason: 'character-response-invalid' },
+    });
+  });
+
+  it('captures a primary book whose raw text the snapshot cannot carry', async () => {
+    const adapter = createSillyTavernWorkshopAdapter({
+      ...createHost({ Current: [] }),
+      readWorkshopWorldbookSnapshot: () => ({
+        status: 'present',
+        raw: { entries: { 0: { comment: '\ud83d' } } },
+        entries: [rawWorldbookEntry(), rawWorldbookEntry({ uid: 1, name: 'Surrogate', content: '\ud83d' })],
+      }),
+    });
+
+    const projection = await adapter.readWorldbook('Current', { skipUnusableEntries: true });
+
+    expect(projection.entries.map(({ uid }) => uid)).toEqual([0]);
+    expect(projection.unusableItems).toEqual([{ position: 2, id: 1, name: 'Surrogate', enabled: true }]);
+    await expect(adapter.readWorldbook('Current')).rejects.toBeInstanceOf(Error);
+  });
+
+  it('reads a null Regex disabled switch as enabled', async () => {
+    const adapter = createSillyTavernWorkshopAdapter({
+      ...createHost({ Current: [] }),
+      captureWorkshopCharacterRegexes: () => characterRegexCapture([
+        { ...rawRegex(), disabled: null },
+      ]),
+    });
+
+    await expect(adapter.readCharacterRegexes()).resolves.toMatchObject([{ enabled: true }]);
   });
 
   it('observes finite Worldbook values and normalizes non-finite host numbers', async () => {
@@ -1182,15 +1436,15 @@ describe('SillyTavern Workshop adapter', () => {
       getWorkshopGlobalRegexes: () => [{ ...rawRegex(), scriptName: 'global' }],
       getWorkshopPresetRegexes: () => [{ ...rawRegex(), scriptName: 'preset' }],
     });
-    const regexes = scope === 'global'
+    const collection = scope === 'global'
       ? await adapter.readGlobalRegexes()
       : await adapter.readPresetRegexes();
 
-    expect(regexes).toMatchObject([{
+    expect(collection).toMatchObject({ unusableItems: [], regexes: [{
       scriptName: scope,
       destination: { display: true, prompt: true },
       substituteRegex: 2,
-    }]);
+    }] });
   });
 
   it('captures Regex execution when optional metadata APIs are absent', async () => {
@@ -1208,6 +1462,7 @@ describe('SillyTavern Workshop adapter', () => {
         runtime: false,
         extensions: false,
         regexExecution: true,
+        scriptExecution: false,
       },
       environment: {
         runtime: null,
@@ -1217,6 +1472,7 @@ describe('SillyTavern Workshop adapter', () => {
           characterAllowed: false,
           activePreset: { apiId: 'textgenerationwebui', name: 'Current preset', allowed: true },
         },
+        scriptExecution: null,
       },
     });
   });
@@ -1234,11 +1490,13 @@ describe('SillyTavern Workshop adapter', () => {
         runtime: false,
         extensions: false,
         regexExecution: false,
+        scriptExecution: false,
       },
       environment: {
         runtime: null,
         extensions: [],
         regexExecution: null,
+        scriptExecution: null,
       },
     });
   });

@@ -42,6 +42,8 @@ const COMPLETE_TAVERN_COVERAGE = Object.freeze({
   runtime: true,
   extensions: true,
   regexExecution: true,
+  characterScripts: true,
+  scriptExecution: true,
 });
 
 function actual(options: Readonly<{
@@ -54,6 +56,7 @@ function actual(options: Readonly<{
   return deepFreezeLocalPreviewValue({
     coverage: LOCAL_FILE_SNAPSHOT_COVERAGE_V1,
     regexExecution: null,
+    scriptExecution: null,
     cardContext: 'exact',
     coreVersion: '5.2.0',
     cardManifestHash: `sha256:${HASH_C}`,
@@ -864,7 +867,7 @@ describe('local preview proposal state', () => {
     const migrated = rebaseLocalPreviewExactReleaseV1(
       current,
       release(),
-      null,
+      { regexExecution: null, scriptExecution: null },
     );
 
     expect(migrated.version).toBe('2.0.0');
@@ -907,7 +910,7 @@ describe('local preview proposal state', () => {
           defaultEnabled: true,
         }],
       }),
-      null,
+      { regexExecution: null, scriptExecution: null },
     );
 
     expect(migrated.entries).toEqual([expect.objectContaining({

@@ -10,7 +10,7 @@ import {
   validationRunReadModelSchemaV1,
 } from '@daoyuan/validation/domain';
 import {
-  validationSnapshotDataSchemaV2,
+  validationSnapshotDataSchemaV3,
 } from '@daoyuan/domain/submission/validation-snapshot';
 
 import { encodeValidationSnapshot } from './canonical';
@@ -19,20 +19,20 @@ import { createValidValidationSnapshot, validationTestIds } from '@daoyuan/domai
 describe('validation domain contracts', () => {
   it('freezes validated Draft, catalog, lineage, and source facts', () => {
     const snapshot = createValidValidationSnapshot();
-    expect(validationSnapshotDataSchemaV2.parse(snapshot)).toEqual(snapshot);
-    expect(validationSnapshotDataSchemaV2.parse({
+    expect(validationSnapshotDataSchemaV3.parse(snapshot)).toEqual(snapshot);
+    expect(validationSnapshotDataSchemaV3.parse({
       ...snapshot,
       pathname: '/private',
     })).toEqual(snapshot);
-    expect(validationSnapshotDataSchemaV2.safeParse({
+    expect(validationSnapshotDataSchemaV3.safeParse({
       ...snapshot,
-      draft: { ...snapshot.draft, schemaVersion: 3 },
+      draft: { ...snapshot.draft, schemaVersion: 4 },
     }).success).toBe(false);
-    expect(validationSnapshotDataSchemaV2.safeParse({
+    expect(validationSnapshotDataSchemaV3.safeParse({
       ...snapshot,
-      trustedCatalog: { ...snapshot.trustedCatalog, schemaVersion: 2 },
+      trustedCatalog: { ...snapshot.trustedCatalog, schemaVersion: 3 },
     }).success).toBe(false);
-    expect(validationSnapshotDataSchemaV2.safeParse({
+    expect(validationSnapshotDataSchemaV3.safeParse({
       ...snapshot,
       trustedCatalog: { ...snapshot.trustedCatalog, schemaVersion: 99 },
     }).success).toBe(false);
@@ -55,7 +55,7 @@ describe('validation domain contracts', () => {
         },
       },
     };
-    expect(validationSnapshotDataSchemaV2.safeParse({ ...snapshot, draft }).success).toBe(false);
+    expect(validationSnapshotDataSchemaV3.safeParse({ ...snapshot, draft }).success).toBe(false);
   });
 
   it('normalizes same-version validate and submit command envelopes', () => {

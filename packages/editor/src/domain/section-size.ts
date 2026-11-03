@@ -3,16 +3,25 @@ import { OPENING_PRESET_MAX_BYTES } from '@daoyuan/domain/opening/contracts';
 
 import type {
   AuthoringDraftSliceAddressV2,
-  DraftEntryV1,
-  ReadonlyAuthoringDraftDataV2,
+  ReadonlyAuthoringDraftData,
 } from '@daoyuan/domain/mod-content';
 
 import { WorkshopAuthoringError } from './contracts';
+import type { WorkshopDraftEntry } from '@daoyuan/domain/entry-content';
 
 const utf8Encoder = new TextEncoder();
 
-/** Source representation budgets owned by Workshop Authoring. */
-export const WORKSHOP_AUTHORING_ENTRY_SOURCE_MAX_BYTES = 1024 * 1024;
+/**
+ * Source representation budgets owned by Workshop Authoring.
+ *
+ * The entry budget is the writer gate for script capacity (#313): the archive,
+ * ReleaseDocument and installation readers already admit more
+ * (`WORKSHOP_DYMOD_LIMITS.entryDocumentBytes`), but an entry must also be read
+ * back by the editor through one browser JSON response, which is capped at
+ * 3,500,000 bytes (`MAX_WORKSHOP_BROWSER_JSON_RESPONSE_BYTES`). Raise it only
+ * after the Scripts release that reads larger archives is live.
+ */
+export const WORKSHOP_AUTHORING_ENTRY_SOURCE_MAX_BYTES = 3 * 1024 * 1024;
 export const WORKSHOP_AUTHORING_README_SOURCE_MAX_BYTES = 2 * 1024 * 1024;
 export const WORKSHOP_AUTHORING_STYLE_SOURCE_MAX_BYTES = 512 * 1024;
 export const WORKSHOP_AUTHORING_OPENING_PRESETS_SOURCE_MAX_BYTES = 2 * 1024 * 1024;
@@ -55,7 +64,7 @@ export function requireWorkshopAuthoringStyleSize(content: string): number {
   );
 }
 
-export function requireWorkshopAuthoringEntrySize(entry: DraftEntryV1): number {
+export function requireWorkshopAuthoringEntrySize(entry: WorkshopDraftEntry): number {
   return requireSectionSize(
     'entry',
     workshopAuthoringCanonicalDocumentByteLength(entry),
@@ -70,7 +79,7 @@ export function requireWorkshopAuthoringEntrySize(entry: DraftEntryV1): number {
  * invariant is the authoritative write guard for server-generated mutations as well.
  */
 export function requireWorkshopAuthoringDraftSectionSizes(
-  draft: ReadonlyAuthoringDraftDataV2,
+  draft: ReadonlyAuthoringDraftData,
 ): void {
   requireWorkshopAuthoringOpeningPresetsSize({ openingPresets: draft.openingPresets, openingPresetOrder: draft.ordering.openingPresetOrder });
   requireWorkshopAuthoringReadmeSize(draft.readme);
@@ -79,7 +88,7 @@ export function requireWorkshopAuthoringDraftSectionSizes(
 }
 
 export function requireWorkshopAuthoringChangedSliceSizes(
-  draft: ReadonlyAuthoringDraftDataV2,
+  draft: ReadonlyAuthoringDraftData,
   changedSlices: readonly AuthoringDraftSliceAddressV2[],
 ): void {
   for (const address of changedSlices) {
@@ -104,7 +113,7 @@ export function requireWorkshopAuthoringChangedSliceSizes(
 }
 
 export function requireWorkshopAuthoringOpeningPresetsSize(value: Readonly<{
-  openingPresets: ReadonlyAuthoringDraftDataV2['openingPresets'];
+  openingPresets: ReadonlyAuthoringDraftData['openingPresets'];
   openingPresetOrder: readonly string[];
 }>): number {
   return requireSectionSize('opening presets', workshopAuthoringCanonicalDocumentByteLength(value), WORKSHOP_AUTHORING_OPENING_PRESETS_SOURCE_MAX_BYTES);

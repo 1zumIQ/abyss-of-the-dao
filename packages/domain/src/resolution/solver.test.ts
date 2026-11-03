@@ -6,9 +6,9 @@ import {
   type ResolverRequestDataV1,
   type ResolverResponseDataV1,
   type TrustedCardManifestV1,
-  type TrustedCatalogSnapshotDataV1,
-  type TrustedPackageReleaseV1,
-  type TrustedPackageV1,
+  type TrustedCatalogSnapshotDataV2,
+  type TrustedPackageReleaseV2,
+  type TrustedPackageV2,
 } from './contracts';
 import { resolveWorkshopConfiguration } from './solver';
 
@@ -76,8 +76,8 @@ function manifest(
 function release(
   version: string,
   dependencies: Readonly<Record<string, string>> = { 'daoyuan.core': '^5.2.0' },
-  options: Partial<TrustedPackageReleaseV1> = {},
-): TrustedPackageReleaseV1 {
+  options: Partial<TrustedPackageReleaseV2> = {},
+): TrustedPackageReleaseV2 {
   return {
     availability: 'available',
     version,
@@ -85,6 +85,7 @@ function release(
     blobIds: [],
     dependencies,
     conflicts: {},
+    contentVersion: 1,
     entries: [],
     ...options,
   };
@@ -92,8 +93,8 @@ function release(
 
 function availablePackage(
   id: typeof alphaId | typeof betaId,
-  releases: TrustedPackageReleaseV1[],
-): TrustedPackageV1 {
+  releases: TrustedPackageReleaseV2[],
+): TrustedPackageV2 {
   return {
     availability: 'available',
     id,
@@ -104,8 +105,8 @@ function availablePackage(
 
 function catalog(
   components: TrustedCardManifestV1['components'] = [],
-  packages: TrustedPackageV1[] = [],
-): TrustedCatalogSnapshotDataV1 {
+  packages: TrustedPackageV2[] = [],
+): TrustedCatalogSnapshotDataV2 {
   return { cardManifests: [manifest(components)], packages };
 }
 
@@ -125,7 +126,7 @@ function request(
 
 function resolve(
   resolverRequest: ResolverRequestDataV1,
-  trustedCatalog: TrustedCatalogSnapshotDataV1,
+  trustedCatalog: TrustedCatalogSnapshotDataV2,
 ): ResolverResponseDataV1 {
   return resolverResponseDataSchemaV1.parse(
     resolveWorkshopConfiguration(resolverRequest, trustedCatalog),
@@ -361,7 +362,7 @@ describe('Workshop installation resolver', () => {
 
   it('retains an exact release from a soft-deleted installed package', () => {
     const retainedRelease = release('1.0.0');
-    const softDeleted: TrustedPackageV1 = {
+    const softDeleted: TrustedPackageV2 = {
       availability: 'unavailable',
       id: alphaId,
       type: 'mod',

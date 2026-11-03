@@ -49,6 +49,12 @@ const cloudflareOptionalBrowserBuildVariableNames = Object.freeze([
   'NEXT_PUBLIC_SENTRY_DSN',
 ] as const);
 
+/** Local development opts in to the Script Review Sandbox (Docker) and classifier (billed remote gateway). */
+const SCRIPT_REVIEW_DEVELOPMENT_OPT_INS = Object.freeze([
+  'DAOYUAN_WORKSHOP_SCRIPT_REVIEW_CONTAINERS',
+  'DAOYUAN_WORKSHOP_SCRIPT_REVIEW_AI',
+] as const);
+
 export const WORKSHOP_LOCAL_HYPERDRIVE_CONNECTION_VARIABLE =
   'CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_WORKSHOP_DATABASE' as const;
 
@@ -499,8 +505,12 @@ export async function cloudflareDevelopmentEnvironment(
       ...developmentOrigins,
       ...developmentOriginsAtPort,
       // cleanCloudflareEnvironment strips every DAOYUAN_* value, so the port
-      // offset has to be written back for the Vite config child process.
+      // offset and the Script Review opt-ins have to be written back for the
+      // Vite config child process.
       ...(portOffset === 0 ? {} : { DAOYUAN_DEV_PORT_OFFSET: String(portOffset) }),
+      ...Object.fromEntries(SCRIPT_REVIEW_DEVELOPMENT_OPT_INS
+        .filter((name) => source[name] === 'true')
+        .map((name) => [name, 'true'])),
       DAOYUAN_ENVIRONMENT: 'development',
       DAOYUAN_WORKSHOP_PLATFORM_PROVIDER: 'cloudflare',
       DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true',

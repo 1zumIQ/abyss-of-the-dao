@@ -15,3 +15,8 @@ export function roleLabel(role: 'admin' | 'moderator', locale: Locale = DEFAULT_
 export function statusLabel(status: 'active' | 'banned', locale: Locale = DEFAULT_LOCALE): string {
   return status === 'active' ? translate(messages, locale, "active") : translate(messages, locale, "banned");
 }
+
+/** An active account is available and a banned one blocked, in the design system's status tones. */
+export function statusBadgeVariant(status: 'active' | 'banned'): 'success' | 'destructive' {
+  return status === 'active' ? 'success' : 'destructive';
+}

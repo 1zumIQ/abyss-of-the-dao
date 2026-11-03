@@ -9,7 +9,7 @@ import { Badge } from '@daoyuan/ui/badge';
 import { Button } from '@daoyuan/ui/button';
 import { animateGridReflow } from '@daoyuan/ui/grid-reflow';
 import { ChevronDown, ChevronUp } from 'lucide-react';
-import { Activity, type ReactNode, useEffect, useId, useRef, useState } from 'react';
+import { Activity, type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import dynamic from 'next/dynamic';
 
@@ -28,6 +28,8 @@ const LazyGraphExplorer = dynamic(
   { loading: () => <p role="status"><LocalizedMessage message={selectMessage(localPreviewMessages, 'loading_preview')} /></p>, ssr: false },
 );
 
+const TOAST_VIEWPORT_BOTTOM_PROPERTY = '--toast-viewport-bottom';
+
 export interface PreviewPanelContentProps {
   applyAction?: ReactNode;
   expanded: boolean;
@@ -44,6 +46,7 @@ export function PreviewPanelContent({
   const t = useTranslations(localPreviewMessages);
   const headingId = useId();
   const contentId = useId();
+  const dockRef = useRef<HTMLElement>(null);
   const toggleRef = useRef<HTMLButtonElement>(null);
   const outsidePointerRef = useRef<AbortController | null>(null);
   const status = workshopPreviewSessionStatus(preview.state, t);
@@ -58,6 +61,43 @@ export function PreviewPanelContent({
     mobile.addEventListener('change', updateViewport);
     return () => mobile.removeEventListener('change', updateViewport);
   }, []);
+
+  useLayoutEffect(() => {
+    if (!desktop || expanded) return;
+    const dock = dockRef.current;
+    if (!dock) return;
+    const root = document.documentElement;
+    let frame = 0;
+    const updateToastClearance = () => {
+      frame = 0;
+      const bounds = dock.getBoundingClientRect();
+      if (bounds.height === 0 || bounds.bottom <= 0 || bounds.top >= window.innerHeight) {
+        root.style.removeProperty(TOAST_VIEWPORT_BOTTOM_PROPERTY);
+        return;
+      }
+      // The portal lives outside the dock, so expose its measured top as the toast stack's bottom clearance.
+      root.style.setProperty(
+        TOAST_VIEWPORT_BOTTOM_PROPERTY,
+        `calc(${Math.max(0, window.innerHeight - bounds.top)}px + var(--space-3))`,
+      );
+    };
+    const scheduleUpdate = () => {
+      if (!frame) frame = window.requestAnimationFrame(updateToastClearance);
+    };
+    updateToastClearance();
+    window.addEventListener('scroll', scheduleUpdate, { passive: true });
+    window.addEventListener('resize', scheduleUpdate);
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(scheduleUpdate);
+    observer?.observe(dock);
+    if (dock.parentElement) observer?.observe(dock.parentElement);
+    return () => {
+      window.cancelAnimationFrame(frame);
+      observer?.disconnect();
+      window.removeEventListener('scroll', scheduleUpdate);
+      window.removeEventListener('resize', scheduleUpdate);
+      root.style.removeProperty(TOAST_VIEWPORT_BOTTOM_PROPERTY);
+    };
+  }, [desktop, expanded]);
 
   useEffect(() => () => outsidePointerRef.current?.abort(), [desktop, expanded]);
 
@@ -110,6 +150,7 @@ export function PreviewPanelContent({
 
   const content = (
     <section
+      ref={dockRef}
       aria-labelledby={headingId}
       // The dock joins the site entrance as its last, separate participant.
       className={`${styles.dock} c-app-entrance__panel`}

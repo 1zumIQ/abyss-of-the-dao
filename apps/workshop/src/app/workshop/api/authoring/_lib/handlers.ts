@@ -13,6 +13,7 @@ import {
   deleteWorkshopUnpublishedPackage,
 } from '@daoyuan/editor/authoring/server/package-mutations';
 import { deferWorkshopCleanupOutbox } from '@/platform/cleanup/publisher';
+import { workshopScriptReviewPackageDeletionParticipant } from '@/platform/script-review/package-deletion';
 import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
 import { z } from 'zod';
 
@@ -33,13 +34,18 @@ const packageParametersSchema = z.strictObject({
 });
 
 export type WorkshopAuthoringHandlerDependencies = WorkshopSectionMutationHandlerDependencies
-  & Readonly<{ deferCleanupOutbox?: typeof deferWorkshopCleanupOutbox }>;
+  & Readonly<{
+    deferCleanupOutbox?: typeof deferWorkshopCleanupOutbox;
+    packageDeletionParticipant?: typeof workshopScriptReviewPackageDeletionParticipant;
+  }>;
 
 export function createWorkshopAuthoringHttpHandlers(
   dependencies: WorkshopAuthoringHandlerDependencies,
 ) {
   const { execute } = createWorkshopSectionMutationExecutor(dependencies);
   const deferCleanupOutbox = dependencies.deferCleanupOutbox ?? deferWorkshopCleanupOutbox;
+  const packageDeletionParticipant = dependencies.packageDeletionParticipant
+    ?? workshopScriptReviewPackageDeletionParticipant;
 
   return Object.freeze({
     createNextVersion: (request: Request, params: Promise<DynamicParameters>) => execute(
@@ -74,7 +80,7 @@ export function createWorkshopAuthoringHttpHandlers(
         commandSchema: deleteUnpublishedPackageCommandSchemaV1,
         operation: 'delete_unpublished_package',
         invoke: (actor, transaction, command) => deleteWorkshopUnpublishedPackage(
-          actor, transaction, command,
+          actor, transaction, command, { participant: packageDeletionParticipant },
         ),
       },
       (mutation) => {

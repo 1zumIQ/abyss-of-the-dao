@@ -158,6 +158,24 @@ function stubFetch(fetchMock: typeof fetch): void {
   vi.stubGlobal('fetch', fetchMock);
 }
 
+/**
+ * Stubs term index requests that settle only when answered or aborted; returns
+ * each request's signal and answer.
+ */
+function stubPendingFetch(): Array<{ signal: AbortSignal; respond(response: Response): void }> {
+  const requests: Array<{ signal: AbortSignal; respond(response: Response): void }> = [];
+  stubFetch(vi.fn((_input: RequestInfo | URL, init?: RequestInit) => new Promise<Response>((resolve, reject) => {
+    const signal = init?.signal;
+    if (!signal) {
+      reject(new Error('Expected the term index request to include an AbortSignal.'));
+      return;
+    }
+    requests.push({ signal, respond: resolve });
+    signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+  })) as typeof fetch);
+  return requests;
+}
+
 function stubIframeWindow(iframe: HTMLIFrameElement): Window {
   const fakeWindow = { postMessage: vi.fn() } as unknown as Window;
   Object.defineProperty(iframe, 'contentWindow', {
@@ -430,16 +448,8 @@ describe('DaoYuanTermWidget browser API', () => {
     const cases: Array<[() => Promise<Response>, Record<string, unknown>]> = [
       [async () => { throw new TypeError('Failed to fetch'); },
         { stage: 'fetch', url: indexUrl, cause: expect.objectContaining({ name: 'TypeError' }) }],
-      [async () => { throw new DOMException('Timed out', 'TimeoutError'); },
-        { stage: 'timeout', url: indexUrl }],
       [async () => new Response('busy', { status: 503 }),
         { stage: 'http-status', httpStatus: 503, message: 'Failed to load DaoYuan term index: 503' }],
-      [async () => ({
-        ok: true,
-        status: 200,
-        json: async () => { throw new DOMException('Timed out', 'TimeoutError'); },
-      }) as unknown as Response,
-        { stage: 'timeout', httpStatus: 200 }],
       [async () => new Response('<html>', { status: 200 }),
         { stage: 'json', httpStatus: 200, cause: expect.objectContaining({ name: 'SyntaxError' }) }],
       [async () => new Response(JSON.stringify({ schemaVersion: 4, data: termIndex }), { status: 200 }),
@@ -522,6 +532,7 @@ describe('DaoYuanTermWidget browser API', () => {
   });
 
   it('times out a stalled index request and allows auto-install to retry', async () => {
+    vi.useFakeTimers();
     // Load failures warn once with their diagnostic facts.
     const warnings = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     document.body.innerHTML = `
@@ -531,27 +542,22 @@ describe('DaoYuanTermWidget browser API', () => {
         </div>
       </main>
     `;
-    const timeoutController = new AbortController();
-    const timeoutSpy = vi
-      .spyOn(AbortSignal, 'timeout')
-      .mockReturnValue(timeoutController.signal);
-    stubFetch(vi.fn((_input: RequestInfo | URL, init?: RequestInit) => new Promise<Response>((_resolve, reject) => {
-      const signal = init?.signal;
-      if (!signal) {
-        reject(new Error('Expected the term index request to include an AbortSignal.'));
-        return;
-      }
-      signal.addEventListener('abort', () => reject(signal.reason), { once: true });
-    })) as typeof fetch);
+    const requests = stubPendingFetch();
+    const onInstallFailure = vi.fn();
 
     const stalledInstall = widgetApi().autoInstall({
       root: document.body,
       origin: 'http://127.0.0.1:3000',
+      onInstallFailure,
     });
 
-    expect(timeoutSpy).toHaveBeenCalledWith(20_000);
-    timeoutController.abort(new DOMException('The operation timed out.', 'TimeoutError'));
+    await vi.advanceTimersByTimeAsync(19_999);
+    expect(onInstallFailure).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
     await expect(stalledInstall).resolves.toBeUndefined();
+    expect(requests[0]?.signal.aborted).toBe(true);
+    expect(onInstallFailure).toHaveBeenCalledWith(expect.objectContaining({ stage: 'timeout' }));
+    vi.useRealTimers();
 
     stubFetch(vi.fn(async () => new Response(JSON.stringify(termIndex), {
       headers: { 'Content-Type': 'application/json' },
@@ -565,6 +571,97 @@ describe('DaoYuanTermWidget browser API', () => {
     expect(retriedInstall?.id).toMatch(/^dao-widget-/);
     expect(document.querySelector('dao-term')?.textContent).toBe('林雪');
     expect(warnings).toHaveBeenCalledWith('DaoYuanTermWidget auto-install failed.', expect.anything());
+  });
+
+  it('times out a term index body that stalls after the headers', async () => {
+    vi.useFakeTimers();
+    stubFetch(vi.fn(async () => ({
+      ok: true,
+      status: 200,
+      json: () => new Promise(() => undefined),
+    }) as unknown as Response) as typeof fetch);
+
+    const install = installWidget();
+    const rejection = expect(install).rejects.toMatchObject({ stage: 'timeout', httpStatus: 200 });
+    await vi.advanceTimersByTimeAsync(20_000);
+    await rejection;
+  });
+
+  it('cancels an auto-install pending on the term index when uninstalled', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    document.body.innerHTML = `
+      <main id="chat">
+        <div class="mes" mesid="2" is_user="false" is_system="false">
+          <div class="mes_text">林雪出现</div>
+        </div>
+      </main>
+    `;
+    const requests = stubPendingFetch();
+    const eventOn = vi.fn(() => ({ stop: vi.fn() }));
+    const tavernBridge = { eventOn, tavern_events: { MESSAGE_UPDATED: 'message_updated' } };
+    const onInstallFailure = vi.fn();
+    const options = { root: document.body, origin: 'http://127.0.0.1:3000', tavernBridge };
+
+    const pending = widgetApi().autoInstall({ ...options, onInstallFailure });
+    await vi.waitFor(() => expect(requests).toHaveLength(1));
+    widgetApi().uninstall();
+
+    await expect(pending).resolves.toBeUndefined();
+    expect(requests[0]?.signal.aborted).toBe(true);
+    expect(eventOn).not.toHaveBeenCalled();
+    expect(onInstallFailure).not.toHaveBeenCalled();
+    expect(warn).not.toHaveBeenCalled();
+    document.querySelector('#chat')!.insertAdjacentHTML(
+      'beforeend',
+      '<div class="mes" mesid="3" is_user="false" is_system="false"><div class="mes_text">林雪再现</div></div>',
+    );
+    await flushObserverMicrotasks();
+    expect(document.querySelector('dao-term')).toBeNull();
+
+    stubFetch(vi.fn(async () => new Response(JSON.stringify(termIndex), {
+      headers: { 'Content-Type': 'application/json' },
+    })) as typeof fetch);
+    const fresh = await widgetApi().autoInstall(options);
+
+    expect(fresh?.id).toMatch(/^dao-widget-/);
+    expect(fetch).toHaveBeenCalledOnce();
+    expect(eventOn).toHaveBeenCalled();
+    expect(document.querySelectorAll('dao-term')).toHaveLength(2);
+  });
+
+  it('rejects an explicit install cancelled by uninstall without touching the page', async () => {
+    stubPendingFetch();
+
+    const pending = installWidget();
+    widgetApi().uninstall();
+
+    await expect(pending).rejects.toMatchObject({ ending: 'cancelled' });
+    expect(document.querySelector('dao-term')).toBeNull();
+  });
+
+  it('keeps a newer pending auto-install when a cancelled one settles', async () => {
+    document.body.innerHTML = `
+      <main id="chat">
+        <div class="mes" mesid="2" is_user="false" is_system="false">
+          <div class="mes_text">林雪出现</div>
+        </div>
+      </main>
+    `;
+    const requests = stubPendingFetch();
+    const options = { root: document.body, origin: 'http://127.0.0.1:3000' };
+
+    const cancelled = widgetApi().autoInstall(options);
+    widgetApi().uninstall();
+    const second = widgetApi().autoInstall(options);
+    await expect(cancelled).resolves.toBeUndefined();
+    const third = widgetApi().autoInstall(options);
+
+    expect(requests).toHaveLength(2);
+    requests[1]!.respond(new Response(JSON.stringify(termIndex), { headers: { 'Content-Type': 'application/json' } }));
+    const [secondInstance, thirdInstance] = await Promise.all([second, third]);
+    expect(secondInstance?.id).toMatch(/^dao-widget-/);
+    expect(thirdInstance).toBe(secondInstance);
+    expect(document.querySelectorAll('dao-term')).toHaveLength(1);
   });
 
   it('keeps the reason a failed autoInstall resolved without an instance', async () => {

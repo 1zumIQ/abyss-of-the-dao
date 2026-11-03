@@ -19,12 +19,10 @@ import {
 } from '../../api/assets';
 import { draftAssetPreviewPath } from '../../api/asset-preview';
 import { uploadAndAttachImage } from '../../api/image-upload';
-import { presentWorkshopAuthoringFailure } from '../../api/request';
-import { presentDraftSaveMessage } from '../../failures';
+import { presentAuthoringFailureNotice, presentDraftSaveMessage, type AuthoringFailureNotice } from '../../failures';
 import { useDraftAssets } from '../use-draft-assets';
 
-type FailureMessage = Readonly<{ error: unknown; fallbackKey: keyof typeof messages.en }>
-  | Readonly<{ messageKey: keyof typeof messages.en }>;
+type FailureMessage = AuthoringFailureNotice<keyof typeof messages.en>;
 
 interface PackageCoverControlProps {
   editable: boolean;
@@ -53,11 +51,7 @@ export function PackageCoverControl({
   const [message, setMessage] = useState<FailureMessage | null>(null);
   // A removal failure stays inside the still-open confirmation; it moves to the page status once the dialog closes.
   const [removeError, setRemoveError] = useState<FailureMessage | null>(null);
-  const presentMessage = (failure: FailureMessage | null) => failure === null
-    ? null
-    : 'messageKey' in failure
-      ? translateCopy(failure.messageKey)
-      : presentWorkshopAuthoringFailure(failure.error, translateCopy(failure.fallbackKey), locale);
+  const presentMessage = (failure: FailureMessage | null) => presentAuthoringFailureNotice(failure, messages, locale);
   const renderedMessage = presentMessage(message);
   const [messageTone, setMessageTone] = useState<'success' | 'error'>('success');
   const cover = controller.snapshot.value.find(
@@ -163,16 +157,17 @@ export function PackageCoverControl({
           )}
         </div>
         {cover ? (
-          <div className="c-basic-cover__content">
-            <div className="c-basic-cover__metadata">
-              <code className="c-mono">{WORKSHOP_COVER_ASSET_PATH}</code>
-              <span>
-                {cover.width} × {cover.height}{' '}
-                <span className="c-basic-cover__bytes">· {formatBytes(cover.byteLength, locale)}</span>
-              </span>
-            </div>
+          <div className="c-basic-cover__metadata">
+            <code className="c-mono">{WORKSHOP_COVER_ASSET_PATH}</code>
+            <span>
+              {cover.width} × {cover.height}{' '}
+              <span className="c-basic-cover__bytes">· {formatBytes(cover.byteLength, locale)}</span>
+            </span>
+          </div>
+        ) : null}
+        <div className="c-basic-cover__actions">
+          {cover ? (
             <Button
-              className="c-basic-cover__remove"
               type="button"
               variant="outline"
               size="sm"
@@ -180,15 +175,14 @@ export function PackageCoverControl({
               onClick={() => setRemoveOpen(true)}
             >
               {translateCopy("packagecovercontrol.remove")}</Button>
-          </div>
-        ) : null}
-        <div className="c-basic-cover__upload">
+          ) : null}
           <ImageQuickUpload
             ariaLabel={translateCopy("packagecovercontrol.uploadWorkCover")}
             pickerAriaLabel={translateCopy("packagecovercontrol.selectCoverImage")}
+            dialogDescription={translateCopy("packagecovercontrol.shownOnDirectoryCardsCroppedTo169From")}
             disabled={!editable}
             onUpload={uploadCover}
-            size="compact"
+            presentation="dialog"
           />
         </div>
       </div>

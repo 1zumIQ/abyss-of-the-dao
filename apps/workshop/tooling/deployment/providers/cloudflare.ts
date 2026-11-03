@@ -54,6 +54,7 @@ import {
   prepareWorkshopRegistryDeploymentHook,
   type WorkshopRegistryDeploymentHook,
 } from '../registry-metadata-hook';
+import { withoutBuildCacheCredentials, workersBuildCache } from '../build-cache';
 
 const generatedQueueProducerSchema = z.looseObject({
   binding: z.string().min(1),
@@ -103,6 +104,18 @@ const sourceWranglerQueueSchema = z.looseObject({
   }),
 });
 
+const SCRIPT_REVIEW_SANDBOX_CLASS = 'WorkshopScriptReviewSandbox';
+
+/** Containers whose images Wrangler builds from Dockerfiles beside the App. */
+const generatedContainersSchema = z.array(z.looseObject({
+  name: z.string(),
+  class_name: z.string().optional(),
+  images: z.record(z.string(), z.looseObject({
+    dockerfile: z.string(),
+    build_context: z.string().optional(),
+  })).optional(),
+}));
+
 const generatedWranglerConfigSchema = z.looseObject({
   name: z.string(),
   keep_vars: z.literal(true),
@@ -115,10 +128,12 @@ const generatedWranglerConfigSchema = z.looseObject({
     remote: z.boolean().optional(),
   }),
   queues: generatedQueuesSchema.optional(),
+  containers: generatedContainersSchema.optional(),
   flagship: z.array(z.looseObject({
     binding: z.string(),
     app_id: z.string().optional(),
   })).optional(),
+  ai: z.looseObject({ binding: z.string() }).optional(),
   vars: z.record(z.string(), z.unknown()),
   env: z.never().optional(),
 });
@@ -292,6 +307,19 @@ export function materializeCloudflareDeploymentConfig(
       ...generatedConfig.assets,
       directory: resolve(serverRoot, generatedConfig.assets.directory),
     },
+    // The materialized config is written elsewhere, so image paths must not stay relative.
+    ...(generatedConfig.containers === undefined ? {} : {
+      containers: generatedConfig.containers.map((container) => ({
+        ...container,
+        ...(container.images === undefined ? {} : {
+          images: Object.fromEntries(Object.entries(container.images).map(([name, image]) => [name, {
+            ...image,
+            dockerfile: resolve(serverRoot, image.dockerfile),
+            ...(image.build_context === undefined ? {} : { build_context: resolve(serverRoot, image.build_context) }),
+          }])),
+        }),
+      })),
+    }),
     vars: {
       ...generatedConfig.vars,
       ...input.runtimeVariables,
@@ -574,6 +602,8 @@ export async function assertCloudflareDeploymentArtifact(
     throw new Error('Generated Cloudflare Workshop configuration targets another selection');
   }
   await assertCloudflareDeploymentQueues(projectRoot, config, target);
+  assertScriptReviewSandbox(config);
+  assertScriptReviewClassifier(config);
   await assertCloudflareArtifactFiles(projectRoot, config);
   return config;
 }
@@ -594,8 +624,31 @@ export async function assertCloudflareDevelopmentArtifact(
       'Generated Cloudflare Workshop development configuration is invalid',
     );
   }
+  assertScriptReviewSandbox(config);
   await assertCloudflareArtifactFiles(projectRoot, config);
   return config;
+}
+
+/**
+ * Wrangler never inherits containers, so each environment must declare its
+ * own Script Review Sandbox application; otherwise analysis loses its tools.
+ */
+function assertScriptReviewSandbox(config: GeneratedWranglerConfig): void {
+  const sandbox = config.containers?.find(({ class_name }) => class_name === SCRIPT_REVIEW_SANDBOX_CLASS);
+  if (sandbox?.name !== `${config.name}-script-review-sandbox` || sandbox.images === undefined) {
+    throw new Error('Generated Cloudflare Workshop configuration lacks its Script Review Sandbox container');
+  }
+}
+
+/**
+ * Wrangler never inherits the AI binding either, so each deployed environment
+ * must declare its own; otherwise every attempt's classification is
+ * unavailable. Local development opts in.
+ */
+function assertScriptReviewClassifier(config: GeneratedWranglerConfig): void {
+  if (config.ai?.binding !== 'AI') {
+    throw new Error('Generated Cloudflare Workshop configuration lacks its Script Review classifier binding');
+  }
 }
 
 async function readCloudflareArtifactConfig(
@@ -637,10 +690,18 @@ async function assertCloudflareArtifactFiles(
     config.assets.directory,
     'assets',
   );
+  // Container images build from App sources, outside the build output.
+  const imagePaths = (config.containers ?? []).flatMap(({ images }) => Object.values(images ?? {}).flatMap((image) => [
+    assertArtifactPath(serverRoot, projectRoot, image.dockerfile, 'container Dockerfile'),
+    ...(image.build_context === undefined
+      ? []
+      : [assertArtifactPath(serverRoot, projectRoot, image.build_context, 'container build context')]),
+  ]));
   try {
     await Promise.all([
       access(mainPath, constants.R_OK),
       access(assetsPath, constants.R_OK),
+      ...imagePaths.map((path) => access(path, constants.R_OK)),
     ]);
   } catch (error) {
     throw new Error(
@@ -828,7 +889,11 @@ export async function publishCloudflareWorkersBuildArtifact(
           const version = parseCloudflareDeployedVersion(await readFile(outputPath, 'utf8'));
           await recordSentryRelease(sentryConfiguration, version, target, { commit: build.commit });
           if (build.browserEnabled) {
-            await recordSentryRelease(sentryConfiguration, build.browserRelease, target, { commit: build.commit });
+            // A compilation cache hit reuses BUILD_ID, so the release may already name the commit that compiled it.
+            await recordSentryRelease(sentryConfiguration, build.browserRelease, target, {
+              commit: build.commit,
+              keepExistingCommits: true,
+            });
           }
         } catch (cause) {
           throw new Error('Worker was deployed, but Sentry release tracking failed', { cause });
@@ -845,7 +910,7 @@ export const cloudflareDeploymentProvider: WorkshopDeploymentProvider =
     async build(context, target) {
       const manifest = artifactManifestPath(context.projectRoot);
       await rm(manifest, { force: true });
-      const environment = target === null
+      const isolatedEnvironment = target === null
         ? await localCloudflareBuildEnvironment(
           context.projectRoot,
           context.environment,
@@ -855,6 +920,7 @@ export const cloudflareDeploymentProvider: WorkshopDeploymentProvider =
           context.environment,
           target,
         );
+      const environment = withoutBuildCacheCredentials(isolatedEnvironment);
       if (environment[SENTRY_SOURCE_MAPS_ENV] === 'true') {
         await rm(join(context.projectRoot, '.sentry-sourcemaps'), { recursive: true, force: true });
       }
@@ -869,11 +935,29 @@ export const cloudflareDeploymentProvider: WorkshopDeploymentProvider =
         )],
         { cwd: context.projectRoot, environment },
       );
-      await context.runCommand(
-        resolve(context.projectRoot, 'node_modules/.bin/vinext'),
-        ['build'],
-        { cwd: context.projectRoot, environment },
-      );
+      if (environment.WORKERS_CI === '1' && target !== null) {
+        // Both targets compile under one filtered task; workersBuildCache alone admits remote access.
+        // Cache raw compilation; validation, source maps and commit metadata below run on every hit.
+        const cache = workersBuildCache(isolatedEnvironment);
+        await context.runCommand(
+          resolve(context.monorepoRoot, 'node_modules/.bin/turbo'),
+          ['run', 'build:cloudflare:compile', '--filter=@daoyuan/workshop',
+            ...cache.arguments],
+          {
+            cwd: context.monorepoRoot,
+            environment: {
+              ...cache.environment,
+              DAOYUAN_WORKSHOP_BUILD_TOOLCHAIN: `${process.version}/${process.platform}/${process.arch}`,
+            },
+          },
+        );
+      } else {
+        await context.runCommand(
+          resolve(context.projectRoot, 'node_modules/.bin/vinext'),
+          ['build'],
+          { cwd: context.projectRoot, environment },
+        );
+      }
 
       if (target === null) {
         await assertCloudflareDevelopmentArtifact(context.projectRoot);

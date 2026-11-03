@@ -1,5 +1,5 @@
 'use client';
-import { translate, DEFAULT_LOCALE, type Locale } from '@daoyuan/i18n/core';
+import { translateDiagnosticCode } from '@daoyuan/i18n/core';
 import { useTranslations, useLocale } from '@daoyuan/i18n/react';
 import { messages } from './messages';
 
@@ -23,11 +23,12 @@ import { reviewDecisionTransportCodec } from '@daoyuan/review/domain';
 import {
   buildApproveCommand,
   buildRejectCommand,
+  ReviewFeedbackInputError,
   type FeedbackDraft,
   type ReviewLocatorOptions,
 } from './commands';
 import {
-  presentWorkshopMutationFailure,
+  refreshWorkshopProjection,
   sendWorkshopMutation,
   workshopMutationFailureDetails,
   WorkshopMutationError,
@@ -44,14 +45,19 @@ import {
   ReviewSection,
   type ReviewSectionVariant,
 } from '@daoyuan/review/ui/display/ReviewSection';
-import { useReviewCommand } from './use-review-command';
+import { useWorkshopCommand } from '@daoyuan/workshop-client/shell/use-workshop-command';
 import { reviewDataInvalidations } from '@daoyuan/review/ui/data/keys';
+import { presentReviewMutationFailure } from './failure-presentation';
 
 type ReviewDecisionFormProps = Readonly<{
   children?(section: React.ReactNode): React.ReactNode;
   disabled?: boolean;
   submissionId: string;
   mutationToken: string;
+  /** Token of the advisory analysis view on screen, captured when a decision is prepared. */
+  analysisViewToken?: string | null;
+  /** Refreshes advisory projections after a commit; its failure never marks the decision stale. */
+  onDecisionCommitted?: () => Promise<unknown>;
   requestedAction?: 'approve' | 'reject';
   locatorOptions: ReviewLocatorOptions;
   targetLabel: string;
@@ -63,25 +69,17 @@ type PreparedReviewDecision = Readonly<{
   command: unknown;
 }>;
 
-function presentReviewDecisionFailure(error: unknown, locale: Locale = DEFAULT_LOCALE): string {
-  if (error instanceof WorkshopMutationError && !error.outcomeUnknown) {
-    switch (error.code) {
-      case 'REVIEW_OWNER_INELIGIBLE':
-        return translate(messages, locale, "presentreviewdecisionfailure.theModAuthorIsNotEligibleToPublishSo");
-      case 'REVIEW_DEPENDENCY_INVALID':
-        return translate(messages, locale, "presentreviewdecisionfailure.currentPublicationChecksFailedSoApprovalDidNotComplete");
-      case 'REVIEW_FEEDBACK_LOCATOR_INVALID':
-        return translate(messages, locale, "presentreviewdecisionfailure.theFeedbackTargetOrLocationIsInvalidSoThe");
-    }
-  }
-  return presentWorkshopMutationFailure(error, translate(messages, locale, "presentreviewdecisionfailure.theReviewDecisionDidNotCompleteReloadAndRetry"), locale);
-}
+type PreparationFailureCode = 'review_preparation_approval_invalid'
+  | 'review_preparation_rejection_invalid'
+  | ReviewFeedbackInputError['code'];
 
 export function ReviewDecisionForm({
   children,
   disabled = false,
   submissionId,
   mutationToken,
+  analysisViewToken = null,
+  onDecisionCommitted,
   requestedAction,
   locatorOptions,
   targetLabel,
@@ -97,16 +95,18 @@ export function ReviewDecisionForm({
   const [note, setNote] = useState('');
   const [reason, setReason] = useState('');
   const [feedback, setFeedback] = useState<readonly FeedbackDraft[]>([]);
-  const [preparationMessage, setPreparationMessage] = useState<string | null>(null);
+  const [preparationFailureCode, setPreparationFailureCode] = useState<PreparationFailureCode | null>(null);
   const [prepared, setPrepared] = useState<PreparedReviewDecision | null>(null);
   const [previousRequestedAction, setPreviousRequestedAction] = useState(requestedAction);
   const [activeDecision, setActiveDecision] = useState<'approve' | 'reject'>(requestedAction ?? 'approve');
-  const command = useReviewCommand<'approve' | 'reject'>({
+  const command = useWorkshopCommand<'approve' | 'reject'>({
     disabled,
-    refreshProjections: () => Promise.all(
-      reviewDataInvalidations.decisionChanged(submissionId)
+    refreshProjections: () => Promise.all([
+      ...reviewDataInvalidations.decisionChanged(submissionId)
         .map((key) => mutate(key)),
-    ),
+      // Analysis is advisory: its refresh failing leaves the decision projection current.
+      refreshWorkshopProjection(onDecisionCommitted),
+    ]),
   });
   const { state } = command;
   const decisionTabs = [
@@ -140,7 +140,7 @@ export function ReviewDecisionForm({
   if (disabled && prepared !== null) setPrepared(null);
 
   function submitDecision(decision: PreparedReviewDecision): void {
-    setPreparationMessage(null);
+    setPreparationFailureCode(null);
     void command.submit(decision.action, () => sendWorkshopMutation({
       pathname: `/workshop/api/review/submissions/${submissionId}/decisions`,
       body: decision.command,
@@ -149,7 +149,9 @@ export function ReviewDecisionForm({
   }
 
   function presentCommandMessage(): string | null {
-    if (state.status === 'failed') return presentReviewDecisionFailure(state.error, locale);
+    if (state.status === 'failed') return presentReviewMutationFailure(
+      state.error, 'presentreviewdecisionfailure.theReviewDecisionDidNotCompleteReloadAndRetry', locale,
+    );
     if (state.status !== 'committed') return null;
     const committedMessage = state.action === 'approve'
       ? translateCopy("reviewdecisionform.approvalSavedPublicationStartsAutomatically")
@@ -166,7 +168,7 @@ export function ReviewDecisionForm({
 
   function startPreparation(action: 'approve' | 'reject'): void {
     confirmationAction.current = action;
-    setPreparationMessage(null);
+    setPreparationFailureCode(null);
     command.dismissFailure();
   }
 
@@ -180,10 +182,11 @@ export function ReviewDecisionForm({
         command: buildApproveCommand({
           mutationToken,
           note,
+          analysisViewToken,
         }),
       });
     } catch {
-      setPreparationMessage(translateCopy("reviewdecisionform.approvalNotesDoNotMeetRequirementsCheckThemAnd"));
+      setPreparationFailureCode('review_preparation_approval_invalid');
     }
   }
 
@@ -198,14 +201,13 @@ export function ReviewDecisionForm({
           mutationToken,
           reason,
           feedback,
+          analysisViewToken,
         }),
       });
     } catch (error) {
-      setPreparationMessage(
-        error instanceof TypeError
-          ? error.message
-          : translateCopy("reviewdecisionform.enterARejectionReasonAndCheckEachFeedbackTarget"),
-      );
+      setPreparationFailureCode(error instanceof ReviewFeedbackInputError
+        ? error.code
+        : 'review_preparation_rejection_invalid');
     }
   }
 
@@ -213,7 +215,9 @@ export function ReviewDecisionForm({
   const committedAction = state.status === 'committed' ? state.action : null;
   const pending = pendingAction !== null;
   const commandDisabled = disabled || pending || committedAction !== null;
-  const message = preparationMessage ?? presentCommandMessage();
+  const message = preparationFailureCode === null
+    ? presentCommandMessage()
+    : translateDiagnosticCode(messages, locale, preparationFailureCode, 'review_preparation_rejection_invalid');
   const failure = state.status === 'failed' && state.error instanceof WorkshopMutationError
     ? state.error
     : null;
@@ -228,7 +232,7 @@ export function ReviewDecisionForm({
           <div
             aria-label={translateCopy("reviewdecisionform.reviewDecision")}
             aria-orientation="horizontal"
-            className="c-segmented c-review-decision-tabs"
+            className="c-segmented c-segmented--fill"
             role="tablist"
           >
             {decisionTabs.map((tab, index) => (

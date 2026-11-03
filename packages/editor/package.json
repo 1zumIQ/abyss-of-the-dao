@@ -20,6 +20,7 @@
     "./authoring/server/drizzle-image-preview-persistence": "./src/authoring/server/drizzle-image-preview-persistence.ts",
     "./authoring/server/editor-query": "./src/authoring/server/editor-query.ts",
     "./authoring/server/package-create": "./src/authoring/server/package-create.ts",
+    "./authoring/server/package-deletion-participant": "./src/authoring/server/package-deletion-participant.ts",
     "./authoring/server/package-mutations": "./src/authoring/server/package-mutations.ts",
     "./authoring/server/quick-character-create": "./src/authoring/server/quick-character-create.ts",
     "./authoring/server/read-model": "./src/authoring/server/read-model.ts",
@@ -28,6 +29,7 @@
     "./authoring/server/section-mutations": "./src/authoring/server/section-mutations.ts",
     "./authoring/server/section-read-query": "./src/authoring/server/section-read-query.ts",
     "./authoring/ui/components/PromptDialog": "./src/authoring/ui/components/PromptDialog.tsx",
+    "./authoring/ui/components/markdown-view/AuthoringMarkdownPreview": "./src/authoring/ui/components/markdown-view/AuthoringMarkdownPreview.tsx",
     "./authoring/ui/create/CharacterCreateForm": "./src/authoring/ui/create/CharacterCreateForm.tsx",
     "./authoring/ui/create/PackageCreateForm": "./src/authoring/ui/create/PackageCreateForm.tsx",
     "./authoring/ui/create/create.css": "./src/authoring/ui/create/create.css",
@@ -36,11 +38,13 @@
     "./authoring/ui/dashboard/dashboard.css": "./src/authoring/ui/dashboard/dashboard.css",
     "./authoring/ui/editor/DraftEditorShell": "./src/authoring/ui/editor/DraftEditorShell.tsx",
     "./authoring/ui/editor/QuickCharacterWorkspace": "./src/authoring/ui/editor/QuickCharacterWorkspace.tsx",
+    "./authoring/ui/editor/assets/asset-files": "./src/authoring/ui/editor/assets/asset-files.ts",
     "./authoring/ui/editor/assets/AssetStylesWorkspace": "./src/authoring/ui/editor/assets/AssetStylesWorkspace.tsx",
     "./authoring/ui/editor/assets/assets.css": "./src/authoring/ui/editor/assets/assets.css",
     "./authoring/ui/editor/basic/BasicInformationForm": "./src/authoring/ui/editor/basic/BasicInformationForm.tsx",
     "./authoring/ui/editor/basic/basic.css": "./src/authoring/ui/editor/basic/basic.css",
     "./authoring/ui/editor/editor.css": "./src/authoring/ui/editor/editor.css",
+    "./authoring/ui/editor/entries/EntryImagesEditor": "./src/authoring/ui/editor/entries/EntryImagesEditor.tsx",
     "./authoring/ui/editor/entries/EntryWorkspace": "./src/authoring/ui/editor/entries/EntryWorkspace.tsx",
     "./authoring/ui/editor/entries/entries.css": "./src/authoring/ui/editor/entries/entries.css",
     "./authoring/ui/editor/opening-presets/OpeningPresetsWorkspace": "./src/authoring/ui/editor/opening-presets/OpeningPresetsWorkspace.tsx",
@@ -58,6 +62,7 @@
     "./domain/blank-draft": "./src/domain/blank-draft.ts",
     "./domain/contracts": "./src/domain/contracts.ts",
     "./domain/entry-mutations": "./src/domain/entry-mutations.ts",
+    "./domain/kinds": "./src/domain/kinds/index.ts",
     "./domain/quick-character": "./src/domain/quick-character.ts",
     "./domain/quick-character-contracts": "./src/domain/quick-character-contracts.ts",
     "./domain/section-mutations": "./src/domain/section-mutations.ts",
@@ -75,8 +80,10 @@
   },
   "scripts": {
     "typecheck": "tsrs -p tsconfig.json --noEmit && tsrs -p tsconfig.test.json --noEmit",
-    "lint": "node ../../tooling/verification/lint.mjs src vitest.config.ts vitest.setup.ts --max-warnings=0",
-    "test:unit": "vitest run --config vitest.config.ts"
+    "lint": "node ../../tooling/verification/lint.mjs src e2e vitest.config.ts vitest.setup.ts --max-warnings=0",
+    "test:unit": "vitest run --config vitest.config.ts",
+    "test:e2e": "playwright test --config e2e/playwright.config.ts",
+    "test:e2e:navigation": "playwright test --config e2e/playwright.config.ts navigation/navigation.spec.ts interaction-motion.spec.ts"
   },
   "dependencies": {
     "@daoyuan/assets": "workspace:*",
@@ -132,6 +139,9 @@
     "pg": "catalog:",
     "tsrs": "catalog:",
     "typescript": "catalog:",
-    "vitest": "catalog:"
+    "vitest": "catalog:",
+    "@playwright/test": "catalog:",
+    "tailwindcss": "catalog:",
+    "tw-animate-css": "catalog:"
   }
 }

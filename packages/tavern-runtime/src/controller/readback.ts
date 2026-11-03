@@ -1,19 +1,25 @@
 import {
   parseWorkshopManagedEntryMarkerV1,
   workshopTavernObservedRegexSchemaV1,
-  type WorkshopTavernApplyPlanV1,
+  type WorkshopTavernApplyPlanV2,
   type WorkshopTavernCardRegexStateV1,
   type WorkshopTavernObservedRegexV1,
 } from '@daoyuan/domain/tavern';
+import {
+  omitTavernHelperScriptRuntimeStateV1,
+  type WorkshopTavernObservedScriptV1,
+} from '@daoyuan/domain/tavern/helper-script';
 import { canonicalJsonEquals } from '@daoyuan/schema/canonical-json';
 import type { WorkshopDymodVerifiedTransport } from '@daoyuan/rules/transport/verifier';
 
 import type {
   CapturedWorkshopTavernState,
   WorkshopTavernCharacterRegexMutation,
+  WorkshopTavernCharacterScriptMutation,
   WorkshopTavernWorldbookEnabledChange,
 } from '../adapters';
 import { workshopTavernCharacterBindingsSchema } from '../adapters';
+import { admitWorkshopTavernSnapshotSize } from './snapshot-admission';
 import {
   createWorkshopTavernControlEntry,
   workshopTavernWorldbookName,
@@ -24,22 +30,27 @@ import {
 } from '../domain';
 
 import {
+  nextFreeUid,
   targetMaterializationFailure,
   type MaterializedApplySource,
   type MaterializedApplyTarget,
   type FailureReason,
 } from './support';
 import {
+  capturedScriptIdCounts,
+  capturedTopLevelScripts,
+  createSnapshotProjection,
   findWorldbook,
+  inventoryMaps,
   managedIdentityForRegex,
+  managedIdentityForScript,
   type CaptureRecord,
 } from './inventory';
-import { nextFreeUid } from './plan-materialization';
 
 export type PreparedPlan = Readonly<{
   previewId: string;
   capture: CaptureRecord;
-  plan: WorkshopTavernApplyPlanV1;
+  plan: WorkshopTavernApplyPlanV2;
   verification: WorkshopDymodVerifiedTransport;
   source: MaterializedApplySource;
   target: MaterializedApplyTarget;
@@ -68,6 +79,12 @@ type NormalizedApplyState = Readonly<{
     entries: readonly WorkshopTavernHostWorldbookEntry[];
   }> | null;
   workshopRegexes: readonly WorkshopTavernObservedRegexV1[];
+  /**
+   * Managed scripts in collection order without the state running scripts
+   * rewrite, so a script that starts and changes its own data, buttons or
+   * info does not make a confirmed write look stale or unverified.
+   */
+  workshopScripts: readonly unknown[];
   cardRegexes: readonly Readonly<{
     sourceId: string;
     regex: WorkshopTavernObservedRegexV1;
@@ -85,6 +102,7 @@ type ApplyAdmissionState = Readonly<{
   coverage: CapturedWorkshopTavernState['coverage'];
   environment: CapturedWorkshopTavernState['environment'];
   externalRegexes: CapturedWorkshopTavernState['externalRegexes'];
+  unusableItems: CapturedWorkshopTavernState['unusableItems'];
 }>;
 
 export type PreparedRecord = PreparedPlan & Readonly<{
@@ -99,6 +117,7 @@ export type ApplyReadbackSlot =
   | 'bindings'
   | 'managed-worldbook'
   | 'workshop-regexes'
+  | 'workshop-scripts'
   | 'card-regexes'
   | 'primary-worldbooks'
   | 'blocked';
@@ -248,7 +267,7 @@ function cardRegexObservable(
 
 export function createApplyReadbackScope(
   capture: CaptureRecord,
-  plan: WorkshopTavernApplyPlanV1,
+  plan: WorkshopTavernApplyPlanV2,
   source: MaterializedApplySource,
 ): ApplyReadbackScope {
   const packageRegexIds = new Set(source.regexes.map(({ regex }) => regex.id));
@@ -281,11 +300,13 @@ export function createApplyReadbackScope(
       throw new TypeError('Primary Worldbook source is not captured');
     }
     const key = `${sourceRef.worldbookName}\u0000${sourceRef.uid}`;
-    const matches = findWorldbook(capture.state, sourceRef.worldbookName)
-      ?.entries.filter(({ uid }) => uid === sourceRef.uid) ?? [];
+    const worldbook = findWorldbook(capture.state, sourceRef.worldbookName);
+    const matches = worldbook?.entries.filter(({ uid }) => uid === sourceRef.uid) ?? [];
     if (
       physicalPrimaryTargets.has(key)
       || matches.length !== 1
+      // The host addresses by UID and would refuse a twin the capture skipped, mid-apply.
+      || worldbook?.unusableItems.some(({ id }) => id === sourceRef.uid) === true
       || matches[0]!.enabled !== state.enabled
     ) {
       throw new TypeError('Primary Worldbook source does not match the plan');
@@ -315,6 +336,7 @@ export function normalizeApplyState(
     bindings: finalReadbackSlotReaders.bindings(capture),
     managedWorldbook: finalReadbackSlotReaders.managedWorldbook(capture, scope),
     workshopRegexes: finalReadbackSlotReaders.workshopRegexes(capture),
+    workshopScripts: finalReadbackSlotReaders.workshopScripts(capture),
     cardRegexes: finalReadbackSlotReaders.cardRegexes(capture, scope),
     primaryWorldbooks: finalReadbackSlotReaders.primaryWorldbooks(capture, scope),
   });
@@ -329,6 +351,7 @@ export function normalizeApplyAdmissionState(
     coverage: capture.state.coverage,
     environment: capture.state.environment,
     externalRegexes: capture.state.externalRegexes,
+    unusableItems: capture.state.unusableItems,
   });
 }
 
@@ -382,12 +405,94 @@ export function buildTargetState(
     workshopRegexes: Object.freeze(prepared.target.regexes.map(
       ({ regex }) => regex,
     )),
+    workshopScripts: Object.freeze(targetScriptOrder(prepared).map(
+      omitTavernHelperScriptRuntimeStateV1,
+    )),
     cardRegexes: Object.freeze(prepared.plan.target.cardRegexes.map((state) => ({
       sourceId: state.sourceId,
       regex: cardRegexObservable(state),
     }))),
     primaryWorldbooks: Object.freeze(primaryWorldbooks),
   });
+}
+
+/**
+ * Reject an unreadable installation before confirming or submitting any write.
+ * The projection applies the same mutations the apply submits to `capture`,
+ * so it cannot disagree with them about what the write leaves.
+ */
+export function assertTargetSnapshotCapacity(
+  prepared: PreparedRecord,
+  createOpaqueId: () => string,
+  capture: CaptureRecord = prepared.capture,
+): void {
+  const { target, targetState } = prepared;
+  const ledger = buildLedger(prepared);
+  const regexMutation = buildRegexMutation(prepared, capture);
+  const removedRegexIds = new Set(regexMutation.removals.map(({ expected }) => expected.id));
+  const regexUpdates = new Map(regexMutation.updates.flatMap((update) => (
+    update.expected === null ? [] : [[update.expected.id, update] as const]
+  )));
+  const scriptMutation = buildScriptMutation(prepared, capture);
+  const removedScriptIds = new Set(scriptMutation?.removals);
+  const scriptUpdates = new Map(scriptMutation?.updates.map((update) => (
+    [update.kind === 'enabled' ? update.id : update.script.id, update] as const
+  )));
+  const primarySwitches = primaryWorldbookChanges(prepared, capture);
+  const snapshot = createSnapshotProjection({
+    ...capture.state,
+    bindings: targetState.bindings,
+    worldbooks: [
+      ...capture.state.worldbooks.filter(({ name }) => name !== target.managedName)
+        .map(({ name, entries }) => {
+          const switches = new Map(primarySwitches.get(name)?.map(({ uid, enabled }) => [uid, enabled]));
+          return {
+            name,
+            entries: entries.map(entry => (
+              switches.has(entry.uid) ? { ...entry, enabled: switches.get(entry.uid)! } : entry
+            )),
+          };
+        }),
+      targetState.managedWorldbook!,
+    ],
+    // Order does not change records or bytes; only membership and content do.
+    regexes: [
+      ...capture.state.regexes.flatMap((regex) => {
+        if (removedRegexIds.has(regex.id)) return [];
+        const update = regexUpdates.get(regex.id);
+        if (update === undefined) return [regex];
+        return [update.kind === 'enabled' ? { ...regex, enabled: update.enabled } : update.regex];
+      }),
+      ...regexMutation.updates.flatMap((update) => (
+        update.kind === 'content' && update.expected === null ? [update.regex] : []
+      )),
+    ],
+    scriptTrees: [
+      ...capture.state.scriptTrees.flatMap((item): CapturedWorkshopTavernState['scriptTrees'][number][] => {
+        if (item.kind !== 'script') return [item];
+        if (removedScriptIds.has(item.script.id)) return [];
+        const update = scriptUpdates.get(item.script.id);
+        if (update === undefined) return [item];
+        // A switch keeps fresh Helper runtime data/info/buttons, as the writer does.
+        return [{ kind: 'script', script: update.kind === 'content'
+          ? update.script : { ...item.script, enabled: update.enabled } }];
+      }),
+      ...(scriptMutation?.updates ?? []).flatMap((update) => (
+        update.kind === 'content' && !update.existing ? [{ kind: 'script' as const, script: update.script }] : []
+      )),
+    ],
+    // Final capture admits these optional scopes only after required content.
+    externalRegexes: [],
+    unusableItems: capture.state.unusableItems.filter(({ scope }) => (
+      scope === 'primaryWorldbook' || scope === 'characterRegexes'
+    )),
+    coverage: { ...capture.state.coverage, globalRegexes: false, presetRegexes: false },
+  }, {
+    name: target.managedName,
+    ledger,
+    componentSelection: buildComponentSelection(prepared),
+  }, inventoryMaps(ledger), createOpaqueId(), new Map(), createOpaqueId, capture.snapshot.diagnostics);
+  admitWorkshopTavernSnapshotSize(snapshot, 'target-materialization');
 }
 
 export function buildRegexMutation(
@@ -460,6 +565,73 @@ export function buildRegexMutation(
       ({ regex }) => regex.id,
     )),
   });
+}
+
+function capturedManagedScripts(
+  capture: CaptureRecord,
+): readonly WorkshopTavernObservedScriptV1[] {
+  const inventory = capture.inventory;
+  if (inventory === null) return [];
+  const counts = capturedScriptIdCounts(capture.state);
+  return capturedTopLevelScripts(capture.state).filter((script) => (
+    managedIdentityForScript(script, inventory, counts) !== null
+  ));
+}
+
+/**
+ * The managed scripts a confirmed write leaves, in collection order: kept
+ * scripts stay where they are and new ones follow, as the host writer places
+ * them.
+ */
+function targetScriptOrder(
+  prepared: PreparedPlan,
+): readonly WorkshopTavernObservedScriptV1[] {
+  const targets = new Map(prepared.target.scripts.map(({ script }) => [script.id, script]));
+  return [
+    ...capturedManagedScripts(prepared.capture).flatMap(({ id }) => {
+      const target = targets.get(id);
+      return target === undefined ? [] : [target];
+    }),
+    ...prepared.target.scripts
+      .filter(({ expected }) => expected === null)
+      .map(({ script }) => script),
+  ];
+}
+
+/** Null when the plan touches no script, so the collection is not read for a write. */
+export function buildScriptMutation(
+  prepared: PreparedRecord,
+  capture: CaptureRecord = prepared.capture,
+): WorkshopTavernCharacterScriptMutation | null {
+  if (prepared.source.scripts.length === 0 && prepared.target.scripts.length === 0) {
+    return null;
+  }
+  const scriptCapture = capture.characterScriptCapture;
+  if (scriptCapture === null) {
+    throw new TypeError('Character script collection is unavailable');
+  }
+  const targetIds = new Set(prepared.target.scripts.map(({ script }) => script.id));
+  return Object.freeze({
+    target: scriptCapture.target,
+    expectedRawTrees: scriptCapture.rawTrees,
+    removals: Object.freeze(prepared.source.scripts
+      .filter(({ script }) => !targetIds.has(script.id))
+      .map(({ script }) => script.id)),
+    updates: Object.freeze(prepared.target.scripts.flatMap(
+      (target): WorkshopTavernCharacterScriptMutation['updates'][number][] => {
+        if (target.mutation === 'none') return [];
+        return target.mutation === 'enabled'
+          ? [{ kind: 'enabled', id: target.script.id, enabled: target.script.enabled }]
+          : [{ kind: 'content', existing: target.expected !== null, script: target.script }];
+      },
+    )),
+  });
+}
+
+export function scriptMutationChangesState(
+  mutation: WorkshopTavernCharacterScriptMutation,
+): boolean {
+  return mutation.removals.length > 0 || mutation.updates.length > 0;
 }
 
 export function regexMutationChangesState(
@@ -549,6 +721,9 @@ const finalReadbackSlotReaders = Object.freeze({
         ),
     ),
   ),
+  workshopScripts: (capture: CaptureRecord) => Object.freeze(
+    capturedManagedScripts(capture).map(omitTavernHelperScriptRuntimeStateV1),
+  ),
   cardRegexes: (capture: CaptureRecord, scope: ApplyReadbackScope) => Object.freeze(
     scope.cardRegexes.map(({ sourceId, identity }) => ({
       sourceId,
@@ -578,6 +753,7 @@ const finalReadbackSlotComparisons: readonly Readonly<{
   { slot: 'bindings', key: 'bindings' },
   { slot: 'managed-worldbook', key: 'managedWorldbook' },
   { slot: 'workshop-regexes', key: 'workshopRegexes' },
+  { slot: 'workshop-scripts', key: 'workshopScripts' },
   { slot: 'card-regexes', key: 'cardRegexes' },
   { slot: 'primary-worldbooks', key: 'primaryWorldbooks' },
 ];

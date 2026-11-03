@@ -162,15 +162,20 @@ class WorkshopReleasePublicationWorkflowBase extends WorkflowEntrypoint<
           'wait for registry writer',
           retryAfterMs,
         ),
-        refreshConsumerPages: async () => {
+        refreshConsumerPages: async (registryRequestId) => {
           await step.do(
             'refresh workshop consumer pages',
             { retries: RETRIES },
             async (context) => {
               try {
+                const { releasePublicationId, attemptId } = publicationWorkflowInputCodec
+                  .decode(event.payload).data;
                 await refreshWorkshopConsumerPages(
                   request => this.ctx.exports.default.fetch(request),
                   this.env,
+                  registryRequestId === undefined
+                    ? { kind: 'publication', releasePublicationId, attemptId }
+                    : { kind: 'requests', requestIds: [registryRequestId] },
                 );
                 return null;
               } catch (error) {

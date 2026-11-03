@@ -127,8 +127,7 @@ function NotificationManagement() {
   const conflict = deleteError instanceof NotificationAdministrationClientError && deleteError.code === 'CONTENT_REVISION_CONFLICT';
   const deleteFailure = !(deleteError instanceof NotificationAdministrationClientError) ? 'deleteFailed'
     : conflict ? 'deleteConflict'
-      : deleteError.partial ? 'deletePartial'
-        : deleteError.outcomeUnknown ? 'deleteUnconfirmed' : 'deleteFailed';
+      : deleteError.outcomeUnknown ? 'deleteUnconfirmed' : 'deleteFailed';
   const deleteDetails = notificationFailureDetails(deleteError, 'delete_notification');
   // The notice names the open failure first, then a failed list refresh over loaded data.
   const noticeDetails = notificationFailureDetails(openingError, 'read_notification')

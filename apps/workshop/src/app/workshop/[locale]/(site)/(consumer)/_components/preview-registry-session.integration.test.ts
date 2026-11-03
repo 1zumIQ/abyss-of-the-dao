@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { nativeSubtleForTest } from '@daoyuan/crypto/testing/native-subtle';
 import { dymodPublicKeyRegistryCodec } from '@daoyuan/domain/dymod/key-registry';
 import type { LocalPreviewSolverKernelV1 } from '@daoyuan/previewer/domain';
 import {
@@ -62,7 +63,7 @@ async function createSignedRegistryFixture() {
     cardManifests: [],
     packages: [],
   });
-  const keyPair = await globalThis.crypto.subtle.generateKey(
+  const keyPair = await nativeSubtleForTest().generateKey(
     { name: 'Ed25519' },
     true,
     ['sign', 'verify'],
@@ -87,7 +88,7 @@ async function createSignedRegistryFixture() {
       value: 'A'.repeat(86),
     },
   } satisfies RegistrySnapshotDescriptorWireV1;
-  const signature = new Uint8Array(await globalThis.crypto.subtle.sign(
+  const signature = new Uint8Array(await nativeSubtleForTest().sign(
     { name: 'Ed25519' },
     keyPair.privateKey,
     Uint8Array.from(
@@ -107,7 +108,7 @@ async function createSignedRegistryFixture() {
   ).bytes);
   const indexBytes = Uint8Array.from(indexIdentity.bytes);
   const rawPublicKey = new Uint8Array(
-    await globalThis.crypto.subtle.exportKey('raw', keyPair.publicKey),
+    await nativeSubtleForTest().exportKey('raw', keyPair.publicKey),
   );
 
   const publicKeyRegistryJson = dymodPublicKeyRegistryCodec.encodeJson({

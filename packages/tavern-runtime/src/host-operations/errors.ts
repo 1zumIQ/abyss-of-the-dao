@@ -1,0 +1,124 @@
+import type { WorkshopTavernFailureDiagnostic } from '@daoyuan/domain/tavern';
+
+import { readProperty } from './values';
+
+/** How long a caller waits for one host read before it reports `host-operation-timeout`. */
+export const HOST_READ_TIMEOUT_MS = 30_000;
+/** How long a caller waits for a submitted write to be confirmed; the write itself continues. */
+export const HOST_WRITE_TIMEOUT_MS = 60_000;
+
+export type HostFailureReason = NonNullable<WorkshopTavernFailureDiagnostic['reason']>;
+
+const HOST_FAILURE_CODE = 'DAOYUAN_WORKSHOP_HOST_FAILURE';
+export const HOST_FAILURE_OWNER = 'daoyuan-workshop-tavern-owner';
+export const MUTATION_NOT_SUBMITTED_CODE = 'DAOYUAN_WORKSHOP_MUTATION_NOT_SUBMITTED';
+const OPERATION_ENDED_CODE = 'DAOYUAN_TAVERN_OPERATION_ENDED';
+
+/**
+ * Local typed cause. Separately built bundles run in the same Tavern window,
+ * so readers match its `code` and `owner` instead of its constructor.
+ */
+export class WorkshopTavernHostError extends TypeError {
+  readonly code = HOST_FAILURE_CODE;
+  readonly owner = HOST_FAILURE_OWNER;
+
+  constructor(
+    readonly reason: HostFailureReason,
+    message: string,
+    options?: ErrorOptions,
+    readonly providerStatus?: number,
+  ) {
+    super(message, options);
+    this.name = 'WorkshopTavernHostError';
+  }
+}
+
+/**
+ * Why an operation stopped without failing. An ended operation is expected
+ * work that became obsolete, so it is never reported as a failure.
+ */
+export type HostOperationEnding =
+  | 'completed'
+  | 'cancelled'
+  | 'superseded'
+  | 'session-invalid'
+  | 'disposed';
+
+const endings: ReadonlySet<string> = new Set<HostOperationEnding>([
+  'completed', 'cancelled', 'superseded', 'session-invalid', 'disposed',
+]);
+
+/** The abort reason of a scope that ended; it rejects work the scope still owned. */
+export class HostOperationEndedError extends Error {
+  readonly code = OPERATION_ENDED_CODE;
+
+  constructor(readonly ending: HostOperationEnding, options?: ErrorOptions) {
+    super(`Tavern host operation ${ending}`, options);
+    this.name = 'HostOperationEndedError';
+  }
+}
+
+/** The ending an error carries, matched by shape so another bundle's endings count too. */
+export function readHostOperationEnding(error: unknown): HostOperationEnding | null {
+  if (readProperty(error, 'code') !== OPERATION_ENDED_CODE) return null;
+  const ending = readProperty(error, 'ending');
+  return typeof ending === 'string' && endings.has(ending) ? ending as HostOperationEnding : null;
+}
+
+/**
+ * The owner wraps pre-submission failures once to keep its write admission
+ * proof; this is the only wrapper a classification looks through.
+ */
+function unwrapNotSubmitted(error: unknown): unknown {
+  return readProperty(error, 'code') === MUTATION_NOT_SUBMITTED_CODE
+    && readProperty(error, 'owner') === HOST_FAILURE_OWNER
+    ? readProperty(error, 'cause')
+    : error;
+}
+
+/** The host failure an error carries, matched by its code and owner. */
+export function readHostFailure(error: unknown): Readonly<{
+  reason: string;
+  providerStatus?: number;
+}> | null {
+  const cause = unwrapNotSubmitted(error);
+  if (
+    readProperty(cause, 'code') !== HOST_FAILURE_CODE
+    || readProperty(cause, 'owner') !== HOST_FAILURE_OWNER
+  ) return null;
+  const reason = readProperty(cause, 'reason');
+  if (typeof reason !== 'string') return null;
+  const providerStatus = readProperty(cause, 'providerStatus');
+  return Object.freeze({
+    reason,
+    ...(typeof providerStatus === 'number' ? { providerStatus } : {}),
+  });
+}
+
+/**
+ * The reason one error states: its host failure, or a schema failure. Schema
+ * errors are matched by shape because each bundle has its own copy of zod.
+ * Null when the error states neither.
+ */
+export function readFailureReason(error: unknown): string | null {
+  const hostFailure = readHostFailure(error);
+  if (hostFailure !== null) return hostFailure.reason;
+  const cause = unwrapNotSubmitted(error);
+  const issues = readProperty(cause, 'issues');
+  if (readProperty(cause, 'name') !== 'ZodError' || !Array.isArray(issues)) return null;
+  return issues.some((issue) => readProperty(issue, 'code') === 'too_big')
+    ? 'size-limit-exceeded'
+    : 'schema-invalid';
+}
+
+/**
+ * Why a signal aborted. Another realm's errors fail `instanceof`, so any
+ * object counts; a runtime that drops the reason, or a foreign non-object
+ * reason, reads as a cancellation.
+ */
+export function readAbortReason(signal: AbortSignal): Error {
+  const reason: unknown = signal.reason;
+  return typeof reason === 'object' && reason !== null
+    ? reason as Error
+    : new HostOperationEndedError('cancelled');
+}

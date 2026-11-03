@@ -126,9 +126,9 @@ const FIXTURE_FILES: Record<string, string> = {
   'packages/auth/src/contracts/embed-cookie-probe.ts': 'cookie probe request/response v1',
   'packages/auth/src/contracts/external-embed-auth.ts': 'external embed 6 codec v2',
   'packages/auth/src/contracts/workshop-auth-recovery.ts': 'workshop recovery v1 variants',
-  'apps/scripts/tooling/script-release-manifest.ts': 'manifest flat v1 and envelope v2-v5 all variants',
+  'apps/scripts/tooling/script-release-manifest.ts': 'manifest flat v1 and envelope v2-v6 all variants',
   'packages/tavern-runtime/src/domain/durable-state.ts':
-    'Tavern ledger v1/v2 and component selection v1',
+    'Tavern ledger v1-v3 and component selection v1',
   // packages/content, domain, data and card-data
   'packages/content/src/character/registry/registry.ts': 'applause registry flat v1 + v2',
   'packages/modal/src/embed/protocol/embed-messages.ts': 'embed message flat v1 + v2',
@@ -136,7 +136,7 @@ const FIXTURE_FILES: Record<string, string> = {
   'packages/domain/src/registry/artifact-download-capability.ts':
     'download capability v1',
   'packages/domain/src/tavern/contracts.ts':
-    'Tavern raw snapshot v1 and envelope v2/v3/v4, host message v1 failure diagnostic',
+    'Tavern raw snapshot v1 and envelope v2-v6, host messages v1-v9, frame v1/v2',
   'packages/content/src/terms/index/term-index-codec.ts': 'term index flat v1/v2 + envelope v3',
   'packages/data/src/applause/applause-character-registry.ts':
     'public registry flat v1 + v2',
@@ -146,12 +146,16 @@ const FIXTURE_FILES: Record<string, string> = {
   // apps/workshop
   'apps/workshop/src/app/workshop/api/configurations/_lib/retirement.ts': 'retirement response v1',
   'packages/workshop-governance/src/administration/domain/cleanup.ts':
-    'cleanup list/retry/audit 10 codec v1',
+    'cleanup list/retry/audit 13 codec v1',
   'packages/workshop-governance/src/administration/domain/contracts.ts': 'card manifest administration response v1',
   'packages/database/src/workshop/cleanup-outbox/messages.ts': 'asset expiry/GC/publication cleanup messages v1',
+  'packages/editor/src/authoring/domain/draft-diff.ts': 'authoring draft diff HTTP v1→v2 (script-capable bounded diff)',
+  'packages/editor/src/authoring/domain/editor-read-model.ts':
+    'authoring entry list/read HTTP v1→v2 (script entries)',
   'packages/domain/src/mod-content/draft-slices.ts':
-    'draft slice v1/v2 envelope and basic/ordering slice value',
-  'packages/domain/src/mod-content/draft.ts': 'authoring draft v1 to v2 migration + v2',
+    'draft slice v1/v2/v3 envelope and version-bound entry/ordering slice values',
+  'packages/domain/src/mod-content/draft.ts': 'authoring draft v1/v2 to v3 migration + v3',
+  'packages/domain/src/resolution/contracts.ts': 'trusted catalog v1 read as v2 (script release entries)',
   'packages/review/src/domain/feedback.ts': 'validation report v1 variants',
   'apps/workshop/src/platform/dymod-keys/signing-config.ts': 'signing keyring config v1',
   'packages/workshop-governance/src/identity/domain/administration.ts':
@@ -162,33 +166,40 @@ const FIXTURE_FILES: Record<string, string> = {
     'yank/restore commands, HTTP responses and audit v1',
   'packages/workshop-governance/src/moderation/domain/release-governance.ts': 'governance response v1',
   'packages/publication/src/domain/attempt.ts': 'attempt/lease v1',
-  'packages/publication/src/domain/build-plan.ts': 'build plan v1/v2',
+  'packages/publication/src/domain/build-plan.ts': 'build plan v1-v3',
   'packages/publication/src/domain/build.ts':
-    'build v1-v3 (retains historical nested plan/manifest shapes)',
+    'build v1-v4 (retains historical nested plan/manifest shapes)',
   'packages/publication/src/domain/cleanup.ts': 'blob cleanup run/batch/item v1',
   'packages/publication/src/domain/execution.ts': 'execution 12 codec v1/v2',
-  'packages/publication/src/domain/release.ts': 'package release v1-v3',
+  'packages/publication/src/domain/release.ts': 'package release v1-v4',
   'packages/publication/src/domain/shared.ts': 'publication failure v1',
   'packages/workflow-dispatch/src/contract.ts': 'workflow dispatch failure v1',
   'packages/registry/src/client/lkg-cache.ts': 'LKG pointer v1',
   'packages/registry/src/domain/contracts.ts':
-    'registry HTTP query and detail/entries v1 to v2 (zero preset count)',
+    'registry HTTP query and detail/entries v1/v2 to v3 (zero preset and script counts)',
   'packages/registry/src/domain/cursor.ts': 'list/targets cursor v1 (bound fingerprint)',
   'packages/registry/src/domain/download-rankings.ts': 'download rankings 4 codec v1',
   'packages/registry/src/domain/metadata-queue-message.ts': 'metadata queue v1',
+  'packages/registry/src/domain/consumer-cache-invalidation.ts': 'optional internal cache refresh target v1; legacy unscoped GET',
   'packages/registry/src/domain/snapshot-publication.ts':
-    'publication source v1/v2→v3 (zero preset count)',
+    'publication source v1-v3→v4 (zero preset and script counts)',
   'packages/registry/src/server/publication/persistence.ts': 'publication failure v1',
   'packages/review/src/domain/contracts.ts': 'review feedback/decision v1',
-  'packages/review/src/domain/transport.ts': 'review decision v1 to v2 English labels; detail v1/v2 to v3',
+  'packages/script-review/src/domain/agent-settings.ts': 'script review agent settings administration view v1',
+  'packages/script-review/src/domain/analysis-view.ts': 'script review analysis view v1',
+  'packages/script-review/src/domain/attempt.ts': 'script review failure and workflow input v1',
+  'packages/script-review/src/domain/references.ts': 'script review SDK publication manifest v1',
+  'packages/script-review/src/domain/report.ts': 'script review report v1',
+  'packages/review/src/domain/transport.ts':
+    'review decision v1 to v2 English labels; detail v1-v3 to v4; sections v1/v2 to v3; raw entry and diff v1 to v2',
   'packages/validation/src/domain/contracts.ts':
     'validation report v1 variants',
   'packages/domain/src/submission/validation-snapshot.ts':
-    'validation snapshot v1→v2',
+    'validation snapshot v1/v2→v3',
   'packages/domain/src/submission/published-authoring-snapshot.ts':
-    'authoring snapshot v1→v2',
+    'authoring snapshot v1/v2→v3',
   'packages/domain/src/submission/content.ts':
-    'submission content v1→v2 + queue summary v1',
+    'submission content v1/v2→v3 + queue summary v1',
   'packages/validation/src/domain/workflow.ts': 'workflow input/result v1',
   'apps/workshop/tooling/http/public-route-registry-fixture-file.ts':
     'route registry fixture v1 (through public readers)',
@@ -200,8 +211,6 @@ const FIXTURE_FILES: Record<string, string> = {
 const GRANDFATHERED_FILES: Record<string, string> = {
   'packages/assets/src/server/image-normalizer-resource-harness.ts':
     'Local resource measurement harness: executes on import, same-process tree, no shipped bytes',
-  'apps/workshop/tooling/browser-fixtures/navigation/app.tsx':
-    'Browser e2e harness: same-build sessionStorage, no cross-version bytes',
 };
 
 describe('versioned codec ownership inventory', () => {

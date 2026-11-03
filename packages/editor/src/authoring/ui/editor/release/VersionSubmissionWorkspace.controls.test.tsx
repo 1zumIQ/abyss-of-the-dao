@@ -203,9 +203,9 @@ function editorModel(
 function finding(message: string): ValidationFindingV1 {
   return {
     source: 'validation',
-    ruleId: 'test-rule',
+    ruleId: 'submission.schema',
     ruleVersion: '1',
-    code: 'test_finding',
+    code: 'submission_schema_invalid',
     severity: 'error',
     message,
     locator: {
@@ -283,6 +283,28 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('VersionSubmissionWorkspace release controls', () => {
+  it('presents publication failures through localized safe copy, not the stored safeMessage', () => {
+    const model = editorModel({
+      publication: {
+        releasePublicationId: '01890d57-02d8-7cc1-98a1-123456789a05',
+        version: '1.2.0',
+        status: 'failed',
+        failure: {
+          code: 'PUBLICATION_INFRASTRUCTURE_FAILED',
+          classification: 'infrastructure',
+          retryable: true,
+          safeMessage: 'PRIVATE_PROVIDER_MARKER',
+        },
+        createdAt: submittedAt,
+        updatedAt: submittedAt,
+      },
+    });
+    renderWorkspaceInShell(model);
+
+    expect(screen.getByRole('alert')).toHaveTextContent('Publication service is temporarily unavailable');
+    expect(screen.getByRole('alert')).not.toHaveTextContent('PRIVATE_PROVIDER_MARKER');
+  });
+
   it('shows the published stage when the editor lifecycle poll completes publication', async () => {
     vi.useFakeTimers();
     try {
@@ -741,10 +763,11 @@ describe('VersionSubmissionWorkspace release controls', () => {
   });
 
   it('lists findings from a completed report', async () => {
-    api.getValidationFindings.mockResolvedValue(findingsPage([finding('条目内容与封面不符。')]));
+    api.getValidationFindings.mockResolvedValue(findingsPage([finding('Private original validation diagnostic')]));
     renderWorkspace(editorModel({ validation: readModelRun() }));
 
-    expect(await screen.findByText('条目内容与封面不符。')).toBeInTheDocument();
+    expect(await screen.findByText(/Enter a work description.*length limit/u)).toBeInTheDocument();
+    expect(screen.queryByText('Private original validation diagnostic')).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Go to/i })).toBeInTheDocument();
   });
 });

@@ -1,11 +1,11 @@
 import {
   resolverRequestDataSchemaV1,
-  trustedCatalogSnapshotDataSchemaV1,
+  trustedCatalogSnapshotDataSchemaV2,
   type ResolverRequestDataV1,
   type TrustedCardManifestV1,
-  type TrustedCatalogSnapshotDataV1,
-  type TrustedPackageReleaseV1,
-  type TrustedPackageV1,
+  type TrustedCatalogSnapshotDataV2,
+  type TrustedPackageReleaseV2,
+  type TrustedPackageV2,
 } from '../contracts';
 import { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from '@daoyuan/domain/tavern/character-regex-contract';
 
@@ -18,7 +18,7 @@ import { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from '@daoyuan/domain/tavern
 export type SolverSemanticVector = Readonly<{
   name: string;
   request: ResolverRequestDataV1;
-  catalog: TrustedCatalogSnapshotDataV1;
+  catalog: TrustedCatalogSnapshotDataV2;
   satisfiable: boolean;
 }>;
 
@@ -33,23 +33,24 @@ function release(
   version: string,
   dependencies: Record<string, string> = { [CORE]: '^5.2.0' },
   conflicts: Record<string, string> = {},
-  availability: TrustedPackageReleaseV1['availability'] = 'available',
-): TrustedPackageReleaseV1 {
+  availability: TrustedPackageReleaseV2['availability'] = 'available',
+): TrustedPackageReleaseV2 {
   return {
     version, availability, dependencies, conflicts,
     artifactSha256: HASH,
     blobIds: [],
+    contentVersion: 1,
     entries: [{ entryId: 'entry_018f0000-0000-7000-8000-000000000001', kind: 'worldbook', defaultEnabled: true }],
   };
 }
 
-function pkg(id: string, ...releases: TrustedPackageReleaseV1[]): TrustedPackageV1 {
+function pkg(id: string, ...releases: TrustedPackageReleaseV2[]): TrustedPackageV2 {
   return { id, type: 'dlc', availability: 'available', releases };
 }
 
 function vector(
   name: string,
-  packages: TrustedPackageV1[],
+  packages: TrustedPackageV2[],
   options: Readonly<{
     satisfiable?: boolean;
     roots?: ResolverRequestDataV1['packages'];
@@ -70,7 +71,7 @@ function vector(
       candidateSelections: [],
       excludedPackageIds: options.excludedPackageIds ?? [],
     }),
-    catalog: trustedCatalogSnapshotDataSchemaV1.parse({
+    catalog: trustedCatalogSnapshotDataSchemaV2.parse({
       cardManifests: [{
         coreVersion: '5.2.0',
         cardManifestHash: `sha256:${HASH}`,

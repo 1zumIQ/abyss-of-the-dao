@@ -1,7 +1,9 @@
 import {
-  DYMOD_ARCHIVE_BUILD_PROFILE_V1,
+  DYMOD_ARCHIVE_BUILD_PROFILE_V2,
   getDymodEntryByteLimit,
 } from '@daoyuan/domain/dymod/build-profile';
+import { workshopDymodEntryDocumentPathSchemaAt } from '@daoyuan/domain/dymod/contracts';
+import { CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION } from '@daoyuan/domain/entry-content';
 
 type DymodArchiveErrorCode =
   | 'ARTIFACT_EMPTY'
@@ -47,7 +49,23 @@ const DOS_EPOCH_TIME = 0;
 const DOS_EPOCH_DATE = 0x0021;
 
 const manifestPath = 'manifest.json';
-const allowedPayloadPath = /^(?:(?:worldbooks|characters|regex)\/entry_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.json|README\.md|assets\/[a-z][a-z0-9_-]*\.css)$/;
+const entryDocumentPath = workshopDymodEntryDocumentPathSchemaAt(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION);
+const otherPayloadPath = /^(?:README\.md|assets\/[a-z][a-z0-9_-]*\.css)$/u;
+
+/** An entry document path of any current kind, `<archive directory>/<entry ID>.json`. */
+export function isDymodArchiveEntryDocumentPath(path: string): boolean {
+  return entryDocumentPath.safeParse(path).success;
+}
+
+/**
+ * The single archive payload path rule. Entry documents of kinds introduced
+ * after entry-content 1 (`scripts/`) exist only in Manifest v3; the v1/v2
+ * manifest schemas reject them before any inventory check, and readers without
+ * this rule reject the archive outright.
+ */
+export function isDymodArchivePayloadPath(path: string): boolean {
+  return isDymodArchiveEntryDocumentPath(path) || otherPayloadPath.test(path);
+}
 
 const utf8Decoder = new TextDecoder('utf-8', { fatal: true });
 const utf8Encoder = new TextEncoder();
@@ -147,7 +165,7 @@ function assertCanonicalMetadata(fields: Readonly<{
   compressedSize: number;
   uncompressedSize: number;
 }>): void {
-  const profile = DYMOD_ARCHIVE_BUILD_PROFILE_V1;
+  const profile = DYMOD_ARCHIVE_BUILD_PROFILE_V2;
   if (
     fields.versionNeeded !== profile.versionNeededToExtract
     || fields.flags !== UTF8_FLAG
@@ -166,7 +184,7 @@ function assertCanonicalMetadata(fields: Readonly<{
  * metadata gaps that its public API intentionally accepts (ZIP64 and extras).
  */
 export function inspectDymodRawZipProfile(bytes: Uint8Array): DymodRawZipProfile {
-  const { limits } = DYMOD_ARCHIVE_BUILD_PROFILE_V1;
+  const { limits } = DYMOD_ARCHIVE_BUILD_PROFILE_V2;
   if (bytes.byteLength === 0) {
     throw new DymodArchiveError('ARTIFACT_EMPTY', 'Dymod artifact cannot be empty');
   }
@@ -254,12 +272,12 @@ export function inspectDymodRawZipProfile(bytes: Uint8Array): DymodRawZipProfile
       'Central directory metadata',
     );
     if (
-      versionMadeBy !== DYMOD_ARCHIVE_BUILD_PROFILE_V1.versionMadeBy
+      versionMadeBy !== DYMOD_ARCHIVE_BUILD_PROFILE_V2.versionMadeBy
       || extraLength !== 0
       || entryCommentLength !== 0
       || diskNumberStart !== 0
-      || internalFileAttributes !== DYMOD_ARCHIVE_BUILD_PROFILE_V1.internalFileAttributes
-      || externalFileAttributes !== DYMOD_ARCHIVE_BUILD_PROFILE_V1.externalFileAttributes
+      || internalFileAttributes !== DYMOD_ARCHIVE_BUILD_PROFILE_V2.internalFileAttributes
+      || externalFileAttributes !== DYMOD_ARCHIVE_BUILD_PROFILE_V2.externalFileAttributes
       || localHeaderOffset === 0xffffffff
     ) {
       throw metadataError('Archive entry metadata is not canonical');
@@ -282,7 +300,7 @@ export function inspectDymodRawZipProfile(bytes: Uint8Array): DymodRawZipProfile
       throw pathError(`Archive entry path must be 1-${limits.maxEntryPathBytes} UTF-8 bytes`);
     }
     const path = decodeCanonicalPath(pathBytes);
-    const allowed = index === 0 ? path === manifestPath : allowedPayloadPath.test(path);
+    const allowed = index === 0 ? path === manifestPath : isDymodArchivePayloadPath(path);
     if (!allowed || (index > 0 && path === manifestPath)) {
       throw pathError(`Unsupported archive path: ${path}`);
     }

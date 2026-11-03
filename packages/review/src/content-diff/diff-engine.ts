@@ -2,6 +2,7 @@ import 'server-only';
 
 import { diffLines } from 'diff';
 import { create as createJsonDiffPatch } from 'jsondiffpatch';
+import { canonicalJsonSha256 } from '@daoyuan/schema/canonical-json-identity';
 import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
 
 import {
@@ -14,7 +15,7 @@ import {
   type ReviewRelationDiffV1,
   type ReviewTextFileDiffV1,
 } from '@daoyuan/domain/content-diff';
-import type { SubmissionContentDataV2 } from '@daoyuan/domain/submission/content';
+import type { SubmissionContentData } from '@daoyuan/domain/submission/content';
 
 import {
   projectSubmissionForReviewDiff,
@@ -41,7 +42,11 @@ function objectIdentity(value: object): string | undefined {
   if ('path' in value && typeof value.path === 'string') {
     return `file:${value.path}`;
   }
-  return undefined;
+  // Array items without a domain identity, such as script buttons or values
+  // inside script data, match by canonical value. Unchanged items then never
+  // read as changes, and any edit, insertion or reorder still reports the
+  // whole array at its own pointer.
+  return `value:${canonicalJsonSha256(value)}`;
 }
 
 const structuredDiffOptions = {
@@ -414,8 +419,8 @@ function styleChanges(
  * surfaces. The nullable baseline is the explicit first-release contract.
  */
 export function createReviewDiff(input: Readonly<{
-  baseline: SubmissionContentDataV2 | null;
-  current: SubmissionContentDataV2;
+  baseline: SubmissionContentData | null;
+  current: SubmissionContentData;
 }>): ReviewDiffDataV1 {
   return reviewDiffDataSchemaV1.parse(calculateReviewDiff({
     baseline: input.baseline === null
@@ -492,8 +497,8 @@ function calculateReviewDiff({ baseline, current }: Readonly<{
 /** The same change calculation as the full diff, without line-diff generation
  * or validating/cloning change bodies that the overview does not expose. */
 export function createReviewDiffMetadata(input: Readonly<{
-  baseline: SubmissionContentDataV2 | null;
-  current: SubmissionContentDataV2;
+  baseline: SubmissionContentData | null;
+  current: SubmissionContentData;
 }>): ReviewDiffMetadata {
   const diff = calculateReviewDiff({
     baseline: input.baseline === null ? null : projectSubmissionForReviewDiff(input.baseline),

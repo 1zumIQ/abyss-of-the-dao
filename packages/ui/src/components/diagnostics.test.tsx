@@ -10,6 +10,7 @@ const nextReport = 'Diagnostic ID: 725f2d27-bf41-4b29-9e11-dc02b01b9794\nOperati
 
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
@@ -36,6 +37,7 @@ describe('copy diagnostics button', () => {
       .mockRejectedValueOnce(new Error('Private clipboard failure'))
       .mockResolvedValueOnce(undefined);
     vi.stubGlobal('navigator', { clipboard: { writeText } });
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     render(<CopyDiagnosticsButton report={report} />);
 
     fireEvent.click(screen.getByRole('button', { name: 'Copy error' }));
@@ -45,6 +47,33 @@ describe('copy diagnostics button', () => {
 
     expect(await screen.findByRole('button', { name: /^Copied/u })).toBeTruthy();
     expect(writeText).toHaveBeenLastCalledWith(report);
+  });
+
+  it('reveals the complete report for manual copying when a compact copy fails', async () => {
+    vi.stubGlobal('navigator', { clipboard: { writeText: () => Promise.reject(new DOMException('Denied', 'NotAllowedError')) } });
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    render(<CopyDiagnosticsButton report={report} />);
+    expect(screen.queryByRole('textbox')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Copy error' }));
+    const manual = await screen.findByRole<HTMLTextAreaElement>('textbox', { name: 'Diagnostic report' });
+
+    expect(manual.value).toBe(report);
+    expect(manual.readOnly).toBe(true);
+    expect(screen.getByRole('status').textContent).toContain('copy it manually');
+  });
+
+  it('copies through the legacy command when the Clipboard API is denied', async () => {
+    vi.stubGlobal('navigator', { clipboard: { writeText: () => Promise.reject(new DOMException('Denied', 'NotAllowedError')) } });
+    vi.spyOn(console, 'info').mockImplementation(() => undefined);
+    Object.defineProperty(document, 'execCommand', { configurable: true, value: () => true });
+    render(<CopyDiagnosticsButton report={report} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Copy error' }));
+
+    expect(await screen.findByRole('button', { name: /^Copied/u })).toBeTruthy();
+    expect(screen.queryByRole('textbox')).toBeNull();
+    Reflect.deleteProperty(document, 'execCommand');
   });
 
   it('does not announce an outdated report when a pending copy finishes', async () => {
@@ -70,6 +99,7 @@ describe('copy diagnostics button', () => {
 describe('diagnostics disclosure', () => {
   it('reveals the report and keeps it selectable when copying is unavailable', async () => {
     vi.stubGlobal('navigator', {});
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     render(<DiagnosticsDisclosure report={report} />);
 
     fireEvent.click(screen.getByText('Diagnostics'));
@@ -77,6 +107,7 @@ describe('diagnostics disclosure', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Copy diagnostics' }));
     await screen.findByRole('button', { name: 'Copy failed. Try again.' });
     expect(screen.getByRole('status').textContent).toContain('copy it manually');
+    expect(screen.queryByRole('textbox')).toBeNull();
   });
 
   it('renders nothing without a report', () => {

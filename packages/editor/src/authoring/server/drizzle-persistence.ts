@@ -17,7 +17,7 @@ import { transitionDisposablePrivateImageToPendingDelete } from '@daoyuan/assets
 import {
   packageVersionSchema,
   type AuthoringDraftSliceAddressV2,
-  type ReadonlyAuthoringDraftDataV2,
+  type ReadonlyAuthoringDraftData,
 } from '@daoyuan/domain/mod-content';
 import { encodeAuthoringDraftForStorage } from '@daoyuan/editor/drafts/draft-storage';
 import { scheduleAssetGcCleanup, schedulePublicationCleanup } from '@daoyuan/database/workshop/cleanup-outbox';
@@ -72,6 +72,7 @@ import {
   lockRegistryCleanupHandoff,
   persistRegistryCleanupHandoff,
 } from './drizzle-registry-cleanup';
+import type { UnpublishedPackageDeletionParticipant } from './package-deletion-participant';
 import { projectPackageReleaseSnapshotToDraft } from './release-draft';
 import { lockAndReadWorkshopCreationReplay } from './drizzle-creation-replay';
 
@@ -80,8 +81,8 @@ const failure = (code: PersistenceFailure['code'], cause?: unknown): Persistence
 });
 
 function assetMutationChangedSlices(
-  current: ReadonlyAuthoringDraftDataV2,
-  proposed: ReadonlyAuthoringDraftDataV2,
+  current: ReadonlyAuthoringDraftData,
+  proposed: ReadonlyAuthoringDraftData,
 ): readonly AuthoringDraftSliceAddressV2[] {
   const addresses: AuthoringDraftSliceAddressV2[] = [
     { kind: 'assets', itemKey: '' },
@@ -562,6 +563,7 @@ export async function persistUnpublishedPackageDeletion(
   transaction: WorkshopDatabaseTransaction,
   record: DeleteUnpublishedPackageRecord,
   generateCleanupRecordId: () => string = uuidV7,
+  participant?: UnpublishedPackageDeletionParticipant<WorkshopDatabaseTransaction>,
 ): Promise<PersistenceResult<PersistedDeletedUnpublishedPackageMutation>> {
   const [lookup] = await transaction
     .select({
@@ -717,6 +719,14 @@ export async function persistUnpublishedPackageDeletion(
       })).outboxId
     : null;
 
+  // The cascade below removes rows that recorded objects outside this aggregate.
+  const participantOutboxIds = participant === undefined
+    ? []
+    : await participant(transaction, {
+        packageRecordId: record.packageRecordId,
+        requestedAt: new Date(record.requestedAt),
+      });
+
   const [deleted] = await transaction.delete(workshopPackages)
     .where(and(
       eq(workshopPackages.packageRecordId, record.packageRecordId),
@@ -768,6 +778,11 @@ export async function persistUnpublishedPackageDeletion(
   };
   return {
     ok: true as const,
-    value: Object.freeze({ response, cleanupOutboxId, gcHandoffs: Object.freeze(gcHandoffs) }),
+    value: Object.freeze({
+      response,
+      cleanupOutboxId,
+      participantOutboxIds: Object.freeze([...participantOutboxIds]),
+      gcHandoffs: Object.freeze(gcHandoffs),
+    }),
   };
 }

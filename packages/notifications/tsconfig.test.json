@@ -7,6 +7,18 @@
     ],
     "tsBuildInfoFile": "../../node_modules/.tmp/notifications-tsconfig.test.tsbuildinfo"
   },
-  "include": ["vitest.config.ts", "src/**/*.d.ts", "src/**/*.test.ts", "src/**/*.test.tsx", "testing/**/*.ts", "testing/**/*.tsx"],
-  "exclude": ["src/server/actors"]
+  "include": [
+    "vitest.config.ts",
+    "src/**/*.d.ts",
+    "src/**/*.test.ts",
+    "src/**/*.test.tsx",
+    "testing/**/*.ts",
+    "testing/**/*.tsx",
+    "e2e/**/*.ts",
+    "e2e/**/*.tsx"
+  ],
+  "exclude": [
+    "src/worker/*.ts",
+    "testing/worker-harness.ts"
+  ]
 }

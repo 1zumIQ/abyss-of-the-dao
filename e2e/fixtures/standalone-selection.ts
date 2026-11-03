@@ -7,18 +7,7 @@ import { parseArgs } from 'node:util';
 const standaloneSpecs = new Set([
   'changelog-virtualization.spec.ts',
   'fortune-category-contrast.spec.ts',
-  'notification-dismiss.spec.ts',
-  'notification-poll-images.spec.ts',
-  'shared-markdown-layout.spec.ts',
-  'shared-mobile-shell.spec.ts',
-  'shared-toast.spec.ts',
-  'stable-feedback-layout.spec.ts',
   'wiki-modal-overlays.spec.ts',
-  'workshop-directory-reorder.spec.ts',
-  'workshop-entry-layout.spec.ts',
-  'workshop-layout-overflow.spec.ts',
-  'workshop-local-preview-inspector.spec.ts',
-  'workshop-sidebar-reflow.spec.ts',
 ]);
 
 export function onlySelectsStandaloneFixtures(arguments_: string[], testDirectory: string): boolean {
@@ -62,9 +51,18 @@ export function onlySelectsStandaloneFixtures(arguments_: string[], testDirector
   // Check every possible file match so a nested or similarly named route spec
   // cannot silently lose its server. Extra non-test matches only retain startup.
   const patterns = paths.map((path) => new RegExp(path, 'i'));
-  const matches = readdirSync(testDirectory, { recursive: true, withFileTypes: true })
-    .filter((entry) => entry.isFile())
-    .map((entry) => resolve(entry.parentPath, entry.name))
-    .filter((path) => patterns.some((pattern) => pattern.test(path)));
+  const matches: string[] = [];
+  const visit = (directory: string): void => {
+    for (const entry of readdirSync(directory, { withFileTypes: true })) {
+      const path = resolve(directory, entry.name);
+      if (entry.isDirectory()) {
+        // Playwright excludes installed dependencies from its test inventory.
+        if (entry.name !== 'node_modules') visit(path);
+      } else if (entry.isFile() && patterns.some((pattern) => pattern.test(path))) {
+        matches.push(path);
+      }
+    }
+  };
+  visit(testDirectory);
   return matches.length > 0 && matches.every((path) => standaloneSpecs.has(relative(testDirectory, path)));
 }

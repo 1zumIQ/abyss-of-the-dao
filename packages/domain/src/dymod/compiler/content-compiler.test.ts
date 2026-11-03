@@ -1,4 +1,4 @@
-import { createDymodTestWorldbook } from '@daoyuan/domain/mod-content/testing/fixtures';
+import { createDymodTestWorldbook, dymodTestContentVersion } from '@daoyuan/domain/mod-content/testing/fixtures';
 
 import { createHash } from 'node:crypto';
 
@@ -11,12 +11,16 @@ import {
   WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE,
   WORKSHOP_RELEASE_MAX_IMAGE_COUNT,
 } from '@daoyuan/domain/assets';
+import { DYMOD_ARCHIVE_WRITER_PROFILE } from '@daoyuan/domain/dymod/build-profile';
+import { WORKSHOP_CONTENT_LIMITS } from '@daoyuan/domain/dymod/content-text';
 import {
   DYMOD_CONTENT_COMPILER_PROFILE_V2,
+  DYMOD_CONTENT_COMPILER_PROFILE_V3,
   type DymodContentCompilerProfileV1,
 } from '@daoyuan/domain/dymod/content-compiler-profile';
 import {
   submissionContentDataSchemaV1,
+  submissionContentDataSchema,
   type SubmissionContentDataV1,
 } from '@daoyuan/domain/submission/content';
 
@@ -187,7 +191,9 @@ function createContent(): SubmissionContentDataV1 {
   });
 }
 
-function createInput(content = createContent()): CompileDymodContentInput {
+function createInput(
+  content: CompileDymodContentInput['submissionContent'] = createContent(),
+): CompileDymodContentInput {
   return {
     submissionContent: content,
     verifiedPublicBlobs: [publicBlob(nightHash, 2), publicBlob(snowHash, 1)],
@@ -267,7 +273,7 @@ describe('dymod content compiler', () => {
 
     const first = compileDymodContent(input);
     const second = compileDymodContent(input, {
-      profile: DYMOD_CONTENT_COMPILER_PROFILE_V2,
+      profile: DYMOD_CONTENT_COMPILER_PROFILE_V3,
     });
 
     expect(first).toEqual(second);
@@ -366,7 +372,7 @@ describe('dymod content compiler', () => {
     const input = createInput();
     const compiled = compileDymodContent(input);
     const manifest = {
-      schemaVersion: 2 as const,
+      schemaVersion: compiled.manifestVersion,
       payload: {
         ...compiled.manifestPayloadSource,
         files: compiled.files.map((file) => ({
@@ -380,11 +386,11 @@ describe('dymod content compiler', () => {
         keyId: 'workshop-preview-v1',
         value: 'A'.repeat(86),
       },
-    };
+    } as Parameters<typeof requireSignedCompiledDymodContent>[2];
 
     expect(requireSignedCompiledDymodContent(
       input,
-      DYMOD_CONTENT_COMPILER_PROFILE_V2,
+      DYMOD_CONTENT_COMPILER_PROFILE_V3,
       manifest,
     )).toEqual(compiled);
 
@@ -394,7 +400,7 @@ describe('dymod content compiler', () => {
     readme.byteLength += 1;
     expect(() => requireSignedCompiledDymodContent(
       input,
-      DYMOD_CONTENT_COMPILER_PROFILE_V2,
+      DYMOD_CONTENT_COMPILER_PROFILE_V3,
       tampered,
     )).toThrow(DymodSignedOutputClosureError);
   });
@@ -431,8 +437,8 @@ describe('dymod content compiler', () => {
 
   it('fails closed instead of dispatching an unknown frozen compiler profile', () => {
     const unsupportedProfile = {
-      ...DYMOD_CONTENT_COMPILER_PROFILE_V2,
-      schemaVersion: 3,
+      ...DYMOD_CONTENT_COMPILER_PROFILE_V3,
+      schemaVersion: 4,
     } as unknown as DymodContentCompilerProfileV1;
 
     expect(() => compileDymodContent(createInput(), {
@@ -709,6 +715,48 @@ describe('dymod content compiler', () => {
     }))).toThrow(expect.objectContaining({ code: 'CONTENT_LIMIT_EXCEEDED' }));
   });
 
+  it('fills the payload of the archive writer profile and rejects one byte more', () => {
+    // Readers admit profile v2; new output stays inside the profile new plans freeze.
+    const { maxEntryDocumentBytes, maxPayloadFileBytes } = DYMOD_ARCHIVE_WRITER_PROFILE.limits;
+    const documentRoom = Math.min(maxEntryDocumentBytes, WORKSHOP_CONTENT_LIMITS.text) - 4_096;
+    const ids = Array.from(
+      { length: Math.ceil(maxPayloadFileBytes / documentRoom) + 1 },
+      (_, index) => `entry_01890d57-02d8-7cc1-98a1-${(0xa000 + index).toString(16).padStart(12, '0')}`,
+    );
+    const content = createContent();
+    const regex = content.entries[regexEntryId];
+    if (regex?.type !== 'regex') throw new Error('Expected Regex fixture');
+    const padded = (paddings: readonly number[]) => createInput({
+      ...content,
+      entries: {
+        ...content.entries,
+        ...Object.fromEntries(ids.map((id, index) => [id, {
+          type: 'regex' as const,
+          content: {
+            ...regex.content,
+            id: `123e4567-e89b-42d3-a456-${(0xa000 + index).toString(16).padStart(12, '0')}`,
+            replaceString: 'x'.repeat(paddings[index] ?? 0),
+          },
+        }])),
+      },
+      ordering: { ...content.ordering, regexOrder: [...content.ordering.regexOrder, ...ids] },
+    });
+    const payloadBytes = (input: CompileDymodContentInput) => compileDymodContent(input).files
+      .reduce((sum, file) => sum + file.bytes.byteLength, 0);
+
+    let remaining = maxPayloadFileBytes - payloadBytes(padded([]));
+    const paddings = ids.map(() => {
+      const padding = Math.min(remaining, documentRoom);
+      remaining -= padding;
+      return padding;
+    });
+    expect(remaining).toBe(0);
+    expect(payloadBytes(padded(paddings))).toBe(maxPayloadFileBytes);
+    const oneMore = [...paddings.slice(0, -1), paddings.at(-1)! + 1];
+    expect(() => compileDymodContent(padded(oneMore)))
+      .toThrow(expect.objectContaining({ code: 'CONTENT_LIMIT_EXCEEDED' }));
+  });
+
   it.each([
     ['width', { width: WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE + 1 }],
     ['height', { height: WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE + 1 }],
@@ -735,6 +783,67 @@ describe('dymod content compiler', () => {
       13,
       WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
     ))).toThrow(expect.objectContaining({ code: 'CONTENT_LIMIT_EXCEEDED' }));
+  });
+
+  it('emits Manifest v2 for entry-content 1 and replays a recorded version exactly', () => {
+    const input = createInput(submissionContentDataSchema.parse({
+      ...createContent(), contentVersion: dymodTestContentVersion, openingPresets: {},
+      ordering: { ...createContent().ordering, openingPresetOrder: [], scriptOrder: [] },
+    }));
+    const lowered = compileDymodContent(input);
+    expect(lowered.manifestVersion).toBe(2);
+    expect(lowered.manifestPayloadSource).not.toHaveProperty('contentVersion');
+    expect(lowered.manifestPayloadSource.ordering).not.toHaveProperty('scriptOrder');
+
+    const current = compileDymodContent(input, { manifestVersion: 3 });
+    expect(current.manifestVersion).toBe(3);
+    expect(current.manifestPayloadSource).toMatchObject({ contentVersion: 1 });
+    expect(current.manifestPayloadSource.ordering).not.toHaveProperty('scriptOrder');
+    expect(current.files).toEqual(lowered.files);
+    expect(compileDymodContent(input, { manifestVersion: 2 })).toEqual(lowered);
+  });
+
+  it('compiles script entries verbatim into Manifest v3 and never into historical manifests', () => {
+    const content = createContent();
+    const scriptEntryId = 'entry_01890d57-02d8-7cc1-98a1-123456789ab9';
+    const script = {
+      name: 'Round counter',
+      enabled: true,
+      content: "eventOn('message_received', () => {});",
+      info: '',
+      button: { enabled: true, buttons: [{ name: 'Reset', visible: true }] },
+      data: { rounds: 0, labels: ['a'] },
+      export_with: { data: true, button: false },
+    };
+    const scripted = submissionContentDataSchema.parse({
+      ...content,
+      contentVersion: dymodTestContentVersion,
+      openingPresets: {},
+      entries: { ...content.entries, [scriptEntryId]: { type: 'script', content: script } },
+      ordering: { ...content.ordering, openingPresetOrder: [], scriptOrder: [scriptEntryId] },
+    });
+
+    const compiled = compileDymodContent(createInput(scripted));
+    if (compiled.manifestVersion !== 3) throw new Error('Expected the current manifest');
+    expect(compiled.manifestPayloadSource.entries[scriptEntryId]).toEqual({
+      type: 'script',
+      path: `scripts/${scriptEntryId}.json`,
+      defaultEnabled: true,
+    });
+    expect(compiled.manifestPayloadSource.ordering.scriptOrder).toEqual([scriptEntryId]);
+    expect(JSON.parse(fileSource(compiled, `scripts/${scriptEntryId}.json`))).toEqual(script);
+    expect(compiled.entries[scriptEntryId]).toEqual({ type: 'script', defaultEnabled: true, content: script });
+
+    expect(compiled.manifestPayloadSource.contentVersion).toBe(2);
+    expect(() => compileDymodContent(createInput(scripted), {
+      profile: DYMOD_CONTENT_COMPILER_PROFILE_V2,
+    })).toThrow(expect.objectContaining({ code: 'INPUT_INVALID' }));
+    expect(() => compileDymodContent(createInput(scripted), { manifestVersion: 2 }))
+      .toThrow(expect.objectContaining({ code: 'INPUT_INVALID' }));
+    expect(() => compileDymodContent(createInput({
+      ...scripted,
+      ordering: { ...scripted.ordering, scriptOrder: [] },
+    }))).toThrow(expect.objectContaining({ code: 'ORDERING_INVALID' }));
   });
 
   it('sorts archive paths by UTF-8 bytes instead of locale collation', () => {

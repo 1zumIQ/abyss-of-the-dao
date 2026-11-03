@@ -1,7 +1,7 @@
 // @vitest-environment node
 
 import { describe, expect, it } from 'vitest';
-import { findAccessibleParentWindow } from './parent-window';
+import { findAccessibleParentWindow, isTavernChatWindow } from './parent-window';
 
 describe('findAccessibleParentWindow', () => {
   it('returns the first accessible parent accepted by the caller predicate', () => {
@@ -47,5 +47,25 @@ describe('findAccessibleParentWindow', () => {
     const currentWindow = { parent: parentWindow } as unknown as Window;
 
     expect(findAccessibleParentWindow(currentWindow)).toBeUndefined();
+  });
+});
+
+describe('isTavernChatWindow', () => {
+  const chatWindow = (ownsChat: boolean, parent?: Window): Window => ({
+    document: { querySelector: (selector: string) => selector === '#chat' && ownsChat ? {} : null },
+    parent,
+  }) as unknown as Window;
+
+  it('finds the SillyTavern chat surface through wrapper frames', () => {
+    const tavernWindow = chatWindow(true);
+    const currentWindow = { parent: chatWindow(false, tavernWindow) } as unknown as Window;
+
+    expect(findAccessibleParentWindow(currentWindow, isTavernChatWindow)).toBe(tavernWindow);
+  });
+
+  it('keeps a regular same-origin iframe self-contained', () => {
+    const currentWindow = { parent: chatWindow(false) } as unknown as Window;
+
+    expect(findAccessibleParentWindow(currentWindow, isTavernChatWindow)).toBeUndefined();
   });
 });

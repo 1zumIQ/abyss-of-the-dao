@@ -1,4 +1,9 @@
-import { reportWorkshopTavernErrorToSentry, type WorkshopTavernFailureDiagnostics } from './sentry-reporter';
+import {
+  combineHostFailureReporters,
+  createConsoleHostFailureReporter,
+  type HostFailureReporter,
+} from '../host-operations/report';
+import { reportWorkshopTavernErrorToSentry } from './sentry-reporter';
 
 const reportedFailures = new WeakSet<object>();
 
@@ -8,12 +13,14 @@ export type WorkshopTavernFailureOperation =
   | 'character change handling'
   | 'character change validation'
   | 'character pinning'
+  | 'character pool preparation'
   | 'content runtime lifecycle subscription'
   | 'content runtime refresh'
   | 'controller construction'
   | 'controller result delivery'
   | 'controller result validation'
   | 'connection deadline'
+  | 'final capture'
   | 'frame loading'
   | 'frame startup'
   | 'frame message decoding'
@@ -159,27 +166,21 @@ function isObject(value: unknown): value is object {
     || typeof value === 'function';
 }
 
-export function reportWorkshopTavernFailure(
-  operation: WorkshopTavernFailureOperation,
-  error: unknown,
-  actionId?: string,
-  diagnostics?: WorkshopTavernFailureDiagnostics,
-): void {
-  if (isObject(error)) {
-    if (reportedFailures.has(error)) return;
-    reportedFailures.add(error);
-  }
+const deliverWorkshopTavernFailure = combineHostFailureReporters(
+  createConsoleHostFailureReporter('DaoYuan Workshop'),
+  (report) => reportWorkshopTavernErrorToSentry(report),
+);
 
-  try {
-    const correlation = actionId !== undefined && /^[a-zA-Z0-9_-]{8,128}$/u.test(actionId)
-      ? ` [actionId=${actionId}]` : '';
-    console.error(`[DaoYuan Workshop] Tavern ${operation} failed${correlation}`, error);
-  } catch {
-    // Diagnostics must not replace the already-handled Tavern failure.
+/**
+ * The single Tavern failure owner for the Workshop runtime: local console
+ * evidence, then consented Sentry delivery. Operation scopes report each
+ * failure once per root; separate roots that reach the same thrown object
+ * still deliver it once.
+ */
+export const workshopTavernFailureReporter: HostFailureReporter = (report) => {
+  if (isObject(report.error)) {
+    if (reportedFailures.has(report.error)) return;
+    reportedFailures.add(report.error);
   }
-  try {
-    reportWorkshopTavernErrorToSentry(operation, error, actionId, diagnostics);
-  } catch {
-    // Remote diagnostics must not replace the local failure or business result.
-  }
-}
+  deliverWorkshopTavernFailure(report);
+};

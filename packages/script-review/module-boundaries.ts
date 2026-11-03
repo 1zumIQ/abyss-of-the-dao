@@ -1,0 +1,95 @@
+import type { WorkspaceBoundaries } from '../../tooling/verification/module-boundaries/workspaces.ts';
+
+const root = 'packages/script-review/src';
+
+export default {
+  packageEntries: {
+    // Attempt and report contracts and the report view model are browser-safe;
+    // the report panel, analysis section and its data hooks are client code
+    // over them; attempt persistence, private report storage and the analysis
+    // Workflow core run on the server.
+    runtimeKind: (key) => key.startsWith('./domain') ? 'browser-safe'
+      : key.startsWith('./ui/') ? 'client'
+        : 'server',
+    toId: 'capability-directory',
+    // The script and report fixtures are test-support entries, which only unit tests may import.
+    skip: (key) => key.startsWith('./testing/'),
+    grouping: 'directory',
+    areaRoots: [`${root}/domain`, `${root}/server`, `${root}/ui`, `${root}/workflow`],
+  },
+  privateAreas: [
+    // The Sandbox image's Node runner, which runs the analysis tools; Workers never import it.
+    { id: 'script-review.sandbox', sourceRoot: `${root}/sandbox`, runtimeKind: 'build' },
+  ],
+  testSupportEntries: [
+    {
+      id: 'script-review.test.report-fixtures',
+      entryFile: 'packages/script-review/testing/report-fixtures.ts',
+      importPath: '@daoyuan/script-review/testing/report-fixtures',
+    },
+    {
+      id: 'script-review.test.script-fixtures',
+      entryFile: 'packages/script-review/testing/script-fixtures.ts',
+      importPath: '@daoyuan/script-review/testing/script-fixtures',
+    },
+  ],
+  allowedEdges: {
+    'script-review.domain': ['domain.mod-content'],
+    'script-review.server': [
+      'blob.workshop',
+      'blob.workshop.server',
+      // Unpublished package deletion schedules the report cleanup wake-up in its transaction.
+      'database.workshop.cleanup-outbox',
+      'database.workshop.contract',
+      'database.workshop.schema',
+      'domain.entry-content.facts',
+      'domain.submission',
+      'script-review.domain',
+      'workflow-dispatch',
+      // Analysis views and retries are gated by the actor's Script Review capability.
+      'workshop-governance.identity.domain',
+      'workshop-governance.identity.server',
+    ],
+    // Report prose goes through Registry's safe Markdown, as Review's script details do.
+    // The analysis section loads through the Workshop data plane and sends
+    // retries through its mutation client and high-risk confirmation.
+    'script-review.ui': [
+      'i18n.core',
+      'i18n.react',
+      'registry.ui',
+      'script-review.domain',
+      'ui.badge',
+      'ui.button',
+      'ui.checkbox',
+      'ui.code-block',
+      'ui.code-block-highlighter',
+      'ui.diagnostics',
+      'ui.help-hint',
+      'ui.loading-icon',
+      'ui.refresh-action-button',
+      'ui.tooltip',
+      'workshop-client.data',
+      'workshop-client.shell',
+    ],
+    'script-review.workflow': [
+      // Each stage step opens a Cloudflare span correlated by the attempt's identities.
+      'monitoring.tracing',
+      // The Tavern Helper module text that scans examine, as publishing validation reads it.
+      'rules.entry',
+      'script-review.domain',
+      'script-review.server',
+      'workshop-observability.server',
+    ],
+    'script-review.sandbox': ['script-review.workflow'],
+  },
+  entryFamilies: {
+    // The Workflow core's runner protocol is a current-only versioned Envelope.
+    'schema-entry-family': ['script-review.domain', 'script-review.server', 'script-review.workflow'],
+  },
+  // Analysis is advisory evidence beside human Review and never executes releases.
+  forbiddenImports: {
+    workspace: ['@daoyuan/publication', '@daoyuan/review', '@daoyuan/tavern-runtime'],
+  },
+  srcTopLevelRoots: [root],
+  strictSourceRoots: [root],
+} satisfies WorkspaceBoundaries;

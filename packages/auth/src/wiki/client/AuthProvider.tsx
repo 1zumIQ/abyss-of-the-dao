@@ -23,6 +23,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useEffectEvent,
   useMemo,
   useRef,
   useState,
@@ -272,6 +273,11 @@ export function AuthProvider({
   }, [session, snapshot.consumerAuthorizations]);
 
   useEffect(() => {
+    if (!session && snapshot.consumerAuthorizations.length === 0) return;
+    setSettingsError((current) => current === 'sessionTimeout' ? undefined : current);
+  }, [session, snapshot.consumerAuthorizations]);
+
+  useEffect(() => {
     facade.start();
     return () => {
       promptRequestGeneration.current += 1;
@@ -283,11 +289,13 @@ export function AuthProvider({
     if (!isEmbed) void facade.loadSession();
   }, [facade, isEmbed]);
 
+  const shouldReadSettings = useEffectEvent(() => settingsError !== 'sessionTimeout');
   useEffect(() => {
-    if (!settingsOpen) return;
+    if (!settingsOpen || !shouldReadSettings()) return;
     let active = true;
+    const generation = facade.getSnapshot().flow.generation;
     void facade.requireConsumer(WIKI_APPLAUSE_CONSUMER_POLICY_ID).then((result) => {
-      if (active && result.kind === 'failure') {
+      if (active && facade.getSnapshot().flow.generation === generation && result.kind === 'failure') {
         setSettingsError((current) => current ?? result.presentation.messageKey);
       }
     });
@@ -355,7 +363,7 @@ export function AuthProvider({
     if (isEmbed) return;
     dismissPrompt();
     setSettingsOpen(true);
-    if (!logoutFailed) setSettingsError(undefined);
+    if (!logoutFailed) setSettingsError((current) => current === 'sessionTimeout' ? current : undefined);
   }, [dismissPrompt, isEmbed, logoutFailed]);
 
   const startDiscordLogin = useCallback((

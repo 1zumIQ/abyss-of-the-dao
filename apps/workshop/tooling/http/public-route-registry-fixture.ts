@@ -1,3 +1,5 @@
+import { generateKeyPairSync, sign } from 'node:crypto';
+
 import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
 
 import {
@@ -110,16 +112,9 @@ Promise<SignedPublicRouteRegistryFixture> {
   ) {
     throw new TypeError('Directory fixture package count must be between 1 and 30');
   }
-  const keyPair = await globalThis.crypto.subtle.generateKey(
-    { name: 'Ed25519' },
-    true,
-    ['sign', 'verify'],
-  );
-  if (!('privateKey' in keyPair)) {
-    throw new TypeError('Expected an Ed25519 key pair');
-  }
+  const keyPair = generateKeyPairSync('ed25519');
   const rawPublicKey = new Uint8Array(
-    await globalThis.crypto.subtle.exportKey('raw', keyPair.publicKey),
+    keyPair.publicKey.export({ format: 'der', type: 'spki' }).subarray(-32),
   );
   const createdAtEpochMilliseconds = Date.now() - 60_000;
   const fixtureIdentity = new Date(
@@ -154,12 +149,10 @@ Promise<SignedPublicRouteRegistryFixture> {
       value: 'A'.repeat(86),
     },
   } as const;
-  const signature = new Uint8Array(await globalThis.crypto.subtle.sign(
-    { name: 'Ed25519' },
+  const signature = new Uint8Array(sign(
+    null,
+    createRegistrySnapshotProtectedSignatureBytesV1(unsignedDescriptor).bytes,
     keyPair.privateKey,
-    Uint8Array.from(
-      createRegistrySnapshotProtectedSignatureBytesV1(unsignedDescriptor).bytes,
-    ).buffer,
   ));
   const descriptorBytes = encodeRegistryCanonicalJson(
     registrySnapshotDescriptorWireSchemaV1,

@@ -17,6 +17,7 @@ import {
   type EmbedTheme,
 } from '@daoyuan/modal/embed/protocol/theme';
 import { createSillyTavernWorkshopAdapter } from '../adapters';
+import { projectWorkshopTavernRuntimeContent } from '../controller/inventory';
 import {
   WorkshopTavernController,
   WorkshopTavernRuntimeEntitiesInvalidError,
@@ -65,6 +66,10 @@ import {
   type WorkshopContentRuntime,
   type WorkshopCharacters,
 } from './content';
+import {
+  connectCharacterPoolPreparation,
+  type CharacterPoolPreparation,
+} from './character-pool-preparation';
 import { notifyWorkshopEntryIndexStateChanged } from './entry-index-state';
 import {
   DaoyuanWorkshopApiError,
@@ -72,11 +77,12 @@ import {
 } from './public-api';
 import {
   presentWorkshopTavernFailure,
-  reportWorkshopTavernFailure,
+  workshopTavernFailureReporter,
   WorkshopTavernRuntimeError,
   type WorkshopTavernFailurePresentation,
   type WorkshopTavernFailureOperation,
 } from './console-diagnostics';
+import { createHostOperationScope, type HostOperationScope } from '../host-operations/scope';
 import {
   configureWorkshopTavernSentryReporter,
   removeWorkshopTavernSentryBridge,
@@ -113,7 +119,8 @@ type ActiveSession = {
   recovery: SessionRecovery | null;
   retryTimer: ReturnType<typeof setTimeout> | null;
   deadlineTimer: ReturnType<typeof setTimeout> | null;
-  failureReported: boolean;
+  /** Reports the connection's first failure; later failures are its consequences. */
+  connection: HostOperationScope;
 };
 
 type SessionRecovery = Readonly<{
@@ -130,6 +137,8 @@ type MutationLatch = Readonly<{
   session: ActiveSession;
   actionId: string;
   terminal: ApplyTerminal | null;
+  acknowledged: boolean;
+  contentSeeded: boolean;
 }>;
 
 type DeferredBridge = Readonly<{ bridge: unknown }>;
@@ -142,6 +151,11 @@ type ContentRuntimeAttemptResult =
 
 type ContentRuntimeAttempt = Readonly<{
   completion: Promise<ContentRuntimeAttemptResult>;
+  /** Owns the attempt's reads; superseding the attempt ends it. */
+  operation: HostOperationScope;
+  /** An attempt that reads content; an invalidation placeholder does not. */
+  reads: boolean;
+  readonly settled: boolean;
   settle(result: ContentRuntimeAttemptResult): void;
 }>;
 
@@ -185,6 +199,7 @@ type HostState = {
   contentRefreshPending: boolean;
   contentWorldbookNames: readonly string[] | null;
   stopCharacterRefresh: (() => void) | null;
+  characterPoolPreparation: CharacterPoolPreparation | null;
   disposed: boolean;
 };
 
@@ -581,6 +596,7 @@ function disposeExternalAuthBridge(session: ActiveSession): void {
 
 function disposeSession(session: ActiveSession): void {
   setWorkshopTavernReportingConsent(false);
+  session.connection.end('disposed');
   if (session.retryTimer !== null) clearTimeout(session.retryTimer);
   if (session.deadlineTimer !== null) clearTimeout(session.deadlineTimer);
   disposeExternalAuthBridge(session);
@@ -605,8 +621,10 @@ function terminateSession(state: HostState, reason: 'closed' | 'reloaded'): void
 }
 
 function closeModal(state: HostState): void {
-  if (!state.modal || !state.dismissible || state.mutation !== null) return;
-  terminateSession(state, 'closed');
+  if (!state.modal || !state.dismissible) return;
+  // An acknowledged failure may be hidden while its host call still settles.
+  // Keep that session and writer alive; reopening cannot start a second one.
+  if (state.mutation === null) terminateSession(state, 'closed');
   state.modal.root.hidden = true;
   state.opener?.focus();
   state.opener = null;
@@ -681,13 +699,13 @@ function updateDismissibilityControls(
   state.dismissible = dismissible;
   if (!state.modal) return;
   state.modal.closeButton.disabled = !dismissible;
-  state.modal.reloadButton.disabled = !dismissible;
+  state.modal.reloadButton.disabled = !dismissible || state.mutation !== null;
 }
 
 function setDismissible(state: HostState, dismissible: boolean): void {
   updateDismissibilityControls(
     state,
-    dismissible && state.mutation === null,
+    dismissible && (state.mutation === null || state.mutation.acknowledged),
   );
   postModalState(state);
 }
@@ -784,18 +802,31 @@ function enterSessionRecovery(
   session.recovery = recovery;
   disposeExternalAuthBridge(session);
   isolateFrame(session.iframe);
-  setDismissible(state, state.mutation === null);
+  setDismissible(state, true);
   if (state.modal) {
     showRecovery(state.modal, recovery.message, recovery.reloadLabel);
   }
 }
 
-function createContentRuntimeAttempt(): ContentRuntimeAttempt {
-  let settle = (_result: ContentRuntimeAttemptResult): void => undefined;
-  const completion = new Promise<ContentRuntimeAttemptResult>((resolve) => {
-    settle = resolve;
+function createContentRuntimeAttempt(reads = false): ContentRuntimeAttempt {
+  let resolve = (_result: ContentRuntimeAttemptResult): void => undefined;
+  const completion = new Promise<ContentRuntimeAttemptResult>((settle) => {
+    resolve = settle;
   });
-  return Object.freeze({ completion, settle });
+  let settled = false;
+  return Object.freeze({
+    completion,
+    operation: createHostOperationScope({
+      operation: 'content runtime refresh',
+      reporter: workshopTavernFailureReporter,
+    }),
+    reads,
+    get settled() { return settled; },
+    settle: (result: ContentRuntimeAttemptResult) => {
+      settled = true;
+      resolve(result);
+    },
+  });
 }
 
 function entryIndexStateKey(result: ContentRuntimeAttemptResult): string | null {
@@ -825,13 +856,21 @@ function settleContentRuntimeAttempt(
   notifyWorkshopEntryIndexStateChanged();
 }
 
-function beginContentRuntimeAttempt(state: HostState): ContentRuntimeAttempt {
+function beginContentRuntimeAttempt(state: HostState, reads = false): ContentRuntimeAttempt {
   const previous = state.contentRuntimeAttempt;
-  const attempt = createContentRuntimeAttempt();
+  const attempt = createContentRuntimeAttempt(reads);
   state.contentRuntimeAttempt = attempt;
   state.contentRuntime.clear();
+  // A superseded read must not keep its HTTP requests alive beside the new one.
+  previous.operation.end('superseded');
   previous.settle(Object.freeze({ status: 'superseded' }));
   return attempt;
+}
+
+/** The attempt whose read is still running, which a refresh for the same target joins. */
+function runningContentRead(state: HostState): ContentRuntimeAttempt | null {
+  const attempt = state.contentRuntimeAttempt;
+  return attempt.reads && !attempt.settled && !attempt.operation.ended ? attempt : null;
 }
 
 function stopContentRuntimeRefresh(state: HostState): void {
@@ -841,6 +880,8 @@ function stopContentRuntimeRefresh(state: HostState): void {
     // Publishing must still fail closed if a stale bridge cannot unsubscribe.
   }
   state.stopCharacterRefresh = null;
+  state.characterPoolPreparation?.stop();
+  state.characterPoolPreparation = null;
 }
 
 function clearContentRuntimeSnapshot(state: HostState): void {
@@ -859,13 +900,13 @@ function activateBridge(state: HostState, bridge: unknown): void {
   state.bridge = bridge;
   state.generation += 1;
   try {
-    const requestRefresh = () => {
+    const requestRefresh = (target: ContentRefreshTarget) => {
       const mutation = state.mutation;
       if (mutation !== null) {
         if (!state.contentRefreshPending) {
           state.contentRefreshPending = true;
           if (
-            mutation.terminal !== null
+            (mutation.terminal !== null || mutation.contentSeeded)
             && state.deferredBridge === null
           ) {
             invalidateContentRuntimeSnapshot(state);
@@ -873,27 +914,24 @@ function activateBridge(state: HostState, bridge: unknown): void {
         }
         return;
       }
-      refreshContentRuntimeInBackground(state);
+      refreshContentRuntimeInBackground(state, target);
     };
     const lifecycle = lifecycleBridge(bridge);
     const subscriptions = [lifecycle.onChatChanged(() => {
       state.contentWorldbookNames = null;
-      requestRefresh();
+      requestRefresh('changed');
     })];
     state.stopCharacterRefresh = () => subscriptions.forEach((subscription) => subscription.stop());
     if (lifecycle.onWorldbookChanged) {
       subscriptions.push(lifecycle.onWorldbookChanged((name) => {
         if (typeof name !== 'string') return;
         if (state.contentWorldbookNames?.includes(name) === false) return;
-        requestRefresh();
+        requestRefresh('same');
       }));
     }
   } catch (error) {
     stopContentRuntimeRefresh(state);
-    reportWorkshopTavernFailure(
-      'content runtime lifecycle subscription',
-      error,
-    );
+    failHostOperation('content runtime lifecycle subscription', error);
     const attempt = beginContentRuntimeAttempt(state);
     settleContentRuntimeAttempt(
       state,
@@ -902,17 +940,47 @@ function activateBridge(state: HostState, bridge: unknown): void {
     );
     return;
   }
-  refreshContentRuntimeInBackground(state);
+  try {
+    state.characterPoolPreparation = connectCharacterPoolPreparation(
+      bridge,
+      (seed) => selectCharacters(
+        state,
+        () => state.contentRuntime.characters.randLegacy(seed),
+      ),
+      (names) => state.contentRuntime.scanTerms(names),
+      (error) => failHostOperation('character pool preparation', error),
+    );
+  } catch (error) {
+    // Generations keep the unprepared behavior; content remains available.
+    failHostOperation('character pool preparation', error);
+  }
+  refreshContentRuntimeInBackground(state, 'changed');
 }
 
-async function refreshContentRuntime(state: HostState): Promise<void> {
+/** A failure outside any longer-lived operation: it is its own root, reported once. */
+function failHostOperation(operation: WorkshopTavernFailureOperation, error: unknown): void {
+  createHostOperationScope({ operation, reporter: workshopTavernFailureReporter }).fail(error);
+}
+
+/**
+ * `same` asks for fresh content of the current chat; it joins a read already
+ * running, which settles with what the host held when it read, and schedules
+ * no follow-up. `changed` means the chat or bridge changed, which makes any
+ * running read obsolete, so it is superseded.
+ */
+type ContentRefreshTarget = 'same' | 'changed';
+
+async function refreshContentRuntime(state: HostState, target: ContentRefreshTarget): Promise<void> {
   if (state.disposed) return;
-  const attempt = beginContentRuntimeAttempt(state);
+  if (target === 'same' && runningContentRead(state) !== null) return;
+  const attempt = beginContentRuntimeAttempt(state, true);
+  const { operation } = attempt;
   let content: WorkshopTavernRuntimeContent;
   try {
     const adapter = createSillyTavernWorkshopAdapter(state.bridge);
-    content = await readWorkshopTavernRuntimeContent(adapter);
+    content = await readWorkshopTavernRuntimeContent(adapter, operation.signal);
   } catch (error) {
+    // A superseded attempt ended its operation; its interrupted reads are expected.
     if (attempt !== state.contentRuntimeAttempt) return;
     state.contentRuntime.clear();
     if (error instanceof WorkshopTavernRuntimeEntitiesInvalidError) {
@@ -921,6 +989,7 @@ async function refreshContentRuntime(state: HostState): Promise<void> {
         attempt,
         Object.freeze({ status: 'invalid' }),
       );
+      operation.end();
       return;
     }
     settleContentRuntimeAttempt(
@@ -928,14 +997,25 @@ async function refreshContentRuntime(state: HostState): Promise<void> {
       attempt,
       Object.freeze({ status: 'read-failed' }),
     );
-    throw error;
+    operation.fail(error);
+    return;
   }
   if (attempt !== state.contentRuntimeAttempt) return;
+  publishContentRuntime(state, attempt, content);
+}
+
+function publishContentRuntime(
+  state: HostState,
+  attempt: ContentRuntimeAttempt,
+  content: WorkshopTavernRuntimeContent,
+): boolean {
+  const { operation } = attempt;
   try {
     const snapshot = state.contentRuntime.replaceContent(
       content.entities,
       state.registration.workshopOrigin,
       content.enabledBuiltinEntryUids,
+      content.builtinPrimaryKeys,
     );
     state.contentWorldbookNames = content.worldbookNames;
     settleContentRuntimeAttempt(
@@ -943,22 +1023,45 @@ async function refreshContentRuntime(state: HostState): Promise<void> {
       attempt,
       Object.freeze({ status: 'available', snapshot }),
     );
+    operation.end();
+    return true;
   } catch (error) {
-    if (attempt !== state.contentRuntimeAttempt) return;
+    if (attempt !== state.contentRuntimeAttempt) return false;
     state.contentRuntime.clear();
     settleContentRuntimeAttempt(
       state,
       attempt,
       Object.freeze({ status: 'invalid' }),
     );
-    throw error;
+    operation.fail(error);
+    return false;
   }
 }
 
-function refreshContentRuntimeInBackground(state: HostState): void {
-  void refreshContentRuntime(state).catch((error: unknown) => {
-    reportWorkshopTavernFailure('content runtime refresh', error);
+function refreshContentRuntimeInBackground(
+  state: HostState,
+  target: ContentRefreshTarget = 'same',
+): void {
+  void refreshContentRuntime(state, target).catch((error: unknown) => {
+    // Reached only by a failure outside the attempt's own handling.
+    failHostOperation('content runtime refresh', error);
   });
+}
+
+/** Runs a selection against the current available content snapshot. */
+async function selectCharacters<T>(
+  state: HostState,
+  select: () => Promise<T>,
+): Promise<T | null> {
+  for (;;) {
+    if (state.disposed) return null;
+    const attempt = state.contentRuntimeAttempt;
+    const result = await attempt.completion;
+    if (attempt !== state.contentRuntimeAttempt) continue;
+    if (result.status !== 'available') return null;
+    const selected = await select();
+    if (attempt === state.contentRuntimeAttempt) return selected;
+  }
 }
 
 async function awaitCurrentContentRuntimeResult(
@@ -1057,6 +1160,8 @@ function updateApplyState(
           session,
           actionId: message.actionId,
           terminal: null,
+          acknowledged: false,
+          contentSeeded: false,
         });
         if (message.state === 'mutating') {
           invalidateContentRuntimeSnapshot(state);
@@ -1099,12 +1204,20 @@ function updateApplyState(
           ...mutation,
           terminal: preserveApplyTerminal(message),
         });
-        if (state.deferredBridge === null) {
+        if (message.type === 'failure' && message.diagnostic?.stage === 'apply-write'
+          && message.diagnostic.reason === 'host-operation-timeout') {
+          state.contentRefreshPending = true;
+        } else if (message.type === 'result' && state.contentRefreshPending) {
+          // An event during/after durable readback is not covered by its seed.
+          // Wait for the writer's idle/ACK release before reading again.
+        } else if (state.deferredBridge === null && !(
+          message.type === 'result' && mutation.contentSeeded
+        )) {
           state.contentRefreshPending = false;
-          refreshContentRuntimeInBackground(state);
+          refreshContentRuntimeInBackground(state, 'changed');
         }
       }
-      updateDismissibilityControls(state, false);
+      setDismissible(state, true);
       return 'mutation-terminal';
     }
     setDismissible(state, true);
@@ -1132,14 +1245,27 @@ function finishMutationTerminal(
     || mutation.session !== session
     || mutation.actionId !== actionId
     || mutation.terminal === null
+    || mutation.acknowledged
   ) {
     return;
   }
+  // ACK ends presentation, not the lifetime of an unconfirmed host write.
+  // Closing only hides the frame until the owning controller queue settles.
+  const acknowledged = Object.freeze({ ...mutation, acknowledged: true });
+  state.mutation = acknowledged;
+  setDismissible(state, true);
+  if (session.retryTimer !== null) clearTimeout(session.retryTimer);
+  session.retryTimer = null;
+  void session.attempt!.controller.whenIdle().then(() => {
+    if (state.mutation !== acknowledged) return;
+    releaseMutationTerminal(state, session);
+  });
+}
+
+function releaseMutationTerminal(state: HostState, session: ActiveSession): void {
   state.mutation = null;
   const contentRefreshPending = state.contentRefreshPending;
   state.contentRefreshPending = false;
-  if (session.retryTimer !== null) clearTimeout(session.retryTimer);
-  session.retryTimer = null;
   if (state.disposed) {
     finishRuntimeDisposal(state);
     return;
@@ -1149,13 +1275,14 @@ function finishMutationTerminal(
     updateDismissibilityControls(state, true);
     finishSessionRecovery(state, session);
     if (contentRefreshPending && !refreshCoveredByDeferredBridge) {
-      refreshContentRuntimeInBackground(state);
+      refreshContentRuntimeInBackground(state, 'changed');
     }
     return;
   }
   setDismissible(state, true);
+  if (state.modal?.root.hidden) terminateSession(state, 'closed');
   if (contentRefreshPending) {
-    refreshContentRuntimeInBackground(state);
+    refreshContentRuntimeInBackground(state, 'changed');
   }
 }
 
@@ -1204,6 +1331,7 @@ function scheduleTerminalReplay(
     state.active !== session
     || mutation?.session !== session
     || mutation.terminal === null
+    || mutation.acknowledged
   ) {
     return;
   }
@@ -1372,9 +1500,9 @@ function failConnection(
   error: unknown,
 ): void {
   if (state.active !== session) return;
-  if (!session.failureReported) {
-    session.failureReported = true;
-    reportWorkshopTavernFailure(operation, error);
+  if (!session.connection.ended) {
+    session.connection.child(operation).fail(error);
+    session.connection.end('completed');
   }
   if (state.mutation?.session === session) {
     session.phase = 'mutation-settling';
@@ -1463,6 +1591,43 @@ function startConnectionAttempt(state: HostState, session: ActiveSession): void 
       sessionNonce,
       releaseId: state.registration.releaseId,
       generation: state.generation,
+      onApplyReadbackStarted: () => {
+        const mutation = state.mutation;
+        if (
+          state.disposed || state.active !== session
+          || session.generation !== state.generation
+          || session.attempt?.controller !== controller
+          || mutation?.session !== session || mutation.terminal !== null
+          || state.deferredBridge !== null
+        ) return;
+        // The new durable scope covers saves that happened before it began.
+        state.contentRefreshPending = false;
+        // Readback may discover a newly created/bound book. Until publication,
+        // saves of that book must not be filtered against the previous bindings.
+        state.contentWorldbookNames = null;
+        state.mutation = Object.freeze({ ...mutation, contentSeeded: false });
+      },
+      onApplySucceeded: async (capture) => {
+        const mutation = state.mutation;
+        if (
+          state.disposed || state.active !== session
+          || session.generation !== state.generation
+          || session.attempt?.controller !== controller
+          || mutation?.session !== session || mutation.terminal !== null
+          || state.deferredBridge !== null || state.contentRefreshPending
+        ) return;
+        // Keep projection/publication synchronous: result delivery uses this flag.
+        const content = projectWorkshopTavernRuntimeContent(capture);
+        const attempt = beginContentRuntimeAttempt(state);
+        if (publishContentRuntime(state, attempt, content) && state.mutation === mutation) {
+          if (state.contentRefreshPending) {
+            // Entry-index listeners may synchronously invalidate publication.
+            invalidateContentRuntimeSnapshot(state);
+          } else {
+            state.mutation = Object.freeze({ ...mutation, contentSeeded: true });
+          }
+        }
+      },
     });
   } catch (error) {
     portChannel.port1.close();
@@ -1752,7 +1917,10 @@ function startSession(state: HostState): void {
     recovery: null,
     retryTimer: null,
     deadlineTimer: null,
-    failureReported: false,
+    connection: createHostOperationScope({
+      operation: 'connection',
+      reporter: workshopTavernFailureReporter,
+    }),
   };
   state.active = session;
   startSessionDeadline(state, session, 'frame loading');
@@ -1840,20 +2008,12 @@ function createRuntime(
     }
     throw new DaoyuanWorkshopApiError('WORKSHOP_API_STALE');
   }
-  async function selectCharacters<T>(select: () => Promise<T>): Promise<T | null> {
-    for (;;) {
-      if (state.disposed) return null;
-      const attempt = state.contentRuntimeAttempt;
-      const result = await attempt.completion;
-      if (attempt !== state.contentRuntimeAttempt) continue;
-      if (result.status !== 'available') return null;
-      const selected = await select();
-      if (attempt === state.contentRuntimeAttempt) return selected;
-    }
-  }
   const characters: WorkshopCharacters = Object.freeze({
-    rand: (seed) => selectCharacters(() => contentRuntime.characters.rand(seed)),
-    randLegacy: (seed) => selectCharacters(() => contentRuntime.characters.randLegacy(seed)),
+    rand: (seed) => selectCharacters(state, () => contentRuntime.characters.rand(seed)),
+    // A prepared generation keeps the names its World Info scan already saw,
+    // even when the turn or the content snapshot changes before replacement.
+    randLegacy: async (seed) => state.characterPoolPreparation?.retained(seed)
+      ?? selectCharacters(state, () => contentRuntime.characters.randLegacy(seed)),
   });
   const publicApi = createDaoyuanWorkshopPublicApi({
     open,
@@ -1882,6 +2042,7 @@ function createRuntime(
     contentRefreshPending: false,
     contentWorldbookNames: null,
     stopCharacterRefresh: null,
+    characterPoolPreparation: null,
     disposed: false,
   };
   const revokeOnPageHide = (): void => {

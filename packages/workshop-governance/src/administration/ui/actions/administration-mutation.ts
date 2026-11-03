@@ -1,6 +1,4 @@
 'use client';
-import type { Locale } from '@daoyuan/i18n/core';
-import { useLocale } from '@daoyuan/i18n/react';
 import { useRef, useState } from 'react';
 import { v7 as uuidV7 } from 'uuid';
 
@@ -14,17 +12,17 @@ export type AdministrationMutationOutcome<Result> =
   /** `reloaded` settles once the read model refresh finishes. */
   | Readonly<{ status: 'committed'; value: Result; reloaded: Promise<boolean> }>
   /** The server state moved; the read model is reloading for reconfirmation. */
-  | Readonly<{ status: 'reconciling'; message: string; error: unknown }>
+  | Readonly<{ status: 'reconciling'; error: unknown }>
   | Readonly<{ status: 'failed'; error: unknown }>;
 
-function reconciliationMessage(error: unknown, locale: Locale): string | null {
+function reconciliationError(error: unknown): boolean {
   if (
     error instanceof WorkshopMutationError
     && error.code === WORKSHOP_MUTATION_OUTCOME_MISMATCH
   ) {
-    return error.message;
+    return true;
   }
-  return administrationConflictPresentation(error, locale)?.message ?? null;
+  return administrationConflictPresentation(error) !== null;
 }
 
 /**
@@ -36,7 +34,6 @@ function reconciliationMessage(error: unknown, locale: Locale): string | null {
 export function useAdministrationMutation(
   onReadModelChanged?: () => void | Promise<unknown>,
 ) {
-  const { locale } = useLocale();
   const identity = useRef<Readonly<{ fingerprint: string; mutationId: string }> | null>(null);
   const inFlight = useRef(false);
   const [pending, setPending] = useState(false);
@@ -69,13 +66,12 @@ export function useAdministrationMutation(
       if (!(error instanceof WorkshopMutationError && error.outcomeUnknown)) {
         identity.current = null;
       }
-      const message = reconciliationMessage(error, locale);
-      if (message === null) {
+      if (!reconciliationError(error)) {
         release();
         return { status: 'failed', error };
       }
       void reload();
-      return { status: 'reconciling', message, error };
+      return { status: 'reconciling', error };
     }
   }
 

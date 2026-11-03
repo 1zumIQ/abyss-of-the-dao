@@ -53,6 +53,7 @@ import {
 import { hashPersistedReviewEnvelope } from './canonical';
 import type {
   ReviewPersistenceResult,
+  ReviewSubmissionAccessRead,
   ReviewSubmissionRead,
   WorkshopReviewReadPersistence,
 } from './persistence';
@@ -113,6 +114,59 @@ async function readReviewSubmissionContextRows(
     submittedAt: submission.submittedAt.toISOString(),
     ...row,
   };
+}
+
+const reviewSubmissionAccessIdentitySchema = reviewSubmissionLineageSchemaV1.pick({
+  submissionId: true,
+  snapshotHash: true,
+});
+
+/**
+ * Joins the same rows as `readReviewSubmissionContextRows` (lineage, live
+ * package and its version workflow) but selects only the visibility facts,
+ * never the content, report or snapshot envelopes.
+ */
+async function readSubmissionAccess(
+  transaction: WorkshopDatabaseTransaction,
+  submissionId: string,
+): Promise<ReviewPersistenceResult<ReviewSubmissionAccessRead>> {
+  const [row] = await transaction.select({
+    submissionId: workshopSubmissions.submissionId,
+    snapshotHash: workshopValidationSnapshots.snapshotHash,
+    packageType: workshopPackages.type,
+  }).from(workshopSubmissions).innerJoin(
+    workshopValidationRuns,
+    eq(workshopValidationRuns.validationRunId, workshopSubmissions.validationRunId),
+  ).innerJoin(
+    workshopValidationSnapshots,
+    eq(workshopValidationSnapshots.snapshotId, workshopValidationRuns.snapshotId),
+  ).innerJoin(
+    workshopPackages,
+    eq(workshopPackages.packageRecordId, workshopSubmissions.packageRecordId),
+  ).innerJoin(
+    workshopPackageVersionWorkflows,
+    and(
+      eq(workshopPackageVersionWorkflows.workItemId, workshopSubmissions.workItemId),
+      eq(
+        workshopPackageVersionWorkflows.packageRecordId,
+        workshopPackages.packageRecordId,
+      ),
+    ),
+  ).where(and(
+    eq(workshopSubmissions.submissionId, submissionId),
+    isNull(workshopPackages.deletedAt),
+  ));
+  if (!row) return reviewPersistenceFailure('SUBMISSION_NOT_FOUND');
+  const identity = reviewSubmissionAccessIdentitySchema.safeParse({
+    submissionId: row.submissionId,
+    snapshotHash: row.snapshotHash,
+  });
+  if (!identity.success) {
+    return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED', identity.error);
+  }
+  return reviewPersistenceSuccess(Object.freeze({
+    queueItem: Object.freeze({ ...identity.data, packageType: row.packageType }),
+  }));
 }
 
 function submissionLineage(row: SubmissionRow): ReviewSubmissionLineageV1 | null {
@@ -517,5 +571,6 @@ WorkshopReviewReadPersistence<WorkshopDatabaseTransaction> {
       }
       return projectPersistedReviewSubmission(transaction, context);
     },
+    readSubmissionAccess,
   });
 }

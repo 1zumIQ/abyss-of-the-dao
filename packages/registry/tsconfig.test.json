@@ -13,7 +13,9 @@
     "src/**/*.test.ts",
     "src/**/*.test.tsx",
     "src/**/*.bench.ts",
-    "testing"
+    "testing",
+    "e2e",
+    "playwright.config.ts"
   ],
   "exclude": []
 }

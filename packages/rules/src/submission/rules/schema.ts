@@ -12,7 +12,7 @@ import {
   type ValidationRuleFindingV1,
 } from '@daoyuan/rules/findings';
 import {
-  type ValidationSnapshotDataV2,
+  type ValidationSnapshotDataV3,
 } from '@daoyuan/domain/submission/validation-snapshot';
 
 import { ruleFinding } from '../findings';
@@ -24,7 +24,7 @@ function ownedBySchemaRule(path: readonly PropertyKey[]): boolean {
   return true;
 }
 
-export const submissionSchemaRule = defineRule<ValidationSnapshotDataV2, ValidationRuleFindingV1>({
+export const submissionSchemaRule = defineRule<ValidationSnapshotDataV3, ValidationRuleFindingV1>({
   ruleId: 'submission.schema',
   ruleVersion: '3',
   target: 'snapshot',

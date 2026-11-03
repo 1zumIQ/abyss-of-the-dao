@@ -8,13 +8,14 @@ import { Button } from '@daoyuan/ui/button';
 
 import type {
   ReviewDecisionTransportV2,
-  ReviewSubmissionSectionTransportV2,
+  ReviewSubmissionSectionTransport,
 } from '@daoyuan/review/domain';
 import {
   ReviewSectionLink,
   type ReviewSectionSelect,
 } from '../review-section-link';
 
+import { reviewDecisionBadgeVariant } from './decision-badge';
 import { formatWorkshopDate } from './format';
 import { LocatorLink } from './LocatorLink';
 import { ReviewSection, type ReviewSectionVariant } from './ReviewSection';
@@ -22,7 +23,7 @@ import { ReviewSection, type ReviewSectionVariant } from './ReviewSection';
 export interface DecisionResultProps {
   decision: ReviewDecisionTransportV2;
   feedback?: Extract<
-    ReviewSubmissionSectionTransportV2,
+    ReviewSubmissionSectionTransport,
     { kind: 'feedback' }
   > | null;
   submissionId: string;
@@ -46,7 +47,7 @@ export function DecisionResult({
   return (
     <ReviewSection
       actions={(
-        <Badge variant={approved ? 'success' : 'destructive'}>
+        <Badge variant={reviewDecisionBadgeVariant(decision.outcome)}>
           {approved ? translateCopy("reviewdecision.approved") : translateCopy("reviewdecision.rejected")}
         </Badge>
       )}

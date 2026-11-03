@@ -2,7 +2,13 @@ import { strict as assert } from 'node:assert';
 
 import { createBlankAuthoringDraft } from '@daoyuan/editor/domain/blank-draft';
 import { createDraftEntry } from '@daoyuan/editor/domain/entry-mutations';
-import { applyAuthoringDraftSlice, applyAuthoringDraftSlices, type AuthoringDraftSliceAddressV2 } from '@daoyuan/domain/mod-content/draft-slices';
+import {
+  applyAuthoringDraftSlice,
+  applyAuthoringDraftSlices,
+  authoringDraftSliceData,
+  readAuthoringDraftSlice,
+  type AuthoringDraftSliceAddressV2,
+} from '@daoyuan/domain/mod-content/draft-slices';
 import { materializeAuthoringDraftFromStorage, encodeAuthoringDraftSliceForStorage } from '@daoyuan/editor/drafts/draft-slice-storage';
 import { encodeValidatedAuthoringDraftForStorage } from '@daoyuan/editor/drafts/draft-storage';
 
@@ -17,7 +23,7 @@ const template = createDraftEntry(base, { type: 'worldbook', label: 'Entry' }, {
 }).draft.entries[id(1)];
 if (!template || template.type !== 'worldbook') throw new Error('Expected a Worldbook fixture');
 const slices = Array.from({ length: count }, (_, index) => ({
-  kind: 'entry' as const, itemKey: id(index + 1), present: true as const,
+  kind: 'entry' as const, itemKey: id(index + 1), present: true as const, contentVersion: base.contentVersion,
   value: {
     ...template,
     content: { ...template.content, worldbook: { ...template.content.worldbook, id: index } },
@@ -47,19 +53,15 @@ profile('bulk-slice-overlay', bulk);
 const finalDraft = { ...bulk(), ordering: { ...base.ordering, worldbookOrder: slices.map((slice) => slice.itemKey) } };
 const encodedBase = encodeValidatedAuthoringDraftForStorage(base);
 const encodedFinal = encodeValidatedAuthoringDraftForStorage(finalDraft);
-const addressed: Array<{ address: AuthoringDraftSliceAddressV2; value: unknown }> = [
-  ...slices.map((slice) => ({ address: { kind: slice.kind, itemKey: slice.itemKey }, value: slice.value })),
+const addressed: Array<{ address: AuthoringDraftSliceAddressV2; data: ReturnType<typeof authoringDraftSliceData> }> = [
+  ...slices.map((slice) => ({ address: { kind: slice.kind, itemKey: slice.itemKey }, data: authoringDraftSliceData(slice) })),
   {
     address: { kind: 'ordering' as const, itemKey: '' },
-    value: {
-      worldbookOrder: finalDraft.ordering.worldbookOrder,
-      regexOrder: finalDraft.ordering.regexOrder,
-      styleOrder: finalDraft.ordering.styleOrder,
-    },
+    data: readAuthoringDraftSlice(finalDraft, { kind: 'ordering', itemKey: '' }),
   },
 ];
-const persisted = addressed.map(({ address, value }) => {
-  const encoded = encodeAuthoringDraftSliceForStorage(address, { present: true, value });
+const persisted = addressed.map(({ address, data }) => {
+  const encoded = encodeAuthoringDraftSliceForStorage(address, data);
   return {
     draftRevision: 1, ...address,
     valueEnvelope: encoded.envelope, valueHash: encoded.contentHash, valueBytes: encoded.payloadBytes,

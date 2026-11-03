@@ -12,13 +12,18 @@ readonly daoyuan_rust_target="wasm32-unknown-unknown"
 # v2-ts, TauriTavern docs-refresh) that never exist on the remote, so the
 # entries below pin the closest upstream line instead (Daoyuan v2, TauriTavern
 # main). third-party/ is gitignored, so a fresh worktree has nothing to copy
-# from git.
+# from git. See docs/development/third-party.md for purposes and maintenance.
 readonly -a daoyuan_third_party=(
   'Daoyuan git@github-new:YttriumCarbide/Daoyuan.git v2'
   'JS-Slash-Runner https://github.com/N0VI028/JS-Slash-Runner.git main'
   'SillyTavern https://github.com/SillyTavern/SillyTavern.git release'
+  'ST-Prompt-Template https://github.com/zonde306/ST-Prompt-Template.git main'
   'TauriTavern https://github.com/Darkatse/TauriTavern.git main'
 )
+
+# The private review SDK, cloned with the GitHub CLI's credentials. Only publishing
+# it needs a checkout, so a machine without access warns instead of failing setup.
+readonly daoyuan_review_sdk='daoyuan-review-sdk https://github.com/kyriwebblight/daoyuan-review-sdk.git main'
 
 daoyuan_log() {
   printf '[codex-setup] %s\n' "$*"
@@ -174,8 +179,24 @@ daoyuan_ensure_third_party() {
   done
 }
 
+daoyuan_ensure_review_sdk() {
+  local dir url branch
+  read -r dir url branch <<< "$daoyuan_review_sdk"
+  if [[ -d "$daoyuan_repo_root/third-party/$dir/.git" ]]; then
+    daoyuan_log "reusing third-party/$dir"
+  elif [[ -e "$daoyuan_repo_root/third-party/$dir" ]]; then
+    daoyuan_fail "third-party/$dir exists but is not a Git checkout; remove it and rerun"
+  elif git -c credential.helper= -c 'credential.helper=!gh auth git-credential' clone --single-branch --branch "$branch" \
+    "$url" "$daoyuan_repo_root/third-party/$dir"; then
+    daoyuan_log "cloned third-party/$dir ($branch)"
+  else
+    daoyuan_log "skipping third-party/$dir: no access to $url"
+  fi
+}
+
 daoyuan_log 'ensuring third-party local runtimes'
 daoyuan_ensure_third_party
+daoyuan_ensure_review_sdk
 
 daoyuan_require_command rustup
 daoyuan_log "ensuring Rust $daoyuan_rust_toolchain and Workshop WASM tooling"

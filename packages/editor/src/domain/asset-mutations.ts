@@ -2,11 +2,8 @@ import { createEnvelopeSchema } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
 import { WORKSHOP_COVER_ASSET_PATH } from '@daoyuan/domain/assets';
-import {
-  assetIdSchema,
-  assetPathSchemaV1,
-  type ReadonlyAuthoringDraftDataV2,
-} from '@daoyuan/domain/mod-content';
+import { assetIdSchema, assetPathSchemaV1, type ReadonlyAuthoringDraftData } from '@daoyuan/domain/mod-content';
+import { isWorkshopEntityEntry } from '@daoyuan/domain/entry-content/facts';
 
 import {
   WorkshopAuthoringCommandSchemaVersion,
@@ -87,11 +84,11 @@ type RewrittenDraftAssetReferences = Readonly<{
 }>;
 
 function withRewrittenReferences(
-  draft: ReadonlyAuthoringDraftDataV2,
+  draft: ReadonlyAuthoringDraftData,
   references: RewrittenDraftAssetReferences,
-): ReadonlyAuthoringDraftDataV2 {
+): ReadonlyAuthoringDraftData {
   const entityEntries = Object.entries(draft.entries)
-    .filter(([, entry]) => entry.type !== 'regex');
+    .filter(([, entry]) => isWorkshopEntityEntry(entry));
   if (
     entityEntries.length !== Object.keys(references.entryContents).length
     || entityEntries.some(([entryId]) => !(entryId in references.entryContents))
@@ -103,7 +100,7 @@ function withRewrittenReferences(
   }
   const entries = { ...draft.entries };
   for (const [entryId, entry] of entityEntries) {
-    if (entry.type === 'regex') continue;
+    if (!isWorkshopEntityEntry(entry)) continue;
     const content = references.entryContents[entryId];
     if (content === undefined || content === entry.content.worldbook.content) continue;
     entries[entryId] = {
@@ -123,11 +120,11 @@ function withRewrittenReferences(
 }
 
 export function renameDraftAsset(
-  current: ReadonlyAuthoringDraftDataV2,
+  current: ReadonlyAuthoringDraftData,
   assetId: string,
   path: string,
   references: RewrittenDraftAssetReferences,
-): ReadonlyAuthoringDraftDataV2 {
+): ReadonlyAuthoringDraftData {
   const asset = current.assets[assetId];
   if (!asset) {
     throw new WorkshopAuthoringError('ASSET_NOT_FOUND', 'The Draft asset does not exist');
@@ -162,27 +159,27 @@ export function renameDraftAsset(
 }
 
 export function deleteDraftAsset(
-  current: ReadonlyAuthoringDraftDataV2,
+  current: ReadonlyAuthoringDraftData,
   assetId: string,
   references: RewrittenDraftAssetReferences,
-): ReadonlyAuthoringDraftDataV2 {
+): ReadonlyAuthoringDraftData {
   return deleteDraftAssetWithScope(current, assetId, references, false);
 }
 
 export function deleteDraftCover(
-  current: ReadonlyAuthoringDraftDataV2,
+  current: ReadonlyAuthoringDraftData,
   assetId: string,
   references: RewrittenDraftAssetReferences,
-): ReadonlyAuthoringDraftDataV2 {
+): ReadonlyAuthoringDraftData {
   return deleteDraftAssetWithScope(current, assetId, references, true);
 }
 
 function deleteDraftAssetWithScope(
-  current: ReadonlyAuthoringDraftDataV2,
+  current: ReadonlyAuthoringDraftData,
   assetId: string,
   references: RewrittenDraftAssetReferences,
   coverMutation: boolean,
-): ReadonlyAuthoringDraftDataV2 {
+): ReadonlyAuthoringDraftData {
   const asset = current.assets[assetId];
   if (!asset) {
     throw new WorkshopAuthoringError('ASSET_NOT_FOUND', 'The Draft asset does not exist');
@@ -206,7 +203,7 @@ function deleteDraftAssetWithScope(
   delete assets[assetId];
   const entries = { ...rewritten.entries };
   for (const [entryId, entry] of Object.entries(entries)) {
-    if (entry.type === 'regex') continue;
+    if (!isWorkshopEntityEntry(entry)) continue;
     if (!entry.content.images.some((image) => image.assetId === assetId)) continue;
     entries[entryId] = {
       ...entry,

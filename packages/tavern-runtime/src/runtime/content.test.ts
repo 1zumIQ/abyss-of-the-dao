@@ -406,3 +406,69 @@ describe('Workshop Tavern content runtime', () => {
     expect(imageSparseAmbiguity.entries.data.entries).toHaveLength(2);
   });
 });
+
+describe('Workshop Tavern scan terms', () => {
+  // Authored keys of the 5.4.2 entries whose pool name is not one of their keys.
+  it.each([
+    [151, '侯小妹', ['候小妹'], '候小妹'],
+    [290, '卡斯蒂利亚·哈布斯堡', ['卡斯蒂利亚_哈布斯堡'], '卡斯蒂利亚_哈布斯堡'],
+    // 万魂殿 and 聚魂瓶 key other entries; scanning them would activate those too.
+    [72, '噬魂', ['噬魂长老', '万魂殿长老', '《噬魂大法》', '聚魂瓶', '万魂殿'], '噬魂长老'],
+  ] as const)('scans an authored key of builtin uid %s next to its pool name', (uid, name, keys, key) => {
+    const runtime = createWorkshopContentRuntime();
+
+    runtime.replaceContent([], workshopOrigin, [uid], new Map([[uid, keys]]));
+    expect(runtime.scanTerms([name])).toEqual([name, key]);
+
+    // The keys follow the entry: a disabled entry or cleared content adds none.
+    runtime.replaceContent([], workshopOrigin, [], new Map());
+    expect(runtime.scanTerms([name])).toEqual([name]);
+    runtime.replaceContent([], workshopOrigin, [uid], new Map([[uid, keys]]));
+    runtime.clear();
+    expect(runtime.scanTerms([name])).toEqual([name]);
+  });
+
+  it('scans only the name when it is one of its entry keys', () => {
+    const runtime = createWorkshopContentRuntime();
+    // 5.4.2 uid 82: the other keys name a sect, a palace and techniques.
+    const keys = ['苏媚', '苏贵妃', '合欢宗暗子', '瑶光殿'];
+
+    runtime.replaceContent([], workshopOrigin, [82], new Map([[82, keys]]));
+
+    expect(runtime.scanTerms(['苏媚'])).toEqual(['苏媚']);
+  });
+
+  it('scans an authored key of an installed Character whose keys omit its display name', () => {
+    const runtime = createWorkshopContentRuntime();
+    const character = {
+      ...installed('雪姬', 'entry-snow-princess'),
+      primaryKeys: ['冰雪公主', '风雪城'],
+    };
+    const named = {
+      ...installed('霜华', 'entry-frost'),
+      primaryKeys: ['霜华', '风雪城'],
+    };
+    // Only Characters supply candidates; a Worldbook entry of the same name does not.
+    const lore = { ...installed('雪姬', 'entry-lore', 'worldbook'), primaryKeys: ['雪原'] };
+
+    runtime.replaceContent([character, named, lore], workshopOrigin, [], new Map());
+
+    expect(runtime.scanTerms(['雪姬', '霜华'])).toEqual(['雪姬', '冰雪公主', '霜华']);
+  });
+
+  it('keeps only keys written as text and each term once', () => {
+    const runtime = createWorkshopContentRuntime();
+    const withPatterns = {
+      ...installed('剑修', 'entry-sword'),
+      primaryKeys: ['/剑.*/i', '  ', '问剑'],
+    };
+    const patternsOnly = {
+      ...installed('刀客', 'entry-blade'),
+      primaryKeys: ['/刀.*/'],
+    };
+
+    runtime.replaceContent([withPatterns, patternsOnly], workshopOrigin, [], new Map());
+
+    expect(runtime.scanTerms(['剑修', '剑修', '刀客'])).toEqual(['剑修', '问剑', '刀客']);
+  });
+});

@@ -136,7 +136,7 @@ export const workshopRegistryPublicationRequests = pgTable(
     check(
       'workshop_registry_requests_source',
       sql`${versionedObjectEnvelopeCheck(table.sourceEnvelope)}
-        and ${table.sourceEnvelope} ->> 'schemaVersion' in ('1', '2', '3')
+        and ${table.sourceEnvelope} ->> 'schemaVersion' in ('1', '2', '3', '4')
         and ${sha256Check(table.sourceHash)}`,
     ),
     check(

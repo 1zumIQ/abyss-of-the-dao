@@ -32,6 +32,7 @@ verified against Cloudflare. Workshop runs only on Cloudflare.
 | `packages/tavern-runtime`, `packages/terms-widget`, `packages/character-creator` | Tavern host runtime, Term Widget and Vue character creator; Scripts binds and delivers them |
 | `packages/applause`, `packages/sharing`, `packages/publishing` | Applause (including its HTTP handlers and the Wiki embed client), share links, landing and OG images, and Markdown/agent publishing and knowledge search; Wiki composes them |
 | `packages/redis` | Redis REST configuration, Upstash clients, command contracts, Lua rendering and deadlines |
+| `packages/cache` | Disposable JSON cache contracts and Cloudflare Cache API storage; capabilities own keys, schemas, freshness and failure policy |
 | `packages/previewer` | Workshop local configuration preview: models, Worker runtime, graph UI, the Rust/WASM resolver, and the preview session, panel and Tavern client; Workshop composes auth, Registry bytes and the configured Worker |
 | `packages/publication` | Workshop release publication lifecycle: models, publication repositories, fenced artifact and asset execution, manual retry, recovery, cleanup and Workflow steps; Workshop binds the signing keys, Blob and image verification |
 | `packages/editor` | Workshop content authoring: the draft change model and contracts, authoring read models, queries, commands and Draft repositories, the dashboard, create and editor workbench, local entry checks and reusable editor components; Workshop binds the validation catalog |
@@ -43,7 +44,9 @@ verified against Cloudflare. Workshop runs only on Cloudflare.
 | `packages/workshop-observability` | Workshop failure contract, sanitization, consented browser failure channel, route failure reporting and server failure logging; Workshop binds the Sentry SDK |
 | `packages/wiki-observability` | Wiki server failure logging and request-error records, consented browser failure channel, route failure reporting and Sentry event sanitizer; Wiki binds the Sentry SDK |
 | `packages/http` | Delivery-neutral request mechanisms: bounded bodies, strict JSON bodies, origin parsing and browser-write attestation over the origins a delivery trusts |
-| `packages/notifications` | Notification contracts, notification center UI and notification management (HTTP adapter, page, form and client); Wiki and Workshop bind their deliveries |
+| `packages/crypto` | Reusable SHA-256, Ed25519 verification and signing, and native P-256 operations with their native or fallback selection; see [compatibility](./docs/architecture/compatibility.md#cryptography-ownership) |
+| `apps/notification-worker` | Notification Worker at `/api/notifications*`: registers the Durable Objects and administration entrypoint; no SSR |
+| `packages/notifications` | Notification contracts, Worker backend, notification center UI and notification management (HTTP adapter, page, form and client); Wiki and Workshop mount the center |
 | `packages/database` | Workshop PostgreSQL schema, migration history, executor/transaction mechanisms, cleanup outbox, lineage tooling and the PGlite test harness; Workshop binds the connection and operator commands |
 | `packages/workshop-client` | Workshop scoped data plane, browser JSON contract, auth/embed coordination and shell views receiving App navigation, search and notification slots |
 | `packages/workshop-governance` | Workshop identity/RBAC, access policy and gate views, moderation and administration; Workshop composes Registry, Assets and Publication operations |
@@ -89,16 +92,22 @@ runtime. Install the declared dependencies from the repository root:
 pnpm install --frozen-lockfile
 ```
 
+For local Tavern hosts, extensions and upstream data checkouts, see
+[third-party repositories and worktree initialization](./docs/development/third-party.md).
+
 Configure the owning app's local environment from its checked-in examples before
 starting services. Wiki and Scripts use their `.env.example` templates. Workshop
 Cloudflare development uses `.env.cloudflare.preview` plus
 [`.env.cloudflare.development`](./apps/workshop/.env.cloudflare.development.example)
 for local origins; [its Cloudflare template](./apps/workshop/.env.cloudflare.example)
-describes the Preview inputs. Example files contain placeholders that must be
-filled with development/Preview values.
+describes the Preview inputs. The Notification Worker's local development reads
+Wiki's `.env.local`; its deployments read
+[`.env.cloudflare.<target>`](./apps/notification-worker/.env.cloudflare.example).
+Example files contain placeholders that must be filled with development/Preview
+values.
 
 ```bash
-pnpm dev                         # All Cloudflare zones; ports 3000–3003
+pnpm dev                         # All Cloudflare zones; ports 3000–3004
 pnpm dev:cloudflare               # Explicit Cloudflare equivalent
 pnpm dev:vercel                   # Linked Wiki, Scripts and Check IP Vercel zones
 pnpm dev:wiki                     # Wiki only
@@ -110,8 +119,8 @@ pnpm dev:check-ip                 # Check IP only
 
 Reuse matching listeners before startup; `X-Daoyuan-Zone` identifies zone/port
 ownership. `dev:vercel` uses each app's linked Project and `vercel dev`. See the
-[remote development runbook](./docs/operations/codex-cloud-development.md) for
-Codex Cloud/Dot tooling and Preview configuration.
+[remote development runbook](./docs/operations/cloud-development.md) for
+cloud container tooling and Preview configuration.
 
 Workshop and Scripts fail closed unless their flags are exactly `true`. Wiki
 also needs valid upstream origins to register local/historical rewrites. App
@@ -209,6 +218,16 @@ The smoke command uses Turbo to reuse a successful result while its lint rules,
 compiler configuration, application sources and pinned dependencies are unchanged.
 It remains the final serial stage; `TURBO_FORCE=true` reruns it too.
 
+Capability browser suites run through `pnpm test:e2e:capabilities`; their tests,
+fixtures and Playwright configurations live in the owning packages.
+`pnpm test:e2e:workshop-navigation` runs navigation, motion and preview coverage
+through their Editor, Previewer, Registry and Workshop owners, and
+`pnpm test:e2e:workshop-composition` runs Workshop component compositions.
+Root `pnpm test:e2e` runs those suites plus App acceptance and cross-zone flows;
+`pnpm test:e2e:apps` runs just the latter with normal Playwright filters.
+Passing file selectors or CLI options to `pnpm test:e2e` keeps that focused App run. Character Creator
+and Tavern Runtime artifact suites keep their explicit build/fixture setup.
+
 Vitest configurations choose isolated pools and Node/jsdom environments per
 workspace. See [Vitest performance](./docs/development/vitest-performance.md)
 for all 19 execution-entry comparisons, compatibility decisions and memory
@@ -297,7 +316,10 @@ Application builds and deployments do not publish Scripts CDN assets. Use the
 and the [Workers Builds runtime](./docs/architecture/cloudflare-workers-builds-runtime.md)
 for app-specific build/deploy ownership and target configuration. The
 [character creator runbook](./docs/operations/character-creator-release.md) owns
-creator publication.
+creator publication, and the Script Review
+[deployment order](./docs/compose/spec/workshop-script-security-review.md#deployment-order-and-rollback)
+owns its Queues, migrations, Flagship key, AI Gateways, Agent settings, reference
+snapshot and lifecycle rule.
 
 After the required checks and explicit release authorization, select the
 affected application and target:
@@ -307,6 +329,7 @@ affected application and target:
 | Wiki | `pnpm deploy:wiki:preview` | `pnpm deploy:wiki:production` |
 | Workshop | `pnpm workshop:deploy:cloudflare:preview` | `pnpm workshop:deploy:cloudflare:production` |
 | Check IP | No Preview environment | `pnpm deploy:check-ip` |
+| Notifications | `pnpm deploy:notifications:preview` | `pnpm deploy:notifications:production` |
 
 For Scripts CDN publication, complete the relevant validation, then release
 Preview before Production:
@@ -316,7 +339,7 @@ pnpm release:script:preview --app-origin https://preview.example.com
 pnpm release:script:prod
 ```
 
-Root `deploy:wiki:check:preview|production` and `deploy:check-ip:check` are dry
+Root `deploy:wiki:check:preview|production`, `deploy:notifications:check:preview|production` and `deploy:check-ip:check` are dry
 runs. Their write variants, all other deploy/release commands and pushes require
 explicit authorization; a code-change request does not grant it.
 
@@ -357,6 +380,7 @@ historical readers.
 - [Workshop content platform](./docs/architecture/workshop-content-platform.md)
 - [Local configuration preview](./docs/architecture/workshop-local-configuration-preview.md)
 - [Local preview and Registry Index ADR](./docs/decisions/2026-07-20-workshop-local-preview-and-registry-index.md)
+- [Site notifications and polls](./docs/architecture/site-notifications-and-polls.md)
 - [Applause integration](./docs/guides/daoyuan-applause.md)
 - [Applause iframe Widget contract](./docs/architecture/applause-iframe-widget-spec.md)
 - [Gallery ordering](./docs/architecture/gallery-ordering-architecture.md)

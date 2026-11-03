@@ -47,6 +47,7 @@ export default {
       'applause.application',
       'applause.domain',
       'applause.protocol',
+      'cache.contracts',
       'content.character.domain',
       'content.character.registry',
     ],

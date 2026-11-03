@@ -744,6 +744,11 @@ const diagnosticDetailSchema = z.discriminatedUnion('kind', [
     ),
   }),
   z.object({
+    kind: z.literal('third-party-entry'),
+    name: diagnosticDetailValueSchema.nullable(),
+    uid: safeCountSchema.nullable(),
+  }),
+  z.object({
     kind: z.literal('locator'),
     sourceType: diagnosticDetailSourceTypeSchema,
     name: diagnosticDetailValueSchema.nullable(),
@@ -774,9 +779,9 @@ const diagnosticDetailSchema = z.discriminatedUnion('kind', [
   }),
   z.object({
     kind: z.literal('regex-conflict'),
-    characterName: diagnosticDetailValueSchema,
+    characterName: diagnosticDetailValueSchema.nullable(),
     scope: z.enum(['global', 'preset']),
-    externalName: diagnosticDetailValueSchema,
+    externalName: diagnosticDetailValueSchema.nullable(),
     id: diagnosticDetailValueSchema,
   }),
   z.object({

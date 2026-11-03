@@ -1,5 +1,9 @@
 import { z } from 'zod';
 import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
+import {
+  CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
+  installableWorkshopEntryKindSchemaAt,
+} from '@daoyuan/domain/entry-content';
 
 import {
   entryIdSchema,
@@ -18,7 +22,10 @@ import {
   type LocalPreviewComponentImplementationV1,
   type LocalPreviewManagedEntryKindV1,
 } from './actual-state';
-import { resolveLocalRegexEffectiveEnabledV1 } from './local-snapshot';
+import {
+  resolveLocalEntryEffectiveEnabledV1,
+  type LocalExecutionGatesV1,
+} from './local-snapshot';
 import {
   LOCAL_PREVIEW_RESOLUTION_REASON_LIMIT_V1,
   localPreviewResolutionReasonSchemaV1,
@@ -149,9 +156,10 @@ export type LocalPreviewProposalStateV1 = LocalPreviewProposalSnapshotV1 & Reado
   undoStack: readonly LocalPreviewProposalUndoFrameV1[];
 }>;
 
+// A proposal installs a release, so it names only the entries the host installs.
 const exactReleaseEntrySchemaV1 = z.strictObject({
   entryId: entryIdSchema,
-  kind: z.enum(['worldbook', 'character', 'regex']),
+  kind: installableWorkshopEntryKindSchemaAt(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION),
   defaultEnabled: z.boolean(),
 });
 
@@ -488,20 +496,29 @@ function fail(code: LocalPreviewProposalInvariantErrorCode): never {
   throw new LocalPreviewProposalInvariantError(code);
 }
 
+const unknownExecutionGates: LocalExecutionGatesV1 = Object.freeze({
+  regexExecution: null,
+  scriptExecution: null,
+});
+
+function executionGates(
+  actual: LocalPreviewActualStateV1 | null | undefined,
+): LocalExecutionGatesV1 {
+  return actual ?? unknownExecutionGates;
+}
+
 function proposedEffectiveEnabled(
   kind: LocalPreviewManagedEntryKindV1,
   enabled: boolean | null,
-  regexExecution: LocalPreviewActualStateV1['regexExecution'],
+  execution: LocalExecutionGatesV1,
 ): boolean | null {
-  return kind === 'regex'
-    ? resolveLocalRegexEffectiveEnabledV1(enabled, 'character', regexExecution)
-    : enabled;
+  return resolveLocalEntryEffectiveEnabledV1(kind, enabled, execution);
 }
 
 function withProposedEntryEnabled(
   entry: LocalPreviewProposedEntryV1,
   enabled: boolean | null,
-  regexExecution: LocalPreviewActualStateV1['regexExecution'],
+  execution: LocalExecutionGatesV1,
 ): LocalPreviewProposedEntryV1 {
   return Object.freeze({
     ...entry,
@@ -509,19 +526,19 @@ function withProposedEntryEnabled(
     effectiveEnabled: proposedEffectiveEnabled(
       entry.kind,
       enabled,
-      regexExecution,
+      execution,
     ),
   });
 }
 
 function withProposedPackageExecution(
   pkg: LocalPreviewProposedPackageV1,
-  regexExecution: LocalPreviewActualStateV1['regexExecution'],
+  execution: LocalExecutionGatesV1,
 ): LocalPreviewProposedPackageV1 {
   return Object.freeze({
     ...pkg,
     entries: Object.freeze(pkg.entries.map((entry) => (
-      withProposedEntryEnabled(entry, entry.enabled, regexExecution)
+      withProposedEntryEnabled(entry, entry.enabled, execution)
     ))),
   });
 }
@@ -559,10 +576,11 @@ function snapshot(state: LocalPreviewProposalStateV1): LocalPreviewProposalSnaps
 
 function proposedEntryFromActual(
   entry: LocalPreviewActualEntryV1,
-  regexExecution: LocalPreviewActualStateV1['regexExecution'],
+  execution: LocalExecutionGatesV1,
   owner: 'component' | 'package',
 ): LocalPreviewProposedEntryV1 {
   const editable = entry.enabled !== null && (entry.bindingStatus === 'exact'
+    || entry.bindingStatus === 'outdated'
     || entry.bindingStatus === 'modified'
     || entry.bindingStatus === 'recognized'
     || (owner === 'component' && entry.bindingStatus === 'unverified'));
@@ -573,7 +591,7 @@ function proposedEntryFromActual(
     effectiveEnabled: proposedEffectiveEnabled(
       entry.kind,
       entry.enabled,
-      regexExecution,
+      execution,
     ),
     defaultEnabled: entry.defaultEnabled,
     implementationPeerEntryId: entry.implementationPeerEntryId ?? null,
@@ -584,7 +602,7 @@ function proposedEntryFromActual(
 
 function proposedComponentFromActual(
   component: LocalPreviewActualComponentV1,
-  regexExecution: LocalPreviewActualStateV1['regexExecution'],
+  execution: LocalExecutionGatesV1,
 ): LocalPreviewProposedComponentV1 {
   return Object.freeze({
     kind: 'component',
@@ -593,7 +611,7 @@ function proposedComponentFromActual(
     required: component.required,
     implementation: component.implementation ?? null,
     entries: Object.freeze(component.entries.map((entry) => (
-      proposedEntryFromActual(entry, regexExecution, 'component')
+      proposedEntryFromActual(entry, execution, 'component')
     ))),
   });
 }
@@ -602,7 +620,7 @@ function proposedPackageFromActual(
   pkg: LocalPreviewActualPackageV1,
   actual: LocalPreviewActualStateV1,
 ): LocalPreviewProposedPackageV1 {
-  const { regexExecution } = actual;
+  const execution: LocalExecutionGatesV1 = actual;
   // Capture's recovery diagnostic supplies the ledger provenance; recognized
   // defaults come from the authenticated release used by actual-state.
   const recoverMissing = actual.coverage.managedWorldbooks
@@ -621,7 +639,7 @@ function proposedPackageFromActual(
     availability: pkg.selectedRelease?.availability ?? 'unresolved',
     installationOwnership: pkg.installationOwnership,
     entries: Object.freeze(pkg.entries.map((entry) => {
-      const proposed = proposedEntryFromActual(entry, regexExecution, 'package');
+      const proposed = proposedEntryFromActual(entry, execution, 'package');
       return recoverMissing
         && entry.bindingStatus === 'recognized'
         && entry.enabled === null
@@ -631,7 +649,7 @@ function proposedPackageFromActual(
             ...proposed,
             editable: true,
             source: 'release-default',
-          }, entry.defaultEnabled, regexExecution)
+          }, entry.defaultEnabled, execution)
         : proposed;
     })),
     provenance: 'actual',
@@ -676,7 +694,7 @@ export function createLocalPreviewProposalStateV1(
   return createState({
     actual,
     components: actual?.components.map((component) => (
-      proposedComponentFromActual(component, actual.regexExecution)
+      proposedComponentFromActual(component, actual)
     )) ?? [],
     packages: actual?.packages.map((pkg) => (
       proposedPackageFromActual(pkg, actual)
@@ -721,7 +739,7 @@ function releaseFromProposedPackage(
 export function rebaseLocalPreviewExactReleaseV1(
   current: LocalPreviewProposedPackageV1 | null,
   targetInput: LocalPreviewExactReleaseV1,
-  regexExecution: LocalPreviewActualStateV1['regexExecution'],
+  execution: LocalExecutionGatesV1,
 ): LocalPreviewProposedPackageV1 {
   const target = localPreviewExactReleaseSchemaV1.parse(targetInput);
   const currentEntries = new Map((current?.entries ?? []).map((entry) => (
@@ -751,7 +769,7 @@ export function rebaseLocalPreviewExactReleaseV1(
         effectiveEnabled: proposedEffectiveEnabled(
           entry.kind,
           enabled,
-          regexExecution,
+          execution,
         ),
         defaultEnabled: entry.defaultEnabled,
         implementationPeerEntryId: null,
@@ -810,7 +828,7 @@ export function selectLocalPreviewActualStateV1(
       ...rebaseLocalPreviewExactReleaseV1(
         actualPackage,
         target,
-        actual.regexExecution,
+        actual,
       ),
       provenance: 'actual' as const,
     });
@@ -822,7 +840,7 @@ export function selectLocalPreviewActualStateV1(
     packages: [
       ...merged,
       ...[...priorPackages.values()].map((pkg) => (
-        withProposedPackageExecution(pkg, actual.regexExecution)
+        withProposedPackageExecution(pkg, actual)
       )),
     ],
     hardPins: state.hardPins,
@@ -877,7 +895,7 @@ function selectAvailableImplementation(
   components: readonly LocalPreviewProposedComponentV1[],
   availableComponents: readonly LocalPreviewAvailableComponentV1[],
   targetComponentId: string,
-  regexExecution: LocalPreviewActualStateV1['regexExecution'],
+  execution: LocalExecutionGatesV1,
 ): readonly LocalPreviewProposedComponentV1[] {
   const target = availableComponents.find(({ id }) => id === targetComponentId);
   if (!target) fail('COMPONENT_UNAVAILABLE');
@@ -921,7 +939,7 @@ function selectAvailableImplementation(
         effectiveEnabled: proposedEffectiveEnabled(
           entry.kind,
           enabled,
-          regexExecution,
+          execution,
         ),
         defaultEnabled: entry.defaultEnabled,
         implementationPeerEntryId: entry.implementationPeerEntryId ?? null,
@@ -938,7 +956,7 @@ function selectAvailableImplementation(
 
 function proposedComponentFromAvailable(
   candidate: LocalPreviewAvailableComponentV1,
-  regexExecution: LocalPreviewActualStateV1['regexExecution'],
+  execution: LocalExecutionGatesV1,
 ): LocalPreviewProposedComponentV1 {
   if (
     !candidate.addressable
@@ -953,12 +971,12 @@ function proposedComponentFromAvailable(
     required: candidate.required,
     implementation: null,
     entries: Object.freeze(candidate.entries.map((entry) => {
-      const observed = proposedEntryFromActual(entry, regexExecution, 'component');
+      const observed = proposedEntryFromActual(entry, execution, 'component');
       if (!observed.editable) return observed;
       return Object.freeze({
         ...observed,
         enabled: entry.defaultEnabled,
-        effectiveEnabled: proposedEffectiveEnabled(entry.kind, entry.defaultEnabled, regexExecution),
+        effectiveEnabled: proposedEffectiveEnabled(entry.kind, entry.defaultEnabled, execution),
         source: 'release-default' as const,
       });
     })),
@@ -969,7 +987,7 @@ function selectAvailableComponent(
   components: readonly LocalPreviewProposedComponentV1[],
   availableComponents: readonly LocalPreviewAvailableComponentV1[],
   targetComponentId: string,
-  regexExecution: LocalPreviewActualStateV1['regexExecution'],
+  execution: LocalExecutionGatesV1,
 ): readonly LocalPreviewProposedComponentV1[] {
   const target = availableComponents.find(({ id }) => id === targetComponentId);
   if (!target) fail('COMPONENT_UNAVAILABLE');
@@ -978,10 +996,10 @@ function selectAvailableComponent(
       components,
       availableComponents,
       targetComponentId,
-      regexExecution,
+      execution,
     );
   }
-  const replacement = proposedComponentFromAvailable(target, regexExecution);
+  const replacement = proposedComponentFromAvailable(target, execution);
   return Object.freeze([
     ...components.filter(({ id }) => id !== targetComponentId),
     replacement,
@@ -1060,7 +1078,7 @@ function applyDirectAction(
   let hardPins = state.hardPins;
   let hardExclusions = state.hardExclusions;
   let componentExclusions = state.componentExclusions;
-  const regexExecution = state.actual?.regexExecution ?? null;
+  const execution = executionGates(state.actual);
 
   switch (action.kind) {
     case 'add-package': {
@@ -1097,7 +1115,7 @@ function applyDirectAction(
       const migrated = rebaseLocalPreviewExactReleaseV1(
         current,
         action.release,
-        regexExecution,
+        execution,
       );
       packages = replacePackage(packages, Object.freeze({
         ...migrated,
@@ -1165,7 +1183,7 @@ function applyDirectAction(
         components,
         state.actual?.availableComponents ?? [],
         action.componentId,
-        regexExecution,
+        execution,
       );
       componentExclusions = componentExclusions.filter(
         (componentId) => componentId !== action.componentId,
@@ -1182,7 +1200,7 @@ function applyDirectAction(
           components,
           available,
           action.componentId,
-          regexExecution,
+          execution,
         );
         componentExclusions = componentExclusions.filter(
           (componentId) => componentId !== action.componentId,
@@ -1209,7 +1227,7 @@ function applyDirectAction(
           withProposedEntryEnabled(
             entry,
             action.enabled ? entry.defaultEnabled : false,
-            regexExecution,
+            execution,
           )
         )));
         components = components.map((component) => component.id === current.id
@@ -1226,7 +1244,7 @@ function applyDirectAction(
           withProposedEntryEnabled(
             entry,
             action.enabled ? entry.defaultEnabled : false,
-            regexExecution,
+            execution,
           )
         )));
         packages = packages.map((pkg) => pkg.id === current.id
@@ -1255,7 +1273,7 @@ function applyDirectAction(
             ? withProposedEntryEnabled(
                 candidate,
                 action.enabled,
-                regexExecution,
+                execution,
               )
             : candidate
         )),
@@ -1274,7 +1292,7 @@ function applyDirectAction(
         (entries) => entries.map((entry) => isEntrySwitchEditable(entry) ? withProposedEntryEnabled(
           entry,
           entry.defaultEnabled,
-          regexExecution,
+          execution,
         ) : entry),
       ));
       break;
@@ -1297,7 +1315,7 @@ function applyDirectAction(
             ? withProposedEntryEnabled(
                 candidate,
                 candidate.defaultEnabled,
-                regexExecution,
+                execution,
               )
             : candidate
         )),
@@ -1600,7 +1618,7 @@ function applyResolvedSelection(
       const migrated = rebaseLocalPreviewExactReleaseV1(
         current,
         release,
-        direct.actual?.regexExecution ?? null,
+        executionGates(direct.actual),
       );
       return Object.freeze({
         ...migrated,
@@ -1641,7 +1659,7 @@ function applyResolvedComponentSelections(
         components,
         direct.actual?.availableComponents ?? [],
         selection.componentId,
-        direct.actual?.regexExecution ?? null,
+        executionGates(direct.actual),
       );
       continue;
     }
@@ -1650,7 +1668,7 @@ function applyResolvedComponentSelections(
       ...components,
       current ?? proposedComponentFromAvailable(
         target,
-        direct.actual?.regexExecution ?? null,
+        executionGates(direct.actual),
       ),
     ]);
   }

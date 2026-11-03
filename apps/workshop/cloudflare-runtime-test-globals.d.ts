@@ -60,10 +60,13 @@ declare module 'cloudflare:workers' {
     WORKSHOP_ASSET_EXPIRY_QUEUE?: Queue;
     WORKSHOP_ASSET_GC_QUEUE?: Queue;
     WORKSHOP_PUBLICATION_CLEANUP_QUEUE?: Queue;
+    WORKSHOP_SCRIPT_REVIEW_REPORT_CLEANUP_QUEUE?: Queue;
     WORKSHOP_REGISTRY_METADATA_QUEUE?: Queue;
     IMAGES: ImagesBinding;
     WORKSHOP_VALIDATION_WORKFLOW: Workflow;
     WORKSHOP_PUBLICATION_WORKFLOW: Workflow;
+    // worker-configuration.d.ts types the Agent namespace for the Workers build.
+    WORKSHOP_SCRIPT_REVIEW_AGENT: unknown;
     WORKSHOP_ACCESS_FLAGS?: {
       getBooleanDetails(
         flagKey: string,

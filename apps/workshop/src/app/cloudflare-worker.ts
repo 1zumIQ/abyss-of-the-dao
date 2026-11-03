@@ -10,6 +10,7 @@ import {
 import {
   getWorkshopPublicationCleanupService,
 } from '@/platform/publication/cleanup-runtime';
+import { getWorkshopScriptReviewReportCleanup } from '@/platform/script-review/report-cleanup';
 import {
   registerWorkshopObservability,
   runObservedWorkshopRequest,
@@ -41,6 +42,19 @@ export {
 export {
   WorkshopValidationWorkflow,
 } from '@/platform/providers/cloudflare/workflows/validation';
+export {
+  WorkshopScriptReviewAgent,
+} from '@/platform/providers/cloudflare/script-review-agent';
+export {
+  WorkshopScriptReviewOutbound,
+  WorkshopScriptReviewSandbox,
+} from '@/platform/providers/cloudflare/script-review-sandbox';
+export {
+  WorkshopScriptReviewSettings,
+} from '@/platform/providers/cloudflare/script-review-settings';
+export {
+  WorkshopScriptReviewWorkflow,
+} from '@/platform/providers/cloudflare/workflows/script-review';
 
 const workshopCloudflareHandler = {
   fetch(request, workerEnv, context) {
@@ -55,7 +69,12 @@ const workshopCloudflareHandler = {
   async scheduled(controller, workerEnv, _context) {
     registerWorkshopObservability();
     if (controller.cron === '*/10 * * * *') {
-      await recoverWorkshopExpiredWorkflows(workerEnv);
+      await recoverWorkshopExpiredWorkflows(workerEnv, {
+        getRegistryPublicationRecovery: () => (
+          getWorkshopPublicationRegistryRuntime().recoveryService
+        ),
+        sendRegistryQueueMessage: publishWorkshopRegistryMetadataQueueMessage,
+      });
       return;
     }
     if (controller.cron !== '10 */2 * * *') {
@@ -86,9 +105,10 @@ const workshopCloudflareHandler = {
         getMaintenanceService: () => (
           getWorkshopPublicationRegistryRuntime().maintenanceService
         ),
-        refreshConsumerPages: () => refreshWorkshopConsumerPages(
+        refreshConsumerPages: (target) => refreshWorkshopConsumerPages(
           request => context.exports.default.fetch(request),
           workerEnv,
+          target,
         ),
         sendQueueMessage: publishWorkshopRegistryMetadataQueueMessage,
       },
@@ -97,6 +117,7 @@ const workshopCloudflareHandler = {
     await routeWorkshopCleanupQueueBatch(batch, workerEnv, {
       getAssetService: loadWorkshopImageAssetMaintenanceOperations,
       getPublicationService: getWorkshopPublicationCleanupService,
+      getScriptReviewReportCleanupService: getWorkshopScriptReviewReportCleanup,
     });
   },
 } satisfies ExportedHandler<CloudflareEnv>;

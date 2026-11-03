@@ -9,6 +9,7 @@ import {
 import {
   WorkshopTavernBridgeActionError,
   WorkshopTavernSessionTerminatedError,
+  isWorkshopTavernFinalReadbackDrift,
   workshopTavernApplyCompletion,
 } from './errors';
 
@@ -26,7 +27,9 @@ const tavernActionMessages = defineMessages({
     'unfinished': 'the operation did not finish. Retry; reopen Workshop if the session refreshed.',
     'finalVerificationUnconfirmed': 'Content was written, but final verification could not confirm that local state matches the installation target; read the current character again to verify the result.',
     'finalVerificationUnfinished': 'Content was written, but final verification did not finish; read the current character again to verify the result.',
+    'finalVerificationDrifted': 'Content was written, but the saved state differs from the installation target. Something may have changed it after the write, including a script or plugin. Tavern may hold a partial change; read the current character again and preview it before applying.',
     'preflightUnfinished': 'Apply preflight did not finish. Tavern content was not modified. Read the current character again and retry.',
+    'writeConfirmationTimedOut': 'Saving could not be confirmed in time. Further changes stopped, but Tavern may still finish the pending operation. Another save is blocked until it ends. Keep Tavern open, then read the current character again to verify the result.',
     'runtimeVerificationFailed': 'The current Tavern runtime could not complete security verification. Nothing was applied; retry, and include diagnostics in feedback if it still fails.',
     'partialChange': ' Local state may have changed partially.',
     'diagnostic': ' Diagnostic stage: {stage}{field}{reason}.',
@@ -41,6 +44,11 @@ const tavernActionMessages = defineMessages({
     'controller.busy': 'Another local operation is still running.',
     'controller.cancelled': 'The local operation was cancelled.',
     'controller.host-incompatible': 'Local Tavern data cannot be read safely.',
+    'hostReadInterrupted': 'Tavern did not finish the read. Check that Tavern has finished loading and that your connection is stable, then read the character again.',
+    'characterChangedDuringRead': 'The current character changed while it was being read. Read the character again.',
+    'unexpectedReadFailure': 'Workshop could not read this character because of an unexpected error. Retry; if it fails again, report the diagnostic details.',
+    'contentDiffersFromRecord': 'Tavern content differs from the Workshop installation record, so nothing was applied. It may have been edited outside Workshop. Read the character again and preview.',
+    'thirdPartyContentInvalid': "An erroneous or unreasonable third-party entry was detected in this character's Tavern data, so it could not be read. This did not come from DaoYuan Workshop or the Wiki. Check the script or plugin that added or edited it, then read the character again.",
     'controller.input-invalid': 'The operation data is incomplete or unsupported. Read the current character again and retry.',
     'controller.ownership-ambiguous': 'Content managed by DaoYuan Workshop cannot be identified.',
     'controller.partial-apply': 'Writing failed partway through. Local state may have changed partially; read the current character again before continuing.',
@@ -81,6 +89,7 @@ const tavernActionMessages = defineMessages({
     'field.snapshot': 'Captured character data',
     'field.worldbook': 'Worldbook',
     'field.regexes': 'Character Regex',
+    'field.character-scripts': 'Character scripts',
     'reason.size-limit-exceeded': 'Data exceeds the read capacity limit',
     'reason.schema-invalid': 'Data does not match the required format',
     'reason.host-capability-unavailable': 'Tavern read or save capabilities unavailable',
@@ -99,6 +108,14 @@ const tavernActionMessages = defineMessages({
     'reason.character-binding-record-duplicate': 'Duplicate binding records for the current character',
     'reason.character-bindings-invalid': 'Invalid character binding record format',
     'reason.character-bindings-unsynchronized': 'Character bindings have not synchronized with saved results',
+    'reason.character-scripts-unsynchronized': 'Tavern Helper has character script changes that are not saved yet',
+    'reason.character-regexes-unsynchronized': 'Character Regexes on this Tavern page differ from the saved character; save the character or reload Tavern, then read it again',
+    'reason.target-scripts-not-writable': 'This character\'s Tavern Helper scripts cannot be written exactly',
+    'reason.script-id-allocation-exhausted': 'No free script ID could be allocated',
+    'reason.source-script-ledger-mismatch': 'A Workshop script differs from the installation record',
+    'reason.source-script-uncovered': 'The installation plan does not cover every Workshop script',
+    'reason.preserved-script-unavailable': 'A script to keep is missing from the current character',
+    'reason.signed-script-body-unavailable': 'The signed content of a target script is unavailable',
     'reason.character-changed': 'Current character changed during reading',
     'reason.character-unavailable': 'Current character unavailable',
     'reason.character-response-invalid': 'Invalid saved character data structure',
@@ -121,7 +138,7 @@ const tavernActionMessages = defineMessages({
     'reason.source-marker-worldbook-mismatch': 'A marked Workshop worldbook entry differs from its signed release',
     'reason.source-marker-kind-mismatch': 'A marked Workshop entry has the wrong kind',
     'reason.source-marker-regex-uncovered': 'A marked Workshop Regex is outside the apply plan',
-    'reason.source-marker-worldbook-uncovered': 'A marked Workshop worldbook entry is outside the apply plan',
+    'reason.source-marker-worldbook-uncovered': 'A worldbook entry carries a Workshop marker but is not part of this installation; delete it, move it back into the Workshop worldbook, or rename it if its name holds the marker, then read the current character again',
     'reason.preserved-regex-unavailable': 'A Regex to keep is missing from the current character',
     'reason.preserved-worldbook-unavailable': 'A worldbook entry to keep is missing from the current character',
     'reason.preserved-regex-ledger-mismatch': 'A Regex to keep is not the one in the installation record',
@@ -144,6 +161,7 @@ const tavernActionMessages = defineMessages({
     'completion.partialUnknown': 'Writing stopped partway: {confirmed} of {submitted} writes were confirmed, but whether the last write ({target}) took effect is unknown. Reopen Workshop and read the current character to verify the result before applying again.',
     'completion.unknown': 'The result of the write ({target}) was lost, so whether it took effect is unknown. Reopen Workshop and read the current character to verify the result before applying again.',
     'writeTarget.character-regexes': 'character Regexes',
+    'writeTarget.character-scripts': 'character scripts',
     'writeTarget.primary-worldbook': 'main worldbook entry switches',
     'writeTarget.managed-worldbook': 'Workshop worldbook',
     'writeTarget.character-binding': 'character worldbook binding',
@@ -155,7 +173,9 @@ const tavernActionMessages = defineMessages({
     'unfinished': '操作未完成，请重试；若会话已刷新，请重新打开 Workshop。',
     'finalVerificationUnconfirmed': '内容已写入，但最终核对未能确认本地状态与安装目标一致；请重新读取当前角色确认结果。',
     'finalVerificationUnfinished': '内容已写入，但最终核对未能完成；请重新读取当前角色确认结果。',
+    'finalVerificationDrifted': '内容已写入，但已保存的状态与安装目标不一致。写入之后可能有其他脚本或插件改动了它。酒馆中可能存在部分修改；请重新读取当前角色并预览后再应用。',
     'preflightUnfinished': '应用前检查未完成，本次尚未修改酒馆内容。请重新读取当前角色后再试。',
+    'writeConfirmationTimedOut': '保存未能及时确认，后续调整已停止，但酒馆仍可能完成当前操作。在操作结束前已阻止再次保存；请保持酒馆开启，结束后重新读取当前角色确认结果。',
     'runtimeVerificationFailed': '当前 Tavern 运行环境未能完成安全校验，本次尚未应用；请重试，若仍失败，请提供诊断信息反馈问题。',
     'partialChange': ' 本地状态可能已部分改变。',
     'diagnostic': ' 诊断阶段：{stage}{field}{reason}。',
@@ -170,6 +190,11 @@ const tavernActionMessages = defineMessages({
     'controller.busy': '另一个本地操作仍在进行。',
     'controller.cancelled': '本地操作已取消。',
     'controller.host-incompatible': '本地 Tavern 数据无法安全读取。',
+    'hostReadInterrupted': '酒馆未完成读取。请确认酒馆已加载完成且网络正常，然后重新读取角色。',
+    'characterChangedDuringRead': '读取期间当前角色已切换，请重新读取角色。',
+    'unexpectedReadFailure': '工坊读取此角色时发生未预期的错误。请重试；若仍失败，请反馈诊断信息。',
+    'contentDiffersFromRecord': '酒馆中的内容与工坊安装记录不一致，本次未应用。内容可能已在工坊之外被修改。请重新读取角色并预览。',
+    'thirdPartyContentInvalid': '检测到此角色的 Tavern 数据中存在第三方写入的错误或不合理条目，因此无法读取。这并非来自道渊工坊或 Wiki。请检查添加或修改它的脚本或插件，然后重新读取角色。',
     'controller.input-invalid': '本次操作的数据不完整或格式不受支持，请重新读取当前角色后重试。',
     'controller.ownership-ambiguous': '无法确认哪些本地内容由道渊工坊管理。',
     'controller.partial-apply': '写入中途失败，本地状态可能已部分改变；请重新读取当前角色后再继续。',
@@ -210,6 +235,7 @@ const tavernActionMessages = defineMessages({
     'field.snapshot': '读取的角色数据',
     'field.worldbook': '世界书',
     'field.regexes': '角色 Regex',
+    'field.character-scripts': '角色脚本',
     'reason.size-limit-exceeded': '数据超过读取容量上限',
     'reason.schema-invalid': '数据格式不符合要求',
     'reason.host-capability-unavailable': '酒馆读取或保存能力不可用',
@@ -228,6 +254,14 @@ const tavernActionMessages = defineMessages({
     'reason.character-binding-record-duplicate': '当前角色存在重复绑定记录',
     'reason.character-bindings-invalid': '角色绑定记录格式异常',
     'reason.character-bindings-unsynchronized': '角色绑定尚未与保存结果同步',
+    'reason.character-scripts-unsynchronized': 'Tavern Helper 中有尚未保存的角色脚本修改',
+    'reason.character-regexes-unsynchronized': '当前酒馆页面中的角色 Regex 与已保存的角色不一致；请保存角色或刷新酒馆后重新读取',
+    'reason.target-scripts-not-writable': '无法准确写入当前角色的 Tavern Helper 脚本',
+    'reason.script-id-allocation-exhausted': '无法分配可用的脚本 ID',
+    'reason.source-script-ledger-mismatch': '某个工坊脚本与安装记录不一致',
+    'reason.source-script-uncovered': '安装方案没有涵盖全部工坊脚本',
+    'reason.preserved-script-unavailable': '当前角色中缺少要保留的脚本',
+    'reason.signed-script-body-unavailable': '目标脚本的签名内容不可用',
     'reason.character-changed': '读取期间当前角色发生变化',
     'reason.character-unavailable': '当前角色不可用',
     'reason.character-response-invalid': '已保存的角色数据结构异常',
@@ -250,7 +284,7 @@ const tavernActionMessages = defineMessages({
     'reason.source-marker-worldbook-mismatch': '某个带标记的工坊世界书词条与签名发布不一致',
     'reason.source-marker-kind-mismatch': '某个带标记的工坊条目类型不符',
     'reason.source-marker-regex-uncovered': '某个带标记的工坊 Regex 不在应用计划中',
-    'reason.source-marker-worldbook-uncovered': '某个带标记的工坊世界书词条不在应用计划中',
+    'reason.source-marker-worldbook-uncovered': '某个世界书词条带有工坊标记，但不属于本次安装；请删除该词条、将其移回工坊世界书，或在名称带有标记时将其重命名，然后重新读取当前角色',
     'reason.preserved-regex-unavailable': '当前角色中缺少要保留的 Regex',
     'reason.preserved-worldbook-unavailable': '当前角色中缺少要保留的世界书词条',
     'reason.preserved-regex-ledger-mismatch': '要保留的 Regex 不是安装记录中的那一个',
@@ -273,6 +307,7 @@ const tavernActionMessages = defineMessages({
     'completion.partialUnknown': '写入中途停止：{submitted} 次写入中已确认 {confirmed} 次，但最后一次写入（{target}）是否生效未知。请重新打开工坊并读取当前角色，确认结果后再重新应用。',
     'completion.unknown': '写入（{target}）的结果已丢失，无法确定是否生效。请重新打开工坊并读取当前角色，确认结果后再重新应用。',
     'writeTarget.character-regexes': '角色 Regex',
+    'writeTarget.character-scripts': '角色脚本',
     'writeTarget.primary-worldbook': '主世界书词条开关',
     'writeTarget.managed-worldbook': '工坊世界书',
     'writeTarget.character-binding': '角色世界书绑定',
@@ -339,6 +374,43 @@ function formatApplyCompletion(
   }
 }
 
+/**
+ * Workshop validates what it writes, and content it owns fails with a source-*
+ * reason, so stored content its read model rejects was written or edited by
+ * something else. A current runtime skips such content; this wording reaches
+ * pages connected to a Scripts runtime released before that.
+ */
+function isThirdPartyContentFailure({ stage, field, reason }: NonNullable<
+  WorkshopTavernBridgeActionError['diagnostic']
+>): boolean {
+  return stage === 'content-projection'
+    && (field?.startsWith('worldbook-entry') === true
+      || field?.startsWith('character-regex') === true
+      || field === 'character-scripts')
+    && (reason === 'schema-invalid' || reason === 'worldbook-entry-invalid');
+}
+
+function hostReadFailureMessageKey(
+  { controllerCode, diagnostic }: WorkshopTavernBridgeActionError,
+): TavernActionMessageKey {
+  const reason = diagnostic?.reason;
+  if (reason?.startsWith('source-') === true) return 'contentDiffersFromRecord';
+  if (controllerCode === 'host-incompatible') {
+    if (diagnostic !== undefined && isThirdPartyContentFailure(diagnostic)) return 'thirdPartyContentInvalid';
+    switch (reason) {
+      case 'host-operation-timeout':
+      case 'host-request-failed':
+      case 'host-http-error':
+      case 'host-response-invalid':
+      case 'host-json-invalid':
+        return 'hostReadInterrupted';
+      case 'character-changed': return 'characterChangedDuringRead';
+      case 'unexpected-error': return 'unexpectedReadFailure';
+    }
+  }
+  return `controller.${controllerCode}`;
+}
+
 /** Rendered where the failure is shown so the copy follows the viewer's locale. */
 export function presentWorkshopTavernActionError(
   action: WorkshopTavernAction,
@@ -354,18 +426,24 @@ export function presentWorkshopTavernActionError(
     return failed(text(error.interruptedOperation === 'apply' ? 'sessionEndedDuringApply' : 'sessionEnded'));
   }
   if (!(error instanceof WorkshopTavernBridgeActionError)) return failed(text('unfinished'));
+  if (error.partial && error.diagnostic?.stage === 'apply-write'
+    && error.diagnostic.reason === 'host-operation-timeout') {
+    return failed(text('writeConfirmationTimedOut')) + formatDiagnostic(error.diagnostic, text);
+  }
   if (
     error.controllerCode === 'partial-apply'
     && error.diagnostic?.stage === 'apply-final-verification'
   ) {
-    // A mismatch or an unclassified reason does not prove a later local change;
-    // unreadable readback and session invalidation never reached a comparison.
-    const outcome = error.diagnostic.reason === undefined
-      || error.diagnostic.reason === 'unexpected-error'
-      || error.diagnostic.reason === 'readback-mismatch'
-      || error.diagnostic.reason === 'readback-uncomparable'
-      ? text('finalVerificationUnconfirmed')
-      : text('finalVerificationUnfinished');
+    // A mismatch proves the saved state is not the target, but not that a later
+    // local change caused it; unreadable readback and session invalidation
+    // never reached a comparison.
+    const outcome = isWorkshopTavernFinalReadbackDrift(error)
+      ? text('finalVerificationDrifted')
+      : error.diagnostic.reason === undefined
+        || error.diagnostic.reason === 'unexpected-error'
+        || error.diagnostic.reason === 'readback-uncomparable'
+        ? text('finalVerificationUnconfirmed')
+        : text('finalVerificationUnfinished');
     return failed(outcome) + formatDiagnostic(error.diagnostic, text);
   }
   const completion = formatApplyCompletion(error, text);
@@ -380,7 +458,7 @@ export function presentWorkshopTavernActionError(
     : error.controllerCode === 'host-incompatible'
     && error.diagnostic?.stage === 'artifact-verification'
     ? text('runtimeVerificationFailed')
-    : text(`controller.${error.controllerCode}`);
+    : text(hostReadFailureMessageKey(error));
   return failed(message)
     + formatDiagnostic(error.diagnostic, text)
     + partial;
@@ -392,11 +470,14 @@ export function shouldReportWorkshopTavernActionError(
   if (error instanceof WorkshopTavernSessionTerminatedError) return false;
   if (!(error instanceof WorkshopTavernBridgeActionError)) return true;
   switch (error.controllerCode) {
+    case 'verification-failed':
+      return error.partial
+        || error.diagnostic?.field !== 'snapshot'
+        || error.diagnostic.reason !== 'size-limit-exceeded';
     case 'apply-outcome-unknown':
     case 'host-incompatible':
     case 'input-invalid':
     case 'partial-apply':
-    case 'verification-failed':
     case 'write-failed':
       return true;
     case 'busy':

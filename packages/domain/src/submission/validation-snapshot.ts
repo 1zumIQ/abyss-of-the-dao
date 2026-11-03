@@ -10,14 +10,18 @@ import {
   authoringDraftCodec,
   authoringDraftEnvelopeSchemaV1,
   authoringDraftEnvelopeSchemaV2,
+  authoringDraftEnvelopeSchemaV3,
   packageIdSchemaV1,
   packageVersionSchema,
   sha256Schema,
 } from '@daoyuan/domain/mod-content';
-import { trustedCatalogSnapshotEnvelopeSchemaV1 } from '@daoyuan/domain/resolution/contracts';
+import {
+  trustedCatalogSnapshotEnvelopeSchema,
+  trustedCatalogSnapshotEnvelopeSchemaV1,
+} from '@daoyuan/domain/resolution/contracts';
 
 /** Frozen input of one submission validation: the Draft, its asset evidence and the trusted catalog. */
-export const ValidationSnapshotSchemaVersion = 2 as const;
+export const ValidationSnapshotSchemaVersion = 3 as const;
 
 const blobEnvironmentSchema = z.enum(['preview', 'production']);
 const normalizedImageMetadataShape = normalizedPrivateImageMetadataSchemaV1.shape;
@@ -73,7 +77,22 @@ export const validationSnapshotDataSchemaV1Base = z.object({
   trustedCatalog: trustedCatalogSnapshotEnvelopeSchemaV1,
 });
 const validationSnapshotDataSchemaV2Base = z.object({ ...validationSnapshotDataSchemaV1Base.shape, draft: authoringDraftEnvelopeSchemaV2 });
-function refineValidationSnapshotDataSchemaV1(snapshot: z.infer<typeof validationSnapshotDataSchemaV1Base> | z.infer<typeof validationSnapshotDataSchemaV2Base>, context: z.RefinementCtx): void {
+/**
+ * Snapshot v3 freezes Draft v3 and may freeze the catalog v2 that can list
+ * script releases. Every snapshot keeps the exact catalog envelope its
+ * `catalogHash` identifies, so v3 admits either catalog version.
+ */
+const validationSnapshotDataSchemaV3Base = z.object({
+  ...validationSnapshotDataSchemaV1Base.shape,
+  draft: authoringDraftEnvelopeSchemaV3,
+  trustedCatalog: trustedCatalogSnapshotEnvelopeSchema,
+});
+/** The current snapshot holds the current Draft its v1–v3 Draft decodes to. */
+const validationSnapshotDataSchemaBase = z.object({
+  ...validationSnapshotDataSchemaV3Base.shape,
+  draft: authoringDraftCodec.currentSchema,
+});
+function refineValidationSnapshotDataSchemaV1(snapshot: z.infer<typeof validationSnapshotDataSchemaV1Base> | z.infer<typeof validationSnapshotDataSchemaV2Base> | z.infer<typeof validationSnapshotDataSchemaV3Base> | z.infer<typeof validationSnapshotDataSchemaBase>, context: z.RefinementCtx): void {
   if (!snapshot.packageId.startsWith(`${snapshot.packageType}:`)) {
     context.addIssue({
       code: 'custom',
@@ -148,21 +167,29 @@ function refineValidationSnapshotDataSchemaV1(snapshot: z.infer<typeof validatio
   }
 }
 const validationSnapshotDataSchemaV1 = validationSnapshotDataSchemaV1Base.superRefine(refineValidationSnapshotDataSchemaV1);
-export const validationSnapshotDataSchemaV2 = validationSnapshotDataSchemaV2Base.superRefine(refineValidationSnapshotDataSchemaV1);
+const validationSnapshotDataSchemaV2 = validationSnapshotDataSchemaV2Base.superRefine(refineValidationSnapshotDataSchemaV1);
+const validationSnapshotDataSchemaV3Persisted = validationSnapshotDataSchemaV3Base.superRefine(refineValidationSnapshotDataSchemaV1);
+export const validationSnapshotDataSchemaV3 = validationSnapshotDataSchemaBase.superRefine(refineValidationSnapshotDataSchemaV1);
 
 const validationSnapshotEnvelopeSchemaV1 = createEnvelopeSchema(
   1,
   validationSnapshotDataSchemaV1,
 );
 
-export const validationSnapshotEnvelopeSchemaV2 = createEnvelopeSchema(2, validationSnapshotDataSchemaV2);
+const validationSnapshotEnvelopeSchemaV2 = createEnvelopeSchema(2, validationSnapshotDataSchemaV2);
+
+const validationSnapshotEnvelopeSchemaV3 = createEnvelopeSchema(3, validationSnapshotDataSchemaV3Persisted);
 
 export const validationSnapshotCodec = createVersionedEnvelopeCodec({
   schemaVersion: ValidationSnapshotSchemaVersion,
-  dataSchema: validationSnapshotDataSchemaV2,
-  persistedSchema: z.union([validationSnapshotEnvelopeSchemaV1, validationSnapshotEnvelopeSchemaV2]),
+  dataSchema: validationSnapshotDataSchemaV3,
+  persistedSchema: z.union([
+    validationSnapshotEnvelopeSchemaV1,
+    validationSnapshotEnvelopeSchemaV2,
+    validationSnapshotEnvelopeSchemaV3,
+  ]),
   migrate: (persisted) => ({ ...persisted.data, draft: authoringDraftCodec.decode(persisted.data.draft) }),
 });
 
 export type ValidationAssetSourceV1 = z.infer<typeof validationAssetSourceSchemaV1>;
-export type ValidationSnapshotDataV2 = z.infer<typeof validationSnapshotDataSchemaV2>;
+export type ValidationSnapshotDataV3 = z.infer<typeof validationSnapshotDataSchemaV3>;

@@ -34,13 +34,23 @@
   "exports": {
     "default": { "type": "worker", "cache": { "enabled": false } },
     "ResponseStoreBinding": { "type": "worker", "cache": { "enabled": true } },
-    "CacheMetadata": { "type": "durable-object", "storage": "sqlite" }
+    "CacheMetadata": { "type": "durable-object", "storage": "sqlite" },
+    // One Script Review Agent per analysis attempt starts that attempt's Workflow and runs its review turn.
+    "WorkshopScriptReviewAgent": { "type": "durable-object", "storage": "sqlite" },
+    // One Sandbox container per Script Review stage run runs JS-X-Ray and webcrack.
+    "WorkshopScriptReviewSandbox": { "type": "durable-object", "storage": "sqlite" },
+    // The singleton Script Review Agent settings, which operators edit in the Cloudflare dashboard.
+    "WorkshopScriptReviewSettings": { "type": "durable-object", "storage": "sqlite" }
   },
+  "services": [
+    { "binding": "NOTIFICATION_ADMINISTRATION", "service": "daoyuan-notifications-preview", "entrypoint": "NotificationAdministration" }
+  ],
   "durable_objects": {
     "bindings": [
       { "name": "CACHE_METADATA", "class_name": "CacheMetadata" },
-      { "name": "SharedFeedActor", "class_name": "SharedFeedActor", "script_name": "daoyuan-wiki-preview" },
-      { "name": "NotificationActor", "class_name": "NotificationActor", "script_name": "daoyuan-wiki-preview" }
+      { "name": "WORKSHOP_SCRIPT_REVIEW_AGENT", "class_name": "WorkshopScriptReviewAgent" },
+      { "name": "WORKSHOP_SCRIPT_REVIEW_SANDBOX", "class_name": "WorkshopScriptReviewSandbox" },
+      { "name": "WORKSHOP_SCRIPT_REVIEW_SETTINGS", "class_name": "WorkshopScriptReviewSettings" }
     ]
   },
   "version_metadata": { "binding": "CF_VERSION_METADATA" },
@@ -70,6 +80,23 @@
       "remote": true
     }
   ],
+  // Containers are not inherited: each environment names its own Sandbox image
+  // application. Local development needs Docker for them, so it opts in with
+  // DAOYUAN_WORKSHOP_SCRIPT_REVIEW_CONTAINERS=true (vite.config.ts).
+  "containers": [
+    {
+      "name": "daoyuan-workshop-local-script-review-sandbox",
+      "class_name": "WorkshopScriptReviewSandbox",
+      "scheduling_policy": "durable_object",
+      "images": {
+        "script-review": {
+          "dockerfile": "./containers/script-review/Dockerfile",
+          "build_context": "./containers/script-review"
+        }
+      }
+    }
+  ],
+  "dev": { "enable_containers": false },
   "workflows": [
     {
       "binding": "WORKSHOP_VALIDATION_WORKFLOW",
@@ -80,8 +107,15 @@
       "binding": "WORKSHOP_PUBLICATION_WORKFLOW",
       "name": "daoyuan-workshop-local-publication",
       "class_name": "WorkshopReleasePublicationWorkflow"
+    },
+    {
+      "binding": "WORKSHOP_SCRIPT_REVIEW_WORKFLOW",
+      "name": "daoyuan-workshop-local-script-review",
+      "class_name": "WorkshopScriptReviewWorkflow"
     }
   ],
+  // Local development has no AI binding: classification calls a billed remote
+  // gateway, so it opts in with DAOYUAN_WORKSHOP_SCRIPT_REVIEW_AI=true (vite.config.ts).
   "vars": {
     "DAOYUAN_ENVIRONMENT": "development",
     "DAOYUAN_WORKSHOP_ZONE_ENABLED": "true"
@@ -100,11 +134,15 @@
         "region": "aws:ap-east-1"
       },
       "version_metadata": { "binding": "CF_VERSION_METADATA" },
+      "services": [
+        { "binding": "NOTIFICATION_ADMINISTRATION", "service": "daoyuan-notifications", "entrypoint": "NotificationAdministration" }
+      ],
       "durable_objects": {
         "bindings": [
           { "name": "CACHE_METADATA", "class_name": "CacheMetadata" },
-          { "name": "SharedFeedActor", "class_name": "SharedFeedActor", "script_name": "daoyuan-wiki" },
-          { "name": "NotificationActor", "class_name": "NotificationActor", "script_name": "daoyuan-wiki" }
+          { "name": "WORKSHOP_SCRIPT_REVIEW_AGENT", "class_name": "WorkshopScriptReviewAgent" },
+          { "name": "WORKSHOP_SCRIPT_REVIEW_SANDBOX", "class_name": "WorkshopScriptReviewSandbox" },
+          { "name": "WORKSHOP_SCRIPT_REVIEW_SETTINGS", "class_name": "WorkshopScriptReviewSettings" }
         ]
       },
       "workers_dev": false,
@@ -125,6 +163,7 @@
       "hyperdrive": [
         {
           "binding": "WORKSHOP_DATABASE",
+          // Stable Production ID; its origin is the managed RDS PostgreSQL database.
           "id": "730ee51c44634c32842d9e398dd52d5b"
         }
       ],
@@ -152,6 +191,10 @@
           {
             "binding": "WORKSHOP_PUBLICATION_CLEANUP_QUEUE",
             "queue": "daoyuan-workshop-publication-cleanup"
+          },
+          {
+            "binding": "WORKSHOP_SCRIPT_REVIEW_REPORT_CLEANUP_QUEUE",
+            "queue": "daoyuan-workshop-script-review-report-cleanup"
           },
           {
             "binding": "WORKSHOP_REGISTRY_METADATA_QUEUE",
@@ -184,6 +227,14 @@
             "max_concurrency": 2
           },
           {
+            "queue": "daoyuan-workshop-script-review-report-cleanup",
+            "dead_letter_queue": "daoyuan-workshop-script-review-report-cleanup-dlq",
+            "max_batch_size": 4,
+            "max_batch_timeout": 5,
+            "max_retries": 32,
+            "max_concurrency": 2
+          },
+          {
             "queue": "daoyuan-workshop-registry-metadata",
             "dead_letter_queue": "daoyuan-workshop-registry-metadata-dlq",
             "max_batch_size": 1,
@@ -196,6 +247,22 @@
       // Injected from DAOYUAN_WORKSHOP_PRODUCTION_FLAGSHIP_APP_ID by the build.
       // Never fall back to the Preview application.
       "flagship": [],
+      "containers": [
+        {
+          "name": "daoyuan-workshop-script-review-sandbox",
+          "class_name": "WorkshopScriptReviewSandbox",
+          "scheduling_policy": "durable_object",
+          "images": {
+            "script-review": {
+              "dockerfile": "./containers/script-review/Dockerfile",
+              "build_context": "./containers/script-review"
+            }
+          }
+        }
+      ],
+      // Script Review classification goes through this environment's AI
+      // Gateway (script-review-classifier.ts); not inherited.
+      "ai": { "binding": "AI" },
       "workflows": [
         {
           "binding": "WORKSHOP_VALIDATION_WORKFLOW",
@@ -206,6 +273,11 @@
           "binding": "WORKSHOP_PUBLICATION_WORKFLOW",
           "name": "daoyuan-workshop-publication",
           "class_name": "WorkshopReleasePublicationWorkflow"
+        },
+        {
+          "binding": "WORKSHOP_SCRIPT_REVIEW_WORKFLOW",
+          "name": "daoyuan-workshop-script-review",
+          "class_name": "WorkshopScriptReviewWorkflow"
         }
       ],
       "triggers": {
@@ -229,11 +301,15 @@
         "issues": { "enabled": true }
       },
       "version_metadata": { "binding": "CF_VERSION_METADATA" },
+      "services": [
+        { "binding": "NOTIFICATION_ADMINISTRATION", "service": "daoyuan-notifications-preview", "entrypoint": "NotificationAdministration" }
+      ],
       "durable_objects": {
         "bindings": [
           { "name": "CACHE_METADATA", "class_name": "CacheMetadata" },
-          { "name": "SharedFeedActor", "class_name": "SharedFeedActor", "script_name": "daoyuan-wiki-preview" },
-          { "name": "NotificationActor", "class_name": "NotificationActor", "script_name": "daoyuan-wiki-preview" }
+          { "name": "WORKSHOP_SCRIPT_REVIEW_AGENT", "class_name": "WorkshopScriptReviewAgent" },
+          { "name": "WORKSHOP_SCRIPT_REVIEW_SANDBOX", "class_name": "WorkshopScriptReviewSandbox" },
+          { "name": "WORKSHOP_SCRIPT_REVIEW_SETTINGS", "class_name": "WorkshopScriptReviewSettings" }
         ]
       },
       "workers_dev": false,
@@ -283,6 +359,10 @@
             "queue": "daoyuan-workshop-preview-publication-cleanup"
           },
           {
+            "binding": "WORKSHOP_SCRIPT_REVIEW_REPORT_CLEANUP_QUEUE",
+            "queue": "daoyuan-workshop-preview-script-review-report-cleanup"
+          },
+          {
             "binding": "WORKSHOP_REGISTRY_METADATA_QUEUE",
             "queue": "daoyuan-workshop-preview-registry-metadata"
           }
@@ -313,6 +393,14 @@
             "max_concurrency": 2
           },
           {
+            "queue": "daoyuan-workshop-preview-script-review-report-cleanup",
+            "dead_letter_queue": "daoyuan-workshop-preview-script-review-report-cleanup-dlq",
+            "max_batch_size": 4,
+            "max_batch_timeout": 5,
+            "max_retries": 32,
+            "max_concurrency": 2
+          },
+          {
             "queue": "daoyuan-workshop-preview-registry-metadata",
             "dead_letter_queue": "daoyuan-workshop-preview-registry-metadata-dlq",
             "max_batch_size": 1,
@@ -329,6 +417,29 @@
           "remote": true
         }
       ],
+      "containers": [
+        {
+          "name": "daoyuan-workshop-preview-script-review-sandbox",
+          "class_name": "WorkshopScriptReviewSandbox",
+          "scheduling_policy": "durable_object",
+          "images": {
+            "script-review": {
+              "dockerfile": "./containers/script-review/Dockerfile",
+              "build_context": "./containers/script-review"
+            }
+          }
+        }
+      ],
+      "ai": { "binding": "AI" },
+      // Script Review Agent provider keys from the account's Secrets Store;
+      // a settings row names the binding, which keeps the Agent key prefix.
+      "secrets_store_secrets": [
+        {
+          "binding": "SCRIPT_REVIEW_AGENT_KEY_MAGPIE",
+          "store_id": "d25ec80c1a744a5aaa70f7dde26a9ad3",
+          "secret_name": "SCRIPT_REVIEW_AGENT_KEY_MAGPIE"
+        }
+      ],
       "workflows": [
         {
           "binding": "WORKSHOP_VALIDATION_WORKFLOW",
@@ -339,6 +450,11 @@
           "binding": "WORKSHOP_PUBLICATION_WORKFLOW",
           "name": "daoyuan-workshop-preview-publication",
           "class_name": "WorkshopReleasePublicationWorkflow"
+        },
+        {
+          "binding": "WORKSHOP_SCRIPT_REVIEW_WORKFLOW",
+          "name": "daoyuan-workshop-preview-script-review",
+          "class_name": "WorkshopScriptReviewWorkflow"
         }
       ],
       "triggers": {

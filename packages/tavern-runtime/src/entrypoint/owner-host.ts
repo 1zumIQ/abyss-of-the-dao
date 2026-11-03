@@ -1,15 +1,21 @@
 /**
  * Tavern host access shared by capture read scopes and native writers: the
- * SillyTavern context, raw-value copies, uncached persisted settings,
+ * frame's character memory, raw-value copies, uncached persisted settings,
  * character and Worldbook readers, and their projections. It holds no state;
  * each caller owns its requests, freshness and confirmation.
  */
 import { WORKSHOP_TAVERN_READ_LIMITS } from '@daoyuan/domain/tavern';
+import {
+  observeTavernHelperScriptTreesV1,
+  omitTavernHelperScriptRuntimeStateV1,
+  readTavernHelperCharacterScriptCollectionV1,
+  type TavernHelperScriptTreeObservationV1,
+} from '@daoyuan/domain/tavern/helper-script';
 import { z } from 'zod';
 
 import { controlEntryKindOf } from '../domain/durable-state';
-import { WorkshopTavernHostError } from '../shared/diagnostics';
-import { postTavernJson } from '../shared/persistence-http';
+import { WorkshopTavernHostError, readAbortReason } from '../host-operations/errors';
+import type { TavernFrame, TavernResponseObserver } from '../host-operations/tavern-frame';
 
 const WORLD_BOOK_SECONDARY_LOGIC = [
   'and_any',
@@ -56,12 +62,11 @@ const persistedCharacterBindingsSchema = z.object({
 
 export type PersistedWorldbookStore = Readonly<{
   listNames(signal?: AbortSignal): Promise<readonly string[]>;
-  read(worldbookName: string, signal?: AbortSignal, onResponse?: () => void): Promise<unknown>;
+  read(worldbookName: string, signal?: AbortSignal, onResponse?: TavernResponseObserver): Promise<unknown>;
 }>;
 
 export type PersistedSettingsReader = (signal?: AbortSignal) => Promise<unknown>;
 
-export type SillyTavernContext = Record<string, unknown>;
 
 type CharacterSessionIndex = string | number;
 
@@ -83,22 +88,6 @@ export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-export function getSillyTavernContext(sourceWindow: Window): SillyTavernContext {
-  const source = sourceWindow as Window & Record<string, unknown>;
-  const sillyTavern = source.SillyTavern;
-  if (!isRecord(sillyTavern)) {
-    throw new TypeError('SillyTavern context is unavailable');
-  }
-  const getContext = sillyTavern.getContext;
-  if (typeof getContext !== 'function') {
-    throw new TypeError('SillyTavern context is unavailable');
-  }
-  const context: unknown = getContext.call(sillyTavern);
-  if (!isRecord(context)) {
-    throw new TypeError('SillyTavern context is unavailable');
-  }
-  return context;
-}
 
 export function cloneHostValue<T>(sourceWindow: Window, value: T): T {
   const clone = (sourceWindow as Window & Record<string, unknown>)
@@ -115,22 +104,20 @@ export function cloneHostValue<T>(sourceWindow: Window, value: T): T {
   }
 }
 
-export function getCurrentCharacterRegexState(sourceWindow: Window): Readonly<{
-  context: SillyTavernContext;
+export function getCurrentCharacterRegexState(frame: TavernFrame): Readonly<{
+  characters: unknown;
   characterId: string | number;
   avatar: string;
   character: Record<string, unknown>;
   regexes: unknown[];
 }> {
-  const context = getSillyTavernContext(sourceWindow);
-  const characterId = context.characterId;
+  const { characterId, characters } = frame.readCharacters();
   if (
     (typeof characterId !== 'string' && typeof characterId !== 'number')
     || (typeof characterId === 'number' && !Number.isFinite(characterId))
   ) {
     throw new WorkshopTavernHostError('character-unavailable', 'SillyTavern character is unavailable');
   }
-  const characters = context.characters;
   if (!isRecord(characters) && !Array.isArray(characters)) {
     throw new WorkshopTavernHostError('character-unavailable', 'SillyTavern character is unavailable');
   }
@@ -151,7 +138,7 @@ export function getCurrentCharacterRegexState(sourceWindow: Window): Readonly<{
     : [];
   const regexes = Array.isArray(scopedRegexes) ? scopedRegexes : [];
   return {
-    context,
+    characters,
     characterId,
     avatar: character.avatar,
     character,
@@ -177,6 +164,23 @@ export function sameHostValue(left: unknown, right: unknown): boolean {
     ));
 }
 
+/**
+ * Whether two host values are equal once SillyTavern persists them as JSON,
+ * which stores a non-finite number as null and drops a key whose value is
+ * undefined. In-memory character data can hold such values: the Regex editor
+ * keeps an empty depth field as `parseInt('')`, NaN, while the saved card
+ * holds null.
+ */
+export function samePersistedHostValue(left: unknown, right: unknown): boolean {
+  let persisted: readonly [unknown, unknown];
+  try {
+    persisted = [JSON.parse(JSON.stringify(left)) as unknown, JSON.parse(JSON.stringify(right)) as unknown];
+  } catch {
+    return false;
+  }
+  return sameHostValue(persisted[0], persisted[1]);
+}
+
 export function parseCharacterWorldbookBindings(
   input: unknown,
 ): CharacterWorldbookBindings {
@@ -195,18 +199,13 @@ export function parseCharacterWorldbookBindings(
 }
 
 export function createPersistedWorldbookStore(
-  sourceWindow: Window,
-  readSettings: PersistedSettingsReader = (signal) => readPersistedTavernSettings(sourceWindow, signal),
+  frame: TavernFrame,
+  readSettings: PersistedSettingsReader = (signal) => readPersistedTavernSettings(frame, signal),
 ): PersistedWorldbookStore {
   return Object.freeze({
     listNames: async (signal?: AbortSignal) => decodePersistedWorldbookNames(await readSettings(signal)),
-    read: (worldbookName: string, signal?: AbortSignal, onResponse?: () => void) => postTavernJson(
-      sourceWindow,
-      getSillyTavernContext(sourceWindow),
-      '/api/worldinfo/get',
-      { name: worldbookName },
-      signal,
-      onResponse,
+    read: (worldbookName: string, signal?: AbortSignal, onResponse?: TavernResponseObserver) => (
+      frame.fetchWorldbook(worldbookName, { signal, onResponse })
     ),
   });
 }
@@ -219,6 +218,8 @@ export async function readWorkshopWorldbookState(
 ): Promise<WorkshopWorldbookState> {
   persistedWorldbookNameSchema.parse(worldbookName);
   const names = await store.listNames(signal);
+  // An index that arrives after its owner gave up starts no body request.
+  if (signal?.aborted === true) throw readAbortReason(signal);
   const matches = names.filter((name) => name === worldbookName).length;
   if (matches === 0) return { status: 'absent' };
   if (matches > 1) {
@@ -324,23 +325,40 @@ export function projectPersistedWorldbookEntries(
     ));
     return Object.freeze(cloneHostValue(sourceWindow, controls.map(projectPersistedWorldbookEntry)));
   }
+  // One malformed entry is the reader's to judge, not a failure of the whole book.
   const ordered = entries.map((entry, index) => {
     const displayIndex = isRecord(entry) ? entry.displayIndex ?? entry.uid : undefined;
-    if (
-      !isRecord(entry)
-      || typeof displayIndex !== 'number'
-      || !Number.isFinite(displayIndex)
-    ) {
-      throw new WorkshopTavernHostError('worldbook-entry-invalid', 'SillyTavern Worldbook data is incompatible');
-    }
-    return { entry, index, displayIndex };
+    return {
+      entry,
+      index,
+      displayIndex: typeof displayIndex === 'number' && Number.isFinite(displayIndex)
+        ? displayIndex
+        : Number.POSITIVE_INFINITY,
+    };
   }).sort((left, right) => (
     left.displayIndex - right.displayIndex || left.index - right.index
   ));
   return Object.freeze(cloneHostValue(
     sourceWindow,
-    ordered.map(({ entry }) => projectPersistedWorldbookEntry(entry)),
+    ordered.map(({ entry }) => (isRecord(entry) ? projectPersistedWorldbookEntry(entry) : entry)),
   ));
+}
+
+/**
+ * SillyTavern's Regex panel gives a stored item without an ID a random one, in
+ * memory only. That is not a change to the item, so memory compares as stored.
+ */
+export function withoutHostAssignedRegexIds(current: unknown, persisted: unknown): unknown {
+  if (!Array.isArray(current) || !Array.isArray(persisted) || current.length !== persisted.length) {
+    return current;
+  }
+  return current.map((item: unknown, index) => {
+    const stored: unknown = persisted[index];
+    if (!isRecord(item) || !isRecord(stored) || Object.hasOwn(stored, 'id')) return item;
+    const asStored: Record<string, unknown> = { ...item };
+    delete asStored.id;
+    return asStored;
+  });
 }
 
 export function readCharacterRegexesFromPayload(input: unknown): readonly unknown[] {
@@ -350,28 +368,115 @@ export function readCharacterRegexesFromPayload(input: unknown): readonly unknow
   const body = isRecord(input.data) ? input.data : input;
   const extensions = isRecord(body.extensions) ? body.extensions : undefined;
   const scopedRegexes = extensions?.regex_scripts;
-  if (scopedRegexes === undefined) return [];
-  if (!Array.isArray(scopedRegexes)) {
-    throw new WorkshopTavernHostError('character-response-invalid', 'SillyTavern character persistence was not confirmed');
+  // SillyTavern reads anything but an array as no scoped Regex.
+  return Array.isArray(scopedRegexes) ? scopedRegexes : [];
+}
+
+/**
+ * Tavern Helper keeps a character's scripts in the card's own extension field
+ * `data.extensions.tavern_helper` (`setting_field`, JS-Slash-Runner
+ * `src/type/settings.ts` at cee1fb45), next to its character variables.
+ */
+const TAVERN_HELPER_CHARACTER_FIELD = 'tavern_helper';
+
+function characterExtensions(input: unknown): Readonly<Record<string, unknown>> | undefined {
+  if (!isRecord(input)) {
+    throw new WorkshopTavernHostError('character-response-invalid', 'SillyTavern character data is unavailable');
   }
-  return scopedRegexes;
+  const body = isRecord(input.data) ? input.data : input;
+  return isRecord(body.extensions) ? body.extensions : undefined;
+}
+
+function characterScriptSettings(input: unknown): unknown {
+  return characterExtensions(input)?.[TAVERN_HELPER_CHARACTER_FIELD];
+}
+
+/** The raw script collection Helper loads for a character, or a schema failure. */
+export function readCharacterScriptTrees(input: unknown): readonly unknown[] {
+  const scripts = readTavernHelperCharacterScriptCollectionV1(characterExtensions(input));
+  if (scripts === null) {
+    throw new WorkshopTavernHostError('schema-invalid', 'Tavern Helper character scripts are incompatible');
+  }
+  return scripts;
+}
+
+/**
+ * `/api/characters/merge-attributes` deep-merges objects and replaces arrays,
+ * so a `{ scripts }` write keeps Helper's other character settings only when
+ * the stored field is absent or an object. An entry-list field would be
+ * replaced, so it is refused before any request.
+ */
+export function assertCharacterScriptTreesWritable(input: unknown): void {
+  const settings = characterScriptSettings(input);
+  if (
+    settings !== undefined
+    && (!isRecord(settings) || (settings.scripts !== undefined && !Array.isArray(settings.scripts)))
+  ) {
+    throw new WorkshopTavernHostError('target-scripts-not-writable', 'Tavern Helper character scripts cannot be written exactly');
+  }
+}
+
+/** Every item Helper can load, or a schema failure for a collection it would drop. */
+export function observeCharacterScriptTrees(
+  raw: readonly unknown[],
+): readonly TavernHelperScriptTreeObservationV1[] {
+  const observed = observeTavernHelperScriptTreesV1(raw);
+  if (observed === null) {
+    throw new WorkshopTavernHostError('schema-invalid', 'Tavern Helper character scripts are incompatible');
+  }
+  return observed;
+}
+
+/**
+ * Whether two reads of one collection describe the same scripts once each
+ * is loaded as Helper loads it, ignoring the state running scripts rewrite
+ * and Helper persists asynchronously.
+ */
+export function sameCharacterScriptsIgnoringRuntimeState(
+  left: readonly unknown[],
+  right: readonly unknown[],
+): boolean {
+  const project = (raw: readonly unknown[]) => observeCharacterScriptTrees(raw).map((item) => (
+    item.kind === 'script'
+      ? { kind: item.kind, script: omitTavernHelperScriptRuntimeStateV1(item.script) }
+      : item
+  ));
+  return sameHostValue(project(left), project(right));
+}
+
+/**
+ * IDs of Helper's global and preset scripts, folders and folder members.
+ * Helper rewrites a character script whose ID collides with one of them
+ * (`src/panel/script/use_resolve_id_conflict.ts`), so new character script
+ * IDs must avoid them.
+ */
+export function readTavernHelperScopeScriptIds(frame: TavernFrame): readonly string[] {
+  const ids: string[] = [];
+  for (const type of ['global', 'preset'] as const) {
+    const trees: unknown = frame.readScriptTrees(type);
+    if (!Array.isArray(trees)) {
+      throw new WorkshopTavernHostError('schema-invalid', 'Tavern Helper scripts are incompatible');
+    }
+    for (const tree of trees) {
+      if (!isRecord(tree)) continue;
+      ids.push(String(tree.id));
+      if (Array.isArray(tree.scripts)) {
+        for (const nested of tree.scripts) {
+          if (isRecord(nested)) ids.push(String(nested.id));
+        }
+      }
+    }
+  }
+  return Object.freeze(ids);
 }
 
 export async function readPersistedCharacter(
-  sourceWindow: Window,
-  context: SillyTavernContext,
+  frame: TavernFrame,
   avatar: string,
   signal?: AbortSignal,
-  onResponse?: () => void,
+  onResponse?: TavernResponseObserver,
 ): Promise<unknown> {
-  return postTavernJson(
-    sourceWindow,
-    context,
-    '/api/characters/get',
-    { avatar_url: avatar },
-    signal,
-    onResponse,
-  );
+  return frame.fetchCharacter(avatar, { signal, onResponse });
 }
 
 function decodePersistedWorldbookNames(input: unknown): readonly string[] {
@@ -384,18 +489,11 @@ function decodePersistedWorldbookNames(input: unknown): readonly string[] {
 }
 
 export async function readPersistedTavernSettings(
-  sourceWindow: Window,
+  frame: TavernFrame,
   signal?: AbortSignal,
-  onResponse?: () => void,
+  onResponse?: TavernResponseObserver,
 ): Promise<unknown> {
-  return postTavernJson(
-    sourceWindow,
-    getSillyTavernContext(sourceWindow),
-    '/api/settings/get',
-    {},
-    signal,
-    onResponse,
-  );
+  return frame.fetchSettings({ signal, onResponse });
 }
 
 export function projectPersistedAdditionalBindings(

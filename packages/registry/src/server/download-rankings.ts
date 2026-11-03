@@ -1,5 +1,6 @@
 import 'server-only';
 
+import type { RuntimeCache } from '@daoyuan/cache/contracts';
 import { runFailurePhase, runFailurePhaseSync } from '@daoyuan/monitoring/failure-phase';
 
 import {
@@ -26,15 +27,6 @@ import type {
 const DOWNLOAD_RANKING_PROPAGATION_BUDGET_MS = 15_000 as const;
 const DOWNLOAD_RANKING_CACHE_HEADROOM_MS = 4_000 as const;
 export const DOWNLOAD_RANKING_MAX_SHARED_AGE_SECONDS = 11 as const;
-
-export type DownloadRankingRuntimeCacheBoundary = Readonly<{
-  get(key: string): Promise<unknown | null | undefined>;
-  set(
-    key: string,
-    value: unknown,
-    options?: Readonly<{ name?: string; tags?: string[]; ttl?: number }>,
-  ): Promise<void>;
-}>;
 
 type DownloadRankingBackgroundScheduler = Readonly<{
   schedule(task: () => Promise<void>): void;
@@ -160,7 +152,7 @@ export function createDownloadRankingService(options: Readonly<{
   environment: 'preview' | 'production';
   loadRegistry: MaterializedRegistryReader;
   counts: ArtifactDownloadCountAuthority;
-  cache: DownloadRankingRuntimeCacheBoundary;
+  cache: RuntimeCache;
   background: DownloadRankingBackgroundScheduler;
   now?: () => number;
 }>): DownloadRankingService {

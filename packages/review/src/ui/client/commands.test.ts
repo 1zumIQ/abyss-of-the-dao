@@ -5,6 +5,7 @@ import {
   buildFeedbackLocator,
   buildRejectCommand,
   createEmptyFeedbackDraft,
+  ReviewFeedbackInputError,
 } from './commands';
 
 const mutationToken = `review_cas_v1_${'a'.repeat(43)}`;
@@ -54,6 +55,7 @@ describe('review UI command projections', () => {
     expect(() => buildFeedbackLocator(feedback)).toThrow(
       "Text positions must be complete positive integers",
     );
+    expect(() => buildFeedbackLocator(feedback)).toThrow(ReviewFeedbackInputError);
   });
 
   it('includes all precise findings in one strict rejection command', () => {
@@ -85,4 +87,27 @@ describe('review UI command projections', () => {
     });
   });
 
+  it('names the shown analysis view only when there is one', () => {
+    const analysisViewToken = 'opaque_analysis-view_1';
+    const approve = buildApproveCommand({ mutationToken, note: '', analysisViewToken: null });
+    expect(approve.data).not.toHaveProperty('analysisViewToken');
+    expect(buildApproveCommand({ mutationToken, note: '', analysisViewToken }).data)
+      .toEqual({ ...approve.data, analysisViewToken });
+
+    const reject = buildRejectCommand({ mutationToken, reason: 'Revise', feedback: [], analysisViewToken: null });
+    expect(reject.data).not.toHaveProperty('analysisViewToken');
+    expect(buildRejectCommand({ mutationToken, reason: 'Revise', feedback: [], analysisViewToken }).data)
+      .toEqual({ ...reject.data, analysisViewToken });
+    expect(buildRejectCommand({ mutationToken, reason: 'Revise', feedback: [] }).data)
+      .not.toHaveProperty('analysisViewToken');
+  });
+
+  it.each(['', 'has space', 'view/token', 'x'.repeat(257)])(
+    'rejects the malformed analysis view token %j instead of sending it',
+    (analysisViewToken) => {
+      expect(() => buildApproveCommand({ mutationToken, note: '', analysisViewToken })).toThrow();
+      expect(() => buildRejectCommand({ mutationToken, reason: 'Revise', feedback: [], analysisViewToken }))
+        .toThrow();
+    },
+  );
 });

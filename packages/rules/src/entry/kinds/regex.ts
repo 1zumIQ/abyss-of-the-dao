@@ -1,0 +1,34 @@
+import {
+  workshopEntryDefaultEnabled,
+  workshopEntryLocalId,
+} from '@daoyuan/domain/entry-content/facts';
+import { regexEntrySchemaV1 } from '@daoyuan/domain/entry-content/kind-content';
+import { prepareWorkshopDymodTavernProjection } from '@daoyuan/rules/tavern-projection';
+
+import type { RulesEntryKind } from './behavior';
+
+export const regexRulesKind: RulesEntryKind<'regex'> = {
+  parseContent: (content) => regexEntrySchemaV1.safeParse(content),
+  tavernProjections(entry) {
+    const parsed = regexEntrySchemaV1.safeParse(entry.content);
+    return parsed.success ? [{
+      input: prepareWorkshopDymodTavernProjection({ kind: 'regex', content: parsed.data }),
+      scope: ['content'],
+    }] : [];
+  },
+  signedDocument: {
+    parse(document) {
+      const parsed = regexEntrySchemaV1.safeParse(document);
+      if (!parsed.success) return { success: false, issues: parsed.error.issues };
+      const entry = { type: 'regex' as const, content: parsed.data };
+      return {
+        success: true,
+        defaultEnabled: workshopEntryDefaultEnabled(entry),
+        localId: workshopEntryLocalId(entry),
+        imageUrls: [],
+      };
+    },
+    localIdIssue: { path: ['id'], message: 'Regex UUIDs must be unique within a release' },
+    defaultEnabledMessage: 'Regex defaultEnabled must be derived from disabled',
+  },
+};

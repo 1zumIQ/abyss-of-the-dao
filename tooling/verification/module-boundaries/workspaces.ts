@@ -6,6 +6,8 @@ import type {
   AllowedEntryEdge,
   AllowedEntryFamily,
   AppEntryDefinition,
+  EntryClosure,
+  ForbiddenImport,
   ModuleBoundaryConfig,
   PrivateAreaDefinition,
   PublicEntryDefinition,
@@ -44,6 +46,32 @@ export type WorkspaceBoundaries = {
   entryFamilies?: Readonly<Record<string, readonly string[]>>;
   /** Families whose targets this workspace owns, keyed by family. */
   entryFamilyTargets?: Readonly<Record<string, readonly string[]>>;
+  /**
+   * Families of this workspace whose targets only their members may import:
+   * no explicit edge or other family may grant one of their targets.
+   */
+  exclusiveEntryFamilies?: readonly string[];
+  /**
+   * Packages that must never be imported, even through a registered edge or
+   * family: by any source of this workspace, or by every member of a family
+   * whose targets this workspace owns.
+   */
+  forbiddenImports?: Readonly<{
+    workspace?: readonly string[];
+    families?: Readonly<Record<string, readonly string[]>>;
+  }>;
+  /**
+   * Public entries of this workspace whose complete value-import closure,
+   * dynamic imports included and type-only imports erased, stays inside
+   * `allowedRoots` and imports none of `forbiddenPackages`, however each file
+   * in it is reached. Allowed roots are project-relative and may lie outside
+   * the workspace.
+   */
+  entryClosures?: readonly Readonly<{
+    entry: string;
+    allowedRoots: readonly string[];
+    forbiddenPackages?: readonly string[];
+  }>[];
   srcTopLevelRoots?: readonly string[];
   strictSourceRoots?: readonly string[];
   retiredSourceRoots?: readonly string[];
@@ -215,6 +243,10 @@ function composeModuleBoundaryConfig(
   const acyclicModuleRoots: string[] = [];
   const familyTargets = new Map<string, { owner: string; targetIds: readonly string[] }>();
   const familySources = new Map<string, string[]>();
+  const exclusiveFamilies = new Set<string>();
+  const familyForbiddenImports = new Map<string, readonly string[]>();
+  const forbiddenImports: ForbiddenImport[] = [];
+  const entryClosures: EntryClosure[] = [];
   const areaOwners = new Map<string, string>();
 
   for (const { dir, boundaries } of workspaces) {
@@ -258,6 +290,21 @@ function composeModuleBoundaryConfig(
       }
       familyTargets.set(familyId, { owner: dir, targetIds });
     }
+    const ownedFamily = (familyId: string, field: string): string => {
+      if (!Object.hasOwn(boundaries.entryFamilyTargets ?? {}, familyId)) {
+        throw new Error(`${dir}/${workspaceBoundaryFile} ${field} ${familyId} is not a family whose targets the workspace owns.`);
+      }
+      return familyId;
+    };
+    for (const familyId of boundaries.exclusiveEntryFamilies ?? []) {
+      exclusiveFamilies.add(ownedFamily(familyId, 'exclusive family'));
+    }
+    for (const packageName of boundaries.forbiddenImports?.workspace ?? []) {
+      forbiddenImports.push({ sourceRoot: dir, packageName, declaredBy: dir });
+    }
+    for (const [familyId, packageNames] of Object.entries(boundaries.forbiddenImports?.families ?? {})) {
+      familyForbiddenImports.set(ownedFamily(familyId, 'forbidden-import family'), packageNames);
+    }
   }
 
   // Edges and memberships start from the registering workspace's own areas.
@@ -276,6 +323,20 @@ function composeModuleBoundaryConfig(
       const members = familySources.get(familyId) ?? [];
       members.push(...sourceIds.map((id) => ownArea(dir, id, `${familyId} member`)));
       familySources.set(familyId, members);
+    }
+    for (const closure of boundaries.entryClosures ?? []) {
+      const entryId = ownArea(dir, closure.entry, 'entry closure');
+      const entry = publicEntries.find(({ id }) => id === entryId);
+      if (!entry) {
+        throw new Error(`${dir}/${workspaceBoundaryFile} entry closure ${closure.entry} is not a public entry.`);
+      }
+      entryClosures.push({
+        entryId: entry.id,
+        entryFiles: [entry.entryFile, ...(entry.additionalEntries ?? []).map(({ entryFile }) => entryFile)],
+        allowedRoots: closure.allowedRoots,
+        forbiddenPackages: closure.forbiddenPackages ?? [],
+        declaredBy: dir,
+      });
     }
   }
 
@@ -299,7 +360,20 @@ function composeModuleBoundaryConfig(
       id: familyId,
       sourceIds: familySources.get(familyId) ?? [],
       targetIds,
+      ...(exclusiveFamilies.has(familyId) ? { exclusive: true as const } : {}),
     });
+  }
+  const areaRoots = new Map([...publicEntries, ...privateAreas].map((area) => [area.id, area.sourceRoot]));
+  for (const [familyId, packageNames] of familyForbiddenImports) {
+    for (const memberId of familySources.get(familyId) ?? []) {
+      for (const packageName of packageNames) {
+        forbiddenImports.push({
+          sourceRoot: areaRoots.get(memberId)!,
+          packageName,
+          declaredBy: `${familyId} member ${memberId}`,
+        });
+      }
+    }
   }
   for (const familyId of familySources.keys()) {
     if (familyTargets.has(familyId)) continue;
@@ -317,5 +391,7 @@ function composeModuleBoundaryConfig(
     testSupportEntries,
     allowedEntryEdges,
     allowedEntryFamilies,
+    forbiddenImports,
+    entryClosures,
   };
 }

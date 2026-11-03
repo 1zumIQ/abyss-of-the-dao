@@ -5,6 +5,7 @@ import {
   assetExpiryMessageCodec,
   assetGcMessageCodec,
   publicationCleanupMessageCodec,
+  scriptReviewReportCleanupMessageCodec,
 } from './messages';
 
 const ids = {
@@ -12,6 +13,7 @@ const ids = {
   uploadIntent: '019b1022-8a8e-7a86-96e8-3d458ac31002',
   privateObject: '019b1022-8a8e-7a86-96e8-3d458ac31003',
   cleanupBatch: '019b1022-8a8e-7a86-96e8-3d458ac31004',
+  packageRecord: '019b1022-8a8e-7a86-96e8-3d458ac31005',
 } as const;
 
 describe('Workshop cleanup Queue messages', () => {
@@ -28,18 +30,28 @@ describe('Workshop cleanup Queue messages', () => {
       outboxId: ids.outbox,
       cleanupBatchId: ids.cleanupBatch,
     })],
+    [scriptReviewReportCleanupMessageCodec, scriptReviewReportCleanupMessageCodec.encode({
+      outboxId: ids.outbox,
+      packageRecordId: ids.packageRecord,
+    })],
   ] as const)('round-trips only its current V1 envelope', (codec, envelope) => {
     expect(codec.decode(envelope)).toEqual(envelope);
     expect(codec.safeDecode({ ...envelope, schemaVersion: 2 }).success).toBe(false);
   });
 
-  it('keeps the three lane identities structurally isolated', () => {
+  it('keeps the lane identities structurally isolated', () => {
     const expiry = assetExpiryMessageCodec.encode({
       outboxId: ids.outbox,
       uploadIntentId: ids.uploadIntent,
     });
     expect(assetGcMessageCodec.safeDecode(expiry).success).toBe(false);
     expect(publicationCleanupMessageCodec.safeDecode(expiry).success).toBe(false);
+    expect(scriptReviewReportCleanupMessageCodec.safeDecode(expiry).success).toBe(false);
+    const reports = scriptReviewReportCleanupMessageCodec.encode({
+      outboxId: ids.outbox,
+      packageRecordId: ids.packageRecord,
+    });
+    expect(publicationCleanupMessageCodec.safeDecode(reports).success).toBe(false);
   });
 
   it('reads the shipped frozen v1 Queue message bytes at the current reader', () => {
@@ -65,6 +77,13 @@ describe('Workshop cleanup Queue messages', () => {
     )).toEqual({
       schemaVersion: 1,
       data: { outboxId: ids.outbox, cleanupBatchId: ids.cleanupBatch },
+    });
+    expect(decodeFrozenBytes(
+      scriptReviewReportCleanupMessageCodec,
+      '{"schemaVersion":1,"data":{"outboxId":"019b1022-8a8e-7a86-96e8-3d458ac31001","packageRecordId":"019b1022-8a8e-7a86-96e8-3d458ac31005"}}',
+    )).toEqual({
+      schemaVersion: 1,
+      data: { outboxId: ids.outbox, packageRecordId: ids.packageRecord },
     });
   });
 });

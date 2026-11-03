@@ -10,12 +10,17 @@ import {
 import { canonicalJsonIdentity } from '@daoyuan/schema/canonical-json-identity';
 
 export {
-  canonicalJsonIdentity as publicationCanonicalIdentity,
   canonicalJsonSha256 as publicationCanonicalHash,
 } from '@daoyuan/schema/canonical-json-identity';
 
+/** Publication retains identities across awaits, not serialized source bodies. */
+export function publicationCanonicalIdentity(value: unknown) {
+  const { sha256, payloadBytes } = canonicalJsonIdentity(value);
+  return Object.freeze({ sha256, payloadBytes });
+}
+
 const publicationBuildPlanIdentityWireSchema = z.object({
-  schemaVersion: z.union([z.literal(1), z.literal(2)]),
+  schemaVersion: z.union([z.literal(1), z.literal(2), z.literal(3)]),
   data: z.object({
     approvalCatalog: z.unknown(),
     approvalCatalogHash: z.string(),
@@ -24,7 +29,7 @@ const publicationBuildPlanIdentityWireSchema = z.object({
 });
 
 const publicationBuildIdentityWireSchema = z.object({
-  schemaVersion: z.union([z.literal(1), z.literal(2), z.literal(3)]),
+  schemaVersion: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4)]),
   data: z.object({
     buildPlan: z.unknown(),
     buildPlanHash: z.string(),
@@ -58,7 +63,7 @@ function requireHash(
   expectedHash: string,
   code: PublicationCanonicalErrorCode,
 ) {
-  const identity = canonicalJsonIdentity(value);
+  const identity = publicationCanonicalIdentity(value);
   if (identity.sha256 !== expectedHash) throw new PublicationCanonicalError(code);
   return identity;
 }

@@ -47,6 +47,18 @@ export function translate<Key extends string>(
   return interpolate(message, parameters);
 }
 
+/** Resolve machine diagnostics through UI copy, never through their English message. */
+export function translateDiagnosticCode<Key extends string>(
+  messages: LocalizedMessages<Key>,
+  locale: Locale,
+  code: string | null | undefined,
+  fallbackKey: Key,
+  parameters?: MessageParameters,
+): string {
+  const key = code != null && Object.hasOwn(messages.en, code) ? code as Key : fallbackKey;
+  return translate(messages, locale, key, parameters);
+}
+
 export function localize(
   text: LocalizedText,
   locale: Locale,

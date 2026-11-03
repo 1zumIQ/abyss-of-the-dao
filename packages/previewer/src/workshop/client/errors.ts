@@ -2,7 +2,7 @@
 
 import type {
   WorkshopTavernFailureDiagnostic,
-  WorkshopTavernFailureEvidenceV1,
+  WorkshopTavernFailureEvidenceV2,
   WorkshopTavernHostMessage,
 } from '@daoyuan/domain/tavern';
 
@@ -185,7 +185,7 @@ export class WorkshopTavernBridgeActionError extends Error {
      * The Tavern runtime's host v8 failure evidence. Null when it is
      * unavailable: a v1-v7 host, or no terminal arrived from the host.
      */
-    readonly evidence: WorkshopTavernFailureEvidenceV1 | null = null,
+    readonly evidence: WorkshopTavernFailureEvidenceV2 | null = null,
     options?: ErrorOptions,
   ) {
     super('Workshop Tavern controller action failed', options);
@@ -200,7 +200,7 @@ export class WorkshopTavernBridgeActionError extends Error {
  */
 export function workshopTavernApplyCompletion(
   error: WorkshopTavernBridgeActionError,
-): Extract<NonNullable<WorkshopTavernFailureEvidenceV1['persistence']>, { status: 'recorded' }> | null {
+): Extract<NonNullable<WorkshopTavernFailureEvidenceV2['persistence']>, { status: 'recorded' }> | null {
   const persistence = error.evidence?.persistence;
   if (persistence?.status !== 'recorded') return null;
   const wrote = persistence.completion !== 'not-submitted';
@@ -208,6 +208,20 @@ export function workshopTavernApplyCompletion(
   // Writes stop before verification only partway through the write set.
   if (persistence.completion === 'confirmed' && error.evidence?.verification?.status === 'not-reached') return null;
   return persistence;
+}
+
+/**
+ * Every write was confirmed, and the final readback decoded but differs from
+ * the installation target: Tavern holds a known change that is not the
+ * target. Only a confirmed write set reaches final verification, and only a
+ * decoded comparison reports `readback-mismatch`.
+ */
+export function isWorkshopTavernFinalReadbackDrift(
+  error: WorkshopTavernBridgeActionError,
+): boolean {
+  return error.controllerCode === 'partial-apply'
+    && error.diagnostic?.stage === 'apply-final-verification'
+    && error.diagnostic.reason === 'readback-mismatch';
 }
 
 export type WorkshopTavernBridgeOperation =

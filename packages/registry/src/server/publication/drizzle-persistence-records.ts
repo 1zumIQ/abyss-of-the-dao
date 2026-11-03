@@ -15,8 +15,8 @@ import { z } from 'zod';
 
 import {
   registrySnapshotPublicationSourceCodec,
-  type RegistrySnapshotPublicationSourceDataV3,
-  type RegistrySnapshotPublicationSourceEnvelopeV3,
+  type RegistrySnapshotPublicationSourceDataV4,
+  type RegistrySnapshotPublicationSourceEnvelopeV4,
   type RegistrySnapshotPublicationSourceReadData,
 } from '@daoyuan/registry/domain/snapshot-publication';
 import { cardComponentIdSchemaV1 } from '@daoyuan/domain/resolution/contracts';
@@ -275,8 +275,8 @@ function canonicalHash(value: unknown): string {
 }
 
 export function normalizeSource(input: unknown): Readonly<{
-  envelope: RegistrySnapshotPublicationSourceEnvelopeV3;
-  source: RegistrySnapshotPublicationSourceDataV3;
+  envelope: RegistrySnapshotPublicationSourceEnvelopeV4;
+  source: RegistrySnapshotPublicationSourceDataV4;
   hash: string;
 }> {
   try {
@@ -914,8 +914,7 @@ export function assertExactRequestReplay(
     trustDomain: RegistryPublicationEnvironment;
     idempotencyKey: string;
     sourceChangedAt: string;
-    sourceEnvelope: RegistrySnapshotPublicationSourceEnvelopeV3;
-    sourceHash: string;
+    source: RegistrySnapshotPublicationSourceReadData;
     lineage: ReturnType<typeof sourceLineage>;
   }>,
 ): void {
@@ -924,8 +923,9 @@ export function assertExactRequestReplay(
     || existing.trustDomain !== expected.trustDomain
     || existing.idempotencyKey !== expected.idempotencyKey
     || existing.sourceChangedAt !== new Date(expected.sourceChangedAt).toISOString()
-    || existing.sourceHash !== expected.sourceHash
-    || !canonicalEqual(existing.sourceEnvelope, expected.sourceEnvelope)
+    // Stored bytes/hash were verified by decodeStoredSource. Compare their
+    // normalized facts so a schema upgrade does not change request identity.
+    || !canonicalEqual(existing.source, expected.source)
     || existing.packageRecordId !== expected.lineage.packageRecordId
     || existing.releaseId !== expected.lineage.releaseId
     || existing.releasePublicationId !== expected.lineage.releasePublicationId

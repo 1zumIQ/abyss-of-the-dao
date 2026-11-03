@@ -37,9 +37,9 @@ Domain owns the shared lossless canonical Registry decoder, including strict JSO
 | Releases/package | 256 |
 | Declared dependencies+conflicts | 100,000 |
 | CardManifests | 64 |
-| RD canonical bytes | 12 MiB |
+| RD canonical bytes | 18 MiB |
 | Proposed release closure | 768 |
-| Verified closure RD bytes | 64 MiB |
+| Verified closure RD bytes | 160 MiB |
 | Closure Worldbook+Character+Regex entries | 10,240 |
 
 Historical yanked/withdrawn count in budgets. Whole generation/check rejects overflow, no truncation. 75% watermark is owned alert/profile evidence. Old v1 design recorded a 4 MiB Brotli publication cap; v4 deliberately removed unused compression budget computation, while canonical/count/preview caps remain. Compression bytes never determine content identity.

@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { build, type Metafile, type Plugin } from 'esbuild';
 import {
   TERM_INDEX_SCHEMA_VERSION,
@@ -28,6 +29,8 @@ import {
 import { generateTermSummaries } from '@daoyuan/data/term-summaries/generate';
 import { catalogDataPackageRoot } from '@daoyuan/data/paths';
 import { PREVIEW_DIAGNOSTICS_MARKER } from './script-loader-variant';
+
+const repoRoot = fileURLToPath(new URL('../../../', import.meta.url));
 
 const productionPublicKeyRegistry = {
   schemaVersion: 1,
@@ -201,6 +204,9 @@ describe('buildScriptAssets', () => {
     const outputRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'daoyuan-script-'));
     const summaryRoot = makeStrictSummaryRoot();
     const outputs = new Map<string, Metafile['outputs'][string]>();
+    // Absolute paths of each output's source inputs, and the imports of each source.
+    const outputSources = new Map<string, string[]>();
+    const sourceImports = new Map<string, string[]>();
     const paths = getScriptOutputPaths(outputRoot, channel);
     const sentryDsn = 'https://browser@example.ingest.sentry.io/2';
     try {
@@ -214,8 +220,13 @@ describe('buildScriptAssets', () => {
         sentryDsn,
         bundleBuilder: async (options) => {
           const result = await build({ ...options, metafile: true });
+          const resolve = (file: string) => path.resolve(options.absWorkingDir, file);
           for (const [file, output] of Object.entries(result.metafile.outputs)) {
-            outputs.set(path.resolve(options.absWorkingDir, file), output);
+            outputs.set(resolve(file), output);
+            outputSources.set(resolve(file), Object.keys(output.inputs).map(resolve));
+          }
+          for (const [file, input] of Object.entries(result.metafile.inputs)) {
+            sourceImports.set(resolve(file), input.imports.map(({ path: imported }) => imported));
           }
           if (options.outfile === paths.workshopControllerBundle) {
             const controller = await build({
@@ -248,6 +259,20 @@ describe('buildScriptAssets', () => {
         expect(sdkReferences.length).toBeGreaterThan(0);
         expect(sdkReferences.every((dependency) => dependency.kind === 'dynamic-import' && dependency.external)).toBe(true);
       }
+      // Terms Widget reaches Tavern only through the host-operations entry,
+      // whose closure holds no installation, controller or schema code.
+      const tavernRuntimeRoot = path.join(repoRoot, 'packages/tavern-runtime/');
+      const hostOperationsRoot = path.join(tavernRuntimeRoot, 'src/host-operations/');
+      for (const file of [paths.loaderBundle, paths.loaderMinBundle, paths.runtimeBundle, paths.runtimeMinBundle]) {
+        const tavernRuntimeSources = (outputSources.get(file) ?? [])
+          .filter((source) => source.startsWith(tavernRuntimeRoot));
+        expect(tavernRuntimeSources, file).not.toHaveLength(0);
+        expect(tavernRuntimeSources.filter((source) => !source.startsWith(hostOperationsRoot)), file).toEqual([]);
+        for (const source of tavernRuntimeSources) {
+          expect(sourceImports.get(source)?.filter((imported) => imported.includes('/zod/')), source).toEqual([]);
+        }
+      }
+
       const sdk = outputs.get(paths.workshopSentryBundle);
       expect(sdk).toBeDefined();
       expect(Object.keys(sdk!.inputs).some((input) => input.includes('/@sentry/'))).toBe(true);

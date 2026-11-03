@@ -45,9 +45,9 @@
   --shadow-surface-hover: 0 1rem 2.25rem color-mix(in srgb, var(--shadow-color) 34%, transparent);
   --modal-backdrop: rgba(0, 0, 0, 0.78);
   --radius: 0.375rem;
-  /* Control sizes. In mobile layouts (40rem and narrower) ordinary controls share one height;
-     anything a finger must hit, including compact controls through .c-touch-target, reaches
-     the touch target floor. */
+  /* Control sizes. In mobile layouts (40rem and narrower) ordinary controls share one height and
+     are hit across their whole box; compact controls drawn smaller extend their hit area to the
+     touch target floor through .c-touch-target. */
   --control-block-size-mobile: 2.25rem;
   --touch-target-min-size: 2.75rem;
   --background: var(--bg);

@@ -63,6 +63,30 @@ describe('bounded Workshop Blob reads', () => {
     });
   });
 
+  it.each([
+    ['declared', 11, [Uint8Array.from([1])]],
+    ['streamed', 3, [Uint8Array.from([1, 2]), Uint8Array.from([3, 4])]],
+  ] as const)(
+    'reports a %s limit failure without waiting for a stalled provider cancel',
+    async (_, declaredSize, chunks) => {
+      const cancel = vi.fn(() => new Promise<void>(() => undefined));
+      const blob = {
+        ...blobRead([], declaredSize),
+        stream: new ReadableStream<Uint8Array>({
+          start(controller) {
+            for (const chunk of chunks) controller.enqueue(chunk);
+          },
+          cancel,
+        }),
+      };
+
+      await expect(readWorkshopBlobWithinLimit(blob, 3)).rejects.toBeInstanceOf(
+        WorkshopBlobReadLimitError,
+      );
+      expect(cancel).toHaveBeenCalledTimes(1);
+    },
+  );
+
   it('rejects truncated bytes instead of trusting Blob metadata', async () => {
     await expect(readWorkshopBlobWithinLimit(
       blobRead([Uint8Array.from([1, 2])], 3),

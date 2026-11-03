@@ -9,7 +9,30 @@ import { Button } from '@daoyuan/ui/button';
 import { cn } from '@daoyuan/ui/cn';
 import { uiMessages } from '@daoyuan/ui/messages';
 
-const SideDrawer = Drawer.Root;
+function SideDrawer({
+  onOpenChange,
+  ...props
+}: React.ComponentProps<typeof Drawer.Root>) {
+  return (
+    <Drawer.Root
+      {...props}
+      onOpenChange={(open, eventDetails) => {
+        // Base UI only tracks its own nested layers. A Radix tooltip or popover
+        // inside the drawer dismisses itself and prevents the default before
+        // Base UI sees the same keydown, so defer instead of closing both.
+        if (
+          !open
+          && eventDetails.reason === 'escape-key'
+          && eventDetails.event.defaultPrevented
+        ) {
+          eventDetails.cancel();
+          return;
+        }
+        onOpenChange?.(open, eventDetails);
+      }}
+    />
+  );
+}
 const SideDrawerTrigger = Drawer.Trigger;
 
 export type SideDrawerContentProps = React.ComponentProps<typeof Drawer.Popup> & {
@@ -31,10 +54,19 @@ function SideDrawerContent({
   ...props
 }: SideDrawerContentProps) {
   const t = useTranslations(uiMessages);
+  const viewportRef = React.useCallback((node: HTMLDivElement | null) => {
+    if (node === null) return;
+    // A stable document gutter can shrink CSS viewport units in Chromium even
+    // while scroll locking hides the scrollbar. Keep the fixed overlay edge-to-edge.
+    const resize = () => { node.style.inlineSize = `${window.innerWidth}px`; };
+    resize();
+    window.addEventListener('resize', resize);
+    return () => { window.removeEventListener('resize', resize); };
+  }, []);
   return (
     <Drawer.Portal>
       <Drawer.Backdrop className={cn('c-drawer__overlay', overlayClassName)} />
-      <Drawer.Viewport className={cn('c-side-drawer__viewport', viewportClassName)}>
+      <Drawer.Viewport className={cn('c-side-drawer__viewport', viewportClassName)} ref={viewportRef}>
         <Drawer.Popup className={cn('c-side-drawer__content', className)} {...props}>
           {children}
           {showCloseButton ? (

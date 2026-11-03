@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import type { TrustedCatalogSnapshotDataV1 } from '@daoyuan/domain/resolution';
+import type { TrustedCatalogSnapshotDataV2 } from '@daoyuan/domain/resolution';
 
 import { buildDymodArchive } from './builder';
 import { decodeDymodArchiveVerificationContext } from './closure';
@@ -12,12 +12,13 @@ import {
 const unknownPackageId = `mod:pub_v1_${'f'.repeat(32)}.missing` as const;
 const knownPackageId = 'dlc:daoyuan.foundation' as const;
 
-function availablePackage(): TrustedCatalogSnapshotDataV1['packages'][number] {
+function availablePackage(): TrustedCatalogSnapshotDataV2['packages'][number] {
   return {
     availability: 'available',
     id: knownPackageId,
     type: 'dlc',
     releases: [{
+      contentVersion: 1,
       availability: 'available',
       version: '1.0.0',
       artifactSha256: 'b'.repeat(64),
@@ -114,7 +115,7 @@ describe('Dymod dependency and conflict target closure', () => {
 
   it('recognizes a Unicode component present only in another trusted core manifest', async () => {
     const fixture = createDymodTestBuild();
-    const secondaryManifest: TrustedCatalogSnapshotDataV1['cardManifests'][number] = {
+    const secondaryManifest: TrustedCatalogSnapshotDataV2['cardManifests'][number] = {
       coreVersion: '5.1.0',
       cardManifestHash: `sha256:${'d'.repeat(64)}`,
       components: [{

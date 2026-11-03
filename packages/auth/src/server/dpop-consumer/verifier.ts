@@ -5,6 +5,7 @@ import {
   dpopCompactJwtSchema,
   dpopJwkThumbprintSchema,
 } from '@daoyuan/auth/contracts';
+import { isStrictEd25519PublicKey } from '@daoyuan/crypto/ed25519-keys';
 import {
   calculateJwkThumbprint,
   decodeProtectedHeader,
@@ -31,11 +32,25 @@ const publicP256JwkSchema = z.strictObject({
   x: z.string().regex(/^[A-Za-z0-9_-]{43}$/u),
   y: z.string().regex(/^[A-Za-z0-9_-]{43}$/u),
 });
-const dpopProtectedHeaderSchema = z.strictObject({
-  typ: z.literal('dpop+jwt'),
-  alg: z.literal('ES256'),
-  jwk: publicP256JwkSchema,
+const publicEd25519JwkSchema = z.strictObject({
+  kty: z.literal('OKP'),
+  crv: z.literal('Ed25519'),
+  x: z.string().regex(/^[A-Za-z0-9_-]{43}$/u),
 });
+// Each algorithm accepts exactly one key type, so a header can never confuse them. `EdDSA` is
+// deliberately absent: RFC 9864 deprecates it, and only the fully specified name is shipped.
+const dpopProtectedHeaderSchema = z.union([
+  z.strictObject({
+    typ: z.literal('dpop+jwt'),
+    alg: z.literal('ES256'),
+    jwk: publicP256JwkSchema,
+  }),
+  z.strictObject({
+    typ: z.literal('dpop+jwt'),
+    alg: z.literal('Ed25519'),
+    jwk: publicEd25519JwkSchema,
+  }),
+]);
 const dpopProofBasePayloadSchema = z.strictObject({
   jti: z.string().regex(/^[A-Za-z0-9_-]{22,128}$/u),
   htm: z.string().regex(/^[A-Z]+$/u),
@@ -123,10 +138,19 @@ async function verifyProof(input: Readonly<{
     const rawHeader: unknown = decodeProtectedHeader(input.proof);
     const header = dpopProtectedHeaderSchema.safeParse(rawHeader);
     if (!header.success) return { kind: 'invalid' };
-    const publicKey = await importJWK(header.data.jwk, 'ES256');
+    if (header.data.jwk.kty === 'OKP') {
+      const rawKey = Buffer.from(header.data.jwk.x, 'base64url');
+      if (rawKey.toString('base64url') !== header.data.jwk.x) return { kind: 'invalid' };
+      try {
+        if (!await isStrictEd25519PublicKey(rawKey)) return { kind: 'invalid' };
+      } catch (cause) {
+        return { kind: 'unavailable', cause };
+      }
+    }
+    const publicKey = await importJWK(header.data.jwk, header.data.alg);
     const now = input.clock.now();
     const verified = await jwtVerify(input.proof, publicKey, {
-      algorithms: ['ES256'],
+      algorithms: [header.data.alg],
       currentDate: now,
     });
     const proof = input.expectedAth === undefined

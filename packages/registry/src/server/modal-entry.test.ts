@@ -6,7 +6,7 @@ import {
   createWorkshopModalTestDocument,
   workshopModalTestIds,
 } from '@daoyuan/registry/testing/modal-asset-fixture';
-import { decodeRegistryIndexWire, registrySnapshotDescriptorWireSchemaV1 } from '@daoyuan/domain/registry/snapshot';
+import { decodeRegistryIndexWire, encodeRegistryIndexWire, registrySnapshotDescriptorWireSchemaV1 } from '@daoyuan/domain/registry/snapshot';
 import { WorkshopRegistryError } from '@daoyuan/registry/domain/errors';
 import {
   loadWorkshopModalEntryWithDependencies,
@@ -62,9 +62,9 @@ describe('Workshop modal entry projection', () => {
       const original = harness.snapshot;
       const altered = kind === 'expired' ? original : {
         ...original,
-        index: decodeRegistryIndexWire({ ...original.index, packages: original.index.packages.map(pkg => kind === 'withdrawn'
-          ? { packageId: pkg.packageId, availability: 'withdrawn', releases: pkg.releases.map(release => ({ version: release.version, artifact: { sha256: release.artifact.sha256 }, dependencies: release.dependencies, conflicts: release.conflicts })) }
-          : { ...pkg, releases: pkg.releases.map(release => ({ ...release, availability: 'yanked' })) }) }),
+        index: decodeRegistryIndexWire(encodeRegistryIndexWire({ ...original.index, packages: original.index.packages.map(pkg => kind === 'withdrawn' || pkg.availability === 'withdrawn'
+          ? { packageId: pkg.packageId, availability: 'withdrawn' as const, releases: pkg.releases.map(release => ({ version: release.version, artifact: { sha256: release.artifact.sha256 }, dependencies: release.dependencies, conflicts: release.conflicts })) }
+          : { ...pkg, releases: pkg.releases.map(release => ({ ...release, availability: 'yanked' as const })) }) })),
       };
       const value = { ...harness.value, now: () => Date.parse(kind === 'expired' ? '2026-07-28T00:00:00Z' : '2026-07-21T00:00:00Z'), loadSnapshot: async () => altered };
       const result = loadWorkshopModalEntryWithDependencies({ packageId: 'dlc:daoyuan.cloud_guest', version: '1.2.0', entryId }, value);

@@ -39,6 +39,10 @@ blob-report/
 .sentry-sourcemaps/
 .DS_Store
 
+# Editor-local settings; keep the committed example tracked
+/.vscode/*
+!/.vscode/settings.json.example
+
 # Generated Scripts zone channel assets
 /apps/scripts/public/scripts/*/latest/
 /apps/scripts/public/scripts/character-creator/

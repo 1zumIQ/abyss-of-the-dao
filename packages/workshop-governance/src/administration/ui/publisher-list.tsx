@@ -3,6 +3,7 @@ import { useTranslations, useLocale } from '@daoyuan/i18n/react';
 import { messages } from './messages';
 import { Badge } from '@daoyuan/ui/badge';
 import { Button } from '@daoyuan/ui/button';
+import { Field, FieldLabel } from '@daoyuan/ui/field';
 import {
   NativeSelect,
   NativeSelectOption,
@@ -17,6 +18,7 @@ import { NavigationLink } from '@daoyuan/workshop-client/shell/NavigationLink';
 import {
   formatAdministrationDateTime,
   roleLabel,
+  statusBadgeVariant,
   statusLabel,
 } from './format';
 import { publisherAdministrationDetailRoute } from '@daoyuan/workshop-governance/administration/routes';
@@ -37,22 +39,22 @@ export function PublisherList({
   return (
     <section aria-label={translateCopy("publisherlist.publishers")} className="l-stack">
       <form action="/workshop/admin/publishers" className="c-toolbar c-admin-filters" method="get">
-        <label className="c-admin-filters__field">
-          <span>{translateCopy("accountStatus")}</span>
-          <NativeSelect defaultValue={status} name="status">
+        <Field>
+          <FieldLabel htmlFor="admin-publisher-status">{translateCopy("accountStatus")}</FieldLabel>
+          <NativeSelect defaultValue={status} id="admin-publisher-status" name="status">
             <NativeSelectOption value="all">{translateCopy("allStatuses")}</NativeSelectOption>
             <NativeSelectOption value="active">{translateCopy("active")}</NativeSelectOption>
             <NativeSelectOption value="banned">{translateCopy("banned")}</NativeSelectOption>
           </NativeSelect>
-        </label>
-        <label className="c-admin-filters__field">
-          <span>{translateCopy("accountPermissions")}</span>
-          <NativeSelect defaultValue={role} name="role">
+        </Field>
+        <Field>
+          <FieldLabel htmlFor="admin-publisher-role">{translateCopy("accountPermissions")}</FieldLabel>
+          <NativeSelect defaultValue={role} id="admin-publisher-role" name="role">
             <NativeSelectOption value="all">{translateCopy("allRoles")}</NativeSelectOption>
             <NativeSelectOption value="moderator">{translateCopy("reviewer")}</NativeSelectOption>
             <NativeSelectOption value="admin">{translateCopy("administrator")}</NativeSelectOption>
           </NativeSelect>
-        </label>
+        </Field>
         <Button type="submit" variant="outline">{translateCopy("filter")}</Button>
       </form>
 
@@ -69,7 +71,7 @@ export function PublisherList({
               <div className="c-rowlist__main">
                 <div className="c-rowlist__title">
                   <h3 className="c-rowlist__name">{publisher.displayName}</h3>
-                  <Badge variant={publisher.status === 'banned' ? 'destructive' : 'secondary'}>
+                  <Badge variant={statusBadgeVariant(publisher.status)}>
                     {statusLabel(publisher.status, locale)}
                   </Badge>
                   {publisher.roles.map((publisherRole) => (

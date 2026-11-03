@@ -1,0 +1,11 @@
+.fixture-page {
+  min-height: 150vh;
+  padding-top: 2rem;
+}
+
+/* Simulate a stalled animation timeline while the app requests reduced motion. */
+@media (prefers-reduced-motion: reduce) {
+  .c-toaster__viewport {
+    transition-duration: 100s !important;
+  }
+}

@@ -5,6 +5,7 @@ import { messages } from './messages';
 
 import { LoadingIcon } from '@daoyuan/ui/loading-icon';
 import { Button } from '@daoyuan/ui/button';
+import { writeClipboardText } from '@daoyuan/ui/clipboard';
 import type { Route } from 'next';
 import { useState } from 'react';
 import { useSWRConfig } from 'swr';
@@ -35,9 +36,8 @@ import {
   deleteUnpublishedPackage,
   getSubmissionRejection,
 } from '../api/packages';
-import { presentWorkshopAuthoringFailure } from '../api/request';
 import { FailureDetails } from '@daoyuan/workshop-client/shell/FailureDetails';
-import { workshopAuthoringFailureDetails } from '../failures';
+import { presentAuthoringFailureNotice, workshopAuthoringFailureDetails } from '../failures';
 import type { WorkshopFailureDetailsData } from '@daoyuan/workshop-observability/support';
 import { useOpenCreatedDraft } from '../open-created-draft';
 import { draftEditorPath } from '../routes';
@@ -95,11 +95,7 @@ export function PackageActions({ item, disabled = false }: PackageActionsProps) 
   const { openCreatedDraft, openReplayableCreatedDraft } = useOpenCreatedDraft();
   const [pending, setPending] = useState<PendingAction>(null);
   const [message, setMessage] = useState<FailureMessage | null>(null);
-  const renderedMessage = message === null
-    ? null
-    : 'messageKey' in message
-      ? translateCopy(message.messageKey)
-      : presentWorkshopAuthoringFailure(message.error, translateCopy(message.fallbackKey), locale);
+  const renderedMessage = presentAuthoringFailureNotice(message, messages, locale);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [previousDisabled, setPreviousDisabled] = useState(disabled);
   if (disabled !== previousDisabled) {
@@ -107,11 +103,7 @@ export function PackageActions({ item, disabled = false }: PackageActionsProps) 
     if (disabled && deleteOpen) setDeleteOpen(false);
   }
   const [deleteError, setDeleteError] = useState<FailureMessage | null>(null);
-  const renderedDeleteError = deleteError === null
-    ? null
-    : 'messageKey' in deleteError
-      ? translateCopy(deleteError.messageKey)
-      : presentWorkshopAuthoringFailure(deleteError.error, translateCopy(deleteError.fallbackKey), locale);
+  const renderedDeleteError = presentAuthoringFailureNotice(deleteError, messages, locale);
   const failureDetails = (failure: FailureMessage | null) => failure === null ? null
     : 'error' in failure ? workshopAuthoringFailureDetails(failure.error, failure.operation)
       : failure.details ?? null;
@@ -193,14 +185,10 @@ export function PackageActions({ item, disabled = false }: PackageActionsProps) 
 
   async function copyProfileId(profileId: string) {
     setCopied(false);
-    try {
-      await navigator.clipboard.writeText(profileId);
-      setCopied(true);
-      setShowProfileId(false);
-    } catch {
-      // If clipboard access is unavailable, show the value for manual selection and copying.
-      setShowProfileId(true);
-    }
+    const result = await writeClipboardText(profileId, { operation: 'copy-creator-profile-id' });
+    setCopied(result.ok);
+    // If every copy method fails, show the value for manual selection and copying.
+    setShowProfileId(!result.ok);
   }
 
   function renderPrimary(action: WorkshopAuthoringDashboardActionV1) {

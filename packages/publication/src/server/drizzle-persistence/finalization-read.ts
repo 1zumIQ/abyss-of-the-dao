@@ -17,6 +17,7 @@ import type { PublicationBuildData } from '@daoyuan/publication/domain';
 import { submissionContentCodec } from '@daoyuan/domain/submission/content';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/workshop-governance/identity/server';
 import {
+  WORKSHOP_PROFILE_ROW_LOCK,
   workshopPackageReleaseLineage,
   workshopPackageReleases,
   workshopPackages,
@@ -106,7 +107,7 @@ async function lockPublicationPackageFacts(
       }).from(workshopPublisherProfiles).where(eq(
         workshopPublisherProfiles.profileId,
         sourceHint.ownerProfileId,
-      )).for('update'))[0]
+      )).for(WORKSHOP_PROFILE_ROW_LOCK))[0]
     : null;
   if (sourceHint.type === 'mod' && ownerProfile === undefined) {
     return failure('data_integrity');

@@ -109,8 +109,8 @@ navigation compatibility rule, can therefore distinguish global
 - Wiki and Check IP Worker entrypoints retain their strict typed-rule exclusion.
 - The root Playwright project explicitly declares Node types. Native discovery
   uses that root project, not E2E's separate compiler project.
-- Wiki Cloudflare notifications and Monitoring tracing have local `tsconfig.json`
-  files extending their existing Cloudflare projects. tsgolint's nearest-project
+- Wiki's retired notification classes, the Notifications Worker source and Monitoring
+  tracing have local `tsconfig.json` files extending their existing Cloudflare projects. tsgolint's nearest-project
   discovery therefore uses the proper Worker types. ESLint retains the explicit
   Cloudflare project only for the custom cause rule.
   Module graph discovery excludes `tsconfig.json` metadata from runtime nodes;

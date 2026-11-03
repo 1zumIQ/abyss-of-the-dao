@@ -18,7 +18,7 @@ when maintaining game content.
 
 ## Architecture
 
-- `apps/wiki`, `apps/workshop`, `apps/scripts`, and `apps/check-ip` deploy independently; never import app source across apps. An App may completely own its dedicated pages and features, with related components, state, queries, styles and tests kept together. Page-local implementation stays near the route; complete features used across routes live in `src/features`; cross-feature code is organized by its actual responsibility. Do not impose a universal layering scheme or forwarding layer.
+- `apps/wiki`, `apps/workshop`, `apps/scripts`, `apps/check-ip`, and `apps/notification-worker` deploy independently; never import app source across apps. An App may completely own its dedicated pages and features, with related components, state, queries, styles and tests kept together. Page-local implementation stays near the route; complete features used across routes live in `src/features`; cross-feature code is organized by its actual responsibility. Do not impose a universal layering scheme or forwarding layer.
 - An independent package owns a shared capability or a cohesive boundary with concrete dependency, runtime, verification or maintenance benefits. Consumer count is not the sole criterion, and pages or directories do not mechanically become packages. Keep each capability implementation and its behavior tests cohesive, dependencies acyclic, and browser/server/persistence/runtime requirements explicit. Remove replaced implementations and obsolete forwarding entries when ownership changes. Packages never import app source; cross-workspace imports use explicit `@daoyuan/*` exports, without filesystem deep imports or broad root barrels. See the [capability-package decision](./docs/decisions/2026-10-24-capability-packages-and-domain-consolidation.md).
 - `tooling/*` is non-deployed. Game inputs and generated data belong to the data packages: `@daoyuan/data` (source exports and content data) and `@daoyuan/card-data` (manifest, character-pool and opening data). Scripts owns configured Widget entrypoints, artifact assembly, and CDN release tooling; runtime implementations and their lifecycle tests belong to their complete capability packages.
 - Workshop and Scripts fail closed unless their enable flag is exactly `true`. Builds/deployments never publish CDN assets; only explicit `release:script:*` commands may do so.
@@ -33,8 +33,9 @@ when maintaining game content.
 
 ## Data and production compatibility
 
-- Before changing persisted or cross-process JSON/API contracts, read `docs/architecture/schema-evolution.md` and classify producer/storage/consumer lifecycles. Decode boundary data from `unknown` with Zod; writers emit only the current version.
+- Before changing persisted or cross-process JSON/API contracts, read `docs/architecture/schema-evolution.md` and classify producer/storage/consumer lifecycles. Decode boundary data from `unknown` with Zod. Writers emit the current version, or the lowest down-level version registered on the lineage's codec whose bytes round-trip exactly through that lineage's own reader; no content predicate chooses a version. Sealed replay never re-chooses: hashed or signed bytes keep their recorded version.
 - Workshop is released. Production schemas, migrations, public/persisted artifacts, browser/Tavern durable values, cross-realm messages, HTTP contracts, and independently deployed Workshop/Scripts boundaries are shipped history.
+- Count schema versions by Production releases, not Preview iterations. Between Production releases, keep an unchanged lineage's version or advance it once; fold unshipped intermediate shapes into that next version and remove their readers, writers and fixtures. Verify the previous Production source and independently published Scripts/artifacts before deciding a version is unshipped. New independent lineages start at v1.
 - Keep shipped SQL and migration metadata immutable; append forward migrations through the existing system. Never rebaseline Production lineage, reuse a shipped schema version for changed semantics, or remove readers merely because repository producers changed.
 - Retain, verify, and normalize historical versions at the owning boundary while their bytes can reach supported readers through storage (including Neon and R2/Registry history), immutable artifacts, signed `.dymod` or ReleaseDocument artifacts, browser/Tavern storage, cached clients, rolling deployments, or independent releases.
 - Remove historical readers only when the owning document records reachability paths, retention/TTL or migration windows, cleanup/backfill evidence, deployment ordering, and failure behavior proving those bytes can no longer arrive.
@@ -57,7 +58,7 @@ when maintaining game content.
 
 ## Commits, issues and pull requests
 
-Task branches use the `codex/` prefix. Use Conventional Commits:
+Use descriptive task branch names. Use Conventional Commits:
 `<type>(scope): <summary>`. The type must be `feat`,
 `fix`, `docs`, `style`, `refactor`, `test`, `chore`, `perf`, `ci`, `build` or
 `revert`. Write a short English imperative summary of at most 50 characters;

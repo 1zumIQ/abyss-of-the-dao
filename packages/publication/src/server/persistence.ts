@@ -1,8 +1,8 @@
 import 'server-only';
 
 import type { NormalizedPrivateImageMetadataV1 } from '@daoyuan/domain/assets';
-import type { TrustedCatalogSnapshotDataV1 } from '@daoyuan/domain/resolution';
-import type { SubmissionContentDataV2 } from '@daoyuan/domain/submission/content';
+import type { TrustedCatalogSnapshotDataV2 } from '@daoyuan/domain/resolution';
+import type { SubmissionContentData } from '@daoyuan/domain/submission/content';
 import type { ServerOwnedBlobPathname } from '@daoyuan/blob/workshop';
 
 import type {
@@ -122,8 +122,8 @@ export type VerifiedSizedPublicationEnvelope<Data> = Readonly<
 
 type PublicationFrozenInputsRead = Readonly<{
   buildPlan: VerifiedPublicationEnvelope<FrozenPublicationPlan>;
-  submissionContent: VerifiedSizedPublicationEnvelope<SubmissionContentDataV2>;
-  trustedCatalog: TrustedCatalogSnapshotDataV1;
+  submissionContent: VerifiedSizedPublicationEnvelope<SubmissionContentData>;
+  trustedCatalog: TrustedCatalogSnapshotDataV2;
 }>;
 
 /** Frozen DB data required to seal the complete object inventory. */
@@ -177,7 +177,7 @@ export type PublicationBuildState = SealedPublicationBuildResult | null;
 
 export type PublicationFinalizationRead = Readonly<{
   build: VerifiedPublicationEnvelope<PublicationBuildData>;
-  submissionContent: VerifiedSizedPublicationEnvelope<SubmissionContentDataV2>;
+  submissionContent: VerifiedSizedPublicationEnvelope<SubmissionContentData>;
   artifact: VerifiedPublicationObjectLedger & Readonly<{
     object: Extract<PublicationObjectDescriptor, { kind: 'artifact' }> & Readonly<{
       sha256: string;
@@ -229,7 +229,6 @@ export type RecordPublicationFailureRecord = Readonly<{
   generation: number | null;
   workflowRunId: string | null;
   failure: PublicationFailureV1;
-  failedAt: string;
 }>;
 
 /** Database correctness boundary; every execution mutation is fenced. */

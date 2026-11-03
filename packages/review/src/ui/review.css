@@ -2,21 +2,6 @@
 
 /* The page frame, header and management tabs come from ManagementPage. */
 
-/* Keyword chips. */
-.c-review-chip {
-  display: inline-flex;
-  min-height: 2rem;
-  align-items: center;
-  justify-content: center;
-  gap: var(--space-1);
-  padding-inline: var(--space-3);
-  border: 0.0625rem solid var(--line);
-  border-radius: var(--radius-full);
-  color: var(--text-muted);
-  font-size: var(--text-sm);
-  white-space: nowrap;
-}
-
 /* Submission details. */
 .c-review-detail {
   display: grid;
@@ -31,12 +16,6 @@
 .c-review-hero__badges > span {
   display: inline-flex;
   align-items: center;
-}
-
-.c-review-hero__badges [data-slot="badge"] {
-  align-self: center;
-  block-size: 1.5rem;
-  margin: 0;
 }
 
 .c-review-hero__identifiers {
@@ -229,7 +208,9 @@
   white-space: normal;
 }
 
+/* A compact control: .c-touch-target extends its hit area in mobile layouts. */
 .c-review-identifier__toggle {
+  position: relative;
   display: inline-grid;
   width: 1.25em;
   min-height: 1.25em;
@@ -430,14 +411,6 @@
   text-underline-offset: 0.2em;
 }
 
-/* Structured entry preview. */
-.c-review-entry-keys {
-  display: inline-flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: var(--space-1);
-}
-
 /* Publication attempt timeline. */
 .c-review-attempts {
   display: grid;
@@ -573,6 +546,45 @@
   margin-block-start: var(--space-5);
 }
 
+.c-review-workspace__analysis {
+  margin-block-start: var(--space-5);
+}
+
+.c-review-workspace__analysis:empty {
+  display: none;
+}
+
+/* From desktop width the analysis fills the free space left of the workspace.
+   It stays in the drawer's popup, so it shares the drawer's focus scope and
+   motion, and is placed against the popup past the scrolling body. The popup
+   becoming its positioning context keeps the close button where it was. */
+@media (min-width: 64rem) {
+  .c-side-drawer__content.c-workshop-overlay__surface.c-review-workspace {
+    /* The analysis's side cards take this width too, leaving the code the most. */
+    --workshop-drawer-width: clamp(19rem, 23vw, 24rem);
+
+    position: relative;
+    overflow: visible;
+  }
+
+  .c-review-workspace__body {
+    border-end-start-radius: inherit;
+    border-end-end-radius: inherit;
+  }
+
+  .c-review-workspace__analysis {
+    position: absolute;
+    inset-block: 0;
+    inset-inline-end: calc(100% + var(--space-3));
+    inline-size: calc(100cqw - var(--workshop-drawer-width) - var(--space-3));
+    margin: 0;
+    overflow-y: auto;
+    /* The cards scroll independently; a reserved outer gutter would double the column gap. */
+    scrollbar-gutter: auto;
+    overscroll-behavior: contain;
+  }
+}
+
 .c-review-section--flat {
   min-width: 0;
 }
@@ -586,10 +598,20 @@
   padding: var(--space-3) 0 0;
 }
 
-.c-review-section--flat + .c-review-section--flat {
+.c-review-section--flat + .c-review-section--flat,
+.c-review-section--flat + .c-review-workspace__analysis + .c-review-section--flat {
   margin-block-start: var(--space-5);
   padding-block-start: var(--space-5);
   border-block-start: 0.0625rem solid var(--line);
+}
+
+/* In-flow analysis joins the drawer's flat sections; detached desktop columns
+   keep their own surfaces instead of a divider against the decision form. */
+@media (width < 64rem) {
+  .c-review-section--flat + .c-review-workspace__analysis:not(:empty) {
+    padding-block-start: var(--space-5);
+    border-block-start: 0.0625rem solid var(--line);
+  }
 }
 
 .c-review-relations {
@@ -664,33 +686,10 @@
   border-radius: 0;
 }
 
-.c-review-workspace .c-review-details {
-  border: 0;
-  background: transparent;
-}
-
-.c-review-workspace .c-review-details > summary,
-.c-review-workspace .c-review-details__body {
-  padding-inline: 0;
-}
-
 /* Review decision form. */
 .c-review-decision-grid {
   display: grid;
   gap: var(--space-4);
-}
-
-.c-review-decision-tabs {
-  width: 100%;
-}
-
-.c-review-decision-tabs .c-segmented__item {
-  flex: 1 1 0;
-  min-width: 0;
-  padding-block: var(--space-1);
-  line-height: 1.25;
-  text-align: center;
-  white-space: normal;
 }
 
 .c-review-decision-panel {
@@ -757,49 +756,8 @@
   font-weight: 600;
 }
 
-.c-review-details {
-  border: 0.0625rem solid var(--line);
-  border-radius: var(--radius-md);
-  background: var(--panel);
-}
-
-.c-review-details > summary {
-  min-height: var(--touch-target-min-size);
-  display: flex;
-  align-items: center;
-  padding-inline: var(--space-3);
-  color: var(--text-muted);
-  font-size: var(--text-sm);
-  cursor: pointer;
-}
-
-.c-review-details > summary:hover {
-  color: var(--text);
-}
-
-.c-review-details__body {
-  display: grid;
-  gap: var(--space-3);
-  padding: 0 var(--space-3) var(--space-3);
-}
-
-.c-review-details--plain {
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-}
-
-.c-review-details--plain > summary {
-  display: list-item;
-  align-content: center;
-  padding-inline: 0;
-}
-
-.c-review-details--plain > .c-review-details__body {
-  padding-inline: 0;
-}
-
-.c-review-details__body fieldset {
+/* Optional precise location: a plain disclosure inside the feedback item. */
+.c-review-locator-details fieldset {
   margin: 0;
   padding: 0;
   border: 0;
@@ -807,7 +765,7 @@
   gap: var(--space-2);
 }
 
-.c-review-details__body legend {
+.c-review-locator-details legend {
   padding: 0;
   color: var(--text-faint);
   font-size: var(--text-xs);
@@ -830,9 +788,9 @@
     padding-block-end: var(--space-12);
   }
 
+  /* Without its label the dock trigger is an icon button of the shared mobile control size. */
   .c-review-workspace__trigger--dock {
     inline-size: var(--control-block-size-mobile);
-    block-size: var(--control-block-size-mobile);
     padding: 0;
     inset-inline-end: var(--space-3);
     inset-block-end: calc(

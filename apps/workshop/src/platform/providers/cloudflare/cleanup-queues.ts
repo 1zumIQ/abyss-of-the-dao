@@ -32,6 +32,8 @@ function queueForTopic(topic: WorkshopCleanupOutboxTopic): Queue<unknown> {
       return requireQueueBinding(env.WORKSHOP_ASSET_GC_QUEUE);
     case 'publication_cleanup':
       return requireQueueBinding(env.WORKSHOP_PUBLICATION_CLEANUP_QUEUE);
+    case 'script_review_report_cleanup':
+      return requireQueueBinding(env.WORKSHOP_SCRIPT_REVIEW_REPORT_CLEANUP_QUEUE);
   }
 }
 

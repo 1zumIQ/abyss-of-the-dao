@@ -1,9 +1,9 @@
+import { connectTavernHelper, type TavernHelperGlobals } from '@daoyuan/tavern-runtime/host-operations';
 import { describe, expect, it, vi } from 'vitest';
 import {
   getMetadataMessageEligibility,
   isDomEligibleTavernMessage,
   isEligibleScanRoot,
-  type TavernBridge,
 } from './scan-eligibility';
 
 describe('scan eligibility', () => {
@@ -22,7 +22,7 @@ describe('scan eligibility', () => {
       </div>
     `;
     const root = document.querySelector('#root');
-    const tavernBridge: TavernBridge = {
+    const tavernBridge: TavernHelperGlobals = {
       getChatMessages: vi.fn((messageId: number, options?: { role?: string; hide_state?: string }) => (
         options?.role === 'assistant' && options.hide_state === 'unhidden' && messageId === 2
           ? [{ message_id: 2, role: 'assistant', is_hidden: false }]
@@ -31,7 +31,11 @@ describe('scan eligibility', () => {
     };
 
     expect(root).toBeInstanceOf(HTMLElement);
-    expect(isEligibleScanRoot(root as HTMLElement, 'tavern-assistant-message', tavernBridge)).toBe(true);
+    expect(isEligibleScanRoot(
+      root as HTMLElement,
+      'tavern-assistant-message',
+      connectTavernHelper(tavernBridge),
+    )).toBe(true);
   });
 
   it('falls back from strict to broad bridge lookups before giving up', () => {
@@ -41,7 +45,7 @@ describe('scan eligibility', () => {
       </div>
     `;
     const message = document.querySelector('.mes');
-    const tavernBridge: TavernBridge = {
+    const tavernBridge: TavernHelperGlobals = {
       getChatMessages: vi.fn((messageId: number, options?: { role?: string; hide_state?: string }) => {
         if (options?.role === 'assistant' && options.hide_state === 'unhidden') {
           return [];
@@ -54,7 +58,7 @@ describe('scan eligibility', () => {
     };
 
     expect(message).toBeInstanceOf(HTMLElement);
-    expect(getMetadataMessageEligibility(message as HTMLElement, tavernBridge)).toBe(true);
+    expect(getMetadataMessageEligibility(message as HTMLElement, connectTavernHelper(tavernBridge))).toBe(true);
     expect(tavernBridge.getChatMessages).toHaveBeenCalledWith(5, { role: 'assistant', hide_state: 'unhidden' });
     expect(tavernBridge.getChatMessages).toHaveBeenCalledWith(5, { role: 'all' });
   });

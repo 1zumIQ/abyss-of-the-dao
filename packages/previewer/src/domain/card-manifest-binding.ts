@@ -1,3 +1,4 @@
+import { digestSha256Hex } from '@daoyuan/crypto/sha256';
 import {
   WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
   projectWorkshopTavernRegexObservableV1,
@@ -6,6 +7,10 @@ import {
   type WorkshopTavernObservableEntryV2,
   type WorkshopTavernSnapshotCoverageV1,
 } from '@daoyuan/domain/tavern';
+import {
+  upgradeWorkshopCharacterPoolSupersededRegex,
+  workshopCharacterPoolSupersededReplaceStrings,
+} from '@daoyuan/domain/tavern/character-regex-contract';
 import {
   projectWorkshopDymodRegexObservableV2,
 } from '@daoyuan/rules/tavern-projection';
@@ -36,8 +41,13 @@ import {
 } from './local-snapshot';
 import type { VerifiedPinnedRegistryIndexV1 } from './pinned-registry';
 
+/**
+ * `outdated` is a Workshop-generated body that exactly equals an earlier
+ * reviewed form of its Manifest entry, which an apply upgrades in place.
+ */
 export type LocalManagedEntryBindingStatus =
   | 'exact'
+  | 'outdated'
   | 'modified'
   | 'unverified'
   | 'ambiguous'
@@ -71,6 +81,8 @@ export type LocalCardManifestBindingDiagnostic = Readonly<{
 type LocalRegexImplementationContentMatchV1 =
   | 'source'
   | 'generated'
+  /** An earlier reviewed generated form whose upgrade is the Manifest's. */
+  | 'superseded'
   | 'modified'
   | 'unavailable';
 
@@ -117,7 +129,7 @@ type LocalManagedEntryBindingBaseV1 = Readonly<{
 }>;
 
 type LocalManagedEntryLocatedBindingV1 = LocalManagedEntryBindingBaseV1 & Readonly<{
-  status: 'exact' | 'modified' | 'unverified';
+  status: 'exact' | 'outdated' | 'modified' | 'unverified';
   sourceIndex: number;
   enabled: boolean | null;
 }>;
@@ -327,11 +339,7 @@ async function computeLocalIdentityHash(
         ),
   );
   const bytes = new TextEncoder().encode(canonical);
-  const digest = await globalThis.crypto.subtle.digest('SHA-256', bytes);
-  const hex = Array.from(new Uint8Array(digest), (byte) => (
-    byte.toString(16).padStart(2, '0')
-  )).join('');
-  return sourceContentHashSchema.parse(`sha256:${hex}`);
+  return sourceContentHashSchema.parse(`sha256:${await digestSha256Hex(bytes)}`);
 }
 
 /**
@@ -481,9 +489,9 @@ function regexObservableContent(
 }
 
 function manifestRegexObservableContent(
-  definition:
-    | SourceBackedReplacementRegexDefinitionV1
-    | BuildGeneratedRegexDefinitionV1,
+  definition: Readonly<{
+    tavernRegex: BuildGeneratedRegexDefinitionV1['tavernRegex'];
+  }>,
 ): LocalRegexObservableContentV1 {
   const observable = projectWorkshopTavernRegexObservableV1(
     definition.tavernRegex,
@@ -510,7 +518,7 @@ function customRegexCarrierComponentId(
     contentMatch === 'source'
   )).length;
   const generatedMatches = members.filter(({ contentMatch }) => (
-    contentMatch === 'generated'
+    contentMatch === 'generated' || contentMatch === 'superseded'
   )).length;
   return generatedMatches > sourceMatches
     ? generatedComponentId
@@ -588,8 +596,9 @@ function bindRegexImplementationGroups(input: Readonly<{
     source: SourceBackedReplacementRegexDefinitionV1;
     generated: BuildGeneratedRegexDefinitionV1;
     sourceBinding: LocalManagedEntryBindingV1;
+    slotIndex: number;
   }>> = [];
-  for (const relation of reviewed.members) {
+  for (const [slotIndex, relation] of reviewed.members.entries()) {
     const source = definitions.get(relation.sourceEntryId);
     const generated = definitions.get(relation.generatedEntryId);
     const sourceBinding = bindings.get(relation.sourceEntryId);
@@ -603,7 +612,7 @@ function bindRegexImplementationGroups(input: Readonly<{
     ) {
       continue;
     }
-    pairs.push({ source, generated, sourceBinding });
+    pairs.push({ source, generated, sourceBinding, slotIndex });
   }
 
   const reviewedSourceEntryIds = reviewed.members.map(({ sourceEntryId }) => (
@@ -638,13 +647,35 @@ function bindRegexImplementationGroups(input: Readonly<{
       : regexObservableContent(located.contentIdentity);
     const sourceContent = manifestRegexObservableContent(pair.source);
     const generatedContent = manifestRegexObservableContent(pair.generated);
+    // Cards that installed the implementation before its replacement was
+    // revised carry the source Regex with that earlier replacement. Only those
+    // exact bytes are an earlier reviewed form; any other edit is the user's.
+    const supersededMatch = currentContent !== null
+      && workshopCharacterPoolSupersededReplaceStrings(
+        input.manifest.coreVersion,
+        pair.slotIndex,
+      ).some((replaceString) => observableContentEqual(
+        currentContent,
+        manifestRegexObservableContent({
+          tavernRegex: { ...pair.source.tavernRegex, replaceString },
+        }),
+      ));
+    const upgraded = supersededMatch && currentContent !== null
+      ? upgradeWorkshopCharacterPoolSupersededRegex(pair.slotIndex, currentContent)
+      : null;
     const contentMatch = currentContent === null
       ? 'unavailable' as const
       : observableContentEqual(currentContent, sourceContent)
         ? 'source' as const
         : observableContentEqual(currentContent, generatedContent)
           ? 'generated' as const
-          : 'modified' as const;
+          : supersededMatch
+            // A Manifest whose generated body is not that upgrade keeps the
+            // earlier recognition: reviewed, with nothing to upgrade to.
+            ? observableContentEqual(upgraded, generatedContent)
+              ? 'superseded' as const
+              : 'generated' as const
+            : 'modified' as const;
     return Object.freeze({
       sourceEntryId: pair.source.entryId,
       generatedEntryId: pair.generated.entryId,
@@ -666,7 +697,9 @@ function bindRegexImplementationGroups(input: Readonly<{
     ? Object.freeze({ kind: 'unavailable' as const })
     : members.every(({ contentMatch }) => contentMatch === 'source')
       ? Object.freeze({ kind: 'reviewed' as const, componentId: sourceComponentId })
-      : members.every(({ contentMatch }) => contentMatch === 'generated')
+      : members.every(({ contentMatch }) => (
+        contentMatch === 'generated' || contentMatch === 'superseded'
+      ))
         ? Object.freeze({ kind: 'reviewed' as const, componentId: generatedComponentId })
         : Object.freeze({
             kind: 'custom' as const,
@@ -716,11 +749,16 @@ function bindRegexImplementationGroups(input: Readonly<{
           ]),
         }));
       } else {
-        const contentModified = member.contentMatch !== 'generated';
+        const contentModified = member.contentMatch !== 'generated'
+          && member.contentMatch !== 'superseded';
         implementationBindings.set(pair.generated.entryId, Object.freeze({
           entryId: pair.generated.entryId,
           kind: 'regex' as const,
-          status: contentModified ? 'modified' as const : 'exact' as const,
+          status: contentModified
+            ? 'modified' as const
+            : member.contentMatch === 'superseded'
+              ? 'outdated' as const
+              : 'exact' as const,
           sourceIndex: member.sourceIndex!,
           enabled: member.enabled,
           implementation: Object.freeze({

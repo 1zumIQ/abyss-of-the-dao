@@ -4,6 +4,7 @@ import { deferWorkshopCleanupOutbox } from '@/platform/cleanup/publisher';
 import type { WorkshopDymodSigningConfiguration } from '@daoyuan/domain/dymod/signing';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import type {
+  WorkshopRegistryPublicationRecoveryService,
   WorkshopRegistryPublicationWorkflowStepService,
 } from '@daoyuan/publication/domain';
 import type {
@@ -28,11 +29,14 @@ import {
 } from '@daoyuan/registry/server/publication/maintenance';
 import type { WorkshopRegistryPublicationBusinessPort } from '@daoyuan/registry/server/publication/publication-context';
 import { createWorkshopRegistryPublicationService } from '@daoyuan/registry/server/publication/service';
+import type { WorkshopRegistryConsumerCacheInvalidationService } from '@daoyuan/registry/server/publication/consumer-cache-invalidation';
 
 export type WorkshopRegistryPublicationRuntime = Readonly<{
   stepService: WorkshopRegistryPublicationWorkflowStepService;
+  recoveryService: WorkshopRegistryPublicationRecoveryService;
   metadataQueueDrainer: WorkshopRegistryMetadataQueueDrainer;
   maintenanceService: WorkshopRegistryMaintenanceService;
+  cacheInvalidationService: WorkshopRegistryConsumerCacheInvalidationService;
 }>;
 
 /**
@@ -84,7 +88,9 @@ export function createWorkshopRegistryPublicationRuntime(
 
   return Object.freeze({
     stepService: service,
+    recoveryService: service,
     metadataQueueDrainer: service,
     maintenanceService,
+    cacheInvalidationService: service,
   });
 }

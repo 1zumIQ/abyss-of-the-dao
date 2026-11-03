@@ -140,6 +140,15 @@ const draftEditorLayouts = [
   'apps/workshop/src/app/workshop/[locale]/(site)/(private)/drafts/[draftId]/layout.tsx',
 ] as const;
 
+// Script Review's analysis runtime: the Workflow core, its stages and Sandbox runner, and the App bindings that run them.
+const scriptReviewExecutionFiles = [
+  'apps/workshop/src/platform/providers/cloudflare/script-review-',
+  'apps/workshop/src/platform/providers/cloudflare/workflows/script-review.ts',
+  'apps/workshop/src/platform/script-review/analysis.ts',
+  'packages/script-review/src/sandbox/',
+  'packages/script-review/src/workflow/',
+] as const;
+
 const assetMaintenanceFiles = [
   'packages/assets/src/server/maintenance-operations.ts',
   ...oldFullAssetFiles,
@@ -316,6 +325,21 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
     forbiddenImports: ['postcss', 'postcss-value-parser'],
   },
   {
+    group: 'G4',
+    boundary: 'package deletion reaches Script Review only through its database-only report handoff',
+    entryFiles: [
+      'apps/workshop/src/app/workshop/api/authoring/packages/[packageRecordId]/route.ts',
+      'apps/workshop/src/app/workshop/api/authoring/packages/[packageRecordId]/next-version/route.ts',
+    ],
+    forbiddenFiles: [
+      ...scriptReviewExecutionFiles,
+      'apps/workshop/src/platform/script-review/report-cleanup.ts',
+      'packages/script-review/src/server/report-cleanup.ts',
+      'packages/script-review/src/server/report-storage.ts',
+      'packages/script-review/src/ui/',
+    ],
+  },
+  {
     group: 'G5',
     boundary: 'DB-only Review reads stay outside Blob, decisions, Validation execution, and Publication',
     entryFiles: [
@@ -375,6 +399,11 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
       'packages/review/src/server/asset-preview.ts',
       ...oldReviewOperationalFiles,
       ...validationExecutionFiles,
+      // A decision records the analysis view it saw without reading private reports.
+      ...scriptReviewExecutionFiles,
+      'packages/script-review/src/server/analysis-read.ts',
+      'packages/script-review/src/server/report-storage.ts',
+      'packages/script-review/src/server/retry.ts',
     ],
     forbiddenImports: ['@daoyuan/previewer/resolver-wasm', 'sharp'],
   },
@@ -386,10 +415,15 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
       'packages/review/src/ui/data/SubmissionData.tsx',
       'packages/review/src/ui/data/PublicationData.tsx',
       'apps/workshop/src/app/workshop/[locale]/(site)/(private)/review/error.tsx',
+      'apps/workshop/src/app/workshop/[locale]/(site)/(private)/review/submissions/[submissionId]/page.tsx',
+      'apps/workshop/src/app/workshop/[locale]/(site)/(private)/review/submissions/[submissionId]/_components/ReviewSubmissionWithAnalysis.tsx',
     ],
     forbiddenFiles: [
       'packages/editor/src/authoring/ui/editor/',
       'packages/previewer/src/workshop/',
+      'packages/script-review/src/sandbox/',
+      'packages/script-review/src/server/',
+      'packages/script-review/src/workflow/',
       'packages/review/src/ui/client/index.ts',
       'packages/review/src/ui/data/index.ts',
       'packages/review/src/ui/index.ts',
@@ -521,11 +555,6 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
     boundary: 'notification reads and management stay outside unrelated execution capabilities',
     entryFiles: [
       'apps/workshop/src/app/workshop/[locale]/(site)/(private)/admin/notifications/page.tsx',
-      'apps/wiki/src/app/api/notifications/route.ts',
-      'apps/wiki/src/app/api/notifications/[notificationId]/route.ts',
-      'apps/wiki/src/app/api/notifications/[notificationId]/vote/route.ts',
-      'apps/wiki/src/app/api/notifications/[notificationId]/read/route.ts',
-      'apps/wiki/src/app/api/notifications/[notificationId]/dismiss/route.ts',
       'apps/workshop/src/app/workshop/api/admin/notifications/route.ts',
       'apps/workshop/src/app/workshop/api/admin/notifications/[notificationId]/route.ts',
     ],
@@ -537,9 +566,16 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
       'packages/editor/src/authoring/ui/',
       'packages/previewer/src/workshop/',
       'apps/workshop/src/platform/maintenance/',
-      'apps/wiki/src/platform/providers/cloudflare/notifications/',
+      'packages/notifications/src/worker/',
     ],
-    forbiddenImports: ['@cloudflare/actors', '@daoyuan/previewer/resolver-wasm', 'sharp'],
+    forbiddenImports: ['@daoyuan/previewer/resolver-wasm', 'sharp'],
+  },
+  {
+    group: 'G11',
+    boundary: 'the notification Worker stays free of SSR and UI code',
+    entryFiles: ['apps/notification-worker/src/cloudflare-worker.ts'],
+    forbiddenFiles: ['apps/wiki/', 'apps/workshop/', 'packages/ui/', 'packages/wiki-observability/', 'packages/notifications/src/ui/'],
+    forbiddenImports: ['next', 'react', 'vinext', '@sentry/cloudflare'],
   },
   {
     group: 'G11',
@@ -549,7 +585,7 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
       'packages/notifications/src/ui/index.tsx',
     ],
     forbiddenFiles: ['apps/'],
-    forbiddenImports: ['@cloudflare/actors', 'cloudflare:workers', 'server-only'],
+    forbiddenImports: ['cloudflare:workers', 'server-only'],
     forbiddenImportPrefixes: ['node:', '#wiki/provider/', '#workshop/provider/'],
   },
   {
@@ -561,13 +597,85 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
       'packages/workshop-governance/src/administration/server/cleanup/',
       'packages/assets/src/server/',
       'packages/publication/src/server/',
+      'packages/script-review/src/server/',
     ],
     forbiddenImports: ['p-map'],
+  },
+  {
+    group: 'G12',
+    boundary: 'scheduled reconciliation and cleanup administration observe report cleanup without deleting reports',
+    entryFiles: [
+      'apps/workshop/src/app/workshop/api/internal/maintenance/_lib/scheduled-maintenance.ts',
+      'apps/workshop/src/app/workshop/api/admin/script-review-report-cleanups/route.ts',
+      'apps/workshop/src/app/workshop/api/admin/script-review-report-cleanups/[packageRecordId]/reprocess/route.ts',
+    ],
+    forbiddenFiles: [
+      ...scriptReviewExecutionFiles,
+      'apps/workshop/src/platform/script-review/report-cleanup.ts',
+      'packages/script-review/src/server/report-cleanup.ts',
+      'packages/script-review/src/server/report-storage.ts',
+    ],
+  },
+  {
+    group: 'G13',
+    boundary: 'Script Review report presentation stays outside analysis execution, storage and credentials',
+    entryFiles: [
+      'packages/script-review/src/ui/AnalysisSection.tsx',
+      'packages/script-review/src/ui/ReportPanel.tsx',
+      'packages/script-review/src/ui/data/hooks.ts',
+    ],
+    forbiddenFiles: [
+      'apps/',
+      'packages/blob/',
+      'packages/database/',
+      'packages/publication/',
+      'packages/registry/src/server/',
+      'packages/rules/',
+      'packages/script-review/src/sandbox/',
+      'packages/script-review/src/server/',
+      'packages/script-review/src/workflow/',
+      'packages/script-review/testing/',
+      'packages/workflow-dispatch/',
+    ],
+    forbiddenImports: [
+      '@nodesecure/js-x-ray',
+      'acorn',
+      'agents',
+      'ai',
+      'cloudflare:workers',
+      'drizzle-orm',
+      'server-only',
+      'webcrack',
+    ],
+    forbiddenImportPrefixes: ['node:', '@ai-sdk/', '@cloudflare/', 'agents/', '#workshop/provider/'],
+  },
+  {
+    group: 'G14',
+    boundary: 'Script Review analysis views and retries stay outside analysis execution, decisions and Publication',
+    entryFiles: [
+      'apps/workshop/src/app/workshop/api/review/submissions/[submissionId]/script-review/route.ts',
+      'apps/workshop/src/app/workshop/api/review/submissions/[submissionId]/script-review/attempts/route.ts',
+    ],
+    forbiddenFiles: [
+      ...scriptReviewExecutionFiles,
+      'packages/script-review/testing/',
+      ...publicationExecutionFiles,
+      'packages/review/src/server/approval-publication.ts',
+      'packages/review/src/server/decision-operation.ts',
+      'packages/review/src/server/drizzle-decision-persistence.ts',
+      ...validationExecutionFiles,
+    ],
+    // A retry dispatches through the shared Workflow dispatch, whose provider
+    // reaches the attempt's Agent by name with the `agents` client.
+    forbiddenImports: ['@nodesecure/js-x-ray', 'acorn', 'ai', 'webcrack'],
+    forbiddenImportPrefixes: ['@ai-sdk/', 'agents/'],
   },
 ] as const;
 
 // Repository assertions share one source snapshot. Rule-engine fixtures still
 // build their own small graphs in module-boundaries.test.ts.
+// The synchronous build competes with every package suite in CI, so it gets a
+// longer budget than its local runtime suggests.
 let graph: ImportGraph;
 beforeAll(() => {
   graph = buildImportGraph({
@@ -575,7 +683,7 @@ beforeAll(() => {
     tsconfigPath: 'tsconfig.json',
     sourceRoots: moduleBoundaryProductionSourceRoots,
   });
-}, 30_000);
+}, 120_000);
 
 describe('shared Search and Modal ownership', () => {
   it('keeps all Search imports independent of content, data, and App implementations', () => {

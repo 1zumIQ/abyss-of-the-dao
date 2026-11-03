@@ -7,12 +7,14 @@ const mocks = vi.hoisted(() => ({
   overdueUpload: vi.fn(),
   overduePrivateObject: vi.fn(),
   overduePublication: vi.fn(),
+  overdueScriptReviewReport: vi.fn(),
 }));
 
 vi.mock('./drizzle-persistence', () => ({
   readOldestOverdueUploadCleanupIssue: mocks.overdueUpload,
   readOldestOverduePrivateObjectCleanupIssue: mocks.overduePrivateObject,
   readOldestOverduePublicationCleanupIssue: mocks.overduePublication,
+  readOldestOverdueScriptReviewReportCleanupIssue: mocks.overdueScriptReviewReport,
 }));
 
 import type {
@@ -20,6 +22,7 @@ import type {
   WorkshopDatabaseExecutor,
   WorkshopDatabaseTransaction,
 } from '@daoyuan/database/workshop/contract';
+import type { WorkshopScriptReviewReportCleanupCollaborators } from './drizzle-persistence';
 import { createWorkshopScheduledMaintenance } from './scheduled-maintenance';
 
 const database = {
@@ -28,10 +31,12 @@ const database = {
   ),
 } as WorkshopDatabase;
 const withDatabase: WorkshopDatabaseExecutor = async operation => operation(database);
+const scriptReviewReportReaders = {} as WorkshopScriptReviewReportCleanupCollaborators;
 const runWorkshopScheduledMaintenance = createWorkshopScheduledMaintenance({
   withDatabase,
   reconcileOutbox: mocks.reconcile,
   decodePublicationFailure: () => ({ data: { safeMessage: 'Publication failure' } }),
+  scriptReviewReportReaders,
   reportFailure: mocks.report,
 });
 
@@ -52,6 +57,7 @@ describe('Workshop scheduled maintenance', () => {
     mocks.overdueUpload.mockReset().mockResolvedValue(null);
     mocks.overduePrivateObject.mockReset().mockResolvedValue(null);
     mocks.overduePublication.mockReset().mockResolvedValue(null);
+    mocks.overdueScriptReviewReport.mockReset().mockResolvedValue(null);
   });
 
   it('fails closed before composing any branch in development', async () => {
@@ -73,12 +79,14 @@ describe('Workshop scheduled maintenance', () => {
     expect(result.assetExpiry.status).toBe('fulfilled');
     expect(result.assetGc.status).toBe('rejected');
     expect(result.publicationCleanup.status).toBe('fulfilled');
+    expect(result.scriptReviewReportCleanup.status).toBe('fulfilled');
     expect(result.registry.status).toBe('fulfilled');
     expect(mocks.registry).toHaveBeenCalledOnce();
     expect(mocks.reconcile.mock.calls.map(([topic]) => topic)).toEqual([
       'asset_expiry',
       'asset_gc',
       'publication_cleanup',
+      'script_review_report_cleanup',
     ]);
     expect(mocks.report).toHaveBeenCalledWith(
       expect.any(Error),
@@ -132,6 +140,44 @@ describe('Workshop scheduled maintenance', () => {
           counters: {
             overdueSeconds: expect.toSatisfy((value: number) => value >= 1_800),
             attemptCount: 4,
+          },
+        },
+      }),
+    );
+  });
+
+  it('observes the oldest overdue Script Review report package through its readers', async () => {
+    mocks.reconcile.mockImplementation(async (topic: string) => ({ topic }));
+    mocks.registry.mockResolvedValue(undefined);
+    const packageRecordId = '019b1022-8a8e-7a86-96e8-3d458ac37303';
+    const scheduledAt = Date.parse('2030-01-01T05:00:00.000Z');
+    mocks.overdueScriptReviewReport.mockResolvedValue({
+      packageRecordId,
+      plannedAt: '2030-01-01T02:30:00.000Z',
+      attemptCount: 3,
+    });
+
+    const result = await runScheduled(scheduledAt, 'preview');
+
+    expect(result.scriptReviewReportCleanup.status).toBe('fulfilled');
+    expect(mocks.overdueScriptReviewReport).toHaveBeenCalledWith(
+      scriptReviewReportReaders,
+      expect.anything(),
+      new Date(scheduledAt),
+    );
+    expect(mocks.report).toHaveBeenCalledWith(
+      expect.any(Error),
+      expect.objectContaining({
+        level: 'warning',
+        boundary: 'scheduled',
+        subsystem: 'script_review',
+        operation: 'observe_overdue_script_review_report_cleanup',
+        workItemId: packageRecordId,
+        errorProjection: {
+          kind: 'CleanupLaneOverdue',
+          counters: {
+            overdueSeconds: expect.toSatisfy((value: number) => value >= 9_000),
+            attemptCount: 3,
           },
         },
       }),

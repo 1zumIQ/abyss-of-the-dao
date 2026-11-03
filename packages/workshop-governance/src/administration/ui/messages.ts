@@ -3,7 +3,7 @@ import { defineMessages } from '@daoyuan/i18n/core';
 export const messages = defineMessages({
   "en": {
     "cleanupreprocessaction.cleanupReprocessing": "Retry cleanup",
-    "cleanupreprocessaction.theLatestStateCouldNotBeLoadedReloadThe": "{value1} Refresh to see the result.",
+    "cleanupreprocessaction.theLatestStateCouldNotBeLoadedReloadThe": "The task was registered. Refresh to see its latest state.",
     "cleanupreprocessaction.reprocessingWasNotRegisteredReloadTheStateAndRetry": "Cleanup could not be restarted. Refresh and try again.",
     "cleanupreprocessaction.scheduling": "Scheduling",
     "scheduling2": "Scheduling…",
@@ -100,6 +100,7 @@ export const messages = defineMessages({
     "cleanuprow.attemptCount": "Attempt count",
     "cleanuprow.latestFailure": "Latest failure",
     "cleanuprow.noFailureSummaryAvailable": "No failure summary available",
+    "cleanuprow.pendingReports": "Reports awaiting deletion",
     "uploadcleanupsection.showsOnlyTemporaryUploadsPastTheServerDeadlineWith": "Expired temporary uploads awaiting cleanup.",
     "uploadcleanupsection.temporaryUploadsHaveSettledOrHaveNotReachedTheir": "No expired uploads need attention.",
     "uploadcleanupsection.expiredUploadCleanup": "Expired upload cleanup",
@@ -109,6 +110,10 @@ export const messages = defineMessages({
     "publicationcleanupsection.showsOnlyPublicationAssetCleanupStalledForOverTwo": "Publication asset cleanup stalled for more than two hours.",
     "publicationcleanupsection.publicationAssetCleanupHasCompletedOrIsWaitingOr": "No publication asset cleanup needs attention.",
     "publicationcleanupsection.publicationAssetCleanup": "Publication asset cleanup",
+    "scriptreviewreportcleanupsection.showsOnlyReportsOfDeletedPackagesStalledForOverTwo": "Script analysis reports of deleted content whose cleanup stalled for more than two hours.",
+    "scriptreviewreportcleanupsection.reportCleanupHasCompletedOrIsWaitingOrRetrying": "No script analysis report cleanup needs attention.",
+    "scriptreviewreportcleanupsection.scriptAnalysisReportCleanup": "Script analysis report cleanup",
+    "scriptreviewreportcleanupsection.analysisReportsOfADeletedPackage": "Script analysis reports of deleted content",
     "contentType": "Content type",
     "allTypes": "All types",
     "communityMod": "Community MOD",
@@ -193,6 +198,9 @@ export const messages = defineMessages({
     "publicationstatelabels.cleaningUp": "Cleaning up",
     "publicationstatelabels.cleanupFailed": "Cleanup failed",
     "publicationstatelabels.completed": "Completed",
+    "scriptreviewreportstatelabels.awaitingDeletion": "Awaiting deletion",
+    "scriptreviewreportstatelabels.deleted": "Deleted",
+    "scriptreviewreportstatelabels.keptForInvestigation": "Kept for investigation",
     "operationpolicy.thisIsYourSignedInAccountConfirmingImmediatelyRemoves": "You are banning your own account and may need another administrator to restore access",
     "operationpolicy.thisIsYourSignedInAccountConfirmingMayImmediately": "You are removing your own administration access. Another administrator must restore it",
     "operationpolicy.thisIsYourSignedInAccountConfirmingImmediatelyRemoves2": "You are removing your own review permissions",
@@ -232,11 +240,12 @@ export const messages = defineMessages({
     "conflictmessages.thisActionWouldRemoveTheLastActiveAdministratorAnd": "This action would remove the last active administrator and was rejected. Keep or grant another administrator first.",
     "conflictmessages.thisRequestIdentifierWasUsedByAnotherActionConfirm": "This action could not be confirmed. Review it and submit again.",
     "conflictmessages.thePackageStateChangedLoadTheLatestStateAnd": "The package state changed. Load the latest state and confirm again.",
-    "conflictmessages.theVersionStateChangedLoadTheLatestStateAnd": "The version state changed. Load the latest state and confirm again."
+    "conflictmessages.theVersionStateChangedLoadTheLatestStateAnd": "The version state changed. Load the latest state and confirm again.",
+    "conflictmessages.cleanupStateChangedRefreshAndRetry": "The cleanup task state changed. Refresh and retry against the latest state."
   },
   "zh": {
     "cleanupreprocessaction.cleanupReprocessing": "重试清理",
-    "cleanupreprocessaction.theLatestStateCouldNotBeLoadedReloadThe": "{value1} 请刷新查看结果。",
+    "cleanupreprocessaction.theLatestStateCouldNotBeLoadedReloadThe": "任务已登记，请刷新查看最新状态。",
     "cleanupreprocessaction.reprocessingWasNotRegisteredReloadTheStateAndRetry": "清理未能重新开始，请刷新后重试。",
     "cleanupreprocessaction.scheduling": "正在安排",
     "scheduling2": "正在安排…",
@@ -333,6 +342,7 @@ export const messages = defineMessages({
     "cleanuprow.attemptCount": "尝试次数",
     "cleanuprow.latestFailure": "最近失败",
     "cleanuprow.noFailureSummaryAvailable": "没有可展示的失败摘要",
+    "cleanuprow.pendingReports": "待删除报告",
     "uploadcleanupsection.showsOnlyTemporaryUploadsPastTheServerDeadlineWith": "已过期、等待清理的临时上传。",
     "uploadcleanupsection.temporaryUploadsHaveSettledOrHaveNotReachedTheir": "没有需要处理的过期上传。",
     "uploadcleanupsection.expiredUploadCleanup": "上传过期清理",
@@ -342,6 +352,10 @@ export const messages = defineMessages({
     "publicationcleanupsection.showsOnlyPublicationAssetCleanupStalledForOverTwo": "已超过两小时未完成的发布资源清理。",
     "publicationcleanupsection.publicationAssetCleanupHasCompletedOrIsWaitingOr": "没有需要处理的发布资源清理。",
     "publicationcleanupsection.publicationAssetCleanup": "发布资源清理",
+    "scriptreviewreportcleanupsection.showsOnlyReportsOfDeletedPackagesStalledForOverTwo": "已超过两小时未完成清理的已删除内容脚本分析报告。",
+    "scriptreviewreportcleanupsection.reportCleanupHasCompletedOrIsWaitingOrRetrying": "没有需要处理的脚本分析报告清理。",
+    "scriptreviewreportcleanupsection.scriptAnalysisReportCleanup": "脚本分析报告清理",
+    "scriptreviewreportcleanupsection.analysisReportsOfADeletedPackage": "已删除内容的脚本分析报告",
     "contentType": "内容类型",
     "allTypes": "全部类型",
     "communityMod": "社区 MOD",
@@ -426,6 +440,9 @@ export const messages = defineMessages({
     "publicationstatelabels.cleaningUp": "清理中",
     "publicationstatelabels.cleanupFailed": "清理失败",
     "publicationstatelabels.completed": "已完成",
+    "scriptreviewreportstatelabels.awaitingDeletion": "等待删除",
+    "scriptreviewreportstatelabels.deleted": "已删除",
+    "scriptreviewreportstatelabels.keptForInvestigation": "已保留待核查",
     "operationpolicy.thisIsYourSignedInAccountConfirmingImmediatelyRemoves": "你正在封禁自己的账号，可能需要其他管理员才能恢复访问权限",
     "operationpolicy.thisIsYourSignedInAccountConfirmingMayImmediately": "你正在移除自己的管理权限，需由其他管理员恢复",
     "operationpolicy.thisIsYourSignedInAccountConfirmingImmediatelyRemoves2": "你正在移除自己的审核权限",
@@ -465,6 +482,7 @@ export const messages = defineMessages({
     "conflictmessages.thisActionWouldRemoveTheLastActiveAdministratorAnd": "该操作会移除最后一名有效管理员，系统已拒绝；请先保留或授予另一名管理员。",
     "conflictmessages.thisRequestIdentifierWasUsedByAnotherActionConfirm": "此次操作未能确认，请核对后重新提交。",
     "conflictmessages.thePackageStateChangedLoadTheLatestStateAnd": "内容包状态已变化，请读取最新状态后重新确认。",
-    "conflictmessages.theVersionStateChangedLoadTheLatestStateAnd": "版本状态已变化，请读取最新状态后重新确认。"
+    "conflictmessages.theVersionStateChangedLoadTheLatestStateAnd": "版本状态已变化，请读取最新状态后重新确认。",
+    "conflictmessages.cleanupStateChangedRefreshAndRetry": "清理任务状态已变化，请刷新后基于最新状态重试。"
   }
 });

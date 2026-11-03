@@ -1,4 +1,4 @@
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -10,7 +10,7 @@ describe('standalone browser selection', () => {
   beforeEach(() => {
     testDirectory = join(mkdtempSync(join(tmpdir(), 'daoyuan-browser-selection-')), 'e2e');
     mkdirSync(testDirectory);
-    for (const file of ['shared-toast.spec.ts', 'shared-mobile-shell.spec.ts', 'modal-layout-parity.spec.ts']) {
+    for (const file of ['changelog-virtualization.spec.ts', 'fortune-category-contrast.spec.ts', 'modal-layout-parity.spec.ts']) {
       writeFileSync(join(testDirectory, file), '');
     }
   });
@@ -18,38 +18,46 @@ describe('standalone browser selection', () => {
   afterEach(() => rmSync(join(testDirectory, '..'), { recursive: true, force: true }));
 
   it.each([
-    ['test', 'e2e/shared-toast.spec.ts'],
-    ['test', './e2e/shared-toast.spec.ts:25:1', 'e2e/shared-mobile-shell.spec.ts'],
-    ['test', 'shared-toast.spec.ts', '--project=chromium-mobile', '--grep', 'actions', '--workers', '1'],
-    ['test', '--reporter=json', '--output', '/tmp/browser-results', '--shard=1/2', 'e2e/shared-toast.spec.ts'],
+    ['test', 'e2e/changelog-virtualization.spec.ts'],
+    ['test', './e2e/changelog-virtualization.spec.ts:25:1', 'e2e/fortune-category-contrast.spec.ts'],
+    ['test', 'changelog-virtualization.spec.ts', '--project=chromium-mobile', '--grep', 'actions', '--workers', '1'],
+    ['test', '--reporter=json', '--output', '/tmp/browser-results', '--shard=1/2', 'e2e/changelog-virtualization.spec.ts'],
   ])('skips app startup for an explicit fixture selection: %j', (...arguments_) => {
     expect(onlySelectsStandaloneFixtures(arguments_, testDirectory)).toBe(true);
   });
 
   it('accepts an absolute fixture selector', () => {
-    expect(onlySelectsStandaloneFixtures(['test', join(testDirectory, 'shared-toast.spec.ts')], testDirectory)).toBe(true);
+    expect(onlySelectsStandaloneFixtures(['test', join(testDirectory, 'changelog-virtualization.spec.ts')], testDirectory)).toBe(true);
   });
 
   it.each([
     ['test'],
     ['test', 'e2e'],
     ['test', 'shared-.*'],
-    ['test', 'e2e/shared-toast.spec.ts', 'e2e/modal-layout-parity.spec.ts'],
-    ['test', '--grep', 'e2e/shared-toast.spec.ts'],
-    ['test', 'e2e/modal-layout-parity.spec.ts', '--grep', 'e2e/shared-toast.spec.ts'],
-    ['test', '--project', 'e2e/shared-toast.spec.ts'],
-    ['test', '--unknown-option', 'e2e/shared-toast.spec.ts'],
-    ['test', '--', 'e2e/shared-toast.spec.ts'],
-    ['test', 'e2e/shared-toast.spec.ts', '--ui'],
-    ['test', 'missing/shared-toast.spec.ts'],
-    ['test-server', 'e2e/shared-toast.spec.ts'],
+    ['test', 'e2e/changelog-virtualization.spec.ts', 'e2e/modal-layout-parity.spec.ts'],
+    ['test', '--grep', 'e2e/changelog-virtualization.spec.ts'],
+    ['test', 'e2e/modal-layout-parity.spec.ts', '--grep', 'e2e/changelog-virtualization.spec.ts'],
+    ['test', '--project', 'e2e/changelog-virtualization.spec.ts'],
+    ['test', '--unknown-option', 'e2e/changelog-virtualization.spec.ts'],
+    ['test', '--', 'e2e/changelog-virtualization.spec.ts'],
+    ['test', 'e2e/changelog-virtualization.spec.ts', '--ui'],
+    ['test', 'missing/changelog-virtualization.spec.ts'],
+    ['test-server', 'e2e/changelog-virtualization.spec.ts'],
   ])('keeps app startup for broad, mixed, or unrecognized selection: %j', (...arguments_) => {
     expect(onlySelectsStandaloneFixtures(arguments_, testDirectory)).toBe(false);
   });
 
-  it.each(['nested/shared-toast.spec.ts', 'shared-toastXspec.ts'])('retains startup when the selector also matches an unowned file: %s', (file) => {
+  it('ignores dependency trees and directory symlinks like Playwright discovery', () => {
+    const dependency = join(testDirectory, 'node_modules', 'fixture-package');
+    mkdirSync(dependency, { recursive: true });
+    writeFileSync(join(dependency, 'changelog-virtualization.spec.ts'), '');
+    symlinkSync(testDirectory, join(testDirectory, 'linked-tests'), 'dir');
+    expect(onlySelectsStandaloneFixtures(['test', 'changelog-virtualization.spec.ts'], testDirectory)).toBe(true);
+  });
+
+  it.each(['nested/changelog-virtualization.spec.ts', 'changelog-virtualizationXspec.ts'])('retains startup when the selector also matches an unowned file: %s', (file) => {
     mkdirSync(join(testDirectory, 'nested'));
     writeFileSync(join(testDirectory, file), '');
-    expect(onlySelectsStandaloneFixtures(['test', 'shared-toast.spec.ts'], testDirectory)).toBe(false);
+    expect(onlySelectsStandaloneFixtures(['test', 'changelog-virtualization.spec.ts'], testDirectory)).toBe(false);
   });
 });

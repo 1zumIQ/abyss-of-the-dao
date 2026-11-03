@@ -8,18 +8,20 @@
     "./entrypoint/character-refresh": "./src/entrypoint/character-refresh.ts",
     "./runtime": "./src/runtime/index.ts",
     "./sentry": "./src/runtime/daoyuan-workshop-sentry.ts",
-    "./shared/persistence-http": "./src/shared/persistence-http.ts"
+    "./host-operations": "./src/host-operations/index.ts"
   },
   "scripts": {
     "typecheck": "tsrs -p tsconfig.json --noEmit && tsrs -p tsconfig.test.json --noEmit",
     "lint": "node ../../tooling/verification/lint.mjs src e2e vitest.config.ts --max-warnings=0",
     "test:unit": "vitest run --config vitest.config.ts",
-    "test:e2e:install": "playwright test -c e2e/install-native.config.ts"
+    "test:e2e:install": "playwright test -c e2e/install-native.config.ts",
+    "test:e2e:transport": "playwright test -c e2e/transport.config.ts"
   },
   "dependencies": {
     "@daoyuan/auth": "workspace:*",
     "@daoyuan/card-data": "workspace:*",
     "@daoyuan/content": "workspace:*",
+    "@daoyuan/crypto": "workspace:*",
     "@daoyuan/domain": "workspace:*",
     "@daoyuan/i18n": "workspace:*",
     "@daoyuan/modal": "workspace:*",

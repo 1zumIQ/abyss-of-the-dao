@@ -79,18 +79,22 @@
     "./workshop/session/failure-policy": "./src/workshop/session/failure-policy.ts",
     "./workshop/session/load-session": "./src/workshop/session/load-session.ts",
     "./workshop/session/usePackageInstallationState": "./src/workshop/session/usePackageInstallationState.ts",
-    "./workshop/worker/workshop-preview.worker": "./src/workshop/worker/workshop-preview.worker.ts"
+    "./workshop/worker/workshop-preview.worker": "./src/workshop/worker/workshop-preview.worker.ts",
+    "./testing/preview-panel-fixture": "./testing/preview-panel-fixture.ts"
   },
   "scripts": {
     "build:resolver-wasm": "cd solver && CARGO_TARGET_DIR=\"${CARGO_TARGET_DIR:-$(git rev-parse --path-format=absolute --git-common-dir)/cargo-target}\" cargo run --locked -p workshop-resolver-bindgen",
-    "lint": "node ../../tooling/verification/lint.mjs src testing vitest.config.ts vitest.setup.ts --max-warnings=0",
+    "lint": "node ../../tooling/verification/lint.mjs src testing e2e playwright.config.ts vitest.config.ts vitest.setup.ts --max-warnings=0",
     "test:resolver-wasm": "cd solver && CARGO_TARGET_DIR=\"${CARGO_TARGET_DIR:-$(git rev-parse --path-format=absolute --git-common-dir)/cargo-target}\" cargo test --locked --workspace",
     "test:unit": "vitest run --config vitest.config.ts",
     "typecheck": "tsrs -p tsconfig.json --noEmit && tsrs -p tsconfig.test.json --noEmit",
-    "verify:resolver-wasm": "turbo run build:resolver-wasm --filter=@daoyuan/previewer --output-logs=new-only && test -z \"$(git status --porcelain=v1 --untracked-files=all -- generated/resolver generated/resolver-profile)\""
+    "verify:resolver-wasm": "turbo run build:resolver-wasm --filter=@daoyuan/previewer --output-logs=new-only && test -z \"$(git status --porcelain=v1 --untracked-files=all -- generated/resolver generated/resolver-profile)\"",
+    "test:e2e": "playwright test --config playwright.config.ts",
+    "test:e2e:navigation": "playwright test --config playwright.config.ts e2e/preview-panel.spec.ts"
   },
   "dependencies": {
     "@dagrejs/graphlib": "catalog:",
+    "@daoyuan/crypto": "workspace:*",
     "@daoyuan/domain": "workspace:*",
     "@daoyuan/i18n": "workspace:*",
     "@daoyuan/modal": "workspace:*",
@@ -115,6 +119,7 @@
   "devDependencies": {
     "@daoyuan/card-data": "workspace:*",
     "@daoyuan/config": "workspace:*",
+    "@playwright/test": "catalog:",
     "@testing-library/jest-dom": "catalog:",
     "@testing-library/react": "catalog:",
     "@types/node": "catalog:",
@@ -122,10 +127,14 @@
     "@types/react-dom": "catalog:",
     "@types/semver": "catalog:",
     "@vitejs/plugin-react": "catalog:",
+    "esbuild": "catalog:",
     "eslint": "catalog:",
     "fast-check": "catalog:",
     "jsdom": "catalog:",
+    "swr": "catalog:",
+    "tailwindcss": "catalog:",
     "tsrs": "catalog:",
+    "tw-animate-css": "catalog:",
     "typescript": "catalog:",
     "vite": "catalog:",
     "vitest": "catalog:"

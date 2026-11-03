@@ -9,6 +9,7 @@ import { MIGRATION_DISMISS_SESSION_KEY, MIGRATION_STARTED_STORAGE_KEY, buildMigr
 import { decodeMigrationDismissedMarker, decodeMigrationTimestampMarker, encodeMigrationDismissedMarker, encodeMigrationTimestampMarker } from '@/features/preferences/migration/storage-codecs';
 import { normalizeOrigin } from '@daoyuan/http/origins';
 import { Button } from '@daoyuan/ui/button';
+import { writeClipboardText } from '@daoyuan/ui/clipboard';
 import { useUserPreferences } from '@/features/preferences/UserPreferencesProvider';
 
 type DomainMigrationRuntime = {
@@ -26,6 +27,7 @@ type DomainMigrationBannerContentProps = DomainMigrationRuntime & {
 
 type DomainMigrationBannerMessage =
   | { text: string }
+  | { code: string }
   | {
     href: string;
     label: string;
@@ -121,7 +123,10 @@ export function DomainMigrationBannerContent({
   legacyOrigins,
   returnPath,
   navigate = (url) => window.location.assign(url),
-  writeClipboard = async (text) => navigator.clipboard.writeText(text),
+  writeClipboard = async (text) => {
+    const result = await writeClipboardText(text, { operation: 'copy-migration-code' });
+    if (!result.ok) throw new Error(`Clipboard write failed: ${result.reason}`);
+  },
 }: DomainMigrationBannerContentProps) {
   const t = useTranslations(messages);
   const { locale } = useLocale();
@@ -190,7 +195,7 @@ export function DomainMigrationBannerContent({
     });
 
     if (!result.ok) {
-      setMessage({ text: result.error });
+      setMessage({ code: result.code });
       setManualCode(null);
       return undefined;
     }
@@ -204,7 +209,7 @@ export function DomainMigrationBannerContent({
 
     const destination = buildMigrationImportUrl(canonicalOrigin ?? '', code);
     if (!destination.ok) {
-      setMessage({ text: destination.error });
+      setMessage({ code: destination.code });
       return;
     }
 
@@ -271,7 +276,7 @@ export function DomainMigrationBannerContent({
                   </a>
                   {message.suffix}
                 </>
-              ) : localizeMigrationError(message.text, locale)}
+              ) : 'code' in message ? localizeMigrationError(message.code, locale) : message.text}
             </p>
           ) : null}
         </div>

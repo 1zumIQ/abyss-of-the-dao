@@ -1,0 +1,53 @@
+import type { z } from 'zod';
+
+import type { WorkshopDraftEntry } from '@daoyuan/domain/entry-content';
+import type { WorkshopEntryKind } from '@daoyuan/domain/entry-content/kinds';
+import type { WorkshopDymodTavernProjectionFacts } from '@daoyuan/rules/tavern-projection';
+
+import type { ScriptCodeTextRange } from './script-code';
+
+export type AuthoringEntryFinding = Readonly<{
+  code: string;
+  message: string;
+  path: readonly (string | number)[];
+  schemaIssue?: z.core.$ZodIssue;
+  /** Position inside the text field at `path`, for code findings. */
+  textRange?: ScriptCodeTextRange;
+}>;
+
+type RulesDraftEntry<Kind extends WorkshopEntryKind> = Extract<WorkshopDraftEntry, { type: Kind }>;
+
+/** One signed entry document, checked against its manifest index entry. */
+type RulesSignedEntryDocument =
+  | Readonly<{ success: false; issues: readonly z.core.$ZodIssue[] }>
+  | Readonly<{
+      success: true;
+      defaultEnabled: boolean;
+      /** The platform-managed local ID, unique within a release; null when the body has none. */
+      localId: number | string | null;
+      imageUrls: readonly string[];
+    }>;
+
+/**
+ * What Rules checks differently per entry kind. Hooks a kind does not define
+ * produce no findings for it.
+ */
+export type RulesEntryKind<Kind extends WorkshopEntryKind> = Readonly<{
+  /** Validates an authoring body against its released schema. */
+  parseContent(content: unknown): z.ZodSafeParseResult<unknown>;
+  /** Tavern projections whose installability gates the entry, with their content scope. */
+  tavernProjections(entry: RulesDraftEntry<Kind>): readonly Readonly<{
+    input: WorkshopDymodTavernProjectionFacts;
+    scope: readonly string[];
+  }>[];
+  signedDocument: Readonly<{
+    parse(document: unknown): RulesSignedEntryDocument;
+    localIdIssue: Readonly<{ path: readonly string[]; message: string }> | null;
+    defaultEnabledMessage: string;
+  }>;
+  nameFindings?(entry: RulesDraftEntry<Kind>): readonly AuthoringEntryFinding[];
+  codeFindings?(entry: RulesDraftEntry<Kind>): readonly AuthoringEntryFinding[];
+  recursionFindings?(entry: RulesDraftEntry<Kind>): readonly AuthoringEntryFinding[];
+  /** Whether an enabled entry of this kind requires the character-pool injection component. */
+  requiresCharacterInjection?(entry: RulesDraftEntry<Kind>): boolean;
+}>;

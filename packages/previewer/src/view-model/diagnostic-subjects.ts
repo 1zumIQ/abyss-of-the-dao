@@ -49,6 +49,11 @@ export type LocalPreviewDiagnosticDetailV1 =
     reasons: readonly LocalPreviewOwnershipReasonV1[];
   }>
   | Readonly<{
+    kind: 'third-party-entry';
+    name: string | null;
+    uid: number | null;
+  }>
+  | Readonly<{
     kind: 'locator';
     sourceType: 'worldbook' | 'regex';
     name: string | null;
@@ -74,9 +79,9 @@ export type LocalPreviewDiagnosticDetailV1 =
   | Readonly<{ kind: 'extension'; id: string; version: string | null; versionRange: string }>
   | Readonly<{
     kind: 'regex-conflict';
-    characterName: string;
+    characterName: string | null;
     scope: 'global' | 'preset';
-    externalName: string;
+    externalName: string | null;
     id: string;
   }>
   | Readonly<{ kind: 'runtime'; version: string; versionRange: string }>
@@ -171,6 +176,12 @@ export function presentLocalPreviewDiagnosticSubjects(
           });
         }
         break;
+      case 'third-party-entries':
+        omittedDetailCount += subject.omittedCount;
+        for (const { name, uid } of subject.entries) {
+          add({ kind: 'third-party-entry', name: name === null ? null : bounded(name), uid });
+        }
+        break;
       case 'entry-locator': {
         const { sourceType, expected } = subject;
         const onlyCandidate = subject.candidates.length === 1 ? subject.candidates[0] : undefined;
@@ -217,9 +228,9 @@ export function presentLocalPreviewDiagnosticSubjects(
         for (const name of subject.characterNames) {
           add({
             kind: 'regex-conflict',
-            characterName: bounded(name),
+            characterName: name === null ? null : bounded(name),
             scope: subject.scope,
-            externalName: bounded(subject.externalName),
+            externalName: subject.externalName === null ? null : bounded(subject.externalName),
             id: bounded(subject.id),
           });
         }

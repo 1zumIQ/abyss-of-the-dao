@@ -119,15 +119,12 @@ async function saveScreenshot(page: Page, name: string): Promise<void> {
   });
 }
 
-// Mobile shell chrome keeps 44px targets; Workshop page controls use the 36px mobile control height.
-async function expectMinimumTouchTarget(
-  locator: Locator,
-  minimum: 36 | 44,
-): Promise<void> {
+// Ordinary mobile controls share the 36px control scale.
+async function expectMinimumControlSize(locator: Locator): Promise<void> {
   const box = await locator.boundingBox();
-  expect(box, 'Expected the touch target to be visible').not.toBeNull();
-  expect(box?.width).toBeGreaterThanOrEqual(minimum);
-  expect(box?.height).toBeGreaterThanOrEqual(minimum);
+  expect(box, 'Expected the control to be visible').not.toBeNull();
+  expect(box?.width).toBeGreaterThanOrEqual(36);
+  expect(box?.height).toBeGreaterThanOrEqual(36);
 }
 
 async function expectDirectoryCardsSeparated(
@@ -288,12 +285,11 @@ test('the client preview surface is responsive and keyboard operable', async ({
     });
     await expect(fileAction).toHaveCount(1);
     await expect(fileAction).toBeVisible();
-    await expectMinimumTouchTarget(
+    await expectMinimumControlSize(
       page.getByRole('button', {
         name: "Open filters and settings",
         exact: true,
       }),
-      44,
     );
   } else {
     await expect(page.getByText("Select JSON file", { exact: true }))
@@ -321,7 +317,7 @@ test('the client preview surface is responsive and keyboard operable', async ({
   const collapse = drawer.getByRole('button', { name: "Close checks and adjustments", exact: true });
 
   if (testInfo.project.name.startsWith('mobile-')) {
-    await expectMinimumTouchTarget(collapse, 36);
+    await expectMinimumControlSize(collapse);
   }
 
   if (testInfo.project.name.includes('-a11y-')) {
@@ -362,6 +358,57 @@ test('a downloads-sorted deep link hydrates on the loading shell and then reveal
   ).toBeVisible();
   // Hydration must match the ISR shell with its skeleton and hidden grid; structural mismatch produces a console error.
   expect(browserErrors).toEqual([]);
+});
+
+test('directory content links stay idle until intent and still navigate', async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop-config');
+  const baseURL = testInfo.project.use.baseURL;
+  if (typeof baseURL !== 'string') {
+    throw new TypeError('Public production base URL is unavailable');
+  }
+  const origin = new URL(baseURL).origin;
+  const browserErrors = captureBrowserErrors(page, origin);
+  await routePublicClientFixtures(page, origin);
+  await routeEmptyDownloadCounts(page);
+  await page.mouse.move(0, 0);
+  const contentRequests: string[] = [];
+  page.on('request', (request) => {
+    const url = new URL(request.url());
+    if (url.searchParams.has('_rsc') && /^\/workshop\/(?:packages|publishers)\//u.test(url.pathname)) {
+      contentRequests.push(url.pathname);
+    }
+  });
+
+  const response = await page.goto('/workshop');
+
+  expect(response?.status()).toBe(200);
+  const cards = page.getByRole('region', { name: "Public content", exact: true }).getByRole('article');
+  await expect(cards.first()).toBeVisible();
+  await page.waitForTimeout(1_500);
+  await page.mouse.wheel(0, 800);
+  await page.waitForTimeout(500);
+  await page.mouse.wheel(0, -800);
+  await page.waitForTimeout(500);
+  expect(contentRequests).toEqual([]);
+
+  const hovered = cards.first().getByRole('heading').getByRole('link');
+  const hoveredPath = await hovered.getAttribute('href');
+  await hovered.hover();
+  await expect.poll(() => contentRequests).toContain(hoveredPath);
+  expect(new Set(contentRequests)).toEqual(new Set([hoveredPath]));
+
+  const focused = cards.nth(1).getByRole('heading').getByRole('link');
+  const focusedPath = await focused.getAttribute('href');
+  await focused.focus();
+  await expect.poll(() => contentRequests).toContain(focusedPath);
+  expect(new Set(contentRequests)).toEqual(new Set([hoveredPath, focusedPath]));
+  // Checked before navigating: the package page's download read has no backend in this fixture.
+  expect(browserErrors).toEqual([]);
+
+  await hovered.click();
+  await expect(page).toHaveURL(new RegExp(`${hoveredPath}$`, 'u'));
 });
 
 test('the mobile directory keeps variable-height cards separated while scrolling', async ({

@@ -17,6 +17,17 @@ export const tracing = {
   },
 };
 
+/** Node-test replacement for the Cloudflare Durable Object base class. */
+export class DurableObject<Env = unknown> {
+  protected readonly ctx: unknown;
+  protected readonly env: Env;
+
+  constructor(ctx: unknown, env: Env) {
+    this.ctx = ctx;
+    this.env = env;
+  }
+}
+
 /** Node-test replacement for the Cloudflare RPC entrypoint base class. */
 export class WorkerEntrypoint<Env = unknown> {
   protected readonly ctx: unknown;

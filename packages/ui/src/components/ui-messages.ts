@@ -3,6 +3,8 @@ import { defineMessages } from '@daoyuan/i18n/core';
 export const uiMessages = defineMessages({
   en: {
     close: 'Close',
+    copy: 'Copy',
+    copied: 'Copied',
     notifications: 'Notifications',
     error: 'error',
     warning: 'warning',
@@ -32,6 +34,8 @@ export const uiMessages = defineMessages({
   },
   zh: {
     close: '关闭',
+    copy: '复制',
+    copied: '已复制',
     notifications: '通知',
     error: '错误',
     warning: '警告',

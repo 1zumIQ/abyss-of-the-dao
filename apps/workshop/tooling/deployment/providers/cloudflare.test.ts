@@ -1,8 +1,9 @@
+import { execFileSync } from 'node:child_process';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { parseCloudflareDeployedVersion, recordSentryRelease, writeSentryBuildMetadata } from '@daoyuan/cli/sentry';
+import { parseCloudflareDeployedVersion, readSentryBuildMetadata, recordSentryRelease, writeSentryBuildMetadata } from '@daoyuan/cli/sentry';
 import { parse as parseDotenv } from 'dotenv';
 import { parse as parseJsonc } from 'jsonc-parser';
 import { describe, expect, it, vi } from 'vitest';
@@ -25,6 +26,7 @@ import {
   cloudflareBrowserBuildConfigurationSha256,
   cloudflareDirectDeployArguments,
   cloudflareWorkersDeployArguments,
+  cloudflareDeploymentProvider,
   cloudflareRuntimeVariableNames,
   materializeCloudflareDeploymentConfig,
   parseCloudflareDeploymentInput,
@@ -197,6 +199,21 @@ async function writeBrowserBuildFixture(
   }
 }
 
+/** The Script Review Sandbox container as the Vite build writes it, rebased to dist/server. */
+function sandboxContainer(workerName: string) {
+  return {
+    name: `${workerName}-script-review-sandbox`,
+    class_name: 'WorkshopScriptReviewSandbox',
+    scheduling_policy: 'durable_object',
+    images: {
+      'script-review': {
+        dockerfile: '../../containers/script-review/Dockerfile',
+        build_context: '../../containers/script-review',
+      },
+    },
+  };
+}
+
 async function writeDevelopmentArtifactFixture(
   projectRoot: string,
   remoteImages: boolean,
@@ -207,6 +224,8 @@ async function writeDevelopmentArtifactFixture(
 ): Promise<void> {
   await mkdir(join(projectRoot, 'dist/client'), { recursive: true });
   await mkdir(join(projectRoot, 'dist/server'), { recursive: true });
+  await mkdir(join(projectRoot, 'containers/script-review'), { recursive: true });
+  await writeFile(join(projectRoot, 'containers/script-review/Dockerfile'), 'FROM scratch\n');
   await writeFile(join(projectRoot, 'dist/server/index.js'), 'export default {};\n');
   await writeFile(join(projectRoot, 'dist/server/wrangler.json'), JSON.stringify({
     name: 'daoyuan-workshop-local',
@@ -214,6 +233,7 @@ async function writeDevelopmentArtifactFixture(
     main: 'index.js',
     assets: { directory: '../client' },
     images: { binding: 'IMAGES', remote: remoteImages },
+    containers: [sandboxContainer('daoyuan-workshop-local')],
     ...(options.queues === undefined ? {} : { queues: options.queues }),
     vars: {
       DAOYUAN_ENVIRONMENT: 'development',
@@ -224,6 +244,90 @@ async function writeDevelopmentArtifactFixture(
 }
 
 describe('Cloudflare Workshop deployment input', () => {
+  it('validates cached compilation and records the current commit outside the cached task', async () => {
+    const projectRoot = await mkdtemp(join(tmpdir(), 'workshop-cached-compilation-'));
+    const environment = browserBuildEnvironment();
+    const queues = { producers: [], consumers: [] };
+    try {
+      await writeDevelopmentArtifactFixture(projectRoot, true);
+      await writeBrowserBuildFixture(projectRoot, environment, '/workshop-static/_next/static/workers/0a1b2c3d-fixture.js');
+      await writeFile(join(projectRoot, 'wrangler.jsonc'), JSON.stringify({ env: { preview: { queues }, production: { queues } } }));
+      await writeFile(join(projectRoot, 'dist/server/wrangler.json'), JSON.stringify({
+        name: 'daoyuan-workshop-preview', keep_vars: true, main: 'index.js',
+        assets: { directory: '../client' }, images: { binding: 'IMAGES' }, queues,
+        containers: [sandboxContainer('daoyuan-workshop-preview')], ai: { binding: 'AI' },
+        vars: { DAOYUAN_ENVIRONMENT: 'preview', DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true' },
+        flagship: [{ binding: 'WORKSHOP_ACCESS_FLAGS', app_id: resolveCloudflareFlagshipAppId('preview', {}) }],
+      }));
+      for (const output of ['client', 'server']) {
+        await writeFile(join(projectRoot, `dist/${output}/index.js`), 'export default {};\n//# sourceMappingURL=index.js.map\n');
+        await writeFile(join(projectRoot, `dist/${output}/index.js.map`), JSON.stringify({
+          version: 3, sources: ['source.ts'], sourcesContent: ['export default {};'], names: [], mappings: 'AAAA',
+        }));
+      }
+      await writeFile(join(projectRoot, 'dist/server/BUILD_ID'), 'cached-build-id');
+      await writeSentryBuildMetadata(projectRoot, 'a'.repeat(40), true);
+      await writeFile(join(projectRoot, '.gitignore'), 'dist/\n.sentry-sourcemaps/\ncontainers/\n');
+      const git = (args: string[]) => execFileSync('git', args, { cwd: projectRoot, encoding: 'utf8' }).trim();
+      git(['init', '--quiet']);
+      git(['add', '.gitignore', 'wrangler.jsonc']);
+      git(['-c', 'user.name=Test', '-c', 'user.email=test@example.com', 'commit', '--quiet', '-m', 'fixture']);
+      const commit = git(['rev-parse', 'HEAD']);
+      // A hit restores the existing raw dist; neither preparation command needs to compile.
+      const commands: { args: readonly string[]; environment?: NodeJS.ProcessEnv }[] = [];
+      const buildContext = {
+        projectRoot, monorepoRoot: projectRoot,
+        environment: {
+          ...environment, NODE_ENV: 'production', WORKERS_CI: '1', DAOYUAN_SENTRY_SOURCE_MAPS: 'true',
+          DAOYUAN_ENVIRONMENT: 'preview', DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true',
+          TURBO_API: 'https://cache.test', TURBO_TEAM: 'workshop-preview-test',
+          WORKERS_BUILD_CACHE_TOKEN: 'test-token', TURBO_REMOTE_CACHE_SIGNATURE_KEY: 'a'.repeat(64),
+        } as NodeJS.ProcessEnv,
+        runCommand: async (_command: string, args: readonly string[], options: { environment?: NodeJS.ProcessEnv }) => {
+          commands.push({ args, environment: options.environment });
+        },
+      };
+      const compileCommand = () => {
+        const compile = commands.filter(({ args }) => args.includes('build:cloudflare:compile'));
+        expect(compile).toHaveLength(1);
+        for (const { environment: other } of commands.filter((command) => command !== compile[0])) {
+          expect(other).not.toHaveProperty('WORKERS_BUILD_CACHE_TOKEN');
+          expect(other).not.toHaveProperty('TURBO_REMOTE_CACHE_SIGNATURE_KEY');
+        }
+        return compile[0]!;
+      };
+      await cloudflareDeploymentProvider.build(buildContext, 'preview');
+      const previewCompile = compileCommand();
+      expect(previewCompile.args).toEqual(expect.arrayContaining(['--filter=@daoyuan/workshop', '--cache=local:rw,remote:rw']));
+      expect(previewCompile.environment).toMatchObject({
+        TURBO_TOKEN: 'test-token',
+        DAOYUAN_WORKSHOP_BUILD_TOOLCHAIN: `${process.version}/${process.platform}/${process.arch}`,
+      });
+      expect(await readSentryBuildMetadata(projectRoot)).toEqual({
+        browserRelease: 'cached-build-id', browserEnabled: false, commit,
+      });
+      expect(await readFile(join(projectRoot, '.sentry-sourcemaps/client/index.js.map'), 'utf8')).toContain('debugId');
+      await expect(readFile(join(projectRoot, 'dist/client/index.js.map'))).rejects.toMatchObject({ code: 'ENOENT' });
+      expect(await readFile(join(projectRoot, 'dist/server/index.js.map'), 'utf8')).toContain('debugId');
+
+      // Production shares the filtered compile task without remote access; the Preview fixture then fails validation.
+      commands.length = 0;
+      await expect(cloudflareDeploymentProvider.build({
+        ...buildContext,
+        environment: {
+          ...buildContext.environment,
+          DAOYUAN_ENVIRONMENT: 'production',
+          DAOYUAN_WORKSHOP_PRODUCTION_FLAGSHIP_APP_ID: PRODUCTION_FLAGSHIP_APP_ID,
+        },
+      }, 'production')).rejects.toThrow();
+      const productionCompile = compileCommand();
+      expect(productionCompile.args).toContain('--cache=local:rw');
+      expect(productionCompile.environment).not.toHaveProperty('TURBO_TOKEN');
+    } finally {
+      await rm(projectRoot, { recursive: true, force: true });
+    }
+  });
+
   it('attributes deployed producers from the build without recording an unserved upload', async () => {
     const projectRoot = await mkdtemp(join(tmpdir(), 'workshop-release-attribution-'));
     const environment = browserBuildEnvironment();
@@ -239,6 +343,8 @@ describe('Cloudflare Workshop deployment input', () => {
       await writeFile(join(projectRoot, 'dist/server/wrangler.json'), JSON.stringify({
         name: 'daoyuan-workshop-preview', keep_vars: true, main: 'index.js',
         assets: { directory: '../client' }, images: { binding: 'IMAGES' }, queues,
+        containers: [sandboxContainer('daoyuan-workshop-preview')],
+        ai: { binding: 'AI' },
         vars: { DAOYUAN_ENVIRONMENT: 'preview', DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true' },
         flagship: [{ binding: 'WORKSHOP_ACCESS_FLAGS', app_id: resolveCloudflareFlagshipAppId('preview', {}) }],
       }));
@@ -268,7 +374,7 @@ describe('Cloudflare Workshop deployment input', () => {
       expect(vi.mocked(recordSentryRelease).mock.calls.map(([, version, target, metadata]) => ({ version, target, metadata })))
         .toEqual([
           { version: workerRelease, target: 'preview', metadata: { commit } },
-          { version: browserRelease, target: 'preview', metadata: { commit } },
+          { version: browserRelease, target: 'preview', metadata: { commit, keepExistingCommits: true } },
         ]);
     } finally {
       await rm(projectRoot, { recursive: true, force: true });
@@ -302,18 +408,46 @@ describe('Cloudflare Workshop deployment input', () => {
     expect(environment.DAOYUAN_WORKSHOP_PRODUCTION_FLAGSHIP_APP_ID).toBe(PRODUCTION_FLAGSHIP_APP_ID);
   });
 
+  /** A Production artifact as the build writes it, valid unless a test changes it. */
+  async function writeProductionArtifactFixture(projectRoot: string) {
+    await writeDevelopmentArtifactFixture(projectRoot, true);
+    const configPath = join(projectRoot, 'dist/server/wrangler.json');
+    const config = JSON.parse(await readFile(configPath, 'utf8'));
+    config.name = 'daoyuan-workshop';
+    config.containers = [sandboxContainer('daoyuan-workshop')];
+    config.ai = { binding: 'AI' };
+    config.vars.DAOYUAN_ENVIRONMENT = 'production';
+    config.queues = { producers: [], consumers: [] };
+    config.flagship = [{ binding: 'WORKSHOP_ACCESS_FLAGS', app_id: PRODUCTION_FLAGSHIP_APP_ID }];
+    await writeFile(join(projectRoot, 'wrangler.jsonc'), JSON.stringify({
+      env: { preview: { queues: config.queues }, production: { queues: config.queues } },
+    }));
+    await writeFile(configPath, JSON.stringify(config));
+    return { configPath, config };
+  }
+
+  it('requires each deployed environment\'s own AI binding for Script Review classification', async () => {
+    const projectRoot = await mkdtemp(join(tmpdir(), 'workshop-classifier-artifact-'));
+    try {
+      const { configPath, config } = await writeProductionArtifactFixture(projectRoot);
+      await expect(assertCloudflareDeploymentArtifact(projectRoot, 'production', PRODUCTION_FLAGSHIP_APP_ID))
+        .resolves.toMatchObject({ ai: { binding: 'AI' } });
+
+      // The AI binding is not inherited from the local configuration.
+      for (const ai of [undefined, { binding: 'WORKSHOP_AI' }]) {
+        await writeFile(configPath, JSON.stringify({ ...config, ai }));
+        await expect(assertCloudflareDeploymentArtifact(projectRoot, 'production', PRODUCTION_FLAGSHIP_APP_ID))
+          .rejects.toThrow('lacks its Script Review classifier binding');
+      }
+    } finally {
+      await rm(projectRoot, { recursive: true, force: true });
+    }
+  });
+
   it('rejects missing or cross-environment Flagship artifacts before publication', async () => {
     const projectRoot = await mkdtemp(join(tmpdir(), 'workshop-flagship-artifact-'));
     try {
-      await writeDevelopmentArtifactFixture(projectRoot, true);
-      const configPath = join(projectRoot, 'dist/server/wrangler.json');
-      const config = JSON.parse(await readFile(configPath, 'utf8'));
-      config.name = 'daoyuan-workshop';
-      config.vars.DAOYUAN_ENVIRONMENT = 'production';
-      config.queues = { producers: [], consumers: [] };
-      await writeFile(join(projectRoot, 'wrangler.jsonc'), JSON.stringify({
-        env: { preview: { queues: config.queues }, production: { queues: config.queues } },
-      }));
+      const { configPath, config } = await writeProductionArtifactFixture(projectRoot);
       for (const appId of [undefined, resolveCloudflareFlagshipAppId('preview', {})]) {
         config.flagship = [{ binding: 'WORKSHOP_ACCESS_FLAGS', app_id: appId }];
         await writeFile(configPath, JSON.stringify(config));
@@ -405,6 +539,30 @@ describe('Cloudflare Workshop deployment input', () => {
       expect(recordRelease).toHaveBeenCalledOnce();
     },
   );
+
+  it('requires each environment\'s own Script Review Sandbox container and image sources', async () => {
+    const projectRoot = await mkdtemp(join(tmpdir(), 'workshop-sandbox-artifact-'));
+    try {
+      await writeDevelopmentArtifactFixture(projectRoot, true);
+      await expect(assertCloudflareDevelopmentArtifact(projectRoot))
+        .resolves.toMatchObject({ containers: [sandboxContainer('daoyuan-workshop-local')] });
+
+      const configPath = join(projectRoot, 'dist/server/wrangler.json');
+      const config = JSON.parse(await readFile(configPath, 'utf8'));
+      // Containers are not inherited, so another environment's application is a missing one.
+      for (const containers of [undefined, [sandboxContainer('daoyuan-workshop-preview')]]) {
+        await writeFile(configPath, JSON.stringify({ ...config, containers }));
+        await expect(assertCloudflareDevelopmentArtifact(projectRoot))
+          .rejects.toThrow('lacks its Script Review Sandbox container');
+      }
+      await writeFile(configPath, JSON.stringify(config));
+      await rm(join(projectRoot, 'containers/script-review/Dockerfile'));
+      await expect(assertCloudflareDevelopmentArtifact(projectRoot))
+        .rejects.toThrow('artifact files are unavailable');
+    } finally {
+      await rm(projectRoot, { recursive: true, force: true });
+    }
+  });
 
   it('requires high-fidelity Images for the development artifact', async () => {
     const projectRoot = await mkdtemp(join(tmpdir(), 'workshop-development-artifact-'));
@@ -709,6 +867,32 @@ describe('Cloudflare Workshop deployment input', () => {
     });
   });
 
+  it('materializes container image sources at absolute paths', () => {
+    const config = materializeCloudflareDeploymentConfig(
+      '/workspace/apps/workshop',
+      {
+        name: 'daoyuan-workshop',
+        keep_vars: true,
+        main: 'index.js',
+        assets: { directory: '../client' },
+        images: { binding: 'IMAGES' },
+        containers: [sandboxContainer('daoyuan-workshop')],
+        vars: {},
+      },
+      parseCloudflareDeploymentInput('production', deploymentEnvironment('production')),
+    );
+
+    expect(config.containers).toEqual([{
+      ...sandboxContainer('daoyuan-workshop'),
+      images: {
+        'script-review': {
+          dockerfile: '/workspace/apps/workshop/containers/script-review/Dockerfile',
+          build_context: '/workspace/apps/workshop/containers/script-review',
+        },
+      },
+    }]);
+  });
+
   it('rejects cross-account R2 credentials and mismatched runtime identity', () => {
     expect(() => parseCloudflareDeploymentInput('production', {
       ...deploymentEnvironment('production'),
@@ -759,6 +943,8 @@ describe('Cloudflare Workshop deployment input', () => {
         ...process.env,
         DAOYUAN_DEV_PORT_OFFSET: '',
         DAOYUAN_WORKSHOP_DYMOD_TRUSTED_PUBLIC_KEY_REGISTRY: 'inherited',
+        DAOYUAN_WORKSHOP_SCRIPT_REVIEW_AI: 'true',
+        DAOYUAN_WORKSHOP_SCRIPT_REVIEW_CONTAINERS: 'false',
         VERCEL_ENV: 'production',
       });
 
@@ -777,6 +963,9 @@ describe('Cloudflare Workshop deployment input', () => {
       });
       expect(environment.CRON_SECRET).toBe('');
       expect(environment.VERCEL_ENV).toBe('');
+      // Only the Script Review opt-ins that are on reach the Vite config.
+      expect(environment.DAOYUAN_WORKSHOP_SCRIPT_REVIEW_AI).toBe('true');
+      expect(environment.DAOYUAN_WORKSHOP_SCRIPT_REVIEW_CONTAINERS).toBe('');
       expect(environment[WORKSHOP_LOCAL_HYPERDRIVE_CONNECTION_VARIABLE]).toBe(
         'postgresql://user:password@example-pooler.neon.tech/database?sslmode=require',
       );

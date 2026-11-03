@@ -1,7 +1,6 @@
 'use client';
 
 import { createContext, lazy, Suspense, useCallback, useContext, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { SWRConfig } from 'swr';
 import { Bell } from 'lucide-react';
 
 import { selectMessage } from '@daoyuan/i18n/core';
@@ -86,64 +85,41 @@ type NotificationSessionProps = Readonly<{
   onOpenDetail(id: string): void;
 }>;
 
-function AccountNotifications(props: NotificationSessionProps) {
-  // A login switch unmounts this provider and its private cache and connections.
-  const [cache] = useState(() => new Map());
-  return (
-    <SWRConfig value={{ provider: () => cache }}>
-      <AccountNotificationSession {...props} />
-    </SWRConfig>
-  );
-}
-
 /** Toast at most two arrivals individually; a count-free summary covers the rest. */
 const MAX_ARRIVAL_TOASTS = 2;
 const ARRIVAL_TOAST_DURATION_MS = 5_000;
 
+/** Only live arrivals toast; anything that landed while disconnected just shows on the badge. */
 function useArrivalToasts(client: NotificationsClient, open: boolean, onOpenDetail: (id: string) => void) {
   const { showToast } = useToast();
-  const trail = useRef<{ baseline: number | null; toasted: Set<string> }>({ baseline: null, toasted: new Set() });
-  // Read through a ref so a changing callback identity cannot cancel an in-flight arrival check.
+  const { subscribeArrivals } = client;
+  // Read through refs so changing identities cannot drop a subscription.
+  const openRef = useRef(open);
   const openDetailRef = useRef(onOpenDetail);
-  useLayoutEffect(() => { openDetailRef.current = onOpenDetail; });
+  useLayoutEffect(() => {
+    openRef.current = open;
+    openDetailRef.current = onOpenDetail;
+  });
 
-  useEffect(() => {
-    const state = trail.current;
-    if (!client.countLoaded) return;
-    const unreadCount = client.unreadCount;
-    // The first resolved count is the baseline: pre-existing unread items are not arrivals.
-    if (state.baseline === null || open || unreadCount <= state.baseline) {
-      state.baseline = unreadCount;
-      return;
+  useEffect(() => subscribeArrivals((arrivals) => {
+    if (openRef.current) return;
+    for (const item of arrivals.slice(0, MAX_ARRIVAL_TOASTS)) {
+      showToast({
+        message: item.title,
+        description: <>
+          <LocalizedMessage message={selectMessage(notificationMessages, item.audience === 'global' ? 'global' : 'personal')} />
+          {item.pollCount > 0 ? <> · <LocalizedMessage message={selectMessage(notificationMessages, item.currentStage === 1 ? 'active' : 'ended')} /></> : null}
+        </>,
+        duration: ARRIVAL_TOAST_DURATION_MS,
+        action: { label: <LocalizedMessage message={selectMessage(notificationMessages, 'view')} />, onClick: () => openDetailRef.current(item.id) },
+      });
     }
-    const delta = unreadCount - state.baseline;
-    let cancelled = false;
-    void client.readLatest().then((items) => {
-      if (cancelled) return;
-      state.baseline = unreadCount;
-      const arrivals = items
-        .filter((item) => item.unread && !state.toasted.has(`${item.id}:${item.currentStage}`))
-        .slice(0, delta);
-      for (const item of arrivals) state.toasted.add(`${item.id}:${item.currentStage}`);
-      for (const item of arrivals.slice(0, MAX_ARRIVAL_TOASTS)) {
-        showToast({
-          message: item.title,
-          description: <>
-            <LocalizedMessage message={selectMessage(notificationMessages, item.audience === 'global' ? 'global' : 'personal')} />
-            {item.pollCount > 0 ? <> · <LocalizedMessage message={selectMessage(notificationMessages, item.currentStage === 1 ? 'active' : 'ended')} /></> : null}
-          </>,
-          duration: ARRIVAL_TOAST_DURATION_MS,
-          action: { label: <LocalizedMessage message={selectMessage(notificationMessages, 'view')} />, onClick: () => openDetailRef.current(item.id) },
-        });
-      }
-      if (arrivals.length > MAX_ARRIVAL_TOASTS) showToast({ message: <LocalizedMessage message={selectMessage(notificationMessages, 'moreNewNotifications')} /> });
-    }).catch(() => undefined);
-    return () => { cancelled = true; };
-  }, [client.countLoaded, client.unreadCount, client.readLatest, open, showToast]);
+    if (arrivals.length > MAX_ARRIVAL_TOASTS) showToast({ message: <LocalizedMessage message={selectMessage(notificationMessages, 'moreNewNotifications')} /> });
+  }), [subscribeArrivals, showToast]);
 }
 
-function AccountNotificationSession({ auth, reporting, open, detailId, surface, anchor, onCountChange, onOpenChange, onDetailChange, onOpenDetail }: NotificationSessionProps) {
-  const client = useNotifications(open ? detailId : null, open && detailId === null, reporting);
+function AccountNotifications({ auth, reporting, open, detailId, surface, anchor, onCountChange, onOpenChange, onDetailChange, onOpenDetail }: NotificationSessionProps) {
+  const client = useNotifications(auth.scope!, open ? detailId : null, open && detailId === null, reporting);
   const reportSessionExpired = useEffectEvent(() => auth.onSessionExpired());
   const [everOpened, setEverOpened] = useState(open);
   const displayedRef = useRef(open);

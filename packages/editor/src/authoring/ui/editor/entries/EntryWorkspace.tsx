@@ -13,20 +13,22 @@ import { cn } from '@daoyuan/ui/cn';
 import { Field, FieldLabel } from '@daoyuan/ui/field';
 import { Input } from '@daoyuan/ui/input';
 import { NativeSelect, NativeSelectOption } from '@daoyuan/ui/native-select';
-import { ListChecks, Trash2 } from 'lucide-react';
+import { Import, ListChecks, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import type {
   EditorNavigationState,
   WorkshopAuthoringAssetsReadModelV1,
-  WorkshopAuthoringEntryListV1,
-  WorkshopAuthoringEntryReadModelV1,
+  WorkshopAuthoringEntryList,
+  WorkshopAuthoringEntryReadModel,
 } from '@daoyuan/editor/authoring/domain';
 import {
-  WORKSHOP_ENTRY_TEXT_MAX_LENGTH,
-  WORKSHOP_IMAGE_NAME_MAX_LENGTH,
-  type DraftEntryV1,
-} from '@daoyuan/domain/mod-content';
+  WORKSHOP_ENTRY_ORDERING_KEYS,
+  workshopEntryOrderGroup,
+  workshopEntryOrderingKey,
+  workshopReleaseInventoryEntryIds,
+  type WorkshopEntryOrderingKey,
+} from '@daoyuan/domain/entry-content/facts';
 import { HelpHint } from '@daoyuan/ui/help-hint';
 import { SectionHead } from '@daoyuan/ui/section-head';
 
@@ -44,12 +46,12 @@ import {
   importEntries,
   reorderEntries,
 } from '../../api/entries';
-import { presentWorkshopAuthoringFailure } from '../../api/request';
-import { presentDraftSaveMessage, workshopAuthoringFailureDetails } from '../../failures';
+import { presentAuthoringFailureNotice, presentDraftSaveMessage, workshopAuthoringFailureDetails } from '../../failures';
 import { FailureDetails } from '@daoyuan/workshop-client/shell/FailureDetails';
 import {
   useAutosave,
   useDraftCoordinator,
+  useDraftScriptEditingEnabled,
   useDraftSection,
 } from '../../state';
 import { useDraftWebMcpStructuralAnchor } from '../../webmcp/DraftWebMcpProvider';
@@ -60,18 +62,25 @@ import {
   focusEditorElement,
 } from '../navigation';
 import { useEntryImageUpload } from './use-entry-image-upload';
+import { editorEntryKind } from '@daoyuan/editor/domain/kinds';
 import { EntryEditor } from './EntryEditor';
+import { editorEntryForm } from './kinds';
 import { EntryOrderGroup, entrySelectionControlId, type EntryListItem } from './EntryOrderGroup';
 import {
   TavernJsonImportDialog,
   type TavernJsonImportCommitInput,
 } from './TavernJsonImportDialog';
+import {
+  CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
+  workshopEntryKindsAt,
+  type WorkshopDraftEntry,
+} from '@daoyuan/domain/entry-content';
 
 
 type FailureMessage = Readonly<{ error: unknown; fallbackKey: keyof typeof messages.en; operation: string }>
   | Readonly<{ messageKey: keyof typeof messages.en }>;
 
-type EntryType = DraftEntryV1['type'];
+type EntryType = WorkshopDraftEntry['type'];
 
 
 /** Write the selected entry to the ?entry= deep link by replacing history. Direct replaceState remains compatible with the Workshop history tracker's wrapper and markers. */
@@ -89,32 +98,36 @@ function replaceEntryUrlParam(entryId: string | null): void {
 export interface EntryWorkspaceProps {
   assets: WorkshopAuthoringAssetsReadModelV1;
   editable: boolean;
-  initialEntry: WorkshopAuthoringEntryReadModelV1 | null;
-  initialList: WorkshopAuthoringEntryListV1;
+  initialEntry: WorkshopAuthoringEntryReadModel | null;
+  initialList: WorkshopAuthoringEntryList;
   navigation?: Pick<EditorNavigationState, 'entryId' | 'focusPointer' | 'textPosition'>;
 }
 
-type EntryCollectionValue = Readonly<{
+type EntryOrderings<Value> = Readonly<Record<WorkshopEntryOrderingKey, Value>>;
+
+type EntryCollectionValue = EntryOrderings<readonly string[]> & Readonly<{
   entries: readonly EntryListItem[];
-  regexOrder: readonly string[];
-  worldbookOrder: readonly string[];
 }>;
+
+/** One value per entry ordering, in signed inventory order. */
+function byOrdering<Value>(value: (key: WorkshopEntryOrderingKey) => Value): EntryOrderings<Value> {
+  return Object.fromEntries(WORKSHOP_ENTRY_ORDERING_KEYS.map((key) => [key, value(key)])) as EntryOrderings<Value>;
+}
+
+function entriesOf(entries: readonly EntryListItem[], key: WorkshopEntryOrderingKey): EntryListItem[] {
+  return entries.filter((entry) => workshopEntryOrderingKey(entry.type) === key);
+}
 
 function entryCollectionValue(entries: readonly EntryListItem[]): EntryCollectionValue {
   return {
     entries,
-    worldbookOrder: entries
-      .filter((entry) => entry.type !== 'regex')
-      .map((entry) => entry.entryId),
-    regexOrder: entries
-      .filter((entry) => entry.type === 'regex')
-      .map((entry) => entry.entryId),
+    ...byOrdering((key) => entriesOf(entries, key).map((entry) => entry.entryId)),
   };
 }
 
 function orderedEntryItems(value: EntryCollectionValue): readonly EntryListItem[] {
   const byId = new Map(value.entries.map((entry) => [entry.entryId, entry]));
-  const orderedIds = [...value.worldbookOrder, ...value.regexOrder];
+  const orderedIds = workshopReleaseInventoryEntryIds(value);
   const ordered = orderedIds.flatMap((entryId) => {
     const entry = byId.get(entryId);
     return entry ? [entry] : [];
@@ -127,16 +140,17 @@ function orderedEntryItems(value: EntryCollectionValue): readonly EntryListItem[
 }
 
 function entryOrdersEqual(left: EntryCollectionValue, right: EntryCollectionValue): boolean {
-  return left.worldbookOrder.length === right.worldbookOrder.length
-    && left.regexOrder.length === right.regexOrder.length
-    && left.worldbookOrder.every((entryId, index) => entryId === right.worldbookOrder[index])
-    && left.regexOrder.every((entryId, index) => entryId === right.regexOrder[index]);
+  return WORKSHOP_ENTRY_ORDERING_KEYS.every((key) => (
+    left[key].length === right[key].length
+    && left[key].every((entryId, index) => entryId === right[key][index])
+  ));
 }
 
 export function EntryWorkspace({ assets, editable, initialEntry, initialList, navigation }: EntryWorkspaceProps) {
   const translateCopy = useTranslations(messages);
   const { locale } = useLocale();
   const coordinator = useDraftCoordinator();
+  const scriptEditingEnabled = useDraftScriptEditingEnabled();
   const { assetController, uploadEntryImage } = useEntryImageUpload(assets);
   const listAdapter = useMemo(() => ({
     load: async () => {
@@ -146,8 +160,7 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
     save: (value: EntryCollectionValue, expectedRevision: number) => reorderEntries({
       draftId: initialList.draftId,
       expectedRevision,
-      worldbookOrder: value.worldbookOrder,
-      regexOrder: value.regexOrder,
+      ...byOrdering((key) => value[key]),
     }),
     // This section owns ordering. Entry labels/types can legitimately refresh
     // through an adjacent entry document without changing reorder semantics.
@@ -166,11 +179,7 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
   const [newType, setNewType] = useState<EntryType>('worldbook');
   const [newLabel, setNewLabel] = useState('');
   const [message, setMessage] = useState<FailureMessage | null>(null);
-  const renderedMessage = message === null
-    ? null
-    : 'messageKey' in message
-      ? translateCopy(message.messageKey)
-      : presentWorkshopAuthoringFailure(message.error, translateCopy(message.fallbackKey), locale);
+  const renderedMessage = presentAuthoringFailureNotice(message, messages, locale);
   const [notice, setNotice] = useState<Readonly<{
     kind: 'import' | 'delete' | 'recursion';
     messageKey: keyof typeof messages.en;
@@ -198,8 +207,7 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
   const listValue = listController.snapshot.value;
   const assetItems = assetController.snapshot.value;
   const entries = useMemo(() => orderedEntryItems(listValue), [listValue]);
-  const worldbookEntries = useMemo(() => entries.filter((entry) => entry.type !== 'regex'), [entries]);
-  const regexEntries = useMemo(() => entries.filter((entry) => entry.type === 'regex'), [entries]);
+  const entriesByOrder = useMemo(() => byOrdering((key) => entriesOf(entries, key)), [entries]);
   const visibleEntries = useMemo(() => {
     const normalizedQuery = query.toLocaleLowerCase('zh-CN');
     return entries.filter((entry) => (
@@ -207,8 +215,7 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
       && entry.label.toLocaleLowerCase('zh-CN').includes(normalizedQuery)
     ));
   }, [entries, filter, query]);
-  const visibleWorldbookEntries = useMemo(() => visibleEntries.filter((entry) => entry.type !== 'regex'), [visibleEntries]);
-  const visibleRegexEntries = useMemo(() => visibleEntries.filter((entry) => entry.type === 'regex'), [visibleEntries]);
+  const visibleByOrder = useMemo(() => byOrdering((key) => entriesOf(visibleEntries, key)), [visibleEntries]);
   const visibleEntriesRef = useRef(visibleEntries);
   const mutationEntriesRef = useRef<typeof visibleEntries | null>(null);
   useLayoutEffect(() => {
@@ -410,39 +417,44 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
     }
   }
 
-  function moveEntry(entryId: string, direction: -1 | 1) {
-    if (orderingDisabled) return;
-    const item = entries.find((entry) => entry.entryId === entryId);
-    if (!item) return;
-    const worldbookOrder = worldbookEntries.map((entry) => entry.entryId);
-    const regexOrder = regexEntries.map((entry) => entry.entryId);
-    const order = item.type === 'regex' ? regexOrder : worldbookOrder;
-    const next = moveByOffset(order, entryId, direction);
-    if (!next) return;
+  // Reordering scripts is script editing; it follows the Editor availability.
+  function orderingLockedFor(type: EntryType): boolean {
+    return editorEntryKind(type).requiresScriptEditing && !scriptEditingEnabled;
+  }
+
+  function orderingLocked(type: EntryType): boolean {
+    return orderingDisabled || orderingLockedFor(type);
+  }
+
+  function updateOrder(key: WorkshopEntryOrderingKey, next: readonly string[]) {
     listController.update({
       ...listValue,
-      worldbookOrder: item.type === 'regex' ? worldbookOrder : next,
-      regexOrder: item.type === 'regex' ? next : regexOrder,
+      ...byOrdering((orderingKey) => (
+        orderingKey === key ? next : entriesByOrder[orderingKey].map((entry) => entry.entryId)
+      )),
     });
+  }
+
+  function moveEntry(entryId: string, direction: -1 | 1) {
+    const item = entries.find((entry) => entry.entryId === entryId);
+    if (!item) return;
+    const key = workshopEntryOrderingKey(item.type);
+    if (orderingLocked(item.type)) return;
+    const next = moveByOffset(entriesByOrder[key].map((entry) => entry.entryId), entryId, direction);
+    if (next) updateOrder(key, next);
   }
 
   function moveEntryTo(activeId: string, overId: string) {
     // A drag may have started just before a structural mutation disabled its
     // handle. Guard the callback as well as the control so a late drop cannot
     // dirty the pre-mutation collection while its authoritative reload lands.
-    if (orderingDisabled) return;
     const activeEntry = entries.find((entry) => entry.entryId === activeId);
     const overEntry = entries.find((entry) => entry.entryId === overId);
-    if (!activeEntry || !overEntry || (activeEntry.type === 'regex') !== (overEntry.type === 'regex')) return;
-    const worldbookOrder = worldbookEntries.map((entry) => entry.entryId);
-    const regexOrder = regexEntries.map((entry) => entry.entryId);
-    const next = reorderByIdentity(activeEntry.type === 'regex' ? regexOrder : worldbookOrder, activeId, overId);
-    if (!next) return;
-    listController.update({
-      ...listValue,
-      worldbookOrder: activeEntry.type === 'regex' ? worldbookOrder : next,
-      regexOrder: activeEntry.type === 'regex' ? next : regexOrder,
-    });
+    if (!activeEntry || !overEntry) return;
+    const key = workshopEntryOrderingKey(activeEntry.type);
+    if (key !== workshopEntryOrderingKey(overEntry.type) || orderingLocked(activeEntry.type)) return;
+    const next = reorderByIdentity(entriesByOrder[key].map((entry) => entry.entryId), activeId, overId);
+    if (next) updateOrder(key, next);
   }
 
   async function closeSelected() {
@@ -571,11 +583,14 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
   const selectedLabel = selected
     ? entries.find((entry) => entry.entryId === selected.entryId)?.label ?? null
     : null;
-  const newEntryPlaceholder = newType === 'character'
-    ? translateCopy("entryworkspace.forExampleEvelyn")
-    : newType === 'regex'
-      ? translateCopy("entryworkspace.forExampleRemoveExtraBlankLines")
-      : translateCopy("entryworkspace.forExampleNorthernLegends");
+  const newEntryPlaceholder = translateCopy(editorEntryForm(newType).namePlaceholder);
+  const describesScripts = scriptEditingEnabled || entriesByOrder.scriptOrder.length > 0;
+  // Script types are offered only while scripts are editable or described.
+  const entryTypeOptions = (scriptsShown: boolean) => workshopEntryKindsAt(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION)
+    .filter((type) => scriptsShown || !editorEntryKind(type).requiresScriptEditing)
+    .map((type) => (
+      <NativeSelectOption key={type} value={type}>{editorEntryForm(type).typeLabel(locale)}</NativeSelectOption>
+    ));
 
   return (
     <section ref={workspaceRef} className="c-ed-section c-entries" aria-labelledby="entries-title">
@@ -587,7 +602,9 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
           <>
             <Badge variant="outline">{entries.length}</Badge>
             <HelpHint label={translateCopy("entryworkspace.contentEntries")}>
-              {translateCopy("entryworkspace.manageWorldbookCharacterAndRegexEntriesDragToReorder")}</HelpHint>
+              {describesScripts
+                ? translateCopy("entryworkspace.manageEntriesIncludingScripts")
+                : translateCopy("entryworkspace.manageWorldbookCharacterAndRegexEntriesDragToReorder")}</HelpHint>
           </>
         )}
         actions={(
@@ -603,8 +620,10 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
             {!batchMode ? (
               <Button
                 type="button"
-                size="sm"
+                size="icon-sm"
                 variant="outline"
+                aria-label={translateCopy("entryworkspace.importTavernJson")}
+                title={translateCopy("entryworkspace.importTavernJson")}
                 disabled={orderingDisabled}
                 onClick={() => {
                   setMessage(null);
@@ -612,7 +631,8 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
                   setImportOpen(true);
                 }}
               >
-                {translateCopy("entryworkspace.importTavernJson")}</Button>
+                <Import aria-hidden="true" />
+              </Button>
             ) : null}
           </>
         )}
@@ -622,9 +642,9 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
           {!batchMode ? (
             <div className="c-entries-browser__create">
               <NativeSelect aria-label={translateCopy("entryworkspace.newEntryType")} value={newType} disabled={orderingDisabled} onChange={(event) => setNewType(event.currentTarget.value as EntryType)}>
-                <NativeSelectOption value="worldbook">{translateCopy("entryworkspace.worldbook")}</NativeSelectOption><NativeSelectOption value="character">{translateCopy("entryworkspace.character")}</NativeSelectOption><NativeSelectOption value="regex">Regex</NativeSelectOption>
+                {entryTypeOptions(scriptEditingEnabled)}
               </NativeSelect>
-              <Input aria-label={translateCopy("entryworkspace.newEntryName")} value={newLabel} maxLength={newType === 'regex' ? WORKSHOP_ENTRY_TEXT_MAX_LENGTH : WORKSHOP_IMAGE_NAME_MAX_LENGTH} disabled={orderingDisabled} placeholder={newEntryPlaceholder} onChange={(event) => setNewLabel(event.currentTarget.value)} />
+              <Input aria-label={translateCopy("entryworkspace.newEntryName")} value={newLabel} maxLength={editorEntryKind(newType).labelMaxLength} disabled={orderingDisabled} placeholder={newEntryPlaceholder} onChange={(event) => setNewLabel(event.currentTarget.value)} />
               <Button type="button" disabled={!newLabel || orderingDisabled} onClick={() => void addEntry()}>{creating ? translateCopy("entryworkspace.creating") : translateCopy("entryworkspace.create")}</Button>
             </div>
           ) : null}
@@ -637,7 +657,8 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
               setFilter(event.currentTarget.value as typeof filter);
               if (batchMode) setBatchSelection(new Set());
             }}>
-              <NativeSelectOption value="all">{translateCopy("entryworkspace.allTypes")}</NativeSelectOption><NativeSelectOption value="worldbook">{translateCopy("entryworkspace.worldbook")}</NativeSelectOption><NativeSelectOption value="character">{translateCopy("entryworkspace.character")}</NativeSelectOption><NativeSelectOption value="regex">Regex</NativeSelectOption>
+              <NativeSelectOption value="all">{translateCopy("entryworkspace.allTypes")}</NativeSelectOption>
+              {entryTypeOptions(describesScripts)}
             </NativeSelect>
           </div>
           <div className="c-entries-batch" aria-label={translateCopy("entryworkspace.bulkEntryActions")}>
@@ -698,38 +719,27 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
                   <p className="c-entries-hint">{translateCopy("entryworkspace.sortingWhileFilteredAppliesToTheCompleteList")}</p>
                 ) : null}
                 <div className="c-entries-order-groups">
-                  {visibleWorldbookEntries.length > 0 ? (
-                    <EntryOrderGroup
-                      allEntries={worldbookEntries}
-                      contextId="worldbook-entry-order-sortable"
-                      disabled={batchMode ? batchDisabled : collectionDisabled}
-                      entries={visibleWorldbookEntries}
-                      selectedEntryId={selected?.entryId ?? null}
-                      selection={batchSelection}
-                      title={translateCopy("entryworkspace.worldbookAndCharacterOrder")}
-                      issueCountFor={issueCountFor}
-                      onMove={moveEntry}
-                      onReorder={moveEntryTo}
-                      onSelect={selectEntry}
-                      onToggle={toggleBatchEntry}
-                    />
-                  ) : null}
-                  {visibleRegexEntries.length > 0 ? (
-                    <EntryOrderGroup
-                      allEntries={regexEntries}
-                      contextId="regex-entry-order-sortable"
-                      disabled={batchMode ? batchDisabled : collectionDisabled}
-                      entries={visibleRegexEntries}
-                      selectedEntryId={selected?.entryId ?? null}
-                      selection={batchSelection}
-                      title={translateCopy("entryworkspace.regexOrder")}
-                      issueCountFor={issueCountFor}
-                      onMove={moveEntry}
-                      onReorder={moveEntryTo}
-                      onSelect={selectEntry}
-                      onToggle={toggleBatchEntry}
-                    />
-                  ) : null}
+                  {WORKSHOP_ENTRY_ORDERING_KEYS.map((key) => {
+                    const groupType = visibleByOrder[key][0]?.type;
+                    return groupType === undefined ? null : (
+                      <EntryOrderGroup
+                        key={key}
+                        allEntries={entriesByOrder[key]}
+                        contextId={`${workshopEntryOrderGroup(groupType)}-entry-order-sortable`}
+                        disabled={batchMode ? batchDisabled : collectionDisabled}
+                        orderingDisabled={orderingLockedFor(groupType)}
+                        entries={visibleByOrder[key]}
+                        selectedEntryId={selected?.entryId ?? null}
+                        selection={batchSelection}
+                        title={translateCopy(editorEntryForm(groupType).orderGroupTitle)}
+                        issueCountFor={issueCountFor}
+                        onMove={moveEntry}
+                        onReorder={moveEntryTo}
+                        onSelect={selectEntry}
+                        onToggle={toggleBatchEntry}
+                      />
+                    );
+                  })}
                 </div>
               </>
             )}
@@ -797,6 +807,7 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
           type: entry.type,
           localId: entry.localId,
         }))}
+        scriptEditingEnabled={scriptEditingEnabled}
         importing={importing}
         open={importOpen}
         onImport={commitTavernImport}

@@ -3,14 +3,14 @@ import 'server-only';
 import { v7 as uuidV7 } from 'uuid';
 
 import { createEd25519DymodManifestSigner, createEd25519DymodManifestVerifier, type DymodManifestSigner } from '@daoyuan/domain/dymod/signing';
-import { DymodArchiveVerificationContextSchemaVersion, readDymodArchive, type DymodArchiveVerificationContextV1, type DymodManifestSignatureVerifier } from '@daoyuan/rules/dymod-archive';
+import { DymodArchiveVerificationContextSchemaVersion, type DymodArchiveVerificationContextV1, type DymodManifestSignatureVerifier } from '@daoyuan/rules/dymod-archive';
 import { DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE } from '@daoyuan/domain/dymod/media-types';
 import { workshopPublicDownloadUrl } from '@daoyuan/domain/assets/object-url';
 import type { NormalizedPrivateImageMetadataV1 } from '@daoyuan/domain/assets';
 import {
   PUBLICATION_ASSET_CONTENT_TYPE,
   publicationBuildCodec,
-  publicationBuildDataSchemaV3,
+  publicationBuildDataSchemaV4,
   publicationExecutionFenceSchemaV1,
   publicationWorkflowArtifactResultSchema,
   publicationWorkflowAssetResultSchema,
@@ -92,7 +92,6 @@ type CreateWorkshopPublicationStepServiceOptions<Transaction> = Readonly<{
   crypto: PublicationCryptoPort;
   verifyImage: PublicationImageVerifier;
   generateId?: PublicationIdGenerator;
-  now?: () => string;
 }>;
 
 function encodePublicationBuildWithVerifiedPlan(
@@ -155,7 +154,6 @@ export function createWorkshopPublicationStepService<Transaction>(
     crypto,
     verifyImage,
     generateId = uuidV7,
-    now = () => new Date().toISOString(),
   } = options;
 
   async function renewFence(fence: PublicationFence): Promise<void> {
@@ -378,7 +376,7 @@ export function createWorkshopPublicationStepService<Transaction>(
             return { ok: false, code: 'data_integrity' } as const;
           }
           const build = existing?.build ?? encodePublicationBuildWithVerifiedPlan(
-            publicationBuildDataSchemaV3.parse({
+            publicationBuildDataSchemaV4.parse({
               buildId: generateId(),
               releasePublicationId: plan.sourceLineage.releasePublicationId,
               buildPlan: read.buildPlan.envelope,
@@ -445,16 +443,8 @@ export function createWorkshopPublicationStepService<Transaction>(
             byteLength: built.artifactByteLength,
             contentType: DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE,
           },
-          body: Buffer.from(built.artifactBytes),
+          body: built.sharedArtifactBody,
           cacheControlMaxAge: PUBLICATION_CACHE_CONTROL_MAX_AGE,
-          validate: async (artifactBytes) => {
-            await readDymodArchive(artifactBytes, {
-              expectedSigningKeyId: plan.keyId,
-              expectedArtifactSha256: built.artifactSha256,
-              signatureVerifier: signing.signatureVerifier,
-              verificationContext,
-            });
-          },
         });
         const destination = {
           store: 'private',
@@ -494,7 +484,6 @@ export function createWorkshopPublicationStepService<Transaction>(
           generation: parsed.address.generation,
           workflowRunId: parsed.address.workflowRunId,
           failure: parsed.failure,
-          failedAt: now(),
         }));
       });
     },

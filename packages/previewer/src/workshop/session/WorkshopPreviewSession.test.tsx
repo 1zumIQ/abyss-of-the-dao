@@ -183,6 +183,7 @@ function removedActualPackageProjection(packageId: string) {
   const actual = deepFreezeLocalPreviewValue<LocalPreviewActualStateV1>({
     coverage: LOCAL_FILE_SNAPSHOT_COVERAGE_V1,
     regexExecution: null,
+    scriptExecution: null,
     cardContext: 'exact',
     coreVersion: null,
     cardManifestHash: null,
@@ -676,6 +677,7 @@ function tavernArtifactApplyDraft(releaseCount = 2) {
               releaseDocumentSha256: release.releaseDocumentSha256,
             },
             installationOwnership: 'automatic' as const,
+            contentVersion: 1 as const,
             entries: [{
               entryId: `entry-${index}`,
               kind: 'regex' as const,
@@ -1959,6 +1961,23 @@ describe('Workshop preview React session boundary', () => {
     });
     expect(screen.getByTestId('tavern-operation')).toHaveTextContent('failed');
     expect(screen.getAllByRole('alert')).toHaveLength(1);
+  });
+
+  it.each(['prepare', 'apply'] as const)('keeps a snapshot capacity refusal visible and unreported during %s', async (phase) => {
+    resetTavernBridgeTestClient();
+    const failure = new WorkshopTavernBridgeActionError('verification-failed', false, {
+      stage: 'target-materialization', field: 'snapshot', reason: 'size-limit-exceeded',
+    });
+    const operation = phase === 'prepare' ? tavernBridge.client.prepareApply : tavernBridge.client.applyPrepared;
+    operation.mockRejectedValueOnce(failure);
+    renderTavernPreview({ createTavernApplyPlan: async () => tavernApplyDraft() });
+
+    fireEvent.click(screen.getByRole('button', { name: 'apply prepared preview' }));
+    await waitFor(() => expect(screen.getByTestId('apply-outcome')).toHaveTextContent(`${phase}-failed`));
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('read capacity limit');
+    expect(alert).not.toHaveTextContent(/retry/i);
+    expect(observability.reportWorkshopClientFailure).not.toHaveBeenCalled();
   });
 
   it.each([

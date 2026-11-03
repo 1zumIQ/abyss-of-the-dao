@@ -21,7 +21,7 @@ import {
   workshopValidationRuns,
   workshopValidationSnapshots,
 } from '@daoyuan/database/workshop/schema';
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, eq, getTableColumns, isNull } from 'drizzle-orm';
 
 import {
   assertValidationSnapshotIdentityMatchesRow,
@@ -35,7 +35,10 @@ import type {
   ValidationPersistenceResult,
 } from './persistence';
 
-type RunRow = typeof workshopValidationRuns.$inferSelect;
+// Run/status readers never consume the large persisted submission candidate.
+const { submissionCandidateEnvelope: _candidate, ...runColumns } = getTableColumns(workshopValidationRuns);
+export const validationRunColumns = runColumns;
+type RunRow = Omit<typeof workshopValidationRuns.$inferSelect, 'submissionCandidateEnvelope'>;
 
 const failure = <Value = never>(
   code: WorkshopValidationErrorCode,
@@ -171,7 +174,7 @@ export async function readValidationRunRow(
   validationRunId: string,
   lock = false,
 ): Promise<RunRow | undefined> {
-  const query = transaction.select().from(workshopValidationRuns).where(eq(
+  const query = transaction.select(validationRunColumns).from(workshopValidationRuns).where(eq(
     workshopValidationRuns.validationRunId,
     validationRunId,
   ));

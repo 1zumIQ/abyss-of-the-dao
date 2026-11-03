@@ -127,10 +127,11 @@ duration, user traffic or retries. That is not a current estimate for all runtim
 activity. Three-minute browsing/healthz do not access Neon. Checked-in Preview
 and Production Wrangler configuration has two scheduled triggers:
 
-- `10 */2 * * *` combines bounded asset, publication-cleanup and Registry
-  maintenance at even-hour `:10` UTC.
+- `10 */2 * * *` combines bounded asset, publication-cleanup, Script Review
+  report cleanup and Registry maintenance at even-hour `:10` UTC.
 - `*/10 * * * *` checks expired publication and validation Workflows using Neon
-  state and recovers eligible failed executors.
+  state and recovers eligible failed executors, and fails Script Review attempts
+  whose Workflow run finished unsettled.
 
 The ten-minute recovery reads also affect database idle time. Verify deployed
 triggers and database suspension settings before estimating cost; aligning
@@ -184,7 +185,10 @@ Directory count reads use `get_package_counts`; package-detail reads use
 `get_package_count`, and the ranking endpoint uses `get_download_rankings`.
 Installation uses separate `admit_artifact_download` and `issue_private_artifact`
 operations. An installation `limiter` or `file-check` failure is not a count-write
-failure; the latter has `phase: counting`.
+failure; the latter has `phase: counting`. Installation steps report
+`classification: timeout` when the cause chain carries a Redis, Registry object or
+Blob read deadline code; other Registry read failures, including non-success object
+responses, remain `operation-failed` with the original code on the exception cause.
 
 The count-read path uses the existing safe phase metadata and HTTP reporter:
 

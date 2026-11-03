@@ -16,6 +16,7 @@ behavior stays with its App feature, as the
 | Tailwind utility names for those tokens (`bg-success`, `text-sm`, `rounded-md`, `dark:`) | `packages/ui/src/styles/tailwind-theme.css` |
 | Control geometry and variants (Button, Input, Select, Badge, Dialog) | `packages/ui/src/components/*` |
 | Segmented controls (text, icon and scope switches) | `packages/ui/src/styles/segmented.css` |
+| Disclosures (collapsible groups) | `packages/ui/src/styles/disclosure.css` |
 | Neutral section headings, panels, rows, notices, feedback, drop targets and pagination | `@daoyuan/ui`; remaining neutral pieces in `@daoyuan/workshop-client` (`primitives.css`, `/static-ui`, `/shell/*`) are migration sources |
 | Application page frame and configured header/navigation | `@daoyuan/workshop-client` renders the frame; the App composition supplies navigation, search and notification slots |
 | Feature layout (gallery, dashboard table, review diff, editor panes) | The owning App feature or capability stylesheet, colocated with its state/UI/tests |
@@ -63,6 +64,21 @@ item is marked by `aria-current="page"` (links), `aria-pressed` (buttons), `aria
 (tabs) or `data-state="on"` (toggle items). Icon-only switches use `.c-icon-segment`, whose
 indicator slides between options. All of them read the `--segment-*` tokens.
 
+Every segmented track is one control of the shared height, and the whole track is the target:
+an option's hit area spans the track's height and meets its neighbours, whether the option is a
+text pill, an icon or a scope cell. `.c-segmented--fill` spans the container and shares it equally
+between options whose labels may wrap, such as the review decision tabs. Pages do not restate
+option geometry.
+
+## Disclosures
+
+Collapsible groups use `<details class="c-disclosure">`: one chevron summary that reaches the touch
+target height, and the mobile control height in mobile layouts. `c-disclosure--boxed` frames a group
+that stands alone, such as a card manifest component or an entry's raw JSON; the plain one separates
+groups inside a form. `c-disclosure__body` holds the content with the frame's padding. Compact
+"details" links inside content views (`c-pub-entry-detail__settings`) stay with the Registry
+release views that review mirrors.
+
 ## Status tones
 
 Badges, notices and feedback text use one tone per meaning:
@@ -83,7 +99,9 @@ Each capability owns the mapping from its business facts (package type, workflow
 availability, finding severity) to neutral variants. The current
 `@daoyuan/workshop-client/static-ui` badge tones are a migration source for those mappings;
 UI owns the variants themselves, not a shared business-policy catalog. Pages reuse
-the owning mapping instead of choosing a variant independently.
+the owning mapping instead of choosing a variant independently: Review owns the decision tone
+used by its hero and decision card, Registry owns the entry flags (enabled, recursion) shared
+by the release views and review, and Administration owns account status.
 
 ## Workshop page anatomy
 
@@ -119,8 +137,7 @@ configured editor page and supplies its route/Auth/operation bindings.
 - **Current item:** the current sidebar section and the selected row of any editor list
   (entries, styles, opening presets) share gold text on `--gold-soft`, like the Workshop
   menu and the Wiki's lore directory.
-- **Disclosures:** `<details class="c-ed-disclosure">` gives one chevron summary;
-  `c-ed-disclosure--boxed` frames a group that stands alone.
+- **Disclosures:** the shared `c-disclosure` and `c-disclosure--boxed` (see Disclosures).
 - **Image drop targets:** `c-dropzone`, with `c-dropzone__icon` for the gold glyph.
 - **Findings beneath a field or file:** `FieldIssueList`, coloured by severity; findings
   for a whole entry use `Notice`.
@@ -140,8 +157,18 @@ configured editor page and supplies its route/Auth/operation bindings.
 
 - Breakpoints: mobile below 40rem, desktop from 64rem; between them components flex.
   Mobile bounds use viewport or root-relative units.
-- In mobile layouts ordinary controls share `--control-block-size-mobile`; anything a
-  finger must hit reaches `--touch-target-min-size`. Row actions stretch to the row width.
+- In mobile layouts ordinary controls share `--control-block-size-mobile`
+  (`2.25rem`, or 36 CSS px at a 16px root): buttons, fields, selects, menu and form
+  rows, segmented tracks and overlay actions. Measure segmented controls at the
+  outer track: text options are `1.75rem` (28px), with track padding and borders
+  bringing the outer height to `2.25rem`. Their hit areas cover the whole track;
+  the inner option rectangle is not the track height or the complete hit area.
+  `--touch-target-min-size` remains available to components that explicitly expand
+  their hit region, such as compact dialog close buttons, help hints and inline
+  toggles through `.c-touch-target`, without changing their layout box. It is not
+  a universal minimum for segmented options and does not reinstate their removed
+  44px expansion. Pages do not resize shared controls individually. Navigation
+  keeps its own scale. Row actions stretch to the row width.
 - Focus is always visible: a 0.125rem `--gold-bright` outline, or `Highlight` in forced
   colors. Do not remove outlines without an equivalent ring.
 - Selection uses `aria-pressed` for toggles, `aria-selected` for tabs and

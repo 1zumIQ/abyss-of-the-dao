@@ -2,10 +2,11 @@ import { createHash } from 'node:crypto';
 
 import {
   authoringDraftSliceCodec,
-  type AuthoringDraftDataV2,
+  type AuthoringDraftData,
 } from '@daoyuan/domain/mod-content';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { describe, expect, it } from 'vitest';
+import { dymodTestContentVersion } from '@daoyuan/domain/mod-content/testing/fixtures';
 
 import {
   AuthoringDraftSliceIntegrityError,
@@ -15,7 +16,8 @@ import {
 } from './draft-slice-storage';
 import { encodeAuthoringDraftForStorage } from './draft-storage';
 
-const baseDraft: AuthoringDraftDataV2 = {
+const baseDraft: AuthoringDraftData = {
+  contentVersion: dymodTestContentVersion,
   version: '1.0.0',
   displayName: 'Snow',
   summary: 'before',
@@ -24,7 +26,7 @@ const baseDraft: AuthoringDraftDataV2 = {
   conflicts: {},
   entries: {},
   openingPresets: {},
-  ordering: { worldbookOrder: [], regexOrder: [], styleOrder: [], openingPresetOrder: [] },
+  ordering: { worldbookOrder: [], regexOrder: [], styleOrder: [], openingPresetOrder: [], scriptOrder: [] },
   readme: 'large immutable base',
   styles: {},
   assets: {},
@@ -100,7 +102,7 @@ describe('authoring Draft slice storage', () => {
 
     expect(write.payloadBytes).toEqual(expect.any(Number));
     expect(reverting.envelope).toEqual({
-      schemaVersion: 2,
+      schemaVersion: 3,
       data: {
         present: true,
         value: {
@@ -190,7 +192,7 @@ describe('authoring Draft slice storage', () => {
           tags: ['story'],
         },
       }),
-      schemaVersion: 3,
+      schemaVersion: 4,
     };
     expect(() => decodeAuthoringDraftSliceFromStorage(
       basicAddress,
@@ -210,9 +212,9 @@ describe('authoring Draft slice storage', () => {
 
 describe('historical V1 slice materialization', () => {
   it('verifies the old materialized bytes and preserves presets after a new write', () => {
-    const { openingPresets: ignored, ordering, ...legacyData } = baseDraft;
-    const { openingPresetOrder: ignoredOrder, ...legacyOrdering } = ordering;
-    void ignored; void ignoredOrder;
+    const { contentVersion: ignoredTag, openingPresets: ignored, ordering, ...legacyData } = baseDraft;
+    const { openingPresetOrder: ignoredOrder, scriptOrder: ignoredScripts, ...legacyOrdering } = ordering;
+    void ignoredTag; void ignored; void ignoredOrder; void ignoredScripts;
     const base = { schemaVersion: 1, data: { ...legacyData, ordering: legacyOrdering } };
     const after = { schemaVersion: 1, data: { ...base.data, summary: 'historical update' } };
     const valueEnvelope = { schemaVersion: 1, data: { present: true, value: { version: baseDraft.version, displayName: baseDraft.displayName, summary: after.data.summary, tags: baseDraft.tags } } };
@@ -220,16 +222,18 @@ describe('historical V1 slice materialization', () => {
     const afterIdentity = persistedIntegrity(after);
     const sliceIdentity = persistedIntegrity(valueEnvelope);
     const materialized = materializeAuthoringDraftFromStorage({ draftId: '01890d57-02d8-7cc1-98a1-123456789ab1', revision: 1, contentEnvelope: base, baseContentHash: baseIdentity.contentHash, basePayloadBytes: baseIdentity.payloadBytes, ...afterIdentity }, [{ draftRevision: 1, kind: 'basic', itemKey: '', valueEnvelope, valueHash: sliceIdentity.contentHash, valueBytes: sliceIdentity.payloadBytes }]);
-    expect(materialized.envelope.schemaVersion).toBe(2);
+    expect(materialized.envelope.schemaVersion).toBe(3);
     expect(materialized.data.summary).toBe('historical update');
     expect(materialized.data.openingPresets).toEqual({});
   });
 
   it('uses current aggregate bytes when a current slice updates a historical base', () => {
-    const { openingPresets: ignored, ordering, ...legacyData } = baseDraft;
-    const { openingPresetOrder: ignoredOrder, ...legacyOrdering } = ordering;
+    const { contentVersion: ignoredTag, openingPresets: ignored, ordering, ...legacyData } = baseDraft;
+    const { openingPresetOrder: ignoredOrder, scriptOrder: ignoredScripts, ...legacyOrdering } = ordering;
+    void ignoredTag;
     void ignored;
     void ignoredOrder;
+    void ignoredScripts;
     const base = { schemaVersion: 1, data: { ...legacyData, ordering: legacyOrdering } };
     const proposed = { ...baseDraft, summary: 'current update' };
     const current = encodeAuthoringDraftForStorage(proposed);

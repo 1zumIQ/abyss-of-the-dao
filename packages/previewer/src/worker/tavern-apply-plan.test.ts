@@ -8,12 +8,19 @@ import { describe, expect, it } from 'vitest';
 
 import {
   WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
+  WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
   formatWorkshopManagedEntryMarkerV1,
   projectWorkshopTavernRegexObservableV1,
+  workshopTavernFrameMessageCodec,
   type WorkshopTavernCapturedInstallationSummaryV1,
   type WorkshopTavernInstallationSummaryV1,
   type WorkshopTavernRegexV1,
 } from '@daoyuan/domain/tavern';
+import {
+  workshopCharacterPoolFindRegex,
+  workshopCharacterPoolReplaceString,
+  workshopCharacterPoolSupersededReplaceStrings,
+} from '@daoyuan/domain/tavern/character-regex-contract';
 import {
   workshopTavernMarkerSourceVectorsV1,
   workshopTavernPreservedLedgerRegexVectorsV1,
@@ -49,13 +56,12 @@ import {
   encodeRegistryCanonicalJson,
   type RegistryIndex,
 } from '@daoyuan/domain/registry/snapshot';
-import {
-  releaseDocumentWireSchemaV2,
-} from '@daoyuan/domain/registry/release-document';
+import { releaseDocumentWireSchemaV3 } from '@daoyuan/domain/registry/release-document';
 import {
   createWorkshopTavernApplyPlanDraft,
   preflightWorkshopTavernApplySourceV1,
   WorkshopTavernApplyPlanFailure,
+  workshopTavernApplyPlanRejectionV1,
 } from '@daoyuan/previewer/worker/tavern-apply-plan';
 
 import { workshopTavernApplyPlanErrorResponse } from '@daoyuan/previewer/worker/runtime-tavern-apply';
@@ -116,6 +122,16 @@ function completeClosure(): HydratedReleaseDocumentClosureV1 {
 const CHARACTER_PACKAGE_ID = 'dlc:daoyuan.character_name_fixture';
 const CHARACTER_VERSION = '1.0.0';
 const CHARACTER_ENTRY_ID = 'entry_018f0000-0000-7000-8000-000000000101';
+const CHARACTER_SCRIPT_ENTRY_ID = 'entry_018f0000-0000-7000-8000-000000000102';
+const CHARACTER_SCRIPT = {
+  name: 'Status panel',
+  enabled: false,
+  content: 'globalThis.statusPanel = 1;',
+  info: '',
+  button: { enabled: true, buttons: [] },
+  data: { round: 1 },
+  export_with: { data: true, button: true },
+};
 const CHARACTER_ARTIFACT_HASH = 'd'.repeat(64);
 const CHARACTER_DOCUMENT_HASH = 'e'.repeat(64);
 const CHARACTER_PACKAGE_DISPLAY_NAME = 'Character name fixture';
@@ -152,7 +168,7 @@ function characterWorldbookSource() {
   };
 }
 
-function entityReleaseFixture(kind: 'worldbook' | 'character') {
+function entityReleaseFixture(kind: 'worldbook' | 'character', withScript = false) {
   const images = [{
     url: `${CHARACTER_CONTENT_BASE_URL}${CHARACTER_PORTRAIT_PATHNAME}`,
     theme: 'default',
@@ -163,8 +179,9 @@ function entityReleaseFixture(kind: 'worldbook' | 'character') {
     tags: ['portrait', 'winter'],
     comment: 'Winter portrait',
   }];
-  const document = releaseDocumentWireSchemaV2.parse({
-    schemaVersion: 2,
+  const document = releaseDocumentWireSchemaV3.parse({
+    schemaVersion: 3,
+    contentVersion: 2,
     openingPresets: {},
     package: {
       type: 'dlc',
@@ -192,12 +209,22 @@ function entityReleaseFixture(kind: 'worldbook' | 'character') {
           images,
         },
       },
+      ...(withScript
+        ? {
+            [CHARACTER_SCRIPT_ENTRY_ID]: {
+              type: 'script',
+              defaultEnabled: CHARACTER_SCRIPT.enabled,
+              content: CHARACTER_SCRIPT,
+            },
+          }
+        : {}),
     },
     ordering: {
       openingPresetOrder: [],
       worldbookOrder: [CHARACTER_ENTRY_ID],
       regexOrder: [],
       styleOrder: [],
+      scriptOrder: withScript ? [CHARACTER_SCRIPT_ENTRY_ID] : [],
     },
     readme: null,
     styles: {},
@@ -230,7 +257,7 @@ function entityReleaseFixture(kind: 'worldbook' | 'character') {
       },
     },
   });
-  const encoded = encodeRegistryCanonicalJson(releaseDocumentWireSchemaV2, document);
+  const encoded = encodeRegistryCanonicalJson(releaseDocumentWireSchemaV3, document);
   const exactRelease = {
     packageId: CHARACTER_PACKAGE_ID,
     packageType: 'dlc' as const,
@@ -240,7 +267,13 @@ function entityReleaseFixture(kind: 'worldbook' | 'character') {
       entryId: CHARACTER_ENTRY_ID,
       kind,
       defaultEnabled: true,
-    }],
+    }, ...(withScript
+      ? [{
+          entryId: CHARACTER_SCRIPT_ENTRY_ID,
+          kind: 'script' as const,
+          defaultEnabled: CHARACTER_SCRIPT.enabled,
+        }]
+      : [])],
   };
   const indexPackage = {
     packageId: CHARACTER_PACKAGE_ID,
@@ -254,6 +287,7 @@ function entityReleaseFixture(kind: 'worldbook' | 'character') {
       summary: 'Character name transfer fixture',
       tags: ['character'],
       publishedAt: '2026-08-17T00:00:00.000Z',
+      contentVersion: withScript ? 2 : 1,
       counts: {
         openingPresets: 0,
         dependencies: 1,
@@ -261,6 +295,7 @@ function entityReleaseFixture(kind: 'worldbook' | 'character') {
         worldbookEntries: kind === 'worldbook' ? 1 : 0,
         characterEntries: kind === 'character' ? 1 : 0,
         regexEntries: 0,
+        scriptEntries: withScript ? 1 : 0,
         styles: 0,
         assets: 2,
       },
@@ -304,8 +339,9 @@ function bodyReleaseFixture() {
     markdownOnly: false,
     promptOnly: false,
   };
-  const document = releaseDocumentWireSchemaV2.parse({
-    schemaVersion: 2,
+  const document = releaseDocumentWireSchemaV3.parse({
+    schemaVersion: 3,
+    contentVersion: 2,
     openingPresets: {},
     package: {
       type: 'dlc',
@@ -344,12 +380,13 @@ function bodyReleaseFixture() {
       worldbookOrder: [BODY_WORLDBOOK_ENTRY_ID],
       regexOrder: [BODY_REGEX_ENTRY_ID],
       styleOrder: [],
+      scriptOrder: [],
     },
     readme: null,
     styles: {},
     assets: {},
   });
-  const encoded = encodeRegistryCanonicalJson(releaseDocumentWireSchemaV2, document);
+  const encoded = encodeRegistryCanonicalJson(releaseDocumentWireSchemaV3, document);
   const exactRelease = {
     packageId: BODY_PACKAGE_ID,
     packageType: 'dlc' as const,
@@ -377,6 +414,7 @@ function bodyReleaseFixture() {
       summary: 'Preserve and restore body fixture',
       tags: ['gameplay'],
       publishedAt: '2026-08-24T00:00:00.000Z',
+      contentVersion: 1,
       counts: {
         openingPresets: 0,
         dependencies: 1,
@@ -384,6 +422,7 @@ function bodyReleaseFixture() {
         worldbookEntries: 1,
         characterEntries: 0,
         regexEntries: 1,
+        scriptEntries: 0,
         styles: 0,
         assets: 0,
       },
@@ -472,7 +511,7 @@ function entityPackageContentState(
   content = 'Character fixture body',
 ): LocalPreviewPackageContentStateV1 {
   const definition = release.hydrated.document.entries[CHARACTER_ENTRY_ID];
-  if (definition?.type === 'regex' || definition === undefined) {
+  if (definition?.type !== 'worldbook' && definition?.type !== 'character') {
     throw new TypeError('Expected an entity ReleaseDocument entry');
   }
   const source = { ...definition.content.worldbook, content };
@@ -536,18 +575,40 @@ function fixture(
     | 'custom-generated'
     | 'mixed'
     | 'source'
-    | 'generated' = 'custom',
+    | 'generated'
+    | 'outdated'
+    | 'outdated-edited'
+    | 'outdated-upgraded' = 'custom',
   entityRelease: ReturnType<typeof entityReleaseFixture> | null = null,
 ) {
   const sourceRegexes = Array.from({ length: 8 }, (_, index) => (
     regex(index, `legacy-${index}`)
   ));
-  const targetRegexes = Array.from({ length: 8 }, (_, index) => (
-    regex(index, `workshop-${index}`)
-  ));
-  const currentRegexes = observation === 'source'
+  // An outdated card installed the generated form of an earlier Manifest; the
+  // current Manifest generates the reviewed form.
+  const outdated = observation === 'outdated' || observation === 'outdated-edited';
+  const targetRegexes = outdated || observation === 'outdated-upgraded'
+    ? sourceRegexes.map((source, index) => ({
+        ...source,
+        findRegex: workshopCharacterPoolFindRegex(
+          WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members[index].slot,
+        ),
+        replaceString: workshopCharacterPoolReplaceString('5.2.0', index),
+      }))
+    : Array.from({ length: 8 }, (_, index) => (
+        regex(index, `workshop-${index}`)
+      ));
+  const currentRegexes = outdated
+    ? sourceRegexes.map((source, index) => ({
+        ...source,
+        ...(observation === 'outdated-edited' && index === 0
+          ? { trimStrings: ['edited'] }
+          : {}),
+        replaceString: workshopCharacterPoolSupersededReplaceStrings('5.2.0', index)[0]!,
+      }))
+    : observation === 'source'
     ? sourceRegexes
-    : observation === 'generated'
+    : observation === 'generated' || observation === 'outdated-upgraded'
       ? targetRegexes
       : observation === 'custom-generated'
         ? targetRegexes.map((target, index) => (
@@ -642,9 +703,8 @@ function fixture(
     componentSelection: null,
     worldbookEntries: installedEntityPackage === undefined
       || installedEntityEntry === undefined
-      || installedEntityEntry.kind === 'regex'
-      || entityDefinition === undefined
-      || entityDefinition.type === 'regex'
+      || (installedEntityEntry.kind !== 'worldbook' && installedEntityEntry.kind !== 'character')
+      || (entityDefinition?.type !== 'worldbook' && entityDefinition?.type !== 'character')
       ? []
       : [{
           sourceId: 'managed_entity_name_fixture',
@@ -713,9 +773,13 @@ function fixture(
       : null,
     contentMatch: !addressable && index === 0
       ? 'unavailable' as const
+      : outdated
+        ? observation === 'outdated-edited' && index === 0
+          ? 'modified' as const
+          : 'superseded' as const
       : observation === 'source'
         ? 'source' as const
-        : observation === 'generated'
+        : observation === 'generated' || observation === 'outdated-upgraded'
           ? 'generated' as const
           : observation === 'custom-generated'
             ? index === 0 ? 'modified' as const : 'generated' as const
@@ -731,10 +795,13 @@ function fixture(
       : observation === 'source'
           ? { kind: 'reviewed', componentId: SOURCE_COMPONENT_ID }
         : observation === 'generated'
+          || observation === 'outdated'
+          || observation === 'outdated-upgraded'
           ? { kind: 'reviewed', componentId: TARGET_COMPONENT_ID }
           : {
               kind: 'custom',
               componentId: observation === 'custom-generated'
+                || observation === 'outdated-edited'
                 ? TARGET_COMPONENT_ID
                 : SOURCE_COMPONENT_ID,
             },
@@ -742,7 +809,10 @@ function fixture(
   };
   const installedRole = !addressable
     ? null
-    : observation === 'generated' || observation === 'custom-generated'
+    : observation === 'generated'
+      || observation === 'custom-generated'
+      || observation === 'outdated-upgraded'
+      || outdated
       ? 'generated' as const
       : 'source' as const;
   const entries = installedRole === null
@@ -750,9 +820,11 @@ function fixture(
     : sourceEntryIds.map((sourceEntryId, index) => ({
         entryId: installedRole === 'source' ? sourceEntryId : targetEntryIds[index]!,
         kind: 'regex' as const,
-        status: members[index]!.contentMatch !== installedRole
-          ? 'modified' as const
-          : 'exact' as const,
+        status: members[index]!.contentMatch === 'superseded'
+          ? 'outdated' as const
+          : members[index]!.contentMatch !== installedRole
+            ? 'modified' as const
+            : 'exact' as const,
         sourceIndex: members[index]!.sourceIndex!,
         enabled: currentRegexes[index]!.enabled,
         implementation: {
@@ -764,6 +836,7 @@ function fixture(
             : sourceEntryId,
         },
         diagnostics: members[index]!.contentMatch !== installedRole
+          && members[index]!.contentMatch !== 'superseded'
           ? [{ code: 'CARD_MANIFEST_ENTRY_CONTENT_MODIFIED' as const }]
           : [],
       }));
@@ -882,7 +955,7 @@ function planInput(
       },
     },
     index: {
-      schemaVersion: 3 as const,
+      schemaVersion: 5 as const,
       openingDirectory: null,
       cardManifests: [input.manifest],
       packages: [],
@@ -899,8 +972,9 @@ function planInput(
 async function entityPlanInput(
   kind: 'worldbook' | 'character',
   installation: WorkshopTavernCapturedInstallationSummaryV1 | null,
+  withScript = false,
 ) {
-  const release = entityReleaseFixture(kind);
+  const release = entityReleaseFixture(kind, withScript);
   const input = fixture(true, installation, 'source', release);
   const withTarget = await executeLocalPreviewProposalActionV1(
     createLocalPreviewProposalStateV1(input.actual),
@@ -1406,7 +1480,7 @@ async function unmanagedRegexRemovalScenario() {
   if (regexDefinition?.type !== 'regex') {
     throw new TypeError('Expected Regex removal fixture');
   }
-  const document = releaseDocumentWireSchemaV2.parse({
+  const document = releaseDocumentWireSchemaV3.parse({
     ...sourceRelease.hydrated.document,
     entries: { [BODY_REGEX_ENTRY_ID]: regexDefinition },
     ordering: {
@@ -1416,7 +1490,7 @@ async function unmanagedRegexRemovalScenario() {
     },
   });
   const encoded = encodeRegistryCanonicalJson(
-    releaseDocumentWireSchemaV2,
+    releaseDocumentWireSchemaV3,
     document,
   );
   const release = {
@@ -1950,6 +2024,118 @@ describe('Workshop Tavern built-in Regex replacement plan', () => {
     });
   });
 
+  it('upgrades outdated reviewed Workshop bodies on an apply that keeps Workshop', () => {
+    const input = fixture(true, null, 'outdated');
+    const plan = createWorkshopTavernApplyPlanDraft(
+      planInput(input, createLocalPreviewProposalStateV1(input.actual)),
+    ).plan;
+    const generatedEntryIds = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members.map(
+      ({ generatedEntryId }) => generatedEntryId,
+    );
+
+    expect(plan.source.cardRegexes.map(({ entryId, componentId, enabled, content }) => ({
+      entryId, componentId, enabled, content,
+    }))).toEqual(input.currentRegexes.map((current, index) => ({
+      entryId: generatedEntryIds[index],
+      componentId: TARGET_COMPONENT_ID,
+      enabled: current.enabled,
+      content: regexContent(current),
+    })));
+    expect(plan.target.cardRegexes.map(({ entryId, componentId, enabled, content }) => ({
+      entryId, componentId, enabled, content,
+    }))).toEqual(input.targetRegexes.map((target, index) => ({
+      entryId: generatedEntryIds[index],
+      componentId: TARGET_COMPONENT_ID,
+      enabled: input.currentRegexes[index]!.enabled,
+      content: regexContent(target),
+    })));
+    // Only the frame version that admits the upgrade carries it.
+    expect(workshopTavernFrameMessageCodec.encode({
+      source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
+      channelId: 'channel_0123456789',
+      sessionNonce: 'session_0123456789',
+      actionId: 'action_prepare_upgrade',
+      type: 'prepare-apply',
+      plan,
+      registrySnapshot: { descriptorBytes: new Uint8Array([1]), indexBytes: new Uint8Array([2]) },
+      artifacts: [],
+    }).schemaVersion).toBe(2);
+  });
+
+  it('carries a proposed switch together with the upgrade of the same member', () => {
+    const input = fixture(true, null, 'outdated');
+    const member = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members[0];
+    const initialEnabled = input.currentRegexes[0]!.enabled;
+    const proposal = applyLocalPreviewDirectSwitchActionV1(
+      createLocalPreviewProposalStateV1(input.actual),
+      {
+        actionId: 'toggle-outdated-character-pool',
+        action: {
+          kind: 'set-entry-enabled',
+          owner: { kind: 'component', id: TARGET_COMPONENT_ID },
+          entryId: member.generatedEntryId,
+          enabled: !initialEnabled,
+        },
+      },
+    );
+
+    const plan = createWorkshopTavernApplyPlanDraft(planInput(input, proposal)).plan;
+    expect(plan.target.cardRegexes).toHaveLength(8);
+    expect(plan.target.cardRegexes[0]).toMatchObject({
+      entryId: member.generatedEntryId,
+      componentId: TARGET_COMPONENT_ID,
+      enabled: !initialEnabled,
+      content: regexContent(input.targetRegexes[0]!),
+    });
+  });
+
+  it('leaves a user-edited body untouched while upgrading its outdated peers', () => {
+    const input = fixture(true, null, 'outdated-edited');
+    const plan = createWorkshopTavernApplyPlanDraft(
+      planInput(input, createLocalPreviewProposalStateV1(input.actual)),
+    ).plan;
+
+    expect(plan.source.cardRegexes.map(({ sourceId }) => sourceId)).toEqual(
+      Array.from({ length: 7 }, (_, index) => `regex-source-${index + 2}`),
+    );
+    expect(plan.target.cardRegexes.map(({ content }) => content)).toEqual(
+      input.targetRegexes.slice(1).map(regexContent),
+    );
+  });
+
+  it.each(['outdated-upgraded', 'source'] as const)(
+    'plans no Regex write for %s bodies without a proposed change',
+    (observation) => {
+      const input = fixture(true, null, observation);
+      const plan = createWorkshopTavernApplyPlanDraft(
+        planInput(input, createLocalPreviewProposalStateV1(input.actual)),
+      ).plan;
+
+      expect(plan.source.cardRegexes).toEqual([]);
+      expect(plan.target.cardRegexes).toEqual([]);
+    },
+  );
+
+  it('switches outdated Workshop bodies to the authored Legacy bodies, never to an upgrade', async () => {
+    const input = fixture(true, null, 'outdated');
+    const proposal = await executeLocalPreviewProposalActionV1(
+      createLocalPreviewProposalStateV1(input.actual),
+      {
+        actionId: 'switch-outdated-to-legacy',
+        action: { kind: 'select-component', componentId: SOURCE_COMPONENT_ID },
+        ...actionPorts(SOURCE_COMPONENT_ID),
+      },
+    );
+
+    const plan = createWorkshopTavernApplyPlanDraft(planInput(input, proposal)).plan;
+    expect(plan.target.cardRegexes.map(({ componentId, content }) => ({
+      componentId, content,
+    }))).toEqual(input.currentRegexes.map((_, index) => ({
+      componentId: SOURCE_COMPONENT_ID,
+      content: regexContent(regex(index, `legacy-${index}`)),
+    })));
+  });
+
   it('does not allow a missing or ambiguous locator group to become a target', async () => {
     const input = fixture(false);
 
@@ -2176,6 +2362,8 @@ describe('Workshop Tavern built-in Regex replacement plan', () => {
         version: BODY_VERSION,
         artifactSha256: BODY_ARTIFACT_HASH,
       }),
+      // The signed fixture ReleaseDocument's tag.
+      contentVersion: 2,
       entries: [{
         entryId: BODY_REGEX_ENTRY_ID,
         kind: 'regex',
@@ -2261,6 +2449,7 @@ describe('Workshop Tavern built-in Regex replacement plan', () => {
         packageId: BODY_PACKAGE_ID,
         version: BODY_VERSION,
       }),
+      contentVersion: 2,
       entries: [{
         entryId: BODY_WORLDBOOK_ENTRY_ID,
         kind: 'worldbook',
@@ -2465,6 +2654,8 @@ describe('Workshop Tavern built-in Regex replacement plan', () => {
         regex: current,
       })),
       externalRegexes: [],
+      unusableItems: [],
+      scripts: [],
       coverage: base.snapshot.coverage,
       environment: base.snapshot.environment,
       diagnostics: [{ code: 'installation-recovery-required' }],
@@ -2500,7 +2691,7 @@ describe('Workshop Tavern built-in Regex replacement plan', () => {
         },
       },
       index: {
-        schemaVersion: 3,
+        schemaVersion: 5,
         openingDirectory: null,
         cardManifests: [base.manifest],
         packages: [release.indexPackage],
@@ -3488,41 +3679,38 @@ describe('Workshop Tavern apply plan failure evidence', () => {
     const character = input.snapshot.projection.regexes.find(
       ({ locator }) => locator?.sourceId === BODY_REGEX_ID,
     )!;
-    if (
-      character.contentIdentity.kind !== 'tavern-observable'
-      || character.contentIdentity.value.kind !== 'regex'
-    ) throw new TypeError('Expected an observable character Regex');
-    const body = character.contentIdentity.value.content;
-    const sameLabel = (id: string, content: number) => ({
-      ...body,
-      id,
-      scriptName: character.locator!.sourceName,
-      enabled: true,
-      findRegex: 'x'.repeat(content),
-      replaceString: 'y'.repeat(content),
-    });
-    // Twenty larger global Regexes precede the one carrying the Ledger ID, so
-    // a five-largest sample would never have included it.
+    const sameLabel = (id: string) => ({ id, name: character.locator!.sourceName });
+    // Twenty global Regexes and an unusable one precede the one carrying the
+    // Ledger ID; every position is the host's.
     const externalRegexes = [
       ...Array.from({ length: 20 }, (_, index) => ({
         scope: 'global' as const,
-        regex: sameLabel(`01890d57-02d8-4cc1-98a1-1234567894${String(index).padStart(2, '0')}`, 2_000),
+        position: index + 1,
+        ...sameLabel(`01890d57-02d8-4cc1-98a1-1234567894${String(index).padStart(2, '0')}`),
         effectiveEnabled: true,
       })),
-      { scope: 'global' as const, regex: sameLabel(LEDGER_REGEX_ID, 1), effectiveEnabled: true },
-      { scope: 'preset' as const, regex: sameLabel(LEDGER_REGEX_ID, 1), effectiveEnabled: false },
+      { scope: 'global' as const, position: 21, id: null, name: null, effectiveEnabled: true },
+      { scope: 'global' as const, position: 22, ...sameLabel(LEDGER_REGEX_ID), effectiveEnabled: true },
+      { scope: 'preset' as const, position: 1, ...sameLabel(LEDGER_REGEX_ID), effectiveEnabled: false },
     ];
+    // An unusable character Regex first moves every captured one down a position.
     const failure = rejection(() => createWorkshopTavernApplyPlanDraft({
       ...input,
-      snapshot: { ...input.snapshot, externalRegexes },
+      snapshot: {
+        ...input.snapshot,
+        externalRegexes,
+        tavern: { ...input.snapshot.tavern!, unusableItems: [{
+          scope: 'characterRegexes', position: 1, id: null, name: null, enabled: true,
+        }] },
+      },
     }));
 
     expect(failure.evidence).toMatchObject({
       kind: 'regex-identity',
       entryId: BODY_REGEX_ENTRY_ID,
-      candidates: [{ scope: 'character', regexId: BODY_REGEX_ID }],
+      candidates: [{ scope: 'character', position: bodyRegexPosition(input) + 1, regexId: BODY_REGEX_ID }],
       recordedIdObservations: [
-        { scope: 'global', position: 21, regexId: LEDGER_REGEX_ID, claims: [] },
+        { scope: 'global', position: 22, regexId: LEDGER_REGEX_ID, claims: [] },
         { scope: 'preset', position: 1, regexId: LEDGER_REGEX_ID, claims: [] },
       ],
       omittedRecordedIdObservationCount: 0,
@@ -3686,5 +3874,68 @@ describe('Workshop Tavern apply plan failure evidence', () => {
     });
     // Schema paths only: no rejected value travels.
     expect(JSON.stringify(data.type === 'error' && data.evidenceOmission)).not.toContain('entry_0');
+  });
+});
+
+describe('Workshop Tavern apply plan with Tavern Helper scripts', () => {
+  async function firstScriptInstall(hostInstallsScripts: boolean) {
+    const scenario = await entityPlanInput('worldbook', null, true);
+    const snapshot = scenario.input.snapshot;
+    return {
+      ...scenario.input,
+      // The capture states whether its host read and can write Helper's collection.
+      snapshot: {
+        ...snapshot,
+        coverage: {
+          ...snapshot.coverage,
+          characterScripts: hostInstallsScripts,
+          scriptExecution: hostInstallsScripts,
+        },
+      },
+    };
+  }
+
+  it('installs script entries after the entity entries in signed order with the author default', async () => {
+    const result = createWorkshopTavernApplyPlanDraft(await firstScriptInstall(true));
+
+    expect(result.plan.target.packages[0]?.entries).toEqual([{
+      entryId: CHARACTER_ENTRY_ID,
+      kind: 'worldbook',
+      enabled: true,
+      body: { mode: 'restore-signed' },
+    }, {
+      entryId: CHARACTER_SCRIPT_ENTRY_ID,
+      kind: 'script',
+      enabled: CHARACTER_SCRIPT.enabled,
+      body: { mode: 'restore-signed' },
+    }]);
+    expect(result.releaseDocuments).toHaveLength(1);
+    // Frame v1 cannot represent a plan naming a script, so it needs the
+    // version older hosts reject.
+    expect(workshopTavernFrameMessageCodec.encode({
+      source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
+      channelId: 'channel_0123456789',
+      sessionNonce: 'session_0123456789',
+      actionId: 'action_prepare_scripts',
+      type: 'prepare-apply',
+      plan: result.plan,
+      registrySnapshot: { descriptorBytes: new Uint8Array([1]), indexBytes: new Uint8Array([2]) },
+      artifacts: [],
+    }).schemaVersion).toBe(2);
+  });
+
+  it('rejects a script entry before planning when the host cannot install scripts', async () => {
+    const input = await firstScriptInstall(false);
+    let failure: unknown;
+    try {
+      createWorkshopTavernApplyPlanDraft(input);
+    } catch (error) {
+      failure = error;
+    }
+    expect(workshopTavernApplyPlanRejectionV1(failure)).toEqual({
+      reason: 'target-scripts-unsupported',
+      packageId: CHARACTER_PACKAGE_ID,
+      entryId: CHARACTER_SCRIPT_ENTRY_ID,
+    });
   });
 });

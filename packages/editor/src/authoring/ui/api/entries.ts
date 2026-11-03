@@ -4,18 +4,18 @@ import {
 } from '@daoyuan/editor/domain/contracts';
 import {
   createdDraftEntrySchemaV1,
+  WorkshopAuthoringEntryCommandSchemaVersion,
 } from '@daoyuan/editor/domain/entry-mutations';
 import {
-  type TavernJsonImportEntryCandidateV1,
+  type TavernJsonImportEntryCandidateV2,
   type TavernJsonImportModeV1,
 } from '@daoyuan/editor/domain/tavern-json-import';
 import {
-  workshopAuthoringEntryListSchemaV1,
-  workshopAuthoringEntryReadModelSchemaV1,
-  type WorkshopAuthoringEntryListV1,
-  type WorkshopAuthoringEntryReadModelV1,
+  workshopAuthoringEntryListCodec,
+  workshopAuthoringEntryReadModelCodec,
+  type WorkshopAuthoringEntryList,
+  type WorkshopAuthoringEntryReadModel,
 } from '@daoyuan/editor/authoring/domain/editor-read-model';
-import type { DraftEntryV1 } from '@daoyuan/domain/mod-content';
 
 import type { DraftSectionSaveResult } from '../state/draft-mutation-coordinator';
 import {
@@ -23,38 +23,46 @@ import {
   encoded,
   jsonRequest,
   requestData,
+  requestVersionedData,
 } from './request';
+import { CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION, type WorkshopDraftEntry } from '@daoyuan/domain/entry-content';
+import type { WorkshopEntryOrderingKey } from '@daoyuan/domain/entry-content/facts';
+
+/** Entry commands carry the entry-content version their kinds and bodies belong to. */
+function tagged<Data extends object>(data: Data) {
+  return { ...data, contentVersion: CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION };
+}
 
 export function getEntryList(
   draftId: string,
-): Promise<WorkshopAuthoringEntryListV1> {
-  return requestData(
+): Promise<WorkshopAuthoringEntryList> {
+  return requestVersionedData(
     draftPath(draftId, '/entries'),
-    workshopAuthoringEntryListSchemaV1,
+    workshopAuthoringEntryListCodec.decodedSchema.transform(({ data }) => data),
   );
 }
 
 export function getEntry(
   draftId: string,
   entryId: string,
-): Promise<WorkshopAuthoringEntryReadModelV1> {
-  return requestData(
+): Promise<WorkshopAuthoringEntryReadModel> {
+  return requestVersionedData(
     draftPath(draftId, `/entries/${encoded(entryId)}`),
-    workshopAuthoringEntryReadModelSchemaV1,
+    workshopAuthoringEntryReadModelCodec.decodedSchema.transform(({ data }) => data),
   );
 }
 
 export function createEntry(input: Readonly<{
   draftId: string;
   expectedRevision: number;
-  type: 'worldbook' | 'character' | 'regex';
+  type: WorkshopDraftEntry['type'];
   label: string;
 }>) {
   const { draftId, ...data } = input;
   return requestData(
     draftPath(draftId, '/entries'),
     createdDraftEntrySchemaV1,
-    jsonRequest('POST', { schemaVersion: 1, data }),
+    jsonRequest('POST', { schemaVersion: WorkshopAuthoringEntryCommandSchemaVersion, data: tagged(data) }),
   );
 }
 
@@ -62,13 +70,13 @@ export function importEntries(input: Readonly<{
   draftId: string;
   expectedRevision: number;
   mode: TavernJsonImportModeV1;
-  entries: readonly TavernJsonImportEntryCandidateV1[];
+  entries: readonly TavernJsonImportEntryCandidateV2[];
 }>): Promise<DraftSectionSaveResult> {
   const { draftId, ...data } = input;
   return requestData(
     draftPath(draftId, '/entries/import'),
     savedAuthoringDraftSchemaV1,
-    jsonRequest('POST', { schemaVersion: 1, data }),
+    jsonRequest('POST', { schemaVersion: WorkshopAuthoringEntryCommandSchemaVersion, data: tagged(data) }),
   );
 }
 
@@ -76,13 +84,13 @@ export function updateEntry(input: Readonly<{
   draftId: string;
   entryId: string;
   expectedRevision: number;
-  entry: DraftEntryV1;
+  entry: WorkshopDraftEntry;
 }>): Promise<DraftSectionSaveResult> {
   const { draftId, entryId, ...data } = input;
   return requestData(
     draftPath(draftId, `/entries/${encoded(entryId)}`),
     savedAuthoringDraftSchemaV1,
-    jsonRequest('PUT', { schemaVersion: 1, data }),
+    jsonRequest('PUT', { schemaVersion: WorkshopAuthoringEntryCommandSchemaVersion, data: tagged(data) }),
   );
 }
 
@@ -141,13 +149,11 @@ export function convertEntry(input: Readonly<{
 export function reorderEntries(input: Readonly<{
   draftId: string;
   expectedRevision: number;
-  worldbookOrder: readonly string[];
-  regexOrder: readonly string[];
-}>): Promise<DraftSectionSaveResult> {
+} & Record<WorkshopEntryOrderingKey, readonly string[]>>): Promise<DraftSectionSaveResult> {
   const { draftId, ...data } = input;
   return requestData(
     draftPath(draftId, '/entry-order'),
     savedAuthoringDraftSchemaV1,
-    jsonRequest('PUT', { schemaVersion: 1, data }),
+    jsonRequest('PUT', { schemaVersion: WorkshopAuthoringEntryCommandSchemaVersion, data: tagged(data) }),
   );
 }
