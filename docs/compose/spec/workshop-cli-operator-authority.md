@@ -155,7 +155,7 @@ The CLI authenticates machine requests using an environment-bound bearer token:
 # Implemented. Store operator token for the target environment (piped stdin only)
 daoyuan auth login --target preview|production --token-stdin
 
-# Implemented. Inspect the resolved credential; the server identity query is Planned
+# Implemented. Inspect the resolved credential and the server-verified operator identity
 daoyuan auth whoami --target preview|production
 
 # Implemented. Remove stored operator credentials
@@ -170,12 +170,16 @@ daoyuan auth check
   0700 directory, keyed by target. A file readable by group or others is refused.
   `DAOYUAN_WORKSHOP_OPERATOR_TOKEN` always takes precedence, so CD injects it via
   environment secrets without local state.
-- `whoami` reports the credential source and fingerprint. Until the operator route
-  exists it returns `blocked`; afterwards it queries the target server and returns the
-  verified administrator identity, effective operator permissions, and target status.
+- `whoami` resolves the credential, queries `GET /workshop/api/operator/whoami` on the
+  target's site origin (`TARGET_SITE_ORIGINS` in `@daoyuan/cli/target`), and reports the
+  credential source and fingerprint, the verified administrator identity and the
+  effective operator permissions. It fails when the server reports another environment.
+  A rejected token (401), a configured Profile that is not an active administrator
+  (403) and a target without the operator configuration (404) are `blocked`; an
+  unreachable or failing server is `failed`.
 - `logout` removes locally stored credentials and is idempotent.
 
-### Server authorization (Planned)
+### Server authorization
 
 A minimal machine route adapter (`/workshop/api/operator/**`) validates the bearer token
 using constant-time comparison and resolves the configured administrator Profile.
@@ -185,15 +189,33 @@ management) attributed to the configured administrator with CLI audit provenance
 Infrastructure operations (Cloudflare Workers, WAF, R2 storage, Sentry) use their
 respective provider credentials (e.g. Wrangler auth or API tokens) validated via `auth check`.
 
-Implementing the adapter requires, in Workshop:
+Implemented in Workshop:
 
-- An `operator-machine` request class in the Workshop access proxy that, like the
-  maintenance routes, bypasses the session and admission gate but keeps the zone flag,
-  so `gate set` can recover a closed gate. The adapter never reads cookies.
-- A shared constant-time secret comparison instead of another copy of the maintenance
-  transport's digest comparison.
-- A Profile lookup by `profileId` that requires an active Profile with the `admin` role
-  on every request.
+- An `operator-machine` request class in the Workshop access proxy
+  (`apps/workshop/src/platform/access/proxy.ts`) for `/workshop/api/operator` and its
+  descendants. Like the maintenance routes it bypasses the session and admission gate
+  but keeps the zone flag, so `gate set` can recover a closed gate. The adapter never
+  reads cookies.
+- One shared constant-time secret comparison, `@daoyuan/crypto/secret` (SHA-256
+  digests compared with `timingSafeEqual`, plus exact `Bearer` parsing), used by the
+  operator, maintenance and Production readiness transports.
+- Server configuration `DAOYUAN_WORKSHOP_OPERATOR_TOKEN` (canonical Base64URL of at
+  least 32 random bytes, distinct from every other machine secret) and
+  `DAOYUAN_WORKSHOP_OPERATOR_PROFILE_ID` (a Profile UUID), parsed with Zod. Both are
+  optional deployment variables; without a valid pair the adapter answers `404`.
+- A Profile lookup by `profileId`
+  (`@daoyuan/workshop-governance/identity/server/operator-profile`) that rereads the
+  Profile and its role grants in a read-only transaction on every request and grants
+  authority only to an active Profile with the `admin` role.
+- `GET /workshop/api/operator/whoami`, a bodyless request without query parameters,
+  returns `{ schemaVersion: 1, data: { environment, operator: { profileId,
+  publisherId, roles }, permissions } }`. `permissions` is `["identity.read"]` until
+  later operator routes add capabilities. Errors use `{ schemaVersion: 1, data: {
+  code, message } }` with `401 UNAUTHORIZED`, `400 INVALID_REQUEST`,
+  `403 OPERATOR_PROFILE_FORBIDDEN` or `503 SERVICE_UNAVAILABLE`.
+
+Still Planned:
+
 - An explicit, audited operator capability for cross-publisher MOD draft writes;
   today MOD draft mutation is bound to the package owner even for administrators.
 - A forward-versioned audit envelope (and migration where needed) recording CLI
@@ -587,8 +609,9 @@ the delivery tooling:
    `creator build`, `deploy check/rollback`, `sentry reconcile` and
    `verify local/env/image-cache/smoke-revalidation` into owner operations, with legacy
    package scripts reduced to shims.
-3. **Operator route:** Workshop `/workshop/api/operator/**` (section 3) and the
-   server-backed `auth whoami`.
+3. **Operator route (Implemented):** Workshop `/workshop/api/operator/**` (section 3) and
+   the server-backed `auth whoami`. The audited cross-publisher MOD draft capability
+   and the CLI audit envelope remain Planned.
 4. **Deploy and gate primitives:** `deploy status/wait/trigger`, rollback for every
    Worker, and `gate status/get/set/evaluate`.
 5. **Verify, cache and notification primitives:** `verify endpoints/cache-hit/cache-probe/package/suite`,
