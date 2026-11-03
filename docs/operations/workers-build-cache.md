@@ -107,7 +107,7 @@ failure or publish its partial outputs.
 The deployed upstream revision is
 [`fdbf76b8eedb1575aea7abd56e74b6568218212b`](https://github.com/AdiRishi/turborepo-remote-cache-cloudflare/tree/fdbf76b8eedb1575aea7abd56e74b6568218212b)
 (API 5.1.0). The repository records the deployment overrides in
-[`tooling/cli/cloudflare/turbo-cache.wrangler.jsonc`](../../tooling/cli/cloudflare/turbo-cache.wrangler.jsonc).
+[`tooling/turbo-cache/wrangler.jsonc`](../../tooling/turbo-cache/wrangler.jsonc).
 Use that file as the upstream `apps/api/wrangler.jsonc`, install its frozen
 lockfile, build, then run its API deployment command. The upstream generates
 the final Worker entrypoint, asset bindings and daily cleanup cron. No D1

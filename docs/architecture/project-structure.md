@@ -34,7 +34,7 @@ packages/    applause, assets, auth, blob, cache, card-data, character-creator,
              redis, registry, review, rule-engine, rules, schema, script-review, search,
              sharing, tavern-runtime, terms-widget, ui, validation, webmcp, workflow-dispatch,
              wiki-observability, workshop-client, workshop-governance, workshop-observability
-tooling/     cli, dev, response-store, verification; codex contains non-workspace worktree setup scripts (Codex and Claude)
+tooling/     cli, daoyuan-ops-cli, dev, response-store, verification, workers-builds; codex contains non-workspace worktree setup scripts (Codex and Claude); turbo-cache holds the remote cache Worker's deployment overrides
 e2e/         non-deployed browser acceptance, android, auth, cross-zone, fixtures
 artifacts/   ignored local build artifacts
 assets/ docs/ patches/ third-party/

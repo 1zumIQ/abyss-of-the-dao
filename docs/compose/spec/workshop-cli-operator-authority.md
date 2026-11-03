@@ -672,6 +672,127 @@ the delivery tooling:
 13. **Documentation sweep:** runbooks, READMEs and skills name `daoyuan` commands only;
     superseded decisions are marked.
 
+### 7.1 Tooling layout cleanup (Planned)
+
+The kernel, domains and adapters (L1–L2) are in place, but `apps/*/tooling` still
+mixes operation libraries, build hooks, test fixtures, one-off scripts and a few
+runtime modules, with no rule for what goes where. Deploy and WAF helpers are
+duplicated across Apps, and the import checks do not cover `tooling/**`. This
+cleanup gives each App's tooling a fixed layout and one implementation per concern.
+It runs alongside phases 11 and 12.
+
+**Target layout.** Every `apps/<app>/tooling/` has only these top-level kinds:
+
+| Directory | Holds | Must never |
+| --- | --- | --- |
+| `ops/` | Operation adapters at their command path | Contain logic beyond wiring the owner's libraries |
+| `<domain>/` | Libraries `ops/` calls (`database`, `firewall`, `storage`, …) | Have a `main()`, read argv or run as a package script |
+| `build/` | Vite plugins, code generation, Workers Builds and wrangler hooks | Be imported by `ops/` other than deploy hooks |
+| `testing/` | Vitest setup, browser fixtures and specs, e2e entries | Be imported by non-test code |
+
+A file that fits none of these becomes a CLI command, moves to a package, or is
+deleted. Runtime code with a persisted or cross-process contract belongs to a
+package. `database/node-database.ts` stays, as recorded in
+[Capability ownership](../../architecture/capability-package-boundaries.md).
+
+**Steps.** Steps 1–4 ship with the single-entry branch. Each later step is its own
+pull request.
+
+1. **Naming and dead code (Implemented).**
+   - The `cdn` → `scripts` rename is complete: operation ids, contract exports and
+     test names.
+   - An operation id is its owner followed by its command path, for example
+     `workshop.storage.cors.sync` for `storage cors sync`. The registry test enforces
+     this. User-facing selector values such as `--app notifications` are unchanged.
+   - The Turborepo remote cache overrides moved from the CLI library to
+     `tooling/turbo-cache/wrangler.jsonc`.
+   - [Project structure](../../architecture/project-structure.md) lists
+     `daoyuan-ops-cli`.
+
+   No change was needed for the rest:
+   - The kernel already redacts every envelope string.
+   - The `tooling/{e2e,…}/**` Turbo exclusions are package-relative and still match
+     App tooling.
+   - `http/registry-query-cost.bench.ts` is a maintained manual benchmark.
+2. **Retire the remaining duplicate scripts (Implemented).** `validate:runtime-env`
+   duplicated `verify env --app wiki`, so it is gone:
+   - its Wiki script, root alias, Turbo task and `main()` are removed;
+   - it is on the retired list in `tooling/verification/tests/package-scripts.test.ts`.
+
+   `build:script` stays. It is a Turbo task, a step `scripts release` runs, and a
+   command preserved by the
+   [multi-zone decision](../../decisions/2026-07-16-monorepo-turborepo-multi-zone.md).
+3. **One implementation per deploy concern.**
+   - **WAF (not pursued).** The shared part of the two `waf/sync.ts` adapters is
+     about a dozen lines, and it returns operation results. Moving it into
+     `@daoyuan/cloudflare-waf` would make an L4 provider depend on the SDK, so each
+     App keeps its own adapter.
+   - **Workers Builds (Implemented).** `@daoyuan/workers-builds` (`tooling/workers-builds`)
+     is the one implementation of:
+     - the generated `dist/server/wrangler.json` read;
+     - artifact path containment and the built-artifact assertion;
+     - the deploy and upload arguments;
+     - the application-variable scrub;
+     - the isolated Wrangler build and publish environments.
+
+     Wiki and Check IP Workers Builds and the Notification Worker check environment
+     use it. `deploy check --app check-ip` now asserts the built artifact before its
+     dry run. This resolves PROGRESS D3.
+   - **Not shared.** The two `run-wrangler.ts` copies, the Workshop Cloudflare provider
+     and the four `deploy check` adapters stay separate. Their build inputs, target
+     selection and verification differ. Workshop's artifact containment has its own
+     semantics: it rejects an empty path and any `..`-prefixed name.
+4. **Apply the target layout (Implemented).** Each move also updated every
+   reference to the old path:
+   - verification tests and `knip.config.ts`;
+   - Vitest includes, Turbo inputs and Playwright configs;
+   - e2e specs and docs.
+
+   The import policy's separate browser-fixture rule is gone, because
+   `tooling/testing/` covers it.
+   - **Scripts (Implemented):** the flat files are split into:
+     - `build/`: asset, zone and Creator builds, the loader variant and the zod shim;
+     - `release/`: release, publish, outcome, manifest codec and release UI;
+     - `cdn/`: cache rules, delivery and Cloudflare auth;
+     - `env/`: tooling and release environment loading.
+   - **Wiki (Implemented):**
+     - `platform`, `performance`, `vinext`, `catalog` and the Workers Builds hook
+       moved to `build/`;
+     - `browser-fixtures` moved to `testing/`.
+   - **Workshop (Implemented):**
+     - the build boundaries plugin and the Workers Builds hook moved to `build/`;
+     - `browser-fixtures`, `browser-tests`, `e2e` and `http` moved to `testing/`.
+
+     `environment/` stays whole: its development runtime shares the environment
+     reader that operations and deployment use. The `performance/` profiling
+     scripts wait for step 6.
+5. **Runtime code out of tooling.** `apps/scripts/tooling/release/script-release-manifest.ts`
+   is a versioned codec read by e2e and frozen-schema tests, and moves to a package.
+6. **Remaining scripts become commands (phase 11).** These become commands:
+   - `scripts publish`
+   - `db rebaseline`
+   - `registry adopt`
+   - the Script Review SDK upload
+   - Wiki font upload
+   - the agent-friendly validation, under `verify`
+
+   One-off migrations and historical Vercel scripts are deleted once confirmed
+   unused. After this step no `<domain>/` library keeps a `main()`.
+7. **Enforce the layout.** Import checks extend to targets under `apps/*/tooling/**`
+   and `tooling/**`:
+   - Only tests import `tooling/ops/**`.
+   - `ops/` imports only its own App's tooling, `@daoyuan/cli` and its contract.
+   - `src/domains` imports no owner.
+
+   `daoyuan-ops-cli` and `response-store` gain `module-boundaries.ts`. A test pins
+   each App's top-level tooling directories to the target layout. The CLI packages
+   join type-aware lint. The worker rejects a module whose contract differs from the
+   registered one.
+8. **SDK consolidation (phase 12).**
+   - Remove the `cac` parser in `@daoyuan/cli/parse` once no legacy `main()` remains.
+   - Settle the `manualRequired` outcome.
+   - Fold `@daoyuan/cli` into the CLI package.
+
 ## References
 
 - [Current commands and verification](../../../README.md).

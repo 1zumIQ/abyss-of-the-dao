@@ -134,7 +134,7 @@ Runtime pins and exact historical-reader ranges remain with their owners:
 [local-preview]: ./workshop-local-configuration-preview.md
 [webmcp]: ../../packages/webmcp/src/index.ts
 [locale-browser]: ../../packages/i18n/src/browser.ts
-[cloudflare-browser-config]: ../../apps/workshop/tooling/browser-fixtures/cloudflare-preview/playwright.config.ts
+[cloudflare-browser-config]: ../../apps/workshop/tooling/testing/browser-fixtures/cloudflare-preview/playwright.config.ts
 [native-auth-todo]: ../todos/2026-07-21-tauri-external-embed-auth.md
 [root-package]: ../../package.json
 [structure]: ./project-structure.md

@@ -1,0 +1,27 @@
+{
+  "name": "@daoyuan/workers-builds",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./artifact": "./src/artifact.ts",
+    "./environment": "./src/environment.ts"
+  },
+  "scripts": {
+    "test:unit": "vitest run --config vitest.config.ts",
+    "typecheck": "tsrs -p tsconfig.json --noEmit",
+    "lint": "node ../../tooling/verification/lint.mjs src vitest.config.ts --max-warnings=0"
+  },
+  "dependencies": {
+    "jsonc-parser": "catalog:",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@daoyuan/config": "workspace:*",
+    "@types/node": "catalog:",
+    "eslint": "catalog:",
+    "tsrs": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

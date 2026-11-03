@@ -6,7 +6,7 @@ let fixture: StaticReactSpa;
 test.use({ isMobile: false, hasTouch: false, viewport: { width: 1000, height: 700 } });
 test.beforeAll(async () => {
   fixture = await startStaticReactSpa({
-    directory: new URL('../apps/wiki/tooling/browser-fixtures/changelog-virtualization/', import.meta.url),
+    directory: new URL('../apps/wiki/tooling/testing/browser-fixtures/changelog-virtualization/', import.meta.url),
     conditions: ['cloudflare', 'style'],
   });
 });

@@ -1,5 +1,3 @@
-import { resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { parseConsumerSubjectRuntimeConfigSchema } from '@daoyuan/auth/consumer-subject/config';
 import { resolvePlatformProvider } from '@daoyuan/schema/platform-provider';
 import {
@@ -9,7 +7,6 @@ import { parseCloudflareWebAnalyticsConfig } from '@/platform/analytics/config';
 import { parseAssetOriginConfig } from '@/platform/assets/config';
 import { parseFontOriginConfig } from '@/platform/fonts/config';
 import { parseRedisRestConfigSchema } from '@daoyuan/redis/config';
-import { loadProjectRuntimeEnv } from './runtime-env-loader';
 
 export type RuntimeEnvValidationIssue = Readonly<{
   category: 'Analytics' | 'Assets' | 'Auth' | 'Applause' | 'Fonts' | 'Redis';
@@ -56,31 +53,3 @@ export function validateRuntimeEnvironment(
     ...redis.invalidVariables.map((variable) => ({ category: 'Redis' as const, variable })),
   ];
 }
-
-export function formatRuntimeEnvValidationFailure(
-  issues: readonly RuntimeEnvValidationIssue[],
-): string {
-  return [
-    'Runtime environment validation failed:',
-    ...issues.map(({ category, variable }) => `- [${category}] ${variable}`),
-  ].join('\n');
-}
-
-function runRuntimeEnvValidation(
-  env: Readonly<Record<string, string | undefined>> = process.env,
-): boolean {
-  const issues = validateRuntimeEnvironment(env);
-  if (issues.length > 0) {
-    console.error(formatRuntimeEnvValidationFailure(issues));
-    return false;
-  }
-  console.log('Runtime environment validation passed.');
-  return true;
-}
-
-function main(): void {
-  loadProjectRuntimeEnv('production-build');
-  if (!runRuntimeEnvValidation()) process.exitCode = 1;
-}
-
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();

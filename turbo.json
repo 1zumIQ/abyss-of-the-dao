@@ -39,9 +39,6 @@
         "!vitest*setup.*",
         "!tsconfig.test.json",
         "!e2e/**",
-        "!tooling/e2e/**",
-        "!tooling/browser-fixtures/**",
-        "!tooling/browser-tests/**",
         "!tooling/testing/**",
         "!testing/**",
         "!playwright*.config.*",
@@ -131,9 +128,6 @@
         "!**/README.md",
         "!module-boundaries.ts",
         "!e2e/**",
-        "!tooling/e2e/**",
-        "!tooling/browser-fixtures/**",
-        "!tooling/browser-tests/**",
         "!tooling/testing/**",
         "!testing/**",
         "!playwright*.config.*",
@@ -274,9 +268,6 @@
         "!turbo.json",
         "!vitest*.config.*",
         "!e2e/**",
-        "!tooling/e2e/**",
-        "!tooling/browser-fixtures/**",
-        "!tooling/browser-tests/**",
         "!tooling/testing/**",
         "!playwright*.config.*",
         "!vitest*setup.*",
@@ -363,9 +354,6 @@
         "!$TURBO_ROOT$/packages/config/testing/fixture-app-router.ts",
         "!$TURBO_ROOT$/packages/config/testing/text-contrast.ts"
       ]
-    },
-    "validate:runtime-env": {
-      "cache": false
     },
     "publish:script": {
       "cache": false

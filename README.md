@@ -164,7 +164,7 @@ assets and requires no Scripts zone. The command only builds locally. See the
 or release CDN assets. Vercel Wiki requires explicit nonempty
 `NEXT_PUBLIC_ASSET_CDN_BASE_URL`, including each Preview/Production Project.
 
-Before actual Wiki deployment, run `pnpm validate:runtime-env`. It follows
+Before actual Wiki deployment, run `pnpm daoyuan verify env --app wiki`. It follows
 Production-build loading order, without `.env.development.local`; local dev can
 use that file. Provider/process variables, `.env.local` and
 `.env.production.local` supply deployment validation. It reports names/categories,

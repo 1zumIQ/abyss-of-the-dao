@@ -626,6 +626,11 @@ and environment-scrub logic (they differ in prefix lists, input schema, Wiki's
 workspace devDependency and changes `pnpm-lock.yaml`. Recorded instead of done
 because of the no-new-dependency guardrail.
 
+**Resolved 2026-11-03.** The shared logic now lives in a new non-deployed package,
+`@daoyuan/workers-builds` (`tooling/workers-builds`). Wiki, Check IP and the
+Notification Worker take it as a devDependency. See spec §7.1 step 3 of the
+[unified CLI](docs/compose/spec/workshop-cli-operator-authority.md).
+
 ## Summary
 
 Completed at iteration 21 (wind-down threshold 25 not reached): all 25 checklist areas

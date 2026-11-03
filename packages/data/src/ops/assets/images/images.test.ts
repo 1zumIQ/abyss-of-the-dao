@@ -42,7 +42,7 @@ describe('image version selection', () => {
   });
 });
 
-describe('data.images operations', () => {
+describe('data.assets.images operations', () => {
   it('blocks sync without an asset origin before reading the catalog', async () => {
     const { context, steps } = await createTestOperationContext();
     await expect(sync.run({ versions: ['v53'], all: false, force: false, apply: false }, context)).rejects.toMatchObject({

@@ -7,7 +7,7 @@ export async function startMobileControlsFixture() {
   ]);
   const [workshop, wiki] = await Promise.all([
     startStaticReactSpa({ directory: new URL('./mobile-controls/', import.meta.url), conditions: ['cloudflare', 'style'], compiledStyles: workshopStyles }),
-    startStaticReactSpa({ directory: new URL('../../apps/wiki/tooling/browser-fixtures/mobile-controls/', import.meta.url), compiledStyles: wikiStyles }),
+    startStaticReactSpa({ directory: new URL('../../apps/wiki/tooling/testing/browser-fixtures/mobile-controls/', import.meta.url), compiledStyles: wikiStyles }),
   ]);
   return {
     origin: workshop.origin,

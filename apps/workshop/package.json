@@ -52,9 +52,9 @@
     "deploy:prepare:cloudflare:production": "tsx tooling/deployment/run.ts prepare cloudflare production",
     "deploy:publish:cloudflare:preview": "tsx tooling/deployment/run.ts publish cloudflare preview",
     "deploy:publish:cloudflare:production": "tsx tooling/deployment/run.ts publish cloudflare production",
-    "cloudflare-builds:prepare": "tsx tooling/deployment/workers-builds.ts prepare",
-    "cloudflare-builds:deploy": "tsx tooling/deployment/workers-builds.ts deploy",
-    "cloudflare-builds:upload": "tsx tooling/deployment/workers-builds.ts upload",
+    "cloudflare-builds:prepare": "tsx tooling/build/workers-builds.ts prepare",
+    "cloudflare-builds:deploy": "tsx tooling/build/workers-builds.ts deploy",
+    "cloudflare-builds:upload": "tsx tooling/build/workers-builds.ts upload",
     "deploy:cloudflare:preview": "tsx tooling/deployment/run.ts deploy cloudflare preview",
     "deploy:cloudflare:production": "tsx tooling/deployment/run.ts deploy cloudflare production",
     "check:vinext": "pnpm prepare:cloudflare && DAOYUAN_WORKSHOP_PLATFORM_PROVIDER=cloudflare vinext check",
@@ -71,7 +71,7 @@
     "test": "pnpm test:unit && pnpm test:workflow:cloudflare",
     "test:unit": "vitest run --config vitest.config.ts",
     "test:workflow:cloudflare": "vitest run --config vitest.workers.config.ts",
-    "test:e2e:cloudflare-preview": "playwright test --config tooling/browser-fixtures/cloudflare-preview/playwright.config.ts",
+    "test:e2e:cloudflare-preview": "playwright test --config tooling/testing/browser-fixtures/cloudflare-preview/playwright.config.ts",
     "test:e2e:cloudflare-preview:default": "DAOYUAN_WORKSHOP_CLOUDFLARE_PREVIEW_FIXTURE_PATH= pnpm test:e2e:cloudflare-preview",
     "db:verify-rebaseline:pg17": "pnpm --filter @daoyuan/database db:verify-rebaseline && tsx tooling/database/verify-rebaseline-postgres17.ts",
     "db:verify:pg17": "pnpm db:verify-rebaseline:pg17 && pnpm --filter @daoyuan/database db:verify-current-lineage:pg17",
@@ -83,8 +83,8 @@
     "registry:adopt-current:production": "NODE_OPTIONS='--conditions=react-server --conditions=workshop-node' tsx tooling/registry/adopt-current-history.ts production",
     "sync:script-review-sdk:preview": "node --conditions=react-server --import tsx tooling/script-review/publish-review-sdk.ts preview",
     "sync:script-review-sdk:production": "node --conditions=react-server --import tsx tooling/script-review/publish-review-sdk.ts production",
-    "test:e2e:composition": "playwright test --config tooling/browser-tests/composition/playwright.config.ts",
-    "test:e2e:navigation": "playwright test --config tooling/browser-tests/composition/playwright.config.ts preview-panel.spec.ts"
+    "test:e2e:composition": "playwright test --config tooling/testing/browser-tests/composition/playwright.config.ts",
+    "test:e2e:navigation": "playwright test --config tooling/testing/browser-tests/composition/playwright.config.ts preview-panel.spec.ts"
   },
   "dependencies": {
     "@ai-sdk/anthropic": "catalog:",

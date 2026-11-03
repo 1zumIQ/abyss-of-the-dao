@@ -37,7 +37,7 @@ async function createCompiledFixture() {
   outputDirectory = await mkdtemp(path.join(tmpdir(), 'daoyuan-creator-install-'));
   // Exercise the existing CLI delivery boundary, without importing another app's source.
   await execFileAsync(path.join(scriptsRoot, 'node_modules/.bin/tsx'), [
-    'tooling/build-character-creator.ts', '--workshop-origin', 'https://workshop.example',
+    'tooling/build/build-character-creator.ts', '--workshop-origin', 'https://workshop.example',
     '--out-dir', outputDirectory, '--skip-debug',
   ], {cwd: scriptsRoot, timeout: 60_000, maxBuffer: 1024 * 1024});
   const raw: unknown = JSON.parse(await readFile(path.join(outputDirectory, 'character-creator.regex.json'), 'utf8'));

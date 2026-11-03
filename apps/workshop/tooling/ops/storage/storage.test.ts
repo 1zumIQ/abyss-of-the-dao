@@ -37,7 +37,7 @@ afterEach(() => {
   applyPolicy.mockReset();
 });
 
-describe('workshop.storage.cors-sync', () => {
+describe('workshop.storage.cors.sync', () => {
   it('blocks without Cloudflare credentials and names only the variables', async () => {
     const { context: missing, steps } = await context({});
     await expect(corsSync.run({ target: 'preview', scope: 'private', apply: false }, missing)).rejects.toMatchObject({
@@ -75,7 +75,7 @@ describe('workshop.storage.cors-sync', () => {
   });
 });
 
-describe('workshop.storage.lifecycle-sync', () => {
+describe('workshop.storage.lifecycle.sync', () => {
   it('plans an appended rule without writing on a dry run', async () => {
     const fetch = vi.fn(async () => Response.json({ success: true, errors: [], result: { rules: [] } }));
     vi.stubGlobal('fetch', fetch);
