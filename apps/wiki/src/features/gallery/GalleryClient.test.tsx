@@ -3,6 +3,7 @@ import { act, screen, waitFor, within } from '@testing-library/react';
 import { renderWithNotificationOwner as render } from '@daoyuan/notifications/testing/notification-owner';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
+import { MobileShell, type MobileShellLinkComponentProps } from '@daoyuan/ui/mobile-shell';
 import { NuqsAdapter } from 'nuqs/adapters/next/app';
 import { WikiCatalogDataProvider } from '@/shared/catalog/provider';
 import { PORTRAIT_STORAGE_KEY } from '@/features/preferences/preferences';
@@ -84,40 +85,29 @@ vi.mock('next/link', async () => {
 vi.mock('@/features/gallery/components/FilterPanel', async (importOriginal) => ({
   ...await importOriginal<typeof import('@/features/gallery/components/FilterPanel')>(),
   FilterPanel: ({
-    query,
-    onQueryChange,
     portraitPreferences,
     onPortraitPreferenceChange,
     hasFemalePortraits,
     hasSpecialPortraits,
     orderMode,
     onOrderModeChange,
-    onResetFilters,
     isCollapsed,
     onCollapsedChange,
     favoritesOnly,
     onFavoritesOnlyChange,
   }: {
-    query: string;
-    onQueryChange: (value: string) => void;
     portraitPreferences: PortraitPreferences;
     onPortraitPreferenceChange: (variant: AlternatePortraitVariant, enabled: boolean) => void;
     hasFemalePortraits: boolean;
     hasSpecialPortraits: boolean;
     orderMode: GalleryOrderMode;
     onOrderModeChange: (value: GalleryOrderMode) => void;
-    onResetFilters: () => void;
     isCollapsed: boolean;
     onCollapsedChange: (value: boolean) => void;
     favoritesOnly: boolean;
     onFavoritesOnlyChange: (value: boolean) => void;
   }) => (
     <div role="group" aria-label="Character filters">
-      <input
-        aria-label="gallery search"
-        value={query}
-        onChange={(event) => onQueryChange(event.currentTarget.value)}
-      />
       <button
         type="button"
         aria-label="Female portraits"
@@ -168,7 +158,6 @@ vi.mock('@/features/gallery/components/FilterPanel', async (importOriginal) => (
         aria-pressed={favoritesOnly}
         onClick={() => onFavoritesOnlyChange(!favoritesOnly)}
       >Favorites</button>
-      <button type="button" onClick={onResetFilters}>reset filters</button>
       <button
         type="button"
         aria-label={isCollapsed ? 'Expand filter panel' : 'Collapse filter panel'}
@@ -345,31 +334,43 @@ function GalleryApplauseProvider({
   );
 }
 
+function TestLink({ href, ...props }: MobileShellLinkComponentProps) {
+  return <a href={href} {...props} />;
+}
+
+async function resetGalleryFilters(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(screen.getByRole('button', { name: 'Search characters', exact: true }));
+  await user.click(screen.getByRole('button', { name: 'Reset conditions', exact: true }));
+  await user.click(screen.getByRole('button', { name: 'Cancel', exact: true }));
+}
+
 function renderGallery(
   backgroundSearch?: string,
   applauseStore?: ApplauseStore,
   initialData: GalleryData = data,
 ) {
   const gallery = (
-    <UserPreferencesProvider initialVersion="v51">
-      <ModalInteractionProvider
-        initialState={{
-          variant: 'gallery',
-          backgroundSearch,
-          characterSequenceVersion: 'v51',
-          characterSequenceEntries: [],
-        }}
-      >
-        <RouteModalCoordinatorProvider>
-          <GalleryClient
-            initialData={initialData}
-            initialVersion="v51"
-            rankingsHref={LATEST_RANKINGS_HREF}
-          />
-          <ModalSequenceProbe />
-        </RouteModalCoordinatorProvider>
-      </ModalInteractionProvider>
-    </UserPreferencesProvider>
+    <MobileShell tabs={[]} title="Characters" linkComponent={TestLink}>
+      <UserPreferencesProvider initialVersion="v51">
+        <ModalInteractionProvider
+          initialState={{
+            variant: 'gallery',
+            backgroundSearch,
+            characterSequenceVersion: 'v51',
+            characterSequenceEntries: [],
+          }}
+        >
+          <RouteModalCoordinatorProvider>
+            <GalleryClient
+              initialData={initialData}
+              initialVersion="v51"
+              rankingsHref={LATEST_RANKINGS_HREF}
+            />
+            <ModalSequenceProbe />
+          </RouteModalCoordinatorProvider>
+        </ModalInteractionProvider>
+      </UserPreferencesProvider>
+    </MobileShell>
   );
   return render(
     <WikiCatalogDataProvider>
@@ -479,15 +480,39 @@ describe('GalleryClient', () => {
     await user.click(screen.getByRole('button', { name: 'Favorite 韩立' }));
     await user.click(screen.getByRole('button', { name: 'Favorites' }));
     await waitFor(() => expect(characterNames()).toEqual(['韩立']));
+    await waitFor(() => expect(new URLSearchParams(window.location.search).get('favorites')).toBe('true'));
+  });
+
+  it('opens the production mobile sheet and resets selections before completing', async () => {
+    const user = userEvent.setup();
+    renderGallery();
+    const trigger = screen.getByRole('button', { name: 'Open filters and settings' });
+    await user.click(trigger);
+    const menu = await screen.findByRole('menu');
+    expect(within(menu).getByRole('menuitem', { name: 'Reset conditions', exact: true })).toBeDisabled();
+    await user.click(within(menu).getByRole('menuitem', { name: 'Filters', exact: true }));
+    const sheet = await screen.findByRole('dialog', { name: 'Character filters' });
+    const reset = within(sheet).getByRole('button', { name: 'Reset conditions', exact: true });
+    expect(reset).toBeDisabled();
+    expect(within(sheet).queryByRole('button', { name: 'Back to top' })).not.toBeInTheDocument();
+    await user.click(within(sheet).getByRole('button', { name: '男', exact: true }));
+    await waitFor(() => expect(reset).toBeEnabled());
+    await user.click(reset);
+    await waitFor(() => expect(reset).toBeDisabled());
+    await user.click(within(sheet).getByRole('button', { name: 'Done', exact: true }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(trigger).toHaveFocus();
+    await waitFor(() => expect(window.location.search).toBe(''));
+    expect(characterNames()).toHaveLength(3);
   });
 
   it('keeps the current search while hiding and restoring the desktop filters', async () => {
     const user = userEvent.setup();
     renderGallery();
 
-    await user.type(screen.getByRole('textbox', { name: 'gallery search' }), '林');
+    await user.type(screen.getByRole('searchbox', { name: 'Search characters' }), '林');
     await waitFor(() => {
-      expect(screen.getByRole('textbox', { name: 'gallery search' })).toHaveValue('林');
+      expect(screen.getByRole('searchbox', { name: 'Search characters' })).toHaveValue('林');
     });
 
     const collapseButton = screen.getByRole('button', { name: "Collapse filter panel" });
@@ -496,14 +521,14 @@ describe('GalleryClient', () => {
 
     const expandButton = screen.getByRole('button', { name: "Expand filter panel" });
     expect(expandButton).toHaveAttribute('aria-expanded', 'false');
-    expect(screen.getByRole('textbox', { name: 'gallery search' })).toHaveValue('林');
+    expect(screen.getByRole('searchbox', { name: 'Search characters' })).toHaveValue('林');
 
     await user.click(expandButton);
     expect(screen.getByRole('button', { name: "Collapse filter panel" })).toHaveAttribute(
       'aria-expanded',
       'true',
     );
-    expect(screen.getByRole('textbox', { name: 'gallery search' })).toHaveValue('林');
+    expect(screen.getByRole('searchbox', { name: 'Search characters' })).toHaveValue('林');
   });
 
   it('keeps filtering from preserved modal background search on canonical detail URLs', async () => {
@@ -515,7 +540,7 @@ describe('GalleryClient', () => {
     await flushPendingUpdates();
 
     await waitFor(() => {
-      expect(screen.getByRole('textbox', { name: 'gallery search' })).toHaveValue('林');
+      expect(screen.getByRole('searchbox', { name: 'Search characters' })).toHaveValue('林');
     });
     expect(screen.getByRole('button', { name: '林若悠' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '乔梦玉' })).not.toBeInTheDocument();
@@ -551,14 +576,14 @@ describe('GalleryClient', () => {
     renderGallery('?q=%E6%9E%97&sort=legacy');
 
     await waitFor(() => {
-      expect(screen.getByRole('textbox', { name: 'gallery search' })).toHaveValue('林');
+      expect(screen.getByRole('searchbox', { name: 'Search characters' })).toHaveValue('林');
       expect(sortButton('Traditional')).toHaveAttribute('aria-pressed', 'true');
     });
 
-    await user.click(screen.getByRole('button', { name: 'reset filters' }));
+    await resetGalleryFilters(user);
 
     await waitFor(() => {
-      expect(screen.getByRole('textbox', { name: 'gallery search' })).toHaveValue('');
+      expect(screen.getByRole('searchbox', { name: 'Search characters' })).toHaveValue('');
       expect(sortButton('Traditional')).toHaveAttribute('aria-pressed', 'true');
     });
     expect(screen.getByRole('button', { name: '林若悠' })).toBeInTheDocument();
@@ -727,7 +752,7 @@ describe('GalleryClient', () => {
     const initialNames = readNames();
     expect(initialNames).toHaveLength(8);
 
-    const search = screen.getByRole('textbox', { name: 'gallery search' });
+    const search = screen.getByRole('searchbox', { name: 'Search characters' });
     await user.type(search, '韩立');
     await waitFor(() => {
       expect(readNames()).toEqual(['韩立']);
@@ -768,11 +793,11 @@ describe('GalleryClient', () => {
 
     await waitFor(() => {
       expect(sortButton("Weekly rankings")).toHaveAttribute('aria-pressed', 'true');
-      expect(screen.getByRole('textbox', { name: 'gallery search' })).toHaveValue('林');
+      expect(screen.getByRole('searchbox', { name: 'Search characters' })).toHaveValue('林');
     });
-    await user.click(screen.getByRole('button', { name: 'reset filters' }));
+    await resetGalleryFilters(user);
     await waitFor(() => {
-      expect(screen.getByRole('textbox', { name: 'gallery search' })).toHaveValue('');
+      expect(screen.getByRole('searchbox', { name: 'Search characters' })).toHaveValue('');
       expect(sortButton("Weekly rankings")).toHaveAttribute('aria-pressed', 'true');
       expect(window.location.search).toBe('?sort=ranked');
     });
@@ -876,7 +901,8 @@ describe('GalleryClient', () => {
       expect(screen.getByRole('button', { name: 'Special portraits' })).toHaveAttribute('aria-pressed', 'true');
     });
 
-    await user.click(screen.getByRole('button', { name: 'reset filters' }));
+    await user.type(screen.getByRole('searchbox', { name: 'Search characters' }), '林');
+    await resetGalleryFilters(user);
 
     expect(screen.getByRole('button', { name: 'Female portraits' })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('button', { name: 'Special portraits' })).toHaveAttribute('aria-pressed', 'true');

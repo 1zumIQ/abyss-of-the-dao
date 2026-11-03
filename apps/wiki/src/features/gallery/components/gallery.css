@@ -146,7 +146,6 @@
 
 .c-filter-panel {
   --gallery-line-soft: rgba(194, 163, 91, 0.2);
-  --filter-panel-search-bg: color-mix(in srgb, var(--panel-soft) 64%, transparent);
   --filter-panel-input-bg: color-mix(in srgb, var(--panel-soft) 62%, transparent);
   position: fixed;
   top: var(--desktop-page-gutter);
@@ -409,39 +408,6 @@
   border-bottom: 0.0625rem solid var(--gallery-line-soft);
 }
 
-.c-filter-panel__search {
-  min-height: 2.625rem;
-  border-color: color-mix(in srgb, var(--gold) 26%, transparent);
-  border-radius: var(--radius-full);
-  background: var(--filter-panel-search-bg);
-}
-
-.c-filter-panel__search [data-slot="input-group-control"] {
-  color: var(--text);
-  font-size: 1rem;
-}
-
-.c-filter-panel__search [data-slot="input-group-control"]::placeholder {
-  color: color-mix(in srgb, var(--text-muted) 82%, transparent);
-}
-
-.c-filter-panel__search-icon {
-  color: var(--gold-bright);
-}
-
-.c-filter-panel__search-reset-addon {
-  padding-right: 0.4375rem;
-}
-
-.c-filter-panel__search-reset {
-  color: var(--text-muted);
-}
-
-.c-filter-panel__search-reset:hover {
-  color: var(--gold-bright);
-  background: color-mix(in srgb, var(--gold-bright) 10%, transparent);
-}
-
 .c-filter-panel__sort-control[data-sort-mode="discovery"]::before {
   --sort-control-indicator-center: 50%;
 }
@@ -462,7 +428,6 @@
 
 .c-filter-panel__toolbar-meta,
 .c-filter-panel__toolbar-status,
-.c-filter-panel__actions,
 .c-filter-group__head,
 .c-filter-group__actions,
 .c-image-version-control,
@@ -471,8 +436,8 @@
   align-items: center;
 }
 
-.c-filter-panel__toolbar-meta,
-.c-filter-panel__actions {
+.c-filter-panel__toolbar-meta {
+  flex-wrap: wrap;
   gap: 0.5rem;
 }
 
@@ -482,10 +447,6 @@
   justify-content: space-between;
   gap: 0.5rem;
   min-width: 0;
-}
-
-.c-filter-panel__toolbar-meta {
-  flex-wrap: wrap;
 }
 
 .c-filter-panel__toolbar-meta [data-slot="badge"] {
@@ -501,21 +462,12 @@
   color: var(--text-muted);
 }
 
-.c-filter-panel__actions {
-  flex: 0 0 auto;
-  justify-content: flex-end;
-}
-
 .c-filter-panel__toolbar-actions {
   display: flex;
   align-items: center;
   gap: 0.5rem;
   flex: 1;
   justify-content: flex-end;
-}
-
-.c-filter-panel__mobile-filter-trigger {
-  display: none;
 }
 
 .c-filter-panel__scroll-top,
@@ -552,7 +504,7 @@
   padding: 0.4375rem 0.5rem 0.4375rem 0.625rem;
   border: 0.0625rem solid var(--line);
   border-radius: var(--radius-md);
-  background: var(--filter-sheet-input-bg, var(--filter-panel-input-bg));
+  background: var(--filter-panel-input-bg);
 }
 
 .c-image-version-control__heading {
@@ -964,61 +916,33 @@
   gap: 0.4375rem;
 }
 
-.c-filter-sheet {
-  --filter-sheet-footer-bg: color-mix(in srgb, var(--panel-soft) 38%, transparent);
-  --filter-sheet-input-bg: color-mix(in srgb, var(--panel-soft) 62%, transparent);
-  width: min(100%, 75rem);
-  max-height: min(88vh, 47.5rem);
-  max-height: min(88dvh, 47.5rem);
-  margin-inline: auto;
-  gap: 1rem;
-  border-color: var(--line);
-  border-radius: var(--radius-xl) var(--radius-xl) 0 0;
-  background: var(--panel);
-  color: var(--text);
+/* Multi-facet mobile filters keep one category visible at a time. */
+.c-drawer__content.c-gallery-filter-sheet {
+  max-block-size: min(84dvh, 42rem);
 }
 
-/* Shared drawer headers lay out in a row; the filter title and description stack. */
-.c-filter-sheet__header {
-  flex-direction: column;
-  align-items: stretch;
-  gap: 0.125rem;
-}
-
-.c-filter-sheet__body {
+.c-gallery-filter-controls {
   display: grid;
-  flex: 1 1 auto;
-  gap: 0.75rem;
-  min-block-size: 0;
-  overflow: auto;
-  overscroll-behavior: contain;
-  padding: 0 1rem 0.75rem;
-  scrollbar-gutter: stable;
-  scrollbar-width: thin;
-  -webkit-overflow-scrolling: touch;
+  min-inline-size: 0;
+  gap: var(--space-4);
 }
 
-.c-filter-sheet .c-filter-panel__groups {
-  grid-template-columns: 1fr;
+.c-gallery-filter-controls__tabs {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 1;
 }
 
-.c-filter-sheet .c-filter-group:nth-child(3) {
-  grid-column: auto;
+.c-gallery-filter-controls__panel {
+  display: grid;
+  gap: var(--space-4);
 }
 
-.c-filter-sheet .c-filter-group__options-scroll {
-  max-height: 10.5rem;
-  overflow: auto;
-}
+.c-gallery-filter-controls__panel[data-state="inactive"] { display: none; }
 
-.c-filter-sheet__footer {
-  grid-template-columns: 1fr 1fr;
-  border-top: 0.0625rem solid var(--line);
-  background: var(--filter-sheet-footer-bg);
-}
-
-.c-filter-sheet__footer--gallery {
-  flex: 0 0 auto;
+.c-gallery-filter-controls__empty {
+  color: var(--text-muted);
+  font-size: var(--text-sm);
 }
 
 .c-character-virtual-grid {
@@ -1299,8 +1223,7 @@
 /* Light theme. */
 
 /* Checked controls use relative colors for a saturated gold highlight shared by desktop and mobile filters. */
-[data-theme='light'] .c-filter-panel,
-[data-theme='light'] .c-filter-sheet {
+[data-theme='light'] .c-filter-panel {
   --primary: oklch(from var(--gold) calc(l + 0.2) calc(c * 1.18) h);
 }
 

@@ -30,7 +30,7 @@ test.describe('mobile dashboard filters', () => {
     await expect(drawer).toBeVisible();
     await expect(menu).toHaveCount(0);
     const types = drawer.getByRole('group', { name: 'Package type', exact: true });
-    await expect(types.getByRole('button', { name: 'All types', exact: true })).toBeFocused();
+    await expect(drawer).toBeFocused();
     const reset = drawer.getByRole('button', { name: 'Reset conditions', exact: true });
     await expect(reset).toBeDisabled();
     await types.getByRole('button', { name: 'Official DLC', exact: true }).click();
