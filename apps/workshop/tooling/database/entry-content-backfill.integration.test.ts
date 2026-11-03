@@ -259,4 +259,26 @@ describe('entry-content maintenance backfill', () => {
     const rerun = await applyEntryContentBackfill(dependencies, { maxPackages: 10 });
     expect(rerun).toMatchObject({ convertedPackages: [], failedPackages: [], objects: { created: 0, reused: 0 } });
   });
+
+  it('converts a soft-deleted package and attaches its day-long synthetic uploads', async () => {
+    await withReplicaFixtureWrites(testDatabase.database, async () => {
+      await testDatabase.database.query(
+        "update workshop_packages set deleted_at = now(), deleted_by_profile_id = owner_profile_id, availability_revision = availability_revision + 1, availability_updated_at = now(), updated_at = now() where package_record_id = $1",
+        [ids.packageRecord],
+      );
+    });
+
+    const receipt = await applyEntryContentBackfill(dependencies, { maxPackages: 10 });
+    expect(receipt.failedPackages).toEqual([]);
+    expect(receipt.convertedPackages).toEqual([ids.packageRecord]);
+    await expect(verifyEntryContentBackfill(dependencies)).resolves.toMatchObject({ verified: true });
+
+    const intents = await query<{ state: string; open_hours: number }>(`
+      select state, extract(epoch from upload_deadline_at - created_at)::integer / 3600 as open_hours
+      from workshop_image_upload_intents where resource_kind <> 'image'
+    `);
+    expect(intents).toHaveLength(4);
+    expect(intents.map(({ state, open_hours }) => [state, Number(open_hours)]))
+      .toEqual(Array.from({ length: 4 }, () => ['attached', 24]));
+  });
 });

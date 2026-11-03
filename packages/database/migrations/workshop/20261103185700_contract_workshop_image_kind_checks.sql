@@ -3,6 +3,7 @@ ALTER TABLE "workshop_image_upload_intents" DROP CONSTRAINT "workshop_upload_int
 ALTER TABLE "workshop_image_upload_intents" DROP CONSTRAINT "workshop_upload_intents_declared_mime";--> statement-breakpoint
 ALTER TABLE "workshop_image_upload_intents" DROP CONSTRAINT "workshop_upload_intents_reserved_bytes_range";--> statement-breakpoint
 ALTER TABLE "workshop_image_upload_intents" DROP CONSTRAINT "workshop_upload_intents_attachment_shape";--> statement-breakpoint
+ALTER TABLE "workshop_image_upload_intents" DROP CONSTRAINT "workshop_upload_intents_deadline";--> statement-breakpoint
 ALTER TABLE "workshop_private_image_objects" DROP CONSTRAINT "workshop_private_images_pathname";--> statement-breakpoint
 ALTER TABLE "workshop_private_image_objects" DROP CONSTRAINT "workshop_private_images_mime";--> statement-breakpoint
 ALTER TABLE "workshop_private_image_objects" DROP CONSTRAINT "workshop_private_images_normalizer_version";--> statement-breakpoint
@@ -81,4 +82,11 @@ ALTER TABLE "workshop_validation_snapshots" ADD CONSTRAINT "workshop_validation_
     and jsonb_typeof("workshop_validation_snapshots"."content_envelope" -> 'data') = 'object'
   ) is true
       and "workshop_validation_snapshots"."content_envelope" ->> 'schemaVersion' in ('1', '2', '3', '4')
-    ) is true);
+    ) is true);--> statement-breakpoint
+ALTER TABLE "workshop_image_upload_intents" ADD CONSTRAINT "workshop_upload_intents_deadline" CHECK (("workshop_image_upload_intents"."upload_deadline_at" = "workshop_image_upload_intents"."created_at" + interval '3 minutes'
+        or ("workshop_image_upload_intents"."resource_kind" in ('regex_entry', 'script_entry')
+          and "workshop_image_upload_intents"."upload_deadline_at" = "workshop_image_upload_intents"."created_at" + interval '24 hours'))
+      and ("workshop_image_upload_intents"."ready_at" is null
+        or "workshop_image_upload_intents"."ready_at" < "workshop_image_upload_intents"."upload_deadline_at")
+      and ("workshop_image_upload_intents"."attached_at" is null
+        or "workshop_image_upload_intents"."attached_at" < "workshop_image_upload_intents"."upload_deadline_at"));

@@ -15,8 +15,12 @@ again. For each package it:
 1. Checks every row against its recorded hash and length.
 2. Stores each distinct canonical body once per package at
    `packages/{packageRecordId}/entry-content/{sha256}.json` in the private
-   bucket, through a synthetic upload intent, a planned object, a read-back
-   SHA-256 check and activation. An equal live object is reused.
+   bucket, through the Assets upload lifecycle: a synthetic upload intent
+   owned by the package's newest Draft, a planned object charged to the
+   package owner without a quota check, a read-back SHA-256 check and
+   activation. An equal live object is reused. Synthetic intents stay open
+   for 24 hours instead of the interactive 3 minutes, so their expiry cannot
+   race a slow package's conversion.
 3. In one transaction, converts Draft bases and entry slices to Draft v4
    references and reseals the Draft identity; replaces the bodies of frozen
    validation snapshots, submission candidates and release authoring snapshots
@@ -24,13 +28,29 @@ again. For each package it:
    owner's references. Objects that only a shadowed Draft base or slice held
    enter the existing GC handoff.
 
-The transaction sets `daoyuan.workshop_entry_content_backfill` locally. Only
-under that setting may frozen rows and Draft base storage be updated and
-frozen owners bind references; no application writer sets it.
+Storage and conversion transactions set
+`daoyuan.workshop_entry_content_backfill` locally; no application writer sets
+it. While it is on, these guards are skipped for that transaction only:
 
-A package that fails keeps its rows unchanged and is listed in the receipt. A
-synthetic upload whose conversion never committed expires through the existing
-`asset_expiry` handoff.
+| Guard | Normally prevents |
+| --- | --- |
+| `workshop_authoring_drafts_guard_update` | Rewriting a Draft's base envelope and identity outside a Draft save, including frozen Drafts. |
+| `workshop_authoring_draft_slices_guard_write` | Rewriting entry slices outside a Draft save. |
+| `workshop_validation_snapshots_update_guard` | Updating a sealed validation snapshot. |
+| `workshop_validation_runs_evidence_update_guard` | Updating a finished run's evidence, including its submission candidate. |
+| `workshop_validation_runs_execution_guard` | Changing a run outside the validation execution lifecycle. |
+| `workshop_package_release_authoring_snapshots_guard` | Updating a release authoring snapshot. |
+| `workshop_image_upload_intents_validate_insert` | Inserting an upload intent whose Draft is not in a live package, such as a soft-deleted one, or whose owner does not own the MOD. |
+| Draft reference count trigger | Binding Draft references to a frozen Draft or one without its current editable allocation. |
+| Validation snapshot reference guard | Binding references to a snapshot that already has runs. |
+
+Check constraints and every other trigger stay in force. The backfill itself
+checks each frozen row against its recorded hash and length before marking it
+and keeps both columns unchanged.
+
+A package that fails keeps its rows unchanged and is listed in the receipt
+with its database cause. A synthetic upload whose conversion never committed
+expires through the existing `asset_expiry` handoff once its 24 hours pass.
 
 ## Window procedure
 
