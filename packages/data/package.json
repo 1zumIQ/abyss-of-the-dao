@@ -17,7 +17,11 @@
     "./testing/staged-definitions": "./src/versions/testing/staged-definitions.ts",
     "./server/catalog": "./src/server/catalog.ts",
     "./search": "./src/search.ts",
-    "./testing/search-assets": "./testing/search-assets.ts"
+    "./testing/search-assets": "./testing/search-assets.ts",
+    "./ops/images/contract": "./src/ops/images/contract.ts",
+    "./ops/images/verify": "./src/ops/images/verify.ts",
+    "./ops/images/sync": "./src/ops/images/sync.ts",
+    "./ops/images/clean": "./src/ops/images/clean.ts"
   },
   "scripts": {
     "build": "vitest run src/build/build-data.integration.test.ts",
@@ -33,6 +37,7 @@
     "test:provider": "DAOYUAN_TEST_OPENAI_PROVIDER=1 vitest run src/term-summaries/generate.provider.test.ts"
   },
   "dependencies": {
+    "@daoyuan/cli": "workspace:*",
     "@daoyuan/content": "workspace:*",
     "@daoyuan/i18n": "workspace:*",
     "@daoyuan/schema": "workspace:*",

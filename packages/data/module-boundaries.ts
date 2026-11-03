@@ -9,13 +9,17 @@ const dataKinds: Readonly<Record<string, ModuleRuntimeKind>> = {
   './term-summaries': 'build',
   './term-summaries/generate': 'build',
   './version-definitions': 'build',
+  './ops/images/contract': 'build',
 };
 
 export default {
   packageEntries: {
     runtimeKind: (key) => dataKinds[key] ?? 'browser-safe',
     // Test helpers are test-support entries, which only unit tests may import.
-    skip: (key) => key.startsWith('./testing/'),
+    // The `daoyuan` CLI imports operation contracts eagerly, so they are build
+    // entries; it loads operation implementations by specifier inside its
+    // worker, outside the production graph, so those register no entry.
+    skip: (key) => key.startsWith('./testing/') || (key.startsWith('./ops/') && !key.endsWith('/contract')),
     grouping: 'file',
   },
   privateAreas: [
@@ -75,6 +79,7 @@ export default {
       'content.terms.index',
     ],
     'data.term-summaries.contract': ['content.versioning', 'schema.versioned-envelope'],
+    'data.ops-images-contract': ['cli.operation'],
   },
   entryFamilies: {
     'i18n-core-entry-family': ['data.term-summaries.prompt'],
